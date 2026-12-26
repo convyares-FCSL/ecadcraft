@@ -311,7 +311,7 @@ computed from the op alone:
   comes next; a rev outside the scheme, or a row whose rev does not come after the row before (by stage, then
   place), make the project not well formed. A revision moves to the next stage only when its issue asks for it.
   The scheme cannot change once a revision is issued.
-- A **revision record** has `rev`, `date`, `checked_date` and `approved_date` (`YYYY-MM-DD`), `description`, `drawn`,
+- A **revision record** has `rev`, `date`, `drawn_date`, `checked_date` and `approved_date` (`YYYY-MM-DD`), `description`, `drawn`,
   `checked`, `approved`, `ecr`, `custom` (the project's own columns), `issued`, `released` and `left_out` (what its
   release's check list left out: `{"ignored": <rows>, "off": [<checks>], "potentials": [<names>]}`); every field is left
   out while unset.

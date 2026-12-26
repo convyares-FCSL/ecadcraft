@@ -135,9 +135,9 @@ pub struct FrameCache {
     /// Which build of the report models, and for a cover which change, the page was drawn with
     /// ([`super::Project::follow_reports`]).
     pub(super) models: (Option<u64>, u64),
-    /// The drawing changed since the newest issued revision, as the title block shows it; worked
+    /// Whether the drawing changed since the newest issued revision, and the day, as the frame shows them; worked
     /// out on first use and after every change.
-    pub pending: bool,
+    pub as_of: ecad_electrical::pages::frames::AsOf,
     pub(super) pending_known: bool,
 }
 

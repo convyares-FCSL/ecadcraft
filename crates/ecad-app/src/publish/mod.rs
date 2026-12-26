@@ -10,8 +10,8 @@
 //!   its place is said on hover.
 //! - **Right: the output settings.** **PDF** (the file, colour or black, line weights; the paper is
 //!   each sheet's own) or **DXF** (colour or black, the DXF version, the folder; one file per
-//!   sheet); Printer is a placeholder, as are revision clouds, the watermark and
-//!   numbering. The selected page as it will print. Export PDF runs `printbook` and Export DXF
+//!   sheet); Printer is a placeholder, as are revision clouds and
+//!   numbering; the watermark and the print date are the project's settings. The selected page as it will print. Export PDF runs `printbook` and Export DXF
 //!   runs `exportdxf` through the command path (one call each, no transaction).
 //!
 //! Thumbnails are the page as it is published ([`ecad_engine::pages::preview::published_drawing`]: no check
@@ -24,6 +24,8 @@ use ecad_text_macros::tr;
 use ecad_widgets::control::TextEntry;
 use std::collections::{BTreeMap, BTreeSet};
 
+use ecad_electrical::defaults::print;
+use ecad_electrical::styles::commands::defaults::{self as default_cmds, Target};
 use ecad_engine::pages::preview::{PreviewView, published_drawing, rasterise};
 use ecad_model::{FolderId, PageId};
 use ecad_widgets::tokens::{space, ui_type};
@@ -109,6 +111,8 @@ pub struct Publish {
     thumbs_at: Option<(u64, u64)>,
     /// The thumbnails are drawn in ink (Colour = Black).
     thumbs_black: bool,
+    /// Whether the project was as released, and the day, when the thumbnails were drawn: every page shows both.
+    thumbs_as_of: ecad_electrical::pages::frames::AsOf,
     /// The scope and change count the sheet count was taken at.
     counted: Option<(Option<(u64, u64)>, u64, u64)>,
     /// What the last Export said.
@@ -293,9 +297,10 @@ impl App {
         }
         let serial = self.seen.project_serial;
         let since = self.publish.thumbs_at.filter(|a| a.0 == serial).map(|a| a.1);
-        let read = p.read(&mut self.cad.session, |p, _| (p.change_count(), since.map(|n| p.shown_changes_since(n))));
-        let Ok((count, touched)) = read else { return };
-        match touched {
+        let read = p.read(&mut self.cad.session, |p, _| (p.change_count(), since.map(|n| p.shown_changes_since(n)), p.as_of()));
+        let Ok((count, touched, as_of)) = read else { return };
+        let same = std::mem::replace(&mut self.publish.thumbs_as_of, as_of) == as_of;
+        match touched.filter(|_| same) {
             None | Some(None) => {
                 self.publish.thumbs.clear();
                 self.publish.failed.clear();
@@ -802,6 +807,17 @@ impl App {
         let can_pick = !self.typed_paths();
         let typed = self.typed_paths();
         let mut choose: Option<crate::shell::pick::PickFor> = None;
+        // What every page carries, as the project has it.
+        let mut marks = [(&print::DRAFT, false), (&print::PRINT_DATE, false)];
+        let read = self.project.clone().and_then(|p| {
+            let flag = |doc: &ecad_model::Document, e| ecad_model::registry::resolve(doc, e, ecad_model::registry::Scope::project()).flag();
+            p.read(&mut self.cad.session, |p, _| marks.map(|(e, _)| flag(p.ledger.document(), e))).ok()
+        });
+        for ((_, now), is) in marks.iter_mut().zip(read.unwrap_or_default()) {
+            *now = is;
+        }
+        let read_only = read.is_none();
+        let mut switched: Option<(&'static ecad_model::registry::Entry, bool)> = None;
         let Some(d) = &mut self.dialogs.print_book else {
             self.publish.dxf_folder = folder;
             crate::shell::in_rect(ui, body.shrink(space::L), "publish.right.empty", |ui| {
@@ -886,9 +902,15 @@ impl App {
                                 .map_or_else(|| tr!("publish.none_pending").to_string(), |r| tr!("publish.r_pending", r = r.to_string()));
                             ui.label(egui::RichText::new(words).color(c32(s.text_2)));
                         });
-                        for words in [tr!("publish.revision_clouds_since_the_last_release"), tr!("publish.watermark")] {
-                            let mut off = false;
-                            ecad_widgets::control::switch_row(ui, &mut off, words, false).on_disabled_hover_text(tr!("publish.comes_later"));
+                        let mut off = false;
+                        ecad_widgets::control::switch_row(ui, &mut off, tr!("publish.revision_clouds_since_the_last_release"), false)
+                            .on_disabled_hover_text(tr!("publish.comes_later"));
+                        for ((entry, now), words) in marks.iter_mut().zip([tr!("publish.watermark"), tr!("publish.print_date")]) {
+                            let r = ecad_widgets::control::switch_row(ui, now, words, !read_only);
+                            ecad_widgets::prim::author_id(&r, &format!("publish.{}", entry.key));
+                            if r.changed() {
+                                switched = Some((entry, *now));
+                            }
                         }
                         kv(ui, tr!("commands.tools.numbering"), &mut |ui| {
                             ui.label(egui::RichText::new(tr!("publish.book")).color(c32(s.text_2)));
@@ -995,6 +1017,15 @@ impl App {
         }
         if let Some(w) = choose {
             self.choose_file(w);
+        }
+        if let Some((entry, on)) = switched {
+            let call =
+                default_cmds::call(entry.key, ecad_model::registry::Level::Project, Target::Project, Some(ecad_model::naming::words::flag_word(on)));
+            if let Err(e) = self.call::<default_cmds::Setdefault>(call)
+                && let Some(d) = &mut self.dialogs.print_book
+            {
+                d.error = Some(e.to_string());
+            }
         }
         if export {
             self.publish_export(dxf);

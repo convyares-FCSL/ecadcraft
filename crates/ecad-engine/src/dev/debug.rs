@@ -527,7 +527,7 @@ impl Project {
             views: self.display.views.clone(),
             tolerance: self.tolerance,
             extras: self.display.extras,
-            pending: self.frame.pending,
+            when: self.frame.as_of,
             colours: self.display.sheet,
         }
     }

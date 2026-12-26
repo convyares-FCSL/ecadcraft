@@ -226,7 +226,7 @@ impl Project {
                     &self.display.views,
                     self.tolerance,
                     self.display.extras,
-                    self.frame.pending,
+                    self.frame.as_of,
                     self.sheet_index(page),
                     reports.as_ref(),
                     self.display.sheet,

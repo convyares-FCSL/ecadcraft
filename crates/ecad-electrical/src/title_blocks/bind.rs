@@ -4,7 +4,7 @@
 //! | --- | --- | --- |
 //! | `project` | `title`, `customer`, `drawing_number`, `status`, `company`, any key | The project property |
 //! | `page` | `title`, `number`, `next`, `total`, `function`, `location`, `user_1` to `user_5` | As in the frame; a user field while it has a name |
-//! | `revision` | `rev` (with the pending marker), `date`, `description`, `drawn`, `checked`, `approved`, any revision column field | The newest issued revision |
+//! | `revision` | `rev` (with the pending marker), `date`, `description`, `drawn`, `checked`, `approved`, their dates (`drawn_date` …), any revision column field | The newest issued revision |
 //! | `print` | `sheet` | The page's sheet |
 //!
 //! Each source carries its own typed key, so every binding that reads can be
@@ -62,7 +62,7 @@ pub fn read(doc: &Document, layout: &TitleBlockLayout) -> (BTreeMap<String, Stri
         })
         .collect();
     let newest = if rk.is_empty() { None } else { crate::releases::revisions::issued(doc).into_iter().next() };
-    let revision = rk.into_iter().map(|k| (k.clone(), newest.as_ref().map(|r| r.get(&k).to_string()).unwrap_or_default())).collect();
+    let revision = rk.into_iter().map(|k| (k.clone(), newest.as_ref().map(|r| r.printed(doc, &k)).unwrap_or_default())).collect();
     (project, revision)
 }
 
@@ -151,6 +151,9 @@ pub fn name(b: &Binding) -> String {
             RevField::Checked => "Checked",
             RevField::Approved => "Approved",
             RevField::Ecr => "ECR",
+            RevField::DrawnDate => "Drawn date",
+            RevField::CheckedDate => "Checked date",
+            RevField::ApprovedDate => "Approved date",
         },
         Binding::Revision(RevisionColumn::Custom(_)) => return b.text(),
         Binding::Print(PrintField::Sheet) => "Sheet size",
@@ -159,10 +162,12 @@ pub fn name(b: &Binding) -> String {
 }
 
 /// The source chip the palette and the name tag show: `project`, `page`, `revision`, `people`
-/// (drawn, checked, approved), `print`.
+/// (drawn, checked, approved and their dates), `print`.
 pub fn chip(b: &Binding) -> &'static str {
     match b {
-        Binding::Revision(RevisionColumn::Field(RevField::Drawn | RevField::Checked | RevField::Approved)) => "people",
+        Binding::Revision(RevisionColumn::Field(
+            RevField::Drawn | RevField::Checked | RevField::Approved | RevField::DrawnDate | RevField::CheckedDate | RevField::ApprovedDate,
+        )) => "people",
         _ => ecad_model::Word::word(b.source()),
     }
 }

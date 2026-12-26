@@ -323,6 +323,11 @@ impl App {
         let dash = |t: &str| if t.trim().is_empty() { DASH.to_string() } else { t.to_string() };
         let typed = issued.is_none() && v.rows.writable;
         let prop = |name: &'static str, i: usize| if typed { set(name, dash(&fields[i]), "") } else { read(name, dash(&fields[i])) };
+        // A name with its date, as the revision has them.
+        let person = |name: &'static str, i: usize| match issued.and_then(|r| r.signed.get(i - 3)).filter(|d| !d.is_empty()) {
+            Some(date) => read(name, format!("{} \u{b7} {date}", dash(&fields[i]))),
+            None => prop(name, i),
+        };
         let hint = if typed { ecad_text_macros::tr!("plc.detail.set_in_the_table").to_string() } else { String::new() };
         let mut sections = vec![
             Section {
@@ -339,9 +344,9 @@ impl App {
                 title: ecad_text_macros::tr!("title_blocks.inspector.people"),
                 hint,
                 props: vec![
-                    prop(ecad_text_macros::tr!("history.release_dialog.drawn"), 3),
-                    prop(ecad_text_macros::tr!("history.release_dialog.checked"), 4),
-                    prop(ecad_text_macros::tr!("history.release_dialog.approved"), 5),
+                    person(ecad_text_macros::tr!("history.release_dialog.drawn"), 3),
+                    person(ecad_text_macros::tr!("history.release_dialog.checked"), 4),
+                    person(ecad_text_macros::tr!("history.release_dialog.approved"), 5),
                 ],
                 ..Section::default()
             },

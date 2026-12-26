@@ -83,7 +83,7 @@ identity, kept when its wire is rewritten (its `WireId` changes), and `NumberBy:
 | **frame** | The border inside the paper's margins, divided into zones: **columns** from the left and **rows** from the top, over the whole frame. A new A3 project numbers columns `1`–`8` and letters rows `A`–`F`; the sheet can letter or number either. |
 | **column**, **row** | The frame's zones, used in reference texts. A new project writes the page, then the zone, letter first: `105/B3` is page 105, row B, column 3. The reference style can also be `105-B-3` or `/105.3` (page and column). |
 | **title block** | The box along the bottom of the frame showing the project's and the page's facts and the revisions. Derived from the properties, never drawn by hand. |
-| **revision** | One step in the project's release history (`Rev A`, `B`…), with its date, description and who drew, checked and approved it. Users only ever see "revision", never "version". |
+| **revision** | One step in the project's release history (`Rev A`, `B`…), with its date, description, who drew, checked and approved it and when. Users only ever see "revision", never "version". |
 | **checkpoint** | A point in the project's history that someone named (History ▸ Mark a checkpoint) to compare with or come back to. Not issued, and not a revision. Never called a "version" on screen (that word belongs to symbols). |
 | **issue** | Releasing a revision: its fields are fixed and the project as it is then can be reopened read-only (**Reopen**). Undoing an issue asks first. |
 | **release** | Issuing a revision and writing its outputs to one folder. Also the folder itself. |

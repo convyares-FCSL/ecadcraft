@@ -938,6 +938,7 @@ impl PrintBook {
             colour: Some(Said(colour)),
             lineweights: Some(self.lineweights),
             text_weight: Some(self.text_weight()),
+            date: None,
         }
     }
 

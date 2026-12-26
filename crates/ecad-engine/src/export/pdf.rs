@@ -17,14 +17,15 @@
 //! Excluded: which sheets a book has and how it is split into files ([`super::printbook`]).
 
 use std::collections::{BTreeMap, HashMap};
+use std::rc::Rc;
 
 use craft_pdf::write::backend as kr;
 use craft_pdf::write::{Metadata, WriteError, Writer, guard};
 use ecad_canvas::doc::color::Rgb;
-use ecad_canvas::doc::{Drawing, Picture};
+use ecad_canvas::doc::{BlockBoundsCache, Drawing, Entity, Picture, extent_bounds_cached};
 use ecad_canvas::fonts::{Face, SubsetEmbedding};
 use ecad_canvas::geom::{Bounds2, Vec2};
-use ecad_canvas::render::{DisplayList, Kind, Options as Draw, PlotText, build};
+use ecad_canvas::render::{DisplayList, Kind, Options as Draw, PlotText, build_entities};
 use kr::annotation::{Annotation, LinkAnnotation, Target};
 use kr::destination::XyzDestination;
 use kr::geom::{PathBuilder, Point, Rect, Size, Transform};
@@ -89,18 +90,55 @@ impl From<Failure> for ProjectError {
     }
 }
 
-fn refused(words: &'static str) -> Failure {
+fn refused(words: impl Into<std::borrow::Cow<'static, str>>) -> Failure {
     Failure::Sheet(ProjectError::refused(words))
 }
 
-/// `sheets` of the scratch drawing `d` as one PDF.
+/// A page of the book as it prints: its drawing, its sheets side by side on it, and what lies on each.
+pub struct Drawn {
+    d: Drawing,
+    sheets: Vec<Sheet>,
+    /// The shapes on each sheet, by their place in the drawing.
+    on: Vec<Vec<u32>>,
+}
+
+impl Drawn {
+    /// `sheets` from left to right on `d`.
+    #[must_use]
+    pub fn new(d: Drawing, sheets: Vec<Sheet>) -> Drawn {
+        let mut on = vec![Vec::new(); sheets.len()];
+        // Halfway between two sheets, one ends and the next begins.
+        let ends: Vec<f64> = sheets.iter().zip(sheets.iter().skip(1)).map(|(a, b)| (a.hi.x + b.lo.x) / 2.0).collect();
+        let mut blocks = BlockBoundsCache::default();
+        for (i, e) in (0u32..).zip(d.model.iter()) {
+            let (from, to) = if ends.is_empty() {
+                (0, 0)
+            } else {
+                let b = extent_bounds_cached(&d, e, &mut blocks);
+                // What takes no room draws nothing.
+                if b.is_empty() {
+                    continue;
+                }
+                (ends.partition_point(|x| *x < b.min.x), ends.partition_point(|x| *x < b.max.x))
+            };
+            on.iter_mut().take(to + 1).skip(from).for_each(|s| s.push(i));
+        }
+        drop(blocks);
+        Drawn { d, sheets, on }
+    }
+}
+
+/// Draws a page when its turn comes, given how many sheets of the file are done with it.
+pub type DrawPage<'a> = dyn FnMut(PageId, usize) -> Result<Rc<Drawn>, ProjectError> + 'a;
+
+/// `sheets` as one PDF, each page drawn by `draw` when its turn comes and let go after it.
 ///
 /// # Errors
-/// A sheet without a size, a drawing too large for one file, or the PDF writer's error.
-pub fn write(d: &Drawing, sheets: &[Sheet], look: Look) -> Result<Vec<u8>, ProjectError> {
-    match file(d, sheets, look, true) {
+/// What `draw` refuses, a sheet without a size, a page too full to draw, or the PDF writer's error.
+pub fn write(sheets: &[Sheet], look: Look, draw: &mut DrawPage<'_>) -> Result<Vec<u8>, ProjectError> {
+    match file(sheets, look, true, draw) {
         // A font the writer cannot embed after all, or one that makes it fail: the text as outlines instead.
-        Err(Failure::Write(e)) if font_failure(&e) => file(d, sheets, look, false),
+        Err(Failure::Write(e)) if font_failure(&e) => file(sheets, look, false, draw),
         r => r,
     }
     .map_err(ProjectError::from)
@@ -114,7 +152,7 @@ fn font_failure(e: &WriteError) -> bool {
     }
 }
 
-fn file(d: &Drawing, sheets: &[Sheet], look: Look, text: bool) -> Result<Vec<u8>, Failure> {
+fn file(sheets: &[Sheet], look: Look, text: bool, draw: &mut DrawPage<'_>) -> Result<Vec<u8>, Failure> {
     guard(|| {
         let meta = Metadata { creator: "ECADCraft".into(), producer: "ECADCraft".into(), ..Metadata::default() };
         let settings = kr::SerializeSettings {
@@ -124,19 +162,25 @@ fn file(d: &Drawing, sheets: &[Sheet], look: Look, text: bool) -> Result<Vec<u8>
             ..kr::SerializeSettings::default()
         };
         let mut w = Writer::new(settings, meta);
-        let mut shared = Shared { fonts: Fonts { on: text, by_data: HashMap::new() }, layers: BTreeMap::new(), images: HashMap::new() };
+        let mut shared = Shared { fonts: Fonts { on: text, by_data: HashMap::new() }, layers: HashMap::new(), images: HashMap::new() };
         let numbers = by_page(sheets);
-        // Sheets of one scale and height are drawn from the same marks.
-        let mut drawn: Option<(View, DisplayList)> = None;
-        for s in sheets {
-            let view = View::of(s)?;
-            let list = match drawn.take() {
-                Some((v, list)) if v.same_marks(&view) => list,
-                _ => marks(d, &view, look)?,
-            };
-            let links = s.links.iter().filter_map(|l| link(l, &view, sheets, &numbers)).collect();
-            page(&mut w, d, &view, &list, &mut shared, &s.number, links)?;
-            drawn = Some((view, list));
+        let mut done = 0;
+        for run in sheets.chunk_by(|a, b| a.page == b.page) {
+            let Some(first) = run.first() else { continue };
+            done += run.len();
+            let page = draw(first.page, done).map_err(Failure::Sheet)?;
+            let shapes: Vec<&Entity> = page.d.model.iter().map(AsRef::as_ref).collect();
+            for s in run {
+                let Some((own, on)) = page.sheets.iter().zip(&page.on).find(|(own, _)| own.index == s.index) else { continue };
+                let view = View::of(own)?;
+                let shown = || on.iter().filter_map(|i| shapes.get(*i as usize).copied());
+                // The watermark first, in its own light colour: nothing it crosses is hidden.
+                let under = shown().filter(|e| Some(e.handle) == own.watermark);
+                let under = marks(&page.d, under, &view, Look { mono: false, ..look }, &s.number)?;
+                let list = marks(&page.d, shown().filter(|e| Some(e.handle) != own.watermark), &view, look, &s.number)?;
+                let links = own.links.iter().filter_map(|l| link(l, &view, sheets, &numbers)).collect();
+                sheet(&mut w, &page.d, &view, &[under, list], &mut shared, &s.number, links)?;
+            }
         }
         let mut outline = Outline::new();
         for node in bookmarks(&sheets.iter().enumerate().collect::<Vec<_>>(), 0) {
@@ -219,8 +263,6 @@ struct View {
     paper: Vec2,
     /// The centre of the sheet's window, in the drawing.
     centre: Vec2,
-    /// The window's height, in the drawing.
-    height: f64,
     /// Millimetres on paper per drawing unit.
     scale: f64,
 }
@@ -235,11 +277,7 @@ impl View {
             return Err(refused("A sheet has no size, so it cannot be printed."));
         }
         let centre = Vec2::new((s.lo.x + s.hi.x) / 2.0, (s.lo.y + s.hi.y) / 2.0);
-        Ok(View { paper: Vec2::new(w * PT, h * PT), centre, height, scale })
-    }
-
-    fn same_marks(&self, o: &View) -> bool {
-        self.height == o.height && self.scale == o.scale
+        Ok(View { paper: Vec2::new(w * PT, h * PT), centre, scale })
     }
 
     /// `v` of the drawing on paper, in points from the lower left corner.
@@ -254,13 +292,13 @@ impl View {
     }
 }
 
-/// Everything the drawing prints, as lines and filled areas.
-fn marks(d: &Drawing, view: &View, look: Look) -> Result<DisplayList, Failure> {
+/// What `shapes` of `d` print on sheet `number`, as lines and filled areas.
+fn marks<'a>(d: &Drawing, shapes: impl Iterator<Item = &'a Entity>, view: &View, look: Look, number: &str) -> Result<DisplayList, Failure> {
     let options = Draw { tolerance: CHORD_MM / view.scale, lineweights: look.lineweights, printing: true, mono: look.mono, ..Draw::default() };
-    let list = build(d, &options);
+    let list = build_entities(d, shapes, &options);
     // A long dashed line drawn solid also counts as cut short, but leaves nothing out.
     if list.truncated && list.undashed == 0 {
-        return Err(refused("The pages hold more than one PDF can. Print fewer pages at a time."));
+        return Err(refused(format!("Page {number} holds more than can be drawn on one sheet.")));
     }
     Ok(list)
 }
@@ -268,8 +306,8 @@ fn marks(d: &Drawing, view: &View, look: Look) -> Result<DisplayList, Failure> {
 /// What the pages of a file share.
 struct Shared {
     fonts: Fonts,
-    /// The PDF layer of each drawing layer used, by its place in the layer table.
-    layers: BTreeMap<u32, OcgId>,
+    /// The PDF layer of each drawing layer used, by its name in lower case.
+    layers: HashMap<String, OcgId>,
     /// The images shown, by the hash of their bytes; `None` for one that cannot be read.
     images: HashMap<[u8; 32], Option<Placeable>>,
 }
@@ -357,16 +395,18 @@ struct Ink {
     width: f32,
 }
 
-fn page(
-    w: &mut Writer, d: &Drawing, view: &View, list: &DisplayList, shared: &mut Shared, number: &str, links: Vec<Annotation>,
+fn sheet(
+    w: &mut Writer, d: &Drawing, view: &View, lists: &[DisplayList], shared: &mut Shared, number: &str, links: Vec<Annotation>,
 ) -> Result<(), Failure> {
     let doc = w.document_mut();
     // A PDF's layers are added before the page that uses them.
-    for l in list.marks.iter().filter_map(|m| m.layer) {
+    let mut layers: BTreeMap<u32, OcgId> = BTreeMap::new();
+    for l in lists.iter().flat_map(|l| &l.marks).filter_map(|m| m.layer) {
         if let Some(layer) = d.layers.get(l as usize)
-            && !shared.layers.contains_key(&l)
+            && !layers.contains_key(&l)
         {
-            shared.layers.insert(l, doc.add_optional_content_group(layer.name.clone(), layer.on));
+            let add = || doc.add_optional_content_group(layer.name.clone(), layer.on);
+            layers.insert(l, *shared.layers.entry(layer.name.to_ascii_lowercase()).or_insert_with(add));
         }
     }
     let (width, height) = (view.paper.x as f32, view.paper.y as f32);
@@ -377,7 +417,7 @@ fn page(
     // Up is up, as in the drawing.
     surface.push_transform(&Transform::from_row(1.0, 0.0, 0.0, -1.0, 0.0, height));
     let mut pen = Pen { s: &mut surface, lines: None, layer: None };
-    let drawn = draw(&mut pen, view, list, shared);
+    let drawn = lists.iter().try_for_each(|list| draw(&mut pen, view, list, &layers, shared));
     surface.pop();
     surface.finish();
     for l in links {
@@ -387,7 +427,7 @@ fn page(
     drawn
 }
 
-fn draw(pen: &mut Pen<'_, '_>, view: &View, list: &DisplayList, shared: &mut Shared) -> Result<(), Failure> {
+fn draw(pen: &mut Pen<'_, '_>, view: &View, list: &DisplayList, layers: &BTreeMap<u32, OcgId>, shared: &mut Shared) -> Result<(), Failure> {
     let texts: HashMap<u32, &PlotText> = list.texts.iter().filter(|t| t.glyph.id != 0).map(|t| (t.mark, t)).collect();
     let sheet = Bounds2::new(Vec2::ZERO, view.paper);
     let (under, over): (Vec<_>, Vec<_>) = (0u32..).zip(&list.marks).partition(|(_, m)| m.kind == Kind::Picture);
@@ -400,7 +440,7 @@ fn draw(pen: &mut Pen<'_, '_>, view: &View, list: &DisplayList, shared: &mut Sha
         {
             continue;
         }
-        pen.layer(mark.layer.and_then(|l| shared.layers.get(&l)).copied())?;
+        pen.layer(mark.layer.and_then(|l| layers.get(&l)).copied())?;
         let ink = Ink { rgb: if mark.kind == Kind::Mask { PAPER } else { mark.display_rgb(PAPER) }, width: width as f32 };
         match mark.kind {
             Kind::Polyline => pen.line(&pts, ink),

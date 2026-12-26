@@ -148,7 +148,7 @@ pub fn plan_issue(p: &Project, before: &[Op]) -> Result<IssuePlan, CmdError> {
     plan_issue_of(p, before, &revision_fields([None, None, None, None, None, None], None, None))
 }
 
-/// Issues the pending revision: it needs Rev, Description and Drawn, and names the history point `Rev <rev>`.
+/// Issues the pending revision: it needs Rev and Description, and names the history point `Rev <rev>`.
 /// With provisional tags or wire numbers present, `provisional` says whether to finalise them first or issue them
 /// as they are.
 #[derive(Serialize, Deserialize, JsonSchema, Default)]
@@ -392,6 +392,11 @@ impl Command for Undoissue {
             Ok(UndoissueReply { rev, undone: true })
         })
     }
+}
+
+/// [`today`] as a date.
+pub(crate) fn today_date() -> Option<chrono::NaiveDate> {
+    today().and_then(|d| d.parse().ok())
 }
 
 /// Today's date `YYYY-MM-DD` (UTC; the desktop app fills the local date in the dialog), or `None`

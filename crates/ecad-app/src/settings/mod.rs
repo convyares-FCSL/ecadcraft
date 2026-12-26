@@ -713,54 +713,6 @@ pub(crate) fn in_rect<R>(ui: &mut egui::Ui, rect: Rect, id: &str, add: impl FnOn
     .inner
 }
 
-/// A folding card's chevron.
-const FOLD_CHEVRON: f32 = 12.0;
-
-/// A card that starts folded: its title row alone, with `note` at its right, until it is clicked open. For a
-/// block that is placed and not built yet, so it takes a row and not a third of the screen.
-pub(crate) fn folding_card(ui: &mut egui::Ui, title: &str, note: &str, add: impl FnOnce(&mut egui::Ui)) {
-    let s = ecad_widgets::SHELL;
-    let id = egui::Id::unique(("ecad.settings.fold", title));
-    let mut open = ui.data(|d| d.get_temp::<bool>(id)).unwrap_or(false);
-    egui::Frame::new()
-        .fill(ecad_widgets::color(s.panel))
-        .stroke(egui::Stroke::new(ecad_widgets::tokens::line::HAIRLINE_PX, ecad_widgets::color(s.line)))
-        .corner_radius(8.0)
-        .show(ui, |ui| {
-            ui.set_width(ui.available_width());
-            let (row, resp) = ui.allocate_exact_size(vec2(ui.available_width(), ecad_widgets::tokens::size::PANEL_HEADER), egui::Sense::click());
-            resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, open, title));
-            if resp.clicked() {
-                open = !open;
-            }
-            let icon = if open { Icon::ChevronDown } else { Icon::ChevronRight };
-            ecad_widgets::icons::paint(
-                ui.painter(),
-                Rect::from_center_size(pos2(row.left() + space::L + FOLD_CHEVRON / 2.0, row.center().y), egui::Vec2::splat(FOLD_CHEVRON)),
-                icon,
-                ecad_widgets::color(s.text_2),
-            );
-            bar::text_at(ui, row.left() + space::L + 20.0, row.center().y, title, ui_type::BODY_EMPHASIS, ecad_widgets::color(s.text));
-            ui.painter().text(
-                pos2(row.right() - space::L, row.center().y),
-                egui::Align2::RIGHT_CENTER,
-                note,
-                bar::font(ui, ui_type::SMALL),
-                ecad_widgets::color(s.text_3),
-            );
-            if open {
-                egui::Frame::new().inner_margin(egui::Margin { left: space::L as i8, right: space::L as i8, top: 0, bottom: space::L as i8 }).show(
-                    ui,
-                    |ui| {
-                        ui.set_width(ui.available_width());
-                        add(ui);
-                    },
-                );
-            }
-        });
-    ui.data_mut(|d| d.insert_temp(id, open));
-}
-
 /// A card: a panel-coloured box with its title over a hairline and the contents
 /// under it. `right` draws at the title row's right end.
 pub(crate) fn card<R>(ui: &mut egui::Ui, title: &str, right: impl FnOnce(&mut egui::Ui), add: impl FnOnce(&mut egui::Ui) -> R) -> R {

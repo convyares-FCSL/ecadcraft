@@ -21,13 +21,12 @@ use ecad_model::document::book::MAX_FOLDER_DEPTH;
 use ecad_model::{Document, FolderId, ObjectRef, Op, PointName, Project, Rev, RevField, RevValue, Word};
 
 /// The editable fields of a revision, in table order.
-pub const FIELDS: [&str; 7] = ["rev", "date", "description", "drawn", "checked", "approved", "ecr"];
-/// The six fields the Revisions and release dialogs always show, before the project's own columns
+pub const FIELDS: [&str; 10] = ["rev", "date", "description", "drawn", "checked", "approved", "ecr", "drawn_date", "checked_date", "approved_date"];
+/// The six fields the Revisions dialog always shows, before the project's own columns
 /// (`ecr` is one of those columns when the project shows it).
 pub const SIX: [&str; 6] = ["rev", "date", "description", "drawn", "checked", "approved"];
-/// The dates of the checker's and the approver's signature, `YYYY-MM-DD` like `date`. A project's column list names
-/// them (`checked_date:Validation date`); they are no custom fields.
-pub const ROLE_DATES: [&str; 2] = ["checked_date", "approved_date"];
+/// Who drew, checked and approved a revision: each name's field and its date's.
+pub const SIGNED: [(&str, &str); 3] = [("drawn", "drawn_date"), ("checked", "checked_date"), ("approved", "approved_date")];
 /// The key prefix of revision properties (reserved on the project).
 pub const PREFIX: &str = ecad_model::document::project::REVISIONS_KEY;
 /// The field set by issuing.
@@ -38,9 +37,9 @@ pub const RELEASED: &str = "released";
 /// Most revisions a project may hold (a bound on hostile files).
 pub const MAX_REVISIONS: usize = ecad_model::document::project::MAX_REVISIONS;
 /// The fields issuing needs.
-pub(crate) const NEEDED: [&str; 3] = ["rev", "description", "drawn"];
+pub(crate) const NEEDED: [&str; 2] = ["rev", "description"];
 /// Said when a needed field is empty.
-pub const FILL_FIRST: &str = "Fill in Rev, Description and Drawn first.";
+pub const FILL_FIRST: &str = "Fill in Rev and Description first.";
 
 /// One revision row as the title block, the revision list and the commands read it.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -48,9 +47,9 @@ pub struct Revision {
     pub n: u32,
     /// Its rev, typed (`None` while the pending row has none yet).
     pub rev_value: Option<Rev>,
-    /// The fields of [`FIELDS`], in that order, as shown (the rev as the scheme writes it, the date
+    /// The fields of [`FIELDS`], in that order, as shown (the rev as the scheme writes it, a date
     /// `YYYY-MM-DD`; empty when unset).
-    pub fields: [String; 7],
+    pub fields: [String; 10],
     /// The project's own columns (`rev.<n>.<name>`), by field name.
     pub extra: std::collections::BTreeMap<String, String>,
     /// Whether it was issued.
@@ -75,14 +74,15 @@ impl Revision {
         self.get("rev")
     }
 
-    /// The fields of [`SIX`], as shown.
-    pub fn six(&self) -> [String; 6] {
-        SIX.map(|f| self.get(f).to_string())
+    /// Field `name` as `doc` prints it: a date as the project prints dates (`print.date_format`).
+    pub fn printed(&self, doc: &Document, name: &str) -> String {
+        let v = self.get(name);
+        if RevField::parse(name).is_some_and(RevField::is_date) { crate::defaults::print::date_text(doc, v) } else { v.to_string() }
     }
 
     /// The view of model row `r`, row number `n`.
     fn of(n: u32, r: &ecad_model::Revision, scheme: &ecad_model::RevScheme) -> Revision {
-        let mut fields: [String; 7] = Default::default();
+        let mut fields: [String; 10] = Default::default();
         for (slot, f) in fields.iter_mut().zip(RevField::ALL) {
             *slot = r.text(*f, scheme).unwrap_or_default();
         }
@@ -90,12 +90,7 @@ impl Revision {
             n,
             rev_value: r.rev,
             fields,
-            extra: r
-                .custom
-                .iter()
-                .map(|(k, v)| (k.as_str().to_string(), v.to_string()))
-                .chain(ROLE_DATES.iter().zip([r.checked_date, r.approved_date]).filter_map(|(f, d)| Some(((*f).to_string(), d?.to_string()))))
-                .collect(),
+            extra: r.custom.iter().map(|(k, v)| (k.as_str().to_string(), v.to_string())).collect(),
             issued: r.issued,
             released: r.released.as_ref().map(ToString::to_string),
             left_out: r.left_out.clone(),
@@ -128,13 +123,8 @@ pub fn with_field(project: &Project, n: u32, field: &str, value: Option<&str>) -
             .transpose()?;
     } else if field == "rev" {
         row.rev = value.map(|v| scheme.parse(v).map_err(|e| CmdError::refused(e.to_string()))).transpose()?;
-    } else if field == "date" || ROLE_DATES.contains(&field) {
-        let date = value.map(|v| ecad_model::document::project::parse_date(v).map_err(|e| CmdError::refused(e.to_string()))).transpose()?;
-        match field {
-            "date" => row.date = date,
-            "checked_date" => row.checked_date = date,
-            _ => row.approved_date = date,
-        }
+    } else if let Some(f) = RevField::parse(field).filter(|f| f.is_date()) {
+        row.set_date(f, value.map(|v| ecad_model::document::project::parse_date(v).map_err(|e| CmdError::refused(e.to_string()))).transpose()?);
     } else if let Some(f) = RevField::parse(field) {
         row.set_text(f, value.map(text).transpose()?);
     } else {
@@ -213,7 +203,8 @@ pub(crate) const A3_TABLE_MM: f64 = 200.0;
 pub const NARROWED: &str = "Columns are narrowed to fit the 200 mm revision table on A3.";
 
 /// The headers of the built-in fields, in [`FIELDS`] order.
-const BUILTIN_HEADERS: [&str; 7] = ["Rev", "Date", "Description", "Drawn", "Checked", "Approved", "ECR"];
+const BUILTIN_HEADERS: [&str; 10] =
+    ["Rev", "Date", "Description", "Drawn", "Checked", "Approved", "ECR", "Drawn date", "Checked date", "Approved date"];
 
 /// Whether `field` may name a custom revision field: 1 to [`MAX_FIELD_CHARS`] of `a-z 0-9 _`,
 /// not a built-in, not `issued` or `released`.

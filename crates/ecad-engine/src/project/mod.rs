@@ -28,6 +28,7 @@ use serde_json::{Value, json};
 pub use crate::cables::views::View;
 use crate::convert::{ECAD_PREFIX, MARKER_LAYER, block_name, entity_for, kind_for_primitive, marker_entity};
 use crate::translate;
+use ecad_electrical::pages::frames::AsOf;
 use ecad_electrical::reports::kept::ReportModels;
 
 pub mod autosave;
@@ -396,10 +397,10 @@ pub(crate) fn project_page_framed(
 /// As [`project_page`].
 #[allow(clippy::too_many_arguments)]
 pub fn project_page_pending(
-    doc: &Document, page: PageId, base: &Drawing, prev: &HandleMap, fan: &BTreeSet<CableId>, tol: f64, extras: Extras, pending: bool, sheet: usize,
+    doc: &Document, page: PageId, base: &Drawing, prev: &HandleMap, fan: &BTreeSet<CableId>, tol: f64, extras: Extras, when: AsOf, sheet: usize,
     reports: Option<&ReportModels>, colours: &'static ecad_model::palette::Sheet,
 ) -> Result<(Drawing, HandleMap), ProjectError> {
-    let frame = crate::pages::generated::shown_parts(doc, page, reports, pending, sheet);
+    let frame = crate::pages::generated::shown_parts(doc, page, reports, when, sheet);
     // The PLC addresses are read from `doc` itself: `reports` may be of an earlier state of it, as the window's were.
     project_page_kept(doc, page, base, prev, fan, tol, &frame, extras, reports, None, colours)
 }
@@ -809,7 +810,7 @@ pub(crate) fn project_page_kept(
     for (i, part) in frame.iter().enumerate() {
         let index = u32::try_from(i).map_err(|_| "the frame has too many parts").map_err(ProjectError::refused)?;
         let h = prev.frame_part(index).unwrap_or_else(|| d.new_handle());
-        let mut e = crate::pages::frame::styled_entity(part, h, frame_rgb);
+        let mut e = crate::pages::frame::styled_entity(part, h, frame_rgb, colours);
         crate::styles::draw::printable(&d, &mut e);
         store.push(e);
         map.insert_frame(index, h);
@@ -945,7 +946,7 @@ impl Project {
         }
         let doc = self.ledger.document();
         let (input, total) = crate::pages::generated::input_of(doc, page, self.page_models());
-        let input = input.with_pending(doc, self.frame.pending);
+        let input = input.as_of(doc, self.frame.as_of);
         self.frame.stale = false;
         let generated = ecad_electrical::pages::generated::kind_of(doc, page).is_some();
         if let Some((p, s, parts)) = &self.frame.drawn
@@ -1105,12 +1106,17 @@ impl Project {
     /// Work out the pending flag again: O(1) on an ordinary edit, the walk
     /// stops at the first decisive transaction. A flip redraws the frame.
     pub(crate) fn refresh_pending(&mut self) {
-        let now = ecad_electrical::releases::revisions::is_pending(&self.ledger);
-        if self.frame.pending_known && now != self.frame.pending {
+        let now = self.as_of();
+        if self.frame.pending_known && now != self.frame.as_of {
             self.frame.stale = true;
         }
-        self.frame.pending = now;
+        self.frame.as_of = now;
         self.frame.pending_known = true;
+    }
+
+    /// How the project's pages are drawn now: whether it changed since its newest issue, and today.
+    pub fn as_of(&self) -> AsOf {
+        AsOf { pending: ecad_electrical::releases::revisions::is_pending(&self.ledger), date: crate::pages::commands::sheets::today_date() }
     }
 
     /// Make `page` the active page: it is projected into the project's one page window,
@@ -1361,7 +1367,7 @@ impl Project {
                             &self.display.views,
                             self.tolerance,
                             self.display.extras,
-                            self.frame.pending,
+                            self.frame.as_of,
                             self.sheet_index(*p),
                             reports.as_ref(),
                             self.display.sheet,
