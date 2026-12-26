@@ -629,7 +629,7 @@ Each field is left out while empty.
   centre, quarter turn, rail) with the role `footprint`.
 - The page's `view` (left out for the overview, both faces whole) has, each left out at its default, `faces` (`plate`,
   `door` or `both`), `cable_entry` (`shown` or `hidden`: whether it prints the list of cables entering the enclosure),
-  `device_detail` (`automatic`, `on` or `off`: how much of a device's picture is drawn; nothing reads it yet) and `crop`: `"whole"`, `{"rail": "<id>"}`, `{"rails": {"first": "<id>", "last": "<id>"}}` or
+  `device_detail` (`automatic`, `on` or `off`: how much of a device's picture is drawn; `automatic` draws its lines down to 1:5) and `crop`: `"whole"`, `{"rail": "<id>"}`, `{"rails": {"first": "<id>", "last": "<id>"}}` or
   `{"rect": {"lo": {"x", "y"}, "hi": {"x", "y"}}}`. A crop shows one face; a rectangle's low corner is below and left of its
   high one. A `rails` crop is the band of the face across its whole width holding two different rails and what lies between
   them, from halfway to the next rail above to halfway to the next rail below (or the face's edge), worked out from the

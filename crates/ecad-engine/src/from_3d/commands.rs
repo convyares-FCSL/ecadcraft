@@ -4,8 +4,9 @@ use ecad_canvas::Session;
 use ecad_electrical::CmdError;
 use ecad_electrical::commands::request::{Reply, Request};
 use ecad_electrical::panel::checks::code;
+use ecad_electrical::panel::drawing_file::DrawingFile;
 use ecad_electrical::panel::exchange::enclosure_of;
-use ecad_electrical::panel::from_3d::{Answer, Answers, Group, Line, Plan, Question, QuestionId, Thing, reason, step};
+use ecad_electrical::panel::from_3d::{Answer, Answers, Group, Line, Plan, Question, QuestionId, Thing, plan, reason, step};
 use ecad_model::objects::panel::in_3d::{LeftOut, PART_VIEW_MEDIA};
 use ecad_model::objects::underlay::{Asset, AssetHash};
 use ecad_model::{EnclosureId, PageId};
@@ -264,7 +265,15 @@ impl Command for Panelfrom3d {
     fn run(params: Panelfrom3dParams, s: &mut Session) -> Result<Panelfrom3dReply, CmdError> {
         in_any_page(s, |p, pg| {
             let e = enclosure_of(p.ledger.document(), params.location.as_deref(), params.enclosure)?;
-            let (file, plan) = look(p, e)?;
+            let named =
+                |f: &DrawingFile| f.enclosure.id == e && params.drawing.as_deref().is_some_and(|d| d.trim().eq_ignore_ascii_case(&f.fingerprint.0));
+            let (file, plan) = match p.storage.from_3d.drawing.take().filter(|f| named(f)) {
+                Some(file) => {
+                    let plan = plan(p.ledger.document(), p.id, e, &file)?;
+                    (file, plan)
+                }
+                None => look(p, e)?,
+            };
             let answers = answers(&plan, &params)?;
             let (at, summary) = summary(p, &plan);
             let page = |p: &Project| ecad_electrical::panel::page_of(p.ledger.document(), e);
@@ -300,6 +309,7 @@ impl Command for Panelfrom3d {
                 p.pages.entry(page).or_default();
             }
             let message = format!("{at}: {}.", done.said.english());
+            p.storage.from_3d.said = Some(done.said);
             pg.echo(message.clone());
             Ok(reply(changed, Vec::new(), page, message))
         })

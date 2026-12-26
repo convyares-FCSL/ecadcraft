@@ -159,6 +159,12 @@ impl Folder {
     /// # Errors
     /// None came; its parts are not all there or not of one sending; it cannot be read, or used ([`drawing_file::read`]).
     pub fn panel_drawing(&self, project: ProjectId, enclosure: EnclosureId, code: &str) -> Result<DrawingFile, CmdError> {
+        let none = || CmdError::refused(format!("No drawing of {code} came from 3D yet. In SolidCraft, run Send to ECADCraft, then update again."));
+        self.sent(project, enclosure, code).ok_or_else(none)?.drawing
+    }
+
+    /// The panel drawing file 3D last sent of `enclosure`, and when; `None` when none came. It reads the whole file.
+    pub fn sent(&self, project: ProjectId, enclosure: EnclosureId, code: &str) -> Option<SentDrawing> {
         let files = self.subfolder(project).and_then(|f| disk::files_newest_first(&f, DRAWING).ok()).unwrap_or_default();
         let expected = format!("{}{DRAWING}", stem_of(enclosure, code));
         for first in files {
@@ -168,10 +174,17 @@ impl Folder {
             match sent.as_ref().ok().and_then(Sent::head).and_then(|h| exchange::enclosure_id(&h.enclosure.id)) {
                 Some(e) if e != enclosure => {}
                 None if !named => {}
-                _ => return sent.and_then(|s| s.read()),
+                _ => return Some(SentDrawing { at: disk::modified(&first).ok(), drawing: sent.and_then(|s| s.read()) }),
             }
         }
-        Err(CmdError::refused(format!("No drawing of {code} came from 3D yet. In SolidCraft, run Send to ECADCraft, then update again.")))
+        None
+    }
+
+    /// The panel drawing files of `project` as they lie there, without reading one: when nothing of it changed, none was sent since.
+    pub fn drawings_now(&self, project: ProjectId) -> DrawingsNow {
+        let files = self.subfolder(project).and_then(|f| disk::files_newest_first(&f, ".json").ok()).unwrap_or_default();
+        let drawings = files.into_iter().filter(|f| f.file_name().is_some_and(|n| n.to_string_lossy().contains(".panel-drawing.")));
+        DrawingsNow(drawings.map(|f| (disk::modified(&f).ok(), disk::len(&f).ok(), f)).collect())
     }
 
     /// Where the drawing of `enclosure` is expected when none came back yet, for the words that say so.
@@ -214,6 +227,19 @@ impl Folder {
         Ok(index.panels.len())
     }
 }
+
+/// A panel drawing that came from 3D.
+#[derive(Debug, Clone)]
+pub struct SentDrawing {
+    /// When its file was written; `None` when the disk does not say.
+    pub at: Option<SystemTime>,
+    /// The drawing, or why it cannot be used.
+    pub drawing: Result<DrawingFile, CmdError>,
+}
+
+/// The panel drawing files of a project with the time and the length of each ([`Folder::drawings_now`]).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct DrawingsNow(Vec<(Option<SystemTime>, Option<u64>, PathBuf)>);
 
 /// A panel drawing file as it lies in the folder.
 struct Sent {
