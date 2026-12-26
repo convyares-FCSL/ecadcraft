@@ -23,7 +23,14 @@
     "symbols.name.ecpchannel": "Electronic circuit protector, channel",
     "symbols.name.ecpreset": "Electronic circuit protector, reset input",
     "checks.which.who_draws_channel_drawn_its_channels_is_stored": "{who} draws channel {drawn}; its Channels is {stored}",
-    "checks.list.help_on_this_check": "Help on this check"
+    "checks.list.help_on_this_check": "Help on this check",
+    "checks.which.who_carries_feed_it_at_once": "{who} carries {iz} A; {device} feed it at once, {amps} A together",
+    "checks.which.the_whole_a_of_device_together": "the {whole} A of {device} together",
+    "checks.which.who_load_above_the_amps_together": "{who} load {load} A is above the {amps} A of {device} together",
+    "checks.which.who_load_at_least_above_the_amps_together": "{who} load is at least {load} A, the loads whose current is known; above the {amps} A of {device} together",
+    "checks.which.who_is_fed_at_once_all_together": "{who} is fed by {devices} at once; sized for {amps} A, all of them together",
+    "checks.which.who_is_fed_at_once_known_together": "{who} is fed by {devices} at once; sized for {amps} A, the ratings that are known together",
+    "checks.which.who_is_fed_at_once": "{who} is fed by {devices} at once"
   },
   "fr": {
     "checks.which.point_takes_takes_conductors_wired_are": "{point} accepte {takes} conducteurs ; {wired} sont raccordés : {wires}",
@@ -49,7 +56,14 @@
     "symbols.name.ecpchannel": "Disjoncteur électronique, voie",
     "symbols.name.ecpreset": "Disjoncteur électronique, entrée de réarmement",
     "checks.which.who_draws_channel_drawn_its_channels_is_stored": "{who} dessine la voie {drawn} ; ses voies sont au nombre de {stored}",
-    "checks.list.help_on_this_check": "Aide sur ce contrôle"
+    "checks.list.help_on_this_check": "Aide sur ce contrôle",
+    "checks.which.who_carries_feed_it_at_once": "{who} supporte {iz} A ; {device} l'alimentent en même temps, {amps} A au total",
+    "checks.which.the_whole_a_of_device_together": "les {whole} A de {device} au total",
+    "checks.which.who_load_above_the_amps_together": "La charge de {who}, {load} A, dépasse les {amps} A de {device} au total",
+    "checks.which.who_load_at_least_above_the_amps_together": "La charge de {who} est d'au moins {load} A, les charges au courant connu ; elle dépasse les {amps} A de {device} au total",
+    "checks.which.who_is_fed_at_once_all_together": "{who} est alimenté en même temps par {devices} ; dimensionné pour {amps} A, tous ensemble",
+    "checks.which.who_is_fed_at_once_known_together": "{who} est alimenté en même temps par {devices} ; dimensionné pour {amps} A, les calibres connus ensemble",
+    "checks.which.who_is_fed_at_once": "{who} est alimenté en même temps par {devices}"
   },
   "de": {
     "checks.which.point_takes_takes_conductors_wired_are": "{point} nimmt {takes} Leiter auf; {wired} sind angeschlossen: {wires}",
@@ -75,6 +89,13 @@
     "symbols.name.ecpchannel": "Elektronischer Schutzschalter, Kanal",
     "symbols.name.ecpreset": "Elektronischer Schutzschalter, Rücksetzeingang",
     "checks.which.who_draws_channel_drawn_its_channels_is_stored": "{who} zeichnet Kanal {drawn}; Kanäle ist {stored}",
-    "checks.list.help_on_this_check": "Hilfe zu dieser Prüfung"
+    "checks.list.help_on_this_check": "Hilfe zu dieser Prüfung",
+    "checks.which.who_carries_feed_it_at_once": "{who} trägt {iz} A; {device} speisen gleichzeitig ein, zusammen {amps} A",
+    "checks.which.the_whole_a_of_device_together": "{whole} A von {device} zusammen",
+    "checks.which.who_load_above_the_amps_together": "Die Last von {who}, {load} A, liegt über den {amps} A von {device} zusammen",
+    "checks.which.who_load_at_least_above_the_amps_together": "Die Last von {who} beträgt mindestens {load} A, die Lasten mit bekanntem Strom; sie liegt über den {amps} A von {device} zusammen",
+    "checks.which.who_is_fed_at_once_all_together": "{who} wird gleichzeitig von {devices} gespeist; bemessen für {amps} A, alle zusammen",
+    "checks.which.who_is_fed_at_once_known_together": "{who} wird gleichzeitig von {devices} gespeist; bemessen für {amps} A, die bekannten Bemessungsströme zusammen",
+    "checks.which.who_is_fed_at_once": "{who} wird gleichzeitig von {devices} gespeist"
   }
 }

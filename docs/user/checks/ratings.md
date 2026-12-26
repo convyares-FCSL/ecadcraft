@@ -83,6 +83,8 @@ wires are not judged.
 
   Its length plays no part. A note says so for each supply:
   [Wires sized for the breakers they feed](#wires-sized-for-the-breakers-they-feed-not-for-the-power-supply).
+- *Several devices at once.* Where two or more breakers, fuses or supplies feed the wire together, their In added up counts:
+  [Fed by two protective devices](#fed-by-two-protective-devices).
 - *Wires in parallel.* Wires between the same two places share the current: by their size and length when those are known
   for every one, else equally, and the row then says so. The same two places are the same two points, the clamps of one
   terminal, or the + outputs of one supply. Terminals joined by a jumper bar are different places.
@@ -132,7 +134,8 @@ location box and the **Ambient** of a cable.
 **What it means.** The wire's or cable's load is more than the breaker or fuse ahead of it may carry. It trips or blows in normal
 running.
 
-**The rule.** The load is more than the device's In. The load is the one typed on the wire or cable, else the current from
+**The rule.** The load is more than the device's In, or more than the In of several that
+[feed it at once](#fed-by-two-protective-devices) added up. The load is the one typed on the wire or cable, else the current from
 [Power](../circuits.md#current-from-power). When only some of the loads have a known current and those are over already, the row says
 at least.
 
@@ -262,19 +265,34 @@ supply. Ignore the row, or turn the check off, once you have looked.
 
 ## Fed by two protective devices
 
-**What it means.** Current can come to the wire from two breakers or fuses. Opening one does not make it dead.
+**What it means.** Current can come to the wire from two or more breakers, fuses or supplies. Opening one does not make it
+dead, and what follows can carry what all of them let through together.
 
-**The rule.** From the wire back towards the supply, two devices are found equally near. The larger In is used to check it, and the
-row names both.
+**The rule.** Every breaker, fuse, power supply and transformer is followed from its load side. Where the ways of several meet, the
+wires and cables that lead on from there are sized for their In added up, and the row names them. How many terminals each passes on the
+way makes no difference. The wire from one of them up to the place they meet is sized for that one alone.
 
-**What it leaves out.** The two together: a wire fed from both ends can carry more than the larger of them, and that is not
-worked out.
+**Exceptions.**
 
-**Fine.** A wire past one breaker. **Not fine.** A terminal fed from -Q01, 6 A, and -Q02, 10 A: `24V-05 is fed by -Q02 and -Q01; 10 A
-(-Q02) used`.
+- *One behind the other.* A breaker with a contact round it adds nothing: all of it comes from the device above, which counts.
+- *Devices on different potentials.* Breakers whose line sides are on `L1` and on `L2`, or on the mains and on a generator, can't
+  both be closed on to one wire. Those on one potential are added up, and the largest of these sums counts. One whose line
+  side has no named potential is added to each.
+- *A cable.* Each core is taken by itself and the largest counts: cores on different breakers are not added up, and the row says
+  which was used.
+- *A wire between them with nothing connected to it but them* has no way on, so the larger In counts and the row names both.
+- *Protected by*, typed on the wire or cable, counts alone.
 
-**To put it right.** Remove the second feed when it is a mistake. When it is meant, name the device that counts in **Protected
-by**.
+**What it leaves out.** Which contacts are ever closed together. Two ways that can't both be closed, as with two contactors
+that lock each other out, are not worked out: on one potential they count as if both were closed. The poles of one breaker wired in
+parallel count its In once. A device with no readable rating is named and adds nothing; it has a row of its own.
+
+**Fine.** A wire past one breaker. A wire of 24 A past -Q92, 10 A, and -Q93, 6 A, in parallel carries more than 10 + 6 = 16 A: the note stays, with no
+error beside it. **Not fine.** One of 10 A there, enough for either breaker by itself: `L1-04 carries 10 A; -Q92, -Q93
+feed it at once, 16 A together`, beside the note `L1-04 is fed by -Q92, -Q93 at once; sized for 16 A, all of them together`.
+
+**To put it right.** Remove the second feed when it is a mistake. When it is meant, size what follows for the sum. When only one can
+ever be closed, name the device that counts in **Protected by**.
 
 **Settings.** None of its own.
 

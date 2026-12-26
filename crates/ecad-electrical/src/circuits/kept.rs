@@ -402,10 +402,10 @@ impl Kept {
                     }
                 }
             }
-            if let Some(c) = old.device.as_ref().and_then(|d| d.of.device())
-                && let Some(set) = self.protects.get_mut(&c)
-            {
-                set.remove(&s);
+            for c in old.device.as_ref().and_then(|d| d.of.device()).iter().chain(&old.fed_by) {
+                if let Some(set) = self.protects.get_mut(c) {
+                    set.remove(&s);
+                }
             }
         }
         if let Some(f) = self.traces.remove(&s) {
@@ -464,8 +464,8 @@ impl Kept {
         for (c, _) in &found.devices {
             self.protects.entry(*c).or_default().insert(s);
         }
-        if let Some(c) = r.device.as_ref().and_then(|d| d.of.device()) {
-            self.protects.entry(c).or_default().insert(s);
+        for c in r.device.as_ref().and_then(|d| d.of.device()).iter().chain(&r.fed_by) {
+            self.protects.entry(*c).or_default().insert(s);
         }
         self.tally(&r);
         for l in &r.locations {

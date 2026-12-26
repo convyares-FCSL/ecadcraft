@@ -1,5 +1,6 @@
 mod aux_contact;
 pub(crate) mod connector_half;
+mod fed_at_once;
 mod fed_by_supply;
 mod from_supply;
 pub(crate) mod incoming_supply;

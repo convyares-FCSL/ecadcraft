@@ -272,6 +272,8 @@ pub struct Rating {
     pub iz: Option<f64>,
     /// What is upstream of it.
     pub device: Option<Device>,
+    /// Every device that feeds a part of it at once with others, counted or not: a new rating of one is read again.
+    pub fed_by: std::collections::BTreeSet<DeviceId>,
     /// The current it is sized for by that: all of its rating, but where [`super::upstream`] says less.
     pub limit: Option<super::upstream::Limit>,
     pub load: Option<Load>,
@@ -662,7 +664,7 @@ pub(crate) fn evaluate(doc: &Document, ctx: &mut Context, s: RatedSubject, found
     .values(doc)
     .is_some();
     // Device and In.
-    let device = device_of(doc, s, found, &mut issues);
+    let device = device_of(doc, s, found, &ctx.loads.power.0, &mut issues);
     let limit = device.as_ref().and_then(|d| super::upstream::limit(doc, ctx, s, d));
     // What limits the current; a transformer does not.
     let guard = device.as_ref().filter(|d| d.of.protects());
@@ -932,6 +934,7 @@ pub(crate) fn evaluate(doc: &Document, ctx: &mut Context, s: RatedSubject, found
         factors,
         iz,
         device,
+        fed_by: super::protection::fed_by(doc, s, &ctx.loads.power.0),
         limit,
         load,
         all_of: load.and_then(|l| l.all_of).and_then(|n| net_words(doc, n)),
