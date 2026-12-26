@@ -1,9 +1,10 @@
-//! The wire-type list (`wire-types` page): the wire to buy, by its type.
+//! The wire type list ([`ecad_model::objects::report::WIRE_TYPES`]): the wire to buy, by its type.
 //!
 //! # Semantics
 //! - A row per wire type, size and colour its wires have, by the type's name, with its description, manufacturer and part
 //!   number and how many wires are of it. These are of the wire type of the wire's size and colour
 //!   ([`crate::styles::wire::WireDraws::bought_as`]), blank when there is none. Wires with no type share the last rows, `(no type)`.
+//! - In a place, it counts the wires with both ends in it.
 //! - Only wires to cut count ([`is_cut`]): a cable's core is bought with its cable, a busbar's run with its bar.
 //! - **Run length** sums the lengths typed on its wires and says how many have none (`12.5 + 3 without length`).
 //! - **Estimate** is what the BOM lists for them ([`super::supply::WireMetres`]): the typed lengths, and the type's
@@ -13,8 +14,10 @@ use std::borrow::Cow;
 use std::collections::BTreeMap;
 
 use ecad_model::objects::fields::FieldId;
+use ecad_model::objects::report::WireTypeColumn;
 use ecad_model::{Document, StyleRef, WireId, Word};
 
+use super::kept::{Judge, ListRows, Read, RowsOf};
 use super::{Cell, Qty, ReportColumn, Table, WireRow};
 use crate::checks::Sentence;
 use crate::locations::natural_key;
@@ -102,43 +105,26 @@ pub fn rows<'a>(doc: &Document, wires: impl IntoIterator<Item = &'a WireRow>) ->
     out
 }
 
-ecad_model::word_enum! {
-    /// A column of the wire-type list, on its page, in the window and in the CSV. Its word is its key in the agent's rows.
-    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-    pub enum WireTypeColumn {
-        WireType,
-        Description,
-        Manufacturer,
-        ManufacturerPartNo,
-        Size,
-        Colour,
-        Wires,
-        RunLength,
-        Estimate,
-    }
-}
+impl ListRows for WireTypeColumn {
+    type Row<'a> = WireTypeRow;
+    const COUNT: [&'static str; 2] = ["{n} wire types", "{n} of {total} wire types"];
+    const NONE: [&'static str; 2] = ["No wires yet.", "No wires to list."];
 
-impl WireTypeColumn {
-    /// Its cell of row `r`.
-    pub(crate) fn cell(self, r: &WireTypeRow) -> Cell {
-        Cell::ok(match self {
-            WireTypeColumn::WireType => match &r.wire_type {
-                Some((id, name)) => return Cell::said(crate::language::wire_type(id, name)),
-                None => return Cell::word(super::NO_TYPE),
-            },
-            WireTypeColumn::Description => r.description.clone(),
-            WireTypeColumn::Manufacturer => r.manufacturer.clone(),
-            WireTypeColumn::ManufacturerPartNo => r.manufacturer_part_no.clone(),
-            WireTypeColumn::Size => r.size.clone(),
-            WireTypeColumn::Colour => return Cell::said(crate::language::colour(&r.colour)),
-            WireTypeColumn::Wires => r.wires.len().to_string(),
-            WireTypeColumn::RunLength => return Cell::said(r.length_text()),
-            WireTypeColumn::Estimate => r.estimate.map(|q| q.to_string()).unwrap_or_default(),
-        })
+    fn rows<'a>(x: &Read<'a>, judge: &mut Judge<'a>) -> (Vec<WireTypeRow>, usize) {
+        let mine = rows(x.doc, x.m.wires().into_iter().filter(|r| judge.wire(r)));
+        let all = if judge.is_all() { mine.len() } else { rows(x.doc, x.m.wires_unordered()).len() };
+        (mine, all)
     }
 
-    /// Its width on A3 in millimetres; Description takes what is left.
-    pub(crate) fn width(self) -> Option<f64> {
+    fn cell(self, _: &Read<'_>, r: &WireTypeRow) -> Cell {
+        cell(self, r)
+    }
+
+    fn rows_of(columns: Vec<Self>, rows: Vec<WireTypeRow>) -> RowsOf {
+        RowsOf::WireTypes(columns, rows.into_iter().map(|r| r.wires).collect())
+    }
+
+    fn width(self) -> Option<f64> {
         match self {
             WireTypeColumn::WireType => Some(55.0),
             WireTypeColumn::Description => None,
@@ -151,10 +137,27 @@ impl WireTypeColumn {
         }
     }
 
-    /// Whether its text wraps onto more lines when it is wider than the column (a number never does).
-    pub(crate) fn wraps(self) -> bool {
+    fn wraps(self) -> bool {
         !matches!(self, WireTypeColumn::Size | WireTypeColumn::Wires | WireTypeColumn::Estimate)
     }
+}
+
+/// The cell of column `c` for row `r`.
+fn cell(c: WireTypeColumn, r: &WireTypeRow) -> Cell {
+    Cell::ok(match c {
+        WireTypeColumn::WireType => match &r.wire_type {
+            Some((id, name)) => return Cell::said(crate::language::wire_type(id, name)),
+            None => return Cell::word(super::NO_TYPE),
+        },
+        WireTypeColumn::Description => r.description.clone(),
+        WireTypeColumn::Manufacturer => r.manufacturer.clone(),
+        WireTypeColumn::ManufacturerPartNo => r.manufacturer_part_no.clone(),
+        WireTypeColumn::Size => r.size.clone(),
+        WireTypeColumn::Colour => return Cell::said(crate::language::colour(&r.colour)),
+        WireTypeColumn::Wires => r.wires.len().to_string(),
+        WireTypeColumn::RunLength => return Cell::said(r.length_text()),
+        WireTypeColumn::Estimate => r.estimate.map(|q| q.to_string()).unwrap_or_default(),
+    })
 }
 
 impl ReportColumn for WireTypeColumn {
@@ -198,5 +201,5 @@ impl ReportColumn for WireTypeColumn {
 
 /// `rows` as a table, for the window and the CSV.
 pub(crate) fn table(rows: &[WireTypeRow]) -> Table {
-    Table::of_columns(WireTypeColumn::ALL, rows, |c, r| c.cell(r))
+    Table::of_columns(WireTypeColumn::ALL, rows, |c, r| cell(c, r))
 }

@@ -6,7 +6,7 @@ use ecad_electrical::reports::commands::report::{PlaceParam, ReportParams};
 use ecad_electrical::reports::kept::filter_words;
 use ecad_model::objects::report::{
     self, CableTypeColumn, Choices, ColumnWord, FilterLine, FilterValue, GroupLine, Lists, MAX_SORT, Place, ReportColumn, ReportHeading, SortLine,
-    Test, WireColumn,
+    Test, WireColumn, WireTypeColumn,
 };
 use ecad_model::{Document, PageId};
 use ecad_text_macros::tr;
@@ -65,6 +65,7 @@ pub fn read(doc: &Document, page: PageId, names: &Names, between: bool) -> Optio
     let names = match r.lists {
         Lists::Wires(_) => ColumnNames::of::<WireColumn>(names),
         Lists::CableTypes(_) => ColumnNames::of::<CableTypeColumn>(names),
+        Lists::WireTypes(_) => ColumnNames::of::<WireTypeColumn>(names),
     };
     // Only a wire list can be of the wires between cabinets.
     let places = places(doc, r.place == Place::BetweenCabinets || between && matches!(r.lists, Lists::Wires(_)));

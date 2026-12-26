@@ -56,9 +56,6 @@ crate::word_enum! {
         Fuses,
         /// A report ([`PageKind::Report`], which names it).
         Report,
-        /// The wire types used: manufacturer, part number, size, colour, number of wires and length per type.
-        #[strum(serialize = "wire-types")]
-        WireTypes,
     }
 }
 
@@ -74,8 +71,7 @@ impl GenKind {
             | GenKind::IoTest
             | GenKind::Network
             | GenKind::Fuses
-            | GenKind::Report
-            | GenKind::WireTypes => true,
+            | GenKind::Report => true,
             GenKind::Cover | GenKind::Contents | GenKind::Revisions => false,
         }
     }
@@ -93,8 +89,7 @@ impl GenKind {
             | GenKind::IoTest
             | GenKind::Network
             | GenKind::Fuses
-            | GenKind::Report
-            | GenKind::WireTypes => false,
+            | GenKind::Report => false,
         }
     }
 
@@ -114,7 +109,6 @@ impl GenKind {
             GenKind::Network => "Network",
             GenKind::Fuses => "Fuses",
             GenKind::Report => "Report",
-            GenKind::WireTypes => "Wire types",
         }
     }
 }

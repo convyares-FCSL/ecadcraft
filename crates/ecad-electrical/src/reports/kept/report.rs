@@ -20,7 +20,7 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex, PoisonError};
 
 use ecad_model::naming::order::{self, Rank, RowRank};
-use ecad_model::objects::report::{self, Choices, FilterLine, ListColumn, Lists, Place, Report, RollUp, Test, WireColumn};
+use ecad_model::objects::report::{self, Choices, FilterLine, ListColumn, Lists, Place, Report, RollUp, Test, WireColumn, WireTypeColumn};
 use ecad_model::{DeviceId, EnclosureId, ReportId};
 
 use super::columns::wire_cell;
@@ -54,6 +54,8 @@ pub struct Listed {
 pub enum RowsOf {
     Wires(Vec<WireColumn>, Vec<WireId>),
     CableTypes,
+    /// The wires of each row's type.
+    WireTypes(Vec<WireTypeColumn>, Vec<Vec<WireId>>),
 }
 
 /// How a report's page draws its table.
@@ -267,6 +269,11 @@ impl<'d> Judge<'d> {
         Judge { doc, within, locations: HashMap::new(), cabinets: HashMap::new() }
     }
 
+    /// Whether it is the whole project.
+    pub(crate) fn is_all(&self) -> bool {
+        matches!(self.within, Within::All)
+    }
+
     /// Whether location `l` is the place's or one under it.
     fn location(&mut self, l: &'d str) -> bool {
         match &self.within {
@@ -290,7 +297,7 @@ impl<'d> Judge<'d> {
     }
 
     /// Whether wire `r` is in the place: both its ends are.
-    fn wire(&mut self, r: &'d WireRow) -> bool {
+    pub(crate) fn wire(&mut self, r: &'d WireRow) -> bool {
         match &self.within {
             Within::All => true,
             Within::Location(_) => [&r.from, &r.to].into_iter().all(|e| e.location.as_deref().is_some_and(|l| self.location(l))),
@@ -336,6 +343,7 @@ impl ReportModels {
         match &report.lists {
             Lists::Wires(c) => self.list_of(doc, report, c),
             Lists::CableTypes(c) => self.list_of(doc, report, c),
+            Lists::WireTypes(c) => self.list_of(doc, report, c),
         }
     }
 

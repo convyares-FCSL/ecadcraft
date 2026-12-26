@@ -14,6 +14,7 @@ use crate::error::CmdError;
 use crate::language::{Language, Prints};
 use crate::reports::kept::{BomColumn, BomField, ReportModels, RowsOf, WireColumn};
 use crate::reports::{self, Group, ReportColumn, Row, Table};
+use ecad_model::objects::report::WireTypeColumn;
 use ecad_model::{CableId, DeviceId, Document, LoosePartId, WireId, Word};
 
 /// The optional columns of a `bom` call.
@@ -449,10 +450,13 @@ impl Generic for Wirelist {
     }
 }
 
-/// The wire types, a page at a time, or written to a CSV or Excel file. Changes nothing in the project.
+/// The wire types, or one report's rows and columns in its order, a page at a time, or written to a CSV or Excel file. Changes nothing in the project.
 #[derive(Serialize, Deserialize, JsonSchema, Default)]
 #[serde(deny_unknown_fields)]
 pub struct WiretypesParams {
+    /// List this report, by its id or name, as its page and a release list it (default: every wire type).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub report: Option<String>,
     /// Write the list to this file instead: CSV, or an Excel workbook when its name ends in `.xlsx`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub path: Option<String>,
@@ -491,10 +495,19 @@ impl Generic for Wiretypes {
     fn run(p: WiretypesParams, cx: &mut Cx<'_>) -> Result<Outcome<ReportReply<WireTypeRowIds>>, CmdError> {
         let pg = Paging::of(p.limit, p.after, p.excel_safe, p.path);
         let o = cx.derived.reports(cx.doc);
+        if let Some(said) = &p.report {
+            let (id, r) = super::report::find(cx.doc, said)?;
+            let l = o.listed(cx.doc, id).ok_or(CmdError::refused("The report is no longer in the project."))?;
+            let RowsOf::WireTypes(columns, wires) = &l.of else {
+                return Err(CmdError::input(format!("Report {} is no wire type list.", r.name)));
+            };
+            let ids = wires.iter().map(|w| WireTypeRowIds { wire_ids: w.clone() }).collect();
+            return report_result(cx.doc, l.table.clone(), columns, ids, pg, "wire type", r.name.as_str());
+        }
         let rows = reports::wire_types::rows(cx.doc, o.wires());
         let t = o.wire_type_table(&rows);
         let ids = rows.into_iter().map(|r| WireTypeRowIds { wire_ids: r.wires }).collect();
-        report_result(cx.doc, t, reports::wire_types::WireTypeColumn::ALL, ids, pg, "wire type", "Wire types")
+        report_result(cx.doc, t, WireTypeColumn::ALL, ids, pg, "wire type", "Wire types")
     }
 }
 

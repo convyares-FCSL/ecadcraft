@@ -416,9 +416,10 @@ another in no cable: the ones to pull on site. A cabinet is a location with an e
 that have none of their own. A wire with an end in no cabinet is not on it. **Add to project** offers it once there is such a
 wire.
 
-**Wire types** (`newpage {"generated": "wire-types"}`, or as rows `wiretypes {}`) says what wire to buy: a row per wire
+**Wire types** (`newpage {"report": "Wire types"}`, or as rows `wiretypes {}`) says what wire to buy: a row per wire
 type, size and colour, with its description, manufacturer, manufacturer part number, how many wires, and two lengths. The part
-is the one [the BOM lists](#wires-and-cables-on-the-bom), blank when no wire type is of that size.
+is the one [the BOM lists](#wires-and-cables-on-the-bom), blank when no wire type is of that size. In a place, it counts the wires
+with **both** ends there.
 
 - **Run length (m)** sums the lengths typed on its wires and says how many have none (`12.5 + 3 without length`).
 - **Estimate (m)** is what the BOM counts: the typed lengths, and the type's **allowance** for each wire with none, rounded up to
@@ -453,7 +454,7 @@ other pages too: a page that shows a list as shipped, or one another page shows 
 
 ### Change what a report lists
 
-**Wire list**, **Wires between cabinets** and **Cable types** are **reports**: which columns, which rows, in what order, under which
+**Wire list**, **Wires between cabinets**, **Wire types** and **Cable types** are **reports**: which columns, which rows, in what order, under which
 headings and of which place. Its
 page, that page's **Export** and the file a release writes all read it, so they always agree. The list in **Wiring ▸ Wires**
 is yours to search, filter, sort and group as you like: that changes no report, and its own **Export** writes the rows and
@@ -478,12 +479,14 @@ report of its own, with the same choices.
 
 Leave `report` out to make a new one (`{"name": "Loom 1", "copy": "Wire list"}`; `copy` says which list it is of), and
 `reportremove {"report": "Loom 1"}` removes it. Those that come with ECAD are there in every project; removed, they are as they came. `wirelist {"report":
-"Loom 1"}` gives a report's rows, and with a `path` writes them.
+"Loom 1"}` gives a report's rows, and with a `path` writes them; `wiretypes` does it for a list of wire types.
 
 Each list has columns of its own, which Properties offers and a refusal names:
 
 - **Cable types:** `type` (**Cable type**), `description`, `manufacturer`, `manufacturer_part_no`, `supplier`, `supplier_part_no`,
   `used_length` and `cables`. Supplier and Supplier Part No are off until you add them.
+- **Wire types:** `wire_type` (**Wire type**), `description`, `manufacturer`, `manufacturer_part_no`, `size`, `colour`, `wires`,
+  `run_length` and `estimate`.
 
 Under its title a page says what it covers: `+CP1 and all in it. Size is 0.75. 64 of 212 wires`. With more than one sheet,
 each says which it is: `Sheet 2 of 5`. A page whose report was removed says so. Its title block's

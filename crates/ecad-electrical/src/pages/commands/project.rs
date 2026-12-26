@@ -99,9 +99,6 @@ pub enum ProjectPageKind {
     Fuses,
     /// A report: `report` names it.
     Report,
-    /// The wire types used.
-    #[serde(rename = "wire-types")]
-    WireTypes,
     /// An enclosure's panel layout page (`newpage {location}` makes it).
     #[serde(rename = "panel")]
     PanelLayout,
@@ -128,7 +125,6 @@ impl ProjectPageKind {
                 GenKind::Network => ProjectPageKind::Network,
                 GenKind::Fuses => ProjectPageKind::Fuses,
                 GenKind::Report => ProjectPageKind::Report,
-                GenKind::WireTypes => ProjectPageKind::WireTypes,
             },
         }
     }

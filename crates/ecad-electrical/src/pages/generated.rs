@@ -204,7 +204,7 @@ fn ruled_rows(per: usize) -> usize {
 fn is_table(doc: &Document, page: PageId, kind: GenKind) -> bool {
     match kind {
         GenKind::TerminalBlocks => crate::terminal_strips::pages::style_of(doc, page) == crate::terminal_strips::pages::Style::Table,
-        GenKind::Revisions | GenKind::BomLocation | GenKind::Cables | GenKind::Fuses | GenKind::Report | GenKind::WireTypes => true,
+        GenKind::Revisions | GenKind::BomLocation | GenKind::Cables | GenKind::Fuses | GenKind::Report => true,
         GenKind::Cover | GenKind::Contents | GenKind::IoList | GenKind::IoTest | GenKind::Network | GenKind::PlcNodes => false,
     }
 }
@@ -251,7 +251,6 @@ pub fn sheets_of(doc: &Document, page: PageId, reports: Option<&ReportModels>) -
         Some(GenKind::PlcNodes) => return reports.map_or(1, |o| crate::plc::sheets::node_sheets(doc, page, &o.plc)),
         Some(GenKind::Fuses) => crate::reports::fuses::rows(doc).len(),
         Some(GenKind::Report) => return Laid::shared(doc, page, GenKind::Report, reports).sheets.len().max(1),
-        Some(GenKind::WireTypes) => return Laid::of(doc, page, GenKind::WireTypes, reports).sheets.len().max(1),
     };
     rows.div_ceil(per).max(1)
 }
@@ -874,7 +873,6 @@ fn table_static(doc: &Document, kind: GenKind, reports: Option<&ReportModels>) -
         GenKind::Cables => cable_list(doc, reports),
         // Laid out by its page, which names it ([`report_rows`]).
         GenKind::Report => (Vec::new(), Vec::new()),
-        GenKind::WireTypes => wire_type_list(doc, reports),
     }
 }
 
@@ -1119,24 +1117,6 @@ pub fn covers(doc: &Document, page: PageId, reports: Option<&ReportModels>) -> O
     let lang = Language::of(doc);
     let l = reports?.listed(doc, doc.pages().get(&page)?.kind.report()?)?;
     Some(l.covers.iter().map(|s| lang.said(s)).collect::<Vec<_>>().join(". "))
-}
-
-/// The wire-type list: one row per wire type, size and colour ([`crate::reports::wire_types`]).
-fn wire_type_list(doc: &Document, reports: Option<&ReportModels>) -> (Vec<Col>, Vec<TRow>) {
-    use crate::reports::ReportColumn;
-    use crate::reports::wire_types::{WireTypeColumn as C, rows as types};
-    let columns = <C as ecad_model::Word>::ALL;
-    let widths = list_widths(columns, C::width);
-    let wraps: Vec<bool> = columns.iter().map(|c| c.wraps()).collect();
-    let cols = columns.iter().zip(&widths).map(|(c, w)| Col { heading: c.header(), field: c.field(), width: *w }).collect();
-    let listed = reports.map(|o| types(doc, o.wires_unordered())).unwrap_or_default();
-    let lang = Language::of(doc);
-    let cells = |r| columns.iter().map(|c| lang.cell(&c.cell(r))).collect();
-    let mut rows: Vec<TRow> = listed.iter().flat_map(|r| wrapped_rows(cells(r), &widths, &wraps)).collect();
-    if rows.is_empty() {
-        rows.push(TRow { cells: vec![Language::of(doc).say("No wires yet.").into()], ..TRow::default() });
-    }
-    (cols, rows)
 }
 
 /// The BOM page's Qty column, drawn right aligned.

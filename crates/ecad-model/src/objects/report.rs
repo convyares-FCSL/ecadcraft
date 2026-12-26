@@ -158,6 +158,14 @@ impl ListColumn for WireColumn {
     }
 }
 
+impl ListColumn for WireTypeColumn {
+    const READY_MADE: ReportId = WIRE_TYPES;
+
+    fn choices(lists: &Lists) -> Option<&Choices<Self>> {
+        if let Lists::WireTypes(c) = lists { Some(c) } else { None }
+    }
+}
+
 impl ListColumn for CableTypeColumn {
     const READY_MADE: ReportId = CABLE_TYPES;
 
@@ -181,6 +189,25 @@ crate::word_enum! {
         UsedLength,
         /// How many cables have it.
         Cables,
+    }
+}
+
+crate::word_enum! {
+    /// A column of the wire type list, by what it shows. Its word is its key in an agent's rows.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum WireTypeColumn {
+        WireType,
+        Description,
+        Manufacturer,
+        ManufacturerPartNo,
+        Size,
+        Colour,
+        /// How many wires are of it.
+        Wires,
+        /// The sum of the lengths typed on them.
+        RunLength,
+        /// The metres the BOM counts.
+        Estimate,
     }
 }
 
@@ -308,6 +335,8 @@ pub enum Lists {
     Wires(Choices<WireColumn>),
     /// Every cable type the cables take, with their lengths added up. In a place: of the cables with an end in it.
     CableTypes(Choices<CableTypeColumn>),
+    /// Every wire type, size and colour the wires to cut have, with their lengths added up. A cable's cores are not in it.
+    WireTypes(Choices<WireTypeColumn>),
 }
 
 impl Lists {
@@ -316,6 +345,7 @@ impl Lists {
         match self {
             Lists::Wires(c) => c.words(),
             Lists::CableTypes(c) => c.words(),
+            Lists::WireTypes(c) => c.words(),
         }
     }
 
@@ -327,6 +357,7 @@ impl Lists {
         Ok(match self {
             Lists::Wires(_) => Lists::Wires(Choices::read(said)?),
             Lists::CableTypes(_) => Lists::CableTypes(Choices::read(said)?),
+            Lists::WireTypes(_) => Lists::WireTypes(Choices::read(said)?),
         })
     }
 }
@@ -376,8 +407,10 @@ pub const WIRE_LIST: ReportId = ReportId(1);
 pub const BETWEEN_CABINETS: ReportId = ReportId(2);
 /// The ready-made list of the cable types to order.
 pub const CABLE_TYPES: ReportId = ReportId(4);
+/// The ready-made list of the wire types to order.
+pub const WIRE_TYPES: ReportId = ReportId(5);
 /// Every ready-made report, in the order they are offered.
-pub const READY_MADE: [ReportId; 3] = [CABLE_TYPES, WIRE_LIST, BETWEEN_CABINETS];
+pub const READY_MADE: [ReportId; 4] = [CABLE_TYPES, WIRE_LIST, BETWEEN_CABINETS, WIRE_TYPES];
 
 /// The name the ready-made report `id` is shipped with.
 pub fn shipped_name(id: ReportId) -> Option<&'static str> {
@@ -385,6 +418,7 @@ pub fn shipped_name(id: ReportId) -> Option<&'static str> {
         CABLE_TYPES => Some("Cable types"),
         WIRE_LIST => Some("Wire list"),
         BETWEEN_CABINETS => Some("Wires between cabinets"),
+        WIRE_TYPES => Some("Wire types"),
         _ => None,
     }
 }
@@ -435,6 +469,7 @@ pub fn ready_made(id: ReportId) -> Option<Report> {
                 (Place::Project, Lists::Wires(plain(&columns, &SORT)))
             }
         }
+        WIRE_TYPES => (Place::Project, Lists::WireTypes(plain(WireTypeColumn::ALL, &[]))),
         _ => return None,
     };
     Some(Report { name: ReportName::new(shipped_name(id)?).ok()?, lists, place, roll_up: RollUp::All })

@@ -74,8 +74,8 @@ pub enum PlaceParam {
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct ReportParams {
-    /// The report to change, by its id or name (default: a new report). `Wire list`, `Wires between cabinets` and
-    /// `Cable types` are there in every project.
+    /// The report to change, by its id or name (default: a new report). `Wire list`, `Wires between cabinets`,
+    /// `Cable types` and `Wire types` are there in every project.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub report: Option<String>,
     /// The page whose report to change, in place of `report`. A page that shows a ready-made report, or one another page shows

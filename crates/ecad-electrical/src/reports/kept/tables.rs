@@ -4,6 +4,7 @@ use super::*;
 use crate::terminal_strips::checks::gap_pe;
 use ecad_model::Word;
 use ecad_model::objects::fields::FieldId;
+use ecad_model::objects::report::WireTypeColumn;
 
 impl ReportModels {
     /// The BOM as a table (`Location` or `Locations` first), as the window shows it, in the
@@ -104,7 +105,7 @@ impl ReportModels {
 
     /// The wire types as a table (`wire_types`, a row per type, size and colour).
     pub fn wire_type_table(&self, rows: &[wire_types::WireTypeRow]) -> Table {
-        wire_types::table(rows).with_names(wire_types::WireTypeColumn::ALL, &self.field_names)
+        wire_types::table(rows).with_names(WireTypeColumn::ALL, &self.field_names)
     }
 
     /// The cable report as a table; `Manufacturer` and `Length` follow when any cable

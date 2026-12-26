@@ -93,8 +93,7 @@ fn page_kinds_and_their_words_round_trip() {
             "iotest",
             "network",
             "fuses",
-            "report",
-            "wire-types"
+            "report"
         ]
     );
     for k in GenKind::ALL {

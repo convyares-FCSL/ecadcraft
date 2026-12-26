@@ -70,7 +70,6 @@ impl App {
                 let list = self.list_of_report();
                 self.show_list(list);
             }
-            GenKind::WireTypes => self.show_list(ListsView::Wires),
         }
     }
 
@@ -80,7 +79,7 @@ impl App {
         let lists = self.read_doc(|doc| {
             let id = doc.pages().get(&page?)?.kind.report()?;
             report::report(doc, id).map(|r| match r.lists {
-                Lists::Wires(_) => ListsView::Wires,
+                Lists::Wires(_) | Lists::WireTypes(_) => ListsView::Wires,
                 Lists::CableTypes(_) => ListsView::Cables,
             })
         });

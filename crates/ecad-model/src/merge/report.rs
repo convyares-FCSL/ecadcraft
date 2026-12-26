@@ -35,6 +35,7 @@ pub(crate) fn lists(f: &mut Fields<'_, '_, '_>, a: &Lists, t: &Lists, s: &Lists)
     match (a, t, s) {
         (Lists::Wires(a), Lists::Wires(t), Lists::Wires(s)) => Lists::Wires(choices(f, a, t, s)),
         (Lists::CableTypes(a), Lists::CableTypes(t), Lists::CableTypes(s)) => Lists::CableTypes(choices(f, a, t, s)),
+        (Lists::WireTypes(a), Lists::WireTypes(t), Lists::WireTypes(s)) => Lists::WireTypes(choices(f, a, t, s)),
         _ => f.value("lists", "list", a, t, s, Shown::shown),
     }
 }
@@ -97,6 +98,7 @@ impl Shown for Lists {
         match self {
             Lists::Wires(_) => "wires",
             Lists::CableTypes(_) => "cable types",
+            Lists::WireTypes(_) => "wire types",
         }
         .into()
     }

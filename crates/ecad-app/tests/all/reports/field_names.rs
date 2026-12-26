@@ -109,7 +109,8 @@ fn a_parts_fields_have_the_same_names_wherever_they_show() {
 fn every_csv_and_printed_list_is_headed_by_shown_names() {
     use ecad_electrical::pages::generated::Laid;
     use ecad_electrical::reports::kept::ReportModels;
-    use ecad_electrical::reports::{BomView, Group, Table};
+    use ecad_electrical::reports::{BomView, Group, ReportColumn, Table};
+    use ecad_model::objects::report::{CableTypeColumn, WireColumn, WireTypeColumn};
     use ecad_model::{GenKind, Word};
     let (_tmp, mut h, _) = demo("list-headings");
     for (key, value) in [("bom.column.supplier_part_no", "on"), ("bom.lists.supplier", "on")] {
@@ -133,6 +134,12 @@ fn every_csv_and_printed_list_is_headed_by_shown_names() {
         heads.push(("terminal plan".into(), of(&o.terminal_block_table(None).0)));
         heads.push(("cores".into(), of(&o.core_table(*d.cables().keys().next().unwrap()))));
         heads.push(("checks".into(), of(&ecad_electrical::releases::release::checks_table(&d, &Default::default(), &Default::default(), false))));
+        fn headed<C: ReportColumn + Word>() -> Vec<String> {
+            C::ALL.iter().map(|c| c.header().to_string()).collect()
+        }
+        heads.push(("a wire list".into(), headed::<WireColumn>()));
+        heads.push(("a cable type list".into(), headed::<CableTypeColumn>()));
+        heads.push(("a wire type list".into(), headed::<WireTypeColumn>()));
         let page = d.page_order()[0];
         for kind in GenKind::ALL.iter().filter(|k| !matches!(k, GenKind::PlcNodes | GenKind::IoList | GenKind::IoTest | GenKind::Report)) {
             heads.push((format!("the {form} {} page", kind.title()), Laid::of(&d, page, *kind, Some(&o)).cols.into_iter().map(|(n, _)| n).collect()));
