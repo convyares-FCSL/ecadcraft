@@ -36,8 +36,6 @@ use crate::objects::signal_range::SignalRange;
 pub const MAX_SLOT: u16 = 999;
 /// The most channels a group has.
 pub const MAX_CHANNELS: u16 = 256;
-/// The highest bus node number of a node's network address.
-pub const MAX_NODE: u16 = 65_535;
 /// The highest byte of a pinned address start.
 pub const MAX_BYTE: u32 = 65_535;
 /// The largest pinned block size, in bytes.
@@ -73,12 +71,6 @@ pub type PlcVariable = Text<128>;
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct PlcNode {
-    /// The network it is on (`Line 1`).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub network: Option<Text<32>>,
-    /// Its address there.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub address: Option<NetAddress>,
     /// The node whose CPU reads and sets its slots' channels, for a node with no CPU of its own. With none it is
     /// addressed on its own.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -146,106 +138,6 @@ crate::word_enum! {
         Channel,
     }
 }
-
-/// A node's address on its network: an IPv4 address or a bus node number.
-///
-/// # Semantics
-/// Written as text: four dotted numbers are an IP address (`192.168.0.10`), a whole number a node
-/// (`3`). Anything else is refused on input and a read error in a file.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub enum NetAddress {
-    /// An IPv4 address (`core::net`: plain data, no system access).
-    Ip(core::net::Ipv4Addr),
-    Node(u16),
-}
-
-impl NetAddress {
-    /// The address `text` names, if it is one.
-    ///
-    /// # Example
-    /// ```
-    /// use ecad_model::objects::plc::NetAddress;
-    /// assert_eq!(NetAddress::parse("3"), Some(NetAddress::Node(3)));
-    /// assert!(matches!(NetAddress::parse("192.168.0.10"), Some(NetAddress::Ip(_))));
-    /// assert_eq!(NetAddress::parse("3a"), None);
-    /// ```
-    pub fn parse(text: &str) -> Option<NetAddress> {
-        let t = text.trim();
-        if t.contains('.') {
-            return t.parse::<core::net::Ipv4Addr>().ok().map(NetAddress::Ip);
-        }
-        crate::naming::words::uint(t, u32::from(MAX_NODE)).filter(|_| t.len() <= 5).and_then(|n| u16::try_from(n).ok()).map(NetAddress::Node)
-    }
-}
-
-impl fmt::Display for NetAddress {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            NetAddress::Ip(a) => write!(f, "{a}"),
-            NetAddress::Node(n) => write!(f, "{n}"),
-        }
-    }
-}
-
-impl Serialize for NetAddress {
-    fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
-        s.serialize_str(&self.to_string())
-    }
-}
-
-impl<'de> Deserialize<'de> for NetAddress {
-    fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
-        let text = String::deserialize(d)?;
-        match NetAddress::parse(&text) {
-            Some(a) if a.to_string() == text => Ok(a),
-            _ => Err(serde::de::Error::custom(format!("`{}` is not a network address (an IP address or a node number)", text.escape_debug()))),
-        }
-    }
-}
-
-crate::word_enum! {
-    /// A network or link protocol: a coupler's fieldbus, a communication slot's protocol.
-    #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
-    pub enum Protocol {
-        Ethercat,
-        Profinet,
-        EthernetIp,
-        ModbusTcp,
-        ModbusRtu,
-        Profibus,
-        Canopen,
-        Devicenet,
-        CcLink,
-        Powerlink,
-        AsInterface,
-        Serial,
-        Other,
-    }
-}
-
-impl Protocol {
-    /// As a person reads it.
-    pub fn label(self) -> &'static str {
-        match self {
-            Protocol::Ethercat => "EtherCAT",
-            Protocol::Profinet => "PROFINET",
-            Protocol::EthernetIp => "EtherNet/IP",
-            Protocol::ModbusTcp => "Modbus TCP",
-            Protocol::ModbusRtu => "Modbus RTU",
-            Protocol::Profibus => "PROFIBUS",
-            Protocol::Canopen => "CANopen",
-            Protocol::Devicenet => "DeviceNet",
-            Protocol::CcLink => "CC-Link",
-            Protocol::Powerlink => "POWERLINK",
-            Protocol::AsInterface => "AS-Interface",
-            Protocol::Serial => "Serial",
-            Protocol::Other => "Other",
-        }
-    }
-}
-
-/// A coupler's fieldbus.
-pub type Fieldbus = Protocol;
 
 crate::word_enum! {
     /// How a node's channels are addressed: `I0.0` (`byte.bit`), `%IX0.0`
@@ -412,8 +304,8 @@ impl SlotAttributes {
 pub enum PlcType {
     /// A CPU, with its family (`S7-1500`, written by the person).
     Cpu(Cpu),
-    /// A bus coupler, with its fieldbus.
-    Coupler(Coupler),
+    /// A bus coupler. Its fieldbus is its network connection, as any device's.
+    Coupler,
     DigitalIn,
     DigitalOut,
     AnalogIn,
@@ -427,7 +319,7 @@ pub enum PlcType {
     /// Stepper, servo and DC motor drives.
     Drive(Drive),
     /// Gateways, serial interfaces, sub-buses.
-    Communication(CommLink),
+    Communication(CommRole),
     /// Data acquisition: power measurement, vibration, strain gauges.
     Measurement,
     SafetyLogic,
@@ -443,13 +335,6 @@ pub enum PlcType {
 pub struct Cpu {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub family: Option<Text<32>>,
-}
-
-/// A bus coupler's data.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct Coupler {
-    pub protocol: Protocol,
 }
 
 /// A drive slot's data.
@@ -470,16 +355,6 @@ crate::word_enum! {
     }
 }
 
-/// A communication link's data.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct CommLink {
-    pub protocol: Protocol,
-    pub role: CommRole,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub ports: Vec<Port>,
-}
-
 crate::word_enum! {
     /// What a communication slot is to its node.
     #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -488,14 +363,6 @@ crate::word_enum! {
         Serial,
         Fieldbus,
     }
-}
-
-/// A communication port, with its name as printed on the slot.
-#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct Port {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub name: Option<Text<32>>,
 }
 
 crate::word_enum! {
@@ -1003,7 +870,7 @@ impl PlcType {
     pub fn word(&self) -> &str {
         match self {
             PlcType::Cpu(_) => "cpu",
-            PlcType::Coupler(_) => "coupler",
+            PlcType::Coupler => "coupler",
             PlcType::DigitalIn => "digital_in",
             PlcType::DigitalOut => "digital_out",
             PlcType::AnalogIn => "analog_in",
@@ -1038,7 +905,7 @@ impl PlcSlot {
     /// Whether it supplies its node's backplane and so draws nothing from it: a CPU, a coupler, or a slot with a current
     /// supplied to the backplane.
     pub fn feeds_backplane(&self) -> bool {
-        matches!(self.plc_type, PlcType::Cpu(_) | PlcType::Coupler(_)) || self.backplane_budget.is_some()
+        matches!(self.plc_type, PlcType::Cpu(_) | PlcType::Coupler) || self.backplane_budget.is_some()
     }
 
     /// A slot of `plc_type` with these channels, in no node, with nothing pinned.

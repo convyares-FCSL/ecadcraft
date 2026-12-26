@@ -420,6 +420,19 @@ pub(crate) fn fixture() -> Fixture {
             Op::CreateDevice {
                 id: supplied,
                 device: Device {
+                    // On two networks: one with every field, one with its type alone.
+                    network_connections: vec![
+                        ecad_model::objects::network::NetworkConnection {
+                            network: Some(ecad_model::objects::network::NetworkType::Profinet),
+                            name: Some("plant".parse().unwrap()),
+                            address: ecad_model::objects::network::NetAddress::parse("192.168.0.10"),
+                            ports: vec!["X1 P1".parse().unwrap(), "X1 P2".parse().unwrap()],
+                        },
+                        ecad_model::objects::network::NetworkConnection {
+                            network: Some(ecad_model::objects::network::NetworkType::Profibus),
+                            ..Default::default()
+                        },
+                    ],
                     accessories: vec![
                         typed_part("AB-1", ecad_model::objects::parts::PartType::ContactBlock),
                         typed_part("BR-1", ecad_model::objects::parts::PartType::named("Brake").unwrap()),
@@ -895,8 +908,6 @@ fn device_types(f: &mut Fixture) -> Vec<Op> {
         (
             node,
             DeviceType::PlcNode(PlcNode {
-                network: Some(Text::new("plant").unwrap()),
-                address: Some(NetAddress::Ip(core::net::Ipv4Addr::new(192, 168, 0, 10))),
                 cpu: Some(cpu),
                 address_style: Some(AddressStyle::ByteBit),
                 slots: Some(12),
@@ -930,10 +941,7 @@ fn device_types(f: &mut Fixture) -> Vec<Op> {
                 Vec::new(),
             )),
         ),
-        (
-            f.ids.fresh(),
-            DeviceType::PlcSlot(PlcSlot::new(PlcType::Coupler(ecad_model::objects::plc::Coupler { protocol: Protocol::Profinet }), Vec::new())),
-        ),
+        (f.ids.fresh(), DeviceType::PlcSlot(PlcSlot::new(PlcType::Coupler, Vec::new()))),
         // A mixed slot: digital inputs, one of them reading a thermocouple over its range and stated to be an ordinary channel, and an output that is not used.
         (f.ids.fresh(), {
             let mut m = PlcSlot::new(

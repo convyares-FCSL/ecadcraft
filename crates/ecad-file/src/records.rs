@@ -226,6 +226,9 @@ pub struct Device {
     /// Pictures of it kept in the project, in order; left out while it has none.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub images: Vec<m::ImageId>,
+    /// Where it joins each network it is on, in order; left out while it joins none.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub network_connections: Vec<m::objects::network::NetworkConnection>,
     /// Whether it works one way round only, when a person has said so for this device; left out while it is as its
     /// symbol says.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1369,6 +1372,7 @@ impl From<&m::Device> for Device {
             part_of: c.part_of.clone(),
             symbol_links: c.symbol_links.clone(),
             images: c.images.clone(),
+            network_connections: c.network_connections.clone(),
             has_polarity: c.has_polarity,
             rating_note: c.rating_note.clone(),
             properties: c.properties.clone(),
@@ -1821,6 +1825,7 @@ impl From<Device> for m::Device {
             part_of: c.part_of,
             symbol_links: c.symbol_links,
             images: c.images,
+            network_connections: c.network_connections,
             has_polarity: c.has_polarity,
             rating_note: c.rating_note,
             properties: c.properties,

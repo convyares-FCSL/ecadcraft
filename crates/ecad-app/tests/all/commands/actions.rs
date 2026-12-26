@@ -223,6 +223,7 @@ const ECAD_COMMANDS: &[&str] = &[
     "heat",
     "powergroup",
     "renamepotential",
+    "networkconnection",
     "pointrole",
     "pointwires",
     // Sub-parts.

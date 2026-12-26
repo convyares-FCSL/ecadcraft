@@ -813,6 +813,14 @@ impl Scope {
                 for device in before.iter().chain(after.iter()) {
                     self.tag_holders(doc, device.tag_key());
                 }
+                // The others at an address it has or had.
+                if before.map(|d| &d.network_connections) != after.map(|d| &d.network_connections) {
+                    for place in before.iter().chain(after.iter()).flat_map(|d| &d.network_connections).map(|x| x.place()) {
+                        if place.is_addressed() {
+                            self.devices.extend(doc.connections_at(&place).map(|(d, _)| d));
+                        }
+                    }
+                }
                 // A sub-part's rows read its device and its siblings' names; a device gone or made a
                 // sub-part, the rows of every sub-part below it.
                 for p in before.iter().chain(after.iter()).filter_map(|d| d.part_of.as_ref()) {

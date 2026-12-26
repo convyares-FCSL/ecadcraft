@@ -276,6 +276,12 @@ pub fn plan_merge(doc: &Document, ids: &mut IdAllocator, from: DeviceId, into: D
     let theirs = strips.as_ref().map_or_else(|| from_c.clone(), |s| s.renamed(&from_c));
     said.extend(parts::take(&mut after, &parts::Sides { theirs: &theirs, from: from_words, who, halves })?);
     said.extend(crate::user_fields::take(doc, &mut after.user, &from_c.user));
+    // A network connection both state is one.
+    for x in &from_c.network_connections {
+        if !after.network_connections.contains(x) && after.network_connections.len() < ecad_model::objects::network::MAX_CONNECTIONS {
+            after.network_connections.push(x.clone());
+        }
+    }
     let mut ops: Vec<Op> = Vec::new();
     if after != *into_c {
         ops.push(Op::ModifyDevice { id: into, before: into_c.clone(), after });

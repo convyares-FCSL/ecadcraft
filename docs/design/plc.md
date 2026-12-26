@@ -9,7 +9,7 @@ command, check and the file follow them. What the app does not do yet is on the 
 | Thing | What it is | Belongs to | Holds |
 | --- | --- | --- | --- |
 | **Node** | A collection of slots | The project | Tag (`N01`), location, function, the CPU that controls it, slots, accessories |
-| **Network connection** | One place a device joins a network | Any device, a slot included | Network, address, ports |
+| **Network connection** | One place a device joins a network | Any device, a slot included | Network, its name, address, ports |
 | **Slot** | One collection of terminals: what "16x DI" or "2x AI" names | A node | Tag (`N01S05`), number, PLC type, main part, accessories, terminals, channels, network connections, input start and output start |
 | **PLC type** | What a slot is: CPU, coupler, DI, DQ, AI, AO, mixed, IO-Link, communication, supply, safety and so on | A slot | One stated value |
 | **Channel** | One signal, or one IO-Link port | A slot | Number, direction, signal, range (values), description, PLC variable, address, safety, safe state (outputs) |

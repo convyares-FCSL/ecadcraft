@@ -273,7 +273,7 @@ pub struct NodeData {
     pub first: u32,
     pub slots: u32,
     pub description: Option<String>,
-    /// Where it is, its network and its address there.
+    /// Where it is, the networks its slots are on and their addresses there, by slot.
     pub location: Option<String>,
     pub network: Option<String>,
     pub address: Option<String>,

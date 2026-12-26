@@ -228,6 +228,8 @@ fn parts_of(doc: &Document, plans: &Strips, c: DeviceId, out: &mut Count) {
         _ => match main {
             Some(m) => out.buy(tag.clone(), Some(tag.clone()), at.clone(), m, m.count().0),
             None if off => {}
+            // A PLC node is only its slots: it is nothing to buy, and `judge` asks that no row says it is.
+            None if d.device_type.is_collection() => {}
             None => out.left_out.push((tag.clone(), Some(Object::Device(c)))),
         },
     }
@@ -530,6 +532,11 @@ fn judge(h: &mut H) -> Result<(), String> {
     let twice: Vec<Object> = checks.iter().filter(|x| x.kind == Kind::ConnectorPartTwice).map(|x| x.object).collect();
     if twice.len() != c.whole_and_halves.len() || !c.whole_and_halves.iter().all(|d| twice.contains(&Object::Device(*d))) {
         return Err(format!("Checks says {twice:?} may be bought twice, wanted {:?}", c.whole_and_halves));
+    }
+    for (n, _) in doc.devices().iter().filter(|(_, d)| d.device_type.is_collection()) {
+        if checks.iter().any(|x| x.kind == Kind::NoPart && x.object == Object::Device(*n)) {
+            return Err(format!("the PLC node {} is asked for a part", n.hex()));
+        }
     }
     for (who, object) in &c.left_out {
         let named = match object {

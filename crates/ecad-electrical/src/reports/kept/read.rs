@@ -68,8 +68,8 @@ pub(crate) fn device(doc: &Document, c: DeviceId, cache: &mut BoxCache) -> Optio
     if !strip && !connector && !bought {
         unbought = true;
     }
-    // One left out buys nothing on purpose.
-    let unbought = unbought && named && on != OnBom::LeftOut;
+    // One left out buys nothing on purpose, and a collection (a PLC node) is only what is in it.
+    let unbought = unbought && named && !comp.device_type.is_collection() && on != OnBom::LeftOut;
     // A strip has one BOM row per terminal type, from the strip model; its
     // part lines are entries like a device's.
     // The part's own words; with none, the device's description, else its symbol's name (worked out here,

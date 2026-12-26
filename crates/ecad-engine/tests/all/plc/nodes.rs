@@ -2,9 +2,7 @@
 //! slots with one stated type and attributes, and their channels, stored and edited as fields.
 
 use ecad_model::naming::text::Text;
-use ecad_model::objects::plc::{
-    AddressStyle, AnalogSignal, Coupler, Cpu, DigitalSignal, NetAddress, PlcNode, PlcSlot, PlcType, Protocol, Signal, SystemKind,
-};
+use ecad_model::objects::plc::{AddressStyle, AnalogSignal, Cpu, DigitalSignal, PlcNode, PlcSlot, PlcType, Signal, SystemKind};
 use ecad_model::{DeviceId, DeviceType, Document};
 use serde_json::json;
 
@@ -44,7 +42,7 @@ fn a_cpu_and_a_coupler_are_slots_of_the_node_they_start() {
     h.run("setprop", json!({"device": cpu.hex(), "key": "manufacturer_part_no", "value": "CPU-1"})).unwrap();
     let doc = h.doc();
     assert!(slot(&doc, cpu).plc_type.is_cpu());
-    assert_eq!(slot(&doc, im).plc_type, PlcType::Coupler(Coupler { protocol: Protocol::Profinet }));
+    assert_eq!(slot(&doc, im).plc_type, PlcType::Coupler);
     let nodes = [cpu, im].map(|c| slot(&doc, c).node.unwrap());
     assert_eq!([cpu, im].map(|c| slot(&doc, c).slot_number), [Some(0), Some(0)]);
     assert_eq!([cpu, im].map(|c| super::contracts::tag(&mut h, c)), ["-N01S00", "-N02S00"]);
@@ -53,6 +51,9 @@ fn a_cpu_and_a_coupler_are_slots_of_the_node_they_start() {
     let n = &doc.devices()[&nodes[0]];
     assert!(n.main.is_none() && doc.connection_points_of(nodes[0]).next().is_none());
     assert!(doc.representations_of(ecad_model::Subject::Device(nodes[0])).next().is_none());
+    // Its slots are what is bought, never the node itself.
+    let no_part = h.run("checks", json!({"kinds": ["no-part"], "limit": 100})).unwrap()["checks"].to_string();
+    assert!(no_part.contains(&im.hex()) && !nodes.iter().any(|n| no_part.contains(&n.hex())), "{no_part}");
     // A CPU goes at any number of the node named, before its first slot too, and has channels of its own.
     let v = h.run("plcadd", json!({"plc_type": "CPU", "node": "-N02", "slot_number": 7})).unwrap();
     let second = id::<DeviceId>(&v, "device");
@@ -132,8 +133,6 @@ fn setprop_writes_the_fields() {
     set(&mut h, di, "plc.channels", "8").unwrap();
     set(&mut h, di, "plc.signal", "48 V").unwrap();
     set(&mut h, di, "plc.addr.start.input", "10").unwrap();
-    set(&mut h, cpu, "plc.network", "Line 1").unwrap();
-    set(&mut h, cpu, "plc.network.address", "192.168.0.10").unwrap();
     let own = h.doc().plc_slots(cpu).next().unwrap();
     set(&mut h, own, "plc.cpu.family", "S7-1500").unwrap();
     set(&mut h, cpu, "plc.address.style", "iec").unwrap();
@@ -148,8 +147,6 @@ fn setprop_writes_the_fields() {
     assert_eq!(m.address.start.input, Some(10));
     assert_eq!(m.node, Some(cpu));
     let s = node(&doc, cpu);
-    assert_eq!(s.network.as_ref().map(|t| t.as_str()), Some("Line 1"));
-    assert_eq!(s.address, NetAddress::parse("192.168.0.10"));
     assert_eq!(slot(&doc, own).plc_type, PlcType::Cpu(Cpu { family: Text::new("S7-1500").ok() }));
     assert_eq!(s.address_style, Some(AddressStyle::Iec));
     // The bag holds none of them.
@@ -160,14 +157,9 @@ fn setprop_writes_the_fields() {
     );
 
     let head = h.head();
-    for (c, key, value) in [
-        (cpu, "plc.network.address", "300.1.1.1"),
-        (cpu, "plc.protocol", "ethercat"),
-        (di, "plc.ch.1.text", "bad\u{202e}text"),
-        (di, "plc.signal", "volts"),
-        (di, "plc.safety_rated", "maybe"),
-        (di, "plc.protocol", "profinet"),
-    ] {
+    for (c, key, value) in
+        [(cpu, "plc.cpu.family", "S7-1500"), (di, "plc.ch.1.text", "bad\u{202e}text"), (di, "plc.signal", "volts"), (di, "plc.safety_rated", "maybe")]
+    {
         assert!(set(&mut h, c, key, value).is_err(), "{key} = {value} is refused");
     }
     assert_eq!(h.head(), head, "a refused value changes nothing");
@@ -191,15 +183,16 @@ fn deleting_a_node_releases_its_slots() {
     assert_eq!((m.node, m.slot_number), (None, None));
 }
 
-/// A communication slot shows in the node overview with its protocol.
+/// A communication slot shows in the node overview with the network it is on.
 #[test]
 fn a_communication_slot_shows_in_the_overview() {
     let mut h = H::new(0x72_c6);
     placed(&mut h, "plccpu", [40.0, 40.0]);
     let cm = placed(&mut h, "plccm", [140.0, 40.0]);
-    h.run("setprop", json!({"device": cm.hex(), "key": "plc.protocol", "value": "modbus_tcp"})).unwrap();
-    let v = h.run("plcnodes", json!({})).unwrap().to_string();
-    assert!(v.contains("Modbus TCP"), "{v}");
+    let ports = ["X1", "X2"];
+    h.run("networkconnection", json!({"device": cm.hex(), "network": "modbus_tcp", "address": "10.0.0.7", "ports": ports})).unwrap();
+    let v = h.run("plcnodes", json!({})).unwrap();
+    assert!(v.to_string().contains("Modbus TCP, 2 ports"), "{v}");
 }
 
 /// A slot type change keeps the slot's channel data and slot and changes its type.

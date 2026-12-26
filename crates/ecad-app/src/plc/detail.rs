@@ -33,7 +33,6 @@ fn checks_on(t: &App, c: ecad_model::DeviceId) -> Vec<(String, Tone)> {
 pub(crate) fn node(t: &App) -> Option<Detail> {
     let io = &t.dialogs.reports.as_ref()?.io;
     let pick = io.picks.get(io.chip)?;
-    let (network, address) = io.node_net.clone();
     Some(Detail {
         title: pick.title.clone(),
         subtitle: kind_line(tr!("shell.ribbon.node"), &[&pick.kind, &pick.line]),
@@ -42,42 +41,28 @@ pub(crate) fn node(t: &App) -> Option<Detail> {
         slot: false,
         group: true,
         sections: vec![
-            // One connection is stored today: its network and its address there, typed here.
+            // Its connections are its slots', set there.
             Section {
-                title: tr!("page_types.network"),
+                title: tr!("devices.network.title"),
+                lines: io.node_net.clone(),
+                note: io.node_net.is_empty().then(|| tr!("devices.network.on_its_slots")),
                 fields: match io.node() {
-                    Some(c) => [
-                        FieldEdit {
-                            label: tr!("page_types.network").into(),
-                            on: FieldOn::Device(c),
-                            key: "plc.network",
-                            value: network,
-                            choices: &[],
-                            placeholder: String::new(),
-                        },
-                        FieldEdit {
-                            label: tr!("plc.detail.address").into(),
-                            on: FieldOn::Device(c),
-                            key: "plc.network.address",
-                            value: address,
-                            choices: &[],
-                            placeholder: String::new(),
-                        },
-                    ]
-                    .into_iter()
                     // A node without a CPU says which node's CPU it belongs to.
-                    .chain(io.node_cpu.clone().map(|value| FieldEdit {
-                        label: tr!("checks.word.cpu").into(),
-                        on: FieldOn::Device(c),
-                        key: ecad_electrical::plc::node::CPU_KEY,
-                        value,
-                        choices: &[],
-                        placeholder: tr!("plc.detail.its_own").into(),
-                    }))
-                    .collect(),
+                    Some(c) => io
+                        .node_cpu
+                        .clone()
+                        .map(|value| FieldEdit {
+                            label: tr!("checks.word.cpu").into(),
+                            on: FieldOn::Device(c),
+                            key: ecad_electrical::plc::node::CPU_KEY,
+                            value,
+                            choices: &[],
+                            placeholder: tr!("plc.detail.its_own").into(),
+                        })
+                        .into_iter()
+                        .collect(),
                     None => Vec::new(),
                 },
-                later: vec![(tr!("plc.detail.add_connection"), tr!("plc.detail.one_connection_for_now"))],
                 ..Section::default()
             },
             // How its slots' channels are addressed: the node's rule, not each slot's.
@@ -150,7 +135,7 @@ pub(crate) fn slot(t: &App, i: usize) -> Option<Detail> {
             .then(|| (info.page.as_ref().map_or_else(|| tr!("cables.detail.page").to_string(), |(_, n, _)| n.clone()), Go::Symbols(head_reps))),
         slot: true,
         checks: checks_on(t, c),
-        sections: vec![parts_section(Parts { owner: PartsOwner::Device(c), lines }), symbol],
+        sections: vec![parts_section(Parts { owner: PartsOwner::Device(c), lines }), network_section(t, c), symbol],
         ..Detail::default()
     })
 }

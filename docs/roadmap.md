@@ -384,7 +384,7 @@ A PLC described as it is built, the network drawn from it, and the panel tested 
 
 | # | What you get | Today | From |
 | --- | --- | --- | --- |
-| PLC-1 | A network connection (network, address, ports) on any device, slots included, and several on one. A drive or a valve block is a device with a connection; a networked box you wire field devices to is a node with one slot | One network on a node | Owner |
+| PLC-1 W | A network connection (network, address, ports) on any device, slots included, and several on one. A drive or a valve block is a device with a connection; a networked box you wire field devices to is a node with one slot | Built | Owner |
 | PLC-3 ✓ | A channel marked not used, with a default text, that quiets its checks | Built | Owner |
 | PLC-17 ✓ | Slots tagged by their node and number (`N01S05`) in a new project; it stays a setting | Built | Owner |
 | PLC-18 W | The commands' names, their keys and the file say node, slot, `plc_type` and PLC variable as [PLC](design/plc.md) does (not `rack`, `card`, `function` and `tag`); stores, so with the format | Built | Owner |

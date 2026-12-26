@@ -13,8 +13,7 @@
 
 use ecad_model::DeviceType;
 use ecad_model::objects::plc::{
-    AnalogSignal, Channel, ChannelGroup, ChannelKind, CommLink, CommRole, Coupler, Cpu, Drive, DriveKind, PlcSlot, PlcType, Protocol, Signal,
-    SystemKind,
+    AnalogSignal, Channel, ChannelGroup, ChannelKind, CommRole, Cpu, Drive, DriveKind, PlcSlot, PlcType, Signal, SystemKind,
 };
 
 use crate::plc::node::SlotKind;
@@ -48,7 +47,7 @@ pub fn stated(t: SlotKind) -> Option<PlcType> {
     Some(match t {
         SlotKind::Custom => return None,
         SlotKind::Cpu => PlcType::Cpu(Cpu::default()),
-        SlotKind::Im => PlcType::Coupler(Coupler { protocol: Protocol::Profinet }),
+        SlotKind::Im => PlcType::Coupler,
         SlotKind::Di => PlcType::DigitalIn,
         SlotKind::Dq => PlcType::DigitalOut,
         SlotKind::Ai => PlcType::AnalogIn,
@@ -59,7 +58,7 @@ pub fn stated(t: SlotKind) -> Option<PlcType> {
         SlotKind::Drive => PlcType::Drive(Drive { kind: DriveKind::Servo, axes: 1 }),
         SlotKind::Measurement => PlcType::Measurement,
         SlotKind::SafetyLogic => PlcType::SafetyLogic,
-        SlotKind::Cm => PlcType::Communication(CommLink { protocol: Protocol::Other, role: CommRole::Gateway, ports: Vec::new() }),
+        SlotKind::Cm => PlcType::Communication(CommRole::Gateway),
         SlotKind::Ps => PlcType::System(SystemKind::PowerSupply),
         SlotKind::Pm => PlcType::System(SystemKind::PowerFeed),
         SlotKind::PotentialDistribution => PlcType::System(SystemKind::PotentialDistribution),
@@ -142,7 +141,7 @@ impl SlotKind {
     pub fn of_stated(t: &PlcType) -> SlotKind {
         match t {
             PlcType::Cpu(_) => SlotKind::Cpu,
-            PlcType::Coupler(_) => SlotKind::Im,
+            PlcType::Coupler => SlotKind::Im,
             PlcType::DigitalIn => SlotKind::Di,
             PlcType::DigitalOut => SlotKind::Dq,
             PlcType::AnalogIn => SlotKind::Ai,

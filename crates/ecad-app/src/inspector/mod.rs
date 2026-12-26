@@ -267,6 +267,7 @@ fn body_of(t: &mut App, ui: &mut egui::Ui, rect: Rect, card: Card) {
     let panel_view = if card == Card::Page && generated.is_none() && nothing { panel_page::current(t) } else { None };
     let shown_device = t.settings.inspector.device.as_ref().and_then(|d| d.component).filter(|_| card == Card::Device && placing.is_none() && !slash);
     let device_images = shown_device.and_then(|d| images::of_device(t, ui.ctx(), d));
+    let network = shown_device.and_then(|d| crate::devices::network::of_device(t, d));
     let mut image_act = None;
     let underlay_view = if card == Card::Page && generated.is_none() && panel_view.is_none() && nothing { underlay_page::current(t) } else { None };
     let props = t.props.clone();
@@ -332,6 +333,20 @@ fn body_of(t: &mut App, ui: &mut egui::Ui, rect: Rect, card: Card) {
                         }
                         let mut cx = cx!();
                         device::show(ui, &mut cx, &mut acts);
+                        if let Some(p) = &network {
+                            let said = crate::devices::network::summary(&p.list);
+                            let title = tr!("devices.network.title");
+                            let mut line = None;
+                            let refused = cx.insp.errors.get(crate::devices::network::ID).cloned();
+                            widgets::section(ui, &mut cx.insp.folded, full, "network", title, &said, p.list.is_empty(), |ui| {
+                                line = crate::devices::network::show(ui, p, writable);
+                                if let Some(e) = &refused {
+                                    let ink = ecad_widgets::color(ecad_widgets::SHELL.error);
+                                    ui.add(egui::Label::new(widgets::rich(ui, e, ecad_widgets::tokens::ui_type::SMALL, ink)).wrap());
+                                }
+                            });
+                            acts.extend(line.map(|l| InspectorAction::Run(crate::devices::network::ID, l)));
+                        }
                         if let Some(v) = &device_images {
                             image_act = images::device_section(ui, &mut cx.insp.folded, full, v, writable);
                         }

@@ -830,7 +830,7 @@ impl SlotType {
         }
         // A drive by what it drives, however many axes it has.
         let same = |t: &Stated| match (t, &self.0) {
-            (Stated::Cpu(_), Stated::Cpu(_)) | (Stated::Coupler(_), Stated::Coupler(_)) => true,
+            (Stated::Cpu(_), Stated::Cpu(_)) => true,
             (Stated::Drive(a), Stated::Drive(b)) => a.kind == b.kind,
             (a, b) => a == b,
         };

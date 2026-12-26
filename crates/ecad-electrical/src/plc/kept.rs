@@ -5,6 +5,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::checks::{About, Fill, Sentence};
+use crate::devices::network;
 use ecad_model::document::effect::Effect;
 use ecad_model::{DeviceId, Document, ObjectRef};
 use serde_json::{Value, json};
@@ -168,8 +169,8 @@ impl Plc {
                     slots,
                     description: overview::description(doc, c),
                     location: crate::locations::resolve(doc, c).value,
-                    network: edit::node_of(doc, c).and_then(|s| s.network.as_ref()).map(ToString::to_string),
-                    address: edit::node_of(doc, c).and_then(|s| s.address.as_ref()).map(ToString::to_string),
+                    network: network::line(network::of_node(doc, c).map(|(_, x)| x), |x| x.network_words()),
+                    address: network::line(network::of_node(doc, c).map(|(_, x)| x), network::address_words),
                 },
             );
             return;

@@ -196,6 +196,7 @@ The full definitions and their rules are in [PLC](../design/plc.md).
 | --- | --- |
 | **node** | A collection of slots with a tag, a location and a function, and nothing else: `N01`. Not "rack" or "station". |
 | **slot** | One collection of terminals in a node, normally one part and one type: a "16x DI", a "2x AI", a CPU, a supply. It carries the tag: `N01S05`. Not "card" or "module". |
+| **network connection** | One place a device, a slot included, joins a network: the network, its name, an address and ports. A device has none, one or several. |
 | **slot body** | The outline of a PLC slot, a CPU included, with its supply points; its channels join it as PLC input and output symbols: `-A01:L+`. |
 | **PLC type** | What a slot is: CPU, coupler, DI, DQ, AI, AO, mixed, IO-Link, communication, supply, safety. |
 | **channel** | One signal of a slot, or one IO-Link port, usually with one to four connections. It has one or more **channel points**, one per **role**. |

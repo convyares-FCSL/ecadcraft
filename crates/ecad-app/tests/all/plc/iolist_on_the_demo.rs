@@ -37,9 +37,8 @@ pub(crate) fn nodes(h: &mut H) -> Nodes {
     let coupler = node(h, "plcim", 4);
     for (n, address, manufacturer, number) in [(cpu, "192.168.0.10", "Acme", "CPU-15"), (coupler, "192.168.0.11", "Acme", "IM-2")] {
         set(h, n, "location", &place);
-        set(h, n, "plc.network", "Line 1");
-        set(h, n, "plc.network.address", address);
         let own = controller(h, n);
+        run(h, "networkconnection", json!({"device": own.hex(), "network": "profinet", "name": "Line 1", "address": address})).unwrap();
         part(h, own, manufacturer, number);
     }
     let own = controller(h, cpu);
@@ -144,11 +143,11 @@ fn the_page_and_the_csv_say_what_a_technician_wires_and_tests_from() {
     let row = |c: DeviceId, i: usize| rows.iter().filter(|r| r["Slot tag"] == tags[&c]).nth(i).unwrap();
 
     // Each node is headed by where it is, each slot by what it is and whose it is.
-    line(&page, &[&tags[&n.cpu], &place, "Line 1", "192.168.0.10"]);
-    line(&page, &[&tags[&n.coupler], &place, "Line 1", "192.168.0.11"]);
+    line(&page, &[&tags[&n.cpu], &place, "PROFINET Line 1", "192.168.0.10"]);
+    line(&page, &[&tags[&n.coupler], &place, "PROFINET Line 1", "192.168.0.11"]);
     line(&page, &["Slot 1", &tags[&n.di], "DI", "Acme", "DI8-24", "3 used, 1 reserved, 4 spare"]);
     // The CSV says the same on every row.
-    assert!(rows.iter().all(|r| !r["Node"].is_empty() && r["Location"] == place && r["Network"] == "Line 1"));
+    assert!(rows.iter().all(|r| !r["Node"].is_empty() && r["Location"] == place && r["Network"] == "PROFINET Line 1"));
     let r = row(n.remote, 0);
     assert_eq!([&r["Node"], &r["Network address"]], [&tags[&n.coupler], "192.168.0.11"]);
     assert_eq!([&r["Slot"], &r["PLC type"], &r["Manufacturer"], &r["Manufacturer Part No"]], ["1", "DQ", "Acme", "DQ16-R"]);

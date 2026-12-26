@@ -6,7 +6,7 @@
 //! # Semantics
 //! - A **PLC slot** goes in the next free slot of its node. Its channels keep their signals; their descriptions,
 //!   addresses, ranges and PLC variables say what the first one's are wired to, so they are not copied.
-//! - A **PLC node** takes its slots with it, at the same slot numbers. Its network address and start bytes are its own.
+//! - A **PLC node** takes its slots with it, at the same slot numbers. Its start bytes are its own.
 //! - A **terminal strip** keeps its terminals, none of them drawn.
 //! - Several at once are one edit. A slot or a sub-part given with the node or device it belongs to is copied with it,
 //!   once.
@@ -136,10 +136,13 @@ fn numbered_prefix(device: &Device) -> Option<String> {
     device.tag().and_then(ecad_model::naming::tag::parse).map(|(p, _)| p)
 }
 
-/// `device` without what belongs to its own symbols: where their texts stand and how they are linked.
+/// `device` without what is only its own: where its symbols' texts stand, how they are linked, and its network addresses.
 fn undrawn(device: &Device) -> Device {
     let mut d = Device { symbol_links: Vec::new(), ..device.clone() };
     d.properties.retain(|k, _| !crate::devices::text_place::is_symbol_key(k));
+    for x in &mut d.network_connections {
+        x.address = None;
+    }
     d
 }
 
@@ -188,7 +191,7 @@ impl Copier<'_, '_> {
     /// Copy node `id` with its slots.
     fn node(&mut self, id: DeviceId, device: &Device, node: &PlcNode, prefix: &str) -> Result<DeviceId, CmdError> {
         let doc = self.ledger.document();
-        let own = PlcNode { address: None, start: IoStart::default(), ..node.clone() };
+        let own = PlcNode { start: IoStart::default(), ..node.clone() };
         let new = self.device(id, Device { device_type: DeviceType::PlcNode(own), ..device.clone() }, prefix)?;
         for (c, _) in crate::plc::node::slots_naming(doc, id) {
             let (Some(d), Some(m)) = (doc.devices().get(&c), crate::plc::edit::slot_of(doc, c)) else { continue };

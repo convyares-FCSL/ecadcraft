@@ -349,12 +349,6 @@ pub(super) fn merge_device_type(
             })
         }
         (T::PlcNode(a), T::PlcNode(t), T::PlcNode(s)) => T::PlcNode(crate::objects::plc::PlcNode {
-            network: field(ctx, obj, "plc.network", format!("{what} · network"), &a.network, &t.network, &s.network, &|x| {
-                words(&|| x.as_ref().map(ToString::to_string))
-            }),
-            address: field(ctx, obj, "plc.network.address", format!("{what} · network address"), &a.address, &t.address, &s.address, &|x| {
-                words(&|| x.map(|v| v.to_string()))
-            }),
             cpu: field(ctx, obj, "plc.cpu", format!("{what} · CPU"), &a.cpu, &t.cpu, &s.cpu, &|x| words(&|| x.map(|d| d.hex()))),
             address_style: field(
                 ctx,

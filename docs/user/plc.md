@@ -210,7 +210,7 @@ project defaults (Settings ▸ Standards ▸ **PLC**).
 ### The CPU of a node
 
 A node with a CPU belongs to it. A node with a bus coupler names the CPU it belongs to: its **CPU**, in its Properties
-beside **Network** and **Address**, is that CPU's node (`-N01`). A new coupler names the project's CPU while there is
+under **Network connections**, is that CPU's node (`-N01`). A new coupler names the project's CPU while there is
 only one. Left blank, the node is on its own.
 
 The nodes of one CPU are one PLC:
@@ -229,7 +229,7 @@ The **PLC** workspace (Ctrl+4) has two tabs, **PLC** and **Network**. The PLC ta
 node down to its channels. Each panel has a grip at its head's left (drag it up or down to reorder the
 panels) and **…** at its right (**Move up**, **Move down**, **Fold**); the arrangement is remembered.
 
-- **Node**: one small tile per node (its tag, its CPU or coupler, where it is and its network address),
+- **Node**: one small tile per node (its tag, its CPU or coupler, where it is and its slots' network addresses),
   then **Add a node**, which asks what its first slot is: **CPU** or **Bus coupler**. It is added on no page and listed under
   **Not on a page yet** until **Make its page** draws it. Pick a node to see its slots. An arrow at each end pages along when there are many.
 - **Slots**: one tile per slot of the picked node, by number, its CPU or coupler included, and the next free slot last.
@@ -253,11 +253,11 @@ panels) and **…** at its right (**Move up**, **Move down**, **Fold**); the arr
 
 **Properties** follows the level picked last:
 
-- A **node** shows its tag, description, location and function, its **Network**, **Address** and, with a bus coupler,
-  **CPU** (typed here), its [addresses](#addresses) and what it holds. **Slot limit** and **First slot** (the number it counts from) are typed here too. A node has no part
+- A **node** shows its tag, description, location and function, its slots' **Network connections** and, with a bus coupler,
+  its **CPU** (typed here), its [addresses](#addresses) and what it holds. **Slot limit** and **First slot** (the number it counts from) are typed here too. A node has no part
   and no symbol: they are its slots'.
 - A **slot** shows the same layout as any device: **Identity** (**Tag**, **Description**, **PLC type**, **Channels**, **Channel addresses** for a slot of several kinds, **Safety**,
-  **Node**, **Slot**, **First input byte** and **First output byte** (those the slot has), each typed as `%Q4.0` or `4`, empty for automatic, **Address style**, and **Backplane current** or, on a CPU or a coupler, **Backplane current supplied**), **Parts (BOM)** and **Symbol** (how
+  **Node**, **Slot**, **First input byte** and **First output byte** (those the slot has), each typed as `%Q4.0` or `4`, empty for automatic, **Address style**, and **Backplane current** or, on a CPU or a coupler, **Backplane current supplied**), **Parts (BOM)**, **[Network connections](devices.md#network-connections)** and **Symbol** (how
   many of its channels are drawn, a go-to, and **Draw the missing channel**). Tick **Safety-rated** for a safety-rated
   slot; unticked is "not stated", not "no". When its part (the library symbol it is made from) states it, the row
   reads **Safety-rated**, `from the part`, and cannot be taken off here.
@@ -274,9 +274,10 @@ the same PLC type, channels, signals and part; its channels' descriptions, addre
 first one. A node's copy takes its slots with it, and has no network address or start bytes of its own yet. **Delete** on a
 node leaves its slots on no node. It has no key here: with a channel picked, Del would take the whole slot.
 
-The **Network** tab draws the nodes by the network each is on, over a table of them (node, type,
-location, network, address, slots). A node holds one network connection; ports, cables between nodes and
-further connections are not there yet.
+The **Network** tab draws every device that is on a network, PLC slots and others alike, by the network it is on, over a
+table of the connections (device, type, location, network, address, ports, slots of its node). A device on two networks is
+under both. A click on a slot's picks its node, and on another device's goes to its symbols. Nodes on no network come last.
+The cables between the ports are not there yet.
 
 A channel with a wire on any of its terminals, its sensor supply included, is **used**; with no wire but a description
 or a PLC variable, **reserved**; with none of them, **not used** when it is marked so, else **spare**. The workspace, the PLC nodes and I/O list pages and the
@@ -342,7 +343,7 @@ This is a one-way exchange: nothing of an imported table is kept, and nothing is
   its own, being only its slots.
 - **PLC nodes** (generated): per node its tiles in ink, each slot's tag under it, and its place or `not drawn`.
 - **I/O list** (generated): one ruled table per slot, laid out for A3, to wire and test from.
-  - Over each node's slots: `Node -N01 · Location +CP1 · Network Line 1 · Address 192.168.0.10`,
+  - Over each node's slots: `Node -N01 · Location +CP1 · Network PROFINET Line 1 · Address 192.168.0.10`,
     said again at the top of each sheet the node goes on to; what is not set is left out.
   - Over each slot: `Slot 2 · -N01S02 · DQ 16 · Acme · <manufacturer part no> · 9 used, 1 reserved, 6 spare`; one of several
     kinds reads `4 DI, 2 DQ, 2 AI` in place of `DQ 16`. A slot
@@ -378,8 +379,8 @@ wired to two supplies is a `Load fed by two sources`.
 The top of a node's and a slot's Properties shows what Checks says of it, the worst first.
 
 A slot's heat
-loss is its **Dissipation** in the device's datasheet values, as for every device (see [Power](power.md)). A CPU also takes a family, a node a network and network address (`192.168.0.10`), and a slot a
-signal, a protocol (communication modules) and yes/no attributes: safety-rated, Ex i, calibration
+loss is its **Dissipation** in the device's datasheet values, as for every device (see [Power](power.md)). A CPU also takes a family, and a slot its
+network connections, a signal and yes/no attributes: safety-rated, Ex i, calibration
 certificate.
 
 ## Checks
@@ -418,7 +419,7 @@ plcpage {"slot": "<id>"}
 plcpage {"slot": "-N01"}
 iolist {"state": "spare"}
 newpage {"generated": "iolist"}
-setprop {"device": "<id>", "key": "plc.protocol", "value": "modbus_tcp"}
+networkconnection {"device": "-N01S00", "network": "profinet", "address": "192.168.0.10", "ports": ["X1 P1", "X1 P2"]}
 setprop {"device": "-N01", "key": "plc.slots", "value": "12"}
 ```
 

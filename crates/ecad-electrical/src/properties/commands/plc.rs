@@ -13,8 +13,6 @@
 //! | `plc.addr.start.input`, `.output`, `plc.addr.size` | slot | the bytes its inputs and outputs are pinned at, and their size |
 //! | `plc.ch.<i>.text`, `.address`, `.plc_variable`, `.safe`, `.kind`, `.signal`, `.range`, `.min`, `.max`, `.unit`, `.safety`, `.not_used` | slot | channel `i`'s own data |
 //! | `plc.safety_rated`, `plc.ex_i`, `plc.calibration` | slot | its attributes (yes/no) |
-//! | `plc.protocol` | coupler, communication slot | its protocol |
-//! | `plc.network`, `plc.network.address` | node | its network and address there |
 //! | `plc.cpu.family` | CPU | its family |
 //! | `plc.cpu` | node without a CPU | the node whose CPU its slots belong to (a tag or ID, or none) |
 //! | `plc.address.style` | node | its own address style (none: the project's) |
@@ -23,7 +21,7 @@
 //! | `plc.channel.first`, `plc.pins` | slot | its first channel and pin layout (none: the project's) |
 //! | `plc.address.analog.bytes`, `plc.address.iol.bytes` | slot | its bytes a channel, the one its channels are (none: the project's) |
 
-use ecad_model::objects::plc::{NetAddress, PlcNode, PlcSlot, PlcType, Protocol, Signal};
+use ecad_model::objects::plc::{PlcNode, PlcSlot, PlcType, Signal};
 use ecad_model::{DeviceId, Document, ObjectRef, Op, Word};
 
 use crate::error::CmdError;
@@ -42,12 +40,6 @@ pub(crate) const SAFETY_RATED: &str = "plc.safety_rated";
 pub(crate) const EX_I: &str = "plc.ex_i";
 /// The `setprop` key of a slot's calibration certificate.
 pub(crate) const CALIBRATION: &str = "plc.calibration";
-/// The `setprop` key of a coupler's or communication slot's protocol.
-pub(crate) const PROTOCOL: &str = "plc.protocol";
-/// The `setprop` key of a node's network.
-pub(crate) const NETWORK: &str = "plc.network";
-/// The `setprop` key of a node's address on its network.
-pub(crate) const NETWORK_ADDRESS: &str = "plc.network.address";
 /// The `setprop` key of a CPU's family.
 pub(crate) const CPU_FAMILY: &str = "plc.cpu.family";
 /// The `setprop` key of a node's own address style.
@@ -56,7 +48,7 @@ pub(crate) const ADDRESS_STYLE: &str = "plc.address.style";
 use crate::defaults::plc as d;
 
 /// The PLC slot keys `setprop` sets here (besides the channel keys).
-const SLOT_KEYS: [&str; 17] = [
+const SLOT_KEYS: [&str; 16] = [
     node::NODE_KEY,
     node::SLOT_KEY,
     node::CHANNELS_KEY,
@@ -69,15 +61,13 @@ const SLOT_KEYS: [&str; 17] = [
     EX_I,
     CALIBRATION,
     CPU_FAMILY,
-    PROTOCOL,
     d::CHANNEL_FIRST_KEY,
     d::PINS_KEY,
     d::ANALOG_BYTES_KEY,
     d::IOL_BYTES_KEY,
 ];
 /// The PLC node keys `setprop` sets here.
-const NODE_KEYS: [&str; 8] =
-    [NETWORK, NETWORK_ADDRESS, node::CPU_KEY, ADDRESS_STYLE, d::SLOTS_KEY, d::SLOT_FIRST_KEY, d::START_INPUT_KEY, d::START_OUTPUT_KEY];
+const NODE_KEYS: [&str; 6] = [node::CPU_KEY, ADDRESS_STYLE, d::SLOTS_KEY, d::SLOT_FIRST_KEY, d::START_INPUT_KEY, d::START_OUTPUT_KEY];
 
 /// Whether `key` is a PLC default a node or slot holds its own of in a typed field (set with
 /// `setprop`, never as an object-level registry value).
@@ -298,14 +288,6 @@ fn plan_slot_data(doc: &Document, o: ObjectRef, key: &str, value: Option<&str>) 
             let max = if iol { u32::from(ecad_model::objects::plc::MAX_CHANNEL_BYTES) } else { 16 };
             data.channel_bytes = count(key, v, 1, max)?.and_then(|n| u8::try_from(n).ok());
         }
-        PROTOCOL => {
-            let to = word::<Protocol>(key, v)?.ok_or_else(|| CmdError::refused(format!("{key} needs a protocol.")))?;
-            match &mut data.plc_type {
-                PlcType::Communication(x) => x.protocol = to,
-                PlcType::Coupler(x) => x.protocol = to,
-                _ => return Err(CmdError::refused(format!("{who} is not a coupler or a communication link; only those have a protocol."))),
-            }
-        }
         CPU_FAMILY => match &mut data.plc_type {
             PlcType::Cpu(x) => x.family = text::<32>(key, v)?,
             _ => return Err(CmdError::refused(format!("{who} is not a CPU; only a CPU has a family."))),
@@ -326,18 +308,6 @@ fn plan_node(doc: &Document, o: ObjectRef, key: &str, value: Option<&str>) -> Re
     let v = value.map(str::trim).filter(|v| !v.is_empty());
     let mut s: PlcNode = edit::node_of(doc, c).cloned().ok_or(CmdError::NotFound(ecad_model::Noun::Object))?;
     match key {
-        NETWORK => s.network = text::<32>(key, v)?,
-        NETWORK_ADDRESS => {
-            s.address = match v {
-                None => None,
-                Some(t) => Some(NetAddress::parse(t).ok_or_else(|| {
-                    CmdError::refused(format!(
-                        "{t} is not a network address: an IP address (192.168.0.10) or a node number (0 to {}).",
-                        ecad_model::objects::plc::MAX_NODE
-                    ))
-                })?),
-            };
-        }
         node::CPU_KEY => {
             let cpu = v.filter(|t| !t.eq_ignore_ascii_case("none")).map(|t| node::node_named(doc, t)).transpose()?;
             if cpu.is_some() && node::has_cpu(doc, c) {

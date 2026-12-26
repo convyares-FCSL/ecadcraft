@@ -4,7 +4,7 @@
 use std::time::Duration;
 
 use ecad_inspector::source::{FileSource, Source, VerifyState};
-use ecad_model::objects::plc::{AnalogSignal, ChannelGroup, ChannelSafety, Coupler, DigitalSignal, PlcNode, PlcSlot, PlcType, Protocol, Signal};
+use ecad_model::objects::plc::{AnalogSignal, ChannelGroup, ChannelSafety, DigitalSignal, PlcNode, PlcSlot, PlcType, Signal};
 use ecad_model::objects::signal_range::SignalRange;
 use ecad_model::{Author, Device, DeviceId, DeviceType, IdAllocator, Op};
 
@@ -28,9 +28,14 @@ fn plc_fields_and_their_change_are_shown_raw_and_readable() {
     });
     m.node = Some(r);
     let im: DeviceId = ids.fresh();
-    let mut head = PlcSlot::new(PlcType::Coupler(Coupler { protocol: Protocol::Ethercat }), Vec::new());
+    let mut head = PlcSlot::new(PlcType::Coupler, Vec::new());
     head.node = Some(r);
-    let coupler = Device { device_type: DeviceType::PlcSlot(head), ..Device::default() };
+    let network = ecad_model::objects::network::NetworkConnection {
+        network: Some(ecad_model::objects::network::NetworkType::Ethercat),
+        address: ecad_model::objects::network::NetAddress::parse("1001"),
+        ..Default::default()
+    };
+    let coupler = Device { device_type: DeviceType::PlcSlot(head), network_connections: vec![network], ..Device::default() };
     let before = Device { device_type: DeviceType::PlcSlot(m.clone()), ..Device::default() };
     m.attributes.intrinsically_safe = true;
     m.slot_number = Some(3);
@@ -65,7 +70,9 @@ fn plc_fields_and_their_change_are_shown_raw_and_readable() {
         "intrinsically_safe",
         "plc_node",
         "coupler",
+        "network_connections",
         "ethercat",
+        "1001",
         &cpu.hex(),
     ] {
         assert!(log.contains(want), "{want} in the readable log: {log}");

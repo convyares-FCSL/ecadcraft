@@ -241,6 +241,7 @@ const DEVICES: &[(&str, Params)] = &[
     ("numbering", |_, _| json!({"provisional": true})),
     ("partline", |_, f| json!({"device": f.coil, "add": {"manufacturer_part_no": "AB-1NO", "manufacturer": "Generic"}})),
     ("partset", |_, f| json!({"device": f.coil, "manufacturer": "Generic", "manufacturer_part_no": "CT-9A"})),
+    ("networkconnection", |_, f| json!({"device": f.coil, "network": "profinet", "address": "192.168.0.20"})),
     ("pointrole", |_, f| json!({"device": f.coil, "point": "A1", "role": "supply"})),
     ("pointnotused", |_, f| json!({"device": f.coil, "point": "A1"})),
     ("pointwires", |_, f| json!({"device": f.coil, "point": "A1", "wires": 4})),

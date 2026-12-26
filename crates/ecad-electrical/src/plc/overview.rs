@@ -218,14 +218,20 @@ pub(crate) fn kind_sentence(doc: &Document, c: DeviceId, ty: SlotKind) -> Senten
         }
     };
     let Some(m) = crate::plc::edit::slot_of(doc, c) else { return base.unwrap_or_else(|| Sentence::new("slot")) };
-    if let (Some(base), ecad_model::objects::plc::PlcType::Communication(link)) = (&base, &m.plc_type) {
-        let with = |t| Sentence::new(t).with("base", base.clone()).with("protocol", link.protocol.label().to_string());
-        return match link.ports.len() {
-            0 => with("{base}, {protocol}"),
-            1 => with("{base}, {protocol}, 1 port"),
-            n => with("{base}, {protocol}, {n} ports").with("n", n),
-        };
-    }
+    // What it is on, for the slots that are there for a network.
+    let base = base.map(|base| {
+        let own = crate::devices::network::connections(doc, c);
+        let networks: Vec<String> = own.iter().map(|x| x.network_words()).filter(|w| !w.is_empty()).collect();
+        if networks.is_empty() || !matches!(ty, SlotKind::Im | SlotKind::Cm) {
+            return base;
+        }
+        let with = |t| Sentence::new(t).with("base", base.clone()).with("network", networks.join(", "));
+        match own.iter().map(|x| x.ports.len()).sum::<usize>() {
+            0 => with("{base}, {network}"),
+            1 => with("{base}, {network}, 1 port"),
+            n => with("{base}, {network}, {n} ports").with("n", n),
+        }
+    });
     let signals = || (0..m.channel_count()).filter_map(|i| m.signal_of(i));
     let mut counts = crate::plc::signals::kind_counts(signals());
     let carried: std::collections::BTreeSet<&Signal> = signals().collect();

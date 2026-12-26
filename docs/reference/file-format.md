@@ -447,6 +447,10 @@ breaks a rule here is a read error, naming the field.
 
 ### Devices
 
+- `network_connections` (left out when none), at most 32, each `{"network"?, "name"?, "address"?, "ports"?}`: the network as a
+  word (`profinet`, `ethercat`, `ethernet_ip`, `modbus_tcp`, `profibus`, `io_link`, `modbus_rtu`, `canopen`, `devicenet`,
+  `cc_link`, `powerlink`, `as_interface`, `serial`, `custom`), its name (1 to 32 characters), an IPv4 address or a whole number
+  as text (`"192.168.0.10"`, `"4"`), and up to 64 port names. A PLC node has none.
 - `part_of` (left out when none): `{"device": "<id>", "name": "X01"}`, the device a sub-part belongs to and its name
   there (1 to 16 characters with no space, `.` or `:`). A device with `part_of` has no tag of its own, and is never its
   own `part_of`.
@@ -524,8 +528,8 @@ Each field is left out while empty.
   `address_style`, its node's). A node's `start` left out goes on after the CPU's nodes before it.
 - A node has no symbol, part or connection points: its slots, the CPU or coupler among them, are devices of their own. Its
   `cpu` is the ID of the node whose CPU it belongs to, left out when it is on its own or has a CPU slot.
-- A slot's `plc_type` is one value: `{"cpu": {"family"?}}`, `{"coupler": {"protocol"}}`, a word (`digital_in`, `digital_out`, `analog_in`, `analog_out`, `mixed`, `io_link`,
-  `position`, `measurement`, `safety_logic`) or one with data (`{"drive": …}`, `{"communication": …}`,
+- A slot's `plc_type` is one value: `{"cpu": {"family"?}}`, a word (`coupler`, `digital_in`, `digital_out`, `analog_in`, `analog_out`, `mixed`, `io_link`,
+  `position`, `measurement`, `safety_logic`) or one with data (`{"drive": …}`, `{"communication": "gateway"}`,
   `{"system": "power_feed"}`, `{"custom": "<name>"}`).
 - A slot has its own `supply`, `power`, `backplane_budget` (what it supplies to its node) and `backplane_current` (what it
   draws), each left out when not said.

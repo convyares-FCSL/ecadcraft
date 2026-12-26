@@ -51,6 +51,7 @@ pub(crate) fn device(t: &App, c: DeviceId) -> Option<Detail> {
                     if t.panel.devices.store.part_lines.0 == Some(c) { &t.panel.devices.store.part_lines.1 } else { &[] },
                 ),
             }),
+            network_section(t, c),
             drawn,
         ],
     })
