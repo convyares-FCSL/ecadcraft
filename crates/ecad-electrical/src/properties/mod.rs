@@ -609,7 +609,7 @@ pub fn device_section(
         let c = devices.iter().next().copied();
         let tag = c.and_then(|c| crate::devices::tags::tag_shown_of(doc, c)).unwrap_or_else(|| "(no tag)".into());
         if let Some(r) = symbol.and_then(|s| doc.representations().get(&s)) {
-            let name = crate::devices::tags::rep_definition(doc, r).map_or_else(|| "drawn".to_string(), |(d, _)| d.name.to_string());
+            let name = crate::devices::tags::rep_definition(doc, r).map(|(d, _)| d.name.to_string());
             // The terminals this symbol shows: its connection points, else the device's own.
             let shown: Vec<ecad_model::ConnectionPointId> = if r.connection_points.is_empty() {
                 c.map(|c| doc.connection_points_of(c).map(|(t, _)| t).collect()).unwrap_or_default()
@@ -617,12 +617,17 @@ pub fn device_section(
                 r.connection_points.keys().copied().collect()
             };
             let labels: Vec<String> = shown.iter().map(|t| crate::terminal_strips::terminal_blocks::connection_point_name(doc, *t)).collect();
-            let mut this = name;
-            if !labels.is_empty() {
-                this.push(' ');
-                this.push_str(&labels.join("/"));
-            }
-            rows.push(Row { place: DevicePlace::Shown, ..Row::ro("symbol", "This symbol", this) });
+            let points = labels.join("/");
+            // A symbol's name is library data; one drawn with no symbol is said to be.
+            let this = match name {
+                Some(name) if points.is_empty() => Row::ro("symbol", "This symbol", name),
+                Some(name) => Row::ro("symbol", "This symbol", format!("{name} {points}")),
+                None => {
+                    let said = if points.is_empty() { Sentence::new("drawn") } else { Sentence::new("drawn {points}").with("points", points) };
+                    Row::ro("symbol", "This symbol", said.english()).saying(said)
+                }
+            };
+            rows.push(Row { place: DevicePlace::Shown, ..this });
             // The symbol's part in its device, from its definition, in words.
             let rep_type = crate::symbols::reps::part_words(crate::symbols::reps::rep_type(doc, r)).to_string();
             rows.push(Row { place: DevicePlace::Identity, ..Row::ro(REP_TYPE_KEY, "Symbol type", rep_type) });
@@ -935,11 +940,11 @@ fn strip_rows(doc: &Document, c: DeviceId, symbol: Option<ecad_model::Representa
         Some(o) => {
             let labels: BTreeSet<String> = doc.connection_points_of(c).filter_map(|(_, t)| t.label.as_ref().map(ToString::to_string)).collect();
             let spare = (1..=o.positions).filter(|n| !labels.contains(&n.to_string())).count();
-            format!("{drawn} drawn, {spare} spare")
+            Sentence::new("{drawn} drawn, {spare} spare").with("drawn", drawn).with("spare", spare)
         }
-        None => format!("{drawn} drawn"),
+        None => Sentence::new("{n} drawn").with("n", drawn),
     };
-    rows.push(Row::ro("terminal_block_counts", "Terminals", value));
+    rows.push(Row::ro("terminal_block_counts", "Terminals", value.english()).saying(value));
     // How its blocks number the wires through them.
     if let Some(s) = strip {
         use ecad_model::naming::words::Word;

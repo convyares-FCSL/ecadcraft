@@ -1122,7 +1122,7 @@
     "shell.ribbon.by_panel": "Nach Schrank",
     "shell.ribbon.why_calc_soon": "Das kommt mit dem nächsten Berechnungsschritt dieser Version.",
     "power.detail.boost_a": "Boost (A)",
-    "power.detail.derating": "Derating",
+    "power.detail.derating": "Leistungsminderung",
     "power.detail.boost_time": "Boost-Dauer",
     "power.detail.boost_time_later": "Wie lange der Boost gehalten wird, wird noch nicht gespeichert.",
     "power.detail.source_type_feeds": "Quelle · {kind} · speist {potential}",

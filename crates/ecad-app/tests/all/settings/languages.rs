@@ -539,6 +539,8 @@ fn english_left_in(language: &str, en: &Surfaces, shown: &Surfaces) -> Vec<Strin
                 || w.starts_with('+')
                 || w.starts_with("Zoom")
                 || w.contains(" \u{203a} ")
+                // A trip class as it is typed and stored (`class 10`).
+                || w.strip_prefix("class ").is_some_and(|n| n.chars().next().is_some_and(|c| c.is_ascii_digit()))
                 // A part's description Core writes with its size, and a file's name.
                 || w.contains(" \u{d7} ")
                 || w.ends_with(".pdf")
@@ -605,24 +607,22 @@ fn workspace_surfaces(language: &str) -> Surfaces {
             out.push((format!("{w:?} left {tab:?}"), all_words(&mut h)));
         }
     }
-    // The right-hand panel for one device of each tag prefix (coil, breaker, terminal, motor, plug, PLC …).
+    // The right-hand panel for every device, in the order of their tags.
     h.state_mut().set_workspace(Workspace::Draw);
     let d = crate::canvas::mouse::doc(&mut h);
-    let mut seen = std::collections::BTreeSet::new();
-    for (id, x) in d.devices() {
-        let Some(tag) = x.tag.tag() else { continue };
-        let prefix: String = tag.chars().take_while(|c| !c.is_ascii_digit()).collect();
-        if !seen.insert(prefix.clone()) {
-            continue;
-        }
-        let Some(rep) = d.representations_of(ecad_model::Subject::Device(*id)).map(|(r, _)| r).next() else { continue };
+    let devices: std::collections::BTreeMap<_, _> = d.devices().iter().filter_map(|(id, x)| Some((x.tag.tag()?.to_string(), *id))).collect();
+    for (tag, id) in devices {
+        // Its place on the panel when it has one, else its first symbol.
+        let reps: Vec<_> = d.representations_of(ecad_model::Subject::Device(id)).collect();
+        let on_panel = reps.iter().find(|(_, r)| r.form.footprint().is_some());
+        let Some((rep, _)) = on_panel.or(reps.first()).copied() else { continue };
         if h.state_mut().goto_symbols(&[rep]).is_err() {
             continue;
         }
         h.state_mut().open_inspector(ecad_app::shell::RightTab::Device);
         h.run_steps(4);
-        out.push((format!("right panel {prefix}"), all_words(&mut h)));
-        card_words(&mut h, &format!("right panel {prefix}"), &mut out);
+        out.push((format!("right panel {tag}"), all_words(&mut h)));
+        card_words(&mut h, &format!("right panel {tag}"), &mut out);
     }
     // A cable, a panel layout item and the PLC cards, each with its cards.
     use ecad_app::shell::ListsView;

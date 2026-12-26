@@ -473,8 +473,9 @@ impl Reports {
                         .collect();
                     for (word, label) in &choices {
                         // A header two words share says which it is.
+                        let shown = crate::text::label(label);
                         let text =
-                            if choices.iter().filter(|(_, l)| l == label).count() > 1 { format!("{label} ({word})") } else { (*label).to_string() };
+                            if choices.iter().filter(|(_, l)| l == label).count() > 1 { format!("{shown} ({word})") } else { shown.to_string() };
                         let mut on = self.view.ratings.contains(word);
                         let r = Checkbox::new(&mut on, &text).show(ui);
                         prim::author_id(&r, &format!("{COLUMN_RATING}.{word}"));
