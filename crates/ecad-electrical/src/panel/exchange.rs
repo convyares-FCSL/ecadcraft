@@ -269,7 +269,7 @@ pub struct ExchangeDevice {
     pub tag: Option<String>,
     pub description: Option<String>,
     pub part: Part,
-    /// Width, height, depth from its datasheet; `null` when it has none.
+    /// Width, height, depth from its datasheet, a terminal strip as wide as its positions; `null` when it has none.
     pub size: Option<[f64; 3]>,
     pub mounting: Option<Mounting>,
     pub cut_out: Option<ExchangeShape>,
@@ -417,8 +417,11 @@ fn exchange_device(doc: &Document, enclosure: &str, location: LocationId, id: De
             manufacturer: d.manufacturer().map(str::to_string),
             supplier_part_no: d.supplier_part_no().map(str::to_string),
         },
-        // A 3D model needs the depth too: a size without one is left out and counted (`without_size`).
-        size: sheet.size.and_then(|s| s.whole()).map(|s| [s.width.0, s.height.0, s.depth.0]),
+        // A 3D model needs the depth too: a size without one is left out and counted (`without_size`). The front is the panel page's own.
+        size: sheet.size.and_then(|s| s.whole()).map(|s| {
+            let front = crate::panel::footprint_size(doc, id).size;
+            [front.width.0, front.height.0, s.depth.0]
+        }),
         mounting: sheet.mounting,
         cut_out: sheet.cut_out.as_ref().map(ExchangeShape::of),
         pitch: sheet.pitch.map(|p| p.0),

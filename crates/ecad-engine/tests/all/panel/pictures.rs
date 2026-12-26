@@ -337,4 +337,24 @@ fn a_strip_with_a_picture_has_its_numbers_on_a_detail_page_and_no_made_up_screws
     });
     assert_eq!(on(&doc, &views), (4, 0), "with its picture");
     assert_eq!(on(&doc, &PictureFiles::default()), (4, 4), "without it, made-up screws");
+    // Two positions 10 mm wide with end brackets beside them: the numbers stand at the positions, in the middle of the picture.
+    doc.edit_parts(|p| {
+        let sheet = &mut p.devices.get_mut(&strip).unwrap().datasheet;
+        sheet.pitch = Some(Mm(10.0));
+        let height = sheet.size.unwrap().height;
+        let Form::Footprint(place) = &mut p.representations.get_mut(&rep(1)).unwrap().form else { panic!("a footprint") };
+        let shape = place.in_3d.as_mut().unwrap().shape.as_mut().unwrap();
+        shape.picture.fits = Size2 { width: Mm(20.0), height };
+    });
+    let parts = parts_of(&doc, DETAIL, &views);
+    let mut at: Vec<f64> = (parts.iter().filter(|x| x.of == PanelObject::Footprint(rep(1))))
+        .filter_map(|x| if let EntityKind::Text(t) = &x.kind { Some(t.align_pt.unwrap_or(t.insert).x) } else { None })
+        .collect();
+    at.sort_by(f64::total_cmp);
+    assert_eq!(at.len(), 4);
+    let blank = parts.iter().filter(|x| x.of == PanelObject::Footprint(rep(1))).find_map(|x| area(&x.kind)).unwrap();
+    let Outline::Path(corners) = &blank.boundary else { panic!("a box") };
+    let (lo, hi) = corners.iter().fold((f64::MAX, f64::MIN), |(lo, hi), c| (lo.min(c.p.x), hi.max(c.p.x)));
+    let unit = (hi - lo) / 45.0;
+    assert!((at[3] - at[0] - 10.0 * unit).abs() < 1e-6 && ((at[0] + at[3]) / 2.0 - (lo + hi) / 2.0).abs() < 1e-6, "{at:?} in {lo}..{hi}");
 }

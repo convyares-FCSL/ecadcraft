@@ -43,7 +43,7 @@ PanelView       + device_detail: Automatic | On | Off
 - **`shape`** is what the model of the device is like. A device with no size is a box of a made-up size in 3D, a stand-in, and has none:
   the box says where the device stands, never how big it is, how far it reaches or what it looks like.
 - **`front`** is how far the part's foremost point stands from its face: it decides what covers what.
-- **`fits`** is ECAD's size of the device that the picture belongs to. When ECAD's size is no longer that, the picture is
+- **`fits`** is ECAD's size of the device that the picture belongs to, a strip's from the export its part was made from. When ECAD's size is no longer that, the picture is
   out of date. A picture is never stretched.
 - **`taken`** is the fingerprint of the drawing last taken, so the same one is not taken twice.
 - **`left_out`** names what is in 3D and not on the panel, and why: no device assigned, on a side, the top or the bottom, on no
@@ -111,7 +111,8 @@ Lengths within 0.5 mm are the same, and ECAD's own number stays.
 
 An accepted size goes into the device's datasheet values and an accepted length into the run, so both reach the BOM. An accepted part
 number clears the order number, datasheet, link and pack size of the old one. A strip's width is its positions times its pitch, so 3D
-cannot change it; a difference of a pitch or more is a note.
+cannot change it; a difference of a pitch or more is a note. End brackets and covers stand beside the positions, so while the strip's positions
+are those its picture is of, the room it takes on the page and in the checks is as wide as its model.
 
 | Particular case | What happens |
 | --- | --- |

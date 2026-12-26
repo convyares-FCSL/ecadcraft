@@ -612,7 +612,8 @@ size stands in for it.
 
 **The rule.** One row for each device whose width or height now is not that of its picture from 3D.
 
-**What it leaves out.** A change of depth alone, which the front does not show, and differences within 0.5 mm.
+**What it leaves out.** A change of depth alone, which the front does not show, and differences within 0.5 mm. A terminal strip that is
+wider in 3D by its end brackets has its picture until its positions or their pitch change.
 
 **Fine.** `-K01` with 45 × 90 mm and a picture of 45 × 90 mm. **Not fine.** `-K01` made 54 mm wide in ECAD.
 

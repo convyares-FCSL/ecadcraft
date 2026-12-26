@@ -155,6 +155,40 @@ fn a_strips_width_is_its_positions_and_a_difference_of_a_pitch_is_named() {
     );
 }
 
+/// End brackets stand beside the positions, so the strip in 3D is wider than ECAD's positions, and its typed size may be too. The picture is
+/// still of this strip, which takes the room it has in 3D, until its positions are others.
+#[test]
+fn a_strip_with_end_brackets_keeps_its_picture_and_takes_the_room_it_has_in_3d() {
+    use ecad_electrical::panel::{footprint_area, footprint_size, from_3d::picture_fits};
+    let mut doc = project();
+    doc.edit_parts(|p| {
+        let d = p.devices.get_mut(&K03).unwrap();
+        d.device_type = ecad_model::DeviceType::TerminalStrip(Default::default());
+        d.datasheet.pitch = Some(Mm(5.2));
+        d.datasheet.size = Some(DeviceSize::new(21.2, 45.0, Some(45.0)));
+    });
+    let mut ecad = Ecad::new(doc);
+    let mut design = Design::import(ecad.doc());
+    design.resize(K03, [21.2, 45.0, 45.0]);
+    ecad.update(&design.send(), &[]);
+    let room = |e: &Ecad| footprint_area(e.doc(), &footprint_of(e.doc(), K03).unwrap());
+    assert_eq!(picture_fits(ecad.doc(), &footprint_of(ecad.doc(), K03).unwrap()), Some(true));
+    assert_eq!(footprint_size(ecad.doc(), K03).size, Size2::new(5.2, 45.0), "ECAD's own size is its positions");
+    assert!((room(&ecad).width() - 21.2).abs() < 1e-9 && (room(&ecad).height() - 45.0).abs() < 1e-9, "{:?}", room(&ecad));
+
+    ecad.hand_move(K03, 200.0);
+    assert!((room(&ecad).width() - 21.2).abs() < 1e-9, "moved in ECAD it is the same strip");
+    let rows = |e: &Ecad| ecad_electrical::panel::checks::checks(e.doc()).iter().map(|c| c.said.english()).collect::<Vec<_>>();
+    let is_past_the_end = |e: &Ecad| rows(e).iter().any(|r| r == "Rail 1 on +CP1: 111 of 450 mm used");
+    assert!(!is_past_the_end(&ecad), "{:?}", rows(&ecad));
+    ecad.hand_move(K03, 480.0);
+    assert!(is_past_the_end(&ecad), "its bracket is past the end of the rail at 490: {:?}", rows(&ecad));
+
+    ecad.device(K03, |d| d.datasheet.pitch = Some(Mm(6.2)));
+    assert_eq!(picture_fits(ecad.doc(), &footprint_of(ecad.doc(), K03).unwrap()), Some(false));
+    assert!((room(&ecad).width() - 6.2).abs() < 1e-9, "a strip that changed is as wide as ECAD has it: {:?}", room(&ecad));
+}
+
 #[test]
 fn an_accepted_length_is_the_runs() {
     let (mut ecad, mut design) = linked();

@@ -28,7 +28,7 @@ use ecad_canvas::doc::{Common, Entity, EntityKind, HAlign, Handle, Lineweight, T
 use ecad_canvas::geom::{Vec2, Vec3};
 use ecad_electrical::checks::{Fill, Sentence};
 use ecad_electrical::language::{Language, Prints};
-use ecad_electrical::panel::geometry::{Rect, item_point, item_rect};
+use ecad_electrical::panel::geometry::{Rect, footprint_rect, item_point, item_rect};
 use ecad_electrical::panel::layout::{FaceLayout, layout};
 use ecad_electrical::panel::notes::NOTE_LINE;
 use ecad_electrical::panel::part_view::PartView;
@@ -337,7 +337,7 @@ impl Pen<'_> {
 /// A device on the page.
 struct Stood<'a> {
     f: Footprint,
-    /// ECAD's size of it, where it stands.
+    /// The room it takes, where it stands.
     area: Rect,
     /// It has no size yet, so `area` is the standard's.
     placeholder: bool,
@@ -1234,7 +1234,8 @@ fn cable_entry(
 /// Nothing is stored. On a `picture` from 3D only a strip's numbers are written: the picture shows where the screws are, and
 /// labels spread evenly along an edge would stand at the wrong ones.
 fn device_front(doc: &Document, f: &Footprint, picture: bool, pen: &mut Pen<'_>) {
-    let r = footprint_area(doc, f);
+    // A strip's positions stand in the middle of the room it takes, with its end brackets beside them.
+    let r = footprint_rect(footprint_size(doc, f.device).size, &f.place);
     let strip = ecad_electrical::terminal_strips::strip_of(doc, f.device).is_some();
     if picture && !strip {
         return;
