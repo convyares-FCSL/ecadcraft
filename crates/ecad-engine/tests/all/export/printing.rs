@@ -537,7 +537,7 @@ fn text_in(d: &Drawing, words: &str) -> Option<(usize, Color)> {
     d.model.iter().position(|e| is(&e.kind)).and_then(|i| Some((i, d.model.iter().nth(i)?.common.color)))
 }
 
-/// A page that is not released carries the watermark, on screen as in print: the first thing drawn, so it is under
+/// Once the project asks for it, a page that is not released carries the watermark, on screen as in print: the first thing drawn, so it is under
 /// every line, and light in a black print too. An issue takes it away and a change brings it back; the project turns it
 /// off or changes its words.
 #[test]
@@ -545,6 +545,8 @@ fn a_page_not_released_carries_the_watermark_under_the_drawing() {
     let mut h = H::new(0x33_20);
     let page = light_page(&mut h, "P");
     let on_screen = |h: &mut H, words: &str| frame_texts(h, page).iter().any(|t| t == words);
+    assert!(!on_screen(&mut h, "DRAFT"), "off until asked for");
+    h.run("setdefault", json!({"key": "print.draft", "level": "project", "value": "yes"})).unwrap();
     assert!(on_screen(&mut h, "DRAFT"), "nothing is issued yet");
     let (d, sheets) = scratch(&mut h, &[page]);
     let (first, colour) = text_in(&d, "DRAFT").unwrap();

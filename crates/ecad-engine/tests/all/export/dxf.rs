@@ -164,8 +164,6 @@ fn every_version_keeps_a_character_outside_the_code_page() {
 #[test]
 fn mono_is_all_ink_and_colour_keeps_the_wire_colour() {
     let (mut h, page) = small(0x0D_0002);
-    // The watermark is light in either.
-    h.run("setdefault", json!({"key": "print.draft", "level": "project", "value": "no"})).unwrap();
     // A cable across two wires, shown as a fan (the cable layer is magenta on screen).
     for y in [80.0, 90.0] {
         h.wire_pp(&[(40.0, y), (120.0, y)]).unwrap();

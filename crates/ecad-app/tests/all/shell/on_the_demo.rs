@@ -412,8 +412,8 @@ fn texts(shape: &egui::Shape, out: &mut Vec<(String, bool)>) {
     }
 }
 
-/// The demo has nothing issued, so its pages carry the watermark; Publish's switches turn it off and the print date on,
-/// as the project's settings.
+/// Publish's switches turn the watermark and the print date on, as the project's settings: the demo has nothing issued,
+/// so its pages carry the watermark then.
 #[test]
 fn publish_switches_the_watermark_and_the_print_date_of_the_demo() {
     use crate::canvas::mouse::{Deltas, harness_with, shot};
@@ -431,25 +431,17 @@ fn publish_switches_the_watermark_and_the_print_date_of_the_demo() {
         on_frame.filter_map(|e| if let ecad_canvas::doc::EntityKind::Text(t) = &e.kind { Some(t.value.clone()) } else { None }).collect()
     };
     let has = |h: &mut H, words: &str| frame(h).iter().any(|t| t.starts_with(words));
-    assert!(has(&mut h, "DRAFT") && !has(&mut h, "Printed "));
-    let shots = crate::pages::project_panel::shots();
-    if let Some(out) = &shots {
-        let _ = shot(&h, &deltas, &out.join("watermark-page.png"));
-        let pdf = out.join("watermark.pdf");
-        h.state_mut().cad.run("printbook", serde_json::json!({"path": pdf.to_string_lossy()})).unwrap();
-    }
+    assert!(!has(&mut h, "DRAFT") && !has(&mut h, "Printed "), "off until asked for");
     h.state_mut().set_workspace(ecad_app::shell::Workspace::Release);
     h.run_steps(8);
-    if let Some(out) = &shots {
-        let _ = shot(&h, &deltas, &out.join("watermark-publish.png"));
-    }
     for id in ["publish.print.draft", "publish.print.date"] {
         crate::common::get_by_key(&h, id).click();
         h.run_steps(4);
     }
-    assert!(!has(&mut h, "DRAFT") && has(&mut h, "Printed "), "{:?}", frame(&mut h));
-    if let Some(out) = &shots {
-        let pdf = out.join("print-date.pdf");
+    assert!(has(&mut h, "DRAFT") && has(&mut h, "Printed "), "{:?}", frame(&mut h));
+    if let Some(out) = crate::pages::project_panel::shots() {
+        let _ = shot(&h, &deltas, &out.join("watermark-publish.png"));
+        let pdf = out.join("watermark.pdf");
         h.state_mut().cad.run("printbook", serde_json::json!({"path": pdf.to_string_lossy(), "date": "2026-01-02"})).unwrap();
     }
 }

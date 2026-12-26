@@ -105,11 +105,12 @@ CAD programs show as the character; a very old reader may show the code instead.
 
 ## Watermark and print date
 
-- **Watermark**: a page that is not released has `DRAFT` across it, on screen, in print and in a DXF. It is light and lies
-  under the drawing, so it never hides a line, and in the PDF it is text. The pages are released when the project is as
-  its newest issued revision holds it: any change after that brings the watermark back on every page, until the next
-  issue. A project with nothing issued has it on every page. Turn it off here or in **Settings ▸ Sheet and frame**
-  (**Watermark on pages not released**, `print.draft`); **Watermark text** (`print.draft_text`) changes its words.
+- **Watermark**: off by default. Switch it on with **Watermark** under **On every page** in Publish, or in
+  **Settings ▸ Sheet and frame** (**Watermark on pages not released**, `print.draft`). A page that is not released then
+  has `DRAFT` across it, on screen, in print and in a DXF. It is light and lies under the drawing, so it never hides a
+  line, and in the PDF it is text. The pages are released when the project is as its newest issued revision holds it:
+  any change after that brings the watermark back on every page, until the next issue. A project with nothing issued has
+  it on every page. **Watermark text** (`print.draft_text`) changes its words.
 - **Print date**: off by default. On (**Print date in the footer**, `print.date`), each page's bottom margin says
   `Printed 2026-12-26` at its right, as **Printed dates** writes dates; on screen it is today. The same project then
   prints a different file on another day. `printbook {"date":"2026-12-26"}` prints with the day you give.
