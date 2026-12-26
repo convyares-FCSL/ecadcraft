@@ -675,6 +675,8 @@ impl Update<'_> {
     fn words(&self) -> String {
         let d = &self.done;
         let mut said: Vec<String> = Vec::new();
+        // Before what is new, which may have a number another run had.
+        said_now(&mut said, &d.numbered, "numbers");
         let mut say = |names: &[String], one: &str, many: &str| {
             if !names.is_empty() {
                 said.push(format!("{} {}", named(names), if names.len() == 1 { one } else { many }));
@@ -688,12 +690,7 @@ impl Update<'_> {
         );
         say(&d.placeholders, "is a 50 mm placeholder (no datasheet size)", "are 50 mm placeholders (no datasheet size)");
         say(&d.placed, "went from beside the enclosure to its place", "went from beside the enclosure to their places");
-        for (all, what) in [(&d.retagged, "tags"), (&d.numbered, "numbers")] {
-            said.extend(all.iter().take(NAMED).map(|r| format!("{r} now")));
-            if all.len() > NAMED {
-                said.push(format!("{} more have new {what}", all.len() - NAMED));
-            }
-        }
+        said_now(&mut said, &d.retagged, "tags");
         let mut say = |names: &[String], one: &str, many: &str| {
             if !names.is_empty() {
                 said.push(format!("{} {}", named(names), if names.len() == 1 { one } else { many }));
@@ -722,6 +719,14 @@ impl Update<'_> {
             return format!("Panel {at} is up to date: nothing in 3D had to change.");
         }
         format!("Brought panel {at} up to date, and moved nothing that is laid out: {}.", said.join("; "))
+    }
+}
+
+/// Say each of `all` (`-K1 is -K2`), or how many more have new `what`.
+fn said_now(said: &mut Vec<String>, all: &[String], what: &str) {
+    said.extend(all.iter().take(NAMED).map(|r| format!("{r} now")));
+    if all.len() > NAMED {
+        said.push(format!("{} more have new {what}", all.len() - NAMED));
     }
 }
 

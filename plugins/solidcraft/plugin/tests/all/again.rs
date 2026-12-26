@@ -290,7 +290,7 @@ fn rails_and_trunking_have_ecads_numbers_and_take_its_new_ones() {
     assert_eq!((h.components[first].name.as_str(), h.components[second].name.as_str()), ("Rail 2", "Fan rail"));
     assert_eq!(r["new"], json!(["Rail 1"]));
     assert_eq!(r["runs_numbered"], json!(["Rail 1 is Rail 2", "Rail 3 is Rail 4"]));
-    assert!(r["message"].as_str().unwrap().contains("Rail 1 is Rail 2 now"), "{}", r["message"]);
+    assert!(r["message"].as_str().unwrap().contains("is laid out: Rail 1 is Rail 2 now; Rail 3 is Rail 4 now; Rail 1 is new"), "{}", r["message"]);
     // Its box has the new name too, by which it is told from a model.
     assert!(h.components[first].bodies[0].starts_with("Rail 2"), "{:?}", h.components[first].bodies);
     // The name SolidCraft gives a copy is not a person's either.
