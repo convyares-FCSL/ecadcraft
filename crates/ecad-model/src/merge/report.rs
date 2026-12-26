@@ -71,7 +71,7 @@ impl<C: Word> Shown for Vec<FilterLine<C>> {
                 Test::IsBlank => "is blank".into(),
                 Test::IsNotBlank => "is not blank".into(),
             };
-            format!("{} {test}", words(l.field))
+            format!("{} {test}", l.field.map_or_else(|| "any column".into(), words))
         }))
     }
 }

@@ -148,7 +148,7 @@ fn a_wires_length_is_typed_in_the_wires_table() {
     project(&mut h, tmp.path());
     show(&mut h, ListsView::Wires);
     let wires = |h: &H| h.state().dialogs.reports.as_ref().map(|r| r.wires.source.ids.clone()).unwrap();
-    let k = h.state().dialogs.reports.as_ref().unwrap().wires.source.lengths.iter().position(Option::is_some).unwrap();
+    let k = h.state().dialogs.reports.as_ref().unwrap().wires.source.cut.iter().position(|cut| *cut).unwrap();
     let wire = wires(&h)[k];
     let kept = |h: &mut H| crate::canvas::mouse::doc(h).wires()[&wire].length.map(|q| q.0);
     let typed = |h: &mut H, text: &str| {

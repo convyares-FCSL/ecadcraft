@@ -781,7 +781,7 @@ pub(crate) fn fixture() -> Fixture {
     {
         use ecad_model::objects::report::*;
         let shipped = ready_made(WIRE_LIST).unwrap();
-        let line = |field, test| FilterLine { field, test };
+        let line = |field, test| FilterLine { field: Some(field), test };
         let value = |v: &str| FilterValue::new(v).unwrap();
         let every = Report {
             name: "Panel wires".parse().unwrap(),
@@ -796,6 +796,7 @@ pub(crate) fn fixture() -> Fixture {
                     line(WireColumn::To, Test::Contains(value("-X"))),
                     line(WireColumn::Cable, Test::IsBlank),
                     line(WireColumn::WireNumber, Test::IsNotBlank),
+                    FilterLine { field: None, test: Test::Contains(value("K1")) },
                 ],
                 sort: vec![SortLine { field: WireColumn::From, descending: true }],
                 group: Some(GroupLine { field: WireColumn::FromDevice, new_sheet: true }),

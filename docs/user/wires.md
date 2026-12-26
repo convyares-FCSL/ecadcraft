@@ -504,14 +504,17 @@ nets**.
 **Wiring ▸ Wires** lists every wire. Wires are drawn on pages, so nothing is added or deleted here.
 
 - **Grouping** (beside the filter): **Potential**, **Page**, **Cable** or **None**. A group's line reads
-  `24V · 9` (its name and how many wires); its arrow folds it.
+  `24V · 9` (its name and how many wires); its arrow folds it. The wires with none come last.
+- **Search** looks in all the wire list's columns, shown or not (a cable's name finds its cores), and in Rating and Status. The
+  count then reads `15 of 37 wires`.
 - **Columns**: Wire number, Potential, From, To, Colour (its bar, then its code), Size (in mm²),
   Wire type, Rating (what the wire may carry, when it has been rated), Ferrules (the ferrule its wire type
   names, by its part number; typed on the [wire type](styles.md#wire-types), a dash when there is none or the wire is a cable's core), Length (in metres, typed here; blank when
   not known),
   Page and Status (a tick when fine, else `check`, `provisional` or what its rating found).
 - **Ribbon**: **Columns**; **Export** (the rows shown, as CSV or Excel) and **Add to project** (the wire list as a page
-  of the book: this is the wire report); **Its page** goes to where the picked wire is drawn. **Delete**
+  of the book, with the search, sort, group and columns you keep; **Update page** once there is one: see
+  [From a list to its page](reports.md#from-a-list-to-its-page)); **Its page** goes to where the picked wire is drawn. **Delete**
   deletes the picked wire when it is drawn as one line between its two points; a line joined to it is left with a free
   end. **Add**, **Duplicate** and **On panel** are greyed: a wire is drawn on a page. **Renumber**
   opens the Renumber dialog on the picked rows' wires (Ctrl-click or Shift-click for several), or on every wire with no

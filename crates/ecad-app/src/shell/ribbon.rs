@@ -147,7 +147,7 @@ fn floating(t: &mut App, ui: &mut egui::Ui, rect: Rect, one_row: bool) {
     let tools_h = if one_row { TOOLS_ONE_ROW_H } else { TOOLS_H };
     let tools = Rect::from_min_size(pos2(card.left(), tabs_row.bottom()), vec2(card.width(), tools_h));
     let captions = (!one_row).then(|| Rect::from_min_max(pos2(card.left(), tools.bottom()), pos2(card.right(), card.bottom())));
-    let groups = ribbon::groups(workspace, tab, page);
+    let groups = groups_now(t);
     groups_row(t, ui, tools, captions, groups, one_row, &mut asks);
 
     for ask in asks {
@@ -844,6 +844,10 @@ impl App {
             | ShellRun::TableExport(_) => need(open),
             ShellRun::ImportList(_) | ShellRun::Labels => need(open),
             ShellRun::TableAddPage => need(open && self.shell.lists != crate::shell::ListsView::Checks),
+            ShellRun::TableUpdatePage => {
+                need(open)?;
+                if self.project_writable() { Ok(()) } else { Err(Greyed::from(crate::text::label(actions::READ_ONLY))) }
+            }
             ShellRun::TableColumns => need(open),
             ShellRun::TableGroup => need(open).and_then(|()| {
                 if self.shell.lists == crate::shell::ListsView::Devices {
@@ -1063,6 +1067,8 @@ impl App {
                 ShellRun::TableExport(to) => self.shell.state.table_export = Some(to),
                 ShellRun::ImportList(kind) => self.open_import_list(kind),
                 ShellRun::Labels => self.open_labels(),
+                ShellRun::TableAddPage if self.shell.lists == crate::shell::ListsView::Wires => self.open_to_page(false),
+                ShellRun::TableUpdatePage => self.open_to_page(true),
                 ShellRun::TableAddPage => self.open_add_page(self.shell.lists),
                 ShellRun::TableColumns => self.open_columns(),
                 ShellRun::TableGroup => {
@@ -1186,10 +1192,19 @@ impl App {
     }
 }
 
+/// The groups of the tab shown: a wire list that a page shows offers Update page.
+fn groups_now(t: &mut App) -> &'static [Group] {
+    let (workspace, tab) = (t.shell.state.workspace, t.shell.state.tab());
+    if workspace == Workspace::Wiring && tab == Tab::Wires && t.dialogs.reports.as_ref().is_some_and(|r| r.wires.pages.any()) {
+        return ribbon::WIRES_ON_PAGE;
+    }
+    ribbon::groups(workspace, tab, t.page_type())
+}
+
 /// Delete and Duplicate by their keys on the row picked in the list shown, as a click on the tab's button. A key that
 /// can do nothing says why in the bottom bar.
 pub(crate) fn run_row_keys(t: &mut App, ctx: &egui::Context) {
-    let groups = ribbon::groups(t.shell.state.workspace, t.shell.state.tab(), t.page_type());
+    let groups = groups_now(t);
     let on_a_row = |b: &&Button| matches!(b.run, Run::Shell(ShellRun::Row(_) | ShellRun::Structure(_)));
     for b in groups.iter().flat_map(|g| g.buttons.iter()).filter(on_a_row) {
         if b.key.is_some_and(|id| crate::shell::keymap::take(ctx, id)) {
@@ -1205,7 +1220,7 @@ pub(crate) fn run_row_keys(t: &mut App, ctx: &egui::Context) {
 /// ([`crate::shell::keymap::Entry::ribbon`]), as a click on it would, when it can run now. A plain letter counts
 /// only while the pointer is over the page, as every tool letter does.
 pub(crate) fn run_keyed(t: &mut App, ctx: &egui::Context, over_main: bool) {
-    let groups = ribbon::groups(t.shell.state.workspace, t.shell.state.tab(), t.page_type());
+    let groups = groups_now(t);
     for b in groups.iter().flat_map(|g| g.buttons.iter()) {
         let Some(id) = b.key.filter(|id| crate::shell::keymap::entry(id).is_some_and(|e| e.ribbon)) else { continue };
         let plain = crate::shell::keymap::first(id).is_some_and(|c| c.typed_letter().is_some());

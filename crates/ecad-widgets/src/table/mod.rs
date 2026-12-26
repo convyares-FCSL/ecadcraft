@@ -618,6 +618,11 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> Table<K> {
         export::grid(self.name, src, &self.exported(src), &self.view.visible_keys(), self.view.words())
     }
 
+    /// The ids of the columns the table shows, as last drawn, in order.
+    pub fn columns_shown<S: TableSource<Key = K>>(&self, src: &S) -> Vec<ColumnId> {
+        src.columns().iter().filter(|c| self.shows(c)).map(|c| c.id).collect()
+    }
+
     /// The columns an export has: those the table shows.
     fn exported<S: TableSource<Key = K>>(&self, src: &S) -> Vec<Column> {
         src.columns().iter().filter(|c| self.shows(c)).cloned().collect()

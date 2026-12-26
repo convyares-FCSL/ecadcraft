@@ -702,7 +702,9 @@ impl Op {
             Op::ModifyPage { id, before, after } => {
                 holds(&doc.pages, *id, before, "page", checked)?;
                 if checked && !before.kind.same_kind(after.kind) {
-                    return Err(pre(format!("page {id}: a page's kind is set when it is made (a panel layout page's scale may change)")));
+                    return Err(pre(format!(
+                        "page {id}: a page's kind is set when it is made (a panel layout page's scale and the report a report page shows may change)"
+                    )));
                 }
                 if let Some(old) = doc.pages.insert(*id, after.clone()) {
                     doc.index.page(*id, &old, Delta::Remove);

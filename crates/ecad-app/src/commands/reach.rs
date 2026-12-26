@@ -199,6 +199,7 @@ pub const fn of_shell(s: ShellRun) -> Reach {
         ShellRun::Filters => Window("what the person's clicks take; an agent names its objects"),
         ShellRun::ReportPage(r) => match r {
             ReportPageRun::List => Window(GO_TO),
+            ReportPageRun::Properties(_) => Command("report"),
             ReportPageRun::Export(_) => {
                 Window("copies the page's rows to the clipboard, or saves them as Excel; the list's own command answers them")
             }
@@ -224,6 +225,7 @@ pub const fn of_shell(s: ShellRun) -> Reach {
         ShellRun::ImportList(_) => Command("importlist"),
         ShellRun::Labels => Command("labels"),
         ShellRun::TableAddPage => Command("newpage"),
+        ShellRun::TableUpdatePage => Command("report"),
         ShellRun::TableColumns | ShellRun::TableGroup => Window(VIEW),
         ShellRun::Plc(p) => match p {
             PlcRun::AddNode => Command("plcadd"),

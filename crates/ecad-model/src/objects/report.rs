@@ -145,11 +145,13 @@ pub struct ReportColumn<C> {
     pub heading: Option<ReportHeading>,
 }
 
-/// One line of the filter: rows whose `field` passes `test`.
+/// One line of the filter: rows whose `field` passes `test`, or with no field, rows any column of which does.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct FilterLine<C> {
-    pub field: C,
+    /// The column; left out for any column of the list, those not shown too.
+    #[serde(default = "none::<C>", skip_serializing_if = "Option::is_none")]
+    pub field: Option<C>,
     pub test: Test,
 }
 

@@ -28,14 +28,6 @@ impl Rank {
     }
 }
 
-/// How one column sorts.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub struct By {
-    pub descending: bool,
-    /// Blanks stand after every value, whichever way it sorts; else they are the lowest value.
-    pub blanks_last: bool,
-}
-
 /// What puts one row in its place.
 #[derive(Debug, Clone, Copy)]
 pub struct RowRank<'a> {
@@ -47,19 +39,20 @@ pub struct RowRank<'a> {
     pub at: usize,
 }
 
-/// The order of rows `a` and `b`, each sort as `by` says.
-pub fn rows(a: RowRank<'_>, b: RowRank<'_>, by: &[By]) -> Ordering {
-    let sorted = a.sorts.iter().zip(b.sorts).zip(by).map(|((x, y), by)| match (x.is_blank(), y.is_blank()) {
-        (x, y) if by.blanks_last && x != y => x.cmp(&y),
-        _ if by.descending => y.cmp(x),
+/// The order of rows `a` and `b`, each sort up, or down where `descending` says so. A blank stands after every value,
+/// whichever way it sorts.
+pub fn rows(a: RowRank<'_>, b: RowRank<'_>, descending: &[bool]) -> Ordering {
+    let sorted = a.sorts.iter().zip(b.sorts).zip(descending).map(|((x, y), down)| match (x.is_blank(), y.is_blank()) {
+        (x, y) if x != y => x.cmp(&y),
+        _ if *down => y.cmp(x),
         _ => x.cmp(y),
     });
     headings(a.headings, b.headings).then_with(|| sorted.into_iter().find(|o| *o != Ordering::Equal).unwrap_or(Ordering::Equal)).then(a.at.cmp(&b.at))
 }
 
-/// A heading before those in it, and those under one heading in natural order.
+/// A heading before those in it, and those under one heading in natural order, a blank one last.
 fn headings(a: &[String], b: &[String]) -> Ordering {
-    let differs = a.iter().zip(b).map(|(x, y)| natural_cmp(x, y)).find(|o| *o != Ordering::Equal);
+    let differs = a.iter().zip(b).map(|(x, y)| x.is_empty().cmp(&y.is_empty()).then_with(|| natural_cmp(x, y))).find(|o| *o != Ordering::Equal);
     differs.unwrap_or_else(|| a.len().cmp(&b.len()))
 }
 
@@ -111,18 +104,16 @@ mod tests {
             (vec!["-K2".to_string()], vec![text(""), Rank::Number(1.0)]),
             (vec!["-K2".to_string()], vec![text("BU"), Rank::Number(0.75)]),
             (vec!["-K2".to_string()], vec![text("BU"), Rank::Number(2.5)]),
+            (vec![String::new()], vec![text("BK"), Rank::Number(1.0)]),
         ];
-        let order = |by: [By; 2]| {
+        let order = |down: [bool; 2]| {
             let mut at: Vec<usize> = (0..rows_in.len()).collect();
             let rank = |i: usize| RowRank { headings: &rows_in[i].0, sorts: &rows_in[i].1, at: i };
-            at.sort_by(|a, b| rows(rank(*a), rank(*b), &by));
+            at.sort_by(|a, b| rows(rank(*a), rank(*b), &down));
             at
         };
-        let (up, down) = (By::default(), By { descending: true, blanks_last: false });
-        assert_eq!(order([up, up]), [1, 2, 3, 0], "a blank is the lowest value");
-        assert_eq!(order([up, down]), [1, 3, 2, 0]);
-        let last = |descending| By { descending, blanks_last: true };
-        assert_eq!(order([last(false), up]), [2, 3, 1, 0]);
-        assert_eq!(order([last(true), up]), [2, 3, 1, 0], "last whichever way it sorts");
+        assert_eq!(order([false, false]), [2, 3, 1, 0, 4], "a blank is last, and so is a blank heading");
+        assert_eq!(order([false, true]), [3, 2, 1, 0, 4]);
+        assert_eq!(order([true, false]), [2, 3, 1, 0, 4], "last whichever way it sorts");
     }
 }
