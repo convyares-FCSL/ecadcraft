@@ -572,12 +572,13 @@ What a small team does with a finished drawing.
 
 The app looks and feels finished to someone who opens it for the first time.
 
-**First:** UI-2, UI-10 and UI-20.
+**First:** UI-31, UI-2, UI-10 and UI-20.
 
 **Window and Home**
 
 | # | What you get | Today | From |
 | --- | --- | --- | --- |
+| UI-31 | The ribbon looked at tab by tab with an electrical engineer, Draw ▸ Schematic first: which buttons stand on it, which go in the group's list below it, how they are grouped, and in what order they come. What stands on it fits at 1920 x 1080 with no group folded, and a new tool names the place it takes | Tools are added as they are built. At 1920 x 1080 **Modify**, with Move in it, and **Wire order** fold to one button each | Owner |
 | UI-1 | Three themes done properly, every colour from the theme, each checked in light, dark and full dark | One look, light and dark | Owner |
 | UI-2 | No dead buttons: every greyed control is built. One that should go instead is put to the owner first, with what it does | About 20 greyed ribbon entries: those that wait for a row of their own, those put to the owner, and **Row of this line** on a report page, which needs a line of the page to be picked first | Review |
 | UI-3 W | Step to the next or previous check from the ribbon, and pages in a long Checks table | Built | Design |
