@@ -498,7 +498,7 @@ Every drawing tool a page, a symbol or a title block needs, the same in all thre
 
 A panel laid out, checked for power and heat, and cut from its drawing.
 
-**First:** PAN-2, PAN-5 and PAN-4.
+**First:** PAN-2 and PAN-5.
 
 **Panel, power and 3D**
 
@@ -506,7 +506,6 @@ A panel laid out, checked for power and heat, and cut from its drawing.
 | --- | --- | --- | --- |
 | PAN-2 | A door and plate drawing at true size, so its holes measure right | Page scale | Review |
 | PAN-3 | Size and Mounting columns in the Devices list ([brief](briefs/panel-layout-remaining.md)) | Not built | Design |
-| PAN-4 | Trunking fill shown on the run, and a way to the wires inside it ([brief](briefs/panel-layout-remaining.md)) | Right panel only | Design |
 | PAN-33 | A cabinet has all its sides ([design](design/panel-side-views.md)). In five parts, each useful by itself: (1) **walls by hand**: the door, both sides, the top and the bottom, outside and inside, and the outside of the back, each a view to tick for a page, with its rails, trunking, cut-outs and devices; (2) **fitted plates** on them, for glands, connectors or mounting, with a part on the BOM, that take along what stands on them; (3) **the depth view and its check**: the plate and the door from the side, worked out from sizes, with a row when the shut door does not clear; (4) **walls from 3D**, both ways; (5) **true outlines** from 3D in the depth view. Parts 1 to 3 need no 3D | Plate and door only. SolidCraft sends a device on the outside of the other sides with its place and view, and takes one on the inside for one on the outside; ECAD has no such face to put it on | Owner |
 | PAN-5 | Delete an enclosure from the app, with a question first ([brief](briefs/panel-layout-remaining.md)) | Command only | Design |
 | PAN-6 | Busbars and notes on a panel from a button. A busbar is the same one in the circuit, on the panel and in the 3D file, and is counted once | Commands only; two objects, each with a part | Use |
@@ -652,7 +651,6 @@ in order. The website, the videos and the icon grow as the app does; the owner i
 | PAN-31 | **Update from 3D**, one button: it reads the drawing and what changed in 3D, brings the moves across to the panel in ECAD, shows a changed size or part to accept (they change the BOM), asks which side to keep where both changed, does it all in one undo step and then runs the checks. Only when pressed, never by itself | Built, in the window and as commands, with the checks | Owner |
 | PAN-11 | Drawing back from 3D: hover and click a device, go to it from its symbol, tags on or off, dimensions, export again ([brief](briefs/solidcraft-link-design.md)) | Built, all of it on the ordinary layout page: a device drawn from 3D is hovered, clicked, labelled and dimensioned as any other, the wheel goes from its symbol to its place on the panel and back (a terminal's goes to its strip plan), and **Export for 3D** takes the layout out again. From a device drawn on several pages the wheel goes to the first other one; **On panel** in the lists always goes to the panel | Owner |
 | PAN-18 | A live link with SolidCraft: send, open and select in both; changes cross only when asked (PAN-31), never constantly ([brief](briefs/solidcraft-link-design.md)) | Files both ways | Design |
-| PAN-19 | Wire lengths and routes taken from the panel layout or the 3D model | Not built | Design |
 | TOOL-8 | A one-page website (who it is for, what it does not do, how it differs from other free tools, how AI is used and checked), three short videos (a first circuit, a cable and a strip, issuing the PDF), and the app's icon | Not built | Owner |
 
 ## On its own: a second window
@@ -779,6 +777,16 @@ It also holds what is wanted later and has no release yet: such a row says so, a
 | TOOL-20 | After the first public release, plugins: others can add to the app without its code being changed. A design agreed with the owner comes before any building: what a plugin may reach (only the app's own commands, the folders a person approves, no network), what the person is shown when it is installed, forms and panels drawn by the app, one undo for each run, limits on memory and time | Not designed. The lessons of building one for SolidCraft are the start | Owner |
 | UI-25 | A ribbon tab of one's own, with the buttons a person picks; looked into with the plugins (TOOL-20), after the first public release | Not built; the greyed **+** at the end of the tabs goes with UI-2 | Owner |
 | FIL-45 | A review of import and export with other CAD systems: which formats, what each brings over and what is lost. First to try: an agent given a PDF of the old drawings draws them again in ECADCraft, so that no format need be read | A title block is read from a DXF, and lists from CSV or Excel; pages go out as PDF and DXF | Owner |
+
+**Routing**
+
+One after the other. It needs more of the panel layout than there is today, so none of it is wanted before the first public release.
+
+| # | What you get | Today | From |
+| --- | --- | --- | --- |
+| PAN-36 | **Auto route** on the panel layout: each device's terminals have their place on the layout first, then every wire takes a route through the trunking, shown and changed by hand | Not built; a device is a box there, with no terminals | Owner |
+| PAN-19 | **3D route**: wires routed in the 3D model, their routes and lengths brought back to ECAD | Not built | Owner |
+| PAN-4 | Trunking fill, and the wires inside each run, from the routes of PAN-36 or PAN-19 and never estimated | Taken out: it was guessed from the devices beside a run, since ECAD does not route wires | Owner |
 
 **Files, history and format**
 
