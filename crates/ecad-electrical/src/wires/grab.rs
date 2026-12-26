@@ -729,7 +729,7 @@ impl<'a> Planner<'a> {
         let mouse = if across { Pt::new(from.x + 1.0, from.y) } else { Pt::new(from.x, from.y + 1.0) };
         let ends = |c: Vec<Pt>| simple(&std::iter::once(from).chain(c).chain(std::iter::once(to)).collect::<Vec<_>>());
         // The shortest run, and the one that leaves both ends the way the line did: that one unless it goes far round.
-        let run = |wanted: &dyn Fn(&[Pt]) -> bool| router::clear_corners(from, to, mouse, a.body, b.body, &o, CROSSING_MM, wanted).map(ends);
+        let run = |wanted: &dyn Fn(&[Pt]) -> bool| router::clear_corners(from, to, mouse, a.body, b.body, &o, CROSSING_MM, 0.0, wanted).map(ends);
         let short = run(&wanted);
         let as_before = short.as_ref().filter(|p| leaves(p) != leaves(old) || arrives(p) != arrives(old)).and_then(|p| {
             let most = corners(p) + length(p) + AS_BEFORE_MM;

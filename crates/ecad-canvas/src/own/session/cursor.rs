@@ -38,8 +38,14 @@ impl Session {
             to = self.tracker.cursor(&d, &aim);
         }
         self.cursor = to.point;
+        self.pointed = (to.snap.is_none() && to.track.is_none()).then_some((raw, to.point));
         self.cursor_deferred = to.snap.and_then(|h| h.deferred);
         to
+    }
+
+    /// Where the pointer is, when the grid holds the cursor beside it: what a person points at is there, not on the grid.
+    pub fn pointed_at(&self) -> Option<Vec2> {
+        self.pointed.filter(|(_, at)| *at == self.cursor).map(|(raw, _)| raw)
     }
 
     /// Whether `p` is where the cursor was put by the snap `kind`, one of those that follow a path.

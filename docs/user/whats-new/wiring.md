@@ -19,3 +19,4 @@
 - Clicking a slash in Draw shows the same cable panel as Wiring ▸ Cables, and each slash shows the cable's tag with its type under it.
 - A terminal strip, or one of its positions, can give the wires on each block's clamp 2 a new number (**Numbering** ▸ **new_number**); clamp 1 keeps the net's. See [Terminal strips](../terminal-strips.md).
 - Every terminal level has two clamps, and the terminal plan, its pages and the hover list each wire under the clamp it lands on; nothing is sorted into inside or outside. A level drawn with one clamp is a Checks error. See [Terminal strips](../terminal-strips.md).
+- **Multi-wire** draws several parallel wires in one go: 3P, 3P+N+PE, DC or any number, at the spacing you pick, each on its own point of the device. See [Wires](../wires.md#several-wires-at-once).

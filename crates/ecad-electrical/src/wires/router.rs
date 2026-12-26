@@ -111,17 +111,19 @@ fn junction(p: Pt, b: (Pt, Pt), o: &Obstacles) -> Option<Pt> {
 /// `end`: the body `to` is on, both also in `o`). Each end leaves its body straight out. A straight run between points
 /// on one line that is clear is kept as it is.
 pub fn corners(last: Pt, to: Pt, mouse: Pt, start: Option<(Pt, Pt)>, end: Option<(Pt, Pt)>, o: &Obstacles) -> Vec<Pt> {
-    clear_corners(last, to, mouse, start, end, o, 0.0, &|_| true).unwrap_or_else(|| elbow(last, to, mouse).into_iter().collect())
+    clear_corners(last, to, mouse, start, end, o, 0.0, 0.0, &|_| true).unwrap_or_else(|| elbow(last, to, mouse).into_iter().collect())
 }
 
 /// [`corners`], or `None` when no run tried is clear. A run that crosses another counts `crossing` millimetres longer for
-/// each crossing, and only a run `wanted` takes (its whole path, ends included) is chosen.
+/// each crossing, and only a run `wanted` takes (its whole path, ends included) is chosen. `room`: how much further round
+/// the ends a corner may be, for a run that others go beside.
 #[allow(clippy::too_many_arguments)]
 pub(super) fn clear_corners(
-    last: Pt, to: Pt, mouse: Pt, start: Option<(Pt, Pt)>, end: Option<(Pt, Pt)>, o: &Obstacles, crossing: f64, wanted: &dyn Fn(&[Pt]) -> bool,
+    last: Pt, to: Pt, mouse: Pt, start: Option<(Pt, Pt)>, end: Option<(Pt, Pt)>, o: &Obstacles, crossing: f64, room: f64,
+    wanted: &dyn Fn(&[Pt]) -> bool,
 ) -> Option<Vec<Pt>> {
     // Only what lies near the two ends can be in the way.
-    let reach = (last.x - to.x).abs().max((last.y - to.y).abs()) + 4.0 * CLEAR_OF_BODY;
+    let reach = (last.x - to.x).abs().max((last.y - to.y).abs()) + 4.0 * CLEAR_OF_BODY + room;
     let near = |p: Pt| {
         p.x >= last.x.min(to.x) - reach && p.x <= last.x.max(to.x) + reach && p.y >= last.y.min(to.y) - reach && p.y <= last.y.max(to.y) + reach
     };
@@ -143,9 +145,11 @@ pub(super) fn clear_corners(
     let mut ys = vec![last.y, to.y];
     // The grid between the ends and a few steps round them.
     let grid = |a: f64, b: f64| -> Vec<f64> {
-        let (lo, hi) = (a.min(b) - 4.0 * CLEAR_OF_BODY, a.max(b) + 4.0 * CLEAR_OF_BODY);
-        let first = (lo / GRID_MM).ceil();
-        (0..400).map(|k| (first + f64::from(k)) * GRID_MM).take_while(|v| *v <= hi).collect()
+        let (lo, hi) = (a.min(b) - 4.0 * CLEAR_OF_BODY - room, a.max(b) + 4.0 * CLEAR_OF_BODY + room);
+        // Further apart where there would be more of them than are tried.
+        let step = if room > 0.0 { GRID_MM * ((hi - lo) / (GRID_MM * MAX_COORDS as f64)).ceil().max(1.0) } else { GRID_MM };
+        let first = (lo / step).ceil();
+        (0..400).map(|k| (first + f64::from(k)) * step).take_while(|v| *v <= hi).collect()
     };
     xs.extend(grid(last.x, to.x));
     ys.extend(grid(last.y, to.y));
@@ -259,13 +263,30 @@ pub(super) fn orthogonal(path: &[Pt]) -> bool {
 /// sides as near), the body's short side, the way a symbol's lead points (a contact 2 mm wide and 10 mm tall is left
 /// by its top or bottom).
 fn step_out(p: Pt, b: (Pt, Pt)) -> Pt {
+    let u = out_of(p, b);
+    Pt::new(p.x + u.x * CLEAR_OF_BODY, p.y + u.y * CLEAR_OF_BODY)
+}
+
+/// The way straight out of body `b` at `p` on its side, as [`step_out`] goes.
+fn out_of(p: Pt, b: (Pt, Pt)) -> Pt {
+    ways_out(p, b).first().copied().unwrap_or(Pt::new(0.0, 1.0))
+}
+
+/// Every way straight out of body `b` at `p` on its side: two on a corner, the one [`step_out`] goes first.
+pub(super) fn ways_out(p: Pt, b: (Pt, Pt)) -> Vec<Pt> {
     let (lo, hi) = b;
     let tall = hi.y - lo.y >= hi.x - lo.x;
-    // (distance, not a short side, dx, dy): the nearest first, then a short side.
-    let sides = [(p.x - lo.x, tall, -1.0, 0.0), (hi.x - p.x, tall, 1.0, 0.0), (p.y - lo.y, !tall, 0.0, -1.0), (hi.y - p.y, !tall, 0.0, 1.0)];
     let near = |d: f64| (d.abs() * 1000.0).round();
-    let (_, _, dx, dy) = sides.into_iter().min_by(|a, b| near(a.0).total_cmp(&near(b.0)).then(a.1.cmp(&b.1))).unwrap_or((0.0, false, 0.0, 1.0));
-    Pt::new(p.x + dx * CLEAR_OF_BODY, p.y + dy * CLEAR_OF_BODY)
+    // (distance, not a short side, way): the nearest first, then a short side.
+    let mut sides = [
+        (near(p.x - lo.x), tall, Pt::new(-1.0, 0.0)),
+        (near(hi.x - p.x), tall, Pt::new(1.0, 0.0)),
+        (near(p.y - lo.y), !tall, Pt::new(0.0, -1.0)),
+        (near(hi.y - p.y), !tall, Pt::new(0.0, 1.0)),
+    ];
+    sides.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
+    let least = sides[0].0;
+    sides.into_iter().filter(|s| s.0 == least).map(|s| s.2).collect()
 }
 
 /// Whether piece `a`-`b` runs through box `body` grown by `margin` (shrunk when negative) for longer than the margin:
