@@ -446,6 +446,45 @@ fn a_strip_and_its_terminals() {
 }
 
 #[test]
+fn an_output_set() {
+    use crate::objects::output_set::{OutputSet, OutputSettings};
+    let key = || -> crate::OutputSetId { serde_json::from_value(id(ID)).unwrap() };
+    let set = json!({
+        "name": "Customer", "format": "dxf", "dxf_version": "2013", "black": true, "line_weights": true, "regular_text": true, "watermark": true, "print_date": true,
+        "without": ["wire_labels", "link_lines"], "release": true
+    });
+    let unset = json!({
+        "name": "New set", "format": "pdf", "dxf_version": "2018", "black": false, "line_weights": false, "regular_text": false,
+        "watermark": false, "print_date": false, "release": false
+    });
+    Record {
+        unset: unset.clone(),
+        set,
+        same: &[],
+        asks: &[],
+        object: Obj::Project,
+        put: |d, settings: OutputSettings| {
+            d.output_sets.insert(serde_json::from_value(id(ID)).unwrap(), OutputSet { settings, left_out: BTreeMap::new() });
+        },
+        get: |d| &d.output_sets.values().next().unwrap().settings,
+    }
+    .check();
+    let whole = |left_out: Value| json!({"settings": unset.clone(), "left_out": left_out});
+    let document = |v: Value| {
+        let mut d = Document::default();
+        d.output_sets.insert(key(), serde_json::from_value(v).unwrap());
+        d
+    };
+    let hex = |n: u128| id(n).as_str().unwrap().to_string();
+    let (page, sheets) = (json!("page"), json!({"sheets": [1, 2]}));
+    let [a, t, s, both] = [json!({}), json!({hex(2): page}), json!({hex(3): sheets}), json!({hex(2): page, hex(3): sheets})].map(whole).map(document);
+    for [t, s] in [[&t, &s], [&s, &t]] {
+        let (m, asked) = merged(Obj::Project, [&a, t, s]);
+        assert_eq!((m.output_sets, asked.len()), (both.output_sets.clone(), 0), "a page left out on each side");
+    }
+}
+
+#[test]
 fn the_project_its_settings_and_its_standard() {
     // The target's own marks, which no merge brings across.
     let marks = json!({"K": {"mark": 1, "was": 2, "generation": 3}});

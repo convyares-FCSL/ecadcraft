@@ -45,6 +45,7 @@ mod conflicts;
 mod every_field;
 pub(crate) mod fields;
 mod one_place;
+pub(crate) mod output_set;
 pub(crate) mod part;
 mod rules;
 pub(crate) mod shown;

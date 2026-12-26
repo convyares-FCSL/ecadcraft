@@ -962,7 +962,7 @@ impl App {
     }
 
     /// The open project's stable ID, as the views key.
-    fn project_key(&mut self) -> Option<String> {
+    pub(crate) fn project_key(&mut self) -> Option<String> {
         let p = self.project.clone().filter(|p| p.is_attached(&self.cad.session))?;
         p.read(&mut self.cad.session, |p, _| p.id.hex()).ok()
     }

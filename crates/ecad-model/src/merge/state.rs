@@ -120,6 +120,10 @@ impl Scope {
                     | Op::RemoveDeviceLink { .. }
                     | Op::SetIgnore { .. }
                     | Op::SetBomOrder { .. }
+                    | Op::CreateOutputSet { .. }
+                    | Op::DeleteOutputSet { .. }
+                    | Op::ModifyOutputSet { .. }
+                    | Op::SetOutputPage { .. }
                     | Op::SetCheckSwitch { .. }
             ) {
                 self.project = true;

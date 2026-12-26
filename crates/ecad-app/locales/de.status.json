@@ -6091,16 +6091,8 @@
     "en": "Click any page in the grid to preview it here.",
     "status": "draft"
   },
-  "publish.click_to_preview_it_at_the": {
-    "en": "Click to preview it at the right. Pages print in book order: reordering comes with output sets.",
-    "status": "draft"
-  },
   "publish.comes_with_output_sets": {
     "en": "Comes with output sets",
-    "status": "draft"
-  },
-  "publish.customer_approval": {
-    "en": "Customer approval",
     "status": "draft"
   },
   "publish.dxf_export_comes_later": {
@@ -6111,20 +6103,12 @@
     "en": "Export PDF…",
     "status": "draft"
   },
-  "publish.field_pages_and_cable_list": {
-    "en": "field pages and cable list",
-    "status": "draft"
-  },
   "publish.flagged_values": {
     "en": "{flagged} values",
     "status": "draft"
   },
   "publish.full_booklet": {
     "en": "Full booklet",
-    "status": "draft"
-  },
-  "publish.included_of_total_pages_pdf": {
-    "en": "{included} of {total} pages · PDF",
     "status": "draft"
   },
   "publish.included_pages_in_book_order_untick": {
@@ -6171,24 +6155,12 @@
     "en": "Output sets",
     "status": "draft"
   },
-  "publish.output_sets_come_later": {
-    "en": "Output sets come later",
-    "status": "draft"
-  },
-  "publish.output_sets_come_later_each_remembers": {
-    "en": "Output sets come later: each remembers its pages, order and settings.",
-    "status": "draft"
-  },
   "publish.page_number": {
     "en": "page {number}",
     "status": "draft"
   },
   "publish.pages_print_in_book_order": {
     "en": "Pages print in book order",
-    "status": "draft"
-  },
-  "publish.panel_builder_pack": {
-    "en": "Panel builder pack",
     "status": "draft"
   },
   "publish.paper": {
@@ -6231,24 +6203,12 @@
     "en": "Scale",
     "status": "draft"
   },
-  "publish.schematics_only_draft_watermark": {
-    "en": "schematics only, DRAFT watermark",
-    "status": "draft"
-  },
-  "publish.schematics_terminal_plans_parts": {
-    "en": "schematics, terminal plans, parts",
-    "status": "draft"
-  },
   "publish.select_all": {
     "en": "Select all",
     "status": "draft"
   },
   "publish.settings": {
     "en": "Settings",
-    "status": "draft"
-  },
-  "publish.site_wiring": {
-    "en": "Site wiring",
     "status": "draft"
   },
   "publish.the_pdf": {

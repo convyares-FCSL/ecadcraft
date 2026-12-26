@@ -30,6 +30,7 @@ fn expected(op: &Op) -> EffectKind {
         "SetFieldRule" => EffectKind::FieldRule,
         "SetCheckSwitch" | "SetIgnore" => EffectKind::CheckChoice,
         "SetBomOrder" => EffectKind::BomOrder,
+        "CreateOutputSet" | "DeleteOutputSet" | "ModifyOutputSet" | "SetOutputPage" => EffectKind::OutputSet,
         "AddDesignation" | "RemoveDesignation" | "ModifyDesignation" => EffectKind::Designation,
         "ModifyProject" => EffectKind::Project,
         "AddDeviceLink" | "RemoveDeviceLink" => EffectKind::DeviceLink,

@@ -13,21 +13,41 @@ Choose **Release** in the workspace switcher (Ctrl+9); it opens on its **Publish
   pending revision (released revisions are in Draw ▸ History). **PDF** and **DXF** export the ticked pages, as
   **Export PDF…** and **Export DXF…** at the right do, and show that format and its result there; they are
   greyed with the reason while no page is ticked or nowhere to write is typed. **New set**, **Duplicate**,
-  **Changed only**, **Compare** and **Print** are greyed for now.
-- **Left: output sets.** **Full booklet** is the print you have today, with how many pages it
-  includes. **Panel builder pack**, **Customer approval** and **Site wiring** are placeholders until
-  output sets exist.
+  **Rename** and **Delete** are for [output sets](#output-sets). **Changed only** and **Print** are greyed for now.
+- **Left: output sets.** **Full booklet** is the whole book as the project prints; under it are the project's own sets,
+  each with how many pages it has. Click one to show it.
 - **Centre: every page** of the book, drawn from the project and grouped as in the book, with its number and name
   under it; each sheet of a report is a page of its own. **Untick a page to leave it out**; a report's first page has
   **All n pages** to tick or untick the whole report, and **Pages** in the header (`400-449`, **Tick only these**)
   ticks exactly the pages a range names. Click a page to preview it on the right. Pages print in book order.
 - **Right: PDF, DXF or Printer** as tabs (Printer is greyed for now). For PDF: **Paper** (**Colour**, colour
   or black, **Line weights** and **Text weight**; the paper is each sheet's own size), **On every page** (the pending
-  revision, and the project's **Watermark** and **Print date** switches, [below](#watermark-and-print-date); **Revision
+  revision, and the **Watermark** with its words and the **Print date**, [below](#watermark-and-print-date); **Revision
   clouds** is greyed for now) and **File** (the
   **Folder** and the **Name** to write; **Choose…** picks them in the system's Save dialog). **Export PDF…** prints the
   ticked pages. For DXF: **Colour**, **Text weight**, the DXF **Version** and the **Folder** to write into (**Choose…** picks it); **Export DXF…**
   exports the ticked pages (below). **As it will print** shows the chosen page.
+
+## Output sets
+
+An output set is what one reader gets: the workshop, the customer, the site. It keeps which pages are ticked, PDF or DXF
+and the DXF version, the colour, the line and text weights, its watermark and print date, what is drawn on its pages and whether a release
+writes it. The sets are in the project, so everyone who opens it has them.
+
+- **New set** (or **+** above the list) makes one with every page, printed as the project prints. Type its name in the
+  header. **Duplicate** makes one from the set shown, or from what you ticked and chose in **Full booklet**.
+- While a set is shown, each tick and each switch is written to it, one undo step each. There is nothing to save.
+- **Watermark** and **Print date** are the set's own then: a customer's set can carry them while the project's pages do
+  not. The watermark's words are the project's, the same in every set.
+- **This set**: **Written by a release** puts its files in the release folder beside the whole book ([releases.md](releases.md#release)).
+  **Wire labels**, **Location boxes**, **Link lines** and **Panel labels** can be switched off for its pages.
+- A page you add later is in every set until you untick it there.
+- Its PDF starts as the book's name with the set's behind it (`demo Customer.pdf`), and its DXF files have the set's name too.
+- **Delete** removes the set, not its files; one undo brings it back.
+- A set is no change to the drawing: it brings no pending marker and no watermark after an issue.
+
+Publish starts with the set you had last in that project, on that computer. **Full booklet** is not a set: its ticks are
+forgotten when you close the project. Each sheet prints on its own paper size, in a set as in the book.
 
 The PDF is written to the file shown, chosen with **Choose…**. The file starts as
 `export\<project>.pdf` in the project's folder, where `<project>` is the drawing number, else the
@@ -105,17 +125,21 @@ CAD programs show as the character; a very old reader may show the code instead.
 
 ## Watermark and print date
 
-- **Watermark**: off by default. Switch it on with **Watermark** under **On every page** in Publish, or in
-  **Settings ▸ Sheet and frame** (**Watermark on pages not released**, `print.draft`). A page that is not released then
-  has `DRAFT` across it, on screen, in print and in a DXF. It is light and lies under the drawing, so it never hides a
-  line, and in the PDF it is text. The pages are released when the project is as its newest issued revision holds it:
-  any change after that brings the watermark back on every page, until the next issue. A project with nothing issued has
-  it on every page. **Watermark text** (`print.draft_text`) changes its words.
-- **Print date**: off by default. On (**Print date in the footer**, `print.date`), each page's bottom margin says
-  `Printed 2026-12-26` at its right, as **Printed dates** writes dates; on screen it is today. The same project then
-  prints a different file on another day. `printbook {"date":"2026-12-26"}` prints with the day you give.
+Both are set in Publish, under **On every page**, and nowhere else.
 
-Both are project settings, so a release prints them too: its pages are released, so they have no watermark.
+- **Watermark**: off by default. With the switch on, a page that is not released has `DRAFT` across it, on screen, in
+  print and in a DXF. It is light and lies under the drawing, so it never hides a line, and in the PDF it is text. The
+  pages are released when the project is as its newest issued revision holds it: any change after that brings the
+  watermark back on every page, until the next issue. A project with nothing issued has it on every page. Type other words
+  in the field under the switch; empty it to have `DRAFT` again.
+- **Print date**: off by default. On, each page's bottom margin says `Printed 2026-12-26` at its right, as **Printed
+  dates** writes dates; on screen it is today. The same project then prints a different file on another day.
+  `printbook {"date":"2026-12-26"}` prints with the day you give.
+
+With **Full booklet** shown the switches are the project's: they show on the pages you draw on, and a release prints the
+date (its pages are released, so they have no watermark). With an output set shown they are that set's. Typed, the project's
+are `setdefault` with `print.draft`, `print.draft_text` and `print.date`, and a set's are `watermark` and `print_date` of
+`outputset`.
 
 ## Paper and large books
 
@@ -133,6 +157,13 @@ to look.
 (`100, 105-110`: a range runs in book order; a report's sheet is named by its own number, `401`), `"scope":{"folder":"<id>"}` a folder with its
 sub-folders; `"colour":"mono"` (or `"colour"`), `"lineweights":false`, `"text_weight":"regular"` (default `"semibold"`). A page number that does not
 exist is left out and named in the reply's notes. It records nothing.
+
+`outputset {"name":"Customer","watermark":true,"left_out":[{"page":"<id>"}]}` makes an output set, and with `"set":"Customer"`
+changes one; `"copy":"Customer"` starts from another's. `left_out` is the whole list (`sheets` for some sheets of a report,
+from 0); `format`, `dxf_version`, `colour`, `lineweights`, `regular_text`, `print_date`, `without` (`wire_labels`, `location_boxes`,
+`link_lines`, `panel_labels`) and `release` are its settings. `outputsetremove {"set":"Customer"}` removes it.
+`printbook {"set":"Customer"}` and `exportdxf {"set":"Customer"}` write its pages with its settings; what you give beside `set`
+wins.
 
 An agent cannot give a `path`: without one, `printbook` returns the PDF as data.
 

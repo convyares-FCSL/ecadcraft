@@ -33,7 +33,7 @@ pub(crate) fn touches(effect: &Effect<'_>) -> bool {
 fn touches_own(effect: &Effect<'_>) -> bool {
     match effect {
         Effect::Style { .. } | Effect::Standard { .. } => true,
-        Effect::FieldRule { .. } | Effect::CheckChoice | Effect::BomOrder => false,
+        Effect::FieldRule { .. } | Effect::CheckChoice | Effect::BomOrder | Effect::OutputSet => false,
         // A potential's name is shown in the wire-type-potential-twice row.
         Effect::Settings { before, after } => before.wiring.potentials != after.wiring.potentials,
         // The BOM's setup says which wire types it buys.

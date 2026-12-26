@@ -6,9 +6,10 @@ use crate::common::{H, id, place, pts};
 use ecad_canvas::doc::color::Color;
 use ecad_canvas::doc::{Drawing, EntityKind, HVal};
 use ecad_electrical::reports::kept::ReportModels;
-use ecad_engine::export::dxf::{self, DxfFile, DxfVersion, file_name};
+use ecad_engine::export::dxf::{self, DxfFile, file_name};
 use ecad_engine::export::printbook;
-use ecad_model::{ItemKind, PageId};
+use ecad_model::objects::output_set::DxfVersion;
+use ecad_model::{ItemKind, PageId, Word as _};
 use serde_json::{Value, json};
 use std::collections::BTreeSet;
 
@@ -54,7 +55,7 @@ fn small(seed: u64) -> (H, PageId) {
 }
 
 /// `exportdxf` with `params`, each file read back: (reply, [(name, raw text, drawing)]).
-fn export(h: &mut H, params: Value) -> (Value, Vec<(String, String, Drawing)>) {
+pub(crate) fn export(h: &mut H, params: Value) -> (Value, Vec<(String, String, Drawing)>) {
     let v = h.run("exportdxf", params).unwrap();
     let files = v["files"]
         .as_array()
@@ -159,13 +160,14 @@ fn a_page_round_trips_in_every_version() {
     assert!(want.iter().any(|t| t.contains("-K")), "the coil's tag prints: {want:?}");
     let places = insert_places(&printed);
     let spec = ecad_model::document::sheet::sheet_of(&doc, page);
-    for v in DxfVersion::ALL {
-        let (reply, files) = export(&mut h, json!({"version": v.words(), "colour": "colour"}));
-        assert_eq!(reply["version"], v.words(), "{reply}");
+    for v in DxfVersion::ALL.iter().copied() {
+        let (reply, files) = export(&mut h, json!({"version": v.word(), "colour": "colour"}));
+        assert_eq!(reply["version"], v.word(), "{reply}");
         assert_eq!(files.len(), 1, "one page, one file: {reply}");
         let (name, raw, d) = &files[0];
         assert!(name.ends_with(".dxf"), "{name}");
-        assert!(raw.contains(v.writer().code()), "{}: $ACADVER {}", v.words(), v.writer().code());
+        let code = dxf::Options { version: v, ..dxf::Options::default() }.writer().code();
+        assert!(raw.contains(code), "{}: $ACADVER {code}", v.word());
         assert_eq!(d.header.get("INSUNITS").and_then(|x| x.as_i64()), Some(4), "millimetres");
         assert_eq!(d.header.get("LWDISPLAY").and_then(|x| x.as_i64()), Some(1), "lineweights shown");
         let Some(HVal::Point(far)) = d.header.get("LIMMAX") else { panic!("$LIMMAX") };
@@ -174,7 +176,7 @@ fn a_page_round_trips_in_every_version() {
         let inserts: Vec<String> =
             d.model.iter().filter_map(|e| if let EntityKind::Insert(i) = &e.kind { Some(i.block.clone()) } else { None }).collect();
         assert_eq!(inserts.len(), symbols, "one insert per symbol");
-        assert_eq!(insert_places(d), places, "{}: each symbol where the Print Book puts it", v.words());
+        assert_eq!(insert_places(d), places, "{}: each symbol where the Print Book puts it", v.word());
         for b in &inserts {
             assert!(d.blocks.contains_key(b), "{b} is defined");
             // A block name holds no `/` (and the other characters DXF refuses): they become `_`.
@@ -187,15 +189,15 @@ fn a_page_round_trips_in_every_version() {
         assert!(d.model.iter().all(|e| e.common.layer != MARKS));
         assert!(d.blocks.values().flat_map(|b| b.entities.iter()).all(|e| !matches!(e.kind, EntityKind::Point(_))), "no marks in blocks");
         // Every printed text, with its string.
-        assert_eq!(texts(d), want, "{}", v.words());
+        assert_eq!(texts(d), want, "{}", v.word());
         // Fonts are named by file.
-        assert!(raw.contains("BarlowSemiCondensed-SemiBold.ttf"), "{}: the sheet font's file (semi-bold text)", v.words());
+        assert!(raw.contains("BarlowSemiCondensed-SemiBold.ttf"), "{}: the sheet font's file (semi-bold text)", v.word());
         for st in &d.text_styles {
             let f = st.font.to_ascii_lowercase();
             assert!(
                 f.is_empty() || f.ends_with(".ttf") || f.ends_with(".shx") || f == "txt",
                 "{}: style {} names a file: {}",
-                v.words(),
+                v.word(),
                 st.name,
                 st.font
             );
@@ -246,7 +248,7 @@ fn mono_is_all_ink_and_colour_keeps_the_wire_colour() {
     let (_, colour) = export(&mut h, json!({"colour": "colour"}));
     assert!(true_colours(&colour[0].2) > 0, "colour: the 24 V wire is blue");
     // Publish's preview with Colour = Black: the same, every entity, layer and block part in ink.
-    let black = h.p(|p| ecad_engine::pages::preview::published_drawing(p, page, true)).unwrap();
+    let black = h.p(|p| ecad_engine::pages::preview::published_drawing(p, page, true, None)).unwrap();
     assert!(black.model.iter().any(|e| e.common.layer.to_ascii_uppercase().contains("CABLE")), "the cable is in the preview");
     for e in black.model.iter() {
         assert_eq!(e.common.color, Color::Index(7), "Black: an entity on {} is ink", e.common.layer);
@@ -257,7 +259,7 @@ fn mono_is_all_ink_and_colour_keeps_the_wire_colour() {
     for (name, b) in black.blocks.iter() {
         assert!(b.entities.iter().all(|e| matches!(e.common.color, Color::Index(7) | Color::ByBlock | Color::ByLayer)), "Black: block {name} is ink");
     }
-    let shown = h.p(|p| ecad_engine::pages::preview::published_drawing(p, page, false)).unwrap();
+    let shown = h.p(|p| ecad_engine::pages::preview::published_drawing(p, page, false, None)).unwrap();
     assert!(true_colours(&shown) > 0, "Colour keeps the wire colours");
 }
 

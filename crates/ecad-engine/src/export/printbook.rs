@@ -23,7 +23,8 @@ use std::rc::Rc;
 use ecad_canvas::doc::{Drawing, EntityStore, Handle, PictureFiles, color::Color};
 use ecad_canvas::geom::{Mat3, Vec2};
 use ecad_model::document::book::{self, Book};
-use ecad_model::{CableId, Document, FolderId, PageId, Pt};
+use ecad_model::objects::output_set::{LeftOut, OutputSet, OutputSettings, PrintLayer};
+use ecad_model::{CableId, Document, FolderId, OutputSetId, PageId, Pt};
 
 use super::links::{Link, References};
 use super::pdf::Drawn;
@@ -42,6 +43,8 @@ pub enum Scope {
     Folder(FolderId),
     /// Page numbers and ranges, comma-separated; a report's sheet is a page with its own number (`401`).
     Pages(String),
+    /// What an output set has.
+    Set(OutputSetId),
 }
 
 /// The pages a scope names, in book order, the sheets it names of a report page it does not take whole, and the
@@ -97,6 +100,10 @@ pub fn resolve_with(doc: &Document, scope: &Scope, reports: Option<&ReportModels
             folder_pages(doc, *f, &mut set);
             Ok(Resolved { pages: b.order.iter().copied().filter(|p| set.contains(p)).collect(), ..Resolved::default() })
         }
+        Scope::Set(id) => {
+            let Some(set) = doc.output_sets().get(id) else { return Err(ProjectError::refused("The output set no longer exists.")) };
+            Ok(of_set(doc, &b, set, reports))
+        }
         Scope::Pages(text) => {
             // Every sheet of the book, in book order: (page, sheet, number).
             let all: Vec<(PageId, usize, String)> = b
@@ -143,6 +150,27 @@ pub fn resolve_with(doc: &Document, scope: &Scope, reports: Option<&ReportModels
             Ok(Resolved { pages, only, unknown, notes: Vec::new() })
         }
     }
+}
+
+/// The pages `set` has, in book order, and the sheets it has of a report it does not have whole.
+fn of_set(doc: &Document, b: &Book, set: &OutputSet, reports: Option<&ReportModels>) -> Resolved {
+    let mut out = Resolved::default();
+    for page in &b.order {
+        match set.left_out.get(page) {
+            None => {}
+            Some(LeftOut::Page) => continue,
+            Some(LeftOut::Sheets(_)) => {
+                let sheets = ecad_electrical::pages::generated::sheets_of(doc, *page, reports).max(1);
+                let has: BTreeSet<usize> = (0..sheets).filter(|i| set.has(*page, *i)).collect();
+                if has.is_empty() {
+                    continue;
+                }
+                out.only.insert(*page, has);
+            }
+        }
+        out.pages.push(*page);
+    }
+    out
 }
 
 /// The ISO A papers, smallest first: name, long side and short side in millimetres.
@@ -219,7 +247,7 @@ pub fn build_pending(
 pub fn build_in(
     doc: &Document, pages: &[PageId], fan: &BTreeSet<CableId>, tol: f64, reports: Option<&ReportModels>, pending: bool, colour: bool,
 ) -> Result<(Drawing, Vec<Sheet>), ProjectError> {
-    let o = Options { mono: !colour, when: AsOf { pending, date: None }, ..Options::default() };
+    let o = Options { mono: !colour, when: AsOf { pending, ..AsOf::default() }, ..Options::default() };
     build_with(doc, pages, &PictureFiles::new(), fan, tol, reports, o)
 }
 
@@ -340,7 +368,8 @@ impl<'a> Press<'a> {
     fn page(&mut self, page: PageId) -> Result<(Drawing, Vec<Sheet>), ProjectError> {
         let doc = self.doc;
         let parts = crate::pages::generated::printed_parts(doc, page, &self.book, self.total, self.reports, self.o.when);
-        let (d, map) = printed_page(doc, page, self.images, self.fan, self.tol, &parts, self.reports, !self.o.mono, self.o.wire_order)?;
+        let (d, map) =
+            printed_page(doc, page, self.images, self.fan, self.tol, &parts, self.reports, !self.o.mono, self.o.wire_order, &self.o.without)?;
         let mut sheets = self.sheets(page);
         for (s, h) in sheets.iter_mut().zip(crate::pages::frame::watermarks(&parts, &map)) {
             s.watermark = Some(h);
@@ -360,13 +389,13 @@ impl<'a> Press<'a> {
 /// for the paper sheet, then the print's colour rule on every entity. In `colour`, wire colours
 /// and style colours stay and everything else is ink; in mono everything is ink and a two-colour
 /// wire's dashes are left out. A PE position's green and yellow stripes print like wire colours (mono: the green as an ink hatch, the yellow left out). A missing value of a generated table prints as a black `?` without its box either way.
-/// `wire_order` prints the wire order numbers with it. Print Book and the DXF export write each on its own.
+/// `wire_order` prints the wire order numbers with it; `without`: the layers left out. Print Book and the DXF export write each on its own.
 ///
 /// # Errors
 /// A page that cannot be projected.
 pub(crate) fn printed_page(
     doc: &Document, page: PageId, images: &PictureFiles, fan: &BTreeSet<CableId>, tol: f64, parts: &[crate::pages::frame::Part],
-    reports: Option<&ReportModels>, colour: bool, wire_order: bool,
+    reports: Option<&ReportModels>, colour: bool, wire_order: bool, without: &BTreeSet<PrintLayer>,
 ) -> Result<(Drawing, HandleMap), ProjectError> {
     // A print is on white paper: wire colours for the paper sheet.
     let base = Drawing { picture_files: images.clone(), ..base_drawing() };
@@ -378,7 +407,7 @@ pub(crate) fn printed_page(
     for e in d.model.iter() {
         // Mono leaves a two-colour wire's dashes and a PE position's yellow stripes out (ink on ink).
         let second = e.common.layer == ecad_electrical::wires::DASH_LAYER || e.common.layer == PE_SECOND_LAYER;
-        if !colour && second {
+        if !colour && second || ecad_electrical::releases::output_sets::leaves_out(without, &e.common.layer) {
             continue;
         }
         // A missing value prints as a black `?`, without its on-screen box, in either colour mode.
@@ -423,7 +452,7 @@ pub(crate) fn volumes(sheets: &[Sheet], most: usize) -> Vec<&[Sheet]> {
 }
 
 /// Print options.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Options {
     /// Black on white (`monochrome.ctb`), else as on screen.
     pub mono: bool,
@@ -435,11 +464,34 @@ pub struct Options {
     pub text_weight: crate::styles::draw::TextWeight,
     /// The pages show Wire order, so the sheets do.
     pub wire_order: bool,
+    /// What the pages are drawn without.
+    pub without: BTreeSet<PrintLayer>,
+}
+
+impl Options {
+    /// As output set `set` prints; the day and the pending marker are the caller's.
+    pub fn of_set(set: &OutputSettings) -> Options {
+        Options {
+            mono: set.black,
+            lineweights: set.line_weights,
+            when: AsOf { marks: Some(ecad_electrical::defaults::print::Marks::of_set(set)), ..AsOf::default() },
+            text_weight: crate::styles::draw::TextWeight::of_regular(set.regular_text),
+            wire_order: false,
+            without: set.without.clone(),
+        }
+    }
 }
 
 impl Default for Options {
     fn default() -> Self {
-        Options { mono: true, lineweights: true, when: AsOf::default(), text_weight: crate::styles::draw::TextWeight::Semibold, wire_order: false }
+        Options {
+            mono: true,
+            lineweights: true,
+            when: AsOf::default(),
+            text_weight: crate::styles::draw::TextWeight::Semibold,
+            wire_order: false,
+            without: BTreeSet::new(),
+        }
     }
 }
 
@@ -498,7 +550,7 @@ pub fn print(
     }
     // A headless print draws in the sheet font too (a no-op once installed).
     crate::styles::draw::register_sheet_font();
-    let mut press = Press::new(doc, images, fan, tol, reports, o);
+    let mut press = Press::new(doc, images, fan, tol, reports, o.clone());
     let mut sheets: Vec<Sheet> = pages.iter().flat_map(|p| press.sheets(*p)).collect();
     sheets.retain(|s| only.get(&s.page).is_none_or(|k| k.contains(&s.index)));
     let mut done = Printed { sheets: sheets.len(), ..Printed::default() };

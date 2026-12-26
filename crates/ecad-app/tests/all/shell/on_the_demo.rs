@@ -412,8 +412,8 @@ fn texts(shape: &egui::Shape, out: &mut Vec<(String, bool)>) {
     }
 }
 
-/// Publish's switches turn the watermark and the print date on, as the project's settings: the demo has nothing issued,
-/// so its pages carry the watermark then.
+/// Publish's switches turn the watermark and the print date on for the project, and its field gives the watermark's words:
+/// the demo has nothing issued, so its pages carry the watermark then. Settings shows none of the three.
 #[test]
 fn publish_switches_the_watermark_and_the_print_date_of_the_demo() {
     use crate::canvas::mouse::{Deltas, harness_with, shot};
@@ -439,10 +439,41 @@ fn publish_switches_the_watermark_and_the_print_date_of_the_demo() {
         h.run_steps(4);
     }
     assert!(has(&mut h, "DRAFT") && has(&mut h, "Printed "), "{:?}", frame(&mut h));
+    use ecad_app::publish::WATERMARK_TEXT;
+    let words = |h: &mut H, text: &str| {
+        crate::common::get_by_key(h, WATERMARK_TEXT).focus();
+        h.run_steps(2);
+        h.key_press_modifiers(eframe::egui::Modifiers::COMMAND, eframe::egui::Key::A);
+        h.run_steps(1);
+        if text.is_empty() {
+            h.key_press(eframe::egui::Key::Delete);
+        } else {
+            crate::common::get_by_key(h, WATERMARK_TEXT).type_text(text);
+        }
+        h.run_steps(2);
+        h.key_press(eframe::egui::Key::Enter);
+        h.run_steps(6);
+    };
+    words(&mut h, "FOR COMMENT");
+    assert!(has(&mut h, "FOR COMMENT") && !has(&mut h, "DRAFT"), "{:?}", frame(&mut h));
     if let Some(out) = crate::pages::project_panel::shots() {
         let _ = shot(&h, &deltas, &out.join("watermark-publish.png"));
         let pdf = out.join("watermark.pdf");
         h.state_mut().cad.run("printbook", serde_json::json!({"path": pdf.to_string_lossy(), "date": "2026-01-02"})).unwrap();
+    }
+    words(&mut h, "");
+    assert!(has(&mut h, "DRAFT"), "emptied, it has its own word again");
+
+    use ecad_app::settings::{Section, topic};
+    h.state_mut().open_settings(Section::Sheet);
+    h.run_steps(4);
+    let row = |h: &H, key: &str| crate::common::ById::query_by_id(h, &format!("{}.{key}", topic::VALUE)).is_some();
+    assert!(row(&h, "print.current_clouds"), "Sheet and frame shows its other defaults");
+    h.state_mut().open_settings(Section::Standards);
+    h.run_steps(4);
+    for key in ["print.draft", "print.draft_text", "print.date"] {
+        assert!(!row(&h, key) && !topic::entries(Section::Sheet).any(|e| e.key == key), "{key} is not on Sheet and frame");
+        assert_eq!(h.state().settings.standards.defaults.key_of(key), None, "{key} is not in Standards");
     }
 }
 

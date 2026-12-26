@@ -397,6 +397,29 @@ pub enum Op {
         before: Option<bool>,
         after: Option<bool>,
     },
+    /// An output set made.
+    CreateOutputSet {
+        id: crate::naming::id::OutputSetId,
+        set: crate::objects::output_set::OutputSet,
+    },
+    /// An output set removed.
+    DeleteOutputSet {
+        id: crate::naming::id::OutputSetId,
+        set: crate::objects::output_set::OutputSet,
+    },
+    /// An output set's name or settings changed: anything but its pages.
+    ModifyOutputSet {
+        id: crate::naming::id::OutputSetId,
+        before: crate::objects::output_set::OutputSettings,
+        after: crate::objects::output_set::OutputSettings,
+    },
+    /// What an output set leaves out of one page (`None`: nothing).
+    SetOutputPage {
+        id: crate::naming::id::OutputSetId,
+        page: crate::naming::id::PageId,
+        before: Option<crate::objects::output_set::LeftOut>,
+        after: Option<crate::objects::output_set::LeftOut>,
+    },
     /// Type the Order qty of a BOM row, change it, or clear it (`None`: worked out). (Boxed: it keeps every op small.)
     SetBomOrder {
         row: Box<crate::objects::bom::BomRowId>,
@@ -570,6 +593,10 @@ impl Op {
             Op::SetCheckSwitch { at, check, before, after } => Op::SetCheckSwitch { at, check, before: after, after: before },
             Op::SetBomOrder { row, before, after } => Op::SetBomOrder { row, before: after, after: before },
             Op::SetIgnore { finding, before, after } => Op::SetIgnore { finding, before: after, after: before },
+            Op::CreateOutputSet { id, set } => Op::DeleteOutputSet { id, set },
+            Op::DeleteOutputSet { id, set } => Op::CreateOutputSet { id, set },
+            Op::ModifyOutputSet { id, before, after } => Op::ModifyOutputSet { id, before: after, after: before },
+            Op::SetOutputPage { id, page, before, after } => Op::SetOutputPage { id, page, before: after, after: before },
             Op::AddDesignation(e) => Op::RemoveDesignation(e),
             Op::RemoveDesignation(e) => Op::AddDesignation(e),
             Op::ModifyDesignation { before, after } => Op::ModifyDesignation { before: after, after: before },
@@ -1172,6 +1199,29 @@ impl Op {
                     None => doc.bom_orders.remove(row),
                 };
             }
+            Op::CreateOutputSet { id, set } => {
+                absent(&doc.output_sets, *id, "output set")?;
+                doc.output_sets.insert(*id, set.clone());
+            }
+            Op::DeleteOutputSet { id, set } => {
+                holds(&doc.output_sets, *id, set, "output set", checked)?;
+                doc.output_sets.remove(id);
+            }
+            Op::ModifyOutputSet { id, before, after } => match doc.output_sets.get_mut(id) {
+                Some(set) if !checked || set.settings == *before => set.settings = after.clone(),
+                Some(_) => return Err(pre(format!("output set {id} differs from the recorded value"))),
+                None => return Err(pre(format!("output set {id} does not exist"))),
+            },
+            Op::SetOutputPage { id, page, before, after } => {
+                let Some(set) = doc.output_sets.get_mut(id) else { return Err(pre(format!("output set {id} does not exist"))) };
+                if checked && set.left_out.get(page) != before.as_ref() {
+                    return Err(pre(format!("what output set {id} leaves out of page {page} differs from the recorded value")));
+                }
+                match after {
+                    Some(l) => set.left_out.insert(*page, l.clone()),
+                    None => set.left_out.remove(page),
+                };
+            }
             Op::SetIgnore { finding, before, after } => {
                 if checked && doc.ignored.get(finding) != before.as_ref() {
                     return Err(pre(format!("whether a finding of {} is ignored differs from the recorded value", finding.check.name())));
@@ -1273,6 +1323,10 @@ impl Op {
             Op::SetCheckSwitch { .. } => "SetCheckSwitch",
             Op::SetIgnore { .. } => "SetIgnore",
             Op::SetBomOrder { .. } => "SetBomOrder",
+            Op::CreateOutputSet { .. } => "CreateOutputSet",
+            Op::DeleteOutputSet { .. } => "DeleteOutputSet",
+            Op::ModifyOutputSet { .. } => "ModifyOutputSet",
+            Op::SetOutputPage { .. } => "SetOutputPage",
             Op::AddDesignation(_) => "AddDesignation",
             Op::RemoveDesignation(_) => "RemoveDesignation",
             Op::ModifyDesignation { .. } => "ModifyDesignation",

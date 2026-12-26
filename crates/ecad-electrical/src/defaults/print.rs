@@ -44,7 +44,11 @@ const GROUP: &str = "Print";
 const SP: &[Level] = &[Level::Standard, Level::Project];
 
 const fn entry(key: &'static str, label: &'static str, kind: Kind) -> Entry {
-    Entry { key, label, group: GROUP, kind, slot: Slot::new(&crate::defaults::data::DATA), levels: SP, project: ProjectSource::Property }
+    entry_at(SP, key, label, kind)
+}
+
+const fn entry_at(levels: &'static [Level], key: &'static str, label: &'static str, kind: Kind) -> Entry {
+    Entry { key, label, group: GROUP, kind, slot: Slot::new(&crate::defaults::data::DATA), levels, project: ProjectSource::Property }
 }
 
 /// How a generated page's continuation sheets are numbered: `sequence` is the
@@ -88,28 +92,52 @@ pub fn sheets_per_file(doc: &ecad_model::Document) -> Option<usize> {
     (n >= 1.0).then_some(n as usize)
 }
 
+/// An entry only the project sets: Publish is where a person sets it, so no standard holds it.
+const fn in_publish(key: &'static str, label: &'static str, kind: Kind) -> Entry {
+    entry_at(&[Level::Project], key, label, kind)
+}
+
 /// Whether a page that is not released carries [`DRAFT_TEXT`] across it, light and under the drawing.
-pub static DRAFT: Entry = entry("print.draft", "Watermark on pages not released", Kind::Flag);
+pub static DRAFT: Entry = in_publish("print.draft", "Watermark on pages not released", Kind::Flag);
 
 /// What the watermark says.
-pub static DRAFT_TEXT: Entry = entry("print.draft_text", "Watermark text", Kind::Text { max_chars: 40 });
+pub static DRAFT_TEXT: Entry = in_publish("print.draft_text", "Watermark text", Kind::Text { max_chars: 40 });
 
 /// Whether every page says in its foot which day it was printed.
-pub static PRINT_DATE: Entry = entry("print.date", "Print date in the footer", Kind::Flag);
+pub static PRINT_DATE: Entry = in_publish("print.date", "Print date in the footer", Kind::Flag);
+
+/// What is set in Release, Publish and nowhere in Settings.
+pub static IN_PUBLISH: &[&Entry] = &[&DRAFT, &DRAFT_TEXT, &PRINT_DATE];
 
 /// Whether pages show only the clouds of this revision, or every revision's ([`crate::releases::clouds`]).
 pub static CURRENT_CLOUDS: Entry = entry("print.current_clouds", "Only this revision's clouds", Kind::Flag);
 
-/// The watermark of `doc`'s pages that are not released; none: it is off.
-pub(crate) fn draft_text(doc: &ecad_model::Document) -> Option<String> {
-    use crate::language::{Language, Prints as _};
-    let on = ecad_model::registry::resolve(doc, &DRAFT, ecad_model::registry::Scope::project()).flag();
-    on.then(|| Language::of(doc).own(doc, &DRAFT_TEXT))
+/// What pages carry beside the drawing: as the project says, or an output set.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Marks {
+    /// Pages not released have [`DRAFT_TEXT`] across them.
+    pub watermark: bool,
+    /// Pages say the day they were printed.
+    pub print_date: bool,
 }
 
-/// Whether `doc`'s pages say which day they were printed ([`PRINT_DATE`]).
-pub(crate) fn print_date(doc: &ecad_model::Document) -> bool {
-    ecad_model::registry::resolve(doc, &PRINT_DATE, ecad_model::registry::Scope::project()).flag()
+impl Marks {
+    /// As `doc`'s own pages have them.
+    pub fn of_project(doc: &ecad_model::Document) -> Marks {
+        let on = |e| ecad_model::registry::resolve(doc, e, ecad_model::registry::Scope::project()).flag();
+        Marks { watermark: on(&DRAFT), print_date: on(&PRINT_DATE) }
+    }
+
+    /// As an output set's pages have them.
+    pub fn of_set(set: &ecad_model::objects::output_set::OutputSettings) -> Marks {
+        Marks { watermark: set.watermark, print_date: set.print_date }
+    }
+}
+
+/// The words of `doc`'s watermark.
+pub(crate) fn draft_text(doc: &ecad_model::Document) -> String {
+    use crate::language::{Language, Prints as _};
+    Language::of(doc).own(doc, &DRAFT_TEXT)
 }
 
 /// Tags are written with a leading `-`.

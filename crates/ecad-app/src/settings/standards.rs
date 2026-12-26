@@ -374,7 +374,7 @@ pub fn show(t: &mut App, ui: &mut egui::Ui) {
             tabs.push((crate::text::label(c.plural).to_string(), name));
         }
     }
-    let defaults_n = ecad_drawing_style::REGISTRY.entries().count();
+    let defaults_n = crate::settings::standards_list::entries().count();
     let mut choose = None;
     let mut y = list.top() + space::S;
     for (i, (label, name)) in tabs.into_iter().enumerate() {

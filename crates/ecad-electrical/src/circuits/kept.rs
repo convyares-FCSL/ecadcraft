@@ -156,7 +156,7 @@ impl Touch {
                     }
                 }
             }
-            Effect::FieldRule { .. } | Effect::CheckChoice | Effect::BomOrder => {}
+            Effect::FieldRule { .. } | Effect::CheckChoice | Effect::BomOrder | Effect::OutputSet => {}
             Effect::Standard { .. } => {
                 self.all_results = true;
                 self.all_traces = true;

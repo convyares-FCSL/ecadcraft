@@ -1,9 +1,8 @@
 //! Release ▸ Publish (pick, order, print settings). Publish has no
 //! history; released revisions live in Draw's History panel.
 //!
-//! - **Left: output sets.** Today's single print is **Full booklet**; Panel builder pack,
-//!   Customer approval and Site wiring are placeholders until output sets exist. Under them,
-//!   Release (the dialog, floating) for the pending revision.
+//! - **Left: output sets** ([`sets`]). **Full booklet**, the whole book as the project prints, then the project's own
+//!   sets, each with its pages and settings.
 //! - **Centre: every page** at a readable size, grouped as in the book, each with its place in
 //!   the output. Tick to include: the ticked pages become Print Book's page list (all ticked:
 //!   every page). Pages always print in book order today, so dragging to reorder is not offered;
@@ -11,7 +10,8 @@
 //! - **Right: the output settings.** **PDF** (the file, colour or black, line weights; the paper is
 //!   each sheet's own) or **DXF** (colour or black, the DXF version, the folder; one file per
 //!   sheet); Printer is a placeholder, as are revision clouds and
-//!   numbering; the watermark and the print date are the project's settings. The selected page as it will print. Export PDF runs `printbook` and Export DXF
+//!   numbering; the watermark, its words and the print date are set here alone (Settings does not show
+//!   them), for the project or for the set shown. The selected page as it will print. Export PDF runs `printbook` and Export DXF
 //!   runs `exportdxf` through the command path (one call each, no transaction).
 //!
 //! Thumbnails are the page as it is published ([`ecad_engine::pages::preview::published_drawing`]: no check
@@ -19,15 +19,18 @@
 //! [`THUMBS_PER_FRAME`] a frame, kept until a change touches their page.
 
 pub mod revisions;
+pub mod sets;
 
 use ecad_text_macros::tr;
 use ecad_widgets::control::TextEntry;
 use std::collections::{BTreeMap, BTreeSet};
 
 use ecad_electrical::defaults::print;
+use ecad_electrical::language::{Language, Prints as _};
 use ecad_electrical::styles::commands::defaults::{self as default_cmds, Target};
 use ecad_engine::pages::preview::{PreviewView, published_drawing, rasterise};
-use ecad_model::{FolderId, PageId};
+use ecad_model::objects::output_set::{DxfVersion, PrintLayer};
+use ecad_model::{FolderId, PageId, Word as _};
 use ecad_widgets::tokens::{space, ui_type};
 use eframe::egui::{self, Align2, Rect, Sense, Stroke, pos2, vec2};
 
@@ -67,16 +70,24 @@ pub const FORMAT_DXF: &str = "publish.format.dxf";
 pub const DXF_FOLDER: &str = "ecad.exportdxf.folder";
 /// What DXF's folder holds.
 pub const DXF_FOLDER_SPEC: crate::shell::pick::PathSpec = crate::shell::pick::PathSpec::folder(crate::shell::pick::OUTPUTS);
+/// The watermark's words.
+pub const WATERMARK_TEXT: &str = "publish.watermark.text";
 pub const DXF_VERSION: &str = "publish.dxf.version";
 pub(crate) const LINEWEIGHTS: &str = "publish.lineweights";
 pub(crate) const PREVIEW: &str = "publish.preview";
-/// The output sets; only the first exists today.
-pub(crate) const OUTPUT_SETS: [(&str, &str); 4] = [
-    ("Full booklet", ""),
-    ("Panel builder pack", "schematics, terminal plans, parts"),
-    ("Customer approval", "schematics only, DRAFT watermark"),
-    ("Site wiring", "field pages and cable list"),
+/// An output set's row (`publish.set.<hex>`), the shown set's name, and its switches.
+pub const SET: &str = "publish.set";
+pub const SET_NAME: &str = "publish.set.name";
+pub const SET_RELEASE: &str = "publish.set.release";
+/// What a set's pages can be drawn without, each with its switch's stable id.
+pub const LAYERS: [(PrintLayer, &str); 4] = [
+    (PrintLayer::WireLabels, "publish.layer.wire_labels"),
+    (PrintLayer::LocationBoxes, "publish.layer.location_boxes"),
+    (PrintLayer::LinkLines, "publish.layer.link_lines"),
+    (PrintLayer::PanelLabels, "publish.layer.panel_labels"),
 ];
+/// The width of the shown set's name.
+const SET_NAME_W: f32 = 180.0;
 /// The left column's width.
 pub(crate) const SETS_W: f32 = 260.0;
 /// A page tile's thumbnail.
@@ -111,6 +122,10 @@ pub struct Publish {
     thumbs_at: Option<(u64, u64)>,
     /// The thumbnails are drawn in ink (Colour = Black).
     thumbs_black: bool,
+    /// The shown set's marks and the layers it leaves out, when the thumbnails were drawn.
+    thumbs_set: Option<(print::Marks, BTreeSet<PrintLayer>)>,
+    /// The watermark's words while they are typed: what they were, and the text.
+    words: (String, String),
     /// Whether the project was as released, and the day, when the thumbnails were drawn: every page shows both.
     thumbs_as_of: ecad_electrical::pages::frames::AsOf,
     /// The scope and change count the sheet count was taken at.
@@ -122,7 +137,9 @@ pub struct Publish {
     /// The folder DXF files are written into.
     pub dxf_folder: String,
     /// The DXF version written.
-    pub dxf_version: ecad_engine::export::dxf::DxfVersion,
+    pub dxf_version: DxfVersion,
+    /// The output sets, and the one shown.
+    pub sets: sets::Sets,
     /// Thumbnails drawn so far (tests: only when a change touched the page).
     pub drawn: u64,
     /// Pages whose thumbnail could not be drawn, kept until a change touches them (so they are
@@ -295,6 +312,12 @@ impl App {
             self.publish.thumbs_black = black;
             self.publish.thumbs_at = None;
         }
+        let set = self.publish_settings();
+        let marks = set.as_ref().map(|s| (print::Marks::of_set(s), s.without.clone()));
+        if self.publish.thumbs_set != marks {
+            self.publish.thumbs_set = marks;
+            self.publish.thumbs_at = None;
+        }
         let serial = self.seen.project_serial;
         let since = self.publish.thumbs_at.filter(|a| a.0 == serial).map(|a| a.1);
         let read = p.read(&mut self.cad.session, |p, _| (p.change_count(), since.map(|n| p.shown_changes_since(n)), p.as_of()));
@@ -329,7 +352,7 @@ impl App {
             let read = p.read(&mut self.cad.session, |p, _| {
                 let windows =
                     ecad_electrical::pages::generated::sheet_windows_of(p.ledger.document(), *page, p.derived().page_reports(p.ledger.document()));
-                (published_drawing(p, *page, black), (windows.len() > 1).then(|| windows.get(*sheet).copied()).flatten())
+                (published_drawing(p, *page, black, set.as_ref()), (windows.len() > 1).then(|| windows.get(*sheet).copied()).flatten())
             });
             let (d, window) = match read {
                 Ok((Ok(d), w)) => (d, w),
@@ -375,6 +398,8 @@ impl App {
         let open = self.project_open();
         if open {
             self.publish_sync();
+            self.publish_sets_sync();
+            self.publish_sync();
         }
         let total = self.publish.book.order.len();
         let included = total.saturating_sub(self.publish.excluded.len());
@@ -389,52 +414,66 @@ impl App {
             pos2(head.right() - space::L - ecad_widgets::tokens::space::M, head.center().y),
             egui::Vec2::splat(ecad_widgets::tokens::size::CONTROL_SMALL),
         );
-        bar::icon_button(ui, plus, ecad_widgets::tokens::Icon::Plus, tr!("publish.new_output_set"), 14.0, false)
-            .on_hover_text(tr!("publish.output_sets_come_later"));
+        let can_edit = open && self.writable();
+        let new = bar::icon_button(ui, plus, ecad_widgets::tokens::Icon::Plus, tr!("publish.new_output_set"), 14.0, false);
+        if new.on_hover_text(tr!("publish.new_output_set")).clicked() && can_edit {
+            self.publish_new_set(false);
+        }
         ui.painter().hline(head.x_range(), head.bottom() - 0.5, line);
-        let mut y = head.bottom() + space::S;
-        for (i, (name, about)) in OUTPUT_SETS.iter().enumerate() {
-            let r = Rect::from_min_size(pos2(sets.left() + space::S, y), vec2(sets.width() - 2.0 * space::S, SET_ROW_H));
-            let on = i == 0;
-            let resp = ui.interact(r, egui::Id::unique(("publish.set", i)), Sense::hover());
-            let id = if on { SET_FULL.to_string() } else { format!("publish.set.{}", name.to_lowercase().replace(' ', "_")) };
-            resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, on, on, crate::text::label(name)));
-            ecad_widgets::prim::author_id(&resp, &id);
-            if on {
-                ui.painter().rect_filled(r, ecad_widgets::style::corner(6.0), c32(s.accent_soft));
-                ui.painter().vline(
-                    r.left() + ecad_widgets::tokens::line::CURRENT_BAR_PX / 2.0,
-                    r.y_range(),
-                    Stroke::new(ecad_widgets::tokens::line::CURRENT_BAR_PX, c32(s.accent)),
-                );
-            } else {
-                resp.on_hover_text(tr!("publish.output_sets_come_later_each_remembers"));
-            }
-            bar::text_at(
-                ui,
-                r.left() + space::M + 2.0,
-                r.top() + 16.0,
-                crate::text::label(name),
-                ui_type::BODY_EMPHASIS,
-                c32(if on { s.text } else { s.text_2 }),
-            );
-            let sub = if on {
-                tr!("publish.included_of_total_pages_pdf", included = included.to_string(), total = total.to_string())
-            } else {
-                crate::text::label(about).to_string()
-            };
-            bar::text_at(ui, r.left() + space::M + 2.0, r.top() + 35.0, &sub, ui_type::SMALL, c32(s.text_3));
-            y = r.bottom() + space::XS;
+        let shown = self.publish.sets.shown;
+        let mut rows = vec![(None, SET_FULL.to_string(), tr!("publish.full_booklet").to_string(), if shown.is_none() { included } else { total })];
+        rows.extend(self.publish.sets.list.iter().map(|(id, name, pages)| (Some(*id), format!("{SET}.{}", id.hex()), name.clone(), *pages)));
+        let mut pick = None;
+        crate::shell::in_rect(ui, Rect::from_min_max(pos2(sets.left(), head.bottom() + space::S), sets.max), "publish.sets", |ui| {
+            ui.spacing_mut().item_spacing.y = 0.0;
+            // A set just made is turned to.
+            let to = self.publish.sets.rename.then(|| rows.iter().position(|r| r.0 == shown)).flatten();
+            ecad_widgets::paging::list(ui, egui::Id::unique("publish.sets.list"), rows.len(), SET_ROW_H + space::XS, to, |ui, i| {
+                let Some((id, author, name, pages)) = rows.get(i) else { return };
+                let (row, resp) = ui.allocate_exact_size(vec2(ui.available_width(), SET_ROW_H + space::XS), Sense::click());
+                let r = Rect::from_min_size(row.min, vec2(row.width(), SET_ROW_H)).shrink2(vec2(space::S, 0.0));
+                let on = *id == shown;
+                resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, on, name));
+                ecad_widgets::prim::author_id(&resp, author);
+                if on {
+                    ui.painter().rect_filled(r, ecad_widgets::style::corner(6.0), c32(s.accent_soft));
+                    ui.painter().vline(
+                        r.left() + ecad_widgets::tokens::line::CURRENT_BAR_PX / 2.0,
+                        r.y_range(),
+                        Stroke::new(ecad_widgets::tokens::line::CURRENT_BAR_PX, c32(s.accent)),
+                    );
+                }
+                let ink = c32(if on { s.text } else { s.text_2 });
+                bar::text_at(ui, r.left() + space::M + 2.0, r.top() + 16.0, name, ui_type::BODY_EMPHASIS, ink);
+                let sub = tr!("publish.included_of_total_pages", included = pages.to_string(), total = total.to_string());
+                bar::text_at(ui, r.left() + space::M + 2.0, r.top() + 35.0, &sub, ui_type::SMALL, c32(s.text_3));
+                if resp.clicked() && !on {
+                    pick = Some(*id);
+                }
+            });
+        });
+        if let Some(id) = pick {
+            self.publish_show_set(id);
+            ui.ctx().request_repaint();
         }
         // Centre: the pages.
         let centre = Rect::from_min_max(pos2(sets.right(), main.top()), main.max);
-        let mut range_tick = false;
+        let (mut range_tick, mut named) = (false, false);
         let chead = Rect::from_min_size(centre.min, vec2(centre.width(), HEAD_H));
         ui.painter().rect_filled(chead, 0.0, c32(s.panel));
         ui.painter().hline(chead.x_range(), chead.bottom() - 0.5, line);
         crate::shell::in_rect(ui, chead.shrink2(vec2(space::L, space::S)), "publish.head", |ui| {
             ui.horizontal_centered(|ui| {
-                ui.label(egui::RichText::new(tr!("publish.full_booklet")).strong().color(c32(s.text)));
+                if shown.is_some() && self.publish.sets.loaded.is_some() {
+                    let name = &mut self.publish.sets.name;
+                    let e = TextEntry::new(name, tr!("publish.set_name")).author_id(SET_NAME).read_only(!can_edit).width(SET_NAME_W).show(ui);
+                    if std::mem::take(&mut self.publish.sets.rename) {
+                        e.request_focus();
+                    }
+                    named = e.lost_focus();
+                } else {
+                    ui.label(egui::RichText::new(tr!("publish.full_booklet")).strong().color(c32(s.text)));
+                }
                 ui.label(
                     egui::RichText::new(tr!("publish.included_pages_in_book_order_untick", included = included.to_string())).color(c32(s.text_2)),
                 );
@@ -454,6 +493,9 @@ impl App {
         });
         if range_tick {
             self.publish_tick_range();
+        }
+        if named {
+            self.publish_name_set();
         }
         let body = Rect::from_min_max(pos2(centre.left(), chead.bottom()), centre.max);
         if !open {
@@ -609,7 +651,7 @@ impl App {
                             if resp.clicked() {
                                 chosen = Some(*id);
                             }
-                            resp.on_hover_text(tr!("publish.click_to_preview_it_at_the"));
+                            resp.on_hover_text(tr!("publish.click_to_preview_it"));
                         }
                     }
                 }
@@ -629,6 +671,7 @@ impl App {
         {
             visible.insert(0, p);
         }
+        self.publish_sets_sync();
         let ctx = ui.ctx().clone();
         self.publish_thumbs(&ctx, &visible);
     }
@@ -664,12 +707,16 @@ impl App {
         let Some(d) = self.dialogs.print_book.clone() else { return Err(crate::AppError::refused(tr!("publish.no_project_is_open"))) };
         let p = d.params();
         let folder = self.report_path(&self.publish.dxf_folder)?;
-        let params = ecad_engine::export::commands::ExportdxfParams {
-            scope: p.scope,
-            folder: Some(folder),
-            colour: p.colour,
-            version: Some(self.publish.dxf_version),
-            text_weight: p.text_weight,
+        let params = match self.publish.sets.shown {
+            Some(id) => ecad_engine::export::commands::ExportdxfParams { set: Some(id.hex()), folder: Some(folder), ..Default::default() },
+            None => ecad_engine::export::commands::ExportdxfParams {
+                scope: p.scope,
+                set: None,
+                folder: Some(folder),
+                colour: p.colour,
+                version: Some(self.publish.dxf_version),
+                text_weight: p.text_weight,
+            },
         };
         self.call::<ecad_engine::export::commands::Exportdxf>(params).map_err(|e| crate::AppError::refused(e.to_string()))
     }
@@ -694,6 +741,8 @@ impl App {
                 d.error = None;
             }
         }
+        // The shown set is written as it is ticked and switched now.
+        self.publish_sets_sync();
         let export = true;
         if export && dxf {
             match self.export_dxf_from_publish() {
@@ -797,12 +846,12 @@ impl App {
             }
         }
         // The Text weight chosen last frame is remembered with the shell.
-        if let Some(d) = &self.dialogs.print_book {
+        if let Some(d) = self.dialogs.print_book.as_ref().filter(|_| self.publish.sets.shown.is_none()) {
             self.shell.state.print_regular_text = d.regular_text;
         }
         let mut folder = std::mem::take(&mut self.publish.dxf_folder);
-        let versions = ecad_engine::export::dxf::DxfVersion::ALL;
-        let version_words: Vec<&str> = versions.iter().map(|v| v.words()).collect();
+        let versions = DxfVersion::ALL;
+        let version_words: Vec<&str> = versions.iter().map(|v| v.word()).collect();
         let mut version = versions.iter().position(|v| *v == self.publish.dxf_version).unwrap_or(versions.len() - 1);
         let can_pick = !self.typed_paths();
         let typed = self.typed_paths();
@@ -811,15 +860,33 @@ impl App {
         let mut marks = [(&print::CURRENT_CLOUDS, false), (&print::DRAFT, false), (&print::PRINT_DATE, false)];
         let read = self.project.clone().and_then(|p| {
             let flag = |doc: &ecad_model::Document, e| ecad_model::registry::resolve(doc, e, ecad_model::registry::Scope::project()).flag();
-            p.read(&mut self.cad.session, |p, _| marks.map(|(e, _)| flag(p.ledger.document(), e))).ok()
+            let of = |doc: &ecad_model::Document| (marks.map(|(e, _)| flag(doc, e)), Language::of(doc).own(doc, &print::DRAFT_TEXT));
+            p.read(&mut self.cad.session, |p, _| of(p.ledger.document())).ok()
         });
-        for ((_, now), is) in marks.iter_mut().zip(read.unwrap_or_default()) {
+        let read_only = read.is_none();
+        let (flags, words) = read.unwrap_or_default();
+        if self.publish.words.0 != words {
+            self.publish.words = (words.clone(), words);
+        }
+        let mut typed_words = std::mem::take(&mut self.publish.words);
+        for ((_, now), is) in marks.iter_mut().zip(flags) {
             *now = is;
         }
-        let read_only = read.is_none();
+        // A set shown has a watermark and a print date of its own.
+        let set = self.publish.sets.loaded.is_some();
+        let mut own = self.publish.sets.marks;
+        for (e, now) in marks.iter_mut().filter(|_| set) {
+            if let Some(m) = mark_of(&mut own, e) {
+                *now = *m;
+            }
+        }
+        let can_edit_set = self.writable();
+        let (mut without, mut release) = (self.publish.sets.without.clone(), self.publish.sets.release);
+        let mut worded = false;
         let mut switched: Option<(&'static ecad_model::registry::Entry, bool)> = None;
         let Some(d) = &mut self.dialogs.print_book else {
             self.publish.dxf_folder = folder;
+            self.publish.words = typed_words;
             crate::shell::in_rect(ui, body.shrink(space::L), "publish.right.empty", |ui| {
                 ecad_widgets::prim::read_value(ui, tr!("publish.no_project_is_open"))
             });
@@ -907,7 +974,15 @@ impl App {
                             let r = ecad_widgets::control::switch_row(ui, now, words, !read_only);
                             ecad_widgets::prim::author_id(&r, &format!("publish.{}", entry.key));
                             if r.changed() {
-                                switched = Some((entry, *now));
+                                match mark_of(&mut own, entry).filter(|_| set) {
+                                    Some(m) => *m = *now,
+                                    None => switched = Some((entry, *now)),
+                                }
+                            }
+                            if entry.key == print::DRAFT.key && *now {
+                                let words = &mut typed_words.1;
+                                let field = TextEntry::new(words, tr!("settings.defaults.draft_text")).author_id(WATERMARK_TEXT).read_only(read_only);
+                                worded = field.show(ui).lost_focus();
                             }
                         }
                         kv(ui, tr!("commands.tools.numbering"), &mut |ui| {
@@ -915,6 +990,32 @@ impl App {
                         });
                     },
                 );
+                if set {
+                    ui.add_space(space::S);
+                    egui::CollapsingHeader::new(egui::RichText::new(tr!("publish.this_set")).strong().color(c32(s.text))).default_open(true).show(
+                        ui,
+                        |ui| {
+                            let r = ecad_widgets::control::switch_row(ui, &mut release, tr!("publish.in_a_release"), can_edit_set);
+                            ecad_widgets::prim::author_id(&r, SET_RELEASE);
+                            let words = [
+                                tr!("registry.label.wire_labels"),
+                                tr!("devices.structure.location_boxes"),
+                                tr!("publish.link_lines"),
+                                tr!("publish.panel_labels"),
+                            ];
+                            for ((layer, id), words) in LAYERS.into_iter().zip(words) {
+                                let mut drawn = !without.contains(&layer);
+                                let r = ecad_widgets::control::switch_row(ui, &mut drawn, words, can_edit_set);
+                                ecad_widgets::prim::author_id(&r, id);
+                                if drawn {
+                                    without.remove(&layer);
+                                } else {
+                                    without.insert(layer);
+                                }
+                            }
+                        },
+                    );
+                }
                 if !dxf {
                     ui.add_space(space::S);
                     egui::CollapsingHeader::new(egui::RichText::new(tr!("developer.debugger.file")).strong().color(c32(s.text)))
@@ -1013,12 +1114,23 @@ impl App {
         if let Some(v) = versions.get(version) {
             self.publish.dxf_version = *v;
         }
+        (self.publish.sets.without, self.publish.sets.release) = (without, release);
+        self.publish.sets.marks = own;
+        self.publish_sets_sync();
+        let text = typed_words.1.trim().to_string();
+        let changed = worded && text != typed_words.0;
+        // Typed words that change nothing, or are refused, give way to the project's.
+        self.publish.words = if worded { <(String, String)>::default() } else { typed_words };
         if let Some(w) = choose {
             self.choose_file(w);
         }
-        if let Some((entry, on)) = switched {
-            let call =
-                default_cmds::call(entry.key, ecad_model::registry::Level::Project, Target::Project, Some(ecad_model::naming::words::flag_word(on)));
+        // Emptied, the watermark has ECAD's own word again.
+        let set_to = match switched {
+            Some((entry, on)) => Some((entry, Some(ecad_model::naming::words::flag_word(on)))),
+            None => changed.then_some((&print::DRAFT_TEXT, Some(text.as_str()).filter(|t| !t.is_empty()))),
+        };
+        if let Some((entry, value)) = set_to {
+            let call = default_cmds::call(entry.key, ecad_model::registry::Level::Project, Target::Project, value);
             if let Err(e) = self.call::<default_cmds::Setdefault>(call)
                 && let Some(d) = &mut self.dialogs.print_book
             {
@@ -1028,5 +1140,14 @@ impl App {
         if export {
             self.publish_export(dxf);
         }
+    }
+}
+
+/// The mark of `marks` that `entry` is for a project, if it is one an output set has too.
+fn mark_of<'a>(marks: &'a mut print::Marks, entry: &ecad_model::registry::Entry) -> Option<&'a mut bool> {
+    match entry.key {
+        k if k == print::DRAFT.key => Some(&mut marks.watermark),
+        k if k == print::PRINT_DATE.key => Some(&mut marks.print_date),
+        _ => None,
     }
 }

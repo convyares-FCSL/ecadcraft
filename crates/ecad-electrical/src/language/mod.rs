@@ -211,7 +211,8 @@ pub fn touched(effects: &Effects<'_>) -> bool {
         | Effect::PlacedImage { .. }
         | Effect::DeviceLink { .. }
         | Effect::CheckChoice
-        | Effect::BomOrder => false,
+        | Effect::BomOrder
+        | Effect::OutputSet => false,
     })
 }
 

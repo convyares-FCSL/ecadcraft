@@ -309,7 +309,7 @@ fn a_missing_value_is_boxed_on_screen_and_prints_as_a_black_question_mark() {
         let EntityKind::Text(t) = &e.kind else { unreachable!() };
         assert!(!boxed(&gen_parts, t.insert), "no box round a printed `?`");
     }
-    let published = h.p(|p| ecad_engine::pages::preview::published_drawing(p, bom, false)).unwrap();
+    let published = h.p(|p| ecad_engine::pages::preview::published_drawing(p, bom, false, None)).unwrap();
     let pub_parts: Vec<_> = published.model.iter().filter(|e| e.common.layer == ecad_electrical::pages::generated::LAYER).collect();
     let pub_marks: Vec<_> = pub_parts.iter().filter(|e| matches!(&e.kind, EntityKind::Text(t) if t.value == "?")).collect();
     assert_eq!(pub_marks.len(), marks.len(), "the published page keeps the `?`");
@@ -553,7 +553,7 @@ fn a_page_not_released_carries_the_watermark_under_the_drawing() {
     assert_eq!(first, 0, "everything else is drawn over it");
     let Color::True(c) = colour else { panic!("its own colour in a black print: {colour:?}") };
     assert!(c.0 > 200 && c.1 > 200 && c.2 > 200, "light on paper: {c:?}");
-    let published = h.cfg(|p| ecad_engine::pages::preview::published_drawing(p, page, true).unwrap());
+    let published = h.cfg(|p| ecad_engine::pages::preview::published_drawing(p, page, true, None).unwrap());
     assert_eq!(text_in(&published, "DRAFT"), Some((0, colour)), "Publish shows it as it prints");
     // In the PDF it is text, and light though the print is black.
     let mut alone = d.clone();

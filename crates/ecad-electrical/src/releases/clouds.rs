@@ -137,6 +137,7 @@ pub(crate) fn touched_by(doc: &Document, effect: &Effect<'_>) -> bool {
         | Effect::FieldRule { .. }
         | Effect::CheckChoice
         | Effect::BomOrder
+        | Effect::OutputSet
         | Effect::Designation { .. }
         | Effect::Project { .. }
         | Effect::LoosePart { .. }

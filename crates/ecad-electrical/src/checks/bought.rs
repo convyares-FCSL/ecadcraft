@@ -623,6 +623,7 @@ impl Scope {
             | Effect::Style { .. }
             | Effect::CheckChoice
             | Effect::BomOrder
+            | Effect::OutputSet
             | Effect::Underlay { .. }
             | Effect::Image { .. }
             | Effect::PlacedImage { .. }

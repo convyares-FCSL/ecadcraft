@@ -68,6 +68,9 @@ pub struct Document {
     /// The Order qty typed on rows of the BOM.
     #[serde(skip_serializing_if = "BTreeMap::is_empty", with = "crate::objects::bom::as_list")]
     pub(crate) bom_orders: crate::objects::bom::BomOrders,
+    /// The output sets.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub(crate) output_sets: crate::objects::output_set::OutputSets,
     pub(crate) definitions: BTreeMap<DefinitionId, Definition>,
     pub(crate) settings: ProjectSettings,
     /// Named versions (bookmarks): name → the `seq` it names. History, never pruned.
@@ -134,6 +137,8 @@ pub(super) struct DocumentData {
     ignored: crate::objects::checks::Ignored,
     #[serde(default, with = "crate::objects::bom::as_list")]
     bom_orders: crate::objects::bom::BomOrders,
+    #[serde(default)]
+    output_sets: crate::objects::output_set::OutputSets,
     definitions: BTreeMap<DefinitionId, Definition>,
     settings: ProjectSettings,
     #[serde(with = "crate::document::rev::as_points")]
@@ -175,6 +180,7 @@ impl From<DocumentData> for Document {
             device_links,
             ignored,
             bom_orders,
+            output_sets,
             definitions,
             settings,
             versions,
@@ -206,6 +212,7 @@ impl From<DocumentData> for Document {
             device_links,
             ignored,
             bom_orders,
+            output_sets,
             definitions,
             settings,
             versions,
@@ -247,6 +254,7 @@ impl PartialEq for Document {
             device_links,
             ignored,
             bom_orders,
+            output_sets,
             definitions,
             settings,
             versions,
@@ -279,6 +287,7 @@ impl PartialEq for Document {
             && *device_links == other.device_links
             && *ignored == other.ignored
             && *bom_orders == other.bom_orders
+            && *output_sets == other.output_sets
             && *definitions == other.definitions
             && *settings == other.settings
             && *versions == other.versions
@@ -326,6 +335,8 @@ pub struct DocumentParts {
     pub ignored: crate::objects::checks::Ignored,
     /// The Order qty typed on rows of the BOM.
     pub bom_orders: crate::objects::bom::BomOrders,
+    /// The output sets.
+    pub output_sets: crate::objects::output_set::OutputSets,
     pub definitions: BTreeMap<DefinitionId, Definition>,
     pub settings: ProjectSettings,
     /// Named versions (bookmarks): name → the `seq` it names. History, never pruned.
@@ -395,6 +406,7 @@ impl Document {
             device_links,
             ignored,
             bom_orders,
+            output_sets,
             definitions,
             settings,
             versions,
@@ -426,6 +438,7 @@ impl Document {
             device_links,
             ignored,
             bom_orders,
+            output_sets,
             definitions,
             settings,
             versions,
@@ -464,6 +477,7 @@ impl Document {
             device_links,
             ignored,
             bom_orders,
+            output_sets,
             definitions,
             settings,
             versions,
@@ -497,6 +511,7 @@ impl Document {
             device_links,
             ignored,
             bom_orders,
+            output_sets,
             definitions,
             settings,
             versions,
@@ -634,6 +649,11 @@ impl Document {
     /// The Order qty typed on rows of the BOM.
     pub fn bom_orders(&self) -> &crate::objects::bom::BomOrders {
         &self.bom_orders
+    }
+
+    /// The output sets.
+    pub fn output_sets(&self) -> &crate::objects::output_set::OutputSets {
+        &self.output_sets
     }
 
     /// The ignored findings of Checks.

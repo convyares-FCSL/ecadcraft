@@ -804,6 +804,12 @@ impl App {
                 }
             }),
             ShellRun::Row(r) => self.row_run_enabled(r),
+            ShellRun::Publish(crate::commands::ribbon::PublishRun::NewSet | crate::commands::ribbon::PublishRun::DuplicateSet) => {
+                need(open).and_then(|()| self.publish_can_edit_set(false))
+            }
+            ShellRun::Publish(crate::commands::ribbon::PublishRun::RenameSet | crate::commands::ribbon::PublishRun::DeleteSet) => {
+                need(open).and_then(|()| self.publish_can_edit_set(true))
+            }
             ShellRun::Publish(crate::commands::ribbon::PublishRun::TickAll) => need(open).and_then(|()| {
                 if self.publish.excluded.is_empty() { Err(Greyed::from(tr!("shell.ribbon.every_page_is_ticked").to_string())) } else { Ok(()) }
             }),
@@ -943,6 +949,10 @@ impl App {
                     };
                     d.table.view.set_group(&d.source, next);
                 }
+                ShellRun::Publish(crate::commands::ribbon::PublishRun::NewSet) => self.publish_new_set(false),
+                ShellRun::Publish(crate::commands::ribbon::PublishRun::DuplicateSet) => self.publish_new_set(true),
+                ShellRun::Publish(crate::commands::ribbon::PublishRun::RenameSet) => self.publish.sets.start_rename(),
+                ShellRun::Publish(crate::commands::ribbon::PublishRun::DeleteSet) => self.publish_delete_set(),
                 ShellRun::Publish(crate::commands::ribbon::PublishRun::TickAll) => self.publish.select_all(),
                 ShellRun::Publish(crate::commands::ribbon::PublishRun::Release) => self.open_release(None),
                 ShellRun::Publish(crate::commands::ribbon::PublishRun::ExportPdf) => self.publish_export(false),
