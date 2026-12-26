@@ -12,7 +12,9 @@
     "commands.actions.turn": "Turn",
     "commands.actions.show_wire_order": "Show wire order",
     "cmd.wireorder": "Wire Order",
-    "cmd.showwireorder": "Show Wire Order"
+    "cmd.showwireorder": "Show Wire Order",
+    "defaults.wires.tee_form": "T's drawn as",
+    "commands.ribbon.dot_angle": "Dot / Angle"
   },
   "fr": {
     "checks.which.point_takes_takes_conductors_wired_are": "{point} accepte {takes} conducteurs ; {wired} sont raccordés : {wires}",
@@ -27,7 +29,9 @@
     "commands.actions.turn": "Tourner",
     "commands.actions.show_wire_order": "Afficher l'ordre de câblage",
     "cmd.wireorder": "Ordre de câblage",
-    "cmd.showwireorder": "Afficher l'ordre de câblage"
+    "cmd.showwireorder": "Afficher l'ordre de câblage",
+    "defaults.wires.tee_form": "T dessinés en",
+    "commands.ribbon.dot_angle": "Point / Angle"
   },
   "de": {
     "checks.which.point_takes_takes_conductors_wired_are": "{point} nimmt {takes} Leiter auf; {wired} sind angeschlossen: {wires}",
@@ -42,6 +46,8 @@
     "commands.actions.turn": "Drehen",
     "commands.actions.show_wire_order": "Verdrahtungsreihenfolge zeigen",
     "cmd.wireorder": "Verdrahtungsreihenfolge",
-    "cmd.showwireorder": "Verdrahtungsreihenfolge zeigen"
+    "cmd.showwireorder": "Verdrahtungsreihenfolge zeigen",
+    "defaults.wires.tee_form": "T gezeichnet als",
+    "commands.ribbon.dot_angle": "Punkt / Winkel"
   }
 }

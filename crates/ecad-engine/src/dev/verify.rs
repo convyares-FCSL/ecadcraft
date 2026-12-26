@@ -134,6 +134,7 @@ pub fn verify_page_pending(
     let mut fan_expected: BTreeMap<String, usize> = BTreeMap::new();
     let mut tees_shown: Vec<(ecad_model::RouteId, Pt)> = Vec::new();
     let mut strokes_shown: Vec<(ecad_model::RouteId, Pt, Pt)> = Vec::new();
+    let mut covers_shown: Vec<(ecad_model::RouteId, EntityKind)> = Vec::new();
     let draw = crate::styles::draw::DrawStyles::new(doc, colours);
     for f in fans.values() {
         for part in &f.parts {
@@ -326,12 +327,14 @@ pub fn verify_page_pending(
             *fan_shown.entry(computed_key(e)).or_default() += 1;
             continue;
         }
-        // A T's dot: a ring at a point where its route ends on another route; and its strokes, one across a corner.
+        // A T's dot: a ring at a point where its route ends on another route; or its strokes, one across a corner, and what
+        // covers the end of its line.
         if let Some(Mapped::Tee(r)) = map.get(e.handle) {
             match &e.kind {
                 EntityKind::Circle(c) => tees_shown.push((r, Pt::new(c.center.x, c.center.y))),
                 EntityKind::Line(l) => strokes_shown.push((r, Pt::new(l.a.x, l.a.y), Pt::new(l.b.x, l.b.y))),
-                _ => problems.push(format!("a T dot of {r} is not a circle")),
+                EntityKind::LwPolyline(_) => covers_shown.push((r, e.kind.clone())),
+                _ => problems.push(format!("a part of the T of {r} is no ring, stroke or cover")),
             }
             continue;
         }
@@ -377,21 +380,29 @@ pub fn verify_page_pending(
         let missing = expected.iter().filter(|(k, n)| shown.get(*k) != Some(n)).count();
         problems.push(format!("drawn items differ from the document's items ({missing} kinds of item differ)"));
     }
-    // T dots: one dot of rings per route end on another route, where it lands.
-    let tees: Vec<(ecad_model::RouteId, Pt)> = ecad_electrical::wires::routes::tees_on_page(doc, page)
+    // T's: at each route end on another route, one dot of rings, or its strokes and the cover of its line's end.
+    let strokes: Vec<ecad_electrical::wires::tee_marks::TeeStroke> = ecad_electrical::wires::tee_marks::strokes_on_page(doc, page)
+        .into_iter()
+        .filter(|s| ecad_electrical::wires::routes::route_item(doc, s.route).is_some_and(|(_, i, _)| !hidden.contains(&i)))
+        .collect();
+    let (turned, dots): (Vec<_>, Vec<_>) = ecad_electrical::wires::routes::tees_on_page(doc, page)
         .into_iter()
         .filter(|(r, _, _)| ecad_electrical::wires::routes::route_item(doc, *r).is_some_and(|(_, i, _)| !hidden.contains(&i)))
-        .map(|(r, _, at)| (r, at))
-        .collect();
+        .partition(|(r, end, _)| strokes.iter().any(|s| (s.route, s.end) == (*r, *end)));
     let rings = ecad_electrical::wires::TEE_DOT_RADII.len();
-    if tees_shown.len() != tees.len() * rings || !tees_shown.iter().all(|(r, at)| tees.iter().any(|(x, p)| x == r && near(*p, *at))) {
+    if tees_shown.len() != dots.len() * rings || !tees_shown.iter().all(|(r, at)| dots.iter().any(|(x, _, p)| x == r && near(*p, *at))) {
         problems.push("the T dots drawn differ from the T's of the document".into());
     }
-    let strokes: Vec<ecad_electrical::wires::tee_marks::TeeStroke> =
-        ecad_electrical::wires::tee_marks::strokes_on_page(doc, page).into_iter().filter(|s| tees.iter().any(|(r, _)| *r == s.route)).collect();
     let as_worked_out = |(r, a, b): &(ecad_model::RouteId, Pt, Pt)| strokes.iter().any(|s| s.route == *r && near(s.from, *a) && near(s.to, *b));
     if strokes_shown.len() != strokes.len() || !strokes_shown.iter().all(as_worked_out) {
         problems.push("the strokes at the T's differ from the way the wires run".into());
+    }
+    let cover = |(r, end, at): &(ecad_model::RouteId, u8, Pt)| {
+        strokes.iter().find(|s| (s.route, s.end) == (*r, *end)).map(|s| (*r, crate::project::tee_cover(*at, s.from)))
+    };
+    let covers: Vec<_> = turned.iter().filter_map(cover).collect();
+    if covers_shown.len() != covers.len() || !covers_shown.iter().all(|c| covers.contains(c)) {
+        problems.push("the covers at the T's differ from the ends of the lines that turn there".into());
     }
     if fan_shown != fan_expected {
         problems.push("what the page works out (fans, texts, references, the frame, a panel) differs from what the document gives".into());

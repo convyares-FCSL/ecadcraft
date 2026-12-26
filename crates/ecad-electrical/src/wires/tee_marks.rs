@@ -1,5 +1,5 @@
-//! Which way the wires run at a T: the short slanted stroke between a T's line and the side of the line it lands on that a
-//! wire turns into, so a page says which two ends share a terminal.
+//! Which way the wires run at a T drawn as an angle: the T's line stops short of the line it lands on, and a slanted stroke
+//! takes it to the side a wire turns into, so a page says which two ends share a terminal.
 //!
 //! # Semantics
 //! - A T has three ways: its own line, and the two ways along the line it lands on. A wire that passes the T from its own
@@ -8,8 +8,8 @@
 //! - It is worked out from the lines and the stored wires, never stored. The way between a wire's two ends is walked over
 //!   the lines, through T's, continuation arrows and cable references, and never past another device's point.
 //! - Where the drawing leaves the way open (lines in a loop, two T's in one place, a point several of the joined lines
-//!   land on) there is no stroke: none is better than a wrong one.
-//! - `wiring.tee_direction` turns the strokes off.
+//!   land on) there is no stroke, and the T has its dot: none is better than a wrong one.
+//! - `wiring.tee_form` says whether a project's T's are dots or angles; a T drawn as a dot has no stroke.
 //!
 //! The cost grows with the nets of the page's T's, each net's lines and wires read once.
 
@@ -353,16 +353,25 @@ fn along(route: &Route, at: Pt, towards_end: bool) -> Option<(Pt, f64)> {
     if towards_end { None } else { direction(at, before?) }
 }
 
-/// Whether the project's pages show the strokes.
-fn shown(doc: &Document) -> bool {
-    ecad_model::registry::resolve(doc, &crate::defaults::wires::WIRING_TEE_DIRECTION, ecad_model::registry::Scope::project()).flag()
+/// `points` of `route`, each end that turns at a T cut back to where its stroke starts.
+pub fn cut_back(mut points: Vec<Pt>, route: RouteId, strokes: &[TeeStroke]) -> Vec<Pt> {
+    points.dedup_by(|a, b| a.dist(*b) <= NEAR);
+    for s in strokes.iter().filter(|s| s.route == route) {
+        if let Some(p) = if s.end == 0 { points.first_mut() } else { points.last_mut() } {
+            *p = s.from;
+        }
+    }
+    points
 }
 
-/// The strokes at the T's of `page`, in the order [`super::routes::tees_on_page`] gives the T's; none when they are
-/// turned off.
+/// The strokes at the T's of `page`, in the order [`super::routes::tees_on_page`] gives the T's; none in a project that
+/// draws its T's as dots.
 pub fn strokes_on_page(doc: &Document, page: PageId) -> Vec<TeeStroke> {
+    if crate::defaults::wires::tee_form(doc) == crate::defaults::wires::TeeForm::Dot {
+        return Vec::new();
+    }
     let tees = super::routes::tees_on_page(doc, page);
-    if tees.is_empty() || !shown(doc) {
+    if tees.is_empty() {
         return Vec::new();
     }
     let mut seen = HashSet::new();

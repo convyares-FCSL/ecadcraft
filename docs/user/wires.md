@@ -35,7 +35,7 @@ wire yet** with its page and place. Draw on from its free end to a connection po
 symbol with one of its connection points on the free end, and the wire forms.
 
 **A T.** A line that ends on the middle of another line joins that net. A dot is drawn there, on
-screen and in print. The dot is drawn from the lines, never stored: it moves and goes with its
+screen and in print, or an angle (below). It is drawn from the lines, never stored: it moves and goes with its
 line, and cannot be erased or moved on its own. Hovering the line says which wire its end joins
 (`End B joins wire 3 (a T).`). Crossing lines never join.
 
@@ -73,11 +73,15 @@ for the wires a terminal then has: Checks says when it has too many.
 Typed: `net {"wire": …}` reads the order (`runs`), and `wireorder` changes it: `{"connection_point": …, "after": …}` (null: first),
 `{"line": …, "end": "B"}` turns the T there, `{"wire": …, "automatic": true}`.
 
-**Which way it goes at a T.** Three ends meet at a T, but a wire runs from one terminal to one other. A short slanted stroke
-across a corner of the T, on screen and in print, says which: follow the T's line and turn where the stroke turns, and the terminal at that
-end is the one with two wires in it. With a stroke on both sides, the wire goes out to the T's end and back. There is
-none where the lines leave it open: lines in a loop, or two T's in one place; the wire list has the answer there. **Settings ▸ Standards ▸
-Wires**, **Show which way the wires run at a T** turns the strokes off (`setdefault {"key": "wiring.tee_direction", "value": "no"}`).
+**A T as a dot or as an angle.** Three ends meet at a T, but a wire runs from one terminal to one other. **Draw ▸ Dot / Angle** on the
+ribbon changes how every T of the project is drawn, on screen, in print and in a DXF. A new project has dots.
+
+- **Dot**: the lines join, and the page does not say which way the wire goes; **Wire order** and the wire list do.
+- **Angle**: the line turns at the T, with a slant to the side its wire goes to and no dot. The terminal at that end is the one with two
+  wires in it. With a slant to both sides, the wire goes out to the T's end and back. Where the lines leave it open (lines in a loop, two
+  T's in one place, a line with a free end) the T keeps its dot.
+
+It is also in **Settings ▸ Standards ▸ Wires**, **T's drawn as**. Typed: `setdefault {"key": "wiring.tee_form", "value": "angle"}` (`dot`).
 
 **Across pages.** A continuation arrow (**Wire ▸ Continuation**) joins its net to every arrow with
 the same name, on any page. A line from `-G01:-` to the `0V` arrow on page 1 and a line from the

@@ -108,3 +108,25 @@ fn the_ribbon_shows_the_order_and_turns_a_tee() {
     assert_eq!((ways.len(), &seen[0]), (3, &seen[3]), "{seen:?}");
     h.key_press(Key::Escape);
 }
+
+/// The ribbon's Dot / Angle changes how the project draws its T's, one step each way, and stands pressed while they are
+/// angles.
+#[test]
+fn dot_angle_on_the_ribbon_changes_the_project() {
+    use ecad_electrical::defaults::wires::{TeeForm, tee_form};
+    let deltas = Deltas::default();
+    let (_tmp, mut h, _) = run_of_four(&deltas);
+    run(&mut h, "zoom", json!({"mode": "window", "p1": [105, 200], "p2": [175, 220]}));
+    h.run_steps(3);
+    let before = head(&mut h);
+    let _ = take(&h, &deltas, "tee-dot.png");
+    for (n, form, on) in [(1, TeeForm::Angle, true), (2, TeeForm::Dot, false)] {
+        h.get_by_label("Dot / Angle").click();
+        h.run_steps(4);
+        assert_eq!((tee_form(&doc(&mut h)), head(&mut h)), (form, before + n));
+        assert_eq!(h.state().toggle_view().tee_angle, on);
+        if on {
+            let _ = take(&h, &deltas, "tee-angle.png");
+        }
+    }
+}

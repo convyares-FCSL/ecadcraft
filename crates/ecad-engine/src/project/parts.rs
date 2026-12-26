@@ -47,6 +47,9 @@ pub struct Extras {
     pub hidden_text: bool,
     /// Wire order: the place of each device in the order its net is wired in. Printed while it is on.
     pub wire_order: bool,
+    /// The page is for paper, a file or a picture, never edited: a line that turns at a T ends where it turns. A page in the
+    /// window keeps the whole line, which edits read, with its last piece covered.
+    pub finished: bool,
 }
 
 /// What this session shows: never in the ledger or the file, never a transaction.

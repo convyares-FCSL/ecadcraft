@@ -496,6 +496,7 @@ const SCHEMATIC: &[Group] = &[
             b("Continue", Icon::GoTo, Some("tool.continue"), Run::Action("wire.continuation")),
             b("Wire order", Icon::Number, None, Run::Shell(ShellRun::Mode("wireorder"))),
             b("Turn", Icon::Rotate, None, Run::Action("wire.turn")),
+            b("Dot / Angle", Icon::Junction, None, Run::Shell(ShellRun::Mode("teeform"))),
         ],
         &[ToolGroup::Wire, ToolGroup::Cable],
     ),

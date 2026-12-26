@@ -192,9 +192,15 @@ fn apply_preferences(t: &mut App) {
     {
         let _ = p.configure(&mut t.cad.session, |p| p.display.show_points = points);
     }
-    // Wire order is the project's own view: a command turns it on or off, whoever runs it.
+    // Wire order is the project's own view, and how its T's are drawn its own setting: a command changes them, whoever runs
+    // it.
     let project = t.project.clone();
-    t.seen.wire_order = project.is_some_and(|p| p.read(&mut t.cad.session, |p, _| p.display.extras.wire_order).unwrap_or(false));
+    let angle = |p: &ecad_engine::Project| {
+        use ecad_electrical::defaults::wires::{TeeForm, tee_form};
+        tee_form(p.ledger.document()) == TeeForm::Angle
+    };
+    let seen = project.and_then(|p| p.read(&mut t.cad.session, |p, _| (p.display.extras.wire_order, angle(p))).ok());
+    (t.seen.wire_order, t.seen.tee_angle) = seen.unwrap_or_default();
     t.cad.session.settings.gridmode = false;
 }
 

@@ -119,7 +119,7 @@ fn drawing_with(p: &Project, page: PageId, reports: Option<&ecad_electrical::rep
     }
     let base = Drawing { picture_files: p.images_for(doc, &[page]), ..base_drawing() };
     let parts = crate::pages::generated::parts_of(doc, page, reports);
-    let extras = crate::project::Extras { wire_order: p.display.extras.wire_order, ..Default::default() };
+    let extras = crate::project::Extras { wire_order: p.display.extras.wire_order, finished: true, ..Default::default() };
     project_page_framed(doc, page, &base, &HandleMap::default(), &p.display.views, p.tolerance, &parts, extras, reports, p.display.sheet)
         .map(|(d, _)| d)
 }

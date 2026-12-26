@@ -280,7 +280,7 @@ pub(crate) fn printed_page(
 ) -> Result<Drawing, ProjectError> {
     // A print is on white paper: wire colours for the paper sheet.
     let base = Drawing { picture_files: images.clone(), ..base_drawing() };
-    let extras = crate::project::Extras { wire_order, ..Default::default() };
+    let extras = crate::project::Extras { wire_order, finished: true, ..Default::default() };
     let (mut d, map) =
         project_page_framed(doc, page, &base, &HandleMap::default(), fan, tol, parts, extras, reports, &ecad_model::palette::sheet::PAPER)?;
     let mut store = EntityStore::new();

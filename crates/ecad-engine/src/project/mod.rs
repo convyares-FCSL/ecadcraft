@@ -406,6 +406,13 @@ pub fn project_page_pending(
 
 /// The first part number of a T's strokes, after its dot's rings.
 const TEE_STROKE: u8 = 8;
+/// The part of a T that covers the last piece of a line that turns there.
+const TEE_COVER: u8 = 10;
+/// How wide the cover is: wider than the widest wire.
+const TEE_COVER_MM: f64 = 1.2;
+/// How far from the T the cover starts: so little that no end of the line shows beside the line it lands on, drawn thin or in
+/// its weight.
+const TEE_COVER_FROM_MM: f64 = 0.08;
 
 /// [`project_page_framed`] with Show Hidden Text (see [`project_page_pending`]), the report models a panel layout page's
 /// BOM refs and cable entries read, and the PLC model its channels' addresses read (none: worked out here).
@@ -688,10 +695,11 @@ pub(crate) fn project_page_kept(
     for (n, members) in (0..).zip(labels.into_values()).filter(|(_, m): &(u32, _)| m.len() > 1) {
         groups.push(Group { name: format!("{ECAD_PREFIX}label{n}"), description: String::new(), selectable: true, members });
     }
-    // T dots: where a route ends on another route, derived on every draw of the
-    // page, never stored; in the T route's own colour, layer and weight. A route hidden by a fan
-    // view draws none.
-    // The strokes across a T's corners, showing which way its wires run, are drawn as the dot is.
+    // T's: where a route ends on another route, derived on every draw of the page, never stored; in the T route's own
+    // colour, layer and weight. A route hidden by a fan view draws none. A T is a dot, or in a project that draws angles
+    // the strokes that say which way its wires run, with the line's last piece left out.
+    // What is drawn just above one other entity, which it hides: an inline label's parts, the cover of a T.
+    let mut above: Vec<(Handle, Vec<Handle>)> = Vec::new();
     let strokes = ecad_electrical::wires::tee_marks::strokes_on_page(doc, page);
     for (r, end, at) in ecad_electrical::wires::routes::tees_on_page(doc, page) {
         let Some((_, item, _)) = ecad_electrical::wires::routes::route_item(doc, r) else { continue };
@@ -703,13 +711,31 @@ pub(crate) fn project_page_kept(
             .and_then(|h| ents.iter().find(|e| e.handle == h))
             .map(|e| Common { linetype: "Continuous".into(), ..e.common.clone() })
             .unwrap_or_default();
-        for (ring, radius) in (0u8..).zip(ecad_electrical::wires::TEE_DOT_RADII) {
+        let turns: Vec<_> = strokes.iter().filter(|s| (s.route, s.end) == (r, end)).collect();
+        if let Some(from) = turns.first().map(|s| s.from) {
+            // The line, or the piece of a broken one, that has the T's end.
+            let drawn = map.item(item).into_iter().chain((1..).map_while(|n| map.piece(item, n)));
+            let line = drawn.into_iter().find(|h| ents.iter().any(|e| e.handle == *h && line_end(&e.kind, at).is_some()));
+            if extras.finished {
+                if let Some(e) = line.and_then(|h| ents.iter_mut().find(|e| e.handle == h)) {
+                    end_line_at(&mut e.kind, at, from);
+                }
+            } else if let Some(line) = line {
+                let h = prev.tee(r, end, TEE_COVER).unwrap_or_else(|| d.new_handle());
+                let color = ecad_canvas::doc::color::Color::True(crate::cables::draw::rgb(colours.sheet));
+                ents.push(Entity { handle: h, common: Common { color, ..common.clone() }, kind: tee_cover(at, from) });
+                map.insert_tee(r, end, TEE_COVER, h);
+                above.push((line, vec![h]));
+            }
+        }
+        let rings: &[f64] = if turns.is_empty() { &ecad_electrical::wires::TEE_DOT_RADII } else { &[] };
+        for (ring, radius) in (0u8..).zip(rings.iter().copied()) {
             let h = prev.tee(r, end, ring).unwrap_or_else(|| d.new_handle());
             let kind = kind_for_primitive(&ecad_model::Primitive::Circle { center: at, radius });
             ents.push(Entity { handle: h, common: common.clone(), kind });
             map.insert_tee(r, end, ring, h);
         }
-        for s in strokes.iter().filter(|s| (s.route, s.end) == (r, end)) {
+        for s in turns {
             let part = TEE_STROKE + s.towards;
             let h = prev.tee(r, end, part).unwrap_or_else(|| d.new_handle());
             let kind = kind_for_primitive(&ecad_model::Primitive::Line { a: s.from, b: s.to });
@@ -732,8 +758,6 @@ pub(crate) fn project_page_kept(
     // Wire labels: derived on every draw of the page, never stored.
     // A cable in fan view hides its members' routes, and their labels with them:
     // display only, nothing is written.
-    // An inline label's parts, by the route item they sit on: drawn just above their own wire, which the box hides.
-    let mut above_route: Vec<(ecad_model::ItemId, Vec<Handle>)> = Vec::new();
     for l in crate::wires::draw::labels_on_page_with(doc, &lines, page, &hidden, &draws) {
         if let Some(f) = l.own.as_ref().and_then(|o| o.family.as_deref()) {
             crate::styles::draw::install_family(&mut d, doc, f);
@@ -749,9 +773,9 @@ pub(crate) fn project_page_kept(
             }
         }
         if matches!(l.shape, ecad_electrical::wires::labels::LabelShape::Inline(_))
-            && let Some(item) = doc.representations().get(&l.rep).and_then(|r| r.items.first())
+            && let Some(line) = doc.representations().get(&l.rep).and_then(|r| r.items.first()).and_then(|i| map.item(*i))
         {
-            above_route.push((*item, parts));
+            above.push((line, parts));
         }
     }
     // Potentials' names at open ends: derived on every draw, never stored.
@@ -797,10 +821,9 @@ pub(crate) fn project_page_kept(
         }
         store.push(e);
     }
-    // An inline label just above its own wire (the order of what is drawn, not of what was made): its box hides the
-    // wire under it, and the model's last entity stays the last one made.
-    for (item, parts) in above_route {
-        let Some(mut under) = map.item(item) else { continue };
+    // An inline label and a T's cover just above their own wire (the order of what is drawn, not of what was made): they
+    // hide the wire under them, and the model's last entity stays the last one made.
+    for (mut under, parts) in above {
         for h in parts {
             if store.move_next_to(h, under, true) {
                 under = h;
@@ -1393,6 +1416,47 @@ impl Project {
         }
         out
     }
+}
+
+/// The end of a drawn line that is at `at`: 0 its start, 1 its end.
+fn line_end(kind: &ecad_canvas::doc::EntityKind, at: ecad_model::Pt) -> Option<u8> {
+    use ecad_canvas::doc::EntityKind as K;
+    let ends = match kind {
+        K::Line(l) => [(l.a.x, l.a.y), (l.b.x, l.b.y)],
+        K::LwPolyline(p) if !p.closed => [p.vertices.first()?, p.vertices.last()?].map(|v| (v.p.x, v.p.y)),
+        _ => return None,
+    };
+    (0u8..).zip(ends).find(|(_, (x, y))| ecad_model::Pt::new(*x, *y).near(at, 1e-6)).map(|(n, _)| n)
+}
+
+/// End a drawn line that ends at `at` at `to` instead.
+fn end_line_at(kind: &mut ecad_canvas::doc::EntityKind, at: ecad_model::Pt, to: ecad_model::Pt) {
+    use ecad_canvas::doc::EntityKind as K;
+    let Some(end) = line_end(kind, at) else { return };
+    match kind {
+        K::Line(l) => {
+            let p = if end == 0 { &mut l.a } else { &mut l.b };
+            (p.x, p.y) = (to.x, to.y);
+        }
+        K::LwPolyline(l) => {
+            if let Some(v) = if end == 0 { l.vertices.first_mut() } else { l.vertices.last_mut() } {
+                (v.p.x, v.p.y) = (to.x, to.y);
+            }
+        }
+        _ => {}
+    }
+}
+
+/// What covers the last piece of a line that turns at the T `at`, back to where its stroke starts: a wide line in the
+/// colour of the sheet.
+pub(crate) fn tee_cover(at: ecad_model::Pt, from: ecad_model::Pt) -> ecad_canvas::doc::EntityKind {
+    let clear = (TEE_COVER_FROM_MM / at.dist(from).max(TEE_COVER_FROM_MM * 2.0)).min(0.5);
+    let start = ecad_model::Pt::new(at.x + (from.x - at.x) * clear, at.y + (from.y - at.y) * clear);
+    let mut kind = piece_kind(vec![start, from]);
+    if let ecad_canvas::doc::EntityKind::LwPolyline(p) = &mut kind {
+        p.const_width = TEE_COVER_MM;
+    }
+    kind
 }
 
 /// A piece of a broken core line as drawn: an open polyline.
