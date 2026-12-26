@@ -474,6 +474,11 @@ const PAGES_AND_STYLES: &[(&str, Params)] = &[
         json!({"item": rail["item"]})
     }),
     ("movepage", |_, f| json!({"page": f.page, "folder": f.folder})),
+    ("outputset", |_, _| json!({"name": "Workshop"})),
+    ("outputsetremove", |c, _| {
+        c.exec("outputset", json!({"name": "Workshop"}));
+        json!({"set": "Workshop"})
+    }),
     ("newfolder", |_, _| json!({"name": "Power"})),
     ("pageprops", |_, f| json!({"page": f.page, "sheet": "A2"})),
     ("projectprops", |_, _| json!({"location": "+CP1"})),
