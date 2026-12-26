@@ -55,7 +55,7 @@ fn partline_bomitem_and_article_by_the_agent() {
     let n = c.log().len();
     let v = c.exec("partfield", json!({"manufacturer_part_no": "AB-1NO", "field": "supplier_part_no", "value": "A-0110"}));
     assert_eq!(v["message"], "Set Supplier Part No A-0110 on 1 part (1 line).");
-    assert_one_labelled(&mut c, n, "Set Supplier Part No");
+    assert_one_labelled(&mut c, n, "Set part field");
 
     // `bom` reads the new fields, with the article column for this call only.
     let n = c.log().len();
