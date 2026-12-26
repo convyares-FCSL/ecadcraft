@@ -63,7 +63,9 @@ const FAR_LINE_MM: f64 = 2.4;
 /// An end device's box: its height beyond the targets.
 const END_BOX_H_MM: f64 = 8.0;
 /// Room for a clamp 2 target's text below its lead.
-const OUT_TARGET_MM: f64 = 26.0;
+const TARGET_MM: f64 = 26.0;
+/// The same on a short area, where the text narrows to it.
+const SHORT_TARGET_MM: f64 = 16.0;
 /// The most room a clamp 1 target's text gets above its lead.
 const IN_TARGET_MM: f64 = 45.0;
 /// `ecad.dot-size`: a connection dot's radius.
@@ -76,7 +78,7 @@ const PE_STROKE_MM: f64 = 0.35;
 const PE_WEIGHT: u16 = 35;
 /// The area height (mm) at which the vertical layout is drawn at full size.
 const FULL_AREA_MM: f64 = 260.0;
-/// Below this area height the band and leads scale down.
+/// Below this area height the leads scale down and the band is in the middle.
 const SCALE_BELOW_MM: f64 = 160.0;
 
 /// Draws in paper millimetres, sheet origin at `x0`.
@@ -249,9 +251,10 @@ pub(crate) fn content(doc: &Document, page: PageId, input: &FrameInput, i: usize
         cable: draw(TextKind::CableText),
         description: draw(TextKind::Description),
     };
-    // A short area scales the band and the leads (texts keep their heights).
-    let f = if t - b < SCALE_BELOW_MM { ((t - b) / FULL_AREA_MM).clamp(0.5, 1.0) } else { 1.0 };
-    let yc = t - g.band_y * f;
+    // A short area scales the leads (texts keep their heights), and has its band in the middle: cables are on both sides.
+    let short = t - b < SCALE_BELOW_MM;
+    let f = if short { ((t - b) / FULL_AREA_MM).clamp(0.5, 1.0) } else { 1.0 };
+    let yc = if short { (t + b) / 2.0 } else { t - g.band_y };
     let lead = g.lead * f;
     match sheet_at(doc, page, o, i) {
         Err(()) => {
@@ -262,7 +265,16 @@ pub(crate) fn content(doc: &Document, page: PageId, input: &FrameInput, i: usize
         Ok(None) => pen.text((l, yc), lk.table, Language::of(doc).say(NO_STRIPS), HAlign::Left, false, Some(r - l)),
         Ok(Some((s, j, _))) => {
             let avail = page_avail(doc, page, o);
-            let frame = Frame { l, b, t, yc, lead, x_first: l + g.tagbox + TAG_GAP_MM, shows: shows_of(doc, page) };
+            let frame = Frame {
+                l,
+                b,
+                t,
+                yc,
+                lead,
+                target_mm: if short { SHORT_TARGET_MM } else { TARGET_MM },
+                x_first: l + g.tagbox + TAG_GAP_MM,
+                shows: shows_of(doc, page),
+            };
             draw_strip(doc, &mut pen, s, j, avail, &g, &frame, &lk, o);
         }
     }
@@ -277,6 +289,8 @@ struct Frame {
     /// The band's centre line.
     yc: f64,
     lead: f64,
+    /// Room for a target's text at a lead's end.
+    target_mm: f64,
     /// The left edge of the first column.
     x_first: f64,
     /// What the page shows besides the strip (its options, the page's own else the project's).
@@ -497,7 +511,7 @@ fn side(doc: &Document, pen: &mut Pen, cells: &[&SideCell], cx: f64, from: f64, 
             if named {
                 pen.value(doc, (x + 1.0, from + lead * 0.55), lk.cable, core, HAlign::Left, Some(lead * 0.4));
             }
-            let room = (fr.t - to - 2.0).clamp(5.0, if short { OUT_TARGET_MM } else { IN_TARGET_MM });
+            let room = (fr.t - to - 2.0).clamp(5.0, if short { fr.target_mm } else { IN_TARGET_MM });
             let tx = if cabled { x - 1.0 } else { x };
             pen.value(doc, (tx, to + 1.0), lk.reference, c.target.as_deref(), HAlign::Left, Some(room));
         } else {
@@ -508,12 +522,12 @@ fn side(doc: &Document, pen: &mut Pen, cells: &[&SideCell], cx: f64, from: f64, 
                 pen.value(doc, (x + 1.0, from - lead * 0.55), lk.cable, core, HAlign::Right, Some(lead * 0.4));
             }
             let tx = if cabled { x - 1.0 } else { x };
-            pen.value(doc, (tx, to - 1.0), lk.reference, c.target.as_deref(), HAlign::Right, Some(OUT_TARGET_MM));
+            pen.value(doc, (tx, to - 1.0), lk.reference, c.target.as_deref(), HAlign::Right, Some(fr.target_mm));
         }
     }
     if cells.len() > MAX_LEADS_PER_SIDE {
         let more = format!("+{}", cells.len() - MAX_LEADS_PER_SIDE);
-        let y = if up { (to + 1.0 + IN_TARGET_MM).min(fr.t - 2.0) } else { to - 2.0 - OUT_TARGET_MM };
+        let y = if up { (to + 1.0 + IN_TARGET_MM).min(fr.t - 2.0) } else { to - 2.0 - fr.target_mm };
         pen.text((cx, y), lk.description, &more, HAlign::Center, false, None);
     }
 }
@@ -777,7 +791,7 @@ fn end_devices(
     cx: &ecad_electrical::reports::PageCx,
 ) {
     let d = if up { 1.0 } else { -1.0 };
-    let near = fr.yc + d * (g.body / 2.0 + fr.lead + 1.0 + OUT_TARGET_MM);
+    let near = fr.yc + d * (g.body / 2.0 + fr.lead + 1.0 + fr.target_mm);
     let far = near + d * END_BOX_H_MM;
     let (lo, hi) = (near.min(far), near.max(far));
     let mut i = 0;
@@ -849,7 +863,7 @@ fn cables(
     let leads_end = fr.yc + d * (half + fr.lead);
     // Past the targets, and past the end devices' boxes when they are shown.
     let devices = if fr.shows.end_devices { END_BOX_H_MM + 1.0 } else { 0.0 };
-    let bar0 = leads_end + d * (1.0 + OUT_TARGET_MM + devices + g.bar);
+    let bar0 = leads_end + d * (1.0 + fr.target_mm + devices + g.bar);
     let used = lane_end.len().max(1);
     // The box past the last lane, kept inside the area with the largest registry values.
     let keep = |y: f64, margin: f64| if up { y.min(fr.t - margin) } else { y.max(fr.b + margin) };

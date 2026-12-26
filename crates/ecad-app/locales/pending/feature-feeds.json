@@ -54,7 +54,11 @@
     "settings.project.logo_note": "On the cover, and in the logo box of each title block that has no logo of its own. Library ▸ Images adds a picture.",
     "library.images.project_logo": "Project logo",
     "library.images.title_block_name": "Title block {name}",
-    "cmd.projectlogo": "Project Logo"
+    "cmd.projectlogo": "Project Logo",
+    "settings.sheets.n_portrait": "{n} portrait",
+    "settings.sheets.portrait": "Portrait",
+    "settings.sheets.landscape": "Landscape",
+    "settings.sheets.width_and_height_210_to_2400_mm": "Width and height 210 to 2400 mm, 1 to 26 columns and rows."
   },
   "fr": {
     "checks.which.tag_has_no_output_current": "{tag} n'a pas de courant de sortie",
@@ -111,7 +115,11 @@
     "settings.project.logo_note": "Sur la couverture et dans la case logo de chaque cartouche sans logo propre. Bibliothèque ▸ Images ajoute une image.",
     "library.images.project_logo": "Logo du projet",
     "library.images.title_block_name": "Cartouche {name}",
-    "cmd.projectlogo": "Logo du projet"
+    "cmd.projectlogo": "Logo du projet",
+    "settings.sheets.n_portrait": "{n} portrait",
+    "settings.sheets.portrait": "Portrait",
+    "settings.sheets.landscape": "Paysage",
+    "settings.sheets.width_and_height_210_to_2400_mm": "Largeur et hauteur de 210 à 2400 mm, de 1 à 26 colonnes et lignes."
   },
   "de": {
     "checks.which.tag_has_no_output_current": "{tag} hat keinen Ausgangsstrom",
@@ -168,6 +176,10 @@
     "settings.project.logo_note": "Auf dem Deckblatt und im Logofeld jedes Schriftfelds ohne eigenes Logo. Bibliothek ▸ Bilder fügt ein Bild hinzu.",
     "library.images.project_logo": "Projektlogo",
     "library.images.title_block_name": "Schriftfeld {name}",
-    "cmd.projectlogo": "Projektlogo"
+    "cmd.projectlogo": "Projektlogo",
+    "settings.sheets.n_portrait": "{n} hoch",
+    "settings.sheets.portrait": "Hochformat",
+    "settings.sheets.landscape": "Querformat",
+    "settings.sheets.width_and_height_210_to_2400_mm": "Breite und Höhe 210 bis 2400 mm, 1 bis 26 Spalten und Zeilen."
   }
 }

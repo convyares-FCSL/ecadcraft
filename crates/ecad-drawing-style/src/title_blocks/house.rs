@@ -4,7 +4,7 @@
 //! column, a red status field, the function and location, page, next and total counters, the
 //! page title and the drawing number, a logo box with an owner line. 40 mm high, as the standard block,
 //! so nothing on a page moves. Columns from the right: counters 30 mm, drawing 90 mm (its Rev box 25 mm), project
-//! 80 mm; the revision table takes the rest. Rows from the top: 15, 12.5 and 12.5 mm.
+//! 80 mm; the revision table takes the rest, and is left out on a frame too narrow for it. Rows from the top: 15, 12.5 and 12.5 mm.
 //!
 //! The text sizes are the frame's text styles (`FrameText`), so Standards ▸ Text styles still
 //! changes them on the built-in.
@@ -29,7 +29,13 @@ pub(crate) const REV_MM: f64 = 25.0;
 pub(crate) const TOP_ROW_MM: f64 = 15.0;
 pub(crate) const ROW_MM: f64 = 12.5;
 /// Narrowest revision table the house block keeps (mm).
-pub(crate) const MIN_TABLE_MM: f64 = 60.0;
+pub(crate) const MIN_TABLE_MM: f64 = 55.0;
+/// The three columns, and the narrowest they get on a small sheet with wide margins (mm).
+const WIDTH_MM: f64 = COUNTERS_MM + DRAWING_MM + PROJECT_MM;
+const MIN_WIDTH_MM: f64 = 100.0;
+/// The Function and Location boxes, and the Customer box (mm).
+const FUNCTION_MM: f64 = 32.5;
+const CUSTOMER_MM: f64 = 45.0;
 
 fn draw(size: f64, bold: bool, align: Align) -> TextDraw {
     // The text styles keep their own bounds; a block keeps its own.
@@ -53,15 +59,18 @@ fn line(a: (f64, f64), b: (f64, f64)) -> BlockItem {
     BlockItem::Line { a, b, weight: LineWeight::Thin }
 }
 
-/// The house block for a frame `width` mm wide, with `text`'s sizes. Narrower frames than the
-/// fixed columns need keep the revision table at [`MIN_TABLE_MM`] and let the block run past the
-/// frame's left edge (a look, never a failure).
+/// The house block for a frame `width` mm wide, with `text`'s sizes. The revision table takes what the three columns leave.
+/// A frame that leaves it less than [`MIN_TABLE_MM`] (portrait A4, Letter and Legal) has none, its Rev box still says the
+/// revision, and the columns share the whole width.
 pub fn house(width: f64, text: &FrameText) -> TitleBlockLayout {
-    let fixed = COUNTERS_MM + DRAWING_MM + PROJECT_MM;
-    let w = if width.is_finite() { width.max(fixed + MIN_TABLE_MM) } else { fixed + MIN_TABLE_MM };
+    let w = if width.is_finite() { width.max(MIN_WIDTH_MM) } else { WIDTH_MM };
+    let table = w >= WIDTH_MM + MIN_TABLE_MM;
+    let share = if table { 1.0 } else { w / WIDTH_MM };
+    let [counters, drawing, project, rev] = [COUNTERS_MM, DRAWING_MM, PROJECT_MM, REV_MM].map(|c| c * share);
+    let (function, customer) = (FUNCTION_MM * share, CUSTOMER_MM * share);
     let h = TITLE_BLOCK_MM;
     let r = w;
-    let (xc, xd, xp) = (r - COUNTERS_MM, r - COUNTERS_MM - DRAWING_MM, r - fixed);
+    let (xc, xd, xp) = (r - counters, r - counters - drawing, (r - counters - drawing - project).max(0.0));
     let (y1, y2) = (h - TOP_ROW_MM, h - TOP_ROW_MM - ROW_MM);
     let value = text.value.mm;
     let main = text.main.mm;
@@ -75,59 +84,46 @@ pub fn house(width: f64, text: &FrameText) -> TitleBlockLayout {
         line((xp, y1), (r, y1)),
         line((xp, y2), (r, y2)),
         // Drawing column: Drawing no. | Rev, then Function | Location | Size.
-        line((r - COUNTERS_MM - REV_MM, y2), (r - COUNTERS_MM - REV_MM, y1)),
-        line((xd + 32.5, 0.0), (xd + 32.5, y2)),
-        line((r - COUNTERS_MM - REV_MM, 0.0), (r - COUNTERS_MM - REV_MM, y2)),
+        line((xc - rev, y2), (xc - rev, y1)),
+        line((xd + function, 0.0), (xd + function, y2)),
+        line((xc - rev, 0.0), (xc - rev, y2)),
         // Project column: Customer | Status.
-        line((xp + 45.0, 0.0), (xp + 45.0, y2)),
-        // The revision table: header and rows, newest at the top.
-        BlockItem::RevTable { at: Rect::new(0.0, 0.0, xp, h), rows: TABLE_ROWS as u8, header: true, newest: Newest::Top },
+        line((xp + customer, 0.0), (xp + customer, y2)),
         // Counters.
-        field(Rect::new(xc, y1, COUNTERS_MM, TOP_ROW_MM), page(PageField::Number), "Page", draw(text.page.mm, text.page.bold(), Align::Centre)),
-        field(Rect::new(xc, y2, COUNTERS_MM, ROW_MM), page(PageField::Next), "Next", draw(value, text.value.bold(), Align::Centre)),
-        field(Rect::new(xc, 0.0, COUNTERS_MM, ROW_MM), page(PageField::Total), "Of", draw(value, text.value.bold(), Align::Centre)),
+        field(Rect::new(xc, y1, counters, TOP_ROW_MM), page(PageField::Number), "Page", draw(text.page.mm, text.page.bold(), Align::Centre)),
+        field(Rect::new(xc, y2, counters, ROW_MM), page(PageField::Next), "Next", draw(value, text.value.bold(), Align::Centre)),
+        field(Rect::new(xc, 0.0, counters, ROW_MM), page(PageField::Total), "Of", draw(value, text.value.bold(), Align::Centre)),
         // Drawing.
-        field(Rect::new(xd, y1, DRAWING_MM, TOP_ROW_MM), page(PageField::Title), "Title", draw(main, text.main.bold(), Align::Left)),
+        field(Rect::new(xd, y1, drawing, TOP_ROW_MM), page(PageField::Title), "Title", draw(main, text.main.bold(), Align::Left)),
+        field(Rect::new(xd, y2, drawing - rev, ROW_MM), info(InfoField::DrawingNumber), "Drawing no.", draw(main, text.main.bold(), Align::Left)),
         field(
-            Rect::new(xd, y2, DRAWING_MM - REV_MM, ROW_MM),
-            info(InfoField::DrawingNumber),
-            "Drawing no.",
-            draw(main, text.main.bold(), Align::Left),
-        ),
-        field(
-            Rect::new(r - COUNTERS_MM - REV_MM, y2, REV_MM, ROW_MM),
+            Rect::new(xc - rev, y2, rev, ROW_MM),
             Binding::Revision(RevisionColumn::Field(RevField::Rev)),
             "Rev",
             draw(text.rev.mm, text.rev.bold(), Align::Centre),
         ),
-        field(Rect::new(xd, 0.0, 32.5, ROW_MM), page(PageField::Function), "Function", draw(value, text.value.bold(), Align::Left)),
-        field(Rect::new(xd + 32.5, 0.0, 32.5, ROW_MM), page(PageField::Location), "Location", draw(value, text.value.bold(), Align::Left)),
-        field(
-            Rect::new(r - COUNTERS_MM - REV_MM, 0.0, REV_MM, ROW_MM),
-            Binding::Print(PrintField::Sheet),
-            "Size",
-            draw(value, text.value.bold(), Align::Centre),
-        ),
+        field(Rect::new(xd, 0.0, function, ROW_MM), page(PageField::Function), "Function", draw(value, text.value.bold(), Align::Left)),
+        field(Rect::new(xd + function, 0.0, function, ROW_MM), page(PageField::Location), "Location", draw(value, text.value.bold(), Align::Left)),
+        field(Rect::new(xc - rev, 0.0, rev, ROW_MM), Binding::Print(PrintField::Sheet), "Size", draw(value, text.value.bold(), Align::Centre)),
         // Project: a logo box and the owner line, the project, the customer and the status.
-        BlockItem::Logo {
-            at: Rect::new(xp + 2.0, y1 + 4.0, PROJECT_MM - 4.0, TOP_ROW_MM - 5.0),
-            name: String::new(),
-            prims: Vec::new(),
-            image: None,
-        },
+        BlockItem::Logo { at: Rect::new(xp + 2.0, y1 + 4.0, project - 4.0, TOP_ROW_MM - 5.0), name: String::new(), prims: Vec::new(), image: None },
         // The owner line: `company` is a free project key, not an info field.
         BlockItem::Field {
-            at: Rect::new(xp + 2.0, y1 + 0.5, PROJECT_MM - 4.0, 3.0),
+            at: Rect::new(xp + 2.0, y1 + 0.5, project - 4.0, 3.0),
             bind: ProjectKey::new("company").map_or_else(|| info(InfoField::Customer), Binding::Project),
             label: None,
             draw: draw(text.caption.mm, text.caption.bold(), Align::Centre),
             if_empty: IfEmpty::Blank,
         },
-        field(Rect::new(xp, y2, PROJECT_MM, ROW_MM), info(InfoField::Title), "Project", draw(main, text.main.bold(), Align::Left)),
-        field(Rect::new(xp, 0.0, 45.0, ROW_MM), info(InfoField::Customer), "Customer", draw(value, text.value.bold(), Align::Left)),
+        field(Rect::new(xp, y2, project, ROW_MM), info(InfoField::Title), "Project", draw(main, text.main.bold(), Align::Left)),
+        field(Rect::new(xp, 0.0, customer, ROW_MM), info(InfoField::Customer), "Customer", draw(value, text.value.bold(), Align::Left)),
     ];
+    if table {
+        // Its header and rows, the newest at the top.
+        items.push(BlockItem::RevTable { at: Rect::new(0.0, 0.0, xp, h), rows: TABLE_ROWS as u8, header: true, newest: Newest::Top });
+    }
     let mut status = draw(value, text.value.bold(), Align::Left);
     status.colour = Ink::Red;
-    items.push(field(Rect::new(xp + 45.0, 0.0, 35.0, ROW_MM), info(InfoField::Status), "Status", status));
+    items.push(field(Rect::new(xp + customer, 0.0, project - customer, ROW_MM), info(InfoField::Status), "Status", status));
     TitleBlockLayout { size: (w, h), items }
 }

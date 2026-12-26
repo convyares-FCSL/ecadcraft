@@ -80,7 +80,7 @@ identity, kept when its wire is rewritten (its `WireId` changes), and `NumberBy:
 | **page** | One drawing sheet of the project. Exactly one is the **active page**, shown and editable in the page window. |
 | **page number** | The number a page is shown with, chosen by the designer (`100`, `105a`) and kept when the page moves; a page without one shows its position. |
 | **folder** | A named group of pages in the Pages tree; folders nest (at most 8 deep). Within a folder, pages come before sub-folders. |
-| **sheet** | The paper a page is drawn on (A3 by default, A2, A1, A0 or a custom size), with its **frame** and grid. The paper's bottom-left corner is the drawing's origin. |
+| **sheet** | The paper a page is drawn on (A3 by default; A4 to A0, a US size or a custom one, landscape or portrait), with its **frame** and grid. The paper's bottom-left corner is the drawing's origin. |
 | **frame** | The border inside the paper's margins, divided into zones: **columns** from the left and **rows** from the top, over the whole frame. A new A3 project numbers columns `1`–`8` and letters rows `A`–`F`; the sheet can letter or number either. |
 | **column**, **row** | The frame's zones, used in reference texts. A new project writes the page, then the zone, letter first: `105/B3` is page 105, row B, column 3. The reference style can also be `105-B-3` or `/105.3` (page and column). |
 | **title block** | The box along the bottom of the frame showing the project's and the page's facts and the revisions. Derived from the properties, never drawn by hand. |

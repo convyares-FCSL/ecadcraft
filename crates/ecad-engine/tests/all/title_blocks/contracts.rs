@@ -70,26 +70,41 @@ fn the_house_block_is_on_every_page() {
     assert_eq!(sheet::keep_out(&doc, page), sheet::TITLE_BLOCK_MM);
 }
 
-/// The house block keeps its bounds on every preset, and its revision table widens with the sheet.
+/// The house block keeps its bounds on every preset, and its revision table widens with the sheet; a sheet too narrow for
+/// the table has every other item.
 #[test]
 fn the_house_block_fits_every_preset() {
     let doc = ecad_model::Document::default();
     let text = frame::FrameText::of(&doc);
-    let mut last = 0.0;
-    for (name, ..) in sheet::PRESETS {
+    let mut last = (0.0, 0.0);
+    let mut presets = sheet::PRESETS;
+    presets.sort_by_key(|p| p.1);
+    let whole = house::house(400.0, &text).items.len();
+    let mut without = Vec::new();
+    for (name, ..) in presets {
         let spec = SheetSpec::preset(name).unwrap();
         let w = sheet::frame_width(&spec, &sheet::Margins::default());
         let l = house::house(w, &text);
         l.check().unwrap_or_else(|e| panic!("{name}: {e}"));
         assert_eq!(l.size, (w, 40.0), "{name}");
-        let table = l.items.iter().find_map(|i| if let BlockItem::RevTable { at, .. } = i { Some(at.w) } else { None }).unwrap();
-        assert!(table > last, "{name}: the table widens");
-        last = table;
+        match l.items.iter().find_map(|i| if let BlockItem::RevTable { at, .. } = i { Some(at.w) } else { None }) {
+            Some(table) => {
+                assert!(table > last.1 || w == last.0, "{name}: the table widens");
+                assert_eq!(l.items.len(), whole, "{name}");
+                last = (w, table);
+            }
+            None => {
+                assert_eq!(l.items.len(), whole - 1, "{name}: only the table is left out");
+                without.push(name);
+            }
+        }
         for i in &l.items {
             let b = i.bounds().unwrap();
             assert!(b.x >= -1e-9 && b.right() <= w + 1e-9 && b.top() <= 40.0 + 1e-9, "{name}: {i:?}");
         }
     }
+    without.sort_unstable();
+    assert_eq!(without, ["A4 portrait", "Legal portrait", "Letter portrait"]);
 }
 
 /// Rows B and C: a frame made from the built-in returns the house items, draws the same, and a
