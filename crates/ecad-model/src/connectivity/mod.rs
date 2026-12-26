@@ -43,6 +43,7 @@ pub mod jumper_bars;
 pub mod number_pattern;
 pub mod supply;
 pub mod wire_order;
+mod wire_walk;
 pub mod wiring;
 use std::collections::{BTreeMap, BTreeSet, HashMap, VecDeque};
 

@@ -201,7 +201,7 @@ drawn straight to the terminals. Give the two supplies different potential names
 | End drawn away from its connection point | `drawn-away` | Warning | A wire's drawn end no longer sits on its connection point. |
 | Net with a single connection point | `single-point` | Warning | A net reaches only one connection point. |
 | Connection point not connected | `unconnected` | Note | A device's connection point has no wire and is not [marked not used](wires.md#nets-and-potentials). |
-| Connection point has more wires than it accepts | `over-count` | Error | More wires land than the point allows. |
+| Connection point has more wires than it accepts | `over-count` | Error | More wires land than the point allows; the row names each ([below](#too-many-wires-on-a-connection-point)). |
 | Continuation without partner | `lonely-continuation` | Note | A continuation has no other end with its name. |
 | Arrow with wires on both its tail and its tip | `arrow-landed-twice` | Warning | A wire lands on one place of an arrow, never both. |
 | Mixed potentials in one net | `mixed-potentials` | Note | Any other mix: two returns, a return at earth, or by wires alone a potential with no kind and no supply in the potentials table. |
@@ -213,6 +213,31 @@ drawn straight to the terminals. Give the two supplies different potential names
 | Wire type not found; drawn without one | `wire-type-unknown` | Note | A wire's own wire type names none. |
 | Two wire types are the default for one potential | `wire-type-potential-twice` | Warning | The first by ID is used. |
 | Wire length not set (set an allowance in Standards) | `wire-allowance` | Note | A wire type the BOM lists has a manufacturer part number and no allowance: its wires with no length typed are not in the BOM's metres. |
+
+#### Too many wires on a connection point
+
+A terminal clamps a set number of wires. One more is a loose wire waiting to happen, or needs a twin ferrule nobody ordered, so
+Checks says so: `-K03:A1 takes 2 conductors; 3 are connected: 24V → -K01:A1, 24V → -K02:A1, 24V → -K04:A1`. Each wire
+has its number, when it has one, and the point at its other end.
+
+**The rule.** The wires that end on the point are counted, on every page, and compared with the number it takes. That is 2
+unless its symbol or [the point itself](properties.md) says another number, 1 to 64.
+
+**Left out.** Jumper bars, a device's own links and a line that ends on nothing are no wires here. A point on a plain
+[T](wires.md#draw-a-wire) counts only the wires that ECAD ends on it: the order a net is wired in follows its lines, and
+goes round a point that is full where the lines leave another way.
+
+**Fine:** four coils hung from one 24V line. They are wired `-K01` to `-K02` to `-K03` to `-K04`, so the middle two have 2 wires
+each and the outer two have 1.
+
+**Not fine:** three lines drawn from `-K01:A1` straight to `-K02:A1`, `-K03:A1` and `-K04:A1`. Each line is a wire, so
+`-K01:A1` has 3 and takes 2.
+
+**To put it right,** draw one of the lines from another point of the net, or let it end on another line (a T) instead of on
+the point. Where the point really takes more, select it and set how many wires it takes in Properties.
+
+**Settings:** how many wires the point takes, for each point; and the check itself,
+[on or off](#turning-a-check-off).
 
 #### Two potentials joined
 

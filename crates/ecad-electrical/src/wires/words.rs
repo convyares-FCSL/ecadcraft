@@ -102,6 +102,20 @@ pub fn net_points(doc: &Document, net: &ecad_model::NetData) -> Vec<String> {
     v
 }
 
+/// The wires that end at `t`, in net order, each by its number and where it goes: `24V → -K01:A1, 24V → -X1:3`.
+pub(crate) fn wires_at(doc: &Document, t: ConnectionPointId) -> String {
+    let mut wires: Vec<_> = doc.ends_at(t).into_iter().filter_map(|(w, _)| Some((doc.wires().get(&w)?, w))).collect();
+    wires.sort_by_key(|(x, w)| (x.net_order, *w));
+    let words: Vec<String> = wires
+        .into_iter()
+        .map(|(x, w)| {
+            let far = point_words(doc, if x.ends[0] == t { x.ends[1] } else { x.ends[0] });
+            number_known(doc, w).map_or_else(|| format!("\u{2192} {far}"), |n| format!("{n} \u{2192} {far}"))
+        })
+        .collect();
+    first_words(&words, MAX_POINTS_SHOWN)
+}
+
 /// `a, b, c +n` of at most `max` words.
 pub(crate) fn first_words(words: &[String], max: usize) -> String {
     let mut s = words.iter().take(max).cloned().collect::<Vec<_>>().join(", ");

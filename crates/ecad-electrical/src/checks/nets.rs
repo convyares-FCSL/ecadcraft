@@ -325,16 +325,17 @@ pub(super) fn point_is_open(doc: &Document, t: ConnectionPointId) -> bool {
 }
 
 /// The checks of connection point `t`: more wires than it accepts (`-X1:3 takes
-/// 2 conductors; 3 are connected`); a device point with nothing attached.
+/// 2 conductors; 3 are connected: 24V → -K1:A1, …`); a device point with nothing attached.
 pub fn connection_point_checks(doc: &Document, t: ConnectionPointId) -> Vec<Check> {
     let mut out = Vec::new();
     let (wired, takes) = (doc.ends_at(t).len(), ecad_model::connectivity::wire_order::accepts(doc, t));
     if wired > takes {
         let (page, at) = connection_point_place(doc, t);
-        let said = Sentence::new("{point} takes {takes} conductors; {wired} are connected")
+        let said = Sentence::new("{point} takes {takes} conductors; {wired} are connected: {wires}")
             .with("point", Fill::own(wires::words::point_words(doc, t)))
             .with("takes", takes)
-            .with("wired", wired);
+            .with("wired", wired)
+            .with("wires", Fill::own(wires::words::wires_at(doc, t)));
         out.push(Check { kind: Kind::OverCount, page, at, object: Object::ConnectionPoint(t), said, fix: None });
     }
     if !point_is_open(doc, t) {
