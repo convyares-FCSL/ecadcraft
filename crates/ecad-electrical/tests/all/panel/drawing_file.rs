@@ -458,7 +458,7 @@ fn a_file_over_a_limit_is_refused() {
 fn project(at: EnclosureId, kind: PanelItemKind) -> Document {
     let mut doc = Document::default();
     doc.edit_parts(|p| {
-        p.panel_items.insert(RAIL, PanelItem { enclosure: at, face: Face::Plate, kind, note: None });
+        p.panel_items.insert(RAIL, PanelItem { enclosure: at, face: Face::Plate, kind, note: None, in_3d: None });
     });
     doc
 }
