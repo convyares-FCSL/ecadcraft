@@ -160,6 +160,8 @@ pub struct Table<K: Ord> {
     pub columns_open: bool,
     /// The columns ticked on among those hidden until then ([`Column::off`]), read as each frame starts.
     ticked: Vec<u16>,
+    /// The columns the person hid, read as each frame starts.
+    unticked: Vec<u16>,
     /// The Columns button at the header row's right end, as last drawn: the chooser drops from it.
     chooser_button: Option<Rect>,
     /// The row menu item last picked (the row and the item's index), until [`Table::take_menu`] takes it.
@@ -191,10 +193,13 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> Table<K> {
     /// choices are kept per table across sessions.
     fn hidden(&mut self, ctx: &egui::Context, cols: &[Column]) -> Vec<u16> {
         let kept = |key: &str| ctx.data_mut(|d| d.get_persisted::<Vec<u16>>(self.id.with(key))).unwrap_or_default();
-        let (hidden, ticked) = (kept("hidden"), kept("ticked"));
-        self.ticked = ticked;
-        let off = |c: &&Column| if c.off { !self.ticked.contains(&c.id.0) } else { hidden.contains(&c.id.0) };
-        cols.iter().filter(off).map(|c| c.id.0).collect()
+        (self.unticked, self.ticked) = (kept("hidden"), kept("ticked"));
+        cols.iter().filter(|c| !self.shows(c)).map(|c| c.id.0).collect()
+    }
+
+    /// Whether the table shows column `c`, as last drawn.
+    fn shows(&self, c: &Column) -> bool {
+        if c.off { self.ticked.contains(&c.id.0) } else { !self.unticked.contains(&c.id.0) }
     }
 
     /// Show or hide column `c`, for this person.
@@ -281,6 +286,7 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> Table<K> {
             bands: Vec::new(),
             columns_open: false,
             ticked: Vec::new(),
+            unticked: Vec::new(),
             chooser_button: None,
             menu: None,
             row_drag: false,
@@ -612,9 +618,9 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> Table<K> {
         export::grid(self.name, src, &self.exported(src), &self.view.visible_keys(), self.view.words())
     }
 
-    /// The columns an export has.
+    /// The columns an export has: those the table shows.
     fn exported<S: TableSource<Key = K>>(&self, src: &S) -> Vec<Column> {
-        src.columns().iter().filter(|c| !c.off || self.ticked.contains(&c.id.0)).cloned().collect()
+        src.columns().iter().filter(|c| self.shows(c)).cloned().collect()
     }
 
     /// The toolbar: search, chips, group, export, the row count. The row count and the export buttons keep the right end of the
