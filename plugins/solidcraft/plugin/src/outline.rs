@@ -62,7 +62,7 @@ pub(crate) fn pieces(members: &[(usize, &Built)], face: Option<&Block>) -> Vec<P
     let mut out: Vec<Piece> = (face.cloned().or_else(|| Block::around("face", parts.iter())).iter())
         .map(|b| Piece { key: "face".into(), name: "Outline of the face".into(), rect: rect(b) })
         .collect();
-    let runs: Vec<Piece> = of(&["plate runs", "door runs"])
+    let runs: Vec<Piece> = of(&["plate runs", "door runs", "plate run", "door run"])
         .flat_map(|c| &c.bodies)
         // By the body's own placement: one rail model placed twice has two bodies of one name.
         .map(|b| Piece { key: format!("run {}/{}", json!(b.path), b.name()), name: format!("Outline of {}", b.name()), rect: rect(&b.block) })

@@ -31,11 +31,11 @@ use ecad_solidcraft_e2e::{Mcp, SolidCraft, build_package, draw_in_solidcraft, dx
 use ecad_solidcraft_plugin::drawing_map::DxfMark;
 use serde_json::{Value, json};
 
-fn exec(ecad: &mut Mcp, command: &str, params: Value) -> Value {
+pub(crate) fn exec(ecad: &mut Mcp, command: &str, params: Value) -> Value {
     ecad.tool("execute", json!({"command": command, "params": params})).unwrap_or_else(|e| panic!("{e}"))
 }
 
-fn place_device(ecad: &mut Mcp, at: [f64; 2], size: Option<&str>, mounting: &str) -> String {
+pub(crate) fn place_device(ecad: &mut Mcp, at: [f64; 2], size: Option<&str>, mounting: &str) -> String {
     let k = exec(ecad, "place", json!({"symbol": "coil", "at": at}));
     let k = k["device"].as_str().unwrap().to_string();
     exec(ecad, "setprop", json!({"device": k, "key": "location", "value": "+CP1"}));
@@ -70,13 +70,13 @@ fn has_segment(segs: &[[[f64; 2]; 2]], a: [f64; 2], b: [f64; 2]) -> bool {
 }
 
 /// Say why the test did nothing, on both outputs: cargo still reports a skipped test as `ok`.
-fn skip(why: &str) {
+pub(crate) fn skip(why: &str) {
     println!("skipped: {why}");
     eprintln!("skipped: {why}");
 }
 
 /// SolidCraft's program and ECAD's, or `None` having said which is not there.
-fn programs() -> Option<(PathBuf, PathBuf)> {
+pub(crate) fn programs() -> Option<(PathBuf, PathBuf)> {
     let (solidcraft, ecad) = (solidcraft_cli(), ecad_mcp());
     if solidcraft.is_none() {
         skip("SolidCraft is not installed (set SOLIDCRAFT_CLI to its solidcraft-cli)");
@@ -288,7 +288,7 @@ fn a_part_assigned_by_hand_is_drawn_and_drawn_again_where_it_is_moved_to() {
     std::fs::write(dir.join(&panel), format!("{}\n", export["exchange"])).unwrap();
     let id = format!("cmp-{}", devices[0]);
 
-    let mut sc = SolidCraft::start(&solidcraft, &dir, &zip).unwrap_or_else(|e| panic!("{e}"));
+    let mut sc = SolidCraft::start(&solidcraft, &dir, &zip, &[]).unwrap_or_else(|e| panic!("{e}"));
     let ok = |r: Result<Value, String>| r.unwrap_or_else(|e| panic!("{e}"));
     ok(sc.plugin("import", json!({"file": panel})));
     // By hand: 90 wide and 45 high, so the device on its side, its middle 300 mm from the plate's left edge and 200 from its

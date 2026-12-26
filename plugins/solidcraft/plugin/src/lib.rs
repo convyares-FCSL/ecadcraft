@@ -1,9 +1,11 @@
 //! ECAD's panel plugin for SolidCraft: builds an enclosure in 3D from ECAD's panel exchange file, then draws it
 //! back as a sheet's DXF and its drawing map, which ECAD places as an underlay page.
 //!
-//! The plugin is a SolidCraft command plugin (`craft:plugin@0.2.0`, world `panel-plugin`) with two main entries:
+//! The plugin is a SolidCraft command plugin (`craft:plugin@0.2.0`, world `ecad-panel`) with three main entries:
 //! - `import`: reads a `*.panel.json` (as text, or from the approved folder) and makes the enclosure, the plate,
 //!   the door, the rails and trunking and one box per device, named by tag and carrying `ecad.device`.
+//! - `send`: writes `<name>.panel-drawing.json`, which says where each part stands now and holds a view of each (`send`,
+//!   `panel_drawing`). `send-with` is the same with its questions answered. ECAD reads this file and does not use it yet.
 //! - `drawing`: keeps a sheet with the plate and door views (`page`), as plain shapes (`outline`) or in full detail,
 //!   projects each device's box to an outline on the face it stands on now, and writes `<name>.dxf` and
 //!   `<name>.map.json` (and returns the map, and the DXF on request).
@@ -11,26 +13,38 @@
 //! `import-text` is `import` for agents, and `open-import` and `open-drawing` are the workspace's buttons, which open the two
 //! forms. What `import` and `drawing` say when they are done is shown to the person as well as returned ([`Host::say`]).
 //!
-//! `devices`, `goto`, `assign` and `unassign` list the panel's devices with the part in 3D each is, and link them by hand (`links`).
+//! `devices`, `goto`, `assign` and `unassign` list the panel's devices with the part in 3D each is, and link them by hand;
+//! `detailed` and `outline` choose how `send` draws them (`links`).
 //!
 //! The entries run SolidCraft's commands through [`Host`], so everything but the WebAssembly glue (`bindings`, `guest`)
-//! builds and tests natively. The contract with ECAD is the two JSON formats only
-//! (`docs/reference/panel-exchange.md`); no ECAD crate is a dependency.
+//! builds and tests natively. The contract with ECAD is the JSON formats only
+//! (`docs/reference/panel-exchange.md`, `docs/reference/panel-drawing.md`); no ECAD crate is a dependency.
 //!
-//! Excludes: anything ECAD does (exporting, placing the underlay, telling it is out of date) and cut-outs in 3D.
+//! Excludes: anything ECAD does (exporting, placing the underlay, telling it is out of date).
 
 mod design;
+mod door;
 pub mod drawing_map;
 pub mod dxf_tags;
 pub mod entries;
 pub mod exchange;
+pub mod facing;
+mod kept;
 pub mod layout;
 pub mod links;
 mod outline;
 mod page;
+pub mod panel_drawing;
 pub mod panels;
+pub mod part_view;
+pub mod picture;
 pub mod projection;
+pub mod scan;
+mod send;
+pub mod shape;
+pub mod silhouette;
 pub mod standing;
+mod studio;
 pub mod waiting;
 
 // The only `unsafe` in the plugin: the Component Model glue wit-bindgen generates, alone in its module, which
@@ -86,10 +100,20 @@ impl std::fmt::Display for Error {
 pub trait Host {
     /// Run one SolidCraft command and return its reply.
     fn run(&mut self, command: &str, args: &Value) -> Result<Value, Error>;
+    /// Run one SolidCraft command and return its reply as text, for a reply too long to take apart whole.
+    fn run_text(&mut self, command: &str, args: &Value) -> Result<String, Error> {
+        self.run(command, args).map(|v| v.to_string())
+    }
     /// Read a file from the folder approved as `grant`.
     fn read_file(&mut self, grant: &str, path: &str) -> Result<Vec<u8>, Error>;
     /// Write a file into the folder approved as `grant`; it appears only if the whole run succeeds.
     fn write_file(&mut self, grant: &str, path: &str, data: &[u8]) -> Result<(), Error>;
+    /// Read at most `len` bytes, 1 MiB at most, from `offset` of a file in the folder the parameter `field` names.
+    fn read_piece(&mut self, field: &str, path: &str, offset: u64, len: u32) -> Result<Vec<u8>, Error>;
+    /// Write `data`, at most 1 MiB, as the plugin's file `name` in the design, or add it to its end.
+    fn put_blob(&mut self, name: &str, data: &[u8], append: bool) -> Result<(), Error>;
+    /// Read at most `len` bytes, 1 MiB at most, from `offset` of the plugin's file `name` in the design.
+    fn get_blob(&mut self, name: &str, offset: u64, len: u32) -> Result<Vec<u8>, Error>;
     /// Report progress, 0 to 1.
     fn progress(&mut self, fraction: f32, message: &str);
     /// Show the person what a run did, in its finish message.
@@ -101,8 +125,8 @@ pub trait Host {
     fn show_devices(&mut self, lines: &[String], rows: Option<&[links::Row]>);
     /// Note a cause that SolidCraft adds to the error when it stops the run itself.
     fn note(&mut self, cause: &str);
-    /// Open the form of `entry` in SolidCraft's window, as it opens from the Plugins menu.
-    fn open_form(&mut self, entry: &str) -> Result<(), Error>;
+    /// Open the form of `entry` in SolidCraft's window, filled in with `values`.
+    fn open_form(&mut self, entry: &str, values: &Value) -> Result<(), Error>;
     /// Whether the person asked to stop.
     fn cancelled(&mut self) -> bool;
 }
@@ -159,14 +183,18 @@ pub fn execute(host: &mut dyn Host, entry: &str, params: &str) -> Result<String,
         "assign" => links::assign(host, &params)?,
         "unassign" => links::unassign(host, &params)?,
         "drawing" => entries::drawing(host, &params)?,
+        "send" | "send-with" => send::send(host, &params)?,
+        "detailed" | "outline" => links::draw_as(host, &params, entry)?,
         "open-import" | "open-drawing" => {
-            host.open_form(entry.trim_start_matches("open-"))?;
+            host.open_form(entry.trim_start_matches("open-"), &Value::Object(Default::default()))?;
             Value::Object(Default::default())
         }
         _ => {
             return Err(Error::invalid(
                 "entry",
-                format!("there is no entry `{entry}`; the entries are import, import-text, drawing, refresh, devices, goto, assign and unassign"),
+                format!(
+                    "there is no entry `{entry}`; the entries are import, import-text, send, send-with, drawing, refresh, devices, goto, assign, unassign, detailed and outline"
+                ),
             ));
         }
     };
@@ -174,7 +202,7 @@ pub fn execute(host: &mut dyn Host, entry: &str, params: &str) -> Result<String,
         host.say(message);
         match entry {
             "goto" => return Ok(reply.to_string()),
-            "assign" | "unassign" => {
+            "assign" | "unassign" | "detailed" | "outline" => {
                 links::show(host, message)?;
                 return Ok(reply.to_string());
             }

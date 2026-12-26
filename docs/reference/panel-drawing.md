@@ -3,9 +3,9 @@
 The file a 3D program writes to say how one enclosure stands in 3D: where each device is, the rails, trunking, plate, door
 and cut-outs as what they are, and one view for each different part. It answers the [panel exchange file](panel-exchange.md).
 
-**ECAD can read and check this file, compare it with the panel and make the step that takes it, but no command or window runs that yet**
-([what an update does](../design/panel-from-3d.md#what-an-update-compares)). What the app takes from a 3D program today is the DXF and
-the [drawing map](panel-exchange.md#the-drawing-map-ecadpanel-drawing-version-3), which is version 3 of the same `format`.
+**The SolidCraft plugin writes this file. ECAD can read and check it, compare it with the panel and make the step that takes it, but no
+command or window runs that yet** ([what an update does](../design/panel-from-3d.md#what-an-update-compares)). What the app takes from a
+3D program today is the DXF and the [drawing map](panel-exchange.md#the-drawing-map-ecadpanel-drawing-version-3), which is version 3 of the same `format`.
 
 The reader is `ecad_electrical::panel::drawing_file`, and `part_view` beside it reads a view. A 3D program's plugin has no ECAD crate to
 build on, so it writes the canonical form, the names and the fingerprint with code of its own and holds it to the
@@ -15,6 +15,10 @@ build on, so it writes the canonical form, the names and the fingerprint with co
 
 - One file for each enclosure, `<code>.panel-drawing.json`, beside its panel exchange file in the exchange folder. It must appear whole:
   written under another name, then renamed, where the 3D program can.
+- **In parts**, for a program that cannot write a file of more than 1 MiB: the file is cut after every 1,048,576 bytes. The first part has the
+  file's own name and the next are `<code>.panel-drawing.2.json`, `.3.json` and so on. The parts one after the other are the file. The first
+  part of fewer bytes is the last, and may be empty; a later one there is from an earlier drawing and does not count. A cut may fall inside a
+  character. `read` takes the whole file, so whoever finds it puts the parts together first.
 - JSON, UTF-8. Every key is always written, except that a run has only the one of `profile` and `style` that is its own; a value not known is
   `null`. An unknown key is refused.
 - Lengths are millimetres, finite and within ±100,000, except inside a view.
@@ -103,8 +107,12 @@ its positions and pitch, or a box round a part at an angle. ECAD says which when
 ## Views
 
 A view is what is seen of one part from in front of its face, with lines hidden by the part itself left out. Of a part on the
-door, a body that does not reach more than 1 mm in front of the door's front face is left out, and any other is drawn whole. A
-part at any angle other than a quarter turn is seen as it stands, with `turn` 0.
+door one sees what stands in front of the door's front face, as with the door shut: a body that does not reach more than 1 mm in front of it is
+left out, and one that passes through is cut there, so a back wider than the front does not show. Where the 3D program cannot cut a body it is
+drawn whole, and the program says so. The door may stand open in the 3D design: the view and every place are as with it shut. A side is seen
+from outside with up upwards, the top from above with the enclosure's back upwards, and the bottom from below with its front upwards; a
+position there is from the bottom-left corner of what is seen. A part at any angle other than a quarter turn is seen as it stands, with
+`turn` 0.
 
 - **Origin and unit:** the bottom-left corner of the part's own box, x right, y up, before the turn. Every number is a **whole number of
   hundredths of a millimetre**: `4500` is 45 mm. Round to the nearest, halves away from zero. Whole numbers are written alike by every

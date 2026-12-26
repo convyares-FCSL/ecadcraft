@@ -54,10 +54,13 @@ fn pick(h: &mut Stand, names: &[&str]) {
     h.selection = names.iter().map(|n| json!({"kind": "face", "component": {"id": h.components[h.at(n)].id}})).collect();
 }
 
-/// The table as last filled: each row's tag and 3D part.
+/// The table as last filled: each row's tag and 3D part, without the two rows of the enclosure's faces.
 fn table(h: &Stand) -> Vec<(String, String)> {
-    rows(h).into_iter().map(|r| (r.tag, r.part)).collect()
+    rows(h).into_iter().filter(|r| !FACES.contains(&r.tag.as_str())).map(|r| (r.tag, r.part)).collect()
 }
+
+/// The rows of the mounting plate and the door, which always end the table.
+const FACES: [&str; 2] = ["(mounting plate)", "(door)"];
 
 fn rows(h: &Stand) -> Vec<Row> {
     h.listed.last().unwrap().1.clone().unwrap()
@@ -240,14 +243,14 @@ fn a_part_whose_device_the_export_does_not_hold_has_a_row_and_can_be_unassigned_
     let at = h.at("-K1");
     h.components[at].properties["ecad.device"] = json!(id(77));
     run(&mut h, "devices", json!({})).unwrap();
-    let row = rows(&h).pop().unwrap();
+    let row = rows(&h).into_iter().rfind(|r| !FACES.contains(&r.tag.as_str())).unwrap();
     assert_eq!((row.tag.as_str(), row.part.as_str()), ("(not in the export)", "-K1"));
     assert!(words(&h).contains("1 part carries a device this export does not hold"), "{}", words(&h));
     run(&mut h, "goto", json!({"row": row.id})).unwrap();
     assert_eq!(h.selection.len(), 1);
     assert!(refused(&mut h, "assign", json!({"row": row.id, "component": "-K2"})).contains("pick the device it should be"));
     assert!(said(&mut h, "unassign", json!({"row": row.id})).contains("Unassigned `-K1`"));
-    assert_eq!(rows(&h).len(), 3);
+    assert_eq!(table(&h).len(), 3);
     assert!(refused(&mut h, "unassign", json!({"row": row.id})).contains("press Refresh"));
 }
 
@@ -299,4 +302,26 @@ fn a_device_on_the_door_and_one_with_no_tag_are_found_by_id() {
     h.import(&with_devices(vec![untagged]));
     assert_eq!(rows(&h)[0].tag, id(5));
     assert!(said(&mut h, "unassign", json!({"device": id(5)})).starts_with(&format!("Unassigned {}", id(5))));
+}
+
+/// The person says how each part is drawn; the plate and the door are plain and the devices detailed until they do.
+#[test]
+fn the_way_each_part_is_drawn_is_chosen_for_one_row_or_several_and_kept_on_the_part() {
+    let mut h = three();
+    let drawn = |h: &Stand| rows(h).into_iter().map(|r| (r.tag, r.drawn)).collect::<Vec<_>>();
+    let as_made = [("-K1", "Detailed"), ("-K2", "Detailed"), ("-K10", "Detailed"), ("(mounting plate)", "Outline"), ("(door)", "Outline")];
+    assert_eq!(drawn(&h), pairs(&as_made));
+    let words = said(&mut h, "outline", json!({"panel": "devices", "row": format!("{},{}", id(1), id(10))}));
+    assert!(words.contains("draws -K1, -K10 as an outline"), "{words}");
+    let plate = rows(&h).into_iter().find(|r| r.tag == "(mounting plate)").unwrap().id;
+    said(&mut h, "detailed", json!({"row": plate}));
+    let chosen = [("-K1", "Outline"), ("-K2", "Detailed"), ("-K10", "Outline"), ("(mounting plate)", "Detailed"), ("(door)", "Outline")];
+    assert_eq!(drawn(&h), pairs(&chosen));
+    said(&mut h, "detailed", json!({"device": "-K1"}));
+    assert_eq!(drawn(&h)[0].1, "Detailed");
+    // It goes with the part, and one with no part has nothing to draw.
+    h.delete_component("-K10");
+    let words = said(&mut h, "outline", json!({"row": format!("{},{}", id(2), id(10))}));
+    assert!(words.contains("draws -K2 as an outline") && words.contains("No 3D part: -K10"), "{words}");
+    assert!(refused(&mut h, "outline", json!({"device": "-K10"})).contains("no 3D part"));
 }

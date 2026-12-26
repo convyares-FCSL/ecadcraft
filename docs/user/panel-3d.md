@@ -61,9 +61,9 @@ ECAD ships a SolidCraft plugin, **ECAD Panel**, that builds the panel from the f
 and installing it is in its [README](../../plugins/solidcraft/README.md). At install, approve [the folder for the 3D link](#the-folder-for-the-3d-link)
 for reading and writing (the plugin reads and writes only there) and, for drawings in full detail, its **File** commands. No SolidCraft setting has to be changed.
 
-Its two commands, **Import a panel from ECAD** and **Send the drawing to ECAD**, are in SolidCraft's Plugins menu, in the Plugins group of
-the Model tab, and in a workspace of their own, **ECAD**, in the switcher beside Design and Render. The buttons read **Import panel** and
-**Send drawing**; in the workspace **ECAD** the form's button is **Apply**, elsewhere **Run**. The panel **ECAD Panel**, in that workspace, lists the panels waiting and shows what the last run did.
+Its commands, **Import a panel from ECAD**, **Send to ECADCraft** and **Send the drawing to ECAD**, are in SolidCraft's Plugins menu, in the Plugins group of
+the Model tab, and in a workspace of their own, **ECAD**, in the switcher beside Design and Render. The buttons read **Import panel**,
+**Send to ECADCraft** and **Send drawing**; in the workspace **ECAD** the form's button is **Apply**, elsewhere **Run**. The panel **ECAD Panel**, in that workspace, lists the panels waiting and shows what the last run did.
 Below the design, the panel **ECAD Devices** lists [every device and the part it is](#which-part-is-which-device).
 
 1. In a new SolidCraft design, open the workspace **ECAD**. **ECAD Panel** lists the panels you exported, newest first: project, panel,
@@ -76,7 +76,9 @@ Below the design, the panel **ECAD Devices** lists [every device and the part it
    `Built panel +CP1 of project Pump station with 3 devices: 2 in place, 1 not in panel yet (set beside the enclosure), 2 drawn as 50 mm placeholders (no datasheet size). 1 cut-out is not built in 3D.`
 
    A device with no size is a 50 mm cube marked `ecad.placeholder`; a device not in panel yet stands in a row
-   on the enclosure's floor line, 20 mm right of it. Cut-outs are not built in 3D. A design that already holds an
+   on the enclosure's floor line, 20 mm right of it. Each rail and trunking run is a part of its own. The cut-outs you drew on the plate and the
+   door are holes in them. A device's own cut-out, from its datasheet, is not made, as the hole would stay behind when you move the
+   device; the message counts those. A design that already holds an
    imported panel is refused: import into a new design. A file whose ids, rails or sizes are not as ECAD writes
    them is refused in words. So is a file from an older ECAD, and a drawing of a panel imported from one: export the panel
    again and import it into a new design. The view is fitted to the panel when it is built.
@@ -124,7 +126,7 @@ Below the design, the panel **ECAD Devices** lists [every device and the part it
 ### Which part is which device
 
 The panel **ECAD Devices**, in the workspace **ECAD**, lists every device of the imported cabinet: tag, description, part number, location and
-its **3D part**, the component it is linked to. Devices with no part come first. Above the list is the count, `9 of 12 linked`, and
+its **3D part**, the component it is linked to, and how [**Send to ECADCraft**](#send-to-ecadcraft) draws it. Devices with no part come first. Above the list is the count, `9 of 12 linked`, and
 what the last click did. The import links every device by itself; the panel is for changing that.
 
 - **Go to a part:** click its row. The part is selected and the view goes to it. A device with no part says so.
@@ -153,6 +155,34 @@ What needs your attention is said above the list or in the row:
 
 A face or a body you click stands for its component. In a part that is a device already it stands for the whole device, and in a linked
 design for that design. Where it is one piece of a larger assembly, the message says which: to link all of it, select the assembly in the browser.
+
+### Send to ECADCraft
+
+**Send to ECADCraft** writes how the panel stands in 3D: where each device is, the rails, trunking, plate, door and cut-outs as what they
+are, and one view of each different part. It is the way ECADCraft will take a panel from 3D. **ECADCraft does not take this file yet**: until it
+does, bring the panel back with **Send the drawing to ECAD**. The file is `+CP1.panel-drawing.json`, beside the panel's other files
+([what is in it](../reference/panel-drawing.md)); a very large one goes on in `+CP1.panel-drawing.2.json` and so on. It needs the plugin's **File**
+commands.
+
+- **Your design is as it was**, with your drawings: the views are made in a drawing that is undone at once. The first run, and one after a part
+  changed shape, keeps the new views in the design and is one undo step. It may take a minute; it shows its progress and can be cancelled.
+- **A part is drawn again only when its shape has changed.** Moving it, or turning it by a quarter, is no change of shape.
+- **`Nothing was sent yet: it cannot be told whether … changed shape`** comes for a part with some thousands of faces, which SolidCraft does not
+  let the plugin read. A form asks: draw it again, or send the last drawing. It asks each time you send.
+- **On the door** you get what you see with the door shut: what stands in front of it. You may leave the door open on its hinges. Behind it,
+  a wider body does not show, and a device with nothing in front is named as left out.
+- **On a side, the top or the bottom** of the enclosure a device is sent too, when it touches the wall. A device not in panel yet that still
+  stands beside the enclosure is named as left out.
+- **A cut-out you moved** in 3D is found by its shape. When two holes could be it, or none, the message says so and it is not sent.
+- **A rail or trunking you drew yourself** is sent when it is a body or a part in `Rails and trunking` (`Door rails and trunking` for the door).
+  One that is copied is a new one. Do not rename a loose body there: it would count as another run.
+
+**Detailed or outline.** Each device is drawn with every line seen from the front, and the plate, the door, rails and trunking as plain outlines.
+To change that, pick one or several rows in **ECAD Devices** and press **Outline** or **Detailed**; the column **Drawn** shows it. The plate and
+the door have a row each at the end of the list. It is kept in the design and is one undo step.
+
+A part with too many lines to pass to the plugin at once is sent as its outline, and the message names it. To have its lines, choose **Send to
+ECADCraft with options** in the Plugins menu and give the exchange folder there.
 
 ### The drawing is yours
 
@@ -208,7 +238,7 @@ detail up to about 1,000; past that SolidCraft refuses. A drawing in full detail
 a DXF of up to 16 MB, and the message warns of a larger one. Only an agent that asks for the DXF as text is held to
 SolidCraft's 1 MiB for a plugin's reply, and the refusal names the ways out.
 
-**Approvals.** Import and the outline need only the folder, though without the **File** commands a missing file is refused without the folder's path. Full detail also needs the **File** commands, as SolidCraft writes that DXF itself.
+**Approvals.** Import and the outline need only the folder, though without the **File** commands a missing file is refused without the folder's path. Full detail and **Send to ECADCraft** also need the **File** commands, as SolidCraft writes the DXF and the views itself.
 To approve them later, install the plugin again. In SolidCraft's window, **Run** stays off while something the plugin asks for is
 not approved.
 

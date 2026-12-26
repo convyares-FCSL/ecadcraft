@@ -63,7 +63,7 @@ pub struct Button {
     pub entry: &'static str,
 }
 
-/// A table of which one row can be picked.
+/// A table of which rows can be picked.
 #[derive(Debug, Serialize)]
 pub struct Table {
     pub bind: &'static str,
@@ -78,6 +78,7 @@ pub struct Table {
 #[serde(rename_all = "kebab-case")]
 pub enum Pick {
     Single,
+    Multi,
 }
 
 #[derive(Debug, Serialize)]
@@ -169,9 +170,11 @@ pub const UI: Ui = Ui {
                     node(Widget::ItemList(List { bind: "/last_run", on_select: None })),
                     node(Widget::Text("Import into a new design. A double-click on a panel imports it too.")),
                     node(Widget::Text(
-                        "Send drawing: draws the plate and the door as they are now and writes the drawing back for the same project in ECADCraft.",
+                        "Send to ECADCraft: writes where every part stands now and a view of each. ECADCraft does not take that file yet.",
                     )),
-                    node(Widget::Text("Send again after any change. Your views, dimensions and notes on the drawing stay.")),
+                    node(Widget::Text(
+                        "Send drawing: the way back until then. It draws the plate and the door on a sheet, where your views, dimensions and notes stay.",
+                    )),
                 ],
             },
         },
@@ -183,7 +186,13 @@ pub const UI: Ui = Ui {
                 root: 0,
                 nodes: &[
                     node(Widget::Group(&[1, 2, 3, 4])),
-                    node(Widget::Toolbar(&[button("Assign", "assign"), button("Unassign", "unassign"), button("Refresh", "devices")])),
+                    node(Widget::Toolbar(&[
+                        button("Assign", "assign"),
+                        button("Unassign", "unassign"),
+                        button("Detailed", "detailed"),
+                        button("Outline", "outline"),
+                        button("Refresh", "devices"),
+                    ])),
                     node(Widget::ItemList(List { bind: "/state", on_select: None })),
                     node(Widget::Table(Table {
                         bind: "/devices",
@@ -194,13 +203,14 @@ pub const UI: Ui = Ui {
                             column("part_number", "Part number"),
                             column("location", "Location"),
                             column("part", "3D part"),
+                            column("drawn", "Drawn"),
                         ],
-                        select: Pick::Single,
+                        select: Pick::Multi,
                         on_select: Some("goto"),
                         on_edit: Some("goto"),
                     })),
                     node(Widget::Text(
-                        "Click a device to go to its part. To assign: select the part in 3D, click the device, press Assign. After an undo, or a part added, copied or deleted, press Refresh.",
+                        "Click a device to go to its part. To assign: select the part in 3D, click the device, press Assign. Detailed and Outline choose how Send to ECADCraft draws the rows picked. After an undo, or a part added, copied or deleted, press Refresh.",
                     )),
                 ],
             },
@@ -211,7 +221,7 @@ pub const UI: Ui = Ui {
         name: "ECAD",
         icon: "ws_design",
         applies_to: &[Kind::Part, Kind::Assembly, Kind::Drawing],
-        ribbon: &[Tab { name: "Panel", groups: &[Group { name: "ECAD Panel", entries: &["open-import", "open-drawing"] }] }],
+        ribbon: &[Tab { name: "Panel", groups: &[Group { name: "ECAD Panel", entries: &["open-import", "send", "open-drawing"] }] }],
         panels: &[(Zone::Right, &[WAITING_PANEL]), (Zone::Bottom, &[DEVICES_PANEL])],
         builtin_panels: &["browser"],
         on_enter: Some("refresh"),
