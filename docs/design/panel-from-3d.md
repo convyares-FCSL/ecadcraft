@@ -4,8 +4,9 @@ A panel laid out in a 3D program becomes the ordinary panel layout page: each de
 rail, trunking run and cut-out an ordinary panel item. There is no second page for the 3D drawing. Tags, dimensions,
 notes, BOM refs and detail pages belong to ECAD.
 
-**Built:** the records below, and saving, opening, merging and rescuing them. **Not built:** nothing fills them, compares
-them with the panel, draws them or changes them yet. **Update from 3D**, **Detach**, the pictures on the page, the **Device
+**Built:** the records below, with saving, opening, merging and rescuing them; and comparing a drawing with the panel, with
+the one step that takes it. **Not built:** no command or window runs an update, and nothing draws what it brings. **Update from
+3D**, **Detach**, the pictures on the page, the **Device
 detail** control and the checks named here do not exist. Until they do, a drawing from 3D comes in as an underlay with its
 drawing map ([Panel layout in 3D](../user/panel-3d.md)). The open work is FIL-41 and PAN-31 to PAN-34 on the
 [roadmap](../roadmap.md).
@@ -44,7 +45,7 @@ PanelView       + device_detail: Automatic | On | Off
   out of date. A picture is never stretched.
 - **`taken`** is the fingerprint of the drawing last taken, so the same one is not taken twice.
 - **`left_out`** names what is in 3D and not on the panel, and why: no device assigned, on a side, the top or the bottom, on no
-  face, behind the door, one device on two parts, not in the project, in another enclosure, too heavy to draw in detail, or an unknown rail
+  face, behind the door, one device on two parts, not in the project, not in this enclosure, too heavy to draw in detail, or an unknown rail
   profile.
 - **Device detail** is the page's, not the device's: at a small scale a terminal strip's lines close up to a dark block, and
   the same strip is clear on a detail page. Automatic goes by the scale.
@@ -71,6 +72,74 @@ What 3D last said is a value of its own in a merge, beside ECAD's:
 - The same drawing taken on both branches asks nothing.
 - Two different drawings are asked about: the enclosure's as "the last update from 3D", apart from its own size and parts, and
   a footprint or a panel item as a whole, with where it stands in each and what 3D said, in words.
+
+## What an update compares
+
+The file ([its format](../reference/panel-drawing.md)) is refused whole when it is damaged or for another project or enclosure, and so
+is one for a detached panel. Comparing records nothing. It gives one plan, the same for the window, an agent and the checks: what
+is taken without asking, the questions with their presets, what stays as ECAD has it, notes, and what is left out.
+
+**A place is compared three ways**: ECAD now, 3D now, and where the two last agreed.
+
+| Case | The point of agreement |
+| --- | --- |
+| 3D imported an export made after ECAD's last update, and took this place from it | That place: the file's `agreed` |
+| Anything else: no such export, 3D kept its own place, or the update was undone | `in_3d` in the project |
+
+"After the last update" is when the file's `drawing_taken`, which 3D hands back from the export, is the enclosure's `taken`. That
+ECAD exported a place is not enough: an import does not move what is laid out in 3D, so 3D's old place would look like a new
+one and undo ECAD's move.
+
+| Changed since | What happens |
+| --- | --- |
+| Neither, or both to the same | Nothing |
+| 3D only | 3D's place is taken |
+| ECAD only | ECAD's place stays, and the closing line says so |
+| Both, or no point of agreement | Asked; preset ECAD's |
+
+Lengths within 0.5 mm are the same, and ECAD's own number stays.
+
+**Sizes, parts, and a run's length, profile, section and type** are asked about when 3D's value differs from ECAD's and is not the one
+`in_3d` holds, which was answered. The same change on the same part number is one question.
+
+| Value | Preset |
+| --- | --- |
+| A device's size or part, the enclosure's, the plate's and the door's size | ECAD's: it is typed from a datasheet. 3D's when ECAD has none, or still has what 3D last said, so that only 3D changed it |
+| A run's length, profile, section, type and part, and a cut-out's shape | 3D's, where a run is laid out. ECAD's when it was changed in ECAD since. A part typed in ECAD that 3D never had is ECAD's |
+
+An accepted size goes into the device's datasheet values and an accepted length into the run, so both reach the BOM. An accepted part
+number clears the order number, datasheet, link and pack size of the old one. A strip's width is its positions times its pitch, so 3D
+cannot change it; a difference of a pitch or more is a note.
+
+| Particular case | What happens |
+| --- | --- |
+| No layout page yet | The step also adds it, as **New page** does |
+| A layout made in ECAD first | Only what 3D changed is taken. What 3D never held stays; a device the file names as not placed is asked about, with the first drawing only |
+| A rail drawn in both programs | A new run covering at least half of ECAD's of the same kind and direction is offered as its replacement. Devices, busbars, dimensions and detail pages go over to it, and it keeps ECAD's note |
+| A device or run gone from 3D | Asked; preset: take it off if 3D held it, else keep it. The device itself is never deleted |
+| Taken off the panel in ECAD, still in 3D | It comes back and is named in the closing line, since its `in_3d` went with it |
+| A door taken off in ECAD | It stays off. A door 3D has and ECAD never had is added |
+| A device added in ECAD since the export | Untouched |
+| A device deleted in ECAD, or in another enclosure now | Not placed; named |
+| Retagged in ECAD | Nothing: devices are matched by id, and the tag is ECAD's |
+| Location renamed or changed | ECAD's stays; noted |
+| On a side, the top or the bottom | Not placed; named, until ECAD has those faces (PAN-33). If it is on the panel in ECAD, taking it off is asked |
+| Used twice in 3D, or behind the door | Its footprint stays as it is; named |
+| A rail moved in 3D with a device on it that 3D does not have | The device goes with it; only across when the rail's length changed too |
+| The same drawing again | `Nothing new from 3D`; the places ECAD kept are offered again, preset ECAD's |
+
+**Rails and off-centre devices.** A real device's centre is often far from its rail's centre line. The file names the rail and the
+place is taken as it is. A move along the rail keeps both the rail and the distance from its line.
+
+## One step
+
+The step holds one op for each thing that changed and one for the enclosure: a dozen updates that each move one device record that device
+and the enclosure, a dozen times. It is made again from the document as it is, so answers given to a plan that no longer holds are refused.
+It names every view the panel then shows, so a lost one is put back; the views are kept in the file before the step is committed.
+
+- **Undo** takes back the whole step, `taken` included. Updating again offers the same changes.
+- **Two branches** that take the same drawing merge without a question: the ids of a footprint and a page made by an update are worked
+  out from the device and the enclosure they are for.
 
 ## What the debugger and the inspector show
 

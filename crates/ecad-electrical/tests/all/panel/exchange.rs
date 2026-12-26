@@ -41,7 +41,7 @@ fn device(tag: &str, sheet: Datasheet, part: Option<&str>) -> Device {
 /// +CP1 with a 600 × 800 × 250 enclosure, a rail and a trunking run on the plate; `-K01` on the rail, `-S01`
 /// in the door (`+CP1+DOOR`) with a 22.5 mm cut-out, `-F01` with no size and not in panel yet, and `-E01` mounted
 /// elsewhere (left out).
-fn project() -> Document {
+pub(super) fn project() -> Document {
     let mut doc = Document::default();
     doc.edit_parts(|p| {
         p.project.locations = vec![

@@ -244,7 +244,7 @@ pub enum WhyLeftOut {
     UsedTwice,
     /// Its device is not in the project any more.
     NotInProject,
-    /// Its device is in another enclosure now.
+    /// Its device is in another enclosure now, or in none.
     OtherEnclosure,
     /// Its lines could not be made: its outline is drawn.
     TooHeavy,
@@ -263,7 +263,7 @@ impl WhyLeftOut {
             WhyLeftOut::BehindDoor => "behind the door".into(),
             WhyLeftOut::UsedTwice => "one device on two parts".into(),
             WhyLeftOut::NotInProject => "not in the project".into(),
-            WhyLeftOut::OtherEnclosure => "in another enclosure".into(),
+            WhyLeftOut::OtherEnclosure => "not in this enclosure now".into(),
             WhyLeftOut::TooHeavy => "too heavy to draw in detail".into(),
             WhyLeftOut::UnknownProfile => "unknown rail profile".into(),
         }

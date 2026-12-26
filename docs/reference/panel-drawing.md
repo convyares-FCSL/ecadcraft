@@ -3,7 +3,8 @@
 The file a 3D program writes to say how one enclosure stands in 3D: where each device is, the rails, trunking, plate, door
 and cut-outs as what they are, and one view for each different part. It answers the [panel exchange file](panel-exchange.md).
 
-**ECAD can read and check this file, but nothing in the app uses it yet.** What the app takes from a 3D program today is the DXF and
+**ECAD can read and check this file, compare it with the panel and make the step that takes it, but no command or window runs that yet**
+([what an update does](../design/panel-from-3d.md#what-an-update-compares)). What the app takes from a 3D program today is the DXF and
 the [drawing map](panel-exchange.md#the-drawing-map-ecadpanel-drawing-version-3), which is version 3 of the same `format`.
 
 The reader is `ecad_electrical::panel::drawing_file`, and `part_view` beside it reads a view. A 3D program's plugin has no ECAD crate to
