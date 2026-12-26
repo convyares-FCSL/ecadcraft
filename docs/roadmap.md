@@ -483,12 +483,11 @@ A panel laid out, checked for power and heat, and cut from its drawing.
 | PAN-2 | A door and plate drawing at true size, so its holes measure right | Page scale | Review |
 | PAN-3 | Size and Mounting columns in the Devices list ([brief](briefs/panel-layout-remaining.md)) | Not built | Design |
 | PAN-4 | Trunking fill shown on the run, and a way to the wires inside it ([brief](briefs/panel-layout-remaining.md)) | Right panel only | Design |
-| PAN-33 | A cabinet has all its faces: the plate, the door, both sides, the top and the bottom. A device goes on any of them, such as a connector panel on the side or the glands underneath, each face has a view on the page with its cut-outs, and the 3D link carries it | Plate and door only. SolidCraft sends a device on the other faces with its place and view; ECAD has no such face to put it on | Owner |
+| PAN-33 | A cabinet has all its sides ([design](design/panel-side-views.md)). In five parts, each useful by itself: (1) **walls by hand**: the door, both sides, the top and the bottom, outside and inside, and the outside of the back, each a view to tick for a page, with its rails, trunking, cut-outs and devices; (2) **fitted plates** on them, for glands, connectors or mounting, with a part on the BOM, that take along what stands on them; (3) **the depth view and its check**: the plate and the door from the side, worked out from sizes, with a row when the shut door does not clear; (4) **walls from 3D**, both ways; (5) **true outlines** from 3D in the depth view. Parts 1 to 3 need no 3D | Plate and door only. SolidCraft sends a device on the outside of the other sides with its place and view, and takes one on the inside for one on the outside; ECAD has no such face to put it on | Owner |
 | PAN-5 | Delete an enclosure from the app, with a question first ([brief](briefs/panel-layout-remaining.md)) | Command only | Design |
 | PAN-6 | Busbars and notes on a panel from a button. A busbar is the same one in the circuit, on the panel and in the 3D file, and is counted once | Commands only; two objects, each with a part | Use |
 | PAN-7 | Dimensions edited in the right panel | Not built | Design |
 | PAN-8 | Copy or array devices, rails and cut-outs | Not built | Design |
-| PAN-9 | Side walls, roof and gland plates as faces to lay out | Not built | Design |
 | PAN-10 | Real device shapes from typed sizes, and pins in their printed order | A box with its tag | Use |
 | PAN-12 | A location added from the Panels ribbon, and conflicts shown when a merge puts two panels in one place | Greyed; to check | Use |
 | PAN-13 | Heat and temperature typed in one place, the enclosure's Properties: ambient, maximum inside, and other loads. The inside temperature worked out from them and the devices is used by the wire ratings, and said. Power groups, on at once, the warning level and heaters set in the app ([brief](briefs/power-design.md)) | Mostly commands | Owner |
@@ -896,6 +895,7 @@ Items now built as part of another, so their numbers are not used again.
 | DRW-28 | SYM-9 |
 | FIL-3 | FIL-4 |
 | FIL-11 | FIL-4 |
+| PAN-9 | PAN-33 |
 
 ## Released
 
