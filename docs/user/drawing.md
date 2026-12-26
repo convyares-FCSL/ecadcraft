@@ -157,7 +157,7 @@ Keys act on the selection while the pointer is over the page and nothing prompts
 | --- | --- |
 | Del | Delete |
 | R | Rotate 90° |
-| X | Swap left and right of the selection where it stands, as the ribbon's **Mirror X** does; **Mirror Y** swaps top and bottom. To mirror in a line you give by two points, right-click either button |
+| X | Swap left and right of the selection where it stands, as the ribbon's **Mirror X** does; **Mirror Y**, first in the Modify group's list, swaps top and bottom. To mirror in a line you give by two points, use **Mirror in a line** there |
 | G | Grab: move the selected symbols and have their wires follow |
 | Ctrl+C, Ctrl+V | Copy, paste |
 | Ctrl+D | Duplicate |
@@ -182,6 +182,27 @@ there is room. Every wire stays joined, also at a T, and keeps its type, its num
 to 10 mm the wires normally still run between the same terminals in the same order; a longer one can change which terminal comes
 next, as drawing the lines there would.
 
+To slide a symbol along its wires without bending them, use [Scoot](wires.md#scoot).
+
+## Trim, line up, copy in rows
+
+The ribbon's **Modify** button lists the edit tools. Each works on wires and symbols as well as on plain lines, and each is one
+step to undo.
+
+- **Trim** takes off the part you click, up to the lines that cross it. The dot of a T is no line to trim to: the wire that ends
+  there is. A wire keeps its number and the ends you leave.
+  A piece cut out of the middle leaves a line at each side, to finish or to join again.
+- **Extend** brings an end on to the next line.
+- **Align in a row** and **Align in a column** bring the selected symbols to the height of the leftmost, or under the topmost.
+  Their wires follow as with Grab. It is refused when two would land on each other.
+- **Array** copies what is selected in rows and columns, or round a circle. A copied device is a new device with the next free tag,
+  as Duplicate makes it.
+- **Match properties** gives other wires the type, size and colours of one, or other texts the style of one. A number, a tag or
+  the words themselves are never copied.
+
+**Lock in place** keeps a symbol where it is: right-click it and hold the pointer over **Rotate**, or switch **Lock** on in its card, under
+Placement. Move, Grab, Align and Array leave it there and say so. It can still be wired and edited. **Unlock** is in the same place.
+
 ## Fills, and what lies on top
 
 Select a closed polyline, a rectangle or a circle, or several, and open the **Device** card. **Fill** gives them one colour
@@ -201,6 +222,10 @@ click its corners, then press Enter; at the first corner, **Object** takes a cir
 The value shows beside the pointer and in the bottom bar as you go: `Distance 45.28 mm, horizontal 40, vertical 21.21`. It stays there
 after the last click, until you begin the next measure or press Esc. On a panel layout it is the true size, whatever the
 page's scale. Nothing is drawn and nothing is recorded, so it works in a project open read-only too.
+
+A length you type is read the same way. On a panel layout, at any scale, `500` typed for a line, a move, a circle's radius or an
+offset is 500 mm on the plate, and the values beside the pointer are the plate's own. On every other page a length is the
+paper's. The height of a text and the thickness of a line are always the printed size.
 
 ## Other keys
 

@@ -167,7 +167,7 @@ impl Menu {
 }
 
 impl Run {
-    /// The list a right-click on the button opens: other ways to do the same. Its rows are in its group's list too.
+    /// The list a right-click on the button opens: other ways to do the same. Its rows are among the tools its group's list ends with.
     pub const fn more(self) -> Option<Menu> {
         match self {
             Run::Action(id) if matches!(id.as_bytes(), b"edit.mirror") => Some(Menu::Mirror),
@@ -543,13 +543,13 @@ const MODIFY: Group = g(
     2,
     &[
         b("Move", Icon::Move, Some("edit.move"), Run::Action("edit.move")),
+        b("Scoot", Icon::ChevronsRight, None, Run::Action("edit.scoot")),
         b("Grab", Icon::Connect, Some("edit.grab"), Run::Action("edit.grab")),
         b("Rotate", Icon::Rotate, Some("action.rotate"), Run::Action("edit.rotate")),
         b("Mirror X", Icon::Mirror, Some("action.mirror"), Run::Action("edit.mirror")),
-        b("Mirror Y", Icon::Mirror, None, Run::Action("edit.mirror_y")),
         b("Edit", Icon::Edit, Some("edit.properties"), Run::Shell(ShellRun::Properties)),
     ],
-    &[],
+    &[ToolGroup::Modify],
 );
 
 /// Draw ▸ Schematic.
@@ -715,7 +715,7 @@ const LAYOUT: &[Group] = &[
             b("Mirror Y", Icon::Mirror, None, Run::Action("edit.mirror_y")),
             b("Edit", Icon::Edit, Some("edit.properties"), Run::Shell(ShellRun::Properties)),
         ],
-        &[],
+        &[ToolGroup::Modify],
     ),
     g(
         "This panel",

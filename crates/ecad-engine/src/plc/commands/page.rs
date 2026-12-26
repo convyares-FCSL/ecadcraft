@@ -1,10 +1,10 @@
-//! `plcpage`: a new schematic page with every channel
+//! `plcpage`: a new drawn page with every channel
 //! of a slot not drawn yet as cells in rows, and the slot body after the last cell when the body is
 //! drawn nowhere; a CPU or bus coupler as any other. One transaction.
 //!
 //! # Semantics
 //! - The page goes after `after` (a page number as shown), else after the last page on which a slot
-//!   of the same node (or the node) is drawn, else after the last schematic page, else at the end.
+//!   of the same node (or the node) is drawn, else after the last drawn page, else at the end.
 //! - Its title is `plc.page.title` with the slot's words filled in.
 //! - Cells start `LEFT_MM` (ecad-electrical's PLC commands) from the left of the drawing area at 60 % of its height (outputs at
 //!   180°, at 40 %); a row wider than the drawing area wraps into further rows `ROW_PITCH_MM`

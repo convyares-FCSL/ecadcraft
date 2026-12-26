@@ -423,6 +423,14 @@ impl HandleMap {
     }
 }
 
+impl HandleMap {
+    /// Every part the wire label with part `h` is drawn as, when `h` is one's.
+    pub fn label_parts(&self, h: Handle) -> Vec<Handle> {
+        let Some(of) = self.label_rep(h) else { return Vec::new() };
+        self.labels.iter().filter(|((rep, key), _)| (*rep, number_of_key(*key)) == of).map(|(_, (_, x))| *x).collect()
+    }
+}
+
 /// The number on its line a label key stands for ([`HandleMap::label_key`]).
 fn number_of_key(key: u8) -> Option<usize> {
     (key >= 4).then(|| usize::from((key - 4) / 4))

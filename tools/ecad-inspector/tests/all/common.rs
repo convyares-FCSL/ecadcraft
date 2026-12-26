@@ -113,6 +113,7 @@ pub(crate) fn rich(dir: &TempDir, title: &str) -> PathBuf {
                     polarity: None,
                     protective_earth: false,
                     not_used: false,
+                    heading: None,
                     role: None,
                 },
             });

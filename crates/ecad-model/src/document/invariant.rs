@@ -409,7 +409,7 @@ impl Document {
             }
             match self.pages.get(&u.page) {
                 None => return bad(format!("underlay {id} is on a missing page {}", u.page)),
-                Some(p) if !p.kind.is_schematic() => return bad(format!("underlay {id} is on page {}, which is not a drawn page", u.page)),
+                Some(p) if !p.kind.is_drawn() => return bad(format!("underlay {id} is on page {}, which is not a drawn page", u.page)),
                 Some(_) => {}
             }
             if !pages.insert(u.page) {

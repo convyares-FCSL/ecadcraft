@@ -83,6 +83,7 @@ mod items {
                 role: Role::Footprint,
                 items: Vec::new(),
                 connection_points: Default::default(),
+                locked: false,
             };
             p.representations.insert(RepresentationId(0x60), r);
         });

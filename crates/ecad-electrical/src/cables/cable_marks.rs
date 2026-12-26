@@ -592,6 +592,7 @@ impl Generic for Cablemark {
                 role: Role::CableMark,
                 items: vec![item],
                 connection_points: BTreeMap::new(),
+                locked: false,
             },
         });
         let c = cx.doc.cables().get(&k);

@@ -46,6 +46,7 @@ fn footprint(d: DeviceId, face: Face, at: FacePt, rail: Option<PanelItemId>) -> 
         role: Role::Footprint,
         items: Vec::new(),
         connection_points: Default::default(),
+        locked: false,
     }
 }
 

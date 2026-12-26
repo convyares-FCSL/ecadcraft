@@ -89,6 +89,7 @@ fn place(doc: &mut Document, d: DeviceId, rep: RepresentationId, at: FacePt, rai
                 role: Role::Footprint,
                 items: Vec::new(),
                 connection_points: Default::default(),
+                locked: false,
             },
         );
     });
@@ -105,6 +106,7 @@ fn wire(doc: &mut Document, w: u128, a: DeviceId, b: DeviceId, size: f64) {
             polarity: None,
             protective_earth: false,
             not_used: false,
+            heading: None,
             role: None,
         };
         let (ta, tb) = (ConnectionPointId(w * 2), ConnectionPointId(w * 2 + 1));

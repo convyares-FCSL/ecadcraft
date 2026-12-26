@@ -27,7 +27,7 @@ use super::router::{self, Obstacles};
 /// Within this distance two coordinates are one.
 const EPS: f64 = 1e-6;
 /// The least space kept between two T's that move along a line, and between one and a corner, in millimetres.
-const TEE_SPACE: f64 = CLEAR_OF_BODY / 2.0;
+pub(super) const TEE_SPACE: f64 = CLEAR_OF_BODY / 2.0;
 /// A run that crosses another wire counts this many millimetres longer.
 const CROSSING_MM: f64 = 15.0;
 /// Leaving a connection point the way the line left it counts as this much run, in millimetres: two corners.
@@ -84,6 +84,33 @@ pub fn plan(doc: &Document, page: PageId, carried: &Carried) -> BTreeMap<RouteId
     p.after
 }
 
+/// The lines of `page` that change when `carried` slides along them: each keeps every corner, and only the ends on moved
+/// points go. A number or a length placed by hand keeps its place on the page where its line still reaches it, else it
+/// goes to the nearest place on the line. The caller keeps the slide short of the first corner and junction.
+pub fn slide(doc: &Document, page: PageId, carried: &Carried) -> BTreeMap<RouteId, Route> {
+    let lines: BTreeSet<RouteId> = carried.points.iter().filter(|(_, d)| !still(**d)).flat_map(|(t, _)| doc.routes_at(*t)).collect();
+    let mut out = BTreeMap::new();
+    for (r, was) in lines.into_iter().filter_map(|r| Some((r, doc.routes().get(&r).filter(|x| x.page == page)?))) {
+        let mut now = was.clone();
+        now.points = simple(&was.points);
+        let by = |i: usize| was.ends.get(i).and_then(|e| e.point()).and_then(|t| carried.points.get(&t).copied()).unwrap_or_default();
+        let (a, b) = (by(0), by(1));
+        if let Some(p) = now.points.first_mut() {
+            *p = add(*p, a);
+        }
+        if let Some(p) = now.points.last_mut() {
+            *p = add(*p, b);
+        }
+        let kept = |s: f64| was.point_at(s).and_then(|(_, _, p)| now.along(p)).map_or(s, |(s, _)| s);
+        let (labels, cable) = (was.label_at.iter().map(|s| kept(*s)).collect(), was.length_at.map(kept));
+        (now.label_at, now.length_at) = (labels, cable);
+        if now != *was {
+            out.insert(r, now);
+        }
+    }
+    out
+}
+
 fn add(p: Pt, d: Pt) -> Pt {
     Pt::new(p.x + d.x, p.y + d.y)
 }
@@ -115,7 +142,7 @@ fn way(a: Pt, b: Pt) -> (i8, i8) {
 }
 
 /// `path` without points that are no corner.
-fn simple(path: &[Pt]) -> Vec<Pt> {
+pub(super) fn simple(path: &[Pt]) -> Vec<Pt> {
     let mut out: Vec<Pt> = Vec::with_capacity(path.len());
     for p in path {
         if out.last().is_some_and(|q| same(*q, *p)) {
@@ -132,12 +159,12 @@ fn simple(path: &[Pt]) -> Vec<Pt> {
     out
 }
 
-fn length(path: &[Pt]) -> f64 {
+pub(super) fn length(path: &[Pt]) -> f64 {
     path.windows(2).map(|w| w[0].dist(w[1])).sum()
 }
 
 /// How far along `path` its place nearest `at` is.
-fn along(path: &[Pt], at: Pt) -> f64 {
+pub(super) fn along(path: &[Pt], at: Pt) -> f64 {
     let (mut walked, mut best) = (0.0, (f64::INFINITY, 0.0));
     for w in path.windows(2) {
         let (q, d) = super::placing::on_segment(at, w[0], w[1]);

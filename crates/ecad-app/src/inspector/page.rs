@@ -254,8 +254,9 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, v: &PageView, writable: bool, full: 
         );
     }
     widgets::section(ui, &mut folded, full, "page.sheet", tr!("inspector.page.sheet"), tr!("inspector.page.from_page_type"), false, |ui| {
+        widgets::read(ui, tr!("page_types.page_kind"), crate::text::label(v.kind.title()), "ecad.page.sheet.kind");
         // The type with a small Edit… like the block rows: Settings ▸ Page types at it.
-        widgets::row(ui, tr!("cables.editor.type"), |ui| {
+        widgets::row(ui, tr!("page_types.page_type"), |ui| {
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 let b = ui
                     .add(ecad_widgets::prim::Button::new(tr!("inspector.page.edit")).small())

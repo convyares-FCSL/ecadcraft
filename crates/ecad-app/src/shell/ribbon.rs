@@ -731,10 +731,7 @@ pub fn group_name(g: &Group) -> String {
 /// The list a caption opens under `at`: the group's buttons, then its tool groups' tools.
 fn group_list(t: &mut App, ui: &mut egui::Ui, at: Rect, g: &Group, asks: &mut Vec<Ask>) {
     let s = ecad_widgets::SHELL;
-    let last = t.shell.state.last_export;
-    let more = |b: &Button| b.run.more().map_or(&[][..], |m| m.group(last).buttons);
-    let rows: Vec<(Button, Result<(), Greyed>, bool)> =
-        g.buttons.iter().flat_map(|b| std::iter::once(b).chain(more(b))).map(|b| (*b, enabled(t, b), lit(t, b))).collect();
+    let rows: Vec<(Button, Result<(), Greyed>, bool)> = g.buttons.iter().map(|b| (*b, enabled(t, b), lit(t, b))).collect();
     let tools: Vec<(&'static actions::Action, Result<(), Greyed>)> = g
         .tools
         .iter()

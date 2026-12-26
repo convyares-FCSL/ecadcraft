@@ -388,7 +388,7 @@ fn drawn_lines_are_made_a_symbol_from_the_library_ribbon() {
     assert_eq!(doc(&mut h).devices().len(), before + 1);
     look_at(&mut h, 105.0, 100.0);
     wheel_at(&mut h, 90.0, 100.0);
-    assert_eq!(offered(&h, "Make symbol"), ["Add connection point"]);
+    assert_eq!(offered(&h, "Make symbol"), ["Scoot", "Add connection point"]);
 }
 
 /// The buttons used now and then give way first: none of them is on the ribbon at a width that has folded the group before

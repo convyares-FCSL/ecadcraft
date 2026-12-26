@@ -3,6 +3,7 @@
 use crate::ProjectError;
 use crate::project::*;
 use ecad_electrical::ErrorKind;
+use ecad_model::objects::panel::{Face, FacePt};
 
 impl DocumentOwner for Project {
     fn refuse_start(&self, _s: &Session, uid: u64, start: Start<'_>) -> Option<String> {
@@ -60,7 +61,7 @@ impl DocumentOwner for Project {
             tags: &mut self.indexes.tag_high,
             ledger: &mut self.ledger,
             page,
-            grab: c.command == "grab",
+            grab: matches!(c.command, "grab" | "lineup"),
             before: Vec::new(),
             map: &view.map,
             last: &last,
@@ -308,6 +309,57 @@ impl DocumentOwner for Project {
         shapes.iter().copied().filter(follows).collect()
     }
 
+    /// A device's symbol or drawn box, with all that is drawn of it, stands where it was placed.
+    fn standing(&self, uid: u64, shapes: &[Handle]) -> Option<Vec<Standing>> {
+        let view = self.page_of(uid).and_then(|p| self.pages.get(&p))?;
+        let doc = self.ledger.document();
+        let mut symbols: BTreeSet<ecad_model::RepresentationId> = BTreeSet::new();
+        let mut out = Vec::new();
+        for h in shapes {
+            match view.map.get(*h) {
+                Some(Mapped::Item(i)) => match doc.representation_of_item(i) {
+                    Some((_, r)) if matches!(r.subject, Subject::Route(_)) => {}
+                    Some((id, _)) => drop(symbols.insert(id)),
+                    None => out.push(Standing { shapes: vec![*h], at: None }),
+                },
+                Some(Mapped::Marker(id, _)) => drop(symbols.insert(id)),
+                Some(Mapped::Image(_)) => out.push(Standing { shapes: vec![*h], at: None }),
+                _ => {}
+            }
+        }
+        out.extend(symbols.into_iter().filter_map(|id| {
+            let r = doc.representations().get(&id)?;
+            let items = r.items.iter().filter_map(|i| view.map.item(*i));
+            let points = r.connection_points.keys().filter_map(|t| view.map.marker(id, *t));
+            let at = r.items.iter().find_map(|i| match &doc.items().get(i)?.kind {
+                ecad_model::ItemKind::Symbol(s) => Some(ecad_canvas::geom::Vec2::new(s.placement.origin.x, s.placement.origin.y)),
+                ecad_model::ItemKind::Primitive(_) => None,
+            });
+            Some(Standing { shapes: items.chain(points).collect(), at })
+        }));
+        Some(out)
+    }
+
+    /// What is written and marked along wires and beside symbols.
+    fn marks_only(&self, uid: u64) -> Vec<Handle> {
+        let Some(view) = self.page_of(uid).and_then(|p| self.pages.get(&p)) else { return Vec::new() };
+        let marks = |h: &Handle| {
+            matches!(
+                view.map.get(*h),
+                Some(
+                    Mapped::Label(_)
+                        | Mapped::Tee(_)
+                        | Mapped::EndName(_)
+                        | Mapped::WireOrder(_)
+                        | Mapped::Tag(_)
+                        | Mapped::DeviceReference(_)
+                        | Mapped::Marker(..)
+                )
+            )
+        };
+        view.map.handles().filter(marks).collect()
+    }
+
     /// Connection point rings and wire-end marks over an open page.
     fn overlay(&self, _s: &Session, uid: u64) -> Vec<ecad_canvas::ext::Mark> {
         crate::pointer::marks::overlay_marks(self, uid)
@@ -323,6 +375,24 @@ impl DocumentOwner for Project {
             ecad_model::LengthUnit::Inch => "in",
         };
         ecad_canvas::ReadIn { unit, scale }
+    }
+
+    /// The panel tools take a typed point as millimetres on the plate, or on the door while the pointer is over it.
+    fn typed_from(&self, uid: u64, command: &str, prompt: &ecad_canvas::Prompt, cursor: ecad_canvas::geom::Vec2) -> Option<ecad_canvas::TypedFrom> {
+        // A dimension's ends are picked on the drawing, and only its line is placed on the plate.
+        let on_the_plate = match command {
+            "rail" | "trunking" | "cutout" | "placefootprint" | "panelmove" | "panelrotate" | "removefootprint" | "deletepanelitem" => true,
+            "dimension" => prompt.message == "Dimension line position",
+            _ => false,
+        };
+        let doc = self.ledger.document();
+        let page = self.page_of(uid).filter(|_| on_the_plate)?;
+        let ecad_model::PageKind::PanelLayout { enclosure, .. } = doc.pages().get(&page)?.kind else { return None };
+        let enclosure = doc.enclosures().get(&enclosure)?;
+        let layout = ecad_electrical::panel::layout::layout(doc, page, enclosure)?;
+        let face = layout.from_page(enclosure, crate::pointer::pick::pt(cursor)).map_or(Face::Plate, |(face, _)| face);
+        let zero = layout.to_page(face, FacePt::new(0.0, 0.0)).or_else(|| layout.to_page(Face::Door, FacePt::new(0.0, 0.0)))?;
+        Some(ecad_canvas::TypedFrom { zero: ecad_canvas::geom::Vec2::new(zero.x, zero.y), scale: 1.0 / layout.face(1.0) })
     }
 
     fn recover(&mut self, s: &mut Session) {

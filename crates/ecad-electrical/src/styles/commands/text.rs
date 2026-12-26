@@ -316,7 +316,9 @@ pub enum ShownAt {
     Device,
     /// A page (`None`: not known).
     Page(Option<PageId>),
-    /// A wire or the project.
+    /// A wire.
+    Wire,
+    /// A cable or the project.
     Elsewhere,
 }
 
@@ -344,6 +346,7 @@ pub fn showtext_echo(doc: &Document, at: ShownAt, changed: bool, kind: TextKind,
         ShownAt::Page(page) => {
             page.map_or_else(|| "on this page".to_string(), |p| format!("on page {}", crate::references::cables::page_number(doc, p)))
         }
+        ShownAt::Wire => "on this wire".to_string(),
         ShownAt::Elsewhere => "in the project".to_string(),
     };
     let mut line = format!("{subject} {done} {place}.");

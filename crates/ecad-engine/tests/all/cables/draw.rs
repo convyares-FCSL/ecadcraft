@@ -185,6 +185,7 @@ fn reference_end(h: &mut H, page: PageId, cable: CableId, at: Pt, n: u128) -> (I
                 role: ecad_model::Role::Reference,
                 items: vec![item],
                 connection_points: Default::default(),
+                locked: false,
             },
         },
     ];
@@ -688,6 +689,7 @@ fn hostile_geometry_never_panics() {
                 role: ecad_model::Role::Reference,
                 items: vec![item],
                 connection_points: Default::default(),
+                locked: false,
             },
         );
     });
@@ -1016,6 +1018,7 @@ fn reference_end_cores(h: &mut H, page: PageId, cable: CableId, at: Pt, n: u128)
                 role: ecad_model::Role::Reference,
                 items: vec![item],
                 connection_points: Default::default(),
+                locked: false,
             },
         },
     ];

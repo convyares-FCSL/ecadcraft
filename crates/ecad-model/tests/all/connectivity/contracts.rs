@@ -99,6 +99,7 @@ impl P {
                     polarity: None,
                     protective_earth: false,
                     not_used: false,
+                    heading: None,
                     role: None,
                 },
             });
@@ -121,6 +122,7 @@ impl P {
             polarity: None,
             protective_earth: false,
             not_used: false,
+            heading: None,
             role: None,
         };
         self.commit(vec![Op::CreateAid { id: a, aid }, Op::AddConnectionPoint { id: t, connection_point }]);

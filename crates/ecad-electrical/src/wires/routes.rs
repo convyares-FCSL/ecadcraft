@@ -80,6 +80,7 @@ pub fn add_route(ids: &mut IdAllocator, page: PageId, style: Style, points: Vec<
                 role: ecad_model::Role::Route,
                 items: vec![i],
                 connection_points: BTreeMap::new(),
+                locked: false,
             },
         },
     ];

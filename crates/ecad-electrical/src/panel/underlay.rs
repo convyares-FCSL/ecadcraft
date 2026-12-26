@@ -46,7 +46,7 @@ pub const MAX_SHAPES: usize = 200_000;
 /// No such page; a generated or panel layout page; a page that has one.
 pub fn check_page(doc: &Document, page: PageId) -> Result<(), CmdError> {
     let p = doc.pages().get(&page).ok_or(CmdError::NotFound(ecad_model::Noun::Page))?;
-    if !p.kind.is_schematic() || crate::pages::generated::kind_of(doc, page).is_some() {
+    if !p.kind.is_drawn() || crate::pages::generated::kind_of(doc, page).is_some() {
         return Err(CmdError::refused("A drawing from 3D goes on a drawn page of its own, not a generated or panel layout page."));
     }
     if doc.underlay_on(page).is_some() {

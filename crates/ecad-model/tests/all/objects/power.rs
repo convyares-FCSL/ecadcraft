@@ -162,6 +162,7 @@ fn a_connection_points_role_conflict_shows_the_roles() {
         polarity: None,
         protective_earth: false,
         not_used: false,
+        heading: None,
         role: None,
     };
     let base = vec![Op::CreateDevice { id: d, device: Device::default() }, Op::AddConnectionPoint { id: p, connection_point: cp.clone() }];

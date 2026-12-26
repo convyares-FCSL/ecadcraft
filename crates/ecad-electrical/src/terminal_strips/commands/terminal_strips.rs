@@ -209,6 +209,7 @@ pub fn level_symbol(
                 polarity: td.polarity,
                 protective_earth: crate::symbols::seeds_pe(d, &td.key),
                 not_used: false,
+                heading: None,
                 role: None,
             },
         });
@@ -227,6 +228,7 @@ pub fn level_symbol(
             role: ecad_model::Role::Part(starter.part_role()),
             items: vec![item],
             connection_points: cps,
+            locked: false,
         },
     });
     Ok(out)

@@ -93,7 +93,7 @@ nothing:
 
 | Command | Answers |
 | --- | --- |
-| `project {}` | the title and drawing number, the pages in book order (ID, number, title, kind: `schematic` or what ECAD draws on it in `newpage`'s `generated` words, the strip of a one-strip terminal plan, the report of a report page, folder), the folders, how many devices, wires, cables and nets (with a wire) there are, and the head transaction |
+| `project {}` | the title and drawing number, the pages in book order (ID, number, title, kind: `drawn`, `panel` or what ECAD draws on it in `newpage`'s `generated` words, the strip of a one-strip terminal plan, the report of a report page, folder), the folders, how many devices, wires, cables and nets (with a wire) there are, and the head transaction |
 | `devices {tag?}` | the devices, each with its properties, its symbols and the pages they are on, and its connection points (`connection_points`: ID and label) |
 | `nets {page?, number?, wire?, connection_point?, all?, limit?, after?}`, `net {…}` | the nets as the app, wire numbers and checks see them (joined by wire ends, definition bridges, jumper bars and continuations of one name): wires, connection points with their labels, continuation names, number, potential, wire type, pages |
 | `references {…}` | the cross references between a device's symbols |
@@ -150,7 +150,8 @@ serves headless and live, so the same project state gives the same reply text in
   (`Refused: <COMMAND> is not available to agents. …`). The canvas commands offered:
   - read: `entities`, `texts`, `shapes`, `usage`, `loops`, `drawing.inspect`, `getvar`, `document.switch`;
   - write: `line`, `pline`, `circle`, `arc`, `rectang`, `text`, `textedit`, `revcloud`, `move`, `grab`, `copy`, `rotate`,
-    `mirror`, `scale`, `stretch`, `erase`, `oops`, `explode`, `join`, `trim`, `extend`, `array`, `u`, `undo`,
+    `mirror`, `scale`, `stretch`, `erase`, `oops`, `explode`, `join`, `trim`, `extend`, `lineup`,
+    `array`, `u`, `undo`,
     `redo`, `mredo`.
   A test fails when the canvas gets a command nobody has classified (offered, never, or not offered).
 - **Never** (`NEVER_COMMANDS`): closing, and saving the drawing itself (an agent uses `save`); `agentaccess` (an agent never

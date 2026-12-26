@@ -16,8 +16,8 @@ pub mod own;
 pub mod view;
 
 pub use own::session::{
-    Accept, CommandSpec, DocState, Drag, EngineError, Input, Interactive, Measured, Prompt, ReadIn, Result, Says, Session, Settings, Step, View,
-    command_specs, find_command,
+    Accept, CommandSpec, DocState, Drag, EngineError, Input, Interactive, Measured, Prompt, ReadIn, Result, Says, Session, Settings, Step, TypedFrom,
+    View, command_specs, find_command,
 };
 pub use own::{doc, geom, grips, pick, pictures, render, session, snap, text};
 
@@ -29,5 +29,5 @@ pub mod cmd {
 
 /// What an owner of drawings, such as a project, answers and is told.
 pub mod ext {
-    pub use crate::own::session::{Commit, DocumentOwner, Mark, MarkShape, OwnerRef, Provenance, Source, Start, Verdict};
+    pub use crate::own::session::{Commit, DocumentOwner, Mark, MarkShape, OwnerRef, Provenance, Source, Standing, Start, Verdict};
 }

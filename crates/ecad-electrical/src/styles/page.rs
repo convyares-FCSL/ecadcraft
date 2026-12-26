@@ -192,7 +192,7 @@ pub fn type_of(doc: &Document, page: PageId) -> StyleRef {
 
 /// The type a page of generated kind `kind` (or a drawn page, `None`) has with no `page.type`.
 pub fn derived(kind: Option<GenKind>) -> StyleRef {
-    let kind = kind.map_or(ecad_model::PageKind::Schematic, ecad_model::PageKind::generated);
+    let kind = kind.map_or(ecad_model::PageKind::Drawn, ecad_model::PageKind::generated);
     StyleRef::Builtin(msheet::derived_page_type(kind).to_string())
 }
 

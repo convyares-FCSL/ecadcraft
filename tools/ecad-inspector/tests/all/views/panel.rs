@@ -143,6 +143,7 @@ fn panel_records_are_shown_raw_and_readable() {
                         role: Role::Footprint,
                         items: Vec::new(),
                         connection_points: Default::default(),
+                        locked: false,
                     },
                 },
             ],

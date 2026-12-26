@@ -266,7 +266,17 @@ fn slash(cable: CableId, page: PageId, item: ItemId, cores: BTreeSet<ecad_model:
 }
 
 fn drawn(subject: Subject, page: PageId, role: ecad_model::Role, items: Vec<ItemId>) -> Representation {
-    Representation { texts: Default::default(), description: None, subject, page, form: Form::Drawn, role, items, connection_points: BTreeMap::new() }
+    Representation {
+        texts: Default::default(),
+        description: None,
+        subject,
+        page,
+        form: Form::Drawn,
+        role,
+        items,
+        connection_points: BTreeMap::new(),
+        locked: false,
+    }
 }
 
 /// The ops of one route as `wire` records it: a route on `page` through
@@ -425,6 +435,7 @@ pub fn generate(tier: Tier, variant: Variant) -> Result<Generated, String> {
                         polarity: td.polarity,
                         protective_earth: false,
                         not_used: false,
+                        heading: None,
                         role: None,
                     },
                 });
@@ -445,6 +456,7 @@ pub fn generate(tier: Tier, variant: Variant) -> Result<Generated, String> {
                     role: ecad_model::Role::Part(ecad_model::PartRole::Head),
                     items: vec![item],
                     connection_points: BTreeMap::new(),
+                    locked: false,
                 },
             });
             b.step("Place symbol", ops, "Move", vec![moved(item, symbol, 10.0)])?;

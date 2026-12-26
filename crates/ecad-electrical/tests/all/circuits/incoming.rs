@@ -29,6 +29,7 @@ impl Board {
                 polarity: None,
                 protective_earth: false,
                 not_used: false,
+                heading: None,
                 role,
             };
             self.doc.edit_parts(|p| {

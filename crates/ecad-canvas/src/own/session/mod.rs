@@ -30,9 +30,10 @@ pub use command::{
     set_extension_commands,
 };
 pub use owner::{
-    ClipboardCopy, Commit, DocumentOwner, Extensions, MAX_MARK_SIZE, MAX_MARKS, Mark, MarkShape, OwnerRef, Provenance, Source, Start, Verdict,
+    ClipboardCopy, Commit, DocumentOwner, Extensions, MAX_MARK_SIZE, MAX_MARKS, Mark, MarkShape, OwnerRef, Provenance, Source, Standing, Start,
+    Verdict,
 };
-pub use prompt::{Accept, Drag, Input, Interactive, Measured, Prompt, ReadIn, Says, Step};
+pub use prompt::{Accept, Drag, Input, Interactive, Measured, Prompt, ReadIn, Says, Sized, Step, TypedFrom};
 pub use run::Running;
 pub use select::{Area, PendingWindow, SelectKind, SelectMode};
 pub use settings::Settings;

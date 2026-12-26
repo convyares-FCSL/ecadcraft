@@ -157,7 +157,16 @@ type Params = fn(&mut Client, &Fx) -> Value;
 
 /// Wires, nets and cables.
 const WIRES_AND_CABLES: &[(&str, Params)] = &[
+    ("matchproperties", |c, f| {
+        c.exec("setprop", json!({"wire": f.conductor, "key": "size", "value": "2.5"}));
+        let other = s(&c.wire_pp(json!({"points": [[200, 30], [260, 30]]})), "wire");
+        json!({"wire": f.conductor, "wires": [other]})
+    }),
     ("busbar", |_, f| json!({"wires": [f.conductor]})),
+    ("scoot", |c, f| {
+        c.exec("connectpoints", json!({"from": f.coil_points[1], "to": f.strip_points[0]}));
+        json!({"representations": [f.coil_rep], "by": 5})
+    }),
     ("cablecontinue", |c, f| {
         c.exec("cablereference", json!({"cable": f.cable, "at": [330, 65]}));
         c.exec("newpage", json!({"title": "Field"}));
@@ -234,6 +243,7 @@ const DEVICES: &[(&str, Params)] = &[
         let again = c.exec("place", json!({"symbol": "no", "at": [200, 250], "device": f.coil}));
         json!({"symbols": [f.coil_rep, again["representation"]]})
     }),
+    ("locksymbols", |_, f| json!({"symbols": [f.coil_rep], "locked": true})),
     ("mainsymbol", |c, f| {
         let again = c.exec("place", json!({"symbol": "coil", "at": [200, 250], "device": f.coil}));
         json!({"representation": again["representation"]})
@@ -251,6 +261,7 @@ const DEVICES: &[(&str, Params)] = &[
         json!({"from": {"device": f.coil, "port": "X1 P1"}, "to": {"device": f.coil, "port": "X1 P2"}})
     }),
     ("pointrole", |_, f| json!({"device": f.coil, "point": "A1", "role": "supply"})),
+    ("pointheading", |_, f| json!({"device": f.coil, "points": ["A1", "A2"], "heading": "Supply"})),
     ("pointnotused", |_, f| json!({"device": f.coil, "point": "A1"})),
     // Fed from below: the other way round from how the breaker is made.
     ("poles", |c, _| {

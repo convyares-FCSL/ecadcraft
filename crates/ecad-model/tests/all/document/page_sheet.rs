@@ -59,7 +59,7 @@ fn a_page_takes_its_types_sheet_between_its_own_and_the_projects() {
 #[test]
 fn a_pages_type_comes_from_its_property_its_kind_or_schematic() {
     use ecad_model::{GenKind, PageKind, Word};
-    assert_eq!(derived_page_type(PageKind::Schematic), "schematic");
+    assert_eq!(derived_page_type(PageKind::Drawn), "schematic");
     for k in ["cover", "revisions", "contents"] {
         assert_eq!(derived_page_type(PageKind::generated(GenKind::parse(k).unwrap())), "front", "{k}");
     }

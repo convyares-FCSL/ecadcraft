@@ -223,6 +223,7 @@ pub fn plan_place(
                     role: ecad_model::Role::Part(s.part_role()),
                     items: vec![item],
                     connection_points: shown,
+                    locked: false,
                 },
             });
             // Free line ends lying on its new points land on them; on a terminal's sides, those at its centre too.
@@ -312,6 +313,7 @@ pub fn plan_place(
                         polarity: terminal.map_or(td.polarity, ecad_model::objects::slot_terminals::TerminalRole::polarity),
                         protective_earth: crate::symbols::seeds_pe(def, &td.key),
                         not_used: false,
+                        heading: None,
                         role: crate::symbols::starts_on(device_type, def, td, label),
                     },
                 });
@@ -330,6 +332,7 @@ pub fn plan_place(
                     role: ecad_model::Role::Part(if additional { ecad_model::PartRole::Additional } else { s.part_role() }),
                     items: vec![item],
                     connection_points: cps.clone(),
+                    locked: false,
                 },
             });
             // A PLC slot's body is its symbol (a slot a channel cell made had the
@@ -459,6 +462,7 @@ fn new_device_ops(
                 polarity: td.polarity,
                 protective_earth: crate::symbols::seeds_pe(def, &td.key),
                 not_used: false,
+                heading: None,
                 role: crate::symbols::starts_on(
                     Some(&device_type),
                     def,

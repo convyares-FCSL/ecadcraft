@@ -16,6 +16,7 @@ use crate::pages::project_panel::{doc, head};
 use crate::shell::on_the_demo::{H, demo};
 
 const POINTS: &str = "ecad.inspector.points";
+const HEADINGS: &str = "ecad.inspector.points.heading";
 
 /// The device tagged `tag` selected by the symbol that shows its point `label`, with the Symbol card's Connection points open.
 fn points_of(h: &mut H, tag: &str, label: &str) -> DeviceId {
@@ -157,4 +158,84 @@ fn has_polarity_is_switched_in_properties() {
         assert_eq!((doc(&mut h).devices().get(&c).unwrap().has_polarity, on(&h)), (own, shows));
     }
     assert_eq!(head(&mut h), before + 2, "one step each");
+}
+
+/// A heading is given over the points from one to another, changed in its row, and emptied to take it off.
+#[test]
+fn a_heading_is_put_over_a_group_of_points() {
+    let (_tmp, mut h, _) = demo("point-heading");
+    let c = points_of(&mut h, "-G01", "+");
+    let over =
+        |h: &mut H| -> Vec<String> { doc(h).connection_points_of(c).filter_map(|(_, x)| x.heading.as_ref().map(ToString::to_string)).collect() };
+    let words = |h: &mut H, id: &str, text: &str| {
+        h.get_by_id(id).focus();
+        h.run_steps(1);
+        h.key_press_modifiers(Modifiers::COMMAND, Key::A);
+        if text.is_empty() {
+            h.key_press(Key::Backspace)
+        } else {
+            h.get_by_id(id).type_text(text)
+        }
+        h.run_steps(1);
+        h.key_press(Key::Enter);
+        h.run_steps(4);
+    };
+    let all = h.state().settings.inspector.device.as_ref().unwrap().points.clone();
+    assert!(all.len() > 1);
+    words(&mut h, &format!("{HEADINGS}.new"), "Encoder");
+    h.get_by_id(&format!("{HEADINGS}.add")).click();
+    h.run_steps(4);
+    assert_eq!(over(&mut h), vec!["Encoder"; all.len()], "from the first point to the last at first");
+    let row = format!("{HEADINGS}.{}", all[0].name);
+    assert_eq!(shown(&h, &row), "Encoder");
+    words(&mut h, &row, "Brake");
+    assert_eq!(over(&mut h), vec!["Brake"; all.len()]);
+    words(&mut h, &row, "");
+    assert!(over(&mut h).is_empty());
+    assert!(h.query_by_id(&row).is_none());
+}
+
+/// A box with a heading over five of its points, on the page and in its card, for a person to look at (written only when
+/// `ECAD_TESTER_SHOTS` names a folder).
+#[test]
+fn a_picture_of_a_heading_over_points() {
+    let Some(out) = crate::pages::project_panel::shots() else { return };
+    let deltas: crate::canvas::mouse::Deltas = std::sync::Arc::default();
+    let (_t, mut h) = crate::plc::counts_on_the_demo::demo(deltas.clone());
+    let run = |h: &mut H, command: &str, params: serde_json::Value| {
+        let v = h.state_mut().cad.run(command, params).unwrap_or_else(|e| panic!("{command}: {e}"));
+        h.run_steps(3);
+        v
+    };
+    let page = run(&mut h, "newpage", json!({"title": "Drive"}));
+    h.state_mut().show_page(ecad_model::PageId::parse(page["page"].as_str().unwrap()).unwrap()).unwrap();
+    h.run_steps(3);
+    let points: Vec<_> = (0..9)
+        .map(|i| json!({"key": format!("{}", i + 1), "label": format!("{}", i + 1), "at": [-20 + 5 * i, -20]}))
+        .chain([json!({"key": "L", "label": "L", "at": [-30, 5]}), json!({"key": "N", "label": "N", "at": [-30, 0]})])
+        .collect();
+    let body = json!([{"kind": "polyline", "vertices": [[-25, -15], [25, -15], [25, 15], [-25, 15]], "closed": true}]);
+    let mut graphics = body.as_array().unwrap().clone();
+    graphics.extend((0..9).map(|i| json!({"kind": "line", "a": [-20 + 5 * i, -20], "b": [-20 + 5 * i, -15]})));
+    graphics.extend([5, 0].map(|y| json!({"kind": "line", "a": [-30, y], "b": [-25, y]})));
+    run(
+        &mut h,
+        "symbolnew",
+        json!({"name": "Drive", "key": "drive1", "defaults": {"prefix": "U"}, "slots": [{"text": "tag", "at": [-27, 12], "h": "right", "v": "middle"}], "graphics": graphics, "points": points}),
+    );
+    let c = run(&mut h, "place", json!({"symbol": "drive1", "at": [100, 100]}))["device"].clone();
+    for (over, heading) in [(vec!["1", "2", "3", "4", "5"], "Encoder"), (vec!["6", "7", "8", "9"], "Motor"), (vec!["L", "N"], "Supply")] {
+        run(&mut h, "pointheading", json!({"device": c, "points": over, "heading": heading}));
+    }
+    run(&mut h, "setprop", json!({"device": c, "key": "tag", "value": "-U77"}));
+    points_of(&mut h, "-U77", "1");
+    run(&mut h, "zoom", json!({"mode": "window", "p1": [50, 70], "p2": [150, 125]}));
+    h.run_steps(20);
+    let _ = crate::canvas::mouse::shot(&h, &deltas, &out.join("pin-headings.png"));
+    for id in ["placement", "texts", "connections"] {
+        h.state_mut().settings.inspector.folded.set_folded(id, false, true);
+    }
+    h.state_mut().settings.inspector.folded.set_folded("points", true, false);
+    h.run_steps(8);
+    let _ = crate::canvas::mouse::shot(&h, &deltas, &out.join("pin-headings-card.png"));
 }

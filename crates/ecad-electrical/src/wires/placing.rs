@@ -54,6 +54,7 @@ pub fn plan_tagless(
                 polarity: None,
                 protective_earth: false,
                 not_used: false,
+                heading: None,
                 role: None,
             },
         });
@@ -70,6 +71,7 @@ pub fn plan_tagless(
             role: ecad_model::Role::Part(s.part_role()),
             items: vec![item],
             connection_points: BTreeMap::new(),
+            locked: false,
         },
     });
     let tip_local = arrow_tip_local(doc, symbol)?;

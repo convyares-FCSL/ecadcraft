@@ -17,11 +17,11 @@ use crate::pages::project_panel::{Deltas, head, take};
 
 type H = Harness<'static, App>;
 
-fn run(h: &mut H, cmd: &str, params: Value) -> Value {
+pub(super) fn run(h: &mut H, cmd: &str, params: Value) -> Value {
     h.state_mut().cad.run(cmd, params).unwrap_or_else(|e| panic!("{cmd}: {e}"))
 }
 
-fn at(h: &H, x: f64, y: f64) -> eframe::egui::Pos2 {
+pub(super) fn at(h: &H, x: f64, y: f64) -> eframe::egui::Pos2 {
     h.state().cad.canvas.xf.expect("a page is shown").to_screen(Vec2::new(x, y))
 }
 
@@ -93,20 +93,26 @@ fn distances_and_areas_are_read_beside_the_pointer_and_in_the_bottom_bar() {
     assert_eq!(head(&mut h), before, "nothing is recorded");
 }
 
-/// On a panel layout at 1:10 a length is the plate's own, not the paper's: by hand and by the command.
-#[test]
-fn a_panel_layout_is_measured_at_true_size() {
-    let deltas = Deltas::default();
-    let (_tmp, mut h) = crate::wires::volt_drop::demo(deltas.clone());
-    let d = crate::pages::project_panel::doc(&mut h);
+/// The demo's panel layout in view, drawn at 1:10.
+pub(super) fn panel_layout_at_1_to_10(h: &mut H) -> (PageId, ecad_model::EnclosureId) {
+    let d = crate::pages::project_panel::doc(h);
     let (page, enclosure) = d
         .pages()
         .iter()
         .find_map(|(id, p)| if let ecad_model::PageKind::PanelLayout { enclosure, .. } = p.kind { Some((*id, enclosure)) } else { None })
         .expect("the demo has a panel layout");
-    run(&mut h, "pageprops", json!({"page": page.hex(), "scale": "1:10"}));
+    run(h, "pageprops", json!({"page": page.hex(), "scale": "1:10"}));
     h.state_mut().show_page(page).unwrap();
     h.run_steps(4);
+    (page, enclosure)
+}
+
+/// On a panel layout at 1:10 a length is the plate's own, not the paper's: by hand and by the command.
+#[test]
+fn a_panel_layout_is_measured_at_true_size() {
+    let deltas = Deltas::default();
+    let (_tmp, mut h) = crate::wires::volt_drop::demo(deltas.clone());
+    let (page, enclosure) = panel_layout_at_1_to_10(&mut h);
 
     // The plate from corner to corner reads as its size in the project.
     let d = crate::pages::project_panel::doc(&mut h);

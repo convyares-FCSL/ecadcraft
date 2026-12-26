@@ -90,7 +90,7 @@ impl crate::shell::app::App {
             let doc = p.ledger.document();
             let plan = cables::planned(doc, cable, Side::From, Aspect::Location)?;
             doc.page_order().iter().copied().find(|pg| {
-                let Some(x) = doc.pages().get(pg).filter(|x| matches!(x.kind, ecad_model::PageKind::Schematic)) else { return false };
+                let Some(x) = doc.pages().get(pg).filter(|x| matches!(x.kind, ecad_model::PageKind::Drawn)) else { return false };
                 if ecad_electrical::styles::page::type_of(doc, *pg) == ecad_model::StyleRef::Builtin(ecad_electrical::styles::page::REPORT.into()) {
                     return false;
                 }

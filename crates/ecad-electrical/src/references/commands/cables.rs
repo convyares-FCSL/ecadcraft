@@ -44,6 +44,7 @@ fn reference_ops(ids: &mut IdAllocator, page: PageId, style: Style, cable: Cable
                 role: ecad_model::Role::Reference,
                 items: vec![item],
                 connection_points: BTreeMap::new(),
+                locked: false,
             },
         },
     ];

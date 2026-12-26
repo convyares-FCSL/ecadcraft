@@ -53,6 +53,7 @@ pub(crate) const CANVAS_COMMANDS: &[(&str, Offered, fn() -> Value)] = &[
     ("trim", Offered::Write, schema::<replies::Trimmed>),
     ("extend", Offered::Write, schema::<replies::Extended>),
     ("array", Offered::Write, schema::<replies::Created>),
+    ("lineup", Offered::Write, schema::<replies::Moved>),
     // Undo and redo, one step per call.
     ("u", Offered::Write, schema::<replies::Undone>),
     ("undo", Offered::Write, schema::<replies::Undone>),
@@ -106,6 +107,7 @@ mod tests {
         "fillet",
         "find",
         "lengthen",
+        // `matchproperties` does this for wires, shapes and texts.
         "matchprop",
         "offset",
         "pedit",

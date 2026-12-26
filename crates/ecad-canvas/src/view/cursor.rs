@@ -84,8 +84,8 @@ pub(super) fn degrees(angle: f64) -> String {
 }
 
 /// Draws the points taken for tracking and the dotted paths the cursor is on, and says what they are ("Endpoint: 5 < 90°").
-/// `far` is how far a path is drawn each way, on the page.
-pub(super) fn draw_tracking(p: &egui::Painter, xf: &Xf, taken: &[Taken], track: Option<&Track>, far: f64) -> Option<String> {
+/// `far` is how far a path is drawn each way, on the page; lengths are said `scale` times what they are there.
+pub(super) fn draw_tracking(p: &egui::Painter, xf: &Xf, taken: &[Taken], track: Option<&Track>, (far, scale): (f64, f64)) -> Option<String> {
     let t = Tokens::get();
     let st = Stroke::new(1.0, t.snap);
     for a in taken {
@@ -114,7 +114,7 @@ pub(super) fn draw_tracking(p: &egui::Painter, xf: &Xf, taken: &[Taken], track: 
             }
         };
         p.extend(Shape::dotted_line(&pts, t.snap, 6.0, 1.0));
-        let (length, angle) = (distance(path.from.dist(track.point)), whole_degrees(path.from, track.point).to_string());
+        let (length, angle) = (distance(path.from.dist(track.point) * scale), whole_degrees(path.from, track.point).to_string());
         words.push(i18n::fill("{name}: {distance} < {angle}°", &[("name", i18n::t(path.name)), ("distance", &length), ("angle", &angle)]));
     }
     words.extend(track.crossing.map(|c| i18n::t(c).to_string()));

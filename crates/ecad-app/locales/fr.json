@@ -1035,7 +1035,6 @@
   "inspector.layout_tab.as_drawn": "Comme dessiné",
   "inspector.layout_tab.at_pins": "Aux broches",
   "inspector.layout_tab.below": "Dessous",
-  "inspector.layout_tab.can_be_moved_and_joined": "peut être déplacé et joint",
   "inspector.layout_tab.contact_table": "Tableau des contacts",
   "inspector.layout_tab.drawn_in_the_symbol_s_own": "Dessiné avec le trait et la couleur propres au symbole. Rien n'est défini ici.",
   "inspector.layout_tab.every_symbol_of_tag": "Chaque symbole de {tag}",

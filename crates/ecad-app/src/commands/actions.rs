@@ -83,10 +83,12 @@ pub enum ToolGroup {
     CutOut,
     /// A dimension between two anchors.
     Dimension,
+    /// The edit tools of the ribbon's Modify list; on no strip.
+    Modify,
 }
 
 impl ToolGroup {
-    pub const ALL: [ToolGroup; 14] = [
+    pub const ALL: [ToolGroup; 15] = [
         ToolGroup::Select,
         ToolGroup::Draw,
         ToolGroup::Text,
@@ -101,6 +103,7 @@ impl ToolGroup {
         ToolGroup::Trunking,
         ToolGroup::CutOut,
         ToolGroup::Dimension,
+        ToolGroup::Modify,
     ];
 
     /// Whether it is on the strip of a panel layout page (`panel`) or of any other page: Select, Draw and
@@ -110,6 +113,7 @@ impl ToolGroup {
             ToolGroup::Select | ToolGroup::Draw | ToolGroup::Text => true,
             ToolGroup::PanelDevice | ToolGroup::Rail | ToolGroup::Trunking | ToolGroup::CutOut | ToolGroup::Dimension => panel,
             ToolGroup::Device | ToolGroup::TerminalBlock | ToolGroup::Plc | ToolGroup::Wire | ToolGroup::Cable | ToolGroup::Location => !panel,
+            ToolGroup::Modify => false,
         }
     }
 
@@ -131,7 +135,8 @@ impl ToolGroup {
             | ToolGroup::Rail
             | ToolGroup::Trunking
             | ToolGroup::CutOut
-            | ToolGroup::Dimension => None,
+            | ToolGroup::Dimension
+            | ToolGroup::Modify => None,
         }
     }
 
@@ -152,6 +157,7 @@ impl ToolGroup {
             ToolGroup::Trunking => "Trunking",
             ToolGroup::CutOut => "Cut-out",
             ToolGroup::Dimension => "Dimension",
+            ToolGroup::Modify => "Modify",
         }
     }
 
@@ -172,6 +178,7 @@ impl ToolGroup {
             ToolGroup::Trunking => Icon::Rectangle,
             ToolGroup::CutOut => Icon::Circle,
             ToolGroup::Dimension => Icon::Polyline,
+            ToolGroup::Modify => Icon::Edit,
         }
     }
 
@@ -196,7 +203,8 @@ impl ToolGroup {
             | ToolGroup::Rail
             | ToolGroup::Trunking
             | ToolGroup::CutOut
-            | ToolGroup::Dimension => None,
+            | ToolGroup::Dimension
+            | ToolGroup::Modify => None,
         }
     }
 
@@ -391,6 +399,8 @@ pub enum Params {
     Selected,
     /// [`Params::Selected`], and tell the command this word at once, so it asks for nothing more.
     SelectedWith(&'static str),
+    /// [`Params::Selected`]; the slot's list beside it offers something else to do with the object ([`Choices::Lock`]).
+    SelectedOrChoose(Choices),
     /// Run the JSON form now with the object's id: one transaction.
     Id(IdOf),
     /// Run the JSON form now with the object's id, as [`Params::Id`] does; the slot's list beside it offers what the id
@@ -418,6 +428,8 @@ pub enum Choices {
     ArrowHeads,
     /// How a cable is drawn: traditional, fan, or as text (`cableview {cable, view}`).
     CableViews,
+    /// Lock the symbol in place, or unlock it (`locksymbols {symbols, locked}`).
+    Lock,
     /// The project's cables, each with its type and spare cores (`cableadd {wires, cable}`).
     Cables,
 }
@@ -822,7 +834,7 @@ pub const ACTIONS: &[Action] = &[
     Action {
         id: "edit.rotate",
         command: "rotate",
-        params: Params::Selected,
+        params: Params::SelectedOrChoose(Choices::Lock),
         label: "Rotate",
         icon: Icon::Rotate,
         group: None,
@@ -851,12 +863,12 @@ pub const ACTIONS: &[Action] = &[
         id: "edit.mirror_y",
         command: "mirror",
         params: Params::SelectedWith("top_bottom"),
-        label: "Mirror top to bottom",
+        label: "Mirror Y",
         icon: Icon::Mirror,
-        group: None,
+        group: Some((ToolGroup::Modify, 0)),
         wheel: &[],
         key: None,
-        search: &["flip", "upside down", "mirror y"],
+        search: &["flip", "upside down", "top to bottom"],
         searchable: true,
         enabled: write,
     },
@@ -866,7 +878,7 @@ pub const ACTIONS: &[Action] = &[
         params: Params::Selected,
         label: "Mirror in a line",
         icon: Icon::Mirror,
-        group: None,
+        group: Some((ToolGroup::Modify, 1)),
         wheel: &[],
         key: None,
         search: &["flip", "axis"],
@@ -896,6 +908,98 @@ pub const ACTIONS: &[Action] = &[
         wheel: &[(K::Mixed, S::Top)],
         key: None,
         search: &[],
+        searchable: true,
+        enabled: write,
+    },
+    Action {
+        id: "edit.scoot",
+        command: "scoot",
+        params: Params::Selected,
+        label: "Scoot",
+        icon: Icon::ChevronsRight,
+        group: None,
+        wheel: &[(K::TerminalBlock, S::Left), (K::Aid, S::Left)],
+        key: None,
+        search: &["slide", "along the wire", "nudge", "shift"],
+        searchable: true,
+        enabled: write,
+    },
+    // ---- The edit tools in the ribbon's Modify list.
+    Action {
+        id: "edit.trim",
+        command: "trim",
+        params: Params::Start,
+        label: "Trim",
+        icon: Icon::Disconnect,
+        group: Some((ToolGroup::Modify, 2)),
+        wheel: &[],
+        key: None,
+        search: &["cut", "shorten"],
+        searchable: true,
+        enabled: write,
+    },
+    Action {
+        id: "edit.extend",
+        command: "extend",
+        params: Params::Start,
+        label: "Extend",
+        icon: Icon::Line,
+        group: Some((ToolGroup::Modify, 3)),
+        wheel: &[],
+        key: None,
+        search: &["lengthen", "to a line"],
+        searchable: true,
+        enabled: write,
+    },
+    Action {
+        id: "edit.align_row",
+        command: "lineup",
+        params: Params::SelectedWith("Row"),
+        label: "Align in a row",
+        icon: Icon::TerminalBlock,
+        group: Some((ToolGroup::Modify, 4)),
+        wheel: &[],
+        key: None,
+        search: &["line up", "same height", "horizontal"],
+        searchable: true,
+        enabled: write,
+    },
+    Action {
+        id: "edit.align_column",
+        command: "lineup",
+        params: Params::SelectedWith("Column"),
+        label: "Align in a column",
+        icon: Icon::TerminalBlockPin,
+        group: Some((ToolGroup::Modify, 5)),
+        wheel: &[],
+        key: None,
+        search: &["line up", "vertical"],
+        searchable: true,
+        enabled: write,
+    },
+    Action {
+        id: "edit.array",
+        command: "array",
+        params: Params::Selected,
+        label: "Array",
+        icon: Icon::DeviceGrid,
+        group: Some((ToolGroup::Modify, 6)),
+        wheel: &[],
+        key: None,
+        search: &["copies", "rows and columns", "pattern", "circle"],
+        searchable: true,
+        enabled: write,
+    },
+    Action {
+        id: "edit.match",
+        command: "matchproperties",
+        params: Params::Selected,
+        label: "Match properties",
+        icon: Icon::Properties,
+        group: Some((ToolGroup::Modify, 7)),
+        wheel: &[],
+        key: None,
+        search: &["copy colour", "copy size", "copy style", "matchprop"],
         searchable: true,
         enabled: write,
     },
@@ -1399,6 +1503,8 @@ pub const PROGRAMMATIC_ONLY: &[(&str, &str)] = &[
         "strippart",
         "the Device panel's strip part rows and a terminal's Properties run it on a strip, Settings \u{25b8} Terminals and connectors on the project",
     ),
+    ("locksymbols", "the Symbol panel's Lock, and the list beside Rotate on a symbol's wheel"),
+    ("pointheading", "the Symbol panel's Connection points, Headings"),
     ("contactdescription", "the Symbol panel's Description field sets it"),
     ("linkdevices", "the Device panel's Linked devices, Link to"),
     ("unlinkdevices", "the Device panel's Linked devices, the cross on a row"),
@@ -1576,11 +1682,17 @@ pub fn wheel(kind: ObjectKind) -> [Option<&'static Action>; 8] {
 
 /// What the list beside a slot offers, by the id of the slot's action: other things done to the same object. A click on the
 /// slot runs its own action; the list opens when the pointer rests on it. A row that does not apply to the object is left out.
-pub const ALSO: &[(&str, &[&str])] = &[("wire.fixnumber", &["wire.copynumberhere"]), ("symbol.edit", ON_SYMBOL), ("symbol.make", ON_DRAWN)];
+pub const ALSO: &[(&str, &[&str])] = &[
+    ("wire.fixnumber", &["wire.copynumberhere"]),
+    ("cable.reference", &["edit.scoot"]),
+    ("edit.move", &["edit.scoot"]),
+    ("symbol.edit", ON_SYMBOL),
+    ("symbol.make", ON_DRAWN),
+];
 
-const ON_SYMBOL: &[&str] = &["connector.renamepin", "device.mainsymbol", "device.linksymbols", "terminal_block.toposition"];
+const ON_SYMBOL: &[&str] = &["edit.scoot", "connector.renamepin", "device.mainsymbol", "device.linksymbols", "terminal_block.toposition"];
 /// A device whose drawing is plain lines has no points until they are added.
-const ON_DRAWN: &[&str] = &["component.addpoint", "device.mainsymbol"];
+const ON_DRAWN: &[&str] = &["edit.scoot", "component.addpoint", "device.mainsymbol"];
 
 /// The wheel of `target`: its kind's ([`wheel`]), except that a device whose clicked
 /// representation is a drawing offers Make symbol where a symbol offers Edit symbol, a jumper bar's line has Hide
@@ -1599,6 +1711,20 @@ pub fn wheel_for(target: &Target) -> [Option<&'static Action>; 8] {
         && let Some(slot) = out.get_mut(Slot::Left.index())
     {
         *slot = find("jumper.hide");
+    }
+    // Only a device's text has places round a symbol; what a person typed on the page moves as any drawing does.
+    let number = target.kind == ObjectKind::Text && target.conductor.is_some();
+    if (number || target.free_text || target.kind == ObjectKind::Reference && target.cable.is_some())
+        && let Some(slot) = out.get_mut(Slot::TopLeft.index())
+    {
+        *slot = find("edit.scoot").filter(|_| number);
+    }
+    if target.kind == ObjectKind::Text && target.free_text {
+        for (at, id) in [(Slot::Left, Some("edit.move")), (Slot::TopRight, None)] {
+            if let Some(slot) = out.get_mut(at.index()) {
+                *slot = id.and_then(find);
+            }
+        }
     }
     if target.wires
         && let Some(slot) = out.get_mut(Slot::TopLeft.index())

@@ -97,6 +97,7 @@ pub fn draw_slash(
                 role: ecad_model::Role::Slash,
                 items: vec![item],
                 connection_points: BTreeMap::new(),
+                locked: false,
             },
         },
     ];

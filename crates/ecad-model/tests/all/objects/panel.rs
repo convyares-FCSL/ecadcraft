@@ -82,6 +82,7 @@ fn footprint(device: DeviceId, page: PageId, face: Face, rail: Option<PanelItemI
         role: Role::Footprint,
         items: Vec::new(),
         connection_points: Default::default(),
+        locked: false,
     }
 }
 
@@ -250,7 +251,7 @@ fn an_enclosure_has_one_panel_layout_overview_and_any_views() {
     let other = Page { kind: PageKind::PanelLayout { enclosure: gone, scale: Scale::S4, view: Default::default() }, ..page.clone() };
     let msg = err(&mut f.l, vec![Op::ModifyPage { id: p, before: page.clone(), after: other }]);
     assert!(msg.contains("kind is set when it is made"), "{msg}");
-    let schematic = Page { kind: PageKind::Schematic, ..page.clone() };
+    let schematic = Page { kind: PageKind::Drawn, ..page.clone() };
     assert!(f.l.commit(Author::User, "kind", vec![Op::ModifyPage { id: p, before: page.clone(), after: schematic }]).is_err());
     let scaled = Page { kind: PageKind::PanelLayout { enclosure: e, scale: Scale::S10, view: Default::default() }, ..page.clone() };
     f.l.commit(Author::User, "scale", vec![Op::ModifyPage { id: p, before: page, after: scaled }]).unwrap();

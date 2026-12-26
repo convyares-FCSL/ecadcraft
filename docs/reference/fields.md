@@ -273,7 +273,9 @@ What each one is: [PLC](../design/plc.md).
 | --- | --- | --- |
 | Number | typed (identity in the book) | identity |
 | Title | typed | yes |
-| Folder, kind, page type, sheet, title block | typed | no |
+| Page kind: where its content comes from (Drawn, Panel layout, or what is generated) | set when the page is made | identity |
+| Page type: its sheet, frame, title block, zones and rules (Schematic, Single-line, Plain…) | typed | no |
+| Folder, sheet, title block | typed | no |
 | Location, function | typed | no |
 | User field 1 to 5 | user | never |
 

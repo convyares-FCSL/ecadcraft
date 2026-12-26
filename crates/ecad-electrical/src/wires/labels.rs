@@ -134,6 +134,49 @@ fn long_legs(legs: &[(Pt, Pt, f64)], min: f64) -> Vec<usize> {
 }
 
 impl WireLabel {
+    /// The line it is on.
+    pub fn route<'a>(&self, doc: &'a Document) -> Option<&'a ecad_model::Route> {
+        match doc.representations().get(&self.rep)?.subject {
+            Subject::Route(r) => doc.routes().get(&r),
+            _ => None,
+        }
+    }
+
+    /// Where on its line this label goes for page point `to`: how far along the line, and how far the label moves. It
+    /// stays on its own straight, its whole text short of the corners where there is room. `None` when it is not on `route`.
+    pub fn slid(&self, route: &ecad_model::Route, to: Pt) -> Option<(f64, Pt)> {
+        let legs = route.legs();
+        // The straights a text read this way can be on; it is on the nearest.
+        let on = |(a, b, _): &(Pt, Pt, f64)| (reading_angle(*a, *b) - self.rotation).abs() < 1e-6;
+        let off = |(a, b, _): &(Pt, Pt, f64), p: Pt| {
+            let len = a.dist(*b);
+            let t = ((p.x - a.x) * (b.x - a.x) + (p.y - a.y) * (b.y - a.y)) / len;
+            let s = t.clamp(0.0, len);
+            (t, Pt::new(a.x + (b.x - a.x) * s / len, a.y + (b.y - a.y) * s / len).dist(p))
+        };
+        let near = |x: &(usize, &(Pt, Pt, f64)), y: &(usize, &(Pt, Pt, f64))| off(x.1, self.at).1.total_cmp(&off(y.1, self.at).1);
+        let mine = legs.iter().enumerate().filter(|(_, l)| on(l)).min_by(near)?.0;
+        // Points drawn along a straight do not end it; a cable's text is on its one leg.
+        let (mut first, mut last) = (mine, mine);
+        if !matches!(self.which, Which::Leg(_)) {
+            while first > 0 && legs.get(first - 1).is_some_and(on) {
+                first -= 1;
+            }
+            while legs.get(last + 1).is_some_and(on) {
+                last += 1;
+            }
+        }
+        let (a, _, start) = *legs.get(first)?;
+        let (_, b, _) = *legs.get(last)?;
+        let len = a.dist(b);
+        let room = (self.width / 2.0).min(len / 2.0);
+        let (was, _) = off(&(a, b, start), self.at);
+        let (s, _) = off(&(a, b, start), to);
+        let s = s.clamp(room, len - room);
+        let by = (s - was) / len;
+        Some((start + s, Pt::new((b.x - a.x) * by, (b.y - a.y) * by)))
+    }
+
     /// How many entities it is drawn as: one run, or an inline label's box, number, size and colour (the size and
     /// colour only when it has them).
     pub fn parts(&self) -> u8 {

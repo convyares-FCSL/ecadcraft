@@ -90,6 +90,17 @@ its current setting range (`2.5–4 A, 50 kA`), and takes a rated current, trip 
 The builder's strip has **Select** (V) and the tools above, with Snap, Grid and Ortho at its foot;
 the builder always snaps to its grid. Ctrl+Z and Ctrl+Y undo and redo inside the draft.
 
+**Modify** (M; again for the next tool, or point at the button for the list) changes what is drawn:
+
+- **Move**: click what to move, then where it goes; a drag with Select does the same.
+- **Rotate**, **Mirror X** and **Mirror Y**: click what to turn a quarter, or whose sides change places.
+- **Trim** and **Extend**: click the part to take off, or near the end to bring on to the next line.
+- **Align in a row** and **Align in a column**: click what stays, then each thing that lines up with it. A connection point stays on
+  the 5 mm grid.
+- **Array**: click a shape or a point, click where the next one goes, then type how many in all. Copied points take the next numbers.
+- **Match properties**: click a text, then the texts that take its height.
+- **Fillet** and **Chamfer**: click the two sides of a corner, then type the radius, or how far back to cut.
+
 **Drafts.** The builder keeps the draft while you work, also when you leave the Library or the
 program stops. Drafts show in the browser under **Drafts**, with **Resume** and **Discard**. Save
 is the only write to the project.

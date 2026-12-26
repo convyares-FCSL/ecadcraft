@@ -97,6 +97,7 @@ fn contact_ops(fx: &mut Fx, definition: DefinitionId, at: Pt, labels: [&str; 2],
         polarity: None,
         protective_earth: false,
         not_used: false,
+        heading: None,
         role: None,
     };
     let ops = vec![
@@ -114,6 +115,7 @@ fn contact_ops(fx: &mut Fx, definition: DefinitionId, at: Pt, labels: [&str; 2],
                 role: ecad_model::Role::Part(ecad_model::PartRole::Contact),
                 items: vec![item],
                 connection_points,
+                locked: false,
             },
         },
     ];
@@ -182,6 +184,7 @@ fn connection_points_must_name_the_components_own_connection_points() {
                     polarity: None,
                     protective_earth: false,
                     not_used: false,
+                    heading: None,
                     role: None,
                 },
             },

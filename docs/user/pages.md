@@ -51,6 +51,15 @@ which opens Settings ▸ Project info; see [Panel layout](panel-layout.md#add-th
 
 Each of these is one step of undo.
 
+## Page kind and page type
+
+Two things say what a page is, and both show in its properties:
+
+- **Page kind** is where its content comes from. **Drawn**: you draw it. **Panel layout**: one enclosure, to scale. Any other
+  page is generated, and its kind is what it shows: **Cover**, **BOM by location**, **Terminal plan** and the rest. A page keeps
+  the kind it was made with.
+- **Page type** is how it looks and which rules it follows.
+
 ## Page types
 
 Every page has a type: **Cover sheet**, **Schematic**, **Network**, **Single-line**, **Panel layout**,
@@ -58,7 +67,7 @@ Every page has a type: **Cover sheet**, **Schematic**, **Network**, **Single-lin
 zones, and the scale a new panel layout page takes (built-in 1:4; `setstyle {catalogue: "page", id: "panel",
 fields: {scale: "1:5"}}`). A page's own sheet still wins.
 
-A page's type is its own, else its generated kind's (a cover, revision history or contents is a Cover
+A page's type is its own, else its page kind's (a cover, revision history or contents is a Cover
 sheet page; a BOM, terminal plan, cable schedule, PLC nodes, I/O list, I/O test sheet or network page is a Report page), else
 Schematic.
 

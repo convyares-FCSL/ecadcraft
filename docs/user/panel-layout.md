@@ -30,7 +30,7 @@ buttons act on the picked row: **Enclosure** gives a location with none an enclo
 The page is drawn from the project's records on a locked layer: the plate at the left and the door at the
 right, each with its overall dimensions (the plate's height on its left, the door's on its right, so the gap
 between them stays clear) and a caption (`Mounting plate 530 × 730`), all inside the frame's drawing area, clear
-of the title block. The frame has its grid references round it, as on a schematic page. Rails show their centre
+of the title block. The frame has its grid references round it, as on a drawn page. Rails show their centre
 line, trunking its hatch and size (`60×80`, moved along the run clear of any text drafted over it), cut-outs a dashed outline with a centre cross. A device's
 footprint is its datasheet size, and it covers what it stands on: a rail or trunking run is not seen behind it, though a
 cut-out's dashes are. No line of the layout runs through a text; it stops either side. A device with no size is drawn dashed at the
@@ -136,7 +136,7 @@ another type loses it).
 
 **+** ▸ **Panel layout** lists the locations; pick one. Its last row, **New location…** (**No locations yet: add
 one…** in a project with none), opens Settings ▸ Project info scrolled to a new location row, ready: type the code
-(`+CP1`) and press Enter, then come back to **+** ▸ **Panel layout**. A location box drawn on a schematic page
+(`+CP1`) and press Enter, then come back to **+** ▸ **Panel layout**. A location box on a drawn page
 adds its code to the list too. `newpage {"location":"+CP1"}` opens the location's panel layout page, making it first when it has none: a
 location with no enclosure gets one of the standard's sizes, and the page is added at its page type's scale
 (`panel`, 1:4), in one transaction (`Added page 301 (Panel layout +CP1, 1:4).`). A second time opens the
@@ -160,12 +160,12 @@ Place by tag…), **Rail** (TS35 × 7.5, TS35 × 15, TS15), **Trunking** (Slotte
 wheel of a footprint has Move, Rotate, Other view, Show row and Remove from panel; the wheel of a rail,
 trunking run, cut-out or dimension has Move, Rotate and Delete.
 
-Typing a command's name with no parameters (`rail`, `trunking`, `cutout`,
-`dimension`, `placefootprint`, `panelmove`, `panelrotate`, `removefootprint`, `deletepanelitem`) starts its
-click-based form. A click is read on the face under it, in face millimetres, snapped to the standard's step
-(5 mm) while Snap is on. A typed point (`120,300`) is face millimetres on the plate, or on the door after the
-keyword **Door** (**Plate** switches back). A point off both faces is refused: `That point is off the plate and
-the door.` Each form writes one transaction per object, repeats until Enter or Esc, and Esc writes nothing.
+Typing a command's name with no parameters (`rail`, `trunking`, `cutout`, `dimension`, `placefootprint`, `panelmove`,
+`panelrotate`, `removefootprint`, `deletepanelitem`) starts its click-based form. A click is read on the face under
+it, in face millimetres, snapped to the standard's step (5 mm) while Snap is on. The X and Y beside the pointer are
+face millimetres too. A typed point (`120,300`) is face millimetres on the plate, or on the door after the keyword
+**Door** (**Plate** switches back). A point off both faces is refused: `That point is off the plate and the door.`
+Each form writes one transaction per object, repeats until Enter or Esc, and Esc writes nothing.
 On another page the forms refuse to start: `Panel items go on a panel layout page.`
 
 - **Rail:** `Rail TS35 × 7.5: first end (on the plate or door)`, then `Second end, or type a length`: click the

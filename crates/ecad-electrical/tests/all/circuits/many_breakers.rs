@@ -64,6 +64,7 @@ impl Builder {
                     protective_earth: false,
                     not_used: false,
                     role: *role,
+                    heading: None,
                 };
                 p.connection_points.insert(*id, point);
             }
@@ -118,6 +119,7 @@ impl Builder {
                     connection_points: [(*a, Default::default()), (*b, Default::default())].into(),
                     texts: Default::default(),
                     description: None,
+                    locked: false,
                 };
                 p.representations.insert(RepresentationId(n), rep);
             }

@@ -38,6 +38,7 @@ fn fixture(syms: &[(u128, u128, &str, usize, f64, f64, &str)]) -> Document {
                 role: <ecad_model::Role as ecad_model::Word>::parse(role).expect("a role word"),
                 items: vec![item],
                 connection_points: BTreeMap::new(),
+                locked: false,
             };
             parts.representations.insert(RepresentationId(*rid), rep);
         }

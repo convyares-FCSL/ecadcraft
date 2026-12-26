@@ -5,4 +5,5 @@ pub mod connect_points;
 pub mod nets;
 pub mod order;
 pub mod potentials;
+pub mod scoot;
 pub mod wires;

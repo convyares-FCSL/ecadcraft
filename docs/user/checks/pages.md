@@ -45,7 +45,7 @@ its own.
 
 **What it leaves out.** A page with no type of its own: it takes that of its kind.
 
-**Fine.** A page of the type Schematic. **Not fine.** Its type was deleted on another branch: `Page 105: page type "loop" not found; drawn as
+**Fine.** A page of the page type Schematic. **Not fine.** Its type was deleted on another branch: `Page 105: page type "loop" not found; drawn as
 Schematic`.
 
 **To put it right.** **Use its usual type** clears it. Or pick another **Page type** in the page's Properties, or make the type again in

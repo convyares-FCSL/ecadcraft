@@ -19,7 +19,7 @@ use std::sync::{Arc as Shared, Mutex, MutexGuard, TryLockError};
 
 use serde_json::Value;
 
-use super::prompt::{Drag, ReadIn};
+use super::prompt::{Drag, Prompt, ReadIn, TypedFrom};
 use super::{EngineError, Result, Session};
 use crate::own::doc::color::Rgb;
 use crate::own::doc::{Drawing, EntityKind, Handle};
@@ -77,6 +77,15 @@ pub enum Verdict {
     Refuse(String),
 }
 
+/// What stands on the drawing as one thing ([`DocumentOwner::standing`]).
+#[derive(Clone, Debug, PartialEq)]
+pub struct Standing {
+    /// The shapes that move with it.
+    pub shapes: Vec<Handle>,
+    /// Where it stands; `None`: in the middle of its shapes.
+    pub at: Option<Vec2>,
+}
+
 /// The shape of a [`Mark`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum MarkShape {
@@ -129,6 +138,16 @@ pub trait DocumentOwner: Send {
     fn follow(&self, _uid: u64, _shapes: &[Handle]) -> Vec<Handle> {
         Vec::new()
     }
+    /// The things `shapes` are of, each with the shapes that move with it; those that follow what they are joined to are left
+    /// out. `None`: each shape stands for itself.
+    fn standing(&self, _uid: u64, _shapes: &[Handle]) -> Option<Vec<Standing>> {
+        None
+    }
+    /// The shapes of drawing `uid` that only mark others, such as the dot where lines join: nothing is trimmed or extended
+    /// to them.
+    fn marks_only(&self, _uid: u64) -> Vec<Handle> {
+        Vec::new()
+    }
     /// More to draw while shapes of drawing `uid` follow the cursor.
     fn drag_extra(&self, _s: &Session, _uid: u64, _drag: &Drag) -> Vec<EntityKind> {
         Vec::new()
@@ -140,6 +159,11 @@ pub trait DocumentOwner: Send {
     /// What lengths measured on drawing `uid` are read in.
     fn read_in(&self, _uid: u64) -> ReadIn {
         ReadIn::default()
+    }
+    /// How `command` takes typed points while it asks `prompt`, when it wants them as typed and not as points of drawing
+    /// `uid`; `cursor` is where the pointer is. `None`: points of the drawing, as from a click.
+    fn typed_from(&self, _uid: u64, _command: &str, _prompt: &Prompt, _cursor: Vec2) -> Option<TypedFrom> {
+        None
     }
     /// The owner panicked: it puts its drawings back in order.
     fn recover(&mut self, s: &mut Session);
@@ -339,14 +363,43 @@ impl Session {
         self.owner().and_then(|(uid, owner)| look(&owner, |o| o.follow(uid, shapes))).unwrap_or_default()
     }
 
+    /// What stands as one thing among `shapes`; `None`: each shape for itself.
+    pub(in crate::own) fn owner_standing(&self, shapes: &[Handle]) -> Option<Vec<Standing>> {
+        self.owner().and_then(|(uid, owner)| look(&owner, |o| o.standing(uid, shapes))).flatten()
+    }
+
+    /// The shapes that only mark others.
+    pub(in crate::own) fn owner_marks_only(&self) -> std::collections::HashSet<Handle> {
+        self.owner().and_then(|(uid, owner)| look(&owner, |o| o.marks_only(uid))).unwrap_or_default().into_iter().collect()
+    }
+
     /// What the owner adds to `drag`.
     pub(super) fn owner_drag(&self, drag: &Drag) -> Vec<EntityKind> {
         self.owner().and_then(|(uid, owner)| look(&owner, |o| o.drag_extra(self, uid, drag))).unwrap_or_default()
     }
 
     /// What lengths measured on the drawing in front are read in.
-    pub(in crate::own) fn read_in(&self) -> ReadIn {
+    pub fn read_in(&self) -> ReadIn {
         self.owner().and_then(|(uid, owner)| look(&owner, |o| o.read_in(uid))).unwrap_or_default()
+    }
+
+    /// How X and Y are typed and shown now: from the drawing's own origin, unless the owner says otherwise.
+    pub(crate) fn typed_from(&self) -> TypedFrom {
+        self.owner_typed_from().unwrap_or(TypedFrom { zero: Vec2::ZERO, scale: self.read_in().scale })
+    }
+
+    /// What the owner says of points typed for the running command.
+    pub(super) fn owner_typed_from(&self) -> Option<TypedFrom> {
+        let command = self.running.as_ref()?.id.as_str();
+        let (uid, owner) = self.owner()?;
+        let prompt = self.command_prompt()?;
+        look(&owner, |o| o.typed_from(uid, command, &prompt, self.cursor)).flatten()
+    }
+
+    /// The same for a length that is typed; an error when the owner can't say, as the length would come out wrong.
+    pub(super) fn read_typed_in(&self) -> Result<ReadIn> {
+        let Some((uid, owner)) = self.owner() else { return Ok(ReadIn::default()) };
+        look(&owner, |o| o.read_in(uid)).ok_or_else(|| EngineError::Other(BUSY.into()))
     }
 
     /// The marks over the drawing in front, without any that can't be drawn.

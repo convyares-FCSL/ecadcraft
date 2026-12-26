@@ -11,7 +11,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::{Arc, Mutex, Weak};
 
 use ecad_canvas::doc::{Block, Common, Drawing, Entity, EntityKind, EntityStore, Group, Handle, Layer as CLayer, Lineweight, Text};
-use ecad_canvas::ext::{Commit, DocumentOwner, OwnerRef, Start, Verdict};
+use ecad_canvas::ext::{Commit, DocumentOwner, OwnerRef, Standing, Start, Verdict};
 use ecad_canvas::{EngineError, Session};
 
 use crate::access::{Pages, PagesRef, ProjectHandle};
@@ -663,6 +663,12 @@ pub(crate) fn project_page_kept(
     }
     // The cross on each connection point marked not used, derived the same way.
     for part in ecad_electrical::devices::commands::point_not_used::crosses_on_page(doc, page) {
+        let h = prev.reference(part.rep, part.index).unwrap_or_else(|| d.new_handle());
+        ents.push(device_reference_entity(&draw, &part, h));
+        map.insert_device_reference(part.rep, part.index, h);
+    }
+    // The headings over groups of connection points, derived the same way.
+    for part in ecad_electrical::devices::commands::point_heading::headings_on_page(doc, page, &texts, &crate::styles::draw::LOOK) {
         let h = prev.reference(part.rep, part.index).unwrap_or_else(|| d.new_handle());
         ents.push(device_reference_entity(&draw, &part, h));
         map.insert_device_reference(part.rep, part.index, h);

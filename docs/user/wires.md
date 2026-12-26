@@ -160,6 +160,30 @@ A new wire's run, from the Wire tool or `connectpoints`, keeps clear of what is 
   Two arrows with one caption on one line, one pointing each way (in and out of a box), print it once for the pair: beside
   the line, between the arrows, turned to run along it.
 
+## Scoot
+
+**Scoot** slides what stands on wires along them, up and down or left and right: a device, a terminal, a continuation arrow, a
+cable's mark or a wire's number. The wires on both sides grow and shrink with it. No connection, wire number or wire order
+changes, and no wire bends.
+
+- Click **Scoot** on the ribbon, beside **Move**, or type `scoot` in the search, and click the thing. With it selected, or from its
+  right-click, it is held at once. On a device's wheel Scoot is in the list beside **Edit symbol**, on a cable's beside **Add
+  reference**, on that of several objects beside **Move**.
+- It follows the pointer on the 5 mm grid, with how far it has gone. A click sets it, as one step to undo. A length typed slides it
+  that far, the way the pointer is, in the project's length unit. Scoot stays on for the next pick until **Esc**, which also leaves
+  what is held where it was.
+- A device with several poles goes along all its wires together, and several selected things go together too.
+- It stops before a corner, a junction, or the next symbol, connection point or cable's mark; a bar across the wires shows where on
+  each side. It does not come to rest on a wire that is not its own.
+  It also stops before a junction on its wire would be nearer to the wire's other end, as that would change the order of the wires.
+- A device with wires leaving both up and sideways cannot slide. Use **Grab**, which draws its wires again. A symbol locked in
+  place stays.
+- A number placed by hand keeps its place where its wire still reaches there, and else goes to the nearest place on it. A number the
+  program places finds its place again.
+
+Typed: `scoot {"representations": ["<id>"], "by": 10}`: to the right or up, or below 0 to the left or down. A wire's number:
+`textplace` with `at` (below, "Wire numbers").
+
 ## Join, connect and disconnect
 
 - **Draw on from an open end.** Starting a wire on another line's open end makes them one wire
@@ -357,7 +381,7 @@ Every wire shows a label made the same way everywhere: its net's number (never l
 one) (hovering a wire with no number says `Unnumbered` while numbering as you draw is off), its potential, its cross-section and colour. With numbering as you draw off, a wire with no number shows only
 its cross-section and colour (no `?`), and a core with no number shows no label. The potential is left out when the number already comes from its sequence or begins with its name: a wire numbered in 24V's sequence reads `24V-04 0.5 BU`, a fixed `24V-00` reads `24V-00 0.5 BU`, a fixed `11` on 24V reads `11 24V 0.5 BU`. Setting a
 potential on a wire with an automatic number numbers it in that potential's sequence and says so (`Wire 02 is now
-24V-01: …`), in the command line and under Properties' Potential field; vertical labels read bottom to top. A label sits where the program puts it until you move it: drag it (or MOVE it) along its wire and it goes to the nearest place on the wire and stays there, a distance along the line that is kept while the line is drawn again; `textplace {"wire":"<the wire's id>","kind":"wire_label","at":[x,y]}` does the same by command (`route` names the line instead, `representation` its drawing; a wire drawn as several lines is refused until you name one) and `"reset":true` gives the place back to the program. If the wire is shortened so the place is no longer on it, the label goes back to the automatic place. Colours are IEC 60757 codes (`BN`, `BU`,
+24V-01: …`), in the command line and under Properties' Potential field; vertical labels read bottom to top. A label sits where the program puts it until you move it: drag it, or select it and press **M**, or use **Move text** on its wheel. It follows the pointer along the straight of the wire it is on, shown where it will go, until you let go or click; it stops short of the corners, and **Esc** leaves it. **Reset** in the prompt gives it back to the program. It keeps that distance along the line while the line is drawn again; `textplace {"wire":"<the wire's id>","kind":"wire_label","at":[x,y]}` does the same by command (`route` names the line instead, `representation` its drawing; a wire drawn as several lines is refused until you name one) and `"reset":true` gives the place back to the program. If the wire is shortened so the place is no longer on it, the label goes back to the automatic place. Colours are IEC 60757 codes (`BN`, `BU`,
 `BK`, `GY`, `GNYE`). Numbers are stored on the wires once issued, so adding a wire never
 renumbers another net.
 
@@ -366,8 +390,8 @@ renumbers another net.
 Enter ends it. On the wire's wheel, **Copy number** beside **Fix number** puts the copy where you right-clicked. A copy is
 drawn in blue, so the number itself is told from its copies: Settings ▸ Standards ▸ Wire labels ▸ **Colour of a copied
 number** (`wiring.label_copy_colour`) takes another colour code, `#rrggbb`, or `none` to draw it as the number is. A wire you place a number on
-shows it whichever wire of its net the program picked. Drag each one along the wire as above; to take one away, run
-**Move text** (`textplace`), press `R` and click it. A place the number can't be shown at is refused with the reason (wire
+shows it whichever wire of its net the program picked. Drag each one along the wire as above; to take one away, use
+**Move text** on its wheel and click **Reset**. A place the number can't be shown at is refused with the reason (wire
 labels hidden, a wire type with no label, a wire with no number, a busbar), and nothing is changed. Typed:
 `textplace {"wire":"<id>","kind":"wire_label","at":[x,y],"another":true}`; `"place":1` names the first copy
 (0 is the number itself, then its copies in the order they were made), to move it with `at` or take it away with `"reset":true`.

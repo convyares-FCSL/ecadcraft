@@ -322,6 +322,7 @@ pub(crate) fn plan(
             polarity: x.role.polarity(),
             protective_earth: false,
             not_used: false,
+            heading: None,
             role: None,
         },
     });
@@ -337,6 +338,7 @@ pub(crate) fn plan(
             role: ecad_model::Role::Part(s.part_role()),
             items: vec![item],
             connection_points: BTreeMap::from([(id, local)]),
+            locked: false,
         },
     });
     Ok(id)

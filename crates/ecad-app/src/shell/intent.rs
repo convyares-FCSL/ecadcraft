@@ -244,6 +244,9 @@ impl App {
     /// The running tool's icon and name for the intent line: the symbol being placed, or the
     /// tool's label in the action table, or the command's own name.
     fn intent_title(&self) -> (ecad_widgets::tokens::Icon, String) {
+        if let Some(title) = self.cad.session.running_title() {
+            return (ecad_widgets::tokens::Icon::Move, crate::text::label(title).to_string());
+        }
         let tool = self.cad.session.running.as_ref().map(|r| r.id.to_lowercase()).unwrap_or_default();
         if tool == "place"
             && let Some(sym) = self.shell.tools.placing.symbol.map(ecad_electrical::symbols::catalogue::starter)
