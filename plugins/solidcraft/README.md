@@ -168,8 +168,8 @@ cargo run -p ecad-solidcraft-pack -- <target-dir>/wasm32-unknown-unknown/release
 ```
 
 `ecad-solidcraft-pack` wraps the module as a WebAssembly component (the `wit-component` crate, so no separate
-tool is installed) and writes the package folder `<out-dir>/ecad-panel/` (`plugin.json`, `ecad-panel.wasm`) and
-`<out-dir>/ecad-panel.zip`. Check it:
+tool is installed) and writes the package folder `<out-dir>/ecad-panel/` (`plugin.json`, `ecad-panel.wasm` and `icons/`, with the icons
+the manifest names) and `<out-dir>/ecad-panel.zip`. It stops when an icon is missing. Check it:
 
 ```sh
 solidcraft-cli plugin check <out-dir>/ecad-panel
@@ -235,6 +235,9 @@ returns the same declaration, as SolidCraft compares the two; it is written out 
 - **A click on a row** goes to the device's part, except while a component is selected that is nothing of the panel, or is one of several the device is on: then it stays
   selected, as the row is being picked for **Assign**. A double-click always goes.
 - **Buttons.** SolidCraft runs an entry that asks nothing on the click, so each button but **Panels** is such an entry. An agent that has something to say has an entry of its own: `import` and `draw-as`.
+- **Icons.** Each button has its own, in `package/icons/`, named by `x-solidcraft-icon` in its entry. They are line symbols drawn for this project on SolidCraft's grid of 64, in the line
+  colour with one part in blue, so they follow its light and dark themes. A new button needs one: without it SolidCraft shows its plug, and a test fails. The group has a name
+  and no icon, as SolidCraft has no place for one.
 - **No menu on a row.** SolidCraft gives a plugin's table a click and a double-click, and no right click.
 
 Parts may be hidden or sorted into browser folders: `send` takes them all the same.

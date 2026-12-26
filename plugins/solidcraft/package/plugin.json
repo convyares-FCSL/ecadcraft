@@ -1,7 +1,7 @@
 {
   "id": "ecad-panel",
   "name": "ECAD",
-  "version": "0.2.4",
+  "version": "0.2.5",
   "description": "Brings the devices of an ECAD panel into the design of its cabinet, links each to its part, and sends the panel back as it stands in 3D, with every place and view.",
   "capabilities": ["commands@0.2", "storage@0.1", "user-storage@0.1", "design@0.1", "ui@0.1", "forms@0.1", "dialog@0.1", "folders@0.1"],
   "min_host_version": "0.72.0",
@@ -47,6 +47,7 @@
         "input_schema": {
           "type": "object",
           "title": "ECAD panels",
+          "x-solidcraft-icon": "icons/panels.svg",
           "x-solidcraft-field-order": "declared",
           "properties": {
             "devices": {"type": "boolean", "title": "Devices", "default": true},
@@ -64,6 +65,7 @@
         "input_schema": {
           "type": "object",
           "title": "Import",
+          "x-solidcraft-icon": "icons/import.svg",
           "properties": {},
           "x-solidcraft-dialog": false
         }
@@ -78,6 +80,7 @@
         "input_schema": {
           "type": "object",
           "title": "Refresh",
+          "x-solidcraft-icon": "icons/refresh.svg",
           "properties": {},
           "x-solidcraft-dialog": false
         }
@@ -89,7 +92,7 @@
         "description": "Writes how the panel stands in 3D now for ECAD: every place, rail, trunking and cut-out, and a view of each part. A part whose shape is unchanged keeps its view. ECAD's panelfrom3d takes it.",
         "effect": "edit",
         "job": true,
-        "input_schema": {"type": "object", "title": "Send to ECADCraft", "properties": {}, "x-solidcraft-dialog": false}
+        "input_schema": {"type": "object", "title": "Send to ECADCraft", "x-solidcraft-icon": "icons/send.svg", "properties": {}, "x-solidcraft-dialog": false}
       },
       {
         "name": "assign",
@@ -101,6 +104,7 @@
         "input_schema": {
           "type": "object",
           "title": "Assign",
+          "x-solidcraft-icon": "icons/assign.svg",
           "properties": {},
           "x-solidcraft-dialog": false
         }
@@ -115,6 +119,7 @@
         "input_schema": {
           "type": "object",
           "title": "Unassign",
+          "x-solidcraft-icon": "icons/unassign.svg",
           "properties": {},
           "x-solidcraft-dialog": false
         }
@@ -129,6 +134,7 @@
         "input_schema": {
           "type": "object",
           "title": "Assign by name",
+          "x-solidcraft-icon": "icons/assign-by-name.svg",
           "properties": {},
           "x-solidcraft-dialog": false
         }
@@ -143,6 +149,7 @@
         "input_schema": {
           "type": "object",
           "title": "Make box",
+          "x-solidcraft-icon": "icons/make-box.svg",
           "properties": {},
           "x-solidcraft-dialog": false
         }
@@ -157,6 +164,7 @@
         "input_schema": {
           "type": "object",
           "title": "Detail",
+          "x-solidcraft-icon": "icons/detail.svg",
           "properties": {},
           "x-solidcraft-dialog": false
         }
@@ -226,7 +234,7 @@
               ],
               "default": "draw"
             },
-            "folder": {"type": "string", "format": "directory", "title": "Exchange folder", "description": "Only for a part sent as an outline because its lines were too many: the folder approved for ECAD Panel, so they can be read in pieces", "x-solidcraft-grant": "read"}
+            "folder": {"type": "string", "format": "directory", "title": "Exchange folder", "description": "Only for a part sent as an outline because its lines were too many: the folder approved for ECAD, so they can be read in pieces", "x-solidcraft-grant": "read"}
           }
         }
       },

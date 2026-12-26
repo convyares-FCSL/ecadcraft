@@ -652,6 +652,26 @@ fn the_buttons_are_in_the_assemble_tab_alone_and_the_panels_closed_until_asked_f
     assert!(ui["panels"].as_array().unwrap().iter().all(|p| p["initially_visible"] == false));
 }
 
+/// SolidCraft shows its plug, and says so nowhere in its window, for a button with no icon, one that is not in the package or one it refuses.
+#[test]
+fn every_button_has_an_icon_of_its_own_in_the_package() {
+    let manifest: Value = serde_json::from_str(MANIFEST).unwrap();
+    let package = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../package");
+    let entries = manifest["runtime"]["entries"].as_array().unwrap();
+    let in_ribbon = |e: &&Value| e["slots"].as_array().is_some_and(|s| s.iter().any(|s| s["kind"] == "ribbon"));
+    let mut named = std::collections::BTreeSet::new();
+    for e in entries.iter().filter(in_ribbon) {
+        let icon = e["input_schema"]["x-solidcraft-icon"].as_str().unwrap_or_else(|| panic!("the button {} names no icon", e["name"]));
+        let svg = std::fs::read_to_string(package.join(icon)).unwrap_or_else(|error| panic!("{icon}, of the button {}: {error}", e["name"]));
+        assert!(svg.contains(r#"viewBox="0 0 64 64""#), "{icon} is on SolidCraft's grid");
+        assert!(named.insert(icon.to_string()), "{icon} is the icon of one button alone");
+    }
+    assert!(!named.is_empty());
+    // And no file is shipped that no button shows.
+    let files = std::fs::read_dir(package.join("icons")).unwrap().map(|f| format!("icons/{}", f.unwrap().file_name().to_string_lossy()));
+    assert_eq!(files.collect::<std::collections::BTreeSet<_>>(), named);
+}
+
 /// SolidCraft tells the plugin nothing when a panel is closed with its ×, so each run does what its ticks say, whatever is open.
 #[test]
 fn panels_shows_and_hides_each_by_its_tick_and_the_form_opens_with_the_last_ones() {
