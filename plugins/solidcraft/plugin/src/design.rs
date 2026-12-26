@@ -25,7 +25,7 @@ use crate::drawing_map::Home;
 use crate::entries::MAX_COMMANDS;
 use crate::exchange::Location;
 use crate::facing::{self, NOT_TURNED, Rotation};
-use crate::layout::Block;
+use crate::layout::{Block, PLACEHOLDER_MM};
 use crate::shape::Counted;
 use crate::{Error, Host};
 
@@ -80,7 +80,7 @@ pub(crate) struct Says {
     pub(crate) run: Option<(String, i64)>,
     /// The rail's profile or the trunking's style.
     pub(crate) run_type: Option<String>,
-    /// Whether its box is a stand-in with no real size.
+    /// Whether the import made its box as a stand-in, with no real size.
     pub(crate) is_placeholder: bool,
     /// How it is drawn for ECAD, as the person chose.
     pub(crate) drawn: Option<String>,
@@ -143,6 +143,16 @@ impl Built {
     /// The box round everything it holds, or `None` with no body.
     pub(crate) fn block(&self) -> Option<Block> {
         Block::around(&self.name, self.bodies.iter().map(|b| &b.block))
+    }
+
+    /// Whether all it holds is the stand-in the import made for a device with no size: a box somebody gave another size is one of that size.
+    pub(crate) fn is_stand_in(&self) -> bool {
+        let [one] = self.bodies.as_slice() else { return false };
+        let near = |a: f64, b: f64| (a - b).abs() <= 1e-6 * b;
+        // At an angle the box round it is larger, and its volume is not.
+        let is_cube =
+            near(one.counted.volume, PLACEHOLDER_MM.powi(3)) && (!one.is_block() || one.block.size().iter().all(|s| near(*s, PLACEHOLDER_MM)));
+        self.says.is_placeholder && self.set_aside.is_none() && one.direct && one.plain && is_cube
     }
 
     /// Leave out the import's box, named `made_as`, when the component holds a model as well.

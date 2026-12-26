@@ -9,6 +9,7 @@
 //! - A part view is what is seen of one part from in front of its face. It is kept in the project file's `assets` table
 //!   as [`PART_VIEW_MEDIA`], named by the SHA-256 of its bytes, so parts with the same view name one asset. A project
 //!   whose copy of one is lost still opens and saves.
+//! - A device drawn in 3D as a stand-in box has a place and no [`ShapeIn3d`]: the box says nothing of the device.
 //! - [`Picture::fits`] is ECAD's size of the device that the picture belongs to. While the device has another size, the
 //!   picture is out of date.
 //!
@@ -68,21 +69,34 @@ pub struct Picture {
     pub fits: Size2,
 }
 
+/// What the model of a device is like in 3D.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ShapeIn3d {
+    /// Its size before the turn.
+    pub size: DeviceSize,
+    /// How far its foremost point stands from the face, outwards: what stands further out covers what is behind it.
+    pub front: Mm,
+    pub picture: Picture,
+}
+
 /// A device as 3D last said it.
 ///
 /// # Example
 /// ```
 /// use ecad_model::geometry::units::Mm;
-/// use ecad_model::objects::panel::in_3d::{DeviceIn3d, Picture};
+/// use ecad_model::objects::panel::in_3d::{DeviceIn3d, Picture, ShapeIn3d};
 /// use ecad_model::objects::panel::{DeviceSize, Face, FacePt, QuarterTurn, Size2};
 /// let d = DeviceIn3d {
 ///     face: Face::Plate,
 ///     at: FacePt::new(102.5, 596.5),
 ///     turn: QuarterTurn::R0,
-///     size: DeviceSize::new(45.0, 90.0, Some(75.0)),
 ///     part_no: Some("CON-45-A".parse().unwrap()),
-///     front: Mm(82.5),
-///     picture: Picture { view: ecad_model::objects::underlay::AssetHash([7; 32]), fits: Size2::new(45.0, 90.0) },
+///     shape: Some(ShapeIn3d {
+///         size: DeviceSize::new(45.0, 90.0, Some(75.0)),
+///         front: Mm(82.5),
+///         picture: Picture { view: ecad_model::objects::underlay::AssetHash([7; 32]), fits: Size2::new(45.0, 90.0) },
+///     }),
 /// };
 /// assert!(d.problem().is_none());
 /// assert_eq!(d.words(), "on the plate at 102.5, 596.5, 45 × 90 × 75, part CON-45-A, front 82.5 mm, picture 07070707…");
@@ -95,39 +109,32 @@ pub struct DeviceIn3d {
     pub at: FacePt,
     #[serde(default, skip_serializing_if = "super::is_default")]
     pub turn: QuarterTurn,
-    /// Its size before the turn.
-    pub size: DeviceSize,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub part_no: Option<PartText>,
-    /// How far its foremost point stands from the face, outwards: what stands further out covers what is behind it.
-    pub front: Mm,
-    pub picture: Picture,
+    /// `None` for a stand-in box, which has no size of its own.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub shape: Option<ShapeIn3d>,
 }
 
 impl DeviceIn3d {
     /// Why it is not well formed, if it is not: a position or size that is not a usable number.
     pub fn problem(&self) -> Option<String> {
-        if !self.at.ok() || !pos_ok(self.front) {
+        if !self.at.ok() || self.shape.is_some_and(|s| !pos_ok(s.front)) {
             return Some("its place in 3D must be within 100 m".into());
         }
-        if !self.size.ok() || !self.picture.fits.ok() {
+        if self.shape.is_some_and(|s| !s.size.ok() || !s.picture.fits.ok()) {
             return Some("its size in 3D must be more than 0 and at most 100000 mm each way".into());
         }
         None
     }
 
-    /// `on the plate at 102.5, 596.5, 45 × 90 × 75, part CON-45-A, front 82.5 mm, picture 07070707…`.
+    /// `on the plate at 102.5, 596.5, 45 × 90 × 75, part CON-45-A, front 82.5 mm, picture 07070707…`, or for a stand-in box
+    /// `on the plate at 102.5, 596.5, no size, part CON-45-A`.
     pub fn words(&self) -> String {
         let turn = if self.turn == QuarterTurn::R0 { String::new() } else { format!(", turned {}", self.turn.word()) };
-        format!(
-            "on the {} at {}{turn}, {}{}, front {} mm, picture {}",
-            self.face.word(),
-            at_words(&self.at),
-            self.size.words(),
-            part_words(self.part_no.as_ref()),
-            mm(self.front),
-            short(&self.picture.view)
-        )
+        let size = self.shape.map_or_else(|| "no size".to_string(), |s| s.size.words());
+        let seen = self.shape.map_or_else(String::new, |s| format!(", front {} mm, picture {}", mm(s.front), short(&s.picture.view)));
+        format!("on the {} at {}{turn}, {size}{}{seen}", self.face.word(), at_words(&self.at), part_words(self.part_no.as_ref()))
     }
 }
 

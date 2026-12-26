@@ -138,7 +138,7 @@ ECAD makes the locations; the plugin keeps them on the components and writes the
 | `ecad.device` | a device | Its ECAD id (`cmp-…`) |
 | `ecad.location`, `ecad.location_id` | a device | Its own location: the full designation (`+CP1+DOOR`) and its ECAD id (`loc-…`) |
 | `ecad.face` | a device | Where the import put it: `plate`, `door` or `not in panel` |
-| `ecad.placeholder` | a device with no size | Why it is a 50 mm cube |
+| `ecad.placeholder` | a device with no size | Why it is a 50 mm cube. While it is one and holds no model, `send` gives its place and no size |
 | `ecad.turn` | a device the import made | The turn its box was made at |
 | `ecad.base` | a device linked by hand | How it stood when it was linked, from which its turn is counted |
 | `ecad.run`, `ecad.run_of` | a rail or trunking run | Its ECAD id (`pni-…`), and the component it was made for, so a copy is known by being another |

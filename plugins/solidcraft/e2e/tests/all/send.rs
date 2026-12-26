@@ -3,6 +3,7 @@
 //! - each device is in the file where it stands, with a view of what is seen of it; two alike have one view;
 //! - of a push button through the door one sees only what stands in front of the door, though it is wider behind;
 //! - the design has one step more to undo after the first send and none after the next, which gives the same bytes;
+//! - a device with no size, a stand-in box in SolidCraft, reaches ECAD as a place without one;
 //! - a device that was moved has the same view at another place;
 //! - a large panel of models with many faces stays within what SolidCraft allows a run.
 //!
@@ -79,11 +80,13 @@ fn ecad_reads_what_send_writes_and_an_unchanged_part_keeps_its_view() {
     let [k1, k2] = [100.0, 140.0].map(|x| place_device(&mut ecad, [x, 100.0], Some("45x90x75"), "rail"));
     let s1 = place_device(&mut ecad, [220.0, 100.0], Some("40x40x50"), "door");
     let unplaced = place_device(&mut ecad, [260.0, 100.0], Some("20x20x20"), "plate");
+    let bare = place_device(&mut ecad, [300.0, 100.0], None, "plate");
     let page = exec(&mut ecad, "newpage", json!({"location": "+CP1"}));
     exec(&mut ecad, "rail", json!({"location": "+CP1", "from": [40, 600], "length": 450}));
     for (k, x) in [(&k1, 80.0), (&k2, 180.0)] {
         exec(&mut ecad, "placefootprint", json!({"device": k, "page": page["page"], "at": [x, 600]}));
     }
+    exec(&mut ecad, "placefootprint", json!({"device": bare, "page": page["page"], "at": [300, 300]}));
     exec(&mut ecad, "placefootprint", json!({"device": s1, "page": page["page"], "face": "door", "at": [120, 500]}));
     exec(&mut ecad, "cutout", json!({"location": "+CP1", "face": "door", "at": [300, 300], "size": "92x45"}));
     let export = exec(&mut ecad, "panelexport", json!({"location": "+CP1"}));
@@ -121,7 +124,7 @@ fn ecad_reads_what_send_writes_and_an_unchanged_part_keeps_its_view() {
     let sent = ok(sc.plugin("send", json!({})));
     let path = dir.join(sub).join("+CP1.panel-drawing.json");
     let first = std::fs::read(&path).unwrap();
-    assert_eq!(read_by_ecad(&reader, &path), "4 devices of which 3 stand in 3D, 1 runs, 1 cut-outs, 1 left out, 4 views");
+    assert_eq!(read_by_ecad(&reader, &path), "5 devices of which 4 stand in 3D, 1 without a size, 1 runs, 1 cut-outs, 1 left out, 4 views");
     // The contactor, the button and the door with its hole.
     assert_eq!((&sent["views_drawn_now"], steps(&mut sc)), (&json!(3), before + 1), "{sent}");
     let file: Value = serde_json::from_slice(&first).unwrap();
@@ -140,6 +143,8 @@ fn ecad_reads_what_send_writes_and_an_unchanged_part_keeps_its_view() {
     let outer = view(button)["outline"][0]["outer"].clone();
     assert_eq!(outer, json!({"circle": [3000, 3000, 1500]}), "only the cap");
     assert_eq!(device(&file, &unplaced)["placement"], Value::Null);
+    let bare = device(&file, &bare);
+    assert_eq!((&bare["placement"]["at"], &bare["size"], &bare["view"]), (&json!([300.0, 300.0]), &Value::Null, &Value::Null));
 
     let again = ok(sc.plugin("send", json!({})));
     assert_eq!((&again["views_drawn_now"], steps(&mut sc)), (&json!(0), before + 1), "{again}");
@@ -213,5 +218,5 @@ fn a_large_panel_is_sent_within_what_solidcraft_allows_a_run() {
         assert!(of("fuel_consumed") < 0.5 * of("fuel_limit") && of("memory_peak_bytes") < 0.5 * of("memory_limit_bytes"), "{usage}");
     }
     let read = read_by_ecad(&reader, &dir.join(sub).join("+CP1.panel-drawing.json"));
-    assert!(read.starts_with("150 devices of which 150 stand in 3D"), "{read}");
+    assert!(read.starts_with("150 devices of which 150 stand in 3D, 0 without a size"), "{read}");
 }

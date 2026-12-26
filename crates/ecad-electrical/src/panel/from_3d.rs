@@ -36,7 +36,9 @@ use serde::{Deserialize, Serialize};
 pub use step::{Answers, Step, step};
 
 use super::checks::{RunName, code, run_names};
-use super::drawing_file::{CutOutPlace, DevicePlace, DrawingFile, Drawn, DrawnDevice, DrawnRun, DrawnRunKind, LeftOutWhy, Origin, RunPlace, Stands};
+use super::drawing_file::{
+    CutOutPlace, DevicePlace, DrawingFile, Drawn, DrawnDevice, DrawnRun, DrawnRunKind, DrawnShape, LeftOutWhy, Origin, RunPlace, Stands,
+};
 use super::exchange::EnclosureFace;
 use super::geometry::item_rect;
 use super::underlay::SAME_MM;
@@ -757,13 +759,22 @@ impl Comparison<'_> {
             let rail = rails.iter().flatten().find(|(q, _)| q == p).and_then(|(_, r)| *r);
             c.device_place(p, rail)
         });
+        if let Some(shape) = &s.shape {
+            self.shape(id, tag, shape, last);
+        }
+        let ours = self.doc.devices().get(&id).and_then(|d| d.main.as_ref()).and_then(|m| m.manufacturer_part_no.as_ref());
+        self.part(of, &who, ours, part_text(&d.part.manufacturer_part_no).as_ref(), last.and_then(|l| l.part_no.as_ref()));
+    }
+
+    /// What 3D says of a device by its model. A stand-in says none of it.
+    fn shape(&mut self, id: DeviceId, tag: &str, s: &DrawnShape, last: Option<&DeviceIn3d>) {
+        let (of, who) = (Thing::Device(id), Fill::from(tag));
         if s.drawn == Drawn::TooHeavy {
             self.leave_out(tag, WhyLeftOut::TooHeavy);
         }
-        let dev = self.doc.devices().get(&id);
-        let own = dev.and_then(|d| d.datasheet.size);
+        let own = self.doc.devices().get(&id).and_then(|d| d.datasheet.size);
         let theirs = size_to_take(self.doc, id, s.size.into(), own);
-        let was = last.map(|l| size_to_take(self.doc, id, l.size, own));
+        let was = last.and_then(|l| l.shape).map(|l| size_to_take(self.doc, id, l.size, own));
         if !own.is_some_and(|o| same_size(&o, &theirs)) && !was.is_some_and(|w| same_size(&w, &theirs)) {
             // A size with no depth lacks a value, when that is all that differs.
             let none = own.is_none_or(|o| o.depth.is_none() && same_front(&o.front(), &theirs.front()));
@@ -778,8 +789,6 @@ impl Comparison<'_> {
             let said = said.with("who", who.clone()).with("n", n).with("ours", Fill::rounded(n as f64 * pitch.0));
             self.plan.notes.push(Line { of, said: said.with("theirs", Fill::rounded(s.size.width.0)) });
         }
-        let ours = dev.and_then(|d| d.main.as_ref()).and_then(|m| m.manufacturer_part_no.as_ref());
-        self.part(of, &who, ours, part_text(&d.part.manufacturer_part_no).as_ref(), last.and_then(|l| l.part_no.as_ref()));
     }
 
     /// The items 3D held when last asked and does not have now.

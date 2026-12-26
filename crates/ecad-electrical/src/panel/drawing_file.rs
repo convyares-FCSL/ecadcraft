@@ -6,8 +6,8 @@
 //!   first thing wrong refuses the whole file, in one sentence that names it. Whoever reads the file from disk checks its size
 //!   against [`MAX_BYTES`] first.
 //! - The file is whole and unchanged: its fingerprint and the name of every view are worked out again from what was read.
-//! - What the file says is kept together where it holds together: a device that stands in 3D has everything of [`Stands`], and any
-//!   other has none of it; a component left out names its device where the reason needs one ([`LeftOutWhy`]).
+//! - What the file says is kept together where it holds together: a device that stands in 3D has a place, with all of
+//!   [`DrawnShape`] or, for a stand-in, none of it, and any other device has neither; a component left out names its device where the reason needs one ([`LeftOutWhy`]).
 //! - A `null` that is no reason to refuse stays one: a rail's profile that is not one of ECAD's, a trunking's style, a face ECAD
 //!   does not place on.
 //! - [`DrawingFile::check_for`] is the only part that looks at a project: whether the file is for it.
@@ -179,6 +179,13 @@ pub struct Stands {
     pub place: DevicePlace,
     /// The rail of this file it sits on, on the same face.
     pub rail: Option<PanelItemId>,
+    /// `None` for a stand-in: a box that marks the place of a device whose size the 3D program does not know.
+    pub shape: Option<DrawnShape>,
+}
+
+/// What a device is like in 3D.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct DrawnShape {
     /// How far its foremost point stands from its face, outwards.
     pub front: Mm,
     /// Its box before the turn.
@@ -791,23 +798,23 @@ fn cut_out(c: &FileCutOut, who: &str) -> Result<DrawnCutOut, CmdError> {
 }
 
 fn device(d: &FileDevice, who: &str, runs: &BTreeMap<PanelItemId, DrawnRun>, views: &BTreeMap<AssetHash, PartView>) -> Result<DrawnDevice, CmdError> {
+    let stands = |p: &FilePlacement, shape| {
+        Ok::<_, CmdError>(Stands {
+            place: DevicePlace { face: p.face, at: point(p.at, who)?, turn: turn(p.turn, who)? },
+            rail: p.rail.as_ref().map(|r| rail(r, p.face, who, runs)).transpose()?,
+            shape,
+        })
+    };
     let stands = match (&d.placement, d.front, d.size, d.size_from, d.drawn, &d.view) {
         (None, None, None, None, None, None) => None,
+        (Some(p), None, None, None, None, None) => Some(stands(p, None)?),
         (Some(p), Some(front), Some(size), Some(size_from), Some(drawn), Some(view)) => {
             let size = size3(size, who)?;
-            Some(Stands {
-                place: DevicePlace { face: p.face, at: point(p.at, who)?, turn: turn(p.turn, who)? },
-                rail: p.rail.as_ref().map(|r| rail(r, p.face, who, runs)).transpose()?,
-                front: position(front, who)?,
-                size,
-                size_from,
-                drawn,
-                view: view_of(views, view, size.front(), who)?,
-            })
+            let front = position(front, who)?;
+            Some(stands(p, Some(DrawnShape { front, size, size_from, drawn, view: view_of(views, view, size.front(), who)? }))?)
         }
-        _ => {
-            return Err(bad(format!("{who} must have a placement, front, size, size_from, drawn and view, or none of them")));
-        }
+        (Some(_), ..) => return Err(bad(format!("{who} must have all of front, size, size_from, drawn and view, or none of them"))),
+        (None, ..) => return Err(bad(format!("{who} has no placement, so it must have no front, size, size_from, drawn or view"))),
     };
     Ok(DrawnDevice {
         location: location(&d.location)?,

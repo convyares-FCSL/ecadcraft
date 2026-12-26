@@ -89,8 +89,12 @@ fn the_same_picture_twice_is_two_images_and_one_copy() {
     assert_eq!(v["name"], json!("Logo 2"), "no two images have one name");
     assert!(v["message"].as_str().unwrap().contains("kept once"), "{v}");
     assert!(a != b && hash_of(&mut h, a) == hash_of(&mut h, b));
+    // The size the image list shows is the one in the file: a PNG is stored as it is, after its flag and media type.
+    let listed = h.doc().images()[&a].bytes;
     close(h);
-    assert_eq!(assets(&path).len(), 1);
+    let stored = assets(&path);
+    assert_eq!(stored.len(), 1);
+    assert_eq!(stored[0].1 as u64, listed + 2 + "image/png".len() as u64);
 }
 
 #[test]
@@ -222,15 +226,21 @@ fn a_clean_up_takes_only_what_nothing_can_show_any_more() {
     let orphan = logo(100, 45);
     let store = ecad_file::Store::open(std::path::Path::new(&path), true).unwrap();
     let mut w = store.writer().unwrap();
-    w.put_asset("image/png", &orphan).unwrap();
+    let (orphan, _) = w.put_asset("image/png", &orphan).unwrap();
+    // And a file that is stored packed.
+    let drawing = b"0\nLINE\n8\nVISIBLE\n".repeat(2_000);
+    let (packed, _) = w.put_asset(ecad_model::objects::underlay::DXF_MEDIA, &drawing).unwrap();
     w.commit().unwrap();
     drop(store);
-    assert_eq!(assets(&path).len(), 6);
+    let stored = assets(&path);
+    assert_eq!(stored.len(), 7);
+    let size = |hash| stored.iter().find(|(h, _)| h.0 == hash).unwrap().1;
+    assert!(size(packed) < drawing.len() / 10);
 
     let mut h = reopen(&path, 9);
     let v = raw(&mut h, "cleanupimages", json!({})).unwrap();
-    assert_eq!((v["removed"].clone(), v["left"].clone()), (json!(1), json!(5)), "{v}");
-    assert!(v["freed"].as_u64().unwrap() >= orphan.len() as u64, "{v}");
+    assert_eq!((v["removed"].clone(), v["left"].clone()), (json!(2), json!(5)), "{v}");
+    assert_eq!(v["freed"], json!(size(orphan) + size(packed)), "what they took in the file: {v}");
     let v = raw(&mut h, "cleanupimages", json!({})).unwrap();
     assert_eq!(v["removed"], json!(0), "{v}");
     for hash in [undone, first, second, issued, branch] {

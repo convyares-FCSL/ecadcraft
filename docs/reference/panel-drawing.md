@@ -80,7 +80,7 @@ A hole is written once: here, or in the plate's or door's view.
 | `id` | `cmp-…` | The device. |
 | `enclosure`, `location`, `tag` | as exported | For matching and messages only. ECAD changes no location or tag from them. |
 | `placement` | object or `null` | `face`, `at` (the centre of `size`'s front), `turn` (0, 90, 180, 270, anticlockwise), `rail` (`pni-…` or `null`). `null`: not in the 3D design, or not on a face. |
-| `front` | mm or `null` | How far its foremost point stands from its face, outwards. |
+| `front` | mm or `null` | `null` for a stand-in, as are the four that go with it (below). How far its foremost point stands from its face, outwards. |
 | `size` | [width, height, depth] or `null` | Its box before the turn. |
 | `size_from` | word or `null` | `measured` or `worked_out`. |
 | `exported_size` | [w, h, d] or `null` | The size in the export the 3D part was made from. |
@@ -89,7 +89,11 @@ A hole is written once: here, or in the plate's or door's view.
 | `view` | name or `null` | Its view. |
 | `agreed` | object or `null` | `face`, `at`, `turn`. |
 
-`placement`, `front`, `size`, `size_from`, `drawn` and `view` are written together, or all six are `null`.
+`front`, `size`, `size_from`, `drawn` and `view` are written together, and only with a `placement`; otherwise all five are `null`.
+
+**A stand-in.** A device with no size is built in 3D as a box of a made-up size, to be placed and later replaced by its model. It has a
+`placement` with the other five `null`: the box says where the device stands and nothing about the device. ECAD asks nothing about its
+size and draws its footprint as it does for any device without one. With a model in place of the box, or beside it, all six are written.
 
 **`left_out`**: `name` (the component's), `why` and `device` (`cmp-…` or `null`). `why` is `no_device` (no ECAD device is
 assigned, so `device` is `null`), `off_face` (it stands on none of the six faces), `used_twice` (one device on two parts: neither
@@ -173,7 +177,7 @@ The whole file is refused in one sentence, and nothing changes, for:
 - a `rail` that is not a rail of this file on the same face;
 - a view that is named and not there, or there and not named; one that is not of its part's size; a point outside a view's box; a
   boundary with no area; no outline;
-- a device with some of `placement`, `front`, `size`, `size_from`, `drawn` and `view` but not all; a component left out whose
+- a device with some of `front`, `size`, `size_from`, `drawn` and `view` but not all, or with those and no `placement`; a component left out whose
   device is placed;
 - a length that is not finite or in range, or a size that is not more than 0;
 - anything over a limit.
@@ -191,8 +195,8 @@ A device ECAD no longer has, one in another enclosure now, one on a face ECAD do
 
 ## Example
 
-A contactor moved in 3D and set 3.5 mm below its rail's centre line, a strip too heavy to draw in detail, a new trunking run and
-an earth bar with no device. Shown with line breaks; the names and the fingerprint are those of the canonical form.
+A contactor moved in 3D and set 3.5 mm below its rail's centre line, a strip too heavy to draw in detail, a stand-in for a
+transformer with no size, a new trunking run and an earth bar with no device. Shown with line breaks; the names and the fingerprint are those of the canonical form.
 
 <!-- panel drawing example -->
 ```json
@@ -229,6 +233,21 @@ an earth bar with no device. Shown with line breaks; the names and the fingerpri
       "size_from": "worked_out",
       "tag": "-X1",
       "view": "6a0e98785ecc5a7deb10640836d84168fc582daf8ab2896af3060dbd6bcfbff7"
+    },
+    {
+      "agreed": { "at": [300.0, 600.0], "face": "plate", "turn": 0 },
+      "drawn": null,
+      "enclosure": "enc-00000000000000000000000000000020",
+      "exported_size": null,
+      "front": null,
+      "id": "cmp-00000000000000000000000000000057",
+      "location": { "designation": "+CP1", "id": "loc-00000000000000000000000000000010" },
+      "part": { "manufacturer": null, "manufacturer_part_no": null },
+      "placement": { "at": [300.0, 600.0], "face": "plate", "rail": null, "turn": 0 },
+      "size": null,
+      "size_from": null,
+      "tag": "-T01",
+      "view": null
     }
   ],
   "drawing_taken": null,
@@ -240,7 +259,7 @@ an earth bar with no device. Shown with line breaks; the names and the fingerpri
     "size": [600.0, 800.0, 250.0],
     "size_from": "measured"
   },
-  "fingerprint": "a954bedd62618f0d9938183b71d8e1b2ce4c78c553307cae519956ec8edf4565",
+  "fingerprint": "d85ff3cab04432c26f696c7c6f59c7021f3c6d07a209688c64ae0a79e8832caf",
   "format": "ecad.panel-drawing",
   "left_out": [{ "device": null, "name": "Earth bar", "why": "no_device" }],
   "made_by": "A 3D program 1.0",
