@@ -164,7 +164,7 @@ fn judge(dir: &TempDir, name: &str, bytes: &[u8], truth: &Ledger) -> Option<ecad
 
 #[test]
 fn one_damaged_place_costs_no_more_than_it_must() {
-    let dir = TempDir::new("salvage");
+    let dir = TempDir::in_memory("salvage");
     let (bytes, truth) = sound(&dir);
     let main = BranchId::main_of(PROJECT.0);
     let head = truth.head();
@@ -227,7 +227,7 @@ fn one_damaged_place_costs_no_more_than_it_must() {
 
 #[test]
 fn a_damaged_page_anywhere_gives_a_true_state_or_a_refusal() {
-    let dir = TempDir::new("salvage-pages");
+    let dir = TempDir::in_memory("salvage-pages");
     let (bytes, truth) = sound(&dir);
     let mut rng = Rng::new(0xF112);
     let (mut shown, mut refused) = (0, 0);
@@ -247,7 +247,7 @@ fn a_damaged_page_anywhere_gives_a_true_state_or_a_refusal() {
 /// would not is read-only from the start, says so, and Save As makes a sound copy of it.
 #[test]
 fn a_file_that_opens_for_writing_can_be_written() {
-    let dir = TempDir::new("salvage-writes");
+    let dir = TempDir::in_memory("salvage-writes");
     let (bytes, truth) = sound(&dir);
     let p = dir.path("damaged.ecad");
     let (mut written, mut refused) = (0, Vec::new());
@@ -281,7 +281,7 @@ fn a_file_that_opens_for_writing_can_be_written() {
 /// Damage found after the file was opened costs the history only when what is left does not prove the drawing.
 #[test]
 fn save_as_after_damage_found_late_keeps_a_history_that_still_proves_the_drawing() {
-    let dir = TempDir::new("salvage-late");
+    let dir = TempDir::in_memory("salvage-late");
     let (bytes, truth) = sound(&dir);
     let (p, copy) = (dir.path("late.ecad"), dir.path("late-copy.ecad"));
     std::fs::write(&p, &bytes).unwrap();
@@ -296,7 +296,7 @@ fn save_as_after_damage_found_late_keeps_a_history_that_still_proves_the_drawing
 
 #[test]
 fn a_damaged_file_that_was_not_closed_cleanly_is_not_repaired_in_place() {
-    let dir = TempDir::new("salvage-unclean");
+    let dir = TempDir::in_memory("salvage-unclean");
     let p = dir.path("open.ecad");
     let mut f = fixture();
     let (mut project, _) = Project::create(Store::create(&p).unwrap(), PROJECT, &f.ledger, Some(1), WRITER, 40).unwrap();
@@ -320,7 +320,7 @@ fn a_damaged_file_that_was_not_closed_cleanly_is_not_repaired_in_place() {
 
 #[test]
 fn another_branch_is_shown_only_when_the_one_shown_last_is_lost_and_is_named() {
-    let dir = TempDir::new("salvage-branch");
+    let dir = TempDir::in_memory("salvage-branch");
     let p = dir.path("branches.ecad");
     let mut f = fixture();
     let (mut project, _) = Project::create(Store::create(&p).unwrap(), PROJECT, &f.ledger, Some(1), WRITER, 40).unwrap();
@@ -357,7 +357,7 @@ fn another_branch_is_shown_only_when_the_one_shown_last_is_lost_and_is_named() {
 
 #[test]
 fn a_file_with_nothing_left_is_refused_in_words_that_say_what_to_do() {
-    let dir = TempDir::new("salvage-nothing");
+    let dir = TempDir::in_memory("salvage-nothing");
     let (mut bytes, truth) = sound(&dir);
     // Cut short, as by a copy that did not finish: whatever the engine says of it.
     for eighth in 1..8 {
