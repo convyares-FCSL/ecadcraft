@@ -159,6 +159,7 @@ Work saves itself, and the records settle so the lanes that follow can store wha
 | # | What you get | Today | From |
 | --- | --- | --- | --- |
 | PAN-1 ✓ | The 3D link names a device that was moved, resized or given another part | Built | Use |
+| FIL-46 | **Save As** works beside the drawing: the window goes on, the bottom bar says it is copying, and the new file is confirmed to the disk once, when it is complete | The copy is made on the window's own thread and waits for the disk many times: the window stood still 3 s for a 130 MB project and 45 s for a damaged one of 2 MB on a busy disk | Hand trial of 0.2.8 |
 
 ## Release 0.2.9: devices, terminals and wires
 
@@ -381,6 +382,7 @@ The lists you work in all day do the whole job: nothing in them is greyed or sho
 | # | What you get | Today | From |
 | --- | --- | --- | --- |
 | TOOL-15 ✓ | Every release is timed the same way against a [recorded list](reference/benchmarks.md): each step by itself, an agent's whole call and a wire by hand, on the medium and the large project. The recorded figures are the targets, and a higher one needs the value it brings written down and the owner's yes | Built | Owner |
+| TER-45 | **Copy** (Ctrl+C) on the rows of a terminal strip takes the rows as cells, for a spreadsheet or another strip, and **Paste** takes them back | Paste takes cells from a spreadsheet; Ctrl+C on a row does nothing, or copies what is selected on the page | Hand trial of 0.2.8 |
 
 ## Release 0.2.10: PLC, network and tests
 
@@ -574,6 +576,8 @@ The app looks and feels finished to someone who opens it for the first time.
 | UI-22 W | **Draw ▸ Check ▸ This page** lists the checks of the page shown | Built | Found building UI-3 |
 | UI-24 W | **View ▸ Panels** lists every side panel with a tick: off, it is gone from the screen; on, it is back as it was. `[` folds the panels that stand on the left and `]` those on the right | Built | Owner |
 | UI-26 W | Everything a person can do has a place to click: a ribbon button or its object's wheel, never the search alone. A guard fails on a new one | Built: **Copy number**, **Make busbar**, **Link symbols**, **Symbol from drawing**, **Make strip position** and **Show hidden text** on the ribbon; **Rename pin** and **Make main symbol** on the wheel. The guard's list names where each other action is clicked | Owner |
+| UI-27 | The keyboard goes back to the page when a menu closes: after **File**, **Workspace**, **Help** or the search box and Esc, W starts a wire. Enter in **New project** creates it | After Esc in any of these four the next tool key does nothing | Hand trial of 0.2.8 |
+| UI-28 | What the hand trial found to read: a project put back after a crash says only how many changes were put back; a message uses the empty room of the bottom bar and is named for what it is about; the page numbers in the bar are this project's; no tooltip shows an object's id; the **New project** box lines up and offers no template before there is one | A message speaks of transactions, processes and locks; a paste's answer is cut off; *Saved to* is headed Wire; a new project of one page shows 494 to 500 | Hand trial of 0.2.8 |
 | UI-12 | Reads clearly at 1920 x 1080, the smallest size it is made for, with nothing overlapping | To check | Review |
 | UI-13 | Report a problem that goes somewhere | Greyed | Review |
 | UI-14 | Guides with pictures and links between them | Text and search | Design |
