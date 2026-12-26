@@ -34,7 +34,7 @@ build on, so it writes the canonical form, the names and the fingerprint with co
 | `made_by` | text or `null` | The program and its version, for messages. |
 | `project` | `prj-…` | The project's id, copied from the export. |
 | `built_from` | 64 hex digits | The `fingerprint` of the export last imported. |
-| `drawing_taken` | 64 hex digits or `null` | Copied from that export: the `fingerprint` of the drawing ECAD had last taken. `null` while the panel exchange file has no such key, as in its version 3. |
+| `drawing_taken` | 64 hex digits or `null` | Copied from that export: the `fingerprint` of the drawing ECAD had last taken; `null` when it had taken none. |
 | `enclosure` | object | Below. |
 | `runs`, `cut_outs`, `devices` | lists | Below. |
 | `left_out` | list | Below. |

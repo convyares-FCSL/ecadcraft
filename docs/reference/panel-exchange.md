@@ -5,7 +5,7 @@ of its location with its stable id. A 3D program builds the panel from it and na
 its drawing map. ECAD writes it with **Export for 3D** or the `panelexport` command; the steps are in the user
 guide [Panel layout in 3D](../user/panel-3d.md).
 
-## The file (`ecad.panel-exchange`, version 3)
+## The file (`ecad.panel-exchange`, version 4)
 
 - JSON, UTF-8, written in canonical form: keys sorted, no space outside text, one newline at the end. Exporting
   the same enclosure twice with nothing changed gives the same bytes.
@@ -20,11 +20,12 @@ guide [Panel layout in 3D](../user/panel-3d.md).
 
 | Key | Holds |
 | --- | --- |
-| `format`, `version` | `ecad.panel-exchange` and `3`. |
-| `fingerprint` | The SHA-256, as 64 lower-case hex digits, of the file's canonical JSON with `fingerprint`, `project`, the enclosure's `description` and each device's `description` left out: it covers only what a drawing from 3D depends on, so renaming the project or describing a device does not make a drawing out of date. ECAD writes it, and a 3D program copies it into its drawing map as it is; a reader may compute it by this rule to refuse a file changed by hand (the SolidCraft plugin does). |
+| `format`, `version` | `ecad.panel-exchange` and `4`. |
+| `fingerprint` | The SHA-256, as 64 lower-case hex digits, of the file's canonical JSON with `fingerprint`, `drawing_taken`, `project`, the enclosure's `description` and each device's `description` left out: it covers only what a drawing from 3D depends on, so renaming the project or describing a device does not make a drawing out of date. ECAD writes it, and a 3D program copies it into its drawing map as it is; a reader may compute it by this rule to refuse a file changed by hand (the SolidCraft plugin does). |
 | `project` | `id` (`prj-…`), which stays when the project is renamed or saved under another name, and `name`, the project's title. |
 | `enclosure` | `id`; `location` and `description` (the location's description 1); `size` (width, height, depth); `plate` and `door` (width, height; `door` is `null` for an enclosure without one); `part`. |
 | `frame` | The plate frame in words (below). |
+| `drawing_taken` | The `fingerprint` of the [panel drawing file](panel-drawing.md) this enclosure last took, or `null` when it has taken none. A 3D program copies it into the next one it writes, which tells ECAD that the drawing was made after that update. It is not in this file's fingerprint: taking a drawing does not make one out of date. |
 | `runs` | Rails (`kind: "rail"`, `profile`) and trunking runs (`kind: "trunking"`, `width`, `depth`, `style`): `id`, `enclosure`, `face`, `from` (the run's left or bottom end, on its centre line), `length`, `axis`, `part`. |
 | `cut_outs` | Holes drawn on a face: `id`, `enclosure`, `face`, `at` (the centre), `shape`, `note`. |
 | `devices` | `id`, `enclosure`, `location`, `tag`, `description`, `part`, `size` (width, height, depth; `null` when the device has no size or its size has no depth), `mounting`, `cut_out`, `pitch` (a terminal strip's width per position), `placement`. |
@@ -55,7 +56,7 @@ back's bottom-left = door width − x.
 **Limits.** At most 10,000 devices, 10,000 runs and 10,000 cut-outs; an enclosure with more is refused in words
 and no partial file is written. A reader of the file refuses an unknown `format`, any other `version`, an unknown
 key or face word, an entry of another enclosure, a location that is not an id and a designation, a length that is not a
-finite number within ±100,000 mm, and a fingerprint that does not match the content. Any change of shape is a new version;
+finite number within ±100,000 mm, a `drawing_taken` that is not 64 hex digits, and a fingerprint that does not match the content. Any change of shape is a new version;
 an older file is refused, and the refusal says to export the panel again.
 
 ### Example
@@ -153,6 +154,7 @@ stays exact.
       "tag": "-S01"
     }
   ],
+  "drawing_taken": null,
   "enclosure": {
     "description": null,
     "door": [
@@ -179,7 +181,7 @@ stays exact.
       250.0
     ]
   },
-  "fingerprint": "fde5da7e4daed987179e779c1c3d0e1fce2d0e62f98698c9a31a277c7a2a3c7b",
+  "fingerprint": "47d46c3c5eb08ac857ae3feaede283e12950656df01c82c4986532a273920711",
   "format": "ecad.panel-exchange",
   "frame": "x right, y up, z out of the plate towards the door; origin: the plate's bottom-left corner",
   "project": {
@@ -226,7 +228,7 @@ stays exact.
       "width": 60.0
     }
   ],
-  "version": 3
+  "version": 4
 }
 ```
 

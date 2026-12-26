@@ -1,4 +1,4 @@
-//! The panel exchange file (`ecad.panel-exchange`, version 3): one enclosure written for a 3D program, with
+//! The panel exchange file (`ecad.panel-exchange`, version 4): one enclosure written for a 3D program, with
 //! its faces, rails, trunking and cut-outs and every device in it, by stable id.
 //!
 //! # Semantics
@@ -12,9 +12,11 @@
 //!   called, says nothing about other enclosures.
 //! - [`canonical`] writes the file: JSON with its keys sorted, no space, one newline at the end. Exporting
 //!   the same enclosure twice with nothing changed gives the same bytes.
-//! - The [`Fingerprint`] is the SHA-256 of the canonical JSON with `fingerprint` left out. A drawing map
-//!   names the fingerprint of the export it was built from; [`fingerprint_now`] is the enclosure's as it is
-//!   now.
+//! - The [`Fingerprint`] is the SHA-256 of the canonical JSON with `fingerprint` and what a drawing does not depend on left
+//!   out ([`fingerprint`]). A drawing map names the fingerprint of the export it was built from; [`fingerprint_now`] is
+//!   the enclosure's as it is now.
+//! - `drawing_taken` is the fingerprint of the drawing from 3D the enclosure last took. A 3D program hands it back in its
+//!   own file, which tells a drawing made after that update from one made before it.
 //! - [`read`] is strict: the exact format and version, no unknown field, every length a finite number within
 //!   ± [`MAX_MM`], at most [`MAX_DEVICES`] devices and [`MAX_RUNS`] runs and cut-outs, no entry of another enclosure, and
 //!   a fingerprint that matches the content. It is used by tests and the reference doc's check; ECAD itself only writes the file.
@@ -35,7 +37,7 @@ use crate::locations::designations::Aspect;
 /// The `format` word of a panel exchange file.
 pub const FORMAT: &str = "ecad.panel-exchange";
 /// The only version this build writes and reads.
-pub const VERSION: u32 = 3;
+pub const VERSION: u32 = 4;
 /// Most devices one file holds.
 pub const MAX_DEVICES: usize = 10_000;
 /// Most runs, and most cut-outs, one file holds.
@@ -287,6 +289,9 @@ pub struct PanelExchange {
     pub project: ExchangeProject,
     pub enclosure: ExchangeEnclosure,
     pub frame: String,
+    /// The fingerprint of the drawing from 3D the enclosure last took; `null` when it has taken none.
+    #[serde(deserialize_with = "Option::deserialize")]
+    pub drawing_taken: Option<Fingerprint>,
     pub runs: Vec<ExchangeRun>,
     pub cut_outs: Vec<ExchangeCutOut>,
     pub devices: Vec<ExchangeDevice>,
@@ -502,6 +507,7 @@ pub fn export(doc: &Document, project: ProjectId, e: EnclosureId) -> Result<Pane
             part: Part::of(&enc.part),
         },
         frame: FRAME.into(),
+        drawing_taken: enc.in_3d.as_ref().map(|d| Fingerprint(d.taken.0.hex())),
         runs,
         cut_outs,
         devices,
@@ -536,8 +542,8 @@ fn sorted(v: Value) -> Value {
     }
 }
 
-/// The fingerprint of `x`: the SHA-256 of its canonical JSON with `fingerprint`, the project's id and name, the
-/// enclosure's description and each device's `description` left out (a drawing does not show them).
+/// The fingerprint of `x`: the SHA-256 of its canonical JSON with `fingerprint`, `drawing_taken`, the project's id
+/// and name, the enclosure's description and each device's `description` left out (a drawing does not show them).
 ///
 /// # Errors
 /// A number JSON cannot write (never for a file [`export`] made).
@@ -545,8 +551,9 @@ pub fn fingerprint(x: &PanelExchange) -> Result<Fingerprint, CmdError> {
     let mut v = to_value(x)?;
     if let Value::Object(m) = &mut v {
         // Only what a drawing from 3D depends on: names and descriptions are left out, so renaming the project
-        // or describing a device does not ask for a new drawing.
+        // or describing a device does not ask for a new drawing, and neither does taking one.
         m.remove("fingerprint");
+        m.remove("drawing_taken");
         m.remove("project");
         if let Some(Value::Object(e)) = m.get_mut("enclosure") {
             e.remove("description");
@@ -601,6 +608,11 @@ fn belonging_problem(x: &PanelExchange) -> Option<String> {
     other.map(|(id, e)| format!("{id} is in enclosure {e}, and the file is for {}", x.enclosure.id))
 }
 
+/// Whether `t` is a SHA-256 as both files write one: 64 lower-case hex digits.
+fn is_hash(t: &str) -> bool {
+    t.len() == 64 && t.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+}
+
 fn mm_ok(v: f64) -> bool {
     v.is_finite() && v.abs() <= MAX_MM
 }
@@ -609,7 +621,7 @@ fn mm_ok(v: f64) -> bool {
 ///
 /// # Errors
 /// More than [`MAX_BYTES`]; not JSON of this shape (an unknown field included); another format or version;
-/// too many devices, runs or cut-outs; a project id that is not one; a location that is not an id and a designation; an entry of another enclosure; a length that is not finite or not within ± [`MAX_MM`]; a fingerprint
+/// too many devices, runs or cut-outs; a project id that is not one; a location that is not an id and a designation; an entry of another enclosure; a length that is not finite or not within ± [`MAX_MM`]; a `drawing_taken` that is not 64 hex digits; a fingerprint
 /// that does not match the content.
 pub fn read(bytes: &[u8]) -> Result<PanelExchange, CmdError> {
     if bytes.len() > MAX_BYTES {
@@ -631,6 +643,9 @@ pub fn read(bytes: &[u8]) -> Result<PanelExchange, CmdError> {
     }
     if let Some(why) = belonging_problem(&x) {
         return Err(bad(why));
+    }
+    if x.drawing_taken.as_ref().is_some_and(|t| !is_hash(&t.0)) {
+        return Err(bad("its drawing_taken is not 64 hex digits"));
     }
     let mut numbers: Vec<f64> = Vec::new();
     numbers.extend(x.enclosure.size);

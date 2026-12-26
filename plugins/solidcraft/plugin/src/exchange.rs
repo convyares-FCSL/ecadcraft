@@ -1,4 +1,4 @@
-//! The panel exchange file (`ecad.panel-exchange`, version 3), read strictly as
+//! The panel exchange file (`ecad.panel-exchange`, version 4), read strictly as
 //! `docs/reference/panel-exchange.md` describes it.
 //!
 //! # Semantics
@@ -12,7 +12,7 @@
 //! - A location is an id and a full designation (`+CP1+DOOR`), taken as written: nothing is read out of its text.
 //! - A face is one word of ECAD's closed list ([`FaceWord`]); an entry on one the plugin does not build is refused in words.
 //! - The fingerprint must be the SHA-256 of the file's canonical JSON (keys sorted, no space) with `fingerprint`,
-//!   `project`, the enclosure's `description` and each device's `description` left out, as ECAD computes it,
+//!   `drawing_taken`, `project`, the enclosure's `description` and each device's `description` left out, as ECAD computes it,
 //!   so a file changed by hand is refused rather than drawn and mapped as the export.
 //!   The keys are sorted here, not left to the map type's order.
 //!
@@ -27,7 +27,7 @@ use crate::Error;
 /// The file's `format`.
 pub const FORMAT: &str = "ecad.panel-exchange";
 /// The one version read.
-pub const VERSION: u64 = 3;
+pub const VERSION: u64 = 4;
 /// Largest length, in millimetres, either way.
 pub const MAX_MM: f64 = 100_000.0;
 /// Most devices, runs or cut-outs in one file.
@@ -45,6 +45,9 @@ pub struct Exchange {
     pub project: Project,
     pub enclosure: Enclosure,
     pub frame: String,
+    /// The fingerprint of the drawing from 3D ECAD last took of this enclosure; `null` when it has taken none.
+    #[serde(deserialize_with = "Option::deserialize")]
+    pub drawing_taken: Option<String>,
     pub runs: Vec<Run>,
     pub cut_outs: Vec<CutOut>,
     pub devices: Vec<Device>,
@@ -297,13 +300,14 @@ fn bad(why: impl std::fmt::Display) -> Error {
 }
 
 /// The fingerprint ECAD gives `v`: the SHA-256, as 64 lower-case hex digits, of its canonical JSON (keys sorted,
-/// no space) with `fingerprint`, `project`, the enclosure's `description` and each device's `description`
+/// no space) with `fingerprint`, `drawing_taken`, `project`, the enclosure's `description` and each device's `description`
 /// left out. It covers only what a drawing from 3D depends on, so describing a device or renaming the
 /// project does not change it.
 pub fn fingerprint_of(v: &Value) -> String {
     let mut v = v.clone();
     if let Value::Object(m) = &mut v {
         m.remove("fingerprint");
+        m.remove("drawing_taken");
         m.remove("project");
         if let Some(Value::Object(e)) = m.get_mut("enclosure") {
             e.remove("description");
@@ -380,7 +384,7 @@ fn id_problem(x: &Exchange) -> Option<String> {
 /// `invalid-input` in words: more than [`MAX_BYTES`]; not JSON; another format or version; an unknown key or a
 /// shape the reference does not describe; too many items; a length that is not finite or not within
 /// ± [`MAX_MM`], or a size or run length below zero; an id not shaped as the reference says, an entry of another
-/// enclosure, one on a face the plugin does not build, or a device on a rail the file does not hold; a turn that is not a quarter; a fingerprint that does not match the content.
+/// enclosure, one on a face the plugin does not build, or a device on a rail the file does not hold; a turn that is not a quarter; a `drawing_taken` that is not 64 hex digits; a fingerprint that does not match the content.
 pub fn read(bytes: &[u8]) -> Result<Exchange, Error> {
     if bytes.len() > MAX_BYTES {
         return Err(bad(format!("it is larger than {} MiB", MAX_BYTES / (1024 * 1024))));
@@ -401,6 +405,9 @@ pub fn read(bytes: &[u8]) -> Result<Exchange, Error> {
     }
     if let Some(why) = length_problem(&x).or_else(|| id_problem(&x)) {
         return Err(bad(why));
+    }
+    if x.drawing_taken.as_ref().is_some_and(|t| t.len() != 64 || !t.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))) {
+        return Err(bad("its drawing_taken is not 64 hex digits"));
     }
     for d in &x.devices {
         if let Some(p) = &d.placement

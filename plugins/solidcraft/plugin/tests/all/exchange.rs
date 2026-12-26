@@ -29,10 +29,23 @@ fn a_file_changed_after_export_is_refused() {
     assert!(refused(&v).contains("fingerprint"));
 }
 
+/// ECAD names the drawing it last took of this enclosure; taking one does not change the panel's fingerprint.
+#[test]
+fn the_drawing_ecad_last_took_is_read_outside_the_fingerprint() {
+    let mut v = example_value();
+    assert_eq!(read(v.to_string().as_bytes()).unwrap().drawing_taken, None);
+    v["drawing_taken"] = json!("ab".repeat(32));
+    assert_eq!(read(v.to_string().as_bytes()).unwrap().drawing_taken, Some("ab".repeat(32)));
+    v["drawing_taken"] = json!("AB".repeat(32));
+    assert!(refused(&v).contains("drawing_taken"));
+    v.as_object_mut().unwrap().remove("drawing_taken");
+    assert!(refused(&v).contains("drawing_taken"), "every key is written");
+}
+
 #[test]
 fn another_format_or_version_is_refused_before_its_shape() {
     let mut v = example_value();
-    v["version"] = json!(4);
+    v["version"] = json!(5);
     v["surprise"] = json!(1);
     assert!(refused(&v).contains("update the plugin"));
     v["version"] = json!(1);
