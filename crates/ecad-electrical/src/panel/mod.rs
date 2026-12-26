@@ -29,6 +29,7 @@
 
 pub mod checks;
 pub mod commands;
+pub mod drawing_file;
 pub mod drawing_map;
 pub mod exchange;
 pub mod fill;
@@ -37,6 +38,7 @@ pub mod heat;
 pub mod labels;
 pub mod layout;
 pub mod notes;
+pub mod part_view;
 pub mod pick;
 pub mod underlay;
 
