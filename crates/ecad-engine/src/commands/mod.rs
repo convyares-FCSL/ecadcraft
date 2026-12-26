@@ -153,6 +153,7 @@ const GENERIC: &[Entry] = &[
     Entry::of::<lists::Wirelist>(),
     Entry::of::<lists::Wiretypes>(),
     Entry::of::<lists::Cablelist>(),
+    Entry::of::<ecad_electrical::reports::commands::labels::LabelsCmd>(),
     Entry::of::<ecad_electrical::terminal_strips::commands::place_blocks::TerminalBlocks>()
         .interactive(crate::terminal_strips::interact::terminal_blocks::terminal_blocks),
     Entry::of::<ecad_electrical::terminal_strips::commands::reads::Stripplan>(),

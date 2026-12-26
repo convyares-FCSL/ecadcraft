@@ -46,6 +46,7 @@ pub mod commands;
 pub mod cuts;
 pub mod fuses;
 pub mod kept;
+pub mod labels;
 mod main_part;
 pub mod repeats;
 pub mod supply;
@@ -1264,6 +1265,16 @@ pub(crate) fn cores_of_wire(doc: &Document, w: WireId) -> Vec<(CableId, String, 
         .collect()
 }
 
+/// The size and colour of wire row `r`; one that is core `core` (its cable, its place there and the core) and has none of
+/// its own has its cable's.
+pub(crate) fn size_and_colour(
+    doc: &Document, r: &WireRow, core: Option<(CableId, &ecad_model::Cable, usize, &ecad_model::Core)>,
+) -> (Option<String>, Option<String>) {
+    let size = || core.and_then(|(_, cable, _, m)| crate::styles::cable::core_size(doc, cable, m)).map(|s| s.to_string());
+    let colour = || core.and_then(|(k, _, i, m)| crate::cables::colour_of_core(doc, k, i, m));
+    (r.cross_section.clone().or_else(size), r.colour.clone().or_else(colour))
+}
+
 /// A cable end as the schedule shows it: `+CP1 -X01`.
 fn ends_text(location: &Option<String>, devices: &[String]) -> String {
     let mut parts: Vec<String> = location.iter().cloned().collect();
@@ -1288,12 +1299,18 @@ pub fn left_out(doc: &Document, of: Owner) -> bool {
 /// `excel_safe`, a cell starting with `=`, `+`, `-`, `@`, tab or CR (or the full-width `＝ ＋ － ＠`,
 /// which Excel also reads as formulas) gets a leading `'`.
 pub fn csv(t: &Table, excel_safe: bool) -> String {
+    csv_guarding(t, |s| excel_safe && reads_as_formula(s))
+}
+
+/// Whether a spreadsheet reads the cell `s` as a formula: by how it starts.
+fn reads_as_formula(s: &str) -> bool {
+    s.starts_with(['=', '+', '-', '@', '\t', '\r', '\u{ff1d}', '\u{ff0b}', '\u{ff0d}', '\u{ff20}'])
+}
+
+/// [`csv`], a cell that `guard` picks with a leading `'`.
+fn csv_guarding(t: &Table, guard: impl Fn(&str) -> bool) -> String {
     let cell = |s: &str| {
-        let s = if excel_safe && s.starts_with(['=', '+', '-', '@', '\t', '\r', '\u{ff1d}', '\u{ff0b}', '\u{ff0d}', '\u{ff20}']) {
-            format!("'{s}")
-        } else {
-            s.to_string()
-        };
+        let s = if guard(s) { format!("'{s}") } else { s.to_string() };
         if s.contains([',', '"', '\n', '\r']) { format!("\"{}\"", s.replace('"', "\"\"")) } else { s }
     };
     let mut out = String::from("\u{feff}");

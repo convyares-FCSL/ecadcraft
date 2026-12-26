@@ -17,6 +17,7 @@ Each list lives in the workspace of what it lists, as that workspace's own table
 | Cable list | Wiring ▸ Cables | Cables, cores | CSV |
 | PLC node overview | PLC | PLC slots, channels | CSV |
 | Wire list, wire types | Wiring ▸ Wires | Wires | CSV |
+| [Labels](labels.md) | Report ▸ Labels, beside each of these | Wires, cables, terminals, devices | CSV, a file for each kind |
 
 **Devices ▸ Parts list** is a table like the others: a filter box, the chips **All** and **Marked ?** with
 their counts, **BOM setup…** ([How it is bought](#how-it-is-bought)), and **Columns** (the Supplier Part No, rating columns, part lines under their device). **Columns ▸ Rating** offers
