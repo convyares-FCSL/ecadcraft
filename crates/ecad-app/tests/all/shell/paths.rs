@@ -156,6 +156,41 @@ fn the_home_folder_is_known_without_the_home_variable() {
     assert!(!normalized.starts_with('~'));
 }
 
+/// Run by [`new_projects_go_in_the_documents_folder_the_system_names`] in a child process with folders of its own.
+#[test]
+#[ignore = "run as a child process"]
+fn child_prints_its_projects_folder() {
+    // Only as a child of its test, which sets `ECAD_TEST_CHILD`; run directly, it does nothing.
+    if std::env::var_os("ECAD_TEST_CHILD").is_some() {
+        println!("PROJECTS<{}>", ecad_engine::file::projects_folder().unwrap().display());
+    }
+}
+
+/// Documents moved to another drive, or named in the desktop's language, is where new projects go; with none named, it
+/// is Documents in the home folder.
+#[test]
+#[cfg(target_os = "linux")]
+fn new_projects_go_in_the_documents_folder_the_system_names() {
+    let home = TempDir::new("documents");
+    let config = home.0.join("config");
+    std::fs::create_dir_all(&config).unwrap();
+    let folder = || {
+        let out = std::process::Command::new(std::env::current_exe().unwrap())
+            .envs([("ECAD_TEST_CHILD", "1".as_ref()), ("HOME", home.0.as_os_str()), ("XDG_CONFIG_HOME", config.as_os_str())])
+            .args(["--exact", "shell::paths::child_prints_its_projects_folder", "--ignored", "--nocapture", "--test-threads=1"])
+            .output()
+            .unwrap();
+        let text = String::from_utf8_lossy(&out.stdout).into_owned();
+        let (_, rest) = text.split_once("PROJECTS<").unwrap_or_else(|| panic!("{text}"));
+        std::path::PathBuf::from(rest.split_once('>').unwrap().0)
+    };
+    assert_eq!(folder(), home.0.join("Documents/ECADCraft"));
+    for (named, at) in [("$HOME/Dokumente", home.0.join("Dokumente")), ("/data/papers", "/data/papers".into())] {
+        std::fs::write(config.join("user-dirs.dirs"), format!("XDG_DOCUMENTS_DIR=\"{named}\"\n")).unwrap();
+        assert_eq!(folder(), at.join("ECADCraft"), "{named}");
+    }
+}
+
 fn app_with_home(home: Option<&Path>) -> App {
     ecad_engine::install();
     let mut t = App::new(None).unwrap();

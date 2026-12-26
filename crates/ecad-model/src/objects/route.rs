@@ -39,9 +39,10 @@ pub struct Route {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[merge(show = crate::merge::shown::potential)]
     pub potential: Option<crate::naming::id::PotentialId>,
-    /// Where its wire labels sit: millimetres along the route from its first point, one for each leg a person moved a
-    /// label on (`textplace`, a drag); a place belongs to the leg it lies on. Left out for the automatic places; a place
-    /// no longer on the route is ignored.
+    /// Where its wire labels sit: millimetres along the route from its first point. The first is its number's own place
+    /// (`textplace`, a drag), the others are copies of the number in the order they were made; for a cable drawn as text
+    /// there is one for each leg a person moved a label on, a place belonging to the leg it lies on. Left out for the
+    /// automatic places; a place no longer on the route is ignored.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     #[merge(label = "label place")]
     pub label_at: Vec<f64>,
@@ -185,11 +186,9 @@ impl Route {
         self.label_at.iter().copied().find(|s| self.leg_of(*s) == Some(leg))
     }
 
-    /// The stored places still on the route, in the order they lie along it.
+    /// The stored places still on the route: the number's own first, then its copies.
     pub fn label_places(&self) -> Vec<f64> {
-        let mut v: Vec<f64> = self.label_at.iter().copied().filter(|s| self.leg_of(*s).is_some()).collect();
-        v.sort_by(f64::total_cmp);
-        v
+        self.label_at.iter().copied().filter(|s| self.leg_of(*s).is_some()).collect()
     }
 
     /// How far along the route the point of leg `leg` nearest `at` lies; `None` for no such leg.

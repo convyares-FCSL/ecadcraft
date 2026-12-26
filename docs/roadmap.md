@@ -265,7 +265,7 @@ The lists you work in all day do the whole job: nothing in them is greyed or sho
 | TER-17 ✓ | A part line that is for some terminals follows them when one is renumbered by typing its number | Built | Use |
 | TER-21 ✓ | Each terminal is kept as an item of its strip, in order, with its type, fuse, marker and labels, and so is each end stop, end plate, partition and strip label; before TER-2, TER-3, TER-5, TER-8 and TER-14 | Built | Review |
 | TER-41 ✓ | A terminal not drawn yet has any number or name (`N`, `PE1`, 20 after a gap), typed or pasted | Built | Use |
-| TER-44 | The strip tests know a jumper bar's dot is one filled line: `bar_clamps_on_the_demo`, `bridge_clamps_on_the_demo` and `strip_page_on_the_demo` look for circles and find none, so eleven of them fail | Not built | Found by the words lane |
+| TER-44 W | The strip tests know a jumper bar's dot is one filled line: `bar_clamps_on_the_demo`, `bridge_clamps_on_the_demo` and `strip_page_on_the_demo` find it by its shape and its size, so a dot that is missing, too small or elsewhere fails them | Built | Found by the words lane |
 | TER-22 ✓ | The stored and command names say jumper bar and bridge as the screens do: the command `jumperbar`, the strip part `jumper_bar`, the check `strip-not-joined`, `stripplan`'s `bridge` | Built | Review |
 | TER-23 ✓ | A strip's parts typed under a heading per item, with supplier, pack and description; terminal type and part number as two columns in the plan | Built | Review |
 | TER-37 ✓ | A table plan of one strip is titled by its strip in the Book and the title block, as the drawn strip's sheets are | Built | Use |
@@ -360,7 +360,7 @@ The lists you work in all day do the whole job: nothing in them is greyed or sho
 | WIR-78 W | Finding which cable screens touch a line takes one look for each line, not one for each screen on the net; and a device's texts on a page are worked out once for a redraw | Built: one wire on a page of 200 terminals, a fifth of them screens, with wire numbers shown takes 12 ms, 15 ms before; of 400, 38 ms, 44 before | Found building WIR-72 |
 | WIR-79 W | A wire of another size than its wire type's, typed or raised to a minimum, is bought by the wire type of its size, colour and insulation; with none, or several, it is listed by size, colour and length with no part. Its ferrules go by the same type | Built | Found building WIR-77 |
 | WIR-80 W | A wire of another size or colour than its wire type's is not bought by the type's part: it takes the part of the type with its size, colour and insulation, else none. Types that name the same part count as one. Its ferrules go by its size, and are counted with no part when no type has one | Built | Found building WIR-79 |
-| WIR-81 | A copy of a wire's number at another place is one click from the wire (its wheel, and a button on the Draw ribbon) and is told from the number itself by its colour: blue unless Settings says another | A wire's number can be shown at any number of places and always follows the number; it is found only by searching the commands, and looks the same as the first | Owner |
+| WIR-81 W | A copy of a wire's number at another place is one click from the wire (its wheel, and a button on the Draw ribbon) and is told from the number itself by its colour: blue unless Settings says another | Built: **Copy number**, in Draw ▸ Schematic ▸ Number and on a wire's wheel; the colour in Settings ▸ Wire labels | Owner |
 | CHK-14 W | The supply a load gets is traced back through a fuse bank's way to the bank's own feed, and through a fuse terminal to its own other side | Built | Review |
 
 **Checks**
@@ -573,7 +573,7 @@ The app looks and feels finished to someone who opens it for the first time.
 | UI-20 W | Picking a row in a list leaves Draw's Device panel as it was | Built | Review |
 | UI-22 W | **Draw ▸ Check ▸ This page** lists the checks of the page shown | Built | Found building UI-3 |
 | UI-24 W | **View ▸ Panels** lists every side panel with a tick: off, it is gone from the screen; on, it is back as it was. `[` folds the panels that stand on the left and `]` those on the right | Built | Owner |
-| UI-26 | Everything a person can do has a place to click: a ribbon button or its object's wheel, never the search alone. Now by search only: **Show hidden text**, **Make busbar**, **Link symbols**, **Make component**, **Rename pin**, **Make strip position**, **Make main symbol**, and a wire's number at another place (WIR-81). A guard fails on a new one | Ctrl+Space finds them; nothing on screen says they exist | Owner |
+| UI-26 W | Everything a person can do has a place to click: a ribbon button or its object's wheel, never the search alone. A guard fails on a new one | Built: **Copy number**, **Make busbar**, **Link symbols**, **Symbol from drawing**, **Make strip position** and **Show hidden text** on the ribbon; **Rename pin** and **Make main symbol** on the wheel. The guard's list names where each other action is clicked | Owner |
 | UI-12 | Reads clearly at 1920 x 1080, the smallest size it is made for, with nothing overlapping | To check | Review |
 | UI-13 | Report a problem that goes somewhere | Greyed | Review |
 | UI-14 | Guides with pictures and links between them | Text and search | Design |

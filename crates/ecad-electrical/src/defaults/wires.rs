@@ -58,7 +58,7 @@ const LABEL_RULES: &[&str] = <ecad_model::connectivity::wiring::LabelRule as eca
 /// The keys of the wire-label settings (the Standards screen's Wire labels group): how labels
 /// write colours, which wires get one and the shortest labelled wire. A wire's Properties lists
 /// them with its own values.
-pub fn wire_label_keys() -> [&'static str; 8] {
+pub fn wire_label_keys() -> [&'static str; 9] {
     [
         crate::defaults::settings::COLOUR_STYLE.key,
         WIRING_LABEL_RULE.key,
@@ -68,6 +68,7 @@ pub fn wire_label_keys() -> [&'static str; 8] {
         WIRING_LABEL_SIZE.key,
         WIRING_LABEL_COLOUR.key,
         WIRING_LABEL_ENDS.key,
+        WIRING_LABEL_COPY_COLOUR.key,
     ]
 }
 
@@ -151,6 +152,27 @@ pub static WIRING_LABEL_ENDS: Entry = Entry {
     levels: SP,
     project: ProjectSource::Property,
 };
+
+/// `wiring.label_copy_colour`: the colour of a copy of a wire's number, so the number itself is told from its copies: a
+/// colour code, `#rrggbb`, or `none` to draw a copy as the number is.
+pub static WIRING_LABEL_COPY_COLOUR: Entry = Entry {
+    key: "wiring.label_copy_colour",
+    label: "Colour of a copied number",
+    group: "Wire labels",
+    kind: Kind::Parsed { max_chars: 16, parse: colour_ok },
+    slot: Slot::new(&crate::defaults::data::DATA),
+    levels: SP,
+    project: ProjectSource::Property,
+};
+
+fn colour_ok(t: &str) -> bool {
+    ecad_model::objects::styles::StyleColour::parse(t).is_some()
+}
+
+/// The project's colour for a copy of a wire's number ([`WIRING_LABEL_COPY_COLOUR`]), as it is written.
+pub fn label_copy_colour(doc: &ecad_model::Document) -> String {
+    ecad_model::registry::resolve(doc, &WIRING_LABEL_COPY_COLOUR, ecad_model::registry::Scope::project()).text()
+}
 
 /// What a wire label shows after the number.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -433,6 +455,7 @@ pub static ENTRIES: &[&Entry] = &[
     &WIRING_LABEL_SIZE,
     &WIRING_LABEL_COLOUR,
     &WIRING_LABEL_ENDS,
+    &WIRING_LABEL_COPY_COLOUR,
     &WIRING_NUMBER_AUTO,
     &WIRING_NUMBER_CORES,
     &WIRING_NUMBER_ORDER,

@@ -109,7 +109,9 @@ dim when greyed); a greyed slot's tooltip says why and may offer the next step.
 
 Slots mean the same on every wheel: bottom deletes, right goes to what the object relates to,
 bottom right shows its row in the Project workspace, and the three on the left copy, turn or
-change it. An empty slot stays empty.
+change it. An empty slot stays empty. Rest on a slot with a list and it opens beside it: a wire's **Fix number** also
+has **Copy number**, and a symbol's **Edit symbol** has what else can be done to that symbol, such as **Link symbols**.
+Several wires picked together have **Make busbar**.
 
 | Object | Top | Top right | Right | Bottom right | Bottom | Bottom left | Left | Top left |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |

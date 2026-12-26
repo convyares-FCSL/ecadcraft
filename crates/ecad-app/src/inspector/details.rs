@@ -100,6 +100,8 @@ pub struct DeviceDetails {
     pub sizes: Vec<(TextKind, String)>,
     /// The selected symbol's own description (a contact: what it switches), empty when none.
     pub symbol_description: String,
+    /// The selected symbol is an additional main symbol: it can be made the main one.
+    pub additional: bool,
     /// Its device's contact table's stored offset from the head (mm), when it was moved there.
     pub table_offset: Option<(f64, f64)>,
 }
@@ -156,6 +158,7 @@ pub(crate) fn build(doc: &Document, c: DeviceId, rep: RepresentationId, kinds: &
         };
         d.symbol_words = if labels.is_empty() { role } else { format!("{role} {points}") };
         d.place = place_of(&mut places, r);
+        d.additional = r.role.part() == Some(ecad_model::PartRole::Additional);
         d.symbol_description = r.description.as_ref().map(ToString::to_string).unwrap_or_default();
         d.table_offset = match doc.devices().get(&c).map(|x| &x.device_type) {
             Some(ecad_model::DeviceType::Switching(s)) => match s.contact_table {

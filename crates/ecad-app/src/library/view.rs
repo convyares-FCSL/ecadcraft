@@ -318,9 +318,11 @@ impl App {
             LibraryRun::Edit | LibraryRun::Place if self.library.browser.selected.is_none() => {
                 Err(Greyed::from(tr!("library.view.pick_a_symbol_first").to_string()))
             }
-            LibraryRun::Edit if !writable => read_only(),
-            LibraryRun::Place if self.panel.active.is_none() => Err(Greyed::from(tr!("shell.ribbon.open_a_project").to_string())),
-            LibraryRun::Edit | LibraryRun::Place => Ok(()),
+            LibraryRun::Edit | LibraryRun::FromDrawing if !writable => read_only(),
+            LibraryRun::Place | LibraryRun::FromDrawing if self.panel.active.is_none() => {
+                Err(Greyed::from(tr!("shell.ribbon.open_a_project").to_string()))
+            }
+            LibraryRun::Edit | LibraryRun::Place | LibraryRun::FromDrawing => Ok(()),
             LibraryRun::Tool(0) | LibraryRun::Sample | LibraryRun::Snap => Ok(()),
             LibraryRun::Tool(_) | LibraryRun::Frame if ed.draft.is_none() => {
                 Err(Greyed::from(tr!("library.view.pick_a_title_block_first").to_string()))
@@ -344,7 +346,7 @@ impl App {
             LibraryRun::Frame => ed.frame.is_some(),
             LibraryRun::NewBlock => ed.new_menu,
             LibraryRun::ImportDxf => ed.dxf.as_ref().is_some_and(|a| a.logo_at.is_none()),
-            LibraryRun::Edit | LibraryRun::Place | LibraryRun::Images(_) => false,
+            LibraryRun::Edit | LibraryRun::Place | LibraryRun::FromDrawing | LibraryRun::Images(_) => false,
         }
     }
 
@@ -362,6 +364,12 @@ impl App {
             LibraryRun::Place => {
                 if let Some(t) = tile {
                     self.browser_acts(vec![browser::Act::Place(t)]);
+                }
+            }
+            LibraryRun::FromDrawing => {
+                self.go_to_a_drawing_page();
+                if let Some(a) = crate::commands::actions::find("component.convert") {
+                    self.start_tool(a);
                 }
             }
             LibraryRun::Tool(i) => {

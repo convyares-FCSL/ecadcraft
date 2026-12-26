@@ -81,7 +81,9 @@ Hovering a terminal block shows its label, its type and level, and what each cla
   `textplace {"kind":"rating"}`).
 - A fuse terminal placed as a device of its own shows in Checks (**Fuse terminals that are devices of
   their own**) with **Make strip position**: it becomes a fuse position of the nearest strip on the page,
-  keeping its wires and rating. Also by search (Ctrl+Space, **Make strip position**) or `toposition`.
+  keeping its wires and rating. The fuse terminal's wheel has it too, beside **Edit symbol**.
+  In **Terminals**, **Make strip position** (Strips ▸ Rows) lists these fuse terminals, and the one you click becomes a
+  position of the strip picked. Typed: `toposition`.
 - A bridge is a wire between two terminal blocks of one strip, drawn with **Bridge** in the **Wire** group. On a fuse or disconnect terminal it is on the clamp its wire lands on: the strip page draws it
   there, and the terminal plan, the Reports table and the CSV name the clamp (`bridge 1 clamp 2`). On the schematic it
   leaves each clamp away from the fuse: above for clamp 1 and below for clamp 2 on wires down the page, left and right on

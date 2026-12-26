@@ -534,7 +534,7 @@ pub(crate) enum MenuPick {
 }
 
 /// Where a card turned off is turned on again, in the ribbon's own words.
-fn turn_off_how() -> String {
+pub fn turn_off_how() -> String {
     let view = crate::shell::Tab::View.label();
     tr!("shell.cards.turn_off_how", view = view.to_string(), panels = crate::text::label(crate::commands::ribbon::SIDE_PANELS).to_string())
 }

@@ -230,8 +230,8 @@ pub struct TextplaceParams {
     /// each is placed or reset by its own number; without it the line has one label.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub leg: Option<usize>,
-    /// For wire_label: which of the places its number is shown at on that line, counted from 0 along it, when there are
-    /// several; without it `at` moves the nearest, and `reset` clears them all.
+    /// For wire_label: which of the places its number is shown at on that line, when there are several: 0 is the number
+    /// itself, then its copies in the order they were made; without it `at` moves the nearest, and `reset` clears them all.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub place: Option<usize>,
     /// For wire_label, with `at`: show the number there too, and leave it where it is shown now.
@@ -610,7 +610,8 @@ fn first_side(doc: &Document, c: DeviceId, t: ConnectionPointId) -> Option<(Conn
 /// The refusal of a wire label asked for anything but `at` or `reset`.
 pub(crate) const WIRE_LABEL_ONLY_AT: &str = "A wire label is placed along its wire with at (a page point; it goes to the nearest place on the wire) or put back with reset; anchor, justify, shown and rotation are for a symbol's texts.";
 /// The refusal of a `place` the line's number is not shown at.
-pub(crate) const NO_SUCH_PLACE: &str = "The number is not shown at that many places on the line (places count from 0, along it).";
+pub(crate) const NO_SUCH_PLACE: &str =
+    "The number is not shown at that many places on the line (place 0 is the number itself, then its copies in the order made).";
 /// The refusal of `leg` and `place` together.
 pub(crate) const LEG_OR_PLACE: &str = "Give leg (a cable drawn as text) or place (a number shown at several places), not both.";
 /// The refusal of `another` without a point of its own.
@@ -765,7 +766,6 @@ fn another_place_op(
     if places.len() > MAX_PLACES {
         return Err(CmdError::refused(format!("A line shows its number at {MAX_PLACES} places at most. Nothing was changed.")));
     }
-    places.sort_by(f64::total_cmp);
     let after = ecad_model::Route { label_at: places, ..route.clone() };
     Ok((after != *route).then(|| Op::ModifyRoute { id: r, before: route.clone(), after }))
 }
@@ -882,7 +882,6 @@ pub fn wire_label_op(doc: &Document, rep: RepresentationId, which: Which, at: Op
                 Some(p) => *place = along(p)?,
                 None => _ = places.remove(n),
             }
-            places.sort_by(f64::total_cmp);
             places
         }
     };

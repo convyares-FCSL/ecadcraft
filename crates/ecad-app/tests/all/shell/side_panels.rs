@@ -107,6 +107,24 @@ fn a_panel_s_own_menu_turns_it_off_and_a_restart_keeps_it_off() {
     assert!(Card::ALL.into_iter().all(|c| back.card_open.is_on(c) == (c != Card::History)));
 }
 
+/// In French and German the side panels and the cabinets have a word each: the button in View is not the workspace's name,
+/// and **Turn off** says where that button is.
+#[test]
+fn the_side_panels_are_not_called_what_the_cabinets_are() {
+    use ecad_app::languages::Language;
+    let (_tmp, mut h, _) = demo("side-panels-words");
+    h.get_by_label("View").click();
+    h.run_steps(4);
+    for (language, button, cabinets) in [(Language::German, "Bereiche", "Schaltschränke"), (Language::French, "Panneaux", "Armoires")] {
+        h.state_mut().shell.state.language = language;
+        h.run_steps(4);
+        assert!(h.query_all_by_label(button).next().is_some(), "{button} on the View tab");
+        assert!(h.query_all_by_label(cabinets).next().is_none(), "{cabinets} are not there");
+        let how = ecad_app::text::scope(language.code(), ecad_app::shell::left::turn_off_how);
+        assert!(how.contains(button) && !how.contains(cabinets), "{how}");
+    }
+}
+
 /// Asked for by name a panel that is off comes back; a pick, on a page or in a list, leaves it off.
 #[test]
 fn only_what_asks_for_a_panel_by_name_turns_it_on() {
