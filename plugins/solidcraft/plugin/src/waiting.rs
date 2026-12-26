@@ -21,9 +21,6 @@ pub const INDEX: &str = "index.json";
 /// The list's `format` and the one version read.
 pub const FORMAT: &str = "ecad.panel-index";
 pub const VERSION: u64 = 1;
-/// Largest list read when the workspace opens, in bytes: SolidCraft gives that run a small budget, and reading a longer one
-/// would pass it.
-pub const MAX_ON_OPENING: usize = 4608;
 /// What an exchange file's name ends with; what is before it names the panel's files.
 const EXPORT: &str = ".panel.json";
 
@@ -134,11 +131,8 @@ impl NoList {
     }
 }
 
-/// That no panel is waiting, and where that was looked up. SolidCraft does not say it to the run on opening the workspace, which may only read.
-fn none_waiting(host: &mut dyn Host, opening: bool) -> NoList {
-    if opening {
-        return NoList::new("No panel is waiting: press Refresh to see which folder was looked in", "Press Refresh");
-    }
+/// That no panel is waiting, and where that was looked up.
+fn none_waiting(host: &mut dyn Host) -> NoList {
     // Asking for the folder ends the run when the `file` commands are not approved, and then this is what says why.
     host.note("no panel is waiting in the approved folder");
     let folder = approved_folder(host);
@@ -148,23 +142,18 @@ fn none_waiting(host: &mut dyn Host, opening: bool) -> NoList {
     NoList::new(why, "None waiting")
 }
 
-/// What the list holds: `Ok(Err(_))` when there is no list to be had. `opening` is the run on opening the
-/// workspace, whose budget is too small for a long list and for finding out what is wrong with one.
+/// The panels waiting, newest first: `Ok(Err(_))` when there is no list to be had.
 ///
 /// # Errors
 /// The folder is not approved, or whatever else SolidCraft refuses.
-fn listed(host: &mut dyn Host, opening: bool) -> Result<Result<Vec<Waiting>, NoList>, Error> {
+pub(crate) fn panels(host: &mut dyn Host) -> Result<Result<Vec<Waiting>, NoList>, Error> {
     let bytes = match host.read_file(GRANT, INDEX) {
-        Err(Error::Invalid { .. }) => return Ok(Err(none_waiting(host, opening))),
+        Err(Error::Invalid { .. }) => return Ok(Err(none_waiting(host))),
         read => granted(read, Some("give the exchange file's content to the entry `import-text` as `exchange`"))?,
     };
-    if opening && bytes.len() > MAX_ON_OPENING {
-        return Ok(Err(NoList::new("Many panels are waiting: press Refresh to list them", "Press Refresh")));
-    }
     Ok(match serde_json::from_slice::<Index>(&bytes) {
-        Ok(x) if x.format == FORMAT && x.version == VERSION && x.panels.is_empty() => Err(none_waiting(host, opening)),
+        Ok(x) if x.format == FORMAT && x.version == VERSION && x.panels.is_empty() => Err(none_waiting(host)),
         Ok(x) if x.format == FORMAT && x.version == VERSION => Ok(x.panels),
-        _ if opening => Err(NoList::new("The list of panels waiting cannot be read: press Refresh to see why", "Press Refresh")),
         _ => Err(unread(&bytes)),
     })
 }
@@ -181,14 +170,6 @@ fn unread(bytes: &[u8]) -> NoList {
     }
 }
 
-/// The panels waiting, newest first, or why there is none.
-///
-/// # Errors
-/// As [`listed`].
-pub(crate) fn panels(host: &mut dyn Host) -> Result<Result<Vec<Waiting>, NoList>, Error> {
-    listed(host, false)
-}
-
 /// The file of the panel whose row in the list is `row`.
 pub(crate) fn file_of(row: &str) -> Option<&str> {
     row.strip_prefix(PANEL_ROW)
@@ -197,9 +178,9 @@ pub(crate) fn file_of(row: &str) -> Option<&str> {
 /// Fill the panel, in a design that holds none, with the panels waiting.
 ///
 /// # Errors
-/// As [`listed`].
-pub(crate) fn show(host: &mut dyn Host, opening: bool) -> Result<Value, Error> {
-    let (panels, said, status) = match listed(host, opening)? {
+/// As [`panels`].
+pub(crate) fn show(host: &mut dyn Host) -> Result<Value, Error> {
+    let (panels, said, status) = match panels(host)? {
         Ok(panels) => {
             let (said, status) = match panels.len() {
                 1 => ("1 panel is waiting. Press Import to bring its devices into this design.".to_string(), "Press Import".to_string()),
@@ -216,10 +197,6 @@ pub(crate) fn show(host: &mut dyn Host, opening: bool) -> Result<Value, Error> {
         devices: usize::try_from(p.devices).unwrap_or(usize::MAX),
     });
     host.show(&status, &waiting.collect::<Vec<_>>());
-    if opening {
-        // Nobody reads that run's reply.
-        return Ok(json!({}));
-    }
     let waiting: Vec<Value> = panels
         .iter()
         .map(|p| json!({"project": project_word(p.project.title.as_deref()), "panel": p.designation, "devices": p.devices, "exported": p.exported_at(), "file": p.file}))

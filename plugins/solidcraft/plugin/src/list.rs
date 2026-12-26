@@ -3,6 +3,8 @@
 //! # Semantics
 //! - The list is one column of text. How many are assigned, or what to do now, is the status line under it and no row. [`Row::text`]
 //!   is all that is shown of a row, so how the list looks is changed there.
+//! - A row shows two signs: the circle says how it is assigned ([`Mark`]), and the square how the next `send` draws its part ([`Drawn`]). Both
+//!   are of the same family, which SolidCraft's fonts have. A row of which nothing is sent has a space as wide in place of the square.
 //! - A device is in the group of the letter code of its tag ([`code`]). The mounting plate, the door and the enclosure are the group
 //!   [`CABINET`], and parts of nothing in this export the group [`STRAYS`].
 //! - A group's row has another id when it is open than when it is closed. SolidCraft may tell of no second click on a row that is picked
@@ -54,13 +56,52 @@ impl Mark {
     }
 }
 
+/// How a part is drawn for ECAD.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Drawn {
+    /// With every line seen from the front.
+    Detailed,
+    Outline,
+}
+
+impl Drawn {
+    /// The word for it in a part's properties, in a parameter and in a reply.
+    pub fn word(self) -> &'static str {
+        match self {
+            Drawn::Detailed => "detailed",
+            Drawn::Outline => "outline",
+        }
+    }
+
+    pub fn of_word(word: &str) -> Option<Drawn> {
+        [Drawn::Detailed, Drawn::Outline].into_iter().find(|d| d.word() == word)
+    }
+
+    pub fn other(self) -> Drawn {
+        match self {
+            Drawn::Detailed => Drawn::Outline,
+            Drawn::Outline => Drawn::Detailed,
+        }
+    }
+
+    fn sign(self) -> char {
+        match self {
+            Drawn::Detailed => '\u{25a0}',
+            Drawn::Outline => '\u{25a1}',
+        }
+    }
+}
+
+/// About as wide as a square.
+const NO_SQUARE: char = '\u{2002}';
+
 /// One row of the list.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Row {
     /// The heading of a group, whose rows follow it when it is open.
     Group { name: String, is_open: bool, mark: Mark, done: usize, all: usize },
     /// A device or a part of the cabinet, by its id in ECAD or its role's word.
-    Item { id: String, mark: Mark, name: String, part_number: String },
+    Item { id: String, mark: Mark, drawn: Option<Drawn>, name: String, part_number: String },
     /// A part of nothing in this export.
     Stray { component: i64, name: String },
     /// A panel waiting in the exchange folder.
@@ -89,7 +130,9 @@ impl Row {
             Row::Group { name, is_open, mark, done, all } => {
                 format!("{} {} {name}  {done} of {all}", if *is_open { '\u{25be}' } else { '\u{25b8}' }, mark.sign())
             }
-            Row::Item { mark, name, part_number, .. } => format!("{} {name}  {part_number}", mark.sign()).trim_end().to_string(),
+            Row::Item { mark, drawn, name, part_number, .. } => {
+                format!("{} {} {name}  {part_number}", mark.sign(), drawn.map_or(NO_SQUARE, Drawn::sign)).trim_end().to_string()
+            }
             Row::Stray { name, .. } => format!("{} {name}", Mark::Half.sign()),
             Row::Waiting { panel, project, devices, .. } => format!("{panel}  {project}  {}", count(*devices, "device", "devices")),
         }

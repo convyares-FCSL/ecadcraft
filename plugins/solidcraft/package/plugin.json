@@ -3,7 +3,7 @@
   "name": "ECAD",
   "version": "0.2.4",
   "description": "Brings the devices of an ECAD panel into the design of its cabinet, links each to its part, and sends the panel back as it stands in 3D, with every place and view.",
-  "capabilities": ["commands@0.2", "storage@0.1", "user-storage@0.1", "design@0.1", "ui@0.1", "forms@0.1", "folders@0.1"],
+  "capabilities": ["commands@0.2", "storage@0.1", "user-storage@0.1", "design@0.1", "ui@0.1", "forms@0.1", "dialog@0.1", "folders@0.1"],
   "min_host_version": "0.72.0",
   "runtime": {
     "module": "ecad-panel.wasm",
@@ -37,6 +37,146 @@
     ],
     "entries": [
       {
+        "name": "panels",
+        "model_group": false,
+        "slots": [{"kind": "ribbon", "name": "Assemble", "label": "Panels"}],
+        "description": "Shows or hides the plugin's two panels: Devices, whose list it fills, and Messages, which holds all that the last run said. A panel left out stays as it was chosen last. Changes nothing in the design.",
+        "effect": "edit",
+        "job": true,
+        "dialog_hook": true,
+        "input_schema": {
+          "type": "object",
+          "title": "ECAD panels",
+          "x-solidcraft-field-order": "declared",
+          "properties": {
+            "devices": {"type": "boolean", "title": "Devices", "default": true},
+            "messages": {"type": "boolean", "title": "Messages", "default": false}
+          }
+        }
+      },
+      {
+        "name": "import-picked",
+        "model_group": false,
+        "slots": [{"kind": "ribbon", "name": "Assemble", "label": "Import"}],
+        "description": "The ribbon's button, which asks nothing: imports this design's own panel again, or the one panel waiting, or the one clicked in the list. An agent runs import.",
+        "effect": "edit",
+        "job": true,
+        "input_schema": {
+          "type": "object",
+          "title": "Import",
+          "properties": {},
+          "x-solidcraft-dialog": false
+        }
+      },
+      {
+        "name": "refresh",
+        "model_group": false,
+        "slots": [{"kind": "ribbon", "name": "Assemble", "label": "Refresh"}],
+        "description": "Lists the plate, the door, the enclosure and every device of the imported panel with the part in 3D each is, and parts of nothing in this export. With no panel imported: the panels waiting. Changes nothing.",
+        "effect": "edit",
+        "job": true,
+        "input_schema": {
+          "type": "object",
+          "title": "Refresh",
+          "properties": {},
+          "x-solidcraft-dialog": false
+        }
+      },
+      {
+        "name": "send",
+        "model_group": false,
+        "slots": [{"kind": "ribbon", "name": "Assemble", "label": "Send to ECADCraft"}],
+        "description": "Writes how the panel stands in 3D now for ECAD: every place, rail, trunking and cut-out, and a view of each part. A part whose shape is unchanged keeps its view. ECAD's panelfrom3d takes it.",
+        "effect": "edit",
+        "job": true,
+        "input_schema": {"type": "object", "title": "Send to ECADCraft", "properties": {}, "x-solidcraft-dialog": false}
+      },
+      {
+        "name": "assign",
+        "model_group": false,
+        "slots": [{"kind": "ribbon", "name": "Assemble", "label": "Assign"}],
+        "description": "Makes the part selected in 3D that of the row clicked, instead of the one it had. Changes no shape, name or part number. One undo step. An agent runs goto with the device, then select.set, then this.",
+        "effect": "edit",
+        "job": true,
+        "input_schema": {
+          "type": "object",
+          "title": "Assign",
+          "properties": {},
+          "x-solidcraft-dialog": false
+        }
+      },
+      {
+        "name": "unassign",
+        "model_group": false,
+        "slots": [{"kind": "ribbon", "name": "Assemble", "label": "Unassign"}],
+        "description": "Takes the link off the part of the row clicked, which keeps its shape, name and part number. One undo step. An agent runs goto with the device first.",
+        "effect": "edit",
+        "job": true,
+        "input_schema": {
+          "type": "object",
+          "title": "Unassign",
+          "properties": {},
+          "x-solidcraft-dialog": false
+        }
+      },
+      {
+        "name": "assign-by-name",
+        "model_group": false,
+        "slots": [{"kind": "ribbon", "name": "Assemble", "label": "Assign by name"}],
+        "description": "Assigns everything in the list that has no part to the one component named as it is, such as -F1 or -F1:1. Two that fit, or none, are left alone and named. One undo step.",
+        "effect": "edit",
+        "job": true,
+        "input_schema": {
+          "type": "object",
+          "title": "Assign by name",
+          "properties": {},
+          "x-solidcraft-dialog": false
+        }
+      },
+      {
+        "name": "make-box",
+        "model_group": false,
+        "slots": [{"kind": "ribbon", "name": "Assemble", "label": "Make box"}],
+        "description": "Makes a box of the size ECAD has for the device of the row clicked, which has no part, and assigns it: at its place in ECAD, or beside the cabinet. One undo step. An agent runs goto with the device first.",
+        "effect": "edit",
+        "job": true,
+        "input_schema": {
+          "type": "object",
+          "title": "Make box",
+          "properties": {},
+          "x-solidcraft-dialog": false
+        }
+      },
+      {
+        "name": "detail",
+        "model_group": false,
+        "slots": [{"kind": "ribbon", "name": "Assemble", "label": "Detail"}],
+        "description": "The ribbon's button: swaps how Send to ECADCraft draws the part of the row clicked, in detail or as an outline. One undo step. An agent runs draw-as.",
+        "effect": "edit",
+        "job": true,
+        "input_schema": {
+          "type": "object",
+          "title": "Detail",
+          "properties": {},
+          "x-solidcraft-dialog": false
+        }
+      },
+      {
+        "name": "draw-as",
+        "description": "For agents: send then draws the part of the row picked in detail, with every line seen from the front, or as its outline alone. One undo step. Run goto with the device first.",
+        "effect": "edit",
+        "job": true,
+        "host_ui": false,
+        "input_schema": {
+          "type": "object",
+          "title": "Draw as",
+          "properties": {
+            "as": {"type": "string", "title": "Draw as", "oneOf": [{"const": "detailed", "title": "In detail"}, {"const": "outline", "title": "As an outline"}]}
+          },
+          "required": ["as"]
+        }
+      },
+      {
         "name": "import",
         "model_group": false,
         "description": "Brings a panel ECAD exported into this design as data: every device with its tag, part number, size and place. Draws nothing and changes no part. In a design that holds the panel already it brings the data up to date.",
@@ -66,64 +206,6 @@
         }
       },
       {
-        "name": "open",
-        "description": "SolidCraft runs it when the workspace ECAD opens: it opens the panel Devices, and in a design with no panel it lists the panels waiting.",
-        "effect": "read",
-        "host_ui": false,
-        "input_schema": {
-          "type": "object",
-          "title": "Open",
-          "properties": {"workspace": {"type": "string", "title": "Workspace", "description": "Given by SolidCraft"}},
-          "x-solidcraft-dialog": false
-        }
-      },
-      {
-        "name": "leave",
-        "description": "SolidCraft runs it when the workspace ECAD is left: it closes the panels Devices and Messages.",
-        "effect": "read",
-        "host_ui": false,
-        "input_schema": {
-          "type": "object",
-          "title": "Leave",
-          "properties": {"workspace": {"type": "string", "title": "Workspace", "description": "Given by SolidCraft"}},
-          "x-solidcraft-dialog": false
-        }
-      },
-      {
-        "name": "refresh",
-        "description": "Lists the plate, the door, the enclosure and every device of the imported panel with the part in 3D each is, and parts of nothing in this export. With no panel imported: the panels waiting. Changes nothing.",
-        "effect": "edit",
-        "job": true,
-        "host_ui": false,
-        "input_schema": {
-          "type": "object",
-          "title": "Refresh",
-          "properties": {},
-          "x-solidcraft-dialog": false
-        }
-      },
-      {
-        "name": "import-picked",
-        "description": "The ribbon's button, which asks nothing: imports this design's own panel again, or the one panel waiting, or the one clicked in the list. An agent runs import.",
-        "effect": "edit",
-        "job": true,
-        "host_ui": false,
-        "input_schema": {
-          "type": "object",
-          "title": "Import",
-          "properties": {},
-          "x-solidcraft-dialog": false
-        }
-      },
-      {
-        "name": "send",
-        "model_group": false,
-        "description": "Writes how the panel stands in 3D now for ECAD: every place, rail, trunking and cut-out, and a view of each part. A part whose shape is unchanged keeps its view. ECAD's panelfrom3d takes it.",
-        "effect": "edit",
-        "job": true,
-        "input_schema": {"type": "object", "title": "Send to ECADCraft", "properties": {}, "x-solidcraft-dialog": false}
-      },
-      {
         "name": "send-with",
         "model_group": false,
         "description": "As send, with what to do about parts that may have changed shape, and the exchange folder for parts with very many lines.",
@@ -146,96 +228,6 @@
             },
             "folder": {"type": "string", "format": "directory", "title": "Exchange folder", "description": "Only for a part sent as an outline because its lines were too many: the folder approved for ECAD Panel, so they can be read in pieces", "x-solidcraft-grant": "read"}
           }
-        }
-      },
-      {
-        "name": "assign",
-        "description": "Makes the part selected in 3D that of the row clicked, instead of the one it had. Changes no shape, name or part number. One undo step. An agent runs goto with the device, then select.set, then this.",
-        "effect": "edit",
-        "job": true,
-        "host_ui": false,
-        "input_schema": {
-          "type": "object",
-          "title": "Assign",
-          "properties": {},
-          "x-solidcraft-dialog": false
-        }
-      },
-      {
-        "name": "unassign",
-        "description": "Takes the link off the part of the row clicked, which keeps its shape, name and part number. One undo step. An agent runs goto with the device first.",
-        "effect": "edit",
-        "job": true,
-        "host_ui": false,
-        "input_schema": {
-          "type": "object",
-          "title": "Unassign",
-          "properties": {},
-          "x-solidcraft-dialog": false
-        }
-      },
-      {
-        "name": "assign-by-name",
-        "description": "Assigns everything in the list that has no part to the one component named as it is, such as -F1 or -F1:1. Two that fit, or none, are left alone and named. One undo step.",
-        "effect": "edit",
-        "job": true,
-        "host_ui": false,
-        "input_schema": {
-          "type": "object",
-          "title": "Assign by name",
-          "properties": {},
-          "x-solidcraft-dialog": false
-        }
-      },
-      {
-        "name": "make-box",
-        "description": "Makes a box of the size ECAD has for the device of the row clicked, which has no part, and assigns it: at its place in ECAD, or beside the cabinet. One undo step. An agent runs goto with the device first.",
-        "effect": "edit",
-        "job": true,
-        "host_ui": false,
-        "input_schema": {
-          "type": "object",
-          "title": "Make box",
-          "properties": {},
-          "x-solidcraft-dialog": false
-        }
-      },
-      {
-        "name": "detailed",
-        "description": "Send to ECADCraft then draws the part of the row clicked with every line seen from the front. One undo step. An agent runs goto with the device first.",
-        "effect": "edit",
-        "job": true,
-        "host_ui": false,
-        "input_schema": {
-          "type": "object",
-          "title": "Detailed",
-          "properties": {},
-          "x-solidcraft-dialog": false
-        }
-      },
-      {
-        "name": "outline",
-        "description": "Send to ECADCraft then draws only the outline of the part of the row clicked. One undo step. An agent runs goto with the device first.",
-        "effect": "edit",
-        "job": true,
-        "host_ui": false,
-        "input_schema": {
-          "type": "object",
-          "title": "Outline",
-          "properties": {},
-          "x-solidcraft-dialog": false
-        }
-      },
-      {
-        "name": "messages",
-        "description": "Opens the panel Messages, which holds all that the last run said. Changes nothing.",
-        "effect": "read",
-        "host_ui": false,
-        "input_schema": {
-          "type": "object",
-          "title": "Messages",
-          "properties": {},
-          "x-solidcraft-dialog": false
         }
       },
       {
@@ -307,23 +299,7 @@
           }
         }
       ],
-      "workspaces": [
-        {
-          "id": "ecad",
-          "name": "ECAD",
-          "icon": "ws_design",
-          "applies_to": ["part", "assembly", "drawing"],
-          "ribbon": [{"name": "ECAD", "groups": [
-            {"name": "Panel", "entries": ["import-picked", "refresh", "send", "messages"]},
-            {"name": "Tag", "entries": ["assign", "unassign", "assign-by-name", "make-box"]},
-            {"name": "Drawing", "entries": ["detailed", "outline"]}
-          ]}],
-          "panels": [["right", ["devices"]], ["bottom", ["messages"]]],
-          "builtin_panels": ["browser"],
-          "on_enter": "open",
-          "on_exit": "leave"
-        }
-      ]
+      "workspaces": []
     },
     "permissions": {
       "command_groups": ["file"],

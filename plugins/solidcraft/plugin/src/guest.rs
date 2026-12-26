@@ -5,13 +5,12 @@ use serde_json::{Value, json};
 
 use crate::bindings::craft::plugin::types::{CommandFailure, Datum, FieldFailure, PluginError, Value as Cell};
 use crate::bindings::craft::plugin::ui::{
-    self, Column, Declarations, DesignKind, DockZone, Field, FieldKind, FormSpec, Layout, Node, PanelSpec, RibbonGroup, RibbonTab, SelectionMode,
-    TableSpec, UiEvent, Widget, WorkspaceSpec,
+    self, Column, Declarations, DockZone, Field, FieldKind, FormSpec, Layout, Node, PanelSpec, SelectionMode, TableSpec, UiEvent, Widget,
 };
 use crate::bindings::craft::plugin::{commands, control, design_state, files, folders, forms, log, storage, user_storage};
-use crate::bindings::exports::craft::plugin::{entry, ui_provider};
+use crate::bindings::exports::craft::plugin::{dialog_provider, entry, ui_provider};
 use crate::list::Row;
-use crate::panels::{self, Kind, MESSAGES, PANEL, UI, Zone};
+use crate::panels::{self, MESSAGES, PANEL, Shown, UI, Zone};
 use crate::{Error, Host};
 
 /// The component's export: `bindings` exports it.
@@ -23,8 +22,9 @@ struct Guest;
 const ROWS: &str = "/rows";
 /// Where the panel reads its status line.
 const STATUS: &str = "/status/text";
-/// The key of the one thing kept in the plugin's settings.
+/// The keys of what is kept in the plugin's settings: for the design that is open, and for the window.
 const KEPT: &str = "pick";
+const SHOWN: &str = "panels";
 
 /// SolidCraft's own id of the design that is open.
 fn open_design() -> Result<Value, Error> {
@@ -53,7 +53,7 @@ fn cells_of(rows: &[Row]) -> Vec<Datum> {
         .collect()
 }
 
-fn fill_messages(message: &str) {
+fn put_messages(message: &str) {
     let lines = crate::message_lines(message);
     let cells = lines.iter().enumerate();
     fill(
@@ -124,7 +124,7 @@ impl Host for Guest {
     fn say(&mut self, message: &str) {
         // The finish message shows the last line logged as a warning, and none of a lower level.
         log::log(log::Level::Warn, message);
-        fill_messages(message);
+        put_messages(message);
     }
 
     fn show(&mut self, status: &str, rows: &[Row]) {
@@ -133,22 +133,21 @@ impl Host for Guest {
         fill(PANEL, &cells);
     }
 
-    fn show_status(&mut self, status: &str) {
-        // As in `fill`; the rows are not cleared.
-        let _ = ui::set_data(PANEL, &[cell(STATUS.into(), status)]);
+    fn show_panel(&mut self, panel: &str, is_shown: bool) -> Result<(), Error> {
+        ui::show_panel(panel, is_shown).map_err(from_host)
     }
 
-    fn open_list(&mut self) -> Result<(), Error> {
-        ui::show_panel(PANEL, true).map_err(from_host)
+    fn fill_messages(&mut self, message: &str) {
+        put_messages(message);
     }
 
-    fn close_panels(&mut self) -> Result<(), Error> {
-        [PANEL, MESSAGES].into_iter().try_for_each(|p| ui::show_panel(p, false)).map_err(from_host)
+    fn keep_panels_shown(&mut self, shown: Shown) -> Result<(), Error> {
+        user_storage::set(SHOWN, &json!(shown).to_string()).map_err(from_host)
     }
 
-    fn open_messages(&mut self, message: &str) -> Result<(), Error> {
-        fill_messages(message);
-        ui::show_panel(MESSAGES, true).map_err(from_host)
+    fn panels_shown(&mut self) -> Result<Shown, Error> {
+        let kept = user_storage::get(SHOWN).map_err(from_host)?;
+        Ok(kept.and_then(|text| serde_json::from_str(&text).ok()).unwrap_or_default())
     }
 
     fn remember(&mut self, value: &Value) -> Result<(), Error> {
@@ -181,6 +180,12 @@ impl entry::Guest for Plugin {
     }
 }
 
+impl dialog_provider::Guest for Plugin {
+    fn update_fields(entry: String, _values: String) -> Result<String, PluginError> {
+        crate::fields(&mut Guest, &entry).map_err(to_host)
+    }
+}
+
 /// The panel's rows run entries, which get the event as their parameters, so there is nothing to do here.
 impl ui_provider::Guest for Plugin {
     fn describe() -> Declarations {
@@ -198,10 +203,6 @@ impl ui_provider::Guest for Plugin {
     fn on_exit(_workspace: String) -> Result<(), PluginError> {
         Ok(())
     }
-}
-
-fn texts(of: &[&str]) -> Vec<String> {
-    of.iter().map(|s| (*s).to_string()).collect()
 }
 
 fn zone(z: Zone) -> DockZone {
@@ -245,26 +246,5 @@ fn declared() -> Declarations {
         zones: p.zones.iter().copied().map(zone).collect(),
         layout: Layout { root: p.layout.root, nodes: p.layout.nodes.iter().map(|n| Node { widget: widget(&n.widget) }).collect() },
     };
-    let group = |g: &panels::Group| RibbonGroup { name: g.name.into(), entries: texts(g.entries) };
-    let kind = |k: &Kind| match k {
-        Kind::Part => DesignKind::Part,
-        Kind::Assembly => DesignKind::Assembly,
-        Kind::Drawing => DesignKind::Drawing,
-    };
-    let workspace = |w: &panels::Workspace| WorkspaceSpec {
-        id: w.id.into(),
-        name: w.name.into(),
-        icon: w.icon.into(),
-        applies_to: w.applies_to.iter().map(kind).collect(),
-        ribbon: w.ribbon.iter().map(|t| RibbonTab { name: t.name.into(), groups: t.groups.iter().map(group).collect() }).collect(),
-        panels: w.panels.iter().map(|(z, of)| (zone(*z), texts(of))).collect(),
-        builtin_panels: texts(w.builtin_panels),
-        on_enter: maybe(w.on_enter),
-        on_exit: maybe(w.on_exit),
-    };
-    Declarations {
-        ui_version: UI.ui_version,
-        panels: UI.panels.iter().map(panel).collect(),
-        workspaces: UI.workspaces.iter().map(workspace).collect(),
-    }
+    Declarations { ui_version: UI.ui_version, panels: UI.panels.iter().map(panel).collect(), workspaces: Vec::new() }
 }

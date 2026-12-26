@@ -1,6 +1,6 @@
 //! The panels waiting: what the list shows of them in a design with no panel, and what is said when there is none or the file is damaged.
 
-use ecad_solidcraft_plugin::waiting::{MAX_ON_OPENING, Place};
+use ecad_solidcraft_plugin::waiting::Place;
 use ecad_solidcraft_plugin::{Error, execute};
 use serde_json::{Value, json};
 
@@ -13,16 +13,12 @@ fn panel() -> String {
     of_project("prj-11111111111100000000000000000001", Some("Pump"))
 }
 
-/// What `entry` says with `index` in the folder, in the notice and then under the list, and how many panels it lists.
-fn shown(index: Option<&str>, entry: &str) -> (String, usize) {
+/// What Refresh says with `index` in the folder, in the notice and then under the list, and how many panels it lists.
+fn shown(index: Option<&str>) -> (String, usize) {
     let mut h = Stand::with_files(&index.map(|t| ("index.json", t)).into_iter().collect::<Vec<_>>());
-    let reply: Value = serde_json::from_str(&execute(&mut h, entry, "{}").unwrap()).unwrap();
+    let reply: Value = serde_json::from_str(&execute(&mut h, "refresh", "{}").unwrap()).unwrap();
     let (status, waiting) = h.shown.last().unwrap();
-    if entry == "refresh" {
-        assert_eq!(reply["panels"].as_array().unwrap().len(), waiting.len());
-    }
-    // SolidCraft shows no notice of the run on opening the workspace.
-    assert_eq!(h.said.len(), usize::from(entry == "refresh"));
+    assert_eq!((reply["panels"].as_array().unwrap().len(), h.said.len()), (waiting.len(), 1));
     (h.said.iter().cloned().chain([status.clone()]).collect::<Vec<_>>().join(" "), waiting.len())
 }
 
@@ -40,11 +36,9 @@ fn refresh_lists_each_panel_waiting_with_the_file_import_takes() {
 #[test]
 fn with_nothing_waiting_the_folder_looked_in_is_named_and_how_to_change_it() {
     for index in [None, Some(index_of(&[]).as_str())] {
-        let (said, rows) = shown(index, "refresh");
+        let (said, rows) = shown(index);
         let parts = ["D:/Panels/Line 3", "Panels > 3D", "press Export for 3D", "Remove the ECAD plugin first, then Install", "restart SolidCraft"];
         assert!(rows == 0 && parts.iter().all(|p| said.contains(p)), "{said}");
-        // SolidCraft does not say it to the run on opening the workspace.
-        assert!(shown(index, "open").0.contains("Press Refresh"));
     }
 }
 
@@ -55,26 +49,13 @@ fn a_damaged_list_or_a_newer_one_is_said_to_be_so() {
     let other = r#"{"format": "something else", "version": 1, "panels": []}"#;
     let unknown_shape = r#"{"format": "ecad.panel-index", "version": 1, "panels": [{"file": 7}]}"#;
     for index in [half, "", other, unknown_shape] {
-        let (said, rows) = shown(Some(index), "refresh");
+        let (said, rows) = shown(Some(index));
         assert!(said.contains("press Export for 3D in ECADCraft") && rows == 0, "{index:?}: {said}");
         let r = execute(&mut Stand::with_files(&[("index.json", index)]), "import", "{}");
         assert!(matches!(&r, Err(Error::Invalid { reason, .. }) if reason.contains("Export for 3D")), "{index:?}: {r:?}");
     }
     let newer = r#"{"format": "ecad.panel-index", "version": 2, "panels": []}"#;
-    assert!(shown(Some(newer), "refresh").0.contains("another version"));
-}
-
-/// The run on opening the workspace has a small budget: a long list waits for the button.
-#[test]
-fn a_long_list_is_left_for_the_button_when_the_workspace_opens() {
-    let panel = panel();
-    let (short, long) = (index_of(&[(FILE, &panel)]), index_of(&[(FILE, panel.as_str()); 100]));
-    assert!(long.len() > MAX_ON_OPENING);
-    assert_eq!(shown(Some(&short), "open").1, 1);
-    assert!(shown(Some(&short[..short.len() / 2]), "open").0.contains("Press Refresh"), "a damaged one too");
-    let (said, rows) = shown(Some(&long), "open");
-    assert!(said.contains("Press Refresh") && rows == 0, "{said}");
-    assert_eq!(shown(Some(&long), "refresh").1, 100);
+    assert!(shown(Some(newer)).0.contains("another version"));
 }
 
 #[test]

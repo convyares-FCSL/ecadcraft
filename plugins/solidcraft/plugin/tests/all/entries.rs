@@ -1,12 +1,12 @@
 //! The import against a stand-in SolidCraft: what it keeps, that it changes nothing in 3D, and what it refuses; and the manifest: the
 //! commands, the forms and the buttons it lists are those the plugin uses and has.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use ecad_solidcraft_plugin::entries::MAX_REPLY_BYTES;
 use ecad_solidcraft_plugin::list::Row;
-use ecad_solidcraft_plugin::panels::UI;
-use ecad_solidcraft_plugin::{Error, Host, LINE_CHARS, MANIFEST, execute, message_lines};
+use ecad_solidcraft_plugin::panels::{Shown, UI};
+use ecad_solidcraft_plugin::{Error, Host, LINE_CHARS, MANIFEST, execute, fields, message_lines};
 use serde_json::{Value, json};
 
 use crate::built::{assigned, build};
@@ -66,10 +66,10 @@ pub(crate) struct Stand {
     /// What the person was shown, in the finish message and in the plugin's panel, and the causes noted for SolidCraft.
     pub(crate) said: Vec<String>,
     pub(crate) shown: Vec<(String, Vec<Row>)>,
-    /// Whether the panel with the list is open, and the panel Messages.
-    pub(crate) list_is_open: bool,
-    pub(crate) messages_are_open: bool,
-    /// What the panel Messages was opened with.
+    /// The panels that are open, and which were chosen to be.
+    open: BTreeSet<String>,
+    panels: Shown,
+    /// What the panel Messages was filled with, by itself.
     pub(crate) messages: Vec<String>,
     noted: Vec<String>,
     /// The forms opened, and what the last was filled in with.
@@ -374,22 +374,23 @@ impl Host for Stand {
         fits_a_narrow_panel(status);
         self.shown.push((status.into(), rows.to_vec()));
     }
-    fn show_status(&mut self, status: &str) {
-        fits_a_narrow_panel(status);
-        self.shown.last_mut().unwrap().0 = status.into();
-    }
-    fn open_list(&mut self) -> Result<(), Error> {
-        self.list_is_open = true;
+    fn show_panel(&mut self, panel: &str, is_shown: bool) -> Result<(), Error> {
+        if is_shown {
+            self.open.insert(panel.into());
+        } else {
+            self.open.remove(panel);
+        }
         Ok(())
     }
-    fn close_panels(&mut self) -> Result<(), Error> {
-        (self.list_is_open, self.messages_are_open) = (false, false);
-        Ok(())
-    }
-    fn open_messages(&mut self, message: &str) -> Result<(), Error> {
-        self.messages_are_open = true;
+    fn fill_messages(&mut self, message: &str) {
         self.messages.push(message.into());
+    }
+    fn keep_panels_shown(&mut self, shown: Shown) -> Result<(), Error> {
+        self.panels = shown;
         Ok(())
+    }
+    fn panels_shown(&mut self) -> Result<Shown, Error> {
+        Ok(self.panels)
     }
     fn remember(&mut self, value: &Value) -> Result<(), Error> {
         self.kept = Some(value.clone());
@@ -552,7 +553,7 @@ fn each_run_shows_the_person_its_message() {
         assert_eq!(*message, returned);
         assert_eq!(status, "0 of 6 assigned");
     }
-    run(&mut h, "messages", json!({})).unwrap();
+    run(&mut h, "panels", json!({"messages": true})).unwrap();
     assert_eq!((h.messages.last(), h.said.len()), (h.said.last(), 2));
 }
 
@@ -566,23 +567,27 @@ fn a_word_longer_than_a_line_goes_on_in_the_next() {
     assert_eq!(message_lines(""), Vec::<String>::new());
 }
 
+/// The entries with a button in a tab of SolidCraft's, in the manifest's order, each with what is written on it.
+fn buttons(manifest: &Value, tab: &str) -> Vec<(Value, String)> {
+    let slots = |e: &Value| e["slots"].as_array().cloned().unwrap_or_default();
+    let entries = manifest["runtime"]["entries"].as_array().unwrap().clone();
+    let of = |e: Value| {
+        slots(&e)
+            .into_iter()
+            .filter(|s| s["kind"] == "ribbon" && s["name"] == tab)
+            .map(move |s| (e.clone(), s["label"].as_str().unwrap().to_string()))
+    };
+    entries.into_iter().flat_map(of).collect()
+}
+
 /// SolidCraft runs a button on the click only when its entry has no properties at all and says so; with one it opens a form.
 #[test]
-fn every_button_of_the_ribbon_runs_on_the_click() {
+fn every_button_but_panels_runs_on_the_click() {
     let manifest: Value = serde_json::from_str(MANIFEST).unwrap();
-    let runtime = &manifest["runtime"];
-    let list = |v: &Value| v.as_array().unwrap().clone();
-    let (mut buttons, entries) = (Vec::new(), list(&runtime["entries"]));
-    for tab in list(&runtime["ui"]["workspaces"]).iter().flat_map(|w| list(&w["ribbon"])) {
-        buttons.extend(list(&tab["groups"]).iter().flat_map(|g| list(&g["entries"])));
-    }
-    // One with a button in SolidCraft's own ribbon or menus and no form is held to the same.
-    buttons.extend(entries.iter().filter(|e| e["slots"].is_array()).map(|e| e["name"].clone()));
-    assert!(buttons.len() > 9);
-    for name in buttons {
-        let schema = &entries.iter().find(|e| e["name"] == name).unwrap()["input_schema"];
-        assert_eq!((&schema["properties"], &schema["x-solidcraft-dialog"]), (&json!({}), &json!(false)), "{name}");
-        assert!(schema["required"].is_null(), "{name}");
+    for (e, label) in buttons(&manifest, "Assemble").into_iter().filter(|(_, l)| l != "Panels") {
+        let schema = &e["input_schema"];
+        assert_eq!((&schema["properties"], &schema["x-solidcraft-dialog"]), (&json!({}), &json!(false)), "{label}");
+        assert!(schema["required"].is_null() && e["dialog_hook"].is_null(), "{label}");
     }
 }
 
@@ -611,7 +616,7 @@ fn the_manifest_allows_every_command_the_entries_use_and_the_run_budget_they_cou
     let mut h = assigned(&with_devices(vec![plate_device(1, [100.0, 300.0], Some([40.0, 80.0, 60.0]), 0, false)]));
     run(&mut h, "goto", json!({"device": "-K1"})).unwrap();
     run(&mut h, "goto", json!({"device": "door"})).unwrap();
-    for entry in ["unassign", "make-box", "outline", "refresh"] {
+    for entry in ["unassign", "make-box", "detail", "refresh"] {
         press(&mut h, entry, "-K1").unwrap();
     }
     let at = h.at("-K1");
@@ -629,69 +634,62 @@ fn the_manifest_allows_every_command_the_entries_use_and_the_run_budget_they_cou
     assert_eq!(unused, [&"occurrence.move", &"storage.delete_blob", &"file.locks"]);
 }
 
-/// SolidCraft docks a panel in Design too unless it is closed at first, and puts an entry in its Model tab unless told not to.
+/// All of the plugin's buttons are in one group, in SolidCraft's own tab with Move and Joint. Unless told not to, SolidCraft puts each in its Model tab
+/// too, and docks each panel as soon as the plugin loads.
 #[test]
-fn the_plugin_shows_itself_in_its_own_workspace_only() {
+fn the_buttons_are_in_the_assemble_tab_alone_and_the_panels_closed_until_asked_for() {
     let manifest: Value = serde_json::from_str(MANIFEST).unwrap();
+    let labels: Vec<String> = buttons(&manifest, "Assemble").into_iter().map(|(_, l)| l).collect();
+    let wanted = ["Panels", "Import", "Refresh", "Send to ECADCraft", "Assign", "Unassign", "Assign by name", "Make box", "Detail"];
+    assert_eq!(labels, wanted);
+    let entries = manifest["runtime"]["entries"].as_array().unwrap();
+    assert_eq!(entries.iter().filter(|e| e["slots"].is_array()).count(), wanted.len());
+    // SolidCraft refuses a slot on an entry kept for agents.
+    assert!(entries.iter().all(|e| if e["slots"].is_array() { e["host_ui"].is_null() } else { true }));
+    assert!(entries.iter().all(|e| e["host_ui"] == false || e["model_group"] == false));
     let ui = &manifest["runtime"]["ui"];
+    assert_eq!(ui["workspaces"], json!([]));
     assert!(ui["panels"].as_array().unwrap().iter().all(|p| p["initially_visible"] == false));
-    for e in manifest["runtime"]["entries"].as_array().unwrap() {
-        assert!(e["slots"].is_null() && (e["host_ui"] == false || e["model_group"] == false), "{} is in the Model tab", e["name"]);
-    }
-    let hook = |key: &str| ui["workspaces"][0][key].as_str().unwrap().to_string();
-    let (enter, exit) = (hook("on_enter"), hook("on_exit"));
-    let workspace = json!({"workspace": "ecad"});
-    let mut h = Stand::default();
-    h.import(&example_text());
-    // Also after the person closed it, of which SolidCraft tells the plugin nothing.
-    for _ in 0..2 {
-        run(&mut h, &enter, workspace.clone()).unwrap();
-        assert!(h.list_is_open && !h.messages_are_open, "Messages is opened by its button");
-        h.list_is_open = false;
-    }
-    run(&mut h, &enter, workspace.clone()).unwrap();
-    run(&mut h, "messages", json!({})).unwrap();
-    assert!(h.messages_are_open);
-    run(&mut h, &exit, workspace).unwrap();
-    assert!(!h.list_is_open && !h.messages_are_open);
 }
 
-/// SolidCraft compares what the plugin declares with the manifest, and each button and row must name an entry there is.
+/// SolidCraft tells the plugin nothing when a panel is closed with its ×, so each run does what its ticks say, whatever is open.
 #[test]
-fn the_plugin_declares_the_manifests_panel_and_ribbon_and_all_of_it_names_entries() {
+fn panels_shows_and_hides_each_by_its_tick_and_the_form_opens_with_the_last_ones() {
+    let ticks = |h: &mut Stand| {
+        let of: Value = serde_json::from_str(&fields(h, "panels").unwrap()).unwrap();
+        ["devices", "messages"].map(|k| of[k]["default"].as_bool().unwrap())
+    };
+    let mut h = Stand::default();
+    h.import(&example_text());
+    assert_eq!(ticks(&mut h), [true, false]);
+    let (shown, said) = (h.shown.len(), h.said.len());
+    for _ in 0..2 {
+        run(&mut h, "panels", json!({"devices": true, "messages": false})).unwrap();
+        assert!(h.open.iter().eq(["devices"]));
+        h.open.clear();
+    }
+    assert_eq!((h.shown.len(), h.status(), h.said.len()), (shown + 2, "0 of 6 assigned", said), "the list is filled, and the last message stays");
+    run(&mut h, "panels", json!({"devices": false, "messages": true})).unwrap();
+    assert!(h.open.iter().eq(["messages"]) && h.messages.last() == h.said.last());
+    assert_eq!((ticks(&mut h), h.shown.len()), ([false, true], shown + 2));
+    // An agent that names one leaves the other.
+    run(&mut h, "panels", json!({"messages": false})).unwrap();
+    assert!(h.open.is_empty() && ticks(&mut h) == [false, false]);
+    assert_eq!(fields(&mut h, "import").unwrap(), "{}");
+}
+
+/// SolidCraft compares what the plugin declares with the manifest, and each row must name an entry there is.
+#[test]
+fn the_plugin_declares_the_manifests_panels() {
     let manifest: Value = serde_json::from_str(MANIFEST).unwrap();
     assert_eq!(manifest["version"], env!("CARGO_PKG_VERSION"));
     let ui = &manifest["runtime"]["ui"];
     assert_eq!(serde_json::to_value(&UI).unwrap(), *ui);
-    let entry = |name: &Value| manifest["runtime"]["entries"].as_array().unwrap().iter().find(|e| e["name"] == *name).cloned().unwrap();
-    let nodes = |panel: usize| ui["panels"][panel]["layout"]["nodes"].as_array().unwrap();
-    let rows: Vec<&Value> =
-        nodes(0).iter().flat_map(|n| ["on_select", "on_edit"].map(|k| &n["widget"]["table"][k])).filter(|v| !v.is_null()).collect();
+    let nodes = ui["panels"][0]["layout"]["nodes"].as_array().unwrap();
+    let rows: Vec<&Value> = nodes.iter().flat_map(|n| ["on_select", "on_edit"].map(|k| &n["widget"]["table"][k])).filter(|v| !v.is_null()).collect();
     assert_eq!(rows, ["goto", "goto"]);
-    let open = |panel: usize| (&ui["panels"][panel]["id"], &ui["panels"][panel]["initially_visible"]);
-    assert_eq!([open(0), open(1)], [(&json!("devices"), &json!(false)), (&json!("messages"), &json!(false))]);
-    let workspace = &ui["workspaces"][0];
-    // SolidCraft writes a button with its entry's title.
-    let groups: Vec<(String, Vec<String>)> = (workspace["ribbon"][0]["groups"].as_array().unwrap().iter())
-        .map(|g| {
-            let shown = g["entries"].as_array().unwrap().iter().map(|e| {
-                let e = entry(e);
-                e["input_schema"]["title"].as_str().unwrap().to_string()
-            });
-            (g["name"].as_str().unwrap().to_string(), shown.collect())
-        })
-        .collect();
-    let given = |name: &str, of: &[&str]| (name.to_string(), of.iter().map(|s| s.to_string()).collect::<Vec<_>>());
-    assert_eq!(
-        groups,
-        [
-            given("Panel", &["Import", "Refresh", "Send to ECADCraft", "Messages"]),
-            given("Tag", &["Assign", "Unassign", "Assign by name", "Make box"]),
-            given("Drawing", &["Detailed", "Outline"])
-        ]
-    );
-    // The run on opening the workspace may only read, and in a second.
-    assert_eq!((&entry(&workspace["on_enter"])["effect"], &entry(&workspace["on_enter"])["job"]), (&json!("read"), &Value::Null));
+    assert!(manifest["runtime"]["entries"].as_array().unwrap().iter().any(|e| e["name"] == "goto"));
+    assert_eq!([&ui["panels"][0]["id"], &ui["panels"][1]["id"]], ["devices", "messages"]);
 }
 
 /// SolidCraft keeps Run off for a form with a field it cannot draw, and heads the dialog with the schema's own title.
@@ -701,8 +699,9 @@ fn every_form_has_a_title_and_only_fields_solidcraft_can_draw() {
     let entries = manifest["runtime"]["entries"].as_array().unwrap();
     // SolidCraft installs no plugin with a longer one.
     assert!(entries.iter().all(|e| e["description"].as_str().unwrap().chars().count() <= 240));
-    let forms: Vec<&Value> = entries.iter().filter(|e| e["host_ui"] != false).collect();
-    assert!(forms.iter().any(|e| e["name"] == "import") && forms.iter().any(|e| e["name"] == "send-with"));
+    let runs = |e: &Value| e["input_schema"]["x-solidcraft-dialog"] == false;
+    let forms: Vec<&Value> = entries.iter().filter(|e| e["host_ui"] != false && !runs(e)).collect();
+    assert!(forms.iter().any(|e| e["name"] == "panels") && forms.iter().any(|e| e["name"] == "send-with"));
     for e in forms {
         let schema = &e["input_schema"];
         assert!(schema["title"].as_str().is_some_and(|t| t.contains("ECAD")), "{}", e["name"]);

@@ -299,7 +299,10 @@ fn a_panel_goes_there_and_back() {
     // A box for each of the new ones: -K06 at its place in ECAD, -K07 beside the cabinet, as it has none.
     let [k6_box, k7_box] = ["-K06", "-K07"].map(|k| {
         ok(sc.plugin("goto", json!({"device": k})));
-        ok(sc.plugin("make-box", json!({})))
+        let undo = steps(&mut sc);
+        let made = ok(sc.plugin("make-box", json!({})));
+        assert_eq!(steps(&mut sc), undo + 1, "one step to undo");
+        made
     });
     assert_eq!((&k6_box["at_ecad_place"], &k7_box["at_ecad_place"]), (&json!(true), &json!(false)));
     let [lo, hi] = corners(&mut sc, "-K06");

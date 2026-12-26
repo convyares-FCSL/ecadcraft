@@ -68,9 +68,9 @@ fn click(h: &mut Stand, row: &str) -> String {
     run(h, "goto", json!({"panel": "devices", "event": "select", "row": row})).unwrap()["said"].as_str().unwrap().to_string()
 }
 
-/// The rows of the list, as they are shown.
+/// The rows of the list, as they are shown, with `_` for the space in place of a square.
 fn table(h: &Stand) -> Vec<String> {
-    h.rows().iter().map(Row::text).collect()
+    h.rows().iter().map(|r| r.text().replace('\u{2002}', "_")).collect()
 }
 
 /// A click on the heading of the group `name`.
@@ -100,7 +100,7 @@ fn the_pass_over_a_finished_cabinet_assigns_each_part_with_one_click_and_one_but
     assert_eq!((words(&h).as_str(), table(&h)), ("0 of 6 assigned", vec!["▸ ○ Cabinet  0 of 3".to_string(), "▸ ○ -K  0 of 3".to_string()]));
     click_group(&mut h, "Cabinet");
     click_group(&mut h, "-K");
-    let rows = ["▾ ○ Cabinet  0 of 3", "○ Mounting plate", "○ Door", "○ Enclosure", "▾ ○ -K  0 of 3", "○ -K1  LC1D09", "○ -K2", "○ -K10"];
+    let rows = ["▾ ○ Cabinet  0 of 3", "○ _ Mounting plate", "○ _ Door", "○ _ Enclosure", "▾ ○ -K  0 of 3", "○ _ -K1  LC1D09", "○ _ -K2", "○ _ -K10"];
     assert_eq!(table(&h), rows, "-K2 comes before -K10");
     let first = &h.rows()[5];
     assert_eq!((first.id(), first.indent()), (id(1), 1));
@@ -111,7 +111,7 @@ fn the_pass_over_a_finished_cabinet_assigns_each_part_with_one_click_and_one_but
         said(&mut h, "assign", None);
         assert_eq!(words(&h), format!("{} of 6 assigned", n + 1));
     }
-    let rows = ["▾ ◐ Cabinet  2 of 3", "● Mounting plate", "● Door", "○ Enclosure", "▾ ◐ -K  1 of 3", "○ -K1  LC1D09", "● -K2", "○ -K10"];
+    let rows = ["▾ ◐ Cabinet  2 of 3", "● □ Mounting plate", "● □ Door", "○ _ Enclosure", "▾ ◐ -K  1 of 3", "○ _ -K1  LC1D09", "● ■ -K2", "○ _ -K10"];
     assert_eq!(table(&h), rows, "each stays where it was, and the groups stay open");
 }
 
@@ -127,7 +127,7 @@ fn a_device_just_assigned_is_not_given_the_next_part_by_a_click_forgotten() {
     pick(&mut h, &["-K1"]);
     assert!(refused(&mut h, "assign", None).contains("-K1 was assigned just now"));
     // The other buttons still mean that row.
-    assert!(said(&mut h, "outline", None).contains("draws -K1 as an outline"));
+    assert!(said(&mut h, "detail", None).contains("draws -K1 as an outline"));
     click(&mut h, &id(1));
     assert!(said(&mut h, "assign", None).starts_with("-K1 is `-K1` now."));
 }
@@ -169,20 +169,13 @@ fn the_reply_says_the_same_as_the_list() {
     // A part with nothing in it is still the device's, and said to be empty.
     h.delete_bodies("-K2");
     click_group(&mut h, "-K");
-    assert!(table(&h).contains(&"◐ -K2".to_string()) && words(&h) == "5 of 6 assigned", "{:?}", table(&h));
+    assert!(table(&h).contains(&"◐ ■ -K2".to_string()) && words(&h) == "5 of 6 assigned", "{:?}", table(&h));
     assert!(click(&mut h, &id(2)).contains("has no body yet") && words(&h) == "No body yet");
 }
 
-/// SolidCraft's budget for the run on opening the workspace is too small to read a cabinet: the list stays as it was.
 #[test]
-fn a_design_with_no_panel_says_so_and_opening_the_workspace_leaves_the_list_of_one_with_a_panel() {
-    let mut h = Stand::default();
-    assert!(refused(&mut h, "assign", Some("-K1")).contains("no panel is imported"));
-    let mut h = three();
-    let (calls, shown) = (h.calls.len(), h.shown.len());
-    run(&mut h, "open", json!({"workspace": "ecad"})).unwrap();
-    assert_eq!((h.shown.len(), words(&h).as_str(), table(&h).len()), (shown, "Press Refresh", 2));
-    assert!(h.calls[calls..].iter().all(|(c, _)| c == "storage.get"));
+fn a_design_with_no_panel_says_so() {
+    assert!(refused(&mut Stand::default(), "assign", Some("-K1")).contains("no panel is imported"));
 }
 
 /// To assign, a person selects the part and then clicks the row: that click must not select something else.
@@ -262,7 +255,7 @@ fn unassigning_takes_the_link_off_and_changes_no_shape() {
     click(&mut h, &id(1));
     assert_eq!(said(&mut h, "unassign", None), "-K1 has no part now. `-K1` keeps its shape and name.");
     assert_eq!((h.corners("-K1"), &h.components[at].properties), (before, &json!({})));
-    assert!(table(&h).contains(&"○ -K1  LC1D09".to_string()), "a click opens the group: {:?}", table(&h));
+    assert!(table(&h).contains(&"○ _ -K1  LC1D09".to_string()), "a click opens the group: {:?}", table(&h));
     assert!(said(&mut h, "unassign", Some("-K1")).contains("nothing to unassign"));
 }
 
@@ -291,7 +284,7 @@ fn a_device_on_two_parts_is_named_and_assigning_the_right_one_settles_it() {
     assert!(h.said.last().unwrap().starts_with("5 of 6 assigned. -K1 is in 3D more than once"), "{}", words(&h));
     let said_of = click(&mut h, &id(1));
     assert!(said_of.contains("It is on 2 parts, `-K1`, `-K1 (2)`: select the right one and press Assign."), "{said_of}");
-    assert_eq!((words(&h).as_str(), table(&h)[2].as_str()), ("On 2 parts", "◐ -K1  LC1D09"));
+    assert_eq!((words(&h).as_str(), table(&h)[2].as_str()), ("On 2 parts", "◐ _ -K1  LC1D09"));
     assert_eq!(h.selection.len(), 2, "both are shown");
     // Selecting one of them and clicking the row again keeps that one selected.
     pick(&mut h, &["-K1 (2)"]);
@@ -405,7 +398,7 @@ fn a_device_with_no_tag_is_found_by_its_id() {
     untagged["tag"] = Value::Null;
     let mut h = assigned(&with_devices(vec![untagged]));
     click_group(&mut h, "Other");
-    assert!(table(&h).contains(&format!("● {}", id(5))), "{:?}", table(&h));
+    assert!(table(&h).contains(&format!("● ■ {}", id(5))), "{:?}", table(&h));
     assert!(said(&mut h, "unassign", Some(&id(5))).starts_with(&format!("{} has no part now.", id(5))));
 }
 
@@ -418,20 +411,29 @@ fn the_way_each_part_is_drawn_is_chosen_for_the_row_clicked_and_goes_with_the_de
         let all: Vec<Value> = ["cabinet", "devices"].iter().flat_map(|l| r[l].as_array().unwrap().clone()).collect();
         all.iter().map(|d| d["drawn"].as_str().unwrap_or("-").to_string()).collect::<Vec<_>>()
     };
-    assert_eq!(drawn(&mut h), ["outline", "outline", "outline", "detailed", "detailed", "detailed"]);
+    assert_eq!(drawn(&mut h), ["outline", "outline", "-", "detailed", "detailed", "detailed"]);
     click(&mut h, &id(1));
-    assert!(said(&mut h, "outline", None).contains("draws -K1 as an outline"));
+    assert!(said(&mut h, "detail", None).contains("draws -K1 as an outline"));
+    assert_eq!(words(&h), "Sent as outline");
+    assert!(table(&h).contains(&"● □ -K1  LC1D09".to_string()), "{:?}", table(&h));
     assert!(click(&mut h, &id(1)).contains("Sent as an outline."));
     click(&mut h, "plate");
-    said(&mut h, "detailed", None);
-    assert_eq!(drawn(&mut h), ["detailed", "outline", "outline", "outline", "detailed", "detailed"]);
+    said(&mut h, "detail", None);
+    assert_eq!((words(&h).as_str(), table(&h)[1].as_str()), ("Sent in detail", "● ■ Mounting plate"));
+    assert_eq!(drawn(&mut h), ["detailed", "outline", "-", "outline", "detailed", "detailed"]);
+    // An agent says which, and saying it twice changes nothing more.
+    for _ in 0..2 {
+        assert_eq!(run(&mut h, "draw-as", json!({"as": "outline"})).unwrap()["drawn"], "outline");
+        assert_eq!(drawn(&mut h)[0], "outline");
+    }
+    assert!(matches!(run(&mut h, "draw-as", json!({})), Err(Error::Invalid { field, .. }) if field == "as"));
     own_part(&mut h, "My relay");
     pick(&mut h, &["My relay"]);
     said(&mut h, "assign", Some("-K1"));
     assert_eq!(drawn(&mut h)[3], "outline", "the new part is drawn as the old one was");
-    assert!(refused(&mut h, "detailed", Some("enclosure")).contains("sent as its size alone"));
+    assert!(refused(&mut h, "detail", Some("enclosure")).contains("sent as its size alone"));
     h.delete_component("-K10");
-    assert!(refused(&mut h, "outline", Some("-K10")).contains("has no part"));
+    assert!(refused(&mut h, "detail", Some("-K10")).contains("has no part"));
 }
 
 /// A heading is nothing to assign to: a click on it opens or closes the group and touches neither the design nor what is selected.

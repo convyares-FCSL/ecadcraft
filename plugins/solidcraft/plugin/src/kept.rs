@@ -57,6 +57,18 @@ pub(crate) enum Found {
     Nothing,
 }
 
+/// The parts of which only the outline is kept in `document`, as their lines were too many to read, by the device's id or the face's word.
+pub(crate) fn too_many_lines(document: &Value) -> BTreeSet<String> {
+    let index: Index = serde_json::from_value(document["views"].clone()).unwrap_or_default();
+    let is_heavy = |key: &String| index.views.get(key).is_some_and(|e| e.heavy);
+    index.of.iter().filter(|(_, key)| is_heavy(key)).map(|(part, _)| part.clone()).collect()
+}
+
+/// Forget in `document` which view `part` has, as it is another component now. Whether there was one.
+pub(crate) fn forget(document: &mut Value, part: &str) -> bool {
+    document["views"]["of"].as_object_mut().is_some_and(|of| of.remove(part).is_some())
+}
+
 fn shape_file(key: &str) -> String {
     format!("views/{key}.shape.json")
 }

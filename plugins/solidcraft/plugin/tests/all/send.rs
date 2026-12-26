@@ -4,6 +4,7 @@
 use std::collections::BTreeMap;
 
 use ecad_solidcraft_plugin::list::Row;
+use ecad_solidcraft_plugin::panels::Shown;
 use ecad_solidcraft_plugin::{Error, Host, execute};
 use serde_json::{Value, json};
 
@@ -346,17 +347,17 @@ impl Host for Cabinet {
     fn show(&mut self, status: &str, rows: &[Row]) {
         self.stand.show(status, rows);
     }
-    fn open_list(&mut self) -> Result<(), Error> {
-        self.stand.open_list()
+    fn show_panel(&mut self, panel: &str, is_shown: bool) -> Result<(), Error> {
+        self.stand.show_panel(panel, is_shown)
     }
-    fn close_panels(&mut self) -> Result<(), Error> {
-        self.stand.close_panels()
+    fn fill_messages(&mut self, message: &str) {
+        self.stand.fill_messages(message);
     }
-    fn show_status(&mut self, status: &str) {
-        self.stand.show_status(status);
+    fn keep_panels_shown(&mut self, shown: Shown) -> Result<(), Error> {
+        self.stand.keep_panels_shown(shown)
     }
-    fn open_messages(&mut self, message: &str) -> Result<(), Error> {
-        self.stand.open_messages(message)
+    fn panels_shown(&mut self) -> Result<Shown, Error> {
+        self.stand.panels_shown()
     }
     fn remember(&mut self, value: &Value) -> Result<(), Error> {
         self.stand.remember(value)
@@ -519,14 +520,39 @@ fn a_part_that_may_have_changed_is_asked_about_before_anything_is_written() {
 fn a_part_with_too_many_lines_to_read_is_its_outline_until_the_folder_is_named() {
     let mut c = cabinet();
     c.pad = 1024 * 1024;
+    let row = |c: &Cabinet| c.stand.rows().iter().map(Row::text).find(|t| t.contains("-K1")).unwrap();
+    execute(&mut c, "goto", r#"{"device": "-K1"}"#).unwrap();
+    execute(&mut c, "refresh", "{}").unwrap();
+    assert!(row(&c).starts_with("● ■ -K1"), "nothing is known of its lines yet: {}", row(&c));
     let sent = c.send();
     let f = c.file();
     assert_eq!((&device(&f, "-K1")["drawn"], &view(&f, device(&f, "-K1"))["lines"]), (&json!("too_heavy"), &json!([])));
     assert!(sent["message"].as_str().unwrap().contains("-K1, -K2"), "{sent}");
     assert_eq!(c.send()["views_drawn_now"], 0, "it is not tried again each time");
+    // The list says what is sent and not what was chosen, and Detail has nothing to swap.
+    assert!(row(&c).starts_with("● □ -K1"), "{}", row(&c));
+    let r: Value = serde_json::from_str(&press(&mut c, "detail", "-K1").unwrap().to_string()).unwrap();
+    assert_eq!((&r["changed"], c.stand.status()), (&json!(false), "Too many lines"));
+    assert!(r["message"].as_str().unwrap().contains("its lines were too many to read"), "{r}");
     c.send_with(json!({"folder": "C:/anywhere"})).unwrap();
     let f = c.file();
     assert_eq!((&device(&f, "-K1")["drawn"], view(&f, device(&f, "-K1"))["lines"].as_array().unwrap().len()), (&json!("detailed"), 5));
+    assert!(row(&c).starts_with("● ■ -K1"), "{}", row(&c));
+}
+
+/// The lines were those of the part it had.
+#[test]
+fn another_part_for_a_device_with_too_many_lines_starts_as_it_was_chosen() {
+    let mut c = cabinet();
+    c.pad = 1024 * 1024;
+    c.send();
+    let row = |c: &Cabinet| c.stand.rows().iter().map(Row::text).find(|t| t.contains("-K1")).unwrap();
+    execute(&mut c, "goto", r#"{"device": "-K1"}"#).unwrap();
+    execute(&mut c, "refresh", "{}").unwrap();
+    assert!(row(&c).starts_with("● □ -K1"), "{}", row(&c));
+    press(&mut c, "unassign", "-K1").unwrap();
+    press(&mut c, "make-box", "-K1").unwrap();
+    assert!(row(&c).starts_with("● ■ -K1"), "{}", row(&c));
 }
 
 #[test]
@@ -609,14 +635,14 @@ fn the_person_chooses_what_is_drawn_in_detail() {
     let mut c = cabinet();
     c.send();
     let before = c.file();
-    press(&mut c, "outline", "-K1").unwrap();
+    press(&mut c, "detail", "-K1").unwrap();
     assert_eq!(c.send()["views_drawn_now"], 0, "its outline is known");
     let f = c.file();
     let k1 = device(&f, "-K1");
     assert_eq!((&k1["drawn"], &view(&f, k1)["lines"]), (&json!("outline"), &json!([])));
     assert_eq!(view(&f, k1)["outline"], view(&before, device(&before, "-K1"))["outline"]);
     assert_eq!(device(&f, "-K2")["drawn"], "detailed");
-    press(&mut c, "detailed", "-K1").unwrap();
+    press(&mut c, "detail", "-K1").unwrap();
     c.send();
     assert_eq!(c.file(), before);
 }

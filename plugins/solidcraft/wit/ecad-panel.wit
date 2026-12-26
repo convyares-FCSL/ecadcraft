@@ -5,4 +5,5 @@ package craft:plugin@0.2.0;
 world ecad-panel {
     include panel-plugin;
     import folders;
+    export dialog-provider;
 }

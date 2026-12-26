@@ -55,14 +55,16 @@ list.`, `Cannot write C:/…: <reason>.`
 ## In SolidCraft
 
 ECAD ships a SolidCraft plugin, **ECAD**. It brings the tags and data of your devices into the design of the cabinet, keeps which part is which
-device, and sends the panel back as it stands. It draws nothing by itself. Its commands are in the workspace **ECAD**, in the switcher beside
-Design and Render: the ribbon has the buttons, and the panel **Devices** on the right has the list. Both show only there: the panel opens with the workspace, also when you had closed it, and closes when you leave it.
+device, and sends the panel back as it stands. It draws nothing by itself. Its buttons are the group **ECAD** of SolidCraft's tab **Assemble**, beside Move and
+Joint:
 
-| Ribbon | Buttons |
+| Button | What it does |
 | --- | --- |
-| **Panel** | Import, Refresh, [Send to ECADCraft](#send-to-ecadcraft) |
-| **Tag** | Assign, Unassign, Assign by name, Make box |
-| **Drawing** | Detailed, Outline |
+| **Panels** | Asks which of its two panels to show: **Devices**, with the list, and **Messages**, with what the last button said. Tick, then press Run |
+| **Import**, **Refresh** | [Bring the devices in](#import-the-panel); read the design again |
+| **Send to ECADCraft** | [Sends the panel back](#send-to-ecadcraft) |
+| **Assign**, **Unassign**, **Assign by name**, **Make box** | [Say which part is what](#say-which-part-is-what) |
+| **Detail** | Sends the part of the row clicked in detail, or as an outline |
 
 ### Install the plugin
 
@@ -75,7 +77,7 @@ keeps the folder approved before. Your designs keep what is assigned in them.
 
 ### Import the panel
 
-Open the design of the cabinet, with its parts in place, and the workspace **ECAD**. Press **Import**. The devices come into the design as
+Open the design of the cabinet, with its parts in place, and the tab **Assemble**. Press **Panels**, tick **Devices** and press Run. Then press **Import**. The devices come into the design as
 data: tag, description, part number, size, location and place. Nothing is drawn, moved or renamed, and it is one step to undo.
 
 `Imported panel +CP1 of project Pump station with 12 devices. Nothing was drawn. For each part: select it in 3D, click what it is in the list, press Assign.`
@@ -109,7 +111,9 @@ code: **-F**, **-K**, **-Q**. Click a group to open or close it; it stays so unt
 | ◐ | Needs a look: click the row to read why | Some assigned, or one needs a look |
 | ● | Assigned | All assigned |
 
-SolidCraft's notice, top right, says in full what a button or a click did. **Messages** in the ribbon opens a panel that keeps the last one. Drag a panel to the
+The square beside the circle says how **Send to ECADCraft** draws the part: ■ in detail, □ as an outline. A row without one is not drawn.
+
+SolidCraft's notice, top right, says in full what a button or a click did. The panel **Messages** keeps the last one. Drag a panel to the
 size you like: SolidCraft keeps it.
 
 1. Select the part in 3D or in the Browser.
@@ -133,7 +137,7 @@ Then the next one: the list is up to date after each.
 or a part of its own.
 
 **Make box** is for a device with no part: click its row and press it. It makes a box of the size ECAD has, at the device's place there, and assigns it. With no place
-in ECAD, or no mounting plate assigned, the box stands beside the cabinet. For a device with no size it says so and makes none: give it a size in ECAD,
+in ECAD at the last import, or no mounting plate assigned, the box stands beside the cabinet. For a device with no size it says so and makes none: give it a size in ECAD,
 export and import again.
 
 **Go to a part:** click its row. The part is selected and seen from the front. For a part inside the cabinet, the door, what is on it and the enclosure are
@@ -188,10 +192,10 @@ commands.
   place, so a send is refused: import it from the folder.
 
 **Detailed or outline.** Each device is drawn with every line seen from the front, and the plate, the door, rails and trunking as plain outlines.
-To change that, click a row in **Devices** and press **Outline** or **Detailed**; a click on the row says in the notice how it is sent. It is kept with
+To change that, click a row in **Devices** and press **Detail**: ■ becomes □, or □ becomes ■. It is kept with
 the device in the design and is one undo step.
 
-A part with too many lines to pass to the plugin at once is sent as its outline, and the message names it. To have its lines, choose **Send to
+A part with too many lines to pass to the plugin at once is sent as its outline, has □ whatever you chose, and the message names it. To have its lines, choose **Send to
 ECADCraft with options** in the Plugins menu and give the exchange folder there.
 
 ### Limits and refusals

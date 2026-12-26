@@ -19,7 +19,7 @@ use crate::links::{self, Subject};
 use crate::record;
 use crate::role::Role;
 use crate::standing::Sheet;
-use crate::{Error, Host, send};
+use crate::{Error, Host, kept, send};
 
 /// The room between a box with no place and all there is.
 const BESIDE_MM: f64 = 20.0;
@@ -76,7 +76,7 @@ pub(crate) fn make_box(host: &mut dyn Host) -> Result<Value, Error> {
             beside(design.all.as_ref(), size),
             Some(if is_on_door { "the door is not assigned, or stands open" } else { "the mounting plate is not assigned" }),
         ),
-        (None, _) => (beside(design.all.as_ref(), size), Some("it has no place in ECADCraft yet")),
+        (None, _) => (beside(design.all.as_ref(), size), Some("it had no place in ECADCraft when the panel was exported last")),
     };
 
     let made = host.run("component.create", &json!({"name": w.name(), "parent": 0, "activate": true}))?;
@@ -91,13 +91,18 @@ pub(crate) fn make_box(host: &mut dyn Host) -> Result<Value, Error> {
     }
     host.run("component.metadata.set", &meta)?;
     host.run("component.activate", &json!({"component": design.active}))?;
+    // The part it had before is gone, and with it what was known of its lines.
+    let mut is_new = kept::forget(&mut document, &w.id);
     if why.is_none() {
         let agreed = json!({"face": place["face"], "at": place["at"], "turn": turn});
         let kept = document["panel"]["devices"].as_array_mut().into_iter().flatten().find(|d| d["id"] == w.id.as_str());
         if let Some(d) = kept {
             d["agreed"] = agreed;
-            host.run("storage.set", &json!({"document": document}))?;
+            is_new = true;
         }
+    }
+    if is_new {
+        host.run("storage.set", &json!({"document": document}))?;
     }
     let shown = [width, height, depth].map(|v| v.to_string()).join(" \u{d7} ");
     let words = match why {

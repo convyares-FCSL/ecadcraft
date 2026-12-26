@@ -3,7 +3,7 @@
 - **Update from 3D** brings a panel laid out in SolidCraft onto its layout page: places, sizes, rails, trunking and cut-outs, each device drawn as it looks in 3D. It asks before a size or a part changes, and it is one undo step.
 - Panels go to SolidCraft and back through one folder, `ECADCraft/3D link` in your home folder, so you approve it there once for all your projects. ECAD makes it; there is no file name to type.
 - In SolidCraft you work in the finished cabinet. **Import** brings the tags, part numbers, sizes and places of your devices into its design and draws nothing. Import again whenever ECAD has changed: every part keeps its device and nothing moves.
-- The plugin shows its buttons and panels only in the workspace **ECAD** of SolidCraft, not in Design.
+- The plugin's buttons are the group **ECAD** in SolidCraft's tab **Assemble**, beside Move and Joint. **Panels** shows and hides its two panels.
 - The panel **Devices** in SolidCraft lists the mounting plate, the door, the enclosure and every device, grouped by letter code. Select a part, click its row, press **Assign**. **Assign by name** takes every part that is called as its device is, and **Make box** makes a box for a device with no model.
 - A click on a device shows its part from the front, with the door and the enclosure out of the way.
 - **Send to ECADCraft** in SolidCraft writes every place, rail, trunking run and cut-out and one view of each part, and draws a part again only when its shape changed. It is the one way back: there is no DXF of the panel to place any more.
@@ -12,7 +12,7 @@
   nor are two that butt: an overlap is one of more than 1 mm.
 - A terminal strip from 3D is drawn as its model and takes the room it has there, end brackets included.
 - Rails and trunking are what is in the component `Rails and trunking`.
-- In **Devices** you choose which parts are drawn in detail and which as an outline.
+- **Detail** chooses whether a part is drawn in detail or as an outline, and **Devices** shows it on each row: ■ or □.
 - A drawing from 3D that is only half sent is refused, and ECAD says to send it again.
 - **Background**, after **Image** in the Draw tools, puts a DXF from any program under any page. It has no link to devices.
 - Going to a device's place on the panel, from its symbol's wheel, **On panel** or a list, selects the device and puts it in the middle of the view.

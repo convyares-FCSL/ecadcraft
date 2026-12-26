@@ -12,7 +12,7 @@
 //! - `open` is run by SolidCraft when the workspace opens.
 //!
 //! What an entry says when it is done is shown to the person whole in SolidCraft's notice and in the panel Messages ([`Host::say`]) as
-//! well as returned. That panel is closed until `messages` opens it, and the status line under the list (`list`) has what must be seen at once.
+//! well as returned. That panel is closed until `panels` shows it, and the status line under the list (`list`) has what must be seen at once.
 //!
 //! SolidCraft runs an entry straight from a ribbon button only when it has no parameters, so those take the row clicked last and what is
 //! selected in 3D (`pick`). An agent does the same: `goto`, `select.set` and the button's entry.
@@ -123,14 +123,14 @@ pub trait Host {
     fn say(&mut self, message: &str);
     /// Fill the plugin's list, with `status` under it.
     fn show(&mut self, status: &str, rows: &[list::Row]);
-    /// Put `status` under the list and leave the list as it is.
-    fn show_status(&mut self, status: &str);
-    /// Open the panel with the list, also when the person closed it.
-    fn open_list(&mut self) -> Result<(), Error>;
-    /// Close both panels.
-    fn close_panels(&mut self) -> Result<(), Error>;
-    /// Open the panel Messages with `message` in it.
-    fn open_messages(&mut self, message: &str) -> Result<(), Error>;
+    /// Show the panel `panel`, also when the person closed it, or hide it.
+    fn show_panel(&mut self, panel: &str, is_shown: bool) -> Result<(), Error>;
+    /// Fill the panel Messages with `message`.
+    fn fill_messages(&mut self, message: &str);
+    /// Keep which panels were chosen to be shown, in whatever design.
+    fn keep_panels_shown(&mut self, shown: panels::Shown) -> Result<(), Error>;
+    /// What [`Host::keep_panels_shown`] kept last.
+    fn panels_shown(&mut self) -> Result<panels::Shown, Error>;
     /// Keep `value` in the plugin's own settings of this user, for the design that is open.
     fn remember(&mut self, value: &Value) -> Result<(), Error>;
     /// What [`Host::remember`] kept last, when it was for the design that is open.
@@ -181,11 +181,13 @@ fn say(host: &mut dyn Host, message: &str) -> Result<(), Error> {
     pick::change(host, |k| k.said = message.to_string())
 }
 
-/// `messages`: open the panel Messages with what the last run said.
-fn messages(host: &mut dyn Host) -> Result<Value, Error> {
-    let said = pick::kept(host)?.said;
-    host.open_messages(&said)?;
-    Ok(serde_json::json!({"last": said}))
+/// The values SolidCraft fills the form of `entry` in with, as a JSON object of patches by field.
+///
+/// # Errors
+/// Whatever SolidCraft refuses.
+pub fn fields(host: &mut dyn Host, entry: &str) -> Result<String, Error> {
+    let patches = if entry == "panels" { panels::ticks(host)? } else { serde_json::json!({}) };
+    Ok(patches.to_string())
 }
 
 /// Run entry `entry` with its JSON parameters.
@@ -201,31 +203,27 @@ pub fn execute(host: &mut dyn Host, entry: &str, params: &str) -> Result<String,
     let reply = match entry {
         "import" | "import-text" => entries::import(host, &params)?,
         "import-picked" => entries::import_picked(host)?,
-        "open" => links::open(host)?,
-        "leave" => {
-            host.close_panels()?;
-            serde_json::json!({})
-        }
-        "refresh" => links::show(host)?,
-        "messages" => messages(host)?,
+        "panels" => panels::show(host, &params)?,
+        "refresh" => links::show(host, None)?,
         "goto" => go::goto(host, &params)?,
         "assign" => links::assign(host)?,
         "unassign" => links::unassign(host)?,
         "assign-by-name" => links::assign_by_name(host)?,
         "make-box" => boxes::make_box(host)?,
         "send" | "send-with" => send::send(host, &params)?,
-        "detailed" | "outline" => links::draw_as(host, entry)?,
+        "detail" => links::swap_detail(host)?,
+        "draw-as" => links::draw_as(host, &params)?,
         _ => {
             return Err(Error::invalid(
                 "entry",
                 format!(
-                    "there is no entry `{entry}`; the entries are import, import-text, refresh, assign, unassign, assign-by-name, make-box, goto, detailed, outline, messages, send and send-with"
+                    "there is no entry `{entry}`; the entries are panels, import, import-text, refresh, assign, unassign, assign-by-name, make-box, goto, draw-as, send and send-with"
                 ),
             ));
         }
     };
     if let Some(message) = reply["message"].as_str() {
-        let list = links::show(host)?;
+        let list = links::show(host, reply["status"].as_str().map(str::to_string))?;
         say(host, format!("{message} {}", list["wrong"].as_str().unwrap_or_default()).trim_end())?;
     } else if let Some(said) = reply["said"].as_str() {
         say(host, said)?;

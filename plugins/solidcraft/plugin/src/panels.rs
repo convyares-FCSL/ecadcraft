@@ -1,12 +1,17 @@
-//! The plugin's panels and workspace as it declares them to SolidCraft, the same as the manifest's `runtime.ui`.
+//! The plugin's panels as it declares them to SolidCraft, the same as the manifest's `runtime.ui`.
 //!
 //! # Semantics
-//! - SolidCraft asks for the declaration on every run and compares it with the manifest. It is written out here and not read
-//!   from the manifest, as reading that would take much of the small budget SolidCraft gives the run on opening the workspace. A test holds the two the same.
+//! - SolidCraft asks for the declaration on every run and compares it with the manifest. It is written out here, so that no run has to
+//!   read the manifest for it. A test holds the two the same.
+//! - Both panels are closed until the person asks for them with the entry `panels` ([`Shown`]). SolidCraft does not tell a plugin that one was
+//!   closed with its ×, so what is kept is what was chosen last, for the ticks of the next form, and not what is open.
 //!
 //! Excludes: what fills the panel (`links`, `waiting`).
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+
+use crate::{Error, Host, links, pick};
 
 /// The list of what a part can be.
 pub const PANEL: &str = "devices";
@@ -17,7 +22,8 @@ pub const MESSAGES: &str = "messages";
 pub struct Ui {
     pub ui_version: u32,
     pub panels: &'static [Panel],
-    pub workspaces: &'static [Workspace],
+    /// None: the buttons are in a group of SolidCraft's own tab Assemble, by the `slots` of the manifest.
+    pub workspaces: &'static [()],
 }
 
 #[derive(Debug, Serialize)]
@@ -109,39 +115,6 @@ pub struct Column {
     pub unit: Option<&'static str>,
 }
 
-#[derive(Debug, Serialize)]
-pub struct Workspace {
-    pub id: &'static str,
-    pub name: &'static str,
-    pub icon: &'static str,
-    pub applies_to: &'static [Kind],
-    pub ribbon: &'static [Tab],
-    pub panels: &'static [(Zone, &'static [&'static str])],
-    pub builtin_panels: &'static [&'static str],
-    pub on_enter: Option<&'static str>,
-    pub on_exit: Option<&'static str>,
-}
-
-#[derive(Debug, Clone, Copy, Serialize)]
-#[serde(rename_all = "kebab-case")]
-pub enum Kind {
-    Part,
-    Assembly,
-    Drawing,
-}
-
-#[derive(Debug, Serialize)]
-pub struct Tab {
-    pub name: &'static str,
-    pub groups: &'static [Group],
-}
-
-#[derive(Debug, Serialize)]
-pub struct Group {
-    pub name: &'static str,
-    pub entries: &'static [&'static str],
-}
-
 const fn node(widget: Widget) -> Node {
     Node { widget }
 }
@@ -153,7 +126,7 @@ const fn column(key: &'static str, label: &'static str) -> Column {
 /// The label of a field or a column that needs none: SolidCraft refuses an empty one and one of spaces. Its font has this character, with no width.
 const NO_LABEL: &str = "\u{200b}";
 
-/// What the plugin declares. Its panels are closed until the workspace opens them, as SolidCraft docks any other in Design too.
+/// What the plugin declares. Its panels are closed at first, as SolidCraft docks any other as soon as the plugin loads.
 pub const UI: Ui = Ui {
     ui_version: 1,
     panels: &[
@@ -205,22 +178,49 @@ pub const UI: Ui = Ui {
             },
         },
     ],
-    workspaces: &[Workspace {
-        id: "ecad",
-        name: "ECAD",
-        icon: "ws_design",
-        applies_to: &[Kind::Part, Kind::Assembly, Kind::Drawing],
-        ribbon: &[Tab {
-            name: "ECAD",
-            groups: &[
-                Group { name: "Panel", entries: &["import-picked", "refresh", "send", "messages"] },
-                Group { name: "Tag", entries: &["assign", "unassign", "assign-by-name", "make-box"] },
-                Group { name: "Drawing", entries: &["detailed", "outline"] },
-            ],
-        }],
-        panels: &[(Zone::Right, &[PANEL]), (Zone::Bottom, &[MESSAGES])],
-        builtin_panels: &["browser"],
-        on_enter: Some("open"),
-        on_exit: Some("leave"),
-    }],
+    workspaces: &[],
 };
+
+/// Which panels are shown, as chosen last.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Shown {
+    pub devices: bool,
+    pub messages: bool,
+}
+
+/// What the form is ticked with before anything was chosen.
+impl Default for Shown {
+    fn default() -> Shown {
+        Shown { devices: true, messages: false }
+    }
+}
+
+/// What SolidCraft asks before it opens the form of `panels`, or runs it with a tick left out: the ticks as they were chosen last.
+///
+/// # Errors
+/// Whatever SolidCraft refuses.
+pub(crate) fn ticks(host: &mut dyn Host) -> Result<Value, Error> {
+    let last = host.panels_shown()?;
+    Ok(json!({"devices": {"default": last.devices}, "messages": {"default": last.messages}}))
+}
+
+/// `panels`: show or hide each panel, filled as things are now.
+///
+/// # Errors
+/// Whatever SolidCraft refuses, or as [`links::show`].
+pub(crate) fn show(host: &mut dyn Host, params: &Value) -> Result<Value, Error> {
+    let last = host.panels_shown()?;
+    let tick = |key: &str, last: bool| params[key].as_bool().unwrap_or(last);
+    let now = Shown { devices: tick("devices", last.devices), messages: tick("messages", last.messages) };
+    if now.devices {
+        links::show(host, None)?;
+    }
+    if now.messages {
+        let said = pick::kept(host)?.said;
+        host.fill_messages(&said);
+    }
+    host.show_panel(PANEL, now.devices)?;
+    host.show_panel(MESSAGES, now.messages)?;
+    host.keep_panels_shown(now)?;
+    Ok(json!(now))
+}
