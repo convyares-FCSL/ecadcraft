@@ -85,7 +85,7 @@ pub fn draw_slash(
 ) -> (ItemId, RepresentationId, [Op; 2]) {
     let (item, rep): (ItemId, RepresentationId) = (ids.fresh(), ids.fresh());
     let ops = [
-        Op::AddItem { id: item, item: Item { page, style, kind: ItemKind::Primitive(Primitive::Line { a: from, b: to }) } },
+        Op::AddItem { id: item, item: Item::new(page, style, ItemKind::Primitive(Primitive::Line { a: from, b: to })) },
         Op::LinkRepresentation {
             id: rep,
             rep: Representation {

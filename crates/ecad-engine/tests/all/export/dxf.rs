@@ -15,7 +15,7 @@ use std::collections::BTreeSet;
 /// The connection point marks' layer (screen only).
 const MARKS: &str = "ECAD-TERMINALS";
 
-fn b64(s: &str) -> Vec<u8> {
+pub(crate) fn b64(s: &str) -> Vec<u8> {
     let val = |c: u8| -> Option<u32> {
         match c {
             b'A'..=b'Z' => Some(u32::from(c - b'A')),

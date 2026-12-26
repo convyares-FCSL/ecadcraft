@@ -320,7 +320,7 @@ pub(crate) fn plan(
             role: None,
         },
     });
-    ops.push(Op::AddItem { id: item, item: Item { page, style: style.clone(), kind: ItemKind::Symbol(SymbolInstance { definition, placement }) } });
+    ops.push(Op::AddItem { id: item, item: Item::new(page, style.clone(), ItemKind::Symbol(SymbolInstance { definition, placement })) });
     ops.push(Op::LinkRepresentation {
         id: rep,
         rep: Representation {

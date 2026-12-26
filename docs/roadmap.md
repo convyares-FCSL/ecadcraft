@@ -444,7 +444,7 @@ Every drawing tool a page, a symbol or a title block needs, the same in all thre
 | DRW-3 ✓ | Mark a connection point not used, so it is not reported as open | Built | Design |
 | DRW-4 W | Duplicate a page | Built; cables, continuation arrows and location boxes stay behind, as when pasted, and a panel layout page is refused | Design |
 | DRW-5 W | Notes and text with several lines, and find and replace in them | Built; the lines wrap at a width if one is set, and are aligned left, centre or right | Owner |
-| DRW-6 | Fills: solid, 45 degree lines or dots, on shapes, trunking and cut-outs, and a choice of what lies on top | Not built | Owner |
+| DRW-6 | Fills: solid, 45 degree lines or dots, on shapes, trunking and cut-outs, and a choice of what lies on top | Built for shapes drawn on a page (rectangle, closed polyline, circle): fill, colour, spacing, Bring to front and Send to back, the same on screen, in PDF, print and DXF. Missing: trunking and cut-outs, which wait for the panel work; a symbol made from filled shapes has no fill | Owner |
 | DRW-7 | The everyday edit tools: trim, align, array, match properties, and fillet and chamfer for the symbol builder; a symbol locked in place or changed to another variant | Not built | Owner |
 | DRW-8 | The same drawing tools on pages, in the symbol builder and in the title block editor, with title blocks and frames built from ready elements (revision, field, notice, logo) | Three separate sets | Owner |
 | DRW-9 W | Measure a distance or an area | Built: View ▸ Distance (Q) and Area (Shift+Q), read out beside the pointer and in the bottom bar, true size on a panel layout; areas can be added up and taken off; nothing is recorded | Owner |
@@ -467,7 +467,7 @@ Every drawing tool a page, a symbol or a title block needs, the same in all thre
 | DRW-35 ✓ | A cable's own texts and marks keep clear of each other | Built with WIR-67: the ring and the error disc of a cable reference stand just past the point of its flag, not on its first character | Found by the format lane |
 | DRW-36 | The cover's wire colours print in their colours | On screen only: in a colour print each swatch of the legend is black | Found with DRW-26 |
 | DRW-37 | The words of Compare Revisions and of the network page in French and German | Missing: `cmd.comparerevisions`, `cmd.closecompare`, `No network`, `PLC CPU`, `PLC bus coupler`, and `Changed`, `Moved` and `Page` have two ids each; four tests of the languages fail on them | Found with DRW-26 |
-| DRW-38 | The tests of the clamps a jumper bar and a bridge are drawn at read a dot as it is drawn now | Eleven tests of the graphic strip page look for circles, and a dot is a filled closed line since the grid went under the drawing: `bar_clamps_on_the_demo`, `bridge_clamps_on_the_demo` and `strip_page_on_the_demo` fail | Found with DRW-27 |
+| DRW-39 | The test of the commands for agents has a row for `poles` | Missing, so `every_generic_edit_command_has_a_row` in `ecad-mcp` fails | Found with DRW-6 |
 
 **Libraries and symbols**
 

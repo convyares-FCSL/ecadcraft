@@ -81,7 +81,7 @@ impl Command for Cloudchanges {
                 let cloud = ecad_canvas::cmd::cloud_round(&corners, arc).and_then(|k| crate::convert::primitive_from(&k));
                 let Some(cloud) = cloud else { continue };
                 let id: ItemId = p.ids.fresh();
-                ops.push(Op::AddItem { id, item: Item { page, style: style.clone(), kind: ItemKind::Primitive(cloud) } });
+                ops.push(Op::AddItem { id, item: Item::new(page, style.clone(), ItemKind::Primitive(cloud)) });
                 ops.extend(clouds::cloud_ops(doc, &mut p.ids, page, id));
                 pages.insert(page);
                 drawn += 1;

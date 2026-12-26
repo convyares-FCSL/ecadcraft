@@ -408,6 +408,7 @@ const PAGES_AND_STYLES: &[(&str, Params)] = &[
         json!({"placed": c.exec("placeimage", json!({"image": of}))["placed"]})
     }),
     ("projectlogo", |c, _| json!({"image": image(c)})),
+    ("modifyshapes", |c, _| json!({"shapes": [note(c)], "order": "front"})),
     ("modifytext", |c, _| json!({"text": note(c), "says": "Feed pump"})),
     ("replacetext", |c, _| {
         note(c);

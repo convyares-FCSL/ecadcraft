@@ -85,7 +85,7 @@ const FILL_TOLERANCE: f64 = 0.01;
 
 /// The fill of `e`, when it has one.
 fn fill(e: &Entity) -> Option<m::Entity> {
-    let Fill { pattern, color } = e.kind.fill()?;
+    let Fill { pattern, color, .. } = e.kind.fill()?;
     let common = m::Common { linetype: None, ..common(&Common { color, ..e.common.clone() }, None) };
     Some(m::Entity { common, kind: m::EntityKind::Hatch(hatch(&e.kind, pattern)) })
 }
@@ -187,9 +187,12 @@ fn entities(d: &Drawing, e: &Entity, handle: Option<u64>) -> Vec<m::Entity> {
     }
 }
 
-/// All of `store`, the fills first: they lie under everything.
+/// All of `store`: first the fills that lie under everything, then the shapes, a fill in place just under its own.
 fn shapes(d: &Drawing, store: &EntityStore, handle: &dyn Fn(&Entity) -> Option<u64>) -> Vec<m::Entity> {
-    store.iter().filter_map(|e| fill(e)).chain(store.iter().flat_map(|e| entities(d, e, handle(e)))).collect()
+    let in_place = |e: &Entity| e.kind.fill().is_some_and(|f| f.in_place);
+    let under = store.iter().filter(|e| !in_place(e)).filter_map(|e| fill(e));
+    let rest = store.iter().flat_map(|e| fill(e).filter(|_| in_place(e)).into_iter().chain(entities(d, e, handle(e))));
+    under.chain(rest).collect()
 }
 
 fn entity(d: &Drawing, e: &Entity, handle: Option<u64>) -> m::Entity {
@@ -518,7 +521,7 @@ mod tests {
         for pattern in [FillPattern::Solid, FillPattern::Lines { spacing: 3.0 }, FillPattern::Dots { spacing: 3.0 }] {
             let mut d = Drawing::new_metric();
             d.add(Common::default(), text("under", 0.0));
-            let fill = Some(Fill { pattern, color: Color::Index(8) });
+            let fill = Some(Fill { pattern, color: Color::Index(8), in_place: false });
             d.add(Common::default(), EntityKind::Circle(Circle { center: Vec3::new(5.0, 5.0, 0.0), radius: 4.0, fill }));
             let back = read_back(&d);
             let [m::EntityKind::Hatch(h), m::EntityKind::Text(_), m::EntityKind::Circle { .. }] = back.as_slice() else { panic!("{back:?}") };
@@ -528,6 +531,16 @@ mod tests {
             }
             assert_eq!(h.pattern_lines.is_empty(), h.solid);
         }
+    }
+
+    #[test]
+    fn a_fill_in_place_is_a_hatch_just_under_its_shape() {
+        let mut d = Drawing::new_metric();
+        d.add(Common::default(), text("covered", 0.0));
+        let fill = Some(Fill { pattern: FillPattern::Solid, color: Color::Index(8), in_place: true });
+        d.add(Common::default(), EntityKind::Circle(Circle { center: Vec3::new(5.0, 5.0, 0.0), radius: 4.0, fill }));
+        let back = read_back(&d);
+        assert!(matches!(back.as_slice(), [m::EntityKind::Text(_), m::EntityKind::Hatch(_), m::EntityKind::Circle { .. }]), "{back:?}");
     }
 
     #[test]

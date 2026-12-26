@@ -621,6 +621,12 @@ Each field is left out while empty.
   vertex n (the closing segment of a closed polyline starts at the last vertex). A bulge is the tangent of a quarter of
   the arc's sweep, positive anticlockwise, finite and not 0. A revision cloud is a closed polyline whose every segment
   bulges.
+- An item's `fill` (left out when none; only a closed polyline or a circle has one) is `{"pattern": …, "color": …}`: the
+  pattern `"solid"`, `{"lines": {"spacing": 2.5}}` (45°) or `{"dots": {"spacing": 2.5}}`, the spacing in mm on the page,
+  0.1 or more.
+- An item's `order` (a whole number, left out at 0) is its place from back to front on its page. At 0 an item is drawn in
+  the order it was made and its fill lies under the whole drawing; above 0 it is in front and its fill covers what is
+  behind it; below 0 it is behind.
 
 ### Panel layout
 

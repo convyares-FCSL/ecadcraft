@@ -513,7 +513,7 @@ impl Drawer {
 
 fn placed(page: PageId, definition: DefinitionId) -> Item {
     let style = Style { layer: LAYER, color: Color::ByLayer, linetype: "ByLayer".parse().unwrap(), lineweight: -1 };
-    Item { page, style, kind: ItemKind::Symbol(SymbolInstance { definition, placement: Placement::default() }) }
+    Item::new(page, style, ItemKind::Symbol(SymbolInstance { definition, placement: Placement::default() }))
 }
 
 /// The project every run starts from.

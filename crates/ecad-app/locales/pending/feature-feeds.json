@@ -67,7 +67,13 @@
     "canvas.measured.distance": "Distance {length} {unit}, horizontal {horizontal}, vertical {vertical}",
     "canvas.measured.path": "Total length {length} {unit}",
     "canvas.measured.area": "Area {area} {unit}², perimeter {perimeter} {unit}",
-    "canvas.measured.total": "Total area {area} {unit}²"
+    "canvas.measured.total": "Total area {area} {unit}²",
+    "cmd.modifyshapes": "Change Shapes",
+    "inspector.shapes.light_grey": "Light grey",
+    "inspector.shapes.solid": "Solid",
+    "inspector.shapes.to_front": "Bring to front",
+    "inspector.shapes.to_back": "Send to back",
+    "inspector.shapes.count": "Shapes: {count}"
   },
   "fr": {
     "checks.which.tag_has_no_output_current": "{tag} n'a pas de courant de sortie",
@@ -137,7 +143,13 @@
     "canvas.measured.distance": "Distance {length} {unit}, horizontale {horizontal}, verticale {vertical}",
     "canvas.measured.path": "Longueur totale {length} {unit}",
     "canvas.measured.area": "Surface {area} {unit}², périmètre {perimeter} {unit}",
-    "canvas.measured.total": "Surface totale {area} {unit}²"
+    "canvas.measured.total": "Surface totale {area} {unit}²",
+    "cmd.modifyshapes": "Modifier les formes",
+    "inspector.shapes.light_grey": "Gris clair",
+    "inspector.shapes.solid": "Uni",
+    "inspector.shapes.to_front": "Mettre au premier plan",
+    "inspector.shapes.to_back": "Mettre à l'arrière-plan",
+    "inspector.shapes.count": "Formes : {count}"
   },
   "de": {
     "checks.which.tag_has_no_output_current": "{tag} hat keinen Ausgangsstrom",
@@ -207,6 +219,12 @@
     "canvas.measured.distance": "Abstand {length} {unit}, horizontal {horizontal}, vertikal {vertical}",
     "canvas.measured.path": "Gesamtlänge {length} {unit}",
     "canvas.measured.area": "Fläche {area} {unit}², Umfang {perimeter} {unit}",
-    "canvas.measured.total": "Gesamtfläche {area} {unit}²"
+    "canvas.measured.total": "Gesamtfläche {area} {unit}²",
+    "cmd.modifyshapes": "Formen ändern",
+    "inspector.shapes.light_grey": "Hellgrau",
+    "inspector.shapes.solid": "Voll",
+    "inspector.shapes.to_front": "In den Vordergrund",
+    "inspector.shapes.to_back": "In den Hintergrund",
+    "inspector.shapes.count": "Formen: {count}"
   }
 }

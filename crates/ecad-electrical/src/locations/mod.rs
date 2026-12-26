@@ -771,7 +771,7 @@ pub(crate) fn plan_box_with(
     ops.push(Op::CreateAid { id: aid, aid: Aid::Box(values) });
     ops.push(Op::AddItem {
         id: item,
-        item: Item { page, style, kind: ItemKind::Primitive(Primitive::Polyline { vertices, closed: true, bulges: ecad_model::Bulges::STRAIGHT }) },
+        item: Item::new(page, style, ItemKind::Primitive(Primitive::Polyline { vertices, closed: true, bulges: ecad_model::Bulges::STRAIGHT })),
     });
     ops.push(Op::LinkRepresentation {
         id: rep,

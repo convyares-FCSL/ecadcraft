@@ -13,6 +13,8 @@ use crate::own::session::{Accept, CommandSpec, Input, Prompt, Result, Session, S
 const SPACING: f64 = 2.5;
 /// What a solid fill is when nobody says: light enough to read text over.
 const LIGHT_GREY: Color = Color::True(Rgb(217, 217, 217));
+/// What lines and dots are: a text between them stays readable.
+const GREY: Color = Color::True(Rgb(140, 140, 140));
 const KINDS: [&str; 4] = ["None", "Solid", "Lines", "Dots"];
 
 pub(super) fn specs() -> Vec<CommandSpec> {
@@ -20,7 +22,7 @@ pub(super) fn specs() -> Vec<CommandSpec> {
         CommandSpec::new("fill", "Fill", run)
             .menu(&["Draw", "Fill"])
             .params(
-                "{handles? (default: selection), fill: none|solid|lines|dots, color? (default: light grey for solid, else the layer's), \
+                "{handles? (default: selection), fill: none|solid|lines|dots, color? (default: light grey for solid, else grey), \
                  spacing? (millimetres on the page between lines or dots, default 2.5)} → {handles: the filled shapes}. Closed polylines and circles",
             )
             .interactive(|_| Ok(Box::new(SelectThen::new(Filling)))),
@@ -36,8 +38,8 @@ fn named(kind: &str, color: Option<Color>, spacing: f64) -> Option<Option<Fill>>
         "dots" => FillPattern::Dots { spacing },
         _ => return None,
     };
-    let usual = if pattern == FillPattern::Solid { LIGHT_GREY } else { Color::ByLayer };
-    Some(Some(Fill { pattern, color: color.unwrap_or(usual) }))
+    let usual = if pattern == FillPattern::Solid { LIGHT_GREY } else { GREY };
+    Some(Some(Fill { pattern, color: color.unwrap_or(usual), in_place: false }))
 }
 
 /// Gives the shapes the fill, and tells which took it.
@@ -50,7 +52,9 @@ fn give(s: &mut Session, shapes: &[Handle], fill: Option<Fill>) -> Result<Vec<Ha
     }
     taken.iter().try_for_each(|h| {
         d.modify_entity(*h, |e| {
-            e.kind.set_fill(fill);
+            // A shape in front stays in front.
+            let in_place = e.kind.fill().is_some_and(|was| was.in_place);
+            e.kind.set_fill(fill.map(|f| Fill { in_place, ..f }));
         })
     })?;
     Ok(taken)

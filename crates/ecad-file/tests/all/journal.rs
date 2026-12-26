@@ -19,11 +19,11 @@ fn ledger(n: usize) -> Ledger {
             "LINE",
             vec![Op::AddItem {
                 id,
-                item: Item {
-                    page: f.page,
-                    style: style(f.layer),
-                    kind: ItemKind::Primitive(Primitive::Line { a: Pt::new(i as f64, 0.0), b: Pt::new(i as f64, 5.0) }),
-                },
+                item: Item::new(
+                    f.page,
+                    style(f.layer),
+                    ItemKind::Primitive(Primitive::Line { a: Pt::new(i as f64, 0.0), b: Pt::new(i as f64, 5.0) }),
+                ),
             }],
         );
     }

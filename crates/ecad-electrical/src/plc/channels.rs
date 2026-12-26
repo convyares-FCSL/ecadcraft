@@ -451,7 +451,7 @@ pub fn plan_cell(
         connection_points.push((*role, t, pin.clone(), at));
     }
     let (item, representation): (ItemId, RepresentationId) = (ids.fresh(), ids.fresh());
-    ops.push(Op::AddItem { id: item, item: Item { page, style, kind: ItemKind::Symbol(SymbolInstance { definition: def_id, placement }) } });
+    ops.push(Op::AddItem { id: item, item: Item::new(page, style, ItemKind::Symbol(SymbolInstance { definition: def_id, placement })) });
     ops.push(Op::LinkRepresentation {
         id: representation,
         rep: Representation {

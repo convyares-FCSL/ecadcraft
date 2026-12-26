@@ -338,6 +338,7 @@ fn edits_on_the_fan_are_refused_and_json_forms_still_work() {
                 b: ecad_canvas::geom::Vec3::new(1.0, 1.0, 0.0),
             }),
         },
+        0,
     )
     .unwrap_err();
     assert_eq!(e.to_string(), views::LAYER_RESERVED);

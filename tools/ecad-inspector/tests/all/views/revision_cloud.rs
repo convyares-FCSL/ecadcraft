@@ -19,7 +19,7 @@ fn a_revision_clouds_bulges_are_shown_raw_and_readable() {
     let style = Style { layer, color: ecad_model::Color::ByLayer, linetype: "ByLayer".parse().unwrap(), lineweight: -1 };
     let outline = vec![Pt::new(0.0, 0.0), Pt::new(30.0, 0.0), Pt::new(30.0, 20.0), Pt::new(0.0, 20.0)];
     let cloud = Primitive::Polyline { vertices: outline, closed: true, bulges: Bulges::from_values([0.5, 0.5, 0.5, -0.25]) };
-    l.commit(Author::User, "cloud", vec![Op::AddItem { id: i, item: Item { page, style, kind: ItemKind::Primitive(cloud) } }]).unwrap();
+    l.commit(Author::User, "cloud", vec![Op::AddItem { id: i, item: Item::new(page, style, ItemKind::Primitive(cloud)) }]).unwrap();
     let path = written(&dir, &l);
 
     let src = FileSource::from_path(&path);

@@ -217,6 +217,7 @@ const GENERIC: &[Entry] = &[
     Entry::of::<device::Deviceprops>().interactive(crate::devices::interact::deviceprops),
     Entry::of::<device::Devicedelete>().interactive(crate::devices::interact::devicedelete),
     Entry::of::<ecad_electrical::pages::commands::texts::Modifytext>(),
+    Entry::of::<ecad_electrical::pages::commands::shapes::Modifyshapes>(),
     Entry::of::<ecad_electrical::pages::commands::texts::Findtext>(),
     Entry::of::<ecad_electrical::pages::commands::texts::Replacetext>(),
     Entry::of::<images::Images>(),

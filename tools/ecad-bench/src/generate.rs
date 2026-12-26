@@ -278,11 +278,11 @@ pub fn route_ops(ids: &mut IdAllocator, page: PageId, style: &Style, vertices: V
         Op::AddRoute { id: r, route: Route::new(page, vertices.clone(), ends) },
         Op::AddItem {
             id: item,
-            item: Item {
+            item: Item::new(
                 page,
-                style: style.clone(),
-                kind: ItemKind::Primitive(Primitive::Polyline { vertices, closed: false, bulges: ecad_model::Bulges::STRAIGHT }),
-            },
+                style.clone(),
+                ItemKind::Primitive(Primitive::Polyline { vertices, closed: false, bulges: ecad_model::Bulges::STRAIGHT }),
+            ),
         },
         Op::LinkRepresentation { id: rep, rep: drawn(Subject::Route(r), page, ecad_model::Role::Route, vec![item]) },
     ];
@@ -432,7 +432,7 @@ pub fn generate(tier: Tier, variant: Variant) -> Result<Generated, String> {
             }
             let origin = Pt::new(PITCH * i as f64 + PITCH / 2.0, ROW_Y);
             let placement = Placement { origin, ..Placement::default() };
-            let symbol = Item { page, style: style.clone(), kind: ItemKind::Symbol(SymbolInstance { definition, placement }) };
+            let symbol = Item::new(page, style.clone(), ItemKind::Symbol(SymbolInstance { definition, placement }));
             ops.push(Op::AddItem { id: item, item: symbol.clone() });
             ops.push(Op::LinkRepresentation {
                 id: rep,
@@ -517,10 +517,7 @@ pub fn generate(tier: Tier, variant: Variant) -> Result<Generated, String> {
             let shows = value.cores.iter().map(|c| c.id).collect();
             let rename = renamed_cable(cable, &value, &tag);
             let mut ops = vec![Op::CreateCable { id: cable, cable: value }];
-            ops.push(Op::AddItem {
-                id: item,
-                item: Item { page, style: style.clone(), kind: ItemKind::Primitive(Primitive::Line { a: from, b: to }) },
-            });
+            ops.push(Op::AddItem { id: item, item: Item::new(page, style.clone(), ItemKind::Primitive(Primitive::Line { a: from, b: to })) });
             ops.push(Op::LinkRepresentation { id: rep, rep: slash(cable, page, item, shows) });
             b.step("Cable slash", ops, "Rename", vec![rename])?;
             if c == 0 {
@@ -531,7 +528,7 @@ pub fn generate(tier: Tier, variant: Variant) -> Result<Generated, String> {
         // The previous page's first cable continues here (`cablereference` there, `cablecontinue` here).
         if let Some((from_page, cable, members, at)) = previous.take() {
             let (item, rep): (ItemId, RepresentationId) = (ids.fresh(), ids.fresh());
-            let point = Item { page: from_page, style: style.clone(), kind: ItemKind::Primitive(Primitive::Point { at }) };
+            let point = Item::new(from_page, style.clone(), ItemKind::Primitive(Primitive::Point { at }));
             b.step(
                 "Cable reference",
                 vec![
@@ -543,7 +540,7 @@ pub fn generate(tier: Tier, variant: Variant) -> Result<Generated, String> {
             )?;
             let here = Pt::new(PITCH / 2.0, ROW_Y + 80.0);
             let (ref_item, ref_rep): (ItemId, RepresentationId) = (ids.fresh(), ids.fresh());
-            let ref_point = Item { page, style: style.clone(), kind: ItemKind::Primitive(Primitive::Point { at: here }) };
+            let ref_point = Item::new(page, style.clone(), ItemKind::Primitive(Primitive::Point { at: here }));
             let mut ops = vec![
                 Op::AddItem { id: ref_item, item: ref_point.clone() },
                 Op::LinkRepresentation { id: ref_rep, rep: drawn(Subject::Cable(cable), page, ecad_model::Role::Reference, vec![ref_item]) },
@@ -559,11 +556,11 @@ pub fn generate(tier: Tier, variant: Variant) -> Result<Generated, String> {
             let (slash_item, slash_rep): (ItemId, RepresentationId) = (ids.fresh(), ids.fresh());
             ops.push(Op::AddItem {
                 id: slash_item,
-                item: Item {
+                item: Item::new(
                     page,
-                    style: style.clone(),
-                    kind: ItemKind::Primitive(Primitive::Line { a: Pt::new(here.x + 13.0, here.y + 3.0), b: Pt::new(here.x + 17.0, here.y - span) }),
-                },
+                    style.clone(),
+                    ItemKind::Primitive(Primitive::Line { a: Pt::new(here.x + 13.0, here.y + 3.0), b: Pt::new(here.x + 17.0, here.y - span) }),
+                ),
             });
             ops.push(Op::LinkRepresentation { id: slash_rep, rep: slash(cable, page, slash_item, BTreeSet::new()) });
             b.step("Continue cable", ops, "Move", vec![moved(ref_item, ref_point, 5.0)])?;

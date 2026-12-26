@@ -24,19 +24,19 @@ fn worked_example_replays_and_undoes() {
         ],
     )
     .unwrap();
-    let line = |a: (f64, f64), b: (f64, f64)| Item {
-        page: p1,
-        style: style(layer),
-        kind: ItemKind::Primitive(Primitive::Line { a: Pt::new(a.0, a.1), b: Pt::new(b.0, b.1) }),
+    let line = |a: (f64, f64), b: (f64, f64)| {
+        Item::new(p1, style(layer), ItemKind::Primitive(Primitive::Line { a: Pt::new(a.0, a.1), b: Pt::new(b.0, b.1) }))
     };
-    let poly = |v: &[(f64, f64)]| Item {
-        page: p1,
-        style: style(layer),
-        kind: ItemKind::Primitive(Primitive::Polyline {
-            vertices: v.iter().map(|p| Pt::new(p.0, p.1)).collect(),
-            closed: false,
-            bulges: ecad_model::Bulges::STRAIGHT,
-        }),
+    let poly = |v: &[(f64, f64)]| {
+        Item::new(
+            p1,
+            style(layer),
+            ItemKind::Primitive(Primitive::Polyline {
+                vertices: v.iter().map(|p| Pt::new(p.0, p.1)).collect(),
+                closed: false,
+                bulges: ecad_model::Bulges::STRAIGHT,
+            }),
+        )
     };
 
     // 1. Raw geometry.

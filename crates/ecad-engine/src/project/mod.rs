@@ -797,7 +797,10 @@ pub(crate) fn project_page_kept(
             ents.push(e);
         }
     }
-    ents.sort_by_key(|e| e.handle);
+    // From back to front, and in the order they were made where nobody chose.
+    let order: BTreeMap<Handle, i32> =
+        doc.items_on(page).filter(|(_, i)| i.order != 0).filter_map(|(id, i)| Some((map.item(id)?, i.order))).collect();
+    ents.sort_by_key(|e| (order.get(&e.handle).copied().unwrap_or_default(), e.handle));
     let mut store = EntityStore::new();
     // The images, first of all: a click finds whatever lies on one before it.
     for (id, placed) in ecad_electrical::images::on_page(doc, page) {

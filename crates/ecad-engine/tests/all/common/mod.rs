@@ -496,7 +496,7 @@ impl H {
             .expect("the cable has a reference to pair with");
         let (item, rep): (ecad_model::ItemId, ecad_model::RepresentationId) = self.cfg(|p| (p.ids.fresh(), p.ids.fresh()));
         let ops = vec![
-            Op::AddItem { id: item, item: Item { page, style, kind: ItemKind::Primitive(Primitive::Point { at: Pt::new(at.0, at.1) }) } },
+            Op::AddItem { id: item, item: Item::new(page, style, ItemKind::Primitive(Primitive::Point { at: Pt::new(at.0, at.1) })) },
             Op::LinkRepresentation {
                 id: rep,
                 rep: Representation {

@@ -26,7 +26,7 @@ fn content_by_id(doc: &Document, page: PageId, d: &Drawing, map: &HandleMap) -> 
     let model = &d.model;
     for id in doc.items().iter().filter(|(_, i)| i.page == page).map(|(id, _)| *id) {
         let e = model.get(map.item(id).expect("item mapped")).expect("item drawn");
-        let item = ecad_engine::convert::item_from(doc, page, e).expect("readable");
+        let item = ecad_engine::convert::item_from(doc, page, e, 0).expect("readable");
         out.insert(format!("item {id}"), serde_json::to_string(&item).unwrap());
     }
     for (rid, r) in doc.representations().iter().filter(|(_, r)| r.page == page) {

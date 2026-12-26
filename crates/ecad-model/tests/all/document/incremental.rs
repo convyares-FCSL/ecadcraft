@@ -59,7 +59,7 @@ fn style(layer: LayerId) -> Style {
 }
 
 fn line(page: PageId, layer: LayerId, x: f64) -> Item {
-    Item { page, style: style(layer), kind: ItemKind::Primitive(Primitive::Line { a: Pt::new(x, 0.0), b: Pt::new(x, 10.0) }) }
+    Item::new(page, style(layer), ItemKind::Primitive(Primitive::Line { a: Pt::new(x, 0.0), b: Pt::new(x, 10.0) }))
 }
 
 /// A valid document holding one of everything, built through the ledger, and the objects in it.
@@ -235,7 +235,7 @@ pub(crate) fn base() -> Base {
         role: None,
     };
     let sym = ids.fresh();
-    let sym_v = Item { page, style: style(layer), kind: ItemKind::Symbol(SymbolInstance { definition: def, placement: Placement::default() }) };
+    let sym_v = Item::new(page, style(layer), ItemKind::Symbol(SymbolInstance { definition: def, placement: Placement::default() }));
     let item = ids.fresh();
     let item_v = line(page, layer, 5.0);
     let rep_sym = ids.fresh();
@@ -1067,7 +1067,7 @@ impl Gen {
             let x = if self.rng.chance(3) { f64::NAN } else { self.rng.below(100) as f64 };
             ItemKind::Primitive(Primitive::Line { a: Pt::new(x, 0.0), b: Pt::new(1.0, 1.0) })
         };
-        Item { page, style: style(layer), kind }
+        Item::new(page, style(layer), kind)
     }
 
     fn rep(&mut self, doc: &Document) -> Representation {

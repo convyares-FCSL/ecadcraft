@@ -93,6 +93,7 @@ const ECAD_COMMANDS: &[&str] = &[
     "deviceimages",
     "modifyplacedimage",
     "modifytext",
+    "modifyshapes",
     "findtext",
     "replacetext",
     "placeimage",

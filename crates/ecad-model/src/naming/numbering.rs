@@ -1098,14 +1098,14 @@ mod tests {
             let pg = d.page_order[*page];
             d.items.insert(
                 item,
-                Item {
-                    page: pg,
-                    style: style.clone(),
-                    kind: ItemKind::Symbol(SymbolInstance {
+                Item::new(
+                    pg,
+                    style.clone(),
+                    ItemKind::Symbol(SymbolInstance {
                         definition: DefinitionId(9),
                         placement: Placement { origin: Pt::new(*x, *y), rotation: crate::geometry::units::Radians(0.0), mirror: false, scale: 1.0 },
                     }),
-                },
+                ),
             );
             d.representations.insert(
                 RepresentationId(7000 + id),
