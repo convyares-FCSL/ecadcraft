@@ -72,6 +72,8 @@ pub enum ShellRun {
     ImportList(ListKind),
     /// Add to project: a generated page of the shown table's kind.
     TableAddPage,
+    /// Open **Labels**: the files for the label printer.
+    Labels,
     /// The shown table's column chooser.
     TableColumns,
     /// One of PLC's own actions.
@@ -784,7 +786,9 @@ const GO_TO: Group = g(
     &[],
 );
 /// A table as a page of the book: this is its report.
-const REPORT_GROUP: Group = g("Report", 1, &[b("Add to project", Icon::NewPage, None, Run::Shell(ShellRun::TableAddPage))], &[]);
+const REPORT_GROUP: Group = g("Report", 1, &[b("Add to project", Icon::NewPage, None, Run::Shell(ShellRun::TableAddPage)), LABELS], &[]);
+/// The labels of the whole project, for the label printer.
+const LABELS: Button = b("Labels", Icon::Number, None, Run::Shell(ShellRun::Labels));
 const TABLE: &[Group] = &[DEVICE_ROWS, SHOW, DEVICE_DATA, REPORT_GROUP, GO_TO, EDITORS];
 
 /// The groups of `tab` in `workspace`, on a page of `page` type (Draw's first tab).
@@ -863,6 +867,7 @@ const TERMINALS: &[Group] = &[
     ),
     SHOW,
     DATA,
+    g("Report", 1, &[LABELS], &[]),
     GO_TO,
     EDITORS,
 ];
@@ -1183,6 +1188,7 @@ const OUTPUT: &[Group] = &[
         &[
             b("PDF", Icon::Share, None, Run::Shell(ShellRun::Publish(PublishRun::ExportPdf))),
             b("DXF", Icon::Share, None, Run::Shell(ShellRun::Publish(PublishRun::ExportDxf))),
+            LABELS,
             off("Print", Icon::Share, WHY_PRINTER),
         ],
         &[],

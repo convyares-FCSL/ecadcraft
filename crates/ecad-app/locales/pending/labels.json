@@ -1,0 +1,25 @@
+{
+  "en": {
+    "cmd.labels": "Labels",
+    "reports.labels.cable_cores": "Cable cores",
+    "reports.labels.n1_label": "1 label",
+    "reports.labels.n_labels": "{n} labels",
+    "reports.labels.n_without_a_number": "{n} without a number",
+    "reports.labels.n_without_a_tag": "{n} without a tag",
+    "reports.labels.quantity_is": "Type how many of each label to print, 1 to 99.",
+    "reports.labels.choose_a_folder": "Choose the folder the files go in.",
+    "reports.labels.nothing_ticked": "Nothing ticked has a label.",
+    "reports.labels.labels_of": "Labels of",
+    "reports.labels.whole_project": "Whole project",
+    "reports.labels.on_a_wire": "On a wire or core",
+    "reports.labels.its_number": "Its number",
+    "reports.labels.its_number_and_target": "Its number and where this end goes",
+    "reports.labels.of_each": "Of each label",
+    "reports.labels.for_a_spreadsheet": "Safe to open in a spreadsheet",
+    "reports.labels.spreadsheet_note": "A label that starts with -, + or = is written with a ' before it, and the label printer prints that too. Clear the tick for the printer.",
+    "reports.labels.wrote_one": "Wrote {path}.",
+    "reports.labels.wrote_n": "Wrote {n} files to {folder}.",
+    "reports.labels.column.other_end": "Other end",
+    "reports.labels.column.quantity": "Quantity"
+  }
+}

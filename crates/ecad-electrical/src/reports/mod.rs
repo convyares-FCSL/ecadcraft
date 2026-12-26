@@ -46,6 +46,7 @@ pub mod commands;
 pub mod cuts;
 pub mod fuses;
 pub mod kept;
+pub mod labels;
 mod main_part;
 pub mod repeats;
 pub mod supply;
@@ -1262,6 +1263,16 @@ pub(crate) fn cores_of_wire(doc: &Document, w: WireId) -> Vec<(CableId, String, 
             Some((k, cable.tag_shown().unwrap_or_else(|| "?".into()), core))
         })
         .collect()
+}
+
+/// The size and colour of wire row `r`; one that is core `core` (its cable, its place there and the core) and has none of
+/// its own has its cable's.
+pub(crate) fn size_and_colour(
+    doc: &Document, r: &WireRow, core: Option<(CableId, &ecad_model::Cable, usize, &ecad_model::Core)>,
+) -> (Option<String>, Option<String>) {
+    let size = || core.and_then(|(_, cable, _, m)| crate::styles::cable::core_size(doc, cable, m)).map(|s| s.to_string());
+    let colour = || core.and_then(|(k, _, i, m)| crate::cables::colour_of_core(doc, k, i, m));
+    (r.cross_section.clone().or_else(size), r.colour.clone().or_else(colour))
 }
 
 /// A cable end as the schedule shows it: `+CP1 -X01`.

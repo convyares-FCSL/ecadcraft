@@ -5,6 +5,7 @@ pub(crate) mod bom_page;
 pub(crate) mod cable_lists;
 pub(crate) mod consumables;
 pub(crate) mod field_names;
+mod labels;
 pub(crate) mod lists;
 pub(crate) mod orders;
 pub(crate) mod pages;

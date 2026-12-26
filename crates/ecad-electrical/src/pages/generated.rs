@@ -1076,9 +1076,7 @@ fn wire_lines(doc: &Document, r: &crate::reports::WireRow) -> Vec<TRow> {
         let (i, core) = cable.cores.iter().enumerate().find(|(_, m)| m.wire() == Some(r.conductor))?;
         Some((*k, cable, i, core))
     });
-    let size =
-        r.cross_section.clone().or_else(|| core.and_then(|(_, cable, _, m)| crate::styles::cable::core_size(doc, cable, m)).map(|s| s.to_string()));
-    let colour = r.colour.clone().or_else(|| core.and_then(|(k, _, i, m)| crate::cables::colour_of_core(doc, k, i, m)));
+    let (size, colour) = crate::reports::size_and_colour(doc, r, core);
     let cells = vec![
         r.wire_number.clone().unwrap_or_default(),
         end(&r.from),

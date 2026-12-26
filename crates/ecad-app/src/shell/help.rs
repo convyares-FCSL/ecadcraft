@@ -62,6 +62,7 @@ pub(crate) const GUIDES: &[Guide] = &[
     guide!("Panels", "Panel layout in 3D", "panel-3d"),
     guide!("Release", "Publish", "publish"),
     guide!("Release", "Reports", "reports"),
+    guide!("Release", "Labels", "labels"),
     guide!("Release", "Releases", "releases"),
     guide!("Project", "Library", "library"),
     guide!("Project", "History", "history"),
