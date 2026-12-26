@@ -667,6 +667,12 @@ pub(crate) fn project_page_kept(
         ents.push(device_reference_entity(&draw, &part, h));
         map.insert_device_reference(part.rep, part.index, h);
     }
+    // The headings over groups of connection points, derived the same way.
+    for part in ecad_electrical::devices::commands::point_heading::headings_on_page(doc, page, &texts, &crate::styles::draw::LOOK) {
+        let h = prev.reference(part.rep, part.index).unwrap_or_else(|| d.new_handle());
+        ents.push(device_reference_entity(&draw, &part, h));
+        map.insert_device_reference(part.rep, part.index, h);
+    }
     // Jumper bar lines: derived on every draw, never stored.
     let mut seen: BTreeMap<(DeviceId, u32), u32> = BTreeMap::new();
     for part in ecad_electrical::terminal_strips::jumper_bars::parts_on_page(doc, page) {

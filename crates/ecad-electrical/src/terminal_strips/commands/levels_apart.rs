@@ -221,6 +221,7 @@ impl<'a> Redrawn<'a> {
                 polarity: d.polarity,
                 protective_earth: crate::symbols::seeds_pe(drawn, &d.key),
                 not_used: false,
+                heading: None,
                 role: None,
             };
             self.ops.push(Op::AddConnectionPoint { id: t, connection_point });

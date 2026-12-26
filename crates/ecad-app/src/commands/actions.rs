@@ -1480,6 +1480,7 @@ pub const PROGRAMMATIC_ONLY: &[(&str, &str)] = &[
         "the Device panel's strip part rows and a terminal's Properties run it on a strip, Settings \u{25b8} Terminals and connectors on the project",
     ),
     ("locksymbols", "the Symbol panel's Lock, and the list beside Rotate on a symbol's wheel"),
+    ("pointheading", "the Symbol panel's Connection points, Headings"),
     ("contactdescription", "the Symbol panel's Description field sets it"),
     ("linkdevices", "the Device panel's Linked devices, Link to"),
     ("unlinkdevices", "the Device panel's Linked devices, the cross on a row"),

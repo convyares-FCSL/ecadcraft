@@ -62,6 +62,7 @@ fn power_values_are_shown_raw_and_readable() {
         polarity: None,
         protective_earth: false,
         not_used: false,
+        heading: None,
         role: Some(PointRole::Supply),
     };
     l.commit(

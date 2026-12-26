@@ -435,6 +435,7 @@ pub fn generate(tier: Tier, variant: Variant) -> Result<Generated, String> {
                         polarity: td.polarity,
                         protective_earth: false,
                         not_used: false,
+                        heading: None,
                         role: None,
                     },
                 });

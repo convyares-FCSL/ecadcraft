@@ -343,6 +343,7 @@ pub(crate) fn plan_toposition(
             polarity: None,
             protective_earth: false,
             not_used: false,
+            heading: None,
             role: None,
         },
     });
@@ -356,6 +357,7 @@ pub(crate) fn plan_toposition(
             polarity: None,
             protective_earth: false,
             not_used: false,
+            heading: None,
             role: None,
         },
     });

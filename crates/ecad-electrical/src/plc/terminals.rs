@@ -322,6 +322,7 @@ pub(crate) fn plan(
             polarity: x.role.polarity(),
             protective_earth: false,
             not_used: false,
+            heading: None,
             role: None,
         },
     });

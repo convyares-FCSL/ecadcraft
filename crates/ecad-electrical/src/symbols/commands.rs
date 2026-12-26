@@ -726,6 +726,7 @@ pub(crate) fn update_ops(doc: &Document, ids: &mut IdAllocator, rows: &[&Row], n
                     polarity: nd.polarity,
                     protective_earth: crate::symbols::seeds_pe(new, &nd.key),
                     not_used: false,
+                    heading: None,
                     role: crate::symbols::starts_on(
                         doc.devices().get(&c).map(|d| &d.device_type),
                         new,
@@ -1383,6 +1384,7 @@ pub fn plan_place(
                         polarity: td.polarity,
                         protective_earth: crate::symbols::seeds_pe(def, &td.key),
                         not_used: false,
+                        heading: None,
                         role: crate::symbols::starts_on(device_type, def, td, &label),
                     },
                 });
@@ -1454,6 +1456,7 @@ pub fn plan_place(
                         polarity: td.polarity,
                         protective_earth: crate::symbols::seeds_pe(def, &td.key),
                         not_used: false,
+                        heading: None,
                         role: crate::symbols::starts_on(
                             Some(&device_type),
                             def,

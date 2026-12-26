@@ -80,6 +80,7 @@ fn worked_example_replays_and_undoes() {
                 polarity: None,
                 protective_earth: false,
                 not_used: false,
+                heading: None,
                 role: None,
             },
         })
@@ -101,6 +102,7 @@ fn worked_example_replays_and_undoes() {
             polarity: None,
             protective_earth: false,
             not_used: false,
+            heading: None,
             role: None,
         },
     }));

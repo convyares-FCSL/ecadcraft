@@ -444,6 +444,7 @@ pub fn plan_cell(
                 polarity: role.polarity(),
                 protective_earth: false,
                 not_used: false,
+                heading: None,
                 role: None,
             },
         });

@@ -212,6 +212,7 @@ const GENERIC: &[Entry] = &[
     Entry::of::<ecad_electrical::devices::commands::point_role::Poles>(),
     Entry::of::<ecad_electrical::devices::commands::point_wires::Pointwires>(),
     Entry::of::<ecad_electrical::devices::commands::point_not_used::Pointnotused>().interactive(crate::devices::point_interact::pointnotused),
+    Entry::of::<ecad_electrical::devices::commands::point_heading::Pointheading>(),
     Entry::of::<ecad_electrical::devices::commands::main_symbol::Mainsymbol>(),
     Entry::of::<ecad_electrical::devices::commands::busbar::Busbar>(),
     Entry::of::<ecad_electrical::devices::commands::contact_description::Contactdescription>(),

@@ -106,6 +106,7 @@ fn accepts_comes_back_and_a_hostile_count_is_a_read_error() {
         polarity: None,
         protective_earth: false,
         not_used: false,
+        heading: None,
         role: None,
     };
     f.ledger

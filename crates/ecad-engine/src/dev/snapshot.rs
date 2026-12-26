@@ -256,6 +256,7 @@ mod tests {
             polarity: None,
             protective_earth: false,
             not_used: false,
+            heading: None,
             role: None,
         };
         let number = |n: &str| {

@@ -313,6 +313,7 @@ pub fn plan_place(
                         polarity: terminal.map_or(td.polarity, ecad_model::objects::slot_terminals::TerminalRole::polarity),
                         protective_earth: crate::symbols::seeds_pe(def, &td.key),
                         not_used: false,
+                        heading: None,
                         role: crate::symbols::starts_on(device_type, def, td, label),
                     },
                 });
@@ -461,6 +462,7 @@ fn new_device_ops(
                 polarity: td.polarity,
                 protective_earth: crate::symbols::seeds_pe(def, &td.key),
                 not_used: false,
+                heading: None,
                 role: crate::symbols::starts_on(
                     Some(&device_type),
                     def,

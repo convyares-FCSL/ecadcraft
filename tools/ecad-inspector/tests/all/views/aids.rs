@@ -66,6 +66,7 @@ fn a_points_owner_is_shown_raw_and_readable() {
         polarity: None,
         protective_earth: false,
         not_used: false,
+        heading: None,
         role: None,
     };
     l.commit(
@@ -128,6 +129,7 @@ fn a_continuation_aid_and_its_rename_are_shown_raw_and_readable() {
                     polarity: None,
                     protective_earth: false,
                     not_used: false,
+                    heading: None,
                     role: None,
                 },
             },

@@ -1,9 +1,11 @@
 //! The Symbol level's Connection points: whether the device has a polarity; and for each point drawn on the selected
 //! symbol, its name and its sign (+ or -, to read: it is the symbol's), how many wires it takes, whether it is marked not
-//! used and, on a power supply or a transformer, the side it is on. Each change is one `setprop`, `pointwires`,
-//! `pointnotused` or `pointrole`. The entry for the number of wires and the list of a point's side are the symbol
+//! used and, on a power supply or a transformer, the side it is on; then the headings over groups of them, and a new one
+//! over the points from one to another. Each change is one `setprop`, `pointwires`, `pointnotused`, `pointrole` or
+//! `pointheading`. The entry for the number of wires and the list of a point's side are the symbol
 //! builder's too, and the list of its polarity is only the builder's.
 
+use ecad_electrical::devices::commands::point_heading::{Pointheading, PointheadingParams};
 use ecad_electrical::devices::commands::point_not_used::{Pointnotused, PointnotusedParams};
 use ecad_electrical::devices::commands::point_role::{Pointrole, PointroleParams, RoleWord};
 use ecad_electrical::devices::commands::point_wires::{Pointwires, PointwiresParams};
@@ -102,16 +104,93 @@ pub(crate) fn typed_wires(point: &str, text: &str) -> Result<u64, AppError> {
 
 /// An entry for how many wires a point takes, holding `stored`; `(name, id)` are its accessible name and stable id.
 /// What was typed, once it is left with something else in it (Escape drops it).
-pub(crate) fn wires_entry(ui: &mut egui::Ui, (name, id): (&str, &str), stored: &str, width: f32, writable: bool) -> Option<String> {
+pub(crate) fn wires_entry(ui: &mut egui::Ui, names: (&str, &str), stored: &str, width: f32, writable: bool) -> Option<String> {
+    entry(ui, names, stored, width, writable, Some(tr!("panels.wires")))
+}
+
+/// [`wires_entry`] for any text; `unit` makes it a number's.
+fn entry(ui: &mut egui::Ui, (name, id): (&str, &str), stored: &str, width: f32, writable: bool, unit: Option<&str>) -> Option<String> {
     let edit = ui.make_persistent_id(id);
     let mut text = ui.data(|d| d.get_temp::<String>(edit)).unwrap_or_else(|| stored.to_string());
-    let r = TextEntry::new(&mut text, name).author_id(id).id(edit).number(tr!("panels.wires")).width(width).read_only(!writable).show(ui);
+    let e = TextEntry::new(&mut text, name).author_id(id).id(edit).width(width).read_only(!writable);
+    let r = match unit {
+        Some(unit) => e.number(unit),
+        None => e,
+    }
+    .show(ui);
     if r.has_focus() {
         ui.data_mut(|d| d.insert_temp(edit, text));
         return None;
     }
     ui.data_mut(|d| d.remove::<String>(edit));
     (r.lost_focus() && !crate::shell::keys::take_escape(ui.ctx()) && text.trim() != stored).then_some(text)
+}
+
+/// The first id of the headings: a group's words `<HEADINGS>.<its first point>`, the new one's `<HEADINGS>.new`, its ends
+/// `<HEADINGS>.from` and `<HEADINGS>.to`, its button `<HEADINGS>.add`.
+pub const HEADINGS: &str = "ecad.inspector.points.heading";
+/// The width of the list of a new heading's first or last point.
+const END_WIDTH: f32 = 72.0;
+
+/// The headings over `d`'s points, each with its words to change or empty, and a new one: its words, its first point and its
+/// last, in the order the points are listed.
+fn headings(ui: &mut egui::Ui, c: ecad_model::DeviceId, d: &DeviceDetails, writable: bool, out: &mut Vec<InspectorAction>) {
+    let set = |points: Vec<String>, heading: String| {
+        let params = PointheadingParams { device: c.hex(), points, heading: Some(heading) };
+        InspectorAction::Run(POINTS, ecad_engine::commands::line::<Pointheading>(&params).map_err(AppError::from))
+    };
+    let mut groups: Vec<(&str, Vec<&str>)> = Vec::new();
+    for p in &d.points {
+        let Some(h) = p.heading.as_deref() else { continue };
+        match groups.iter_mut().find(|(words, _)| *words == h) {
+            Some((_, points)) => points.push(&p.name),
+            None => groups.push((h, vec![&p.name])),
+        }
+    }
+    if groups.is_empty() && (!writable || d.points.len() < 2) {
+        return;
+    }
+    ui.add_space(space::S);
+    ui.label(w::rich(ui, tr!("inspector.points.headings"), ui_type::SMALL, w::text_3()));
+    for (words, points) in &groups {
+        let over = tr!("inspector.points.over_points", points = points.join(", "));
+        let id = format!("{HEADINGS}.{}", points.first().copied().unwrap_or_default());
+        w::row(ui, &over, |ui| {
+            let width = ui.available_width();
+            // Another device's heading over a point of the same name is another field.
+            if let Some(typed) = ui.push_id(c, |ui| entry(ui, (&over, &id), words, width, writable, None)).inner {
+                out.push(set(points.iter().map(ToString::to_string).collect(), typed));
+            }
+        });
+    }
+    if !writable || d.points.len() < 2 {
+        return;
+    }
+    let kept = egui::Id::unique((HEADINGS, c));
+    let last = d.points.len() - 1;
+    let (mut words, mut from, mut to) = ui.data(|x| x.get_temp::<(String, usize, usize)>(kept)).unwrap_or((String::new(), 0, last));
+    (from, to) = (from.min(last), to.min(last));
+    let names: Vec<&str> = d.points.iter().map(|p| p.name.as_str()).collect();
+    let label = tr!("inspector.points.new_heading");
+    w::row(ui, label, |ui| {
+        let width = ui.available_width();
+        TextEntry::new(&mut words, label).author_id(&format!("{HEADINGS}.new")).width(width).show(ui);
+    });
+    let mut add = false;
+    w::row(ui, tr!("inspector.points.over_from_to"), |ui| {
+        ui.spacing_mut().item_spacing.x = space::S;
+        for (at, id, label) in [(&mut from, "from", tr!("inspector.points.first_point")), (&mut to, "to", tr!("inspector.points.last_point"))] {
+            Select::new(at, &names, label).author_id(&format!("{HEADINGS}.{id}")).width(END_WIDTH).show(ui);
+        }
+        let b = ui.add_enabled(!words.trim().is_empty(), ecad_widgets::prim::Button::new(tr!("inspector.points.add_heading")).small());
+        ecad_widgets::prim::author_id(&b, &format!("{HEADINGS}.add"));
+        add = b.clicked();
+    });
+    if add {
+        let points = d.points.get(from.min(to)..=from.max(to)).unwrap_or_default();
+        out.push(set(points.iter().map(|p| p.name.clone()).collect(), std::mem::take(&mut words)));
+    }
+    ui.data_mut(|x| x.insert_temp(kept, (words, from, to)));
 }
 
 impl Inspector {
@@ -181,6 +260,7 @@ impl Inspector {
                 }
             });
         }
+        headings(ui, c, d, writable, out);
         if let Some(e) = self.errors.get(POINTS) {
             let r = ui.add(egui::Label::new(w::rich(ui, e, ui_type::SMALL, ecad_widgets::color(ecad_widgets::SHELL.error))).wrap());
             ecad_widgets::prim::author_id(&r, &format!("{POINTS}.refusal"));

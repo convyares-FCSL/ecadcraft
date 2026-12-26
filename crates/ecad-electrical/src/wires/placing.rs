@@ -54,6 +54,7 @@ pub fn plan_tagless(
                 polarity: None,
                 protective_earth: false,
                 not_used: false,
+                heading: None,
                 role: None,
             },
         });

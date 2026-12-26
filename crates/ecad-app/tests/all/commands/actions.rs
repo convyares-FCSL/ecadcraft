@@ -157,6 +157,7 @@ const ECAD_COMMANDS: &[&str] = &[
     "canvassheet",
     // PLC nodes, channels and the I/O list.
     "plcslot",
+    "pointheading",
     "pointnotused",
     "plcnodes",
     "plcchannels",

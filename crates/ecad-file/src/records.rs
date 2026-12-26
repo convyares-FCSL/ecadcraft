@@ -297,6 +297,9 @@ pub struct ConnectionPoint {
     /// Whether it is marked not used; left out when not.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub not_used: bool,
+    /// The heading over the group of points it belongs to; left out when none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub heading: Option<m::PinHeading>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
@@ -1470,6 +1473,7 @@ impl From<&m::ConnectionPoint> for ConnectionPoint {
             polarity: t.polarity,
             protective_earth: t.protective_earth,
             not_used: t.not_used,
+            heading: t.heading.clone(),
             role: t.role,
         }
     }
@@ -1940,6 +1944,7 @@ impl From<ConnectionPoint> for m::ConnectionPoint {
             polarity: t.polarity,
             protective_earth: t.protective_earth,
             not_used: t.not_used,
+            heading: t.heading,
             role: t.role,
         }
     }

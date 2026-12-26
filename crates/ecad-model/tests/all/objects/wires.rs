@@ -167,6 +167,7 @@ fn page_with_points(l: &mut Ledger, ids: &mut IdAllocator) -> (ecad_model::PageI
         polarity: None,
         protective_earth: false,
         not_used: false,
+        heading: None,
         role: None,
     };
     l.commit(
@@ -601,6 +602,7 @@ fn accepts_is_one_to_sixty_four_and_anything_else_is_a_read_error() {
         polarity: None,
         protective_earth: false,
         not_used: false,
+        heading: None,
         role: None,
     };
     assert!(!serde_json::to_string(&t).unwrap().contains("accepts"), "two is left out");
@@ -618,6 +620,7 @@ fn page_with_bar(l: &mut Ledger, ids: &mut IdAllocator, n: u64, earth: bool) -> 
         polarity: None,
         protective_earth: earth && label == "PE",
         not_used: false,
+        heading: None,
         role: None,
     };
     l.commit(

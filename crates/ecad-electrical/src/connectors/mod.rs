@@ -643,6 +643,7 @@ pub fn symbol_ops(
                 polarity: td.polarity,
                 protective_earth: false,
                 not_used: false,
+                heading: None,
                 role: None,
             },
         });

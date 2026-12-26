@@ -444,6 +444,7 @@ impl H {
                         polarity: None,
                         protective_earth: false,
                         not_used: false,
+                        heading: None,
                         role: None,
                     },
                 });
@@ -594,6 +595,7 @@ pub(crate) fn wired_lines(
                     polarity: None,
                     protective_earth: false,
                     not_used: false,
+                    heading: None,
                     role: None,
                 },
             });
@@ -649,6 +651,7 @@ pub(crate) fn loose_lines(
                 polarity: None,
                 protective_earth: false,
                 not_used: false,
+                heading: None,
                 role: None,
             },
         });

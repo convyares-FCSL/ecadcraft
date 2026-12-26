@@ -34,6 +34,7 @@ fn a_wires_values_and_its_modify_op_are_shown_raw_and_readable() {
         polarity: None,
         protective_earth: false,
         not_used: false,
+        heading: None,
         role: None,
     };
     l.commit(
@@ -178,6 +179,7 @@ fn core_positions_are_shown_raw_and_readable() {
                     polarity: None,
                     protective_earth: false,
                     not_used: false,
+                    heading: None,
                     role: None,
                 },
             },
@@ -242,6 +244,7 @@ fn accepts_is_shown_raw_readable_and_on_the_device_row() {
         polarity: None,
         protective_earth: false,
         not_used: false,
+        heading: None,
         role: None,
     };
     l.commit(
@@ -390,6 +393,7 @@ fn a_cable_with_two_slashes_and_one_wire_per_core_is_shown_raw_and_readable() {
         polarity: None,
         protective_earth: false,
         not_used: false,
+        heading: None,
         role: None,
     };
     // A continuation is a drawing aid.

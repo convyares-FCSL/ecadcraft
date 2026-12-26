@@ -117,7 +117,15 @@
     "library.edit_tools.move_click_where": "Move: click where it goes.",
     "library.edit_tools.rotate_click": "Rotate: click what to turn a quarter.",
     "library.edit_tools.mirror_x_click": "Mirror X: click the shape whose left and right change places.",
-    "library.edit_tools.mirror_y_click": "Mirror Y: click the shape whose top and bottom change places."
+    "library.edit_tools.mirror_y_click": "Mirror Y: click the shape whose top and bottom change places.",
+    "cmd.pointheading": "Point Heading",
+    "inspector.points.headings": "Headings",
+    "inspector.points.over_points": "Over {points}",
+    "inspector.points.new_heading": "New heading",
+    "inspector.points.over_from_to": "Over points",
+    "inspector.points.first_point": "First point",
+    "inspector.points.last_point": "Last point",
+    "inspector.points.add_heading": "Add"
   },
   "fr": {
     "checks.which.tag_has_no_output_current": "{tag} n'a pas de courant de sortie",
@@ -237,7 +245,15 @@
     "library.edit_tools.move_click_where": "Déplacer : cliquez où il va.",
     "library.edit_tools.rotate_click": "Pivoter : cliquez sur ce qui tourne d'un quart de tour.",
     "library.edit_tools.mirror_x_click": "Miroir X : cliquez sur la forme dont la gauche et la droite s'échangent.",
-    "library.edit_tools.mirror_y_click": "Miroir Y : cliquez sur la forme dont le haut et le bas s'échangent."
+    "library.edit_tools.mirror_y_click": "Miroir Y : cliquez sur la forme dont le haut et le bas s'échangent.",
+    "cmd.pointheading": "Titre de points",
+    "inspector.points.headings": "Titres",
+    "inspector.points.over_points": "Sur {points}",
+    "inspector.points.new_heading": "Nouveau titre",
+    "inspector.points.over_from_to": "Sur les points",
+    "inspector.points.first_point": "Premier point",
+    "inspector.points.last_point": "Dernier point",
+    "inspector.points.add_heading": "Ajouter"
   },
   "de": {
     "checks.which.tag_has_no_output_current": "{tag} hat keinen Ausgangsstrom",
@@ -357,6 +373,14 @@
     "library.edit_tools.move_click_where": "Verschieben: Klicken Sie, wohin es kommt.",
     "library.edit_tools.rotate_click": "Drehen: Klicken Sie an, was um eine Vierteldrehung gedreht wird.",
     "library.edit_tools.mirror_x_click": "Spiegeln X: Klicken Sie die Form an, deren linke und rechte Seite tauschen.",
-    "library.edit_tools.mirror_y_click": "Spiegeln Y: Klicken Sie die Form an, deren obere und untere Seite tauschen."
+    "library.edit_tools.mirror_y_click": "Spiegeln Y: Klicken Sie die Form an, deren obere und untere Seite tauschen.",
+    "cmd.pointheading": "Überschrift über Anschlüssen",
+    "inspector.points.headings": "Überschriften",
+    "inspector.points.over_points": "Über {points}",
+    "inspector.points.new_heading": "Neue Überschrift",
+    "inspector.points.over_from_to": "Über den Punkten",
+    "inspector.points.first_point": "Erster Punkt",
+    "inspector.points.last_point": "Letzter Punkt",
+    "inspector.points.add_heading": "Hinzufügen"
   }
 }

@@ -147,7 +147,8 @@ pub fn verify_page_pending(
     }
     // Device tags and terminal labels, derived like the cable parts.
     let mut labelled: BTreeSet<ecad_model::RepresentationId> = BTreeSet::new();
-    for t in crate::devices::draw::all_texts_on_page(doc, page) {
+    let texts = crate::devices::draw::all_texts_on_page(doc, page);
+    for t in &texts {
         if t.shown && matches!(t.text.of, ecad_electrical::devices::texts::TextOf::ConnectionPoint(_)) {
             labelled.insert(t.text.rep);
         }
@@ -181,6 +182,10 @@ pub fn verify_page_pending(
     }
     // The crosses on points marked not used, derived the same way.
     for part in ecad_electrical::devices::commands::point_not_used::crosses_on_page(doc, page) {
+        *fan_expected.entry(computed_key(&crate::project::device_reference_entity(&draw, &part, Handle(0)))).or_default() += 1;
+    }
+    // The headings over groups of points, derived the same way.
+    for part in ecad_electrical::devices::commands::point_heading::headings_on_page(doc, page, &texts, &crate::styles::draw::LOOK) {
         *fan_expected.entry(computed_key(&crate::project::device_reference_entity(&draw, &part, Handle(0)))).or_default() += 1;
     }
     // Jumper bar lines, derived the same way.

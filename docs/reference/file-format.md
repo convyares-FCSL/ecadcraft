@@ -488,8 +488,10 @@ breaks a rule here is a read error, naming the field.
 - `role` is `supply` or `output`, left out when not known. A symbol definition's connection point may have one: each point
   made from it starts with it; left out, the point's marking says. A protective device's poles have one and its auxiliary contacts none: what is on an `output` is
   what it protects. `ModifyConnectionPoint` changes only the role, the
-  polarity and `not_used`.
+  polarity, `not_used` and `heading`.
 - `not_used` is `true` on a device's point marked not used, else left out: it is not listed as unconnected while nothing is on it.
+- `heading` is the heading over the group of points a device's point belongs to (one line, 1 to 40 characters), left out when
+  none. Points next to each other on one side of a symbol with the same heading are drawn under one line.
 - `polarity`, also on a symbol definition's connection point, is `plus` or `minus` (left out when it has none): the + or the −
   of a DC device. A point's is copied from its symbol when it is made and when the symbol is updated. A symbol
   definition's `defaults` have `has_polarity` (`true` when a device of it works one way round only, else left out), and a

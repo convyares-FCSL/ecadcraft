@@ -257,6 +257,7 @@ const DEVICES: &[(&str, Params)] = &[
         json!({"from": {"device": f.coil, "port": "X1 P1"}, "to": {"device": f.coil, "port": "X1 P2"}})
     }),
     ("pointrole", |_, f| json!({"device": f.coil, "point": "A1", "role": "supply"})),
+    ("pointheading", |_, f| json!({"device": f.coil, "points": ["A1", "A2"], "heading": "Supply"})),
     ("pointnotused", |_, f| json!({"device": f.coil, "point": "A1"})),
     // Fed from below: the other way round from how the breaker is made.
     ("poles", |c, _| {

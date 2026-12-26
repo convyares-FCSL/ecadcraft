@@ -575,7 +575,9 @@ pub(super) fn merge_objects(ctx: &mut Ctx<'_, '_>, m: &mut Document, objects: &[
                                 .map(ToString::to_string)
                                 .or_else(|| x.key.as_ref().map(ToString::to_string))
                                 .unwrap_or_else(|| "(no label)".into());
-                            let said: Vec<&str> = x.role.map(crate::Word::word).into_iter().chain(x.not_used.then_some("not used")).collect();
+                            let heading = x.heading.as_ref().map(|h| h.as_str());
+                            let said: Vec<&str> =
+                                x.role.map(crate::Word::word).into_iter().chain(x.not_used.then_some("not used")).chain(heading).collect();
                             if said.is_empty() { name } else { format!("{name} ({})", said.join(", ")) }
                         };
                         field(ctx, obj, "record", format!("{what} · changed on both"), a, t, s, &show)
