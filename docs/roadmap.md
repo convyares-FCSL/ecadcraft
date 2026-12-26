@@ -565,6 +565,7 @@ The app looks and feels finished to someone who opens it for the first time.
 | UI-19 ✓ | The right panel starts closed, as the left ones do, showing only its rail; it starts open only when one of its panels is pinned, and a pin is kept after a restart | Built | Owner |
 | UI-20 W | Picking a row in a list leaves Draw's Device panel as it was | Built | Review |
 | UI-22 W | **Draw ▸ Check ▸ This page** lists the checks of the page shown | Built | Found building UI-3 |
+| UI-26 | Everything a person can do has a place to click: a ribbon button or its object's wheel, never the search alone. Now by search only: **Show hidden text**, **Make busbar**, **Link symbols**, **Make component**, **Rename pin**, **Make strip position**, **Make main symbol**, and a wire's number at another place (WIR-81). A guard fails on a new one | Ctrl+Space finds them; nothing on screen says they exist | Owner |
 | UI-12 | Reads clearly at 1920 x 1080, the smallest size it is made for, with nothing overlapping | To check | Review |
 | UI-13 | Report a problem that goes somewhere | Greyed | Review |
 | UI-14 | Guides with pictures and links between them | Text and search | Design |
