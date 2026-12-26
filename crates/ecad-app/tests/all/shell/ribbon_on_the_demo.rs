@@ -21,10 +21,7 @@ fn at(h: &H) -> (Workspace, Tab) {
 fn report(h: &mut H, kind: GenKind) -> PageId {
     let of = |h: &mut H| doc(h).pages().iter().find(|(_, p)| p.kind.generated_kind() == Some(kind)).map(|(id, _)| *id);
     let page = of(h).unwrap_or_else(|| {
-        match kind {
-            GenKind::Report => ok(h, r#"newpage {"report":"Wire list"}"#),
-            _ => ok(h, &format!(r#"newpage {{"generated":"{}"}}"#, ecad_model::Word::word(kind))),
-        };
+        ok(h, &format!(r#"newpage {{"generated":"{}"}}"#, ecad_model::Word::word(kind)));
         of(h).expect("a report page")
     });
     show(h, page);
@@ -57,19 +54,28 @@ fn a_report_page_opens_the_list_it_is_made_from() {
     let homes = [
         (GenKind::BomLocation, (Workspace::Devices, Tab::PartsList)),
         (GenKind::TerminalBlocks, (Workspace::Terminals, Tab::Strips)),
-        (GenKind::Cables, (Workspace::Wiring, Tab::Cables)),
-        (GenKind::CableTypes, (Workspace::Wiring, Tab::Cables)),
-        (GenKind::Report, (Workspace::Wiring, Tab::Wires)),
-        (GenKind::WireTypes, (Workspace::Wiring, Tab::Wires)),
         (GenKind::IoList, (Workspace::Plc, Tab::Cards)),
         (GenKind::Network, (Workspace::Plc, Tab::Network)),
-        (GenKind::Fuses, (Workspace::Devices, Tab::Devices)),
         (GenKind::Revisions, (Workspace::Release, Tab::Revisions)),
     ];
     for (kind, home) in homes {
         report(&mut h, kind);
         ribbon(&mut h, "Its manager");
         assert_eq!(at(&h), home, "{kind:?}");
+    }
+    // A report page opens the list nearest to what it lists.
+    for (name, home) in [
+        ("Wire list", (Workspace::Wiring, Tab::Wires)),
+        ("Cable schedule", (Workspace::Wiring, Tab::Cables)),
+        ("Cable types", (Workspace::Wiring, Tab::Cables)),
+        ("Wire types", (Workspace::Wiring, Tab::Wires)),
+        ("Fuses", (Workspace::Devices, Tab::Devices)),
+    ] {
+        ok(&mut h, &format!(r#"newpage {{"report":"{name}"}}"#));
+        let page = doc(&mut h).page_order().last().copied().unwrap();
+        show(&mut h, page);
+        ribbon(&mut h, "Its manager");
+        assert_eq!(at(&h), home, "{name}");
     }
     report(&mut h, GenKind::Cover);
     assert!(ribbon_greyed(&h, "Its manager") && ribbon_greyed(&h, "Export CSV"), "a cover has no list and no rows");
@@ -86,9 +92,11 @@ fn a_report_page_gives_its_rows_as_csv_and_excel() {
     let d = doc(&mut h);
     let title = d.pages()[&d.page_order()[2]].title.to_string();
     assert!(csv.trim_start_matches('\u{feff}').starts_with("Page,Rev,Date,Title,Folder") && csv.contains(&title), "{csv}");
-    report(&mut h, GenKind::Cables);
+    ok(&mut h, r#"newpage {"report":"Cable schedule"}"#);
+    let page = doc(&mut h).page_order().last().copied().unwrap();
+    show(&mut h, page);
     ribbon(&mut h, "Export Excel");
-    assert!(h.state().dialogs.excel.as_ref().is_some_and(|x| x.path.ends_with("cable schedule.xlsx")), "the Save as Excel dialog");
+    assert!(h.state().dialogs.excel.as_ref().is_some_and(|x| x.path.ends_with("Cable schedule.xlsx")), "the Save as Excel dialog");
 }
 
 #[test]

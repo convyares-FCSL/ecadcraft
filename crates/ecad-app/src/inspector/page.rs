@@ -306,7 +306,7 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, v: &PageView, writable: bool, full: 
     // The shared table editor.
     if let Some(mut ed) = t.settings.page_tab.editor.take() {
         let what = ed.what;
-        let out = ed.show(ui.ctx(), |rows| check_rows(what, rows));
+        let out = ed.show(ui.ctx(), |rows| check_rows(v, what, rows));
         match out {
             crate::shell::table_editor::Outcome::None => t.settings.page_tab.editor = Some(ed),
             crate::shell::table_editor::Outcome::Cancel => {}
@@ -315,7 +315,7 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, v: &PageView, writable: bool, full: 
                 match what {
                     "notes" => todo.push(Do::Notes(notes_text(&ed.rows))),
                     report_choices::EDITS_COLUMNS => {
-                        let columns = report_choices::columns(&ed.rows).ok();
+                        let columns = v.report.as_ref().and_then(|r| report_choices::columns(r, &ed.rows).ok());
                         todo.extend(columns.map(|c| Do::Report(Box::new(ReportParams { columns: Some(c), ..Default::default() }))));
                     }
                     "wire_colours" => todo.push(Do::Rows(ecad_electrical::pages::front::WIRE_ROWS_KEY, rows_text(&ed.rows))),
@@ -387,11 +387,11 @@ fn editor_of(v: &PageView, b: Block, writable: bool) -> Option<crate::shell::tab
 }
 
 /// Whether the editor's rows may be saved.
-fn check_rows(what: &str, rows: &[crate::shell::table_editor::Row]) -> Result<(), AppError> {
+fn check_rows(v: &PageView, what: &str, rows: &[crate::shell::table_editor::Row]) -> Result<(), AppError> {
     match what {
         "notes" => ecad_electrical::pages::front::check_notes(&notes_text(rows)).map_err(AppError::from),
         "revisions" => Ok(()),
-        report_choices::EDITS_COLUMNS => report_choices::columns(rows).map(|_| ()),
+        report_choices::EDITS_COLUMNS => v.report.as_ref().map_or(Ok(()), |r| report_choices::columns(r, rows).map(|_| ())),
         _ => ecad_electrical::pages::front::check_overrides(&rows_text(rows)).map_err(AppError::from),
     }
 }

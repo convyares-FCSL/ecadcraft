@@ -35,7 +35,7 @@ use ecad_model::{Document, Op, PageId, Pt};
 
 use crate::locations::designations::Aspect;
 use crate::reports::Group;
-use crate::reports::kept::{ReportModels, WireColumn};
+use crate::reports::kept::ReportModels;
 use crate::terminal_strips::accessories::Acc;
 use crate::terminal_strips::strip_model::{bridge, on_clamp};
 
@@ -204,9 +204,7 @@ fn ruled_rows(per: usize) -> usize {
 fn is_table(doc: &Document, page: PageId, kind: GenKind) -> bool {
     match kind {
         GenKind::TerminalBlocks => crate::terminal_strips::pages::style_of(doc, page) == crate::terminal_strips::pages::Style::Table,
-        GenKind::Revisions | GenKind::BomLocation | GenKind::Cables | GenKind::CableTypes | GenKind::Fuses | GenKind::Report | GenKind::WireTypes => {
-            true
-        }
+        GenKind::Revisions | GenKind::BomLocation | GenKind::Report => true,
         GenKind::Cover | GenKind::Contents | GenKind::IoList | GenKind::IoTest | GenKind::Network | GenKind::PlcNodes => false,
     }
 }
@@ -235,9 +233,6 @@ pub fn sheets_of(doc: &Document, page: PageId, reports: Option<&ReportModels>) -
             return reports.map_or(1, |o| crate::terminal_strips::pages::sheets(doc, page, o));
         }
         Some(GenKind::TerminalBlocks) => return reports.map_or(1, |o| terminal_block_sheets(doc, page, o)),
-        // The cable lists count their lines: a long text wraps onto more of them (the cable list from its kept rows).
-        Some(GenKind::Cables) => return reports.map_or(1, |o| (cable_list_lines(doc, o) + 1).div_ceil(ruled_rows(per))),
-        Some(GenKind::CableTypes) => return Laid::of(doc, page, GenKind::CableTypes, reports).sheets.len().max(1),
         // Slots packed on sheets, from the kept row counts.
         Some(GenKind::IoList) => {
             let sheets = |o: &ReportModels| match o.plc.io_fitted(doc, narrow(doc, page)) {
@@ -252,9 +247,7 @@ pub fn sheets_of(doc: &Document, page: PageId, reports: Option<&ReportModels>) -
         Some(GenKind::Network) => return crate::devices::network_page::sheets_of(doc, page),
         // Nodes packed on sheets, from the kept slot counts.
         Some(GenKind::PlcNodes) => return reports.map_or(1, |o| crate::plc::sheets::node_sheets(doc, page, &o.plc)),
-        Some(GenKind::Fuses) => crate::reports::fuses::rows(doc).len(),
         Some(GenKind::Report) => return Laid::shared(doc, page, GenKind::Report, reports).sheets.len().max(1),
-        Some(GenKind::WireTypes) => return Laid::of(doc, page, GenKind::WireTypes, reports).sheets.len().max(1),
     };
     rows.div_ceil(per).max(1)
 }
@@ -366,9 +359,12 @@ pub fn refusal(doc: &Document, ops: &[Op]) -> Option<String> {
         .find_map(|p| kind_of(doc, p).filter(|k| *k != GenKind::Cover).map(|k| refusal_words(doc, p, k)))
 }
 
-/// `Page 900 is generated (BOM by location). Draw on another page, or add one after it with +.`
+/// `Page 900 is generated (BOM by location). Draw on another page, or add one after it with +.` A report's page is named by
+/// its report.
 pub(crate) fn refusal_words(doc: &Document, page: PageId, kind: GenKind) -> String {
-    format!("Page {} is generated ({}). Draw on another page, or add one after it with +.", book::page_number(doc, page), kind.title())
+    let report = doc.pages().get(&page).and_then(|p| p.kind.report()).and_then(|id| ecad_model::objects::report::report(doc, id));
+    let what = report.as_ref().map_or(kind.title(), |r| r.name.as_str());
+    format!("Page {} is generated ({what}). Draw on another page, or add one after it with +.", book::page_number(doc, page))
 }
 
 /// The drawing area of a sheet in paper millimetres: left, bottom, right, top.
@@ -839,46 +835,8 @@ fn table_static(doc: &Document, kind: GenKind, reports: Option<&ReportModels>) -
         GenKind::PlcNodes | GenKind::IoList | GenKind::IoTest => (Vec::new(), Vec::new()),
         // Drawn by `crate::devices::network_page`.
         GenKind::Network => (Vec::new(), Vec::new()),
-        GenKind::CableTypes => cable_type_list(doc),
-        GenKind::Fuses => {
-            let supplier = crate::defaults::bom::lists_supplier(doc);
-            let widths = if supplier { [12.0, 25.0, 70.0, 50.0, 25.0, 35.0, 50.0] } else { [15.0, 30.0, 90.0, 70.0, 25.0, 45.0, 60.0] };
-            let [item, fuse, description, kind, rating, manufacturer, number] = widths;
-            let mut cols = vec![
-                Col::new("Item", item),
-                Col::new("Fuse", fuse),
-                Col::of(FieldId::DeviceDescription, description),
-                Col::new("Device type", kind),
-                Col::new("Rating", rating),
-                Col::of(FieldId::PartMaker, manufacturer),
-                Col::of(FieldId::ManufacturerPartNo, number),
-            ];
-            if supplier {
-                cols.extend([Col::of(FieldId::PartSupplier, 45.0), Col::of(FieldId::PartOrderCode, 45.0), Col::new("Location", 33.0)]);
-            } else {
-                cols.push(Col::new("Location", 50.0));
-            }
-            let mut rows: Vec<TRow> = crate::reports::fuses::rows(doc)
-                .into_iter()
-                .zip(1..)
-                .map(|(r, i): (crate::reports::fuses::FuseRow, usize)| {
-                    let mut cells = vec![i.to_string(), r.fuse, r.supplies, r.kind, r.rating, r.manufacturer, r.manufacturer_part_no];
-                    if supplier {
-                        cells.extend([r.supplier, r.supplier_part]);
-                    }
-                    cells.push(r.location);
-                    row(cells)
-                })
-                .collect();
-            if rows.is_empty() {
-                rows.push(row(vec![String::new(), lang.say("No fuses yet.").into()]));
-            }
-            (cols, rows)
-        }
-        GenKind::Cables => cable_list(doc, reports),
         // Laid out by its page, which names it ([`report_rows`]).
         GenKind::Report => (Vec::new(), Vec::new()),
-        GenKind::WireTypes => wire_type_list(doc, reports),
     }
 }
 
@@ -956,200 +914,54 @@ fn described(doc: &Document, a: Aspect, designation: &str) -> Option<String> {
     crate::language::description(doc, a, &crate::locations::designations::find(doc, a, designation)?.key)
 }
 
-/// A location value as the lists print it: each location's full designation, then ` - ` and its description when the location
-/// list has one (`+CP1 - Control panel`); a cable reaching several prints each, comma separated.
-fn described_locations(doc: &Document, value: &str) -> String {
-    value
-        .split(", ")
-        .map(|code| match described(doc, Aspect::Location, code) {
-            Some(d) => format!("{code} - {d}"),
-            None => code.to_string(),
-        })
-        .collect::<Vec<_>>()
-        .join(", ")
-}
-
-/// The cable list's columns (`bom.cables.columns`), their A3 widths and whether each wraps.
-struct CableListLayout {
-    columns: Vec<crate::defaults::bom::CableListColumn>,
-    widths: Vec<f64>,
-    wraps: Vec<bool>,
-}
-
-impl CableListLayout {
-    fn of(doc: &Document) -> Self {
-        use crate::defaults::bom::CableListColumn as C;
-        let columns = crate::defaults::bom::cable_list_columns(doc);
-        let widths = list_widths(&columns, C::width);
-        let wraps = columns.iter().map(|c| c.wraps()).collect();
-        CableListLayout { columns, widths, wraps }
-    }
-
-    /// Cable row `r`'s cells, in the columns' order.
-    fn cells(&self, doc: &Document, r: &crate::reports::CableRow) -> Vec<String> {
-        use crate::defaults::bom::CableListColumn as C;
-        let q = |v: &Option<String>| v.clone().unwrap_or_else(|| MISSING.into());
-        let blank = |v: &Option<String>| v.clone().unwrap_or_default();
-        let ends = |l: &Option<String>, d: &[String], planned: &Option<String>| {
-            // A cable no core of which ends at a device shows the ends it was planned with.
-            if l.is_none() && d.is_empty() {
-                return planned.clone().unwrap_or_default();
-            }
-            let mut v: Vec<String> = l.iter().cloned().collect();
-            v.extend(d.iter().cloned());
-            v.join(" ")
-        };
-        // A location end: its location when a core reaches a device, else its planned end; `?` when its cores reach a
-        // device with none.
-        let location = |l: &Option<String>, planned: &Option<String>| match (l, planned) {
-            (Some(l), _) => described_locations(doc, l),
-            (None, Some(p)) if r.from_devices.is_empty() && r.to_devices.is_empty() => {
-                p.split(' ').map(|w| described_locations(doc, w)).collect::<Vec<_>>().join(" ")
-            }
-            (None, _) => MISSING.into(),
-        };
-        let cell = |c: C| -> String {
-            match c {
-                C::Tag => q(&r.tag),
-                C::Type => q(&r.kind),
-                C::Description => blank(&r.description),
-                C::Manufacturer => blank(&r.manufacturer),
-                C::ManufacturerPartNo => blank(&r.manufacturer_part_no),
-                C::Supplier => crate::cables::supplier_of(doc, r.cable).0,
-                C::SupplierPartNo => crate::cables::supplier_of(doc, r.cable).1,
-                C::Cores => r.core_total().to_string(),
-                C::Used => r.count.used().to_string(),
-                // Its cores less the used ones; nothing to count from when the core count is unknown.
-                C::Spare => r.count.offer.as_ref().map(|o| o.len().saturating_sub(r.count.used()).to_string()).unwrap_or_default(),
-                C::From => ends(&r.from_location, &r.from_devices, &r.planned[0]),
-                C::To => ends(&r.to_location, &r.to_devices, &r.planned[1]),
-                C::FromLocation => location(&r.from_location, &r.planned[0]),
-                C::ToLocation => location(&r.to_location, &r.planned[1]),
-                C::Length => blank(&r.length),
-            }
-        };
-        self.columns.iter().map(|c| cell(*c)).collect()
-    }
-
-    /// How many lines cable row `r` takes.
-    fn lines(&self, doc: &Document, r: &crate::reports::CableRow) -> usize {
-        let cells = self.cells(doc, r);
-        cells.iter().zip(&self.widths).zip(&self.wraps).map(|((c, w), wrap)| cell_lines(c, *w, *wrap).len()).max().unwrap_or(1).max(1)
-    }
-}
-
-/// How many lines the cable list lays: each cable's, from the kept rows in no order (no sort), at least one.
-fn cable_list_lines(doc: &Document, o: &ReportModels) -> usize {
-    let layout = CableListLayout::of(doc);
-    o.cables_unordered().map(|r| layout.lines(doc, r)).sum::<usize>().max(1)
-}
-
-/// The cable list, ruled: one row per cable in the project's columns and order (`bom.cables.columns`); a long text wraps
-/// in its column.
-fn cable_list(doc: &Document, reports: Option<&ReportModels>) -> (Vec<Col>, Vec<TRow>) {
-    use crate::defaults::bom::CableListColumn as C;
-    let layout = CableListLayout::of(doc);
-    let cols: Vec<Col> = layout.columns.iter().zip(&layout.widths).map(|(c, w)| Col { heading: c.heading(), field: c.field(), width: *w }).collect();
-    let Some(o) = reports else { return (cols, Vec::new()) };
-    let mut rows: Vec<TRow> = Vec::new();
-    for r in o.cables() {
-        rows.extend(wrapped_rows(layout.cells(doc, r), &layout.widths, &layout.wraps));
-    }
-    if rows.is_empty() {
-        let mut cells = vec![String::new(); cols.len()];
-        if let Some(c) = layout.columns.iter().position(|c| *c == C::Description).and_then(|i| cells.get_mut(i)) {
-            Language::of(doc).say("No cables yet.").clone_into(c);
-        }
-        rows.push(TRow { cells, ..TRow::default() });
-    }
-    for r in &mut rows {
-        r.marks.ruled = true;
-    }
-    let names = cols.iter().map(|c| c.shown(doc)).collect();
-    rows.insert(0, TRow { cells: names, heading: false, marks: Marks { ruled: true, header: true, ..Marks::default() } });
-    (cols, rows)
-}
-
-/// The cable-type list: one row per cable type in the project's columns and order (`bom.cable_types.columns`).
-fn cable_type_list(doc: &Document) -> (Vec<Col>, Vec<TRow>) {
-    use crate::defaults::bom::CableTypeColumn as C;
-    let columns = crate::defaults::bom::cable_type_columns(doc);
-    let widths = list_widths(&columns, C::width);
-    let wraps: Vec<bool> = columns.iter().map(|c| c.wraps()).collect();
-    let cols: Vec<Col> = columns.iter().zip(&widths).map(|(c, w)| Col { heading: c.heading(), field: c.field(), width: *w }).collect();
-    let lang = Language::of(doc);
-    let mut rows: Vec<TRow> = Vec::new();
-    for r in crate::reports::cable_types::rows(doc) {
-        let cell = |c: C| -> String {
-            match c {
-                C::Type => r.cable_type.clone().unwrap_or_else(|| lang.say("(no type)").into()),
-                C::Description => r.description.clone(),
-                C::Manufacturer => r.manufacturer.clone(),
-                C::ManufacturerPartNo => r.manufacturer_part_no.clone(),
-                C::Supplier => r.supplier.clone(),
-                C::SupplierPartNo => r.supplier_part.clone(),
-                C::UsedLength => lang.said(&r.used_length()),
-                C::Cables => r.cables.to_string(),
-            }
-        };
-        rows.extend(wrapped_rows(columns.iter().map(|c| cell(*c)).collect(), &widths, &wraps));
-    }
-    if rows.is_empty() {
-        let mut cells = vec![String::new(); cols.len()];
-        if let Some(c) = cells.first_mut() {
-            Language::of(doc).say("No cables yet.").clone_into(c);
-        }
-        rows.push(TRow { cells, ..TRow::default() });
-    }
-    (cols, rows)
-}
-
-/// The A3 width of a wire list column, in millimetres. Those of the ready-made wire list fill the page.
-fn wire_width(c: WireColumn) -> f64 {
-    match c {
-        WireColumn::WireNumber => 26.0,
-        WireColumn::Potential => 24.0,
-        WireColumn::From | WireColumn::To => 40.0,
-        WireColumn::FromLocation | WireColumn::ToLocation => 28.0,
-        WireColumn::FromDevice | WireColumn::ToDevice => 34.0,
-        WireColumn::CrossSection => 14.0,
-        WireColumn::Colour => 20.0,
-        WireColumn::WireType => 36.0,
-        WireColumn::Length => 26.0,
-        WireColumn::Cable => 24.0,
-        WireColumn::Core => 14.0,
-        WireColumn::Ferrule => 44.0,
-        WireColumn::Page => 22.0,
-    }
+/// Location `code` with its description, where the list has one: `+CP1 - Control panel`.
+pub(crate) fn described_location(doc: &Document, code: &str) -> String {
+    described(doc, Aspect::Location, code).map_or_else(|| code.to_string(), |d| format!("{code} - {d}"))
 }
 
 /// How much wider than its own width a report's column is drawn at most, where its columns do not fill the page.
 const WIDEST: f64 = 2.0;
 
-/// The columns and rows of report page `page`: a row for each wire, on more lines where a text is long, under the report's
-/// headings.
+/// The widths a report's columns are drawn at on A3: one with no width of its own takes what the others leave; with none such
+/// they share the page, each at most [`WIDEST`] its own.
+fn report_widths(own: &[Option<f64>]) -> Vec<f64> {
+    let widths = list_widths(own, |w| w);
+    let scale = (A3_AREA / widths.iter().sum::<f64>().max(1.0)).min(WIDEST);
+    widths.iter().map(|w| w * scale).collect()
+}
+
+/// The columns and rows of report page `page`: its rows, on more lines where a text is long, under the report's headings.
 fn report_rows(doc: &Document, page: PageId, o: &ReportModels) -> (Vec<(String, f64)>, Vec<TRow>) {
     let lang = Language::of(doc);
     let said = |text: &str| TRow { cells: vec![lang.say(text).to_string()], marks: Marks { spans: Some(0), ..Marks::default() }, ..TRow::default() };
     let Some(l) = doc.pages().get(&page).and_then(|p| p.kind.report()).and_then(|id| o.listed(doc, id)) else {
         return (vec![(String::new(), A3_AREA)], vec![said("The report this page shows is no longer in the project.")]);
     };
-    let own: Vec<f64> = l.columns.iter().map(|c| wire_width(*c)).collect();
-    let scale = (A3_AREA / own.iter().sum::<f64>().max(1.0)).min(WIDEST);
-    let widths: Vec<f64> = own.iter().map(|w| w * scale).collect();
+    let drawn = &l.drawn;
+    let widths = report_widths(&drawn.widths);
     let name = |i: usize| if l.table.named(i) { l.table.heading(i).to_string() } else { lang.say(l.table.heading(i)).to_string() };
-    let cols = widths.iter().enumerate().map(|(i, w)| (name(i), *w)).collect();
-    let wraps = vec![true; widths.len()];
+    let cols: Vec<(String, f64)> = widths.iter().enumerate().map(|(i, w)| (name(i), *w)).collect();
+    // A ruled table has its header row under each heading, or at its top.
+    let header = || TRow {
+        cells: cols.iter().map(|(name, _)| name.clone()).collect(),
+        marks: Marks { ruled: true, header: true, ..Marks::default() },
+        ..TRow::default()
+    };
     let mut headings = l.headings.iter().peekable();
     let mut rows = Vec::with_capacity(l.table.rows.len() + l.headings.len());
+    if drawn.ruled && l.headings.is_empty() {
+        rows.push(header());
+    }
     for (i, r) in l.table.rows.iter().enumerate() {
         if let Some((_, h)) = headings.next_if(|(at, _)| *at == i) {
             rows.push(TRow { cells: vec![lang.cell(h)], heading: true, ..TRow::default() });
+            rows.extend(drawn.ruled.then(header));
         }
-        rows.extend(wrapped_rows(r.iter().map(|c| lang.cell(c)).collect(), &widths, &wraps));
+        let lines = wrapped_rows(r.iter().map(|c| lang.cell(c)).collect(), &widths, &drawn.wraps);
+        rows.extend(lines.into_iter().map(|row| TRow { marks: Marks { ruled: drawn.ruled, ..row.marks }, ..row }));
     }
-    if rows.is_empty() {
-        rows.push(said("No wires to list."));
+    if l.table.rows.is_empty() {
+        rows.push(said(drawn.none));
     }
     (cols, rows)
 }
@@ -1160,24 +972,6 @@ pub fn covers(doc: &Document, page: PageId, reports: Option<&ReportModels>) -> O
     let lang = Language::of(doc);
     let l = reports?.listed(doc, doc.pages().get(&page)?.kind.report()?)?;
     Some(l.covers.iter().map(|s| lang.said(s)).collect::<Vec<_>>().join(". "))
-}
-
-/// The wire-type list: one row per wire type, size and colour ([`crate::reports::wire_types`]).
-fn wire_type_list(doc: &Document, reports: Option<&ReportModels>) -> (Vec<Col>, Vec<TRow>) {
-    use crate::reports::ReportColumn;
-    use crate::reports::wire_types::{WireTypeColumn as C, rows as types};
-    let columns = <C as ecad_model::Word>::ALL;
-    let widths = list_widths(columns, C::width);
-    let wraps: Vec<bool> = columns.iter().map(|c| c.wraps()).collect();
-    let cols = columns.iter().zip(&widths).map(|(c, w)| Col { heading: c.header(), field: c.field(), width: *w }).collect();
-    let listed = reports.map(|o| types(doc, o.wires_unordered())).unwrap_or_default();
-    let lang = Language::of(doc);
-    let cells = |r| columns.iter().map(|c| lang.cell(&c.cell(r))).collect();
-    let mut rows: Vec<TRow> = listed.iter().flat_map(|r| wrapped_rows(cells(r), &widths, &wraps)).collect();
-    if rows.is_empty() {
-        rows.push(TRow { cells: vec![Language::of(doc).say("No wires yet.").into()], ..TRow::default() });
-    }
-    (cols, rows)
 }
 
 /// The BOM page's Qty column, drawn right aligned.
@@ -1506,6 +1300,7 @@ impl Laid {
             GenKind::BomLocation if ruled => Breaks::BetweenGroups { lead: 3 },
             GenKind::BomLocation => Breaks::TOGETHER,
             GenKind::Report if report_new_sheets(doc, page, reports) => Breaks::EveryHeading(&[]),
+            GenKind::Report if ruled => Breaks::BetweenGroups { lead: 3 },
             GenKind::Report => Breaks::TOGETHER,
             _ => Breaks::Anywhere,
         };
@@ -1564,7 +1359,10 @@ pub fn flagged(doc: &Document, pages: &BTreeSet<PageId>, reports: Option<&Report
         .iter()
         .map(|p| match kind_of(doc, *p) {
             Some(GenKind::BomLocation) => reports.map_or(0, |o| o.bom_table(Group::Location).flagged()),
-            Some(GenKind::Cables) => reports.map_or(0, |o| o.cable_table().flagged()),
+            Some(GenKind::Report) => {
+                let listed = doc.pages().get(p).and_then(|p| p.kind.report()).and_then(|id| reports?.listed(doc, id));
+                listed.map_or(0, |l| l.table.flagged())
+            }
             _ => 0,
         })
         .sum()

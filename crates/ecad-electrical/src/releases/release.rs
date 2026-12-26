@@ -298,13 +298,14 @@ fn bom(doc: &Document, o: &crate::reports::kept::ReportModels) -> Option<Table> 
 fn wires(doc: &Document, o: &crate::reports::kept::ReportModels) -> Option<Table> {
     o.listed(doc, ecad_model::objects::report::WIRE_LIST).map(|l| l.table.clone())
 }
-/// Wire types, when the project has a wire to cut.
+/// The ready-made list of the wire types, when the project has a wire to cut.
 fn wire_types(doc: &Document, o: &crate::reports::kept::ReportModels) -> Option<Table> {
-    let rows = crate::reports::wire_types::rows(doc, o.wires());
-    (!rows.is_empty()).then(|| o.wire_type_table(&rows))
+    let has_wires = o.wires_unordered().any(|w| crate::reports::wire_types::is_cut(doc, w.conductor));
+    has_wires.then(|| o.listed(doc, ecad_model::objects::report::WIRE_TYPES).map(|l| l.table.clone())).flatten()
 }
-fn cables(_: &Document, o: &crate::reports::kept::ReportModels) -> Option<Table> {
-    Some(o.cable_table())
+/// The ready-made cable list, as the project has it.
+fn cables(doc: &Document, o: &crate::reports::kept::ReportModels) -> Option<Table> {
+    o.listed(doc, ecad_model::objects::report::CABLE_LIST).map(|l| l.table.clone())
 }
 /// Terminal plan, when the project has strips.
 fn terminal_block_plan(_: &Document, o: &crate::reports::kept::ReportModels) -> Option<Table> {
@@ -360,7 +361,6 @@ pub fn page_table(
         GenKind::Cover | GenKind::Network => return Err(NO_ROWS),
         GenKind::BomLocation => "bom",
         GenKind::TerminalBlocks => "terminal-block-plan",
-        GenKind::Cables => "cable-schedule",
         GenKind::PlcNodes => "plc-nodes",
         GenKind::IoList => "io-list",
         GenKind::IoTest => "io-test",
@@ -370,11 +370,8 @@ pub fn page_table(
             let name = ecad_model::objects::report::report(doc, id).ok_or(GONE)?.name.to_string();
             return o.listed(doc, id).map(|l| (name.into(), l.table.clone())).ok_or(GONE);
         }
-        GenKind::WireTypes => "wire-types",
         GenKind::Contents => return Ok(("Contents".into(), laid_table(Laid::of(doc, page, kind, Some(o))))),
         GenKind::Revisions => return Ok(("Revisions".into(), laid_table(Laid::of(doc, page, kind, Some(o))))),
-        GenKind::CableTypes => return Ok(("Cable types".into(), laid_table(Laid::of(doc, page, kind, Some(o))))),
-        GenKind::Fuses => return Ok(("Fuses".into(), laid_table(Laid::of(doc, page, kind, Some(o))))),
     };
     let slot = LISTS.iter().find(|s| s.id == slot).ok_or(NO_ROWS)?;
     let table = match strip_of(doc, page) {

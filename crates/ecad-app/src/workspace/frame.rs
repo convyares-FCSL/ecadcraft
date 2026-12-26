@@ -521,7 +521,11 @@ impl App {
         // actions stay here.
         match tab {
             // Renumber is in the ribbon.
-            ListsView::Wires => self.head_to_page(ui),
+            ListsView::Wires => {
+                if let Some(click) = self.page_head(false).and_then(|h| h.show(ui)) {
+                    self.page_head_clicked(click);
+                }
+            }
             ListsView::Devices => {}
             _ => {}
         }
@@ -593,7 +597,7 @@ impl App {
             && let Some(p) = self.project.clone()
             && let Some(r) = self.dialogs.reports.as_mut()
         {
-            let _ = p.read(&mut self.cad.session, |p, _| p.last_reports().map(|o| r.wires.search(o)));
+            let _ = p.read(&mut self.cad.session, |p, _| p.last_reports().map(|o| r.wires.search(p.ledger.document(), o)));
         }
         for a in out {
             self.head_action(ui.ctx(), a);

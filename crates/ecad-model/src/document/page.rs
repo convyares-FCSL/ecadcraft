@@ -39,8 +39,6 @@ crate::word_enum! {
         BomLocation,
         /// The terminal plan of every strip (one strip's is [`PageKind::TerminalStrip`]).
         TerminalBlocks,
-        /// The cable schedule.
-        Cables,
         /// The node overview, before the I/O list.
         #[strum(serialize = "plcnodes")]
         PlcNodes,
@@ -52,16 +50,8 @@ crate::word_enum! {
         IoTest,
         /// The network page: each network's devices and the cables between their ports.
         Network,
-        /// The cable types used: manufacturer, part number, used length and number of cables per type.
-        #[strum(serialize = "cable-types")]
-        CableTypes,
-        /// Every fuse, a bank's outputs one by one, with what each supplies.
-        Fuses,
         /// A report ([`PageKind::Report`], which names it).
         Report,
-        /// The wire types used: manufacturer, part number, size, colour, number of wires and length per type.
-        #[strum(serialize = "wire-types")]
-        WireTypes,
     }
 }
 
@@ -71,15 +61,11 @@ impl GenKind {
         match self {
             GenKind::BomLocation
             | GenKind::TerminalBlocks
-            | GenKind::Cables
             | GenKind::PlcNodes
             | GenKind::IoList
             | GenKind::IoTest
             | GenKind::Network
-            | GenKind::CableTypes
-            | GenKind::Fuses
-            | GenKind::Report
-            | GenKind::WireTypes => true,
+            | GenKind::Report => true,
             GenKind::Cover | GenKind::Contents | GenKind::Revisions => false,
         }
     }
@@ -91,15 +77,11 @@ impl GenKind {
             GenKind::Cover | GenKind::Contents | GenKind::Revisions => true,
             GenKind::BomLocation
             | GenKind::TerminalBlocks
-            | GenKind::Cables
             | GenKind::PlcNodes
             | GenKind::IoList
             | GenKind::IoTest
             | GenKind::Network
-            | GenKind::CableTypes
-            | GenKind::Fuses
-            | GenKind::Report
-            | GenKind::WireTypes => false,
+            | GenKind::Report => false,
         }
     }
 
@@ -112,15 +94,11 @@ impl GenKind {
             GenKind::Revisions => "Revision history",
             GenKind::BomLocation => "BOM by location",
             GenKind::TerminalBlocks => "Terminal plan",
-            GenKind::Cables => "Cable schedule",
             GenKind::PlcNodes => "PLC nodes",
             GenKind::IoList => "I/O list",
             GenKind::IoTest => "I/O test sheet",
             GenKind::Network => "Network",
-            GenKind::CableTypes => "Cable types",
-            GenKind::Fuses => "Fuses",
             GenKind::Report => "Report",
-            GenKind::WireTypes => "Wire types",
         }
     }
 }

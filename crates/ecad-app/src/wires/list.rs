@@ -369,7 +369,7 @@ impl TableSource for WiresSource {
     /// By the value a report sorts by.
     fn rank(&self, key: usize, col: ColumnId) -> Option<Rank> {
         let c = report_column(col)?;
-        Some(self.rows.get(key, c.header()).map_or(Rank::Text(String::new()), |cell| kept::rank(c, cell)))
+        Some(self.rows.get(key, c.header()).map_or(Rank::Text(String::new()), |cell| kept::wire_rank(c, cell)))
     }
 }
 
@@ -423,7 +423,7 @@ impl Default for WiresView {
 
 impl WiresView {
     /// Bring the copy up to date (only when the models were worked out again).
-    pub fn sync(&mut self, serial: u64, o: &ReportModels, writable: bool) {
+    pub fn sync(&mut self, serial: u64, doc: &ecad_model::Document, o: &ReportModels, writable: bool) {
         if self.source.writable != writable {
             self.source.writable = writable;
             self.table.update(&self.source, Changed::All);
@@ -445,7 +445,7 @@ impl WiresView {
             self.table.selection.remap(|k| was.get(k).and_then(|w| now.get(w)).copied());
         }
         self.source.words.clear();
-        self.read_words(o);
+        self.read_words(doc, o);
         self.source.pages = wires.iter().map(|w| w.page.as_ref().map(|p| p.page.clone()).unwrap_or_default()).collect();
         self.source.cut = wires.iter().map(|w| w.busbar.is_none()).collect();
         self.source.ferrules = wires.iter().map(|w| w.ferrule.clone()).collect();
@@ -456,10 +456,10 @@ impl WiresView {
     }
 
     /// Read the words the search looks in, while there is a search and the copy is of `o`.
-    fn read_words(&mut self, o: &ReportModels) {
+    fn read_words(&mut self, doc: &ecad_model::Document, o: &ReportModels) {
         let of_o = self.seen.is_some_and(|(_, build)| build == o.build_id);
         if of_o && self.wants_words() {
-            self.source.words = o.wires().into_iter().map(|w| o.wire_words(w)).collect();
+            self.source.words = o.wires().into_iter().map(|w| o.wire_words(doc, w)).collect();
         }
     }
 
@@ -469,8 +469,8 @@ impl WiresView {
     }
 
     /// Read the words for a search that was typed now ([`WiresView::wants_words`]).
-    pub(crate) fn search(&mut self, o: &ReportModels) {
-        self.read_words(o);
+    pub(crate) fn search(&mut self, doc: &ecad_model::Document, o: &ReportModels) {
+        self.read_words(doc, o);
     }
 
     /// What is chosen on the list now, as a report has it.

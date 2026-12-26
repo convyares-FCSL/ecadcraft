@@ -112,7 +112,7 @@ fn bom_and_types(d: &Document) -> (BTreeMap<String, u64>, BTreeMap<String, u64>)
 #[test]
 fn the_wire_types_estimate_is_what_the_bom_buys() {
     let (_tmp, mut h, _) = demo("wire-types");
-    let p = page(&mut h, "wire-types");
+    let p = report_page(&mut h, "Wire types");
     run(&mut h, "bomsetup", json!({"wires": "in"}));
     let used = types_used(&doc(&mut h));
     for (i, id) in used.iter().enumerate() {
@@ -124,7 +124,7 @@ fn the_wire_types_estimate_is_what_the_bom_buys() {
     assert_eq!(bom, types);
     assert_eq!(bom.len(), used.len(), "every type is bought: {bom:?}");
     // Every wire to cut is counted once, a cable's cores not at all.
-    let listed = rows(&d, p, GenKind::WireTypes);
+    let listed = rows(&d, p, GenKind::Report);
     let counted: usize = listed.iter().filter_map(|r| r["Wires"].parse::<usize>().ok()).sum();
     let cores = d.wires().keys().filter(|w| !d.cables_of(**w).is_empty()).count();
     let runs = d.wires().values().filter(|w| w.busbar.is_some()).count();
@@ -134,7 +134,7 @@ fn the_wire_types_estimate_is_what_the_bom_buys() {
     let loose = *d.wires().iter().find(|(w, x)| x.busbar.is_none() && d.cables_of(**w).is_empty()).unwrap().0;
     run(&mut h, "setprop", json!({"wire": loose.hex(), "key": "length", "value": "12.5"}));
     let d = doc(&mut h);
-    assert!(rows(&d, p, GenKind::WireTypes).iter().any(|r| r["Run length (m)"].starts_with("12.5")));
+    assert!(rows(&d, p, GenKind::Report).iter().any(|r| r["Run length (m)"].starts_with("12.5")));
     let (now, types) = bom_and_types(&d);
     assert_eq!(now, types);
     assert_ne!(now, bom, "a typed length counts in place of the allowance");
@@ -295,9 +295,37 @@ fn wires_between_cabinets_are_offered_once_there_are_any() {
         reports(&d).offered(&d).into_iter().map(|(_, name)| name).collect::<Vec<_>>()
     };
     let (_tmp, mut h) = two_cabinets("offered");
-    assert_eq!(offered(&mut h), ["Wire list", "Wires between cabinets"]);
+    let two = offered(&mut h);
+    assert!(two.iter().any(|n| n == "Wires between cabinets"), "{two:?}");
     for d in ["-S01", "-S02", "-H01", "-H02"] {
         run(&mut h, "setlocation", json!({"device": d, "value": "+CP1"}));
     }
-    assert_eq!(offered(&mut h), ["Wire list"]);
+    let one = offered(&mut h);
+    assert_eq!(one, two.into_iter().filter(|n| n != "Wires between cabinets").collect::<Vec<_>>(), "the others are always offered");
+}
+
+/// In a place, the wire types count the wires with both ends in it, and `wiretypes`, the export and the page have the same rows.
+#[test]
+fn the_wire_types_of_a_place_count_the_wires_with_both_ends_in_it() {
+    let (_tmp, mut h) = two_cabinets("wire-types-place");
+    run(&mut h, "report", json!({"name": "CP1 wire", "copy": "Wire types", "where": {"location": "+CP1"}}));
+    let page = report_page(&mut h, "CP1 wire");
+    let d = doc(&mut h);
+    let o = reports(&d);
+    let count = |rows: &[BTreeMap<String, String>]| rows.iter().filter_map(|r| r["Wires"].parse::<usize>().ok()).sum::<usize>();
+    let listed = rows(&d, page, GenKind::Report);
+    let inside = |w: &&ecad_electrical::reports::WireRow| [&w.from, &w.to].iter().all(|e| e.location.as_deref() == Some("+CP1"));
+    let loose = |w: &&ecad_electrical::reports::WireRow| w.busbar.is_none() && d.cables_of(w.conductor).is_empty();
+    let wires = o.wires();
+    assert_eq!(count(&listed), wires.iter().copied().filter(loose).filter(inside).count());
+    assert!(count(&listed) > 0 && count(&listed) < wires.iter().copied().filter(loose).count());
+    let answered = run(&mut h, "wiretypes", json!({"report": "CP1 wire", "limit": 100}));
+    let answered = answered["rows"].as_array().unwrap().clone();
+    assert_eq!(answered.len(), listed.len());
+    assert_eq!(answered.iter().map(|r| r["wire_ids"].as_array().unwrap().len()).sum::<usize>(), count(&listed));
+    let (_, exported) = ecad_electrical::releases::release::page_table(&d, page, &o).unwrap();
+    assert_eq!(
+        exported.rows.iter().map(|r| r[0].text.clone()).collect::<Vec<_>>(),
+        listed.iter().map(|r| r["Wire type"].clone()).collect::<Vec<_>>()
+    );
 }

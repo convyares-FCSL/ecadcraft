@@ -418,7 +418,7 @@ grip at its left (drag it up or down to reorder the panels), its name with a fol
 right (**Move up**, **Move down**, **Fold**). The order and the folds are remembered.
 
 - **Cables**: every cable as a table (Cable, Cable type, Cores, Length, From, To, Glands, Cores used, Checks), with
-  its filter in the head (it narrows by tag, type or end). Pick a row; the cable stays picked when a new tag or a deletion
+  its filter in the head (it looks in every column the cable schedule can have, shown or not). Pick a row; the cable stays picked when a new tag or a deletion
   moves the rows. Cable, Cable type and Length are typed in
   their cells. **Cable type** is one of the project's cable types, by name (the demo has three, `H07RN-F 3G1.5`,
   `H07RN-F 4G1.5` and `H07RN-F 5G2.5`); a name that is no cable type is refused, and a new one is made in
@@ -435,8 +435,8 @@ right (**Move up**, **Move down**, **Fold**). The order and the folds are rememb
 
 The ribbon: **Add cable** (a new cable, picked at once); **Duplicate** (another cable of the same type, part and length, with the next tag, on no page yet and with none of its cores in use; a cable with no cable type is copied without cores); **Assign** (assign the picked cable, when it is not
 drawn yet, in the drawing); **Swap ends** (swap the picked cable's From and To end in the project: each core's From and To, and each end's plan and gland, go with them, in one step that Undo takes back; typed, `cableedit {"cable":"-W01","swap_ends":true}`) and **Its page**;
-**Columns**; **Import** ([a cable list](#import-a-cable-list)) and **Export** (every cable, as CSV or Excel, whatever page is shown); and in **Report**, **Add to project** (the cable list as a page of the book:
-this is the cable report). **Properties** shows the picked cable, laid out as every bought thing is: **Identity** (tag, cable type, cores,
+**Columns**; **Import** ([a cable list](#import-a-cable-list)) and **Export** (every cable, as CSV or Excel, whatever page is shown); and in **Report**, **Add to project**, or **Update page** once a page shows the list
+([From a list to its page](reports.md#from-a-list-to-its-page)). **Properties** shows the picked cable, laid out as every bought thing is: **Identity** (tag, cable type, cores,
 length, shield), **Parts (BOM)** (its manufacturer, manufacturer part number, description, pack size, **Supplied** premade or from a reel, and
 **Include in BOM**; see [How it is bought](reports.md#how-it-is-bought)), **Rating**, **Ends** and
 where it is drawn, each slash with its cores (`2/D1: 1, 2`). **Rating** shows the cable's volt drop, or a dash and what is missing for one

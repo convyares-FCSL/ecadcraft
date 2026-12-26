@@ -222,9 +222,7 @@ pub fn subtitle(id: &StyleRef) -> &'static str {
 pub fn kinds(holds: Holds) -> &'static [GenKind] {
     match holds {
         Holds::Front => &[GenKind::Cover, GenKind::Revisions, GenKind::Contents],
-        Holds::Report => {
-            &[GenKind::BomLocation, GenKind::TerminalBlocks, GenKind::Cables, GenKind::PlcNodes, GenKind::IoList, GenKind::IoTest, GenKind::Network]
-        }
+        Holds::Report => &[GenKind::BomLocation, GenKind::TerminalBlocks, GenKind::PlcNodes, GenKind::IoList, GenKind::IoTest, GenKind::Network],
         Holds::None => &[],
     }
 }

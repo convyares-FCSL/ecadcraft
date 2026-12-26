@@ -14,13 +14,15 @@ use crate::reports::report::{user_columns, user_field};
 use ecad_electrical::cables::CableField;
 use ecad_electrical::cables::cores::CoreState;
 use ecad_electrical::reports::kept::{CableColumn, CoreColumn, ReportModels};
-use ecad_model::CableId;
 use ecad_model::objects::fields::Object;
+use ecad_model::objects::report::SortLine;
+use ecad_model::{CableId, Word as _};
 use ecad_text_macros::{en, tr};
 use ecad_widgets::prim::Tone;
 use ecad_widgets::table::{Cell, Changed, Column, ColumnId, Table, TableEvent, TableSource, Width};
 
 use crate::reports::report::{From, ReportColumns, ReportRows};
+use crate::reports::to_page::{Aspect, ListPage, OnScreen, Pages};
 
 pub const CABLE: ColumnId = ColumnId(0);
 pub const TYPE: ColumnId = ColumnId(1);
@@ -55,6 +57,24 @@ pub fn columns(names: &crate::reports::report::Names) -> Vec<Column> {
     cols
 }
 
+/// The column of a report that column `id` of the table shows; `None` for one that the screen alone has.
+fn report_column(id: ColumnId) -> Option<CableColumn> {
+    Some(match id {
+        CABLE => CableColumn::Tag,
+        TYPE => CableColumn::Type,
+        CORES => CableColumn::Cores,
+        LENGTH => CableColumn::Length,
+        FROM => CableColumn::From,
+        TO => CableColumn::To,
+        GLANDS => CableColumn::Glands,
+        USED => CableColumn::Used,
+        _ => {
+            let n = user_field(id)?;
+            return CableColumn::ALL.iter().copied().find(|c| c.user_field().and_then(|f| f.user_no()) == Some(n));
+        }
+    })
+}
+
 /// The cable report as a table source.
 #[derive(Debug)]
 pub struct CablesSource {
@@ -71,7 +91,9 @@ pub struct CablesSource {
     pub type_names: Vec<String>,
     /// Each row's user fields.
     pub user: Vec<ecad_model::UserValues>,
-    /// What the rows are narrowed to (tag, type or an end holds it), the rows that match, the page of
+    /// The words the search looks in: each row's, every column a report can have, read while there is a search.
+    pub words: Vec<String>,
+    /// What the rows are narrowed to (any of its words holds it), the rows that match, the page of
     /// them shown and how many a page holds.
     pub find: String,
     matches: Vec<usize>,
@@ -88,17 +110,18 @@ impl CablesSource {
     /// Work out the rows that match the filter and the page of them shown.
     pub fn refresh(&mut self) {
         let find = self.find.trim().to_lowercase();
-        let hit = |k: &usize| {
-            find.is_empty()
-                || [CableColumn::Tag, CableColumn::Type, CableColumn::From, CableColumn::To]
-                    .iter()
-                    .any(|c| self.rows.text(*k, c.header()).to_lowercase().contains(&find))
-                || self.cols.iter().filter_map(|c| self.user.get(*k)?.get(&user_field(c.id)?)).any(|v| v.to_lowercase().contains(&find))
-        };
+        let hit = |k: &usize| find.is_empty() || self.words.get(*k).is_some_and(|w| w.contains(&find));
         self.matches = self.rows.keys.iter().copied().filter(hit).collect();
         let per = self.per_page.max(1);
         self.page = self.page.min(self.matches.len().saturating_sub(1) / per);
         self.shown = self.matches.iter().copied().skip(self.page * per).take(per).collect();
+    }
+
+    /// Read the words the search looks in, while there is a search and they are not read yet.
+    fn read_words(&mut self, doc: &ecad_model::Document, o: &ReportModels) {
+        if !self.find.trim().is_empty() && self.words.len() != self.ids.len() {
+            self.words = o.cables().into_iter().map(|r| o.cable_words(doc, r)).collect();
+        }
     }
 
     /// How many rows match the filter, and how many pages they make.
@@ -140,6 +163,7 @@ impl Default for CablesSource {
             rating: Default::default(),
             open: Vec::new(),
             info: Vec::new(),
+            words: Vec::new(),
             find: String::new(),
             matches: Vec::new(),
             page: 0,
@@ -476,6 +500,8 @@ pub struct CablesView {
     pub ids: Vec<CableId>,
     pub gos: Vec<Option<(ecad_model::PageId, ecad_model::Pt)>>,
     pub cores: CoresSource,
+    /// The pages that show a cable list, and what each shows.
+    pub pages: Pages<CableColumn>,
     pub core_table: Table<usize>,
     /// The cable whose cores are shown, and the copy it was read at.
     cores_of: Option<(CableId, (u64, u64))>,
@@ -537,6 +563,7 @@ impl Default for CablesView {
             edit: Default::default(),
             pending_select: Vec::new(),
             undrawn: Vec::new(),
+            pages: Pages::default(),
             stack: crate::workspace::panels::Stack::new(3),
             detail_tab: 0,
             cable_checks: Vec::new(),
@@ -546,9 +573,46 @@ impl Default for CablesView {
 }
 
 impl CablesView {
+    /// What is chosen on the list now, as a report has it. The cable schedule has columns the table has not, so its own
+    /// columns are kept but for those hidden here, with the user fields ticked here after them.
+    pub fn chosen(&self) -> OnScreen<CableColumn> {
+        let sort = self
+            .table
+            .view
+            .sort()
+            .and_then(|(col, dir)| Some(SortLine { field: report_column(col)?, descending: dir == ecad_widgets::table::Dir::Desc }));
+        let shown = self.table.columns_shown(&self.source);
+        let usual: Vec<CableColumn> = self.pages.usual.iter().flat_map(|[usual, _]| &usual.columns).map(|c| c.field).collect();
+        let hidden: Vec<CableColumn> = self.source.cols.iter().filter(|c| !shown.contains(&c.id)).filter_map(|c| report_column(c.id)).collect();
+        let mut columns: Vec<CableColumn> = usual.iter().copied().filter(|c| !hidden.contains(c)).collect();
+        columns.extend(shown.iter().filter_map(|id| report_column(*id)).filter(|c| c.user_field().is_some()));
+        OnScreen {
+            search: self.source.find.trim().to_string(),
+            filter: Vec::new(),
+            sort,
+            group: None,
+            columns: Some(columns).filter(|c| !c.is_empty() && *c != usual),
+        }
+    }
+
+    /// What of the choices no page can show, since only the screen has it: a sort by such a column. In words.
+    pub(crate) fn left_out(&self) -> Vec<String> {
+        let by = self.table.view.sort().map(|(col, _)| col).filter(|col| report_column(*col).is_none());
+        let column = by.and_then(|col| self.source.cols.iter().find(|c| c.id == col));
+        let said = |c: &Column| tr!("reports.to_page.sorted_by_screen_only", column = crate::text::label(&c.title).to_string());
+        column.map(said).into_iter().collect()
+    }
+
+    /// The page whose choices are nearest to the list's, and how they differ; `None` when a page shows the list as it is, or
+    /// no page does.
+    pub fn differs(&self) -> Option<(&ListPage<CableColumn>, Vec<Aspect>)> {
+        let (page, how) = self.pages.nearest(&self.chosen(), |_| true)?;
+        (!how.is_empty()).then_some((page, how))
+    }
+
     /// Bring the copies up to date (the cables when the models were worked out again; the cores also
     /// when the selected cable changed).
-    pub fn sync(&mut self, serial: u64, o: &ReportModels) {
+    pub fn sync(&mut self, serial: u64, doc: &ecad_model::Document, o: &ReportModels) {
         let key = (serial, o.build_id);
         if self.seen != Some(key) {
             self.seen = Some(key);
@@ -576,6 +640,8 @@ impl CablesView {
             self.undrawn = rows.iter().filter(|r| !r.drawn).map(|r| (r.cable, undrawn_line(r))).collect();
             self.undrawn.sort_by(|a, b| a.1.cmp(&b.1));
             self.copies += 1;
+            self.source.words.clear();
+            self.source.read_words(doc, o);
             self.source.refresh();
             let want: std::collections::BTreeSet<CableId> = self.pending_select.iter().copied().collect();
             let found: Vec<usize> = self.ids.iter().enumerate().filter(|(_, c)| want.contains(c)).map(|(k, _)| k).collect();
@@ -859,6 +925,8 @@ pub(crate) const PANEL_DRAWN: usize = 1;
 pub(crate) const PANEL_CORES: usize = 2;
 /// The cable filter's width in its panel's head.
 const FILTER_W: f32 = 260.0;
+/// The room for Add to project and its note beside the filter.
+const TO_PAGE_W: f32 = 400.0;
 /// The room the pager takes under a table, and the cables filter's stable id (its author id).
 const PAGER_H: f32 = 40.0;
 pub const FILTER: &str = "ecad.cables.filter";
@@ -875,6 +943,8 @@ pub(crate) fn show_panels(t: &mut crate::shell::app::App, ui: &mut eframe::egui:
     use eframe::egui;
     let s = ecad_widgets::SHELL;
     let mut go = None;
+    let to_page = t.page_head(true);
+    let mut clicked = None;
     let Some(r) = t.dialogs.reports.as_mut() else { return go };
     let v = &mut r.cables;
     let inside = Stack::inside(ui);
@@ -900,13 +970,15 @@ pub(crate) fn show_panels(t: &mut crate::shell::app::App, ui: &mut eframe::egui:
                         tr!("devices.renumber_dialog.cables"),
                         "",
                         "",
-                        FILTER_W + space::M,
+                        FILTER_W + TO_PAGE_W + space::M,
                         |ui| {
                             ecad_widgets::control::TextEntry::new(&mut v.source.find, tr!("workspace.frame.filter_cables"))
                                 .author_id(FILTER)
                                 .placeholder(tr!("workspace.frame.filter_cables"))
                                 .width(FILTER_W)
                                 .show(ui);
+                            ui.add_space(space::S);
+                            clicked = to_page.as_ref().and_then(|h| h.show(ui));
                         },
                         |ui| {
                             // How many cables a page holds: fewer leaves more room for the cores.
@@ -922,6 +994,10 @@ pub(crate) fn show_panels(t: &mut crate::shell::app::App, ui: &mut eframe::egui:
                     if was_find != v.source.find || was_per != v.source.per_page {
                         if was_find != v.source.find {
                             v.source.page = 0;
+                            if let Some(p) = &t.project {
+                                let mut words = |p: &ecad_engine::Project| p.last_reports().map(|o| v.source.read_words(p.ledger.document(), o));
+                                let _ = p.read(&mut t.cad.session, |p, _| words(p));
+                            }
                         }
                         v.source.refresh();
                         v.table.update(&v.source, Changed::All);
@@ -1056,6 +1132,9 @@ pub(crate) fn show_panels(t: &mut crate::shell::app::App, ui: &mut eframe::egui:
         }
     }
     v.stack.drag_line(ui);
+    if let Some(click) = clicked {
+        t.page_head_clicked(click);
+    }
     // A core is open unless marked Spare; each tick, and a core's group, is one `setprop`.
     if let (Some((key, value)), Some(cable)) = (tick, cable) {
         let _ = t.run_value("setprop", serde_json::json!({"cable": cable.hex(), "key": key, "value": value}));

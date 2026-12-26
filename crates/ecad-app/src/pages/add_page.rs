@@ -13,6 +13,7 @@
 //! opens and when the kind or the place changes; commits while it is open do not reach it.
 
 use ecad_electrical::reports::bom::Setup;
+use ecad_model::objects::report::{CABLE_LIST, WIRE_LIST};
 use ecad_model::{DeviceId, FolderId, GenKind, ReportId};
 use ecad_text_macros::tr;
 use ecad_widgets::control::{Select, TextEntry};
@@ -59,9 +60,8 @@ pub fn offers(reports: &[(ReportId, String)]) -> Vec<Offer> {
     let page = |kind| Offer { kind, graphic: false, report: None };
     let mut out: Vec<Offer> = [GenKind::PlcNodes, GenKind::IoList, GenKind::IoTest, GenKind::Network, GenKind::TerminalBlocks].map(page).into();
     out.push(Offer { graphic: true, ..page(GenKind::TerminalBlocks) });
-    out.extend([GenKind::Cables, GenKind::CableTypes].map(page));
     out.extend(reports.iter().map(|r| Offer { report: Some(r.clone()), ..page(GenKind::Report) }));
-    out.extend([GenKind::WireTypes, GenKind::Fuses, GenKind::BomLocation, GenKind::Cover, GenKind::Contents, GenKind::Revisions].map(page));
+    out.extend([GenKind::BomLocation, GenKind::Cover, GenKind::Contents, GenKind::Revisions].map(page));
     out
 }
 
@@ -127,10 +127,10 @@ pub enum Out {
 }
 
 impl AddPage {
-    /// The dialog opened on the first page of kind `on`, with the Book read.
-    pub fn new(on: GenKind, book: Book, read_only: bool) -> Self {
+    /// The dialog opened on the first page of kind `on`, or on that of report `report`, with the Book read.
+    pub fn new((on, report): (GenKind, Option<ReportId>), book: Book, read_only: bool) -> Self {
         let offers = offers(&book.reports);
-        let offer = offers.iter().position(|o| o.kind == on).unwrap_or(0);
+        let offer = offers.iter().position(|o| o.kind == on && (report.is_none() || o.report.as_ref().map(|(id, _)| *id) == report)).unwrap_or(0);
         let folder_start = book.next_start.clone();
         AddPage {
             offers,
@@ -269,17 +269,18 @@ fn strips_of(doc: &ecad_model::Document) -> Vec<(DeviceId, String)> {
     strips
 }
 
-/// The kind of page a Project area starts the dialog on.
-pub fn kind_for(tab: crate::shell::ListsView) -> GenKind {
+/// The kind of page a Project area starts the dialog on, and which report.
+pub fn kind_for(tab: crate::shell::ListsView) -> (GenKind, Option<ReportId>) {
     use crate::shell::ListsView;
-    match tab {
+    let kind = match tab {
         ListsView::Plc => GenKind::PlcNodes,
         ListsView::TerminalBlocks => GenKind::TerminalBlocks,
-        ListsView::Cables => GenKind::Cables,
         ListsView::Devices | ListsView::Reports => GenKind::BomLocation,
-        ListsView::Wires => GenKind::Report,
+        ListsView::Wires => return (GenKind::Report, Some(WIRE_LIST)),
+        ListsView::Cables => return (GenKind::Report, Some(CABLE_LIST)),
         ListsView::Power | ListsView::Checks => GenKind::Contents,
-    }
+    };
+    (kind, None)
 }
 
 impl crate::shell::app::App {

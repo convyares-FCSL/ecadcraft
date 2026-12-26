@@ -12,8 +12,8 @@ use ecad_electrical::reports::ReportColumn;
 use ecad_electrical::reports::commands::report::{PlaceParam, ReportCmd as Report, ReportParams};
 use ecad_electrical::reports::kept::{ANY_COLUMN, filter_words};
 use ecad_engine::pages::commands::pages::{Newpage, NewpageParams};
-use ecad_model::objects::report::{self, Choices, FilterLine, FilterValue, GroupLine, Lists, Place, SortLine, Test, WireColumn};
-use ecad_model::{Document, PageId, ReportId};
+use ecad_model::objects::report::{self, Choices, ColumnWord, FilterLine, FilterValue, GroupLine, ListColumn, Place, SortLine, Test};
+use ecad_model::{Document, PageId, ReportId, Word};
 use ecad_text_macros::tr;
 use ecad_widgets::control::Select;
 use ecad_widgets::dialog::{Dialog, action};
@@ -21,6 +21,7 @@ use ecad_widgets::prim::{self, Kind, Tone};
 use eframe::egui;
 
 use crate::reports::report::Names;
+use crate::shell::ListsView;
 use crate::shell::app::App;
 
 /// The box's stable ids (author ids); a choice's tick is `ecad.topage.keep.<choice>`.
@@ -88,7 +89,20 @@ fn is_search<C>(l: &FilterLine<C>) -> bool {
     l.field.is_none() && matches!(l.test, Test::Contains(_))
 }
 
-impl<C: Copy + PartialEq> OnScreen<C> {
+impl<C: Word> OnScreen<C> {
+    /// The same choices, each column by its word.
+    fn words(&self) -> OnScreen<ColumnWord> {
+        OnScreen {
+            search: self.search.clone(),
+            filter: self.filter.iter().map(|l| FilterLine { field: l.field.map(ColumnWord::of), test: l.test.clone() }).collect(),
+            sort: self.sort.as_ref().map(|s| SortLine { field: ColumnWord::of(s.field), descending: s.descending }),
+            group: self.group.map(ColumnWord::of),
+            columns: self.columns.as_ref().map(|c| c.iter().map(|c| ColumnWord::of(*c)).collect()),
+        }
+    }
+}
+
+impl<C: Clone + PartialEq> OnScreen<C> {
     /// Make `to` say of `a` what the list does, or what `usual` does where nothing is chosen. What only a page has stays: its
     /// headings, and a new sheet for each group.
     fn put(&self, a: Aspect, to: &mut Choices<C>, usual: &Choices<C>) {
@@ -108,15 +122,15 @@ impl<C: Copy + PartialEq> OnScreen<C> {
             }
             Aspect::Sort => to.sort = self.sort.clone().map_or_else(|| usual.sort.clone(), |s| vec![s]),
             Aspect::Group => {
-                let field = self.group.or(usual.group.as_ref().map(|g| g.field));
-                if to.group.as_ref().map(|g| g.field) != field {
+                let field = self.group.clone().or_else(|| usual.group.as_ref().map(|g| g.field.clone()));
+                if to.group.as_ref().map(|g| &g.field) != field.as_ref() {
                     to.group = field.map(|field| GroupLine { field, new_sheet: false });
                 }
             }
             Aspect::Columns => {
-                let fields = self.columns.clone().unwrap_or_else(|| usual.columns.iter().map(|c| c.field).collect());
+                let fields = self.columns.clone().unwrap_or_else(|| usual.columns.iter().map(|c| c.field.clone()).collect());
                 let heading = |field: &C| to.columns.iter().find(|c| c.field == *field).and_then(|c| c.heading.clone());
-                to.columns = fields.iter().map(|field| report::ReportColumn { field: *field, heading: heading(field) }).collect();
+                to.columns = fields.iter().map(|field| report::ReportColumn { field: field.clone(), heading: heading(field) }).collect();
             }
         }
     }
@@ -134,34 +148,54 @@ impl<C: Copy + PartialEq> OnScreen<C> {
     }
 }
 
-/// Column `c`'s name: the one the project gives its field, else its header in the language shown.
-pub fn column_name<C: ReportColumn>(c: Option<C>, names: &Names) -> String {
-    let Some(c) = c else { return crate::text::label(ANY_COLUMN).to_string() };
-    c.field().and_then(|f| names.get(&f).cloned()).unwrap_or_else(|| crate::text::label(c.header()).to_string())
+/// The columns of a list, each with the name it is shown by: the one the project gives its field, else its header in the
+/// language shown.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct ColumnNames(Vec<(ColumnWord, String)>);
+
+impl ColumnNames {
+    /// Those of the list whose columns are `C`.
+    pub fn of<C: ListColumn + ReportColumn>(names: &Names) -> ColumnNames {
+        // A user field has no column while it has no name.
+        let named = |c: &&C| c.field().is_none_or(|f| f.user_no().is_none() || names.contains_key(&f));
+        let name = |c: C| c.field().and_then(|f| names.get(&f).cloned()).unwrap_or_else(|| crate::text::label(c.header()).to_string());
+        ColumnNames(C::ALL.iter().filter(named).map(|c| (ColumnWord::of(*c), name(*c))).collect())
+    }
+
+    /// Every column, in the list's order.
+    pub fn all(&self) -> &[(ColumnWord, String)] {
+        &self.0
+    }
+
+    /// The name of `c`; of none, that it is any column.
+    pub fn name(&self, c: Option<&ColumnWord>) -> String {
+        let Some(c) = c else { return crate::text::label(ANY_COLUMN).to_string() };
+        self.0.iter().find(|(word, _)| word == c).map_or_else(|| c.as_str().to_string(), |(_, name)| name.clone())
+    }
 }
 
 /// What `choices` say of `a`, in words.
-pub fn in_words<C: ReportColumn>(a: Aspect, choices: &Choices<C>, names: &Names) -> String {
+pub fn in_words(a: Aspect, choices: &Choices<ColumnWord>, names: &ColumnNames) -> String {
     let none = || tr!("cables.editor.none").to_string();
     let joined = |words: Vec<String>| if words.is_empty() { none() } else { words.join(", ") };
     match a {
         Aspect::Search | Aspect::Filter => {
             let lines = choices.filter.iter().filter(|l| is_search(l) == (a == Aspect::Search));
-            joined(lines.map(|l| crate::text::said(&filter_words(l, |c| column_name(c, names)))).collect())
+            joined(lines.map(|l| crate::text::said(&filter_words(l, |c| names.name(c)))).collect())
         }
         Aspect::Sort => {
-            let one = |s: &SortLine<C>| match (column_name(Some(s.field), names), s.descending) {
+            let one = |s: &SortLine<ColumnWord>| match (names.name(Some(&s.field)), s.descending) {
                 (column, false) => column,
                 (column, true) => tr!("reports.to_page.reversed", column = column),
             };
             joined(choices.sort.iter().map(one).collect())
         }
-        Aspect::Group => choices.group.as_ref().map_or_else(none, |g| match (column_name(Some(g.field), names), g.new_sheet) {
+        Aspect::Group => choices.group.as_ref().map_or_else(none, |g| match (names.name(Some(&g.field)), g.new_sheet) {
             (column, false) => column,
             (column, true) => tr!("reports.to_page.new_sheet_each", column = column),
         }),
         Aspect::Columns => {
-            let name = |c: &report::ReportColumn<C>| c.heading.as_ref().map_or_else(|| column_name(Some(c.field), names), ToString::to_string);
+            let name = |c: &report::ReportColumn<ColumnWord>| c.heading.as_ref().map_or_else(|| names.name(Some(&c.field)), ToString::to_string);
             joined(choices.columns.iter().map(name).collect())
         }
     }
@@ -195,7 +229,7 @@ impl<C> Default for Pages<C> {
     }
 }
 
-impl<C: Copy + PartialEq> Pages<C> {
+impl<C: Clone + PartialEq> Pages<C> {
     /// Whether a page shows the list.
     pub fn any(&self) -> bool {
         !self.pages.is_empty()
@@ -208,22 +242,15 @@ impl<C: Copy + PartialEq> Pages<C> {
     }
 }
 
-/// The wire list's choices of ready-made report `id`, as the project has it.
-fn wires_of(doc: &Document, id: ReportId) -> Option<Choices<WireColumn>> {
-    report::report(doc, id).map(|r| {
-        let Lists::Wires(c) = &r.lists;
-        c.clone()
-    })
-}
-
-impl Pages<WireColumn> {
-    /// Read the pages that show a wire list, when the project changed since (`at`: which project, and its change count).
+impl<C: ListColumn> Pages<C> {
+    /// Read the pages that show the list, when the project changed since (`at`: which project, and its change count).
     pub fn sync(&mut self, at: (u64, u64), doc: &Document) {
         if self.seen == Some(at) {
             return;
         }
         self.seen = Some(at);
-        self.usual = wires_of(doc, report::WIRE_LIST).zip(wires_of(doc, report::BETWEEN_CABINETS)).map(|(a, b)| [a, b]);
+        let ready_made = |id| report::report(doc, id).and_then(|r| C::choices(&r.lists).cloned());
+        self.usual = ready_made(C::READY_MADE).map(|usual| [usual.clone(), ready_made(report::BETWEEN_CABINETS).unwrap_or(usual)]);
         self.pages.clear();
         let Some([usual, between]) = &self.usual else { return };
         if !doc.pages().values().any(|p| p.kind.report().is_some()) {
@@ -233,7 +260,7 @@ impl Pages<WireColumn> {
         for page in &book.order {
             let Some(p) = doc.pages().get(page) else { continue };
             let Some(r) = p.kind.report().and_then(|id| report::report(doc, id)) else { continue };
-            let Lists::Wires(choices) = &r.lists;
+            let Some(choices) = C::choices(&r.lists) else { continue };
             self.pages.push(ListPage {
                 page: *page,
                 number: book.number(doc, *page),
@@ -243,6 +270,19 @@ impl Pages<WireColumn> {
                 usual: if r.place == Place::BetweenCabinets { between.clone() } else { usual.clone() },
             });
         }
+    }
+
+    /// The same pages, each column by its word.
+    fn words(&self) -> Pages<ColumnWord> {
+        let page = |p: &ListPage<C>| ListPage {
+            page: p.page,
+            number: p.number.clone(),
+            title: p.title.clone(),
+            choices: p.choices.words(),
+            whole: p.whole,
+            usual: p.usual.words(),
+        };
+        Pages { pages: self.pages.iter().map(page).collect(), usual: self.usual.as_ref().map(|u| u.each_ref().map(Choices::words)), seen: self.seen }
     }
 }
 
@@ -259,7 +299,7 @@ pub fn places(doc: &Document, between: bool) -> Vec<(PlaceParam, String)> {
 }
 
 /// What `report` is told of `after`: only the choices in `said`.
-pub fn params(said: &[Aspect], after: Choices<WireColumn>) -> ReportParams {
+pub fn params(said: &[Aspect], after: Choices<ColumnWord>) -> ReportParams {
     let is = |a| said.contains(&a);
     ReportParams {
         columns: is(Aspect::Columns).then_some(after.columns),
@@ -276,17 +316,19 @@ pub fn params(said: &[Aspect], after: Choices<WireColumn>) -> ReportParams {
 pub struct ToPage {
     /// The page is updated; else a new one is added.
     pub update: bool,
-    pub now: OnScreen<WireColumn>,
+    pub now: OnScreen<ColumnWord>,
     /// What no page can show, in words.
     pub left_out: Vec<String>,
-    pub pages: Pages<WireColumn>,
+    pub pages: Pages<ColumnWord>,
+    /// The ready-made report of the list.
+    pub ready_made: ReportId,
     /// The page to update: its place among [`Pages::pages`].
     pub page: usize,
     pub places: Vec<(PlaceParam, String)>,
     pub place: usize,
     /// The choices not kept.
     pub off: Vec<Aspect>,
-    pub names: Names,
+    pub names: ColumnNames,
     pub error: Option<String>,
     pub read_only: bool,
 }
@@ -304,7 +346,7 @@ impl ToPage {
     }
 
     /// The choices of the page as it is, or of a new one with nothing chosen, and the ready-made list's.
-    fn start(&self) -> Option<(&Choices<WireColumn>, &Choices<WireColumn>)> {
+    fn start(&self) -> Option<(&Choices<ColumnWord>, &Choices<ColumnWord>)> {
         if self.update {
             return self.pages.pages.get(self.page).map(|p| (&p.choices, &p.usual));
         }
@@ -321,7 +363,7 @@ impl ToPage {
             match a {
                 Aspect::Search | Aspect::Filter if after.filter.is_empty() => {
                     let whole = self.pages.pages.get(self.page).is_none_or(|p| p.whole);
-                    if whole { tr!("reports.to_page.none_every_wire") } else { tr!("reports.to_page.none_every_wire_there") }.to_string()
+                    if whole { tr!("reports.to_page.none_shows_all") } else { tr!("reports.to_page.none_shows_all_there") }.to_string()
                 }
                 Aspect::Search if after.filter.iter().all(|l| !is_search(l)) => tr!("reports.to_page.none_filter_stays").to_string(),
                 Aspect::Filter if after.filter.iter().all(is_search) => tr!("reports.to_page.none_search_stays").to_string(),
@@ -385,7 +427,7 @@ impl ToPage {
             });
         }
         if lines.is_empty() {
-            let as_it_is = if self.update { tr!("reports.to_page.shows_this_already") } else { tr!("reports.to_page.every_wire") };
+            let as_it_is = if self.update { tr!("reports.to_page.shows_this_already") } else { tr!("reports.to_page.shows_all") };
             prim::body(ui, as_it_is, true);
         } else {
             prim::body(ui, tr!("reports.to_page.keep_on_the_page"), true);
@@ -410,28 +452,101 @@ impl ToPage {
     }
 }
 
+/// What was asked of the box, whichever list it is of.
+struct Asked {
+    update: bool,
+    places: Vec<(PlaceParam, String)>,
+    read_only: bool,
+}
+
+impl Asked {
+    /// The box of the list whose columns are `C`: `now` is chosen on it, and `pages` show it.
+    fn dialog<C: ListColumn + ReportColumn>(self, pages: &Pages<C>, now: &OnScreen<C>, left_out: Vec<String>, names: &Names) -> ToPage {
+        let nearest = pages.nearest(now, |_| true).map(|(p, _)| p.page);
+        ToPage {
+            update: self.update,
+            now: now.words(),
+            left_out,
+            ready_made: C::READY_MADE,
+            page: pages.pages.iter().position(|p| Some(p.page) == nearest).unwrap_or(0),
+            pages: pages.words(),
+            places: self.places,
+            place: 0,
+            off: Vec::new(),
+            names: ColumnNames::of::<C>(names),
+            error: None,
+            read_only: self.read_only,
+        }
+    }
+}
+
+/// What the list's head has for its page: whether a page shows the list, and the note that one shows other choices.
+#[derive(Debug, Clone)]
+pub(crate) struct Head {
+    update: bool,
+    note: Option<(PageId, String)>,
+    writable: bool,
+}
+
+/// What was clicked in a list's head.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum HeadClick {
+    ToPage { update: bool },
+    Page(PageId),
+}
+
+impl Head {
+    fn of<C: Clone + PartialEq>(pages: &Pages<C>, differs: Option<(&ListPage<C>, Vec<Aspect>)>, writable: bool) -> Head {
+        let note = differs.map(|(p, how)| {
+            let what = how.iter().map(|a| a.title().to_lowercase()).collect::<Vec<_>>().join(", ");
+            (p.page, tr!("reports.to_page.page_shows_a_different", number = p.number.clone(), what = what))
+        });
+        Head { update: pages.any(), note, writable }
+    }
+
+    /// The button that puts the list on a page, and the note, whose link opens that page.
+    pub(crate) fn show(&self, ui: &mut egui::Ui) -> Option<HeadClick> {
+        let words = if self.update { tr!("reports.to_page.update_page_box") } else { tr!("reports.to_page.add_to_project_box") };
+        let push = ui.add_enabled(self.writable, prim::Button::new(words).small());
+        prim::author_id(&push, PUSH);
+        let mut clicked = push.clicked().then_some(HeadClick::ToPage { update: self.update });
+        if let Some((page, words)) = &self.note {
+            let small = egui::RichText::new(words).size(ecad_widgets::tokens::ui_type::SMALL.size);
+            let link = ui.link(small).on_hover_text(tr!("reports.to_page.opens_the_page"));
+            prim::author_id(&link, NOTE);
+            if link.clicked() {
+                clicked = Some(HeadClick::Page(*page));
+            }
+        }
+        clicked
+    }
+}
+
 impl App {
-    /// Add to project, or Update page (`update`), from the Wires list. With nothing chosen a new page is added at once.
+    /// Add to project, or Update page (`update`), from the list of wires or cables shown. With nothing chosen a new page is
+    /// added at once.
     pub fn open_to_page(&mut self, update: bool) {
         let read_only = !self.project_writable();
         let Some(p) = self.project.clone() else { return };
+        let cables = self.shell.lists == ListsView::Cables;
         let read = p.read(&mut self.cad.session, |p, _| {
             let doc = p.ledger.document();
             // The place is asked for a new page alone.
             let places = if update {
                 Vec::new()
             } else {
-                let between = p.derived().reports(doc).offered(doc).iter().any(|(id, _)| *id == report::BETWEEN_CABINETS);
+                let between = !cables && p.derived().reports(doc).offered(doc).iter().any(|(id, _)| *id == report::BETWEEN_CABINETS);
                 places(doc, between)
             };
             (places, p.derived().reports(doc).field_names().clone())
         });
         let (Ok((places, names)), Some(r)) = (read, self.dialogs.reports.as_ref()) else { return };
-        let (pages, now) = (r.wires.pages.clone(), r.wires.chosen());
-        let nearest = pages.nearest(&now, |_| true).map(|(p, _)| p.page);
-        let page = pages.pages.iter().position(|p| Some(p.page) == nearest).unwrap_or(0);
-        let left_out = r.wires.left_out();
-        let d = ToPage { update, now, left_out, pages, page, places, place: 0, off: Vec::new(), names, error: None, read_only };
+        let of = Asked { update, places, read_only };
+        let d = if cables {
+            of.dialog(&r.cables.pages, &r.cables.chosen(), r.cables.left_out(), &names)
+        } else {
+            of.dialog(&r.wires.pages, &r.wires.chosen(), r.wires.left_out(), &names)
+        };
         let at_once = !update && !read_only && d.lines().is_empty() && d.left_out.is_empty();
         self.dialogs.to_page = Some(d);
         if at_once {
@@ -460,11 +575,13 @@ impl App {
             let place = d.place();
             // A page of a list as it is shipped shows the ready-made report; any other has one of its own.
             let ready_made = match (&place, plain) {
-                (PlaceParam::Project, true) => Some(report::WIRE_LIST),
+                (PlaceParam::Project, true) => Some(d.ready_made),
                 (PlaceParam::BetweenCabinets, true) => Some(report::BETWEEN_CABINETS),
                 _ => None,
             };
             params.place = Some(place);
+            // A new report starts as the wire list when it is not said what of.
+            params.copy = (d.ready_made != report::WIRE_LIST).then(|| d.ready_made.hex());
             let new = match ready_made {
                 Some(id) => NewpageParams { report: Some(id.hex()), ..Default::default() },
                 None => NewpageParams { new_report: Some(params), ..Default::default() },
@@ -488,26 +605,18 @@ impl App {
         }
     }
 
-    /// The button that puts the list on a page, and the note that a page shows other choices, in the list's head. The
-    /// note's link opens that page.
-    pub(crate) fn head_to_page(&mut self, ui: &mut egui::Ui) {
-        let Some(r) = self.dialogs.reports.as_ref() else { return };
-        let update = r.wires.pages.any();
-        let note = r.wires.differs().map(|(p, how)| {
-            let what = how.iter().map(|a| a.title().to_lowercase()).collect::<Vec<_>>().join(", ");
-            (p.page, tr!("reports.to_page.page_shows_a_different", number = p.number.clone(), what = what))
-        });
-        let words = if update { tr!("reports.to_page.update_page_box") } else { tr!("reports.to_page.add_to_project_box") };
-        let push = ui.add_enabled(self.project_writable(), prim::Button::new(words).small());
-        prim::author_id(&push, PUSH);
-        if push.clicked() {
-            self.open_to_page(update);
-        }
-        if let Some((page, words)) = note {
-            let small = egui::RichText::new(words).size(ecad_widgets::tokens::ui_type::SMALL.size);
-            let link = ui.link(small).on_hover_text(tr!("reports.to_page.opens_the_page"));
-            prim::author_id(&link, NOTE);
-            if link.clicked() {
+    /// What the head of the list of wires, or of cables (`cables`), has for its page.
+    pub(crate) fn page_head(&mut self, cables: bool) -> Option<Head> {
+        let writable = self.project_writable();
+        let r = self.dialogs.reports.as_ref()?;
+        Some(if cables { Head::of(&r.cables.pages, r.cables.differs(), writable) } else { Head::of(&r.wires.pages, r.wires.differs(), writable) })
+    }
+
+    /// Do what was clicked in a list's head.
+    pub(crate) fn page_head_clicked(&mut self, click: HeadClick) {
+        match click {
+            HeadClick::ToPage { update } => self.open_to_page(update),
+            HeadClick::Page(page) => {
                 self.show_pages();
                 if let Err(e) = self.show_page(page) {
                     self.cad.session.echo(e.to_string());

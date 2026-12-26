@@ -13,7 +13,7 @@ use super::ReportModels;
 use crate::checks::Sentence;
 use crate::reports::{BomRow, BomView, CableRow, Cell, EndCell, Group, ReportColumn, WireRow, cuts, ends_text};
 
-pub use ecad_model::objects::report::WireColumn;
+pub use ecad_model::objects::report::{CableColumn, WireColumn};
 
 /// The cell of column `c` for wire row `r`.
 pub(crate) fn wire_cell(c: WireColumn, m: &ReportModels, r: &WireRow) -> Cell {
@@ -77,88 +77,23 @@ impl ReportColumn for WireColumn {
     fn unit(self) -> Option<&'static str> {
         (self == WireColumn::CrossSection).then_some("mm\u{b2}")
     }
-}
-
-ecad_model::word_enum! {
-    /// A column of the cable report, by what it shows: the nine every report has (`Tag` to `To`), then the
-    /// optional ones, shown when a listed cable has something for them ([`ReportModels::cable_columns`]).
-    /// Its word is its key in the agent's rows; `used_text` and `spare_text` are the cells as text, beside
-    /// the counts `used` and `spare` each row gives.
-    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-    pub enum CableColumn {
-        Tag,
-        Type,
-        Cores,
-        FromLocation,
-        ToLocation,
-        #[strum(serialize = "used_text")]
-        Used,
-        #[strum(serialize = "spare_text")]
-        Spare,
-        From,
-        To,
-        Manufacturer,
-        Length,
-        Glands,
-        Shield,
-        PlannedFrom,
-        PlannedTo,
-        Drawn,
-        #[strum(serialize = "cable.user_1")]
-        User1,
-        #[strum(serialize = "cable.user_2")]
-        User2,
-        #[strum(serialize = "cable.user_3")]
-        User3,
-        #[strum(serialize = "cable.user_4")]
-        User4,
-        #[strum(serialize = "cable.user_5")]
-        User5,
+    fn sorts_as_number(self) -> bool {
+        matches!(self, WireColumn::CrossSection | WireColumn::Length)
     }
 }
 
-impl CableColumn {
-    /// The column's header.
-    pub fn header(self) -> &'static str {
-        match self {
-            CableColumn::Tag => "Tag",
-            CableColumn::Type => FieldId::CableType.label(),
-            CableColumn::Cores => "Cores",
-            CableColumn::FromLocation => "From location",
-            CableColumn::ToLocation => "To location",
-            CableColumn::Used => "Used",
-            CableColumn::Spare => "Spare",
-            CableColumn::From => "From",
-            CableColumn::To => "To",
-            CableColumn::Manufacturer => FieldId::CableMaker.label(),
-            CableColumn::Length => "Length",
-            CableColumn::Glands => "Glands",
-            CableColumn::Shield => "Shield",
-            CableColumn::PlannedFrom => "Planned from",
-            CableColumn::PlannedTo => "Planned to",
-            CableColumn::Drawn => "Drawn",
-            // Shown only with a name of its own, which heads it.
-            CableColumn::User1 | CableColumn::User2 | CableColumn::User3 | CableColumn::User4 | CableColumn::User5 => {
-                self.user_field().map_or("", FieldId::word)
-            }
-        }
-    }
+/// The cable report as the lists on screen and `cablelist` have it: which columns, and what each shows. A report's are
+/// [`crate::reports::cable_list`]'s.
+pub(crate) trait OnScreen {
+    /// Whether it shows this column for `rows`: always the nine fixed ones; an optional one when any of `rows` has something
+    /// to show in it; the ones a report alone has, never.
+    fn shown(self, rows: &[&CableRow]) -> bool;
+    /// The cell of cable row `r`. A planned end reads `(planned)`.
+    fn on_screen(self, r: &CableRow) -> Cell;
+}
 
-    /// The user field the column shows, if it is one.
-    pub fn user_field(self) -> Option<FieldId> {
-        match self {
-            CableColumn::User1 => Some(FieldId::CableUser1),
-            CableColumn::User2 => Some(FieldId::CableUser2),
-            CableColumn::User3 => Some(FieldId::CableUser3),
-            CableColumn::User4 => Some(FieldId::CableUser4),
-            CableColumn::User5 => Some(FieldId::CableUser5),
-            _ => None,
-        }
-    }
-
-    /// Whether the report shows this column for `rows`: every report has the nine fixed ones; an optional
-    /// one when any of `rows` has something to show in it.
-    pub(crate) fn shown(self, rows: &[&CableRow]) -> bool {
+impl OnScreen for CableColumn {
+    fn shown(self, rows: &[&CableRow]) -> bool {
         match self {
             CableColumn::Tag
             | CableColumn::Type
@@ -168,12 +103,11 @@ impl CableColumn {
             | CableColumn::Used
             | CableColumn::Spare
             | CableColumn::From
-            | CableColumn::To
-            | CableColumn::User1
-            | CableColumn::User2
-            | CableColumn::User3
-            | CableColumn::User4
-            | CableColumn::User5 => true,
+            | CableColumn::To => true,
+            CableColumn::Description | CableColumn::ManufacturerPartNo | CableColumn::Supplier | CableColumn::SupplierPartNo => false,
+            CableColumn::User1 | CableColumn::User2 | CableColumn::User3 | CableColumn::User4 | CableColumn::User5 => {
+                rows.iter().any(|r| !user_text(self, r).is_empty())
+            }
             CableColumn::Manufacturer => rows.iter().any(|r| r.manufacturer.is_some()),
             CableColumn::Length => rows.iter().any(|r| r.length.is_some()),
             CableColumn::Glands => rows.iter().any(|r| r.glands.iter().any(Option::is_some)),
@@ -183,8 +117,7 @@ impl CableColumn {
         }
     }
 
-    /// The cell of cable row `r`. A planned end reads `(planned)`.
-    pub(crate) fn cell(self, r: &CableRow) -> Cell {
+    fn on_screen(self, r: &CableRow) -> Cell {
         let loc = |v: &Option<String>| match v {
             Some(l) => Cell::ok(l.clone()),
             None => Cell::unknown(r.location_reason.clone().unwrap_or_default()),
@@ -204,18 +137,25 @@ impl CableColumn {
             CableColumn::Spare => Cell::opt(&r.count.spare_text(), || "Set the cable's cores or type (7G1.5) to count spares.".into()),
             CableColumn::From => Cell::ok(ends_text(&r.from_location, &r.from_devices)),
             CableColumn::To => Cell::ok(ends_text(&r.to_location, &r.to_devices)),
+            CableColumn::Description => Cell::ok(r.description.clone().unwrap_or_default()),
             CableColumn::Manufacturer => Cell::ok(r.manufacturer.clone().unwrap_or_default()),
+            CableColumn::ManufacturerPartNo => Cell::ok(r.manufacturer_part_no.clone().unwrap_or_default()),
+            CableColumn::Supplier => Cell::ok(r.buys.supplier.clone().unwrap_or_default()),
+            CableColumn::SupplierPartNo => Cell::ok(r.buys.supplier_part_no.clone().unwrap_or_default()),
             CableColumn::Length => Cell::ok(r.length.clone().unwrap_or_default()),
             CableColumn::Glands => Cell::ok(format!("{}, {}", dash(&r.glands[0]), dash(&r.glands[1]))),
             CableColumn::Shield => Cell::ok(r.shield.clone().unwrap_or_default()),
             CableColumn::PlannedFrom => planned(0),
             CableColumn::PlannedTo => planned(1),
             CableColumn::Drawn => Cell::word(if r.drawn { "yes" } else { "no" }),
-            CableColumn::User1 | CableColumn::User2 | CableColumn::User3 | CableColumn::User4 | CableColumn::User5 => {
-                Cell::ok(self.user_field().and_then(FieldId::user_no).map(|n| crate::user_fields::text(&r.user, n)).unwrap_or_default())
-            }
+            CableColumn::User1 | CableColumn::User2 | CableColumn::User3 | CableColumn::User4 | CableColumn::User5 => Cell::ok(user_text(self, r)),
         }
     }
+}
+
+/// What cable row `r` has in the user field of column `c`.
+fn user_text(c: CableColumn, r: &CableRow) -> String {
+    c.user_field().and_then(FieldId::user_no).map(|n| crate::user_fields::text(&r.user, n)).unwrap_or_default()
 }
 
 impl ReportColumn for CableColumn {
@@ -226,24 +166,36 @@ impl ReportColumn for CableColumn {
         match self {
             CableColumn::Type => Some(FieldId::CableType),
             CableColumn::Cores => Some(FieldId::CableCores),
+            CableColumn::Description => Some(FieldId::CableDescription),
             CableColumn::Manufacturer => Some(FieldId::CableMaker),
+            CableColumn::ManufacturerPartNo => Some(FieldId::CableNumber),
+            CableColumn::Supplier => Some(FieldId::CableSupplier),
+            CableColumn::SupplierPartNo => Some(FieldId::CableOrderCode),
             CableColumn::Length => Some(FieldId::CableLength),
             CableColumn::Shield => Some(FieldId::CableShield),
             _ => self.user_field(),
         }
     }
     fn key(self) -> Cow<'static, str> {
-        Cow::Borrowed(self.word())
+        // An agent's row has the counts `used` and `spare` beside its cells.
+        match self {
+            CableColumn::Used => Cow::Borrowed("used_text"),
+            CableColumn::Spare => Cow::Borrowed("spare_text"),
+            _ => Cow::Borrowed(self.word()),
+        }
     }
     fn number(self) -> bool {
         self == CableColumn::Cores
     }
     fn unit(self) -> Option<&'static str> {
         match self {
-            CableColumn::Cores => Some(""),
-            CableColumn::Length => Some("m"),
+            // Its header has the unit.
+            CableColumn::Cores | CableColumn::Length => Some(""),
             _ => None,
         }
+    }
+    fn sorts_as_number(self) -> bool {
+        matches!(self, CableColumn::Cores | CableColumn::Used | CableColumn::Spare | CableColumn::Length)
     }
 }
 

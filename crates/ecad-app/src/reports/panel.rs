@@ -200,8 +200,6 @@ pub struct Reports {
     /// add-item button are greyed when not), each BOM row's item when it lists one item only, and
     /// the BOM as CSV (Qty a number, a Unit column), row for row with the shown table.
     pub view: BomView,
-    /// The user fields the cable report shows.
-    cable_user: Vec<FieldId>,
     /// The fields the project shows by another name (Settings ▸ Checks).
     pub(crate) names: crate::reports::report::Names,
     pub writable: bool,
@@ -273,6 +271,7 @@ impl Reports {
                 self.wires.source.rating.sync_from_supply(serial, p, s);
             }
             if self.cables_shown {
+                self.cables.pages.sync((serial, p.change_count()), p.ledger.document());
                 let s = self.cables.selected().and_then(|k| self.cables.ids.get(k).copied()).map(RatedSubject::Cable);
                 self.cables.source.rating.sync_from_supply(serial, p, s);
             }
@@ -303,10 +302,10 @@ impl Reports {
             self.strip_list.sync(serial, doc, o);
         }
         if self.wires_shown {
-            self.wires.sync(serial, o, self.writable);
+            self.wires.sync(serial, doc, o, self.writable);
         }
         if self.cables_shown {
-            self.cables.sync(serial, o);
+            self.cables.sync(serial, doc, o);
         }
         // The counts on the tabs, from kept counts (no rows made).
         if self.counted != Some((serial, o.build_id, self.group)) {
@@ -332,7 +331,6 @@ impl Reports {
         }
         self.gos.clear();
         self.view = o.view.clone();
-        self.cable_user = o.cable_user_columns().to_vec();
         self.places = crate::reports::bom_setup::location_levels(doc);
         self.names.clone_from(o.field_names());
         self.ratings_in_use = o.ratings_in_use();
@@ -634,19 +632,6 @@ impl Reports {
                         {
                             self.hide_not_drawn = !on;
                         }
-                    }
-                    let fields: Vec<_> = self
-                        .names
-                        .iter()
-                        .filter(|(f, _)| f.user_no().is_some() && f.object() == Object::Cable)
-                        .map(|(f, n)| (*f, n.clone()))
-                        .collect();
-                    if self.tab == Tab::Cables && self.cores_of.is_none() && !fields.is_empty() {
-                        let ticked = self.names_of(&self.cable_user);
-                        let menu = ui.add_enabled_ui(self.writable, |ui| {
-                            ui.menu_button(tr!("reports.panel.columns"), |ui| user_columns(ui, &fields, &ticked, "bom.column.cable_user", &mut out))
-                        });
-                        prim::author_id(&menu.inner.response, COLUMNS);
                     }
                     if self.tab == Tab::Cables && self.cores_of.is_some() {
                         let back = ui.add(Button::new(tr!("reports.panel.all_cables")).small());

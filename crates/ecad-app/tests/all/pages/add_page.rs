@@ -72,7 +72,7 @@ fn every_kind_is_added_with_the_number_chosen() {
     let offers = h.state().dialogs.add_page.as_ref().unwrap().offers.clone();
     h.get_by_id(add_page::CANCEL).click();
     h.run_steps(3);
-    assert_eq!(offers.iter().filter(|o| o.kind == GenKind::Fuses).count(), 1, "the fuse list is offered");
+    assert_eq!(offers.iter().filter(|o| o.label() == "Fuses").count(), 1, "the fuse list is offered");
     for (i, o) in offers.iter().enumerate() {
         open_plc(&mut h);
         let n = format!("{}", 500 + i);

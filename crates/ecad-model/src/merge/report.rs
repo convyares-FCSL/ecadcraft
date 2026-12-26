@@ -29,10 +29,17 @@ pub(super) fn merge(ctx: &mut Ctx<'_, '_>, obj: Obj, sides: [&Reports; 3]) -> Re
     out
 }
 
-/// What a report lists (`with`): its columns, filter, sort and group each on their own.
+/// What a report lists (`with`): its columns, filter, sort and group each on their own; all of it where the sides list
+/// different things.
 pub(crate) fn lists(f: &mut Fields<'_, '_, '_>, a: &Lists, t: &Lists, s: &Lists) -> Lists {
-    let (Lists::Wires(a), Lists::Wires(t), Lists::Wires(s)) = (a, t, s);
-    Lists::Wires(choices(f, a, t, s))
+    match (a, t, s) {
+        (Lists::Wires(a), Lists::Wires(t), Lists::Wires(s)) => Lists::Wires(choices(f, a, t, s)),
+        (Lists::CableTypes(a), Lists::CableTypes(t), Lists::CableTypes(s)) => Lists::CableTypes(choices(f, a, t, s)),
+        (Lists::WireTypes(a), Lists::WireTypes(t), Lists::WireTypes(s)) => Lists::WireTypes(choices(f, a, t, s)),
+        (Lists::Fuses(a), Lists::Fuses(t), Lists::Fuses(s)) => Lists::Fuses(choices(f, a, t, s)),
+        (Lists::Cables(a), Lists::Cables(t), Lists::Cables(s)) => Lists::Cables(choices(f, a, t, s)),
+        _ => f.value("lists", "list", a, t, s, Shown::shown),
+    }
 }
 
 fn choices<C: Word + PartialEq>(f: &mut Fields<'_, '_, '_>, a: &Choices<C>, t: &Choices<C>, s: &Choices<C>) -> Choices<C> {
@@ -85,6 +92,19 @@ impl<C: Word> Shown for Vec<SortLine<C>> {
 impl<C: Word> Shown for GroupLine<C> {
     fn shown(&self, _: &[&Document]) -> String {
         if self.new_sheet { format!("{}, a new sheet for each", words(self.field)) } else { words(self.field) }
+    }
+}
+
+impl Shown for Lists {
+    fn shown(&self, _: &[&Document]) -> String {
+        match self {
+            Lists::Wires(_) => "wires",
+            Lists::CableTypes(_) => "cable types",
+            Lists::WireTypes(_) => "wire types",
+            Lists::Fuses(_) => "fuses",
+            Lists::Cables(_) => "cables",
+        }
+        .into()
     }
 }
 

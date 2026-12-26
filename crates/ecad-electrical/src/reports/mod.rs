@@ -41,6 +41,7 @@ use crate::reports::bom::Qty;
 
 pub mod accessories;
 pub mod bom;
+pub mod cable_list;
 pub mod cable_types;
 pub mod commands;
 pub mod cuts;
@@ -505,6 +506,13 @@ pub struct CableRow {
     /// Its shield word, its own or its cable type's (`none` shown as absent).
     pub shield: Option<String>,
     pub user: UserValues,
+}
+
+impl CableRow {
+    /// Whether no core of it ends at a device: it shows the ends it was planned with.
+    pub(crate) fn is_planned(&self) -> bool {
+        self.from_location.is_none() && self.to_location.is_none() && self.from_devices.is_empty() && self.to_devices.is_empty()
+    }
 }
 
 impl CableRow {
@@ -1082,6 +1090,9 @@ pub struct Cell {
     pub said: Option<Sentence>,
 }
 
+/// What stands for the type of a wire or a cable that has none.
+pub(crate) const NO_TYPE: &str = "(no type)";
+
 impl Cell {
     pub(crate) fn ok(t: impl Into<String>) -> Cell {
         Cell { text: t.into(), flag: None, said: None }
@@ -1196,6 +1207,10 @@ pub trait ReportColumn: Copy {
     /// The unit its cells are numbers of in a spreadsheet, empty for a count; `None` when they are text.
     fn unit(self) -> Option<&'static str> {
         self.number().then_some("")
+    }
+    /// Whether a list sorts its cells as numbers.
+    fn sorts_as_number(self) -> bool {
+        self.unit().is_some()
     }
 }
 

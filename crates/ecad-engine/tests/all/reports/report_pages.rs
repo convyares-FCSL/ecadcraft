@@ -22,7 +22,7 @@ fn a_page_and_its_report_are_one_step() {
     let p = page(&mut h, json!({"new_report": {"filter": [{"test": {"contains": "K1"}}]}}));
     let d = h.doc();
     let r = &d.reports()[&d.pages()[&p].kind.report().unwrap()];
-    let Lists::Wires(c) = &r.lists;
+    let Lists::Wires(c) = &r.lists else { panic!("a list of wires") };
     assert!(c.filter[0].field.is_none(), "a line with no field is of any column");
     assert_eq!(d.pages()[&p].title.as_str(), "Wire list", "no other page has that title");
     h.run("undo", json!({})).unwrap();

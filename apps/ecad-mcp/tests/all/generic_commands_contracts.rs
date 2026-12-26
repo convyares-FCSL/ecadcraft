@@ -347,6 +347,7 @@ const PLC_AND_STRIPS: &[(&str, Params)] = &[
         json!({"slot": f.slot})
     }),
     ("plcslot", |_, f| json!({"slot": f.slot, "slot_number": 5})),
+    ("plcflip", |_, f| json!({"slot": f.slot})),
     ("plcterminals", |_, f| json!({"slot": f.slot, "rows": "X1.1"})),
     ("stripnew", |_, _| json!({"offer": "4"})),
     ("stripposition", |_, f| json!({"strip": f.strip, "edit": "insert", "at": "1"})),

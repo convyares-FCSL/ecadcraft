@@ -49,7 +49,7 @@ fn cell(cols: &[String], rows: &[TRow], key: &str, col: &str) -> String {
 fn the_cable_type_list_counts_the_demo_cable_by_its_type() {
     let (_tmp, mut h, _) = demo("lists-types");
     run(&mut h, "cableedit", json!({"cable": "-W01", "set": {"length": 12}})).unwrap();
-    let rows = ecad_electrical::reports::cable_types::rows(&doc(&mut h));
+    let rows = ecad_electrical::reports::cable_types::rows(&doc(&mut h), doc(&mut h).cables().keys().copied());
     let typed = rows.iter().find(|r| r.cable_type.is_some()).expect("-W01's type has a row");
     assert_eq!(typed.cables, 1);
     assert!(typed.length > 11.0 && typed.without_length == 0, "its typed length is summed: {typed:?}");
@@ -59,14 +59,14 @@ fn the_cable_type_list_counts_the_demo_cable_by_its_type() {
 fn the_cable_type_page_names_each_type_and_counts_a_cable_with_no_length() {
     let (_tmp, mut h, _) = demo("lists-type-names");
     run(&mut h, "setstyle", json!({"catalogue": "cable", "name": "H07RN-F 4G1.5", "fields": {"description": "Rubber flex, 4 core"}})).unwrap();
-    let p = page(&mut h, json!({"generated": "cable-types"}));
-    let (cols, rows) = laid(&mut h, p, GenKind::CableTypes);
+    let p = page(&mut h, json!({"report": "Cable types"}));
+    let (cols, rows) = laid(&mut h, p, GenKind::Report);
     // The type by its name and description, never its stored id.
     assert_eq!(cell(&cols, &rows, "H07RN-F 4G1.5", "Description"), "Rubber flex, 4 core");
     // -W01 has no typed length: it is counted as without one, never summed as 0.
     assert_eq!(cell(&cols, &rows, "H07RN-F 4G1.5", "Used length (m)"), "1 without length");
     run(&mut h, "cableedit", json!({"cable": "-W01", "set": {"length": 12}})).unwrap();
-    let (cols, rows) = laid(&mut h, p, GenKind::CableTypes);
+    let (cols, rows) = laid(&mut h, p, GenKind::Report);
     assert_eq!(cell(&cols, &rows, "H07RN-F 4G1.5", "Used length (m)"), "12");
 }
 
@@ -134,10 +134,36 @@ fn the_fuse_page_describes_each_output_in_a_description_column() {
     page(&mut h, json!({"title": "Fuses drawn"}));
     let bank = DeviceId(id(&run(&mut h, "place", json!({"symbol": "fusebank4", "at": [100, 200], "tag": "F20"})).unwrap(), "device"));
     run(&mut h, "setprop", json!({"device": bank.hex(), "key": "serves.1", "value": "PLC supply"})).unwrap();
-    let p = page(&mut h, json!({"generated": "fuses"}));
-    let (cols, rows) = laid(&mut h, p, GenKind::Fuses);
+    let p = page(&mut h, json!({"report": "Fuses"}));
+    let (cols, rows) = laid(&mut h, p, GenKind::Report);
     // A drawing pack's fuse list calls what an output supplies its description.
     assert_eq!(cell(&cols, &rows, "-F20:1", "Description"), "PLC supply");
+}
+
+/// In a place, the fuses of the devices there and under it; the first column numbers the rows as listed, whatever their order,
+/// and the export has the page's rows.
+#[test]
+fn the_fuses_of_a_place_are_numbered_in_the_order_listed() {
+    let (_tmp, mut h, _) = demo("lists-fuse-place");
+    page(&mut h, json!({"title": "Fuses placed"}));
+    for (x, tag, at) in [(100, "F31", "+CP1"), (150, "F32", "+CP1"), (200, "F33", "+FIELD")] {
+        run(&mut h, "place", json!({"symbol": "fuse", "at": [x, 200], "tag": tag})).unwrap();
+        run(&mut h, "setlocation", json!({"device": format!("-{tag}"), "value": at})).unwrap();
+        run(&mut h, "setprop", json!({"device": format!("-{tag}"), "key": "serves", "value": format!("Load {tag}")})).unwrap();
+    }
+    let columns = json!([{"field": "item"}, {"field": "fuse"}, {"field": "description"}]);
+    let sort = json!([{"field": "description", "descending": true}]);
+    let filter = json!([{"field": "description", "test": {"contains": "Load"}}]);
+    let new = json!({"copy": "Fuses", "where": {"location": "+CP1"}, "columns": columns, "sort": sort, "filter": filter});
+    let p = page(&mut h, json!({"new_report": new}));
+    let (cols, rows) = laid(&mut h, p, GenKind::Report);
+    assert_eq!(cols, ["Item", "Fuse", "Description"]);
+    let cells: Vec<Vec<String>> = rows.into_iter().map(|r| r.cells).collect();
+    assert_eq!(cells, [["1", "-F32", "Load F32"], ["2", "-F31", "Load F31"]]);
+    let d = doc(&mut h);
+    let o = ecad_electrical::reports::kept::ReportModels::build_with(&d, &ecad_engine::styles::draw::LOOK);
+    let (_, exported) = ecad_electrical::releases::release::page_table(&d, p, &o).unwrap();
+    assert_eq!(exported.rows.iter().map(|r| r.iter().map(|c| c.text.clone()).collect::<Vec<_>>()).collect::<Vec<_>>(), cells);
 }
 
 /// The fuse page's Type column is what the fuse insert is (its part line's description); the rating has a column
@@ -151,8 +177,8 @@ fn the_fuse_page_types_a_fuse_by_its_part_description_and_rates_it_apart() {
     run(&mut h, "partset", json!({"device": "-F23", "description": "Glass fuse link", "manufacturer": "Links"})).unwrap();
     let rating = ecad_electrical::reports::fuses::rows(&doc(&mut h)).into_iter().find(|r| r.device == fuse).expect("-F23").rating;
     assert!(!rating.is_empty(), "the fuse has a rating to tell apart from its type");
-    let p = page(&mut h, json!({"generated": "fuses"}));
-    let (cols, rows) = laid(&mut h, p, GenKind::Fuses);
+    let p = page(&mut h, json!({"report": "Fuses"}));
+    let (cols, rows) = laid(&mut h, p, GenKind::Report);
     let ty = cell(&cols, &rows, "-F23", "Device type");
     assert_eq!(ty, "Glass fuse link", "Type reads the part line's description");
     assert_eq!(cell(&cols, &rows, "-F23", "Manufacturer"), "Links");
@@ -185,8 +211,8 @@ fn a_bank_output_takes_its_insert_s_type_and_part_and_the_location_shows_its_des
     run(&mut h, "setlocation", json!({"device": bank.hex(), "value": "+CP9"})).unwrap();
     run(&mut h, "setprop", json!({"device": bank.hex(), "key": "mark.2", "value": "F02"})).unwrap();
     assert!(run(&mut h, "setprop", json!({"device": bank.hex(), "key": "mark.9", "value": "F09"})).is_err(), "an output the bank lacks");
-    let p = page(&mut h, json!({"generated": "fuses"}));
-    let (cols, rows) = laid(&mut h, p, GenKind::Fuses);
+    let p = page(&mut h, json!({"report": "Fuses"}));
+    let (cols, rows) = laid(&mut h, p, GenKind::Report);
     assert_eq!(cell(&cols, &rows, "-F20 F02", "Device type"), "5 A cartridge fuse", "an output with its own designation is named by it");
     assert_eq!(cell(&cols, &rows, "-F20:1", "Device type"), "5 A cartridge fuse");
     assert_eq!(cell(&cols, &rows, "-F20:1", "Manufacturer Part No"), "INS-5");
@@ -275,7 +301,7 @@ fn a_cover_keeps_what_is_drawn_on_it_and_a_report_page_refuses_it() {
     let cover = page(&mut h, json!({"generated": "cover"}));
     run(&mut h, "line", json!({"points": [[50, 100], [80, 100]]})).unwrap();
     assert!(doc(&mut h).items_on(cover).count() > 0, "the line drawn on the cover is kept");
-    page(&mut h, json!({"generated": "fuses"}));
+    page(&mut h, json!({"report": "Fuses"}));
     assert!(run(&mut h, "line", json!({"points": [[50, 100], [80, 100]]})).is_err(), "a report page is generated");
 }
 
@@ -292,7 +318,7 @@ fn a_cable_type_names_its_supplier_for_the_lists() {
     let d = doc(&mut h);
     let w01 = d.cables_tagged("-W01")[0];
     assert_eq!(ecad_electrical::cables::supplier_of(&d, w01), ("Cable Shop".into(), "CS-4G15".into()));
-    let rows = ecad_electrical::reports::cable_types::rows(&d);
+    let rows = ecad_electrical::reports::cable_types::rows(&d, d.cables().keys().copied());
     assert!(rows.iter().any(|r| r.supplier == "Cable Shop" && r.supplier_part == "CS-4G15"), "{rows:?}");
     run(&mut h, "cableedit", json!({"cable": "-W01", "set": {"supplier": "Local Wholesale"}})).unwrap();
     assert_eq!(ecad_electrical::cables::supplier_of(&doc(&mut h), w01).0, "Local Wholesale");
@@ -332,8 +358,8 @@ fn the_contents_continue_on_a_second_sheet_when_the_book_outgrows_one() {
 fn the_cable_list_names_the_type_the_part_and_the_planned_ends_of_an_undrawn_cable() {
     let (_tmp, mut h, _) = demo("lists-cable-list");
     run(&mut h, "cablenew", json!({"tag": "-W40", "cores": "4G", "cable_type": "YSLY-JZ 7G1.5", "manufacturer": "Maker", "manufacturer_part_no": "REF-9", "description": "Control cable", "from": {"location": "+CAB1"}, "to": {"location": "+FIELD"}})).unwrap();
-    let p = page(&mut h, json!({"generated": "cables"}));
-    let (cols, rows) = laid(&mut h, p, GenKind::Cables);
+    let p = page(&mut h, json!({"report": "Cable schedule"}));
+    let (cols, rows) = laid(&mut h, p, GenKind::Report);
     assert_eq!(cell(&cols, &rows, "-W40", "Cable type"), "YSLY-JZ 7G1.5", "the cable type is the Cable type");
     assert_eq!(cell(&cols, &rows, "-W40", "Description"), "Control cable");
     assert_eq!(cell(&cols, &rows, "-W40", "Manufacturer"), "Maker");

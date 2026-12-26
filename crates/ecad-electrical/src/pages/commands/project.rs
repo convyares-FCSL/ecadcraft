@@ -82,8 +82,6 @@ pub enum ProjectPageKind {
     BomLocation,
     /// A terminal plan.
     TerminalBlocks,
-    /// The cable schedule.
-    Cables,
     /// The PLC nodes.
     #[serde(rename = "plcnodes")]
     PlcNodes,
@@ -95,16 +93,8 @@ pub enum ProjectPageKind {
     IoTest,
     /// The network page.
     Network,
-    /// The cable types used.
-    #[serde(rename = "cable-types")]
-    CableTypes,
-    /// The fuse list.
-    Fuses,
     /// A report: `report` names it.
     Report,
-    /// The wire types used.
-    #[serde(rename = "wire-types")]
-    WireTypes,
     /// An enclosure's panel layout page (`newpage {location}` makes it).
     #[serde(rename = "panel")]
     PanelLayout,
@@ -124,15 +114,11 @@ impl ProjectPageKind {
                 GenKind::Revisions => ProjectPageKind::Revisions,
                 GenKind::BomLocation => ProjectPageKind::BomLocation,
                 GenKind::TerminalBlocks => ProjectPageKind::TerminalBlocks,
-                GenKind::Cables => ProjectPageKind::Cables,
                 GenKind::PlcNodes => ProjectPageKind::PlcNodes,
                 GenKind::IoList => ProjectPageKind::IoList,
                 GenKind::IoTest => ProjectPageKind::IoTest,
                 GenKind::Network => ProjectPageKind::Network,
-                GenKind::CableTypes => ProjectPageKind::CableTypes,
-                GenKind::Fuses => ProjectPageKind::Fuses,
                 GenKind::Report => ProjectPageKind::Report,
-                GenKind::WireTypes => ProjectPageKind::WireTypes,
             },
         }
     }

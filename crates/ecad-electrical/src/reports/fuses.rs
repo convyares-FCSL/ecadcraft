@@ -1,4 +1,4 @@
-//! The fuse list (`fuses` page): every fuse of the project, a fuse bank's outputs one by one, with what each
+//! The fuse list ([`ecad_model::objects::report::FUSES`]): every fuse of the project, a fuse bank's outputs one by one, with what each
 //! supplies.
 //!
 //! # Semantics
@@ -15,8 +15,15 @@
 //!   `-FB01:1`.
 //! - Rows are in tag order, a bank's outputs in output order.
 
+use std::borrow::Cow;
+
 use ecad_model::objects::devices::protection::{FuseBank, Protection, Serves};
-use ecad_model::{DeviceId, DeviceType, Document, ObjectRef, Op};
+use ecad_model::objects::fields::FieldId;
+use ecad_model::objects::report::FuseColumn;
+use ecad_model::{DeviceId, DeviceType, Document, ObjectRef, Op, Word};
+
+use super::kept::{Judge, ListRows, Read, RowsOf};
+use super::{Cell, ReportColumn};
 
 use crate::circuits::load_tree::{LoadTree, SourceKey};
 use crate::error::CmdError;
@@ -50,6 +57,7 @@ pub struct FuseRow {
     /// Who it is ordered from, and its number there (the supplier part number).
     pub supplier: String,
     pub supplier_part: String,
+    /// The code of its location (`+CP1`).
     pub location: String,
 }
 
@@ -79,7 +87,7 @@ pub fn rows_with(doc: &Document, tree: Option<&LoadTree>) -> Vec<FuseRow> {
             d.main.as_ref().and_then(|m| m.description.as_ref()).map_or_else(|| crate::devices::tags::description(doc, c), ToString::to_string);
         let supplier = d.supplier().unwrap_or_default().to_string();
         let supplier_part = d.get(ecad_model::objects::devices::SUPPLIER_PART_NO_KEY).unwrap_or_default().to_string();
-        let location = crate::locations::resolve(doc, c).value.map(|code| with_description(doc, code)).unwrap_or_default();
+        let location = crate::locations::resolve(doc, c).value.unwrap_or_default();
         let inserts = crate::reports::bom::lines(&crate::reports::accessories::as_keys(&d.accessories)).0;
         let mut fed = |output: Option<String>| -> String {
             let t = match tree {
@@ -142,11 +150,11 @@ pub fn rows_with(doc: &Document, tree: Option<&LoadTree>) -> Vec<FuseRow> {
 }
 
 /// A location code with its entry's description after ` - ` (`+CP1 - Control panel`); the code alone when it has none.
-fn with_description(doc: &Document, code: String) -> String {
+fn with_description(doc: &Document, code: &str) -> String {
     use crate::locations::designations::{Aspect, find};
-    match find(doc, Aspect::Location, &code).and_then(|e| crate::language::description(doc, Aspect::Location, &e.key)) {
+    match find(doc, Aspect::Location, code).and_then(|e| crate::language::description(doc, Aspect::Location, &e.key)) {
         Some(d) => format!("{code} - {}", d.trim()),
-        None => code,
+        None => code.to_string(),
     }
 }
 
@@ -273,4 +281,91 @@ fn mark_record(doc: &Document, c: DeviceId, key: &str, typed: Option<&str>) -> R
     let mut after = d.clone();
     after.device_type = DeviceType::Protection(Protection::FuseBank(bank));
     Ok(Some(Op::ModifyDevice { id: c, before: d.clone(), after }))
+}
+
+impl ReportColumn for FuseColumn {
+    fn header(self) -> &'static str {
+        match self {
+            FuseColumn::Item => "Item",
+            FuseColumn::Fuse => "Fuse",
+            FuseColumn::Description => FieldId::DeviceDescription.label(),
+            FuseColumn::DeviceType => "Device type",
+            FuseColumn::Rating => "Rating",
+            FuseColumn::Manufacturer => FieldId::PartMaker.label(),
+            FuseColumn::ManufacturerPartNo => FieldId::ManufacturerPartNo.label(),
+            FuseColumn::Supplier => FieldId::PartSupplier.label(),
+            FuseColumn::SupplierPartNo => FieldId::PartOrderCode.label(),
+            FuseColumn::Location => "Location",
+        }
+    }
+    fn field(self) -> Option<FieldId> {
+        match self {
+            FuseColumn::Description => Some(FieldId::DeviceDescription),
+            FuseColumn::Manufacturer => Some(FieldId::PartMaker),
+            FuseColumn::ManufacturerPartNo => Some(FieldId::ManufacturerPartNo),
+            FuseColumn::Supplier => Some(FieldId::PartSupplier),
+            FuseColumn::SupplierPartNo => Some(FieldId::PartOrderCode),
+            FuseColumn::Item | FuseColumn::Fuse | FuseColumn::DeviceType | FuseColumn::Rating | FuseColumn::Location => None,
+        }
+    }
+    fn key(self) -> Cow<'static, str> {
+        Cow::Borrowed(self.word())
+    }
+    fn number(self) -> bool {
+        self == FuseColumn::Item
+    }
+}
+
+impl ListRows for FuseColumn {
+    type Row<'a> = FuseRow;
+    const COUNT: [&'static str; 2] = ["{n} fuses", "{n} of {total} fuses"];
+    const NONE: [&'static str; 2] = ["No fuses yet.", "No fuses to list."];
+
+    fn rows<'a>(x: &Read<'a>, judge: &mut Judge<'a>) -> (Vec<FuseRow>, usize) {
+        let mut all = rows(x.doc);
+        let total = all.len();
+        all.retain(|r| judge.location_once(&r.location));
+        (all, total)
+    }
+
+    fn is_item(self) -> bool {
+        self == FuseColumn::Item
+    }
+
+    fn cell(self, x: &Read<'_>, r: &FuseRow) -> Cell {
+        Cell::ok(match self {
+            FuseColumn::Item => String::new(),
+            FuseColumn::Fuse => r.fuse.clone(),
+            FuseColumn::Description => r.supplies.clone(),
+            FuseColumn::DeviceType => r.kind.clone(),
+            FuseColumn::Rating => r.rating.clone(),
+            FuseColumn::Manufacturer => r.manufacturer.clone(),
+            FuseColumn::ManufacturerPartNo => r.manufacturer_part_no.clone(),
+            FuseColumn::Supplier => r.supplier.clone(),
+            FuseColumn::SupplierPartNo => r.supplier_part.clone(),
+            FuseColumn::Location => with_description(x.doc, crate::defaults::bom::place(x.level, &r.location)),
+        })
+    }
+
+    fn rows_of(_: Vec<Self>, _: Vec<FuseRow>) -> RowsOf {
+        RowsOf::Fuses
+    }
+
+    fn width(self) -> Option<f64> {
+        match self {
+            FuseColumn::Item => Some(15.0),
+            FuseColumn::Fuse => Some(30.0),
+            FuseColumn::Description => None,
+            FuseColumn::DeviceType => Some(70.0),
+            FuseColumn::Rating => Some(25.0),
+            FuseColumn::Manufacturer | FuseColumn::Supplier | FuseColumn::SupplierPartNo => Some(45.0),
+            FuseColumn::ManufacturerPartNo => Some(60.0),
+            FuseColumn::Location => Some(55.0),
+        }
+    }
+
+    /// Each fuse keeps to its one line, a long text drawn narrower.
+    fn wraps(self) -> bool {
+        false
+    }
 }

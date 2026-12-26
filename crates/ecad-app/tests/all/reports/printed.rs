@@ -141,13 +141,13 @@ fn the_bom_page_ends_with_what_has_no_part() {
 #[test]
 fn a_cable_list_is_ruled_and_each_sheet_says_which_it_is() {
     let (_tmp, mut h, _) = demo("cables-ruled");
-    run(&mut h, "newpage", json!({"generated": "cables"}));
+    run(&mut h, "newpage", json!({"report": "Cable schedule"}));
     let sheets = |h: &mut H| {
         let d = doc(h);
         let o = reports(&d);
-        let page = page_of(&d, GenKind::Cables);
+        let page = page_of(&d, GenKind::Report);
         let n = sheets_of(&d, page, Some(&o));
-        let laid = Laid::of(&d, page, GenKind::Cables, Some(&o));
+        let laid = Laid::of(&d, page, GenKind::Report, Some(&o));
         assert_eq!(laid.sheets.len(), n, "the sheets counted are the sheets drawn");
         assert!(laid.rows.iter().all(|r| r.marks.ruled) && laid.rows[0].marks.header);
         let texts: Vec<String> = ecad_engine::pages::generated::parts_of(&d, page, Some(&o))
