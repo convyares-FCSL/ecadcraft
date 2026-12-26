@@ -65,14 +65,14 @@ impl Shown for crate::naming::tag::TagSlot {
 }
 
 impl Shown for crate::document::book::Place<LocationId> {
-    fn shown(&self, _: &[&Document]) -> String {
-        super::conflicts::place_text(self, LocationId::short)
+    fn shown(&self, docs: &[&Document]) -> String {
+        super::conflicts::place_text(self, |l| super::conflicts::location_text(docs, l))
     }
 }
 
 impl Shown for crate::document::book::Place<FunctionId> {
-    fn shown(&self, _: &[&Document]) -> String {
-        super::conflicts::place_text(self, FunctionId::short)
+    fn shown(&self, docs: &[&Document]) -> String {
+        super::conflicts::place_text(self, |f| super::conflicts::function_text(docs, f))
     }
 }
 
@@ -249,9 +249,9 @@ pub(crate) fn quoted_name<T: std::fmt::Display>(v: &T, _: &[&Document]) -> Strin
     format!("\"{v}\"")
 }
 
-/// A page's folder: its short id, or `(top level)`.
-pub(crate) fn page_folder(v: &Option<FolderId>, _: &[&Document]) -> String {
-    v.map_or_else(|| "(top level)".to_string(), FolderId::short)
+/// A page's folder: its name, or `(top level)`.
+pub(crate) fn page_folder(v: &Option<FolderId>, docs: &[&Document]) -> String {
+    v.map_or_else(|| "(top level)".to_string(), |f| name_of(docs, Obj::Folder(f)))
 }
 
 /// A folder's parent: its name, or `the top level`.
@@ -264,14 +264,14 @@ pub(crate) fn page_sheet(v: &Option<crate::SheetSpec>, _: &[&Document]) -> Strin
     v.map_or_else(|| "(project's)".to_string(), |s| s.text())
 }
 
-/// A page's location: its short id, or `(project's)`.
-pub(crate) fn page_location(v: &Option<LocationId>, _: &[&Document]) -> String {
-    v.map_or_else(|| "(project's)".to_string(), LocationId::short)
+/// A page's location: its full designation, or `(project's)`.
+pub(crate) fn page_location(v: &Option<LocationId>, docs: &[&Document]) -> String {
+    v.map_or_else(|| "(project's)".to_string(), |x| super::conflicts::location_text(docs, x))
 }
 
-/// A page's function: its short id, or `(project's)`.
-pub(crate) fn page_function(v: &Option<FunctionId>, _: &[&Document]) -> String {
-    v.map_or_else(|| "(project's)".to_string(), FunctionId::short)
+/// A page's function: its full designation, or `(project's)`.
+pub(crate) fn page_function(v: &Option<FunctionId>, docs: &[&Document]) -> String {
+    v.map_or_else(|| "(project's)".to_string(), |x| super::conflicts::function_text(docs, x))
 }
 
 /// A wire's length with its unit (`"12.5 m"`), else `(none)`.

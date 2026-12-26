@@ -521,8 +521,8 @@ What a small team does with a finished drawing.
 
 | # | What you get | Today | From |
 | --- | --- | --- | --- |
-| REP-1 | Compare two revisions, as a list and marked on the pages | Greyed | Owner |
-| REP-2 | Clouds that name their revision, and clouds round everything changed since the last release | Partly: drawn by hand | Owner |
+| REP-1 W | Compare two revisions, as a list and marked on the pages | Built | Owner |
+| REP-2 W | Clouds that name their revision, and clouds round everything changed since the last release | Built | Owner |
 | REP-3 W | Drawn, checked and approved, each with a name and a date, filled in when you release and printed in the title block. Nothing is blocked | Built | Owner |
 | REP-4 | Print from the app, with paper size, scale and grey, quick enough for the whole book | Greyed; print the PDF | Design |
 | REP-6 | Output sets (workshop, customer, site), each keeping its pages and settings | Greyed | Design |
@@ -534,9 +534,11 @@ What a small team does with a finished drawing.
 | REP-18 | DXF: symbols exploded on request, tags as attributes, no doubled card edges | Blocks only | Design |
 | REP-24 ✓ | The wire list and its CSV leave the wire number of a cable core empty while the project numbers no cores | Built | Use |
 | REP-23 ✓ | Manufacturer on the fuse list, function and pack size in the BOM's CSV, plain headings in the release's terminal plan CSV | Built | Review |
-| REP-25 | An item's location and function as fields in Properties, beside its part | Typed as `bomitem` only | Use |
+| REP-25 W | An item's location and function as fields in Properties, beside its part | Built | Use |
 | REP-26 ✓ | A function or location that only an item uses is counted in its list, cannot be deleted, and moves with Merge | Built | Use |
 | REP-28 W | A book of any size prints in one go, as one PDF; the project can set how many sheets a file holds | Built | Found building REP-8 |
+| REP-29 W | The Rev box shows its star with the first change after an issue, also when that change is a move | Built | Found building REP-1 |
+| FIL-43 | A merge of branches keeps a device's part and accessories, and a cable's part and length, when both branches changed that device or cable | Lost: one branch sets a description, the other a supplier, and after the merge the device has no part. The merge gives these fields no value of its own (`#[merge(skip)]` in `device.rs` and `cable.rs`) | Found building REP-1 |
 
 ## Release 0.2.14: the window, settings and first impression
 

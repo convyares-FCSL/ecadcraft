@@ -40,7 +40,7 @@ pub(crate) const DRAWER_HEADER: f32 = 36.0;
 pub(crate) const DRAWER_BODY_LIBRARY: f32 = 300.0;
 /// Compare revisions: its header row over the canvas and its list of changes under it.
 pub const COMPARE_HEADER: f32 = 44.0;
-pub const COMPARE_LIST: f32 = 172.0;
+pub const COMPARE_LIST: f32 = 260.0;
 /// The window height from which the ribbon shows two rows.
 pub const TWO_ROW_MIN_H: f32 = 1080.0;
 
@@ -409,12 +409,14 @@ pub fn layout_with(window: Rect, state: &ShellState, bar_w: f32) -> Slots {
     };
     let mut view = Rect::from_min_max(pos2(x, view_top), pos2(view_right.max(x), drawer_top));
     let compare = (draw && state.compare).then(|| {
-        // Compare's header sits under the floating ribbon and left of Properties' tabs, its list over the
-        // bottom bar.
+        // Compare's header sits under the floating ribbon, between the left column's cards and Properties' tabs, its list
+        // over the bottom bar.
         let top = view.top().max(y);
         let right_end = if own_right { view.right() } else { view.right().min(rail.left() - inset) }.max(view.left());
-        let head = Rect::from_min_max(pos2(view.left(), top), pos2(right_end, (top + COMPARE_HEADER).min(view.bottom())));
-        let list = Rect::from_min_max(pos2(view.left(), (bottom - COMPARE_LIST).max(head.bottom())), pos2(right_end, bottom));
+        let in_left = card_heads.iter().filter(|r| r.is_positive() && r.left() < view.left() + 2.0 * inset);
+        let left_end = in_left.map(|r| r.right() + inset).fold(view.left(), f32::max).min(right_end);
+        let head = Rect::from_min_max(pos2(left_end, top), pos2(right_end, (top + COMPARE_HEADER).min(view.bottom())));
+        let list = Rect::from_min_max(pos2(left_end, (bottom - COMPARE_LIST).max(head.bottom())), pos2(right_end, bottom));
         view = Rect::from_min_max(pos2(view.left(), head.bottom()), pos2(view.right(), list.top()));
         (head, list)
     });

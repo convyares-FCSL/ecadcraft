@@ -103,6 +103,8 @@ pub struct FrameInput {
     pub watermark: Option<String>,
     /// The day it is printed, in the words of its foot ([`FrameInput::as_of`]).
     pub printed: Option<String>,
+    /// The triangles of the revision clouds it shows ([`FrameInput::as_of`]).
+    pub clouds: Vec<crate::releases::clouds::Triangle>,
     /// The frame's text styles, from the look.
     pub text: FrameText,
     /// The page's frame style (line weights, colour, grid labels).
@@ -180,6 +182,7 @@ impl FrameInput {
             pending: false,
             watermark: None,
             printed: None,
+            clouds: Vec::new(),
             text,
             draw,
             block,
@@ -206,10 +209,11 @@ fn captioned(mut block: FrameBlock, lang: Language) -> FrameBlock {
 }
 
 impl FrameInput {
-    /// This input as of `when`: the Rev box marked as the project's `revisions.pending` says, the watermark while the
-    /// drawing is not what its newest issued revision holds, and the day when the project prints it.
-    pub fn as_of(mut self, doc: &Document, when: AsOf) -> FrameInput {
+    /// This input, `page`'s, as of `when`: the Rev box marked as the project's `revisions.pending` says, the watermark while
+    /// the drawing is not what its newest issued revision holds, the day when the project prints it, and the clouds shown.
+    pub fn as_of(mut self, doc: &Document, page: PageId, when: AsOf) -> FrameInput {
         self.pending = when.pending;
+        self.clouds = crate::releases::clouds::triangles(doc, page, when.pending, self.text.value.mm);
         self.rev = crate::releases::revisions::rev_box(doc, when.pending);
         let released = !when.pending && doc.project().revisions.iter().any(|r| r.issued);
         self.watermark = if released { None } else { print::draft_text(doc) };
@@ -251,9 +255,11 @@ pub fn touched_by(effect: &ecad_model::document::effect::Effect<'_>, page: PageI
         // The frame style choice, and any frame or text style record (the frame's
         // look and its texts' styles).
         Effect::Prop { object: ObjectRef::Project | ObjectRef::Standard, key, .. } if key.raw == ecad_model::document::sheet::FRAME_STYLE_KEY => true,
-        // The watermark, the print date and how dates read.
+        // The watermark, the print date, how dates read and which clouds are shown.
         Effect::Prop { object: ObjectRef::Project | ObjectRef::Standard, key, .. }
-            if [&print::DRAFT, &print::DRAFT_TEXT, &print::PRINT_DATE, &print::DATE_FORMAT].iter().any(|e| e.key == key.raw) =>
+            if [&print::DRAFT, &print::DRAFT_TEXT, &print::PRINT_DATE, &print::DATE_FORMAT, &print::CURRENT_CLOUDS]
+                .iter()
+                .any(|e| e.key == key.raw) =>
         {
             true
         }

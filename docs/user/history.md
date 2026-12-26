@@ -18,7 +18,7 @@ start drawing. The bottom bar's revision pill opens it too.
 From the top down the panel shows:
 
 - **The pending revision**: `Rev B* pending`, which revision it follows, what the checks found, a
-  **Release B…** button (see [releases.md](releases.md)) and **Compare** (not available yet).
+  **Release B…** button (see [releases.md](releases.md)) and **Compare** (see [releases.md](releases.md)).
 - **Branches**: the branch shown first ("you are here"), the other open branches with how many
   steps ahead they are and **Merge**, and **New branch**. Tick **Show merged and archived** to list
   those too, greyed.
@@ -161,6 +161,6 @@ keeps the branch open), `merge {"from":"main"}` on a branch (update from main), 
   count the new Checks rows: look at the Checks tab after the merge.
 - A redo of a merge whose undo was saved in an earlier session merges again but leaves the branch
   open; close it from History.
-- **Compare** (revisions and checkpoints) and the Changes filters other than **All** are not available
-  yet.
+- **Compare** takes issued revisions, not checkpoints, and the Changes filters other than **All** are not
+  available yet.
 - Times are shown in local time; the file keeps UTC.

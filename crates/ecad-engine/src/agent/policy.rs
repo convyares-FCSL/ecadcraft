@@ -59,6 +59,8 @@ pub(crate) const READ_COMMANDS: &[&str] = &[
     // An issued revision opened read-only is a session view; nothing is recorded.
     "openrevision",
     "closerevision",
+    "comparerevisions",
+    "closecompare",
     // The History graph, steps, a point's details, the branch list, and a point
     // shown read-only, read the project or open a session view; nothing is recorded.
     "history",

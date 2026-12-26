@@ -191,8 +191,7 @@ pub fn plan(inp: &Inputs<'_>, choices: &BTreeMap<String, Choice>) -> Plan {
     let one = one_place::of(inp);
     let real = inp.target;
     let inp = &Inputs { target: one.target.as_ref().unwrap_or(inp.target), source: one.source.as_ref().unwrap_or(inp.source), ..*inp };
-    let mut ctx =
-        Ctx { inp, choices, conflicts: Vec::new(), seen: BTreeSet::new(), problems: one.problems, unavailable: BTreeMap::new(), provisional: 0 };
+    let mut ctx = Ctx { problems: one.problems, ..Ctx::new(inp, choices) };
     let mut m = inp.target.clone();
     merge_objects(&mut ctx, &mut m, &objects);
     let kept_devices = keep_devices(&mut ctx, &mut m);

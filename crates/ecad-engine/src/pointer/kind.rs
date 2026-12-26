@@ -293,6 +293,12 @@ pub fn classify(p: &Project, uid: u64, cursor: Vec2, aperture: f64, picked: Opti
                     t.name = w.map_or_else(|| "wire line".into(), |w| ecad_electrical::wires::words::wire_called(doc, w));
                     t.handles = crate::checks::handles_of(p, page, ecad_electrical::checks::Object::Route(r));
                 }
+                // A revision cloud is moved, copied and deleted as any drawn outline.
+                Subject::Aid(a) if doc.aids().get(&a).is_some_and(|x| x.as_cloud().is_some()) => {
+                    t.kind = ObjectKind::Mixed;
+                    t.name = "revision cloud".into();
+                    t.handles = vec![h];
+                }
                 // A drawing aid (a continuation arrow, a location box) is its own
                 // kind; its handles are its own.
                 Subject::Aid(a) => {

@@ -247,6 +247,10 @@ pub enum RevisionRun {
     OpenFolder,
     /// Go to Release's Revisions tab.
     Tab,
+    /// List and mark what changed since the picked revision, or since the last one issued.
+    Compare,
+    /// Draw revision clouds round what changed since the last one issued.
+    Clouds,
 }
 
 /// What a Library ribbon button does.
@@ -473,7 +477,6 @@ pub const WHY_SOLIDCRAFT: &str = "The SolidCraft link's update and compare come 
 pub const WHY_RAILS: &str = "Rails and trunking as devices come later.";
 pub const WHY_STRUCTURE: &str = "The structure tree comes later.";
 pub const WHY_NETWORK: &str = "Networks, their connections and addresses come with the network step of this release.";
-pub const WHY_COMPARE: &str = "Comparing two revisions comes later.";
 pub const WHY_LIBRARY: &str = "Library tools on the ribbon come later; the Library's own panel has them.";
 
 const SPLIT: Button = b("Split", Icon::Table, None, Run::Shell(ShellRun::Split));
@@ -1217,7 +1220,11 @@ const REVISIONS: &[Group] = &[
     g(
         "History",
         1,
-        &[b("History", Icon::History, None, Run::Shell(ShellRun::Panel(LeftTab::History))), off("Compare", Icon::History, WHY_COMPARE)],
+        &[
+            b("History", Icon::History, None, Run::Shell(ShellRun::Panel(LeftTab::History))),
+            b("Compare", Icon::History, None, Run::Shell(ShellRun::Revision(RevisionRun::Compare))),
+            b("Cloud what changed", Icon::Cloud, None, Run::Shell(ShellRun::Revision(RevisionRun::Clouds))),
+        ],
         &[],
     ),
 ];

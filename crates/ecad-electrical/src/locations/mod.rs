@@ -802,6 +802,7 @@ pub(crate) fn plan_from_item_with(doc: &Document, ids: &mut IdAllocator, item: I
             Subject::Cable(_) => "a cable".into(),
             Subject::Aid(a) => match doc.aids().get(&a).map(ecad_model::Aid::kind) {
                 Some(ecad_model::AidKind::Box) => "another location box".to_string(),
+                Some(ecad_model::AidKind::Cloud) => "a revision cloud".into(),
                 Some(ecad_model::AidKind::Continuation) | None => "a continuation".into(),
             },
         };

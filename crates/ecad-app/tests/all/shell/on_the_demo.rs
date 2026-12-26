@@ -434,7 +434,7 @@ fn publish_switches_the_watermark_and_the_print_date_of_the_demo() {
     assert!(!has(&mut h, "DRAFT") && !has(&mut h, "Printed "), "off until asked for");
     h.state_mut().set_workspace(ecad_app::shell::Workspace::Release);
     h.run_steps(8);
-    for id in ["publish.print.draft", "publish.print.date"] {
+    for id in ["publish.print.current_clouds", "publish.print.draft", "publish.print.date"] {
         crate::common::get_by_key(&h, id).click();
         h.run_steps(4);
     }

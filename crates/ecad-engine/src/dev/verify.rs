@@ -129,8 +129,10 @@ pub fn verify_page_pending(
         computed_key(&e)
     };
     let lines = ecad_electrical::wires::routes::LineWires::new(doc);
-    let (fans, hidden) =
+    let (fans, mut hidden) =
         ecad_electrical::cables::layout::cables_drawn(doc, &lines, page, fan, tol, &crate::cables::draw::font_width, &crate::styles::draw::LOOK);
+    let shown = ecad_electrical::releases::clouds::shown(doc, page, when.pending).map(|(id, _, _)| id).collect();
+    hidden.extend(ecad_electrical::releases::clouds::hidden(doc, page, &shown));
     let mut fan_shown: BTreeMap<String, usize> = BTreeMap::new();
     let mut fan_expected: BTreeMap<String, usize> = BTreeMap::new();
     let mut dots_shown: Vec<(ecad_model::RouteId, EntityKind)> = Vec::new();

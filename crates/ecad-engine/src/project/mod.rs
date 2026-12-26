@@ -509,8 +509,10 @@ pub(crate) fn project_page_kept(
     }
     // The wires the page's lines stand for: each net is read once for everything drawn here.
     let lines = ecad_electrical::wires::routes::LineWires::new(doc);
-    let (fans, hidden) =
+    let (fans, mut hidden) =
         ecad_electrical::cables::layout::cables_drawn(doc, &lines, page, fan, tol, &crate::cables::draw::font_width, &crate::styles::draw::LOOK);
+    // A revision cloud is shown with its triangle.
+    hidden.extend(ecad_electrical::releases::clouds::hidden(doc, page, &frame.iter().filter_map(|p| p.cloud).collect()));
     // A twisted pair's lines, drawn bent across each other (their stored routes stay as they are).
     let bent: BTreeMap<ecad_model::ItemId, &Vec<ecad_model::Pt>> = fans.values().flat_map(|f| f.bent.iter().map(|(i, p)| (*i, p))).collect();
     let mut map = HandleMap::default();
@@ -946,7 +948,7 @@ impl Project {
         }
         let doc = self.ledger.document();
         let (input, total) = crate::pages::generated::input_of(doc, page, self.page_models());
-        let input = input.as_of(doc, self.frame.as_of);
+        let input = input.as_of(doc, page, self.frame.as_of);
         self.frame.stale = false;
         let generated = ecad_electrical::pages::generated::kind_of(doc, page).is_some();
         if let Some((p, s, parts)) = &self.frame.drawn

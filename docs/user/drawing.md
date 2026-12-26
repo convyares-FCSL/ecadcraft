@@ -62,7 +62,14 @@ they move to where there is room.
 **Text ▸ Revision cloud** draws a cloud round a change: a rectangle by two corners, an outline point by point, a
 freehand line, or round an object you pick. The page keeps it as one closed polyline of arcs: it moves, copies,
 mirrors and erases as one object, and prints as drawn. The arc length it was drawn with is not kept, so editing it
-later changes the outline, not the arc size. Agents draw one with `revcloud` (see [MCP](../agents/mcp.md)).
+later changes the outline, not the arc size.
+
+The triangle on its top edge names the revision the cloud marks: the next one to be issued when you drew it. Giving that
+revision another rev changes its clouds with it. Every revision's clouds are shown, in print too. **Only this revision's
+clouds** (Publish, under **On every page**, or **Settings ▸ Sheet and frame**, `print.current_clouds`) hides the older ones:
+an issued book then shows the clouds of its own revision. Hidden clouds stay in the project.
+
+[Cloud what changed](releases.md#clouds-round-what-changed) draws them for you. Agents draw one with `revcloud` (see [MCP](../agents/mcp.md)).
 
 ## Tables
 

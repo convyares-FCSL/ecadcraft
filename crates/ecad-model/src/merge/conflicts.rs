@@ -22,7 +22,7 @@ pub(super) fn merge_props(
         if !keep(k) {
             continue;
         }
-        let v = match pick(a.get(k), t.get(k), s.get(k)) {
+        let v = match ctx.pick(a.get(k), t.get(k), s.get(k)) {
             Some(v) => v,
             None => {
                 let c = Conflict {
@@ -65,19 +65,29 @@ pub(super) fn tag_text(v: &tag::TagSlot) -> String {
     v.shown().unwrap_or_else(|| "(none)".into())
 }
 
-/// A location or function as shown in a conflict: its short id, with `(proposed)` when it was.
-pub(super) fn place_text<I: Copy>(v: &crate::document::book::Place<I>, short: fn(I) -> String) -> String {
+/// A location or function as shown in a conflict: its full designation, with `(proposed)` when it was.
+pub(super) fn place_text<I: Copy>(v: &crate::document::book::Place<I>, text: impl Fn(I) -> String) -> String {
     match v {
         crate::document::book::Place::Unset => "(none)".to_string(),
-        crate::document::book::Place::Manual(i) => short(*i),
-        crate::document::book::Place::Proposed(i) => format!("{} (proposed)", short(*i)),
+        crate::document::book::Place::Manual(i) => text(*i),
+        crate::document::book::Place::Proposed(i) => format!("{} (proposed)", text(*i)),
     }
+}
+
+/// The full designation of location `l`, from whichever state holds it.
+pub(super) fn location_text(docs: &[&Document], l: crate::naming::id::LocationId) -> String {
+    docs.iter().find_map(|d| crate::document::project::designation(&d.project.locations, l)).unwrap_or_else(|| "?".into())
+}
+
+/// The full designation of function `f`, from whichever state holds it.
+pub(super) fn function_text(docs: &[&Document], f: crate::naming::id::FunctionId) -> String {
+    docs.iter().find_map(|d| crate::document::project::designation(&d.project.functions, f)).unwrap_or_else(|| "?".into())
 }
 
 pub(super) fn field<T: PartialEq + Clone>(
     ctx: &mut Ctx<'_, '_>, obj: Obj, name: &str, what: String, a: &T, t: &T, s: &T, show: &dyn Fn(&T) -> String,
 ) -> T {
-    match pick(Some(a), Some(t), Some(s)) {
+    match ctx.pick(Some(a), Some(t), Some(s)) {
         Some(Some(v)) => v,
         _ => {
             let c = Conflict {
@@ -352,7 +362,9 @@ pub(super) fn merge_device_type(
             })
         }
         (T::PlcNode(a), T::PlcNode(t), T::PlcNode(s)) => T::PlcNode(crate::objects::plc::PlcNode {
-            cpu: field(ctx, obj, "plc.cpu", format!("{what} · CPU"), &a.cpu, &t.cpu, &s.cpu, &|x| words(&|| x.map(|d| d.hex()))),
+            cpu: field(ctx, obj, "plc.cpu", format!("{what} · CPU"), &a.cpu, &t.cpu, &s.cpu, &|x| {
+                words(&|| x.map(|d| name_of(docs, Obj::Device(d))))
+            }),
             address_style: field(
                 ctx,
                 obj,
@@ -385,7 +397,7 @@ fn starts_words(x: &crate::objects::plc::IoStart) -> String {
 pub(super) fn object<T: PartialEq + Clone>(
     ctx: &mut Ctx<'_, '_>, obj: Obj, what: &str, a: Option<&T>, t: Option<&T>, s: Option<&T>, fields: impl FnOnce(&mut Ctx<'_, '_>, &T, &T, &T) -> T,
 ) -> Option<T> {
-    if let Some(v) = pick(a, t, s) {
+    if let Some(v) = ctx.pick(a, t, s) {
         return v;
     }
     match (t, s) {
@@ -663,10 +675,10 @@ pub(super) fn merge_project(
         locations: merge_list(ctx, obj, "location", &a.locations, &t.locations, &s.locations),
         functions: merge_list(ctx, obj, "function", &a.functions, &t.functions, &s.functions),
         location: field(ctx, obj, "location", "Project · location".into(), &a.location, &t.location, &s.location, &|x| {
-            x.map_or_else(|| "(none)".to_string(), crate::naming::id::LocationId::short)
+            x.map_or_else(|| "(none)".to_string(), |x| location_text(&[ctx.inp.target, ctx.inp.source, ctx.inp.ancestor], x))
         }),
         function: field(ctx, obj, "function", "Project · function".into(), &a.function, &t.function, &s.function, &|x| {
-            x.map_or_else(|| "(none)".to_string(), crate::naming::id::FunctionId::short)
+            x.map_or_else(|| "(none)".to_string(), |x| function_text(&[ctx.inp.target, ctx.inp.source, ctx.inp.ancestor], x))
         }),
         rev_scheme: field(ctx, obj, "rev_scheme", "Project · revision scheme".into(), &a.rev_scheme, &t.rev_scheme, &s.rev_scheme, &|x| x.example()),
         // Revision rows are merged only where the filter allows (never into the release line; an
@@ -833,7 +845,7 @@ pub(super) fn merge_style_layer(
         let ids: BTreeSet<&StyleRef> = ra.keys().chain(rt.keys()).chain(rs.keys()).collect();
         for id in ids {
             let (x, y, z) = (ra.get(id), rt.get(id), rs.get(id));
-            let v = match pick(x, y, z) {
+            let v = match ctx.pick(x, y, z) {
                 Some(v) => v,
                 None => {
                     let what = style_words(cat, id, y.or(z).or(x));
@@ -1064,7 +1076,7 @@ pub(super) fn merge_order<T: Copy + Ord>(ctx: &mut Ctx<'_, '_>, id: &str, what: 
         (a.iter().copied().collect(), t.iter().copied().collect(), s.iter().copied().collect());
     let common = |l: &[T]| -> Vec<T> { l.iter().copied().filter(|x| sa.contains(x) && st.contains(x) && ss.contains(x)).collect() };
     let (fa, ft, fs) = (common(a), common(t), common(s));
-    let base: &[T] = if ft == fa {
+    let base: &[T] = if ft == fa && (fs == fa || !ctx.comparing) {
         s
     } else if fs == fa || fs == ft {
         t

@@ -790,6 +790,7 @@ impl App {
                 Err(e) => self.panel.history.refused(e.to_string()),
             },
             Do::SaveAs => self.request_save_as(),
+            Do::Compare(rev) => self.compare(Some(rev), None),
             Do::ShowPoint(params) => match self.click::<points::Showpoint>(&params) {
                 Ok(_) => self.dialogs.preview = None,
                 Err(e) => self.panel.history.refused(e.to_string()),

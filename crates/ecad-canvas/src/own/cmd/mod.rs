@@ -34,6 +34,7 @@ mod circle;
 mod clipboard;
 mod closed_shapes;
 mod cloud;
+pub use cloud::cloud_round;
 mod corner;
 mod corner_shape;
 mod displace;

@@ -292,6 +292,8 @@ pub const fn of_shell(s: ShellRun) -> Reach {
             RevisionRun::Reopen => Command("openrevision"),
             RevisionRun::OpenFolder => Window("opens the release folder in the operating system's file manager"),
             RevisionRun::Tab => Window(VIEW),
+            RevisionRun::Compare => Command("comparerevisions"),
+            RevisionRun::Clouds => Command("cloudchanges"),
         },
         ShellRun::Parts(p) => match p {
             PartsRun::Group | PartsRun::Export(_) => Command("bom"),

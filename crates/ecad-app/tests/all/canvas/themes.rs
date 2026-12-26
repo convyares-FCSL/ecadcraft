@@ -195,7 +195,7 @@ fn compare_lays_out_a_header_over_the_canvas_and_a_list_under_it_and_closes() {
     assert_eq!((head.height(), list.height()), (ecad_app::shell::layout::COMPARE_HEADER, ecad_app::shell::layout::COMPARE_LIST));
     assert!(slots.main.top() >= head.bottom() && slots.main.bottom() <= list.top(), "the canvas sits between them");
     assert!(slots.main.height() < before.height());
-    assert!(h.query_by_label(ecad_app::shell::compare::NOT_YET).is_some(), "the list says what comes");
+    assert!(h.state().shell.compare.rows().is_empty(), "nothing is issued yet, so there is nothing to compare");
     h.get_by_label(ecad_app::shell::compare::CLOSE).click();
     h.run_steps(3);
     assert!(!h.state().shell_state().compare);

@@ -106,6 +106,7 @@ impl Project {
                 goto_ring: None,
                 shown: None,
                 revision_view: None,
+                comparison: None,
             },
             counts: super::parts::Counts {
                 changes: std::collections::VecDeque::new(),
@@ -216,6 +217,7 @@ impl Project {
                 goto_ring: None,
                 shown: None,
                 revision_view: None,
+                comparison: None,
             },
             counts: super::parts::Counts {
                 changes: std::collections::VecDeque::new(),
@@ -403,6 +405,7 @@ impl Project {
                 goto_ring: None,
                 shown: None,
                 revision_view: None,
+                comparison: None,
             },
             counts: super::parts::Counts {
                 changes: std::collections::VecDeque::new(),

@@ -97,6 +97,9 @@ pub static DRAFT_TEXT: Entry = entry("print.draft_text", "Watermark text", Kind:
 /// Whether every page says in its foot which day it was printed.
 pub static PRINT_DATE: Entry = entry("print.date", "Print date in the footer", Kind::Flag);
 
+/// Whether pages show only the clouds of this revision, or every revision's ([`crate::releases::clouds`]).
+pub static CURRENT_CLOUDS: Entry = entry("print.current_clouds", "Only this revision's clouds", Kind::Flag);
+
 /// The watermark of `doc`'s pages that are not released; none: it is off.
 pub(crate) fn draft_text(doc: &ecad_model::Document) -> Option<String> {
     use crate::language::{Language, Prints as _};
@@ -415,4 +418,5 @@ pub static ENTRIES: &[&Entry] = &[
     &DRAFT,
     &DRAFT_TEXT,
     &PRINT_DATE,
+    &CURRENT_CLOUDS,
 ];

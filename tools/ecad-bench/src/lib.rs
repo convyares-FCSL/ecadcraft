@@ -18,6 +18,7 @@
 pub(crate) mod bom;
 pub mod cables;
 pub mod calls;
+pub mod compare;
 pub mod connectors;
 pub mod container;
 pub mod generate;
@@ -263,6 +264,7 @@ pub fn measure_part(part: &str, path: &Path) -> Result<String, String> {
     let r = match part {
         "measure" => measure::measure(path, runs, &scratch).map(|(m, _)| format!("{m:#?}")),
         "container" => container::measure(path, runs, &scratch).map(|m| format!("{m:#?}")),
+        "compare" => compare::measure(path, runs, &scratch).map(|m| format!("{m:#?}")),
         "history" => history::measure(path, runs, &scratch).map(|m| format!("{m:#?}")),
         "reports" => reports::measure(path, runs, &scratch).map(|m| format!("{m:#?}")),
         "strips" => strips::measure(path, runs, &scratch).map(|m| format!("{m:#?}")),

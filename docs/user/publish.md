@@ -147,7 +147,7 @@ An agent cannot give a `folder`: without one, `exportdxf` returns each file as d
   read it back as pages.
 - In a DXF, device tags are plain text, not block attributes; everything is in model space (no
   layouts); there is no DWG or binary DXF, and no choice to explode symbols into lines.
-- Revision clouds and page numbering options are greyed: they come later.
+- Page numbering options are greyed: they come later.
 - The page a title block or a panel detail names is not a link.
 - Pages print in book order only: reordering comes with output sets.
 - No A4 or portrait sheets.

@@ -112,7 +112,7 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, slots: &Slots) {
         let summary = summary(t, tab);
         let items = if tab == LeftTab::History {
             let (words, off) = t.panel.history.compare_words();
-            let mut items = vec![(words, Some(off))];
+            let mut items = vec![(words, off)];
             // Marking a checkpoint writes the project.
             if t.project_open() && !t.header().read_only {
                 items.push((crate::text::label(crate::history::panel::NAME_THIS).to_string(), None));
@@ -199,8 +199,9 @@ pub(crate) fn card_layer(
                 MenuPick::Close => t.close_card(card),
                 MenuPick::Pin(on) => t.pin_card(card, on),
                 MenuPick::AutoCollapse(on) => t.shell.state.card_open.auto_collapse = on,
-                // History's own: Compare (a placeholder, never picked), Mark a checkpoint.
+                // History's own: Compare, Mark a checkpoint.
                 // Its dialog shows with the History panel, so the card opens.
+                MenuPick::Own(0) if card == Card::History => t.open_compare(),
                 MenuPick::Own(1) if card == Card::History => {
                     t.set_left_tab(LeftTab::History);
                     t.panel.history.mark_checkpoint();
