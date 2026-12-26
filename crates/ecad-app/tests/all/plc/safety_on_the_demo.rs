@@ -14,7 +14,7 @@ use crate::pages::project_panel::take;
 
 /// Channel `i` of slot `c` in the table, slot `c` being picked.
 fn cell(h: &mut H, c: DeviceId, i: u32, col: ColumnId) -> Cell {
-    let at = view(h).tiles.iter().position(|t| t.card() == Some(c)).unwrap();
+    let at = view(h).tiles.iter().position(|t| t.slot() == Some(c)).unwrap();
     h.state_mut().dialogs.reports.as_mut().unwrap().io.select(at);
     h.run_steps(4);
     view(h).source.cell((c, i), col)
@@ -33,14 +33,14 @@ fn a_safe_state_is_its_word_and_a_safety_rated_slot_says_so_and_keeps_the_parts_
     let safe = slot(&mut h, &n, "plcdq", 4);
     let di = slot(&mut h, &n, "plcdi", 4);
     for (i, (text, state)) in [("Coolant pump", "off"), ("Cabinet fan", "on"), ("Pressure valve", "hold")].iter().enumerate() {
-        run(&mut h, "plcchannel", json!({"card": dq.hex(), "channel": i, "text": text, "safe": state})).unwrap();
+        run(&mut h, "plcchannel", json!({"slot": dq.hex(), "channel": i, "text": text, "safe": state})).unwrap();
     }
     for (i, text) in ["Main contactor 1", "Main contactor 2", "Guard lock"].iter().enumerate() {
-        run(&mut h, "plcchannel", json!({"card": safe.hex(), "channel": i, "text": text})).unwrap();
+        run(&mut h, "plcchannel", json!({"slot": safe.hex(), "channel": i, "text": text})).unwrap();
     }
     // Set before the slot was known to be safety-rated: the part switches off whatever was typed.
-    run(&mut h, "plcchannel", json!({"card": safe.hex(), "channel": 1, "safe": "on"})).unwrap();
-    run(&mut h, "plcchannel", json!({"card": di.hex(), "channel": 0, "text": "Start button"})).unwrap();
+    run(&mut h, "plcchannel", json!({"slot": safe.hex(), "channel": 1, "safe": "on"})).unwrap();
+    run(&mut h, "plcchannel", json!({"slot": di.hex(), "channel": 0, "text": "Start button"})).unwrap();
     h.state_mut().show_list(ecad_app::shell::ListsView::Plc);
     h.run_steps(6);
     // Stated with the workspace open: it follows.
@@ -72,7 +72,7 @@ fn a_safe_state_is_its_word_and_a_safety_rated_slot_says_so_and_keeps_the_parts_
     let row = view(&h).source.row((safe, 0)).unwrap().clone();
     assert!(list::edit_line(&row, SAFE, "on").is_none_or(|l| h.state_mut().submit_command(&l).is_some()));
     for (cmd, p) in [
-        ("plcchannel", json!({"card": safe.hex(), "channel": 0, "safe": "on"})),
+        ("plcchannel", json!({"slot": safe.hex(), "channel": 0, "safe": "on"})),
         ("setprop", json!({"device": safe.hex(), "key": "plc.ch.0.safe", "value": "hold"})),
     ] {
         let e = run(&mut h, cmd, p).unwrap_err();
@@ -83,16 +83,16 @@ fn a_safe_state_is_its_word_and_a_safety_rated_slot_says_so_and_keeps_the_parts_
     assert!(rows.iter().all(|r| r["safe"] == "off" && r["safe_fixed"] == true && r["safety"] == "safety"), "{rows:?}");
     assert_eq!(iolist(&mut h, dq)[3]["safe"], "hold", "an ordinary output follows the project");
     // What was typed can still be cleared.
-    run(&mut h, "plcchannel", json!({"card": safe.hex(), "channel": 1, "safe": null})).unwrap();
+    run(&mut h, "plcchannel", json!({"slot": safe.hex(), "channel": 1, "safe": null})).unwrap();
 }
 
 /// The slot's Safety-rated box in Properties (its stable id).
-const SAFETY_ROW: &str = "ecad.plc.card.editor.safety";
+const SAFETY_ROW: &str = "ecad.plc.slot.editor.safety";
 
 /// Slot `c`'s part, made from its own type, stating that it is safety-rated: as a maker's library symbol does.
 fn with_a_safety_rated_part(h: &mut H, c: DeviceId) {
     let mut type_of = doc(h).devices()[&c].device_type.clone();
-    let ecad_model::DeviceType::PlcModule(m) = &mut type_of else { panic!("a slot") };
+    let ecad_model::DeviceType::PlcSlot(m) = &mut type_of else { panic!("a slot") };
     m.attributes.safety_rated = true;
     let mut part = ecad_model::Definition::new(ecad_model::DefinitionName::new("Safety output").unwrap());
     part.device_type = type_of;

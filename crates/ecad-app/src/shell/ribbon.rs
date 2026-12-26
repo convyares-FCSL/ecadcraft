@@ -811,7 +811,7 @@ impl App {
             ShellRun::Publish(crate::commands::ribbon::PublishRun::ExportPdf) => need(open).and_then(|()| self.publish_can_export(false)),
             ShellRun::Publish(crate::commands::ribbon::PublishRun::ExportDxf) => need(open).and_then(|()| self.publish_can_export(true)),
             ShellRun::Plc(p) => need(open).and_then(|()| match p {
-                crate::commands::ribbon::PlcRun::ExportTags => Ok(()),
+                crate::commands::ribbon::PlcRun::ExportVariables => Ok(()),
                 crate::commands::ribbon::PlcRun::GoPage if self.dialogs.reports.as_ref().is_some_and(|r| r.io.picked().is_some()) => Ok(()),
                 crate::commands::ribbon::PlcRun::GoPage => Err(Greyed::from(tr!("shell.ribbon.pick_a_slot_first").to_string())),
                 _ if !self.writable() => Err(Greyed::from(crate::text::label(actions::READ_ONLY))),
@@ -821,7 +821,7 @@ impl App {
                 crate::commands::ribbon::PlcRun::MakePage if self.dialogs.reports.as_ref().is_none_or(|r| r.io.picked().is_none()) => {
                     Err(Greyed::from(tr!("shell.ribbon.pick_a_slot_first").to_string()))
                 }
-                crate::commands::ribbon::PlcRun::MakeTags if self.dialogs.reports.as_ref().is_none_or(|r| r.io.selected_card().is_none()) => {
+                crate::commands::ribbon::PlcRun::MakeVariables if self.dialogs.reports.as_ref().is_none_or(|r| r.io.selected_slot().is_none()) => {
                     Err(Greyed::from(tr!("shell.ribbon.pick_a_slot_first").to_string()))
                 }
                 _ => Ok(()),
@@ -998,7 +998,7 @@ impl App {
                     use crate::commands::ribbon::PlcRun;
                     use crate::workspace::ListAction;
                     let a = match p {
-                        PlcRun::AddNode => ListAction::AddRack,
+                        PlcRun::AddNode => ListAction::AddNode,
                         PlcRun::Addresses => {
                             self.panel.devices.store.addresses.focus = true;
                             ListAction::NodeAddresses
@@ -1006,9 +1006,9 @@ impl App {
                         PlcRun::MakePage => ListAction::MakePage,
                         PlcRun::AddSlot => ListAction::AddSlot,
                         PlcRun::GoPage => ListAction::GoSlotPage,
-                        PlcRun::ImportIo => ListAction::ImportTags,
-                        PlcRun::ExportTags => ListAction::ExportTags,
-                        PlcRun::MakeTags => ListAction::MakeTags,
+                        PlcRun::ImportIo => ListAction::ImportVariables,
+                        PlcRun::ExportVariables => ListAction::ExportVariables,
+                        PlcRun::MakeVariables => ListAction::MakeVariables,
                     };
                     self.plc_ribbon(a);
                 }

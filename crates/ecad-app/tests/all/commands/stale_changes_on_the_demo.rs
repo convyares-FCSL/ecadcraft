@@ -81,7 +81,7 @@ fn no_command_plans_a_change_from_a_stale_view_of_the_document() {
     // The forms that change several objects in one call, across leads a wire tees onto (on either side of the line).
     let across = [
         ("terminalblocks", json!({"from": [90, 150], "to": [170, 150]})),
-        ("plcchannels", json!({"type": "DI", "from": [90, 150], "to": [170, 150]})),
+        ("plcchannels", json!({"plc_type": "DI", "from": [90, 150], "to": [170, 150]})),
         ("connector", json!({"layout": "pins", "line": [[95, 150], [165, 150]]})),
         ("cableslash", json!({"from": [90, 150], "to": [170, 150]})),
     ];
@@ -93,8 +93,8 @@ fn no_command_plans_a_change_from_a_stale_view_of_the_document() {
     }
     // A card made on wires by its cells, then its body.
     teed_leads(&mut h, 200);
-    if let Some(r) = run(&mut h, &mut found, "plcchannels", json!({"type": "DI", "from": [90, 150], "to": [170, 150]})) {
-        run(&mut h, &mut found, "place", json!({"symbol": "plcdi", "device": r["card"], "at": [250, 250]}));
+    if let Some(r) = run(&mut h, &mut found, "plcchannels", json!({"plc_type": "DI", "from": [90, 150], "to": [170, 150]})) {
+        run(&mut h, &mut found, "place", json!({"symbol": "plcdi", "device": r["slot"], "at": [250, 250]}));
     }
     // A strip's terminals across the leads, then jumper bars over them and a level no page draws.
     teed_leads(&mut h, 200);

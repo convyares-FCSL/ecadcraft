@@ -73,9 +73,16 @@ pub(super) fn texts(d: &Document, page: PageId) -> (Vec<Tag>, Vec<(String, Box2)
     }
     let draws = ecad_electrical::styles::wire::WireDraws::new(d);
     others.extend(
-        ecad_electrical::wires::labels::labels_measured(d, page, &std::collections::BTreeSet::new(), &LOOK, &draws)
-            .iter()
-            .map(|l| (l.text.clone(), ecad_electrical::wires::labels::label_box(l))),
+        ecad_electrical::wires::labels::labels_measured(
+            d,
+            &ecad_electrical::wires::routes::LineWires::new(d),
+            page,
+            &std::collections::BTreeSet::new(),
+            &LOOK,
+            &draws,
+        )
+        .iter()
+        .map(|l| (l.text.clone(), ecad_electrical::wires::labels::label_box(l))),
     );
     (tags, others)
 }

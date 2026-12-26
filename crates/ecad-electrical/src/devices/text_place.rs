@@ -562,7 +562,9 @@ fn moving_text(doc: &Document, rep: RepresentationId, kind: TextKind, key: Optio
     let mut others: Vec<TextBox> = all.iter().filter(|t| t.shown && !moving(t)).map(measure).collect();
     let draws = crate::styles::wire::WireDraws::new(doc);
     others.extend(
-        crate::wires::labels::labels_measured(doc, r.page, &std::collections::BTreeSet::new(), m, &draws).iter().map(crate::wires::labels::label_box),
+        crate::wires::labels::labels_measured(doc, &crate::wires::routes::LineWires::new(doc), r.page, &std::collections::BTreeSet::new(), m, &draws)
+            .iter()
+            .map(crate::wires::labels::label_box),
     );
     let wires = wire_segments(doc, r.page);
     let anchors = Compass8::ALL
@@ -613,7 +615,7 @@ pub fn shown_text_boxes(doc: &Document, page: ecad_model::PageId, m: &dyn Look) 
         .collect();
     let draws = crate::styles::wire::WireDraws::new(doc);
     out.extend(
-        crate::wires::labels::labels_measured(doc, page, &std::collections::BTreeSet::new(), m, &draws)
+        crate::wires::labels::labels_measured(doc, &crate::wires::routes::LineWires::new(doc), page, &std::collections::BTreeSet::new(), m, &draws)
             .iter()
             .map(|l| (l.text.clone(), crate::wires::labels::label_box(l))),
     );

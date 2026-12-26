@@ -10,7 +10,7 @@ pub enum TextRole {
     Rating,
     /// The rating of a fuse bank's fuse, by its label (`rating.<n>`).
     RatingOf(String),
-    /// A card body's caption (`-N01 slot 2`), under the body.
+    /// A slot body's caption (`-N01 slot 2`), under the body.
     Caption,
     /// A channel cell's channel number, address and description.
     ChannelNo,
@@ -51,7 +51,7 @@ pub(crate) const ANCHOR_GAP: f64 = 2.0;
 const ANCHOR_LINE: f64 = 4.0;
 
 /// The text anchors of `s`: the default rule from its box, with the overrides of
-/// fuse banks, RCBO and RCDs, card bodies and connectors. A tagless symbol has none.
+/// fuse banks, RCBO and RCDs, slot bodies and connectors. A tagless symbol has none.
 ///
 /// # Semantics
 /// Default rule, box (lo, hi), mid = (lo.y + hi.y)/2: Tag at (lo.x − 2, mid), right, middle;
@@ -91,7 +91,7 @@ pub fn anchors(s: &Starter) -> Vec<Anchor> {
                 },
             ]
         }
-        // Card bodies: the tag above, the description inside under the header.
+        // Slot bodies: the tag above, the description inside under the header.
         // And the caption under the body.
         K::Plccpu | K::Plcps | K::Plcdi | K::Plcdq | K::Plcai | K::Plcao | K::Plcrtd | K::Plciol | K::Plcim | K::Plcpm | K::Plccm => vec![
             a(TextRole::Tag, lo.x, hi.y + ANCHOR_GAP, HAlign::Left, VAlign::Bottom),

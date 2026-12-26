@@ -241,6 +241,12 @@ pub struct RailParams {
     /// Its part in words, as the BOM lists it; with none the BOM says its profile.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub description: Option<String>,
+    /// The web address of the manufacturer's page or document about it, http:// or https:// (empty clears it).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub datasheet: Option<String>,
+    /// The web address of the company's own place for it, http:// or https:// (empty clears it).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub link: Option<String>,
     /// Where the BOM lists it: `listed`, `consumables` or `left_out` (null: consumables, as a rail, trunking or busbar is).
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
     pub on_bom: Option<Option<ecad_model::objects::parts::OnBom>>,
@@ -275,6 +281,8 @@ impl Generic for RailCmd {
             supplier: p.supplier.as_deref(),
             supplier_part_no: p.supplier_part_no.as_deref(),
             description: p.description.as_deref(),
+            datasheet: p.datasheet.as_deref(),
+            link: p.link.as_deref(),
             on_bom: p.on_bom,
             stock_length: p.stock_length.as_ref().map(Option::as_ref),
         };
@@ -350,6 +358,12 @@ pub struct TrunkingParams {
     /// Its part in words, as the BOM lists it; with none the BOM says its size and type.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub description: Option<String>,
+    /// The web address of the manufacturer's page or document about it, http:// or https:// (empty clears it).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub datasheet: Option<String>,
+    /// The web address of the company's own place for it, http:// or https:// (empty clears it).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub link: Option<String>,
     /// Where the BOM lists it: `listed`, `consumables` or `left_out` (null: consumables, as a rail, trunking or busbar is).
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
     pub on_bom: Option<Option<ecad_model::objects::parts::OnBom>>,
@@ -397,6 +411,8 @@ impl Generic for TrunkingCmd {
             supplier: p.supplier.as_deref(),
             supplier_part_no: p.supplier_part_no.as_deref(),
             description: p.description.as_deref(),
+            datasheet: p.datasheet.as_deref(),
+            link: p.link.as_deref(),
             on_bom: p.on_bom,
             stock_length: p.stock_length.as_ref().map(Option::as_ref),
         };
@@ -634,6 +650,12 @@ pub struct PanelbusbarParams {
     /// Its part in words, as the BOM lists it; with none the BOM says `Busbar`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub description: Option<String>,
+    /// The web address of the manufacturer's page or document about it, http:// or https:// (empty clears it).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub datasheet: Option<String>,
+    /// The web address of the company's own place for it, http:// or https:// (empty clears it).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub link: Option<String>,
     /// Where the BOM lists it: `listed`, `consumables` or `left_out` (null: consumables, as a rail, trunking or busbar is).
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
     pub on_bom: Option<Option<ecad_model::objects::parts::OnBom>>,
@@ -689,6 +711,8 @@ impl Generic for PanelbusbarCmd {
             supplier: p.supplier.as_deref(),
             supplier_part_no: p.supplier_part_no.as_deref(),
             description: p.description.as_deref(),
+            datasheet: p.datasheet.as_deref(),
+            link: p.link.as_deref(),
             on_bom: p.on_bom,
             stock_length: p.stock_length.as_ref().map(Option::as_ref),
         };

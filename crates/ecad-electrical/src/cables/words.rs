@@ -108,13 +108,13 @@ pub fn code_drawn(index: usize, sheet: &ecad_model::palette::Sheet) -> Option<ec
 }
 
 /// The colour code a conductor's route is drawn in: its wire
-/// category's line colour (`wire`: the insulation colour, its own or the category's; `ink`: none;
+/// wire type's line colour (`wire`: the insulation colour, its own or the wire type's; `ink`: none;
 /// or a code). `None` when it is drawn in ink.
 pub fn conductor_colour(doc: &Document, c: WireId) -> Option<Colours> {
     crate::styles::wire::wire_draw(doc, c).route_code()
 }
 
-/// [`conductor_colour`] with the project's categories read once (`draws`).
+/// [`conductor_colour`] with the project's wire types read once (`draws`).
 pub fn conductor_colour_in(doc: &Document, draws: &crate::styles::wire::WireDraws, c: WireId) -> Option<Colours> {
     draws.draw(doc, c).route_code()
 }
@@ -192,18 +192,17 @@ pub struct DashBudget {
     pub left_out: Vec<WireId>,
 }
 
-/// The [`DashBudget`] of `page`, with the project's wire categories `draws` read once for the page.
-pub fn dash_budget(doc: &Document, page: PageId, draws: &crate::styles::wire::WireDraws) -> DashBudget {
+/// The [`DashBudget`] of `page`, with the project's wire types `draws` and the wires of its `lines` read once for the
+/// page.
+pub fn dash_budget(doc: &Document, lines: &crate::wires::routes::LineWires<'_>, page: PageId, draws: &crate::styles::wire::WireDraws) -> DashBudget {
     let (on, off) = (f64::from(ecad_model::palette::wire::DASH_ON_MM), f64::from(ecad_model::palette::wire::DASH_OFF_MM));
     let mut out = DashBudget::default();
     let mut total: usize = 0;
     // Each route on the page (the page index), in the colour of the wire it stands for.
     for route in doc.routes_on(page) {
-        let (Some(points), Some((rep, _, _)), Some(c)) = (
-            doc.routes().get(&route).map(|x| x.points.clone()),
-            crate::wires::routes::route_item(doc, route),
-            crate::wires::routes::wire_of_route(doc, route),
-        ) else {
+        let (Some(points), Some((rep, _, _)), Some(c)) =
+            (doc.routes().get(&route).map(|x| x.points.clone()), crate::wires::routes::route_item(doc, route), lines.wire(route))
+        else {
             continue;
         };
         // Only two-colour codes have dashes.

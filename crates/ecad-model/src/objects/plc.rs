@@ -1,24 +1,24 @@
-//! PLC stations, modules and channels: the data of the device groups
-//! [`crate::DeviceType::PlcRack`] and [`crate::DeviceType::PlcModule`].
+//! PLC nodes, slots and channels: the data of the device groups
+//! [`crate::DeviceType::PlcNode`] and [`crate::DeviceType::PlcSlot`].
 //!
 //! # Semantics
-//! - A **station** ([`PlcRack`]) is on a network with an address; its head is a typed choice, a
-//!   CPU or a coupler ([`RackHead`]). Usually one station has the CPU; the others have couplers.
-//! - A **module** ([`PlcModule`], a slot) names its station by ID (`rack`), its slot number, and its one
+//! - A **node** ([`PlcNode`]) is on a network with an address; its head is a typed choice, a
+//!   CPU or a coupler ([`NodeHead`]). Usually one node has the CPU; the others have couplers.
+//! - A **slot** ([`PlcSlot`], a slot) names its node by ID (`node`), its slot number, and its one
 //!   stated PLC type ([`PlcType`], in generic names, never a vendor's). Safety-rated, intrinsically
-//!   safe (Ex i) and a calibration certificate are [`ModuleAttributes`], never types: a safe digital
+//!   safe (Ex i) and a calibration certificate are [`SlotAttributes`], never types: a safe digital
 //!   input is still [`PlcType::DigitalIn`].
 //! - Its **channels** do not depend on its type: they live in its channel groups ([`ChannelGroup`]), each
 //!   the [`Signal`] of its channels (which way they go and exactly what they carry), how many, and each
 //!   channel's own data by index. A channel that states a signal of its own carries that one; every
-//!   other carries its group's ([`PlcModule::signal_of`] is the one read). Channels are numbered across
-//!   the groups in order ([`PlcModule::channel`]).
+//!   other carries its group's ([`PlcSlot::signal_of`] is the one read). Channels are numbered across
+//!   the groups in order ([`PlcSlot::channel`]).
 //! - A channel of a value can state what the value stands for ([`Channel::range`], `0..10 bar`). It is a safety channel
-//!   where its slot is safety-rated, unless it states otherwise ([`PlcModule::safety_of`]).
+//!   where its slot is safety-rated, unless it states otherwise ([`PlcSlot::safety_of`]).
 //! - Everything is strict on read: an unknown word or field, or invalid text, is a read error.
 //!
 //! This module holds the stored data and the reads every caller shares. Address blocks, the I/O
-//! list, the station overview and the Checks are in `ecad-electrical`'s `plc` module.
+//! list, the node overview and the Checks are in `ecad-electrical`'s `plc` module.
 #![deny(clippy::wildcard_enum_match_arm)]
 
 use std::collections::BTreeMap;
@@ -35,7 +35,7 @@ use crate::objects::signal_range::SignalRange;
 pub const MAX_SLOT: u16 = 999;
 /// The most channels a group has.
 pub const MAX_CHANNELS: u16 = 256;
-/// The highest bus node number of a station's network address.
+/// The highest bus node number of a node's network address.
 pub const MAX_NODE: u16 = 65_535;
 /// The highest byte of a pinned address start.
 pub const MAX_BYTE: u32 = 65_535;
@@ -43,52 +43,52 @@ pub const MAX_BYTE: u32 = 65_535;
 pub const MAX_SIZE: u32 = 4_096;
 /// The most bytes one channel takes (an IO-Link port's process data).
 pub const MAX_CHANNEL_BYTES: u8 = 32;
-/// The largest supply voltage of a station's head, in volts.
+/// The largest supply voltage of a node's head, in volts.
 const MAX_SUPPLY_VOLTS: f64 = 1000.0;
-/// The largest backplane current a station's head supplies, in milliamperes (100 A).
+/// The largest backplane current a node's head supplies, in milliamperes (100 A).
 const MAX_BACKPLANE_MILLIAMPS: f64 = 100_000.0;
-/// The largest power a station's head takes, in watts.
+/// The largest power a node's head takes, in watts.
 const MAX_HEAD_WATTS: f64 = 10_000.0;
-/// The largest backplane current a module draws, in milliamperes (10 A).
-const MAX_MODULE_MILLIAMPS: f64 = 10_000.0;
+/// The largest backplane current a slot draws, in milliamperes (10 A).
+const MAX_SLOT_MILLIAMPS: f64 = 10_000.0;
 
 /// A channel description.
 pub type ChannelText = Text<80>;
 /// A channel's typed address.
 pub type ChannelAddress = Text<32>;
 /// A channel's PLC tag (its symbol name in the PLC program).
-pub type PlcTag = Text<128>;
+pub type PlcVariable = Text<128>;
 
-// ------------------------------------------------------------------------------------- station
+// ------------------------------------------------------------------------------------- node
 
-/// A PLC station: on a network, with an address there, and a CPU or a coupler
-/// at its head. Its head's supply, the backplane current it supplies to the modules and the
+/// A PLC node: on a network, with an address there, and a CPU or a coupler
+/// at its head. Its head's supply, the backplane current it supplies to the slots and the
 /// power it takes come from its datasheet.
 ///
 /// # Example
 /// ```
-/// use ecad_model::objects::plc::{PlcRack, RackHead, Protocol};
-/// let s = PlcRack { head: RackHead::Coupler { protocol: Protocol::Ethercat, cpu: None }, ..PlcRack::default() };
+/// use ecad_model::objects::plc::{PlcNode, NodeHead, Protocol};
+/// let s = PlcNode { head: NodeHead::Coupler { protocol: Protocol::Ethercat, cpu: None }, ..PlcNode::default() };
 /// assert_eq!(serde_json::to_string(&s).unwrap(), r#"{"head":{"coupler":{"protocol":"ethercat"}}}"#);
 /// ```
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct PlcRack {
+pub struct PlcNode {
     /// The network it is on (`Line 1`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub network: Option<Text<32>>,
     /// Its address there.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub address: Option<NetAddress>,
-    pub head: RackHead,
-    /// How its modules' channels are addressed; `None` follows the project's
+    pub head: NodeHead,
+    /// How its slots' channels are addressed; `None` follows the project's
     /// `plc.address.style`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub address_style: Option<AddressStyle>,
     /// The supply its CPU or coupler takes.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub supply: Option<RatedVoltage>,
-    /// The current its head supplies to the modules on the backplane; their draw stays under it.
+    /// The current its head supplies to the slots on the backplane; their draw stays under it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub backplane_budget: Option<MilliAmps>,
     /// The power its head takes, for supply sizing and cabinet heat.
@@ -100,13 +100,13 @@ pub struct PlcRack {
     /// The number of its first slot; `None` follows the project's `plc.slot.first`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub first_slot: Option<FirstNumber>,
-    /// The first input and output byte its modules' blocks count from; each `None` follows the
+    /// The first input and output byte its slots' blocks count from; each `None` follows the
     /// project's `plc.address.start.input` / `.output`.
     #[serde(default, skip_serializing_if = "IoStart::is_none")]
     pub start: IoStart,
 }
 
-/// The first input and output byte of a station or a module (0–[`MAX_BYTE`]), each when set.
+/// The first input and output byte of a node or a slot (0–[`MAX_BYTE`]), each when set.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct IoStart {
@@ -124,7 +124,7 @@ impl IoStart {
 }
 
 crate::word_enum! {
-    /// The number of a station's first slot or a module's first channel: `0` or `1`.
+    /// The number of a node's first slot or a slot's first channel: `0` or `1`.
     #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
     pub enum FirstNumber {
         #[strum(serialize = "0")]
@@ -145,7 +145,7 @@ impl FirstNumber {
 }
 
 crate::word_enum! {
-    /// How a module's connection points are numbered: role by role (every channel's first point,
+    /// How a slot's connection points are numbered: role by role (every channel's first point,
     /// then every channel's second…; `role`) or channel by channel (`channel`).
     #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
     pub enum PinLayout {
@@ -154,7 +154,7 @@ crate::word_enum! {
     }
 }
 
-impl PlcRack {
+impl PlcNode {
     /// Why its data is not well formed, if it is not: a datasheet value out of range or not a
     /// number.
     pub fn problem(&self) -> Option<String> {
@@ -166,10 +166,10 @@ impl PlcRack {
     }
 }
 
-/// What heads a station.
+/// What heads a node.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case", deny_unknown_fields)]
-pub enum RackHead {
+pub enum NodeHead {
     /// A CPU (usually one per project), with its family (`S7-1500`, written by the person).
     Cpu {
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -184,38 +184,38 @@ pub enum RackHead {
     },
 }
 
-impl Default for RackHead {
+impl Default for NodeHead {
     fn default() -> Self {
-        RackHead::Cpu { family: None }
+        NodeHead::Cpu { family: None }
     }
 }
 
-impl RackHead {
+impl NodeHead {
     /// Whether the head is a CPU.
     pub fn is_cpu(&self) -> bool {
         match self {
-            RackHead::Cpu { .. } => true,
-            RackHead::Coupler { .. } => false,
+            NodeHead::Cpu { .. } => true,
+            NodeHead::Coupler { .. } => false,
         }
     }
 
     /// The node whose CPU a coupler names.
     pub fn cpu(&self) -> Option<DeviceId> {
         match self {
-            RackHead::Cpu { .. } => None,
-            RackHead::Coupler { cpu, .. } => *cpu,
+            NodeHead::Cpu { .. } => None,
+            NodeHead::Coupler { cpu, .. } => *cpu,
         }
     }
 
     /// Name node `to`'s CPU, or none. Nothing on a CPU.
     pub fn set_cpu(&mut self, to: Option<DeviceId>) {
-        if let RackHead::Coupler { cpu, .. } = self {
+        if let NodeHead::Coupler { cpu, .. } = self {
             *cpu = to;
         }
     }
 }
 
-/// A station's address on its network: an IPv4 address or a bus node number.
+/// A node's address on its network: an IPv4 address or a bus node number.
 ///
 /// # Semantics
 /// Written as text: four dotted numbers are an IP address (`192.168.0.10`), a whole number a node
@@ -272,7 +272,7 @@ impl<'de> Deserialize<'de> for NetAddress {
 }
 
 crate::word_enum! {
-    /// A network or link protocol: a coupler's fieldbus, a communication module's protocol.
+    /// A network or link protocol: a coupler's fieldbus, a communication slot's protocol.
     #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
     pub enum Protocol {
         Ethercat,
@@ -316,7 +316,7 @@ impl Protocol {
 pub type Fieldbus = Protocol;
 
 crate::word_enum! {
-    /// How a station's channels are addressed: `I0.0` (`byte.bit`), `%IX0.0`
+    /// How a node's channels are addressed: `I0.0` (`byte.bit`), `%IX0.0`
     /// (`iec`), `%I0.0` (`percent`), by slot (`slot`), or not at all (`none`).
     #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
     pub enum AddressStyle {
@@ -329,33 +329,33 @@ crate::word_enum! {
     }
 }
 
-// -------------------------------------------------------------------------------------- module
+// -------------------------------------------------------------------------------------- slot
 
-/// A module in a PLC station.
+/// A slot in a PLC node.
 ///
 /// # Example
 /// ```
-/// use ecad_model::objects::plc::{ChannelGroup, DigitalSignal, PlcModule, PlcType, Signal};
-/// let m = PlcModule::new(PlcType::DigitalIn, vec![ChannelGroup::new(Signal::DigitalIn(DigitalSignal::Dc24v), 16)]);
+/// use ecad_model::objects::plc::{ChannelGroup, DigitalSignal, PlcSlot, PlcType, Signal};
+/// let m = PlcSlot::new(PlcType::DigitalIn, vec![ChannelGroup::new(Signal::DigitalIn(DigitalSignal::Dc24v), 16)]);
 /// assert_eq!(m.channel_count(), 16);
 /// assert_eq!(serde_json::to_string(&m).unwrap(), r#"{"plc_type":"digital_in","groups":[{"signal":{"digital_in":"dc24v"},"count":16}]}"#);
 /// ```
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct PlcModule {
-    /// Its station.
+pub struct PlcSlot {
+    /// Its node.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub rack: Option<DeviceId>,
+    pub node: Option<DeviceId>,
     /// Its slot there, 0–[`MAX_SLOT`].
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "slot_in_range")]
-    pub slot: Option<u16>,
+    pub slot_number: Option<u16>,
     /// What it is, as a person states it: never worked out from its channels.
     pub plc_type: PlcType,
     /// Its channels, by groups that carry one signal; none for a slot without channels.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub groups: Vec<ChannelGroup>,
-    #[serde(default, skip_serializing_if = "ModuleAttributes::is_none")]
-    pub attributes: ModuleAttributes,
+    #[serde(default, skip_serializing_if = "SlotAttributes::is_none")]
+    pub attributes: SlotAttributes,
     /// Its pinned address block, when the person set one.
     #[serde(default, skip_serializing_if = "AddressPin::is_none")]
     pub address: AddressPin,
@@ -363,7 +363,7 @@ pub struct PlcModule {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub supply: Option<RatedVoltage>,
     /// The current it draws from the backplane, from its datasheet: checked against its
-    /// station's supplied current. 0 mA is a slot that draws nothing (a power feed); `None` is not known.
+    /// node's supplied current. 0 mA is a slot that draws nothing (a power feed); `None` is not known.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub backplane_current: Option<MilliAmps>,
     /// The number of its first channel; `None` follows the project's `plc.channel.first`.
@@ -377,19 +377,19 @@ pub struct PlcModule {
     /// `plc.address.analog.bytes` / `plc.address.iol.bytes`.
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "channel_bytes_in_range")]
     pub channel_bytes: Option<u8>,
-    /// How its channels are addressed; `None` follows its station's `address_style`, else the project's
+    /// How its channels are addressed; `None` follows its node's `address_style`, else the project's
     /// `plc.address.style`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub address_style: Option<AddressStyle>,
 }
 
-impl Default for PlcModule {
+impl Default for PlcSlot {
     fn default() -> Self {
-        PlcModule::new(PlcType::DigitalIn, vec![ChannelGroup::new(Signal::DigitalIn(DigitalSignal::Dc24v), 0)])
+        PlcSlot::new(PlcType::DigitalIn, vec![ChannelGroup::new(Signal::DigitalIn(DigitalSignal::Dc24v), 0)])
     }
 }
 
-/// A module's pinned address blocks: the first byte of its inputs and of its outputs, and their size in bytes
+/// A slot's pinned address blocks: the first byte of its inputs and of its outputs, and their size in bytes
 /// (1–[`MAX_SIZE`]), each when set.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -448,10 +448,10 @@ impl AddressPin {
     }
 }
 
-/// Properties of a module or its channels, never types.
+/// Properties of a slot or its channels, never types.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct ModuleAttributes {
+pub struct SlotAttributes {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub safety_rated: bool,
     /// Ex i.
@@ -461,7 +461,7 @@ pub struct ModuleAttributes {
     pub calibration_certificate: bool,
 }
 
-impl ModuleAttributes {
+impl SlotAttributes {
     /// Whether no attribute is set.
     pub fn is_none(&self) -> bool {
         !self.safety_rated && !self.intrinsically_safe && !self.calibration_certificate
@@ -469,7 +469,7 @@ impl ModuleAttributes {
 }
 
 /// What a slot is: one value a person states, in generic names, never a vendor's. A CPU and a bus coupler are the
-/// [`RackHead`] of their station.
+/// [`NodeHead`] of their node.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum PlcType {
@@ -496,7 +496,7 @@ pub enum PlcType {
     Custom(Text<32>),
 }
 
-/// A drive module's data.
+/// A drive slot's data.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Drive {
@@ -505,7 +505,7 @@ pub struct Drive {
 }
 
 crate::word_enum! {
-    /// What a drive module drives.
+    /// What a drive slot drives.
     #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
     pub enum DriveKind {
         Stepper,
@@ -525,7 +525,7 @@ pub struct CommLink {
 }
 
 crate::word_enum! {
-    /// What a communication module is to its station.
+    /// What a communication slot is to its node.
     #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
     pub enum CommRole {
         Gateway,
@@ -534,7 +534,7 @@ crate::word_enum! {
     }
 }
 
-/// A communication port, with its name as printed on the module.
+/// A communication port, with its name as printed on the slot.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Port {
@@ -543,12 +543,12 @@ pub struct Port {
 }
 
 crate::word_enum! {
-    /// What a system module is.
+    /// What a system slot is.
     #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
     pub enum SystemKind {
-        /// A power supply module making the station's supply.
+        /// A power supply slot making the node's supply.
         PowerSupply,
-        /// A power feed into the station's potential groups.
+        /// A power feed into the node's potential groups.
         PowerFeed,
         PotentialDistribution,
         Fusing,
@@ -942,7 +942,7 @@ pub struct Channel {
     pub address: Option<ChannelAddress>,
     /// Its PLC tag.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub tag: Option<PlcTag>,
+    pub plc_variable: Option<PlcVariable>,
     /// What an output does when the PLC stops.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub safe: Option<SafeState>,
@@ -1059,27 +1059,27 @@ impl PlcType {
 }
 
 impl crate::Document {
-    /// The modules naming station `rack` (whether or not it is a station now), in ID order: the
-    /// index's station → modules map, never a walk of the project.
-    pub fn plc_modules(&self, rack: DeviceId) -> impl Iterator<Item = DeviceId> + '_ {
-        crate::document::index::referrers(&self.index.station_modules, &rack)
+    /// The slots naming node `node` (whether or not it is a node now), in ID order: the
+    /// index's node → slots map, never a walk of the project.
+    pub fn plc_slots(&self, node: DeviceId) -> impl Iterator<Item = DeviceId> + '_ {
+        crate::document::index::referrers(&self.index.node_slots, &node)
     }
 
     /// The nodes whose coupler names `cpu` as its CPU, in ID order, from the index.
     pub fn plc_nodes(&self, cpu: DeviceId) -> impl Iterator<Item = DeviceId> + '_ {
-        crate::document::index::referrers(&self.index.cpu_stations, &cpu)
+        crate::document::index::referrers(&self.index.cpu_nodes, &cpu)
     }
 }
 
-impl PlcModule {
-    /// A module of `plc_type` with these channels, in no station, with nothing pinned.
-    pub fn new(plc_type: PlcType, groups: Vec<ChannelGroup>) -> PlcModule {
-        PlcModule {
-            rack: None,
-            slot: None,
+impl PlcSlot {
+    /// A slot of `plc_type` with these channels, in no node, with nothing pinned.
+    pub fn new(plc_type: PlcType, groups: Vec<ChannelGroup>) -> PlcSlot {
+        PlcSlot {
+            node: None,
+            slot_number: None,
             plc_type,
             groups,
-            attributes: ModuleAttributes::default(),
+            attributes: SlotAttributes::default(),
             address: AddressPin::default(),
             supply: None,
             backplane_current: None,
@@ -1094,7 +1094,7 @@ impl PlcModule {
     /// number. A slot can draw nothing from the backplane.
     pub fn problem(&self) -> Option<String> {
         let within = |x: f64, max: f64| x.is_finite() && (0.0..=max).contains(&x);
-        let bad = self.backplane_current.is_some_and(|a| !within(a.0, MAX_MODULE_MILLIAMPS));
+        let bad = self.backplane_current.is_some_and(|a| !within(a.0, MAX_SLOT_MILLIAMPS));
         bad.then(|| "a datasheet value of a PLC slot is out of range".to_string())
     }
 
@@ -1103,7 +1103,7 @@ impl PlcModule {
         self.groups.iter().map(|g| u32::from(g.count)).sum()
     }
 
-    /// Give the module `n` channels: more join its last group, and a later group left with none
+    /// Give the slot `n` channels: more join its last group, and a later group left with none
     /// goes. `false` when it has no channel group.
     pub fn set_channel_count(&mut self, n: u16) -> bool {
         let last = self.groups.len().saturating_sub(1);
@@ -1118,7 +1118,7 @@ impl PlcModule {
         !self.groups.is_empty()
     }
 
-    /// The group channel `i` (counted over the module) is in, and its index there. A channel past
+    /// The group channel `i` (counted over the slot) is in, and its index there. A channel past
     /// the last group's count is the last group's.
     pub fn locate(&self, i: u32) -> Option<(usize, u16)> {
         let mut first = 0u32;
@@ -1195,7 +1195,7 @@ impl PlcModule {
         self.groups.get(g)?.channels.get(&x)
     }
 
-    /// Every channel with data of its own, by its index over the module.
+    /// Every channel with data of its own, by its index over the slot.
     pub fn channels(&self) -> Vec<(u32, &Channel)> {
         let mut out = Vec::new();
         let mut first = 0u32;
@@ -1207,7 +1207,7 @@ impl PlcModule {
     }
 
     /// Change channel `i`'s own data with `f`; a channel left with none is dropped. `false` when
-    /// the module has no channel group.
+    /// the slot has no channel group.
     pub fn edit_channel(&mut self, i: u32, f: impl FnOnce(&mut Channel)) -> bool {
         let Some((g, x)) = self.locate(i) else { return false };
         let Some(group) = self.groups.get_mut(g) else { return false };

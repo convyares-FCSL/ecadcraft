@@ -1,5 +1,5 @@
-//! A PLC card's frame on the demo (docs/user/plc.md, "Channels"): a card built in several steps keeps one frame per
-//! line, a cell placed into it takes its rotation, its spare channels join the same frame, and a card named by its
+//! A PLC slot's frame on the demo (docs/user/plc.md, "Channels"): a slot built in several steps keeps one frame per
+//! line, a cell placed into it takes its rotation, its spare channels join the same frame, and a slot named by its
 //! slot shows that name in its name block.
 
 use ecad_model::{DeviceId, Document, PageId};
@@ -31,7 +31,7 @@ fn plc_page(h: &mut H) -> PageId {
     page
 }
 
-/// The rotations of card `c`'s cells on `page`, in degrees.
+/// The rotations of slot `c`'s cells on `page`, in degrees.
 fn rotations(d: &Document, c: DeviceId, page: PageId) -> Vec<i64> {
     d.representations_of(ecad_model::Subject::Device(c))
         .filter(|(_, r)| r.page == page)
@@ -41,37 +41,37 @@ fn rotations(d: &Document, c: DeviceId, page: PageId) -> Vec<i64> {
 }
 
 #[test]
-fn a_card_built_in_three_steps_keeps_one_frame() {
+fn a_slot_built_in_three_steps_keeps_one_frame() {
     let (_tmp, mut h, _) = demo("plc-frame");
     let page = plc_page(&mut h);
     // Channels 0 and 1, then 3, then 2 placed by hand with no rotation given.
-    let card = DeviceId(id(&run(&mut h, "plcchannels", json!({"type": "DI", "first": 0, "from": [95, 230], "to": [125, 230]})), "card"));
-    run(&mut h, "plcchannels", json!({"card": card.hex(), "first": 3, "from": [155, 230], "to": [165, 230]}));
+    let slot = DeviceId(id(&run(&mut h, "plcchannels", json!({"plc_type": "DI", "first": 0, "from": [95, 230], "to": [125, 230]})), "slot"));
+    run(&mut h, "plcchannels", json!({"slot": slot.hex(), "first": 3, "from": [155, 230], "to": [165, 230]}));
     let d = doc(&mut h);
-    assert_eq!(ecad_electrical::plc::draw::runs_of_card(&d, card, page).len(), 1, "one frame across the gap at channel 2");
-    run(&mut h, "place", json!({"symbol": "chdi", "at": [140, 230], "device": card.hex(), "channel": 2}));
+    assert_eq!(ecad_electrical::plc::draw::runs_of_slot(&d, slot, page).len(), 1, "one frame across the gap at channel 2");
+    run(&mut h, "place", json!({"symbol": "chdi", "at": [140, 230], "device": slot.hex(), "channel": 2}));
     let d = doc(&mut h);
-    let rot = rotations(&d, card, page);
-    assert!(rot.len() == 4 && rot.windows(2).all(|w| w[0] == w[1]), "the placed cell takes its card's rotation: {rot:?}");
-    assert_eq!(ecad_electrical::plc::draw::runs_of_card(&d, card, page).len(), 1, "still one frame");
+    let rot = rotations(&d, slot, page);
+    assert!(rot.len() == 4 && rot.windows(2).all(|w| w[0] == w[1]), "the placed cell takes its slot's rotation: {rot:?}");
+    assert_eq!(ecad_electrical::plc::draw::runs_of_slot(&d, slot, page).len(), 1, "still one frame");
     // The spare channels continue the same line inside the same frame.
-    run(&mut h, "plcchannels", json!({"card": card.hex(), "rest": true}));
+    run(&mut h, "plcchannels", json!({"slot": slot.hex(), "rest": true}));
     let d = doc(&mut h);
-    let rot = rotations(&d, card, page);
+    let rot = rotations(&d, slot, page);
     assert!(rot.len() > 4 && rot.windows(2).all(|w| w[0] == w[1]), "{rot:?}");
-    assert_eq!(ecad_electrical::plc::draw::runs_of_card(&d, card, page).len(), 1, "spare channels inside the frame");
+    assert_eq!(ecad_electrical::plc::draw::runs_of_slot(&d, slot, page).len(), 1, "spare channels inside the frame");
 }
 
 #[test]
-fn a_card_named_by_its_slot_shows_it_in_its_name_block() {
+fn a_slot_named_by_its_slot_shows_it_in_its_name_block() {
     let (_tmp, mut h, _) = demo("plc-slot-name");
     let page = plc_page(&mut h);
-    let card = DeviceId(id(&run(&mut h, "plcchannels", json!({"type": "DI", "from": [95, 230], "to": [165, 230]})), "card"));
-    run(&mut h, "plcslot", json!({"card": card.hex(), "rack": "-N01", "slot": 2}));
+    let slot = DeviceId(id(&run(&mut h, "plcchannels", json!({"plc_type": "DI", "from": [95, 230], "to": [165, 230]})), "slot"));
+    run(&mut h, "plcslot", json!({"slot": slot.hex(), "node": "-N01", "slot_number": 2}));
     let d = doc(&mut h);
-    let name = ecad_electrical::devices::tags::tag_shown_of(&d, card).unwrap();
+    let name = ecad_electrical::devices::tags::tag_shown_of(&d, slot).unwrap();
     assert_eq!(name, "-N01S02");
-    let texts: Vec<String> = ecad_engine::plc::draw::card::parts_on_page(&d, page)
+    let texts: Vec<String> = ecad_engine::plc::draw::slot::parts_on_page(&d, page)
         .into_iter()
         .filter_map(|p| match p.shape {
             ecad_electrical::references::devices::table::Shape::Text { value, .. } => Some(value),

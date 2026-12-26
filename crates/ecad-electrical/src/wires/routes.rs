@@ -1,5 +1,10 @@
 //! Routes and the wires a route carries.
 
+use std::cell::RefCell;
+use std::rc::Rc;
+
+use ecad_model::connectivity::wire_order::{Screens, is_drain};
+
 use super::*;
 
 /// Where the routes on `page` start and end.
@@ -240,6 +245,131 @@ pub(crate) fn loose_ends_at(doc: &Document, page: PageId, at: Pt, tol: f64) -> V
 
 // ---------------------------------------------------------------- the wires a route carries
 
+/// The wires the lines of `doc` stand for and the numbers they show, each net read once: made for one redraw of a page
+/// (or one other pass over many lines) and dropped after it.
+pub struct LineWires<'a> {
+    doc: &'a Document,
+    lines: RefCell<BTreeMap<RouteId, Option<WireId>>>,
+    nets: RefCell<BTreeMap<NetId, Rc<NetWires>>>,
+    points: RefCell<BTreeMap<ConnectionPointId, Rc<PointWires>>>,
+    numbers: RefCell<BTreeMap<ecad_model::NetKey, Rc<BTreeMap<WireId, String>>>>,
+}
+
+/// One net's wires.
+struct NetWires {
+    /// Every wire, in net order.
+    all: Vec<WireId>,
+    /// Those that are cores of a cable, in net order.
+    cores: Vec<WireId>,
+    /// The cable screens on it.
+    screens: Screens,
+}
+
+/// The wires at one connection point.
+struct PointWires {
+    /// The net of the first.
+    net: Option<NetId>,
+    /// The first in net order.
+    first: Option<WireId>,
+    /// The wire to each point at the far end of one.
+    to: BTreeMap<ConnectionPointId, WireId>,
+}
+
+impl<'a> LineWires<'a> {
+    /// Nothing read yet: each net is read when a line on it is first asked about.
+    pub fn new(doc: &'a Document) -> Self {
+        LineWires { doc, lines: RefCell::default(), nets: RefCell::default(), points: RefCell::default(), numbers: RefCell::default() }
+    }
+
+    /// The wire route `r` stands for ([`wire_of_route`]).
+    pub fn wire(&self, r: RouteId) -> Option<WireId> {
+        if let Some(w) = self.lines.borrow().get(&r) {
+            return *w;
+        }
+        let w = self.find_wire(r);
+        self.lines.borrow_mut().insert(r, w);
+        w
+    }
+
+    fn find_wire(&self, r: RouteId) -> Option<WireId> {
+        if let Some(w) = self.straight(r) {
+            return Some(w);
+        }
+        let t = point_of_route(self.doc, r)?;
+        self.net_at(t).and_then(|n| n.screens.of(r)).or_else(|| self.at(t).first)
+    }
+
+    /// The number wire `c` shows ([`ecad_model::connectivity::wiring::wire_number`]).
+    pub fn number(&self, c: WireId) -> Option<String> {
+        let conn = self.doc.connectivity();
+        let Some(key) = conn.net_of_conductor(c) else { return ecad_model::connectivity::wiring::wire_number(self.doc, c) };
+        if let Some(shown) = self.numbers.borrow().get(&key) {
+            return shown.get(&c).cloned();
+        }
+        let shown: BTreeMap<WireId, String> = ecad_model::connectivity::wiring::shown_on(self.doc, conn.net(key)?).into_iter().collect();
+        let number = shown.get(&c).cloned();
+        self.numbers.borrow_mut().insert(key, Rc::new(shown));
+        number
+    }
+
+    /// The cable cores among the wires route `r` carries ([`wires_of_route`]).
+    pub(crate) fn cores(&self, r: RouteId) -> Vec<WireId> {
+        match self.straight(r) {
+            Some(w) => Some(w).filter(|w| ecad_model::connectivity::wiring::is_core(self.doc, *w)).into_iter().collect(),
+            None => self.net_of(r).map(|n| n.cores.clone()).unwrap_or_default(),
+        }
+    }
+
+    /// The wire between the two connection points of route `r`, when it runs from one to the other.
+    fn straight(&self, r: RouteId) -> Option<WireId> {
+        match self.doc.routes().get(&r)?.ends {
+            [RouteEnd::Point(a), RouteEnd::Point(b)] => self.at(a).to.get(&b).copied(),
+            _ => None,
+        }
+    }
+
+    /// The net of the nearest connection point route `r` reaches.
+    fn net_of(&self, r: RouteId) -> Option<Rc<NetWires>> {
+        self.net_at(point_of_route(self.doc, r)?)
+    }
+
+    fn net_at(&self, t: ConnectionPointId) -> Option<Rc<NetWires>> {
+        let net = self.at(t).net?;
+        if let Some(n) = self.nets.borrow().get(&net) {
+            return Some(n.clone());
+        }
+        let doc = self.doc;
+        let mut all: Vec<(u16, WireId)> = doc.wires_of_net(net).filter_map(|w| doc.wires().get(&w).map(|x| (x.net_order, w))).collect();
+        all.sort_unstable();
+        let all: Vec<WireId> = all.into_iter().map(|(_, w)| w).collect();
+        let cores: Vec<WireId> = all.iter().copied().filter(|w| ecad_model::connectivity::wiring::is_core(doc, *w)).collect();
+        let drains: Vec<WireId> = cores.iter().copied().filter(|w| is_drain(doc, *w)).collect();
+        let read = Rc::new(NetWires { all, cores, screens: Screens::of_net(doc, &drains) });
+        self.nets.borrow_mut().insert(net, read.clone());
+        Some(read)
+    }
+
+    fn at(&self, t: ConnectionPointId) -> Rc<PointWires> {
+        if let Some(p) = self.points.borrow().get(&t) {
+            return p.clone();
+        }
+        let doc = self.doc;
+        let wires: Vec<(WireId, &ecad_model::Wire)> = doc.ends_at(t).into_iter().filter_map(|(w, _)| Some((w, doc.wires().get(&w)?))).collect();
+        let mut to = BTreeMap::new();
+        for (w, x) in &wires {
+            let far = if x.ends[0] == t { x.ends[1] } else { x.ends[0] };
+            to.entry(far).or_insert(*w);
+        }
+        let read = Rc::new(PointWires {
+            net: wires.first().map(|(_, x)| x.net),
+            first: wires.iter().map(|(w, x)| (x.net_order, *w)).min().map(|(_, w)| w),
+            to,
+        });
+        self.points.borrow_mut().insert(t, read.clone());
+        read
+    }
+}
+
 /// The wire between connection points `a` and `b`, if there is one (through the index).
 pub fn wire_between(doc: &Document, a: ConnectionPointId, b: ConnectionPointId) -> Option<WireId> {
     doc.ends_at(a).into_iter().map(|(w, _)| w).find(|w| doc.wires().get(w).is_some_and(|x| x.ends.contains(&a) && x.ends.contains(&b)))
@@ -268,37 +398,21 @@ fn point_of_route(doc: &Document, r: RouteId) -> Option<ConnectionPointId> {
 
 /// The wire route `r` stands for when a person clicks it: the wire between its two connection
 /// points when it runs from one to the other, else the cable screen it is part of
-/// ([`ecad_model::connectivity::wire_order::screen_of_route`]), else the first (in net order) of the wires at the
-/// nearest connection point it reaches. `None` for a route on no net with wires.
+/// ([`ecad_model::connectivity::wire_order::Screens`]), else the first (in net order) of the wires at the
+/// nearest connection point it reaches. `None` for a route on no net with wires. A pass over many lines asks one
+/// [`LineWires`] instead, which reads each net once.
 pub fn wire_of_route(doc: &Document, r: RouteId) -> Option<WireId> {
-    let route = doc.routes().get(&r)?;
-    if let [RouteEnd::Point(a), RouteEnd::Point(b)] = route.ends
-        && let Some(w) = wire_between(doc, a, b)
-    {
-        return Some(w);
-    }
-    if let Some(w) = ecad_model::connectivity::wire_order::screen_of_route(doc, r, &wires_of_route(doc, r)) {
-        return Some(w);
-    }
-    let t = point_of_route(doc, r)?;
-    doc.ends_at(t).into_iter().map(|(w, _)| w).filter_map(|w| doc.wires().get(&w).map(|x| (x.net_order, w))).min().map(|(_, w)| w)
+    LineWires::new(doc).wire(r)
 }
 
 /// The wires route `r` carries: the wire between its two connection points when it runs from one
 /// to the other, else every wire of its net, in net order.
 pub(crate) fn wires_of_route(doc: &Document, r: RouteId) -> Vec<WireId> {
-    let Some(route) = doc.routes().get(&r) else { return Vec::new() };
-    if let [RouteEnd::Point(a), RouteEnd::Point(b)] = route.ends
-        && let Some(w) = wire_between(doc, a, b)
-    {
-        return vec![w];
+    let lines = LineWires::new(doc);
+    match lines.straight(r) {
+        Some(w) => vec![w],
+        None => lines.net_of(r).map(|n| n.all.clone()).unwrap_or_default(),
     }
-    let Some(net) = point_of_route(doc, r).and_then(|t| doc.ends_at(t).first().and_then(|(w, _)| doc.wires().get(w)).map(|w| w.net)) else {
-        return Vec::new();
-    };
-    let mut v: Vec<(u16, WireId)> = doc.wires_of_net(net).filter_map(|w| doc.wires().get(&w).map(|x| (x.net_order, w))).collect();
-    v.sort_unstable();
-    v.into_iter().map(|(_, w)| w).collect()
 }
 
 /// The routes drawing wire `w`: those with an end on either of its connection points, in ID

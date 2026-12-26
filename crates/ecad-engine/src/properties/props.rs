@@ -202,7 +202,7 @@ pub fn view(p: &Project, page: Option<PageId>, selection: &[Handle]) -> PropsVie
         // Codes come from the project's list, and an unset value's proposal from the
         // selected symbol's page (its boxes and values) and the project's.
         v.deps.insert(ObjectRef::Project);
-        // A card's Rack row shows its rack's tag.
+        // A slot's Node row shows its node's tag.
         v.deps.extend(k.devices.iter().filter_map(|c| ecad_electrical::plc::props_deps(doc, *c)));
         if let Some(r) = k.symbol.and_then(|s| doc.representations().get(&s)) {
             v.deps.insert(ObjectRef::Page(r.page));

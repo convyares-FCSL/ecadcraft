@@ -178,6 +178,8 @@ impl RowOrder {
 pub struct PartsSource {
     /// Each row's order, and the columns of the Qty and the Order qty.
     orders: Vec<RowOrder>,
+    /// The web addresses of each row's part.
+    web: Vec<crate::shell::web::Addresses>,
     qty_col: Option<usize>,
     order_col: Option<usize>,
     writable: bool,
@@ -231,6 +233,12 @@ impl TableSource for PartsSource {
             (_, true) => tr!("reports.list.order_typed").to_string(),
             (_, false) => tr!("reports.list.order_worked_out").to_string(),
         })
+    }
+    fn has_row_menu(&self) -> bool {
+        true
+    }
+    fn row_menu(&self, key: usize) -> Vec<ecad_widgets::table::MenuItem> {
+        crate::shell::web::menu(self.web.get(key))
     }
     fn picks(&self, key: usize, _: ColumnId) -> PickList {
         self.orders.get(key).map(|o| o.list.clone()).unwrap_or_default()
@@ -290,12 +298,13 @@ pub(crate) fn show(t: &mut crate::shell::app::App, ui: &mut egui::Ui) {
         let table = r.table().clone();
         let widths = [150.0, 90.0, 190.0, 200.0, 300.0, 150.0, 180.0];
         let writable = r.writable;
-        let orders = r.orders.clone();
+        let (orders, web) = (r.orders.clone(), r.web.clone());
         let p = &mut r.list.parts;
         let named = |h: &str| table.headers.iter().position(|x| *x == h);
         p.source.order_col = named(ecad_electrical::defaults::bom::ORDER_QTY);
         p.source.qty_col = named(ecad_model::objects::fields::FieldId::PartQuantity.label());
         p.source.orders = orders;
+        p.source.web = web;
         p.source.writable = writable;
         let order_col = p.source.order_col;
         // A designation of several levels is read to its end, the level that tells two apart.
@@ -369,7 +378,7 @@ pub(crate) fn show(t: &mut crate::shell::app::App, ui: &mut egui::Ui) {
             if text.is_empty() && !e.has_focus() {
                 e.request_focus();
             }
-            go = ui.add(ecad_widgets::prim::Button::new(tr!("plc.card_editor.add")).kind(ecad_widgets::prim::Kind::Primary).small()).clicked()
+            go = ui.add(ecad_widgets::prim::Button::new(tr!("plc.slot_editor.add")).kind(ecad_widgets::prim::Kind::Primary).small()).clicked()
                 || (e.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)));
             cancel = ui.add(ecad_widgets::prim::Button::new(tr!("agent.undo_session.cancel")).small()).clicked()
                 || ui.input(|i| i.key_pressed(egui::Key::Escape));
@@ -397,6 +406,9 @@ pub(crate) fn show(t: &mut crate::shell::app::App, ui: &mut egui::Ui) {
             p.table.show(ui, &p.source)
         })
         .inner;
+    if let Some((k, item)) = p.table.take_menu() {
+        crate::shell::web::open_item(ui.ctx(), p.source.web.get(k), item);
+    }
     for e in events {
         match e {
             ecad_widgets::table::TableEvent::Export(csv) => crate::workspace::copy_csv(ui, csv),

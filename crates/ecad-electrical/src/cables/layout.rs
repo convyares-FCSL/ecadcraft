@@ -1266,14 +1266,15 @@ pub fn fan_ends(
 
 /// Each cable's drawing on `page` as the page shows it ([`cables_on_page`]), and the items it is drawn instead of. A cable
 /// drawn as text has no fan and no slash, with the slash's own texts and marks: its cores read their core lines instead
-/// (`wires::labels`).
+/// (`wires::labels`). `lines`: the wires the page's lines stand for, read once for the page.
 pub fn cables_drawn(
-    doc: &Document, page: PageId, fan: &BTreeSet<CableId>, tol: f64, measure: &dyn Fn(&str) -> f64, look: &dyn ecad_model::look::Look,
+    doc: &Document, lines: &crate::wires::routes::LineWires<'_>, page: PageId, fan: &BTreeSet<CableId>, tol: f64, measure: &dyn Fn(&str) -> f64,
+    look: &dyn ecad_model::look::Look,
 ) -> (BTreeMap<CableId, CableDrawing>, BTreeSet<ItemId>) {
     let as_text: BTreeSet<CableId> =
         doc.cables().keys().copied().filter(|k| crate::defaults::wires::cable_form(doc, *k) == ecad_model::CableForm::Text).collect();
     let fan: BTreeSet<CableId> = fan.difference(&as_text).copied().collect();
-    let mut drawn = cables_on_page(doc, page, &fan, tol, measure, look);
+    let mut drawn = cables_on_page(doc, lines, page, &fan, tol, measure, look);
     for (_, d) in drawn.iter_mut().filter(|(k, _)| as_text.contains(k)) {
         d.parts.retain(|part| !matches!(part.role, Role::CoreAtSlash | Role::TagAtSlash | Role::Shield | Role::Drain | Role::SlashReach));
     }
@@ -1285,9 +1286,10 @@ pub fn cables_drawn(
 /// Every cable's computed drawing on `page` (cables in `fan` drawn as fans where they can be),
 /// leaving out cables with nothing computed there.
 pub fn cables_on_page(
-    doc: &Document, page: PageId, fan: &BTreeSet<CableId>, tol: f64, measure: &dyn Fn(&str) -> f64, look: &dyn ecad_model::look::Look,
+    doc: &Document, lines: &crate::wires::routes::LineWires<'_>, page: PageId, fan: &BTreeSet<CableId>, tol: f64, measure: &dyn Fn(&str) -> f64,
+    look: &dyn ecad_model::look::Look,
 ) -> BTreeMap<CableId, CableDrawing> {
-    let idx = PageIndex::new(doc, page);
+    let idx = PageIndex::with(doc, lines, page);
     // Only cables shown on the page: with a representation there, or a member routed there.
     let mut shown: BTreeSet<CableId> = idx.cables.keys().copied().collect();
     for at in idx.routes.keys() {
@@ -1304,7 +1306,7 @@ pub fn cables_on_page(
         .collect()
 }
 
-/// What one page shows, indexed once per projection: each wire's line on the
+/// What one page shows, indexed once per projection: each cable core's line on the
 /// page (the route running straight between its two points, else the first route carrying it, as
 /// [`crate::wires::routes::route_of_wire_on`] picks it), the lines carrying it and their representations,
 /// and each cable's representations. Every cable is then drawn without scanning the whole
@@ -1320,6 +1322,11 @@ pub(crate) struct PageIndex<'a> {
 impl<'a> PageIndex<'a> {
     /// One pass over the representations on `page` (through the page index).
     pub(crate) fn new(doc: &'a Document, page: PageId) -> PageIndex<'a> {
+        PageIndex::with(doc, &crate::wires::routes::LineWires::new(doc), page)
+    }
+
+    /// [`PageIndex::new`] with the wires of the page's lines read by the caller.
+    fn with(doc: &'a Document, lines: &crate::wires::routes::LineWires<'_>, page: PageId) -> PageIndex<'a> {
         let mut idx =
             PageIndex { routes: BTreeMap::new(), prims: BTreeMap::new(), items: BTreeMap::new(), lines: BTreeMap::new(), cables: BTreeMap::new() };
         for (id, r) in doc.representations_on(page) {
@@ -1331,7 +1338,7 @@ impl<'a> PageIndex<'a> {
                     };
                     let route = doc.routes().get(&x);
                     idx.lines.entry(x).or_default().push(r);
-                    for w in crate::wires::routes::wires_of_route(doc, x) {
+                    for w in lines.cores(x) {
                         let at = CorePosition::Wire(w);
                         idx.prims.entry(at).or_default().extend(r.items.iter().filter_map(prim));
                         idx.items.entry(at).or_default().extend(r.items.iter().filter_map(|i| Some((*i, prim(i)?))));
@@ -1344,8 +1351,8 @@ impl<'a> PageIndex<'a> {
                         }
                     }
                     // A loose line (no wire yet) carries its cores itself.
-                    let at = key(ecad_model::connectivity::wire_order::core_position(doc, x));
-                    if at.route().is_some() {
+                    let at = key(CorePosition::Route { route: x, landed: None });
+                    if !doc.cables_on_route(x).is_empty() && ecad_model::connectivity::wire_order::core_position(doc, x).route().is_some() {
                         idx.prims.entry(at).or_default().extend(r.items.iter().filter_map(prim));
                         idx.items.entry(at).or_default().extend(r.items.iter().filter_map(|i| Some((*i, prim(i)?))));
                         if let Some(p) = r.items.first().and_then(prim).filter(|p| p.path_ends().is_some()) {

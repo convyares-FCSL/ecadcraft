@@ -162,7 +162,7 @@ pub fn classify(p: &Project, uid: u64, cursor: Vec2, aperture: f64, picked: Opti
         return device(p, page, t, d, None);
     }
     let Some(h) = picked else { return t };
-    // A card frame's part stands for the card, through its symbol.
+    // A slot frame's part stands for the slot, through its symbol.
     let h = match map.get(h) {
         Some(Mapped::DeviceReference(r)) if ecad_electrical::plc::draw::is_frame_rep(doc, r) => {
             doc.representations().get(&r).and_then(|x| x.items.first()).and_then(|i| map.item(*i)).unwrap_or(h)

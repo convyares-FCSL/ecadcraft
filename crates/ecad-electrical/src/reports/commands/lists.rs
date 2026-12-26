@@ -20,6 +20,8 @@ use ecad_model::{CableId, DeviceId, Document, LoosePartId, WireId, Word};
 #[derive(Default)]
 pub(crate) struct BomColumns {
     article: bool,
+    datasheet: bool,
+    link: bool,
     part_type: bool,
     /// The rating columns (`rating.<word>`), in order.
     ratings: Vec<&'static str>,
@@ -48,11 +50,13 @@ pub(crate) fn bom_columns(doc: &ecad_model::Document, columns: Option<&[String]>
             .and_then(|w| w.first().copied());
         match (c.as_str(), word) {
             ("supplier_part_no", _) => out.article = true,
+            ("datasheet", _) => out.datasheet = true,
+            ("link", _) => out.link = true,
             ("part_type", _) => out.part_type = true,
             (_, Some(w)) if !out.ratings.contains(&w) => out.ratings.push(w),
             _ => {
                 return Err(CmdError::refused(
-                    "`columns` lists optional columns: \"supplier_part_no\", \"part_type\", \"rating.<word>\" (a rating field word) and \"user.<name>\" (a user field's), each once",
+                    "`columns` lists optional columns: \"supplier_part_no\", \"datasheet\", \"link\", \"part_type\", \"rating.<word>\" (a rating field word) and \"user.<name>\" (a user field's), each once",
                 ));
             }
         }
@@ -172,7 +176,7 @@ pub(crate) fn bom_ids(o: &ReportModels, group: Group, nested: bool) -> Vec<BomRo
                         reports::Owner::PanelItem(panel_item) => BomEntry::Run { panel_item },
                         reports::Owner::Gland(cable, side) => BomEntry::Gland { cable, end: side.word().to_string() },
                         reports::Owner::Ferrules(w) => BomEntry::Ferrules {
-                            wire_type: o.wire(w).and_then(|r| r.category.as_ref()).map_or_else(String::new, |(id, _)| id.text()),
+                            wire_type: o.wire(w).and_then(|r| r.wire_type.as_ref()).map_or_else(String::new, |(id, _)| id.text()),
                         },
                     }
                 })
@@ -323,7 +327,7 @@ pub struct BomParams {
     /// Location (default) or part.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub group: Option<Group>,
-    /// Optional columns for this call: "supplier_part_no", "part_type" (what each part is on its device), `rating.<word>` (a rating field word:
+    /// Optional columns for this call: "supplier_part_no", "datasheet" and "link" (its web addresses), "part_type" (what each part is on its device), `rating.<word>` (a rating field word:
     /// "rating.current") and `user.<name>` (a user field, by the name Settings gives it).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub columns: Option<Vec<String>>,
@@ -366,13 +370,16 @@ impl Generic for Bom {
         let to_file = p.path.is_some();
         let pg = Paging::of(p.limit, p.after, p.excel_safe, p.path);
         let o = cx.derived.reports(cx.doc);
-        let BomColumns { article, part_type, ratings, user } = columns.unwrap_or_else(|| BomColumns {
+        let BomColumns { article, datasheet, link, part_type, ratings, user } = columns.unwrap_or_else(|| BomColumns {
             article: o.view.article,
+            datasheet: o.view.datasheet,
+            link: o.view.link,
             part_type: o.view.part_type,
             ratings: o.view.ratings.clone(),
             user: o.view.user.clone(),
         });
-        let view = reports::BomView { article, part_type, ratings, user, nested: lines.unwrap_or(o.view.nested), setup: o.view.setup };
+        let view =
+            reports::BomView { article, datasheet, link, part_type, ratings, user, nested: lines.unwrap_or(o.view.nested), setup: o.view.setup };
         let nested = view.nested && group == Group::Location;
         let columns = BomColumn::columns(group, &view, true);
         let mut t = o.bom_table_numbered(cx.doc, group, view, true);

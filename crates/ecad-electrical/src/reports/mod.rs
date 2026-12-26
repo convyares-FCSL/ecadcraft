@@ -30,7 +30,7 @@ use ecad_model::objects::bom::{BomGroup, BomRowId, OrderAmount, OrderQty, PackSi
 use ecad_model::objects::devices::StripPart;
 use ecad_model::objects::fields::FieldId;
 use ecad_model::objects::loose_part::Pack;
-use ecad_model::objects::parts::{ACCESSORY, MAIN_PART, OnBom, PartType};
+use ecad_model::objects::parts::{ACCESSORY, DATASHEET, LINK, MAIN_PART, OnBom, PartType};
 use ecad_model::{CableId, DeviceId, Document, EnclosureId, LoosePartId, PageId, PanelItemId, Pt, RepresentationId, Subject, UserValues, WireId};
 
 use crate::cables::cores::CoreState;
@@ -59,9 +59,9 @@ fn clean(v: Option<impl AsRef<str>>) -> Option<String> {
     v.map(|s| s.as_ref().trim().to_string()).filter(|s| !s.is_empty())
 }
 
-/// Each page's position in the book and shown number, and the project's wire categories, worked
-/// out once per build or update (O(pages + categories)), so a wire's row never reads the book
-/// order or the category table again.
+/// Each page's position in the book and shown number, and the project's wire types, worked
+/// out once per build or update (O(pages + wire types)), so a wire's row never reads the book
+/// order or the wire type table again.
 pub struct PageCx {
     pages: std::collections::HashMap<PageId, (usize, String)>,
     pub(crate) draws: crate::styles::wire::WireDraws,
@@ -245,6 +245,9 @@ pub struct Entry {
     pub manufacturer_part_no: Option<String>,
     pub supplier_part_no: Option<String>,
     pub supplier: Option<String>,
+    /// The web address of its datasheet, and of the company's own place for it.
+    pub datasheet: Option<String>,
+    pub link: Option<String>,
     /// The sizes it is sold in.
     pub pack_size: PackSizes,
     /// A device's main part: its set rating fields as shown, by field word.
@@ -415,9 +418,9 @@ pub struct WireRow {
     /// The colour as stored (IEC code or free text); the table writes it in the colour style.
     pub colour: Option<String>,
     pub potential: Option<String>,
-    /// Its wire category (ID and name), and whether its colour and cross-section are
-    /// its own (overriding the category's).
-    pub category: Option<(ecad_model::StyleRef, String)>,
+    /// Its wire type (ID and name), and whether its colour and cross-section are
+    /// its own (overriding the wire type's).
+    pub wire_type: Option<(ecad_model::StyleRef, String)>,
     pub colour_own: bool,
     pub cross_section_own: bool,
     /// What its wire type buys, when the type has a part number; none for a cable's core.
@@ -581,6 +584,14 @@ impl Agreed {
         }
     }
 
+    /// [`Agreed::both`] of a field that may be left blank: a row without it takes the other's.
+    fn given(a: Option<Agreed>, a_tags: &[String], b: Option<Agreed>, b_tags: &[String], label: &str) -> Option<Agreed> {
+        match (a, b) {
+            (Some(a), Some(b)) => Agreed::both(Some(a), a_tags, Some(b), b_tags, label),
+            (a, b) => a.or(b),
+        }
+    }
+
     /// The value two rows of one part share, `a` of the devices `a_tags` and `b` of `b_tags`, or which have which.
     fn both(a: Option<Agreed>, a_tags: &[String], b: Option<Agreed>, b_tags: &[String], label: &str) -> Option<Agreed> {
         if a == b && !matches!(a, Some(Agreed::Differ(_))) {
@@ -627,6 +638,10 @@ pub struct BomRow {
     pub article: Option<Agreed>,
     /// The supplier: the one all its entries share, or which entries differ; `None` when no entry has one.
     pub supplier: Option<Agreed>,
+    /// The web address of the part's datasheet: the one its entries share, those with none left out, or which differ.
+    pub datasheet: Option<Agreed>,
+    /// The web address of the company's own place for the part, the same way.
+    pub link: Option<Agreed>,
     /// Every size its entries say the part is sold in.
     pub pack_size: PackSizes,
     /// A wire's or a cable's row: which.
@@ -687,6 +702,14 @@ pub(crate) const EACH: &str = "each";
 const NESTED: &str = "  \u{21b3} {description}";
 
 impl BomRow {
+    /// The web addresses of its part, its datasheet and its link; none where its entries differ.
+    pub fn web_addresses(&self) -> [Option<ecad_model::naming::web::WebAddress>; 2] {
+        [&self.datasheet, &self.link].map(|a| match a {
+            Some(Agreed::All(a)) => ecad_model::naming::web::WebAddress::new(a).ok(),
+            Some(Agreed::Differ(_)) | None => None,
+        })
+    }
+
     /// The part it buys ([`PartKey::of`]).
     fn part_key(&self) -> Option<PartKey> {
         let counts = Counts::of(self.metres, self.stock.as_ref().map(|s| s.length));
@@ -891,6 +914,8 @@ impl BomRow {
         self.overflow |= r.overflow;
         self.article = Agreed::both(self.article.take(), &self.tags, r.article, &r.tags, FieldId::PartOrderCode.label());
         self.supplier = Agreed::both(self.supplier.take(), &self.tags, r.supplier, &r.tags, FieldId::PartSupplier.label());
+        self.datasheet = Agreed::given(self.datasheet.take(), &self.tags, r.datasheet, &r.tags, DATASHEET);
+        self.link = Agreed::given(self.link.take(), &self.tags, r.link, &r.tags, LINK);
         let words: BTreeSet<&'static str> = self.ratings.iter().chain(&r.ratings).map(|(w, _)| *w).collect();
         let of = |v: &[(&'static str, Agreed)], w: &str| v.iter().find(|(x, _)| *x == w).map(|(_, a)| a.clone());
         self.ratings = words
@@ -975,10 +1000,13 @@ impl BomRow {
     }
 }
 
-/// The BOM's report settings (`bom.column.supplier_part_no`, `bom.column.part_type`, `bom.column.rating`, `bom.column.user`, `bom.lines`).
+/// The BOM's report settings (`bom.column.supplier_part_no`, `bom.column.datasheet`, `bom.column.link`, `bom.column.part_type`, `bom.column.rating`, `bom.column.user`, `bom.lines`).
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct BomView {
     pub article: bool,
+    /// Whether its Datasheet and its Link column show.
+    pub datasheet: bool,
+    pub link: bool,
     /// Whether its Part type column shows.
     pub part_type: bool,
     /// The rating columns: field words, in order.
@@ -993,8 +1021,11 @@ pub struct BomView {
 impl BomView {
     /// The project's settings.
     pub fn of(doc: &Document) -> BomView {
+        let [datasheet, link] = bom::web_columns(doc);
         BomView {
             article: bom::article_column(doc),
+            datasheet,
+            link,
             part_type: bom::part_type_column(doc),
             ratings: bom::rating_columns(doc),
             user: bom::user_columns(doc),
@@ -1143,6 +1174,8 @@ fn connector_rows(halves: Vec<crate::connectors::HalfRow>, c: DeviceId, named: b
             manufacturer_part_no: clean(h.part.manufacturer_part_no()),
             article: clean(h.part.supplier_part_no()).map(Agreed::All),
             supplier: clean(h.part.supplier()).map(Agreed::All),
+            datasheet: clean(h.part.datasheet()).map(Agreed::All),
+            link: clean(h.part.link()).map(Agreed::All),
             pack_size: h.part.pack_size,
             ..BomRow::default()
         })

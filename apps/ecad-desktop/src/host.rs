@@ -8,6 +8,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use ecad_app::shell::host::Host;
 use ecad_canvas::view::Services;
+use ecad_model::naming::web::WebAddress;
 
 /// The host for this platform.
 #[must_use]
@@ -18,6 +19,7 @@ pub fn host() -> Host {
         settings: ecad_engine::cables::views::Settings::for_user(|k| std::env::var_os(k)),
         user: std::env::var("USERNAME").or_else(|_| std::env::var("USER")).unwrap_or_default(),
         open_folder,
+        open_web,
         list_projects,
         now_ms,
         local_time,
@@ -37,6 +39,21 @@ pub fn open_folder(folder: &Path) -> std::io::Result<()> {
         "xdg-open"
     };
     std::process::Command::new(program).arg(folder).spawn().map(|_| ())
+}
+
+/// Open `address` in the person's browser (a separate process; nothing waits for it).
+///
+/// # Errors
+/// The browser could not be started.
+fn open_web(address: &WebAddress) -> std::io::Result<()> {
+    let (program, before): (&str, &[&str]) = if cfg!(target_os = "windows") {
+        ("rundll32", &["url.dll,FileProtocolHandler"])
+    } else if cfg!(target_os = "macos") {
+        ("open", &[])
+    } else {
+        ("xdg-open", &[])
+    };
+    std::process::Command::new(program).args(before).arg(address.as_str()).spawn().map(|_| ())
 }
 
 /// The `.ecad` files in `folder`, by name, sorted; none when the folder cannot be read. At most

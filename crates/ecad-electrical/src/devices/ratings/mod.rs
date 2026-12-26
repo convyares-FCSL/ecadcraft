@@ -76,7 +76,7 @@ fn read_rated(t: &DeviceType, who: &str, text: Option<&str>) -> Result<(DeviceTy
         }
         // Groups with no rating of their own (a strip's are its fuse positions'): the text is the
         // note.
-        DeviceType::TerminalStrip(_) | DeviceType::Connector(_) | DeviceType::PlcRack(_) | DeviceType::PlcModule(_) | DeviceType::General => {
+        DeviceType::TerminalStrip(_) | DeviceType::Connector(_) | DeviceType::PlcNode(_) | DeviceType::PlcSlot(_) | DeviceType::General => {
             Ok((t.clone(), text.map(note).transpose()?))
         }
     }
@@ -234,8 +234,8 @@ pub fn rated_at(t: &DeviceType) -> Vec<RatedAt> {
         | DeviceType::Busbar(_)
         | DeviceType::TerminalStrip(_)
         | DeviceType::Connector(_)
-        | DeviceType::PlcRack(_)
-        | DeviceType::PlcModule(_)
+        | DeviceType::PlcNode(_)
+        | DeviceType::PlcSlot(_)
         | DeviceType::General => return Vec::new(),
     };
     let mut out: Vec<RatedAt> = Vec::new();

@@ -271,7 +271,7 @@ fn strip(doc: &Document, plans: &Strips, c: DeviceId, tag: &str, at: &Option<Str
         if most == 0 {
             return;
         }
-        // Each terminal, accessory, card or bar takes as many of the part as its line says.
+        // Each terminal, accessory, slot or bar takes as many of the part as its line says.
         let each = line.count().0;
         let line = PartLine { qty: None, ..line };
         if line.is_bought() {
@@ -324,8 +324,8 @@ fn strip(doc: &Document, plans: &Strips, c: DeviceId, tag: &str, at: &Option<Str
         buy(format!("{p:?}"), parts::resolved(doc, c, &Slot::Part(p)), n, n);
     }
     let marked = s.blocks().filter(|(_, b)| b.marker).filter_map(|(_, b)| place(b.label.as_str())).map(|i| positions[i].1.len()).sum::<usize>();
-    let card = s.marker_card.or(doc.settings().strips.marker_card).map_or(1, |n| n.max(1) as usize);
-    buy("markers".into(), parts::resolved(doc, c, &Slot::Part(StripPart::Marker)), marked.div_ceil(card), marked.div_ceil(card));
+    let slot = s.marker_card.or(doc.settings().strips.marker_card).map_or(1, |n| n.max(1) as usize);
+    buy("markers".into(), parts::resolved(doc, c, &Slot::Part(StripPart::Marker)), marked.div_ceil(slot), marked.div_ceil(slot));
     // The bars, per part: at least their positions end to end, at most each cut from bars of its own.
     let bar = s.bar_length.or(doc.settings().strips.bar_length).unwrap_or(10) as usize;
     for (n, j) in &s.jumper_bars {
@@ -743,7 +743,7 @@ impl Hand {
         self.log.run(h, "connector", json!({"halves": "plug", "family": "plain", "pins": 2, "layout": "row", "at": at}));
         self.log.run(h, "stripnew", json!({"offer": "6+2PE"}));
         let node = self.log.run(h, "plcadd", json!({"symbol": "plccpu"})).map(|v| v["device"].clone());
-        self.log.run(h, "plcadd", json!({"symbol": "plcdi", "rack": node}));
+        self.log.run(h, "plcadd", json!({"symbol": "plcdi", "node": node}));
         self.log.run(h, "enclosure", json!({"location": "+CP1"}));
         self.log.run(h, "rail", json!({"location": "+CP1", "from": [20, 600], "length": 412.5}));
         self.log.run(h, "trunking", json!({"location": "+CP1", "from": [20, 500], "length": 300}));
@@ -1007,7 +1007,7 @@ impl Hand {
                 let (d, before) = (self.device(h), h.doc());
                 if self.log.run(h, "ecadduplicate", json!({"device": d.hex()})).is_some() {
                     // Its slots, when it is a PLC node, and every sub-part of them all go with it.
-                    let slots = before.devices().iter().filter(|(_, x)| matches!(&x.device_type, DeviceType::PlcModule(m) if m.rack == Some(d)));
+                    let slots = before.devices().iter().filter(|(_, x)| matches!(&x.device_type, DeviceType::PlcSlot(m) if m.node == Some(d)));
                     let own = std::iter::once(d).chain(slots.map(|(c, _)| *c));
                     let copied = own.flat_map(|c| std::iter::once(c).chain(before.all_sub_parts_of(c))).collect();
                     same_parts(&before, copied, h);
@@ -1105,7 +1105,7 @@ impl Hand {
         let (a, b) = (*self.r.one(&points), *self.r.one(&points));
         let drawn = self.log.run(h, "wire", json!({"points": [[a.x, a.y], [b.x, a.y], [b.x, b.y]]}));
         if let Some(w) = drawn.map(|v| v["wire"].clone()).filter(|w| !w.is_null()) {
-            self.log.run(h, "category", json!({"wire": w, "value": self.r.one(&["Red wire", "Blue wire"])}));
+            self.log.run(h, "wiretype", json!({"wire": w, "value": self.r.one(&["Red wire", "Blue wire"])}));
         }
     }
 
@@ -1122,7 +1122,7 @@ impl Hand {
             }
             1 | 2 if !wires.is_empty() => {
                 let (w, value) = (self.r.one(&wires).hex(), *self.r.one(&["Red wire", "Blue wire"]));
-                self.log.run(h, "category", json!({"wire": w, "value": value}));
+                self.log.run(h, "wiretype", json!({"wire": w, "value": value}));
             }
             _ => {
                 let y = 260.0 + 2.0 * wires.len() as f64;

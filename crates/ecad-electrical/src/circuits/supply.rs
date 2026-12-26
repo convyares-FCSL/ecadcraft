@@ -271,7 +271,7 @@ pub(crate) fn from_nowhere(doc: &Document, c: DeviceId, nets: &[NetKey]) -> bool
     let named = nets.iter().any(|n| !trace_back(doc, *n, &mut |d| stopped.extend([d]), &mut BTreeSet::new()).is_empty());
     let gives = |d: &DeviceId| {
         let ty = doc.devices().get(d).map(|x| &x.device_type);
-        *d != c && matches!(ty, Some(ecad_model::DeviceType::PowerSupply(_) | ecad_model::DeviceType::PlcModule(_) | ecad_model::DeviceType::General))
+        *d != c && matches!(ty, Some(ecad_model::DeviceType::PowerSupply(_) | ecad_model::DeviceType::PlcSlot(_) | ecad_model::DeviceType::General))
     };
     !named && !stopped.iter().any(gives)
 }
@@ -288,7 +288,7 @@ fn contact(doc: &Document, t: ConnectionPointId) -> bool {
 
 /// [`fed_from`], telling `stopped` each device the trace does not go through and adding the nets it reads to `passed`.
 fn trace_back(doc: &Document, n: NetKey, stopped: &mut dyn FnMut(DeviceId), passed: &mut BTreeSet<NetKey>) -> Vec<NetKey> {
-    use super::trace::{MAX_TRACE_NETS, Step, pair, step};
+    use super::trace::{MAX_TRACE_NETS, Step, step};
     let conn = doc.connectivity();
     let mut seen = BTreeSet::from([n]);
     let mut level = vec![n];
@@ -316,11 +316,8 @@ fn trace_back(doc: &Document, n: NetKey, stopped: &mut dyn FnMut(DeviceId), pass
                     ts.into_iter().filter(|x| label(x) == first).collect()
                 }
                 Step::Cross(ts) => ts,
-                // A fuse or breaker is reached on its load side: its line side is the pole's other point.
-                Step::Found(c, _) => {
-                    let other = doc.connection_points().get(t).and_then(|x| pair(x.label.as_deref()?));
-                    doc.connection_points_of(c).filter(|(_, x)| other.is_some() && x.label.as_deref() == other.as_deref()).map(|(t, _)| t).collect()
-                }
+                // A fuse or breaker is reached on its load side.
+                Step::Found(c, output) => super::load_tree::fed_at(doc, *t, c, output),
                 Step::Stop => {
                     if let Some(d) = doc.connection_points().get(t).and_then(ecad_model::ConnectionPoint::device) {
                         stopped(d);

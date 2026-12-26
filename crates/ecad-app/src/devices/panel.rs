@@ -876,6 +876,9 @@ impl DevicesPanel {
         self.table.query = self.filter.clone();
         self.table.row_drag = writable;
         let events = self.table.show(ui, &self.source);
+        if let Some((d, item)) = self.table.take_menu() {
+            crate::shell::web::open_item(ui.ctx(), self.source.row(d).map(|r| &r.web), item);
+        }
         // A row with something to draw is dragged onto the page open beside the table.
         if let Some(d) = self.table.take_dragged()
             && self.page_takes

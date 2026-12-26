@@ -20,7 +20,7 @@ pub enum TextOf {
     /// Another device text a project symbol's text slot places: its
     /// index in the definition's `texts`.
     Slot(u8),
-    /// A PLC card body's caption, its rack and slot.
+    /// A PLC slot body's caption, its node and slot number.
     Caption,
     /// A motor's or indicator's rating line beside a symbol without text slots.
     Rating,
@@ -99,7 +99,7 @@ pub fn kind_of(of: TextOf) -> ecad_model::look::TextKind {
         TextOf::Name => TextKind::ContinuationName,
         TextOf::Places | TextOf::Reference => TextKind::Reference,
         TextOf::Description => TextKind::Description,
-        // The card's caption is a name-block line; channel functions
+        // The slot's caption is a name-block line; channel functions
         // and addresses have text styles of their own.
         TextOf::Caption => TextKind::ManufacturerPartNo,
         TextOf::ChannelText => TextKind::ChannelText,
@@ -327,7 +327,7 @@ pub fn all_texts_measured(doc: &Document, page: PageId, plc: Option<&crate::plc:
     let rows: Vec<(Pt, Pt)> = jumper_lines.iter().copied().filter(|(a, b)| (a.y - b.y).abs() < 1e-6).collect();
     // Location prefixes read this page's boxes once.
     let mut boxes = crate::locations::BoxCache::default();
-    // The racks' address blocks, worked out once per draw.
+    // The nodes' address blocks, worked out once per draw.
     let mut plc_blocks = std::collections::BTreeMap::new();
     // Tag blocks wait for placement, after every fixed text is known.
     struct Pending {
@@ -466,7 +466,7 @@ pub fn all_texts_measured(doc: &Document, page: PageId, plc: Option<&crate::plc:
         // A framed PLC cell or body has its tag and caption in its
         // frame's name block, not beside it.
         let framed = crate::plc::draw::framed(doc, c, rid, r);
-        // A card body's caption at its anchor, under the body.
+        // A slot body's caption at its anchor, under the body.
         if !framed && let Some(text) = crate::plc::caption_text(doc, c, rid, r, &pl, m) {
             out.push(text);
         }

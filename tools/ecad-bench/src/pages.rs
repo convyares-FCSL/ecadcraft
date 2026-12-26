@@ -7,12 +7,12 @@
 //! - **typesheet**: `setstyle {catalogue: "page", id: "schematic", fields: {sheet}}` with the
 //!   densest page on screen (every schematic page's sheet and the references to items on them).
 //! - The cover rows: the cover is in the book but another page is on screen (one page window); a
-//!   change it shows marks it stale, and the cost measured is its update map and its wire-category
+//!   change it shows marks it stale, and the cost measured is its update map and its wire-type
 //!   index.
 //! - **coverupd**: the second copy of a symbol placed on another page
 //!   (the first changed the legend; the second must not redraw it). **coverfirst** is the first.
 //! - **wirecat**: a wire drawn on another page and given the `dc24`
-//!   category (the first of that category changes the legend).
+//!   wire type (the first of that wire type changes the legend).
 
 use std::path::Path;
 use std::time::Instant;
@@ -106,7 +106,7 @@ pub fn measure(path: &Path, runs: usize, scratch: &Path) -> Result<MeasuredPages
             second.push(exec(&mut s, "place", json!({"symbol": "sel", "at": [x + 10.0, 260.0]}))?.0);
             let (_, w) = exec(&mut s, "wire", json!({"points": [[x, 250.0], [x + 15.0, 250.0]]}))?;
             let c = w.get("wire").and_then(|x| x.as_str()).unwrap_or_default().to_string();
-            wire.push(exec(&mut s, "category", json!({"wire": c, "value": "dc24"}))?.0);
+            wire.push(exec(&mut s, "wiretype", json!({"wire": c, "value": "dc24"}))?.0);
             for _ in 0..4 {
                 s.execute("u", &json!({})).map_err(|e| e.to_string())?;
             }

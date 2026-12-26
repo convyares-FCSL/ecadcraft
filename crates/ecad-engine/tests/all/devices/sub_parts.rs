@@ -91,7 +91,7 @@ fn a_sub_part_without_its_device_or_named_twice_is_an_error() {
     let _ = x;
 }
 
-/// A plug on a sensor and a module in that plug: each prints under its device, has the sensor's function and location until
+/// A plug on a sensor and a slot in that plug: each prints under its device, has the sensor's function and location until
 /// one is typed on it, is copied and deleted with it.
 #[test]
 fn sub_parts_nest_and_take_their_devices_function_and_location() {
@@ -108,7 +108,7 @@ fn sub_parts_nest_and_take_their_devices_function_and_location() {
     h.run("setfunction", json!({"device": "-B01", "value": "=F1"})).unwrap();
     assert_eq!(place(&mut h), (Some("=F1".into()), Some("+SUMP".into())));
     assert!(drawn(&mut h, page).iter().any(|t| t == "=F1+SUMP-B01 X01 A1"), "{:?}", drawn(&mut h, page));
-    // Typed on the plug, it is the plug's and the module's, and not the sensor's.
+    // Typed on the plug, it is the plug's and the slot's, and not the sensor's.
     h.run("setfunction", json!({"device": "-B01 X01", "value": "=F2"})).unwrap();
     assert_eq!(place(&mut h).0, Some("=F2".into()));
 
@@ -117,7 +117,7 @@ fn sub_parts_nest_and_take_their_devices_function_and_location() {
     let copies: Vec<String> = h.doc().devices().keys().filter_map(|c| ecad_electrical::devices::tags::tag_shown_of(&h.doc(), *c)).collect();
     assert_eq!(copies.len(), before + 3);
     assert_eq!(copies.iter().filter(|t| t.ends_with(" X01 A1")).count(), 2, "{copies:?}");
-    // Picked with its device, the module is copied and deleted once, with it.
+    // Picked with its device, the slot is copied and deleted once, with it.
     let both = json!({"devices": ["-B01", a.hex()]});
     h.run("ecadduplicate", both.clone()).unwrap();
     assert_eq!(h.doc().devices().len(), before + 6);

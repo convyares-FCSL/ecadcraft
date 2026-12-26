@@ -405,7 +405,7 @@ breaks a rule here is a read error, naming the field.
   `symbol.<library>/<definition>.description` (or `.rating`).
 - A **potential** (a row of `wiring.potentials`) has an `id`, which a wire, a route and a wire type name in their
   `potential`. `prefix` (24 characters) is left out when its numbers have none, as is `unclassified_prefix`. Left out
-  when not typed: `supply`, `kind` (`line`, `return`, `earth`), `fed_by` (a device ID) and `description`, what a person
+  when not typed: `supply`, `kind` (`line`, `return`, `earth`), `fed_by` (a device ID), `protected_at` (what its own supply is protected at, in amperes) and `description`, what a person
   says of it (1 to 255 characters on one line). `follows_incoming` is `true`
   when its supply is the project's incoming one, else left out; `checked` is `false` when the checks on supplies and
   joins leave it out, else left out; `name_at_ends` is `true` when its name is drawn past each open end of its lines, else
@@ -434,7 +434,8 @@ breaks a rule here is a read error, naming the field.
   type's, a gland type's, a wire type's ferrule, an enclosure's, a panel item's and a strip's parts. Every field is left out while blank:
   `manufacturer`, `manufacturer_part_no`, `supplier`, `supplier_part_no`, `description`, `qty`, `unit`, `pack_size` (the sizes
   it is sold in, ascending, `[1, 5, 10]`; 1 is sold singly), `on_bom` (`listed`, `consumables` or `left_out`; left out
-  when nobody has said), `stock_length` (metres) and `contacts` (the contacts one piece of it has, a list of the entries under
+  when nobody has said), `datasheet` and `link` (web addresses, up to 2000 characters, starting with `http://` or `https://`: a file with
+  anything else there is refused as any bad value is), `stock_length` (metres) and `contacts` (the contacts one piece of it has, a list of the entries under
   [Devices](#devices)). `contacts` is a device's `main` part's and its `accessories`' only: on a loose item, a connector half or a strip's part it is
   refused, as is more than 32 contacts from a device's parts together. A device's own list, on its type, wins over them.
 - A loose item is its `part`, a part line whose `description` says what the item is, with its `location`, its `function` and, when it has one, its
@@ -513,21 +514,23 @@ Each field is left out while empty.
 
 ### PLC
 
-- A station has its own `slots` (1 to 999), `first_slot` (`"0"` or `"1"`) and `start` (`{"input": 0, "output": 256}`, bytes
-  0 to 65535); a slot (`plc_module`) its own `first_channel` (`"0"` or `"1"`), `pins` (`role` or `channel`) and
+- A node (`plc_node`) has its own `slots` (1 to 999), `first_slot` (`"0"` or `"1"`) and `start` (`{"input": 0, "output": 256}`, bytes
+  0 to 65535); a slot (`plc_slot`) its own `first_channel` (`"0"` or `"1"`), `pins` (`role` or `channel`) and
   `channel_bytes` (1 to 32: the bytes one of its analogue channels or IO-Link ports takes). Its `address` pins it:
   `{"start": {"input"?, "output"?}, "size"?}`, the first byte of its inputs and of its outputs (0 to 65535) and how many
-  bytes each takes (1 to 4096). Both have `address_style`
+  bytes each takes (1 to 4096). A slot says where it is with `node` (the node's ID) and `slot_number` (0 to 999), each left out when it has none.
+  Both have `address_style`
   (`byte.bit`, `iec`, `percent`, `slot` or `none`). Each is left out when it follows the project's (a slot's
-  `address_style`, its station's). A station's `start` left out goes on after the CPU's stations before it.
-- A station's `head` is `{"cpu": {"family"?}}` or `{"coupler": {"protocol", "cpu"?}}`. A coupler's `cpu` is the ID of the
-  station whose CPU it belongs to, left out when it is on its own.
+  `address_style`, its node's). A node's `start` left out goes on after the CPU's nodes before it.
+- A node's `head` is `{"cpu": {"family"?}}` or `{"coupler": {"protocol", "cpu"?}}`. A coupler's `cpu` is the ID of the
+  node whose CPU it belongs to, left out when it is on its own.
 - A slot's `plc_type` is one value: a word (`digital_in`, `digital_out`, `analog_in`, `analog_out`, `mixed`, `io_link`,
   `position`, `measurement`, `safety_logic`) or one with data (`{"drive": …}`, `{"communication": …}`,
   `{"system": "power_feed"}`, `{"custom": "<name>"}`).
 - A slot's `groups` (left out when it has no channels) are each `{"signal", "count", "channels"}`. A `signal` says which
   kind of channel it is and exactly what it carries: `{"digital_in": "dc24v"}`, `{"analog_in": "pt100"}`,
   `{"analog_in": {"custom": "0..50 mV"}}`, `"io_link"`.
+- A channel's `plc_variable` (left out when none) is its name in the PLC program.
 - A channel has its own `signal` when it is not its group's, `not_used` when it is stated so, a `range`
   (`{"min", "max", "unit"}`, each part and the whole left out when not said; a `unit` is a word, `"bar"`, or
   `{"custom": "<name>"}`) and `safety` (`"safety"` or `"standard"`, left out when it is its slot's).

@@ -18,7 +18,7 @@ crate::word_enum! {
         None,
         /// Cover, revision history, contents.
         Front,
-        /// BOM, terminal plan, cable schedule, PLC racks, I/O list.
+        /// BOM, terminal plan, cable schedule, PLC nodes, I/O list.
         Report,
     }
 }

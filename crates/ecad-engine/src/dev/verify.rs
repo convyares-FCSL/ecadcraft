@@ -128,8 +128,9 @@ pub fn verify_page_pending(
         crate::styles::draw::printable(drawing, &mut e);
         computed_key(&e)
     };
+    let lines = ecad_electrical::wires::routes::LineWires::new(doc);
     let (fans, hidden) =
-        ecad_electrical::cables::layout::cables_drawn(doc, page, fan, tol, &crate::cables::draw::font_width, &crate::styles::draw::LOOK);
+        ecad_electrical::cables::layout::cables_drawn(doc, &lines, page, fan, tol, &crate::cables::draw::font_width, &crate::styles::draw::LOOK);
     let mut fan_shown: BTreeMap<String, usize> = BTreeMap::new();
     let mut fan_expected: BTreeMap<String, usize> = BTreeMap::new();
     let mut tees_shown: Vec<(ecad_model::RouteId, Pt)> = Vec::new();
@@ -167,8 +168,8 @@ pub fn verify_page_pending(
             table_parts.entry(part.rep).or_default().push(part.index);
         }
     }
-    // PLC card frames, derived the same way.
-    for part in crate::plc::draw::card::parts_on_page(doc, page) {
+    // PLC slot frames, derived the same way.
+    for part in crate::plc::draw::slot::parts_on_page(doc, page) {
         *fan_expected.entry(computed_key(&crate::project::device_reference_entity(&draw, &part, Handle(0)))).or_default() += 1;
     }
     // Level ticks, derived the same way.
@@ -206,9 +207,9 @@ pub fn verify_page_pending(
     for l in ecad_electrical::locations::labels_on_page(doc, page) {
         *fan_expected.entry(computed_key(&crate::locations::draw::styled_label_entity(doc, &draw, &l, Handle(0)))).or_default() += 1;
     }
-    // Wire labels, derived the same way, with the wire categories read once.
+    // Wire labels, derived the same way, with the wire types read once.
     let draws = ecad_electrical::styles::wire::WireDraws::new(doc);
-    for l in crate::wires::draw::labels_on_page_with(doc, page, &hidden, &draws) {
+    for l in crate::wires::draw::labels_on_page_with(doc, &lines, page, &hidden, &draws) {
         for part in 0..l.parts() {
             if let Some(e) = crate::wires::draw::label_part_entity(&draw, &l, part, Handle(0)) {
                 *fan_expected.entry(computed_key(&e)).or_default() += 1;
@@ -228,8 +229,8 @@ pub fn verify_page_pending(
     let mut problems: Vec<String> = Vec::new();
     let entities: HashMap<Handle, &Entity> = drawing.model.iter().map(|e| (e.handle, e.as_ref())).collect();
     // A two-colour wire's dashes, derived from its route like the labels.
-    let budget = ecad_electrical::cables::words::dash_budget(doc, page, &draws);
-    for r in crate::cables::draw::coloured_routes(doc, page, Some(map), colours, &draws) {
+    let budget = ecad_electrical::cables::words::dash_budget(doc, &lines, page, &draws);
+    for r in crate::cables::draw::coloured_routes(doc, &lines, page, Some(map), colours, &draws) {
         if !budget.dashed.contains(&r.rep) {
             continue;
         }
@@ -269,7 +270,7 @@ pub fn verify_page_pending(
             e.common.color = own.common.color;
         }
         // A location box outline drawn in its location style reads back as its item;
-        // A wire route drawn in its category's line type and weight likewise.
+        // A wire route drawn in its wire type's line type and weight likewise.
         if let Some(Mapped::Item(id)) = map.get(e.handle)
             && doc
                 .representation_of_item(id)

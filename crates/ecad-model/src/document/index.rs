@@ -79,10 +79,10 @@ pub(crate) struct Index {
     /// A position of a device (its label) → the level and side points there: keys no symbol lists, whose joins
     /// inside the device are by label ([`crate::connectivity::bridged`]).
     pub(crate) position_points: Multi<(crate::ConnectionPointOwner, Option<crate::document::doc::device::PointLabel>), ConnectionPointId>,
-    /// PLC station → the modules naming it.
-    pub(crate) station_modules: Multi<DeviceId, DeviceId>,
-    /// PLC CPU → the stations whose coupler names it.
-    pub(crate) cpu_stations: Multi<DeviceId, DeviceId>,
+    /// PLC node → the slots naming it.
+    pub(crate) node_slots: Multi<DeviceId, DeviceId>,
+    /// PLC CPU → the nodes whose coupler names it.
+    pub(crate) cpu_nodes: Multi<DeviceId, DeviceId>,
     /// Device → its sub-parts.
     pub(crate) sub_parts: Multi<DeviceId, DeviceId>,
     /// Device → the links naming it.
@@ -267,15 +267,15 @@ impl Index {
         if let Some(d) = c.definition {
             bump(&mut self.definition_components, d, id, delta);
         }
-        if let crate::DeviceType::PlcModule(m) = &c.device_type
-            && let Some(r) = m.rack
+        if let crate::DeviceType::PlcSlot(m) = &c.device_type
+            && let Some(r) = m.node
         {
-            bump(&mut self.station_modules, r, id, delta);
+            bump(&mut self.node_slots, r, id, delta);
         }
-        if let crate::DeviceType::PlcRack(s) = &c.device_type
+        if let crate::DeviceType::PlcNode(s) = &c.device_type
             && let Some(cpu) = s.head.cpu()
         {
-            bump(&mut self.cpu_stations, cpu, id, delta);
+            bump(&mut self.cpu_nodes, cpu, id, delta);
         }
         if let Some(p) = &c.part_of {
             bump(&mut self.sub_parts, p.device, id, delta);
@@ -330,7 +330,7 @@ impl Index {
             bump(&mut self.busbar_runs, bar, id, delta);
         }
         if let Some(t) = &c.wire_type {
-            self.style_choice(ObjectRef::Wire(id), crate::connectivity::wiring::WIRE_CATEGORY, &t.text(), delta);
+            self.style_choice(ObjectRef::Wire(id), crate::connectivity::wiring::WIRE_TYPE, &t.text(), delta);
         }
         self.style_choices(ObjectRef::Wire(id), &c.display, delta);
     }

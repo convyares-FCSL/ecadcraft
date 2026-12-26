@@ -1,4 +1,4 @@
-//! The engine side of a PLC card's frame: its parts with their texts
+//! The engine side of a PLC slot's frame: its parts with their texts
 //! measured in the canvas's fonts. The runs and the frame rules are [`ecad_electrical::plc::draw`].
 
 use ecad_model::{Document, PageId};

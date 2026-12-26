@@ -115,7 +115,7 @@ pub fn read(t: &DeviceType, text: &str) -> Reading {
         return Reading::NotARating;
     }
     // A kind with none of its group's rating fields (a contact sensor): its text is the note.
-    if fields.iter().filter(|f| in_the_text(f)).all(|f| (f.set)(&mut t.clone(), None) == Err(FieldError::NotHere)) {
+    if !t.rating_fields().any(in_the_text) {
         return Reading::NotARating;
     }
     let ps = expand(t, pieces(text));
@@ -405,8 +405,8 @@ fn missing(t: &DeviceType) -> Option<&'static str> {
         | DeviceType::Indicator(_)
         | DeviceType::TerminalStrip(_)
         | DeviceType::Connector(_)
-        | DeviceType::PlcRack(_)
-        | DeviceType::PlcModule(_)
+        | DeviceType::PlcNode(_)
+        | DeviceType::PlcSlot(_)
         | DeviceType::Busbar(_)
         | DeviceType::General => None,
     }
@@ -426,8 +426,8 @@ fn who(t: &DeviceType) -> String {
         | DeviceType::Indicator(_)
         | DeviceType::TerminalStrip(_)
         | DeviceType::Connector(_)
-        | DeviceType::PlcRack(_)
-        | DeviceType::PlcModule(_)
+        | DeviceType::PlcNode(_)
+        | DeviceType::PlcSlot(_)
         | DeviceType::Busbar(_)
         | DeviceType::General => t.group().label().to_lowercase(),
     }
@@ -518,6 +518,8 @@ mod tests {
             ("psu", "in 230 V AC", "in 230 V AC"),
             ("psu", "1,2 kW 24 V DC", "24 V DC, 1.2 kW"),
             ("transformer", "400/24 V 250 VA 50 Hz uk 4 %", "400 V AC / 24 V AC, 250 VA, 50 Hz, uk 4 %"),
+            ("transformer", "400/230 V 10 kVA 3~", "400 V AC / 230 V AC, 10 kVA, 3~"),
+            ("transformer", "400/24 V 250 VA 10,4 A", "400 V AC / 24 V AC, 10.4 A, 250 VA"),
             ("transformer", "in 400 V out 230 V", "400 V AC / 230 V AC"),
             ("transformer", "out 24 V", "out 24 V AC"),
             ("coil", "24VDC", "coil 24 V DC"),
@@ -607,7 +609,7 @@ mod tests {
                 for text in forms {
                     let mut alone = t.clone();
                     if (f.set)(&mut alone, Some(&text)).is_err() {
-                        // Not on this kind (a transformer's output current).
+                        // Not on this kind (a transformer's power in watts).
                         assert!((f.set)(&mut t.clone(), Some(example)).is_err(), "{k} {}: {text} refused alone", f.word);
                         continue;
                     }

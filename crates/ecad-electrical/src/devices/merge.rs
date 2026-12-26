@@ -290,9 +290,9 @@ pub fn plan_merge(doc: &Document, ids: &mut IdAllocator, from: DeviceId, into: D
             }
         }
     }
-    // A rack merged away hands its cards to `into`,
-    // which takes its rack body (or already is a rack); otherwise they leave it, in this transaction.
-    crate::plc::rack::merge_into(doc, &mut ops, from, into);
+    // A node merged away hands its slots to `into`,
+    // which takes its node body (or already is a node); otherwise they leave it, in this transaction.
+    crate::plc::node::merge_into(doc, &mut ops, from, into);
     // Its links move to `into`.
     ops.extend(crate::devices::commands::device_links::repoint_ops(doc, from, into));
     // Its sub-parts belong to `into` now (a name `into` already uses is a Checks row).
@@ -413,14 +413,14 @@ pub fn erase_followups(doc: &Document, erased: &[(RepresentationId, Representati
             }
         }
         if remaining.is_empty() {
-            // A rack's cards leave it in the same transaction.
+            // A node's slots leave it in the same transaction.
             let one = BTreeSet::from([c]);
-            let (released, n) = crate::plc::rack::release_cards(doc, c, &one);
+            let (released, n) = crate::plc::node::release_slots(doc, c, &one);
             ops.extend(released);
             ops.extend(crate::devices::commands::device_links::unlink_ops(doc, &one));
             ops.push(Op::DeleteDevice { id: c, device: component.clone() });
             if n > 0 {
-                notes.push(format!("Deleted {who}; {}", crate::plc::rack::released_words(n)));
+                notes.push(format!("Deleted {who}; {}", crate::plc::node::released_words(n)));
             }
             if !subs.is_empty() {
                 let (sub_ops, _) = crate::devices::commands::devices::delete_devices_ops(doc, &subs, &gone);

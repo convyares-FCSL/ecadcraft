@@ -1,13 +1,13 @@
-//! The signal list's channel data: a channel's PLC tag and safe state,
+//! The signal list's channel data: a channel's PLC variable and safe state,
 //! what it drives, the Test column's states, and **Make PLC variables**.
 //!
 //! # Semantics
-//! - A channel's **tag** is the card property `plc.ch.<i>.tag`, at most [`MAX_TAG`]
+//! - A channel's **PLC variable** is the slot property `plc.ch.<i>.plc_variable`, at most [`MAX_VARIABLE`]
 //!   characters with no control character, unique per PLC compared without case
-//!   ([`tag_holder`]). A PLC is a rack with its cards; the cards in no rack are one PLC together.
+//!   ([`variable_holder`]). A PLC is a node with its slots; the slots in no node are one PLC together.
 //! - A channel's **safe state** is `plc.ch.<i>.safe`, for outputs only: a digital output
 //!   `off`, `on` or `hold`; an analogue (or IO-Link) output `hold`, `min`, `max` or a value of at
-//!   most [`MAX_SAFE`] characters. Unset, the registry's `plc.safe.dq` / `plc.safe.ao` at the card's
+//!   most [`MAX_SAFE`] characters. Unset, the registry's `plc.safe.dq` / `plc.safe.ao` at the slot's
 //!   level applies ([`safe_default`]). What the part fixes ([`safe_fixed`]) wins over both and is not set.
 //! - **Drives** ([`drives`]) are the channel's targets (the tagged devices on its nets) less
 //!   the pass-through devices: terminals and connector halves. Checked against the code (house rule
@@ -26,13 +26,13 @@ use crate::defaults::plc::SafeState;
 use crate::defaults::{self};
 use crate::language::{Language, Prints};
 use crate::plc::iolist::Target;
-use crate::plc::rack::{self, RackRef};
-use ecad_model::objects::plc::{Channel, ChannelKind, ChannelSafety, PlcModule, Signal};
+use crate::plc::node::{self, NodeRef};
+use ecad_model::objects::plc::{Channel, ChannelKind, ChannelSafety, PlcSlot, Signal};
 use ecad_model::objects::signal_range::{CUSTOM_UNIT, EngineeringUnit, RangeEnd, RangeError, SignalRange};
 use ecad_model::registry::Scope;
 
-/// The field names of a channel's tag and safe state (`plc.ch.<i>.tag`, `plc.ch.<i>.safe`).
-pub const TAG: &str = "tag";
+/// The field names of a channel's PLC variable and safe state (`plc.ch.<i>.plc_variable`, `plc.ch.<i>.safe`).
+pub const PLC_VARIABLE: &str = "plc_variable";
 pub const SAFE: &str = "safe";
 /// Those of its signal, the kind of its signal, and whether it is stated not used.
 pub const SIGNAL: &str = "signal";
@@ -47,26 +47,26 @@ pub const UNIT: &str = "unit";
 pub const SAFETY: &str = "safety";
 /// What gives a channel's safety back to its slot, where a word says it.
 pub const AS_SLOT: &str = "slot";
-/// Longest tag.
-pub(crate) const MAX_TAG: usize = 128;
+/// Longest PLC variable.
+pub(crate) const MAX_VARIABLE: usize = 128;
 /// Longest safe value.
 pub(crate) const MAX_SAFE: usize = 16;
 /// The safe words of a digital output.
 pub(crate) const DQ_SAFE: &[&str] = <SafeState as ecad_model::Word>::WORDS;
 /// The safe words of an analogue output (besides a value).
 pub(crate) const AO_SAFE: [&str; 3] = ["hold", "min", "max"];
-/// Most channels **Make PLC variables** fills in one call (bounded by the cards' channel counts anyway).
+/// Most channels **Make PLC variables** fills in one call (bounded by the slots' channel counts anyway).
 pub(crate) const MAX_MADE: usize = 20_000;
 
-/// The value check of a tag: trimmed, 1 to [`MAX_TAG`] characters, no control
+/// The value check of a PLC variable: trimmed, 1 to [`MAX_VARIABLE`] characters, no control
 /// character. Empty clears.
 ///
 /// # Errors
 /// Too long, or a control character.
-pub(crate) fn tag_value(value: Option<&str>) -> Result<Option<String>, CmdError> {
+pub(crate) fn variable_value(value: Option<&str>) -> Result<Option<String>, CmdError> {
     let Some(v) = value.map(str::trim).filter(|v| !v.is_empty()) else { return Ok(None) };
-    if v.chars().count() > MAX_TAG || v.chars().any(char::is_control) {
-        return Err(CmdError::refused(format!("A PLC variable is 1 to {MAX_TAG} characters, with no control characters.")));
+    if v.chars().count() > MAX_VARIABLE || v.chars().any(char::is_control) {
+        return Err(CmdError::refused(format!("A PLC variable is 1 to {MAX_VARIABLE} characters, with no control characters.")));
     }
     Ok(Some(v.to_string()))
 }
@@ -251,7 +251,7 @@ pub struct SafeDefaults {
 }
 
 impl SafeDefaults {
-    /// Those of card `c`: the registry's at the card's level.
+    /// Those of slot `c`: the registry's at the slot's level.
     pub fn of(doc: &Document, c: DeviceId) -> SafeDefaults {
         let at = Scope { component: Some(c), ..Scope::project() };
         let read = |e| Some(ecad_model::registry::resolve(doc, e, at).text()).filter(|w| !w.is_empty());
@@ -342,12 +342,12 @@ impl SafetyRated {
 /// Who states that slot `c` is safety-rated.
 pub fn safety_of(doc: &Document, c: DeviceId) -> SafetyRated {
     let part = doc.devices().get(&c).and_then(|d| d.definition).and_then(|id| doc.definitions().get(&id));
-    if let Some(ecad_model::DeviceType::PlcModule(m)) = part.map(|d| &d.device_type)
+    if let Some(ecad_model::DeviceType::PlcSlot(m)) = part.map(|d| &d.device_type)
         && m.attributes.safety_rated
     {
         return SafetyRated::Part;
     }
-    match crate::plc::edit::module_of(doc, c) {
+    match crate::plc::edit::slot_of(doc, c) {
         Some(m) if m.attributes.safety_rated => SafetyRated::Slot,
         _ => SafetyRated::NotStated,
     }
@@ -357,7 +357,7 @@ pub fn safety_of(doc: &Document, c: DeviceId) -> SafetyRated {
 ///
 /// # Errors
 /// Those of [`safe_value`], and a value other than the one the part fixes. Clearing is always taken.
-pub(crate) fn safe_value_on(doc: &Document, c: DeviceId, m: &PlcModule, i: u32, value: Option<&str>) -> Result<Option<String>, CmdError> {
+pub(crate) fn safe_value_on(doc: &Document, c: DeviceId, m: &PlcSlot, i: u32, value: Option<&str>) -> Result<Option<String>, CmdError> {
     let kind = m.signal_of(i).map(Signal::kind);
     let v = safe_value(kind, value)?;
     let safety = m.safety_of(i, safety_of(doc, c) == SafetyRated::Part);
@@ -392,51 +392,51 @@ pub(crate) fn safe_in(lang: Language, v: &str) -> String {
     if words == v { words } else { lang.say(&words).to_string() }
 }
 
-/// The PLC a card belongs to: its node's CPU, or `None` for the cards in no rack (one PLC together).
+/// The PLC a slot belongs to: its node's CPU, or `None` for the slots in no node (one PLC together).
 pub(crate) fn plc_of(doc: &Document, c: DeviceId) -> Option<DeviceId> {
-    match rack::rack_ref(doc, c) {
-        RackRef::Rack(r) => Some(rack::cpu_of(doc, r)),
+    match node::node_ref(doc, c) {
+        NodeRef::Node(r) => Some(node::cpu_of(doc, r)),
         _ => None,
     }
 }
 
-/// The tag key compared for uniqueness (PLC tools compare names without case).
-pub fn name_key(tag: &str) -> String {
-    tag.trim().to_lowercase()
+/// The name compared for uniqueness (PLC tools compare names without case).
+pub fn name_key(name: &str) -> String {
+    name.trim().to_lowercase()
 }
 
-/// The tags of every channel in the PLC `plc` (a CPU's node, or `None`: the cards in no rack), as (card,
-/// index, tag). One walk over the project's devices.
-pub(crate) fn tags_of_plc(doc: &Document, plc: Option<DeviceId>) -> Vec<(DeviceId, u32, String)> {
+/// The PLC variables of every channel in the PLC `plc` (a CPU's node, or `None`: the slots in no node), as (slot,
+/// index, PLC variable). One walk over the project's devices.
+pub(crate) fn variables_of_plc(doc: &Document, plc: Option<DeviceId>) -> Vec<(DeviceId, u32, String)> {
     let mut out = Vec::new();
     for (id, x) in doc.devices() {
-        let ecad_model::DeviceType::PlcModule(m) = &x.device_type else { continue };
-        let tags: Vec<(u32, String)> = m.channels().into_iter().filter_map(|(i, ch)| ch.tag.as_ref().map(|t| (i, t.to_string()))).collect();
-        if tags.is_empty() || plc_of(doc, *id) != plc {
+        let ecad_model::DeviceType::PlcSlot(m) = &x.device_type else { continue };
+        let names: Vec<(u32, String)> = m.channels().into_iter().filter_map(|(i, ch)| ch.plc_variable.as_ref().map(|t| (i, t.to_string()))).collect();
+        if names.is_empty() || plc_of(doc, *id) != plc {
             continue;
         }
-        out.extend(tags.into_iter().map(|(i, t)| (*id, i, t)));
+        out.extend(names.into_iter().map(|(i, t)| (*id, i, t)));
     }
     out
 }
 
-/// Another channel of the same PLC as card `c` that holds `tag` (compared without case), other than
+/// Another channel of the same PLC as slot `c` that holds PLC variable `name` (compared without case), other than
 /// channel `i` of `c`.
-pub(crate) fn tag_holder(doc: &Document, c: DeviceId, i: u32, tag: &str) -> Option<(DeviceId, u32)> {
-    let key = name_key(tag);
-    tags_of_plc(doc, plc_of(doc, c)).into_iter().find(|(x, j, t)| !(*x == c && *j == i) && name_key(t) == key).map(|(x, j, _)| (x, j))
+pub(crate) fn variable_holder(doc: &Document, c: DeviceId, i: u32, name: &str) -> Option<(DeviceId, u32)> {
+    let key = name_key(name);
+    variables_of_plc(doc, plc_of(doc, c)).into_iter().find(|(x, j, t)| !(*x == c && *j == i) && name_key(t) == key).map(|(x, j, _)| (x, j))
 }
 
-/// `Tag "Valve_Inlet" is already -N01S02 channel 2 (%Q2.2).`
-pub(crate) fn duplicate_words(doc: &Document, tag: &str, holder: (DeviceId, u32)) -> String {
+/// `PLC variable "Valve_Inlet" is already -N01S02 channel 2 (%Q2.2).`
+pub(crate) fn duplicate_words(doc: &Document, name: &str, holder: (DeviceId, u32)) -> String {
     let (c, j) = holder;
     let (auto, _) = crate::plc::address::of_channel(doc, c, j, None, &mut std::collections::BTreeMap::new());
     let (addr, _) = crate::plc::address::shown(doc, c, j, auto);
     let at = addr.map(|a| format!(" ({a})")).unwrap_or_default();
-    format!("PLC variable \"{tag}\" is already {}{at}.", crate::plc::channels::channel_words(doc, c, j))
+    format!("PLC variable \"{name}\" is already {}{at}.", crate::plc::channels::channel_words(doc, c, j))
 }
 
-/// A tag made from a description: spaces and dashes become `_`, other characters
+/// A PLC variable made from a description: spaces and dashes become `_`, other characters
 /// are dropped, a digit first gets `_` before it. `None` when nothing is left.
 pub(crate) fn make_tag(description: &str) -> Option<String> {
     let mut s = String::new();
@@ -446,7 +446,7 @@ pub(crate) fn make_tag(description: &str) -> Option<String> {
         } else if (ch == ' ' || ch == '-' || ch == '_') && !s.ends_with('_') && !s.is_empty() {
             s.push('_');
         }
-        if s.len() >= MAX_TAG {
+        if s.len() >= MAX_VARIABLE {
             break;
         }
     }
@@ -455,7 +455,7 @@ pub(crate) fn make_tag(description: &str) -> Option<String> {
         return None;
     }
     let s = if s.starts_with(|c: char| c.is_ascii_digit()) { format!("_{s}") } else { s };
-    Some(s.chars().take(MAX_TAG).collect())
+    Some(s.chars().take(MAX_VARIABLE).collect())
 }
 
 /// `base`, else `base_2`, `base_3`… : the first not in `taken` (keys without case).
@@ -465,7 +465,7 @@ pub(crate) fn unique_tag(base: &str, taken: &BTreeSet<String>) -> String {
     }
     for n in 2..100_000u32 {
         let suffix = format!("_{n}");
-        let keep = MAX_TAG.saturating_sub(suffix.len());
+        let keep = MAX_VARIABLE.saturating_sub(suffix.len());
         let t = format!("{}{suffix}", base.chars().take(keep).collect::<String>());
         if !taken.contains(&name_key(&t)) {
             return t;
@@ -530,29 +530,29 @@ impl TestState {
     }
 }
 
-/// The ops of **Make PLC variables** on `cards`: every used or reserved channel with no tag, not stated not used, gets one from its
-/// description, unique in its PLC. Returns the ops and how many tags per card.
-pub(crate) fn make_tags_ops(doc: &Document, cards: &[DeviceId]) -> (Vec<Op>, Vec<(DeviceId, usize)>) {
+/// The ops of **Make PLC variables** on `slots`: every used or reserved channel with no PLC variable, not stated not used, gets one from its
+/// description, unique in its PLC. Returns the ops and how many per slot.
+pub(crate) fn make_variables_ops(doc: &Document, slots: &[DeviceId]) -> (Vec<Op>, Vec<(DeviceId, usize)>) {
     let mut ops = Vec::new();
     let mut made = 0usize;
     let mut counts = Vec::new();
     let mut taken_by_plc: std::collections::BTreeMap<Option<DeviceId>, BTreeSet<String>> = std::collections::BTreeMap::new();
-    for c in cards {
+    for c in slots {
         let plc = plc_of(doc, *c);
-        let taken = taken_by_plc.entry(plc).or_insert_with(|| tags_of_plc(doc, plc).into_iter().map(|(_, _, t)| name_key(&t)).collect());
+        let taken = taken_by_plc.entry(plc).or_insert_with(|| variables_of_plc(doc, plc).into_iter().map(|(_, _, t)| name_key(&t)).collect());
         let chans = crate::plc::channel_data(doc, *c);
         let mut n = 0;
         for (i, ch) in &chans {
             if made >= MAX_MADE {
                 break;
             }
-            if ch.not_used || ch.tag.is_some() || ch.state().is_free() {
+            if ch.not_used || ch.plc_variable.is_some() || ch.state().is_free() {
                 continue;
             }
             let Some(base) = ch.text.as_deref().and_then(make_tag) else { continue };
             let t = unique_tag(&base, taken);
             taken.insert(name_key(&t));
-            if crate::plc::channels::set_field(doc, &mut ops, *c, *i, TAG, Some(&t)).is_err() {
+            if crate::plc::channels::set_field(doc, &mut ops, *c, *i, PLC_VARIABLE, Some(&t)).is_err() {
                 continue;
             }
             n += 1;

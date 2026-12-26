@@ -85,7 +85,7 @@ fn refusal(h: &H) -> String {
 
 /// -W01's type is one thing: the demo's project cable type "H07RN-F 4G1.5", shown in the Cables table's Cable type
 /// column and in Properties, and its cores are the type's; Mark spare follows it (Remove is greyed on its core).
-/// Typing a name that is no cable type in that cell makes that type, its cores read from the name, and picks it.
+/// `cableedit` with a name that is no cable type makes that type, its cores read from the name, and picks it.
 #[test]
 fn the_demo_cable_has_one_cable_type() {
     let (_tmp, mut h, _) = demo("s2");

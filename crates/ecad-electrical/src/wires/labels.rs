@@ -72,7 +72,9 @@ enum Shows {
 }
 
 /// What wire `c`'s label reads on `page`, or why it shows none, in words.
-fn shows(doc: &Document, page: PageId, c: WireId, m: &dyn Look, draws: &crate::styles::wire::WireDraws) -> Result<Shows, &'static str> {
+fn shows(
+    doc: &Document, lines: &LineWires<'_>, page: PageId, c: WireId, m: &dyn Look, draws: &crate::styles::wire::WireDraws,
+) -> Result<Shows, &'static str> {
     if let Some(bar) = doc.wires().get(&c).and_then(|w| w.busbar) {
         return Ok(Shows::Busbar(bar));
     }
@@ -91,7 +93,8 @@ fn shows(doc: &Document, page: PageId, c: WireId, m: &dyn Look, draws: &crate::s
     let on = draws.label_shows;
     let size = draw.cross_section.filter(|_| on.size).map(|x| x.0);
     let colour = draw.colour.filter(|_| on.colour).map(|x| x.0.to_string());
-    let label = ecad_model::connectivity::wiring::label_with(doc, c, size, colour, on.potential).ok_or("That wire has no number to show")?;
+    let label = ecad_model::connectivity::wiring::label_numbered(doc, c, lines.number(c), size, colour, on.potential)
+        .ok_or("That wire has no number to show")?;
     if hidden {
         return Err(HIDDEN);
     }
@@ -101,8 +104,9 @@ fn shows(doc: &Document, page: PageId, c: WireId, m: &dyn Look, draws: &crate::s
 /// Why the label of route `r` cannot be shown at the place `s` along it, in words; none when it can.
 pub fn not_shown_at(doc: &Document, r: ecad_model::RouteId, s: f64, m: &dyn Look) -> Option<&'static str> {
     let route = doc.routes().get(&r)?;
-    let Some(c) = wire_of_route(doc, r) else { return Some("That line has no wire yet, so it has no number to show") };
-    match shows(doc, route.page, c, m, &crate::styles::wire::WireDraws::new(doc)) {
+    let lines = LineWires::new(doc);
+    let Some(c) = lines.wire(r) else { return Some("That line has no wire yet, so it has no number to show") };
+    match shows(doc, &lines, route.page, c, m, &crate::styles::wire::WireDraws::new(doc)) {
         Err(why) => Some(why),
         Ok(Shows::Busbar(_)) => Some("A busbar shows its tag once a page, above its first run"),
         Ok(Shows::CableText(_)) => {
@@ -116,8 +120,9 @@ pub fn not_shown_at(doc: &Document, r: ecad_model::RouteId, s: f64, m: &dyn Look
 
 /// Whether route `r` is a core of a cable drawn as text, whose core line is on each long leg by itself.
 pub(crate) fn shows_cable_text(doc: &Document, r: ecad_model::RouteId, m: &dyn Look) -> bool {
-    let (Some(route), Some(c)) = (doc.routes().get(&r), wire_of_route(doc, r)) else { return false };
-    matches!(shows(doc, route.page, c, m, &crate::styles::wire::WireDraws::new(doc)), Ok(Shows::CableText(_)))
+    let lines = LineWires::new(doc);
+    let (Some(route), Some(c)) = (doc.routes().get(&r), lines.wire(r)) else { return false };
+    matches!(shows(doc, &lines, route.page, c, m, &crate::styles::wire::WireDraws::new(doc)), Ok(Shows::CableText(_)))
 }
 
 /// The legs at least `min` long, by place.
@@ -438,14 +443,15 @@ fn busbar_candidates(a: Pt, b: Pt, w: f64, h: f64) -> Vec<Pt> {
 /// Every conductor label on `page` (one per route, of the wire it stands for ([`wire_of_route`]),
 /// on its longest segment, or one at each place a person gave) but
 /// those of the routes whose items are `hidden` (a cable drawn as a fan: its members' routes and
-/// their labels are not shown). `m` measures the labels.
+/// their labels are not shown). `m` measures the labels; `lines`: the wires of the page's lines, read once for the page.
 ///
 /// # Semantics
 /// Labels are placed in route order. Each takes the first place (`candidates`) where its box
 /// keeps [`LABEL_CLEARANCE`] from the labels already placed and from every other wire on the
 /// page; failing that, the first place clear of labels; failing that, the first place.
 pub fn labels_measured(
-    doc: &Document, page: PageId, hidden: &std::collections::BTreeSet<ItemId>, m: &dyn Look, draws: &crate::styles::wire::WireDraws,
+    doc: &Document, lines: &LineWires<'_>, page: PageId, hidden: &std::collections::BTreeSet<ItemId>, m: &dyn Look,
+    draws: &crate::styles::wire::WireDraws,
 ) -> Vec<WireLabel> {
     // The wire label height, weight and width through the text styles.
     let style = m.text_style(doc, ecad_model::look::TextKind::WireLabel);
@@ -461,7 +467,7 @@ pub fn labels_measured(
         if hidden.contains(&item) {
             continue;
         }
-        if let Some(c) = wire_of_route(doc, r) {
+        if let Some(c) = lines.wire(r) {
             routes.push((rid, c, route.points.clone()));
             anchors.push(route.label_places());
             legs_of.push(route.legs());
@@ -473,7 +479,7 @@ pub fn labels_measured(
     let conn = doc.connectivity();
     let mut routes_in: Vec<LabelCandidate> = Vec::new();
     let mut texts: Vec<(usize, ecad_model::connectivity::wiring::Label, Which)> = Vec::new();
-    // Each wire's category gives its label's cross-section and
+    // Each wire's type gives its label's cross-section and
     // colour and its label rule.
     let mut rules: Vec<String> = Vec::new();
     let mut forms: Vec<ecad_model::connectivity::wiring::LabelForm> = Vec::new();
@@ -490,7 +496,7 @@ pub fn labels_measured(
     };
     for (i, (rid, c, v)) in routes.iter().enumerate() {
         let Some((a, b)) = longest_segment(v) else { continue };
-        match shows(doc, page, *c, m, draws) {
+        match shows(doc, lines, page, *c, m, draws) {
             Err(_) => {}
             Ok(Shows::Busbar(bar)) => {
                 if busbar_tags.get(&bar) == Some(&i) {

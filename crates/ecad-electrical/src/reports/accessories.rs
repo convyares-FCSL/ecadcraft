@@ -39,6 +39,8 @@ pub fn as_keys(accessories: &[Accessory]) -> Properties {
         put(Field::Manufacturer, l.manufacturer().map(str::to_string));
         put(Field::Supplier, l.supplier().map(str::to_string));
         put(Field::SupplierPartNo, l.supplier_part_no().map(str::to_string));
+        put(Field::Datasheet, l.datasheet().map(str::to_string));
+        put(Field::Link, l.link().map(str::to_string));
         put(Field::Description, l.description.as_ref().map(ToString::to_string));
         put(Field::Type, a.part_type.as_ref().map(ToString::to_string));
         put(Field::PackSize, (!l.pack_size.is_empty()).then(|| l.pack_size.to_string()));
@@ -74,6 +76,8 @@ pub(crate) fn from_keys(props: &Properties) -> Result<Vec<Accessory>, CmdError> 
                 supplier: text(l.supplier.as_deref())?,
                 supplier_part_no: text(l.supplier_part_no.as_deref())?,
                 description: text(l.description.as_deref())?,
+                datasheet: l.datasheet,
+                link: l.link,
                 qty: given(l.n, Field::Qty).then_some(ecad_model::objects::loose_part::Qty(l.qty.0)),
                 unit: given(l.n, Field::Unit).then_some(if l.metres {
                     ecad_model::objects::loose_part::ItemUnit::Metres

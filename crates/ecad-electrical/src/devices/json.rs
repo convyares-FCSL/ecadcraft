@@ -186,7 +186,7 @@ pub struct DeviceProps {
     pub representations: Vec<DeviceSymbol>,
     /// Its connection points, each with its ID and label: what `connectpoints` and `nets` take.
     pub connection_points: Vec<DevicePoint>,
-    /// The rating fields of its group.
+    /// The rating fields it takes.
     pub rating_fields: Vec<RatingFieldRow>,
     /// Its user fields that have a name or a value.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -318,14 +318,12 @@ pub(crate) fn device_props(doc: &Document, c: DeviceId) -> DeviceProps {
     }
 }
 
-/// The rating fields of a device's group, each with its `setprop` key, label, source, type, unit,
+/// The rating fields a device takes, each with its `setprop` key, label, source, type, unit,
 /// an example it reads, its choices and value as shown (none when not set); `figures` a motor's worked out.
 fn rating_fields(t: &ecad_model::DeviceType, figures: Option<crate::circuits::motor_figures::Figures>) -> Vec<RatingFieldRow> {
     use ecad_model::objects::devices::{FieldSource, RATING_OF_PREFIX};
     let filled = figures.map(|f| ecad_model::DeviceType::Motor(f.motor));
-    t.group()
-        .rating_fields()
-        .iter()
+    t.rating_fields()
         .map(|f| RatingFieldRow {
             key: format!("{RATING_OF_PREFIX}{}", f.word),
             label: f.label.to_string(),

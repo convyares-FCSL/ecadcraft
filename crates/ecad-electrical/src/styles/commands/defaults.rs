@@ -83,6 +83,9 @@ pub(crate) fn stored_text(entry: &Entry, typed: &str) -> Result<String, CmdError
     if entry.key == defaults::wires::INCOMING_SUPPLY.key {
         return crate::wires::incoming::stored(typed);
     }
+    if entry.key == defaults::wires::INCOMING_PROTECTED_AT.key {
+        return crate::wires::incoming::stored_amps(typed);
+    }
     let parsed = entry.parse_input(typed).ok_or_else(|| bad_value(entry))?;
     if is_prefix(entry) {
         return crate::devices::valid_prefix(typed).ok_or_else(|| bad_value(entry));
@@ -246,7 +249,7 @@ pub fn ops(doc: &Document, entry: &Entry, level: Level, target: Target, value: O
         }
         (Level::Object, Target::Device(c)) => property(ObjectRef::Device(c), doc.devices().get(&c).map(|c| &c.properties), entry.key.to_string()),
         // A wire's own type is its field, changed with `ModifyWire`.
-        (Level::Object, Target::Wire(c)) if entry.key == ecad_model::connectivity::wiring::WIRE_CATEGORY => {
+        (Level::Object, Target::Wire(c)) if entry.key == ecad_model::connectivity::wiring::WIRE_TYPE => {
             let before = doc.wires().get(&c).ok_or(CmdError::NotFound(Noun::Wire))?;
             let mut after = before.clone();
             after.wire_type = match value.as_deref() {

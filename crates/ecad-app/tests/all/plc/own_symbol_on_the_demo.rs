@@ -4,8 +4,8 @@
 use super::counts_on_the_demo::{H, demo, run};
 use crate::canvas::mouse::{Deltas, doc};
 use crate::pages::project_panel::take;
-use ecad_electrical::plc::card_type_of;
-use ecad_electrical::plc::rack::CardType;
+use ecad_electrical::plc::node::SlotKind;
+use ecad_electrical::plc::slot_kind_of;
 use ecad_electrical::symbols::{catalogue, reps};
 use ecad_model::DeviceId;
 use serde_json::{Value, json};
@@ -66,23 +66,23 @@ fn a_node_drawn_with_the_projects_own_symbol_is_placed_in_one_step() {
     let placed = run(&mut h, "place", json!({"symbol": "cpu1500", "at": [100, 150]})).unwrap();
     let c = device(&placed);
     let d = doc(&mut h);
-    assert_eq!(card_type_of(&d, c), Some(CardType::Cpu), "a node, not a general device");
+    assert_eq!(slot_kind_of(&d, c), Some(SlotKind::Cpu), "a node, not a general device");
     assert_eq!(reps::additional(&d, c), [], "drawn once");
     assert!(reps::main_symbol(&d, c).is_some());
     assert_eq!(terminals(&mut h, c), printed(&[]), "named as the part prints them, none counted or added");
     // It takes slots as any node does.
-    let v = run(&mut h, "plcadd", json!({"symbol": "plcdi", "rack": placed["tag"]})).unwrap();
-    assert_eq!(v["rack"], json!(c.hex()), "{v}");
+    let v = run(&mut h, "plcadd", json!({"symbol": "plcdi", "node": placed["tag"]})).unwrap();
+    assert_eq!(v["node"], json!(c.hex()), "{v}");
     take(&h, &deltas, "own-cpu.png");
 
     // A new version of the symbol is still a CPU, and brings its new terminal to the node drawn with it.
     let mut edit = drawing("CPU 1500", &["X2 P1"]);
     edit["definition"] = made["definition"].clone();
     run(&mut h, "symboledit", edit).unwrap();
-    assert_eq!(card_type_of(&doc(&mut h), c), Some(CardType::Cpu));
+    assert_eq!(slot_kind_of(&doc(&mut h), c), Some(SlotKind::Cpu));
     assert_eq!(terminals(&mut h, c), printed(&["X2 P1"]));
     let again = device(&run(&mut h, "place", json!({"symbol": "cpu1500", "at": [250, 150]})).unwrap());
-    assert_eq!(card_type_of(&doc(&mut h), again), Some(CardType::Cpu));
+    assert_eq!(slot_kind_of(&doc(&mut h), again), Some(SlotKind::Cpu));
 }
 
 /// A node added on no page, then drawn with the project's own symbol: that is its one drawing and those its terminals.

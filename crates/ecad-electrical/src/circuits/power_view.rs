@@ -10,7 +10,7 @@
 //! | Effect | What the tree does |
 //! | --- | --- |
 //! | A wire made, removed, re-ended or given another potential; a route; a connection point made, removed or given another role; a continuation; a jumper bar | Re-walk the sources that walked a net of a touched point, and the sources of the devices owning a touched point |
-//! | A device made or removed; its type, protection kind, operator, PLC station, connector or strip, or whether it has a supply current, changed; its definition switched; one of its symbols drawn, removed, drawing other points or given another definition | Its sources found again and walked, and the sources that walked its points re-walked |
+//! | A device made or removed; its type, protection kind, operator, PLC node, connector or strip, or whether it has a supply current, changed; its definition switched; one of its symbols drawn, removed, drawing other points or given another definition | Its sources found again and walked, and the sources that walked its points re-walked |
 //! | A symbol definition changed; the potentials table's names or kinds; a wire type | The whole tree again |
 //! | A potential's fed by | The potentials attached through again; no re-walk |
 //! | A device's datasheet values, rating or location; an enclosure; a `heattransfer` entry; `power.groups`; a registry key | Nothing: the sums are worked out again from the kept tree |
@@ -206,7 +206,7 @@ struct Shape<'a> {
     kind: std::mem::Discriminant<DeviceType>,
     protection: Option<(ProtectionKind, bool)>,
     operator: Option<std::mem::Discriminant<Operator>>,
-    rack: Option<DeviceId>,
+    node: Option<DeviceId>,
     mating: Option<bool>,
     strip: Option<&'a ecad_model::objects::devices::TerminalStrip>,
     supply: Option<std::mem::Discriminant<PowerSupply>>,
@@ -220,7 +220,7 @@ fn shape(d: &Device) -> Shape<'_> {
         kind: std::mem::discriminant(t),
         protection: if let DeviceType::Protection(p) = t { Some((p.kind(), p.overcurrent())) } else { None },
         operator: if let DeviceType::Switching(s) = t { Some(std::mem::discriminant(&s.operator)) } else { None },
-        rack: if let DeviceType::PlcModule(m) = t { m.rack } else { None },
+        node: if let DeviceType::PlcSlot(m) = t { m.node } else { None },
         mating: t.as_connector().map(|x| x.mating),
         strip: if let DeviceType::TerminalStrip(x) = t { Some(x) } else { None },
         supply: if let DeviceType::PowerSupply(p) = t { Some(std::mem::discriminant(p)) } else { None },
@@ -283,11 +283,11 @@ impl PowerScope {
         for (t, _) in doc.connection_points_of(c) {
             self.net(doc, Node::ConnectionPoint(t));
         }
-        // A PLC card is a load of its station's backplane.
-        if let Some(DeviceType::PlcModule(m)) = doc.devices().get(&c).map(|d| &d.device_type)
-            && let Some(rack) = m.rack
+        // A PLC slot is a load of its node's backplane.
+        if let Some(DeviceType::PlcSlot(m)) = doc.devices().get(&c).map(|d| &d.device_type)
+            && let Some(node) = m.node
         {
-            self.devices.insert(rack);
+            self.devices.insert(node);
         }
     }
 
@@ -333,10 +333,10 @@ impl PowerScope {
             Effect::Device { id, before: Some(b), after: Some(a) } => {
                 if shape(b) != shape(a) {
                     self.device(doc, *id);
-                    if let DeviceType::PlcModule(m) = &b.device_type
-                        && let Some(rack) = m.rack
+                    if let DeviceType::PlcSlot(m) = &b.device_type
+                        && let Some(node) = m.node
                     {
-                        self.devices.insert(rack);
+                        self.devices.insert(node);
                     }
                 }
             }

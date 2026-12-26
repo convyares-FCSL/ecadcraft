@@ -13,7 +13,7 @@ use crate::commands::run::{Cx, Generic, Outcome, Reply, Request};
 use crate::devices::tags::{device_named, tag_words};
 use crate::error::CmdError;
 
-/// Makes a device a sub-part of another device: a connector on a sensor, a card in a rack, a
+/// Makes a device a sub-part of another device: a connector on a sensor, a slot in a node, a
 /// part that belongs to its device and prints with it (`-B07 X01`). A sub-part has no tag of its own:
 /// a tag it had is dropped, and Renumber leaves it alone. Leave `of` out to make it a device of its
 /// own again (it then has no tag until one is given). One name names one sub-part of a device; a

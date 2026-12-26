@@ -34,7 +34,7 @@ pub enum Selected {
     /// A PLC node, as a group: its name, description, location and function, then its network and what it holds.
     Node(DeviceId),
     /// A PLC slot's tile: a device with its own Slot and Addresses sections.
-    Card(usize),
+    Slot(usize),
     Wire(usize),
     Cable(usize),
     Report(usize),
@@ -76,8 +76,8 @@ pub(crate) fn selected_key(t: &App) -> Option<Selected> {
             use ecad_electrical::plc::overview::TileKind;
             let node = r.io.node().map(Selected::Node);
             let slot = match r.io.selected_device() {
-                Some((i, TileKind::Card(_))) => Some(Selected::Card(i)),
-                Some((_, TileKind::Rack(c))) => Some(Selected::Device(c)),
+                Some((i, TileKind::Slot(_))) => Some(Selected::Slot(i)),
+                Some((_, TileKind::Node(c))) => Some(Selected::Device(c)),
                 _ => None,
             };
             match r.io.focus {
@@ -238,6 +238,9 @@ pub(crate) struct PartLine {
     pub(crate) supplier: String,
     pub(crate) supplier_part_no: String,
     pub(crate) pack_size: String,
+    /// The web addresses of its datasheet and of the company's own place for it.
+    pub(crate) datasheet: String,
+    pub(crate) link: String,
     /// Where the BOM lists it, and where it does with nothing ticked.
     pub(crate) on_bom: Ticks,
     /// The length one piece is sold in, and whether it is counted in metres (what a stock length needs): a device's lines
@@ -344,6 +347,8 @@ impl PartLine {
             supplier: own(p.part.supplier()),
             supplier_part_no: own(p.part.supplier_part_no()),
             pack_size: p.part.pack_size.to_string(),
+            datasheet: own(p.part.datasheet()),
+            link: own(p.part.link()),
             on_bom: Ticks::of(p.part.on_bom, OnBom::Listed),
             stock_length: p.part.stock_length.map(|l| l.to_string()).unwrap_or_default(),
             metres,
@@ -458,7 +463,10 @@ impl FieldOn {
             FieldOn::Enclosure(_, location) => {
                 // A temperature is a number, cleared by null; a part field is text (a part number may be all digits),
                 // cleared by an empty one.
-                let part = matches!(key, "manufacturer" | "manufacturer_part_no" | "description" | "supplier" | "supplier_part_no" | "pack_size");
+                let part = matches!(
+                    key,
+                    "manufacturer" | "manufacturer_part_no" | "description" | "supplier" | "supplier_part_no" | "pack_size" | "datasheet" | "link"
+                );
                 let value = match v.parse::<f64>() {
                     Ok(n) if matches!(key, "ambient" | "inside_limit") => serde_json::json!(n),
                     _ if v.is_empty() && !part => serde_json::Value::Null,
@@ -625,7 +633,7 @@ fn detail(t: &App, key: Option<Selected>) -> Option<Detail> {
         Selected::Strip(c) => crate::terminal_strips::strips::detail(t, c),
         Selected::Node(_) => crate::plc::detail::node(t),
         Selected::ConnectionPoint(k) => crate::terminal_strips::detail::connection_point(t, k),
-        Selected::Card(i) => crate::plc::detail::slot(t, i),
+        Selected::Slot(i) => crate::plc::detail::slot(t, i),
         Selected::Wire(k) => crate::wires::detail::wire(t, k),
         Selected::Cable(k) => crate::cables::detail::cable(t, k),
         Selected::Report(k) => crate::reports::detail::report(t, k),
@@ -858,6 +866,8 @@ fn item_cmd(item: ecad_model::LoosePartId, key: &'static str, v: &str) -> Result
         "supplier" => set.supplier = value,
         "supplier_part_no" => set.supplier_part_no = value,
         "pack_size" => set.pack_size = value,
+        "datasheet" => set.datasheet = value,
+        "link" => set.link = value,
         "on_bom" => set.on_bom = Some(ecad_model::Word::parse(v)),
         "stock_length" => set.stock_length = value,
         "tag" => set.tag = value,
@@ -895,6 +905,8 @@ pub(crate) fn terminal_part(part: &ecad_model::objects::parts::PartLine, describ
         supplier: own(part.supplier()),
         supplier_part_no: own(part.supplier_part_no()),
         pack_size: if part.pack_size.is_empty() { String::new() } else { part.pack_size.to_string() },
+        datasheet: own(part.datasheet()),
+        link: own(part.link()),
         ..PartLine::default()
     }
 }
@@ -933,6 +945,8 @@ fn part_cmd(c: DeviceId, l: &PartLine, key: &'static str, v: &str) -> Result<Str
                 p.unit = metres.then(|| "m".to_string());
             }
             "pack_size" => p.pack_size = Some(own().map(TextOrNumber::Text)),
+            "datasheet" => p.datasheet = Some(own()),
+            "link" => p.link = Some(own()),
             "unit" => p.unit = Some(v.to_string()),
             "on_bom" => p.on_bom = Some(ecad_model::Word::parse(v)),
             "stock_length" => p.stock_length = Some(own().map(TextOrNumber::Text)),
@@ -950,6 +964,8 @@ fn part_cmd(c: DeviceId, l: &PartLine, key: &'static str, v: &str) -> Result<Str
         "supplier" => set.supplier = value,
         "supplier_part_no" => set.supplier_part_no = value,
         "pack_size" => set.pack_size = value,
+        "datasheet" => set.datasheet = value,
+        "link" => set.link = value,
         "on_bom" => set.on_bom = Some(ecad_model::Word::parse(v)),
         "stock_length" => set.stock_length = value,
         "contacts" => set.contacts = value,
@@ -1091,6 +1107,8 @@ fn part_fields(ui: &mut egui::Ui, parts: &Parts, l: &PartLine, ids: &str, skip: 
     names.extend(
         [
             tr!("workspace.detail.stock_length"),
+            crate::text::label(ecad_model::objects::parts::DATASHEET),
+            crate::text::label(ecad_model::objects::parts::LINK),
             crate::text::label(ecad_model::objects::parts::CONTACTS),
             tr!("workspace.detail.kit"),
             tr!("workspace.detail.for"),
@@ -1098,7 +1116,7 @@ fn part_fields(ui: &mut egui::Ui, parts: &Parts, l: &PartLine, ids: &str, skip: 
         .map(str::to_string),
     );
     names.extend([F::ItemTag, F::ItemLocation, F::ItemFunction].map(|f| crate::reports::report::field_name(&store.names, f)));
-    let values: [(&'static str, &str); 14] = [
+    let values: [(&'static str, &str); 16] = [
         ("manufacturer", &l.manufacturer),
         ("manufacturer_part_no", &l.manufacturer_part_no),
         ("description", &l.description),
@@ -1107,6 +1125,8 @@ fn part_fields(ui: &mut egui::Ui, parts: &Parts, l: &PartLine, ids: &str, skip: 
         ("supplier_part_no", &l.supplier_part_no),
         ("pack_size", &l.pack_size),
         ("stock_length", &l.stock_length),
+        ("datasheet", &l.datasheet),
+        ("link", &l.link),
         ("contacts", &l.contacts),
         ("kit", &l.kit),
         ("for", &l.serves),
@@ -1120,7 +1140,7 @@ fn part_fields(ui: &mut egui::Ui, parts: &Parts, l: &PartLine, ids: &str, skip: 
     let shown = |key: &str| {
         !skip.contains(&key)
             && match key {
-                "supplier" | "supplier_part_no" | "pack_size" => bought,
+                "supplier" | "supplier_part_no" | "pack_size" | "datasheet" | "link" => bought,
                 // A cable has a tick of its own ([`cable_bom`]).
                 // A terminal's is its type's (Settings, or the strip's own).
                 "on_bom" => bought && !matches!(parts.owner, PartsOwner::Cable(_) | PartsOwner::Terminal(..)),
@@ -1151,11 +1171,16 @@ fn part_fields(ui: &mut egui::Ui, parts: &Parts, l: &PartLine, ids: &str, skip: 
                 let id = ui.make_persistent_id((&name, o));
                 let e = store.text(o, l.n, key, value);
                 let r = w::row(ui, label, |ui| {
-                    ui.add_enabled_ui(can && !one && !counted, |ui| {
-                        let entry = TextEntry::new(&mut e.1, label).placeholder(&blank).author_id(&name).id(id);
-                        if key == "stock_length" { entry.number(METRE).show(ui) } else { entry.show(ui) }
+                    // The button opens what is stored, not what is being typed.
+                    let opens = if value.is_empty() { &blank } else { value };
+                    crate::shell::web::beside(ui, &name, key, opens, |ui, width| {
+                        ui.add_enabled_ui(can && !one && !counted, |ui| {
+                            let entry = TextEntry::new(&mut e.1, label).placeholder(&blank).author_id(&name).id(id);
+                            let entry = if ecad_electrical::styles::is_web(key) { entry.width(width) } else { entry };
+                            if key == "stock_length" { entry.number(METRE).show(ui) } else { entry.show(ui) }
+                        })
+                        .inner
                     })
-                    .inner
                 });
                 let r = match (key, counted) {
                     ("stock_length", false) => r.on_hover_text(tr!("workspace.detail.stock_length_buys")),
@@ -1376,6 +1401,8 @@ fn cable_part_ask(key: &str, value: &str) -> Option<crate::cables::editor::Ask> 
         "supplier" => CableField::Supplier,
         "supplier_part_no" => CableField::SupplierPartNo,
         "pack_size" => CableField::PackSize,
+        "datasheet" => CableField::Datasheet,
+        "link" => CableField::Link,
         _ => return None,
     };
     Some(crate::cables::editor::Ask::edit(field, CablenewParams::one(field, value)))
@@ -1411,12 +1438,12 @@ pub fn show_with(t: &mut App, ui: &mut egui::Ui, rect: Rect, key: Option<Selecte
     // What the panel needs read from the project before it is drawn: a picked slot's values, and the part
     // lines of the device or slot shown.
     let slot_info = match key {
-        Some(Selected::Card(i)) => crate::plc::card_editor::info(t, i),
+        Some(Selected::Slot(i)) => crate::plc::slot_editor::info(t, i),
         _ => None,
     };
     let owner = match key {
         Some(Selected::Device(c)) => Some(c),
-        _ => slot_info.as_ref().and_then(|i| i.card),
+        _ => slot_info.as_ref().and_then(|i| i.slot),
     };
     let part_lines = owner
         .zip(t.project.clone())
@@ -1450,8 +1477,8 @@ pub fn show_with(t: &mut App, ui: &mut egui::Ui, rect: Rect, key: Option<Selecte
     if let Some(r) = t.dialogs.reports.as_mut() {
         r.io.slot_info = slot_info;
         if let Some(info) = r.io.slot_info.clone() {
-            let mut st = std::mem::take(&mut r.io.card_editor);
-            crate::plc::card_editor::begin(&mut st, &info);
+            let mut st = std::mem::take(&mut r.io.slot_editor);
+            crate::plc::slot_editor::begin(&mut st, &info);
             slot_edit = Some((info, st));
         }
     }
@@ -1552,7 +1579,7 @@ pub fn show_with(t: &mut App, ui: &mut egui::Ui, rect: Rect, key: Option<Selecte
                 let id = egui::Id::unique("ecad.project.detail.slot");
                 if section_head(ui, id, tr!("cables.editor.identity"), tr!("cables.editor.set_here")) {
                     let mut lines = Vec::new();
-                    crate::plc::card_editor::identity(ui, info, st, writable, &mut lines);
+                    crate::plc::slot_editor::identity(ui, info, st, writable, &mut lines);
                     out.extend(lines.into_iter().map(|(k, l)| Out::Slot(k, l)));
                 }
                 rule(ui);
@@ -1616,7 +1643,7 @@ pub fn show_with(t: &mut App, ui: &mut egui::Ui, rect: Rect, key: Option<Selecte
             Out::Slot(key, line) => {
                 let refusal = t.run_line(&line);
                 if let Some(st) = slot_state.as_mut() {
-                    crate::plc::card_editor::ran(st, key, refusal);
+                    crate::plc::slot_editor::ran(st, key, refusal);
                 }
             }
             Out::Go(Go::Symbols(reps)) => {
@@ -1633,7 +1660,7 @@ pub fn show_with(t: &mut App, ui: &mut egui::Ui, rect: Rect, key: Option<Selecte
         }
     }
     if let (Some(st), Some(r)) = (slot_state, t.dialogs.reports.as_mut()) {
-        r.io.card_editor = st;
+        r.io.slot_editor = st;
     }
 }
 
@@ -1672,6 +1699,8 @@ pub(crate) fn part_lines(main: (&str, &str, &str), rows: &[ecad_electrical::repo
         supplier: stored.map(|r| own(&r.supplier)).unwrap_or_default(),
         supplier_part_no: stored.map(|r| own(&r.supplier_part_no)).unwrap_or_default(),
         pack_size: stored.map(|r| own(&r.pack_size)).unwrap_or_default(),
+        datasheet: stored.map(|r| own(&r.datasheet)).unwrap_or_default(),
+        link: stored.map(|r| own(&r.link)).unwrap_or_default(),
         on_bom: stored.map(|r| Ticks { now: r.on_bom, unset: r.on_bom_unset }).unwrap_or_default(),
         unset: stored.map(|r| r.unset.clone()).unwrap_or_default(),
         pieces: stored.is_some_and(|r| r.pieces),
@@ -1702,6 +1731,8 @@ pub(crate) fn part_lines(main: (&str, &str, &str), rows: &[ecad_electrical::repo
             supplier: own(&r.supplier),
             supplier_part_no: own(&r.supplier_part_no),
             pack_size: own(&r.pack_size),
+            datasheet: own(&r.datasheet),
+            link: own(&r.link),
             on_bom: Ticks { now: r.on_bom, unset: r.on_bom_unset },
             stock_length: own(&r.stock_length),
             metres: r.metres,

@@ -13,7 +13,7 @@ use crate::commands::{in_project, plain_style};
 use ecad_electrical::commands::input::{Point, Said, TextOrNumber};
 use ecad_electrical::commands::run::{Reply, Request};
 use ecad_electrical::plc::channels::*;
-use ecad_electrical::plc::rack::{IoType, channel_count};
+use ecad_electrical::plc::node::{IoType, channel_count};
 use ecad_electrical::symbols::Starter;
 use ecad_model::{DeviceId, Placement, Pt};
 use std::collections::BTreeSet;
@@ -31,16 +31,16 @@ pub(crate) fn place_channel(
     let tag = params.tag.clone();
     let named = params.channel.as_ref().map(TextOrNumber::text).or_else(|| params.pin.clone());
     let named = named.map(|v| rules::channel_number(&v)).transpose()?;
-    ecad_electrical::devices::commands::place::one_of(params.device.is_some(), tag.is_some(), "card")?;
+    ecad_electrical::devices::commands::place::one_of(params.device.is_some(), tag.is_some(), "slot")?;
     let modes = params.modes()?;
     let placed = in_project(s, |p, pg, page| {
         let style = plain_style(p);
         let doc = p.ledger.document();
         let device = params.device_id(doc)?;
-        let (card, new_tag) = ecad_electrical::devices::commands::place::card_target(doc, device, tag.as_deref())?;
+        let (slot, new_tag) = ecad_electrical::devices::commands::place::slot_target(doc, device, tag.as_deref())?;
         let mut ops = Vec::new();
         let def = ecad_electrical::terminal_strips::commands::terminal_strips::definition_for(doc, &mut p.ids, starter, &mut ops)?;
-        let (card, card_tag, new) = match card {
+        let (slot, slot_tag, new) = match slot {
             Some(c) => {
                 let who = ecad_electrical::devices::tags::tag_words(doc, c);
                 if params.channels.is_some() {
@@ -51,45 +51,45 @@ pub(crate) fn place_channel(
                 (c, who, false)
             }
             None => {
-                let (c, t2) = new_card_ops(&p.ledger, &mut p.ids, &mut p.indexes.tag_high, starter, def, new_tag, &mut ops)?;
-                let shape = ecad_electrical::plc::types::NewCard {
+                let (c, t2) = new_slot_ops(&p.ledger, &mut p.ids, &mut p.indexes.tag_high, starter, def, new_tag, &mut ops)?;
+                let shape = ecad_electrical::plc::types::NewSlot {
                     channels: params.channels.map(|n| u16::try_from(n).unwrap_or(u16::MAX)).map(ecad_electrical::plc::types::ChannelsSaid::Count),
                     ..Default::default()
                 };
-                ecad_electrical::plc::types::shape_new_card(doc, &mut ops, c, shape)?;
+                ecad_electrical::plc::types::shape_new_slot(doc, &mut ops, c, shape)?;
                 (c, t2, true)
             }
         };
         let doc = p.ledger.document();
         let j = if new {
             // The new slot is made in `ops`: its count is the one it is made with.
-            let n = ecad_electrical::plc::edit::current(doc, &ops, card).and_then(|d| match d.device_type {
-                ecad_model::DeviceType::PlcModule(m) => Some(m.channel_count()),
+            let n = ecad_electrical::plc::edit::current(doc, &ops, slot).and_then(|d| match d.device_type {
+                ecad_model::DeviceType::PlcSlot(m) => Some(m.channel_count()),
                 _ => None,
             });
             let n = n.unwrap_or(0);
             let roles = roles_of(starter);
             let index = match named {
-                Some(x) => x.checked_sub(first_number(doc, card)).ok_or(CmdError::refused("Channels start at 0."))?,
+                Some(x) => x.checked_sub(first_number(doc, slot)).ok_or(CmdError::refused("Channels start at 0."))?,
                 None => 0,
             };
             let mut used = BTreeSet::new();
             let pins = pins_for(doc, None, n, index, &roles, &mut used);
             Join { index, pins: roles.into_iter().zip(pins).collect(), renumbered: Vec::new() }
         } else {
-            join(doc, card, starter, named, &BTreeSet::new(), &BTreeSet::new())?
+            join(doc, slot, starter, named, &BTreeSet::new(), &BTreeSet::new())?
         };
         let mut pl = Placement { origin: at, rotation: Radians::from(degrees), mirror, scale: 1.0 };
-        // A cell placed near the line of its slot's cells joins it: [`snap_to_card_line`].
+        // A cell placed near the line of its slot's cells joins it: [`snap_to_slot_line`].
         if !new {
-            snap_to_card_line(doc, card, page, starter, &mut pl, params.rotation.is_none());
+            snap_to_slot_line(doc, slot, page, starter, &mut pl, params.rotation.is_none());
         }
         // On a wire: its first point lands there, the symbol shifted onto it.
         let landing = first_point(starter, &pl).and_then(|q| ecad_electrical::wires::placing::landing_point(doc, page, q).map(|on| (q, on)));
         if let Some((q, on)) = &landing {
             pl.origin = Pt::new(pl.origin.x + on.at.x - q.x, pl.origin.y + on.at.y - q.y);
         }
-        let cell = plan_cell(&mut p.ids, page, style, def, starter, card, &j, pl, &mut ops)?;
+        let cell = plan_cell(&mut p.ids, page, style, def, starter, slot, &j, pl, &mut ops)?;
         let mut wire = None;
         if let (Some((_, on)), Some((_, t0, _, _))) = (landing, cell.connection_points.first()) {
             let land = ecad_electrical::connectors::plan_land(doc, &mut p.ids, on, *t0)?;
@@ -97,19 +97,19 @@ pub(crate) fn place_channel(
             ops.extend(land.ops);
         }
         // The place proposes for the slot.
-        let proposed = crate::symbols::draw::plan_place(p, &ops, modes, card, page, pl.origin, None).map_err(CmdError::from)?;
+        let proposed = crate::symbols::draw::plan_place(p, &ops, modes, slot, page, pl.origin, None).map_err(CmdError::from)?;
         ops.extend(proposed.ops.iter().cloned());
         p.apply_edit(pg, "place", "Place channel", ops)?;
-        p.defaults.last_placed = Some(ecad_electrical::commands::run::LastPlaced { starter: Some(starter.key), device: card });
+        p.defaults.last_placed = Some(ecad_electrical::commands::run::LastPlaced { starter: Some(starter.key), device: slot });
         let doc = p.ledger.document();
-        let first = first_number(doc, card);
+        let first = first_number(doc, slot);
         let pins: Vec<String> = cell.connection_points.iter().map(|(_, _, pin, _)| pin.clone()).collect();
         let on = wire
             .and_then(|r| ecad_electrical::wires::routes::wire_of_route(doc, r))
             .map(|w| format!(" on wire {}", ecad_electrical::cables::slash::wire_name(doc, w)))
             .unwrap_or_default();
         let moved = if j.renumbered.is_empty() { "" } else { RENUMBERED };
-        let message = format!("Placed {card_tag} channel {} ({}){on}.{moved}", j.index + first, pins_words(&pins));
+        let message = format!("Placed {slot_tag} channel {} ({}){on}.{moved}", j.index + first, pins_words(&pins));
         let connection_points = cell
             .connection_points
             .iter()
@@ -120,10 +120,10 @@ pub(crate) fn place_channel(
                 connection_point: *t,
             })
             .collect();
-        let proposed = crate::symbols::draw::finish_place(p, pg, card, !new, &proposed);
+        let proposed = crate::symbols::draw::finish_place(p, pg, slot, !new, &proposed);
         Ok(ecad_electrical::devices::commands::place::PlacedChannel {
-            device: card,
-            tag: card_tag,
+            device: slot,
+            tag: slot_tag,
             joined: !new,
             channel: j.index + first,
             index: j.index,
@@ -141,10 +141,10 @@ pub(crate) fn place_channel(
 
 /// A cell or slot body placed near the line of its slot's cells on `page` goes onto that line, so the slot keeps one
 /// frame; with no rotation given (`turn`) it also takes the rotation of that line's pieces.
-pub(crate) fn snap_to_card_line(
-    doc: &ecad_model::Document, card: DeviceId, page: ecad_model::PageId, starter: &Starter, pl: &mut Placement, turn: bool,
+pub(crate) fn snap_to_slot_line(
+    doc: &ecad_model::Document, slot: DeviceId, page: ecad_model::PageId, starter: &Starter, pl: &mut Placement, turn: bool,
 ) {
-    let runs = ecad_electrical::plc::draw::runs_of_card(doc, card, page);
+    let runs = ecad_electrical::plc::draw::runs_of_slot(doc, slot, page);
     let degrees = Degrees::from(pl.rotation);
     let tries: Vec<Degrees> = if turn { vec![degrees, Degrees(degrees.0 + 180.0)] } else { vec![degrees] };
     let mut best: Option<(f64, Radians, f64, Pt)> = None;
@@ -166,17 +166,17 @@ pub(crate) fn snap_to_card_line(
 }
 /// Draws PLC channel cells, in one transaction: one cell on each wire the line from `from` to `to` crosses, in
 /// order (at most 256; a cell with several points spans its own wires when they are spaced as its points; turned
-/// 180° where the wires run down), or with `{card, rest: true, at?, pitch?}` every channel not drawn yet as cells in a
+/// 180° where the wires run down), or with `{slot, rest: true, at?, pitch?}` every channel not drawn yet as cells in a
 /// row, without wires.
 #[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct PlcchannelsParams {
     /// The slot: an ID or a tag (absent: a new slot).
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub card: Option<String>,
+    pub slot: Option<String>,
     /// A new slot's type (default DI; `DO` reads as DQ).
-    #[serde(default, rename = "type", skip_serializing_if = "Option::is_none", serialize_with = "io_type_code")]
-    pub ty: Option<Said<IoType>>,
+    #[serde(default, skip_serializing_if = "Option::is_none", serialize_with = "io_type_code")]
+    pub plc_type: Option<Said<IoType>>,
     /// What a new slot's channels carry, of its type, by its word or its exact name (`pt100`, `4..20 mA`), or `custom:`
     /// and a name of your own (default: the type's first signal).
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -217,7 +217,7 @@ fn io_type_code<S: Serializer>(ty: &Option<Said<IoType>>, s: S) -> Result<S::Ok,
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct PlcchannelsReply {
     /// The slot.
-    pub card: DeviceId,
+    pub slot: DeviceId,
     /// Its tag.
     pub tag: String,
     /// The channels drawn, by number as shown.
@@ -243,12 +243,12 @@ impl Command for Plcchannels {
         let reply = in_project(s, |p, pg, page| {
             let style = plain_style(p);
             let doc = p.ledger.document();
-            let card = match &params.card {
-                Some(t) => Some(rules::channel_card(doc, t)?),
+            let slot = match &params.slot {
+                Some(t) => Some(rules::channel_slot(doc, t)?),
                 None => None,
             };
             let plan = if rest {
-                let (c, t) = card.ok_or(CmdError::input("`card` is required with `rest`."))?;
+                let (c, t) = slot.ok_or(CmdError::input("`slot` is required with `rest`."))?;
                 let at = match params.at {
                     Some(q) if bad(q.0) => return Err(CmdError::input("`at` must be a point [x, y] on the sheet")),
                     other => other.map(|q| q.0),
@@ -263,20 +263,26 @@ impl Command for Plcchannels {
                 if from.near(to, p.tolerance) {
                     return Err(CmdError::input("`from` and `to` must differ"));
                 }
-                if card.is_some() && params.signal.is_some() {
+                if slot.is_some() && params.signal.is_some() {
                     return Err(CmdError::refused("`signal` is a new slot's; plcchannel sets what a channel of this one carries."));
                 }
-                let input =
-                    rules::FenceInput { ty: params.ty.map(|t| t.0.0), signal: params.signal.clone(), first, point: params.point.clone(), from, to };
+                let input = rules::FenceInput {
+                    ty: params.plc_type.map(|t| t.0.0),
+                    signal: params.signal.clone(),
+                    first,
+                    point: params.point.clone(),
+                    from,
+                    to,
+                };
                 let tol = p.tolerance;
-                rules::plan_channels(&p.ledger, &mut p.ids, &mut p.indexes.tag_high, page, style, card, &input, tol)?
+                rules::plan_channels(&p.ledger, &mut p.ids, &mut p.indexes.tag_high, page, style, slot, &input, tol)?
             };
-            let (c, tag, first) = (plan.card, plan.tag.clone(), plan.first);
+            let (c, tag, first) = (plan.slot, plan.tag.clone(), plan.first);
             let channels: Vec<u32> = plan.placed.iter().map(|i| i + first).collect();
             if rest {
                 p.apply_edit(pg, "plcchannels", "Draw remaining channels", plan.ops)?;
                 let message = format!("Drew {tag} {} ({} spare).", channels_words(first, &plan.placed), plan.placed.len());
-                return Ok(PlcchannelsReply { card: c, tag, channels, message });
+                return Ok(PlcchannelsReply { slot: c, tag, channels, message });
             }
             p.apply_edit(pg, "plcchannels", "Place channels", plan.ops)?;
             p.defaults.last_placed = Some(ecad_electrical::commands::run::LastPlaced { starter: Some(plan.starter), device: c });
@@ -289,7 +295,7 @@ impl Command for Plcchannels {
             let over = plan.placed.iter().filter(|i| **i >= count).count();
             let message = if plan.renumbered { message + RENUMBERED } else { message };
             let message = if over > 0 { format!("{message} {over} beyond its {count} channels: raise its count in Properties.") } else { message };
-            Ok(PlcchannelsReply { card: c, tag, channels, message })
+            Ok(PlcchannelsReply { slot: c, tag, channels, message })
         })?;
         s.echo(reply.message.clone());
         Ok(reply)

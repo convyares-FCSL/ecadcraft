@@ -37,7 +37,7 @@ use {crate::color, crate::fonts, crate::icons};
 /// What a value is shown with besides its text.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Decor<'a> {
-    /// Where the value comes from, right-aligned in the label grey (`auto`, `from category`).
+    /// Where the value comes from, right-aligned in the label grey (`auto`, `from wire type`).
     pub hint: &'a str,
     /// Its unit, after the value (`mm²`).
     pub unit: &'a str,

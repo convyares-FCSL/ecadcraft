@@ -21,7 +21,7 @@ use crate::required_fields::{Shown, required, shown};
 /// family (plain unless another is chosen), a PLC slot's type and an output's safe state (the project's default when it has
 /// none of its own; an input has none to give).
 pub fn never_blank(field: FieldId) -> bool {
-    matches!(field, FieldId::PageTitle | FieldId::ConnectorFamily | FieldId::CardFunction | FieldId::ChannelSafeState)
+    matches!(field, FieldId::PageTitle | FieldId::ConnectorFamily | FieldId::PlcType | FieldId::ChannelSafeState)
 }
 
 /// Whether a `required-blank` row counts `field`: every field but a device's rating, whose
@@ -30,8 +30,8 @@ fn counted(field: FieldId) -> bool {
     field != FieldId::DeviceRating && field.user_no().is_none()
 }
 
-/// The channel fields of a PLC card, worded per channel rather than per card.
-const CHANNEL_FIELDS: [FieldId; 3] = [FieldId::ChannelText, FieldId::ChannelAddress, FieldId::ChannelTag];
+/// The channel fields of a PLC slot, worded per channel rather than per slot.
+const CHANNEL_FIELDS: [FieldId; 3] = [FieldId::ChannelText, FieldId::ChannelAddress, FieldId::PlcVariable];
 
 /// The blank fields of one object (or of a few counted together), each with how many times.
 pub(crate) type Blank = BTreeMap<FieldId, usize>;
@@ -257,7 +257,7 @@ pub(crate) fn of_wire(
         None => {
             let mut c = Blank::new();
             let draw = draws.draw(doc, w);
-            add(&mut c, F::WireType, draw.category.is_none());
+            add(&mut c, F::WireType, draw.wire_type.is_none());
             add(&mut c, F::WireSize, draw.cross_section.is_none());
             add(&mut c, F::WireColours, draw.colour.is_none());
             c
@@ -308,23 +308,23 @@ pub(crate) fn of_strip(d: &crate::terminal_strips::strip_model::StripData) -> Bl
 /// channel with no description, no PLC variable, or no address typed or given by the rule; a slot with channels
 /// that has no start, typed or given. A spare channel has nothing to say, so it is no gap.
 pub(crate) fn of_plc(plc: &crate::plc::kept::Plc) -> Blank {
-    use crate::plc::rack::RackRef;
-    let (mut slot, mut start) = (0, 0);
+    use crate::plc::node::NodeRef;
+    let (mut number, mut start) = (0, 0);
     let mut channels = [0; CHANNEL_FIELDS.len()];
-    for card in plc.cards.values() {
-        slot += usize::from(card.rack == RackRef::None || card.slot.is_none());
-        if !card.has_channels {
+    for slot in plc.slots.values() {
+        number += usize::from(slot.node == NodeRef::None || slot.slot_number.is_none());
+        if !slot.has_channels {
             continue;
         }
-        start += usize::from(!plc.blocks.contains_key(&card.id));
-        for (i, ch) in card.chans.range(..card.channels).filter(|(_, ch)| !ch.state().is_free() && !ch.not_used) {
-            let blank = [ch.text.is_none(), plc.address_of(card.id, *i).0.is_none(), ch.tag.is_none()];
+        start += usize::from(!plc.blocks.contains_key(&slot.id));
+        for (i, ch) in slot.chans.range(..slot.channels).filter(|(_, ch)| !ch.state().is_free() && !ch.not_used) {
+            let blank = [ch.text.is_none(), plc.address_of(slot.id, *i).0.is_none(), ch.plc_variable.is_none()];
             for (n, blank) in channels.iter_mut().zip(blank) {
                 *n += usize::from(blank);
             }
         }
     }
-    let counts = [(FieldId::CardSlot, slot), (FieldId::CardAddress, start)].into_iter().chain(CHANNEL_FIELDS.into_iter().zip(channels));
+    let counts = [(FieldId::SlotNumber, number), (FieldId::SlotAddress, start)].into_iter().chain(CHANNEL_FIELDS.into_iter().zip(channels));
     counts.filter(|(_, n)| *n > 0).collect()
 }
 

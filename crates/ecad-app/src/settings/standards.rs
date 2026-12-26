@@ -11,7 +11,7 @@
 //! from another project, back to IEC, each saying its consequence first, inline, with no dialog),
 //! and the catalogue strip reads one list, [`CATALOGUES`]: Defaults, then one table per style
 //! catalogue ([`crate::settings::style_catalogues`]) with the shared style detail on the right. A
-//! later catalogue (wire categories) adds one line there.
+//! later catalogue (wire types) adds one line there.
 
 use ecad_electrical::defaults::{self};
 use ecad_electrical::styles::commands::defaults::{self as default_cmds, Target};

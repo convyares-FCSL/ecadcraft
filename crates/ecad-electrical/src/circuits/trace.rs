@@ -11,6 +11,13 @@
 //!   pairs (1–2, 3–4, 13–14, 21–22, `L1`–`T1`, …), a change-over between its common and either way out (11 and 12, 11
 //!   and 14) but never from one way out to the other, and RCDs, overload relays and hand-worked switches (a main
 //!   isolator) by pole. Any other device stops.
+//! - **A power supply** protects by its own output current what its + feeds with no protective device between: a net
+//!   reaching the + of its output stops there too, and a protective device found at that depth comes before it. Its -
+//!   does not: what comes back to it is fed through a device on the + side.
+//! - **A transformer** is found in the same way by its secondary, but for a net on a return or earth potential. It limits
+//!   nothing: what comes from it is sized for its whole secondary current ([`super::upstream`]).
+//! - **A supply on no page** ([`Found::supply`]) is found when no device is, on a net of a line potential fed by the
+//!   incoming supply, or by one of its own, whose **Protected at** is typed.
 //! - Bounded: at most [`MAX_TRACE_NETS`] nets per subject; each net once (cycles end).
 //! - Devices found at the same depth are all returned; the caller uses the largest In.
 //!
@@ -21,8 +28,9 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use ecad_model::{ConnectionPointId, DeviceId, Document, NetKey, Node, Subject};
 
+use super::upstream::Upstream;
 use crate::circuits::RatedSubject;
-use ecad_model::objects::devices::ProtectionKind;
+use ecad_model::objects::devices::{Phases, ProtectionKind};
 use ecad_model::objects::wire::FuseOf;
 
 /// Most nets one subject's trace visits.
@@ -52,6 +60,33 @@ pub struct Found {
     pub devices: Vec<(DeviceId, Option<String>)>,
     pub path: BTreeSet<NetKey>,
     pub bounded: bool,
+    /// The supply on no page that feeds it with no device between, when what that is protected at is typed; of several the
+    /// one protected at most.
+    pub supply: Option<Upstream>,
+}
+
+/// What the supply `from`, on no page, is protected at (A); 0 when that is not typed.
+pub(super) fn protected_at(doc: &Document, from: Upstream) -> f64 {
+    match from {
+        Upstream::Incoming => crate::wires::incoming::protected_at(doc).0.map_or(0.0, |a| a.0),
+        Upstream::Potential(id) => {
+            let p = doc.settings().wiring.potentials.iter().find(|p| p.id == id);
+            p.and_then(|p| p.protected_at).map_or(0.0, |a| a.0)
+        }
+        Upstream::Device(_) | Upstream::PowerSupply(_) | Upstream::Transformer(_) => 0.0,
+    }
+}
+
+/// The supply on no page that feeds one of `nets`, and what it is protected at: of several the largest.
+pub(super) fn supply_of(doc: &Document, nets: impl IntoIterator<Item = NetKey>) -> Option<(Upstream, f64)> {
+    let conn = doc.connectivity();
+    let of = |n: NetKey| {
+        let id = ecad_model::connectivity::wiring::net_potential(doc, conn.net(n)?).id?;
+        let p = doc.settings().wiring.potentials.iter().find(|p| p.id == id)?;
+        let (from, amps) = crate::wires::incoming::protected(doc, p)?;
+        (!super::load_tree::not_walked(doc, n)).then_some((from, amps.0))
+    };
+    nets.into_iter().filter_map(of).max_by(|a, b| a.1.total_cmp(&b.1))
 }
 
 /// The load-side pins of an overcurrent protective device, by its stored kind
@@ -70,7 +105,7 @@ pub(crate) fn load_side(kind: ProtectionKind, label: &str) -> bool {
 }
 
 /// The kind of device `c` when it is an overcurrent protective device.
-fn overcurrent_kind(doc: &Document, c: DeviceId) -> Option<ProtectionKind> {
+pub(super) fn overcurrent_kind(doc: &Document, c: DeviceId) -> Option<ProtectionKind> {
     use crate::devices::traits::Protects;
     let ecad_model::DeviceType::Protection(p) = &doc.devices().get(&c)?.device_type else { return None };
     p.overcurrent().then(|| p.kind())
@@ -81,6 +116,31 @@ fn overcurrent_kind(doc: &Document, c: DeviceId) -> Option<ProtectionKind> {
 pub fn is_protective_component(doc: &Document, c: DeviceId) -> bool {
     use crate::devices::traits::DeviceKind;
     doc.devices().get(&c).and_then(|d| d.device_type.as_protects()).is_some_and(|p| p.overcurrent())
+}
+
+/// Whether device `c` is a power supply (a transformer is none): it protects a wire by its output current.
+pub(crate) fn is_power_supply(doc: &Document, c: DeviceId) -> bool {
+    use ecad_model::objects::devices::PowerSupply;
+    matches!(doc.devices().get(&c).map(|d| &d.device_type), Some(ecad_model::DeviceType::PowerSupply(PowerSupply::Psu(_))))
+}
+
+/// The power supply whose output's + is `t`, or the transformer whose secondary `t` is on, `line` telling whether the net
+/// there is one that goes out to loads.
+fn supply_output(doc: &Document, t: ConnectionPointId, line: impl FnOnce() -> bool) -> Option<DeviceId> {
+    let point = doc.connection_points().get(&t).filter(|x| x.role == Some(ecad_model::PointRole::Output))?;
+    let c = point.device()?;
+    let gives = match Upstream::of(doc, c) {
+        Upstream::PowerSupply(_) => point.polarity == Some(ecad_model::Polarity::Plus),
+        Upstream::Transformer(_) => !point.protective_earth && line(),
+        Upstream::Device(_) | Upstream::Incoming | Upstream::Potential(_) => false,
+    };
+    gives.then_some(c)
+}
+
+/// The phases transformer `c` counts as with none typed: one with no more than two secondary points, else not known.
+fn phases_of(doc: &Document, c: DeviceId) -> Option<Phases> {
+    let secondary = doc.connection_points_of(c).filter(|(_, x)| x.role == Some(ecad_model::PointRole::Output) && !x.protective_earth);
+    (secondary.count() <= 2).then_some(Phases::Single)
 }
 
 /// The paired pin of a contact or RCD pole (IEC 60947): 1–2, 3–4, 5–6, 7–8 and their two-digit
@@ -210,9 +270,16 @@ pub(crate) fn trace_nets(doc: &Document, start: impl IntoIterator<Item = NetKey>
     while !level.is_empty() {
         let mut next = Vec::new();
         let mut here: Vec<(DeviceId, Option<String>)> = Vec::new();
+        let mut supplies: Vec<(DeviceId, Option<String>)> = Vec::new();
         for n in &level {
             let Some(net) = conn.net(*n) else { continue };
             for t in net.connection_points.iter().filter(|t| !came_by.contains(t)).copied().collect::<Vec<_>>() {
+                if let Some(c) = supply_output(doc, t, || !super::load_tree::not_walked(doc, *n)) {
+                    if !supplies.contains(&(c, None)) {
+                        supplies.push((c, None));
+                    }
+                    continue;
+                }
                 match step(doc, t) {
                     Step::Found(c, fuse) => {
                         if !here.contains(&(c, fuse.clone())) {
@@ -238,6 +305,9 @@ pub(crate) fn trace_nets(doc: &Document, start: impl IntoIterator<Item = NetKey>
                 }
             }
         }
+        if here.is_empty() {
+            here = supplies;
+        }
         if !here.is_empty() {
             found.devices = here;
             found.bounded = false;
@@ -248,6 +318,7 @@ pub(crate) fn trace_nets(doc: &Document, start: impl IntoIterator<Item = NetKey>
         }
         level = next;
     }
+    found.supply = supply_of(doc, found.path.iter().copied()).map(|(from, _)| from);
     found
 }
 
@@ -265,11 +336,13 @@ impl Traces {
             RatedSubject::Wire(c) => conn.net_of_conductor(c).map(|n| self.net(doc, n).clone()).unwrap_or_default(),
             RatedSubject::Cable(k) => {
                 let mut all = Found::default();
+                let mut supplies: Vec<Upstream> = Vec::new();
                 let Some(cable) = doc.cables().get(&k) else { return all };
                 for n in cable.cores.iter().filter_map(|m| conn.net_of_conductor(m.wire()?)) {
                     let f = self.net(doc, n);
                     all.bounded |= f.bounded;
                     all.path.extend(&f.path);
+                    supplies.extend(f.supply);
                     for d in &f.devices {
                         if !all.devices.contains(d) {
                             all.devices.push(d.clone());
@@ -279,6 +352,7 @@ impl Traces {
                 if !all.devices.is_empty() {
                     all.bounded = false;
                 }
+                all.supply = supplies.into_iter().max_by(|a, b| protected_at(doc, *a).total_cmp(&protected_at(doc, *b)));
                 // Its supply is read beyond its protective device.
                 for n in super::supply::nets_of(doc, s) {
                     all.path.extend(self.1.entry(n).or_insert_with(|| super::supply::passed(doc, n)).iter());
@@ -290,6 +364,18 @@ impl Traces {
 
     fn net(&mut self, doc: &Document, n: NetKey) -> &Found {
         self.0.entry(n).or_insert_with(|| trace_nets(doc, [n]))
+    }
+
+    /// Whether `device` is upstream of net `n`: found by its trace, or for one named by hand any but a return and an earth.
+    pub(super) fn comes_from(&mut self, doc: &Document, n: NetKey, device: &super::protection::Device) -> bool {
+        match device.how {
+            How::Named => !super::load_tree::not_walked(doc, n),
+            How::Traced => {
+                let f = self.net(doc, n);
+                let found = f.devices.iter().any(|(c, fuse)| Some(*c) == device.of.device() && *fuse == device.fuse);
+                found || f.supply == Some(device.of)
+            }
+        }
     }
 
     /// How many nets were traced from.
@@ -358,7 +444,7 @@ pub(crate) fn rating_text(doc: &Document, c: DeviceId, fuse: Option<&str>) -> St
 }
 
 /// In of a device (or its fuse): a protective device's or a strip's fuse position's typed rated
-/// current (checks read only the typed fields).
+/// current, a power supply's output current, a transformer's secondary current (checks read only the typed fields).
 pub(crate) fn amps_of(doc: &Document, c: DeviceId, fuse: Option<&str>) -> Option<f64> {
     let d = doc.devices().get(&c)?;
     match &d.device_type {
@@ -370,6 +456,10 @@ pub(crate) fn amps_of(doc: &Document, c: DeviceId, fuse: Option<&str>) -> Option
             p.rated_current(output).map(|a| a.0)
         }
         ecad_model::DeviceType::TerminalStrip(s) => s.fuse(fuse?)?.rated_current.map(|a| a.0),
+        ecad_model::DeviceType::PowerSupply(ecad_model::objects::devices::PowerSupply::Psu(p)) => p.output_current.map(|a| a.0),
+        ecad_model::DeviceType::PowerSupply(ecad_model::objects::devices::PowerSupply::Transformer(t)) => {
+            t.secondary_current(phases_of(doc, c)).map(|a| a.0)
+        }
         _ => None,
     }
 }

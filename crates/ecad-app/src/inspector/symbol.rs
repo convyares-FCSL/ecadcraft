@@ -72,7 +72,7 @@ pub(crate) fn place_words(c: Option<ecad_model::Compass8>) -> &'static str {
 }
 
 /// A slot's name on the sheet.
-fn slot_words(k: TextKind) -> &'static str {
+fn slot_number_words(k: TextKind) -> &'static str {
     match k {
         TextKind::Tag => tr!("cables.editor.tag"),
         TextKind::PointLabel => tr!("inspector.layout_tab.pin_labels"),
@@ -210,7 +210,7 @@ pub(crate) fn show(ui: &mut egui::Ui, cx: &mut Cx<'_>, out: &mut Vec<InspectorAc
             // The slot column fits the longest slot name in the language shown, up to its share of the panel.
             let widest = text_rows
                 .iter()
-                .map(|(k, _, _)| crate::shell::bar::text_width(ui, slot_words(*k), ui_type::BODY))
+                .map(|(k, _, _)| crate::shell::bar::text_width(ui, slot_number_words(*k), ui_type::BODY))
                 .chain([crate::shell::bar::text_width(ui, tr!("inspector.layout_tab.slot"), ui_type::SMALL)])
                 .fold(0.0_f32, f32::max);
             let slot_w = (widest + ecad_widgets::tokens::space::S).clamp(STYLE_WIDTH, (ui.available_width() * SLOT_SHARE).max(STYLE_WIDTH));
@@ -228,7 +228,7 @@ pub(crate) fn show(ui: &mut egui::Ui, cx: &mut Cx<'_>, out: &mut Vec<InspectorAc
             });
             for (kind, style, show) in &text_rows {
                 let size = d.sizes.iter().find(|(k, _)| k == kind).map(|(_, s)| s.clone()).unwrap_or_default();
-                insp.text_slot(ui, *kind, (slot_words(*kind), slot_w), *style, *show, &size, cx.writable, out);
+                insp.text_slot(ui, *kind, (slot_number_words(*kind), slot_w), *style, *show, &size, cx.writable, out);
                 if *kind == TextKind::PointLabel {
                     insp.point_labels(ui, slot_w, cx.writable, out);
                 }

@@ -60,7 +60,7 @@ fn is_main(label: &str) -> bool {
 pub(super) fn poles(doc: &Document, c: DeviceId) -> Vec<Pole> {
     use DeviceType as T;
     match doc.devices().get(&c).map(|d| &d.device_type) {
-        None | Some(T::TerminalStrip(_) | T::Connector(_) | T::PlcRack(_) | T::PlcModule(_) | T::Busbar(_)) => return Vec::new(),
+        None | Some(T::TerminalStrip(_) | T::Connector(_) | T::PlcNode(_) | T::PlcSlot(_) | T::Busbar(_)) => return Vec::new(),
         Some(_) => {}
     }
     let mut by_label: BTreeMap<&str, ConnectionPointId> = BTreeMap::new();
@@ -282,7 +282,7 @@ struct Reach {
     /// Another point of a fuse or breaker, such as its line side: the supply goes on from here, so it is neither a feed nor
     /// a load.
     protection: bool,
-    /// Something the trace can't judge: a sensor, a PLC card, a general device, a plug with no mate, an arrow with no
+    /// Something the trace can't judge: a sensor, a PLC slot, a general device, a plug with no mate, an arrow with no
     /// partner, or more nets than a trace visits.
     unknown: bool,
     /// A line drawn on with a free end.
@@ -330,7 +330,7 @@ fn reach(doc: &Document, start: NetKey) -> Reach {
                     DeviceType::Load(_) | DeviceType::Motor(_) | DeviceType::Indicator(_) => r.load = true,
                     DeviceType::Switching(s) if s.operator != Operator::Manual => r.load = true,
                     // Where a sensor or a PLC slot is supplied. A channel's own + and - supply what is on it.
-                    DeviceType::Sensor(_) | DeviceType::PlcModule(_) if supplied_at(x) => r.load = true,
+                    DeviceType::Sensor(_) | DeviceType::PlcSlot(_) if supplied_at(x) => r.load = true,
                     _ => r.unknown = true,
                 },
             }

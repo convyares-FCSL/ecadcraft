@@ -147,6 +147,11 @@ pub struct PotentialDef {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[merge(label = "fed by")]
     pub fed_by: Option<crate::DeviceId>,
+    /// What the protective device ahead of its own supply is rated, when typed: what comes from it is sized for that up to
+    /// the first protective device drawn. One that follows the incoming supply goes by that one's.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[merge(label = "protected at")]
+    pub protected_at: Option<crate::geometry::units::Amps>,
     /// What a person says of it (`55-0-55, centre tapped`): shown in the table, read for nothing else.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub description: Option<PotentialText>,
@@ -170,7 +175,7 @@ crate::word_enum! {
 
 /// The defaults-registry key choosing the wire type for the project or the
 /// standard. A wire's own type is its field [`crate::objects::wire::Wire::wire_type`].
-pub const WIRE_CATEGORY: &str = "wire.category";
+pub const WIRE_TYPE: &str = "wire.type";
 
 /// A colour as labels write it in `words`: a known colour (any form, any case) in those words;
 /// anything else (free text) as typed.
@@ -342,12 +347,13 @@ fn row(name: PotentialName, prefix: NumberPrefix, numbered: bool, kind: Potentia
         name_at_ends: false,
         kind: Some(kind),
         fed_by: None,
+        protected_at: None,
         description: None,
     }
 }
 
 /// The default potentials table (IEC 60445 and 60204-1 practice), each with its kind. Their colours and cross-sections are the
-/// built-in wire categories'.
+/// built-in wire types'.
 pub fn default_potentials() -> Vec<PotentialDef> {
     vec![
         row(crate::text!(PotentialName, "L"), crate::text!(NumberPrefix, "L-"), true, PotentialKind::Line),
@@ -552,6 +558,7 @@ pub(crate) fn first_wire(doc: &Document, net: &NetData) -> Option<WireId> {
 /// With `wiring.number_cores` off ([`Numbering`]) every cable core is left out of its group, and a group left with no
 /// wire is no group.
 pub fn units<'a>(doc: &Document, net: &'a NetData) -> Vec<Cow<'a, NetData>> {
+    crate::connectivity::wire_order::walked(net.wires.len());
     let all = units_all(doc, net);
     if Numbering::of(doc).cores {
         return all;
@@ -1246,15 +1253,23 @@ pub struct Label {
 /// potential only. A busbar run has no label. With automatic numbering off ([`Numbering`]) a wire with no number shows
 /// no number part (no `?`): its size and colour only, and no label when it has neither. A core when cores are not
 /// numbered shows no number part either, so no label. The app labels with [`label_with`] and the wire's
-/// category (its colour and cross-section when the conductor has none of its own).
+/// wire type (its colour and cross-section when the conductor has none of its own).
 pub fn label(doc: &Document, c: WireId) -> Option<Label> {
     let w = doc.wires.get(&c)?;
     label_with(doc, c, w.size.map(|s| s.to_string()), w.colours.as_ref().map(ToString::to_string), true)
 }
 
 /// [`label`] with the cross-section and colour (a colour code, written in the project's colour
-/// style) given by the caller, which resolves them (the wire category's); `potential`: whether it shows the potential.
+/// style) given by the caller, which resolves them (the wire type's); `potential`: whether it shows the potential.
 pub fn label_with(doc: &Document, c: WireId, cross_section: Option<String>, colour: Option<String>, potential: bool) -> Option<Label> {
+    label_numbered(doc, c, wire_number(doc, c), cross_section, colour, potential)
+}
+
+/// [`label_with`] with the number wire `c` shows ([`wire_number`]) given by the caller, which reads each net once for
+/// all its wires ([`shown_on`]).
+pub fn label_numbered(
+    doc: &Document, c: WireId, number: Option<String>, cross_section: Option<String>, colour: Option<String>, potential: bool,
+) -> Option<Label> {
     let cond = doc.wires.get(&c)?;
     // A busbar run shows its busbar, not a wire label.
     if cond.busbar.is_some() {
@@ -1262,7 +1277,6 @@ pub fn label_with(doc: &Document, c: WireId, cross_section: Option<String>, colo
     }
     let conn = doc.connectivity();
     let net = conn.net_of_conductor(c).and_then(|id| conn.net(id).map(|n| (id, n)));
-    let number = wire_number(doc, c);
     // With provisional tags on, an unnumbered net shows its prefix and `?` (`24V-?`).
     let provisional = number.is_none() && crate::naming::numbering::provisional_on(doc);
     let rules = Numbering::of(doc);

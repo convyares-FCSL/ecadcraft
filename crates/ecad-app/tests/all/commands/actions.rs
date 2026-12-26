@@ -143,10 +143,10 @@ const ECAD_COMMANDS: &[&str] = &[
     "checkrule",
     "ignorecheck",
     "canvassheet",
-    // PLC racks, channels and the I/O list.
+    // PLC nodes, channels and the I/O list.
     "plcslot",
     "pointnotused",
-    "plcracks",
+    "plcnodes",
     "plcchannels",
     "plcchannel",
     "plcadd",
@@ -168,8 +168,8 @@ const ECAD_COMMANDS: &[&str] = &[
     "deletestyle",
     "promote",
     "styles",
-    // Wire categories.
-    "category",
+    // Wire types.
+    "wiretype",
     // Symbols.
     "symbolnew",
     "symboledit",
@@ -203,11 +203,11 @@ const ECAD_COMMANDS: &[&str] = &[
     "conflicts",
     "functionbox",
     // PLC tags, export and import, card types.
-    "plcmaketags",
+    "plcmakevariables",
     "plcexport",
     "plcimport",
     "importlist",
-    "plccardtype",
+    "plctype",
     // Title blocks.
     "titleblocks",
     "titleblock",

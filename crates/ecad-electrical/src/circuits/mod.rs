@@ -4,11 +4,11 @@
 //!
 //! # Semantics
 //! - A **rated subject** ([`RatedSubject`]) is a panel wire (a conductor that is not a cable core)
-//!   or a field cable that has rating data: a wire whose category has a rated
+//!   or a field cable that has rating data: a wire whose wire type has a rated
 //!   current, or with `rating.*`, `load` or `protected_by` of its own; a cable with a cable type,
 //!   `rating.*`, `load` or `protected_by`, or a readable size when the project has chosen a rating
 //!   table. Anything else makes no rows, so a project that does not rate wires is not nagged.
-//! - Iz comes from one of three bases ([`Basis`]): the datasheet (category or cable type), the
+//! - Iz comes from one of three bases ([`Basis`]): the datasheet (wire type or cable type), the
 //!   project's **rating table** (user-supplied, [`crate::devices::ratings::dataset`]; ECAD ships no values) or a typed value.
 //!   Factors are rounded to 2 dp before multiplying; comparisons use the unrounded product.
 //! - In comes from the protective device ([`trace`]), Ib from a [`load::LoadSource`]: a typed load, else the
@@ -19,7 +19,7 @@
 //!
 //! # Update map
 //! [`kept::Kept`] holds every subject's result and three indexes: `protects` (device → subjects),
-//! `path` (net → subjects, from the trace) and `users` (wire category / cable type → subjects).
+//! `path` (net → subjects, from the trace) and `users` (wire type / cable type → subjects).
 //! [`kept::Kept::update`] re-evaluates only what an op reaches ([`kept::Touch`]):
 //!
 //! | Op | Re-checked |
@@ -29,7 +29,7 @@
 //! | a device's `tag` | subjects it protects or that name it (result only) |
 //! | a location box's panel temperature or location (`ModifyAid`), a device's `location` | every wire's result |
 //! | connectivity (conductors, ends, points, components, definitions, links, cable members) | subjects whose path holds a touched net, and those on a touched net (re-traced) |
-//! | `SetStyle` of a wire category or cable type | its users (result only) |
+//! | `SetStyle` of a wire type or cable type | its users (result only) |
 //! | `SetStyle` of a rating table, `SetStandard`, a project or standard `rating.*` / `wire.*` key, the potentials | every result (no trace) |
 //! | anything else | nothing |
 //!
@@ -63,6 +63,7 @@ pub(crate) mod protection;
 pub mod rows;
 pub mod supply;
 pub mod trace;
+pub mod upstream;
 pub(crate) mod view;
 mod ways;
 pub(crate) mod wire_loads;
@@ -88,7 +89,7 @@ use ecad_model::registry::Scope;
 use load::{Load, LoadFrom, LoadSource, Loads, NetLoads, PowerLoads};
 use trace::{Found, How};
 
-/// The rating style fields: wire categories take the five
+/// The rating style fields: wire types take the five
 /// rating fields, cable types all of them.
 pub(crate) mod fields {
     // Each catalogue that lists one of these holds its own copy in its static `FIELDS`, whose
@@ -140,7 +141,7 @@ pub(crate) mod fields {
     };
 }
 
-/// A refusal of a wire category or cable type record whose reference temperature is not below its
+/// A refusal of a wire type or cable type record whose reference temperature is not below its
 /// maximum; `None` for every other record.
 pub(crate) fn check_style(catalogue: ecad_model::StyleCatalogue, r: &ecad_model::objects::styles::StyleRecord) -> Option<String> {
     if catalogue != wire::CATALOGUE.catalogue && catalogue != ecad_model::StyleCatalogue::Cable {
@@ -291,7 +292,7 @@ pub const VD_LIMIT: &str = "rating.vd_limit";
 /// A problem a result raises (one Checks row each; the count kinds are summed project-wide).
 #[derive(Debug, Clone, PartialEq)]
 pub enum Issue {
-    /// Iz < In.
+    /// Iz is below the current it is sized for.
     Under {
         larger: Option<f64>,
     },

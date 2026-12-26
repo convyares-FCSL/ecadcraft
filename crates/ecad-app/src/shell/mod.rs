@@ -60,6 +60,7 @@ pub(crate) mod text_panel;
 pub mod title_bar;
 pub mod toggles;
 pub mod tool_strip;
+pub mod web;
 pub mod whats_new;
 pub(crate) mod wheel;
 
@@ -160,7 +161,7 @@ impl ListsView {
 
 pub(crate) const LISTS_DEVICES: &str = "Devices";
 pub const LISTS_TERMINAL_STRIPS: &str = "Terminals";
-/// The rack overview and the I/O list.
+/// The node overview and the I/O list.
 pub(crate) const LISTS_PLC: &str = "PLC";
 pub(crate) const LISTS_WIRES: &str = "Wires";
 pub(crate) const LISTS_CABLES: &str = "Cables";

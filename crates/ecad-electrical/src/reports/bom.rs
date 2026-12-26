@@ -3,7 +3,7 @@
 //!
 //! # Semantics
 //! - A **part line** is one more part of a device or strip, stored as the component properties
-//!   `part.<n>.manufacturer_part_no | manufacturer | description | supplier_part_no | qty | unit | on_bom | stock_length | contacts | kit | for`, `<n>`
+//!   `part.<n>.manufacturer_part_no | manufacturer | description | supplier_part_no | datasheet | link | qty | unit | on_bom | stock_length | contacts | kit | for`, `<n>`
 //!   1…99 with no leading zero. A line exists when any of its keys is set. The
 //!   device's own `manufacturer_part_no`, `manufacturer`, `description` and `supplier_part_no` are line 0, its main
 //!   part.
@@ -24,11 +24,12 @@ use std::fmt;
 use crate::devices::traits::DeviceKind;
 use crate::references::devices::parse::CONTACTS_KEY;
 use crate::terminal_strips::parts::Slot;
+use ecad_model::naming::web::WebAddress;
 use ecad_model::objects::bom::PackSizes;
 use ecad_model::objects::devices::ContactSet;
 use ecad_model::objects::fields::FieldId;
 use ecad_model::objects::loose_part::LoosePart;
-use ecad_model::objects::parts::{Half, OnBom, PartType};
+use ecad_model::objects::parts::{DATASHEET, Half, LINK, OnBom, PartType};
 use ecad_model::{DeviceId, Document, LoosePartId, ObjectRef, Op, Properties};
 use serde_json::{Value, json};
 
@@ -80,6 +81,10 @@ pub enum Field {
     SupplierPartNo,
     /// Who the line is ordered from.
     Supplier,
+    /// The web address of the manufacturer's page or document about it.
+    Datasheet,
+    /// The web address of the company's own place for it.
+    Link,
     /// The sizes it is sold in (`1, 5, 10`).
     PackSize,
     Qty,
@@ -97,13 +102,15 @@ pub enum Field {
 }
 
 impl Field {
-    pub const ALL: [Field; 15] = [
+    pub const ALL: [Field; 17] = [
         Field::ManufacturerPartNo,
         Field::Manufacturer,
         Field::Description,
         Field::Type,
         Field::SupplierPartNo,
         Field::Supplier,
+        Field::Datasheet,
+        Field::Link,
         Field::PackSize,
         Field::Qty,
         Field::Unit,
@@ -124,6 +131,8 @@ impl Field {
             Field::Type => "type",
             Field::SupplierPartNo => SUPPLIER_PART_NO_KEY,
             Field::Supplier => "supplier",
+            Field::Datasheet => ecad_model::objects::devices::DATASHEET_KEY,
+            Field::Link => ecad_model::objects::devices::LINK_KEY,
             Field::PackSize => "pack_size",
             Field::Qty => QTY_KEY,
             Field::Unit => UNIT_KEY,
@@ -506,6 +515,8 @@ pub struct Line {
     pub part_type: Option<PartType>,
     pub supplier_part_no: Option<String>,
     pub supplier: Option<String>,
+    pub datasheet: Option<WebAddress>,
+    pub link: Option<WebAddress>,
     /// The sizes it is sold in.
     pub pack_size: PackSizes,
     pub qty: Qty,
@@ -557,6 +568,14 @@ pub fn lines(props: &Properties) -> (Vec<Line>, Vec<String>) {
                     },
                     Field::SupplierPartNo => line.supplier_part_no = clean(Some(v)),
                     Field::Supplier => line.supplier = clean(Some(v)),
+                    Field::Datasheet => match WebAddress::new(v) {
+                        Ok(a) => line.datasheet = Some(a),
+                        Err(_) => note(k, &mut bad),
+                    },
+                    Field::Link => match WebAddress::new(v) {
+                        Ok(a) => line.link = Some(a),
+                        Err(_) => note(k, &mut bad),
+                    },
                     Field::PackSize => match parse_packs(v) {
                         Ok(p) => line.pack_size = p,
                         Err(_) => note(k, &mut bad),
@@ -664,6 +683,9 @@ pub struct PartSetRow {
     pub described: Option<String>,
     pub supplier_part_no: Option<String>,
     pub supplier: Option<String>,
+    /// The web addresses of its datasheet and of the company's own place for it.
+    pub datasheet: Option<String>,
+    pub link: Option<String>,
     /// The sizes it is sold in, `1, 5, 10`.
     pub pack_size: Option<String>,
     /// Where the BOM lists it: as chosen, else as what the thing is.
@@ -752,6 +774,8 @@ fn held_row(n: u8, of: PartOf, part: &ecad_model::objects::parts::PartLine, on_b
         described: None,
         supplier_part_no: clean(part.supplier_part_no()),
         supplier: clean(part.supplier()),
+        datasheet: clean(part.datasheet()),
+        link: clean(part.link()),
         pack_size: (!part.pack_size.is_empty()).then(|| part.pack_size.to_string()),
         on_bom: part.on_bom.unwrap_or(on_bom_unset),
         on_bom_unset,
@@ -820,6 +844,16 @@ pub fn part_set(doc: &Document, c: DeviceId) -> Vec<PartSetRow> {
     if rows.len() > 1 { rows } else { Vec::new() }
 }
 
+/// The web addresses of the main part of `c`, its datasheet and its link; a strip's own, else the project's.
+pub fn web_addresses(doc: &Document, c: DeviceId) -> [Option<WebAddress>; 2] {
+    let Some(d) = doc.devices().get(&c) else { return [None, None] };
+    if crate::terminal_strips::strip_of(doc, c).is_some() {
+        let line = crate::terminal_strips::parts::resolved(doc, c, &Slot::Type(crate::terminal_strips::terminal_blocks::feedthrough()));
+        return [line.datasheet, line.link];
+    }
+    d.main.as_deref().map(|m| [m.datasheet.clone(), m.link.clone()]).unwrap_or_default()
+}
+
 /// The part lines of `c`: its main part (line 0; one piece and blank fields when none is chosen), a connector's two
 /// halves or a strip's accessories and terminal types, then its further lines. Empty only when there is no such device.
 pub fn part_rows(doc: &Document, c: DeviceId) -> Vec<PartSetRow> {
@@ -850,6 +884,8 @@ pub fn part_rows(doc: &Document, c: DeviceId) -> Vec<PartSetRow> {
         described: clean(comp.description.as_ref()),
         supplier_part_no: clean(comp.supplier_part_no()),
         supplier: clean(main.and_then(|m| m.supplier())),
+        datasheet: clean(main.and_then(|m| m.datasheet())),
+        link: clean(main.and_then(|m| m.link())),
         pack_size: main.map(|m| &m.pack_size).filter(|p| !p.is_empty()).map(ToString::to_string),
         on_bom: main_on_bom(comp),
         on_bom_unset: main_unset(comp),
@@ -893,6 +929,8 @@ pub fn part_rows(doc: &Document, c: DeviceId) -> Vec<PartSetRow> {
             described: None,
             supplier_part_no: l.supplier_part_no,
             supplier: l.supplier,
+            datasheet: l.datasheet.as_ref().map(ToString::to_string),
+            link: l.link.as_ref().map(ToString::to_string),
             pack_size: (!l.pack_size.is_empty()).then(|| l.pack_size.to_string()),
             on_bom: l.on_bom.unwrap_or(OnBom::Listed),
             on_bom_unset: OnBom::Listed,
@@ -960,6 +998,11 @@ fn unit_value(qty: Option<&str>, value: Option<&str>) -> Result<Option<String>, 
     Ok(metres.then(|| METRES.to_string()))
 }
 
+/// A web address typed in `field`, as it is stored.
+fn web_value(field: &str, value: Option<&str>) -> Result<Option<String>, CmdError> {
+    crate::reports::commands::parts::web_address(field, value).map(|a| a.map(|a| a.to_string()))
+}
+
 /// One field's value for a line of `c` (with the line's unit `metres` and stored `qty`).
 fn field_value(doc: &Document, c: DeviceId, f: Field, value: Option<&str>, metres: bool, qty: Option<&str>) -> Result<Option<String>, CmdError> {
     let key = f.word();
@@ -970,6 +1013,8 @@ fn field_value(doc: &Document, c: DeviceId, f: Field, value: Option<&str>, metre
             Some(v) => crate::styles::parttype::read(doc, v).map(|t| Some(t.to_string())),
         },
         Field::SupplierPartNo | Field::Supplier => plain(key, value, MAX_ARTICLE_CHARS),
+        Field::Datasheet => web_value(DATASHEET, value),
+        Field::Link => web_value(LINK, value),
         Field::PackSize => match value.map(str::trim).filter(|v| !v.is_empty()) {
             None => Ok(None),
             Some(v) => parse_packs(v).map(|p| (!p.is_empty()).then(|| p.to_string())),
@@ -1013,6 +1058,12 @@ fn field_value(doc: &Document, c: DeviceId, f: Field, value: Option<&str>, metre
 /// Whether the BOM shows its Article number column (`bom.column.supplier_part_no`).
 pub(crate) fn article_column(doc: &Document) -> bool {
     ecad_model::naming::words::flag(ecad_model::registry::resolve(doc, &defaults::bom::COLUMN_ARTICLE, Scope::project()).word()) == Some(true)
+}
+
+/// Whether the BOM shows its Datasheet and its Link column (`bom.column.datasheet`, `bom.column.link`).
+pub(crate) fn web_columns(doc: &Document) -> [bool; 2] {
+    let on = |e| ecad_model::naming::words::flag(ecad_model::registry::resolve(doc, e, Scope::project()).word()) == Some(true);
+    [on(&defaults::bom::COLUMN_DATASHEET), on(&defaults::bom::COLUMN_LINK)]
 }
 
 /// Whether the BOM shows its Part type column (`bom.column.part_type`).

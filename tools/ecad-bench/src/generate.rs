@@ -82,7 +82,7 @@ pub fn tier(name: &str) -> Option<Tier> {
 pub enum Variant {
     Lean,
     Churned,
-    /// The lean project plus connectors, PLC racks, terminal strips, a cover page, ratings and
+    /// The lean project plus connectors, PLC nodes, terminal strips, a cover page, ratings and
     /// contacts ([`crate::rich`]). Not part of [`Variant::BOTH`]: the tiers' tables stay as they were.
     Rich,
 }

@@ -37,11 +37,7 @@ pub(crate) static RULES: &[PropRule] = &[
         build: Build::Record(wire_value),
     },
     PropRule { what: "wire rating inputs", claims: |_, o, k| is_wire(o) && rating_key(k).is_some(), build: Build::Record(wire_rating) },
-    PropRule {
-        what: "wire type",
-        claims: |_, o, k| is_wire(o) && k == ecad_model::connectivity::wiring::WIRE_CATEGORY,
-        build: Build::Record(wire_type),
-    },
+    PropRule { what: "wire type", claims: |_, o, k| is_wire(o) && k == ecad_model::connectivity::wiring::WIRE_TYPE, build: Build::Record(wire_type) },
     PropRule { what: "wire display choices and registry values", claims: |_, o, _| is_wire(o), build: Build::Value(wire_display) },
     PropRule {
         what: "cable values, cores and Spare",
@@ -115,7 +111,7 @@ pub(crate) fn cable_value(doc: &Document, o: ObjectRef, key: &str, value: Option
         after.cable_type = match value {
             None => None,
             Some(v) => Some(
-                crate::styles::find(doc, &crate::styles::cable::CATALOGUE, v)
+                crate::styles::cable::named(doc, v)
                     .ok()
                     .or_else(|| ecad_model::StyleRef::parse(v))
                     .ok_or_else(|| CmdError::refused(format!("No cable type {:?} in this project's standards.", crate::cables::clip(v))))?,

@@ -9,6 +9,7 @@
 
 use ecad_model::objects::loose_part::ItemUnit;
 use ecad_model::objects::parts::{Accessory, Half, MAX_ACCESSORIES, OnBom, PartLine};
+use ecad_model::objects::parts::{DATASHEET, LINK};
 
 use super::*;
 
@@ -72,6 +73,8 @@ pub(super) fn not_kept(line: &PartLine, theirs: &PartLine) -> Vec<String> {
         ("Supplier", line.supplier().map(str::to_string), theirs.supplier().map(str::to_string)),
         ("Supplier Part No", line.supplier_part_no().map(str::to_string), theirs.supplier_part_no().map(str::to_string)),
         ("Description", text(line), text(theirs)),
+        (DATASHEET, line.datasheet().map(str::to_string), theirs.datasheet().map(str::to_string)),
+        (LINK, line.link().map(str::to_string), theirs.link().map(str::to_string)),
         ("Pack size", pack_size(line), pack_size(theirs)),
         ("Stock length", length(line), length(theirs)),
         ("Contacts", line.text("contacts"), theirs.text("contacts")),

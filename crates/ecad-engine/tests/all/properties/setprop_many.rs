@@ -27,14 +27,14 @@ fn fixture(h: &mut H) -> (Vec<DeviceId>, DeviceId) {
 fn setprop_on_several_components_walks_the_single_component_rules() {
     let mut h = H::new(6001);
     let (conns, strip) = fixture(&mut h);
-    // A pinned start is a PLC module's field.
+    // A pinned start is a PLC slot's field.
     h.run("place", json!({"symbol": "plccpu", "at": [400, 40]})).unwrap();
-    let cards: Vec<DeviceId> =
+    let slots: Vec<DeviceId> =
         [440.0, 480.0].iter().map(|x| id::<DeviceId>(&h.run("place", json!({"symbol": "plcdi", "at": [*x, 40.0]})).unwrap(), "device")).collect();
     // (components, key, refused value, accepted value, stored value)
     let cases: Vec<(Vec<DeviceId>, &str, &str, &str, &str)> = vec![
         (conns.clone(), "pins", "abc", " 6 ", "6"),
-        (cards, "plc.addr.start.input", "x1", "12", "12"),
+        (slots, "plc.addr.start.input", "x1", "12", "12"),
         (vec![strip], "terminal_block.level.separator", "too-long", ":", ":"),
     ];
     for (cs, key, bad, good, stored) in cases {
@@ -53,7 +53,7 @@ fn setprop_on_several_components_walks_the_single_component_rules() {
     }
 }
 
-/// A PLC card's `channels` is its channel count on several cards as on one (pack re-run, bug 7);
+/// A PLC slot's `channels` is its channel count on several slots as on one (pack re-run, bug 7);
 /// a connector has none, and says so.
 #[test]
 fn channels_on_several_plain_devices_is_refused() {
@@ -114,9 +114,9 @@ const PERSISTED_KINDS: &[(&str, &str, Severity)] = &[
     ("unknown-colour", "Colour code not defined (drawn in ink); define it in Standards", Severity::Note),
     ("dashes-left-out", "Two-colour wires drawn in one colour (too many dashes on the page)", Severity::Warning),
     ("slot-twice", "Slot number given twice in one node", Severity::Error),
-    ("rack-missing", "Slot names a node that is not in the project", Severity::Warning),
+    ("node-missing", "Slot names a node that is not in the project", Severity::Warning),
     ("slot-range", "Slot number its node does not have", Severity::Warning),
-    ("unracked", "PLC slots in no node", Severity::Note),
+    ("no-node", "PLC slots in no node", Severity::Note),
     ("channel-twice", "Channel drawn twice", Severity::Error),
     ("channel-over", "Channel beyond the slot's count", Severity::Warning),
     ("channel-type", "Channel drawn as another PLC type", Severity::Warning),
@@ -124,7 +124,7 @@ const PERSISTED_KINDS: &[(&str, &str, Severity)] = &[
     ("address-twice", "Address given twice", Severity::Warning),
     ("address-overflow", "Address block past byte 65535", Severity::Warning),
     ("no-address", "Used channels with no address", Severity::Note),
-    ("wire-through-card", "Wire runs through a PLC slot", Severity::Warning),
+    ("wire-through-slot", "Wire runs through a PLC slot", Severity::Warning),
     ("plc-text-wide", "PLC texts wider than their cells", Severity::Note),
     ("connector-pin-twice", "Connector pin drawn twice on one half", Severity::Error),
     ("connector-pin-two-wires", "Connector pin drawn on two pages with different wires", Severity::Error),
@@ -137,8 +137,8 @@ const PERSISTED_KINDS: &[(&str, &str, Severity)] = &[
     ("part-for-missing", "Part line names a fuse or position the device lacks", Severity::Warning),
     ("style-unknown", "Style not found; drawn without it", Severity::Note),
     ("style-limits", "Style records past the limits are ignored", Severity::Note),
-    ("category-unknown", "Wire type not found; drawn without one", Severity::Note),
-    ("category-potential-twice", "Two wire types are the default for one potential", Severity::Warning),
+    ("wire-type-unknown", "Wire type not found; drawn without one", Severity::Note),
+    ("wire-type-potential-twice", "Two wire types are the default for one potential", Severity::Warning),
     ("wire-allowance", "Wire length not set (set an allowance in Standards)", Severity::Note),
     ("page-type-unknown", "Page type not found; drawn as its usual type", Severity::Warning),
     ("folder-start-unknown", "Folder start number not read", Severity::Note),
@@ -171,8 +171,8 @@ const PERSISTED_KINDS: &[(&str, &str, Severity)] = &[
     ("no-gland", "Cable end no gland type suits", Severity::Note),
     ("gland-unsuited", "Gland that does not suit its cable", Severity::Warning),
     ("cable-bad-value", "Cable value ECAD does not read", Severity::Warning),
-    ("plc-tag-twice", "PLC variable given twice in one PLC", Severity::Error),
-    ("plc-tag-chars", "PLC variable an export leaves out", Severity::Warning),
+    ("plc-variable-twice", "PLC variable given twice in one PLC", Severity::Error),
+    ("plc-variable-chars", "PLC variable an export leaves out", Severity::Warning),
 ];
 
 /// `Kind::ALL` holds every kind once, each name parses back to its kind, and the persisted kinds'

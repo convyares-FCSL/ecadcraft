@@ -44,7 +44,7 @@ docs below and the brief moves to the archive.
 - [References](user/references.md): device and cable references, continuation arrows.
 - [Connectors](user/connectors.md): connector halves and pins.
 - [Terminal strips](user/terminal-strips.md): terminal blocks and levels, accessories, jumper bars, strip pages.
-- [PLC](user/plc.md): racks, cards, channels, signals and the I/O list.
+- [PLC](user/plc.md): nodes, slots, channels, signals and the I/O list.
 - [Circuits](user/circuits.md): ratings, wire and cable sizing, volt drop and protection.
 - [Power](user/power.md): load budgets, diversity, peak, enclosure heat and the values they read.
 - [Locations and functions](user/locations.md): locations, functions and their boxes.

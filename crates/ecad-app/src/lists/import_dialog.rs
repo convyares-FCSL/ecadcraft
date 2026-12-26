@@ -96,7 +96,7 @@ fn state_ink(s: RowState) -> ecad_model::palette::Color {
 fn place_words(r: &ListRow) -> String {
     let Some(p) = &r.place else { return "\u{2013}".into() };
     let number = |n: Option<u32>| n.map_or_else(|| "\u{2013}".to_string(), |n| n.to_string());
-    format!("{} / {} / {}", p.node.as_deref().unwrap_or("\u{2013}"), number(p.slot), number(p.channel))
+    format!("{} / {} / {}", p.node.as_deref().unwrap_or("\u{2013}"), number(p.slot_number), number(p.channel))
 }
 
 /// What row `r` sets, and what of it could not be read.
@@ -306,7 +306,9 @@ impl ImportDialog {
                 .slots
                 .iter()
                 .take(SLOTS_SAID)
-                .map(|x| tr!("lists.import.slot_added", node = x.node, slot = x.slot.to_string(), plc_type = x.plc_type, n = x.channels.to_string()))
+                .map(|x| {
+                    tr!("lists.import.slot_added", node = x.node, slot = x.slot_number.to_string(), plc_type = x.plc_type, n = x.channels.to_string())
+                })
                 .collect();
             let more = if p.slots.len() > SLOTS_SAID { ", \u{2026}" } else { "" };
             prim::body(ui, &tr!("lists.import.slots_added", slots = format!("{}{more}", slots.join(", "))), true);

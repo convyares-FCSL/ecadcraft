@@ -202,12 +202,12 @@ field_ids! {
     ConnectorSize, Connector, "connector.size", "Size", false;
     ConnectorLocation, Connector, "connector.half_location", "Location per half", false;
 
-    CardSlot, Plc, "plc.card_slot", "Node and slot number", true;
-    CardFunction, Plc, "plc.card_function", "PLC type", true;
-    CardAddress, Plc, "plc.card_address", "Slot address", false;
+    SlotNumber, Plc, "plc.slot_number", "Node and slot number", true;
+    PlcType, Plc, "plc.plc_type", "PLC type", true;
+    SlotAddress, Plc, "plc.slot_address", "Slot address", false;
     ChannelText, Plc, "plc.channel_text", "Channel text", true;
     ChannelAddress, Plc, "plc.channel_address", "Channel address", false;
-    ChannelTag, Plc, "plc.channel_tag", "PLC variable", false;
+    PlcVariable, Plc, "plc.plc_variable", "PLC variable", false;
     ChannelSafeState, Plc, "plc.channel_safe_state", "Safe state", false;
 
     PageTitle, Page, "page.title", "Title", true;

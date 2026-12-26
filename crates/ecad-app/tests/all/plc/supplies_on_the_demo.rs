@@ -22,7 +22,7 @@ fn a_slot_on_its_own_supply_and_its_nodes_backplane_has_one_supply() {
     let id = |v: serde_json::Value| DeviceId::parse(v["device"].as_str().unwrap()).unwrap();
     let node = id(d.place("plccpu", "N90", [40.0, 120.0]));
     let slot = id(d.place("plcdq", "A91", [140.0, 120.0]));
-    d.run("plcslot", json!({"card": slot.hex(), "rack": node.hex(), "slot": 3}));
+    d.run("plcslot", json!({"slot": slot.hex(), "node": node.hex(), "slot_number": 3}));
     for (k, v) in [("rating.backplane_current", "120 mA"), ("supply_current", "2 A")] {
         d.run("setprop", json!({"device": slot.hex(), "key": k, "value": v}));
     }

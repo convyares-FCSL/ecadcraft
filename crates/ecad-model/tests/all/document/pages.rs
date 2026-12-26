@@ -88,7 +88,7 @@ fn page_kinds_and_their_words_round_trip() {
             "bom-location",
             "terminal_blocks",
             "cables",
-            "plcrack",
+            "plcnodes",
             "iolist",
             "cable-types",
             "fuses",

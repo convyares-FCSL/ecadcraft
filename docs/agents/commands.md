@@ -37,7 +37,7 @@ typed has an empty parameters text; a command whose reply is not typed yet has a
 ## Where an agent starts
 
 Read the project with `project` (pages, folders, counts), `devices` (each with its connection points' IDs and
-labels), `nets` and `references`; wire two points with `connectpoints {from, to}`. A generic command can be tried
+labels, and in `rating_fields` the rating fields that device takes with `setprop`), `nets` and `references`; wire two points with `connectpoints {from, to}`. A generic command can be tried
 first with `execute`'s `dry_run`, which answers the ops it would record, what they change and its reply, and
 records nothing ([mcp.md](mcp.md#dry-runs)).
 
@@ -81,7 +81,7 @@ answers what went in `removed`. `designationadd` and `designationedit` take the 
 
 ## Values for one cable, wire or gland
 
-Where a type is named (`cableedit`'s `cable_type` and `from`/`to` `gland`, `category`'s `value`) the word `custom` gives that
+Where a type is named (`cableedit`'s `cable_type` and `from`/`to` `gland`, `wiretype`'s `value`) the word `custom` gives that
 one object values of its own. `customtype` types them (`fields`, by the keys `styles` lists for the catalogue), answers them
 with no `fields`, and keeps them as a named type with `save_as`. A value left out gives no result and no check.
 
@@ -110,7 +110,7 @@ report's column type (`WireColumn`, `CableColumn`, `BomColumn` in
 headers, so the keys and the cells always line up.
 
 - **`wirelist`:** ids `wire`; cells `wire_number`, `from`, `from_location`, `to`, `to_location`,
-  `cross_section`, `colour`, `potential`, `category`, `cable`, `page`.
+  `cross_section`, `colour`, `potential`, `wire_type`, `cable`, `page`.
 - **`wiretypes`:** ids `wire_ids` (its wires); cells `wire_type`, `description`, `manufacturer`, `manufacturer_part_no`, `size`, `colour`,
   `wires` (a number), `run_length` (text: `12.5 + 3 without length`), `estimate` (metres, as the BOM counts them; empty
   when no length is typed and the type has no allowance).
@@ -121,7 +121,7 @@ headers, so the keys and the cells always line up.
   `manufacturer`, `length`, `glands` (each end's gland size, picked or chosen), `shield`, `planned_from`, `planned_to`, `drawn`.
 - **`bom`:** ids `devices`, `entries` (and `accessory` with `strip`, `kit` in the nested layout); cells
   `location` (grouped by location) or `locations` (grouped by part), `qty` (a number), `unit`, `tags`, `line`
-  (nested layout), `description`, `manufacturer`, `manufacturer_part_no`, `supplier_part_no` (when shown), then one
+  (nested layout), `description`, `manufacturer`, `manufacturer_part_no`, `supplier_part_no`, `datasheet` and `link` (each when shown), then one
   `rating.<word>` per rating column. `order` is the Order qty as it prints, `pack_size` the sizes it is sold in, and `row`
   names the row for `bomorder` (left out on a row that cannot take an order), whose `order` is a pack size (`packs of 5`) or an order of
   your own (`14`). `consumable` is `yes` on a row of the Consumables; a row cut from

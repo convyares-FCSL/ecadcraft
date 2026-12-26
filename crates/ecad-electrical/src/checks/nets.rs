@@ -262,7 +262,7 @@ pub(crate) fn route_checks(doc: &Document, r: RouteId, grid: &Grid, tol: f64) ->
 }
 
 /// The checks of conductor `c`: a colour code the app cannot draw. `draws`: the project's wire
-/// categories, read once by the caller's loop over conductors.
+/// wire types, read once by the caller's loop over conductors.
 pub(crate) fn conductor_checks(doc: &Document, draws: &crate::styles::wire::WireDraws, c: WireId) -> Vec<Check> {
     let mut out = Vec::new();
     if !doc.wires().contains_key(&c) {
@@ -286,7 +286,8 @@ pub(crate) fn conductor_checks(doc: &Document, draws: &crate::styles::wire::Wire
 
 /// The checks of `page` as a whole: the dash budget ([`crate::cables::words::dash_budget`]).
 pub fn page_checks(doc: &Document, page: PageId) -> Vec<Check> {
-    let left = crate::cables::words::dash_budget(doc, page, &crate::styles::wire::WireDraws::new(doc)).left_out;
+    let left =
+        crate::cables::words::dash_budget(doc, &crate::wires::routes::LineWires::new(doc), page, &crate::styles::wire::WireDraws::new(doc)).left_out;
     if left.is_empty() {
         return Vec::new();
     }
@@ -296,7 +297,7 @@ pub fn page_checks(doc: &Document, page: PageId) -> Vec<Check> {
 }
 
 /// Whether connection point `t` is one its symbol marks quiet: a
-/// spare connector pin, fuse output or card supply point may stay unwired without an
+/// spare connector pin, fuse output or slot supply point may stay unwired without an
 /// `Unconnected` check. Every other check on it still runs.
 pub(super) fn is_quiet_point(doc: &Document, t: ConnectionPointId) -> bool {
     let Some(c) = doc.connection_points().get(&t).and_then(|x| x.device()) else { return false };

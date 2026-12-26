@@ -15,25 +15,25 @@ use crate::commands::run::{Cx, Generic, Outcome, Reply, Request};
 use crate::error::CmdError;
 use crate::plc::address::*;
 
-/// A PLC node's addressing (`{rack, style?, input_start?, output_start?, fix?, clear?}`) or one slot's (`{card, style?,
+/// A PLC node's addressing (`{node, style?, input_start?, output_start?, fix?, clear?}`) or one slot's (`{slot, style?,
 /// input_start?, output_start?, size?}`). One transaction.
 #[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct PlcaddressParams {
     /// The node: an ID or a tag.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub rack: Option<String>,
-    /// The slot (without `rack`): an ID or a tag.
+    pub node: Option<String>,
+    /// The slot (without `node`): an ID or a tag.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub card: Option<String>,
-    /// The node's address style (null: the project's), or with `card` the slot's own, over its node's (null: the node's).
+    pub slot: Option<String>,
+    /// The node's address style (null: the project's), or with `slot` the slot's own, over its node's (null: the node's).
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none", serialize_with = "style_word")]
     pub style: Option<Option<Said<Style>>>,
-    /// The node's first input byte; null: after the CPU's other nodes, or the default. With `card`, the byte the slot's
+    /// The node's first input byte; null: after the CPU's other nodes, or the default. With `slot`, the byte the slot's
     /// inputs are pinned at; null unpins them.
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
     pub input_start: Option<Option<TextOrNumber>>,
-    /// The node's first output byte; null: after the CPU's other nodes, or the default. With `card`, the byte the slot's
+    /// The node's first output byte; null: after the CPU's other nodes, or the default. With `slot`, the byte the slot's
     /// outputs are pinned at; null unpins them.
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
     pub output_start: Option<Option<TextOrNumber>>,
@@ -46,7 +46,7 @@ pub struct PlcaddressParams {
     /// Unpin every slot of the node.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub clear: Option<bool>,
-    /// Clear the addresses typed by hand too (the node's, or with `card` the slot's), so that those channels follow.
+    /// Clear the addresses typed by hand too (the node's, or with `slot` the slot's), so that those channels follow.
     /// Without it they stay.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub clear_typed: Option<bool>,
@@ -72,7 +72,7 @@ pub struct PlcaddressReply {
     pub moved: usize,
     /// The slots whose channels' addresses change, before and after, in slot order, on every node of the CPU.
     pub slots: Vec<SlotChange>,
-    /// How many addresses typed by hand stay on what was addressed: the node, or with `card` the slot.
+    /// How many addresses typed by hand stay on what was addressed: the node, or with `slot` the slot.
     pub typed: usize,
     /// The addresses more than one channel of the node's CPU then has, each in words.
     pub twice: Vec<String>,
@@ -95,17 +95,17 @@ impl Generic for Plcaddress {
     fn run(p: PlcaddressParams, cx: &mut Cx<'_>) -> Result<Outcome<PlcaddressReply>, CmdError> {
         let dry = p.dry_run.unwrap_or(false);
         let doc = cx.doc;
-        let AddressPlan { who, rack, card, tail, ops } = plan_address(doc, &input_of(&p))?;
-        let rows_now = rack.map(|r| rows(doc, r)).unwrap_or_default();
+        let AddressPlan { who, node, slot, tail, ops } = plan_address(doc, &input_of(&p))?;
+        let rows_now = node.map(|r| rows(doc, r)).unwrap_or_default();
         if ops.is_empty() {
-            let reply = reply(false, 0, compare(&rows_now, &rows_now, card.or(rack)), format!("{who}: nothing to change."));
+            let reply = reply(false, 0, compare(&rows_now, &rows_now, slot.or(node)), format!("{who}: nothing to change."));
             return Ok(Outcome::answer(reply).echo_message());
         }
-        let before = rack.map(|r| snapshot(doc, r)).unwrap_or_default();
+        let before = node.map(|r| snapshot(doc, r)).unwrap_or_default();
         let said = move |doc: &Document, changed: bool| {
-            let after = rack.map(|r| snapshot(doc, r)).unwrap_or_default();
+            let after = node.map(|r| snapshot(doc, r)).unwrap_or_default();
             let moved = after.iter().filter(|(c, b)| before.get(c).is_some_and(|x| x.input != b.input || x.output != b.output)).count();
-            let change = compare(&rows_now, &rack.map(|r| rows(doc, r)).unwrap_or_default(), card.or(rack));
+            let change = compare(&rows_now, &node.map(|r| rows(doc, r)).unwrap_or_default(), slot.or(node));
             let mut parts = Vec::new();
             if !tail.is_empty() {
                 parts.push(tail);
@@ -136,8 +136,8 @@ fn reply(changed: bool, moved: usize, change: Change, message: String) -> Plcadd
 fn input_of(p: &PlcaddressParams) -> AddressInput {
     let text = |v: &Option<Option<TextOrNumber>>| v.clone().map(|v| v.map(|t| t.text()));
     AddressInput {
-        rack: p.rack.clone(),
-        card: p.card.clone(),
+        node: p.node.clone(),
+        slot: p.slot.clone(),
         style: p.style.map(|s| s.map(|s| s.0)),
         input_start: text(&p.input_start),
         output_start: text(&p.output_start),
@@ -163,6 +163,6 @@ fn applied(doc: &Document, ops: &[Op]) -> Result<Document, CmdError> {
 /// What the command refuses.
 pub fn preview(doc: &Document, p: &PlcaddressParams) -> Result<Change, CmdError> {
     let plan = plan_address(doc, &input_of(p))?;
-    let Some(node) = plan.rack else { return Ok(Change::default()) };
-    Ok(compare(&rows(doc, node), &rows(&applied(doc, &plan.ops)?, node), plan.card.or(plan.rack)))
+    let Some(node) = plan.node else { return Ok(Change::default()) };
+    Ok(compare(&rows(doc, node), &rows(&applied(doc, &plan.ops)?, node), plan.slot.or(plan.node)))
 }

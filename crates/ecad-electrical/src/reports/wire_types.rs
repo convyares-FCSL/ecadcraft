@@ -62,7 +62,7 @@ impl WireTypeRow {
 pub fn rows<'a>(doc: &Document, wires: impl IntoIterator<Item = &'a WireRow>) -> Vec<WireTypeRow> {
     let mut by: BTreeMap<(Option<StyleRef>, String, String), Vec<WireId>> = BTreeMap::new();
     for w in wires.into_iter().filter(|w| is_cut(doc, w.conductor)) {
-        let key = (w.category.as_ref().map(|c| c.0.clone()), w.cross_section.clone().unwrap_or_default(), w.colour.clone().unwrap_or_default());
+        let key = (w.wire_type.as_ref().map(|c| c.0.clone()), w.cross_section.clone().unwrap_or_default(), w.colour.clone().unwrap_or_default());
         by.entry(key).or_default().push(w.conductor);
     }
     let words = doc.settings().wiring.colour_style();

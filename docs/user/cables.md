@@ -249,6 +249,9 @@ are on the ribbon.
    end's planned **Function**, **Location** and **Gland**. Each value is one undo step; a bad value
    turns the box red with the reason, and nothing is written. From and To show the plan
    (`+FIELD (planned)`).
+   A type can be typed in the table's **Cable type** column too. The name of a type you have finds it, in any case and
+   spacing (`h07rn-f 4g1.5`). For any other name Properties opens on **New type** with the name filled in: Enter makes the
+   type and sets it on the cable; Esc or a click elsewhere leaves the cable as it was.
 3. **Add core** raises the core offer by one (`4G` → `5G`). Reducing the cores below those in use
    is refused, naming them; so is an offer with enough cores that does not name the labels in use (cores `BK1` and
    `BK2` against `2X1.5`, whose cores are `1` and `2`): label the cores as it names them (**Core labels**), or give
@@ -308,7 +311,7 @@ ratings, sheath and approval for a cable (its cores, shield and part have rows o
 Leave blank what you do not know: it gives no result where it would be used, and no check asks for it. **Save as type**
 keeps the values under a name, on the list for the next one; a core count, a shield or a part typed on the cable goes
 with them, and the cable reads as before. Choosing another type drops the values (Undo brings them back). A wire's
-**Category** has it too ([Styles](styles.md#wire-types)). Typed: `cableedit {"cable":"-W01","set":{"cable_type":"custom"}}`,
+**Wire type** has it too ([Styles](styles.md#wire-types)). Typed: `cableedit {"cable":"-W01","set":{"cable_type":"custom"}}`,
 `customtype {"cable":"-W01","fields":{"size":"1.5","outer_diameter":9.5}}`, `customtype {"cable":"-W01","end":"to","fields":{"size":"M20"}}`,
 `customtype {"cable":"-W01","save_as":"Site 4G1.5"}`.
 
@@ -331,7 +334,8 @@ the type's manufacturer still fills. Its **Supplier**, **Supplier Part No** and 
 Wiring ▸ Cables. The cable stores only what is typed on it: the
 inspector's Readable view shows that record, and clearing a field (`null`) shows the type's again.
 `cablenew` and `cableedit` answer with `inherited`, the fields taken from the type
-(`manufacturer`, `manufacturer_part_no`, `supplier`, `supplier_part_no`, `description`).
+(`manufacturer`, `manufacturer_part_no`, `supplier`, `supplier_part_no`, `description`, `datasheet`, `link`).
+Its [Datasheet and Link](devices.md#datasheet-and-link) follow the type as its supplier does.
 
 **Reports ▸ Cables** has **Include not-drawn cables** (on by default). Typed:
 `cablelist {"include_not_drawn": false}`.

@@ -85,7 +85,7 @@ pub(super) fn change_detail(a: &Document, s: &Document, obj: Obj) -> String {
             }),
             Obj::Wire(c) => d.wires.get(&c).map(|x| {
                 let mut p = x.display.clone();
-                p.extend(x.wire_type.as_ref().map(|t| (crate::connectivity::wiring::WIRE_CATEGORY.to_string(), t.text())));
+                p.extend(x.wire_type.as_ref().map(|t| (crate::connectivity::wiring::WIRE_TYPE.to_string(), t.text())));
                 p
             }),
             Obj::Cable(c) => d.cables.get(&c).map(|x| {
@@ -133,11 +133,11 @@ pub(super) fn change_detail(a: &Document, s: &Document, obj: Obj) -> String {
             return format!("· {k} {} → {}", q(name(&vx, k)), q(name(&vy, k)));
         }
     }
-    // A module moved to another station shows the stations' tags.
+    // A slot moved to another node shows the nodes' tags.
     if let Obj::Device(c) = obj
         && let (Some(x), Some(y)) = (a.devices.get(&c), s.devices.get(&c))
-        && let (crate::DeviceType::PlcModule(mx), crate::DeviceType::PlcModule(my)) = (&x.device_type, &y.device_type)
-        && (mx.rack, mx.slot) != (my.rack, my.slot)
+        && let (crate::DeviceType::PlcSlot(mx), crate::DeviceType::PlcSlot(my)) = (&x.device_type, &y.device_type)
+        && (mx.node, mx.slot_number) != (my.node, my.slot_number)
     {
         let docs = [s, a];
         let at = |r: Option<DeviceId>, slot: Option<u16>| match (r, slot) {
@@ -145,12 +145,12 @@ pub(super) fn change_detail(a: &Document, s: &Document, obj: Obj) -> String {
             (Some(r), None) => name_of(&docs, Obj::Device(r)),
             (None, _) => "no node".into(),
         };
-        return format!("· node {} → {}", at(mx.rack, mx.slot), at(my.rack, my.slot));
+        return format!("· node {} → {}", at(mx.node, mx.slot_number), at(my.node, my.slot_number));
     }
     // A node that names another CPU shows the CPUs' tags.
     if let Obj::Device(c) = obj
         && let (Some(x), Some(y)) = (a.devices.get(&c), s.devices.get(&c))
-        && let (crate::DeviceType::PlcRack(rx), crate::DeviceType::PlcRack(ry)) = (&x.device_type, &y.device_type)
+        && let (crate::DeviceType::PlcNode(rx), crate::DeviceType::PlcNode(ry)) = (&x.device_type, &y.device_type)
         && rx.head.cpu() != ry.head.cpu()
     {
         let at = |r: Option<DeviceId>| r.map_or_else(|| "none".into(), |r| name_of(&[s, a], Obj::Device(r)));

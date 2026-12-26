@@ -84,7 +84,7 @@ fn custom_on_a_gland_and_on_a_wire() {
     assert!(list(&mut h, On::Gland(k, Side::To)).contains(&"GW M20".to_string()));
 
     let w = wire(&mut h, 0.0);
-    h.run("category", json!({"wire": w.hex(), "value": "custom"})).unwrap();
+    h.run("wiretype", json!({"wire": w.hex(), "value": "custom"})).unwrap();
     h.run("customtype", json!({"wire": w.hex(), "fields": {"size": "2.5", "colours": "BU"}})).unwrap();
     let id = own(&mut h, On::Wire(w));
     assert_eq!(name(&h.doc(), On::Wire(w).catalogue(), &id), "Custom");
@@ -121,7 +121,7 @@ fn what_is_left_blank_is_never_a_check() {
     let w = wire(&mut h, 0.0);
     let said = checks(&mut h);
     h.run("cableedit", json!({"cable": k.hex(), "set": {"cable_type": "custom", "from": {"gland": "custom"}, "to": {"gland": "custom"}}})).unwrap();
-    h.run("category", json!({"wire": w.hex(), "value": "custom"})).unwrap();
+    h.run("wiretype", json!({"wire": w.hex(), "value": "custom"})).unwrap();
     let more: Vec<Value> = checks(&mut h).into_iter().filter(|c| !said.contains(c)).collect();
     assert!(more.is_empty(), "choosing Custom and typing nothing says nothing: {more:?}");
     // One drawn with no core count: the row that asks for its cores goes.

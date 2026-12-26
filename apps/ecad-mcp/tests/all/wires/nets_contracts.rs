@@ -131,7 +131,7 @@ fn describe_command_shows_the_wire_commands_params_and_reply() {
         "net",
         "wirenumber",
         "potential",
-        "category",
+        "wiretype",
         "wiresettings",
         "renumberwires",
         "checks",

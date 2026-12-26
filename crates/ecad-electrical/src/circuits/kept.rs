@@ -47,6 +47,8 @@ pub struct Touch {
     pub pages: BTreeSet<ecad_model::PageId>,
     /// Every result again (no re-trace).
     pub all_results: bool,
+    /// What a trace reads beside the drawing changed (the potentials table): every one is made again.
+    pub all_traces: bool,
     /// The rating table's own rows (bad rows, odd pairs) again.
     pub table: bool,
 }
@@ -64,6 +66,7 @@ impl Touch {
         self.moved.extend(other.moved);
         self.pages.extend(other.pages);
         self.all_results |= other.all_results;
+        self.all_traces |= other.all_traces;
         self.table |= other.table;
     }
 
@@ -124,6 +127,10 @@ impl Touch {
                 }
                 // An earth alone goes by it.
                 self.all_results |= key.raw == defaults::wires::INCOMING_SUPPLY.key;
+                // Every wire up to the first protective device goes by it.
+                let protected_at = key.raw == defaults::wires::INCOMING_PROTECTED_AT.key;
+                self.all_results |= protected_at;
+                self.all_traces |= protected_at;
             }
             // A page's properties are read by no rating row; a cable is written whole.
             Effect::Prop { object: ObjectRef::Page(_) | ObjectRef::Cable(_), .. } => {}
@@ -139,7 +146,7 @@ impl Touch {
                     self.table = true;
                 } else if *catalogue == wire::CATALOGUE.catalogue || *catalogue == ecad_model::StyleCatalogue::Cable {
                     self.styles.insert((*catalogue, (*id).clone()));
-                    // A category naming a potential reaches every wire of it.
+                    // A wire type naming a potential reaches every wire of it.
                     if *catalogue == wire::CATALOGUE.catalogue {
                         self.all_results = true;
                     }
@@ -148,11 +155,13 @@ impl Touch {
             Effect::FieldRule { .. } | Effect::CheckChoice | Effect::BomOrder => {}
             Effect::Standard { .. } => {
                 self.all_results = true;
+                self.all_traces = true;
                 self.table = true;
             }
             Effect::Settings { before, after } => {
                 if before.wiring.potentials != after.wiring.potentials {
                     self.all_results = true;
+                    self.all_traces = true;
                 }
             }
             Effect::ConnectionPoint { id, .. } => net_of_connection_point(*id, self),
@@ -282,6 +291,8 @@ pub struct Kept {
     unrated: BTreeSet<WireId>,
     /// The current through each net from the load tree (a subject's load when none is typed).
     power: std::sync::Arc<NetLoads>,
+    /// What each DC power supply with a sized wire on it feeds.
+    walks: super::upstream::Walks,
 }
 
 impl Kept {
@@ -311,6 +322,7 @@ impl Kept {
         }
         k.unrated_pass(doc, &mut ctx);
         k.retraced = ctx.traces.walked();
+        k.walks = std::mem::take(&mut ctx.walks);
         k.table_rows = table_issues(&ctx);
         k.methods = ctx.table.as_ref().map(|t| t.data.methods()).unwrap_or_default();
         k.epoch = 1;
@@ -332,7 +344,7 @@ impl Kept {
                 Issue::Assumed => t.assumed = t.assumed.saturating_sub(1),
                 Issue::NoCurrent => t.no_current = t.no_current.saturating_sub(1),
                 Issue::LoadUnchecked => {
-                    if let Some(n) = r.device.as_ref().and_then(|d| t.load_unchecked.get_mut(&(d.component, d.tag.clone()))) {
+                    if let Some(n) = r.device.as_ref().and_then(|d| t.load_unchecked.get_mut(&(d.of.device()?, d.tag.clone()))) {
                         *n = n.saturating_sub(1);
                     }
                 }
@@ -362,8 +374,8 @@ impl Kept {
                 Issue::Assumed => t.assumed += 1,
                 Issue::NoCurrent => t.no_current += 1,
                 Issue::LoadUnchecked => {
-                    if let Some(d) = &r.device {
-                        *t.load_unchecked.entry((d.component, d.tag.clone())).or_default() += 1;
+                    if let Some((c, d)) = r.device.as_ref().and_then(|d| Some((d.of.device()?, d))) {
+                        *t.load_unchecked.entry((c, d.tag.clone())).or_default() += 1;
                     }
                 }
                 Issue::DeviceUnread(c, text) => self.unread.entry(*c).or_insert((0, text.clone())).0 += 1,
@@ -386,8 +398,8 @@ impl Kept {
                     }
                 }
             }
-            if let Some(d) = &old.device
-                && let Some(set) = self.protects.get_mut(&d.component)
+            if let Some(c) = old.device.as_ref().and_then(|d| d.of.device())
+                && let Some(set) = self.protects.get_mut(&c)
             {
                 set.remove(&s);
             }
@@ -427,7 +439,7 @@ impl Kept {
                 && crate::styles::custom::On::Wire(c).values(doc).is_none()
             {
                 let f = found.unwrap_or_else(|| ctx.traces.of(doc, s));
-                if !f.devices.is_empty() {
+                if f.devices.iter().any(|(c, _)| super::upstream::Upstream::of(doc, *c).protects()) {
                     self.unrated.insert(c);
                     // On the path index (a connectivity change re-traces it), not on `protects`: a
                     // device's rating does not change whether it has rating data.
@@ -448,8 +460,8 @@ impl Kept {
         for (c, _) in &found.devices {
             self.protects.entry(*c).or_default().insert(s);
         }
-        if let Some(d) = &r.device {
-            self.protects.entry(d.component).or_default().insert(s);
+        if let Some(c) = r.device.as_ref().and_then(|d| d.of.device()) {
+            self.protects.entry(c).or_default().insert(s);
         }
         self.tally(&r);
         for l in &r.locations {
@@ -513,7 +525,13 @@ impl Kept {
         if fresh {
             self.table = ctx.table.clone();
         }
+        // The wires on a power supply go by all it feeds, however far away the change is.
+        let supplies = self.walks.drop_reached(doc, touch);
+        ctx.walks = std::mem::take(&mut self.walks);
         let mut retrace: BTreeSet<RatedSubject> = touch.retrace.clone();
+        if touch.all_traces {
+            retrace.extend(self.traces.keys().copied());
+        }
         for n in &touch.nets {
             if let Some(set) = self.path.get(n) {
                 retrace.extend(set.iter().copied());
@@ -535,7 +553,7 @@ impl Kept {
         }
         // A load never makes a subject rated: only results already kept are evaluated again.
         let mut results: BTreeSet<RatedSubject> = loaded.into_iter().filter(|s| self.results.contains_key(s)).collect();
-        for c in &touch.devices {
+        for c in touch.devices.iter().chain(&supplies) {
             if let Some(set) = self.protects.get(c) {
                 results.extend(set.iter().copied());
             }
@@ -570,9 +588,25 @@ impl Kept {
         }
         if touch.all_results || touch.table {
             results.extend(self.results.keys().copied());
-            // Subjects that become rated by the change (a category gaining a rated current, a
+            // Subjects that become rated by the change (a wire type gaining a rated current, a
             // table chosen): one pass over the wires and cables, on these rare ops only.
             results.extend(subjects(doc, &ctx));
+        }
+        // Conductors in parallel share by the size and length of every one of them.
+        let of_type = touch.styles.iter().filter(|(cat, _)| *cat == ecad_model::StyleCatalogue::Cable);
+        let of_type = of_type.flat_map(|(_, id)| cable::users(doc, id)).map(RatedSubject::Cable);
+        for s in touch.retrace.iter().copied().chain(of_type) {
+            let wires = match s {
+                RatedSubject::Wire(w) => vec![w],
+                RatedSubject::Cable(k) => doc.cables().get(&k).into_iter().flat_map(|c| c.cores.iter().filter_map(|m| m.wire())).collect(),
+            };
+            for w in wires {
+                let Context { parallel, strips, .. } = &mut ctx;
+                for w in parallel.beside(doc, strips, w) {
+                    results.insert(RatedSubject::Wire(w));
+                    results.extend(doc.cables_of(w).into_iter().map(RatedSubject::Cable));
+                }
+            }
         }
         let mut changed = BTreeSet::new();
         for s in &retrace {
@@ -588,6 +622,7 @@ impl Kept {
             self.unrated_pass(doc, &mut ctx);
         }
         self.retraced = ctx.traces.walked();
+        self.walks = std::mem::take(&mut ctx.walks);
         if touch.table || touch.all_results {
             self.table_rows = table_issues(&ctx);
             self.methods = ctx.table.as_ref().map(|t| t.data.methods()).unwrap_or_default();
@@ -607,6 +642,25 @@ impl Kept {
             Temp::Unread(v) => Some((*c, b.location.as_str(), v.as_str())),
             Temp::Read(_) => None,
         })
+    }
+
+    /// The power supplies some wires of which are sized for the protective devices they feed ([`super::upstream`]): the In
+    /// added up of those devices, and the supply's output current.
+    pub fn sized_for_breakers(&self) -> Vec<(DeviceId, f64, f64)> {
+        let of = |c: DeviceId| {
+            let results = self.protects.get(&c)?.iter().filter_map(|s| self.results.get(s));
+            let mut output = None;
+            let sized: Vec<_> = results
+                .filter_map(|r| {
+                    let b = r.limit.as_ref()?.breakers.as_ref()?;
+                    output = r.device.as_ref()?.amps;
+                    Some(b)
+                })
+                .collect();
+            let together = self.walks.get(c)?.together(sized.into_iter());
+            Some((c, together, output?))
+        };
+        self.walks.supplies().filter_map(of).collect()
     }
 
     /// Devices whose rating does not read, with their rating text.

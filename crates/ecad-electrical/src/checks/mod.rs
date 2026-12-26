@@ -213,7 +213,7 @@ pub enum Fix {
     ShowCableField(CableId, crate::cables::CableField),
     /// **Show in Power**: Project ▸ Power ▸ Current with the source's (or load's source's) row selected.
     ShowPower(DeviceId),
-    /// **Show in Heat**: Project ▸ Power ▸ Heat with the enclosure's card selected.
+    /// **Show in Heat**: Project ▸ Power ▸ Heat with the enclosure's slot selected.
     ShowHeat(ecad_model::EnclosureId),
     /// **Choose heat transfer**: the enclosure's Conditions in Project ▸ Power ▸ Heat.
     ChooseHeatTransfer(ecad_model::EnclosureId),
@@ -302,7 +302,7 @@ impl Check {
             | Kind::ConnectorOver
             | Kind::StyleUnknown
             | Kind::StyleLimits
-            | Kind::CategoryPotentialTwice
+            | Kind::WireTypePotentialTwice
             | Kind::WireAllowance
             | Kind::PageTypeUnknown
             | Kind::FolderStartUnknown
@@ -827,7 +827,7 @@ impl Scope {
                 for (t, _) in doc.connection_points_of(*id) {
                     self.node(doc, Node::ConnectionPoint(t));
                 }
-                // Its name is its tag, or its name in the device or the slot it is in; its sub-parts and the cards in its
+                // Its name is its tag, or its name in the device or the slot it is in; its sub-parts and the slots in its
                 // slots are named by its tag.
                 if let (Some(before), Some(after)) = (before, after) {
                     if before.tag != after.tag {
@@ -1003,10 +1003,10 @@ impl Scope {
                 self.relocate = true;
                 self.cables.extend(doc.cables().keys().copied());
             }
-            // How a sub-part and a card in a slot are named.
+            // How a sub-part and a slot in a node are named.
             Effect::Prop { object: ObjectRef::Project | ObjectRef::Standard, key, .. } if crate::devices::tags::names_by_device(key.raw) => {
                 self.relocate = true;
-                let named = |d: &ecad_model::Device| d.part_of.is_some() || matches!(d.device_type, ecad_model::DeviceType::PlcModule(_));
+                let named = |d: &ecad_model::Device| d.part_of.is_some() || matches!(d.device_type, ecad_model::DeviceType::PlcSlot(_));
                 self.renamed_with(doc, doc.devices().iter().filter(|(_, d)| named(d)).map(|(c, _)| *c));
             }
             // Page numbers, folders and the page order change where rows say they are,

@@ -1,5 +1,5 @@
-//! Add to project: the Project tab's one dialog for generated pages. Placing the first rack adds
-//! no page; Add to project in Project ▸ PLC opens on the PLC racks page with the number it will
+//! Add to project: the Project tab's one dialog for generated pages. Placing the first node adds
+//! no page; Add to project in Project ▸ PLC opens on the PLC nodes page with the number it will
 //! get; each kind is added with the number chosen; a new folder takes the start offered (the next
 //! free hundred), and the page is its first page.
 
@@ -48,21 +48,21 @@ fn open_plc(h: &mut H) {
 }
 
 #[test]
-fn the_first_rack_adds_no_page_and_project_plc_adds_it_with_the_number_shown() {
+fn the_first_node_adds_no_page_and_project_plc_adds_it_with_the_number_shown() {
     let mut h = harness();
     let pages = doc(&mut h).page_order().len();
     ok(&mut h, r#"place {"symbol":"plccpu","at":[30,250]}"#);
     assert_eq!(doc(&mut h).page_order().len(), pages, "no page added by itself");
     open_plc(&mut h);
     let d = h.state().dialogs.add_page.clone().expect("Add to project is open");
-    assert_eq!(OFFERS[d.offer].kind, GenKind::PlcRack, "Project ▸ PLC opens on the PLC racks page");
+    assert_eq!(OFFERS[d.offer].kind, GenKind::PlcNodes, "Project ▸ PLC opens on the PLC nodes page");
     assert_eq!(d.number, "2", "the number it will get is shown before adding");
     h.state_mut().dialogs.add_page.as_mut().unwrap().number = "900".into();
     h.run_steps(2);
     h.get_by_id(add_page::ADD).click();
     h.run_steps(4);
     assert!(h.state().dialogs.add_page.is_none());
-    assert_eq!(kinds(&mut h, GenKind::PlcRack), vec![("900".to_string(), None)], "the number chosen");
+    assert_eq!(kinds(&mut h, GenKind::PlcNodes), vec![("900".to_string(), None)], "the number chosen");
 }
 
 #[test]
@@ -105,7 +105,7 @@ fn a_new_folder_takes_the_start_offered_and_the_page_is_its_first() {
     h.run_steps(4);
     assert!(h.state().dialogs.add_page.is_none(), "{:?}", h.state().dialogs.add_page.as_ref().and_then(|d| d.error.clone()));
     let d = doc(&mut h);
-    let (number, folder) = kinds(&mut h, GenKind::PlcRack).pop().expect("added");
+    let (number, folder) = kinds(&mut h, GenKind::PlcNodes).pop().expect("added");
     let folder = folder.expect("in the new folder");
     assert_eq!(d.folders()[&folder].name.to_string(), "Reports");
     assert_eq!(ecad_electrical::pages::page_types::start_of(&d, folder).as_deref(), Some("200"));
@@ -114,7 +114,7 @@ fn a_new_folder_takes_the_start_offered_and_the_page_is_its_first() {
     ok(&mut h, "u");
     let d = doc(&mut h);
     assert!(!d.folders().contains_key(&folder), "the folder is gone");
-    assert!(kinds(&mut h, GenKind::PlcRack).is_empty(), "and its page");
+    assert!(kinds(&mut h, GenKind::PlcNodes).is_empty(), "and its page");
 }
 
 /// On the demo, Project ▸ Terminal strips ▸ Add to project makes a table and a drawn plan, each for all strips or one,

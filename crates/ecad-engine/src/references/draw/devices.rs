@@ -54,7 +54,7 @@ pub fn contacts(doc: &Document, c: DeviceId) -> Result<ecad_electrical::referenc
 /// The refusal of an edit of a drawn cross-reference: the contact text's or the table's.
 pub fn refusal(doc: &Document, mapped: Option<crate::project::Mapped>) -> &'static str {
     match mapped {
-        // A PLC card's frame.
+        // A PLC slot's frame.
         Some(crate::project::Mapped::DeviceReference(r)) if ecad_electrical::plc::draw::is_frame_rep(doc, r) => {
             ecad_electrical::plc::draw::FRAME_DERIVED
         }

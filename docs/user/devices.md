@@ -184,7 +184,7 @@ a pack size).
 
 **Naming a device or a pin in a command.** Every command that takes a device, or a list of devices, takes its ID or
 any tag ECAD prints for it: its own tag (`-K01`), a sub-part's `-B07 X01`, a slot tagged by its number (`-N01S03`, as
-`plcracks` lists it), and any of them with its function and location in front (`=F1+CP1-K01`). A connector half's tag
+`plcnodes` lists it), and any of them with its function and location in front (`=F1+CP1-K01`). A connector half's tag
 (`-X10.P`) names that half where a half has a value of its own (its location, its part, a part line, the pins you add), and the whole connector everywhere else. A connection point
 goes the same way: `-K01:A1`, a terminal `-X01:3`, a connector pin `-X10.P:3` or `-B07 X01.P:3`. A terminal's sides
 share one name, which gives its first side; give the ID for another side. Case and the leading `-` do not matter. A
@@ -276,6 +276,23 @@ A sensor that gives a signal can have a supply voltage; nothing asks for one. No
 sensor's rating line is told to show it (Standards ▸ Defaults); the BOM can have a column for each but the first two.
 Typed: `setprop {"device":"-B01","key":"rating.signal","value":"4..20 mA"}`, with `rating.sensing`, `rating.output`,
 `rating.range` and `rating.safety` the same way.
+
+### Datasheet and Link
+
+Every part has two web addresses: **Datasheet**, the manufacturer's page or document about it, and **Link**, your
+company's own place for it, such as SharePoint. They are with the part's other fields: on a device, its accessories, a
+strip's parts, a connector half, an item, an enclosure, a rail or trunking run and a cable, and on the wire, cable and gland types and
+the ferrule. Only the address is kept, never the document.
+
+- The small button beside an address opens it in your browser. A row of the Devices, Cables and Parts lists that has one
+  offers **Open datasheet** and **Open link** in its menu (right-click).
+- An address starts with `http://` or `https://`; anything else is refused as you type it, and is not opened.
+- **Datasheet** and **Link** are columns of the three lists, off until you tick them, and are in the CSV while they show.
+- A cable with none of its own has its type's, as the rest of its part does; a strip's part has the project's.
+- On the BOM a row shows the address its devices give. When two of them give different ones it shows `?`.
+
+Only a click opens an address: no command does, so an agent cannot. It can read and set them:
+`partset {"device": "-K01", "datasheet": "https://example.com/ct-9a.pdf"}` (`null` clears one).
 
 ## Find and list devices
 

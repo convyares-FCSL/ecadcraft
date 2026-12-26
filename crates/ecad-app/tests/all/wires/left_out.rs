@@ -70,7 +70,7 @@ fn what_a_plc_output_gives_counts_in_what_feeds_the_slot() {
     run(&mut h, "place", json!({"symbol": "plcdq", "at": [150.0, 200.0], "tag": "A92"}));
     let a = lamp(&mut h, page, "H93", [100.0, 100.0], "4");
     run(&mut h, "wire", json!({"points": [a, [a[0], a[1] + 30.0]]}));
-    run(&mut h, "plcchannels", json!({"card": "-A92", "from": [a[0] - 10.0, a[1] + 20.0], "to": [a[0] + 10.0, a[1] + 20.0]}));
+    run(&mut h, "plcchannels", json!({"slot": "-A92", "from": [a[0] - 10.0, a[1] + 20.0], "to": [a[0] + 10.0, a[1] + 20.0]}));
     let plus = pin(&mut h, page, "A92", "L+");
     let feed = line(&mut h, &[out, [out[0], plus[1] + 10.0], [plus[0], plus[1] + 10.0], plus], None).unwrap();
     let q = source(&mut h, "-Q92");

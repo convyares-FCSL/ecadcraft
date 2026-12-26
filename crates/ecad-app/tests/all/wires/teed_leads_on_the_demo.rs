@@ -41,7 +41,10 @@ fn loose_at_tees(h: &mut H, page: ecad_model::PageId, y: i32) -> Vec<Value> {
 
 /// The commands, each landing on all four leads along y = 150.
 fn commands() -> [(&'static str, Value); 2] {
-    [("terminalblocks", json!({"from": [90, 150], "to": [170, 150]})), ("plcchannels", json!({"type": "DI", "from": [90, 150], "to": [170, 150]}))]
+    [
+        ("terminalblocks", json!({"from": [90, 150], "to": [170, 150]})),
+        ("plcchannels", json!({"plc_type": "DI", "from": [90, 150], "to": [170, 150]})),
+    ]
 }
 
 #[test]

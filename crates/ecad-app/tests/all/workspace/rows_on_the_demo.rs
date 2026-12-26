@@ -270,30 +270,31 @@ fn a_plc_slot_and_a_node_are_duplicated_and_deleted_from_the_ribbon() {
     let node = plc::node(&mut h, "plccpu", 8);
     let slot = plc::slot(&mut h, &node, "plcdi", 16);
     plc::slot(&mut h, &node, "plcdq", 8);
-    plc::run(&mut h, "plcchannel", serde_json::json!({"card": slot.hex(), "channel": 2, "text": "Door closed", "tag": "Door_Closed"})).unwrap();
+    plc::run(&mut h, "plcchannel", serde_json::json!({"slot": slot.hex(), "channel": 2, "text": "Door closed", "plc_variable": "Door_Closed"}))
+        .unwrap();
     plc::pick(&mut h, node);
     let picked = |h: &H| plc::view(h).picked();
-    let tile = plc::view(&h).tiles.iter().position(|t| t.card() == Some(slot)).expect("the slot's tile");
+    let tile = plc::view(&h).tiles.iter().position(|t| t.slot() == Some(slot)).expect("the slot's tile");
     h.state_mut().dialogs.reports.as_mut().unwrap().io.handle(ecad_app::workspace::ListAction::Tile(tile));
     h.run_steps(6);
     assert_eq!(picked(&h), Some(slot));
     let d = doc(&mut h);
-    let module = |d: &ecad_model::Document, c: DeviceId| match &d.devices()[&c].device_type {
-        ecad_model::DeviceType::PlcModule(m) => m.clone(),
+    let data = |d: &ecad_model::Document, c: DeviceId| match &d.devices()[&c].device_type {
+        ecad_model::DeviceType::PlcSlot(m) => m.clone(),
         other => panic!("not a slot: {other:?}"),
     };
-    let was = module(&d, slot);
+    let was = data(&d, slot);
 
     let (before, at) = (devices(&mut h), head(&mut h));
     ribbon(&mut h, "Duplicate");
     assert_eq!(head(&mut h), at + 1, "one undo step");
     let copy = *devices(&mut h).iter().find(|c| !before.contains(c)).expect("a new slot");
-    let is = module(&doc(&mut h), copy);
-    assert_eq!((is.rack, &is.plc_type, is.channel_count()), (Some(node), &was.plc_type, was.channel_count()));
+    let is = data(&doc(&mut h), copy);
+    assert_eq!((is.node, &is.plc_type, is.channel_count()), (Some(node), &was.plc_type, was.channel_count()));
     let after = doc(&mut h);
-    let same = after.plc_modules(node).filter(|c| module(&after, *c).slot == is.slot).count();
+    let same = after.plc_slots(node).filter(|c| data(&after, *c).slot_number == is.slot_number).count();
     assert_eq!(same, 1, "it has a slot of its own");
-    assert!(is.channels().iter().all(|(_, c)| c.text.is_none() && c.tag.is_none() && c.address.is_none()), "nothing is wired to it");
+    assert!(is.channels().iter().all(|(_, c)| c.text.is_none() && c.plc_variable.is_none() && c.address.is_none()), "nothing is wired to it");
     assert_eq!(picked(&h), Some(copy), "the copy is picked");
     assert!(ribbon_greyed(&h, "On panel"), "it is nowhere yet");
     key(&mut h, Key::Delete, Modifiers::NONE);
@@ -304,7 +305,7 @@ fn a_plc_slot_and_a_node_are_duplicated_and_deleted_from_the_ribbon() {
     // The node takes its slots with it.
     let slots = |h: &mut H, n: DeviceId| {
         let d = doc(h);
-        let mut v: Vec<_> = d.plc_modules(n).map(|c| (module(&d, c).slot, module(&d, c).plc_type)).collect();
+        let mut v: Vec<_> = d.plc_slots(n).map(|c| (data(&d, c).slot_number, data(&d, c).plc_type)).collect();
         v.sort_by_key(|(s, _)| *s);
         v
     };

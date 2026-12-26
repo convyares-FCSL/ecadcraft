@@ -281,7 +281,7 @@ fn protected_by_through_mcp_is_the_device_and_deleting_it_clears_it() {
     assert_eq!(c.doc().wires()[&wid].protected_by.map(|p| p.device), Some(q_id), "undo brings it back");
 }
 
-/// `setprop wire.category` records one `ModifyWire` writing `wire_type`, and `cableedit` /
+/// `setprop wire.type` records one `ModifyWire` writing `wire_type`, and `cableedit` /
 /// `setprop cable_type` one `ModifyCable` writing `cable_type`, each by the agent.
 #[test]
 fn wire_and_cable_types_set_through_mcp_record_typed_fields_as_the_agent() {
@@ -289,12 +289,12 @@ fn wire_and_cable_types_set_through_mcp_record_typed_fields_as_the_agent() {
     let v = c.wire_pp(json!({"points": [[0, 0], [50, 0]]}));
     let w = v["wire"].as_str().unwrap().to_string();
     let before = c.log().len();
-    c.exec("setprop", json!({"wire": w, "key": "wire.category", "value": "dc24"}));
+    c.exec("setprop", json!({"wire": w, "key": "wire.type", "value": "dc24"}));
     assert_eq!(c.log().len(), before + 1);
     let (author, after) = last_modified(&mut c);
     assert_eq!(author, Author::Agent(AGENT.into()));
     assert_eq!(after.wire_type.as_ref().map(ecad_model::StyleRef::text).as_deref(), Some("dc24"));
-    assert!(!after.display.contains_key("wire.category"));
+    assert!(!after.display.contains_key("wire.type"));
 
     let ty = c.exec("setstyle", json!({"catalogue": "cable", "new": true, "name": "Synth MCP", "fields": {"cores": "3G", "size": "1.5"}}));
     let t = ty["id"].as_str().unwrap().to_string();

@@ -277,12 +277,12 @@ pub fn reserved(key: &str) -> Result<(), CmdError> {
     }
 }
 
-/// The key `setprop` writes on component `c` for a typed `key`: on a PLC card with channels,
+/// The key `setprop` writes on component `c` for a typed `key`: on a PLC slot with channels,
 /// `channels` is its channel count (`plc.channels`, pack re-run bug 7), as `connection_points` is a strip's
 /// offer; on anything else the key as typed.
 pub(crate) fn component_key(doc: &Document, c: DeviceId, key: &str) -> String {
-    if key.trim() == "channels" && crate::plc::card_type_of(doc, c).is_some_and(|t| t.has_channels() || t.keeps_channels()) {
-        crate::plc::rack::CHANNELS_KEY.to_string()
+    if key.trim() == "channels" && crate::plc::slot_kind_of(doc, c).is_some_and(|t| t.has_channels() || t.keeps_channels()) {
+        crate::plc::node::CHANNELS_KEY.to_string()
     } else {
         key.to_string()
     }
@@ -663,7 +663,7 @@ pub(crate) fn plan_tag(
     {
         return Err(CmdError::refused(format!("{t} is the {} half of {}. Pick another tag.", side.word(), crate::devices::tags::tag_words(doc, c))));
     }
-    let Some(holder) = crate::devices::tags::tag_holder(doc, &given.key(), Some(o)) else {
+    let Some(holder) = crate::devices::tags::variable_holder(doc, &given.key(), Some(o)) else {
         let ops = write_tag(doc, o, Some(given.clone()));
         if ops.is_empty() {
             return Ok(TagSet::Unchanged(Some(t)));
@@ -1089,7 +1089,7 @@ impl Generic for Setprop {
         let (answer, merge) = (p.conflict.map(|c| c.0), p.merge.unwrap_or(false));
         let doc = cx.doc;
         let key = p.device.map_or_else(|| Ok(key.clone()), |d| crate::connectors::key_of(doc, d, &key))?;
-        // Pack re-run, bug 7: on a PLC card with channels, `channels` is its channel count.
+        // Pack re-run, bug 7: on a PLC slot with channels, `channels` is its channel count.
         let key = match object {
             ObjectRef::Device(c) => component_key(doc, c, &key),
             _ => key,
@@ -1113,7 +1113,7 @@ impl Generic for Setprop {
                 let changed = op.is_some();
                 // Every way in shows what a rating read as.
                 let answer = move |doc: &Document| record_answer(doc, object, &key, changed);
-                // A card's count also says how its pins are numbered.
+                // A slot's count also says how its pins are numbered.
                 let ops = op.map(|op| crate::plc::channels::with_pins(doc, op)).transpose()?.unwrap_or_default();
                 let out = Outcome::edit_then("Set property", ops, answer);
                 Ok(if changed { out.echo_message() } else { out })

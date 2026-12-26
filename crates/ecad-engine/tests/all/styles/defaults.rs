@@ -42,6 +42,8 @@ fn other_value(e: &Entry) -> Option<String> {
                 "Y",
                 "1,N,3",
                 "1,2,3",
+                // What the incoming supply is protected at, as it is stored.
+                "32 A",
                 "1,2",
                 "A,B",
                 "none",

@@ -375,7 +375,7 @@ fn the_symbol_legend_shows_symbols_used() {
 }
 
 #[test]
-fn wire_colour_lines_merge_equal_categories() {
+fn wire_colour_lines_merge_equal_wire_types() {
     let l = ecad_electrical::pages::front::WireLine {
         names: vec![
             ecad_electrical::checks::Sentence::subject("L1"),
@@ -1058,7 +1058,7 @@ fn zones_off_hides_zone_labels_and_references_keep_zones() {
 // ------------------------------------------------------------- the cover
 
 /// A cover with every block: heading, customer and site, notes, wire colours (one line
-/// per category in use), symbol legend, revisions and the title block. The no-overlap geometry is
+/// per wire type in use), symbol legend, revisions and the title block. The no-overlap geometry is
 /// not checked here.
 #[test]
 fn the_cover_draws_every_block() {
@@ -1093,10 +1093,10 @@ fn the_cover_draws_every_block() {
     assert!(!t.iter().any(|x| x == "Structure codes"), "structure codes are off by default");
 }
 
-/// Wire colours list only categories in use; equal colour and cross-section share a line;
-/// none in use says `No wires yet.`; deleting the last wire of a category removes its line.
+/// Wire colours list only wire types in use; equal colour and cross-section share a line;
+/// none in use says `No wires yet.`; deleting the last wire of a wire type removes its line.
 #[test]
-fn wire_colours_show_only_categories_in_use() {
+fn wire_colours_show_only_wire_types_in_use() {
     let (mut h, cover, sch) = with_cover(0x54_0802);
     assert!(gen_texts(&mut h, cover).iter().any(|x| x == "No wires yet."));
     h.activate(sch);
@@ -1105,10 +1105,10 @@ fn wire_colours_show_only_categories_in_use() {
     let t = gen_texts(&mut h, cover);
     let lines: Vec<&String> =
         t.iter().filter(|x| x.contains(" · ")).filter(|x| x.contains("mm²") || x.contains("blue") || x.contains("black")).collect();
-    assert_eq!(lines.len(), 1, "one category in use: {t:?}");
+    assert_eq!(lines.len(), 1, "one wire type in use: {t:?}");
     assert!(lines[0].contains("24"), "{lines:?}");
     let rows = styles(&mut h, "wire");
-    assert!(rows.len() > 2, "more categories exist than are listed");
+    assert!(rows.len() > 2, "more wire types exist than are listed");
     // Remove the wire (undo its transaction): the legend empties.
     h.activate(sch);
     let _ = w;
@@ -1357,18 +1357,18 @@ fn cover_notes_writes_are_bounded() {
     assert!(m.contains("The cover takes up to 40 notes of 400 characters."), "{m}");
 }
 
-/// Hundreds of wire categories in use on the cover never panic, and the wire-colour legend and
+/// Hundreds of wire types in use on the cover never panic, and the wire-colour legend and
 /// the cover stay bounded.
 ///
-/// Each category is its own wire style with its own cross-section, so each is its own legend line;
-/// each wire lands on two connection points, so it carries a wire and takes its category. The
+/// Each wire type has its own cross-section, so each is its own legend line;
+/// each wire lands on two connection points, so it carries a wire and takes its wire type. The
 /// wires sit 40 to a schematic page over ten pages, as a real drawing spreads them. The commands
 /// run straight through the session and the whole project is checked every 50th step and at the
 /// end, and verify mode checks every 50th commit in full: checking after every step would make the
 /// run quadratic.
 #[test]
-#[ignore = "slow: 400 categories and wires (tester 054, run by name)"]
-fn hundreds_of_categories_in_use_are_bounded() {
+#[ignore = "slow: 400 wire types and wires (tester 054, run by name)"]
+fn hundreds_of_wire_types_in_use_are_bounded() {
     const N: usize = 400;
     const PER_PAGE: usize = 40;
     let (mut h, cover, first) = with_cover(0x54_1502);
@@ -1397,8 +1397,8 @@ fn hundreds_of_categories_in_use_are_bounded() {
         let style = h.s.execute("setstyle", &json!({"catalogue": "wire", "new": true, "name": format!("C{i}"), "copy_of": "dc24", "fields": {"colours": "BU", "size": format!("{}.5", i)}})).unwrap();
         let (x, y) = at(i);
         let w = h.s.execute("wire", &json!({"points": [[x, y], [x + 10.0, y]]})).unwrap();
-        let set = h.s.execute("category", &json!({"wire": s(&w["wire"]), "value": s(&style["id"])})).unwrap();
-        assert_eq!(set["changed"], true, "wire {i} takes its category: {set}");
+        let set = h.s.execute("wiretype", &json!({"wire": s(&w["wire"]), "value": s(&style["id"])})).unwrap();
+        assert_eq!(set["changed"], true, "wire {i} takes its wire type: {set}");
         if i % 50 == 49 {
             h.check();
         }
@@ -1406,7 +1406,7 @@ fn hundreds_of_categories_in_use_are_bounded() {
     ecad_model::document::ledger::set_verify_every(1);
     h.check();
     let lines = ecad_electrical::pages::front::wire_lines(&h.doc()).len();
-    // One line per category in use, up to the legend's bound of 24 lines.
+    // One line per wire type in use, up to the legend's bound of 24 lines.
     assert_eq!(lines, 24, "the wire-colour legend stops at its bound");
     let t = gen_texts(&mut h, cover);
     assert!(t.len() < 2_000, "the cover is bounded: {}", t.len());

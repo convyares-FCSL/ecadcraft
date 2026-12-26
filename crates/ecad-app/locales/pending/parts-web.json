@@ -1,0 +1,20 @@
+{
+  "en": {
+    "shell.web.link": "Link",
+    "shell.web.open_datasheet": "Open datasheet",
+    "shell.web.open_link": "Open link",
+    "shell.web.does_not_open": "{address} does not open: {why}"
+  },
+  "fr": {
+    "shell.web.link": "Lien",
+    "shell.web.open_datasheet": "Ouvrir la fiche technique",
+    "shell.web.open_link": "Ouvrir le lien",
+    "shell.web.does_not_open": "{address} ne s’ouvre pas : {why}"
+  },
+  "de": {
+    "shell.web.link": "Firmenlink",
+    "shell.web.open_datasheet": "Datenblatt öffnen",
+    "shell.web.open_link": "Firmenlink öffnen",
+    "shell.web.does_not_open": "{address} lässt sich nicht öffnen: {why}"
+  }
+}

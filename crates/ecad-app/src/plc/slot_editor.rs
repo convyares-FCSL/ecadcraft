@@ -1,18 +1,18 @@
-//! Project ▸ PLC ▸ a card selected: the right panel is the card's editor.
+//! Project ▸ PLC ▸ a slot selected: the right panel is the slot's editor.
 //! Identity (type, ID, description, node and
 //! slot, function and location as codes, start and address style), Detailed page, and Parts with its
 //! accessories.
 //!
 //! Built only from the `ecad_widgets` components: Type is a
-//! `Segmented`, Rack a `Select`, ID, Description, Slot, Function, Location, Start, Maker and Part
+//! `Segmented`, Node a `Select`, ID, Description, Slot, Function, Location, Start, Maker and Part
 //! number are `TextEntry`s, and values read from the drawing (a type it can't change) are plain `read_text`. No colour or size of its own.
 //!
-//! Every edit is one command, as typed at the command line: `plccardtype`, `setprop` (`tag`,
+//! Every edit is one command, as typed at the command line: `plctype`, `setprop` (`tag`,
 //! `description`, `function`, `location`, `manufacturer`, `manufacturer_part_no`), `plcslot`, `plcaddress`,
 //! `plcchannels {rest}`, `partline {add}`. A refusal shows under its field.
 //!
-//! **Update map.** The card's values are read from the project when the panel draws (one card, a
-//! handful of properties). A field being edited keeps its text until it is committed or the card's
+//! **Update map.** The slot's values are read from the project when the panel draws (one slot, a
+//! handful of properties). A field being edited keeps its text until it is committed or the slot's
 //! own value changes under it.
 
 use ecad_text_macros::tr;
@@ -22,9 +22,9 @@ use ecad_electrical::commands::input::{Said, TextOrNumber, Words};
 use ecad_electrical::commands::request::line;
 use ecad_electrical::plc::address::Style;
 use ecad_electrical::plc::commands::address::{Plcaddress, PlcaddressParams};
-use ecad_electrical::plc::commands::racks::{Plccardtype, PlccardtypeParams, Plcslot, PlcslotParams};
+use ecad_electrical::plc::commands::nodes::{Plcslot, PlcslotParams, Plctype, PlctypeParams};
+use ecad_electrical::plc::node::{NodeRef, SlotKind, SlotType};
 use ecad_electrical::plc::overview;
-use ecad_electrical::plc::rack::{CardType, RackRef, SlotType};
 use ecad_electrical::plc::signals::SafetyRated;
 use ecad_engine::plc::commands::channels::{Plcchannels, PlcchannelsParams};
 use ecad_engine::plc::commands::page::{Plcpage, PlcpageParams};
@@ -40,19 +40,19 @@ use crate::inspector::widgets as w;
 use crate::plc::{addresses, offers};
 use crate::shell::app::App;
 
-/// The stable id (author id) its fields' ids start with (`ecad.plc.card.editor.tag`).
-pub const PANEL: &str = "ecad.plc.card.editor";
-/// The card's symbols read for the Function and Location hints (a card draws a body and channels).
+/// The stable id (author id) its fields' ids start with (`ecad.plc.slot.editor.tag`).
+pub const PANEL: &str = "ecad.plc.slot.editor";
+/// The slot's symbols read for the Function and Location hints (a slot draws a body and channels).
 const MAX_SYMBOLS: usize = 256;
 /// The main part's note in Parts.
 pub(crate) const MAIN_PART: &str = "main part";
 /// The Node choice for a slot in no node.
-pub(crate) const NO_RACK: &str = "None";
+pub(crate) const NO_NODE: &str = "None";
 
-/// What the editor shows of one card, read from the project.
+/// What the editor shows of one slot, read from the project.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Info {
-    pub card: Option<DeviceId>,
+    pub slot: Option<DeviceId>,
     pub tag: String,
     /// Its stated type.
     pub ty: Option<PlcType>,
@@ -73,9 +73,9 @@ pub struct Info {
     pub description: String,
     pub function: (String, &'static str),
     pub location: (String, &'static str),
-    pub rack: Option<String>,
-    pub racks: Vec<String>,
-    pub slot: String,
+    pub node: Option<String>,
+    pub nodes: Vec<String>,
+    pub slot_number: String,
     /// The first byte of its inputs and of its outputs, and whether it is pinned there; `None` when it has none.
     pub starts: [Option<(String, bool)>; 2],
     /// Who states it to be safety-rated, if anyone.
@@ -97,7 +97,7 @@ pub struct Info {
 /// The editor's state: field buffers by key (`(model value, text)`), the accessory form, a refusal.
 #[derive(Debug, Clone, Default)]
 pub struct State {
-    card: Option<DeviceId>,
+    slot: Option<DeviceId>,
     fields: BTreeMap<&'static str, (String, String)>,
     /// A refusal and the field it belongs to.
     error: Option<(&'static str, String)>,
@@ -112,7 +112,7 @@ pub struct State {
 }
 
 impl State {
-    /// Bring field `key` in step with the card's `value`: an unedited field follows it.
+    /// Bring field `key` in step with the slot's `value`: an unedited field follows it.
     fn sync(&mut self, key: &'static str, value: &str) {
         let e = self.fields.entry(key).or_insert_with(|| (value.to_string(), value.to_string()));
         if e.0 != value {
@@ -124,23 +124,23 @@ impl State {
     }
 }
 
-/// The card shown by tile `i`, read from the project.
+/// The slot shown by tile `i`, read from the project.
 pub fn info(t: &mut App, i: usize) -> Option<Info> {
     let r = t.dialogs.reports.as_ref()?;
     let tile = r.io.tiles.get(i)?;
-    let c = tile.card()?;
-    let pending_style = r.io.card_editor.pending_style;
+    let c = tile.slot()?;
+    let pending_style = r.io.slot_editor.pending_style;
     let p = t.project()?.clone();
     p.read(&mut t.cad.session, |p, _| {
         let doc = p.ledger.document();
         let plc = p.derived().plc(doc);
-        let card = plc.cards.get(&c)?;
+        let slot = plc.slots.get(&c)?;
         let comp = doc.devices().get(&c)?;
         let own = |k: &str| comp.get(k).map(|v| v.trim().to_string()).filter(|v| !v.is_empty());
         let page = overview::pages_of(doc, c).first().copied();
         // Function and location are entry keys stored on the device,
         // shown as their codes; nothing is inherited. The hint says where the stored code comes
-        // from: the box, page or project whose code it is where one of the card's symbols is drawn
+        // from: the box, page or project whose code it is where one of the slot's symbols is drawn
         // (a box first), else `set here`.
         let symbols: Vec<_> = doc.representations_of(ecad_model::Subject::Device(c)).map(|(_, r)| r).take(MAX_SYMBOLS).collect();
         let mut boxes = ecad_electrical::locations::BoxCache::default();
@@ -150,68 +150,67 @@ pub fn info(t: &mut App, i: usize) -> Option<Info> {
                     let hint: ecad_electrical::locations::Hint = ecad_electrical::locations::stored_hint(doc, a, &symbols, &l, &mut boxes);
                     (code, hint.words())
                 }
-                None if l.missing() => ("?".to_string(), tr!("plc.card_editor.not_in_the_list")),
+                None if l.missing() => ("?".to_string(), tr!("plc.slot_editor.not_in_the_list")),
                 None => (String::new(), ""),
             }
         };
         let function = aspect(ecad_electrical::locations::designations::Aspect::Function, ecad_electrical::locations::resolve_function(doc, c));
         let location = aspect(ecad_electrical::locations::designations::Aspect::Location, ecad_electrical::locations::resolve(doc, c));
-        let own_style = ecad_electrical::plc::edit::module_of(doc, c).and_then(|m| m.address_style).map(Style::of_stored);
-        let (rack, styles) = match card.rack {
-            RackRef::Rack(r) => (
-                plc.racks.get(&r).map(|x| x.tag.clone()),
+        let own_style = ecad_electrical::plc::edit::slot_of(doc, c).and_then(|m| m.address_style).map(Style::of_stored);
+        let (node, styles) = match slot.node {
+            NodeRef::Node(r) => (
+                plc.nodes.get(&r).map(|x| x.tag.clone()),
                 addresses::choices(tr!("plc.addresses.as_its_node", example = addresses::example(Style::of(doc, r)))),
             ),
             _ => (None, Vec::new()),
         };
-        let used: Vec<u32> = card.chans.iter().filter(|(_, x)| !x.state().is_free()).map(|(i, _)| *i).collect();
-        let drawn = used.iter().filter(|i| card.chans.get(i).is_some_and(|x| !x.cells.is_empty())).count();
+        let used: Vec<u32> = slot.chans.iter().filter(|(_, x)| !x.state().is_free()).map(|(i, _)| *i).collect();
+        let drawn = used.iter().filter(|i| slot.chans.get(i).is_some_and(|x| !x.cells.is_empty())).count();
         let starts = {
             let b = plc.blocks.get(&c).copied().unwrap_or_default();
             let of = |has: bool, block: Option<(u32, u32)>, pin: Option<u32>| {
                 has.then(|| (block.map(|x| x.0).or(pin).map(|n| n.to_string()).unwrap_or_default(), pin.is_some()))
             };
             [
-                of(card.places.iter().any(|p| p.0.is_some()), b.input, b.pinned.input),
-                of(card.places.iter().any(|p| p.1.is_some()), b.output, b.pinned.output),
+                of(slot.places.iter().any(|p| p.0.is_some()), b.input, b.pinned.input),
+                of(slot.places.iter().any(|p| p.1.is_some()), b.output, b.pinned.output),
             ]
         };
-        let kind = crate::text::said(&card.kind);
-        let module = ecad_electrical::plc::edit::module_of(doc, c);
-        let kinds =
-            ecad_electrical::plc::signals::kind_counts(module.into_iter().flat_map(|m| (0..m.channel_count()).filter_map(|i| m.signal_of(i))));
+        let kind = crate::text::said(&slot.kind);
+        let data = ecad_electrical::plc::edit::slot_of(doc, c);
+        let kinds = ecad_electrical::plc::signals::kind_counts(data.into_iter().flat_map(|m| (0..m.channel_count()).filter_map(|i| m.signal_of(i))));
         let parts = part_rows(ecad_electrical::reports::bom::part_set(doc, c), own("manufacturer"), own("manufacturer_part_no"), kind.clone());
         Some(Info {
-            card: Some(c),
-            tag: card.tag.clone(),
-            ty: module.map(|m| m.plc_type.clone()),
+            slot: Some(c),
+            tag: slot.tag.clone(),
+            ty: data.map(|m| m.plc_type.clone()),
             colours: super::colours::Colours::of(doc),
-            channels: (card.has_channels || card.ty.keeps_channels()).then(|| match kinds.as_slice() {
+            channels: (slot.has_channels || slot.ty.keeps_channels()).then(|| match kinds.as_slice() {
                 [] => String::new(),
-                [(_, n)] if card.ty.first_signal().is_some() => n.to_string(),
+                [(_, n)] if slot.ty.first_signal().is_some() => n.to_string(),
                 kinds => ecad_electrical::plc::signals::counts_words(kinds),
             }),
-            count: card.has_channels.then_some(card.channels),
-            by_place: module.filter(|_| kinds.len() > 1).map(ecad_model::objects::plc::PlcModule::is_by_place),
+            count: slot.has_channels.then_some(slot.channels),
+            by_place: data.filter(|_| kinds.len() > 1).map(ecad_model::objects::plc::PlcSlot::is_by_place),
             undrawn: symbols.is_empty(),
-            backplane: crate::plc::list::milliamps(ecad_electrical::plc::edit::module_of(doc, c).and_then(|m| m.backplane_current).map(|a| a.0)),
-            subtitle: match (&rack, card.slot) {
+            backplane: crate::plc::list::milliamps(ecad_electrical::plc::edit::slot_of(doc, c).and_then(|m| m.backplane_current).map(|a| a.0)),
+            subtitle: match (&node, slot.slot_number) {
                 (Some(node), Some(n)) => {
-                    tr!("plc.card_editor.kind_node_and_slot", kind = kind.to_string(), node = node.to_string(), slot = n.to_string())
+                    tr!("plc.slot_editor.kind_node_and_slot", kind = kind.to_string(), node = node.to_string(), slot_number = n.to_string())
                 }
                 (node, _) => {
                     let node = node.clone().unwrap_or_else(|| tr!("plc.list.no_node").to_string());
-                    tr!("plc.card_editor.kind_and_node", kind = kind.to_string(), node = node)
+                    tr!("plc.slot_editor.kind_and_node", kind = kind.to_string(), node = node)
                 }
             },
-            description: card.description.clone().unwrap_or_default(),
+            description: slot.description.clone().unwrap_or_default(),
             function,
             location,
-            rack,
-            racks: plc.racks_by_tag().iter().map(|r| r.tag.clone()).take(64).collect(),
-            slot: card.slot.map(|s| s.to_string()).unwrap_or_default(),
+            node,
+            nodes: plc.nodes_by_tag().iter().map(|r| r.tag.clone()).take(64).collect(),
+            slot_number: slot.slot_number.map(|s| s.to_string()).unwrap_or_default(),
             starts,
-            safety: card.safety,
+            safety: slot.safety,
             style_change: pending_style
                 .filter(|_| !styles.is_empty())
                 .map(|i| ecad_electrical::plc::commands::address::preview(doc, &style_params(c, i))),
@@ -230,9 +229,9 @@ pub fn info(t: &mut App, i: usize) -> Option<Info> {
     .flatten()
 }
 
-/// The Parts rows as shows them: the card's main part (named for what the card is, its
+/// The Parts rows as shows them: the slot's main part (named for what the slot is, its
 /// manufacturer and part number, `main part`), then each accessory line, every quantity as `×1`. Empty
-/// only when the card has no part at all (no manufacturer, no part number, no lines).
+/// only when the slot has no part at all (no manufacturer, no part number, no lines).
 pub fn part_rows(
     set: Vec<ecad_electrical::reports::bom::PartSetRow>, manufacturer: Option<String>, manufacturer_part_no: Option<String>, what: String,
 ) -> Vec<ecad_electrical::reports::bom::PartSetRow> {
@@ -254,6 +253,8 @@ pub fn part_rows(
         described: None,
         supplier_part_no: None,
         supplier: None,
+        datasheet: None,
+        link: None,
         pack_size: None,
         on_bom: ecad_model::objects::parts::OnBom::Listed,
         on_bom_unset: ecad_model::objects::parts::OnBom::Listed,
@@ -289,10 +290,12 @@ pub fn field_line(c: DeviceId, key: &str, value: &str) -> Option<String> {
         "backplane" => setprop("rating.backplane_current"),
         "groups" => setprop("plc.groups"),
         "safety" => setprop("plc.safety_rated"),
-        "slot" => line::<Plcslot>(&PlcslotParams { card: c.hex(), rack: None, slot: Some(TextOrNumber::Text(v.to_string())), swap: None }).ok()?,
+        "slot" => {
+            line::<Plcslot>(&PlcslotParams { slot: c.hex(), node: None, slot_number: Some(TextOrNumber::Text(v.to_string())), swap: None }).ok()?
+        }
         "input_start" | "output_start" => {
             let start = Some((!v.is_empty()).then(|| TextOrNumber::Text(v.to_string())));
-            let mut p = PlcaddressParams { card: Some(c.hex()), ..PlcaddressParams::default() };
+            let mut p = PlcaddressParams { slot: Some(c.hex()), ..PlcaddressParams::default() };
             if key == "input_start" {
                 p.input_start = start;
             } else {
@@ -333,7 +336,7 @@ fn field(
     let Some(entry) = st.fields.get_mut(key) else { return };
     let r = w::row(ui, label, |ui| {
         ui.add_enabled_ui(writable, |ui| {
-            // The card's ID is its key identity value: bold.
+            // The slot's ID is its key identity value: bold.
             TextEntry::new(&mut entry.1, label)
                 .author_id(&name)
                 .id(id)
@@ -375,8 +378,8 @@ const STARTS: [&str; 2] = ["input_start", "output_start"];
 
 /// Bring the editor's fields in step with slot `info` before it is drawn (another slot starts afresh).
 pub(crate) fn begin(st: &mut State, info: &Info) {
-    if st.card != info.card {
-        *st = State { card: info.card, ..State::default() };
+    if st.slot != info.slot {
+        *st = State { slot: info.slot, ..State::default() };
     }
     let channels = info.channels.clone().unwrap_or_default();
     for (k, v) in [
@@ -384,7 +387,7 @@ pub(crate) fn begin(st: &mut State, info: &Info) {
         ("description", info.description.as_str()),
         ("channels", channels.as_str()),
         ("backplane", info.backplane.as_str()),
-        ("slot", info.slot.as_str()),
+        ("slot", info.slot_number.as_str()),
     ] {
         st.sync(k, v);
     }
@@ -397,24 +400,24 @@ pub(crate) fn begin(st: &mut State, info: &Info) {
 /// node, its place there and where its addresses start). Each commit is pushed to `lines` with its
 /// field's key.
 pub(crate) fn identity(ui: &mut egui::Ui, info: &Info, st: &mut State, writable: bool, lines: &mut Vec<(&'static str, String)>) {
-    let Some(c) = info.card else { return };
+    let Some(c) = info.slot else { return };
     field(ui, st, lines, c, writable, "tag", tr!("cables.editor.tag"), "-A03", "");
-    field(ui, st, lines, c, writable, "description", tr!("cables.editor.description"), tr!("plc.card_editor.what_the_card_is_for"), "");
+    field(ui, st, lines, c, writable, "description", tr!("cables.editor.description"), tr!("plc.slot_editor.what_the_slot_is_for"), "");
     // Every slot type by its code and name, or one of the person's own; once drawn, only those whose symbols have the
     // same terminals.
-    w::row(ui, tr!("checks.which.field_card_function"), |ui| {
+    w::row(ui, tr!("checks.which.field_plc_type"), |ui| {
         let id = format!("{PANEL}.type");
-        let label = tr!("checks.which.field_card_function");
+        let label = tr!("checks.which.field_plc_type");
         let Some(shown) = st.pending_type.as_ref().or(info.ty.as_ref()) else { return };
         let list = offers::types(&info.colours, !info.undrawn);
         let words = offers::type_words(shown);
-        let fixed = !info.undrawn && !CardType::of_stated(shown).is_on_io_body();
+        let fixed = !info.undrawn && !SlotKind::of_stated(shown).is_on_io_body();
         if fixed {
             let r = read_text(ui, &words, Decor::default(), label);
             ecad_widgets::prim::author_id(&r, &id);
             return;
         }
-        let swatch = info.colours.hue(CardType::of_stated(shown)).map(|h| h.shown());
+        let swatch = info.colours.hue(SlotKind::of_stated(shown)).map(|h| h.shown());
         let current = offers::value_of(shown);
         let r = ui
             .add_enabled_ui(writable, |ui| ecad_widgets::pick::PickSelect::new(&list, &current, &words, label).author_id(&id).swatch(swatch).show(ui))
@@ -430,25 +433,25 @@ pub(crate) fn identity(ui: &mut egui::Ui, info: &Info, st: &mut State, writable:
         }
     });
     // The confirm step: what the change does to the signals.
-    if let (Some(to), Some(from)) = (st.pending_type.clone(), info.ty.as_ref().map(CardType::of_stated)) {
+    if let (Some(to), Some(from)) = (st.pending_type.clone(), info.ty.as_ref().map(SlotKind::of_stated)) {
         let words = tr!(
-            "plc.card_editor.change_tag_to_to_to2",
+            "plc.slot_editor.change_tag_to_to_to2",
             tag = info.tag.to_string(),
-            to = match CardType::of_stated(&to) {
-                CardType::Drive | CardType::Custom => offers::type_words(&to),
-                t => ecad_electrical::plc::rack::with_article(t),
+            to = match SlotKind::of_stated(&to) {
+                SlotKind::Drive | SlotKind::Custom => offers::type_words(&to),
+                t => ecad_electrical::plc::node::with_article(t),
             },
-            to2 = ecad_electrical::plc::rack::change_words(from, CardType::of_stated(&to), info.count)
+            to2 = ecad_electrical::plc::node::change_words(from, SlotKind::of_stated(&to), info.count)
         );
         ui.add(egui::Label::new(w::rich(ui, words, ecad_widgets::tokens::ui_type::SMALL, w::text_2())).wrap());
         let (yes, no) = ui
             .horizontal(|ui| {
                 let yes =
-                    ui.push_id(format!("{PANEL}.type.confirm"), |ui| w::button(ui, tr!("plc.card_editor.change_type"), true, None)).inner.clicked();
+                    ui.push_id(format!("{PANEL}.type.confirm"), |ui| w::button(ui, tr!("plc.slot_editor.change_type"), true, None)).inner.clicked();
                 (yes, w::button(ui, tr!("agent.undo_session.cancel"), false, None).clicked())
             })
             .inner;
-        if yes && let Ok(l) = line::<Plccardtype>(&PlccardtypeParams { card: c.hex(), ty: Said(SlotType(to)) }) {
+        if yes && let Ok(l) = line::<Plctype>(&PlctypeParams { slot: c.hex(), plc_type: Said(SlotType(to)) }) {
             lines.push(("type", l));
         }
         if yes || no {
@@ -463,9 +466,9 @@ pub(crate) fn identity(ui: &mut egui::Ui, info: &Info, st: &mut State, writable:
     }
     // Where its inputs and outputs start, for a slot that has channels of several kinds.
     if let Some(by_place) = info.by_place {
-        let label = tr!("plc.card_editor.channel_addresses");
+        let label = tr!("plc.slot_editor.channel_addresses");
         w::row(ui, label, |ui| {
-            let options = [tr!("plc.card_editor.each_kind_from_its_first_bit"), tr!("plc.card_editor.by_the_channels_place")];
+            let options = [tr!("plc.slot_editor.each_kind_from_its_first_bit"), tr!("plc.slot_editor.by_the_channels_place")];
             let mut picked = usize::from(by_place);
             let id = format!("{PANEL}.groups");
             let r = ui.add_enabled_ui(writable, |ui| Select::new(&mut picked, &options, label).author_id(&id).show(ui)).inner;
@@ -480,13 +483,13 @@ pub(crate) fn identity(ui: &mut egui::Ui, info: &Info, st: &mut State, writable:
     // Safety-rated, ticked here; what the part states is read, and says it is the part's.
     let name = format!("{PANEL}.safety");
     w::row(ui, tr!("plc.list.safety"), |ui| {
-        let words = tr!("plc.card_editor.safety_rated");
+        let words = tr!("plc.slot_editor.safety_rated");
         if info.safety == SafetyRated::Part {
             let r = read_text(
                 ui,
                 words,
-                Decor { hint: tr!("plc.card_editor.from_the_part"), ..Decor::default() },
-                tr!("plc.card_editor.safety_rated_by_the_part"),
+                Decor { hint: tr!("plc.slot_editor.from_the_part"), ..Decor::default() },
+                tr!("plc.slot_editor.safety_rated_by_the_part"),
             );
             ecad_widgets::prim::author_id(&r, &name);
             return;
@@ -502,17 +505,17 @@ pub(crate) fn identity(ui: &mut egui::Ui, info: &Info, st: &mut State, writable:
     });
     error_line(ui, st, "safety");
     w::row(ui, tr!("shell.ribbon.node"), |ui| {
-        let options: Vec<&str> = info.racks.iter().map(String::as_str).chain([crate::text::label(NO_RACK)]).collect();
+        let options: Vec<&str> = info.nodes.iter().map(String::as_str).chain([crate::text::label(NO_NODE)]).collect();
         // None is the last, known by its place: its word is another one in another language.
-        let none = info.racks.len();
-        let at = info.rack.as_ref().and_then(|r| info.racks.iter().position(|o| o == r)).unwrap_or(none);
+        let none = info.nodes.len();
+        let at = info.node.as_ref().and_then(|r| info.nodes.iter().position(|o| o == r)).unwrap_or(none);
         let mut picked = at;
-        let id = format!("{PANEL}.rack");
+        let id = format!("{PANEL}.node");
         let r = ui.add_enabled_ui(writable, |ui| Select::new(&mut picked, &options, tr!("shell.ribbon.node")).author_id(&id).show(ui)).inner;
         if r.changed() && picked != at {
-            let rack = Some(info.racks.get(picked).cloned());
-            if let Ok(l) = line::<Plcslot>(&PlcslotParams { card: c.hex(), rack, slot: None, swap: None }) {
-                lines.push(("rack", l));
+            let node = Some(info.nodes.get(picked).cloned());
+            if let Ok(l) = line::<Plcslot>(&PlcslotParams { slot: c.hex(), node, slot_number: None, swap: None }) {
+                lines.push(("node", l));
             }
         }
     });
@@ -529,7 +532,7 @@ pub(crate) fn identity(ui: &mut egui::Ui, info: &Info, st: &mut State, writable:
 
 /// Slot `c`'s own address style at place `i` of its choices, as the command takes it.
 fn style_params(c: DeviceId, i: usize) -> PlcaddressParams {
-    PlcaddressParams { card: Some(c.hex()), style: Some(addresses::style_at(i)), ..PlcaddressParams::default() }
+    PlcaddressParams { slot: Some(c.hex()), style: Some(addresses::style_at(i)), ..PlcaddressParams::default() }
 }
 
 /// The slot's own address style, over its node's: picked here, and made once what it changes is accepted.
@@ -576,12 +579,12 @@ pub(crate) fn ran(st: &mut State, key: &'static str, refusal: Option<String>) {
 /// What can be done about where slot `info` is drawn, each as a label and its command line: draw the
 /// channels not drawn yet, or make its page when it is on none.
 pub(crate) fn page_actions(info: &Info) -> Vec<(String, String)> {
-    let Some(c) = info.card else { return Vec::new() };
+    let Some(c) = info.slot else { return Vec::new() };
     let (d, u) = info.drawn;
     match &info.page {
         Some(_) if u > d => {
-            let words = if u - d == 1 { tr!("plc.card_editor.draw_the_missing_channel") } else { tr!("plc.card_editor.draw_the_missing_channels") };
-            let p = PlcchannelsParams { card: Some(c.hex()), rest: Some(true), ..PlcchannelsParams::default() };
+            let words = if u - d == 1 { tr!("plc.slot_editor.draw_the_missing_channel") } else { tr!("plc.slot_editor.draw_the_missing_channels") };
+            let p = PlcchannelsParams { slot: Some(c.hex()), rest: Some(true), ..PlcchannelsParams::default() };
             line::<Plcchannels>(&p).ok().map(|l| (words.to_string(), l)).into_iter().collect()
         }
         Some(_) => Vec::new(),
@@ -591,5 +594,5 @@ pub(crate) fn page_actions(info: &Info) -> Vec<(String, String)> {
 
 /// Make its page for slot or node `c`: its label and command line.
 pub(crate) fn make_page(c: DeviceId) -> Option<(String, String)> {
-    line::<Plcpage>(&PlcpageParams { card: c.hex(), after: None }).ok().map(|l| (tr!("plc.card_editor.make_its_page").to_string(), l))
+    line::<Plcpage>(&PlcpageParams { slot: c.hex(), after: None }).ok().map(|l| (tr!("plc.slot_editor.make_its_page").to_string(), l))
 }

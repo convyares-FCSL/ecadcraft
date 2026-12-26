@@ -34,6 +34,8 @@ pub struct WirePart {
     pub manufacturer_part_no: String,
     pub manufacturer: Option<String>,
     pub description: Option<String>,
+    pub datasheet: Option<String>,
+    pub link: Option<String>,
     /// Metres each of its wires is taken to need when it has no length; 0 when none is set.
     pub allowance: f64,
     /// The lengths its reels are sold in, in metres.
@@ -51,6 +53,8 @@ impl WirePart {
             manufacturer_part_no: text("manufacturer_part_no")?,
             manufacturer: text("manufacturer"),
             description: text("description"),
+            datasheet: text("datasheet"),
+            link: text("link"),
             allowance: field("allowance").map_or(0.0, |r| r.number()),
             pack_size: match field("pack_size").map(|r| r.value) {
                 Some(Value::Packs(p)) => p.clone(),
@@ -77,6 +81,8 @@ pub struct CableBuys {
     pub on_bom: Option<bool>,
     pub supplier: Option<String>,
     pub supplier_part_no: Option<String>,
+    pub datasheet: Option<String>,
+    pub link: Option<String>,
     /// Reel lengths in metres, or pieces of a premade cable.
     pub pack_size: PackSizes,
     /// Its typed length.
@@ -92,6 +98,8 @@ impl CableBuys {
             on_bom: line.on_bom.map(|v| v != OnBom::LeftOut),
             supplier: clean(line.supplier()),
             supplier_part_no: clean(line.supplier_part_no()),
+            datasheet: clean(line.datasheet()),
+            link: clean(line.link()),
             pack_size: line.pack_size,
             length: cable.length.map(|l| Qty(l.0)),
         }

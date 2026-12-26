@@ -8,7 +8,7 @@ use crate::canvas::mouse::{Deltas, doc};
 use crate::common::ById;
 use crate::pages::project_panel::take;
 use ecad_app::workspace::ListAction;
-use ecad_electrical::plc::rack::{CardType, slot_types};
+use ecad_electrical::plc::node::{SlotKind, slot_types};
 use ecad_model::DeviceId;
 use ecad_model::objects::plc::PlcType;
 use ecad_widgets::table::{ColumnId, TableSource};
@@ -16,7 +16,7 @@ use eframe::egui;
 use egui_kittest::kittest::Queryable;
 use serde_json::json;
 
-const TYPE: &str = "ecad.plc.card.editor.type";
+const TYPE: &str = "ecad.plc.slot.editor.type";
 
 fn column(h: &H, title: &str) -> ColumnId {
     view(h).source.columns().iter().find(|c| c.title == title).unwrap().id
@@ -41,7 +41,7 @@ pub(super) fn column_of(h: &mut H, c: DeviceId, k: &str) -> Vec<String> {
 }
 
 fn stated(h: &mut H, c: DeviceId) -> PlcType {
-    ecad_electrical::plc::edit::module_of(&doc(h), c).unwrap().plc_type.clone()
+    ecad_electrical::plc::edit::slot_of(&doc(h), c).unwrap().plc_type.clone()
 }
 
 #[test]
@@ -83,7 +83,7 @@ fn several_channels_get_their_type_and_signal_from_the_lists_together() {
 
     // The slot says what it has, wherever it is summed up, and each kind starts at its own first address.
     let summary = "4 DI, 2 DQ, 2 AI";
-    assert!(view(&h).tiles.iter().any(|t| t.card() == Some(c) && t.what == summary));
+    assert!(view(&h).tiles.iter().any(|t| t.slot() == Some(c) && t.what == summary));
     take(&h, &deltas, "lists-mixed.png");
     let addresses = column_of(&mut h, c, "address");
     assert!(addresses[4].contains('Q') && addresses[0].ends_with("0.0") && addresses[4].ends_with("0.0"), "{addresses:?}");
@@ -102,10 +102,10 @@ fn a_slots_type_is_any_of_the_definitions_or_one_of_the_persons_own() {
     pick(&mut h, n);
     // Every type offered can be added by its word, reads back as it, and can be drawn.
     for (word, _, ty) in slot_types() {
-        let v = run(&mut h, "plcadd", json!({"plc_type": word, "rack": n.hex()})).unwrap_or_else(|e| panic!("{word}: {e}"));
+        let v = run(&mut h, "plcadd", json!({"plc_type": word, "node": n.hex()})).unwrap_or_else(|e| panic!("{word}: {e}"));
         let c = DeviceId::parse(v["device"].as_str().unwrap()).unwrap();
         assert_eq!(stated(&mut h, c), ty, "{word}");
-        run(&mut h, "plcpage", json!({"card": c.hex()})).unwrap_or_else(|e| panic!("{word}: {e}"));
+        run(&mut h, "plcpage", json!({"slot": c.hex()})).unwrap_or_else(|e| panic!("{word}: {e}"));
         assert_eq!(stated(&mut h, c), ty, "{word}, drawn");
     }
     // On screen: the free place's list, open at once, and one of the person's own.
@@ -118,13 +118,13 @@ fn a_slots_type_is_any_of_the_definitions_or_one_of_the_persons_own() {
     h.run_steps(4);
     h.key_press(egui::Key::Enter);
     h.run_steps(8);
-    let c = view(&h).source.only().or_else(|| view(&h).tiles.iter().filter_map(|t| t.card()).next_back()).unwrap();
+    let c = view(&h).source.only().or_else(|| view(&h).tiles.iter().filter_map(|t| t.slot()).next_back()).unwrap();
     assert!(matches!(stated(&mut h, c), PlcType::Custom(name) if name.as_str() == "Weighing"));
     // It has no channels until it is said what it has.
     show_slot(&mut h, n, c);
-    type_over(&mut h, "ecad.plc.card.editor.channels", "4 AI, 2 DQ");
+    type_over(&mut h, "ecad.plc.slot.editor.channels", "4 AI, 2 DQ");
     assert_eq!(column_of(&mut h, c, "channel_type"), ["AI", "AI", "AI", "AI", "DQ", "DQ"]);
-    assert!(view(&h).tiles.iter().any(|t| t.card() == Some(c) && t.what == "Weighing, 4 AI, 2 DQ"));
+    assert!(view(&h).tiles.iter().any(|t| t.slot() == Some(c) && t.what == "Weighing, 4 AI, 2 DQ"));
 
     // Properties offers them too: a mixed slot keeps each channel as it is.
     click(&mut h, TYPE);
@@ -135,7 +135,7 @@ fn a_slots_type_is_any_of_the_definitions_or_one_of_the_persons_own() {
     h.run_steps(8);
     assert_eq!(stated(&mut h, c), PlcType::Mixed);
     assert_eq!(column_of(&mut h, c, "channel_type"), ["AI", "AI", "AI", "AI", "DQ", "DQ"]);
-    let e = run(&mut h, "plccardtype", json!({"card": c.hex(), "type": "lamp"})).unwrap_err();
+    let e = run(&mut h, "plctype", json!({"slot": c.hex(), "plc_type": "lamp"})).unwrap_err();
     assert!(e.contains("SAFETY LOGIC") && e.contains("custom:"), "a wrong word is told those there are: {e}");
 }
 
@@ -144,20 +144,20 @@ fn a_drawn_slot_of_a_type_with_no_symbol_of_its_own_is_drawn_and_named_as_what_i
     let deltas: Deltas = std::sync::Arc::default();
     let (_tmp, mut h) = demo(deltas.clone());
     let n = node(&mut h, "plccpu", 4);
-    let v = run(&mut h, "plcadd", json!({"plc_type": "mixed", "rack": n.hex(), "channels": "4 DI, 2 DQ"})).unwrap();
+    let v = run(&mut h, "plcadd", json!({"plc_type": "mixed", "node": n.hex(), "channels": "4 DI, 2 DQ"})).unwrap();
     let c = DeviceId::parse(v["device"].as_str().unwrap()).unwrap();
-    let page = run(&mut h, "plcpage", json!({"card": c.hex()})).unwrap()["page"].as_str().unwrap().to_string();
+    let page = run(&mut h, "plcpage", json!({"slot": c.hex()})).unwrap()["page"].as_str().unwrap().to_string();
     h.state_mut().show_page(ecad_model::PageId::parse(&page).unwrap()).unwrap();
     h.run_steps(4);
     take(&h, &deltas, "lists-drawn.png");
     assert_eq!(ecad_electrical::plc::draw::type_text(&doc(&mut h), c), "4 DI, 2 DQ");
     // Drawn, it changes among those with the same terminals, and no more channels are lost than were.
-    run(&mut h, "plccardtype", json!({"card": c.hex(), "type": "Safety logic"})).unwrap();
+    run(&mut h, "plctype", json!({"slot": c.hex(), "plc_type": "Safety logic"})).unwrap();
     assert_eq!(stated(&mut h, c), PlcType::SafetyLogic);
     assert_eq!(column_of(&mut h, c, "channel_type"), ["DI", "DI", "DI", "DI", "DQ", "DQ"]);
-    assert!(run(&mut h, "plccardtype", json!({"card": c.hex(), "type": "PS"})).is_err());
-    run(&mut h, "plccardtype", json!({"card": c.hex(), "type": "DI"})).unwrap();
-    assert_eq!(ecad_electrical::plc::card_type_of(&doc(&mut h), c), Some(CardType::Di));
+    assert!(run(&mut h, "plctype", json!({"slot": c.hex(), "plc_type": "PS"})).is_err());
+    run(&mut h, "plctype", json!({"slot": c.hex(), "plc_type": "DI"})).unwrap();
+    assert_eq!(ecad_electrical::plc::slot_kind_of(&doc(&mut h), c), Some(SlotKind::Di));
 }
 
 #[test]
@@ -166,7 +166,7 @@ fn channels_are_set_together_by_command_and_addressed_as_the_slot_says() {
     let n = node(&mut h, "plccpu", 4);
     let c = slot(&mut h, &n, "plcdi", 8);
     let several = |h: &mut H, p: serde_json::Value| {
-        let mut set = json!({"card": c.hex(), "channels": [4, 5, 6, 7]});
+        let mut set = json!({"slot": c.hex(), "channels": [4, 5, 6, 7]});
         set.as_object_mut().unwrap().extend(p.as_object().unwrap().clone());
         run(h, "plcchannel", set)
     };

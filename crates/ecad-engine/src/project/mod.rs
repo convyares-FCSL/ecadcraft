@@ -497,8 +497,10 @@ pub(crate) fn project_page_kept(
         }
         d.blocks.insert(name, Arc::new(b));
     }
+    // The wires the page's lines stand for: each net is read once for everything drawn here.
+    let lines = ecad_electrical::wires::routes::LineWires::new(doc);
     let (fans, hidden) =
-        ecad_electrical::cables::layout::cables_drawn(doc, page, fan, tol, &crate::cables::draw::font_width, &crate::styles::draw::LOOK);
+        ecad_electrical::cables::layout::cables_drawn(doc, &lines, page, fan, tol, &crate::cables::draw::font_width, &crate::styles::draw::LOOK);
     // A twisted pair's lines, drawn bent across each other (their stored routes stay as they are).
     let bent: BTreeMap<ecad_model::ItemId, &Vec<ecad_model::Pt>> = fans.values().flat_map(|f| f.bent.iter().map(|(i, p)| (*i, p))).collect();
     let mut map = HandleMap::default();
@@ -524,12 +526,12 @@ pub(crate) fn project_page_kept(
         ents.push(e);
         map.insert_item(id, h);
     }
-    // The project's wire categories, read once for every wire of the page.
+    // The project's wire types, read once for every wire of the page.
     let draws = ecad_electrical::styles::wire::WireDraws::new(doc);
     // Wires and cores in their colours, two-colour ones with dashes (wires.rs).
-    crate::wires::draw::colour_routes(doc, page, &mut d, &mut ents, &mut map, prev, colours, &draws);
-    // Wire routes in their category's line type and weight.
-    crate::wires::draw::style_routes(doc, page, &draws, &mut ents, |i| map.item(i));
+    crate::wires::draw::colour_routes(doc, &lines, page, &mut d, &mut ents, &mut map, prev, colours, &draws);
+    // Wire routes in their wire type's line type and weight.
+    crate::wires::draw::style_routes(doc, &lines, page, &draws, &mut ents, |i| map.item(i));
     // Location box outlines in their location style.
     crate::locations::draw::style_boxes(doc, page, &mut ents, |i| map.item(i), colours);
     // A core line under a twist mark is drawn broken across the mark, which draws the crossing: the line keeps its
@@ -632,8 +634,8 @@ pub(crate) fn project_page_kept(
     for (rid, members) in tables.into_iter().filter(|(_, m)| m.len() > 1) {
         groups.push(Group { name: format!("{ECAD_PREFIX}{TABLE_GROUP}{:032x}", rid.0), description: String::new(), selectable: true, members });
     }
-    // PLC card frames: derived on every draw, never stored; mapped like the device reference parts.
-    for part in crate::plc::draw::card::parts_on_page(doc, page) {
+    // PLC slot frames: derived on every draw, never stored; mapped like the device reference parts.
+    for part in crate::plc::draw::slot::parts_on_page(doc, page) {
         let h = prev.reference(part.rep, part.index).unwrap_or_else(|| d.new_handle());
         ents.push(device_reference_entity(&draw, &part, h));
         map.insert_device_reference(part.rep, part.index, h);
@@ -732,7 +734,7 @@ pub(crate) fn project_page_kept(
     // display only, nothing is written.
     // An inline label's parts, by the route item they sit on: drawn just above their own wire, which the box hides.
     let mut above_route: Vec<(ecad_model::ItemId, Vec<Handle>)> = Vec::new();
-    for l in crate::wires::draw::labels_on_page_with(doc, page, &hidden, &draws) {
+    for l in crate::wires::draw::labels_on_page_with(doc, &lines, page, &hidden, &draws) {
         if let Some(f) = l.own.as_ref().and_then(|o| o.family.as_deref()) {
             crate::styles::draw::install_family(&mut d, doc, f);
         }

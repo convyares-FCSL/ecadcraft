@@ -41,9 +41,9 @@ crate::word_enum! {
         TerminalBlocks,
         /// The cable schedule.
         Cables,
-        /// The rack overview, before the I/O list.
-        #[strum(serialize = "plcrack")]
-        PlcRack,
+        /// The node overview, before the I/O list.
+        #[strum(serialize = "plcnodes")]
+        PlcNodes,
         /// The I/O list.
         #[strum(serialize = "iolist")]
         IoList,
@@ -67,7 +67,7 @@ impl GenKind {
             GenKind::BomLocation
             | GenKind::TerminalBlocks
             | GenKind::Cables
-            | GenKind::PlcRack
+            | GenKind::PlcNodes
             | GenKind::IoList
             | GenKind::CableTypes
             | GenKind::Fuses
@@ -85,7 +85,7 @@ impl GenKind {
             GenKind::BomLocation
             | GenKind::TerminalBlocks
             | GenKind::Cables
-            | GenKind::PlcRack
+            | GenKind::PlcNodes
             | GenKind::IoList
             | GenKind::CableTypes
             | GenKind::Fuses
@@ -104,7 +104,7 @@ impl GenKind {
             GenKind::BomLocation => "BOM by location",
             GenKind::TerminalBlocks => "Terminal plan",
             GenKind::Cables => "Cable schedule",
-            GenKind::PlcRack => "PLC nodes",
+            GenKind::PlcNodes => "PLC nodes",
             GenKind::IoList => "I/O list",
             GenKind::CableTypes => "Cable types",
             GenKind::Fuses => "Fuses",

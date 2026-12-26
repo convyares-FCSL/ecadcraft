@@ -231,7 +231,7 @@ pub fn colour_words(lang: Language, c: &ecad_model::objects::wire::Colours) -> S
     c.list().iter().map(|x| lang.say(x.shown(ecad_model::geometry::colour::ColourWords::Name)).to_lowercase()).collect::<Vec<_>>().join(" / ")
 }
 
-/// One line of the wire-colour legend: the categories' names, the cross-section and the colour
+/// One line of the wire-colour legend: the wire types' names, the cross-section and the colour
 /// code (both may be empty).
 #[derive(Debug, Clone, PartialEq)]
 pub struct WireLine {
@@ -292,13 +292,13 @@ pub fn wire_rows(doc: &Document) -> Vec<(WireLine, EditedRow)> {
         .collect()
 }
 
-/// The wire-colour legend as generated: one line per wire category in use, in
-/// category table order, categories with equal colour and cross-section sharing a line.
+/// The wire-colour legend as generated: one line per wire type in use, in
+/// wire type table order, wire types with equal colour and cross-section sharing a line.
 fn generated_wire_lines(doc: &Document) -> Vec<WireLine> {
     let draws = crate::styles::wire::WireDraws::new(doc);
     let mut used: BTreeSet<StyleRef> = BTreeSet::new();
     for c in doc.wires().keys() {
-        if let (Some(id), _) = draws.category(doc, *c) {
+        if let (Some(id), _) = draws.wire_type(doc, *c) {
             used.insert(id);
         }
     }
