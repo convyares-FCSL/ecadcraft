@@ -526,7 +526,7 @@ What a small team does with a finished drawing.
 | REP-23 ✓ | Manufacturer on the fuse list, function and pack size in the BOM's CSV, plain headings in the release's terminal plan CSV | Built | Review |
 | REP-25 | An item's location and function as fields in Properties, beside its part | Typed as `bomitem` only | Use |
 | REP-26 ✓ | A function or location that only an item uses is counted in its list, cannot be deleted, and moves with Merge | Built | Use |
-| REP-28 | The label lists' quantity column is named by `docs/reference/fields.md`, as every other list's | It says **Quantity**, which the test of the shown names refuses | Found building WIR-77 |
+| REP-28 W | The label lists' **Qty** column is named by `docs/reference/fields.md`, as every other list's | Built | Found building WIR-77 |
 
 ## Release 0.2.14: the window, settings and first impression
 

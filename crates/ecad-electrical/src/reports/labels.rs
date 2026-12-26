@@ -65,7 +65,7 @@ ecad_model::word_enum! {
         Strip,
         Description,
         Location,
-        Quantity,
+        Qty,
     }
 }
 
@@ -74,11 +74,11 @@ impl LabelKind {
     pub fn columns(self) -> &'static [LabelColumn] {
         use LabelColumn as C;
         match self {
-            LabelKind::Wires => &[C::Label, C::ThisEnd, C::OtherEnd, C::Size, C::Colour, C::Location, C::Quantity],
-            LabelKind::CableCores => &[C::Label, C::ThisEnd, C::OtherEnd, C::Cable, C::Core, C::Size, C::Colour, C::Location, C::Quantity],
-            LabelKind::Cables => &[C::Label, C::Type, C::From, C::To, C::Location, C::Quantity],
-            LabelKind::Terminals => &[C::Label, C::Strip, C::Location, C::Quantity],
-            LabelKind::TerminalStrips | LabelKind::Devices => &[C::Label, C::Description, C::Location, C::Quantity],
+            LabelKind::Wires => &[C::Label, C::ThisEnd, C::OtherEnd, C::Size, C::Colour, C::Location, C::Qty],
+            LabelKind::CableCores => &[C::Label, C::ThisEnd, C::OtherEnd, C::Cable, C::Core, C::Size, C::Colour, C::Location, C::Qty],
+            LabelKind::Cables => &[C::Label, C::Type, C::From, C::To, C::Location, C::Qty],
+            LabelKind::Terminals => &[C::Label, C::Strip, C::Location, C::Qty],
+            LabelKind::TerminalStrips | LabelKind::Devices => &[C::Label, C::Description, C::Location, C::Qty],
         }
     }
 
@@ -111,7 +111,7 @@ impl ReportColumn for LabelColumn {
             LabelColumn::Strip => "Strip",
             LabelColumn::Description => "Description",
             LabelColumn::Location => "Location",
-            LabelColumn::Quantity => "Quantity",
+            LabelColumn::Qty => FieldId::PartQuantity.label(),
         }
     }
     fn field(self) -> Option<FieldId> {
@@ -126,7 +126,7 @@ impl ReportColumn for LabelColumn {
         Cow::Borrowed(ecad_model::Word::word(self))
     }
     fn number(self) -> bool {
-        self == LabelColumn::Quantity
+        self == LabelColumn::Qty
     }
 }
 
@@ -221,7 +221,7 @@ impl LabelRow {
         }
     }
 
-    fn cell(&self, c: LabelColumn, quantity: u32) -> Cell {
+    fn cell(&self, c: LabelColumn, qty: u32) -> Cell {
         Cell::ok(match c {
             LabelColumn::Label => &self.label,
             LabelColumn::ThisEnd => &self.this_end,
@@ -236,7 +236,7 @@ impl LabelRow {
             LabelColumn::Strip => &self.strip,
             LabelColumn::Description => &self.description,
             LabelColumn::Location => &self.location,
-            LabelColumn::Quantity => return Cell::ok(quantity.to_string()),
+            LabelColumn::Qty => return Cell::ok(qty.to_string()),
         })
     }
 }
@@ -324,9 +324,9 @@ impl ReportModels {
         }
     }
 
-    /// `rows`, labels of `kind`, as the table their file holds, `quantity` of each.
-    pub fn label_table(&self, kind: LabelKind, rows: &[LabelRow], quantity: u32) -> Table {
-        Table::of_columns(kind.columns(), rows, |c, r| r.cell(c, quantity)).with_names(kind.columns(), self.field_names())
+    /// `rows`, labels of `kind`, as the table their file holds, `qty` of each.
+    pub fn label_table(&self, kind: LabelKind, rows: &[LabelRow], qty: u32) -> Table {
+        Table::of_columns(kind.columns(), rows, |c, r| r.cell(c, qty)).with_names(kind.columns(), self.field_names())
     }
 
     /// The label at the end `here` of a wire or core called `number`.

@@ -131,7 +131,7 @@ fn the_report_commands_replies_read_as_their_types() {
     let labels: LabelsReply = as_reply(c.exec("labels", json!({"kind": "devices"})));
     assert!(labels.rows.iter().any(|r| r.ids == LabelOf::Device { device: ecad_model::DeviceId::parse(&k).unwrap() }), "{labels:?}");
     c.refused("execute", json!({"command": "labels", "params": {"location": "+NOWHERE"}}));
-    c.refused("execute", json!({"command": "labels", "params": {"quantity": 0}}));
+    c.refused("execute", json!({"command": "labels", "params": {"qty": 0}}));
 
     // A box: the proposal per aspect and its conflicts.
     let located: BoxReply = as_reply(c.exec("locationbox", json!({"location": "+JB1", "corners": [[80, 80], [200, 130]]})));
