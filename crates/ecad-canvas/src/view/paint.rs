@@ -52,6 +52,7 @@ pub(super) fn page(app: &mut CadApp, ui: &egui::Ui, xf: &Xf, at: &At) {
     let mut notes = Vec::new();
     if let Some(c) = app.canvas.cursor {
         notes.extend(app.session.says(c).map(|s| Note { text: s.text, refused: s.refused }));
+        notes.extend(super::measured::words(app).map(Note::new));
         if let Some(hit) = app.canvas.snap {
             draw_snap_mark(p, xf.to_screen(hit.point), &hit);
             notes.push(Note::new(i18n::t(hit.name)));

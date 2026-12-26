@@ -180,6 +180,16 @@ there is room. Every wire stays joined, also at a T, and keeps its type, its num
 to 10 mm the wires normally still run between the same terminals in the same order; a longer one can change which terminal comes
 next, as drawing the lines there would.
 
+## Measure
+
+**View ▸ Distance** (Q) measures from one point to another: click the two points. **View ▸ Area** (Shift+Q) measures an area:
+click its corners, then press Enter; at the first corner, **Object** takes a circle or a closed line by a click, and **Add area** and
+**Subtract area** keep a total, such as a plate less its holes. Clicks snap as they do for a line.
+
+The value shows beside the pointer and in the bottom bar as you go: `Distance 45.28 mm, horizontal 40, vertical 21.21`. It stays there
+after the last click, until you begin the next measure or press Esc. On a panel layout it is the true size, whatever the
+page's scale. Nothing is drawn and nothing is recorded, so it works in a project open read-only too.
+
 ## Other keys
 
 | Key | Does |
@@ -193,6 +203,7 @@ next, as drawing the lines there would.
 | Alt+Left, Alt+Right | Back and forward over pages and workspaces (in a list of locations or functions they [move the entry](locations.md#move-an-entry)) |
 | F3, F4 | The [previous or next check](checks.md), in every workspace |
 | F | Fit the whole sheet, frame and title block, in the part the open cards leave clear, as View ▸ Fit does (wherever the pointer is) |
+| Q, Shift+Q | [Measure](#measure) a distance or an area |
 | Shift+F | Fit what is selected, as View ▸ Zoom to selection does |
 | ] | Fold or open the inspector |
 | Ctrl+=, Ctrl+- | Make the whole interface larger or smaller (Ctrl+0: the system's size); kept for next time |

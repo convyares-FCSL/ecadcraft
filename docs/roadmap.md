@@ -447,7 +447,7 @@ Every drawing tool a page, a symbol or a title block needs, the same in all thre
 | DRW-6 | Fills: solid, 45 degree lines or dots, on shapes, trunking and cut-outs, and a choice of what lies on top | Not built | Owner |
 | DRW-7 | The everyday edit tools: trim, align, array, match properties, and fillet and chamfer for the symbol builder; a symbol locked in place or changed to another variant | Not built | Owner |
 | DRW-8 | The same drawing tools on pages, in the symbol builder and in the title block editor, with title blocks and frames built from ready elements (revision, field, notice, logo) | Three separate sets | Owner |
-| DRW-9 | Measure a distance or an area | Not built | Owner |
+| DRW-9 W | Measure a distance or an area | Built: View ▸ Distance (Q) and Area (Shift+Q), read out beside the pointer and in the bottom bar, true size on a panel layout; areas can be added up and taken off; nothing is recorded | Owner |
 | DRW-11 ✓ | Draw a potential as a line you hang things from | Built | Design |
 | DRW-12 ✓ | Show a whole potential, all open ends or a device's other symbols on the page | Built | Design |
 | DRW-13 W | Selection filters, and zoom to what is selected | Built; symbols, wires, texts, shapes and cables, in the bottom bar; Shift+F zooms to the selection | Design |
@@ -467,6 +467,7 @@ Every drawing tool a page, a symbol or a title block needs, the same in all thre
 | DRW-35 ✓ | A cable's own texts and marks keep clear of each other | Built with WIR-67: the ring and the error disc of a cable reference stand just past the point of its flag, not on its first character | Found by the format lane |
 | DRW-36 | The cover's wire colours print in their colours | On screen only: in a colour print each swatch of the legend is black | Found with DRW-26 |
 | DRW-37 | The words of Compare Revisions and of the network page in French and German | Missing: `cmd.comparerevisions`, `cmd.closecompare`, `No network`, `PLC CPU`, `PLC bus coupler`, and `Changed`, `Moved` and `Page` have two ids each; four tests of the languages fail on them | Found with DRW-26 |
+| DRW-38 | The tests of the clamps a jumper bar and a bridge are drawn at read a dot as it is drawn now | Eleven tests of the graphic strip page look for circles, and a dot is a filled closed line since the grid went under the drawing: `bar_clamps_on_the_demo`, `bridge_clamps_on_the_demo` and `strip_page_on_the_demo` fail | Found with DRW-27 |
 
 **Libraries and symbols**
 

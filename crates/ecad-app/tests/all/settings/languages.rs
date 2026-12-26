@@ -433,6 +433,8 @@ const SAME_IN: [(&str, &[&str]); 2] = [
             "NO",
             "Code",
             "Logo",
+            "Distance",
+            "Distance (Q)",
             "Letter",
             "Legal",
             "Tabloid",

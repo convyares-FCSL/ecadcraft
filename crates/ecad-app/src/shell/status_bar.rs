@@ -55,9 +55,14 @@ const SAID_CLEAR: f32 = 220.0;
 /// Say `words` in the bottom bar for a few seconds, and to a screen reader: a result that has no place of its
 /// own on screen (a table copied as CSV).
 pub(crate) fn say(ctx: &egui::Context, words: &str) {
+    read_out(ctx, words);
+    ecad_widgets::live::announce(ctx, words);
+}
+
+/// Show `words` there without announcing them: a value that changes with the pointer.
+pub(crate) fn read_out(ctx: &egui::Context, words: &str) {
     let now = ctx.input(|i| i.time);
     ctx.data_mut(|d| d.insert_temp(egui::Id::unique(SAID), (words.to_string(), now)));
-    ecad_widgets::live::announce(ctx, words);
 }
 
 /// The issued revision open read-only (its words are its name), beside Back to current.

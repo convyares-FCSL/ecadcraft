@@ -184,6 +184,13 @@ pub(crate) fn handle(t: &mut App, ctx: &egui::Context, slots: &Slots) {
                 t.group_key(bind);
             }
         }
+        // Measuring works from every tab, on every page.
+        for id in ["measure.distance", "measure.area"] {
+            if let Some(c) = keymap::take_chord(ctx, id) {
+                drop_chord(ctx, c);
+                t.ribbon_run(crate::commands::ribbon::Run::Action(id));
+            }
+        }
         if let Some(c) = keymap::take_chord(ctx, "properties") {
             drop_chord(ctx, c);
             t.toggle_selection_cards();

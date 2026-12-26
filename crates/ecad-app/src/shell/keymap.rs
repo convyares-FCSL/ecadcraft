@@ -234,6 +234,8 @@ pub const TABLE: &[Entry] = &[
     r("tool.trunking", Group::Tools, &["U"]),
     r("tool.cutout", Group::Tools, &["O"]),
     r("tool.dimension", Group::Tools, &["J"]),
+    e("measure.distance", Group::Tools, &["Q"]),
+    e("measure.area", Group::Tools, &["Shift+Q"]),
     r("edit.move", Group::Edit, &["M"]),
     r("edit.grab", Group::Edit, &["G"]),
     r("edit.properties", Group::Edit, &["E"]),

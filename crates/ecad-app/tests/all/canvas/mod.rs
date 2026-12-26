@@ -1,4 +1,5 @@
 pub(crate) mod continuations;
+pub(crate) mod measure;
 pub(crate) mod mouse;
 pub(crate) mod revision_cloud;
 pub(crate) mod select_on_the_demo;
