@@ -180,7 +180,7 @@ form shows the move while you fill it in. Click a field, then pick in 3D.
 | **Seat** | The face of the device that lies against the front of the rail |
 | **Top, if any** | The flat face of the device that rests on the rail's top edge. On an upright rail, on its right edge |
 | **Bottom, if any** | The flat face of the device that rests on the rail's bottom edge. On an upright rail, on its left edge |
-| **Rail** | Any face of the rail. Left empty, it is the rail the device stands at |
+| **Rail** | Click the rail where the device is to go: its middle goes there, and at an end of the rail it stops. Left empty, it is the rail the device stands at, and the device stays where it is along it |
 | **Height offset** | Plus is up. On an upright rail, plus is to the right |
 | **Depth offset** | Plus is off the rail, towards the front: for a device whose clip holds it some millimetres off |
 | **Keep open** | Tick it to try values one after the other |
@@ -192,7 +192,7 @@ middle of the device.
 
 1. The seat is hidden behind the device. Hold the left button still on the device, about where the rail is: SolidCraft lists all that lies under the pointer. Choose the back face.
 2. Press **Put on rail**. The face is in **Seat** already.
-3. For the height, click **Top** or **Bottom** and pick its face in the same way. If the device stands at another rail than it should, or at none, click **Rail** and pick the rail.
+3. For the height, click **Top** or **Bottom** and pick its face in the same way. To move the device along the rail or to another one, click **Rail** and then the place on the rail where it is to go.
 4. With **Preview** ticked, the device moves as you type an offset.
 5. Press **OK**: `-F1 on Rail 1: 2.6 down.`
 
@@ -201,7 +201,7 @@ last. If you drag the device in between, pick its faces again.
 
 **To change a device that is on a rail:** click it, or its row, and press **Put on rail**. The form shows the offsets it has. An offset of 0 is none.
 
-**The next one with the same part number:** click any face of it that you can see, press **Put on rail**, and **OK**; pick **Rail** if it does not stand at its rail yet. Seat, Top, Bottom and offsets are remembered for the part number,
+**The next one with the same part number:** click any face of it that you can see, press **Put on rail**, and **OK**; if it does not stand at its place yet, click **Rail** and then the place on the rail. Seat, Top, Bottom and offsets are remembered for the part number,
 in every design. A seat picked anew takes the place of all that was remembered. A Top or a Bottom picked takes the place of both, and an offset given of that one only. An offset left empty is as remembered.
 
 - **Any part will do**, assigned or not. One with no part number works too and is not remembered. With no face picked it is the device whose row you clicked last.

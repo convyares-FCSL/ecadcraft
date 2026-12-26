@@ -24,6 +24,13 @@ fn face(sc: &mut SolidCraft, body: &str, way: [i32; 3]) -> Value {
 const BACK: [i32; 3] = [0, 1, 0];
 const FRONT: [i32; 3] = [0, -1, 0];
 
+/// `pick`, clicked at `x`, `z` of the same face.
+fn clicked(pick: &Value, x: f64, z: f64) -> Value {
+    let mut at = pick.clone();
+    (at[0]["point"][0], at[0]["point"][2]) = (json!(x), json!(z));
+    at
+}
+
 fn shift(sc: &mut SolidCraft, name: &str, by: [f64; 3]) {
     let occurrence = component(sc, name)["occurrences"][0]["id"].clone();
     ok(sc.command("occurrence.move", json!({"occurrence": occurrence, "translate": by})));
@@ -103,13 +110,14 @@ fn devices_are_put_on_rails_slide_along_them_and_are_exported_there() {
     shift(&mut sc, &t1, [0.0, -2.0, 3.0]);
     shift(&mut sc, &t2, [0.0, -2.0, -4.0]);
     let (before, count) = (corners(&mut sc, &t1), steps(&mut sc));
-    let [seat, rail] = [face(&mut sc, &t1, BACK), face(&mut sc, &bodies[0], FRONT)];
+    let [seat, front] = [face(&mut sc, &t1, BACK), face(&mut sc, &bodies[0], FRONT)];
+    let rail = clicked(&front, middle(before)[0], middle(before)[2]);
     let done = ok(sc.plugin("put-on-rail", json!({"seat": seat, "rail": rail})));
     let on = corners(&mut sc, &t1);
     let runs = corners(&mut sc, &bodies[0]);
     assert_near(on[1][1], runs[0][1], "its back is on the rail's front");
     assert_near(middle(on)[2], middle(runs)[2], "level with the rail");
-    assert_near(on[0][0], before[0][0], "it stays along the rail");
+    assert_near(on[0][0], before[0][0], "its middle is where the rail was clicked");
     assert!(done["message"].as_str().unwrap().contains("2 back, 3 down"), "{done}");
     // One step, and what is remembered holds after it is taken back.
     assert_eq!(steps(&mut sc), count + 1);
@@ -121,9 +129,18 @@ fn devices_are_put_on_rails_slide_along_them_and_are_exported_there() {
 
     // Then by any face, and the second of the part number with it.
     for t in [&t1, &t2] {
-        let any = face(&mut sc, t, FRONT);
-        ok(sc.plugin("put-on-rail", json!({"seat": any, "rail": rail})));
-        assert_near(corners(&mut sc, t)[1][1], runs[0][1], "its back is on the rail's front");
+        let along = middle(corners(&mut sc, t))[0];
+        // At the rail's end first, then where it was, now that it is on the rail.
+        for (x, stands) in [(runs[0][0] + 1.0, None), (along, Some(along))] {
+            let any = face(&mut sc, t, FRONT);
+            ok(sc.plugin("put-on-rail", json!({"seat": any, "rail": clicked(&front, x, middle(runs)[2])})));
+            let on = corners(&mut sc, t);
+            assert_near(on[1][1], runs[0][1], "its back is on the rail's front");
+            match stands {
+                Some(x) => assert_near(middle(on)[0], x, "its middle is where the rail was clicked"),
+                None => assert_near(on[0][0], runs[0][0], "it is whole on the rail"),
+            }
+        }
     }
     let door_seat = face(&mut sc, &t3, FRONT);
     let done = ok(sc.plugin("put-on-rail", json!({"seat": door_seat})));
@@ -164,6 +181,7 @@ fn devices_are_put_on_rails_slide_along_them_and_are_exported_there() {
     draw_body(&mut sc, &runs, "Upright", [[plate[1][0] - 40.0, -7.5, 50.0], [plate[1][0] - 5.0, 0.0, 250.0]]);
     draw(&mut sc, &json!(0), "Loose", [[1500.0, -60.0, 900.0], [1530.0, 0.0, 960.0]]);
     let [seat, rail] = [face(&mut sc, "Loose", BACK), face(&mut sc, "Upright", FRONT)];
+    let rail = clicked(&rail, plate[1][0] - 20.0, 249.0);
     ok(sc.plugin("put-on-rail", json!({"seat": seat, "rail": rail, "height": 2.0, "depth": 1.0})));
     let [lo, hi] = corners(&mut sc, "Loose");
     assert_near(middle([lo, hi])[0], plate[1][0] - 22.5 + 2.0, "height is to the right");

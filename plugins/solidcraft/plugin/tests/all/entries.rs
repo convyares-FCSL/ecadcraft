@@ -99,6 +99,10 @@ pub(crate) struct Stand {
     pub(crate) conflict: Option<Value>,
     /// Whether the run is a preview of a form.
     pub(crate) is_preview: bool,
+    /// Whether SolidCraft can work out no box of one of the bodies.
+    pub(crate) no_boxes: bool,
+    /// The components that count in no bill of materials.
+    pub(crate) no_bill: BTreeSet<i64>,
 }
 
 /// No cell wraps. In SolidCraft's narrowest panel the line under the list has room for 26 characters, and a cell of the list for half as
@@ -331,8 +335,22 @@ impl Host for Stand {
                 }));
                 json!({"components": list, "active": self.active})
             }
+            // The types a bill of materials has no row for are not in it.
+            "assembly.bom" => {
+                let above = args["component"].as_i64().unwrap();
+                let listed = self.components.iter().filter(|c| c.parent == above && !c.placements.is_empty() && !self.no_bill.contains(&c.id));
+                let rows = listed.map(|c| json!({"components": [c.id], "properties": c.properties, "part_number": c.manufacturer_part_no}));
+                json!({"rows": rows.collect::<Vec<_>>()})
+            }
+            "inspect.measure" if args["within"].is_object() && (self.no_boxes || args["within"]["max"][0].as_f64().unwrap() >= 1e9) => {
+                return Err(Error::Command { command: command.into(), reason: "could not bound `odd`, or no such point".into() });
+            }
+            "inspect.measure" if args["names_only"] == true => {
+                json!({"bodies": self.world().iter().map(|(n, ..)| json!({"name": n})).collect::<Vec<_>>()})
+            }
             "inspect.measure" => {
-                let bodies: Vec<Value> = (self.world().iter())
+                let is_asked = |n: &str| args["bodies"].as_array().is_none_or(|of| of.iter().any(|b| b == n));
+                let bodies: Vec<Value> = (self.world().iter().filter(|(n, ..)| is_asked(n)))
                     .map(|(n, body, _, (lo, hi))| {
                         let faces = if self.shaped.contains(body) { 9 } else { 6 };
                         let [x, y, z] = [0, 1, 2].map(|k| hi[k] - lo[k]);

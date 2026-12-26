@@ -9,8 +9,9 @@
 //!   is remembered holds, a top or a bottom picked takes the place of both remembered, and an offset given that of its own. With a part number that is known, a
 //!   face that does not look at the rail only says which device it is.
 //! - The seat goes to the rail's front. The top goes to the rail's top edge or the bottom to its bottom edge; with both, their middle goes to
-//!   the rail's middle, and with neither that of the device's box. The top edge of an upright rail is its right one. Along the rail it
-//!   stays, or goes to the nearest place at which it is on the rail whole. It is not turned.
+//!   the rail's middle, and with neither that of the device's box. The top edge of an upright rail is its right one. It is not turned.
+//! - Along the rail its middle goes to where the rail was clicked, also when it is on that rail already, or to the nearest place at which it is on the
+//!   rail whole. With no rail picked it stays where it is in the same way.
 //! - A face that would move a device by more than [`MOST_MM`] off the rail it stands at is a wrong one, and is refused. One that stands
 //!   at no rail may come from anywhere.
 //! - The joint is SolidCraft's slider with the rail as its first side, which stays. Its limits keep the device on the rail, and its two offsets
@@ -20,18 +21,20 @@
 //!   rail is located elsewhere.
 //! - The rails of the plate are grounded when they can move, else a drag could take them along. Those of the door are not: they
 //!   could not swing with it.
-//! - What moved is measured afterwards. A run that moved the device elsewhere than worked out, or moved anything of the cabinet, fails, and
+//! - Everything is measured before and after. A run that moved the device elsewhere than worked out, or moved anything of the cabinet, fails, and
 //!   SolidCraft takes back all of it.
 //! - The tag of the device goes with it. The tags of others that moved with it are put right by the next click in the list.
-//! - It is no long job, for which SolidCraft shows no preview, so it may make 256 commands: it reads the design once, and measures it
-//!   once more. A preview remembers nothing and says nothing.
+//! - It is no long job, for which SolidCraft shows no preview, so it may make 256 commands: what the components say is asked for by assembly, however many
+//!   devices there are.
+//! - A preview remembers nothing and says nothing, and it is quick: it measures the device, the rails and what they are on alone, and nothing
+//!   afterwards. So it does not see what else moved or what the device overlaps; the run does.
 //!
 //! Excludes: sliding, which is SolidCraft's own, and butting devices to each other.
 
 use serde_json::{Value, json};
 
 use crate::block::Block;
-use crate::design::{self, Design, Placed, World};
+use crate::design::{self, Built, Design, Place, Placed, World};
 use crate::facing::Side;
 use crate::links::{self, Links, Subject};
 use crate::rails::Rail;
@@ -47,8 +50,7 @@ const EXACT_MM: f64 = 0.01;
 /// The least move that is told, and the least overlap: what ECADCraft calls one.
 const TOLD_MM: f64 = 0.05;
 const OVERLAP_MM: f64 = 1.0;
-/// Most components asked what they are, of the 256 commands a run has: it makes some thirty more.
-const MOST_ASKED: usize = 200;
+
 /// The fields of the form that take a face of the device.
 const FACES: [&str; 3] = ["seat", "top", "bottom"];
 /// What is in the name of each joint made here.
@@ -117,11 +119,15 @@ impl Track {
 struct Pick {
     body: String,
     face: Option<u64>,
+    /// Where it was clicked.
+    point: Option<[f64; 3]>,
 }
 
 /// What is picked in the field `field`.
 fn picks(params: &Value, field: &str) -> Vec<Pick> {
-    let of = |v: &Value| Some(Pick { body: v["body"].as_str().or(v["name"].as_str())?.to_string(), face: v["index"].as_u64() });
+    let point = |v: &Value| Some([v[0].as_f64()?, v[1].as_f64()?, v[2].as_f64()?]);
+    let of =
+        |v: &Value| Some(Pick { body: v["body"].as_str().or(v["name"].as_str())?.to_string(), face: v["index"].as_u64(), point: point(&v["point"]) });
     params[field].as_array().into_iter().flatten().filter_map(of).collect()
 }
 
@@ -168,9 +174,29 @@ fn device_at<'a>(l: &Links, design: &'a Design, at: usize, c: &design::Built) ->
     }
 }
 
-/// What the row clicked last is, if there is one and it is still there.
-fn clicked<'a>(host: &mut dyn Host, l: &'a Links) -> Result<Option<Subject<'a>>, Error> {
-    Ok(pick::kept(host)?.pick.and_then(|p| links::named_by(l, &p.row).ok()))
+/// The bodies a preview measures: those of the rails, and of the plate and the door they are counted from where one has rails; and those of the device
+/// that `seat` or else the row clicked last says.
+fn needed(l: &Links, built: &[Built], places: &[Place], seat: Option<&Pick>, row: Option<&str>) -> Vec<String> {
+    let role = |p: &Place| p.owner.and_then(|i| built.get(i)).map(|c| c.role);
+    let picked = seat.and_then(|p| places.iter().find(|q| q.full == p.body));
+    let is_device = picked.is_some_and(|p| matches!(role(p), None | Some(Role::Device)));
+    let clicked = row.filter(|_| !is_device).and_then(|r| links::named_by(l, r).ok());
+    let has_rails = |side: Side| built.iter().any(|c| c.role == Role::Rails && c.location.side == side);
+    let (on_plate, on_door) = (has_rails(Side::Plate), has_rails(Side::Door));
+    let is_needed = |p: &&Place| {
+        let of = p.owner.and_then(|i| built.get(i));
+        let is_clicked =
+            matches!((&clicked, of), (Some(Subject::Wanted(w)), Some(c)) if c.role == Role::Device && c.device.as_deref() == Some(&w.id));
+        let is_picked = picked.is_some_and(|q| q.full == p.full || q.owner == p.owner && q.top == p.top && (q.owner.is_some() || q.top.is_some()));
+        let is_of_rails = match role(p) {
+            Some(Role::Rails) => true,
+            Some(Role::Plate) => on_plate,
+            Some(Role::Door) => on_door,
+            _ => false,
+        };
+        is_clicked || is_picked || is_of_rails
+    };
+    places.iter().filter(is_needed).map(|p| p.full.clone()).collect()
 }
 
 /// The device of the row clicked last.
@@ -385,18 +411,20 @@ fn once_more(params: &Value, d: &Device, how: &Seat, moved: [f64; 3]) -> Value {
 /// than the rail; whatever a command refuses.
 pub(crate) fn put_on_rail(host: &mut dyn Host, params: &Value) -> Result<Value, Error> {
     let is_preview = host.run("plugin.preview", &json!({}))?["preview"] == true;
-    let (l, design) = links::links_within(host, MOST_ASKED)?;
+    let (seat, rail) = (picks(params, "seat"), picks(params, "rail"));
+    let row = pick::kept(host)?.pick.map(|p| p.row);
+    let choose = |l: &Links, built: &[Built], places: &[Place]| needed(l, built, places, seat.first(), row.as_deref());
+    let (l, design) = links::links_within(host, if is_preview { Some(&choose) } else { None })?;
     let Some(design) = design.filter(|_| !l.rails.is_empty()) else {
         return Err(Error::Unsupported(
             "no rail is assigned: select the component that holds the rails, click Rails in the list and press Assign/Unassign".into(),
         ));
     };
-    let (seat, rail) = (picks(params, "seat"), picks(params, "rail"));
     let (mut seat, mut rail) = (seat.first(), rail.first());
     if rail.is_none() && seat.is_some_and(|p| rail_with(&l, &p.body).is_some()) {
         (seat, rail) = (None, seat);
     }
-    let row = clicked(host, &l)?;
+    let row = row.and_then(|r| links::named_by(&l, &r).ok());
     let d = match seat {
         Some(p) => device_with(host, &l, &design, &p.body)?,
         None => device_clicked(&l, &design, row.as_ref())?,
@@ -432,7 +460,8 @@ pub(crate) fn put_on_rail(host: &mut dyn Host, params: &Value) -> Result<Value, 
     }
     let limits = [size / 2.0, length - size / 2.0];
     let now = d.block.centre()[track.along] - from;
-    let value = now.clamp(limits[0], limits[1]);
+    let asked = rail.and_then(|p| p.point).map_or(now, |p| p[track.along] - from);
+    let value = asked.clamp(limits[0], limits[1]);
     let [up, back] = track.off(&face, level, &how);
     if let Some(r) = stands.filter(|r| r.run.horizontal == to.run.horizontal && r.run.side == to.run.side) {
         // An offset the person gave is no sign of a wrong face.
@@ -482,14 +511,19 @@ pub(crate) fn put_on_rail(host: &mut dyn Host, params: &Value) -> Result<Value, 
     check("joint.create", &made)?;
 
     let moved = track.point(value - now, back, up);
+    if is_preview {
+        // SolidCraft shows what the joint did, so nothing is measured for it.
+        let by = |at: [f64; 3]| [0, 1, 2].map(|k| at[k] + moved[k]);
+        if let Some(id) = &d.id {
+            tags::follow(host, id, &Block { name: d.name.clone(), min: by(d.block.min), max: by(d.block.max) })?;
+        }
+        return Ok(json!({"device": d.name, "rail": to.name, "changed": true}));
+    }
     let world = design::measure(host, None)?;
     let along_with = check_moved(&design, &d, &world, moved)?;
     let stood = Block::around(&d.name, d.bodies.iter().filter_map(|b| world.get(&b.counted.name)).map(|m| &m.block));
     if let (Some(id), Some(block)) = (&d.id, &stood) {
         tags::follow(host, id, block)?;
-    }
-    if is_preview {
-        return Ok(json!({"device": d.name, "rail": to.name, "changed": true}));
     }
     if let Some(p) = &d.part_number {
         seats::remember(host, p, &how)?;

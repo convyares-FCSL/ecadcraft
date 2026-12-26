@@ -12,7 +12,7 @@
 //! - A part says itself what it is: `ecad.role`, the cabinet in `ecad.enclosure`, a device's id in `ecad.device`. Nothing else keeps a
 //!   link, so an undo, a copy and a deleted part are right at the next reading, whoever did it.
 //! - [`read`] takes one list of the components and asks each for its properties: SolidCraft has no one command for all of them
-//!   that a run which only reads may use.
+//!   that a run which only reads may use. [`links_within`] is for one that edits and may make few commands.
 //! - **assign** takes what is selected in 3D: a face, an edge or a body stands for its component, or for the
 //!   device's part, the rails or the trunking it lies in, or for the linked design it came from. A body that lies loose in the design, or beside
 //!   the parts of the panel in the component that holds them, stands for nothing: a component is to be made of it first. Every other part that was
@@ -35,7 +35,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::{Value, json};
 
-use crate::design::{Design, Said, placement_of, rotation_text};
+use crate::design::{Built, Design, Place, Said, placement_of, rotation_text};
 use crate::entries::MAX_COMMANDS;
 use crate::facing::{self, NOT_TURNED, Rotation, Side};
 use crate::list::{self, Drawn, Mark, PART_ROW, RAIL_ROW, Row};
@@ -48,6 +48,8 @@ use crate::sheet::Sheets;
 use crate::waiting;
 use crate::{Error, Host, design, kept};
 
+/// Most commands by which [`said_at_once`] asks what the components are, of the 256 an entry has that is no long job: it makes some thirty more.
+const MOST_ASKED: usize = 200;
 /// Most components one run looks at.
 const MAX_COMPONENTS: usize = MAX_COMMANDS - 100;
 /// Most placements of one component looked at, and how deep they may nest.
@@ -153,44 +155,70 @@ fn read(host: &mut dyn Host, document: &Value, panel: &Value) -> Result<Links, E
     Ok(read_all(host, document, panel, None)?.0)
 }
 
-/// What the components in `parts` say, each asked for with one command. With `most`, no more than that many are asked: of a design that has more,
-/// those inside a device are left out.
-fn said_by(host: &mut dyn Host, parts: &BTreeMap<i64, Part>, most: Option<usize>) -> Result<Said, Error> {
+/// What a read for an entry that is no long job asks for besides: which bodies of the design to measure, all with none.
+type Within<'a> = Option<&'a dyn Fn(&Links, &[Built], &[Place]) -> Vec<String>>;
+
+/// What the components in `parts` say, each asked for with one command.
+fn said_by(host: &mut dyn Host, parts: &BTreeMap<i64, Part>) -> Result<Said, Error> {
     let mut said = Said::new();
-    let mut ask = |host: &mut dyn Host, id: i64| {
-        let meta = host.run("component.metadata", &json!({"component": id}))?;
-        let is_device = Role::of(meta["properties"]["ecad.role"].as_str()) == Some(Role::Device);
-        said.insert(id, meta);
-        Ok::<bool, Error>(is_device)
-    };
-    let Some(most) = most.filter(|most| parts.len() > *most) else {
-        for id in parts.keys().filter(|id| **id != 0) {
-            ask(host, *id)?;
+    for id in parts.keys().filter(|id| **id != 0) {
+        said.insert(*id, host.run("component.metadata", &json!({"component": id}))?);
+    }
+    Ok(said)
+}
+
+/// What the components in `parts` say, but for those inside a device: all that are placed in one component come with one command, SolidCraft's bill
+/// of materials of it. One that has no row there, as it counts in no bill, is asked by itself.
+///
+/// # Errors
+/// `unsupported` when that takes more than [`MOST_ASKED`] commands.
+fn said_at_once(host: &mut dyn Host, parts: &BTreeMap<i64, Part>) -> Result<Said, Error> {
+    let mut inside: BTreeMap<i64, BTreeSet<i64>> = BTreeMap::new();
+    for p in parts.values() {
+        for (_, parent) in &p.occurrences {
+            inside.entry(*parent).or_default().insert(p.id);
         }
-        return Ok(said);
+    }
+    let mut said = Said::new();
+    let (mut asked, mut seen, mut todo) = (0, BTreeSet::from([0]), vec![0]);
+    let mut ask = |host: &mut dyn Host, command: &str, args: Value| {
+        asked += 1;
+        if asked > MOST_ASKED {
+            return Err(Error::Unsupported(format!(
+                "this design has more than {MOST_ASKED} assemblies beside its devices, too many for a form that shows a preview: simplify the models in it, \
+                 or assign more of its devices"
+            )));
+        }
+        host.run(command, &args)
     };
-    let (mut asked, mut todo) = (BTreeSet::from([0]), vec![0]);
     while let Some(above) = todo.pop() {
-        for id in parts.values().filter(|p| p.occurrences.iter().any(|(_, parent)| *parent == above)).map(|p| p.id) {
-            if !asked.insert(id) {
+        let Some(within) = inside.get(&above) else { continue };
+        let bill = ask(host, "assembly.bom", json!({"component": above, "levels": "top", "group_by": ["definition"]}))?;
+        for row in list(&bill["rows"]) {
+            if let [id] = list(&row["components"])
+                && let Some(id) = id.as_i64().filter(|id| within.contains(id))
+            {
+                said.insert(id, json!({"part_number": row["part_number"], "properties": row["properties"]}));
+            }
+        }
+        for id in within {
+            if !seen.insert(*id) {
                 continue;
             }
-            if asked.len() > most {
-                return Err(Error::Unsupported(format!(
-                    "this design has more than {most} components beside those inside its devices, too many for a form that shows a preview: \
-                     simplify the models in it, or assign more of its devices"
-                )));
+            if !said.contains_key(id) {
+                said.insert(*id, ask(host, "component.metadata", json!({"component": id}))?);
             }
-            if !ask(host, id)? {
-                todo.push(id);
+            let role = said.get(id).and_then(|m| m["properties"]["ecad.role"].as_str());
+            if Role::of(role) != Some(Role::Device) {
+                todo.push(*id);
             }
         }
     }
     Ok(said)
 }
 
-/// As [`read`], and the design when it has rails or trunking. `most` is as in [`said_by`].
-fn read_all(host: &mut dyn Host, document: &Value, panel: &Value, most: Option<usize>) -> Result<(Links, Option<Design>), Error> {
+/// As [`read`], and the design when it has rails or trunking. With `within` it is for an entry that is no long job.
+fn read_all(host: &mut dyn Host, document: &Value, panel: &Value, within: Option<Within>) -> Result<(Links, Option<Design>), Error> {
     let listed = host.run("component.list", &json!({"compact": true}))?;
     let mut parts: BTreeMap<i64, Part> = BTreeMap::new();
     let mut turns = BTreeMap::new();
@@ -224,7 +252,7 @@ fn read_all(host: &mut dyn Host, document: &Value, panel: &Value, most: Option<u
             parts.len()
         )));
     }
-    let said = said_by(host, &parts, most)?;
+    let said = if within.is_some() { said_at_once(host, &parts)? } else { said_by(host, &parts)? };
     for (p, meta) in parts.iter_mut().filter_map(|(id, p)| Some((p, said.get(id)?))) {
         let of = |key: &str| text(&meta["properties"][key]);
         p.role = Role::of(of("ecad.role").as_deref());
@@ -256,17 +284,21 @@ fn read_all(host: &mut dyn Host, document: &Value, panel: &Value, most: Option<u
     let wanted = Role::CABINET.into_iter().map(Wanted::cabinet).chain(devices).collect();
     let enclosure = text(&panel["enclosure"]).unwrap_or_default();
     let locations = Locations::of(document);
-    let (mut rails, mut pieces, mut design) = (Vec::new(), [0; 2], None);
+    let too_many_lines = kept::too_many_lines(document);
+    let mut l = Links { enclosure, locations, wanted, parts, turns, too_many_lines, rails: Vec::new(), pieces: [0; 2] };
     // Nothing else of the list is measured.
-    if parts.values().any(|p| p.role.is_some_and(Role::is_runs)) {
-        let whole = design::read_with(host, &enclosure, &locations, Some(&said))?;
-        let runs = rails::runs_in(&enclosure, &whole.built);
-        let of_rails = runs.iter().filter(|r| r.is_rail).count();
-        pieces = [of_rails, runs.len() - of_rails];
-        rails = rails::rails(runs, &Sheets::of(&whole.built));
-        design = Some(whole);
+    if !l.parts.values().any(|p| p.role.is_some_and(Role::is_runs)) {
+        return Ok((l, None));
     }
-    Ok((Links { enclosure, locations, wanted, parts, turns, too_many_lines: kept::too_many_lines(document), rails, pieces }, design))
+    let design = match within.flatten() {
+        Some(choose) => design::read_with(host, &l.enclosure, &l.locations, Some(&said), Some(&|built, places| choose(&l, built, places)))?,
+        None => design::read_with(host, &l.enclosure, &l.locations, Some(&said), None)?,
+    };
+    let runs = rails::runs_in(&l.enclosure, &design.built);
+    let of_rails = runs.iter().filter(|r| r.is_rail).count();
+    l.pieces = [of_rails, runs.len() - of_rails];
+    l.rails = rails::rails(runs, &Sheets::of(&design.built));
+    Ok((l, Some(design)))
 }
 
 /// The panel this design holds, with its devices and the parts they are now.
@@ -278,14 +310,15 @@ pub(crate) fn links(host: &mut dyn Host) -> Result<Links, Error> {
     read(host, &document, &record::panel(&document)?)
 }
 
-/// As [`links`], and the design read for them when it has rails or trunking, for an entry that is no long job: what the components say is asked for once, and of
-/// at most `most` of them.
+/// As [`links`], and the design read for them when it has rails or trunking, for an entry that is no long job: with few commands however many devices there
+/// are, and with only the bodies measured that `choose` names, when it is given. Its rails and their names are right when it names those of the
+/// rails, and of the plate and the door where one has rails.
 ///
 /// # Errors
-/// As [`links`]; `unsupported` for a design with more components beside those inside its devices.
-pub(crate) fn links_within(host: &mut dyn Host, most: usize) -> Result<(Links, Option<Design>), Error> {
+/// As [`links`]; `unsupported` for a design with too many assemblies beside its devices.
+pub(crate) fn links_within(host: &mut dyn Host, choose: Within) -> Result<(Links, Option<Design>), Error> {
     let document = record::document(host)?;
-    read_all(host, &document, &record::panel(&document)?, Some(most))
+    read_all(host, &document, &record::panel(&document)?, Some(choose))
 }
 
 /// `names`, at most `most` of them.

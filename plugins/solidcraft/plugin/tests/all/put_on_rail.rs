@@ -52,8 +52,14 @@ fn face(h: &Stand, of: &str, index: u64) -> Value {
     json!({"type": "face", "body": h.components[h.at(of)].bodies[0], "index": index, "point": [0.0, 0.0, 0.0]})
 }
 
+/// A rail, not said where on it.
 fn rail(name: &str) -> Value {
-    json!([{"type": "face", "body": name, "index": 1, "point": [0.0, 0.0, 0.0]}])
+    json!([{"type": "face", "body": name, "index": 1}])
+}
+
+/// The front of a rail, clicked at `x`, `z`.
+fn rail_at(name: &str, x: f64, z: f64) -> Value {
+    json!([{"type": "face", "body": name, "index": 2, "point": [x, -7.5, z]}])
 }
 
 fn put(h: &mut Stand, params: Value) -> Result<Value, Error> {
@@ -108,6 +114,44 @@ fn a_device_is_seated_by_its_back_where_it_is_along_the_rail_and_slides_between_
         (&json!("slider"), &json!("-K1 on Rail 1"), &json!([80.0]), &json!([[20.0, 420.0]]))
     );
     assert_eq!(h.status(), "-K1 on Rail 1");
+}
+
+/// The rails go from 20 to 460, and the device is 40 wide.
+#[test]
+fn the_middle_of_the_device_goes_to_where_the_rail_was_clicked() {
+    let mut h = two_rails();
+    let seat = json!([face(&h, "-K1", BACK)]);
+    let r = put!(h, json!({"seat": seat, "rail": rail_at("one", 250.0, 310.0)})).unwrap();
+    assert_eq!((place(&h, "-K1"), &made(&h)["values"]), ([250.0, -7.5, 300.0], &json!([230.0])));
+    assert!(words(&r).starts_with("-K1 on Rail 1: 150 to the right, 2 back, 1 down."), "{r}");
+    // It is on that rail now, and goes to the other end, whole, and with none picked stays where it is.
+    put!(h, json!({"seat": seat, "rail": rail_at("one", 455.0, 300.0)})).unwrap();
+    assert_eq!(place(&h, "-K1"), [440.0, -7.5, 300.0]);
+    put!(h, json!({"seat": seat, "rail": rail_at("two", 21.0, 100.0)})).unwrap();
+    assert_eq!(place(&h, "-K1"), [40.0, -7.5, 100.0]);
+    put!(h, json!({"seat": seat, "height": 1.0})).unwrap();
+    assert_eq!(place(&h, "-K1"), [40.0, -7.5, 101.0]);
+    // SolidCraft put the rail that was selected into the first field.
+    execute(&mut h, "goto", &json!({"device": "-K1"}).to_string()).unwrap();
+    put!(h, json!({"seat": rail_at("one", 180.0, 300.0)})).unwrap();
+    assert_eq!(place(&h, "-K1")[0], 180.0);
+    // Keep open: the click stays, so it goes to the same place again.
+    put!(h, json!({"seat": seat, "rail": rail_at("one", 300.0, 300.0), "keep_open": true})).unwrap();
+    let again = h.filled.clone();
+    assert_eq!(again["rail"], rail_at("one", 300.0, 300.0));
+    h.shift("-K1", [-50.0, 0.0, 0.0]);
+    put!(h, again).unwrap();
+    assert_eq!(place(&h, "-K1")[0], 300.0);
+}
+
+/// Where it was clicked it may overlap another, which is named: nothing is moved out of the way.
+#[test]
+fn clicked_on_a_neighbour_it_goes_there_and_names_it() {
+    let mut h = two_rails();
+    second(&mut h, "K", 300.0, 300.0, -7.5);
+    let r = put!(h, json!({"seat": [face(&h, "-K1", BACK)], "rail": rail_at("one", 290.0, 300.0)})).unwrap();
+    assert_eq!((place(&h, "-K1")[0], place(&h, "K")[0]), (290.0, 300.0));
+    assert!(words(&r).contains("It overlaps K by 30 mm"), "{r}");
 }
 
 /// The rail is 35 high, from 282.5 to 317.5. One of the two faces is enough, and with both the slot's middle is level with the rail.
@@ -208,9 +252,72 @@ fn with_keep_open_the_form_opens_again_and_the_tag_goes_along_each_time() {
     assert_eq!(h.opened.len(), 2, "not without the tick");
 }
 
-/// SolidCraft gives a form with a preview 256 commands. The components inside a device are not asked in a design that has many.
+/// What SolidCraft takes seconds for is to measure the makers' models, so a preview measures the device, the rails and what these are on, once.
 #[test]
-fn it_makes_no_more_commands_than_a_form_may_however_many_parts_the_devices_have() {
+fn a_preview_measures_only_what_it_needs_and_shows_the_same_as_the_run() {
+    let mut h = two_rails();
+    execute(&mut h, "panels", &json!({"tags": true}).to_string()).unwrap();
+    execute(&mut h, "goto", &json!({"device": "-K1"}).to_string()).unwrap();
+    put!(h, json!({"seat": [face(&h, "-K1", BACK)]})).unwrap();
+    second(&mut h, "K", 300.0, 301.0, -9.5);
+    h.insert_at_top("big model", ([900.0; 3], [990.0; 3]));
+    let body = |h: &Stand, name: &str| h.components[h.at(name)].bodies[0].clone();
+    let cabinet = [body(&h, "Mounting plate"), "one".into(), "two".into()];
+    // By its face, by the row clicked, and one that is assigned to nothing.
+    let k1 = |h: &Stand| json!([face(h, "-K1", FRONT)]);
+    let cases = [
+        ("-K1", json!({"seat": k1(&h), "rail": rail_at("one", 250.0, 300.0), "height": 2.0})),
+        ("-K1", json!({"rail": rail_at("two", 250.0, 100.0)})),
+        ("-K1", json!({"seat": rail_at("two", 150.0, 100.0)})),
+        ("K", json!({"seat": [face(&h, "K", BACK)], "depth": 2.0})),
+    ];
+    for (name, params) in cases {
+        let mut shown = h.clone();
+        (shown.is_preview, shown.calls) = (true, Vec::new());
+        put(&mut shown, params.clone()).unwrap();
+        let measured: Vec<&Value> = shown.calls.iter().filter(|(c, a)| c == "inspect.measure" && a["names_only"] != true).map(|(_, a)| a).collect();
+        let mut of: Vec<String> = measured[0]["bodies"].as_array().unwrap().iter().map(|b| b.as_str().unwrap().to_string()).collect();
+        let mut wanted: Vec<String> = cabinet.iter().cloned().chain([body(&h, name)]).collect();
+        of.sort();
+        wanted.sort();
+        assert_eq!((measured.len(), of), (1, wanted), "{params}");
+        let named: Vec<&Value> = shown.calls.iter().filter(|(c, a)| c == "inspect.measure" && a["names_only"] == true).map(|(_, a)| a).collect();
+        assert!(named.len() == 1 && named[0]["within"].is_object(), "{named:?}");
+        assert!(!shown.calls.iter().any(|(c, _)| c == "component.metadata") || name == "K", "{params}");
+        assert!(shown.calls.len() <= 20, "{:?}", shown.calls.iter().map(|(c, _)| c).collect::<Vec<_>>());
+        let mut run = h.clone();
+        put(&mut run, params.clone()).unwrap();
+        assert_eq!((place(&shown, name), tag(&shown)), (place(&run, name), tag(&run)), "{params}");
+    }
+    // A rail of the door is counted from the door, and nothing of the plate is.
+    let corners = on_door(&cabinet_of_door(), 60.0, 600.0);
+    let mut h = cabinet_of_door();
+    h.stand_at("-K1", 150.0, 601.0, corners.1[1] + 62.0);
+    h.is_preview = true;
+    put!(h, json!({"seat": [face(&h, "-K1", FRONT)]})).unwrap();
+    let of = &h.calls.iter().find(|(c, a)| c == "inspect.measure" && a["bodies"].is_array()).unwrap().1["bodies"];
+    let has = |name: &str| of.as_array().unwrap().contains(&json!(body(&h, name)));
+    assert_eq!((has("Door"), has("Mounting plate"), has("-K1")), (true, false, true), "{of}");
+}
+
+/// One rail, on the door.
+fn cabinet_of_door() -> Stand {
+    let corners = on_door(&cabinet(&[]), 60.0, 600.0);
+    cabinet(&[(DOOR, "door rail", corners)])
+}
+
+/// SolidCraft can work out no box of some bodies, and then it lists none of those within a box.
+#[test]
+fn a_preview_works_with_a_body_that_has_no_box() {
+    let mut h = two_rails();
+    (h.no_boxes, h.is_preview) = (true, true);
+    put!(h, json!({"seat": [face(&h, "-K1", BACK)], "rail": rail_at("one", 250.0, 300.0)})).unwrap();
+    assert_eq!(place(&h, "-K1"), [250.0, -7.5, 300.0]);
+}
+
+/// SolidCraft gives a form with a preview 256 commands. All that is placed in one component is asked with one, and nothing inside a device.
+#[test]
+fn it_makes_no_more_commands_than_a_form_may_however_many_devices_there_are() {
     let mut h = two_rails();
     execute(&mut h, "panels", &json!({"tags": true}).to_string()).unwrap();
     let count = |h: &mut Stand| {
@@ -223,19 +330,22 @@ fn it_makes_no_more_commands_than_a_form_may_however_many_parts_the_devices_have
     // The first run grounds the rails besides.
     count(&mut h);
     let few = count(&mut h);
-    for n in 0..60 {
+    let device = h.components[h.at("-K1")].clone();
+    for n in 0..600 {
         h.add(0, &format!("part {n}"));
+        h.components.last_mut().unwrap().properties = json!({"ecad.role": "device", "ecad.device": format!("other {n}")});
+        h.add(device.id, &format!("screw {n}"));
     }
-    assert_eq!(count(&mut h), few + 60);
-    let device = h.components[h.at("-K1")].id;
-    for n in 0..400 {
-        h.add(device, &format!("screw {n}"));
+    assert_eq!(count(&mut h), few);
+    // One that counts in no bill of materials is asked by itself.
+    h.no_bill.insert(device.id);
+    assert_eq!(count(&mut h), few + 1);
+    // Assemblies that are no device are looked into, as a device can be in one.
+    for n in 0..200 {
+        let id = h.add(0, &format!("frame {n}"));
+        h.add(id, &format!("bar {n}"));
     }
-    assert!(count(&mut h) <= 256);
-    for n in 60..200 {
-        h.add(0, &format!("part {n}"));
-    }
-    assert!(refused!(h, json!({"seat": [face(&h, "-K1", BACK)]})).contains("more than 200 components"));
+    assert!(refused!(h, json!({"seat": [face(&h, "-K1", BACK)]})).contains("more than 200 assemblies beside its devices"));
 }
 
 /// The rails are held once, and the person is told how to free them.
@@ -412,6 +522,11 @@ fn a_device_goes_on_an_upright_rail() {
     h.faces.push((body, [35.0, 55.0, 40.0], [-1.0, 0.0, 0.0]));
     put!(h, json!({"seat": [face(&h, "-K1", BACK)], "top": [face(&h, "-K1", 6)]})).unwrap();
     assert_eq!(place(&h, "-K1"), [102.5, -7.5, 300.0]);
+    // Clicked, it goes there upwards, and at its end no further than it is whole on the rail.
+    for (z, stands) in [(450.0, 450.0), (55.0, 90.0)] {
+        put!(h, json!({"seat": [face(&h, "-K1", BACK)], "rail": rail_at("up", 90.0, z)})).unwrap();
+        assert_eq!(place(&h, "-K1"), [100.0, -7.5, stands]);
+    }
     assert!(refused!(h, json!({"seat": [face(&h, "-K1", BACK)], "bottom": [face(&h, "-K1", 6)]})).contains("looks to the right"));
 }
 

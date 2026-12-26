@@ -30,6 +30,10 @@ const MAX_PLACEMENTS: usize = 100_000;
 const MAX_DEPTH: usize = 64;
 /// Bodies measured by one command: its reply for all of a large design would pass SolidCraft's limit.
 const MEASURED_AT_ONCE: usize = 500;
+/// Bodies named by one command.
+const NAMED_AT_ONCE: usize = 5_000;
+/// Farther from the origin than any body, and less than the 1e9 from which on SolidCraft takes no number.
+const EVERYWHERE_MM: f64 = 1e8;
 
 /// One body as it stands in the world.
 #[derive(Debug, Clone)]
@@ -57,6 +61,21 @@ pub(crate) struct Placed {
     /// Without one, the outermost component it lies in that holds nothing of the panel: its placement, its id and its name.
     pub(crate) top: Option<(Vec<Value>, i64, String)>,
 }
+
+/// Where one body of the design belongs, before anything is measured.
+#[derive(Debug, Clone)]
+pub(crate) struct Place {
+    /// Its name in its component, and its name among all bodies of the design.
+    name: String,
+    pub(crate) full: String,
+    path: Vec<Value>,
+    /// As in [`Placed`].
+    pub(crate) owner: Option<usize>,
+    pub(crate) top: Option<(Vec<Value>, i64, String)>,
+}
+
+/// Which bodies are to be measured, by their names in the design, from the components of the panel, without their bodies, and every body's place.
+pub(crate) type Choose<'a> = &'a dyn Fn(&[Built], &[Place]) -> Vec<String>;
 
 /// One placed component of the panel.
 #[derive(Debug, Clone)]
@@ -131,7 +150,7 @@ pub(crate) struct Design {
     /// The names of the parts that belong to nothing ECAD knows and have a body: each the outermost component that holds nothing of the
     /// panel, or the body when it is in none.
     pub(crate) loose: Vec<String>,
-    /// Every body there is, in the design's order.
+    /// Every body there is, or that was chosen to be measured, in the design's order.
     pub(crate) bodies: Vec<Placed>,
     /// The occurrences that are grounded.
     pub(crate) grounded: BTreeSet<i64>,
@@ -198,12 +217,44 @@ pub(crate) struct Measured {
 /// Every body measured, by its name in the design.
 pub(crate) type World = BTreeMap<String, Measured>;
 
-/// Measure `bodies`, or with none given every body of the design.
+/// The name of every body of the design. No volume is worked out for it, but the boxes are: SolidCraft keeps them, and the first joint made needs that of
+/// every body and would work them out one after the other, which takes it four times as long.
+fn names(host: &mut dyn Host) -> Result<BTreeSet<String>, Error> {
+    let [min, max] = [[-EVERYWHERE_MM; 3], [EVERYWHERE_MM; 3]];
+    match named(host, &json!({"names_only": true, "within": {"min": min, "max": max}})) {
+        // It refuses to when one body has no box.
+        Err(Error::Command { .. }) => named(host, &json!({"names_only": true})),
+        all => all,
+    }
+}
+
+/// The names that `inspect.measure` lists for `args`.
+fn named(host: &mut dyn Host, args: &Value) -> Result<BTreeSet<String>, Error> {
+    let mut all = BTreeSet::new();
+    let mut offset = 0;
+    loop {
+        let mut page = args.clone();
+        (page["limit"], page["offset"]) = (json!(NAMED_AT_ONCE), json!(offset));
+        let listed = host.run("inspect.measure", &page)?;
+        offset += NAMED_AT_ONCE;
+        all.extend(listed["bodies"].as_array().into_iter().flatten().filter_map(|b| b["name"].as_str()).map(str::to_string));
+        if listed["truncated"] != true {
+            return Ok(all);
+        }
+    }
+}
+
+/// Measure `bodies`, or with none given every body of the design. SolidCraft works out the volume of each, which for a design of makers' models
+/// takes seconds the first time.
 ///
 /// # Errors
 /// Whatever the command refuses.
 pub(crate) fn measure(host: &mut dyn Host, bodies: Option<&[String]>) -> Result<World, Error> {
     let mut world = World::new();
+    // SolidCraft takes an empty list for all.
+    if bodies.is_some_and(<[String]>::is_empty) {
+        return Ok(world);
+    }
     let mut offset = 0;
     loop {
         let mut args = json!({"limit": MEASURED_AT_ONCE, "offset": offset});
@@ -244,17 +295,20 @@ fn box_of(name: &str, v: &Value) -> Option<Block> {
 /// `unsupported` for a design with more components than one run may ask about, or placed too often or too deep;
 /// `cancelled`; whatever a command refuses.
 pub(crate) fn read(host: &mut dyn Host, enclosure: &str, locations: &Locations) -> Result<Design, Error> {
-    read_with(host, enclosure, locations, None)
+    read_with(host, enclosure, locations, None, None)
 }
 
 /// What `component.metadata` says of each component, by its id. One that is not in it says nothing.
 pub(crate) type Said = BTreeMap<i64, Value>;
 
-/// As [`read`], with what the components say when that was asked for already: it takes a command for each of them.
+/// As [`read`], with what the components say when that was asked for already, as it takes a command for each of them; and of only the bodies that `choose`
+/// names, when it is given.
 ///
 /// # Errors
 /// As [`read`].
-pub(crate) fn read_with(host: &mut dyn Host, enclosure: &str, locations: &Locations, said: Option<&Said>) -> Result<Design, Error> {
+pub(crate) fn read_with(
+    host: &mut dyn Host, enclosure: &str, locations: &Locations, said: Option<&Said>, choose: Option<Choose>,
+) -> Result<Design, Error> {
     let list = host.run("component.list", &json!({"bodies": true}))?;
     let comps: Vec<(i64, &Value)> = list["components"].as_array().into_iter().flatten().filter_map(|c| Some((c["id"].as_i64()?, c))).collect();
     if comps.len() + 16 > MAX_COMMANDS {
@@ -311,8 +365,13 @@ pub(crate) fn read_with(host: &mut dyn Host, enclosure: &str, locations: &Locati
         }
     }
 
-    let world = measure(host, None)?;
-    let all = Block::around("all", world.values().map(|m| &m.block));
+    let mut world = World::new();
+    let there = if choose.is_some() {
+        names(host)?
+    } else {
+        world = measure(host, None)?;
+        world.keys().cloned().collect()
+    };
 
     // Every component that something of the panel lies in.
     let mut holding: BTreeSet<i64> = BTreeSet::new();
@@ -328,7 +387,7 @@ pub(crate) fn read_with(host: &mut dyn Host, enclosure: &str, locations: &Locati
     let by_id: BTreeMap<i64, &Value> = comps.iter().copied().collect();
     let mut built: Vec<Built> = Vec::new();
     let mut loose: Vec<(Vec<Value>, String)> = Vec::new();
-    let mut bodies: Vec<Placed> = Vec::new();
+    let mut places: Vec<Place> = Vec::new();
     let grounded = placed_in.values().flatten().filter(|(o, ..)| o["grounded"] == true).filter_map(|(o, ..)| o["id"].as_i64()).collect();
     let mut first_placement: BTreeSet<&str> = BTreeSet::new();
     let mut steps = vec![Step { component: 0, path: Vec::new(), names: Vec::new(), within: Vec::new(), owner: None, rotation: NOT_TURNED }];
@@ -360,18 +419,15 @@ pub(crate) fn read_with(host: &mut dyn Host, enclosure: &str, locations: &Locati
         for name in component["bodies"].as_array().into_iter().flatten().filter_map(Value::as_str) {
             let further = format!("{name} ({})", step.names.join("/"));
             // One placement of each body goes by its plain name.
-            let found = world.get(further.as_str()).or_else(|| if first_placement.insert(name) { world.get(name) } else { None });
-            let Some(found) = found else { continue };
-            let mut body = Placed { block: found.block.clone(), counted: found.counted.clone(), path: step.path.clone(), owner, top: None };
-            if let Some(holder) = owner.and_then(|i| built.get_mut(i)) {
-                holder.bodies.push(Body {
-                    name: name.to_string(),
-                    block: Block { name: name.to_string(), ..found.block.clone() },
-                    path: step.path.clone(),
-                    plain: found.plain,
-                    counted: found.counted.clone(),
-                });
+            let full = if there.contains(&further) {
+                further
+            } else if first_placement.insert(name) && there.contains(name) {
+                name.to_string()
             } else {
+                continue;
+            };
+            let mut body = Place { name: name.to_string(), full, path: step.path.clone(), owner, top: None };
+            if owner.is_none() {
                 // Of a model that is no part of the panel, its outermost component is named, once.
                 let top = step.within.iter().position(|id| !holding.contains(id));
                 let id = top.and_then(|i| step.within.get(i));
@@ -382,7 +438,7 @@ pub(crate) fn read_with(host: &mut dyn Host, enclosure: &str, locations: &Locati
                     loose.push((way, named.to_string()));
                 }
             }
-            bodies.push(body);
+            places.push(body);
         }
         // Last in, first out: pushed in reverse to walk them in the design's order.
         for (placed, name, inner) in placed_in.get(&step.component).into_iter().flatten().rev() {
@@ -395,9 +451,26 @@ pub(crate) fn read_with(host: &mut dyn Host, enclosure: &str, locations: &Locati
             steps.push(Step { component: *inner, path, names, within, owner, rotation });
         }
     }
+    if let Some(choose) = choose {
+        world = measure(host, Some(&choose(&built, &places)))?;
+    }
+    let mut bodies: Vec<Placed> = Vec::new();
+    for p in places {
+        let Some(found) = world.get(&p.full) else { continue };
+        if let Some(holder) = p.owner.and_then(|i| built.get_mut(i)) {
+            holder.bodies.push(Body {
+                block: Block { name: p.name.clone(), ..found.block.clone() },
+                name: p.name,
+                path: p.path.clone(),
+                plain: found.plain,
+                counted: found.counted.clone(),
+            });
+        }
+        bodies.push(Placed { block: found.block.clone(), counted: found.counted.clone(), path: p.path, owner: p.owner, top: p.top });
+    }
     Ok(Design {
         built,
-        all,
+        all: Block::around("all", world.values().map(|m| &m.block)),
         active: list["active"].as_i64().unwrap_or(0),
         loose: loose.into_iter().map(|(_, name)| name).collect(),
         bodies,
