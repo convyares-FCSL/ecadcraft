@@ -1,5 +1,6 @@
 pub(crate) mod app;
 pub(crate) mod bar_keys;
+pub(crate) mod daily_copies;
 pub(crate) mod dismiss_on_the_demo;
 pub(crate) mod fit_key;
 pub(crate) mod frame;

@@ -118,6 +118,24 @@ impl ProjectHandle {
         }
     }
 
+    /// Ask for the day's copy of the file, made beside the open project ([`crate::copies`]). Nothing waits for it.
+    ///
+    /// # Errors
+    /// [`ProjectError::Busy`] or [`ProjectError::NotAttached`], as for [`ProjectHandle::read`].
+    pub fn want_daily_copy(&self, s: &mut Session, daily: crate::copies::Daily) -> Result<(), ProjectError> {
+        self.lock(s)?.want_daily_copy(daily);
+        Ok(())
+    }
+
+    /// Wait until the day's copy is made or could not be, at most `timeout` (tests; the app never waits).
+    ///
+    /// # Errors
+    /// [`ProjectError::Busy`] or [`ProjectError::NotAttached`], as for [`ProjectHandle::read`].
+    pub fn settle_daily_copy(&self, s: &mut Session, timeout: std::time::Duration) -> Result<(), ProjectError> {
+        self.lock(s)?.settle_daily_copy(&mut Pages(s), timeout);
+        Ok(())
+    }
+
     /// Wait until the opened file's history is checked, at most `timeout` (tests; the app never waits).
     ///
     /// # Errors

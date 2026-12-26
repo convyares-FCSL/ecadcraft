@@ -443,6 +443,10 @@ pub struct ShellState {
     pub settings_opens: SettingsOpens,
     /// How a list longer than its room is shown (`ui.longlists`, Settings ▸ Appearance), per computer.
     pub long_lists: LongLists,
+    /// How many days' copies of a project are kept (Settings ▸ Projects and copies), per computer.
+    pub copies_kept: u16,
+    /// The folder of the daily copies; empty for ECAD's own.
+    pub copies_folder: String,
     /// The Library shows the symbol builder (its tool strip, and the 380 px right
     /// panel). View state, never stored.
     #[serde(skip)]
@@ -495,6 +499,8 @@ impl Default for ShellState {
             language: crate::languages::Language::Auto,
             settings_opens: SettingsOpens::ProjectInfo,
             long_lists: LongLists::Pages,
+            copies_kept: ecad_engine::copies::DAYS,
+            copies_folder: String::new(),
             builder: false,
             review: false,
             compare: false,

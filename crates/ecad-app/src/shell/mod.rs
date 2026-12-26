@@ -32,6 +32,7 @@ pub(crate) mod clicks;
 pub mod compare;
 pub(crate) mod conflicts;
 pub mod connector;
+pub mod copies;
 pub(crate) mod dialogs;
 pub(crate) mod drawer;
 pub(crate) mod empty;

@@ -3,6 +3,7 @@
 
 use crate::AppError;
 use crate::shell::app::*;
+use crate::shell::copies::Unread;
 use ecad_canvas::view::closing::{Choice, Closing};
 use ecad_engine::history::event_log::EventKind;
 use ecad_engine::{Persistence, Project, ProjectFileError, ProjectHandle, session_seed};
@@ -126,8 +127,16 @@ impl App {
         }
         let path = self.resolve_ecad(path).map_err(ProjectFileError::from)?;
         let settings = crate::shell::host::host().settings.clone();
-        let opened = ProjectHandle::open_file_in(&mut self.cad.session, &path, session_seed(), settings)?;
+        let opened = ProjectHandle::open_file_in(&mut self.cad.session, &path, session_seed(), settings).inspect_err(|e| self.not_read(&path, e))?;
         Ok(self.opened(opened))
+    }
+
+    /// The file at `path` could not be opened: when there is nothing to read in it, its copies are looked for.
+    fn not_read(&mut self, path: &str, e: &ProjectFileError) {
+        use ProjectFileError as E;
+        if matches!(e, E::NotFound(_) | E::NotAProject(_) | E::Damaged(_) | E::Io(_) | E::Other(_)) {
+            self.files.unread = Some(Unread { path: path.into(), why: e.to_string(), shown: false });
+        }
     }
 
     /// Open the project file at `path` on the background pool: the file is read and checked there while the window
@@ -160,9 +169,9 @@ impl App {
         }
         let at = ecad_engine::background::At { project: ecad_model::ProjectId(0), head: self.files.open_serial };
         let Some(done) = self.files.open_job.take(at).pop() else { return };
-        self.files.opening = None;
+        let path = self.files.opening.take().unwrap_or_default();
         let opened = match done {
-            Ok(read) => read.and_then(|o| o.attach(&mut self.cad.session)).map_err(OpenProjectError::from),
+            Ok(read) => read.and_then(|o| o.attach(&mut self.cad.session)).inspect_err(|e| self.not_read(&path, e)).map_err(OpenProjectError::from),
             Err(e) => Err(OpenProjectError::from(ProjectFileError::Other(e.to_string()))),
         };
         match opened {
@@ -188,6 +197,13 @@ impl App {
         for line in summary.lines() {
             self.cad.session.echo(line.to_string());
         }
+        self.files.copy_due = true;
+        let damage = self.project.clone().and_then(|p| {
+            p.read(&mut self.cad.session, |p, _| p.storage.open_report.as_ref().is_some_and(|r| r.damage.is_some()).then(|| p.path.clone()).flatten())
+                .ok()
+                .flatten()
+        });
+        self.files.unread = damage.map(|path| Unread { path: path.into(), why: tr!("shell.copies.part_is_shown").to_string(), shown: true });
         let plain = self.project.clone().is_some_and(|p| p.read(&mut self.cad.session, |p, _| p.storage.open_plain).unwrap_or(false));
         if !plain {
             self.dialogs.notice = Some(summary.clone());

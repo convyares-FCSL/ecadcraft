@@ -575,7 +575,7 @@ The app looks and feels finished to someone who opens it for the first time.
 | SET-11 ✓ | User fields: up to five for each type of object (device, cable, enclosure, loose item, page), named in Settings for the company or the project, and filled in on each object | Built. Wires and locations have none | Owner |
 | SET-6 | Which fields are required, set in Settings, Checks | Commands only | Design |
 | SET-7 | Every built-in look editable as a default: title block rows, cover sizes, strip look, line weights | Partly | Owner |
-| FIL-36 | ECAD keeps a copy of each project, one a day, for the last seven days it was opened, in its own folder on this computer; a file that cannot be read offers them, with their dates, and opens one as a new file | Not built: a file with nothing readable in it depends on a backup or OneDrive. A copy is checked before it takes the place of an older one, and the days kept and the folder are settings | Owner |
+| FIL-36 W | ECAD keeps a copy of each project, one a day, for the last seven days it was opened, in its own folder on this computer; a file that cannot be read offers them, with their dates, and opens one as a new file | Built | Owner |
 
 **Agents**
 

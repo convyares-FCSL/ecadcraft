@@ -944,6 +944,16 @@ impl Writer {
     /// [`StoreError::Refused`] when this file is not empty or a branch's rows have a gap; the
     /// engine failed.
     pub fn copy_all(&mut self, from: &Reader, cut: Option<(BranchId, u64)>) -> Result<u64, StoreError> {
+        Ok(self.copy_until(from, cut, &|| false)?.unwrap_or_default())
+    }
+
+    /// [`Writer::copy_all`], asking `stop` at each row; `None` when it said stop, and this file is then not to be
+    /// committed.
+    ///
+    /// # Errors
+    /// As [`Writer::copy_all`].
+    pub fn copy_until(&mut self, from: &Reader, cut: Option<(BranchId, u64)>, stop: &dyn Fn() -> bool) -> Result<Option<u64>, StoreError> {
+        let mut stopped = false;
         let halt = self.halt.clone();
         guard(&halt, || {
             {
@@ -963,7 +973,11 @@ impl Writer {
             let fixed = |k: &[u8], n: usize| -> Result<Vec<u8>, StoreError> {
                 if k.len() == n { Ok(k.to_vec()) } else { Err(StoreError::Engine(format!("a key of {} bytes where {n} were expected", k.len()))) }
             };
-            from.raw_rows(|table, k, v| {
+            let copied = from.raw_rows(|table, k, v| {
+                if stop() {
+                    stopped = true;
+                    return Err(StoreError::Refused("stopped".into()));
+                }
                 bytes += (k.len() + v.len()) as u64;
                 let e = |e: redb::StorageError| StoreError::Engine(e.to_string());
                 match table {
@@ -1012,12 +1026,15 @@ impl Writer {
                     other => return Err(StoreError::Engine(format!("unknown table {other}"))),
                 }
                 Ok(())
-            })
-            .map_err(|e| match e {
+            });
+            if stopped {
+                return Ok(None);
+            }
+            copied.map_err(|e| match e {
                 StoreError::Engine(m) => StoreError::Refused(m),
                 e => e,
             })?;
-            Ok(bytes)
+            Ok(Some(bytes))
         })
     }
 

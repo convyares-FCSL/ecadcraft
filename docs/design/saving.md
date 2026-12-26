@@ -208,6 +208,9 @@ before its snapshot), on a busy 14-core computer (load 13 to 18):
   it can take minutes, and work that stays out of the file that long is a greater risk than one more write to a file that
   may be damaged already: a write only adds. So the check stops and the write is made. The check starts again, from the
   beginning, once the file has everything and nothing has been changed for 60 s.
+- **The day's copy reads the file too** (`ecad_engine::copies`, [Recovery](../user/recovery.md#daily-copies)), and makes way for a
+  write in the same way. It copies the rows into a file of its own, and from then on it is the copy that is checked, whole, so
+  the project's file is free after the copying.
 - **Whether the file can be written is tried, not guessed.** A damaged page can leave the whole drawing readable and still stop
   every save. So opening writes one: a change, a snapshot and the file's own rows, through the storage engine as
   ever, but what it writes stays in memory and is dropped. Then it goes to each picture, drawing part and snapshot, where the

@@ -126,6 +126,9 @@ A project does not open at all, and the file is kept as it is, when:
 
 ### A damaged file
 
+When nothing in the file can be read, or a part of it is lost, ECAD offers its [daily copies](recovery.md#daily-copies) of the
+project, if it has any.
+
 A file can lose a part, for example to a bad disk sector. ECAD then opens it read-only at the newest state it can prove, and
 says which one that is:
 
@@ -192,7 +195,7 @@ the revisions are in **Release ▸ Revisions** and in History.
   each heading with its count of pages: **Project** (Project info, Standards, [User fields](properties.md#user-fields), Agent access), **Drawing** (Sheet and
   frame, Page types, Text styles, Tags and numbering, References and contacts), **Content** (Wires and cables,
   Terminals and connectors, Parts list, PLC, Panel, power and ratings), **Release** (Revisions, Checks:
-  [required fields](checks.md#required-fields)) and **This computer** (Appearance, Shortcuts). Only the open page's
+  [required fields](checks.md#required-fields)) and **This computer** (Appearance, Projects and copies, Shortcuts). Only the open page's
   group is unfolded; a heading clicked unfolds it, or folds it. By keyboard: Up and Down move between the rows shown,
   Right or Enter unfolds a heading and Right again goes to its first page, Enter opens a page, Left goes back to the
   heading and folds it.
@@ -204,6 +207,8 @@ the revisions are in **Release ▸ Revisions** and in History.
 - **Settings ▸ Shortcuts** lists every key, grouped: name, its key caps, and **Change**, **Add** (a second key) and
   **Reset**; a key that cannot change says **Fixed**. The changes are kept for this computer in `keys.json` in the settings
   folder, which you can edit too.
+- **Settings ▸ Projects and copies** has the number of days a project's [daily copies](recovery.md#daily-copies) are kept
+  and their folder, for this computer.
 - **Settings ▸ Appearance ▸ Lists ▸ Long lists** (`ui.longlists pages|scroll`, kept for this computer): **Pages** (the
   default) shows as many rows as fit with a page bar under them (`‹ 1 2 3 ›`, "Page 2 of 5"); PgUp and PgDn turn a
   page while the pointer is over the list, the arrows still move the selection a row at a time, and a selection or search

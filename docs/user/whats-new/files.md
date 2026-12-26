@@ -10,6 +10,7 @@
 - **There is no Save button.** Your work goes into the file by itself about 2 seconds after your last change, and closing asks nothing. The bottom bar shows how it is kept.
 - After a crash, the next open puts your last changes back by itself.
 - **Back to the start of this session** in History undoes a whole session in one step, which Undo takes back.
+- **ECAD keeps a copy of a project for each of the last seven days you opened it**, and offers them when the file cannot be read. The number of days and the folder are in Settings ▸ Projects and copies.
 - **New project** always makes the project's file; a name that is taken gets a number.
 - A file saved by an older or a newer ECAD in another file version is refused with one sentence that says which. It no longer opens read-only.
 - **A damaged file is found in every project you open.** ECAD checks the drawing as it opens and the file's history just after, and a damaged project becomes read-only, with the file left as it is.

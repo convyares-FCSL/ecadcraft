@@ -12,6 +12,7 @@
 //!   ([`super::history_check`]) a write that falls due waits for the answer, at most [`CHECK_HOLDS`]; the journal has the
 //!   changes. Then the check is stopped, and starts again once the file has everything and nothing was changed for
 //!   [`CHECK_AGAIN`]. What must be in the file at once (a close, Save As, a release, a branch) does not wait.
+//!   The day's copy of the file ([`super::daily_copy`]) reads it too, and makes way in the same way.
 //! - **A fault is said soon.** When the journal beside the file cannot be written the file is tried at once, however
 //!   lately something was changed and whatever is being checked: its drive may be away.
 //! - **Nothing is given up.** A write that fails leaves the changes in the journal and is tried again after
@@ -165,8 +166,9 @@ impl Project {
     /// `None` when nothing waits.
     pub(crate) fn autosave(&mut self, pg: &mut Pages<'_>, now: Instant) -> Option<Duration> {
         self.take_history_check(pg);
+        self.take_daily_copy(pg);
         self.notice_damage(pg);
-        let checking = self.storage.history_check.running().then_some(LOOK_AGAIN);
+        let checking = (self.storage.history_check.running() || self.storage.daily_copy.running()).then_some(LOOK_AGAIN);
         if !self.writes_itself() {
             return checking;
         }
@@ -192,15 +194,19 @@ impl Project {
         if !waits {
             a.first = None;
             a.held = None;
-            if !a.check_again {
+            if !a.check_again && !self.storage.daily_copy.waits() {
                 return checking;
             }
             let quiet = a.changed.unwrap_or(now) + CHECK_AGAIN;
             if now < quiet {
                 return Some(quiet.saturating_duration_since(now));
             }
-            a.check_again = false;
-            self.start_history_check();
+            if std::mem::take(&mut a.check_again) {
+                self.start_history_check();
+            }
+            if self.storage.daily_copy.waits() {
+                self.start_daily_copy();
+            }
             return Some(LOOK_AGAIN);
         }
         if self.storage.file.taken() {
@@ -223,11 +229,11 @@ impl Project {
         Some(LOOK_AGAIN)
     }
 
-    /// Whether a write that is due need not wait for the check of the file's history: there is none under way, or it had
-    /// its time and makes way.
+    /// Whether a write that is due need not wait for the check of the file's history or the day's copy: neither reads the
+    /// file, or it had its time and makes way.
     fn past_check(&mut self, now: Instant) -> bool {
         let a = &mut self.storage.autosave;
-        if self.storage.history_check.running() {
+        if self.storage.history_check.running() || self.storage.daily_copy.reads_file() {
             if !a.at_once && now < *a.held.get_or_insert(now) + CHECK_HOLDS {
                 return false;
             }
@@ -437,12 +443,13 @@ impl Project {
         }
     }
 
-    /// A write that waits for nothing: a check of the file's history lets go of the file, and starts again later.
+    /// A write that waits for nothing: a check of the file's history and the day's copy let go of the file, and start again later.
     pub(super) fn make_way_for_write(&mut self) {
         if self.storage.history_check.running() {
             self.storage.autosave.check_again = true;
             self.storage.history_check.make_way();
         }
+        self.storage.daily_copy.make_way();
     }
 
     /// Write the step just made and the bytes it brought (a picture, a drawing from 3D) now: the journal holds steps and no
