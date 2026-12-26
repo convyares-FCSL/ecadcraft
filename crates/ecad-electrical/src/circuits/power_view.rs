@@ -10,7 +10,7 @@
 //! | Effect | What the tree does |
 //! | --- | --- |
 //! | A wire made, removed, re-ended or given another potential; a route; a connection point made, removed or given another role; a continuation; a jumper bar | Re-walk the sources that walked a net of a touched point, and the sources of the devices owning a touched point |
-//! | A device made or removed; its type, protection kind, operator, PLC node, connector or strip, or whether it has a supply current, changed; its definition switched; one of its symbols drawn, removed, drawing other points or given another definition | Its sources found again and walked, and the sources that walked its points re-walked |
+//! | A device made or removed; its type, protection kind, operator, PLC node, connector or strip, or whether it has a current drawn typed, changed; its definition switched; one of its symbols drawn, removed, drawing other points or given another definition | Its sources found again and walked, and the sources that walked its points re-walked |
 //! | A symbol definition changed; the potentials table's names or kinds; a wire type | The whole tree again |
 //! | A potential's fed by | The potentials attached through again; no re-walk |
 //! | A device's datasheet values, rating or location; an enclosure; a `heattransfer` entry; `power.groups`; a registry key | Nothing: the sums are worked out again from the kept tree |
@@ -212,7 +212,7 @@ struct Shape<'a> {
     mating: Option<bool>,
     strip: Option<&'a ecad_model::objects::devices::TerminalStrip>,
     supply: Option<std::mem::Discriminant<PowerSupply>>,
-    supply_current: bool,
+    current_drawn: bool,
 }
 
 fn shape(d: &Device) -> Shape<'_> {
@@ -227,7 +227,7 @@ fn shape(d: &Device) -> Shape<'_> {
         mating: t.as_connector().map(|x| x.mating),
         strip: if let DeviceType::TerminalStrip(x) = t { Some(x) } else { None },
         supply: if let DeviceType::PowerSupply(p) = t { Some(std::mem::discriminant(p)) } else { None },
-        supply_current: d.datasheet.power.usable().supply_current.is_some(),
+        current_drawn: d.datasheet.power.usable().current_drawn.is_some(),
     }
 }
 

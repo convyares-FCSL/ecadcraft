@@ -555,7 +555,7 @@ pub(crate) fn wire_is_rated(doc: &Document, ctx: &Context, c: WireId) -> bool {
 /// Whether panel wire `c` has rating data: its type's rated current, or a rating, load or protection of its own.
 fn wire_has_rating(doc: &Document, ctx: &Context, c: WireId) -> bool {
     let Some(x) = doc.wires().get(&c) else { return false };
-    if !x.rating.is_empty() || x.load.is_some() || x.protected_by().is_some() {
+    if !x.rating.is_empty() || x.current_drawn.is_some() || x.protected_by().is_some() {
         return true;
     }
     let (wire_type, _) = ctx.draws.wire_type(doc, c);
@@ -571,7 +571,7 @@ pub(super) fn net_rates_wires(doc: &Document, ctx: &Context, net: &ecad_model::c
 /// Whether cable `k` is a rated subject.
 pub(crate) fn cable_is_rated(doc: &Document, ctx: &Context, k: CableId) -> bool {
     let Some(x) = doc.cables().get(&k) else { return false };
-    if !x.rating.is_empty() || x.load.is_some() || x.protected_by().is_some() {
+    if !x.rating.is_empty() || x.current_drawn.is_some() || x.protected_by().is_some() {
         return true;
     }
     let cat = &crate::styles::cable::CATALOGUE;

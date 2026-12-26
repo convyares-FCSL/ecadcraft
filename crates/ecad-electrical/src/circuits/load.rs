@@ -1,11 +1,11 @@
 //! Load current: where a subject's load comes from ([`LoadSource`]).
 //!
-//! [`TypedLoads`] reads a subject's own `load` property; [`PowerLoads`] reads the running current
+//! [`TypedLoads`] reads a subject's own `current_drawn` property; [`PowerLoads`] reads the current drawn
 //! through its net from the load tree ([`NetLoads`]). [`Loads`] composes them so that a typed load
 //! wins.
 //!
 //! # Semantics
-//! The current through a net is, for each source whose walk crossed it, the running current of the
+//! The current through a net is, for each source whose walk crossed it, the current drawn of the
 //! loads and branches past that net: those some way from the source's output leads to through it
 //! ([`super::ways`]), whichever contacts are closed, with that source's diversity groups applied to just those
 //! loads. Of a breaker of several poles, a net carries what is fed through its own poles. A net crossed by walks from two sources takes the larger. A net whose loads give no current
@@ -44,7 +44,7 @@ pub struct Beside {
     pub whole: bool,
 }
 
-/// A running design current (Ib).
+/// A design current (Ib).
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Load {
     pub amps: f64,
@@ -57,11 +57,11 @@ pub struct Load {
 
 /// A source of design currents.
 pub trait LoadSource {
-    /// The running design current of a rated subject, if known.
+    /// The design current of a rated subject, if known.
     fn load(&self, doc: &Document, s: RatedSubject) -> Option<Load>;
 }
 
-/// The subject's own `load` property (A).
+/// The subject's own `current_drawn` property (A).
 #[derive(Debug, Clone, Copy, Default)]
 pub(crate) struct TypedLoads;
 
@@ -80,10 +80,10 @@ impl Beside {
 /// What a net, or a wire of it, carries to the loads past it.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub(super) struct Past {
-    /// The running current (A).
+    /// The current drawn (A).
     pub(super) amps: f64,
     /// That and the largest single start past it, or every start when all start at once.
-    peak: f64,
+    inrush: f64,
     /// Of it, the current of the loads between two lines, by the two.
     pub(super) across: BTreeMap<[String; 2], f64>,
     /// A load past it has no known current, or is left out: the current here is not all of it.
@@ -103,7 +103,7 @@ impl Past {
     }
 }
 
-/// What the load tree says of each net: the running current through it, whether that is all of it, and the supply its
+/// What the load tree says of each net: the current drawn through it, whether that is all of it, and the supply its
 /// loads are connected to; and what each device draws.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct NetLoads {
@@ -158,9 +158,9 @@ fn connected(doc: &Document, tree: &LoadTree) -> BTreeMap<DeviceId, Option<Given
 
 /// The current in the most loaded line of a source.
 pub(super) struct MostLoaded {
-    pub(super) running: f64,
-    /// The largest peak of its lines, which may be another line's.
-    pub(super) peak: f64,
+    pub(super) current_drawn: f64,
+    /// The largest inrush of its lines, which may be another line's.
+    pub(super) inrush: f64,
     /// The line, when another carries less and it can be told.
     pub(super) line: Option<String>,
 }
@@ -279,12 +279,12 @@ impl<'a> Flows<'a> {
         let (ty, walk) = self.tree.sources.get(key)?;
         let lines: Vec<(Option<NetKey>, Past)> =
             load_tree::lines(self.doc, key, *ty, walk).into_iter().map(|(n, nets)| (n, self.past(budget, key, nets))).collect();
-        let peak = lines.iter().map(|(_, p)| p.peak).fold(0.0, f64::max);
+        let inrush = lines.iter().map(|(_, p)| p.inrush).fold(0.0, f64::max);
         // The first of equals, so the lines' order decides.
         let (net, most) = lines.iter().reduce(|a, b| if b.1.amps > a.1.amps { b } else { a })?;
         let differ = lines.iter().any(|(_, p)| most.amps - p.amps > 1e-9);
         let line = net.filter(|_| differ).and_then(|n| supply::line_of(self.doc, n));
-        Some(MostLoaded { running: most.amps, peak, line })
+        Some(MostLoaded { current_drawn: most.amps, inrush, line })
     }
 
     /// All that source `key` feeds, whatever line it is on.
@@ -292,7 +292,7 @@ impl<'a> Flows<'a> {
         let (_, walk) = self.tree.sources.get(key)?;
         let all = Reached::all(walk);
         let past = self.sum(budget, key, &all);
-        Some(MostLoaded { running: past.amps, peak: past.peak, line: None })
+        Some(MostLoaded { current_drawn: past.amps, inrush: past.inrush, line: None })
     }
 
     /// What source `key` gives through `nets` of its walk, each load once however many of them lead to it. A source
@@ -339,10 +339,10 @@ impl<'a> Flows<'a> {
             out.partial |= l.from.is_missing();
             add(&mut out.supplies, given);
         }
-        let running = |of: &mut dyn Iterator<Item = (f64, Option<&str>)>| budget::diversified(self.doc, of, self.opts).0;
-        out.amps = running(&mut loads.iter().map(|l| (l.amps, l.group.as_deref())));
-        out.across = between.into_iter().map(|(pair, of)| (pair, running(&mut of.into_iter()))).collect();
-        let mut steps: Vec<f64> = loads.iter().map(|l| l.peak - l.amps).collect();
+        let drawn = |of: &mut dyn Iterator<Item = (f64, Option<&str>)>| budget::diversified(self.doc, of, self.opts).0;
+        out.amps = drawn(&mut loads.iter().map(|l| (l.amps, l.group.as_deref())));
+        out.across = between.into_iter().map(|(pair, of)| (pair, drawn(&mut of.into_iter()))).collect();
+        let mut steps: Vec<f64> = loads.iter().map(|l| l.inrush - l.amps).collect();
         for (k, at) in &reached.branches {
             let Some(d) = sums.branches.binary_search_by(|d| d.key.cmp(k)).ok().and_then(|i| sums.branches.get(i)) else {
                 // It feeds this one back, so its draw is left out.
@@ -366,19 +366,19 @@ impl<'a> Flows<'a> {
                 let given = self.of.get(&k.device).cloned().flatten();
                 Past {
                     amps: d.amps,
-                    peak: d.peak,
+                    inrush: d.inrush,
                     across: given.as_ref().and_then(|g| g.between.clone()).map(|pair| (pair, d.amps)).into_iter().collect(),
                     partial: d.from.is_missing() || budget.sources.get(*k).is_some_and(|s| s.partial),
                     supplies: vec![given],
                 }
             };
             out.amps += p.amps;
-            steps.push(p.peak - p.amps);
+            steps.push(p.inrush - p.amps);
             p.across.into_iter().for_each(|(pair, a)| *out.across.entry(pair).or_default() += a);
             out.partial |= p.partial;
             p.supplies.into_iter().for_each(|g| add(&mut out.supplies, g));
         }
-        out.peak = budget::peak(out.amps, steps.into_iter(), self.opts);
+        out.inrush = budget::inrush(out.amps, steps.into_iter(), self.opts);
         out
     }
 
@@ -420,8 +420,8 @@ fn drawn_by_each(doc: &Document, tree: &LoadTree, b: &budget::Budget) -> BTreeMa
     for c in doc.devices().keys() {
         if !out.contains_key(c) && budget::draws(doc, *c) {
             let feeds = b.sources.get(&SourceKey { device: *c, output: None });
-            let feeds = feeds.filter(|s| matches!(s.ty, SourceType::PowerSupply | SourceType::Transformer)).map(|s| s.running);
-            out.insert(*c, budget::running_alone(doc, *c, feeds));
+            let feeds = feeds.filter(|s| matches!(s.ty, SourceType::PowerSupply | SourceType::Transformer)).map(|s| s.current_drawn);
+            out.insert(*c, budget::current_alone(doc, *c, feeds));
         }
     }
     out
@@ -660,7 +660,7 @@ impl NetLoads {
         out.into_iter().collect()
     }
 
-    /// What device `c` draws: its running current as Power has it, or why there is none.
+    /// What device `c` draws: its current drawn as Power has it, or why there is none.
     pub fn drawn_by(&self, doc: &Document, c: DeviceId) -> Drawn {
         self.drawn.get(&c).map_or(Drawn::NoLoad, |d| budget::drawn(doc, c, d.clone()))
     }
@@ -686,7 +686,7 @@ impl NetLoads {
     }
 }
 
-/// The running current through a subject, from the load tree (`from Power`).
+/// The current drawn through a subject, from the load tree (`from Power`).
 #[derive(Debug, Clone, Default)]
 pub(crate) struct PowerLoads(pub(crate) Arc<NetLoads>);
 

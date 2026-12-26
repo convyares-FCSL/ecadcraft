@@ -84,9 +84,9 @@ fn a_tag_is_validated_and_the_digit_rule_is_said() {
 }
 
 /// -Q02's and -G01's Properties: every rating row says its unit ("Rated current (A)"), the size says mm, and
-/// neither a breaker nor a power supply has the ambiguous "Supply current (A)" (their current is their rating's).
+/// neither a breaker nor a power supply has the ambiguous "Current drawn (A)" (their current is their rating's).
 #[test]
-fn device_ratings_say_their_units_and_no_supply_current_on_breakers_or_power_supplies() {
+fn device_ratings_say_their_units_and_no_current_drawn_on_breakers_or_power_supplies() {
     let (_tmp, mut h, _) = demo("b6");
     h.state_mut().cad.run("zoom", json!({"mode": "window", "p1": [180, 100], "p2": [320, 200]})).unwrap();
     h.run_steps(3);
@@ -100,7 +100,7 @@ fn device_ratings_say_their_units_and_no_supply_current_on_breakers_or_power_sup
         let labels: Vec<&str> = s.rows.iter().map(|r| r.label.as_str()).collect();
         assert!(labels.contains(&want), "{tag}: {want} in {labels:?}");
         assert!(labels.contains(&"Size W \u{d7} H \u{d7} D (mm)"), "{tag}: {labels:?}");
-        assert!(!labels.contains(&"Supply current (A)"), "{tag}: {labels:?}");
+        assert!(!labels.contains(&"Current drawn (A)"), "{tag}: {labels:?}");
         h.key_press(eframe::egui::Key::Escape);
         h.run_steps(2);
     }

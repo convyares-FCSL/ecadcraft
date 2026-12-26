@@ -45,7 +45,7 @@ fn power_shows_the_demos_sources_and_a_source_in_the_right_panel() {
         // -Q03 (the control circuit breaker) has loads and no rated current.
         assert_eq!(p.current.cell(q03, ecad_app::power::list::CHECK), Cell::Badge("no capacity".into(), ecad_widgets::prim::Tone::Neutral));
         assert!(matches!(p.current.cell(q03, ecad_app::power::list::SOURCE), Cell::Tree { .. }));
-        assert!(p.current.columns().iter().any(|c| c.id == ecad_app::power::list::PEAK), "Peak is on by default");
+        assert!(p.current.columns().iter().any(|c| c.id == ecad_app::power::list::INRUSH), "Inrush is on by default");
     }
     ribbon(&h, "Peak", egui::accesskit::Role::Button);
     ribbon(&h, "Diversity", egui::accesskit::Role::Button);
@@ -57,14 +57,14 @@ fn power_shows_the_demos_sources_and_a_source_in_the_right_panel() {
     h.state_mut().dialogs.reports.as_mut().unwrap().power.table.selection.set([q03]);
     h.run_steps(4);
     assert!(h.state().card_is_open(ecad_app::shell::cards::Card::Device), "the panel opened");
-    for title in ["Load", "Feeds"] {
+    for title in ["Current drawn", "Feeds"] {
         assert!(h.query_all_by_label(title).next().is_some(), "{title} in the panel");
     }
     assert!(h.query_all_by_label_contains("Boost").next().is_some(), "the Capacity section's typed boost");
-    // Peak off drops its column.
+    // The ribbon's Peak off drops the Inrush column.
     h.state_mut().dialogs.reports.as_mut().unwrap().power.peak = false;
     h.run_steps(4);
-    assert!(!h.state().dialogs.reports.as_ref().unwrap().power.current.columns().iter().any(|c| c.id == ecad_app::power::list::PEAK));
+    assert!(!h.state().dialogs.reports.as_ref().unwrap().power.current.columns().iter().any(|c| c.id == ecad_app::power::list::INRUSH));
     // Heat: one card per enclosure (the demo's +CP1).
     tab(&mut h, "Heat");
     assert_eq!(h.state().dialogs.reports.as_ref().unwrap().power.mode, 1, "the Heat tab shows Heat");
@@ -91,7 +91,7 @@ fn heat_with_an_enclosure_shows_its_card_and_its_empty_table_from_its_tab() {
     let deltas: Deltas = std::sync::Arc::default();
     let mut h = harness(deltas);
     project(&mut h, &dir);
-    // +CP1's panel layout page makes its enclosure; no device in it has a dissipation typed.
+    // +CP1's panel layout page makes its enclosure; no device in it has a heat loss typed.
     let k = h.state_mut().cad.run("place", serde_json::json!({"symbol": "coil", "at": [140, 100]})).unwrap();
     h.state_mut().cad.run("setprop", serde_json::json!({"device": k["device"], "key": "location", "value": "+CP1"})).unwrap();
     h.state_mut().cad.run("newpage", serde_json::json!({"location": "+CP1"})).unwrap();
@@ -107,7 +107,7 @@ fn heat_with_an_enclosure_shows_its_card_and_its_empty_table_from_its_tab() {
         assert_eq!(p.heat_table.empty, ecad_canvas::view::i18n::t(ecad_app::power::list::EMPTY_HEAT_SOURCES));
     }
     assert!(h.query_all_by_label_contains("No enclosures yet").next().is_none(), "no enclosure-less words beside a card");
-    // The card's panel: each value with its room; the faces as lines, the loss per kelvin a row.
+    // The card's panel: each value with its room; the faces as lines, the surface heat transfer a row.
     h.state_mut().dialogs.reports.as_mut().unwrap().power.card = Some(0);
     h.run_steps(4);
     assert!(h.query_all_by_label_contains("Surface: ").next().is_some(), "the Enclosure section");
@@ -246,7 +246,7 @@ fn a_heat_card_shows_each_line_whole() {
     assert!(cut.is_empty(), "cut on the card: {cut:?}");
     // Each line is one whole sentence with its values in it, not words joined around a value.
     let said = painted(&h, card);
-    for line in ["Heat in 0 W; no heat transfer chosen", ", wall"] {
+    for line in ["Heat loss 0 W; no heat transfer chosen", ", wall"] {
         assert!(said.iter().any(|t| t.contains(line)), "{line:?} on the card: {said:?}");
     }
     assert!(said.iter().any(|t| t.starts_with("Inside ") && !t.contains(" of \u{2014}") && !t.contains("\u{2014} of")), "{said:?}");

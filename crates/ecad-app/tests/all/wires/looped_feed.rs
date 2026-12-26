@@ -62,7 +62,7 @@ fn board(h: &mut H) -> Board {
 /// The wire's load and the net it counts all of, if it does.
 fn load(h: &mut H, w: WireId) -> (f64, Option<String>) {
     let r = run(h, "ratings", json!({"wire": w.hex()}))["ratings"][0].clone();
-    let l = &r["load"];
+    let l = &r["current_drawn"];
     (l["amps"].as_f64().unwrap_or_else(|| panic!("a load: {r}")), l["all_of"].as_str().map(str::to_string))
 }
 
@@ -125,7 +125,7 @@ fn a_load_not_known_is_at_least_only_on_the_way_to_it() {
     let second = line(&mut h, &[t1, t2], None).unwrap();
     let last = line(&mut h, &[t2, t3], None).unwrap();
     draws(&mut h, "H92", None);
-    let shown = |h: &mut H, w: WireId| -> Value { run(h, "ratings", json!({"wire": w.hex()}))["ratings"][0]["load"]["shown"].clone() };
+    let shown = |h: &mut H, w: WireId| -> Value { run(h, "ratings", json!({"wire": w.hex()}))["ratings"][0]["current_drawn"]["shown"].clone() };
     assert_eq!(shown(&mut h, first), json!("at least 5 A"));
     assert_eq!(shown(&mut h, second), json!("at least 1 A"));
     assert_eq!(shown(&mut h, last), json!("1 A"), "all of what is past the last wire is known");

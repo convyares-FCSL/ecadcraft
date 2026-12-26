@@ -151,7 +151,7 @@ fn table_basis_and_volt_drop_with_the_synthetic_table() {
     assert_eq!(r["voltdrop"]["why"], json!("-Q01 rating"));
     assert_eq!(checks_of(&mut f.h, "rating-assumed").len(), 1);
     // A typed load over the device.
-    f.h.run("rating", json!({"cable": f.w01.hex(), "load": "5"})).unwrap();
+    f.h.run("rating", json!({"cable": f.w01.hex(), "current_drawn": "5"})).unwrap();
     assert_eq!(checks_of(&mut f.h, "rating-load-over").len(), 1);
     let r = ratings(&mut f.h, json!({"cable": f.w01.hex()}));
     assert_eq!(r["voltdrop"]["shown"], json!("0.3 %"), "{r}");
@@ -167,7 +167,7 @@ fn volt_drop_over_names_the_larger_size() {
     let ty = f.h.run("setstyle", json!({"catalogue": "cable", "new": true, "name": "Sensor 0.75", "fields": {"size": "0.75", "conductor_class": "5", "max_temperature": "70"}})).unwrap();
     f.h.run(
         "rating",
-        json!({"cable": f.w01.hex(), "cable_type": ty["id"], "system": "dc", "voltage": 24, "load": "0.5", "basis": "manual", "manual": "10"}),
+        json!({"cable": f.w01.hex(), "cable_type": ty["id"], "system": "dc", "voltage": 24, "current_drawn": "0.5", "basis": "manual", "manual": "10"}),
     )
     .unwrap();
     setprop(&mut f.h, "cable", f.w01.hex(), "length", json!("60 m"));
@@ -189,7 +189,7 @@ fn no_size_is_offered_above_the_largest_a_volt_drop_is_worked_out_for() {
     let ty = f.h.run("setstyle", json!({"catalogue": "cable", "new": true, "name": "Feeder 10", "fields": {"size": "10", "conductor_class": "5", "max_temperature": "70"}})).unwrap();
     f.h.run(
         "rating",
-        json!({"cable": f.w01.hex(), "cable_type": ty["id"], "system": "dc", "voltage": 24, "load": "20", "basis": "manual", "manual": "50"}),
+        json!({"cable": f.w01.hex(), "cable_type": ty["id"], "system": "dc", "voltage": 24, "current_drawn": "20", "basis": "manual", "manual": "50"}),
     )
     .unwrap();
     // At 16 mm² and 22 m: 2 × 1.25 × 1.1965 × 20 A × 22 m / 1000 = 1.32 V, 5.5 % of 24 V, over the 5 %.
@@ -213,7 +213,7 @@ fn manual_basis_and_refusals() {
         assert!(e.contains("6300"), "{bad}: {e}");
     }
     assert_eq!(f.h.head(), before, "nothing written");
-    f.h.run("rating", json!({"wire": f.l2.hex(), "basis": "manual", "manual": "3.5 A", "load": "3"})).unwrap();
+    f.h.run("rating", json!({"wire": f.l2.hex(), "basis": "manual", "manual": "3.5 A", "current_drawn": "3"})).unwrap();
     let under = texts(&checks_of(&mut f.h, "rating-under"));
     assert!(under.len() == 1 && under[0].ends_with("carries 3.5 A; -Q01 is 4 A"), "{under:?}");
     assert!(checks_of(&mut f.h, "rating-load-over").is_empty());
@@ -1050,10 +1050,10 @@ fn manual_basis_and_its_hostile_values() {
 #[test]
 fn ib_in_iz_at_once() {
     let R { mut h, wire, .. } = fixture_json(5712);
-    h.run("rating", json!({"wire": wire.hex(), "basis": "manual", "manual": 3.5, "load": "3 A"})).unwrap();
+    h.run("rating", json!({"wire": wire.hex(), "basis": "manual", "manual": 3.5, "current_drawn": "3 A"})).unwrap();
     assert_eq!(checks_of(&mut h, "rating-under").len(), 1);
     assert!(checks_of(&mut h, "rating-load-over").is_empty());
-    h.run("rating", json!({"wire": wire.hex(), "load": 5})).unwrap();
+    h.run("rating", json!({"wire": wire.hex(), "current_drawn": 5})).unwrap();
     let rows = rows_text(&mut h, "rating-load-over");
     assert_eq!(rows.len(), 1, "{rows:?}");
     assert!(rows[0].contains("5 A") && rows[0].contains("-Q01") && rows[0].contains("4 A"), "{rows:?}");
@@ -1080,17 +1080,17 @@ fn volt_drop_worked_example_and_the_current_it_uses() {
     let t = r.to_string();
     let dev = s(&r["device"]["tag"]);
     assert!(t.contains("0.3 %") && r["voltdrop"]["amps"] == 4.0 && s(&r["voltdrop"]["why"]).contains(&dev), "at 4 A, the device's rating: {r}");
-    h.run("rating", json!({"cable": "-W01", "load": "3 A"})).unwrap();
+    h.run("rating", json!({"cable": "-W01", "current_drawn": "3 A"})).unwrap();
     let t = cable_r(&mut h, "-W01").to_string();
     assert!(t.contains("0.2 %") && t.contains("\"amps\":3.0") && t.contains("typed"), "at 3 A, typed: {t}");
     let w01 = s(&cable_r(&mut h, "-W01")["subject"]["id"]);
     h.run("setprop", json!({"cable": w01.clone(), "key": "length", "value": "2 m"})).unwrap();
-    h.run("rating", json!({"cable": "-W01", "load": 1})).unwrap();
+    h.run("rating", json!({"cable": "-W01", "current_drawn": 1})).unwrap();
     assert!(cable_r(&mut h, "-W01").to_string().contains("0.01 %"), "below 0.1 %: two decimals");
     assert!(checks_of(&mut h, "voltdrop-over").is_empty());
     // Length in millimetres: 12 000 mm = 12 m.
     h.run("setprop", json!({"cable": w01, "key": "length", "value": "12000 mm"})).unwrap();
-    h.run("rating", json!({"cable": "-W01", "load": null})).unwrap();
+    h.run("rating", json!({"cable": "-W01", "current_drawn": null})).unwrap();
     assert!((vd_volts(&cable_r(&mut h, "-W01")).unwrap_or(f64::NAN) - want).abs() < 1e-6);
 }
 
@@ -1114,7 +1114,8 @@ fn volt_drop_over_the_limit_names_the_next_size() {
     let v = h.run("cableslash", json!({"from": [295, 70], "to": [305, 70], "tag": "-W12"})).unwrap();
     let c = s(&v["cable"]);
     h.run("setprop", json!({"cable": c, "key": "length", "value": "60 m"})).unwrap();
-    h.run("rating", json!({"cable": "-W12", "cable_type": ct, "system": "dc", "voltage": 24, "load": 0.5, "basis": "manual", "manual": 10})).unwrap();
+    h.run("rating", json!({"cable": "-W12", "cable_type": ct, "system": "dc", "voltage": 24, "current_drawn": 0.5, "basis": "manual", "manual": 10}))
+        .unwrap();
     let r = cable_r(&mut h, "-W12");
     assert!((vd_volts(&r).unwrap_or(f64::NAN) - 1.50759).abs() < 1e-5, "{r}");
     let rows = rows_text(&mut h, "voltdrop-over");
@@ -1542,9 +1543,9 @@ fn hostile_values_are_refused_by_the_command_and_ignored_from_a_file() {
     cable(&mut h, 250.0, "-W01", "C4", "H07RN-F 4G1.5", "12 m");
     let long = "1".repeat(10_000);
     for (k, v) in [
-        ("load", json!("1e400")),
-        ("load", json!(-1)),
-        ("load", json!(long)),
+        ("current_drawn", json!("1e400")),
+        ("current_drawn", json!(-1)),
+        ("current_drawn", json!(long)),
         ("bundling", json!(0.29)),
         ("bundling", json!(1.01)),
         ("bundling", json!("21 bunched")),

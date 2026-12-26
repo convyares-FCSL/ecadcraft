@@ -133,7 +133,7 @@ fn record_and_definition_hashes_are_pinned() {
         // enclosure, its panel layout page, a rail, trunking, a cut-out, a dimension, datasheet values and
         // a footprint; a device's power values, an enclosure's heat conditions, a diversity group, a
         // potential fed by a device and a connection point's role set by `ModifyConnectionPoint`; a supply
-        // current, a peak limit and a heater, a group counted by a factor, a heat-transfer entry and an
+        // current, a boost and a heater, a group counted by a factor, a heat-transfer entry and an
         // enclosure using it with its inside limit and a free-standing installation; an underlay with its
         // drawing map; a cable whose cabinet end is its wires' end B; a motor circuit breaker and an overload relay; a terminal's
         // point on one side of its circle; a revision scheme of two stages (P01 …, then letters with a dash first and

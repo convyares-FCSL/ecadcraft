@@ -28,8 +28,6 @@
     "checks.list.help_on_this_check": "Help on this check",
     "checks.which.who_carries_feed_it_at_once": "{who} carries {iz} A; {device} feed it at once, {amps} A together",
     "checks.which.the_whole_a_of_device_together": "the {whole} A of {device} together",
-    "checks.which.who_load_above_the_amps_together": "{who} load {load} A is above the {amps} A of {device} together",
-    "checks.which.who_load_at_least_above_the_amps_together": "{who} load is at least {load} A, the loads whose current is known; above the {amps} A of {device} together",
     "checks.which.who_is_fed_at_once_all_together": "{who} is fed by {devices} at once; sized for {amps} A, all of them together",
     "checks.which.who_is_fed_at_once_known_together": "{who} is fed by {devices} at once; sized for {amps} A, the ratings that are known together",
     "checks.which.who_is_fed_at_once": "{who} is fed by {devices} at once",
@@ -44,9 +42,7 @@
     "checks.which.tag_has_no_poles_marked": "{tag} has no poles marked: ECAD can't tell what it protects. Set the side of its points in Properties, Symbol, Connection points",
     "checks.kind.voltdrop_load": "Volt drop from the supply to the load over its limit",
     "checks.which.load_is_percent_down_from_the_supply": "{load} is {percent} % down from the supply; limit {limit} %; {part} drops the most, {most} %",
-    "checks.which.load_is_at_least_percent_down_from_the_supply": "{load} is at least {percent} % down from the supply; limit {limit} %; {part} drops the most, {most} %",
-    "checks.which.load_would_be_percent_down_from_the_supply": "{load} would be {percent} % down from the supply, a load not known taken at its protective device's rating; limit {limit} %; {part} drops the most, {most} %",
-    "checks.which.load_would_be_at_least_percent_down_from_the_supply": "{load} would be at least {percent} % down from the supply, a load not known taken at its protective device's rating; limit {limit} %; {part} drops the most, {most} %"
+    "checks.which.load_is_at_least_percent_down_from_the_supply": "{load} is at least {percent} % down from the supply; limit {limit} %; {part} drops the most, {most} %"
   },
   "fr": {
     "checks.which.potentials_joined_by_an_arrow_short": "{potentials} sont reliés par un renvoi : court-circuit",
@@ -77,8 +73,6 @@
     "checks.list.help_on_this_check": "Aide sur ce contrôle",
     "checks.which.who_carries_feed_it_at_once": "{who} supporte {iz} A ; {device} l'alimentent en même temps, {amps} A au total",
     "checks.which.the_whole_a_of_device_together": "les {whole} A de {device} au total",
-    "checks.which.who_load_above_the_amps_together": "La charge de {who}, {load} A, dépasse les {amps} A de {device} au total",
-    "checks.which.who_load_at_least_above_the_amps_together": "La charge de {who} est d'au moins {load} A, les charges au courant connu ; elle dépasse les {amps} A de {device} au total",
     "checks.which.who_is_fed_at_once_all_together": "{who} est alimenté en même temps par {devices} ; dimensionné pour {amps} A, tous ensemble",
     "checks.which.who_is_fed_at_once_known_together": "{who} est alimenté en même temps par {devices} ; dimensionné pour {amps} A, les calibres connus ensemble",
     "checks.which.who_is_fed_at_once": "{who} est alimenté en même temps par {devices}",
@@ -93,9 +87,7 @@
     "checks.which.tag_has_no_poles_marked": "{tag} n'a pas de pôle indiqué : ECAD ne peut pas dire ce qu'il protège. Réglez le côté de ses points dans Propriétés, Symbole, Points de connexion",
     "checks.kind.voltdrop_load": "Chute de tension de l'alimentation à la charge au-dessus de sa limite",
     "checks.which.load_is_percent_down_from_the_supply": "{load} a une chute de {percent} % depuis l'alimentation ; limite {limit} % ; {part} en perd le plus, {most} %",
-    "checks.which.load_is_at_least_percent_down_from_the_supply": "{load} a une chute d'au moins {percent} % depuis l'alimentation ; limite {limit} % ; {part} en perd le plus, {most} %",
-    "checks.which.load_would_be_percent_down_from_the_supply": "{load} aurait une chute de {percent} % depuis l'alimentation, une charge inconnue étant prise au calibre de son dispositif de protection ; limite {limit} % ; {part} en perd le plus, {most} %",
-    "checks.which.load_would_be_at_least_percent_down_from_the_supply": "{load} aurait une chute d'au moins {percent} % depuis l'alimentation, une charge inconnue étant prise au calibre de son dispositif de protection ; limite {limit} % ; {part} en perd le plus, {most} %"
+    "checks.which.load_is_at_least_percent_down_from_the_supply": "{load} a une chute d'au moins {percent} % depuis l'alimentation ; limite {limit} % ; {part} en perd le plus, {most} %"
   },
   "de": {
     "checks.which.potentials_joined_by_an_arrow_short": "{potentials} sind durch einen Pfeil verbunden: Kurzschluss",
@@ -126,8 +118,6 @@
     "checks.list.help_on_this_check": "Hilfe zu dieser Prüfung",
     "checks.which.who_carries_feed_it_at_once": "{who} trägt {iz} A; {device} speisen gleichzeitig ein, zusammen {amps} A",
     "checks.which.the_whole_a_of_device_together": "{whole} A von {device} zusammen",
-    "checks.which.who_load_above_the_amps_together": "Die Last von {who}, {load} A, liegt über den {amps} A von {device} zusammen",
-    "checks.which.who_load_at_least_above_the_amps_together": "Die Last von {who} beträgt mindestens {load} A, die Lasten mit bekanntem Strom; sie liegt über den {amps} A von {device} zusammen",
     "checks.which.who_is_fed_at_once_all_together": "{who} wird gleichzeitig von {devices} gespeist; bemessen für {amps} A, alle zusammen",
     "checks.which.who_is_fed_at_once_known_together": "{who} wird gleichzeitig von {devices} gespeist; bemessen für {amps} A, die bekannten Bemessungsströme zusammen",
     "checks.which.who_is_fed_at_once": "{who} wird gleichzeitig von {devices} gespeist",
@@ -142,8 +132,6 @@
     "checks.which.tag_has_no_poles_marked": "{tag} hat keine gekennzeichneten Pole: ECAD kann nicht sagen, was es schützt. Seite seiner Punkte unter Eigenschaften, Symbol, Anschlusspunkte setzen",
     "checks.kind.voltdrop_load": "Spannungsfall von der Versorgung bis zum Verbraucher über seiner Grenze",
     "checks.which.load_is_percent_down_from_the_supply": "{load} liegt {percent} % unter der Versorgung; Grenze {limit} %; {part} hat den größten Anteil, {most} %",
-    "checks.which.load_is_at_least_percent_down_from_the_supply": "{load} liegt mindestens {percent} % unter der Versorgung; Grenze {limit} %; {part} hat den größten Anteil, {most} %",
-    "checks.which.load_would_be_percent_down_from_the_supply": "{load} läge {percent} % unter der Versorgung, eine unbekannte Last mit dem Bemessungsstrom ihres Schutzgeräts angesetzt; Grenze {limit} %; {part} hat den größten Anteil, {most} %",
-    "checks.which.load_would_be_at_least_percent_down_from_the_supply": "{load} läge mindestens {percent} % unter der Versorgung, eine unbekannte Last mit dem Bemessungsstrom ihres Schutzgeräts angesetzt; Grenze {limit} %; {part} hat den größten Anteil, {most} %"
+    "checks.which.load_is_at_least_percent_down_from_the_supply": "{load} liegt mindestens {percent} % unter der Versorgung; Grenze {limit} %; {part} hat den größten Anteil, {most} %"
   }
 }

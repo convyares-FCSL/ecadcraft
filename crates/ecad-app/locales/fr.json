@@ -2375,7 +2375,6 @@
   "wires.rating.iec_b1_a_panel_datasheet_usually": ". IEC B1 ; une fiche technique pour armoire admet souvent plus.",
   "wires.rating.import_csv": "Importer un CSV…",
   "wires.rating.input_computed": "{input} · calculé",
-  "wires.rating.load": "Charge",
   "wires.rating.manual": "Manuel",
   "wires.rating.method": "Mode de pose",
   "wires.rating.n1_circuit": "1 circuit",

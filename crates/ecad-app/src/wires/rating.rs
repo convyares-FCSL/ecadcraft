@@ -307,7 +307,7 @@ fn drop_words(vd: &VoltDrop) -> (String, String) {
     match &vd.rests_on {
         RestsOn::Load(_) => (format!("{percent} %"), vd.rests_on.words()),
         RestsOn::KnownLoads => (tr!("wires.rating.at_least", percent = percent), tr!("wires.rating.known_loads_only").to_string()),
-        RestsOn::Device(tag) => (format!("{percent} %"), tr!("wires.rating.device_stands_for_load", tag = tag.clone())),
+        RestsOn::Device(tag) => (format!("{percent} %"), tr!("wires.rating.device_stands_for_current", tag = tag.clone())),
     }
 }
 
@@ -389,7 +389,7 @@ fn after(r: &Rating, from_supply: Option<&FromSupply>) -> Vec<Row> {
     }
     v.extend(from_supply.map(FromSupply::row));
     if let Some(l) = r.load {
-        let (amps, load) = (dataset::amps_text(l.amps), tr!("wires.rating.load"));
+        let (amps, load) = (dataset::amps_text(l.amps), tr!("devices.list.current_drawn"));
         let mut x = match RestsOn::of_loads(l.from, l.whole) {
             RestsOn::KnownLoads => {
                 let mut x = row(load, tr!("power.list.at_least", value = amps), tr!("wires.rating.only_known_loads"));
@@ -408,7 +408,7 @@ fn after(r: &Rating, from_supply: Option<&FromSupply>) -> Vec<Row> {
             };
             x.tip = tr!("wires.rating.all_of_how", net = net).to_string();
         }
-        x.edit = Some("load");
+        x.edit = Some("current_drawn");
         v.push(x);
         // Contacts beside it: the most that can come its way.
         if let Some(b) = r.beside {
@@ -422,9 +422,9 @@ fn after(r: &Rating, from_supply: Option<&FromSupply>) -> Vec<Row> {
         // In words: a dash would read as no current.
         let back = matches!(&r.voltdrop, Err(why) if why.contains(&NoDrop::Return));
         let note = if back { tr!("wires.rating.no_drop.return") } else { tr!("wires.rating.no_known_load") };
-        let mut x = row(tr!("wires.rating.load"), tr!("wires.rating.not_known"), note);
-        x.tip = if back { note } else { tr!("wires.rating.load_not_known_how") }.to_string();
-        x.edit = Some("load");
+        let mut x = row(tr!("devices.list.current_drawn"), tr!("wires.rating.not_known"), note);
+        x.tip = if back { note } else { tr!("wires.rating.current_not_known_how") }.to_string();
+        x.edit = Some("current_drawn");
         v.push(x);
     }
     v

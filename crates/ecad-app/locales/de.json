@@ -2375,7 +2375,6 @@
   "wires.rating.iec_b1_a_panel_datasheet_usually": ". IEC B1; ein Datenblatt für den Schaltschrank erlaubt meist mehr.",
   "wires.rating.import_csv": "CSV importieren…",
   "wires.rating.input_computed": "{input} · berechnet",
-  "wires.rating.load": "Last",
   "wires.rating.manual": "Manuell",
   "wires.rating.method": "Verlegeart",
   "wires.rating.n1_circuit": "1 Stromkreis",

@@ -77,7 +77,7 @@ pub(crate) fn node(t: &App) -> Option<Detail> {
                 props: vec![
                     read(tr!("plc.list.slots"), nonempty(&io.slots_line)),
                     read(tr!("plc.list.channels"), nonempty(&io.totals)),
-                    read(tr!("plc.detail.backplane_current"), nonempty(&io.backplane_line)),
+                    read(tr!("plc.detail.backplane_current_drawn"), nonempty(&io.backplane_line)),
                 ],
                 fields: io.node().map_or_else(Vec::new, |c| {
                     let typed = |label: &str, key: &'static str, value: &str| FieldEdit {

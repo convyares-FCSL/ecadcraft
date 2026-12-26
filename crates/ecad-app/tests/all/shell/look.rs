@@ -461,12 +461,12 @@ fn look_check_calculations() {
     h.get_by_label_contains("-G01").click();
     h.run_steps(6);
     let _ = shot(&h, &deltas, &out.join("look-calc-power.png"));
-    // An enclosure for Heat: every device of the demo goes in +CP1, three with a dissipation typed.
+    // An enclosure for Heat: every device of the demo goes in +CP1, three with a heat loss typed.
     let ids: Vec<String> = ecad_widgets::table::TableSource::keys(&h.state().panel.devices.source).iter().map(|k| k.hex()).collect();
     for (i, id) in ids.iter().enumerate() {
         let _ = h.state_mut().cad.run("setprop", serde_json::json!({"device": id, "key": "location", "value": "+CP1"}));
         if i < 3 {
-            let _ = h.state_mut().cad.run("setprop", serde_json::json!({"device": id, "key": "dissipation", "value": format!("{} W", 4 + 4 * i)}));
+            let _ = h.state_mut().cad.run("setprop", serde_json::json!({"device": id, "key": "heat_loss", "value": format!("{} W", 4 + 4 * i)}));
         }
     }
     let _ = h.state_mut().cad.run("enclosure", serde_json::json!({"location": "+CP1", "size": "600x800x250"}));

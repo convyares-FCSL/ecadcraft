@@ -52,7 +52,7 @@ fn a_wires_values_and_its_modify_op_are_shown_raw_and_readable() {
     after.colours = Colours::parse("GNYE");
     after.rating.basis = Some(Basis::Manual);
     after.rating.manual = Some(Amps(16.0));
-    after.load = Some(Amps(4.0));
+    after.current_drawn = Some(Amps(4.0));
     after.wire_type = ecad_model::StyleRef::parse("dc24");
     // Its number unfixed: written from 24V's sequence, the kind kept with it.
     after.number =
@@ -88,7 +88,7 @@ fn a_wires_values_and_its_modify_op_are_shown_raw_and_readable() {
     };
     // The ModifyWire record (the last) and the CreateWire record (the one before it).
     for (back, wants) in [
-        (0, &["ModifyWire", "colours", "GN/YE", "size", "rating", "load", "wire_type", "dc24"][..]),
+        (0, &["ModifyWire", "colours", "GN/YE", "size", "rating", "current_drawn", "wire_type", "dc24"][..]),
         (1, &["CreateWire", "net", "conductor", "net_order", "order_from", "ends", &net.hex(), &conductor.hex(), &a.hex(), &b.hex()][..]),
     ] {
         let key = key_of(back);

@@ -92,7 +92,7 @@ pub(super) fn change_detail(a: &Document, s: &Document, obj: Obj) -> String {
                 let mut p = x.properties.clone();
                 p.extend(x.cable_type.as_ref().map(|t| (crate::document::doc::cable::CABLE_TYPE_KEY.to_string(), t.text())));
                 p.extend(x.length.map(|q| ("length".to_string(), format!("{q} m"))));
-                p.extend(x.load.map(|a| ("load".to_string(), a.to_string())));
+                p.extend(x.current_drawn.map(|a| ("current_drawn".to_string(), a.to_string())));
                 p.extend(x.protected_by.map(|d| ("protected_by".to_string(), d.device.hex())));
                 p
             }),

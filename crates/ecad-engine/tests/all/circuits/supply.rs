@@ -49,7 +49,7 @@ fn cable(h: &mut H, x: f64, potentials: &[&str], tag: &str) -> CableId {
     for (key, v) in [("cores", "4G1.5"), ("length", "12 m")] {
         h.run("setprop", json!({"cable": k.hex(), "key": key, "value": v})).unwrap();
     }
-    h.run("rating", json!({"cable": k.hex(), "load": "5"})).unwrap();
+    h.run("rating", json!({"cable": k.hex(), "current_drawn": "5"})).unwrap();
     k
 }
 
@@ -135,7 +135,7 @@ fn slashed(h: &mut H, from: [f64; 2], to: [f64; 2], tag: &str) -> CableId {
     for (key, v) in [("cores", "3G1.5"), ("length", "12 m")] {
         h.run("setprop", json!({"cable": k.hex(), "key": key, "value": v})).unwrap();
     }
-    h.run("rating", json!({"cable": k.hex(), "load": "5"})).unwrap();
+    h.run("rating", json!({"cable": k.hex(), "current_drawn": "5"})).unwrap();
     k
 }
 
@@ -296,7 +296,7 @@ fn a_slots_common_is_the_return_of_a_cable_that_lands_on_it() {
     for (key, v) in [("cores", "2x1.5"), ("length", "12 m")] {
         h.run("setprop", json!({"cable": k.hex(), "key": key, "value": v})).unwrap();
     }
-    h.run("rating", json!({"cable": k.hex(), "load": "5"})).unwrap();
+    h.run("rating", json!({"cable": k.hex(), "current_drawn": "5"})).unwrap();
     let v = voltdrop(&mut h, k);
     assert_eq!((v["supply"].as_str(), v["supply_from"].as_str()), (Some("24 V DC"), Some("from 24V")), "{v}");
 }

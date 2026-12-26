@@ -308,8 +308,8 @@ pub const RESERVED_ON: &[(Holder, PropKey)] = &[
     (Holder::Cable, PropKey(crate::document::doc::cable::CABLE_TYPE_KEY)),
     // A cable's own shield.
     (Holder::Cable, PropKey("shield")),
-    // A cable's design current is its field.
-    (Holder::Cable, PropKey("load")),
+    // A cable's current drawn is its field.
+    (Holder::Cable, PropKey("current_drawn")),
     // A cable's tag (with its state) and its description are `Cable.tag` and
     // `Cable.description`, as a device's are.
     (Holder::Cable, TAG),

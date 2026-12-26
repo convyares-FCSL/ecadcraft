@@ -329,10 +329,7 @@
     "shell.ribbon.above_warn": "Above warn",
     "shell.ribbon.by_panel": "By panel",
     "shell.ribbon.why_calc_soon": "This comes with the next Calculations step of this release.",
-    "power.detail.boost_a": "Boost (A)",
     "power.detail.derating": "Derating",
-    "power.detail.boost_time": "Boost time",
-    "power.detail.boost_time_later": "How long the boost is held is not kept yet.",
     "power.detail.source_type_feeds": "Source · {kind} · feeds {potential}",
     "power.detail.source_type": "Source · {kind}",
     "power.detail.w_h_d_mm": "W x H x D (mm)",
@@ -348,7 +345,6 @@
     "power.detail.the_faces_listed_lose_heat": "The faces listed are those that lose heat.",
     "power.detail.transfer_how": "Heat transfer: an entry's name from the project's table, or a value for the whole enclosure such as 11.9 W/K.",
     "power.list.rated": "rated",
-    "power.list.heat_w_of_lose_w": "{heat} W of {lose} W",
     "power.list.n_fan": {
       "one": "{n} fan",
       "other": "{n} fans"
@@ -731,10 +727,7 @@
     "shell.ribbon.above_warn": "Au-dessus du seuil",
     "shell.ribbon.by_panel": "Par armoire",
     "shell.ribbon.why_calc_soon": "Cela arrive avec la prochaine étape Calculs de cette version.",
-    "power.detail.boost_a": "Surintensité (A)",
     "power.detail.derating": "Déclassement",
-    "power.detail.boost_time": "Durée de surintensité",
-    "power.detail.boost_time_later": "La durée de la surintensité n'est pas encore conservée.",
     "power.detail.source_type_feeds": "Source · {kind} · alimente {potential}",
     "power.detail.source_type": "Source · {kind}",
     "power.detail.w_h_d_mm": "L x H x P (mm)",
@@ -750,7 +743,6 @@
     "power.detail.the_faces_listed_lose_heat": "Les faces listées sont celles qui dissipent la chaleur.",
     "power.detail.transfer_how": "Transfert thermique : le nom d'une entrée de la table du projet, ou une valeur pour toute l'enveloppe, par exemple 11.9 W/K.",
     "power.list.rated": "nominal",
-    "power.list.heat_w_of_lose_w": "{heat} W sur {lose} W",
     "power.list.n_fan": {
       "one": "{n} ventilateur",
       "other": "{n} ventilateurs"
@@ -1133,10 +1125,7 @@
     "shell.ribbon.above_warn": "Über Warnwert",
     "shell.ribbon.by_panel": "Nach Schrank",
     "shell.ribbon.why_calc_soon": "Das kommt mit dem nächsten Berechnungsschritt dieser Version.",
-    "power.detail.boost_a": "Boost (A)",
     "power.detail.derating": "Derating",
-    "power.detail.boost_time": "Boost-Dauer",
-    "power.detail.boost_time_later": "Wie lange der Boost gehalten wird, wird noch nicht gespeichert.",
     "power.detail.source_type_feeds": "Quelle · {kind} · speist {potential}",
     "power.detail.source_type": "Quelle · {kind}",
     "power.detail.w_h_d_mm": "B x H x T (mm)",
@@ -1152,7 +1141,6 @@
     "power.detail.the_faces_listed_lose_heat": "Die aufgeführten Flächen geben Wärme ab.",
     "power.detail.transfer_how": "Wärmeübergang: der Name eines Eintrags aus der Projekttabelle oder ein Wert für das ganze Gehäuse, etwa 11.9 W/K.",
     "power.list.rated": "Nennwert",
-    "power.list.heat_w_of_lose_w": "{heat} W von {lose} W",
     "power.list.n_fan": {
       "one": "{n} Lüfter",
       "other": "{n} Lüfter"

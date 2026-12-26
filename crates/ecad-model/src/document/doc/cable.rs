@@ -217,9 +217,9 @@ pub struct Cable {
     #[serde(default, skip_serializing_if = "crate::objects::wire::CableInputs::is_empty")]
     #[merge(label = "rating inputs")]
     pub rating: crate::objects::wire::CableInputs,
-    /// The design current typed for the cable (`load`).
+    /// The current drawn through it, as typed (the design current, Ib).
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub load: Option<crate::geometry::units::Amps>,
+    pub current_drawn: Option<crate::geometry::units::Amps>,
     /// The device named as its protection (`rating {protected_by}`), over the trace's.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub protected_by: Option<crate::objects::wire::ProtectedBy>,

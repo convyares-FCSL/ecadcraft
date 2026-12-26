@@ -192,11 +192,11 @@ pub struct PlcSlot {
     pub power: Option<Watts>,
     /// The current it supplies to its node's slots on the backplane, as a CPU, a coupler or a power feed does.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub backplane_budget: Option<MilliAmps>,
+    pub backplane_capacity: Option<MilliAmps>,
     /// The current it draws from the backplane, from its datasheet: checked against its
     /// node's supplied current. 0 mA is a slot that draws nothing (a power feed); `None` is not known.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub backplane_current: Option<MilliAmps>,
+    pub backplane_current_drawn: Option<MilliAmps>,
     /// The number of its first channel; `None` follows the project's `plc.channel.first`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub first_channel: Option<FirstNumber>,
@@ -909,7 +909,7 @@ impl PlcSlot {
     /// Whether it supplies its node's backplane and so draws nothing from it: a CPU, a coupler, or a slot with a current
     /// supplied to the backplane.
     pub fn feeds_backplane(&self) -> bool {
-        matches!(self.plc_type, PlcType::Cpu(_) | PlcType::Coupler) || self.backplane_budget.is_some()
+        matches!(self.plc_type, PlcType::Cpu(_) | PlcType::Coupler) || self.backplane_capacity.is_some()
     }
 
     /// A slot of `plc_type` with these channels, in no node, with nothing pinned.
@@ -923,8 +923,8 @@ impl PlcSlot {
             address: AddressPin::default(),
             supply: None,
             power: None,
-            backplane_budget: None,
-            backplane_current: None,
+            backplane_capacity: None,
+            backplane_current_drawn: None,
             first_channel: None,
             pins: None,
             channel_bytes: None,
@@ -938,9 +938,9 @@ impl PlcSlot {
     pub fn problem(&self) -> Option<String> {
         let within = |x: f64, max: f64| x.is_finite() && (0.0..=max).contains(&x);
         let over_zero = |x: f64, max: f64| x > 0.0 && within(x, max);
-        let bad = self.backplane_current.is_some_and(|a| !within(a.0, MAX_SLOT_MILLIAMPS))
+        let bad = self.backplane_current_drawn.is_some_and(|a| !within(a.0, MAX_SLOT_MILLIAMPS))
             || self.supply.is_some_and(|v| !over_zero(v.volts.0, MAX_SUPPLY_VOLTS))
-            || self.backplane_budget.is_some_and(|a| !over_zero(a.0, MAX_BACKPLANE_MILLIAMPS))
+            || self.backplane_capacity.is_some_and(|a| !over_zero(a.0, MAX_BACKPLANE_MILLIAMPS))
             || self.power.is_some_and(|w| !over_zero(w.0, MAX_SLOT_WATTS));
         bad.then(|| "a datasheet value of a PLC slot is out of range".to_string())
     }

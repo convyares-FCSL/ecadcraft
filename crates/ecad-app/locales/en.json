@@ -2375,7 +2375,6 @@
   "wires.rating.iec_b1_a_panel_datasheet_usually": ". IEC B1; a panel datasheet usually allows more.",
   "wires.rating.import_csv": "Import CSV…",
   "wires.rating.input_computed": "{input} · computed",
-  "wires.rating.load": "Load",
   "wires.rating.manual": "Manual",
   "wires.rating.method": "Method",
   "wires.rating.n1_circuit": "1 circuit",

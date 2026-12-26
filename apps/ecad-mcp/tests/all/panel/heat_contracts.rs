@@ -1,5 +1,5 @@
 //! An enclosure's heat through `execute`, with made-up values (follows "Heat" in `docs/user/power.md`): a
-//! heat-transfer entry (`setstyle`), the enclosure's heat conditions (`enclosure`), devices' dissipation,
+//! heat-transfer entry (`setstyle`), the enclosure's heat conditions (`enclosure`), devices' heat loss,
 //! airflow and heater power (`setprop`) each record one transaction as the agent and are undone by one undo;
 //! `heat` answers what it can lose and the heater it needs, and reads with writes off; values that do not
 //! read are refused in words.
@@ -25,8 +25,8 @@ fn cabinet(c: &mut crate::common::Client) -> (String, String) {
         c.exec("setprop", json!({"device": d, "key": "location", "value": "+CAB1"}));
     }
     let before = c.log().len();
-    c.exec("setprop", json!({"device": a, "key": "dissipation", "value": "20 W"}));
-    assert_one_by_agent(c, before, "setprop dissipation");
+    c.exec("setprop", json!({"device": a, "key": "heat_loss", "value": "20 W"}));
+    assert_one_by_agent(c, before, "setprop heat loss");
     c.exec("setprop", json!({"device": fan, "key": "climate", "value": "fan 100"}));
 
     let before = c.log().len();
@@ -54,7 +54,7 @@ fn an_enclosure_with_a_fan_can_lose_what_its_surface_and_fan_remove() {
     let e = &all["enclosures"][0];
     assert_eq!(e["enclosure"], json!("+CAB1"), "{all}");
     assert!(close(&e["area"], 2.16) && close(&e["ua"], 11.88), "{e}");
-    assert!(close(&e["can_lose"], 226.9) && close(&e["heat_in"], 20.0), "{e}");
+    assert!(close(&e["capacity"], 226.9) && close(&e["heat_loss"], 20.0), "{e}");
     assert_eq!(e["transfer"], json!("Test steel (made up) \u{b7} 5.5 W/m\u{b2}K"), "{e}");
     assert_eq!(e["check"], json!("ok"), "{e}");
 
@@ -65,9 +65,9 @@ fn an_enclosure_with_a_fan_can_lose_what_its_surface_and_fan_remove() {
 
     // Without the fan's airflow only the surface loses heat; one undo brings it back.
     c.exec("setprop", json!({"device": fan, "key": "climate", "value": null}));
-    assert!(close(&c.exec("heat", json!({}))["enclosures"][0]["can_lose"], 59.4));
+    assert!(close(&c.exec("heat", json!({}))["enclosures"][0]["capacity"], 59.4));
     c.exec("undo", json!({"count": 1}));
-    assert!(close(&c.exec("heat", json!({}))["enclosures"][0]["can_lose"], 226.9));
+    assert!(close(&c.exec("heat", json!({}))["enclosures"][0]["capacity"], 226.9));
 }
 
 #[test]
@@ -103,8 +103,8 @@ fn values_that_do_not_read_are_refused_in_words() {
     assert!(m.contains("No heat-transfer entry \"Nope\""), "{m}");
     let m = refused(&mut c, "enclosure", json!({"location": "+CAB1", "ambient": 400}));
     assert!(m.contains("-60 to 120"), "{m}");
-    let m = refused(&mut c, "setprop", json!({"device": a, "key": "dissipation", "value": "-5"}));
-    assert!(m.contains("dissipation"), "{m}");
+    let m = refused(&mut c, "setprop", json!({"device": a, "key": "heat_loss", "value": "-5"}));
+    assert!(m.contains("heat_loss"), "{m}");
     let m = refused(&mut c, "setprop", json!({"device": a, "key": "climate", "value": "fan"}));
     assert!(m.contains("fan 100"), "{m}");
     let m = refused(&mut c, "setstyle", json!({"catalogue": "heattransfer", "new": true, "name": "Hot", "fields": {"k": "500"}}));
@@ -123,7 +123,7 @@ fn with_writes_off_heat_reads_and_the_heat_edits_are_refused() {
     for (cmd, params) in [
         ("enclosure", json!({"location": "+CAB1", "ambient": 35})),
         ("setstyle", json!({"catalogue": "heattransfer", "new": true, "name": "Steel"})),
-        ("setprop", json!({"device": "-A1", "key": "dissipation", "value": "20"})),
+        ("setprop", json!({"device": "-A1", "key": "heat_loss", "value": "20"})),
     ] {
         let m = c.refused("execute", json!({"command": cmd, "params": params}));
         assert_eq!(m, policy::WRITES_OFF, "{cmd}");
