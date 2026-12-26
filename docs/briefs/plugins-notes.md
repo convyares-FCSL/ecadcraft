@@ -30,6 +30,7 @@ From [our plugin for SolidCraft](../../plugins/solidcraft/README.md), against So
 
 - A button whose entry has any field opens a form instead of running, so each of our plain buttons is an entry with no fields.
 - A button in the ribbon is not told which row is picked in a panel. We keep each click ourselves, and the button reads it.
+- The tip of a ribbon button shows only the plugin's name and the button's label, not the description we wrote.
 - A plugin adds a group to one of the app's tabs, not a tab of its own.
 - A form cannot ask which panels are open. Ours shows what was chosen last, which may be wrong.
 
@@ -61,10 +62,11 @@ From [our plugin for SolidCraft](../../plugins/solidcraft/README.md), against So
 1. Installing again shows what was approved and lets the person change it there.
 2. Every run is told what is selected, on the page and in the plugin's own panel.
 3. A button says whether it runs or asks. Having a field does not decide it.
-4. A tree, wrapped text, an optional heading and a right-click menu from the first version. We needed all four for one list.
-5. A plugin is told when its panel opens or closes, and after an undo, and can ask what is open.
-6. Panels are closed until asked for.
-7. A long reply comes in parts. Limits are on work, memory and time, not on the number of commands.
-8. A plugin may list its approved folder, and delete the files it made there.
+4. A button's tip shows its label and its description.
+5. A tree, wrapped text, an optional heading and a right-click menu from the first version. We needed all four for one list.
+6. A plugin is told when its panel opens or closes, and after an undo, and can ask what is open.
+7. Panels are closed until asked for.
+8. A long reply comes in parts. Limits are on work, memory and time, not on the number of commands.
+9. A plugin may list its approved folder, and delete the files it made there.
 
 Open for the design: whether a plugin gets a tab of its own, or a group as here.

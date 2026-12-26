@@ -207,7 +207,7 @@ plugin's reply is at most 1 MiB; `send` returns the names of the files it wrote 
 
 In the design of the finished cabinet, in SolidCraft's tab **Assemble**, where Move and Joint are: press **Panels**, tick **Devices** and press Run; press **Import**, assign the
 parts, press **Send to ECADCraft**, and press **Update from 3D** in ECAD.
-The buttons are one group, named for the plugin, **ECAD**: Panels, Import, Refresh, Send to ECADCraft, Assign, Unassign, Assign by name, Make box and Detail, each by a `slots` entry of
+The buttons are one group, named for the plugin, **ECAD**: Import, Refresh, Send to ECADCraft, Assign, Unassign, Assign by name, Make box, Detail and Panels, in the order of the manifest's entries, each by a `slots` entry of
 the manifest. SolidCraft lets a plugin add a group to one of its tabs and no tab of its own. The Plugins menu has them too, with **Import a panel from ECAD** and
 **Send to ECADCraft with options**. None is in the Model tab (`model_group`). SolidCraft writes the plugin's name before each panel's title. The manifest declares the panels, and the plugin
 returns the same declaration, as SolidCraft compares the two; it is written out in `panels.rs`, so that no run has to read the manifest for it.
@@ -235,9 +235,11 @@ returns the same declaration, as SolidCraft compares the two; it is written out 
 - **A click on a row** goes to the device's part, except while a component is selected that is nothing of the panel, or is one of several the device is on: then it stays
   selected, as the row is being picked for **Assign**. A double-click always goes.
 - **Buttons.** SolidCraft runs an entry that asks nothing on the click, so each button but **Panels** is such an entry. An agent that has something to say has an entry of its own: `import` and `draw-as`.
-- **Icons.** Each button has its own, in `package/icons/`, named by `x-solidcraft-icon` in its entry. They are line symbols drawn for this project on SolidCraft's grid of 64, in the line
-  colour with one part in blue, so they follow its light and dark themes. A new button needs one: without it SolidCraft shows its plug, and a test fails. The group has a name
-  and no icon, as SolidCraft has no place for one.
+- **Icons.** In `package/icons/`, named by `x-solidcraft-icon` in an entry: one of its own for each button, and those of Import and Send again for the two entries in the Plugins menu. They are drawn for
+  this project on SolidCraft's grid of 64: small solids in the muted greys of its palette, with a dark edge and one part in blue. Its colours follow the light and dark themes. A new entry
+  that a person sees needs one: without it SolidCraft shows its plug, and a test fails. The group has a name and no icon, as SolidCraft has no place for one.
+- **Words.** The tip of a ribbon button is the plugin's name and the button's label, as SolidCraft 0.72.1 shows it. The install screen shows each entry's `title` and `description`, and an agent reads the
+  description. So a title is the label and what the button does, and a description says what to pick first, with the words for agents last.
 - **No menu on a row.** SolidCraft gives a plugin's table a click and a double-click, and no right click.
 
 Parts may be hidden or sorted into browser folders: `send` takes them all the same.

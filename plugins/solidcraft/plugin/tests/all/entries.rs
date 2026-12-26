@@ -640,7 +640,7 @@ fn the_manifest_allows_every_command_the_entries_use_and_the_run_budget_they_cou
 fn the_buttons_are_in_the_assemble_tab_alone_and_the_panels_closed_until_asked_for() {
     let manifest: Value = serde_json::from_str(MANIFEST).unwrap();
     let labels: Vec<String> = buttons(&manifest, "Assemble").into_iter().map(|(_, l)| l).collect();
-    let wanted = ["Panels", "Import", "Refresh", "Send to ECADCraft", "Assign", "Unassign", "Assign by name", "Make box", "Detail"];
+    let wanted = ["Import", "Refresh", "Send to ECADCraft", "Assign", "Unassign", "Assign by name", "Make box", "Detail", "Panels"];
     assert_eq!(labels, wanted);
     let entries = manifest["runtime"]["entries"].as_array().unwrap();
     assert_eq!(entries.iter().filter(|e| e["slots"].is_array()).count(), wanted.len());
@@ -652,24 +652,34 @@ fn the_buttons_are_in_the_assemble_tab_alone_and_the_panels_closed_until_asked_f
     assert!(ui["panels"].as_array().unwrap().iter().all(|p| p["initially_visible"] == false));
 }
 
-/// SolidCraft shows its plug, and says so nowhere in its window, for a button with no icon, one that is not in the package or one it refuses.
+/// SolidCraft shows its plug, and says so nowhere in its window, for an entry with no icon, one that is not in the package or one it refuses.
 #[test]
-fn every_button_has_an_icon_of_its_own_in_the_package() {
+fn every_entry_a_person_sees_has_an_icon_in_the_package_and_each_button_its_own() {
     let manifest: Value = serde_json::from_str(MANIFEST).unwrap();
     let package = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../package");
-    let entries = manifest["runtime"]["entries"].as_array().unwrap();
-    let in_ribbon = |e: &&Value| e["slots"].as_array().is_some_and(|s| s.iter().any(|s| s["kind"] == "ribbon"));
     let mut named = std::collections::BTreeSet::new();
-    for e in entries.iter().filter(in_ribbon) {
-        let icon = e["input_schema"]["x-solidcraft-icon"].as_str().unwrap_or_else(|| panic!("the button {} names no icon", e["name"]));
-        let svg = std::fs::read_to_string(package.join(icon)).unwrap_or_else(|error| panic!("{icon}, of the button {}: {error}", e["name"]));
+    for e in manifest["runtime"]["entries"].as_array().unwrap().iter().filter(|e| e["host_ui"] != false) {
+        let icon = e["input_schema"]["x-solidcraft-icon"].as_str().unwrap_or_else(|| panic!("{} names no icon", e["name"]));
+        let svg = std::fs::read_to_string(package.join(icon)).unwrap_or_else(|error| panic!("{icon}, of {}: {error}", e["name"]));
         assert!(svg.contains(r#"viewBox="0 0 64 64""#), "{icon} is on SolidCraft's grid");
-        assert!(named.insert(icon.to_string()), "{icon} is the icon of one button alone");
+        named.insert(icon.to_string());
     }
-    assert!(!named.is_empty());
-    // And no file is shipped that no button shows.
+    let buttons = buttons(&manifest, "Assemble");
+    let on_buttons: std::collections::BTreeSet<&str> = buttons.iter().filter_map(|(e, _)| e["input_schema"]["x-solidcraft-icon"].as_str()).collect();
+    assert_eq!(on_buttons.len(), buttons.len(), "each button has an icon of its own");
+    // And no file is shipped that nothing shows.
     let files = std::fs::read_dir(package.join("icons")).unwrap().map(|f| format!("icons/{}", f.unwrap().file_name().to_string_lossy()));
     assert_eq!(files.collect::<std::collections::BTreeSet<_>>(), named);
+}
+
+/// The install screen lists each button by its title, which SolidCraft takes up to 80 characters of, on one line. It starts with the word on the button.
+#[test]
+fn every_button_has_a_title_that_starts_with_its_label() {
+    let manifest: Value = serde_json::from_str(MANIFEST).unwrap();
+    for (e, label) in buttons(&manifest, "Assemble") {
+        let title = e["title"].as_str().unwrap_or_else(|| panic!("{label} has no title"));
+        assert!(title.starts_with(&format!("{label}: ")) && title.chars().count() <= 80 && !title.contains('\n'), "{title}");
+    }
 }
 
 /// SolidCraft tells the plugin nothing when a panel is closed with its ×, so each run does what its ticks say, whatever is open.

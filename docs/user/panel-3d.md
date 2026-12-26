@@ -60,11 +60,11 @@ Joint:
 
 | Button | What it does |
 | --- | --- |
-| **Panels** | Asks which of its two panels to show: **Devices**, with the list, and **Messages**, with what the last button said. Tick, then press Run |
 | **Import**, **Refresh** | [Bring the devices in](#import-the-panel); read the design again |
 | **Send to ECADCraft** | [Sends the panel back](#send-to-ecadcraft) |
 | **Assign**, **Unassign**, **Assign by name**, **Make box** | [Say which part is what](#say-which-part-is-what) |
 | **Detail** | Sends the part of the row clicked in detail, or as an outline |
+| **Panels** | Asks which of its two panels to show: **Devices**, with the list, and **Messages**, with what the last button said. Tick, then press Run |
 
 ### Install the plugin
 
