@@ -734,6 +734,13 @@ fn a_pin_two_branches_drew_is_joined_to_its_mate_by_the_merge() {
     assert_eq!((d.connection_points_of(x).count(), nets.len()), (3, 1), "two drawings of the pin and its mate, one net");
 }
 
+/// A line's end at a point that is gone is free, for the walk of the wires as for the net: seed 1000 draws one.
+#[test]
+fn a_line_whose_point_is_gone_does_not_count_it() {
+    let (_, faults) = runs(1_000..1_001, 14);
+    assert!(faults.is_empty(), "{faults:?}");
+}
+
 #[test]
 fn the_kept_nets_equal_a_fresh_build_through_edits_undo_and_merges() {
     let (t, faults) = runs(1..=40, 8);
