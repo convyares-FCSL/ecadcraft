@@ -65,7 +65,7 @@ impl Shape {
 pub struct Node {
     pub device: DeviceId,
     pub tag: String,
-    pub what: String,
+    pub what: Sentence,
     pub address: String,
     pub ports: Vec<String>,
 }
@@ -109,7 +109,7 @@ pub fn networks(doc: &Document) -> Vec<Network> {
         let n = out.len() - 1;
         let Some(net) = out.last_mut() else { continue };
         let k = *node_of.entry((n, d)).or_insert_with(|| {
-            let what = crate::devices::tags::description(doc, d);
+            let what = crate::devices::tags::description_words(doc, d);
             net.nodes.push(Node { device: d, tag: crate::devices::tags::tag_words(doc, d), what, address: String::new(), ports: Vec::new() });
             net.nodes.len() - 1
         });

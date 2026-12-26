@@ -160,7 +160,20 @@
     "cmd.showonpage": "Montrer sur la page",
     "prompt.wires.interact.potential_to_draw_pick_one_or_type": "Potentiel à dessiner (choisissez-en un, ou tapez un nouveau nom)",
     "prompt.wires.interact.specify_where_the_line_starts": "Indiquez où la ligne commence",
-    "prompt.wires.interact.specify_where_the_line_ends": "Indiquez où la ligne se termine"
+    "prompt.wires.interact.specify_where_the_line_ends": "Indiquez où la ligne se termine",
+    "cmd.stripnew": "Nouveau bornier",
+    "cmd.stripposition": "Position de bornier",
+    "terminal_strips.edit.no_strip_yet": "Il n'y a pas encore de bornier : créez-en un avec Nouveau bornier.",
+    "terminal_strips.edit.pick_a_terminal_first": "Choisissez d'abord une borne dans le tableau.",
+    "terminal_strips.edit.pick_two_to_join": "Choisissez au moins deux bornes de ce bornier à relier par une barrette de pontage : maintenez Ctrl ou Maj et cliquez dessus dans le tableau.",
+    "terminal_strips.edit.no_jumper_bar_here": "Aucune barrette de pontage ne relie les bornes choisies.",
+    "terminal_strips.edit.several_jumper_bars_here": "Plusieurs barrettes de pontage relient les bornes choisies : choisissez toutes les bornes de celle à supprimer.",
+    "reports.panel.after_partition": "Après {at} : cloison",
+    "reports.panel.after_end_plate": "Après {at} : plaque d'extrémité",
+    "reports.panel.after_end_stop": "Après {at} : butée d'extrémité",
+    "reports.panel.after_strip_label": "Après {at} : étiquette de bornier",
+    "reports.panel.marker_on": "Repère sur {at}",
+    "reports.panel.remove_the_marker_on": "Supprimer le repère sur {at}"
   },
   "de": {
     "library.parts.device_size": "Gerätegröße",
@@ -235,6 +248,19 @@
     "cmd.showonpage": "Auf der Seite zeigen",
     "prompt.wires.interact.potential_to_draw_pick_one_or_type": "Zu zeichnendes Potenzial (wählen oder neuen Namen eingeben)",
     "prompt.wires.interact.specify_where_the_line_starts": "Angeben, wo die Linie beginnt",
-    "prompt.wires.interact.specify_where_the_line_ends": "Angeben, wo die Linie endet"
+    "prompt.wires.interact.specify_where_the_line_ends": "Angeben, wo die Linie endet",
+    "cmd.stripnew": "Neue Klemmleiste",
+    "cmd.stripposition": "Leistenposition",
+    "terminal_strips.edit.no_strip_yet": "Es gibt noch keine Klemmleiste: Legen Sie eine mit Neue Klemmleiste an.",
+    "terminal_strips.edit.pick_a_terminal_first": "Wählen Sie zuerst eine Klemme in der Tabelle.",
+    "terminal_strips.edit.pick_two_to_join": "Wählen Sie zwei oder mehr Klemmen dieser Leiste, die eine Steckbrücke verbinden soll: Strg oder Umschalt halten und in der Tabelle anklicken.",
+    "terminal_strips.edit.no_jumper_bar_here": "Keine Steckbrücke verbindet die gewählten Klemmen.",
+    "terminal_strips.edit.several_jumper_bars_here": "Mehr als eine Steckbrücke verbindet die gewählten Klemmen: Wählen Sie jede Klemme der Brücke, die entfernt werden soll.",
+    "reports.panel.after_partition": "Nach {at}: Trennplatte",
+    "reports.panel.after_end_plate": "Nach {at}: Abschlussplatte",
+    "reports.panel.after_end_stop": "Nach {at}: Endhalter",
+    "reports.panel.after_strip_label": "Nach {at}: Klemmleistenbeschriftung",
+    "reports.panel.marker_on": "Beschriftung auf {at}",
+    "reports.panel.remove_the_marker_on": "Beschriftung auf {at} entfernen"
   }
 }

@@ -294,7 +294,7 @@
   "cmd.undoissue": "Ausgabe rückgängig machen",
   "cmd.undomerge": "Zusammenführung rückgängig machen",
   "cmd.unlinkdevices": "Verknüpfung der Betriebsmittel lösen",
-  "cmd.checkpoint": "Neue Version",
+  "cmd.checkpoint": "Neuer Zwischenstand",
   "cmd.wirelist": "Drahtliste",
   "cmd.wiresettings": "Drahteinstellungen",
   "commands.actions.a_box_gives_everything_inside_it": "Ein Rahmen gibt allem darin seinen Einbauort oder seine Funktion. Die Eigenschaften zeigen dann „aus Rahmen“.",

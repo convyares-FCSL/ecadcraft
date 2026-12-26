@@ -465,7 +465,7 @@ Every drawing tool a page, a symbol or a title block needs, the same in all thre
 | DRW-34 W | What a tool says beside the pointer (`-> 3 wires`, `-> refused: ...`) can be read | Built; the typing box, what the tool says, the snap and the tracking path each have a place of their own | Found by the format lane |
 | DRW-35 ✓ | A cable's own texts and marks keep clear of each other | Built with WIR-67: the ring and the error disc of a cable reference stand just past the point of its flag, not on its first character | Found by the format lane |
 | DRW-36 | The cover's wire colours print in their colours | On screen only: in a colour print each swatch of the legend is black | Found with DRW-26 |
-| DRW-37 | The words of Compare Revisions and of the network page in French and German | Missing: `cmd.comparerevisions`, `cmd.closecompare`, `No network`, `PLC CPU`, `PLC bus coupler`, and `Changed`, `Moved` and `Page` have two ids each; four tests of the languages fail on them | Found with DRW-26 |
+| DRW-37 W | The words of Compare Revisions and of the network page in French and German | Built, with the other words added since that had no French or German; all are drafts nobody has checked. On the network page a device with no description of its own is named in the language of the drawings | Found with DRW-26 |
 
 **Libraries and symbols**
 

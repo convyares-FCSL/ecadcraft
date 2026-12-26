@@ -244,10 +244,15 @@ pub fn rep_definition<'a>(doc: &'a Document, r: &Representation) -> Option<(&'a 
 
 /// A device's description: its `description`, else its symbol's name ([`symbol_name`]), else `no description`.
 pub fn description(doc: &Document, c: DeviceId) -> String {
+    description_words(doc, c).english()
+}
+
+/// [`description`] as words: a built-in symbol's name reads in the language it is shown in, what a person typed as typed.
+pub(crate) fn description_words(doc: &Document, c: DeviceId) -> Sentence {
     if let Some(d) = doc.devices().get(&c).and_then(|x| x.description.as_ref()) {
-        return d.to_string();
+        return Sentence::subject(d.to_string());
     }
-    symbol_name(doc, c).unwrap_or_else(|| "no description".into())
+    symbol_words(doc, c).unwrap_or_else(|| Sentence::new("no description"))
 }
 
 /// The name of `c`'s own symbol (the definition it was made from; a built-in symbol by its catalogue name), else of
