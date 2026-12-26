@@ -8,7 +8,7 @@
 //!   stands at any other angle counts as not turned.
 //! - In the box of the part, before its turn, a place is `[right, up, behind]` from its bottom-left corner and its front.
 //!
-//! Excludes: which face a part is on (`standing`, `send`).
+//! Excludes: which face a part is on (`standing`, `export`).
 
 use crate::block::Block;
 use crate::part_view::Mm;

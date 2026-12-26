@@ -10,7 +10,7 @@
 //!   push button that goes through it overlaps it. The plate has one: a device wholly behind the plate's front is not
 //!   on it.
 //! - At one face only: it is on that face. At both (an isolator on the plate with its handle through the door): it is on
-//!   both, and `send` takes the one ECAD has it on. At neither, but at most [`RAISED_MM`] off the
+//!   both, and `export` takes the one ECAD has it on. At neither, but at most [`RAISED_MM`] off the
 //!   plate and at least twice as far from the door: on the plate (a rail on brackets). Anything else is on no face.
 //! - What is not decided is no face, never a guess.
 //!

@@ -13,15 +13,18 @@
 //! - **assign** takes what is selected in 3D: a face, an edge or a body stands for its component, or for the
 //!   device's part it lies in, or for the linked design it came from. Every other part that was the same loses the link. Only
 //!   properties change, never a shape, a name or a part number.
-//! - **assign-by-name** assigns whatever has no part yet to the one component that is called as it is in the list, `-F1` or `-F1:1`. Two
+//! - **auto-assign** assigns whatever has no part yet to the one component that is called as it is in the list, `-F1` or `-F1:1`. Two
 //!   that fit, or none, are left alone and named.
-//! - **unassign** takes the link off. **detail** swaps how `send` draws a device, the plate or the door, and **draw-as** sets it
-//!   (`ecad.drawn`). A part whose lines were too many at the last `send` is an outline whatever is chosen, until `send` reads them from the
+//! - **unassign** takes the link off. **detail-outline** swaps how `export` draws a device, the plate or the door, and **draw-as** sets it
+//!   (`ecad.drawn`). A part whose lines were too many at the last `export` is an outline whatever is chosen, until `export` reads them from the
 //!   folder; that is of the part, so another part in its place starts without it.
-//! - SolidCraft gives a ribbon button no row. The click on a row is kept for it, outside the design (`pick`). A device that was just
-//!   assigned has to be clicked again before another part takes its place, so that one click forgotten does not undo the last one.
+//! - SolidCraft gives a ribbon button no row. The click on a row is kept for it, outside the design (`pick`). A row has to be
+//!   clicked again before **assign** gives it another part, so that one click forgotten does not undo the last one.
+//! - **assign-unassign** is the person's one button for both. It takes the row's part off when that part is selected or nothing is, and
+//!   else assigns the part selected. After it did either, the row has to be clicked again, so that a second press does not undo the first.
+//!   A part of another device that is still selected from that device's own click or press is not taken from it.
 //!
-//! Excludes: showing a part (`go`), making one (`boxes`) and where they stand (`send`).
+//! Excludes: showing a part (`go`), making one (`boxes`) and where they stand (`export`).
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -113,7 +116,7 @@ pub(crate) struct Links {
     parts: BTreeMap<i64, Part>,
     /// How each occurrence stands turned in the component it is in; one that is not turned is not here.
     turns: BTreeMap<i64, Rotation>,
-    /// Whose lines were too many to read at the last `send`.
+    /// Whose lines were too many to read at the last `export`.
     too_many_lines: BTreeSet<String>,
 }
 
@@ -303,7 +306,7 @@ impl Links {
             [d] => Ok(d),
             [] => Err(Error::invalid(
                 "device",
-                format!("`{word}` is no device of this panel: press Refresh, or export the panel again in ECADCraft and import it"),
+                format!("`{word}` is no device of this panel: press Import/Refresh, or export the panel again in ECADCraft and import it"),
             )),
             more => Err(Error::invalid("device", format!("{} devices of this panel are tagged `{word}`: give the device's id", more.len()))),
         }
@@ -322,7 +325,7 @@ impl Links {
         }
     }
 
-    /// The list: the cabinet's own parts, the devices by the letter codes of their tags, and last the parts that are of
+    /// The list: how many are assigned, the cabinet's own parts, the devices by the letter codes of their tags, and last the parts that are of
     /// nothing here. Only the groups in `open` show what is in them.
     fn rows(&self, open: &BTreeSet<String>) -> Vec<Row> {
         let mut groups: BTreeMap<String, Vec<&Wanted>> = BTreeMap::new();
@@ -332,7 +335,9 @@ impl Links {
         let cabinet = groups.remove(list::CABINET).unwrap_or_default();
         let mut devices: Vec<(String, Vec<&Wanted>)> = groups.into_iter().collect();
         devices.iter_mut().for_each(|(_, of)| of.sort_by(|a, b| in_order(a.name(), b.name())));
-        let mut rows = Vec::new();
+        let all: Vec<Standing> = self.wanted.iter().map(|w| self.standing(&self.parts_of(w))).collect();
+        let marks: Vec<Mark> = all.iter().map(|s| s.mark()).collect();
+        let mut rows = vec![Row::Total { mark: Mark::of_all(&marks), done: all.iter().filter(|s| s.is_assigned()).count(), all: all.len() }];
         for (name, of) in std::iter::once((list::CABINET.to_string(), cabinet)).chain(devices) {
             let standing: Vec<Standing> = of.iter().map(|w| self.standing(&self.parts_of(w))).collect();
             let marks: Vec<Mark> = standing.iter().map(|s| s.mark()).collect();
@@ -342,7 +347,7 @@ impl Links {
                 let item = |(w, mark): (&&Wanted, Mark)| Row::Item {
                     id: w.id.clone(),
                     mark,
-                    drawn: self.sent_as(w),
+                    drawn: self.exported_as(w),
                     name: w.name().into(),
                     part_number: w.part_number.clone(),
                 };
@@ -358,8 +363,8 @@ impl Links {
         rows
     }
 
-    /// How the next `send` draws `w`, as far as is known: nothing of what is not sent, or as its size alone.
-    fn sent_as(&self, w: &Wanted) -> Option<Drawn> {
+    /// How the next `export` draws `w`, as far as is known: nothing of what is not exported, or as its size alone.
+    fn exported_as(&self, w: &Wanted) -> Option<Drawn> {
         let parts = self.parts_of(w);
         let one = parts.first().filter(|_| w.role != Role::Enclosure && self.standing(&parts).is_assigned())?;
         Some(if self.too_many_lines.contains(&w.id) { Drawn::Outline } else { one.drawn_as() })
@@ -372,7 +377,10 @@ impl Links {
         let twice: Vec<&str> = of.iter().filter(|(_, s)| matches!(s, Standing::Several | Standing::Placed(_))).map(|(w, _)| w.name()).collect();
         if !twice.is_empty() {
             let verb = if twice.len() == 1 { "is" } else { "are" };
-            wrong.push(format!("{} {verb} in 3D more than once: click the row, select the right part and press Assign.", named(twice.into_iter())));
+            wrong.push(format!(
+                "{} {verb} in 3D more than once: click the row, select the right part and press Assign/Unassign.",
+                named(twice.into_iter())
+            ));
         }
         let strays = self.strays();
         if !strays.is_empty() {
@@ -399,7 +407,7 @@ enum Standing {
 }
 
 impl Standing {
-    /// Whether `send` takes it.
+    /// Whether `export` takes it.
     fn is_assigned(self) -> bool {
         matches!(self, Standing::Good | Standing::NoBody)
     }
@@ -413,7 +421,7 @@ impl Standing {
     }
 }
 
-/// What is wrong with how a device is assigned: for the notice, and for the status line.
+/// What is wrong with how a device is assigned: for the notice, and for the line under the list.
 pub(crate) struct Trouble {
     pub(crate) words: String,
     pub(crate) brief: String,
@@ -424,24 +432,27 @@ impl Part {
         self.role == Some(Role::Device)
     }
 
-    /// How `send` is to draw it.
+    /// How `export` is to draw it.
     fn drawn_as(&self) -> Drawn {
         let without = if self.is_device() { Drawn::Detailed } else { Drawn::Outline };
         self.drawn.as_deref().and_then(Drawn::of_word).unwrap_or(without)
     }
 }
 
-/// Fill the panel with the list, and under it `status` or else the count.
+/// Fill the panel with the list, and under it `status`, which is kept, or else what stood there last.
 ///
 /// # Errors
 /// Whatever SolidCraft refuses.
 pub(crate) fn fill(host: &mut dyn Host, l: &Links, status: Option<String>) -> Result<(), Error> {
-    let open = pick::kept(host)?.open;
-    host.show(&status.unwrap_or_else(|| l.state().count), &l.rows(&open));
+    if let Some(status) = status {
+        pick::change(host, |k| k.status = status)?;
+    }
+    let kept = pick::kept(host)?;
+    host.show(if kept.status.is_empty() { "Click a device" } else { &kept.status }, &l.rows(&kept.open));
     Ok(())
 }
 
-/// Fill the panel from the design as it is now: the devices, over `status` or else the count, or, while no panel is imported, the panels waiting.
+/// Fill the panel from the design as it is now: the devices, as [`fill`] does, or, while no panel is imported, the panels waiting.
 ///
 /// # Errors
 /// As [`read`].
@@ -476,7 +487,7 @@ impl Links {
             let of: Vec<Value> = parts.iter().map(|p| json!({"component": p.id, "name": p.name, "placements": self.placements(p).len()})).collect();
             json!({
                 "id": w.id, "tag": w.tag, "description": w.description, "part_number": w.part_number, "location": w.location,
-                "assigned": self.standing(&parts).is_assigned(), "drawn": self.sent_as(w).map(Drawn::word), "too_many_lines": self.too_many_lines.contains(&w.id), "parts": of
+                "assigned": self.standing(&parts).is_assigned(), "drawn": self.exported_as(w).map(Drawn::word), "too_many_lines": self.too_many_lines.contains(&w.id), "parts": of
             })
         };
         let (cabinet, devices): (Vec<&Wanted>, Vec<&Wanted>) = self.wanted.iter().partition(|w| w.role != Role::Device);
@@ -489,7 +500,7 @@ impl Links {
     }
 }
 
-/// What the status line and the notice say of it as a whole.
+/// What the notice says of it as a whole.
 struct State {
     count: String,
     /// What is wrong, in whole sentences, or nothing.
@@ -526,7 +537,7 @@ impl<'a> Subject<'a> {
         let one = parts.first()?;
         match l.standing(&parts) {
             Standing::Several => Some(Trouble {
-                words: format!("It is on {} parts, {}: select the right one and press Assign.", parts.len(), quoted(&parts)),
+                words: format!("It is on {} parts, {}: select the right one and press Assign/Unassign.", parts.len(), quoted(&parts)),
                 brief: format!("On {} parts", parts.len()),
             }),
             Standing::Placed(n) => Some(Trouble {
@@ -541,12 +552,12 @@ impl<'a> Subject<'a> {
     /// What ECAD says of it, its part and how it is drawn, for the person who clicked it.
     pub(crate) fn about(&self, l: &Links) -> String {
         let Subject::Wanted(w) = self else { return String::new() };
-        let drawn = l.sent_as(w).map(|drawn| match drawn {
-            Drawn::Detailed => "Sent in detail.".to_string(),
+        let drawn = l.exported_as(w).map(|drawn| match drawn {
+            Drawn::Detailed => "Exported in detail.".to_string(),
             Drawn::Outline if l.parts_of(w).first().is_some_and(|p| p.drawn_as() == Drawn::Detailed) => {
-                format!("Sent as an outline: {TOO_MANY_LINES}.")
+                format!("Exported as an outline: {TOO_MANY_LINES}.")
             }
-            Drawn::Outline => "Sent as an outline.".to_string(),
+            Drawn::Outline => "Exported as an outline.".to_string(),
         });
         let part = match l.parts_of(w).as_slice() {
             [p] => format!("Its part is `{}`.", p.name),
@@ -556,7 +567,7 @@ impl<'a> Subject<'a> {
         said.into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" ")
     }
 
-    /// Whether its lines were too many to read at the last `send`.
+    /// Whether its lines were too many to read at the last `export`.
     fn has_too_many_lines(&self, l: &Links) -> bool {
         matches!(self, Subject::Wanted(w) if l.too_many_lines.contains(&w.id))
     }
@@ -587,7 +598,7 @@ pub(crate) fn named_by<'a>(l: &'a Links, named: &str) -> Result<Subject<'a>, Err
         Some(id) => {
             let part = id.parse().ok().and_then(|id: i64| l.parts.get(&id)).filter(|p| p.role.is_some_and(|r| !r.is_runs()));
             let part =
-                part.ok_or_else(|| Error::invalid("row", "that part is no longer in the design or is nothing of a panel now: press Refresh"))?;
+                part.ok_or_else(|| Error::invalid("row", "that part is no longer in the design or is nothing of a panel now: press Import/Refresh"))?;
             Ok(l.wanted_of(part).map_or(Subject::Stray(part), Subject::Wanted))
         }
         None => l.find(named).map(Subject::Wanted),
@@ -699,6 +710,12 @@ fn link(host: &mut dyn Host, l: &Links, w: &Wanted, part: &Part, drawn: Option<&
     host.run("component.metadata.set", &json!({"component": part.id, "properties": properties})).map(|_| ())
 }
 
+/// That the row was dealt with, and has to be clicked before a button assigns to it again.
+fn is_done(subject: &Subject) -> Error {
+    let name = subject.name();
+    Error::invalid("device", format!("{name} was dealt with just now: click it again to change it, or the device that the part selected is"))
+}
+
 /// `assign`: make the component selected in 3D the part of the row picked.
 ///
 /// # Errors
@@ -707,26 +724,73 @@ fn link(host: &mut dyn Host, l: &Links, w: &Wanted, part: &Part, drawn: Option<&
 pub(crate) fn assign(host: &mut dyn Host) -> Result<Value, Error> {
     let l = links(host)?;
     let (subject, kept) = picked(host, &l)?;
+    if kept.is_done {
+        return Err(is_done(&subject));
+    }
+    let chosen = selected(host, &l)?;
+    assign_to(host, &l, &subject, chosen)
+}
+
+/// `assign-unassign`: take the row picked off its part when that is what is selected or nothing is, else assign the part selected to it.
+///
+/// # Errors
+/// `invalid-input` when no row is picked, or it was dealt with since; as [`assign`].
+pub(crate) fn assign_or_unassign(host: &mut dyn Host) -> Result<Value, Error> {
+    let l = links(host)?;
+    let (subject, kept) = picked(host, &l)?;
+    if kept.is_done {
+        return Err(is_done(&subject));
+    }
+    let parts = subject.parts(&l);
+    let chosen = selected(host, &l)?;
+    let is_off = match &chosen {
+        Selected::Nothing => !parts.is_empty(),
+        // Of several, the one selected is the one to keep.
+        Selected::One(p, _) => parts.len() == 1 && parts.iter().any(|q| q.id == p.id),
+        Selected::Unfit(_) => false,
+    };
+    if is_off {
+        let reply = unassign_from(host, &l, &subject)?;
+        pick::keep(host, Pick { is_done: true, ..kept })?;
+        return Ok(reply);
+    }
+    if let Selected::One(p, _) = &chosen
+        && let Some(other) = l.wanted_of(p)
+        && parts.is_empty()
+        && pick::kept(host)?.used.contains(&p.id)
+    {
+        return Err(Error::invalid(
+            "component",
+            format!(
+                "`{}` is the part of {} and still selected from before: select the part that is {}, or unassign {1} first",
+                p.name,
+                other.name(),
+                subject.name()
+            ),
+        ));
+    }
+    assign_to(host, &l, &subject, chosen)
+}
+
+/// Make `chosen` the part of `subject`.
+fn assign_to(host: &mut dyn Host, l: &Links, subject: &Subject, chosen: Selected) -> Result<Value, Error> {
     let w = match subject {
-        Subject::Wanted(w) => w,
+        Subject::Wanted(w) => *w,
         Subject::Stray(_) => return Err(Error::invalid("row", "this row is a part that is nothing of this export: click the device it should be")),
     };
-    if kept.is_done {
-        return Err(Error::invalid("device", format!("{} was assigned just now: click the device that this part is, then press Assign", w.name())));
-    }
-    let (part, top) = match selected(host, &l)? {
+    let (part, top) = match chosen {
         Selected::One(p, top) => (p, top),
         Selected::Nothing => {
             return Err(Error::invalid(
                 "component",
-                format!("nothing is selected in 3D: select the part that is {}, click {0} in the list and press Assign", w.name()),
+                format!("nothing is selected in 3D: select the part that is {}, click {0} in the list and press Assign/Unassign", w.name()),
             ));
         }
         Selected::Unfit(why) => return Err(Error::invalid("component", why)),
     };
     if let Some(folder) = std::iter::once(part).chain(l.above(part)).find(|p| p.role.is_some_and(Role::is_runs)) {
         return Err(Error::Unsupported(format!(
-            "`{}` is or lies in `{}`, which holds the rails and trunking: they are sent without a tag",
+            "`{}` is or lies in `{}`, which holds the rails and trunking: they are exported without a tag",
             part.name, folder.name
         )));
     }
@@ -740,23 +804,26 @@ pub(crate) fn assign(host: &mut dyn Host) -> Result<Value, Error> {
     }
     let others: Vec<&Part> = l.parts_of(w).into_iter().filter(|p| p.id != part.id).collect();
     let before = l.wanted_of(part);
-    pick::keep(host, Pick { row: w.id.clone(), is_done: true })?;
+    pick::change(host, |k| {
+        k.pick = Some(Pick { row: w.id.clone(), is_done: true });
+        k.used = BTreeSet::from([part.id]);
+    })?;
     if others.is_empty() && before.is_some_and(|b| b.id == w.id) {
-        let how = "to change it, click the device, select the other part in 3D and press Assign";
+        let how = "to change it, click the device, select the other part in 3D and press Assign/Unassign";
         return Ok(
-            json!({"device": w.id, "component": part.id, "changed": false, "message": format!("{} is `{}` already; {how}.", w.name(), part.name)}),
+            json!({"device": w.id, "component": part.id, "changed": false, "status": format!("{} has it already", w.name()), "message": format!("{} is `{}` already; {how}.", w.name(), part.name)}),
         );
     }
     for p in &others {
         unlink(host, p)?;
     }
-    forget_views(host, &l, &[Some(w), before])?;
+    forget_views(host, l, &[Some(w), before])?;
     // The way it is drawn goes with the device.
-    link(host, &l, w, part, others.first().and_then(|p| p.drawn.as_deref()))?;
-    let mut words = format!("{} is `{}` now.", w.name(), part.name);
+    link(host, l, w, part, others.first().and_then(|p| p.drawn.as_deref()))?;
+    let mut words = format!("{} assigned to `{}`.", w.name(), part.name);
     if let Some(top) = top {
         words.push_str(&format!(
-            " That part lies inside `{}`: to assign all of it, select it in the Browser, click {} and press Assign.",
+            " That part lies inside `{}`: to assign all of it, select it in the Browser, click {} and press Assign/Unassign.",
             top.name,
             w.name()
         ));
@@ -772,14 +839,14 @@ pub(crate) fn assign(host: &mut dyn Host) -> Result<Value, Error> {
         Some(b) => words.push_str(&format!(" It was {} before.", b.name())),
         None => {}
     }
-    Ok(json!({"device": w.id, "component": part.id, "changed": true, "message": words}))
+    Ok(json!({"device": w.id, "component": part.id, "changed": true, "status": format!("{} assigned", w.name()), "message": words}))
 }
 
-/// `assign-by-name`: assign all that has no part to the component called as it is.
+/// `auto-assign`: assign all that has no part to the component called as it is.
 ///
 /// # Errors
 /// Whatever a command refuses.
-pub(crate) fn assign_by_name(host: &mut dyn Host) -> Result<Value, Error> {
+pub(crate) fn auto_assign(host: &mut dyn Host) -> Result<Value, Error> {
     let l = links(host)?;
     let open: Vec<&Wanted> = l.wanted.iter().filter(|w| l.parts_of(w).is_empty()).collect();
     // Two devices with one tag cannot be told apart by a name.
@@ -813,7 +880,8 @@ pub(crate) fn assign_by_name(host: &mut dyn Host) -> Result<Value, Error> {
     if !several.is_empty() {
         words.push_str(&format!(" More than one could be {}, so assign {} by hand.", some(&several), if several.len() == 1 { "it" } else { "them" }));
     }
-    Ok(json!({"assigned": done, "no_component": none, "several": several, "changed": !done.is_empty(), "message": words}))
+    let status = if done.is_empty() { "Nothing to assign".to_string() } else { format!("{} assigned by name", done.len()) };
+    Ok(json!({"assigned": done, "no_component": none, "several": several, "changed": !done.is_empty(), "status": status, "message": words}))
 }
 
 /// `unassign`: take the link off the parts of the row picked.
@@ -823,58 +891,64 @@ pub(crate) fn assign_by_name(host: &mut dyn Host) -> Result<Value, Error> {
 pub(crate) fn unassign(host: &mut dyn Host) -> Result<Value, Error> {
     let l = links(host)?;
     let (subject, _) = picked(host, &l)?;
-    let parts = subject.parts(&l);
+    unassign_from(host, &l, &subject)
+}
+
+/// Take the link off the parts of `subject`.
+fn unassign_from(host: &mut dyn Host, l: &Links, subject: &Subject) -> Result<Value, Error> {
+    let parts = subject.parts(l);
     for p in &parts {
         unlink(host, p)?;
     }
-    if let Subject::Wanted(w) = &subject {
-        forget_views(host, &l, &[Some(w)])?;
+    if let Subject::Wanted(w) = subject {
+        forget_views(host, l, &[Some(w)])?;
     }
-    let words = match (&subject, parts.is_empty()) {
+    let words = match (subject, parts.is_empty()) {
         (Subject::Wanted(w), true) => format!("{} has no part, so there is nothing to unassign.", w.name()),
-        (Subject::Wanted(w), false) => format!("{} has no part now. {} keeps its shape and name.", w.name(), quoted(&parts)),
-        (Subject::Stray(p), _) => format!("`{}` is assigned to nothing now. It keeps its shape and name.", p.name),
+        (Subject::Wanted(w), false) => {
+            format!("{} unassigned. {} {} as it was in 3D.", w.name(), quoted(&parts), if parts.len() == 1 { "stays" } else { "stay" })
+        }
+        (Subject::Stray(p), _) => format!("`{}` unassigned. It stays as it was in 3D.", p.name),
     };
-    Ok(json!({"components": parts.iter().map(|p| p.id).collect::<Vec<_>>(), "changed": !parts.is_empty(), "message": words}))
+    let status = format!("{} {}", subject.name(), if parts.is_empty() { "has no part" } else { "unassigned" });
+    Ok(json!({"components": parts.iter().map(|p| p.id).collect::<Vec<_>>(), "changed": !parts.is_empty(), "status": status, "message": words}))
 }
 
 /// Why a part is an outline whatever is chosen, and what to do.
 const TOO_MANY_LINES: &str =
-    "its lines were too many to read; to have them, choose Send to ECADCraft with options in the Plugins menu and give the exchange folder";
+    "its lines were too many to read; to have them, choose Export to ECADCraft with options in the Plugins menu and give the exchange folder";
 
 /// The row picked, if its part is one that is drawn.
 fn drawn_row<'a>(host: &mut dyn Host, l: &'a Links) -> Result<(Subject<'a>, &'a Part), Error> {
     let (subject, _) = picked(host, l)?;
     if matches!(&subject, Subject::Wanted(w) if w.role == Role::Enclosure) {
-        return Err(Error::invalid("device", "the enclosure is sent as its size alone, so there is nothing to draw"));
+        return Err(Error::invalid("device", "the enclosure is exported as its size alone, so there is nothing to draw"));
     }
     let first = subject.parts(l).first().copied();
     let part = first.ok_or_else(|| Error::invalid("device", format!("{} has no part, so there is nothing to draw", subject.name())))?;
     Ok((subject, part))
 }
 
-/// Have `send` draw what `subject` is as `how`.
+/// Have `export` draw what `subject` is as `how`.
 fn set_drawn(host: &mut dyn Host, l: &Links, subject: &Subject, how: Drawn) -> Result<Value, Error> {
     let (name, parts) = (subject.name(), subject.parts(l));
     for p in &parts {
         host.run("component.metadata.set", &json!({"component": p.id, "properties": {DRAWN: how.word()}}))?;
     }
     let (words, status) = match how {
-        Drawn::Outline => (format!("Send to ECADCraft draws {name} as an outline."), "Sent as outline"),
-        Drawn::Detailed if subject.has_too_many_lines(l) => {
-            (format!("Send to ECADCraft still draws {name} as an outline: {TOO_MANY_LINES}."), TOO_MANY)
-        }
-        Drawn::Detailed => (format!("Send to ECADCraft draws {name} in detail."), "Sent in detail"),
+        Drawn::Outline => (format!("Export draws {name} as an outline."), "As an outline"),
+        Drawn::Detailed if subject.has_too_many_lines(l) => (format!("Export still draws {name} as an outline: {TOO_MANY_LINES}."), TOO_MANY),
+        Drawn::Detailed => (format!("Export draws {name} in detail."), "In detail"),
     };
     Ok(
         json!({"components": parts.iter().map(|p| p.id).collect::<Vec<_>>(), "drawn": how.word(), "changed": true, "status": status, "message": words}),
     )
 }
 
-/// The status line for a part with too many lines.
+/// The line under the list for a part with too many lines.
 const TOO_MANY: &str = "Too many lines";
 
-/// `detail`: swap how `send` draws the row picked. One that is an outline as its lines are too many stays so, and is left as chosen.
+/// `detail-outline`: swap how `export` draws the row picked. One that is an outline as its lines are too many stays so, and is left as chosen.
 ///
 /// # Errors
 /// `invalid-input` when none is picked, or it has no part or is not drawn; whatever a command refuses.
@@ -883,13 +957,13 @@ pub(crate) fn swap_detail(host: &mut dyn Host) -> Result<Value, Error> {
     let (subject, part) = drawn_row(host, &l)?;
     let now = part.drawn_as();
     if now == Drawn::Detailed && subject.has_too_many_lines(&l) {
-        let words = format!("{} is sent as an outline: {TOO_MANY_LINES}.", subject.name());
+        let words = format!("{} is exported as an outline: {TOO_MANY_LINES}.", subject.name());
         return Ok(json!({"components": [], "drawn": now.word(), "changed": false, "status": TOO_MANY, "message": words}));
     }
     set_drawn(host, &l, &subject, now.other())
 }
 
-/// `draw-as`: how `send` draws the row picked, by the parameter `as`.
+/// `draw-as`: how `export` draws the row picked, by the parameter `as`.
 ///
 /// # Errors
 /// `invalid-input` for another word; as [`swap_detail`].

@@ -62,34 +62,11 @@ pub struct Node {
 pub enum Widget {
     Group(&'static [u32]),
     Text(&'static str),
-    Form(Form),
     Table(Table),
 }
 
-/// Lines that show a value and cannot be typed in. SolidCraft's fixed text cannot change, so what does is one of these.
-#[derive(Debug, Serialize)]
-pub struct Form {
-    pub bind: &'static str,
-    pub fields: &'static [Field],
-}
-
-/// A read-only line of text.
-#[derive(Debug, Serialize)]
-pub struct Field {
-    pub key: &'static str,
-    pub label: &'static str,
-    pub kind: FieldKind,
-    pub choices: &'static [&'static str],
-    pub on_change: Option<&'static str>,
-}
-
-#[derive(Debug, Serialize)]
-#[serde(rename_all = "kebab-case")]
-pub enum FieldKind {
-    Text,
-}
-
-/// A table of which rows can be picked.
+/// A table. Its cells are the only text that can change and has the whole width: a form's field keeps room for a label, and a bar has no
+/// text but its per cent.
 #[derive(Debug, Serialize)]
 pub struct Table {
     pub bind: &'static str,
@@ -123,9 +100,6 @@ const fn column(key: &'static str, label: &'static str) -> Column {
     Column { key, label, unit: None }
 }
 
-/// The label of a field or a column that needs none: SolidCraft refuses an empty one and one of spaces. Its font has this character, with no width.
-const NO_LABEL: &str = "\u{200b}";
-
 /// What the plugin declares. Its panels are closed at first, as SolidCraft docks any other as soon as the plugin loads.
 pub const UI: Ui = Ui {
     ui_version: 1,
@@ -143,14 +117,19 @@ pub const UI: Ui = Ui {
                     node(Widget::Table(Table {
                         bind: "/rows",
                         row_id: "id",
-                        columns: &[column("text", NO_LABEL)],
+                        columns: &[column("device", "Device"), column("part", "Part")],
                         select: Pick::Single,
                         on_select: Some("goto"),
                         on_edit: Some("goto"),
                     })),
-                    node(Widget::Form(Form {
+                    // SolidCraft keeps its room free, so that a long list scrolls above it.
+                    node(Widget::Table(Table {
                         bind: "/status",
-                        fields: &[Field { key: "text", label: NO_LABEL, kind: FieldKind::Text, choices: &[], on_change: None }],
+                        row_id: "id",
+                        columns: &[column("text", "Last message")],
+                        select: Pick::None,
+                        on_select: None,
+                        on_edit: None,
                     })),
                 ],
             },
@@ -173,7 +152,7 @@ pub const UI: Ui = Ui {
                         on_select: None,
                         on_edit: None,
                     })),
-                    node(Widget::Text("After an undo, or a part added or deleted, press Refresh.")),
+                    node(Widget::Text("After an undo, or a part added or deleted, press Import/Refresh.")),
                 ],
             },
         },

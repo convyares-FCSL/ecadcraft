@@ -22,7 +22,7 @@ pub const INDEX: &str = "index.json";
 pub const FORMAT: &str = "ecad.panel-index";
 pub const VERSION: u64 = 1;
 /// What an exchange file's name ends with; what is before it names the panel's files.
-const EXPORT: &str = ".panel.json";
+pub(crate) const EXPORT: &str = ".panel.json";
 
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -121,7 +121,7 @@ pub(crate) fn approved_folder(host: &mut dyn Host) -> String {
 pub(crate) struct NoList {
     /// In whole sentences but for the last full stop.
     pub(crate) why: String,
-    /// The status line.
+    /// The line under the list.
     brief: &'static str,
 }
 
@@ -183,8 +183,8 @@ pub(crate) fn show(host: &mut dyn Host) -> Result<Value, Error> {
     let (panels, said, status) = match panels(host)? {
         Ok(panels) => {
             let (said, status) = match panels.len() {
-                1 => ("1 panel is waiting. Press Import to bring its devices into this design.".to_string(), "Press Import".to_string()),
-                n => (format!("{n} panels are waiting. Click one, then press Import."), "Click a panel".to_string()),
+                1 => ("1 panel is waiting. Press Import/Refresh to bring its devices into this design.".to_string(), "Ready to import".to_string()),
+                n => (format!("{n} panels are waiting. Click one, then press Import/Refresh."), "Click a panel".to_string()),
             };
             (panels, said, status)
         }

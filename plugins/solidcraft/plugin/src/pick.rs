@@ -1,5 +1,5 @@
 //! What the plugin keeps of what the person did in its panel: the row last clicked, for the buttons in the ribbon, to which SolidCraft
-//! gives no row; the groups that are open; and what the last run said, for the panel Messages.
+//! gives no row; which parts were dealt with last; the groups that are open; and what the last run said, for the line under the list and the panel Messages.
 //!
 //! # Semantics
 //! - It is kept in the plugin's own settings of this user and never in a design, so a click is no edit and no undo step.
@@ -14,7 +14,7 @@ use crate::{Error, Host};
 /// Most characters kept of what a run said: SolidCraft gives all settings of a plugin 64 KiB.
 const MOST_SAID: usize = 10_000;
 
-/// A row clicked, and whether it has had its part since.
+/// A row clicked, and whether a button has given it its part or taken it off since.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Pick {
     pub(crate) row: String,
@@ -28,6 +28,10 @@ pub(crate) struct Kept {
     /// The groups that are open, by their names.
     pub(crate) open: BTreeSet<String>,
     pub(crate) said: String,
+    /// What stands under the list.
+    pub(crate) status: String,
+    /// The components that a click on a row selected, or a button assigned, last. One of them still selected is no choice for the next row.
+    pub(crate) used: BTreeSet<i64>,
 }
 
 /// What is kept for the design that is open.
@@ -38,7 +42,9 @@ pub(crate) fn kept(host: &mut dyn Host) -> Result<Kept, Error> {
     let k = host.remembered()?.unwrap_or_default();
     let pick = k["row"].as_str().map(|row| Pick { row: row.to_string(), is_done: k["is_done"] == true });
     let open = k["open"].as_array().into_iter().flatten().filter_map(Value::as_str).map(str::to_string).collect();
-    Ok(Kept { pick, open, said: k["said"].as_str().unwrap_or_default().to_string() })
+    let used = k["used"].as_array().into_iter().flatten().filter_map(Value::as_i64).collect();
+    let text = |key: &str| k[key].as_str().unwrap_or_default().to_string();
+    Ok(Kept { pick, open, said: text("said"), status: text("status"), used })
 }
 
 /// Keep what `change` makes of what is kept.
@@ -54,7 +60,8 @@ pub(crate) fn change(host: &mut dyn Host, change: impl FnOnce(&mut Kept)) -> Res
     }
     let row = now.pick.as_ref().map(|p| p.row.as_str());
     let said: String = now.said.chars().take(MOST_SAID).collect();
-    host.remember(&json!({"row": row, "is_done": now.pick.as_ref().is_some_and(|p| p.is_done), "open": now.open, "said": said}))
+    let is_done = now.pick.as_ref().is_some_and(|p| p.is_done);
+    host.remember(&json!({"row": row, "is_done": is_done, "open": now.open, "said": said, "status": now.status, "used": now.used}))
 }
 
 /// Keep `pick` in place of the row clicked before.

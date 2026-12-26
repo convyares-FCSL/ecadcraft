@@ -71,7 +71,7 @@ fn parsed<T: for<'a> Deserialize<'a>>(host: &mut dyn Host, command: &str, body: 
 }
 
 fn shut_it(why: &str) -> Error {
-    Error::Unsupported(format!("the door {why}: shut it in 3D, then send again"))
+    Error::Unsupported(format!("the door {why}: shut it in 3D, then export again"))
 }
 
 /// How `door` stands open, or `None` when it is shut. `looks_shut` says that its box lies flat across the front, which is believed

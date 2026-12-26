@@ -1,0 +1,14 @@
+{
+  "en": {
+    "panels.three_d.step_solidcraft": "2. In SolidCraft, open the finished cabinet. The buttons are the ECAD group on the Assemble tab. Press Panels and show Devices, press Import/Refresh, give each device its part with Assign/Unassign, then press Export.",
+    "panels.update_3d.nothing_sent": "No drawing of {code} came from 3D yet. In SolidCraft, press Export, then update again."
+  },
+  "fr": {
+    "panels.three_d.step_solidcraft": "2. Dans SolidCraft, ouvrez l'armoire terminée. Les boutons forment le groupe ECAD de l'onglet Assemble. Appuyez sur Panels et affichez Devices, appuyez sur Import/Refresh, attribuez chaque pièce à son appareil avec Assign/Unassign, puis appuyez sur Export.",
+    "panels.update_3d.nothing_sent": "Aucun dessin de {code} n'est encore venu de la 3D. Dans SolidCraft, appuyez sur Export, puis mettez à jour."
+  },
+  "de": {
+    "panels.three_d.step_solidcraft": "2. Öffnen Sie in SolidCraft den fertigen Schaltschrank. Die Schaltflächen sind die Gruppe ECAD in der Registerkarte Assemble. Drücken Sie Panels und zeigen Sie Devices an, drücken Sie Import/Refresh, weisen Sie jedes Teil mit Assign/Unassign seinem Betriebsmittel zu und drücken Sie dann Export.",
+    "panels.update_3d.nothing_sent": "Von {code} ist noch keine Zeichnung aus 3D gekommen. Drücken Sie in SolidCraft Export und aktualisieren Sie dann."
+  }
+}

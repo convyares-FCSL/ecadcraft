@@ -1,4 +1,4 @@
-//! **Send to ECADCraft**, for real: ECAD exports a panel, the cabinet drawn in SolidCraft has models with holes and round parts in it,
+//! **Export**, for real: ECAD exports a panel, the cabinet drawn in SolidCraft has models with holes and round parts in it,
 //! the panel is imported and the parts assigned, the plugin sends it, and ECAD's own reader takes the file. Checked by relations:
 //! - each device is in the file where it stands, with a view of what is seen of it; two alike have one view;
 //! - of a push button through the door one sees only what stands in front of the door, though it is wider behind;
@@ -68,13 +68,13 @@ fn device<'a>(file: &'a Value, id: &str) -> &'a Value {
 
 #[test]
 #[ignore = "slow: builds the plugin and drives ecad-mcp and solidcraft-cli (about a minute); run with --ignored"]
-fn ecad_reads_what_send_writes_and_an_unchanged_part_keeps_its_view() {
+fn ecad_reads_what_export_writes_and_an_unchanged_part_keeps_its_view() {
     let Some((solidcraft, ecad_bin)) = programs() else { return };
     let Some(reader) = panel_drawing_reader() else {
         return skip("ECAD's reader is not built (cargo build -p ecad-electrical --example check_panel_drawing)");
     };
     let sub = "Send 0a1b2c3d4e5f";
-    let dir = folder("send", sub);
+    let dir = folder("export", sub);
     let zip = build_package(&dir.join("package")).unwrap_or_else(|e| panic!("{e}"));
 
     let mut ecad = ecad_in(&dir, &ecad_bin);
@@ -125,7 +125,7 @@ fn ecad_reads_what_send_writes_and_an_unchanged_part_keeps_its_view() {
     import_and_assign(&mut sc, &panel);
 
     let before = steps(&mut sc);
-    let sent = ok(sc.plugin("send", json!({})));
+    let sent = ok(sc.plugin("export", json!({})));
     let path = dir.join(sub).join("+CP1.panel-drawing.json");
     let first = std::fs::read(&path).unwrap();
     assert_eq!(read_by_ecad(&reader, &path), "5 devices of which 4 stand in 3D, 0 without a size, 1 runs, 1 cut-outs, 1 left out, 5 views");
@@ -150,14 +150,14 @@ fn ecad_reads_what_send_writes_and_an_unchanged_part_keeps_its_view() {
     assert_eq!((&bare["placement"]["at"], &bare["size"]), (&json!([300.0, 300.0]), &json!([50.0, 50.0, 50.0])));
     assert!(bare["view"].is_string());
 
-    let again = ok(sc.plugin("send", json!({})));
+    let again = ok(sc.plugin("export", json!({})));
     assert_eq!((&again["views_drawn_now"], steps(&mut sc)), (&json!(0), before + 1), "{again}");
     assert!(std::fs::read(&path).unwrap() == first, "an unchanged design sends the same bytes");
     assert_eq!(std::fs::metadata(dir.join(sub).join("part-view.svg")).unwrap().len(), 0);
 
     let moved = component(&mut sc, &tag(&k2))["occurrences"][0]["id"].clone();
     ok(sc.command("occurrence.move", json!({"occurrence": moved, "translate": [70, 0, 0]})));
-    assert_eq!(ok(sc.plugin("send", json!({})))["views_drawn_now"], 0);
+    assert_eq!(ok(sc.plugin("export", json!({})))["views_drawn_now"], 0);
     read_by_ecad(&reader, &path);
     let mut now: Value = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
     assert_eq!(device(&now, &k2)["placement"]["at"], json!([250.0, 600.0]));
@@ -174,7 +174,7 @@ fn ecad_reads_what_send_writes_and_an_unchanged_part_keeps_its_view() {
 /// is left out by name.
 #[test]
 #[ignore = "slow: builds the plugin and drives ecad-mcp and solidcraft-cli (about a minute); run with --ignored"]
-fn a_part_assigned_by_hand_is_sent_and_sent_again_where_it_is_moved_to() {
+fn a_part_assigned_by_hand_is_exported_again_where_it_is_moved_to() {
     let Some((solidcraft, ecad_bin)) = programs() else { return };
     let sub = "By hand 0a1b2c3d4e5f";
     let dir = folder("by-hand", sub);
@@ -214,7 +214,7 @@ fn a_part_assigned_by_hand_is_sent_and_sent_again_where_it_is_moved_to() {
         if by != 0.0 {
             shift(&mut sc, by);
         }
-        let sent = ok(sc.plugin("send", json!({})));
+        let sent = ok(sc.plugin("export", json!({})));
         assert_eq!(sent["left_out"], json!([{"device": null, "name": "-K01", "why": "no_device"}]), "{sent}");
         let file: Value = serde_json::from_slice(&std::fs::read(dir.join(sub).join("+CP1.panel-drawing.json")).unwrap()).unwrap();
         let k = device(&file, &devices[0]);
@@ -227,7 +227,7 @@ fn a_part_assigned_by_hand_is_sent_and_sent_again_where_it_is_moved_to() {
 /// 150 devices of 40 sizes, each with 48 holes, so of about a hundred faces.
 #[test]
 #[ignore = "slow: builds the plugin and drives ecad-mcp and solidcraft-cli (some minutes); run with --ignored"]
-fn a_large_panel_is_sent_within_what_solidcraft_allows_a_run() {
+fn a_large_panel_is_exported_within_what_solidcraft_allows_a_run() {
     let Some((solidcraft, ecad_bin)) = programs() else { return };
     let Some(reader) = panel_drawing_reader() else {
         return skip("ECAD's reader is not built (cargo build -p ecad-electrical --example check_panel_drawing)");
@@ -271,7 +271,7 @@ fn a_large_panel_is_sent_within_what_solidcraft_allows_a_run() {
     let assigned = import_and_assign(&mut sc, &panel);
     assert_eq!(assigned["assigned"].as_array().unwrap().len(), 153, "{assigned}");
     for drawn in [40, 0] {
-        let (sent, usage) = ok(sc.measured("send", json!({})));
+        let (sent, usage) = ok(sc.measured("export", json!({})));
         println!("{} views drawn: {usage}", sent["views_drawn_now"]);
         assert_eq!((&sent["views_drawn_now"], &sent["devices_placed"]), (&json!(drawn), &json!(150)), "{sent}");
         let of = |k: &str| usage[k].as_f64().unwrap();

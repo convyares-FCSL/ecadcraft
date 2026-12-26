@@ -11,7 +11,7 @@ Words used here are in the [glossary](../reference/glossary.md). The file's cont
 
 **Panels ▸ 3D** is where a panel goes to 3D and comes back. Its card shows the three steps, the state of the link and the **folder for the
 3D link**. There is nothing to fill in: **Export for 3D**, in the ribbon, writes the panel to that folder, and
-[**Update from 3D**](#update-from-3d) reads what the 3D program sent from it.
+[**Update from 3D**](#update-from-3d) reads what the 3D program wrote there.
 
 ### The folder for the 3D link
 
@@ -55,15 +55,17 @@ list.`, `Cannot write C:/…: <reason>.`
 ## In SolidCraft
 
 ECAD ships a SolidCraft plugin, **ECAD**. It brings the tags and data of your devices into the design of the cabinet, keeps which part is which
-device, and sends the panel back as it stands. It draws nothing by itself. Its buttons are the group **ECAD** of SolidCraft's tab **Assemble**, beside Move and
+device, and exports the panel back as it stands. It draws nothing by itself. Its buttons are the group **ECAD** of SolidCraft's tab **Assemble**, beside Move and
 Joint:
 
 | Button | What it does |
 | --- | --- |
-| **Import**, **Refresh** | [Bring the devices in](#import-the-panel); read the design again |
-| **Send to ECADCraft** | [Sends the panel back](#send-to-ecadcraft) |
-| **Assign**, **Unassign**, **Assign by name**, **Make box** | [Say which part is what](#say-which-part-is-what) |
-| **Detail** | Sends the part of the row clicked in detail, or as an outline |
+| **Import/Refresh** | [Brings the devices in](#import-the-panel), or what is newer in ECAD, and reads the design again |
+| **Export** | [Writes the panel for ECADCraft](#export-back-to-ecadcraft) as it stands in 3D |
+| **Assign/Unassign** | [Gives the row clicked its part](#say-which-part-is-what), or takes it off |
+| **Detail/Outline** | Has the part of the row clicked exported in detail, or as an outline |
+| **Auto assign** | Assigns every device whose name a part has |
+| **Make box** | Makes a box for a device with no part |
 | **Panels** | Asks which of its two panels to show: **Devices**, with the list, and **Messages**, with what the last button said. Tick, then press Run |
 
 ### Install the plugin
@@ -77,13 +79,13 @@ keeps the folder approved before. Your designs keep what is assigned in them.
 
 ### Import the panel
 
-Open the design of the cabinet, with its parts in place, and the tab **Assemble**. Press **Panels**, tick **Devices** and press Run. Then press **Import**. The devices come into the design as
+Open the design of the cabinet, with its parts in place, and the tab **Assemble**. Press **Panels**, tick **Devices** and press Run. Then press **Import/Refresh**. The devices come into the design as
 data: tag, description, part number, size, location and place. Nothing is drawn, moved or renamed, and it is one step to undo.
 
-`Imported panel +CP1 of project Pump station with 12 devices. Nothing was drawn. For each part: select it in 3D, click what it is in the list, press Assign.`
+`Imported panel +CP1 of project Pump station with 12 devices. Nothing was drawn. For each part: select it in 3D, click what it is in the list, press Assign/Unassign.`
 
-- **One panel waiting** is imported at once. Of several, the list shows project, panel and number of devices, newest first: click one, then press Import.
-  Once a panel is imported the list holds its devices, and Import takes that panel again.
+- **One panel waiting** is imported at once. Of several, the list shows project, panel and number of devices, newest first: click one, then press the button again.
+  Once a panel is imported the list holds its devices, and the button takes that panel again.
 - **`No panel is waiting in C:/…`** names the folder that was looked in. It must be the one ECAD's card shows. If it is, press **Export for 3D** in
   ECAD. If it is not, [install the plugin afresh](#install-the-plugin) and approve that one.
 - **Import a panel from ECAD**, in the Plugins menu, does the same with a field for the file (`Pump station 0a1b2c3d4e5f/+CP1.panel.json`). Left empty,
@@ -93,17 +95,21 @@ data: tag, description, part number, size, location and place. Nothing is drawn,
 
 ### Import again
 
-When ECAD has changed, press **Export for 3D** there and **Import** here. The data is brought up to date and every part keeps its device. Nothing in 3D is
+When ECAD has changed, press **Export for 3D** there and **Import/Refresh** here. The data is brought up to date and every part keeps its device. Nothing in 3D is
 moved, made or renamed. The message names what is new, what is gone and what has another tag:
 
 `Panel +CP1 is brought up to date, with 13 devices. Nothing in 3D was changed. New in ECADCraft: -K6. No longer in ECADCraft: -F4. Another tag: -K2 is -K12.`
 
-A part whose device is gone from ECAD is in the group **Not in the export**: unassign it, assign it to another device or delete it.
+With nothing newer in ECAD the button only reads the list again: nothing changes and there is nothing to undo. When it says `the export of panel +CP1 was not found`, the list is
+still read again; press **Export for 3D** in ECAD.
+
+A part whose device is gone from ECAD is in the group **Not in export**: unassign it, assign it to another device or delete it.
 
 ### Say which part is what
 
-Under the list is a line with the count, `3 of 15 assigned`, or what to do next. The list has a group **Cabinet**, for the mounting plate, the door and the enclosure, and one for each letter
-code: **-F**, **-K**, **-Q**. Click a group to open or close it; it stays so until you click it again. Each group says how many are assigned, `1 of 3`.
+The first row of the list, **All devices**, always says how many are assigned: `3 of 15`. Below it is a group **Cabinet**, for the mounting plate (**Plate**), the door and the enclosure, and one
+for each letter code: **-F**, **-K**, **-Q**. Click a group to open or close it; it stays so until you click it again. Each says how many of it are assigned, `1 of 3`. The column **Device** has
+the tag, and **Part** the part number. Both are always equally wide, so make the panel wider for long ones. **Last message**, under the list, says in a few words what was done last or what to do next.
 
 | Circle | On a device | On a group |
 | --- | --- | --- |
@@ -111,27 +117,28 @@ code: **-F**, **-K**, **-Q**. Click a group to open or close it; it stays so unt
 | ◐ | Needs a look: click the row to read why | Some assigned, or one needs a look |
 | ● | Assigned | All assigned |
 
-The square beside the circle says how **Send to ECADCraft** draws the part: ■ in detail, □ as an outline. A row without one is not drawn.
+The hexagon beside the circle, like a cube seen from its corner, says how **Export** draws the part: ⬢ in detail, ⬡ as an outline. A row without one is not drawn.
 
 SolidCraft's notice, top right, says in full what a button or a click did. The panel **Messages** keeps the last one. Drag a panel to the
 size you like: SolidCraft keeps it.
 
 1. Select the part in 3D or in the Browser.
 2. Click its row.
-3. Press **Assign**.
+3. Press **Assign/Unassign**. The message says what was done: `-F2 assigned to …`.
 
 Then the next one: the list is up to date after each.
 
 - **Any part will do**: a maker's model, one from your own library or one drawn by hand, however it is turned. Its shape, its name and its part number
   stay as they are.
-- **The mounting plate comes first in importance.** Every place is measured from it, so **Send to ECADCraft** needs it. A cabinet may have no door;
+- **The mounting plate comes first in importance.** Every place is measured from it, so **Export** needs it. A cabinet may have no door;
   without the enclosure, nothing on its sides is found.
-- **Assign by name** assigns at once all that is still open and whose name a component has: `-F1`, or `-F1:1` as the Browser shows a placement, and
+- **Auto assign** assigns at once all that is still open and whose name a component has: `-F1`, or `-F1:1` as the Browser shows a placement, and
   `Mounting plate`, `Door` and `Enclosure`. Where two components fit, or none, it leaves the device alone and names it. It is one step to undo, and
   never happens by itself.
-- **Another part for a device:** click its row, select the other part, press Assign. The old one is no device any more; delete it if you do not need it. While it stands in the cabinet, a
-  send names it as not placed.
-- **Unassign:** click the row, press **Unassign**. The part stays as it is.
+- **Another part for a device:** click its row, select the other part, press **Assign/Unassign**. The old one is no device any more; delete it if you do not need it. While it stands in the cabinet, an
+  export names it as not placed.
+- **To unassign:** click the row of a device that has a part, which selects that part, and press **Assign/Unassign**: `-F2 unassigned`. The part stays as it is.
+- **Each press needs its own click on a row.** A second press changes nothing and says so, so a double press does not undo what you did.
 
 **Rails and trunking** get no tag. Put them in a component named `Rails and trunking` (`Door rails and trunking` for those on the door), each a body
 or a part of its own.
@@ -141,19 +148,21 @@ in ECAD at the last import, or no mounting plate assigned, the box stands beside
 export and import again.
 
 **Go to a part:** click its row. The part is selected and seen from the front. For a part inside the cabinet, the door, what is on it and the enclosure are
-hidden, and the line under the list says `Door hidden`; click **Door** in the list to show them again. That is a step to undo, as SolidCraft gives a plugin no
-other way to look inside. While a part that is no device is selected, a click keeps it selected for **Assign**; a double-click goes.
+hidden, and **Last message** says `Door hidden`; click **Door** in the list to show them again. That is a step to undo, as SolidCraft gives a plugin no
+other way to look inside. While a part that is no device is selected, a click keeps it selected for **Assign/Unassign**; a double-click goes. A part you have just unassigned does not count: a click on another device that
+has its own part goes to that.
 
-**Press Refresh after an undo, in a design you have just opened, and after you add, copy or delete a part.** SolidCraft does not give the
+**Press Import/Refresh after an undo, in a design you have just opened, and after you add, copy or delete a part.** SolidCraft does not give the
 plugin enough time to follow those by itself.
 
 | It says | What to do |
 | --- | --- |
-| `On 2 parts` | A copy pasted as a new component (**Paste New**) keeps the tag. Click the row, select the right part and press Assign: the other loses it |
+| `On 2 parts` | A copy pasted as a new component (**Paste New**) keeps the tag. Click the row, select the right part and press Assign/Unassign: the other loses it |
 | `Placed 2 times` | One component is in the design twice: delete one, or make it independent |
-| `Not in the export` | A part in this group carries a device that is not in this panel's export. Assign it to a device, or unassign it |
-| `nothing is selected in 3D`, `2 parts are selected` | Select one part, then press Assign |
-| `-K1 was assigned just now` | You pressed Assign for the next part without clicking its row |
+| `Not in export` | A part in this group carries a device that is not in this panel's export. Assign it to a device, or unassign it |
+| `nothing is selected in 3D`, `2 parts are selected` | Select one part, then press Assign/Unassign |
+| `-K1 was dealt with just now` | You pressed Assign/Unassign again without clicking a row first |
+| `… is the part of -K1 and still selected from before` | Select the part that the row you clicked is |
 | `the body selected is in no component` | SolidCraft keeps a tag on a component: make one of the body first |
 
 A face or a body you click stands for its component. In a part that is a device already it stands for the whole device, and in a linked
@@ -164,11 +173,11 @@ design for that design. Where it is one piece of a larger assembly, the message 
 A device is on the plate or the door when it is in front of that face and touches it, or is within 20 mm of it (it may
 stand on a rail, or go through the door). One on a raised rail, up to 60 mm off the plate and well clear of the door, is
 on the plate. One that reaches both is on the face ECAD has it on. One that stands clear of both, and of the walls, is not guessed: move it and
-send again. The full rule is in the plugin's [README](../../plugins/solidcraft/README.md#which-face-a-device-is-on).
+export again. The full rule is in the plugin's [README](../../plugins/solidcraft/README.md#which-face-a-device-is-on).
 
-### Send to ECADCraft
+### Export back to ECADCraft
 
-**Send to ECADCraft** writes how the panel stands in 3D: where each device is, the rails, trunking, plate, door and cut-outs as what they
+**Export** writes how the panel stands in 3D: where each device is, the rails, trunking, plate, door and cut-outs as what they
 are, and one view of each different part. In ECADCraft, [**Update from 3D**](#update-from-3d) takes it. The file is `+CP1.panel-drawing.json`, beside the panel's other files
 ([what is in it](../reference/panel-drawing.md)); a very large one goes on in `+CP1.panel-drawing.2.json` and so on. It needs the plugin's **File**
 commands.
@@ -176,47 +185,50 @@ commands.
 - **Your design is as it was**, with your drawings: the views are made in a drawing that is undone at once. The first run, and one after a part
   changed shape, keeps the new views in the design and is one undo step. It may take a minute; it shows its progress and can be cancelled.
 - **A part is drawn again only when its shape has changed.** Moving it, or turning it by a quarter, is no change of shape.
-- **`Nothing was sent yet: it cannot be told whether … changed shape`** comes for a part with some thousands of faces, which SolidCraft does not
-  let the plugin read. A form asks: draw it again, or send the last drawing. It asks each time you send.
+- **`Nothing was exported yet: it cannot be told whether … changed shape`** comes for a part with some thousands of faces, which SolidCraft does not
+  let the plugin read. A form asks: draw it again, or export the last drawing. It asks each time you export.
 - **On the door** you get what you see with the door shut: what stands in front of it. You may leave the door open on its hinges. Behind it,
   a wider body does not show, and a device with nothing in front is named as left out.
-- **On a side, the top or the bottom** of the enclosure a device is sent too, when it touches the wall. One that stands beside the cabinet
+- **On a side, the top or the bottom** of the enclosure a device is exported too, when it touches the wall. One that stands beside the cabinet
   is named as not placed, and so is a device with no part.
 - **A device's size is its part's.** Where ECAD has another, or none, **Update from 3D** asks. A part that lies on its side is the device turned, when
   that is nearer its size in ECAD.
 - **A cut-out of ECAD** is found by its shape among the holes in the plate and the door. When two holes could be it, or none, the message says so and it
-  is not sent.
+  is not exported.
 - **Rails and trunking** are what is in `Rails and trunking`. When there are none, the message says so and how to say what they are. The first update asks once for each
   of ECAD's at the same place whether 3D's takes its place, with yes chosen. A copy is a new one. Do not rename a loose body there: it would count as another run.
 - **Back to its project.** The drawing goes to the project the panel came from, whatever else is waiting. A panel an agent imported as text has no such
-  place, so a send is refused: import it from the folder.
+  place, so an export is refused: import it from the folder.
 
 **Detailed or outline.** Each device is drawn with every line seen from the front, and the plate, the door, rails and trunking as plain outlines.
-To change that, click a row in **Devices** and press **Detail**: ■ becomes □, or □ becomes ■. It is kept with
+To change that, click a row in **Devices** and press **Detail/Outline**: ⬢ becomes ⬡, or ⬡ becomes ⬢. It is kept with
 the device in the design and is one undo step.
 
-A part with too many lines to pass to the plugin at once is sent as its outline, has □ whatever you chose, and the message names it. To have its lines, choose **Send to
+A part with too many lines to pass to the plugin at once is exported as its outline, has ⬡ whatever you chose, and the message names it. To have its lines, choose **Export to
 ECADCraft with options** in the Plugins menu and give the exchange folder there.
 
 ### Limits and refusals
 
 **Limits.** A design of more than about 3,900 components is refused.
 
-**Approvals.** Import needs only the folder, though without the **File** commands a missing file is refused without the folder's path. **Send to
-ECADCraft** also needs the **File** commands, as SolidCraft writes the views itself.
+**Approvals.** Import needs only the folder, though without the **File** commands a missing file is refused without the folder's path. **Export**
+also needs the **File** commands, as SolidCraft writes the views itself.
 To approve them later, [install the plugin afresh](#install-the-plugin). In SolidCraft's window, **Run** stays off while something the plugin asks for is
 not approved.
 
 **When a file cannot be written**, for example because another program has it open, the run fails. ECAD takes a drawing only when all of it is there,
-so what ECAD shows stays as it was. Send again.
+so what ECAD shows stays as it was. Export again.
 
-**No mounting plate, or a door that stands open.** Places are measured from the plate: with none assigned nothing is sent, and the message says to assign it.
+**No mounting plate, or a door that stands open.** Places are measured from the plate: with none assigned nothing is exported, and the message says to assign it.
 What is on a door is measured from the door, which must lie flat in the front or stand open on its hinges.
+
+**The cabinet must face SolidCraft's Front view.** One turned a quarter is refused, with a message about the mounting plate. One turned half round is not noticed: the devices on
+its plate are named as not placed, and the door comes out mirrored.
 
 ## Update from 3D
 
-Press **Update from 3D**. What **Send to ECADCraft** wrote becomes the panel layout itself: places, sizes, rails, trunking and cut-outs, each
-device drawn as it looks in 3D. You name no file: it takes the last one sent for that enclosure. It happens only when you press, never by
+Press **Update from 3D**. What **Export** in SolidCraft wrote becomes the panel layout itself: places, sizes, rails, trunking and cut-outs, each
+device drawn as it looks in 3D. You name no file: it takes the last one written for that enclosure. It happens only when you press, never by
 itself, and it is one undo step.
 
 The button is on the card and in the ribbon of **Panels ▸ 3D**, in Properties of the layout page once a drawing waits
@@ -244,11 +256,11 @@ still the same.
 
 | It says | It means |
 | --- | --- |
-| `Nothing sent from 3D yet` | In SolidCraft, run **Send to ECADCraft** |
+| `Nothing sent from 3D yet` | In SolidCraft, press **Export** |
 | `A drawing from 3D is waiting, sent at 14:05` | Press **Update from 3D**. One sent more than a day ago says how many days |
 | `Up to date with 3D` | The last drawing sent was taken |
 | `Detached from 3D` | Updates do not reach this panel |
-| `The drawing from 3D cannot be used` | The file is not whole, or not of this project. The reason is below it. Send again |
+| `The drawing from 3D cannot be used` | The file is not whole, or not of this project. The reason is below it. Export again |
 
 ### Detach
 
@@ -277,13 +289,13 @@ the `drawing` and each `question` as they came: `ecad` keeps ECAD's value and `i
 
 `panelfrom3d {"location":"+CP1","drawing":"<as returned>","answers":[{"question":{"of":{"device":"<id>"},"what":"size"},"answer":"in3d"}]}`
 
-- **`No drawing of +CP1 came from 3D yet`**: run **Send to ECADCraft** in SolidCraft first.
-- **`part 2 of it is missing`** or **`they are of two sendings`**: SolidCraft was still writing, or stopped. Send again.
+- **`No drawing of +CP1 came from 3D yet`**: press **Export** in SolidCraft first.
+- **`part 2 of it is missing`** or **`they are of two sendings`**: SolidCraft was still writing, or stopped. Export again.
 - **`sent again from 3D since these questions were asked`**: the answers were for the drawing before. Look at the new one.
 
 [Checks](checks.md#panel-not-as-in-3d) then says where the panel is not as in 3D, and what was left out.
 
-An agent with no files passes `panelexport`'s `exchange` to the plugin's `import-text`. To send the panel back, it has to be imported
+An agent with no files passes `panelexport`'s `exchange` to the plugin's `import-text`. To export the panel back, it has to be imported
 from a file in the folder.
 
 A DXF from any program can also lie on a page as a plain [background](background-drawing.md). It says nothing of the panel.

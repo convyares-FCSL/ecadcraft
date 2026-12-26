@@ -1,10 +1,14 @@
 //! What the rows of the plugin's list say, and how they are grouped.
 //!
 //! # Semantics
-//! - The list is one column of text. How many are assigned, or what to do now, is the status line under it and no row. [`Row::text`]
-//!   is all that is shown of a row, so how the list looks is changed there.
-//! - A row shows two signs: the circle says how it is assigned ([`Mark`]), and the square how the next `send` draws its part ([`Drawn`]). Both
-//!   are of the same family, which SolidCraft's fonts have. A row of which nothing is sent has a space as wide in place of the square.
+//! - The list is a table of two columns, and [`Row::cells`] is all that is shown of a row, so how the list looks is changed there. The
+//!   first row is how many are assigned in all, whatever was done last. That is a line of its own under the list (`links`).
+//! - SolidCraft makes both columns as wide as each other and cuts off what is too long for one. In its narrowest panel a tag of seven
+//!   characters fits. The mounting plate is called by a shorter word in the first column.
+//! - A cell holds text alone, without icon or colour. So a row shows two signs: the circle says how it is assigned ([`Mark`]), and the
+//!   hexagon, a cube seen from its corner, how the next `export` draws its part ([`Drawn`]). SolidCraft's fonts have the circles. It takes
+//!   the hexagons from a font of the computer, as Windows has one (Segoe UI Symbol). A row of which nothing is exported has a space as
+//!   wide in place of the hexagon.
 //! - A device is in the group of the letter code of its tag ([`code`]). The mounting plate, the door and the enclosure are the group
 //!   [`CABINET`], and parts of nothing in this export the group [`STRAYS`].
 //! - A group's row has another id when it is open than when it is closed. SolidCraft may tell of no second click on a row that is picked
@@ -13,16 +17,20 @@
 //! Excludes: which part is which device (`links`) and what a click does (`go`).
 
 use crate::entries::count;
+use crate::role::Role;
 
 /// The groups that are no letter code.
 pub const CABINET: &str = "Cabinet";
-pub const STRAYS: &str = "Not in the export";
+pub const STRAYS: &str = "Not in export";
 const NO_CODE: &str = "Other";
 /// What the ids of the rows start with that are no device's.
 pub(crate) const PART_ROW: &str = "component:";
 pub(crate) const PANEL_ROW: &str = "panel:";
 const OPEN_ROW: &str = "open:";
 const CLOSE_ROW: &str = "close:";
+const TOTAL_ROW: &str = "all:";
+/// What the mounting plate is called where its name has no room.
+const PLATE: &str = "Plate";
 
 /// How it stands with one row, or with all in a group.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -86,18 +94,20 @@ impl Drawn {
 
     fn sign(self) -> char {
         match self {
-            Drawn::Detailed => '\u{25a0}',
-            Drawn::Outline => '\u{25a1}',
+            Drawn::Detailed => '\u{2b22}',
+            Drawn::Outline => '\u{2b21}',
         }
     }
 }
 
-/// About as wide as a square.
-const NO_SQUARE: char = '\u{2002}';
+/// About as wide as a hexagon.
+pub const NO_HEXAGON: &str = "\u{2002}\u{2005}";
 
 /// One row of the list.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Row {
+    /// How many of all are assigned.
+    Total { mark: Mark, done: usize, all: usize },
     /// The heading of a group, whose rows follow it when it is open.
     Group { name: String, is_open: bool, mark: Mark, done: usize, all: usize },
     /// A device or a part of the cabinet, by its id in ECAD or its role's word.
@@ -112,6 +122,7 @@ impl Row {
     /// The id SolidCraft gives back when the row is clicked.
     pub fn id(&self) -> String {
         match self {
+            Row::Total { .. } => TOTAL_ROW.into(),
             Row::Group { name, is_open, .. } => format!("{}{name}", if *is_open { CLOSE_ROW } else { OPEN_ROW }),
             Row::Item { id, .. } => id.clone(),
             Row::Stray { component, .. } => format!("{PART_ROW}{component}"),
@@ -124,29 +135,39 @@ impl Row {
         i64::from(matches!(self, Row::Item { .. } | Row::Stray { .. }))
     }
 
-    /// What is shown.
-    pub fn text(&self) -> String {
+    /// What is shown in each column.
+    pub fn cells(&self) -> [String; 2] {
+        let of = |done: &usize, all: &usize| format!("{done} of {all}");
         match self {
+            Row::Total { mark, done, all } => [format!("{} All devices", mark.sign()), of(done, all)],
             Row::Group { name, is_open, mark, done, all } => {
-                format!("{} {} {name}  {done} of {all}", if *is_open { '\u{25be}' } else { '\u{25b8}' }, mark.sign())
+                [format!("{} {} {name}", if *is_open { '\u{25be}' } else { '\u{25b8}' }, mark.sign()), of(done, all)]
             }
-            Row::Item { mark, drawn, name, part_number, .. } => {
-                format!("{} {} {name}  {part_number}", mark.sign(), drawn.map_or(NO_SQUARE, Drawn::sign)).trim_end().to_string()
+            Row::Item { id, mark, drawn, name, part_number } => {
+                let sign = drawn.map_or(NO_HEXAGON.to_string(), |d| d.sign().to_string());
+                let is_plate = id == Role::Plate.word();
+                let (short, more) = if is_plate { (PLATE, name) } else { (name.as_str(), part_number) };
+                [format!("{} {sign} {short}", mark.sign()), more.clone()]
             }
-            Row::Stray { name, .. } => format!("{} {name}", Mark::Half.sign()),
-            Row::Waiting { panel, project, devices, .. } => format!("{panel}  {project}  {}", count(*devices, "device", "devices")),
+            Row::Stray { name, .. } => [format!("{} {name}", Mark::Half.sign()), String::new()],
+            Row::Waiting { panel, project, devices, .. } => [panel.clone(), format!("{project}, {}", count(*devices, "device", "devices"))],
         }
     }
 }
 
 /// What a click on the row `id` asks for when the row is not something to pick.
 pub(crate) enum Click<'a> {
+    /// The first row, which is no device.
+    Total,
     Open(&'a str),
     Close(&'a str),
 }
 
 /// The click on `id`, or `None` for a row that is picked.
 pub(crate) fn click(id: &str) -> Option<Click<'_>> {
+    if id == TOTAL_ROW {
+        return Some(Click::Total);
+    }
     id.strip_prefix(OPEN_ROW).map(Click::Open).or_else(|| id.strip_prefix(CLOSE_ROW).map(Click::Close))
 }
 

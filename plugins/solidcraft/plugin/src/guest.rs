@@ -4,9 +4,7 @@
 use serde_json::{Value, json};
 
 use crate::bindings::craft::plugin::types::{CommandFailure, Datum, FieldFailure, PluginError, Value as Cell};
-use crate::bindings::craft::plugin::ui::{
-    self, Column, Declarations, DockZone, Field, FieldKind, FormSpec, Layout, Node, PanelSpec, SelectionMode, TableSpec, UiEvent, Widget,
-};
+use crate::bindings::craft::plugin::ui::{self, Column, Declarations, DockZone, Layout, Node, PanelSpec, SelectionMode, TableSpec, UiEvent, Widget};
 use crate::bindings::craft::plugin::{commands, control, design_state, files, folders, forms, log, storage, user_storage};
 use crate::bindings::exports::craft::plugin::{dialog_provider, entry, ui_provider};
 use crate::list::Row;
@@ -20,8 +18,8 @@ struct Guest;
 
 /// Where the table of each panel reads its rows.
 const ROWS: &str = "/rows";
-/// Where the panel reads its status line.
-const STATUS: &str = "/status/text";
+/// Where the panel reads the one row of the table under its list.
+const STATUS: &str = "/status/0";
 /// The keys of what is kept in the plugin's settings: for the design that is open, and for the window.
 const KEPT: &str = "pick";
 const SHOWN: &str = "panels";
@@ -48,7 +46,8 @@ fn cells_of(rows: &[Row]) -> Vec<Datum> {
     cells
         .flat_map(|(i, r)| {
             let indent = Datum { path: format!("{ROWS}/{i}/indent"), value: Cell::Integer(r.indent()) };
-            [cell(format!("{ROWS}/{i}/id"), &r.id()), cell(format!("{ROWS}/{i}/text"), &r.text()), indent]
+            let [device, part] = r.cells();
+            [cell(format!("{ROWS}/{i}/id"), &r.id()), cell(format!("{ROWS}/{i}/device"), &device), cell(format!("{ROWS}/{i}/part"), &part), indent]
         })
         .collect()
 }
@@ -129,7 +128,7 @@ impl Host for Guest {
 
     fn show(&mut self, status: &str, rows: &[Row]) {
         let mut cells = cells_of(rows);
-        cells.push(cell(STATUS.into(), status));
+        cells.extend([cell(format!("{STATUS}/id"), "status"), cell(format!("{STATUS}/text"), status)]);
         fill(PANEL, &cells);
     }
 
@@ -220,14 +219,6 @@ fn declared() -> Declarations {
     let widget = |w: &panels::Widget| match w {
         panels::Widget::Group(of) => Widget::Group(of.to_vec()),
         panels::Widget::Text(text) => Widget::Text((*text).into()),
-        panels::Widget::Form(f) => Widget::Form(FormSpec {
-            bind: f.bind.into(),
-            fields: f
-                .fields
-                .iter()
-                .map(|f| Field { key: f.key.into(), label: f.label.into(), kind: FieldKind::Text, choices: Vec::new(), on_change: None })
-                .collect(),
-        }),
         panels::Widget::Table(t) => Widget::Table(TableSpec {
             bind: t.bind.into(),
             row_id: t.row_id.into(),

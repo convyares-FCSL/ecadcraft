@@ -29,7 +29,10 @@ fn refresh_lists_each_panel_waiting_with_the_file_import_takes() {
     let row = json!({"project": "Pump", "panel": "+CP1", "devices": 3, "exported": "2026-03-04 15:06", "file": FILE});
     assert_eq!(reply["panels"], json!([row]));
     let list = h.rows();
-    assert_eq!([h.status().into(), list[0].id(), list[0].text()], ["Press Import".into(), format!("panel:{FILE}"), "+CP1  Pump  3 devices".into()]);
+    assert_eq!(
+        [h.status().into(), list[0].id(), list[0].cells().join(" | ")],
+        ["Ready to import".into(), format!("panel:{FILE}"), "+CP1 | Pump, 3 devices".into()]
+    );
 }
 
 /// The folder approved may be the wrong one, so it is named, with how to approve another.

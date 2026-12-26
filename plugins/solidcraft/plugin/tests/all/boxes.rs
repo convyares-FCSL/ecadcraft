@@ -7,7 +7,7 @@ use serde_json::{Value, json};
 use crate::built::{assigned, door_offset};
 use crate::common::{door_device, example_value, plate_device, with_devices};
 use crate::entries::{Corners, Stand, press};
-use crate::send::Cabinet;
+use crate::export::Cabinet;
 
 const SIZE: [f64; 3] = [40.0, 80.0, 60.0];
 
@@ -46,9 +46,9 @@ fn a_box_stands_at_its_place_in_ecad_on_the_plate_and_on_the_rail_turned_as_ther
         );
         let c = &h.components[h.at("-K1")];
         assert_eq!((&c.manufacturer_part_no, &c.properties["ecad.role"]), (&json!("LC1D09"), &json!("device")));
-        assert_eq!(h.status(), "4 of 4 assigned");
+        assert_eq!((h.count().as_str(), h.status()), ("4 of 4", "Box made for -K1"));
         let mut c = Cabinet::holding(h);
-        c.send();
+        c.export();
         let k1 = c.file()["devices"][0].clone();
         assert_eq!((&k1["size"], &k1["placement"]["at"], &k1["placement"]["turn"]), (&json!(SIZE), &json!([100.0, 600.0]), &json!(turn)));
         assert_eq!(k1["agreed"], json!({"face": "plate", "at": [100.0, 600.0], "turn": turn}));
@@ -65,7 +65,7 @@ fn a_box_on_the_door_shows_in_front_of_it() {
     let off = door_offset(&example_value());
     assert_eq!([(lo[0] + hi[0]) / 2.0, (lo[2] + hi[2]) / 2.0], [300.0 - off[0], 500.0 - off[1]]);
     let mut c = Cabinet::holding(h);
-    c.send();
+    c.export();
     let f = c.file();
     assert_eq!((&f["devices"][0]["placement"]["face"], &f["left_out"]), (&json!("door"), &json!([])));
 }

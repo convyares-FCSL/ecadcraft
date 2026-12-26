@@ -30,6 +30,8 @@ From [our plugin for SolidCraft](../../plugins/solidcraft/README.md), against So
 
 - A button whose entry has any field opens a form instead of running, so each of our plain buttons is an entry with no fields.
 - A button in the ribbon is not told which row is picked in a panel. We keep each click ourselves, and the button reads it.
+- One button for assign and unassign has to guess from what is selected, and a selection left from the click before looks like a choice. Agents have the
+  two apart.
 - The tip of a ribbon button shows only the plugin's name and the button's label, not the description we wrote.
 - A plugin adds a group to one of the app's tabs, not a tab of its own.
 - A form cannot ask which panels are open. Ours shows what was chosen last, which may be wrong.
@@ -37,12 +39,15 @@ From [our plugin for SolidCraft](../../plugins/solidcraft/README.md), against So
 **Panels**
 
 - There is no tree yet, so our groups are rows of a table that open and close on a click.
-- A table column and a form field must have a heading. We give a character with no width.
-- Text is not wrapped. A hint under the list has 17 characters; anything longer goes to a panel of messages.
+- A table column must have a heading, and all columns are equally wide: a plugin cannot give a width, and the person cannot drag one. A cell is cut off, not wrapped.
+- A cell holds text alone: no icon, no colour, no dimmed text. We show a part with a hexagon, which the app takes from a font of the computer.
+- Only a table shows changing text over the full width. A form's field keeps a third for its label, a progress bar says only its per cent, and fixed text cannot change. So our last message is a
+  table of one row.
+- Nothing can be put at the foot of a panel. What comes after a table, in a group or a split, follows its last row, and is at the foot only when the table is long enough to scroll.
 - A row has a click and a double-click, and no right-click menu.
 - The app draws the panel's header, with the plugin's name before the title. A plugin cannot ask for a width.
 - A panel opens as soon as the plugin loads unless the manifest says not to.
-- The plugin is not told that a panel was closed, nor of an undo. The list is out of date until **Refresh**.
+- The plugin is not told that a panel was closed, nor of an undo. The list is out of date until **Import/Refresh**.
 
 **Limits**
 

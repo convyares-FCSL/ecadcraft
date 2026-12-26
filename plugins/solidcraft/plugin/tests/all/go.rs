@@ -40,7 +40,7 @@ fn a_click_shows_a_part_behind_the_door_from_the_front_and_says_what_it_hid() {
     let words = go(&mut h, json!({"device": "-K1"}));
     assert_eq!(h.selection[0]["path"], way(&h, "-K1"));
     assert_eq!(hidden(&h), ["-K2", "Door", "Enclosure"]);
-    assert!(words.starts_with("-K1: Main contactor, LC1D09. Its part is `-K1`. Sent in detail."), "{words}");
+    assert!(words.starts_with("-K1: Main contactor, LC1D09. Its part is `-K1`. Exported in detail."), "{words}");
     assert!(words.contains("the door, what is on the door and the enclosure") && words.contains("Click Door"), "{words}");
     assert_eq!((h.said.last(), h.status()), (Some(&words), "Door hidden"));
     let (last, view) = h.calls.iter().rfind(|(c, _)| c.starts_with("view.")).unwrap();

@@ -130,7 +130,7 @@ impl Folder {
     /// # Errors
     /// None came; its parts are not all there or not of one sending; it cannot be read, or used ([`drawing_file::read`]).
     pub fn panel_drawing(&self, project: ProjectId, enclosure: EnclosureId, code: &str) -> Result<DrawingFile, CmdError> {
-        let none = || CmdError::refused(format!("No drawing of {code} came from 3D yet. In SolidCraft, run Send to ECADCraft, then update again."));
+        let none = || CmdError::refused(format!("No drawing of {code} came from 3D yet. In SolidCraft, press Export, then update again."));
         self.sent(project, enclosure, code).ok_or_else(none)?.drawing
     }
 
