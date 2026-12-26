@@ -106,8 +106,8 @@ pub struct HandleMap {
     pieces: BTreeMap<(ecad_model::ItemId, u32), Handle>,
     /// The parts of the T's, (route, end index, part) → handle.
     tees: BTreeMap<(ecad_model::RouteId, u8, u8), Handle>,
-    /// A panel layout page's parts: (what it draws, index) → handle.
-    panel: BTreeMap<(crate::panel::draw::PanelObject, u32), Handle>,
+    /// A panel layout page's parts: what they draw → their handles, in drawing order.
+    panel: BTreeMap<crate::panel::draw::PanelObject, Vec<Handle>>,
     /// The images on the page.
     images: BTreeMap<ecad_model::PlacedImageId, Handle>,
 }
@@ -269,20 +269,29 @@ impl HandleMap {
         self.tees.get(&(r, end, part)).copied()
     }
     /// The handle of part `index` of what `of` draws on a panel layout page.
-    pub fn panel(&self, of: crate::panel::draw::PanelObject, index: u32) -> Option<Handle> {
-        self.panel.get(&(of, index)).copied()
+    pub fn panel(&self, of: crate::panel::draw::PanelObject, index: usize) -> Option<Handle> {
+        self.panel_parts(of).get(index).copied()
     }
-    pub fn insert_panel(&mut self, of: crate::panel::draw::PanelObject, index: u32, h: Handle) {
-        self.panel.insert((of, index), h);
-        self.by_handle.insert(h, Mapped::Panel(of));
+    /// An empty map with room for as many handles as `prev` has.
+    pub(crate) fn sized_as(prev: &HandleMap) -> HandleMap {
+        HandleMap { by_handle: HashMap::with_capacity(prev.by_handle.len()), ..HandleMap::default() }
     }
-    /// Every handle of a panel layout page's drawing.
-    pub fn all_panel_handles(&self) -> impl Iterator<Item = Handle> + '_ {
-        self.panel.values().copied()
+    /// The next parts of what `of` draws on a panel layout page.
+    pub fn add_panel(&mut self, of: crate::panel::draw::PanelObject, handles: &[Handle]) {
+        self.panel.entry(of).or_default().extend(handles);
+        self.by_handle.extend(handles.iter().map(|h| (*h, Mapped::Panel(of))));
+    }
+    /// What a panel layout page draws, each with the handles of its parts.
+    pub fn panel_objects(&self) -> impl Iterator<Item = (crate::panel::draw::PanelObject, &[Handle])> + '_ {
+        self.panel.iter().map(|(of, handles)| (*of, handles.as_slice()))
     }
     /// The handles of what `of` draws on a panel layout page.
     pub fn panel_handles(&self, of: crate::panel::draw::PanelObject) -> Vec<Handle> {
-        self.panel.range((of, 0)..=(of, u32::MAX)).map(|(_, h)| *h).collect()
+        self.panel_parts(of).to_vec()
+    }
+    /// [`HandleMap::panel_handles`], in the map.
+    pub(crate) fn panel_parts(&self, of: crate::panel::draw::PanelObject) -> &[Handle] {
+        self.panel.get(&of).map_or(&[], Vec::as_slice)
     }
     pub fn insert_tee(&mut self, r: ecad_model::RouteId, end: u8, part: u8, h: Handle) {
         self.tees.insert((r, end, part), h);
@@ -389,7 +398,7 @@ impl HandleMap {
                 + self.tees.len()
                 + self.end_names.len()
                 + self.wire_order.len()
-                + self.panel.len()
+                + self.panel.values().map(Vec::len).sum::<usize>()
                 + self.images.len()
             && self.dash_routes.len() == self.dashes.len()
             && self.dashes.values().all(|h| matches!(self.by_handle.get(h), Some(Mapped::Label(_))))
@@ -412,7 +421,7 @@ impl HandleMap {
             && self.end_names.iter().all(|((r, _), h)| self.by_handle.get(h) == Some(&Mapped::EndName(*r)))
             && self.wire_order.iter().all(|((r, _), h)| self.by_handle.get(h) == Some(&Mapped::WireOrder(*r)))
             && self.images.iter().all(|(id, h)| self.by_handle.get(h) == Some(&Mapped::Image(*id)))
-            && self.panel.iter().all(|((of, _), h)| self.by_handle.get(h) == Some(&Mapped::Panel(*of)))
+            && self.panel_objects().all(|(of, handles)| handles.iter().all(|h| self.by_handle.get(h) == Some(&Mapped::Panel(of))))
     }
 }
 
