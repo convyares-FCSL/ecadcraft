@@ -372,7 +372,6 @@ pub fn page_table(
         }
         GenKind::Contents => return Ok(("Contents".into(), laid_table(Laid::of(doc, page, kind, Some(o))))),
         GenKind::Revisions => return Ok(("Revisions".into(), laid_table(Laid::of(doc, page, kind, Some(o))))),
-        GenKind::Fuses => return Ok(("Fuses".into(), laid_table(Laid::of(doc, page, kind, Some(o))))),
     };
     let slot = LISTS.iter().find(|s| s.id == slot).ok_or(NO_ROWS)?;
     let table = match strip_of(doc, page) {

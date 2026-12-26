@@ -134,10 +134,36 @@ fn the_fuse_page_describes_each_output_in_a_description_column() {
     page(&mut h, json!({"title": "Fuses drawn"}));
     let bank = DeviceId(id(&run(&mut h, "place", json!({"symbol": "fusebank4", "at": [100, 200], "tag": "F20"})).unwrap(), "device"));
     run(&mut h, "setprop", json!({"device": bank.hex(), "key": "serves.1", "value": "PLC supply"})).unwrap();
-    let p = page(&mut h, json!({"generated": "fuses"}));
-    let (cols, rows) = laid(&mut h, p, GenKind::Fuses);
+    let p = page(&mut h, json!({"report": "Fuses"}));
+    let (cols, rows) = laid(&mut h, p, GenKind::Report);
     // A drawing pack's fuse list calls what an output supplies its description.
     assert_eq!(cell(&cols, &rows, "-F20:1", "Description"), "PLC supply");
+}
+
+/// In a place, the fuses of the devices there and under it; the first column numbers the rows as listed, whatever their order,
+/// and the export has the page's rows.
+#[test]
+fn the_fuses_of_a_place_are_numbered_in_the_order_listed() {
+    let (_tmp, mut h, _) = demo("lists-fuse-place");
+    page(&mut h, json!({"title": "Fuses placed"}));
+    for (x, tag, at) in [(100, "F31", "+CP1"), (150, "F32", "+CP1"), (200, "F33", "+FIELD")] {
+        run(&mut h, "place", json!({"symbol": "fuse", "at": [x, 200], "tag": tag})).unwrap();
+        run(&mut h, "setlocation", json!({"device": format!("-{tag}"), "value": at})).unwrap();
+        run(&mut h, "setprop", json!({"device": format!("-{tag}"), "key": "serves", "value": format!("Load {tag}")})).unwrap();
+    }
+    let columns = json!([{"field": "item"}, {"field": "fuse"}, {"field": "description"}]);
+    let sort = json!([{"field": "description", "descending": true}]);
+    let filter = json!([{"field": "description", "test": {"contains": "Load"}}]);
+    let new = json!({"copy": "Fuses", "where": {"location": "+CP1"}, "columns": columns, "sort": sort, "filter": filter});
+    let p = page(&mut h, json!({"new_report": new}));
+    let (cols, rows) = laid(&mut h, p, GenKind::Report);
+    assert_eq!(cols, ["Item", "Fuse", "Description"]);
+    let cells: Vec<Vec<String>> = rows.into_iter().map(|r| r.cells).collect();
+    assert_eq!(cells, [["1", "-F32", "Load F32"], ["2", "-F31", "Load F31"]]);
+    let d = doc(&mut h);
+    let o = ecad_electrical::reports::kept::ReportModels::build_with(&d, &ecad_engine::styles::draw::LOOK);
+    let (_, exported) = ecad_electrical::releases::release::page_table(&d, p, &o).unwrap();
+    assert_eq!(exported.rows.iter().map(|r| r.iter().map(|c| c.text.clone()).collect::<Vec<_>>()).collect::<Vec<_>>(), cells);
 }
 
 /// The fuse page's Type column is what the fuse insert is (its part line's description); the rating has a column
@@ -151,8 +177,8 @@ fn the_fuse_page_types_a_fuse_by_its_part_description_and_rates_it_apart() {
     run(&mut h, "partset", json!({"device": "-F23", "description": "Glass fuse link", "manufacturer": "Links"})).unwrap();
     let rating = ecad_electrical::reports::fuses::rows(&doc(&mut h)).into_iter().find(|r| r.device == fuse).expect("-F23").rating;
     assert!(!rating.is_empty(), "the fuse has a rating to tell apart from its type");
-    let p = page(&mut h, json!({"generated": "fuses"}));
-    let (cols, rows) = laid(&mut h, p, GenKind::Fuses);
+    let p = page(&mut h, json!({"report": "Fuses"}));
+    let (cols, rows) = laid(&mut h, p, GenKind::Report);
     let ty = cell(&cols, &rows, "-F23", "Device type");
     assert_eq!(ty, "Glass fuse link", "Type reads the part line's description");
     assert_eq!(cell(&cols, &rows, "-F23", "Manufacturer"), "Links");
@@ -185,8 +211,8 @@ fn a_bank_output_takes_its_insert_s_type_and_part_and_the_location_shows_its_des
     run(&mut h, "setlocation", json!({"device": bank.hex(), "value": "+CP9"})).unwrap();
     run(&mut h, "setprop", json!({"device": bank.hex(), "key": "mark.2", "value": "F02"})).unwrap();
     assert!(run(&mut h, "setprop", json!({"device": bank.hex(), "key": "mark.9", "value": "F09"})).is_err(), "an output the bank lacks");
-    let p = page(&mut h, json!({"generated": "fuses"}));
-    let (cols, rows) = laid(&mut h, p, GenKind::Fuses);
+    let p = page(&mut h, json!({"report": "Fuses"}));
+    let (cols, rows) = laid(&mut h, p, GenKind::Report);
     assert_eq!(cell(&cols, &rows, "-F20 F02", "Device type"), "5 A cartridge fuse", "an output with its own designation is named by it");
     assert_eq!(cell(&cols, &rows, "-F20:1", "Device type"), "5 A cartridge fuse");
     assert_eq!(cell(&cols, &rows, "-F20:1", "Manufacturer Part No"), "INS-5");
@@ -275,7 +301,7 @@ fn a_cover_keeps_what_is_drawn_on_it_and_a_report_page_refuses_it() {
     let cover = page(&mut h, json!({"generated": "cover"}));
     run(&mut h, "line", json!({"points": [[50, 100], [80, 100]]})).unwrap();
     assert!(doc(&mut h).items_on(cover).count() > 0, "the line drawn on the cover is kept");
-    page(&mut h, json!({"generated": "fuses"}));
+    page(&mut h, json!({"report": "Fuses"}));
     assert!(run(&mut h, "line", json!({"points": [[50, 100], [80, 100]]})).is_err(), "a report page is generated");
 }
 

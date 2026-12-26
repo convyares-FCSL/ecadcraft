@@ -11,7 +11,7 @@
 //! - Rows are put in order as every list is ([`ecad_model::naming::order`]), blanks last, then as the list has them (wires by
 //!   number). Under headings by page, a heading is the page's number.
 //! - The list on screen reads the same: its search looks in the same words, and it is sorted by the same values ([`wire_rank`]).
-//! - A wire is in a place when both its ends are, a cable when one is. A wire between cabinets has each end in a cabinet, not the same one, and is
+//! - A wire is in a place when both its ends are, a cable when one is, a fuse by its own location. A wire between cabinets has each end in a cabinet, not the same one, and is
 //!   no core of a cable; an end in no cabinet is not judged ([`crate::panel::enclosure_of`]).
 //!
 //! One pass over the list's rows, and one sort of those listed. Kept until the models are worked out again.
@@ -56,6 +56,7 @@ pub enum RowsOf {
     CableTypes,
     /// The wires of each row's type.
     WireTypes(Vec<WireTypeColumn>, Vec<Vec<WireId>>),
+    Fuses,
 }
 
 /// How a report's page draws its table.
@@ -94,6 +95,10 @@ pub(crate) trait ListRows: ListColumn + ReportColumn {
     fn rows<'a>(x: &Read<'a>, judge: &mut Judge<'a>) -> (Vec<Self::Row<'a>>, usize);
     /// The cell of row `r`.
     fn cell(self, x: &Read<'_>, r: &Self::Row<'_>) -> Cell;
+    /// Whether it shows the row's number in the list, once the rows are in order.
+    fn is_item(self) -> bool {
+        false
+    }
     /// The heading row `r` is under in a report grouped by this column.
     fn heading(self, x: &Read<'_>, r: &Self::Row<'_>) -> Cell {
         self.cell(x, r)
@@ -259,6 +264,11 @@ pub(crate) struct Judge<'d> {
     cabinets: HashMap<DeviceId, Option<EnclosureId>>,
 }
 
+/// Whether location `l` is `top` or under it; none is under a location that is gone.
+fn under(top: Option<&str>, l: &str) -> bool {
+    top.is_some_and(|top| designations::levels(l).contains(&top))
+}
+
 impl<'d> Judge<'d> {
     fn of(doc: &'d Document, place: Place) -> Judge<'d> {
         let within = match place {
@@ -278,9 +288,16 @@ impl<'d> Judge<'d> {
     fn location(&mut self, l: &'d str) -> bool {
         match &self.within {
             Within::All => true,
-            Within::Location(top) => {
-                *self.locations.entry(l).or_insert_with(|| top.as_deref().is_some_and(|top| designations::levels(l).contains(&top)))
-            }
+            Within::Location(top) => *self.locations.entry(l).or_insert_with(|| under(top.as_deref(), l)),
+            Within::BetweenCabinets => false,
+        }
+    }
+
+    /// [`Judge::location`] of an `l` that is not kept, looked up each time.
+    pub(crate) fn location_once(&self, l: &str) -> bool {
+        match &self.within {
+            Within::All => true,
+            Within::Location(top) => under(top.as_deref(), l),
             Within::BetweenCabinets => false,
         }
     }
@@ -344,6 +361,7 @@ impl ReportModels {
             Lists::Wires(c) => self.list_of(doc, report, c),
             Lists::CableTypes(c) => self.list_of(doc, report, c),
             Lists::WireTypes(c) => self.list_of(doc, report, c),
+            Lists::Fuses(c) => self.list_of(doc, report, c),
         }
     }
 
@@ -380,7 +398,10 @@ impl ReportModels {
                 }
             }
         }
-        let mut table = Table::of_columns(&columns, &rows, |c, (r, ..)| c.cell(&x, r)).with_names(&columns, &self.field_names);
+        let mut table = Table::of_columns(&columns, rows.iter().enumerate(), |c, (i, (r, ..))| {
+            if c.is_item() { Cell::ok((i + 1).to_string()) } else { c.cell(&x, r) }
+        })
+        .with_names(&columns, &self.field_names);
         let own: Vec<_> = choices.columns.iter().map(|c| c.heading.as_ref().map(ToString::to_string)).collect();
         if own.iter().any(Option::is_some) {
             table.names.resize(own.len(), None);

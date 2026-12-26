@@ -1632,7 +1632,7 @@ fn panel(f: &mut Fixture) -> Vec<Op> {
             page: Page { kind: PageKind::Report { report: ecad_model::objects::report::CABLE_TYPES }, ..Page::titled("Cable types").unwrap() },
             index: index + 1,
         },
-        Op::AddPage { id: fuses, page: Page { kind: PageKind::Generated(GenKind::Fuses), ..Page::titled("Fuses").unwrap() }, index: index + 2 },
+        Op::AddPage { id: fuses, page: Page { kind: PageKind::Report { report: ecad_model::objects::report::FUSES }, ..Page::titled("Fuses").unwrap() }, index: index + 2 },
         Op::CreatePanelItem {
             id: rail,
             item: at(PanelItemKind::Rail {

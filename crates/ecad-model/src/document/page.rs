@@ -52,8 +52,6 @@ crate::word_enum! {
         IoTest,
         /// The network page: each network's devices and the cables between their ports.
         Network,
-        /// Every fuse, a bank's outputs one by one, with what each supplies.
-        Fuses,
         /// A report ([`PageKind::Report`], which names it).
         Report,
     }
@@ -70,7 +68,6 @@ impl GenKind {
             | GenKind::IoList
             | GenKind::IoTest
             | GenKind::Network
-            | GenKind::Fuses
             | GenKind::Report => true,
             GenKind::Cover | GenKind::Contents | GenKind::Revisions => false,
         }
@@ -88,7 +85,6 @@ impl GenKind {
             | GenKind::IoList
             | GenKind::IoTest
             | GenKind::Network
-            | GenKind::Fuses
             | GenKind::Report => false,
         }
     }
@@ -107,7 +103,6 @@ impl GenKind {
             GenKind::IoList => "I/O list",
             GenKind::IoTest => "I/O test sheet",
             GenKind::Network => "Network",
-            GenKind::Fuses => "Fuses",
             GenKind::Report => "Report",
         }
     }

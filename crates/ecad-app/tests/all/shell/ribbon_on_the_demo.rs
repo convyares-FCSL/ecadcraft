@@ -61,7 +61,6 @@ fn a_report_page_opens_the_list_it_is_made_from() {
         (GenKind::Report, (Workspace::Wiring, Tab::Wires)),
         (GenKind::IoList, (Workspace::Plc, Tab::Cards)),
         (GenKind::Network, (Workspace::Plc, Tab::Network)),
-        (GenKind::Fuses, (Workspace::Devices, Tab::Devices)),
         (GenKind::Revisions, (Workspace::Release, Tab::Revisions)),
     ];
     for (kind, home) in homes {
@@ -70,7 +69,7 @@ fn a_report_page_opens_the_list_it_is_made_from() {
         assert_eq!(at(&h), home, "{kind:?}");
     }
     // A report page opens the list nearest to what it lists.
-    for (name, home) in [("Cable types", (Workspace::Wiring, Tab::Cables)), ("Wire types", (Workspace::Wiring, Tab::Wires))] {
+    for (name, home) in [("Cable types", (Workspace::Wiring, Tab::Cables)), ("Wire types", (Workspace::Wiring, Tab::Wires)), ("Fuses", (Workspace::Devices, Tab::Devices))] {
         ok(&mut h, &format!(r#"newpage {{"report":"{name}"}}"#));
         let page = doc(&mut h).page_order().last().copied().unwrap();
         show(&mut h, page);

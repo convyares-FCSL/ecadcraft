@@ -379,20 +379,18 @@ known and says how many cables it leaves out (`90 + 2 without length`; `2 withou
 each such cable is a Checks row of its own (**Cable with no length**). In a place, it counts the cables with **an** end there: a
 cable between two locations is on the list of both.
 
-**Fuses** (`newpage {"generated": "fuses"}`) lists every fuse: a single fuse or fuse terminal (`-F01`), and each output
+**Fuses** (`newpage {"report": "Fuses"}`) lists every fuse: a single fuse or fuse terminal (`-F01`), and each output
 of a fuse bank (`-F11:1`, `-F11:2` …), with its **Description** (what it supplies), its **Device type** (what the fuse insert is: its part line's description, else the device's description), its **Rating**, **Manufacturer**,
 **Manufacturer Part No** and location. What a fuse supplies is typed: `setprop {"device": "-F01", "key": "serves", "value": "Panel lights"}` on a
 single fuse or fuse terminal, `setprop {"device": "-F11", "key": "serves.1", "value": "PLC supply"}` on a bank's output
 (null clears it). A bank output may have a designation of its own, `setprop {"device": "-FB01", "key": "mark.1", "value": "F01"}`, which the list shows after the bank's tag (`-FB01 F01`). A bank output's Device type and part are its insert's: the part line whose `for` names it (blank when none does). Location prints its code and description (`+CP9 - Control Panel`). The device's description is never read for Description. When nothing is typed, the
 cell shows the devices the fuse feeds, worked out from the wiring and marked so: `(feeds -K01, -H01)`, and stays empty
-when the wiring reaches none.
+when the wiring reaches none. **Item** numbers the rows as they are listed. In a place, it has the fuses whose device is there.
 
-The three lists name the part as the BOM page does: **Manufacturer** and **Manufacturer Part No**. **Supplier columns on
-the fuse list** (Settings ▸ Standards ▸ BOM, `bom.lists.supplier`, off by default) adds **Supplier** and **Supplier
-Part No** to the fuse list (its device's supplier and supplier part number). The cable schedule takes them as columns ([below](#cable-list-columns)), the
-cable types as columns of [their report](#change-what-a-report-lists):
-a cable's are its own `supplier` and `supplier_part_no` (`cableedit {"cable": "-W01", "set": {"supplier": "…"}}`), else
-its cable type's.
+The three lists name the part as the BOM page does: **Manufacturer** and **Manufacturer Part No**. **Supplier** and **Supplier
+Part No** are columns you can add: on the cable schedule [below](#cable-list-columns), on the others in
+[their report](#change-what-a-report-lists). A fuse's are its device's. A cable's are its own `supplier` and `supplier_part_no`
+(`cableedit {"cable": "-W01", "set": {"supplier": "…"}}`), else its cable type's.
 
 ### Wire list and wire types
 
@@ -454,7 +452,7 @@ other pages too: a page that shows a list as shipped, or one another page shows 
 
 ### Change what a report lists
 
-**Wire list**, **Wires between cabinets**, **Wire types** and **Cable types** are **reports**: which columns, which rows, in what order, under which
+**Wire list**, **Wires between cabinets**, **Wire types**, **Cable types** and **Fuses** are **reports**: which columns, which rows, in what order, under which
 headings and of which place. Its
 page, that page's **Export** and the file a release writes all read it, so they always agree. The list in **Wiring ▸ Wires**
 is yours to search, filter, sort and group as you like: that changes no report, and its own **Export** writes the rows and
@@ -487,6 +485,8 @@ Each list has columns of its own, which Properties offers and a refusal names:
   `used_length` and `cables`. Supplier and Supplier Part No are off until you add them.
 - **Wire types:** `wire_type` (**Wire type**), `description`, `manufacturer`, `manufacturer_part_no`, `size`, `colour`, `wires`,
   `run_length` and `estimate`.
+- **Fuses:** `item`, `fuse`, `description`, `device_type`, `rating`, `manufacturer`, `manufacturer_part_no`, `supplier`,
+  `supplier_part_no` and `location`. Supplier and Supplier Part No are off until you add them.
 
 Under its title a page says what it covers: `+CP1 and all in it. Size is 0.75. 64 of 212 wires`. With more than one sheet,
 each says which it is: `Sheet 2 of 5`. A page whose report was removed says so. Its title block's

@@ -252,15 +252,6 @@ pub fn page_columns_words(text: &str) -> Option<Vec<PageColumn>> {
 pub(crate) static PAGE_COLUMNS: Entry =
     entry("bom.page.columns", "BOM page columns", Kind::Parsed { max_chars: 200, parse: |s| page_columns_words(s).is_some() });
 
-/// `bom.lists.supplier`: Supplier and Supplier Part No columns on the fuse list page (off until the user adds them).
-/// The cable list chooses its own among its columns ([`CABLES_COLUMNS`]).
-pub(crate) static LISTS_SUPPLIER: Entry = entry("bom.lists.supplier", "Supplier columns on the fuse list", Kind::Flag);
-
-/// Whether the fuse list page shows Supplier and Supplier Part No ([`LISTS_SUPPLIER`]).
-pub fn lists_supplier(doc: &ecad_model::Document) -> bool {
-    ecad_model::registry::resolve(doc, &LISTS_SUPPLIER, ecad_model::registry::Scope::project()).flag()
-}
-
 ecad_model::word_enum! {
     /// A column of the cable list page ([`CABLES_COLUMNS`]), named by its word.
     #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -401,5 +392,4 @@ pub(crate) static ENTRIES: &[&Entry] = &[
     &PAGE_TAGS,
     &PAGE_COLUMNS,
     &CABLES_COLUMNS,
-    &LISTS_SUPPLIER,
 ];

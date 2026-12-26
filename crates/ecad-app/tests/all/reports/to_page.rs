@@ -299,7 +299,7 @@ fn the_ribbon_goes_to_the_pages_choices() {
     let d = doc(&mut h);
     let Lists::Wires(c) = &d.reports()[&d.pages()[&page].kind.report().unwrap()].lists else { panic!("a list of wires") };
     assert_eq!(c.filter.iter().map(|l| &l.test).collect::<Vec<_>>(), [&Test::IsBlank]);
-    run(&mut h, "newpage", json!({"generated": "fuses"}));
+    run(&mut h, "newpage", json!({"generated": "network"}));
     assert!(ribbon_greyed(&h, "Columns") && ribbon_greyed(&h, "Group") && ribbon_greyed(&h, "Filter"));
 }
 

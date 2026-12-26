@@ -204,7 +204,7 @@ fn ruled_rows(per: usize) -> usize {
 fn is_table(doc: &Document, page: PageId, kind: GenKind) -> bool {
     match kind {
         GenKind::TerminalBlocks => crate::terminal_strips::pages::style_of(doc, page) == crate::terminal_strips::pages::Style::Table,
-        GenKind::Revisions | GenKind::BomLocation | GenKind::Cables | GenKind::Fuses | GenKind::Report => true,
+        GenKind::Revisions | GenKind::BomLocation | GenKind::Cables | GenKind::Report => true,
         GenKind::Cover | GenKind::Contents | GenKind::IoList | GenKind::IoTest | GenKind::Network | GenKind::PlcNodes => false,
     }
 }
@@ -249,7 +249,6 @@ pub fn sheets_of(doc: &Document, page: PageId, reports: Option<&ReportModels>) -
         Some(GenKind::Network) => return crate::devices::network_page::sheets_of(doc, page),
         // Nodes packed on sheets, from the kept slot counts.
         Some(GenKind::PlcNodes) => return reports.map_or(1, |o| crate::plc::sheets::node_sheets(doc, page, &o.plc)),
-        Some(GenKind::Fuses) => crate::reports::fuses::rows(doc).len(),
         Some(GenKind::Report) => return Laid::shared(doc, page, GenKind::Report, reports).sheets.len().max(1),
     };
     rows.div_ceil(per).max(1)
@@ -835,41 +834,6 @@ fn table_static(doc: &Document, kind: GenKind, reports: Option<&ReportModels>) -
         GenKind::PlcNodes | GenKind::IoList | GenKind::IoTest => (Vec::new(), Vec::new()),
         // Drawn by `crate::devices::network_page`.
         GenKind::Network => (Vec::new(), Vec::new()),
-        GenKind::Fuses => {
-            let supplier = crate::defaults::bom::lists_supplier(doc);
-            let widths = if supplier { [12.0, 25.0, 70.0, 50.0, 25.0, 35.0, 50.0] } else { [15.0, 30.0, 90.0, 70.0, 25.0, 45.0, 60.0] };
-            let [item, fuse, description, kind, rating, manufacturer, number] = widths;
-            let mut cols = vec![
-                Col::new("Item", item),
-                Col::new("Fuse", fuse),
-                Col::of(FieldId::DeviceDescription, description),
-                Col::new("Device type", kind),
-                Col::new("Rating", rating),
-                Col::of(FieldId::PartMaker, manufacturer),
-                Col::of(FieldId::ManufacturerPartNo, number),
-            ];
-            if supplier {
-                cols.extend([Col::of(FieldId::PartSupplier, 45.0), Col::of(FieldId::PartOrderCode, 45.0), Col::new("Location", 33.0)]);
-            } else {
-                cols.push(Col::new("Location", 50.0));
-            }
-            let mut rows: Vec<TRow> = crate::reports::fuses::rows(doc)
-                .into_iter()
-                .zip(1..)
-                .map(|(r, i): (crate::reports::fuses::FuseRow, usize)| {
-                    let mut cells = vec![i.to_string(), r.fuse, r.supplies, r.kind, r.rating, r.manufacturer, r.manufacturer_part_no];
-                    if supplier {
-                        cells.extend([r.supplier, r.supplier_part]);
-                    }
-                    cells.push(r.location);
-                    row(cells)
-                })
-                .collect();
-            if rows.is_empty() {
-                rows.push(row(vec![String::new(), lang.say("No fuses yet.").into()]));
-            }
-            (cols, rows)
-        }
         GenKind::Cables => cable_list(doc, reports),
         // Laid out by its page, which names it ([`report_rows`]).
         GenKind::Report => (Vec::new(), Vec::new()),

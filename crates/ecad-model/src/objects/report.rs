@@ -166,6 +166,14 @@ impl ListColumn for WireTypeColumn {
     }
 }
 
+impl ListColumn for FuseColumn {
+    const READY_MADE: ReportId = FUSES;
+
+    fn choices(lists: &Lists) -> Option<&Choices<Self>> {
+        if let Lists::Fuses(c) = lists { Some(c) } else { None }
+    }
+}
+
 impl ListColumn for CableTypeColumn {
     const READY_MADE: ReportId = CABLE_TYPES;
 
@@ -208,6 +216,27 @@ crate::word_enum! {
         RunLength,
         /// The metres the BOM counts.
         Estimate,
+    }
+}
+
+crate::word_enum! {
+    /// A column of the fuse list, by what it shows.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum FuseColumn {
+        /// The row's number in the list.
+        Item,
+        /// The fuse, or a fuse bank's output.
+        Fuse,
+        /// What it supplies.
+        Description,
+        /// What the fuse insert is.
+        DeviceType,
+        Rating,
+        Manufacturer,
+        ManufacturerPartNo,
+        Supplier,
+        SupplierPartNo,
+        Location,
     }
 }
 
@@ -337,6 +366,8 @@ pub enum Lists {
     CableTypes(Choices<CableTypeColumn>),
     /// Every wire type, size and colour the wires to cut have, with their lengths added up. A cable's cores are not in it.
     WireTypes(Choices<WireTypeColumn>),
+    /// Every fuse, a fuse bank's outputs one by one.
+    Fuses(Choices<FuseColumn>),
 }
 
 impl Lists {
@@ -346,6 +377,7 @@ impl Lists {
             Lists::Wires(c) => c.words(),
             Lists::CableTypes(c) => c.words(),
             Lists::WireTypes(c) => c.words(),
+            Lists::Fuses(c) => c.words(),
         }
     }
 
@@ -358,6 +390,7 @@ impl Lists {
             Lists::Wires(_) => Lists::Wires(Choices::read(said)?),
             Lists::CableTypes(_) => Lists::CableTypes(Choices::read(said)?),
             Lists::WireTypes(_) => Lists::WireTypes(Choices::read(said)?),
+            Lists::Fuses(_) => Lists::Fuses(Choices::read(said)?),
         })
     }
 }
@@ -369,7 +402,8 @@ pub enum Place {
     /// The whole project.
     #[default]
     Project,
-    /// This location and all in it. A wire is in it when both its ends are, a cable when one is.
+    /// This location and all in it. A wire is in it when both its ends are, a cable when one is, a fuse by
+    /// its own location.
     Location(LocationId),
     /// What runs from one cabinet to another in no cable; of wires alone.
     BetweenCabinets,
@@ -409,8 +443,10 @@ pub const BETWEEN_CABINETS: ReportId = ReportId(2);
 pub const CABLE_TYPES: ReportId = ReportId(4);
 /// The ready-made list of the wire types to order.
 pub const WIRE_TYPES: ReportId = ReportId(5);
+/// The ready-made fuse list.
+pub const FUSES: ReportId = ReportId(6);
 /// Every ready-made report, in the order they are offered.
-pub const READY_MADE: [ReportId; 4] = [CABLE_TYPES, WIRE_LIST, BETWEEN_CABINETS, WIRE_TYPES];
+pub const READY_MADE: [ReportId; 5] = [CABLE_TYPES, WIRE_LIST, BETWEEN_CABINETS, WIRE_TYPES, FUSES];
 
 /// The name the ready-made report `id` is shipped with.
 pub fn shipped_name(id: ReportId) -> Option<&'static str> {
@@ -419,6 +455,7 @@ pub fn shipped_name(id: ReportId) -> Option<&'static str> {
         WIRE_LIST => Some("Wire list"),
         BETWEEN_CABINETS => Some("Wires between cabinets"),
         WIRE_TYPES => Some("Wire types"),
+        FUSES => Some("Fuses"),
         _ => None,
     }
 }
@@ -470,6 +507,11 @@ pub fn ready_made(id: ReportId) -> Option<Report> {
             }
         }
         WIRE_TYPES => (Place::Project, Lists::WireTypes(plain(WireTypeColumn::ALL, &[]))),
+        FUSES => {
+            use FuseColumn as F;
+            let columns = [F::Item, F::Fuse, F::Description, F::DeviceType, F::Rating, F::Manufacturer, F::ManufacturerPartNo, F::Location];
+            (Place::Project, Lists::Fuses(plain(&columns, &[])))
+        }
         _ => return None,
     };
     Some(Report { name: ReportName::new(shipped_name(id)?).ok()?, lists, place, roll_up: RollUp::All })

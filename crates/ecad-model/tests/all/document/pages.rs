@@ -92,7 +92,6 @@ fn page_kinds_and_their_words_round_trip() {
             "iolist",
             "iotest",
             "network",
-            "fuses",
             "report"
         ]
     );

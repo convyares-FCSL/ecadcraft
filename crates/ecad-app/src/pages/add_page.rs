@@ -62,7 +62,7 @@ pub fn offers(reports: &[(ReportId, String)]) -> Vec<Offer> {
     out.push(Offer { graphic: true, ..page(GenKind::TerminalBlocks) });
     out.push(page(GenKind::Cables));
     out.extend(reports.iter().map(|r| Offer { report: Some(r.clone()), ..page(GenKind::Report) }));
-    out.extend([GenKind::Fuses, GenKind::BomLocation, GenKind::Cover, GenKind::Contents, GenKind::Revisions].map(page));
+    out.extend([ GenKind::BomLocation, GenKind::Cover, GenKind::Contents, GenKind::Revisions].map(page));
     out
 }
 

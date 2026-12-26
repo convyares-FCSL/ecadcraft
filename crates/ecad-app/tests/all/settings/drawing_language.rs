@@ -201,7 +201,7 @@ fn a_location_prints_its_description_in_the_drawing_language() {
     let (_tmp, mut h) = demo(Deltas::default());
     let bank = run(&mut h, "place", json!({"symbol": "fusebank4", "at": [100, 200], "tag": "F20"}))["device"].clone();
     run(&mut h, "setlocation", json!({"device": bank, "value": "+FIELD"}));
-    run(&mut h, "newpage", json!({"generated": "fuses"}));
+    run(&mut h, "newpage", json!({"report": "Fuses"}));
     let mut d = doc(&mut h);
     let says = |language: Option<&str>, d: &mut Document, words: &[(ecad_model::Language, &str)]| {
         d.edit_parts(|parts| {

@@ -110,12 +110,10 @@ fn every_csv_and_printed_list_is_headed_by_shown_names() {
     use ecad_electrical::pages::generated::Laid;
     use ecad_electrical::reports::kept::ReportModels;
     use ecad_electrical::reports::{BomView, Group, ReportColumn, Table};
-    use ecad_model::objects::report::{CableTypeColumn, WireColumn, WireTypeColumn};
+    use ecad_model::objects::report::{CableTypeColumn, FuseColumn, WireColumn, WireTypeColumn};
     use ecad_model::{GenKind, Word};
     let (_tmp, mut h, _) = demo("list-headings");
-    for (key, value) in [("bom.column.supplier_part_no", "on"), ("bom.lists.supplier", "on")] {
-        run(&mut h, "setdefault", json!({"key": key, "value": value}));
-    }
+    run(&mut h, "setdefault", json!({"key": "bom.column.supplier_part_no", "value": "on"}));
     run(&mut h, "bomitem", json!({"description": "Cable ties", "qty": 2, "pack_size": 100}));
     let mut heads: Vec<(String, Vec<String>)> = Vec::new();
     for form in ["list", "ruled"] {
@@ -140,6 +138,7 @@ fn every_csv_and_printed_list_is_headed_by_shown_names() {
         heads.push(("a wire list".into(), headed::<WireColumn>()));
         heads.push(("a cable type list".into(), headed::<CableTypeColumn>()));
         heads.push(("a wire type list".into(), headed::<WireTypeColumn>()));
+        heads.push(("a fuse list".into(), headed::<FuseColumn>()));
         let page = d.page_order()[0];
         for kind in GenKind::ALL.iter().filter(|k| !matches!(k, GenKind::PlcNodes | GenKind::IoList | GenKind::IoTest | GenKind::Report)) {
             heads.push((format!("the {form} {} page", kind.title()), Laid::of(&d, page, *kind, Some(&o)).cols.into_iter().map(|(n, _)| n).collect()));

@@ -95,8 +95,6 @@ pub enum ProjectPageKind {
     IoTest,
     /// The network page.
     Network,
-    /// The fuse list.
-    Fuses,
     /// A report: `report` names it.
     Report,
     /// An enclosure's panel layout page (`newpage {location}` makes it).
@@ -123,7 +121,6 @@ impl ProjectPageKind {
                 GenKind::IoList => ProjectPageKind::IoList,
                 GenKind::IoTest => ProjectPageKind::IoTest,
                 GenKind::Network => ProjectPageKind::Network,
-                GenKind::Fuses => ProjectPageKind::Fuses,
                 GenKind::Report => ProjectPageKind::Report,
             },
         }

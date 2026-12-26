@@ -65,7 +65,6 @@ impl App {
                 self.show_list(ListsView::Plc);
                 self.shell.state.set_tab(Tab::Network);
             }
-            GenKind::Fuses => self.show_list(ListsView::Devices),
             GenKind::Report => {
                 let list = self.list_of_report();
                 self.show_list(list);
@@ -81,6 +80,7 @@ impl App {
             report::report(doc, id).map(|r| match r.lists {
                 Lists::Wires(_) | Lists::WireTypes(_) => ListsView::Wires,
                 Lists::CableTypes(_) => ListsView::Cables,
+                Lists::Fuses(_) => ListsView::Devices,
             })
         });
         lists.flatten().unwrap_or(ListsView::Wires)
