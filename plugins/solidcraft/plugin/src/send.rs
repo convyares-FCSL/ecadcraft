@@ -119,7 +119,7 @@ struct LeftOut {
     device: Option<String>,
 }
 
-fn old_import(what: &str) -> Error {
+pub(crate) fn old_import(what: &str) -> Error {
     Error::Unsupported(format!("{what}: export the panel again in ECADCraft and import it into a new design"))
 }
 
@@ -127,7 +127,7 @@ fn is_square(r: &Rotation) -> bool {
     r.iter().flatten().all(|v| v.abs() < 1e-6 || (v.abs() - 1.0).abs() < 1e-6)
 }
 
-fn sizes<const N: usize>(v: &Value) -> Option<[f64; N]> {
+pub(crate) fn sizes<const N: usize>(v: &Value) -> Option<[f64; N]> {
     let all: Vec<f64> = v.as_array()?.iter().map(Value::as_f64).collect::<Option<_>>()?;
     all.try_into().ok()
 }
@@ -311,7 +311,70 @@ fn role_blocks(built: &[Built], role: &str) -> Vec<Block> {
     built.iter().filter(|c| c.role == role).flat_map(|c| c.bodies.iter().map(|b| b.block.clone())).collect()
 }
 
-fn side_of(face: Face) -> Side {
+/// The plate and the door as they stand now.
+pub(crate) fn sheets(built: &[Built]) -> (Sheet, Sheet) {
+    let has_door = built.iter().any(|c| c.role == "door" && !c.bodies.is_empty());
+    let door = if has_door { Sheet::of("door", &role_blocks(built, "door")) } else { Sheet::Absent };
+    (Sheet::of("mounting plate", &role_blocks(built, "plate")), door)
+}
+
+/// One rail or trunking run in 3D, whether the import made it (`is_own`) or a person did.
+pub(crate) struct RunIn3d<'a> {
+    pub(crate) id: String,
+    name: String,
+    pub(crate) block: Block,
+    pub(crate) holder: &'a Built,
+    pub(crate) is_own: bool,
+}
+
+/// The rails and trunking of the enclosure `enclosure`: each component the import made for one, and each body or component a person put
+/// beside those.
+pub(crate) fn runs_in<'a>(enclosure: &str, built: &'a [Built]) -> Vec<RunIn3d<'a>> {
+    let mut runs = Vec::new();
+    let mut used: BTreeSet<String> = BTreeSet::new();
+    let id_from = |of: &[&str]| {
+        let hash = Sha256::digest([&[enclosure], of].concat().join("\n").as_bytes());
+        format!("pni-{}", hash.iter().take(16).map(|b| format!("{b:02x}")).collect::<String>())
+    };
+    for c in built {
+        match c.role.as_str() {
+            "plate run" | "door run" => {
+                let Some(b) = c.block() else { continue };
+                let own = c.says.run.as_ref().filter(|(id, of)| *of == c.component && used.insert(id.clone())).map(|(id, _)| id.clone());
+                // A component placed twice is two runs, told apart by the placement.
+                let id = own.unwrap_or_else(|| {
+                    let id = id_from(&["component", &c.component.to_string()]);
+                    if used.insert(id.clone()) { id } else { id_from(&["placement", &json!(c.path).to_string()]) }
+                });
+                runs.push(RunIn3d { id, name: c.name.clone(), block: b, holder: c, is_own: true });
+            }
+            "plate runs" | "door runs" => {
+                // A model placed here is one run whatever it is made of; a body drawn here is one by itself.
+                let mut groups: BTreeMap<String, (String, Vec<&Body>)> = BTreeMap::new();
+                for b in &c.bodies {
+                    let key = b.path.get(c.path.len()).map_or_else(|| format!("body {}", b.name()), |o| format!("placement {o}"));
+                    groups.entry(key).or_insert_with(|| (b.name().to_string(), Vec::new())).1.push(b);
+                }
+                let boxes: Vec<(String, String, Block)> = (groups.into_iter())
+                    .filter_map(|(key, (name, of))| Some((key, name.clone(), Block::around(&name, of.iter().map(|b| &b.block))?)))
+                    .collect();
+                let within = |a: &Block, b: &Block| (0..3).all(|k| a.min[k] >= b.min[k] - 0.02 && a.max[k] <= b.max[k] + 0.02);
+                for (i, (key, name, b)) in boxes.iter().enumerate() {
+                    // A lid or a base inside another is a piece of that.
+                    let piece = boxes.iter().enumerate().any(|(j, (_, _, o))| i != j && within(b, o) && (j < i || !within(o, b)));
+                    if !piece {
+                        let id = id_from(&[&c.component.to_string(), key]);
+                        runs.push(RunIn3d { id, name: name.clone(), block: b.clone(), holder: c, is_own: false });
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    runs
+}
+
+pub(crate) fn side_of(face: Face) -> Side {
     match face {
         Face::Plate => Side::Plate,
         Face::Door => Side::Door,
@@ -331,7 +394,7 @@ fn wall_of(b: &Block, enclosure: &Block) -> Option<Side> {
 }
 
 /// The turn the part `c` stands at on `side`, given what the export says of its device, and its box there.
-fn pose_of(c: &Built, side: Side, b: &Block, exported: &Value) -> Pose {
+pub(crate) fn pose_of(c: &Built, side: Side, b: &Block, exported: &Value) -> Pose {
     let flat = side.flat_box(b);
     let base = c.says.base.unwrap_or(NOT_TURNED);
     let turned = facing::after(&c.rotation, &facing::back(&base));
@@ -339,8 +402,8 @@ fn pose_of(c: &Built, side: Side, b: &Block, exported: &Value) -> Pose {
     let first = if c.says.base.is_none() {
         c.says.turn
     } else {
-        // A part linked by hand stood as the export has the device, unless its box says that it was not turned yet.
-        let was = u16::try_from(exported["turn"].as_u64().unwrap_or(0)).unwrap_or(0);
+        // A part linked by hand stood as ECAD had the device then, unless its box says that it was not turned yet.
+        let was = c.says.turn;
         let [w, h, _] = Pose { side, turn: quarter, flat }.size();
         let off = |own: [f64; 3]| (w - own[0]).abs() + (h - own[1]).abs();
         let own = sizes::<3>(&exported["exported"]["size"]);
@@ -362,10 +425,8 @@ impl Sending<'_> {
 
     /// Where every part stands.
     fn find(&mut self) -> Result<Placed, Error> {
-        let sheet = |built: &[Built], role: &str, name: &str| Sheet::of(name, &role_blocks(built, role));
-        let plate = sheet(&self.design.built, "plate", "mounting plate");
-        let has_door = self.design.built.iter().any(|c| c.role == "door" && !c.bodies.is_empty());
-        let door = if has_door { sheet(&self.design.built, "door", "door") } else { Sheet::Absent };
+        let (plate, door) = sheets(&self.design.built);
+        let has_door = door != Sheet::Absent;
         let stood = entries::stand(self.panel, &mut self.design.built, &plate, &door);
         let plate_box = plate.block().cloned().ok_or_else(|| {
             Error::Unsupported("the mounting plate is not in 3D, or does not lie flat across the front, and every place is measured from it: put its model in the component `Mounting plate`".into())
@@ -415,51 +476,11 @@ impl Sending<'_> {
         Ok(found)
     }
 
-    /// The rails and trunking: each component the import made for one, and each body or component a person put beside those.
+    /// The rails and trunking ([`runs_in`]), each on its face or left out.
     fn find_runs(&mut self, found: &mut Placed, plate: &Sheet, door: &Sheet) {
-        let mut runs: Vec<(String, String, Block, &Built, bool)> = Vec::new();
-        let mut used: BTreeSet<String> = BTreeSet::new();
         let enclosure = self.panel["enclosure"].as_str().unwrap_or_default();
-        let id_from = |of: &[&str]| {
-            let hash = Sha256::digest([&[enclosure], of].concat().join("\n").as_bytes());
-            format!("pni-{}", hash.iter().take(16).map(|b| format!("{b:02x}")).collect::<String>())
-        };
-        for c in &self.design.built {
-            match c.role.as_str() {
-                "plate run" | "door run" => {
-                    let Some(b) = c.block() else { continue };
-                    let own = c.says.run.as_ref().filter(|(id, of)| *of == c.component && used.insert(id.clone())).map(|(id, _)| id.clone());
-                    // A component placed twice is two runs, told apart by the placement.
-                    let id = own.unwrap_or_else(|| {
-                        let id = id_from(&["component", &c.component.to_string()]);
-                        if used.insert(id.clone()) { id } else { id_from(&["placement", &json!(c.path).to_string()]) }
-                    });
-                    runs.push((id, c.name.clone(), b, c, true));
-                }
-                "plate runs" | "door runs" => {
-                    // A model placed here is one run whatever it is made of; a body drawn here is one by itself.
-                    let mut groups: BTreeMap<String, (String, Vec<&Body>)> = BTreeMap::new();
-                    for b in &c.bodies {
-                        let key = b.path.get(c.path.len()).map_or_else(|| format!("body {}", b.name()), |o| format!("placement {o}"));
-                        groups.entry(key).or_insert_with(|| (b.name().to_string(), Vec::new())).1.push(b);
-                    }
-                    let boxes: Vec<(String, String, Block)> = (groups.into_iter())
-                        .filter_map(|(key, (name, of))| Some((key, name.clone(), Block::around(&name, of.iter().map(|b| &b.block))?)))
-                        .collect();
-                    let within = |a: &Block, b: &Block| (0..3).all(|k| a.min[k] >= b.min[k] - 0.02 && a.max[k] <= b.max[k] + 0.02);
-                    for (i, (key, name, b)) in boxes.iter().enumerate() {
-                        // A lid or a base inside another is a piece of that.
-                        let piece = boxes.iter().enumerate().any(|(j, (_, _, o))| i != j && within(b, o) && (j < i || !within(o, b)));
-                        if !piece {
-                            runs.push((id_from(&[&c.component.to_string(), key]), name.clone(), b.clone(), c, false));
-                        }
-                    }
-                }
-                _ => {}
-            }
-        }
         let mut off = Vec::new();
-        for (id, name, b, c, is_own) in runs {
+        for RunIn3d { id, name, block: b, holder: c, is_own } in runs_in(enclosure, &self.design.built) {
             let on = standing::faces_of(&b, plate, door);
             let Some(face) = on.ok().and_then(|f| f.iter().find(|f| c.role.starts_with(f.word())).or(f.first())).filter(|_| is_square(&c.rotation))
             else {
@@ -733,7 +754,7 @@ impl Sending<'_> {
             faces.insert(word, json!({"size": lengths(&[w, h]), "view": name_of(&view)}));
         }
         if let Some(on) = self.panel["cut_outs"].as_array().filter(|_| found.door.is_none()) {
-            let lost = on.iter().filter(|c| c["agreed"]["face"] == "door").count();
+            let lost = on.iter().filter(|c| made(c)["face"] == "door").count();
             if lost > 0 {
                 self.notes.push(format!("{} of the door {} not sent", count(lost, "cut-out", "cut-outs"), if lost == 1 { "is" } else { "are" }));
             }
@@ -826,9 +847,8 @@ impl Sending<'_> {
             "depth": rounded(depth),
             "length_from": "measured",
             "part": part_as(known.map(|k| &k["part"]), r.part_no.as_deref()),
-            "agreed": known.map(|k| {
-                let from = sizes::<2>(&k["agreed"]["from"]).map(|f| lengths(&f));
-                json!({"face": k["agreed"]["face"], "from": from, "axis": k["agreed"]["axis"]})
+            "agreed": known.map(|k| &k["agreed"]).filter(|a| a.is_object()).map(|a| {
+                json!({"face": a["face"], "from": sizes::<2>(&a["from"]).map(|f| lengths(&f)), "axis": a["axis"]})
             }),
         });
         out[if r.is_rail { "profile" } else { "style" }] = json!(r.word);
@@ -847,7 +867,7 @@ impl Sending<'_> {
 
     /// ECAD's cut-outs on the face `word`, and its view without them. One is where it was, or, moved, the only other hole of its shape.
     fn cut_outs(&mut self, word: &str, view: &PartView) -> (Vec<Value>, PartView) {
-        let wanted: Vec<&Value> = self.panel["cut_outs"].as_array().into_iter().flatten().filter(|c| c["agreed"]["face"] == word).collect();
+        let wanted: Vec<&Value> = self.panel["cut_outs"].as_array().into_iter().flatten().filter(|c| made(c)["face"] == word).collect();
         let mut free = view.holes();
         let fits = |h: &Hole, shape: &Value| match h {
             Hole::Round { diameter, .. } => shape["round"].as_f64().is_some_and(|d| (d - diameter).abs() <= HOLE_MM),
@@ -858,7 +878,7 @@ impl Sending<'_> {
         };
         let mut taken: Vec<Option<Hole>> = vec![None; wanted.len()];
         for (c, t) in wanted.iter().zip(&mut taken) {
-            let Some(at) = sizes::<2>(&c["agreed"]["at"]) else { continue };
+            let Some(at) = sizes::<2>(&made(c)["at"]) else { continue };
             let there = |h: &Hole| (0..2).all(|k| (centre(h)[k] - at[k]).abs() <= HOLE_MM);
             *t = free.iter().position(|h| fits(h, &c["shape"]) && there(h)).map(|i| free.remove(i));
         }
@@ -882,10 +902,10 @@ impl Sending<'_> {
                 Hole::Round { diameter, .. } => json!({"round": rounded(diameter)}),
                 Hole::Rect { size, .. } => json!({"rect": lengths(&size)}),
             };
-            let was = sizes::<2>(&c["agreed"]["at"]).map(|a| lengths(&a));
+            let agreed = Some(&c["agreed"]).filter(|a| a.is_object());
             out.push(json!({
                 "id": c["id"], "enclosure": self.panel["enclosure"], "face": word, "at": lengths(&centre(&h)), "shape": shape,
-                "agreed": {"face": word, "at": was},
+                "agreed": agreed.map(|a| json!({"face": a["face"], "at": sizes::<2>(&a["at"]).map(|a| lengths(&a))})),
             }));
         }
         if lost > 0 {
@@ -938,7 +958,7 @@ impl Sending<'_> {
         for n in &self.notes {
             words.push_str(&format!("; {n}"));
         }
-        words.push_str(". ECADCraft does not take this file yet: use Send drawing to bring the panel back today.");
+        words.push_str(". In ECADCraft the command panelfrom3d takes it.");
         words
     }
 }
@@ -950,10 +970,15 @@ fn part_as(exported: Option<&Value>, number: Option<&str>) -> Value {
     json!({"manufacturer": known.and_then(|e| e["manufacturer"].as_str()).and_then(text), "manufacturer_part_no": number})
 }
 
-/// The place the export gave a device, which the import took.
+/// The place of a device that this design took from an export, if it did.
 fn agreed(d: &Value) -> Option<Value> {
-    let p = &d["exported"]["placement"];
-    Some(json!({"face": p["face"].as_str()?, "at": lengths(&sizes::<2>(&p["at"])?), "turn": d["turn"].as_u64()?}))
+    let p = &d["agreed"];
+    Some(json!({"face": p["face"].as_str()?, "at": lengths(&sizes::<2>(&p["at"])?), "turn": p["turn"].as_u64()?}))
+}
+
+/// The face and the place the cut-out `c` was made at in 3D: where it was agreed, unless it says another.
+pub(crate) fn made(c: &Value) -> &Value {
+    if c["made"].is_object() { &c["made"] } else { &c["agreed"] }
 }
 
 /// The rail the device stands on: one under its middle, with its back no further from it than the reach of a face; of several the one

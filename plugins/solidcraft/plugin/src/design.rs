@@ -84,10 +84,25 @@ pub(crate) struct Says {
     pub(crate) is_placeholder: bool,
     /// How it is drawn for ECAD, as the person chose.
     pub(crate) drawn: Option<String>,
-    /// The turn it was made at, in degrees.
+    /// The turn it was made at, or ECAD had it at when it was linked by hand, in degrees.
     pub(crate) turn: u16,
     /// How it stood in the design when it was linked to its device.
     pub(crate) base: Option<Rotation>,
+    /// Where the import put it: a face's word, or that it is not in the panel.
+    pub(crate) face: Option<String>,
+    /// The feature that makes the import's box, and the sides it was given.
+    pub(crate) made: Option<(i64, [f64; 3])>,
+}
+
+/// The feature that makes a box and its sides, as the text a property holds.
+pub(crate) fn box_text(feature: i64, [x, y, z]: [f64; 3]) -> String {
+    format!("{feature} {x} {y} {z}")
+}
+
+fn box_from(text: &str) -> Option<(i64, [f64; 3])> {
+    let (feature, sides) = text.split_once(' ')?;
+    let sides: Vec<f64> = sides.split(' ').map(str::parse).collect::<Result<_, _>>().ok()?;
+    Some((feature.parse().ok()?, sides.try_into().ok()?))
 }
 
 /// `r` as the text a property holds.
@@ -120,6 +135,13 @@ impl Body {
 
     pub(crate) fn name(&self) -> &str {
         &self.name
+    }
+
+    /// Whether it is the box the import made under the name `made_as`.
+    fn is_box_named(&self, made_as: &str) -> bool {
+        // SolidCraft numbers a name already taken: `-K1 (2)`.
+        let is = self.name.strip_prefix(made_as).is_some_and(|rest| rest.is_empty() || (rest.starts_with(" (") && rest.ends_with(')')));
+        self.direct && self.plain && is
     }
 }
 
@@ -157,12 +179,20 @@ impl Built {
 
     /// Leave out the import's box, named `made_as`, when the component holds a model as well.
     pub(crate) fn set_box_aside(&mut self, made_as: &str) {
-        // SolidCraft numbers a name already taken: `-K1 (2)`.
-        let named = |n: &str| n.strip_prefix(made_as).is_some_and(|rest| rest.is_empty() || (rest.starts_with(" (") && rest.ends_with(')')));
-        let found = self.bodies.iter().position(|b| b.direct && b.plain && named(&b.name));
+        let found = self.bodies.iter().position(|b| b.is_box_named(made_as));
         if let Some(i) = found.filter(|_| self.bodies.len() > 1) {
             self.set_aside = Some(self.bodies.remove(i).name);
         }
+    }
+
+    /// The name of the import's box, made for the device then called `made_as`, whether a model stands in its place or not.
+    pub(crate) fn box_name(&self, made_as: &str) -> Option<&str> {
+        self.set_aside.as_deref().or_else(|| self.bodies.iter().find(|b| b.is_box_named(made_as)).map(Body::name))
+    }
+
+    /// Whether all it holds is one box made in it.
+    pub(crate) fn is_one_box(&self) -> bool {
+        matches!(self.bodies.as_slice(), [one] if one.direct && one.plain) && self.set_aside.is_none()
     }
 
     /// Take the boxes measured anew.
@@ -304,6 +334,8 @@ pub(crate) fn read(host: &mut dyn Host, ours: Option<i64>) -> Result<Design, Err
                 drawn: text("ecad.drawn"),
                 turn: props["ecad.turn"].as_str().and_then(|s| s.parse().ok()).filter(|t: &u16| *t < 360 && t.is_multiple_of(90)).unwrap_or(0),
                 base: props["ecad.base"].as_str().and_then(rotation_of),
+                face: text("ecad.face"),
+                made: props["ecad.box"].as_str().and_then(box_from),
             };
             tagged.insert(
                 *id,

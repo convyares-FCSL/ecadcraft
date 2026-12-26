@@ -1,5 +1,6 @@
 //! The plugin's tests, natively: one test executable, one module per area.
 
+mod again;
 mod common;
 mod drawing_map;
 mod dxf_tags;

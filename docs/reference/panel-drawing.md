@@ -107,9 +107,10 @@ is placed) or `behind_door` (a part on the door with nothing in front of it, so 
 device. A device named here has no `placement`. A device on `left`, `right`, `top` or `bottom` is written under `devices` like any
 other; ECAD says when it has no such face yet.
 
-**Agreed.** The place in the export last imported, when the 3D design took it or already stood there, and `null` when it kept its own.
-Every import sets it afresh. ECAD needs it to tell which side moved something. It must not be filled in when the import left the part
-where it was.
+**Agreed.** The place in the export last imported, when the 3D design took it or already stood there. When the import left the part where it
+was, the place agreed on before, as long as `drawing_taken` is the same as in the export imported before, and `null` once it is
+another: ECAD then holds a later one itself. ECAD needs it to tell which side moved something. It must never be ECAD's new place for a part that
+the import did not move there.
 
 **Measured or worked out.** `measured` is read from the model's own geometry. `worked_out` comes from other numbers: a strip from
 its positions and pitch, or a box round a part at an angle. ECAD says which when it asks about a size.

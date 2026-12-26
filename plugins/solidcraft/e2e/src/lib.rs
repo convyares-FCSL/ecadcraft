@@ -281,6 +281,18 @@ impl SolidCraft {
     /// # Errors
     /// SolidCraft does not start, or refuses the plugin.
     pub fn start(solidcraft: &Path, folder: &Path, zip: &Path, groups: &[&str]) -> Result<SolidCraft, String> {
+        SolidCraft::begin(solidcraft, folder, zip, groups, None)
+    }
+
+    /// As [`SolidCraft::start`], in the saved design `design`, which lies in `folder`.
+    ///
+    /// # Errors
+    /// SolidCraft does not start, cannot open the design, or refuses the plugin.
+    pub fn open(solidcraft: &Path, folder: &Path, zip: &Path, groups: &[&str], design: &Path) -> Result<SolidCraft, String> {
+        SolidCraft::begin(solidcraft, folder, zip, groups, Some(design))
+    }
+
+    fn begin(solidcraft: &Path, folder: &Path, zip: &Path, groups: &[&str], design: Option<&Path>) -> Result<SolidCraft, String> {
         let plugins = folder.join("plugins");
         // SolidCraft reads only inside the folders it is allowed, so the package is copied into this one first.
         std::fs::create_dir_all(&plugins).map_err(|e| format!("{}: {e}", plugins.display()))?;
@@ -290,7 +302,11 @@ impl SolidCraft {
         }
         let d = folder.to_str().ok_or("the folder's path is not text")?;
         let plugins_arg = plugins.to_str().ok_or("the folder's path is not text")?;
-        let args = ["--plugins-dir", plugins_arg, "mcp", "--headless", "--allow-path", d];
+        let mut args = vec!["--plugins-dir", plugins_arg, "mcp", "--headless"];
+        if let Some(design) = design {
+            args.extend(["--in", design.to_str().ok_or("the design's path is not text")?]);
+        }
+        args.extend(["--allow-path", d]);
         let mcp = Mcp::start("solidcraft-cli", solidcraft, &args, &folder.join("solidcraft.log"))?;
         let mut sc = SolidCraft { mcp, package: plugins.join("ecad-panel"), approval: String::new() };
         let grant = json!({"command_groups": groups, "folders": [{"name": "panel", "path": d, "read": true, "write": true}]});

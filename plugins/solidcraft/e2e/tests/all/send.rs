@@ -17,7 +17,7 @@ use serde_json::{Value, json};
 
 use crate::round_trip::{exec, place_device, programs, skip};
 
-fn ok<T>(r: Result<T, String>) -> T {
+pub(crate) fn ok<T>(r: Result<T, String>) -> T {
     r.unwrap_or_else(|e| panic!("{e}"))
 }
 
@@ -45,18 +45,18 @@ fn read_by_ecad(reader: &Path, file: &Path) -> String {
 }
 
 /// The lowest corner of the box round the body `name`, and the highest.
-fn corners(sc: &mut SolidCraft, name: &str) -> [[f64; 3]; 2] {
+pub(crate) fn corners(sc: &mut SolidCraft, name: &str) -> [[f64; 3]; 2] {
     let measured = ok(sc.command("inspect.measure", json!({})));
     let of = measured["bodies"].as_array().unwrap().iter().find(|b| b["name"] == name).unwrap_or_else(|| panic!("no {name}"));
     ["min", "max"].map(|k| serde_json::from_value(of["bbox"][k].clone()).unwrap())
 }
 
-fn component(sc: &mut SolidCraft, name: &str) -> Value {
+pub(crate) fn component(sc: &mut SolidCraft, name: &str) -> Value {
     let listed = ok(sc.command("component.list", json!({})));
     listed["components"].as_array().unwrap().iter().find(|c| c["name"] == name).unwrap_or_else(|| panic!("no {name}")).clone()
 }
 
-fn steps(sc: &mut SolidCraft) -> i64 {
+pub(crate) fn steps(sc: &mut SolidCraft) -> i64 {
     let d = ok(sc.command("document.inspect", json!({"history": true, "bodies": false, "timeline": false, "measure": false})));
     d["undo_history"].as_array().into_iter().flatten().map(|s| s["steps"].as_i64().unwrap()).sum()
 }

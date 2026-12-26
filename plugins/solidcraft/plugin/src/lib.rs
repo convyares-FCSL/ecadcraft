@@ -3,9 +3,10 @@
 //!
 //! The plugin is a SolidCraft command plugin (`craft:plugin@0.2.0`, world `ecad-panel`) with three main entries:
 //! - `import`: reads a `*.panel.json` (as text, or from the approved folder) and makes the enclosure, the plate,
-//!   the door, the rails and trunking and one box per device, named by tag and carrying `ecad.device`.
+//!   the door, the rails and trunking and one box per device, named by tag and carrying `ecad.device`. In the
+//!   design that holds the panel already it brings in what ECAD changed (`again`).
 //! - `send`: writes `<name>.panel-drawing.json`, which says where each part stands now and holds a view of each (`send`,
-//!   `panel_drawing`). `send-with` is the same with its questions answered. ECAD reads this file and does not use it yet.
+//!   `panel_drawing`). `send-with` is the same with its questions answered. ECAD's `panelfrom3d` takes this file.
 //! - `drawing`: keeps a sheet with the plate and door views (`page`), as plain shapes (`outline`) or in full detail,
 //!   projects each device's box to an outline on the face it stands on now, and writes `<name>.dxf` and
 //!   `<name>.map.json` (and returns the map, and the DXF on request).
@@ -22,6 +23,7 @@
 //!
 //! Excludes: anything ECAD does (exporting, placing the underlay, telling it is out of date).
 
+mod again;
 mod design;
 mod door;
 pub mod drawing_map;

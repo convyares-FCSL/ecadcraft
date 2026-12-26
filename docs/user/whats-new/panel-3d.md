@@ -4,6 +4,7 @@
 - Panels go to SolidCraft and back through one folder, `ECADCraft/3D link` in your home folder, so you approve it there once for all your projects. ECAD makes it; there is no file name to type.
 - SolidCraft's **ECAD** workspace lists the panels waiting, with their project, and a drawing sent back goes to the project its panel came from.
 - In SolidCraft, the panel **ECAD Devices** lists every device of the cabinet and the 3D part it is linked to. Click a device to go to its part, and assign, reassign or unassign parts, your own included.
+- Import a panel again into the design that holds it: new devices, tags, sizes, rails and cut-outs come in, and nothing you laid out moves. The message names what differs.
 - In SolidCraft, cut-outs are holes in the plate and the door, and each rail and trunking run is a part of its own.
 - **Send to ECADCraft** in SolidCraft writes every place, rail, trunking run and cut-out and one view of each part, and draws a part again only when its shape changed. The command `panelfrom3d` takes that file; the window has no button for it yet, so there **Send drawing** is still the way back.
 - `panelfrom3d` updates a panel layout from 3D in one undo step: moved devices, rails, trunking and cut-outs go across, and it asks before a size or a part changes. `panelfrom3dinfo` says first what it would do. `paneldetach` leaves the panel as it is, and `panelfollow` takes updates again.

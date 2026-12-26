@@ -46,7 +46,7 @@ const LINE_CHARS: usize = 110;
 /// What a row's id starts with when it is a part's and not a device's.
 const PART_ROW: &str = "component:";
 /// The properties that make a component a device's part.
-const LINK_PROPERTIES: [&str; 10] = [
+const LINK_PROPERTIES: [&str; 11] = [
     "ecad.role",
     "ecad.enclosure",
     "ecad.device",
@@ -56,6 +56,7 @@ const LINK_PROPERTIES: [&str; 10] = [
     "ecad.placeholder",
     "ecad.turn",
     "ecad.base",
+    "ecad.box",
     DRAWN,
 ];
 /// How the part is drawn for ECAD.
@@ -102,6 +103,8 @@ struct Wanted {
     description: String,
     part_number: String,
     location: (String, String),
+    /// How ECAD has it turned on its face, in degrees.
+    turn: Option<u64>,
 }
 
 impl Wanted {
@@ -204,6 +207,7 @@ pub fn read(host: &mut dyn Host) -> Result<Found, Error> {
                 description: text(&d["description"]).unwrap_or_default(),
                 part_number: text(&d["exported"]["manufacturer_part_no"]).unwrap_or_default(),
                 location: (text(&d["location"]["designation"]).unwrap_or_default(), text(&d["location"]["id"]).unwrap_or_default()),
+                turn: d["turn"].as_u64(),
             })
         })
         .collect();
@@ -623,13 +627,14 @@ pub fn assign(host: &mut dyn Host, params: &Value) -> Result<Value, Error> {
     for p in &others {
         unlink(host, p)?;
     }
-    // The way it is drawn goes with the device, and how it stands now is what its turn is counted from.
+    // The way it is drawn goes with the device, and its turn is counted from how it stands now, which is how ECAD has it now.
     let drawn = others.first().and_then(|p| p.drawn.as_deref()).or(part.drawn.as_deref());
     host.run(
         "component.metadata.set",
         &json!({"component": part.id, "properties": {
             "ecad.role": "device", "ecad.enclosure": l.enclosure, "ecad.device": device.id, "ecad.location": device.location.0,
-            "ecad.location_id": device.location.1, "ecad.face": null, "ecad.placeholder": null, "ecad.turn": null,
+            "ecad.location_id": device.location.1, "ecad.face": null, "ecad.placeholder": null, "ecad.box": null,
+            "ecad.turn": device.turn.map(|t| t.to_string()),
             "ecad.base": rotation_text(&l.rotation(part)), DRAWN: drawn
         }}),
     )?;

@@ -18,8 +18,8 @@ const SIDE: f64 = 1200.0;
 
 /// The design and what SolidCraft makes of it for a drawing that is undone.
 #[derive(Default)]
-struct Cabinet {
-    stand: Stand,
+pub(crate) struct Cabinet {
+    pub(crate) stand: Stand,
     /// The design at each checkpoint of the run.
     back: Vec<Stand>,
     /// The cut-outs made: the body, the middle from the front, and the diameter or the width and height.
@@ -44,7 +44,7 @@ fn refused(command: &str) -> Error {
 }
 
 impl Cabinet {
-    fn of(text: String) -> Cabinet {
+    pub(crate) fn of(text: String) -> Cabinet {
         let mut c = Cabinet::default();
         let file = format!("{FOLDER}/+CP1.panel.json");
         c.stand.from_ecad.insert(file.clone(), text);
@@ -69,7 +69,7 @@ impl Cabinet {
         r
     }
 
-    fn send(&mut self) -> Value {
+    pub(crate) fn send(&mut self) -> Value {
         self.send_with(json!({})).unwrap_or_else(|e| panic!("{e}"))
     }
 
@@ -77,7 +77,7 @@ impl Cabinet {
         String::from_utf8(self.stand.disk[&format!("{FOLDER}/+CP1.panel-drawing.json")].clone()).unwrap()
     }
 
-    fn file(&self) -> Value {
+    pub(crate) fn file(&self) -> Value {
         serde_json::from_str(&self.text()).unwrap()
     }
 
