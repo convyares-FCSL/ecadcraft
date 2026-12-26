@@ -539,7 +539,7 @@ What a small team does with a finished drawing.
 | REP-28 W | A book of any size prints in one go, as one PDF; the project can set how many sheets a file holds | Built | Found building REP-8 |
 | REP-29 W | The Rev box shows its star with the first change after an issue, also when that change is a move | Built | Found building REP-1 |
 | FIL-43 | A merge of branches keeps a device's part and accessories, and a cable's part and length, when both branches changed that device or cable | Lost: one branch sets a description, the other a supplier, and after the merge the device has no part. The merge gives these fields no value of its own (`#[merge(skip)]` in `device.rs` and `cable.rs`) | Found building REP-1 |
-| FIL-44 | A save gets its turn however busy the file is read: whoever starts reading while a save waits goes after it | On a very busy computer a save can wait 10 seconds and be refused, though it is kept and tried again; GitHub's check met it once | Found in a check |
+| FIL-44 W | A save gets its turn however busy the file is read: whoever starts reading while a save waits goes after it | Built: whoever holds a view of the file may open another meanwhile, and nobody waits longer than a quarter of a second for a save that is waiting itself | Found in a check |
 
 ## Release 0.2.14: the window, settings and first impression
 
