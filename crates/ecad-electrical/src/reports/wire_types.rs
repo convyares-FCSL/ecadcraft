@@ -2,7 +2,7 @@
 //!
 //! # Semantics
 //! - A row per wire type, size and colour its wires have, by the type's name, with its description, manufacturer and part
-//!   number and how many wires are of it. These are of the wire type of the wire's size
+//!   number and how many wires are of it. These are of the wire type of the wire's size and colour
 //!   ([`crate::styles::wire::WireDraws::bought_as`]), blank when there is none. Wires with no type share the last rows, `(no type)`.
 //! - Only wires to cut count ([`is_cut`]): a cable's core is bought with its cable, a busbar's run with its bar.
 //! - **Run length** sums the lengths typed on its wires and says how many have none (`12.5 + 3 without length`).

@@ -139,7 +139,7 @@ pub enum Owner {
     PanelItem(PanelItemId),
     /// The gland at one end of a cable, by its gland type's part, one piece.
     Gland(CableId, crate::cables::Side),
-    /// The ferrules on the wires of one wire type, by the first of those wires.
+    /// The ferrules on the wires of one wire type, or of one size, by the first of those wires.
     Ferrules(WireId),
 }
 
@@ -426,12 +426,12 @@ pub struct WireRow {
     pub cross_section_own: bool,
     /// What it buys, when its wire type has a part number; none for a cable's core.
     pub part: Option<supply::WirePart>,
-    /// The wire type whose part and ferrule are of its size ([`crate::styles::wire::WireDraws::bought_as`]); none for a cable's
+    /// The wire type whose part is of its size and colour ([`crate::styles::wire::WireDraws::bought_as`]); none for a cable's
     /// core.
     pub bought_as: Option<ecad_model::StyleRef>,
     /// Its run length as typed.
     pub length: Option<Qty>,
-    /// The ferrule the wire type of its size names, by its part number, else what else is known of it; none for a cable's core.
+    /// The ferrule of its size that a wire type names, by its part number, else what else is known of it; none for a cable's core.
     pub ferrule: Option<String>,
     pub cable: String,
     /// The busbar it is a run of: no wire number, size, colour or cut length is asked of it.

@@ -1,5 +1,5 @@
-//! A wire of another size than its type's is bought by the wire type of its own size (docs/user/reports.md, "Wires and
-//! cables on the BOM"): never by a part of the wrong size.
+//! A wire of another size or colour than its type's is bought by the wire type of its own size and colour
+//! (docs/user/reports.md, "Wires and cables on the BOM"): never by a part of the wrong size or colour.
 
 use crate::common::H;
 
@@ -27,10 +27,12 @@ fn wires(h: &mut H) -> Vec<(Option<String>, Option<String>, String, String)> {
         .collect()
 }
 
-/// How many ferrules of each part are bought.
+/// How many ferrules of each part are bought, one with no part by its description.
 fn ferrules(h: &mut H) -> Vec<(String, String)> {
-    let all = bom(h, Group::Part).into_iter().filter(|r| r.manufacturer_part_no.as_deref().is_some_and(|p| p.starts_with("FE-")));
-    all.map(|r| (r.manufacturer_part_no.clone().unwrap(), r.qty_text())).collect()
+    let all = bom(h, Group::Part).into_iter().filter(|r| r.consumable());
+    let mut all: Vec<_> = all.map(|r| (r.manufacturer_part_no.clone().or(r.description.clone()).unwrap(), r.qty_text())).collect();
+    all.sort();
+    all
 }
 
 /// The wire types list: size, part, how many wires and the estimate.
@@ -71,7 +73,8 @@ fn a_wire_typed_another_size_is_bought_by_the_type_of_that_size() {
     let row = h.cfg(|p| p.reports().wires_and_cables())[0].clone();
     assert!(row.datasheet.is_none() && row.link.is_none() && row.pack_size.is_empty(), "{row:?}");
     assert_eq!(types(&mut h), [(s("0.5"), s("W-05"), 1, s("1.5")), (s("0.75"), s(""), 1, s("1.5")), (s("1"), s(""), 1, s("1.5"))]);
-    assert_eq!(ferrules(&mut h), [(s("FE-05"), s("2"))], "a ferrule of 0.5 goes on no thicker wire");
+    let sized = |size: &str| (format!("Ferrule {size}"), s("2"));
+    assert_eq!(ferrules(&mut h), [(s("FE-05"), s("2")), sized("0.75"), sized("1")], "a ferrule of 0.5 goes on no thicker wire, and none is lost");
     assert_eq!(h.run("checks", json!({})).unwrap()["checks"], asked, "nothing is asked for");
 
     // Its Order qty can be typed, and is found again when the metres change.
@@ -93,7 +96,7 @@ fn a_wire_typed_another_size_is_bought_by_the_type_of_that_size() {
     let blue = style(&mut h, json!({"new": true, "name": "Blue 0.75", "fields": of("W-075", "pvc", "BU")}));
     let bought = wires(&mut h).into_iter().find(|r| r.0.as_deref() == Some("W-075")).expect("bought by its size");
     assert_eq!((bought.1.as_deref(), bought.2.as_str(), bought.3.as_str()), (Some("Generic"), "2 m", "Wire, thicker 0.75 BU (1 wire)"));
-    assert_eq!(ferrules(&mut h), [(s("FE-05"), s("2")), (s("FE-075"), s("2"))]);
+    assert_eq!(ferrules(&mut h), [(s("FE-05"), s("2")), (s("FE-075"), s("2")), sized("1")]);
     assert!(types(&mut h).contains(&(s("0.75"), s("W-075"), 1, s("2"))));
     // With no length its own type's 1.5 m is allowed, not the other's 9.
     h.run("setprop", json!({"wire": b, "key": "length", "value": null})).unwrap();
@@ -102,7 +105,7 @@ fn a_wire_typed_another_size_is_bought_by_the_type_of_that_size() {
     // Two such types: neither.
     style(&mut h, json!({"new": true, "name": "Blue 0.75 too", "fields": of("W-075-B", "pvc", "BU")}));
     assert!(wires(&mut h).iter().all(|r| !r.0.as_deref().is_some_and(|p| p.starts_with("W-075"))));
-    assert_eq!(ferrules(&mut h), [(s("FE-05"), s("2"))]);
+    assert_eq!(ferrules(&mut h), [(s("FE-05"), s("2")), sized("0.75"), sized("1")]);
     h.run("deletestyle", json!({"catalogue": "wire", "name": "Blue 0.75 too"})).unwrap();
     assert!(wires(&mut h).iter().any(|r| r.0.as_deref() == Some("W-075")), "{blue}");
 }
@@ -119,8 +122,36 @@ fn a_raised_wire_is_not_bought_by_the_smaller_part() {
     let least = |h: &mut H, v: &str| h.run("setdefault", json!({"key": "wiring.minimum_sizes", "level": "project", "value": v})).unwrap();
     least(&mut h, "24V = 0.75");
     assert_eq!(wires(&mut h), [(None, None, s("4 m"), s("Wire 0.75 BU (2 wires, estimate)"))]);
-    assert_eq!(ferrules(&mut h), []);
+    assert_eq!(ferrules(&mut h), [(s("Ferrule 0.75"), s("4"))]);
     least(&mut h, "24V = 0.5");
     assert_eq!(wires(&mut h)[0].0.as_deref(), Some("W-05"));
     assert_eq!(ferrules(&mut h), [(s("FE-05"), s("4"))]);
+}
+
+/// Of three blue wires one is typed red: the blue part is not bought for it. The ferrule, which goes by the size, is.
+#[test]
+fn a_wire_typed_another_colour_is_bought_by_the_type_of_that_colour() {
+    let mut h = H::new(0x80_10);
+    let [_, _, red] = [20.0, 40.0, 60.0].map(|y| wire(&mut h, y));
+    h.run("bomsetup", json!({"wires": "in"})).unwrap();
+    let blue = json!({"manufacturer_part_no": "W-BU", "allowance": 1.5, "insulation": "pvc", "ferrule_manufacturer_part_no": "FE-05"});
+    style(&mut h, json!({"id": "dc24", "fields": blue}));
+    let asked = h.run("checks", json!({})).unwrap()["checks"].clone();
+    h.run("setprop", json!({"wire": red, "key": "colours", "value": "RD"})).unwrap();
+    let parts = |h: &mut H| wires(h).into_iter().map(|r| (r.0.unwrap_or_default(), r.2)).collect::<std::collections::BTreeSet<_>>();
+    let set = |rows: &[(&str, &str)]| rows.iter().map(|(p, q)| (s(p), s(q))).collect::<std::collections::BTreeSet<_>>();
+    assert_eq!(parts(&mut h), set(&[("", "1.5 m"), ("W-BU", "3 m")]));
+    assert!(wires(&mut h).iter().any(|r| r.3 == "Wire 0.5 RD (1 wire, estimate)"));
+    assert_eq!(ferrules(&mut h), [(s("FE-05"), s("6"))]);
+    assert_eq!(h.run("checks", json!({})).unwrap()["checks"], asked, "nothing is asked for");
+
+    // Two red types that name one part are one; a third that names another leaves it open.
+    let of = |pn: &str| json!({"size": "0.5", "colours": "RD", "insulation": "pvc", "manufacturer_part_no": pn});
+    style(&mut h, json!({"new": true, "name": "Red", "fields": of("W-RD")}));
+    assert_eq!(parts(&mut h), set(&[("W-RD", "1.5 m"), ("W-BU", "3 m")]));
+    style(&mut h, json!({"new": true, "name": "Red, control", "fields": of("W-RD")}));
+    assert_eq!(parts(&mut h), set(&[("W-RD", "1.5 m"), ("W-BU", "3 m")]));
+    assert_eq!(ferrules(&mut h), [(s("FE-05"), s("6"))], "the red types name none, and the size is right");
+    style(&mut h, json!({"new": true, "name": "Red, other", "fields": of("W-RD-2")}));
+    assert_eq!(parts(&mut h), set(&[("", "1.5 m"), ("W-BU", "3 m")]));
 }
