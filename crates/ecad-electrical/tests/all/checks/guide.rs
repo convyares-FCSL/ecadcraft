@@ -14,6 +14,11 @@ const PAGES: &[(CheckGroup, &str, &str)] = &[
     (CheckGroup::Cables, "checks/cables.md", include_str!("../../../../../docs/user/checks/cables.md")),
     (CheckGroup::Connectors, "checks/connectors.md", include_str!("../../../../../docs/user/checks/connectors.md")),
     (CheckGroup::Power, "checks/power.md", include_str!("../../../../../docs/user/checks/power.md")),
+    (CheckGroup::Devices, "checks/devices.md", include_str!("../../../../../docs/user/checks/devices.md")),
+    (CheckGroup::Parts, "checks/parts.md", include_str!("../../../../../docs/user/checks/parts.md")),
+    (CheckGroup::Plc, "checks/plc.md", include_str!("../../../../../docs/user/checks/plc.md")),
+    (CheckGroup::Pages, "checks/pages.md", include_str!("../../../../../docs/user/checks/pages.md")),
+    (CheckGroup::Panel, "checks/panel.md", include_str!("../../../../../docs/user/checks/panel.md")),
 ];
 
 /// A heading as a link names it.
