@@ -1197,6 +1197,10 @@ pub trait ReportColumn: Copy {
     fn unit(self) -> Option<&'static str> {
         self.number().then_some("")
     }
+    /// Whether a list sorts its cells as numbers.
+    fn sorts_as_number(self) -> bool {
+        self.unit().is_some()
+    }
 }
 
 /// Whether `s` is one of `subs`' names.

@@ -6,7 +6,7 @@ use ecad_app::reports::report_choices as choices;
 use ecad_app::reports::to_page::{Aspect, CANCEL, GO, NOTE, PUSH};
 use ecad_app::shell::{ListsView, Workspace};
 use ecad_app::wires::list as wires;
-use ecad_electrical::reports::kept::ReportModels;
+use ecad_electrical::reports::kept::{ReportModels, RowsOf};
 use ecad_model::objects::report::{Lists, Place, Test, WIRE_LIST, WireColumn};
 use ecad_model::{Document, GenKind, PageId, WireId};
 use ecad_widgets::table::{ColumnId, Dir};
@@ -80,7 +80,8 @@ fn on_screen(h: &mut H) -> Vec<WireId> {
 /// The wires page `page` lists, in order.
 fn on_page(d: &Document, page: PageId) -> Vec<WireId> {
     let o = ReportModels::build_with(d, &ecad_engine::styles::draw::LOOK);
-    o.listed(d, d.pages()[&page].kind.report().unwrap()).unwrap().wires.clone()
+    let RowsOf::Wires(_, wires) = o.listed(d, d.pages()[&page].kind.report().unwrap()).unwrap().of.clone();
+    wires
 }
 
 fn list_pages(d: &Document) -> Vec<PageId> {

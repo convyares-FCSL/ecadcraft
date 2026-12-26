@@ -22,6 +22,7 @@ use serde::{Deserialize, Serialize};
 use crate::Document;
 use crate::naming::id::{LocationId, ReportId};
 use crate::naming::text::Text;
+use crate::naming::words::Word;
 use crate::objects::fields::FieldId;
 
 /// A report's name.
@@ -124,6 +125,40 @@ impl RollUp {
     }
 }
 
+/// A column by its word, for what is said of a report before the list it is of is known. The list then reads it
+/// ([`Lists::with`]).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct ColumnWord(Cow<'static, str>);
+
+impl ColumnWord {
+    pub fn of<C: Word>(column: C) -> ColumnWord {
+        ColumnWord(Cow::Borrowed(column.word()))
+    }
+
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+/// The columns of one list a report can be of. Each list has a type of its own, so a report cannot name a column of another
+/// list.
+pub trait ListColumn: Word + PartialEq + std::fmt::Debug {
+    /// The ready-made report of the list: what its page shows with nothing chosen.
+    const READY_MADE: ReportId;
+
+    /// The choices of `lists`, when it is this list.
+    fn choices(lists: &Lists) -> Option<&Choices<Self>>;
+}
+
+impl ListColumn for WireColumn {
+    const READY_MADE: ReportId = WIRE_LIST;
+
+    fn choices(lists: &Lists) -> Option<&Choices<Self>> {
+        let Lists::Wires(c) = lists;
+        Some(c)
+    }
+}
+
 /// How a row's value is compared. Capitals make no difference. A value that is not known is blank.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
@@ -194,12 +229,77 @@ fn none<T>() -> Option<T> {
     None
 }
 
+impl<C> Choices<C> {
+    /// The same choices of columns named otherwise.
+    ///
+    /// # Errors
+    /// The first column `f` does not know.
+    fn map<D, E>(&self, f: impl Fn(&C) -> Result<D, E>) -> Result<Choices<D>, E> {
+        Ok(Choices {
+            columns: self.columns.iter().map(|c| Ok(ReportColumn { field: f(&c.field)?, heading: c.heading.clone() })).collect::<Result<_, E>>()?,
+            filter: self
+                .filter
+                .iter()
+                .map(|l| Ok(FilterLine { field: l.field.as_ref().map(&f).transpose()?, test: l.test.clone() }))
+                .collect::<Result<_, E>>()?,
+            sort: self.sort.iter().map(|s| Ok(SortLine { field: f(&s.field)?, descending: s.descending })).collect::<Result<_, E>>()?,
+            group: self.group.as_ref().map(|g| Ok(GroupLine { field: f(&g.field)?, new_sheet: g.new_sheet })).transpose()?,
+        })
+    }
+}
+
+impl<C: Word> Choices<C> {
+    /// The choices with each column by its word.
+    pub fn words(&self) -> Choices<ColumnWord> {
+        let word = |c: &C| Ok::<_, std::convert::Infallible>(ColumnWord::of(*c));
+        match self.map(word) {
+            Ok(c) => c,
+            Err(never) => match never {},
+        }
+    }
+
+    /// The choices `said` by word.
+    ///
+    /// # Errors
+    /// A word that is no column of the list.
+    fn read(said: &Choices<ColumnWord>) -> Result<Choices<C>, NoColumn> {
+        said.map(|w| C::parse(w.as_str()).ok_or_else(|| NoColumn { word: w.clone(), columns: C::WORDS }))
+    }
+}
+
+/// A word that is no column of the list a report is of.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NoColumn {
+    pub word: ColumnWord,
+    /// The words of the list's columns.
+    pub columns: &'static [&'static str],
+}
+
 /// What a report lists, with the choices made on it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Lists {
     /// Every wire from end to end. A busbar's runs are no wires to connect and are on no wire list.
     Wires(Choices<WireColumn>),
+}
+
+impl Lists {
+    /// The choices with each column by its word.
+    pub fn words(&self) -> Choices<ColumnWord> {
+        match self {
+            Lists::Wires(c) => c.words(),
+        }
+    }
+
+    /// The same list with the choices `said`.
+    ///
+    /// # Errors
+    /// A word that is no column of the list.
+    pub fn with(&self, said: &Choices<ColumnWord>) -> Result<Lists, NoColumn> {
+        Ok(match self {
+            Lists::Wires(_) => Lists::Wires(Choices::read(said)?),
+        })
+    }
 }
 
 /// The place a report is of.

@@ -35,7 +35,7 @@ use ecad_model::{Document, Op, PageId, Pt};
 
 use crate::locations::designations::Aspect;
 use crate::reports::Group;
-use crate::reports::kept::{ReportModels, WireColumn};
+use crate::reports::kept::ReportModels;
 use crate::terminal_strips::accessories::Acc;
 use crate::terminal_strips::strip_model::{bridge, on_clamp};
 
@@ -1104,52 +1104,49 @@ fn cable_type_list(doc: &Document) -> (Vec<Col>, Vec<TRow>) {
     (cols, rows)
 }
 
-/// The A3 width of a wire list column, in millimetres. Those of the ready-made wire list fill the page.
-fn wire_width(c: WireColumn) -> f64 {
-    match c {
-        WireColumn::WireNumber => 26.0,
-        WireColumn::Potential => 24.0,
-        WireColumn::From | WireColumn::To => 40.0,
-        WireColumn::FromLocation | WireColumn::ToLocation => 28.0,
-        WireColumn::FromDevice | WireColumn::ToDevice => 34.0,
-        WireColumn::CrossSection => 14.0,
-        WireColumn::Colour => 20.0,
-        WireColumn::WireType => 36.0,
-        WireColumn::Length => 26.0,
-        WireColumn::Cable => 24.0,
-        WireColumn::Core => 14.0,
-        WireColumn::Ferrule => 44.0,
-        WireColumn::Page => 22.0,
-    }
-}
-
 /// How much wider than its own width a report's column is drawn at most, where its columns do not fill the page.
 const WIDEST: f64 = 2.0;
 
-/// The columns and rows of report page `page`: a row for each wire, on more lines where a text is long, under the report's
-/// headings.
+/// The widths a report's columns are drawn at on A3: one with no width of its own takes what the others leave; with none such
+/// they share the page, each at most [`WIDEST`] its own.
+fn report_widths(own: &[Option<f64>]) -> Vec<f64> {
+    let widths = list_widths(own, |w| w);
+    let scale = (A3_AREA / widths.iter().sum::<f64>().max(1.0)).min(WIDEST);
+    widths.iter().map(|w| w * scale).collect()
+}
+
+/// The columns and rows of report page `page`: its rows, on more lines where a text is long, under the report's headings.
 fn report_rows(doc: &Document, page: PageId, o: &ReportModels) -> (Vec<(String, f64)>, Vec<TRow>) {
     let lang = Language::of(doc);
     let said = |text: &str| TRow { cells: vec![lang.say(text).to_string()], marks: Marks { spans: Some(0), ..Marks::default() }, ..TRow::default() };
     let Some(l) = doc.pages().get(&page).and_then(|p| p.kind.report()).and_then(|id| o.listed(doc, id)) else {
         return (vec![(String::new(), A3_AREA)], vec![said("The report this page shows is no longer in the project.")]);
     };
-    let own: Vec<f64> = l.columns.iter().map(|c| wire_width(*c)).collect();
-    let scale = (A3_AREA / own.iter().sum::<f64>().max(1.0)).min(WIDEST);
-    let widths: Vec<f64> = own.iter().map(|w| w * scale).collect();
+    let drawn = &l.drawn;
+    let widths = report_widths(&drawn.widths);
     let name = |i: usize| if l.table.named(i) { l.table.heading(i).to_string() } else { lang.say(l.table.heading(i)).to_string() };
-    let cols = widths.iter().enumerate().map(|(i, w)| (name(i), *w)).collect();
-    let wraps = vec![true; widths.len()];
+    let cols: Vec<(String, f64)> = widths.iter().enumerate().map(|(i, w)| (name(i), *w)).collect();
+    // A ruled table has its header row under each heading, or at its top.
+    let header = || TRow {
+        cells: cols.iter().map(|(name, _)| name.clone()).collect(),
+        marks: Marks { ruled: true, header: true, ..Marks::default() },
+        ..TRow::default()
+    };
     let mut headings = l.headings.iter().peekable();
     let mut rows = Vec::with_capacity(l.table.rows.len() + l.headings.len());
+    if drawn.ruled && l.headings.is_empty() {
+        rows.push(header());
+    }
     for (i, r) in l.table.rows.iter().enumerate() {
         if let Some((_, h)) = headings.next_if(|(at, _)| *at == i) {
             rows.push(TRow { cells: vec![lang.cell(h)], heading: true, ..TRow::default() });
+            rows.extend(drawn.ruled.then(header));
         }
-        rows.extend(wrapped_rows(r.iter().map(|c| lang.cell(c)).collect(), &widths, &wraps));
+        let lines = wrapped_rows(r.iter().map(|c| lang.cell(c)).collect(), &widths, &drawn.wraps);
+        rows.extend(lines.into_iter().map(|row| TRow { marks: Marks { ruled: drawn.ruled, ..row.marks }, ..row }));
     }
-    if rows.is_empty() {
-        rows.push(said("No wires to list."));
+    if l.table.rows.is_empty() {
+        rows.push(said(drawn.none));
     }
     (cols, rows)
 }
@@ -1506,6 +1503,7 @@ impl Laid {
             GenKind::BomLocation if ruled => Breaks::BetweenGroups { lead: 3 },
             GenKind::BomLocation => Breaks::TOGETHER,
             GenKind::Report if report_new_sheets(doc, page, reports) => Breaks::EveryHeading(&[]),
+            GenKind::Report if ruled => Breaks::BetweenGroups { lead: 3 },
             GenKind::Report => Breaks::TOGETHER,
             _ => Breaks::Anywhere,
         };
@@ -1565,6 +1563,10 @@ pub fn flagged(doc: &Document, pages: &BTreeSet<PageId>, reports: Option<&Report
         .map(|p| match kind_of(doc, *p) {
             Some(GenKind::BomLocation) => reports.map_or(0, |o| o.bom_table(Group::Location).flagged()),
             Some(GenKind::Cables) => reports.map_or(0, |o| o.cable_table().flagged()),
+            Some(GenKind::Report) => {
+                let listed = doc.pages().get(p).and_then(|p| p.kind.report()).and_then(|id| reports?.listed(doc, id));
+                listed.map_or(0, |l| l.table.flagged())
+            }
             _ => 0,
         })
         .sum()

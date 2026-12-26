@@ -5,9 +5,9 @@
 use ecad_electrical::reports::commands::report::{PlaceParam, ReportParams};
 use ecad_electrical::reports::kept::filter_words;
 use ecad_model::objects::report::{
-    self, Choices, FilterLine, FilterValue, GroupLine, Lists, MAX_SORT, Place, ReportColumn, ReportHeading, SortLine, Test, WireColumn,
+    self, Choices, ColumnWord, FilterLine, FilterValue, GroupLine, Lists, MAX_SORT, Place, ReportColumn, ReportHeading, SortLine, Test, WireColumn,
 };
-use ecad_model::{Document, PageId, Word};
+use ecad_model::{Document, PageId};
 use ecad_text_macros::tr;
 use ecad_widgets::control::{Select, TextEntry};
 use ecad_widgets::prim::{self, Kind};
@@ -15,7 +15,7 @@ use ecad_widgets::tokens::space;
 use eframe::egui;
 
 use super::report::Names;
-use super::to_page::{Aspect, column_name, in_words, places};
+use super::to_page::{Aspect, ColumnNames, in_words, places};
 use crate::inspector::widgets;
 use crate::shell::table_editor::{Caps, Row, TableEditor};
 
@@ -41,11 +41,12 @@ pub(crate) const EDITS_COLUMNS: &str = "report_columns";
 /// What a report page shows, copied from the project.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ReportView {
-    pub choices: Choices<WireColumn>,
+    pub choices: Choices<ColumnWord>,
     /// The places to choose from, and which it is of; none when its location is gone.
     pub places: Vec<(PlaceParam, String)>,
     pub place: Option<usize>,
-    pub names: Names,
+    /// The columns of the list it is of.
+    pub names: ColumnNames,
 }
 
 /// The filter line being typed.
@@ -60,7 +61,9 @@ pub struct Typed {
 /// What `page` shows; `between`: there are wires between cabinets to list.
 pub fn read(doc: &Document, page: PageId, names: &Names, between: bool) -> Option<ReportView> {
     let r = report::report(doc, doc.pages().get(&page)?.kind.report()?)?;
-    let Lists::Wires(choices) = &r.lists;
+    let names = match r.lists {
+        Lists::Wires(_) => ColumnNames::of::<WireColumn>(names),
+    };
     let places = places(doc, between || r.place == Place::BetweenCabinets);
     let of = match r.place {
         Place::Project => PlaceParam::Project,
@@ -68,7 +71,7 @@ pub fn read(doc: &Document, page: PageId, names: &Names, between: bool) -> Optio
         Place::BetweenCabinets => PlaceParam::BetweenCabinets,
     };
     let place = places.iter().position(|(p, _)| *p == of);
-    Some(ReportView { choices: choices.clone(), places, place, names: names.clone() })
+    Some(ReportView { choices: r.lists.words(), places, place, names })
 }
 
 /// The tests a filter line offers, in order: those that compare with a value first.
@@ -96,12 +99,12 @@ fn arrive(r: &egui::Response) {
 pub(crate) fn show(ui: &mut egui::Ui, v: &ReportView, typed: &mut Typed, go_to: Option<Aspect>, writable: bool) -> (Option<ReportParams>, bool) {
     let mut out = None;
     let mut edit = false;
-    let names: Vec<String> = WireColumn::ALL.iter().map(|c| column_name(Some(*c), &v.names)).collect();
+    let columns = v.names.all();
     // A list to pick a column from, after `first` for none.
-    let with = |first: &'static str| -> Vec<&str> { std::iter::once(first).chain(names.iter().map(String::as_str)).collect() };
-    let at = |c: Option<WireColumn>| c.and_then(|c| WireColumn::ALL.iter().position(|x| *x == c)).map_or(0, |n| n + 1);
-    let column = |n: usize| n.checked_sub(1).and_then(|n| WireColumn::ALL.get(n)).copied();
-    let changed = |c: Choices<WireColumn>, a: Aspect| Some(super::to_page::params(&[a], c));
+    let with = |first: &'static str| -> Vec<&str> { std::iter::once(first).chain(columns.iter().map(|(_, name)| name.as_str())).collect() };
+    let at = |c: Option<&ColumnWord>| c.and_then(|c| columns.iter().position(|(x, _)| x == c)).map_or(0, |n| n + 1);
+    let column = |n: usize| n.checked_sub(1).and_then(|n| columns.get(n)).map(|(c, _)| c.clone());
+    let changed = |c: Choices<ColumnWord>, a: Aspect| Some(super::to_page::params(&[a], c));
 
     widgets::row(ui, tr!("inspector.layout_tab.where"), |ui| {
         let words: Vec<&str> = v.places.iter().map(|(_, w)| w.as_str()).collect();
@@ -132,7 +135,7 @@ pub(crate) fn show(ui: &mut egui::Ui, v: &ReportView, typed: &mut Typed, go_to: 
                     }
                 }
                 ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
-                    let words = crate::text::said(&filter_words(l, |c| column_name(c, &v.names)));
+                    let words = crate::text::said(&filter_words(l, |c| v.names.name(c)));
                     ui.add(egui::Label::new(widgets::rich(ui, words, ecad_widgets::tokens::ui_type::BODY, widgets::text())).truncate());
                 });
             });
@@ -150,7 +153,7 @@ pub(crate) fn show(ui: &mut egui::Ui, v: &ReportView, typed: &mut Typed, go_to: 
         }
         let label = if n == 0 { tr!("reports.to_page.sort") } else { tr!("reports.report_choices.then_by") };
         widgets::row(ui, label, |ui| {
-            let mut k = at(now.map(|s| s.field));
+            let mut k = at(now.map(|s| &s.field));
             let mut reversed = now.is_some_and(|s| s.descending);
             let width = (ui.available_width() - REVERSED_WIDTH).max(80.0);
             let mut c = v.choices.clone();
@@ -180,7 +183,7 @@ pub(crate) fn show(ui: &mut egui::Ui, v: &ReportView, typed: &mut Typed, go_to: 
     }
     let group = v.choices.group.as_ref();
     widgets::row(ui, tr!("reports.panel.group"), |ui| {
-        let mut k = at(group.map(|g| g.field));
+        let mut k = at(group.map(|g| &g.field));
         let width = ui.available_width();
         let r = Select::new(&mut k, &with(tr!("cables.editor.none")), tr!("reports.panel.group"))
             .author_id(GROUP)
@@ -201,7 +204,7 @@ pub(crate) fn show(ui: &mut egui::Ui, v: &ReportView, typed: &mut Typed, go_to: 
             let r = ui.add_enabled_ui(writable, |ui| prim::Checkbox::new(&mut on, tr!("reports.report_choices.new_sheet")).show(ui)).inner;
             prim::author_id(&r, NEW_SHEET);
             if r.changed() {
-                out = changed(Choices { group: Some(GroupLine { field: g.field, new_sheet: on }), ..v.choices.clone() }, Aspect::Group);
+                out = changed(Choices { group: Some(GroupLine { field: g.field.clone(), new_sheet: on }), ..v.choices.clone() }, Aspect::Group);
             }
         });
     }
@@ -230,8 +233,8 @@ const REVERSED_WIDTH: f32 = 92.0;
 
 /// The fields a new filter line is typed in, and the line once it is added.
 fn new_line(
-    ui: &mut egui::Ui, v: &ReportView, typed: &mut Typed, columns: &[&str], column: impl Fn(usize) -> Option<WireColumn>, go_to: bool,
-) -> Option<FilterLine<WireColumn>> {
+    ui: &mut egui::Ui, v: &ReportView, typed: &mut Typed, columns: &[&str], column: impl Fn(usize) -> Option<ColumnWord>, go_to: bool,
+) -> Option<FilterLine<ColumnWord>> {
     let tests = [
         tr!("reports.report_choices.contains"),
         tr!("reports.report_choices.is"),
@@ -271,12 +274,12 @@ fn new_line(
 
 /// The editor of a report's columns: those shown, in order, then the others, hidden; the words of a row are its heading.
 pub(crate) fn editor(v: &ReportView, writable: bool) -> TableEditor {
-    let row = |c: WireColumn, heading: Option<String>, shown| {
-        let name = column_name(Some(c), &v.names);
-        Row { key: c.word().into(), text: heading.unwrap_or_else(|| name.clone()), generated: name, shown }
+    let row = |c: &ColumnWord, heading: Option<String>, shown| {
+        let name = v.names.name(Some(c));
+        Row { key: c.as_str().into(), text: heading.unwrap_or_else(|| name.clone()), generated: name, shown }
     };
-    let on = v.choices.columns.iter().map(|c| row(c.field, c.heading.as_ref().map(ToString::to_string), true));
-    let off = WireColumn::ALL.iter().filter(|c| v.choices.columns.iter().all(|x| x.field != **c)).map(|c| row(*c, None, false));
+    let on = v.choices.columns.iter().map(|c| row(&c.field, c.heading.as_ref().map(ToString::to_string), true));
+    let off = v.names.all().iter().filter(|(c, _)| v.choices.columns.iter().all(|x| x.field != *c)).map(|(c, _)| row(c, None, false));
     TableEditor::new(EDITS_COLUMNS, tr!("reports.report_choices.columns_of_the_page"), on.chain(off).collect(), Caps::GENERATED, writable)
 }
 
@@ -284,13 +287,13 @@ pub(crate) fn editor(v: &ReportView, writable: bool) -> TableEditor {
 ///
 /// # Errors
 /// A heading that is too long; no column shown.
-pub(crate) fn columns(rows: &[Row]) -> Result<Vec<ReportColumn<WireColumn>>, crate::AppError> {
+pub(crate) fn columns(v: &ReportView, rows: &[Row]) -> Result<Vec<ReportColumn<ColumnWord>>, crate::AppError> {
     let mut out = Vec::new();
     for r in rows.iter().filter(|r| r.shown) {
-        let Some(field) = WireColumn::parse(&r.key) else { continue };
+        let Some((field, _)) = v.names.all().iter().find(|(c, _)| c.as_str() == r.key) else { continue };
         let own = Some(r.text.trim()).filter(|t| !t.is_empty() && *t != r.generated);
         let heading = own.map(ReportHeading::new).transpose().map_err(|e| crate::AppError::refused(format!("{}: {e}", r.generated)))?;
-        out.push(ReportColumn { field, heading });
+        out.push(ReportColumn { field: field.clone(), heading });
     }
     if out.is_empty() { Err(crate::AppError::refused(tr!("reports.report_choices.show_a_column"))) } else { Ok(out) }
 }

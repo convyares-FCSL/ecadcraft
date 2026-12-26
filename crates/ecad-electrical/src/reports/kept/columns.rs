@@ -77,6 +77,9 @@ impl ReportColumn for WireColumn {
     fn unit(self) -> Option<&'static str> {
         (self == WireColumn::CrossSection).then_some("mm\u{b2}")
     }
+    fn sorts_as_number(self) -> bool {
+        matches!(self, WireColumn::CrossSection | WireColumn::Length)
+    }
 }
 
 ecad_model::word_enum! {

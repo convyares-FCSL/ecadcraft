@@ -593,7 +593,7 @@ impl App {
             && let Some(p) = self.project.clone()
             && let Some(r) = self.dialogs.reports.as_mut()
         {
-            let _ = p.read(&mut self.cad.session, |p, _| p.last_reports().map(|o| r.wires.search(o)));
+            let _ = p.read(&mut self.cad.session, |p, _| p.last_reports().map(|o| r.wires.search(p.ledger.document(), o)));
         }
         for a in out {
             self.head_action(ui.ctx(), a);

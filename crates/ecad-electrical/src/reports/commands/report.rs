@@ -14,10 +14,10 @@
 use std::borrow::Cow;
 
 use ecad_model::objects::report::{
-    self, BETWEEN_CABINETS, Choices, FilterLine, GroupLine, Lists, MAX_SORT, Place, READY_MADE, Report, ReportColumn, ReportName, RollUp, SortLine,
-    WIRE_LIST, WireColumn,
+    self, BETWEEN_CABINETS, Choices, ColumnWord, FilterLine, GroupLine, MAX_SORT, NoColumn, Place, READY_MADE, Report, ReportColumn, ReportName,
+    RollUp, SortLine, WIRE_LIST,
 };
-use ecad_model::{Document, IdAllocator, LocationId, Op, PageId, PageKind, ReportId, Word};
+use ecad_model::{Document, IdAllocator, LocationId, Op, PageId, PageKind, ReportId};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -90,19 +90,19 @@ pub struct ReportParams {
     pub name: Option<String>,
     /// Its columns, the whole list in order, each once: `{"field": "wire_number"}`, with a `heading` to call it something else.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub columns: Option<Vec<ReportColumn<WireColumn>>>,
+    pub columns: Option<Vec<ReportColumn<ColumnWord>>>,
     /// Which rows it lists: lines that must all hold, the whole list (`[]`: every row), such as
     /// `{"field": "cross_section", "test": {"is": "0.75"}}`. The tests are `is`, `is_not`, `contains`, `is_blank` and
     /// `is_not_blank`. A field need not be one of its columns; without a `field`, any column will do.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub filter: Option<Vec<FilterLine<WireColumn>>>,
+    pub filter: Option<Vec<FilterLine<ColumnWord>>>,
     /// What its rows are sorted by, the first first, at most three, the whole list: `{"field": "from", "descending": true}`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub sort: Option<Vec<SortLine<WireColumn>>>,
+    pub sort: Option<Vec<SortLine<ColumnWord>>>,
     /// Put its rows under headings, one for each value of a field: `{"field": "from_device"}`, with `"new_sheet": true` for
     /// each heading on a sheet of its own.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub group: Option<GroupLine<WireColumn>>,
+    pub group: Option<GroupLine<ColumnWord>>,
     /// Take its headings off.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub no_group: bool,
@@ -138,17 +138,17 @@ impl Request for ReportCmd {
 }
 
 /// The choices `c` with what is given.
-fn choices(p: &ReportParams, c: Choices<WireColumn>) -> Result<Choices<WireColumn>, CmdError> {
+fn choices(p: &ReportParams, c: Choices<ColumnWord>) -> Result<Choices<ColumnWord>, CmdError> {
     if let Some(columns) = &p.columns {
         if columns.is_empty() {
             return Err(CmdError::input("A report has at least one column."));
         }
-        let mut seen: Vec<WireColumn> = Vec::new();
+        let mut seen: Vec<&ColumnWord> = Vec::new();
         for c in columns {
-            if seen.contains(&c.field) {
-                return Err(CmdError::input(format!("Column `{}` is there twice.", c.field.word())));
+            if seen.contains(&&c.field) {
+                return Err(CmdError::input(format!("Column `{}` is there twice.", c.field.as_str())));
             }
-            seen.push(c.field);
+            seen.push(&c.field);
         }
     }
     if p.sort.as_ref().is_some_and(|s| s.len() > MAX_SORT) {
@@ -188,8 +188,10 @@ impl ReportParams {
                 Place::Location(id.ok_or_else(|| CmdError::refused(format!("There is no location {said}.")))?)
             }
         };
-        let Lists::Wires(wires) = was.lists;
-        Ok(Report { name, lists: Lists::Wires(choices(self, wires)?), place, roll_up: self.roll_up.unwrap_or(was.roll_up) })
+        let lists = was.lists.with(&choices(self, was.lists.words())?).map_err(|NoColumn { word, columns }| {
+            CmdError::input(format!("That list has no column `{}`; it has {}.", word.as_str(), columns.join(", ")))
+        })?;
+        Ok(Report { name, lists, place, roll_up: self.roll_up.unwrap_or(was.roll_up) })
     }
 }
 

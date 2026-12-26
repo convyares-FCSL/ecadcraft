@@ -12,7 +12,7 @@ use crate::commands::request::{Reply, Request};
 use crate::commands::run::{Access, Cx, Generic, Io, Outcome, Pages};
 use crate::error::CmdError;
 use crate::language::{Language, Prints};
-use crate::reports::kept::{BomColumn, BomField, ReportModels, WireColumn};
+use crate::reports::kept::{BomColumn, BomField, ReportModels, RowsOf, WireColumn};
 use crate::reports::{self, Group, ReportColumn, Row, Table};
 use ecad_model::{CableId, DeviceId, Document, LoosePartId, WireId, Word};
 
@@ -438,8 +438,9 @@ impl Generic for Wirelist {
         if let Some(said) = &p.report {
             let (id, r) = super::report::find(cx.doc, said)?;
             let l = o.listed(cx.doc, id).ok_or(CmdError::refused("The report is no longer in the project."))?;
-            let ids = l.wires.iter().map(|w| WireRowIds { wire: *w }).collect();
-            return report_result(cx.doc, l.table.clone(), &l.columns, ids, pg, "wire", r.name.as_str());
+            let RowsOf::Wires(columns, wires) = &l.of;
+            let ids = wires.iter().map(|w| WireRowIds { wire: *w }).collect();
+            return report_result(cx.doc, l.table.clone(), columns, ids, pg, "wire", r.name.as_str());
         }
         let t = o.wire_table();
         report_result(cx.doc, t, WireColumn::ALL, wire_ids(o), pg, "wire", "Wires")

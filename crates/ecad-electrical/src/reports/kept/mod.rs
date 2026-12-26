@@ -24,7 +24,7 @@ mod tables;
 use crate::reports::*;
 pub use columns::{BomColumn, BomField, CableColumn, CoreColumn, WireColumn};
 use ecad_model::look::Look;
-pub use report::{ANY_COLUMN, Listed, filter_words, rank};
+pub use report::{ANY_COLUMN, Listed, RowsOf, filter_words, wire_rank};
 
 /// The kept report models (see the module docs).
 #[derive(Debug, Clone, Default)]

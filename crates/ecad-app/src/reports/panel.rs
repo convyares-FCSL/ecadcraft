@@ -303,7 +303,7 @@ impl Reports {
             self.strip_list.sync(serial, doc, o);
         }
         if self.wires_shown {
-            self.wires.sync(serial, o, self.writable);
+            self.wires.sync(serial, doc, o, self.writable);
         }
         if self.cables_shown {
             self.cables.sync(serial, o);

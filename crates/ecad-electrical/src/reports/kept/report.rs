@@ -2,30 +2,32 @@
 //! file its page is exported to, the file a release writes and `wirelist` all read this.
 //!
 //! # Semantics
-//! - A row's values are what the wire list shows ([`super::columns`]), but a value that is not known is blank and an end that
-//!   lands nowhere is a loose end.
+//! - Each list says what its rows are, what a column shows of them and how its page is drawn ([`ListRows`]); the filter, the
+//!   order, the headings and the counts are worked out alike for all.
+//! - On a wire list a value that is not known is blank and an end that lands nowhere is a loose end. Another list keeps its `?`,
+//!   which a filter and a sort take as blank.
 //! - A filter compares text without case, and two numbers as numbers. A blank is only `is_blank`, and is not anything else.
-//!   A line of any column looks in every column of the list ([`ReportModels::wire_words`]).
-//! - Rows are put in order as every list is ([`ecad_model::naming::order`]), blanks last, then by wire number. Under
-//!   headings by page, a heading is the page's number.
-//! - The list on screen reads the same: its search looks in the same words, and it is sorted by the same values ([`rank`]).
+//!   A line of any column looks in every column of the list.
+//! - Rows are put in order as every list is ([`ecad_model::naming::order`]), blanks last, then as the list has them (wires by
+//!   number). Under headings by page, a heading is the page's number.
+//! - The list on screen reads the same: its search looks in the same words, and it is sorted by the same values ([`wire_rank`]).
 //! - A wire is in a place when both its ends are. A wire between cabinets has each end in a cabinet, not the same one, and is
 //!   no core of a cable; an end in no cabinet is not judged ([`crate::panel::enclosure_of`]).
 //!
-//! One pass over the wires, and one sort of those listed. Kept until the models are worked out again.
+//! One pass over the list's rows, and one sort of those listed. Kept until the models are worked out again.
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, PoisonError};
 
 use ecad_model::naming::order::{self, Rank, RowRank};
-use ecad_model::objects::report::{self, FilterLine, Lists, Place, Report, RollUp, Test, WireColumn};
+use ecad_model::objects::report::{self, Choices, FilterLine, ListColumn, Lists, Place, Report, RollUp, Test, WireColumn};
 use ecad_model::{DeviceId, EnclosureId, ReportId};
 
 use super::columns::wire_cell;
 use super::*;
 use crate::language::{Language, Prints as _};
 use crate::locations::designations::{self, Aspect};
-use crate::reports::{ReportColumn as _, Table};
+use crate::reports::{ReportColumn, Table};
 
 /// The heading of the rows whose group value is blank.
 const BLANK: &str = "(blank)";
@@ -33,17 +35,77 @@ const BLANK: &str = "(blank)";
 /// A report's rows.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Listed {
-    /// Its columns and their cells, a row for each wire.
+    /// Its columns and their cells.
     pub table: Table,
-    pub columns: Vec<WireColumn>,
-    /// The wire of each row.
-    pub wires: Vec<WireId>,
+    /// Which list it is of, and what each row is.
+    pub of: RowsOf,
     /// The headings: the row each stands over, and its words. None without a group.
     pub headings: Vec<(usize, Cell)>,
     /// Each heading starts a sheet of its own.
     pub new_sheets: bool,
-    /// What it covers, for under the title of its page: the place, each line of the filter and how many of the project's wires.
+    /// What it covers, for under the title of its page: the place, each line of the filter and how many of the project's rows.
     pub covers: Vec<Sentence>,
+    /// How its page draws it.
+    pub(crate) drawn: Drawn,
+}
+
+/// The columns of a report and what each of its rows is, by the list it is of.
+#[derive(Debug, Clone, PartialEq)]
+pub enum RowsOf {
+    Wires(Vec<WireColumn>, Vec<WireId>),
+}
+
+/// How a report's page draws its table.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct Drawn {
+    /// Each column's width on A3 in millimetres; `None` takes what the others leave.
+    pub widths: Vec<Option<f64>>,
+    /// Whether each column's text goes on in more lines when it is too long.
+    pub wraps: Vec<bool>,
+    /// Boxed by column rules, with a header row under each heading.
+    pub ruled: bool,
+    /// What the page says when there are no rows.
+    pub none: &'static str,
+}
+
+/// What a column's cell is read from.
+pub(crate) struct Read<'a> {
+    pub m: &'a ReportModels,
+    pub doc: &'a Document,
+    /// The level the report's locations are rolled up to.
+    pub level: RollUp,
+}
+
+/// A list a report can be of: its rows, what each column shows of them, and how its page is drawn.
+pub(crate) trait ListRows: ListColumn + ReportColumn {
+    /// One row, as the list reads it.
+    type Row<'a>;
+    /// How many rows, in words: `{n} wires`, and `{n} of {total} wires`.
+    const COUNT: [&'static str; 2];
+    /// What the page says when the project has none to list, and when the report leaves every one out.
+    const NONE: [&'static str; 2];
+    /// Boxed by column rules, its header row drawn with the table.
+    const RULED: bool = false;
+
+    /// The rows of the place `judge` is of, in the list's own order, and how many the whole project has.
+    fn rows<'a>(x: &Read<'a>, judge: &mut Judge<'a>) -> (Vec<Self::Row<'a>>, usize);
+    /// The cell of row `r`.
+    fn cell(self, x: &Read<'_>, r: &Self::Row<'_>) -> Cell;
+    /// The heading row `r` is under in a report grouped by this column.
+    fn heading(self, x: &Read<'_>, r: &Self::Row<'_>) -> Cell {
+        self.cell(x, r)
+    }
+    /// What rows that are otherwise alike are sorted by; empty: the list's own order.
+    fn last(_: &Self::Row<'_>) -> String {
+        String::new()
+    }
+    fn rows_of(columns: Vec<Self>, rows: Vec<Self::Row<'_>>) -> RowsOf;
+    /// Its width on A3 in millimetres; `None` takes what the others leave.
+    fn width(self) -> Option<f64>;
+    /// Whether its text goes on in more lines when it is wider than the column.
+    fn wraps(self) -> bool {
+        true
+    }
 }
 
 /// The reports worked out so far, and the pages laid out from them.
@@ -80,6 +142,23 @@ fn passes(test: &Test, shown: &str) -> bool {
     }
 }
 
+/// The text of `cell` a report compares, sorts and groups by: blank where the value is not known.
+fn value(cell: &Cell) -> &str {
+    if cell.flag.is_some() { "" } else { &cell.text }
+}
+
+/// What `cell` of a column is sorted by: a size and a length as numbers.
+fn rank_of<C: ReportColumn>(c: C, cell: &Cell) -> Rank {
+    let text = value(cell);
+    let number = c.sorts_as_number().then(|| text.trim().parse().ok()).flatten();
+    number.map_or_else(|| Rank::Text(text.to_string()), Rank::Number)
+}
+
+/// What `cell` of the wire list's column `c` is sorted by, on screen and in a report.
+pub fn wire_rank(c: WireColumn, cell: &Cell) -> Rank {
+    rank_of(c, &known(c, cell.clone()))
+}
+
 /// `cell` of column `c` as a report has it: a value that is not known is blank, and an end that lands nowhere a loose end.
 fn known(c: WireColumn, cell: Cell) -> Cell {
     match c {
@@ -89,19 +168,67 @@ fn known(c: WireColumn, cell: Cell) -> Cell {
     }
 }
 
-/// What `cell` of column `c` is sorted by: a size and a length as numbers.
-pub fn rank(c: WireColumn, cell: &Cell) -> Rank {
-    let text = known(c, cell.clone()).text;
-    let number = matches!(c, WireColumn::CrossSection | WireColumn::Length).then(|| text.trim().parse().ok()).flatten();
-    number.map_or_else(|| Rank::Text(text), Rank::Number)
+impl ListRows for WireColumn {
+    type Row<'a> = &'a WireRow;
+    const COUNT: [&'static str; 2] = ["{n} wires", "{n} of {total} wires"];
+    const NONE: [&'static str; 2] = ["No wires to list.", "No wires to list."];
+
+    /// A busbar's runs are no wires to connect. A wire is in a place when both its ends are.
+    fn rows<'a>(x: &Read<'a>, judge: &mut Judge<'a>) -> (Vec<&'a WireRow>, usize) {
+        let all = || x.m.wires.values().filter(|r| r.busbar.is_none());
+        (all().filter(|r| judge.wire(r)).collect(), all().count())
+    }
+
+    fn cell(self, x: &Read<'_>, r: &&WireRow) -> Cell {
+        let cell = known(self, wire_cell(self, x.m, r));
+        match self {
+            WireColumn::FromLocation | WireColumn::ToLocation if !x.level.is_all() => Cell::ok(crate::defaults::bom::place(x.level, &cell.text)),
+            _ => cell,
+        }
+    }
+
+    /// For the page, its number alone.
+    fn heading(self, x: &Read<'_>, r: &&WireRow) -> Cell {
+        match self {
+            WireColumn::Page => Cell::ok(r.page.as_ref().map(|p| p.page.clone()).unwrap_or_default()),
+            _ => self.cell(x, r),
+        }
+    }
+
+    fn last(r: &&WireRow) -> String {
+        r.wire_number.clone().unwrap_or_default()
+    }
+
+    fn rows_of(columns: Vec<Self>, rows: Vec<&WireRow>) -> RowsOf {
+        RowsOf::Wires(columns, rows.into_iter().map(|r| r.conductor).collect())
+    }
+
+    /// Those of the ready-made wire list fill the page.
+    fn width(self) -> Option<f64> {
+        Some(match self {
+            WireColumn::WireNumber => 26.0,
+            WireColumn::Potential => 24.0,
+            WireColumn::From | WireColumn::To => 40.0,
+            WireColumn::FromLocation | WireColumn::ToLocation => 28.0,
+            WireColumn::FromDevice | WireColumn::ToDevice => 34.0,
+            WireColumn::CrossSection => 14.0,
+            WireColumn::Colour => 20.0,
+            WireColumn::WireType => 36.0,
+            WireColumn::Length => 26.0,
+            WireColumn::Cable => 24.0,
+            WireColumn::Core => 14.0,
+            WireColumn::Ferrule => 44.0,
+            WireColumn::Page => 22.0,
+        })
+    }
 }
 
 /// What a filter line of no field is of.
 pub const ANY_COLUMN: &str = "Any column";
 
 /// A line of a filter in words: `Size is 0.75`, its column as `name` says it (none: [`ANY_COLUMN`]).
-pub fn filter_words<C: Copy>(l: &FilterLine<C>, name: impl Fn(Option<C>) -> String) -> Sentence {
-    let field = name(l.field);
+pub fn filter_words<C>(l: &FilterLine<C>, name: impl Fn(Option<&C>) -> String) -> Sentence {
+    let field = name(l.field.as_ref());
     let (words, value) = match &l.test {
         Test::Is(v) => ("{field} is {value}", v.as_str()),
         Test::IsNot(v) => ("{field} is not {value}", v.as_str()),
@@ -113,7 +240,7 @@ pub fn filter_words<C: Copy>(l: &FilterLine<C>, name: impl Fn(Option<C>) -> Stri
     if value.is_empty() { said } else { said.with("value", value) }
 }
 
-/// Which wires are in a place.
+/// What is in a place.
 enum Within {
     All,
     /// In the location of this full designation, or in one under it; none where the location is gone.
@@ -121,8 +248,8 @@ enum Within {
     BetweenCabinets,
 }
 
-/// The wires of one place, each location and device looked up once.
-struct Judge<'d> {
+/// What is in one place, each location and device looked up once.
+pub(crate) struct Judge<'d> {
     doc: &'d Document,
     within: Within,
     locations: HashMap<&'d str, bool>,
@@ -139,14 +266,22 @@ impl<'d> Judge<'d> {
         Judge { doc, within, locations: HashMap::new(), cabinets: HashMap::new() }
     }
 
-    fn holds(&mut self, r: &'d WireRow) -> bool {
+    /// Whether location `l` is the place's or one under it.
+    fn location(&mut self, l: &'d str) -> bool {
         match &self.within {
             Within::All => true,
-            Within::Location(None) => false,
-            Within::Location(Some(top)) => [&r.from, &r.to].into_iter().all(|e| {
-                let Some(l) = e.location.as_deref() else { return false };
-                *self.locations.entry(l).or_insert_with(|| designations::levels(l).contains(&top.as_str()))
-            }),
+            Within::Location(top) => {
+                *self.locations.entry(l).or_insert_with(|| top.as_deref().is_some_and(|top| designations::levels(l).contains(&top)))
+            }
+            Within::BetweenCabinets => false,
+        }
+    }
+
+    /// Whether wire `r` is in the place: both its ends are.
+    fn wire(&mut self, r: &'d WireRow) -> bool {
+        match &self.within {
+            Within::All => true,
+            Within::Location(_) => [&r.from, &r.to].into_iter().all(|e| e.location.as_deref().is_some_and(|l| self.location(l))),
             Within::BetweenCabinets => {
                 if !self.doc.cables_of(r.conductor).is_empty() {
                     return false;
@@ -174,87 +309,57 @@ impl ReportModels {
 
     /// The reports to choose from: every one there is, but the wires between cabinets only while there are any.
     pub fn offered(&self, doc: &Document) -> Vec<(ReportId, String)> {
-        let has_rows = |id| self.listed(doc, id).is_some_and(|l| !l.wires.is_empty());
+        let has_rows = |id| self.listed(doc, id).is_some_and(|l| !l.table.rows.is_empty());
         let all = crate::reports::commands::report::in_order(doc).into_iter();
         all.filter(|(id, _)| *id != report::BETWEEN_CABINETS || has_rows(*id)).map(|(id, r)| (id, r.name.to_string())).collect()
     }
 
-    /// The cell of column `c` for wire row `r` in a report rolled up to `level`.
-    fn report_cell(&self, c: WireColumn, r: &WireRow, level: RollUp) -> Cell {
-        let cell = known(c, wire_cell(c, self, r));
-        match c {
-            WireColumn::FromLocation | WireColumn::ToLocation if !level.is_all() => Cell::ok(crate::defaults::bom::place(level, &cell.text)),
-            _ => cell,
-        }
-    }
-
     /// The words of wire row `r` a search looks in: every column's, in lower case.
-    pub fn wire_words(&self, r: &WireRow) -> String {
-        let mut words = String::new();
-        for c in <WireColumn as ecad_model::Word>::ALL {
-            words.push_str(&self.report_cell(*c, r, RollUp::All).text.to_lowercase());
-            words.push('\u{1f}');
-        }
-        words
-    }
-
-    /// The heading wire row `r` is under in a report grouped by column `c`: for the page, its number alone.
-    fn wire_heading(&self, c: WireColumn, r: &WireRow, level: RollUp) -> Cell {
-        match c {
-            WireColumn::Page => Cell::ok(r.page.as_ref().map(|p| p.page.clone()).unwrap_or_default()),
-            _ => self.report_cell(c, r, level),
-        }
-    }
-
-    /// Whether wire row `r` passes `line` in a report rolled up to `level`.
-    fn holds(&self, line: &FilterLine<WireColumn>, r: &WireRow, level: RollUp) -> bool {
-        let cell = |c| passes(&line.test, &self.report_cell(c, r, level).text);
-        let all = <WireColumn as ecad_model::Word>::ALL;
-        match (line.field, &line.test) {
-            (Some(c), _) => cell(c),
-            (None, Test::Contains(v)) => self.wire_words(r).contains(&v.trim().to_lowercase()),
-            (None, Test::IsNot(_)) => all.iter().all(|c| cell(*c)),
-            (None, _) => all.iter().any(|c| cell(*c)),
-        }
+    pub fn wire_words(&self, doc: &Document, r: &WireRow) -> String {
+        words::<WireColumn>(&Read { m: self, doc, level: RollUp::All }, &r)
     }
 
     /// The rows of `report`, worked out.
     fn list(&self, doc: &Document, report: &Report) -> Listed {
-        let Lists::Wires(choices) = &report.lists;
-        let cell = |c: WireColumn, r: &WireRow| self.report_cell(c, r, report.roll_up);
-        let mut judge = Judge::of(doc, report.place);
-        let mut total = 0;
-        // What is listed: a busbar's runs are no wires to connect.
-        let mut rows: Vec<(&WireRow, Vec<String>, Vec<Rank>)> = Vec::new();
-        for r in self.wires.values().filter(|r| r.busbar.is_none()) {
-            total += 1;
-            if !judge.holds(r) || !choices.filter.iter().all(|l| self.holds(l, r, report.roll_up)) {
+        match &report.lists {
+            Lists::Wires(c) => self.list_of(doc, report, c),
+        }
+    }
+
+    /// The rows of `report`, whose choices are `choices`.
+    fn list_of<C: ListRows>(&self, doc: &Document, report: &Report, choices: &Choices<C>) -> Listed {
+        let x = Read { m: self, doc, level: report.roll_up };
+        let (of_place, total) = C::rows(&x, &mut Judge::of(x.doc, report.place));
+        let mut rows: Vec<(C::Row<'_>, Vec<String>, Vec<Rank>)> = Vec::new();
+        for r in of_place {
+            if !choices.filter.iter().all(|l| holds(&x, l, &r)) {
                 continue;
             }
-            let headings = choices.group.iter().map(|g| self.wire_heading(g.field, r, report.roll_up).text).collect();
-            let mut sorts: Vec<Rank> = choices.sort.iter().map(|s| rank(s.field, &cell(s.field, r))).collect();
-            sorts.push(Rank::Text(r.wire_number.clone().unwrap_or_default()));
+            let headings = choices.group.iter().map(|g| value(&g.field.heading(&x, &r)).to_string()).collect();
+            let mut sorts: Vec<Rank> = choices.sort.iter().map(|s| rank_of(s.field, &s.field.cell(&x, &r))).collect();
+            sorts.push(Rank::Text(C::last(&r)));
             rows.push((r, headings, sorts));
         }
         let descending: Vec<bool> = choices.sort.iter().map(|s| s.descending).chain([false]).collect();
-        rows.sort_by(|(a, ha, sa), (b, hb, sb)| {
+        // Rows alike in all of it keep the list's own order.
+        rows.sort_by(|(_, ha, sa), (_, hb, sb)| {
             let rank = |headings, sorts| RowRank { headings, sorts, at: 0 };
-            order::rows(rank(ha, sa), rank(hb, sb), &descending).then(a.conductor.cmp(&b.conductor))
+            order::rows(rank(ha, sa), rank(hb, sb), &descending)
         });
-        let columns: Vec<WireColumn> = choices.columns.iter().map(|c| c.field).collect();
+        let columns: Vec<C> = choices.columns.iter().map(|c| c.field).collect();
         let mut headings: Vec<(usize, Cell)> = Vec::new();
         if let Some(g) = &choices.group {
             let mut last: Option<&str> = None;
             for (i, (r, heading, _)) in rows.iter().enumerate() {
                 let now = heading.first().map(String::as_str);
                 if now != last {
-                    let words = self.wire_heading(g.field, r, report.roll_up);
-                    headings.push((i, if words.text.is_empty() { Cell::said(Sentence::new(BLANK)) } else { words }));
+                    let words = g.field.heading(&x, r);
+                    headings.push((i, if value(&words).is_empty() { Cell::said(Sentence::new(BLANK)) } else { words }));
                     last = now;
                 }
             }
         }
-        let mut table = Table::of_columns(&columns, &rows, |c, (r, ..)| cell(c, r)).with_names(&columns, &self.field_names);
+        let mut table = Table::of_columns(&columns, &rows, |c, (r, ..)| c.cell(&x, r)).with_names(&columns, &self.field_names);
         let own: Vec<_> = choices.columns.iter().map(|c| c.heading.as_ref().map(ToString::to_string)).collect();
         if own.iter().any(Option::is_some) {
             table.names.resize(own.len(), None);
@@ -262,13 +367,24 @@ impl ReportModels {
                 *name = own;
             }
         }
-        let wires: Vec<WireId> = rows.iter().map(|(r, ..)| r.conductor).collect();
-        let covers = self.covers(doc, report, &choices.filter, (wires.len(), total));
-        Listed { table, columns, headings, new_sheets: choices.group.as_ref().is_some_and(|g| g.new_sheet), covers, wires }
+        let [no_rows, none_left] = C::NONE;
+        Listed {
+            headings,
+            new_sheets: choices.group.as_ref().is_some_and(|g| g.new_sheet),
+            covers: self.covers(doc, report, &choices.filter, (rows.len(), total)),
+            drawn: Drawn {
+                widths: columns.iter().map(|c| c.width()).collect(),
+                wraps: columns.iter().map(|c| c.wraps()).collect(),
+                ruled: C::RULED,
+                none: if total == 0 { no_rows } else { none_left },
+            },
+            of: C::rows_of(columns, rows.into_iter().map(|(r, ..)| r).collect()),
+            table,
+        }
     }
 
     /// What `report` covers, `n` of `total` wires: `+CP1 and all in it`, `Size is 0.75`, `64 of 212 wires`.
-    fn covers(&self, doc: &Document, report: &Report, filter: &[FilterLine<WireColumn>], (n, total): (usize, usize)) -> Vec<Sentence> {
+    fn covers<C: ListRows>(&self, doc: &Document, report: &Report, filter: &[FilterLine<C>], (n, total): (usize, usize)) -> Vec<Sentence> {
         let place = match report.place {
             Place::Project => Sentence::new("The whole project"),
             Place::BetweenCabinets => Sentence::new("From one cabinet to another, in no cable"),
@@ -278,16 +394,34 @@ impl ReportModels {
             },
         };
         let lang = Language::of(doc);
-        let name = |c: Option<WireColumn>| match c {
+        let name = |c: Option<&C>| match c {
             Some(c) => c.field().and_then(|f| self.field_names.get(&f).cloned()).unwrap_or_else(|| lang.say(c.header()).to_string()),
             None => lang.say(ANY_COLUMN).to_string(),
         };
-        let line = |l: &FilterLine<WireColumn>| filter_words(l, name);
-        let count = if n == total {
-            Sentence::new("{n} wires").with("n", n)
-        } else {
-            Sentence::new("{n} of {total} wires").with("n", n).with("total", total)
-        };
+        let line = |l: &FilterLine<C>| filter_words(l, name);
+        let [all, some] = C::COUNT;
+        let count = if n == total { Sentence::new(all).with("n", n) } else { Sentence::new(some).with("n", n).with("total", total) };
         std::iter::once(place).chain(filter.iter().map(line)).chain([count]).collect()
+    }
+}
+
+/// The words of row `r` a search looks in: every column's, in lower case.
+fn words<C: ListRows>(x: &Read<'_>, r: &C::Row<'_>) -> String {
+    let mut words = String::new();
+    for c in C::ALL {
+        words.push_str(&value(&c.cell(x, r)).to_lowercase());
+        words.push('\u{1f}');
+    }
+    words
+}
+
+/// Whether row `r` passes `line`.
+fn holds<C: ListRows>(x: &Read<'_>, line: &FilterLine<C>, r: &C::Row<'_>) -> bool {
+    let cell = |c: C| passes(&line.test, value(&c.cell(x, r)));
+    match (line.field, &line.test) {
+        (Some(c), _) => cell(c),
+        (None, Test::Contains(v)) => words::<C>(x, r).contains(&v.trim().to_lowercase()),
+        (None, Test::IsNot(_)) => C::ALL.iter().all(|c| cell(*c)),
+        (None, _) => C::ALL.iter().any(|c| cell(*c)),
     }
 }
