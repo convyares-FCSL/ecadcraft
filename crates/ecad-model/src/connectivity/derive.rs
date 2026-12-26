@@ -44,7 +44,7 @@ pub fn connection_point_position(doc: &Document, page: PageId, connection_point:
 
 /// The terminals a component representation shows, with their positions, in the order
 /// [`connection_point_positions`] lists them.
-fn shown_by(doc: &Document, r: &Representation) -> Vec<(ConnectionPointId, Pt)> {
+pub fn shown_by(doc: &Document, r: &Representation) -> Vec<(ConnectionPointId, Pt)> {
     // A cable reference shows its cores' named points.
     if let Subject::Cable(_) = r.subject {
         return r.connection_points.iter().map(|(t, p)| (*t, *p)).collect();

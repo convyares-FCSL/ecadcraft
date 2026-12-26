@@ -1,3 +1,4 @@
+mod dropped_on_a_line;
 pub(crate) mod free_ends;
 mod grab;
 pub(crate) mod junctions;

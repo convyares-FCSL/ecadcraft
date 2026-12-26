@@ -869,6 +869,13 @@ pub(crate) fn translate(cx: &mut Ctx<'_>) -> Result<Translation, ProjectError> {
     }
 
     movement(cx, &mut t, &fresh_route_ends)?;
+    // A symbol put on a line's end, T or corner is joined there.
+    let joined = ecad_electrical::wires::dropped::join(cx.ledger, cx.ids, cx.page, &t.ops).map_err(|e| ProjectError::refused(e.to_string()))?;
+    if !joined.is_empty() {
+        t.amended.extend(joined.iter().filter_map(|op| if let Op::ModifyItem { id, .. } = op { cx.map.item(*id) } else { None }));
+        t.ops.extend(joined);
+        merge_route_edits(&mut t.ops);
+    }
     preview(cx.ledger, &t.ops, |_| ())?;
     t.summary = format!("{} added, {} modified, {} removed, {} components copied", counts[0], counts[1], counts[2], counts[3]);
     Ok(t)
