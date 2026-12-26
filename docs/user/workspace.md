@@ -161,7 +161,7 @@ kept in the program's own settings on this computer, not in the `.ecad` file. At
 closed but for its pinned panels, however it was left; the left panels are as you left them. A setting that
 cannot be read starts with the default. A project always opens on **Draw**, whichever workspace was shown last.
 
-The window opens at the size and place it had, also when it was closed while minimised. A saved size smaller than the
+The window opens at the size and place it had, also when it was closed while minimised, and maximised on the screen it was maximised on. A saved size smaller than the
 window can be is not used: it then opens in the middle of the screen, as at the first start.
 
 ## Limits

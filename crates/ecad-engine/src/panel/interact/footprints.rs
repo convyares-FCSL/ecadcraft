@@ -318,21 +318,14 @@ fn footprint_size_unturned(p: &Placing, turn: QuarterTurn) -> Size2 {
 /// What a pick form acts on.
 #[derive(Clone, Copy, PartialEq)]
 enum Picked {
-    Footprint(DeviceId, Face, Rect),
+    Footprint(DeviceId, Face),
     Item(PanelItemId, Face, Option<Rect>),
 }
 
 impl Picked {
     fn face(&self) -> Face {
         match self {
-            Picked::Footprint(_, f, _) | Picked::Item(_, f, _) => *f,
-        }
-    }
-
-    fn area(&self) -> Option<Rect> {
-        match self {
-            Picked::Footprint(_, _, r) => Some(*r),
-            Picked::Item(_, _, r) => *r,
+            Picked::Footprint(_, f) | Picked::Item(_, f, _) => *f,
         }
     }
 
@@ -352,7 +345,7 @@ fn pick_at(s: &Session, page: &PanelPage, p: Vec2) -> R<Picked> {
     let hit = read(s, |pr, _| {
         let doc = pr.ledger.document();
         Ok(object_at(doc, page.id, face, at, tol).map(|h| match h {
-            PanelHit::Footprint(f) => Picked::Footprint(f.device, f.place.face, footprint_area(doc, &f)),
+            PanelHit::Footprint(f) => Picked::Footprint(f.device, f.place.face),
             PanelHit::Item(i) => Picked::Item(i, face, doc.panel_items().get(&i).and_then(|it| item_rect(&it.kind))),
         }))
     })
@@ -385,6 +378,18 @@ impl MoveForm {
         // A distance typed comes back from the page's scale as it was typed.
         let whole = |mm: f64| (mm * 1e6).round() / 1e6;
         Some((face, [whole(at.x.0 - base.x.0), whole(at.y.0 - base.y.0)]))
+    }
+
+    /// What device `d` covers once it is moved: it keeps to its rail where the pointer does not.
+    fn landing(&self, s: &Session, d: DeviceId, face: Face, by: [f64; 2]) -> Option<Rect> {
+        let area = read(s, |p, _| {
+            let doc = p.ledger.document();
+            Ok(ecad_electrical::panel::footprint_of(doc, d).map(|f| {
+                let place = ecad_electrical::panel::commands::landing(doc, self.page.id, &f, by, Some(face));
+                footprint_area(doc, &ecad_electrical::panel::Footprint { place, ..f })
+            }))
+        });
+        area.ok().flatten()
     }
 
     /// The base point on the page.
@@ -450,10 +455,12 @@ impl Interactive for MoveForm {
         safely(s, "panelmove", |s| self.step(s, i))
     }
     fn preview(&self, s: &Session, cursor: Vec2) -> Vec<EntityKind> {
-        let Some(r) = self.picked.and_then(|p| p.area()) else { return Vec::new() };
-        let Some((face, by)) = self.target(s, cursor, true) else { return Vec::new() };
-        let moved = Rect { x0: r.x0 + by[0], y0: r.y0 + by[1], x1: r.x1 + by[0], y1: r.y1 + by[1] };
-        self.page.outline(face, &moved).into_iter().collect()
+        let (Some(picked), Some((face, by))) = (self.picked, self.target(s, cursor, true)) else { return Vec::new() };
+        let moved = match picked {
+            Picked::Footprint(d, ..) => self.landing(s, d, face, by),
+            Picked::Item(.., r) => r.map(|r| Rect { x0: r.x0 + by[0], y0: r.y0 + by[1], x1: r.x1 + by[0], y1: r.y1 + by[1] }),
+        };
+        moved.and_then(|r| self.page.outline(face, &r)).into_iter().collect()
     }
 }
 

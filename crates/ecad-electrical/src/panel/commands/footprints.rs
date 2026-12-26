@@ -199,6 +199,21 @@ fn along_its_rail(doc: &Document, place: &PanelPlacement, by: [f64; 2]) -> Optio
     ((start..=end).contains(&along) && across.abs() <= profile.width().0 / 2.0).then_some(at)
 }
 
+/// Where footprint `f` of enclosure `e` lands after a move by `by`, on `face` when it changes face: along the rail it stays on, on the centre
+/// line of one it comes to, else where the move takes it. `panelmove` puts it there, and the preview of a move shows it there.
+pub fn landing(doc: &Document, e: EnclosureId, f: &Footprint, by: [f64; 2], face: Option<Face>) -> PanelPlacement {
+    let mut place = PanelPlacement { face: face.unwrap_or(f.place.face), at: shifted(f.place.at, by), ..f.place.clone() };
+    if let Some(at) = along_its_rail(doc, &f.place, by).filter(|_| place.face == f.place.face) {
+        place.at = at;
+    } else {
+        place.rail = rail_after(doc, e, f.device, &place);
+        if let Some(r) = place.rail.and_then(|r| doc.panel_items().get(&r)) {
+            place.at = on_centre_line(r, place.at);
+        }
+    }
+    place
+}
+
 /// Places a device's footprint on a panel layout page (`{device, page?, face?, at, turn?, rail?, location?}`).
 /// One transaction, with the device's location when it is proposed.
 ///
@@ -435,16 +450,8 @@ impl Generic for PanelMoveCmd {
             }
             Subjected::Footprint(f, e) => {
                 let enc = doc.enclosures().get(&e).ok_or(CmdError::NotFound(Noun::Object))?;
-                let mut place = PanelPlacement { face: p.face.unwrap_or(f.place.face), at: shifted(f.place.at, p.by), ..f.place.clone() };
-                super::has_face(doc, e, place.face)?;
-                if let Some(at) = along_its_rail(doc, &f.place, p.by).filter(|_| place.face == f.place.face) {
-                    place.at = at;
-                } else {
-                    place.rail = rail_after(doc, e, f.device, &place);
-                    if let Some(r) = place.rail.and_then(|r| doc.panel_items().get(&r)) {
-                        place.at = on_centre_line(r, place.at);
-                    }
-                }
+                super::has_face(doc, e, p.face.unwrap_or(f.place.face))?;
+                let place = landing(doc, e, &f, p.by, p.face);
                 let page = doc.representations().get(&f.rep).map(|r| r.page).ok_or(CmdError::NotFound(Noun::Object))?;
                 let face = place.face;
                 let mut ops: Vec<Op> = place_op(doc, &f, place).into_iter().collect();

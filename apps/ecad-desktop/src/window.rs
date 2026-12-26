@@ -8,6 +8,10 @@
 //! [`MIN_SIZE`], which no one can give the window, is never kept: the state from before it stays saved ([`LastWindow`]),
 //! and one found in the file at the start is taken out of it ([`without_unusable_window`]), as if none was saved.
 //!
+//! Of a maximised window eframe saves the place its normal window had, which may be on another screen, and opens it maximised there.
+//! So that place is kept on the screen the window is seen on ([`Screen`]). A screen that is gone is eframe's to handle: it puts the
+//! window on one that is there.
+//!
 //! The first launch opens at [`DEFAULT_SIZE`] and then grows to the largest size that fits its
 //! monitor ([`FirstFit`]), so the left panel, the main view and the open right panel all show on a
 //! 1920 × 1080 screen. The shell's collapse rule still applies to a smaller window.
@@ -19,6 +23,7 @@ use std::collections::HashMap;
 use craft_host::target::Backend;
 use craft_window::policy::{self, Decision, Frame, TitleBarPref};
 use eframe::egui;
+use serde::{Deserialize, Serialize};
 
 /// The id eframe stores the app's window state under.
 pub const APP_ID: &str = "ecad-desktop";
@@ -115,26 +120,75 @@ pub fn saved_window(app_ron: &str) -> bool {
     stored(app_ron).contains_key(WINDOW_KEY)
 }
 
+/// The window state as eframe writes it. One with anything else in it is not read, and so stays as it is.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Saved {
+    normal_geometry: Normal,
+    fullscreen: bool,
+    maximized: bool,
+}
+
+/// The window when it is neither maximised nor fullscreen.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Normal {
+    outer_position_pixels: Option<Xy>,
+    scale_factor: f32,
+    inner_size_points: Xy,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Xy {
+    x: f32,
+    y: f32,
+}
+
+/// The screen a maximised or fullscreen window fills.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Screen {
+    /// The window on it, in pixels of the desktop.
+    pixels: egui::Rect,
+    /// How many pixels a point has there, without the app's zoom.
+    scale: f32,
+    /// The app's zoom.
+    zoom: f32,
+}
+
+impl Screen {
+    /// The screen the window `info` tells of fills; `None` for one that is normal or minimised.
+    pub fn filled(info: &egui::ViewportInfo, scale: f32, zoom: f32) -> Option<Screen> {
+        let fills = info.maximized == Some(true) || info.fullscreen == Some(true);
+        let points = info.outer_rect.filter(|_| fills && info.minimized != Some(true))?;
+        let pixels = points * (scale * zoom);
+        (pixels.is_finite() && pixels.is_positive()).then_some(Screen { pixels, scale, zoom })
+    }
+
+    /// `state` with its normal window in the middle of this screen, when the window is not normal and that one is elsewhere.
+    fn holding(&self, state: &str) -> Option<String> {
+        let mut saved: Saved = ron::from_str(state).ok()?;
+        let normal = &mut saved.normal_geometry;
+        let size = |scale: f32| egui::vec2(normal.inner_size_points.x, normal.inner_size_points.y) * (scale * self.zoom);
+        let is_here = |at: Xy| self.pixels.contains(egui::pos2(at.x, at.y) + size(normal.scale_factor) / 2.0);
+        if !(saved.maximized || saved.fullscreen) || normal.outer_position_pixels.is_some_and(is_here) {
+            return None;
+        }
+        let at = (self.pixels.center() - size(self.scale) / 2.0).max(self.pixels.min).round();
+        normal.outer_position_pixels = Some(Xy { x: at.x, y: at.y });
+        normal.scale_factor = self.scale;
+        ron::to_string(&saved).ok()
+    }
+}
+
 /// Whether the window can be opened as the saved `state` says: its size when not maximized is not below [`MIN_SIZE`]. One
 /// eframe cannot read is left to eframe, which then restores nothing.
 fn usable(state: &str) -> bool {
     /// A window of the smallest size is not a whole number of points at every scale.
     const ROUNDING: f32 = 1.0;
-    let size = |axis: &str| {
-        let state: ron::Value = ron::from_str(state).ok()?;
-        match field(field(field(state, "normal_geometry")?, "inner_size_points")?, axis)? {
-            ron::Value::Number(n) => Some(n.into_f64()),
-            _ => None,
-        }
-    };
-    let holds = |axis: &str, least: f32| size(axis).is_none_or(|s| s >= f64::from(least - ROUNDING));
-    holds("x", MIN_SIZE[0]) && holds("y", MIN_SIZE[1])
-}
-
-/// The field `name` of a struct written as RON.
-fn field(of: ron::Value, name: &str) -> Option<ron::Value> {
-    let ron::Value::Map(fields) = of else { return None };
-    fields.into_iter().find(|(k, _)| matches!(k, ron::Value::String(k) if k == name)).map(|(_, v)| v)
+    let Ok(saved) = ron::from_str::<Saved>(state) else { return true };
+    let size = saved.normal_geometry.inner_size_points;
+    size.x >= MIN_SIZE[0] - ROUNDING && size.y >= MIN_SIZE[1] - ROUNDING
 }
 
 /// `app.ron` without a window state that must not be restored; `None` when there is none to take out.
@@ -156,26 +210,36 @@ pub fn restored_window() -> Option<String> {
     None
 }
 
-/// The last window state worth restoring, so that closing a minimised window does not lose its size and place.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct LastWindow(Option<String>);
+/// The last window state worth restoring, so that closing a minimised window does not lose its size and place, nor a maximised one its screen.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct LastWindow {
+    state: Option<String>,
+    screen: Option<Screen>,
+}
 
 impl LastWindow {
     /// `restored`: what this session opened with ([`restored_window`]).
     pub fn new(restored: Option<String>) -> Self {
-        Self(restored)
+        Self { state: restored, screen: None }
+    }
+
+    /// Call once a frame with the screen the window fills, if it does ([`Screen::filled`]).
+    pub fn seen(&mut self, screen: Option<Screen>) {
+        self.screen = screen.or(self.screen);
     }
 
     /// Call at each save with the state eframe is about to write; returns the one to write instead, if another.
     pub fn keep(&mut self, saving: Option<&str>) -> Option<String> {
         let state = saving?;
         if !usable(state) {
-            return self.0.clone();
+            return self.state.clone();
         }
-        if self.0.as_deref() != Some(state) {
-            self.0 = Some(state.to_string());
+        let moved = self.screen.and_then(|s| s.holding(state));
+        let keep = moved.as_deref().unwrap_or(state);
+        if self.state.as_deref() != Some(keep) {
+            self.state = Some(keep.to_string());
         }
-        None
+        moved
     }
 }
 
@@ -214,7 +278,7 @@ pub fn options(restoring: bool) -> eframe::NativeOptions {
 
 #[cfg(test)]
 mod tests {
-    use super::{DEFAULT_SIZE, FirstFit, LastWindow, MIN_SIZE, fit_to_monitor, options, saved_window, without_unusable_window};
+    use super::{DEFAULT_SIZE, FirstFit, LastWindow, MIN_SIZE, Saved, Screen, Xy, fit_to_monitor, options, saved_window, without_unusable_window};
     use eframe::egui::{Rect, ViewportCommand, ViewportInfo, pos2, vec2};
 
     /// Left panel, tool strip, main view's minimum and right panel at their defaults.
@@ -316,6 +380,45 @@ mod tests {
         let mut last = LastWindow::new(None);
         assert_eq!(last.keep(Some(&max)), None);
         assert_eq!(last.keep(Some(&state("None", "1.0", "(x:0.0,y:0.0)", false))), Some(max));
+    }
+
+    /// A maximised window as egui tells of it, over the screen's edges by its border. `rect` is in pixels.
+    fn maximised(min: [f32; 2], max: [f32; 2], scale: f32) -> Option<Screen> {
+        let outer_rect = Some(Rect::from_min_max(min.into(), max.into()) / scale);
+        Screen::filled(&ViewportInfo { maximized: Some(true), outer_rect, ..Default::default() }, scale, 1.0)
+    }
+
+    #[test]
+    fn a_maximised_window_comes_back_on_the_screen_it_was_on() {
+        // The laptop's screen at 150 %, and a second one to the left of it at 100 %.
+        let laptop = maximised([-11.0, -11.0], [1931.0, 1151.0], 1.5);
+        let second = maximised([-2568.0, -8.0], [8.0, 1408.0], 1.0);
+        let on_laptop = state("Some((x:100.0,y:60.0))", "1.5", "(x:1000.0,y:600.0)", true);
+        let mut last = LastWindow::new(None);
+        last.seen(laptop);
+        assert_eq!(last.keep(Some(&on_laptop)), None, "its normal window is on that screen already");
+        last.seen(second);
+        let kept = last.keep(Some(&on_laptop)).expect("the normal window goes to the screen the other is on");
+        let kept_state: Saved = ron::from_str(&kept).unwrap();
+        let normal = kept_state.normal_geometry;
+        assert!(kept_state.maximized);
+        assert_eq!((normal.scale_factor, normal.inner_size_points), (1.0, Xy { x: 1000.0, y: 600.0 }));
+        assert_eq!(normal.outer_position_pixels, Some(Xy { x: -1780.0, y: 400.0 }), "in its middle");
+        assert_eq!(last.keep(Some(&kept)), None, "it stays there");
+        // Minimised from there and closed: neither says anything of the screen.
+        last.seen(Screen::filled(&ViewportInfo { minimized: Some(true), maximized: Some(true), ..Default::default() }, 1.0, 1.0));
+        assert_eq!(last.keep(Some(&state("None", "1.0", "(x:0.0,y:0.0)", false))), Some(kept));
+        // A normal window is saved where it stands.
+        assert_eq!(last.keep(Some(&state("Some((x:100.0,y:60.0))", "1.5", "(x:1000.0,y:600.0)", false))), None);
+    }
+
+    #[test]
+    fn a_normal_window_larger_than_the_screen_starts_at_its_corner() {
+        let mut last = LastWindow::new(None);
+        last.seen(maximised([1920.0, 0.0], [2944.0, 768.0], 1.0));
+        let kept = last.keep(Some(&state("Some((x:0.0,y:0.0))", "1.0", "(x:1680.0,y:940.0)", true))).unwrap();
+        let kept: Saved = ron::from_str(&kept).unwrap();
+        assert_eq!(kept.normal_geometry.outer_position_pixels, Some(Xy { x: 1920.0, y: 0.0 }));
     }
 
     #[test]

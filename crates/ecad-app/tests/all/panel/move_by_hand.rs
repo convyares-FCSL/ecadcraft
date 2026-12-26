@@ -259,3 +259,42 @@ fn a_device_moved_by_hand_and_in_3d_is_asked_with_both_places() {
         assert!((p.x(0) - x).abs() < 1e-9, "{answer}: {}", p.x(0));
     }
 }
+
+/// The preview's box on the page, and the box -K01 then has: a hand drifts off the rail, and the device does not.
+#[test]
+fn the_preview_stands_where_the_device_lands() {
+    for from_3d in [false, true] {
+        let mut p = panel(from_3d);
+        select_k01(&mut p);
+        keys(&mut p, &["M"]);
+        click(&mut p, 0.0, 0.0);
+        let [x, y] = page_point(&mut p, 10.0, -5.0);
+        let shown = p.h.state().cad.session.preview(ecad_canvas::geom::Vec2::new(x, y));
+        let outline = shown.iter().find_map(|e| if let ecad_canvas::doc::EntityKind::LwPolyline(l) = &e.kind { Some(l) } else { None });
+        let shown = outline.expect("the box it moves to").clone();
+        assert_eq!(shown.vertices.len(), 4);
+        let before = page_point(&mut p, 0.0, 0.0);
+        click(&mut p, 10.0, -5.0);
+        let after = page_point(&mut p, 0.0, 0.0);
+        assert!((after[0] - before[0]).abs() > 1e-6 && (after[1] - before[1]).abs() < 1e-9, "it moved along its rail: {before:?} {after:?}");
+        let n = shown.vertices.len() as f64;
+        let middle = shown.vertices.iter().fold([0.0, 0.0], |m, v| [m[0] + v.p.x / n, m[1] + v.p.y / n]);
+        assert!(
+            (middle[0] - after[0]).abs() < 1e-6 && (middle[1] - after[1]).abs() < 1e-6,
+            "shown at {middle:?}, landed at {after:?}, from 3D: {from_3d}"
+        );
+    }
+}
+
+#[test]
+fn the_tip_of_a_device_names_it_and_shows_no_id() {
+    let mut p = panel(true);
+    p.h.state_mut().hover.delay = 0.0;
+    let at = on_k01(&mut p, -22.5, 15.0);
+    p.h.event(Event::PointerMoved(at));
+    p.h.run_steps(4);
+    let lines: Vec<String> = p.h.state().hover_lines().expect("a tip").iter().map(|l| l.text.clone()).collect();
+    assert_eq!(lines[0], "Device -K01");
+    let id = p.k[0].hex();
+    assert!(lines.iter().all(|l| !l.contains(&id)), "{lines:?}");
+}

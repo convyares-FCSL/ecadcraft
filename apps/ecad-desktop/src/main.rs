@@ -48,6 +48,10 @@ impl eframe::App for Desktop {
                 ctx.send_viewport_cmd(c);
             }
         }
+        self.5.seen(ctx.input(|i| {
+            let info = i.viewport();
+            window::Screen::filled(info, info.native_pixels_per_point.unwrap_or(1.0), ctx.zoom_factor())
+        }));
         self.0.cad.system_animations = self.3.read().reduced_motion.map(|reduced| !reduced);
         self.0.logic(ctx);
     }
