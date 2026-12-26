@@ -493,3 +493,59 @@ fn a_fill_is_refused_on_a_page_and_changes_nothing() {
     assert!(h.s.doc().unwrap().model.iter().all(|e| e.kind.fill().is_none()));
     consistent(&mut h).unwrap();
 }
+
+/// Mirror by direction swaps the two sides of a coil, its terminal and their wire where they stand: the wire stays on both
+/// connection points, a text still reads from the left, the points stay on the symbols' grid, and a second one puts it back.
+#[test]
+fn mirror_by_direction_keeps_the_wire_joined_and_the_text_readable() {
+    for direction in ["top_bottom", "left_right"] {
+        let mut h = H::new(8);
+        let page = h.first_page();
+        let coil: ecad_model::DeviceId = common::id(&h.run("place", json!({"symbol": "coil", "at": [100, 100]})).unwrap(), "device");
+        let ends = |h: &mut H| {
+            let doc = h.doc();
+            let mut at: Vec<(String, ecad_model::Pt)> = ecad_model::connectivity::derive::connection_point_positions(&doc, page)
+                .into_iter()
+                .filter_map(|(t, _, p)| {
+                    doc.connection_points_of(coil)
+                        .find(|(x, _)| *x == t)
+                        .map(|(_, x)| (x.label.as_ref().map(|l| l.to_string()).unwrap_or_default(), p))
+                })
+                .collect();
+            at.sort_by(|a, b| a.0.cmp(&b.0));
+            at
+        };
+        let a1 = ends(&mut h)[0].1;
+        h.run("place", json!({"symbol": "terminal_block", "at": [a1.x + 60.0, a1.y]})).unwrap();
+        let w: WireId = common::id(&h.run("wire", json!({"points": pts(&[(a1.x, a1.y), (a1.x + 60.0, a1.y)])})).unwrap(), "wire");
+        h.run("text", json!({"at": [100, 130], "height": 5, "text": "Pump"})).unwrap();
+        let drawn = |h: &mut H| h.pv(|p, pg| pg.entities_of(p, page));
+        let handles: Vec<String> = drawn(&mut h).iter().map(|e| e.handle.hex()).collect();
+        let (before, was, steps) = (h.doc(), ends(&mut h), h.head());
+
+        let mirror = json!({"handles": handles, "direction": direction, "erase": true});
+        h.run("mirror", mirror.clone()).unwrap();
+        assert_eq!(h.head(), steps + 1, "{direction}: one step");
+        h.check();
+        let now = ends(&mut h);
+        assert_ne!(now, was, "{direction}");
+        let (from, to) = h.route_ends(page, w);
+        assert!([from, to].iter().any(|p| p.x == now[0].1.x && p.y == now[0].1.y), "{direction}: the wire is on A1: {from:?} {to:?} {now:?}");
+        if direction == "top_bottom" {
+            assert_eq!((now[0].1.y > now[1].1.y, now[0].1.x), (was[0].1.y < was[1].1.y, was[0].1.x), "A1 and A2 changed places");
+        }
+        let off = |v: f64| (v / 5.0 - (v / 5.0).round()).abs();
+        assert!(now.iter().all(|(_, p)| off(p.x) < 1e-6 && off(p.y) < 1e-6), "{direction}: {now:?} on the symbols' grid, as before: {was:?}");
+        let texts = drawn(&mut h);
+        let text = texts.iter().find_map(|e| match &e.kind {
+            EntityKind::Text(t) if t.value == "Pump" => Some(t),
+            _ => None,
+        });
+        let text = text.expect("the text");
+        assert!(text.rotation.sin().abs() < 1e-9 && text.rotation.cos() > 0.0 && !text.backwards && !text.upside_down, "{direction}: {text:?}");
+
+        h.run("undo", json!({})).map(drop).unwrap_or_else(|_| h.cmdline("u"));
+        assert!(h.doc() == before, "{direction}: undo");
+        assert!(h.run("mirror", json!({"handles": handles, "direction": "sideways"})).is_err());
+    }
+}

@@ -18,7 +18,6 @@
 use crate::canvas::mouse::Deltas;
 use crate::common::{self, Opts, click, pointer_to};
 use ecad_app::shell::app::App;
-use ecad_canvas::doc::EntityKind;
 use ecad_canvas::ext::MarkShape;
 use ecad_canvas::geom::Vec2;
 use ecad_model::Document;
@@ -92,11 +91,8 @@ fn a_cable_is_made_by_two_clicks_from_the_ecad_tab() {
     let above = screen(&h, 32.0, 18.0);
     pointer_to(&mut h, above);
     let cursor = h.state().cad.canvas.cursor.unwrap();
-    let preview = h.state().cad.session.preview(cursor);
-    assert!(
-        preview.iter().any(|e| matches!(&e.kind, EntityKind::Text(t) if t.value.starts_with("-> 3 wires"))),
-        "the count shows before the second click"
-    );
+    let says = h.state().cad.session.says(cursor);
+    assert!(says.is_some_and(|w| w.text.starts_with("-> 3 wires") && !w.refused), "the count shows before the second click");
     assert_eq!(head(&mut h), before, "the preview writes nothing");
     type_enter(&mut h, "32,18");
     assert!(h.state().cad.session.running.is_none(), "an accepted slash ends the command");

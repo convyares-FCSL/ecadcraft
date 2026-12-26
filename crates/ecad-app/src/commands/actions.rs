@@ -310,6 +310,7 @@ pub enum App {
     NewPage,
     /// Rename the page (the Pages tab's rename).
     RenamePage,
+    DuplicatePage,
     /// Preview the page without leaving the one shown.
     PreviewPage,
     /// A new folder beside the page's row.
@@ -382,6 +383,8 @@ pub enum Params {
     /// Select the object's drawn handles (the selection, for a key), then start the command, which
     /// takes the selection first.
     Selected,
+    /// [`Params::Selected`], and tell the command this word at once, so it asks for nothing more.
+    SelectedWith(&'static str),
     /// Run the JSON form now with the object's id: one transaction.
     Id(IdOf),
     /// Run the JSON form now with the object's id, as [`Params::Id`] does; the slot's list beside it offers what the id
@@ -832,6 +835,19 @@ pub const ACTIONS: &[Action] = &[
         enabled: write,
     },
     Action {
+        id: "edit.mirror_y",
+        command: "mirror",
+        params: Params::SelectedWith("top_bottom"),
+        label: "Mirror top to bottom",
+        icon: Icon::Mirror,
+        group: None,
+        wheel: &[],
+        key: None,
+        search: &["flip", "upside down", "mirror y"],
+        searchable: true,
+        enabled: write,
+    },
+    Action {
         id: "edit.move",
         command: "move",
         params: Params::Selected,
@@ -1034,8 +1050,9 @@ pub const ACTIONS: &[Action] = &[
     slot("page.new", "newpage", Params::App(App::NewPage), "New page", Icon::NewPage, &[(K::EmptyPage, S::Left), (K::PageRow, S::Left)], write),
     slot("page.open", "openpage", Params::App(App::OpenPage), "Open", Icon::GoTo, &[(K::PageRow, S::Right)], ok),
     slot("page.rename", "renamepage", Params::App(App::RenamePage), "Rename", Icon::Edit, &[(K::PageRow, S::Top)], write),
+    slot("page.duplicate", "duplicatepage", Params::App(App::DuplicatePage), "Duplicate", Icon::Duplicate, &[(K::PageRow, S::BottomLeft)], write),
     slot("page.preview", "", Params::App(App::PreviewPage), "Preview", Icon::Eye, &[(K::PageRow, S::TopLeft)], ok),
-    slot("page.folder", "newfolder", Params::App(App::NewFolder), "New folder", Icon::Pages, &[(K::PageRow, S::BottomLeft)], write),
+    slot("page.folder", "newfolder", Params::App(App::NewFolder), "New folder", Icon::Pages, &[], write),
     // ---- The symbol builder.
     Action {
         id: "symbol.edit",

@@ -1,13 +1,14 @@
 //! What a click-based form draws while it waits: preview entities in the canvas colours, rings,
 //! lines and preview text. Previews are never entities of the drawing.
 
+use ecad_canvas::Says;
 use ecad_canvas::Session;
 use ecad_canvas::doc::color::Color as CColor;
 use ecad_canvas::doc::{Circle, Entity, EntityKind, Handle, Line, Text};
-use ecad_canvas::geom::Vec3;
+use ecad_canvas::geom::{Vec2, Vec3};
 use ecad_model::Pt;
 
-use super::pick::{Capture, pixel};
+use super::pick::{Capture, capture_at, pixel};
 
 /// Canvas colours (design tokens, ACI on the dark canvas).
 pub(crate) const CONNECTION_POINT_ACI: u8 = 4;
@@ -42,24 +43,16 @@ pub(crate) fn line_kind(a: Pt, b: Pt) -> EntityKind {
     EntityKind::Line(Line { a: v3(a), b: v3(b) })
 }
 
-/// The "will attach" preview of a capture: a bold ring around the terminal and its
-/// name beside it. The drafting font has no arrow, so the name reads `-> A1`.
+/// The "will attach" preview of a capture: a bold ring around the connection point. Its name is what the tool
+/// [`capture_says`].
 pub(crate) fn capture_preview(s: &Session, c: &Capture, aci: u8) -> Vec<Entity> {
     let Some(px) = pixel(s) else { return Vec::new() };
-    let mut out: Vec<Entity> = [RING_PX - 1.0, RING_PX, RING_PX + 1.0].into_iter().map(|d| preview_entity(s, ring_kind(c.at, d, px), aci)).collect();
-    let at = Pt::new(c.at.x + 10.0 * px + RING_PX * px / 2.0, c.at.y + 10.0 * px);
-    out.push(preview_text(s, at, px, format!("-> {}", c.name), aci));
-    out
+    [RING_PX - 1.0, RING_PX, RING_PX + 1.0].into_iter().map(|d| preview_entity(s, ring_kind(c.at, d, px), aci)).collect()
 }
 
-/// How far below the cursor the base line of what a tool says there is: the prompt and its value boxes stand above the
-/// pointer, and the tracking label (`Polar: 40 < 0°`) right under it.
-const CURSOR_WORDS_PX: f64 = 56.0;
-
-/// What the running tool says at the cursor: `value`, in red when a click there is refused.
-pub(crate) fn cursor_words(s: &Session, cursor: Pt, px: f64, value: String, refused: bool) -> Entity {
-    let at = Pt::new(cursor.x + 10.0 * px, cursor.y - CURSOR_WORDS_PX * px);
-    preview_text(s, at, px, value, if refused { REFUSE_ACI } else { ATTACHED_ACI })
+/// What a tool says of the connection point a click at `cursor` would take: `-> A1`.
+pub(crate) fn capture_says(s: &Session, cursor: Vec2) -> Option<Says> {
+    capture_at(s, cursor).map(|c| Says { text: format!("-> {}", c.name), refused: false })
 }
 
 /// A preview text line (`ecad.preview-text`: 12 px high) at `at`, in ACI colour `aci`.

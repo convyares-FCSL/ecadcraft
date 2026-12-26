@@ -59,6 +59,7 @@ impl DocumentOwner for Project {
             tags: &mut self.indexes.tag_high,
             ledger: &mut self.ledger,
             page,
+            before: Vec::new(),
             map: &view.map,
             last: &last,
             now: &now,

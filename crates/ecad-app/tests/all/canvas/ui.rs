@@ -8,10 +8,11 @@ use ecad_app::shell::app::App;
 use ecad_app::shell::state::{ShellState, Workspace};
 use ecad_canvas::doc::Handle;
 use ecad_model::{DeviceId, PageId, RepresentationId, Subject};
-use eframe::egui::vec2;
+use eframe::egui::{self, vec2};
 use egui_kittest::Harness;
 use serde_json::{Value, json};
 
+use crate::canvas::mouse::Deltas;
 use crate::common::{self, Opts};
 use crate::pages::project_panel::{click, new_app};
 
@@ -57,6 +58,94 @@ fn the_page_is_paper_without_the_canvas_grid_and_dark_is_one_command_away() {
     let stored = h.state().shell_state().to_stored();
     assert_eq!(ShellState::from_stored(Some(&stored)).0.sheet, Sheet::Dark, "kept with the shell state");
     assert_eq!(ShellState::from_stored(Some("{}")).0.sheet, Sheet::Paper, "paper by default");
+}
+
+/// Every circle and line of the last frame in the order it is painted: a circle's middle, a line's ends, and the colour.
+fn painted(h: &Harness<'static, App>) -> Vec<(Vec<egui::Pos2>, egui::Color32)> {
+    fn walk(s: &egui::Shape, out: &mut Vec<(Vec<egui::Pos2>, egui::Color32)>) {
+        match s {
+            egui::Shape::Vec(v) => v.iter().for_each(|s| walk(s, out)),
+            egui::Shape::Circle(c) => out.push((vec![c.center], c.fill)),
+            egui::Shape::LineSegment { points, stroke } => out.push((points.to_vec(), stroke.color)),
+            _ => {}
+        }
+    }
+    let mut out = Vec::new();
+    h.output().shapes.iter().for_each(|c| walk(&c.shape, &mut out));
+    out
+}
+
+/// The grid is painted before all that is drawn on the page, as dots and as lines: a wire's end on a grid point shows its
+/// green dot whole.
+#[test]
+fn the_grid_lies_under_the_drawing() {
+    let deltas = Deltas::default();
+    let (_tmp, mut h, _) = crate::wires::order::run_of_four(&deltas);
+    h.state_mut().cad.run("zoom", json!({"mode": "window", "p1": [110, 170], "p2": [130, 181]})).unwrap();
+    h.state_mut().shell.state.points = true;
+    h.run_steps(4);
+    let _ = crate::pages::project_panel::take(&h, &deltas, "grid-under.png");
+    let grid = ecad_widgets::color(ecad_model::palette::sheet::PAPER.grid);
+    let attached = common::sheet_colour(&mut h, ecad_model::palette::Meaning::WireEndAttached);
+    let end = crate::canvas::mouse::screen(&h, 120.0, 175.0);
+    for lines in [false, true] {
+        h.state_mut().shell.state.grid_lines = lines;
+        h.run_steps(2);
+        let shapes = painted(&h);
+        let is_grid = |(at, colour): &(Vec<egui::Pos2>, egui::Color32)| *colour == grid && at.len() == if lines { 2 } else { 1 };
+        let last = shapes.iter().rposition(is_grid).expect("the grid shows");
+        let dot = shapes.iter().position(|(at, colour)| *colour == attached && at.len() == 1 && at[0].distance(end) < 0.5);
+        assert!(dot.expect("the wire's end is marked") > last, "lines {lines}: the grid is under the green dot");
+    }
+}
+
+/// Every text of the last frame that `wanted` takes, and the smallest filled rectangle painted round it.
+fn boxed_words(h: &Harness<'static, App>, wanted: impl Fn(&str) -> bool) -> Vec<(String, egui::Rect)> {
+    let shapes = &h.output().shapes;
+    let round = |at: egui::Pos2| {
+        let filled = |c: &egui::epaint::ClippedShape| match &c.shape {
+            egui::Shape::Rect(r) if r.fill.a() > 200 && r.rect.contains(at) => Some(r.rect),
+            _ => None,
+        };
+        shapes.iter().filter_map(filled).min_by(|a, b| a.area().total_cmp(&b.area())).expect("the words have a ground")
+    };
+    let words = |c: &egui::epaint::ClippedShape| match &c.shape {
+        egui::Shape::Text(t) if wanted(t.galley.text()) => Some((t.galley.text().to_string(), round(t.pos + t.galley.size() / 2.0))),
+        _ => None,
+    };
+    shapes.iter().filter_map(words).collect()
+}
+
+/// What the Wire tool says of the connection point under the pointer stands clear of the typing box, of the snap's name and
+/// of the pointer, also where the pointer is at an edge of the drawing area.
+#[test]
+fn what_a_tool_says_beside_the_pointer_can_be_read() {
+    let deltas = Deltas::default();
+    let (_tmp, mut h, _) = crate::wires::order::run_of_four(&deltas);
+    h.state_mut().cad.run("zoom", json!({"mode": "window", "p1": [110, 170], "p2": [190, 215]})).unwrap();
+    h.state_mut().cad.session.start("wire").unwrap();
+    crate::canvas::mouse::type_enter(&mut h, "150,195");
+    let room = h.state().shell.page_rect.unwrap();
+    let edges = [(0.5, 0.5), (0.01, 0.6), (0.99, 0.6), (0.5, 0.94), (0.99, 0.94), (0.01, 0.94)];
+    for (i, (x, y)) in edges.into_iter().enumerate() {
+        let at = room.min + room.size() * vec2(x, y);
+        let xf = h.state().cad.canvas.xf.unwrap();
+        let (now, to) = (xf.to_world(at), ecad_canvas::geom::Vec2::new(120.0, 175.0));
+        let view = h.state().cad.session.state().unwrap().view();
+        let center = ecad_canvas::geom::Vec2::new(view.center.x + to.x - now.x, view.center.y + to.y - now.y);
+        h.state_mut().cad.session.state_mut().unwrap().set_view(ecad_canvas::View { center, ..view });
+        h.run_steps(2);
+        common::pointer_to(&mut h, at);
+        h.run_steps(3);
+        let _ = crate::pages::project_panel::take(&h, &deltas, &format!("tool-says-{i}.png"));
+        let mut boxes = boxed_words(&h, |t| t.starts_with("-> "));
+        assert_eq!(boxes.len(), 1, "{at:?}: the tool names the connection point: {boxes:?}");
+        boxes.extend(boxed_words(&h, |t| t == "@"));
+        assert_eq!(boxes.len(), 2, "{at:?}: the typing box shows");
+        let (says, typing) = (boxes[0].1, boxes[1].1);
+        assert!(!says.intersects(typing), "{at:?}: {boxes:?}");
+        assert!([says, typing].iter().all(|r| room.contains_rect(*r) && !r.contains(at)), "{at:?}: {boxes:?}");
+    }
 }
 
 /// The coil `-K01` and two contacts on page 1, a third contact on page 2; back on page 1.

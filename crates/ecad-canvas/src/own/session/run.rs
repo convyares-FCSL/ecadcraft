@@ -11,7 +11,7 @@ use serde_json::Value;
 
 use super::command::{CommandSpec, find_command, resolve_alias};
 use super::owner::{self, Gate, Start};
-use super::prompt::{Accept, Drag, Input, Interactive, Prompt, Step};
+use super::prompt::{Accept, Drag, Input, Interactive, Prompt, Says, Step};
 use super::state::Snapshot;
 use super::{EngineError, Result, Session};
 use crate::own::doc::{Drawing, Entity, EntityKind, Group, Handle, entity_bounds};
@@ -372,6 +372,11 @@ impl Session {
         let band = run.look(|m| m.preview(self, cursor)).unwrap_or_default();
         out.extend(self.unnamed(band));
         out
+    }
+
+    /// What the running command says of a click at the cursor.
+    pub fn says(&self, cursor: Vec2) -> Option<Says> {
+        self.running.as_ref()?.look(|m| m.says(self, cursor))?
     }
 
     /// Shapes that are only shown, in the look of a new one.

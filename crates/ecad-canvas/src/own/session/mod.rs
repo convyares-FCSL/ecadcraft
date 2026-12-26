@@ -32,7 +32,7 @@ pub use command::{
 pub use owner::{
     ClipboardCopy, Commit, DocumentOwner, Extensions, MAX_MARK_SIZE, MAX_MARKS, Mark, MarkShape, OwnerRef, Provenance, Source, Start, Verdict,
 };
-pub use prompt::{Accept, Drag, Input, Interactive, Prompt, Step};
+pub use prompt::{Accept, Drag, Input, Interactive, Prompt, Says, Step};
 pub use run::Running;
 pub use select::{Area, PendingWindow, SelectKind, SelectMode};
 pub use settings::Settings;

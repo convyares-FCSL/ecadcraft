@@ -273,6 +273,8 @@ fn base_specs() -> Vec<CommandSpec> {
             .interactive(crate::devices::interact::place)
             .noundo(),
         CommandSpec::new("newpage", "New Page", crate::commands::input::typed::<crate::pages::commands::pages::Newpage>).noundo(),
+        CommandSpec::new("duplicatepage", "Duplicate Page", crate::commands::input::typed::<crate::pages::commands::duplicate::Duplicatepage>)
+            .noundo(),
         CommandSpec::new("openpage", "Open Page", crate::commands::input::typed::<crate::pages::commands::pages::Openpage>).noundo(),
         CommandSpec::new("deleteenclosure", "Delete Enclosure", crate::commands::input::typed::<crate::pages::commands::pages::Deleteenclosure>)
             .noundo(),
@@ -425,6 +427,7 @@ pub fn typed_commands() -> Vec<input::Typed> {
         [
             crate::wires::commands::TYPED,
             crate::pages::commands::sheets::TYPED,
+            crate::pages::commands::duplicate::TYPED,
             crate::reports::commands::TYPED,
             crate::export::commands::TYPED,
             crate::styles::commands::TYPED,

@@ -47,6 +47,10 @@ was refused, why, and offers **Show it**; it stays until you dismiss it or go on
 its name ("Device Properties"). A prompt that only takes text, such as a new tag, shows nothing
 beside the cursor.
 
+Beside the pointer stand the prompt with its value boxes, above it, and under it what a click there would do
+(`-> 3 wires`, or in red why it is refused), the snap and the tracking path. None covers another; near an edge
+they move to where there is room.
+
 - Answer by clicking, or type a point (`40,10`, `@40,0`) or an option's first letter and press
   Enter. Typing goes to the running prompt.
 - Enter, Space or a right-click finishes the step; Esc cancels what is not done yet. While a tool
@@ -123,7 +127,7 @@ Keys act on the selection while the pointer is over the page and nothing prompts
 | --- | --- |
 | Del | Delete |
 | R | Rotate 90° |
-| X | Mirror |
+| X | Mirror in a line you give by two points; the ribbon's **Mirror Y** swaps top and bottom of the selection where it stands, in one click |
 | Ctrl+C, Ctrl+V | Copy, paste |
 | Ctrl+D | Duplicate |
 | F2 | Edit the selected device's tag: the command line asks for the new tag at once (with no device selected it says so) |
@@ -200,4 +204,3 @@ the **ECAD command** field, **Run**, and the reply under it, plus the read-only 
 - Tab does not cycle through connection points under the cursor. A typed point attaches only when
   it is exactly a connection point's point.
 - Markers are drawn only in the main drawing area.
-- Grid dots are painted over the drawing, so a dot can sit on a wire.

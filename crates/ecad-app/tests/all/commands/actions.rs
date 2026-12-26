@@ -48,6 +48,7 @@ const ECAD_COMMANDS: &[&str] = &[
     "checks",
     "newpage",
     "openpage",
+    "duplicatepage",
     "renamepage",
     "movepage",
     "ecadinspect",

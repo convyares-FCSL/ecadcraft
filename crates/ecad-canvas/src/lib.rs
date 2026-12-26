@@ -16,7 +16,8 @@ pub mod own;
 pub mod view;
 
 pub use own::session::{
-    Accept, CommandSpec, DocState, Drag, EngineError, Input, Interactive, Prompt, Result, Session, Settings, Step, View, command_specs, find_command,
+    Accept, CommandSpec, DocState, Drag, EngineError, Input, Interactive, Prompt, Result, Says, Session, Settings, Step, View, command_specs,
+    find_command,
 };
 pub use own::{doc, geom, grips, pick, pictures, render, session, snap, text};
 

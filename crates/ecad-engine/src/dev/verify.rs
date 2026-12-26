@@ -132,7 +132,7 @@ pub fn verify_page_pending(
         ecad_electrical::cables::layout::cables_drawn(doc, &lines, page, fan, tol, &crate::cables::draw::font_width, &crate::styles::draw::LOOK);
     let mut fan_shown: BTreeMap<String, usize> = BTreeMap::new();
     let mut fan_expected: BTreeMap<String, usize> = BTreeMap::new();
-    let mut tees_shown: Vec<(ecad_model::RouteId, Pt)> = Vec::new();
+    let mut dots_shown: Vec<(ecad_model::RouteId, EntityKind)> = Vec::new();
     let mut strokes_shown: Vec<(ecad_model::RouteId, Pt, Pt)> = Vec::new();
     let mut covers_shown: Vec<(ecad_model::RouteId, EntityKind)> = Vec::new();
     let draw = crate::styles::draw::DrawStyles::new(doc, colours);
@@ -327,14 +327,14 @@ pub fn verify_page_pending(
             *fan_shown.entry(computed_key(e)).or_default() += 1;
             continue;
         }
-        // A T's dot: a ring at a point where its route ends on another route; or its strokes, one across a corner, and what
-        // covers the end of its line.
+        // A T's dot, where its route ends on another route; or its strokes, one across a corner, and what covers the end of
+        // its line.
         if let Some(Mapped::Tee(r)) = map.get(e.handle) {
             match &e.kind {
-                EntityKind::Circle(c) => tees_shown.push((r, Pt::new(c.center.x, c.center.y))),
                 EntityKind::Line(l) => strokes_shown.push((r, Pt::new(l.a.x, l.a.y), Pt::new(l.b.x, l.b.y))),
+                EntityKind::LwPolyline(p) if p.closed => dots_shown.push((r, e.kind.clone())),
                 EntityKind::LwPolyline(_) => covers_shown.push((r, e.kind.clone())),
-                _ => problems.push(format!("a part of the T of {r} is no ring, stroke or cover")),
+                _ => problems.push(format!("a part of the T of {r} is no dot, stroke or cover")),
             }
             continue;
         }
@@ -380,7 +380,7 @@ pub fn verify_page_pending(
         let missing = expected.iter().filter(|(k, n)| shown.get(*k) != Some(n)).count();
         problems.push(format!("drawn items differ from the document's items ({missing} kinds of item differ)"));
     }
-    // T's: at each route end on another route, one dot of rings, or its strokes and the cover of its line's end.
+    // T's: at each route end on another route, one dot, or its strokes and the cover of its line's end.
     let strokes: Vec<ecad_electrical::wires::tee_marks::TeeStroke> = ecad_electrical::wires::tee_marks::strokes_on_page(doc, page)
         .into_iter()
         .filter(|s| ecad_electrical::wires::routes::route_item(doc, s.route).is_some_and(|(_, i, _)| !hidden.contains(&i)))
@@ -389,8 +389,8 @@ pub fn verify_page_pending(
         .into_iter()
         .filter(|(r, _, _)| ecad_electrical::wires::routes::route_item(doc, *r).is_some_and(|(_, i, _)| !hidden.contains(&i)))
         .partition(|(r, end, _)| strokes.iter().any(|s| (s.route, s.end) == (*r, *end)));
-    let rings = ecad_electrical::wires::TEE_DOT_RADII.len();
-    if tees_shown.len() != dots.len() * rings || !tees_shown.iter().all(|(r, at)| dots.iter().any(|(x, _, p)| x == r && near(*p, *at))) {
+    let dots: Vec<_> = dots.iter().map(|(r, _, at)| (*r, crate::project::dot_kind(*at, ecad_electrical::wires::TEE_DOT_RADIUS))).collect();
+    if dots_shown.len() != dots.len() || !dots_shown.iter().all(|d| dots.contains(d)) {
         problems.push("the T dots drawn differ from the T's of the document".into());
     }
     let as_worked_out = |(r, a, b): &(ecad_model::RouteId, Pt, Pt)| strokes.iter().any(|s| s.route == *r && near(s.from, *a) && near(s.to, *b));

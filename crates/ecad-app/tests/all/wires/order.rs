@@ -12,7 +12,7 @@ use crate::wires::rating::H;
 use crate::wires::volt_drop::{demo, run};
 
 /// The circuit breaker's line and the three coils' T's on it, the page shown close by.
-fn run_of_four(deltas: &Deltas) -> (tempfile::TempDir, H, Vec<ecad_model::RouteId>) {
+pub(crate) fn run_of_four(deltas: &Deltas) -> (tempfile::TempDir, H, Vec<ecad_model::RouteId>) {
     let (tmp, mut h) = demo(deltas.clone());
     run(&mut h, "newpage", json!({}));
     run(&mut h, "place", json!({"symbol": "mcb1", "at": [80, 240], "tag": "-Q91"}));

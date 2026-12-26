@@ -463,6 +463,54 @@ fn a_page_row_opens_its_wheel() {
     assert!(h.state().dialogs.name_box.is_some(), "Rename opens the name box");
 }
 
+/// The ribbon's Mirror Y swaps top and bottom of what is selected, in one click and one step.
+#[test]
+fn mirror_y_mirrors_the_selection_in_one_click() {
+    let deltas = crate::canvas::mouse::Deltas::default();
+    let F { mut h, k1, .. } = fixture_with(Some(deltas.clone()));
+    let page = doc(&mut h).page_order()[0];
+    let points = |h: &mut H| -> Vec<f64> {
+        let d = doc(h);
+        let at = ecad_model::connectivity::derive::connection_point_positions(&d, page);
+        d.connection_points_of(k1).filter_map(|(t, _)| at.iter().find(|(x, _, _)| *x == t).map(|(_, _, p)| p.y)).collect()
+    };
+    let (was, before) = (points(&mut h), doc(&mut h));
+    let _ = crate::pages::project_panel::take(&h, &deltas, "mirror-y-before.png");
+    h.state_mut().submit_command("selectall");
+    h.run_steps(2);
+    // The group is folded at this width.
+    h.get_by_label("Modify group").click();
+    h.run_steps(3);
+    h.get_by_label("Mirror Y").click();
+    h.run_steps(4);
+    assert!(running(&h).is_none(), "{:?}", running(&h));
+    let now = points(&mut h);
+    assert_eq!(was[0] < was[1], now[0] > now[1], "A1 and A2 changed places: {was:?} {now:?}");
+    let _ = crate::pages::project_panel::take(&h, &deltas, "mirror-y-after.png");
+    h.state_mut().submit_command("u");
+    h.run_steps(3);
+    assert!(doc(&mut h) == before, "one undo takes it back");
+}
+
+/// Duplicate copies the page of the row from its wheel, and the open page from the ribbon.
+#[test]
+fn a_page_is_duplicated_from_its_row_and_from_the_ribbon() {
+    let F { mut h, .. } = fixture();
+    let pages = |h: &mut H| crate::canvas::mouse::doc(h).pages().len();
+    let n = pages(&mut h);
+    h.get_by_label_contains("Page 1:").click_secondary();
+    h.run_steps(3);
+    wheel_slot(&h, "Duplicate").click();
+    h.run_steps(4);
+    assert_eq!(pages(&mut h), n + 1, "{:?}", h.state().cad.session.log.last());
+    let tab = h.get_all_by_label("Pages").min_by(|a, b| a.rect().top().total_cmp(&b.rect().top())).expect("the ribbon's tab");
+    tab.click();
+    h.run_steps(3);
+    h.get_by_label("Duplicate").click();
+    h.run_steps(4);
+    assert_eq!(pages(&mut h), n + 2, "{:?}", h.state().cad.session.log.last());
+}
+
 /// The wheel, the intent line, a ribbon group's tools and Ctrl+K at 1920 × 1080, for a person to look at (written
 /// only when `ECAD_TESTER_SHOTS` names a folder and a wgpu adapter exists; nothing is asserted
 /// about the pictures).

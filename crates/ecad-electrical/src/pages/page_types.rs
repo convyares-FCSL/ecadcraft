@@ -46,6 +46,26 @@ pub fn deletable(doc: &Document, page: PageId) -> bool {
     doc.pages().get(&page).is_some_and(|p| !matches!(p.kind, ecad_model::PageKind::PanelLayout { .. }))
 }
 
+/// Why a panel layout page is not duplicated.
+pub const LAYOUT_ONCE: &str =
+    "A panel layout page is not duplicated: its enclosure has one layout. Add a page of one of its rails instead (New page).";
+
+/// What is drawn on `page` that a copy of it leaves out, as a paste does.
+pub fn not_copied(doc: &Document, page: PageId) -> Vec<&'static str> {
+    let drawn = |what: &dyn Fn(ecad_model::Subject) -> bool| doc.representations_on(page).any(|(_, r)| what(r.subject));
+    let aid = |wanted: fn(&ecad_model::objects::aid::Aid) -> bool| {
+        drawn(&|s| matches!(s, ecad_model::Subject::Aid(a) if doc.aids().get(&a).is_some_and(wanted)))
+    };
+    [
+        (drawn(&|s| matches!(s, ecad_model::Subject::Cable(_))), "cables"),
+        (aid(|a| matches!(a, ecad_model::objects::aid::Aid::Continuation { .. })), "continuation arrows"),
+        (aid(|a| matches!(a, ecad_model::objects::aid::Aid::Box(_))), "location boxes"),
+    ]
+    .into_iter()
+    .filter_map(|(there, what)| there.then_some(what))
+    .collect()
+}
+
 /// Whether `t` is a start number: 1 to 6 ASCII digits.
 pub(crate) fn is_start(t: &str) -> bool {
     t.len() <= MAX_START_DIGITS && ecad_model::naming::words::is_digits(t)
