@@ -148,7 +148,7 @@ part type reads **Main part** and is no choice. An accessory may say what it is:
 | --- | --- | --- |
 | Takes (how many wires) | typed (two unless its symbol or the device says otherwise) | no |
 | Polarity (+ or - of a DC device) | read from its symbol (blank: it has none) | no |
-| Side (supply side or output) | typed, a power supply's or transformer's only | no |
+| Side (supply side or output) | typed, a power supply's, transformer's or protective device's only | no |
 
 ## Loose BOM item
 

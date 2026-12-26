@@ -1,4 +1,4 @@
-//! Wiring that can't work (docs/user/checks.md, "Wiring that can't work"), drawn wrong on a new page of the demo: each
+//! Wiring that can't work (docs/user/checks/wiring.md), drawn wrong on a new page of the demo: each
 //! fault has its row, says it in words a technician can act on and loses it when the wiring is put right; wiring that
 //! only looks like it stays quiet. The demo as drawn has none of these rows.
 

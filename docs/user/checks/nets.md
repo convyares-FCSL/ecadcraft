@@ -1,0 +1,458 @@
+# Checks: wires, nets and numbers
+
+What each check on lines, wires, nets and wire numbers means, in the order of the
+[list](../checks.md#wires-nets-and-numbers). How nets and potentials work is in [Wires](../wires.md). Every number in
+the examples is made up.
+
+A potential whose **Check** is cleared in **Wiring ▸ Potentials** is read as if it were not there: a row about two
+potentials goes when either is left out.
+
+## Net joins two potentials
+
+**What it means.** Two supplies, or a supply and its return, are one conductor: a short circuit when it is switched on.
+
+**The rule.** What a potential is comes from its **Kind** and **Supply** in the potentials table, never from its name;
+one with a supply and no kind counts as a line. What joins the two decides what is said:
+
+| Joined | By a jumper bar, a wire bridge or a terminal that joins its levels | By wires alone |
+| --- | --- | --- |
+| A line and a return or an earth (24V and 0V, L1 and PE) | This row | This row |
+| Two lines (L1 and L3, 24V and 230V) | This row | This row |
+| Two lines that may be one supply | [Potentials joined that may be one supply](#potentials-joined-that-may-be-one-supply) | The same |
+| A potential with no kind and no supply | The same warning | [Mixed potentials in one net](#mixed-potentials-in-one-net) |
+| Two returns, or a return and an earth | Mixed potentials in one net | The same |
+| One potential, or a potential and a net with none | None | None |
+
+On a terminal strip there is one row for each bar (bars that meet count as one), for each bridge and for each terminal
+that joins its own levels, at the terminal. A joint made by wires has one row, and **Go to** shows a wire of the
+potential that does not belong there.
+
+Arrows join too. A net whose arrows name a potential, and that has another one by an arrow or a wire, has this row,
+unless all of them are returns and earths.
+
+**Exceptions.** A bar straight across a fuse, a breaker or a contact is said once, as [Contact with both sides on one
+net](wiring.md#contact-with-both-sides-on-one-net).
+
+**What it leaves out.** A net whose wires name no potential: nothing says what it is. Two supplies joined inside a
+device ECAD does not know the inside of.
+
+**Fine.** A bar over terminals 1 to 3, all on L1. **Not fine.** The same bar with 3 on L3: `-X1: a jumper bar joins 1
+(L1) to 3 (L3): a short circuit`. A line from L1 to L3: `L1, L3 are joined by a wire: a short circuit`.
+
+**To put it right.** Shorten or remove the bar, or delete the line that joins the two. When both are one supply, give
+the wires one potential.
+
+**Settings.** **Kind**, **Supply** and **Check** of each potential, in **Wiring ▸ Potentials**. Nothing is refused: the
+bar is placed and the row says so.
+
+## Potentials joined that may be one supply
+
+**What it means.** Two potentials are joined, and the drawing gives a reason why that may be right. Look at it once.
+
+**The rule.** A bar, a bridge, a terminal's joined levels or a wire joins two lines, and one of these holds:
+
+- both are DC of one voltage in the potentials table: two supplies in parallel, or two parts of one;
+- both come from one line through fuses, breakers, contacts, terminals or plugs: the joint goes round the fuse;
+- each is behind a relay or a contactor of its own, as on the motor side of a reversing starter: a short circuit only if
+  both close together.
+
+On a terminal strip, a potential with no kind and no supply joined to any other has this row too: ECAD can't tell.
+
+**What it leaves out.** Whether two contactors lock each other out. Which of two supplies in parallel feeds what. Two DC
+lines of one voltage are [an error](#net-joins-two-potentials) until both have their supply typed, and also when an
+arrow's name is what joins them.
+
+**Fine.** 24V-1 and 24V-2, each `24 V DC` in the table, on two strips. **Not fine.** A bar joins them on -X1
+and nobody has looked at it: `-X1: a jumper bar joins 1 (24V-1) to 2 (24V-2): check that it is meant`.
+
+**To put it right.** Remove the bar when it is a mistake. When it is meant, use one potential for both, or ignore the
+row with the reason.
+
+**Settings.** **Kind** and **Supply** of each potential, in **Wiring ▸ Potentials**.
+
+## Two nets share a number
+
+**What it means.** Two wires that are not joined have one number, so a technician who finds it can be at the wrong one.
+
+**The rule.** Two or more nets have the same wire number. Each has a row.
+
+**Exceptions.** The shared number of a potential whose **Numbered** is off, such as `PE`: every net of it has that
+number on purpose.
+
+**What it leaves out.** Numbers that differ only on paper, such as `24V-1` and `24V-01`: they are two numbers. With a
+number for each wire instead of each net, the wires of one net.
+
+**Fine.** Two pages with 24V-07 on wires joined by arrows named alike: one net. **Not fine.** 24V-07 typed on the wire
+to -K01 and on the wire to -K02, which nothing joins: `24V-07`, once for each.
+
+**To put it right.** Clear one of the numbers and let ECAD give it a new one, or join the nets when they are meant to be
+one.
+
+**Settings.** **Numbered** and **Prefix** of each potential, in **Wiring ▸ Potentials** ([Wire
+numbers](../wires.md#wire-numbers)).
+
+## One net, two fixed numbers
+
+**What it means.** Everything on one net has one number, but two were typed.
+
+**The rule.** Two or more different numbers are fixed by hand on wires of one net. The row names them.
+
+**What it leaves out.** Numbers that ECAD gave: they give way to a fixed one.
+
+**Fine.** One wire of a net fixed as 101; the others follow. **Not fine.** Two nets, fixed as 101 and 205, are joined by
+a new line: `101, 205`.
+
+**To put it right.** Clear one of the two, or delete the line that joins the nets.
+
+**Settings.** None of its own.
+
+## Open end
+
+**What it means.** A line ends on nothing, so it connects nothing there.
+
+**The rule.** One end of a line is on a connection point or on another line, and the other end is free.
+
+**Exceptions.** A supply's line has no row: its other end is on a connection point whose wires carry a potential, and
+the free end is where the supply goes on. A terminal's sides count as one point for this.
+
+**What it leaves out.** A line free at both ends: that is a [loose wire](#loose-wire). Points with no line at all: they
+are listed as [Connection point not connected](#connection-point-not-connected).
+
+**Fine.** A line from -Q01:2 to -K01:1. **Not fine.** The same line stopped short of the contactor.
+
+**To put it right.** Drag the free end to the point it is for, draw on from it, or delete the line.
+
+**Settings.** None of its own. **Draw ▸ Check ▸ Show ▸ Open ends** rings them on the page.
+
+## Loose wire
+
+**What it means.** A line is connected at neither end. It is left over, or both ends missed.
+
+**The rule.** Both ends are free.
+
+**Exceptions.** A line that two or more others end on joins them, and stops where it was drawn to: it has no row.
+
+**What it leaves out.** Whether its ends are close to a point. Where an end lies on another line, [Looks
+connected](#looks-connected) says so as well.
+
+**Fine.** A line drawn across the page for 24V, with five lines hanging from it. **Not fine.** The same line with one,
+or none.
+
+**To put it right.** Connect its ends, or delete it.
+
+**Settings.** None of its own.
+
+## Line not connected at both ends: no wire yet
+
+**What it means.** A line is a wire only when both its ends are on something. Until then it is in no wire list, has no
+number and is not in the BOM.
+
+**The rule.** A line has a free end. It has one row, at its first free end, beside its **Open end** or **Loose wire**.
+
+**Exceptions.** The two under [Open end](#open-end) and [Loose wire](#loose-wire): a supply's line, and a line that
+others hang from.
+
+**What it leaves out.** Nothing else about the line. The potential chosen for it is kept, and the wire takes it when it
+forms.
+
+**Fine.** Both ends on connection points. **Not fine.** One end in the air.
+
+**To put it right.** Connect the free end.
+
+**Settings.** None of its own.
+
+## Looks connected
+
+**What it means.** Two lines meet on the page but are not joined. On paper it reads as a connection; in the lists it is
+none.
+
+**The rule.** The free end of a line lies on another line, or on the free end of another. Two ends that meet have one
+row.
+
+**What it leaves out.** Two lines that cross with no end there: a crossing is no joint. An end that lies near a line but
+not on it. A line that ends beside a connection point.
+
+**Fine.** A T: the line ends on the other one and has a dot or an angle there. **Not fine.** A line placed so that its
+end just lies on another.
+
+**To put it right.** **Join** in the row joins the two there. Move one of them away when they are not meant to meet.
+
+**Settings.** None of its own.
+
+## End drawn away from its connection point
+
+**What it means.** The wire is still connected, but its line no longer ends at the point. The page shows something else
+than the lists.
+
+**The rule.** An end of a line belongs to a connection point, and is not drawn where that point is on the page.
+
+**What it leaves out.** Lines whose point is not on the same page.
+
+**Fine.** A symbol is moved and its lines follow. **Not fine.** The line stops 5 mm from the symbol it belongs to.
+
+**To put it right.** Drag the end back to its point.
+
+**Settings.** None of its own.
+
+## Net with a single connection point
+
+**What it means.** A net has a wire but reaches one point only, so the wire goes nowhere.
+
+**The rule.** The net has a wire, one connection point, and no arrow.
+
+**What it leaves out.** A net with an arrow: [Continuation without partner](#continuation-without-partner) speaks of
+that. A line with a free end is no wire yet, and has rows of its own.
+
+**Fine.** A wire from -K01:A2 to -X1:4. **Not fine.** A wire that leaves -K01:A2 and comes back to it: `-K01:A2`.
+
+**To put it right.** Take the wire to the second point it was meant for, or delete it.
+
+**Settings.** None of its own.
+
+## Connection point not connected
+
+**What it means.** A device has a point with nothing on it. It may be spare; it may be forgotten.
+
+**The rule.** No wire and no line is on the point. A terminal's sides are one point, listed once.
+
+**Exceptions.** No row for:
+
+- a point marked **not used** ([Wires](../wires.md#draw-a-wire));
+- a point its symbol joins inside to one that is wired;
+- the points a symbol may leave open, such as a spare pin of a connector, a spare output of a fuse bank, or the supply
+  points of a PLC slot.
+
+**What it leaves out.** Whether the point must be wired. An arrow with no line on it.
+
+**Fine.** The spare contact 23–24 of -K01, marked not used. **Not fine.** Its coil with nothing on A2: `-K01:A2`.
+
+**To put it right.** Wire it, or mark it not used.
+
+**Settings.** None of its own.
+
+## Connection point has more wires than it accepts
+
+**What it means.** A terminal clamps a set number of wires. One more is a loose wire waiting to happen, or needs a twin
+ferrule nobody ordered.
+
+**The rule.** The wires that end on the point are counted, on every page, and compared with the number it takes. That is
+2 unless its symbol or [the point itself](../properties.md) says another number, 1 to 64. The row names each wire by its
+number, when it has one, and the point at its other end.
+
+**What it leaves out.** Jumper bars, a device's own links and a line that ends on nothing are no wires here. The sizes
+of the wires. A point on a plain [T](../wires.md#draw-a-wire) counts only the wires that ECAD ends on it: the order a
+net is wired in follows its lines, and goes round a point that is full where the lines leave another way.
+
+**Fine.** Four coils hung from one 24V line. They are wired -K01 to -K02 to -K03 to -K04, so the middle two have 2 wires
+each and the outer two have 1. **Not fine.** Three lines drawn from -K03:A1 straight to -K01:A1, -K02:A1 and -K04:A1.
+Each line is a wire, so the point has 3 and takes 2: `-K03:A1 takes 2 conductors; 3 are connected: 24V → -K01:A1, 24V →
+-K02:A1, 24V → -K04:A1`.
+
+**To put it right.** Draw one of the lines from another point of the net, or let it end on another line (a T) instead of
+on the point. Where the point really takes more, select it and set how many it takes.
+
+**Settings.** **Takes**, for each point, in **Properties ▸ Symbol ▸ Connection points**.
+
+## Continuation without partner
+
+**What it means.** An arrow says that the wire goes on somewhere else, and nowhere else has its name.
+
+**The rule.** No other arrow in the project has the arrow's name, or it has none.
+
+**What it leaves out.** Whether the partner is wired. Arrows whose names are alike but not the same, such as `24V` and
+`24V1`.
+
+**Fine.** `24V` on page 2 and `24V` on page 5. **Not fine.** `24V` on page 2 alone: `24V`.
+
+**To put it right.** Place the other arrow, or correct the name. An arrow to a drawing that is not in this project is
+right as it is: ignore the row.
+
+**Settings.** None of its own.
+
+## Arrow with wires on both its tail and its tip
+
+**What it means.** An arrow is the end of a wire. With a wire on each side it reads as a wire that passes through it.
+
+**The rule.** A line is on the tail of an arrow and another on its tip.
+
+**What it leaves out.** Two lines on one of the two places.
+
+**Fine.** One line on the tail. **Not fine.** One on each: `24V has a wire on its tail and another on its tip`.
+
+**To put it right.** Move one of the lines to the place the other is on, or place a second arrow.
+
+**Settings.** None of its own.
+
+## Mixed potentials in one net
+
+**What it means.** One net carries two potentials in a way that is often meant, or that ECAD can't judge.
+
+**The rule.** The net has two or more potentials, and they are:
+
+- returns only, or returns and an earth: two supplies' 0V joined, or 0V earthed;
+- joined by wires, with one among them that has no kind and no supply in the potentials table.
+
+**What it leaves out.** A line joined to anything else: that is [an error](#net-joins-two-potentials) or [a
+warning](#potentials-joined-that-may-be-one-supply).
+
+**Example.** 0V is earthed at -X1, where its wire meets PE: `0V, PE`. It is right as it is. A net on `24V` and on
+`SPARE`, which has no kind, has the same row: give `SPARE` its kind and it is judged.
+
+**To put it right.** Give each potential its **Kind**. When the joint is meant, ignore the row with the reason.
+
+**Settings.** **Kind** of each potential, in **Wiring ▸ Potentials**.
+
+## Unnumbered nets
+
+**What it means.** Wires have no number, so their ferrules are blank and the wire list can't name them.
+
+**The rule.** The nets that have a wire and no number are counted. One row says how many.
+
+**Exceptions.** While **Provisional tags until Finalise** is on, the row is [Wire numbers
+provisional](#wire-numbers-provisional) instead.
+
+**What it leaves out.** Which nets they are. Lines that are no wire yet.
+
+**Fine.** Every net numbered. **Not fine.** `12 nets have no number`.
+
+**To put it right.** **Number them** in the row.
+
+**Settings.** How numbers are made, in **Settings** ([Wire numbers](../wires.md#wire-numbers)).
+
+## Continuation name not a potential
+
+**What it means.** An arrow's name is not in the potentials table, so the net it joins has no potential by it: no
+prefix, no colour and no supply.
+
+**The rule.** The arrow's name is neither a potential nor the number of its own net.
+
+**What it leaves out.** Whether the name is a likely misspelling.
+
+**Fine.** `24V`, which is in the table, or `L1-04` on the net with that number. **Not fine.** `24VDC` when the table has
+`24V`: `24VDC`.
+
+**To put it right.** Correct the name, or add the potential to the table.
+
+**Settings.** The table itself, in **Wiring ▸ Potentials**.
+
+## Wire numbers provisional
+
+**What it means.** The wires get their numbers when the project is finalised, and it is not yet.
+
+**The rule.** **Provisional tags until Finalise** is on, and nets have a wire and no number. One row says how many.
+
+**What it leaves out.** Provisional device tags: they have a check of their own.
+
+**Fine.** Finalised, every net numbered. **Not fine.** On an issue: `12 wire numbers provisional`.
+
+**To put it right.** **Finalise** in the row opens **Finalise numbering**.
+
+**Settings.** **Provisional tags until Finalise**, in **Settings ▸ Tags and numbering**.
+
+## Colour code not defined (drawn in ink); define it in Standards
+
+**What it means.** A wire's colour can't be drawn, so its line is black on the page. Labels and lists still give the
+colour as it is.
+
+**The rule.** The colour a wire's line is drawn in, its own or its wire type's, has more than two colours.
+
+**What it leaves out.** Wire types whose lines are drawn in ink on purpose. Core colours of a cable that is not drawn in
+them.
+
+**Fine.** `GNYE`, two colours. **Not fine.** Three, such as `BU/WH/RD`.
+
+**To put it right.** Give the wire or its type one colour or two, or draw the type's lines in ink.
+
+**Settings.** **Line colour** of a wire type, in **Settings ▸ Standards**.
+
+## Two-colour wires drawn in one colour (too many dashes on the page)
+
+**What it means.** A two-colour wire is drawn in its first colour with dashes of the second. One page has more than ECAD
+draws, and the rest of its wires show the first colour only.
+
+**The rule.** The dashes of all two-colour lines on a page are added up, 2 mm on and 2 mm off, in the order of the
+lines. A line that would take the page past 20 000, or that has more than 4 000 itself, is left without. A page has one
+row, with the number of wires.
+
+**What it leaves out.** The colours in labels and lists: they stay whole.
+
+**Fine.** 100 lines of 200 mm on a page: each has a dash for every 4 mm, 50, and 100 × 50 = 5 000. **Not fine.** 500
+such lines: 25 000.
+
+**To put it right.** Spread the page's circuits over two pages, or draw the wire type in one colour.
+
+**Settings.** **Line colour** of a wire type, in **Settings ▸ Standards**.
+
+## Wire type not found; drawn without one
+
+**What it means.** A wire is set to a wire type that is no longer there, so it has no size, colour or part from it.
+
+**The rule.** The wire type set on the wire itself is in neither the project nor its libraries.
+
+**What it leaves out.** Wires that take the type of their potential or the project's default.
+
+**Fine.** `H07V-K 1.5 mm² BK`, in the list of types. **Not fine.** The type is no longer in the list and 3 wires are
+still set to it: a row for each.
+
+**To put it right.** Pick another type for the wire, or put the type back.
+
+**Settings.** None of its own. The types are in **Settings ▸ Standards**.
+
+## Two wire types are the default for one potential
+
+**What it means.** Two wire types both say that they are for one potential. A new wire takes one of them, and it may not
+be the one you meant.
+
+**The rule.** Two or more wire types have the same **Potential**. The first by its ID is used. One row names the
+potential and the types.
+
+**What it leaves out.** Wires with a type of their own.
+
+**Fine.** One type for 24V and another for 0V. **Not fine.** Two for 24V: `Two wire types are the default for 24V (Blue
+1.0, Blue 1.5); the first is used`.
+
+**To put it right.** The row opens the wire types. Clear the potential on all but one.
+
+**Settings.** **Potential** of a wire type, in **Settings ▸ Standards**.
+
+## Wire smaller than the minimum size of its potential
+
+**What it means.** You or your company set the smallest wire a potential takes, and a wire has a smaller size typed on
+it. A minimum is often set for strength or by a customer's specification, so a thinner wire can be refused even where it
+carries the current.
+
+**The rule.** The size typed on a panel wire, or among its **Custom** values, is compared with the **Minimum size** of
+its potential. A wire with no potential of its own, such as the one between a contact and a coil, goes by the potential
+that feeds it, traced back through terminals, plugs, contacts, fuses and breakers. Where it can be fed from more than
+one, the largest minimum counts.
+
+**What it leaves out.** Cable cores and busbar runs. Wires with no size, and sizes in AWG. A potential with no minimum.
+A wire that takes its size from its wire type never has this row: its size is raised to the minimum instead.
+
+**Fine.** 24V has a minimum of 0.75 mm² and the wire is 0.75 mm² or 1 mm². **Not fine.** The wire is typed 0.5 mm²:
+`24V-01 is 0.5 mm²; 24V takes 0.75 mm² or more`. The wire past a relay contact fed from 24V, typed 0.5 mm², has the same
+row.
+
+**To put it right.** **Use the larger size** sets the minimum on the wire. Or clear its size, and it takes its wire
+type's, no smaller than the minimum. Ignore the row when the smaller wire is meant.
+
+**Settings.** **Minimum size** in **Wiring ▸ Potentials**, and **Minimum wire sizes** in the project's defaults or the
+company's standard ([Wires](../wires.md#the-smallest-size-of-a-potentials-wires)). Blank is no minimum.
+
+## Wire length not set (set an allowance in Standards)
+
+**What it means.** The BOM lists a wire by the metre, and wires with no length typed are not in its metres: too little
+is ordered.
+
+**The rule.** A wire type has a manufacturer part number, the BOM lists it, and its allowance (the metres taken for a
+wire with no length) is not set. One row for each type.
+
+**What it leaves out.** Whether any wire of the type has no length: the row comes for the type. Types the BOM leaves
+out, and types with no manufacturer part number.
+
+**Fine.** The type's allowance is 1.5 m, and ten wires of it with no length: 10 × 1.5 = 15 m in the BOM. **Not fine.**
+No allowance: `Wire length not set for Blue 1.0 (set an allowance in Standards)`, and 0 m.
+
+**To put it right.** The row opens the wire types. Set the allowance, or leave the type out of the BOM.
+
+**Settings.** **Allowance (m per wire)** of a wire type, and whether the BOM lists it, in **Settings ▸ Standards**.

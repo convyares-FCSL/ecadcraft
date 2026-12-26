@@ -20,6 +20,7 @@ use std::sync::Arc;
 
 use ecad_model::{DeviceId, Document, NetKey, WireId};
 
+use super::at_once::{self, AtOnce, Fed};
 use super::budget::{self, CurrentFrom, Drawn, Options};
 use super::load_tree::{self, LoadTree, SourceKey, SourceType};
 use super::supply::{self, Given};
@@ -109,6 +110,8 @@ pub struct NetLoads {
     past: BTreeMap<NetKey, Past>,
     /// Of each net of several wires, what each wire of it carries. A wire that is not there may carry all the net does.
     wires: BTreeMap<NetKey, BTreeMap<WireId, Past>>,
+    /// The sources that feed each wire where the ways of several meet ([`super::at_once`]).
+    at_once: AtOnce,
     /// The most each wire beside another can carry, when that is more than its own loads.
     beside: BTreeMap<WireId, Beside>,
     /// Of each panel wire that runs from one device to another with the other lines of its supply, those wires, itself among
@@ -498,7 +501,8 @@ impl NetLoads {
             }
         }
         let drawn = drawn_by_each(doc, tree, &b);
-        let mut out = NetLoads { past, wires, beside: BTreeMap::new(), together: BTreeMap::new(), partial_sources, drawn };
+        let at_once = at_once::of(doc, tree, &mut directions);
+        let mut out = NetLoads { past, wires, at_once, beside: BTreeMap::new(), together: BTreeMap::new(), partial_sources, drawn };
         out.together = out.run_together(doc);
         for (key, (_, walk)) in &tree.sources {
             for (on, reached) in flows.read(key).map(|(ways, _)| directions.beside(ways, walk)).unwrap_or_default() {
@@ -611,6 +615,11 @@ impl NetLoads {
         out
     }
 
+    /// The sources that feed wire `w` something past it, when it is on a net that several come to.
+    pub(super) fn at_once(&self, w: WireId) -> Option<&[Fed]> {
+        self.at_once.get(&w).map(|fed| &**fed)
+    }
+
     /// The current through wire `w`, also when it is none; nothing for a wire no source reaches.
     pub fn wire(&self, doc: &Document, w: WireId) -> Option<Load> {
         let n = doc.connectivity().net_of_conductor(w)?;
@@ -636,7 +645,7 @@ impl NetLoads {
     /// The nets of which `self` and `other` say something different.
     pub fn changed(&self, doc: &Document, other: &NetLoads) -> Vec<NetKey> {
         let nets: BTreeSet<NetKey> = self.past.keys().chain(other.past.keys()).copied().collect();
-        let on = |w: &WireId| self.beside.get(w) != other.beside.get(w);
+        let on = |w: &WireId| self.beside.get(w) != other.beside.get(w) || self.at_once.get(w) != other.at_once.get(w);
         let beside = |n: &NetKey| doc.connectivity().net(*n).is_some_and(|net| net.wires.iter().any(on));
         let mut out: BTreeSet<NetKey> =
             nets.into_iter().filter(|n| self.past.get(n) != other.past.get(n) || self.wires.get(n) != other.wires.get(n) || beside(n)).collect();

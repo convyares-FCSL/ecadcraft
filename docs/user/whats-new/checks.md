@@ -7,3 +7,4 @@
 - A release says how many rows are ignored and which checks are off.
 - Checks shows its Show menu once, and page references fit on one line.
 - **A stored value ECAD cannot use is a row** that names it and says what is used instead, where it was replaced without a word before.
+- A motor's rated voltage, frequency and phases are held against the lines that feed it through its contactor, overload relay, terminals and cable, no longer only against a potential at its own terminals. A motor on a drive or a soft starter is not compared.

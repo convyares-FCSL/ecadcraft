@@ -25,7 +25,8 @@ devices. Text that does not read as a rating is a note, not a rating: the row qu
 
 **What it means.** The motor's plate does not fit what feeds it. At the wrong voltage or frequency it runs hot, slow or not at all.
 
-**The rule.** The motor is compared with the supply typed for the potential at its own terminals. A row comes when:
+**The rule.** The motor is compared with the supply typed for the potentials that feed it: those at its own terminals, else the
+nearest ones back through terminals, plugs, cables, contactors and other contacts, overload relays, breakers and fuses. A row comes when:
 
 - its rated voltage is further from the supply's than the tolerance, in percent of the supply's voltage. A three-phase motor goes by
   the voltage between lines; a single-phase one by the voltage to the neutral, or between lines when it is connected to two;
@@ -33,12 +34,21 @@ devices. Text that does not read as a rating is a note, not a rating: the row qu
 - it is a three-phase motor on a single-phase supply, or any motor on a DC one;
 - the supply does not say the voltage it needs, such as the one to the neutral.
 
-**What it leaves out.** A motor with no potential named at its terminals, as is usual past a contactor: it has no row, right or
-wrong. Nor has one on two different supplies, or on a potential left out of the checks. A blank voltage or frequency is not
-compared. Only motors are checked.
+**What it leaves out.**
+
+- *A motor on a drive, a soft starter or an inverter.* What comes out of it is not the supply before it, so the way back ends there
+  and nothing is compared, also when a bypass contactor leads round it to the lines. Any device that ECAD does not know the
+  inside of counts as one when it is on the way, on a net that has no potential. Where such a device only takes its
+  supply, set the point's **Side** to the supply side in **Properties ▸ Symbol ▸ Connection points**, and it no longer does.
+- *The star of a star-delta starter.* The motor is compared with the lines before the contactors, at the voltage between them,
+  never with what a winding sees while it starts in star.
+- *What a transformer or a power supply gives,* unless the wires after it name a potential with a supply of its own.
+- A motor that nothing named feeds, or that two different supplies can feed, such as the mains and a generator of another voltage. A
+  potential left out of the checks. A blank voltage or frequency. Devices other than motors.
 
 **Fine.** 415 V on a 400 V supply: 15 V off, and 5 % of 400 V is 20 V. **Not fine.** 230 V on it: `-M1 is rated 230 V; its supply
-gives 400 V line-to-line, L1 (400/230 V 3~ 50 Hz)`.
+gives 400 V line-to-line, L1 (400/230 V 3~ 50 Hz)`. It says the same with a breaker, a contactor, an overload relay and a cable between
+the lines and the motor.
 
 **To put it right.** Correct the motor's rating or its connection (star or delta), or the supply in **Wiring ▸ Potentials**.
 
@@ -70,6 +80,9 @@ wires are not judged.
 
 **Exceptions.**
 
+- *An auxiliary contact.* Only what is on a breaker's or fuse's own poles is behind it. A wire on its auxiliary contact (`13`–`14`,
+  `21`–`22`, `95`–`96`) is sized for the device that feeds the contact, however large the breaker the contact is part of. Which points
+  are the poles' is each point's **Side** in **Properties ▸ Symbol ▸ Connection points**, set when the symbol is placed, not its number.
 - *A DC power supply that feeds breakers only.* It limits its own current, so a wire from it may be sized for the breakers it
   feeds: their In added up, never more than the output current. All of these must hold, else the output current counts:
   - all that the wire feeds, through terminals and branches, is breakers, fuses, fuse banks or electronic circuit protectors, each with its rating typed. A
@@ -80,6 +93,8 @@ wires are not judged.
 
   Its length plays no part. A note says so for each supply:
   [Wires sized for the breakers they feed](#wires-sized-for-the-breakers-they-feed-not-for-the-power-supply).
+- *Several devices at once.* Where two or more breakers, fuses or supplies feed the wire together, their In added up counts:
+  [Fed by two protective devices](#fed-by-two-protective-devices).
 - *Wires in parallel.* Wires between the same two places share the current: by their size and length when those are known
   for every one, else equally, and the row then says so. The same two places are the same two points, the clamps of one
   terminal, or the + outputs of one supply. Terminals joined by a jumper bar are different places.
@@ -91,7 +106,8 @@ wires are.
 
 **Fine.** A 40 A supply feeds a terminal, and from there two 6 A breakers in the same enclosure. The wire to the terminal
 counts 6 + 6 = 12 A: 1.5 mm² that carries 15 A passes. Each wire to a breaker counts 6 A. An electronic circuit protector
-in place of the breakers, with channels set to 4 A and 6 A, counts 4 + 6 = 10 A.
+in place of the breakers, with channels set to 4 A and 6 A, counts 4 + 6 = 10 A. The 16 A breaker -Q01 has a contact
+13/14 fed by the 2 A breaker -Q02: the wire from 14 to a lamp counts 2 A.
 
 **Not fine.** A transformer of 240 VA at 24 V gives 240 / 24 = 10 A. A wire from it that carries 8 A is an error, though only a
 2 A breaker follows: `24V-01 carries 8 A; -T01 is 10 A`. With the incoming supply protected at 32 A, a 24 A wire from it to
@@ -128,7 +144,8 @@ location box and the **Ambient** of a cable.
 **What it means.** The wire's or cable's load is more than the breaker or fuse ahead of it may carry. It trips or blows in normal
 running.
 
-**The rule.** The load is more than the device's In. The load is the one typed on the wire or cable, else the current from
+**The rule.** The load is more than the device's In, or more than the In of several that
+[feed it at once](#fed-by-two-protective-devices) added up. The load is the one typed on the wire or cable, else the current from
 [Power](../circuits.md#current-from-power). When only some of the loads have a known current and those are over already, the row says
 at least.
 
@@ -258,19 +275,34 @@ supply. Ignore the row, or turn the check off, once you have looked.
 
 ## Fed by two protective devices
 
-**What it means.** Current can come to the wire from two breakers or fuses. Opening one does not make it dead.
+**What it means.** Current can come to the wire from two or more breakers, fuses or supplies. Opening one does not make it
+dead, and what follows can carry what all of them let through together.
 
-**The rule.** From the wire back towards the supply, two devices are found equally near. The larger In is used to check it, and the
-row names both.
+**The rule.** Every breaker, fuse, power supply and transformer is followed from its load side. Where the ways of several meet, the
+wires and cables that lead on from there are sized for their In added up, and the row names them. How many terminals each passes on the
+way makes no difference. The wire from one of them up to the place they meet is sized for that one alone.
 
-**What it leaves out.** The two together: a wire fed from both ends can carry more than the larger of them, and that is not
-worked out.
+**Exceptions.**
 
-**Fine.** A wire past one breaker. **Not fine.** A terminal fed from -Q01, 6 A, and -Q02, 10 A: `24V-05 is fed by -Q02 and -Q01; 10 A
-(-Q02) used`.
+- *One behind the other.* A breaker with a contact round it adds nothing: all of it comes from the device above, which counts.
+- *Devices on different potentials.* Breakers whose line sides are on `L1` and on `L2`, or on the mains and on a generator, can't
+  both be closed on to one wire. Those on one potential are added up, and the largest of these sums counts. One whose line
+  side has no named potential is added to each.
+- *A cable.* Each core is taken by itself and the largest counts: cores on different breakers are not added up, and the row says
+  which was used.
+- *A wire between them with nothing connected to it but them* has no way on, so the larger In counts and the row names both.
+- *Protected by*, typed on the wire or cable, counts alone.
 
-**To put it right.** Remove the second feed when it is a mistake. When it is meant, name the device that counts in **Protected
-by**.
+**What it leaves out.** Which contacts are ever closed together. Two ways that can't both be closed, as with two contactors
+that lock each other out, are not worked out: on one potential they count as if both were closed. The poles of one breaker wired in
+parallel count its In once. A device with no readable rating is named and adds nothing; it has a row of its own.
+
+**Fine.** A wire past one breaker. A wire of 24 A past -Q92, 10 A, and -Q93, 6 A, in parallel carries more than 10 + 6 = 16 A: the note stays, with no
+error beside it. **Not fine.** One of 10 A there, enough for either breaker by itself: `L1-04 carries 10 A; -Q92, -Q93
+feed it at once, 16 A together`, beside the note `L1-04 is fed by -Q92, -Q93 at once; sized for 16 A, all of them together`.
+
+**To put it right.** Remove the second feed when it is a mistake. When it is meant, size what follows for the sum. When only one can
+ever be closed, name the device that counts in **Protected by**.
 
 **Settings.** None of its own.
 

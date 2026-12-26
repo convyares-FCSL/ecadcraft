@@ -1,4 +1,6 @@
+mod aux_contact;
 pub(crate) mod connector_half;
+mod fed_at_once;
 mod fed_by_supply;
 mod from_supply;
 pub(crate) mod grab;
@@ -9,6 +11,7 @@ mod label_shows;
 mod left_out;
 mod looped_feed;
 mod minimum_size;
+mod motor_supply;
 pub(crate) mod on_the_demo;
 pub(crate) mod order;
 pub(crate) mod power_lines;

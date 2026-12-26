@@ -9,7 +9,7 @@
 //!   pass-through device is crossed from pin to paired pin: strip positions (the other terminals
 //!   of the same level), connector pins (the same pin on the other half), contacts by IEC 60947 pin
 //!   pairs (1–2, 3–4, 13–14, 21–22, `L1`–`T1`, …), a change-over between its common and either way out (11 and 12, 11
-//!   and 14) but never from one way out to the other, and RCDs, overload relays and hand-worked switches (a main
+//!   and 14) but never from one way out to the other, a protective device's auxiliary contact among them, and RCDs, overload relays and hand-worked switches (a main
 //!   isolator) by pole. Any other device stops.
 //! - **A power supply** protects by its own output current what its + feeds with no protective device between: a net
 //!   reaching the + of its output stops there too, and a protective device found at that depth comes before it. Its -
@@ -151,14 +151,19 @@ pub fn pair(label: &str) -> Option<String> {
     }
 }
 
-/// The points of device `c` that the contact or pole at the point labelled `label` leads to: its pair's ([`pair`]), and of a
-/// change-over (`11`, `12` and `14`, with no `13` there) the common for either way out and both ways out for the common.
-pub(crate) fn contact_points(doc: &Document, c: DeviceId, label: &str) -> Vec<ConnectionPointId> {
-    let labelled = |l: &str| doc.connection_points_of(c).filter(|(_, x)| x.label.as_deref() == Some(l)).map(|(id, _)| id).collect::<Vec<_>>();
-    let mut to = pair(label).map(|other| labelled(&other)).unwrap_or_default();
+/// The points of its device that the contact or pole at point `t` leads to: its pair's ([`pair`]), and of a change-over
+/// (`11`, `12` and `14`, with no `13` there) the common for either way out and both ways out for the common. A protective
+/// device's pole and its auxiliary contact never lead to each other, whatever their numbers.
+pub(crate) fn contact_points(doc: &Document, t: ConnectionPointId) -> Vec<ConnectionPointId> {
+    let Some((x, c)) = doc.connection_points().get(&t).and_then(|x| Some((x, x.device()?))) else { return Vec::new() };
+    let label = x.label.as_deref().unwrap_or_default();
     let protects = matches!(doc.devices().get(&c).map(|d| &d.device_type), Some(ecad_model::DeviceType::Protection(_)));
+    let alike = |y: &ecad_model::ConnectionPoint| !protects || y.role.is_some() == x.role.is_some();
+    let labelled =
+        |l: &str| doc.connection_points_of(c).filter(|(_, y)| y.label.as_deref() == Some(l) && alike(y)).map(|(id, _)| id).collect::<Vec<_>>();
+    let mut to = pair(label).map(|other| labelled(&other)).unwrap_or_default();
     if let Ok(n) = label.trim().parse::<u32>()
-        && !protects
+        && (!protects || n > 10)
         && n < 100
     {
         match n % 10 {
@@ -225,14 +230,15 @@ pub(crate) fn step(doc: &Document, t: ConnectionPointId) -> Step {
         return Step::Cross(other);
     }
     if let Some(p) = overcurrent(doc, c) {
-        if p.load_side(&label) {
+        if p.load_side(term) {
             let fuse = p.kind().by_output().then(|| label.clone());
             return Step::Found(c, fuse);
         }
-        return Step::Stop;
+        let contact = if term.role.is_none() { contact_points(doc, t) } else { Vec::new() };
+        return if contact.is_empty() { Step::Stop } else { Step::Cross(contact) };
     }
     if crossed(doc, c) && pair(&label).is_some() {
-        return Step::Cross(contact_points(doc, c, &label));
+        return Step::Cross(contact_points(doc, t));
     }
     Step::Stop
 }

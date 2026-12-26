@@ -14,9 +14,9 @@ use crate::error::CmdError;
 #[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, Copy, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum RoleWord {
-    /// Where power comes in: a power supply's mains, a transformer's primary.
+    /// Where power comes in: a power supply's mains, a transformer's primary, a breaker's line side.
     Supply,
-    /// Where power goes out to what it feeds.
+    /// Where power goes out to what it feeds: a power supply's +, a breaker's load side.
     Output,
 }
 
@@ -31,7 +31,8 @@ impl From<RoleWord> for PointRole {
 
 /// Sets which side of its device a connection point is on. A power supply's or transformer's points
 /// start with the role their marking gives (`L`, `L1`–`L3`, `N`, `PE` and a transformer's `1…` are its
-/// supply side, the rest its outputs); a connector pin or a point added later starts with none. Leave
+/// supply side, the rest its outputs), and so do a protective device's poles (`1`, `L1` the supply
+/// side, `2`, `T1` an output). An auxiliary contact, a connector pin or a point added later starts with none. Leave
 /// `role` out to clear it.
 #[derive(Serialize, Deserialize, JsonSchema, Default)]
 #[serde(deny_unknown_fields)]

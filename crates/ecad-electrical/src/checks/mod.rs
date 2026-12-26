@@ -523,6 +523,8 @@ pub enum Key {
     DeadEnd(DeviceId),
     /// A DC device connected the wrong way round ([`reversed`]).
     Reversed(DeviceId),
+    /// A motor whose rating does not suit its supply ([`crate::devices::supply`]).
+    MotorSupply(DeviceId),
     /// A strip's terminals of one potential that are not linked ([`miswired`]).
     StripLinks(DeviceId),
     /// A continuation's rows (no partner).
@@ -728,6 +730,7 @@ impl Scope {
             Key::Miswired(_)
             | Key::DeadEnd(_)
             | Key::Reversed(_)
+            | Key::MotorSupply(_)
             | Key::StripLinks(_)
             | Key::Rating(_)
             | Key::RatingSummary

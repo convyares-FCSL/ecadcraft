@@ -3,7 +3,7 @@
 //!
 //! These are facts of the circuit, read from typed device types, drawn poles and nets; nothing is read from a tag or a
 //! description, and no rule knows a particular device. A row says something is wrong; no row does not say the wiring is
-//! right: what each check does not see is in the user guide (`docs/user/checks.md`).
+//! right: what each check does not see is in the user guide (`docs/user/checks/wiring.md`).
 //!
 //! # Semantics
 //! - **A load shorted** ([`device_shorts`]): a coil, lamp or other load with two points (the protective earth not

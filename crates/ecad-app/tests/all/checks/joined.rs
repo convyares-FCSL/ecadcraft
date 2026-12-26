@@ -1,4 +1,4 @@
-//! Two potentials joined on a terminal strip (docs/user/checks.md, "Two potentials joined"), drawn on a new
+//! Two potentials joined on a terminal strip (docs/user/checks/nets.md, "Net joins two potentials"), drawn on a new
 //! page of the demo: a short circuit is one error at the bar, the bridge or the terminal; a join that may be meant is a
 //! warning; two terminals of one potential, an unnamed net and two 0V are quiet.
 

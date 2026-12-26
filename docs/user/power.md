@@ -53,13 +53,16 @@ terminal strip, a power supply, a transformer, a PLC node's backplane) is traced
   own loads are under it, and its input current is a load of the source above.
 - A fuse terminal is a source by itself, not its whole strip: the other fuse, disconnect and feed-through terminals of
   the strip lead on from it like any other device. A fuse terminal behind another one is a branch of it.
-- A power supply's or transformer's **supply side** and **outputs** are its connection points' roles. Each
+- The **supply side** and **outputs** of a power supply, a transformer or a protective device are its connection points' roles. Each
   point gets one from its marking when the symbol is placed: a power supply's `L`, `L1`–`L3`, `N` and `PE`
   are its supply side, its other points (`+`, `-`) its outputs; a transformer's primary (`1…`) is its supply
-  side. A symbol of your own can say it for each point in the symbol builder ([Draw a new symbol](library.md#draw-a-new-symbol)),
+  side; a breaker's or fuse's `1`, `3`, `5`, `7`, `L1`–`L3` and `N1` are its supply side, its `2`, `4`, `6`, `8`, `T1`–`T3` and
+  `N2` its outputs, as are the numbers of a fuse bank and an electronic circuit protector. An auxiliary contact has none, whatever
+  its number. A symbol of your own can say it for each point in the symbol builder ([Draw a new symbol](library.md#draw-a-new-symbol)),
   and then every copy starts with it. Change one in **Properties ▸ Symbol ▸ Connection points**, under **Side**, or with
-  `pointrole {"device": "-G01", "point": "L1", "role": "supply"}` (`output`, or leave `role` out to clear it). Only a power supply's and a transformer's roles are read; a role on another
-  device is kept but changes nothing. A connector pin or a point added later has none. A power supply with no role on
+  `pointrole {"device": "-G01", "point": "L1", "role": "supply"}` (`output`, or leave `role` out to clear it). Power reads the roles of these devices only; on another
+  device a point set to the supply side says that it takes its supply there and gives none to a motor
+  ([Checks](checks/ratings.md#rating-differs-from-its-supply)). A connector pin or a point added later has none. A power supply or a breaker with no role on
   any of its points feeds nothing until you set them.
 - A contact round a fuse or a breaker leads back to the net that feeds it. What is on that net is fed there, not through the
   fuse, so neither the fuse nor the wire that feeds it counts it. A contact that leads back further up, past another contact

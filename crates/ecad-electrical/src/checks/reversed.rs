@@ -39,10 +39,13 @@ fn across(doc: &Document, t: ConnectionPointId) -> Vec<ConnectionPointId> {
             if p.kind().by_output() {
                 // Every output is fed from its one + point.
                 let feeds = |y: &ecad_model::ConnectionPoint| y.polarity == Some(Polarity::Plus);
-                let way = p.load_side(label);
+                let way = p.load_side(x);
                 doc.connection_points_of(c).filter(|(_, y)| way && feeds(y)).map(|(id, _)| id).collect()
-            } else {
+            } else if x.role.is_some() {
                 pair(label).map(|o| labelled(&o)).unwrap_or_default()
+            } else {
+                // Its auxiliary contact.
+                Vec::new()
             }
         }
         _ => Vec::new(),
