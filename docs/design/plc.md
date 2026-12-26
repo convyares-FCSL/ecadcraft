@@ -57,6 +57,30 @@ command, check and the file follow them. What the app does not do yet is on the 
   beside input 1.
 - **Input start and output start are separate.** An address or PLC variable is used once across all the nodes of one CPU.
 
+## A slot on a page
+
+- **Every terminal is 20 mm from the next**, a supply and a common too, whatever the slot. The wires of one slot then line up with
+  those of any other.
+- **A dividing line goes between channels only.** The terminals of one channel are one group: one of a digital input, a relay
+  output with its own common, four of an analogue input. A common of several channels is the last of their group.
+- **The symbol is in the middle of the channel's terminals.** A relay output's is a make contact, drawn from its terminal to its common.
+- **A slot too long for a sheet goes on to a further one**, never in a second row, and never inside a channel. Each sheet says where the
+  rest is.
+- **Inputs have their terminals on top and outputs at the bottom.** The project can say otherwise, and a slot can be turned over
+  on its page. A slot with both goes by its inputs.
+- **The numbers of its wires stand in one row**, unless the project or a person says otherwise.
+
+## Supplies through the rail
+
+A supply group is a name, the channels it feeds and the terminals it is wired to. One with channels and no terminal is fed through
+the rail: from the nearest slot before it in the node with a group of the same name, which may be fed through the rail itself. It is
+drawn as no point; the slot says where its supply comes from, and the PLC nodes page has the whole chain.
+
+Two things the stored groups cannot say, so nothing says them for you:
+
+- that a slot which has supply terminals is fed through the rail all the same, and its terminals are left free or pass the supply on;
+- that two groups of different names are one supply. A group is known by its name only.
+
 ## Counting
 
 One rule for each count, on screen, on the page, in the CSV and in what a command answers.

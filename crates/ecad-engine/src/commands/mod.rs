@@ -176,6 +176,7 @@ const GENERIC: &[Entry] = &[
     Entry::of::<ecad_electrical::plc::commands::iolist::Iolist>(),
     Entry::of::<ecad_electrical::plc::commands::address::Plcaddress>(),
     Entry::of::<ecad_electrical::plc::commands::terminals::Plcterminals>(),
+    Entry::of::<ecad_electrical::plc::commands::flip::Plcflip>(),
     Entry::of::<ecad_electrical::plc::commands::variables::Plcmakevariables>(),
     Entry::of::<ecad_electrical::plc::commands::exchange::Plcexport>(),
     Entry::of::<ecad_electrical::plc::commands::exchange::Plcimport>(),
@@ -271,6 +272,9 @@ fn base_specs() -> Vec<CommandSpec> {
             .noundo(),
         CommandSpec::new("wire", "Wire", crate::commands::input::typed::<crate::wires::commands::Wire>)
             .interactive(crate::properties::forms::wire::wire)
+            .noundo(),
+        CommandSpec::new("multiwire", "Multi-wire", crate::commands::input::typed::<crate::wires::multi::Multiwire>)
+            .interactive(crate::wires::multi::multiwire)
             .noundo(),
         CommandSpec::new("potentialline", "Draw a Potential", crate::commands::input::typed::<crate::wires::commands::Potentialline>)
             .interactive(crate::wires::interact::potentialline)

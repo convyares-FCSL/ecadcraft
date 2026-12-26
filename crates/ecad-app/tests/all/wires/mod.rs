@@ -14,6 +14,7 @@ mod load_drop;
 mod looped_feed;
 mod minimum_size;
 mod motor_supply;
+mod multi;
 mod number_places;
 pub(crate) mod on_the_demo;
 pub(crate) mod order;

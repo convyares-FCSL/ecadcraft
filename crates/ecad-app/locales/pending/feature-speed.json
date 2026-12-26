@@ -60,7 +60,21 @@
     "symbols.name.motordc": "Motor, DC",
     "checks.which.tag_is_a_dc_motor_on_an_ac_supply_from": "{tag} is a DC motor on an AC supply, {from}",
     "checks.which.tag_is_rated_rated_its_supply_gives_volts_from": "{tag} is rated {rated}; its supply gives {volts}, {from}",
-    "panels.heat_load_percent": "Heat load (%)"
+    "panels.heat_load_percent": "Heat load (%)",
+    "checks.which.channel_channel_place": "channel {channel}: {place}",
+    "checks.which.channels_from_to_place": "channels {from}-{to}: {place}",
+    "checks.which.group_supply_slot": "{group} supply: {slot}",
+    "checks.which.group_supply_through_the_rail": "{group} supply: through the rail",
+    "checks.which.wired_to_slot": "wired to {slot}",
+    "checks.which.wired_to_slot_on_through_the_rail": "wired to {slot}, on through the rail to {slots}",
+    "checks.which.through_the_rail_to_slots": "through the rail to {slots}, wired to no slot before",
+    "checks.kind.no_label_room": "No room for a wire's number at a PLC slot",
+    "defaults.wires.label_row": "Wire labels in one row at a PLC slot",
+    "defaults.plc.points_inputs": "Terminals of input slots",
+    "defaults.plc.points_outputs": "Terminals of output slots",
+    "commands.actions.flip": "Flip",
+    "commands.actions.not_a_plc_slot": "Only a PLC slot is flipped. Select one first.",
+    "cmd.plcflip": "Flip PLC Slot"
   },
   "fr": {
     "checks.which.potentials_joined_by_an_arrow_short": "{potentials} sont reliés par un renvoi : court-circuit",
@@ -123,7 +137,21 @@
     "symbols.name.motordc": "Moteur à courant continu",
     "checks.which.tag_is_a_dc_motor_on_an_ac_supply_from": "{tag} est un moteur à courant continu sur une alimentation alternative, {from}",
     "checks.which.tag_is_rated_rated_its_supply_gives_volts_from": "{tag} est assigné à {rated} ; son alimentation donne {volts}, {from}",
-    "panels.heat_load_percent": "Charge thermique (%)"
+    "panels.heat_load_percent": "Charge thermique (%)",
+    "checks.which.channel_channel_place": "voie {channel} : {place}",
+    "checks.which.channels_from_to_place": "voies {from}-{to} : {place}",
+    "checks.which.group_supply_slot": "Alimentation {group} : {slot}",
+    "checks.which.group_supply_through_the_rail": "Alimentation {group} : par le rail",
+    "checks.which.wired_to_slot": "câblée sur {slot}",
+    "checks.which.wired_to_slot_on_through_the_rail": "câblée sur {slot}, puis par le rail vers {slots}",
+    "checks.which.through_the_rail_to_slots": "par le rail vers {slots}, câblée sur aucun emplacement avant",
+    "checks.kind.no_label_room": "Pas de place pour le numéro d'un fil à un emplacement d'automate",
+    "defaults.wires.label_row": "Repères de fils alignés à un emplacement d'automate",
+    "defaults.plc.points_inputs": "Bornes des emplacements d'entrées",
+    "defaults.plc.points_outputs": "Bornes des emplacements de sorties",
+    "commands.actions.flip": "Retourner",
+    "commands.actions.not_a_plc_slot": "Seul un emplacement d'automate se retourne. Sélectionnez-en un d'abord.",
+    "cmd.plcflip": "Retourner l’emplacement API"
   },
   "de": {
     "checks.which.potentials_joined_by_an_arrow_short": "{potentials} sind durch einen Pfeil verbunden: Kurzschluss",
@@ -186,6 +214,20 @@
     "symbols.name.motordc": "Motor, Gleichstrom",
     "checks.which.tag_is_a_dc_motor_on_an_ac_supply_from": "{tag} ist ein Gleichstrommotor an einer Wechselspannungsversorgung, {from}",
     "checks.which.tag_is_rated_rated_its_supply_gives_volts_from": "{tag} ist für {rated} bemessen; seine Versorgung liefert {volts}, {from}",
-    "panels.heat_load_percent": "Wärmelast (%)"
+    "panels.heat_load_percent": "Wärmelast (%)",
+    "checks.which.channel_channel_place": "Kanal {channel}: {place}",
+    "checks.which.channels_from_to_place": "Kanäle {from}-{to}: {place}",
+    "checks.which.group_supply_slot": "Versorgung {group}: {slot}",
+    "checks.which.group_supply_through_the_rail": "Versorgung {group}: über die Schiene",
+    "checks.which.wired_to_slot": "verdrahtet an {slot}",
+    "checks.which.wired_to_slot_on_through_the_rail": "verdrahtet an {slot}, weiter über die Schiene zu {slots}",
+    "checks.which.through_the_rail_to_slots": "über die Schiene zu {slots}, davor an keinem Steckplatz verdrahtet",
+    "checks.kind.no_label_room": "Kein Platz für die Nummer einer Ader an einem SPS-Steckplatz",
+    "defaults.wires.label_row": "Aderbeschriftungen in einer Reihe an einem SPS-Steckplatz",
+    "defaults.plc.points_inputs": "Klemmen der Eingangssteckplätze",
+    "defaults.plc.points_outputs": "Klemmen der Ausgangssteckplätze",
+    "commands.actions.flip": "Umklappen",
+    "commands.actions.not_a_plc_slot": "Nur ein SPS-Steckplatz lässt sich umklappen. Wählen Sie zuerst einen aus.",
+    "cmd.plcflip": "SPS-Steckplatz spiegeln"
   }
 }

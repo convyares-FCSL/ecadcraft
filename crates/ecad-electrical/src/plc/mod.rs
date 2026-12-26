@@ -23,6 +23,7 @@ pub mod kept;
 pub mod node;
 pub mod overview;
 pub mod points;
+pub mod rail;
 pub mod sheets;
 pub mod signals;
 pub mod tagtable;
@@ -279,6 +280,8 @@ pub struct NodeData {
     pub location: Option<String>,
     pub network: Option<String>,
     pub address: Option<String>,
+    /// How each supply group goes along it, by the slots' tags.
+    pub supplies: Vec<rail::Supply>,
 }
 
 impl NodeData {
@@ -458,7 +461,7 @@ pub(crate) fn is_plc(d: &ecad_model::Device) -> bool {
 /// The extra pages a `ModifyDevice` of node or slot `c` redraws (the update
 /// map: a node's slots' pages (they read its tag and address style), and a
 /// slot's old and new node's slots' pages (a slot, count or pinned block moves the addresses of
-/// the slots after it).
+/// the slots after it, and its terminals say what the rail feeds them).
 pub(crate) fn pages_modified(
     doc: &Document, kept: Option<&kept::Plc>, c: DeviceId, before: &ecad_model::Device, after: &ecad_model::Device,
 ) -> Vec<PageId> {
@@ -477,7 +480,15 @@ pub(crate) fn pages_modified(
     // A slot's own channel data and attributes show on its own pages only; what its channels are moves its block.
     let kinds = |m: &ecad_model::objects::plc::PlcSlot| -> Vec<_> { (0..m.channel_count()).map(|i| m.signal_of(i).map(Signal::kind)).collect() };
     let place = |d: &ecad_model::Device| match &d.device_type {
-        ecad_model::DeviceType::PlcSlot(m) => Some((m.node, m.slot_number, m.address, m.channel_bytes, kinds(m))),
+        ecad_model::DeviceType::PlcSlot(m) => Some((
+            m.node,
+            m.slot_number,
+            m.address,
+            m.channel_bytes,
+            kinds(m),
+            m.terminals.clone(),
+            d.main.as_deref().and_then(|x| x.manufacturer_part_no()).map(ToString::to_string),
+        )),
         _ => None,
     };
     if place(before).is_some() && place(before) == place(after) {
@@ -719,10 +730,11 @@ pub(crate) fn channel_data(doc: &Document, c: DeviceId) -> BTreeMap<u32, Channel
 
 /// The channel texts of cell `rid` (representation `r` at `pl`) of slot `c`: its
 /// channel number, its address and its description (`Spare` for a drawn spare, `Not used` for one stated so), at the cell's
-/// anchors. `cache` holds the nodes' blocks for one page draw.
+/// anchors, the last two in the middle of the channel's terminals (`shift`). `cache` holds the nodes' blocks for one page draw.
 pub(crate) fn channel_texts(
     doc: &Document, c: DeviceId, rid: ecad_model::RepresentationId, r: &ecad_model::Representation, pl: &ecad_model::Placement,
     kept: Option<&kept::Plc>, cache: &mut BTreeMap<DeviceId, BTreeMap<DeviceId, address::Block>>, m: &dyn ecad_model::look::Look,
+    shift: draw::marks::Shift,
 ) -> Vec<crate::devices::texts::PageText> {
     use crate::devices::texts::{DerivedText, PageText, TextOf};
     use crate::symbols::anchors::TextRole;
@@ -762,9 +774,15 @@ pub(crate) fn channel_texts(
     let mut out = Vec::new();
     let mut push = |role: TextRole, of: TextOf, value: String, height: f64, shown: bool, horizontal: bool| {
         let Some(a) = anchors.iter().find(|x| x.role == role) else { return };
-        let p = pl.apply(a.at);
+        let mut p = pl.apply(a.at);
         if !p.is_finite() {
             return;
+        }
+        if role != TextRole::ChannelNo {
+            p.x += shift.right;
+        }
+        if role == TextRole::Address {
+            p.y += if upside { shift.deeper } else { -shift.deeper };
         }
         let (h, v) = if horizontal && role == TextRole::ChannelText {
             let v = if upside { ecad_model::TextVAlign::Bottom } else { ecad_model::TextVAlign::Top };
@@ -773,8 +791,11 @@ pub(crate) fn channel_texts(
             // Above the slot, reading upwards from 2 over its frame.
             (ecad_model::TextHAlign::Left, ecad_model::TextVAlign::Middle)
         } else if upside {
-            // Turned with the cell, the anchor's sides swap: swap the alignment back.
+            // Turned with the cell, the anchor's sides swap: swap the alignment back. A cell turned over keeps its left and
+            // right.
             let h = match a.h {
+                crate::symbols::anchors::HAlign::Left if pl.mirror => ecad_model::TextHAlign::Left,
+                crate::symbols::anchors::HAlign::Right if pl.mirror => ecad_model::TextHAlign::Right,
                 crate::symbols::anchors::HAlign::Left => ecad_model::TextHAlign::Right,
                 crate::symbols::anchors::HAlign::Centre => ecad_model::TextHAlign::Center,
                 crate::symbols::anchors::HAlign::Right => ecad_model::TextHAlign::Left,

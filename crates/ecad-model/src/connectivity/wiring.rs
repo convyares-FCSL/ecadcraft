@@ -1036,24 +1036,26 @@ fn keeps(doc: &Document, id: NetKey, unit: &NetData, number: &str) -> bool {
 }
 
 /// The numbering pass: `SetProperty` ops numbering the nets `ops` touched in
-/// `doc` (the state after `ops`). Empty when nothing needs a number.
+/// `doc` (the state after `ops`). Empty when nothing needs a number. Nets of lines drawn in one go are numbered in the
+/// order of their lines in `ops`, as if they were drawn one by one.
 pub fn assign(doc: &Document, ops: &[Op]) -> Vec<Op> {
     let (touched, potential_changed) = nets_touched(doc, ops);
-    assign_nets(doc, &touched, &potential_changed)
-}
-
-/// [`assign`] for the nets `touched`.
-pub(crate) fn assign_nets(doc: &Document, touched: &BTreeSet<NetKey>, potential_changed: &BTreeSet<NetKey>) -> Vec<Op> {
+    let drawn: BTreeMap<crate::naming::id::RouteId, usize> =
+        ops.iter().filter_map(|op| if let Op::AddRoute { id, .. } = op { Some(*id) } else { None }).zip(0..).collect();
     let conn = doc.connectivity();
-    let mut order: Vec<(WireId, NetKey)> =
-        touched.iter().filter_map(|id| conn.net(*id).and_then(|n| n.first_conductor()).map(|c| (c, *id))).collect();
+    let first_drawn = |n: &NetData| match drawn.is_empty() {
+        true => None,
+        false => n.routes.iter().filter_map(|r| drawn.get(r)).min().copied(),
+    };
+    let mut order: Vec<(Option<usize>, WireId, NetKey)> =
+        touched.iter().filter_map(|id| conn.net(*id).and_then(|n| Some((first_drawn(n), n.first_conductor()?, *id)))).collect();
     order.sort();
     let mut alloc = Allocator::default();
     let mut out = Vec::new();
     let off = crate::document::sheet::checks_off_pages(doc);
     let rules = Numbering::of(doc);
     let auto = rules.auto;
-    for (_, id) in order {
+    for (_, _, id) in order {
         let Some(net) = conn.net(id) else { continue };
         // A net drawn only on Plain pages is not numbered.
         if !off.is_empty() && only_on(doc, net, &off) {

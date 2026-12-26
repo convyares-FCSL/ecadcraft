@@ -103,6 +103,7 @@ fn keep_for_part(cx: &mut Cx<'_>, c: DeviceId, terminals: Option<SlotTerminals>)
 
 /// `plcterminals {slot, draw, at?}`: draw terminals of slot `c` on the page.
 fn draw(p: PlcterminalsParams, c: DeviceId, cx: &mut Cx<'_>) -> Result<Outcome<PlcterminalsReply>, CmdError> {
+    use crate::plc::draw::Stand;
     use ecad_model::Pt;
     use ecad_model::geometry::units::Radians;
     let doc = cx.doc;
@@ -124,11 +125,11 @@ fn draw(p: PlcterminalsParams, c: DeviceId, cx: &mut Cx<'_>) -> Result<Outcome<P
     };
     let run = crate::plc::draw::runs_of_slot(doc, c, page).into_iter().max_by(|a, b| a.right.total_cmp(&b.right));
     let pitch = crate::plc::points::POINT_PITCH;
-    let (mut at, rotation) = match (p.at, run) {
+    let (mut at, stand) = match (p.at, run) {
         // Onto the slot's line, when it is near it.
-        (Some(q), Some(run)) if (q.0.y - run.top).abs() <= crate::plc::channels::SNAP_TO_LINE => (Pt::new(q.0.x, run.top), run.rotation()),
-        (Some(q), _) => (q.0, Radians(0.0)),
-        (None, Some(run)) => (Pt::new(run.next_point(), run.top), run.rotation()),
+        (Some(q), Some(run)) if (q.0.y - run.top).abs() <= crate::plc::channels::SNAP_TO_LINE => (Pt::new(q.0.x, run.top), run.stand()),
+        (Some(q), _) => (q.0, Stand::TOP),
+        (None, Some(run)) => (Pt::new(run.next_point(), run.top), run.stand()),
         (None, None) => return Err(CmdError::refused(format!("{who} is not on this page: give `at`, the first terminal's place."))),
     };
     if !at.is_finite() || at.x.abs() > crate::commands::input::MAX_COORD || at.y.abs() > crate::commands::input::MAX_COORD {
@@ -144,15 +145,15 @@ fn draw(p: PlcterminalsParams, c: DeviceId, cx: &mut Cx<'_>) -> Result<Outcome<P
     }
     for (x, _) in &which {
         if !places.iter().any(|(y, ..)| y.name == x.name) {
-            places.push((x, at, rotation));
+            places.push((x, at, stand));
             at.x += pitch;
         }
     }
     let mut ops = Vec::new();
     let def = terminals::definition(doc, cx.ids, &mut ops)?;
     let mut points = Vec::new();
-    for (x, q, rotation) in places {
-        points.push((q, terminals::plan(cx.ids, page, &cx.plain, def, c, x, q, rotation, &mut ops)?));
+    for (x, q, stand) in places {
+        points.push((q, terminals::plan(cx.ids, page, &cx.plain, def, c, x, q, stand, &mut ops)?));
     }
     // A wire that ends at one of them lands on it.
     let here = ecad_model::Placement { origin: Pt::new(0.0, 0.0), rotation: Radians(0.0), mirror: false, scale: 1.0 };

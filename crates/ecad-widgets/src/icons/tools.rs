@@ -288,6 +288,13 @@ pub(crate) fn wire_bend(p: &mut Pen) {
     p.line((7.5, 3.0), (11.0, 3.5));
 }
 
+/// Several wires: three lanes round one bend.
+pub(crate) fn wire_set(p: &mut Pen) {
+    for d in [0.0, 4.0, 8.0] {
+        p.poly(&[(2.5 + d, 14.0), (2.5 + d, 2.5 + d), (14.0, 2.5 + d)], false);
+    }
+}
+
 /// Cable tools: three leads tied by two strokes.
 pub(crate) fn cable_bundle(p: &mut Pen) {
     for x in [4.0, 8.0, 12.0] {

@@ -52,13 +52,30 @@ pub fn tee_form(doc: &ecad_model::Document) -> TeeForm {
     ecad_model::registry::resolve(doc, &WIRING_TEE_FORM, ecad_model::registry::Scope::project()).choice().unwrap_or_default()
 }
 
+/// `wire.set_spacing`: how far apart the wires of Multi-wire are in an empty place, until a person picks another.
+pub static WIRE_SET_SPACING: Entry = Entry {
+    key: "wire.set_spacing",
+    label: "Spacing of several wires",
+    group: "Wires",
+
+    kind: Kind::Length { min: 1.0, max: 100.0 },
+    slot: Slot::new(&crate::defaults::data::DATA),
+    levels: SP,
+    project: ProjectSource::Property,
+};
+
+/// The project's [`WIRE_SET_SPACING`], in its length unit.
+pub fn set_spacing(doc: &ecad_model::Document) -> f64 {
+    ecad_model::registry::resolve(doc, &WIRE_SET_SPACING, ecad_model::registry::Scope::project()).length(doc)
+}
+
 /// The label rule words, as registered.
 const LABEL_RULES: &[&str] = <ecad_model::connectivity::wiring::LabelRule as ecad_model::Word>::WORDS;
 
 /// The keys of the wire-label settings (the Standards screen's Wire labels group): how labels
 /// write colours, which wires get one and the shortest labelled wire. A wire's Properties lists
 /// them with its own values.
-pub fn wire_label_keys() -> [&'static str; 9] {
+pub fn wire_label_keys() -> [&'static str; 10] {
     [
         crate::defaults::settings::COLOUR_STYLE.key,
         WIRING_LABEL_RULE.key,
@@ -68,6 +85,7 @@ pub fn wire_label_keys() -> [&'static str; 9] {
         WIRING_LABEL_SIZE.key,
         WIRING_LABEL_COLOUR.key,
         WIRING_LABEL_ENDS.key,
+        WIRING_LABEL_ROW.key,
         WIRING_LABEL_COPY_COLOUR.key,
     ]
 }
@@ -153,6 +171,17 @@ pub static WIRING_LABEL_ENDS: Entry = Entry {
     project: ProjectSource::Property,
 };
 
+/// `wiring.label_row`: whether the labels of the wires on a PLC slot stand in one row, at one distance from it.
+pub static WIRING_LABEL_ROW: Entry = Entry {
+    key: "wiring.label_row",
+    label: "Wire labels in one row at a PLC slot",
+    group: "Wire labels",
+    kind: Kind::Flag,
+    slot: Slot::new(&crate::defaults::data::DATA),
+    levels: SP,
+    project: ProjectSource::Property,
+};
+
 /// `wiring.label_copy_colour`: the colour of a copy of a wire's number, so the number itself is told from its copies: a
 /// colour code, `#rrggbb`, or `none` to draw a copy as the number is.
 pub static WIRING_LABEL_COPY_COLOUR: Entry = Entry {
@@ -182,11 +211,13 @@ pub struct LabelShows {
     pub colour: bool,
     /// Beside the label: at each end, where the other end goes.
     pub ends: bool,
+    /// Whether the labels of the wires on a PLC slot stand in one row.
+    pub row: bool,
 }
 
 impl Default for LabelShows {
     fn default() -> Self {
-        LabelShows { potential: true, size: true, colour: true, ends: false }
+        LabelShows { potential: true, size: true, colour: true, ends: false, row: true }
     }
 }
 
@@ -202,6 +233,7 @@ pub fn label_shows(doc: &ecad_model::Document) -> LabelShows {
         size: on(doc, &WIRING_LABEL_SIZE),
         colour: on(doc, &WIRING_LABEL_COLOUR),
         ends: on(doc, &WIRING_LABEL_ENDS),
+        row: on(doc, &WIRING_LABEL_ROW),
     }
 }
 
@@ -445,6 +477,7 @@ pub static CABLE_TEXT_LEG_MIN: Entry = Entry {
 pub static ENTRIES: &[&Entry] = &[
     &WIRE_JOIN,
     &WIRING_TEE_FORM,
+    &WIRE_SET_SPACING,
     &INCOMING_SUPPLY,
     &INCOMING_PROTECTED_AT,
     &MINIMUM_SIZES,
@@ -455,6 +488,7 @@ pub static ENTRIES: &[&Entry] = &[
     &WIRING_LABEL_SIZE,
     &WIRING_LABEL_COLOUR,
     &WIRING_LABEL_ENDS,
+    &WIRING_LABEL_ROW,
     &WIRING_LABEL_COPY_COLOUR,
     &WIRING_NUMBER_AUTO,
     &WIRING_NUMBER_CORES,

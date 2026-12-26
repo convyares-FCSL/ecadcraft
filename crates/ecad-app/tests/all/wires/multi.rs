@@ -1,0 +1,516 @@
+//! Multi-wire on the demo (docs/user/wires.md, "Several wires at once").
+
+use ecad_app::commands::actions::{find, search};
+use ecad_electrical::wires::multi::{Turn, Wires};
+use ecad_engine::wires::multi::Choice;
+use ecad_model::{PageId, Pt, RouteId};
+use eframe::egui::{Event, Key, Modifiers, PointerButton, Pos2};
+use egui_kittest::kittest::Queryable;
+use serde_json::{Value, json};
+
+use crate::canvas::mouse::{Deltas, head, screen};
+use crate::common::ById;
+use crate::pages::project_panel::doc;
+use crate::shell::on_the_demo::{H, demo};
+
+fn run(h: &mut H, id: &str, p: Value) -> Value {
+    let r = h.state_mut().cad.run(id, p.clone()).unwrap_or_else(|e| panic!("{id} {p}: {e}"));
+    h.run_steps(2);
+    r
+}
+
+fn new_page(h: &mut H, title: &str) -> PageId {
+    h.state_mut().cad.session.cancel();
+    let v = run(h, "newpage", json!({"type": "schematic", "title": title}));
+    let page = PageId::parse(v["page"].as_str().unwrap()).unwrap();
+    h.state_mut().show_page(page).unwrap();
+    h.run_steps(4);
+    page
+}
+
+fn move_to(h: &mut H, at: Pos2) {
+    h.event(Event::PointerMoved(at));
+    h.run_steps(2);
+}
+
+fn click(h: &mut H, x: f64, y: f64) {
+    let at = screen(h, x, y);
+    move_to(h, at);
+    for pressed in [true, false] {
+        h.event(Event::PointerButton { pos: at, button: PointerButton::Primary, pressed, modifiers: Modifiers::NONE });
+        h.run_steps(2);
+    }
+    // Longer than a double-click's time.
+    h.run_steps(30);
+}
+
+fn key(h: &mut H, key: Key) {
+    // The letter comes with its key, in one frame, as a keyboard sends it.
+    let pressed = |pressed| Event::Key { key, physical_key: None, pressed, repeat: false, modifiers: Modifiers::NONE };
+    let events = &mut h.input_mut().events;
+    events.push(pressed(true));
+    if key == Key::F {
+        events.push(Event::Text("f".into()));
+    }
+    events.push(pressed(false));
+    h.run_steps(3);
+}
+
+/// The part of the page between two corners, clear of the panels and the strip.
+fn see(h: &mut H, a: [f64; 2], b: [f64; 2]) {
+    let (w, t) = ((b[0] - a[0]) / 4.0, (b[1] - a[1]) / 5.0);
+    let (a, b) = ([a[0] - w, a[1] - t / 2.0], [b[0] + w, b[1] + t]);
+    run(h, "zoom", json!({"mode": "window", "p1": a, "p2": b}));
+    h.run_steps(20);
+}
+
+/// Multi-wire started from nothing chosen before, with `wires`.
+fn start(h: &mut H, wires: Wires, other: usize) {
+    h.state_mut().cad.session.cancel();
+    h.run_steps(2);
+    h.state_mut().shell.state.wire_set = Choice { wires, other, ..Choice::default() };
+    h.state_mut().cad.session.start("multiwire").unwrap();
+    h.run_steps(4);
+}
+
+fn points(h: &mut H, page: PageId, device: &str) -> Vec<(String, Pt)> {
+    let d = doc(h);
+    let id = ecad_model::DeviceId::parse(device).unwrap();
+    ecad_model::connectivity::derive::connection_point_positions(&d, page)
+        .into_iter()
+        .filter(|(t, _, _)| d.connection_points().get(t).is_some_and(|c| c.owner == id.into()))
+        .map(|(t, _, p)| (ecad_electrical::terminal_strips::terminal_blocks::connection_point_name(&d, t), p))
+        .collect()
+}
+
+fn erase(h: &mut H, routes: &[RouteId]) {
+    let d = doc(h);
+    let lines: Vec<_> = routes.iter().map(|r| (d.routes()[r].page, ecad_electrical::wires::routes::route_item(&d, *r).unwrap().1)).collect();
+    let t = h.state_mut();
+    let p = t.project().unwrap().clone();
+    let handles: Vec<String> =
+        p.read(&mut t.cad.session, |p, _| lines.iter().map(|(page, item)| p.pages[page].map.item(*item).unwrap().hex()).collect()).unwrap();
+    run(h, "erase", json!({"handles": handles}));
+}
+
+/// The pictures of the tool, for a person to look at (written only when `ECAD_TESTER_SHOTS` names a folder).
+#[test]
+fn pictures_of_several_wires() {
+    let Some(out) = crate::pages::project_panel::shots() else { return };
+    let deltas: Deltas = std::sync::Arc::default();
+    let (_t, mut h) = crate::plc::counts_on_the_demo::demo(deltas.clone());
+    h.set_size(eframe::egui::vec2(1920.0, 1080.0));
+    h.run_steps(3);
+    let shot = |h: &H, name: &str| drop(crate::canvas::mouse::shot(h, &deltas, &out.join(name)));
+
+    // The strip, and a turn both ways.
+    new_page(&mut h, "Turns");
+    see(&mut h, [30.0, 40.0], [300.0, 190.0]);
+    start(&mut h, Wires::ThreePhaseNPe, 8);
+    shot(&h, "1-strip.png");
+    click(&mut h, 40.0, 180.0);
+    click(&mut h, 110.0, 180.0);
+    let at = screen(&h, 110.0, 90.0);
+    move_to(&mut h, at);
+    shot(&h, "2-turn-lanes-preview.png");
+    click(&mut h, 110.0, 90.0);
+    key(&mut h, Key::Enter);
+    click(&mut h, 180.0, 180.0);
+    click(&mut h, 250.0, 180.0);
+    key(&mut h, Key::F);
+    assert_eq!(h.state().shell.state.wire_set.turn, Turn::FirstStays);
+    click(&mut h, 250.0, 90.0);
+    key(&mut h, Key::Enter);
+    let at = screen(&h, 150.0, 70.0);
+    move_to(&mut h, at);
+    shot(&h, "3-turns-drawn.png");
+
+    // Three phases, breaker to contactor, in line and one beside the other.
+    let page = new_page(&mut h, "Breaker to contactor");
+    let put = |h: &mut H, s: &str, x: f64, y: f64| run(h, "place", json!({"symbol": s, "at": [x, y]}))["device"].as_str().unwrap().to_string();
+    let q = put(&mut h, "mcb3", 60.0, 190.0);
+    let k = put(&mut h, "power3", 60.0, 140.0);
+    let q2 = put(&mut h, "mcb3", 130.0, 190.0);
+    let k2 = put(&mut h, "power3", 170.0, 140.0);
+    let (pq, pk, pq2, pk2) = (points(&mut h, page, &q), points(&mut h, page, &k), points(&mut h, page, &q2), points(&mut h, page, &k2));
+    let low = |v: &[(String, Pt)]| v.iter().map(|x| x.1).min_by(|a, b| (a.y, a.x).partial_cmp(&(b.y, b.x)).unwrap()).unwrap();
+    let high = |v: &[(String, Pt)]| v.iter().map(|x| x.1).min_by(|a, b| (-a.y, a.x).partial_cmp(&(-b.y, b.x)).unwrap()).unwrap();
+    // The incoming set across the top, and three teed off it onto the breakers.
+    see(&mut h, [20.0, 100.0], [230.0, 270.0]);
+    start(&mut h, Wires::ThreePhaseNPe, 8);
+    click(&mut h, 30.0, 250.0);
+    click(&mut h, 220.0, 250.0);
+    key(&mut h, Key::Enter);
+    start(&mut h, Wires::ThreePhase, 8);
+    for (a, b) in [(&pq, &pk), (&pq2, &pk2)] {
+        let (a, b) = (low(a), high(b));
+        click(&mut h, a.x, a.y);
+        let at = screen(&h, b.x, b.y);
+        move_to(&mut h, at);
+        shot(&h, &format!("4-breaker-to-contactor-preview-{}.png", b.x));
+        click(&mut h, b.x, b.y);
+    }
+    for v in [&pq, &pq2] {
+        let b = high(v);
+        click(&mut h, b.x, 250.0);
+        click(&mut h, b.x, b.y);
+    }
+    let at = screen(&h, 100.0, 120.0);
+    move_to(&mut h, at);
+    shot(&h, "5-breaker-to-contactor.png");
+
+    // Eight channels of a PLC slot to a strip.
+    h.state_mut().cad.session.cancel();
+    let di = run(&mut h, "place", json!({"symbol": "plcdi", "at": [40.0, 40.0]}))["device"].as_str().unwrap().to_string();
+    let v = run(&mut h, "plcpage", json!({"slot": di}));
+    let page = PageId::parse(v["page"].as_str().unwrap()).unwrap();
+    h.state_mut().show_page(page).unwrap();
+    h.run_steps(4);
+    // The strip, its field wires drawn: closer than the channels.
+    see(&mut h, [50.0, 150.0], [300.0, 280.0]);
+    start(&mut h, Wires::Other, 8);
+    h.state_mut().shell.state.wire_set.spacing_mm = Some(5.0);
+    let first = points(&mut h, page, &di).iter().find(|p| p.0 == "1").unwrap().1;
+    run_multi(&mut h, &[[110.0, 240.0], [110.0, 265.0]], 5.0);
+    h.state_mut().cad.session.cancel();
+    run(&mut h, "terminalblocks", json!({"from": [105.0, 245.0], "to": [150.0, 245.0]}));
+    // What is left of the wires below the strip.
+    let d = doc(&mut h);
+    let short: Vec<_> = d.routes_on(page).filter(|r| d.routes()[r].points.iter().all(|p| p.y < 246.0 && p.y > 230.0)).collect();
+    erase(&mut h, &short);
+    start(&mut h, Wires::Other, 8);
+    let at = screen(&h, first.x, first.y);
+    move_to(&mut h, at);
+    shot(&h, "6-plc-over-channel.png");
+    click(&mut h, first.x, first.y);
+    let at = screen(&h, 110.0, 244.0);
+    move_to(&mut h, at);
+    shot(&h, "7-plc-to-strip-preview.png");
+    click(&mut h, 110.0, 244.0);
+    let at = screen(&h, 60.0, 250.0);
+    move_to(&mut h, at);
+    shot(&h, "8-plc-to-strip.png");
+}
+
+/// Eight wires drawn by the command.
+fn run_multi(h: &mut H, points: &[[f64; 2]], spacing: f64) -> Value {
+    h.state_mut().cad.session.cancel();
+    run(h, "multiwire", json!({"points": points, "wires": 8, "spacing": spacing}))
+}
+
+// ---------------------------------------------------------------- what is drawn
+
+/// Each wire of a reply as its corners.
+fn lines(v: &Value) -> Vec<Vec<Pt>> {
+    let at = |p: &Value| Pt::new(p[0].as_f64().unwrap(), p[1].as_f64().unwrap());
+    v["wires"].as_array().unwrap().iter().map(|w| w["points"].as_array().unwrap().iter().map(at).collect()).collect()
+}
+
+fn legs(w: &[Pt]) -> Vec<(Pt, Pt)> {
+    w.windows(2).map(|x| (x[0], x[1])).collect()
+}
+
+/// How many times two wires of a set cross or touch.
+fn crossings(set: &[Vec<Pt>]) -> usize {
+    let meet = |(a, b): (Pt, Pt), (c, d): (Pt, Pt)| {
+        let over = |a: f64, b: f64, c: f64, d: f64| a.min(b) <= c.max(d) + 1e-9 && c.min(d) <= a.max(b) + 1e-9;
+        over(a.x, b.x, c.x, d.x) && over(a.y, b.y, c.y, d.y)
+    };
+    let mut n = 0;
+    for (i, a) in set.iter().enumerate() {
+        for b in &set[i + 1..] {
+            n += legs(a).iter().flat_map(|x| legs(b).into_iter().map(|y| (*x, y))).filter(|(x, y)| meet(*x, *y)).count();
+        }
+    }
+    n
+}
+
+fn square(set: &[Vec<Pt>]) -> bool {
+    set.iter().flat_map(|w| legs(w)).all(|(a, b)| (a.x - b.x).abs() < 1e-9 || (a.y - b.y).abs() < 1e-9)
+}
+
+fn numbers(v: &Value) -> Vec<String> {
+    v["wires"].as_array().unwrap().iter().map(|w| w["number"].as_str().unwrap_or("-").to_string()).collect()
+}
+
+/// A slot of 16 inputs on its own page and a strip of `n` terminals, `gap` apart, above it: the page, the channels'
+/// points in order, and the terminals' lower points.
+fn card_and_strip(h: &mut H, n: usize, gap: f64) -> (PageId, Vec<Pt>, Vec<Pt>) {
+    let on = new_page(h, "Slot");
+    let di = run(h, "place", json!({"symbol": "plcdi", "at": [40.0, 40.0]}))["device"].as_str().unwrap().to_string();
+    let page = PageId::parse(run(h, "plcpage", json!({"slot": di}))["page"].as_str().unwrap()).unwrap();
+    assert_ne!(on, page);
+    h.state_mut().show_page(page).unwrap();
+    h.run_steps(2);
+    let mut channels: Vec<Pt> = points(h, page, &di).into_iter().map(|p| p.1).collect();
+    channels.sort_by(|a, b| a.x.total_cmp(&b.x));
+    let (x, y) = (channels[0].x + 40.0, 245.0);
+    let v = run(h, "multiwire", json!({"points": [[x, y - 5.0], [x, y + 20.0]], "wires": n, "spacing": gap}));
+    assert_eq!(lines(&v).len(), n);
+    run(h, "terminalblocks", json!({"from": [x - 2.0, y], "to": [x + gap * n as f64, y]}));
+    let d = doc(h);
+    let below: Vec<_> = d.routes_on(page).filter(|r| d.routes()[r].points.iter().all(|p| p.y < y + 1.0)).collect();
+    let mut ends: Vec<Pt> = below.iter().map(|r| d.routes()[r].points.iter().copied().max_by(|a, b| a.y.total_cmp(&b.y)).unwrap()).collect();
+    ends.sort_by(|a, b| a.x.total_cmp(&b.x));
+    erase(h, &below);
+    assert_eq!((channels.len(), ends.len()), (16, n));
+    (page, channels, ends)
+}
+
+/// Sixteen channels to a strip closer together: each on its own terminal in order, square, none crossing, numbered from
+/// the first wire on, in one step of undo.
+#[test]
+fn channels_land_on_the_strip_in_order_in_one_step() {
+    let (_t, mut h, _) = demo("multi-plc");
+    let (_, channels, terminals) = card_and_strip(&mut h, 16, 5.0);
+    let (a, b) = (channels[0], terminals[0]);
+    let at = head(&mut h);
+    let before = doc(&mut h);
+    let v = run(&mut h, "multiwire", json!({"points": [[a.x, a.y], [b.x, b.y]], "wires": 16}));
+    assert_eq!(head(&mut h), at + 1, "one change");
+    let set = lines(&v);
+    let ends: Vec<(Pt, Pt)> = set.iter().map(|w| (w[0], *w.last().unwrap())).collect();
+    assert_eq!(ends, channels.iter().copied().zip(terminals.iter().copied()).collect::<Vec<_>>());
+    assert!(square(&set), "{set:?}");
+    assert_eq!(crossings(&set), 0, "{set:?}");
+    let drawn: Vec<u32> = numbers(&v).iter().map(|n| n.parse().unwrap()).collect();
+    assert!(drawn.windows(2).all(|w| w[1] == w[0] + 1), "the first wire first: {drawn:?}");
+    run(&mut h, "undo", json!({}));
+    let after = doc(&mut h);
+    assert_eq!((after.routes(), after.wires()), (before.routes(), before.wires()));
+    // Drawn one by one along the same lines, they are the same wires with the same numbers.
+    let one: Vec<String> = set
+        .iter()
+        .map(|w| {
+            let points: Vec<[f64; 2]> = w.iter().map(|p| [p.x, p.y]).collect();
+            let v = run(&mut h, "wire", json!({"points": points}));
+            v["number"].as_str().unwrap_or("-").to_string()
+        })
+        .collect();
+    assert_eq!(one, numbers(&v));
+}
+
+/// Where the strip is too near for the channels to turn to it, nothing is drawn and it says so.
+#[test]
+fn a_set_with_no_room_to_turn_is_refused() {
+    let (_t, mut h, _) = demo("multi-room");
+    let page = new_page(&mut h, "No room");
+    let q = run(&mut h, "place", json!({"symbol": "mcb3", "at": [100.0, 180.0]}))["device"].as_str().unwrap().to_string();
+    let low = points(&mut h, page, &q).into_iter().map(|p| p.1).min_by(|a, b| (a.y, a.x).partial_cmp(&(b.y, b.x)).unwrap()).unwrap();
+    let at = head(&mut h);
+    let to = json!([[low.x, low.y], [low.x + 60.0, low.y]]);
+    let no = h.state_mut().cad.run("multiwire", json!({"points": to, "wires": 3})).unwrap_err().to_string();
+    assert!(no.contains("no room"), "{no}");
+    assert_eq!(head(&mut h), at);
+}
+
+/// The incoming set across the top of a page, and three wires teed off it onto a breaker: they take the poles' spacing
+/// from the start, so none has a step, and each is on its own phase.
+#[test]
+fn three_phases_teed_off_the_incoming_set_reach_the_poles_straight() {
+    let (_t, mut h, _) = demo("multi-tee");
+    let page = new_page(&mut h, "Incoming");
+    let q = run(&mut h, "place", json!({"symbol": "mcb3", "at": [100.0, 180.0]}))["device"].as_str().unwrap().to_string();
+    let top = points(&mut h, page, &q).iter().map(|p| p.1.y).fold(f64::MIN, f64::max);
+    let mut poles: Vec<Pt> = points(&mut h, page, &q).into_iter().map(|p| p.1).filter(|p| p.y == top).collect();
+    poles.sort_by(|a, b| a.x.total_cmp(&b.x));
+    let incoming = run(&mut h, "multiwire", json!({"points": [[30.0, 250.0], [230.0, 250.0]], "kind": "3P+N+PE"}));
+    let set = lines(&incoming);
+    assert_eq!(set.len(), 5);
+    assert_eq!(incoming["spacing"], json!(10.0), "the standard's");
+    assert!(set.iter().zip(&set[1..]).all(|(a, b)| a[0].y - b[0].y == 10.0 && a[0].x == b[0].x && a[1].x == b[1].x), "level ends: {set:?}");
+    let v = run(&mut h, "multiwire", json!({"points": [[poles[0].x, 250.0], [poles[0].x, poles[0].y]], "kind": "3P"}));
+    for (i, w) in lines(&v).iter().enumerate() {
+        assert_eq!(w.as_slice(), [Pt::new(poles[i].x, 250.0 - 10.0 * i as f64), poles[i]], "straight down from its phase");
+    }
+    let d = doc(&mut h);
+    let route = |i: usize| RouteId::parse(incoming["wires"][i]["route"].as_str().unwrap()).unwrap();
+    let kept: Vec<Option<String>> = (0..5).map(|i| ecad_electrical::wires::joining::line_potential(&d, route(i))).collect();
+    assert_eq!(kept, ["L1", "L2", "L3", "N", "PE"].map(|p| Some(p.to_string())));
+    // One phase and neutral, taken from the lines that carry them.
+    let two = run(&mut h, "place", json!({"symbol": "mcb2", "at": [160.0, 180.0]}))["device"].as_str().unwrap().to_string();
+    let p = points(&mut h, page, &two).into_iter().map(|p| p.1).min_by(|a, b| (-a.y, a.x).partial_cmp(&(-b.y, b.x)).unwrap()).unwrap();
+    let v = run(&mut h, "multiwire", json!({"points": [[p.x, 250.0], [p.x, p.y]], "potentials": ["L1", "N"]}));
+    let from: Vec<f64> = lines(&v).iter().map(|w| w[0].y).collect();
+    assert_eq!(from, [250.0, 220.0], "from L1 and from N");
+}
+
+/// A turn like lanes crosses nowhere and keeps its spacing; one with the first wire staying on the left or on top
+/// crosses every pair once where the inside of the corner is not its own.
+#[test]
+fn a_set_turns_like_lanes_or_with_the_first_wire_first() {
+    let (_t, mut h, _) = demo("multi-turn");
+    new_page(&mut h, "Turns");
+    let mut draw = |x: f64, way: f64, turn: &str| {
+        let points = json!([[x, 150.0], [x + 60.0, 150.0], [x + 60.0, 150.0 + way]]);
+        let v = run(&mut h, "multiwire", json!({"points": points, "wires": 4, "spacing": 5.0, "turn": turn}));
+        run(&mut h, "undo", json!({}));
+        lines(&v)
+    };
+    for way in [-70.0, 70.0] {
+        // Turning up to the right the first wire is on the inside already: the two turns are one.
+        for (turn, crossed) in [("lanes", 0), ("first_stays", if way < 0.0 { 6 } else { 0 })] {
+            let set = draw(30.0, way, turn);
+            assert_eq!(crossings(&set), crossed, "{turn} {way}");
+            assert!(set.iter().zip(&set[1..]).all(|(a, b)| a[0].y - b[0].y == 5.0), "the first on top");
+            let last: Vec<f64> = set.iter().map(|w| w.last().unwrap().x).collect();
+            assert!(last.windows(2).all(|w| (w[1] - w[0]).abs() == 5.0), "the spacing after the corner: {last:?}");
+            if turn == "first_stays" {
+                assert!(last.windows(2).all(|w| w[1] > w[0]), "the first on the left");
+            }
+            assert!(set.iter().all(|w| w.last().unwrap().y == 150.0 + way), "level ends");
+        }
+    }
+}
+
+/// A set goes round a symbol as one: no wire of it runs through the symbol, or along another wire.
+#[test]
+fn a_set_goes_round_what_is_in_its_way() {
+    let (_t, mut h, _) = demo("multi-round");
+    let page = new_page(&mut h, "Round");
+    run(&mut h, "place", json!({"symbol": "power3", "at": [100.0, 150.0]}));
+    let v = run(&mut h, "multiwire", json!({"points": [[100.0, 190.0], [130.0, 110.0]], "wires": 3, "spacing": 5.0}));
+    let d = doc(&mut h);
+    let shown = ecad_model::connectivity::derive::connection_point_positions(&d, page);
+    let (lo, hi) = shown.iter().fold((Pt::new(f64::MAX, f64::MAX), Pt::new(f64::MIN, f64::MIN)), |(lo, hi), (_, _, p)| {
+        (Pt::new(lo.x.min(p.x), lo.y.min(p.y)), Pt::new(hi.x.max(p.x), hi.y.max(p.y)))
+    });
+    let set = lines(&v);
+    for (a, b) in set.iter().flat_map(|w| legs(w)) {
+        let clear = a.x.max(b.x) <= lo.x || a.x.min(b.x) >= hi.x || a.y.max(b.y) <= lo.y || a.y.min(b.y) >= hi.y;
+        assert!(clear, "{a:?} to {b:?} runs through {lo:?} {hi:?}");
+    }
+    assert!(square(&set));
+    assert_eq!(crossings(&set), 0);
+}
+
+/// In a project in inches the spacing is typed, drawn and offered in inches; the standard's 10 mm is what it is there.
+#[test]
+fn an_inch_project_has_its_spacing_in_inches() {
+    let (_t, mut h, _) = demo("multi-inch");
+    new_page(&mut h, "Inches");
+    let t = h.state_mut();
+    let p = t.project().unwrap().clone();
+    let before = p.read(&mut t.cad.session, |p, _| p.ledger.document().settings().clone()).unwrap();
+    let after = ecad_model::ProjectSettings { length_unit: ecad_model::LengthUnit::Inch, ..before.clone() };
+    p.apply_ops(&mut t.cad.session, "settings", vec![ecad_model::Op::SetProjectSettings { before, after }]).unwrap();
+    h.run_steps(3);
+    let v = run(&mut h, "multiwire", json!({"points": [[1.0, 6.0], [4.0, 6.0]], "wires": 3}));
+    let apart = |v: &Value| {
+        let set = lines(v);
+        set[0][0].y - set[1][0].y
+    };
+    assert!((apart(&v) - 10.0 / 25.4).abs() < 1e-9, "{}", apart(&v));
+    let v = run(&mut h, "multiwire", json!({"points": [[1.0, 4.0], [4.0, 4.0]], "wires": 3, "spacing": 0.5}));
+    assert!((apart(&v) - 0.5).abs() < 1e-9);
+    // On the line at the top, the box says inches and takes a fraction.
+    start(&mut h, Wires::ThreePhase, 8);
+    let of = |h: &H| h.get_by_id("ecad.wireset.spacing").value().unwrap_or_default();
+    assert_eq!(of(&h), "0.3937");
+    type_spacing(&mut h, "3/8");
+    let mm = h.state().shell.state.wire_set.spacing_mm.unwrap();
+    assert!((mm - 25.4 * 3.0 / 8.0).abs() < 1e-9, "{mm}");
+}
+
+fn type_spacing(h: &mut H, text: &str) {
+    let node = h.get_by_id("ecad.wireset.spacing");
+    node.focus();
+    h.run_steps(2);
+    let all = Modifiers { ctrl: true, command: true, ..Modifiers::NONE };
+    h.key_press_modifiers(all, Key::A);
+    h.run_steps(1);
+    h.event(Event::Text(text.into()));
+    h.run_steps(2);
+    h.key_press(Key::Enter);
+    h.run_steps(2);
+}
+
+// ---------------------------------------------------------------- the tool
+
+/// By hand: the choices on the line at the top, F for the turn, a double-click's Enter to end, and the choices there
+/// again the next time.
+#[test]
+fn the_tool_draws_what_the_line_at_the_top_says_and_keeps_it() {
+    let (_t, mut h, _) = demo("multi-tool");
+    let page = new_page(&mut h, "By hand");
+    see(&mut h, [30.0, 60.0], [300.0, 240.0]);
+    start(&mut h, Wires::ThreePhase, 8);
+    let pick = |h: &mut H, id: &str| {
+        h.get_by_id(id).click();
+        h.run_steps(3);
+    };
+    pick(&mut h, "ecad.wireset.wires.3p+n");
+    assert_eq!(h.state().shell.state.wire_set.wires, Wires::ThreePhaseN);
+    type_spacing(&mut h, "7.5");
+    click(&mut h, 60.0, 200.0);
+    click(&mut h, 140.0, 200.0);
+    let view = screen(&h, 0.0, 0.0);
+    key(&mut h, Key::F);
+    assert_eq!(screen(&h, 0.0, 0.0), view, "F turns the corner and leaves the view");
+    assert_eq!(h.state().shell.state.wire_set.turn, Turn::FirstStays);
+    click(&mut h, 140.0, 120.0);
+    let before = head(&mut h);
+    key(&mut h, Key::Enter);
+    assert_eq!(head(&mut h), before + 1);
+    let line = h.state().intent_text();
+    assert!(line.ends_with("4 wires drawn."), "nothing joined, nothing said of it: {line}");
+    assert!(h.query_by_label(ecad_app::shell::intent::SHOW_IT).is_none(), "they are where the pointer is");
+    let d = doc(&mut h);
+    let set: Vec<Vec<Pt>> = d.routes_on(page).map(|r| d.routes()[&r].points.clone()).collect();
+    assert_eq!((set.len(), crossings(&set)), (4, 6));
+    let mut tops: Vec<f64> = set.iter().map(|w| w[0].y).collect();
+    tops.sort_by(|a, b| b.total_cmp(a));
+    assert_eq!(tops, [200.0, 192.5, 185.0, 177.5]);
+    // Esc ends it; the next time it starts as it was left.
+    key(&mut h, Key::Escape);
+    h.state_mut().cad.session.cancel();
+    h.run_steps(3);
+    h.state_mut().cad.session.start("multiwire").unwrap();
+    h.run_steps(3);
+    let kept = h.state().shell.state.wire_set;
+    assert_eq!((kept.wires, kept.turn, kept.spacing_mm), (Wires::ThreePhaseN, Turn::FirstStays, Some(7.5)));
+}
+
+/// More wires than the device has points: the rest start free beside them, and the tool says so before the click. With
+/// several phases to choose from it asks once.
+#[test]
+fn wires_with_no_point_start_free_and_a_phase_is_asked_for_once() {
+    let (_t, mut h, _) = demo("multi-free");
+    let page = new_page(&mut h, "Free");
+    see(&mut h, [30.0, 60.0], [300.0, 240.0]);
+    let q = run(&mut h, "place", json!({"symbol": "mcb3", "at": [100.0, 180.0]}))["device"].as_str().unwrap().to_string();
+    let low = points(&mut h, page, &q).into_iter().map(|p| p.1).min_by(|a, b| (a.y, a.x).partial_cmp(&(b.y, b.x)).unwrap()).unwrap();
+    start(&mut h, Wires::ThreePhaseNPe, 8);
+    let at = screen(&h, low.x, low.y);
+    move_to(&mut h, at);
+    let cursor = h.state().cad.session.cursor;
+    let says = h.state().cad.session.says(cursor).unwrap().text;
+    assert!(says.contains("2, 4, 6") && says.ends_with("2 wires are free"), "{says}");
+    click(&mut h, low.x, low.y);
+    click(&mut h, low.x, low.y - 40.0);
+    key(&mut h, Key::Enter);
+    let line = h.state().intent_text();
+    assert!(line.ends_with("5 wires drawn, 3 ends connected."), "{line}");
+    let d = doc(&mut h);
+    let mut from: Vec<f64> = d.routes_on(page).map(|r| d.routes()[&r].points[0].x).collect();
+    from.sort_by(f64::total_cmp);
+    assert_eq!(from, [0.0, 5.0, 10.0, 15.0, 20.0].map(|x| low.x + x));
+    // One phase: which one is asked, answered with a button, and not asked again.
+    start(&mut h, Wires::OnePhaseN, 8);
+    let asked = h.state().cad.session.current_prompt().unwrap();
+    assert!(asked.accept.text && asked.keywords.iter().any(|k| k == "L2"), "{:?}", asked.keywords);
+    h.state_mut().cad.session.input(ecad_canvas::Input::Keyword("L2".into())).unwrap();
+    h.run_steps(2);
+    assert!(h.state().cad.session.current_prompt().unwrap().accept.point);
+    start(&mut h, Wires::OnePhaseNPe, 8);
+    assert!(h.state().cad.session.current_prompt().unwrap().accept.point, "asked once");
+}
+
+/// Found by the words people use for it, and in the Wire group.
+#[test]
+fn it_is_found_by_its_words() {
+    for words in ["multiple wires", "bus", "three phase", "parallel", "multi-wire"] {
+        assert!(search(words, 20).iter().any(|a| a.id == "wire.multi"), "{words}");
+    }
+    assert_eq!(find("wire.multi").unwrap().command, "multiwire");
+}

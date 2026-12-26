@@ -21,17 +21,21 @@ pub(crate) struct LabelCandidate {
     pub text: String,
     /// Length of its longest segment.
     pub longest: f64,
+    /// It stands on a PLC slot with room for the label in the slot's row.
+    pub in_row: bool,
 }
 
 /// The candidates (by index) that get a label under `rule`: with
-/// [`LabelRule::Net`] one per (net, label text), on the route whose longest segment is longest
-/// (ties: lower conductor ID, then lower representation ID); with [`LabelRule::Each`] every route
+/// [`LabelRule::Net`] one per (net, label text), on a route with room in the row of a PLC slot before the others, then on
+/// the route whose longest segment is longest (ties: lower conductor ID, then lower representation ID); with [`LabelRule::Each`] every route
 /// long enough. In both, every net drawn on the page is labelled at least once. The result keeps
 /// the candidates' order.
 pub(crate) fn labelled(candidates: &[LabelCandidate], rule: LabelRule) -> Vec<usize> {
     // The better of two candidates for one label.
-    let better =
-        |a: &LabelCandidate, b: &LabelCandidate| a.longest > b.longest || (a.longest == b.longest && (a.conductor, a.rep) < (b.conductor, b.rep));
+    let better = |a: &LabelCandidate, b: &LabelCandidate| match a.in_row.cmp(&b.in_row).then(a.longest.total_cmp(&b.longest)) {
+        std::cmp::Ordering::Equal => (a.conductor, a.rep) < (b.conductor, b.rep),
+        o => o.is_gt(),
+    };
     let mut chosen = vec![false; candidates.len()];
     match rule {
         LabelRule::Net => {

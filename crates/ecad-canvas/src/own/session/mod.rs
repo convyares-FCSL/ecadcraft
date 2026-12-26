@@ -98,6 +98,8 @@ pub struct Session {
     pub last_point: Vec2,
     /// Where the cursor is on the page, after snaps.
     pub cursor: Vec2,
+    /// Where the pointer was and where the grid put the cursor for it ([`Session::pointed_at`]).
+    pointed: Option<(Vec2, Vec2)>,
     /// The tangent or perpendicular snap under the cursor, when the running command can use one.
     pub cursor_deferred: Option<Deferred>,
     /// The points the cursor rested on, and the paths from them.

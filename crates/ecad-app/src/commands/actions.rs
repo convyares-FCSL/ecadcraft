@@ -263,6 +263,8 @@ impl Key {
 pub enum IdOf {
     /// `{"device": id}`.
     Device,
+    /// `{"slot": id}`: the PLC slot.
+    Slot,
     /// `{"wire": id}`.
     Wire,
     /// `{"cable": id}`.
@@ -539,6 +541,14 @@ fn movable(c: &Context) -> Enabled {
     }
 }
 
+/// Only a PLC slot is flipped.
+fn on_plc_slot(c: &Context) -> Enabled {
+    match c.target {
+        Some(t) if t.plc_slot => write(c),
+        _ => Enabled::Greyed { why: tr!("commands.actions.not_a_plc_slot").into(), next: None },
+    }
+}
+
 /// Only a continuation arrow has a head.
 fn on_arrow(c: &Context) -> Enabled {
     match c.target {
@@ -751,14 +761,23 @@ pub const ACTIONS: &[Action] = &[
         &["connector", "plug", "socket", "d-sub", "m12", "mated"],
     ),
     // ---- Wire.
-    tool("wire.bridge", "bridge", "Bridge", Icon::Connect, ToolGroup::Wire, 1, &["wire between terminals"]),
+    tool(
+        "wire.multi",
+        "multiwire",
+        "Multi-wire",
+        Icon::WireSet,
+        ToolGroup::Wire,
+        1,
+        &["multiple wires", "several wires", "parallel", "bus", "three phase", "3 phase", "3P", "1P+N", "DC"],
+    ),
+    tool("wire.bridge", "bridge", "Bridge", Icon::Connect, ToolGroup::Wire, 2, &["wire between terminals"]),
     group_app(
         "wire.continuation",
         "place",
         App::Continuation,
         "Continuation",
         Icon::GoTo,
-        Some((ToolGroup::Wire, 2)),
+        Some((ToolGroup::Wire, 3)),
         &["continuation", "arrow"],
         write,
     ),
@@ -768,10 +787,10 @@ pub const ACTIONS: &[Action] = &[
         "Potential",
         Icon::Line,
         ToolGroup::Wire,
-        3,
+        4,
         &["draw a potential", "rail", "supply line", "bus", "24V", "L1"],
     ),
-    tool("wire.turn", "wireorder", "Turn", Icon::Rotate, ToolGroup::Wire, 4, &["wire order", "tee", "T", "which way a wire goes"]),
+    tool("wire.turn", "wireorder", "Turn", Icon::Rotate, ToolGroup::Wire, 5, &["wire order", "tee", "T", "which way a wire goes"]),
     tool("cable.slash", "cableslash", "Cable slash", Icon::Cable, ToolGroup::Cable, 0, &["new cable"]),
     tool("cable.continue", "cablecontinue", "Continue cable", Icon::GoTo, ToolGroup::Cable, 1, &["cable on another page"]),
     // Drawn on a cable's cores: a twist or a screen (Twist / Screen at its prompt).
@@ -853,6 +872,18 @@ pub const ACTIONS: &[Action] = &[
         search: &["turn"],
         searchable: true,
         enabled: write,
+    },
+    // On the wheel of a PLC slot where another device has Rotate ([`wheel_for`]).
+    Action {
+        enabled: on_plc_slot,
+        ..search_only(
+            "plc.flip",
+            "plcflip",
+            Params::Id(IdOf::Slot),
+            "Flip",
+            Icon::Mirror,
+            &["plc", "card", "turn over", "upside down", "top", "bottom"],
+        )
     },
     Action {
         id: "edit.mirror",
@@ -1700,7 +1731,8 @@ const ON_SYMBOL: &[&str] = &["edit.scoot", "connector.renamepin", "device.mainsy
 const ON_DRAWN: &[&str] = &["edit.scoot", "component.addpoint", "device.mainsymbol"];
 
 /// The wheel of `target`: its kind's ([`wheel`]), except that a device whose clicked
-/// representation is a drawing offers Make symbol where a symbol offers Edit symbol, a jumper bar's line has Hide
+/// representation is a drawing offers Make symbol where a symbol offers Edit symbol, a PLC slot has Flip where
+/// another device has Rotate, a jumper bar's line has Hide
 /// jumper bar on its strip's wheel, and several wires have Make busbar where a
 /// selection has Mirror (which keeps its key and its button).
 pub fn wheel_for(target: &Target) -> [Option<&'static Action>; 8] {
@@ -1711,6 +1743,12 @@ pub fn wheel_for(target: &Target) -> [Option<&'static Action>; 8] {
         && slot.is_some_and(|a| a.id == "symbol.edit")
     {
         *slot = find("symbol.make");
+    }
+    if target.plc_slot
+        && let Some(slot) = out.get_mut(Slot::Left.index())
+        && slot.is_some_and(|a| a.id == "edit.rotate")
+    {
+        *slot = find("plc.flip");
     }
     if target.jumper_bar.is_some()
         && let Some(slot) = out.get_mut(Slot::Left.index())

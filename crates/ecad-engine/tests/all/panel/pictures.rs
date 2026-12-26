@@ -247,7 +247,8 @@ fn a_device_brought_forward_covers_the_other_whatever_was_drawn_first() {
 #[test]
 fn what_a_person_draws_on_the_page_is_over_the_devices() {
     let mut h = project(Scale::S5);
-    h.cmdline("line 100,100 200,150 ");
+    // Typed at true size, as on every page to a scale: at 1:5 it is on paper from 100,100 to 200,150.
+    h.cmdline("line 500,500 1000,750 ");
     let d = drawing(&mut h);
     let line = d.model.iter().position(|e| {
         e.common.layer != ecad_engine::panel::draw::LAYER && matches!(&e.kind, EntityKind::Line(l) if l.a.x == 100.0 && l.b.x == 200.0)

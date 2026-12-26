@@ -196,18 +196,18 @@ fn a_channel_on_several_wires_says_which_terminal_each_wire_is_on_and_where_it_g
     let cpu = node(&mut h, "plccpu", 8);
     let ai = slot(&mut h, &cpu, "plcai", 4);
     run(&mut h, "newpage", json!({"title": "Analogue"})).unwrap();
-    for (i, x) in [100, 110, 120, 130].into_iter().enumerate() {
+    for (i, x) in [100, 120, 140, 160].into_iter().enumerate() {
         let y = if i % 2 == 0 { 60 } else { 30 };
         let lamp = run(&mut h, "place", json!({"symbol": "lamp", "at": [x, y]})).unwrap()["device"].as_str().unwrap().to_string();
         run(&mut h, "setprop", json!({"device": lamp, "key": "tag", "value": format!("-P8{i}")})).unwrap();
         run(&mut h, "wire", json!({"points": [[x, 220], [x, y + 5]]})).unwrap();
     }
-    run(&mut h, "plcchannels", json!({"slot": ai.hex(), "from": [95, 150], "to": [135, 150]})).unwrap();
+    run(&mut h, "plcchannels", json!({"slot": ai.hex(), "from": [95, 150], "to": [165, 150]})).unwrap();
     // The third wire goes on to six more, more than one line of the list holds.
     for (i, x) in [180, 200, 220, 240, 260, 280].into_iter().enumerate() {
         let lamp = run(&mut h, "place", json!({"symbol": "lamp", "at": [x, 60]})).unwrap()["device"].as_str().unwrap().to_string();
         run(&mut h, "setprop", json!({"device": lamp, "key": "tag", "value": format!("-P9{i}")})).unwrap();
-        run(&mut h, "wire", json!({"points": [[x, 65], [x, 90], [x - if i == 0 { 60 } else { 20 }, 90]]})).unwrap();
+        run(&mut h, "wire", json!({"points": [[x, 65], [x, 90], [x - if i == 0 { 40 } else { 20 }, 90]]})).unwrap();
     }
 
     let id = page_of(&mut h, "several.pdf");
