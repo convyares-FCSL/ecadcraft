@@ -6,14 +6,17 @@
 //!   whose order does not change with what is assigned. Each is **assigned**
 //!   when exactly one part, placed once, is it. What is on more parts, or on a part placed more than once, is said in words, and so is a
 //!   part that belongs to another cabinet or to a device the export does not hold.
-//! - The rails are in the list too, to go to. They are no devices, so they do not count and nothing is assigned to them (`rails`).
+//! - **Rails** and **Trunking** are rows that any number of components can be, several in one press. What they hold is one rail or one piece
+//!   of trunking per body (`rails`). They are not counted, and auto-assign leaves them alone.
+//! - Each rail is in the list too, to go to. It is no device, so it does not count and nothing is assigned to it.
 //! - A part says itself what it is: `ecad.role`, the cabinet in `ecad.enclosure`, a device's id in `ecad.device`. Nothing else keeps a
 //!   link, so an undo, a copy and a deleted part are right at the next reading, whoever did it.
 //! - [`read`] takes one list of the components and asks each for its properties: SolidCraft has no one command for all of them
 //!   that a run which only reads may use.
 //! - **assign** takes what is selected in 3D: a face, an edge or a body stands for its component, or for the
-//!   device's part it lies in, or for the linked design it came from. Every other part that was the same loses the link. Only
-//!   properties change, never a shape, a name or a part number.
+//!   device's part, the rails or the trunking it lies in, or for the linked design it came from. A body that lies loose in the design, or beside
+//!   the parts of the panel in the component that holds them, stands for nothing: a component is to be made of it first. Every other part that was
+//!   the same loses the link. Only properties change, never a shape, a name or a part number.
 //! - **auto-assign** assigns whatever has no part yet to the one component that is called as it is in the list, `-F1` or `-F1:1`. Two
 //!   that fit, or none, are left alone and named.
 //! - **unassign** takes the link off. **detail-outline** swaps how `export` draws a device, the plate or the door, and **draw-as** sets it
@@ -123,6 +126,8 @@ pub(crate) struct Links {
     too_many_lines: BTreeSet<String>,
     /// The rails, by their numbers.
     pub(crate) rails: Vec<Rail>,
+    /// How many rails and how many pieces of trunking are assigned, wherever they stand.
+    pieces: [usize; 2],
 }
 
 /// A text that is there and not empty.
@@ -174,7 +179,7 @@ fn read(host: &mut dyn Host, document: &Value, panel: &Value) -> Result<Links, E
     for (id, p) in parts.iter_mut().filter(|(id, _)| **id != 0) {
         let meta = host.run("component.metadata", &json!({"component": id}))?;
         let of = |key: &str| text(&meta["properties"][key]);
-        p.role = Role::of(of("ecad.role").as_deref(), &p.name);
+        p.role = Role::of(of("ecad.role").as_deref());
         (p.device, p.enclosure, p.drawn) = (of("ecad.device"), of("ecad.enclosure"), of(DRAWN));
     }
     // A body counts for every component it is placed in.
@@ -201,14 +206,17 @@ fn read(host: &mut dyn Host, document: &Value, panel: &Value) -> Result<Links, E
     });
     let wanted = Role::CABINET.into_iter().map(Wanted::cabinet).chain(devices).collect();
     let enclosure = text(&panel["enclosure"]).unwrap_or_default();
-    let mut rails = Vec::new();
+    let (mut rails, mut pieces) = (Vec::new(), [0; 2]);
     // Nothing else of the list is measured.
     if parts.values().any(|p| p.role.is_some_and(Role::is_runs)) {
         let built = design::read(host, &enclosure)?.built;
         let (plate, door) = export::sheets(&built);
-        rails = rails::rails(&enclosure, &built, &plate, &door);
+        let runs = rails::runs_in(&enclosure, &built, &plate, &door);
+        let of_rails = runs.iter().filter(|r| r.is_rail).count();
+        pieces = [of_rails, runs.len() - of_rails];
+        rails = rails::rails(runs, &plate, &door);
     }
-    Ok(Links { enclosure, wanted, parts, turns, too_many_lines: kept::too_many_lines(document), rails })
+    Ok(Links { enclosure, wanted, parts, turns, too_many_lines: kept::too_many_lines(document), rails, pieces })
 }
 
 /// The panel this design holds, with its devices and the parts they are now.
@@ -281,15 +289,34 @@ impl Links {
         self.wanted.iter().find(|w| self.is(p, w))
     }
 
-    /// The parts that are of another cabinet, or a device the export does not hold.
-    fn strays(&self) -> Vec<&Part> {
-        self.parts.values().filter(|p| p.role.is_some_and(|r| !r.is_runs()) && self.wanted_of(p).is_none()).collect()
+    /// The components of this cabinet assigned as `role`, one that several can have.
+    fn runs_of(&self, role: Role) -> Vec<&Part> {
+        self.parts.values().filter(|p| p.role == Some(role) && self.is_run(p)).collect()
     }
 
-    /// Whether `p` is nothing of the panel, so that it can be given to a device.
+    /// Whether `p` holds rails or trunking of this cabinet.
+    fn is_run(&self, p: &Part) -> bool {
+        p.role.is_some_and(Role::is_runs) && p.enclosure.as_deref() == Some(&self.enclosure)
+    }
+
+    /// The parts that are of another cabinet, or a device the export does not hold.
+    fn strays(&self) -> Vec<&Part> {
+        self.parts.values().filter(|p| p.role.is_some() && !self.is_run(p) && self.wanted_of(p).is_none()).collect()
+    }
+
+    /// Whether `p` is nothing of the panel, so that it can be assigned.
     pub(crate) fn is_free(&self, p: &Part) -> bool {
-        let is_run = std::iter::once(p).chain(self.above(p)).any(|q| q.role.is_some_and(Role::is_runs));
-        !is_run && self.wanted_of(p).is_none()
+        self.run_with(p).is_none() && self.wanted_of(p).is_none()
+    }
+
+    /// The component assigned as rails or trunking that `p` is or lies in.
+    fn run_with<'a>(&'a self, p: &'a Part) -> Option<&'a Part> {
+        std::iter::once(p).chain(self.above(p)).find(|q| self.is_run(q))
+    }
+
+    /// Whether something assigned lies in `p`.
+    fn holds_assigned(&self, p: &Part) -> bool {
+        self.parts.values().any(|o| o.role.is_some() && self.above(o).any(|a| a.id == p.id))
     }
 
     /// Every placement of `part`, as the occurrences from the design down to it.
@@ -376,6 +403,10 @@ impl Links {
                     part_number: w.part_number.clone(),
                 };
                 rows.extend(of.iter().zip(marks).map(item));
+            }
+            if is_open && at == 0 {
+                let runs = |(role, pieces): (Role, usize)| Row::Runs { id: role.word(), name: role.name(), parts: self.runs_of(role).len(), pieces };
+                rows.extend(Role::RUNS.into_iter().zip(self.pieces).map(runs));
             }
             if at == 0 && !self.rails.is_empty() {
                 let is_open = open.contains(list::RAILS);
@@ -527,8 +558,13 @@ impl Links {
         let (cabinet, devices): (Vec<&Wanted>, Vec<&Wanted>) = self.wanted.iter().partition(|w| w.role != Role::Device);
         let strays: Vec<Value> = self.strays().iter().map(|p| json!({"component": p.id, "name": p.name, "device": p.device})).collect();
         let rail = |r: &Rail| json!({"id": r.run.id, "name": r.name, "face": r.run.side.word(), "profile": r.run.word, "length": r.length(), "bodies": r.run.bodies});
+        let runs = |role: Role| {
+            let of: Vec<Value> = self.runs_of(role).iter().map(|p| json!({"component": p.id, "name": p.name})).collect();
+            json!({"id": role.word(), "parts": of})
+        };
         let State { count, wrong } = self.state();
         json!({
+            "runs": Role::RUNS.map(runs),
             "cabinet": cabinet.into_iter().map(row).collect::<Vec<_>>(), "devices": devices.into_iter().map(row).collect::<Vec<_>>(),
             "rails": self.rails.iter().map(rail).collect::<Vec<_>>(), "not_in_export": strays, "wrong": wrong, "said": format!("{count}. {wrong}").trim_end()
         })
@@ -547,6 +583,8 @@ pub(crate) enum Subject<'a> {
     Wanted(&'a Wanted),
     /// A part of nothing here, by its row.
     Stray(&'a Part),
+    /// The row of the rails or of the trunking.
+    Runs(Role),
     Rail(&'a Rail),
 }
 
@@ -555,6 +593,7 @@ impl<'a> Subject<'a> {
         match self {
             Subject::Wanted(w) => w.name(),
             Subject::Stray(p) => &p.name,
+            Subject::Runs(role) => role.name(),
             Subject::Rail(r) => &r.name,
         }
     }
@@ -564,6 +603,7 @@ impl<'a> Subject<'a> {
         match self {
             Subject::Wanted(w) => w.group(),
             Subject::Stray(_) => list::STRAYS.into(),
+            Subject::Runs(_) => list::CABINET.into(),
             Subject::Rail(_) => list::RAILS.into(),
         }
     }
@@ -592,6 +632,11 @@ impl<'a> Subject<'a> {
         let w = match self {
             Subject::Wanted(w) => w,
             Subject::Stray(_) => return String::new(),
+            Subject::Runs(role) => {
+                let of = l.runs_of(*role);
+                let what = if of.is_empty() { "nothing is assigned yet".into() } else { quoted(&of) };
+                return format!("{}: {what}.", role.name());
+            }
             Subject::Rail(r) => {
                 let face = if r.is_on_door() { "the door" } else { "the mounting plate" };
                 return format!("{}: {} mm, {} mm long, on {face}.", r.name, r.profile(), r.length());
@@ -621,6 +666,7 @@ impl<'a> Subject<'a> {
         match self {
             Subject::Wanted(w) => l.parts_of(w),
             Subject::Stray(p) => vec![*p],
+            Subject::Runs(role) => l.runs_of(*role),
             Subject::Rail(_) => Vec::new(),
         }
     }
@@ -655,9 +701,12 @@ pub(crate) fn named_by<'a>(l: &'a Links, named: &str) -> Result<Subject<'a>, Err
         let rail = l.rails.iter().find(|r| r.run.id == id);
         return rail.map(Subject::Rail).ok_or_else(|| Error::invalid("row", "that rail is no longer in the design: press Import/Refresh"));
     }
+    if let Some(role) = Role::RUNS.into_iter().find(|r| r.word() == named) {
+        return Ok(Subject::Runs(role));
+    }
     match named.strip_prefix(PART_ROW) {
         Some(id) => {
-            let part = id.parse().ok().and_then(|id: i64| l.parts.get(&id)).filter(|p| p.role.is_some_and(|r| !r.is_runs()));
+            let part = id.parse().ok().and_then(|id: i64| l.parts.get(&id)).filter(|p| p.role.is_some() && !l.is_run(p));
             let part =
                 part.ok_or_else(|| Error::invalid("row", "that part is no longer in the design or is nothing of a panel now: press Import/Refresh"))?;
             Ok(l.wanted_of(part).map_or(Subject::Stray(part), Subject::Wanted))
@@ -678,8 +727,8 @@ pub(crate) enum Selected<'a> {
     One(&'a Part, Option<&'a Part>),
 }
 
-/// The component a picked body of `part` stands for: the device it lies in, or `part` with the outermost component above it that holds
-/// nothing of the panel yet, as a model of several components does and the whole cabinet soon does not.
+/// The component a picked body of `part` stands for: the device, the rails or the trunking it lies in, or `part` with the outermost component
+/// above it that holds nothing of the panel yet, as a model of several components does and the whole cabinet soon does not.
 fn holder<'a>(l: &'a Links, part: &'a Part) -> (&'a Part, Option<&'a Part>) {
     if part.role.is_some() {
         return (part, None);
@@ -687,29 +736,32 @@ fn holder<'a>(l: &'a Links, part: &'a Part) -> (&'a Part, Option<&'a Part>) {
     let mut top = None;
     for p in l.above(part) {
         match p.role {
-            Some(Role::Device) => return (p, None),
+            Some(Role::Device | Role::Rails | Role::Trunking) => return (p, None),
             Some(_) => break,
-            None if l.parts.values().any(|o| o.role.is_some() && l.above(o).any(|a| a.id == p.id)) => break,
+            None if l.holds_assigned(p) => break,
             None => top = Some(p),
         }
     }
     (part, top)
 }
 
-/// What is selected in 3D.
+/// Components, each with the one at the top of what it lies in when only a piece of that was selected.
+pub(crate) type Chosen<'a> = Vec<(&'a Part, Option<&'a Part>)>;
+
+/// All that is selected in 3D, as the components it stands for, or in words why it stands for none.
 ///
 /// # Errors
 /// Whatever the command refuses.
-pub(crate) fn selected<'a>(host: &mut dyn Host, l: &'a Links) -> Result<Selected<'a>, Error> {
+pub(crate) fn selected_all<'a>(host: &mut dyn Host, l: &'a Links) -> Result<Result<Chosen<'a>, String>, Error> {
     let reply = host.run("selection.get", &json!({}))?;
-    let mut found: Vec<(&Part, Option<&Part>)> = Vec::new();
+    let mut found: Chosen = Vec::new();
     for item in list(&reply["items"]) {
         let Some(part) = item["component"]["id"].as_i64().and_then(|id| l.parts.get(&id)) else {
-            return Ok(Selected::Unfit("what is selected is not a part: select a component, or a body or face of one".into()));
+            return Ok(Err("what is selected is not a part: select a component, or a body or face of one".into()));
         };
-        if part.id == 0 {
-            return Ok(Selected::Unfit(
-                "the body selected is in no component: right-click it, make a component of it (Create Components from Bodies), and select that"
+        if part.id == 0 || item["kind"] != "occurrence" && part.role.is_none() && l.holds_assigned(part) {
+            return Ok(Err(
+                "the body selected is in no component of its own: right-click it, make a component of it (Create Components from Bodies), and select that"
                     .into(),
             ));
         }
@@ -724,6 +776,18 @@ pub(crate) fn selected<'a>(host: &mut dyn Host, l: &'a Links) -> Result<Selected
             found.push(one);
         }
     }
+    Ok(Ok(found))
+}
+
+/// What is selected in 3D, for a row that one component is.
+///
+/// # Errors
+/// Whatever the command refuses.
+pub(crate) fn selected<'a>(host: &mut dyn Host, l: &'a Links) -> Result<Selected<'a>, Error> {
+    let found = match selected_all(host, l)? {
+        Ok(found) => found,
+        Err(why) => return Ok(Selected::Unfit(why)),
+    };
     Ok(match found.as_slice() {
         [] => Selected::Nothing,
         [(p, top)] => Selected::One(p, *top),
@@ -731,6 +795,101 @@ pub(crate) fn selected<'a>(host: &mut dyn Host, l: &'a Links) -> Result<Selected
             Selected::Unfit(format!("{} parts are selected ({}): select one", more.len(), quoted(&more.iter().map(|(p, _)| *p).collect::<Vec<_>>())))
         }
     })
+}
+
+/// `chosen` as a sentence begins: ```A`, `B` are``.
+pub(crate) fn are(chosen: &Chosen) -> String {
+    let parts: Vec<&Part> = chosen.iter().map(|(p, _)| *p).collect();
+    format!("{} {}", quoted(&parts), if parts.len() == 1 { "is" } else { "are" })
+}
+
+/// `it` for one, `them` for more.
+pub(crate) fn it(n: usize) -> &'static str {
+    if n == 1 { "it" } else { "them" }
+}
+
+/// What a press does to the components selected, for a row that several can be.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Press {
+    Assign,
+    Unassign,
+    /// Take them off when all are the row's already, else assign those that are not.
+    Either,
+}
+
+/// Assign the components selected in 3D as `role`, one that several can have, or take them off.
+///
+/// # Errors
+/// `invalid-input` with nothing selected that fits; `unsupported` for a component that is something else of the panel; whatever a command refuses.
+fn press_runs(host: &mut dyn Host, l: &Links, role: Role, press: Press) -> Result<Value, Error> {
+    let name = role.name();
+    let chosen = selected_all(host, l)?.map_err(|why| Error::invalid("component", why))?;
+    let is_in = |p: &Part| p.role == Some(role) && l.is_run(p);
+    let is_off = press == Press::Unassign || press == Press::Either && !chosen.is_empty() && chosen.iter().all(|(p, _)| is_in(p));
+    let of: Vec<&Part> = match (is_off, chosen.is_empty()) {
+        (true, true) => l.runs_of(role),
+        (true, false) => chosen.iter().map(|(p, _)| *p).filter(|p| is_in(p)).collect(),
+        (false, true) => {
+            return Err(Error::invalid(
+                "component",
+                format!(
+                    "nothing is selected in 3D: select each component that holds {}, click {name} in the list and press Assign/Unassign",
+                    role.word()
+                ),
+            ));
+        }
+        (false, false) => chosen.iter().map(|(p, _)| *p).filter(|p| !is_in(p)).collect(),
+    };
+    if !is_off {
+        for p in &of {
+            check_run(l, p, role)?;
+        }
+    }
+    for p in &of {
+        if is_off {
+            unlink(host, p)?;
+        } else {
+            let properties = json!({"ecad.role": role.word(), "ecad.enclosure": l.enclosure, "ecad.device": null, "ecad.turn": null, "ecad.base": null, DRAWN: null});
+            host.run("component.metadata.set", &json!({"component": p.id, "properties": properties}))?;
+        }
+    }
+    pick::change(host, |k| k.used = of.iter().map(|p| p.id).collect())?;
+    let (verb, stay) = if of.len() == 1 { ("is", "It stays") } else { ("are", "They stay") };
+    let (words, status) = match (is_off, of.is_empty()) {
+        (true, true) => (format!("Nothing selected is assigned as {name}, so there is nothing to unassign."), "Nothing to unassign".to_string()),
+        (true, false) => {
+            (format!("{} {verb} not assigned as {name} any more. {stay} as before in 3D.", quoted(&of)), format!("{name}: {} unassigned", of.len()))
+        }
+        (false, true) => (format!("{} assigned as {name} already.", are(&chosen)), format!("{name} already")),
+        (false, false) => {
+            let each = if role == Role::Rails { "a rail" } else { "a piece of trunking" };
+            let empty: Vec<&Part> = of.iter().copied().filter(|p| !p.has_body).collect();
+            let none = if empty.is_empty() { String::new() } else { format!(" No body yet in {}.", quoted(&empty)) };
+            (
+                format!("{} {verb} assigned as {name}: each body in {} is {each}.{none}", quoted(&of), it(of.len())),
+                format!("{name}: {} assigned", of.len()),
+            )
+        }
+    };
+    Ok(
+        json!({"row": role.word(), "components": of.iter().map(|p| p.id).collect::<Vec<_>>(), "changed": !of.is_empty(), "status": status, "message": words}),
+    )
+}
+
+/// Refuse to have `p` as `role` when it is something of the panel, or holds or lies in something that is.
+fn check_run(l: &Links, p: &Part, role: Role) -> Result<(), Error> {
+    let above = l.above(p).find(|a| a.role.is_some_and(|r| r == Role::Device || r.is_runs()));
+    let is = l.wanted_of(p).map(Wanted::name).or(p.role.filter(|_| l.is_run(p)).map(Role::name));
+    let why = if let Some(is) = is {
+        format!("is assigned as {is}: unassign it there first")
+    } else if let Some(a) = above {
+        format!("lies in `{}`, which is assigned already", a.name)
+    } else if l.holds_assigned(p) {
+        format!("holds other parts of the panel: select only the component that holds {}", role.word())
+    } else {
+        return Ok(());
+    };
+    Err(Error::Unsupported(format!("`{}` {why}", p.name)))
 }
 
 fn unlink(host: &mut dyn Host, part: &Part) -> Result<(), Error> {
@@ -791,10 +950,14 @@ const NOT_ASSIGNED: &str = "nothing is assigned to it: click the device in the l
 ///
 /// # Errors
 /// `invalid-input` when no row is picked, not exactly one component is selected, or it is another than the row was dealt with
-/// since its click; `unsupported` for a component that holds rails and trunking or is placed more than once; whatever a command refuses.
+/// since its click; `unsupported` for a component that holds rails or trunking or is placed more than once; whatever a command refuses. The rows
+/// Rails and Trunking take several.
 pub(crate) fn assign(host: &mut dyn Host) -> Result<Value, Error> {
     let l = links(host)?;
     let (subject, kept) = picked_part(host, &l, NOT_ASSIGNED)?;
+    if let Subject::Runs(role) = subject {
+        return press_runs(host, &l, role, Press::Assign);
+    }
     let chosen = selected(host, &l)?;
     check_chosen(&subject, &kept, &chosen)?;
     assign_to(host, &l, &subject, chosen)
@@ -807,6 +970,9 @@ pub(crate) fn assign(host: &mut dyn Host) -> Result<Value, Error> {
 pub(crate) fn assign_or_unassign(host: &mut dyn Host) -> Result<Value, Error> {
     let l = links(host)?;
     let (subject, kept) = picked_part(host, &l, NOT_ASSIGNED)?;
+    if let Subject::Runs(role) = subject {
+        return press_runs(host, &l, role, Press::Either);
+    }
     let parts = subject.parts(&l);
     let mut chosen = selected(host, &l)?;
     check_chosen(&subject, &kept, &chosen)?;
@@ -850,7 +1016,7 @@ pub(crate) fn assign_or_unassign(host: &mut dyn Host) -> Result<Value, Error> {
 fn assign_to(host: &mut dyn Host, l: &Links, subject: &Subject, chosen: Selected) -> Result<Value, Error> {
     let w = match subject {
         Subject::Wanted(w) => *w,
-        Subject::Stray(_) | Subject::Rail(_) => {
+        Subject::Stray(_) | Subject::Runs(_) | Subject::Rail(_) => {
             return Err(Error::invalid("row", "this row is a part that is nothing of this export: click the device it should be"));
         }
     };
@@ -864,10 +1030,11 @@ fn assign_to(host: &mut dyn Host, l: &Links, subject: &Subject, chosen: Selected
         }
         Selected::Unfit(why) => return Err(Error::invalid("component", why)),
     };
-    if let Some(folder) = std::iter::once(part).chain(l.above(part)).find(|p| p.role.is_some_and(Role::is_runs)) {
+    if let Some(run) = l.run_with(part) {
+        let row = run.role.map_or("", Role::name);
         return Err(Error::Unsupported(format!(
-            "`{}` is or lies in `{}`, which holds the rails and trunking: they are exported without a tag",
-            part.name, folder.name
+            "`{}` is or lies in `{}`, which is assigned as {row}: click {row} in the list and press Assign/Unassign to take it off there first",
+            part.name, run.name
         )));
     }
     let places = l.placements(part).len();
@@ -967,6 +1134,9 @@ pub(crate) fn auto_assign(host: &mut dyn Host) -> Result<Value, Error> {
 pub(crate) fn unassign(host: &mut dyn Host) -> Result<Value, Error> {
     let l = links(host)?;
     let (subject, _) = picked_part(host, &l, NOT_ASSIGNED)?;
+    if let Subject::Runs(role) = subject {
+        return press_runs(host, &l, role, Press::Unassign);
+    }
     unassign_from(host, &l, &subject)
 }
 
@@ -999,6 +1169,10 @@ fn drawn_row<'a>(host: &mut dyn Host, l: &'a Links) -> Result<(Subject<'a>, &'a 
     let (subject, _) = picked_part(host, l, "there is nothing to draw: a rail is exported by its place and size")?;
     if matches!(&subject, Subject::Wanted(w) if w.role == Role::Enclosure) {
         return Err(Error::invalid("device", "the enclosure is exported as its size alone, so there is nothing to draw"));
+    }
+    if let Subject::Runs(role) = subject {
+        let words = format!("{} of the list is exported by place and size, so there is nothing to draw", role.name());
+        return Err(Error::invalid("device", words));
     }
     let first = subject.parts(l).first().copied();
     let part = first.ok_or_else(|| Error::invalid("device", format!("{} has no part, so there is nothing to draw", subject.name())))?;

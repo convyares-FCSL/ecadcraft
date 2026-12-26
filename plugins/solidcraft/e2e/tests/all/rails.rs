@@ -10,7 +10,7 @@
 use ecad_solidcraft_e2e::{SolidCraft, build_package};
 use serde_json::{Value, json};
 
-use crate::common::{draw, draw_cabinet, exec, import_and_assign, place_device, programs};
+use crate::common::{RAILS, assign_runs, draw, draw_body, draw_cabinet, exec, import_and_assign, place_device, programs};
 use crate::export::{component, corners, ecad_in, folder, ok, steps};
 
 /// The face of the body `body` that looks along `way`.
@@ -75,8 +75,7 @@ fn devices_are_put_on_rails_slide_along_them_and_are_exported_there() {
     // The device on the door stands off it by a rail and 1 mm.
     let [lo, hi] = corners(&mut sc, &t3);
     let z = middle([lo, hi])[2];
-    let holder = ok(sc.command("component.create", json!({"name": "Door rails and trunking", "parent": 0, "activate": false})))["component"].clone();
-    draw(&mut sc, &holder, "Door rail", [[lo[0] - 50.0, lo[1], z - 17.5], [hi[0] + 50.0, lo[1] + 7.5, z + 17.5]]);
+    draw(&mut sc, &json!(0), "Door rail", [[lo[0] - 50.0, lo[1], z - 17.5], [hi[0] + 50.0, lo[1] + 7.5, z + 17.5]]);
     // Its cap goes through the door: of a part behind it nothing is exported.
     let [c, front] = [middle([lo, hi])[0], corners(&mut sc, "Door")[0][1]];
     let part = component(&mut sc, &t3)["id"].clone();
@@ -87,6 +86,7 @@ fn devices_are_put_on_rails_slide_along_them_and_are_exported_there() {
     ok(sc.command("component.activate", json!({"component": 0})));
     shift(&mut sc, &t3, [0.0, 8.5, 0.0]);
     import_and_assign(&mut sc, &panel);
+    assign_runs(&mut sc, "rails", &["Door rail"]);
 
     let rails = ok(sc.plugin("refresh", json!({})))["rails"].clone();
     let bodies: Vec<String> = rails.as_array().unwrap().iter().map(|r| r["bodies"][0].as_str().unwrap().to_string()).collect();
@@ -116,7 +116,7 @@ fn devices_are_put_on_rails_slide_along_them_and_are_exported_there() {
     assert_eq!((corners(&mut sc, &t1), steps(&mut sc)), (before, count));
     let listed = ok(sc.command("joint.list", json!({"quiet": true})));
     assert_eq!(listed["joints"], json!([]), "{listed}");
-    assert_eq!(component(&mut sc, "Rails and trunking")["occurrences"][0]["grounded"], json!(false));
+    assert_eq!(component(&mut sc, RAILS)["occurrences"][0]["grounded"], json!(false));
 
     // Then by any face, and the second of the part number with it.
     for t in [&t1, &t2] {
@@ -142,7 +142,7 @@ fn devices_are_put_on_rails_slide_along_them_and_are_exported_there() {
     for swing in [false, true] {
         if swing {
             let hinge = corners(&mut sc, "Door")[0];
-            for name in ["Door", "Door rails and trunking"] {
+            for name in ["Door", "Door rail"] {
                 let occurrence = component(&mut sc, name)["occurrences"][0]["id"].clone();
                 let turn = json!({"occurrence": occurrence, "space": "world", "axis": [0, 0, 1], "angle": "-90 deg", "origin": hinge, "move_grounded": true});
                 ok(sc.command("occurrence.move", turn));
@@ -159,8 +159,8 @@ fn devices_are_put_on_rails_slide_along_them_and_are_exported_there() {
 
     // An upright rail beside the cabinet's own, and a part that is of no device.
     let plate = corners(&mut sc, "Mounting plate");
-    let runs = component(&mut sc, "Rails and trunking")["id"].clone();
-    draw(&mut sc, &runs, "Upright", [[plate[1][0] - 40.0, -7.5, 50.0], [plate[1][0] - 5.0, 0.0, 250.0]]);
+    let runs = component(&mut sc, RAILS)["id"].clone();
+    draw_body(&mut sc, &runs, "Upright", [[plate[1][0] - 40.0, -7.5, 50.0], [plate[1][0] - 5.0, 0.0, 250.0]]);
     draw(&mut sc, &json!(0), "Loose", [[1500.0, -60.0, 900.0], [1530.0, 0.0, 960.0]]);
     let [seat, rail] = [face(&mut sc, "Loose", BACK), face(&mut sc, "Upright", FRONT)];
     ok(sc.plugin("put-on-rail", json!({"seat": seat, "rail": rail, "height": 2.0, "depth": 1.0})));

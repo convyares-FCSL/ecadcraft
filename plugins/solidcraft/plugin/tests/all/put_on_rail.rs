@@ -247,7 +247,7 @@ fn picks_that_do_not_fit_are_refused_and_say_what_to_pick() {
     h.insert_at_top("strip", long);
     assert!(refused!(h, json!({"seat": [face(&h, "strip", BACK)], "rail": rail("one")})).contains("500 mm wide and Rail 1 is 440 mm long"));
     let mut none = cabinet(&[]);
-    assert!(refused!(none, json!({"seat": [face(&none, "-K1", BACK)]})).contains("there is no rail"));
+    assert!(refused!(none, json!({"seat": [face(&none, "-K1", BACK)]})).contains("no rail is assigned"));
 }
 
 #[test]

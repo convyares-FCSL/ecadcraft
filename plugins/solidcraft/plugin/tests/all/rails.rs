@@ -4,7 +4,7 @@ use ecad_solidcraft_plugin::list::Row;
 use ecad_solidcraft_plugin::{Error, execute};
 use serde_json::{Value, json};
 
-use crate::built::assigned;
+use crate::built::{RAILS, TRUNKING, assigned, hold};
 use crate::common::{door_device, plate_device, with_devices};
 use crate::entries::{Corners, Stand, press};
 use crate::export::Cabinet;
@@ -16,10 +16,12 @@ const SIZE: Option<[f64; 3]> = Some([40.0, 80.0, 60.0]);
 pub(crate) fn cabinet(runs: &[(&str, &str, Corners)]) -> Stand {
     let mut h = assigned(&with_devices(vec![plate_device(1, [100.0, 300.0], SIZE, 0, false), door_device(2, [300.0, 500.0], SIZE)]));
     h.shift("-K2", [0.0, -20.0, 0.0]);
-    h.delete_component("Rails and trunking");
+    h.delete_component(RAILS);
+    h.delete_component(TRUNKING);
     for (folder, name, corners) in runs {
         if !h.components.iter().any(|c| c.name == *folder) {
             h.add(0, folder);
+            hold(&mut h, folder, if *folder == DUCT { "trunking" } else { "rails" });
         }
         let at = h.at(folder);
         h.components[at].bodies.push(name.to_string());
@@ -40,8 +42,10 @@ pub(crate) fn on_door(h: &Stand, x: f64, z: f64) -> Corners {
     ([x, back, z - 17.5], [x + 200.0, back + 7.5, z + 17.5])
 }
 
-pub(crate) const PLATE: &str = "Rails and trunking";
-pub(crate) const DOOR: &str = "Door rails and trunking";
+/// The components assigned: rails on the plate, rails on the door, and trunking.
+pub(crate) const PLATE: &str = "rails of the plate";
+pub(crate) const DOOR: &str = "rails of the door";
+const DUCT: &str = "trunking 50 x 50";
 
 fn go(h: &mut Stand, row: &str) -> String {
     let r: Value =
@@ -74,7 +78,8 @@ fn rails_are_numbered_from_top_to_bottom_then_left_to_right_and_the_doors_last()
         (PLATE, "upright", ([480.0, -7.5, 50.0], [515.0, 0.0, 600.0])),
         // Drawn a hair higher than the one to its right.
         (PLATE, "left", across(20.0, 415.0 - 1e-5, 200.0)),
-        (PLATE, "a duct", ([20.0, -60.0, 200.0], [460.0, 0.0, 240.0])),
+        // As wide and as deep as a rail, and assigned as trunking.
+        (DUCT, "a duct", across(20.0, 240.0, 440.0)),
     ]);
     assert_eq!(bodies(&mut h), ["upright", "left", "right", "low", "door"]);
     let rows = listed(&mut h);
@@ -111,9 +116,9 @@ fn the_rails_have_their_ids_in_the_file_and_one_off_the_plate_has_no_name() {
 
 /// The numbers do not wait for the plate to be assigned.
 #[test]
-fn rails_are_listed_before_anything_is_assigned() {
+fn rails_are_listed_before_anything_else_is_assigned() {
     let mut h = cabinet(&[(PLATE, "one", across(20.0, 415.0, 440.0)), (PLATE, "two", across(20.0, 160.0, 440.0))]);
-    h.components.iter_mut().for_each(|c| c.properties = json!({}));
+    h.components.iter_mut().filter(|c| c.name != PLATE).for_each(|c| c.properties = json!({}));
     assert_eq!(bodies(&mut h), ["one", "two"]);
 }
 

@@ -278,8 +278,9 @@ fn tenth(v: f64) -> f64 {
 pub(crate) fn put_on_rail(host: &mut dyn Host, params: &Value) -> Result<Value, Error> {
     let l = links::links(host)?;
     if l.rails.is_empty() {
-        let folder = Role::Runs(crate::exchange::Face::Plate).name();
-        return Err(Error::Unsupported(format!("there is no rail in the design: put the rails in a component named `{folder}`")));
+        return Err(Error::Unsupported(
+            "no rail is assigned: select the component that holds the rails, click Rails in the list and press Assign/Unassign".into(),
+        ));
     }
     let design = design::read(host, &l.enclosure)?;
     let (seat, notch, rail) = (picks(params, "seat"), picks(params, "notch"), picks(params, "rail"));

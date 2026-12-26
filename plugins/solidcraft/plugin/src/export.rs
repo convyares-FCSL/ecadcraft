@@ -12,7 +12,7 @@
 //!   there.
 //! - `ecad.drawn` on a part's component says how it is drawn, as the person chose: a device in detail unless it says `outline`, the plate and
 //!   the door as an outline unless it says `detailed`.
-//! - The rails and trunking are what lies in a component named for them (`role`). Each gets an id worked out from the enclosure's id and its
+//! - The rails and trunking are what the components assigned as them hold (`rails`). Each gets an id worked out from the enclosure's id and its
 //!   own place in the design's list, so it is the same at every export and a copy has another.
 //! - Without a mounting plate assigned nothing can be measured, and nothing is exported.
 //! - The design is only read, and drawn from between a checkpoint and its restore (`studio`). New views are kept in it as one undo step;
@@ -29,14 +29,14 @@ use crate::block::Block;
 use crate::design::{self, Body, Built, Design};
 use crate::door::{self, Open};
 use crate::entries::{GRANT, MADE_BY, count, granted};
-use crate::exchange::Face;
+
 use crate::facing::{self, Flat, NOT_TURNED, Pose, Rotation, Side};
 use crate::kept::{Found, Kept};
 use crate::panel_drawing::{self, lengths, rounded, text};
 use crate::part_view::{Hole, Line, Mm, PartView, Region};
 use crate::rails::{self, Run, is_square, side_of};
 use crate::record;
-use crate::role::{PLATE_RUNS, Role};
+use crate::role::Role;
 use crate::shape::{Counted, Same, Shape};
 use crate::standing::Sheet;
 use crate::stood::{self, Stood, left_off};
@@ -223,9 +223,9 @@ fn open_door(host: &mut dyn Host, design: &Design) -> Result<Option<Open>, Error
 /// Shut the door for this run, with all that is on it.
 fn shut(host: &mut dyn Host, studio: &Studio, design: &mut Design, open: &Open) -> Result<(), Error> {
     let on_it = |c: &Built| match c.role {
-        Role::Door | Role::Runs(Face::Door) => true,
-        Role::Device => c.block().is_some_and(|b| open.carries(&b)),
-        _ => false,
+        Role::Door => true,
+        Role::Device | Role::Rails | Role::Trunking => c.block().is_some_and(|b| open.carries(&b)),
+        Role::Plate | Role::Enclosure => false,
     };
     let moved: Vec<usize> = design.built.iter().enumerate().filter(|(_, c)| on_it(c)).map(|(i, _)| i).collect();
     let paths: Vec<Vec<Value>> = moved.iter().filter_map(|i| design.built.get(*i)).map(|c| c.path.clone()).collect();
@@ -377,7 +377,7 @@ impl Exporting<'_> {
         self.find_runs(&mut found, &plate, &door);
         self.find_devices(&mut found);
         if found.runs.is_empty() {
-            self.notes.push(format!("no rails or trunking were found: to export them, put their parts in one component named `{PLATE_RUNS}`"));
+            self.notes.push("no rails or trunking are assigned: to export them, select their components, click Rails or Trunking in the list and press Assign/Unassign".into());
         }
         for name in std::mem::take(&mut self.design.loose) {
             self.leave(&name, "no_device", None);

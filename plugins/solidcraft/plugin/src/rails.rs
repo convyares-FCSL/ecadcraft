@@ -1,14 +1,14 @@
 //! The rails and trunking as they stand in the design now, and the names of the rails.
 //!
 //! # Semantics
-//! - They are what lies in the folders for them (`role`): each body drawn there, and each model placed there whatever it is made of. A
-//!   body inside another, as the lid of a trunking, is a piece of that.
-//! - A rail is known by its section: 35 or 15 mm wide and no deeper than the deepest rail there is. All else is trunking.
+//! - They are what the components assigned as rails and as trunking hold: each body in one is a rail or a piece of trunking, and so is each
+//!   component placed in one, whatever that is made of. A body inside another, as the lid of a trunking, is a piece of that.
+//! - What a component is assigned as says which of the two its bodies are. The section of a rail only says which profile it is.
 //! - **Rails are named as ECADCraft names them**, so that `Rail 1` is the same rail in both: those of the plate before those of the
 //!   door, then from top to bottom by their upper edge, then from left to right by their left edge, and by id where two are at one place.
 //!   The places compared are those `export` writes, rounded as it rounds them.
-//! - A rail on neither face is not exported and has no name. While the face its folder is for is not assigned, or cannot be measured from, the
-//!   rails in it are taken to be on it.
+//! - A rail on neither face is not exported and has no name. While the plate is not assigned, or cannot be measured from, a rail that is not on
+//!   the door is taken to be on the plate.
 //!
 //! Excludes: the devices (`links`) and what the file says of a run (`export`).
 
@@ -27,8 +27,7 @@ use crate::standing::{self, REACH_MM, Sheet};
 
 /// How far a rail's section may be from its profile's.
 const SECTION_MM: f64 = 1.0;
-/// The deepest a rail is.
-const DEEPEST_MM: f64 = 16.0;
+
 /// The profiles: the word the file has, the width and the depth.
 const PROFILES: [(&str, f64, f64); 3] = [("ts35x7.5", 35.0, 7.5), ("ts35x15", 35.0, 15.0), ("ts15", 15.0, 5.5)];
 
@@ -51,9 +50,9 @@ pub(crate) struct Run {
     pub(crate) word: Option<&'static str>,
     /// Its bodies, by their names in the design.
     pub(crate) bodies: Vec<String>,
-    /// The placement of the folder it is in.
-    pub(crate) folder: Vec<Value>,
-    /// The placement that holds it: the folder's, or that of the model it is.
+    /// The placement of the component assigned that it is in.
+    pub(crate) assigned: Vec<Value>,
+    /// The placement that holds it: that one, or that of the model it is.
     pub(crate) holder: Vec<Value>,
 }
 
@@ -77,7 +76,10 @@ pub(crate) fn runs_in(enclosure: &str, built: &[Built], plate: &Sheet, door: &Sh
         format!("pni-{}", hash.iter().take(16).map(|b| format!("{b:02x}")).collect::<String>())
     };
     for c in built {
-        let Role::Runs(folder) = c.role else { continue };
+        if !c.role.is_runs() {
+            continue;
+        }
+        let is_rail = c.role == Role::Rails;
         // A model placed here is one run whatever it is made of; a body drawn here is one by itself.
         let mut groups: BTreeMap<String, Vec<&Body>> = BTreeMap::new();
         for b in &c.bodies {
@@ -96,15 +98,14 @@ pub(crate) fn runs_in(enclosure: &str, built: &[Built], plate: &Sheet, door: &Sh
             if boxes.iter().enumerate().any(|(j, (_, _, o))| i != j && within(b, o) && (j < i || !within(o, b))) {
                 continue;
             }
-            let on = standing::faces_of(b, plate, door);
-            let face = on.iter().find(|f| **f == folder).or(on.first());
+            let face = standing::faces_of(b, plate, door).first();
             let is_square = is_square(&c.rotation);
-            let side = side_of(*face.unwrap_or(&folder));
+            let side = side_of(*face.unwrap_or(&Face::Plate));
             let flat = side.flat_box(b);
             let [w, h, depth] = flat.size();
             let (width, horizontal) = if w >= h { (h, true) } else { (w, false) };
             let near = |a: f64, b: f64| (a - b).abs() <= SECTION_MM;
-            let is_rail = PROFILES.iter().any(|(_, w, _)| near(width, *w)) && depth <= DEEPEST_MM;
+
             let word = PROFILES.iter().find(|(_, w, d)| is_rail && near(width, *w) && near(depth, *d)).map(|(word, _, _)| *word);
             runs.push(Run {
                 id: id_from([&json!(c.path).to_string(), key]),
@@ -118,7 +119,7 @@ pub(crate) fn runs_in(enclosure: &str, built: &[Built], plate: &Sheet, door: &Sh
                 is_rail,
                 word,
                 bodies: of.iter().map(|b| b.counted.name.clone()).collect(),
-                folder: c.path.clone(),
+                assigned: c.path.clone(),
                 holder: of.first().map(|b| b.path.iter().take(c.path.len() + 1).cloned().collect()).unwrap_or_default(),
             });
         }
@@ -190,10 +191,10 @@ fn tenth(v: f64) -> f64 {
     (v * 10.0).round() / 10.0
 }
 
-/// The rails of the enclosure `enclosure`, by their numbers.
-pub(crate) fn rails(enclosure: &str, built: &[Built], plate: &Sheet, door: &Sheet) -> Vec<Rail> {
+/// The rails among `runs`, by their numbers.
+pub(crate) fn rails(runs: Vec<Run>, plate: &Sheet, door: &Sheet) -> Vec<Rail> {
     let sheet = |side: Side| if side == Side::Door { door } else { plate };
-    let mut found: Vec<([f64; 2], Run)> = (runs_in(enclosure, built, plate, door).into_iter())
+    let mut found: Vec<([f64; 2], Run)> = (runs.into_iter())
         .filter(|r| r.is_rail && (r.is_on_face || r.is_square && sheet(r.side).block().is_none()))
         .map(|r| {
             let corner = sheet(r.side).block().map_or([0.0; 2], |b| {

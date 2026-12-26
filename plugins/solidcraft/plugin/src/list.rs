@@ -11,6 +11,8 @@
 //!   wide in place of the hexagon.
 //! - A device is in the group of the letter code of its tag ([`code`]). The mounting plate, the door and the enclosure are the group
 //!   [`CABINET`], and parts of nothing in this export the group [`STRAYS`].
+//! - Under the cabinet's own parts are the rows of what is assigned as rails and as trunking, any number of components each ([`Row::Runs`]).
+//!   They say how many and are not counted as assigned, as no number of them is the right one.
 //! - The rails are the group [`RAILS`]. They are no devices: their rows have neither sign, and the number in the heading is how many there
 //!   are.
 //! - A group's row has another id when it is open than when it is closed. SolidCraft may tell of no second click on a row that is picked
@@ -122,6 +124,8 @@ pub enum Row {
     Group { name: String, is_open: bool, mark: Mark, done: usize, all: usize },
     /// A device or a part of the cabinet, by its id in ECAD or its role's word.
     Item { id: String, mark: Mark, drawn: Option<Drawn>, name: String, part_number: String },
+    /// The components assigned as rails or as trunking, by the role's word: how many, and how many rails or pieces are in them.
+    Runs { id: &'static str, name: &'static str, parts: usize, pieces: usize },
     /// The heading of the rails, whose rows follow it when it is open.
     Rails { is_open: bool, all: usize },
     /// A rail, by its id in the drawing file.
@@ -143,6 +147,7 @@ impl Row {
             Row::Rails { is_open, .. } => heading_id(RAILS, *is_open),
             Row::Rail { id, .. } => format!("{RAIL_ROW}{id}"),
             Row::Item { id, .. } => id.clone(),
+            Row::Runs { id, .. } => (*id).into(),
             Row::Stray { component, .. } => format!("{PART_ROW}{component}"),
             Row::Waiting { file, .. } => format!("{PANEL_ROW}{file}"),
             Row::Empty(at) => format!("{EMPTY_ROW}{at}"),
@@ -151,7 +156,7 @@ impl Row {
 
     /// How deep it stands under a heading.
     pub fn indent(&self) -> i64 {
-        i64::from(matches!(self, Row::Item { .. } | Row::Rail { .. } | Row::Stray { .. }))
+        i64::from(matches!(self, Row::Item { .. } | Row::Runs { .. } | Row::Rail { .. } | Row::Stray { .. }))
     }
 
     /// What is shown in each column.
@@ -160,6 +165,12 @@ impl Row {
         match self {
             Row::Total { mark, done, all } => [format!("{} All devices", mark.sign()), of(done, all)],
             Row::Group { name, is_open, mark, done, all } => [format!("{} {} {name}", arrow(*is_open), mark.sign()), of(done, all)],
+            Row::Runs { id, name, parts, pieces } => {
+                let mark = if *parts == 0 { Mark::Empty } else { Mark::Full };
+                let held = if *id == Role::Rails.word() { count(*pieces, "rail", "rails") } else { count(*pieces, "piece", "pieces") };
+                let how_many = if *parts == 0 { String::new() } else { format!("{}, {held}", count(*parts, "part", "parts")) };
+                [format!("{} {NO_HEXAGON} {name}", mark.sign()), how_many]
+            }
             Row::Rails { is_open, all } => [format!("{} {RAILS}", arrow(*is_open)), all.to_string()],
             Row::Rail { name, is_on_door, size, .. } => [if *is_on_door { format!("{name}, door") } else { name.clone() }, size.clone()],
             Row::Item { id, mark, drawn, name, part_number } => {

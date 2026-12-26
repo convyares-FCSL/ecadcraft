@@ -975,7 +975,7 @@ fn import_and_refresh_with_the_export_gone_or_unreadable_still_reads_the_list_an
         assert_eq!((h.status(), panel(&h)), ("Export not found", stored), "{n}");
         assert!(h.notes.is_empty(), "{n}: the tags go with the parts");
         assert!(!h.calls[from..].iter().any(|(c, _)| c == "file.locks"), "{n}");
-        assert!(h.rows()[2..].iter().all(|r| matches!(r, Row::Group { done: 0, .. } | Row::Rails { .. })), "{n}: {:?}", h.rows());
+        assert!(h.rows()[2..].iter().all(|r| matches!(r, Row::Group { done: 0, .. })), "{n}: {:?}", h.rows());
     }
 }
 

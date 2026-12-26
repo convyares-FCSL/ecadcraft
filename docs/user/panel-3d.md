@@ -118,7 +118,9 @@ the tag, and **Part** the part number. Both are always equally wide, so make the
 | ◐ | Needs a look: click the row to read why | Some assigned, or one needs a look |
 | ● | Assigned | All assigned |
 
-**Rails** is the group of the rails, `Rail 1`, `Rail 2`, named as ECAD names them: from top to bottom, then from left to right, and after the plate's those of the door (`Rail 3, door`). **Part** has
+Under the cabinet's own parts stand **Rails** and **Trunking**, for the [rails and trunking](#rails-and-trunking): the circle is full when any are assigned, and beside it stands how many, `2 parts, 5 rails`.
+
+**Rails** with an arrow is the group of the rails, `Rail 1`, `Rail 2`, named as ECAD names them: from top to bottom, then from left to right, and after the plate's those of the door (`Rail 3, door`). **Part** has
 profile and length, `35 × 7.5, 440`. Click one [to see it](#say-which-part-is-what). [**Put on rail**](#put-a-device-on-a-rail) seats devices on them. They are no devices: they do not count, have no circle, and **Assign/Unassign**, **Detail/Outline** and **Make box** refuse them.
 
 The hexagon beside the circle, like a cube seen from its corner, says how **Export** draws the part: ⬢ in detail, ⬡ as an outline. A row without one is not drawn.
@@ -144,8 +146,17 @@ Then the next one: the list is up to date after each.
 - **To unassign:** click the row of a device that has a part, which selects that part, and press **Assign/Unassign**: `-F2 unassigned`. The part stays as it is.
 - **Pressed again, it takes that back**: a part just taken off is assigned again, and one just assigned is taken off. For another part, click its row first.
 
-**Rails and trunking** get no tag. Put them in a component named `Rails and trunking` (`Door rails and trunking` for those on the door), each a body
-or a part of its own.
+#### Rails and trunking
+
+Rails and trunking get no tag, and any number of parts can be either. Select the component that holds the rails, or several of them, click
+**Rails** in the group **Cabinet**, and press **Assign/Unassign**; the same with **Trunking**.
+
+- **Each body in the component is one rail or one piece of trunking**, so all the 50 × 50 trunking can be one component, and all the rails another. A component inside it is one too, whatever it is
+  made of.
+- **To add more**, select them, click the row and press again. **To take one off**, select it alone after a click on the row and press. A click on the row selects all it has, so a press then
+  takes all of them off.
+- **A loose body** is refused, as SolidCraft keeps what is assigned on a component: right-click it, choose **Create Components from Bodies**, and assign that. So are rails and trunking in one component:
+  they need one each.
 
 **Make box** is for a device with no part: click its row and press it. It makes a box of the size ECAD has, at the device's place there, and assigns it. With no place
 in ECAD at the last import, or no mounting plate assigned, the box stands beside the cabinet. For a device with no size it says so and makes none: give it a size in ECAD,
@@ -203,7 +214,8 @@ plugin enough time to follow those by itself.
 | `nothing is selected in 3D`, `2 parts are selected` | Select one part, then press Assign/Unassign |
 | `-K1 was dealt with just now` | You selected another part and pressed Assign/Unassign without clicking its row first |
 | `… is the part of -K1 and still selected from before` | Select the part that the row you clicked is |
-| `the body selected is in no component` | SolidCraft keeps a tag on a component: make one of the body first |
+| `the body selected is in no component of its own` | SolidCraft keeps a tag on a component: make one of the body first |
+| `is assigned as Rails` | The part holds rails. Click **Rails**, select the part and press Assign/Unassign to take it off there first |
 
 A face or a body you click stands for its component. In a part that is a device already it stands for the whole device, and in a linked
 design for that design. Where it is one piece of a larger assembly, the message says which: to assign all of it, select the assembly in the Browser.
@@ -246,8 +258,8 @@ commands.
   that is nearer its size in ECAD.
 - **A cut-out of ECAD** is found by its shape among the holes in the plate and the door. When two holes could be it, or none, the message says so and it
   is not exported.
-- **Rails and trunking** are what is in `Rails and trunking`. When there are none, the message says so and how to say what they are. The first update asks once for each
-  of ECAD's at the same place whether 3D's takes its place, with yes chosen. A copy is a new one. Do not rename a loose body there: it would count as another run.
+- **Rails and trunking** are what is [assigned as such](#rails-and-trunking). When there are none, the message says so and how to assign them. The first update asks once for each
+  of ECAD's at the same place whether 3D's takes its place, with yes chosen. A copy is a new one. Do not rename a body in them: it would count as another run.
 - **Back to its project.** The drawing goes to the project the panel came from, whatever else is waiting. A panel an agent imported as text has no such
   place, so an export is refused: import it from the folder.
 

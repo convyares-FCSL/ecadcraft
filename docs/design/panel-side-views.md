@@ -119,7 +119,7 @@ What the plugin does:
 - **Front rule.** `front` is how far the foremost point stands from the face, towards whoever looks at it. Of a part on an outside only what stands out of the
   wall is drawn and the rest is cut off, as on the door.
 - **Draws one outline from the left** for each different part, and keeps it until the shape changes.
-- **Rails on walls** stay in `Rails and trunking`; where each stands says which wall. A fitted plate is assigned from the list, as the door is.
+- **Rails on walls** are assigned as the others are; where each stands says which wall. A fitted plate is assigned from the list, as the door is.
 
 What must hold while ECAD has walls and the exchange files do not:
 

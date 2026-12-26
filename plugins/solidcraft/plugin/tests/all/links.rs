@@ -7,7 +7,7 @@ use ecad_solidcraft_plugin::list::{NO_HEXAGON, Row, code};
 use ecad_solidcraft_plugin::{Error, execute};
 use serde_json::{Value, json};
 
-use crate::built::{assigned, imported};
+use crate::built::{RAILS, TRUNKING, assigned, imported};
 use crate::common::{door_device, plate_device, with_devices};
 use crate::entries::{Stand, press};
 use crate::export::Cabinet;
@@ -101,7 +101,7 @@ fn words(h: &Stand) -> String {
 #[test]
 fn the_pass_over_a_finished_cabinet_assigns_each_part_with_one_click_and_one_button() {
     let mut h = imported(&panel());
-    assert_eq!((h.count().as_str(), table(&h)), ("0 of 6", ["▸ ○ Cabinet  0 of 3", "▸ Rails  1", "▸ ○ -K  0 of 3"].map(String::from).to_vec()));
+    assert_eq!((h.count().as_str(), table(&h)), ("0 of 6", ["▸ ○ Cabinet  0 of 3", "▸ ○ -K  0 of 3"].map(String::from).to_vec()));
     click_group(&mut h, "Cabinet");
     click_group(&mut h, "-K");
     let rows = [
@@ -109,14 +109,15 @@ fn the_pass_over_a_finished_cabinet_assigns_each_part_with_one_click_and_one_but
         "○ _ Plate  Mounting plate",
         "○ _ Door",
         "○ _ Enclosure",
-        "▸ Rails  1",
+        "○ _ Rails",
+        "○ _ Trunking",
         "▾ ○ -K  0 of 3",
         "○ _ -K1  LC1D09",
         "○ _ -K2",
         "○ _ -K10",
     ];
     assert_eq!(table(&h), rows, "-K2 comes before -K10");
-    let first = &h.rows()[7];
+    let first = &h.rows()[8];
     assert_eq!((first.id(), first.indent()), (id(1), 1));
     for (n, (row, name)) in [("plate", "Mounting plate"), ("door", "Door"), (id(2).as_str(), "-K2")].into_iter().enumerate() {
         pick(&mut h, &[name]);
@@ -130,7 +131,8 @@ fn the_pass_over_a_finished_cabinet_assigns_each_part_with_one_click_and_one_but
         "● ⬡ Plate  Mounting plate",
         "● ⬡ Door",
         "○ _ Enclosure",
-        "▸ Rails  1",
+        "○ _ Rails",
+        "○ _ Trunking",
         "▾ ◐ -K  1 of 3",
         "○ _ -K1  LC1D09",
         "● ⬢ -K2",
@@ -490,13 +492,15 @@ fn what_cannot_be_assigned_is_refused_in_words() {
     assert!(refused(&mut h, "assign", Some("-K99")).contains("`-K99` is no device"));
     pick(&mut h, &["My relay", "-K2"]);
     assert!(refused(&mut h, "assign", device).contains("2 parts are selected (`My relay`, `-K2`)"));
-    // The folder of the rails and trunking, and what is in it.
-    for name in ["Rails and trunking", "Rail 2"] {
+    // What holds rails or trunking, and a model placed in it.
+    let block = h.corners(RAILS);
+    h.insert_model(RAILS, "Clip", block);
+    for (name, row) in [(RAILS, "Rails"), (TRUNKING, "Trunking"), ("Clip", "Rails")] {
         pick(&mut h, &[name]);
-        assert!(refused(&mut h, "assign", device).contains("holds the rails and trunking"), "{name}");
+        assert!(refused(&mut h, "assign", device).contains(&format!("which is assigned as {row}")), "{name}");
     }
     h.selection = vec![json!({"kind": "body", "component": {"id": 0}})];
-    assert!(refused(&mut h, "assign", device).contains("in no component"));
+    assert!(refused(&mut h, "assign", device).contains("make a component of it"));
     // Two faces of one part are one part.
     pick(&mut h, &["My relay", "My relay"]);
     assert!(said(&mut h, "assign", device).starts_with("-K1 assigned to `My relay`."));
@@ -586,11 +590,11 @@ fn a_click_on_a_heading_opens_or_closes_it_and_leaves_the_design_and_nothing_to_
     click(&mut h, &id(1));
     let (selected, calls, said) = (h.selection.clone(), h.calls.len(), h.said.len());
     click_group(&mut h, "Cabinet");
-    assert_eq!(h.rows().len(), 10, "both groups are open");
+    assert_eq!(h.rows().len(), 12, "both groups are open");
     // The second click of a double-click is told as another event.
     let closing = h.rows()[1].id();
     run(&mut h, "goto", json!({"event": "edit", "row": closing})).unwrap();
-    assert_eq!(h.rows().len(), 10);
+    assert_eq!(h.rows().len(), 12);
     click_group(&mut h, "Cabinet");
     click_group(&mut h, "-K");
     assert_eq!(table(&h), ["▸ ● Cabinet  3 of 3", "▸ Rails  1", "▸ ● -K  3 of 3"]);
@@ -634,17 +638,17 @@ fn a_short_list_is_filled_up_with_empty_rows_and_a_long_one_is_not() {
     };
     let devices = |n: u32| with_devices((1..=n).map(|n| plate_device(n, [100.0, 300.0], SIZE, 0, false)).collect());
     let mut h = imported(&devices(3));
-    filled(&h, 4);
+    filled(&h, 3);
     click_group(&mut h, "-K");
-    filled(&h, 7);
+    filled(&h, 6);
     // Neither is an empty row told to an agent.
     let told = run(&mut h, "refresh", json!({})).unwrap();
     assert!(told["devices"].as_array().unwrap().len() == 3 && !told.to_string().contains("empty:"), "{told}");
-    // One row for all, one for the cabinet, one for the rails and one for the code.
-    for n in [55, 56, 57] {
+    // One row for all, one for the cabinet and one for the code.
+    for n in [56, 57, 58] {
         let mut h = imported(&devices(n));
         click_group(&mut h, "-K");
-        filled(&h, n as usize + 4);
+        filled(&h, n as usize + 3);
     }
 }
 
@@ -671,13 +675,13 @@ fn a_cabinet_of_hundreds_of_devices_stays_within_what_a_panel_and_the_settings_h
         d
     });
     let mut h = imported(&with_devices(devices.collect()));
-    assert_eq!(h.rows().len(), 7, "closed, it is all, the cabinet, the rails and four codes");
+    assert_eq!(h.rows().len(), 6, "closed, it is all, the cabinet and four codes");
     for group in ["Cabinet", "-F", "-K", "-Q", "-X"] {
         click_group(&mut h, group);
     }
     let list = h.rows();
     let bytes: usize = list.iter().map(|r| r.id().len() + r.cells().concat().len() + 90).sum();
-    assert!(list.len() == 610 && bytes < 1 << 17, "{} rows, {bytes} bytes", list.len());
+    assert!(list.len() == 611 && bytes < 1 << 17, "{} rows, {bytes} bytes", list.len());
     assert!(h.kept.as_ref().unwrap().to_string().len() < 1 << 14);
 }
 
@@ -701,4 +705,103 @@ fn the_count_is_always_the_first_row_and_the_last_message_stands_under_the_list(
     run(&mut h, "goto", json!({"panel": "devices", "event": "select", "row": first})).unwrap();
     shows(&h, "5 of 6", "Ready to assign");
     refused(&mut h, BUTTON, None);
+}
+
+/// A cabinet as a person draws it: all in one component, the rails in two components and the trunking in two, nothing assigned as either.
+fn with_two_of_each() -> Stand {
+    let mut h = three();
+    for name in [RAILS, TRUNKING] {
+        h.delete_component(name);
+    }
+    let rail = |z: f64| ([20.0, -7.5, z], [460.0, 0.0, z + 35.0]);
+    for (name, bodies) in
+        [("Rail A", vec![rail(100.0), rail(200.0)]), ("Rail B", vec![rail(300.0)]), ("Duct A", vec![rail(400.0)]), ("Duct B", vec![rail(500.0)])]
+    {
+        h.add(0, name);
+        for (n, corners) in bodies.into_iter().enumerate() {
+            let (at, body) = (h.at(name), format!("{name} {n}"));
+            h.components[at].bodies.push(body.clone());
+            h.bodies.insert(body, corners);
+        }
+    }
+    let all = h.add(0, "cabinet");
+    h.components.iter_mut().filter(|c| c.parent == 0 && c.id != all).for_each(|c| c.parent = all);
+    run(&mut h, "refresh", json!({})).unwrap();
+    click_group(&mut h, "Cabinet");
+    h
+}
+
+/// The rows of the rails and of the trunking.
+fn runs(h: &Stand) -> Vec<String> {
+    table(h).into_iter().filter(|r| r.contains(" _ Rails") || r.contains(" _ Trunking")).collect()
+}
+
+#[test]
+fn several_components_become_rails_or_trunking_in_one_press_and_the_rows_say_how_many() {
+    let mut h = with_two_of_each();
+    let count = h.count();
+    assert_eq!(runs(&h), ["○ _ Rails", "○ _ Trunking"]);
+    pick(&mut h, &["Rail A", "Rail B"]);
+    assert!(click(&mut h, "rails").contains("press Assign/Unassign to have them as Rails"));
+    assert_eq!(h.selection.len(), 2, "they stay selected");
+    let words = said(&mut h, BUTTON, None);
+    assert!(words.starts_with("`Rail A`, `Rail B` are assigned as Rails: each body in them is a rail."), "{words}");
+    pick(&mut h, &["Duct A"]);
+    said(&mut h, BUTTON, Some("trunking"));
+    assert_eq!(runs(&h), ["● _ Rails  2 parts, 3 rails", "● _ Trunking  1 part, 1 piece"]);
+    assert_eq!(h.count(), count, "no number of them is the right one");
+    // One more, with one that is assigned already.
+    pick(&mut h, &["Duct A", "Duct B"]);
+    assert!(said(&mut h, BUTTON, Some("trunking")).starts_with("`Duct B` is assigned as Trunking"));
+    assert_eq!(runs(&h)[1], "● _ Trunking  2 parts, 2 pieces");
+    assert!(table(&h).contains(&"▸ Rails  3".into()), "{:?}", table(&h));
+}
+
+/// A click on the row selects what it has, so the next press takes that off; one of them selected alone goes alone.
+#[test]
+fn rails_are_taken_off_by_the_same_button() {
+    let mut h = with_two_of_each();
+    pick(&mut h, &["Rail A", "Rail B"]);
+    said(&mut h, BUTTON, Some("rails"));
+    pick(&mut h, &["Rail B"]);
+    assert!(said(&mut h, BUTTON, Some("rails")).starts_with("`Rail B` is not assigned as Rails any more."));
+    assert_eq!(runs(&h)[0], "● _ Rails  1 part, 2 rails");
+    said(&mut h, BUTTON, None);
+    // What a press took off is no choice for the next click.
+    said(&mut h, BUTTON, None);
+    assert!(click(&mut h, "rails").contains("`Rail A`"));
+    assert_eq!(h.selection.len(), 1);
+    said(&mut h, BUTTON, None);
+    assert_eq!(runs(&h)[0], "○ _ Rails");
+
+    // An agent says which of the two it wants.
+    pick(&mut h, &["Rail A"]);
+    said(&mut h, "assign", Some("rails"));
+    assert!(said(&mut h, "assign", Some("rails")).contains("assigned as Rails already"));
+    h.selection.clear();
+    assert!(refused(&mut h, "assign", Some("rails")).contains("nothing is selected"));
+    said(&mut h, "unassign", Some("rails"));
+    assert_eq!(runs(&h)[0], "○ _ Rails");
+}
+
+#[test]
+fn what_cannot_be_rails_is_refused_in_words() {
+    let mut h = with_two_of_each();
+    let kind = |h: &Stand, kind: &str, name: &str| json!({"kind": kind, "component": {"id": h.components[h.at(name)].id}});
+    // A body drawn beside the components in the one that holds them all, or in none.
+    for loose in [kind(&h, "body", "cabinet"), json!({"kind": "face", "component": {"id": 0}})] {
+        h.selection = vec![loose];
+        assert!(refused(&mut h, BUTTON, Some("rails")).contains("make a component of it"));
+        assert!(refused(&mut h, BUTTON, Some("-K1")).contains("make a component of it"));
+    }
+    h.selection = vec![kind(&h, "occurrence", "cabinet")];
+    assert!(refused(&mut h, BUTTON, Some("rails")).contains("holds other parts of the panel"));
+    pick(&mut h, &["Rail A", "-K1"]);
+    assert!(refused(&mut h, BUTTON, Some("rails")).contains("`-K1` is assigned as -K1"));
+    pick(&mut h, &["Rail A"]);
+    said(&mut h, BUTTON, Some("rails"));
+    pick(&mut h, &["Rail A"]);
+    assert!(refused(&mut h, BUTTON, Some("trunking")).contains("`Rail A` is assigned as Rails"));
+    assert!(refused(&mut h, "detail-outline", Some("rails")).contains("nothing to draw"));
+    assert!(refused(&mut h, "make-box", Some("rails")).contains("is no device"));
 }

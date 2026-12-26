@@ -4,7 +4,7 @@
 //! # Semantics
 //! - A component of the panel is one with a [`Role`]. Every body in it belongs to it, and so does every body
 //!   in the components nested inside it, at any depth, up to the next component that has a role of its own.
-//! - A plate, a door or an enclosure of another cabinet than the design's is none of this panel.
+//! - A plate, a door, an enclosure, rails or trunking of another cabinet than the design's are none of this panel.
 //! - A component placed more than once is one entry per placement, each with its own bodies. SolidCraft gives the
 //!   bodies of a further placement the name `body (first:1/second:2)`, the placements from the design down.
 //! - Every other body is **loose** ([`Design::loose`]): it belongs to nothing ECAD knows.
@@ -254,8 +254,8 @@ pub(crate) fn read(host: &mut dyn Host, enclosure: &str) -> Result<Design, Error
         }
         let meta = host.run("component.metadata", &json!({"component": id}))?;
         let props = &meta["properties"];
-        let role = Role::of(props["ecad.role"].as_str(), c["name"].as_str().unwrap_or_default());
-        let is_other = |r: &Role| Role::CABINET.contains(r) && props["ecad.enclosure"] != enclosure;
+        let role = Role::of(props["ecad.role"].as_str());
+        let is_other = |r: &Role| *r != Role::Device && props["ecad.enclosure"] != enclosure;
         if let Some(role) = role.filter(|r| !is_other(r)) {
             let says = Says {
                 drawn: props["ecad.drawn"].as_str().map(str::to_string),

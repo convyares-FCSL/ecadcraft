@@ -8,7 +8,7 @@ use ecad_solidcraft_plugin::panels::Shown;
 use ecad_solidcraft_plugin::{Error, Host, execute};
 use serde_json::{Value, json};
 
-use crate::built::{assigned, build, door_offset};
+use crate::built::{RAILS, TRUNKING, assigned, build, door_offset, hold};
 use crate::common::{door_device, door_location, example_value, index_of, of_project, plate_device, sealed, with_devices};
 use crate::entries::{Component, Corners, FOLDER, ONE, Stand, TWO, press};
 
@@ -668,9 +668,9 @@ fn the_person_chooses_what_is_drawn_in_detail() {
 #[test]
 fn each_run_and_a_copy_of_one_has_an_id_of_its_own_for_good() {
     let mut c = cabinet();
-    c.copy("Rail 2", [0.0, 0.0, -200.0]);
+    c.copy(RAILS, [0.0, 0.0, -200.0]);
     let (lo, _) = c.stand.corners("Mounting plate");
-    c.stand.insert_model("Rails and trunking", "My trunking", ([lo[0] + 500.0, lo[1] - 40.0, lo[2] + 100.0], [lo[0] + 525.0, lo[1], lo[2] + 600.0]));
+    c.stand.insert_model(TRUNKING, "My trunking", ([lo[0] + 500.0, lo[1] - 40.0, lo[2] + 100.0], [lo[0] + 525.0, lo[1], lo[2] + 600.0]));
     c.export();
     let first = c.file();
     let runs: BTreeMap<String, Value> =
@@ -690,18 +690,20 @@ fn each_run_and_a_copy_of_one_has_an_id_of_its_own_for_good() {
     assert_eq!(ids(&c.file()), ids(&first));
 }
 
-/// Rails and trunking are known by the component they lie in alone, so none found is worth a word.
+/// Rails and trunking are known by what they are assigned as alone, whatever they are called.
 #[test]
-fn an_export_that_finds_no_rails_says_how_to_say_what_they_are() {
+fn an_export_with_no_rails_assigned_says_how_to_assign_them() {
     let mut c = cabinet();
-    let at = c.stand.at("Rails and trunking");
-    c.stand.components[at].name = "Rails".into();
+    for (name, called) in [(RAILS, "Rails and trunking"), (TRUNKING, "Trunking")] {
+        let at = c.stand.at(name);
+        (c.stand.components[at].name, c.stand.components[at].properties) = (called.into(), json!({}));
+    }
     let words = c.export()["message"].as_str().unwrap().to_string();
-    assert!(words.contains("no rails or trunking were found") && words.contains("one component named `Rails and trunking`"), "{words}");
+    assert!(words.contains("no rails or trunking are assigned") && words.contains("click Rails or Trunking in the list"), "{words}");
     let f = c.file();
     assert_eq!(f["runs"], json!([]));
-    assert!(left_out(&f).contains(&["Rails", "no_device"]), "one name for all that is in it: {}", f["left_out"]);
-    c.stand.components[at].name = "rails and trunking:1".into();
+    assert!(left_out(&f).contains(&["Trunking", "no_device"]), "{}", f["left_out"]);
+    hold(&mut c.stand, "Trunking", "trunking");
     assert!(!c.export()["message"].as_str().unwrap().contains("no rails"));
 }
 

@@ -11,6 +11,8 @@
 //! - The part is selected and seen from the front. For one inside the cabinet the door, what is assigned on it and the enclosure are
 //!   hidden, and for one on the door they are shown again. SolidCraft has no way for a plugin to look past a part without that, and
 //!   each change of what is hidden is an undo step; a click that changes nothing of it adds none.
+//! - The rows **Rails** and **Trunking** go to all the components they have. Free parts that are selected, one or several, stay selected for
+//!   Assign/Unassign.
 //! - A rail is gone to as a part of its face is, with its own bodies selected and all of it in view, with the devices on it.
 //! - What holds the part is never hidden. The tags in 3D (`tags`) follow what is hidden, in the same step.
 //!
@@ -66,6 +68,7 @@ pub(crate) fn goto(host: &mut dyn Host, params: &Value) -> Result<Value, Error> 
     let (name, about) = (subject.name(), subject.about(&l));
     let parts = subject.parts(&l);
     let say = |words: String| format!("{about} {words}").trim().to_string();
+    let used = pick::kept(host)?.used;
     if let Subject::Rail(rail) = &subject {
         let items: Vec<Value> = rail.run.bodies.iter().map(|b| json!({"type": "body", "name": b})).collect();
         host.run("drawing.close", &json!({}))?;
@@ -74,10 +77,20 @@ pub(crate) fn goto(host: &mut dyn Host, params: &Value) -> Result<Value, Error> 
         links::fill(host, &l, next.or_else(|| Some(format!("{name} selected"))))?;
         return Ok(json!({"selected": rail.run.bodies, "said": say(seen)}));
     }
+    if let Subject::Runs(role) = &subject
+        && let Ok(chosen) = links::selected_all(host, &l)?
+        && !chosen.is_empty()
+        && chosen.iter().all(|(p, _)| l.is_free(p))
+        && (parts.is_empty() || params["event"] == "select" && !chosen.iter().any(|(p, _)| used.contains(&p.id)))
+    {
+        let words = say(format!("{} selected: press Assign/Unassign to have {} as {name}.", links::are(&chosen), links::it(chosen.len())));
+        links::fill(host, &l, Some(format!("Ready for {}", role.word())))?;
+        return Ok(json!({"selected": [], "said": words}));
+    }
     if (params["event"] == "select" || parts.is_empty())
         && matches!(subject, Subject::Wanted(_))
         && let Selected::One(p, _) = links::selected(host, &l)?
-        && (l.is_free(p) && (parts.is_empty() || !pick::kept(host)?.used.contains(&p.id)) || parts.len() > 1 && parts.iter().any(|q| q.id == p.id))
+        && (l.is_free(p) && (parts.is_empty() || !used.contains(&p.id)) || parts.len() > 1 && parts.iter().any(|q| q.id == p.id))
     {
         let or = if parts.is_empty() { String::new() } else { format!(", or double-click {name} to go to the part it has") };
         let words = say(format!("`{}` is selected: press Assign/Unassign to make it {name}{or}.", p.name));
@@ -85,8 +98,14 @@ pub(crate) fn goto(host: &mut dyn Host, params: &Value) -> Result<Value, Error> 
         return Ok(json!({"selected": [], "said": words}));
     }
     if parts.is_empty() {
-        let words = say(format!("{name} has no part yet. Select the part in 3D, click {name} and press Assign/Unassign."));
-        links::fill(host, &l, Some("Select its part".into()))?;
+        let (how, status) = match subject {
+            Subject::Runs(_) => {
+                (format!("Select each component that holds {}, click {name} and press Assign/Unassign.", name.to_lowercase()), "Select the parts")
+            }
+            _ => (format!("{name} has no part yet. Select the part in 3D, click {name} and press Assign/Unassign."), "Select its part"),
+        };
+        let words = say(how);
+        links::fill(host, &l, Some(status.into()))?;
         return Ok(json!({"selected": [], "said": words}));
     }
     let paths: Vec<Vec<i64>> = parts.iter().flat_map(|p| l.placements(p)).collect();
@@ -130,13 +149,13 @@ fn look(host: &mut dyn Host, l: &Links, subject: &Subject, paths: &[Vec<i64>]) -
     let design = design::read(host, &l.enclosure)?;
     let mut paths: Vec<Vec<Value>> = paths.iter().map(|p| p.iter().map(|o| json!(o)).collect()).collect();
     let rail = if let Subject::Rail(r) = subject { Some(*r) } else { None };
-    paths.extend(rail.map(|r| r.run.folder.clone()));
+    paths.extend(rail.map(|r| r.run.assigned.clone()));
     let is_asked = |c: &&Built| paths.contains(&c.path);
     let (plate, door) = export::sheets(&design.built);
     let is_before = |c: &&Built| match c.role {
-        Role::Door | Role::Enclosure | Role::Runs(Face::Door) => true,
-        Role::Device => c.block().is_some_and(|b| standing::is_on_door(&b, &plate, &door)),
-        _ => false,
+        Role::Door | Role::Enclosure => true,
+        Role::Device | Role::Rails | Role::Trunking => c.block().is_some_and(|b| standing::is_on_door(&b, &plate, &door)),
+        Role::Plate => false,
     };
     let before: Vec<&Built> = design.built.iter().filter(is_before).collect();
     let is_outside = before.iter().any(is_asked) || matches!(door, Sheet::Unknown(_));
