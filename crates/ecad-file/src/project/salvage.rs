@@ -26,8 +26,8 @@ use super::report::{Damage, LostBranch, OpenError, Shown};
 use crate::chain::{self, ChainKind};
 use crate::chunks::{ModelMeta, build_full};
 use crate::schema::{
-    BranchId, BranchRecord, BranchStatus, Cache, META_NAMES, Point, RowKind, SNAPSHOT_EVERY_RANGE, VersionRecord, asset_hash, chunk_hash,
-    split_asset_value, split_tx_value, version_key,
+    AssetRow, BranchId, BranchRecord, BranchStatus, Cache, META_NAMES, Point, RowKind, SNAPSHOT_EVERY_RANGE, VersionRecord, asset_hash, chunk_hash,
+    split_tx_value, version_key,
 };
 use crate::store::{Reader, Store, StoreError, TABLES, Writer};
 use crate::{FileError, pack};
@@ -160,7 +160,7 @@ fn sound(table: &str, k: &[u8], v: &[u8]) -> bool {
             branch.is_some_and(|b| version_key(b, r.kind, &r.name) == k)
         }),
         "chunks" => v.split_first().is_some_and(|(flag, body)| pack::unpack(*flag, body).is_ok_and(|b| chunk_hash(&b).as_slice() == k)),
-        "assets" => split_asset_value(v).is_ok_and(|(_, bytes)| asset_hash(bytes).as_slice() == k),
+        "assets" => AssetRow::read(v).is_ok_and(|r| r.bytes().is_ok_and(|b| asset_hash(&b).as_slice() == k)),
         _ => false,
     }
 }
@@ -284,6 +284,9 @@ pub(super) fn open(view: Option<(Reader, Arc<Store>)>, again: Again<'_>, seed: u
             if !r.has_asset(&i.hash.0)? {
                 l.report.lost_pictures.push(i.name.to_string());
             }
+        }
+        for view in l.ledger.document().part_views() {
+            l.report.lost_views += usize::from(!r.has_asset(&view.0)?);
         }
         let why = format!("the file is damaged ({})", found.detail);
         l.damage = Some(why.clone());

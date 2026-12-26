@@ -13,7 +13,7 @@ The **Panels** workspace's first tab lists every location, in three panels:
 
 - **Enclosures:** one row a location: its enclosure's size (`no enclosure` without one), how many devices are
   placed and still to place, its rails and the fullest one, its trunking and the fullest run, its heat (once
-  Calculations has worked it out), its layout page and its drawing from 3D. Double-click a row, or click its
+  Calculations has worked it out), its layout page and the state of its 3D link. Double-click a row, or click its
   page number, to open the page.
 - **Detail:** the picked enclosure's plate and door as they are laid out, with the devices still to place listed
   beside them.
@@ -32,21 +32,27 @@ between them stays clear) and a caption (`Mounting plate 530 × 730`), all insid
 of the title block. The frame has its grid references round it, as on a schematic page. Rails show their centre
 line, trunking its hatch and size (`60×80`, moved along the run clear of any text drafted over it), cut-outs a dashed outline with a centre cross. A device's
 footprint is its datasheet size, and it covers what it stands on: a rail or trunking run is not seen behind it, though a
-cut-out's dashes are. No line of the layout runs through a text; it stops either side. A device with no size is drawn dashed at the
+cut-out's dashes are. A trunking run covers the plate behind it alike, with the plate's holes and edges, and has its hatch and size on top. Of two devices that overlap, the deeper one covers the other. What you draw on the page yourself is over the
+devices, except a hatch, a fill or an image, which is behind them. No line of the layout runs through a text; it stops either side. A device with no size is drawn dashed at the
 standard's placeholder size with `size?`, and while the page has one a line under the plate's caption says so
 ("Dashed, size?: no size yet, drawn 45 × 90. Give the device its size to draw it to scale."). A door device with a
-cut-out draws its cut-out under it.
+cut-out has the cut-out's dashes on it.
 
 A device is named by its **tag**, or by its number on the BOM, or both ([Labels](#labels)); its part number is on the BOM,
-not on the panel. A tag stands inside its footprint at the size set for it, never squeezed. A tag that does not fit, as on a narrow circuit breaker or terminal strip, stands beside the
-device with a **leader line** to it. Several in a row are
+not on the panel. A tag stands on its device at the size set for it, never squeezed, on a blank patch: the one nearest
+the device's middle where no line of its picture, no centre mark and no other text comes near it, turned to read from the right where only that
+fits. A device with no such patch, as a narrow circuit breaker, a push button or a busy front, has its tag beside
+it with a **leader line** to its outline. The rule is the same for a device drawn as a rectangle and one with a picture from 3D. Several in a row are
 spread above the row (below it, or half each way, where that is nearer), so that none overlap and no leader runs through a
-device or a text. A trunking run's size and a rail's
+text or a device, except one that the tagged device stands before or behind. A trunking run's size and a rail's
 name do the same where there is no room for them at their own place. The page places all of these itself, and again
 when a device moves.
 
-Move, grips and editing do not touch the page, its labels apart: the drawing follows the records, so a
-change to an enclosure, an item or a device's size redraws it at once.
+The drawing follows the records, so a change to an enclosure, an item or a device's size redraws it at once. A device, a
+rail, a trunking run or a cut-out is one thing, box or picture from 3D alike: a click anywhere inside its outline takes all of
+it, the one on top where several are. It has no grips and is not dragged: **M**, or
+Move in the ribbon or on its wheel, moves it, and Rotate turns it ([Draw by clicks](#draw-by-clicks)). Mirror, Delete and
+Duplicate are refused with the reason. Only a label is dragged.
 
 ## Labels
 
@@ -60,7 +66,8 @@ exports as it shows.
   labels so that none overlaps. Labels you placed or deleted yourself stay as you left them.
 - A new panel layout page shows tags. A device added later is labelled as the page is.
 
-**Move one** by dragging its text: click the label, then drag its grip. It keeps that place beside its device, wherever the
+**Move one** by dragging its text: click the label, then drag its grip. A label that lies on its device is taken by a second
+click: the first takes the device. It keeps that place beside its device, wherever the
 device goes. An inline label dragged out of its device gets a line to it. **Delete** takes one label off; **Tag** or **BOM
 ref** on its device brings it back. With a device picked, **Properties** ▸ Device ▸ **Labels on this page** shows its two
 labels, their looks and its Item on the BOM; **Place automatically** there lets go of one you dragged. Each of these is
@@ -99,8 +106,7 @@ keeps its rectangle.
 - **Device fronts.** On a detail page each device on the rail shows its terminals along its top and bottom edges,
   each with its label. They are generated from the device's size and its connection points: a point above the
   middle of its symbol goes on top, one below at the bottom. A terminal strip's front numbers its positions in strip order
-  (1, 2, 3 …) along both edges, however the schematics draw them, while its screws keep apart at the page's scale. Nothing is stored, and no device has its own drawn
-  picture here: those come with its library.
+  (1, 2, 3 …) along both edges, however the schematics draw them, while its screws keep apart at the page's scale. Nothing is stored.
 - **Notes.** A rail, trunking run, cut-out, dimension or busbar can have a note (one line, up to 80 characters):
   `panelnote {"item":"<id>","note":"Motor starters and incoming"}`, or an empty note to clear it. A cut-out's
   `note` sets the same note. Every view that shows any of the item prints its note beside it, level with the item and
@@ -120,6 +126,8 @@ keeps its rectangle.
   note, else the top of the drawing area, left of the view, so on a rail's detail page it never runs down the rest
   of the page. A list too tall for one column goes on in further columns to the left; when the box is full, its
   last line counts the rest and names the cable schedule's page (`and 12 more: Cable schedule, page 8`).
+- **Device detail.** On a panel that came from 3D, whether its devices are drawn with their lines or as outlines
+  ([Panel layout in 3D](panel-3d.md#device-detail)).
 
 Deleting an enclosure deletes its overview and its detail pages. A detail page whose rail is deleted shows its face
 whole.
@@ -129,7 +137,8 @@ whole.
 A device's footprint comes from its datasheet values, set with `setprop` (see
 [Properties](properties.md#typed-forms)): `size` (`45x90x75`, or `45x90` from a front view: the layout needs only the front), `mounting` (`rail`, `plate`, `door` or
 `elsewhere`), `cut_out` (`22.5` or `92x92`) and, on a terminal strip, `pitch` (a strip whose symbol is changed to
-another type loses it).
+another type loses it). A strip with a pitch is as wide as its positions times the pitch; one that came from 3D takes the width of its model
+there, end brackets included, while its positions stay the same, and its numbers stand in the middle of it.
 
 ## Add the page
 
@@ -186,8 +195,11 @@ On another page the forms refuse to start: `Panel items go on a panel layout pag
   to give it some: its devices' Location row, or a location box round their symbols.) **Rotate** turns it 90°, **Next** skips to the
   next device, **Tag** places a device by its tag. A device of another enclosure, or at a location in none, asks
   `Location: -K01 is +CP2. Move it to +CP1? [Move/Leave] <Leave>`; Leave keeps its location.
-- **Move:** pick a footprint, run or cut-out, a base point and a second point; over the other face it moves
-  there. A rail carries its devices.
+- **Move:** pick a footprint, run or cut-out (what is selected is taken without asking), a base point and a second point;
+  over the other face it moves there. The second point can be typed: `3`, Tab, `0`, Enter is 3 mm to the right, and `3,0` is
+  the same. Typed values count from the base point in millimetres of the panel, whatever the page's scale, and are not
+  snapped. A device moved along its rail stays on it. A rail carries its devices. A move of nothing says `-K01 is already
+  there.` and asks again.
 - **Rotate**, **Remove from panel** and **Delete:** pick what they act on.
 
 ## Typed forms
@@ -252,7 +264,8 @@ warning colour when the device has none. Click a row to start placing that devic
   (`location: "move"` sets it, `"keep"` proposes nothing, a code sets that code).
 - `panelmove {"device":"-K01","by":[10,0]}` or `{"item":"<id>","by":[0,-100]}` moves a footprint or an item;
   `face` moves it to the other face too. Only `panelmove` changes an item's face: `rail {"item":…,"face":…}`
-  is refused, so a rail never leaves its devices behind. A footprint stays on its rail while its centre is on it; a rail
+  is refused, so a rail never leaves its devices behind. Moved along its rail, a footprint stays on it and as far off its
+  centre line as it was; moved off it, it lies on the rail then under its centre, if there is one. A rail
   carries the devices on it. A dimension follows what it measures and is not moved.
 - `panelrotate {"device":"-K01"}` turns a footprint 90° about its centre; `{"item":"<id>"}` turns a rail or
   trunking run a quarter anticlockwise about its start, a rail with its devices: a vertical rail then runs

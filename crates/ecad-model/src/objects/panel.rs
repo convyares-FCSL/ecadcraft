@@ -21,11 +21,15 @@
 //!   rail and the devices at its two ends. Its length runs from one end device's footprint to the other's, read
 //!   where they are now, so it moves and stretches with them. An end device not on the rail draws no bar (Checks
 //!   lists it).
+//! - What a 3D program last said of a footprint, a panel item or an enclosure is kept beside ECAD's own values, in its
+//!   `in_3d` ([`in_3d`]).
 //! - [`Datasheet`] holds the typed values from a device's datasheet that the drawing needs: its size, how it
 //!   mounts, its door cut-out and, for a terminal strip, its pitch.
 //!
 //! This module excludes how a panel layout page is drawn, what Checks says about it and the fill estimate
 //! (ecad-electrical's `panel`), and the commands that edit it.
+
+pub mod in_3d;
 
 use ecad_merge_derive::Merge3;
 use serde::{Deserialize, Serialize};
@@ -262,6 +266,43 @@ crate::word_enum! {
     }
 }
 
+crate::word_enum! {
+    /// How the devices that have a picture from 3D are drawn on a view.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
+    pub enum DeviceDetail {
+        /// By the page's scale: outlines alone where the lines would run together.
+        #[default]
+        Automatic,
+        /// Always with their lines.
+        On,
+        /// Outlines alone.
+        Off,
+    }
+}
+
+/// The smallest scale at which [`DeviceDetail::Automatic`] draws a picture's inner lines, 1:n. At a smaller one the screws of a
+/// contactor are under a millimetre wide on paper and a terminal strip closes up to a dark block.
+const LINES_TO: f64 = 5.0;
+
+impl DeviceDetail {
+    /// Whether a picture is drawn with its inner lines at `scale`.
+    ///
+    /// # Example
+    /// ```
+    /// use ecad_model::objects::panel::{DeviceDetail, Scale};
+    /// assert!(DeviceDetail::Automatic.has_lines(Scale::S5) && !DeviceDetail::Automatic.has_lines(Scale::S10));
+    /// assert!(DeviceDetail::On.has_lines(Scale::S20) && !DeviceDetail::Off.has_lines(Scale::S1));
+    /// ```
+    #[must_use]
+    pub fn has_lines(self, scale: Scale) -> bool {
+        match self {
+            DeviceDetail::Automatic => scale.n() <= LINES_TO,
+            DeviceDetail::On => true,
+            DeviceDetail::Off => false,
+        }
+    }
+}
+
 /// How much of its face a view shows.
 #[derive(Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case", deny_unknown_fields)]
@@ -281,7 +322,8 @@ pub enum Crop {
 
 /// What one panel layout page shows of its enclosure: the overview (both faces, whole) unless it says
 /// otherwise. Each page has one view; an enclosure may have several pages (the overview and a detail page
-/// per rail, say), each at its own scale. `cable_entry` says whether it prints the cable-entry list.
+/// per rail, say), each at its own scale. `cable_entry` says whether it prints the cable-entry list, and
+/// `device_detail` how devices with a picture from 3D are drawn.
 #[derive(Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct PanelView {
@@ -291,6 +333,8 @@ pub struct PanelView {
     pub crop: Crop,
     #[serde(default, skip_serializing_if = "is_default")]
     pub cable_entry: CableEntry,
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub device_detail: DeviceDetail,
 }
 
 // A view's corners are numbers ([`PanelView::problem`] refuses any other), so equality is total.
@@ -438,6 +482,12 @@ pub struct DeviceSize {
     pub depth: Option<Mm>,
 }
 
+impl From<Size3> for DeviceSize {
+    fn from(s: Size3) -> Self {
+        DeviceSize { width: s.width, height: s.height, depth: Some(s.depth) }
+    }
+}
+
 impl DeviceSize {
     pub fn new(width: f64, height: f64, depth: Option<f64>) -> DeviceSize {
         DeviceSize { width: Mm(width), height: Mm(height), depth: depth.map(Mm) }
@@ -512,12 +562,20 @@ pub struct Enclosure {
     /// Its values of an enclosure's user fields; left out while it has none.
     #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     pub user: crate::objects::user::UserValues,
+    /// What 3D last said of it; left out until a drawing from 3D is taken.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub in_3d: Option<Box<in_3d::EnclosureIn3d>>,
 }
 
 impl Enclosure {
     /// An enclosure at `location` of outer size `size` with plate `plate` and a door the size of its front.
     pub fn new(location: LocationId, size: Size3, plate: Size2) -> Enclosure {
-        Enclosure { location, size, plate, door: Some(size.front()), part: PartLine::default(), heat: None, user: Default::default() }
+        Enclosure { location, size, plate, door: Some(size.front()), part: PartLine::default(), heat: None, user: Default::default(), in_3d: None }
+    }
+
+    /// The part views its `in_3d` names.
+    pub fn views(&self) -> impl Iterator<Item = crate::objects::underlay::AssetHash> {
+        self.in_3d.iter().flat_map(|d| d.views())
     }
 
     /// The size of `face`, if the enclosure has it.
@@ -539,7 +597,7 @@ impl Enclosure {
         if self.door.is_some_and(|d| !d.ok()) {
             return Some("its door must be more than 0 and at most 100000 mm each way".into());
         }
-        self.heat.as_ref().and_then(|h| h.problem())
+        self.heat.as_ref().and_then(|h| h.problem()).or_else(|| self.in_3d.as_ref().and_then(|d| d.problem()))
     }
 }
 
@@ -641,6 +699,7 @@ pub enum PanelItemKind {
 ///     enclosure: ecad_model::EnclosureId(1),
 ///     face: Face::Plate,
 ///     note: None,
+///     in_3d: None,
 ///     kind: PanelItemKind::Rail { from: FacePt::new(20.0, 600.0), length: Mm(500.0), axis: Axis::Horizontal, profile: RailProfile::Ts35x7_5, part: Default::default() },
 /// };
 /// assert!(rail.problem().is_none());
@@ -658,6 +717,9 @@ pub struct PanelItem {
     /// Its note (`Rail 1 - motor starters`), printed beside a view of it with a leader.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub note: Option<ItemNote>,
+    /// What 3D last said of it; left out for one 3D never held.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub in_3d: Option<in_3d::ItemIn3d>,
 }
 
 impl PanelItem {
@@ -695,7 +757,7 @@ impl PanelItem {
             }
             PanelItemKind::Busbar { .. } => {}
         }
-        None
+        self.in_3d.as_ref().and_then(|d| d.problem(&self.kind))
     }
 }
 
@@ -704,7 +766,7 @@ impl PanelItem {
 /// # Semantics
 /// `at` is the footprint's centre on `face`; `turn` turns its outline; `rail`, when set, is a rail of the
 /// same enclosure and face that the footprint sits on.
-#[derive(Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct PanelPlacement {
     pub face: Face,
@@ -713,6 +775,9 @@ pub struct PanelPlacement {
     pub turn: QuarterTurn,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rail: Option<PanelItemId>,
+    /// What 3D last said of the device; left out for one 3D never held.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub in_3d: Option<Box<in_3d::DeviceIn3d>>,
 }
 
 fn is_r0(t: &QuarterTurn) -> bool {
@@ -720,9 +785,19 @@ fn is_r0(t: &QuarterTurn) -> bool {
 }
 
 impl PanelPlacement {
-    /// Whether its centre is a usable position.
+    /// `on the plate at 100, 600`, and what 3D last said: `on the plate at 100, 600; in 3D on the plate at 110, 600, …`.
+    pub fn words(&self) -> String {
+        let n = |v: Mm| crate::geometry::units::number_text(v.0, "");
+        let own = format!("on the {} at {}, {}", crate::Word::word(self.face), n(self.at.x), n(self.at.y));
+        match &self.in_3d {
+            Some(d) => format!("{own}; in 3D {}", d.words()),
+            None => own,
+        }
+    }
+
+    /// Whether its centre is a usable position, and what 3D said of it well formed.
     pub fn is_valid(&self) -> bool {
-        self.at.ok()
+        self.at.ok() && self.in_3d.as_ref().is_none_or(|d| d.problem().is_none())
     }
 }
 

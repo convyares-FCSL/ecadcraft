@@ -239,6 +239,7 @@ fn every_op_ledger() -> Ledger {
             profile: RailProfile::Ts35x7_5,
             part: Default::default(),
         },
+        in_3d: None,
     };
     // A drawing from 3D on the first page, its DXF kept so the file holds it.
     use ecad_model::objects::underlay::{Asset, AssetHash, DXF_MEDIA};
@@ -248,17 +249,8 @@ EOF
     let hash = AssetHash(ecad_file::schema::asset_hash(dxf));
     ledger.keep_asset(hash, Asset { media: DXF_MEDIA.into(), bytes: dxf.as_slice().into() });
     let underlay_id: ecad_model::UnderlayId = ids.fresh();
-    let drawing = |scale: f64| ecad_model::Underlay {
-        page,
-        enclosure: None,
-        source: Some("C:/Panels/+CP1.dxf".parse().unwrap()),
-        map_source: None,
-        dxf: hash,
-        map: None,
-        at: Pt::new(0.0, 0.0),
-        scale,
-        crop: false,
-    };
+    let drawing =
+        |scale: f64| ecad_model::Underlay { page, source: Some("C:/Plans/room.dxf".parse().unwrap()), dxf: hash, at: Pt::new(0.0, 0.0), scale };
     let project_before = ledger.document().project().clone();
     let mut project_after = project_before.clone();
     project_after.locations.push(ecad_model::Location::new(cp1, ecad_model::ListCode::new("+CP1").unwrap()));

@@ -1,17 +1,19 @@
-//! An underlay is shown in the Readable view of its transaction, its drawing map's view scale included, the Raw
+//! An underlay is shown in the Readable view of its transaction, the Raw
 //! view is the stored bytes, and its kept DXF is an `assets` row whose Readable form gives its media type, size and
 //! the start of its text.
 
 use std::time::Duration;
 
 use ecad_inspector::source::{FileSource, Source, VerifyState};
-use ecad_model::objects::underlay::{Asset, AssetHash, DXF_MEDIA, DrawingMap, LooksAt, MapSheet, MapView};
+use ecad_model::objects::underlay::{Asset, AssetHash, DXF_MEDIA};
 use ecad_model::{Author, IdAllocator, Op, Pt, Underlay, UnderlayId};
 use serde_json::json;
 
 use crate::common::*;
 
-const DXF: &[u8] = b"0\nSECTION\n2\nENTITIES\n0\nLINE\n0\nENDSEC\n0\nEOF\n";
+/// Long enough, and alike enough, to be stored packed.
+const DXF: &[u8] =
+    b"0\nSECTION\n2\nENTITIES\n0\nLINE\n8\nVISIBLE\n0\nLINE\n8\nVISIBLE\n0\nLINE\n8\nVISIBLE\n0\nLINE\n8\nVISIBLE\n0\nENDSEC\n0\nEOF\n";
 
 #[test]
 fn an_underlay_and_its_dxf_are_shown_raw_and_readable() {
@@ -22,24 +24,7 @@ fn an_underlay_and_its_dxf_are_shown_raw_and_readable() {
     let page = l.document().page_order()[0];
     let hash = AssetHash(ecad_file::schema::asset_hash(DXF));
     l.keep_asset(hash, Asset { media: DXF_MEDIA.into(), bytes: DXF.into() });
-    let u = Underlay {
-        page,
-        enclosure: None,
-        source: Some("C:/Panels/+CP1.dxf".parse().unwrap()),
-        map_source: None,
-        dxf: hash,
-        map: Some(DrawingMap {
-            made_by: None,
-            built_from: AssetHash([7; 32]),
-            enclosure: ecad_model::EnclosureId(1),
-            sheet: MapSheet { name: "Panel +CP1".parse().unwrap(), size: [420.0, 297.0], drawing_area: None },
-            views: vec![MapView { name: "Plate".parse().unwrap(), looks_at: LooksAt::Plate, devices: Vec::new(), scale: Some(0.2) }],
-            devices: Vec::new(),
-        }),
-        at: Pt::new(10.0, 10.0),
-        scale: 0.5,
-        crop: false,
-    };
+    let u = Underlay { page, source: Some("C:/Plans/room.dxf".parse().unwrap()), dxf: hash, at: Pt::new(10.0, 10.0), scale: 0.5 };
     l.commit(Author::User, "underlay", vec![Op::CreateUnderlay { id, underlay: Box::new(u) }]).unwrap();
     let path = written(&dir, &l);
 
@@ -50,7 +35,7 @@ fn an_underlay_and_its_dxf_are_shown_raw_and_readable() {
     let key = rows["ok"]["rows"].as_array().and_then(|r| r.last()).and_then(|r| r["key"].as_str()).map(str::to_string).expect("the last transaction");
     let readable = ask(s, json!({"op": "row", "table": "transactions", "key": key, "form": "readable"}));
     let text = readable["ok"]["decoded"].to_string();
-    for want in ["CreateUnderlay", "C:/Panels/+CP1.dxf", &hash.hex(), "\"scale\":0.5", "\"scale\":0.2"] {
+    for want in ["CreateUnderlay", "C:/Plans/room.dxf", &hash.hex(), "\"scale\":0.5"] {
         assert!(text.contains(want), "{want} in the readable record: {text}");
     }
     let raw = ask(s, json!({"op": "row", "table": "transactions", "key": key, "form": "raw"}));
@@ -66,8 +51,14 @@ fn an_underlay_and_its_dxf_are_shown_raw_and_readable() {
     assert_eq!(d["media_type"], DXF_MEDIA, "{readable:#}");
     assert_eq!(d["bytes"], DXF.len(), "{readable:#}");
     assert!(d["text"].as_str().is_some_and(|t| t.contains("ENTITIES")), "{readable:#}");
+    // It is stored packed: the list and both forms say so, and Raw is the row as it stands in the file.
     let raw = ask(s, json!({"op": "row", "table": "assets", "key": key, "form": "raw"}));
-    assert!(raw["ok"]["hex"].as_str().is_some_and(|h| !h.is_empty()), "{raw:#}");
+    for row in [&rows[0], &readable["ok"], &raw["ok"]] {
+        assert_eq!(row["compression"], "zstd", "{row:#}");
+        assert!(row["size"].as_u64().is_some_and(|n| n < DXF.len() as u64), "{row:#}");
+    }
+    let head = [&[1, DXF_MEDIA.len() as u8], DXF_MEDIA.as_bytes()].concat();
+    assert!(raw["ok"]["hex"].as_str().is_some_and(|h| h.starts_with(&ecad_inspector::text::hex(&head))), "{raw:#}");
 
     let summary = ask(s, json!({"op": "summary"}));
     assert!(summary.get("ok").is_some(), "{summary}");

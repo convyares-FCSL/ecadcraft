@@ -44,6 +44,8 @@ pub(super) struct Frame {
     pub base: Option<Vec2>,
     /// X and Y are asked for, also when there is a point before this one.
     pub cartesian: bool,
+    /// How long on the page one of what is typed is, when it is not 1 ([`crate::own::session::Prompt::unit`]).
+    pub unit: Option<f64>,
 }
 
 impl Frame {
@@ -55,6 +57,10 @@ impl Frame {
     pub(super) fn origin(&self) -> Vec2 {
         self.base.unwrap_or(Vec2::ZERO)
     }
+    /// How long on the page one of what is typed is.
+    fn unit(&self) -> f64 {
+        self.unit.unwrap_or(1.0)
+    }
     /// Whether values are measured from the last point.
     pub(super) fn relative(&self) -> bool {
         self.base.is_some()
@@ -62,7 +68,7 @@ impl Frame {
 
     /// X and Y, or distance and angle, of `cursor`.
     pub(super) fn live(&self, format: Format, cursor: Vec2) -> (f64, f64) {
-        let d = cursor - self.origin();
+        let d = (cursor - self.origin()) * (1.0 / self.unit());
         match format {
             Format::Cartesian => (d.x, d.y),
             Format::Polar => (d.len(), d.y.atan2(d.x)),
@@ -207,11 +213,11 @@ pub(super) fn holds_cursor(entry: &Entry<'_>, second_locked: bool) -> bool {
 /// With the first box empty, a locked second value alone holds the cursor: Y stays at the typed
 /// value, or the cursor's distance is laid along the typed angle.
 pub(super) fn constrain(entry: &Entry<'_>, frame: &Frame, p: Vec2, second_locked: bool) -> Vec2 {
-    let o = frame.origin();
-    let Some(v) = entry.first_locked() else {
+    let (o, unit) = (frame.origin(), frame.unit());
+    let Some(v) = entry.first_locked().map(|v| v * unit) else {
         let held = match (second_locked, entry.second_value()) {
             (true, Some(w)) => match entry.format {
-                Format::Cartesian => Vec2::new(p.x, o.y + w),
+                Format::Cartesian => Vec2::new(p.x, o.y + w * unit),
                 Format::Polar => o + Vec2::from_angle(w) * (p - o).len(),
             },
             _ => return p,
@@ -220,7 +226,7 @@ pub(super) fn constrain(entry: &Entry<'_>, frame: &Frame, p: Vec2, second_locked
     };
     if second_locked && let Some(w) = entry.second_value() {
         let q = match entry.format {
-            Format::Cartesian => o + Vec2::new(v, w),
+            Format::Cartesian => o + Vec2::new(v, w * unit),
             Format::Polar => o + Vec2::from_angle(w) * v,
         };
         if q.is_finite() {
@@ -239,8 +245,8 @@ pub(super) fn constrain(entry: &Entry<'_>, frame: &Frame, p: Vec2, second_locked
 }
 
 /// The text to send for a finished entry; `None`: send it as typed (a number alone). Empty boxes take the cursor's
-/// value. An entry measured from the last point (`last`, which `@` means) is sent with `@`. Any other is sent as the
-/// finished point, so what was shown is what is placed.
+/// value. An entry measured from the last point (`last`, which `@` means), or in a unit of the prompt's own, is sent
+/// with `@`. Any other is sent as the finished point, so what was shown is what is placed.
 pub(super) fn complete(entry: &Entry<'_>, frame: &Frame, cursor: Vec2, last: Vec2) -> Option<String> {
     if !entry.split {
         return None;
@@ -248,7 +254,7 @@ pub(super) fn complete(entry: &Entry<'_>, frame: &Frame, cursor: Vec2, last: Vec
     let (live_first, live_second) = frame.live(entry.format, constrain(entry, frame, cursor, false));
     let first = entry.first_locked().unwrap_or(live_first);
     let second = entry.second_value().unwrap_or(live_second);
-    if frame.relative() && frame.base == Some(last) {
+    if frame.unit.is_some() || (frame.relative() && frame.base == Some(last)) {
         return Some(match entry.format {
             Format::Cartesian => format!("@{first},{second}"),
             Format::Polar => format!("@{first}<{}", to_degrees(second)),
@@ -298,7 +304,7 @@ mod tests {
     use super::*;
 
     fn second_point(base: Vec2) -> Frame {
-        Frame { base: Some(base), cartesian: false }
+        Frame { base: Some(base), ..Frame::default() }
     }
 
     fn sent(text: &str, frame: &Frame, cursor: Vec2, last: Vec2) -> Option<Vec2> {
@@ -309,6 +315,19 @@ mod tests {
 
     fn close(a: Option<Vec2>, b: Vec2) -> bool {
         a.is_some_and(|a| a.dist(b) < 1e-9)
+    }
+
+    #[test]
+    fn values_in_a_unit_of_the_prompts_own_are_shown_and_held_in_it() {
+        // A view at 1:5: a millimetre typed is 0.2 on the page.
+        let base = Vec2::new(100.0, 50.0);
+        let f = Frame { unit: Some(0.2), ..second_point(base) };
+        assert!((f.live(Format::Cartesian, Vec2::new(103.0, 50.0)).0 - 15.0).abs() < 1e-9);
+        let held = |text: &str| constrain(&parse(text, &f).unwrap(), &f, Vec2::new(120.0, 50.0), true);
+        assert!(close(Some(held("15<0")), Vec2::new(103.0, 50.0)));
+        assert!(close(Some(held("15,10")), Vec2::new(103.0, 52.0)));
+        // Sent as typed, whatever the last point was: the session measures it in the same unit.
+        assert_eq!(complete(&parse("15<0", &f).unwrap(), &f, base, Vec2::ZERO).as_deref(), Some("@15<0"));
     }
 
     #[test]

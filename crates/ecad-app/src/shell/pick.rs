@@ -1,4 +1,4 @@
-//! The system's own file pickers: Open, Save As, and every path a person gives (exports, Place drawing, imports).
+//! The system's own file pickers: Open, Save As, and every path a person gives (exports, a page's background, imports).
 //!
 //! The program installs a picker service ([`crate::shell::app::Files::picker`]; the desktop installs the native
 //! panels, which never block the window). A pick is asked for with what its answer is for ([`PickFor`]) and
@@ -38,6 +38,8 @@ pub enum PickFor {
     PdfFile,
     /// A picture to add to the project, or to put in place of this image.
     Image(Option<ecad_model::ImageId>),
+    /// The DXF to put on the page shown as its background.
+    Background,
     /// The [`path_field`] with this id.
     Field(String),
 }
@@ -265,6 +267,7 @@ impl App {
             PickFor::Image(_) => {
                 start(None, PickRequest::open(PICTURES).title(tr!("shell.pick.choose_a_picture")).filter("PNG, JPEG", &["png", "jpg", "jpeg"]))
             }
+            PickFor::Background => start(None, PickRequest::open(DRAWINGS).title(tr!("shell.pick.choose_a_dxf")).filter("DXF", &["dxf"])),
             // A field's request is made by the field ([`ask_path`]).
             PickFor::Field(_) => return None,
         })
@@ -329,6 +332,7 @@ impl App {
                 }
             }
             PickFor::Image(replace) => self.image_file(replace, text),
+            PickFor::Background => self.background_file(&text),
             PickFor::Field(field) => {
                 ctx.data_mut(|d| d.insert_temp(answer_id(&field), text));
             }

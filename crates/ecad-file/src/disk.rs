@@ -101,8 +101,8 @@ fn without_history(ledger: &Ledger, read: Option<&Project>) -> Result<Ledger, Di
             None => ecad_model::Op::DeleteUnderlay { id: *id, underlay: Box::new(underlay.clone()) }.apply(doc.to_mut()).map_err(cannot)?,
         }
     }
-    // A picture that is lost stays on its pages, empty and named by Checks, until it is replaced.
-    for hash in ledger.document().images().values().map(|i| i.hash) {
+    // An image or a part view that is lost keeps its object, without a picture.
+    for hash in ledger.document().pictures() {
         let sound = |a: &ecad_model::objects::underlay::Asset| super::schema::asset_hash(&a.bytes) == hash.0;
         let read = || read?.history().asset(&hash).ok().flatten();
         if let Some(asset) = ledger.asset(&hash).filter(sound).or_else(|| read().filter(sound)) {

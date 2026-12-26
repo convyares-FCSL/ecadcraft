@@ -17,7 +17,7 @@ fn a_panel_layout_page_writes_no_part_number() {
     let styles = ecad_engine::styles::draw::DrawStyles::new(&d, &ecad_model::palette::sheet::PAPER);
     let mut tags = 0;
     for page in d.page_order().iter().filter(|p| matches!(d.pages()[p].kind, PageKind::PanelLayout { .. })) {
-        for part in ecad_engine::panel::draw::parts_on_page(&d, *page, &styles, None) {
+        for part in ecad_engine::panel::draw::parts_on_page(&d, *page, &styles, &Default::default(), None) {
             let EntityKind::Text(t) = &part.kind else { continue };
             tags += usize::from(t.value == "-Q01");
             assert!(!numbers.contains(&t.value), "{} is on the panel page", t.value);

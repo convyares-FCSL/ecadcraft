@@ -498,11 +498,7 @@ pub fn used_by(doc: &Document, id: ObjectId) -> Vec<ObjectId> {
         },
         ObjectId::Enclosure(e) => doc.panel_items().iter().filter(|(_, it)| it.enclosure == e).map(|(k, _)| ObjectId::PanelItem(*k)).collect(),
         ObjectId::PanelItem(i) => doc.panel_items().get(&i).map(|it| vec![ObjectId::Enclosure(it.enclosure)]).unwrap_or_default(),
-        ObjectId::Underlay(i) => doc
-            .underlays()
-            .get(&i)
-            .map(|u| std::iter::once(ObjectId::Page(u.page)).chain(u.enclosure.map(ObjectId::Enclosure)).collect())
-            .unwrap_or_default(),
+        ObjectId::Underlay(i) => doc.underlays().get(&i).map(|u| vec![ObjectId::Page(u.page)]).unwrap_or_default(),
         ObjectId::Image(i) => doc
             .placed_images()
             .iter()
@@ -515,10 +511,14 @@ pub fn used_by(doc: &Document, id: ObjectId) -> Vec<ObjectId> {
     }
 }
 
-/// An enclosure as the debugger lists it: `enclosure +CP1 600 × 800 × 250`.
+/// An enclosure as the debugger lists it: `enclosure +CP1 600 × 800 × 250`, then what 3D last said of it.
 pub(crate) fn enclosure_label(doc: &Document, e: &ecad_model::Enclosure) -> String {
     let at = doc.project().location_designation(e.location).unwrap_or_else(|| e.location.short());
-    format!("enclosure {at} {} × {} × {}", e.size.width.0, e.size.height.0, e.size.depth.0)
+    let own = format!("enclosure {at} {} × {} × {}", e.size.width.0, e.size.height.0, e.size.depth.0);
+    match &e.in_3d {
+        Some(d) => format!("{own} · {}", d.words()),
+        None => own,
+    }
 }
 
 /// An image as the debugger lists it: `image Logo · 800 × 300 pixels · image/png · 21540 bytes · 9f2c11d0…`.
@@ -541,28 +541,15 @@ pub(crate) fn placed_image_label(doc: &Document, x: &ecad_model::PlacedImage) ->
     format!("{name} on page {} · {} × {} mm", ecad_model::document::book::page_number(doc, x.page), x.size[0], x.size[1])
 }
 
-/// An underlay as the debugger lists it: `underlay on page 302 · +CP1 · C:/Panels/+CP1.dxf · 1:1.41, cropped · map: 3 views,
-/// 36 devices · built from 9f2c…`.
+/// An underlay as the debugger lists it: `underlay on page 302 · C:/Drawings/plan.dxf · 1:1.41 · DXF 9f2c11d0…`.
 pub(crate) fn underlay_label(doc: &Document, u: &ecad_model::Underlay) -> String {
-    let mut parts = vec![format!("underlay on page {}", ecad_model::document::book::page_number(doc, u.page))];
-    if let Some(at) = u.enclosure.and_then(|e| doc.enclosures().get(&e)).and_then(|e| doc.project().location_designation(e.location)) {
-        parts.push(at);
-    }
-    parts.push(u.source.as_ref().map_or_else(|| "placed from data".to_string(), ToString::to_string));
-    let scale = if (u.scale - 1.0).abs() < 1e-9 { "1:1".to_string() } else { format!("1:{:.2}", 1.0 / u.scale) };
-    parts.push(if u.crop { format!("{scale}, cropped") } else { scale });
-    match &u.map {
-        Some(m) => {
-            parts.push(format!("map: {} views, {} devices", m.views.len(), m.device_entries()));
-            parts.push(format!("built from {}…", m.built_from.hex().get(..4).unwrap_or_default()));
-        }
-        None => parts.push("lines only".to_string()),
-    }
-    parts.push(format!("DXF {}…", u.dxf.hex().get(..8).unwrap_or_default()));
-    parts.join(" · ")
+    let page = ecad_model::document::book::page_number(doc, u.page);
+    let from = u.source.as_ref().map_or_else(|| "placed from data".to_string(), ToString::to_string);
+    let scale = ecad_electrical::panel::underlay::scale_words(u.scale);
+    format!("underlay on page {page} · {from} · {scale} · DXF {}…", u.dxf.hex().get(..8).unwrap_or_default())
 }
 
-/// A panel item as the debugger lists it: `rail ts35x7.5 500 mm on the plate`.
+/// A panel item as the debugger lists it: `rail ts35x7.5 500 mm on the plate`, then what 3D last said of it.
 pub(crate) fn panel_item_label(it: &ecad_model::PanelItem) -> String {
     use ecad_model::Word;
     use ecad_model::objects::panel::PanelItemKind as K;
@@ -573,7 +560,11 @@ pub(crate) fn panel_item_label(it: &ecad_model::PanelItem) -> String {
         K::Dimension { axis, .. } => format!("dimension {}", axis.word()),
         K::Busbar { from, to, .. } => format!("busbar {} to {}", from.short(), to.short()),
     };
-    format!("{what} on the {}", it.face.word())
+    let own = format!("{what} on the {}", it.face.word());
+    match &it.in_3d {
+        Some(d) => format!("{own} · in 3D {}", d.words()),
+        None => own,
+    }
 }
 
 fn subject_label(doc: &Document, s: Subject) -> String {
@@ -589,6 +580,12 @@ fn subject_label(doc: &Document, s: Subject) -> String {
         }),
     };
     t.unwrap_or_else(|| format!("untagged {}", ObjectId::from(s).kind()))
+}
+
+/// A representation as the debugger lists it: `symbol of -K01`; a footprint with where it stands, here and in 3D.
+pub(crate) fn representation_label(doc: &Document, r: &ecad_model::Representation) -> String {
+    let own = format!("{} of {}", r.role, subject_label(doc, r.subject));
+    r.form.footprint().map_or(own.clone(), |p| format!("{own} {}", p.words()))
 }
 
 /// A readable label for an object.
@@ -636,7 +633,7 @@ pub fn object_label(doc: &Document, id: ObjectId) -> String {
             if r.role == ecad_model::Role::Reference && matches!(r.subject, Subject::Cable(_)) {
                 format!("{} of {} \"{}\"", r.role, subject_label(doc, r.subject), ecad_electrical::cables::layout::reference_text(doc, i))
             } else {
-                format!("{} of {}", r.role, subject_label(doc, r.subject))
+                representation_label(doc, r)
             }
         }),
         ObjectId::Definition(i) => doc.definitions().get(&i).map_or_else(String::new, |d| d.name.to_string()),

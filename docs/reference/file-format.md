@@ -21,9 +21,10 @@ A file records four numbers. Each is independent of the others and of the produc
 | Record version | `meta.schema_version` | `13` (`ecad_file::SCHEMA_VERSION`, in `ecad-file/src/record.rs`) | refused, in one sentence: "it was saved by an older ECAD in file version 12, and this ECAD opens only file version 13" (or "a newer ECAD") |
 | Op version | `v` in every op | `1` (`ecad_file::records::OP_VERSION`) | the record is refused (`OpVersion`) |
 
-The **record version** says what record contents mean. Every change to the format bumps it: a record's fields
-or meaning, an op, a canonical form. A test pins it together with two hashes of the golden fixture, so a changed
-format with the old number fails there. ECAD opens only files of the version it writes and converts none. The
+The **record version** says what record contents mean. It moves once per release: the first change to the format after
+a release (a record's fields or meaning, an op, a canonical form) bumps it, and later changes in that release keep the
+number. A test pins it together with two hashes of the golden fixture, so every changed format fails there until the pin
+is renewed. ECAD opens only files of the version it writes and converts none. The
 version is read before anything else of the file is decoded, so a file of another version is never called damaged,
 and it is left as it was.
 
@@ -45,7 +46,7 @@ tests, never a routine update.
 | `transactions` | branch ID ‖ `seq` (24 bytes) | `flag` (1 byte) ‖ chain value (32 bytes) ‖ body |
 | `versions` | branch ID ‖ kind byte ‖ name (UTF-8) | JSON: a point, the hashes of its chunks, its undo and redo stacks |
 | `chunks` | chunk hash (32 bytes) | `flag` ‖ body |
-| `assets` | SHA-256 of the bytes (32 bytes) | media type length (u16, big-endian) ‖ media type ‖ bytes |
+| `assets` | SHA-256 of the uncompressed bytes (32 bytes) | compression flag (u8) ‖ media type length (u8) ‖ media type ‖ body |
 
 - Integers in keys are big-endian, so key order is numeric order.
 - `meta`, `branches` and `versions` values are JSON, small enough to read by eye.
@@ -185,9 +186,11 @@ content.
 
 ### `assets`
 
-Images, PDFs and other binary files, keyed by SHA-256 of their bytes, stored as they are (not recompressed), with
-a media type of at most 255 bytes. They are referenced by hash, never embedded in transactions. Two kinds are
-stored today: an underlay's DXF (media type `image/vnd.dxf`) and an image's picture (`image/png`, `image/jpeg`). The ops
+Images, PDFs and other files, keyed by SHA-256 of their own bytes, with a media type of at most 255 bytes. A PNG or a JPEG
+is stored as it is; any other file is [compressed](#compression) when that is smaller. A file is one asset however it is
+stored. They are referenced by hash, never embedded in transactions. Three kinds
+are stored today: an underlay's DXF (media type `image/vnd.dxf`), an image's picture (`image/png`, `image/jpeg`) and a
+part view of a panel laid out in 3D (`application/vnd.ecad.part-view+json`). The ops
 name the hash, and a save writes the bytes with the transaction that first names them; bytes the file has already are not
 written again.
 
@@ -196,20 +199,24 @@ written again.
 - **Pictures.** Open reads none: it looks up only that each image's row is there. A picture is read, and checked against
   its hash, when it is first shown. One that is missing or damaged is a row in Checks (`image-lost`); the project
   opens and can be edited, and giving the image its picture again mends the row.
+- **Part views.** Open reads none and does not look for them. A project whose copy of one is missing or damaged opens for
+  writing, saves and is copied. A lost one is a row in Checks
+  (`view-lost`), and its device is drawn as a rectangle.
 - **Clean up** (`cleanupimages`) removes the assets whose hash stands in no transaction of any branch, no chunk, no version
   row and nothing still to be written. Every step stays in the history, so an asset a saved step once named stays too.
-  The room is used again by later writes; Save As makes the file itself smaller.
-
- Assets are stored uncompressed, since no other row has a flag for
-them; compressing large assets (a DXF of many megabytes) is planned for 0.2.8.
+  The room is used again by later writes; Save As makes the file itself smaller. The size it says it freed is what the assets
+  took in the file.
 
 ### Compression
 
-Transaction bodies and chunk bodies are compressed with **Zstandard** (the `zstd` crate, libzstd, pinned
+Transaction bodies, chunk bodies and assets are compressed with **Zstandard** (the `zstd` crate, libzstd, pinned
 `=0.13.4`, level 1, no dictionary) when the body is at least 64 bytes and the result is smaller. The flag byte
 says which: `0` raw, `1` a Zstandard frame. They are standard frames, so the file does not depend on which encoder
-wrote them. Decoding is capped at 64 MiB. Hashes and chain values are always over the uncompressed bytes. Assets
-are stored as they are.
+wrote them. Any other flag is damage. Hashes and chain values are always over the uncompressed bytes.
+
+A PNG or JPEG asset is compressed already, so it is stored raw without trying; so is an asset over 64 MiB. Decoding is
+capped at 64 MiB. For an asset the cap counts the bytes as they come out, whatever size the frame claims, and a frame
+that refers back more than 64 MiB is refused.
 
 ## Transaction records
 
@@ -618,12 +625,25 @@ Each field is left out while empty.
 
 - An **enclosure**'s `heat` (left out until typed) holds the `installation`, the `ambient` and `inside_limit`
   temperatures, the heat `transfer` (a `heattransfer` style or typed W/K) and the `heater` minimums.
+- An enclosure's, a footprint's and a panel item's **`in_3d`** (each left out while there is none) is what 3D last said of it,
+  beside ECAD's own values ([why](../design/panel-from-3d.md)). `panelfrom3d` writes them; `paneldetach` and `panelfollow` change an enclosure's `link`. All lengths are in mm.
+  - An enclosure's is `{"link", "taken", "size", "plate", "door", "left_out"}`: `link` is `follows` (left out) or `detached`,
+    `taken` the fingerprint of the drawing last taken, `size` the outer size, `plate` and `door` (left out when it has none)
+    `{"size": {"width", "height"}, "view": "<hash>"}`, and `left_out` (left out while empty) a list of `{"name", "why"}`. `why` is
+    `no_device`, `{"on_face": "left"}` (or `right`, `top`, `bottom`), `off_face`, `behind_door`, `used_twice`, `not_in_project`,
+    `other_enclosure`, `too_heavy` or `unknown_profile`.
+  - A footprint's is `{"face", "at", "turn", "part_no", "shape"}`: `turn` is left out while upright, `part_no` while unknown, and
+    `shape` for a stand-in box, whose size is made up. `shape` is `{"size", "front", "picture"}`: `front` is how far it stands out from the face, and `picture` is
+    `{"view": "<hash>", "fits": {"width", "height"}}`, the part view and the size of the footprint it was made for.
+  - A panel item's is of the item's own kind: `{"rail": {"face", "from", "axis", "length", "profile", "part_no"}}`,
+    `{"trunking": {"face", "from", "axis", "length", "width", "depth", "style", "part_no"}}` or
+    `{"cut_out": {"face", "at", "shape"}}`. A dimension and a busbar have none.
 - A **`panel_layout` page** names its `enclosure` and `scale` (`1:4`; a page type's `scale` is what its new pages take). An
   enclosure has one overview page and any number of views. A footprint is a representation of the form `Footprint` (face,
   centre, quarter turn, rail) with the role `footprint`.
 - The page's `view` (left out for the overview, both faces whole) has, each left out at its default, `faces` (`plate`,
-  `door` or `both`), `cable_entry` (`shown` or `hidden`: whether it prints the list of cables entering the enclosure) and
-  `crop`: `"whole"`, `{"rail": "<id>"}`, `{"rails": {"first": "<id>", "last": "<id>"}}` or
+  `door` or `both`), `cable_entry` (`shown` or `hidden`: whether it prints the list of cables entering the enclosure),
+  `device_detail` (`automatic`, `on` or `off`: how much of a device's picture is drawn; `automatic` draws its lines down to 1:5) and `crop`: `"whole"`, `{"rail": "<id>"}`, `{"rails": {"first": "<id>", "last": "<id>"}}` or
   `{"rect": {"lo": {"x", "y"}, "hi": {"x", "y"}}}`. A crop shows one face; a rectangle's low corner is below and left of its
   high one. A `rails` crop is the band of the face across its whole width holding two different rails and what lies between
   them, from halfway to the next rail above to halfway to the next rail below (or the face's edge), worked out from the
@@ -635,11 +655,10 @@ Each field is left out while empty.
   `{"rail": "<id>", "from": "<device id>", "to": "<device id>", "part": <part line>}`, `part` left out while blank: a bar
   across the devices side by side on one rail between its two end devices. Its length is read from their footprints, never
   stored, and an end device off the rail draws no bar.
-- An **underlay** is a drawing from 3D on a drawn page with its drawing map (each view's `scale`, sheet mm per real mm,
-  left out when the map gives none); its DXF is kept in `assets`. The map's `devices` (left out when it gives none) are
-  `{"id", "exported", "in_3d"}`: a device as the panel exchange file gave it and as it stands in 3D (`in_3d` left out when
-  it is not there). Each side is `{"place": {"face", "at": [x, y], "rail"}, "size": [width, height, depth],
-  "manufacturer", "manufacturer_part_no"}`, in mm, whatever is not known left out.
+- An **underlay** is a DXF shown on a page as its background: `{"page", "source", "dxf", "at": [x, y], "scale"}`. `dxf` names its bytes in
+  `assets`, `at` is where the bottom-left corner of what the DXF holds sits on the page in mm, and `scale` is paper mm per mm of the DXF, from 0.01 to 100. `source` is
+  the path it was read from, as text: relative to the project's folder when under it, else as given; left out when it was placed from data. A page
+  has at most one. It names no device and no enclosure.
 - An **image** is `{"name", "hash", "media", "px": [width, height], "bytes", "before"}`: `hash` names its picture in
   `assets`, `media` is `image/png` or `image/jpeg`, `px` and `bytes` are the kept picture's, and `before`
   (`{"media", "px", "bytes"}`, left out when the file was kept as it came) is what the file was. Two images of one picture
@@ -714,7 +733,7 @@ A reader refuses these before allocating or looping for them.
 | Entries in one object (properties per object…) | 100,000 (`MAX_OBJECT`) |
 | Nesting of arrays and objects | 32 deep (`MAX_DEPTH`) |
 | `seq`, `time_ms` and integer op fields | at most 2^53 − 1 |
-| A decompressed body | 64 MiB |
+| A decompressed body, an asset's too | 64 MiB |
 | `meta.cache.every` | 16 to 1,000,000 transactions (a writer refuses others too) |
 | A version name | 4,096 bytes |
 | An asset's media type | 255 bytes |
@@ -734,7 +753,7 @@ Open reads only what it needs:
 4. The transactions after the snapshot, each checked against its chain value and replayed with every check.
 
 It never reads other branches (beyond the ancestry it needs), older versions, transactions before the snapshot,
-or assets other than the DXFs of the underlays shown and of the loaded transactions: no picture is read. Older transactions are read on demand: when undo or redo reaches past the snapshot (the tops of both
+or assets other than the DXFs of the underlays shown and of the loaded transactions: no picture and no part view is read. Older transactions are read on demand: when undo or redo reaches past the snapshot (the tops of both
 stacks are read at once, so labels never wait), or when an earlier state is asked for (the nearest snapshot, then
 the rows after it). Open time therefore follows the active branch's tail, not the file's size, the number of
 branches or the history's length.
@@ -812,7 +831,8 @@ at the newest state that can be proved** (`ecad_file::Project::open_sound`). The
    Older snapshots follow, then the branch's start. When only the rows under the snapshot are lost, the state is
    shown without undo. `main` and then the other open branches are tried only when that branch gives nothing.
 4. The report says the time of the last change shown, how many are missing (or that it is not known), the branch
-   that was lost, the pages of underlays that lost their kept drawing, and the names of images that lost their bytes.
+   that was lost, the pages of underlays that lost their kept drawing, the names of images that lost their bytes, and how many part
+   views are lost.
 
 **A page that would stop the next save** is looked for at every open of a file that opens as it is (`Store::unwritable`).
 A save is tried on the file with every write kept in memory (`ecad_store`'s `Database::open_dry`): `meta` and `branches` rows
@@ -832,7 +852,7 @@ it are taken on trust. Once the project is shown they are read in the background
 each against its chain value, applied from the first, and the objects they give compared with the snapshot's. A
 difference or an unreadable row makes the project read-only, and the file is kept as it is. **Save As** then reads the file
 again as above, and copies it when that gives the state shown and Verify finds nothing in the new file. Otherwise it writes
-what is shown as a file of one step, with the images that read: history, branches and named versions are left out, because
+what is shown as a file of one step, with the images and part views that read: history, branches and named versions are left out, because
 with them the new file would be damaged too. Indexes, nets, tag numbers and undo stacks are not compared here: they are worked out by the
 program, so a difference is a fault of the program and not of the file. Only Verify compares them.
 

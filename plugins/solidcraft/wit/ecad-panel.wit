@@ -1,0 +1,9 @@
+package craft:plugin@0.2.0;
+
+// The world of ECAD Panel: SolidCraft's own world for a plugin with panels, and its folders interface, by which the plugin reads a
+// file of over 1 MiB.
+world ecad-panel {
+    include panel-plugin;
+    import folders;
+    export dialog-provider;
+}

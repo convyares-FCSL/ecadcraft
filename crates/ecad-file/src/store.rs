@@ -22,8 +22,8 @@ use redb::{ReadTransaction, ReadableTable, ReadableTableMetadata, StorageBackend
 
 use super::pack;
 use super::schema::{
-    ASSETS, BRANCHES, BranchId, BranchRecord, CHUNKS, META, META_NAMES, RowKind, TRANSACTIONS, VERSIONS, VersionRecord, asset_hash, asset_value,
-    key_seq, split_tx_value, tx_key, tx_value, version_key,
+    ASSETS, AssetRow, BRANCHES, BranchId, BranchRecord, CHUNKS, META, META_NAMES, RowKind, TRANSACTIONS, VERSIONS, VersionRecord, asset_hash,
+    asset_value, key_seq, split_tx_value, tx_key, tx_value, version_key,
 };
 use crate::chain::Hash;
 
@@ -179,7 +179,7 @@ impl Store {
 
     /// Why a save could not be written to the file at `path`: a damaged page where the storage engine would have to go. A
     /// save is tried, with one more change on every branch, and nothing of it reaches the file. Then every place where a
-    /// picture or a drawing from 3D can come to stand is looked at, its bytes unread. `None` as well when the file cannot
+    /// picture or a background drawing can come to stand is looked at, its bytes unread. `None` as well when the file cannot
     /// be asked now, because another session is writing it. The caller has the file open for reading, which on Windows
     /// keeps others from locking what is read here.
     ///
@@ -584,17 +584,18 @@ impl Reader {
         })
     }
 
-    /// An asset: media type and bytes.
+    /// An asset: media type and bytes, unpacked. The caller checks them against `hash`.
     ///
     /// # Errors
-    /// The engine failed, or the row does not decode.
+    /// The engine failed, or the row does not decode or unpack.
     pub fn asset(&self, hash: &Hash) -> Result<Option<(String, Vec<u8>)>, StoreError> {
         let halt = self.halt.clone();
         guard(&halt, || {
             let t = live(&self.txn)?.open_table(ASSETS).map_err(engine)?;
             let Some(v) = t.get(*hash).map_err(engine)? else { return Ok(None) };
-            let (media, bytes) = super::schema::split_asset_value(v.value()).map_err(|e| StoreError::Damaged(e.to_string()))?;
-            Ok(Some((media, bytes.to_vec())))
+            let damaged = |e: crate::FileError| StoreError::Damaged(e.to_string());
+            let row = AssetRow::read(v.value()).map_err(damaged)?;
+            Ok(Some((row.media.to_string(), row.bytes().map_err(damaged)?.into_owned())))
         })
     }
 
@@ -838,20 +839,23 @@ impl Writer {
         })
     }
 
-    /// Insert an asset unless it is stored as it is (a damaged copy is written over). Returns its hash.
+    /// Insert an asset unless it is stored already, packed or not (a damaged copy is written over). Returns its hash and
+    /// the size of the row written, 0 when it was there.
     ///
     /// # Errors
     /// A media type over 255 bytes; the engine failed.
-    pub fn put_asset(&mut self, media: &str, bytes: &[u8]) -> Result<Hash, StoreError> {
+    pub fn put_asset(&mut self, media: &str, bytes: &[u8]) -> Result<(Hash, u64), StoreError> {
         let halt = self.halt.clone();
         guard(&halt, || {
             let hash = asset_hash(bytes);
             let mut t = live(&self.txn)?.open_table(ASSETS).map_err(engine)?;
-            let value = asset_value(media, bytes).map_err(|e| StoreError::Refused(e.to_string()))?;
-            if t.get(hash).map_err(engine)?.is_none_or(|v| v.value() != value) {
-                t.insert(hash, value.as_slice()).map_err(engine)?;
+            let is_it = |v: &[u8]| AssetRow::read(v).is_ok_and(|r| r.media == media && r.bytes().is_ok_and(|b| *b == *bytes));
+            if t.get(hash).map_err(engine)?.is_some_and(|v| is_it(v.value())) {
+                return Ok((hash, 0));
             }
-            Ok(hash)
+            let value = asset_value(media, bytes).map_err(|e| StoreError::Refused(e.to_string()))?;
+            t.insert(hash, value.as_slice()).map_err(engine)?;
+            Ok((hash, value.len() as u64))
         })
     }
 
@@ -1065,6 +1069,6 @@ pub fn table_descriptions() -> [(&'static str, &'static str); 6] {
         ("transactions", "(branch, seq) -> flag, chain value, record"),
         ("versions", "(branch, kind, name) -> point, chunks, release"),
         ("chunks", "chunk hash -> flag, body"),
-        ("assets", "asset hash -> media type, bytes"),
+        ("assets", "asset hash -> flag, media type, body"),
     ]
 }

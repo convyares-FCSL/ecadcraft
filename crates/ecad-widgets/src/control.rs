@@ -177,13 +177,13 @@ fn strip(ui: &mut Ui, width: Option<f32>, sense: Sense) -> (Rect, Response) {
 /// A value read from the drawing: plain `text_2`, no box, its unit after it and its hint at the
 /// right. Read-only values never look like inputs.
 pub fn read_text(ui: &mut Ui, text: &str, d: Decor<'_>, name: &str) -> Response {
-    read_text_as(ui, text, d, name, None)
+    read_text_as(ui, text, d, name, None, None)
 }
 
-/// [`read_text`] with a stable id ([`author_id`]).
-fn read_text_as(ui: &mut Ui, text: &str, d: Decor<'_>, name: &str, author: Option<&str>) -> Response {
+/// [`read_text`] with a stable id ([`author_id`]), `width` wide (by default the room there is).
+fn read_text_as(ui: &mut Ui, text: &str, d: Decor<'_>, name: &str, author: Option<&str>, width: Option<f32>) -> Response {
     let s = crate::SHELL;
-    let (rect, r) = strip(ui, None, Sense::hover());
+    let (rect, r) = strip(ui, width, Sense::hover());
     // Named only: a label node announces its name, and a value set on it would replace that.
     accessible(&r, || WidgetInfo::labeled(Role::Label, true, name), None);
     with_author(&r, author);
@@ -396,7 +396,7 @@ impl<'a> TextEntry<'a> {
     fn draw(self, ui: &mut Ui) -> (Response, Rect) {
         let s = crate::SHELL;
         if self.read_only {
-            return (read_text_as(ui, self.text, self.decor, self.name, self.author), Rect::NOTHING);
+            return (read_text_as(ui, self.text, self.decor, self.name, self.author, self.width), Rect::NOTHING);
         }
         let problem = self.invalid.or_else(|| {
             let t = self.text.trim().trim_end_matches(self.decor.unit).trim();
@@ -695,7 +695,7 @@ impl<'a> Select<'a> {
     pub fn show(self, ui: &mut Ui) -> Response {
         let current = self.options.get(*self.selected).copied().unwrap_or(self.placeholder);
         if self.read_only {
-            return read_text_as(ui, current, self.decor, self.name, self.author);
+            return read_text_as(ui, current, self.decor, self.name, self.author, self.width);
         }
         let mut r = ValueBox::new(current, self.name).decor(self.decor).chevron(true).look(self.look);
         if let Some(a) = self.author {

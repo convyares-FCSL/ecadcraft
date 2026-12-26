@@ -100,8 +100,15 @@ pub fn label(english: &str) -> &str {
 }
 
 /// [`label`] of a field named after its item where a list has no heading (`End plate: Manufacturer`): the item and the
-/// field each in the language shown.
+/// field each in the language shown. A name with its unit (`Rated current (A)`) is the name's message and the unit, unless the
+/// catalog says the whole.
 pub fn item_label(english: &str) -> String {
+    if id_of(english).is_none()
+        && let Some((name, unit)) = english.strip_suffix(')').and_then(|s| s.rsplit_once(" ("))
+        && id_of(name).is_some()
+    {
+        return format!("{} ({unit})", label(name));
+    }
     match english.split_once(": ").filter(|_| id_of(english).is_none()) {
         Some((item, field)) => {
             crate::text::format_id("checks.which.item_field", &[("item", label(item).to_string()), ("field", label(field).to_string())])

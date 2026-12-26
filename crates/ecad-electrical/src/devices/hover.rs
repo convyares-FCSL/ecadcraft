@@ -132,14 +132,18 @@ pub fn derived_text_kind(of: TextOf, symbol: bool) -> ecad_model::look::TextKind
 
 /// A device without a tag: its tag line, ID, and each connection point with its wire end count.
 pub fn component_lines(doc: &Document, c: DeviceId) -> Vec<HoverLine> {
+    let mut lines = footprint_lines(doc, c);
+    lines.insert(1, HoverLine::quiet(format!("id {}", c.hex())));
+    lines
+}
+
+/// A device on a panel layout page: its tag line, and each connection point with its wire end count.
+pub fn footprint_lines(doc: &Document, c: DeviceId) -> Vec<HoverLine> {
     let component = doc.devices().get(&c);
-    let mut lines = vec![
-        HoverLine::from(format!(
-            "Device {}",
-            component.and_then(|_| crate::devices::tags::tag_shown_of(doc, c)).unwrap_or_else(|| "(no tag)".into())
-        )),
-        HoverLine::quiet(format!("id {}", c.hex())),
-    ];
+    let mut lines = vec![HoverLine::from(format!(
+        "Device {}",
+        component.and_then(|_| crate::devices::tags::tag_shown_of(doc, c)).unwrap_or_else(|| "(no tag)".into())
+    ))];
     let connection_points: Vec<(ConnectionPointId, String)> =
         doc.connection_points_of(c).map(|(t, x)| (t, x.label.as_ref().map(ToString::to_string).unwrap_or_else(|| "(no label)".into()))).collect();
     lines.push(format!("Connection points: {}", connection_points.len()).into());

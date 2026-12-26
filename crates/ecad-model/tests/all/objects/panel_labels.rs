@@ -41,7 +41,7 @@ fn base() -> Ledger {
                     description: None,
                     subject: Subject::Device(id),
                     page: PAGE,
-                    form: Form::Footprint(PanelPlacement { face: Face::Plate, at, turn: QuarterTurn::R0, rail: None }),
+                    form: Form::Footprint(PanelPlacement { face: Face::Plate, at, turn: QuarterTurn::R0, rail: None, in_3d: None }),
                     role: Role::Footprint,
                     items: Vec::new(),
                     connection_points: Default::default(),

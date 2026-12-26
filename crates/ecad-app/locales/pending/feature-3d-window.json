@@ -1,0 +1,197 @@
+{
+  "en": {
+    "panels.update_3d.a_panel_is_laid_out": "A panel is laid out in ECAD on its Layout page, or in a 3D program. Update from 3D brings that layout onto the Layout page: devices, rails, trunking and cut-outs.",
+    "panels.update_3d.all": "All:",
+    "panels.update_3d.as_3d": "As in 3D",
+    "panels.update_3d.as_ecad": "As in ECAD",
+    "panels.update_3d.automatic": "Automatic",
+    "panels.update_3d.both_sides": "Moved on both sides",
+    "panels.update_3d.both_sides_means": "You moved these here and in 3D. Choose the place that is right.",
+    "panels.update_3d.detached_already": "Detached from 3D already.",
+    "panels.update_3d.detached_now": "{code} is detached from 3D. What you change here stays, and updates no longer reach it.",
+    "panels.update_3d.device_detail": "Device detail",
+    "panels.update_3d.done": "{code} updated from 3D: {what}",
+    "panels.update_3d.follow": "Follow 3D again",
+    "panels.update_3d.follows_already": "This panel follows 3D already.",
+    "panels.update_3d.follows_now": "{code} follows 3D again. Update from 3D shows what differs.",
+    "panels.update_3d.gone": "No longer on the panel in 3D",
+    "panels.update_3d.gone_means": "Take off removes it from this page only. A device stays in the project and on the parts list (BOM).",
+    "panels.update_3d.intro": "The 3D design differs from ECAD here. Nothing changes until you press Update.",
+    "panels.update_3d.is_detached": "Detached from 3D: Follow 3D again first.",
+    "panels.update_3d.kw_update": "update from 3d",
+    "panels.update_3d.left_out": {
+      "one": "{n} thing in 3D left out",
+      "other": "{n} things in 3D left out"
+    },
+    "panels.update_3d.left_out_last": "Left out by the last update:",
+    "panels.update_3d.link": "3D link",
+    "panels.update_3d.n_more": {
+      "one": "and {n} more",
+      "other": "and {n} more"
+    },
+    "panels.update_3d.never_updated": "This panel has not been updated from 3D yet.",
+    "panels.update_3d.nothing_sent": "No drawing of {code} came from 3D yet. In SolidCraft, run Send to ECADCraft, then update again.",
+    "panels.update_3d.nothing_to_ask": "Nothing is left to decide. Update takes the rest.",
+    "panels.update_3d.pictures": {
+      "one": "{n} new picture",
+      "other": "{n} new pictures"
+    },
+    "panels.update_3d.project_changed": "The project changed: the list was made again.",
+    "panels.update_3d.section": "3D design",
+    "panels.update_3d.sent_again": "A newer drawing came from 3D: the list was made again.",
+    "panels.update_3d.state_detached": "Detached from 3D",
+    "panels.update_3d.state_looking": "Looking for a drawing from 3D…",
+    "panels.update_3d.state_nothing_sent": "Nothing sent from 3D yet",
+    "panels.update_3d.state_unusable": "The drawing from 3D cannot be used",
+    "panels.update_3d.state_up_to_date": "Up to date with 3D",
+    "panels.update_3d.state_waiting": "A drawing from 3D is waiting",
+    "panels.update_3d.state_waiting_days": {
+      "one": "A drawing from 3D is waiting, sent {n} day ago",
+      "other": "A drawing from 3D is waiting, sent {n} days ago"
+    },
+    "panels.update_3d.state_waiting_time": "A drawing from 3D is waiting, sent at {time}",
+    "panels.update_3d.stays": {
+      "one": "{n} place changed here only: it stays",
+      "other": "{n} places changed here only: they stay"
+    },
+    "panels.update_3d.step_update": "3. Update from 3D puts what you sent on the Layout page. It asks only where a size, a part or a place needs your decision.",
+    "panels.update_3d.take_off": "Take off",
+    "panels.update_3d.taken": {
+      "one": "{n} change taken without asking",
+      "other": "{n} changes taken without asking"
+    },
+    "panels.update_3d.title": "Update {code} from 3D",
+    "panels.update_3d.to_accept": "Values to accept",
+    "panels.update_3d.to_accept_means": "Taking 3D's size or part changes the device itself, and with it the parts list (BOM)."
+  },
+  "fr": {
+    "panels.update_3d.a_panel_is_laid_out": "Une armoire est implantée dans ECAD sur sa page Implantation, ou dans un logiciel 3D. Mettre à jour depuis la 3D reporte cette implantation sur la page : appareils, rails, goulottes et découpes.",
+    "panels.update_3d.all": "Tous :",
+    "panels.update_3d.as_3d": "Comme en 3D",
+    "panels.update_3d.as_ecad": "Comme ECAD",
+    "panels.update_3d.automatic": "Automatique",
+    "panels.update_3d.both_sides": "Déplacés des deux côtés",
+    "panels.update_3d.both_sides_means": "Vous les avez déplacés ici et en 3D. Choisissez la bonne position.",
+    "panels.update_3d.detached_already": "Déjà détaché de la 3D.",
+    "panels.update_3d.detached_now": "{code} est détaché de la 3D. Vos modifications restent ici et les mises à jour ne l'atteignent plus.",
+    "panels.update_3d.device_detail": "Détail des appareils",
+    "panels.update_3d.done": "{code} mis à jour depuis la 3D : {what}",
+    "panels.update_3d.follow": "Suivre de nouveau la 3D",
+    "panels.update_3d.follows_already": "Cette armoire suit déjà la 3D.",
+    "panels.update_3d.follows_now": "{code} suit de nouveau la 3D. Mettre à jour depuis la 3D montre les différences.",
+    "panels.update_3d.gone": "Plus sur l'armoire en 3D",
+    "panels.update_3d.gone_means": "Retirer l'enlève de cette page seulement. Un appareil reste dans le projet et la nomenclature.",
+    "panels.update_3d.intro": "La conception 3D diffère d'ECAD ici. Rien ne change avant d'appuyer sur Mettre à jour.",
+    "panels.update_3d.is_detached": "Détaché de la 3D : choisissez d'abord Suivre de nouveau la 3D.",
+    "panels.update_3d.kw_update": "mettre à jour depuis la 3d",
+    "panels.update_3d.left_out": {
+      "one": "{n} élément de la 3D laissé de côté",
+      "other": "{n} éléments de la 3D laissés de côté"
+    },
+    "panels.update_3d.left_out_last": "Laissés de côté par la dernière mise à jour :",
+    "panels.update_3d.link": "Lien 3D",
+    "panels.update_3d.n_more": {
+      "one": "et {n} de plus",
+      "other": "et {n} de plus"
+    },
+    "panels.update_3d.never_updated": "Cette armoire n'a pas encore été mise à jour depuis la 3D.",
+    "panels.update_3d.nothing_sent": "Aucun dessin de {code} n'est encore venu de la 3D. Dans SolidCraft, lancez Send to ECADCraft, puis mettez à jour.",
+    "panels.update_3d.nothing_to_ask": "Il n'y a plus rien à décider. Mettre à jour prend le reste.",
+    "panels.update_3d.pictures": {
+      "one": "{n} nouvelle image",
+      "other": "{n} nouvelles images"
+    },
+    "panels.update_3d.project_changed": "Le projet a changé : la liste a été refaite.",
+    "panels.update_3d.section": "Conception 3D",
+    "panels.update_3d.sent_again": "Un dessin plus récent est venu de la 3D : la liste a été refaite.",
+    "panels.update_3d.state_detached": "Détaché de la 3D",
+    "panels.update_3d.state_looking": "Recherche d'un dessin venu de la 3D…",
+    "panels.update_3d.state_nothing_sent": "Rien d'envoyé depuis la 3D",
+    "panels.update_3d.state_unusable": "Le dessin venu de la 3D est inutilisable",
+    "panels.update_3d.state_up_to_date": "À jour avec la 3D",
+    "panels.update_3d.state_waiting": "Un dessin venu de la 3D attend",
+    "panels.update_3d.state_waiting_days": {
+      "one": "Un dessin venu de la 3D attend, envoyé il y a {n} jour",
+      "other": "Un dessin venu de la 3D attend, envoyé il y a {n} jours"
+    },
+    "panels.update_3d.state_waiting_time": "Un dessin venu de la 3D attend, envoyé à {time}",
+    "panels.update_3d.stays": {
+      "one": "{n} position changée ici seulement : elle reste",
+      "other": "{n} positions changées ici seulement : elles restent"
+    },
+    "panels.update_3d.step_update": "3. Mettre à jour depuis la 3D met ce que vous avez envoyé sur la page d'implantation. Une question n'est posée que si une taille, une référence ou une position demande votre décision.",
+    "panels.update_3d.take_off": "Retirer",
+    "panels.update_3d.taken": {
+      "one": "{n} modification prise sans question",
+      "other": "{n} modifications prises sans question"
+    },
+    "panels.update_3d.title": "Mettre à jour {code} depuis la 3D",
+    "panels.update_3d.to_accept": "Valeurs à accepter",
+    "panels.update_3d.to_accept_means": "Prendre la taille ou la référence de la 3D change l'appareil lui-même, et donc la nomenclature."
+  },
+  "de": {
+    "panels.update_3d.a_panel_is_laid_out": "Ein Schaltschrank wird in ECAD auf seiner Aufbauseite aufgebaut oder in einem 3D-Programm. Aus 3D aktualisieren bringt diesen Aufbau auf die Seite: Betriebsmittel, Tragschienen, Kabelkanäle und Ausschnitte.",
+    "panels.update_3d.all": "Alle:",
+    "panels.update_3d.as_3d": "Wie in 3D",
+    "panels.update_3d.as_ecad": "Wie in ECAD",
+    "panels.update_3d.automatic": "Automatisch",
+    "panels.update_3d.both_sides": "Auf beiden Seiten verschoben",
+    "panels.update_3d.both_sides_means": "Diese wurden hier und in 3D verschoben. Wählen Sie den richtigen Platz.",
+    "panels.update_3d.detached_already": "Bereits von 3D gelöst.",
+    "panels.update_3d.detached_now": "{code} ist von 3D gelöst. Ihre Änderungen hier bleiben, Aktualisierungen erreichen es nicht mehr.",
+    "panels.update_3d.device_detail": "Gerätedetails",
+    "panels.update_3d.done": "{code} aus 3D aktualisiert: {what}",
+    "panels.update_3d.follow": "3D wieder folgen",
+    "panels.update_3d.follows_already": "Dieser Schaltschrank folgt 3D bereits.",
+    "panels.update_3d.follows_now": "{code} folgt wieder 3D. Aus 3D aktualisieren zeigt die Unterschiede.",
+    "panels.update_3d.gone": "In 3D nicht mehr im Schaltschrank",
+    "panels.update_3d.gone_means": "Entfernen nimmt es nur von dieser Seite. Ein Betriebsmittel bleibt im Projekt und in der Stückliste.",
+    "panels.update_3d.intro": "Der 3D-Aufbau weicht hier von ECAD ab. Nichts ändert sich, bis Sie Aktualisieren drücken.",
+    "panels.update_3d.is_detached": "Von 3D gelöst: wählen Sie zuerst 3D wieder folgen.",
+    "panels.update_3d.kw_update": "aus 3d aktualisieren",
+    "panels.update_3d.left_out": {
+      "one": "{n} Element aus 3D ausgelassen",
+      "other": "{n} Elemente aus 3D ausgelassen"
+    },
+    "panels.update_3d.left_out_last": "Bei der letzten Aktualisierung ausgelassen:",
+    "panels.update_3d.link": "3D-Verbindung",
+    "panels.update_3d.n_more": {
+      "one": "und {n} weiteres",
+      "other": "und {n} weitere"
+    },
+    "panels.update_3d.never_updated": "Dieser Schaltschrank wurde noch nicht aus 3D aktualisiert.",
+    "panels.update_3d.nothing_sent": "Von {code} ist noch keine Zeichnung aus 3D gekommen. Führen Sie in SolidCraft Send to ECADCraft aus und aktualisieren Sie dann.",
+    "panels.update_3d.nothing_to_ask": "Es ist nichts mehr zu entscheiden. Aktualisieren übernimmt den Rest.",
+    "panels.update_3d.pictures": {
+      "one": "{n} neues Bild",
+      "other": "{n} neue Bilder"
+    },
+    "panels.update_3d.project_changed": "Das Projekt hat sich geändert: die Liste wurde neu erstellt.",
+    "panels.update_3d.section": "3D-Aufbau",
+    "panels.update_3d.sent_again": "Aus 3D kam eine neuere Zeichnung: die Liste wurde neu erstellt.",
+    "panels.update_3d.state_detached": "Von 3D gelöst",
+    "panels.update_3d.state_looking": "Suche nach einer Zeichnung aus 3D…",
+    "panels.update_3d.state_nothing_sent": "Aus 3D noch nichts gesendet",
+    "panels.update_3d.state_unusable": "Die Zeichnung aus 3D ist nicht verwendbar",
+    "panels.update_3d.state_up_to_date": "Auf dem Stand von 3D",
+    "panels.update_3d.state_waiting": "Eine Zeichnung aus 3D wartet",
+    "panels.update_3d.state_waiting_days": {
+      "one": "Eine Zeichnung aus 3D wartet, vor {n} Tag gesendet",
+      "other": "Eine Zeichnung aus 3D wartet, vor {n} Tagen gesendet"
+    },
+    "panels.update_3d.state_waiting_time": "Eine Zeichnung aus 3D wartet, gesendet um {time}",
+    "panels.update_3d.stays": {
+      "one": "{n} Platz nur hier geändert: er bleibt",
+      "other": "{n} Plätze nur hier geändert: sie bleiben"
+    },
+    "panels.update_3d.step_update": "3. Aus 3D aktualisieren bringt das Gesendete auf die Aufbauseite. Gefragt wird nur, wo eine Größe, ein Teil oder ein Platz Ihre Entscheidung braucht.",
+    "panels.update_3d.take_off": "Entfernen",
+    "panels.update_3d.taken": {
+      "one": "{n} Änderung ohne Rückfrage übernommen",
+      "other": "{n} Änderungen ohne Rückfrage übernommen"
+    },
+    "panels.update_3d.title": "{code} aus 3D aktualisieren",
+    "panels.update_3d.to_accept": "Zu übernehmende Werte",
+    "panels.update_3d.to_accept_means": "Größe oder Teil aus 3D zu übernehmen ändert das Betriebsmittel selbst und damit die Stückliste."
+  }
+}

@@ -130,7 +130,7 @@ says which one that is:
 - Often nothing is missing, and the sentence says **with every change that was saved**.
 - When the file no longer says how many changes there were, the sentence says that this is not known.
 - When the branch you had open cannot be read, another one is shown, and the sentence names it.
-- When the kept drawing of an underlay is lost, the sentence names its page. The new file is made without that underlay.
+- When the kept DXF of a [background](background-drawing.md) is lost, the sentence names its page. The new file is made without that background.
 - When a picture is lost, the sentence names it. In the new file its place on the page is kept, and **Replace** in
   Library ▸ Images puts the picture back.
 - **Save As** first, then compare the new file with your last print or backup. The damaged file is never changed.

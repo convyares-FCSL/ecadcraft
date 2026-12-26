@@ -7,9 +7,11 @@
 //!   transaction's canonical JSON record (codec `json/1`), compressed when smaller (flag, see
 //!   [`super::pack`]). The chain value is the hash of the record, so it is also the next record's `prev`.
 //! - A `chunks` value is `flag ‖ body`, keyed by [`chunk_hash`] of the uncompressed body.
-//! - An `assets` value is `media type length (u16 BE) ‖ media type ‖ bytes`, keyed by SHA-256 of
-//!   the bytes, stored as they are.
+//! - An `assets` value is `flag ‖ media type length (u8) ‖ media type ‖ body` ([`AssetRow`]), the body being the
+//!   file's bytes, compressed when smaller. Its key is the SHA-256 of the uncompressed bytes, so a file is one
+//!   asset however it is stored.
 
+use std::borrow::Cow;
 use std::collections::BTreeMap;
 
 use redb::TableDefinition;
@@ -18,8 +20,8 @@ use sha2::{Digest, Sha256};
 
 use ecad_model::{PointKind, PointName};
 
-use crate::FileError;
 use crate::chain::{self, Hash};
+use crate::{FileError, pack};
 
 /// `meta`: name → JSON value.
 pub const META: TableDefinition<&str, &[u8]> = TableDefinition::new("meta");
@@ -31,7 +33,7 @@ pub const TRANSACTIONS: TableDefinition<[u8; 24], &[u8]> = TableDefinition::new(
 pub const VERSIONS: TableDefinition<&[u8], &[u8]> = TableDefinition::new("versions");
 /// `chunks`: chunk hash → flag ‖ body.
 pub const CHUNKS: TableDefinition<[u8; 32], &[u8]> = TableDefinition::new("chunks");
-/// `assets`: SHA-256 of the bytes → media type and bytes.
+/// `assets`: SHA-256 of the uncompressed bytes → flag, media type and body.
 pub(crate) const ASSETS: TableDefinition<[u8; 32], &[u8]> = TableDefinition::new("assets");
 
 /// `meta.format` of a project file.
@@ -423,32 +425,49 @@ pub fn split_tx_value(v: &[u8]) -> Result<(u8, Hash, &[u8]), FileError> {
     Ok((*flag, c, body))
 }
 
-/// `media type length ‖ media type ‖ bytes`.
+/// The `assets` value of a file: `flag ‖ media type length ‖ media type ‖ body`.
 ///
 /// # Errors
 /// A media type longer than 255 bytes.
 pub(crate) fn asset_value(media: &str, bytes: &[u8]) -> Result<Vec<u8>, FileError> {
-    let len = u16::try_from(media.len()).ok().filter(|l| *l <= 255).ok_or(FileError::MediaTooLong)?;
-    let mut v = Vec::with_capacity(2 + media.len() + bytes.len());
-    v.extend_from_slice(&len.to_be_bytes());
+    let len = u8::try_from(media.len()).map_err(|_| FileError::MediaTooLong)?;
+    let (flag, body) = pack::pack_asset(media, bytes);
+    let mut v = Vec::with_capacity(2 + media.len() + body.len());
+    v.extend_from_slice(&[flag, len]);
     v.extend_from_slice(media.as_bytes());
-    v.extend_from_slice(bytes);
+    v.extend_from_slice(&body);
     Ok(v)
 }
 
-/// The media type and bytes of an `assets` value.
-///
-/// # Errors
-/// A malformed value, or a media type over 255 bytes.
-pub fn split_asset_value(v: &[u8]) -> Result<(String, &[u8]), FileError> {
-    let len = v.first_chunk::<2>().map(|b| usize::from(u16::from_be_bytes(*b))).ok_or(FileError::AssetRowShort)?;
-    // Read limit: a media type is at most 255 bytes.
-    if len > 255 {
-        return Err(FileError::AssetMediaLong);
+/// What an `assets` value holds, its body as it is stored.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct AssetRow<'a> {
+    /// How the body is stored ([`pack::RAW`], [`pack::ZSTD`]).
+    pub flag: u8,
+    /// The file's media type.
+    pub media: &'a str,
+    /// The file's bytes, or the frame they are packed in.
+    pub body: &'a [u8],
+}
+
+impl<'a> AssetRow<'a> {
+    /// The parts of an `assets` value.
+    ///
+    /// # Errors
+    /// Shorter than it says, or a media type that is not UTF-8.
+    pub fn read(value: &'a [u8]) -> Result<Self, FileError> {
+        let ([flag, len], rest) = value.split_first_chunk::<2>().ok_or(FileError::AssetRowShort)?;
+        let (media, body) = rest.split_at_checked(usize::from(*len)).ok_or(FileError::AssetRowShort)?;
+        Ok(Self { flag: *flag, media: std::str::from_utf8(media).map_err(|_| FileError::AssetMediaUtf8)?, body })
     }
-    let media = v.get(2..2 + len).ok_or(FileError::AssetRowShort)?;
-    let media = std::str::from_utf8(media).map_err(|_| FileError::AssetMediaUtf8)?;
-    Ok((media.to_string(), v.get(2 + len..).unwrap_or_default()))
+
+    /// The file's own bytes, which the row's key is the hash of.
+    ///
+    /// # Errors
+    /// An unknown flag, a damaged frame, or one that expands past [`pack::MAX_BODY`].
+    pub fn bytes(&self) -> Result<Cow<'a, [u8]>, FileError> {
+        pack::unpack_asset(self.flag, self.body)
+    }
 }
 
 #[cfg(test)]
@@ -468,8 +487,26 @@ mod tests {
         let v = tx_value(1, &[7; 32], b"body");
         assert_eq!(split_tx_value(&v).unwrap(), (1, [7; 32], &b"body"[..]));
         assert!(split_tx_value(&v[..20]).is_err());
-        let a = asset_value("image/png", b"\x89PNG").unwrap();
-        assert_eq!(split_asset_value(&a).unwrap(), ("image/png".to_string(), &b"\x89PNG"[..]));
-        assert!(split_asset_value(&a[..3]).is_err());
+    }
+
+    #[test]
+    fn an_asset_row_says_how_its_file_is_stored() {
+        // Raw: the flag, the media type's length, the media type, and the file as it is.
+        assert_eq!(asset_value("image/png", b"\x89PNG").unwrap(), b"\x00\x09image/png\x89PNG");
+        let dxf = b"0\nLINE\n8\n0\n".repeat(20);
+        let packed = asset_value("image/vnd.dxf", &dxf).unwrap();
+        assert!(packed.starts_with(b"\x01\x0dimage/vnd.dxf\x28\xb5\x2f\xfd"), "a Zstandard frame");
+        assert!(packed.len() < dxf.len());
+        let raw = [&b"\x00\x0dimage/vnd.dxf"[..], &dxf].concat();
+        for value in [&packed, &raw] {
+            let row = AssetRow::read(value).unwrap();
+            assert_eq!((row.media, &*row.bytes().unwrap()), ("image/vnd.dxf", &dxf[..]), "one file, stored either way");
+        }
+        assert_eq!(asset_value(&"m".repeat(256), b""), Err(FileError::MediaTooLong));
+        assert_eq!(AssetRow::read(&packed[..1]), Err(FileError::AssetRowShort));
+        assert_eq!(AssetRow::read(&packed[..9]), Err(FileError::AssetRowShort));
+        assert_eq!(AssetRow::read(b"\x00\x01\xff"), Err(FileError::AssetMediaUtf8));
+        let unknown = [&[9], &packed[1..]].concat();
+        assert_eq!(AssetRow::read(&unknown).unwrap().bytes(), Err(FileError::Flag(9)));
     }
 }

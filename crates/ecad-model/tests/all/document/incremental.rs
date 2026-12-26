@@ -121,19 +121,9 @@ pub(crate) struct Base {
     layer_id: LayerId,
 }
 
-/// An underlay on `page` at `scale`, lines only.
+/// An underlay on `page` at `scale`.
 fn underlay(page: PageId, scale: f64) -> ecad_model::Underlay {
-    ecad_model::Underlay {
-        page,
-        enclosure: None,
-        source: None,
-        map_source: None,
-        dxf: ecad_model::objects::underlay::AssetHash([1; 32]),
-        map: None,
-        at: Pt::new(0.0, 0.0),
-        scale,
-        crop: false,
-    }
+    ecad_model::Underlay { page, source: None, dxf: ecad_model::objects::underlay::AssetHash([1; 32]), at: Pt::new(0.0, 0.0), scale }
 }
 
 /// An image of `px` pixels each way.
@@ -174,6 +164,7 @@ fn rail(e: ecad_model::EnclosureId, length: f64) -> ecad_model::PanelItem {
             profile: RailProfile::Ts35x7_5,
             part: Default::default(),
         },
+        in_3d: None,
     }
 }
 

@@ -7,6 +7,9 @@
 //! - A plain click on a selected symbol's grip picks the symbol; it does not start stretching it.
 //!   Moving a symbol is the wheel's Move.
 //! - A click inside a symbol's body picks the symbol and not an image that lies under it.
+//! - On a panel layout page a device, a rail, a trunking run or a cut-out is one thing: a click anywhere inside its outline
+//!   takes all of it, the one on top where several are. So does a click on its tag or name, where that lies on it; with the
+//!   thing selected, a click there takes the text, to be dragged or deleted.
 //! - A selected image dragged by its middle moves, and by a corner is made larger or smaller, seen as it is dragged.
 //! - A selected tag or label dragged by its grip moves there (and lands on its symbol's nearest anchor when dropped
 //!   near one); the symbol is selected after it, so its device stays
@@ -27,6 +30,15 @@ use crate::shell::app::App;
 /// drag that draws a window.
 const DRAG_POINTS: f32 = 6.0;
 
+/// A press on the page.
+#[derive(Debug, Clone)]
+pub(crate) struct PagePress {
+    at: Vec2,
+    shift: bool,
+    /// What was selected before it.
+    selected: Vec<Handle>,
+}
+
 impl App {
     /// Apply ECAD's selection rule to this frame's clicks on the page (after the page view's logic).
     pub(crate) fn ecad_clicks(&mut self, ctx: &egui::Context) {
@@ -40,6 +52,12 @@ impl App {
             (i.pointer.primary_down(), i.pointer.latest_pos(), released.unwrap_or(i.modifiers.shift))
         });
         let press = ctx.input(|i| i.pointer.primary_pressed().then(|| i.pointer.interact_pos()).flatten());
+        if let Some(p) = self.shell.page_press.take() {
+            self.panel_thing_first(p);
+        }
+        if let Some(at) = press.and_then(|at| self.pressed_on_page(ctx, at)) {
+            self.shell.page_press = Some(PagePress { at, shift, selected: self.cad.session.selection() });
+        }
         self.grip_drag(ctx, shift);
         if let Some(at) = press {
             self.symbol_over_image(ctx, at, shift);
@@ -64,19 +82,56 @@ impl App {
         self.cad.session.pending_window = None;
         match self.symbol_under(w.corner) {
             Some(h) => self.pick(h, shift),
+            None if self.take_panel_thing(w.corner, shift) => {}
             None if !shift => self.cad.session.set_selection(Vec::new()),
             None => {}
         }
     }
 
-    /// The press just read at `at` took an image: the symbol whose body lies over it there is picked instead.
-    fn symbol_over_image(&mut self, ctx: &egui::Context, at: egui::Pos2, shift: bool) {
-        let Some(xf) = self.cad.canvas.xf.filter(|xf| xf.rect.contains(at)) else { return };
+    /// The page point under a press at `at`, when it is on the page and nothing is running there.
+    fn pressed_on_page(&self, ctx: &egui::Context, at: egui::Pos2) -> Option<Vec2> {
+        let xf = self.cad.canvas.xf.filter(|xf| xf.rect.contains(at))?;
         let covered = ctx.layer_id_at(at).is_some_and(|l| l.order != egui::Order::Background);
-        if covered || self.shell.grip_drag.is_some() || self.cad.session.running.is_some() || self.cad.session.pending_window.is_some() {
+        let busy = covered || self.shell.grip_drag.is_some() || self.cad.session.running.is_some() || self.cad.session.pending_window.is_some();
+        (!busy).then(|| xf.to_world(at))
+    }
+
+    /// What the page view took on a panel layout page is replaced by the device or item on top there. Its label is taken once
+    /// that is selected.
+    fn panel_thing_first(&mut self, press: PagePress) {
+        let PagePress { at, shift, selected: before } = press;
+        let Some(taken) = self.cad.session.selection().into_iter().find(|h| !before.contains(h)) else { return };
+        let Some(thing) = self.panel_thing_at(at, Some(taken)) else { return };
+        if thing.iter().any(|h| before.contains(h)) {
             return;
         }
-        let p = xf.to_world(at);
+        let mut selection = if shift { before } else { Vec::new() };
+        selection.extend(thing);
+        self.cad.session.set_selection(selection);
+    }
+
+    /// Takes the device or item of a panel layout page round `at`, or with `shift` puts it in or out. `false`: there is none.
+    fn take_panel_thing(&mut self, at: Vec2, shift: bool) -> bool {
+        let Some(thing) = self.panel_thing_at(at, None) else { return false };
+        let mut selection = if shift { self.cad.session.selection() } else { Vec::new() };
+        let had = selection.len();
+        selection.retain(|h| !thing.contains(h));
+        if selection.len() == had {
+            selection.extend(thing);
+        }
+        self.cad.session.set_selection(selection);
+        true
+    }
+
+    fn panel_thing_at(&mut self, at: Vec2, taken: Option<Handle>) -> Option<Vec<Handle>> {
+        let (uid, drawing) = self.cad.session.state().ok().map(|st| (st.uid, st.doc.clone()))?;
+        let project = self.project.clone()?;
+        project.read(&mut self.cad.session, |p, _| ecad_engine::pointer::pick::panel_thing_at(p, uid, &drawing, at, taken)).ok().flatten()
+    }
+
+    /// The press just read at `at` took an image: the symbol whose body lies over it there is picked instead.
+    fn symbol_over_image(&mut self, ctx: &egui::Context, at: egui::Pos2, shift: bool) {
+        let Some(p) = self.pressed_on_page(ctx, at) else { return };
         let image = self.cad.session.pick_candidates(p).first().copied().filter(|h| self.is_image(*h));
         let Some((image, symbol)) = image.and_then(|h| Some((h, self.symbol_under(p)?))) else { return };
         if shift {

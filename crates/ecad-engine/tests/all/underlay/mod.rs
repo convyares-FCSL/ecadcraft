@@ -1,4 +1,4 @@
-//! Drawings from 3D: the DXF reader with the underlay's caps, and the underlay commands from files.
-mod changes;
+//! Background drawings: the DXF reader with the underlay's caps and the commands; and the folder shared with the 3D program.
 mod commands;
 mod dxf_reader;
+mod exchange_folder;

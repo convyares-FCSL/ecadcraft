@@ -32,7 +32,7 @@ fn project() -> Document {
             Page { kind: PageKind::PanelLayout { enclosure: ENC, scale: Scale::S4, view: Default::default() }, ..Page::titled("Panel").unwrap() },
         );
         p.page_order.push(PAGE);
-        let item = |kind| PanelItem { enclosure: ENC, face: Face::Plate, kind, note: None };
+        let item = |kind| PanelItem { enclosure: ENC, face: Face::Plate, kind, note: None, in_3d: None };
         p.panel_items.insert(
             RAIL,
             item(PanelItemKind::Rail {
@@ -85,7 +85,7 @@ fn place(doc: &mut Document, d: DeviceId, rep: RepresentationId, at: FacePt, rai
                 description: None,
                 subject: Subject::Device(d),
                 page: PAGE,
-                form: Form::Footprint(PanelPlacement { face: Face::Plate, at, turn: QuarterTurn::R0, rail }),
+                form: Form::Footprint(PanelPlacement { face: Face::Plate, at, turn: QuarterTurn::R0, rail, in_3d: None }),
                 role: Role::Footprint,
                 items: Vec::new(),
                 connection_points: Default::default(),
@@ -190,6 +190,18 @@ fn overlaps_on_a_rail_off_it_and_over_a_run_are_named() {
     assert!(rows.contains(&Kind::OffFace), "a device past the plate's right edge: {rows:?}");
 }
 
+/// A maker's model is a few thousandths longer than its catalogue says; a device that far past the edge is on the plate.
+#[test]
+fn a_device_past_the_edge_by_less_than_half_a_millimetre_is_on_the_plate() {
+    let off = |past: f64| {
+        let mut doc = project();
+        device(&mut doc, DeviceId(1), Some(45.0));
+        place(&mut doc, DeviceId(1), RepresentationId(0x51), FacePt::new(22.5 - past, 300.0), None);
+        kinds(&doc).into_iter().any(|(k, _)| k == Kind::OffFace)
+    };
+    assert_eq!([0.0, 0.005, 0.4, 0.6].map(off), [false, false, false, true]);
+}
+
 #[test]
 fn a_footprint_of_a_device_at_another_location_is_named() {
     let mut doc = project();
@@ -285,6 +297,7 @@ fn a_dimension_that_lost_an_anchor_is_named() {
                     axis: Axis::Horizontal,
                     offset: Mm(-10.0),
                 },
+                in_3d: None,
             },
         );
     });
@@ -332,7 +345,7 @@ fn runs_are_numbered_top_to_bottom_then_left_to_right() {
     };
     // RAIL (0x40) is at y 600. Drawn later, with higher ids: one lower, one higher, one beside it, one on the door.
     doc.edit_parts(|p| {
-        let on = |face, kind| PanelItem { enclosure: ENC, face, kind, note: None };
+        let on = |face, kind| PanelItem { enclosure: ENC, face, kind, note: None, in_3d: None };
         p.panel_items.insert(PanelItemId(0x50), on(Face::Plate, rail(20.0, 200.0)));
         p.panel_items.insert(PanelItemId(0x51), on(Face::Plate, rail(20.0, 700.0)));
         p.panel_items.insert(PanelItemId(0x52), on(Face::Plate, rail(400.0, 700.0)));

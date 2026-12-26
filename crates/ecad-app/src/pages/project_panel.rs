@@ -248,6 +248,10 @@ pub enum Action {
     ShowPower(ecad_model::DeviceId),
     /// **Show in Heat** / **Choose heat transfer**: Project ▸ Power ▸ Heat with this enclosure selected.
     ShowHeat(ecad_model::EnclosureId),
+    /// **Update from 3D**: take the drawing 3D last sent of this enclosure, or answer its questions.
+    UpdateFrom3d(ecad_model::EnclosureId),
+    /// Detach this enclosure from 3D, or let it follow 3D again.
+    LinkTo3d(ecad_model::EnclosureId, ecad_model::objects::panel::in_3d::LinkTo3d),
     /// **Open potentials**: Wiring ▸ Potentials.
     OpenPotentials,
 }

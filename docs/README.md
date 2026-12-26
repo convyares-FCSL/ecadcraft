@@ -39,6 +39,7 @@ docs below and the brief moves to the archive.
 - [Devices](user/devices.md): devices, tags, numbering and renumbering.
 - [Library](user/library.md): the built-in symbols, search and the symbol builder.
 - [Images](user/images.md): the pictures a project keeps, and where each is used.
+- [A background drawing](user/background-drawing.md): a DXF from another program under a page.
 - [Wires](user/wires.md): wires, nets, wire numbers and joining.
 - [Cables](user/cables.md): cables, cores, the slash, views and the cable manager.
 - [References](user/references.md): device and cable references, continuation arrows.
@@ -85,6 +86,7 @@ docs below and the brief moves to the archive.
 - [Translation glossary](reference/translation-glossary.md): the French and German for each term, and the words with two meanings.
 - [File format](reference/file-format.md): the `.ecad` file as built.
 - [Panel exchange file](reference/panel-exchange.md): the enclosure file ECAD writes for a 3D program.
+- [Panel drawing file](reference/panel-drawing.md): what a 3D program writes back; the SolidCraft plugin writes it, ECAD can read it, and nothing uses it yet.
 - [Speed](reference/benchmarks.md): what each step took in each version, on which machine, and how to time a build.
 - [Design tokens](reference/tokens.md): every colour, size and line weight (read by the doc-sync tests).
 
@@ -98,6 +100,7 @@ docs below and the brief moves to the archive.
   [defaults](design/defaults.md), [devices](design/devices.md), [history](design/history.md),
   [importing lists](design/lists.md), [interaction](design/interaction.md), [nets](design/nets.md),
   [numbering](design/numbering.md),
-  [object model](design/object-model.md), [panel labels](design/panel-labels.md), [PLC](design/plc.md),
+  [object model](design/object-model.md), [panel labels](design/panel-labels.md),
+  [a panel from 3D](design/panel-from-3d.md), [PLC](design/plc.md),
   [references](design/references.md), [saving](design/saving.md), [styles](design/styles.md),
   [terminal strips](design/terminal-strips.md), [UI](design/ui.md), [views](design/views.md).

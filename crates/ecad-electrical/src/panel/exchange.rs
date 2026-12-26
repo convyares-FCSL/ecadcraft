@@ -1,43 +1,48 @@
-//! The panel exchange file (`ecad.panel-exchange`, version 1): one enclosure written for a 3D program, with
+//! The panel exchange file (`ecad.panel-exchange`, version 4): one enclosure written for a 3D program, with
 //! its faces, rails, trunking and cut-outs and every device in it, by stable id.
 //!
 //! # Semantics
 //! - [`export`] reads the document and records nothing. The devices are the enclosure's
 //!   ([`crate::panel::devices_of`]) whose mounting is not `elsewhere`, in natural tag order, untagged devices last by id.
 //!   A device with no footprint has `placement: null`; one with no datasheet size has `size: null`.
-//! - Ids are written with their prefix and all 32 hex digits (`cmp-…`, `enc-…`, `pni-…`); they are what a
-//!   drawing map names back, while tags are for people and may change.
+//! - Ids are written with their prefix and all 32 hex digits (`cmp-…`, `enc-…`, `pni-…`, `loc-…`); they are what a
+//!   panel drawing names back, while tags and designations are for people and may change.
+//! - Every entry (device, run, cut-out) names its enclosure, though a file holds one. Every device gives its own location
+//!   ([`ExchangeLocation`]): the enclosure's or one under it. Where the enclosure's location is in the list, and what it is
+//!   called, says nothing about other enclosures.
 //! - [`canonical`] writes the file: JSON with its keys sorted, no space, one newline at the end. Exporting
 //!   the same enclosure twice with nothing changed gives the same bytes.
-//! - The [`Fingerprint`] is the SHA-256 of the canonical JSON with `fingerprint` left out. A drawing map
-//!   names the fingerprint of the export it was built from; [`fingerprint_now`] is the enclosure's as it is
-//!   now.
+//! - The [`Fingerprint`] is the SHA-256 of the canonical JSON with `fingerprint` and what a drawing does not depend on left
+//!   out ([`fingerprint`]). A panel drawing names the fingerprint of the export it was built from.
+//! - `drawing_taken` is the fingerprint of the drawing from 3D the enclosure last took. A 3D program hands it back in its
+//!   own file, which tells a drawing made after that update from one made before it.
 //! - [`read`] is strict: the exact format and version, no unknown field, every length a finite number within
-//!   ± [`MAX_MM`], at most [`MAX_DEVICES`] devices and [`MAX_RUNS`] runs and cut-outs, and a fingerprint that
-//!   matches the content. It is used by tests and the reference doc's check; ECAD itself only writes the file.
+//!   ± [`MAX_MM`], at most [`MAX_DEVICES`] devices and [`MAX_RUNS`] runs and cut-outs, no entry of another enclosure, and
+//!   a fingerprint that matches the content. It is used by tests and the reference doc's check; ECAD itself only writes the file.
 //!
-//! This module excludes writing the file to disk (the engine's `panelexport`) and the drawing map that comes
-//! back.
+//! This module excludes writing the file to disk (the engine's `panelexport`) and the panel drawing that comes
+//! back ([`crate::panel::drawing_file`]).
 
 use std::cmp::Ordering;
 
 use ecad_model::objects::panel::{Axis, CutOutShape, Face, MAX_MM, Mounting, PanelItemKind, RailProfile, TrunkingStyle};
-use ecad_model::{Device, DeviceId, Document, EnclosureId, PanelItemId};
+use ecad_model::{Device, DeviceId, Document, EnclosureId, LocationId, PanelItemId, ProjectId};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::error::CmdError;
 use crate::locations::designations::Aspect;
+use crate::panel::checks::run_names;
 
 /// The `format` word of a panel exchange file.
 pub const FORMAT: &str = "ecad.panel-exchange";
 /// The only version this build writes and reads.
-pub const VERSION: u32 = 1;
+pub const VERSION: u32 = 4;
 /// Most devices one file holds.
 pub const MAX_DEVICES: usize = 10_000;
 /// Most runs, and most cut-outs, one file holds.
 pub const MAX_RUNS: usize = 10_000;
-/// Most bytes [`read`] reads: above the 4 MiB of a drawing map, since a file at [`MAX_DEVICES`] devices and
+/// Most bytes [`read`] reads: a file at [`MAX_DEVICES`] devices and
 /// [`MAX_RUNS`] runs and cut-outs, each a few hundred bytes, can reach about 10 MB.
 pub const MAX_BYTES: usize = 64 * 1024 * 1024;
 /// The words of the file's `frame`.
@@ -80,11 +85,69 @@ impl Part {
 }
 
 /// The project the file came from.
-#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ExchangeProject {
+    /// `prj-` and its 32 hex digits: the same after the project is renamed.
+    pub id: String,
     /// The project's title, `null` when it has none.
     pub name: Option<String>,
+}
+
+/// A face of an enclosure as both files of the 3D link write it: one word of a closed list. Left and right are as seen from
+/// the front. ECAD places on the plate and the door only.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum EnclosureFace {
+    Plate,
+    Door,
+    Left,
+    Right,
+    Top,
+    Bottom,
+}
+
+impl EnclosureFace {
+    /// The face ECAD places devices on that it is; `None` for a side, the top and the bottom.
+    pub fn placed_on(self) -> Option<Face> {
+        match self {
+            EnclosureFace::Plate => Some(Face::Plate),
+            EnclosureFace::Door => Some(Face::Door),
+            EnclosureFace::Left | EnclosureFace::Right | EnclosureFace::Top | EnclosureFace::Bottom => None,
+        }
+    }
+}
+
+impl From<Face> for EnclosureFace {
+    fn from(f: Face) -> EnclosureFace {
+        match f {
+            Face::Plate => EnclosureFace::Plate,
+            Face::Door => EnclosureFace::Door,
+        }
+    }
+}
+
+/// A location of the project, by its id and its full designation.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ExchangeLocation {
+    /// `loc-` and its 32 hex digits: the same after a rename.
+    pub id: String,
+    /// Its full designation (`+CP1+DOOR`).
+    pub designation: String,
+}
+
+impl ExchangeLocation {
+    /// Location `id` as it is in the project now; `?` for one that is not in its list.
+    pub fn of(doc: &Document, id: LocationId) -> ExchangeLocation {
+        let designation = doc.project().location_designation(id).unwrap_or_else(|| "?".to_string());
+        ExchangeLocation { id: id_text("loc", &id.hex()), designation }
+    }
+
+    /// Whether its id is one and it has a designation.
+    pub fn is_well_formed(&self) -> bool {
+        self.id.strip_prefix("loc-").and_then(LocationId::parse).is_some() && !self.designation.trim().is_empty()
+    }
 }
 
 /// The enclosure: its location, outer size, plate and door.
@@ -93,8 +156,8 @@ pub struct ExchangeProject {
 pub struct ExchangeEnclosure {
     /// `enc-` and its 32 hex digits.
     pub id: String,
-    /// Its location's code (`+CP1`).
-    pub location: String,
+    /// Its location (`+CP1`, or `+CP1+A` for one under another).
+    pub location: ExchangeLocation,
     /// Its location's description 1.
     pub description: Option<String>,
     /// Width, height, depth.
@@ -110,8 +173,37 @@ pub struct ExchangeEnclosure {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub enum ExchangeRun {
-    Rail { id: String, face: Face, from: [f64; 2], length: f64, axis: Axis, profile: RailProfile, part: Part },
-    Trunking { id: String, face: Face, from: [f64; 2], length: f64, axis: Axis, width: f64, depth: f64, style: TrunkingStyle, part: Part },
+    Rail {
+        id: String,
+        enclosure: String,
+        face: EnclosureFace,
+        from: [f64; 2],
+        length: f64,
+        axis: Axis,
+        profile: RailProfile,
+        part: Part,
+    },
+    Trunking {
+        id: String,
+        enclosure: String,
+        face: EnclosureFace,
+        from: [f64; 2],
+        length: f64,
+        axis: Axis,
+        width: f64,
+        depth: f64,
+        style: TrunkingStyle,
+        part: Part,
+    },
+}
+
+impl ExchangeRun {
+    /// Its id and its enclosure's.
+    fn ids(&self) -> (&str, &str) {
+        match self {
+            ExchangeRun::Rail { id, enclosure, .. } | ExchangeRun::Trunking { id, enclosure, .. } => (id, enclosure),
+        }
+    }
 }
 
 /// A cut-out's shape: `{"round": 22.5}` (its diameter) or `{"rect": [92, 92]}`.
@@ -143,7 +235,9 @@ impl ExchangeShape {
 #[serde(deny_unknown_fields)]
 pub struct ExchangeCutOut {
     pub id: String,
-    pub face: Face,
+    /// The enclosure it is in, `enc-…`.
+    pub enclosure: String,
+    pub face: EnclosureFace,
     pub at: [f64; 2],
     pub shape: ExchangeShape,
     pub note: Option<String>,
@@ -153,7 +247,7 @@ pub struct ExchangeCutOut {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ExchangePlacement {
-    pub face: Face,
+    pub face: EnclosureFace,
     /// The footprint's centre in face millimetres.
     pub at: [f64; 2],
     /// Degrees anticlockwise: 0, 90, 180 or 270.
@@ -168,10 +262,14 @@ pub struct ExchangePlacement {
 pub struct ExchangeDevice {
     /// `cmp-` and its 32 hex digits.
     pub id: String,
+    /// The enclosure it is in, `enc-…`.
+    pub enclosure: String,
+    /// Its own location: the enclosure's or one under it.
+    pub location: ExchangeLocation,
     pub tag: Option<String>,
     pub description: Option<String>,
     pub part: Part,
-    /// Width, height, depth from its datasheet; `null` when it has none.
+    /// Width, height, depth from its datasheet, a terminal strip as wide as its positions; `null` when it has none.
     pub size: Option<[f64; 3]>,
     pub mounting: Option<Mounting>,
     pub cut_out: Option<ExchangeShape>,
@@ -191,6 +289,10 @@ pub struct PanelExchange {
     pub project: ExchangeProject,
     pub enclosure: ExchangeEnclosure,
     pub frame: String,
+    /// The fingerprint of the drawing from 3D the enclosure last took; `null` when it has taken none.
+    #[serde(deserialize_with = "Option::deserialize")]
+    pub drawing_taken: Option<Fingerprint>,
+    /// In the order of their numbers: the nth rail here is ECAD's `Rail n`, the nth trunking run its `Trunking n`.
     pub runs: Vec<ExchangeRun>,
     pub cut_outs: Vec<ExchangeCutOut>,
     pub devices: Vec<ExchangeDevice>,
@@ -253,6 +355,11 @@ pub fn device_id(text: &str) -> Option<DeviceId> {
     text.strip_prefix("cmp-").and_then(DeviceId::parse)
 }
 
+/// The project id a file's `prj-…` names; `None` when it is not one.
+pub fn project_id(text: &str) -> Option<ProjectId> {
+    text.strip_prefix("prj-").and_then(ProjectId::parse)
+}
+
 /// The enclosure id a file's `enc-…` names; `None` when it is not one.
 pub fn enclosure_id(text: &str) -> Option<EnclosureId> {
     text.strip_prefix("enc-").and_then(EnclosureId::parse)
@@ -287,10 +394,10 @@ fn device_order(a: &(DeviceId, Option<String>), b: &(DeviceId, Option<String>)) 
     }
 }
 
-fn exchange_device(doc: &Document, id: DeviceId, d: &Device) -> ExchangeDevice {
+fn exchange_device(doc: &Document, enclosure: &str, location: LocationId, id: DeviceId, d: &Device) -> ExchangeDevice {
     let sheet = &*d.datasheet;
     let placement = crate::panel::footprint_of(doc, id).map(|f| ExchangePlacement {
-        face: f.place.face,
+        face: f.place.face.into(),
         at: [f.place.at.x.0, f.place.at.y.0],
         turn: match f.place.turn {
             ecad_model::objects::panel::QuarterTurn::R0 => 0,
@@ -302,6 +409,8 @@ fn exchange_device(doc: &Document, id: DeviceId, d: &Device) -> ExchangeDevice {
     });
     ExchangeDevice {
         id: device_text(id),
+        enclosure: enclosure.to_string(),
+        location: ExchangeLocation::of(doc, location),
         tag: crate::devices::tags::tag_shown_of(doc, id),
         description: text_of(&d.description),
         part: Part {
@@ -309,8 +418,11 @@ fn exchange_device(doc: &Document, id: DeviceId, d: &Device) -> ExchangeDevice {
             manufacturer: d.manufacturer().map(str::to_string),
             supplier_part_no: d.supplier_part_no().map(str::to_string),
         },
-        // A 3D model needs the depth too: a size without one is left out and counted (`without_size`).
-        size: sheet.size.and_then(|s| s.whole()).map(|s| [s.width.0, s.height.0, s.depth.0]),
+        // A 3D model needs the depth too: a size without one is left out and counted (`without_size`). The front is the panel page's own.
+        size: sheet.size.and_then(|s| s.whole()).map(|s| {
+            let front = crate::panel::footprint_size(doc, id).size;
+            [front.width.0, front.height.0, s.depth.0]
+        }),
         mounting: sheet.mounting,
         cut_out: sheet.cut_out.as_ref().map(ExchangeShape::of),
         pitch: sheet.pitch.map(|p| p.0),
@@ -318,13 +430,15 @@ fn exchange_device(doc: &Document, id: DeviceId, d: &Device) -> ExchangeDevice {
     }
 }
 
-/// Enclosure `e` as a panel exchange file, with its fingerprint.
+/// Enclosure `e` of project `project` as a panel exchange file, with its fingerprint.
 ///
 /// # Errors
 /// No such enclosure; more than [`MAX_DEVICES`] devices or [`MAX_RUNS`] runs or cut-outs (no partial file).
-pub fn export(doc: &Document, e: EnclosureId) -> Result<PanelExchange, CmdError> {
+pub fn export(doc: &Document, project: ProjectId, e: EnclosureId) -> Result<PanelExchange, CmdError> {
     let enc = doc.enclosures().get(&e).ok_or(CmdError::refused("No such enclosure."))?;
-    let code = doc.project().location_designation(enc.location).unwrap_or_else(|| "?".to_string());
+    let location = ExchangeLocation::of(doc, enc.location);
+    let code = &location.designation;
+    let enclosure = id_text("enc", &e.hex());
     let mut ids: Vec<(DeviceId, Option<String>)> = crate::panel::devices_of(doc, e)
         .into_iter()
         .filter(|id| doc.devices().get(id).is_some_and(|d| d.datasheet.mounting != Some(Mounting::Elsewhere)))
@@ -334,14 +448,24 @@ pub fn export(doc: &Document, e: EnclosureId) -> Result<PanelExchange, CmdError>
         return Err(CmdError::refused(format!("{code} has {} devices; a panel exchange file holds at most {MAX_DEVICES}.", ids.len())));
     }
     ids.sort_by(device_order);
-    let devices = ids.iter().filter_map(|(id, _)| doc.devices().get(id).map(|d| exchange_device(doc, *id, d))).collect();
+    // A device is in an enclosure by its location, so each has one; one with none kept is taken to be at the enclosure's.
+    let devices = (ids.iter())
+        .filter_map(|(id, _)| {
+            let l = crate::locations::location_id(doc, *id).unwrap_or(enc.location);
+            doc.devices().get(id).map(|d| exchange_device(doc, &enclosure, l, *id, d))
+        })
+        .collect();
     let mut runs = Vec::new();
     let mut cut_outs = Vec::new();
-    for (id, item) in doc.panel_items().iter().filter(|(_, i)| i.enclosure == e) {
+    let numbered = run_names(doc, e).into_iter().map(|(id, _)| id);
+    let others = doc.panel_items().iter().filter(|(_, i)| i.enclosure == e && matches!(i.kind, PanelItemKind::CutOut { .. })).map(|(id, _)| *id);
+    for id in numbered.chain(others) {
+        let Some(item) = doc.panel_items().get(&id) else { continue };
         match &item.kind {
             PanelItemKind::Rail { from, length, axis, profile, part } => runs.push(ExchangeRun::Rail {
-                id: item_text(*id),
-                face: item.face,
+                id: item_text(id),
+                enclosure: enclosure.clone(),
+                face: item.face.into(),
                 from: [from.x.0, from.y.0],
                 length: length.0,
                 axis: *axis,
@@ -349,8 +473,9 @@ pub fn export(doc: &Document, e: EnclosureId) -> Result<PanelExchange, CmdError>
                 part: Part::of(part),
             }),
             PanelItemKind::Trunking { from, length, axis, width, depth, style, part, .. } => runs.push(ExchangeRun::Trunking {
-                id: item_text(*id),
-                face: item.face,
+                id: item_text(id),
+                enclosure: enclosure.clone(),
+                face: item.face.into(),
                 from: [from.x.0, from.y.0],
                 length: length.0,
                 axis: *axis,
@@ -360,8 +485,9 @@ pub fn export(doc: &Document, e: EnclosureId) -> Result<PanelExchange, CmdError>
                 part: Part::of(part),
             }),
             PanelItemKind::CutOut { at, shape } => cut_outs.push(ExchangeCutOut {
-                id: item_text(*id),
-                face: item.face,
+                id: item_text(id),
+                enclosure: enclosure.clone(),
+                face: item.face.into(),
                 at: [at.x.0, at.y.0],
                 shape: ExchangeShape::of(shape),
                 note: text_of(&item.note),
@@ -377,10 +503,10 @@ pub fn export(doc: &Document, e: EnclosureId) -> Result<PanelExchange, CmdError>
         format: FORMAT.into(),
         version: VERSION,
         fingerprint: Fingerprint(String::new()),
-        project: ExchangeProject { name: text_of(&doc.project().info.title) },
+        project: ExchangeProject { id: id_text("prj", &project.hex()), name: text_of(&doc.project().info.title) },
         enclosure: ExchangeEnclosure {
-            id: id_text("enc", &e.hex()),
-            location: code,
+            id: enclosure,
+            location,
             description: crate::language::description(doc, Aspect::Location, &enc.location.hex()),
             size: [enc.size.width.0, enc.size.height.0, enc.size.depth.0],
             plate: [enc.plate.width.0, enc.plate.height.0],
@@ -388,20 +514,13 @@ pub fn export(doc: &Document, e: EnclosureId) -> Result<PanelExchange, CmdError>
             part: Part::of(&enc.part),
         },
         frame: FRAME.into(),
+        drawing_taken: enc.in_3d.as_ref().map(|d| Fingerprint(d.taken.0.hex())),
         runs,
         cut_outs,
         devices,
     };
     x.fingerprint = fingerprint(&x)?;
     Ok(x)
-}
-
-/// Enclosure `e`'s fingerprint as it is now ([`export`]'s).
-///
-/// # Errors
-/// As [`export`].
-pub fn fingerprint_now(doc: &Document, e: EnclosureId) -> Result<Fingerprint, CmdError> {
-    export(doc, e).map(|x| x.fingerprint)
 }
 
 fn to_value(x: &PanelExchange) -> Result<Value, CmdError> {
@@ -421,8 +540,8 @@ fn sorted(v: Value) -> Value {
     }
 }
 
-/// The fingerprint of `x`: the SHA-256 of its canonical JSON with `fingerprint`, the project's name, the
-/// enclosure's description and each device's `description` left out (a drawing does not show them).
+/// The fingerprint of `x`: the SHA-256 of its canonical JSON with `fingerprint`, `drawing_taken`, the project's id
+/// and name, the enclosure's description and each device's `description` left out (a drawing does not show them).
 ///
 /// # Errors
 /// A number JSON cannot write (never for a file [`export`] made).
@@ -430,8 +549,9 @@ pub fn fingerprint(x: &PanelExchange) -> Result<Fingerprint, CmdError> {
     let mut v = to_value(x)?;
     if let Value::Object(m) = &mut v {
         // Only what a drawing from 3D depends on: names and descriptions are left out, so renaming the project
-        // or describing a device does not ask for a new drawing.
+        // or describing a device does not ask for a new drawing, and neither does taking one.
         m.remove("fingerprint");
+        m.remove("drawing_taken");
         m.remove("project");
         if let Some(Value::Object(e)) = m.get_mut("enclosure") {
             e.remove("description");
@@ -458,8 +578,37 @@ pub fn canonical(x: &PanelExchange) -> Result<Vec<u8>, CmdError> {
     Ok(text.into_bytes())
 }
 
+/// Why a file of the 3D link whose version is not `read` is refused, and for an older one what to do.
+pub(crate) fn version_words(head: &Value, read: u32, again: &str) -> String {
+    match head.get("version").and_then(Value::as_u64) {
+        Some(n) if n < u64::from(read) => format!("it is version {n} and only version {read} is read: {again}"),
+        _ => format!("only version {read} is read"),
+    }
+}
+
 fn bad(why: impl std::fmt::Display) -> CmdError {
     CmdError::refused(format!("The panel exchange file is not one ECAD can read: {why}."))
+}
+
+/// Why what the file says of enclosures and locations does not hold, if it does not.
+fn belonging_problem(x: &PanelExchange) -> Option<String> {
+    if project_id(&x.project.id).is_none() {
+        return Some(format!("`{}` is not a project id", x.project.id));
+    }
+    let mut locations = std::iter::once(&x.enclosure.location).chain(x.devices.iter().map(|d| &d.location));
+    if let Some(l) = locations.find(|l| !l.is_well_formed()) {
+        return Some(format!("`{}` ({}) is not a location's id and designation", l.id, l.designation));
+    }
+    let runs = x.runs.iter().map(ExchangeRun::ids);
+    let cut_outs = x.cut_outs.iter().map(|c| (c.id.as_str(), c.enclosure.as_str()));
+    let devices = x.devices.iter().map(|d| (d.id.as_str(), d.enclosure.as_str()));
+    let other = runs.chain(cut_outs).chain(devices).find(|(_, e)| *e != x.enclosure.id);
+    other.map(|(id, e)| format!("{id} is in enclosure {e}, and the file is for {}", x.enclosure.id))
+}
+
+/// Whether `t` is a SHA-256 as both files write one: 64 lower-case hex digits.
+fn is_hash(t: &str) -> bool {
+    t.len() == 64 && t.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
 }
 
 fn mm_ok(v: f64) -> bool {
@@ -470,7 +619,7 @@ fn mm_ok(v: f64) -> bool {
 ///
 /// # Errors
 /// More than [`MAX_BYTES`]; not JSON of this shape (an unknown field included); another format or version;
-/// too many devices, runs or cut-outs; a length that is not finite or not within ± [`MAX_MM`]; a fingerprint
+/// too many devices, runs or cut-outs; a project id that is not one; a location that is not an id and a designation; an entry of another enclosure; a length that is not finite or not within ± [`MAX_MM`]; a `drawing_taken` that is not 64 hex digits; a fingerprint
 /// that does not match the content.
 pub fn read(bytes: &[u8]) -> Result<PanelExchange, CmdError> {
     if bytes.len() > MAX_BYTES {
@@ -481,7 +630,7 @@ pub fn read(bytes: &[u8]) -> Result<PanelExchange, CmdError> {
         return Err(bad(format!("its format is not {FORMAT}")));
     }
     if head.get("version").and_then(Value::as_u64) != Some(u64::from(VERSION)) {
-        return Err(bad(format!("only version {VERSION} is read")));
+        return Err(bad(version_words(&head, VERSION, "export the panel again")));
     }
     let x: PanelExchange = serde_json::from_value(head).map_err(bad)?;
     if x.devices.len() > MAX_DEVICES {
@@ -489,6 +638,12 @@ pub fn read(bytes: &[u8]) -> Result<PanelExchange, CmdError> {
     }
     if x.runs.len() > MAX_RUNS || x.cut_outs.len() > MAX_RUNS {
         return Err(bad(format!("it has more than {MAX_RUNS} runs or cut-outs")));
+    }
+    if let Some(why) = belonging_problem(&x) {
+        return Err(bad(why));
+    }
+    if x.drawing_taken.as_ref().is_some_and(|t| !is_hash(&t.0)) {
+        return Err(bad("its drawing_taken is not 64 hex digits"));
     }
     let mut numbers: Vec<f64> = Vec::new();
     numbers.extend(x.enclosure.size);

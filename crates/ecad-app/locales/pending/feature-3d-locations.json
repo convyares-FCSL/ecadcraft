@@ -1,0 +1,11 @@
+{
+  "en": {
+    "checks.which.tag_location": "{tag}: location {from} → {to}"
+  },
+  "fr": {
+    "checks.which.tag_location": "{tag} : emplacement {from} → {to}"
+  },
+  "de": {
+    "checks.which.tag_location": "{tag}: Einbauort {from} → {to}"
+  }
+}

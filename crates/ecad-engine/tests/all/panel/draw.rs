@@ -7,6 +7,7 @@ use crate::common::H;
 use ecad_canvas::doc::EntityKind;
 use ecad_engine::Mapped;
 use ecad_engine::panel::draw::{LAYER, PanelObject, PanelPart, Tone, parts_on_page};
+use ecad_engine::panel::views::Views;
 use ecad_engine::styles::draw::DrawStyles;
 use ecad_model::geometry::units::Mm;
 use ecad_model::objects::panel::{
@@ -33,7 +34,7 @@ const F2: RepresentationId = RepresentationId(0x5d_52);
 const F3: RepresentationId = RepresentationId(0x5d_53);
 
 fn item(face: Face, kind: PanelItemKind) -> PanelItem {
-    PanelItem { enclosure: ENC, face, kind, note: None }
+    PanelItem { enclosure: ENC, face, kind, note: None, in_3d: None }
 }
 
 fn footprint(d: DeviceId, face: Face, at: FacePt, rail: Option<PanelItemId>) -> Representation {
@@ -42,7 +43,7 @@ fn footprint(d: DeviceId, face: Face, at: FacePt, rail: Option<PanelItemId>) -> 
         description: None,
         subject: Subject::Device(d),
         page: PAGE,
-        form: Form::Footprint(PanelPlacement { face, at, turn: QuarterTurn::R0, rail }),
+        form: Form::Footprint(PanelPlacement { face, at, turn: QuarterTurn::R0, rail, in_3d: None }),
         role: Role::Footprint,
         items: Vec::new(),
         connection_points: Default::default(),
@@ -113,7 +114,7 @@ fn project() -> Document {
 }
 
 fn parts(doc: &Document) -> Vec<PanelPart> {
-    parts_on_page(doc, PAGE, &DrawStyles::new(doc, &ecad_model::palette::sheet::PAPER), None)
+    parts_on_page(doc, PAGE, &DrawStyles::new(doc, &ecad_model::palette::sheet::PAPER), &Views::default(), None)
 }
 
 fn texts(parts: &[PanelPart]) -> Vec<String> {
@@ -167,13 +168,17 @@ fn the_page_draws_faces_runs_cut_outs_dimensions_and_footprints() {
     assert!((width_of(&p, PanelObject::Face(ENC, Face::Plate)) - 530.0 / 4.0).abs() < 1e-9);
     assert!((width_of(&p, PanelObject::Footprint(F1)) - 45.0 / 4.0).abs() < 1e-9);
     // A rail's centre line is dash-dot, a cut-out dashed; the duct is hatched.
-    assert!(p.iter().any(|x| x.of == PanelObject::Item(RAIL) && x.linetype == "DASHDOT"));
-    assert!(p.iter().any(|x| x.of == PanelObject::Item(CUT) && x.linetype == "DASHED"));
+    assert!(p.iter().any(|x| x.of == PanelObject::Item(RAIL) && x.linetype == ecad_model::palette::line::DASHDOT));
+    assert!(p.iter().any(|x| x.of == PanelObject::Item(CUT) && x.linetype == ecad_model::palette::line::DASHED));
     assert!(p.iter().filter(|x| x.of == PanelObject::Item(DUCT) && matches!(x.kind, EntityKind::Line(_))).count() > 5, "hatch");
     // The footprint with no size is dashed in the missing-data colour.
-    assert!(p.iter().any(|x| x.of == PanelObject::Footprint(F2) && x.linetype == "DASHED" && x.tone == Tone::Missing));
+    assert!(p.iter().any(|x| x.of == PanelObject::Footprint(F2) && x.linetype == ecad_model::palette::line::DASHED && x.tone == Tone::Missing));
     // The door device's cut-out is a dashed circle under it.
-    assert!(p.iter().any(|x| x.of == PanelObject::Footprint(F3) && x.linetype == "DASHED" && matches!(x.kind, EntityKind::Circle(_))));
+    assert!(
+        p.iter().any(|x| x.of == PanelObject::Footprint(F3)
+            && x.linetype == ecad_model::palette::line::DASHED
+            && matches!(x.kind, EntityKind::Circle(_)))
+    );
     // Nothing is in the orphan colour while every anchor is there.
     assert!(p.iter().all(|x| x.tone != Tone::Orphan));
 }

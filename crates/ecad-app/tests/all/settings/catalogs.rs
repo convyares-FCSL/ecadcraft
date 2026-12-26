@@ -267,3 +267,12 @@ fn no_message_has_a_second_word_for_a_parts_field() {
     let stale: Vec<_> = MAY.iter().filter(|(m, _)| !used.contains(m)).collect();
     assert!(stale.is_empty(), "excused, but no longer needed: {stale:?}");
 }
+
+/// Every rating field has a message, by which Properties and the parts list's columns name it.
+#[test]
+fn every_rating_field_is_named_by_a_message() {
+    let labels = <ecad_model::DeviceGroup as ecad_model::Word>::ALL.iter().flat_map(|g| g.rating_fields()).map(|f| f.label);
+    let missing: BTreeSet<_> = labels.filter(|l| text::id_of(l).is_none()).collect();
+    assert!(missing.is_empty(), "no message says these: {missing:#?}");
+    assert_eq!(text::scope("de", || text::item_label("Rated current (A)")), "Bemessungsstrom (A)");
+}

@@ -110,7 +110,13 @@ pub fn classify(p: &Project, uid: u64, cursor: Vec2, aperture: f64, picked: Opti
     t.page = Some(page);
     let Some(view) = p.pages.get(&page) else { return t };
     let map = &view.map;
-    if selection.len() > 1 && picked.is_some_and(|h| selection.contains(&h)) {
+    // The lines of one thing on a panel, all selected by a go to, are that thing.
+    let panel_object = |h: &Handle| match map.get(*h) {
+        Some(Mapped::Panel(o)) => Some(o),
+        _ => None,
+    };
+    let is_one = || selection.first().and_then(panel_object).is_some_and(|o| selection.iter().all(|h| panel_object(h) == Some(o)));
+    if selection.len() > 1 && picked.is_some_and(|h| selection.contains(&h)) && !is_one() {
         t.kind = ObjectKind::Mixed;
         t.name = format!("{} objects", selection.len());
         t.handles = selection.iter().take(MAX_HANDLES).copied().collect();
@@ -153,13 +159,6 @@ pub fn classify(p: &Project, uid: u64, cursor: Vec2, aperture: f64, picked: Opti
         && let Some(strip) = ecad_electrical::terminal_strips::strip_of_connection_point(doc, cap.connection_point)
     {
         return connection_point(p, page, t, strip, Some(cap.connection_point));
-    }
-    // Inside a device's outline on a drawing from 3D (on no drawn object, or on the drawing's own lines): that
-    // device, with its wheel and Go to.
-    if picked.is_none_or(|h| matches!(map.get(h), Some(Mapped::Panel(crate::panel::draw::PanelObject::Underlay(_)))))
-        && let Some(d) = ecad_electrical::panel::underlay::device_at(doc, page, c).filter(|d| doc.devices().contains_key(d))
-    {
-        return device(p, page, t, d, None);
     }
     let Some(h) = picked else { return t };
     // A slot frame's part stands for the slot, through its symbol.

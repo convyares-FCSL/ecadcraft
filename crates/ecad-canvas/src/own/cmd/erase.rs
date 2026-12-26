@@ -7,7 +7,7 @@ use std::sync::Arc as Shared;
 use serde_json::{Value, json};
 
 use super::params::targets;
-use super::select::is_locked;
+use super::select::{is_locked, say_if_all_locked};
 use super::then::{SelectThen, Then, finished};
 use crate::own::doc::{Drawing, Entity, EntityKind, EntityStore, Handle};
 use crate::own::session::{Accept, CommandSpec, Input, Prompt, Result, Session, Step};
@@ -31,8 +31,9 @@ pub(in crate::own) struct Taken {
     above: Option<Handle>,
 }
 
-/// Erases the shapes that are not on a locked layer, keeps them for OOPS, and gives how many.
+/// Erases the shapes that are not on a locked layer, keeps them for OOPS, and gives how many. When all are locked it is said.
 pub(super) fn erase(s: &mut Session, shapes: &[Handle]) -> Result<usize> {
+    say_if_all_locked(s, shapes)?;
     let d = s.doc_mut()?;
     // Every neighbour is looked up before anything goes: neighbours may go together.
     let mut free = Vec::with_capacity(shapes.len());

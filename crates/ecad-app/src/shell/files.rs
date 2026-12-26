@@ -195,8 +195,23 @@ impl App {
         summary
     }
 
+    /// Take `folder` as this machine's folder for the 3D link, for the project open now and those opened later.
+    pub fn set_exchange_folder(&mut self, folder: Option<ecad_engine::underlay::exchange_folder::Folder>) {
+        self.files.exchange = folder;
+        self.give_exchange_folder();
+    }
+
+    /// The open project's commands find a panel's drawing there, a person's and an agent's alike.
+    fn give_exchange_folder(&mut self) {
+        let folder = self.files.exchange.clone();
+        if let Some(p) = &self.project {
+            let _ = p.configure(&mut self.cad.session, |p| p.storage.exchange_folder = folder);
+        }
+    }
+
     fn attach(&mut self, p: ProjectHandle) {
         self.project = Some(p);
+        self.give_exchange_folder();
         self.seen.project_serial += 1;
         self.branch.seen = None;
         self.files.keep_open = None;

@@ -1267,6 +1267,9 @@ pub struct PageReply {
     /// A panel layout page's cable-entry list: shown or hidden.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cable_entry: Option<ecad_model::objects::panel::CableEntry>,
+    /// How a panel layout page draws the devices that have a picture from 3D: automatic, on or off.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub device_detail: Option<ecad_model::objects::panel::DeviceDetail>,
     /// Its user fields that have a name or a value.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub user_fields: Vec<crate::user_fields::UserField>,
@@ -1310,6 +1313,10 @@ pub(crate) fn page_reply(doc: &Document, book: &Book, page: PageId, reports: Opt
         sheet_numbers: crate::pages::generated::sheet_numbers(doc, book, page, reports),
         cable_entry: match pg.map(|x| x.kind) {
             Some(ecad_model::PageKind::PanelLayout { view, .. }) => Some(view.cable_entry),
+            _ => None,
+        },
+        device_detail: match pg.map(|x| x.kind) {
+            Some(ecad_model::PageKind::PanelLayout { view, .. }) => Some(view.device_detail),
             _ => None,
         },
         user_fields: pg.map(|x| crate::user_fields::rows(doc, ecad_model::objects::fields::Object::Page, &x.user)).unwrap_or_default(),

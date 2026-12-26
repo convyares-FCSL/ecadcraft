@@ -485,6 +485,11 @@ impl Form {
         }
     }
 
+    /// The part view of a footprint's picture from 3D.
+    pub fn view(&self) -> Option<crate::objects::underlay::AssetHash> {
+        self.footprint()?.in_3d.as_ref()?.shape.map(|s| s.picture.view)
+    }
+
     /// The cores it shows, if it is a cable's slash.
     pub fn slash(&self) -> Option<&std::collections::BTreeSet<crate::naming::id::CoreId>> {
         match self {

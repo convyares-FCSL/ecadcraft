@@ -134,8 +134,8 @@ fn record_and_definition_hashes_are_pinned() {
         // a footprint; a device's power values, an enclosure's heat conditions, a diversity group, a
         // potential fed by a device and a connection point's role set by `ModifyConnectionPoint`; a supply
         // current, a peak limit and a heater, a group counted by a factor, a heat-transfer entry and an
-        // enclosure using it with its inside limit and a free-standing installation; an underlay with its
-        // drawing map; a cable whose cabinet end is its wires' end B; a motor circuit breaker and an overload relay; a terminal's
+        // enclosure using it with its inside limit and a free-standing installation; a page's
+        // background drawing; a cable whose cabinet end is its wires' end B; a motor circuit breaker and an overload relay; a terminal's
         // point on one side of its circle; a revision scheme of two stages (P01 …, then letters with a dash first and
         // letters skipped) with a revision issued in the second; a symbol's text places (an anchored tag, a hidden label at
         // a point); a sub-part named by its parent; a wire type drawing its labels inline; a supplier on a device and on an item bought in packs; a screened cable's drain core; a rail's detail page (a view
@@ -156,7 +156,9 @@ fn record_and_definition_hashes_are_pinned() {
         // A panel busbar and a page of a band of two rails. A cable's from_end; a fuse bank output's own designation.
         // An item ticked as a consumable, and a rail as an item in metres with its stock length.
         // A panel layout page's labels: both rules, one dragged and one deleted.
-        ("head", "f8be6494a2b46f838f475a81fe300211b936e06862f5f890511ec144f689902c"),
+        // What 3D last said of a panel: the enclosure (detached, two things left out), a rail, a trunking run and a
+        // cut-out that differ from ECAD's, a footprint moved since, and a page with device detail off.
+        ("head", "ffdb1a96d81541407c359b9fed9b8782c5b07dff0d87d96df2c2c8a59a08a5f4"),
     ];
     for ((name, h), (wname, w)) in got.iter().chain(std::iter::once(&head)).zip(want) {
         assert_eq!((*name, h.as_str()), (wname, w), "a pinned hash changed");
@@ -165,13 +167,14 @@ fn record_and_definition_hashes_are_pinned() {
 
 /// What the golden fixture is at [`ecad_file::SCHEMA_VERSION`]: the head hash of its transaction records, and the
 /// hash of its snapshot (every chunk key with its chunk's hash, the chunks being serde's form of the model types).
-/// **A format change bumps `ecad_file::SCHEMA_VERSION`** (a record's fields or meaning, an op, the canonical form, or a
-/// model type's shape as a snapshot stores it): one of the two hashes then changes, and this pin is replaced with the
-/// new number and hashes. A changed hash under an unchanged number is the forgotten bump.
+/// **A format change changes one of the two hashes** (a record's fields or meaning, an op, the canonical form, or a model
+/// type's shape as a snapshot stores it). `ecad_file::SCHEMA_VERSION` moves once per release: the first change after a
+/// release bumps it, and this pin takes the new number and hashes; a later one in the same release renews the hashes at
+/// that number. A changed hash under the number the last release wrote is the forgotten bump.
 const PIN: Pin = Pin {
     version: 13,
-    records: "f8be6494a2b46f838f475a81fe300211b936e06862f5f890511ec144f689902c",
-    snapshot: "a99e103bd3fe3a990276de594a346a9affe544d69b4370a3d0d8465a26f32fba",
+    records: "ffdb1a96d81541407c359b9fed9b8782c5b07dff0d87d96df2c2c8a59a08a5f4",
+    snapshot: "90b5a2bbd09977151e8d9fcb2f85542a09f7d57c2750b9e7ee62486800fe4e39",
 };
 
 /// See [`PIN`].
@@ -203,13 +206,13 @@ fn golden_hashes() -> (String, String) {
 }
 
 #[test]
-fn the_schema_version_is_bumped_with_every_format_change() {
+fn the_file_format_is_pinned_at_the_schema_version() {
     let (records, snapshot) = golden_hashes();
     let v = ecad_file::SCHEMA_VERSION;
     let ask = format!(
-        "under SCHEMA_VERSION {v}: the file format changed, so bump `ecad_file::SCHEMA_VERSION` (files of the old number are \
-         then refused) and make PIN {{ version: {}, records: \"{records}\", snapshot: \"{snapshot}\" }}; if only the number \
-         is new, change it alone",
+        "under SCHEMA_VERSION {v}: the file format changed. If the last release wrote version {v}, bump \
+         `ecad_file::SCHEMA_VERSION` to {} (files of the old number are then refused); if it wrote an older one, the number \
+         stays. Then make PIN {{ version: that number, records: \"{records}\", snapshot: \"{snapshot}\" }}",
         v + 1
     );
     assert_eq!(PIN.version, v, "the pin is for another number {ask}");

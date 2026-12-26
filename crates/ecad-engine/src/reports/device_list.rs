@@ -4,6 +4,7 @@
 use ecad_canvas::doc::Handle;
 use ecad_model::{PageId, Pt, RepresentationId};
 
+use crate::panel::draw::PanelObject;
 use crate::project::Project;
 use ecad_electrical::devices::device_list::kept;
 
@@ -16,8 +17,15 @@ pub fn symbol_target(p: &Project, rep: RepresentationId) -> Option<(PageId, Opti
     if let Some(view) = p.pages.get(&r.page).filter(|v| v.uid.is_some()) {
         handles.extend(r.items.iter().filter_map(|i| view.map.item(*i)));
         handles.extend(r.connection_points.keys().filter_map(|t| view.map.marker(rep, *t)));
+        // A footprint holds no items: the page draws it.
+        handles.extend(view.map.panel_handles(PanelObject::Footprint(rep)));
     }
-    Some((r.page, ecad_electrical::devices::device_list::position(doc, r), handles))
+    let on_panel = || {
+        let place = r.form.footprint()?;
+        let enclosure = doc.enclosures().get(&doc.pages().get(&r.page)?.kind.enclosure()?)?;
+        ecad_electrical::panel::layout::layout(doc, r.page, enclosure)?.to_page(place.face, place.at)
+    };
+    Some((r.page, ecad_electrical::devices::device_list::position(doc, r).or_else(on_panel), handles))
 }
 
 /// The Devices tab's list kept up to date from a project ([`kept::DeviceList`]): built whole once

@@ -76,9 +76,6 @@ pub enum FileError {
     /// An `assets` row shorter than its media type.
     #[error("an asset row is too short")]
     AssetRowShort,
-    /// An `assets` row whose media type is over 255 bytes.
-    #[error("an asset's media type is longer than 255 bytes")]
-    AssetMediaLong,
     /// An `assets` row whose media type is not UTF-8.
     #[error("an asset's media type is not UTF-8")]
     AssetMediaUtf8,

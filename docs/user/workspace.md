@@ -161,11 +161,14 @@ kept in the program's own settings on this computer, not in the `.ecad` file. At
 closed but for its pinned panels, however it was left; the left panels are as you left them. A setting that
 cannot be read starts with the default. A project always opens on **Draw**, whichever workspace was shown last.
 
+The window opens at the size and place it had, also when it was closed while minimised, and maximised on the screen it was maximised on. A saved size smaller than the
+window can be is not used: it then opens in the middle of the screen, as at the first start.
+
 ## Limits
 
 - **Import** in the Project workspace is greyed: there is no importer yet.
 - **Report a bug** and accounts are not built yet.
-- Book's **Duplicate** does nothing yet, and its **Delete** removes generated pages and pages holding only a drawing from 3D.
+- Book's **Duplicate** does nothing yet, and its **Delete** removes generated pages and pages holding only a background.
 - The page thumbnails and the well's preview are sketches of a page, not renders of it.
 - The saved time is the time the project became saved in this session; a project opened already
   saved shows **Saved** with no time until it is saved again.

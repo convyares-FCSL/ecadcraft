@@ -546,12 +546,17 @@ check_kinds! {
     HeatNoTransfer = "heat-no-transfer", Power, Note, "Enclosure with no heat transfer chosen";
     /// An enclosure's devices with no dissipation typed (one row per enclosure).
     HeatNoLoss = "heat-no-loss", Power, Note, "Devices with no dissipation typed";
-    /// A drawing from 3D whose map was built from another export of its enclosure.
-    UnderlayOutOfDate = "underlay-out-of-date", Panel, Warning, "Drawing from 3D out of date";
-    /// A drawing from 3D whose map names a device the project lacks (one row each).
-    UnderlayUnknownDevice = "underlay-unknown-device", Panel, Note, "Drawing from 3D names a device not in the project";
     /// An image whose picture's bytes are gone from the project file, or damaged.
     ImageLost = "image-lost", Pages, Warning, "Picture missing or damaged";
+    /// A panel that follows a 3D design and has devices or runs that stand elsewhere, or have another size or part, there (one row per
+    /// enclosure).
+    DiffersFrom3d = "differs-from-3d", Panel, Warning, "Panel not as in 3D";
+    /// Parts of the 3D design the last update did not put on the panel, or drew plainer than asked (one row per enclosure).
+    LeftOutOf3dUpdate = "left-out-of-3d-update", Panel, Warning, "Left out by the last update from 3D";
+    /// A device drawn as a rectangle because its size changed since its picture was taken in 3D.
+    PictureOutOfDate = "picture-out-of-date", Panel, Note, "Picture from 3D of another size";
+    /// A part view of a panel from 3D whose bytes are gone from the project file, or damaged (one row per enclosure).
+    ViewLost = "view-lost", Panel, Warning, "Picture from 3D missing or damaged";
 }
 
 impl CheckKind {

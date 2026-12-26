@@ -921,3 +921,46 @@ fn a_missing_value_prints_black_in_screen_colours() {
     );
     assert!(generated.iter().all(|e| e.common.color != Color::Index(FLAGGED_ACI)), "no yellow left in print");
 }
+
+#[test]
+fn a_printed_circle_has_no_corners_to_see() {
+    let mut h = H::new(0x33_12);
+    let page = light_page(&mut h, "Round");
+    let (mut d, sheets) = scratch(&mut h, &[page]);
+    let lines = |d: &Drawing| pdf_plain(d, &[&sheets[0]]).windows(3).filter(|w| w.starts_with(b" l") && w[2].is_ascii_whitespace()).count();
+    let before = lines(&d);
+    let handle = d.new_handle();
+    let at = window(&sheets[0]).center();
+    let circle = ecad_canvas::doc::Circle { center: ecad_canvas::geom::Vec3::new(at.x, at.y, 0.0), radius: 5.0, fill: None };
+    d.model.push(ecad_canvas::doc::Entity { handle, common: Default::default(), kind: EntityKind::Circle(circle) });
+    let sides = lines(&d) - before;
+    assert!(sides >= 60, "a button's edge, 10 mm across, in {sides} straight pieces");
+}
+
+#[test]
+fn a_round_edge_has_no_corners_in_a_picture() {
+    use ecad_engine::pages::preview::{PreviewView, rasterise};
+    let mut d = Drawing::new_metric();
+    let handle = d.new_handle();
+    let circle = EntityKind::Circle(ecad_canvas::doc::Circle { center: ecad_canvas::geom::Vec3::new(0.0, 0.0, 0.0), radius: 31.0, fill: None });
+    d.model.push(ecad_canvas::doc::Entity { handle, common: Default::default(), kind: circle });
+    // A pixel for each unit.
+    let view = PreviewView { center: ecad_model::Pt::new(0.0, 0.0), height: 101.0 };
+    let shown = rasterise(&d, view, 101, 101, [255; 3], 0.0).unwrap();
+    let ink = |x: f64, y: f64| {
+        let at = |v: f64| (50.5 + v).floor().clamp(0.0, 100.0) as usize;
+        255.0 - f64::from(shown.rgba[(at(-y) * 101 + at(x)) * 4])
+    };
+    // How far out the ink lies in each direction, averaged over a few degrees so that the pixels' own steps drop out.
+    let far = |from: usize| {
+        let (sum, all) = (0..24).flat_map(|i| (0..80).map(move |r| (i, 28.0 + f64::from(r) * 0.075))).fold((0.0, 0.0), |(sum, all), (i, r)| {
+            let a = (from as f64 * 3.0 + f64::from(i) * 0.125).to_radians();
+            let v = ink(r * a.cos(), r * a.sin());
+            (sum + v * r, all + v)
+        });
+        sum / all
+    };
+    let ring: Vec<f64> = (0..120).map(far).collect();
+    let (lo, hi) = ring.iter().fold((f64::MAX, f64::MIN), |(lo, hi), r| (lo.min(*r), hi.max(*r)));
+    assert!(hi - lo < 0.35, "the ink wanders {:.2} pixels off a circle", hi - lo);
+}

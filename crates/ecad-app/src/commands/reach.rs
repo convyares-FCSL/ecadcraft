@@ -71,8 +71,7 @@ pub const WINDOW_COMMANDS: &[(&str, &str)] = &[
 const FILE: &str = "a path on disk, which agents never name; an agent passes the same drawing as data, or gets it back as data";
 
 /// Parameters the window gives a command that agents are refused, as (command, parameter, why).
-pub const WINDOW_PARAMS: &[(&str, &str, &str)] =
-    &[("modifyunderlay", "dxf_path", FILE), ("modifyunderlay", "map_path", FILE), ("panelexport", "path", FILE), ("underlay", "path", FILE)];
+pub const WINDOW_PARAMS: &[(&str, &str, &str)] = &[("panelexport", "path", FILE), ("underlay", "path", FILE)];
 
 /// Why a file's `configure` calls change no design: what they set.
 const KEPT: &str = "builds and reads the kept copies a list or a dialog shows; changes nothing stored";
@@ -83,6 +82,7 @@ pub const CONFIGURE: &[(&str, &str)] = &[
     ("agent/mod.rs", "the agent bridge's questions and its status as the window shows them"),
     ("canvas/mod.rs", "the page's sheet colours and whether connection points show: the view"),
     ("commands/run.rs", "reads the accessory fixes and the sheet under a point; the go-to ring: the view"),
+    ("panels/update_from_3d.rs", "gives the update the drawing read on the background pool, and takes what it says it did"),
     ("publish/mod.rs", KEPT),
     ("reports/labels.rs", "builds the kept report copies the labels are counted from"),
     ("reports/windows.rs", "builds and reads the kept report copies; takes the open-reports question"),
@@ -90,7 +90,7 @@ pub const CONFIGURE: &[(&str, &str)] = &[
     ("settings/sheets_window.rs", "clears the window's undo-issue question"),
     ("shell/app.rs", KEPT),
     ("shell/dialogs.rs", "drops a cancelled merge's kept plan and clears the window's merge question"),
-    ("shell/files.rs", "the view settings of a new project and whether the window stays open: the view"),
+    ("shell/files.rs", "the view settings of a new project and whether the window stays open: the view; this machine's folder for the 3D link"),
     ("shell/intent.rs", "takes the message about a core moved off its cable, to show it at the top of the drawing"),
 ];
 
@@ -147,6 +147,7 @@ pub const fn of_app(app: App) -> Reach {
         App::Renumber => Command("renumber"),
         App::RenumberWires | App::NumberWires(_) => Command("renumberwires"),
         App::Finalise => Command("finalise"),
+        App::Background => Command("underlay"),
         // The action names the command its template types: [`of_action`] reads it.
         App::Template => Window("types the action's own command in the command field"),
         App::NewSymbol => Command("symbolnew"),
@@ -156,6 +157,7 @@ pub const fn of_app(app: App) -> Reach {
         App::UpdateStarters => Command("starterupdate"),
         App::PlcNodes => Command("plcnodes"),
         App::Structure(r) => of_shell(ShellRun::Structure(r)),
+        App::Panels(r) => of_shell(ShellRun::Panels(r)),
         App::Continuation => Command("place"),
         App::AgentPanel => Window("the person's view of agent sessions; an agent reads its own with agentsession"),
         App::Coming => Window(NOT_BUILT),
@@ -269,8 +271,9 @@ pub const fn of_shell(s: ShellRun) -> Reach {
             PanelsRun::Enclosure => Command("enclosure"),
             PanelsRun::Page => Command("newpage"),
             PanelsRun::Export => Command("panelexport"),
-            PanelsRun::Place => Command("underlay"),
-            PanelsRun::Update => Command("reloadunderlay"),
+            PanelsRun::UpdateFrom3d => Command("panelfrom3d"),
+            PanelsRun::Detach => Command("paneldetach"),
+            PanelsRun::Follow => Command("panelfollow"),
         },
         ShellRun::Library(l) => match l {
             LibraryRun::Edit => Command("symboledit"),

@@ -62,7 +62,7 @@ fn span(h: &mut H, a: DeviceId, b: DeviceId) -> f64 {
 
 fn parts(h: &mut H, page: PageId) -> Vec<PanelPart> {
     let doc = h.doc();
-    parts_on_page(&doc, page, &DrawStyles::new(&doc, &ecad_model::palette::sheet::PAPER), None)
+    parts_on_page(&doc, page, &DrawStyles::new(&doc, &ecad_model::palette::sheet::PAPER), &Default::default(), None)
 }
 
 /// The x and y extents of what is drawn for `of` (lines and polylines).

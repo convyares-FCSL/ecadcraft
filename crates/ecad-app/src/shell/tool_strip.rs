@@ -217,8 +217,20 @@ impl App {
 
     /// Start a tool (an action with a group): its command, with nothing picked yet.
     pub fn start_tool(&mut self, a: &'static Action) {
-        if let Err(e) = self.run_action(a, None, None) {
-            self.cad.session.echo(e.to_string());
+        use crate::commands::actions::Params;
+        // One that starts a tool or takes the selection itself needs no object named.
+        let own = matches!(a.params, Params::Start | Params::StartWith(_) | Params::Selected);
+        let target = if own { None } else { self.target_from_selection() };
+        // Nothing selected: a tool that acts on an object asks for it.
+        let r = if matches!(a.params, Params::StartAt) && target.is_none() && self.writable() {
+            self.shell.tools.intent.refusal = None;
+            self.cad.session.cancel();
+            self.start_command(a.command)
+        } else {
+            self.run_action(a, target.as_ref(), None)
+        };
+        if let Err(e) = r {
+            self.refuse(crate::text::label(a.label), e.to_string(), target.as_ref());
         }
     }
 

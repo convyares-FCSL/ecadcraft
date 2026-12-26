@@ -34,6 +34,11 @@ pub struct Storage {
     pub(super) unsaved_marker: Arc<Drawing>,
     /// The images its drawings hold.
     pub(crate) images: crate::images::draw::Held,
+    /// This machine's exchange folder of the link to a 3D program, where the commands of [`crate::from_3d`] find a panel's drawing. The
+    /// program that opens the project sets it; none when a project is made or opened, and those commands then say so.
+    pub exchange_folder: Option<crate::underlay::exchange_folder::Folder>,
+    /// What the window and the command that updates a panel from 3D pass each other.
+    pub from_3d: crate::from_3d::Handover,
     /// Whether opening found nothing to tell a person beyond changes put back from the journal.
     pub open_plain: bool,
     /// The step each branch was at when this session first showed it.

@@ -285,12 +285,12 @@ impl<'a> Builder<'a> {
                 self.mark(look, Kind::Tris, 0.0, &[a, b, c, a, c, d]);
             }
             EntityKind::Wipeout(w) => {
-                let outline = w.closed_boundary();
-                match areas::filled(&[outline.to_vec()], FillRule::EvenOdd) {
+                let outlines: Vec<Vec<Vec2>> = w.outlines().map(|o| o.points(tolerance)).collect();
+                match areas::filled(&outlines, FillRule::EvenOdd) {
                     Some(area) => self.mark(look, Kind::Mask, 0.0, &area),
                     None => self.list.truncated = true,
                 }
-                self.line(look, &outline);
+                outlines.iter().filter(|_| w.line).for_each(|o| self.line(look, o));
             }
             EntityKind::Picture(p) if self.pass == Pass::Pictures => self.picture(look, p),
             EntityKind::Picture(_) => {}

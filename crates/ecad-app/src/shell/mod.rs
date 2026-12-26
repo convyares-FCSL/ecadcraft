@@ -229,6 +229,8 @@ pub struct Shell {
     pub restore_view: bool,
     /// A selected tag or label held by its grip: its text, the grip and where the button went down.
     pub(crate) grip_drag: Option<(ecad_canvas::doc::Handle, usize, egui::Pos2)>,
+    /// The last press on the page, until what the page view picked there is read.
+    pub(crate) page_press: Option<clicks::PagePress>,
     /// The zoom % being typed in the bottom bar, while its box is open.
     pub(crate) zoom_edit: Option<String>,
     /// Library opened the symbol search: it closes again when another workspace is shown.
@@ -264,8 +266,6 @@ pub struct Shell {
     /// Library ▸ Parts' table.
     pub lib_parts: crate::library::parts::PartsView,
     pub lib_images: crate::library::images::ImagesView,
-    /// Panels ▸ 3D with no drawing from 3D to show: its card stands in for the page.
-    pub no_drawing: bool,
 }
 
 impl std::fmt::Debug for Shell {
@@ -301,6 +301,7 @@ impl Shell {
             page_rect: None,
             restore_view: false,
             grip_drag: None,
+            page_press: None,
             zoom_edit: None,
             search_from_library: false,
             view_of: None,
@@ -319,7 +320,6 @@ impl Shell {
             lib_images: crate::library::images::ImagesView::default(),
             revisions: crate::publish::revisions::RevisionsView::default(),
             structure: crate::devices::structure::StructureView::default(),
-            no_drawing: false,
         }
     }
 
@@ -438,11 +438,7 @@ impl App {
         let p = self.project.clone()?;
         p.read(&mut self.cad.session, |p, _| {
             let pages = p.ledger.document().pages();
-            // A drawing from 3D is Panels' page, not Draw's.
-            let doc = p.ledger.document();
-            ids.into_iter().find(|id| {
-                pages.get(id).is_some_and(|x| (matches!(x.kind, ecad_model::PageKind::PanelLayout { .. }) || doc.underlay_on(*id).is_some()) == panel)
-            })
+            ids.into_iter().find(|id| pages.get(id).is_some_and(|x| matches!(x.kind, ecad_model::PageKind::PanelLayout { .. }) == panel))
         })
         .ok()
         .flatten()
@@ -459,7 +455,7 @@ impl App {
         self.set_workspace(w);
         if matches!(w, Workspace::Draw | Workspace::Panels) && self.panel.active.is_some() {
             let want_panel = w == Workspace::Panels;
-            if (self.page_type() == crate::commands::ribbon::PageType::Panel || self.page_from_3d()) != want_panel {
+            if (self.page_type() == crate::commands::ribbon::PageType::Panel) != want_panel {
                 let last = self.shell.last_page.get(usize::from(want_panel)).copied().flatten();
                 if let Some(page) = last.or_else(|| self.first_page_of(want_panel)) {
                     self.shell.decided_for = Some(page);
@@ -473,16 +469,14 @@ impl App {
     /// in Draw. Draw never shows a panel layout page; Panels gives way to Draw when another kind of
     /// page is opened there (`page_changed`), and otherwise shows that it has no panel layout page.
     pub fn page_decides_workspace(&mut self, page_changed: bool) {
-        // A drawing from 3D is a panel's page too: it is shown in Panels ▸ 3D.
-        let from_3d = self.page_from_3d();
-        let panel = self.page_type() == crate::commands::ribbon::PageType::Panel || from_3d;
+        let panel = self.page_type() == crate::commands::ribbon::PageType::Panel;
         if let Some(slot) = self.shell.last_page.get_mut(usize::from(panel)) {
             *slot = self.panel.active.or(*slot);
         }
         match self.shell.state.workspace {
             Workspace::Draw if panel => {
                 self.shell.state.workspace = Workspace::Panels;
-                self.shell.state.set_tab(if from_3d { Tab::ThreeD } else { Tab::Layout });
+                self.shell.state.set_tab(Tab::Layout);
             }
             Workspace::Panels if !panel && page_changed && self.shell.state.workspace.shows_page(self.shell.state.tab()) => {
                 self.shell.state.workspace = Workspace::Draw;
@@ -490,7 +484,7 @@ impl App {
             _ => {}
         }
         self.shell.no_panel_page = self.shell.state.workspace == Workspace::Panels && !panel;
-        self.three_d_sync(page_changed);
+        self.three_d_sync();
     }
 
     /// What the workspace shown needs open: Reports for the tables; Print Book's choices in Publish.
@@ -622,7 +616,10 @@ impl App {
     /// The main view (and the companion half): the page, or a hosted body.
     fn main_view(&mut self, ui: &mut egui::Ui, slots: &Slots) {
         let w = self.shell.state.workspace;
-        let page_rect = if w.shows_page(self.shell.state.tab()) && !self.shell.no_panel_page && !self.shell.no_drawing {
+        let page_rect = if w.shows_page(self.shell.state.tab())
+            && !(w == Workspace::Panels && self.shell.state.tab() == Tab::ThreeD)
+            && !self.shell.no_panel_page
+        {
             Some(slots.main)
         } else if self.table_shown().is_some() {
             slots.companion
@@ -679,7 +676,7 @@ impl App {
             Workspace::Wiring if tab == Tab::Potentials && self.project_open() => self.potentials_view(ui, slots.main),
             Workspace::Panels if tab == Tab::PanelsManager && self.project_open() => self.panels_view(ui, slots.main),
             Workspace::Devices if tab == Tab::Structure && self.project_open() => self.structure_view(ui, slots.main),
-            Workspace::Panels if tab == Tab::ThreeD && self.shell.no_drawing && self.project_open() => self.three_d_card(ui, slots.main),
+            Workspace::Panels if tab == Tab::ThreeD && self.project_open() => self.three_d_card(ui, slots.main),
             w if !w.shows_page(tab) => crate::shell::empty::not_built(ui, slots.main, w, tab),
             Workspace::Panels if self.shell.no_panel_page => crate::shell::empty::no_panel_page(ui, slots.main),
             _ => {}

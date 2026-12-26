@@ -1,20 +1,35 @@
 # Panel layout in 3D
 
-An enclosure's panel can be laid out in a 3D program: ECAD writes the enclosure and its devices to a **panel
-exchange file**, the 3D program builds the panel from it, and its 2D drawing comes back to an ECAD page. ECAD
-itself draws nothing in 3D.
+An enclosure's panel can be laid out in a 3D program. ECAD writes the enclosure and its devices to a **panel exchange file**. In 3D you have
+the finished cabinet, with the makers' models in it, and say of each part which device it is. What stands there then comes back onto the
+panel's layout page. ECAD itself draws nothing in 3D.
 
 Words used here are in the [glossary](../reference/glossary.md). The file's contents are in the
 [panel exchange file](../reference/panel-exchange.md) reference.
 
 ## Export for 3D
 
-A panel is drawn one of two ways: in ECAD on its layout page, or sent to a 3D program and its 2D drawing placed
-on a page of its own. On either you add the tags, dimensions and notes. **Panels ▸ 3D** is where the second
-way lives. For an enclosure with no drawing yet it shows a card with the two steps and their two files: the
-file to write (`<project folder>/+CP1.panel.json` until changed) and the DXF to read (`+CP1.dxf`). The steps
-are in the ribbon: **Export for 3D** writes the first file, and its message shows on the card. The command does
-the same:
+**Panels ▸ 3D** is where a panel goes to 3D and comes back. Its card shows the three steps, the state of the link and the **folder for the
+3D link**. There is nothing to fill in: **Export for 3D**, in the ribbon, writes the panel to that folder, and
+[**Update from 3D**](#update-from-3d) reads what the 3D program sent from it.
+
+### The folder for the 3D link
+
+There is one, for all your projects: `ECADCraft\3D link` in your home folder (`C:\Users\<you>\ECADCraft\3D link` on Windows).
+ECAD makes it when you first open **Panels ▸ 3D** and never deletes it.
+
+- **Approve it once in SolidCraft**, when you install the plugin. **Copy** on the card puts its path on the clipboard. A new
+  project needs no new approval. To approve another folder, [install the plugin afresh](#install-the-plugin).
+- Each project has a subfolder of its own, named for its title and part of its id (`Pump station 0a1b2c3d4e5f`). Two projects of the same
+  title never share one, and a renamed project keeps the one it has, under the old title. A copy of a project made with **Save As** is
+  the same project here and shares the subfolder: export again from the one you are working on.
+- You may delete a project's subfolder; the next export makes it again. A panel is in SolidCraft's list as long as its file is there.
+- **"Permission denied" on everything in SolidCraft** means that the approved folder itself has gone. Open **Panels ▸ 3D** or click
+  **Export for 3D**: ECAD makes the folder again in the same place, and the approval holds as before.
+
+### By command
+
+A command names the file to write:
 
 `panelexport {"location":"+CP1","path":"C:/Panels/Line 3 +CP1.panel.json"}` writes enclosure `+CP1` to the file
 and records nothing:
@@ -25,164 +40,255 @@ A device whose size has no depth (typed from a front view) is named: the 3D prog
 size out, as for a device with none.
 
 The file holds the enclosure, its plate and door, its rails, trunking and cut-outs, and every device of `+CP1`
-except those mounted elsewhere, each with its id, tag, part, datasheet values and footprint. A device not in
-panel yet, or with no size, is exported all the same; the message counts them. Exporting again with nothing
-changed writes the same bytes, with the same **fingerprint** (the reply's `fingerprint`).
+and the locations under it (`+CP1+DOOR`) except those mounted elsewhere, each with its id, its own location, tag, part,
+datasheet values and footprint. A device not in
+panel yet, or with no size, is exported all the same; the message counts them. Exporting again with nothing changed writes the same bytes, with the same **fingerprint** (the reply's `fingerprint`).
 
 A relative `path` is read from the project's folder. Without `path`, the reply holds the file's content (`exchange`): the form an agent uses, since agents name no
 files.
 
-Ctrl+K finds these as `export 3d`, `place drawing from 3d` and `reload drawing`: each opens the command line
-with the command and its fields to fill in (the page shown is filled in for Reload).
+Ctrl+K finds it as `export 3d`, which opens the command line with the command and its fields to fill in.
 
-Refusals: `+CP1 has no enclosure; add its panel layout page first.`, `+CP9 is not in the project's location
+Refusals of the command: `+CP1 has no enclosure; add its panel layout page first.`, `+CP9 is not in the project's location
 list.`, `Cannot write C:/…: <reason>.`
 
 ## In SolidCraft
 
-ECAD ships a SolidCraft plugin, **ECAD Panel**, that builds the panel from the file and draws it back. Building
-and installing it is in its [README](../../plugins/solidcraft/README.md). At install, approve the folder you export
-to (the plugin reads and writes only there), and first raise SolidCraft's **Max plugin host calls** to 4000
-(**Preferences › Plugins**): a run makes about three SolidCraft commands per device.
+ECAD ships a SolidCraft plugin, **ECAD**. It brings the tags and data of your devices into the design of the cabinet, keeps which part is which
+device, and sends the panel back as it stands. It draws nothing by itself. Its buttons are the group **ECAD** of SolidCraft's tab **Assemble**, beside Move and
+Joint:
 
-1. In a new SolidCraft design, run **ECAD Panel › import** from the Plugins menu and give the file's name in that
-   folder (`+CP1.panel.json`). It builds the enclosure, the mounting plate, the door, the rails and trunking, and
-   one box per device at its footprint, named by tag (`-K01`), with the device's part number and its ECAD id
-   (the property `ecad.device`):
-
-   `Built panel +CP1 with 3 devices: 2 in place, 1 not in panel yet (set beside the enclosure), 2 drawn as 50 mm placeholders (no datasheet size). 1 cut-out is not built in 3D.`
-
-   A device with no size is a 50 mm cube marked `ecad.placeholder`; a device not in panel yet stands in a row
-   on the enclosure's floor line, 20 mm right of it. Cut-outs are not built in 3D. A design that already holds an
-   imported panel is refused: import into a new design. A file whose ids, rails or sizes are not as ECAD writes
-   them is refused in words.
-2. Lay the panel out in 3D: move, replace or reshape the boxes as needed.
-3. Run **ECAD Panel › drawing**. It makes the drawing `Panel +CP1` (replacing an earlier one of that name) with
-   the plate's front view and the door seen from outside, at the largest standard scale that fits an A3 sheet
-   (`paper` picks another size), and writes `+CP1.dxf` and `+CP1.map.json` into the folder (`name` sets another
-   file name). The scale fits each whole view, so a box moved past the plate's edge makes the drawing smaller,
-   not cut off. The outlines follow the boxes where they are now, and the map names the export it was built from,
-   so ECAD can tell when the panel has changed since. The map also says what each device was exported as and how it
-   stands in 3D, so ECAD can name one that was moved, resized or given another part. Each drawn
-   device's tag is text in the DXF, centred in its outline on the layer `ECAD-TAGS`, 1.8 to 3.5 mm high on the sheet, for other DXF viewers; ECAD hides that layer
-   and draws the tags from the map. Under each view is its title, `Mounting plate` or `Door`, 3.5 mm high on the
-   layer `ECAD-TITLES`, which ECAD shows, so the placed drawing says which view is which. SolidCraft draws its
-   sheet border round the views (the plugin leaves its title block out); the map's drawing area is the views and
-   their titles inside that border, so ECAD, which crops to it, places the
-   views without the border. It says what it drew:
-
-   `Drew Panel +CP1 at 1:5 with 12 devices.`
-
-   A placed device it could not draw (one with no body left in 3D) is named: `…; 1 placed device is not on the
-   sheet: -K07.`
-
-**Limits.** One run of the plugin may make 4000 SolidCraft commands, so import handles a panel of up to about
-1,300 devices and refuses a larger one before building anything. A plugin's reply is at most 1 MiB: SolidCraft
-refuses a sheet whose DXF alone is larger, and the drawing refuses, before writing any file, a reply that would
-be (with `include_dxf`, run it again without and read the files). A missing folder approval is refused with the
-folder it needs.
-
-Then place `+CP1.dxf` in ECAD, as below. An agent does the same with no files: it passes `panelexport`'s
-`exchange` to the plugin's import, asks the drawing for `{"files": false, "include_dxf": true}`, and gives the
-reply's `dxf` and `map` to `underlay`.
-
-## Place the drawing from 3D
-
-The 3D program (the plugin, above) writes its 2D drawing of the panel as a DXF and, beside it, a **drawing map**
-(`<same name>.map.json`) that says where each device lies on the sheet.
-
-On the same card, type the DXF's path under step 2 and click **Place drawing** in the ribbon; or run
-`underlay {"location":"+CP1","path":"C:/Panels/Line 3 +CP1.dxf"}`. It reads both, keeps a copy of the DXF in the
-project, and adds a drawn page after `+CP1`'s panel layout page with the drawing on it, fitted inside the page's
-frame and above its title block. The new page opens in Panels ▸ 3D (a drawing from 3D is never shown in Draw),
-with this message under its **Drawing from 3D** section:
-
-`Placed Panel +CP1 (3D) on page 7 (1:1.41, 12 devices).`
-
-- Before the 3D program has written the DXF, **Place drawing** places nothing and says
-  `No drawing at <path> yet.` with the steps that make it.
-- `map_path` names the map when it is not beside the DXF; without a map the drawing is lines only.
-- A file under the project's folder is kept by its path relative to that folder, so the project folder can be
-  moved or shared with its 3D files beside it; a file elsewhere is kept by its full path.
-- `page` puts it on an empty drawn page instead of a new one; a page takes one drawing.
-- `scale` (paper mm per sheet mm) sets the scale instead of fitting; `crop: false` draws the whole sheet rather
-  than the map's drawing area. A map without a drawing area cannot be cropped: the whole sheet, the 3D
-  program's own frame and title block included, is drawn inside the page's frame.
-
-The drawing sits on its own locked layer, under anything drawn on the page, and prints with it. It cannot be
-moved or edited by picking it; `modifyunderlay {"page":…,"at":[x,y],"scale":0.5,"crop":false}` changes where it
-sits, its scale or crop, and `dxf_path` / `map_path` the files it reads. `deleteunderlay {"page":…}` takes it
-off the page; the page stays. Deleting the page (Book's **Delete**, or `deletepage`) takes its drawing with it, in one step.
-
-With a map, each device's tag, as the map gives it, is drawn horizontally in the middle of its outline, in every
-view the map has (the door's too), so the DXF need not
-carry the tags; tag text the 3D program writes on the DXF layer `ECAD-TAGS` is left out, so each tag shows once.
-The drawing knows its devices: right-click inside a device's outline and the wheel is that device's,
-as for its symbol, with **Go to** its other views.
-
-## Keep it up to date
-
-On the drawing's page, with nothing selected, the right panel's **Drawing from 3D** section shows its status,
-its DXF and map files, the export it was built from, its devices, its scale and **Crop**, what the DXF held that
-is not drawn, and what changed since the map was built. The status is a pill: a tick when current, a dot
-otherwise. When the map gives its views' scale, the section's head and its **Drawing scale** row show the scale the
-drawing shows the panel at on paper (`1:5`; the view's scale times the placement scale), and `underlayinfo` gives
-it as `drawing_scale`; **Scale** is the scale the sheet is placed at. Changing a file, the scale or the crop there is one step; the ribbon's **Update drawing** reads the files again, and its
-message shows under the section. The ribbon's **Text** and **Line** add notes on the drawing; **Tags** and
-**Dimension** are shown greyed: the tags come from the map and have no switch yet, and a dimension cannot
-measure a drawing from 3D yet. `underlayinfo {"page":…}` says the same and records nothing:
-
-| Status | Shown as | Means |
-| --- | --- | --- |
-| `current` | `Current` | The files and the panel are as when it was read. |
-| `changed` | `Changed in <program>` | The DXF or map on disk differs from the kept copy: reload it. |
-| `missing` | `File missing; showing the kept copy` | The DXF is gone; the kept copy is drawn. |
-| `map missing` | `Map file missing; showing the kept map` | The map file is gone; the kept map is used, and **Reload** keeps it. |
-| `out of date` | `Out of date: 2 devices changed` | The panel changed since the 3D program read it; `changes` lists what, by tag (`-K07: tag (was -K01)`, `-K03: removed`, `-Q02 was 18 × 90 mm, now 36 × 90 mm`). Export again. |
-| `differs` | `2 devices changed in 3D` | The panel is as exported, but devices were moved, resized or given another part in 3D; `changes` lists them. |
-| `out of date` | `Out of date: its enclosure is gone` | The map's enclosure was deleted. |
-| `cannot be checked` | `Cannot be checked: the enclosure is too large to export` | The enclosure is over the export's limits, so the map cannot be compared with it. |
-| `unknown devices` | `1 device not in the project` | The map names devices the project lacks. |
-| `no device map` | `Lines only` | Placed without a map. |
-
-**Changes** counts and lists, a line each, what differs between the 3D and the panel now, by tag:
-
-| Difference | In words |
+| Button | What it does |
 | --- | --- |
-| Moved | `-K01 moved from rail 1 to rail 2`; on the same rail or face, `-K01 moved on rail 1 from x 100, y 600 mm to x 140, y 600 mm` |
-| Resized | `-Q02 was 18 × 90 mm, now 36 × 90 mm`; the depth is given only when that is what changed |
-| Another part | `-G01: another part, PSU-5A → PSU-10A`, with the Manufacturer when that is another one too |
-| Added, removed, another tag | `-K07: added`, `-K03: removed`, `-K07: tag (was -K01)` |
+| **Panels** | Asks which of its two panels to show: **Devices**, with the list, and **Messages**, with what the last button said. Tick, then press Run |
+| **Import**, **Refresh** | [Bring the devices in](#import-the-panel); read the design again |
+| **Send to ECADCraft** | [Sends the panel back](#send-to-ecadcraft) |
+| **Assign**, **Unassign**, **Assign by name**, **Make box** | [Say which part is what](#say-which-part-is-what) |
+| **Detail** | Sends the part of the row clicked in detail, or as an outline |
 
-- A line on its own is a change made in ECAD since the export. One that says **in 3D** (`-K01 moved in 3D from rail 1 to
-  rail 2`, `-Q02 was 18 × 90 mm, now 36 × 90 mm in 3D`) was made in the 3D program. Which side is right is yours to say:
-  ECAD changes nothing by itself. When both sides have the same value now, nothing is said.
-- Lengths within **0.5 mm** of each other are the same, so rounding is not a difference.
-- A value that one side does not have (no size, no Manufacturer Part No, not in panel yet) is not compared.
-- Rails are named by their numbers now; one deleted since is `a rail that is gone`.
+### Install the plugin
 
-`reloadunderlay {"page":…}` reads the files again (a map whose file is gone is kept): unchanged files record nothing
-(`The drawing has not changed.`); otherwise the new drawing replaces the old in one step, which `u` undoes.
+Building it is in its [README](../../plugins/solidcraft/README.md). In SolidCraft's **Preferences ▸ Plugins**, install the `.zip` and approve
+[the folder for the 3D link](#the-folder-for-the-3d-link) for reading and writing (the plugin reads and writes only there) and its **File**
+commands. No SolidCraft setting has to be changed.
 
-Refusals: `The drawing has more than 200,000 shapes.`, `The drawing map is for another enclosure (+CP2).`,
-`That page already has a drawing from 3D.`, `A drawing from 3D goes on a drawn page of its own, not a generated
-or panel layout page.`, and a DXF or map that cannot be read, in words.
+**For a new version, or another folder: Remove the ECAD plugin first, then Install, then restart SolidCraft.** Installed over the old one, SolidCraft
+keeps the folder approved before. Your designs keep what is assigned in them.
+
+### Import the panel
+
+Open the design of the cabinet, with its parts in place, and the tab **Assemble**. Press **Panels**, tick **Devices** and press Run. Then press **Import**. The devices come into the design as
+data: tag, description, part number, size, location and place. Nothing is drawn, moved or renamed, and it is one step to undo.
+
+`Imported panel +CP1 of project Pump station with 12 devices. Nothing was drawn. For each part: select it in 3D, click what it is in the list, press Assign.`
+
+- **One panel waiting** is imported at once. Of several, the list shows project, panel and number of devices, newest first: click one, then press Import.
+  Once a panel is imported the list holds its devices, and Import takes that panel again.
+- **`No panel is waiting in C:/…`** names the folder that was looked in. It must be the one ECAD's card shows. If it is, press **Export for 3D** in
+  ECAD. If it is not, [install the plugin afresh](#install-the-plugin) and approve that one.
+- **Import a panel from ECAD**, in the Plugins menu, does the same with a field for the file (`Pump station 0a1b2c3d4e5f/+CP1.panel.json`). Left empty,
+  it takes the panel exported last.
+- One design holds one cabinet: the export of another panel is refused. So is a design built by an earlier version of the plugin, which drew boxes of its
+  own: open the cabinet as it was before that, or copy its parts into a new design, and import there.
+
+### Import again
+
+When ECAD has changed, press **Export for 3D** there and **Import** here. The data is brought up to date and every part keeps its device. Nothing in 3D is
+moved, made or renamed. The message names what is new, what is gone and what has another tag:
+
+`Panel +CP1 is brought up to date, with 13 devices. Nothing in 3D was changed. New in ECADCraft: -K6. No longer in ECADCraft: -F4. Another tag: -K2 is -K12.`
+
+A part whose device is gone from ECAD is in the group **Not in the export**: unassign it, assign it to another device or delete it.
+
+### Say which part is what
+
+Under the list is a line with the count, `3 of 15 assigned`, or what to do next. The list has a group **Cabinet**, for the mounting plate, the door and the enclosure, and one for each letter
+code: **-F**, **-K**, **-Q**. Click a group to open or close it; it stays so until you click it again. Each group says how many are assigned, `1 of 3`.
+
+| Circle | On a device | On a group |
+| --- | --- | --- |
+| ○ | Not assigned | None assigned |
+| ◐ | Needs a look: click the row to read why | Some assigned, or one needs a look |
+| ● | Assigned | All assigned |
+
+The square beside the circle says how **Send to ECADCraft** draws the part: ■ in detail, □ as an outline. A row without one is not drawn.
+
+SolidCraft's notice, top right, says in full what a button or a click did. The panel **Messages** keeps the last one. Drag a panel to the
+size you like: SolidCraft keeps it.
+
+1. Select the part in 3D or in the Browser.
+2. Click its row.
+3. Press **Assign**.
+
+Then the next one: the list is up to date after each.
+
+- **Any part will do**: a maker's model, one from your own library or one drawn by hand, however it is turned. Its shape, its name and its part number
+  stay as they are.
+- **The mounting plate comes first in importance.** Every place is measured from it, so **Send to ECADCraft** needs it. A cabinet may have no door;
+  without the enclosure, nothing on its sides is found.
+- **Assign by name** assigns at once all that is still open and whose name a component has: `-F1`, or `-F1:1` as the Browser shows a placement, and
+  `Mounting plate`, `Door` and `Enclosure`. Where two components fit, or none, it leaves the device alone and names it. It is one step to undo, and
+  never happens by itself.
+- **Another part for a device:** click its row, select the other part, press Assign. The old one is no device any more; delete it if you do not need it. While it stands in the cabinet, a
+  send names it as not placed.
+- **Unassign:** click the row, press **Unassign**. The part stays as it is.
+
+**Rails and trunking** get no tag. Put them in a component named `Rails and trunking` (`Door rails and trunking` for those on the door), each a body
+or a part of its own.
+
+**Make box** is for a device with no part: click its row and press it. It makes a box of the size ECAD has, at the device's place there, and assigns it. With no place
+in ECAD at the last import, or no mounting plate assigned, the box stands beside the cabinet. For a device with no size it says so and makes none: give it a size in ECAD,
+export and import again.
+
+**Go to a part:** click its row. The part is selected and seen from the front. For a part inside the cabinet, the door, what is on it and the enclosure are
+hidden, and the line under the list says `Door hidden`; click **Door** in the list to show them again. That is a step to undo, as SolidCraft gives a plugin no
+other way to look inside. While a part that is no device is selected, a click keeps it selected for **Assign**; a double-click goes.
+
+**Press Refresh after an undo, in a design you have just opened, and after you add, copy or delete a part.** SolidCraft does not give the
+plugin enough time to follow those by itself.
+
+| It says | What to do |
+| --- | --- |
+| `On 2 parts` | A copy pasted as a new component (**Paste New**) keeps the tag. Click the row, select the right part and press Assign: the other loses it |
+| `Placed 2 times` | One component is in the design twice: delete one, or make it independent |
+| `Not in the export` | A part in this group carries a device that is not in this panel's export. Assign it to a device, or unassign it |
+| `nothing is selected in 3D`, `2 parts are selected` | Select one part, then press Assign |
+| `-K1 was assigned just now` | You pressed Assign for the next part without clicking its row |
+| `the body selected is in no component` | SolidCraft keeps a tag on a component: make one of the body first |
+
+A face or a body you click stands for its component. In a part that is a device already it stands for the whole device, and in a linked
+design for that design. Where it is one piece of a larger assembly, the message says which: to assign all of it, select the assembly in the Browser.
+
+### Which face a device is on
+
+A device is on the plate or the door when it is in front of that face and touches it, or is within 20 mm of it (it may
+stand on a rail, or go through the door). One on a raised rail, up to 60 mm off the plate and well clear of the door, is
+on the plate. One that reaches both is on the face ECAD has it on. One that stands clear of both, and of the walls, is not guessed: move it and
+send again. The full rule is in the plugin's [README](../../plugins/solidcraft/README.md#which-face-a-device-is-on).
+
+### Send to ECADCraft
+
+**Send to ECADCraft** writes how the panel stands in 3D: where each device is, the rails, trunking, plate, door and cut-outs as what they
+are, and one view of each different part. In ECADCraft, [**Update from 3D**](#update-from-3d) takes it. The file is `+CP1.panel-drawing.json`, beside the panel's other files
+([what is in it](../reference/panel-drawing.md)); a very large one goes on in `+CP1.panel-drawing.2.json` and so on. It needs the plugin's **File**
+commands.
+
+- **Your design is as it was**, with your drawings: the views are made in a drawing that is undone at once. The first run, and one after a part
+  changed shape, keeps the new views in the design and is one undo step. It may take a minute; it shows its progress and can be cancelled.
+- **A part is drawn again only when its shape has changed.** Moving it, or turning it by a quarter, is no change of shape.
+- **`Nothing was sent yet: it cannot be told whether … changed shape`** comes for a part with some thousands of faces, which SolidCraft does not
+  let the plugin read. A form asks: draw it again, or send the last drawing. It asks each time you send.
+- **On the door** you get what you see with the door shut: what stands in front of it. You may leave the door open on its hinges. Behind it,
+  a wider body does not show, and a device with nothing in front is named as left out.
+- **On a side, the top or the bottom** of the enclosure a device is sent too, when it touches the wall. One that stands beside the cabinet
+  is named as not placed, and so is a device with no part.
+- **A device's size is its part's.** Where ECAD has another, or none, **Update from 3D** asks. A part that lies on its side is the device turned, when
+  that is nearer its size in ECAD.
+- **A cut-out of ECAD** is found by its shape among the holes in the plate and the door. When two holes could be it, or none, the message says so and it
+  is not sent.
+- **Rails and trunking** are what is in `Rails and trunking`. When there are none, the message says so and how to say what they are. The first update asks once for each
+  of ECAD's at the same place whether 3D's takes its place, with yes chosen. A copy is a new one. Do not rename a loose body there: it would count as another run.
+- **Back to its project.** The drawing goes to the project the panel came from, whatever else is waiting. A panel an agent imported as text has no such
+  place, so a send is refused: import it from the folder.
+
+**Detailed or outline.** Each device is drawn with every line seen from the front, and the plate, the door, rails and trunking as plain outlines.
+To change that, click a row in **Devices** and press **Detail**: ■ becomes □, or □ becomes ■. It is kept with
+the device in the design and is one undo step.
+
+A part with too many lines to pass to the plugin at once is sent as its outline, has □ whatever you chose, and the message names it. To have its lines, choose **Send to
+ECADCraft with options** in the Plugins menu and give the exchange folder there.
+
+### Limits and refusals
+
+**Limits.** A design of more than about 3,900 components is refused.
+
+**Approvals.** Import needs only the folder, though without the **File** commands a missing file is refused without the folder's path. **Send to
+ECADCraft** also needs the **File** commands, as SolidCraft writes the views itself.
+To approve them later, [install the plugin afresh](#install-the-plugin). In SolidCraft's window, **Run** stays off while something the plugin asks for is
+not approved.
+
+**When a file cannot be written**, for example because another program has it open, the run fails. ECAD takes a drawing only when all of it is there,
+so what ECAD shows stays as it was. Send again.
+
+**No mounting plate, or a door that stands open.** Places are measured from the plate: with none assigned nothing is sent, and the message says to assign it.
+What is on a door is measured from the door, which must lie flat in the front or stand open on its hinges.
+
+## Update from 3D
+
+Press **Update from 3D**. What **Send to ECADCraft** wrote becomes the panel layout itself: places, sizes, rails, trunking and cut-outs, each
+device drawn as it looks in 3D. You name no file: it takes the last one sent for that enclosure. It happens only when you press, never by
+itself, and it is one undo step.
+
+The button is on the card and in the ribbon of **Panels ▸ 3D**, in Properties of the layout page once a drawing waits
+(**3D design**), and on the [Checks](checks.md#panel-not-as-in-3d) rows it puts right. Ctrl+K finds it as `update from 3d`.
+
+- **Nothing to decide:** the panel is updated, its layout page is shown, and one line says what changed, what stayed as ECAD has it and how
+  many things in 3D were not placed: `+CP1 updated from 3D: 12 devices moved, 2 rails added, 1 in 3D not placed`.
+- **Something to decide:** one dialog lists it, each line with both values and an answer already chosen. Change the ones you disagree with and press
+  **Update**. **Cancel** changes nothing.
+
+| The dialog asks about | What the answer does |
+| --- | --- |
+| **Values to accept**: a size, a part, a length | **As in 3D** changes the device itself, and so the parts list (BOM). **As in ECAD** keeps yours |
+| **Moved on both sides** | You moved it here and in 3D: choose the place that is right |
+| **No longer on the panel in 3D** | **Take off** removes it from the page. A device stays in the project and on the BOM. **Keep** leaves it where it is |
+
+Below the questions, folded, is what is taken without asking, what else is drawn otherwise than before (new pictures, which come in whatever you
+answer), what you changed only here and so stays, and what is left out, with the reason.
+What was left out stays listed on the card and in Properties until the next update.
+
+If the project changes, or 3D sends again, while the dialog is open, it says so and makes the list again. Your answers stay where the question is
+still the same.
+
+### What the card says
+
+| It says | It means |
+| --- | --- |
+| `Nothing sent from 3D yet` | In SolidCraft, run **Send to ECADCraft** |
+| `A drawing from 3D is waiting, sent at 14:05` | Press **Update from 3D**. One sent more than a day ago says how many days |
+| `Up to date with 3D` | The last drawing sent was taken |
+| `Detached from 3D` | Updates do not reach this panel |
+| `The drawing from 3D cannot be used` | The file is not whole, or not of this project. The reason is below it. Send again |
+
+### Detach
+
+**Detach from 3D**, in the ribbon of **Panels ▸ 3D** or in Properties, leaves the panel as it is: an ordinary layout that you change here. Updates no longer
+reach it, and Checks no longer compares it with 3D. **Follow 3D again** takes updates again; the next one shows every difference.
+
+### Device detail
+
+A device that came from 3D is drawn with its lines. In Properties of the layout page, under **Page**, **Device detail** is **Automatic** (lines
+down to a scale of 1:5, outlines alone when the page is smaller), **On** or **Off**. It is kept for each page
+(`pageprops {"page":"<id>","device_detail":"off"}`).
+
+### By command
+
+An agent, or you on the command line, does the same:
+
+| Command | Does |
+| --- | --- |
+| `panelfrom3dinfo {"location":"+CP1"}` | Says what an update would do and what it would ask (`+CP1: 0 changes, 14 new pictures, 0 questions`). Changes nothing |
+| `panelfrom3d {"location":"+CP1"}` | Updates the panel, in one undo step. When something needs an answer it changes nothing and returns the questions |
+| `paneldetach {"location":"+CP1"}` | The panel stays as it is, and updates are refused |
+| `panelfollow {"location":"+CP1"}` | Updates are taken again. The next one shows every difference |
+
+It asks about a changed size or part, which changes the BOM; about a place changed on both sides; and about a device gone from 3D. Answer with
+the `drawing` and each `question` as they came: `ecad` keeps ECAD's value and `in3d` takes 3D's:
+
+`panelfrom3d {"location":"+CP1","drawing":"<as returned>","answers":[{"question":{"of":{"device":"<id>"},"what":"size"},"answer":"in3d"}]}`
+
+- **`No drawing of +CP1 came from 3D yet`**: run **Send to ECADCraft** in SolidCraft first.
+- **`part 2 of it is missing`** or **`they are of two sendings`**: SolidCraft was still writing, or stopped. Send again.
+- **`sent again from 3D since these questions were asked`**: the answers were for the drawing before. Look at the new one.
+
+[Checks](checks.md#panel-not-as-in-3d) then says where the panel is not as in 3D, and what was left out.
+
+An agent with no files passes `panelexport`'s `exchange` to the plugin's `import-text`. To send the panel back, it has to be imported
+from a file in the folder.
+
+A DXF from any program can also lie on a page as a plain [background](background-drawing.md). It says nothing of the panel.
 
 ## Limits
 
-- The section reads the files' status when the project changes or the page is shown again: a DXF written while
-  the page is open shows as changed after the next edit, or on **Update drawing**.
-- Hovering an outline shows nothing yet, and a click inside one does not select the device; the wheel does.
-  There is no **Go to ▸ Drawing from 3D** from a symbol, no **Export again** in the section, and no link from
-  its devices to the Devices panel yet.
-- When the panel changed since the export but no device is named, **Changes** says `something else changed (rails,
-  trunking, the enclosure or a detail of a device)`: a turned device, or one moved by less than 0.5 mm, is such a detail.
-- A device moved, resized or given another part is named only when the 3D program's map says what each device was built
-  from, as ECAD Panel's does. ECAD Panel keeps a device on the face it was imported on, and knows its
-  Manufacturer Part No in 3D but not its Manufacturer.
-- Cropping keeps only the shapes wholly inside the drawing area: a line that crosses its edge is left out, and
-  an arc is judged by its whole circle.
-- A DXF over 16 MB, 200,000 shapes or 4,000,000 points, or one whose blocks explode to more than 2,000,000
-  entities, and a map over 4 MiB, are refused. Hatches, images and 3D shapes in the
-  DXF are not drawn; `underlayinfo` counts them (`skipped`).
 - An enclosure with more than 10,000 devices, runs or cut-outs is refused, with no partial file.
+- A panel is laid out in one 3D design, and one design holds one cabinet.

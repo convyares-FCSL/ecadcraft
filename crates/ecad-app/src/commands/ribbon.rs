@@ -306,10 +306,12 @@ pub enum PanelsRun {
     Layout,
     /// Write the enclosure meant for a 3D program.
     Export,
-    /// Place the drawing a 3D program made.
-    Place,
-    /// Read the drawing shown again from its files.
-    Update,
+    /// Take the panel as its 3D design has it.
+    UpdateFrom3d,
+    /// Stop following the 3D design.
+    Detach,
+    /// Follow the 3D design again.
+    Follow,
 }
 
 /// What a Cables ribbon button does.
@@ -1052,10 +1054,6 @@ const PLC: &[Group] = &[
 
 /// Why a location is not added here.
 const WHY_LOCATION: &str = "A location is made when a device is given one; adding one here comes with Devices \u{25b8} Structure.";
-/// Why a drawing from 3D takes no dimension yet.
-const WHY_DIMENSION_3D: &str = "A dimension measures an enclosure's face, a run or a placed device; measuring a drawing from 3D comes later.";
-/// Why the tags of a drawing from 3D have no switch.
-const WHY_TAGS_3D: &str = "The tags come from the drawing's map and follow the project; hiding them comes later.";
 
 /// Panels ▸ Panels: the picked location's enclosure and its pages. Rails, trunking and devices are drawn on
 /// the layout page.
@@ -1080,39 +1078,25 @@ const PANELS_MANAGER: &[Group] = &[
     EDITORS,
 ];
 
-/// Panels ▸ 3D: the files that carry a panel to a 3D program and back, then the tools that annotate the
-/// drawing that came back.
+/// Panels ▸ 3D: a panel's way to its 3D design and back onto its layout page.
 const THREE_D: &[Group] = &[
     g(
         "SolidCraft",
-        4,
+        3,
         &[
             b("Export for 3D", Icon::Share, None, Run::Shell(ShellRun::Panels(PanelsRun::Export))),
-            b("Place drawing", Icon::Cube, None, Run::Shell(ShellRun::Panels(PanelsRun::Place))),
-            b("Update drawing", Icon::History, None, Run::Shell(ShellRun::Panels(PanelsRun::Update))),
+            b("Update from 3D", Icon::History, None, Run::Shell(ShellRun::Panels(PanelsRun::UpdateFrom3d))),
             off("Send", Icon::Share, WHY_SOLIDCRAFT),
             off("Open 3D", Icon::Cube, WHY_SOLIDCRAFT),
         ],
         &[],
     ),
     g(
-        "Annotate",
-        3,
-        &[
-            off("Tags", Icon::Text, WHY_TAGS_3D),
-            off("Dimension", Icon::Polyline, WHY_DIMENSION_3D),
-            b("Text", Icon::Text, Some("tool.text"), Run::Group(ToolGroup::Text)),
-            b("Line", Icon::Pencil, None, Run::Group(ToolGroup::Draw)),
-            b("Image", Icon::Image, None, Run::Action("draw.image")),
-        ],
-        &[ToolGroup::Text, ToolGroup::Draw],
-    ),
-    g(
-        "Modify",
+        "3D link",
         2,
         &[
-            b("Move", Icon::Move, Some("edit.move"), Run::Action("edit.move")),
-            b("Edit", Icon::Edit, Some("edit.properties"), Run::Shell(ShellRun::Properties)),
+            b("Detach from 3D", Icon::Disconnect, None, Run::Shell(ShellRun::Panels(PanelsRun::Detach))),
+            b("Follow 3D again", Icon::Connect, None, Run::Shell(ShellRun::Panels(PanelsRun::Follow))),
         ],
         &[],
     ),
@@ -1125,7 +1109,6 @@ const THREE_D: &[Group] = &[
         ],
         &[],
     ),
-    g("Shapes", 0, &[off("Part shapes", Icon::Cube, WHY_SOLIDCRAFT), off("Boxes from sizes", Icon::Rectangle, WHY_SOLIDCRAFT)], &[]),
 ];
 
 /// Devices \u{25b8} Structure: the two lists' own commands, on the list last clicked in.

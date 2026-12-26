@@ -147,7 +147,7 @@ pub struct Deleted {
     pub message: String,
 }
 
-/// `deletepage {page | pages}`: the pages `pages` removed (one transaction), each with its drawing from 3D and what
+/// `deletepage {page | pages}`: the pages `pages` removed (one transaction), each with its background drawing and what
 /// is drawn on it, with `active` the page shown. `content` gives the ops erasing everything drawn on the pages (and
 /// what that erase takes along, such as a device whose last symbol was there), with notes to say; they come first.
 ///

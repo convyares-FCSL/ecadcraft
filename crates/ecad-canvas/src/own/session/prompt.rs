@@ -54,6 +54,10 @@ pub struct Prompt {
     pub accept: Accept,
     /// Where the rubber band starts: a typed distance, ortho and polar go from here.
     pub base: Option<Vec2>,
+    /// What is typed is measured from the base in a unit of its own, this long on the page (a millimetre of what a scaled
+    /// view shows). Then a typed point is always how far to go from the base, with `@` or without.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub unit: Option<f64>,
     /// The command can work with a [`Deferred`] snap here; elsewhere one arrives as the point it was picked at.
     pub deferred: bool,
     /// The base is a rectangle's first corner, so ortho leaves the opposite one alone.
@@ -85,6 +89,11 @@ impl Prompt {
     pub fn base_opt(mut self, p: Option<Vec2>) -> Self {
         self.base = p;
         self
+    }
+    /// Typed values count from `p`, in units this long on the page (`unit`).
+    pub fn measured(mut self, p: Vec2, unit: f64) -> Self {
+        self.unit = Some(unit).filter(|u| u.is_finite() && *u > 0.0);
+        self.base(p)
     }
     /// `p` is a rectangle's first corner (`corner`).
     pub fn corner(mut self, p: Vec2) -> Self {

@@ -19,9 +19,12 @@
 //! - A dimension's anchor is found where it is now ([`anchor_point`]), so a dimension follows what it
 //!   measures; an anchor whose object is gone has no point.
 //!
-//! - The panel exchange file, one enclosure written for a 3D program, is [`exchange`]'s; the drawing map a 3D
-//!   program writes back, where each device lies on its drawing, is read by [`drawing_map`].
+//! - The panel exchange file, one enclosure written for a 3D program, is [`exchange`]'s.
+//!   [`drawing_file`] reads the panel drawing file a 3D program writes back, with each part's picture a [`part_view`], and [`from_3d`] says what
+//!   taking one would change and makes the step that does it.
 //!
+//! - What covers what on the page, and where a label stands, are rules here too: [`run_front`], [`door_hole`], [`patch`] and
+//!   [`labels`].
 //! - What the panel layout forms find under the cursor (a footprint, an item, an anchor, a rail to butt on) is
 //!   [`pick`]'s.
 //!
@@ -29,28 +32,33 @@
 
 pub mod checks;
 pub mod commands;
-pub mod drawing_map;
+pub mod drawing_file;
 pub mod exchange;
+pub mod exchange_names;
 pub mod fill;
+pub mod from_3d;
 pub mod geometry;
 pub mod heat;
 pub mod labels;
 pub mod layout;
 pub mod notes;
+pub mod part_view;
+pub mod patch;
 pub mod pick;
 pub mod underlay;
 
 use ecad_model::Word;
 use ecad_model::geometry::units::number_text;
 use ecad_model::objects::devices::DeviceType;
-use ecad_model::objects::panel::{Axis, Face, Mounting, PanelItemKind, PanelPlacement, RailProfile, Size2};
+use ecad_model::objects::panel::{Axis, CutOutShape, Face, Mounting, PanelItemKind, PanelPlacement, RailProfile, Size2};
 use ecad_model::{
-    DeviceId, Document, Enclosure, EnclosureId, Form, LocationId, PageId, PageKind, PanelItem, PanelItemId, RepresentationId, Role, Subject,
+    DeviceId, Document, Enclosure, EnclosureId, Form, LocationId, PageId, PageKind, PanelItem, PanelItemId, Pt, RepresentationId, Role, Subject,
 };
 
 use crate::checks::{Fill, Sentence};
 use crate::language::{Language, Prints};
 use crate::panel::geometry::{Rect, footprint_rect, item_rect};
+use crate::panel::labels::Box2;
 
 /// A rail profile as people write it: `TS35 × 7.5`.
 pub fn profile_text(p: RailProfile) -> &'static str {
@@ -259,7 +267,7 @@ pub fn detail_page_of(doc: &Document, rail: PanelItemId) -> Option<PageId> {
 }
 
 /// A device placed on a panel layout page.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Footprint {
     pub rep: RepresentationId,
     pub device: DeviceId,
@@ -271,7 +279,7 @@ pub fn footprints(doc: &Document, e: EnclosureId) -> Vec<Footprint> {
     let Some(page) = page_of(doc, e) else { return Vec::new() };
     doc.representations_on(page)
         .filter_map(|(rep, r)| match (&r.form, r.subject) {
-            (Form::Footprint(place), Subject::Device(device)) => Some(Footprint { rep, device, place: *place }),
+            (Form::Footprint(place), Subject::Device(device)) => Some(Footprint { rep, device, place: place.clone() }),
             _ => None,
         })
         .collect()
@@ -280,7 +288,7 @@ pub fn footprints(doc: &Document, e: EnclosureId) -> Vec<Footprint> {
 /// Device `d`'s footprint, wherever it is placed.
 pub fn footprint_of(doc: &Document, d: DeviceId) -> Option<Footprint> {
     doc.representations_of(Subject::Device(d)).find_map(|(rep, r)| match (&r.form, r.role) {
-        (Form::Footprint(place), Role::Footprint) => Some(Footprint { rep, device: d, place: *place }),
+        (Form::Footprint(place), Role::Footprint) => Some(Footprint { rep, device: d, place: place.clone() }),
         _ => None,
     })
 }
@@ -351,9 +359,18 @@ pub fn footprint_size(doc: &Document, d: DeviceId) -> FootprintSize {
     }
 }
 
+/// The front that device `d` takes up at `place`, before its turn: [`footprint_size`], but a terminal strip is as wide as its model in 3D
+/// while its picture is of the strip as it is. Its end brackets and covers stand beside its positions, and no width typed in ECAD holds them.
+pub fn room_size(doc: &Document, d: DeviceId, place: &PanelPlacement) -> Size2 {
+    let own = footprint_size(doc, d).size;
+    let is_strip = doc.devices().get(&d).is_some_and(|x| matches!(x.device_type, DeviceType::TerminalStrip(_)));
+    let in_3d = place.in_3d.as_ref().and_then(|s| s.shape).filter(|s| is_strip && from_3d::same_front(&s.picture.fits, &own));
+    in_3d.map_or(own, |s| Size2 { width: s.size.width, ..own })
+}
+
 /// The rectangle footprint `f` covers on its face.
 pub fn footprint_area(doc: &Document, f: &Footprint) -> Rect {
-    footprint_rect(footprint_size(doc, f.device).size, &f.place)
+    footprint_rect(room_size(doc, f.device, &f.place), &f.place)
 }
 
 /// How much of a rail its footprints use.
@@ -393,8 +410,33 @@ fn along_len(r: &Rect, axis: Axis) -> f64 {
     b - a
 }
 
+/// How far a rail or trunking run stands from its face, as far as covering goes; `None` for any other item.
+pub fn run_front(kind: &PanelItemKind) -> Option<f64> {
+    match kind {
+        PanelItemKind::Rail { .. } => Some(0.0),
+        PanelItemKind::Trunking { depth, .. } => Some(depth.0),
+        _ => None,
+    }
+}
+
+/// The hole in the door that footprint `f`'s device stands in, by its datasheet.
+pub fn door_hole<'a>(doc: &'a Document, f: &Footprint) -> Option<&'a CutOutShape> {
+    let sheet = &doc.devices().get(&f.device).filter(|_| f.place.face == Face::Door)?.datasheet;
+    sheet.cut_out.as_ref().filter(|_| sheet.mounting == Some(Mounting::Door))
+}
+
+/// Where in `to`, the box of footprint `f`, a leader goes: to its middle, or beside the centre marks of a device in a door,
+/// which a leader in line with them would lengthen.
+pub fn leader_box(doc: &Document, f: &Footprint, to: Box2) -> Box2 {
+    if door_hole(doc, f).is_none() {
+        return to;
+    }
+    let x = to.0.x + 0.85 * (to.1.x - to.0.x);
+    (Pt::new(x, to.0.y), Pt::new(x, to.1.y))
+}
+
 /// A cut-out's size as the commands take it: `120x120`, or a diameter `22.5`.
-pub fn cut_out_text(shape: &ecad_model::objects::panel::CutOutShape) -> String {
+pub fn cut_out_text(shape: &CutOutShape) -> String {
     match shape {
         ecad_model::objects::panel::CutOutShape::Rect { width, height } => format!("{}x{}", width.0, height.0),
         ecad_model::objects::panel::CutOutShape::Round { diameter } => format!("{}", diameter.0),
@@ -410,7 +452,7 @@ pub const LABEL_LAYER: &str = "ECAD-PANEL-LABELS";
 pub fn footprint_at(doc: &Document, rep: RepresentationId) -> Option<Footprint> {
     let r = doc.representations().get(&rep)?;
     match (&r.form, r.subject) {
-        (Form::Footprint(place), Subject::Device(device)) => Some(Footprint { rep, device, place: *place }),
+        (Form::Footprint(place), Subject::Device(device)) => Some(Footprint { rep, device, place: place.clone() }),
         _ => None,
     }
 }

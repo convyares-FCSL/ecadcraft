@@ -5,12 +5,10 @@
 //! # Semantics
 //! A page is flat: a point's height is carried and never used. Angles are radians, counter-clockwise.
 
-use std::borrow::Cow;
-
 use serde::{Deserialize, Serialize};
 
 use super::color::Color;
-use super::{Fill, Picture};
+use super::{Fill, Picture, Wipeout};
 use crate::own::geom::{self, Mat3, PolyVertex, Polyline, Segment, Vec2, Vec3, norm_angle};
 
 /// A shape's number, unique in its drawing.
@@ -150,7 +148,7 @@ impl Entity {
                 EntityKind::Text(t) => p3(&t.insert) && t.align_pt.as_ref().is_none_or(p3) && all(&[t.height, t.rotation, t.width_factor, t.oblique]),
                 EntityKind::Insert(i) => p3(&i.insert) && p3(&i.scale) && i.rotation.is_finite(),
                 EntityKind::Solid(s) => s.corners.iter().all(p3),
-                EntityKind::Wipeout(w) => w.boundary.iter().all(|p| p.is_finite()),
+                EntityKind::Wipeout(w) => w.is_finite(),
                 EntityKind::Picture(p) => p.center.is_finite() && p.size.is_finite() && p.rotation.is_finite(),
             }
     }
@@ -213,60 +211,6 @@ impl LwPolyline {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Solid {
     pub corners: [Vec3; 4],
-}
-
-/// A closed area that hides what was drawn before it.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-pub struct Wipeout {
-    /// The corners in order. The last may repeat the first, which closes it and is not a corner.
-    pub boundary: Vec<Vec2>,
-}
-
-impl Wipeout {
-    /// Editable vertices, excluding one exactly repeated closing point, without changing storage.
-    pub fn vertices(&self) -> &[Vec2] {
-        match self.boundary.split_last() {
-            Some((last, vertices)) if vertices.first() == Some(last) => vertices,
-            _ => &self.boundary,
-        }
-    }
-
-    /// An explicitly closed outline for geometry, rendering and export. Already closed or
-    /// empty/single-point boundaries are borrowed; otherwise one closing point is appended.
-    pub fn closed_boundary(&self) -> Cow<'_, [Vec2]> {
-        if self.vertices().len() < self.boundary.len() || self.boundary.len() < 2 {
-            Cow::Borrowed(&self.boundary)
-        } else {
-            let mut points = self.boundary.clone();
-            points.extend(self.boundary.first());
-            Cow::Owned(points)
-        }
-    }
-
-    /// Move an editable vertex, carrying an existing closing marker with vertex zero. If an
-    /// implicit boundary's endpoints meet, add a marker so both corners remain addressable.
-    /// Invalid indices/non-finite points leave the boundary unchanged.
-    pub fn set_vertex(&mut self, index: usize, to: Vec2) -> Option<()> {
-        let count = self.vertices().len();
-        if index >= count || !to.is_finite() {
-            return None;
-        }
-        let explicit = count < self.boundary.len();
-        *self.boundary.get_mut(index)? = to;
-        if explicit
-            && index == 0
-            && let Some(last) = self.boundary.last_mut()
-        {
-            *last = to;
-        }
-        if !explicit && self.vertices().len() < count {
-            // The moved endpoint is a logical corner, not the newly implied closing marker.
-            if let Some(first) = self.boundary.first().copied() {
-                self.boundary.push(first);
-            }
-        }
-        Some(())
-    }
 }
 
 /// Where a text stands along its line.
@@ -488,7 +432,7 @@ impl EntityKind {
                 let [a, b, c, d] = s.corners;
                 vec![Prim::Fill([a, b, d, c].map(Vec3::xy).to_vec())]
             }
-            EntityKind::Wipeout(w) => joined(&w.closed_boundary()),
+            EntityKind::Wipeout(w) => w.prims(),
             EntityKind::Picture(p) => vec![Prim::Fill(p.corners().to_vec())],
         }
     }
@@ -549,7 +493,7 @@ impl EntityKind {
                 };
             }
             EntityKind::Solid(so) => so.corners.iter_mut().for_each(place),
-            EntityKind::Wipeout(w) => w.boundary.iter_mut().for_each(|p| *p = m.apply(*p)),
+            EntityKind::Wipeout(w) => w.transform(m),
             EntityKind::Picture(p) => {
                 p.center = m.apply(p.center);
                 p.size = p.size * s;
@@ -579,7 +523,7 @@ impl EntityKind {
             EntityKind::Text(t) => vec![t.justify_point()],
             EntityKind::Insert(i) => vec![i.insert.xy()],
             EntityKind::Solid(s) => s.corners.map(Vec3::xy).to_vec(),
-            EntityKind::Wipeout(w) => w.vertices().to_vec(),
+            EntityKind::Wipeout(w) => w.grips(),
             EntityKind::Picture(p) => std::iter::once(p.center).chain(p.corners()).collect(),
         }
     }

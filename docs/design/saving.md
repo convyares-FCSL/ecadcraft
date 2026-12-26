@@ -34,7 +34,7 @@ everything. A copy of the `.ecad` made a moment after work stops is complete.
   neither.
 - **Some things write at once and wait for it**, because they need the file to be right: closing, quitting, Save As, issuing
   or releasing a revision, and every branch action (new, switch, merge, rename, archive). So does what brings bytes of its
-  own: a picture added or replaced, a drawing from 3D placed or read again.
+  own: a picture added or replaced, a background drawing placed, an update from 3D.
 - **Closing asks nothing.** It writes what is left. A change that is not wanted is undone, or left on a branch.
 - **Closing waits for the file**, though the journal has everything: whoever copies the file, or opens it again or on another
   computer, once ECAD is gone must find it whole and free. The write and its flushes run beside the window. When they take
@@ -68,7 +68,7 @@ Measured on the large bench project (134 MB; `ecad-bench --write large churned`,
 - **30 s** keeps the journal short during steady work, and keeps a write well under the 1,000 changes where
   making it would be felt.
 - The journal takes about half a millisecond for a change, so it does not wait to collect them.
-- **An image and a drawing from 3D are written at once**, without the wait: the journal holds steps, not their bytes, so
+- **An image, a background drawing and an update from 3D are written at once**, without the wait: the journal holds steps, not their bytes, so
   only the file can bring them back after a crash. These are the commands that wait for the file.
 
 **The flush is the journal's whole cost**, and it is the disk's: about a millisecond as a rule on an NVMe disk, but while
@@ -228,11 +228,12 @@ drawing keeps the model's rules. ECAD never shows a guess.
    from an older snapshot; else from the first change. Another branch is shown only when that one gives nothing, and the
    message names both.
 2. One sentence says which state it is: when its last change was made, and how many changes after it are missing, or
-   that this is not known. An underlay whose kept drawing is lost is named by its page. A picture whose bytes are damaged
+   that this is not known. A background whose kept DXF is lost is named by its page. A picture whose bytes are damaged
    makes no file read-only: it is found when it is shown, Checks and Library ▸ Images name it, and **Replace** mends it.
    The first page of a picture is the exception: it also holds the picture's place in the file, so nothing more could be
    written there. The project opens read-only, the sentence names the picture, and in the file made by Save As
-   everything else is there and **Replace** puts the picture back.
+   everything else is there and **Replace** puts the picture back. Part views of a panel from 3D are counted: they have no
+   name of their own.
 3. The rest follows from the project being read-only: the file is never written, not even by the storage engine's own repair,
    which is tried on a copy in memory. Its journal is put on top only when it goes on from exactly the state shown;
    otherwise it stays where it is, and that is said.

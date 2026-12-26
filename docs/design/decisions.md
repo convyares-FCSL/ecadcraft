@@ -160,7 +160,8 @@ As in [`layout.md`](layout.md), and:
 - An automatic snapshot is written every 2,000 transactions (`cache.every`, 16 to 1,000,000), as a `versions` row
   of kind `auto`, never a name prefix. Every named point gets a snapshot in the save that writes it. A snapshot
   records at most 1,024 entries of each undo and redo stack.
-- **One file version.** Any format change bumps `SCHEMA_VERSION`; a test pins it to the golden fixture. A file of any other
+- **One file version.** `SCHEMA_VERSION` moves once per release, at its first format change; a test pins the format to the
+  golden fixture. A file of any other
   version is refused in one sentence and left as it is: nothing reads or converts it. An unknown `meta` name, field or
   word opens the project read-only, names it, and leaves the file as it is. Transactions, ops and records refuse unknown
   fields.
@@ -170,9 +171,9 @@ As in [`layout.md`](layout.md), and:
 - **There is no Save.** Every change goes into the recovery journal at once and into the file by itself; closing
   and opening ask nothing, and Save As makes a copy ([saving.md](saving.md)).
 - Nothing is written to a file that was replaced, moved or removed by something else; Save As is offered.
-- A drawing from 3D is an `Underlay` record (one per drawn page) whose DXF is a kept copy in `assets`, named by
-  hash; the project never reads the DXF from its path again on its own, so it opens the same anywhere. Agents
-  pass the drawing as data. A file that lacks an underlay's kept copy opens read-only, naming it. Assets are
+- A DXF placed by hand is an `Underlay` record (at most one per page), a plain background that names no device. Its DXF is a kept copy in `assets`, named by
+  hash; the project never reads the DXF from its path again, so it opens the same anywhere. Agents
+  pass it as data. A file that lacks an underlay's kept copy opens read-only, naming it. Assets are
   stored uncompressed until large assets get compression.
 
 ## 11. Tags and numbering

@@ -6,6 +6,7 @@
 use crate::canvas::mouse::doc;
 use crate::shell::on_the_demo::{H, demo};
 use ecad_canvas::doc::{EntityKind, HAlign, VAlign};
+use ecad_canvas::geom::Bounds2;
 use ecad_electrical::panel::{footprint_area, footprints};
 use ecad_engine::panel::draw::{PanelObject, PanelPart};
 use ecad_model::objects::panel::{FacePt, PanelItemKind};
@@ -61,7 +62,7 @@ fn enters((a, b): (P, P), own: impl Fn(P) -> P, lo: P, hi: P) -> bool {
 /// Checks the panel layout page `page`; how many texts and upright dimensions were read.
 fn check(d: &Document, page: PageId, what: &str) -> (usize, usize) {
     let styles = ecad_engine::styles::draw::DrawStyles::new(d, &ecad_model::palette::sheet::PAPER);
-    let parts: Vec<PanelPart> = ecad_engine::panel::draw::parts_on_page(d, page, &styles, None);
+    let parts: Vec<PanelPart> = ecad_engine::panel::draw::parts_on_page(d, page, &styles, &Default::default(), None);
     let lines: Vec<(&PanelPart, (P, P))> = parts.iter().flat_map(|p| pieces(&p.kind).into_iter().map(move |s| (p, s))).collect();
     let mut texts = 0;
     let mut boxes: Vec<(PanelObject, String, P, P)> = Vec::new();
@@ -131,13 +132,27 @@ fn check(d: &Document, page: PageId, what: &str) -> (usize, usize) {
         for (of, text, a, b) in &boxes {
             assert!(of_it(*of) || !over((*a, *b), foot), "{what}: {text} stands on {tag}");
         }
+        // The blank area over all of it, which hides what is drawn before it.
+        let blank = parts.iter().position(|p| {
+            let EntityKind::Wipeout(w) = &p.kind else { return false };
+            let b = Bounds2::from_points(w.boundary.points(0.001));
+            let near = |a: f64, b: f64| (a - b).abs() < 1e-6;
+            p.of == PanelObject::Footprint(f.rep)
+                && w.holes.is_empty()
+                && near(b.min.x, lo.x)
+                && near(b.min.y, lo.y)
+                && near(b.max.x, hi.x)
+                && near(b.max.y, hi.y)
+        });
+        let blank = blank.unwrap_or_else(|| panic!("{what}: {tag} covers what it stands on"));
         for (p, s) in &lines {
             if p.of.footprint().is_some() && !of_it(p.of) {
                 assert!(!enters(*s, |q| q, foot.0, foot.1), "{what}: a leader runs through {tag}");
             }
             let PanelObject::Item(i) = p.of else { continue };
             if matches!(d.panel_items()[&i].kind, PanelItemKind::Rail { .. } | PanelItemKind::Trunking { .. }) {
-                assert!(!enters(*s, |q| q, (lo.x, lo.y), (hi.x, hi.y)), "{what}: {i:?} is seen through a device");
+                let hidden = parts[..blank].iter().any(|q| std::ptr::eq(q, *p));
+                assert!(hidden || !enters(*s, |q| q, (lo.x, lo.y), (hi.x, hi.y)), "{what}: {i:?} is seen through a device");
             }
         }
     }

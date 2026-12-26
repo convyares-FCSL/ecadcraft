@@ -20,17 +20,19 @@ pub mod library;
 mod picture;
 mod store;
 mod tables;
+mod wipeout;
 
 pub use bounds::{BlockBoundsCache, MAX_BLOCK_DEPTH, entity_bounds, entity_bounds_cached, extent_bounds, extent_bounds_cached};
 pub use entity::{
     Arc, Circle, Common, Entity, EntityKind, HAlign, Handle, Insert, LINE_STEP, Line, Lineweight, LwPolyline, Point, Prim, Solid, Text, Transparency,
-    VAlign, Wipeout,
+    VAlign,
 };
 pub use fill::{DOT, Fill, FillPattern, MIN_SPACING, fill_dots, fill_lines};
 pub use header::{HVal, Header};
 pub use picture::{Picture, PictureFiles, Source};
 pub use store::EntityStore;
 pub use tables::{Block, Group, Layer, Linetype, NamedList, NamedMap, TextStyle};
+pub use wipeout::{Corner, Outline, Wipeout};
 
 use super::geom::Bounds2;
 
@@ -55,7 +57,7 @@ pub struct Drawing {
     pub text_styles: NamedList<TextStyle>,
     /// The blocks by name.
     pub blocks: NamedMap<Shared<Block>>,
-    /// The files of the pictures among its shapes; a picture without one is lost.
+    /// The files of the pictures among its shapes, a picture without one being lost, and any others its owner draws it from.
     pub picture_files: PictureFiles,
     /// The shapes, in draw order.
     pub model: EntityStore,
