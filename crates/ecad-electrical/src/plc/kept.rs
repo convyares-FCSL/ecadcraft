@@ -208,6 +208,7 @@ impl Plc {
                     location: crate::locations::resolve(doc, c).value,
                     network: network::line(network::of_node(doc, c).map(|(_, x)| x), |x| x.network_words()),
                     address: network::line(network::of_node(doc, c).map(|(_, x)| x), network::address_words),
+                    supplies: rail::supplies(doc, c),
                 },
             );
             return;

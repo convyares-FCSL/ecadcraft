@@ -3,7 +3,7 @@
 //! [`crate::plc::overview`] in ink.
 //!
 //! # Semantics
-//! - [`pack`]: groups follow each other on a sheet with a gap; a group goes to the next sheet only
+//! - [`pack_rows`]: groups follow each other on a sheet with a gap; a group goes to the next sheet only
 //!   when it does not fit in what is left; a group taller than a whole sheet splits, its heading
 //!   repeated with `(continued)`. The sheet count comes from kept counts only (no rows made).
 //! - An I/O row is as many lines high as its longest cell needs ([`iolist::printed`], [`iolist::row_height`]): nothing is cut. A node's
@@ -38,17 +38,10 @@ pub struct Seg {
     pub continued: bool,
 }
 
-/// Lay out groups of `rows[g]` rows on sheets of `height`: each part costs `head` (its heading and
-/// header row) plus `row` per row, with `gap` between parts on one sheet. Never an empty sheet but
-/// the only one; each sheet holds at least one row.
-pub fn pack(rows: &[usize], head: f64, row: f64, gap: f64, height: f64) -> Vec<Vec<Seg>> {
-    let row = if row.is_finite() && row > 0.0 { row } else { 1.0 };
-    let groups: Vec<Vec<f64>> = rows.iter().map(|n| vec![row; *n]).collect();
-    pack_rows(&groups, |_, _| head, gap, height)
-}
-
-/// [`pack`] for groups of rows of their own heights, where the head of group `g` costs `head(g, first on its sheet)`.
-pub(crate) fn pack_rows(groups: &[Vec<f64>], head: impl Fn(usize, bool) -> f64, gap: f64, height: f64) -> Vec<Vec<Seg>> {
+/// Lay out groups of rows of the heights `groups[g]` on sheets of `height`: each part costs `head(g, first on its sheet)`
+/// (its heading and header row) and its rows, with `gap` between parts on one sheet. Never an empty sheet but the only
+/// one; each sheet holds at least one row.
+pub fn pack_rows(groups: &[Vec<f64>], head: impl Fn(usize, bool) -> f64, gap: f64, height: f64) -> Vec<Vec<Seg>> {
     let mut sheets: Vec<Vec<Seg>> = vec![Vec::new()];
     let mut used = 0.0;
     let eps = 1e-9;
@@ -164,6 +157,8 @@ pub const TILE_GAP: f64 = 2.0;
 pub const TILE_ROW_GAP: f64 = 6.0;
 /// A node's heading line, mm.
 pub const NODE_HEAD: f64 = 8.0;
+/// A line of a node's supplies, under its heading, mm.
+pub const SUPPLY_LINE: f64 = 5.0;
 /// A channel square and the gap between squares, mm; squares in a row.
 pub const SQUARE: f64 = 3.0;
 pub const SQUARE_GAP: f64 = 1.0;
@@ -205,8 +200,9 @@ fn node_groups(plc: &Plc) -> Vec<(Option<ecad_model::DeviceId>, usize)> {
 pub fn node_pack(plc: &Plc, width: f64, height: f64) -> (Vec<(Option<ecad_model::DeviceId>, usize)>, Vec<Vec<Seg>>, usize) {
     let groups = node_groups(plc);
     let per = tiles_per_row(width);
-    let rows: Vec<usize> = groups.iter().map(|(_, n)| n.div_ceil(per)).collect();
-    let sheets = pack(&rows, NODE_HEAD, TILE_H + TILE_ROW_GAP, TILE_ROW_GAP, height);
+    let rows: Vec<Vec<f64>> = groups.iter().map(|(_, n)| vec![TILE_H + TILE_ROW_GAP; n.div_ceil(per)]).collect();
+    let supplies = |g: usize| groups.get(g).and_then(|(r, _)| plc.nodes.get(r.as_ref()?)).map_or(0, |r| r.supplies.len());
+    let sheets = pack_rows(&rows, |g, _| NODE_HEAD + SUPPLY_LINE * supplies(g) as f64, TILE_ROW_GAP, height);
     (groups, sheets, per)
 }
 

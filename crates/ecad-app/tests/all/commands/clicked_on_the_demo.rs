@@ -106,6 +106,7 @@ const CLICKED_ELSEWHERE: &[(&str, &str)] = &[
     ("numbering.wires.all", "Wiring > Wires > Renumber: All"),
     ("numbering.wires.clear", "Wiring > Wires > Renumber: Clear fixed numbers"),
     ("numbering.finalise", "the Renumber box, and Release"),
+    ("plc.flip", "a PLC slot's wheel: Flip"),
     ("plc.channel", "PLC > a channel's row"),
     ("plc.address", "PLC > Addresses"),
     ("panel.export3d", "Panels > 3D"),

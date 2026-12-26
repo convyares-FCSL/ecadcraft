@@ -129,15 +129,8 @@ pub fn derived_text_kind(of: TextOf, symbol: bool) -> ecad_model::look::TextKind
     if symbol { kind_of(of) } else { ecad_model::look::TextKind::LocationLabel }
 }
 
-/// A device without a tag: its tag line and each connection point with its wire end count.
-pub fn component_lines(doc: &Document, c: DeviceId) -> Vec<HoverLine> {
-    let mut lines = footprint_lines(doc, c);
-    lines.insert(1, HoverLine::quiet(format!("id {}", c.hex())));
-    lines
-}
-
-/// A device on a panel layout page: its tag line, and each connection point with its wire end count.
-pub fn footprint_lines(doc: &Document, c: DeviceId) -> Vec<HoverLine> {
+/// A device without a tag, or one on a panel layout page: its tag line, and each connection point with its wire end count.
+pub fn device_lines(doc: &Document, c: DeviceId) -> Vec<HoverLine> {
     let component = doc.devices().get(&c);
     let mut lines = vec![HoverLine::from(format!(
         "Device {}",

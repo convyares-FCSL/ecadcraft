@@ -480,6 +480,19 @@ the scheme:
 `{potential}.{page}-{n}` numbers the third net of 24V on page 105 `24V.105-03`. Numbers there already stay until the next
 numbering run, and numbers a person typed or fixed never change. Choosing a scheme clears it.
 
+### Wire labels at a PLC slot
+
+The labels of the wires on a PLC slot stand in one row, each starting 5 mm from the slot, however long the wires are. Turn it off
+in Settings ▸ Standards ▸ Wire labels ▸ **Wire labels in one row at a PLC slot** (`wiring.label_row`, on by default) and each
+stands in the middle of its wire, as on any other line.
+
+- A label you moved, or lined up with **Align**, stays where you put it.
+- A wire that leaves the slot sideways, or by a bent line shorter than its label, has its label in the middle of the wire. Where
+  it is the length that is missing, Checks says [No room for a wire's number at a PLC slot](checks/plc.md#no-room-for-a-wires-number-at-a-plc-slot).
+- Where a net shows one number for several lines, the line on the slot has it.
+
+Typed: `setdefault {"key": "wiring.label_row", "value": "no"}`.
+
 ### Point to point
 
 **Destination at each wire end** (Settings ▸ Standards ▸ Wire labels, `wiring.label_ends`, off by default) shows at each end of a wire

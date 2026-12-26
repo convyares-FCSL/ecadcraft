@@ -925,6 +925,7 @@ fn view_label(v: ViewParam) -> String {
 fn id_params(of: IdOf, t: &Target) -> Option<Value> {
     Some(match of {
         IdOf::Device => json!({"device": t.component?.hex()}),
+        IdOf::Slot => json!({"slot": t.component?.hex()}),
         IdOf::Wire => json!({"wire": t.conductor?.hex()}),
         IdOf::Cable => json!({"cable": t.cable?.hex()}),
         IdOf::Source => json!({"source": t.representation?.hex()}),
