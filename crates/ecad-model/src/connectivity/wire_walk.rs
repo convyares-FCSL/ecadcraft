@@ -3,10 +3,12 @@
 //! # Semantics
 //! - The net is walked along its lines from one end to the other, and each connection point is wired to the one met
 //!   before it, as an electrician links terminals from one to the next.
-//! - **Where the walk starts:** at an end of the longest way through the net, counted in the T's and points passed. Of
+//! - **Where the walk starts:** at the device that feeds the net, so a run reads from the source outwards
+//!   ([`super::source`]). With none on the net, or several devices that do, at an end of the longest way through the net, counted in the T's and points passed. Of
 //!   several, at the one that joins the lines first (page, top to bottom, left to right).
 //! - **At a T** the walk takes the way that leads to fewer points first and comes back for the other, so a coil hung
-//!   from a long line is met before the line goes on. Ways that lead to equally many go left, up, down, right. At an
+//!   from a long line is met before the line goes on. Ways that lead to equally many go left, up, down, right; in a
+//!   run from its source the way straight on comes last of them, so it reads outwards whichever way it is drawn. At an
 //!   arrow it goes on in the order of the pages.
 //! - **Through a point** the walk goes on along the other lines that land on it.
 //! - **A line from one point straight to another is the wire between them,** also where others land on it. Those that
@@ -26,10 +28,11 @@
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
+use super::source::source_at;
 use super::wire_order::{Place, UNDRAWN, accepts, walked};
 use crate::Document;
 use crate::geometry::geom::Pt;
-use crate::naming::id::{ConnectionPointId, PageId, RouteId, WireId};
+use crate::naming::id::{ConnectionPointId, DeviceId, PageId, RouteId, WireId};
 use crate::objects::route::{Route, RouteEnd};
 
 /// Places along a line nearer than this are one.
@@ -48,8 +51,9 @@ impl Walk {
     /// The walk of the net made of `routes`. `place`: where a point of a page is, in reading order.
     pub(super) fn of(doc: &Document, routes: &BTreeSet<RouteId>, place: &dyn Fn(PageId, Pt) -> Place) -> Walk {
         let graph = Graph::of(doc, routes, place);
-        let Some(start) = graph.start() else { return Walk::default() };
-        let tree = graph.tree(start);
+        let fed = graph.fed(doc);
+        let Some(start) = fed.or_else(|| graph.start()) else { return Walk::default() };
+        let tree = graph.tree(start, fed.is_some());
         let core = |a: ConnectionPointId, b: ConnectionPointId| {
             let between = |w: &WireId| doc.wires.get(w).is_some_and(|x| x.ends.contains(&b));
             doc.ends_at(a).into_iter().map(|(w, _)| w).filter(between).any(|w| !doc.cables_of(w).is_empty())
@@ -333,7 +337,19 @@ impl Graph {
         Some((own, 0, own))
     }
 
-    /// The point the walk starts at.
+    /// The point the net is fed from, when one device feeds it; of several of that device's points, the one that joins
+    /// the lines first.
+    fn fed(&self, doc: &Document) -> Option<usize> {
+        let found = self.nodes.iter().enumerate().filter_map(|(i, n)| Some((i, source_at(doc, n.point?)?)));
+        let found: Vec<(usize, DeviceId)> = found.collect();
+        let (_, only) = found.first()?;
+        if found.iter().any(|(_, d)| d != only) {
+            return None;
+        }
+        found.iter().filter_map(|(i, _)| Some((self.joins_at(*i)?, *i))).min().map(|(_, i)| i)
+    }
+
+    /// The point the walk of a net with no one source starts at.
     fn start(&self) -> Option<usize> {
         let points: Vec<(usize, _)> =
             self.nodes.iter().enumerate().filter(|(_, n)| n.point.is_some()).filter_map(|(i, _)| Some((i, self.joins_at(i)?))).collect();
@@ -351,7 +367,8 @@ impl Graph {
     }
 
     /// The net from point `start` on. A loop is walked round once: the line that would close it carries no wire.
-    fn tree(&self, start: usize) -> Tree {
+    /// `outwards`: it runs from its source, so of ways that lead to equally many points the one straight on comes last.
+    fn tree(&self, start: usize, outwards: bool) -> Tree {
         let n = self.nodes.len();
         let mut next: Vec<Vec<usize>> = vec![Vec::new(); n];
         let mut seen = vec![false; n];
@@ -392,12 +409,21 @@ impl Graph {
             }
         }
         let count = |i: &usize| leads.get(*i).copied().unwrap_or_default();
+        let mut reached = vec![None; n];
+        for (i, from) in met {
+            if let Some(x) = reached.get_mut(i) {
+                *x = from;
+            }
+        }
         for (i, v) in next.iter_mut().enumerate() {
             v.retain(|c| count(c) > 0);
             // A name joins pages: they stay in their order. At a T, the shorter way first.
             let pages: BTreeSet<usize> = self.edges(i).iter().map(|e| e.order.0.0).collect();
             if self.point(i).is_none() && pages.len() < 2 {
-                v.sort_by_key(count);
+                let leaves = |to: usize| self.edges(i).iter().find(|e| e.to == to).map(|e| e.order.1);
+                let back = reached.get(i).copied().flatten().and_then(leaves).filter(|_| outwards);
+                // Opposite ways add up to three ([`way`]).
+                v.sort_by_cached_key(|c| (count(c), back.zip(leaves(*c)).is_some_and(|(a, b)| a + b == 3)));
             }
         }
         let mut runs = Vec::new();
@@ -417,12 +443,6 @@ impl Graph {
                     }
                 }
                 runs.push(Run { from: p, to, first: [i, *first] });
-            }
-        }
-        let mut reached = vec![None; n];
-        for (i, from) in met {
-            if let Some(x) = reached.get_mut(i) {
-                *x = from;
             }
         }
         Tree { runs, from: reached, next }

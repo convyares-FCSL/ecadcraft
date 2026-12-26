@@ -43,6 +43,8 @@ line, and cannot be erased or moved on its own. Hovering the line says which wir
 
 - Points hung from one line are wired from one to the next along it: four coils on a 24V line are wired `-K1` to `-K2` to `-K3`
   to `-K4`. A branch with fewer points comes before the rest of the line.
+- A run starts at what feeds it: an output of a power supply or a transformer, or the load side of a fuse or circuit
+  breaker. With none of these on it, or several, it starts at one end of the lines.
 - A line straight from one point to another is the wire between them. What else lands on that line is wired to the end it lands
   nearer to, one after the other.
 - An earth point that takes more than two wires, such as an earth bar, has the others wired to it one by one when it has room
