@@ -218,7 +218,7 @@ struct Number {
 }
 
 #[derive(Default)]
-struct TextPlace {
+pub(crate) struct TextPlace {
     /// Reset (keyword before the pick): the next pick removes the stored place.
     reset: bool,
     picked: Option<(RepresentationId, TextOf, String)>,
@@ -287,6 +287,13 @@ impl TextPlace {
     /// The cable whose length is drawn as `h`.
     fn length_of(s: &Session, h: Handle) -> R<Option<ecad_model::CableId>> {
         read(s, |p, page| Ok(p.pages.get(&page).and_then(|v| v.map.length_of(h)))).map_err(other)
+    }
+
+    /// Move text with the wire's number drawn as `h` held; `None` when `h` is none.
+    pub(crate) fn holding(s: &Session, h: Handle) -> Option<R<TextPlace>> {
+        let number = Self::number_of(s, h)?;
+        let mut out = TextPlace::default();
+        Some(out.hold(number).map(|_| out))
     }
 
     /// Hold the wire label `n`: it follows the pointer until the next click.

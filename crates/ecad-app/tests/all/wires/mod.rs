@@ -25,6 +25,7 @@ pub(crate) mod rating;
 mod returns;
 pub(crate) mod routing;
 pub(crate) mod same_build;
+mod scoot;
 mod series_poles;
 mod sized_upstream;
 pub(crate) mod teed_leads_on_the_demo;

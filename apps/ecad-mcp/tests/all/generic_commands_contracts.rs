@@ -163,6 +163,10 @@ const WIRES_AND_CABLES: &[(&str, Params)] = &[
         json!({"wire": f.conductor, "wires": [other]})
     }),
     ("busbar", |_, f| json!({"wires": [f.conductor]})),
+    ("scoot", |c, f| {
+        c.exec("connectpoints", json!({"from": f.coil_points[1], "to": f.strip_points[0]}));
+        json!({"representations": [f.coil_rep], "by": 5})
+    }),
     ("cablecontinue", |c, f| {
         c.exec("cablereference", json!({"cable": f.cable, "at": [330, 65]}));
         c.exec("newpage", json!({"title": "Field"}));

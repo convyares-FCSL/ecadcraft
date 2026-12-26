@@ -160,6 +160,30 @@ A new wire's run, from the Wire tool or `connectpoints`, keeps clear of what is 
   Two arrows with one caption on one line, one pointing each way (in and out of a box), print it once for the pair: beside
   the line, between the arrows, turned to run along it.
 
+## Scoot
+
+**Scoot** slides what stands on wires along them, up and down or left and right: a device, a terminal, a continuation arrow, a
+cable's mark or a wire's number. The wires on both sides grow and shrink with it. No connection, wire number or wire order
+changes, and no wire bends.
+
+- Click **Scoot** on the ribbon, beside **Move**, or type `scoot` in the search, and click the thing. With it selected, or from its
+  right-click, it is held at once. On a device's wheel Scoot is in the list beside **Edit symbol**, on a cable's beside **Add
+  reference**, on that of several objects beside **Move**.
+- It follows the pointer on the 5 mm grid, with how far it has gone. A click sets it, as one step to undo. A length typed slides it
+  that far, the way the pointer is, in the project's length unit. Scoot stays on for the next pick until **Esc**, which also leaves
+  what is held where it was.
+- A device with several poles goes along all its wires together, and several selected things go together too.
+- It stops before a corner, a junction, or the next symbol, connection point or cable's mark; a bar across the wires shows where on
+  each side. It does not come to rest on a wire that is not its own.
+  It also stops before a junction on its wire would be nearer to the wire's other end, as that would change the order of the wires.
+- A device with wires leaving both up and sideways cannot slide. Use **Grab**, which draws its wires again. A symbol locked in
+  place stays.
+- A number placed by hand keeps its place where its wire still reaches there, and else goes to the nearest place on it. A number the
+  program places finds its place again.
+
+Typed: `scoot {"representations": ["<id>"], "by": 10}`: to the right or up, or below 0 to the left or down. A wire's number:
+`textplace` with `at` (below, "Wire numbers").
+
 ## Join, connect and disconnect
 
 - **Draw on from an open end.** Starting a wire on another line's open end makes them one wire

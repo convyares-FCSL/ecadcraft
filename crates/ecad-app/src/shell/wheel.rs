@@ -211,6 +211,7 @@ impl crate::shell::app::App {
                 "component.addpoint" => target.drawn,
                 "device.linksymbols" => rep.is_some_and(|r| r.form == ecad_model::Form::Symbol),
                 "connector.renamepin" => pin_of(doc, target).is_some(),
+                "edit.scoot" => !target.free_text && rep.is_none_or(ecad_electrical::wires::scoot::stands_on_wires),
                 "terminal_block.toposition" => {
                     target.component.is_some_and(|c| ecad_electrical::terminal_strips::fuse_terminal_block_of(doc, c).is_some())
                 }

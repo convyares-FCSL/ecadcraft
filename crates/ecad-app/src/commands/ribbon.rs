@@ -543,10 +543,10 @@ const MODIFY: Group = g(
     2,
     &[
         b("Move", Icon::Move, Some("edit.move"), Run::Action("edit.move")),
+        b("Scoot", Icon::ChevronsRight, None, Run::Action("edit.scoot")),
         b("Grab", Icon::Connect, Some("edit.grab"), Run::Action("edit.grab")),
         b("Rotate", Icon::Rotate, Some("action.rotate"), Run::Action("edit.rotate")),
         b("Mirror X", Icon::Mirror, Some("action.mirror"), Run::Action("edit.mirror")),
-        b("Mirror Y", Icon::Mirror, None, Run::Action("edit.mirror_y")),
         b("Edit", Icon::Edit, Some("edit.properties"), Run::Shell(ShellRun::Properties)),
     ],
     &[ToolGroup::Modify],

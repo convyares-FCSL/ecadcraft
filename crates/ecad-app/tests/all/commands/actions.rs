@@ -133,6 +133,7 @@ const ECAD_COMMANDS: &[&str] = &[
     "textplace",
     "hiddentext",
     "showwireorder",
+    "scoot",
     "wireorder",
     "pagetexts",
     "defaults",
@@ -391,7 +392,7 @@ fn tool_groups_list_tools_window_actions_and_greyed_placeholders() {
             vec!["Slotted", "Closed", "Tray"],
             vec!["Rectangle", "Round"],
             vec!["Horizontal", "Vertical"],
-            vec!["Mirror in a line", "Trim", "Extend", "Align in a row", "Align in a column", "Array", "Match properties"],
+            vec!["Mirror Y", "Mirror in a line", "Trim", "Extend", "Align in a row", "Align in a column", "Array", "Match properties"],
         ]
     );
     // A panel layout page has Select, Draw and Text, then its own groups.

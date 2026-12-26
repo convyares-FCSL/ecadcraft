@@ -157,7 +157,7 @@ Keys act on the selection while the pointer is over the page and nothing prompts
 | --- | --- |
 | Del | Delete |
 | R | Rotate 90° |
-| X | Swap left and right of the selection where it stands, as the ribbon's **Mirror X** does; **Mirror Y** swaps top and bottom. To mirror in a line you give by two points, right-click either button |
+| X | Swap left and right of the selection where it stands, as the ribbon's **Mirror X** does; **Mirror Y**, first in the Modify group's list, swaps top and bottom. To mirror in a line you give by two points, use **Mirror in a line** there |
 | G | Grab: move the selected symbols and have their wires follow |
 | Ctrl+C, Ctrl+V | Copy, paste |
 | Ctrl+D | Duplicate |
@@ -181,6 +181,8 @@ two points. The wires are drawn again as you go: straight where they can be, wit
 there is room. Every wire stays joined, also at a T, and keeps its type, its number and what you typed on it. After a move of up
 to 10 mm the wires normally still run between the same terminals in the same order; a longer one can change which terminal comes
 next, as drawing the lines there would.
+
+To slide a symbol along its wires without bending them, use [Scoot](wires.md#scoot).
 
 ## Trim, line up, copy in rows
 

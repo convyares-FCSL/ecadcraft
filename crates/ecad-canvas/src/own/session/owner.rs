@@ -379,7 +379,7 @@ impl Session {
     }
 
     /// What lengths measured on the drawing in front are read in.
-    pub(crate) fn read_in(&self) -> ReadIn {
+    pub fn read_in(&self) -> ReadIn {
         self.owner().and_then(|(uid, owner)| look(&owner, |o| o.read_in(uid))).unwrap_or_default()
     }
 
