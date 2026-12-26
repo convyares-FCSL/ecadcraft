@@ -26,6 +26,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use super::paths::Paths;
 use ecad_model::{ConnectionPointId, DeviceId, Document, NetKey, Node, Subject};
 
 use super::upstream::Upstream;
@@ -228,32 +229,24 @@ pub(crate) enum Step {
 }
 
 /// What a trace does at terminal `t`.
-pub(crate) fn step(doc: &Document, t: ConnectionPointId) -> Step {
+pub(crate) fn step(doc: &Paths<'_>, t: ConnectionPointId) -> Step {
     let Some(term) = doc.connection_points().get(&t) else { return Step::Stop };
     let Some(c) = term.device() else { return Step::Stop };
     let label = term.label.as_ref().map(ToString::to_string).unwrap_or_default();
     // A strip: the other terminals of this position and level; a fuse position protects.
-    if crate::terminal_strips::strip_of(doc, c).is_some() {
-        for p in crate::terminal_strips::terminal_blocks::positions(doc, c) {
-            if let Some(ts) = p.levels.values().find(|ts| ts.contains(&t)) {
-                // A fuse position protects only what is on its out point (`.no`); its
-                // in point (supply side) or an old one-point drawing stops the trace, so a supply-side
-                // wire is never passed against it.
-                if p.ty.key == crate::symbols::StarterKey::TerminalBlockFuse {
-                    if crate::terminal_strips::terminal_blocks::level_of(doc, t).1 >= 2 {
-                        return Step::Found(c, Some(p.label.clone()));
-                    }
-                    return Step::Stop;
-                }
-                return Step::Cross(ts.iter().copied().filter(|x| *x != t).collect());
-            }
-        }
-        return Step::Stop;
+    if let Some(strip) = doc.strip(c) {
+        // A fuse position protects only what is on its out point (`.no`); its in point (supply side) stops the trace, so a
+        // supply-side wire is never passed against it.
+        return match (strip.fuses.get(&t), strip.levels.get(&t)) {
+            (Some((position, true)), _) => Step::Found(c, Some(position.clone())),
+            (None, Some(level)) => Step::Cross(level.iter().copied().filter(|x| *x != t).collect()),
+            _ => Step::Stop,
+        };
     }
     // A connector: the same pin on the other half.
     if crate::connectors::connector_of(doc, c).is_some_and(|x| x.mating) {
         let (Some(side), Some(name)) = (crate::connectors::side_of(doc, t), crate::connectors::pin_name(doc, t)) else { return Step::Stop };
-        let d = crate::connectors::drawn(doc, c);
+        let d = doc.connector(c);
         let other = d.side(side.other()).and_then(|m| m.get(&name)).cloned().unwrap_or_default();
         return Step::Cross(other);
     }
@@ -272,7 +265,7 @@ pub(crate) fn step(doc: &Document, t: ConnectionPointId) -> Step {
 }
 
 /// Trace from `start` nets.
-pub(crate) fn trace_nets(doc: &Document, start: impl IntoIterator<Item = NetKey>) -> Found {
+pub(crate) fn trace_nets(doc: &Paths<'_>, start: impl IntoIterator<Item = NetKey>) -> Found {
     let conn = doc.connectivity();
     let mut found = Found::default();
     let mut level: Vec<NetKey> = Vec::new();
@@ -288,36 +281,39 @@ pub(crate) fn trace_nets(doc: &Document, start: impl IntoIterator<Item = NetKey>
         let mut here: Vec<(DeviceId, Option<String>)> = Vec::new();
         let mut supplies: Vec<(DeviceId, Option<String>)> = Vec::new();
         for n in &level {
-            let Some(net) = conn.net(*n) else { continue };
-            for t in net.connection_points.iter().filter(|t| !came_by.contains(t)).copied().collect::<Vec<_>>() {
-                if let Some(c) = supply_output(doc, t, || !super::load_tree::not_walked(doc, *n)) {
-                    if !supplies.contains(&(c, None)) {
-                        supplies.push((c, None));
-                    }
+            let leads = doc.leads(*n);
+            for t in leads.stop.iter().filter(|t| !came_by.contains(t)) {
+                if let Some(c) = supply_output(doc, *t, || !doc.not_walked(*n))
+                    && !supplies.contains(&(c, None))
+                {
+                    supplies.push((c, None));
+                }
+            }
+            for (_, c, fuse) in leads.found.iter().filter(|(t, ..)| !came_by.contains(t)) {
+                if !here.contains(&(*c, fuse.clone())) {
+                    here.push((*c, fuse.clone()));
+                }
+            }
+            for (t, to) in &leads.cross {
+                // Once there is no more room only what the nets of this level come from counts.
+                if found.bounded {
+                    break;
+                }
+                if came_by.contains(t) {
                     continue;
                 }
-                match step(doc, t) {
-                    Step::Found(c, fuse) => {
-                        if !here.contains(&(c, fuse.clone())) {
-                            here.push((c, fuse));
+                for x in to {
+                    if let Some(m) = conn.net_of(&Node::ConnectionPoint(*x))
+                        && !found.path.contains(&m)
+                    {
+                        if found.path.len() >= MAX_TRACE_NETS {
+                            found.bounded = true;
+                            break;
                         }
+                        found.path.insert(m);
+                        came_by.insert(*x);
+                        next.push(m);
                     }
-                    Step::Cross(ts) => {
-                        for x in ts {
-                            if let Some(m) = conn.net_of(&Node::ConnectionPoint(x))
-                                && !found.path.contains(&m)
-                            {
-                                if found.path.len() >= MAX_TRACE_NETS {
-                                    found.bounded = true;
-                                    continue;
-                                }
-                                found.path.insert(m);
-                                came_by.insert(x);
-                                next.push(m);
-                            }
-                        }
-                    }
-                    Step::Stop => {}
                 }
             }
         }
@@ -358,7 +354,7 @@ impl Traces {
 
     /// Trace a subject: a wire from its net; a cable from each core's net, the union of what each
     /// core finds.
-    pub(crate) fn of(&mut self, doc: &Document, s: RatedSubject) -> Found {
+    pub(crate) fn of(&mut self, doc: &Paths<'_>, s: RatedSubject) -> Found {
         let conn = doc.connectivity();
         match s {
             RatedSubject::Wire(c) => {
@@ -398,14 +394,14 @@ impl Traces {
         }
     }
 
-    fn net(&mut self, doc: &Document, n: NetKey) -> &Found {
+    fn net(&mut self, doc: &Paths<'_>, n: NetKey) -> &Found {
         self.nets.entry(n).or_insert_with(|| trace_nets(doc, [n]))
     }
 
     /// Whether `device` is upstream of net `n`: found by its trace, or for one named by hand any but a return and an earth.
-    pub(super) fn comes_from(&mut self, doc: &Document, n: NetKey, device: &super::protection::Device) -> bool {
+    pub(super) fn comes_from(&mut self, doc: &Paths<'_>, n: NetKey, device: &super::protection::Device) -> bool {
         match device.how {
-            How::Named => !super::load_tree::not_walked(doc, n),
+            How::Named => !doc.not_walked(n),
             How::Traced => {
                 let f = self.net(doc, n);
                 let found = f.devices.iter().any(|(c, fuse)| Some(*c) == device.of.device() && *fuse == device.fuse);

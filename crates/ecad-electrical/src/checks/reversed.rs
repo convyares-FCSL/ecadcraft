@@ -12,6 +12,7 @@
 //! - One row per device, with both points in it when both are wrong: it is one mistake.
 //! - Points joined to each other are the short's row ([`super::miswired`]), not one here.
 
+use crate::circuits::paths::Paths;
 use ecad_model::connectivity::supply::Supply;
 use ecad_model::connectivity::wiring::PotentialKind;
 use ecad_model::{DeviceType, Polarity};
@@ -30,7 +31,7 @@ fn across(doc: &Document, t: ConnectionPointId) -> Vec<ConnectionPointId> {
             .into_iter()
             .find_map(|p| p.levels.into_values().find(|ts| ts.contains(&t)))
             .unwrap_or_default(),
-        Some(DeviceType::Connector(_)) => match step(doc, t) {
+        Some(DeviceType::Connector(_)) => match step(&Paths::new(doc), t) {
             Step::Cross(ts) => ts,
             Step::Found(..) | Step::Stop => Vec::new(),
         },

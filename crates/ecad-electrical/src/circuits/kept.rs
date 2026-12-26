@@ -1,6 +1,7 @@
 //! The kept results and their update map: what an op reaches ([`Touch`]), and the results and indexes [`Kept`]
 //! re-evaluates.
 
+use super::paths::Paths;
 use super::*;
 
 /// The count kinds' tallies, kept by [`Kept`] without a rescan.
@@ -316,6 +317,7 @@ impl Kept {
     /// Every subject, from scratch (open, reload, first show), with the current from Power in `power`
     /// (the kept load tree's).
     pub fn build_with(doc: &Document, power: std::sync::Arc<NetLoads>) -> Self {
+        let doc = &Paths::new(doc);
         let mut k = Kept { boxes: box_temps(doc), power, ..Kept::default() };
         let mut ctx = Context::with_boxes(doc, &k.boxes);
         ctx.set_power(k.power.clone());
@@ -426,7 +428,7 @@ impl Kept {
     }
 
     /// Evaluate `s` again (re-tracing it when `retrace`), or drop it when it is no longer rated.
-    pub(super) fn put(&mut self, doc: &Document, ctx: &mut Context, s: RatedSubject, retrace: bool) {
+    pub(super) fn put(&mut self, doc: &Paths<'_>, ctx: &mut Context, s: RatedSubject, retrace: bool) {
         let rated = match s {
             RatedSubject::Wire(c) => wire_is_rated(doc, ctx, c),
             RatedSubject::Cable(k) => cable_is_rated(doc, ctx, k),
@@ -478,7 +480,7 @@ impl Kept {
     /// The panel wires of [`Self::unrated`], from scratch: while the project rates
     /// anything, one pass over the panel wires (open, and the rare ops that change what is rated);
     /// none otherwise.
-    pub(super) fn unrated_pass(&mut self, doc: &Document, ctx: &mut Context) {
+    pub(super) fn unrated_pass(&mut self, doc: &Paths<'_>, ctx: &mut Context) {
         if self.results.is_empty() {
             for c in std::mem::take(&mut self.unrated) {
                 self.forget(RatedSubject::Wire(c));
@@ -500,6 +502,7 @@ impl Kept {
     /// current from Power after them, when the load tree is kept) the wires of every net whose
     /// current changed and their cables. Returns the subjects whose rows may have changed.
     pub fn update(&mut self, doc: &Document, touch: &Touch, power: Option<std::sync::Arc<NetLoads>>) -> BTreeSet<RatedSubject> {
+        let doc = &Paths::new(doc);
         self.evaluated = 0;
         // The rating table is parsed again only when an op reaches it.
         let fresh = touch.table || touch.all_results;
@@ -622,8 +625,7 @@ impl Kept {
                 RatedSubject::Cable(k) => doc.cables().get(&k).into_iter().flat_map(|c| c.cores.iter().filter_map(|m| m.wire())).collect(),
             };
             for w in wires {
-                let Context { parallel, strips, .. } = &mut ctx;
-                for w in parallel.beside(doc, strips, w) {
+                for w in ctx.parallel.beside(doc, w) {
                     results.insert(RatedSubject::Wire(w));
                     results.extend(doc.cables_of(w).into_iter().map(RatedSubject::Cable));
                 }

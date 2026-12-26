@@ -27,6 +27,7 @@
 //! - A net that carries a potential left out of the checks has none of these rows.
 //! - Two points the symbol itself bridges are one point of the device, never a fault.
 
+use crate::circuits::paths::Paths;
 use std::collections::{BTreeMap, BTreeSet};
 
 use ecad_model::connectivity::wiring::PotentialKind;
@@ -299,6 +300,7 @@ fn supplied_at(x: &ecad_model::ConnectionPoint) -> bool {
 /// Trace from net `start`, as [`crate::circuits::trace`] does, to everything it comes to.
 fn reach(doc: &Document, start: NetKey) -> Reach {
     use crate::circuits::trace::{MAX_TRACE_NETS, Step, step};
+    let doc = &Paths::new(doc);
     let conn = doc.connectivity();
     let mut r = Reach::default();
     let mut next = vec![start];

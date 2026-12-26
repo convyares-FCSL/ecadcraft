@@ -11,6 +11,7 @@
 //!   ([`crate::circuits::supply::feeding`]); of several minimums the largest.
 //! - A cable core and a busbar's run have no minimum, nor has a wire with no size. A size in AWG is not compared.
 
+use crate::circuits::paths::Paths;
 use std::cell::RefCell;
 use std::collections::BTreeMap;
 
@@ -119,7 +120,7 @@ impl Minimums {
         if let Some(known) = self.nets.borrow().get(&n) {
             return *known;
         }
-        let found = self.largest(crate::circuits::supply::feeding(doc, n).0);
+        let found = self.largest(crate::circuits::supply::feeding(&Paths::new(doc), n).0);
         self.nets.borrow_mut().insert(n, found);
         found
     }

@@ -23,6 +23,7 @@
 //!
 //! This module excludes how a way back is found ([`crate::circuits::supply`]).
 
+use crate::circuits::paths::Paths;
 use std::collections::BTreeSet;
 
 use ecad_model::connectivity::supply::Supply;
@@ -75,7 +76,7 @@ pub(crate) struct Traced {
 }
 
 /// What feeds motor `c`: the supply typed on the potentials its points come from ([`supply::ways_back`]).
-pub(crate) fn traced(doc: &Document, c: DeviceId) -> Traced {
+pub(crate) fn traced(doc: &Paths<'_>, c: DeviceId) -> Traced {
     let conn = doc.connectivity();
     let wiring = &doc.settings().wiring;
     // The earth is the building's, whatever feeds the device.

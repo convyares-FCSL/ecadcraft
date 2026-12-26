@@ -25,6 +25,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
+use super::paths::Paths;
 use ecad_model::{ConnectionPointId, DeviceId, DeviceType, Document, NetKey, Node, Polarity, PotentialId, WireId};
 
 use super::circuit::is_panel_wire;
@@ -156,16 +157,16 @@ fn named(first: &[(DeviceId, String)], more: bool) -> String {
 }
 
 /// The current subject `s` is sized for with `device` upstream; none when that has no known current.
-pub(super) fn limit(doc: &Document, ctx: &mut super::circuit::Context, s: RatedSubject, device: &Device) -> Option<Limit> {
+pub(super) fn limit(doc: &Paths<'_>, ctx: &mut super::circuit::Context, s: RatedSubject, device: &Device) -> Option<Limit> {
     let rated = device.amps?;
     let breakers = match (device.of, s) {
         (Upstream::PowerSupply(c), RatedSubject::Wire(w)) if device.how == How::Traced && is_panel_wire(doc, w) => {
-            ctx.walks.of(doc, c, &mut ctx.strips).breakers(doc, w).filter(|b| b.amps < rated)
+            ctx.walks.of(doc, c).breakers(doc, w).filter(|b| b.amps < rated)
         }
         _ => None,
     };
     let share = match s {
-        RatedSubject::Wire(w) => ctx.parallel.share(doc, &ctx.draws, &mut ctx.strips, w),
+        RatedSubject::Wire(w) => ctx.parallel.share(doc, &ctx.draws, w),
         RatedSubject::Cable(k) => {
             // The core with the largest part, of those that come from it.
             let cores: Vec<WireId> = doc.cables().get(&k).into_iter().flat_map(|c| c.cores.iter().filter_map(|m| m.wire())).collect();
@@ -175,7 +176,7 @@ pub(super) fn limit(doc: &Document, ctx: &mut super::circuit::Context, s: RatedS
                 if !ctx.traces.comes_from(doc, n, device) {
                     continue;
                 }
-                let share = ctx.parallel.share(doc, &ctx.draws, &mut ctx.strips, w);
+                let share = ctx.parallel.share(doc, &ctx.draws, w);
                 let part = |s: Option<Share>| s.map_or(1.0, |s| s.part);
                 if most.is_none_or(|m| part(share) > part(m)) {
                     most = Some(share);
@@ -190,7 +191,7 @@ pub(super) fn limit(doc: &Document, ctx: &mut super::circuit::Context, s: RatedS
 
 /// The current subject `s` is sized for as the return of the circuits that come back by it ([`super::returns`]); of a cable's
 /// cores the largest.
-pub(super) fn limit_back(doc: &Document, ctx: &mut super::circuit::Context, s: RatedSubject) -> Option<Limit> {
+pub(super) fn limit_back(doc: &Paths<'_>, ctx: &mut super::circuit::Context, s: RatedSubject) -> Option<Limit> {
     let wires: Vec<WireId> = match s {
         RatedSubject::Wire(w) => vec![w],
         RatedSubject::Cable(k) => doc.cables().get(&k).into_iter().flat_map(|c| c.cores.iter().filter_map(|m| m.wire())).collect(),
@@ -199,7 +200,7 @@ pub(super) fn limit_back(doc: &Document, ctx: &mut super::circuit::Context, s: R
     let mut most: Option<Limit> = None;
     for w in wires {
         let Some(b) = power.returns().wire(w) else { continue };
-        let share = ctx.parallel.share(doc, &ctx.draws, &mut ctx.strips, w);
+        let share = ctx.parallel.share(doc, &ctx.draws, w);
         let amps = share.map_or(b.amps, |s| exact(b.amps * s.part));
         if most.as_ref().is_none_or(|m| amps > m.amps) {
             let back = ReturnOf { first: b.named(doc), more: b.more, most: b.most, one_line: b.one_line };
@@ -207,49 +208,6 @@ pub(super) fn limit_back(doc: &Document, ctx: &mut super::circuit::Context, s: R
         }
     }
     most
-}
-
-/// The terminal strips asked for, read once each.
-#[derive(Debug, Default)]
-pub(super) struct Strips(BTreeMap<DeviceId, Strip>);
-
-/// A strip's points by its terminals and its jumper bars.
-#[derive(Debug, Default)]
-pub(super) struct Strip {
-    /// The clamps joined at each point: those of its terminal's level.
-    pub(super) levels: BTreeMap<ConnectionPointId, Arc<[ConnectionPointId]>>,
-    /// The points of its fuse terminals: the position, and whether it is the side the fuse protects.
-    fuses: BTreeMap<ConnectionPointId, (String, bool)>,
-    bars: Vec<Vec<ConnectionPointId>>,
-    /// The bars at each point.
-    pub(super) on: BTreeMap<ConnectionPointId, Vec<usize>>,
-}
-
-impl Strips {
-    /// Strip `c`; none for any other device.
-    pub(super) fn of(&mut self, doc: &Document, c: DeviceId) -> Option<&Strip> {
-        let d = doc.devices().get(&c).filter(|d| matches!(d.device_type, DeviceType::TerminalStrip(_)))?;
-        Some(self.0.entry(c).or_insert_with(|| {
-            use crate::terminal_strips::terminal_blocks::{level_of, positions};
-            let mut s = Strip::default();
-            for p in positions(doc, c) {
-                let fuse = p.ty.key == crate::symbols::StarterKey::TerminalBlockFuse;
-                for points in p.levels.into_values() {
-                    if fuse {
-                        s.fuses.extend(points.into_iter().map(|t| (t, (p.label.clone(), level_of(doc, t).1 >= 2))));
-                        continue;
-                    }
-                    let points: Arc<[ConnectionPointId]> = points.into();
-                    s.levels.extend(points.iter().map(|t| (*t, points.clone())));
-                }
-            }
-            s.bars = ecad_model::connectivity::jumper_bars::joined(doc, c, d);
-            for (i, points) in s.bars.iter().enumerate() {
-                points.iter().for_each(|t| s.on.entry(*t).or_default().push(i));
-            }
-            s
-        }))
-    }
 }
 
 /// The outputs of power supply `c` of one polarity.
@@ -298,7 +256,7 @@ pub(crate) struct SupplyWalk {
 }
 
 impl SupplyWalk {
-    fn new(doc: &Document, supply: DeviceId, strips: &mut Strips) -> SupplyWalk {
+    fn new(doc: &Paths<'_>, supply: DeviceId) -> SupplyWalk {
         let conn = doc.connectivity();
         let home = location_id(doc, supply);
         let mut walk =
@@ -331,7 +289,7 @@ impl SupplyWalk {
                 // Its location may be that of the device it is part of.
                 walk.devices.extend(doc.belongs_to(c));
             }
-            if let Some(strip) = strips.of(doc, c) {
+            if let Some(strip) = doc.strip(c) {
                 if let Some(level) = strip.levels.get(&t)
                     && let Some(first) = level.iter().min()
                 {
@@ -345,7 +303,7 @@ impl SupplyWalk {
                     }
                 }
             }
-            feeds.insert(t, fed_at(doc, supply, c, t, strips));
+            feeds.insert(t, fed_at(doc, supply, c, t));
             left.extend(next.into_iter().filter(|x| seen.insert(*x)));
         }
         // A point the wires and joins do not lead to is joined in a way that is not known here.
@@ -448,12 +406,12 @@ pub(super) fn exact(amps: f64) -> f64 {
 }
 
 /// What a wire from the + of `supply` feeds at point `t` of device `c`.
-fn fed_at(doc: &Document, supply: DeviceId, c: DeviceId, t: ConnectionPointId, strips: &mut Strips) -> Feeds {
+fn fed_at(doc: &Paths<'_>, supply: DeviceId, c: DeviceId, t: ConnectionPointId) -> Feeds {
     let known = |amps: Option<f64>, fuse: Option<&String>| amps.map_or(Feeds::Other, |a| Feeds::Breaker(a, fuse.cloned()));
     if c == supply {
         return if plus_outputs(doc, c).any(|x| x == t) { Feeds::Nothing } else { Feeds::Other };
     }
-    if let Some(strip) = strips.of(doc, c) {
+    if let Some(strip) = doc.strip(c) {
         return match strip.fuses.get(&t) {
             Some((position, false)) => known(trace::amps_of(doc, c, Some(position)), Some(position)),
             Some((_, true)) => Feeds::Other,
@@ -502,11 +460,11 @@ pub(super) struct Walks {
 
 impl Walks {
     /// The walk of `supply`, made when it is not there.
-    fn of(&mut self, doc: &Document, supply: DeviceId, strips: &mut Strips) -> Arc<SupplyWalk> {
+    fn of(&mut self, doc: &Paths<'_>, supply: DeviceId) -> Arc<SupplyWalk> {
         if let Some(w) = self.of.get(&supply) {
             return w.clone();
         }
-        let walk = Arc::new(SupplyWalk::new(doc, supply, strips));
+        let walk = Arc::new(SupplyWalk::new(doc, supply));
         walk.nets.iter().for_each(|n| {
             self.nets.entry(*n).or_default().insert(supply);
         });
@@ -558,13 +516,13 @@ pub(super) struct Parallel {
 }
 
 impl Parallel {
-    fn place_of(&mut self, doc: &Document, strips: &mut Strips, t: ConnectionPointId) -> ConnectionPointId {
+    fn place_of(&mut self, doc: &Paths<'_>, t: ConnectionPointId) -> ConnectionPointId {
         if let Some(p) = self.place.get(&t) {
             return *p;
         }
         let mut all: BTreeSet<ConnectionPointId> = BTreeSet::from([t]);
         if let Some(c) = doc.connection_points().get(&t).and_then(|x| x.device()) {
-            if let Some(strip) = strips.of(doc, c) {
+            if let Some(strip) = doc.strip(c) {
                 all.extend(strip.levels.get(&t).into_iter().flat_map(|l| l.iter().copied()));
             } else if trace::is_power_supply(doc, c) {
                 all.extend(
@@ -582,9 +540,9 @@ impl Parallel {
     }
 
     /// The conductors between the same two places as `w`, itself among them; it alone when there is no other.
-    pub(super) fn beside(&mut self, doc: &Document, strips: &mut Strips, w: WireId) -> Vec<WireId> {
+    pub(super) fn beside(&mut self, doc: &Paths<'_>, w: WireId) -> Vec<WireId> {
         let Some([a, b]) = doc.wires().get(&w).map(|x| x.ends) else { return Vec::new() };
-        let (a, b) = (self.place_of(doc, strips, a), self.place_of(doc, strips, b));
+        let (a, b) = (self.place_of(doc, a), self.place_of(doc, b));
         let (from, to) = (a.min(b), a.max(b));
         if from == to {
             return vec![w];
@@ -594,7 +552,7 @@ impl Parallel {
             for t in self.members.get(&from).cloned().unwrap_or_default() {
                 for (x, _) in doc.ends_at(t) {
                     let Some(ends) = doc.wires().get(&x).map(|x| x.ends) else { continue };
-                    let ends = ends.map(|t| self.place_of(doc, strips, t));
+                    let ends = ends.map(|t| self.place_of(doc, t));
                     if let Some(other) = ends.into_iter().find(|p| *p != from) {
                         by.entry(other).or_default().push(x);
                     }
@@ -606,11 +564,11 @@ impl Parallel {
     }
 
     /// The part wire or core `w` has of what it shares with those beside it; none when it is alone.
-    fn share(&mut self, doc: &Document, draws: &WireDraws, strips: &mut Strips, w: WireId) -> Option<Share> {
+    fn share(&mut self, doc: &Paths<'_>, draws: &WireDraws, w: WireId) -> Option<Share> {
         if let Some(s) = self.shares.get(&w) {
             return *s;
         }
-        let all = self.beside(doc, strips, w);
+        let all = self.beside(doc, w);
         if all.len() < 2 {
             self.shares.insert(w, None);
             return None;

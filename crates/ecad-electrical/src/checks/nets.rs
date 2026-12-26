@@ -1,5 +1,6 @@
 //! The wiring checks: nets, routes, conductors, pages, connection points and aids (boxes).
 
+use crate::circuits::paths::Paths;
 use ecad_model::naming::id::PotentialId;
 
 use super::*;
@@ -166,7 +167,7 @@ fn under_minimum(doc: &Document, id: NetKey, net: &NetData) -> (Vec<Check>, BTre
     if !minimums.any() {
         return Default::default();
     }
-    let (potentials, passed) = crate::circuits::supply::feeding(doc, id);
+    let (potentials, passed) = crate::circuits::supply::feeding(&Paths::new(doc), id);
     let Some(least) = minimums.largest(potentials) else { return (Vec::new(), passed) };
     let row = |(w, size): (WireId, f64)| {
         let (page, at) = conductor_place(doc, w, None);

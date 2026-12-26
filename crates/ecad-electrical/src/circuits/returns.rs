@@ -22,6 +22,7 @@
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
+use super::paths::Paths;
 use ecad_model::connectivity::wiring::{self, PotentialKind};
 use ecad_model::objects::devices::PowerSupply;
 use ecad_model::{ConnectionPointId, DeviceId, DeviceType, Document, NetKey, Node, PointRole, Polarity, WireId};
@@ -29,7 +30,7 @@ use ecad_model::{ConnectionPointId, DeviceId, DeviceType, Document, NetKey, Node
 use super::graph::{Found, Graph};
 use super::load_tree::{self, LoadTree, Reach, SourceKey, SourceType};
 use super::trace;
-use super::upstream::{Strips, exact};
+use super::upstream::exact;
 
 /// The most circuits a row names.
 const NAMED: usize = 6;
@@ -125,7 +126,7 @@ struct Region {
 
 /// What the tree says of the circuits.
 struct Circuits<'a> {
-    doc: &'a Document,
+    doc: &'a Paths<'a>,
     /// Every source by its tag; a circuit is its place here.
     keys: Vec<&'a SourceKey>,
     amps: Vec<Option<f64>>,
@@ -138,7 +139,7 @@ struct Circuits<'a> {
 }
 
 impl<'a> Circuits<'a> {
-    fn of(doc: &'a Document, tree: &'a LoadTree) -> Self {
+    fn of(doc: &'a Paths<'a>, tree: &'a LoadTree) -> Self {
         let mut keys: Vec<&SourceKey> = tree.sources.iter().filter(|(_, (ty, _))| *ty != SourceType::PlcBackplane).map(|(k, _)| k).collect();
         keys.sort_by_cached_key(|k| crate::locations::natural_key(&trace::device_words(doc, k.device, k.output.as_deref())));
         let number: BTreeMap<&SourceKey, usize> = keys.iter().enumerate().map(|(i, k)| (*k, i)).collect();
@@ -212,11 +213,10 @@ fn potential(doc: &Document, n: NetKey) -> (Option<PotentialKind>, Option<String
 }
 
 /// The regions of `doc`.
-fn regions(doc: &Document, circuits: &Circuits<'_>) -> Vec<Region> {
+fn regions(doc: &Paths<'_>, circuits: &Circuits<'_>) -> Vec<Region> {
     // Whether each potential is a return is asked once.
     let mut seen: BTreeSet<NetKey> = BTreeSet::new();
     let mut out = Vec::new();
-    let mut strips = Strips::default();
     if !doc.settings().wiring.potentials.iter().any(|p| p.kind == Some(PotentialKind::Return)) {
         return out;
     }
@@ -226,14 +226,14 @@ fn regions(doc: &Document, circuits: &Circuits<'_>) -> Vec<Region> {
         }
         let (kind, on) = potential(doc, n);
         if kind == Some(PotentialKind::Return) {
-            out.push(region(doc, circuits, n, on, &mut strips, &mut seen));
+            out.push(region(doc, circuits, n, on, &mut seen));
         }
     }
     out
 }
 
 /// The region of net `n`.
-fn region(doc: &Document, circuits: &Circuits<'_>, n: NetKey, on: Option<String>, strips: &mut Strips, seen: &mut BTreeSet<NetKey>) -> Region {
+fn region(doc: &Paths<'_>, circuits: &Circuits<'_>, n: NetKey, on: Option<String>, seen: &mut BTreeSet<NetKey>) -> Region {
     let conn = doc.connectivity();
     let mut r = Region { on, ..Region::default() };
     let mut left = vec![n];
@@ -250,7 +250,7 @@ fn region(doc: &Document, circuits: &Circuits<'_>, n: NetKey, on: Option<String>
             if let Some(first) = inside.iter().min() {
                 r.graph.join(Place::Point(*t), Place::Inside(*first.min(t)));
             }
-            let cross = r.at(doc, circuits, *t, strips);
+            let cross = r.at(doc, circuits, *t);
             r.points.insert(*t);
             r.points.extend(cross.iter().copied());
             // To a net that is no line and no earth.
@@ -272,10 +272,10 @@ fn region(doc: &Document, circuits: &Circuits<'_>, n: NetKey, on: Option<String>
 
 impl Region {
     /// Note what point `t` is; the points of its device that it leads to.
-    fn at(&mut self, doc: &Document, circuits: &Circuits<'_>, t: ConnectionPointId, strips: &mut Strips) -> Vec<ConnectionPointId> {
+    fn at(&mut self, doc: &Paths<'_>, circuits: &Circuits<'_>, t: ConnectionPointId) -> Vec<ConnectionPointId> {
         let Some(c) = doc.connection_points().get(&t).filter(|x| !x.protective_earth).and_then(|x| x.device()) else { return Vec::new() };
-        if let Some(strip) = strips.of(doc, c) {
-            return self.at_terminal(c, t, strip);
+        if let Some(strip) = doc.strip(c) {
+            return self.at_terminal(c, t, &strip);
         }
         if let Some((c, supply)) = ecad_model::connectivity::source::supply_output(doc, t) {
             let plus = doc.connection_points().get(&t).is_some_and(|x| x.polarity == Some(Polarity::Plus));
@@ -371,7 +371,7 @@ impl Region {
         out
     }
 
-    fn at_terminal(&mut self, c: DeviceId, t: ConnectionPointId, strip: &super::upstream::Strip) -> Vec<ConnectionPointId> {
+    fn at_terminal(&mut self, c: DeviceId, t: ConnectionPointId, strip: &super::paths::Strip) -> Vec<ConnectionPointId> {
         let mut to = Vec::new();
         if let Some(level) = strip.levels.get(&t)
             && let Some(first) = level.iter().min()
@@ -474,7 +474,7 @@ type Given = Vec<(usize, Vec<(usize, usize)>, f64)>;
 
 impl Returns {
     /// The returns of `doc`, whose loads `tree` has and which draw what `drawn` says.
-    pub(super) fn of(doc: &Document, tree: &LoadTree, drawn: &dyn Fn(DeviceId) -> f64) -> Returns {
+    pub(super) fn of(doc: &Paths<'_>, tree: &LoadTree, drawn: &dyn Fn(DeviceId) -> f64) -> Returns {
         let mut out = Returns::default();
         let mut circuits = Circuits::of(doc, tree);
         if circuits.keys.is_empty() {
@@ -493,7 +493,7 @@ impl Returns {
 
     #[allow(clippy::too_many_arguments)]
     fn add(
-        &mut self, doc: &Document, tree: &LoadTree, circuits: &mut Circuits<'_>, r: &Region, drawn: &dyn Fn(DeviceId) -> f64,
+        &mut self, doc: &Paths<'_>, tree: &LoadTree, circuits: &mut Circuits<'_>, r: &Region, drawn: &dyn Fn(DeviceId) -> f64,
         poles: &BTreeMap<DeviceId, f64>, sums: bool,
     ) {
         let ends = r.roots.is_empty();

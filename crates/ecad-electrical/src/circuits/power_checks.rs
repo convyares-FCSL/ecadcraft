@@ -388,11 +388,9 @@ fn power_rows(doc: &Document, tree: &LoadTree, budget: &Budget, out: &mut Vec<Ch
                 .with("tag", Fill::own(crate::devices::tags::tag_words(doc, d))),
         ));
     }
-    let loads: BTreeSet<DeviceId> = tree.sources.values().flat_map(|(_, w)| w.loads.keys().copied()).collect();
-    for d in loads {
+    for (d, sources) in tree.sources_of_each() {
         // A slot's backplane is no second supply beside the one it is wired to.
-        let supplies: Vec<&SourceKey> =
-            tree.sources_of(d).into_iter().filter(|k| !matches!(tree.sources.get(k), Some((SourceType::PlcBackplane, _)))).collect();
+        let supplies: Vec<&SourceKey> = sources.into_iter().filter(|k| !matches!(tree.sources.get(k), Some((SourceType::PlcBackplane, _)))).collect();
         let mut feeding: Vec<String> = supplies.iter().map(|k| source_words(k)).collect();
         feeding.dedup();
         let sources: Vec<About> = supplies.iter().map(|k| About::Device(k.device)).collect();

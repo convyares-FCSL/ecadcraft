@@ -13,10 +13,11 @@
 //!
 //! This module computes; it stores nothing.
 
+use super::paths::Paths;
 use ecad_model::geometry::units::{Amps, Percent, Volts, Watts};
 use ecad_model::objects::devices::motor::{MAX_CURRENT_AMPS, MAX_POWER_WATTS, MAX_VOLTAGE_VOLTS};
 use ecad_model::objects::devices::{Motor, Phases};
-use ecad_model::{DeviceId, DeviceType, Document};
+use ecad_model::{DeviceId, DeviceType};
 
 use crate::devices::supply::{self, Fed};
 
@@ -52,7 +53,7 @@ pub(crate) fn filled(m: &Motor, fed: Option<Volts>) -> Motor {
 }
 
 /// The voltage motor `c` is fed at, by what its wires come from, else by the project's incoming supply.
-fn fed_at(doc: &Document, c: DeviceId, m: &Motor) -> Option<Volts> {
+fn fed_at(doc: &Paths<'_>, c: DeviceId, m: &Motor) -> Option<Volts> {
     let from = supply::traced(doc, c);
     match from.fed {
         Some(fed) => supply::voltage(m.phases, &fed),
@@ -72,7 +73,7 @@ pub(crate) struct Figures {
 
 /// What motor `c` has with the figure it lacks filled in; `None` for a device that is no motor, and for a motor of which
 /// nothing can be worked out.
-pub(crate) fn of(doc: &Document, c: DeviceId) -> Option<Figures> {
+pub(crate) fn of(doc: &Paths<'_>, c: DeviceId) -> Option<Figures> {
     let Some(DeviceType::Motor(m)) = doc.devices().get(&c).map(|d| &d.device_type) else { return None };
     let typed = [m.rated_power.is_some(), m.rated_current.is_some(), m.power_factor.is_some(), m.efficiency.is_some()];
     // Asked of every motor after every edit: what feeds it is traced only where a voltage leads to a figure.
