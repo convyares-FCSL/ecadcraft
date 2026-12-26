@@ -78,7 +78,10 @@ impl Picture {
         let (left, w, h) = shown_part(layout);
         let k = (ui.available_width() / w as f32).min(MAX_H / h as f32);
         let (rect, all) = ui.allocate_exact_size(vec2(w as f32 * k, h as f32 * k), Sense::hover());
-        all.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Image, true, tr!("inspector.page.title_block")));
+        let total = b.sample.input.total.as_str();
+        let said =
+            tr!("title_blocks.picture.said", block = tr!("inspector.page.title_block"), page = b.sample.page.clone(), total = total.to_string());
+        all.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Image, true, &said));
         ecad_widgets::prim::author_id(&all, PICTURE);
         let sheet = crate::canvas::Sheet::Paper.tokens();
         let view = canvas::View { o: pos2(rect.left() - left as f32 * k, rect.bottom()), k };
@@ -134,11 +137,6 @@ fn shown_part(l: &TitleBlockLayout) -> (f64, f64, f64) {
 }
 
 impl App {
-    /// The number of sheets the picture says the project has.
-    pub fn title_block_total(&self) -> Option<String> {
-        self.settings.title_block.block.as_ref().map(|b| b.sample.input.total.clone())
-    }
-
     /// Read the picture again if the project or the page shown changed since; its logos when they are first shown.
     pub(crate) fn title_block_picture(&mut self, ctx: &egui::Context) {
         self.tb_refresh();

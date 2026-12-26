@@ -49,7 +49,8 @@ fn a_field_in_the_picture_goes_to_its_box_and_shows_what_is_typed() {
     };
     let checks = h.state_mut().cad.run("checks", json!({})).unwrap();
     settings(&mut h);
-    assert_eq!(h.state().title_block_total(), Some(total), "the picture counts the sheets the page does");
+    let picture = h.get_by_id("settings.project.title_block").accesskit_node().label().unwrap_or_default();
+    assert!(picture.ends_with(&format!("of {total}")), "the picture counts the sheets the page does: {picture}");
     assert_eq!(h.query_all_by_label(NOWHERE).count(), 0, "the built-in title block prints every field");
     for key in KEYS {
         assert!(pictured(&h, key).is_some_and(|l| l.ends_with(": blank")), "{key}: {:?}", pictured(&h, key));

@@ -19,7 +19,8 @@
     "library.images.n_images": {
       "one": "{n} image",
       "other": "{n} images"
-    }
+    },
+    "title_blocks.picture.said": "{block}, {page} of {total}"
   },
   "fr": {
     "shell.ribbon.side_panels": "Panneaux",
@@ -41,7 +42,8 @@
     "library.images.n_images": {
       "one": "{n} image",
       "other": "{n} images"
-    }
+    },
+    "title_blocks.picture.said": "{block}, {page} sur {total}"
   },
   "de": {
     "shell.ribbon.side_panels": "Bereiche",
@@ -63,6 +65,7 @@
     "library.images.n_images": {
       "one": "{n} Bild",
       "other": "{n} Bilder"
-    }
+    },
+    "title_blocks.picture.said": "{block}, {page} von {total}"
   }
 }
