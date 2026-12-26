@@ -224,3 +224,30 @@ fn arc_extremes(center: Pt, radius: f64, start: f64, end: f64) -> Vec<Pt> {
     out.extend((0..4).map(|k| f64::from(k) * tau / 4.0).filter(|a| (a - start).rem_euclid(tau) <= sweep).map(at));
     out
 }
+/// The part of a text's area from share `a` to share `b` of its length, for a text turned by `rotation`.
+pub fn along((lo, hi): (Pt, Pt), rotation: f64, a: f64, b: f64) -> (Pt, Pt) {
+    let (sin, cos) = rotation.sin_cos();
+    let level = cos.abs() >= sin.abs();
+    let (a, b) = if (if level { cos } else { sin }) < 0.0 { (1.0 - b, 1.0 - a) } else { (a, b) };
+    if level {
+        let w = hi.x - lo.x;
+        (Pt::new(lo.x + a * w, lo.y), Pt::new(lo.x + b * w, hi.y))
+    } else {
+        let h = hi.y - lo.y;
+        (Pt::new(lo.x, lo.y + a * h), Pt::new(hi.x, lo.y + b * h))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_text_is_shared_out_along_the_way_it_reads() {
+        let whole = (Pt::new(0.0, 0.0), Pt::new(10.0, 2.0));
+        assert_eq!(along(whole, 0.0, 0.0, 0.5), (Pt::new(0.0, 0.0), Pt::new(5.0, 2.0)));
+        assert_eq!(along(whole, std::f64::consts::PI, 0.0, 0.5), (Pt::new(5.0, 0.0), Pt::new(10.0, 2.0)));
+        let up = (Pt::new(0.0, 0.0), Pt::new(2.0, 10.0));
+        assert_eq!(along(up, std::f64::consts::FRAC_PI_2, 0.5, 1.0), (Pt::new(0.0, 5.0), Pt::new(2.0, 10.0)));
+    }
+}

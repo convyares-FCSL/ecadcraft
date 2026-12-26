@@ -6087,10 +6087,6 @@
     "en": "Book order",
     "status": "draft"
   },
-  "publish.bookmarks_and_cross_reference_links": {
-    "en": "Bookmarks and cross-reference links",
-    "status": "draft"
-  },
   "publish.changed_since_the_last_release": {
     "en": "Changed since the last release",
     "status": "draft"

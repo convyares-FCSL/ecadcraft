@@ -1223,6 +1223,15 @@ pub fn ref_classes(doc: &Document, c: DeviceId) -> Vec<(RepresentationId, crate:
         .collect()
 }
 
+/// Whose place each drawn half and pin of connector `c` shows ([`ref_edges`]).
+pub fn mates(doc: &Document, c: DeviceId) -> BTreeMap<RepresentationId, Vec<RepresentationId>> {
+    let mut out: BTreeMap<RepresentationId, Vec<RepresentationId>> = BTreeMap::new();
+    for (s, t) in ref_edges(doc, c, &ref_classes(doc, c)) {
+        out.entry(s).or_default().push(t);
+    }
+    out
+}
+
 /// The edges between connector `c`'s members: each half's whole-half symbol shows
 /// the other half's, and a pin whose mate is drawn only on other pages shows those.
 pub fn ref_edges(

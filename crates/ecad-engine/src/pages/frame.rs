@@ -20,6 +20,7 @@ use ecad_model::{Document, PageId};
 use crate::styles::draw::LOOK;
 use ecad_electrical::pages::frames;
 use ecad_electrical::pages::frames::{FRAME_ACI, LAYER};
+use ecad_electrical::pages::generated::Goes;
 use ecad_model::look::Look as _;
 
 /// The layer as the projection adds it.
@@ -59,6 +60,24 @@ pub struct Part {
     pub aci: Option<u8>,
     /// Its layer: [`LAYER`], or a generated page's content layer.
     pub layer: &'static str,
+    /// Where it goes when it is clicked in a PDF.
+    pub goes: Option<Goes>,
+}
+
+impl Part {
+    /// A part that goes nowhere.
+    pub(crate) fn new(kind: EntityKind, weight: Option<u16>, aci: Option<u8>, layer: &'static str) -> Part {
+        Part { kind, weight, aci, layer, goes: None }
+    }
+}
+
+/// `parts` go to `to` when they are clicked in a PDF; nowhere for `None`.
+pub(crate) fn go(parts: Option<&mut [Part]>, to: Option<&Goes>) {
+    if let Some(to) = to {
+        for p in parts.into_iter().flatten() {
+            p.goes = Some(to.clone());
+        }
+    }
 }
 
 /// The entity of `part` with `handle`.

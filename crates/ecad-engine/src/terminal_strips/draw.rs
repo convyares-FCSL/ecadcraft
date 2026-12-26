@@ -23,7 +23,7 @@ use crate::convert::kind_for_primitive;
 use crate::pages::frame::{FrameInput, Part};
 use ecad_electrical::language::{Language, Prints};
 use ecad_electrical::pages::frames::THIN_WEIGHT;
-use ecad_electrical::pages::generated::{LAYER, MISSING, continued};
+use ecad_electrical::pages::generated::{Goes, LAYER, MISSING, continued};
 use ecad_electrical::reports::kept::ReportModels;
 use ecad_electrical::terminal_strips::accessories::Acc;
 use ecad_electrical::terminal_strips::pages::*;
@@ -92,7 +92,7 @@ impl Pen {
     }
     fn line_w(&mut self, a: (f64, f64), b: (f64, f64), weight: u16) {
         let kind = kind_for_primitive(&Primitive::Line { a: self.p(a.0, a.1), b: self.p(b.0, b.1) });
-        self.out.push(Part { kind, weight: Some(weight), aci: None, layer: LAYER });
+        self.out.push(Part::new(kind, Some(weight), None, LAYER));
     }
     fn line(&mut self, a: (f64, f64), b: (f64, f64)) {
         self.line_w(a, b, THIN_WEIGHT);
@@ -119,7 +119,7 @@ impl Pen {
     fn rect(&mut self, a: (f64, f64), b: (f64, f64)) {
         let v = vec![self.p(a.0, a.1), self.p(b.0, a.1), self.p(b.0, b.1), self.p(a.0, b.1)];
         let kind = kind_for_primitive(&Primitive::Polyline { vertices: v, closed: true, bulges: ecad_model::Bulges::STRAIGHT });
-        self.out.push(Part { kind, weight: Some(THIN_WEIGHT), aci: None, layer: LAYER });
+        self.out.push(Part::new(kind, Some(THIN_WEIGHT), None, LAYER));
     }
     fn dashed_rect(&mut self, a: (f64, f64), b: (f64, f64)) {
         self.dashed((a.0, a.1), (b.0, a.1));
@@ -154,7 +154,7 @@ impl Pen {
             for (t0, t1) in [(0.0, run.min(clear.0 - sx)), ((clear.1 - sx).max(0.0), run)] {
                 if t1 > t0 {
                     let kind = kind_for_primitive(&Primitive::Line { a: self.p(sx + t0, sy + t0), b: self.p(sx + t1, sy + t1) });
-                    self.out.push(Part { kind, weight: Some(PE_WEIGHT), aci: Some(aci), layer });
+                    self.out.push(Part::new(kind, Some(PE_WEIGHT), Some(aci), layer));
                 }
             }
             c += PE_STROKE_MM;
@@ -165,7 +165,7 @@ impl Pen {
         let center = self.p(at.0, at.1);
         for k in [1.0, 0.66, 0.33] {
             let kind = kind_for_primitive(&Primitive::Circle { center, radius: radius * k * self.k });
-            self.out.push(Part { kind, weight: Some(THIN_WEIGHT), aci: None, layer: LAYER });
+            self.out.push(Part::new(kind, Some(THIN_WEIGHT), None, LAYER));
         }
     }
     /// Text at `at`, rotated 90° (reading upwards) when `up`, fitted to `room` along its line.
@@ -190,7 +190,14 @@ impl Pen {
             backwards: false,
             upside_down: false,
         });
-        self.out.push(Part { kind, weight: draw.weight, aci: None, layer: LAYER });
+        self.out.push(Part::new(kind, draw.weight, None, LAYER));
+    }
+    /// [`Pen::text`] that goes to `to` when it is clicked in a PDF.
+    #[allow(clippy::too_many_arguments)]
+    fn reference(&mut self, at: (f64, f64), draw: TextDraw, value: &str, up: bool, room: Option<f64>, to: Option<(PageId, Pt)>) {
+        let from = self.out.len();
+        self.text(at, draw, value, HAlign::Center, up, room);
+        crate::pages::frame::go(self.out.get_mut(from..), to.map(Goes::spot).as_ref());
     }
     /// A value, or the `?` box about `at` when it is missing.
     fn value(&mut self, doc: &Document, at: (f64, f64), draw: TextDraw, value: Option<&str>, h: HAlign, room: Option<f64>) {
@@ -355,7 +362,7 @@ fn draw_strip(doc: &Document, pen: &mut Pen, s: &StripData, j: usize, avail: f64
                 let (left, right) = if beside.is_some() { (BESIDE_BREAK_MM, BESIDE_BREAK_MM) } else { (1.2, 2.0) };
                 pen.text((cx - left, mid), lk.point, &label, HAlign::Center, true, Some(room));
                 if let Some(place) = &r.place {
-                    pen.text((cx + right, mid), lk.reference, &place.text(style), HAlign::Center, true, Some(room.min(g.body * 0.55)));
+                    pen.reference((cx + right, mid), lk.reference, &place.text(style), true, Some(room.min(g.body * 0.55)), r.go);
                 }
                 if r.breaks() {
                     // A fuse a 3 × 6 mm box on a line, a disconnect a slanted stroke. With bars, the line runs from
@@ -792,8 +799,8 @@ fn end_devices(
         let mid = (x0 + x1) / 2.0;
         let tag = o.device(*dev).map(|r| r.tag.clone());
         pen.value(doc, (mid, lo + (hi - lo) * 0.68), lk.cable, tag.as_deref(), HAlign::Center, room);
-        if let Some(place) = ecad_electrical::terminal_strips::pages::far_place(doc, *w, *dev, cx) {
-            pen.text((mid, lo + (hi - lo) * 0.3), lk.reference, &place, HAlign::Center, false, room);
+        if let Some((place, to)) = ecad_electrical::terminal_strips::pages::far_place(doc, *w, *dev, cx) {
+            pen.reference((mid, lo + (hi - lo) * 0.3), lk.reference, &place, false, room, Some(to));
         }
         i = e;
     }

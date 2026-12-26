@@ -833,12 +833,7 @@ const TOUCH: f64 = 0.01;
 /// [`MAX_CONNECTOR_PLACES`] then `+n`: under it, or right of it where its pins leave it downwards, whose numbers and wires
 /// are below. A half drawn against its mate shows none: the mate is seen beside it. O(the connector's symbols).
 pub(crate) fn connector_parts(doc: &Document, places: &mut Places<'_>, c: DeviceId, look: &dyn Look) -> Vec<(PageId, Part)> {
-    let list = crate::connectors::ref_classes(doc, c);
-    let edges = crate::connectors::ref_edges(doc, c, &list);
-    let mut targets: BTreeMap<RepresentationId, Vec<RepresentationId>> = BTreeMap::new();
-    for (s, t) in edges {
-        targets.entry(s).or_default().push(t);
-    }
+    let targets = crate::connectors::mates(doc, c);
     let k = unit(doc);
     let box_of = |r: &ecad_model::Representation| match (&r.form, crate::devices::tags::rep_definition(doc, r)) {
         (Form::Symbol, Some((def, pl))) => crate::devices::texts::placed_box(def, &pl),

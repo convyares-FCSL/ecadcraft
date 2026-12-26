@@ -280,9 +280,11 @@ pub(crate) fn node_csv(doc: &Document, plc: &Plc) -> Option<crate::reports::Tabl
     for t in overview::no_node_tiles(doc, plc) {
         push("", &t);
     }
-    Some(Table {
+    let table = Table {
         names: Vec::new(),
+        units: Vec::new(),
         headers: vec!["Node", "Slot", "Tag", "PLC type", "Description", "Addresses", "Channels", "Used", "Reserved", "Spare", "Not used", "Place"],
         rows,
-    })
+    };
+    Some(table.with_counts(&["Slot", "Channels", "Used", "Reserved", "Spare", "Not used"]))
 }

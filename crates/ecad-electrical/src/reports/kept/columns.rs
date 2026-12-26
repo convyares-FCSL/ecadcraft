@@ -100,6 +100,9 @@ impl ReportColumn for WireColumn {
     fn key(self) -> Cow<'static, str> {
         Cow::Borrowed(self.word())
     }
+    fn unit(self) -> Option<&'static str> {
+        (self == WireColumn::CrossSection).then_some("mm\u{b2}")
+    }
 }
 
 ecad_model::word_enum! {
@@ -260,6 +263,13 @@ impl ReportColumn for CableColumn {
     }
     fn number(self) -> bool {
         self == CableColumn::Cores
+    }
+    fn unit(self) -> Option<&'static str> {
+        match self {
+            CableColumn::Cores => Some(""),
+            CableColumn::Length => Some("m"),
+            _ => None,
+        }
     }
 }
 
@@ -493,6 +503,13 @@ impl ReportColumn for BomColumn {
     }
     fn number(self) -> bool {
         matches!(self, BomColumn::Field(BomField::Qty | BomField::StockLength))
+    }
+    fn unit(self) -> Option<&'static str> {
+        match self {
+            BomColumn::Field(BomField::Item | BomField::Line | BomField::Qty | BomField::OrderQty | BomField::PackSize) => Some(""),
+            BomColumn::Field(BomField::StockLength) => Some("m"),
+            _ => None,
+        }
     }
 }
 

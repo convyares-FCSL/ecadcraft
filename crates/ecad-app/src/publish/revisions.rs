@@ -290,7 +290,7 @@ impl App {
                                 open_folder =
                                     key.checked_sub(1).and_then(|i| v.rows.issued.get(i)).and_then(|r| r.folder.clone().filter(|_| r.folder_exists));
                             }
-                            TableEvent::Export(csv) => crate::workspace::copy_csv(ui, csv),
+                            TableEvent::Export(what) => crate::workspace::export(ui, what),
                             _ => {}
                         }
                     }

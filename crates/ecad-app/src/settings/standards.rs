@@ -448,7 +448,7 @@ pub fn show(t: &mut App, ui: &mut egui::Ui) {
                     v.style_detail = DetailState::default();
                 }
             }
-            (_, TableEvent::Export(csv)) => crate::workspace::copy_csv(ui, csv),
+            (_, TableEvent::Export(what)) => crate::workspace::export(ui, what),
             _ => {}
         }
     }

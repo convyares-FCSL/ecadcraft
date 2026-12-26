@@ -461,7 +461,7 @@ nets**.
   names, by its part number; typed on the [wire type](styles.md#wire-types), a dash when there is none or the wire is a cable's core), Length (in metres, typed here; blank when
   not known),
   Page and Status (a tick when fine, else `check`, `provisional` or what its rating found).
-- **Ribbon**: **Columns**; **Export** (the rows shown, as CSV) and **Add to project** (the wire list as a page
+- **Ribbon**: **Columns**; **Export** (the rows shown, as CSV), **Excel** (the same as a workbook) and **Add to project** (the wire list as a page
   of the book: this is the wire report); **Its page** goes to where the picked wire is drawn. **Delete**
   deletes the picked wire when it is drawn as one line between its two points; a line joined to it is left with a free
   end. **Add**, **Duplicate** and **On panel** are greyed: a wire is drawn on a page. **Renumber**

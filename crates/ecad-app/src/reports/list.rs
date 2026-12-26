@@ -350,7 +350,7 @@ pub(crate) fn show(t: &mut crate::shell::app::App, ui: &mut egui::Ui) {
         ui.horizontal(|ui| {
             ui.add_space(space::S);
             ecad_widgets::prim::body(ui, tr!("reports.panel.save_as"), true);
-            let e = crate::shell::pick::path_field(ui, path, "ecad.reports.export.path", crate::shell::pick::CSV_OUT, Some(520.0));
+            let e = crate::shell::pick::path_field(ui, path, "ecad.reports.export.path", crate::shell::pick::list_out(path), Some(520.0));
             go = ui.add(ecad_widgets::prim::Button::new(tr!("reports.panel.save")).kind(ecad_widgets::prim::Kind::Primary).small()).clicked()
                 || (e.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)));
             cancel = ui.add(ecad_widgets::prim::Button::new(tr!("agent.undo_session.cancel")).small()).clicked();
@@ -411,7 +411,7 @@ pub(crate) fn show(t: &mut crate::shell::app::App, ui: &mut egui::Ui) {
     }
     for e in events {
         match e {
-            ecad_widgets::table::TableEvent::Export(csv) => crate::workspace::copy_csv(ui, csv),
+            ecad_widgets::table::TableEvent::Export(what) => crate::workspace::export(ui, what),
             ecad_widgets::table::TableEvent::Open(k) => open = Some(k),
             ecad_widgets::table::TableEvent::Commit { key, value, .. } => typed = Some((key, value)),
             _ => {}
@@ -474,9 +474,10 @@ impl crate::shell::app::App {
                     r.group = if r.group == Group::Part { Group::Location } else { Group::Part };
                 }
             }
-            PartsRun::Export => {
+            PartsRun::Export(to) => {
                 if let Some(r) = self.dialogs.reports.as_mut() {
-                    r.export = Some(format!("{}-{}.csv", r.stem, r.tab.file()));
+                    let kind = if to == crate::commands::ribbon::TableExport::Excel { "xlsx" } else { "csv" };
+                    r.export = Some(format!("{}-{}.{kind}", r.stem, r.tab.file()));
                 }
             }
             // A line over the list takes the new item's description (Enter or Add adds it).

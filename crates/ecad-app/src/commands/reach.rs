@@ -203,7 +203,7 @@ pub const fn of_shell(s: ShellRun) -> Reach {
             _ => Command(""),
         },
         ShellRun::Renumber => Command("renumber"),
-        ShellRun::TableExport => Window("copies the shown rows to the clipboard; the list's own command answers them"),
+        ShellRun::TableExport(_) => Window("copies the shown rows to the clipboard, or saves them as Excel; the list's own command answers them"),
         ShellRun::ImportList(_) => Command("importlist"),
         ShellRun::Labels => Command("labels"),
         ShellRun::TableAddPage => Command("newpage"),
@@ -290,7 +290,7 @@ pub const fn of_shell(s: ShellRun) -> Reach {
             RevisionRun::Tab => Window(VIEW),
         },
         ShellRun::Parts(p) => match p {
-            PartsRun::Group | PartsRun::Export => Command("bom"),
+            PartsRun::Group | PartsRun::Export(_) => Command("bom"),
             PartsRun::Item => Command("bomitem"),
         },
         ShellRun::Structure(r) => match r {
