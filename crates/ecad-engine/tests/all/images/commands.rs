@@ -20,7 +20,7 @@ pub(super) fn add(h: &mut H, d: &TempDir, name: &str, bytes: &[u8]) -> Value {
     v
 }
 
-pub(super) fn close(mut h: H) {
+pub(crate) fn close(mut h: H) {
     close_all(&mut h.s);
 }
 
@@ -340,7 +340,7 @@ fn has_its_file(h: &mut H) -> bool {
 }
 
 /// Take the bytes of `hash` out of the file, or change one of them.
-pub(super) fn break_asset(path: &str, hash: &AssetHash, damaged: bool) {
+pub(crate) fn break_asset(path: &str, hash: &AssetHash, damaged: bool) {
     use redb::ReadableTable as _;
     let table = redb::TableDefinition::<[u8; 32], &[u8]>::new("assets");
     let db = redb::Database::open(path).unwrap();

@@ -11,7 +11,8 @@
 //!   place among the enclosure's runs of their kind, from 1, as they lie: the plate's before the door's, then
 //!   top to bottom (by their top edge), then left to right.
 //! - Two footprints on one rail that overlap are `rail-overlap`; any other overlap of two footprints,
-//!   or of a footprint and a run other than its own rail, is `footprint-overlap`.
+//!   or of a footprint and a run other than its own rail, is `footprint-overlap`. Two footprints from 3D of which one stands
+//!   clear before the other are no overlap.
 //! - A row points at the footprint, run or face on the enclosure's page.
 //! - Devices still to place are one row per enclosure; the release check counts it as a warning.
 //! - A loose part's part number is compared with drawn runs' and enclosures' without case, one row per
@@ -198,6 +199,10 @@ fn underlay_rows(doc: &Document, out: &mut Vec<Check>) {
     use crate::panel::underlay::{Status, status, unknown_devices};
     for u in doc.underlays().values() {
         let Some(map) = &u.map else { continue };
+        // A panel that took a drawing from 3D has the rows of that ([`crate::panel::from_3d`]) and not these.
+        if u.enclosure.and_then(|e| doc.enclosures().get(&e)).is_some_and(|e| e.in_3d.is_some()) {
+            continue;
+        }
         let row = |kind: Kind, said: Sentence| Check { kind, page: Some(u.page), at: None, object: Object::None, said, fix: None };
         let now = status(doc, u, None);
         if let Status::OutOfDate { .. } | Status::EnclosureGone | Status::Differs { moved_only: false, .. } = now {
@@ -478,6 +483,8 @@ fn enclosure_checks(doc: &Document, e: EnclosureId, enc: &Enclosure, out: &mut V
                         .with("run", lower(a))
                         .also(Fill::name(About::PanelItem(a), "")),
                 ),
+                // One before the other in 3D: seen from the front they overlap, and nothing meets.
+                _ if crate::panel::from_3d::rows::clear_in_depth(&f.place, &g.place) => {}
                 _ => row(
                     Kind::FootprintOverlap,
                     here,

@@ -9,7 +9,8 @@ pub const USAGE: &str = "usage: ecad-mcp --automation-read-root <dir> --automati
                  [--connect <port>] [--launch] [--create] [<project.ecad>]\n\n\
 ECAD over MCP (JSON-RPC on stdin and stdout). Headless (no window) opens <project.ecad>; with no\n\
 project, a new project that is never saved. Read-only unless --write is given.\n\
-  --automation-read-root <dir>   the folder the agent's files may be read from (required)\n\
+  --automation-read-root <dir>   the folder the agent's files may be read from (required). Drawings of panels from 3D\n\
+                                 are read there, as in the folder for the 3D link\n\
   --automation-write-root <dir>  the folder the agent's files may be written to (required); with --write or\n\
                                  --create the project must lie in it, else in either root\n\
   --write          let the agent change the project through ECAD commands and save it\n\

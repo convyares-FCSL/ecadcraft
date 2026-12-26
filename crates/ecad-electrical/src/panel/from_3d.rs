@@ -19,6 +19,8 @@
 //!
 //! This module excludes reading the file ([`super::drawing_file`]), committing the step and keeping its views (the engine).
 
+pub mod link;
+pub(crate) mod rows;
 mod step;
 mod words;
 
@@ -33,6 +35,7 @@ use ecad_model::{DeviceId, Document, Enclosure, EnclosureId, PanelItem, PanelIte
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
+pub use rows::{picture_fits, reason, views};
 pub use step::{Answers, Step, step};
 
 use super::checks::{RunName, code, run_names};

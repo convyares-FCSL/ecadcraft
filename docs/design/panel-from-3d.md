@@ -4,11 +4,10 @@ A panel laid out in a 3D program becomes the ordinary panel layout page: each de
 rail, trunking run and cut-out an ordinary panel item. There is no second page for the 3D drawing. Tags, dimensions,
 notes, BOM refs and detail pages belong to ECAD.
 
-**Built:** the records below, with saving, opening, merging and rescuing them; and comparing a drawing with the panel, with
-the one step that takes it. **Not built:** no command or window runs an update, and nothing draws what it brings. **Update from
-3D**, **Detach**, the pictures on the page, the **Device
-detail** control and the checks named here do not exist. Until they do, a drawing from 3D comes in as an underlay with its
-drawing map ([Panel layout in 3D](../user/panel-3d.md)). The open work is FIL-41 and PAN-31 to PAN-34 on the
+**Built:** the records below, with saving, opening, merging and rescuing them; comparing a drawing with the panel; the commands that update,
+detach and follow; and the checks. **Not built:** the window has no **Update from 3D** or **Detach**, and nothing draws the pictures
+an update brings: the page shows each device as its plain footprint, and there is no **Device detail** control. In the window a drawing from
+3D still comes in as an underlay with its drawing map ([Panel layout in 3D](../user/panel-3d.md)). The open work is FIL-41 and PAN-31 to PAN-34 on the
 [roadmap](../roadmap.md).
 
 ## What is stored
@@ -144,6 +143,50 @@ It names every view the panel then shows, so a lost one is put back; the views a
 - **Undo** takes back the whole step, `taken` included. Updating again offers the same changes.
 - **Two branches** that take the same drawing merge without a question: the ids of a footprint and a page made by an update are worked
   out from the device and the enclosure they are for.
+
+## Finding the drawing
+
+Nobody names the file. It is `<code>.panel-drawing.json` in the project's subfolder of this machine's exchange folder, beside the export it
+answers. The program that opens the project gives it that folder: the window its own, and `ecad-mcp` its `--automation-read-root`. The newest
+file that names the enclosure is taken, so one sent before the location was renamed is found too. One that cannot be read counts by its name,
+and is refused instead of passed over for an older one.
+
+A 3D program may be unable to write a file longer than 1 MiB. A part of exactly 1,048,576 bytes goes on in the next (`.panel-drawing.2.json`,
+`.3.json`); any other is the last, so a part left by a longer drawing before it is not read. The parts are joined before anything is read. A
+part missing is refused by its number, and parts whose fingerprint does not come out right as being of two sendings.
+
+## Commands
+
+| Command | Does |
+| --- | --- |
+| `panelfrom3dinfo` | The plan, with the drawing's fingerprint. Records nothing |
+| `panelfrom3d` | The step. With something to ask and no answers it records nothing and returns the questions |
+| `paneldetach`, `panelfollow` | The link, below |
+
+- **Answers belong to one drawing.** They come with its fingerprint, and are refused when another was sent since. Every question needs one: a
+  preset is what the window shows chosen before a person says Update, and is never taken for an answer nobody gave.
+- **An agent may do what a person may, with writes on.** Its update is one step that undo takes back. The help tells it that the person decides
+  what is asked. `panelfrom3dinfo` works with writes off.
+- **A lost view** is put back by the same drawing too, when there is nothing else to take.
+
+## Detach
+
+**Detach** ends the link: everything stays as it is, pictures included, and an update is refused with the reason. **Follow 3D again** changes
+nothing by itself: the next update compares with what 3D last said and so shows every difference. Each is one undo step. A panel that took no
+drawing has no link, and both are refused.
+
+## Checks
+
+| Check | Says |
+| --- | --- |
+| `differs-from-3d` | The devices, runs and cut-outs, and the enclosure, that ECAD has otherwise than 3D last said. Not when detached |
+| `left-out-of-3d-update` | What the last update left out, and why |
+| `picture-out-of-date` | A device whose front is no longer the size its picture is of (`fits`), so that a rectangle stands in for it |
+| `view-lost` | The things whose view the file does not hold, or holds damaged |
+
+They follow from the records, not from the file in the folder: a drawing sent and not taken yet has no row. The first, second and last are one row
+for each enclosure ([the rules](../user/checks.md#panel-layout)). `footprint-overlap` leaves out two devices that both came from 3D and do not
+meet in depth: `front` and the depth say how far from the face each one reaches. An enclosure that took a drawing has none of the underlay's rows.
 
 ## What the debugger and the inspector show
 

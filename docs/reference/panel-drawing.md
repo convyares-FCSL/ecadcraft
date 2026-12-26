@@ -3,13 +3,19 @@
 The file a 3D program writes to say how one enclosure stands in 3D: where each device is, the rails, trunking, plate, door
 and cut-outs as what they are, and one view for each different part. It answers the [panel exchange file](panel-exchange.md).
 
-**The SolidCraft plugin writes this file. ECAD can read and check it, compare it with the panel and make the step that takes it, but no
-command or window runs that yet** ([what an update does](../design/panel-from-3d.md#what-an-update-compares)). What the app takes from a
-3D program today is the DXF and the [drawing map](panel-exchange.md#the-drawing-map-ecadpanel-drawing-version-3), which is version 3 of the same `format`.
+**The SolidCraft plugin writes this file, and the command `panelfrom3d` takes it**
+([what an update does](../design/panel-from-3d.md#what-an-update-compares)). The window has no button for it yet: what it takes from a
+3D program is the DXF and the [drawing map](panel-exchange.md#the-drawing-map-ecadpanel-drawing-version-3), which is version 3 of the same `format`.
 
 The reader is `ecad_electrical::panel::drawing_file`, and `part_view` beside it reads a view. A 3D program's plugin has no ECAD crate to
 build on, so it writes the canonical form, the names and the fingerprint with code of its own and holds it to the
 [example](#example), as it does for the panel exchange file.
+
+## Its name, and parts
+
+It is `<code>.panel-drawing.json`, in the folder the panel's export lies in. A program that can write at most 1 MiB to a file cuts the bytes
+after every 1,048,576 and goes on in `<code>.panel-drawing.2.json`, `.3.json` and so on. A part of exactly that length has a next one, empty
+if need be; the first of any other length is the last. The fingerprint is of the whole.
 
 ## The file (`ecad.panel-drawing`, version 4)
 

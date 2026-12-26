@@ -7,21 +7,26 @@
 //! - Each project has one subfolder, `<title> <the first 12 digits of the project's id>`, found again by those digits: two
 //!   projects of one title have two, and a renamed project keeps the one it had. A copy of a project made with Save As is the
 //!   same project here.
-//! - A subfolder holds, per enclosure, `<code>.panel.json` (written here), and `<code>.dxf` and `<code>.map.json` (written
-//!   by the 3D program). Their names are
-//!   [`ecad_electrical::panel::exchange_names`]'s.
+//! - A subfolder holds, per enclosure, `<code>.panel.json` (written here), and what the 3D program writes: `<code>.panel-drawing.json`, or
+//!   `<code>.dxf` and `<code>.map.json`. Their names are [`ecad_electrical::panel::exchange_names`]'s.
+//! - A panel drawing longer than [`PART_BYTES`] may come in parts: `<code>.panel-drawing.json`, `.panel-drawing.2.json` and so on. A part of
+//!   exactly that length goes on in the next, and any other is the last ([`Folder::panel_drawing`]). A part missing, or one of another
+//!   sending, is refused in words; half a drawing is never read.
 //! - `index.json` in the root lists the panels waiting, because the 3D program's plugin cannot list a folder. It is built
 //!   from the files that are there each time: a file that is damaged or belongs to another project is not in it.
 //! - Every file is written beside its place and renamed into it, so a reader never sees part of one.
 //!
-//! This module excludes the files' own formats (`ecad_electrical::panel::{exchange, drawing_map}`) and the commands, which take
-//! paths and know no exchange folder ([`super::export`], [`super::commands`]).
+//! This module excludes the files' own formats (`ecad_electrical::panel::{exchange, drawing_map}`) and the commands: those of
+//! the underlay take paths and know no exchange folder ([`super::export`], [`super::commands`]), and an update from 3D finds its drawing here
+//! ([`crate::from_3d`]).
 
 use std::collections::BTreeSet;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
+use ecad_electrical::CmdError;
+use ecad_electrical::panel::drawing_file::{self, DrawingFile};
 use ecad_electrical::panel::exchange_names::{holds, is_of, stem_of, subfolder_name};
 use ecad_electrical::panel::{drawing_map, exchange};
 use ecad_model::{EnclosureId, ProjectId};
@@ -40,6 +45,10 @@ pub const MAX_LISTED: usize = 200;
 
 const EXPORT: &str = ".panel.json";
 const MAP: &str = ".map.json";
+const DRAWING: &str = ".panel-drawing.json";
+/// The length after which a program that cannot write a longer file cuts a panel drawing.
+pub const PART_BYTES: usize = 1024 * 1024;
+
 /// The exchange folder.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Folder {
@@ -144,6 +153,27 @@ impl Folder {
         })
     }
 
+    /// The panel drawing file 3D last sent of `enclosure`, whose location is `code`: the newest that names it (its location was renamed
+    /// between two), its parts joined.
+    ///
+    /// # Errors
+    /// None came; its parts are not all there or not of one sending; it cannot be read, or used ([`drawing_file::read`]).
+    pub fn panel_drawing(&self, project: ProjectId, enclosure: EnclosureId, code: &str) -> Result<DrawingFile, CmdError> {
+        let files = self.subfolder(project).and_then(|f| disk::files_newest_first(&f, DRAWING).ok()).unwrap_or_default();
+        let expected = format!("{}{DRAWING}", stem_of(enclosure, code));
+        for first in files {
+            let sent = Sent::at(&first);
+            // One that does not say whose it is, is this panel's by its name.
+            let named = first.file_name().is_some_and(|n| n.to_string_lossy() == expected);
+            match sent.as_ref().ok().and_then(Sent::head).and_then(|h| exchange::enclosure_id(&h.enclosure.id)) {
+                Some(e) if e != enclosure => {}
+                None if !named => {}
+                _ => return sent.and_then(|s| s.read()),
+            }
+        }
+        Err(CmdError::refused(format!("No drawing of {code} came from 3D yet. In SolidCraft, run Send to ECADCraft, then update again.")))
+    }
+
     /// Where the drawing of `enclosure` is expected when none came back yet, for the words that say so.
     pub fn expected_drawing(&self, project: ProjectId, title: &str, enclosure: EnclosureId, code: &str) -> PathBuf {
         self.export_path(project, title, enclosure, code).with_file_name(format!("{}.dxf", stem_of(enclosure, code)))
@@ -184,3 +214,74 @@ impl Folder {
         Ok(index.panels.len())
     }
 }
+
+/// A panel drawing file as it lies in the folder.
+struct Sent {
+    /// Its parts, one after the other.
+    bytes: Vec<u8>,
+    parts: usize,
+}
+
+/// What says whose a panel drawing file is and whether it is whole.
+#[derive(Deserialize)]
+struct Head {
+    version: u32,
+    fingerprint: String,
+    enclosure: HeadEnclosure,
+}
+
+#[derive(Deserialize)]
+struct HeadEnclosure {
+    id: String,
+}
+
+impl Sent {
+    /// The file whose first part is `first`.
+    fn at(first: &Path) -> Result<Sent, CmdError> {
+        let unread = |e: io::Error| CmdError::refused(format!("The drawing from 3D cannot be read: {e}."));
+        let stem = first.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+        let stem = stem.strip_suffix(".json").unwrap_or(&stem);
+        let (mut bytes, mut parts) = (Vec::new(), 0usize);
+        loop {
+            parts += 1;
+            let part = if parts == 1 { first.to_path_buf() } else { first.with_file_name(format!("{stem}.{parts}.json")) };
+            if parts > 1 && !disk::is_file(&part) {
+                return Err(CmdError::refused(format!("The drawing from 3D is not all there: part {parts} of it is missing. {AGAIN}")));
+            }
+            let left = drawing_file::MAX_BYTES.saturating_sub(bytes.len());
+            let read = disk::read_up_to(&part, left as u64 + 1).map_err(unread)?;
+            if read.len() > left {
+                return Err(CmdError::refused(format!(
+                    "The drawing from 3D cannot be used: it is larger than {} MiB.",
+                    drawing_file::MAX_BYTES / (1024 * 1024)
+                )));
+            }
+            bytes.extend_from_slice(&read);
+            if read.len() != PART_BYTES {
+                return Ok(Sent { bytes, parts });
+            }
+        }
+    }
+
+    fn head(&self) -> Option<Head> {
+        serde_json::from_slice(&self.bytes).ok()
+    }
+
+    /// Whether its parts are one file, so that anything else wrong with it is said as it is.
+    fn is_one(&self) -> bool {
+        let Some(head) = self.head() else { return false };
+        head.version != drawing_file::VERSION || drawing_file::fingerprint(&self.bytes).is_ok_and(|f| f.0 == head.fingerprint)
+    }
+
+    fn read(self) -> Result<DrawingFile, CmdError> {
+        drawing_file::read(&self.bytes).map_err(|e| {
+            if self.parts == 1 || self.is_one() {
+                return e;
+            }
+            CmdError::refused(format!("The {} parts of the drawing from 3D do not belong together: they are of two sendings. {AGAIN}", self.parts))
+        })
+    }
+}
+
+/// What to do about a drawing that is not whole.
+const AGAIN: &str = "The 3D program is still writing it, or stopped before the end. Send the panel again from the 3D program, then update again.";

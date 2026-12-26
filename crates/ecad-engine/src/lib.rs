@@ -44,6 +44,7 @@ pub mod devices;
 mod error;
 pub mod export;
 pub mod file;
+pub mod from_3d;
 pub(crate) mod generic;
 pub mod history;
 pub mod images;

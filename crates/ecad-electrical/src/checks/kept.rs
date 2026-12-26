@@ -236,6 +236,7 @@ impl Checks {
         if self.lost != *lost {
             self.lost = lost.clone();
             self.set(Key::Images, super::images::rows(doc, lost));
+            self.set(Key::PartViews, crate::panel::from_3d::rows::lost_views(doc, lost));
             self.revision += 1;
         }
     }
@@ -608,6 +609,9 @@ impl Checks {
         }
         if scope.images {
             self.set(Key::Images, super::images::rows(doc, &self.lost));
+        }
+        if scope.panel {
+            self.set(Key::PartViews, crate::panel::from_3d::rows::lost_views(doc, &self.lost));
         }
         if scope.power || power.reached() {
             self.set(Key::Power, crate::circuits::power_checks::checks_with(doc, power.tree()));

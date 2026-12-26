@@ -251,6 +251,10 @@ const ECAD_COMMANDS: &[&str] = &[
     "modifyunderlay",
     "deleteunderlay",
     "underlayinfo",
+    "panelfrom3dinfo",
+    "panelfrom3d",
+    "paneldetach",
+    "panelfollow",
 ];
 
 fn ecad_ids() -> BTreeSet<String> {

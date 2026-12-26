@@ -159,8 +159,9 @@ design for that design. Where it is one piece of a larger assembly, the message 
 ### Send to ECADCraft
 
 **Send to ECADCraft** writes how the panel stands in 3D: where each device is, the rails, trunking, plate, door and cut-outs as what they
-are, and one view of each different part. It is the way ECADCraft will take a panel from 3D. **ECADCraft does not take this file yet**: until it
-does, bring the panel back with **Send the drawing to ECAD**. The file is `+CP1.panel-drawing.json`, beside the panel's other files
+are, and one view of each different part. The command `panelfrom3d` takes it ([Update a panel by
+command](#update-a-panel-by-command)). **ECADCraft's window has no button for it yet, and does not draw the views**: there, bring the panel back
+with **Send the drawing to ECAD**. The file is `+CP1.panel-drawing.json`, beside the panel's other files
 ([what is in it](../reference/panel-drawing.md)); a very large one goes on in `+CP1.panel-drawing.2.json` and so on. It needs the plugin's **File**
 commands.
 
@@ -260,6 +261,29 @@ is refused and nothing is written: put its model back in `Mounting plate` or `Do
 Then place the drawing in ECAD, as below. An agent does the same with no files: it passes `panelexport`'s
 `exchange` to the plugin's `import-text`, asks the drawing for `{"files": false, "include_dxf": true}`, and gives the
 reply's `dxf` and `map` to `underlay`.
+
+## Update a panel by command
+
+What **Send to ECADCraft** wrote becomes the panel layout itself: places, sizes, rails, trunking and cut-outs. You run it on ECADCraft's
+command line, or an agent does. No file is named: it takes the last one sent for that enclosure from the folder for the 3D link.
+
+| Command | Does |
+| --- | --- |
+| `panelfrom3dinfo {"location":"+CP1"}` | Says what an update would do and what it would ask. Changes nothing |
+| `panelfrom3d {"location":"+CP1"}` | Updates the panel, in one undo step. When something needs an answer it changes nothing and returns the questions |
+| `paneldetach {"location":"+CP1"}` | The panel stays as it is, and updates are refused |
+| `panelfollow {"location":"+CP1"}` | Updates are taken again. The next one shows every difference |
+
+It asks about a changed size or part, which changes the BOM; about a place changed on both sides; and about a device gone from 3D. Answer with
+the `drawing` and each `question` as they came: `ecad` keeps ECAD's value and `in3d` takes 3D's:
+
+`panelfrom3d {"location":"+CP1","drawing":"<as returned>","answers":[{"question":{"of":{"device":"<id>"},"what":"size"},"answer":"in3d"}]}`
+
+- **`No drawing of +CP1 came from 3D yet`**: run **Send to ECADCraft** in SolidCraft first.
+- **`part 2 of it is missing`** or **`they are of two sendings`**: SolidCraft was still writing, or stopped. Send again.
+- **`sent again from 3D since these questions were asked`**: the answers were for the drawing before. Look at the new one.
+
+[Checks](checks.md#panel-not-as-in-3d) then says where the panel is not as in 3D, and what was left out.
 
 ## Place the drawing from 3D
 
