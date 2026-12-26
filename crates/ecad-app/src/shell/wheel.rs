@@ -252,6 +252,8 @@ impl crate::shell::app::App {
                     if a.id == "wire.fix" { n.fixed == 0 && ecad_model::connectivity::wiring::wire_number(doc, w).is_some() } else { n.fixed > 0 }
                 }),
                 "wire.formassetting" => own_form,
+                // One wire's number has it on its own wheel.
+                "text.aligntool" => target.wires,
                 "wire.copynumberhere" => target.kind == ObjectKind::Wire,
                 "edit.scoot" => !target.free_text && rep.is_none_or(ecad_electrical::wires::scoot::stands_on_wires),
                 "terminal_block.toposition" => {

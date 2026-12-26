@@ -228,6 +228,7 @@ const GENERIC: &[Entry] = &[
     Entry::of::<device::Devicedelete>().interactive(crate::devices::interact::devicedelete),
     Entry::of::<ecad_electrical::pages::commands::texts::Modifytext>(),
     Entry::of::<ecad_electrical::pages::commands::shapes::Modifyshapes>(),
+    Entry::of::<ecad_electrical::styles::commands::align::Aligntags>().interactive(crate::styles::align_form::align).undoable(),
     Entry::of::<ecad_electrical::styles::commands::matching::Matchproperties>().interactive(crate::styles::match_form::matching).undoable(),
     Entry::of::<ecad_electrical::symbols::lock::Locksymbols>(),
     Entry::of::<ecad_electrical::pages::commands::texts::Findtext>(),

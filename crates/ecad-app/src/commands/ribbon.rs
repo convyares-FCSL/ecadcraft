@@ -646,6 +646,7 @@ const SCHEMATIC: &[Group] = &[
         &[
             NUMBER_WIRES,
             early("Copy number", Icon::Duplicate, Run::Action("wire.numberagain")),
+            early("Align", Icon::TerminalBlock, Run::Action("text.aligntool")),
             early("Above / Inline", Icon::TextSlot, Run::Action("wire.turnnumber")),
             early("Renumber devices", Icon::Number, Run::Shell(ShellRun::Renumber)),
             next_early("Not used", Icon::Close, Run::Action("point.notused")),

@@ -1189,6 +1189,7 @@ pub const ACTIONS: &[Action] = &[
     // ---- Text.
     slot("text.edit", "", Params::App(App::EditText), "Edit", Icon::Edit, &[(K::Text, S::Top)], write),
     slot("text.hide", "showtext", Params::StartAt, "Hide", Icon::Eye, &[(K::Text, S::BottomLeft)], write),
+    slot("text.align", "aligntags", Params::StartAt, "Align", Icon::TerminalBlock, &[(K::Text, S::TopLeft)], write),
     // On a hidden text, while hidden texts are shown.
     slot("text.show", "showtext", Params::StartAt, "Show", Icon::Eye, &[], write),
     slot("text.move", "textplace", Params::StartAt, "Move text", Icon::Move, &[(K::Text, S::Left), (K::Reference, S::Left)], movable),
@@ -1416,6 +1417,14 @@ pub const ACTIONS: &[Action] = &[
     ),
     // The same from a wire's wheel: the copy goes where the wheel opened.
     Action { searchable: false, ..search_only("wire.copynumberhere", "textplace", Params::Id(IdOf::CopyNumber), "Copy number", Icon::Number, &[]) },
+    search_only(
+        "text.aligntool",
+        "aligntags",
+        Params::Selected,
+        "Align tags",
+        Icon::TerminalBlock,
+        &["line up", "level", "wire tag", "wire number", "device tag", "same height", "row"],
+    ),
     search_only("text.movetool", "textplace", Params::Start, "Move text", Icon::Move, &["tag position"]),
     search_only("wire.order", "showwireorder", Params::Start, "Show wire order", Icon::Number, &["order", "sequence", "run"]),
     search_only("text.hidden", "hiddentext", Params::Start, "Show hidden text", Icon::Eye, &["dimmed"]),
@@ -1761,10 +1770,11 @@ pub fn wheel(kind: ObjectKind) -> [Option<&'static Action>; 8] {
 /// slot runs its own action; the list opens when the pointer rests on it. A row that does not apply to the object is left out.
 pub const ALSO: &[(&str, &[&str])] = &[
     ("wire.editnumber", &["wire.fix", "wire.free", "wire.copynumberhere"]),
-    ("wire.inline", &["wire.formassetting"]),
-    ("wire.above", &["wire.formassetting"]),
+    ("wire.inline", &["wire.formassetting", "text.aligntool"]),
+    ("wire.above", &["wire.formassetting", "text.aligntool"]),
     ("cable.reference", &["edit.scoot"]),
     ("edit.move", &["edit.scoot"]),
+    ("edit.scoot", &["text.move"]),
     ("symbol.edit", ON_SYMBOL),
     ("symbol.make", ON_DRAWN),
 ];
@@ -1778,7 +1788,7 @@ const ON_DRAWN: &[&str] = &["edit.scoot", "component.addpoint", "device.mainsymb
 /// another device has Rotate, a jumper bar's line has Hide
 /// jumper bar on its strip's wheel, and several wires have Make busbar and Inline where a
 /// selection has Mirror and Rotate (which keep their keys and their buttons). A wire's number has Inline where a
-/// device's text has the places round its symbol.
+/// device's text has the places round its symbol, and Scoot where that has Move text.
 pub fn wheel_for(target: &Target) -> [Option<&'static Action>; 8] {
     let mut out = wheel(target.kind);
     if target.kind == ObjectKind::Device
@@ -1804,11 +1814,11 @@ pub fn wheel_for(target: &Target) -> [Option<&'static Action>; 8] {
         &[(Slot::Left, Some("wire.inline")), (Slot::TopLeft, Some("wire.busbar"))]
     } else if text && target.free_text {
         // What a person typed on the page moves as any drawing does, and is deleted, not hidden.
-        &[(Slot::Left, Some("edit.move")), (Slot::TopRight, None), (Slot::BottomLeft, None)]
+        &[(Slot::Left, Some("edit.move")), (Slot::TopRight, None), (Slot::BottomLeft, None), (Slot::TopLeft, None)]
     } else if text && target.conductor.is_some() {
         // A wire's number is changed as from its wire.
-        &[(Slot::Top, Some("wire.editnumber")), (Slot::TopRight, Some("wire.inline")), (Slot::TopLeft, Some("edit.scoot"))]
-    } else if target.kind == ObjectKind::Reference && target.cable.is_some() {
+        &[(Slot::Top, Some("wire.editnumber")), (Slot::TopRight, Some("wire.inline")), (Slot::Left, Some("edit.scoot"))]
+    } else if text && target.connection_point.is_some() || target.kind == ObjectKind::Reference && target.cable.is_some() {
         &[(Slot::TopLeft, None)]
     } else {
         &[]

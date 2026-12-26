@@ -420,9 +420,12 @@ Every wire shows a label made the same way everywhere: its net's number (never l
 one) (hovering a wire with no number says `Unnumbered` while numbering as you draw is off), its potential, its cross-section and colour. With numbering as you draw off, a wire with no number shows only
 its cross-section and colour (no `?`), and a core with no number shows no label. The potential is left out when the number already comes from its sequence or begins with its name: a wire numbered in 24V's sequence reads `24V-04 0.5 BU`, a fixed `24V-00` reads `24V-00 0.5 BU`, a fixed `11` on 24V reads `11 24V 0.5 BU`. Setting a
 potential on a wire with an automatic number numbers it in that potential's sequence and says so (`Wire 02 is now
-24V-01: …`), in the command line and under Properties' Potential field; vertical labels read bottom to top. A label sits where the program puts it until you move it: drag it, or select it and press **M**, or use **Move text** on its wheel. It follows the pointer along the straight of the wire it is on, shown where it will go, until you let go or click; it stops short of the corners, and **Esc** leaves it. **Reset** in the prompt gives it back to the program. It keeps that distance along the line while the line is drawn again; `textplace {"wire":"<the wire's id>","kind":"wire_label","at":[x,y]}` does the same by command (`route` names the line instead, `representation` its drawing; a wire drawn as several lines is refused until you name one) and `"reset":true` gives the place back to the program. If the wire is shortened so the place is no longer on it, the label goes back to the automatic place. Colours are IEC 60757 codes (`BN`, `BU`,
+24V-01: …`), in the command line and under Properties' Potential field; vertical labels read bottom to top. A label sits where the program puts it until you move it: drag it, or select it and press **M**, or use **Scoot**, or **Move text** beside it, on its wheel. It follows the pointer along the straight of the wire it is on, shown where it will go, until you let go or click; it stops short of the corners, and **Esc** leaves it. **Reset** in the prompt gives it back to the program. It keeps that distance along the line while the line is drawn again; `textplace {"wire":"<the wire's id>","kind":"wire_label","at":[x,y]}` does the same by command (`route` names the line instead, `representation` its drawing; a wire drawn as several lines is refused until you name one) and `"reset":true` gives the place back to the program. If the wire is shortened so the place is no longer on it, the label goes back to the automatic place. Colours are IEC 60757 codes (`BN`, `BU`,
 `BK`, `GY`, `GNYE`). Numbers are stored on the wires once issued, so adding a wire never
 renumbers another net.
+
+**Numbers in a row.** **Align** slides wire numbers along their wires until they are level with one you click
+([Line tags up](styles.md#line-tags-up)).
 
 **The number at more than one place.** On a long wire, or one that turns away, click **Copy number**
 (Draw ▸ Schematic ▸ Number) and click the wire wherever the number helps: it is shown there too, and stays where it was.
@@ -430,7 +433,7 @@ Enter ends it. On the wire's wheel, **Copy number** beside **Edit number** puts 
 drawn in blue, so the number itself is told from its copies: Settings ▸ Standards ▸ Wire labels ▸ **Colour of a copied
 number** (`wiring.label_copy_colour`) takes another colour code, `#rrggbb`, or `none` to draw it as the number is. A wire you place a number on
 shows it whichever wire of its net the program picked. Drag each one along the wire as above; to take one away, use
-**Move text** on its wheel and click **Reset**. A place the number can't be shown at is refused with the reason (wire
+**Move text**, beside **Scoot** on its wheel, and click **Reset**. A place the number can't be shown at is refused with the reason (wire
 labels hidden, a wire type with no label, a wire with no number, a busbar), and nothing is changed. Typed:
 `textplace {"wire":"<id>","kind":"wire_label","at":[x,y],"another":true}`; `"place":1` names the first copy
 (0 is the number itself, then its copies in the order they were made), to move it with `at` or take it away with `"reset":true`.

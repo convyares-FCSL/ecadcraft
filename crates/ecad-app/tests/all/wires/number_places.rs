@@ -180,7 +180,7 @@ fn a_numbers_wheel_offers_what_works_on_it() {
     pointer(&mut h, on, PointerButton::Secondary, false);
     let t = h.state().wheel_target().cloned().unwrap();
     let ids: Vec<&str> = wheel_for(&t).into_iter().flatten().map(|a| a.id).collect();
-    assert_eq!(ids, ["wire.editnumber", "wire.inline", "edit.delete", "text.hide", "text.move", "edit.scoot"]);
+    assert_eq!(ids, ["wire.editnumber", "wire.inline", "edit.delete", "text.hide", "edit.scoot", "text.align"]);
     h.key_press(Key::Escape);
     h.run_steps(2);
     slot(&mut h, on, "wire.editnumber");

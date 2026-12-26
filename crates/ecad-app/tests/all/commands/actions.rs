@@ -48,6 +48,7 @@ const ECAD_COMMANDS: &[&str] = &[
     "renumberwires",
     "fixwirenumbers",
     "wirelabelform",
+    "aligntags",
     "checks",
     "newpage",
     "openpage",

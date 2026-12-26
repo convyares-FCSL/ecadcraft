@@ -1,3 +1,4 @@
+mod align_tags;
 mod dropped_on_a_line;
 pub(crate) mod free_ends;
 mod grab;

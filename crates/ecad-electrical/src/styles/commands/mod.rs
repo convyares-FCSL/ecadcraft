@@ -1,5 +1,6 @@
 //! This feature's commands.
 
+pub mod align;
 pub mod custom;
 pub mod defaults;
 pub mod matching;

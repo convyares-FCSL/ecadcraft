@@ -1,3 +1,4 @@
+mod align_tags;
 mod aux_contact;
 pub(crate) mod connector_half;
 mod fed_at_once;

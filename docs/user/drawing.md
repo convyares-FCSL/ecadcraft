@@ -112,7 +112,8 @@ bottom right shows its row in the Project workspace, and the three on the left c
 change it. An empty slot stays empty. Rest on a slot with a list and it opens beside it: a wire's **Edit number** also
 has **Fix number** or **Free number**, and **Copy number**, and a symbol's **Edit symbol** has what else can be done to that
 symbol, such as **Link symbols**. Several wires picked together have **Make busbar**, and **Inline** or **Above** for their
-numbers. A tag's wheel has **Hide** at the bottom left; a hidden one, shown by **View ▸ Show hidden text**, has **Show** there.
+numbers, with **Align** beside it. A tag's wheel has **Align** at the top left and **Hide** at the bottom left; a hidden
+one, shown by **View ▸ Show hidden text**, has **Show** there. A wire's number has **Scoot** on the left, with **Move text** beside it.
 
 | Object | Top | Top right | Right | Bottom right | Bottom | Bottom left | Left | Top left |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
