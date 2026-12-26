@@ -85,6 +85,12 @@ impl<M: Interactive> Interactive for Safe<M> {
     fn cancelled(&mut self, s: &mut Session) {
         self.0.cancelled(s);
     }
+    fn title(&self) -> Option<&'static str> {
+        self.0.title()
+    }
+    fn leaves(&self, s: &Session) -> Vec<ecad_canvas::doc::Handle> {
+        catch_unwind(AssertUnwindSafe(|| self.0.leaves(s))).unwrap_or_default()
+    }
     fn preview(&self, s: &Session, cursor: Vec2) -> Vec<EntityKind> {
         catch_unwind(AssertUnwindSafe(|| {
             injected_fault(s);

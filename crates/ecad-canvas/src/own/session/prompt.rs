@@ -317,6 +317,14 @@ pub trait Interactive: Send {
     fn live_value(&self, _s: &Session, _cursor: Vec2) -> Option<String> {
         None
     }
+    /// What the command calls itself while it works on what it has now, where its own name says less.
+    fn title(&self) -> Option<&'static str> {
+        None
+    }
+    /// The shapes shown somewhere else for the cursor: where they are now is faded.
+    fn leaves(&self, _s: &Session) -> Vec<Handle> {
+        Vec::new()
+    }
     /// The part of the shape `h` under the cursor that a click would change (TRIM: the piece that goes). `None`: all of it.
     fn highlight(&self, _s: &Session, _h: Handle, _cursor: Vec2) -> Option<Vec<EntityKind>> {
         None

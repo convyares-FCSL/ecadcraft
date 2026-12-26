@@ -470,7 +470,7 @@ pub(crate) fn translate(cx: &mut Ctx<'_>) -> Result<Translation, ProjectError> {
         t.amended.extend(changed_handles.iter().copied());
         return Ok(t);
     }
-    // A wire label dragged on its own: it goes to the nearest place on its wire (`textplace`), stays on it, and keeps
+    // A wire label dragged on its own: it goes to the nearest place on its straight (`textplace`), stays on it, and keeps
     // that place while the wire is drawn again.
     if removed.is_empty()
         && added_handles.is_empty()
@@ -482,6 +482,8 @@ pub(crate) fn translate(cx: &mut Ctx<'_>) -> Result<Translation, ProjectError> {
             .find(|l| l.rep == rid && l.which.number() == number)
             .ok_or(ProjectError::refused("That wire label is not drawn."))?;
         let to = Pt::new(label.at.x + by.x, label.at.y + by.y);
+        let on = |r: &ecad_model::Route| r.point_at(label.slid(r, to)?.0).map(|(_, _, p)| p);
+        let to = label.route(doc).and_then(on).unwrap_or(to);
         if let Some(op) = ecad_electrical::styles::commands::text_places::wire_label_op(doc, rid, label.which, Some(to))
             .map_err(|e| ProjectError::refused(e.to_string()))?
         {

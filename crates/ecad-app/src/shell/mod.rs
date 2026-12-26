@@ -231,6 +231,8 @@ pub struct Shell {
     pub restore_view: bool,
     /// A selected tag or label held by its grip: its text, the grip and where the button went down.
     pub(crate) grip_drag: Option<(ecad_canvas::doc::Handle, usize, egui::Pos2)>,
+    /// The wire's number a press went down on, until the button comes up.
+    pub(crate) number_drag: Option<clicks::NumberDrag>,
     /// What clicks and selection windows take.
     pub filter: ecad_engine::pointer::filter::Filter,
     /// The bottom bar's filter menu is to open.
@@ -313,6 +315,7 @@ impl Shell {
             page_rect: None,
             restore_view: false,
             grip_drag: None,
+            number_drag: None,
             filter: Default::default(),
             open_filter: false,
             filtered: None,

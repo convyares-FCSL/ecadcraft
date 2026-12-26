@@ -125,7 +125,8 @@
     "inspector.points.over_from_to": "Over points",
     "inspector.points.first_point": "First point",
     "inspector.points.last_point": "Last point",
-    "inspector.points.add_heading": "Add"
+    "inspector.points.add_heading": "Add",
+    "prompt.styles.interact.move_wire_number": "Move wire number"
   },
   "fr": {
     "checks.which.tag_has_no_output_current": "{tag} n'a pas de courant de sortie",
@@ -253,7 +254,8 @@
     "inspector.points.over_from_to": "Sur les points",
     "inspector.points.first_point": "Premier point",
     "inspector.points.last_point": "Dernier point",
-    "inspector.points.add_heading": "Ajouter"
+    "inspector.points.add_heading": "Ajouter",
+    "prompt.styles.interact.move_wire_number": "Déplacer le numéro de fil"
   },
   "de": {
     "checks.which.tag_has_no_output_current": "{tag} hat keinen Ausgangsstrom",
@@ -381,6 +383,7 @@
     "inspector.points.over_from_to": "Über den Punkten",
     "inspector.points.first_point": "Erster Punkt",
     "inspector.points.last_point": "Letzter Punkt",
-    "inspector.points.add_heading": "Hinzufügen"
+    "inspector.points.add_heading": "Hinzufügen",
+    "prompt.styles.interact.move_wire_number": "Drahtnummer verschieben"
   }
 }

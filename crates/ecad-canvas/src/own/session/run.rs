@@ -386,6 +386,16 @@ impl Session {
         self.running.as_ref()?.look(|m| m.says(self, cursor))?
     }
 
+    /// What the running command calls itself now, when it is not by its own name.
+    pub fn running_title(&self) -> Option<&'static str> {
+        self.running.as_ref()?.look(|m| m.title())?
+    }
+
+    /// The shapes the running command shows somewhere else: where they are now is faded.
+    pub fn leaves(&self) -> Vec<Handle> {
+        self.running.as_ref().and_then(|r| r.look(|m| m.leaves(self))).unwrap_or_default()
+    }
+
     /// What the running command measures with the cursor there, and the unit.
     pub fn measured(&self, cursor: Vec2) -> Option<(Measured, &'static str)> {
         let m = self.running.as_ref()?.look(|m| m.measured(self, cursor))??;

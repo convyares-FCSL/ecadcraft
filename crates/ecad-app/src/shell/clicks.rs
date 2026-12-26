@@ -11,6 +11,7 @@
 //! - A selected tag or label dragged by its grip moves there (and lands on its symbol's nearest anchor when dropped
 //!   near one); the symbol is selected after it, so its device stays
 //!   in reach. The page view itself moves a grip by click and click only.
+//! - A wire's number dragged slides along its wire, seen as it is dragged.
 //!
 //! The page view opens a window on a press over nothing and closes it on a slow drag's release. Here an
 //! idle window still open after the button came up is closed where the pointer is when it was
@@ -27,6 +28,15 @@ use crate::shell::app::App;
 /// drag that draws a window.
 const DRAG_POINTS: f32 = 6.0;
 
+/// A press on a wire's number, held.
+#[derive(Debug, Clone)]
+pub(crate) struct NumberDrag {
+    number: Handle,
+    from: egui::Pos2,
+    /// The number follows the pointer.
+    moving: bool,
+}
+
 impl App {
     /// Apply ECAD's selection rule to this frame's clicks on the page (after the page view's logic).
     pub(crate) fn ecad_clicks(&mut self, ctx: &egui::Context) {
@@ -41,6 +51,7 @@ impl App {
         });
         let press = ctx.input(|i| i.pointer.primary_pressed().then(|| i.pointer.interact_pos()).flatten());
         self.grip_drag(ctx, shift);
+        self.number_drag(ctx);
         if let Some(at) = press {
             self.symbol_over_image(ctx, at, shift);
         }
@@ -135,6 +146,54 @@ impl App {
         if let Some(rep) = rep {
             self.select_symbol(rep);
         }
+    }
+
+    /// A wire's number dragged: once the pointer is a drag away from the press on it, the number follows along its wire
+    /// as Move does, and stays where the button comes up. Esc leaves it.
+    fn number_drag(&mut self, ctx: &egui::Context) {
+        let (pressed, released, at) = ctx.input(|i| (i.pointer.primary_pressed(), i.pointer.primary_released(), i.pointer.interact_pos()));
+        let Some(xf) = self.cad.canvas.xf else { return };
+        if pressed {
+            let idle = self.cad.session.running.is_none();
+            self.shell.number_drag = at.filter(|at| idle && self.on_page(ctx, *at)).and_then(|at| {
+                let h = self.cad.session.pick_candidates(xf.to_world(at)).first().copied().filter(|h| self.is_wire_number(&[*h]))?;
+                Some(NumberDrag { number: h, from: at, moving: false })
+            });
+        }
+        let Some(drag) = self.shell.number_drag.clone() else { return };
+        if drag.moving && self.cad.session.running.is_none() {
+            self.shell.number_drag = None;
+            return;
+        }
+        if !drag.moving && !released && at.is_some_and(|to| to.distance(drag.from) >= DRAG_POINTS) {
+            // What the press started gives way.
+            if self.cad.session.running.is_some() {
+                self.cad.session.cancel();
+            }
+            self.cad.canvas.hot_grips.clear();
+            self.cad.session.pending_window = None;
+            self.cad.session.set_selection(vec![drag.number]);
+            let started = self.start_command("textplace").is_ok();
+            self.shell.number_drag = started.then_some(NumberDrag { moving: true, ..drag });
+            return;
+        }
+        if released {
+            self.shell.number_drag = None;
+            if drag.moving {
+                let to = self.cad.canvas.cursor.or_else(|| at.map(|at| xf.to_world(at)));
+                if let Some(Err(e)) = to.map(|to| self.cad.session.input(ecad_canvas::Input::Point(to))) {
+                    self.cad.session.cancel();
+                    self.cad.session.echo(e.to_string());
+                }
+                self.after_logic();
+            }
+        }
+    }
+
+    /// Whether screen point `at` is on the page, under no card or dialog.
+    fn on_page(&self, ctx: &egui::Context, at: egui::Pos2) -> bool {
+        let covered = ctx.layer_id_at(at).is_some_and(|l| l.order != egui::Order::Background);
+        !covered && self.cad.canvas.xf.is_some_and(|xf| xf.rect.contains(at))
     }
 
     /// The grip of a selected image under screen point `at`.

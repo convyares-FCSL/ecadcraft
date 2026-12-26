@@ -480,6 +480,14 @@ impl crate::shell::app::App {
             self.cad.session.cancel();
         }
         let need = || tr!("shell.wheel.label_needs_an_object_select_one", label = crate::text::label(a.label).to_string());
+        // A wire's number has one way of moving, by its wheel, by a key and by the ribbon: along its wire.
+        if matches!(a.command, "textplace" | "move") && matches!(a.params, Params::StartAt | Params::Selected) {
+            let handles = target.map(|t| t.handles.clone()).filter(|h| !h.is_empty()).unwrap_or_else(|| self.cad.session.selection());
+            if self.is_wire_number(&handles) {
+                self.cad.session.set_selection(handles);
+                return self.start_command("textplace");
+            }
+        }
         let r = match a.params {
             Params::Start => self.start_command(a.command),
             Params::StartWith(answers) => {
@@ -614,6 +622,16 @@ impl crate::shell::app::App {
             self.cad.session.input(Input::Point(at))
         };
         Some(r.map_err(|e| AppError::refused(e.to_string())))
+    }
+
+    /// Whether `handles` are one wire's number on the page shown.
+    pub(crate) fn is_wire_number(&mut self, handles: &[ecad_canvas::doc::Handle]) -> bool {
+        let (Some(&first), Some(p)) = (handles.first(), self.project.clone()) else { return false };
+        p.read(&mut self.cad.session, |p, _| {
+            let parts = p.active_page().and_then(|page| p.pages.get(&page)).map(|v| v.map.label_parts(first)).unwrap_or_default();
+            !parts.is_empty() && handles.iter().all(|h| parts.contains(h))
+        })
+        .unwrap_or(false)
     }
 
     pub(crate) fn start_command(&mut self, command: &str) -> Result<(), AppError> {

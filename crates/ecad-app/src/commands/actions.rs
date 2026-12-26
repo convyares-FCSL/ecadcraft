@@ -1691,6 +1691,20 @@ pub fn wheel_for(target: &Target) -> [Option<&'static Action>; 8] {
     {
         *slot = find("jumper.hide");
     }
+    // Only a device's text has places round a symbol; what a person typed on the page moves as any drawing does.
+    let number = target.kind == ObjectKind::Text && target.conductor.is_some();
+    if (number || target.free_text || target.kind == ObjectKind::Reference && target.cable.is_some())
+        && let Some(slot) = out.get_mut(Slot::TopLeft.index())
+    {
+        *slot = None;
+    }
+    if target.kind == ObjectKind::Text && target.free_text {
+        for (at, id) in [(Slot::Left, Some("edit.move")), (Slot::TopRight, None)] {
+            if let Some(slot) = out.get_mut(at.index()) {
+                *slot = id.and_then(find);
+            }
+        }
+    }
     if target.wires
         && let Some(slot) = out.get_mut(Slot::TopLeft.index())
     {
