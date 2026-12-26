@@ -109,20 +109,20 @@ dim when greyed); a greyed slot's tooltip says why and may offer the next step.
 
 Slots mean the same on every wheel: bottom deletes, right goes to what the object relates to,
 bottom right shows its row in the Project workspace, and the three on the left copy, turn or
-change it. An empty slot stays empty. Rest on a slot with a list and it opens beside it: a wire's **Fix number** also
-has **Copy number**, and a symbol's **Edit symbol** has what else can be done to that symbol, such as **Link symbols**.
+change it. An empty slot stays empty. Rest on a slot with a list and it opens beside it: a wire's **Edit number** also
+has **Fix number** or **Free number**, and **Copy number**, and a symbol's **Edit symbol** has what else can be done to that symbol, such as **Link symbols**.
 Several wires picked together have **Make busbar**.
 
 | Object | Top | Top right | Right | Bottom right | Bottom | Bottom left | Left | Top left |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | Device | Edit tag | Properties | Go to contacts | Show row | Delete device | Duplicate | Rotate | Edit symbol (Make symbol on a drawn device) |
-| Wire | Fix number | Add to cable (Take off cable on a wire in one) | Show net | – | Delete | Set potential | Join | Wire settings |
+| Wire | Edit number | Add to cable (Take off cable on a wire in one) | Show net | – | Delete | Set potential | Join | Wire settings |
 | Wire end | Connect | Disconnect | Show net | – | Delete | – | – | – |
 | Cable | Cable view | Continue | Go to reference | Show row | Delete | Join | Core labels | Add reference |
 | Several objects | Move | Copy | Make symbol | – | Delete | Duplicate | Rotate | Mirror |
 | Empty page | Paste | Page properties | – | Show page in Pages | – | – | New page | – |
 
-Text, terminal blocks and references have wheels of their own; a page button in the bottom bar or
+Text, terminal blocks and references have wheels of their own (a wire's number has **Edit number** as its wire has); a page button in the bottom bar or
 a page row in Book opens the page's wheel. See the guide for each.
 
 ## Picking and selecting

@@ -420,13 +420,13 @@ fn ctrl_k_finds_a_page_a_tag_a_symbol_and_an_action_and_runs_the_action() {
     find(&mut h, "Field", "(page)");
     find(&mut h, "-K01", "(device)");
     find(&mut h, "coil", "(symbol)");
-    find(&mut h, "fix number", "(action)");
+    find(&mut h, "edit number", "(action)");
     // A page row shows the page.
     find(&mut h, "Field", "(page)");
     h.query_all_by_label_contains("(page)").next().unwrap().click();
     h.run_steps(3);
     assert_eq!(h.state().panel.active, Some(page2));
-    // An action runs on the selection: Fix number on the selected wire.
+    // An action runs on the selection: Edit number on the selected wire.
     let page1 = doc(&mut h).page_order()[0];
     h.state_mut().show_page(page1).unwrap();
     h.run_steps(2);
@@ -438,11 +438,11 @@ fn ctrl_k_finds_a_page_a_tag_a_symbol_and_an_action_and_runs_the_action() {
     h.state_mut().cad.session.set_selection(handles);
     keys(&mut h, Modifiers::COMMAND, Key::Space);
     h.state_mut().search.open = true;
-    h.state_mut().search.query = "fix number".into();
+    h.state_mut().search.query = "edit number".into();
     h.run_steps(3);
-    h.query_all_by_label_contains("Fix number").next().unwrap().click();
+    h.query_all_by_label_contains("Edit number").next().unwrap().click();
     h.run_steps(3);
-    assert_eq!(running(&h).as_deref(), Some("wirenumber"), "Fix number started on the wire");
+    assert_eq!(running(&h).as_deref(), Some("wirenumber"), "Edit number started on the wire");
     let prompt = h.state().cad.session.current_prompt().map(|p| p.message).unwrap_or_default();
     assert!(!prompt.to_lowercase().contains("click a wire"), "the wire was given: {prompt}");
 }

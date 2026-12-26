@@ -101,6 +101,8 @@ pub enum ShellRun {
     Publish(PublishRun),
     /// Something done to the row picked in the list shown, the same in every list.
     Row(RowRun),
+    /// Number the wires picked in the Wires table, or every wire with none picked, that have no number.
+    NumberWires,
     /// The Renumber dialog on the picked wires, or on every wire with none picked.
     RenumberWires,
     /// One of Wiring ▸ Cables' own actions.
@@ -148,6 +150,10 @@ pub enum Menu {
     Mirror,
     /// Another page of a list that has one, under Update page's own click.
     AnotherPage,
+    /// The rest that is done to wire numbers, under Number wires' own click.
+    WireNumbers,
+    /// The same for the rows of the Wires table.
+    TableWireNumbers,
 }
 
 impl Menu {
@@ -167,21 +173,38 @@ impl Menu {
             },
             Menu::Mirror => g("Mirror", 0, MIRRORS, &[]),
             Menu::AnotherPage => g("Page", 0, &[ADD_PAGE], &[]),
+            Menu::WireNumbers => g("Wire numbers", 0, WIRE_NUMBERS, &[]),
+            Menu::TableWireNumbers => g("Wire numbers", 0, &[FIX_NUMBER, FREE_NUMBER, TAKE_OFF], &[]),
         }
     }
 }
 
 impl Run {
-    /// The list a right-click on the button opens: other ways to do the same. Its rows are among the tools its group's list ends with.
+    /// The list a right-click on the button opens: other ways to do the same. Its rows are in its group's list too.
     pub const fn more(self) -> Option<Menu> {
         match self {
             Run::Action(id) if matches!(id.as_bytes(), b"edit.mirror") => Some(Menu::Mirror),
+            Run::Action(id) if matches!(id.as_bytes(), b"numbering.wires.unnumbered") => Some(Menu::WireNumbers),
+            Run::Shell(ShellRun::NumberWires) => Some(Menu::TableWireNumbers),
             Run::Shell(ShellRun::TableUpdatePage) => Some(Menu::AnotherPage),
             _ => None,
         }
     }
 }
 const MIRRORS: &[Button] = &[b("Mirror in a line", Icon::Mirror, None, Run::Action("edit.mirror_line"))];
+/// Number wires: the wires picked that have no number, or every one of the project.
+const NUMBER_WIRES: Button = b("Number wires", Icon::Number, None, Run::Action("numbering.wires.unnumbered"));
+const FIX_NUMBER: Button = b("Fix number", Icon::Number, None, Run::Action("wire.fix"));
+const FREE_NUMBER: Button = b("Free number", Icon::Number, None, Run::Action("wire.free"));
+const TAKE_OFF: Button = b("Take numbers off", Icon::Number, None, Run::Action("numbering.wires.takeoff"));
+const WIRE_NUMBERS: &[Button] = &[
+    b("This page only", Icon::Number, None, Run::Action("numbering.wires.page")),
+    b("Renumber all", Icon::Number, None, Run::Action("numbering.wires")),
+    b("Edit number", Icon::Number, None, Run::Action("wire.editnumber")),
+    FIX_NUMBER,
+    FREE_NUMBER,
+    TAKE_OFF,
+];
 
 const fn label(name: &'static str, what: LabelShows, look: LookOrNone) -> Button {
     b(name, Icon::TextSlot, None, Run::Shell(ShellRun::PanelLabel(LabelRun::Look(what, look))))
@@ -620,8 +643,9 @@ const SCHEMATIC: &[Group] = &[
         "Number",
         1,
         &[
-            b("Copy number", Icon::Duplicate, None, Run::Action("wire.numberagain")),
-            early("Renumber", Icon::Number, Run::Shell(ShellRun::Renumber)),
+            NUMBER_WIRES,
+            early("Copy number", Icon::Duplicate, Run::Action("wire.numberagain")),
+            early("Renumber devices", Icon::Number, Run::Shell(ShellRun::Renumber)),
             next_early("Not used", Icon::Close, Run::Action("point.notused")),
         ],
         &[],
@@ -1017,7 +1041,15 @@ const PARTS_LIST: &[Group] = &[
 
 /// Wiring ▸ Wires: wires are drawn, not added here, so Add and Duplicate are greyed and say so.
 const WIRES: &[Group] = &[ROWS, WIRES_NUMBER, WIRES_SHOW, WIRES_DATA, REPORT_GROUP, GO_TO, EDITORS];
-const WIRES_NUMBER: Group = g("Number", 4, &[b("Renumber", Icon::Number, None, Run::Shell(ShellRun::RenumberWires))], &[]);
+const WIRES_NUMBER: Group = g(
+    "Number",
+    4,
+    &[
+        b("Number wires", Icon::Number, None, Run::Shell(ShellRun::NumberWires)),
+        b("Renumber", Icon::Number, None, Run::Shell(ShellRun::RenumberWires)),
+    ],
+    &[],
+);
 const WIRES_SHOW: Group = g("Show", 3, &[b("Columns", Icon::Table, None, Run::Shell(ShellRun::TableColumns))], &[]);
 const WIRES_DATA: Group = g("Data", 2, &[b("Import", Icon::Folder, None, Run::Shell(ShellRun::ImportList(ListKind::Wires))), EXPORT], &[]);
 

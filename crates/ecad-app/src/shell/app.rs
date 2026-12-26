@@ -413,6 +413,8 @@ pub struct Dialogs {
     pub to_page: Option<crate::reports::to_page::ToPage>,
     /// The Renumber dialog, also Finalise numbering, when open.
     pub renumber: Option<crate::devices::renumber_dialog::RenumberDialog>,
+    /// Take numbers off, when open.
+    pub take_off: Option<crate::wires::numbers::TakeOff>,
     /// Find and replace, when open.
     pub find_text: Option<crate::pages::find_text::FindText>,
     /// The Labels dialog, when open.
@@ -590,6 +592,7 @@ impl App {
                 revisions: None,
                 merge: None,
                 renumber: None,
+                take_off: None,
                 find_text: None,
                 labels: None,
                 excel: None,
@@ -810,6 +813,7 @@ impl App {
         self.report_windows(ui.ctx());
         self.merge_windows(ui.ctx());
         self.renumber_window(ui.ctx());
+        self.take_off_window(ui.ctx());
         self.find_text_window(ui.ctx());
         self.window_from_3d(ui.ctx());
         self.import_list_window(ui.ctx());

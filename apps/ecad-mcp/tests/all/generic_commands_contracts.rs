@@ -215,6 +215,10 @@ const WIRES_AND_CABLES: &[(&str, Params)] = &[
     ("rating", |_, f| json!({"wire": f.conductor, "manual": "12 A"})),
     ("renamepotential", |_, _| json!({"from": "24V", "to": "24VDC"})),
     ("ratingtable", |_, _| json!({"name": "Synthetic", "source": "made up for tests", "csv": RATING_CSV})),
+    ("fixwirenumbers", |c, f| {
+        c.exec("renumberwires", json!({}));
+        json!({"wires": [f.conductor], "fixed": true})
+    }),
     ("renumberwires", |c, _| {
         c.exec("wiresettings", json!({"scheme": "page", "digits": 3}));
         json!({"scope": "all"})

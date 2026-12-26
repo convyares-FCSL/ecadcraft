@@ -1141,20 +1141,50 @@ fn decide(doc: &Document, id: NetKey, net: &NetData, potential_changed: bool, au
 
 /// Renumber Wires: every net with no number (`all == false`),
 /// or every automatic number (`all == true`), in drawing order (page in book order, column, row,
-/// then top to bottom and left to right; [`crate::naming::numbering`]). Fixed numbers never change.
-pub fn renumber(doc: &Document, all: bool) -> Vec<Op> {
+/// then top to bottom and left to right; [`crate::naming::numbering`]), of the wires `only` names (`None`: every
+/// wire's). Fixed numbers never change.
+pub fn renumber(doc: &Document, all: bool, only: Option<&BTreeSet<WireId>>) -> Vec<Op> {
     let scope = if all { crate::naming::numbering::Scope::All } else { crate::naming::numbering::Scope::Provisional };
-    plan_ops(doc, scope, false)
+    plan_ops(doc, scope, false, only)
+}
+
+/// The groups of wires that show one number each ([`units`]), of the wires `only` names (`None`: every wire's).
+pub fn units_of<'a>(doc: &'a Document, only: Option<&BTreeSet<WireId>>) -> Vec<Cow<'a, NetData>> {
+    let conn = doc.connectivity();
+    let Some(only) = only else { return conn.nets().flat_map(|(_, n)| units(doc, n)).collect() };
+    let nets: BTreeSet<NetKey> = only.iter().filter_map(|w| conn.net_of_conductor(*w)).collect();
+    let asked = |u: &Cow<'a, NetData>| u.wires.iter().any(|w| only.contains(w));
+    nets.into_iter().filter_map(|id| conn.net(id)).flat_map(|n| units(doc, n)).filter(asked).collect()
+}
+
+/// Whether the number `unit` shows can be taken off: an automatic one of a potential that is numbered (`PE` is the name
+/// of its wires, and comes back), or a fixed one.
+pub fn can_take_off(doc: &Document, unit: &NetData) -> bool {
+    net_fixed(unit) || !unit.numbers.is_empty() && net_potential(doc, unit).numbered
+}
+
+/// `ModifyWire` ops taking the numbers off the wires `only` names (`None`: every wire), and off the others that show the
+/// same ones: the automatic numbers, and with `fixed` the fixed ones too.
+pub fn take_off(doc: &Document, only: Option<&BTreeSet<WireId>>, fixed: bool) -> Vec<Op> {
+    let units = units_of(doc, only);
+    let wires = units.iter().filter(|u| can_take_off(doc, u) && (fixed || !net_fixed(u))).flat_map(|u| &u.wires);
+    wires
+        .filter_map(|c| {
+            let before = doc.wires.get(c).filter(|w| w.number.is_some())?;
+            let after = crate::objects::wire::Wire { number: None, ..before.clone() };
+            Some(Op::ModifyWire { id: *c, before: before.clone(), after })
+        })
+        .collect()
 }
 
 /// Clear and renumber: every number taken off (fixed ones too), then every wire numbered as [`renumber`] numbers all,
 /// as one set of ops from `doc` (one `ModifyWire` per wire whose number changes).
 pub fn renumber_cleared(doc: &Document) -> Vec<Op> {
-    plan_ops(doc, crate::naming::numbering::Scope::All, true)
+    plan_ops(doc, crate::naming::numbering::Scope::All, true, None)
 }
 
 /// The numbering planner's ops for the wires in `scope`.
-fn plan_ops(doc: &Document, scope: crate::naming::numbering::Scope, clear_fixed: bool) -> Vec<Op> {
+fn plan_ops(doc: &Document, scope: crate::naming::numbering::Scope, clear_fixed: bool, only: Option<&BTreeSet<WireId>>) -> Vec<Op> {
     let req = crate::naming::numbering::Request {
         kinds: [crate::naming::numbering::Kind::Wires].into_iter().collect(),
         scope,
@@ -1163,6 +1193,7 @@ fn plan_ops(doc: &Document, scope: crate::naming::numbering::Scope, clear_fixed:
         strips: Default::default(),
         positions: Default::default(),
         clear_fixed,
+        only: only.cloned(),
     };
     crate::naming::numbering::plan(doc, &req, &crate::naming::tag::HighWater::new()).map(|p| p.ops).unwrap_or_default()
 }

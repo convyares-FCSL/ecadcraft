@@ -778,10 +778,18 @@ pub fn group_name(g: &Group) -> String {
     tr!("shell.ribbon.caption_group", caption = crate::text::label(g.caption).to_string())
 }
 
-/// The list a caption opens under `at`: the group's buttons, then its tool groups' tools.
+/// The list a caption opens under `at`: the group's buttons, each with its own list's rows after it, then its tool groups'
+/// tools.
 fn group_list(t: &mut App, ui: &mut egui::Ui, at: Rect, g: &Group, asks: &mut Vec<Ask>) {
     let s = ecad_widgets::SHELL;
-    let rows: Vec<(Button, Result<(), Greyed>, bool)> = g.buttons.iter().map(|b| (*b, enabled(t, b), lit(t, b))).collect();
+    let last = t.shell.state.last_export;
+    let listed = |b: &Button| {
+        let tool = |a: &actions::Action| b.run == Run::Action(a.id);
+        g.buttons.iter().any(|x| x.run == b.run) || g.tools.iter().any(|tg| tg.tools().into_iter().chain(tg.link()).any(tool))
+    };
+    let more = |b: &Button| b.run.more().map(|m| m.group(last).buttons).unwrap_or_default().iter().copied().filter(|x| !listed(x));
+    let buttons = g.buttons.iter().flat_map(|b| std::iter::once(*b).chain(more(b)));
+    let rows: Vec<(Button, Result<(), Greyed>, bool)> = buttons.map(|b| (b, enabled(t, &b), lit(t, &b))).collect();
     let tools: Vec<(&'static actions::Action, Result<(), Greyed>)> = g
         .tools
         .iter()
@@ -1002,7 +1010,12 @@ impl App {
                 }
                 _ => Ok(()),
             }),
-            ShellRun::NewPage | ShellRun::NewFolder | ShellRun::RenumberPages | ShellRun::Renumber | ShellRun::RenumberWires => {
+            ShellRun::NewPage
+            | ShellRun::NewFolder
+            | ShellRun::RenumberPages
+            | ShellRun::Renumber
+            | ShellRun::RenumberWires
+            | ShellRun::NumberWires => {
                 need(open).and_then(|()| if self.writable() { Ok(()) } else { Err(Greyed::from(crate::text::label(actions::READ_ONLY))) })
             }
             ShellRun::RenamePage | ShellRun::DuplicatePage | ShellRun::DeletePage | ShellRun::MovePage(_) => {
@@ -1107,6 +1120,11 @@ impl App {
                 }
                 ShellRun::RenumberPages => self.panel_action(P::RenumberPages(None)),
                 ShellRun::Renumber => self.panel_action(P::Renumber),
+                ShellRun::NumberWires => {
+                    if let Err(e) = self.number_wires(actions::WireRun::Unnumbered) {
+                        self.ribbon.said = Some(e.to_string());
+                    }
+                }
                 ShellRun::RenumberWires => {
                     let picked = self.dialogs.reports.as_ref().map(|r| r.wires.picked()).unwrap_or_default();
                     self.open_renumber_wires(&picked);

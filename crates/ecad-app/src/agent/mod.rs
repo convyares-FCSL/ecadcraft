@@ -1035,6 +1035,7 @@ impl App {
         let open = [
             (self.dialogs.merge.is_some(), Dialog::Merge),
             (self.dialogs.renumber.is_some(), Dialog::Renumber),
+            (self.dialogs.take_off.is_some(), Dialog::TakeNumbersOff),
             (self.dialogs.import_list.is_some(), Dialog::ImportList),
             (self.dialogs.release.is_some(), Dialog::Release),
             (self.dialogs.project_props.is_some(), Dialog::ProjectProperties),

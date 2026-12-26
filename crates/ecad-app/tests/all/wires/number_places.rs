@@ -180,10 +180,10 @@ fn a_numbers_wheel_offers_what_works_on_it() {
     pointer(&mut h, on, PointerButton::Secondary, false);
     let t = h.state().wheel_target().cloned().unwrap();
     let ids: Vec<&str> = wheel_for(&t).into_iter().flatten().map(|a| a.id).collect();
-    assert_eq!(ids, ["text.edit", "text.showhide", "edit.delete", "text.move", "edit.scoot"]);
+    assert_eq!(ids, ["wire.editnumber", "text.showhide", "edit.delete", "text.move", "edit.scoot"]);
     h.key_press(Key::Escape);
     h.run_steps(2);
-    slot(&mut h, on, "text.edit");
+    slot(&mut h, on, "wire.editnumber");
     assert!(h.state().cad.session.running.is_some(), "a new number is asked for");
     h.state_mut().cad.session.cancel();
     // Hidden on its wire, and shown again by the same tool on the wire.

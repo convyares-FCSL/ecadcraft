@@ -251,7 +251,7 @@ pub(crate) fn request(doc: &Document, input: &RenumberInput, max_named: usize) -
     if input.clear_fixed && (kinds != BTreeSet::from([Kind::Wires]) || scope != Scope::All) {
         return Err(CmdError::input(CLEAR_FIXED_NEEDS));
     }
-    Ok(Request { kinds, scope, start: input.start, digits, strips, positions, clear_fixed: input.clear_fixed })
+    Ok(Request { kinds, scope, start: input.start, digits, strips, positions, clear_fixed: input.clear_fixed, only: None })
 }
 
 /// `finalise`'s request: the provisional tags and unnumbered nets.
@@ -264,6 +264,7 @@ pub fn finalise_request() -> Request {
         strips: BTreeSet::new(),
         positions: Default::default(),
         clear_fixed: false,
+        only: None,
     }
 }
 

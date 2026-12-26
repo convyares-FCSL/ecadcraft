@@ -95,11 +95,41 @@ fn every_wire_command_has_both_schemas() {
         "wiretype",
         "wiresettings",
         "renumberwires",
+        "fixwirenumbers",
         "checks",
         "connect",
         "disconnect",
     ] {
         assert!(schema_of(id).is_some_and(|s| s.is_object()), "{id}: params schema");
         assert!(reply_schema_of(id).is_some_and(|s| s.is_object()), "{id}: reply schema");
+    }
+}
+
+/// `renumberwires` on some wires says how many it changed and which fixed numbers it left; what can't go together is refused.
+#[test]
+fn renumberwires_takes_some_wires_and_refuses_what_does_not_go_together() {
+    let mut h = H::new(5);
+    h.run("setdefault", json!({"key": "wiring.number_auto", "level": "project", "value": "no"})).unwrap();
+    let mut wires = Vec::new();
+    for (i, y) in [0, 20, 40].into_iter().enumerate() {
+        h.run("place", json!({"symbol": "terminal_block", "at": [0, y], "tag": format!("X{i}1")})).unwrap();
+        h.run("place", json!({"symbol": "terminal_block", "at": [40, y], "tag": format!("X{i}2")})).unwrap();
+        wires.push(h.run("wire", json!({"points": [[0, y], [40, y]]})).unwrap()["wire"].clone());
+    }
+    h.run("wirenumber", json!({"wire": wires[0], "value": "905"})).unwrap();
+    let r = h.run("renumberwires", json!({"wires": [wires[0], wires[1]]})).unwrap();
+    assert_eq!((&r["wires"], &r["fixed_kept"]), (&json!(1), &json!(1)), "{r}");
+    assert_eq!(h.run("fixwirenumbers", json!({"wires": wires, "fixed": true})).unwrap()["numbers"], 1, "one automatic number; one wire has none");
+    let r = h.run("renumberwires", json!({"take_off": true, "clear_fixed": true, "wires": [wires[0]]})).unwrap();
+    assert_eq!((&r["wires"], &r["fixed_kept"]), (&json!(1), &json!(0)), "{r}");
+    assert_eq!(h.run("renumberwires", json!({"scope": "all"})).unwrap()["fixed_kept"], 1);
+    let page = h.run("project", json!({})).unwrap()["pages"][0]["page"].clone();
+    for wrong in [
+        json!({"wires": wires, "page": page}),
+        json!({"wires": wires, "scope": "all", "clear_fixed": true}),
+        json!({"scope": "all", "take_off": true}),
+        json!({"clear_fixed": true}),
+    ] {
+        assert!(h.run("renumberwires", wrong.clone()).is_err(), "{wrong}");
     }
 }
