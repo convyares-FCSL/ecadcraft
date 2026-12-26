@@ -1,4 +1,4 @@
-//! A DC device connected the wrong way round (docs/user/checks.md, "Wiring that can't work"), drawn on a new page of the
+//! A DC device connected the wrong way round (docs/user/checks/wiring.md), drawn on a new page of the
 //! demo: which point is + and which is - is the symbol's, and whether the device minds is its **Has polarity**.
 
 use ecad_electrical::checks::Kind;

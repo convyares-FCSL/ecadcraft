@@ -275,7 +275,7 @@ by** is fed by that device, not by the incoming supply.
   0.75 mm² on the page, in the lists and in the ratings, and Properties says `0.75 (minimum size of 24V)`. This goes for the
   wires already drawn too, and they go back when the minimum is cleared.
 - A size you type on a wire stays as typed. A smaller one has a row in
-  [Checks](checks.md#wire-smaller-than-the-minimum-size-of-its-potential) that offers the minimum.
+  [Checks](checks/nets.md#wire-smaller-than-the-minimum-size-of-its-potential) that offers the minimum.
 - A wire past a contact, a fuse or a breaker, with no potential of its own, goes by the potential that feeds it. With more
   than one, the largest minimum counts.
 - Cable cores and busbar runs are left out. A size in AWG is not compared. A wire with no size stays without one.

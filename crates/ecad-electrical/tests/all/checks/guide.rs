@@ -7,6 +7,8 @@ use ecad_model::objects::checks::CheckGroup;
 const GUIDE: &str = include_str!("../../../../../docs/user/checks.md");
 /// The groups with a page of their own: its place beside the guide, and its text.
 const PAGES: &[(CheckGroup, &str, &str)] = &[
+    (CheckGroup::Faults, "checks/wiring.md", include_str!("../../../../../docs/user/checks/wiring.md")),
+    (CheckGroup::Wires, "checks/nets.md", include_str!("../../../../../docs/user/checks/nets.md")),
     (CheckGroup::Ratings, "checks/ratings.md", include_str!("../../../../../docs/user/checks/ratings.md")),
     (CheckGroup::Power, "checks/power.md", include_str!("../../../../../docs/user/checks/power.md")),
 ];
