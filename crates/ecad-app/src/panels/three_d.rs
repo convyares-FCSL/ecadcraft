@@ -32,6 +32,7 @@ use crate::error::AppError;
 use crate::shell::app::App;
 use crate::shell::ribbon::Greyed;
 use crate::shell::{Tab, Workspace};
+use crate::workspace::detail::Said;
 
 /// The stable ids (author ids) of the exchange folder's path and of the drawing chosen by hand.
 pub const FOLDER_PATH: &str = "ecad.panels.3d.folder";
@@ -91,7 +92,7 @@ pub(crate) struct OnForm {
     state: State,
     link: Option<LinkTo3d>,
     left_out: Vec<String>,
-    said: Option<Result<String, String>>,
+    said: Option<Said>,
 }
 
 impl OnForm {
@@ -417,8 +418,8 @@ impl App {
             return;
         }
         let tab = &self.settings.underlay_tab;
-        let done = tab.result.clone().filter(|(p, _)| *p == page).map(|(_, r)| Ok(r));
-        let said = tab.error.clone().map(Err).or(done);
+        let done = tab.result.clone().filter(|(p, _)| *p == page).map(|(_, r)| Said::Done(r));
+        let said = tab.error.clone().map(Said::Refused).or(done);
         self.shell.panels.three_d.on_form = Some(OnForm { state, link: cur.link, left_out: left_out_named(&cur.left_out), said });
     }
 

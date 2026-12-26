@@ -744,7 +744,7 @@ impl App {
         self.report_windows(ui.ctx());
         self.merge_windows(ui.ctx());
         self.renumber_window(ui.ctx());
-        self.from_3d_window(ui.ctx());
+        self.window_from_3d(ui.ctx());
         self.import_list_window(ui.ctx());
         self.labels_window(ui.ctx());
         self.add_page_window(ui.ctx());

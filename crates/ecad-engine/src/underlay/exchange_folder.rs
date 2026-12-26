@@ -174,7 +174,7 @@ impl Folder {
             match sent.as_ref().ok().and_then(Sent::head).and_then(|h| exchange::enclosure_id(&h.enclosure.id)) {
                 Some(e) if e != enclosure => {}
                 None if !named => {}
-                _ => return Some(SentDrawing { at: disk::modified(&first).ok(), drawing: sent.and_then(|s| s.read()) }),
+                _ => return Some(SentDrawing { at: disk::modified(&first).ok().and_then(ms), drawing: sent.and_then(|s| s.read()) }),
             }
         }
         None
@@ -231,8 +231,8 @@ impl Folder {
 /// A panel drawing that came from 3D.
 #[derive(Debug, Clone)]
 pub struct SentDrawing {
-    /// When its file was written; `None` when the disk does not say.
-    pub at: Option<SystemTime>,
+    /// When its file was written, in ms since the epoch; `None` when the disk does not say.
+    pub at: Option<u64>,
     /// The drawing, or why it cannot be used.
     pub drawing: Result<DrawingFile, CmdError>,
 }
@@ -240,6 +240,10 @@ pub struct SentDrawing {
 /// The panel drawing files of a project with the time and the length of each ([`Folder::drawings_now`]).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct DrawingsNow(Vec<(Option<SystemTime>, Option<u64>, PathBuf)>);
+
+fn ms(t: SystemTime) -> Option<u64> {
+    u64::try_from(t.duration_since(SystemTime::UNIX_EPOCH).ok()?.as_millis()).ok()
+}
 
 /// A panel drawing file as it lies in the folder.
 struct Sent {

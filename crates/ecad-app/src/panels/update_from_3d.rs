@@ -83,11 +83,12 @@ impl State {
 /// `A drawing from 3D is waiting, sent at 14:05`; an older one by its age in days.
 fn waiting(at: Option<u64>) -> String {
     const DAY: u64 = 24 * 60 * 60 * 1000;
-    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| u64::try_from(d.as_millis()).unwrap_or(0));
+    let host = crate::shell::host::host();
+    let now = (host.now_ms)();
     match at {
         None => tr!("panels.update_3d.state_waiting").to_string(),
         Some(at) => match now.saturating_sub(at) / DAY {
-            0 => tr!("panels.update_3d.state_waiting_time", time = (crate::shell::host::host().local_time)(at, false)),
+            0 => tr!("panels.update_3d.state_waiting_time", time = (host.local_time)(at, false)),
             days => tr!("panels.update_3d.state_waiting_days", n = days),
         },
     }
@@ -160,10 +161,6 @@ impl From3d {
         self.look = None;
         self.serial += 1;
     }
-}
-
-fn ms(t: std::time::SystemTime) -> Option<u64> {
-    u64::try_from(t.duration_since(std::time::UNIX_EPOCH).ok()?.as_millis()).ok()
 }
 
 impl App {
@@ -424,7 +421,7 @@ impl App {
             let sent = match source.sent() {
                 None => Sent::Nothing,
                 Some(s) => match s.drawing {
-                    Ok(f) => Sent::Drawing { at: s.at.and_then(ms), fingerprint: f.fingerprint.0 },
+                    Ok(f) => Sent::Drawing { at: s.at, fingerprint: f.fingerprint.0 },
                     Err(e) => Sent::Unusable { why: e.to_string() },
                 },
             };
@@ -433,7 +430,7 @@ impl App {
     }
 
     /// The questions, while they are open.
-    pub(crate) fn from_3d_window(&mut self, ctx: &egui::Context) {
+    pub(crate) fn window_from_3d(&mut self, ctx: &egui::Context) {
         let writable = self.writable();
         let s = &mut self.shell.panels.from_3d;
         let looking = s.look.is_some();

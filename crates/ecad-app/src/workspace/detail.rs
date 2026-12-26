@@ -189,6 +189,14 @@ pub(crate) fn later(label: &'static str, why: &'static str) -> Prop {
     }
 }
 
+/// What a section's last button did, in words.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum Said {
+    Done(String),
+    /// Why it did nothing.
+    Refused(String),
+}
+
 /// A folding section.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub(crate) struct Section {
@@ -212,7 +220,7 @@ pub(crate) struct Section {
     /// Buttons the window answers itself (Update from 3D).
     pub(crate) asks: Vec<(&'static str, crate::pages::project_panel::Action)>,
     /// What its last button did, or why it did nothing.
-    pub(crate) said: Option<Result<String, String>>,
+    pub(crate) said: Option<Said>,
     /// Sentences before its buttons, wrapped.
     pub(crate) texts: Vec<String>,
     /// A part list: a line to pick a part from, then the picked part's detail.
@@ -810,8 +818,8 @@ fn draw_section(ui: &mut egui::Ui, sec: &Section, writable: bool, store: &mut Fi
         }
         if let Some(said) = &sec.said {
             let (words, ink) = match said {
-                Ok(done) => (done, s.ok),
-                Err(why) => (why, s.error),
+                Said::Done(what) => (what, s.ok),
+                Said::Refused(why) => (why, s.error),
             };
             ui.add(egui::Label::new(egui::RichText::new(words).size(ui_type::SMALL.size).color(ecad_widgets::color(ink))).wrap());
         }
