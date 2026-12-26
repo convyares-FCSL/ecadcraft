@@ -726,6 +726,7 @@ impl ProjectPanel {
         let before = self.find.clone();
         ecad_widgets::prim::Field::new(&mut self.find, ecad_widgets::prim::FieldKind::Search, crate::text::label(FIND))
             .placeholder(crate::text::label(FIND))
+            .width(ui.available_width())
             .show(ui);
         if self.find != before {
             self.relayout();

@@ -20,7 +20,7 @@ const SIZE_ROW_H: f32 = 18.0;
 /// The slot column's least width, and the most of the panel it takes (a longer name wraps), and the Shown
 /// column's (its check box).
 const STYLE_WIDTH: f32 = 86.0;
-const SLOT_SHARE: f32 = 0.4;
+const SLOT_SHARE: f32 = 0.3;
 const SHOWN_WIDTH: f32 = 30.0;
 /// The Shown check: its tick and stroke, and an empty box's stroke, px.
 const TICK: [egui::Vec2; 3] = [egui::vec2(-4.0, 0.0), egui::vec2(-1.0, 3.0), egui::vec2(4.0, -3.0)];
@@ -28,8 +28,8 @@ const TICK_PX: f32 = 1.6;
 const BOX_PX: f32 = 1.2;
 
 /// The text size box: a size such as 3.5 and its chevron; the Size column round it.
-const SIZE_WIDTH: f32 = 52.0;
-const SIZE_COLUMN: f32 = 70.0;
+const SIZE_WIDTH: f32 = 62.0;
+const SIZE_COLUMN: f32 = 64.0;
 
 /// The segmented controls' stable ids (each segment's author id is `<id>.<its text in lower case>`).
 pub const ROTATION: &str = "ecad.inspector.layout.rotation";

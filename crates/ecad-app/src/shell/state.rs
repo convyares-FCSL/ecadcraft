@@ -407,6 +407,12 @@ pub struct ShellState {
     pub bar_drag: Option<crate::shell::cards::BarDrag>,
     /// How tall each open card is (its "…" menu and its resize bar).
     pub card_size: [crate::shell::cards::CardSize; crate::shell::cards::Card::N],
+    /// How wide the cards of each side are, by dragging their inner edge, in [`crate::shell::cards::Column`]'s order;
+    /// `None`: as each workspace has them.
+    pub side_width: [Option<f32>; 2],
+    /// The least width each side's headers need, in the same order. View state, set each frame, never stored.
+    #[serde(skip)]
+    pub side_least: [f32; 2],
     /// Which cards are on, open and pinned, and Auto-collapse.
     pub card_open: crate::shell::cards::Cards,
     /// Which of [`crate::shell::cards::Card::SELECTION`] were open on the pages when a table is shown, and beside the
@@ -477,6 +483,8 @@ impl Default for ShellState {
             card_drag: None,
             card_want: [0.0; crate::shell::cards::Card::N],
             card_size: [crate::shell::cards::CardSize::Auto; crate::shell::cards::Card::N],
+            side_width: [None; 2],
+            side_least: [0.0; 2],
             card_open: crate::shell::cards::Cards::default(),
             other_side_open: None,
             pinned_sections: std::collections::BTreeSet::new(),
@@ -529,6 +537,17 @@ impl ShellState {
                 self.card_open.open[c.index()] = open;
             }
         }
+    }
+
+    /// Where the cards stand, how wide and tall they are and where the bottom bar sits, as ECAD starts with them. Which
+    /// cards are on, open and pinned stays.
+    pub fn reset_layout(&mut self) {
+        let new = ShellState::default();
+        self.cards = new.cards;
+        self.card_size = new.card_size;
+        self.side_width = new.side_width;
+        self.bar_place = new.bar_place;
+        self.table_swapped = new.table_swapped;
     }
 
     /// The tab `w` shows: the one it last showed, or its first.

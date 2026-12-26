@@ -20,6 +20,10 @@
       "one": "{n} image",
       "other": "{n} images"
     },
+    "shell.cards.reset_layout": "Reset layout",
+    "shell.cards.reset_layout_how": "Panels go back to where they stood and as wide and tall as they were at first; which are on and open stays.",
+    "shell.cards.edge_left": "Width of the panels at the left",
+    "shell.cards.edge_right": "Width of the panels at the right",
     "title_blocks.picture.said": "{block}, {page} of {total}"
   },
   "fr": {
@@ -43,6 +47,10 @@
       "one": "{n} image",
       "other": "{n} images"
     },
+    "shell.cards.reset_layout": "Réinitialiser la disposition",
+    "shell.cards.reset_layout_how": "Les panneaux reprennent leur place, leur largeur et leur hauteur d'origine ; ceux qui sont affichés et ouverts le restent.",
+    "shell.cards.edge_left": "Largeur des panneaux de gauche",
+    "shell.cards.edge_right": "Largeur des panneaux de droite",
     "title_blocks.picture.said": "{block}, {page} sur {total}"
   },
   "de": {
@@ -66,6 +74,10 @@
       "one": "{n} Bild",
       "other": "{n} Bilder"
     },
+    "shell.cards.reset_layout": "Anordnung zurücksetzen",
+    "shell.cards.reset_layout_how": "Die Bedienfelder stehen wieder, so breit und hoch sie anfangs waren; welche eingeschaltet und offen sind, bleibt.",
+    "shell.cards.edge_left": "Breite der Bedienfelder links",
+    "shell.cards.edge_right": "Breite der Bedienfelder rechts",
     "title_blocks.picture.said": "{block}, {page} von {total}"
   }
 }

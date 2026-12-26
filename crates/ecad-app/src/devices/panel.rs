@@ -425,11 +425,12 @@ impl DevicesPanel {
         let r = ui.max_rect();
         ecad_widgets::prim::Field::new(&mut self.filter, ecad_widgets::prim::FieldKind::Search, crate::text::label(FILTER))
             .placeholder(crate::text::label(FIND))
+            .width(ui.available_width())
             .show(ui);
         ui.add_space(ecad_widgets::tokens::space::S);
         let mut g = self.grouping.index();
-        ui.horizontal(|ui| {
-            ui.spacing_mut().item_spacing.x = 2.0;
+        ui.horizontal_wrapped(|ui| {
+            ui.spacing_mut().item_spacing = egui::Vec2::splat(ecad_widgets::tokens::space::XXS);
             for (i, grouping) in Grouping::ALL.iter().enumerate() {
                 let on = g == i;
                 let w = crate::shell::bar::text_width(ui, grouping.label(), ecad_widgets::tokens::ui_type::BODY) + 16.0;
@@ -680,7 +681,12 @@ impl DevicesPanel {
             ui.horizontal_centered(|ui| {
                 let _ = writable;
                 let w = (ui.available_width() - 84.0).max(40.0);
-                ui.add_sized(vec2(w, FOOTER_TEXT_H), egui::Label::new(RichText::new(crate::text::label(FOOTER)).small().color(c(s.text_3))).wrap());
+                // The words are shown whole or not at all.
+                let words = RichText::new(crate::text::label(FOOTER)).small().color(c(s.text_3));
+                let laid = egui::WidgetText::from(words.clone()).into_galley(ui, Some(egui::TextWrapMode::Wrap), w, egui::TextStyle::Small);
+                if laid.size().y <= FOOTER_TEXT_H {
+                    ui.add_sized(vec2(w, FOOTER_TEXT_H), egui::Label::new(words).wrap());
+                }
                 if ui.add(ecad_widgets::prim::Button::new(crate::text::label(PROJECT)).small()).clicked() {
                     out.push(Action::ProjectDevices);
                 }

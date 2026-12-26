@@ -58,11 +58,13 @@ pub struct Slots {
     /// when not shown). Each open card's body is in [`Slots::bodies`], under its header; the Device card's
     /// is also [`Slots::right`].
     pub card_heads: [Rect; Card::N],
+    /// The inner edge of the cards at each side, in [`Column`]'s order: dragged, it sets their width.
+    pub edges: [Option<Edge>; 2],
     /// Where the card being dragged would land, and the gap it would take in a column.
     pub drop: Option<(Drop, Option<Rect>)>,
-    /// The right column's left edge while a card open in it covers the page.
+    /// The right column's left edge while a card stands in it, open or closed.
     pub right_cover: Option<f32>,
-    /// The left column's right edge while a card open in it covers the page.
+    /// The left column's right edge while a card stands in it, open or closed.
     pub left_cover: Option<f32>,
     /// The ribbon under the title bar, the workspace tile at its left.
     pub ribbon: Rect,
@@ -97,8 +99,33 @@ pub struct Slots {
     pub compare: Option<(Rect, Rect)>,
 }
 
+/// The inner edge of a side's cards, which sets their width.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Edge {
+    /// Where the edge is taken hold of, half on the cards and half beside them.
+    pub strip: Rect,
+    /// The cards' other edge, which stays where it is.
+    pub outer: f32,
+}
+
+/// How wide an edge is to the pointer.
+const EDGE_W: f32 = 6.0;
+
+impl Edge {
+    /// The width of the cards with the edge under `x`.
+    pub fn width_at(&self, x: f32) -> f32 {
+        (x - self.outer).abs()
+    }
+
+    /// Of `cards`, which stand from `outer`.
+    fn of(cards: Rect, outer: f32) -> Self {
+        let x = if outer <= cards.left() { cards.right() } else { cards.left() };
+        Edge { strip: Rect::from_x_y_ranges(x - EDGE_W / 2.0..=x + EDGE_W / 2.0, cards.y_range()), outer }
+    }
+}
+
 impl Slots {
-    /// The part of `rect` (the canvas) that the floating ribbon, bottom bar, Properties and an open left card leave
+    /// The part of `rect` (the canvas) that the floating ribbon, bottom bar, and the cards at both sides leave
     /// clear.
     pub fn clear_of_ribbon(&self, rect: Rect) -> Rect {
         let left = self.left_cover.map_or(rect.left(), |r| rect.left().max(r + size::FLOAT_INSET));
@@ -121,6 +148,10 @@ pub const HEAD_H: f32 = 32.0;
 pub const HEAD_GAP: f32 = 6.0;
 /// The left panels' width (Browser, Devices, History).
 pub const LEFT_FLOAT_W: f32 = 262.0;
+/// The least width a card's rows need to be read whole: the left panels' lists, and the fields of the cards about the
+/// selection.
+const LIST_LEAST: f32 = 244.0;
+const FIELDS_LEAST: f32 = 320.0;
 
 /// How near either end a dragged bottom bar docks there.
 pub const BAR_SNAP: f32 = 48.0;
@@ -159,6 +190,22 @@ pub(crate) fn right_width(workspace: Workspace, builder: bool) -> f32 {
     }
 }
 
+/// The width of the cards at `side` in a window `window` wide: the one its edge was dragged to, never less than the
+/// headers, the rows and the view's content need nor more than a third of the window, or the view's own until then.
+pub(crate) fn side_width(state: &ShellState, side: Column, window: f32) -> f32 {
+    // The symbol builder and Publish have content of a fixed width.
+    let (own, content) = match side {
+        Column::Left => (LEFT_FLOAT_W, 0.0),
+        Column::Right => {
+            let own = right_width(state.workspace, state.builder);
+            (own, if state.own_right() { own } else { 0.0 })
+        }
+    };
+    let rows = state.cards.column(side).iter().map(|c| if c.is_navigation() { LIST_LEAST } else { FIELDS_LEAST });
+    let least = rows.fold(state.side_least[side as usize], f32::max).max(content);
+    state.side_width[side as usize].filter(|w| w.is_finite()).map_or(own, |w| w.min(window / 3.0).max(least))
+}
+
 /// The slots for `window`.
 pub fn layout(window: Rect, state: &ShellState) -> Slots {
     layout_with(window, state, RAIL_W)
@@ -169,7 +216,8 @@ pub fn layout_with(window: Rect, state: &ShellState, bar_w: f32) -> Slots {
     let bar_w = bar_w.max(RAIL_W);
     let draw = state.workspace.shows_page(state.tab());
     let builder = state.workspace == Workspace::Library && state.builder;
-    let right_w = right_width(state.workspace, state.builder);
+    let right_w = side_width(state, Column::Right, window.width());
+    let left_w = side_width(state, Column::Left, window.width());
     let inset = size::FLOAT_INSET;
     // Navigation cards show on a page only.
     let mut panel_open = draw;
@@ -267,7 +315,7 @@ pub fn layout_with(window: Rect, state: &ShellState, bar_w: f32) -> Slots {
     // inspector shows. On a page each sits where it was dropped (a column or free); elsewhere at home.
     let left_col = draw.then(|| {
         let x0 = window.left() + inset;
-        Rect::from_min_max(pos2(x0, top0), pos2((x0 + LEFT_FLOAT_W).min(view_right).max(x0), bottom))
+        Rect::from_min_max(pos2(x0, top0), pos2((x0 + left_w).min(view_right).max(x0), bottom))
     });
     let right_col = (!own_right).then(|| Rect::from_min_max(pos2(rail.left(), top0), pos2(rail.right(), bottom)));
     let col_rect = |c: Column| match c {
@@ -320,6 +368,7 @@ pub fn layout_with(window: Rect, state: &ShellState, bar_w: f32) -> Slots {
     let mut gap = None;
     let mut right_cover = None;
     let mut left_cover = None;
+    let mut edges = [None; 2];
     for col in [Column::Left, Column::Right] {
         let mut list = entries(col);
         if let Some(Drop::Column(c, i)) = drop
@@ -332,19 +381,27 @@ pub fn layout_with(window: Rect, state: &ShellState, bar_w: f32) -> Slots {
                 Some(c) => {
                     card_heads[c.index()] = h;
                     bodies[c.index()] = b;
-                    if col == Column::Right && b.is_some() {
+                    if col == Column::Right {
                         right_cover = Some(h.left());
                     }
-                    if col == Column::Left && b.is_some() {
+                    if col == Column::Left {
                         left_cover = Some(h.right());
                     }
                 }
                 None => gap = Some(h),
             }
         }
+        // Every card of the column has its width, so one edge runs down them all.
+        let cards = entries(col).into_iter().flatten().flat_map(|c| [Some(card_heads[c.index()]), bodies[c.index()]]).flatten();
+        let all = cards.filter(|r| r.is_positive()).reduce(|a, b| a.union(b));
+        let at_left = col == Column::Left || swapped;
+        edges[col as usize] = all.filter(|_| drag.is_none()).map(|all| Edge::of(all, if at_left { all.left() } else { all.right() }));
+    }
+    if own_right {
+        edges[Column::Right as usize] = Some(Edge::of(own_column, own_column.right()));
     }
     // A free card keeps its spot, kept inside the window; the dragged one follows the pointer.
-    let width = |c: Card| if c.is_navigation() { LEFT_FLOAT_W } else { right_w };
+    let width = |c: Card| if c.is_navigation() { left_w } else { right_w };
     let free_at = |c: Card, at: Pos2| {
         let w = width(c);
         let x = at.x.clamp(window.left() + inset, (window.right() - inset - w).max(window.left() + inset));
@@ -431,6 +488,7 @@ pub fn layout_with(window: Rect, state: &ShellState, bar_w: f32) -> Slots {
     let panel_floats = Card::ALL.iter().any(|c| c.is_navigation() && bodies[c.index()].is_some());
     Slots {
         card_heads,
+        edges,
         drop,
         right_cover,
         left_cover,

@@ -214,7 +214,7 @@ page's scale. Nothing is drawn and nothing is recorded, so it works in a project
 | PgUp, PgDn | The previous or next page (a report's sheets in turn) |
 | Alt+Left, Alt+Right | Back and forward over pages and workspaces (in a list of locations or functions they [move the entry](locations.md#move-an-entry)) |
 | F3, F4 | The [previous or next check](checks.md), in every workspace |
-| F | Fit the whole sheet, frame and title block, in the part the open cards leave clear, as View ▸ Fit does (wherever the pointer is) |
+| F | Fit the whole sheet, frame and title block, between the panels at both sides, as View ▸ Fit does (wherever the pointer is) |
 | Q, Shift+Q | [Measure](#measure) a distance or an area |
 | Shift+F | Fit what is selected, as View ▸ Zoom to selection does |
 | ], [ | Fold the panels that stand on the right, or on the left; again: open the ones that were open |
