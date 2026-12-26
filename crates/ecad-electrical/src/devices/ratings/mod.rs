@@ -194,7 +194,7 @@ pub fn line(doc: &ecad_model::Document, d: &Device) -> Option<String> {
     d.device_type.rating_line(&words)
 }
 
-/// The fields of [`rated_at`] on a protective device: its current or setting range, and its curve or class.
+/// The fields of [`rated_at`] on a protective device: its setting range or its current, and its curve or class.
 const RATED_AT: &[&str] = &["curve", "current", "current_range", "trip_class", "class"];
 
 /// One rating for a list: the parts of the rating line that say it (each field's word and its text, `curve B`
@@ -217,6 +217,10 @@ pub fn rated_at(t: &DeviceType) -> Vec<RatedAt> {
     };
     let bank = match t {
         DeviceType::Protection(Protection::FuseBank(bank)) => bank,
+        // With a setting range typed, that says what it is set at.
+        DeviceType::Protection(Protection::MotorBreaker(m)) if m.current_range.is_some() => {
+            return one(&["current_range", "trip_class"], m.current_range.map(|r| r.high.0));
+        }
         DeviceType::Protection(p) => return one(RATED_AT, p.rated_current(None).map(|a| a.0)),
         DeviceType::Switching(s) => {
             let word = if s.ac3_current.is_some() { "ac3_current" } else { "thermal_current" };

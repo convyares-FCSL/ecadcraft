@@ -234,7 +234,7 @@ The lists you work in all day do the whole job: nothing in them is greyed or sho
 | DEV-65 ✓ | Merging two devices keeps the parts of the one merged away, or says they go | Built: a part both have is bought once, and a second main part becomes an accessory | Found by the format lane |
 | DEV-73 W | Every part has two web addresses, **Datasheet** (the manufacturer's page) and **Link** (the company's own place), each with a button that opens it in the browser: on devices, accessories, enclosures and cables, and on the wire, cable and terminal types. Only the address is kept, never the document; web addresses only, opened by a person's click and never by an agent | Built | Owner |
 | DEV-74 W | A device offers only the rating fields it takes: the list and the command go by one table | Built | A panel drawn on the PC |
-| DEV-75 | A motor circuit breaker takes its trip class and its rated voltage, and a power supply its input frequency, as other devices take theirs | Refused; both belong on the device's rating plate | Found building DEV-74 |
+| DEV-75 W | A motor circuit breaker takes its trip class, rated voltage, rated current and poles, and a power supply its input frequency, as other devices take theirs | Built: in Properties, by command and in the rating text | Found building DEV-74 |
 | DEV-76 W | The tests of the refusal words know the Datasheet and Link fields: `the_output_commands_keep_their_rule_words` and `the_cable_manager_commands_refuse_input_uniformly` list them for `bom` and `cablenew` | Built | Found building REP-13 |
 | DEV-77 W | The label files' **Qty** column, the `labels` command and the guide use the name docs/reference/fields.md gives it | Built | Found building REP-8 |
 
