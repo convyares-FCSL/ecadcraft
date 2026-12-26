@@ -103,6 +103,8 @@ fn the_drop_starts_again_at_a_power_supply() {
     all_supplies(&mut h);
     draws(&mut h, "K01", Some("0.2"));
     draws(&mut h, "H01", Some("0.3"));
+    // On the wire from -G01 too, past -Q03.
+    draws(&mut h, "H02", Some("0.3"));
     let mains = wire_at(&mut h, "Q02:2", "G01:L");
     length(&mut h, mains, Some("50"));
     run(&mut h, "rating", json!({"wire": mains.hex(), "load": "2"}));

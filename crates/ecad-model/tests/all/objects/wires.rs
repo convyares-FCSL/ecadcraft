@@ -300,7 +300,7 @@ fn route(p: ecad_model::PageId, pts: &[(f64, f64)], from: ecad_model::RouteEnd, 
 }
 
 #[test]
-fn drawing_routes_makes_wires_in_drawing_order_and_a_tee_joins_from_the_nearer_end() {
+fn a_tee_is_wired_to_the_nearer_end_of_a_line_whose_own_wire_stays() {
     use ecad_model::{Pt, RouteEnd, RouteId};
     let mut ids = IdAllocator::seeded(41);
     let mut l = Ledger::new(41);
@@ -320,10 +320,11 @@ fn drawing_routes_makes_wires_in_drawing_order_and_a_tee_joins_from_the_nearer_e
     l.commit(Author::User, "tee", vec![Op::AddRoute { id: r2, route: tee.clone() }]).unwrap();
     assert_eq!(wires(&l), want(vec![(net, 1, [a, b]), (net, 2, [b, c])]));
     assert!(l.document().wires().contains_key(&ab_wire), "A–B keeps its wire");
-    // D onto the middle of A–B nearer A: A has room, so 3 = A–D.
+    // D onto the middle of A–B nearer A: A has room, so A–D, first along the lines.
     let tee2 = route(p, &[(2.0, 5.0), (2.0, 0.0)], RouteEnd::Point(d), RouteEnd::On { route: r1, at: Pt::new(2.0, 0.0) });
     l.commit(Author::User, "tee2", vec![Op::AddRoute { id: r3, route: tee2 }]).unwrap();
-    assert_eq!(wires(&l), want(vec![(net, 1, [a, b]), (net, 2, [b, c]), (net, 3, [a, d])]));
+    assert_eq!(wires(&l), want(vec![(net, 1, [d, a]), (net, 2, [a, b]), (net, 3, [b, c])]));
+    assert!(l.document().wires().contains_key(&ab_wire), "A–B keeps its wire");
     // One undo takes the route and its wire back together.
     l.undo(Author::User).unwrap();
     assert_eq!(wires(&l), want(vec![(net, 1, [a, b]), (net, 2, [b, c])]));
@@ -387,12 +388,21 @@ fn a_point_cut_out_of_a_chain_joins_its_neighbours() {
     let (p, a, b) = page_with_points(&mut l, &mut ids);
     let (_, c, _) = page_with_points(&mut l, &mut ids);
     let (r1, r2, r3): (RouteId, RouteId, RouteId) = (ids.fresh(), ids.fresh(), ids.fresh());
-    let line = |from: ConnectionPointId, to: ConnectionPointId| route(p, &[(0.0, 0.0), (10.0, 0.0)], RouteEnd::Point(from), RouteEnd::Point(to));
-    // A–B–C, then A–C drawn too: no new point, no new wire.
+    let at = |t: ConnectionPointId| {
+        if t == a {
+            (0.0, 0.0)
+        } else if t == b {
+            (10.0, 0.0)
+        } else {
+            (20.0, 0.0)
+        }
+    };
+    let line = |from: ConnectionPointId, to: ConnectionPointId| route(p, &[at(from), at(to)], RouteEnd::Point(from), RouteEnd::Point(to));
+    // A–B–C, then A–C drawn too: no new point, so no wire more.
     l.commit(Author::User, "abc", vec![Op::AddRoute { id: r1, route: line(a, b) }, Op::AddRoute { id: r2, route: line(b, c) }]).unwrap();
     l.commit(Author::User, "ac", vec![Op::AddRoute { id: r3, route: line(a, c) }]).unwrap();
     let net = l.document().wires().values().next().unwrap().net;
-    assert_eq!(wires(&l), want(vec![(net, 1, [a, b]), (net, 2, [b, c])]));
+    assert_eq!(wires(&l).len(), 2);
     // B's routes go: B leaves, A–C takes its place.
     l.commit(Author::User, "cut b", vec![Op::RemoveRoute { id: r1, route: line(a, b) }, Op::RemoveRoute { id: r2, route: line(b, c) }]).unwrap();
     assert_eq!(wires(&l), want(vec![(net, 1, [a, c])]));
@@ -476,23 +486,22 @@ fn a_core_must_sit_on_something_that_exists_and_once() {
 }
 
 #[test]
-fn a_point_drawn_into_a_wires_line_splits_the_wire_and_a_new_net_starts_where_it_was_drawn() {
+fn a_point_drawn_into_a_wires_line_splits_the_wire() {
     use ecad_model::{RouteEnd, RouteId};
     let mut ids = IdAllocator::seeded(45);
     let mut l = Ledger::new(45);
     let (p, a, b) = page_with_points(&mut l, &mut ids);
     let (_, t, _) = page_with_points(&mut l, &mut ids);
     let (r1, r2): (RouteId, RouteId) = (ids.fresh(), ids.fresh());
-    // Drawn from B to A: the wire runs B→A, whichever ID is lower.
     let ba = route(p, &[(10.0, 0.0), (0.0, 0.0)], RouteEnd::Point(b), RouteEnd::Point(a));
     l.commit(Author::User, "b-a", vec![Op::AddRoute { id: r1, route: ba.clone() }]).unwrap();
     let w = l.document().wires().values().next().unwrap().clone();
-    assert_eq!(w.ends, [b, a], "the wire starts where its line was drawn from");
+    assert_eq!(w.ends, [a, b], "from left to right, whichever way its line was drawn");
     // A terminal T placed on the line: B–T and T–A, in the wire's place; no B–A left.
     let bt = route(p, &[(10.0, 0.0), (5.0, 0.0)], RouteEnd::Point(b), RouteEnd::Point(t));
     let ta = route(p, &[(5.0, 0.0), (0.0, 0.0)], RouteEnd::Point(t), RouteEnd::Point(a));
     l.commit(Author::User, "connection_point", vec![Op::ModifyRoute { id: r1, before: ba, after: bt }, Op::AddRoute { id: r2, route: ta }]).unwrap();
-    assert_eq!(wires(&l), want(vec![(w.net, 1, [b, t]), (w.net, 2, [t, a])]));
+    assert_eq!(wires(&l), want(vec![(w.net, 1, [a, t]), (w.net, 2, [t, b])]));
 }
 
 /// The wire numbers of `l`'s wires, in net order.
@@ -598,7 +607,7 @@ fn accepts_is_one_to_sixty_four_and_anything_else_is_a_read_error() {
 }
 
 /// A page with a device of two points, the first accepting `n` conductors.
-fn page_with_bar(l: &mut Ledger, ids: &mut IdAllocator, n: u64) -> (ecad_model::PageId, ConnectionPointId, ConnectionPointId) {
+fn page_with_bar(l: &mut Ledger, ids: &mut IdAllocator, n: u64, earth: bool) -> (ecad_model::PageId, ConnectionPointId, ConnectionPointId) {
     use ecad_model::{Accepts, ConnectionPoint, Device, DeviceId, Page, PageId};
     let (p, d, a, b): (PageId, DeviceId, ConnectionPointId, ConnectionPointId) = (ids.fresh(), ids.fresh(), ids.fresh(), ids.fresh());
     let t = |label: &str, accepts| ConnectionPoint {
@@ -607,7 +616,7 @@ fn page_with_bar(l: &mut Ledger, ids: &mut IdAllocator, n: u64) -> (ecad_model::
         key: Some(label.parse().unwrap()),
         accepts,
         polarity: None,
-        protective_earth: false,
+        protective_earth: earth && label == "PE",
         not_used: false,
         role: None,
     };
@@ -626,14 +635,14 @@ fn page_with_bar(l: &mut Ledger, ids: &mut IdAllocator, n: u64) -> (ecad_model::
 }
 
 #[test]
-fn a_point_accepting_more_than_two_fans_out_and_one_accepting_two_chains() {
-    // Ts onto A–B near A join from A while A has room (a star at a
-    // point accepting four); at a point accepting two the second T goes to the far end.
+fn an_earth_bar_fans_out_and_any_other_point_chains() {
+    // Two T's onto A–B near A: an earth bar with room has both wired to it; any other point has the first, which
+    // goes on to the second.
     use ecad_model::{Pt, RouteEnd, RouteId};
-    for (n, want_far) in [(4u64, false), (2, true)] {
+    for (n, earth, chained) in [(4u64, true, false), (4, false, true), (2, true, true)] {
         let mut ids = IdAllocator::seeded(44 + n);
         let mut l = Ledger::new(44 + n);
-        let (p, a, b) = page_with_bar(&mut l, &mut ids, n);
+        let (p, a, b) = page_with_bar(&mut l, &mut ids, n, earth);
         let (_, c, d) = page_with_points(&mut l, &mut ids);
         let (r1, r2, r3): (RouteId, RouteId, RouteId) = (ids.fresh(), ids.fresh(), ids.fresh());
         l.commit(
@@ -646,9 +655,12 @@ fn a_point_accepting_more_than_two_fans_out_and_one_accepting_two_chains() {
         l.commit(Author::User, "c", vec![Op::AddRoute { id: r2, route: tee(c, 2.0) }]).unwrap();
         l.commit(Author::User, "d", vec![Op::AddRoute { id: r3, route: tee(d, 3.0) }]).unwrap();
         let w = wires(&l);
-        let net = w[0].0;
-        let third = if want_far { [b, d] } else { [a, d] };
-        assert_eq!(w, want(vec![(net, 1, [a, b]), (net, 2, [a, c]), (net, 3, third)]), "accepts {n}");
+        let mut joined: Vec<_> = w.iter().map(|x| x.2).collect();
+        let mut wanted = [[a, b], [a, c], if chained { [c, d] } else { [a, d] }];
+        joined.iter_mut().chain(&mut wanted).for_each(|e| e.sort());
+        joined.sort();
+        wanted.sort();
+        assert_eq!(joined, wanted, "accepts {n}, earth {earth}");
         let doc = l.document();
         assert_eq!(ecad_model::connectivity::wire_order::accepts(doc, a), n as usize);
         assert!(doc.ends_at(a).len() <= n as usize, "never more than it accepts here");

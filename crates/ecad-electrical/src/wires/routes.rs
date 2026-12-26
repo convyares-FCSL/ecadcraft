@@ -296,7 +296,16 @@ impl<'a> LineWires<'a> {
             return Some(w);
         }
         let t = point_of_route(self.doc, r)?;
-        self.net_at(t).and_then(|n| n.screens.of(r)).or_else(|| self.at(t).first)
+        if let Some(w) = self.net_at(t).and_then(|n| n.screens.of(r)) {
+            return Some(w);
+        }
+        // A line between two points with others landing on it: they carry the wires before the later one.
+        let ends = self.doc.routes().get(&r)?.ends.map(|e| e.point().filter(|t| self.doc.named_points(*t).is_none()));
+        if let [Some(a), Some(b)] = ends {
+            let order = |w: Option<WireId>| w.and_then(|w| Some((self.doc.wires().get(&w)?.net_order, w)));
+            return order(self.at(a).first).max(order(self.at(b).first)).map(|(_, w)| w);
+        }
+        self.at(t).first
     }
 
     /// The number wire `c` shows ([`ecad_model::connectivity::wiring::wire_number`]).
@@ -399,7 +408,7 @@ fn point_of_route(doc: &Document, r: RouteId) -> Option<ConnectionPointId> {
 /// The wire route `r` stands for when a person clicks it: the wire between its two connection
 /// points when it runs from one to the other, else the cable screen it is part of
 /// ([`ecad_model::connectivity::wire_order::Screens`]), else the first (in net order) of the wires at the
-/// nearest connection point it reaches. `None` for a route on no net with wires. A pass over many lines asks one
+/// nearest connection point it reaches, the later of the two for a line between two points that others land on. `None` for a route on no net with wires. A pass over many lines asks one
 /// [`LineWires`] instead, which reads each net once.
 pub fn wire_of_route(doc: &Document, r: RouteId) -> Option<WireId> {
     LineWires::new(doc).wire(r)
