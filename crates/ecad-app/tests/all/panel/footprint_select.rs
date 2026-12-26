@@ -108,31 +108,36 @@ fn the_wheel_goes_from_a_devices_place_on_the_panel_to_its_symbol_and_back() {
     h.run_steps(2);
     h.state_mut().open_project(&path).unwrap();
     h.run_steps(3);
-    // A device on the panel whose symbols are all on one page.
+    // Every device on the panel whose symbols are all on one page.
     let d = doc(&mut h);
-    let (device, footprint, panel, drawn) = d
-        .devices()
-        .keys()
-        .find_map(|c| {
-            let reps: Vec<_> = d.representations_of(ecad_model::Subject::Device(*c)).collect();
-            let (id, f) = reps.iter().find(|(_, r)| r.form.footprint().is_some())?;
-            let pages: std::collections::BTreeSet<_> = reps.iter().map(|(_, r)| r.page).filter(|p| *p != f.page).collect();
-            (pages.len() == 1).then(|| (*c, *id, f.page, *pages.first().unwrap()))
-        })
-        .expect("a device on the panel, drawn on one page");
-    h.state_mut().goto_symbols(&[footprint]).unwrap();
-    h.run_steps(3);
-    assert_eq!(selected(&mut h), (Some(panel), Some(device)));
-    goto_other(&mut h, "footprint.goto");
-    // The symbol is selected with its connection points; a click takes the symbol.
-    let symbol = h.state().cad.session.selection()[0];
-    h.state_mut().cad.session.set_selection(vec![symbol]);
-    assert_eq!(selected(&mut h), (Some(drawn), Some(device)));
-    goto_other(&mut h, "device.goto");
-    assert_eq!(selected(&mut h), (Some(panel), Some(device)));
-    // It stands in the middle of the view.
-    let (centre, place) = (h.state().cad.session.state().unwrap().view().center, placement(&mut h, footprint));
-    let enclosure = &d.enclosures()[&d.pages()[&panel].kind.enclosure().unwrap()];
-    let at = ecad_electrical::panel::layout::layout(&d, panel, enclosure).unwrap().to_page(place.face, place.at).unwrap();
-    assert!((centre.x - at.x).hypot(centre.y - at.y) < 0.01, "{centre:?} {at:?}");
+    let (mut there, mut back) = (0, 0);
+    for device in d.devices().keys() {
+        let reps: Vec<_> = d.representations_of(ecad_model::Subject::Device(*device)).collect();
+        let Some((footprint, on_panel)) = reps.iter().find(|(_, r)| r.form.footprint().is_some()) else { continue };
+        let panel = on_panel.page;
+        let drawn: std::collections::BTreeSet<_> = reps.iter().map(|(_, r)| r.page).filter(|p| *p != panel).collect();
+        let [drawn] = drawn.into_iter().collect::<Vec<_>>()[..] else { continue };
+        h.state_mut().goto_symbols(&[*footprint]).unwrap();
+        h.run_steps(3);
+        assert_eq!(selected(&mut h), (Some(panel), Some(*device)));
+        goto_other(&mut h, "footprint.goto");
+        // The symbol is selected with its connection points; a click takes the symbol.
+        let symbol = h.state().cad.session.selection()[0];
+        h.state_mut().cad.session.set_selection(vec![symbol]);
+        assert_eq!(selected(&mut h), (Some(drawn), Some(*device)));
+        there += 1;
+        // A terminal's wheel goes to its strip plan instead.
+        if matches!(d.devices()[device].device_type, ecad_model::DeviceType::TerminalStrip(_)) {
+            continue;
+        }
+        goto_other(&mut h, "device.goto");
+        assert_eq!(selected(&mut h), (Some(panel), Some(*device)));
+        // It stands in the middle of the view.
+        let (centre, place) = (h.state().cad.session.state().unwrap().view().center, placement(&mut h, *footprint));
+        let enclosure = &d.enclosures()[&d.pages()[&panel].kind.enclosure().unwrap()];
+        let at = ecad_electrical::panel::layout::layout(&d, panel, enclosure).unwrap().to_page(place.face, place.at).unwrap();
+        assert!((centre.x - at.x).hypot(centre.y - at.y) < 0.01, "{centre:?} {at:?}");
+        back += 1;
+    }
+    assert!(there > back && back > 0, "{there} there, {back} back");
 }
