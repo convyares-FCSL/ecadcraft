@@ -57,7 +57,6 @@ impl App {
                 self.set_workspace(Workspace::Release);
                 self.shell.state.set_tab(Tab::Revisions);
             }
-            GenKind::BomLocation => self.show_list(ListsView::Reports),
             GenKind::TerminalBlocks => self.show_plan(strip),
             GenKind::PlcNodes | GenKind::IoList | GenKind::IoTest => self.show_list(ListsView::Plc),
             GenKind::Network => {
@@ -80,6 +79,7 @@ impl App {
                 Lists::Wires(_) | Lists::WireTypes(_) => ListsView::Wires,
                 Lists::Cables(_) | Lists::CableTypes(_) => ListsView::Cables,
                 Lists::Fuses(_) => ListsView::Devices,
+                Lists::Parts(_) => ListsView::Reports,
             })
         });
         lists.flatten().unwrap_or(ListsView::Wires)

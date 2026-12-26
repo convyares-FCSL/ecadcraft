@@ -63,7 +63,7 @@ fn a_pages_type_comes_from_its_property_its_kind_or_schematic() {
     for k in ["cover", "revisions", "contents"] {
         assert_eq!(derived_page_type(PageKind::generated(GenKind::parse(k).unwrap())), "front", "{k}");
     }
-    for k in ["bom-location", "terminal_blocks", "plcnodes", "iolist", "report"] {
+    for k in ["terminal_blocks", "plcnodes", "iolist", "report"] {
         assert_eq!(derived_page_type(PageKind::generated(GenKind::parse(k).unwrap())), "report", "{k}");
     }
     let ledger = Ledger::new(1);
@@ -109,13 +109,13 @@ fn set_page(l: &Ledger, page: PageId, key: &str, after: &str) -> Op {
     Op::ModifyPage { id: page, before: before.clone(), after: with(before, key, after) }
 }
 
-/// Pages: plain, cover, revisions, contents, BOM, terminals, and one with its own A1 sheet.
+/// Pages: plain, cover, revisions, contents, PLC nodes, terminals, and one with its own A1 sheet.
 fn fixture() -> (Ledger, Vec<PageId>) {
     let mut ids = IdAllocator::seeded(54);
     let mut l = Ledger::new(54);
     let pages: Vec<PageId> = (0..7).map(|_| ids.fresh()).collect();
     let mut made: Vec<Page> = (0..7).map(|i| Page::titled(format!("{i}")).unwrap()).collect();
-    for (i, g) in [(1, "cover"), (2, "revisions"), (3, "contents"), (4, "bom-location"), (5, "terminal_blocks")] {
+    for (i, g) in [(1, "cover"), (2, "revisions"), (3, "contents"), (4, "plcnodes"), (5, "terminal_blocks")] {
         made[i] = with(made[i].clone(), "generated", g);
     }
     made[6] = with(made[6].clone(), "sheet", "A1");

@@ -58,7 +58,7 @@ fn build(c: &mut Client) -> (String, String) {
         // Bought, so each coil has its BOM row.
         c.exec("partset", json!({"device": d["device"], "manufacturer_part_no": format!("CT-{i}")}));
     }
-    let bom = hex(&c.exec("newpage", json!({"generated": "bom-location", "number": "400"})), "page");
+    let bom = hex(&c.exec("newpage", json!({"report": "Parts list", "number": "400"})), "page");
     (k1, bom)
 }
 
@@ -83,10 +83,10 @@ fn print_and_project_writes_by_the_agent_then_refused_with_writes_off() {
         assert_eq!(nums[..3], ["400", "401", "402"]);
         // A continuation number is taken.
         let m = refused(&mut c, "newpage", json!({"title": "X", "number": "401"}));
-        assert_eq!(m, "Number 401 is sheet 2 of page 400 (BOM by location).");
+        assert_eq!(m, "Number 401 is sheet 2 of page 400 (Parts list).");
         let other = hex(&c.exec("newpage", json!({"title": "Other"})), "page");
         let m = refused(&mut c, "pageprops", json!({"page": other, "number": "402"}));
-        assert_eq!(m, "Number 402 is sheet 3 of page 400 (BOM by location).");
+        assert_eq!(m, "Number 402 is sheet 3 of page 400 (Parts list).");
         // `table` is no command: ECAD has tables of its own.
         let m = refused(&mut c, "table", json!({"at": [50, 50], "rows": 2, "cols": 2}));
         assert!(m.contains("TABLE is not a command"), "{m}");

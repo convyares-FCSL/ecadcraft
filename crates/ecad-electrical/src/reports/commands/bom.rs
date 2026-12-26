@@ -1,6 +1,6 @@
 //! The rules of the BOM commands: which devices `partline` writes to and
-//! the lines it adds, sets or removes; the item `bomitem` adds, edits or deletes; the article
-//! numbers `article` writes. The part line, item and article rules themselves are [`crate::reports::bom`];
+//! the lines it adds, sets or removes; the item `bomitem` adds, edits or deletes; the part
+//! field `partfield` writes everywhere. The part line, item and part rules themselves are [`crate::reports::bom`];
 //! they are generic commands ([`crate::commands::run::Generic`]), so the engine's runner commits the
 //! ops and answers in JSON.
 
@@ -19,7 +19,7 @@ use crate::commands::input::{Bounded, OrNull, Said, TextOrNumber, Words, nullabl
 use crate::commands::names::DeviceOrHalf;
 use crate::commands::request::{Reply, Request};
 use crate::commands::run::{Cx, Generic, Outcome, Pages};
-use crate::defaults::bom::{CablesOnBom, RollUp, WiresOnBom};
+use crate::defaults::bom::{CablesOnBom, WiresOnBom};
 use crate::error::CmdError;
 use crate::locations::designations::{Aspect, Pending};
 use crate::reports::BomRow;
@@ -453,93 +453,117 @@ pub(crate) fn plan_bomitem(doc: &Document, ids: &mut IdAllocator, change: ItemCh
 }
 
 // ---------------------------------------------------------------------------------------------
-// article
+// partfield
 
-/// What `article` records and says.
+/// What `partfield` records and says.
 #[derive(Debug, Clone, PartialEq)]
-pub(crate) struct ArticlePlan {
-    /// Empty when every part already has that number.
+pub(crate) struct PartFieldPlan {
+    /// Empty when the part already has that value everywhere.
     pub ops: Vec<Op>,
-    /// The parts with that part number.
+    /// How many places the part is used in.
     pub parts: usize,
     pub message: String,
 }
 
-/// `article {manufacturer_part_no, manufacturer?, supplier_part_no}`: the supplier part number on every part with that
-/// part number (and manufacturer), in one transaction (`None` clears it).
+/// Field `field` of `line` as typed (`None` clears it).
+fn put(line: &mut ecad_model::objects::parts::PartLine, field: PartField, value: Option<&str>) -> Result<(), CmdError> {
+    let key = field.word();
+    match field {
+        PartField::Manufacturer => line.manufacturer = part_text(key, value)?,
+        PartField::ManufacturerPartNo => line.manufacturer_part_no = part_text(key, value)?,
+        PartField::Supplier => line.supplier = part_text(key, value)?,
+        PartField::SupplierPartNo => line.supplier_part_no = part_text(key, value)?,
+        PartField::Description => {
+            line.description = value.map(|t| PartDescription::new(t).map_err(|e| text_refusal(key, MAX_PART_DESCRIPTION, e))).transpose()?;
+        }
+        PartField::Datasheet => line.datasheet = web_address(DATASHEET, value)?,
+        PartField::Link => line.link = web_address(LINK, value)?,
+        PartField::PackSize => line.pack_size = value.map(parse_packs).transpose()?.unwrap_or_default(),
+    }
+    Ok(())
+}
+
+/// `partfield {manufacturer_part_no, manufacturer?, field, value}`: one field of a part, written wherever the part is used,
+/// in one transaction (`None` clears it).
 ///
 /// # Errors
-/// No part number, a supplier part number that does not read, no such part, or too many.
-pub(crate) fn plan_article(
-    keyed: &crate::reports::accessories::Keyed<'_>, manufacturer_part_no: &str, manufacturer: Option<&str>, supplier_part_no: Option<&str>,
-) -> Result<ArticlePlan, CmdError> {
+/// No part number, a value the field does not take, no such part, or too many.
+pub(crate) fn plan_partfield(
+    keyed: &crate::reports::accessories::Keyed<'_>, manufacturer_part_no: &str, manufacturer: Option<&str>, field: PartField, value: Option<&str>,
+) -> Result<PartFieldPlan, CmdError> {
+    use crate::terminal_strips::parts::{Owner as StripOwner, Slot, own, set_ops};
+    use ecad_model::objects::parts::PartLine;
     let doc = keyed.doc;
     let pn = Some(manufacturer_part_no.trim()).filter(|t| !t.is_empty()).ok_or(CmdError::input("`manufacturer_part_no` is required"))?;
-    let manufacturer = manufacturer.map(str::trim).filter(|m| !m.is_empty());
-    let after = plain(SUPPLIER_PART_NO_KEY, supplier_part_no, MAX_ARTICLE_CHARS)?;
-    let targets = article_targets(keyed, pn, manufacturer);
-    if targets.is_empty() {
+    let value = value.map(str::trim).filter(|v| !v.is_empty());
+    put(&mut PartLine::default(), field, value)?;
+    let places = part_places(keyed, pn, manufacturer.map(str::trim));
+    if places.is_empty() {
         return Err(CmdError::not_found("part", format!("No part {pn} in this project.")));
     }
-    if targets.len() > MAX_COMPONENTS * 4 {
-        return Err(CmdError::refused(format!("{pn} is used {} times; at most {} per call.", targets.len(), MAX_COMPONENTS * 4)));
+    if places.len() > MAX_COMPONENTS * 4 {
+        return Err(CmdError::refused(format!("{pn} is used {} times; at most {} per call.", places.len(), MAX_COMPONENTS * 4)));
     }
-    let mut counts: BTreeMap<&str, usize> = BTreeMap::new();
+    let mut counts: Vec<([&str; 2], usize)> = Vec::new();
     let mut ops = Vec::new();
-    // A strip's slots (and the project's) change in one op per owner.
-    type Edits<'a> = Vec<(crate::terminal_strips::parts::Slot<'a>, ecad_model::objects::parts::PartLine)>;
-    let mut slots: Vec<(crate::terminal_strips::parts::Owner, Edits<'_>)> = Vec::new();
-    // A device's own part and a connector's halves change in one op per device.
+    // A strip's slots (and the project's) change in one op per owner; a device's own part and a connector's halves in one per
+    // device.
+    let mut slots: Vec<(StripOwner, Vec<(Slot<'_>, PartLine)>)> = Vec::new();
     let mut devices: BTreeMap<DeviceId, ecad_model::Device> = BTreeMap::new();
-    let code = part_text(SUPPLIER_PART_NO_KEY, after.as_deref())?;
-    let put = |line: &mut ecad_model::objects::parts::PartLine| line.supplier_part_no = code.clone();
-    for t in &targets {
-        *counts.entry(t.what()).or_default() += 1;
-        let (object, key) = match t {
-            ArticleTarget::Strip(owner, slot) => {
-                let mut line = crate::terminal_strips::parts::own(doc, *owner, slot);
-                put(&mut line);
+    for t in &places {
+        match counts.iter_mut().find(|(what, _)| *what == t.what()) {
+            Some((_, n)) => *n += 1,
+            None => counts.push((t.what(), 1)),
+        }
+        match t {
+            PartPlace::Main(c) => {
+                let Some(d) = keyed.device(*c) else { continue };
+                if let Some(m) = devices.entry(*c).or_insert_with(|| d.clone()).main.as_deref_mut() {
+                    put(m, field, value)?;
+                }
+            }
+            PartPlace::Half(c, plug) => {
+                let Some(d) = keyed.device(*c) else { continue };
+                if let ecad_model::DeviceType::Connector(x) = &mut devices.entry(*c).or_insert_with(|| d.clone()).device_type {
+                    put(x.half_mut(*plug), field, value)?;
+                }
+            }
+            PartPlace::Line(c, n) => {
+                let key = part_key(*n, field.of_line());
+                let before = keyed.device(*c).and_then(|x| x.properties.get(&key)).cloned();
+                let after = field_value(doc, *c, field.of_line(), value, false, None)?;
+                if before != after {
+                    ops.push(Op::SetProperty { object: ObjectRef::Device(*c), key, before, after });
+                }
+            }
+            PartPlace::Strip(owner, slot) => {
+                let mut line = own(doc, *owner, slot);
+                put(&mut line, field, value)?;
                 match slots.iter_mut().find(|(o, _)| o == owner) {
                     Some((_, v)) => v.push((slot.clone(), line)),
                     None => slots.push((*owner, vec![(slot.clone(), line)])),
                 }
-                continue;
             }
-            ArticleTarget::Item(id) => {
-                let Some(p) = doc.loose_parts().get(id) else { continue };
-                let mut typed = p.clone();
-                put(&mut typed.part);
-                if typed != *p {
-                    ops.push(Op::ModifyLoosePart { id: *id, before: p.clone(), after: typed });
+            PartPlace::Item(id) => {
+                let Some(before) = doc.loose_parts().get(id) else { continue };
+                let mut after = before.clone();
+                put(&mut after.part, field, value)?;
+                ops.extend((after != *before).then(|| Op::ModifyLoosePart { id: *id, before: before.clone(), after }));
+            }
+            PartPlace::Enclosure(id) => {
+                let Some(before) = doc.enclosures().get(id) else { continue };
+                let mut after = before.clone();
+                put(&mut after.part, field, value)?;
+                ops.extend((after != *before).then(|| Op::ModifyEnclosure { id: *id, before: before.clone(), after }));
+            }
+            PartPlace::PanelItem(id) => {
+                let Some(before) = doc.panel_items().get(id) else { continue };
+                let mut after = before.clone();
+                if let Some(part) = panel_part_mut(&mut after.kind) {
+                    put(part, field, value)?;
                 }
-                continue;
+                ops.extend((after != *before).then(|| Op::ModifyPanelItem { id: *id, before: before.clone(), after }));
             }
-            ArticleTarget::Half(c, plug) => {
-                let Some(d) = keyed.device(*c) else { continue };
-                if let ecad_model::DeviceType::Connector(x) = &mut devices.entry(*c).or_insert_with(|| d.clone()).device_type {
-                    put(x.half_mut(*plug));
-                }
-                continue;
-            }
-            ArticleTarget::Key(object, key, _) => (object, key),
-        };
-        // A device's main supplier part number is its main part's supplier part number: one `ModifyDevice` with its
-        // halves', first (the supplier stays as it is, blank or not).
-        if let ObjectRef::Device(c) = object
-            && key == SUPPLIER_PART_NO_KEY
-            && let Some(d) = keyed.device(*c)
-        {
-            if let Some(m) = devices.entry(*c).or_insert_with(|| d.clone()).main.as_deref_mut() {
-                put(m);
-            }
-            continue;
-        }
-        let before = match object {
-            ObjectRef::Device(c) => keyed.device(*c).and_then(|x| x.properties.get(key)).cloned(),
-            _ => doc.display().get(key).cloned(),
-        };
-        if before != after {
-            ops.push(Op::SetProperty { object: *object, key: key.clone(), before, after: after.clone() });
         }
     }
     let changed = devices.into_iter().filter_map(|(id, after)| {
@@ -548,24 +572,26 @@ pub(crate) fn plan_article(
     });
     ops.splice(0..0, changed);
     for (owner, edits) in slots {
-        ops.extend(crate::terminal_strips::parts::set_ops(doc, owner, edits)?);
+        ops.extend(set_ops(doc, owner, edits)?);
     }
-    let parts: Vec<String> = [
-        ("line", "line", "lines"),
-        ("device", "device", "devices"),
-        ("item", "item", "items"),
-        ("half", "connector half", "connector halves"),
-        ("strip", "strip part", "strip parts"),
-    ]
-    .iter()
-    .filter_map(|(k, one, many)| counts.get(k).map(|n| format!("{n} {}", if *n == 1 { one } else { many })))
-    .collect();
-    let n = targets.len();
-    let message = match &after {
-        Some(a) => format!("Set {a} on {n} part{} ({}).", if n == 1 { "" } else { "s" }, parts.join(", ")),
-        None => format!("Cleared the supplier part number of {n} part{} ({}).", if n == 1 { "" } else { "s" }, parts.join(", ")),
+    let used = |([one, many], n): &([&str; 2], usize)| format!("{n} {}", if *n == 1 { one } else { many });
+    let used = counts.iter().map(used).collect::<Vec<_>>().join(", ");
+    let (n, name) = (places.len(), field.label());
+    let s = if n == 1 { "" } else { "s" };
+    let message = match value {
+        Some(v) => format!("Set {name} {v} on {n} part{s} ({used})."),
+        None => format!("Cleared the {name} of {n} part{s} ({used})."),
     };
-    Ok(ArticlePlan { ops, parts: n, message })
+    Ok(PartFieldPlan { ops, parts: n, message })
+}
+
+/// The part of what is on a face, when it is bought.
+fn panel_part_mut(kind: &mut ecad_model::objects::panel::PanelItemKind) -> Option<&mut ecad_model::objects::parts::PartLine> {
+    use ecad_model::objects::panel::PanelItemKind as K;
+    match kind {
+        K::Rail { part, .. } | K::Trunking { part, .. } | K::Busbar { part, .. } => Some(part),
+        K::CutOut { .. } | K::Dimension { .. } => None,
+    }
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -853,19 +879,22 @@ pub struct BomitemParams {
     pub stock_length: FieldValue,
 }
 
-/// Sets the supplier part number on every part with this part number. One transaction.
+/// Sets one field of a part wherever the part is used: on each device, part line, terminal strip, connector half, item,
+/// enclosure and rail with this part number. One transaction.
 #[derive(Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
-pub struct ArticleParams {
+pub struct PartfieldParams {
     /// The part number.
     pub manufacturer_part_no: String,
-    /// Only parts of this manufacturer.
+    /// Only parts of this manufacturer; `""` for only those with none typed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub manufacturer: Option<String>,
-    /// The supplier part number, or null to clear it.
+    /// The field.
+    pub field: Said<PartField>,
+    /// Its value, or null to clear it.
     #[serde(deserialize_with = "nullable")]
     #[schemars(required, with = "OrNull<TextOrNumber>")]
-    pub supplier_part_no: FieldValue,
+    pub value: FieldValue,
 }
 
 impl LineParams {
@@ -1097,39 +1126,39 @@ impl Generic for Bomitem {
     }
 }
 
-/// What `article` answers: how many parts it set, and what was done.
+/// What `partfield` answers: how many parts it set, and what was done.
 #[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq)]
-pub struct ArticleReply {
+pub struct PartfieldReply {
     /// Whether anything changed.
     pub changed: bool,
-    /// How many parts have this part number.
+    /// How many places the part is used in.
     pub parts: usize,
     /// What was done, in words.
     pub message: String,
 }
 
-impl Reply for ArticleReply {}
+impl Reply for PartfieldReply {}
 
-/// `article`: the supplier part number of every part with one part number.
-pub enum Article {}
-impl Request for Article {
-    const ID: &'static str = "article";
-    type Params = ArticleParams;
-    type Reply = ArticleReply;
+/// `partfield`: one field of a part, wherever the part is used.
+pub enum Partfield {}
+impl Request for Partfield {
+    const ID: &'static str = "partfield";
+    type Params = PartfieldParams;
+    type Reply = PartfieldReply;
 }
 
-impl Generic for Article {
-    const TITLE: &'static str = "Set Supplier Part No";
+impl Generic for Partfield {
+    const TITLE: &'static str = "Set part field";
 
-    fn run(p: ArticleParams, cx: &mut Cx<'_>) -> Result<Outcome<ArticleReply>, CmdError> {
-        let value = p.supplier_part_no.flatten().map(|t| t.text());
+    fn run(p: PartfieldParams, cx: &mut Cx<'_>) -> Result<Outcome<PartfieldReply>, CmdError> {
+        let value = p.value.flatten().map(|t| t.text());
         // The part-line rules read numbered keys: planned on the devices written out so, read back into accessories.
         let keyed = crate::reports::accessories::keyed(cx.doc, None);
-        let mut plan = plan_article(&keyed, &p.manufacturer_part_no, p.manufacturer.as_deref(), value.as_deref())?;
+        let mut plan = plan_partfield(&keyed, &p.manufacturer_part_no, p.manufacturer.as_deref(), p.field.0, value.as_deref())?;
         plan.ops = crate::reports::accessories::fold(&keyed, plan.ops)?;
         let changed = !plan.ops.is_empty();
-        let answer = ArticleReply { changed, parts: plan.parts, message: plan.message };
-        Ok(echoed(Outcome::edit_if_any("Set Supplier Part No", plan.ops, answer)))
+        let answer = PartfieldReply { changed, parts: plan.parts, message: plan.message };
+        Ok(echoed(Outcome::edit_if_any(Self::TITLE, plan.ops, answer)))
     }
 }
 
@@ -1201,7 +1230,7 @@ impl Generic for Bomorder {
     }
 }
 
-/// How the BOM is made: which cables and wires it lists, and the level of locations it is rolled up to. Only what is given changes; null
+/// How the BOM is made: which cables and wires it lists. Only what is given changes; null
 /// takes the company standard's again. One transaction.
 #[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
@@ -1212,10 +1241,6 @@ pub struct BomsetupParams {
     /// Whether wire is listed when its type does not say: `out` or `in`.
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
     pub wires: Option<Option<WiresOnBom>>,
-    /// The level of locations the BOM by location is rolled up to: `all` (every location its own rows), or `1` to `8`:
-    /// what is under a location of that level is listed as that location's, one row per part.
-    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
-    pub roll_up: Option<Option<RollUp>>,
     /// project (default), or standard: the company's defaults, which the project then follows.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub level: Option<Said<Level>>,
@@ -1228,7 +1253,6 @@ pub struct BomsetupReply {
     pub changed: bool,
     pub cables: CablesOnBom,
     pub wires: WiresOnBom,
-    pub roll_up: RollUp,
 }
 
 impl Reply for BomsetupReply {}
@@ -1252,7 +1276,6 @@ impl Generic for Bomsetup {
         let given = [
             (&crate::defaults::bom::CABLES, p.cables.map(|v| v.map(|v| word(v.word())))),
             (&crate::defaults::bom::WIRES, p.wires.map(|v| v.map(|v| word(v.word())))),
-            (&crate::defaults::bom::ROLL_UP, p.roll_up.map(|v| v.map(|v| word(v.word())))),
         ];
         let mut out = Vec::new();
         for (entry, value) in given {
@@ -1266,7 +1289,7 @@ impl Generic for Bomsetup {
         let changed = !out.is_empty();
         Ok(Outcome::edit_then("BOM setup", out, move |doc| {
             let s = Setup::of(doc);
-            BomsetupReply { changed, cables: s.cables, wires: s.wires, roll_up: s.roll_up }
+            BomsetupReply { changed, cables: s.cables, wires: s.wires }
         }))
     }
 }

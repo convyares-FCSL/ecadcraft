@@ -1,4 +1,4 @@
-//! The BOM by location rolled up to a level (`bom.roll_up`): what is in the locations under one of that level is listed as
+//! The BOM by location rolled up to a level (that of the ready-made parts list): what is in the locations under one of that level is listed as
 //! that location's. The kept sets stay by the devices' own locations; they are joined as the BOM is read.
 
 use std::borrow::Cow;

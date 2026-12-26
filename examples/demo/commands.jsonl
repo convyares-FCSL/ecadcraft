@@ -204,4 +204,4 @@
 {"command":"newpage","params":{"generated":"terminal_blocks"}}
 {"command":"newpage","params":{"report":"Cable schedule"}}
 {"command":"newpage","params":{"generated":"revisions"}}
-{"command":"newpage","params":{"generated":"bom-location"}}
+{"command":"newpage","params":{"report":"Parts list"}}

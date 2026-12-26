@@ -464,3 +464,10 @@ pub(crate) fn thickness(img: &egui::ColorImage, at: Pos2, r: i32, want: egui::Co
     let (x, y) = (at.x.round() as i32, at.y.round() as i32);
     (-r..=r).filter_map(|dy| pixel(img, x, y + dy)).filter(|c| far(*c, want) < far(*c, sheet)).count()
 }
+
+/// `report` that gives the parts list its shipped columns with `more` after them.
+pub(crate) fn parts_list_with(more: &[&str]) -> serde_json::Value {
+    let shipped = ["item", "tags", "description", "qty", "order_qty", "manufacturer", "manufacturer_part_no"];
+    let columns: Vec<_> = shipped.iter().chain(more).map(|c| serde_json::json!({"field": c})).collect();
+    serde_json::json!({"report": "Parts list", "columns": columns})
+}

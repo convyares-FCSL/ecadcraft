@@ -33,7 +33,7 @@ impl Bench {
         let (server, _) = EcadMcp::open(path.to_str().unwrap(), Options { write: true, agent: Some("bench".into()) }).unwrap();
         let mut b = Bench { server, _folder: folder };
         let page = b.read(|p| p.ledger.document().page_order()[0]);
-        b.call("newpage", json!({"generated": "bom-location"}), true);
+        b.call("newpage", json!({"report": "Parts list"}), true);
         b.call("newpage", json!({"generated": "contents"}), true);
         b.call("openpage", json!({"page": page.hex()}), true);
         b.read(|p| {

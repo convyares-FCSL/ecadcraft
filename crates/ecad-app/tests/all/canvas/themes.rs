@@ -166,7 +166,7 @@ fn screenshots_of_both_themes_the_parts_list_and_compare() {
     h.state_mut().shell.state.sheet = Sheet::Paper;
     h.state_mut().open_card(ecad_app::shell::cards::Card::Browser);
     let _ = h.state_mut().cad.session.execute("setdefault", &serde_json::json!({"key": "bom.lines", "level": "project", "value": "nested"}));
-    if let Ok(v) = h.state_mut().cad.session.execute("newpage", &serde_json::json!({"generated": "bom-location", "title": "Parts list"})) {
+    if let Ok(v) = h.state_mut().cad.session.execute("newpage", &serde_json::json!({"report": "Parts list", "title": "Parts list"})) {
         h.run_steps(4);
         let hex = v["page"].as_str().unwrap_or_default().rsplit('-').next().unwrap_or_default().to_string();
         if let Ok(n) = u128::from_str_radix(&hex, 16) {

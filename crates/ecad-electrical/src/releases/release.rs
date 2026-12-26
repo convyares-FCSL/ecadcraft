@@ -291,21 +291,22 @@ pub struct Slot {
     pub missing_why: &'static str,
 }
 
+/// The ready-made parts list, as the project has it.
 fn bom(doc: &Document, o: &crate::reports::kept::ReportModels) -> Option<Table> {
-    Some(o.bom_table_numbered(doc, crate::reports::Group::Location, o.view.clone(), true))
+    o.listed(doc, ecad_model::objects::report::PARTS_LIST).map(|l| l.file_table())
 }
 /// The ready-made wire list, as the project has it.
 fn wires(doc: &Document, o: &crate::reports::kept::ReportModels) -> Option<Table> {
-    o.listed(doc, ecad_model::objects::report::WIRE_LIST).map(|l| l.table.clone())
+    o.listed(doc, ecad_model::objects::report::WIRE_LIST).map(|l| l.file_table())
 }
 /// The ready-made list of the wire types, when the project has a wire to cut.
 fn wire_types(doc: &Document, o: &crate::reports::kept::ReportModels) -> Option<Table> {
     let has_wires = o.wires_unordered().any(|w| crate::reports::wire_types::is_cut(doc, w.conductor));
-    has_wires.then(|| o.listed(doc, ecad_model::objects::report::WIRE_TYPES).map(|l| l.table.clone())).flatten()
+    has_wires.then(|| o.listed(doc, ecad_model::objects::report::WIRE_TYPES).map(|l| l.file_table())).flatten()
 }
 /// The ready-made cable list, as the project has it.
 fn cables(doc: &Document, o: &crate::reports::kept::ReportModels) -> Option<Table> {
-    o.listed(doc, ecad_model::objects::report::CABLE_LIST).map(|l| l.table.clone())
+    o.listed(doc, ecad_model::objects::report::CABLE_LIST).map(|l| l.file_table())
 }
 /// Terminal plan, when the project has strips.
 fn terminal_block_plan(_: &Document, o: &crate::reports::kept::ReportModels) -> Option<Table> {
@@ -359,7 +360,6 @@ pub fn page_table(
     let kind = kind_of(doc, page).ok_or(NO_ROWS)?;
     let slot = match kind {
         GenKind::Cover | GenKind::Network => return Err(NO_ROWS),
-        GenKind::BomLocation => "bom",
         GenKind::TerminalBlocks => "terminal-block-plan",
         GenKind::PlcNodes => "plc-nodes",
         GenKind::IoList => "io-list",
@@ -368,7 +368,7 @@ pub fn page_table(
             const GONE: &str = "The report this page shows is no longer in the project.";
             let id = doc.pages().get(&page).and_then(|p| p.kind.report()).ok_or(GONE)?;
             let name = ecad_model::objects::report::report(doc, id).ok_or(GONE)?.name.to_string();
-            return o.listed(doc, id).map(|l| (name.into(), l.table.clone())).ok_or(GONE);
+            return o.listed(doc, id).map(|l| (name.into(), l.file_table())).ok_or(GONE);
         }
         GenKind::Contents => return Ok(("Contents".into(), laid_table(Laid::of(doc, page, kind, Some(o))))),
         GenKind::Revisions => return Ok(("Revisions".into(), laid_table(Laid::of(doc, page, kind, Some(o))))),

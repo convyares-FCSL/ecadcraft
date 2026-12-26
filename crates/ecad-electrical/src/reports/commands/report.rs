@@ -5,7 +5,7 @@
 //! - A ready-made report is changed like any other: the project then stores it, and one changed back to what is shipped, or
 //!   removed, is the ready-made one again.
 //! - A page's report can be the page's own ([`ReportParams::page`]): a page that shows a ready-made report, or one that another
-//!   page shows too, gets a copy with the changes, so nothing else changes with it.
+//!   page shows too, gets a copy with the changes, so nothing else changes with it. The ready-made parts list is changed itself by the one page that shows it, while it lists the whole project.
 //! - Only what is given changes. Nothing is refused because pages show the report: they show it as it is now, and a page whose
 //!   report is gone says so.
 //!
@@ -14,8 +14,8 @@
 use std::borrow::Cow;
 
 use ecad_model::objects::report::{
-    self, BETWEEN_CABINETS, Choices, ColumnWord, FilterLine, GroupLine, Lists, MAX_SORT, NoColumn, Place, READY_MADE, Report, ReportColumn,
-    ReportName, RollUp, SortLine, WIRE_LIST,
+    self, BETWEEN_CABINETS, Choices, ColumnWord, FilterLine, Form, GroupLine, Lists, MAX_SORT, NoColumn, PARTS_LIST, Place, READY_MADE, Report,
+    ReportColumn, ReportName, RollUp, SortLine, WIRE_LIST,
 };
 use ecad_model::{Document, IdAllocator, LocationId, Op, PageId, PageKind, ReportId};
 use schemars::JsonSchema;
@@ -74,12 +74,13 @@ pub enum PlaceParam {
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct ReportParams {
-    /// The report to change, by its id or name (default: a new report). `Wire list`, `Wires between cabinets`,
-    /// `Cable schedule`, `Cable types`, `Wire types` and `Fuses` are there in every project.
+    /// The report to change, by its id or name (default: a new report). `Parts list`, `Purchase list`, `Wire list`,
+    /// `Wires between cabinets`, `Cable schedule`, `Cable types`, `Wire types` and `Fuses` are there in every project.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub report: Option<String>,
     /// The page whose report to change, in place of `report`. A page that shows a ready-made report, or one another page shows
-    /// too, gets a report of its own with the changes: the other stays as it is.
+    /// too, gets a report of its own with the changes: the other stays as it is. The one page of the ready-made `Parts list`
+    /// changes that report itself, unless a place or a filter leaves parts out.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub page: Option<PageId>,
     /// For a new report: the report it starts as (default `Wire list`).
@@ -101,7 +102,8 @@ pub struct ReportParams {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sort: Option<Vec<SortLine<ColumnWord>>>,
     /// Put its rows under headings, one for each value of a field: `{"field": "from_device"}`, with `"new_sheet": true` for
-    /// each heading on a sheet of its own.
+    /// each heading on a sheet of its own. A parts list by `location`, `function`, `device_type` or `supplier` has a row for a
+    /// part under each one it is used with.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub group: Option<GroupLine<ColumnWord>>,
     /// Take its headings off.
@@ -113,6 +115,9 @@ pub struct ReportParams {
     /// The level its locations are rolled up to: `all`, or `1` to `8`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub roll_up: Option<RollUp>,
+    /// How its page draws it: `list`, or `ruled` with its columns boxed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub form: Option<Form>,
 }
 
 /// What `report` answers.
@@ -195,7 +200,7 @@ impl ReportParams {
         let lists = was.lists.with(&choices(self, was.lists.words())?).map_err(|NoColumn { word, columns }| {
             CmdError::input(format!("That list has no column `{}`; it has {}.", word.as_str(), columns.join(", ")))
         })?;
-        Ok(Report { name, lists, place, roll_up: self.roll_up.unwrap_or(was.roll_up) })
+        Ok(Report { name, lists, place, roll_up: self.roll_up.unwrap_or(was.roll_up), form: self.form.unwrap_or(was.form) })
     }
 }
 
@@ -249,9 +254,15 @@ fn change_of_page(doc: &Document, ids: &mut IdAllocator, page: PageId, p: &Repor
     let id = before.kind.report().ok_or_else(|| CmdError::refused("That page shows no report whose choices can be changed."))?;
     let kept = report::report(doc, id).map(Cow::into_owned);
     let others = || doc.pages().iter().any(|(other, x)| *other != page && x.kind.report() == Some(id));
-    if let Some(was) = kept.clone().filter(|_| !READY_MADE.contains(&id) && !others()) {
+    // The ready-made parts list numbers the parts of the whole project, on panels too: its page changes it, so the two agree. A
+    // page of some of the parts gets its own, and the project's list stays whole.
+    let own_to_change =
+        |r: &Report| !READY_MADE.contains(&id) || (id == PARTS_LIST && r.place == Place::Project && r.lists.words().filter.is_empty());
+    if let Some(was) = kept.clone().filter(|_| !others()) {
         let after = p.apply(doc, Some(id), was)?;
-        return Ok((id, after.name.to_string(), write(doc, id, after)));
+        if own_to_change(&after) {
+            return Ok((id, after.name.to_string(), write(doc, id, after)));
+        }
     }
     let start = kept.clone().or_else(|| report::ready_made(WIRE_LIST)).ok_or_else(|| CmdError::refused("There is no wire list to start from."))?;
     let mut after = p.apply(doc, None, start)?;

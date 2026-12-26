@@ -154,15 +154,17 @@ fn the_demo_locations_reports_generated_pages_and_print_book() {
     h.run_steps(4);
     let r = h.state().dialogs.reports.as_ref().unwrap();
     let bom = r.table().clone();
-    assert_eq!(bom.headers[..2], ["Item", "Location"]);
+    let at = |n: &str| bom.headers.iter().position(|h| *h == n).unwrap_or_else(|| panic!("{n}: {:?}", bom.headers));
+    assert_eq!(bom.headers[..2], ["Location", "Item"]);
+    let (tags, count) = (at("Tags"), at("Qty"));
     // The panel layout's enclosure, rail and trunking are rows with no tag.
-    let qty: usize = bom.rows.iter().filter(|row| !row[4].text.is_empty()).map(|row| row[2].text.parse::<usize>().unwrap()).sum();
+    let qty: usize = bom.rows.iter().filter(|row| !row[tags].text.is_empty()).map(|row| row[count].text.parse::<usize>().unwrap()).sum();
     let d = doc(&mut h);
     let o = ecad_electrical::reports::kept::ReportModels::build_with(&d, &ecad_engine::styles::draw::LOOK);
     let bought = d.devices().values().filter(|x| x.main.as_deref().is_some_and(ecad_model::objects::parts::PartLine::is_bought)).count();
     let terminals: usize = o.strips.strips.values().flat_map(|s| s.types.iter()).filter(|t| t.on_bom()).map(|t| t.qty()).sum();
     assert_eq!(qty, bought + terminals, "the demo's bought devices and terminals, no wire");
-    assert!(!bom.rows.iter().any(|row| row[4].text == "-S01"), "-S01 has no part");
+    assert!(!bom.rows.iter().any(|row| row[tags].text == "-S01"), "-S01 has no part");
     save(&h, &deltas, "024-reports-bom.png");
     // Export CSV, Excel-safe.
     let csv = dir.join("demo-bom.csv");
@@ -213,13 +215,13 @@ fn the_demo_locations_reports_generated_pages_and_print_book() {
     let bom_page = d
         .page_order()
         .iter()
-        .position(|p| ecad_electrical::pages::generated::kind_of(&d, *p) == Some(ecad_model::GenKind::BomLocation))
+        .position(|p| d.pages()[p].kind.report() == Some(ecad_model::objects::report::PARTS_LIST))
         .map(|i| page(&mut h, i))
         .expect("the BOM page");
     show(&mut h, bom_page);
     save(&h, &deltas, "024-bom-page.png");
     let e = h.state_mut().cad.cmdline(r#"place {"symbol":"coil","at":[100,100]}"#).unwrap_or_default();
-    assert!(e.contains("is generated (BOM by location)"), "{e}");
+    assert!(e.contains("is generated (Parts list)"), "{e}");
 
     // 6. Print Book: one PDF of every page.
     h.state_mut().panel_action(project_panel::Action::PrintBook(None));

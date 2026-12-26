@@ -121,7 +121,7 @@ fn a_project_prefix_and_overrides_stay_with_a_renamed_symbol() {
 }
 
 /// A device's description and its main part, are written as one `ModifyDevice` (`setprop`, `partset`,
-/// `article`), never into its bag; the old part keys are refused, naming `partset`.
+/// `partfield`), never into its bag; the old part keys are refused, naming `partset`.
 #[test]
 fn text_fields_are_written_as_modify_device() {
     use ecad_model::{Op, TextField};
@@ -145,8 +145,8 @@ fn text_fields_are_written_as_modify_device() {
     // With a part, one half is edited in place: the same rules as partset.
     h.run("setprop", json!({"device": c.hex(), "key": "manufacturer", "value": "Other"})).unwrap();
     assert_eq!(h.doc().devices()[&c].manufacturer(), Some("Other"));
-    // `article` writes the supplier order code on every part with that part number.
-    h.run("article", json!({"manufacturer_part_no": "v-manufacturer_part_no", "supplier_part_no": "A-77"})).unwrap();
+    // `partfield` writes the supplier order code on every part with that part number.
+    h.run("partfield", json!({"manufacturer_part_no": "v-manufacturer_part_no", "field": "supplier_part_no", "value": "A-77"})).unwrap();
     assert_eq!(h.doc().devices()[&c].supplier_part_no(), Some("A-77"));
     // An item keeps its texts as fields; its description clears like any other field.
     let item: ecad_model::LoosePartId = id(&h.run("bomitem", json!({"description": "Trunking", "qty": "2"})).unwrap(), "item");

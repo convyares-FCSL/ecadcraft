@@ -88,7 +88,7 @@ fn terminals(h: &mut H, location: &str, n: u32) {
 }
 
 fn roll_up(h: &mut H, level: Value) {
-    h.run("bomsetup", json!({"roll_up": level})).unwrap();
+    h.run("report", json!({"report": "Parts list", "roll_up": level})).unwrap();
 }
 
 /// The rows of part `pn`, as `(location, Qty, Order qty)`.

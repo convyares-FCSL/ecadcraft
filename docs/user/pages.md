@@ -56,7 +56,7 @@ Each of these is one step of undo.
 Two things say what a page is, and both show in its properties:
 
 - **Page kind** is where its content comes from. **Drawn**: you draw it. **Panel layout**: one enclosure, to scale. Any other
-  page is generated, and its kind is what it shows: **Cover**, **BOM by location**, **Terminal plan** and the rest. A page keeps
+  page is generated, and its kind is what it shows: **Cover**, **Parts list**, **Terminal plan** and the rest. A page keeps
   the kind it was made with.
 - **Page type** is how it looks and which rules it follows.
 
@@ -146,7 +146,7 @@ ECAD never adds a generated page by itself: placing a PLC node, a terminal strip
 Add one from **+** (Cover sheet and Report list their kinds), **New page ▾**, or **Add to project** in
 the head of any Project tab (Devices, Terminal strips, PLC, Wires, Cables, Power, Reports). Add to
 project opens on that tab's kind (PLC nodes in PLC, the terminal plan in Terminal strips, the cable
-schedule in Cables, BOM by location in Devices and Reports, the contents in Wires and Power) and asks:
+schedule in Cables, the parts list in Devices, the contents in Wires and Power) and asks:
 
 - **Page**: the kind; any kind can be picked.
 - **Strip**, for a terminal plan or terminal strips: all strips, or the one the page shows.
@@ -168,7 +168,7 @@ The kinds:
 | Cover | The project title, customer and site, Notes, Wire colours, Symbol legend, Revisions, Structure codes |
 | Contents | Every page in book order with its Rev and Date (the book's newest issued revision), title and folder; a report's every sheet on a line of its own (its own number) |
 | Revision history | The issued revisions, newest first, or oldest first with **Revisions page order** (`revisions.page.order`) |
-| BOM by location | The BOM, one block per location (see [Reports](reports.md)) |
+| Parts list | The BOM, one block per location (see [Reports](reports.md)) |
 | Terminal plan, Terminal strips | See [Terminal strips](terminal-strips.md#strip-pages) |
 | Cable schedule | See [Cables](cables.md) and [Reports](reports.md#cable-schedule) |
 | Cable types, Fuses | See [Reports](reports.md#cable-types-and-fuses) |
@@ -208,7 +208,7 @@ language the app is shown in: work in English and give a German customer German 
   title block's captions, the cover, the revision table, the terminal strips, the PLC pages and the panel layout. The page
   on screen shows the same words, as it is what prints. So does a report's CSV, and each file of a release.
 - What a person typed stays as typed: a device's description, a potential's name, a frame or a heading of your own.
-- A page ECAD named (**BOM by location**, **Panel layout +CP1**) takes its name in the language, and follows it until you
+- A page ECAD named (**Terminal plan**, **Panel layout +CP1**) takes its name in the language, and follows it until you
   rename the page.
 - A location or function shows its description in the drawing language, else the first there is
   ([Descriptions in more than one language](locations.md#descriptions-in-more-than-one-language)).

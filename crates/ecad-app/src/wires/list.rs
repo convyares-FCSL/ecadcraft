@@ -488,7 +488,7 @@ impl WiresView {
             search: self.table.query.trim().to_string(),
             filter: Vec::new(),
             sort,
-            group: GROUPED.get(self.group).copied().flatten().map(|(_, c)| c),
+            group: GROUPED.get(self.group).copied().flatten().map(|(_, c)| Some(c)),
             columns: Some(columns).filter(|c| !c.is_empty()),
         }
     }

@@ -1737,8 +1737,8 @@ pub const PROGRAMMATIC_ONLY: &[(&str, &str)] = &[
     ("outputsetremove", "Release ▸ Publish ▸ Delete"),
     ("report", "Wiring ▸ Wires ▸ Update page, and the Properties of a report page"),
     ("reportremove", "typed, and for agents"),
-    ("bomsetup", "Devices ▸ Parts list ▸ BOM setup…, and Add to project when the page is a BOM"),
-    ("article", "the command line and Checks' Use … for all until 2.3's catalogue"),
+    ("bomsetup", "Devices ▸ Parts list ▸ BOM setup…"),
+    ("partfield", "Devices ▸ Parts list: a part's field typed on the purchase list, and Checks' Use … for all"),
     // The builder's Save and the review drawer.
     ("symbolnew", "the builder's Save"),
     ("symboledit", "the builder's Save"),

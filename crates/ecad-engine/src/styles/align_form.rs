@@ -51,7 +51,7 @@ fn hit(doc: &Document, map: &HandleMap, tags: &Tags, h: Handle) -> Option<Hit> {
     }
     if let Some((rep, of)) = map.tag_text_of(h) {
         let block = matches!(of, TextOf::Tag | TextOf::Description | TextOf::ManufacturerPartNo);
-        return Some(Hit::Tag(TagAt::device(rep))).filter(|_| block);
+        return block.then_some(Hit::Tag(TagAt::device(rep)));
     }
     let Some(Mapped::Item(i)) = map.get(h) else { return None };
     let (rep, r) = doc.representation_of_item(i)?;

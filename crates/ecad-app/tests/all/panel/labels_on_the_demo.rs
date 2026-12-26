@@ -175,15 +175,22 @@ fn a_label_is_deleted_by_itself_and_goes_with_its_footprint() {
     assert!(labels(&mut h, page).own.contains_key(&k));
 }
 
+/// Group the parts list by `field`; `none` takes its headings off.
+fn grouped(h: &mut H, field: &str) {
+    let by =
+        if field == "none" { json!({"report": "Parts list", "no_group": true}) } else { json!({"report": "Parts list", "group": {"field": field}}) };
+    run(h, "report", by);
+}
+
 /// The Item number the BOM page prints on the row that lists `tag`.
 fn printed(h: &mut H, tag: &str) -> String {
-    use ecad_electrical::pages::generated::{Laid, kind_of};
+    use ecad_electrical::pages::generated::Laid;
     let t = h.state_mut();
     let p = t.project().unwrap().clone();
     p.read(&mut t.cad.session, |p, _| {
         let d = p.ledger.document();
-        let page = *d.page_order().iter().find(|x| kind_of(d, **x) == Some(ecad_model::GenKind::BomLocation)).unwrap();
-        let l = Laid::of(d, page, ecad_model::GenKind::BomLocation, Some(p.reports()));
+        let page = *d.page_order().iter().find(|x| d.pages()[*x].kind.report() == Some(ecad_model::objects::report::PARTS_LIST)).unwrap();
+        let l = Laid::of(d, page, ecad_model::GenKind::Report, Some(p.reports()));
         let at = |a: &str, b: &str| l.cols.iter().position(|(n, _)| n == a || n == b).unwrap();
         let (item, tags) = (at("Item", "Item"), at("Tags", "Tag"));
         l.rows.iter().find(|r| r.cells.get(tags).is_some_and(|c| c.split(", ").any(|x| x == tag))).map(|r| r.cells[item].clone()).unwrap()
@@ -214,10 +221,10 @@ fn a_bom_ref_is_the_item_the_bom_page_prints() {
     run(&mut h, "undo", json!({}));
     assert_eq!(shown(&mut h), first);
     // So does grouping the BOM page another way.
-    run(&mut h, "setdefault", json!({"key": "bom.page.form", "value": "ruled"}));
+    run(&mut h, "report", json!({"report": "Parts list", "form": "ruled"}));
     let mut seen = std::collections::BTreeSet::new();
-    for group in ["type", "none", "location"] {
-        run(&mut h, "setdefault", json!({"key": "bom.page.group", "value": group}));
+    for group in ["device_type", "none", "location"] {
+        grouped(&mut h, group);
         let item = printed(&mut h, "-K01");
         assert_eq!(shown(&mut h), item, "{group}");
         // The BOM table and its CSV give the same number.

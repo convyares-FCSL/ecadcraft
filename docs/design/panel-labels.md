@@ -62,8 +62,7 @@ Balloon leaves it where it was dragged.
 
 - The number is the row's Item on the BOM page, as that page is grouped now. By location, a part used at two locations has a
   row at each, and the device names the row of its own location. Regrouping the BOM changes the panel's numbers with it.
-- **With no BOM page** it is the number that page would print, from the same rows and settings (`bom.page.form`,
-  `bom.page.group`); the BOM table and its CSV show it too. Adding the page changes no number.
+- **With no BOM page** it is the number that page would print, from the same rows and settings (the ready-made **Parts list** report); the BOM table and its CSV show it too. Adding the page changes no number.
 - It names the device's main part. Accessories have rows of their own and are not on the label.
 - A device or busbar with no part has no row: its label is `?`, in the colour of missing data, as `size?` is. A rail, a
   trunking run or an enclosure with no part has no BOM ref. Nor has anything taken off the BOM on purpose (**Include in BOM**):

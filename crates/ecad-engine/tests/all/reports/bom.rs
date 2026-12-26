@@ -1,4 +1,4 @@
-//! BOM completeness. Part lines, items and article numbers through `partline`, `bomitem`, `article`
+//! BOM completeness. Part lines, items and article numbers through `partline`, `bomitem`, `partfield`
 //! and `setprop`; the flat and nested layouts; the Checks rows; the update map (the kept model
 //! equals a rebuild after every step); hostile input; save and reopen.
 
@@ -88,7 +88,9 @@ fn same_as_built(h: &mut H) {
         }
     }
     assert_eq!(kept.bom_count(Group::Location), built.bom_count(Group::Location));
-    assert_eq!(kept.bom_sheets(44), built.bom_sheets(44));
+    let doc = h.doc();
+    let listed = |o: &ReportModels| o.listed(&doc, ecad_model::objects::report::PARTS_LIST).unwrap();
+    assert_eq!(listed(&kept).table, listed(&built).table);
     h.checks_as_built("BOM");
 }
 
@@ -266,15 +268,15 @@ fn fuse_inserts_count_per_fuse_and_uncovered_fuses_are_checked() {
     let r = row(&bom(&mut f.h, json!({})), "MK-1").clone();
     assert_eq!((r["qty"].clone(), r["tags"].clone()), (json!(1), json!("-X05")));
     same_as_built(&mut f.h);
-    // `article` reaches a strip's terminal part as well as the fuse bank's line.
+    // `partfield` reaches a strip's terminal part as well as the fuse bank's line.
     f.h.run(
         "partset",
         json!({"device": f.x05.hex(), "manufacturer": "Maker", "manufacturer_part_no": "FU-5T", "supplier": "Shop", "supplier_part_no": "S-0"}),
     )
     .unwrap();
     assert!(bom(&mut f.h, json!({})).iter().any(|r| r["manufacturer_part_no"] == "FU-5T" && r["tags"] == "-X05"), "the strip's terminals use it");
-    let v = f.h.run("article", json!({"manufacturer_part_no": "FU-5T", "supplier_part_no": "A-0400"})).unwrap();
-    assert_eq!(v["message"], "Set A-0400 on 2 parts (1 line, 1 strip part).", "{v}");
+    let v = f.h.run("partfield", json!({"manufacturer_part_no": "FU-5T", "field": "supplier_part_no", "value": "A-0400"})).unwrap();
+    assert_eq!(v["message"], "Set Supplier Part No A-0400 on 2 parts (1 line, 1 strip part).", "{v}");
     assert_eq!(f.h.doc().devices()[&f.x05].get("supplier_part_no"), Some("A-0400"));
     same_as_built(&mut f.h);
 }
@@ -301,13 +303,13 @@ fn renumbering_a_strip_keeps_its_part_lines_for() {
     same_as_built(&mut f.h);
 }
 
-/// Strip parts take article numbers at the level their part number comes from; `article` writes
+/// Strip parts take article numbers at the level their part number comes from; `partfield` writes
 /// there; the project's never shows on a strip's own part number, and a strip part with no part number
 /// takes the project's order code with its other blank fields.
 #[test]
 fn strip_parts_take_order_codes_from_their_part_numbers_level_or_inherit_when_blank() {
     let mut f = fixture(0x47_0e);
-    f.h.run("setdefault", json!({"key": "bom.column.supplier_part_no", "level": "project", "value": "on"})).unwrap();
+    f.h.run("report", crate::common::parts_list_with(&["supplier", "supplier_part_no"])).unwrap();
     let part = |h: &mut H, p: Value| {
         h.run("strippart", p).unwrap();
     };
@@ -352,14 +354,14 @@ fn strip_parts_take_order_codes_from_their_part_numbers_level_or_inherit_when_bl
     part(&mut f.h, json!({"strip": f.x05.hex(), "item": "terminal_block_fuse", "manufacturer_part_no": "FU-9", "supplier_part_no": " A-0500 "}));
     assert_eq!(row(&bom(&mut f.h, json!({})), "FU-9")["supplier_part_no"], "A-0500", "trimmed");
     same_as_built(&mut f.h);
-    // `article` writes where each part number lives: the project's default, a strip's own line.
+    // `partfield` writes where each part number lives: the project's default, a strip's own line.
     let head = f.h.head();
-    let v = f.h.run("article", json!({"manufacturer_part_no": "EP-1", "supplier_part_no": "A-0210"})).unwrap();
+    let v = f.h.run("partfield", json!({"manufacturer_part_no": "EP-1", "field": "supplier_part_no", "value": "A-0210"})).unwrap();
     assert_eq!(f.h.head(), head + 1);
-    assert_eq!(v["message"], "Set A-0210 on 1 part (1 strip part).", "{v}");
+    assert_eq!(v["message"], "Set Supplier Part No A-0210 on 1 part (1 strip part).", "{v}");
     let project = f.h.run("strippart", json!({"project": true, "item": "end_plate"})).unwrap();
     assert_eq!(project["supplier_part_no"], "A-0210", "{project}");
-    f.h.run("article", json!({"manufacturer_part_no": "jb-1", "supplier_part_no": "A-0310"})).unwrap();
+    f.h.run("partfield", json!({"manufacturer_part_no": "jb-1", "field": "supplier_part_no", "value": "A-0310"})).unwrap();
     let own = f.h.run("strippart", json!({"strip": f.x05.hex(), "jumper_bar": 1})).unwrap();
     assert_eq!(own["supplier_part_no"], "A-0310", "{own}");
     let rows = bom(&mut f.h, json!({}));
@@ -368,7 +370,7 @@ fn strip_parts_take_order_codes_from_their_part_numbers_level_or_inherit_when_bl
     same_as_built(&mut f.h);
 }
 
-/// The article column off by default, on by the registry; `article` sets every entry of a part; two
+/// The article column off by default, on by the registry; `partfield` sets every entry of a part; two
 /// article numbers leave the cell `?`, flagged with who has which, and are fixed in one
 /// transaction.
 #[test]
@@ -387,11 +389,11 @@ fn article_numbers_column_command_and_conflict() {
     let head = f.h.head();
     assert_eq!(row(&bom(&mut f.h, json!({"columns": ["supplier_part_no"]})), "AB-1NO")["supplier_part_no"], "");
     assert_eq!(f.h.head(), head);
-    f.h.run("setdefault", json!({"key": "bom.column.supplier_part_no", "level": "project", "value": "on"})).unwrap();
+    f.h.run("report", crate::common::parts_list_with(&["supplier", "supplier_part_no"])).unwrap();
     let head = f.h.head();
-    let v = f.h.run("article", json!({"manufacturer_part_no": "ab-1no", "supplier_part_no": "A-0110"})).unwrap();
+    let v = f.h.run("partfield", json!({"manufacturer_part_no": "ab-1no", "field": "supplier_part_no", "value": "A-0110"})).unwrap();
     assert_eq!(f.h.head(), head + 1);
-    assert_eq!(v["message"], "Set A-0110 on 4 parts (4 lines).");
+    assert_eq!(v["message"], "Set Supplier Part No A-0110 on 4 parts (4 lines).");
     assert_eq!(row(&bom(&mut f.h, json!({})), "AB-1NO")["supplier_part_no"], "A-0110");
     let t = f.h.cfg(|p| p.reports().bom_table(Group::Location));
     assert_eq!(t.headers.last(), Some(&"Supplier Part No"));
@@ -424,9 +426,11 @@ fn article_numbers_column_command_and_conflict() {
     assert_eq!(row(&bom(&mut f.h, json!({})), "AB-1NO")["supplier_part_no"], "A-0110");
     // A device's own article number, an item's; nothing matches: refused.
     f.h.run("bomitem", json!({"description": "Contactor spare", "manufacturer_part_no": "CT-9A", "manufacturer": "Generic"})).unwrap();
-    let v = f.h.run("article", json!({"manufacturer_part_no": "CT-9A", "manufacturer": "generic", "supplier_part_no": "A-0102"})).unwrap();
-    assert_eq!(v["message"], "Set A-0102 on 5 parts (4 devices, 1 item).");
-    let e = f.h.run("article", json!({"manufacturer_part_no": "NOPE", "supplier_part_no": "A"})).unwrap_err();
+    let v =
+        f.h.run("partfield", json!({"manufacturer_part_no": "CT-9A", "manufacturer": "generic", "field": "supplier_part_no", "value": "A-0102"}))
+            .unwrap();
+    assert_eq!(v["message"], "Set Supplier Part No A-0102 on 5 parts (4 devices, 1 item).");
+    let e = f.h.run("partfield", json!({"manufacturer_part_no": "NOPE", "field": "supplier_part_no", "value": "A"})).unwrap_err();
     assert!(e.contains("No part NOPE in this project."), "{e}");
     // The CSV has the column; off again, it has none.
     let path = dir.join("bom.csv");
@@ -438,7 +442,7 @@ fn article_numbers_column_command_and_conflict() {
         ),
         "{text}"
     );
-    f.h.run("setdefault", json!({"key": "bom.column.supplier_part_no", "level": "project", "value": "off"})).unwrap();
+    f.h.run("report", crate::common::parts_list_with(&[])).unwrap();
     f.h.run("bom", json!({"path": path.to_string_lossy()})).unwrap();
     let text = std::fs::read_to_string(&path).unwrap();
     assert!(
@@ -579,7 +583,7 @@ fn hostile_values_are_refused_in_words() {
     let many: Vec<Value> = (0..21).map(|i| json!({"manufacturer_part_no": format!("P{i}")})).collect();
     assert!(f.h.run("partline", json!({"device": k, "add": many})).unwrap_err().contains("At most 20"));
     assert!(f.h.run("bomitem", json!({"description": long})).is_err());
-    assert!(f.h.run("article", json!({"manufacturer_part_no": "CT-9A", "supplier_part_no": "x".repeat(65)})).is_err());
+    assert!(f.h.run("partfield", json!({"manufacturer_part_no": "CT-9A", "field": "supplier_part_no", "value": "x".repeat(65)})).is_err());
     assert_eq!(f.h.head(), head, "nothing written");
     // 99 lines, then the 100th is refused with the way on.
     for _ in 0..4 {
@@ -611,7 +615,7 @@ fn everything_survives_save_and_reopen() {
     f.h.run("partline", json!({"device": f.f01.hex(), "add": {"manufacturer_part_no": "FU-5T", "for": "1,2,4", "supplier_part_no": "A-0400"}}))
         .unwrap();
     f.h.run("bomitem", json!({"description": "DIN rail", "qty": 2.5, "unit": "m", "supplier_part_no": "A-0301"})).unwrap();
-    f.h.run("setdefault", json!({"key": "bom.column.supplier_part_no", "level": "project", "value": "on"})).unwrap();
+    f.h.run("report", crate::common::parts_list_with(&["supplier", "supplier_part_no"])).unwrap();
     f.h.run("setdefault", json!({"key": "bom.lines", "level": "project", "value": "nested"})).unwrap();
     let before = bom(&mut f.h, json!({}));
     let dir = TempDir(std::env::temp_dir().join(format!("ecad-047-reopen-{}", ecad_store::disk::unique())));
@@ -639,12 +643,12 @@ fn everything_survives_save_and_reopen() {
     assert!(after.iter().any(|r| r["supplier_part_no"] == "A-0301" && r["qty"] == json!(2.5)));
 }
 
-/// The BOM-by-location page shows Qty with its unit, the Article column when it is on, and nested
+/// The BOM-by-location page shows Qty with its unit, the columns ticked for it, and nested
 /// lines indented; its sheet count follows the layout from kept counts.
 #[test]
 fn the_bom_page_shows_units_articles_and_nested_lines() {
     let mut f = fixture(0x47_0e);
-    let page: ecad_model::PageId = id(&f.h.run("newpage", json!({"generated": "bom-location"})).unwrap(), "page");
+    let page: ecad_model::PageId = id(&f.h.run("newpage", json!({"report": "Parts list"})).unwrap(), "page");
     f.h.run("bomitem", json!({"description": "DIN rail", "qty": 2.5, "unit": "m", "supplier_part_no": "A-0301"})).unwrap();
     f.h.run("partline", json!({"device": f.k[0].hex(), "kit": "Starter set", "add": {"manufacturer_part_no": "SUP-1", "description": "Suppressor"}}))
         .unwrap();
@@ -663,7 +667,11 @@ fn the_bom_page_shows_units_articles_and_nested_lines() {
     let t = texts(&mut f.h);
     assert!(t.contains(&"2.5 m".to_string()), "{t:?}");
     assert!(!t.contains(&"Supplier Part No".to_string()) && !t.contains(&"A-0301".to_string()), "{t:?}");
-    f.h.run("setdefault", json!({"key": "bom.column.supplier_part_no", "level": "project", "value": "on"})).unwrap();
+    f.h.run(
+        "report",
+        json!({"report": "Parts list", "columns": [{"field": "tags"}, {"field": "description"}, {"field": "supplier_part_no"}, {"field": "qty"}]}),
+    )
+    .unwrap();
     let t = texts(&mut f.h);
     assert!(t.contains(&"Supplier Part No".to_string()) && t.contains(&"A-0301".to_string()), "{t:?}");
     f.h.run("setdefault", json!({"key": "bom.lines", "level": "project", "value": "nested"})).unwrap();
@@ -695,7 +703,7 @@ fn an_item_value_that_does_not_parse_is_checked() {
     assert_eq!(rows.iter().find(|r| r["description"] == "Cable tray").unwrap()["qty"], json!(3.6));
 }
 
-/// Rating columns: off by default, `columns: ["rating.<word>"]` for one call, `bom.column.rating`
+/// Rating columns: off by default, `columns: ["rating.<word>"]` for one call, the parts list's own
 /// for the project; a row shows a value only when all its devices have it, else `?` flagged with
 /// who has which, as the article number does; a word that is no rating field is refused.
 #[test]
@@ -725,14 +733,14 @@ fn rating_columns_follow_the_article_column() {
     assert_eq!(r["rating.current"], Value::Null, "flagged cells read null: {r}");
     assert!(r["flags"].as_array().unwrap().contains(&json!("rating.current")), "{r}");
     // The project's setting.
-    h.run("setdefault", json!({"key": "bom.column.rating", "level": "project", "value": "current"})).unwrap();
+    h.run("report", crate::common::parts_list_with(&["rating_current"])).unwrap();
     let t = h.cfg(|p| p.reports().bom_table(Group::Location));
     assert_eq!(t.headers.last(), Some(&"Rated current"));
     same_as_built(&mut h);
     for bad in [json!({"columns": ["rating.torque"]}), json!({"columns": ["rating.current", "rating.current"]})] {
         assert!(h.run("bom", bad.clone()).is_err(), "{bad}");
     }
-    assert!(h.run("setdefault", json!({"key": "bom.column.rating", "level": "project", "value": "current, torque"})).is_err());
+    assert!(h.run("report", crate::common::parts_list_with(&["rating_current", "rating_torque"])).is_err());
 }
 
 /// A user field is a column of the BOM once it is ticked, one for each name: every type's field of that name fills it. The
@@ -757,7 +765,7 @@ fn user_fields_are_columns_of_the_bom_and_the_cable_report() {
     assert_eq!((said(&rows, "M-7K5"), said(&rows, "SEAL")), (json!("C100, C200"), json!("C300")));
     assert!(h.run("bom", json!({"columns": ["user.Cost centre"]})).is_err());
 
-    h.run("setdefault", json!({"key": "bom.column.user", "level": "project", "value": "device.user_1, item.user_3"})).unwrap();
+    h.run("report", crate::common::parts_list_with(&["device.user_1", "item.user_3"])).unwrap();
     h.run("fieldrule", json!({"field": "device.user_1", "name": "Cost centre"})).unwrap();
     h.run("fieldrule", json!({"field": "item.user_3", "name": "Cost centre"})).unwrap();
     let headings = |t: &ecad_electrical::reports::Table| (0..t.headers.len()).map(|i| t.heading(i).to_string()).collect::<Vec<_>>();
@@ -770,7 +778,7 @@ fn user_fields_are_columns_of_the_bom_and_the_cable_report() {
     h.run("fieldrule", json!({"field": "cable.user_2", "name": ""})).unwrap();
     let t = h.cfg(|p| p.reports().cable_table());
     assert!(!t.headers.contains(&"cable.user_2"), "no name, no column");
-    assert!(h.run("setdefault", json!({"key": "bom.column.user", "level": "project", "value": "Cost centre"})).is_err());
+    assert!(h.run("report", crate::common::parts_list_with(&["Cost centre"])).is_err());
 }
 
 /// How many `pn` the BOM lists, in all rows: `(qty, unit)` of each.

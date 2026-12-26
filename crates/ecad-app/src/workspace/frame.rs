@@ -522,7 +522,7 @@ impl App {
         match tab {
             // Renumber is in the ribbon.
             ListsView::Wires => {
-                if let Some(click) = self.page_head(false).and_then(|h| h.show(ui)) {
+                if let Some(click) = self.page_head(crate::reports::to_page::Whose::Wires).and_then(|h| h.show(ui)) {
                     self.page_head_clicked(click);
                 }
             }

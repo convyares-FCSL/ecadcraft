@@ -79,7 +79,7 @@ identity, kept when its wire is rewritten (its `WireId` changes), and `NumberBy:
 | --- | --- |
 | **page** | One drawing sheet of the project. Exactly one is the **active page**, shown and editable in the page window. |
 | **page number** | The number a page is shown with, chosen by the designer (`100`, `105a`) and kept when the page moves; a page without one shows its position. |
-| **page kind** | Where a page's content comes from: **Drawn** (a person draws it), **Panel layout** (one enclosure, to scale), or one of the generated kinds, named as it is (`Cover`, `BOM by location`, `Terminal plan`…). Set when the page is made and never changed. |
+| **page kind** | Where a page's content comes from: **Drawn** (a person draws it), **Panel layout** (one enclosure, to scale), or one of the generated kinds, named as it is (`Cover`, `Contents`, `Terminal plan`…). Set when the page is made and never changed. |
 | **page type** | How a page looks and which rules it follows: its sheet, frame, title block, zones, and whether it is checked and numbered. **Schematic**, **Single-line**, **Plain**, **Report**… or one the project adds. A drawn page can have any of them, so a page is called schematic only when its type is meant. |
 | **folder** | A named group of pages in the Pages tree; folders nest (at most 8 deep). Within a folder, pages come before sub-folders. |
 | **sheet** | The paper a page is drawn on (A3 by default; A4 to A0, a US size or a custom one, landscape or portrait), with its **frame** and grid. The paper's bottom-left corner is the drawing's origin. |
@@ -94,7 +94,7 @@ identity, kept when its wire is rewritten (its `WireId` changes), and `NumberBy:
 | **pre-release check** | The Checks of the state about to be issued, grouped for a release and shown before anything is written. |
 | **release gap** | A warning a release lists but does not stop for: open ends, orphan reference ends, provisional tags and wire numbers, `?` parts. |
 | **preview** | A read-only view of another page, for checking a reference's other end. |
-| **generated page** | A page whose content ECAD draws from the project (cover, contents, revision list, BOM by location). It has a number, title and folder like any page; nothing on it is stored. |
+| **generated page** | A page whose content ECAD draws from the project (cover, contents, revision list, parts list). It has a number, title and folder like any page; nothing on it is stored. |
 | **sheet** (of a page) | One printed A3 (or other) sheet. A generated page whose table does not fit continues on more sheets of the same page; Total counts sheets. |
 
 ## Locations, functions and reports

@@ -888,3 +888,10 @@ impl StripView {
         strip_value(&self.0, self.1, key)
     }
 }
+
+/// `report` that gives the parts list its shipped columns with `more` after them.
+pub(crate) fn parts_list_with(more: &[&str]) -> serde_json::Value {
+    let shipped = ["item", "tags", "description", "qty", "order_qty", "manufacturer", "manufacturer_part_no"];
+    let columns: Vec<_> = shipped.iter().chain(more).map(|c| serde_json::json!({"field": c})).collect();
+    serde_json::json!({"report": "Parts list", "columns": columns})
+}
