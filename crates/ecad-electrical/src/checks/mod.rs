@@ -332,8 +332,6 @@ impl Check {
             | Kind::ValueUnread
             | Kind::RailFull
             | Kind::RailOverlap
-            | Kind::TrunkingFill
-            | Kind::TrunkingFillNoData
             | Kind::OffFace
             | Kind::FootprintOverlap
             | Kind::FootprintLocation
@@ -562,7 +560,7 @@ pub enum Key {
     RatingSummary,
     /// The title block rows (cut values, unknown fields, sheets that differ).
     TitleBlocks,
-    /// The panel layout rows (rails, trunking fill, footprints, devices still to place).
+    /// The panel layout rows (rails, trunking, footprints, devices still to place).
     Panel,
     /// The Power and Heat rows (supplies, potentials, enclosures' heat), from the kept load tree.
     Power,

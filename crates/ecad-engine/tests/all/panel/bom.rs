@@ -46,7 +46,6 @@ fn trunking(length: f64) -> PanelItem {
             width: Mm(60.0),
             depth: Mm(80.0),
             style: TrunkingStyle::Slotted,
-            fill_limit: None,
             // A maker and no part number: bought, added up by what it is.
             part: PartLine::one(Some("Generic".parse().unwrap()), None),
         },

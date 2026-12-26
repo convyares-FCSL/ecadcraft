@@ -261,23 +261,6 @@ pub(crate) fn button(ui: &mut egui::Ui, label: &str, primary: bool, disabled: Op
     ui.add(b)
 }
 
-/// A one-line status pill (`ecad_widgets::panel::status_pill`): a tick or a dot, then the words, then
-/// `after` in the label grey. Its words are its accessible name; `id` is its stable id (author id).
-pub(crate) fn status_pill(ui: &mut egui::Ui, ok: bool, words: &str, after: &str, id: &str) -> Response {
-    // Wrapped: in a narrow panel the words after the pill go to the next line rather than
-    // widening the panel's content past its edge (which would push every row after it out too).
-    ui.horizontal_wrapped(|ui| {
-        let tone = if ok { ecad_widgets::prim::Tone::Ok } else { ecad_widgets::prim::Tone::Error };
-        let r = ecad_widgets::panel::status_pill(ui, tone, words, words);
-        ecad_widgets::prim::author_id(&r, id);
-        if !after.is_empty() {
-            ui.label(rich(ui, after, ui_type::SMALL, text_3()));
-        }
-        r
-    })
-    .inner
-}
-
 /// A severity mark: an error's ring with a bar, a warning's triangle, or a note's ring with an i.
 pub(crate) fn severity_mark(p: &egui::Painter, centre: egui::Pos2, severity: ecad_electrical::checks::Severity) {
     use ecad_electrical::checks::Severity;

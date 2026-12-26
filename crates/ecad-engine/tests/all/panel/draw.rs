@@ -79,7 +79,6 @@ fn project() -> Document {
             width: Mm(60.0),
             depth: Mm(80.0),
             style: TrunkingStyle::Slotted,
-            fill_limit: None,
             part: Default::default(),
         };
         p.panel_items.insert(DUCT, item(Face::Plate, duct));

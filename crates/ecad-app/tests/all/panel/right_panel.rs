@@ -3,7 +3,7 @@
 
 use crate::common::ById;
 use crate::pages::project_panel::{doc, head, new_app};
-use ecad_app::inspector::panel_page::{self, RAIL, TRUNKING};
+use ecad_app::inspector::panel_page::{RAIL, TRUNKING};
 use ecad_app::inspector::section_name;
 use ecad_app::shell::app::App;
 use eframe::egui::{self, Key, vec2};
@@ -119,7 +119,6 @@ fn a_selected_rail_and_trunking_run_show_their_sections() {
     let run_id = run(&mut h, "trunking", json!({"location": "+CP1", "from": [20, 700], "length": 500}))["item"].as_str().unwrap().to_string();
     select_item(&mut h, &run_id);
     assert!(h.query_by_id(&section_name(TRUNKING)).is_some(), "the Trunking section");
-    assert!(h.query_by_id(panel_page::FILL).is_some(), "its fill");
     h.get_by_id("ecad.panel.trunking.type.closed").click();
     h.run_steps(4);
     let d = doc(&mut h);

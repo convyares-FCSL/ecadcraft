@@ -155,7 +155,6 @@ const CHECKS: &[&str] = &[
     "required-blank 4 locations and functions have no Description",
     "required-blank 6 parts have no Qty",
     "required-blank 6 parts have no Unit",
-    "trunking-fill-no-data Trunking 1 on +CP1: no outer diameter for 0.5, 2.5, none mm²",
     "unconnected -B01:1",
     "unconnected -B01:3",
     "unconnected -B01:4",

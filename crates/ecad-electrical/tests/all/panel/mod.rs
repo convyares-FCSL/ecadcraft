@@ -1,5 +1,4 @@
-//! The panel layout's rules: footprint sizes, rail use, the trunking fill estimate and its suggested size,
-//! the queries other features read, the faces on the sheet, the Checks rows, the panel exchange
+//! The panel layout's rules: footprint sizes, rail use, the queries other features read, the faces on the sheet, the Checks rows, the panel exchange
 //! file, and the panel drawing file with its part views.
 
 mod commands;

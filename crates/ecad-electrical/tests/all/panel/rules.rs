@@ -2,15 +2,14 @@
 //! `ecad_electrical::panel`.
 
 use ecad_electrical::checks::{Kind, Severity};
-use ecad_electrical::panel::{self, fill, layout};
-use ecad_model::geometry::units::{Mm, Mm2};
+use ecad_electrical::panel::{self, layout};
+use ecad_model::geometry::units::Mm;
 use ecad_model::objects::panel::{
     Axis, Datasheet, Face, FacePt, Mounting, PanelItemKind, PanelPlacement, QuarterTurn, RailProfile, Scale, Size2, Size3, TrunkingStyle,
 };
-use ecad_model::objects::wire::WireSize;
 use ecad_model::{
-    ConnectionPoint, ConnectionPointId, Device, DeviceId, Document, Enclosure, EnclosureId, Form, ListCode, Location, LocationId, Page, PageId,
-    PageKind, PanelItem, PanelItemId, Representation, RepresentationId, Role, Subject, Wire, WireId,
+    Device, DeviceId, Document, Enclosure, EnclosureId, Form, ListCode, Location, LocationId, Page, PageId, PageKind, PanelItem, PanelItemId,
+    Representation, RepresentationId, Role, Subject,
 };
 
 const LOC: LocationId = LocationId(0x10);
@@ -52,7 +51,6 @@ fn project() -> Document {
                 width: Mm(60.0),
                 depth: Mm(60.0),
                 style: TrunkingStyle::Slotted,
-                fill_limit: None,
                 part: Default::default(),
             }),
         );
@@ -92,29 +90,6 @@ fn place(doc: &mut Document, d: DeviceId, rep: RepresentationId, at: FacePt, rai
                 locked: false,
             },
         );
-    });
-}
-
-/// A wire of `size` mm² between a point of `a` and a point of `b` (or of `a` alone).
-fn wire(doc: &mut Document, w: u128, a: DeviceId, b: DeviceId, size: f64) {
-    doc.edit_parts(|p| {
-        let point = |owner: DeviceId| ConnectionPoint {
-            owner: owner.into(),
-            label: None,
-            key: None,
-            accepts: Default::default(),
-            polarity: None,
-            protective_earth: false,
-            not_used: false,
-            heading: None,
-            role: None,
-        };
-        let (ta, tb) = (ConnectionPointId(w * 2), ConnectionPointId(w * 2 + 1));
-        p.connection_points.insert(ta, point(a));
-        p.connection_points.insert(tb, point(b));
-        let mut wire = Wire::new(ecad_model::NetId(w), ecad_model::ConductorId(w), ta, tb);
-        wire.size = Some(WireSize::Mm2(Mm2(size)));
-        p.wires.insert(WireId(w), wire);
     });
 }
 
@@ -219,42 +194,6 @@ fn a_footprint_of_a_device_at_another_location_is_named() {
         "{:?}",
         kinds(&doc)
     );
-}
-
-#[test]
-fn fill_counts_the_wires_of_devices_beside_a_run_and_says_when_it_has_no_data() {
-    let mut doc = project();
-    device(&mut doc, DeviceId(1), Some(45.0));
-    device(&mut doc, DeviceId(2), Some(45.0));
-    device(&mut doc, DeviceId(3), Some(45.0));
-    // Beside the duct (its right side is at x 330): 50 mm away. Far: device 3.
-    place(&mut doc, DeviceId(1), RepresentationId(0x51), FacePt::new(402.5, 300.0), None);
-    place(&mut doc, DeviceId(2), RepresentationId(0x52), FacePt::new(402.5, 200.0), None);
-    place(&mut doc, DeviceId(3), RepresentationId(0x53), FacePt::new(100.0, 700.0), None);
-    for w in 1..=40 {
-        wire(&mut doc, w, DeviceId(1), DeviceId(2), 1.5);
-    }
-    wire(&mut doc, 41, DeviceId(3), DeviceId(3), 2.5);
-    let f = fill::fills(&doc, ENC);
-    assert_eq!(f.len(), 1);
-    assert_eq!(f[0].wires.len(), 40, "a wire between two devices beside the run counts once; device 3's is not beside it");
-    assert_eq!((f[0].percent, f[0].missing.iter().cloned().collect::<Vec<_>>()), (None, vec!["1.5".to_string()]));
-    assert!(kinds(&doc).iter().any(|(k, w)| *k == Kind::TrunkingFillNoData && w == "Trunking 1 on +CP1: no outer diameter for 1.5 mm\u{b2}"));
-
-    // With an outer diameter of 4 mm: 40 × 12.566 mm² over 60 × 60 = 14 %.
-    doc.edit_parts(|p| {
-        p.display.insert("panel.wire.outer_diameter".into(), "1.5=4".into());
-    });
-    let f = fill::fills(&doc, ENC);
-    assert_eq!(f[0].percent, Some(14));
-    assert!(!f[0].is_over() && f[0].suggested.is_none());
-    // At 10 mm the duct is over its 50 % (87 %): none of depth 60 is under it, so the smallest deeper size is suggested.
-    doc.edit_parts(|p| {
-        p.display.insert("panel.wire.outer_diameter".into(), "1.5=10".into());
-    });
-    let f = fill::fills(&doc, ENC);
-    assert_eq!((f[0].percent, f[0].suggested), (Some(87), Some((80.0, 80.0))));
-    assert!(kinds(&doc).iter().any(|(k, w)| *k == Kind::TrunkingFill && w.starts_with("Trunking 1 on +CP1: 87 % of 50 %")), "{:?}", kinds(&doc));
 }
 
 #[test]
