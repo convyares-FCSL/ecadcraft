@@ -9,7 +9,7 @@ use crate::naming::tag::{self};
 use crate::objects::styles::{Standard, StyleCatalogues, StyleLayer, StyleRecord, StyleRef};
 use crate::{ConnectionPoint, Core, CoreId, CorePosition, Device, Document, Form, Item, Properties, Representation, Subject};
 
-use super::fields::{Fields, Merge3};
+use super::fields::{Fields, Merge3, Shown};
 use super::state::*;
 
 /// Merge property maps: per key.
@@ -440,37 +440,26 @@ pub(super) fn object<T: PartialEq + Clone>(
     }
 }
 
-/// A device's text fields as a bag keyed by their `setprop` keys, so they merge as its properties
-/// do (one conflict per key, `<id>/prop.<key>`, with an edited value offered).
+/// A device's text fields as a bag keyed by their `setprop` keys, for the list of what changed.
 pub(super) fn text_bag(d: &Device) -> Properties {
     crate::TextField::ALL.into_iter().filter_map(|f| d.text(f).map(|v| (f.key().to_string(), v.to_string()))).collect()
-}
-
-/// `d` with the text fields of the merged bag `texts`; a value the field can't hold keeps the
-/// target's and is a problem.
-pub(super) fn with_texts(ctx: &mut Ctx<'_, '_>, what: &str, mut d: Device, t: &Device, texts: &Properties) -> Device {
-    for f in crate::TextField::ALL {
-        if let Err(e) = d.set_text(f, texts.get(f.key()).map(String::as_str)) {
-            ctx.problems.push(format!("{what} · {}: {e}", key_words(f.key())));
-            let _ = d.set_text(f, t.text(f));
-        }
-    }
-    d
 }
 
 /// Merge every object of the scope into `m` (a copy of the target).
 pub(super) fn merge_objects(ctx: &mut Ctx<'_, '_>, m: &mut Document, objects: &[Obj]) {
     let (a, t, s) = (ctx.inp.ancestor, ctx.inp.target, ctx.inp.source);
     let docs = [t, s, a];
-    let all = |_: &str| true;
     for &obj in objects {
         let what = name_of(&docs, obj);
         match obj {
             Obj::Device(id) => {
                 let v = object(ctx, obj, &what, a.devices.get(&id), t.devices.get(&id), s.devices.get(&id), |ctx, a, t, s| {
-                    let texts = merge_props(ctx, obj, &what, &text_bag(a), &text_bag(t), &text_bag(s), &all);
-                    let d = Merge3::merge3(&mut Fields::new(ctx, obj, &what, ""), a, t, s);
-                    with_texts(ctx, &what, d, t, &texts)
+                    let d = Device::merge3(&mut Fields::new(ctx, obj, &what, ""), a, t, s);
+                    // Each side's contacts fit one list; together they may not.
+                    if let Err(why) = d.part_contacts() {
+                        ctx.problems.push(format!("{what}: {why}. Take accessories off on one branch first."));
+                    }
+                    d
                 });
                 set(&mut m.devices, id, v);
             }
@@ -998,13 +987,22 @@ pub(super) fn same_place(a: &Core, b: &Core) -> bool {
 
 /// Cable cores: adds and removes from both sides combine. A core is the same core
 /// on both sides when it has the same id, or is at the same place ([`same_place`]). Each of its fields
-/// is the side that changed it (the target's when both did). Of two cores the sides put on one line, the first stays.
-pub(super) fn merge_members(a: &[Core], t: &[Core], s: &[Core]) -> Vec<Core> {
+/// is the side that changed it. Where both did, what a person sets (its label, colours, purpose, size and group) is a
+/// question; where it runs follows the lines drawn, which merge on their own, so it is the target's. Of two cores the sides put on one line, the first stays.
+pub(super) fn merge_members(f: &mut Fields<'_, '_, '_>, a: &[Core], t: &[Core], s: &[Core]) -> Vec<Core> {
     fn has<'a>(l: &'a [Core], c: &Core) -> Option<&'a Core> {
         l.iter().find(|m| m.id == c.id).or_else(|| l.iter().find(|m| same_place(m, c)))
     }
     fn field<T: PartialEq + Clone>(am: Option<&Core>, m: &Core, sm: Option<&Core>, f: fn(&Core) -> &T) -> T {
         pick(am.map(f), Some(f(m)), sm.map(f)).flatten().unwrap_or_else(|| f(m).clone())
+    }
+    /// What a person sets. A comparison lists the cores itself.
+    fn set<T: PartialEq + Clone + Default + Shown>(
+        f: &mut Fields<'_, '_, '_>, key: &str, am: Option<&Core>, m: &Core, sm: Option<&Core>, of: fn(&Core) -> &T,
+    ) -> T {
+        let Some(sm) = sm.filter(|_| !f.ctx().comparing) else { return field(am, m, sm, of) };
+        let name = m.label.as_ref().map(|l| format!("core {l} · {key}")).unwrap_or_else(|| format!("core · {key}"));
+        f.value(&format!("core.{}.{key}", m.id.hex()), &name, &am.map(of).cloned().unwrap_or_default(), of(m), of(sm), Shown::shown)
     }
     let mut out: Vec<Core> = Vec::new();
     for m in t {
@@ -1014,13 +1012,13 @@ pub(super) fn merge_members(a: &[Core], t: &[Core], s: &[Core]) -> Vec<Core> {
         }
         out.push(Core {
             id: m.id,
-            label: field(am, m, sm, |x| &x.label),
-            colours: field(am, m, sm, |x| &x.colours),
-            purpose: field(am, m, sm, |x| &x.purpose),
+            label: set(f, "label", am, m, sm, |x| &x.label),
+            colours: set(f, "colours", am, m, sm, |x| &x.colours),
+            purpose: set(f, "purpose", am, m, sm, |x| &x.purpose),
             position: field(am, m, sm, |x| &x.position),
             through: field(am, m, sm, |x| &x.through),
-            size: field(am, m, sm, |x| &x.size),
-            group: field(am, m, sm, |x| &x.group),
+            size: set(f, "size", am, m, sm, |x| &x.size),
+            group: set(f, "group", am, m, sm, |x| &x.group),
         });
     }
     for m in s {

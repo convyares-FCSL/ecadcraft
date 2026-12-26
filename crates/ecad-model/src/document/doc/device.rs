@@ -26,15 +26,15 @@ pub struct Device {
     /// (typed, kept by renumbering) or provisional, or none. One field: the state holds the tag.
     pub tag: crate::naming::tag::TagSlot,
     /// What it is for, in words (`setprop` key `description`).
-    #[merge(skip)]
+    #[merge(with = crate::merge::fields::description)]
     pub description: Option<crate::objects::devices::Description>,
     /// Its main part (`None`: no part chosen yet). Boxed: a device travels whole in every op that changes it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[merge(skip)]
+    #[merge(with = crate::merge::part::main_part)]
     pub main: Option<Box<crate::objects::parts::PartLine>>,
     /// Its accessories, in order.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    #[merge(skip)]
+    #[merge(with = crate::merge::part::accessories)]
     pub accessories: Vec<crate::objects::parts::Accessory>,
     /// Its location (an entry of the project's list) and how it came to be: manual
     /// (typed, or a box drawn around it: kept when a box around it changes), proposed (from its
@@ -69,7 +69,7 @@ pub struct Device {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub images: Vec<crate::naming::id::ImageId>,
     /// Its rating note: text that did not read as its group's typed rating.
-    #[merge(skip)]
+    #[merge(label = "rating")]
     pub rating_note: Option<crate::objects::devices::RatingNote>,
     #[merge(with = crate::merge::fields::props)]
     pub properties: Properties,

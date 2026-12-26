@@ -230,14 +230,14 @@ pub struct Cable {
     /// What is bought (`None`: no part chosen yet; its cable type's then). Its quantity is the length ordered, in
     /// metres, which may be more than [`Cable::length`] (a drum).
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[merge(skip)]
+    #[merge(with = crate::merge::part::cable_part)]
     pub part: Option<Box<crate::objects::parts::PartLine>>,
     /// How it is supplied (premade, or cut from a reel); `None` takes its cable type's.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub supplied: Option<crate::objects::styles::cable::Supplied>,
     /// Its run length in metres: what the cable-type list sums and a volt drop uses.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[merge(skip)]
+    #[merge(show = crate::merge::shown::metres)]
     pub length: Option<crate::objects::loose_part::Qty>,
     /// Its values of a cable's user fields; left out while it has none.
     #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]

@@ -538,7 +538,7 @@ What a small team does with a finished drawing.
 | REP-26 ✓ | A function or location that only an item uses is counted in its list, cannot be deleted, and moves with Merge | Built | Use |
 | REP-28 W | A book of any size prints in one go, as one PDF; the project can set how many sheets a file holds | Built | Found building REP-8 |
 | REP-29 W | The Rev box shows its star with the first change after an issue, also when that change is a move | Built | Found building REP-1 |
-| FIL-43 | A merge of branches keeps a device's part and accessories, and a cable's part and length, when both branches changed that device or cable | Lost: one branch sets a description, the other a supplier, and after the merge the device has no part. The merge gives these fields no value of its own (`#[merge(skip)]` in `device.rs` and `cable.rs`) | Found building REP-1 |
+| FIL-43 W | A merge of branches keeps a device's part and accessories, and a cable's part and length, when both branches changed that device or cable | Built: field by field, accessories one by one, and a question where both branches changed one value differently | Found building REP-1 |
 
 ## Release 0.2.14: the window, settings and first impression
 

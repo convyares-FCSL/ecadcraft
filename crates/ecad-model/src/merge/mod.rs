@@ -8,6 +8,7 @@
 //! - Per object and per property: changed on one side only → that side; changed
 //!   alike on both → kept; changed differently → a **value conflict**; removed on one side and
 //!   changed on the other → a **removed conflict**. Added on one side → added.
+//! - What is bought merges field by field and accessory by accessory (`part`).
 //! - Rules the result must keep are conflicts too, each with a choice that satisfies it, so the
 //!   result always passes the ledger's check: an object kept that refers to one
 //!   removed (**needed**: bring it back, or leave it unconnected / remove what uses it), two
@@ -40,8 +41,11 @@
 pub mod apply;
 pub mod compare;
 mod conflicts;
+#[cfg(test)]
+mod every_field;
 pub(crate) mod fields;
 mod one_place;
+pub(crate) mod part;
 mod rules;
 pub(crate) mod shown;
 pub mod state;

@@ -34,6 +34,7 @@
 //!   the main part by where it is stored, never by its type, and the type changes no quantity, tick or purchase.
 //!   Blank shows as **Accessory** and nothing asks for it.
 
+use ecad_merge_derive::Merge3;
 use serde::{Deserialize, Serialize};
 
 use crate::naming::web::WebAddress;
@@ -337,6 +338,26 @@ crate::word_enum! {
     }
 }
 
+impl PartField {
+    /// Its name as a list heads it (an English key; docs/reference/fields.md).
+    pub fn name(self) -> &'static str {
+        match self {
+            PartField::Manufacturer => "Manufacturer",
+            PartField::ManufacturerPartNo => "Manufacturer Part No",
+            PartField::Supplier => "Supplier",
+            PartField::SupplierPartNo => "Supplier Part No",
+            PartField::Description => "Description",
+            PartField::Datasheet => DATASHEET,
+            PartField::Link => LINK,
+            PartField::Qty => "Qty",
+            PartField::Unit => "Unit",
+            PartField::PackSize => "Pack size",
+            PartField::OnBom => INCLUDE,
+            PartField::StockLength => STOCK_LENGTH,
+        }
+    }
+}
+
 /// The longest kit name.
 pub const MAX_KIT: usize = 64;
 /// A kit's name: the lines bought together under one heading.
@@ -473,18 +494,23 @@ impl std::fmt::Display for PartType {
 /// - `applies_to`, when given, names the sub-items it is bought for (a strip's positions, a fuse bank's fuses): its
 ///   quantity is per sub-item, and a sub-item the device lacks is a Checks row.
 /// - `half`: on a connector, the half it belongs to (its tag and location then follow that half).
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Merge3)]
 #[serde(deny_unknown_fields)]
 pub struct Accessory {
+    #[merge(nested)]
     pub line: PartLine,
     /// What it is; blank: an accessory, nothing more said. A listed type names its entry on the project's list.
     #[serde(default, rename = "type", skip_serializing_if = "Option::is_none")]
+    #[merge(label = "Part type")]
     pub part_type: Option<PartType>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[merge(label = "Kit")]
     pub kit: Option<KitName>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[merge(label = "For")]
     pub applies_to: Vec<SubName>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[merge(label = "Half")]
     pub half: Option<Half>,
 }
 

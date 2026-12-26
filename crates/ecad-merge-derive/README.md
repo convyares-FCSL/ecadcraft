@@ -13,8 +13,8 @@ its value reads in the conflict through `ecad_model`'s `Shown` trait. How mergin
 ## Contents
 - `Merge3`: the derive, and its `#[merge(..)]` field attributes: `key`, `label`, `show` (a field that reads
   differently from its type), `with` (a field merged by hand: a property map, a list), `nested` (a struct merged
-  field by field, optionally under a key prefix: `datasheet.`), `target` (the target's value) and `skip` (the
-  default, set by the caller after).
+  field by field, optionally under a key prefix: `datasheet.`) and `target` (the target's value). No
+  attribute leaves a field out: a merge that gives a field no value loses it.
 
 ## Must not depend on
 Macro rule: no workspace crate and nothing beyond `proc-macro2`, `quote` and `syn`; only

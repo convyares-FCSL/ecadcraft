@@ -22,7 +22,7 @@ use ecad_model::merge::state::{Obj, holds, name_of, objects_of};
 use ecad_model::objects::aid::Aid;
 use ecad_model::objects::panel::{PanelItem, PanelItemKind};
 use ecad_model::objects::panel_labels::Labelled;
-use ecad_model::objects::parts::{Accessory, PartField, PartLine};
+use ecad_model::objects::parts::{PartField, PartLine};
 use ecad_model::{
     CableId, Core, CorePosition, DeviceId, Document, Form, Item, ItemId, ItemKind, Op, PageId, Primitive, Pt, Representation, RepresentationId,
     RouteId, Subject, Wire, WireId, Word,
@@ -515,8 +515,6 @@ impl<'a> Compare<'a> {
             let (Some(a), Some(b)) = (self.from.cables().get(&id), self.to.cables().get(&id)) else { continue };
             let thing = cable_name(self.to, id);
             let marks = self.subject_marks(Subject::Cable(id));
-            self.differ(&thing, "length", a.length.map(|l| format!("{l} m")), b.length.map(|l| format!("{l} m")), &marks);
-            self.part(&thing, a.part.as_deref(), b.part.as_deref(), &marks);
             let was: BTreeMap<_, &Core> = a.cores.iter().map(|c| (c.id, c)).collect();
             let now: BTreeMap<_, &Core> = b.cores.iter().map(|c| (c.id, c)).collect();
             for k in was.keys().chain(now.keys()).copied().collect::<BTreeSet<_>>() {
@@ -667,7 +665,7 @@ impl<'a> Compare<'a> {
     fn part(&mut self, thing: &Sentence, a: Option<&PartLine>, b: Option<&PartLine>, marks: &[Mark]) {
         for f in <PartField as Word>::ALL {
             let of = |p: Option<&PartLine>| p.and_then(|p| p.text(f.word()));
-            self.differ(thing, part_field(*f), of(a), of(b), marks);
+            self.differ(thing, f.name(), of(a), of(b), marks);
         }
     }
 
@@ -739,28 +737,6 @@ impl<'a> Compare<'a> {
             let mut r = row(Kind::Changed, self.object_name(c.object), &c.field, was.unwrap_or_default(), now.unwrap_or_default(), marks);
             r.page = page;
             self.push(r);
-        }
-        for d in both.iter().filter_map(|o| if let Obj::Device(d) = o { Some(*d) } else { None }) {
-            let (Some(a), Some(b)) = (self.from.devices().get(&d), self.to.devices().get(&d)) else { continue };
-            if a.main == b.main && a.accessories == b.accessories && a.rating_note == b.rating_note {
-                continue;
-            }
-            let (thing, marks) = (named(tag_words(self.to, d)), self.subject_marks(Subject::Device(d)));
-            self.part(&thing, a.main.as_deref(), b.main.as_deref(), &marks);
-            self.differ(&thing, "rating", a.rating_note.as_ref().map(ToString::to_string), b.rating_note.as_ref().map(ToString::to_string), &marks);
-            let mut was = counted(&a.accessories);
-            let mut now = counted(&b.accessories);
-            for (name, n) in was.clone() {
-                let same = n.min(now.get(&name).copied().unwrap_or(0));
-                for side in [&mut was, &mut now] {
-                    side.entry(name.clone()).and_modify(|x| *x -= same);
-                }
-            }
-            let left = |side: BTreeMap<String, usize>| side.into_iter().flat_map(|(name, n)| std::iter::repeat_n(name, n)).collect::<Vec<_>>();
-            let (was, now) = (left(was), left(now));
-            for i in 0..was.len().max(now.len()) {
-                self.differ(&thing, "accessory", was.get(i).cloned(), now.get(i).cloned(), &marks);
-            }
         }
     }
 
@@ -851,38 +827,6 @@ fn core_text(d: &Document, lines: &LineWires<'_>, c: &Core) -> String {
     };
     let text = [c.label.as_ref().map(ToString::to_string), c.colours.as_ref().map(ToString::to_string), c.size.as_ref().map(ToString::to_string)];
     text.into_iter().flatten().chain((!on.is_empty()).then_some(on)).collect::<Vec<_>>().join(", ")
-}
-
-/// The accessories by what is ordered, with how many lines say so.
-fn counted(list: &[Accessory]) -> BTreeMap<String, usize> {
-    let mut out = BTreeMap::new();
-    for a in list {
-        let p = &a.line;
-        let name =
-            [p.text("manufacturer"), p.text("manufacturer_part_no"), p.text("description")].into_iter().flatten().collect::<Vec<_>>().join(" ");
-        let qty = p.text("qty").map(|q| format!("{q} \u{d7} ")).unwrap_or_default();
-        *out.entry(format!("{qty}{name}")).or_default() += 1;
-    }
-    out
-}
-
-/// A part's field as a list heads it (docs/reference/fields.md).
-fn part_field(f: PartField) -> &'static str {
-    use ecad_model::objects::parts;
-    match f {
-        PartField::Manufacturer => "Manufacturer",
-        PartField::ManufacturerPartNo => "Manufacturer Part No",
-        PartField::Supplier => "Supplier",
-        PartField::SupplierPartNo => "Supplier Part No",
-        PartField::Description => "Description",
-        PartField::Datasheet => parts::DATASHEET,
-        PartField::Link => parts::LINK,
-        PartField::Qty => "Qty",
-        PartField::Unit => "Unit",
-        PartField::PackSize => "Pack size",
-        PartField::OnBom => parts::INCLUDE,
-        PartField::StockLength => parts::STOCK_LENGTH,
-    }
 }
 
 /// `goes to` as a field's heading: `Goes to`.
