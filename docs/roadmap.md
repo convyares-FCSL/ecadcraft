@@ -243,6 +243,7 @@ The lists you work in all day do the whole job: nothing in them is greyed or sho
 | DEV-81 W | The agent test of a supply and a rated voltage always finds its Checks row | Mended: the test wired the motor's first point, which is its earth in one run of four, and an earth has no supply. The list was right; a test puts it in between any two edits and finds every row | Found building AGT-2 |
 | DEV-83 | The inspector's test of every change knows the output sets: `every_op_kind_renders_raw_and_readable` | It fails: `CreateOutputSet`, `ModifyOutputSet` and `DeleteOutputSet`, new with REP-6, have no case in it | Found building DRW-22 |
 | DEV-84 | The inspector's test of a dropped file waits while its Verify is `running` | `a_dropped_file_replaces_the_open_one_and_its_verify_is_the_new_files` fails: it waits for the word `current_drawn`, which a rename put there | Found building REP-10 |
+| DEV-85 | The test of Quick start's merge step waits for the save, not for the clock: `quick_start_5j_merge_cancel_merge_and_update_by_clicks` | Fails now and then on a busy machine: the autosave has saved before the test clicks Save | Found in wave 5 |
 
 **Terminals**
 
@@ -514,6 +515,7 @@ A panel laid out, checked for power and heat, and cut from its drawing.
 | PAN-13 | Heat and temperature typed in one place, the enclosure's Properties: ambient, maximum inside, and other loads. The inside temperature worked out from them and the devices is used by the wire ratings, and said. Power groups, on at once, the warning level and heaters set in the app ([brief](briefs/power-design.md)) | Mostly commands | Owner |
 | PAN-16 | Fans, heaters, air conditioners and heat exchangers as devices that count in the heat, the diversity group kept on the device, and strip heat position by position | Not built | Design |
 | PAN-21 W | Power words that mean one thing: Capacity, Current drawn, Load (%), Heat loss, Inrush and Boost | Built: each word is in the glossary with its unit, and the screens, checks, Help, commands, lists, CSV and Excel heads use it. The button **Peak** on the Power ribbon is left to the ribbon's own work | Review |
+| PAN-35 W | A device on a panel with pictures from 3D moves at once, also on a panel of 500 devices | 0.5 s for one move at 150 devices, 3.4 s at 500, and as long to undo; without pictures 0.02 s and 0.2 s. It grows as the square | Timed joining the 3D link |
 | PAN-24 | Trunking type instead of style, and an IP rating and description on an enclosure | "Style" is slotted, closed or tray; neither field exists | Review |
 | CHK-21 W | A wire fed from a power supply with no breaker between is judged by the supply's own output current, and one with no rating is named | Built | A panel drawn on the PC |
 | CHK-22 W | Two lines joined on a strip, each from a fuse bank of its own, are a short circuit when only the banks' minus is common | Built | Found building CHK-14 |
