@@ -18,7 +18,7 @@ on the drawing, never a block on your work. Every check is worked out from the p
 - **Help on this check**, the **?** at the end of a row or a right-click on it, opens Help at what that check means. In Help the
   checks are listed by their groups, and the search finds one by its words or its name (`voltdrop-over`).
 - **Properties** shows only the checks about what is selected, each once, at the end of its level: the
-  page's under Page, the device's under Device, and the selected symbol's connection points' under Symbol.
+  page's under Page (on a panel layout page also those of the enclosure, its rails and its trunking), the device's under Device, and the selected symbol's connection points' under Symbol.
 
 Selecting a check marks it on the page; going to one shows its page with the place ringed. On a
 report page of several sheets the right sheet is shown.

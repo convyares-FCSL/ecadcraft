@@ -639,12 +639,16 @@ fn detail(t: &App, key: Option<Selected>) -> Option<Detail> {
         let (id, code) = t.panels_picked()?;
         let enc = t.shell.panels.picked_enclosure.as_ref()?;
         let page = t.shell.panels.picked().and_then(|r| r.page.as_ref().map(|p| p.0));
-        return Some(crate::panels::enclosure_detail(id, &code, enc, None, page));
+        let mut d = crate::panels::enclosure_detail(id, &code, enc, None, page);
+        d.checks = crate::panels::checks_of(t, id, page, &t.shell.panels.picked_items);
+        return Some(d);
     }
     if let Some((id, v)) = t.panel_page_enclosure() {
         let in_3d = t.shell.panels.three_d.on_form.as_ref();
         let on = crate::panels::OnPage { page: v.page, scale: v.scale, device_detail: v.device_detail, in_3d };
-        return Some(crate::panels::enclosure_detail(id, &v.code, &v.enclosure, Some(on), None));
+        let mut d = crate::panels::enclosure_detail(id, &v.code, &v.enclosure, Some(on), None);
+        d.checks = crate::panels::checks_of(t, id, Some(v.page), &Default::default());
+        return Some(d);
     }
     match key? {
         Selected::Device(c) => crate::devices::detail::device(t, c),

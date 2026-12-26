@@ -3,29 +3,12 @@
 
 use crate::shell::app::App;
 use crate::workspace::detail::*;
-use ecad_electrical::checks::Severity;
 use ecad_text_macros::tr;
 use ecad_widgets::prim::Tone;
 
-/// What Checks says of the node or slot `c`, as its Properties lists it. While Checks is being read it says so:
-/// nothing found yet is not a pass.
+/// What Checks says of the node or slot `c`, as its Properties lists it.
 fn checks_on(t: &App, c: ecad_model::DeviceId) -> Vec<(String, Tone)> {
-    if t.panel.checks.building {
-        return vec![(tr!("plc.detail.checks_being_read").to_string(), Tone::Neutral)];
-    }
-    let mut found: Vec<&ecad_electrical::checks::Check> =
-        t.panel.checks.rows().iter().map(|r| &r.check).filter(|k| k.object == ecad_electrical::checks::Object::Device(c)).collect();
-    found.sort_by_key(|k| match k.severity() {
-        Severity::Error => 0,
-        Severity::Warning => 1,
-        Severity::Note => 2,
-    });
-    let tone = |s| match s {
-        Severity::Error => Tone::Error,
-        Severity::Warning => Tone::Warning,
-        Severity::Note => Tone::Neutral,
-    };
-    found.into_iter().map(|k| (crate::checks::line(k), tone(k.severity()))).collect()
+    crate::checks::said_of(t, |k| k.object == ecad_electrical::checks::Object::Device(c))
 }
 
 /// A node: a group like a terminal strip (its name, description, location and function are edited as the

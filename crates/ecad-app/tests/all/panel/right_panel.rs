@@ -231,6 +231,25 @@ fn checks_lists_the_panel_rows_of_placed_devices() {
     assert!(!kinds.contains(&Kind::LocationUnused), "placed on +CP1's page, they are in +CP1: {kinds:?}");
 }
 
+/// What Checks found on a rail is said in the enclosure's Properties too, on its layout page and at its row in Panels: neither
+/// passes it with `No checks on`.
+#[test]
+fn a_full_rail_is_said_in_the_enclosures_properties() {
+    let reads =
+        |h: &H, words: &str| h.query_all_by(|n| n.label().is_some_and(|l| l.contains(words)) || n.value().is_some_and(|l| l.contains(words))).count();
+    let (mut h, page) = panel_page();
+    h.run_steps(6);
+    assert_eq!(reads(&h, "of 30 mm used"), 0, "there is no rail yet");
+    let rail = run(&mut h, "rail", json!({"location": "+CP1", "from": [20, 600], "length": 30}))["item"].as_str().unwrap().to_string();
+    let device = doc(&mut h).devices().keys().next().unwrap().hex();
+    run(&mut h, "placefootprint", json!({"device": device, "page": page, "at": [30, 600], "rail": rail}));
+    h.state_mut().cad.session.set_selection(vec![]);
+    h.run_steps(8);
+    assert!(h.state().panel.checks.rows().iter().any(|r| r.check.kind == ecad_electrical::checks::Kind::RailFull), "Checks has it");
+    assert_eq!(reads(&h, "No checks on +CP1"), 0, "Properties does not pass a panel that has a check");
+    assert_ne!(reads(&h, "of 30 mm used"), 0, "it says which rail, and by how much");
+}
+
 /// The enclosure's size box has room for its whole value (`600x800x250`), nothing cut off.
 #[test]
 fn the_enclosure_size_boxes_show_their_whole_values() {
