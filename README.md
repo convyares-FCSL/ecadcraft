@@ -137,7 +137,7 @@ Each folder has a README that says what it is, what it is not and what is in it.
 
 ECADCraft is open source under the MIT License or the Apache License 2.0, at your option. That is why there are two licence files, `LICENSE-MIT` and `LICENSE-APACHE`; you can use either.
 
-ECADCraft is Copyright (c) 2026 Carl von Ayres and the ECADCraft contributors. It began on [CADCraft](https://github.com/storytold/cadcraft), and its drawing canvas holds code adapted from it, so CADCraft's copyright notice ("ArtCraft Team and the CADCraft contributors") stays in both files and in `NOTICE`, as its licence requires.
+ECADCraft is Copyright (c) 2026 Carl von Ayres and the ECADCraft contributors. It began on [CADCraft](https://github.com/storytold/cadcraft), and its drawing canvas holds code adapted from it, so CADCraft's copyright notice ("ArtCraft Team and the CADCraft contributors") stays with us, as its licence requires: in [`licenses/cadcraft/`](licenses/cadcraft/LICENSE-MIT), in `NOTICE` and at the top of each adapted file.
 
 Contributions are accepted under the same dual licence. Third-party notices are in `NOTICE` and `ATTRIBUTION.md`.
 

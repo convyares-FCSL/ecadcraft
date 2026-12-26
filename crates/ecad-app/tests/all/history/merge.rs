@@ -20,6 +20,7 @@ use egui_kittest::kittest::Queryable;
 use serde_json::{Value, json};
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 type H = Harness<'static, ecad_app::shell::app::App>;
 
@@ -145,7 +146,40 @@ fn opened(tag: &str) -> (tempfile::TempDir, H, ecad_model::DeviceId) {
 }
 
 fn setdesc(h: &mut H, k1: ecad_model::DeviceId, v: &str) {
-    ok(h, &format!(r#"setprop {{"device":"{}","key":"description","value":"{v}"}}"#, k1.hex()));
+    ok(h, &setdesc_line(k1, v));
+}
+
+fn setdesc_line(k1: ecad_model::DeviceId, v: &str) -> String {
+    format!(r#"setprop {{"device":"{}","key":"description","value":"{v}"}}"#, k1.hex())
+}
+
+/// How far off the next write of the file is put: far more than any test takes.
+const HELD_BACK: Duration = Duration::from_secs(3600);
+
+/// The file has everything, and nothing waits for it.
+fn all_in_the_file(h: &mut H) {
+    h.state_mut().write_rest().unwrap();
+    let t = h.state_mut();
+    let p = t.project().unwrap().clone();
+    p.autosave(&mut t.cad.session, Instant::now());
+    assert!(!unsaved(h));
+}
+
+/// Run a command whose change stays out of the file: it is noticed as if made [`HELD_BACK`] from now, before a frame is
+/// drawn, so the write falls due after that. Start from [`all_in_the_file`]: an older change would bring the write on.
+fn ok_held_back(h: &mut H, line: &str) {
+    let e = h.state_mut().submit_command(line);
+    assert!(e.is_none(), "{line}: {e:?}");
+    let t = h.state_mut();
+    let p = t.project().unwrap().clone();
+    p.autosave(&mut t.cad.session, Instant::now() + HELD_BACK);
+    h.run_steps(2);
+}
+
+fn unsaved(h: &mut H) -> bool {
+    let t = h.state_mut();
+    let p = t.project().unwrap().clone();
+    p.read(&mut t.cad.session, |p, _| p.unsaved()).unwrap()
 }
 
 #[test]
@@ -157,8 +191,9 @@ fn quick_start_5j_merge_cancel_merge_and_update_by_clicks() {
     ok(&mut h, r#"branch {"name":"Option B"}"#);
     h.run_steps(3);
     assert!(exists(&h, "ecad.project.branch.merge") && exists(&h, "ecad.project.branch.update"), "both buttons visible on a branch");
-    setdesc(&mut h, k1, "Pump 1");
-    ok(&mut h, r#"wire {"points":[[0,150],[30,150]]}"#);
+    all_in_the_file(&mut h);
+    ok_held_back(&mut h, &setdesc_line(k1, "Pump 1"));
+    ok_held_back(&mut h, r#"wire {"points":[[0,150],[30,150]]}"#);
     let n = log_len(&mut h);
     click(&mut h, "ecad.project.branch.merge");
     let d = h.state().dialogs.merge.clone().expect("the merge dialog is open");
@@ -181,8 +216,9 @@ fn quick_start_5j_merge_cancel_merge_and_update_by_clicks() {
     click(&mut h, "ecad.merge.cancel");
     assert!(h.state().dialogs.merge.is_none());
     assert_eq!((branch(&mut h), log_len(&mut h)), ("Option B".to_string(), n), "Cancel: nothing written, still on the branch");
-    // Merge.
+    // Merge, with the branch's changes not in the file yet: it saves them first.
     click(&mut h, "ecad.project.branch.merge");
+    assert!(unsaved(&mut h), "the write is held back");
     click(&mut h, "ecad.merge.ok");
     assert!(h.state().dialogs.merge.is_none(), "{:?}", h.state().dialogs.merge.as_ref().and_then(|d| d.error.clone()));
     assert_eq!(branch(&mut h), "main");
@@ -213,6 +249,22 @@ fn quick_start_5j_merge_cancel_merge_and_update_by_clicks() {
     assert!(echoed(&h, "Updated \"Option D\" from main"), "{:?}", h.state().cad.session.log.last());
     let desc = doc(&mut h).devices().get(&k1).and_then(|c| c.get("description").map(str::to_string));
     assert_eq!(desc.as_deref(), Some("Main pump"));
+}
+
+/// When the file has the branch's changes already, Merge has nothing to save and does not say that it saved.
+#[test]
+fn a_merge_of_a_branch_already_in_the_file_says_only_the_switch() {
+    let (_tmp, mut h, k1) = opened("in-file");
+    ok(&mut h, r#"branch {"name":"Option B"}"#);
+    setdesc(&mut h, k1, "Pump 1");
+    all_in_the_file(&mut h);
+    h.run_steps(3);
+    click(&mut h, "ecad.project.branch.merge");
+    click(&mut h, "ecad.merge.ok");
+    assert_eq!(branch(&mut h), "main");
+    let said = h.state().cad.session.log.clone();
+    assert!(echoed(&h, "Now on main. Merged \"Option B\" into main (1 change)."), "{said:?}");
+    assert!(!echoed(&h, "was saved"), "{said:?}");
 }
 
 #[test]

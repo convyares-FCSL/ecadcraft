@@ -168,7 +168,7 @@
     "commands.tools.edit_wire_number": "Edit Wire Number",
     "wires.numbers.picked_wires": "Picked wires",
     "wires.numbers.this_page": "This page",
-    "wires.numbers.whole_project": "Whole project",
+    "cmd.fixwirenumbers": "Fix Wire Numbers",
     "wires.numbers.n_automatic": {
       "one": "{n} automatic number.",
       "other": "{n} automatic numbers."
@@ -378,7 +378,7 @@
     "commands.tools.edit_wire_number": "Modifier le numéro de fil",
     "wires.numbers.picked_wires": "Fils choisis",
     "wires.numbers.this_page": "Cette page",
-    "wires.numbers.whole_project": "Tout le projet",
+    "cmd.fixwirenumbers": "Figer les numéros de fil",
     "wires.numbers.n_automatic": {
       "one": "{n} numéro automatique.",
       "other": "{n} numéros automatiques."
@@ -588,7 +588,7 @@
     "commands.tools.edit_wire_number": "Drahtnummer bearbeiten",
     "wires.numbers.picked_wires": "Gewählte Drähte",
     "wires.numbers.this_page": "Diese Seite",
-    "wires.numbers.whole_project": "Ganzes Projekt",
+    "cmd.fixwirenumbers": "Drahtnummern fixieren",
     "wires.numbers.n_automatic": {
       "one": "{n} automatische Nummer.",
       "other": "{n} automatische Nummern."

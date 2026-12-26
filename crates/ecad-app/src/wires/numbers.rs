@@ -57,7 +57,7 @@ impl TakeOff {
                     .map(|(w, _)| match w {
                         Whose::Picked(_) => tr!("wires.numbers.picked_wires").to_string(),
                         Whose::Page(_) => tr!("wires.numbers.this_page").to_string(),
-                        Whose::Project => tr!("wires.numbers.whole_project").to_string(),
+                        Whose::Project => tr!("reports.labels.whole_project").to_string(),
                     })
                     .collect();
                 let names: Vec<&str> = names.iter().map(String::as_str).collect();
