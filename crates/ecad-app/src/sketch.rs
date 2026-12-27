@@ -576,7 +576,7 @@ impl Board {
     }
 
     /// The point a click at `raw` means, and whether it is a shape's.
-    fn snap(&self, raw: Pt, grid: Grid, level: bool) -> (Pt, bool) {
+    pub(crate) fn snap(&self, raw: Pt, grid: Grid, level: bool) -> (Pt, bool) {
         let (mut at, on_shape) = self.sketch.snap(raw, level);
         if let Some(far) = grid.sheet.filter(|_| !on_shape && grid.shapes) {
             for (v, raw, far) in [(&mut at.x, raw.x, far.x), (&mut at.y, raw.y, far.y)] {

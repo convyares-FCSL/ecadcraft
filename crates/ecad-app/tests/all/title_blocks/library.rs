@@ -290,3 +290,48 @@ fn a_notice_is_placed_from_the_list() {
     assert_eq!((at.w, at.h), row.size());
     assert!(!text.is_empty());
 }
+
+/// With Select, a drag moves what it starts on, a grip stretches it, and a drag over nothing selects by a window; each
+/// change is one step.
+#[test]
+fn a_drag_moves_stretches_and_selects_in_a_title_block() {
+    use ecad_model::objects::title_block::{Rect, TitleBlockLayout};
+    use eframe::egui::{Event, Modifiers, PointerButton};
+
+    let mut h = fixture(None);
+    h.state_mut().open_title_blocks(None);
+    h.run_steps(4);
+    click(&mut h, &format!("{}.a3", inspector::DUPLICATE));
+    h.run_steps(3);
+    let line = BlockItem::Line { a: (60.0, 10.0), b: (90.0, 10.0), weight: Default::default() };
+    let text = |x, y, w, h| BlockItem::Text { at: Rect::new(x, y, w, h), text: "Aa".into(), draw: Default::default() };
+    h.state_mut().library.tb.draft.as_mut().unwrap().now.layout =
+        TitleBlockLayout { items: vec![text(10.0, 10.0, 30.0, 8.0), line.clone()], ..TitleBlockLayout::blank(180.0, 40.0) };
+    h.run_steps(3);
+    let drag = |h: &mut H, from: (f64, f64), to: (f64, f64)| {
+        let v = h.state().library.tb.canvas.view.unwrap();
+        let (a, b) = (v.at(from.0, from.1), v.at(to.0, to.1));
+        let button = |pos, pressed| Event::PointerButton { pos, button: PointerButton::Primary, pressed, modifiers: Modifiers::NONE };
+        for e in [Event::PointerMoved(a), button(a, true), Event::PointerMoved(a + (b - a) * 0.5), Event::PointerMoved(b), button(b, false)] {
+            h.event(e);
+            h.run_steps(1);
+        }
+        h.run_steps(2);
+    };
+    let items = |h: &H| h.state().library.tb.draft.as_ref().unwrap().now.layout.items.clone();
+    drag(&mut h, (25.0, 14.0), (45.0, 24.0));
+    assert_eq!(items(&h)[0], text(30.0, 20.0, 30.0, 8.0), "picked anywhere inside");
+    drag(&mut h, (60.0, 20.0), (70.0, 15.0));
+    assert_eq!(items(&h)[0], text(30.0, 15.0, 40.0, 13.0), "by its corner");
+    assert_eq!(items(&h)[1], line);
+    drag(&mut h, (5.0, 5.0), (120.0, 35.0));
+    assert_eq!(h.state().library.tb.draft.as_ref().unwrap().selected, [0, 1].into());
+    let d = h.state_mut().library.tb.draft.as_mut().unwrap();
+    assert!(d.undo() && d.undo());
+    assert_eq!(d.now.layout.items[0], text(10.0, 10.0, 30.0, 8.0));
+    // The Field tool's box asks for its field where it was drawn.
+    h.state_mut().library.tb.tool = title_blocks::Tool::Field;
+    h.run_steps(2);
+    drag(&mut h, (100.0, 20.0), (140.0, 30.0));
+    assert_eq!(h.state().library.tb.canvas.field_menu.map(|(r, _)| r), Some(Rect::new(100.0, 20.0, 40.0, 10.0)));
+}

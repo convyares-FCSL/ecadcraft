@@ -656,7 +656,9 @@ pub(crate) fn show(ui: &mut egui::Ui, main: Rect, ed: &mut Editor, sheet: &ecad_
         ed.notice = Some(drag_a_box(ed.tool));
     }
     if resp.drag_started() {
-        ed.canvas.box_from = Some(at);
+        // From where it was pressed, not from where it was seen to be a drag.
+        let press = ui.input(|i| i.pointer.press_origin()).map(|p| ed.canvas.board.snap(v.place().to_mm(p), grid, false).0);
+        ed.canvas.box_from = press.or(Some(at));
     }
     let Some(from) = ed.canvas.box_from else { return acts };
     let r = BRect::new(from.x.min(at.x), from.y.min(at.y), (at.x - from.x).abs().max(0.5), (at.y - from.y).abs().max(0.5));
