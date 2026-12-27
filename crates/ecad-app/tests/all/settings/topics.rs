@@ -4,7 +4,7 @@
 use crate::canvas::mouse::{doc, harness_with, head};
 use crate::checks::ui::demo_file;
 use crate::common::ById;
-use ecad_app::settings::{Group, Section, topic};
+use ecad_app::settings::{ADVANCED, Group, Section, topic};
 use eframe::egui::Key;
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
@@ -61,12 +61,19 @@ fn the_list_folds_to_its_groups_and_walks_by_keyboard() {
     key(&mut h, Key::ArrowDown);
     key(&mut h, Key::Enter);
     assert_eq!(h.state().settings.section, Section::Terminals, "Enter opens the page");
-    // Left goes back to the heading, Left again folds it.
+    // Left goes back to the heading, Left again folds it, and once more goes to Advanced, which folds them all.
     key(&mut h, Key::ArrowLeft);
     assert_eq!(focused(&h).as_deref(), Some(Group::Content.name()));
     key(&mut h, Key::ArrowLeft);
     assert!(h.query_by_id(Section::Wires.name()).is_none(), "Content folded");
     assert_eq!(h.state().settings.section, Section::Terminals, "folding leaves the page open");
+    key(&mut h, Key::ArrowLeft);
+    assert_eq!(focused(&h).as_deref(), Some(ADVANCED));
+    key(&mut h, Key::ArrowLeft);
+    assert!(Group::ALL.iter().all(|g| h.query_by_id(g.name()).is_none()), "Advanced folded");
+    key(&mut h, Key::ArrowUp);
+    key(&mut h, Key::Enter);
+    assert_eq!(h.state().settings.section, Section::Everyday);
 }
 
 #[test]

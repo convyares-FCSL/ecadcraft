@@ -49,6 +49,9 @@ impl App {
     pub(crate) fn run_line(&mut self, text: &str) -> Option<String> {
         self.cad.session.echo(tr!("commands.run.command_text", text = text.to_string()));
         let r = self.cad.cmdline(text);
+        if let Some(e) = &r {
+            self.note_error(text.split_whitespace().next(), e);
+        }
         self.after_logic();
         r
     }
@@ -1086,6 +1089,7 @@ impl App {
     pub(crate) fn run_click(&mut self, cmd: &str, params: serde_json::Value) -> Result<serde_json::Value, AppError> {
         let r = self.cad.session.execute(cmd, &params).map_err(|e| e.to_string());
         if let Err(e) = &r {
+            self.note_error(Some(cmd), e);
             self.cad.session.echo(e.clone());
         }
         self.after_logic();

@@ -20,6 +20,8 @@ pub struct Host {
     pub settings: ecad_engine::cables::views::Settings,
     /// The person's login name; the top bar shows its initials.
     pub user: String,
+    /// The operating system by its name and the processor, for a report of a problem: `Linux, aarch64`. Empty when not known.
+    pub system: String,
     /// Open a folder in the system's file manager.
     pub open_folder: fn(&Path) -> std::io::Result<()>,
     /// Open a web address in the person's browser.
@@ -64,6 +66,7 @@ impl Default for Host {
             home: None,
             settings: ecad_engine::cables::views::Settings::none(),
             user: String::new(),
+            system: String::new(),
             open_folder: no_file_manager,
             open_web: no_browser,
             list_projects: no_listing,

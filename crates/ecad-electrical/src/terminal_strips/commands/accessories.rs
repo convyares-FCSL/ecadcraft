@@ -25,7 +25,7 @@ pub(crate) const MAX_AT: usize = 999;
 /// Most terminals one `jumperbar` call picks.
 pub(crate) const MAX_PICKS: usize = 999;
 /// The refusal when a strip has no free jumper bar number.
-const JUMPER_BARS_FULL: &str = "This strip has 999 jumper bars; delete one first.";
+pub(super) const JUMPER_BARS_FULL: &str = "This strip has 999 jumper bars; delete one first.";
 
 /// Words given as one text or as a list.
 #[derive(Debug, Clone, PartialEq)]
@@ -331,7 +331,7 @@ fn has_levels(doc: &Document, c: DeviceId, what: &str, typed: &Positions) -> Res
 }
 
 /// The next free jumper bar number on a strip.
-fn next_jumper_bar(strip: &TerminalStrip) -> Option<u32> {
+pub(super) fn next_jumper_bar(strip: &TerminalStrip) -> Option<u32> {
     let high = strip.jumper_bars.keys().copied().filter(|n| *n <= jumper_bars::MAX_JUMPER_BAR).max().unwrap_or(0);
     (high < jumper_bars::MAX_JUMPER_BAR).then_some(high + 1)
 }

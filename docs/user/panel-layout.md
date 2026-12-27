@@ -87,6 +87,39 @@ The words are `plate`, `door-outside`, `door-inside`, `left-outside`, `left-insi
 `top-inside`, `bottom-outside`, `bottom-inside` and `back-outside`. The door's are refused while the enclosure has none. In 3D the plate and the
 outside of the door are carried so far; what is on the other sides stays in ECAD ([Panel layout in 3D](panel-3d.md#other-sides)).
 
+## Drilling drawing
+
+A page of one side can be the drawing somebody drills from. Leave one tick in **Page ▸ Views**, then tick **Dimension the holes** under the
+list and choose the corner in **Measured from** (Bottom left, Bottom right, Top left or Top right). The page then shows that side with its holes
+alone: the devices, rails, trunking, labels and notes are left out, and the dimensions you drew stay. Clear the tick for the layout again.
+
+- **What is a hole:** each cut-out on the side, and the **Cut-out** of each device in the door or the wall. The holes drawn from the other
+  side are there too, mirrored, since a door or a wall is drilled through. A cut-out drawn where its device has the same one is one hole.
+- **Where:** the middle of each hole, across and up from the corner, on one line along each edge: 0 at the corner, then every hole's place,
+  then the whole width or height. Holes in one row or column share a figure. Figures are in mm, to a hundredth.
+- **What:** each hole has its size (`Ø22.5` or `92 × 92`) with the device's tag over it, or the cut-out's note.
+- **What is missing:** a device in the door or the wall with no cut-out, and none drawn under it, is named under the drawing
+  (`No hole given for -H09`), so a hole is not forgotten.
+- **True size:** choose **1:1** in **Page ▸ Scale** and the PDF measures as the side does, printed at 100 %. The side has to fit the sheet at that
+  scale: a 600 × 800 door needs a larger sheet than A3 (the page's own **Sheet**).
+
+`pageprops {"page":"<id>","views":["door-outside"],"holes_from":"bottom-left","scale":"1:2"}` does it in one step; `"holes_from":null` ends it.
+Holes that ECAD does not hold are not on it, such as the fixing screws of a rail or of a device screwed to the plate: draw each as a cut-out.
+
+## Dimensions
+
+A dimension selected has its section in the right panel, each row one undo step:
+
+- **From** and **To**: what each end holds on to (the side itself, a rail or a trunking run, a cut-out, a device), with the **Point** of it. The end
+  moves with that thing. An end whose thing is deleted says **Gone: pick another**.
+- **Direction**: Horizontal or Vertical, the way it measures.
+- **Offset**: how far its line stands from the first point, in mm; a minus sign puts it on the other side.
+- **Text**: grey while it is the measured length. Type over it (one line, up to 80 characters) and that is printed instead. The section then says it is
+  typed over and what it measures, since such a text does not follow the panel. **Use the measured length** brings the length back, as an empty
+  Text does.
+
+`dimension {"item":"<id>","offset":25}` changes one from a command, with `a`, `b`, `axis` or `text`.
+
 ## Labels
 
 The **Layout** tab's **Labels** group says how things on the page are labelled. Each label looks one of three ways:
@@ -141,7 +174,7 @@ keeps its rectangle.
   each with its label. They are generated from the device's size and its connection points: a point above the
   middle of its symbol goes on top, one below at the bottom. A terminal strip's front numbers its positions in strip order
   (1, 2, 3 …) along both edges, however the schematics draw them, while its screws keep apart at the page's scale. Nothing is stored.
-- **Notes.** A rail, trunking run, cut-out, dimension or busbar can have a note (one line, up to 80 characters):
+- **Notes.** A rail, trunking run, cut-out or busbar can have a note (one line, up to 80 characters):
   `panelnote {"item":"<id>","note":"Motor starters and incoming"}`, or an empty note to clear it. A cut-out's
   `note` sets the same note. Every view that shows any of the item prints its note beside it, level with the item and
   wrapped to fit, with a leader line to the item's nearer end: on a page of one face, in the margin nearer the item
@@ -221,15 +254,15 @@ wheel has:
 | On | Top | Top right | Right | Bottom right | Bottom | Bottom left | Left | Top left |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | A device | Edit tag (Show tag or Hide tag, Show BOM ref or Hide BOM ref) | Rotate | Go to drawing | Show row | Properties | Remove from panel | Move | Close up |
-| A rail, trunking or busbar | Edit length (not a busbar) | Rotate | – | Show row, in the Parts list | Properties | Delete | Move | – |
-| A cut-out or dimension | Edit size (a cut-out) | Rotate | – | – | Properties | Delete | Move | – |
+| A rail, trunking or busbar | Edit length (not a busbar) | Rotate | – | Show row, in the Parts list | Properties | Delete | Move | Copy (not a busbar) |
+| A cut-out or dimension | Edit size (a cut-out) | Rotate | – | – | Properties | Delete | Move | Copy (a cut-out) |
 
 **Edit length** and **Edit size** ask in a small box, in millimetres. **Close up** slides the devices on that device's rail together
 from the rail's start, with no gaps; it is also in the panel of the Layout ribbon's **Modify**. Not on the wheel yet: showing the
-wires in a trunking, and copying what is on a panel.
+wires in a trunking.
 
 Typing a command's name with no parameters (`rail`, `trunking`, `cutout`, `dimension`, `placefootprint`, `panelmove`,
-`panelrotate`, `removefootprint`, `deletepanelitem`) starts its click-based form. A click is read on the face under
+`panelcopy`, `panelarray`, `panelrotate`, `removefootprint`, `deletepanelitem`) starts its click-based form. A click is read on the face under
 it, in face millimetres, snapped to the standard's step (5 mm) while Snap is on. The X and Y beside the pointer are
 face millimetres too. A typed point (`120,300`) is face millimetres on the plate, or on the door after the keyword
 **Door** (**Plate** switches back), or on any side after its own word (`right-outside`); the prompt names it (`<right side (outside)>`).
@@ -245,6 +278,7 @@ On another page the forms refuse to start: `Panel items go on a panel layout pag
 - **Cut-out:** its centre; **Rectangle** or **Round** asks for its size (`120x120`, or a diameter `22.5`).
 - **Dimension:** click the first point (a face's corner, edge midpoint or centre, an item's end or point, a
   footprint's point; the one the click would take is ringed), the second, then where the dimension line goes.
+  Select it to change it in the right panel ([Dimensions](#dimensions)).
   **Horizontal** or **Vertical** sets what it measures.
 - **Place a footprint:** `Place -K01 (45 × 90 mm): click on a view.` The outline follows the cursor
   at real size; over a rail a rail device sits on its centre line and butts against the devices already on it
@@ -261,6 +295,12 @@ On another page the forms refuse to start: `Panel items go on a panel layout pag
   the same. Typed values count from the base point in millimetres of the panel, whatever the page's scale, and are not
   snapped. A device moved along its rail stays on it. A rail carries its devices. A move of nothing says `-K01 is already
   there.` and asks again.
+- **Copy** (Layout ▸ Modify): as Move, but the first one stays. A rail, trunking run or cut-out is copied with its sizes, its part and its
+  note, and is one more on the BOM; a rail's copy has no devices on it. A **device** on the panel is the real one, so its copy is a new
+  device: the prompt asks first, by name (`Make -K05, a copy of -K04? [Yes/No] <Yes>`). It has the same type and part and the next free tag, and is on
+  no schematic page yet, like a device added in the Devices list. A dimension or a busbar is not copied: draw another.
+- **Array on panel** (Layout ▸ Modify; the **Array** lower in that list is for drawn lines and text): pick a rail, trunking run or cut-out, then type how many columns and how many rows, the first one among them,
+  and how far it is from one to the next, across and up (minus goes left or down). All of it is one undo step.
 - **Rotate**, **Remove from panel** and **Delete:** pick what they act on.
 
 ## Typed forms
@@ -331,6 +371,9 @@ warning colour when the device has none. Click a row to start placing that devic
 - `panelrotate {"device":"-K01"}` turns a footprint 90° about its centre; `{"item":"<id>"}` turns a rail or
   trunking run a quarter anticlockwise about its start, a rail with its devices: a vertical rail then runs
   leftwards from its start, so its devices stay on it.
+- `panelcopy {"item":"<id>","by":[0,-150]}` copies a rail, trunking run or cut-out, `face` onto that face; `{"device":"-K04","by":[45,0]}` makes a
+  new device like it, there, and answers with its tag.
+- `panelarray {"item":"<id>","rows":2,"columns":4,"spacing":[60,-80]}` makes rows and columns of one, itself among them: 1 to 100 each way.
 - `removefootprint {"device":"-K01"}` takes a device off the panel; its location stays.
 - `closeup {"item":"<rail id>"}` butts the devices on a rail: the first against the rail's start, each next
   against the one before it.
@@ -383,4 +426,3 @@ To lay the panel out in a 3D program, export it: see [Panel layout in 3D](panel-
 - Project ▸ Devices has no Size or Mounting column: set them on the Device tab's Datasheet values or with
   `setprop`.
 - ECAD does not route wires, so it does not know which wires lie in a trunking run or how full it is.
-- A dimension has no right panel section.

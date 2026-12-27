@@ -3,6 +3,8 @@
 //! plate, their outsides at the door. The block is centred in the frame's drawing area (above the title block's keep-out) with the room its
 //! overall dimensions and captions take, so those stay in the drawing area too. A view the enclosure lacks (its door) takes no room.
 //!
+//! A page of one face may be its drilling drawing: then the room beside it is that of its running dimensions.
+//!
 //! A page shows whole faces, or one face cropped to a window round a rail and the devices on it ([`PanelView`]). One with notes keeps room
 //! for them: beside several views at the left, and at the right for what is on a view at the right of the door, else at whichever side of
 //! the one view its notes go ([`crate::panel::notes::targets`]).
@@ -32,6 +34,11 @@ pub const BELOW_FACES: f64 = CAPTION_OFFSET + 8.0;
 pub const LEFT_OF_FACES: f64 = OVERALL_OFFSET + 6.0;
 /// The side column left of the faces, paper millimetres: the notes, and beside the plate the cable-entry list.
 pub const NOTE_ROOM: f64 = 60.0;
+/// The room running dimensions take beside a drilling drawing's face, paper millimetres: their line, the way to the figures, the figures.
+pub const HOLE_ROOM: f64 = 24.0;
+/// The room round a drilling drawing's face where nothing is written, and that of the lines under it, paper millimetres.
+const HOLE_EDGE: f64 = 4.0;
+pub const HOLE_CAPTION: f64 = 18.0;
 /// How far a cropped view reaches past its rail and the devices on it, face millimetres.
 pub const CROP_MARGIN: f64 = 15.0;
 
@@ -238,7 +245,7 @@ fn id_of(doc: &Document, enc: &Enclosure) -> Option<ecad_model::EnclosureId> {
 /// several faces the left column is kept for any note of the enclosure, so ticking a view does not move the others.
 fn note_room(doc: &Document, enc: &Enclosure, view: PanelView) -> (f64, f64) {
     let id = id_of(doc, enc);
-    let noted = || doc.panel_items().values().filter(|it| Some(it.enclosure) == id && it.note.is_some());
+    let noted = || doc.panel_items().values().filter(|it| Some(it.enclosure) == id && it.note.is_some() && !it.is_dimension());
     let at_right = noted().any(|it| view.shows_face(it.face) && crate::panel::notes::is_at_right(it.face));
     let at_left = noted().any(|it| !crate::panel::notes::is_at_right(it.face)) || lists(doc, view);
     let room = |has: bool| if has { NOTE_ROOM } else { 0.0 };
@@ -278,6 +285,17 @@ fn laid_out(doc: &Document, a: Area, enc: &Enclosure, scale: Scale, view: PanelV
         let w = window.unwrap_or(whole);
         // A note goes in the margin nearer its item: the left column when one does or the view lists cables, the right
         // when one does, past the same gap.
+        if let Some((_, corner)) = view.drilling() {
+            let room = |has: bool| if has { HOLE_ROOM } else { HOLE_EDGE };
+            let (left, right) = (room(!corner.is_right()), room(corner.is_right()));
+            let (above, below) = (room(corner.is_top()), room(!corner.is_top()) + HOLE_CAPTION);
+            let extent = (left + size.width.0 / n + right, below + size.height.0 / n + above);
+            let at = ((a.0 + a.2 - extent.0) / 2.0 + left, (a.1 + a.3 - extent.1) / 2.0 + below);
+            for (corner, _) in corners.iter_mut().zip(View::ALL).filter(|(_, v)| v.face() == face) {
+                *corner = Some(at);
+            }
+            return Some(FaceLayout { scale, corners, fits: fits_in(a, extent), unit, view, window: None, shown: Some(whole), area: a });
+        }
         let sides = id_of(doc, enc).map(|e| crate::panel::notes::targets(doc, e, &view, Some(w))).unwrap_or_default();
         let has_left = lists(doc, view) || sides.iter().any(|t| t.side == Side::Left);
         let has_right = sides.iter().any(|t| t.side == Side::Right);
@@ -478,5 +496,5 @@ pub fn lists_cables(doc: &Document, page: PageId) -> bool {
 /// Whether `view` lists the cables entering its enclosure: it shows the plate, its cable-entry list is shown and the
 /// project has cables.
 fn lists(doc: &Document, view: PanelView) -> bool {
-    view.shows_face(Face::Plate) && view.cable_entry == CableEntry::Shown && !doc.cables().is_empty()
+    view.drilling().is_none() && view.shows_face(Face::Plate) && view.cable_entry == CableEntry::Shown && !doc.cables().is_empty()
 }

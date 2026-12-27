@@ -194,6 +194,8 @@ impl crate::shell::app::App {
                 *slot = match (slot.map(|a| a.id), &kind) {
                     (Some("panelitem.editlength"), PanelItemKind::CutOut { .. }) => actions::find("panelitem.editsize"),
                     (Some("panelitem.editlength"), PanelItemKind::Dimension { .. } | PanelItemKind::Busbar { .. }) => None,
+                    // These two are not copied: a busbar goes with its devices, a dimension with what it measures.
+                    (Some("panel.copy"), PanelItemKind::Dimension { .. } | PanelItemKind::Busbar { .. }) => None,
                     (Some("panelitem.row"), PanelItemKind::CutOut { .. } | PanelItemKind::Dimension { .. }) => None,
                     _ => *slot,
                 };
@@ -501,6 +503,7 @@ impl crate::shell::app::App {
     /// Note a refusal for the intent line (and the command history).
     pub fn refuse(&mut self, what: &str, why: String, target: Option<&Target>) {
         self.cad.session.echo(format!("{what}: {why}"));
+        self.note_error(None, &why);
         self.shell.tools.intent.refusal =
             Some(Refusal { what: what.to_string(), why, page: target.and_then(|t| t.page), at: target.map(|t| t.at), refused: true });
     }

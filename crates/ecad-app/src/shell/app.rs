@@ -405,6 +405,9 @@ pub struct Seen {
 pub struct Dialogs {
     /// A message waiting in a dialog.
     pub(crate) notice: Option<String>,
+    /// The last error shown, for a report of a problem, and the window that makes one, when open.
+    pub(crate) last_error: Option<crate::shell::report_problem::LastError>,
+    pub report: Option<crate::shell::report_problem::ReportProblem>,
     /// The page name box (New Page and Rename Page), when open.
     pub name_box: Option<NameBox>,
     /// The folder the page name box's new page goes in.
@@ -501,7 +504,7 @@ impl App {
         match project {
             Some(path) => {
                 if let Err(e) = t.open_project(path) {
-                    t.dialogs.notice = Some(tr!("shell.app.the_project_file_could_not_be", e = e.to_string()));
+                    t.show_error(tr!("shell.app.the_project_file_could_not_be", e = e.to_string()));
                 }
             }
             None => {
@@ -597,6 +600,8 @@ impl App {
             },
             dialogs: Box::new(Dialogs {
                 notice: None,
+                last_error: None,
+                report: None,
                 preview: None,
                 name_box: None,
                 reports: None,

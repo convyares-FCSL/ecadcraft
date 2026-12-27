@@ -59,6 +59,8 @@ fn settings_opens_from_the_menu_the_status_bar_and_a_badge_and_esc_returns() {
     // Project menu ▸ Settings.
     crate::pages::project_panel::project_menu(&mut h, ecad_app::shell::SETTINGS);
     assert!(h.state().shell.settings_open);
+    crate::common::get_by_key(&h, ecad_app::settings::ADVANCED).click();
+    h.run_steps(3);
     for g in ecad_app::settings::Group::ALL {
         assert!(h.query_by_id(g.name()).is_some(), "{}", g.name());
     }

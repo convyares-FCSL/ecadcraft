@@ -84,6 +84,8 @@ pub struct TopicView {
     /// Registry key → (the value it was typed over, the text). A value changed elsewhere (undo, Standards) drops the typing.
     edits: BTreeMap<&'static str, (String, String)>,
     error: Option<(&'static str, String)>,
+    /// The default to scroll to and put the keyboard on, by its key, once.
+    pub(crate) go: Option<&'static str>,
 }
 
 /// The topic `entry` is set on, if any.
@@ -144,8 +146,7 @@ pub(crate) fn show(t: &mut App, ui: &mut egui::Ui, sec: Section) {
         t.fill_project_props(Popout::Settings);
     }
     let full = ui.max_rect();
-    let foot_h =
-        if part.is_some() { FOOT_H + t.dialogs.project_props.as_ref().map_or(0.0, |d| if d.error.is_some() { FOOT_H } else { 0.0 }) } else { 0.0 };
+    let foot_h = if part.is_some() { foot_height(t) } else { 0.0 };
     let body = egui::Rect::from_min_max(full.min, egui::pos2(full.right(), full.bottom() - foot_h));
     crate::settings::in_rect(ui, body, "ecad.topic.body", |ui| {
         egui::ScrollArea::vertical().id_salt(("ecad.topic.scroll", sec.name())).auto_shrink([false, false]).show(ui, |ui| {
@@ -164,12 +165,21 @@ pub(crate) fn show(t: &mut App, ui: &mut egui::Ui, sec: Section) {
             defaults(t, ui, sec);
         });
     });
-    if part.is_none() {
-        return;
+    if part.is_some() {
+        foot(t, ui, full, foot_h, MAX_W);
     }
+}
+
+/// The height of [`foot`]: more where it has a refusal to show.
+pub(crate) fn foot_height(t: &App) -> f32 {
+    FOOT_H + t.dialogs.project_props.as_ref().map_or(0.0, |d| if d.error.is_some() { FOOT_H } else { 0.0 })
+}
+
+/// OK and Cancel for the project settings copy, along the bottom of `full` and at most `max_w` wide.
+pub(crate) fn foot(t: &mut App, ui: &mut egui::Ui, full: egui::Rect, foot_h: f32, max_w: f32) {
     let foot = egui::Rect::from_min_max(egui::pos2(full.left(), full.bottom() - foot_h), full.max);
     let out = crate::settings::in_rect(ui, foot, "ecad.topic.foot", |ui| {
-        let w = ui.available_width().min(MAX_W);
+        let w = ui.available_width().min(max_w);
         t.dialogs.project_props.as_mut().and_then(|d| d.foot(ui, w))
     });
     if let Some(o) = out {
@@ -187,9 +197,15 @@ enum Do {
 /// The topic's defaults as a card: one row each, its value (typed; Enter or Apply sets the project's), the level it
 /// comes from, Reset when the project sets it, and the link to its chain in Standards.
 pub(crate) fn defaults(t: &mut App, ui: &mut egui::Ui, sec: Section) {
+    default_rows(t, ui, sec.name(), |e| topic_of(e) == Some(sec));
+}
+
+/// The defaults `of` picks as such a card; `id` keeps its grid apart.
+pub(crate) fn default_rows(t: &mut App, ui: &mut egui::Ui, id: &str, of: impl Fn(&Entry) -> bool) {
     crate::settings::standards::sync(t);
     let writable = t.project_open() && !t.header().read_only;
-    let rows: Vec<(&'static Entry, String, Source)> = entries(sec)
+    let rows: Vec<(&'static Entry, String, Source)> = crate::settings::standards_list::entries()
+        .filter(|e| of(e))
         .filter_map(|e| {
             let src = &t.settings.standards.defaults;
             let k = src.key_of(e.key)?;
@@ -208,10 +224,15 @@ pub(crate) fn defaults(t: &mut App, ui: &mut egui::Ui, sec: Section) {
             ui.label(egui::RichText::new(tr!("settings.topic.defaults_note")).small().color(ecad_widgets::color(ecad_widgets::SHELL.text_3)));
         },
         |ui| {
-            egui::Grid::new(("ecad.topic.defaults", sec.name())).num_columns(4).spacing([space::M, space::S]).show(ui, |ui| {
+            egui::Grid::new(("ecad.topic.defaults", id)).num_columns(4).spacing([space::M, space::S]).show(ui, |ui| {
                 for (e, current, from) in &rows {
                     let label = crate::text::label(e.label);
-                    let (r, _) = ui.allocate_exact_size(egui::vec2(NAME_W, ecad_widgets::tokens::size::CONTROL), egui::Sense::hover());
+                    let (r, at) = ui.allocate_exact_size(egui::vec2(NAME_W, ecad_widgets::tokens::size::CONTROL), egui::Sense::hover());
+                    let go = view.go == Some(e.key);
+                    if go {
+                        at.scroll_to_me(Some(egui::Align::Center));
+                        view.go = None;
+                    }
                     let g = ui.painter().layout(
                         label.to_string(),
                         crate::shell::bar::font(ui, ecad_widgets::tokens::ui_type::BODY),
@@ -236,6 +257,9 @@ pub(crate) fn defaults(t: &mut App, ui: &mut egui::Ui, sec: Section) {
                             let r = ui
                                 .add_enabled_ui(on, |ui| Select::new(&mut k, &shown, label).author_id(&id).swatch(colour).width(VALUE_W).show(ui))
                                 .inner;
+                            if go {
+                                r.request_focus();
+                            }
                             if r.changed()
                                 && let Some(w) = words.get(k)
                             {
@@ -246,6 +270,9 @@ pub(crate) fn defaults(t: &mut App, ui: &mut egui::Ui, sec: Section) {
                             let yes = ecad_model::naming::words::flag(current).unwrap_or(false);
                             let r = crate::settings::pages::switch(ui, yes, on, label);
                             ecad_widgets::prim::author_id(&r, &id);
+                            if go {
+                                r.request_focus();
+                            }
                             if r.clicked() && on {
                                 todo = Some(Do::Apply(e, ecad_model::naming::words::flag_word(!yes).to_string()));
                             }
@@ -271,6 +298,9 @@ pub(crate) fn defaults(t: &mut App, ui: &mut egui::Ui, sec: Section) {
                             }
                             let edit = &mut slot.1;
                             let resp = ui.add_enabled_ui(on, |ui| TextEntry::new(edit, label).author_id(&id).width(VALUE_W).show(ui)).inner;
+                            if go {
+                                resp.request_focus();
+                            }
                             let t = edit.trim().to_string();
                             if t != *current {
                                 if resp.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) && on {

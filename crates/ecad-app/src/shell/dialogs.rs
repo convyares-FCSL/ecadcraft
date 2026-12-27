@@ -215,6 +215,8 @@ impl App {
             self.close_dialog(ctx, h.title.clone());
         } else if self.files.dialog.is_some() {
             self.file_dialog(ctx);
+        } else if self.dialogs.report.is_some() {
+            self.report_problem_window(ctx);
         } else if self.dialogs.name_box.is_some() {
             self.name_box_dialog(ctx);
         } else if let Some(msg) = self.dialogs.notice.clone() {

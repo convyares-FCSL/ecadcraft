@@ -1303,6 +1303,9 @@ pub struct PageReply {
     /// How a panel layout page draws the devices that have a picture from 3D: automatic, on or off.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub device_detail: Option<ecad_model::objects::panel::DeviceDetail>,
+    /// The corner a panel layout page's holes are dimensioned from; none for a page that does not dimension them.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub holes_from: Option<ecad_model::objects::panel::FaceCorner>,
     /// Its user fields that have a name or a value.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub user_fields: Vec<crate::user_fields::UserField>,
@@ -1358,6 +1361,10 @@ pub(crate) fn page_reply(doc: &Document, book: &Book, page: PageId, reports: Opt
         },
         device_detail: match pg.map(|x| x.kind) {
             Some(ecad_model::PageKind::PanelLayout { view, .. }) => Some(view.device_detail),
+            _ => None,
+        },
+        holes_from: match pg.map(|x| x.kind) {
+            Some(ecad_model::PageKind::PanelLayout { view, .. }) => view.holes_from,
             _ => None,
         },
         user_fields: pg.map(|x| crate::user_fields::rows(doc, ecad_model::objects::fields::Object::Page, &x.user)).unwrap_or_default(),

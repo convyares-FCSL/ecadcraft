@@ -80,7 +80,7 @@ pub(super) fn tag(doc: &Document, d: DeviceId) -> String {
 }
 
 /// The enclosure drawn on `page`.
-fn enclosure_of_page(doc: &Document, page: PageId) -> Result<(EnclosureId, &Enclosure), CmdError> {
+pub(super) fn enclosure_of_page(doc: &Document, page: PageId) -> Result<(EnclosureId, &Enclosure), CmdError> {
     let p = doc.pages().get(&page).ok_or(CmdError::NotFound(Noun::Page))?;
     let PageKind::PanelLayout { enclosure, .. } = p.kind else { return Err(CmdError::refused(NOT_A_PANEL_PAGE)) };
     doc.enclosures().get(&enclosure).map(|e| (enclosure, e)).ok_or(CmdError::NotFound(Noun::Object))

@@ -508,6 +508,15 @@ const PAGES_AND_STYLES: &[(&str, Params)] = &[
         place_coil(c, f);
         json!({"device": f.coil, "by": [10, 0]})
     }),
+    ("panelcopy", |c, f| {
+        place_coil(c, f);
+        json!({"device": f.coil, "by": [60, 0]})
+    }),
+    ("panelarray", |c, _| {
+        enclosure(c);
+        let hole = c.exec("cutout", json!({"location": "+CP1", "at": [100, 100], "size": "22.5"}));
+        json!({"item": hole["item"], "rows": 2, "columns": 3, "spacing": [60, 80]})
+    }),
     ("panelrotate", |c, f| {
         place_coil(c, f);
         json!({"device": f.coil})

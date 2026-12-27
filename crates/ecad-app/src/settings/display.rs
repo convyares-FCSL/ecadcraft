@@ -95,19 +95,19 @@ impl App {
         self.developer.reply = vec![tr!("shell.cards.pin_reply", name = card.word().to_string(), state = state.to_string())];
     }
 
-    /// `ui.settingsopens [project|last]`: where Settings opens with a project open, saved for this computer; without a
+    /// `ui.settingsopens [everyday|last]`: where Settings opens, saved for this computer; without a
     /// word, the reply says which is chosen.
     pub fn settings_opens_command(&mut self, line: &str) {
         if let Some(w) = line.split_whitespace().nth(1) {
             match crate::shell::state::SettingsOpens::parse(w) {
-                Some(o) => self.shell.state.settings_opens = o,
+                Some(o) => self.shell.state.settings_open_at = o,
                 None => {
                     self.developer.reply = vec![tr!("settings.appearance.opens_refused", other = format!("{w:?}"))];
                     return;
                 }
             }
         }
-        self.developer.reply = vec![tr!("settings.appearance.opens_reply", chosen = self.shell.state.settings_opens.name())];
+        self.developer.reply = vec![tr!("settings.appearance.opens_reply", chosen = self.shell.state.settings_open_at.name())];
     }
 
     /// `ui.longlists [pages|scroll]`: how a list longer than its room is shown, in every list, saved for this computer;
@@ -149,6 +149,29 @@ impl App {
     }
 }
 
+/// The interface language.
+pub(crate) fn language(t: &mut App, ui: &mut egui::Ui) {
+    let names: Vec<&str> = Language::ALL.iter().map(|l| l.name()).collect();
+    let mut at = Language::ALL.iter().position(|l| *l == t.shell.state.language).unwrap_or(0);
+    let before = at;
+    let label = tr!("settings.appearance.interface_language");
+    row(ui, label, |ui| Select::new(&mut at, &names, label).show(ui));
+    ui.label(egui::RichText::new(tr!("settings.appearance.language_note")).small().color(ecad_widgets::color(ecad_widgets::SHELL.text_3)));
+    if at != before
+        && let Some(l) = Language::ALL.get(at)
+    {
+        t.language_command(&format!("{LANGUAGE_COMMAND} {}", l.code()));
+    }
+}
+
+/// The interface theme.
+pub(crate) fn theme(t: &mut App, ui: &mut egui::Ui) {
+    let names = [tr!("settings.display.dark"), tr!("settings.display.light")];
+    let mut at = usize::from(t.shell.state.theme == crate::shell::state::Theme::Light);
+    row(ui, tr!("settings.display.theme"), |ui| ecad_widgets::prim::Segmented::new(&mut at, &names).show(ui));
+    t.shell.state.theme = if at == 1 { crate::shell::state::Theme::Light } else { crate::shell::state::Theme::Dark };
+}
+
 /// Draw the section.
 pub(crate) fn show(t: &mut App, ui: &mut egui::Ui) {
     ui.set_max_width(ui.available_width().min(760.0));
@@ -159,43 +182,23 @@ pub(crate) fn show(t: &mut App, ui: &mut egui::Ui) {
         crate::canvas::Sheet::Dark => tr!("settings.display.dark"),
     };
     let grey = |s: &str| egui::RichText::new(s).color(ecad_widgets::color(ecad_widgets::SHELL.text_2));
-    let names: Vec<&str> = Language::ALL.iter().map(|l| l.name()).collect();
-    let mut at = Language::ALL.iter().position(|l| *l == t.shell.state.language).unwrap_or(0);
-    let before = at;
-    card(
-        ui,
-        tr!("settings.appearance.language"),
-        |_| {},
-        |ui| {
-            let label = tr!("settings.appearance.interface_language");
-            row(ui, label, |ui| Select::new(&mut at, &names, label).show(ui));
-            ui.label(egui::RichText::new(tr!("settings.appearance.language_note")).small().color(ecad_widgets::color(ecad_widgets::SHELL.text_3)));
-        },
-    );
-    if at != before
-        && let Some(l) = Language::ALL.get(at)
-    {
-        t.language_command(&format!("{LANGUAGE_COMMAND} {}", l.code()));
-    }
+    card(ui, tr!("settings.appearance.language"), |_| {}, |ui| language(t, ui));
     ui.add_space(space::L);
     card(
         ui,
         tr!("settings.display.appearance"),
         |_| {},
         |ui| {
-            let names = [tr!("settings.display.dark"), tr!("settings.display.light")];
-            let mut at = usize::from(t.shell.state.theme == crate::shell::state::Theme::Light);
-            row(ui, tr!("settings.display.theme"), |ui| ecad_widgets::prim::Segmented::new(&mut at, &names).show(ui));
-            t.shell.state.theme = if at == 1 { crate::shell::state::Theme::Light } else { crate::shell::state::Theme::Dark };
+            theme(t, ui);
             row(ui, tr!("settings.display.sheet_colour"), |ui| ui.label(grey(sheet)));
             ui.label(egui::RichText::new(crate::text::label(WHERE)).small().color(ecad_widgets::color(ecad_widgets::SHELL.text_3)));
         },
     );
     ui.add_space(space::L);
-    // Where Settings opens with a project open; from Home, with none, it opens here.
+    // Where Settings opens.
     let choices = crate::shell::state::SettingsOpens::ALL;
     let names: Vec<&str> = choices.iter().map(|o| o.name()).collect();
-    let mut at = choices.iter().position(|o| *o == t.shell.state.settings_opens).unwrap_or(0);
+    let mut at = choices.iter().position(|o| *o == t.shell.state.settings_open_at).unwrap_or(0);
     let before = at;
     card(
         ui,

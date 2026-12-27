@@ -3,7 +3,7 @@
 //! - Left: the ECAD mark, Home (it shows [`crate::shell::home`]), the File menu, Save, Undo and Redo.
 //! - Then the project and the page shown, `project › page`.
 //! - Right: who has control while an agent works ([`crate::agent::control_bar`]), the agent icon (it opens and closes the Agent panel), the light and dark switch, Settings,
-//!   Help (its menu: Help, Keyboard shortcuts, What's new, About ECAD, Report a bug greyed, the version), and the window's minimize, maximize and close when ECAD draws the window frame
+//!   Help (its menu: Help, Keyboard shortcuts, What's new, About ECAD, Report a problem, the version), and the window's minimize, maximize and close when ECAD draws the window frame
 //!   ([`crate::shell::Shell::window_buttons`]).
 //!
 //! The free area of the bar moves the window, and a double click on it maximizes or restores it.
@@ -32,7 +32,6 @@ pub(crate) const REVISION_PILL: &str = "Revision pill";
 /// The agent icon's id in egui (its name is the state's words, which change).
 pub const AGENT_ICON: &str = "ecad.bar.agent";
 pub const HELP: &str = "Help";
-pub const REPORT_BUG: &str = "Report a bug";
 pub const MINIMIZE: &str = "Minimize";
 pub const MAXIMIZE: &str = "Maximize";
 pub const RESTORE: &str = "Restore";
@@ -66,6 +65,8 @@ enum HelpPick {
     WhatsNew,
     /// Home ▸ About ECAD.
     About,
+    /// The Report a problem window.
+    Report,
 }
 
 /// Draw the title bar in `rect`.
@@ -159,7 +160,7 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, rect: Rect) {
     x += space::L;
 
     // Right, from the window's edge: the window buttons, Help (its menu: the guides, the keys, what's new,
-    // About, Report a bug, the version), Settings, the agent icon.
+    // About, Report a problem, the version), Settings, the agent icon.
     let mut right = rect.right();
     if t.shell.window_buttons {
         right = window_buttons(ui, rect);
@@ -180,8 +181,7 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, rect: Rect) {
         item(ui, tr!("shell.home.whats_new"), HelpPick::WhatsNew);
         ui.separator();
         item(ui, tr!("shell.home.about"), HelpPick::About);
-        ui.add_enabled(false, egui::Button::new(crate::text::label(REPORT_BUG)))
-            .on_disabled_hover_text(not_in_release(tr!("shell.title_bar.report_bug_why")));
+        item(ui, tr!("shell.report.menu"), HelpPick::Report);
         ui.separator();
         // The build this is, read only.
         ui.label(quiet_line(ui, &build_line()));
@@ -254,6 +254,7 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, rect: Rect) {
         Some(HelpPick::Shortcuts) => t.open_settings(crate::settings::Section::Shortcuts),
         Some(HelpPick::WhatsNew) => t.open_home_at(crate::shell::home::View::WhatsNew),
         Some(HelpPick::About) => t.open_home_at(crate::shell::home::View::About),
+        Some(HelpPick::Report) => t.open_report_problem(),
         None => {}
     }
     if import {

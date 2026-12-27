@@ -39,6 +39,22 @@ pub(crate) const LOGO: &str = "ecad.project.logo";
 /// Opens the pictured title block in Library ▸ Title blocks.
 pub(crate) const EDIT_BLOCK: &str = "settings.project.edit_title_block";
 
+/// The project's details, in display order.
+pub(crate) const DETAILS: [&str; 7] = ["title", "project_number", "drawing_number", "customer", "site", "company", "status"];
+
+/// The words of the detail `key`.
+pub(crate) fn detail_label(key: &str) -> &'static str {
+    match key {
+        "title" => tr!("settings.project.project_title"),
+        "project_number" => tr!("settings.project.project_number"),
+        "drawing_number" => tr!("title_blocks.list.drawing_number"),
+        "customer" => tr!("settings.project.customer"),
+        "site" => tr!("settings.project.site"),
+        "company" => tr!("settings.project.company"),
+        _ => tr!("cables.list.status"),
+    }
+}
+
 fn small(text: &str) -> egui::RichText {
     egui::RichText::new(text).small().color(ecad_widgets::color(ecad_widgets::SHELL.text_3))
 }
@@ -136,19 +152,9 @@ pub(crate) fn show(t: &mut App, ui: &mut egui::Ui) {
                     |ui| {
                         row(ui, tr!("history.panel.name"), |ui| ui.label(grey(&name)));
                         let mut typing = None;
-                        for (k, label) in [
-                            ("title", tr!("settings.project.project_title")),
-                            ("project_number", tr!("settings.project.project_number")),
-                            ("drawing_number", tr!("title_blocks.list.drawing_number")),
-                            ("customer", tr!("settings.project.customer")),
-                            ("site", tr!("settings.project.site")),
-                            ("company", tr!("settings.project.company")),
-                            ("status", tr!("cables.list.status")),
-                        ] {
-                            let v = d.fields.entry(k.to_string()).or_default();
-                            row(ui, label, |ui| {
-                                let id = format!("ecad.projectprops.{k}");
-                                let r = ui.add_enabled_ui(!ro, |ui| TextEntry::new(v, label).author_id(&id).show(ui)).inner;
+                        for k in DETAILS {
+                            row(ui, detail_label(k), |ui| {
+                                let r = d.detail(ui, k);
                                 if picture.go.as_deref() == Some(k) {
                                     r.request_focus();
                                     r.scroll_to_me(None);

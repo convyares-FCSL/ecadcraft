@@ -1,7 +1,7 @@
 //! A strip's tag on a printed page of the demo: beside every run of its terminals, left of the first one, with no wire,
 //! jumper line or other text through it, however crowded the place and however the terminals are turned.
 
-use crate::canvas::mouse::{doc, harness_with, ok};
+use crate::canvas::mouse::{Deltas, doc, harness_with, ok};
 use crate::checks::ui::demo_file;
 use ecad_app::shell::app::App;
 use ecad_engine::styles::draw::LOOK;
@@ -14,9 +14,14 @@ pub(super) type Box2 = (Pt, Pt);
 
 /// The demo open on a new page.
 pub(super) fn demo_page() -> (tempfile::TempDir, Harness<'static, App>, PageId) {
+    demo_page_with(None)
+}
+
+/// [`demo_page`], its window's pictures kept in `deltas`.
+pub(super) fn demo_page_with(deltas: Option<Deltas>) -> (tempfile::TempDir, Harness<'static, App>, PageId) {
     let tmp = tempfile::Builder::new().prefix("ecad-strip-tags-").tempdir().unwrap();
     let path = demo_file(tmp.path());
-    let mut h = harness_with(None);
+    let mut h = harness_with(deltas);
     h.state_mut().close_project();
     h.run_steps(2);
     h.state_mut().open_project(&path).unwrap();

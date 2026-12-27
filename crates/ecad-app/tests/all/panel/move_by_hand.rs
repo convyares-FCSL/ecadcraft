@@ -298,3 +298,28 @@ fn the_tip_of_a_device_names_it_and_shows_no_id() {
     let id = p.k[0].hex();
     assert!(lines.iter().all(|l| !l.contains(&id)), "{lines:?}");
 }
+
+/// Layout ▸ Modify ▸ Copy with a device selected takes it, asks for the new device by name, and puts it where it is typed.
+#[test]
+fn copy_in_the_modify_list_makes_another_device_beside_the_selected_one() {
+    let mut p = panel(false);
+    select_k01(&mut p);
+    let layout = ecad_app::commands::ribbon::all().filter(|g| g.caption == "Modify").flat_map(|g| g.buttons);
+    let runs: Vec<_> = layout.filter(|b| matches!(b.run, Run::Action("panel.copy" | "panel.array"))).map(|b| b.label).collect();
+    assert_eq!(runs, ["Copy", "Array on panel"]);
+    let (before, devices) = (head(&mut p.h), doc(&mut p.h).devices().len());
+    p.h.state_mut().start_tool(actions::find("panel.copy").unwrap());
+    p.h.run_steps(3);
+    let prompt = p.h.state().cad.session.current_prompt().map(|x| x.display()).unwrap_or_default();
+    assert!(prompt.starts_with("Make -K") && prompt.contains(", a copy of -K01?"), "{prompt}");
+    keys(&mut p, &["Enter"]);
+    click(&mut p, 0.0, 0.0);
+    keys(&mut p, &["60", "Tab", "0", "Enter"]);
+    let d = doc(&mut p.h);
+    assert_eq!((head(&mut p.h), d.devices().len()), (before + 1, devices + 1));
+    let first = footprint_of(&d, p.k[0]).unwrap();
+    let new = ecad_electrical::panel::footprints(&d, *d.enclosures().keys().next().unwrap())
+        .into_iter()
+        .find(|f| (f.place.at.x.0 - first.place.at.x.0 - 60.0).abs() < 1e-6 && f.place.at.y == first.place.at.y);
+    assert!(new.is_some_and(|f| f.device != p.k[0]), "60 mm to the right of the first");
+}

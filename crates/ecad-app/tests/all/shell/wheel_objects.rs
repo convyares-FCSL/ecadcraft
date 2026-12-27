@@ -390,7 +390,7 @@ fn a_device_and_the_items_of_a_panel() {
     let kind = |h: &mut H, t: &Target| doc(h).panel_items()[&t.panel_item.unwrap()].kind.clone();
     let rail = found.iter().find(|t| t.panel_item.is_some() && matches!(kind(&mut h, t), PanelItemKind::Rail { .. })).expect("a rail").clone();
     let names: Vec<&str> = slots(&mut h, &rail).iter().map(|x| x.0).collect();
-    assert_eq!(names, ["Edit length", "Rotate", "", "Show row", "Properties", "Delete", "Move", ""]);
+    assert_eq!(names, ["Edit length", "Rotate", "", "Show row", "Properties", "Delete", "Move", "Copy"]);
     let PanelItemKind::Rail { length, .. } = kind(&mut h, &rail) else { unreachable!() };
     act(&mut h, "panelitem.editlength", &rail);
     type_in_the_box(&mut h, &format!("{} mm", length.0 + 10.0));

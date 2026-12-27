@@ -413,6 +413,23 @@ impl TableSource for TerminalStripPlanSource {
         }
     }
 
+    /// A terminal's number is said beside a label of its own or its level's (`1.2 1.N`), and the jumper bars drawn beside it by
+    /// the terminals they join.
+    fn copied(&self, key: BlockKey, col: ColumnId) -> Option<String> {
+        let PlanRow::Block { row, term, bars, lanes, .. } = self.rows.get(&key)? else { return None };
+        match col {
+            POSITION => {
+                let number = term.level.as_ref().unwrap_or(&row.label);
+                Some(if *number == term.label { number.clone() } else { format!("{number} {}", term.label) })
+            }
+            JUMPER_BARS => {
+                let bars = bars.iter().map(|b| b.text.as_str());
+                Some(bars.chain(Some(lanes.text.as_str()).filter(|t| !t.is_empty())).collect::<Vec<_>>().join("; "))
+            }
+            _ => None,
+        }
+    }
+
     fn has_row_menu(&self) -> bool {
         self.writable
     }
@@ -701,7 +718,12 @@ impl TerminalStripPlanView {
                         out.push(ListAction::GoTo(pg, at));
                     }
                 }
-                TableEvent::Export(what) => crate::workspace::export(ui, what),
+                TableEvent::Export(what) => {
+                    if let ecad_widgets::table::export::Export::Cells(cells, _) = &what {
+                        out.push(ListAction::Copied(cells.clone()));
+                    }
+                    crate::workspace::export(ui, what);
+                }
                 TableEvent::Button { key, col, .. } => {
                     if let Some(PlanRow::Block { row, .. }) = self.source.row(key) {
                         out.extend(open_on(row, col).map(ListAction::JoinEnd));

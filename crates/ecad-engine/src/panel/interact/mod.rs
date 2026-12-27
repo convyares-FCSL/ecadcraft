@@ -1,6 +1,6 @@
 //! The panel layout's click-based forms, on the canvas's prompt machine: drawing a rail or a trunking run, a
 //! cut-out and a dimension; placing a device's footprint from the list of what is still to place; moving,
-//! turning, removing and deleting what is on the page. Each commits through its command's JSON form, one
+//! copying, turning, removing and deleting what is on the page. Each commits through its command's JSON form, one
 //! transaction per object; Esc at any step writes nothing.
 //!
 //! # Semantics
@@ -10,10 +10,12 @@
 //!   plate, or the first view of a page without it, and the prompt names it. A point off every view is refused at the prompt.
 //! - Every form refuses to start on a page that is not a panel layout page.
 
+mod array;
 mod footprints;
 mod items;
 
-pub(crate) use footprints::{deletepanelitem, panelmove, panelrotate, placefootprint, removefootprint};
+pub(crate) use array::panelarray;
+pub(crate) use footprints::{deletepanelitem, panelcopy, panelmove, panelrotate, placefootprint, removefootprint};
 pub(crate) use items::{cutout, dimension, rail, trunking};
 
 use ecad_canvas::Session;
