@@ -50,7 +50,7 @@ fn location_and_list_commands_through_execute() {
     assert_eq!(v["functions"]["entries"][0]["devices"], 1, "{v}");
 }
 
-/// `place` with `location` / `function` modes, `locationbox` and `functionbox` returning
+/// `place` with `location` / `function` modes, `locationbox` returning
 /// `conflicts` with their aspect, and `conflicts {answer: "move"}`; `place` never prompts.
 #[test]
 fn proposals_through_execute() {
@@ -77,12 +77,12 @@ fn proposals_through_execute() {
         "moved in the same transaction"
     );
     // A function box around them: unset devices take =F1; the result carries each aspect.
-    let v = c.exec("functionbox", json!({"function": "=F1", "corners": [[10, 90], [260, 230]]}));
+    let v = c.exec("locationbox", json!({"function": "=F1", "corners": [[10, 90], [260, 230]]}));
     assert_eq!(last_by_agent(&mut c).0, "Function box =F1");
     assert_eq!(v["function"]["set"].as_array().map(Vec::len), Some(2), "{v}");
     // A device with =F2 inside a new =F3 box is a conflict with its aspect; Move sets it.
     c.exec("setfunction", json!({"device": n, "value": "=F2"}));
-    let v = c.exec("functionbox", json!({"function": "=F3", "corners": [[60, 170], [90, 190]]}));
+    let v = c.exec("locationbox", json!({"function": "=F3", "corners": [[60, 170], [90, 190]]}));
     assert_eq!(v["conflicts"][0]["aspect"], "function", "{v}");
     c.exec("conflicts", json!({"answer": "move"}));
     assert_eq!(last_by_agent(&mut c).0, "Set function =F3");
@@ -102,7 +102,6 @@ fn with_writes_off_the_location_writes_are_refused_and_the_list_reads() {
         ("designationremove", json!({"aspect": "location", "tag": "+CP1"})),
         ("place", json!({"symbol": "coil", "at": [0, 0], "location": "move", "function": "keep"})),
         ("locationbox", json!({"location": "+CP1", "corners": [[0, 0], [20, 20]], "proposal": "propose"})),
-        ("functionbox", json!({"function": "=F1", "corners": [[0, 0], [20, 20]], "proposal": "propose"})),
         ("conflicts", json!({"answer": "move"})),
     ] {
         let m = c.refused("execute", json!({"command": cmd, "params": params}));

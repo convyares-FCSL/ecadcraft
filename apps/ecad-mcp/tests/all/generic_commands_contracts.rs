@@ -393,7 +393,7 @@ fn note(c: &mut Client) -> Value {
 const PAGES_AND_STYLES: &[(&str, Params)] = &[
     ("conflicts", |c, f| {
         c.exec("setfunction", json!({"device": f.contact, "value": "=F2"}));
-        c.exec("functionbox", json!({"function": "=F3", "corners": [[50, 85], [80, 115]]}));
+        c.exec("locationbox", json!({"function": "=F3", "corners": [[50, 85], [80, 115]]}));
         json!({"answer": "move"})
     }),
     ("deletefolder", |_, f| json!({"folder": f.folder})),
@@ -418,7 +418,6 @@ const PAGES_AND_STYLES: &[(&str, Params)] = &[
         json!({"aspect": "function", "tag": "=SPARE"})
     }),
     ("folderprops", |_, f| json!({"folder": f.folder, "start": "10"})),
-    ("functionbox", |_, _| json!({"function": "=F1", "corners": [[10, 40], [100, 120]]})),
     ("locationbox", |_, _| json!({"location": "+CP1", "corners": [[10, 10], [80, 60]]})),
     ("movefolder", |c, f| {
         let parent = s(&c.exec("newfolder", json!({"name": "Power"})), "folder");

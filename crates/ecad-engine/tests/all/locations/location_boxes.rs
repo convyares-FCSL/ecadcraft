@@ -6,7 +6,7 @@ use ecad_electrical::styles;
 use ecad_model::{AidId, StyleCatalogue, StyleRef};
 use serde_json::json;
 
-use crate::common::{H, id};
+use crate::common::{H, hex, id};
 
 fn boxed(h: &mut H) -> AidId {
     id(&h.run("locationbox", json!({"location": "+CP1", "corners": [[60, 60], [140, 140]]})).unwrap(), "aid")
@@ -65,11 +65,11 @@ fn setlocation_on_a_box_names_it_as_a_box() {
     assert_eq!(h.head(), head, "nothing written");
 }
 
-/// The Location Box tool's defaults (the location last given, the drawing mode last chosen) are
-/// each project's own: a box drawn in one project changes neither in another project in the same
+/// The Location Box tool's default (the drawing mode last chosen) is
+/// each project's own: a box drawn in one project does not change it in another project in the same
 /// process (a window beside an agent session).
 #[test]
-fn the_box_tools_defaults_are_each_projects_own() {
+fn the_box_tools_default_is_each_projects_own() {
     use ecad_canvas::Input;
     let prompt = |h: &H| h.s.current_prompt().map(|p| p.display()).unwrap_or_default();
     let (mut a, mut b) = (H::new(0x72f_c210), H::new(0x72f_c211));
@@ -79,16 +79,13 @@ fn the_box_tools_defaults_are_each_projects_own() {
         a.s.cmdline(typed).unwrap();
     }
     assert_eq!(a.doc().aids().len(), boxes + 1, "the box is drawn");
-    // The same project offers them next time.
+    // The same project offers it next time, and never a location it was given before.
     a.s.start("locationbox").unwrap();
-    assert!(prompt(&a).contains("<+CP9>"), "{}", prompt(&a));
-    a.s.input(Input::Enter).unwrap();
+    assert!(!prompt(&a).contains("+CP9"), "{}", prompt(&a));
     assert!(prompt(&a).contains("<Polyline>"), "{}", prompt(&a));
     a.s.input(Input::Cancel).unwrap();
     // The other project keeps its own.
     b.s.start("locationbox").unwrap();
-    assert!(!prompt(&b).contains("+CP9"), "{}", prompt(&b));
-    b.s.input(Input::Enter).unwrap();
     assert!(prompt(&b).contains("<Rectangle>"), "{}", prompt(&b));
     b.s.input(Input::Cancel).unwrap();
 }
@@ -114,4 +111,70 @@ fn a_default_box_reads_as_dash_dot_on_a_short_side() {
     let d = h.doc();
     let b = d.aids().keys().next().copied().expect("the box");
     assert_eq!(ecad_drawing_style::catalogues::location::box_draw(&d, b).linetype, ecad_model::palette::line::DASHED);
+}
+
+/// The tool draws a box from its two corners with no question first and leaves it selected; Properties then says it is a
+/// location, a function or both. What is typed before the first corner says it at once.
+#[test]
+fn a_box_is_drawn_from_two_corners_and_said_in_properties() {
+    let mut h = H::new(0x72f_c220);
+    let before: std::collections::BTreeSet<_> = h.doc().aids().keys().copied().collect();
+    let new = |h: &mut H, seen: &std::collections::BTreeSet<ecad_model::AidId>| h.doc().aids().keys().copied().find(|a| !seen.contains(a)).expect("a box");
+    h.s.start("locationbox").unwrap();
+    for corner in ["20,40", "120,140"] {
+        h.s.cmdline(corner).unwrap();
+    }
+    assert!(!h.s.prompting(), "two corners are all it asks");
+    let b = new(&mut h, &before);
+    assert_eq!(h.doc().aids()[&b], ecad_model::Aid::Box(ecad_model::LocationBox::default()), "it says neither yet");
+    assert_eq!(h.s.selection().len(), 1, "the box is selected for Properties");
+    let page = h.first_page();
+    let label = |h: &mut H| ecad_electrical::locations::labels_on_page(&h.doc(), page).into_iter().map(|l| l.text).collect::<Vec<_>>();
+    assert_eq!(label(&mut h), ["?"]);
+    // Its devices are proposed what it says, as for a box drawn with it.
+    h.run("designationadd", json!({"aspect": "location", "tag": "+CP7", "description": "Main room"})).unwrap();
+    h.run("setprop", json!({"aids": [b.hex()], "key": "location", "value": "+CP7"})).unwrap();
+    assert_eq!(label(&mut h), ["+CP7 - Main room"]);
+    h.run("setprop", json!({"aids": [b.hex()], "key": "function", "value": "=PUMP"})).unwrap();
+    h.run("setprop", json!({"aids": [b.hex()], "key": "location", "value": null})).unwrap();
+    assert_eq!(label(&mut h), ["=PUMP"], "a function alone");
+    h.run("setprop", json!({"aids": [b.hex()], "key": "function", "value": null})).unwrap();
+    assert_eq!(label(&mut h), ["?"], "clearing both leaves an empty box");
+    h.check();
+
+    let seen: std::collections::BTreeSet<_> = h.doc().aids().keys().copied().collect();
+    h.s.start("locationbox").unwrap();
+    assert!(h.s.cmdline("CP1").is_err() || h.s.prompting(), "a word with no sign says neither");
+    for typed in ["=PUMP+CP1", "150,40", "200,90"] {
+        h.s.cmdline(typed).unwrap();
+    }
+    let both = new(&mut h, &seen);
+    let doc = h.doc();
+    let x = doc.aids()[&both].as_box().expect("a box");
+    assert!(x.location.is_some() && x.function.is_some(), "{x:?}");
+    h.check();
+}
+
+/// Moving a box moves its outline alone; what is inside stays where it is unless it is picked too.
+#[test]
+fn moving_a_box_leaves_what_is_inside() {
+    let mut h = H::new(0x72f_c221);
+    let k = hex(&h.run("place", json!({"symbol": "coil", "at": [75, 95]})).unwrap(), "device");
+    let v = h.run("locationbox", json!({"location": "+CP1", "corners": [[50, 60], [110, 130]]})).unwrap();
+    let item = ecad_model::ItemId::parse(v["item"].as_str().unwrap()).unwrap();
+    let at = |h: &mut H| {
+        let doc = h.doc();
+        let device = ecad_model::DeviceId::parse(&k).unwrap();
+        let of = doc.representations_of(ecad_model::Subject::Device(device)).next().and_then(|(_, r)| ecad_electrical::locations::anchor(&doc, r));
+        of.expect("the coil is drawn")
+    };
+    let was = at(&mut h);
+    let page = h.first_page();
+    let handle = h.handle_of(page, item);
+    h.run("move", json!({"handles": [handle.hex()], "from": [0, 0], "to": [20, 0]})).unwrap();
+    assert_eq!(at(&mut h), was);
+    let doc = h.doc();
+    let b = ecad_electrical::locations::boxes_on(&doc, page).pop().expect("the box");
+    assert_eq!((b.lo.x, b.hi.x), (70.0, 130.0));
+    h.check();
 }

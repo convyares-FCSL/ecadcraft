@@ -342,9 +342,8 @@ fn the_typed_sheet_commands_still_work() {
 #[test]
 fn the_output_commands_refuse_input_uniformly() {
     let rows: &[(&str, Value, &str)] = &[
-        ("locationbox", json!({}), "`location` (text) is required"),
         ("locationbox", json!({"location": "+CP1", "corners": [[0, 0]]}), "`corners` needs at least 2 entries"),
-        ("functionbox", json!({"function": 5}), "`function` must be text"),
+        ("locationbox", json!({"function": 5}), "`function` must be text, or null"),
         ("bom", json!({"lines": "x"}), "`lines` must be one of \"flat\", \"nested\", or null"),
         ("bom", json!({"limit": "x"}), "`limit` must be a whole number, or null"),
         ("cablelist", json!({"include_not_drawn": 1}), "`include_not_drawn` must be true or false, or null"),
@@ -397,7 +396,7 @@ fn the_typed_output_commands_still_work() {
         (&b["inside"], &b["message"]),
         (&json!(0), &json!("Location box +CP1: 0 devices inside. New location +CP1 added to the project's list."))
     );
-    let f = h.run("functionbox", json!({"function": "=F1", "points": [[100, 10], [150, 10], [150, 60], [100, 60]]})).unwrap_or(Value::Null);
+    let f = h.run("locationbox", json!({"function": "=F1", "points": [[100, 10], [150, 10], [150, 60], [100, 60]]})).unwrap_or(Value::Null);
     assert!(f["message"].as_str().is_some_and(|m| m.starts_with("Function box =F1")), "{f}");
     let bom = h.run("bom", json!({"group": "part", "columns": ["supplier_part_no"], "lines": "flat"})).unwrap_or(Value::Null);
     assert!(bom["rows"].is_array() && bom["total"].is_number(), "{bom}");

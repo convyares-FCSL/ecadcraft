@@ -54,6 +54,8 @@ pub(crate) const MIN_AREA: f64 = 100.0;
 pub(crate) const EDGE_TOL: f64 = 0.01;
 /// Most vertices of one box.
 pub(crate) const MAX_VERTICES: usize = 10_000;
+/// The label of a box that says neither a location nor a function yet.
+pub(crate) const UNSAID: &str = "?";
 /// Refusal of a too small outline.
 pub(crate) const TOO_SMALL: &str = "A location box needs at least 10 x 10 mm.";
 /// Refusal of an item that is not a closed polyline.
@@ -670,7 +672,7 @@ pub fn label_of(b: &LocBox) -> (String, Pt) {
     let tl = b.vertices.iter().copied().max_by(|p, q| p.y.total_cmp(&q.y).then(q.x.total_cmp(&p.x))).unwrap_or(b.lo);
     let part = |a: Aspect| b.key(a).map(|_| b.tag(a).map_or_else(|| format!("{}?", a.sign()), str::to_string));
     let text = [part(Aspect::Function), part(Aspect::Location)].into_iter().flatten().collect::<Vec<_>>().join(" ");
-    (if text.is_empty() { "+?".into() } else { text }, Pt::new(tl.x + LABEL_INSET, tl.y - LABEL_INSET))
+    (if text.is_empty() { UNSAID.into() } else { text }, Pt::new(tl.x + LABEL_INSET, tl.y - LABEL_INSET))
 }
 
 /// The style of box `b` on layer `layer`: ECAD's dash-dot when it carries a function (`ecad.function-box.linetype`),
@@ -736,8 +738,8 @@ pub struct Planned {
     pub added: Option<String>,
 }
 
-/// A new box for `values` typed per aspect: at least one of function and
-/// location, each stored as an entry's id ([`designations::Pending`]), typed so fixed.
+/// A new box for `values` typed per aspect: a function, a location, both or
+/// neither yet, each stored as an entry's id ([`designations::Pending`]), typed so fixed.
 fn new_box(
     doc: &Document, ids: &mut IdAllocator, values: &[(Aspect, &str)], pending: &mut designations::Pending, ops: &mut Vec<Op>,
 ) -> Result<LocationBox, CmdError> {
@@ -749,21 +751,15 @@ fn new_box(
         let key = pending.store(doc, ids, *a, text, ops)?;
         b = designations::with_box_key(&b, *a, Some(&key));
     }
-    if b.location.is_none() && b.function.is_none() {
-        return Err(CmdError::refused(NO_VALUE));
-    }
     Ok(b)
 }
-
-/// Refusal of a box with neither a function nor a location.
-pub(crate) const NO_VALUE: &str = "A box needs a function or a location, such as =F1 or +CP1.";
 
 /// The ops of a new box carrying `values` (a function, a location or both),
 /// drawn on `page` with outline `vertices`. A tag not in the project's list adds its entry in
 /// the same ops.
 ///
 /// # Errors
-/// As [`check_outline`]; a value that is not a valid tag; neither value given.
+/// As [`check_outline`]; a value that is not a valid tag.
 pub(crate) fn plan_box_with(
     doc: &Document, ids: &mut IdAllocator, page: PageId, values: &[(Aspect, &str)], vertices: Vec<Pt>,
 ) -> Result<Planned, CmdError> {
@@ -1016,7 +1012,7 @@ pub fn drawn_label(b: &LocBox) -> BoxLabelText {
         .flatten()
         .collect::<Vec<_>>()
         .join("  ");
-    let text = if text.is_empty() { "+?".into() } else { text };
+    let text = if text.is_empty() { UNSAID.into() } else { text };
     let Some(l) = b.label else {
         let (_, at) = label_of(b);
         return BoxLabelText { rep: b.rep, text, at, halign: H::Left, valign: V::Top, rotation: TextTurn::Upright };

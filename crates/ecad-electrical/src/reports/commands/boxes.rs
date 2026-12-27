@@ -1,7 +1,6 @@
-//! The box commands: `locationbox` and
-//! `functionbox` draw a box carrying a location or a function, and propose its values for the
-//! devices inside. The box's rules and its reply sit here; the commands are generic
-//! ([`crate::commands::run`]). Excludes the click-based form, which is the engine's.
+//! The box command: `locationbox` draws a box carrying a location, a function or both, and proposes its values for the
+//! devices inside. One drawn with neither says `?` until Properties says which it is. The box's rules and its reply sit
+//! here; the command is generic ([`crate::commands::run`]). Excludes the click-based form, which is the engine's.
 
 use std::collections::BTreeSet;
 
@@ -53,6 +52,16 @@ impl Shape {
     }
 }
 
+/// What a box is called: by what it says.
+fn kind_words(b: &locations::LocBox) -> &'static str {
+    match (b.location_key.is_some(), b.function_key.is_some()) {
+        (true, true) => "Location and function box",
+        (false, true) => "Function box",
+        (true, false) => "Location box",
+        (false, false) => "Box",
+    }
+}
+
 /// What a box command records and says.
 #[derive(Debug)]
 pub(crate) struct BoxPlan {
@@ -73,13 +82,12 @@ pub(crate) struct BoxPlan {
 }
 
 /// A box on `page` carrying `function` and `location`
-/// (at least one), drawn as `shape`, and the proposal it makes for the device symbols inside.
+/// (either, both or neither yet), drawn as `shape`, and the proposal it makes for the device symbols inside.
 /// Unset devices take its values in the same transaction; devices with another value are listed as
 /// conflicts (`mode`: propose, move or keep).
 ///
 /// # Errors
-/// No such page or item, an outline that is not a box, a value that is not a valid tag, or
-/// neither value given.
+/// No such page or item, an outline that is not a box, or a value that is not a valid tag.
 pub(crate) fn plan_box(
     doc: &ecad_model::Document, ids: &mut IdAllocator, page: PageId, function: Option<&str>, location: Option<&str>, shape: Shape, mode: &Mode,
 ) -> Result<BoxPlan, CmdError> {
@@ -105,7 +113,7 @@ pub(crate) fn plan_box(
     let inside: BTreeSet<_> = spots.iter().map(|s| s.device).collect();
     let mut ops = planned.ops.clone();
     ops.extend(proposed.ops.iter().cloned());
-    let kind = if b.function_key.is_some() { "Function box" } else { "Location box" };
+    let kind = kind_words(&b);
     let set: BTreeSet<_> = proposed.set.iter().map(|(c, _, _)| *c).collect();
     let keeps: BTreeSet<_> = proposed.conflicts.iter().map(|c| c.component).collect();
     let n = inside.len();
@@ -116,6 +124,9 @@ pub(crate) fn plan_box(
         message.push_str(&format!("; {} set to {shown}, {same} already {shown}, {} kept", set.len(), keeps.len()));
     }
     message.push('.');
+    if b.function_key.is_none() && b.location_key.is_none() {
+        message.push_str(" Say its location or function in Properties.");
+    }
     if let Some(a) = &planned.added {
         message = format!("{message} {a}");
     }
@@ -191,13 +202,15 @@ pub(crate) fn box_reply(doc: &Document, plan: &BoxPlan) -> BoxReply {
 // ---------------------------------------------------------------------------------------------
 // The commands
 
-/// A location box: an outline carrying a location (and a function, when given). Give exactly one of `corners`,
-/// `points` and `item`. It proposes its values for the devices inside. One transaction.
-#[derive(Serialize, Deserialize, JsonSchema)]
+/// A location box: an outline carrying a location, a function or both; with neither it is drawn empty, and
+/// `setprop {aids}` says which it is later. Give exactly one of `corners`, `points` and `item`. It proposes its values for
+/// the devices inside. One transaction.
+#[derive(Serialize, Deserialize, JsonSchema, Default)]
 #[serde(deny_unknown_fields)]
 pub struct LocationboxParams {
     /// The box's location: "+CP1".
-    pub location: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub location: Option<String>,
     /// The box's function: "=F1".
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub function: Option<String>,
@@ -218,7 +231,7 @@ pub struct LocationboxParams {
     pub proposal: Option<proposals::ProposalWord>,
 }
 
-/// `locationbox`: a box carrying a location.
+/// `locationbox`: a box carrying a location, a function or both.
 pub enum Locationbox {}
 impl Request for Locationbox {
     const ID: &'static str = "locationbox";
@@ -231,57 +244,12 @@ impl Generic for Locationbox {
     const STATE: State = State::Conflicts;
 
     fn run(p: LocationboxParams, cx: &mut Cx<'_>) -> Result<Outcome<BoxReply>, CmdError> {
-        let b = BoxInput { function: p.function, location: Some(p.location), corners: p.corners, points: p.points, item: p.item };
+        let b = BoxInput { function: p.function, location: p.location, corners: p.corners, points: p.points, item: p.item };
         b.run(cx, p.page, p.proposal)
     }
 }
 
-/// A function box: an outline carrying a function (and a location, when given), drawn dash-dot. Give exactly one
-/// of `corners`, `points` and `item`. It proposes its values for the devices inside. One transaction.
-#[derive(Serialize, Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
-pub struct FunctionboxParams {
-    /// The box's function: "=F1".
-    pub function: String,
-    /// The box's location: "+CP1".
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub location: Option<String>,
-    /// Two opposite corners [[x, y], [x, y]].
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub corners: Option<Bounded<Point, 2, 2>>,
-    /// A closed outline [[x, y], …].
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub points: Option<Bounded<Point, 0, { crate::locations::MAX_VERTICES }>>,
-    /// A closed polyline to take the outline from.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub item: Option<ItemId>,
-    /// The page (default: the active page).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub page: Option<PageId>,
-    /// What the box does to the devices inside: propose (default), move or keep.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub proposal: Option<proposals::ProposalWord>,
-}
-
-/// `functionbox`: a box carrying a function.
-pub enum Functionbox {}
-impl Request for Functionbox {
-    const ID: &'static str = "functionbox";
-    type Params = FunctionboxParams;
-    type Reply = BoxReply;
-}
-
-impl Generic for Functionbox {
-    const TITLE: &'static str = "Function Box";
-    const STATE: State = State::Conflicts;
-
-    fn run(p: FunctionboxParams, cx: &mut Cx<'_>) -> Result<Outcome<BoxReply>, CmdError> {
-        let b = BoxInput { function: Some(p.function), location: p.location, corners: p.corners, points: p.points, item: p.item };
-        b.run(cx, p.page, p.proposal)
-    }
-}
-
-/// What both box commands take.
+/// What the box command takes.
 struct BoxInput {
     function: Option<String>,
     location: Option<String>,

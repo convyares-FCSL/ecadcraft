@@ -225,7 +225,6 @@ const ECAD_COMMANDS: &[&str] = &[
     "designationmove",
     "designationremove",
     "conflicts",
-    "functionbox",
     // PLC tags, export and import, card types.
     "plcmakevariables",
     "plcexport",
@@ -399,7 +398,7 @@ fn tool_groups_list_tools_window_actions_and_greyed_placeholders() {
             vec!["PLC nodes and slots", "Detail page…", "Slot…", "Channel…"],
             vec!["Wire", "Multi-wire", "Bridge", "Continuation", "Potential", "Turn"],
             vec!["Cable slash", "Continue cable", "Cable mark (twist or screen)"],
-            vec!["Location box", "Function box", "Function and location box", "Device or PLC outline"],
+            vec!["Function and location box", "Device or PLC outline"],
             vec!["Place from list", "Place by tag…"],
             vec!["TS35 × 7.5", "TS35 × 15", "TS15"],
             vec!["Slotted", "Closed", "Tray"],

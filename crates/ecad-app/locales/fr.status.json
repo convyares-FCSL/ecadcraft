@@ -903,10 +903,6 @@
     "en": "Folder Properties",
     "status": "draft"
   },
-  "cmd.functionbox": {
-    "en": "Function Box",
-    "status": "draft"
-  },
   "cmd.iolist": {
     "en": "I/O List",
     "status": "draft"
@@ -1473,10 +1469,6 @@
   },
   "commands.actions.function_and_location_box": {
     "en": "Function and location box",
-    "status": "draft"
-  },
-  "commands.actions.function_box": {
-    "en": "Function box",
     "status": "draft"
   },
   "commands.actions.fuse_terminal": {

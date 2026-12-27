@@ -141,7 +141,7 @@ fn a_box_proposes_when_drawn_and_when_given_another_entry() {
 #[test]
 fn a_function_box_around_a_location_box_proposes_both() {
     let mut h = H::new(SEED);
-    let v = h.run("functionbox", json!({"function": "=F1", "corners": [[10, 90], [260, 230]]})).unwrap();
+    let v = h.run("locationbox", json!({"function": "=F1", "corners": [[10, 90], [260, 230]]})).unwrap();
     assert!(v["message"].as_str().is_some_and(|m| m.starts_with("Function box =F1")), "{v}");
     h.run("locationbox", json!({"location": "+CP1", "corners": [[20, 100], [200, 220]]})).unwrap();
     let d = h.doc();
@@ -239,7 +239,7 @@ fn float_symbol(h: &mut H) {
 
 /// A function box `=F1` around a location box `+CP1` on the first page.
 fn boxes(h: &mut H) {
-    h.run("functionbox", json!({"function": "=F1", "corners": [[10, 60], [390, 260]]})).unwrap();
+    h.run("locationbox", json!({"function": "=F1", "corners": [[10, 60], [390, 260]]})).unwrap();
     h.run("locationbox", json!({"location": "+CP1", "corners": [[20, 70], [380, 250]]})).unwrap();
 }
 

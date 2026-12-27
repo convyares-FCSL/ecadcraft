@@ -162,8 +162,8 @@ They work on the picked entry while its list has the keyboard (click a row, or T
 
 ## Location boxes and function boxes
 
-A location box is an outline labelled `+…` on a page, and a function box one labelled `=…`; a box may carry both.
-Both are drawn in the box's location style: by default a fine dash-dot (a 1.2 mm dash, then a dot, 2 mm in all), which
+One box marks a place, a purpose or both: an outline labelled with a location (`+…`), a function (`=…`) or the two
+together. **Properties** says which it is. It is drawn in the box's location style: by default a fine dash-dot (a 1.2 mm dash, then a dot, 2 mm in all), which
 reads as dash-dot even round a small assembly box on the printed page. The style's line type can be dashdot, dashed (a
 fine 2 mm dash) or continuous (Settings ▸ Standards ▸ Location boxes, or `setstyle {"catalogue": "location", "id": "box",
 "fields": {"line_type": "dashed"}}`); wire types draw the same patterns. Boxes are drawing aids, not devices. Where boxes
@@ -175,11 +175,18 @@ assembly box's label usually runs up its right edge. Typed:
 `textplace {"representation":"<box>","kind":"box_label","anchor":"e","rotation":90}`; `"reset":true` puts it back in
 the corner (with `"rotation":0`, upright).
 
-Draw one from the **Location** group in the tool strip: **Location box** or **Function box**. Type the
-tag (Enter takes the one shown), then click one corner and click the other: the box is drawn by two clicks,
-not by dragging. A tag not in the list yet joins it. At the first prompt, `P` switches to a polyline outline (click the points,
-then `C` to close) and `S` takes an existing closed polyline. A box smaller than 10 × 10 mm is refused
-and the prompt stays open.
+Draw one with **Function and location box** in the **Location** group: press at one corner, drag to the other and let go
+(or click the two corners). The box stays selected, and in Properties you pick its **Location**, its **Function** or
+both from the project's list. One that is not there yet is added from the same list: type it whole and pick **Add**
+([Pick from the list](#pick-from-the-list)). Until it says either, a box is labelled `?` and proposes nothing.
+
+At the first prompt you can also type what the box is before drawing it (`+CP1`, `=PUMP`, or `=PUMP+CP1`). `P` switches
+to a polyline outline (click the points, then `C` to close) and `S` takes an existing closed polyline. A box smaller than
+10 × 10 mm is refused and the prompt stays open.
+
+**What is inside.** A symbol is inside a box when its own point is: the point it was placed by, or for a drawn component
+its first connection point. A point on the outline counts as inside. So a symbol lying across the edge belongs to the box
+that holds that point, however much of it sticks out.
 
 Selecting a box's outline or label shows its section in the inspector: **Function**, **Location**,
 **Panel temperature (°C)** (used by the [rating checks](circuits.md)), **Style**, **Vertices** and
@@ -223,7 +230,7 @@ setlocation {"device": "<device id>", "value": "+CP1"}
 setlocation {"device": "-X10.P", "value": "+FIELD"}
 setfunction {"device": "<device id>", "value": "=F1"}
 locationbox {"location": "+JB2", "corners": [[110, 60], [150, 90]]}
-functionbox {"function": "=F1", "points": [[x, y], ...]}
+locationbox {"function": "=F1", "points": [[x, y], ...]}
 setprop {"aids": ["<aid>"], "key": "location", "value": "+CP2"}
 setprop {"aids": ["<aid>"], "key": "panel_temperature", "value": "45"}
 pageprops {"location": "+FIELD"}
@@ -241,11 +248,10 @@ designationmerge {"aspect": "location", "from": "+R1", "into": "+R2"}
 designationremove {"aspect": "location", "tag": "+R1", "children": true}
 ```
 
-`locationbox` and `functionbox` also take `item` (a closed polyline to take the outline from), `page` and
+`locationbox` takes a `location`, a `function`, both or neither. It also takes `item` (a closed polyline to take the outline from), `page` and
 `proposal` (`propose`, the default, `move` or `keep`). `place`, `pageprops` and `projectprops` take
 `location` and `function` too. JSON calls never prompt: `conflicts {}` lists what waits.
 
 ## Limits
 
-- **Function and location box** and **Device or PLC outline** are greyed in the Location group: not
-  available yet.
+- **Device or PLC outline** is greyed in the Location group: not available yet.

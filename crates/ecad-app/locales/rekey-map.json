@@ -732,7 +732,6 @@
   "Full strip view, levels and parts": "commands.actions.full_strip_view_levels_and_parts",
   "Function": "cables.editor.function",
   "Function and location box": "commands.actions.function_and_location_box",
-  "Function box": "commands.actions.function_box",
   "Function not set on the device": "devices.panel.function_not_set_on_the_device",
   "Function, =": "settings.project.function",
   "Function, location": "title_blocks.list.function_location",

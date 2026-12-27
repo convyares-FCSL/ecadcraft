@@ -222,7 +222,7 @@ pub(crate) const NOT_A_BOX: &str = "That is not a location box.";
 /// the same transaction; those at the box's old value are asked.
 ///
 /// # Errors
-/// An aid that is not a box, a box left with neither value, or a tag that is not valid.
+/// An aid that is not a box, or a tag that is not valid.
 pub(crate) fn plan_box_set(doc: &Document, ids: &mut IdAllocator, aids: &[AidId], a: Aspect, text: Option<&str>) -> Result<SetPlan, CmdError> {
     let mut planned = Planned::default();
     let mut pending = designations::Pending::default();
@@ -231,9 +231,6 @@ pub(crate) fn plan_box_set(doc: &Document, ids: &mut IdAllocator, aids: &[AidId]
     for b in aids.iter().filter(|b| seen.insert(**b)) {
         let Some(before @ Aid::Box(x)) = doc.aids().get(b) else { return Err(CmdError::refused(NOT_A_BOX)) };
         let after = designations::with_box_key(x, a, key.as_deref());
-        if after.location.is_none() && after.function.is_none() {
-            return Err(CmdError::refused(crate::locations::NO_VALUE));
-        }
         if after != *x {
             planned.ops.push(Op::ModifyAid { id: *b, before: before.clone(), after: Aid::Box(after) });
             planned.changed += 1;

@@ -109,13 +109,12 @@ fn every_group_has_a_flyout_with_its_items_and_placeholders_stay_greyed() {
     );
     assert_eq!(ToolGroup::TerminalBlock.link().map(|a| a.label), Some("Terminal manager"));
     assert_eq!(labels(ToolGroup::Plc), ["PLC nodes and slots", "Detail page…", "Slot…", "Channel…"]);
-    assert_eq!(labels(ToolGroup::Location), ["Location box", "Function box", "Function and location box", "Device or PLC outline"]);
+    assert_eq!(labels(ToolGroup::Location), ["Function and location box", "Device or PLC outline"]);
     assert_eq!(labels(ToolGroup::Wire), ["Wire", "Multi-wire", "Bridge", "Continuation", "Potential", "Turn"]);
     let cx = ecad_app::commands::actions::Context { target: None, writable: true };
     let greyed: Vec<&str> =
         ToolGroup::ALL.iter().flat_map(|g| g.tools()).filter(|a| matches!((a.enabled)(&cx), Enabled::Greyed { .. })).map(|a| a.id).collect();
-    // Function box is a tool now.
-    assert_eq!(greyed, ["box.both", "box.outline"]);
+    assert_eq!(greyed, ["box.outline"]);
 
     let dir = temp("flyouts");
     let mut h = window(None);
@@ -140,7 +139,7 @@ fn every_group_has_a_flyout_with_its_items_and_placeholders_stay_greyed() {
     };
     h.get_by_label(&group("Annotate")).click();
     h.run_steps(3);
-    h.get_by_label("Function and location box").click();
+    h.get_by_label("Device or PLC outline").click();
     h.run_steps(2);
     assert_eq!(running(&h), None, "a placeholder starts nothing");
     h.get_by_label(&group("Place")).click();

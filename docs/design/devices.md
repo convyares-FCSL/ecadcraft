@@ -144,6 +144,7 @@ different fields of one, merge without a question.
 ## Location boxes
 
 A location box is a drawing aid carrying a location, a function or both, drawn as one closed outline
-on a page (`locationbox`, `functionbox`). Its label is derived from its entries. Containment is point
+on a page (`locationbox`). One drawn with neither yet is labelled `?` and proposes
+nothing. Its label is derived from its entries. Containment is point
 in polygon, with a small tolerance on the edge; the innermost box is the smallest by area. Boxes only
 propose; they never own a device.

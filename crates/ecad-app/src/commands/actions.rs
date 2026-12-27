@@ -74,7 +74,7 @@ pub enum ToolGroup {
     /// Wire, bridge and continuation.
     Wire,
     Cable,
-    /// Location box (function box and device or PLC outline later).
+    /// The function and location box, and a device's or a PLC's outline.
     Location,
     /// A panel layout page's Device group: place footprints.
     PanelDevice,
@@ -802,10 +802,16 @@ pub const ACTIONS: &[Action] = &[
         params: Params::App(App::Background),
         ..tool("draw.background", "underlay", "Background", Icon::NewPage, ToolGroup::Draw, 6, &["background drawing", "dxf", "import dxf"])
     },
-    tool("box.location", "locationbox", "Location box", Icon::LocationBox, ToolGroup::Location, 0, &["location", "+"]),
-    tool("box.function", "functionbox", "Function box", Icon::Box, ToolGroup::Location, 1, &["function", "="]),
-    coming_tool("box.both", "Function and location box", Icon::Box, ToolGroup::Location, 2),
-    coming_tool("box.outline", "Device or PLC outline", Icon::Rectangle, ToolGroup::Location, 3),
+    tool(
+        "box.location",
+        "locationbox",
+        "Function and location box",
+        Icon::LocationBox,
+        ToolGroup::Location,
+        0,
+        &["location box", "function box", "location", "function", "+", "="],
+    ),
+    coming_tool("box.outline", "Device or PLC outline", Icon::Rectangle, ToolGroup::Location, 1),
     tool("text.text", "text", "Text", Icon::Text, ToolGroup::Text, 0, &["free text", "note", "several lines"]),
     Action {
         group: Some((ToolGroup::Text, 1)),
