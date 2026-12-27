@@ -116,6 +116,7 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, rect: Rect) {
     let mut ask_new = false;
     let mut release = false;
     let mut import = false;
+    let mut print = false;
     egui::Popup::menu(&menu).show(|ui| {
         if ui.button(crate::text::label(NEW)).clicked() {
             ask_new = true;
@@ -133,6 +134,11 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, rect: Rect) {
         ui.separator();
         if ui.add_enabled(open, egui::Button::new(crate::text::label(IMPORT_LIST))).clicked() {
             import = true;
+            ui.close();
+        }
+        let keys = crate::shell::keymap::first_words("print").unwrap_or_default();
+        if ui.add_enabled(open, egui::Button::new(tr!("publish.print")).shortcut_text(keys)).clicked() {
+            print = true;
             ui.close();
         }
         if ui.add_enabled(open, egui::Button::new(Workspace::Release.label())).clicked() {
@@ -256,6 +262,9 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, rect: Rect) {
         Some(HelpPick::About) => t.open_home_at(crate::shell::home::View::About),
         Some(HelpPick::Report) => t.open_report_problem(),
         None => {}
+    }
+    if print {
+        t.open_print_here();
     }
     if import {
         t.set_home(false);

@@ -19,6 +19,7 @@ mod plain_lists;
 pub(crate) mod printed;
 mod purchase_list;
 mod to_page;
+mod to_printer;
 pub(crate) mod ui;
 mod web_addresses;
 mod whole_parts;

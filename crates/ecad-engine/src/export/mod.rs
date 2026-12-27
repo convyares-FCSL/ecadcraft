@@ -1,5 +1,5 @@
 //! Export formats: Print Book (PDF) and DXF, written through the shared Craft libraries, and the
-//! `exportdxf` command. Exported files share one name for the project ([`output_stem`]) and one
+//! `exportdxf` and `print` commands. Exported files share one name for the project ([`output_stem`]) and one
 //! default place beside the project file ([`output_folder`]).
 
 pub mod commands;
@@ -9,7 +9,9 @@ mod dxf_file;
 mod dxf_symbols;
 pub mod links;
 pub mod pdf;
+pub mod print;
 pub mod printbook;
+pub mod printer;
 
 use std::path::PathBuf;
 

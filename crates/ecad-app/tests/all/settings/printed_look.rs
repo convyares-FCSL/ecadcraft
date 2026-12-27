@@ -70,7 +70,9 @@ fn set(h: &mut H, key: &str, value: Option<&str>) {
 fn project(deltas: &Deltas) -> (tempfile::TempDir, H) {
     let (tmp, mut h) = every_kind(deltas);
     let d = doc(&mut h);
-    let wire = d.wires().keys().find(|w| !ecad_electrical::wires::routes::wire_pages(&d, **w).is_empty()).expect("a drawn wire").hex();
+    // A cable's core cannot be a busbar run, and which wire comes first differs from run to run.
+    let loose = |w: &&ecad_model::WireId| d.cables_of(**w).is_empty() && !ecad_electrical::wires::routes::wire_pages(&d, **w).is_empty();
+    let wire = d.wires().keys().find(loose).expect("a drawn wire in no cable").hex();
     run(&mut h, "busbar", json!({"wires": [wire]})).unwrap();
     run(&mut h, "projectprops", json!({"customer": "Northfield"})).unwrap();
     (tmp, h)

@@ -13,6 +13,8 @@ use crate::shell::bar;
 /// The search box's stable id, and a result's, followed by its place in the list.
 pub const BOX: &str = "settings.search";
 pub const RESULT: &str = "settings.search.result";
+/// The list of what the search found.
+const FOUND: &str = "settings.search.found";
 
 /// A result's height: what it is over where it is.
 const ROW_H: f32 = 42.0;
@@ -130,6 +132,9 @@ pub(crate) fn entry(t: &mut App, ui: &mut egui::Ui, rect: Rect) -> Option<Found>
     let r = crate::settings::in_rect(ui, rect, "ecad.settings.search", |ui| {
         TextEntry::new(&mut t.settings.search, tr!("settings.search.name")).author_id(BOX).placeholder(tr!("settings.search.name")).show(ui)
     });
+    if r.changed() {
+        ecad_widgets::paging::set_page(ui.ctx(), egui::Id::unique(FOUND), 0);
+    }
     let enter = r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
     enter.then(|| find(&t.settings.search).into_iter().next()).flatten()
 }
@@ -147,34 +152,28 @@ pub(crate) fn results(t: &App, ui: &mut egui::Ui, rect: Rect) -> Option<Found> {
             });
             return;
         }
-        egui::ScrollArea::vertical().id_salt("ecad.settings.found.scroll").auto_shrink([false, false]).show_rows(
-            ui,
-            ROW_H,
-            found.len(),
-            |ui, shown| {
-                for (i, f) in found.iter().enumerate().take(shown.end).skip(shown.start) {
-                    let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), ROW_H), egui::Sense::click());
-                    let page = f.section.label();
-                    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, format!("{}, {page}", f.label)));
-                    ecad_widgets::prim::author_id(&resp, &format!("{RESULT}.{i}"));
-                    if resp.hovered() || resp.has_focus() {
-                        ui.painter().rect_filled(r, 0.0, ecad_widgets::color(s.hover));
-                    }
-                    let room = r.width() - 2.0 * space::L;
-                    let line = |text: &str, style: ui_type::TypeStyle, ink, y: f32| {
-                        let mut job = egui::text::LayoutJob::simple_singleline(text.to_string(), bar::font(ui, style), ecad_widgets::color(ink));
-                        job.wrap = egui::text::TextWrapping::truncate_at_width(room);
-                        let g = ui.painter().layout_job(job);
-                        ui.painter().galley(pos2(r.left() + space::L, y - g.size().y / 2.0), g, ecad_widgets::color(ink));
-                    };
-                    line(f.label, ui_type::BODY, s.text, r.top() + ROW_H * 0.32);
-                    line(page, ui_type::SMALL, s.text_3, r.top() + ROW_H * 0.72);
-                    if resp.on_hover_text(f.label).clicked() {
-                        chosen = Some(*f);
-                    }
-                }
-            },
-        );
+        ecad_widgets::paging::list(ui, egui::Id::unique(FOUND), found.len(), ROW_H, None, |ui, i| {
+            let Some(f) = found.get(i) else { return };
+            let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), ROW_H), egui::Sense::click());
+            let page = f.section.label();
+            resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, format!("{}, {page}", f.label)));
+            ecad_widgets::prim::author_id(&resp, &format!("{RESULT}.{i}"));
+            if resp.hovered() || resp.has_focus() {
+                ui.painter().rect_filled(r, 0.0, ecad_widgets::color(s.hover));
+            }
+            let room = r.width() - 2.0 * space::L;
+            let line = |text: &str, style: ui_type::TypeStyle, ink, y: f32| {
+                let mut job = egui::text::LayoutJob::simple_singleline(text.to_string(), bar::font(ui, style), ecad_widgets::color(ink));
+                job.wrap = egui::text::TextWrapping::truncate_at_width(room);
+                let g = ui.painter().layout_job(job);
+                ui.painter().galley(pos2(r.left() + space::L, y - g.size().y / 2.0), g, ecad_widgets::color(ink));
+            };
+            line(f.label, ui_type::BODY, s.text, r.top() + ROW_H * 0.32);
+            line(page, ui_type::SMALL, s.text_3, r.top() + ROW_H * 0.72);
+            if resp.on_hover_text(f.label).clicked() {
+                chosen = Some(*f);
+            }
+        });
     });
     chosen
 }

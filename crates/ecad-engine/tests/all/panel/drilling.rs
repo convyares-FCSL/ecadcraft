@@ -187,7 +187,7 @@ fn a_door_printed_at_true_size_measures_as_it_is() {
     let reports = ReportModels::build_with(&doc, &ecad_engine::styles::draw::LOOK);
     let (d, sheets) = printbook::build(&doc, &[t.page], &BTreeSet::new(), tol, Some(&reports)).unwrap();
     let drawn = Rc::new(pdf::Drawn::new(d, sheets.clone()));
-    let look = pdf::Look { mono: true, lineweights: true, compress: false };
+    let look = pdf::Look { mono: true, lineweights: true, grey_pictures: false, compress: false };
     let pdf = pdf::write(&sheets, look, &mut |_, _| Ok(Rc::clone(&drawn))).unwrap();
     let (lines, paper) = printed(&pdf);
     let close = |a: f64, b: f64| (a - b).abs() < 0.05;

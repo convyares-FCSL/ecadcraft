@@ -323,6 +323,8 @@ pub enum App {
     PageProperties,
     /// The Pages tab with the page's row.
     PageRow,
+    /// The Print window, on the page shown.
+    Print,
     /// Show the page.
     OpenPage,
     /// A new page after this one (the Pages tab's New page).
@@ -1245,6 +1247,7 @@ pub const ACTIONS: &[Action] = &[
         ok,
     ),
     slot("page.row", "", Params::App(App::PageRow), "Show page in Pages", Icon::ShowRow, &[(K::EmptyPage, S::BottomRight)], ok),
+    slot("page.print", "print", Params::App(App::Print), "Print…", Icon::WorkspaceRelease, &[(K::EmptyPage, S::TopLeft)], ok),
     slot("page.new", "newpage", Params::App(App::NewPage), "New page", Icon::NewPage, &[(K::EmptyPage, S::Left), (K::PageRow, S::Left)], write),
     slot("page.open", "openpage", Params::App(App::OpenPage), "Open", Icon::GoTo, &[(K::PageRow, S::Right)], ok),
     slot("page.rename", "renamepage", Params::App(App::RenamePage), "Rename", Icon::Edit, &[(K::PageRow, S::Top)], write),

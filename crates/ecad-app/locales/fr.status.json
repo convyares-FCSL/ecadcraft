@@ -6127,10 +6127,6 @@
     "en": "Printer",
     "status": "draft"
   },
-  "publish.printing_to_a_printer_comes_later": {
-    "en": "Printing to a printer comes later",
-    "status": "draft"
-  },
   "publish.r_pending": {
     "en": "{r} · pending",
     "status": "draft"

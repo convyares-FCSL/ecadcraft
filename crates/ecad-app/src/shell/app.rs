@@ -241,6 +241,8 @@ pub struct Files {
     pub list_projects: fn(&std::path::Path) -> Vec<String>,
     /// Opens a web address in the person's browser ([`crate::shell::host::Host::open_web`] by default).
     pub open_web: fn(&ecad_model::naming::web::WebAddress) -> std::io::Result<()>,
+    /// Opens a file in the program the system has for it ([`crate::shell::host::Host::open_file`] by default).
+    pub open_file: fn(&std::path::Path) -> std::io::Result<()>,
     /// A close or quit that waits until the file has everything; the window says that it is saving.
     pub(crate) leaving: Option<Leaving>,
     /// The window's own Save As is under way beside the drawing ([`App::follow_copy`]).
@@ -420,6 +422,8 @@ pub struct Dialogs {
     pub take_off: Option<crate::wires::numbers::TakeOff>,
     /// Find and replace, when open.
     pub find_text: Option<crate::pages::find_text::FindText>,
+    /// The Print window, when open.
+    pub print: Option<crate::publish::to_printer::PrintDialog>,
     /// The Labels dialog, when open.
     pub labels: Option<crate::reports::labels::LabelsDialog>,
     /// The Save as Excel dialog, when open.
@@ -545,6 +549,7 @@ impl App {
                 exchange: None,
                 list_projects: crate::shell::host::host().list_projects,
                 open_web: crate::shell::host::host().open_web,
+                open_file: crate::shell::host::host().open_file,
                 leaving: None,
                 copying: false,
                 after_copy: None,
@@ -599,6 +604,7 @@ impl App {
                 renumber: None,
                 take_off: None,
                 find_text: None,
+                print: None,
                 labels: None,
                 excel: None,
                 import_list: None,
@@ -824,6 +830,7 @@ impl App {
         self.delete_enclosure_window(ui.ctx());
         self.import_list_window(ui.ctx());
         self.labels_window(ui.ctx());
+        self.print_to_paper_window(ui.ctx());
         self.excel_window(ui.ctx());
         self.add_page_window(ui.ctx());
         self.show_to_page(ui.ctx());
