@@ -281,7 +281,6 @@ pub struct GoesWithEnclosure {
     pub trunking: usize,
     pub cut_outs: usize,
     pub dimensions: usize,
-    pub busbars: usize,
     pub fitted_plates: usize,
     pub backgrounds: usize,
     pub images: usize,
@@ -302,7 +301,8 @@ impl EnclosureDeleted {
                     PanelItemKind::Trunking { .. } => g.trunking += 1,
                     PanelItemKind::CutOut { .. } => g.cut_outs += 1,
                     PanelItemKind::Dimension { .. } => g.dimensions += 1,
-                    PanelItemKind::Busbar { .. } => g.busbars += 1,
+                    // It is a device, which stays.
+                    PanelItemKind::Busbar { .. } => g.devices += 1,
                     PanelItemKind::FittedPlate { .. } => g.fitted_plates += 1,
                 },
                 Op::DeleteUnderlay { .. } => g.backgrounds += 1,

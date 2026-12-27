@@ -79,9 +79,18 @@ fn tag_list(tags: &[String]) -> String {
     }
 }
 
-/// Where device `d` is on a panel: its own footprint, or that of the nearest device it belongs to.
-fn footprint(doc: &Document, d: DeviceId) -> Option<RepresentationId> {
-    let of = |d| ecad_electrical::panel::footprint_of(doc, d).map(|f| f.rep);
+/// Where a device is on a panel.
+enum OnPanel {
+    Footprint(RepresentationId),
+    /// A laid busbar, on this page.
+    Busbar(DeviceId, ecad_model::PageId),
+}
+
+/// Where device `d` is on a panel: its own place, or that of the nearest device it belongs to.
+fn on_panel(doc: &Document, d: DeviceId) -> Option<OnPanel> {
+    use ecad_electrical::panel;
+    let laid = |d| Some(OnPanel::Busbar(d, panel::page_of(doc, panel::busbar_place(doc, d)?.1.enclosure)?));
+    let of = |d| panel::footprint_of(doc, d).map(|f| OnPanel::Footprint(f.rep)).or_else(|| laid(d));
     of(d).or_else(|| doc.belongs_to(d).into_iter().find_map(of))
 }
 
@@ -378,14 +387,25 @@ impl App {
 
     /// Whether device `d`, or one it belongs to, is on a panel page.
     pub(crate) fn is_on_panel(&mut self, d: DeviceId) -> bool {
-        self.read_doc(|doc| footprint(doc, d).is_some()).unwrap_or(false)
+        self.read_doc(|doc| on_panel(doc, d).is_some()).unwrap_or(false)
     }
 
     /// Go to device `d` on its panel page, or to the nearest device it belongs to there.
     pub(crate) fn show_on_panel(&mut self, d: DeviceId) {
-        if let Some(rep) = self.read_doc(|doc| footprint(doc, d)).flatten() {
-            self.show_pages();
-            let _ = self.goto_symbol(rep);
+        match self.read_doc(|doc| on_panel(doc, d)).flatten() {
+            Some(OnPanel::Footprint(rep)) => {
+                self.show_pages();
+                let _ = self.goto_symbol(rep);
+            }
+            Some(OnPanel::Busbar(d, page)) => {
+                self.show_pages();
+                let Some(p) = self.project.clone().filter(|_| self.show_page(page).is_ok()) else { return };
+                let of = ecad_electrical::checks::Object::Device(d);
+                if let Ok(handles) = p.read(&mut self.cad.session, |p, _| ecad_engine::checks::handles_of(p, page, of)) {
+                    self.cad.session.set_selection(handles);
+                }
+            }
+            None => {}
         }
     }
 

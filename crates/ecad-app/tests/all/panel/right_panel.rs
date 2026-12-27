@@ -40,6 +40,10 @@ fn type_into(h: &mut H, label: &str, text: &str) {
     crate::common::get_by_key(h, label).focus();
     h.run_steps(1);
     h.key_press_modifiers(egui::Modifiers::COMMAND, Key::A);
+    // Select all, then nothing typed: the text is taken out.
+    if text.is_empty() {
+        h.key_press(Key::Backspace);
+    }
     crate::common::get_by_key(h, label).type_text(text);
     h.run_steps(1);
     h.key_press(Key::Enter);
@@ -103,6 +107,30 @@ fn the_enclosure_section_edits_its_size_door_and_scale_one_transaction_each() {
     assert!(h.state().panel.devices.store.refusal().is_some(), "the refusal is shown");
 }
 
+/// The Description of an enclosure is its location's: typed here, it is there, and the other way round.
+#[test]
+fn an_enclosures_ip_rating_and_its_locations_description_are_typed_in_its_form() {
+    let (mut h, _) = panel_page();
+    let enclosure = |h: &mut H| doc(h).enclosures().values().next().unwrap().clone();
+    let described = |h: &mut H| {
+        let d = doc(h);
+        d.project().locations.iter().find(|l| l.tag.as_str() == "+CP1").and_then(|l| l.descriptions.values().next().map(ToString::to_string))
+    };
+    let field = |key: &str| format!("{}.{key}", ecad_app::workspace::detail::DETAIL_FIELD);
+    let before = head(&mut h);
+    type_into(&mut h, &field("ip_rating"), "ip54");
+    assert_eq!(enclosure(&mut h).ip_rating.map(|i| i.to_string()).as_deref(), Some("IP54"));
+    type_into(&mut h, &field("english"), "Pump control panel");
+    assert_eq!((head(&mut h), described(&mut h).as_deref()), (before + 2, Some("Pump control panel")));
+    run(&mut h, "designationedit", json!({"aspect": "location", "tag": "+CP1", "description": "Feed pumps"}));
+    assert_eq!(h.get_by_id(&field("english")).value().as_deref(), Some("Feed pumps"));
+    type_into(&mut h, &field("english"), "");
+    assert_eq!(described(&mut h), None);
+    type_into(&mut h, &field("ip_rating"), "54");
+    assert_eq!(enclosure(&mut h).ip_rating.map(|i| i.to_string()).as_deref(), Some("IP54"), "refused, nothing written");
+    assert!(h.state().panel.devices.store.refusal().is_some_and(|r| r.contains("IP65")));
+}
+
 #[test]
 fn a_selected_rail_and_trunking_run_show_their_sections() {
     let (mut h, _) = panel_page();
@@ -119,11 +147,30 @@ fn a_selected_rail_and_trunking_run_show_their_sections() {
     let run_id = run(&mut h, "trunking", json!({"location": "+CP1", "from": [20, 700], "length": 500}))["item"].as_str().unwrap().to_string();
     select_item(&mut h, &run_id);
     assert!(h.query_by_id(&section_name(TRUNKING)).is_some(), "the Trunking section");
-    h.get_by_id("ecad.panel.trunking.type.closed").click();
-    h.run_steps(4);
-    let d = doc(&mut h);
-    let it = &d.panel_items()[&ecad_model::PanelItemId::parse(&run_id).unwrap()];
-    assert!(matches!(it.kind, ecad_model::objects::panel::PanelItemKind::Trunking { style: ecad_model::objects::panel::TrunkingStyle::Closed, .. }));
+    use ecad_model::objects::panel::{PanelItemKind, TrunkingType};
+    let of = |h: &mut H| match &doc(h).panel_items()[&ecad_model::PanelItemId::parse(&run_id).unwrap()].kind {
+        PanelItemKind::Trunking { trunking_type, .. } => trunking_type.clone(),
+        other => panic!("{other:?}"),
+    };
+    let pick = |h: &mut H, word: &str| {
+        h.get_by_id("ecad.panel.trunking.type").click();
+        h.run_steps(3);
+        h.get_by_label(word).click();
+        h.run_steps(4);
+    };
+    pick(&mut h, "Closed");
+    assert_eq!(of(&mut h), TrunkingType::Closed);
+    // Custom asks for its name, and writes nothing until it has one.
+    const NAME: &str = "ecad.panel.trunking.type.name";
+    let before = head(&mut h);
+    pick(&mut h, "Custom");
+    assert!(h.get_by_id(NAME).is_focused(), "the name is typed at once");
+    assert_eq!((head(&mut h), of(&mut h)), (before, TrunkingType::Closed));
+    type_into(&mut h, NAME, "Halogen-free");
+    assert_eq!((head(&mut h), of(&mut h).to_string()), (before + 1, "custom:Halogen-free".to_string()));
+    pick(&mut h, "Tray");
+    assert_eq!(of(&mut h), TrunkingType::Tray);
+    assert!(h.query_by_id(NAME).is_none(), "a built-in type has no name to type");
 }
 
 #[test]
@@ -372,7 +419,7 @@ fn the_ribbon_draws_a_fitted_plate() {
     use ecad_app::commands::{actions, ribbon};
     let (mut h, _) = panel_page();
     let mount: Vec<_> = ribbon::all().filter(|g| g.caption == "Mount").flat_map(|g| g.buttons).map(|b| b.label).collect();
-    assert_eq!(mount, ["Rail", "Trunking", "Cut-out", "Fitted plate"]);
+    assert_eq!(mount, ["Rail", "Trunking", "Cut-out", "Fitted plate", "Busbar"]);
     h.state_mut().start_tool(actions::find("panel.fitted_plate").unwrap());
     h.run_steps(3);
     let prompt = h.state().cad.session.current_prompt().map(|p| p.display()).unwrap_or_default();

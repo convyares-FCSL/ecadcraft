@@ -239,7 +239,7 @@ pub struct Entry {
     pub line: u8,
     /// The device's tag (empty for an item, and for a device that has none).
     pub tag: String,
-    /// An item's tags: a loose item's own, the devices it lies across (a busbar's), in order, or the cable it is on (a gland's); empty for anything else.
+    /// An item's tags: a loose item's own, or the cable it is on (a gland's); empty for anything else.
     pub spans: Vec<String>,
     pub location: Option<String>,
     pub description: Option<String>,
@@ -341,7 +341,7 @@ impl Entry {
     pub fn total(&self) -> Option<Qty> {
         if self.per_sub() { self.qty.checked_mul(self.subs.len()) } else { Some(self.qty) }
     }
-    /// The tags it shows: `-K03`, or `-F01:1, -F01:2` for a `for` line; for an item, the devices it spans.
+    /// The tags it shows: `-K03`, or `-F01:1, -F01:2` for a `for` line; for an item, those of [`Entry::spans`].
     pub fn tags(&self) -> Vec<String> {
         if self.is_item() {
             return self.spans.clone();
@@ -1026,9 +1026,10 @@ impl BomRow {
         }
     }
 
-    /// Wire and cable whose length is not known have no Qty (an empty cell, never "0 m"); the description says so.
+    /// Wire and cable whose length is not known have no Qty (an empty cell, never "0 m"); the description says so. Nor has a busbar
+    /// bought in metres that lies on no panel.
     pub fn no_qty(&self) -> bool {
-        self.supply.is_some() && self.qty.0 == 0
+        self.qty.0 == 0
     }
 
     /// Its description; empty when its devices say different things, `None` when nothing gives it one.
@@ -1389,14 +1390,10 @@ fn ends_text(location: &Option<String>, devices: &[String]) -> String {
     parts.join(" ")
 }
 
-/// Whether the own part of `of`, a device or a busbar on a panel, was taken off the BOM on purpose.
+/// Whether the own part of `of`, a device, was taken off the BOM on purpose.
 pub fn left_out(doc: &Document, of: Owner) -> bool {
     let part = match of {
         Owner::Device(d) => doc.devices().get(&d).and_then(|d| d.main.as_deref()),
-        Owner::PanelItem(i) => match doc.panel_items().get(&i).map(|i| &i.kind) {
-            Some(ecad_model::objects::panel::PanelItemKind::Busbar { part, .. }) => Some(part),
-            _ => None,
-        },
         _ => None,
     };
     part.is_some_and(|p| p.on_bom == Some(ecad_model::objects::parts::OnBom::LeftOut))

@@ -26,10 +26,10 @@
 //!   centre, the quarter turn and the rail or the fitted plate it sits on. Its outline comes from the device's [`Datasheet`].
 //! - A dimension measures between two [`Anchor`]s and follows them; an anchor whose object is gone leaves
 //!   the dimension in place (an orphan, which Checks lists).
-//! - A busbar is a bar laid across devices side by side on one rail (a comb busbar cut to length): it names its
-//!   rail and the devices at its two ends. Its length runs from one end device's footprint to the other's, read
-//!   where they are now, so it moves and stretches with them. An end device not on the rail draws no bar (Checks
-//!   lists it).
+//! - A busbar on a panel is where a busbar device lies: across devices side by side on one rail (a comb busbar cut to length). It
+//!   names the device, the rail, what it lies across ([`BusbarEnds`]) and the edge of the devices it lies on. Its tag, size and
+//!   part are the device's; its length runs from one end device's footprint to the other's, read where they are now, so it moves
+//!   and stretches with them. An end device not on the rail draws no bar (Checks lists it).
 //! - What a 3D program last said of a footprint, a panel item or an enclosure is kept beside ECAD's own values, in its
 //!   `in_3d` ([`in_3d`]).
 //! - [`Datasheet`] holds the typed values from a device's datasheet that the drawing needs: its size, how it
@@ -305,13 +305,113 @@ impl PlateUse {
 }
 
 crate::word_enum! {
-    /// A trunking run's type.
+    /// A trunking run's type as the files shared with a 3D program say it. They have no word for a type of one's own
+    /// ([`TrunkingType::in_file`]).
     #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
     pub enum TrunkingStyle {
         #[default]
         Slotted,
         Closed,
         Tray,
+    }
+}
+
+/// The name typed for a trunking type of one's own.
+pub type TrunkingTypeName = crate::objects::styles::StyleName;
+
+/// A trunking run's type: a built-in one, or a name of one's own. It is words only: nothing is drawn or checked by it.
+///
+/// Its text form, for a command: the built-in's word (`slotted`), or `custom:` and the name.
+///
+/// # Example
+/// ```
+/// use ecad_model::objects::panel::TrunkingType;
+/// let own = TrunkingType::parse("custom:Halogen-free").unwrap();
+/// assert_eq!((own.to_string().as_str(), own.name()), ("custom:Halogen-free", "Halogen-free"));
+/// assert_eq!(serde_json::to_string(&own).unwrap(), r#"{"custom":"Halogen-free"}"#);
+/// assert_eq!(serde_json::to_string(&TrunkingType::Tray).unwrap(), r#""tray""#);
+/// // A built-in's own name is that built-in, and a name with nothing before it is no type.
+/// assert_eq!(TrunkingType::parse("custom:Closed"), Some(TrunkingType::Closed));
+/// assert_eq!(TrunkingType::parse("Halogen-free"), None);
+/// ```
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TrunkingType {
+    #[default]
+    Slotted,
+    Closed,
+    Tray,
+    /// A name of one's own.
+    Custom(TrunkingTypeName),
+}
+
+impl TrunkingType {
+    /// Before the name of a type of one's own, in its text form.
+    pub const CUSTOM: &str = "custom:";
+    /// The built-in types, in the order a list shows them.
+    pub const BUILT_IN: [TrunkingType; 3] = [TrunkingType::Slotted, TrunkingType::Closed, TrunkingType::Tray];
+
+    /// The word of a built-in type; `None` for one's own.
+    pub fn word(&self) -> Option<&'static str> {
+        match self {
+            TrunkingType::Slotted => Some("slotted"),
+            TrunkingType::Closed => Some("closed"),
+            TrunkingType::Tray => Some("tray"),
+            TrunkingType::Custom(_) => None,
+        }
+    }
+
+    /// Its name: the built-in's word, or one's own name.
+    pub fn name(&self) -> &str {
+        match self {
+            TrunkingType::Custom(name) => name.as_str(),
+            built_in => built_in.word().unwrap_or_default(),
+        }
+    }
+
+    /// The type of text form `text`, a word in any case; `None` for a word that is no built-in and for a name that is empty, too
+    /// long or not one line.
+    pub fn parse(text: &str) -> Option<TrunkingType> {
+        let t = text.trim();
+        let built_in = |w: &str| TrunkingType::BUILT_IN.into_iter().find(|k| k.word().is_some_and(|x| x.eq_ignore_ascii_case(w)));
+        match t.get(..Self::CUSTOM.len()).filter(|p| p.eq_ignore_ascii_case(Self::CUSTOM)) {
+            Some(p) => {
+                let name = t.get(p.len()..)?.trim();
+                built_in(name).or_else(|| TrunkingTypeName::new(name).ok().map(TrunkingType::Custom))
+            }
+            None => built_in(t),
+        }
+    }
+
+    /// What the files shared with a 3D program say for it. They have no word for one's own, which they give as slotted.
+    pub fn in_file(&self) -> TrunkingStyle {
+        match self {
+            TrunkingType::Slotted | TrunkingType::Custom(_) => TrunkingStyle::Slotted,
+            TrunkingType::Closed => TrunkingStyle::Closed,
+            TrunkingType::Tray => TrunkingStyle::Tray,
+        }
+    }
+
+    /// The type a file means by `said` for a run that is `self` here: `self` while the file says no more than ECAD wrote.
+    #[must_use]
+    pub fn said_in_file(&self, said: Option<TrunkingStyle>) -> TrunkingType {
+        match said {
+            Some(s) if s != self.in_file() => match s {
+                TrunkingStyle::Slotted => TrunkingType::Slotted,
+                TrunkingStyle::Closed => TrunkingType::Closed,
+                TrunkingStyle::Tray => TrunkingType::Tray,
+            },
+            _ => self.clone(),
+        }
+    }
+}
+
+impl std::fmt::Display for TrunkingType {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            TrunkingType::Custom(name) => write!(f, "{}{name}", Self::CUSTOM),
+            built_in => f.write_str(built_in.name()),
+        }
     }
 }
 
@@ -929,6 +1029,9 @@ pub struct Enclosure {
     /// then nothing on the plate is judged against the door.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub room: Option<Mm>,
+    /// Its degree of protection with the door shut, by its datasheet. No check goes by it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ip_rating: Option<crate::objects::devices::IpCode>,
     /// Its own part, for the BOM ([`PartLine`]: every field may be blank).
     #[serde(default, skip_serializing_if = "PartLine::is_blank")]
     pub part: PartLine,
@@ -952,6 +1055,7 @@ impl Enclosure {
             plate,
             door: Some(size.front()),
             room: None,
+            ip_rating: None,
             part: PartLine::default(),
             heat: None,
             user: Default::default(),
@@ -1060,7 +1164,8 @@ pub enum PanelItemKind {
         axis: Axis,
         width: Mm,
         depth: Mm,
-        style: TrunkingStyle,
+        #[serde(rename = "type")]
+        trunking_type: TrunkingType,
         #[serde(default, skip_serializing_if = "PartLine::is_blank")]
         part: PartLine,
     },
@@ -1068,14 +1173,15 @@ pub enum PanelItemKind {
     CutOut { at: FacePt, shape: CutOutShape },
     /// A dimension between two anchors, its line `offset` from the measured points.
     Dimension { a: Anchor, b: Anchor, axis: Axis, offset: Mm },
-    /// A busbar across the devices on rail `rail` from device `from` to device `to` (either order); its length is
-    /// theirs, read from their footprints.
+    /// Where busbar device `device` lies: across devices on rail `rail`, on `edge` of them; its length is theirs, read from
+    /// their footprints.
     Busbar {
+        device: DeviceId,
         rail: PanelItemId,
-        from: DeviceId,
-        to: DeviceId,
-        #[serde(default, skip_serializing_if = "PartLine::is_blank")]
-        part: PartLine,
+        #[serde(default, skip_serializing_if = "is_default")]
+        ends: BusbarEnds,
+        #[serde(default, skip_serializing_if = "is_default")]
+        edge: BusbarEdge,
     },
     /// A loose plate fitted to the face, by its centre, its size as seen on the face.
     FittedPlate {
@@ -1086,6 +1192,37 @@ pub enum PanelItemKind {
         #[serde(default, skip_serializing_if = "PartLine::is_blank")]
         part: PartLine,
     },
+}
+
+/// What a busbar on a panel lies across.
+///
+/// # Example
+/// ```
+/// use ecad_model::DeviceId;
+/// use ecad_model::objects::panel::BusbarEnds;
+/// assert_eq!(serde_json::to_string(&BusbarEnds::Auto).unwrap(), r#""auto""#);
+/// let picked = BusbarEnds::Between { from: DeviceId(1), to: DeviceId(2) };
+/// assert!(serde_json::to_string(&picked).unwrap().starts_with(r#"{"between":{"from":"#));
+/// ```
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case", deny_unknown_fields)]
+pub enum BusbarEnds {
+    /// From the first to the last device on its rail that its runs join.
+    #[default]
+    Auto,
+    /// From one picked device to another, in either order.
+    Between { from: DeviceId, to: DeviceId },
+}
+
+crate::word_enum! {
+    /// The edge of the devices a busbar lies on. On an upright rail the top is their right edge and the bottom their left one,
+    /// as they lie turned a quarter.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
+    pub enum BusbarEdge {
+        #[default]
+        Top,
+        Bottom,
+    }
 }
 
 /// Something drawn on a face that is not a device (stored intent).
@@ -1141,6 +1278,14 @@ impl PanelItem {
     /// Whether it can stand on a fitted plate: a rail, a trunking run or a cut-out.
     pub fn stands_on_plates(&self) -> bool {
         matches!(self.kind, PanelItemKind::Rail { .. } | PanelItemKind::Trunking { .. } | PanelItemKind::CutOut { .. })
+    }
+
+    /// The busbar device it is the place of, if it is one's.
+    pub fn busbar(&self) -> Option<DeviceId> {
+        match self.kind {
+            PanelItemKind::Busbar { device, .. } => Some(device),
+            _ => None,
+        }
     }
 
     /// Whether it is a dimension.

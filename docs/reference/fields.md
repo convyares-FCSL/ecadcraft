@@ -288,12 +288,14 @@ Stored as `Enclosure`.
 | Its location entry | `location` | identity | identity |
 | Outer size, plate size, door size | `size`, `plate`, `door` | typed | size and plate: identity; door: no |
 | Plate to door, in mm: from the front of the plate to the shut door | `room` | typed | no |
+| IP rating | `ip_rating` | typed | no |
 | Part (manufacturer, manufacturer part number, supplier, supplier part number, description, include in BOM, consumable, datasheet, link, pack sizes) | `part` | typed | no |
 | Heat | `heat` | typed, as below | no |
 | What 3D last said of it | `in_3d` | read from 3D | no |
 | User field 1 to 5 | `user` | user | never |
 
-The BOM row's words come from the size or profile unless the part has its own description.
+The BOM row's words come from the size and IP rating, or the profile, unless the part has its own description. What an enclosure is for is its
+location's Description, shown and typed in the enclosure's Properties too; nothing of it is stored on the enclosure.
 
 Stored as `EnclosureHeat`.
 
@@ -322,10 +324,10 @@ A run's part has the fields of an enclosure's, with a stock length and no pack s
 | Panel item | Stored as | Its fields |
 | --- | --- | --- |
 | Rail | `PanelItemKind::rail` | `from` (where it starts), `axis`, `length`, `profile`, `part` |
-| Trunking run | `PanelItemKind::trunking` | `from`, `axis`, `length`, `width`, `depth`, `style`, `part` |
+| Trunking run | `PanelItemKind::trunking` | `from`, `axis`, `length`, `width`, `depth`, `type` (Slotted, Closed, Tray, or Custom with a name), `part` |
 | Cut-out | `PanelItemKind::cut_out` | `at`, `shape` |
 | Dimension | `PanelItemKind::dimension` | `a`, `b` (the two places it measures between), `axis`, `offset` |
-| Busbar | `PanelItemKind::busbar` | `rail`, `from`, `to` (its two end devices), `part` |
+| Busbar | `PanelItemKind::busbar` | `device` (the busbar), `rail`, `ends` (Auto, or between two devices), `edge` (Top or Bottom); its tag, size and part are the device's |
 | Fitted plate | `PanelItemKind::fitted_plate` | `use`, `at`, `size`, `part` |
 
 ## Device in a panel
@@ -997,6 +999,7 @@ What a field above holds, where that is more than one word or number.
 | A device's size | `DeviceSize` | `width`, `height`, `depth` |
 | A rectangular cut-out | `CutOutShape::rect` | `width`, `height` |
 | A round cut-out | `CutOutShape::round` | `diameter` |
+| The two devices a busbar on a panel lies between, when they were picked | `BusbarEnds::between` | `from`, `to` |
 | Where a symbol stands | `Placement` | `origin`, `rotation`, `mirror`, `scale` |
 | A drawn symbol | `SymbolInstance` | `definition`, `placement` |
 | A line | `Primitive::Line` | `a`, `b` |
@@ -1083,7 +1086,7 @@ What a field above holds, where that is more than one word or number.
 | A device's stand-in box in 3D | `ShapeIn3d` | `size`, `front`, `picture` |
 | The picture of a part | `Picture` | `view`, `fits` |
 | What 3D last said of a rail | `ItemIn3d::rail` | `face`, `from`, `axis`, `length`, `profile`, `part_no` |
-| What 3D last said of a trunking run | `ItemIn3d::trunking` | `face`, `from`, `axis`, `length`, `width`, `depth`, `style`, `part_no` |
+| What 3D last said of a trunking run | `ItemIn3d::trunking` | `face`, `from`, `axis`, `length`, `width`, `depth`, `type`, `part_no` |
 | What 3D last said of a cut-out | `ItemIn3d::cut_out` | `face`, `at`, `shape` |
 | What a dimension starts or ends at, a place on the face | `Anchor::face` | `face`, `point` |
 | What a dimension starts or ends at, a panel item | `Anchor::item` | `item`, `point` |

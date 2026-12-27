@@ -6,7 +6,7 @@ use ecad_model::geometry::units::Mm;
 use ecad_model::naming::tag::{TagSlot, TagState};
 use ecad_model::objects::devices::PartText;
 use ecad_model::objects::panel::{
-    Axis, CutOutShape, Datasheet, Face, FacePt, Mounting, PanelItemKind, PanelPlacement, QuarterTurn, RailProfile, Scale, Size2, Size3, TrunkingStyle,
+    Axis, CutOutShape, Datasheet, Face, FacePt, Mounting, PanelItemKind, PanelPlacement, QuarterTurn, RailProfile, Scale, Size2, Size3, TrunkingType,
 };
 use ecad_model::{
     Device, DeviceId, Document, Enclosure, EnclosureId, Form, ListTag, Location, LocationId, Page, PageId, PageKind, PanelItem, PanelItemId,
@@ -73,7 +73,7 @@ pub(super) fn project() -> Document {
                 axis: Axis::Horizontal,
                 width: Mm(60.0),
                 depth: Mm(80.0),
-                style: TrunkingStyle::Slotted,
+                trunking_type: TrunkingType::Slotted,
                 part: Default::default(),
             }),
         );

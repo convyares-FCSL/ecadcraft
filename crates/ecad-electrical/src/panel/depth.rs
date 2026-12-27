@@ -6,7 +6,8 @@
 //! - The cabinet's own directions are x from its left and y from its bottom, seen from the front, and z from its back to its shut
 //!   door. The plate and the door are centred on its front ([`Cabinet`]); the plate's front is **Plate to door** behind the door.
 //! - A device is a box: its footprint by its depth, from the front of the rail it is on or from its face. One in a door or a wall
-//!   reaches **Depth behind** the other way too. A rail and a trunking run are boxes; a cut-out, a fitted plate, a busbar and a dimension are not.
+//!   reaches **Depth behind** the other way too. A rail, a trunking run and a busbar on its devices, from the front of its rail, are boxes;
+//!   a cut-out, a fitted plate and a dimension are not.
 //! - A blank gives no result: with no plate to door nothing on the plate has a place in the cabinet, and a device with no depth, or
 //!   one in a door or wall with no depth behind, has no box ([`Solid::box_in`]). It is named as not checked, never as clear.
 //! - Two boxes on different faces that reach into each other by more than [`BUTTED_MM`] every way meet, and so does a box on the
@@ -34,6 +35,8 @@ pub enum Thing {
     Device(DeviceId, RepresentationId),
     /// A rail or a trunking run.
     Run(PanelItemId),
+    /// A busbar laid across devices.
+    Busbar(DeviceId, PanelItemId),
 }
 
 /// A box in the cabinet: from and to along x, y and z, millimetres.
@@ -206,12 +209,29 @@ pub fn goes_through(mounting: Option<Mounting>, face: Face, on_rail: bool) -> bo
     face != Face::Plate && !on_rail && !matches!(mounting, Some(Mounting::Rail | Mounting::Plate))
 }
 
-fn device(doc: &Document, f: &Footprint) -> Option<Solid> {
-    let sheet = &doc.devices().get(&f.device)?.datasheet;
-    let rail = f.place.rail.and_then(|r| match doc.panel_items().get(&r)?.kind {
+/// How far the front of rail `rail` is from its face.
+fn rail_front(doc: &Document, rail: PanelItemId) -> Option<f64> {
+    match doc.panel_items().get(&rail)?.kind {
         PanelItemKind::Rail { profile, .. } => Some(profile.height().0),
         _ => None,
-    });
+    }
+}
+
+fn busbar(doc: &Document, id: PanelItemId, it: &ecad_model::PanelItem) -> Option<Solid> {
+    let PanelItemKind::Busbar { device, rail, .. } = &it.kind else { return None };
+    Some(Solid {
+        of: Thing::Busbar(*device, id),
+        face: it.face,
+        area: crate::panel::busbar_span(doc, it)?.bar,
+        from: rail_front(doc, *rail)?,
+        depth: doc.devices().get(device)?.datasheet.size.and_then(|s| s.depth).map(|d| d.0),
+        behind: Some(0.0),
+    })
+}
+
+fn device(doc: &Document, f: &Footprint) -> Option<Solid> {
+    let sheet = &doc.devices().get(&f.device)?.datasheet;
+    let rail = f.place.rail.and_then(|r| rail_front(doc, r));
     let through = goes_through(sheet.mounting, f.place.face, rail.is_some());
     Some(Solid {
         of: Thing::Device(f.device, f.rep),
@@ -223,12 +243,13 @@ fn device(doc: &Document, f: &Footprint) -> Option<Solid> {
     })
 }
 
-/// Every device, rail and trunking run on enclosure `e`.
+/// Every device, busbar, rail and trunking run on enclosure `e`.
 pub fn solids(doc: &Document, e: EnclosureId) -> Vec<Solid> {
     let runs = doc.panel_items().iter().filter(|(_, it)| it.enclosure == e).filter_map(|(id, it)| {
         let depth = match &it.kind {
             PanelItemKind::Rail { profile, .. } => profile.height(),
             PanelItemKind::Trunking { depth, .. } => *depth,
+            PanelItemKind::Busbar { .. } => return busbar(doc, *id, it),
             _ => return None,
         };
         let Mm(depth) = depth;
@@ -428,7 +449,7 @@ const MOST_NAMED: usize = 3;
 pub fn findings(doc: &Document, e: EnclosureId, enc: &Enclosure, depth: &Depth) -> Findings {
     let runs: BTreeMap<_, _> = crate::panel::checks::run_names(doc, e).into_iter().collect();
     let name = |i: usize| match depth.solids.get(i).map(|s| s.of) {
-        Some(Thing::Device(d, _)) => Fill::own(tag_words(doc, d)),
+        Some(Thing::Device(d, _) | Thing::Busbar(d, _)) => Fill::own(tag_words(doc, d)),
         Some(Thing::Run(id)) => runs.get(&id).map_or_else(|| Fill::Text(String::new()), |n| Fill::own(n.sentence())),
         None => Fill::Text(String::new()),
     };

@@ -479,8 +479,8 @@ terminals as **one conductor**. Nobody cuts a wire for it: it is ordered as one 
 - **What goes in it:** the drawn runs it stands for. Each run is a line between terminals whose wire is
   linked to the busbar; the terminals it joins are one net, as wires make them.
 - **What doesn't:** wire values. A busbar run has no wire number, size, colours or cut length, is not in the
-  wire list as a wire to cut and gets no wire label. The bar's own drawing (a comb symbol) and its length are
-  not worked out.
+  wire list as a wire to cut and gets no wire label. The bar has no symbol of its own (a comb).
+- **Where it lies:** across devices on a rail of the panel, where its length is worked out ([Busbars on a panel](panel-layout.md#busbars)).
 
 ## Wire settings
 

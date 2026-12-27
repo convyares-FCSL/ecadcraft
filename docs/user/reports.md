@@ -203,8 +203,8 @@ An enclosure and the rails and trunking runs drawn on its panel layout page are 
 themselves once their part names something to buy (with none, Checks lists them as **No part chosen**), as items at
 the enclosure's location: the enclosure by its part (`Enclosure 600 × 800 × 250`,
 one piece), and each rail or trunking run by its part in metres of its cut length (`DIN rail TS35 × 7.5`,
-`Trunking 60 × 80 slotted`); a busbar is in metres of the devices it spans, tagged with them and named by its
-part's description (see [panel-layout.md](panel-layout.md)). Their part is a part line like an item's: manufacturer and manufacturer part number,
+`Trunking 60 × 80 slotted`). A busbar has the one row of its device, one piece, or in metres as long as the devices it lies across (see
+[Busbars](panel-layout.md#busbars)). The part of an enclosure, a rail or a trunking run is a part line like an item's: manufacturer and manufacturer part number,
 supplier and supplier part number, each cleared on its own. Supplier,
 Supplier Part No and Description are fields beside Manufacturer Part No in the right panel, and an enclosure has pack sizes too.
 Runs of one part add up, to the millimetre; runs with no manufacturer part number (a supplier or supplier part number only) add up
@@ -241,8 +241,8 @@ thing is. A gland has no tick.
 
 A part counted in metres can have a **Stock length**: the length one piece is sold in, `2` or `2 m`. The BOM then buys whole
 pieces, with the lengths to cut beside them: `2 × 2 m`, cut to `1.2 m, 0.45 m, 0.45 m`. Without one it is listed in metres.
-A rail or trunking run is one cut, as long as it is drawn, up to the next whole millimetre; a busbar as long as the devices it
-spans; a part line or an item in metres is one cut of its Qty.
+A rail or trunking run is one cut, as long as it is drawn, up to the next whole millimetre; a busbar in metres as long as the devices it
+lies across; a part line or an item in metres is one cut of its Qty.
 
 **How the pieces are counted.** The cuts are taken longest first, each from the first piece that still has room for it, else from
 a new piece. What the BOM buys is the number of pieces that plan uses, so it is always enough. The plan is not always the best
@@ -259,7 +259,7 @@ one there is: with many cuts of mixed lengths it can ask for a piece more than t
 The CSV has a **Stock length** and a **Cut lengths** column; its `Qty` is then the number of pieces and its `Unit` `length of 2 m`. On
 the page the cuts are listed under the description.
 
-Typed: `rail {"item":"<id>","stock_length":2}` (also `trunking`, `panelbusbar`, `partset`, `partline`, `bomitem`), `null` to clear it. A part counted in
+Typed: `rail {"item":"<id>","stock_length":2}` (also `trunking`, `partset`, `partline`, `bomitem`), `null` to clear it. A part counted in
 pieces is refused one.
 
 ### Supplier part numbers

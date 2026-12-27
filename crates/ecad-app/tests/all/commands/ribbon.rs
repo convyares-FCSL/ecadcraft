@@ -176,7 +176,7 @@ fn the_fixed_row_of_a_panel_layout() {
     let layout = rows(ribbon::groups(Workspace::Panels, Tab::Layout, PageType::Panel));
     let of = |caption: &str| layout.iter().find(|g| g.0 == caption).map(|g| (g.1.as_str(), g.2.as_str())).unwrap();
     assert_eq!(of("Place"), ("From list, By tag", ""));
-    assert_eq!(of("Annotate"), ("Dimension, Text", "Line, Image"));
+    assert_eq!(of("Annotate"), ("Dimension, Text", "Note, Line, Image"));
     let (row, panel) = of("Modify");
     assert_eq!(row, "Move, Copy, Array on panel, Rotate");
     assert!(panel.starts_with("Mirror X, Mirror Y, Edit, Close up") && !panel.contains("Tidy wires"), "{panel}");

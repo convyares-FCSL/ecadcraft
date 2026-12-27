@@ -1,11 +1,13 @@
-//! A busbar across devices on one rail: drawn over them with its part number, as long as they span and moving with
-//! them; on the BOM in metres of that span, the kept model equal to a rebuild after its devices move; listed by Checks
-//! once a device leaves its rail; gone with its rail.
+//! A busbar across devices on one rail is one device: its ends Auto or picked, its place drawn from the devices there and never stored,
+//! one row on the BOM, listed by Checks when it is not drawn, laid by clicks.
 
 use crate::common::{H, id, place};
 
+use ecad_canvas::Input;
 use ecad_canvas::doc::EntityKind;
-use ecad_electrical::panel::{footprint_area, footprint_of};
+use ecad_canvas::geom::Vec2;
+use ecad_electrical::devices::tags::tag_words;
+use ecad_electrical::panel::{busbar_devices, busbar_ends, busbar_place, busbar_span, footprint_area, footprint_of, to_place};
 use ecad_electrical::reports::kept::ReportModels;
 use ecad_electrical::reports::{BomRow, Group};
 use ecad_engine::panel::draw::{PanelObject, PanelPart, parts_on_page};
@@ -40,11 +42,34 @@ fn bom(h: &mut H) -> Vec<BomRow> {
     h.cfg(|p| p.reports().bom_with(Group::Part, false))
 }
 
-/// The busbar row's metres, in mm.
-fn bom_mm(h: &mut H) -> Option<f64> {
-    let rows = bom(h);
-    let r = rows.iter().find(|r| r.description.as_deref() == Some("Busbar"))?;
-    r.qty_text().strip_suffix(" m").and_then(|m| m.parse::<f64>().ok()).map(|m| m * 1000.0)
+/// A busbar over devices `over`, its runs drawn between their symbols, tagged by the project.
+fn run_over(h: &mut H, over: &[DeviceId]) -> DeviceId {
+    let doc = h.doc();
+    let first = |d: DeviceId| doc.connection_points_of(d).map(|(t, _)| t).next().unwrap().hex();
+    let wires: Vec<String> = over
+        .windows(2)
+        .map(|w| h.run("connectpoints", json!({"from": first(w[0]), "to": first(w[1])})).unwrap()["wire"].as_str().unwrap().to_string())
+        .collect();
+    id(&h.run("busbar", json!({"wires": wires})).unwrap(), "device")
+}
+
+/// The Qty of busbar `d`'s rows on the BOM.
+fn qty(h: &mut H, d: DeviceId) -> Vec<String> {
+    let tag = tag_words(&h.doc(), d);
+    bom(h).iter().filter(|r| r.tags.contains(&tag)).map(BomRow::qty_text).collect()
+}
+
+fn metres(h: &mut H, d: DeviceId) -> f64 {
+    let q = qty(h, d);
+    assert_eq!(q.len(), 1, "one row: {q:?}");
+    q[0].strip_suffix(" m").and_then(|m| m.parse::<f64>().ok()).expect("in metres") * 1000.0
+}
+
+/// The devices at busbar `d`'s ends, when it is drawn.
+fn ends(h: &mut H, d: DeviceId) -> Option<(DeviceId, DeviceId)> {
+    let doc = h.doc();
+    let (_, it) = busbar_place(&doc, d).expect("it is laid");
+    busbar_span(&doc, it).and(busbar_ends(&doc, it))
 }
 
 fn same_as_built(h: &mut H) {
@@ -87,93 +112,184 @@ fn checks_of(h: &mut H, kind: &str) -> usize {
     rows.iter().filter(|r| r["kind"] == kind).count()
 }
 
-/// The bar lies over its two end devices, from the first's left edge to the last's right edge, above their tops, with
-/// its Item number on the BOM and never its part number; on the BOM it is their span in metres. Moving the last device stretches it on the page and the BOM
-/// (the kept model equal to a rebuild); taking it off the panel leaves no bar and no BOM row, and Checks says why.
+/// Laid with Auto ends it lies from the first to the last device its runs join, on their tops, and follows them: the drawing, the Checks
+/// and its row in metres.
 #[test]
-fn a_busbar_spans_its_devices_and_follows_them() {
-    let (mut h, page, _rail, k) = panel(0x5f_01);
-    let v = h.run("panelbusbar", json!({"from": k[0].hex(), "to": k[1].hex(), "manufacturer_part_no": "BB-9"})).unwrap();
-    let bar: PanelItemId = id(&v, "item");
-    let first = span(&mut h, k[0], k[1]);
-    assert!((bom_mm(&mut h).expect("a Busbar row") - first).abs() < 1.0, "the BOM length is the devices' span");
-    same_as_built(&mut h);
+fn a_busbar_on_auto_lies_over_the_devices_its_runs_join_and_follows_them() {
+    let (mut h, page, rail, k) = panel(0x5f_01);
+    let bar = run_over(&mut h, &k[..2]);
+    let said = h.run("panelbusbar", json!({"device": bar.hex(), "rail": rail})).unwrap();
+    let item: PanelItemId = id(&said, "item");
+    assert_eq!(ends(&mut h, bar), Some((k[0], k[1])));
+    assert!(!to_place(&h.doc(), h.doc().panel_items()[&item].enclosure).contains(&bar), "it is in the panel");
 
     let doc = h.doc();
     let rep = |d: DeviceId| footprint_of(&doc, d).unwrap().rep;
-    h.run("panellabel", json!({"page": page, "shows": "bom-ref", "look": "inline"})).unwrap();
-    let item = h.cfg(|p| p.reports().clone()).bom_refs(&doc)[&ecad_electrical::reports::Owner::PanelItem(bar)].clone();
     let p = parts(&mut h, page);
-    let ((bx0, bx1), (by0, _)) = extent(&p, PanelObject::Item(bar)).expect("the bar is drawn");
+    let ((bx0, bx1), (by0, _)) = extent(&p, PanelObject::Item(item)).expect("the bar is drawn");
     let ((ax0, _), (_, ay1)) = extent(&p, PanelObject::Footprint(rep(k[0]))).unwrap();
-    let ((_, cx1), (_, cy1)) = extent(&p, PanelObject::Footprint(rep(k[1]))).unwrap();
-    assert!((bx0 - ax0).abs() < 1e-6 && (bx1 - cx1).abs() < 1e-6, "the bar runs from the first device's edge to the last's");
-    assert!(by0 >= ay1.max(cy1) - 1e-6, "the bar sits on the devices' tops");
-    let words: Vec<String> = p
-        .iter()
-        .filter(|x| x.of == PanelObject::Item(bar))
-        .filter_map(|x| match &x.kind {
-            EntityKind::Text(t) => Some(t.value.clone()),
-            _ => None,
-        })
-        .collect();
-    assert!(words.iter().any(|w| w.starts_with("BUSBAR") && w.ends_with(&item)) && words.iter().any(|w| w.contains("CUT TO LENGTH")), "{words:?}");
-    assert!(!words.iter().any(|w| w.contains("BB-9")), "a part number is on the BOM: {words:?}");
+    let ((_, cx1), _) = extent(&p, PanelObject::Footprint(rep(k[1]))).unwrap();
+    assert!((bx0 - ax0).abs() < 1e-6 && (bx1 - cx1).abs() < 1e-6, "from the first device's edge to the last's");
+    assert!(by0 >= ay1 - 1e-6, "on the devices' tops");
+    h.run("panelbusbar", json!({"item": item, "edge": "bottom"})).unwrap();
+    let (_, (_, y1)) = extent(&parts(&mut h, page), PanelObject::Item(item)).unwrap();
+    assert!(y1 < by0, "on their bottom edge");
 
-    h.run("panelmove", json!({"device": k[1].hex(), "by": [45, 0]})).unwrap_or_else(|_| {
-        // The next device butts it: move the third out of the way first.
-        h.run("panelmove", json!({"device": k[2].hex(), "by": [100, 0]})).unwrap();
-        h.run("panelmove", json!({"device": k[1].hex(), "by": [45, 0]})).unwrap()
-    });
-    let longer = span(&mut h, k[0], k[1]);
-    assert!(longer > first + 1.0, "the device moved away along the rail");
-    assert!((bom_mm(&mut h).unwrap() - longer).abs() < 1.0, "the BOM length followed the device");
+    h.run("partset", json!({"device": bar.hex(), "manufacturer_part_no": "BB-9", "unit": "m"})).unwrap();
+    let first = span(&mut h, k[0], k[1]);
+    assert!((metres(&mut h, bar) - first).abs() < 1.0, "as long as the devices");
     same_as_built(&mut h);
-    let ((_, bx1_after), _) = extent(&parts(&mut h, page), PanelObject::Item(bar)).unwrap();
-    assert!(bx1_after > bx1 + 1e-6, "the bar stretched with it");
+    // A run to the third device takes the bar there.
+    let doc = h.doc();
+    let point = |d: DeviceId| doc.connection_points_of(d).map(|(t, _)| t).next().unwrap().hex();
+    let more = h.run("connectpoints", json!({"from": point(k[1]), "to": point(k[2])})).unwrap()["wire"].clone();
+    h.run("busbar", json!({"wires": [more], "device": bar.hex()})).unwrap();
+    assert_eq!(ends(&mut h, bar), Some((k[0], k[2])));
+    let all = span(&mut h, k[0], k[2]);
+    assert!((metres(&mut h, bar) - all).abs() < 1.0 && all > first, "the row followed the run");
+    same_as_built(&mut h);
+    h.run("panelmove", json!({"device": k[2].hex(), "by": [60, 0]})).unwrap();
+    assert!((metres(&mut h, bar) - all - 60.0).abs() < 1.0, "and the device");
+    same_as_built(&mut h);
 
+    // With none of its devices on the rail it is not drawn, has no metres, and Checks says so.
     assert_eq!(checks_of(&mut h, "busbar-off-rail"), 0);
-    h.run("removefootprint", json!({"device": k[1].hex()})).unwrap();
-    assert!(extent(&parts(&mut h, page), PanelObject::Item(bar)).is_none(), "no bar without its end device");
-    assert_eq!(bom_mm(&mut h), None, "nor a BOM row");
-    same_as_built(&mut h);
+    for d in &k[..3] {
+        h.run("removefootprint", json!({"device": d.hex()})).unwrap();
+    }
+    assert_eq!(ends(&mut h, bar), None);
+    assert!(extent(&parts(&mut h, page), PanelObject::Item(item)).is_none());
+    assert_eq!(qty(&mut h, bar), [""], "in metres it has no quantity");
     assert_eq!(checks_of(&mut h, "busbar-off-rail"), 1);
+    same_as_built(&mut h);
 }
 
-/// A busbar's BOM row is tagged with every device it spans, in rail order, middle ones included, and named by its
-/// part's description; renaming a middle device reaches the row (the kept model equal to a rebuild).
+/// The two ends picked stay picked, whatever its runs join; one that leaves the rail leaves it not drawn.
 #[test]
-fn a_busbar_row_names_the_devices_it_spans() {
+fn picked_ends_stay_and_one_that_leaves_its_rail_is_named() {
     let (mut h, _page, _rail, k) = panel(0x5f_03);
-    let tags = |h: &mut H| {
-        let doc = h.doc();
-        k.iter().take(3).map(|d| ecad_electrical::devices::tags::tag_shown_of(&doc, *d).unwrap()).collect::<Vec<_>>()
-    };
-    let words = "Comb busbar 3-pole";
-    h.run("panelbusbar", json!({"from": k[2].hex(), "to": k[0].hex(), "manufacturer_part_no": "BB-9", "description": words})).unwrap();
-    let row = |h: &mut H| bom(h).into_iter().find(|r| r.manufacturer_part_no.as_deref() == Some("BB-9")).expect("the busbar's row");
-    let r = row(&mut h);
-    assert_eq!(r.description.as_deref(), Some(words), "the row is named by its part's description");
-    assert_eq!(r.tags, tags(&mut h), "every device it spans, in rail order");
-    same_as_built(&mut h);
-
-    h.run("setprop", json!({"device": k[1].hex(), "key": "tag", "value": "-Q9"})).unwrap();
-    assert_eq!(row(&mut h).tags, tags(&mut h), "a renamed middle device reaches the row");
-    assert!(!r.tags.contains(&tags(&mut h)[1]), "the middle device's tag changed");
+    let bar = run_over(&mut h, &k[..2]);
+    h.run("panelbusbar", json!({"device": bar.hex(), "from": k[2].hex(), "to": k[0].hex()})).unwrap();
+    assert_eq!(ends(&mut h, bar), Some((k[2], k[0])));
+    let doc = h.doc();
+    assert_eq!(busbar_devices(&doc, busbar_place(&doc, bar).unwrap().1), k[..3], "every device it lies across, in rail order");
+    // In pieces it is one, however long, and its row has its own tag alone.
+    h.run("partset", json!({"device": bar.hex(), "manufacturer_part_no": "BB-9"})).unwrap();
+    assert_eq!(qty(&mut h, bar), ["1"]);
+    h.run("removefootprint", json!({"device": k[2].hex()})).unwrap();
+    assert_eq!(ends(&mut h, bar), None);
+    assert_eq!(checks_of(&mut h, "busbar-off-rail"), 1);
+    assert_eq!(qty(&mut h, bar), ["1"], "bought all the same");
+    // Auto again: its runs are still on the rail.
+    let item = busbar_place(&h.doc(), bar).unwrap().0;
+    h.run("panelbusbar", json!({"item": item, "from": null, "to": null})).unwrap();
+    assert_eq!(ends(&mut h, bar), Some((k[0], k[1])));
+    assert_eq!(checks_of(&mut h, "busbar-off-rail"), 0);
     same_as_built(&mut h);
 }
 
-/// A busbar's end devices must be on the panel, on one rail; deleting the rail deletes its busbar.
+/// A new one is a device of the project, at the enclosure's location; it lies in one place, and both go with the device.
 #[test]
-fn a_busbar_lies_on_one_rail_and_goes_with_it() {
+fn a_new_busbar_is_one_device_in_one_place() {
     let (mut h, _page, rail, k) = panel(0x5f_02);
-    let err = h.run("panelbusbar", json!({"from": k[0].hex(), "to": k[3].hex()})).unwrap_err();
-    assert!(err.contains("no rail"), "{err}");
-    let other = device(&mut h, (400.0, 100.0));
-    let err = h.run("panelbusbar", json!({"from": k[0].hex(), "to": other.hex()})).unwrap_err();
-    assert!(err.contains("not on the panel"), "{err}");
-    let bar: PanelItemId = id(&h.run("panelbusbar", json!({"from": k[2].hex(), "to": k[0].hex()})).unwrap(), "item");
-    assert!(h.doc().panel_items().contains_key(&bar));
+    let devices = h.doc().devices().len();
+    let over = json!({"from": k[0].hex(), "to": k[1].hex()});
+    let item: PanelItemId = id(&h.run("panelbusbar", over).unwrap(), "item");
+    let doc = h.doc();
+    let bar = doc.panel_items()[&item].busbar().unwrap();
+    assert_eq!(doc.devices().len(), devices + 1);
+    assert_eq!(tag_words(&doc, bar), "-WB01");
+    assert_eq!(ecad_electrical::panel::enclosure_of(&doc, bar), Some(doc.panel_items()[&item].enclosure));
+    // Laid again it is moved.
+    let again: PanelItemId = id(&h.run("panelbusbar", json!({"device": "-WB01", "from": k[1].hex(), "to": k[2].hex()})).unwrap(), "item");
+    assert_eq!((again, ends(&mut h, bar)), (item, Some((k[1], k[2]))));
+    let err = h.run("placefootprint", json!({"device": bar.hex(), "at": [100, 200]})).unwrap_err();
+    assert!(err.contains("-WB01"), "one place only: {err}");
+
+    // Taken off the panel it is to place again; deleting its rail takes the place too.
+    h.run("deletepanelitem", json!({"item": item})).unwrap();
+    assert!(h.doc().devices().contains_key(&bar) && busbar_place(&h.doc(), bar).is_none());
+    h.run("panelbusbar", json!({"device": bar.hex(), "rail": rail})).unwrap();
     h.run("deletepanelitem", json!({"item": rail})).unwrap();
-    assert!(!h.doc().panel_items().contains_key(&bar), "the busbar went with its rail");
+    assert!(h.doc().devices().contains_key(&bar) && busbar_place(&h.doc(), bar).is_none(), "it went with its rail, the device stays");
+}
+
+/// Deleting the device takes its place, and one undo brings back both.
+#[test]
+fn a_deleted_busbar_takes_its_place_with_it() {
+    let (mut h, _page, _rail, k) = panel(0x5f_04);
+    let item: PanelItemId = id(&h.run("panelbusbar", json!({"from": k[0].hex(), "to": k[1].hex()})).unwrap(), "item");
+    let bar = h.doc().panel_items()[&item].busbar().unwrap();
+    h.run("ecaddelete", json!({"device": bar.hex()})).unwrap();
+    assert!(!h.doc().panel_items().contains_key(&item) && !h.doc().devices().contains_key(&bar));
+    h.run("undo", json!({})).unwrap();
+    assert_eq!(h.doc().panel_items()[&item].busbar(), Some(bar));
+}
+
+/// What cannot be: ends on two rails or on none, a device that is no busbar, one end alone.
+#[test]
+fn a_busbar_lies_across_devices_on_one_rail() {
+    let (mut h, page, rail, k) = panel(0x5f_05);
+    for (params, says) in [
+        (json!({"from": k[0].hex(), "to": k[3].hex()}), "no rail"),
+        (json!({"from": k[0].hex()}), "both ends"),
+        (json!({"device": k[0].hex(), "rail": rail}), "not a busbar"),
+        (json!({}), "rail"),
+    ] {
+        let err = h.run("panelbusbar", params.clone()).unwrap_err();
+        assert!(err.contains(says), "{params}: {err}");
+    }
+    let bar = run_over(&mut h, &k[..2]);
+    h.run("placefootprint", json!({"device": bar.hex(), "page": page, "at": [200, 200]})).unwrap();
+    let err = h.run("panelbusbar", json!({"device": bar.hex(), "rail": rail})).unwrap_err();
+    assert!(err.contains("remove it there first"), "{err}");
+}
+
+/// By clicks: pick it, click the rail, Enter for Auto; or click its two end devices. A note is typed for what is clicked.
+#[test]
+fn a_busbar_is_laid_and_a_rail_noted_by_clicks() {
+    let (mut h, page, _rail, k) = panel(0x5f_06);
+    let bar = run_over(&mut h, &k[..2]);
+    h.activate(page);
+    let doc = h.doc();
+    let e = doc.enclosures().values().next().unwrap().clone();
+    let layout = ecad_electrical::panel::layout::layout(&doc, page, &e).unwrap();
+    let at = |d: DeviceId| {
+        let f = footprint_of(&doc, d).unwrap();
+        let p = layout.to_page(f.place.face, f.place.at).unwrap();
+        Vec2::new(p.x, p.y)
+    };
+    let rail_at = {
+        let p = layout.to_page(ecad_model::Face::Plate, ecad_model::objects::panel::FacePt::new(40.0, 600.0)).unwrap();
+        Vec2::new(p.x, p.y)
+    };
+    h.s.start("panelbusbar").unwrap();
+    let prompt = h.s.current_prompt().unwrap();
+    assert_eq!(prompt.choices, [tag_words(&doc, bar)], "the busbars not in the panel yet: {}", prompt.message);
+    h.s.input(Input::Text(tag_words(&doc, bar))).unwrap();
+    h.s.input(Input::Point(rail_at)).unwrap();
+    let said = h.s.current_prompt().unwrap().message.clone();
+    assert!(said.contains(&format!("{} to {}", tag_words(&doc, k[0]), tag_words(&doc, k[1]))), "what Auto takes: {said}");
+    h.s.input(Input::Enter).unwrap();
+    assert_eq!(ends(&mut h, bar), Some((k[0], k[1])));
+    assert!(h.s.running.is_none(), "one busbar at a time");
+
+    // None waits now: it starts with a new one, and asks for its rail.
+    h.s.start("panelbusbar").unwrap();
+    assert!(h.s.current_prompt().unwrap().message.starts_with("New busbar -WB02"), "{}", h.s.current_prompt().unwrap().message);
+    for p in [rail_at, at(k[1]), at(k[2])] {
+        h.s.input(Input::Point(p)).unwrap();
+    }
+    let second = h.doc().devices().iter().find(|(d, _)| tag_words(&h.doc(), **d) == "-WB02").map(|(d, _)| *d).unwrap();
+    assert_eq!(ends(&mut h, second), Some((k[1], k[2])));
+
+    h.s.start("panelnote").unwrap();
+    h.s.input(Input::Point(rail_at)).unwrap();
+    h.s.input(Input::Text("Incoming supply".into())).unwrap();
+    let note = |h: &mut H| h.doc().panel_items().values().find(|it| it.is_rail()).and_then(|it| it.note.as_ref().map(ToString::to_string));
+    assert_eq!(note(&mut h).as_deref(), Some("Incoming supply"));
+    h.s.input(Input::Point(rail_at)).unwrap();
+    h.s.input(Input::Enter).unwrap();
+    assert_eq!(note(&mut h).as_deref(), Some("Incoming supply"), "Enter leaves it");
+    h.s.cancel();
 }

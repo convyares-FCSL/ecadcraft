@@ -159,7 +159,7 @@ fn record_and_definition_hashes_are_pinned() {
         // What 3D last said of a panel: the enclosure (detached, two things left out), a rail, a trunking run and a
         // cut-out that differ from ECAD's, a footprint moved since, a page with device detail off, and a page of two
         // walls with a hole in one.
-        ("head", "10c621741819adb3666c5dba396894448eff452a263c1e25e57c1461b8bffe4b"),
+        ("head", "995bfb0bdded8c540b0d2a234ca9f78df0f305978b431045ad85b25d7e8caaa3"),
     ];
     for ((name, h), (wname, w)) in got.iter().chain(std::iter::once(&head)).zip(want) {
         assert_eq!((*name, h.as_str()), (wname, w), "a pinned hash changed");
@@ -174,8 +174,8 @@ fn record_and_definition_hashes_are_pinned() {
 /// that number. A changed hash under the number the last release wrote is the forgotten bump.
 const PIN: Pin = Pin {
     version: 13,
-    records: "10c621741819adb3666c5dba396894448eff452a263c1e25e57c1461b8bffe4b",
-    snapshot: "40d699356acbeb5f5eaf5a27fad1391dd6752691d74bb49d54e660e64a812e10",
+    records: "995bfb0bdded8c540b0d2a234ca9f78df0f305978b431045ad85b25d7e8caaa3",
+    snapshot: "2529283fe8875941d1df7c5de40eab28f46d80272161cc20c03face576701411",
 };
 
 /// See [`PIN`].

@@ -754,6 +754,7 @@ const LAYOUT: &[Group] = &[
             b("Trunking", Icon::Rectangle, Some("tool.trunking"), Run::Group(ToolGroup::Trunking)),
             b("Cut-out", Icon::Circle, Some("tool.cutout"), Run::Group(ToolGroup::CutOut)),
             b("Fitted plate", Icon::Rectangle, None, Run::Action("panel.fitted_plate")),
+            more("Busbar", Icon::Connect, Run::Action("panel.busbar")),
         ],
         &[ToolGroup::Rail, ToolGroup::Trunking, ToolGroup::CutOut],
     ),
@@ -779,6 +780,7 @@ const LAYOUT: &[Group] = &[
         &[
             b("Dimension", Icon::Polyline, Some("tool.dimension"), Run::Group(ToolGroup::Dimension)),
             b("Text", Icon::Text, Some("tool.text"), Run::Group(ToolGroup::Text)),
+            more("Note", Icon::Edit, Run::Action("panel.note")),
             more("Line", Icon::Pencil, Run::Action("draw.line")),
             more("Image", Icon::Image, Run::Action("draw.image")),
         ],

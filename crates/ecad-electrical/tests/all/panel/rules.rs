@@ -5,7 +5,7 @@ use ecad_electrical::checks::{Kind, Severity};
 use ecad_electrical::panel::{self, layout};
 use ecad_model::geometry::units::Mm;
 use ecad_model::objects::panel::{
-    Axis, Datasheet, Face, FacePt, Mounting, PanelItemKind, PanelPlacement, QuarterTurn, RailProfile, Scale, Size2, Size3, TrunkingStyle,
+    Axis, Datasheet, Face, FacePt, Mounting, PanelItemKind, PanelPlacement, QuarterTurn, RailProfile, Scale, Size2, Size3, TrunkingType,
 };
 use ecad_model::{
     Device, DeviceId, Document, Enclosure, EnclosureId, Form, ListTag, Location, LocationId, Page, PageId, PageKind, PanelItem, PanelItemId,
@@ -50,7 +50,7 @@ fn project() -> Document {
                 axis: Axis::Vertical,
                 width: Mm(60.0),
                 depth: Mm(60.0),
-                style: TrunkingStyle::Slotted,
+                trunking_type: TrunkingType::Slotted,
                 part: Default::default(),
             }),
         );

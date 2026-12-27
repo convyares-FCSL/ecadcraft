@@ -56,7 +56,6 @@ fn lines(goes: &GoesWithEnclosure) -> Vec<String> {
         some(goes.cut_outs).map(|n| tr!("panels.delete.n_cut_out", n = n)),
         some(goes.fitted_plates).map(|n| tr!("panels.delete.n_fitted_plate", n = n)),
         some(goes.dimensions).map(|n| tr!("panels.delete.n_dimension", n = n)),
-        some(goes.busbars).map(|n| tr!("panels.delete.n_busbar", n = n)),
         some(goes.backgrounds).map(|n| tr!("panels.delete.n_background", n = n)),
         some(goes.images).map(|n| tr!("panels.delete.n_image", n = n)),
     ]
@@ -68,7 +67,7 @@ fn lines(goes: &GoesWithEnclosure) -> Vec<String> {
         Some((one, [])) => Some(one.clone()),
         Some((last, rest)) => Some(tr!("inspector.placing_view.rest_and_last", rest = rest.join(", "), last = last.clone())),
     };
-    let count = goes.rails + goes.trunking + goes.cut_outs + goes.fitted_plates + goes.dimensions + goes.busbars + goes.backgrounds + goes.images;
+    let count = goes.rails + goes.trunking + goes.cut_outs + goes.fitted_plates + goes.dimensions + goes.backgrounds + goes.images;
     [
         some(goes.devices).map(|n| tr!("panels.delete.n_device_stays", n = n)),
         named.map(|things| if count == 1 { tr!("panels.delete.goes", things = things) } else { tr!("panels.delete.go", things = things) }),

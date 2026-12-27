@@ -28,10 +28,6 @@
       "one": "{n} dimension",
       "other": "{n} dimensions"
     },
-    "panels.delete.n_busbar": {
-      "one": "{n} busbar",
-      "other": "{n} busbars"
-    },
     "panels.delete.n_background": {
       "one": "{n} background drawing",
       "other": "{n} background drawings"
@@ -73,10 +69,6 @@
       "one": "{n} cote",
       "other": "{n} cotes"
     },
-    "panels.delete.n_busbar": {
-      "one": "{n} jeu de barres",
-      "other": "{n} jeux de barres"
-    },
     "panels.delete.n_background": {
       "one": "{n} dessin de fond",
       "other": "{n} dessins de fond"
@@ -117,10 +109,6 @@
     "panels.delete.n_dimension": {
       "one": "{n} Bemaßung",
       "other": "{n} Bemaßungen"
-    },
-    "panels.delete.n_busbar": {
-      "one": "{n} Sammelschiene",
-      "other": "{n} Sammelschienen"
     },
     "panels.delete.n_background": {
       "one": "{n} Hintergrundzeichnung",

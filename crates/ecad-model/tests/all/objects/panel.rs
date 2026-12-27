@@ -5,7 +5,7 @@
 use ecad_model::geometry::units::Mm;
 use ecad_model::objects::panel::{
     Anchor, Axis, CutOutShape, Datasheet, Enclosure, Face, FacePt, ItemPoint, Mounting, PanelItem, PanelItemKind, PanelPlacement, PanelView,
-    PlateUse, QuarterTurn, RailProfile, Scale, Shows, Size2, Size3, TrunkingStyle, View, ViewSet,
+    PlateUse, QuarterTurn, RailProfile, Scale, Shows, Size2, Size3, TrunkingType, View, ViewSet,
 };
 use ecad_model::{
     Author, Device, DeviceId, DeviceType, Document, EnclosureId, Form, IdAllocator, Ledger, ListTag, Location, LocationId, Op, Page, PageId,
@@ -128,7 +128,7 @@ fn every_panel_op_is_undone_by_its_inverse() {
             axis: Axis::Horizontal,
             width: Mm(60.0),
             depth: Mm(80.0),
-            style: TrunkingStyle::Slotted,
+            trunking_type: TrunkingType::Slotted,
             part: ecad_model::objects::parts::PartLine::default(),
         },
         plate: None,
@@ -373,7 +373,7 @@ fn panel_records_are_read_strictly() {
         ),
         (
             format!(
-                r#"{{"enclosure":"{}","face":"plate","kind":{{"trunking":{{"from":{{"x":0.0,"y":0.0}},"length":640.0,"axis":"vertical","width":60.0,"depth":80.0,"style":"tray"}}}}}}"#,
+                r#"{{"enclosure":"{}","face":"plate","kind":{{"trunking":{{"from":{{"x":0.0,"y":0.0}},"length":640.0,"axis":"vertical","width":60.0,"depth":80.0,"type":"tray"}}}}}}"#,
                 e.hex()
             ),
             item(PanelItemKind::Trunking {
@@ -382,7 +382,7 @@ fn panel_records_are_read_strictly() {
                 axis: Axis::Vertical,
                 width: Mm(60.0),
                 depth: Mm(80.0),
-                style: TrunkingStyle::Tray,
+                trunking_type: TrunkingType::Tray,
                 part: ecad_model::objects::parts::PartLine::default(),
             }),
         ),

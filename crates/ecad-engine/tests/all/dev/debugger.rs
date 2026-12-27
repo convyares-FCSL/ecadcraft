@@ -931,7 +931,7 @@ fn a_panel_busbar_and_a_hidden_cable_entry_list_read_raw_and_readable() {
         h.run("placefootprint", json!({"device": dev, "page": page, "at": [100.0 + 45.0 * i as f64, 600], "rail": rail})).unwrap();
     }
     h.run("newpage", json!({"location": "+CP1", "rail": rail})).unwrap();
-    h.run("panelbusbar", json!({"from": k[0], "to": k[1], "manufacturer_part_no": "BB-9"})).unwrap();
+    h.run("panelbusbar", json!({"from": k[0], "to": k[1]})).unwrap();
     h.write().unwrap();
     let mut panel = Panel::default();
     assert!(panel.refresh(&mut h).unwrap());

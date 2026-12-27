@@ -407,6 +407,8 @@ pub(crate) enum FieldOn {
     Door(ecad_model::EnclosureId, String, String),
     /// A location's or function's description, `key` its language: `designationedit`.
     Description(Aspect, u128),
+    /// The description of an enclosure's location (its id), on the enclosure's own form, `key` its language: `designationedit`.
+    LocationOf(ecad_model::EnclosureId, u128),
     /// A cable: `setprop`.
     Cable(ecad_model::CableId),
     /// A loose item: `bomitem`.
@@ -428,7 +430,7 @@ impl FieldOn {
     fn owner(&self) -> FieldOwner {
         match self {
             FieldOn::Device(c) => FieldOwner::Device(*c),
-            FieldOn::Enclosure(e, _) | FieldOn::PanelPage(e, _) | FieldOn::Door(e, ..) => FieldOwner::Enclosure(*e),
+            FieldOn::Enclosure(e, _) | FieldOn::PanelPage(e, _) | FieldOn::Door(e, ..) | FieldOn::LocationOf(e, _) => FieldOwner::Enclosure(*e),
             FieldOn::Description(a, id) => FieldOwner::Designation(*a, *id),
             FieldOn::Cable(c) => FieldOwner::Cable(*c),
             FieldOn::Item(i) => FieldOwner::Item(*i),
@@ -470,6 +472,7 @@ impl FieldOn {
                 let door = if v == "none" { "none" } else { front.as_str() };
                 format!("enclosure {}", serde_json::json!({"location": location, "door": door}))
             }
+            FieldOn::LocationOf(_, id) => FieldOn::Description(Aspect::Location, *id).line(key, value),
             FieldOn::Description(a, id) => {
                 let text = if v.is_empty() { serde_json::Value::Null } else { serde_json::json!(v) };
                 format!("designationedit {}", serde_json::json!({"aspect": a, "key": format!("{id:032x}"), "language": key, "description": text}))
@@ -616,10 +619,10 @@ fn detail(t: &App, key: Option<Selected>) -> Option<Detail> {
     // Panels: the picked location's enclosure, or the enclosure of the layout page shown.
     if t.panels_shown() {
         let (id, tag) = t.panels_picked()?;
-        let enc = t.shell.panels.picked_enclosure.as_ref()?;
+        let (enc, described) = t.shell.panels.picked_enclosure.as_ref()?;
         let page = t.shell.panels.picked().and_then(|r| r.page.as_ref().map(|p| p.0));
         let heat = crate::power::heat_form::section(t, id);
-        let mut d = crate::panels::enclosure_detail(id, &tag, enc, heat, None, page);
+        let mut d = crate::panels::enclosure_detail(id, &tag, (enc, described), heat, None, page);
         d.checks = crate::panels::checks_of(t, id, page, &t.shell.panels.picked_items);
         return Some(d);
     }
@@ -627,7 +630,8 @@ fn detail(t: &App, key: Option<Selected>) -> Option<Detail> {
         let in_3d = t.shell.panels.three_d.on_form.as_ref();
         let open_views = t.shell.panels.open_views;
         let on = crate::panels::OnPage { page: v.page, scale: v.scale, device_detail: v.device_detail, views: v.views.clone(), open_views, in_3d };
-        let mut d = crate::panels::enclosure_detail(id, &v.code, &v.enclosure, crate::power::heat_form::section(t, id), Some(on), None);
+        let mut d =
+            crate::panels::enclosure_detail(id, &v.code, (&v.enclosure, &v.described), crate::power::heat_form::section(t, id), Some(on), None);
         d.checks = crate::panels::checks_of(t, id, Some(v.page), &Default::default());
         return Some(d);
     }
@@ -670,7 +674,7 @@ fn with_user_fields(t: &mut App, mut d: Detail, device: Option<DeviceId>) -> Det
             FieldOn::Cable(c) => (Object::Cable, doc.cables().get(c).map(|x| &x.user)),
             FieldOn::Item(i) => (Object::Item, doc.loose_parts().get(i).map(|x| &x.user)),
             FieldOn::Enclosure(e, _) => (Object::PanelPart, doc.enclosures().get(e).map(|x| &x.user)),
-            FieldOn::PanelPage(..) | FieldOn::Door(..) | FieldOn::Description(..) => return Vec::new(),
+            FieldOn::PanelPage(..) | FieldOn::Door(..) | FieldOn::LocationOf(..) | FieldOn::Description(..) => return Vec::new(),
         };
         let Some(values) = values else { return Vec::new() };
         user::named(doc, object).into_iter().map(|(n, name)| (user::key(n), name, user::text(values, n))).collect()

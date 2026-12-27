@@ -154,9 +154,15 @@ pub(crate) fn delete_devices_ops(doc: &Document, cs: &[DeviceId], gone: &BTreeSe
             ops.extend(r);
             released += n;
         }
+        ops.extend(off_the_panel(doc, *c));
         ops.push(Op::DeleteDevice { id: *c, device: component.clone() });
     }
     (ops, released)
+}
+
+/// The op that takes busbar `c`'s place on a panel with it, if it lies on one.
+pub(crate) fn off_the_panel(doc: &Document, c: DeviceId) -> Option<Op> {
+    crate::panel::busbar_place(doc, c).map(|(id, item)| Op::DeletePanelItem { id, item: item.clone() })
 }
 
 fn kept_words(n: usize) -> String {
@@ -311,7 +317,7 @@ pub fn goes_with(doc: &Document, cs: &BTreeSet<DeviceId>) -> GoesWith {
     GoesWith {
         symbols: drawn.len(),
         pages: doc.page_order().iter().filter(|p| pages.contains(p)).map(|p| crate::references::cables::page_number(doc, *p)).collect(),
-        on_panel: reps().any(|r| r.role == ecad_model::Role::Footprint),
+        on_panel: reps().any(|r| r.role == ecad_model::Role::Footprint) || all.iter().any(|d| crate::panel::busbar_place(doc, *d).is_some()),
         sub_parts: subs.iter().map(|s| devices::tags::tag_words(doc, *s)).collect(),
         wires: doc.wires().values().filter(|w| w.ends.iter().any(|e| points.contains(e))).count(),
         slots: cs.iter().flat_map(|c| doc.plc_slots(*c)).filter(|m| !cs.contains(m)).count(),

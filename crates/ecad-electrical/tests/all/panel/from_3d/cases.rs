@@ -344,6 +344,9 @@ fn an_answer_to_what_is_not_asked_is_refused() {
     assert_eq!(e.to_string(), "An answer is to a question this update does not ask. Look at the update again.");
 }
 
+/// The busbar laid across -K01 and -K02.
+const BAR: DeviceId = DeviceId(0x94);
+
 /// A dimension from the rail and to -K03, a busbar on the rail, and a detail page of it.
 fn with_what_refers_to_the_rail() -> (Document, [PanelItemId; 2], ecad_model::PageId) {
     use ecad_model::objects::panel::{Anchor, Axis, Crop, ItemPoint, PanelView};
@@ -356,7 +359,12 @@ fn with_what_refers_to_the_rail() -> (Document, [PanelItemId; 2], ecad_model::Pa
         let (a, b) = (Anchor::Item { item: RAIL, point: ItemPoint::Start }, Anchor::Footprint { rep: to, point: ItemPoint::Centre });
         p.panel_items
             .insert(dimension, item(PanelItemKind::Dimension { a, b, axis: Axis::Horizontal, offset: ecad_model::geometry::units::Mm(30.0) }));
-        p.panel_items.insert(busbar, item(PanelItemKind::Busbar { rail: RAIL, from: K01, to: K02, part: Default::default() }));
+        let bar = ecad_model::Device { device_type: ecad_model::DeviceType::Busbar(Default::default()), ..Default::default() };
+        p.devices.insert(BAR, bar);
+        p.panel_items.insert(busbar, {
+            use ecad_model::objects::panel::{BusbarEdge, BusbarEnds};
+            item(PanelItemKind::Busbar { device: BAR, rail: RAIL, ends: BusbarEnds::Between { from: K01, to: K02 }, edge: BusbarEdge::Top })
+        });
         let mut g = p.pages[&page].clone();
         if let PageKind::PanelLayout { view, .. } = &mut g.kind {
             *view = PanelView::part(Face::Plate, Crop::Rail(RAIL));
