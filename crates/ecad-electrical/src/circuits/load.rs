@@ -186,6 +186,8 @@ pub(super) struct Flows<'a> {
     read: BTreeMap<&'a SourceKey, (Ways<'a>, BTreeMap<NetKey, Reached<'a>>)>,
     /// What each source gives through some of its nets, worked out once.
     known: BTreeMap<(&'a SourceKey, BTreeSet<NetKey>), Past>,
+    /// While one of `known` is worked out: what it reads of the sources under it that is not known yet.
+    wanted: Option<Vec<(&'a SourceKey, BTreeSet<NetKey>)>>,
     /// See [`above_a_shared_load`].
     side_by_side: BTreeSet<&'a SourceKey>,
     /// Loads and sources put into a sum, or moved from one to another.
@@ -268,6 +270,7 @@ impl<'a> Flows<'a> {
             of: BTreeMap::new(),
             read: BTreeMap::new(),
             known: BTreeMap::new(),
+            wanted: None,
             side_by_side: above_a_shared_load(tree),
             steps: 0,
         }
@@ -308,14 +311,36 @@ impl<'a> Flows<'a> {
 
     /// What source `key` gives through `nets` of its walk, each load once however many of them lead to it. A source
     /// under it that current passes through (a breaker) gives what its own poles on those nets do.
+    ///
+    /// What is under it is worked out first, from a list of what is left to do, so breakers in series can be any number. No
+    /// source is under itself here: [`budget::Budget::loops`] has no draw.
     pub(super) fn past(&mut self, budget: &budget::Budget, key: &'a SourceKey, nets: BTreeSet<NetKey>) -> Past {
-        if let Some(p) = self.known.get(&(key, nets.clone())) {
+        let asked = (key, nets);
+        if let Some(p) = self.known.get(&asked) {
             return p.clone();
         }
-        let all = self.reached(key, &nets);
-        let out = self.sum(budget, key, &all);
-        self.known.insert((key, nets), out.clone());
-        out
+        if let Some(wanted) = &mut self.wanted {
+            wanted.push(asked);
+            return Past::default();
+        }
+        let mut left = vec![asked.clone()];
+        while let Some(next) = left.pop() {
+            if self.known.contains_key(&next) {
+                continue;
+            }
+            self.wanted = Some(Vec::new());
+            let all = self.reached(next.0, &next.1);
+            let out = self.sum(budget, next.0, &all);
+            let wanted = self.wanted.take().unwrap_or_default();
+            if wanted.is_empty() {
+                self.known.insert(next, out);
+            } else {
+                // Added up again once it has all it reads.
+                left.push(next);
+                left.extend(wanted);
+            }
+        }
+        self.known.get(&asked).cloned().unwrap_or_default()
     }
 
     /// What is past any of `nets` of source `key`'s walk.
