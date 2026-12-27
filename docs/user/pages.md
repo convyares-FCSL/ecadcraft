@@ -171,6 +171,7 @@ The kinds:
 | Parts list | The BOM, one block per location (see [Reports](reports.md)) |
 | Terminal plan, Terminal strips | See [Terminal strips](terminal-strips.md#strip-pages) |
 | Cable schedule | See [Cables](cables.md) and [Reports](reports.md#cable-schedule) |
+| Device list, Terminal list | See [Reports](reports.md#device-list-terminal-list-and-io-list) |
 | Connector plan | See [Reports](reports.md#connector-plan) |
 | Cable types, Fuses | See [Reports](reports.md#cable-types-and-fuses) |
 | Wire list, Wires between cabinets, Wire types | See [Reports](reports.md#wire-list-and-wire-types) |

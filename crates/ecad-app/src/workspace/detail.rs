@@ -69,8 +69,10 @@ pub(crate) fn selected_key(t: &App) -> Option<Selected> {
             let strip = r.strip_list.selected().map(Selected::Strip);
             if r.strips_focus { strip } else { first(&r.connection_points.table).map(Selected::ConnectionPoint).or(strip) }
         }),
-        // A pin's connector.
-        ListsView::Connectors => r.and_then(|r| r.connectors.selected()).map(|r| Selected::Device(r.device)),
+        // A pin's connector, a terminal's strip, a channel's slot.
+        v @ (ListsView::Connectors | ListsView::TerminalList | ListsView::IoList) => {
+            r.and_then(|r| r.plain(v)?.selected().map(|r| Selected::Device(r.device)))
+        }
         // The level last picked: the node, a slot, or a channel.
         ListsView::Plc => r.and_then(|r| {
             use crate::plc::list::Focus;

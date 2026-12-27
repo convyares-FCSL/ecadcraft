@@ -31,15 +31,15 @@ enum Row {
     Wire(WireId, Place),
     Cable(CableId, Place),
     Check(Box<ecad_electrical::checks::Check>),
-    /// A connector's pin, and where it is drawn.
-    Pin(DeviceId, Place),
+    /// A row of a read-only list: the device it is of, and where it is drawn.
+    Of(DeviceId, Place),
 }
 
 impl Row {
     /// The device whose symbols and footprint the row stands for.
     fn device(&self) -> Option<DeviceId> {
         match self {
-            Row::Device(d) | Row::Strip(d) | Row::Terminal(d, ..) | Row::Pin(d, _) => Some(*d),
+            Row::Device(d) | Row::Strip(d) | Row::Terminal(d, ..) | Row::Of(d, _) => Some(*d),
             Row::Wire(..) | Row::Cable(..) | Row::Check(_) => None,
         }
     }
@@ -179,11 +179,11 @@ impl App {
                 let row = |k: usize| Some(Row::Cable(c.ids.get(k).copied()?, c.gos.get(k).copied().flatten()));
                 picked(&c.table, none)?.into_iter().map(|k| row(k).ok_or(none)).collect()
             }
-            ListsView::Connectors => {
-                let l = &reports.ok_or(open)?.connectors;
-                let none = tr!("connectors.list.pick_a_pin_first");
-                let row = |k: usize| l.at.get(k).map(|r| Row::Pin(r.device, r.go));
-                picked(&l.table, none)?.into_iter().map(|k| row(k).ok_or(none)).collect()
+            v @ (ListsView::Connectors | ListsView::TerminalList | ListsView::IoList) => {
+                let l = reports.ok_or(open)?.plain(v).ok_or(open)?;
+                let none = l.words().pick_first;
+                let row = |k: usize| l.rows().get(k).map(|r| Row::Of(r.device, r.go));
+                picked(l.table(), none)?.into_iter().map(|k| row(k).ok_or(none)).collect()
             }
             ListsView::Checks => {
                 let c = &self.panel.checks;
@@ -198,6 +198,11 @@ impl App {
             // Their tabs have buttons of their own.
             ListsView::Power | ListsView::Reports => Err(tr!("workspace.rows.pick_a_device_first")),
         }
+    }
+
+    /// What the plain list on tab `v` says, if it has one.
+    fn plain_words(&self, v: ListsView) -> Option<crate::reports::plain_list::Words> {
+        self.dialogs.reports.as_ref().and_then(|r| r.plain(v)).map(|l| l.words())
     }
 
     /// Whether a Rows or Go to button can run now, and why not.
@@ -218,7 +223,7 @@ impl App {
             (ListsView::Checks, RowRun::Add | RowRun::Duplicate | RowRun::Delete | RowRun::OnPanel) => {
                 return Err(tr!("workspace.rows.a_check_is_found"));
             }
-            (ListsView::Connectors, RowRun::Add | RowRun::Duplicate | RowRun::Delete) => return Err(tr!("connectors.list.a_connector_is_drawn")),
+            (v, RowRun::Add | RowRun::Duplicate | RowRun::Delete) if let Some(words) = self.plain_words(v) => return Err(words.read_only),
             _ => {}
         }
         if matches!(run, RowRun::Add | RowRun::Place | RowRun::Duplicate | RowRun::Delete) && !self.writable() {
@@ -245,7 +250,9 @@ impl App {
             (RowRun::Place, _) => Err(tr!("workspace.rows.pick_a_device_first")),
             (RowRun::ItsPage, Row::Wire(_, None)) => Err(tr!("shell.ribbon.wire_not_drawn")),
             (RowRun::ItsPage, Row::Cable(_, None)) => Err(tr!("shell.ribbon.cable_not_drawn")),
-            (RowRun::ItsPage, Row::Pin(_, None)) => Err(tr!("connectors.list.pin_not_drawn")),
+            (RowRun::ItsPage, Row::Of(_, None)) => {
+                Err(self.plain_words(self.shell.lists).map_or(tr!("workspace.rows.device_not_drawn"), |words| words.not_drawn))
+            }
             (RowRun::ItsPage, Row::Terminal(_, TerminalRow::Terminal, None)) => Err(tr!("workspace.rows.terminal_not_drawn")),
             (RowRun::ItsPage, Row::Device(d) | Row::Strip(d)) => {
                 let d = *d;
@@ -354,7 +361,7 @@ impl App {
             RowRun::ItsPage => {
                 self.show_pages();
                 match &row {
-                    Row::Wire(_, go) | Row::Cable(_, go) | Row::Pin(_, go) | Row::Terminal(_, _, go @ Some(_)) => {
+                    Row::Wire(_, go) | Row::Cable(_, go) | Row::Of(_, go) | Row::Terminal(_, _, go @ Some(_)) => {
                         if let Some((page, at)) = *go {
                             self.goto_place(page, at);
                         }

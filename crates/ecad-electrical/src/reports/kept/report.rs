@@ -11,8 +11,10 @@
 //! - Rows are put in order as every list is ([`ecad_model::naming::order`]), blanks last, then as the list has them (wires by
 //!   number). Under headings by page, a heading is the page's number.
 //! - The list on screen reads the same: its search looks in the same words, and it is sorted by the same values ([`wire_rank`]).
-//! - A wire is in a place when both its ends are, a cable when one is, a connector's pin when either half is, a fuse by its own location. A wire between cabinets has each end in a cabinet, not the same one, and is
-//!   no core of a cable; an end in no cabinet is not judged ([`crate::panel::enclosure_of`]).
+//! - A wire is in a place when both its ends are, a cable when one is, a connector's pin when either half is, a fuse and a
+//!   device by their own location, a terminal by its strip's and a PLC channel by its node's. A wire between cabinets has each
+//!   end in a cabinet, not the same one, and is no core of a cable; an end in no cabinet is not judged
+//!   ([`crate::panel::enclosure_of`]).
 //!
 //! One pass over the list's rows, and one sort of those listed. Kept until the models are worked out again.
 
@@ -21,14 +23,15 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use ecad_model::naming::order::{self, Rank, RowRank};
 use ecad_model::objects::report::{
-    self, CableColumn, Choices, ConnectorColumn, FilterLine, Form, ListColumn, Lists, PartColumn, Place, Report, RollUp, Test, WireColumn,
-    WireTypeColumn,
+    self, CableColumn, ChannelColumn, Choices, ConnectorColumn, DeviceColumn, FilterLine, Form, ListColumn, Lists, PartColumn, Place, Report, RollUp,
+    TerminalColumn, Test, WireColumn, WireTypeColumn,
 };
 use ecad_model::{DeviceId, EnclosureId, ReportId};
 
 use super::*;
 use crate::language::{Language, Prints as _};
 use crate::locations::designations::{self, Aspect};
+use crate::pages::generated::Goes;
 use crate::reports::{NO_TYPE, ReportColumn, Table};
 
 /// The heading of the rows whose group value is blank.
@@ -43,8 +46,11 @@ pub struct Listed {
     pub of: RowsOf,
     /// The headings: the row each stands over, and its words. None without a group.
     pub headings: Vec<(usize, Cell)>,
-    /// The column it is grouped by, when it is not one of its columns.
-    pub grouped: Option<Grouped>,
+    /// What its headings say, for a file: the column it is grouped by and those the heading says beside it, but the
+    /// report's own columns.
+    pub grouped: Table,
+    /// What its page says by a mark, for a file: the columns after the report's own.
+    pub marked: Table,
     /// Each heading starts a sheet of its own.
     pub new_sheets: bool,
     /// What it covers, for under the title of its page: the place, each line of the filter and how many of the project's rows.
@@ -54,33 +60,26 @@ pub struct Listed {
 }
 
 impl Listed {
-    /// The table for a file, which has no headings: what its rows are grouped by is its first column, where none shows it.
+    /// The table for a file, which has no headings: what the headings and the marks of the page say is in columns of its own,
+    /// before and after the report's.
     pub fn file_table(&self) -> Table {
         let mut t = self.table.clone();
-        let Some(Grouped { name, header, cells }) = &self.grouped else { return t };
-        let named = t.names.iter().any(Option::is_some) || name.is_some();
-        t.headers.insert(0, *header);
-        if named {
-            t.names.resize(t.headers.len() - 1, None);
-            t.names.insert(0, name.clone());
+        for (beside, first) in [(&self.grouped, true), (&self.marked, false)] {
+            let at = if first { 0 } else { t.headers.len() };
+            t.names.resize(t.headers.len(), None);
+            t.units.resize(t.headers.len(), None);
+            t.headers.splice(at..at, beside.headers.iter().copied());
+            t.names.splice(at..at, (0..beside.headers.len()).map(|i| beside.names.get(i).cloned().flatten()));
+            t.units.splice(at..at, (0..beside.headers.len()).map(|i| beside.units.get(i).copied().flatten()));
+            for (row, cells) in t.rows.iter_mut().zip(&beside.rows) {
+                row.splice(at..at, cells.iter().cloned());
+            }
         }
-        t.units.resize(t.headers.len() - 1, None);
-        t.units.insert(0, None);
-        for (row, cell) in t.rows.iter_mut().zip(cells) {
-            row.insert(0, cell.clone());
+        if t.names.iter().all(Option::is_none) {
+            t.names.clear();
         }
         t
     }
-}
-
-/// The column a report is grouped by that is not one of its columns.
-#[derive(Debug, Clone, PartialEq)]
-pub struct Grouped {
-    /// The project's name for it.
-    name: Option<String>,
-    header: &'static str,
-    /// Its cell of each row.
-    cells: Vec<Cell>,
 }
 
 /// The columns of a report and what each of its rows is, by the list it is of.
@@ -94,6 +93,9 @@ pub enum RowsOf {
     Cables(Vec<CableColumn>, Vec<ecad_model::CableId>),
     Parts(Vec<PartColumn>, Vec<BomRow>),
     ConnectorPins(Vec<ConnectorColumn>, Vec<crate::reports::connector_plan::ConnectorPin>),
+    Devices(Vec<DeviceColumn>, Vec<crate::reports::device_list::DeviceRow>),
+    Terminals(Vec<TerminalColumn>, Vec<crate::reports::terminal_list::TerminalRow>),
+    PlcChannels(Vec<ChannelColumn>, Vec<crate::plc::iolist::ChannelRow>),
 }
 
 /// How a report's page draws its table.
@@ -114,12 +116,20 @@ pub(crate) struct Drawn {
     /// What a row says under itself: the row, the column it goes on in, and the words, broken at their commas.
     pub more: Vec<(usize, usize, String)>,
     /// Where a cell goes when it is clicked in a PDF: the row and the column.
-    pub web: Vec<(usize, usize, ecad_model::naming::web::WebAddress)>,
+    pub goes: Vec<(usize, usize, Goes)>,
+    /// What the page says in a cell in place of its text: the row and the column.
+    pub instead: Vec<(usize, usize, Cell)>,
+    /// The rows with several things read across ([`ListRows::across`]), by row.
+    pub across: Vec<(usize, Vec<Across>)>,
     /// Rows for the page alone, last, under a heading of their own.
     pub after: Option<(Cell, Vec<Vec<Cell>>)>,
     /// What the page says when there are no rows.
     pub none: &'static str,
 }
+
+/// One thing of a row that has several, read across the page: what each column says of it, `None` in a column that says one
+/// thing for the whole row.
+pub(crate) type Across = Vec<Option<Cell>>;
 
 /// Which heading a row is under.
 pub(crate) struct Under {
@@ -182,9 +192,23 @@ pub(crate) trait ListRows: ListColumn + ReportColumn {
     fn more(self, _: &Self::Row<'_>) -> Option<String> {
         None
     }
-    /// The web address its cell of row `r` goes to.
-    fn web(self, _: &Self::Row<'_>) -> Option<ecad_model::naming::web::WebAddress> {
+    /// Where its cell of row `r` goes when it is clicked in a PDF.
+    fn goes(self, _: &Self::Row<'_>) -> Option<Goes> {
         None
+    }
+    /// What the page says in its cell of row `r` in place of the cell's text, which a file and a filter have.
+    fn on_page(self, _: &Read<'_>, _: &Self::Row<'_>) -> Option<Cell> {
+        None
+    }
+    /// The things of row `r` that `columns` read across from each other (a terminal, its wire and where that goes), each on
+    /// lines of its own on the page; none when the row has one line of them.
+    fn across(_columns: &[Self], _: &Read<'_>, _: &Self::Row<'_>) -> Vec<Across> {
+        Vec::new()
+    }
+    /// What a file has in columns of its own, as the page of a report grouped by `by` says it in a heading (before the
+    /// report's columns) or by a mark (after them).
+    fn beside(by: Option<Self>) -> [Vec<Self>; 2] {
+        [by.into_iter().collect(), Vec::new()]
     }
     /// Whether it is drawn at its right edge.
     fn to_the_right(self) -> bool {
@@ -493,6 +517,9 @@ impl ReportModels {
             Lists::Cables(c) => self.list_of(doc, report, c),
             Lists::Parts(c) => self.list_of(doc, report, c),
             Lists::ConnectorPins(c) => self.list_of(doc, report, c),
+            Lists::Devices(c) => self.list_of(doc, report, c),
+            Lists::Terminals(c) => self.list_of(doc, report, c),
+            Lists::PlcChannels(c) => self.list_of(doc, report, c),
         }
     }
 
@@ -570,14 +597,14 @@ impl ReportModels {
             let cell = |row: &Vec<(C, Cell)>, c: &C| row.iter().find(|(of, _)| of == c).map(|(_, cell)| cell.clone()).unwrap_or_default();
             (heading, rows.iter().map(|row| columns.iter().map(|c| cell(row, c)).collect()).collect())
         });
-        let grouped = by.filter(|g| !columns.contains(g)).map(|g| Grouped {
-            name: g.field().and_then(|f| self.field_names.get(&f).cloned()),
-            header: g.header(),
-            cells: rows.iter().map(|(r, ..)| g.cell(&x, r)).collect(),
+        let [grouped, marked] = C::beside(by).map(|mut beside| {
+            beside.retain(|c| !columns.contains(c));
+            Table::of_columns(&beside, &rows, |c, (r, ..)| c.cell(&x, r)).with_names(&beside, &self.field_names)
         });
         Listed {
             headings,
             grouped,
+            marked,
             new_sheets: choices.group.as_ref().is_some_and(|g| g.new_sheet),
             covers: self.covers(doc, report, &choices.filter, (rows.len(), total)),
             drawn: Drawn {
@@ -588,7 +615,9 @@ impl ReportModels {
                 right: columns.iter().enumerate().filter(|(_, c)| c.to_the_right()).map(|(i, _)| i).collect(),
                 strong_headings: matches!(report.lists, Lists::Parts(_)),
                 more: some(&columns, &rows, C::more),
-                web: some(&columns, &rows, C::web),
+                goes: some(&columns, &rows, C::goes),
+                instead: some(&columns, &rows, |c, r| c.on_page(&x, r)),
+                across: rows.iter().map(|(r, ..)| C::across(&columns, &x, r)).enumerate().filter(|(_, a)| !a.is_empty()).collect(),
                 after,
                 none: if total == 0 { no_rows } else { none_left },
             },

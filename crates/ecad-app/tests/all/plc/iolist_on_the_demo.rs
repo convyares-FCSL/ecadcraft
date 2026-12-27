@@ -81,12 +81,16 @@ pub(crate) fn nodes(h: &mut H) -> Nodes {
 
 /// The I/O list page, and the book's PDF of it when screenshots are asked for.
 pub(super) fn page_of(h: &mut H, pdf: &str) -> PageId {
-    generated(h, "iolist", pdf)
+    added(h, json!({"report": "I/O list"}), pdf)
 }
 
 /// The generated page of `kind`, and the book's PDF of it when screenshots are asked for.
 pub(super) fn generated(h: &mut H, kind: &str, pdf: &str) -> PageId {
-    let page = run(h, "newpage", json!({"generated": kind})).unwrap()["page"].as_str().unwrap().to_string();
+    added(h, json!({"generated": kind}), pdf)
+}
+
+fn added(h: &mut H, what: serde_json::Value, pdf: &str) -> PageId {
+    let page = run(h, "newpage", what).unwrap()["page"].as_str().unwrap().to_string();
     if let Some(dir) = crate::pages::project_panel::shots() {
         let page = PageId::parse(&page).unwrap();
         let first = ecad_electrical::references::cables::page_number(&doc(h), page);
@@ -153,16 +157,17 @@ fn the_page_and_the_csv_say_what_a_technician_wires_and_tests_from() {
     let tags: BTreeMap<DeviceId, String> = [n.cpu, n.coupler, n.di, n.dq, n.ai, n.iol, n.remote].map(|d| (d, tag(&mut h, d))).into();
     let row = |c: DeviceId, i: usize| rows.iter().filter(|r| r["Slot tag"] == tags[&c]).nth(i).unwrap();
 
-    // Each node is headed by where it is, each slot by what it is and whose it is.
-    line(&page, &[&tags[&n.cpu], &place, "PROFINET Line 1", "192.168.0.10"]);
-    line(&page, &[&tags[&n.coupler], &place, "PROFINET Line 1", "192.168.0.11"]);
-    line(&page, &["Slot 1", &tags[&n.di], "DI", "Acme", "DI8-24", "3 used, 1 reserved, 4 spare"]);
+    // Each slot is headed by its node and where that is, then by what it is and whose it is.
+    line(&page, &[&tags[&n.cpu], &place, "PROFINET Line 1", "192.168.0.10", "Slot 1", &tags[&n.di], "DI", "Acme", "DI8-24"]);
+    line(&page, &[&tags[&n.coupler], &place, "PROFINET Line 1", "192.168.0.11", "Slot 1", &tags[&n.remote]]);
+    line(&page, &[&tags[&n.di], "3 used, 1 reserved, 4 spare"]);
     // The CSV says the same on every row.
     assert!(rows.iter().all(|r| !r["Node"].is_empty() && r["Location"] == place && r["Network"] == "PROFINET Line 1"));
     let r = row(n.remote, 0);
     assert_eq!([&r["Node"], &r["Network address"]], [&tags[&n.coupler], "192.168.0.11"]);
     assert_eq!([&r["Slot"], &r["PLC type"], &r["Manufacturer"], &r["Manufacturer Part No"]], ["1", "DQ", "Acme", "DQ16-R"]);
-    assert_eq!([&r["Used"], &r["Reserved"], &r["Spare"]], ["0", "3", "13"]);
+    let states = |c: DeviceId, s: &str| rows.iter().filter(|r| r["Slot tag"] == tags[&c] && r["State"] == s).count();
+    assert_eq!(["used", "reserved", "spare"].map(|s| states(n.remote, s)), [0, 3, 13]);
 
     // A wired input: its variable, its terminal and where the wire goes; an input has no safe state.
     let r = row(n.di, 0);
@@ -252,10 +257,9 @@ fn a_change_anywhere_a_channel_reaches_is_on_the_page_at_once_and_its_sheets_sti
         let t = h.state_mut();
         let p = t.project().unwrap().clone();
         p.read(&mut t.cad.session, |p, _| {
-            let kept = p.reports();
-            let fresh = ecad_electrical::plc::kept::Plc::build_with(&d, &ecad_engine::styles::draw::LOOK);
-            let per = ecad_electrical::pages::generated::rows_per_sheet(&d, id);
-            (kept.plc.iolist_sheets(per), fresh.iolist_sheets(per))
+            let fresh = ecad_electrical::reports::kept::ReportModels::build_with(&d, &ecad_engine::styles::draw::LOOK);
+            let count = |o| ecad_electrical::pages::generated::sheets_of(&d, id, Some(o));
+            (count(p.reports()), count(&fresh))
         })
         .unwrap()
     };

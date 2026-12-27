@@ -142,8 +142,13 @@ fn every_csv_and_printed_list_is_headed_by_shown_names() {
         heads.push(("a cable type list".into(), headed::<CableTypeColumn>()));
         heads.push(("a wire type list".into(), headed::<WireTypeColumn>()));
         heads.push(("a fuse list".into(), headed::<FuseColumn>()));
+        heads.push((
+            "a device list".into(),
+            headed::<ecad_model::objects::report::DeviceColumn>().into_iter().filter(|h| !h.contains(".user_")).collect(),
+        ));
+        heads.push(("a terminal list".into(), headed::<ecad_model::objects::report::TerminalColumn>()));
         let page = d.page_order()[0];
-        for kind in GenKind::ALL.iter().filter(|k| !matches!(k, GenKind::PlcNodes | GenKind::IoList | GenKind::IoTest | GenKind::Report)) {
+        for kind in GenKind::ALL.iter().filter(|k| !matches!(k, GenKind::PlcNodes | GenKind::IoTest | GenKind::Report)) {
             heads.push((format!("the {form} {} page", kind.title()), Laid::of(&d, page, *kind, Some(&o)).cols.into_iter().map(|(n, _)| n).collect()));
         }
     }

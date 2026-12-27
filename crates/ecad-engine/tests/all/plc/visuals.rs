@@ -3,7 +3,6 @@
 
 use ecad_canvas::doc::EntityKind;
 use ecad_electrical::plc::ChannelState;
-use ecad_electrical::plc::iolist::IoColumn;
 use ecad_electrical::plc::overview::{self, TileKind};
 use ecad_electrical::plc::sheets::{self, Seg};
 use ecad_model::{DeviceId, PageId};
@@ -91,21 +90,20 @@ fn the_io_sheet_is_a_ruled_table_per_slot_with_its_heading_above() {
     let F { mut h, di, dq, .. } = fixture(5101);
     h.run("setprop", json!({"device": dq.hex(), "key": "plc.channels", "value": "8"})).unwrap();
     h.run("plcchannel", json!({"slot": di.hex(), "channel": 3, "address": "I9.9"})).unwrap();
-    let page: PageId = id(&h.run("newpage", json!({"generated": "iolist"})).unwrap(), "page");
+    let page: PageId = id(&h.run("newpage", json!({"report": "I/O list"})).unwrap(), "page");
     // 16 + 4 + 8 rows, the node's line, three headings and header rows, two gaps: one sheet.
     assert_eq!(sheets_of(&mut h, page), 1);
     let t = texts(&mut h, page);
     let heads: Vec<&String> = t.iter().filter(|x| x.contains(" used, ")).collect();
     assert_eq!(heads.len(), 3, "{heads:?}");
-    assert!(heads[0].starts_with("Slot 1 \u{b7} -N01S01 \u{b7} DI 16 \u{b7} "), "{heads:?}");
+    assert!(heads[0].starts_with("-N01 \u{b7} ") && heads[0].contains("Slot 1 \u{b7} -N01S01 \u{b7} DI 16 \u{b7} "), "{heads:?}");
     assert!(heads[0].ends_with("8 used, 0 reserved, 8 spare"), "{heads:?}");
-    // None of these channels has an output address beside its own, a range or a word on its safety: no table has
-    // those columns.
-    let left_out = [IoColumn::OutputAddress, IoColumn::Range, IoColumn::Safety];
-    assert!(t.iter().all(|x| left_out.iter().all(|c| x != c.heading())));
-    for c in IoColumn::ALL.into_iter().filter(|c| !left_out.contains(c)) {
-        // The title block has a Description too.
-        assert!(t.iter().filter(|x| *x == c.heading()).count() >= 3, "{c:?} once per slot");
+    // Each slot's table has every column of the list.
+    let list = ecad_model::objects::report::ready_made(ecad_model::objects::report::IO_LIST).unwrap();
+    let ecad_model::objects::report::Lists::PlcChannels(choices) = list.lists else { panic!("a list of channels") };
+    for c in choices.columns {
+        let head = ecad_electrical::reports::ReportColumn::header(c.field);
+        assert!(t.iter().filter(|x| *x == head).count() >= 3, "{head} once per slot");
     }
     assert!(t.iter().any(|x| x == "I9.9*"), "typed address marked");
     h.run("setprop", json!({"device": dq.hex(), "key": "plc.channels", "value": "16"})).unwrap();
@@ -119,11 +117,11 @@ fn the_io_sheet_is_a_ruled_table_per_slot_with_its_heading_above() {
 fn the_io_sheet_count_is_the_drawn_count() {
     let F { mut h, di, .. } = fixture(5102);
     h.run("setprop", json!({"device": di.hex(), "key": "plc.channels", "value": "60"})).unwrap();
-    let page: PageId = id(&h.run("newpage", json!({"generated": "iolist"})).unwrap(), "page");
+    let page: PageId = id(&h.run("newpage", json!({"report": "I/O list"})).unwrap(), "page");
     let n = sheets_of(&mut h, page);
     assert_eq!(n, 3, "60 rows split over two sheets; 4 and 16 after them");
     let t = texts(&mut h, page);
-    assert!(t.iter().any(|x| x.ends_with("(continued)")), "{t:?}");
+    assert!(t.iter().any(|x| x.ends_with("(cont.)")), "{t:?}");
 }
 
 // ---------------------------------------------------------------- tiles

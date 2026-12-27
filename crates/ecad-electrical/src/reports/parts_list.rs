@@ -17,7 +17,6 @@
 use std::borrow::Cow;
 
 use ecad_model::Word;
-use ecad_model::naming::web::WebAddress;
 use ecad_model::objects::bom::Section;
 use ecad_model::objects::fields::FieldId;
 use ecad_model::objects::report::{Form, PartColumn};
@@ -25,6 +24,7 @@ use ecad_model::objects::report::{Form, PartColumn};
 use super::kept::{BomColumn, BomField, Judge, ListRows, Read, RowsOf, Split, Under, group_labelled};
 use super::{BomRow, Cell, ReportColumn, bom};
 use crate::checks::Sentence;
+use crate::pages::generated::Goes;
 
 /// The heading of what is cut or used up.
 const CONSUMABLES: &str = "Consumables";
@@ -203,13 +203,14 @@ impl ListRows for PartColumn {
     }
 
     /// The tags go to the part's datasheet.
-    fn web(self, r: &PartRow) -> Option<WebAddress> {
+    fn goes(self, r: &PartRow) -> Option<Goes> {
         let [datasheet, link] = r.row.web_addresses();
-        match self {
+        let to = match self {
             PartColumn::Tags | PartColumn::TagRuns | PartColumn::Datasheet => datasheet,
             PartColumn::Link => link,
             _ => None,
-        }
+        };
+        to.map(Goes::Web)
     }
 
     fn to_the_right(self) -> bool {

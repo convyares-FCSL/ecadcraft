@@ -62,8 +62,9 @@ pub(crate) const MAX_STEM: usize = 80;
 pub const DEFAULT_ROWS: usize = 50;
 pub const MAX_ROWS: usize = 2000;
 
-/// Said by the slots for a project with no strips, loose wires, cables or connectors.
+/// Said by the slots for a project with no strips, devices, loose wires, cables or connectors.
 pub const NO_STRIPS: &str = "No terminal strips in this project.";
+pub(crate) const NO_DEVICES: &str = "No devices in this project.";
 pub(crate) const NO_WIRES: &str = "No loose wires in this project.";
 pub(crate) const NO_CABLES: &str = "No cables in this project.";
 pub(crate) const NO_CONNECTORS: &str = "No connectors in this project.";
@@ -309,6 +310,16 @@ fn wire_types(doc: &Document, o: &crate::reports::kept::ReportModels) -> Option<
 fn cables(doc: &Document, o: &crate::reports::kept::ReportModels) -> Option<Table> {
     o.listed(doc, ecad_model::objects::report::CABLE_LIST).map(|l| l.file_table())
 }
+/// The ready-made device list, when the project has a device.
+fn devices(doc: &Document, o: &crate::reports::kept::ReportModels) -> Option<Table> {
+    let has = !doc.devices().is_empty();
+    has.then(|| o.listed(doc, ecad_model::objects::report::DEVICE_LIST).map(|l| l.file_table())).flatten()
+}
+/// The ready-made terminal list, when the project has strips.
+fn terminals(doc: &Document, o: &crate::reports::kept::ReportModels) -> Option<Table> {
+    let has = !o.strips.is_empty();
+    has.then(|| o.listed(doc, ecad_model::objects::report::TERMINAL_LIST).map(|l| l.file_table())).flatten()
+}
 /// Terminal plan, when the project has strips.
 fn terminal_block_plan(_: &Document, o: &crate::reports::kept::ReportModels) -> Option<Table> {
     (!o.strips.is_empty()).then(|| o.terminal_block_plan_csv(None))
@@ -334,11 +345,13 @@ impl Slot {
 pub const WORKBOOK: (&str, &str) = ("lists-excel", " lists.xlsx");
 
 /// The generated lists, in folder order. The book, `checks` and the manifest are always written.
-pub const LISTS: [Slot; 10] = [
+pub const LISTS: [Slot; 12] = [
     Slot { id: "bom", suffix: " BOM.csv", build: bom, missing_why: "" },
+    Slot { id: "devices", suffix: " devices.csv", build: devices, missing_why: NO_DEVICES },
     Slot { id: "wires", suffix: " wires.csv", build: wires, missing_why: "" },
     Slot { id: "wire-types", suffix: " wire types.csv", build: wire_types, missing_why: NO_WIRES },
     Slot { id: "cables", suffix: " cables.csv", build: cables, missing_why: "" },
+    Slot { id: "terminals", suffix: " terminals.csv", build: terminals, missing_why: NO_STRIPS },
     Slot { id: "terminal-block-plan", suffix: " terminal plan.csv", build: terminal_block_plan, missing_why: NO_STRIPS },
     Slot { id: "cable-schedule", suffix: " cable schedule.csv", build: cable_schedule, missing_why: NO_CABLES },
     Slot { id: "connector-plan", suffix: " connector plan.csv", build: connector_plan, missing_why: NO_CONNECTORS },
@@ -369,7 +382,6 @@ pub fn page_table(
         GenKind::Cover | GenKind::Network => return Err(NO_ROWS),
         GenKind::TerminalBlocks => "terminal-block-plan",
         GenKind::PlcNodes => "plc-nodes",
-        GenKind::IoList => "io-list",
         GenKind::IoTest => "io-test",
         GenKind::Report => {
             const GONE: &str = "The report this page shows is no longer in the project.";
@@ -419,9 +431,10 @@ fn plc_nodes(doc: &Document, o: &crate::reports::kept::ReportModels) -> Option<T
     crate::plc::sheets::node_csv(doc, &o.plc)
 }
 
-/// I/O list, when the project has a slot with channels.
+/// The ready-made I/O list, when the project has a slot with channels.
 fn io_list(doc: &Document, o: &crate::reports::kept::ReportModels) -> Option<Table> {
-    crate::plc::iolist::csv_table(doc, &o.plc)
+    let has = !crate::plc::iolist::slots_in_order(&o.plc).is_empty();
+    has.then(|| o.listed(doc, ecad_model::objects::report::IO_LIST).map(|l| l.file_table())).flatten()
 }
 
 /// I/O test sheet, when it has a channel to test.
@@ -433,7 +446,8 @@ fn io_test(doc: &Document, o: &crate::reports::kept::ReportModels) -> Option<Tab
 /// Lists only when the project has something to put in them.
 pub fn slot_gives(slot: &Slot, doc: &Document) -> bool {
     match slot.id {
-        "terminal-block-plan" => doc.devices().keys().any(|c| crate::terminal_strips::strip_of(doc, *c).is_some()),
+        "devices" => !doc.devices().is_empty(),
+        "terminals" | "terminal-block-plan" => doc.devices().keys().any(|c| crate::terminal_strips::strip_of(doc, *c).is_some()),
         "wire-types" => doc.wires().keys().any(|w| crate::reports::wire_types::is_cut(doc, *w)),
         "cable-schedule" => !doc.cables().is_empty(),
         "connector-plan" => crate::reports::connector_plan::connectors(doc).next().is_some(),

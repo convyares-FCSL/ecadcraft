@@ -948,6 +948,8 @@ const REPORT_UPDATE: Group = g("Report", 1, &[b("Update page", Icon::NewPage, No
 /// The labels of the whole project, for the label printer.
 const LABELS: Button = b("Labels", Icon::Number, None, Run::Shell(ShellRun::Labels));
 const TABLE: &[Group] = &[DEVICE_ROWS, SHOW, DEVICE_DATA, REPORT_GROUP, GO_TO, EDITORS];
+/// [`TABLE`] of Devices once a page shows the device list.
+pub const DEVICES_ON_PAGE: &[Group] = &[DEVICE_ROWS, SHOW, DEVICE_DATA, REPORT_UPDATE, GO_TO, EDITORS];
 
 /// The groups of `tab` in `workspace`, on a page of `page` type (Draw's first tab).
 pub fn groups(workspace: Workspace, tab: Tab, page: PageType) -> &'static [Group] {
@@ -980,7 +982,7 @@ pub fn groups(workspace: Workspace, tab: Tab, page: PageType) -> &'static [Group
         (Workspace::Library, Tab::Images) => IMAGES,
         (Workspace::Library, _) => LIBRARY,
         (Workspace::Terminals, Tab::Strips) => TERMINALS,
-        (Workspace::Terminals, Tab::Connectors) => CONNECTORS,
+        (Workspace::Terminals, Tab::Connectors | Tab::TerminalList) | (Workspace::Plc, Tab::IoList) => PLAIN,
         _ => TABLE,
     }
 }
@@ -1066,10 +1068,11 @@ pub const WIRES_ON_PAGE: &[Group] = &[ROWS, WIRES_NUMBER, WIRES_SHOW, WIRES_DATA
 /// [`CABLES`] once a page shows the cable list.
 pub const CABLES_ON_PAGE: &[Group] = &[CABLE, CABLES_DETAIL, CABLES_SHOW, CABLES_DATA, REPORT_UPDATE, GO_TO, EDITORS];
 
-/// Terminals ▸ Connectors: the list, its page and its row's drawing; a connector is drawn on a page.
-const CONNECTORS: &[Group] = &[CABLES_SHOW, LIST_DATA, REPORT_GROUP, GO_TO, EDITORS];
-/// [`CONNECTORS`] once a page shows the connector plan.
-pub const CONNECTORS_ON_PAGE: &[Group] = &[CABLES_SHOW, LIST_DATA, REPORT_UPDATE, GO_TO, EDITORS];
+/// A list that is read only (Terminals ▸ Connectors and Terminal list, PLC ▸ I/O list): the list, its page and its row's
+/// drawing.
+const PLAIN: &[Group] = &[CABLES_SHOW, LIST_DATA, REPORT_GROUP, GO_TO, EDITORS];
+/// [`PLAIN`] once a page shows the list.
+pub const PLAIN_ON_PAGE: &[Group] = &[CABLES_SHOW, LIST_DATA, REPORT_UPDATE, GO_TO, EDITORS];
 /// A list that only goes out.
 const LIST_DATA: Group = g("Data", 1, &[EXPORT], &[]);
 

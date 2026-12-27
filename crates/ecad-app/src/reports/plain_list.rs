@@ -2,6 +2,8 @@
 //! the ready-made report leaves out are hidden until ticked), read only. Search, sort, group and hide columns are the person's
 //! own; [`PlainList::chosen`] says them as a page has them.
 //!
+//! What is one list's own is its [`PlainRows`]; whatever shows or exports the list on a tab asks for it as a [`PlainView`].
+//!
 //! **Update map.** The rows are taken again when the report models were worked out again, whole; the pages that show the list
 //! when the project changed. Any other frame reads nothing.
 
@@ -12,11 +14,14 @@ use ecad_electrical::reports::kept::{Listed, ReportModels, RowsOf, rank_of};
 use ecad_model::naming::order::Rank;
 use ecad_model::objects::report::{self, ListColumn, SortLine};
 use ecad_model::{DeviceId, Document, PageId, Pt};
+use ecad_widgets::table::export::Grid;
 use ecad_widgets::table::{Cell, Changed, Column, ColumnId, Dir, Table, TableEvent, TableSource, Width};
 use eframe::egui;
 
-use crate::reports::report::ReportRows;
-use crate::reports::to_page::{Aspect, ListPage, OnScreen, Pages};
+use crate::reports::panel::Reports;
+use crate::reports::report::{Names, ReportRows};
+use crate::reports::to_page::{Asked, Aspect, Head, ListPage, OnScreen, Pages, ToPage};
+use crate::shell::ListsView;
 
 /// The rows as a table source; a column's id is its place among the list's columns.
 #[derive(Debug)]
@@ -65,6 +70,32 @@ impl<C: ListColumn + ReportColumn> TableSource for PlainSource<C> {
     }
 }
 
+/// What the tab of a plain list says, in the language shown.
+#[derive(Debug, Clone, Copy)]
+pub struct Words {
+    /// The table with no rows.
+    pub empty: &'static str,
+    pub filter: &'static str,
+    /// Why Its page is greyed: no row picked, and one drawn nowhere.
+    pub pick_first: &'static str,
+    pub not_drawn: &'static str,
+    /// Why a row is not added, copied or deleted here.
+    pub read_only: &'static str,
+    /// How many rows.
+    pub count: fn(u64) -> String,
+}
+
+/// What is a plain list's own, by its columns.
+pub trait PlainRows: ListColumn + ReportColumn {
+    /// Its table's id, and what the table is called.
+    const TABLE: (&'static str, &'static str);
+    fn words() -> Words;
+    /// What each row of the list worked out is.
+    fn at(of: &RowsOf) -> Vec<RowAt>;
+    /// How wide the column is at first.
+    fn wide(self) -> f32;
+}
+
 /// What a row of the list is.
 #[derive(Debug, Clone, PartialEq)]
 pub struct RowAt {
@@ -77,7 +108,7 @@ pub struct RowAt {
 
 /// The list whose columns are `C`.
 #[derive(Debug)]
-pub struct PlainList<C: ListColumn + ReportColumn> {
+pub struct PlainList<C: PlainRows> {
     pub source: PlainSource<C>,
     pub table: Table<usize>,
     /// The pages that show it.
@@ -92,12 +123,11 @@ pub struct PlainList<C: ListColumn + ReportColumn> {
     pub shown: bool,
 }
 
-impl<C: ListColumn + ReportColumn> PlainList<C> {
-    /// An empty list; `salt` is its table's id, `name` what the table is called.
-    pub fn new(salt: &'static str, name: &'static str, empty: &'static str) -> Self {
-        let mut table = Table::new(salt, name);
+impl<C: PlainRows> Default for PlainList<C> {
+    fn default() -> Self {
+        let mut table = Table::new(C::TABLE.0, C::TABLE.1);
         table.toolbar = false;
-        table.empty = empty;
+        table.empty = C::words().empty;
         let ready_made = report::ready_made(C::READY_MADE).and_then(|r| C::choices(&r.lists).cloned());
         Self {
             source: PlainSource { cols: Vec::new(), fields: Vec::new(), rows: ReportRows::default() },
@@ -110,14 +140,15 @@ impl<C: ListColumn + ReportColumn> PlainList<C> {
             shown: false,
         }
     }
+}
 
+impl<C: PlainRows> PlainList<C> {
     fn id(c: C) -> Option<ColumnId> {
         C::ALL.iter().position(|x| *x == c).and_then(|i| u16::try_from(i).ok()).map(ColumnId)
     }
 
-    /// Take the rows again when the models were worked out again: `at` says what each is, and `width` how wide a column is at
-    /// first. What is picked stays picked where its row went.
-    pub fn sync(&mut self, serial: u64, doc: &Document, o: &ReportModels, at: impl Fn(&RowsOf) -> Vec<RowAt>, width: impl Fn(C) -> f32) {
+    /// Take the rows again when the models were worked out again. What is picked stays picked where its row went.
+    pub fn sync(&mut self, serial: u64, doc: &Document, o: &ReportModels) {
         let key = (serial, o.build_id);
         if self.seen == Some(key) {
             return;
@@ -135,13 +166,13 @@ impl<C: ListColumn + ReportColumn> PlainList<C> {
             .iter()
             .filter_map(|c| {
                 let title = c.field().and_then(|f| names.get(&f).cloned()).map_or(c.header().into(), std::borrow::Cow::Owned);
-                let wide = if Some(*c) == last { Width::Remainder } else { Width::Initial(width(*c)) };
+                let wide = if Some(*c) == last { Width::Remainder } else { Width::Initial(c.wide()) };
                 let column = Column::read(Self::id(*c)?.0, title, wide).groupable();
                 Some(if self.opens.contains(c) { column } else { column.off_until_ticked() })
             })
             .collect();
         self.source.rows.take(table);
-        let was = std::mem::replace(&mut self.at, at(&of));
+        let was = std::mem::replace(&mut self.at, C::at(&of));
         if !self.table.selection.is_empty() {
             let now: BTreeMap<_, _> = self.at.iter().enumerate().map(|(k, r)| ((r.device, r.part.as_str()), k)).collect();
             self.table.selection.remap(|k| was.get(k).and_then(|r| now.get(&(r.device, r.part.as_str()))).copied());
@@ -151,18 +182,6 @@ impl<C: ListColumn + ReportColumn> PlainList<C> {
             let by = self.opens_by.and_then(Self::id);
             self.table.view.set_group(&self.source, by);
         }
-    }
-
-    /// Forget the copy.
-    pub fn invalidate(&mut self) {
-        self.seen = None;
-        self.table.reset();
-    }
-
-    /// The row picked.
-    pub fn selected(&self) -> Option<&RowAt> {
-        let k = self.table.selection.cursor().or_else(|| self.table.selection.keys().iter().next().copied())?;
-        self.at.get(k)
     }
 
     /// What it is grouped by.
@@ -198,9 +217,91 @@ impl<C: ListColumn + ReportColumn> PlainList<C> {
         let (page, how) = self.pages.nearest(&self.chosen(), |a| *a != Aspect::Group || !self.group_is_its_own())?;
         (!how.is_empty()).then_some((page, how))
     }
+}
 
+/// A plain list on its tab, whatever its columns are.
+pub trait PlainView {
+    fn words(&self) -> Words;
+    fn table(&self) -> &Table<usize>;
+    fn table_mut(&mut self) -> &mut Table<usize>;
+    /// What each row is.
+    fn rows(&self) -> &[RowAt];
+    /// It is shown: kept in step only then.
+    fn is_shown(&self) -> bool;
+    fn set_shown(&mut self, on: bool);
+    /// Bring the pages that show it up to date (`at`: which project, and its change count).
+    fn sync_pages(&mut self, at: (u64, u64), doc: &Document);
+    /// Bring the rows up to date.
+    fn sync_rows(&mut self, serial: u64, doc: &Document, o: &ReportModels);
+    /// Forget the copy.
+    fn invalidate(&mut self);
+    /// Whether a page shows it.
+    fn has_page(&self) -> bool;
+    fn group_menu(&mut self, ui: &mut egui::Ui);
+    fn csv(&self) -> String;
+    fn grid(&self) -> Grid;
+    /// The box that puts it on a page, and what its head has for that.
+    fn dialog(&self, asked: Asked, names: &Names) -> ToPage;
+    fn head(&self, writable: bool) -> Head;
     /// Draw the table. Returns where the row opened is drawn (a double-click or Enter).
-    pub fn show(&mut self, ui: &mut egui::Ui) -> Option<(PageId, Pt)> {
+    fn show(&mut self, ui: &mut egui::Ui) -> Option<(PageId, Pt)>;
+
+    /// The row picked.
+    fn selected(&self) -> Option<&RowAt> {
+        let picked = &self.table().selection;
+        let k = picked.cursor().or_else(|| picked.keys().iter().next().copied())?;
+        self.rows().get(k)
+    }
+}
+
+impl<C: PlainRows> PlainView for PlainList<C> {
+    fn words(&self) -> Words {
+        C::words()
+    }
+    fn table(&self) -> &Table<usize> {
+        &self.table
+    }
+    fn table_mut(&mut self) -> &mut Table<usize> {
+        &mut self.table
+    }
+    fn rows(&self) -> &[RowAt] {
+        &self.at
+    }
+    fn is_shown(&self) -> bool {
+        self.shown
+    }
+    fn set_shown(&mut self, on: bool) {
+        self.shown = on;
+    }
+    fn sync_pages(&mut self, at: (u64, u64), doc: &Document) {
+        self.pages.sync(at, doc);
+    }
+    fn sync_rows(&mut self, serial: u64, doc: &Document, o: &ReportModels) {
+        self.sync(serial, doc, o);
+    }
+    fn invalidate(&mut self) {
+        self.seen = None;
+        self.table.reset();
+    }
+    fn has_page(&self) -> bool {
+        self.pages.any()
+    }
+    fn group_menu(&mut self, ui: &mut egui::Ui) {
+        self.table.group_menu(ui, &self.source);
+    }
+    fn csv(&self) -> String {
+        self.table.csv(&self.source)
+    }
+    fn grid(&self) -> Grid {
+        self.table.grid(&self.source)
+    }
+    fn dialog(&self, asked: Asked, names: &Names) -> ToPage {
+        asked.dialog(&self.pages, &self.chosen(), Vec::new(), names)
+    }
+    fn head(&self, writable: bool) -> Head {
+        Head::of(&self.pages, self.differs(), writable)
+    }
+    fn show(&mut self, ui: &mut egui::Ui) -> Option<(PageId, Pt)> {
         let mut go = None;
         for e in self.table.show(ui, &self.source) {
             match e {
@@ -210,5 +311,38 @@ impl<C: ListColumn + ReportColumn> PlainList<C> {
             }
         }
         go
+    }
+}
+
+impl Reports {
+    /// The plain list on tab `v`, if it has one.
+    pub fn plain(&self, v: ListsView) -> Option<&dyn PlainView> {
+        Some(match v {
+            ListsView::Connectors => &self.connectors,
+            ListsView::TerminalList => &self.terminal_list,
+            ListsView::IoList => &self.io_list,
+            _ => return None,
+        })
+    }
+
+    pub fn plain_mut(&mut self, v: ListsView) -> Option<&mut dyn PlainView> {
+        Some(match v {
+            ListsView::Connectors => &mut self.connectors,
+            ListsView::TerminalList => &mut self.terminal_list,
+            ListsView::IoList => &mut self.io_list,
+            _ => return None,
+        })
+    }
+
+    pub(crate) fn plains_mut(&mut self) -> [&mut dyn PlainView; 3] {
+        [&mut self.connectors, &mut self.terminal_list, &mut self.io_list]
+    }
+
+    /// Tab `v` is shown: the plain list on it is kept in step, and no other.
+    pub(crate) fn show_plain(&mut self, v: ListsView) {
+        self.plains_mut().into_iter().for_each(|l| l.set_shown(false));
+        if let Some(l) = self.plain_mut(v) {
+            l.set_shown(true);
+        }
     }
 }

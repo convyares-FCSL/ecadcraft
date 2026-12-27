@@ -120,6 +120,8 @@ identity, kept when its wire is rewritten (its `WireId` changes), and `NumberBy:
 | **core offer** | The cores a cable has: its **Cores** (`7`, `7G`, `5X`, `BN,BK,GY,BU,GNYE`), else read from its type (`7G1.5` → `7G`: cores 1–6 and green-yellow). |
 | **used / spare / over core** | A core a wire of the cable takes / offered and not taken / a wire beyond the offer. A new wire added to a cable takes the next spare core. |
 | **terminal plan** | Per strip, one row per position (drawn and spare): each clamp's targets, wire numbers, cables and cores, jumper bars, bridges and place. Derived, shown in Reports ▸ Terminals and on a generated **Terminal plan** page. |
+| **terminal list** | A report: one row per terminal of every strip, with what lands on each clamp at its two sides, a line for each wire. |
+| **device list** | A report: one row per device, drawn or not, with its part and where it is drawn. |
 | **connector plan** | The report with a row for each pin of a connector: what lands on its socket at the left, on its plug at the right. |
 | **cable schedule** | The report that lists every cable with its type, part, cores, used and spare, its two ends and its length. Each cable's cores are a file of their own. |
 
@@ -218,7 +220,7 @@ The full definitions and their rules are in [PLC](../design/plc.md).
 | **channel number** | The channel's index shown from the slot's first number (0 or 1): `channel 3`. |
 | **address** | What the PLC program calls the channel: automatic by slot and channel (`I2.3`, `%IX2.3`, `I:3/03`), or typed. |
 | **used**, **reserved**, **spare** | A channel with a wire on any of its terminals; one with no wire but a description or a PLC variable; one with none of them. |
-| **I/O list** | One row per channel of every slot, under its node and slot: address, PLC variable, description, signal, safe state, terminal, what it goes to, page. |
+| **I/O list** | A report: one row per channel of every slot, under its slot and node: address, PLC variable, description, signal, safe state, terminal, what it goes to, page. |
 | **network cable** | A cable of the project with an end at a network port of each of two devices. The network page is drawn from them. |
 | **I/O test sheet** | One row per channel in address order, with a box to tick, room for initials and a date, and signatures at the end. |
 

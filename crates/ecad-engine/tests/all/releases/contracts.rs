@@ -297,9 +297,9 @@ fn release_issues_saves_and_writes_a_stamped_folder() {
     assert_eq!(m["issued"]["point"], head);
     assert_eq!(m["checks"]["accepted_errors"], false);
     assert!(m["written"].as_str().unwrap().ends_with('Z'));
-    // No strips: no terminal plan; only cable cores: no wire types; no connectors: no connector plan; no PLC slots: no PLC nodes, I/O list
+    // No devices: no device list; no strips: no terminal list or plan; only cable cores: no wire types; no connectors: no connector plan; no PLC slots: no PLC nodes, I/O list
     // or I/O test sheet.
-    assert_eq!(m["not_included"].as_array().unwrap().len(), 6, "no strips, no loose wire, no connectors, no PLC slots: {m}");
+    assert_eq!(m["not_included"].as_array().unwrap().len(), 8, "no devices, no strips, no loose wire, no connectors, no PLC slots: {m}");
     for file in m["files"].as_array().unwrap() {
         let bytes = std::fs::read(out.join(file["name"].as_str().unwrap())).unwrap();
         assert_eq!(file["sha256"], release::sha256_hex(&bytes), "{file}");
@@ -742,7 +742,7 @@ fn a_release_writes_the_terminal_block_plan_and_cable_schedule() {
     assert_eq!(left_out, ["wire-types", "connector-plan", "plc-nodes", "io-list", "io-test"], "{pre}");
     let v = f.h.run("release", json!({})).unwrap();
     let out = folder(&f, "B");
-    assert!(v["message"].as_str().unwrap().contains("5 lists"), "{v}");
+    assert!(v["message"].as_str().unwrap().contains("7 lists"), "{v}");
     let read = |name: &str| std::fs::read_to_string(out.join(format!("D-1001 Rev B {name}.csv"))).unwrap();
     let plan = read("terminal plan");
     let mut lines = plan.lines();

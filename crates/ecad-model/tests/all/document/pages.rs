@@ -79,7 +79,7 @@ fn the_pages_old_keys_are_reserved() {
 #[test]
 fn page_kinds_and_their_words_round_trip() {
     let words: Vec<&str> = GenKind::ALL.iter().map(|k| k.word()).collect();
-    assert_eq!(words, ["cover", "contents", "revisions", "terminal_blocks", "plcnodes", "iolist", "iotest", "network", "report"]);
+    assert_eq!(words, ["cover", "contents", "revisions", "terminal_blocks", "plcnodes", "iotest", "network", "report"]);
     for k in GenKind::ALL {
         assert_eq!(GenKind::parse(k.word()), Some(*k));
     }
@@ -114,8 +114,8 @@ fn a_page_record_is_strict() {
     for text in bad {
         assert!(serde_json::from_str::<Page>(text).is_err(), "{text}");
     }
-    let good: Page = serde_json::from_str(r#"{"title":"p","number":"7","kind":{"generated":"iolist"}}"#).unwrap();
-    assert_eq!(good.kind.generated_kind(), Some(GenKind::IoList));
+    let good: Page = serde_json::from_str(r#"{"title":"p","number":"7","kind":{"generated":"iotest"}}"#).unwrap();
+    assert_eq!(good.kind.generated_kind(), Some(GenKind::IoTest));
 }
 
 // ---------------------------------------------------------------- step 2: the project's lists

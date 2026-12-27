@@ -83,7 +83,10 @@ fn slots(h: &H) -> Slots {
 fn each_table_is_its_workspaces_tab_with_one_head_and_foot() {
     let tmp = tempfile::Builder::new().prefix("ecad-uiv3e-tabs-").tempdir().unwrap();
     let dir = tmp.path().to_path_buf();
-    assert_eq!(frame::tab_labels(), ["Devices", "Terminals", "Connectors", "PLC", "Wires", "Cables", "Power", "Reports"]);
+    assert_eq!(
+        frame::tab_labels(),
+        ["Devices", "Terminals", "Terminal list", "Connectors", "PLC", "I/O list", "Wires", "Cables", "Power", "Reports"]
+    );
     let deltas: Deltas = std::sync::Arc::default();
     let mut h = harness(deltas);
     project(&mut h, &dir);

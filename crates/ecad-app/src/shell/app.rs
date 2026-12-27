@@ -898,13 +898,15 @@ impl App {
         };
         let serial = self.seen.project_serial;
         // Terminals' Properties edits a picked strip as a device, so the device list is kept there too.
-        // Connectors' does the same for a pin's connector, PLC's for a picked node and its head device, and Calculations names loads by
-        // tag.
+        // So do Connectors, Terminal list and I/O list for the device of a row, and PLC for a picked node and its head device;
+        // Calculations names loads by tag.
         let terminals = self.table_shown().is_some()
             && matches!(
                 self.shell.lists,
                 crate::shell::ListsView::TerminalBlocks
                     | crate::shell::ListsView::Connectors
+                    | crate::shell::ListsView::TerminalList
+                    | crate::shell::ListsView::IoList
                     | crate::shell::ListsView::Plc
                     | crate::shell::ListsView::Power
             );
