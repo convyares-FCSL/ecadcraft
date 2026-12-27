@@ -11,7 +11,7 @@ Words used here are in the [glossary](../reference/glossary.md).
 
 The **Panels** workspace's first tab lists every location, in three panels:
 
-- **Enclosures:** one row a location: its enclosure's size (`no enclosure` without one), how many devices are
+- **Enclosures:** one row a location: its enclosure's size (`no enclosure` without one) and **IP rating**, how many devices are
   placed and still to place, its rails and the fullest one, its trunking, its **Heat load (%)**
   (its [heat loss](power.md#heat-of-an-enclosure) against its capacity, once its heat transfer is typed), its layout page and the state of its 3D link. Double-click a row, or click its
   page number, to open the page.
@@ -23,7 +23,7 @@ The **Panels** workspace's first tab lists every location, in three panels:
 **Location** in the ribbon goes to Devices ▸ Structure to type a new location; it is a row here once it is added. The other
 buttons act on the picked row: **Enclosure** gives a location with none an enclosure at the standard's size,
 **Panel page** makes its layout page, **On its page** opens it, **Drawing from 3D** goes to the 3D tab.
-**Properties** shows the enclosure: its sizes, its [Heat](power.md#heat-of-an-enclosure) and its part. Rails, trunking and devices are drawn on the layout page.
+**Properties** shows the enclosure: its sizes, its IP rating, its location's description, its [Heat](power.md#heat-of-an-enclosure) and its part. Rails, trunking and devices are drawn on the layout page.
 
 ## What a panel layout page shows
 
@@ -399,7 +399,7 @@ with the door taken away, `face: "door-outside"` is refused (`+CP1 has no door.`
 
 - `enclosure {"location":"+CP1","size":"600x800x250"}` makes or changes the enclosure of a location. A new
   one takes the standard's size, a plate the plate margin smaller each side and a door of its width and
-  height; `plate`, `door` (`none` takes it away), `manufacturer_part_no`, `manufacturer`, `supplier`,
+  height; `ip_rating` is its degree of protection (`IP65`); `plate`, `door` (`none` takes it away), `manufacturer_part_no`, `manufacturer`, `supplier`,
   `supplier_part_no`, `description` and `pack_size` set its part (an empty one is cleared).
   A plate or door still at its default size follows a new outer size. A plate bigger than the enclosure is
   taken as typed, and Checks says so (`+CP1's mounting plate 700 × 900 is bigger than the enclosure 600 × 800`).
@@ -408,8 +408,8 @@ with the door taken away, `face: "door-outside"` is refused (`+CP1 has no door.`
   `vertical`) and `profile` (`ts35x7.5`, `ts35x15`, `ts15`) are optional. `rail {"item":…,"from":[20,560]}` moves a rail with
   everything mounted on it: its devices go by as much, and its busbars and the dimensions to them follow, in one
   transaction that one undo takes back. A rail with devices on it is turned with `panelrotate`, which turns them too.
-- `trunking {"location":"+CP1","from":[20,500],"length":400,"size":"60x80"}` draws a trunking run; `style`
-  (`slotted`, `closed`, `tray`) is optional. With no
+- `trunking {"location":"+CP1","from":[20,500],"length":400,"size":"60x80"}` draws a trunking run; `type`
+  (`slotted`, `closed`, `tray`, or `custom:` and a name of your own, `custom:Halogen-free`) is optional. With no
   `size` a new run takes the first of the standard's sizes. A rail and a trunking run take `manufacturer_part_no`, `manufacturer`,
   `supplier`, `supplier_part_no` and `description` for their part.
 - `cutout {"location":"+CP1","face":"door-outside","at":[100,700],"size":"22.5","note":"Lamp"}` draws a cut-out by
@@ -491,11 +491,17 @@ door after the door is taken away is listed too (`-S01 is on the door (outside),
 ## The right panel
 
 With nothing selected on a panel layout page the right panel's **Page** shows the enclosure, as the details beside Panels ▸ Panels do
-and in Calculations ▸ Heat: **Identity** (its location, W × H × D, the plate's W × H, **Door** (Has a door or No door) and, with a door, its W × H and [Plate to door](#depth-does-the-door-shut)), **Views** ([the sides the page shows](#sides)), **Heat** ([what is typed of its heat and the temperature inside](power.md#heat-of-an-enclosure)), **Parts (BOM)** (its one part line, typed there: Manufacturer, Manufacturer Part No, Description, Supplier, Supplier Part No and Pack size) and **Page** (the
-page's **Scale**). Select a rail, trunking run, busbar, cut-out or fitted plate to see its section:
+and in Calculations ▸ Heat: **Identity** (its location, W × H × D, the plate's W × H, **Door** (Has a door or No door) and, with a door, its W × H and [Plate to door](#depth-does-the-door-shut), its **IP rating** and its **Description**), **Views** ([the sides the page shows](#sides)), **Heat** ([what is typed of its heat and the temperature inside](power.md#heat-of-an-enclosure)), **Parts (BOM)** (its one part line, typed there: Manufacturer, Manufacturer Part No, Description, Supplier, Supplier Part No and Pack size) and **Page** (the
+page's **Scale**).
+
+- **IP rating** is typed from the enclosure's datasheet (`IP65`, `IPX4`). It is printed with the enclosure's size on the BOM
+  (`Enclosure 600 × 800 × 250 IP65`) unless its part has a description of its own. No check goes by it.
+- **Description** is what the cabinet is for, and is its location's own description: change it here or in Devices ▸ Structure, it is the same text.
+
+Select a rail, trunking run, busbar, cut-out or fitted plate to see its section:
 
 - **Rail:** Profile, Length, Start X, Y, Axis, **Used** (`412 of 500 mm · 9 devices`) and its part.
-- **Trunking:** Size W × D (one of the standard's sizes; a run's own size not among them shows first), Type (Slotted, Closed, Tray), [Fill](#fills-of-trunking-and-cut-outs), Length, Start, Axis, Cut length and its part.
+- **Trunking:** Size W × D (one of the standard's sizes; a run's own size not among them shows first), Type (Slotted, Closed, Tray, or **Custom** and a Type name of your own, which the BOM then says: `Trunking 60 × 80 Halogen-free`; no drawing or check goes by a type), [Fill](#fills-of-trunking-and-cut-outs), Length, Start, Axis, Cut length and its part.
 - **Busbar:** its part. Its ends are the devices it lies across (`panelbusbar`).
 - **A run's part:** Manufacturer, Manufacturer Part No, Description, Supplier, Supplier Part No, [Datasheet and Link](devices.md#datasheet-and-link), **Stock length** (the length one piece is
   sold in: the BOM then buys whole pieces and lists the cuts) and the tick **Consumable**, on until it is cleared (see

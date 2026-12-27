@@ -7,7 +7,7 @@ use crate::common::H;
 use ecad_electrical::reports::kept::ReportModels;
 use ecad_electrical::reports::{BomRow, Group};
 use ecad_model::geometry::units::Mm;
-use ecad_model::objects::panel::{Axis, CutOutShape, Enclosure, Face, FacePt, PanelItem, PanelItemKind, RailProfile, Size2, Size3, TrunkingStyle};
+use ecad_model::objects::panel::{Axis, CutOutShape, Enclosure, Face, FacePt, PanelItem, PanelItemKind, RailProfile, Size2, Size3, TrunkingType};
 use ecad_model::objects::parts::PartLine;
 use ecad_model::{EnclosureId, LocationId, Op, PanelItemId};
 use serde_json::json;
@@ -46,7 +46,7 @@ fn trunking(length: f64) -> PanelItem {
             axis: Axis::Horizontal,
             width: Mm(60.0),
             depth: Mm(80.0),
-            style: TrunkingStyle::Slotted,
+            trunking_type: TrunkingType::Slotted,
             // A maker and no part number: bought, added up by what it is.
             part: PartLine::one(Some("Generic".parse().unwrap()), None),
         },
@@ -167,4 +167,29 @@ fn a_loose_part_with_a_drawn_part_number_is_checked() {
     same_as_built(&mut h);
     h.cmdline("u");
     assert!(kinds(&mut h, "loose-and-drawn").is_empty());
+}
+
+/// A type of one's own and an IP rating are words on the BOM; a type or a rating that does not read is refused.
+#[test]
+fn a_trunking_type_and_an_ip_rating_are_on_the_bom() {
+    let mut h = fixture(0x5e_04);
+    let duct = PanelItemId(0x5e_12).hex();
+    h.run("trunking", json!({"item": duct, "type": "custom:Halogen-free"})).unwrap();
+    h.run("enclosure", json!({"location": "+CP1", "ip_rating": "ip 65"})).unwrap();
+    let rows = bom(&mut h, Group::Part);
+    assert_eq!(described(&rows, "Trunking 60 \u{d7} 80 Halogen-free")[0].qty_text(), "0.64 m", "{rows:#?}");
+    assert_eq!(described(&rows, "Trunking 60 \u{d7} 80 slotted")[0].qty_text(), "0.1 m");
+    assert_eq!(described(&rows, "Enclosure 600 \u{d7} 800 \u{d7} 250 IP65").len(), 1);
+    same_as_built(&mut h);
+    // A name of one's own says that it is one, so a slip of the keys is not taken for a type.
+    for wrong in ["halogen-free", "custom:", "round"] {
+        let e = h.run("trunking", json!({"item": duct, "type": wrong})).unwrap_err();
+        assert!(e.to_string().contains("slotted, closed, tray, or custom:"), "{wrong}: {e}");
+    }
+    let e = h.run("enclosure", json!({"location": "+CP1", "ip_rating": "65"})).unwrap_err();
+    assert!(e.to_string().contains("IP65"), "{e}");
+    h.run("trunking", json!({"item": duct, "type": "Tray"})).unwrap();
+    h.run("enclosure", json!({"location": "+CP1", "ip_rating": null})).unwrap();
+    let rows = bom(&mut h, Group::Part);
+    assert_eq!((described(&rows, "Trunking 60 \u{d7} 80 tray").len(), described(&rows, "Enclosure 600 \u{d7} 800 \u{d7} 250").len()), (1, 1));
 }

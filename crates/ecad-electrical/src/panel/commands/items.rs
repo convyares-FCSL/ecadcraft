@@ -13,7 +13,7 @@
 
 use ecad_model::geometry::units::{Mm, number_text};
 use ecad_model::look::Look;
-use ecad_model::objects::panel::{Anchor, Axis, CutOutShape, Face, FacePt, ItemNote, RailProfile, TrunkingStyle, read_mm};
+use ecad_model::objects::panel::{Anchor, Axis, CutOutShape, Face, FacePt, ItemNote, RailProfile, TrunkingType, read_mm};
 use ecad_model::{DeviceId, Document, EnclosureId, Form, IdAllocator, Noun, Op, PanelItem, PanelItemId, PanelItemKind};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -30,6 +30,8 @@ use ecad_model::objects::parts::PartLine;
 
 /// The refusal of a trunking size that does not read.
 pub const TRUNKING_SIZE_WORDS: &str = "A trunking size is width x depth in mm, e.g. 60x80.";
+/// The refusal of a trunking type that does not read.
+pub const TRUNKING_TYPE_WORDS: &str = "A trunking type is slotted, closed, tray, or custom: and a name of at most 64 characters on one line.";
 /// The refusal of a cut-out size that does not read.
 pub const CUT_OUT_SIZE_WORDS: &str = "A cut-out is a diameter (22.5) or width x height (92x92) in mm.";
 /// The refusal of a new item with neither `item` nor `location`.
@@ -322,9 +324,10 @@ impl Generic for RailCmd {
 }
 
 /// Draws a trunking run on a face of an enclosure, or changes one (`{location, face?, from, length, axis?,
-/// size?, style?}` or `{item, …}`). One transaction.
+/// size?, type?}` or `{item, …}`). One transaction.
 ///
-/// `size` is width x depth in mm (`60x80`); a new run takes the first of the standard's sizes. An empty part field clears it.
+/// `size` is width x depth in mm (`60x80`); a new run takes the first of the standard's sizes. `type` is `slotted` (a new run's),
+/// `closed`, `tray`, or `custom:` and a name of your own (`custom:Halogen-free`). An empty part field clears it.
 #[derive(Serialize, Deserialize, JsonSchema, Default)]
 #[serde(deny_unknown_fields)]
 pub struct TrunkingParams {
@@ -349,9 +352,9 @@ pub struct TrunkingParams {
     /// Width x depth in mm.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub size: Option<String>,
-    /// The type.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub style: Option<TrunkingStyle>,
+    /// The type: `slotted`, `closed`, `tray`, or `custom:` and a name.
+    #[serde(default, rename = "type", skip_serializing_if = "Option::is_none")]
+    pub trunking_type: Option<String>,
     /// The fitted plate it is on, one on the same face (null: none). With none given one that is moved stays on its own while its middle is over it.
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
     pub plate: Option<Option<PanelItemId>>,
@@ -399,18 +402,22 @@ impl Generic for TrunkingCmd {
         let doc = cx.doc;
         let t = Target { plate: p.plate, ..target(doc, cx.ids, p.item, p.location.as_deref(), p.face)? };
         let first = crate::defaults::panel::sizes(doc).first().copied().unwrap_or((60.0, 80.0));
-        let (from0, length0, axis0, size0, style0, part0) = match t.before.as_ref().map(|b| &b.kind) {
-            Some(PanelItemKind::Trunking { from, length, axis, width, depth, style, part }) => {
-                (Some(*from), Some(*length), *axis, (width.0, depth.0), *style, part.clone())
+        let (from0, length0, axis0, size0, type0, part0) = match t.before.as_ref().map(|b| &b.kind) {
+            Some(PanelItemKind::Trunking { from, length, axis, width, depth, trunking_type, part }) => {
+                (Some(*from), Some(*length), *axis, (width.0, depth.0), trunking_type.clone(), part.clone())
             }
             Some(_) => return Err(wrong_kind("trunking run")),
-            None => (None, None, Axis::default(), first, TrunkingStyle::default(), PartLine::default()),
+            None => (None, None, Axis::default(), first, TrunkingType::default(), PartLine::default()),
         };
         let from = p.from.map(point).or(from0).ok_or_else(|| needs("trunking run", "`from` and `length`"))?;
         let length = p.length.map(Mm).or(length0).ok_or_else(|| needs("trunking run", "`from` and `length`"))?;
         let (width, depth) = match &p.size {
             Some(s) => read_mm(s, 2).map(|v| (v[0], v[1])).ok_or_else(|| CmdError::refused(TRUNKING_SIZE_WORDS))?,
             None => size0,
+        };
+        let trunking_type = match &p.trunking_type {
+            Some(t) => TrunkingType::parse(t).ok_or_else(|| CmdError::refused(TRUNKING_TYPE_WORDS))?,
+            None => type0,
         };
         let typed = PartTyped {
             manufacturer_part_no: p.manufacturer_part_no.as_deref(),
@@ -424,15 +431,7 @@ impl Generic for TrunkingCmd {
             stock_length: p.stock_length.as_ref().map(Option::as_ref),
         };
         let part = part(part0, &typed)?;
-        let kind = PanelItemKind::Trunking {
-            from,
-            length,
-            axis: p.axis.unwrap_or(axis0),
-            width: Mm(width),
-            depth: Mm(depth),
-            style: p.style.unwrap_or(style0),
-            part,
-        };
+        let kind = PanelItemKind::Trunking { from, length, axis: p.axis.unwrap_or(axis0), width: Mm(width), depth: Mm(depth), trunking_type, part };
         finish(doc, cx.look, t, kind)
     }
 }

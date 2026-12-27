@@ -660,7 +660,9 @@ Each field is left out while empty.
 
 ### Panel layout
 
-- An **enclosure**'s `room` (left out until typed) is the length from the front of its plate to its shut door, in mm.
+- An **enclosure**'s `room` (left out until typed) is the length from the front of its plate to its shut door, in mm. Its `ip_rating` (left out until
+  typed) is its degree of protection, `IP65`.
+- A **trunking run**'s `type` is `slotted`, `closed`, `tray` or `{"custom": "<name>"}`, a name of at most 64 characters.
 - An **enclosure**'s `heat` (left out until typed) holds the `installation`, the `ambient` and `inside_limit`
   temperatures, the heat `transfer` (a `heattransfer` style or typed W/K), the `heater` minimums and the
   `other_loads`: a list of a `heat_loss` in W and, when said, `what` it is (up to 80 characters), left out when empty.
@@ -675,7 +677,7 @@ Each field is left out while empty.
     `shape` for a stand-in box, whose size is made up. `shape` is `{"size", "front", "picture"}`: `front` is how far it stands out from the face, and `picture` is
     `{"view": "<hash>", "fits": {"width", "height"}}`, the part view and the size of the footprint it was made for.
   - A panel item's is of the item's own kind: `{"rail": {"face", "from", "axis", "length", "profile", "part_no"}}`,
-    `{"trunking": {"face", "from", "axis", "length", "width", "depth", "style", "part_no"}}` or
+    `{"trunking": {"face", "from", "axis", "length", "width", "depth", "type", "part_no"}}` or
     `{"cut_out": {"face", "at", "shape"}}`. A dimension and a busbar have none.
 - A **`panel_layout` page** names its `enclosure` and `scale` (`1:4`; a page type's `scale` is what its new pages take). An
   enclosure has one overview page and any number of others. A footprint is a representation of the form `Footprint` (face,

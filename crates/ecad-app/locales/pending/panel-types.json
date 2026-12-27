@@ -1,0 +1,14 @@
+{
+  "en": {
+    "prompt.panel.interact.items.type_slotted_closed_tray_custom": "Type [Slotted/Closed/Tray/CUstom]",
+    "prompt.panel.interact.items.name_of_the_type": "Name of the type"
+  },
+  "fr": {
+    "prompt.panel.interact.items.type_slotted_closed_tray_custom": "Type [Slotted/Closed/Tray/CUstom]",
+    "prompt.panel.interact.items.name_of_the_type": "Nom du type"
+  },
+  "de": {
+    "prompt.panel.interact.items.type_slotted_closed_tray_custom": "Typ [Slotted/Closed/Tray/CUstom]",
+    "prompt.panel.interact.items.name_of_the_type": "Name des Typs"
+  }
+}

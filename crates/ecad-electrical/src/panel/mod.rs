@@ -49,10 +49,9 @@ pub mod patch;
 pub mod pick;
 pub mod underlay;
 
-use ecad_model::Word;
 use ecad_model::geometry::units::number_text;
 use ecad_model::objects::devices::DeviceType;
-use ecad_model::objects::panel::{Axis, CutOutShape, Face, Mounting, PanelItemKind, PanelPlacement, PlateUse, RailProfile, Size2};
+use ecad_model::objects::panel::{Axis, CutOutShape, Face, Mounting, PanelItemKind, PanelPlacement, PlateUse, RailProfile, Size2, TrunkingType};
 use ecad_model::{
     DeviceId, Document, Enclosure, EnclosureId, Form, LocationId, PageId, PageKind, PanelItem, PanelItemId, Pt, RepresentationId, Role, Subject,
 };
@@ -71,6 +70,11 @@ pub fn profile_text(p: RailProfile) -> &'static str {
     }
 }
 
+/// A trunking run's type in a sentence: a built-in's word in the language shown, one's own name as typed.
+pub fn type_fill(t: &TrunkingType) -> Fill {
+    t.word().map_or_else(|| Fill::Text(t.name().to_string()), Fill::Word)
+}
+
 /// `name` with the Item number `inline` of its row on the BOM, when it has one to show there.
 pub fn with_item(lang: Language, name: &str, inline: Option<&str>) -> String {
     inline.map_or_else(|| name.to_string(), |n| lang.said(&Sentence::new("{name} \u{b7} item {number}").with("name", name).with("number", n)))
@@ -81,9 +85,9 @@ pub fn with_item(lang: Language, name: &str, inline: Option<&str>) -> String {
 pub fn bom_description(kind: &PanelItemKind) -> Option<Sentence> {
     match kind {
         PanelItemKind::Rail { profile, .. } => Some(Sentence::new("DIN rail {profile}").with("profile", profile_text(*profile))),
-        PanelItemKind::Trunking { width, depth, style, .. } => {
+        PanelItemKind::Trunking { width, depth, trunking_type, .. } => {
             let size = format!("{} \u{d7} {}", number_text(width.0, ""), number_text(depth.0, ""));
-            Some(Sentence::new("Trunking {size} {style}").with("size", size).with("style", Fill::Word(style.word())))
+            Some(Sentence::new("Trunking {size} {type}").with("size", size).with("type", type_fill(trunking_type)))
         }
         PanelItemKind::Busbar { .. } => Some(Sentence::new("Busbar")),
         PanelItemKind::FittedPlate { usage, size, .. } => {
@@ -188,10 +192,11 @@ pub fn busbars(doc: &Document) -> Vec<PanelItemId> {
     doc.panel_items().iter().filter(|(_, it)| matches!(it.kind, PanelItemKind::Busbar { .. })).map(|(id, _)| *id).collect()
 }
 
-/// An enclosure in words: `Enclosure 600 × 800 × 250`.
+/// An enclosure in words: `Enclosure 600 × 800 × 250`, with its IP rating when it has one (`Enclosure 600 × 800 × 250 IP65`).
 pub fn enclosure_description(e: &Enclosure) -> Sentence {
     let n = |v: ecad_model::geometry::units::Mm| number_text(v.0, "");
     let size = format!("{} \u{d7} {} \u{d7} {}", n(e.size.width), n(e.size.height), n(e.size.depth));
+    let size = e.ip_rating.map_or_else(|| size.clone(), |ip| format!("{size} {ip}"));
     Sentence::new("Enclosure {size}").with("size", size)
 }
 

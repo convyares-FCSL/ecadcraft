@@ -1666,6 +1666,7 @@ fn panel(f: &mut Fixture) -> Vec<Op> {
         plate: Size2::new(530.0, 730.0),
         door: Some(Size2::new(600.0, 800.0)),
         room: Some(Mm(180.0)),
+        ip_rating: ecad_model::objects::devices::IpCode::parse("IP65"),
         part: part(),
         heat: Some(ecad_model::objects::power::EnclosureHeat {
             ambient: Some(Celsius(35.0)),
@@ -1798,7 +1799,7 @@ fn panel(f: &mut Fixture) -> Vec<Op> {
                     length: Mm(640.0),
                     width: Mm(40.0),
                     depth: Mm(80.0),
-                    style: TrunkingStyle::Slotted,
+                    trunking_type: TrunkingType::Slotted,
                     part_no: Some("TR-40-80".parse().unwrap()),
                 }),
                 ..at(PanelItemKind::Trunking {
@@ -1807,7 +1808,7 @@ fn panel(f: &mut Fixture) -> Vec<Op> {
                     axis: Axis::Vertical,
                     width: Mm(60.0),
                     depth: Mm(80.0),
-                    style: TrunkingStyle::Closed,
+                    trunking_type: TrunkingType::parse("custom:Halogen-free").unwrap(),
                     part: part(),
                 })
             },

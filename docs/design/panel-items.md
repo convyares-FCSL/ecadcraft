@@ -1,6 +1,7 @@
 # Busbars, device shapes and types on a panel
 
-**Not built.** This is the proposed design of PAN-6, PAN-10 and PAN-24 on the [roadmap](../roadmap.md); the questions at the end are the owner's.
+The design of PAN-6, PAN-10 and PAN-24 on the [roadmap](../roadmap.md). **Types (PAN-24) are built**, but for the two exchange files, which still say
+`style` and have no word for a name of one's own; busbars and shapes are not built.
 
 ![A busbar across three breakers; a box, a round, a stepped and a custom shape; terminals in their printed order](../images/panel-items.svg)
 
@@ -74,7 +75,7 @@ rating**, typed `IP65`.
   today it is taken as slotted.
 - **`ip_rating`** is blank or a code. It joins the worked-out BOM words (`Enclosure 600 × 800 × 250 IP65`) and is a column of the Panels list. No
   check goes by it and 3D does not get it.
-- **Description**: nothing new is stored. The part's own description is there today, and what the cabinet is for is its location's (question 3).
+- **Description**: nothing new is stored. The part's own description is there today, and what the cabinet is for is its location's.
 
 ## Order and size
 
@@ -94,21 +95,9 @@ point and not a list on the device, so two people's edits merge.
 **Left out:** a note on a device (it has a description) or on an empty place (Text does that); a check that a bar lies across what it joins; NEMA
 types, which would be a field beside the IP rating, as US enclosures carry both.
 
-## Questions
+## Decided
 
-1. **Where are a shape and a terminal order kept?** A size is typed for each device today; a part has none.
-   - (a) On each device, as the size is: no new store; equal devices are picked together, and one added later is typed again or copied.
-   - (b) On the part, for every device with its number: typed once, but size must move there too, and it needs the parts library (SYM-4) first.
-
-   Recommended: (a) now, and all three move together when the library comes.
-2. **Is a trunking type a word, or an entry of a list?**
-   - (a) A word: small, and a new run already starts as the last one. The part is typed on each run.
-   - (b) A project list, as wire types are, with size, type and part: typed once, but a list, its settings and its merge to build, about the size of
-     PAN-6.
-
-   Recommended: (a). The exchange files are the same either way, so (b) can follow without touching 3D.
-3. **What is an enclosure's Description?**
-   - (a) Its location's, shown and edited in the enclosure's Properties too: stored once, and already sent to 3D.
-   - (b) A field of its own: two texts for one cabinet, which will differ.
-
-   Recommended: (a).
+1. **A shape and a terminal order are kept on each device**, as its size is. When the parts library comes (SYM-4), all three move to the part
+   together.
+2. **A trunking type is a word**, or a name of one's own. A list of types with size and part can follow without touching 3D.
+3. **An enclosure's Description is its location's**, shown and edited in the enclosure's Properties too: stored once, and already sent to 3D.

@@ -305,13 +305,113 @@ impl PlateUse {
 }
 
 crate::word_enum! {
-    /// A trunking run's type.
+    /// A trunking run's type as the files shared with a 3D program say it. They have no word for a type of one's own
+    /// ([`TrunkingType::in_file`]).
     #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
     pub enum TrunkingStyle {
         #[default]
         Slotted,
         Closed,
         Tray,
+    }
+}
+
+/// The name typed for a trunking type of one's own.
+pub type TrunkingTypeName = crate::objects::styles::StyleName;
+
+/// A trunking run's type: a built-in one, or a name of one's own. It is words only: nothing is drawn or checked by it.
+///
+/// Its text form, for a command: the built-in's word (`slotted`), or `custom:` and the name.
+///
+/// # Example
+/// ```
+/// use ecad_model::objects::panel::TrunkingType;
+/// let own = TrunkingType::parse("custom:Halogen-free").unwrap();
+/// assert_eq!((own.to_string().as_str(), own.name()), ("custom:Halogen-free", "Halogen-free"));
+/// assert_eq!(serde_json::to_string(&own).unwrap(), r#"{"custom":"Halogen-free"}"#);
+/// assert_eq!(serde_json::to_string(&TrunkingType::Tray).unwrap(), r#""tray""#);
+/// // A built-in's own name is that built-in, and a name with nothing before it is no type.
+/// assert_eq!(TrunkingType::parse("custom:Closed"), Some(TrunkingType::Closed));
+/// assert_eq!(TrunkingType::parse("Halogen-free"), None);
+/// ```
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TrunkingType {
+    #[default]
+    Slotted,
+    Closed,
+    Tray,
+    /// A name of one's own.
+    Custom(TrunkingTypeName),
+}
+
+impl TrunkingType {
+    /// Before the name of a type of one's own, in its text form.
+    pub const CUSTOM: &str = "custom:";
+    /// The built-in types, in the order a list shows them.
+    pub const BUILT_IN: [TrunkingType; 3] = [TrunkingType::Slotted, TrunkingType::Closed, TrunkingType::Tray];
+
+    /// The word of a built-in type; `None` for one's own.
+    pub fn word(&self) -> Option<&'static str> {
+        match self {
+            TrunkingType::Slotted => Some("slotted"),
+            TrunkingType::Closed => Some("closed"),
+            TrunkingType::Tray => Some("tray"),
+            TrunkingType::Custom(_) => None,
+        }
+    }
+
+    /// Its name: the built-in's word, or one's own name.
+    pub fn name(&self) -> &str {
+        match self {
+            TrunkingType::Custom(name) => name.as_str(),
+            built_in => built_in.word().unwrap_or_default(),
+        }
+    }
+
+    /// The type of text form `text`, a word in any case; `None` for a word that is no built-in and for a name that is empty, too
+    /// long or not one line.
+    pub fn parse(text: &str) -> Option<TrunkingType> {
+        let t = text.trim();
+        let built_in = |w: &str| TrunkingType::BUILT_IN.into_iter().find(|k| k.word().is_some_and(|x| x.eq_ignore_ascii_case(w)));
+        match t.get(..Self::CUSTOM.len()).filter(|p| p.eq_ignore_ascii_case(Self::CUSTOM)) {
+            Some(p) => {
+                let name = t.get(p.len()..)?.trim();
+                built_in(name).or_else(|| TrunkingTypeName::new(name).ok().map(TrunkingType::Custom))
+            }
+            None => built_in(t),
+        }
+    }
+
+    /// What the files shared with a 3D program say for it. They have no word for one's own, which they give as slotted.
+    pub fn in_file(&self) -> TrunkingStyle {
+        match self {
+            TrunkingType::Slotted | TrunkingType::Custom(_) => TrunkingStyle::Slotted,
+            TrunkingType::Closed => TrunkingStyle::Closed,
+            TrunkingType::Tray => TrunkingStyle::Tray,
+        }
+    }
+
+    /// The type a file means by `said` for a run that is `self` here: `self` while the file says no more than ECAD wrote.
+    #[must_use]
+    pub fn said_in_file(&self, said: Option<TrunkingStyle>) -> TrunkingType {
+        match said {
+            Some(s) if s != self.in_file() => match s {
+                TrunkingStyle::Slotted => TrunkingType::Slotted,
+                TrunkingStyle::Closed => TrunkingType::Closed,
+                TrunkingStyle::Tray => TrunkingType::Tray,
+            },
+            _ => self.clone(),
+        }
+    }
+}
+
+impl std::fmt::Display for TrunkingType {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            TrunkingType::Custom(name) => write!(f, "{}{name}", Self::CUSTOM),
+            built_in => f.write_str(built_in.name()),
+        }
     }
 }
 
@@ -929,6 +1029,9 @@ pub struct Enclosure {
     /// then nothing on the plate is judged against the door.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub room: Option<Mm>,
+    /// Its degree of protection with the door shut, by its datasheet. No check goes by it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ip_rating: Option<crate::objects::devices::IpCode>,
     /// Its own part, for the BOM ([`PartLine`]: every field may be blank).
     #[serde(default, skip_serializing_if = "PartLine::is_blank")]
     pub part: PartLine,
@@ -952,6 +1055,7 @@ impl Enclosure {
             plate,
             door: Some(size.front()),
             room: None,
+            ip_rating: None,
             part: PartLine::default(),
             heat: None,
             user: Default::default(),
@@ -1060,7 +1164,8 @@ pub enum PanelItemKind {
         axis: Axis,
         width: Mm,
         depth: Mm,
-        style: TrunkingStyle,
+        #[serde(rename = "type")]
+        trunking_type: TrunkingType,
         #[serde(default, skip_serializing_if = "PartLine::is_blank")]
         part: PartLine,
     },

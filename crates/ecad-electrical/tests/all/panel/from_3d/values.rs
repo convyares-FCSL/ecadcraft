@@ -236,11 +236,37 @@ fn a_part_a_profile_a_section_and_a_type_are_asked() {
     assert_eq!((k.manufacturer_part_no(), k.supplier_part_no()), (Some("CON-45-B"), None), "the old part's order number goes with it");
     let duct = &ecad.doc().panel_items()[&DUCT].kind;
     assert!(
-        matches!(duct, PanelItemKind::Trunking { width: Mm(40.0), style: ecad_model::objects::panel::TrunkingStyle::Closed, part, .. }
+        matches!(duct, PanelItemKind::Trunking { width: Mm(40.0), trunking_type: ecad_model::objects::panel::TrunkingType::Closed, part, .. }
             if part.manufacturer_part_no() == Some("TR-40-80")),
         "{duct:?}"
     );
     assert!(asked(&ecad.plan(&design.send())).is_empty());
+}
+
+/// The files say slotted for a type of one's own: it stays while 3D says no other, and another is asked about.
+#[test]
+fn a_type_of_ones_own_outlives_an_update() {
+    use ecad_model::objects::panel::TrunkingType;
+    let (mut ecad, mut design) = linked();
+    let own = TrunkingType::parse("custom:Halogen-free").unwrap();
+    ecad.item(DUCT, |i| {
+        if let PanelItemKind::Trunking { trunking_type, .. } = &mut i.kind {
+            *trunking_type = own.clone();
+        }
+    });
+    let of = |ecad: &Ecad| match &ecad.doc().panel_items()[&DUCT].kind {
+        PanelItemKind::Trunking { trunking_type, .. } => trunking_type.clone(),
+        other => panic!("{other:?}"),
+    };
+    let f = design.send();
+    assert!(asked(&ecad.plan(&f)).is_empty(), "{:?}", said(&asked(&ecad.plan(&f))));
+    ecad.update(&f, &[]);
+    assert_eq!(of(&ecad), own);
+    design.run(DUCT)["style"] = json!("tray");
+    let f = design.send();
+    assert_eq!(said(&asked(&ecad.plan(&f))), ["trunking 1: Halogen-free \u{2192} tray"]);
+    ecad.update(&f, &[]);
+    assert_eq!(of(&ecad), TrunkingType::Tray);
 }
 
 #[test]

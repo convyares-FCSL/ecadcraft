@@ -55,7 +55,14 @@ fn shown(h: &mut H, page: PageId) -> Vec<Face> {
 }
 
 fn tick(h: &mut H, face: &str) {
-    h.get_by_id(&format!("{VIEW}.{face}")).click();
+    press(h, &format!("{VIEW}.{face}"));
+}
+
+/// Click the control with stable id `id`, scrolled to first: the form is longer than the window.
+fn press(h: &mut H, id: &str) {
+    h.get_by_id(id).scroll_to_me();
+    h.run_steps(4);
+    h.get_by_id(id).click();
     h.run_steps(4);
 }
 
@@ -92,8 +99,7 @@ fn a_new_page_takes_the_views_ticked_and_the_first_stays_the_overview() {
     let (mut h, first) = page();
     tick(&mut h, "right-outside");
     let want = shown(&mut h, first);
-    h.get_by_id(NEW_PAGE).click();
-    h.run_steps(6);
+    press(&mut h, NEW_PAGE);
     let d = doc(&mut h);
     let panels: Vec<_> = d
         .pages()
@@ -119,22 +125,18 @@ fn a_page_of_one_view_dimensions_its_holes_from_the_corner_picked() {
     };
     let start = head(&mut h);
     tick(&mut h, "plate");
-    h.get_by_id(HOLES).click();
-    h.run_steps(4);
+    press(&mut h, HOLES);
     assert_eq!(from(&mut h), Some(FaceCorner::BottomLeft));
-    h.get_by_id(HOLES_FROM).click();
-    h.run_steps(4);
+    press(&mut h, HOLES_FROM);
     h.get_by_label("Top right").click();
     h.run_steps(4);
     assert_eq!(from(&mut h), Some(FaceCorner::TopRight));
-    h.get_by_id(HOLES).click();
-    h.run_steps(4);
+    press(&mut h, HOLES);
     assert_eq!(from(&mut h), None);
     assert_eq!(head(&mut h), start + 4, "one step each");
     // On a page of two views the tick waits for one.
     tick(&mut h, "plate");
-    h.get_by_id(HOLES).click();
-    h.run_steps(4);
+    press(&mut h, HOLES);
     assert_eq!(from(&mut h), None);
 }
 
@@ -148,8 +150,7 @@ fn a_fitted_plates_drilling_drawing_is_made_and_opened_from_the_list() {
     let plate = v["item"].as_str().unwrap().to_string();
     let row = format!("{PLATE}.{plate}");
     assert!(h.query_by_label("Gland plate 1").is_some());
-    h.get_by_id(&row).click();
-    h.run_steps(6);
+    press(&mut h, &row);
     let own = h.state().panel.active.unwrap();
     assert_ne!(own, page);
     let from = |h: &mut H| match doc(h).pages()[&own].kind {
@@ -158,8 +159,7 @@ fn a_fitted_plates_drilling_drawing_is_made_and_opened_from_the_list() {
     };
     assert_eq!(from(&mut h), (Some(plate), Some(FaceCorner::BottomLeft)));
     assert!(h.query_by_id(HOLES).is_none(), "it is always the drilling drawing");
-    h.get_by_id(HOLES_FROM).click();
-    h.run_steps(4);
+    press(&mut h, HOLES_FROM);
     h.get_by_label("Top right").click();
     h.run_steps(4);
     assert_eq!(from(&mut h).1, Some(FaceCorner::TopRight));
@@ -167,8 +167,7 @@ fn a_fitted_plates_drilling_drawing_is_made_and_opened_from_the_list() {
     h.state_mut().show_page(page).unwrap();
     h.run_steps(4);
     let steps = head(&mut h);
-    h.get_by_id(&row).click();
-    h.run_steps(6);
+    press(&mut h, &row);
     assert_eq!(h.state().panel.active, Some(own), "the same button opens the page there is");
     assert_eq!(head(&mut h), steps);
 
@@ -207,8 +206,7 @@ fn a_depth_view_is_ticked_and_its_room_typed() {
     // A depth view alone has no holes to dimension.
     tick(&mut h, "plate");
     tick(&mut h, "door-outside");
-    h.get_by_id(HOLES).click();
-    h.run_steps(4);
+    press(&mut h, HOLES);
     assert!(matches!(doc(&mut h).pages()[&page].kind, PageKind::PanelLayout { view, .. } if view.holes_from.is_none()));
 }
 

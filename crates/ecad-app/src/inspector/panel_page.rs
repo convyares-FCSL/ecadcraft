@@ -23,7 +23,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use ecad_canvas::doc::Handle;
 use ecad_model::Word;
-use ecad_model::objects::panel::{Axis, CutOutShape, Enclosure, Face, PanelItem, PanelItemKind, PlateUse, RailProfile, Scale, TrunkingStyle};
+use ecad_model::objects::panel::{Axis, CutOutShape, Enclosure, Face, PanelItem, PanelItemKind, PlateUse, RailProfile, Scale, TrunkingType};
 use ecad_model::objects::parts::PartLine;
 use ecad_model::{PageId, PanelItemId};
 use ecad_widgets::control::{Select, TextEntry};
@@ -80,6 +80,8 @@ pub struct PanelView {
     /// The enclosure's location tag (`+CP1`).
     pub code: String,
     pub enclosure: Enclosure,
+    /// What its location is described as.
+    pub described: crate::panels::LocationWords,
     pub scale: Scale,
     pub device_detail: ecad_model::objects::panel::DeviceDetail,
     /// The views it can show; `None` for a page of a part of one face.
@@ -182,6 +184,7 @@ fn read(p: &ecad_engine::Project, page: PageId, at: u64, selection: &[Handle]) -
         id: eid,
         device_detail: view.device_detail,
         code: panel::checks::code(doc, &enclosure),
+        described: crate::panels::LocationWords::of(doc, &enclosure),
         enclosure,
         scale,
         item,
@@ -241,6 +244,8 @@ struct Ed<'a> {
     writable: bool,
     /// A typed value that does not read, in words: shown, and nothing runs.
     bad: Option<String>,
+    /// The entry to put the cursor in when it is drawn, by its stable id.
+    focus: Option<String>,
 }
 
 impl Ed<'_> {
@@ -260,6 +265,9 @@ impl Ed<'_> {
             e = e.number(u);
         }
         let r = e.show(ui);
+        if self.focus.take_if(|f| f == id).is_some() {
+            r.request_focus();
+        }
         let done = r.lost_focus() && buf.trim() != current.trim();
         let typed = buf.trim().to_string();
         if r.lost_focus() && !done {
@@ -364,7 +372,7 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, v: &PanelView, writable: bool, full:
     let mut folded = std::mem::take(&mut t.settings.inspector.folded);
     let tab = &mut t.settings.panel_tab;
     let error = tab.error.clone();
-    let mut ed = Ed { edits: &mut tab.edits, names: &v.names, writable, bad: None };
+    let mut ed = Ed { edits: &mut tab.edits, names: &v.names, writable, bad: None, focus: None };
     // With nothing selected the enclosure is Properties' standard form (`panels::enclosure_detail`).
     if let Some(i) = &v.item {
         item(ui, &mut ed, &mut t.settings.shape_tab, &mut folded, full, i, &mut todo);
@@ -441,7 +449,7 @@ fn item(
                 }
             });
         }
-        PanelItemKind::Trunking { from, length, axis, width, depth, style, part } => {
+        PanelItemKind::Trunking { from, length, axis, width, depth, trunking_type, part } => {
             w::section(ui, folded, full, TRUNKING, &i.name, "", false, |ui| {
                 // The standard's sizes; a size of the run's own that is not among them comes first.
                 let mut sizes = i.sizes.clone();
@@ -461,14 +469,8 @@ fn item(
                 {
                     todo.push(("trunking", with("size", json!(format!("{sw}x{sd}")))));
                 }
-                let styles = [tr!("commands.actions.slotted"), tr!("commands.actions.closed"), tr!("commands.actions.tray")];
-                let at = TrunkingStyle::ALL.iter().position(|s| s == style);
-                if let Some(k) =
-                    w::row(ui, tr!("cables.editor.type"), |ui| w::segmented(ui, &styles, at, ed.writable, &format!("ecad.{TRUNKING}.type"), ""))
-                    && Some(k) != at
-                    && let Some(s) = TrunkingStyle::WORDS.get(k)
-                {
-                    todo.push(("trunking", with("style", json!(s))));
+                if let Some(t) = type_rows(ui, ed, trunking_type) {
+                    todo.push(("trunking", with("type", json!(t))));
                 }
                 fill(ui, ed, todo);
                 run_rows(ui, ed, &format!("ecad.{TRUNKING}"), "trunking", from, *length, *axis, &axis_words, axis_index, axis_of, &with, todo);
@@ -557,6 +559,42 @@ fn item(
             w::section(ui, folded, full, dimension::DIMENSION, &i.name, &summary, false, |ui| dimension::rows(ui, ed, &i.item, v, &with, todo));
         }
     }
+}
+
+/// The **Type** of a trunking run: a built-in one, or **Custom** and its name, typed below. The type as `trunking` takes it, once
+/// one is picked or a name typed.
+fn type_rows(ui: &mut egui::Ui, ed: &mut Ed<'_>, now: &TrunkingType) -> Option<String> {
+    let name_id = format!("ecad.{TRUNKING}.type.name");
+    let own = match now {
+        TrunkingType::Custom(name) => name.as_str(),
+        _ => "",
+    };
+    let custom = TrunkingType::BUILT_IN.len();
+    let words = [
+        tr!("commands.actions.slotted"),
+        tr!("commands.actions.closed"),
+        tr!("commands.actions.tray"),
+        crate::text::label(ecad_model::registry::styles::CUSTOM),
+    ];
+    // Custom was picked and its name is not typed yet: the type is still the one it had.
+    let naming = ed.edits.contains_key(&name_id);
+    let before = TrunkingType::BUILT_IN.iter().position(|t| t == now && !naming).unwrap_or(custom);
+    let mut k = before;
+    let label = tr!("cables.editor.type");
+    w::row(ui, label, |ui| Select::new(&mut k, &words, label).author_id(&format!("ecad.{TRUNKING}.type")).read_only(!ed.writable).show(ui));
+    if k != before {
+        ed.edits.remove(&name_id);
+        if let Some(t) = TrunkingType::BUILT_IN.get(k) {
+            return (t != now).then(|| t.to_string());
+        }
+        ed.focus = Some(name_id.clone());
+    }
+    if k != custom {
+        return None;
+    }
+    let label = tr!("settings.custom_type.type_name");
+    let typed = w::row(ui, label, |ui| ed.entry(ui, label, &name_id, own, None, ui.available_width()));
+    typed.map(|name| format!("{}{name}", TrunkingType::CUSTOM))
 }
 
 /// The fill of trunking runs and cut-outs, and what lies on top.
