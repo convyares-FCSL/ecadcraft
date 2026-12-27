@@ -4,12 +4,12 @@
 //! # Semantics
 //! - A component of the panel is one with a [`Role`]. Every body in it belongs to it, and so does every body
 //!   in the components nested inside it, at any depth, up to the next component that has a role of its own.
-//! - A plate, a door, an enclosure, rails or trunking of another cabinet than the design's are none of this panel.
+//! - An enclosure, a door, a plate, rails or trunking of another cabinet than the design's are none of this panel.
 //! - A component placed more than once is one entry per placement, each with its own bodies. SolidCraft gives the
 //!   bodies of a further placement the name `body (first:1/second:2)`, the placements from the design down.
 //! - Every other body is **loose** ([`Design::loose`]): it belongs to nothing ECAD knows.
 //!
-//! - Each carries the location that is kept for it (`location`), the plate, the door and the enclosure their own.
+//! - Each carries the location that is kept for it (`location`), the enclosure, the door and the plate their own.
 //!
 //! Excludes: where a device stands (`standing`).
 

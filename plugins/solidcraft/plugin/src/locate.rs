@@ -5,12 +5,12 @@
 //!   list is filled, as SolidCraft gives what fills a form in too little time to read the design.
 //! - It sets that of the device picked. Rails and trunking have theirs on their component: the row of a rail stands for the
 //!   component it is in, and the rows Rails and Trunking for those of theirs that are selected in 3D, or all with none of them selected.
-//! - The plate, the door and the enclosure are what the others are located on, and have none.
+//! - The enclosure, the door and the plate are what the others are located on, and have none.
 //!
 //! - **auto-locate** gives every device that has one part, and every component of rails or trunking, the face it stands at now (`standing`).
 //!   What was set by hand is left, and what stands at no one face keeps the location it has and is named. So is a component whose
 //!   rails or pieces stand at different faces. What stands on a door that is open is on the door.
-//! - It needs the plate, the door, when the panel has one in ECADCraft, and the enclosure. With all of them assigned it runs on the click.
+//! - It needs the enclosure, the door, when the panel has one in ECADCraft, and the plate. With all of them assigned it runs on the click.
 //!   Else it changes nothing and opens the form of **auto-locate-with**, which asks for those that are missing, assigns them and goes on.
 //!   One left empty there is done without. SolidCraft opens a form for an entry that has fields and none for one that has not, so they are two.
 //! - A field takes a face or a body, as SolidCraft has none for a component: it stands for its component, as for `assign`. One that is something of
@@ -34,7 +34,7 @@ use crate::{Error, Host, export, pick, rails, record, standing, stood};
 
 /// The parameter of `location`.
 const TO: &str = "location";
-/// The entry that asks for the plate, the door and the enclosure, each by its role's word.
+/// The entry that asks for the enclosure, the door and the plate, each by its role's word.
 const ASKING: &str = "auto-locate-with";
 
 /// What the form of `location` opens with: the location the row clicked has, and which row that is.
@@ -142,7 +142,7 @@ pub(crate) fn auto_locate(host: &mut dyn Host) -> Result<Value, Error> {
     }))
 }
 
-/// `auto-locate-with`: assign the plate, the door and the enclosure picked, then measure where everything assigned stands.
+/// `auto-locate-with`: assign the enclosure, the door and the plate picked, then measure where everything assigned stands.
 ///
 /// # Errors
 /// `invalid-input` for a pick that is no such part; as [`measure`].
@@ -280,7 +280,7 @@ fn measure(host: &mut dyn Host, l: &Links, done: String) -> Result<Value, Error>
         }
     }
     let missing: BTreeSet<&str> = l.missing().map(Role::word).collect();
-    for (role, why) in [(Role::Plate, "nothing was found on it"), (Role::Enclosure, "nothing was found on its walls")] {
+    for (role, why) in [(Role::Enclosure, "nothing was found on its walls"), (Role::Plate, "nothing was found on it")] {
         if missing.contains(role.word()) {
             words.push(format!("The {} is not assigned, so {why}.", role.name().to_lowercase()));
         }

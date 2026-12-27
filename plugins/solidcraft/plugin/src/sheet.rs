@@ -1,4 +1,4 @@
-//! The faces of the cabinet that places are measured from: the mounting plate, the door and the enclosure as they stand in 3D now.
+//! The faces of the cabinet that places are measured from: the enclosure, the door and the mounting plate as they stand in 3D now.
 //!
 //! # Semantics
 //! - A face is known by its own component (`Mounting plate`, `Door`) as it is now, whoever made its bodies: the box

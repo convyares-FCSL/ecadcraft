@@ -1,12 +1,12 @@
-//! Which part in 3D the mounting plate, the door, the enclosure and each device of the panel is: the list, and assigning by hand and by
+//! Which part in 3D the enclosure, the door, the mounting plate and each device of the panel is: the list, and assigning by hand and by
 //! name.
 //!
 //! # Semantics
-//! - The lists (`list`) hold the mounting plate, the door and the enclosure, and the devices of the record (`record`) in groups whose order
+//! - The lists (`list`) hold the enclosure, the door and the mounting plate, and the devices of the record (`record`) in groups whose order
 //!   does not change with what is assigned. Each is **assigned**
 //!   when exactly one part, placed once, is it. What is on more parts, or on a part placed more than once, is said in words, and so is a
 //!   part that belongs to another cabinet or to a device the export does not hold.
-//! - How many are assigned is counted of the devices, and apart from them of the plate, the door and the enclosure, of which those with none are named.
+//! - How many are assigned is counted of the devices, and apart from them of the enclosure, the door and the plate, of which those with none are named.
 //! - **Rails** and **Trunking** are rows that any number of components can be, several in one press. What they hold is one rail or one piece
 //!   of trunking per body (`rails`). Auto-assign leaves them alone.
 //! - Each rail has a row too, to go to. Nothing is assigned to it.
@@ -20,7 +20,7 @@
 //!   the same loses the link. Only properties change, never a shape, a name or a part number.
 //! - **auto-assign** assigns whatever has no part yet to the one component that is called as it is in the list, `-F1` or `-F1:1`. Two
 //!   that fit, or none, are left alone and named.
-//! - **unassign** takes the link off. **detail-outline** swaps how `export` draws a device, the plate or the door, and **draw-as** sets it
+//! - **unassign** takes the link off. **detail-outline** swaps how `export` draws a device, the door or the plate, and **draw-as** sets it
 //!   (`ecad.drawn`). A part whose lines were too many at the last `export` is an outline whatever is chosen, until `export` reads them from the
 //!   folder; that is of the part, so another part in its place starts without it.
 //! - SolidCraft gives a ribbon button no row. The click on a row is kept for it, outside the design (`pick`). A row has to be
@@ -389,7 +389,7 @@ impl Links {
         self.parts.values().find(|p| p.occurrences.iter().any(|(o, _)| *o == occurrence))
     }
 
-    /// Which of the plate, the door and the enclosure have no part.
+    /// Which of the enclosure, the door and the plate have no part.
     pub(crate) fn missing(&self) -> impl Iterator<Item = Role> {
         Role::CABINET.into_iter().filter(|role| self.wanted.iter().any(|w| w.role == *role && self.parts_of(w).is_empty()))
     }

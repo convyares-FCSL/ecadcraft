@@ -29,21 +29,21 @@ for every project. The steps a person follows are in the user guide
 | `import` | edit | Reads a panel exchange file from the approved folder: `file`, its path there, or with none the newest in `index.json`. Checks `format`, `version` and the fingerprint, and refuses in words an id not shaped as ECAD writes it, an entry of another enclosure, a device on a rail the file does not hold, a size below zero, or anything on a face other than the plate and the door. Keeps the data [in the design](#what-the-design-keeps) and touches nothing in 3D. One undo step, or none when ECAD has nothing new. Returns `new`, `gone_from_ecad` and `retagged`. |
 | `import-refresh` | edit | The person's button **Import/Refresh**, which asks nothing. In a design that holds a panel: `import` of that panel's own file when it is there, the lists read again either way, and [the tags in 3D](#tags-in-3d) put right; without the file the message says the export was not found. In one that holds none: `import` of the panel clicked in the list, or of the only one waiting, and with several the list of them. No undo step when ECAD has nothing new and every tag is right. |
 | `import-text` | edit | For agents and scripts, and in no menu: as `import`, from the file's content (`exchange`, as an object or as text). |
-| `refresh` | edit | For agents, and in no menu. Fills the lists and returns them: `cabinet` (the plate, the door and the enclosure), `runs` (the components assigned as rails and as trunking), `rails` ([their names](#the-list-of-rails)) and `devices`, each with `assigned`, `drawn` and `parts` (the components that are it), and the parts that are nothing of this export. In a design with no panel it lists the panels waiting. It changes nothing but [tags in 3D](#tags-in-3d) that are not right; it is an `edit` because only such an entry may ask for the folder's path and keep what it said for **Messages**. |
+| `refresh` | edit | For agents, and in no menu. Fills the lists and returns them: `cabinet` (the enclosure, the door and the plate), `runs` (the components assigned as rails and as trunking), `rails` ([their names](#the-list-of-rails)) and `devices`, each with `assigned`, `drawn` and `parts` (the components that are it), and the parts that are nothing of this export. In a design with no panel it lists the panels waiting. It changes nothing but [tags in 3D](#tags-in-3d) that are not right; it is an `edit` because only such an entry may ask for the folder's path and keep what it said for **Messages**. |
 | `devices`, `rails`, `messages`, `tags` | edit | The four buttons of these names in the tab View, which ask nothing: each [turns one thing on or off](#panels-and-buttons). `devices` is the list the person assigns from and `rails` the list of the rails, both filled as `refresh` does, `messages` the panel **Messages**, with all that the last run said, and `tags` [the tags in 3D](#tags-in-3d). Each returns all four as they are now. Only `tags` changes the design, in one undo step. |
 | `show-or-hide` | edit | For agents, and in no menu. Shows or hides outright: `devices`, `rails`, `messages` and `tags`, each true or false, whatever it was, and one left out stays as it is. Returns the same. An entry apart, as SolidCraft opens a form for a button whose entry takes a value. |
-| `goto` | edit | A click on a row, or an agent's `device` (its tag, its id, or `plate`, `door`, `enclosure`, or a rail's name, `Rail 1`). On a group's row it opens or closes the group and does nothing else. It keeps the row for the ribbon's buttons, selects the part and [shows it from the front](#going-to-a-part). |
+| `goto` | edit | A click on a row, or an agent's `device` (its tag, its id, or `enclosure`, `door`, `plate`, or a rail's name, `Rail 1`). On a group's row it opens or closes the group and does nothing else. It keeps the row for the ribbon's buttons, selects the part and [shows it from the front](#going-to-a-part). |
 | `show-inside-outside` | edit | The button **Show inside/outside** in the tab View: [shows one half of the cabinet](#going-to-a-part) and hides the other. Returns `shown`, `inside` or `outside`. One undo step. |
 | `assign` | edit | For agents, and in no menu. Makes the component selected in 3D the part of the row clicked. Every other part that was the device loses it ([assigning](#assigning)). One undo step. |
 | `unassign` | edit | For agents, and in no menu. Takes the device of the row clicked off its part. One undo step. |
 | `assign-unassign` | edit | The person's button **Assign/Unassign**: does whichever of the two [fits what is selected](#the-one-button-for-both). One undo step. |
 | `location` | edit | The ribbon's **Location**, a form with one field, `location`: `inside`, `door`, `left`, `right`, `top` or `bottom`. Sets by hand [where the row clicked is located](#locations): a device, a rail's component, or the components of rails or trunking that are selected, else all of them. The form opens with the location it has. One undo step. |
-| `auto-locate` | edit | **Auto locate**: measures [where everything assigned stands](#measuring-the-locations) and keeps that as its location, but for what was set by hand. Returns `devices`, `by_hand`, `at_no_face` and `pieces_apart`. With the plate, the door or the enclosure not assigned it changes nothing and opens the form of the next. One undo step. |
-| `auto-locate-with` | edit | As `auto-locate`, with `plate`, `door` and `enclosure`, picks of SolidCraft's of a body or a face, which it assigns first. One left out is done without. |
+| `auto-locate` | edit | **Auto locate**: measures [where everything assigned stands](#measuring-the-locations) and keeps that as its location, but for what was set by hand. Returns `devices`, `by_hand`, `at_no_face` and `pieces_apart`. With the enclosure, the door or the plate not assigned it changes nothing and opens the form of the next. One undo step. |
+| `auto-locate-with` | edit | As `auto-locate`, with `enclosure`, `door` and `plate`, picks of SolidCraft's of a body or a face, which it assigns first. One left out is done without. |
 | `auto-assign` | edit | **Auto assign**: assigns all that has no part to the one component called as it is. Returns `assigned`, `no_component` and `several`. One undo step. |
 | `make-box` | edit | [A box](#make-box) for the device of the row clicked, which has no part, assigned to it. One undo step. |
 | `put-on-rail` | edit | The ribbon's **Put on rail**, a form: [seats a device on a rail](#put-on-rail) with a joint along it. `seat`, `top`, `bottom` and `rail` are lists of one pick of SolidCraft's (`{"type": "face", "body", "index", "point"}`), `height` and `depth` millimetres; all may be left out. `keep_open` opens the form again and is for a person only. Returns `device`, `rail`, `joint` and `moved`. One undo step. |
-| `detail-outline` | edit | The ribbon's **Detail/Outline**: swaps how `export` draws what the row clicked is, a device, the plate or the door, in detail or as an outline. One undo step. A part exported as an outline because its lines were too many stays so, and the message says how to have them. |
+| `detail-outline` | edit | The ribbon's **Detail/Outline**: swaps how `export` draws what the row clicked is, a device, the door or the plate, in detail or as an outline. One undo step. A part exported as an outline because its lines were too many stays so, and the message says how to have them. |
 | `draw-as` | edit | For agents, and in no menu: the same with the state given, `as`: `detailed` or `outline`. |
 | `export` | edit | **Export**: writes the panel drawing file ([below](#the-panel-drawing-file)). Returns `files`, `fingerprint`, `devices_placed`, `views`, `views_drawn_now` and `left_out`. |
 | `export-with` | edit | As `export`, with `not_sure` (`draw` or `keep`: what to do with a part that may have changed) and `folder` (the exchange folder, to read a view of more than 1 MiB). Its form opens by itself when `export` has to ask; without a window that run ends instead, naming the parts and this entry. |
@@ -88,11 +88,11 @@ exchange folder, and of each device its id, tag, description, location, size, pa
 
 | Property | On | Holds |
 | --- | --- | --- |
-| `ecad.role` | every part assigned | `plate`, `door`, `enclosure`, `device`, `rails` or `trunking` |
+| `ecad.role` | every part assigned | `enclosure`, `door`, `plate`, `device`, `rails` or `trunking` |
 | `ecad.enclosure` | every part assigned | The ECAD id of the cabinet it is of (`enc-…`) |
 | `ecad.device` | a device | Its ECAD id (`cmp-…`) |
 | `ecad.turn`, `ecad.base` | a device | The turn ECAD had it at when it was assigned, and how it stood then, from which its turn is counted |
-| `ecad.drawn` | a device, the plate, the door | `detailed` or `outline`, as the person chose; without it a device is detailed and a face an outline |
+| `ecad.drawn` | a device, the door, the plate | `detailed` or `outline`, as the person chose; without it a device is detailed and a face an outline |
 | `ecad.location`, `ecad.located_by` | rails and trunking | [Where they are located](#locations), and `hand` when a person said so; without them they are inside |
 
 A device's own location is in the plugin's data, under `locations` by its id, and only when it is not as ECAD has it: it is the device's and stays when its part is unassigned or changed for another.
@@ -128,7 +128,7 @@ bodies, not the whole component, and frames it with the devices on it.
 - The rows `rails` and `trunking` take any number of components, all that are selected at once, also one placed more than once. `assign` leaves those that are the row's already and assigns the others. One that is something else of the
   panel, lies in such a one, or holds parts of the panel is refused, and then none is assigned. `unassign` takes off those selected, or all with nothing selected.
 - Neither `assign` nor `unassign` changes a shape, a name or a part number.
-- `auto-assign` compares the whole name, without the `:1` of a placement; for the plate, the door and the enclosure capitals do not matter. It takes a name only when
+- `auto-assign` compares the whole name, without the `:1` of a placement; for the enclosure, the door and the plate capitals do not matter. It takes a name only when
   one component, placed once and assigned to nothing, has it.
 - A device is `assigned` when one component, placed once, is it. One on more is counted as not assigned and named, as `export` leaves it out.
 
@@ -215,7 +215,7 @@ devices on its plate are named as not placed, and what is on the door comes out 
 ### Which bodies are a device
 
 - Every body in the component that carries the device's `ecad.device`, and in the components nested in it at any depth. A nested component that has its own
-  `ecad.role` is not part of the one it lies in. The plate, the door, the enclosure and the rails and trunking count the same way.
+  `ecad.role` is not part of the one it lies in. The enclosure, the door, the plate and the rails and trunking count the same way.
 - Every other body is nothing of the panel and is left out by the name of the outermost component that holds nothing of the panel.
 
 ### Locations
@@ -230,7 +230,7 @@ Each device is located **Inside**, on the **Door**, or on the **Left**, **Right*
 
 ### Measuring the locations
 
-`auto-locate` measures from what is assigned as the mounting plate, the door and the enclosure, as they are now. The plate and the door are each the box round their large
+`auto-locate` measures from what is assigned as the enclosure, the door and the mounting plate, as they are now. The plate and the door are each the box round their large
 bodies (at least half the size of the largest), so screws, hinges and a lock do not move them.
 
 1. The middle of the device's box, seen from the front, must lie within the face.
@@ -320,7 +320,7 @@ returns the same declaration, as SolidCraft compares the two; it is written out 
 
 - **Two lists**, a panel each and each a table, as SolidCraft's trees are not drawn yet. What a row says is made in one place, `Row::cells` in `list.rs`.
   - **Devices**: all that a part is assigned to, so that everything can be assigned with this panel alone. Columns **Device**, **Part** and **Location**.
-    First the heading **Cabinet**, how many of the plate, the door and the enclosure are assigned, with those three under it and the rows the rails and the trunking are assigned to. They are always shown. Then the heading **All devices**, how many devices are assigned;
+    First the heading **Cabinet**, how many of the enclosure, the door and the plate are assigned, with those three under it and the rows the rails and the trunking are assigned to. They are always shown. Then the heading **All devices**, how many devices are assigned;
     a group for each letter code, closed until it is clicked, each with its devices in the order of their tags; last **Not in export**. In a design with no panel it has the panels waiting.
   - **Rails**: each rail assigned, or one row that says none is. Columns **Rail**, **Size** and **Location**.
 - **One table in Devices**, with nothing over or under it. SolidCraft gives a table that has another under it the height that one leaves, and no less than 144 points, and does not give it back what it lost while the panel was lower. So a table

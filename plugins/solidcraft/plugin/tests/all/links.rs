@@ -12,7 +12,7 @@ use crate::export::Cabinet;
 
 const SIZE: Option<[f64; 3]> = Some([45.0, 90.0, 60.0]);
 /// The rows of the cabinet's own parts, which come before the devices.
-const CABINET: [&str; 3] = ["Mounting plate", "Door", "Enclosure"];
+const CABINET: [&str; 3] = ["Enclosure", "Door", "Mounting plate"];
 /// The person's one button for assigning and unassigning.
 const BUTTON: &str = "assign-unassign";
 
@@ -105,7 +105,7 @@ fn words(h: &Stand) -> &str {
 fn the_pass_over_a_finished_cabinet_assigns_each_part_with_one_click_and_one_button() {
     let mut h = imported(&panel());
     assert_eq!((h.count().as_str(), table(&h)), ("0 of 3", vec!["▸ ○ -K | 0 of 3".to_string()]));
-    assert_eq!(as_shown(h.cabinet()), ["○ _ Plate", "○ _ Door", "○ _ Enclosure", "○ _ Rails", "○ _ Trunking"]);
+    assert_eq!(as_shown(h.cabinet()), ["○ _ Enclosure", "○ _ Door", "○ _ Plate", "○ _ Rails", "○ _ Trunking"]);
     click_group(&mut h, "-K");
     let rows = ["▾ ○ -K | 0 of 3", "○ _ -K1 | LC1D09 | Inside", "○ _ -K2 |  | Inside", "○ _ -K10 |  | Inside"];
     assert_eq!(table(&h), rows, "-K2 comes before -K10");
@@ -120,7 +120,7 @@ fn the_pass_over_a_finished_cabinet_assigns_each_part_with_one_click_and_one_but
     }
     let rows = ["▾ ◐ -K | 1 of 3", "○ _ -K1 | LC1D09 | Inside", "● ⬢ -K2 |  | Inside", "○ _ -K10 |  | Inside"];
     assert_eq!(table(&h), rows, "each stays where it was, and the group stays open");
-    let cabinet = ["● ⬡ Plate | Mounting plate", "● ⬡ Door | Door", "○ _ Enclosure", "○ _ Rails", "○ _ Trunking"];
+    let cabinet = ["○ _ Enclosure", "● ⬡ Door | Door", "● ⬡ Plate | Mounting plate", "○ _ Rails", "○ _ Trunking"];
     assert_eq!(as_shown(h.cabinet()), cabinet);
 }
 
@@ -281,7 +281,7 @@ fn assigning_by_name_takes_the_one_component_called_so_and_names_the_rest() {
     name(&mut h, "-K10", "-K2:1");
     own_part(&mut h, "-K100");
     let r = run(&mut h, "auto-assign", json!({})).unwrap();
-    assert_eq!(r["assigned"], json!(["Mounting plate", "Door", "-K1"]));
+    assert_eq!(r["assigned"], json!(["Door", "Mounting plate", "-K1"]));
     assert_eq!((&r["no_component"], &r["several"]), (&json!(["Enclosure", "-K10"]), &json!(["-K2"])));
     let message = r["message"].as_str().unwrap();
     assert!(message.contains("No component has the name of Enclosure, -K10.") && message.contains("assign it by hand"), "{message}");
@@ -394,7 +394,7 @@ fn unassigning_takes_the_link_off_and_changes_no_shape() {
     assert!(said(&mut h, "unassign", Some("-K1")).contains("nothing to unassign"));
 }
 
-/// The plate, the door and the enclosure are assigned as a device is, and one part is one of them.
+/// The enclosure, the door and the plate are assigned as a device is, and one part is one of them.
 #[test]
 fn a_part_that_was_something_else_leaves_that_without_and_says_so() {
     let mut h = three();
@@ -548,7 +548,7 @@ fn the_way_each_part_is_drawn_is_chosen_for_the_row_clicked_and_goes_with_the_de
         let all: Vec<Value> = ["cabinet", "devices"].iter().flat_map(|l| r[l].as_array().unwrap().clone()).collect();
         all.iter().map(|d| d["drawn"].as_str().unwrap_or("-").to_string()).collect::<Vec<_>>()
     };
-    assert_eq!(drawn(&mut h), ["outline", "outline", "-", "detailed", "detailed", "detailed"]);
+    assert_eq!(drawn(&mut h), ["-", "outline", "outline", "detailed", "detailed", "detailed"]);
     click(&mut h, &id(1));
     assert!(said(&mut h, "detail-outline", None).contains("draws -K1 as an outline"));
     assert!(words(&h).contains("draws -K1 as an outline"));
@@ -556,12 +556,12 @@ fn the_way_each_part_is_drawn_is_chosen_for_the_row_clicked_and_goes_with_the_de
     assert!(click(&mut h, &id(1)).contains("Exported as an outline."));
     click(&mut h, "plate");
     said(&mut h, "detail-outline", None);
-    assert_eq!(as_shown(h.cabinet())[0], "● ⬢ Plate | Mounting plate");
-    assert_eq!(drawn(&mut h), ["detailed", "outline", "-", "outline", "detailed", "detailed"]);
+    assert_eq!(as_shown(h.cabinet())[2], "● ⬢ Plate | Mounting plate");
+    assert_eq!(drawn(&mut h), ["-", "outline", "detailed", "outline", "detailed", "detailed"]);
     // An agent says which, and saying it twice changes nothing more.
     for _ in 0..2 {
         assert_eq!(run(&mut h, "draw-as", json!({"as": "outline"})).unwrap()["drawn"], "outline");
-        assert_eq!(drawn(&mut h)[0], "outline");
+        assert_eq!(drawn(&mut h)[2], "outline");
     }
     assert!(matches!(run(&mut h, "draw-as", json!({})), Err(Error::Invalid { field, .. }) if field == "as"));
     own_part(&mut h, "My relay");
@@ -689,9 +689,9 @@ fn the_count_of_the_devices_is_always_in_their_heading() {
 fn the_cabinet_counts_for_none_of_the_devices() {
     let mut h = three();
     let rows = [
-        "● ⬡ Plate | Mounting plate",
-        "● ⬡ Door | Door",
         "● _ Enclosure | Enclosure",
+        "● ⬡ Door | Door",
+        "● ⬡ Plate | Mounting plate",
         "● _ Rails | 1 part, 1 rail",
         "● _ Trunking | 1 part, 1 piece",
     ];
@@ -701,7 +701,7 @@ fn the_cabinet_counts_for_none_of_the_devices() {
     h.components.push(copy);
     h.delete_component("Mounting plate");
     let reply = run(&mut h, "refresh", json!({})).unwrap();
-    assert_eq!(as_shown(h.cabinet())[..2], ["○ _ Plate", "◐ _ Door | 2 parts"]);
+    assert_eq!(as_shown(h.cabinet())[1..3], ["◐ _ Door | 2 parts", "○ _ Plate"]);
     assert_eq!(h.count(), "3 of 3");
     let words = reply["said"].as_str().unwrap();
     assert!(words.starts_with("3 of 3 devices assigned. Not assigned of the cabinet: Mounting plate. Door is in 3D more than once"), "{words}");

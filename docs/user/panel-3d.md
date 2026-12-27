@@ -121,7 +121,7 @@ A part whose device is gone from ECAD is in the group **Not in export**, last in
 
 You assign everything in one panel, which the button **Devices** opens. Its columns are the tag, the part number and where the device is.
 
-- **Cabinet** comes first: the mounting plate (**Plate**), the door and the enclosure, and the rows **Rails** and **Trunking**, for the [rails and trunking](#rails-and-trunking). These rows are always there. Beside each stands the name of its part, or how many: `2 parts, 5 rails`.
+- **Cabinet** comes first: the enclosure, the door and the mounting plate (**Plate**), and the rows **Rails** and **Trunking**, for the [rails and trunking](#rails-and-trunking). These rows are always there. Beside each stands the name of its part, or how many: `2 parts, 5 rails`.
 - **All devices** says how many are assigned, `3 of 12`. Below it is a group for each letter code: **-F**, **-K**, **-Q**. Click a group to open or close it; it stays so until you click it again. Each says how many of it are assigned, `1 of 3`.
 
 The button **Rails** opens a second list, which you do not need for assigning: every rail assigned, by the name ECAD gives it, `Rail 1`, `Rail 2`: from top to bottom, then from left to right, and after the plate's those of the door and of the sides. Beside each stand
@@ -154,7 +154,7 @@ Then the next one: the lists are up to date after each.
 - **The mounting plate comes first in importance.** Every place is measured from it, so **Export** needs it. A cabinet may have no door;
   without the enclosure, nothing on its sides is found or exported.
 - **Auto assign** assigns at once all that is still open and whose name a component has: `-F1`, or `-F1:1` as the Browser shows a placement, and
-  `Mounting plate`, `Door` and `Enclosure`. Where two components fit, or none, it leaves the device alone and names it. It is one step to undo, and
+  `Enclosure`, `Door` and `Mounting plate`. Where two components fit, or none, it leaves the device alone and names it. It is one step to undo, and
   never happens by itself.
 - **Another part for a device:** click its row, select the other part, press **Assign/Unassign**. The old one is no device any more; delete it if you do not need it. While it stands in the cabinet, an
   export names it as not placed.
@@ -267,7 +267,7 @@ no place in ECAD starts inside.
 
 - **To set one:** click its row, press **Location**, choose, and press Run. What you set by hand stays, whatever ECAD or **Auto locate** says.
 - **To set all of them:** press **Auto locate**. It measures where each device stands and names those it could not place, which keep the location they have.
-  When the plate, the door or the enclosure is not assigned, a form asks for it: pick any face of each and press Run. It assigns them in the same step. Leave empty what the cabinet has not got.
+  When the enclosure, the door or the plate is not assigned, a form asks for it: pick any face of each and press Run. It assigns them in the same step. Leave empty what the cabinet has not got.
 - **Rails and trunking** have one location for all that is in a component, so those on the door need a component of their own. Click **Rails**, **Trunking** or one rail, then press **Location**. With several components, select the
   one you mean after the click on its row; else all of them are set.
 - **After you move a device to another face**, press **Auto locate** or set its location. **Export** does not guess: it names what `stands well off` the face it is located at, and exports it there.
@@ -300,7 +300,7 @@ commands.
 - **Back to its project.** The drawing goes to the project the panel came from, whatever else is waiting. A panel an agent imported as text has no such
   place, so an export is refused: import it from the folder.
 
-**Detailed or outline.** Each device is drawn with every line seen from the front, and the plate, the door, rails and trunking as plain outlines.
+**Detailed or outline.** Each device is drawn with every line seen from the front, and the door, the plate, rails and trunking as plain outlines.
 To change that, click a row in **Devices** and press **Detail/Outline**: ⬢ becomes ⬡, or ⬡ becomes ⬢. It is kept with
 the device in the design and is one undo step.
 

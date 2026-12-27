@@ -5,11 +5,11 @@
 //! - `import` reads a `*.panel.json` from the approved folder and keeps its data in the design (`entries`, `record`). It draws nothing.
 //!   `import-text` is the same from the file's content. `refresh` lists the devices and their parts again. `import-refresh` is both, for the
 //!   ribbon's button.
-//! - `assign`, `unassign` and `auto-assign` say which part the mounting plate, the door, the enclosure and each device is;
+//! - `assign`, `unassign` and `auto-assign` say which part the enclosure, the door, the mounting plate and each device is;
 //!   `detail-outline` and `draw-as` choose how `export` draws one (`links`). `goto` shows it (`go`). `assign-unassign` is the
 //!   ribbon's button, which does the one that fits what is selected.
 //! - `location` sets where a device, rails or trunking are located (`locate`, `location`), which `export` writes as their face.
-//!   `auto-locate` measures them, and `auto-locate-with` is the same with the plate, the door and the enclosure picked first.
+//!   `auto-locate` measures them, and `auto-locate-with` is the same with the enclosure, the door and the plate picked first.
 //! - `show-inside-outside` changes over between the inside and the outside of the cabinet, of which one is seen at a time (`seen`).
 //! - The rails have a list of their own, by the names ECADCraft gives them (`rails`), to go to.
 //! - `make-box` makes a device with no part a box, the only shape the plugin makes (`boxes`).

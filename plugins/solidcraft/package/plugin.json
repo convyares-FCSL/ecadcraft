@@ -1,7 +1,7 @@
 {
   "id": "ecad-panel",
   "name": "ECAD",
-  "version": "0.2.13",
+  "version": "0.2.14",
   "description": "Brings the devices of an ECAD panel into the design of its cabinet, links each to its part, and exports the panel back as it stands in 3D, with every place and view.",
   "capabilities": ["commands@0.2", "storage@0.1", "user-storage@0.1", "design@0.1", "ui@0.1", "forms@0.1", "dialog@0.1", "folders@0.1"],
   "min_host_version": "0.72.0",
@@ -187,7 +187,7 @@
         "title": "Auto locate: measure where every assigned part stands",
         "model_group": false,
         "slots": [{"kind": "ribbon", "name": "Assemble", "label": "Auto locate"}],
-        "description": "Measures where each assigned device, and the rails and trunking, stand and sets their locations. One set by hand is left. With the plate, the door or the enclosure not assigned, a form asks for them first.",
+        "description": "Measures where each assigned device, and the rails and trunking, stand and sets their locations. One set by hand is left. With the enclosure, the door or the plate not assigned, a form asks for them first.",
         "effect": "edit",
         "job": true,
         "input_schema": {
@@ -424,7 +424,7 @@
       {
         "name": "auto-locate-with",
         "model_group": false,
-        "description": "As auto-locate, with the mounting plate, the door and the enclosure picked first, which it assigns. Opens by itself when one of them is not assigned.",
+        "description": "As auto-locate, with the enclosure, the door and the mounting plate picked first, which it assigns. Opens by itself when one of them is not assigned.",
         "effect": "edit",
         "job": true,
         "dialog_hook": true,
@@ -434,9 +434,9 @@
           "x-solidcraft-icon": "icons/auto-locate.svg",
           "x-solidcraft-field-order": "declared",
           "properties": {
-            "plate": {"type": "array", "title": "Mounting plate", "description": "Any face or body of it. Empty: nothing is found on it", "maxItems": 1, "x-solidcraft-selection": {"version": 1, "accept": ["body", "face"]}},
+            "enclosure": {"type": "array", "title": "Enclosure", "description": "Any face or body of it. Empty: nothing is found on its walls", "maxItems": 1, "x-solidcraft-selection": {"version": 1, "accept": ["body", "face"]}},
             "door": {"type": "array", "title": "Door", "description": "Any face or body of it. Empty: the cabinet has none", "maxItems": 1, "x-solidcraft-selection": {"version": 1, "accept": ["body", "face"]}},
-            "enclosure": {"type": "array", "title": "Enclosure", "description": "Any face or body of it. Empty: nothing is found on its walls", "maxItems": 1, "x-solidcraft-selection": {"version": 1, "accept": ["body", "face"]}}
+            "plate": {"type": "array", "title": "Mounting plate", "description": "Any face or body of it. Empty: nothing is found on it", "maxItems": 1, "x-solidcraft-selection": {"version": 1, "accept": ["body", "face"]}}
           }
         }
       },
@@ -450,7 +450,7 @@
           "type": "object",
           "title": "Go to",
           "properties": {
-            "device": {"type": "string", "title": "Device", "description": "Its tag, for example -K2, its id, or plate, door or enclosure, or component:<id> for a part that is nothing of this export"},
+            "device": {"type": "string", "title": "Device", "description": "Its tag, for example -K2, its id, or enclosure, door or plate, or component:<id> for a part that is nothing of this export"},
             "row": {"type": "string", "title": "Row", "description": "The row of the list, as SolidCraft gives it for a click"}
           },
           "x-solidcraft-dialog": false

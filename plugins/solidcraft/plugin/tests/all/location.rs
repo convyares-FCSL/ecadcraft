@@ -192,7 +192,7 @@ fn auto_locate_asks_for_the_plate_the_door_and_the_enclosure_that_are_not_assign
     let before = h.stored.clone();
     let r = auto_locate(&mut h);
     assert_eq!((h.opened.last().map(String::as_str), &r["changed"]), (Some("auto-locate-with"), &json!(false)));
-    assert_eq!((h.stored.clone(), &r["missing"]), (before, &json!(["door", "enclosure"])));
+    assert_eq!((h.stored.clone(), &r["missing"]), (before, &json!(["enclosure", "door"])));
     let patch: Value = serde_json::from_str(&fields(&mut h, "auto-locate-with", "{}").unwrap()).unwrap();
     assert_eq!(patch, json!({"plate": {"visible": false}, "door": {"visible": true}, "enclosure": {"visible": true}}));
 

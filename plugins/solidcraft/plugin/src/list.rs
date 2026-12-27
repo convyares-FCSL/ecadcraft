@@ -3,7 +3,7 @@
 //! # Semantics
 //! - Each list is a table in a panel of its own ([`Pane`]): all that a part is assigned to, and the rails found. [`Row::cells`] is all that is
 //!   shown of a row, so how a list looks is changed there.
-//! - The first is the cabinet under a heading of its own, the plate, the door, the enclosure, the rails and the trunking, and then the devices
+//! - The first is the cabinet under a heading of its own, the enclosure, the door, the plate, the rails and the trunking, and then the devices
 //!   under theirs. One table has both, as SolidCraft cuts off a table that has another under it when the panel gets lower. Neither heading
 //!   folds. Each says how many of its parts are assigned; the rails and the trunking do not count, as no number of them is the right one.
 //! - SolidCraft makes the columns as wide as each other and cuts off what is too long for one. In a panel 360 points wide, a third holds a
@@ -190,7 +190,7 @@ pub enum Row {
     Group { name: String, is_open: bool, mark: Mark, done: usize, all: usize },
     /// A device, by its id in ECAD, and where it is located.
     Item { id: String, mark: Mark, drawn: Option<Drawn>, name: String, part_number: String, side: Side },
-    /// The mounting plate, the door or the enclosure, by its role's word, and the names of the components that are it.
+    /// The enclosure, the door or the mounting plate, by its role's word, and the names of the components that are it.
     Part { id: &'static str, mark: Mark, drawn: Option<Drawn>, name: &'static str, parts: Vec<String> },
     /// The components assigned as rails or as trunking, by the role's word: how many, and how many rails or pieces are in them.
     Runs { id: &'static str, name: &'static str, parts: usize, pieces: usize },

@@ -19,7 +19,7 @@ pub(crate) enum Role {
 
 impl Role {
     /// The parts of the cabinet itself, in the order the list has them.
-    pub(crate) const CABINET: [Role; 3] = [Role::Plate, Role::Door, Role::Enclosure];
+    pub(crate) const CABINET: [Role; 3] = [Role::Enclosure, Role::Door, Role::Plate];
     /// The roles that several components can have, in the order the list has them.
     pub(crate) const RUNS: [Role; 2] = [Role::Rails, Role::Trunking];
 
