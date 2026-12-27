@@ -6,7 +6,7 @@
 //! - Changing the outer size moves a plate or door that still has its size from the old outer size to the
 //!   new one's; a plate or door typed otherwise stays. Nothing placed moves: what ends up off a face is
 //!   listed by Checks.
-//! - A change after which the faces no longer fit their layout page's drawing area at its scale steps the
+//! - A change after which a page's views no longer fit its drawing area at its scale steps the
 //!   page down to the first scale at which they do, in the same transaction, and says so. A change that makes
 //!   them smaller keeps the page's scale.
 //! - Its heat conditions (installation, ambient, inside limit, heat transfer, heater minimums) are kept
@@ -15,11 +15,11 @@
 
 use crate::reports::commands::parts::web_address;
 use ecad_model::geometry::units::Celsius;
-use ecad_model::objects::panel::{Scale, Size2, Size3};
+use ecad_model::objects::panel::{Size2, Size3};
 use ecad_model::objects::parts::PartLine;
 use ecad_model::objects::parts::{DATASHEET, LINK};
 use ecad_model::objects::power::{EnclosureHeat, HeatTransfer, HeaterNeed, SideFit, Stand};
-use ecad_model::{Document, Enclosure, EnclosureId, LocationId, Op, PageKind, Word};
+use ecad_model::{Document, Enclosure, EnclosureId, LocationId, Op, PageId, PageKind, Word};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -379,13 +379,14 @@ impl Generic for EnclosureCmd {
         };
         let mut ops = vec![op];
         let message = match &ops[0] {
-            Op::ModifyEnclosure { id, after, .. } => match step_scale(cx.doc, *id, after) {
-                Some((page, scale)) => {
+            Op::ModifyEnclosure { id, after, .. } => {
+                let mut message = message;
+                for (page, said) in step_scales(cx.doc, *id, after) {
+                    message = format!("{message} {said}");
                     ops.push(page);
-                    format!("{} Its layout page is now at {} so it fits.", message, scale.word())
                 }
-                None => message,
-            },
+                message
+            }
             _ => message,
         };
         let answer = move |doc: &Document| EnclosureReply { enclosure, changed: true, user_fields: user_fields(doc, enclosure), message };
@@ -398,18 +399,25 @@ fn user_fields(doc: &Document, id: EnclosureId) -> Vec<crate::user_fields::UserF
     doc.enclosures().get(&id).map(|e| crate::user_fields::rows(doc, ecad_model::objects::fields::Object::PanelPart, &e.user)).unwrap_or_default()
 }
 
-/// The layout page of enclosure `id` stepped down to the first scale at which `after` fits it, when `after` no
-/// longer fits at the page's own: the page's op and the scale.
-fn step_scale(doc: &Document, id: EnclosureId, after: &Enclosure) -> Option<(Op, Scale)> {
-    let page = crate::panel::page_of(doc, id)?;
-    if crate::panel::layout::layout(doc, page, after)?.fits {
-        return None;
-    }
-    let scale = crate::panel::layout::scale_that_fits(doc, page, after)?;
-    let before = doc.pages().get(&page)?.clone();
-    let mut changed = before.clone();
-    if let PageKind::PanelLayout { scale: s, .. } = &mut changed.kind {
-        *s = scale;
-    }
-    (changed != before).then_some((Op::ModifyPage { id: page, before, after: changed }, scale))
+/// The layout pages of enclosure `id` that show whole faces and on which `after` no longer fits, each at the first scale at which it
+/// does, with what is said of it.
+fn step_scales(doc: &Document, id: EnclosureId, after: &Enclosure) -> Vec<(Op, String)> {
+    use crate::panel::layout::{layout, scale_that_fits};
+    let book = ecad_model::document::book::Book::of(doc);
+    let stepped = |page: PageId| {
+        let before = doc.pages().get(&page)?.clone();
+        let PageKind::PanelLayout { enclosure, view, .. } = before.kind else { return None };
+        if view.views().is_none() || layout(doc, page, after)?.fits {
+            return None;
+        }
+        let scale = scale_that_fits(doc, page, after, view)?;
+        let changed = ecad_model::Page { kind: PageKind::PanelLayout { enclosure, scale, view }, ..before.clone() };
+        let said = if view.is_overview() {
+            format!("Its layout page is now at {} so it fits.", scale.word())
+        } else {
+            format!("Page {} is now at {} so it fits.", book.number(doc, page), scale.word())
+        };
+        (changed != before).then_some((Op::ModifyPage { id: page, before, after: changed }, said))
+    };
+    crate::panel::pages_of(doc, id).filter_map(stepped).collect()
 }

@@ -6,8 +6,8 @@
 //! - A trunking run's note also prints on a view that does not show that run but shows another run of the same size
 //!   with no note of its own (`ALL TRUNKING 50x75 SLOTTED` on every page with trunking): its leader goes to that run.
 //! - Each note goes in the margin nearer its item: on a view of one face, left of the window when the item's shown part
-//!   is nearer the window's left edge (or as near), else right of it ([`Side`]). The overview prints every note at the
-//!   left.
+//!   is nearer the window's left edge (or as near), else right of it ([`Side`]). A page of several views prints them at the
+//!   left, but those of the views at the right of the door ([`is_at_right`]), whose leaders would cross the door, at the right.
 //! - A left note is right-aligned in the left column, a right note left-aligned in the right column, its first line
 //!   level with the item's middle, its leader to the item's near edge. Notes in one column never overlap: top down,
 //!   each starts level with its item or under the note above it. A note pushed down so its leader would run through a
@@ -18,7 +18,7 @@
 //! - Lines wrap at spaces to the column's width, a character counted as [`CHAR_WIDTH`] of the text's height.
 
 use ecad_model::look::{Look, TextKind};
-use ecad_model::objects::panel::{FacePt, ViewFaces};
+use ecad_model::objects::panel::{FacePt, PanelView};
 use ecad_model::{Document, Enclosure, EnclosureId, Face, PageId, PageKind, PanelItemId, PanelItemKind, Pt};
 
 use crate::panel::geometry::{Rect, item_rect};
@@ -67,7 +67,7 @@ pub struct NotePlan {
     pub not_shown: Vec<PanelItemId>,
     /// The left column's right edge, page units.
     pub right: f64,
-    /// The right column's left edge, page units (a view of one face).
+    /// The right column's left edge, page units.
     pub left: Option<f64>,
     /// The text's height and one line's pitch, page units.
     pub height: f64,
@@ -104,13 +104,18 @@ fn shown_part(r: Rect, w: &Window) -> Option<Rect> {
     (c.x0 < c.x1 && c.y0 < c.y1).then_some(c)
 }
 
-/// The notes of enclosure `e` a view prints, with the part of an item each leads to and its margin: `faces` the view
-/// shows, and `shown` what a view of one face shows (its window or the whole face; `None` for the overview).
-pub fn targets(doc: &Document, e: EnclosureId, faces: ViewFaces, shown: Option<Window>) -> Vec<Target> {
+/// Whether beside several views the notes of what is on `face` stand at the right: it is right of the outside of the door.
+pub(crate) fn is_at_right(face: Face) -> bool {
+    matches!(face, Face::RightOutside | Face::BackOutside)
+}
+
+/// The notes of enclosure `e` a page prints, with the part of an item each leads to and its margin: `view` what the page
+/// shows, and `shown` what a page of one view shows (its window or the whole face; `None` for several views).
+pub fn targets(doc: &Document, e: EnclosureId, view: &PanelView, shown: Option<Window>) -> Vec<Target> {
     let items: Vec<(PanelItemId, &ecad_model::PanelItem, Rect)> = doc
         .panel_items()
         .iter()
-        .filter(|(_, it)| it.enclosure == e && faces.shows(it.face))
+        .filter(|(_, it)| it.enclosure == e && view.shows_face(it.face))
         .filter_map(|(id, it)| Some((*id, it, item_rect(&it.kind).or_else(|| crate::panel::busbar_span(doc, it).map(|s| s.over))?)))
         .collect();
     let on_view = |face: Face, r: Rect| match &shown {
@@ -137,6 +142,7 @@ pub fn targets(doc: &Document, e: EnclosureId, faces: ViewFaces, shown: Option<W
         let Some(rect) = rect else { continue };
         let side = match &shown {
             Some(w) if rect.centre().x.0 - w.lo.x.0 > w.hi.x.0 - rect.centre().x.0 => Side::Right,
+            None if is_at_right(it.face) => Side::Right,
             _ => Side::Left,
         };
         out.push(Target { item: *id, face: it.face, rect, side, note: note.as_str().to_string() });
@@ -175,11 +181,12 @@ pub(crate) fn crosses(a: Pt, b: Pt, lo: Pt, hi: Pt) -> bool {
 
 /// The notes of enclosure `e` on the view laid out as `l`, with text `height` high (page units).
 pub fn plan(doc: &Document, e: EnclosureId, l: &FaceLayout, height: f64) -> NotePlan {
-    let Some(right) = l.column_right() else { return NotePlan::default() };
+    let Some(enc) = doc.enclosures().get(&e) else { return NotePlan::default() };
+    let Some(right) = l.column_right(enc) else { return NotePlan::default() };
     let line = height + l.paper(NOTE_LINE);
-    let mut plan = NotePlan { right, left: l.column_left(), height, gap: l.paper(1.0), line, ..NotePlan::default() };
+    let mut plan = NotePlan { right, left: l.column_left(enc), height, gap: l.paper(1.0), line, ..NotePlan::default() };
     // Characters a line holds: the column's width over a character's.
-    let width = |left: bool| (l.column_width(left) / (height * CHAR_WIDTH)).floor().max(10.0) as usize;
+    let width = |left: bool| (l.column_width(enc, left) / (height * CHAR_WIDTH)).floor().max(10.0) as usize;
     // The devices a leader must not run through, page units.
     let devices: Vec<(Pt, Pt)> = crate::panel::footprints(doc, e)
         .iter()
@@ -188,7 +195,7 @@ pub fn plan(doc: &Document, e: EnclosureId, l: &FaceLayout, height: f64) -> Note
             Some((l.to_page(f.place.face, FacePt::new(a.x0, a.y0))?, l.to_page(f.place.face, FacePt::new(a.x1, a.y1))?))
         })
         .collect();
-    let mut items: Vec<(Target, Pt)> = targets(doc, e, l.view.faces, l.shown)
+    let mut items: Vec<(Target, Pt)> = targets(doc, e, &l.view, l.shown)
         .into_iter()
         .filter_map(|t| {
             let x = if t.side == Side::Left { t.rect.x0 } else { t.rect.x1 };

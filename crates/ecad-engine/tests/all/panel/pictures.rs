@@ -11,7 +11,7 @@ use ecad_engine::panel::draw::{PanelObject, PanelPart, parts_on_page};
 use ecad_engine::panel::views::{StandIn, Views, stand_ins};
 use ecad_engine::styles::draw::DrawStyles;
 use ecad_model::geometry::units::Mm;
-use ecad_model::objects::panel::{Crop, DeviceDetail, Face, FacePt, PanelView, Scale, Size2, ViewFaces};
+use ecad_model::objects::panel::{Crop, DeviceDetail, Face, FacePt, PanelView, Scale, Size2};
 use ecad_model::objects::panel_labels::{LabelLook, LabelShows};
 use ecad_model::{DeviceId, Document, Form, Op, Page, PageId, PageKind, Representation, Subject};
 use serde_json::json;
@@ -38,7 +38,7 @@ fn viewed(doc: &mut Document, scale: Scale, view: PanelView) {
 
 /// The detail page of the plate cut to `crop`, at 1:2.
 fn detail_page(doc: &mut Document, crop: Crop) {
-    let view = PanelView { faces: ViewFaces::Plate, crop, ..PanelView::default() };
+    let view = PanelView::part(Face::Plate, crop);
     let kind = PageKind::PanelLayout { enclosure: ENC, scale: Scale::S2, view };
     doc.edit_parts(|p| {
         p.pages.insert(DETAIL, Page { kind, ..Page::titled("Detail").unwrap() });
@@ -435,7 +435,7 @@ fn a_tag_stands_on_a_blank_patch_or_beside_its_device_with_a_line_to_its_outline
             assert!(near.fold(f64::INFINITY, f64::min) < 0.02, "{what}: its line ends at {end:?}, off the outline");
         }
         // A tag and its line leave the centre marks of a device in the door whole.
-        for d in scene::stands().iter().filter(|d| d.face == Face::Door) {
+        for d in scene::stands().iter().filter(|d| d.face == Face::DoorOutside) {
             let (text, leader) = tag_of(&doc, &p, d.n);
             let c = covered(&p, d.n).center();
             let tip = 22.5 / 2.0 / scale.n() + 1.5;

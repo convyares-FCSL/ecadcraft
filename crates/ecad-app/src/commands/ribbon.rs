@@ -46,6 +46,8 @@ pub enum ShellRun {
     Mode(&'static str),
     /// Open or close the Device card (the Edit buttons).
     Properties,
+    /// The views of the panel layout page shown, in its Properties.
+    Views,
     /// The Checks list, every check in the project.
     Checks,
     /// The Checks list with the checks of the page shown.
@@ -757,6 +759,7 @@ const REPORT: &[Group] = &[
 
 /// Panels ▸ Layout (and a panel layout page's tools): mount, place, annotate, modify.
 const LAYOUT: &[Group] = &[
+    g("Views", 1, &[b("Views", Icon::Table, None, Run::Shell(ShellRun::Views))], &[]),
     g(
         "Mount",
         4,
@@ -790,7 +793,7 @@ const LAYOUT: &[Group] = &[
             b("Dimension", Icon::Polyline, Some("tool.dimension"), Run::Group(ToolGroup::Dimension)),
             b("Text", Icon::Text, Some("tool.text"), Run::Group(ToolGroup::Text)),
             b("Line", Icon::Pencil, None, Run::Group(ToolGroup::Draw)),
-            b("Image", Icon::Image, None, Run::Action("draw.image")),
+            next_early("Image", Icon::Image, Run::Action("draw.image")),
         ],
         &[ToolGroup::Dimension, ToolGroup::Text, ToolGroup::Draw],
     ),
@@ -811,9 +814,9 @@ const LAYOUT: &[Group] = &[
         "This panel",
         1,
         &[
-            b("In Panels", Icon::Table, None, Run::Shell(ShellRun::Panels(PanelsRun::Manager))),
+            next_early("In Panels", Icon::Table, Run::Shell(ShellRun::Panels(PanelsRun::Manager))),
             b("Drawing from 3D", Icon::Cube, None, Run::Shell(ShellRun::Panels(PanelsRun::Drawing))),
-            b("Other views", Icon::GoTo, None, Run::Action("footprint.goto")),
+            next_early("Other views", Icon::GoTo, Run::Action("footprint.goto")),
             early("Delete enclosure", Icon::Delete, Run::Shell(ShellRun::DeleteEnclosure)),
         ],
         &[],
@@ -1022,6 +1025,7 @@ pub fn groups(workspace: Workspace, tab: Tab, page: PageType) -> &'static [Group
         (Workspace::Library, Tab::Images) => IMAGES,
         (Workspace::Library, _) => LIBRARY,
         (Workspace::Terminals, Tab::Strips) => TERMINALS,
+        (Workspace::Terminals, Tab::Connectors) => CONNECTORS,
         _ => TABLE,
     }
 }
@@ -1106,6 +1110,13 @@ pub const WIRES_ON_PAGE: &[Group] = &[ROWS, WIRES_NUMBER, WIRES_SHOW, WIRES_DATA
 
 /// [`CABLES`] once a page shows the cable list.
 pub const CABLES_ON_PAGE: &[Group] = &[CABLE, CABLES_DETAIL, CABLES_SHOW, CABLES_DATA, REPORT_UPDATE, GO_TO, EDITORS];
+
+/// Terminals ▸ Connectors: the list, its page and its row's drawing; a connector is drawn on a page.
+const CONNECTORS: &[Group] = &[CABLES_SHOW, LIST_DATA, REPORT_GROUP, GO_TO, EDITORS];
+/// [`CONNECTORS`] once a page shows the connector plan.
+pub const CONNECTORS_ON_PAGE: &[Group] = &[CABLES_SHOW, LIST_DATA, REPORT_UPDATE, GO_TO, EDITORS];
+/// A list that only goes out.
+const LIST_DATA: Group = g("Data", 1, &[EXPORT], &[]);
 
 /// Wiring ▸ Cables: add or assign a cable, turn and go to the one picked, then the table's own.
 const CABLES: &[Group] = &[CABLE, CABLES_DETAIL, CABLES_SHOW, CABLES_DATA, REPORT_GROUP, GO_TO, EDITORS];

@@ -21,7 +21,7 @@ fn a_scale_at_which_the_plate_overflows_is_refused_naming_one_that_fits() {
     let page = run(&mut h, "newpage", json!({"location": "+P1"})).unwrap()["page"].as_str().unwrap().to_string();
     let page = ecad_model::PageId::parse(&page).unwrap();
     let e = run(&mut h, "pageprops", json!({"page": page.hex(), "scale": "1:5"})).unwrap_err().to_string();
-    assert!(e.contains("At 1:5 the plate does not fit") && e.contains("1:10"), "{e}");
+    assert!(e.contains("At 1:5 the panel does not fit") && e.contains("1:10"), "{e}");
     run(&mut h, "pageprops", json!({"page": page.hex(), "scale": "1:10"})).unwrap();
     let d = doc(&mut h);
     let ecad_model::PageKind::PanelLayout { enclosure, scale, .. } = d.pages()[&page].kind else { panic!() };

@@ -14,6 +14,7 @@ Each list lives in the workspace of what it lists, as that workspace's own table
 | --- | --- | --- | --- |
 | Parts list (the BOM) | Devices ▸ Parts list | Devices, part sets | CSV, Excel |
 | Terminal plans | Terminals | Terminals, cables | CSV, Excel |
+| Connector plan | Terminals ▸ Connectors | Connectors, what is drawn to them | CSV, Excel |
 | Cable list | Wiring ▸ Cables | Cables, cores | CSV, Excel |
 | PLC node overview | PLC | PLC slots, channels | CSV, Excel |
 | Wire list, wire types | Wiring ▸ Wires | Wires | CSV, Excel |
@@ -336,7 +337,7 @@ the window.
 ## Report pages
 
 A report can be a page of the book, drawn by ECAD and kept up to date: in the Book panel, **New
-page ▾** lists the page kinds. Report pages are **Parts list** (the BOM), **Purchase list**, **Terminal plan**, **Cable
+page ▾** lists the page kinds. Report pages are **Parts list** (the BOM), **Purchase list**, **Terminal plan**, **Connector plan**, **Cable
 schedule**, **Cable types**, **Wire list**, **Wires between cabinets**, **Wire types**, **Fuses**, **PLC nodes**, **I/O list**, **I/O test sheet** and **Network**; front pages are **Cover**, **Contents** and **Revision
 history** (see [pages.md](pages.md)).
 
@@ -383,6 +384,23 @@ from and to, and its length in metres. It is a ruled table.
 - In a place, it has the cables with **an** end there: a cable between two cabinets is on the list of both, so each cabinet's
   installer sees it.
 
+### Connector plan
+
+**Connector plan** (`newpage {"report": "Connector plan"}`) is what you wire a plug and socket from: a row for each pin of each
+connector that has a socket and a plug, the pin in the middle, what lands on the socket at its left and on the plug at its right.
+Read a row across to follow a wire through the connector.
+
+- Each side has its other end (**Socket: from**, **Plug: to**), wire number, size, colour, cable and core. You can add each half's
+  location, the pin's potential and where it is drawn.
+- **Every pin is listed**, drawn or not, so the spare ones show. A pin with nothing drawn on it is blank on that side.
+- A line that lands on nothing reads `loose end`, and one that ends at an arrow with no other end reads the arrow's name (`24V >`).
+- Several wires on one side of a pin are in one cell, in the same order in each column (`1.5, 0.75`), `—` where one has no value.
+- In a place, it has the connectors with **either** half there.
+- A bulkhead has no halves, so it is not on it.
+
+**Terminals ▸ Connectors** is the same list on screen, with **Add to project** and **Update page**. Double-click a row to go to where
+its pin is drawn; the connector picked is in Properties. Nothing is typed in the list: the drawing says what is on a pin.
+
 ### Cable types and fuses
 
 **Cable types** (`newpage {"report": "Cable types"}`) lists each cable type the project's cables take, by its name,
@@ -390,7 +408,9 @@ with its description, manufacturer, manufacturer part number, the used length (t
 many cables have it; cables with no type share a last row, `(no type)`. A cable with no typed length
 (`cableedit {"cable": "-W01", "set": {"length": 12}}`) is never summed as 0: the used length sums the lengths that are
 known and says how many cables it leaves out (`90 + 2 without length`; `2 without length` when none has one), and
-each such cable is a Checks row of its own (**Cable with no length**). In a place, it counts the cables with **an** end there: a
+each such cable is a Checks row of its own (**Cable with no length**). Manufacturer, Manufacturer Part No and the two supplier columns
+are what its cables agree on, their own else the type's. Where they name different ones the cell says so and names them
+(`differ: Copperline, Fieldbus Co`); a cable that names none does not count. In a place, it counts the cables with **an** end there: a
 cable between two locations is on the list of both.
 
 **Fuses** (`newpage {"report": "Fuses"}`) lists every fuse: a single fuse or fuse terminal (`-F01`), and each output
@@ -441,7 +461,7 @@ with **both** ends there.
 
 ### From a list to its page
 
-The lists in **Wiring ▸ Wires** and **Wiring ▸ Cables** are yours to search, sort and hide columns in, and the wires to group; the parts list
+The lists in **Wiring ▸ Wires**, **Wiring ▸ Cables** and **Terminals ▸ Connectors** are yours to search, sort and hide columns in, and the wires and connectors to group; the parts list
 and the purchase list to search, sort and group:
 that changes nothing in the project and no page. When the list is as you want it in the book, put it there:
 
@@ -469,7 +489,7 @@ project.
 
 ### Change what a report lists
 
-**Parts list**, **Purchase list**, **Wire list**, **Wires between cabinets**, **Wire types**, **Cable schedule**, **Cable types** and **Fuses** are **reports**: which columns, which rows, in what order, under which
+**Parts list**, **Purchase list**, **Wire list**, **Wires between cabinets**, **Wire types**, **Cable schedule**, **Cable types**, **Connector plan** and **Fuses** are **reports**: which columns, which rows, in what order, under which
 headings and of which place. Its
 page, that page's **Export** and the file a release writes all read it, so they always agree. The lists in **Wiring ▸ Wires**
 and **Wiring ▸ Cables** are yours to search and sort as you like: that changes no report, and their own **Export** writes the
@@ -509,6 +529,10 @@ Each list has columns of its own, which Properties offers and a refusal names:
   have a name. The two suppliers, the two locations and those after `length` are off until you add them.
 - **Cable types:** `type` (**Cable type**), `description`, `manufacturer`, `manufacturer_part_no`, `supplier`, `supplier_part_no`,
   `used_length` and `cables`. Supplier and Supplier Part No are off until you add them.
+- **Connector plan:** `connector`, `socket_location`, `socket_from`, `socket_cable`, `socket_core`, `socket_size`, `socket_colour`,
+  `socket_wire_number`, `pin`, `plug_wire_number`, `plug_colour`, `plug_size`, `plug_core`, `plug_cable`, `plug_to`,
+  `plug_location`, `potential` and `page`. It is grouped by `connector`; the two locations, `potential` and `page` are off until you
+  add them.
 - **Wire types:** `wire_type` (**Wire type**), `description`, `manufacturer`, `manufacturer_part_no`, `size`, `colour`, `wires`,
   `run_length` and `estimate`.
 - **Fuses:** `item`, `fuse`, `description`, `device_type`, `rating`, `manufacturer`, `manufacturer_part_no`, `supplier`,

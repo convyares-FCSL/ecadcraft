@@ -225,6 +225,7 @@ pub(crate) fn guide_for(w: Workspace, tab: Tab) -> usize {
         (Workspace::Draw, Tab::Check) => "checks",
         (Workspace::Draw, _) => "drawing",
         (Workspace::Devices, _) => "devices",
+        (Workspace::Terminals, Tab::Connectors) => "connectors",
         (Workspace::Terminals, _) => "terminal-strips",
         (Workspace::Plc, _) => "plc",
         (Workspace::Wiring, Tab::Cables) => "cables",

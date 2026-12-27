@@ -190,6 +190,14 @@ impl ListColumn for PartColumn {
     }
 }
 
+impl ListColumn for ConnectorColumn {
+    const READY_MADE: ReportId = CONNECTOR_PLAN;
+
+    fn choices(lists: &Lists) -> Option<&Choices<Self>> {
+        if let Lists::ConnectorPins(c) = lists { Some(c) } else { None }
+    }
+}
+
 impl ListColumn for CableTypeColumn {
     const READY_MADE: ReportId = CABLE_TYPES;
 
@@ -481,6 +489,65 @@ impl PartColumn {
 }
 
 crate::word_enum! {
+    /// A column of the list of connector pins, by what it shows: the socket's, the pin, then the plug's, mirrored about the pin.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum ConnectorColumn {
+        /// The connector's tag.
+        Connector,
+        /// The socket half's location.
+        SocketLocation,
+        /// What the socket's wires come from.
+        SocketFrom,
+        /// The cable its wire is a core of, and which core.
+        SocketCable,
+        SocketCore,
+        SocketSize,
+        SocketColour,
+        SocketWireNumber,
+        /// The pin, by the connector's tag and its name (`-X10:1`).
+        Pin,
+        PlugWireNumber,
+        PlugColour,
+        PlugSize,
+        PlugCore,
+        PlugCable,
+        /// Where the plug's wires go.
+        PlugTo,
+        PlugLocation,
+        /// The potential on the pin.
+        Potential,
+        /// Where the pin is drawn.
+        Page,
+    }
+}
+
+impl ConnectorColumn {
+    /// The column's header.
+    pub fn header(self) -> &'static str {
+        match self {
+            ConnectorColumn::Connector => "Connector",
+            ConnectorColumn::Pin => "Pin",
+            ConnectorColumn::SocketFrom => "Socket: from",
+            ConnectorColumn::SocketWireNumber => "Socket wire",
+            ConnectorColumn::SocketSize => "Socket size",
+            ConnectorColumn::SocketColour => "Socket colour",
+            ConnectorColumn::SocketCable => "Socket cable",
+            ConnectorColumn::SocketCore => "Socket core",
+            ConnectorColumn::SocketLocation => "Socket location",
+            ConnectorColumn::PlugTo => "Plug: to",
+            ConnectorColumn::PlugWireNumber => "Plug wire",
+            ConnectorColumn::PlugSize => "Plug size",
+            ConnectorColumn::PlugColour => "Plug colour",
+            ConnectorColumn::PlugCable => "Plug cable",
+            ConnectorColumn::PlugCore => "Plug core",
+            ConnectorColumn::PlugLocation => "Plug location",
+            ConnectorColumn::Potential => "Potential",
+            ConnectorColumn::Page => "Page",
+        }
+    }
+}
+
+crate::word_enum! {
     /// How a report's page draws its rows.
     #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
     pub enum Form {
@@ -631,6 +698,8 @@ pub enum Lists {
     Cables(Choices<CableColumn>),
     /// What there is to buy, one row per part in each group. What has nothing bought is on the page alone.
     Parts(Choices<PartColumn>),
+    /// Every pin of every connector with a socket and a plug, spare or not: what lands on each half.
+    ConnectorPins(Choices<ConnectorColumn>),
 }
 
 impl Lists {
@@ -643,6 +712,7 @@ impl Lists {
             Lists::Fuses(c) => c.words(),
             Lists::Cables(c) => c.words(),
             Lists::Parts(c) => c.words(),
+            Lists::ConnectorPins(c) => c.words(),
         }
     }
 
@@ -658,7 +728,21 @@ impl Lists {
             Lists::Fuses(_) => Lists::Fuses(Choices::read(said)?),
             Lists::Cables(_) => Lists::Cables(Choices::read(said)?),
             Lists::Parts(_) => Lists::Parts(Choices::read(said)?),
+            Lists::ConnectorPins(_) => Lists::ConnectorPins(Choices::read(said)?),
         })
+    }
+
+    /// The same list with every column it has, every row and no order of its own.
+    pub fn whole(&self) -> Lists {
+        match self {
+            Lists::Wires(_) => Lists::Wires(plain(Word::ALL, &[])),
+            Lists::CableTypes(_) => Lists::CableTypes(plain(Word::ALL, &[])),
+            Lists::WireTypes(_) => Lists::WireTypes(plain(Word::ALL, &[])),
+            Lists::Fuses(_) => Lists::Fuses(plain(Word::ALL, &[])),
+            Lists::Cables(_) => Lists::Cables(plain(Word::ALL, &[])),
+            Lists::Parts(_) => Lists::Parts(plain(Word::ALL, &[])),
+            Lists::ConnectorPins(_) => Lists::ConnectorPins(plain(Word::ALL, &[])),
+        }
     }
 }
 
@@ -669,8 +753,8 @@ pub enum Place {
     /// The whole project.
     #[default]
     Project,
-    /// This location and all in it. A wire is in it when both its ends are, a cable when one is, a fuse by
-    /// its own location.
+    /// This location and all in it. A wire is in it when both its ends are, a cable when one is, a connector's
+    /// pin when either half is, a fuse by its own location.
     Location(LocationId),
     /// What runs from one cabinet to another in no cable; of wires alone.
     BetweenCabinets,
@@ -722,8 +806,11 @@ pub const FUSES: ReportId = ReportId(6);
 pub const PARTS_LIST: ReportId = ReportId(7);
 /// The ready-made purchase list: one row per part, whatever uses it.
 pub const PURCHASE_LIST: ReportId = ReportId(8);
+/// The ready-made connector plan: every pin, with what lands on the socket and on the plug.
+pub const CONNECTOR_PLAN: ReportId = ReportId(9);
 /// Every ready-made report, in the order they are offered.
-pub const READY_MADE: [ReportId; 8] = [PARTS_LIST, PURCHASE_LIST, CABLE_LIST, CABLE_TYPES, WIRE_LIST, BETWEEN_CABINETS, WIRE_TYPES, FUSES];
+pub const READY_MADE: [ReportId; 9] =
+    [PARTS_LIST, PURCHASE_LIST, CABLE_LIST, CABLE_TYPES, CONNECTOR_PLAN, WIRE_LIST, BETWEEN_CABINETS, WIRE_TYPES, FUSES];
 
 /// The name the ready-made report `id` is shipped with.
 pub fn shipped_name(id: ReportId) -> Option<&'static str> {
@@ -736,6 +823,7 @@ pub fn shipped_name(id: ReportId) -> Option<&'static str> {
         FUSES => Some("Fuses"),
         PARTS_LIST => Some("Parts list"),
         PURCHASE_LIST => Some("Purchase list"),
+        CONNECTOR_PLAN => Some("Connector plan"),
         _ => None,
     }
 }
@@ -809,6 +897,15 @@ pub fn ready_made(id: ReportId) -> Option<Report> {
             let part = [P::Item, P::Manufacturer, P::ManufacturerPartNo, P::Description, P::Supplier, P::SupplierPartNo];
             let columns = [&part[..], &[P::Qty, P::OrderQty]].concat();
             (Place::Project, Lists::Parts(plain(&columns, &[])))
+        }
+        CONNECTOR_PLAN => {
+            use ConnectorColumn as C;
+            // Mirrored about the pin, so a wire is traced straight across.
+            let socket = [C::SocketFrom, C::SocketCable, C::SocketCore, C::SocketSize, C::SocketColour, C::SocketWireNumber];
+            let plug = [C::PlugWireNumber, C::PlugColour, C::PlugSize, C::PlugCore, C::PlugCable, C::PlugTo];
+            let columns = [&socket[..], &[C::Pin], &plug].concat();
+            let group = Some(GroupLine { field: C::Connector, new_sheet: false });
+            (Place::Project, Lists::ConnectorPins(Choices { group, ..plain(&columns, &[]) }))
         }
         _ => return None,
     };

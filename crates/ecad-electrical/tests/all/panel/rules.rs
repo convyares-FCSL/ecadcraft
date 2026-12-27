@@ -202,13 +202,12 @@ fn the_faces_sit_side_by_side_on_the_sheet_at_the_page_scale() {
     let enc = doc.enclosures()[&ENC].clone();
     let l = layout::layout(&doc, PAGE, &enc).unwrap();
     assert!(l.fits, "530 + 600 at 1:4 with the gap fits an A3 frame");
-    let (px, _) = l.plate;
-    let (dx, _) = l.door.unwrap();
-    assert!((dx - px - (530.0 / 4.0 + layout::FACE_GAP)).abs() < 1e-9);
+    let corner = |f| l.to_page(f, FacePt::new(0.0, 0.0)).unwrap().x;
+    assert!((corner(Face::DoorOutside) - corner(Face::Plate) - (530.0 / 4.0 + layout::FACE_GAP)).abs() < 1e-9);
     // A face point and back.
-    let at = l.to_page(Face::Door, FacePt::new(100.0, 200.0)).unwrap();
+    let at = l.to_page(Face::DoorOutside, FacePt::new(100.0, 200.0)).unwrap();
     let (face, p) = l.from_page(&enc, at).unwrap();
-    assert_eq!(face, Face::Door);
+    assert_eq!(face, Face::DoorOutside);
     assert!((p.x.0 - 100.0).abs() < 1e-6 && (p.y.0 - 200.0).abs() < 1e-6);
     // A floor-standing box does not fit A3 at 1:4; 1:10 does.
     let mut big = doc.clone();
@@ -217,7 +216,7 @@ fn the_faces_sit_side_by_side_on_the_sheet_at_the_page_scale() {
     });
     let enc = big.enclosures()[&ENC].clone();
     assert!(!layout::layout(&big, PAGE, &enc).unwrap().fits);
-    assert_eq!(layout::scale_that_fits(&big, PAGE, &enc), Some(Scale::S10));
+    assert_eq!(layout::scale_that_fits(&big, PAGE, &enc, l.view), Some(Scale::S10));
     assert!(kinds(&big).iter().any(|(k, w)| *k == Kind::PanelTooBig && w.ends_with("use 1:10")), "{:?}", kinds(&big));
 }
 
@@ -290,7 +289,7 @@ fn runs_are_numbered_top_to_bottom_then_left_to_right() {
         p.panel_items.insert(PanelItemId(0x50), on(Face::Plate, rail(20.0, 200.0)));
         p.panel_items.insert(PanelItemId(0x51), on(Face::Plate, rail(20.0, 700.0)));
         p.panel_items.insert(PanelItemId(0x52), on(Face::Plate, rail(400.0, 700.0)));
-        p.panel_items.insert(PanelItemId(0x53), on(Face::Door, rail(20.0, 750.0)));
+        p.panel_items.insert(PanelItemId(0x53), on(Face::DoorOutside, rail(20.0, 750.0)));
     });
     let names = panel::checks::run_numbers(&doc, ENC);
     let of = |id: u128| names.iter().find(|(i, _)| *i == PanelItemId(id)).map(|(_, n)| n.as_str()).unwrap_or_default();

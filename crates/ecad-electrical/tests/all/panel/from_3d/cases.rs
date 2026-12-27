@@ -310,7 +310,7 @@ fn a_part_on_the_door_goes_to_the_door() {
     assert_eq!(ecad.plan(&f).changes[0].said.english(), "-K03: moved from rail 1, x 152.5, y 600 mm to the door, x 100, y 400 mm, turned 90\u{b0}");
     ecad.update(&f, &[]);
     let p = ecad.place(K03).unwrap();
-    assert_eq!((p.face, p.rail), (Face::Door, None));
+    assert_eq!((p.face, p.rail), (Face::DoorOutside, None));
 }
 
 #[test]
@@ -346,7 +346,7 @@ fn an_answer_to_what_is_not_asked_is_refused() {
 
 /// A dimension from the rail and to -K03, a busbar on the rail, and a detail page of it.
 fn with_what_refers_to_the_rail() -> (Document, [PanelItemId; 2], ecad_model::PageId) {
-    use ecad_model::objects::panel::{Anchor, Axis, Crop, ItemPoint, PanelView, ViewFaces};
+    use ecad_model::objects::panel::{Anchor, Axis, Crop, ItemPoint, PanelView};
     let (dimension, busbar, detail) = (PanelItemId(0x91), PanelItemId(0x92), ecad_model::PageId(0x93));
     let mut doc = project();
     let to = footprint_of(&doc, K03).unwrap().rep;
@@ -359,7 +359,7 @@ fn with_what_refers_to_the_rail() -> (Document, [PanelItemId; 2], ecad_model::Pa
         p.panel_items.insert(busbar, item(PanelItemKind::Busbar { rail: RAIL, from: K01, to: K02, part: Default::default() }));
         let mut g = p.pages[&page].clone();
         if let PageKind::PanelLayout { view, .. } = &mut g.kind {
-            *view = PanelView { faces: ViewFaces::Plate, crop: Crop::Rail(RAIL), ..*view };
+            *view = PanelView::part(Face::Plate, Crop::Rail(RAIL));
         }
         p.pages.insert(detail, g);
         p.page_order.push(detail);
@@ -379,7 +379,7 @@ fn a_replaced_rail_takes_along_its_busbar_its_dimension_and_its_detail_page() {
     let kind = |i| &ecad.doc().panel_items()[&i].kind;
     assert!(matches!(kind(dimension), PanelItemKind::Dimension { a: Anchor::Item { item: THEIRS, .. }, .. }));
     assert!(matches!(kind(busbar), PanelItemKind::Busbar { rail: THEIRS, .. }));
-    assert!(matches!(ecad.doc().pages()[&detail].kind, PageKind::PanelLayout { view, .. } if view.crop == Crop::Rail(THEIRS)));
+    assert!(matches!(ecad.doc().pages()[&detail].kind, PageKind::PanelLayout { view, .. } if view.crop() == Some(Crop::Rail(THEIRS))));
 }
 
 /// Its busbar goes with it, as when the rail is deleted by hand; one undo brings all of it back.

@@ -85,12 +85,12 @@ fn project() -> Document {
         let fan = PanelItemKind::CutOut { at: FacePt::new(265.0, 100.0), shape: CutOutShape::Rect { width: Mm(120.0), height: Mm(120.0) } };
         p.panel_items.insert(CUT, item(Face::Plate, fan));
         let dim = PanelItemKind::Dimension {
-            a: Anchor::Face { face: Face::Door, point: ItemPoint::Left },
+            a: Anchor::Face { face: Face::DoorOutside, point: ItemPoint::Left },
             b: Anchor::Footprint { rep: F3, point: ItemPoint::Centre },
             axis: Axis::Horizontal,
             offset: Mm(60.0),
         };
-        p.panel_items.insert(DIM, item(Face::Door, dim));
+        p.panel_items.insert(DIM, item(Face::DoorOutside, dim));
         let dev = |size: Option<Size3>, mounting, cut_out| Device {
             location: ecad_model::document::book::Place::manual(Some(LOC)),
             datasheet: Box::new(Datasheet {
@@ -108,7 +108,7 @@ fn project() -> Document {
         p.devices.insert(S1, dev(Some(Size3::new(30.0, 30.0, 50.0)), Mounting::Door, Some(CutOutShape::Round { diameter: Mm(22.5) })));
         p.representations.insert(F1, footprint(K1, Face::Plate, FacePt::new(62.5, 600.0), Some(RAIL)));
         p.representations.insert(F2, footprint(K2, Face::Plate, FacePt::new(300.0, 300.0), None));
-        p.representations.insert(F3, footprint(S1, Face::Door, FacePt::new(100.0, 400.0), None));
+        p.representations.insert(F3, footprint(S1, Face::DoorOutside, FacePt::new(100.0, 400.0), None));
     });
     doc
 }
@@ -153,7 +153,7 @@ fn the_page_draws_faces_runs_cut_outs_dimensions_and_footprints() {
     assert!(!t.iter().any(|x| x == "CT-9A"), "-K1's part number is on the BOM, not on the panel: {t:?}");
     for of in [
         PanelObject::Face(ENC, Face::Plate),
-        PanelObject::Face(ENC, Face::Door),
+        PanelObject::Face(ENC, Face::DoorOutside),
         PanelObject::Item(RAIL),
         PanelObject::Item(DUCT),
         PanelObject::Item(CUT),

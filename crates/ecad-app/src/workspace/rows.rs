@@ -31,13 +31,15 @@ enum Row {
     Wire(WireId, Place),
     Cable(CableId, Place),
     Check(Box<ecad_electrical::checks::Check>),
+    /// A connector's pin, and where it is drawn.
+    Pin(DeviceId, Place),
 }
 
 impl Row {
     /// The device whose symbols and footprint the row stands for.
     fn device(&self) -> Option<DeviceId> {
         match self {
-            Row::Device(d) | Row::Strip(d) | Row::Terminal(d, ..) => Some(*d),
+            Row::Device(d) | Row::Strip(d) | Row::Terminal(d, ..) | Row::Pin(d, _) => Some(*d),
             Row::Wire(..) | Row::Cable(..) | Row::Check(_) => None,
         }
     }
@@ -177,6 +179,12 @@ impl App {
                 let row = |k: usize| Some(Row::Cable(c.ids.get(k).copied()?, c.gos.get(k).copied().flatten()));
                 picked(&c.table, none)?.into_iter().map(|k| row(k).ok_or(none)).collect()
             }
+            ListsView::Connectors => {
+                let l = &reports.ok_or(open)?.connectors;
+                let none = tr!("connectors.list.pick_a_pin_first");
+                let row = |k: usize| l.at.get(k).map(|r| Row::Pin(r.device, r.go));
+                picked(&l.table, none)?.into_iter().map(|k| row(k).ok_or(none)).collect()
+            }
             ListsView::Checks => {
                 let c = &self.panel.checks;
                 let none = tr!("workspace.rows.pick_a_check_first");
@@ -210,6 +218,7 @@ impl App {
             (ListsView::Checks, RowRun::Add | RowRun::Duplicate | RowRun::Delete | RowRun::OnPanel) => {
                 return Err(tr!("workspace.rows.a_check_is_found"));
             }
+            (ListsView::Connectors, RowRun::Add | RowRun::Duplicate | RowRun::Delete) => return Err(tr!("connectors.list.a_connector_is_drawn")),
             _ => {}
         }
         if matches!(run, RowRun::Add | RowRun::Place | RowRun::Duplicate | RowRun::Delete) && !self.writable() {
@@ -236,6 +245,7 @@ impl App {
             (RowRun::Place, _) => Err(tr!("workspace.rows.pick_a_device_first")),
             (RowRun::ItsPage, Row::Wire(_, None)) => Err(tr!("shell.ribbon.wire_not_drawn")),
             (RowRun::ItsPage, Row::Cable(_, None)) => Err(tr!("shell.ribbon.cable_not_drawn")),
+            (RowRun::ItsPage, Row::Pin(_, None)) => Err(tr!("connectors.list.pin_not_drawn")),
             (RowRun::ItsPage, Row::Terminal(_, TerminalRow::Terminal, None)) => Err(tr!("workspace.rows.terminal_not_drawn")),
             (RowRun::ItsPage, Row::Device(d) | Row::Strip(d)) => {
                 let d = *d;
@@ -344,7 +354,7 @@ impl App {
             RowRun::ItsPage => {
                 self.show_pages();
                 match &row {
-                    Row::Wire(_, go) | Row::Cable(_, go) | Row::Terminal(_, _, go @ Some(_)) => {
+                    Row::Wire(_, go) | Row::Cable(_, go) | Row::Pin(_, go) | Row::Terminal(_, _, go @ Some(_)) => {
                         if let Some((page, at)) = *go {
                             self.goto_place(page, at);
                         }

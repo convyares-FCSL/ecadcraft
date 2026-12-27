@@ -541,6 +541,7 @@ impl Head {
 pub(crate) enum Whose {
     Wires,
     Cables,
+    Connectors,
     /// The parts list or the purchase list, whichever is shown.
     Parts,
 }
@@ -551,6 +552,7 @@ impl Whose {
         match shown {
             ListsView::Wires => Some(Whose::Wires),
             ListsView::Cables => Some(Whose::Cables),
+            ListsView::Connectors => Some(Whose::Connectors),
             ListsView::Reports => Some(Whose::Parts),
             _ => None,
         }
@@ -558,7 +560,7 @@ impl Whose {
 }
 
 impl App {
-    /// Add to project, or Update page (`update`), from the list of wires, cables or parts shown. With nothing chosen a new page is
+    /// Add to project, or Update page (`update`), from the list shown. With nothing chosen a new page is
     /// added at once.
     pub fn open_to_page(&mut self, update: bool) {
         let read_only = !self.project_writable();
@@ -579,6 +581,7 @@ impl App {
         let of = Asked { update, places, read_only };
         let d = match whose {
             Whose::Cables => of.dialog(&r.cables.pages, &r.cables.chosen(), r.cables.left_out(), &names),
+            Whose::Connectors => of.dialog(&r.connectors.pages, &r.connectors.chosen(), Vec::new(), &names),
             Whose::Wires => of.dialog(&r.wires.pages, &r.wires.chosen(), r.wires.left_out(), &names),
             Whose::Parts => of.dialog(r.list.parts.pages(), &r.list.parts.chosen(), Vec::new(), &names),
         };
@@ -646,6 +649,7 @@ impl App {
         let r = self.dialogs.reports.as_ref()?;
         Some(match whose {
             Whose::Cables => Head::of(&r.cables.pages, r.cables.differs(), writable),
+            Whose::Connectors => Head::of(&r.connectors.pages, r.connectors.differs(), writable),
             Whose::Wires => Head::of(&r.wires.pages, r.wires.differs(), writable),
             Whose::Parts => Head::of(r.list.parts.pages(), r.list.parts.differs(), writable),
         })

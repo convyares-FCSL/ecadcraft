@@ -101,6 +101,8 @@ pub enum ListsView {
     #[default]
     Devices,
     TerminalBlocks,
+    /// Terminals ▸ Connectors.
+    Connectors,
     /// Project ▸ PLC (the I/O list).
     Plc,
     Wires,
@@ -113,7 +115,7 @@ pub enum ListsView {
 
 impl ListsView {
     /// The tabs of the Project workspace strip (the Checks screen is Release's).
-    pub const ALL: [ListsView; 7] = crate::workspace::frame::TABS;
+    pub const ALL: [ListsView; 8] = crate::workspace::frame::TABS;
 
     /// The workspace and tab that show it.
     pub fn home(self) -> (Workspace, Tab) {
@@ -121,6 +123,7 @@ impl ListsView {
             ListsView::Devices => (Workspace::Devices, Tab::Devices),
             ListsView::Checks => (Workspace::Release, Tab::Checks),
             ListsView::TerminalBlocks => (Workspace::Terminals, Tab::Strips),
+            ListsView::Connectors => (Workspace::Terminals, Tab::Connectors),
             ListsView::Plc => (Workspace::Plc, Tab::Cards),
             ListsView::Wires => (Workspace::Wiring, Tab::Wires),
             ListsView::Cables => (Workspace::Wiring, Tab::Cables),
@@ -134,6 +137,7 @@ impl ListsView {
         Some(match (w, tab) {
             (Workspace::Devices, Tab::Devices) => ListsView::Devices,
             (Workspace::Terminals, Tab::Strips | Tab::Bridges) => ListsView::TerminalBlocks,
+            (Workspace::Terminals, Tab::Connectors) => ListsView::Connectors,
             // Network is PLC's second view of the same nodes.
             (Workspace::Plc, Tab::Cards | Tab::Network) => ListsView::Plc,
             (Workspace::Wiring, Tab::Wires) => ListsView::Wires,
@@ -152,6 +156,7 @@ impl ListsView {
         match self {
             ListsView::Devices => crate::text::label(LISTS_DEVICES),
             ListsView::TerminalBlocks => crate::text::label(LISTS_TERMINAL_STRIPS),
+            ListsView::Connectors => tr!("library.browser.connectors"),
             ListsView::Plc => LISTS_PLC,
             ListsView::Wires => crate::text::label(LISTS_WIRES),
             ListsView::Cables => crate::text::label(LISTS_CABLES),

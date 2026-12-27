@@ -8,7 +8,7 @@
 //!   refused for it.
 //! - A device in another enclosure, or at a location in none, asks before it moves (`[Move/Leave] <Leave>`); one with no location is
 //!   proposed the enclosure's.
-//! - Moving is a base point and a second point; over the other face it moves there.
+//! - Moving is a base point and a second point; over another view it moves there.
 
 use ecad_canvas::doc::{Entity, EntityKind};
 use ecad_canvas::geom::Vec2;
@@ -40,7 +40,8 @@ fn queue(doc: &Document, page: &PanelPage) -> Vec<DeviceId> {
 pub(crate) fn placefootprint(s: &Session) -> R<Box<dyn Interactive>> {
     can_start(s)?;
     let page = PanelPage::open(s, FOOTPRINTS_ON_PANEL)?;
-    Ok(Box::new(Safe(PlaceForm { page, current: None, skip: 0, turn: QuarterTurn::R0, typed: Face::Plate, asking: None })))
+    let typed = page.first_face();
+    Ok(Box::new(Safe(PlaceForm { page, current: None, skip: 0, turn: QuarterTurn::R0, typed, asking: None })))
 }
 
 /// A question the place form is asking.
@@ -103,7 +104,7 @@ impl PlaceForm {
                 let rail = f.place.rail.and_then(|r| {
                     ecad_electrical::panel::checks::run_numbers(doc, self.page.id).into_iter().find(|(id, _)| *id == r).map(|(_, n)| n.to_lowercase())
                 });
-                let at = rail.map_or_else(|| f.place.face.word().to_string(), |r| format!("{}, {r}", f.place.face.word()));
+                let at = rail.map_or_else(|| f.place.face.name().to_string(), |r| format!("{}, {r}", f.place.face.name()));
                 Some(format!("{} is already on the panel ({at}); use Move.", ecad_electrical::devices::tags::tag_words(doc, d)))
             } else if dev.datasheet.mounting == Some(Mounting::Elsewhere) {
                 Some(format!("{} mounts elsewhere; change its mounting to place it.", ecad_electrical::devices::tags::tag_words(doc, d)))
@@ -267,7 +268,7 @@ impl Interactive for PlaceForm {
             return Prompt::new(words, Accept::POINT);
         };
         let why = self.under(s, s.cursor).and_then(|(_, _, w)| w).map(|w| format!(" {w}")).unwrap_or_default();
-        Prompt::new(format!("{head}: click on the plate or door.{why} [Rotate/Next/List/Tag]"), Accept::POINT)
+        Prompt::new(format!("{head}: click on a view.{why} [Rotate/Next/List/Tag] <{}>", self.typed.name()), Accept::POINT)
             .kw(&["Rotate", "Next", "List", "Tag", "Door", "Plate"])
     }
     fn input(&mut self, s: &mut Session, i: Input) -> R<Step> {
@@ -284,22 +285,17 @@ impl Interactive for PlaceForm {
         if let (Some(px), Some(c)) = (crate::pointer::pick::pixel(s), self.page.page_pt(place.face, place.at)) {
             out.push(crate::pointer::preview::preview_text(s, c, px, p.tag.clone(), aci));
         }
-        // The rail it sits on, ringed; a door device's cut-out under it.
+        // The rail it sits on, ringed; the hole of a device that goes through a door or wall under it.
         let extra = self.read(s, |doc| {
             let rail = place
                 .rail
                 .and_then(|r| doc.panel_items().get(&r))
                 .and_then(|it| item_rect(&it.kind))
                 .and_then(|rr| self.page.outline(place.face, &rr));
-            let cut = doc
-                .devices()
-                .get(&p.device)
-                .filter(|d| place.face == Face::Door && d.datasheet.mounting == Some(Mounting::Door))
-                .and_then(|d| d.datasheet.cut_out)
-                .and_then(|c| match c {
-                    ecad_model::objects::panel::CutOutShape::Round { diameter } => self.page.circle(place.face, place.at, diameter.0),
-                    rect => self.page.outline(place.face, &Rect::centred(place.at, rect.extent())),
-                });
+            let cut = doc.devices().get(&p.device).and_then(|d| ecad_electrical::panel::hole_on(&d.datasheet, place.face)).and_then(|c| match c {
+                ecad_model::objects::panel::CutOutShape::Round { diameter } => self.page.circle(place.face, place.at, diameter.0),
+                rect => self.page.outline(place.face, &Rect::centred(place.at, rect.extent())),
+            });
             (rail, cut)
         });
         if let Ok((rail, cut)) = extra {
@@ -340,7 +336,7 @@ impl Picked {
 
 /// What is under input point `p`.
 fn pick_at(s: &Session, page: &PanelPage, p: Vec2) -> R<Picked> {
-    let (face, at) = page.point(s, p, Face::Plate).ok_or_else(|| other(super::OFF_FACES))?;
+    let (face, at) = page.point(s, p, page.first_face()).ok_or_else(|| other(super::OFF_FACES))?;
     let tol = page.tolerance(s);
     let hit = read(s, |pr, _| {
         let doc = pr.ledger.document();

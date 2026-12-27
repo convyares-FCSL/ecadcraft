@@ -4,11 +4,13 @@
 //! # Semantics
 //! - A location with its page: that page opens; nothing is recorded.
 //! - A location with an enclosure and no page: the page is added at the type's scale.
+//! - With views asked for: a page of those views is added, whatever pages there are, at the first scale from the type's down at which
+//!   they fit. It is the enclosure's overview only when that has none.
 //! - A location with no enclosure: the enclosure (the standard's sizes) and its page, in one transaction.
 //! - Deleting an enclosure takes its footprints, its panel items and its page with it, in one transaction;
 //!   the devices and their locations stay.
 
-use ecad_model::objects::panel::{Crop, Face, FacePt, PanelItemKind, PanelView, Scale, ViewFaces};
+use ecad_model::objects::panel::{Crop, Face, FacePt, PanelItemKind, PanelView, Scale, Shows, ViewSet};
 use ecad_model::objects::styles::StyleRef;
 use ecad_model::{Document, EnclosureId, Form, IdAllocator, Noun, Op, PageId, PageKind, PanelItemId, Subject};
 
@@ -31,7 +33,7 @@ pub enum PanelPage {
     New { ops: Vec<Op>, kind: PageKind, page_type: StyleRef, title: String, scale: String },
 }
 
-/// Which part of a face a detail page shows.
+/// What a page other than the overview shows.
 #[derive(Debug, Clone, PartialEq)]
 pub enum DetailOf {
     /// One rail and the devices on it.
@@ -42,6 +44,8 @@ pub enum DetailOf {
     Rails(Vec<PanelItemId>),
     /// A rectangle of the mounting plate, face millimetres from its bottom-left corner.
     Area { lo: FacePt, hi: FacePt },
+    /// Not a part: these faces, whole.
+    Views(ViewSet),
 }
 
 /// The panel layout page of the location with code `location`, of page type `ty` (`panel` unless given): its
@@ -61,6 +65,7 @@ pub fn plan_panel_page(
     };
     match detail {
         Some(DetailOf::Rail(rail)) => return plan_detail_page(doc, loc, location, ty, rail),
+        Some(DetailOf::Views(views)) => return plan_views_page(doc, loc, location, ty, views),
         Some(d) => return plan_window_page(doc, loc, location, ty, &d),
         None => {}
     }
@@ -90,6 +95,37 @@ pub fn plan_panel_page(
     })
 }
 
+/// A page of the faces `views` of the enclosure at `loc`.
+fn plan_views_page(doc: &Document, loc: ecad_model::LocationId, location: &str, ty: Option<&str>, views: ViewSet) -> Result<PanelPage, CmdError> {
+    let code = location.trim();
+    let enclosure = enclosure_at(doc, loc).ok_or_else(|| CmdError::refused(format!("{code} has no enclosure.")))?;
+    let enc = doc.enclosures().get(&enclosure).ok_or(CmdError::NotFound(Noun::Object))?;
+    for v in views.iter() {
+        super::has_face(doc, enclosure, v.face())?;
+    }
+    let overview = page_of(doc, enclosure).is_none();
+    let view = PanelView { shows: Shows::Whole { views, overview }, ..Default::default() };
+    if let Some(why) = view.problem() {
+        return Err(CmdError::refused(format!("That is not a view a page can show: {why}.")));
+    }
+    let page_type = crate::styles::find(doc, &crate::styles::page::CATALOGUE, ty.unwrap_or(PANEL_TYPE))?;
+    let own = crate::styles::page::scale_of(doc, &page_type);
+    // It gets the sheet of a page that has none of its own.
+    let like = crate::panel::pages_of(doc, enclosure).find(|p| doc.pages().get(p).is_some_and(|x| x.sheet.is_none())).unwrap_or(PageId(0));
+    let area = crate::panel::layout::drawing_area(doc, like);
+    let scales = <Scale as ecad_model::Word>::ALL.iter().copied().skip_while(|s| s.n() < own.n());
+    let scale = scales.into_iter().find(|s| crate::panel::layout::fits_area(doc, area, enc, *s, view)).unwrap_or(own);
+    let shown = doc.project().location_designation(loc).unwrap_or_else(|| code.to_string());
+    let what = (!overview).then(|| Sentence::new(crate::language::VIEWS));
+    Ok(PanelPage::New {
+        ops: Vec::new(),
+        kind: PageKind::PanelLayout { enclosure, scale, view },
+        page_type,
+        title: title_in(doc, &shown, what),
+        scale: ecad_model::Word::word(scale).to_string(),
+    })
+}
+
 /// A detail page is drawn at 1:2 unless its page's scale is changed.
 pub const DETAIL_SCALE: Scale = Scale::S2;
 
@@ -100,24 +136,16 @@ fn plan_detail_page(doc: &Document, loc: ecad_model::LocationId, location: &str,
     let item = doc.panel_items().get(&rail).filter(|it| it.enclosure == enclosure && it.is_rail()).ok_or_else(not_one)?;
     // Its own detail page (a page of several rails that holds it is another view).
     let own = crate::panel::pages_of(doc, enclosure)
-        .find(|p| matches!(doc.pages().get(p).map(|x| x.kind), Some(PageKind::PanelLayout { view, .. }) if view.crop == Crop::Rail(rail)));
+        .find(|p| matches!(doc.pages().get(p).map(|x| x.kind), Some(PageKind::PanelLayout { view, .. }) if view.crop() == Some(Crop::Rail(rail))));
     if let Some(page) = own {
         return Ok(PanelPage::Open(page));
     }
     let page_type = crate::styles::find(doc, &crate::styles::page::CATALOGUE, ty.unwrap_or(PANEL_TYPE))?;
-    let faces = match item.face {
-        Face::Plate => ViewFaces::Plate,
-        Face::Door => ViewFaces::Door,
-    };
     let shown = doc.project().location_designation(loc).unwrap_or_else(|| location.trim().to_string());
     let name = crate::language::rails_shown(doc, enclosure, &[rail]);
     Ok(PanelPage::New {
         ops: Vec::new(),
-        kind: PageKind::PanelLayout {
-            enclosure,
-            scale: DETAIL_SCALE,
-            view: PanelView { faces, crop: Crop::Rail(rail), cable_entry: ecad_model::objects::panel::CableEntry::Hidden, ..Default::default() },
-        },
+        kind: PageKind::PanelLayout { enclosure, scale: DETAIL_SCALE, view: PanelView::part(item.face, Crop::Rail(rail)) },
         page_type,
         title: title_in(doc, &shown, Some(name)),
         scale: ecad_model::Word::word(DETAIL_SCALE).to_string(),
@@ -141,13 +169,9 @@ fn plan_window_page(doc: &Document, loc: ecad_model::LocationId, location: &str,
             }
             (Face::Plate, Crop::Rect { lo: *lo, hi: *hi }, Sentence::new(crate::language::DETAIL))
         }
-        DetailOf::Rail(_) => return Err(CmdError::input("one rail is a rail's detail page")),
+        DetailOf::Rail(_) | DetailOf::Views(_) => return Err(CmdError::input("this page shows a part of a face")),
     };
-    let faces = match face {
-        Face::Plate => ViewFaces::Plate,
-        Face::Door => ViewFaces::Door,
-    };
-    let view = PanelView { faces, crop, cable_entry: ecad_model::objects::panel::CableEntry::Hidden, ..Default::default() };
+    let view = PanelView::part(face, crop);
     if let Some(why) = view.problem() {
         return Err(CmdError::refused(format!("That is not a view a page can show: {why}.")));
     }

@@ -925,6 +925,7 @@ impl App {
         match s {
             ShellRun::Mode(_) | ShellRun::SidePanels | ShellRun::Panel(_) | ShellRun::Properties | ShellRun::Checks | ShellRun::Split => Ok(()),
             ShellRun::PageChecks => need(open && self.panel.active.is_some()),
+            ShellRun::Views => need(open).and_then(|()| self.can_choose_views()),
             ShellRun::StepCheck(_) => need(open).and_then(|()| {
                 if self.panel.checks.can_step() { Ok(()) } else { Err(Greyed::from(tr!("shell.ribbon.no_check_to_go_to").to_string())) }
             }),
@@ -1117,6 +1118,7 @@ impl App {
                     self.apply_toggles(changes);
                 }
                 ShellRun::Properties => self.toggle_inspector(crate::shell::RightTab::Device),
+                ShellRun::Views => self.show_views(),
                 ShellRun::Checks => self.show_checks(),
                 ShellRun::PageChecks => self.show_page_checks(),
                 ShellRun::StepCheck(forward) => self.step_check(forward),
@@ -1309,13 +1311,14 @@ impl App {
     }
 }
 
-/// The groups of the tab shown: a list of wires or cables that a page shows offers Update page.
+/// The groups of the tab shown: a list that a page shows offers Update page.
 fn groups_now(t: &mut App) -> &'static [Group] {
     let (workspace, tab) = (t.shell.state.workspace, t.shell.state.tab());
     let reports = t.dialogs.reports.as_ref();
     match (workspace, tab) {
         (Workspace::Wiring, Tab::Wires) if reports.is_some_and(|r| r.wires.pages.any()) => ribbon::WIRES_ON_PAGE,
         (Workspace::Wiring, Tab::Cables) if reports.is_some_and(|r| r.cables.pages.any()) => ribbon::CABLES_ON_PAGE,
+        (Workspace::Terminals, Tab::Connectors) if reports.is_some_and(|r| r.connectors.pages.any()) => ribbon::CONNECTORS_ON_PAGE,
         _ => ribbon::groups(workspace, tab, t.page_type()),
     }
 }

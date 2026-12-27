@@ -62,7 +62,8 @@ fn free_name(doc: &Document, name: &str) -> Result<ReportName, CmdError> {
 pub enum PlaceParam {
     /// The whole project.
     Project,
-    /// This location and all in it: the wires with both ends in it, the cables with one. A code (`+CP1`) or a location's key.
+    /// This location and all in it: the wires with both ends in it, the cables with one, the connectors with either
+    /// half. A code (`+CP1`) or a location's key.
     Location(String),
     /// The wires that run from one cabinet to another in no cable: a wire list alone.
     BetweenCabinets,
@@ -75,7 +76,8 @@ pub enum PlaceParam {
 #[serde(deny_unknown_fields)]
 pub struct ReportParams {
     /// The report to change, by its id or name (default: a new report). `Parts list`, `Purchase list`, `Wire list`,
-    /// `Wires between cabinets`, `Cable schedule`, `Cable types`, `Wire types` and `Fuses` are there in every project.
+    /// `Wires between cabinets`, `Cable schedule`, `Cable types`, `Connector plan`, `Wire types` and `Fuses` are there in every
+    /// project.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub report: Option<String>,
     /// The page whose report to change, in place of `report`. A page that shows a ready-made report, or one another page shows

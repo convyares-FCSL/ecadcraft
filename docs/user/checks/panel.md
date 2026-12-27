@@ -3,7 +3,7 @@
 What each check on panel layouts means, in the order of the [list](../checks.md#panel-layout). How a layout is drawn is in [Panel
 layout](../panel-layout.md) and [Panel layout in 3D](../panel-3d.md). Every size in the examples is made up.
 
-Rails and trunking runs are named by their number on their enclosure, `Rail 2 on +CP1`: those of the plate before those of the door, then
+Rails and trunking runs are named by their number on their enclosure, `Rail 2 on +CP1`: those of the plate, then the door, then the walls, on each
 from top to bottom, then from left to right.
 
 ## Rail too full
@@ -39,9 +39,9 @@ a datasheet and in 3D. One row for each pair.
 
 **Settings.** None of its own.
 
-## Off the plate or door
+## Off its side
 
-**What it means.** Something reaches past the edge of the mounting plate or of the door, or is on a door the enclosure does not have.
+**What it means.** Something reaches past the edge of the side it is on, the mounting plate, the door or a wall, or is on a door the enclosure does not have.
 
 **The rule.** The edges of each device, rail, trunking run and cut-out are compared with those of its face. More than 0.5 mm past one of
 them is a row, with how far. So is anything left on a door that was taken away.
@@ -54,6 +54,27 @@ them is a row, with how far. So is anything left on a door that was taken away.
 door again.
 
 **Settings.** None of its own.
+
+## Side on no page
+
+**What it means.** Something stands on a side of the enclosure that none of its layout pages shows. Whoever builds the panel from the drawings
+does not see it.
+
+**The rule.** Each side with a device, a rail, a trunking run, a cut-out, a dimension or a busbar on it is looked for on the layout pages of its
+enclosure, whole or in part. One row for each side that is on none, with how many devices and other items stand there.
+
+**Exceptions.** A cut-out is seen from both sides: a side with nothing but cut-outs is fine while its other side is on a page. An
+enclosure with no layout page has no row.
+
+**What it leaves out.** Whether a page of a part of a side shows all that is on it.
+
+**Fine.** 4 connectors on the right side (outside), and the page has that view. **Not fine.** The page shows the plate and the door
+only: `+CP1: 4 devices on the right side (outside) are on no page`.
+
+**To put it right.** **Show it on the layout page** adds the view to the overview, which steps to a smaller scale when it no longer fits. To
+keep the scale, make [a second page](../panel-layout.md#sides) with that side. Or move what is there.
+
+**Settings.** None of its own. A row can be ignored; the row of another side still comes.
 
 ## Footprints overlap
 
