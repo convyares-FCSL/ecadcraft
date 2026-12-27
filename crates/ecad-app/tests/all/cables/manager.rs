@@ -295,8 +295,7 @@ fn mark_spare_keeps_a_typed_cable_and_its_type() {
     let remove_disabled = crate::shell::on_the_demo::ribbon_greyed(&h, "Remove");
     assert!(remove_disabled, "Remove is greyed for a typed cable's core");
     let n = head(&mut h);
-    h.query_all_by_label("Mark spare").find(|n| n.accesskit_node().role() == Role::Button).expect("Mark spare").click();
-    h.run_steps(6);
+    crate::shell::on_the_demo::from_panel(&mut h, "Cable", "Mark spare");
     assert_eq!(head(&mut h), n + 1, "one step");
     assert!(spare(&mut h, "2"), "core 2 is spare");
     assert_eq!(kept(&mut h), before, "the type and the cores stay");
@@ -306,8 +305,7 @@ fn mark_spare_keeps_a_typed_cable_and_its_type() {
     // The earth core is refused, in words.
     core_row(&mut h, "GNYE");
     let n = head(&mut h);
-    h.query_all_by_label("Mark spare").find(|n| n.accesskit_node().role() == Role::Button).expect("Mark spare").click();
-    h.run_steps(6);
+    crate::shell::on_the_demo::from_panel(&mut h, "Cable", "Mark spare");
     assert_eq!(head(&mut h), n, "nothing written");
     let said = h.state().dialogs.reports.as_ref().unwrap().cables.core_refusal.clone().unwrap_or_default();
     assert!(said.contains("earth (PE)"), "{said}");

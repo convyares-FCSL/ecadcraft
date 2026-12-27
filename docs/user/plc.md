@@ -14,7 +14,7 @@ Words used here are in the [glossary](../reference/glossary.md).
    (`-N01S00`). A bus coupler (`plcim`) starts a remote I/O node of its own in the same way. A tag typed while placing
    either names the node. While the project has one CPU, a new coupler
    belongs to it: see [The CPU of a node](#the-cpu-of-a-node). No page is added by itself:
-   while the book has no **PLC nodes** page, the place line says where to add it (**Project ▸ PLC ▸
+   while the book has no **PLC nodes** page, the place line says where to add it (**PLC ▸ PLC ▸
    Add to project**, see [Pages](pages.md#generated-pages)).
    To draw a CPU as your part looks, use **Edit symbol** on the built-in one in the Library, label its connection
    points as the part's terminals are printed (`X1 P1`), and place that symbol: one placement makes the CPU, with those
@@ -215,7 +215,7 @@ them. A relay output is a make contact between its terminal and its common; outp
 it. A cell outside any box (turned 90°, or with the frame hidden) draws its own share. A slot body is one power cell with `L+` and `M`;
 placed at the end of the cells it closes the box.
 
-- **Channel…** (PLC group in the tool strip) places channels as a fence: a line across wires puts the
+- **Channel…** (in the panel under Draw ▸ Schematic ▸ **Place**) places channels as a fence: a line across wires puts the
   slot's next channels on them, those wired like the first of them. A cell with N points takes N consecutive wires crossed, one per point, when
   they are 20 mm apart; otherwise each wire gets a cell of its own, landed on its signal
   point (its first: `C` for IO-Link), or on the point named with `point`. A new slot takes the `signal` its
@@ -339,9 +339,10 @@ panels) and **…** at its right (**Move up**, **Move down**, **Fold**); the arr
   shows the slot.
 
 The ribbon's **PLC** tab has **Add node** and **Addresses** (of the picked node); **Add slot**; **Make its page** and
-**Go to its page** for the picked slot, or for the node when the node was picked last; **Duplicate**, **Delete** and **On
-panel** for the same one; **Make PLC variables**; **Import
-PLC variables** and **Export PLC variables**; **Columns**, **Import I/O list**, **Export** and **Add to project**.
+**Go to its page** for the picked slot, or for the node when the node was picked last, with **Duplicate**, **Delete** and **On
+panel** for the same one in the panel under **Slots**; **Not used** and **Make PLC variables**; **Import
+PLC variables** and **Export PLC variables**; **Columns**, **Import I/O list**, **Export**, **Add to project** and **Labels**. The
+**I/O list** tab has **Import I/O list** too.
 
 **Duplicate** (Ctrl+D) copies the slot to the next free slot of its node, with the next tag and on no page yet. The copy has
 the same PLC type, channels, signals and part; its channels' descriptions, addresses, ranges and PLC variables stay with the
@@ -484,7 +485,7 @@ one row, at one distance from it: see [Wire labels at a PLC slot](wires.md#wire-
 ## Datasheet fields
 
 A CPU or a coupler takes **Supply**, **Backplane capacity** and **Power**; any slot takes **Backplane current drawn**.
-They show in the inspector's Device tab and a BOM rating column; there is no rating line.
+They show in the Device panel and a BOM rating column; there is no rating line.
 
 A node's slots are checked against what it can hold and what its CPU or coupler supplies, wherever the values are typed. A slot numbered
 past the **Slot limit** is `Slot number its node does not have`. What the slots draw is summed under

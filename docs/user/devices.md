@@ -8,8 +8,7 @@ points are in [Wires](wires.md).
 
 ## Place a device
 
-1. Hover **Device** on the tool strip and choose **Symbol**. The picker opens at the top left of
-   the page: **Symbol | Connector**, a search, and the symbols as tiles.
+1. Press **Device** on the ribbon (Draw ▸ Schematic ▸ Place), or **A**. The picker opens at the top left: **Symbol | Connector**, a search, and the symbols as tiles.
 2. Type a few letters (`coil`, `cont`, `fuse`, `protection`) and click a tile, or press Enter for the first one
    shown. With no match, Enter places nothing and the symbol used before leaves the cursor. The picker then
    offers what the symbol can be placed as: **New device (-K02)** first, then the devices that can
@@ -50,7 +49,7 @@ location as they are. Rest the pointer on the row to read which symbol. It is on
 - A device with nothing left to draw has its button greyed, and its tooltip says why: it is fully drawn, its part
   lists no contacts, or every terminal its strip offers is drawn.
 - In **Devices ▸ Devices**, the **To draw** column says the same, and the ribbon's **Place** places the row picked. With a
-  page open beside the table (**Split**), drag the row onto it.
+  page open beside the table (**View ▸ Split**), drag the row onto it.
 
 ### Place a contact from the device's own list
 
@@ -158,7 +157,7 @@ page says otherwise (`=PUMP+CP1-K01`). Settings ▸ Tags and numbering has a cho
 level alone, or none ([How a tag shows it](locations.md#how-a-tag-shows-it)).
 
 **Change a tag** with F2 (the selected device), the device wheel's **Edit tag**, or the Tag field
-in the inspector or in Project ▸ Devices. Every symbol on every page follows; one undo puts it
+in the Device panel or in Devices ▸ Devices. Every symbol on every page follows; one undo puts it
 back.
 
 **A tag another device has** is never a dead end. Under the field ECAD says who holds it and
@@ -202,7 +201,7 @@ a cable-end device. Sensor `-B07`'s connector `X01` prints as `-B07 X01`, its pl
 3 as `-B07 X01.P:3`, on the drawing, in the hover, the BOM, the strip plan and every answer. Two sensors can each
 have an `X01`.
 
-- **Make one**: in the inspector's Identity, type the device it belongs to in **Part of**. It keeps its name
+- **Make one**: in the Device panel's Identity, type the device it belongs to in **Part of**. It keeps its name
   there, or is named by its own tag (`-X03` becomes `X03`); change it in **Name there**. Typed:
   `subpart {"device": "-X03", "of": "-B07", "name": "X01"}`.
 - A sub-part has **no tag of its own**: a tag it had is dropped, its Tag field shows the full name and cannot be
@@ -234,10 +233,10 @@ sub-parts.
 
 ## Properties
 
-The inspector's **Device** tab shows the selected device: **Identity** (tag, description,
+The **Device** panel shows the selected device: **Identity** (tag, description,
 function, location…), **Parts**, **Where it is drawn** (a click goes to that symbol),
 **Connections**, and **Notes and attributes**. The device wheel's **Properties** opens it;
-**Show row** opens its row in Project ▸ Devices. Fields are in [Properties](properties.md);
+**Show row** opens its row in Devices ▸ Devices. Fields are in [Properties](properties.md);
 function and location, and how boxes propose them, are in [Locations](locations.md).
 
 Typed: `setprop {"device":"<id>","key":"description","value":"Main contactor"}`. A new device has no
@@ -325,7 +324,7 @@ gone](checks/devices.md#cable-at-a-network-port-that-is-gone).
 **Add a connection** adds one and **Remove** takes it away. Every field may stay blank. Checks says when an address is
 [given twice on one network](checks/devices.md#network-address-given-twice) or is [one that network does not
 have](checks/devices.md#address-its-network-does-not-have). A copy of a device is on the same networks and has no address there yet.
-The project's connections are listed in [Project ▸ PLC ▸ Network](plc.md#the-plc-workspace).
+The project's connections are listed in [PLC ▸ Network](plc.md#the-plc-workspace).
 
 ```
 networkconnection {"device": "-T01", "network": "profinet", "name": "Line 1", "address": "192.168.0.20", "ports": ["X1 P1"]}
@@ -355,7 +354,7 @@ Only a click opens an address: no command does, so an agent cannot. It can read 
 
 ## Find and list devices
 
-- The **Devices** panel (tool strip): search, grouping by **None**, **Location**, **Function** or
+- The **Devices** panel, left of the page: search, grouping by **None**, **Location**, **Function** or
   **Type**, and **Not on a page yet** first. A click goes to the device's first symbol, or places a device that has none
   ([Place a device from the Devices list](#place-a-device-from-the-devices-list)).
 - **Devices ▸ Devices**: one row per device with Tag, Description, Function, Location, Manufacturer, Manufacturer Part
@@ -363,7 +362,7 @@ Only a click opens an address: no command does, so an agent cannot. It can read 
   when its location has no enclosure), Symbol (those drawn, or the one a device on no page has), On page ("not yet" for a device on no page) and To draw (what **Place** draws next). The chips
   over the table each say how many rows they hold: **All**, **Provisional**, **Not on a page yet**, **No
   part**, **Not in panel**. **Group** in the ribbon groups by the next groupable column in turn. Many
-  devices can be edited at once ([Workspace](workspace.md#the-project-workspace)).
+  devices can be edited at once ([Workspace](workspace.md#the-lists)).
 - **Size W × H × D (mm)** and **Mounting** in that table are what the [panel layout](panel-layout.md#datasheet-values) draws the
   device by, and both are edited in place: a size typed as `45x90x75` (or `45x90`), a mounting picked from its list. They
   are off until you tick them: right-click a column title, or **Columns**. An empty cell clears the value. A part
@@ -377,9 +376,9 @@ Only a click opens an address: no command does, so an agent cannot. It can read 
   motor needs its rated current or [what it is worked out from](#a-motors-figures), and a lamp or coil with only a power needs the voltage of the potential it is
   on. No voltage is assumed. A breaker or a terminal strip draws nothing of its own: a dash with no tooltip.
 - The ribbon's **Add**, **Place**, **Duplicate**, **Delete**, **Its page** and **On panel** act on what is picked
-  ([Workspace](workspace.md#the-project-workspace)). **Duplicate** copies the device's description, parts, ratings,
+  ([Workspace](workspace.md#the-lists)). **Duplicate** copies the device's description, parts, ratings,
   location, function and [sub-parts](#sub-parts), not its symbols, wires or links. A copied terminal strip has the same
-  terminals, all [spare](terminal-strips.md#project--terminals-the-terminal-manager); a copied PLC slot goes in the next
+  terminals, all [spare](terminal-strips.md#terminals--strips); a copied PLC slot goes in the next
   free slot of its node, and a copied node takes its slots with it ([PLC](plc.md)). A busbar, a sub-part and a device with
   no numbered tag are not duplicated.
 - **Devices ▸ Parts list** is the bill of materials as a table (see [Reports](reports.md)).

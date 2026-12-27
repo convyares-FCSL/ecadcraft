@@ -143,7 +143,7 @@ impl ListsView {
     pub fn of(w: Workspace, tab: Tab) -> Option<ListsView> {
         Some(match (w, tab) {
             (Workspace::Devices, Tab::Devices) => ListsView::Devices,
-            (Workspace::Terminals, Tab::Strips | Tab::Bridges) => ListsView::TerminalBlocks,
+            (Workspace::Terminals, Tab::Strips) => ListsView::TerminalBlocks,
             (Workspace::Terminals, Tab::Connectors) => ListsView::Connectors,
             (Workspace::Terminals, Tab::TerminalList) => ListsView::TerminalList,
             (Workspace::Plc, Tab::IoList) => ListsView::IoList,

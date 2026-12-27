@@ -84,6 +84,16 @@ pub(crate) fn from_panel(h: &mut H, group: &'static str, label: &str) {
     h.run_steps(6);
 }
 
+/// Whether `label` is greyed in the panel of the ribbon's group `group`.
+pub(crate) fn greyed_in_panel(h: &mut H, group: &'static str, label: &str) -> bool {
+    h.state_mut().ribbon.open = Some(group);
+    h.run_steps(3);
+    let greyed = ribbon_greyed(h, label);
+    h.state_mut().ribbon.open = None;
+    h.run_steps(3);
+    greyed
+}
+
 pub(crate) fn ribbon_greyed(h: &H, label: &str) -> bool {
     button(h, label).accesskit_node().is_disabled()
 }
@@ -106,7 +116,7 @@ fn the_demo_cable_has_one_cable_type() {
     let shown = h.state().dialogs.reports.as_ref().unwrap().cables.source.type_names.clone();
     assert!(shown.iter().any(|t| t == "H07RN-F 4G1.5"), "the Cable type column shows it: {shown:?}");
     core_row(&mut h, "2");
-    assert!(!ribbon_greyed(&h, "Mark spare") && ribbon_greyed(&h, "Remove"), "a typed cable's core is marked spare");
+    assert!(!greyed_in_panel(&mut h, "Cable", "Mark spare") && ribbon_greyed(&h, "Remove"), "a typed cable's core is marked spare");
     // A name that is no cable type makes one, its cores read from the name, and picks it: one step.
     let n = head(&mut h);
     ok(&mut h, &format!(r#"cableedit {{"cable":"{}","set":{{"cable_type":"YSLY-JZ 7G1.5"}}}}"#, w01.hex()));
@@ -126,7 +136,7 @@ fn a_wired_core_is_refused_naming_its_wire() {
     cables_with(&mut h, "-W01");
     core_row(&mut h, "1");
     let n = head(&mut h);
-    ribbon(&mut h, "Mark spare");
+    from_panel(&mut h, "Cable", "Mark spare");
     assert_eq!(head(&mut h), n, "nothing written");
     let said = refusal(&h);
     assert!(said.starts_with("Core 1 carries wire ") && !said.contains("cores"), "{said}");

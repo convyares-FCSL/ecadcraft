@@ -34,7 +34,7 @@ the device:
 - **Symbols**: every symbol of the device and its place (`2-A-5`); click a row to go there. Under it, the
   contacts it offers and, folded, which texts every symbol shows;
 - the checks about the device, each once, under **Checks on -K01** (or `No checks on -K01`),
-- and a **Row** button that opens the device's row in **Project ▸ Devices**.
+- and a **Row** button that opens the device's row in **Devices ▸ Devices**.
 
 **Symbol** shows this one drawing of it. Its header names the symbol and its points: `coil A1–A2`, `contact 13–14`,
 or for anything else the symbol's name (`Power supply L, N, PE, +, -`):
@@ -88,8 +88,7 @@ symbol. A cable shows the same editor as Wiring ▸ Cables.
 
 ## The project's own values
 
-Project values are not in the panel: they are in **Settings** (project menu, the project name at the
-top left):
+Project values are not in the panel: they are in **Settings** (**File ▸ Settings**, or the gear in the title bar):
 
 - **Project info** (Settings ▸ **Project info**): Name, Project title, Project number, Drawing number, Customer, Site, Company, Status, the
   functions and locations list, the defaults for new pages, and **Other properties** (free name and

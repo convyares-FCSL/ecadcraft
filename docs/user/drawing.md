@@ -1,34 +1,12 @@
 # Drawing
 
-Pick a tool at the left edge, or press its key, and answer the line over the page. Right-click a thing on the page for all that
+Pick a tool on the ribbon, or press its key, and answer the line over the page. Right-click a thing on the page for all that
 can be done with it. What each tool makes is in its own guide ([Devices](devices.md), [Wires](wires.md),
 [Cables](cables.md), [Terminal strips](terminal-strips.md), [Locations](locations.md)).
 
-## The tool strip
+## The ribbon's tools
 
-The strip at the left edge of the **Draw** workspace holds, top to bottom:
-
-- the **Book**, **Devices** and **History** panel buttons (see [Workspace](workspace.md));
-- the tool groups: **Select**, **Draw**, **Text** | **Device**, **Terminal**, **PLC** | **Wire**,
-  **Cable** | **Location**;
-- the **Snap**, **Grid** and **Ortho** toggles.
-
-Hover a group to open its flyout: the group's tools, the last-used one lit. A click on the group
-starts its last-used tool.
-
-| Group | Key | Tools |
-| --- | --- | --- |
-| Select | V | Select |
-| Draw | D | Line, Polyline, Rectangle, Circle, Arc |
-| Text | T | Text, Revision cloud |
-| Device | – | Symbol, Connector |
-| Terminal | – | Terminal, Terminals across wires, Draw a jumper bar, Renumber…; the Terminal manager at the foot (terminal blocks and strips) |
-| PLC | – | PLC nodes and slots, Detail page…, Slot…, Channel… |
-| Wire | W | Wire, Bridge, Add reference |
-| Cable | C | Cable slash |
-| Location | – | Function and location box, Device or PLC outline |
-
-The ribbon's **Page** tab has the same tools, with those that number, change and move what is drawn. Each group has a row
+Draw's first tab is about the page shown: **Schematic**, **Single-line**, **Report** or **Layout**. On a schematic page it has the drawing tools. Each group has a row
 of buttons and, under its name, a panel with the rest of the group: click the name with the small arrow to open it.
 
 | Group | In the row | In its panel |
@@ -42,12 +20,13 @@ of buttons and, under its name, a panel with the rest of the group: click the na
 
 On a window narrower than 1920 the buttons at the right go into their groups' panels first. **Wire** and **Move** always stay.
 
-**PLC slot** starts placing a symbol with the list of symbols on the PLC cards: pick the card, then click on the page.
+**PLC slot** starts placing a symbol with the list of PLC symbols: pick one, then click on the page.
 
-A group key starts the group's last-used tool; pressed again while that tool runs, it steps to
-the group's next tool.
+A button with a key shows it: **A** Device, **N** Terminal, **W** Wire, **B** Bridge, **H** Add reference, **C** Cable,
+**M** Move, **R** Rotate, **T** Text, **L** Location. **V** selects. **D** (the drawing tools), **T** and **C** start the tool of their kind used last;
+pressed again while it runs, they step to the next one.
 
-**Snap, Grid and Ortho.** A click flips the mode. Hover a toggle on the tool strip, or in **View ▸ Display**,
+**Snap, Grid and Ortho.** A click flips the mode. Hover a toggle in **View ▸ Display**
 for its popout: Snap spacing (0.5, 1, 2.5 or 5 mm), Grid shown or hidden with its spacing, **Dots** or **Lines**
 and major lines, Ortho 90° only, 45° steps or free. ECAD's own tools always snap to connection points. The
 bottom bar has the same toggles with **Points**, which shows or hides the green rings on the connection points
@@ -161,7 +140,7 @@ table the list is in brackets.
 
 A hidden tag or number comes back with **View ▸ Show hidden text**, whose texts have **Show** where the others have **Hide**, and
 from the Properties of its device or wire. A page button in the bottom bar or
-a page row in Book opens the page's wheel. See the guide for each.
+a page row in the Browser opens the page's wheel. See the guide for each.
 
 ## Picking and selecting
 
@@ -194,7 +173,7 @@ Keys act on the selection while the pointer is over the page and nothing prompts
 | Key | Does |
 | --- | --- |
 | Del | Delete |
-| R | Rotate 90° |
+| R | Rotate: click the point to turn about, then type the angle (`90`) and Enter, or click it |
 | X | Swap left and right of the selection where it stands, as **Mirror X** in the ribbon's Modify panel does; **Mirror Y** beside it swaps top and bottom. To mirror in a line you give by two points, use **Mirror in a line** there |
 | G | Grab: move the selected symbols and have their wires follow |
 | Ctrl+C, Ctrl+V | Copy, paste |
@@ -210,8 +189,8 @@ A copy can be pasted onto another page of the project: open the page, then Ctrl+
 images all come. A device with no location or function of its own takes that page's, as one placed there does; one that has
 another keeps it, and the command line asks whether to move it.
 
-To move, select the objects and right-click for **Move** (the wheel of several objects), or type
-`move` in the command window and give a base point and a second point. The end of a wire attached to a moved
+To move, select the objects and press **M** or **Move** on the ribbon (or right-click for **Move**, on the wheel of several
+objects), then give a base point and a second point. The end of a wire attached to a moved
 connection point follows it and the rest of the wire stays as drawn, so a wire can end up slanted.
 
 To move symbols with their wires, select them and press **G**, or use **Grab** in the ribbon's Modify panel, then give the same
@@ -285,7 +264,7 @@ paper's. The height of a text and the thickness of a line are always the printed
 | Shift+F | Fit what is selected, as View ▸ Zoom to selection does |
 | ], [ | Fold the panels that stand on the right, or on the left; again: open the ones that were open |
 | Ctrl+=, Ctrl+- | Make the whole interface larger or smaller (Ctrl+0: the system's size); kept for next time |
-| Esc | Close the wheel or a flyout; clear the selection |
+| Esc | Close the wheel or an open list; clear the selection |
 
 Single-letter keys count only while no text field has the keyboard, and, but for F, only while the pointer is over the
 page or the title bar. **Settings ▸ Shortcuts** lists every key, and **Change**, **Add** and **Reset** rebind it: press the new key (Esc cancels); a key another row has is refused and says which. Ctrl+=, Ctrl+- and Esc are fixed. The changes are a program setting for this computer, kept in `keys.json` in the settings folder (`%APPDATA%\ECAD` on Windows), which can be edited by hand: `{"format": "ecad-keys/1", "keys": {"search": ["Ctrl+Space", "F9"]}}` lists only the keys that differ from the default; an empty list unbinds. A project never holds them.
@@ -318,7 +297,7 @@ page or the title bar. **Settings ▸ Shortcuts** lists every key, and **Change*
 
 ## The command window
 
-**Ctrl+/** opens the Text panel over the inspector. Its **Commands** tab holds the command window:
+**Ctrl+/** opens the Text panel over the panels on the right. Its **Commands** tab holds the command window:
 the **ECAD command** field, **Run**, and the reply under it, plus the read-only developer tools.
 
 - Type a command's name alone (`wire`, `addconnectionpoint`) to start its prompts, as its tool

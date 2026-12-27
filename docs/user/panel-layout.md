@@ -22,7 +22,8 @@ The **Panels** workspace's first tab lists every location, in three panels:
 
 **Location** in the ribbon goes to Devices ▸ Structure to type a new location; it is a row here once it is added. The other
 buttons act on the picked row: **Enclosure** gives a location with none an enclosure at the standard's size,
-**Panel page** makes its layout page, **On its page** opens it, **Drawing from 3D** goes to the 3D tab.
+**Panel page** makes its layout page and **On its page** opens it. **Delete enclosure** is in the panel under **Locations**, and
+**Drawing from 3D**, which goes to the 3D tab, in the one under **Pages**.
 **Properties** shows the enclosure: its sizes, its IP rating, its location's description, its [Heat](power.md#heat-of-an-enclosure) and its part. Rails, trunking and devices are drawn on the layout page.
 
 ## What a panel layout page shows
@@ -253,7 +254,7 @@ keeps its rectangle.
   middle of its symbol goes on top, one below at the bottom, and nothing is stored. To have them as they are printed on the
   device, [type them](#terminals-as-printed). A terminal strip's front numbers its positions in strip order
   (1, 2, 3 …) along both edges, however the schematics draw them, while its screws keep apart at the page's scale.
-- **Notes.** A rail, trunking run, cut-out or busbar can have a note (one line, up to 80 characters): **Layout ▸ Annotate ▸ Note**, click the thing and type (**Clear** takes the note away). Every view that shows any of the item prints its note. A cut-out's short note stands by the
+- **Notes.** A rail, trunking run, cut-out or busbar can have a note (one line, up to 80 characters): **Note** in the list under Layout ▸ **Annotate**, click the thing and type (**Clear** takes the note away). Every view that shows any of the item prints its note. A cut-out's short note stands by the
   cut-out where nothing is in its way (`M5` beside its hole). Any other stands beside the view, level with the item where it
   can be and wrapped to fit, with a leader line to the item's nearer end: on a page of one side, in the margin nearer the
   item; on a page of several, beside the item's own view, the plate's at its left where there is room. A leader never crosses
@@ -293,7 +294,7 @@ one…** in a project with none), opens Settings ▸ Project info scrolled to a 
 adds its tag to the list too. It opens the location's panel layout page, making it first when it has none: a
 location with no enclosure gets one of the standard's sizes, and the page is added at its page type's scale
 (`panel`, 1:4), in one transaction (`Added page 301 (Panel layout +CP1, 1:4).`). A second time opens the
-same page and records nothing. The Book's ▾ menu has **Panel layout…** too: it opens
+same page and records nothing. The Browser's **New page ▾** menu has **Panel layout…** too: it opens
 the new page list on Panel layout's locations.
 
 A location with an enclosure is in use: it cannot be removed (`+CP1 has an enclosure. Delete it first …`), and **Remove unused** leaves it. Merged into another location, it
@@ -308,8 +309,8 @@ nothing. A page with drawing on it besides the layout cannot go: the question sa
 
 It is in five places:
 
-- in **Panels ▸ Layout ▸ This panel**, for the page shown;
-- in **Panels ▸ Panels ▸ Locations**, for the location picked in the list;
+- in the panel under **Panels ▸ Layout ▸ This panel**, for the page shown;
+- in the panel under **Panels ▸ Panels ▸ Locations**, for the location picked in the list;
 - at the foot of **Identity** in the right panel;
 - on the wheel, with a right-click on the outline of any side (the Delete key with the outline selected does the same);
 - in the Browser: **Delete** on a panel layout page asks this too. Pages of one enclosure can be ticked together, not with other
@@ -317,9 +318,19 @@ It is in five places:
 
 ## Draw by clicks
 
-On a panel layout page the tool strip has **Select**, **Draw** and **Text**, then **Device** (Place from list,
-Place by tag…), **Rail** (TS35 × 7.5, TS35 × 15, TS15), **Trunking** (Slotted, Closed, Tray), **Cut-out**
-(Rectangle, Round) and **Dimension** (Horizontal, Vertical); each item starts its form with that choice. The
+**Panels ▸ Layout**, which is also Draw's first tab while a panel layout page is shown, has:
+
+| Group | In the row | In its panel |
+| --- | --- | --- |
+| Views | Views | |
+| Mount | Rail, Trunking, Cut-out, Fitted plate | Each kind of them: TS35 × 7.5, TS35 × 15, TS15; Slotted, Closed, Tray; Rectangle, Round |
+| Place | From list, By tag | |
+| Labels | Tag, BOM ref, Auto place | |
+| Annotate | Dimension, Text | Line, Image, Horizontal, Vertical, and the other drawing and text tools |
+| Modify | Move, Copy, Array on panel, Rotate | Mirror X, Mirror Y, Edit, Close up, Mirror in a line, Trim, Extend, Align in a row or a column, Array, Match properties |
+| This panel | Drawing from 3D, Other views | In Panels, Delete enclosure |
+
+A kind picked in a panel starts its form with that choice. The
 wheel has:
 
 | On | Top | Top right | Right | Bottom right | Bottom | Bottom left | Left | Top left |
@@ -402,7 +413,7 @@ door after the door is taken away is listed too (`-S01 is on the door (outside),
 ## Busbars
 
 A [busbar](wires.md#busbars) is the same device in the circuit and on the panel: one tag, one size, one part, one row on the BOM.
-**Layout ▸ Mount ▸ Busbar** lays it across devices on a rail:
+**Busbar**, in the list under Layout ▸ **Mount**, lays it across devices on a rail:
 
 1. Pick the busbar: those of this enclosure not in the panel yet, and those with no location, are offered. **New** makes the next one (`-WB02`); with
    none to offer it starts with that.

@@ -2,7 +2,7 @@
 //! table, leaving the picked row on the terminal that was edited.
 
 use crate::pages::project_panel::{doc, head};
-use crate::shell::on_the_demo::{H, demo, ribbon, ribbon_greyed};
+use crate::shell::on_the_demo::{H, demo, from_panel, greyed_in_panel, ribbon, ribbon_greyed};
 use ecad_app::shell::ListsView;
 use ecad_app::terminal_strips::plan::PlanRow;
 use ecad_electrical::terminal_strips::accessories::Acc;
@@ -129,7 +129,7 @@ fn bars(h: &mut H, c: DeviceId) -> Vec<(u32, String)> {
 #[test]
 fn jumper_bar_joins_the_picked_terminals_and_remove_takes_it_off() {
     let (_tmp, mut h, strip) = on_a_strip("strip-link");
-    assert!(ribbon_greyed(&h, "Jumper bar") && ribbon_greyed(&h, "Remove jumper bar"), "nothing is picked yet");
+    assert!(ribbon_greyed(&h, "Jumper bar") && greyed_in_panel(&mut h, "Connect", "Remove jumper bar"), "nothing is picked yet");
     pick_labels(&mut h, &["1"]);
     assert!(ribbon_greyed(&h, "Jumper bar"), "one terminal joins nothing");
 
@@ -141,7 +141,7 @@ fn jumper_bar_joins_the_picked_terminals_and_remove_takes_it_off() {
     let made: Vec<String> = bars(&mut h, strip).into_iter().filter(|b| !before.contains(b)).map(|b| b.1).collect();
     assert_eq!(made, ["1, 3"], "2 was not picked");
 
-    ribbon(&mut h, "Remove jumper bar");
+    from_panel(&mut h, "Connect", "Remove jumper bar");
     assert_eq!(head(&mut h), at + 2, "one transaction");
     assert_eq!(bars(&mut h, strip), before, "only the jumper bar on the terminals picked goes");
 }

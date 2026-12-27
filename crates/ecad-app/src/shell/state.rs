@@ -152,7 +152,7 @@ impl Workspace {
             Workspace::Draw => &[Tab::Page, Tab::Pages, Tab::Check, Tab::View],
             Workspace::Panels => &[Tab::PanelsManager, Tab::Layout, Tab::ThreeD, Tab::View],
             Workspace::Devices => &[Tab::Devices, Tab::PartsList, Tab::Structure, Tab::View],
-            Workspace::Terminals => &[Tab::Strips, Tab::Bridges, Tab::TerminalList, Tab::Connectors, Tab::View],
+            Workspace::Terminals => &[Tab::Strips, Tab::TerminalList, Tab::Connectors, Tab::View],
             Workspace::Plc => &[Tab::Cards, Tab::IoList, Tab::Network, Tab::View],
             Workspace::Wiring => &[Tab::Wires, Tab::Cables, Tab::Potentials, Tab::View],
             Workspace::Calculations => &[Tab::Power, Tab::Heat, Tab::View],
@@ -193,7 +193,6 @@ pub enum Tab {
     Devices,
     Structure,
     Strips,
-    Bridges,
     /// Terminals ▸ Terminal list: every terminal of every strip, with what lands on its clamps.
     TerminalList,
     /// Terminals ▸ Connectors: every pin, with what lands on its socket and its plug.
@@ -234,7 +233,6 @@ impl Tab {
             Tab::Devices => tr!("devices.panel.devices"),
             Tab::Structure => tr!("shell.workspace.structure"),
             Tab::Strips => tr!("shell.workspace.strips"),
-            Tab::Bridges => tr!("terminal_strips.strips.jumper_bars"),
             Tab::TerminalList => tr!("printed.terminal_list"),
             Tab::Connectors => tr!("library.browser.connectors"),
             Tab::IoList => tr!("generated.io_list"),
@@ -375,12 +373,19 @@ impl Theme {
     }
 }
 
+/// The stored tabs whose names are tabs of the ribbon.
+fn known_tabs<'de, D: serde::Deserializer<'de>>(d: D) -> Result<BTreeMap<Workspace, Tab>, D::Error> {
+    let stored = BTreeMap::<Workspace, serde_json::Value>::deserialize(d)?;
+    Ok(stored.into_iter().filter_map(|(w, t)| Some((w, serde_json::from_value(t).ok()?))).collect())
+}
+
 /// The shell's remembered state.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct ShellState {
     pub workspace: Workspace,
-    /// The tab each workspace last showed.
+    /// The tab each workspace last showed. One the ribbon no longer has is left out, so its workspace opens on its first.
+    #[serde(deserialize_with = "known_tabs")]
     pub tabs: BTreeMap<Workspace, Tab>,
     /// The ribbon in one row at any window height (Preferences ▸ Layout); otherwise one row only
     /// in a window under [`crate::shell::layout::TWO_ROW_MIN_H`] tall.

@@ -6,8 +6,7 @@ reference arrows and references across pages are in [References](references.md).
 
 ## Draw a wire
 
-Press **W** (or **Wire ▸ Wire** on the tool strip). W always starts Wire, whichever tool of the group you
-used last. The tool stays on until Esc.
+Press **W** (or **Wire** on the ribbon). W always starts Wire. The tool stays on until Esc.
 
 1. Move onto a connection point: a ring and the point's name show before you click ("joins A1 of
    -K01" in the intent line). Click.
@@ -440,7 +439,7 @@ labels hidden, a wire type with no label, a wire with no number, a busbar), and 
   of reference arrows when that is electrically sensible, and says why not otherwise.
 - **Renumber wires:** the runs above, or the Renumber dialog with **Wires** for a folder, pages or a potential
   ([Devices](devices.md#numbering-and-renumbering)); fixed numbers stay.
-- **Size** (the cross-section, in mm²) and **Colour** are set per wire in the inspector; empty returns to the potential's
+- **Size** (the cross-section, in mm²) and **Colour** are set per wire in the Device panel; empty returns to the potential's
   default, shown faint. A colour may also be free text.
 - **Length** (the run's, in metres) is typed in the wire's Rating section, and is used for its [volt drop](circuits.md#volt-drop).
 
@@ -468,7 +467,7 @@ colour are off shows no label. The Wires table and the lists show them all the s
 **Wire colours on the page.** A wire with a colour is drawn in it; a two-colour code (`GNYE`,
 `GN/YE`) draws the first colour with dashes of the second. An unknown code draws in ink and adds
 the Checks row **Wire colour of more than two colours**. Prints are black by default, with the colour in the
-label; Print Book can print in colour ([Publish](publish.md)).
+label; Publish can print in colour ([Publish](publish.md)).
 
 ## Busbars
 
@@ -581,7 +580,7 @@ nets**.
   of the book, with the search, sort, group and columns you keep; **Update page** once there is one: see
   [From a list to its page](reports.md#from-a-list-to-its-page)); **Its page** goes to where the picked wire is drawn. **Delete**
   deletes the picked wire when it is drawn as one line between its two points; a line joined to it is left with a free
-  end. **Add**, **Duplicate** and **On panel** are greyed: a wire is drawn on a page. **Renumber**
+  end. **Number wires** numbers the wires that have no number. **Renumber**
   opens the Renumber dialog on the picked rows' wires (Ctrl-click or Shift-click for several), or on every wire with no
   row picked: see [Wire numbers](#wire-numbers). A number fixed by hand is kept, and the preview marks it `F`.
 - **Properties** of the picked wire: Identity, Made as (its wire type gives its colour and size), Rating when

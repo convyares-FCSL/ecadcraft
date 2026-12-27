@@ -14,7 +14,7 @@ file: `The project has no file yet: use Save As first, so the revision is kept w
 then every issued one, newest first (Rev, Date, Description, Drawn, Checked, Approved, State, Released
 to). The pending row's cells are typed in place, one undo step each; issued rows are read. **Properties**
 shows the picked revision: Identity, People, the project's own revision columns, and where it was
-released to. Settings ▸ Project info ▸ **Revisions…** and the Output ribbon's **Revisions** come here.
+released to. Settings ▸ Project info ▸ **Revisions…** comes here.
 
 The ribbon: **Release** (below), **Issue** (it opens the Revisions window, which asks first), **Reopen**
 and **Open folder** for the picked issued revision, **History**, and **Compare** (below).
@@ -31,7 +31,7 @@ buttons say `Fill in Rev and Description first.`
   revision list gains a row.
 - **Release Rev B…** checks, issues and writes the release folder (below).
 - **Reopen** on an issued row opens that revision read-only and shows its pages in Draw: the bottom bar
-  names it, in every workspace, with **Back to current**, and the Book shows its pages as previews.
+  names it, in every workspace, with **Back to current**, and the Browser shows its pages as previews.
 - An issued row's **Folder** cell has **Open** (the folder in the file manager) or **Write…** (write
   its folder again, below).
 
