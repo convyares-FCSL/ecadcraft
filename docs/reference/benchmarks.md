@@ -106,6 +106,31 @@ are given where they differ by more than a tenth. No targets either.
 The slowest save measured, 1,000 changes with a snapshot and the packing of the 2,000 steps up to it, took 138 ms, 79 of them on the window's
 thread (84 before); an ordinary save of 1,000 is 45 to 48. The rest is the writer's thread.
 
+### The compact form
+
+The same project and workstation, in blocks, with the records as JSON and in [the compact form](file-format.md#the-compact-form). The files
+were in memory. One round in turn, at a load of 4 to 8 on 14 cores, so differences under a fifth say nothing. No targets either.
+
+| | JSON | Compact form |
+| --- | ---: | ---: |
+| The file, MB | 33.7 | 16.8 |
+| In it, the history and the snapshots, MB | 15.5 and 7.4 | 6.0 and 2.6 |
+| v2_open, ms | 170 | 183 |
+| v2_crash_open, ms | 294 | 262 |
+| v2_save (one change), ms | 0.7 | 0.5 |
+| One change saved, by `--saves`, ms | 0.5 | 1.0 |
+| 1,000 changes saved, ms | 50 | 35 |
+| 1,000 changes in the recovery journal, ms | 35 | 18 |
+| v2_undo_past_cap, ms | 7.7 | 6.9 |
+| verify_chain, ms | 3,914 to 4,327 | 3,969 to 4,465 |
+| verify, ms | 8,040 to 8,178 | 7,797 to 8,567 |
+| Save As, ms | 729 | 739 |
+| Most memory in Save As, MB | 753 | 649 |
+| Most memory in Verify, MB | 1,216 | 1,180 |
+
+Reading the history is no faster: a step is still read by way of a JSON value, which carries the checks on what a record may hold, and the
+replay takes the rest.
+
 ## Machine: windows-pc
 
 System: windows
