@@ -340,6 +340,7 @@ wheel has:
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | A device | Edit tag (Show tag or Hide tag, Show BOM ref or Hide BOM ref) | Rotate | Go to drawing | Show row | Properties | Remove from panel | Move | Close up |
 | A rail, trunking or busbar | Edit length (not a busbar) | Rotate | – | Show row, in the Parts list | Properties | Delete | Move | Copy (not a busbar) |
+| A fitted plate | Edit size | Rotate | Drilling drawing | Show row, in the Parts list | Properties | Delete | Move | Copy |
 | A cut-out or dimension | Edit size (a cut-out) | Rotate | – | – | Properties | Delete | Move | Copy (a cut-out) |
 
 **Edit length** and **Edit size** ask in a small box, in millimetres. **Close up** slides the devices on that device's rail together
