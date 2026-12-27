@@ -176,7 +176,10 @@ identity, kept when its wire is rewritten (its `WireId` changes), and `NumberBy:
 | **warn level** | `power.warn_level` | The share of capacity above which a source is reported (80 % unless the project says otherwise). |
 | **potential kind** | `PotentialKind` | Whether a potential is a **line** (carries current out: `L1`, `24V`), a **return** (`N`, `0V`) or **earth** (`PE`). A DC line's voltage has its sign, and a return is at 0 V. The kind and the voltage are filled in from the name when a potential is made. Power walks only line potentials and those with no kind. |
 | **fed by** | `PotentialDef::fed_by` | The device typed as feeding a potential, for its nets that reach no source on their own wires. |
-| **power values** | `PowerValues` | The power part of a device's datasheet values: heat loss, current drawn, inrush, boost, derating, a fan's airflow or a heater's power, its diversity group. |
+| **power values** | `PowerValues` | The power part of a device's datasheet values: heat loss, current drawn, inrush, boost, derating, what it is of a cooler or heater with its figures, its diversity group. |
+| **cooling or heating** | `Climate` | What a device does to the air of its enclosure: a fan, a filter fan, a heater, an air conditioner, a heat exchanger or a custom one, with the figures of its datasheet. |
+| **cooling power** (W) | `CoolingPower` | The heat an air conditioner takes out, at the inside and ambient temperatures its datasheet states it at. |
+| **cooling per kelvin** (W/K) | `ClimateFigure::CoolingPerKelvin` | The heat an exchanger takes out for each kelvin the inside is above the ambient. |
 
 | **installation** | `Installation` | How an enclosure stands: on a wall or free-standing, each side free or against a neighbour or wall. Not a device's **mounting**. |
 | **heat transfer** | `HeatTransfer` | What an enclosure loses per kelvin: an entry of the project's heat-transfer table (W/m²K, from the enclosure's manufacturer) times its free surface, or typed for the whole enclosure (W/K). |

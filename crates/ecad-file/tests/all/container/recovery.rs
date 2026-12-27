@@ -806,7 +806,8 @@ fn after_a_failed_save_the_work_can_still_be_saved_as_a_new_file() {
         let (mut proj, _) = Project::create(store, PROJECT, &f.ledger, None, WRITER, 16).unwrap();
         f.ledger.mark_persisted(f.ledger.head()).unwrap();
         let mut ledger = f.ledger;
-        lines(&mut ledger, &mut rng, 25);
+        // Enough that the save outgrows the room the new file has: only then does a failure leave the handle refusing.
+        lines(&mut ledger, &mut rng, 60);
         disk.arm(fail_at);
         if proj.save(&mut ledger).is_ok() {
             continue;

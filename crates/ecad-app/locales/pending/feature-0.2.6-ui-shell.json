@@ -322,10 +322,6 @@
     "power.detail.the_faces_listed_lose_heat": "The faces listed are those that lose heat.",
     "power.detail.transfer_how": "Heat transfer: an entry's name from the project's table, or a value for the whole enclosure such as 11.9 W/K.",
     "power.list.rated": "rated",
-    "power.list.n_fan": {
-      "one": "{n} fan",
-      "other": "{n} fans"
-    },
     "shell.ribbon.no_panel_page": "This enclosure has no panel layout page yet.",
     "shell.ribbon.pick_an_enclosure_first": "Pick an enclosure first.",
     "shell.ribbon.every_page_is_ticked": "Every page is ticked already.",
@@ -697,10 +693,6 @@
     "power.detail.the_faces_listed_lose_heat": "Les faces listées sont celles qui dissipent la chaleur.",
     "power.detail.transfer_how": "Transfert thermique : le nom d'une entrée de la table du projet, ou une valeur pour toute l'enveloppe, par exemple 11.9 W/K.",
     "power.list.rated": "nominal",
-    "power.list.n_fan": {
-      "one": "{n} ventilateur",
-      "other": "{n} ventilateurs"
-    },
     "shell.ribbon.no_panel_page": "Cette enveloppe n'a pas encore de page d'implantation.",
     "shell.ribbon.pick_an_enclosure_first": "Choisissez d'abord une enveloppe.",
     "shell.ribbon.every_page_is_ticked": "Toutes les pages sont déjà cochées.",
@@ -1072,10 +1064,6 @@
     "power.detail.the_faces_listed_lose_heat": "Die aufgeführten Flächen geben Wärme ab.",
     "power.detail.transfer_how": "Wärmeübergang: der Name eines Eintrags aus der Projekttabelle oder ein Wert für das ganze Gehäuse, etwa 11.9 W/K.",
     "power.list.rated": "Nennwert",
-    "power.list.n_fan": {
-      "one": "{n} Lüfter",
-      "other": "{n} Lüfter"
-    },
     "shell.ribbon.no_panel_page": "Dieses Gehäuse hat noch keine Aufbauseite.",
     "shell.ribbon.pick_an_enclosure_first": "Wählen Sie zuerst ein Gehäuse.",
     "shell.ribbon.every_page_is_ticked": "Alle Seiten sind bereits angehakt.",

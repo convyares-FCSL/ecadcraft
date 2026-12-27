@@ -1555,7 +1555,7 @@ fn panel(f: &mut Fixture) -> Vec<Op> {
                 heat_loss: Some(Watts(12.0)),
                 inrush: Some(Amps(1.2)),
                 derating: Some(ecad_model::objects::power::Derating { from: Celsius(40.0), slope: Percent(2.5) }),
-                climate: Some(ecad_model::objects::power::Climate::Fan { airflow: 100.0 }),
+                climate: Some(ecad_model::objects::power::Climate::Fan { airflow: Some(100.0) }),
                 diversity_group: Some("Valves".parse().unwrap()),
                 ..Default::default()
             },
@@ -1573,9 +1573,28 @@ fn panel(f: &mut Fixture) -> Vec<Op> {
     other_after.datasheet.power = ecad_model::objects::power::PowerValues {
         current_drawn: Some(Amps(0.2)),
         boost: Some(Amps(3.0)),
-        climate: Some(ecad_model::objects::power::Climate::Heater { power: Watts(150.0) }),
+        climate: Some(ecad_model::objects::power::Climate::Heater { power: Some(Watts(150.0)) }),
         ..Default::default()
     };
+    // The same device as each other kind of cooler, one after the other, with every figure it has.
+    let coolers = {
+        use ecad_model::objects::power::{Climate, CoolingPower};
+        let cooling = CoolingPower { power: Some(Watts(800.0)), inside: Some(Celsius(35.0)), ambient: Some(Celsius(50.0)) };
+        [
+            Climate::FilterFan { airflow: Some(55.0) },
+            Climate::AirConditioner { cooling },
+            Climate::HeatExchanger { per_kelvin: Some(12.5) },
+            Climate::Custom { name: Some("Water cooler".parse().unwrap()), per_kelvin: Some(4.0), cooling },
+        ]
+    };
+    let mut cooler_ops = Vec::new();
+    let mut last = other_after.clone();
+    for is in coolers {
+        let mut next = last.clone();
+        next.datasheet.power.climate = Some(is);
+        cooler_ops.push(Op::ModifyDevice { id: other, before: last, after: next.clone() });
+        last = next;
+    }
     let mut settings_factor = settings.clone();
     settings_factor.strips.bar_length = Some(8);
     settings_factor.strips.parts.insert(ecad_model::objects::devices::StripPart::Partition, strip_part("TP-1"));
@@ -1639,6 +1658,9 @@ fn panel(f: &mut Fixture) -> Vec<Op> {
         Op::SetProjectSettings { before: settings_before, after: settings.clone() },
         Op::SetProjectSettings { before: settings, after: settings_factor },
         Op::ModifyDevice { id: other, before: other_before, after: other_after },
+    ]);
+    ops.extend(cooler_ops);
+    ops.extend([
         Op::SetStyle {
             layer: ecad_model::objects::styles::StyleLayer::Project,
             catalogue: ecad_model::objects::styles::StyleCatalogue::HeatTransfer,

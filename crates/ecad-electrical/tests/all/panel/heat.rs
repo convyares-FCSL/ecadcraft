@@ -4,10 +4,10 @@
 
 use ecad_electrical::checks::Kind;
 use ecad_electrical::circuits::heat_command::check_word;
-use ecad_electrical::panel::heat::budgets;
+use ecad_electrical::panel::heat::{EnclosureBudget, NotCounted, budgets};
 use ecad_model::geometry::units::{Celsius, Watts};
 use ecad_model::objects::panel::{Datasheet, Size2, Size3};
-use ecad_model::objects::power::{Climate, EnclosureHeat, HeatTransfer, HeaterNeed, PowerValues};
+use ecad_model::objects::power::{Climate, ClimateFigure, ClimateKind, CoolingPower, EnclosureHeat, HeatTransfer, HeaterNeed, PowerValues};
 use ecad_model::objects::styles::{HeatTransferEntry, StyleBody};
 use ecad_model::{
     Device, DeviceId, Document, Enclosure, EnclosureId, ListTag, Location, LocationId, Op, StyleCatalogue, StyleLayer, StyleRecord, StyleRef,
@@ -47,7 +47,7 @@ fn project() -> Document {
         p.enclosures.insert(ENC, e);
     });
     device(&mut doc, DeviceId(1), PowerValues { heat_loss: Some(Watts(20.0)), ..PowerValues::default() });
-    device(&mut doc, DeviceId(2), PowerValues { climate: Some(Climate::Fan { airflow: 100.0 }), ..PowerValues::default() });
+    device(&mut doc, DeviceId(2), PowerValues { climate: Some(Climate::Fan { airflow: Some(100.0) }), ..PowerValues::default() });
     doc
 }
 
@@ -69,8 +69,8 @@ fn an_enclosure_on_a_wall_with_a_fan_can_lose_what_its_surface_and_fan_remove() 
     let [b] = all.as_slice() else { panic!("one enclosure: {}", all.len()) };
     assert!(close(b.area, 2.16), "free surface {}", b.area);
     assert!(close(b.ua.as_ref().unwrap().0, 11.88), "UA {:?}", b.ua);
-    assert_eq!(b.fans.len(), 1);
-    assert!(close(b.fans[0].2, 33.5), "fan {:?}", b.fans);
+    assert_eq!(b.climate.len(), 1);
+    assert!(close(b.climate[0].per_kelvin.unwrap(), 33.5), "fan {:?}", b.climate);
     assert!(close(b.capacity().unwrap(), 226.9), "capacity {:?}", b.capacity());
     assert!(close(b.heat_loss, 20.0), "heat in {}", b.heat_loss);
     assert!(close(b.inside().unwrap(), 35.0 + 20.0 / (11.88 + 33.5)), "inside {:?}", b.inside());
@@ -99,7 +99,7 @@ fn a_heated_enclosure_needs_its_surface_times_the_rise_and_names_a_short_heater(
             h.heater = Some(HeaterNeed { min_ambient: Celsius(-10.0), min_inside: Celsius(5.0) });
         }
     });
-    device(&mut doc, DeviceId(4), PowerValues { climate: Some(Climate::Heater { power: Watts(150.0) }), ..PowerValues::default() });
+    device(&mut doc, DeviceId(4), PowerValues { climate: Some(Climate::Heater { power: Some(Watts(150.0)) }), ..PowerValues::default() });
     let b = &budgets(&doc)[0];
     assert!(close(b.heater_needed().unwrap(), 178.2), "needed {:?}", b.heater_needed());
     assert!(close(b.heating(), 150.0));
@@ -206,4 +206,126 @@ fn an_other_load_counts_whole_and_the_higher_temperature_is_the_one_used() {
     device(&mut doc, DeviceId(3), PowerValues { heat_loss: Some(Watts(11.88)), ..PowerValues::default() });
     let f = facts(&doc);
     assert_eq!((f.inside(), f.rated_at_worked_out()), (Some(41.0), true));
+}
+
+/// The budget of +CAB1 with `heat` W of devices and `coolers` in it in place of the fan; `with` changes its conditions.
+fn cooled(heat: f64, coolers: &[Climate], with: impl Fn(&mut EnclosureHeat)) -> EnclosureBudget {
+    let doc = cooled_doc(heat, coolers, with);
+    budgets(&doc).remove(0)
+}
+
+fn cooled_doc(heat: f64, coolers: &[Climate], with: impl Fn(&mut EnclosureHeat)) -> Document {
+    let mut doc = project();
+    doc.edit_parts(|p| {
+        p.devices.remove(&DeviceId(2));
+        with(p.enclosures.get_mut(&ENC).and_then(|e| e.heat.as_mut()).unwrap());
+    });
+    device(&mut doc, DeviceId(1), PowerValues { heat_loss: Some(Watts(heat)), ..PowerValues::default() });
+    for (k, is) in coolers.iter().enumerate() {
+        device(&mut doc, DeviceId(20 + k as u128), PowerValues { climate: Some(is.clone()), ..PowerValues::default() });
+    }
+    doc
+}
+
+/// An air conditioner of `watts` stated at `inside` and `ambient`.
+fn conditioner(watts: f64, inside: f64, ambient: f64) -> Climate {
+    Climate::AirConditioner { cooling: CoolingPower { power: Some(Watts(watts)), inside: Some(Celsius(inside)), ambient: Some(Celsius(ambient)) } }
+}
+
+#[test]
+fn a_filter_fan_and_a_heat_exchanger_remove_heat_by_the_kelvin() {
+    // 11.88 + 20 = 31.88 W/K: 35 + 100 / 31.88 = 38.14 °C, and 31.88 × 5 = 159.4 W at the limit.
+    let b = cooled(100.0, &[Climate::HeatExchanger { per_kelvin: Some(20.0) }], |_| {});
+    assert!(close(b.inside().unwrap(), 38.14) && close(b.capacity().unwrap(), 159.4), "{b:?}");
+    // The air of a filter fan counts as a fan's: 100 m³/h are 33.5 W/K.
+    let b = cooled(100.0, &[Climate::FilterFan { airflow: Some(100.0) }], |_| {});
+    assert!(close(b.capacity().unwrap(), 226.9), "{b:?}");
+}
+
+#[test]
+fn an_air_conditioner_takes_its_power_out_as_it_runs_all_the_time() {
+    let ac = [conditioner(800.0, 35.0, 35.0)];
+    // 920 W, 800 of them taken out: 35 + 120 / 11.88 = 45.10 °C. At 40 °C it can lose 11.88 × 5 + 800 = 859.4 W.
+    let b = cooled(920.0, &ac, |_| {});
+    assert!(close(b.inside().unwrap(), 45.10) && !b.or_below() && close(b.capacity().unwrap(), 859.4), "{b:?}");
+    assert_eq!(check_word(&b, 0.8), "over");
+    // 500 W: the balance is below the 35 °C its power is stated at, and what it gives there is not known.
+    let b = cooled(500.0, &ac, |_| {});
+    assert_eq!((b.inside(), b.or_below(), check_word(&b, 0.8)), (Some(35.0), true, "ok".to_string()));
+    // Stated at 50 °C inside, it says nothing of the 35 + 20 / 11.88 = 36.68 °C there are without it.
+    let b = cooled(20.0, &[conditioner(800.0, 50.0, 35.0)], |_| {});
+    assert!(close(b.inside().unwrap(), 36.68) && b.or_below(), "{b:?}");
+    // Nor of a limit of 40 °C: without it the capacity is the surface's.
+    assert!(close(b.capacity().unwrap(), 59.4) && b.stated_above_limit().count() == 1, "{b:?}");
+}
+
+#[test]
+fn an_air_conditioner_holds_a_limit_below_the_ambient() {
+    let below = |h: &mut EnclosureHeat| h.inside_limit = Some(Celsius(30.0));
+    // The surface lets 11.88 × 5 = 59.4 W in, which it takes out too: 300 − 59.4 = 240.6 W.
+    let doc = cooled_doc(100.0, &[conditioner(300.0, 30.0, 35.0)], below);
+    let b = budgets(&doc).remove(0);
+    assert!(close(b.capacity().unwrap(), 240.6), "{b:?}");
+    assert_eq!(check_word(&b, 0.8), "ok");
+    assert!(rows(&doc, Kind::HeatLimitBelowAmbient).is_empty());
+    // 50 W do not make up for what comes in.
+    let doc = cooled_doc(100.0, &[conditioner(50.0, 30.0, 35.0)], below);
+    assert_eq!(check_word(&budgets(&doc)[0], 0.8), "limit not above ambient");
+    assert_eq!(rows(&doc, Kind::HeatLimitBelowAmbient).len(), 1);
+}
+
+#[test]
+fn what_is_not_typed_is_not_counted_and_says_so() {
+    use ClimateFigure as F;
+    let plain = cooled(20.0, &[], |_| {});
+    let power = |power, inside, ambient| CoolingPower { power, inside, ambient };
+    let (w, t) = (Some(Watts(800.0)), Some(Celsius(35.0)));
+    let custom = |per_kelvin, cooling| Climate::Custom { name: None, per_kelvin, cooling };
+    let cases = [
+        (Climate::new(ClimateKind::Fan), vec![F::Airflow]),
+        (Climate::new(ClimateKind::FilterFan), vec![F::Airflow]),
+        (Climate::new(ClimateKind::Heater), vec![F::HeaterPower]),
+        (Climate::new(ClimateKind::HeatExchanger), vec![F::CoolingPerKelvin]),
+        (Climate::new(ClimateKind::AirConditioner), vec![F::CoolingPower, F::CoolingInside, F::CoolingAmbient]),
+        (Climate::AirConditioner { cooling: power(None, t, t) }, vec![F::CoolingPower]),
+        (Climate::AirConditioner { cooling: power(w, None, t) }, vec![F::CoolingInside]),
+        (Climate::AirConditioner { cooling: power(w, t, None) }, vec![F::CoolingAmbient]),
+        (Climate::new(ClimateKind::Custom), vec![F::CoolingPerKelvin, F::CoolingPower]),
+        (custom(None, power(w, t, None)), vec![F::CoolingAmbient]),
+    ];
+    for (is, blank) in cases {
+        let b = cooled(20.0, std::slice::from_ref(&is), |_| {});
+        assert_eq!(b.climate[0].not_counted, Some(NotCounted::NotTyped(blank)), "{is:?}");
+        assert_eq!((b.inside(), b.capacity(), b.heating()), (plain.inside(), plain.capacity(), 0.0), "{is:?}");
+    }
+    // Something of one's own needs one of its two figures, and may have both.
+    let b = cooled(20.0, &[custom(Some(20.0), CoolingPower::default())], |_| {});
+    assert!(b.climate[0].not_counted.is_none() && close(b.capacity().unwrap(), 159.4), "{b:?}");
+    let b = cooled(20.0, &[custom(Some(20.0), power(w, t, t))], |_| {});
+    assert!(close(b.capacity().unwrap(), 959.4), "{b:?}");
+}
+
+#[test]
+fn a_cooling_power_stated_for_cooler_surroundings_is_not_counted() {
+    let hot = |h: &mut EnclosureHeat| {
+        h.ambient = Some(Celsius(45.0));
+        h.inside_limit = Some(Celsius(50.0));
+    };
+    let b = cooled(20.0, &[conditioner(800.0, 35.0, 35.0)], hot);
+    assert_eq!(b.climate[0].not_counted, Some(NotCounted::WarmerAmbient(35.0)));
+    assert!(close(b.capacity().unwrap(), 59.4), "{b:?}");
+    // Its power at 50 °C ambient holds for 45 °C.
+    let b = cooled(20.0, &[conditioner(600.0, 35.0, 50.0)], hot);
+    assert!(b.climate[0].not_counted.is_none() && close(b.capacity().unwrap(), 659.4), "{b:?}");
+}
+
+#[test]
+fn a_heater_with_no_power_typed_is_named_where_heating_is_needed() {
+    let heated = |h: &mut EnclosureHeat| h.heater = Some(HeaterNeed { min_ambient: Celsius(-10.0), min_inside: Celsius(5.0) });
+    let doc = cooled_doc(20.0, &[Climate::new(ClimateKind::Heater)], heated);
+    let said = rows(&doc, Kind::HeatHeaterShort);
+    assert!(
+        matches!(said.as_slice(), [r] if r.starts_with("+CAB1 needs 178.2 W of heating; ") && r.ends_with(" has no heater power typed")),
+        "{said:?}"
+    );
 }

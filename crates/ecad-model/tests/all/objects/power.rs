@@ -242,11 +242,11 @@ fn power_values_and_enclosure_heat_have_bounds_on_both_sides() {
         ("derating 90 °C 0 %/K", PowerValues { derating: d(90.0, 0.0), ..PowerValues::default() }, None),
         ("derating 91 °C", PowerValues { derating: d(91.0, 1.0), ..PowerValues::default() }, Some("derating")),
         ("derating 21 %/K", PowerValues { derating: d(40.0, 21.0), ..PowerValues::default() }, Some("derating")),
-        ("fan 0.1", PowerValues { climate: Some(Climate::Fan { airflow: 0.1 }), ..PowerValues::default() }, None),
-        ("fan 0.05", PowerValues { climate: Some(Climate::Fan { airflow: 0.05 }), ..PowerValues::default() }, Some("cooling or heating")),
+        ("fan 0.1", PowerValues { climate: Some(Climate::Fan { airflow: Some(0.1) }), ..PowerValues::default() }, None),
+        ("fan 0.05", PowerValues { climate: Some(Climate::Fan { airflow: Some(0.05) }), ..PowerValues::default() }, Some("cooling or heating")),
         (
             "heater 10 001",
-            PowerValues { climate: Some(Climate::Heater { power: Watts(10_001.0) }), ..PowerValues::default() },
+            PowerValues { climate: Some(Climate::Heater { power: Some(Watts(10_001.0)) }), ..PowerValues::default() },
             Some("cooling or heating"),
         ),
     ];
@@ -298,8 +298,7 @@ fn diversity_groups_have_bounds_and_unique_names() {
 }
 
 #[test]
-fn a_derating_and_a_fan_or_heater_read_as_people_type_them() {
-    use ecad_model::objects::power::Climate;
+fn a_derating_reads_as_people_type_it() {
     for (typed, want) in [
         ("40C 2.5%/K", Some((40.0, 2.5))),
         ("40 °C 2.5 %/K", Some((40.0, 2.5))),
@@ -311,9 +310,31 @@ fn a_derating_and_a_fan_or_heater_read_as_people_type_them() {
     for typed in ["", "40C", "2.5%/K", "forty C 2%/K", "40C x%/K"] {
         assert_eq!(Derating::read(typed), None, "{typed}");
     }
-    assert_eq!(Climate::read("fan 100"), Some(Climate::Fan { airflow: 100.0 }));
-    assert_eq!(Climate::read("Heater 150 W"), Some(Climate::Heater { power: Watts(150.0) }));
-    for typed in ["", "fan", "pump 10", "heater lots"] {
-        assert_eq!(Climate::read(typed), None, "{typed}");
+}
+
+/// Each kind has its own figures, each kept apart, left out of the file while blank, and held to its range; a kind chosen
+/// again keeps those the new one has too.
+#[test]
+fn a_cooler_or_heater_has_the_figures_of_its_kind() {
+    use ecad_model::Word;
+    use ecad_model::objects::power::{Climate, ClimateFigure, ClimateKind};
+    for kind in ClimateKind::ALL.iter().copied() {
+        assert_eq!((ClimateKind::named(kind.word()), ClimateKind::named(&kind.label().to_uppercase())), (Some(kind), Some(kind)));
+        let blank = Climate::new(kind);
+        assert_eq!(serde_json::to_string(&blank).unwrap(), format!("{{\"{}\":{{}}}}", kind.word()), "nothing typed, nothing written");
+        for f in ClimateFigure::ALL.iter().copied() {
+            let typed = blank.clone().with(f, Some(30.0));
+            let has = blank.figures().contains(&f);
+            assert_eq!(typed.figure(f), has.then_some(30.0), "{kind:?} {f:?}");
+            let back: Climate = serde_json::from_str(&serde_json::to_string(&typed).unwrap()).unwrap();
+            assert_eq!(back, typed);
+            let (lo, hi) = f.range();
+            for (v, ok) in [(lo, true), (hi, true), (lo - 1.0, false), (hi + 1.0, false), (f64::NAN, false)] {
+                assert_eq!(blank.clone().with(f, Some(v)).problem().is_none(), ok || !has, "{kind:?} {f:?} {v}");
+            }
+        }
     }
+    let fan = Climate::Fan { airflow: Some(100.0) };
+    assert_eq!(fan.turned_into(ClimateKind::FilterFan), Climate::FilterFan { airflow: Some(100.0) });
+    assert_eq!(fan.turned_into(ClimateKind::Heater), Climate::Heater { power: None }, "an airflow is no power");
 }
