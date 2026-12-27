@@ -589,7 +589,13 @@ pub(crate) fn plan_style(doc: &Document, ids: &mut IdAllocator, cat: &Catalogue,
             copied.push((cores.to_string(), Some(crate::cables::cores::offer_record(&offer))));
         }
         let (copied, copied_row) = potential_ids(doc, cat, copied)?;
-        let rec = styles::with_fields(cat, None, Some(&name), &copied)?;
+        // A saved connector type has no fields of its own to copy: the whole of it is taken.
+        let whole = from
+            .as_ref()
+            .and_then(|from| crate::connectors::saved::get(doc, from))
+            .filter(|_| cat.catalogue == ecad_model::StyleCatalogue::Connector);
+        let whole = whole.map(|c| ecad_model::objects::styles::StyleRecord::new(&name, ecad_model::objects::styles::StyleBody::Connector(c.clone())));
+        let rec = styles::with_fields(cat, whole.as_ref(), Some(&name), &copied)?;
         styles::check_record(doc, cat, &id, layer, &rec)?;
         let op = Op::SetStyle { layer, catalogue: cat.catalogue, id: id.clone(), before: None, after: Some(rec) };
         let ops = row.or(copied_row).into_iter().chain(std::iter::once(op)).collect();

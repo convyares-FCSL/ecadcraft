@@ -178,3 +178,66 @@ fn terminals_sets_the_projects_strip_defaults() {
     assert_eq!(strips(&mut h).bar_length, Some(12));
     assert_eq!(head(&mut h), before + 2);
 }
+
+/// Terminals and connectors: the saved connector types are renamed and deleted there, and the default type is picked from the
+/// list, a name of one's own being typed.
+#[test]
+fn terminals_keeps_the_saved_connector_types_and_picks_the_default_from_the_list() {
+    use ecad_app::settings::connector_types::{DELETE, NEW_NAME, RENAME};
+    use ecad_electrical::connectors::saved;
+    let (_dir, mut h) = demo("connector-types");
+    let save = serde_json::json!({"name": "Level sensor", "family": "m12_a", "pins": 4, "parts": {"plug": ["hood"]}});
+    h.state_mut().cad.run("connectortype", save).unwrap();
+    h.state_mut().open_settings(Section::Terminals);
+    h.run_steps(4);
+    let stored = |h: &mut H| doc(h).display().get("connector.builder.family").cloned();
+    let pick = format!("{}.connector.builder.family", topic::VALUE);
+    let choose = |h: &mut H, words: &str| {
+        h.get_by_id(&pick).scroll_to_me();
+        h.run_steps(3);
+        h.get_by_id(&pick).click();
+        h.run_steps(3);
+        // A long list scrolls.
+        h.get_all_by_label(words).last().unwrap().scroll_to_me();
+        h.run_steps(3);
+        h.get_all_by_label(words).last().unwrap().click();
+        h.run_steps(4);
+    };
+    choose(&mut h, "Level sensor");
+    let own = saved::list(&doc(&mut h))[0].0.clone();
+    assert_eq!(stored(&mut h), Some(own.text()), "stored by its id, so a new name keeps it");
+
+    // Rename, then a refused name: the reason shows and nothing changes.
+    for (name, after) in [("Tank sensor", "Tank sensor"), ("Plain", "Tank sensor")] {
+        h.get_by_id(&format!("{RENAME}.0")).scroll_to_me();
+        h.run_steps(3);
+        h.get_by_id(&format!("{RENAME}.0")).click();
+        h.run_steps(3);
+        h.key_press_modifiers(eframe::egui::Modifiers::COMMAND, Key::A);
+        h.get_by_id(NEW_NAME).type_text(name);
+        h.run_steps(1);
+        h.key_press(Key::Enter);
+        h.run_steps(4);
+        assert_eq!(saved::list(&doc(&mut h))[0].1, after);
+    }
+    assert!(h.query_by_label_contains("is a connector type already").is_some());
+
+    // A listed type, then one of one's own by its name.
+    choose(&mut h, "M12 A-coded");
+    assert_eq!(stored(&mut h).as_deref(), Some("m12a"));
+    choose(&mut h, "Custom\u{2026}");
+    h.get_by_id(&format!("{pick}.name")).type_text("Hopper plug");
+    h.run_steps(1);
+    h.key_press(Key::Enter);
+    h.run_steps(4);
+    assert_eq!(stored(&mut h).as_deref(), Some("custom:Hopper plug"));
+
+    // Deleted while it is the default: the default goes with it.
+    choose(&mut h, "Tank sensor");
+    h.get_by_id(&format!("{DELETE}.0")).scroll_to_me();
+    h.run_steps(3);
+    h.get_by_id(&format!("{DELETE}.0")).click();
+    h.run_steps(4);
+    assert!(saved::list(&doc(&mut h)).is_empty());
+    assert_eq!(stored(&mut h), None);
+}

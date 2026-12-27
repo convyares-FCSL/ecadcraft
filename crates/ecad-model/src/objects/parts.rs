@@ -212,6 +212,12 @@ impl PartLine {
         self.manufacturer.is_some() || self.manufacturer_part_no.is_some() || self.supplier.is_some() || self.supplier_part_no.is_some()
     }
 
+    /// What it is called in a list: its description, its manufacturer and its number, as far as they are given.
+    pub fn named(&self) -> String {
+        let words = [self.description.as_ref().map(|d| d.as_str()), self.manufacturer(), self.manufacturer_part_no()];
+        words.into_iter().flatten().collect::<Vec<_>>().join(" ")
+    }
+
     /// Whether every field is blank.
     pub fn is_blank(&self) -> bool {
         *self == PartLine::default()

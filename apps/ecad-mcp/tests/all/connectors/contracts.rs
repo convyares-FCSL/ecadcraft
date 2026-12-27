@@ -102,5 +102,5 @@ fn the_connector_replies_read_as_their_types() {
 
 #[test]
 fn describe_command_shows_the_connector_commands() {
-    crate::common::assert_described(&["connector", "pinlabel"]);
+    crate::common::assert_described(&["connector", "connectortype", "pinlabel"]);
 }

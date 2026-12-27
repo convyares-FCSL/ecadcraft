@@ -658,6 +658,11 @@ pub struct Select<'a> {
     look: Look,
 }
 
+/// A list of more options than this scrolls, so that it never outgrows the window.
+const LONG_LIST: usize = 16;
+/// The height it scrolls in.
+const LONG_LIST_HEIGHT: f32 = 360.0;
+
 impl<'a> Select<'a> {
     /// A selector over `options`; a `selected` out of range shows the placeholder.
     pub fn new(selected: &'a mut usize, options: &'a [&'a str], name: &'a str) -> Self {
@@ -710,10 +715,27 @@ impl<'a> Select<'a> {
         let selected = &mut *self.selected;
         egui::Popup::menu(&response).show(|ui| {
             ui.set_min_width(size::LABEL_COLUMN * 1.5);
-            for (i, o) in options.iter().enumerate() {
-                if ui.selectable_label(i == *selected, RichText::new(*o).font(fonts::font(ui.ctx(), ui_type::BODY))).clicked() {
-                    *selected = i;
+            let mut list = |ui: &mut Ui, opened: bool| {
+                for (i, o) in options.iter().enumerate() {
+                    let r = ui.selectable_label(i == *selected, RichText::new(*o).font(fonts::font(ui.ctx(), ui_type::BODY)));
+                    if opened && i == *selected {
+                        r.scroll_to_me(Some(egui::Align::Center));
+                    }
+                    if r.clicked() {
+                        *selected = i;
+                    }
                 }
+            };
+            if options.len() <= LONG_LIST {
+                list(ui, false);
+            } else {
+                // Opened at the option chosen; from there it scrolls as the person scrolls it.
+                let seen = ui.id().with("opened");
+                let now = ui.ctx().cumulative_frame_nr();
+                let last = ui.data_mut(|d| d.get_temp::<u64>(seen));
+                ui.data_mut(|d| d.insert_temp(seen, now));
+                let opened = last.is_none_or(|n| n + 1 < now);
+                egui::ScrollArea::vertical().max_height(LONG_LIST_HEIGHT).show(ui, |ui| list(ui, opened));
             }
         });
         if *self.selected != before {

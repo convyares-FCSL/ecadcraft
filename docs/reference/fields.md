@@ -254,6 +254,7 @@ The BOM row's words come from the size or profile unless the part has its own de
 | Family, size, location per half | typed | no |
 | Part per half | typed (as Device, in pieces) | no |
 | Main part, accessories | typed (as Device) | as Device |
+| Saved type: its name | typed; its pins, descriptions, parts and layout are taken from a connector | yes |
 
 ## PLC node, slot and channel
 

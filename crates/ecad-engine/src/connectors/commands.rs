@@ -12,9 +12,10 @@
 //! [`Project::apply_edit`]: crate::project::Project::apply_edit
 
 use ecad_electrical::commands::input::Said;
-use ecad_electrical::defaults::connectors::{BuilderLayout, ConnectorPiece, ConnectorSide};
+use ecad_electrical::defaults::connectors::{ConnectorPiece, ConnectorSide};
 use ecad_model::geometry::units::{Degrees, Radians};
 use ecad_model::objects::parts::Half;
+use ecad_model::objects::styles::ConnectorLayout;
 use std::collections::BTreeSet;
 
 use ecad_canvas::{CommandSpec, Session};
@@ -32,7 +33,7 @@ use ecad_electrical::connectors::{self as cn, Names};
 use ecad_electrical::symbols::Starter;
 
 /// The commands of this module with a typed input.
-pub(crate) const TYPED: &[Typed] = &[Typed::of::<Connector>(), Typed::of::<Pinlabel>()];
+pub(crate) const TYPED: &[Typed] = &[Typed::of::<Connector>(), Typed::of::<Connectortype>(), Typed::of::<Pinlabel>()];
 
 /// The commands this module adds (registered in [`crate::commands::specs`]).
 pub(crate) fn specs() -> Vec<CommandSpec> {
@@ -40,6 +41,7 @@ pub(crate) fn specs() -> Vec<CommandSpec> {
         CommandSpec::new(Connector::ID, "Connector", crate::commands::input::typed::<Connector>)
             .interactive(crate::connectors::interact::connector)
             .noundo(),
+        CommandSpec::new(Connectortype::ID, "Save Connector Type", crate::commands::input::typed::<Connectortype>).noundo(),
         CommandSpec::new(Pinlabel::ID, "Rename Pin", crate::commands::input::typed::<Pinlabel>).noundo(),
     ]
 }
@@ -54,6 +56,15 @@ pub enum NamesParam {
     List(Vec<String>),
     /// `usual`, `numbers`, `letters`, or the names as text (`L,N,PE`).
     Word(String),
+}
+
+impl NamesParam {
+    fn input(self) -> NamesInput {
+        match self {
+            NamesParam::List(v) => NamesInput::List(v),
+            NamesParam::Word(w) => NamesInput::Word(w),
+        }
+    }
 }
 
 /// The pieces to buy with each half of a connector.
@@ -97,7 +108,8 @@ pub struct ConnectorParams {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub halves: Option<Said<ConnectorSide>>,
     /// The connector type: a listed one by its word or name (`plain`, `m8`, `m12a`, `m23`, `heavy_duty`, `terminal_plug`, `iec_60309`,
-    /// `dsub`, `rj45`; a word that is not listed is refused with the whole list), or `custom:` and a name of your own.
+    /// `dsub`, `rj45`; a word that is not listed is refused with the whole list), `custom:` and a name of your own, or a type saved in the project by its name
+    /// (`connectortype`): the connector takes a copy of its pins, descriptions, parts and layout, and what you give here wins.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub family: Option<String>,
     /// The pin count, 1 to 64.
@@ -106,16 +118,19 @@ pub struct ConnectorParams {
     /// usual (the type's own names, else numbers), numbers, letters, or the pin names ["L", "N", "PE"].
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub names: Option<NamesParam>,
-    /// What the pins carry, by pin name: {"3": "CAN H"}.
-    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
-    pub descriptions: std::collections::BTreeMap<String, String>,
+    /// What the pins carry, by pin name: {"3": "CAN H"}. Absent: what a saved type says.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub descriptions: Option<std::collections::BTreeMap<String, String>>,
     /// The pieces to buy with each half, added as lines under its Parts to give a part number:
     /// {"socket": ["hood", "crimp_contacts"], "plug": ["housing", "coding_pin", "dust_cap"]}.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub parts: Option<PiecesParam>,
+    /// With a saved type: its pieces to leave out, by their number from 1.
+    #[serde(default, skip_serializing_if = "std::collections::BTreeSet::is_empty")]
+    pub leave_out: BTreeSet<usize>,
     /// Row (whole halves) or pins (one pin on each wire).
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub layout: Option<BuilderLayout>,
+    pub layout: Option<ConnectorLayout>,
     /// Where a row (or a bulkhead) goes.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub at: Option<Point>,
@@ -163,19 +178,16 @@ impl Command for Connector {
                 return Err(CmdError::input(ecad_electrical::commands::input::OUT_OF_RANGE));
             }
         }
-        let names = params.names.map(|n| match n {
-            NamesParam::List(v) => NamesInput::List(v),
-            NamesParam::Word(w) => NamesInput::Word(w),
-        });
         let input = ConnectorInput {
             page: params.page,
             device: params.device,
             halves: params.halves.map(|h| h.0),
             family: params.family,
             pins: params.pins,
-            names,
-            descriptions: params.descriptions.into_iter().collect(),
+            names: params.names.map(NamesParam::input),
+            descriptions: params.descriptions.map(|d| d.into_iter().collect()),
             parts: params.parts.map(PiecesParam::list).unwrap_or_default(),
+            leave_out: params.leave_out,
             layout: params.layout,
             at,
             line,
@@ -197,6 +209,96 @@ impl Command for Connector {
             Ok(ConnectorReply::of(doc, &done.made, &message))
         })?;
         s.echo(r.message.clone());
+        Ok(r)
+    }
+}
+
+// ---------------------------------------------------------------- connectortype
+
+/// Saves a connector as a type under a name, to pick again: a connector that is drawn (`device`), with the parts it is bought as,
+/// or what `family`, `pins`, `names`, `descriptions`, `parts`, `leave_out` and `layout` say, each as `connector` takes it. A type is a
+/// pattern: `connector {"family": "<name>"}` takes a copy, and saving it again changes no connector already drawn. `setstyle`
+/// renames one and `deletestyle` deletes it (catalogue `connector`).
+#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, Default, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct ConnectortypeParams {
+    /// Its name: 1 to 64 characters, not a listed type's.
+    pub name: String,
+    /// Put it in the place of the saved type of that name (else a name in use is refused).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub replace: bool,
+    /// The connector to save, by its id or tag; give nothing else of it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub device: Option<String>,
+    /// The connector type: a listed one, `custom:` and a name of your own, or a saved one to start from.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub family: Option<String>,
+    /// The pin count, 1 to 64.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pins: Option<u64>,
+    /// usual, numbers, letters, or the pin names ["L", "N", "PE"].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub names: Option<NamesParam>,
+    /// What the pins carry, by pin name: {"3": "CAN H"}.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub descriptions: Option<std::collections::BTreeMap<String, String>>,
+    /// The pieces to buy with each half: {"socket": ["hood"], "plug": ["dust_cap"]}.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub parts: Option<PiecesParam>,
+    /// The pieces of the saved type it starts from to leave out, by their number from 1.
+    #[serde(default, skip_serializing_if = "std::collections::BTreeSet::is_empty")]
+    pub leave_out: BTreeSet<usize>,
+    /// Row (whole halves) or pins (one pin on each wire).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub layout: Option<ConnectorLayout>,
+}
+
+/// `connectortype`'s answer.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct ConnectortypeReply {
+    /// Whether anything changed.
+    pub changed: bool,
+    /// The type's id, which `connector`, `setstyle` and `deletestyle` take as well as its name.
+    pub id: String,
+    pub name: String,
+}
+impl ecad_electrical::commands::request::Reply for ConnectortypeReply {}
+
+/// `connectortype`.
+pub enum Connectortype {}
+impl Request for Connectortype {
+    const ID: &'static str = "connectortype";
+    type Params = ConnectortypeParams;
+    type Reply = ConnectortypeReply;
+}
+
+impl Command for Connectortype {
+    fn run(params: ConnectortypeParams, s: &mut Session) -> Result<ConnectortypeReply, CmdError> {
+        let built = ConnectortypeParams { name: String::new(), replace: false, device: None, ..params.clone() };
+        if params.device.is_some() && built != ConnectortypeParams::default() {
+            return Err(CmdError::input("Give `device`, or what the type is built from, not both."));
+        }
+        let build = ConnectorInput {
+            family: params.family,
+            pins: params.pins,
+            names: params.names.map(NamesParam::input),
+            descriptions: params.descriptions.map(|d| d.into_iter().collect()),
+            parts: params.parts.map(PiecesParam::list).unwrap_or_default(),
+            leave_out: params.leave_out,
+            layout: params.layout,
+            ..ConnectorInput::default()
+        };
+        let input = rules::TypeInput { name: params.name, replace: params.replace, device: params.device, build };
+        let name = input.name.trim().to_string();
+        let r = in_project(s, |p, pg, _| {
+            let saved = rules::plan_connectortype(p.ledger.document(), &mut p.ids, &input)?;
+            let changed = !saved.ops.is_empty();
+            if changed {
+                p.apply_edit(pg, Connectortype::ID, &saved.label, saved.ops)?;
+            }
+            Ok(ConnectortypeReply { changed, id: saved.id.text(), name })
+        })?;
+        s.echo(format!("Saved connector type {}.", r.name));
         Ok(r)
     }
 }

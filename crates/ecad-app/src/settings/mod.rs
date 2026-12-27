@@ -18,6 +18,7 @@
 
 pub mod agent;
 pub mod checks;
+pub mod connector_types;
 pub mod custom_type;
 pub mod designations;
 pub(crate) mod developer;
@@ -302,6 +303,8 @@ pub struct Settings {
     pub unfolded: Option<Group>,
     /// The topic pages' Defaults rows being typed.
     pub topic: topic::TopicView,
+    /// The saved connector types' card, under Terminals and connectors.
+    pub connector_types: connector_types::TypesView,
     /// Terminals and connectors' strip defaults being typed.
     pub strip_defaults: strip_defaults::StripDefaultsView,
     /// The diversity groups being typed.

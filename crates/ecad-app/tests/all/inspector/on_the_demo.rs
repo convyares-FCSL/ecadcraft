@@ -170,3 +170,79 @@ fn the_device_panel_keeps_its_fields_in_place_whatever_its_checks() {
     assert_eq!(without, with, "the field does not move with the checks");
     assert!(h.query_by_id("ecad.inspector.checks.symbol").is_some(), "-K09's symbol checks, in the Checks card");
 }
+
+/// A connector's pins in Properties: what each carries is typed beside its name, the hover over the pin says it, and Save as type
+/// keeps the connector as a type.
+#[test]
+fn a_connectors_pin_descriptions_are_typed_and_hovered_and_it_is_saved_as_a_type() {
+    let (_tmp, mut h, _) = demo("pins");
+    h.state_mut().hover.delay = 0.0;
+    h.state_mut().cad.run("zoom", json!({"mode": "window", "p1": [60, 30], "p2": [160, 100]})).unwrap();
+    h.run_steps(3);
+    let made =
+        h.state_mut().cad.run("connector", json!({"halves": "socket", "family": "m12_a", "pins": 4, "layout": "row", "at": [100, 60]})).unwrap();
+    h.run_steps(3);
+    let device = ecad_model::DeviceId::parse(made["device"].as_str().unwrap()).unwrap();
+    let d = doc(&mut h);
+    let page = d.page_order()[0];
+    let reps: Vec<_> = d.representations_of(ecad_model::Subject::Device(device)).map(|(id, _)| id).collect();
+    h.set_size(egui::vec2(1920.0, 1400.0));
+    h.state_mut().goto_symbols(&reps[..1]).unwrap();
+    h.state_mut().open_inspector(ecad_app::shell::RightTab::Device);
+    h.run_steps(5);
+    crate::inspector::tabs::only(&mut h, ecad_app::shell::cards::Card::Device);
+    let row = "ecad.props.connector.pin.4.description";
+    if h.query_by_id(row).is_none() {
+        let notes = ecad_app::inspector::section_name("notes");
+        h.get_by_id(&notes).scroll_to_me();
+        h.run_steps(5);
+        h.get_by_id(&notes).click();
+        h.run_steps(5);
+    }
+    h.get_by_id(row).scroll_to_me();
+    h.run_steps(5);
+    h.get_by_id(row).focus();
+    h.run_steps(1);
+    h.get_by_id(row).type_text("Level signal");
+    h.run_steps(1);
+    h.key_press(egui::Key::Tab);
+    h.run_steps(4);
+    let said = |d: &ecad_model::Document| ecad_electrical::connectors::connector_of(d, device).unwrap().pin_description("4").map(str::to_string);
+    assert_eq!(said(&doc(&mut h)).as_deref(), Some("Level signal"));
+    assert_eq!(h.get_by_id(row).accesskit_node().value().unwrap_or_default(), "Level signal", "the row shows it");
+
+    // Its hover, at the pin itself.
+    let at = |h: &crate::shell::on_the_demo::H, pin: &str| {
+        let of = ecad_model::connectivity::derive::connection_point_positions(&d, page);
+        let (_, _, p) = of
+            .into_iter()
+            .find(|(t, ..)| {
+                let point = &d.connection_points()[t];
+                point.device() == Some(device) && point.label.as_ref().is_some_and(|l| l.to_string() == pin)
+            })
+            .unwrap();
+        screen(h, p.x, p.y)
+    };
+    for (pin, line) in [("4", Some("Description: Level signal")), ("1", None)] {
+        let p = at(&h, pin);
+        h.event(Event::PointerMoved(p));
+        h.run_steps(4);
+        let lines: Vec<String> = h.state().hover_lines().into_iter().flatten().map(|l| l.text.clone()).collect();
+        assert!(lines.first().is_some_and(|l| l.starts_with("Connection point")), "{pin}: {lines:?}");
+        assert_eq!(lines.iter().find(|l| l.starts_with("Description")).map(String::as_str), line, "{pin}: {lines:?}");
+    }
+
+    h.get_by_id("ecad.props.connector.save_as_type").scroll_to_me();
+    h.run_steps(5);
+    h.get_by_id("ecad.props.connector.save_as_type").click();
+    h.run_steps(3);
+    h.get_by_id("ecad.props.connector.type_name").type_text("Level sensor");
+    h.run_steps(3);
+    h.get_by_id("ecad.props.connector.save_type").click();
+    h.run_steps(4);
+    let d = doc(&mut h);
+    let saved = ecad_electrical::connectors::saved::list(&d);
+    assert_eq!(saved.iter().map(|(_, name)| name.as_str()).collect::<Vec<_>>(), ["Level sensor"]);
+    let t = ecad_electrical::connectors::saved::get(&d, &saved[0].0).unwrap();
+    assert_eq!((t.pins().len(), t.connector.pin_description("4")), (4, Some("Level signal")));
+}

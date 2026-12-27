@@ -400,6 +400,7 @@ const PAGES_AND_STYLES: &[(&str, Params)] = &[
         c.exec("locationbox", json!({"function": "=F3", "corners": [[50, 85], [80, 115]]}));
         json!({"answer": "move"})
     }),
+    ("connectortype", |_, _| json!({"name": "Level sensor", "family": "m12_a", "pins": 4, "descriptions": {"4": "Level signal"}})),
     ("deletefolder", |_, f| json!({"folder": f.folder})),
     ("deletestyle", |c, _| json!({"catalogue": "text", "id": own_text_style(c), "replace_with": "tag"})),
     ("designationadd", |_, _| json!({"aspect": "location", "tag": "+CP2", "description": "Field"})),

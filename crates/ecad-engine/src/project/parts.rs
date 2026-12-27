@@ -168,6 +168,38 @@ pub struct ConnectorChoice {
     pub descriptions: std::collections::BTreeMap<String, String>,
     /// The pieces to buy with each half.
     pub parts: std::collections::BTreeSet<(ecad_model::objects::parts::Half, ecad_electrical::defaults::connectors::ConnectorPiece)>,
+    /// The saved type it starts from.
+    pub from: Option<SavedType>,
+    /// That type's pieces not wanted, by their number from 1.
+    pub leave_out: BTreeSet<usize>,
+    /// The name to save it under as a type, and whether it takes the place of the one of that name: what the form's
+    /// [`SAVE_TYPE`] asks for.
+    pub save: Option<(String, bool)>,
+}
+
+/// The answer that saves the connector being built as a type ([`ConnectorChoice::save`]) and leaves the form where it is. It is
+/// the builder's, not one of the words the prompt offers: a running form commits its own edits, and nothing beside it may.
+pub const SAVE_TYPE: &str = "SaveType";
+
+/// The saved connector type a connector is built from, as the builder shows it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SavedType {
+    pub id: ecad_model::StyleRef,
+    pub name: String,
+    pub pins: Vec<String>,
+    /// The pieces it brings, in order.
+    pub pieces: Vec<SavedPiece>,
+}
+
+/// One piece a saved connector type brings.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SavedPiece {
+    /// The half it is for; none: the connector as a whole.
+    pub half: Option<ecad_model::objects::parts::Half>,
+    /// Its description, manufacturer and number.
+    pub name: String,
+    /// The piece the builder ticks that it is, if it is one.
+    pub piece: Option<ecad_electrical::defaults::connectors::ConnectorPiece>,
 }
 
 /// What this session's prompts offer as their defaults, per project (a window and an agent
