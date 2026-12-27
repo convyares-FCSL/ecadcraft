@@ -67,7 +67,8 @@ pub enum KeycapSize {
 }
 
 impl KeycapSize {
-    fn height(self) -> f32 {
+    /// The cap's height.
+    pub fn height(self) -> f32 {
         match self {
             KeycapSize::Regular => small_height(),
             KeycapSize::Mini => MINI_KEYCAP,
@@ -84,6 +85,14 @@ impl KeycapSize {
     fn pad(self) -> f32 {
         match self {
             KeycapSize::Regular => space::S,
+            KeycapSize::Mini => space::XXS,
+        }
+    }
+
+    /// The room between two caps of a chord.
+    fn gap(self) -> f32 {
+        match self {
+            KeycapSize::Regular => space::XS,
             KeycapSize::Mini => space::XXS,
         }
     }
@@ -106,7 +115,7 @@ fn keycap_parts(keys: &str) -> Vec<&str> {
 pub fn keycap_width(ui: &Ui, keys: &str, size: KeycapSize) -> f32 {
     let h = size.height();
     let widths: Vec<f32> = keycap_parts(keys).iter().map(|k| (galley(ui, k, size.style()).size().x + 2.0 * size.pad()).max(h)).collect();
-    widths.iter().sum::<f32>() + space::XXS * (widths.len().saturating_sub(1)) as f32
+    widths.iter().sum::<f32>() + size.gap() * (widths.len().saturating_sub(1)) as f32
 }
 
 /// Paint `keys`' caps from `at` (their top left); returns their rect. For a cap drawn on another
@@ -122,11 +131,14 @@ pub fn paint_keycap(ui: &Ui, at: egui::Pos2, keys: &str, size: KeycapSize) -> Re
         let cap = Rect::from_min_size(egui::pos2(x, at.y), vec2(w, h));
         // Outlined on the window's ground, the letter quiet: a hint beside the label, not a control.
         p.rect(cap, corner(radius::KEYCAP), color(s.bg), Stroke::new(line::HAIRLINE_PX, color(s.line_strong)), StrokeKind::Inside);
-        // Centred on the letter's ink, not its line box (which holds room for descenders).
-        p.galley(cap.center() - g.mesh_bounds.center().to_vec2(), g, color(s.text_3));
-        x += w + space::XXS;
+        // Centred on the ink, not the line box (which holds room for descenders). A word stands by its capitals, so
+        // "Space" with its p is on one line with "Ctrl".
+        let ink = g.mesh_bounds.center();
+        let middle = if k.chars().nth(1).is_some() { galley(ui, "H", size.style()).mesh_bounds.center().y } else { ink.y };
+        p.galley(cap.center() - vec2(ink.x, middle), g, color(s.text_3));
+        x += w + size.gap();
     }
-    Rect::from_min_max(at, egui::pos2(x - space::XXS, at.y + h))
+    Rect::from_min_max(at, egui::pos2(x - size.gap(), at.y + h))
 }
 
 /// What a chip reports.

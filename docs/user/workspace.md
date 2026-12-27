@@ -17,6 +17,9 @@ From the left:
   close the Agent panel ([Agent access](agent-access.md)). Then the light and dark switch, **Settings**, and **?**,
   whose menu has **Help (F1)** (the guides), **Keyboard shortcuts** (Settings ▸ Shortcuts), **What's new** and
   **About ECAD** (both on Home), **Report a problem…** ([Quick start](quick-start.md#reporting-a-problem)) and the build (`v0.2.7 · build 1a2b3c4d5`).
+- On Windows the top bar is the window's own title bar: minimize, maximize and close are at its right end, dragging its free part moves the
+  window, and a double click there maximizes or restores it. The window is resized from any side or corner. On other systems the desktop
+  draws its own title bar over it, where it has one.
 
 ## The workspaces
 

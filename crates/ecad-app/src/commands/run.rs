@@ -461,6 +461,9 @@ impl App {
             A::GotoCheck(check) => {
                 let _ = self.goto_check(&check);
             }
+            A::OpenCheck(check) => {
+                let _ = self.open_check(&check);
+            }
             A::RenumberPage(page) => {
                 if self.show_page(page).is_ok() {
                     self.panel.tab = crate::pages::project_panel::Tab::Pages;
@@ -1056,6 +1059,19 @@ impl App {
             let _ = st.set_view(ecad_canvas::View { center: ecad_canvas::geom::Vec2::new(at.x, at.y), height });
         }
         self.cad.session.set_selection(handles);
+        Ok(())
+    }
+
+    /// [`App::goto_check`] for who asks to be taken there: where no page is shown (the Checks screen, Release), the workspace
+    /// changes to Draw, or to Panels for a panel's page.
+    ///
+    /// # Errors
+    /// As [`App::goto_check`]; the workspace then stays.
+    pub fn open_check(&mut self, check: &ecad_electrical::checks::Check) -> Result<(), AppError> {
+        self.goto_check(check)?;
+        if self.shell.page_rect.is_none() {
+            self.set_workspace(crate::shell::Workspace::Draw);
+        }
         Ok(())
     }
 

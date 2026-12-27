@@ -35,8 +35,6 @@ const SHADOW_ROOM: f32 = 24.0;
 /// The tools row's height in two rows and in one.
 const TOOLS_H: f32 = 56.0;
 const TOOLS_ONE_ROW_H: f32 = 32.0;
-/// The key cap at a button's icon.
-const CAP_H: f32 = 13.0;
 /// The search field's width and its key cap's.
 const SEARCH_W: f32 = 300.0;
 /// The switcher's width and a row's height.
@@ -338,8 +336,7 @@ pub(crate) fn search(t: &mut App, ui: &mut egui::Ui, row: Rect, left: f32) {
     if w < SEARCH_W / 2.0 {
         return;
     }
-    let field =
-        Rect::from_min_size(pos2(row.right() - space::S - w, row.center().y - size::CONTROL_SMALL / 2.0 + space::XXS), vec2(w, size::CONTROL_SMALL));
+    let field = Rect::from_min_size(pos2(row.right() - space::S - w, row.center().y - size::CONTROL_SMALL / 2.0), vec2(w, size::CONTROL_SMALL));
     let was = t.search.query.clone();
     let mut escaped = false;
     crate::shell::in_rect(ui, field, "ecad.ribbon.search", |ui| {
@@ -364,9 +361,9 @@ pub(crate) fn search(t: &mut App, ui: &mut egui::Ui, row: Rect, left: f32) {
 /// A key cap whose right edge (`right` true) or left edge is at `at`, centred on `at.y`.
 fn keycap(ui: &egui::Ui, at: egui::Pos2, text: &str, right: bool) -> Rect {
     use ecad_widgets::prim::KeycapSize;
-    let w = ecad_widgets::prim::keycap_width(ui, text, KeycapSize::Mini);
+    let w = ecad_widgets::prim::keycap_width(ui, text, KeycapSize::Regular);
     let x = if right { at.x - w } else { at.x };
-    ecad_widgets::prim::paint_keycap(ui, pos2(x, at.y - CAP_H / 2.0), text, KeycapSize::Mini)
+    ecad_widgets::prim::paint_keycap(ui, pos2(x, at.y - KeycapSize::Regular.height() / 2.0), text, KeycapSize::Regular)
 }
 
 /// A button's widget, with its translated label.
