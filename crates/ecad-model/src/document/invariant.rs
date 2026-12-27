@@ -149,7 +149,11 @@ impl Touched {
                 self.pages.insert(*id);
                 self.underlay_refs = true;
                 self.image_refs = true;
-                if [before, after].into_iter().flatten().any(|p| p.kind.enclosure().is_some() || !p.panel_labels.is_default()) {
+                if [before, after]
+                    .into_iter()
+                    .flatten()
+                    .any(|p| p.kind.enclosure().is_some() || !p.panel_labels.is_default() || !p.panel_looks.is_empty())
+                {
                     self.panel = true;
                 }
             }
@@ -370,9 +374,12 @@ impl Document {
                 if !p.panel_labels.is_default() {
                     return bad(format!("page {id} has panel labels and is not a panel layout page"));
                 }
+                if !p.panel_looks.is_empty() {
+                    return bad(format!("page {id} has looks of panel items and is not a panel layout page"));
+                }
                 continue;
             };
-            if let Some(why) = p.panel_labels.problem() {
+            if let Some(why) = p.panel_labels.problem().or_else(|| crate::objects::panel_looks::problem(&p.panel_looks)) {
                 return bad(format!("panel layout page {id}: {why}"));
             }
             if !self.enclosures.contains_key(&e) {
