@@ -816,11 +816,9 @@ mod tests {
     fn an_edit_neither_builds_nor_frees_a_model() {
         let (tx, freed) = channel();
         let mut kept = Whole::default();
-        let mut built = 0;
         for edit in 1..=3 {
-            built += 1;
-            kept.read(|| Model(built, tx.clone()));
-            kept.read(|| unreachable!("it is up to date"));
+            kept.read(|| Model(edit, tx.clone()));
+            assert_eq!(kept.read(|| Model(0, tx.clone())).0, edit, "it is up to date, so none is built");
             kept.stale();
             // Another edit with nothing read between.
             kept.stale();
