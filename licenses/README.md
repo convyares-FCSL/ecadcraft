@@ -13,6 +13,7 @@ and not the full list of what we use: that is [`ATTRIBUTION.md`](../ATTRIBUTION.
 - `cadcraft/`: the licence of CADCraft, which ECADCraft began on and whose code the drawing canvas still holds in part.
 - `egui-fonts/`: the licences of Hack and Ubuntu Light, two fonts that the interface library builds into the programs.
 - `jpeg-encoder-0.7.1/`: the licences of the library that writes JPEG pictures, one of them from the Independent JPEG Group.
+- `option-ext-0.2.0/`: the Mozilla Public License 2.0 of a small helper of the library that finds the user's folders.
 
 ## What it may depend on
 

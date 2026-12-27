@@ -27,3 +27,4 @@
 - After a crash ECAD says only how many of your last changes were put back, in a message that goes by itself. A project that another window has open says so in the same way.
 - After **New project** the bottom bar shows the new project's own pages.
 - After an update Home says so once, with a button to What's new. The list of changes under the recent projects is gone.
+- After **Save As** the old file's recovery journal always goes. Now and then it was left beside the old file, which then got back changes made for the new one when it was opened.

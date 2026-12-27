@@ -18,6 +18,7 @@ impl Ledger {
             base: 0,
             history: None,
             older: BTreeMap::new(),
+            earlier: Arc::default(),
             persisted: 0,
             ids: IdAllocator::seeded(seed),
             stacks: Stacks::default(),
@@ -113,9 +114,18 @@ impl Ledger {
             base: seq,
             history: Some(history),
             older: BTreeMap::new(),
+            earlier: Arc::default(),
             persisted: seq,
             ids: IdAllocator::seeded(seed),
-            stacks: Stacks { undo_known: undo.len() as u64, redo_known: redo.len() as u64, undo, redo, undo_hidden, redo_hidden },
+            stacks: Stacks {
+                undo_known: undo.len() as u64,
+                redo_known: redo.len() as u64,
+                undo,
+                redo,
+                undo_hidden,
+                redo_hidden,
+                about: BTreeMap::new(),
+            },
             verify: false,
             health: Health::default(),
             stack_rebuilds: 0,
@@ -180,6 +190,7 @@ impl Ledger {
                 self.base = 0;
                 self.history = None;
                 self.older.clear();
+                self.earlier = Arc::default();
                 let why = self.health.diagnostics.last().cloned().unwrap_or_default();
                 failure = Some((i, ModelError::CorruptLog(why)));
                 break;
@@ -334,6 +345,7 @@ impl Ledger {
             base: 0,
             history: None,
             older: BTreeMap::new(),
+            earlier: Arc::default(),
             persisted,
             ids: IdAllocator::seeded_after(seed, last),
             stacks,
