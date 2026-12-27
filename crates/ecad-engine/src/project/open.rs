@@ -141,7 +141,12 @@ impl Project {
                 merge_undo_question: None,
                 core_apart: None,
             },
-            caller: super::parts::Caller { author: Author::User, tx_budget: None, dry_run: false },
+            caller: super::parts::Caller {
+                author: Author::User,
+                tx_budget: None,
+                dry_run: false,
+                control: crate::agent::control::Control::default(),
+            },
         }));
         let mut p = crate::access::try_lock(&project)?;
         p.me = Arc::downgrade(&project);
@@ -256,7 +261,12 @@ impl Project {
                 merge_undo_question: None,
                 core_apart: None,
             },
-            caller: super::parts::Caller { author: Author::User, tx_budget: None, dry_run: false },
+            caller: super::parts::Caller {
+                author: Author::User,
+                tx_budget: None,
+                dry_run: false,
+                control: crate::agent::control::Control::default(),
+            },
         }));
         let mut p = crate::access::try_lock(&project)?;
         p.me = Arc::downgrade(&project);
@@ -448,7 +458,12 @@ impl Project {
                 merge_undo_question: None,
                 core_apart: None,
             },
-            caller: super::parts::Caller { author: Author::User, tx_budget: None, dry_run: false },
+            caller: super::parts::Caller {
+                author: Author::User,
+                tx_budget: None,
+                dry_run: false,
+                control: crate::agent::control::Control::default(),
+            },
         }));
         let mut p = crate::access::try_lock(&project).map_err(|e| E::Other(e.to_string()))?;
         p.me = Arc::downgrade(&project);

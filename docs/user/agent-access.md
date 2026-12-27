@@ -17,11 +17,8 @@ to set up the server, its tools and the protocol are in [../agents/mcp.md](../ag
 - **Never**: open, create, close or Save As a project, read or write other files, use your mouse, keyboard or command line, or change agent access itself. A parameter that
   names a file is refused.
 
-An agent's `u` and redo take back only its own steps. One agent changes the project at a time;
-others can read. When the agent changing the project has been quiet for a minute and another agent
-asks to change it, the role passes to the waiting agent; the quiet one is told "writer role lost" at
-its next change and reads the project again. An agent that keeps working never loses the role, and
-with nobody waiting a quiet agent keeps it.
+An agent's `u` and redo take back only its own steps. One at a time changes the project: you or one agent
+([Who has control](#who-has-control)).
 
 ## Writes on or off
 
@@ -56,10 +53,27 @@ this run only and ECAD starts with Off next time. `ecad-desktop --control <port>
 change for one run without remembering it; the switch and the cards still work, and what you choose
 holds for this run (a new port is saved for the next start without `--control`).
 
+## Who has control
+
+While an agent changes the project it has **control** and you look on. The title bar says so, left of the agent icon:
+`claude-code is changing this project · Wire W12 · page 3`, with the button **Take back control** (or press **F6**).
+
+- **It starts with the agent's first change**, not when it connects or reads.
+- **You can** pan, zoom, turn pages, open the lists, pick things and read their properties. What would change the project
+  does nothing, and the bar says `Nothing changed: claude-code has control`.
+- **Take back control** works at once. The agent's next change is refused and it is told to stop. It can still read. The bar
+  then says `You have control · claude-code waits`, until you press **Let it go on** (or F6 again).
+- **It comes back by itself** when the agent says it is done, has changed nothing for a minute, or has gone.
+- Undo session and Undo to here take back control for you first.
+- With several agents, one has control at a time; the others can read. An agent whose project another one has changed is told
+  once to read it again.
+
+You can give the key another shortcut in **Settings ▸ Shortcuts**.
+
 ## While you work
 
 An agent never interrupts you. A change it asks for while you are in the middle of a command, a
-dialog, a drag or typing waits up to 5 seconds for you to finish, then is refused with nothing
+dialog, a drag or typing (a command, or a cell of a table) waits up to 5 seconds for you to finish, then is refused with nothing
 changed (`the designer is in the middle of WIRE`); the agent can try again.
 
 ## The agent icon
@@ -74,7 +88,7 @@ small mark beside it (so it reads without colour too):
 | Connected | green | dot | `claude-code connected, waiting`, or `…, reading only` |
 | Changing | green | dot in a ring, pulsing | `claude-code changing` (for a moment after each change) |
 | Waiting for you | green | three dots | `claude-code waiting for you to finish WIRE` |
-| Paused | green | two bars | `claude-code paused` |
+| You have control | green | two bars | `claude-code waits: you have control` |
 | Stopped | yellow | alert | `Agent access stopped: port 47823 is in use` |
 
 Yellow is kept for problems: a stopped listener, and refusals in the Agent panel. When your system asks
@@ -84,13 +98,12 @@ Changing mark stands still.
 Click the icon (or press Enter or Space on it) to open the Agent panel; click it again to close it.
 Nothing takes room from the drawing: there is no banner.
 
-- **Pause writes** refuses the agent's changes until **Resume**; it can still read.
+- **Take back control** refuses the agent's changes until **Let it go on**; it can still read.
 - **Disconnect** ends this agent's session; restart its MCP server to connect again.
 - An agent that makes no call for 10 minutes is finished (its record is kept). When it calls again
   it connects again first, so the icon says it is connected before it changes anything.
-- When the role to change the project passes from a quiet agent to a waiting one, the Agent panel
-  shows the new one, with a line under **Now** such as `Writer role passed from first to second:
-  first was quiet for a minute while second waited.`
+- When another agent takes control, the Agent panel shows that one, with a line under **Now**: `Control passed from
+  first to second.`
 
 ## The Agent panel
 
@@ -104,9 +117,8 @@ since 14:02`). It has the same three sections, which fold, in every state and at
 
 - **Status**: the **Agent access** switch and **An agent may**: Read only or Read and change, one beside
   the other. **Dismiss** for a finished session. **Agent access settings** opens the Settings page, where
-  what listens and the port are. With several agents connected, the panel shows the one that may change
-  the project; when it leaves, the panel shows another one still connected.
-- **Now**: **Pause writes** or **Resume**, and **Stop** (it disconnects the agent), under one line, such as `Changing · #57 Wire W12`, `Waiting for you to finish WIRE`,
+  what listens and the port are. With several agents connected, the panel shows the one in control; when it leaves, the panel shows another one still connected.
+- **Now**: **Take back control** or **Let it go on**, and **Stop** (it disconnects the agent), under one line, such as `Changing · #57 Wire W12`, `Waiting for you to finish WIRE`,
   `Idle since 14:05` or `claude-code finished at 14:20 · 12 changes`. With no agent connected it
   says how to connect one (`ecad-mcp --connect` with the port shown; with access off, turn it on
   first) and has **How to connect an agent**, which names the guide to read. The last refusal is under it, in yellow, while there is
@@ -150,7 +162,7 @@ recorded as yours.
 
 ## Limits
 
-- One agent changes a project at a time.
+- One at a time changes a project: you or one agent.
 - Agent access is loopback only: no other computer can connect.
 - `ecad-mcp --launch` opens the ECAD window on Windows and on Linux with a display (under WSL that
   needs WSLg), not on macOS.

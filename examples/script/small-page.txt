@@ -1,0 +1,20 @@
+# A small page for `ecad-mcp --script`: a pump's contactor coil, fused and switched by a push button.
+# One command a line: its name, then its values as one JSON object. Points are millimetres from the paper's bottom left.
+
+newpage {"title": "Pump control"}
+
+# The devices, from the supply at the top to 0 V at the bottom.
+place {"symbol": "terminal_block", "at": [100, 250], "tag": "X1"}
+place {"symbol": "mcb1", "at": [100, 225], "tag": "Q1"}
+place {"symbol": "pbno", "at": [100, 200], "tag": "S1"}
+place {"symbol": "coil", "at": [100, 175], "tag": "K1"}
+place {"symbol": "terminal_block", "at": [100, 155], "tag": "X1"}
+
+# The wires between them.
+wire {"points": [[100, 250], [100, 235]], "potential": "24V"}
+wire {"points": [[100, 220], [100, 205]], "potential": "24V"}
+wire {"points": [[100, 195], [100, 180]], "potential": "24V"}
+wire {"points": [[100, 170], [100, 155]], "potential": "0V"}
+
+# What is on the page now.
+devices

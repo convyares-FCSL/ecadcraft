@@ -42,6 +42,9 @@ pub(crate) fn function_keys(t: &mut App, ctx: &egui::Context) {
         let open = t.agent_panel_open();
         t.set_agent_panel(!open);
     }
+    if take("agent_control") && crate::agent::control_bar::shown(&t.agent) {
+        t.agent_control_toggle();
+    }
     if take("help") {
         t.open_help();
     }

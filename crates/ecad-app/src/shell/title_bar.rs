@@ -2,7 +2,7 @@
 //!
 //! - Left: the ECAD mark, Home (it shows [`crate::shell::home`]), the File menu, Save, Undo and Redo.
 //! - Then the project and the page shown, `project › page`.
-//! - Right: the agent icon (it opens and closes the Agent panel), the light and dark switch, Settings,
+//! - Right: who has control while an agent works ([`crate::agent::control_bar`]), the agent icon (it opens and closes the Agent panel), the light and dark switch, Settings,
 //!   Help (its menu: Help, Keyboard shortcuts, What's new, About ECAD, Report a bug greyed, the version), and the window's minimize, maximize and close when ECAD draws the window frame
 //!   ([`crate::shell::Shell::window_buttons`]).
 //!
@@ -219,8 +219,11 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, rect: Rect) {
         ecad_widgets::live::region(ui, crate::agent::controls::LIVE);
     }
 
+    // Who has control of the project, left of the agent icon.
+    let control_left = crate::agent::control_bar::show(t, ui, x + SEARCH_ROOM + space::S, agent_rect.left() - space::S, rect);
+
     // Search commands (Ctrl+Space), centred on the window, kept between the left buttons and the agent icon.
-    let search_left = (rect.center().x - SEARCH_ROOM / 2.0).clamp(x, (agent_rect.left() - space::S - SEARCH_ROOM).max(x));
+    let search_left = (rect.center().x - SEARCH_ROOM / 2.0).clamp(x, (control_left - space::S - SEARCH_ROOM).max(x));
     let search_row = Rect::from_min_max(pos2(search_left, rect.top()), pos2(search_left + SEARCH_ROOM, rect.bottom()));
     crate::shell::ribbon::search(t, ui, search_row, search_left);
     // The project and the page shown, between the left buttons and the search.

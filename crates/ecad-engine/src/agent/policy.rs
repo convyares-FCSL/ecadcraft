@@ -162,6 +162,18 @@ pub fn reads_only(id: &str, params: &Value) -> bool {
             && params.get("existing").and_then(Value::as_str).is_none_or(|e| e.trim() != "replace"))
 }
 
+/// Whether command `id` (its canonical id) with `params` may change the project; `params` is `None` when the command asks
+/// for what it needs. The person's edits are refused by it while an agent has control, and an agent's writes take control.
+pub fn edits(id: &str, params: Option<&Value>) -> bool {
+    match offered(id) {
+        Some(Offered::Read) => false,
+        Some(Offered::Write) => !reads_only(id, params.unwrap_or(&Value::Null)),
+        None if NEVER_COMMANDS.contains(&id) => false,
+        // A tool that has no command of its own draws.
+        None => ecad_canvas::find_command(id).is_none_or(|c| c.undoable),
+    }
+}
+
 /// Commands an agent never runs. The project is opened by the person who starts the server; saving is the `save` tool (only
 /// with `--write`).
 pub const NEVER_COMMANDS: &[&str] = &[
@@ -180,7 +192,7 @@ pub const AGENT_ACCESS: &str = "Refused: Agent access is set by the person in th
 
 /// Said when an agent asks for `agentsession`.
 pub const AGENT_SESSION: &str =
-    "Refused: the agent session's controls (pause, disconnect, undo) are the person's, in the ECAD window. Nothing was changed.";
+    "Refused: the agent session's controls (take back control, disconnect, undo) are the person's, in the ECAD window. Nothing was changed.";
 
 /// Parameter names that name a file on disk.
 pub(crate) const FILE_KEYS: &[&str] = &["path", "file", "patternFile", "template", "folder", "output"];

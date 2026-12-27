@@ -16,6 +16,8 @@
 //! - **caps**: request size ([`MAX_REQUEST_BYTES`]), batch length ([`MAX_BATCH`]) and
 //!   transactions per call (`MAX_TRANSACTIONS_PER_CALL`).
 //!
+//! **Scripts** ([`script`]): with `--script` the commands come from a file or stdin instead of a client, one `execute` call each.
+//!
 //! No tool takes typed command lines or scripts, or opens a file: typed lines could reach file commands and several
 //! commands per call.
 //!
@@ -33,15 +35,17 @@ pub mod args;
 pub mod bridge;
 pub mod demo;
 pub mod launch;
+pub mod script;
 
 use std::cell::RefCell;
 use std::io::{BufRead, Write};
 use std::rc::Rc;
-use std::sync::mpsc::{RecvTimeoutError, sync_channel};
+use std::sync::mpsc::{Receiver, RecvTimeoutError, sync_channel};
 use std::time::{Duration, Instant};
 
 use craft_mcp_server::{Contents, Info, Server, Tools};
 use ecad_canvas::Session;
+use ecad_engine::agent::control::Seen;
 use ecad_engine::agent::{ErrorKind, MAX_BATCH, MAX_REQUEST_BYTES, Refused, UNNAMED_AGENT, agent_name, drawing, gate, not_offered, tools};
 use ecad_engine::underlay::exchange_folder::Folder;
 use ecad_engine::{Persistence, Project, ProjectError, ProjectHandle};
@@ -101,6 +105,9 @@ pub(crate) struct State {
     /// The folder a headless project's panels come back from 3D through; bridged, the window's own is used.
     exchange: Option<Folder>,
 }
+
+/// The session of a headless project: this server's agent is the only one there.
+const HEADLESS: &str = "headless";
 
 /// Said when the headless project cannot be opened any more.
 fn no_local() -> Refused {
@@ -197,8 +204,9 @@ impl State {
     fn execute_local(&mut self, p: &Value) -> Result<Value, Refused> {
         let write = self.write;
         let mut used = self.line_transactions;
+        let name = self.agent.clone();
         let l = self.local()?;
-        let mut call = gate::Call { write, refusal: None, line_transactions: &mut used, owned: None };
+        let mut call = gate::Call { session: HEADLESS, name: &name, write, refusal: None, line_transactions: &mut used, owned: None };
         let r = gate::execute(&mut l.session, &l.project, &mut call, p);
         if used > self.line_transactions {
             self.stick_headless();
@@ -249,12 +257,15 @@ impl State {
     /// What `ecad_connection` says.
     fn connection(&mut self) -> Value {
         let agent = self.agent.clone();
+        // A headless project that is not open yet is nobody's: the agent's next change takes control.
+        let headless = self.local.as_mut().and_then(|l| l.project.read(&mut l.session, |p, _| p.caller.control.seen_by(HEADLESS)).ok());
+        let headless = json!(headless.unwrap_or(Seen::Person));
         match &self.link {
-            None => json!({"mode": "headless", "port": null, "app": null, "agent": agent, "session": null, "writer": null}),
+            None => json!({"mode": "headless", "port": null, "app": null, "agent": agent, "session": null, "control": headless}),
             Some(l) => {
                 let app = (l.mode == bridge::Mode::Bridged).then(|| l.hello.clone()).flatten();
-                let writer = app.as_ref().and_then(|h| h.get("writer")).cloned();
-                json!({"mode": l.mode.word(), "port": l.port, "app": app, "agent": agent, "session": l.session, "writer": writer})
+                let control = app.as_ref().and_then(|h| h.get("control")).cloned().unwrap_or(headless);
+                json!({"mode": l.mode.word(), "port": l.port, "app": app, "agent": agent, "session": l.session, "control": control})
             }
         }
     }
@@ -263,11 +274,21 @@ impl State {
     /// protocol error; a failing tool is an `isError` result.
     fn tool(&mut self, name: &str, args: &Value) -> Result<Value, Refused> {
         if name == "ecad_connection" {
-            // Asking which mode is in use decides it, as any other call would.
-            if let Err(e) = self.bridged() {
-                return Ok(tools::err_text(&e));
+            // Asking which mode is in use decides it, as any other call would. The window is asked again: who has control
+            // changes while the agent waits.
+            let (agent, write) = (self.agent.clone(), self.write);
+            let bridged = match self.bridged() {
+                Ok(b) => b,
+                Err(e) => return Ok(tools::err_text(&e)),
+            };
+            // A window that does not answer any more is said as no app, and nobody's control is known.
+            let gone = self.link.as_mut().filter(|_| bridged).is_some_and(|l| l.say_hello(&agent, write).is_err());
+            let mut said = self.connection();
+            if gone {
+                said["app"] = Value::Null;
+                said["control"] = Value::Null;
             }
-            return Ok(tools::text(&self.connection()));
+            return Ok(tools::text(&said));
         }
         let bridged = match self.bridged() {
             Ok(b) => b,
@@ -293,7 +314,7 @@ impl State {
             Ok(l) => l,
             Err(e) => return Ok(tools::err_text(&e)),
         };
-        let call = gate::Call { write, refusal: None, line_transactions: &mut used, owned: None };
+        let call = gate::Call { session: HEADLESS, name: &agent, write, refusal: None, line_transactions: &mut used, owned: None };
         let mut host = tools::Host { session: &mut l.session, project: &l.project, call, agent: &agent };
         let r = tools::call(&mut host, name, args);
         if name == "save" && r.as_ref().is_ok_and(|v| v.get("isError").is_none()) {
@@ -594,14 +615,38 @@ impl EcadMcp {
 
     /// Tell the window this server is going (`ecad.bye`, best effort). Called when input closes.
     pub fn bye(&mut self) {
-        if let Ok(mut s) = self.state_mut() {
-            if let Some(l) = s.local.as_mut()
-                && let Err(e) = l.project.write_rest(&mut l.session)
-            {
-                eprintln!("ecad-mcp: {}", l.project.left_with(&mut l.session, &e));
-            }
-            if let Some(l) = s.link.as_mut() {
-                l.bye();
+        if let Err(e) = self.leave() {
+            eprintln!("ecad-mcp: {e}");
+        }
+    }
+
+    /// Write what the project's file lacks, and say `ecad.bye` when bridged.
+    ///
+    /// # Errors
+    /// The file could not take the changes, in words that say where they are.
+    pub(crate) fn leave(&mut self) -> Result<(), String> {
+        let mut s = self.state_mut()?;
+        let written = match s.local.as_mut() {
+            Some(l) => l.project.write_rest(&mut l.session).map_err(|e| l.project.left_with(&mut l.session, &e)),
+            None => Ok(()),
+        };
+        if let Some(l) = s.link.as_mut() {
+            l.bye();
+        }
+        written
+    }
+
+    /// The next line of `lines` and whether it was too long, `None` at the end; the project's file is written while waiting.
+    pub(crate) fn next_line(&mut self, lines: &Receiver<ReadLine>) -> std::io::Result<Option<(Vec<u8>, bool)>> {
+        loop {
+            let next = match self.write_when_due() {
+                None => lines.recv().map_err(|_| RecvTimeoutError::Disconnected),
+                Some(again) => lines.recv_timeout(again),
+            };
+            match next {
+                Err(RecvTimeoutError::Timeout) => {}
+                Err(RecvTimeoutError::Disconnected) => return Ok(None),
+                Ok(read) => return read,
             }
         }
     }
@@ -613,33 +658,9 @@ impl EcadMcp {
     ///
     /// # Errors
     /// Reading `input` or writing `output` failed.
-    pub fn serve(&mut self, mut input: impl BufRead + Send + 'static, mut output: impl Write) -> std::io::Result<()> {
-        // One line read ahead at most.
-        let (tx, lines) = sync_channel(0);
-        std::thread::Builder::new().name("ecad-mcp-input".into()).spawn(move || {
-            loop {
-                let mut line = Vec::new();
-                let read = read_line_capped(&mut input, &mut line, MAX_REQUEST_BYTES).map(|(read, over)| (read > 0).then_some((line, over)));
-                let more = matches!(read, Ok(Some(_)));
-                if tx.send(read).is_err() || !more {
-                    return;
-                }
-            }
-        })?;
-        loop {
-            let next = match self.write_when_due() {
-                None => lines.recv().map_err(|_| RecvTimeoutError::Disconnected),
-                Some(again) => lines.recv_timeout(again),
-            };
-            let (line, over) = match next {
-                Err(RecvTimeoutError::Timeout) => continue,
-                Ok(Ok(Some(line))) => line,
-                Ok(Err(e)) => return Err(e),
-                Ok(Ok(None)) | Err(RecvTimeoutError::Disconnected) => {
-                    self.bye();
-                    return Ok(());
-                }
-            };
+    pub fn serve(&mut self, input: impl BufRead + Send + 'static, mut output: impl Write) -> std::io::Result<()> {
+        let lines = read_ahead(input)?;
+        while let Some((line, over)) = self.next_line(&lines)? {
             let reply = if over {
                 Some(error(Value::Null, INVALID_REQUEST, format!("request too large (over {MAX_REQUEST_BYTES} bytes)")).to_string())
             } else {
@@ -654,6 +675,8 @@ impl EcadMcp {
                 output.flush()?;
             }
         }
+        self.bye();
+        Ok(())
     }
 
     /// A new request line starts: it is one call for the transaction cap, batches included.
@@ -761,6 +784,25 @@ impl EcadMcp {
             _ => self.inner.handle(msg),
         }
     }
+}
+
+/// A line read from the input and whether it was too long, or `None` at its end.
+pub(crate) type ReadLine = std::io::Result<Option<(Vec<u8>, bool)>>;
+
+/// The lines of `input`, read on a thread of its own, one line ahead at most.
+pub(crate) fn read_ahead(mut input: impl BufRead + Send + 'static) -> std::io::Result<Receiver<ReadLine>> {
+    let (tx, lines) = sync_channel(0);
+    std::thread::Builder::new().name("ecad-mcp-input".into()).spawn(move || {
+        loop {
+            let mut line = Vec::new();
+            let read = read_line_capped(&mut input, &mut line, MAX_REQUEST_BYTES).map(|(read, over)| (read > 0).then_some((line, over)));
+            let more = matches!(read, Ok(Some(_)));
+            if tx.send(read).is_err() || !more {
+                return;
+            }
+        }
+    })?;
+    Ok(lines)
 }
 
 /// Read one line into `buf` (newline included), keeping at most `max` bytes: a longer line is
