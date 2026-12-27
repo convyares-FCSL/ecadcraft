@@ -61,8 +61,25 @@ fn copied(h: &mut H) {
     p.settle_daily_copy(&mut h.state_mut().cad.session, LONG).unwrap();
 }
 
+/// In a process of its own: the first host a process installs stays, and this test sets the computer's clock through it.
 #[test]
 fn a_project_opened_is_copied_and_the_copy_opens_in_place_of_a_file_that_cannot_be_read() {
+    let out = std::process::Command::new(std::env::current_exe().unwrap())
+        .env("ECAD_TEST_CHILD", "1")
+        .args(["--exact", "shell::daily_copies::child_copies_on_two_days", "--ignored", "--nocapture", "--test-threads=1"])
+        .output()
+        .unwrap();
+    let text = format!("{}\n{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
+    assert!(out.status.success() && text.contains("1 passed"), "child failed:\n{text}");
+}
+
+#[test]
+#[ignore = "run by a_project_opened_is_copied_and_the_copy_opens_in_place_of_a_file_that_cannot_be_read in a child process"]
+fn child_copies_on_two_days() {
+    // Only as a child of its test, which sets `ECAD_TEST_CHILD`; run directly, it does nothing.
+    if std::env::var_os("ECAD_TEST_CHILD").is_none() {
+        return;
+    }
     let (_dir, path, copies) = folders("ecad-daily");
     let (mut h, deltas) = app(&copies);
     let mut made = Vec::new();

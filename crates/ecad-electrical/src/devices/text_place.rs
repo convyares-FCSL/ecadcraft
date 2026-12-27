@@ -569,7 +569,7 @@ fn moving_text(doc: &Document, rep: RepresentationId, kind: TextKind, key: Optio
             &crate::wires::routes::LineWires::new(doc),
             r.page,
             &std::collections::BTreeSet::new(),
-            Some(&all),
+            crate::wires::labels::Drawn { texts: Some(&all), ..Default::default() },
             m,
             &draws,
         )
@@ -623,7 +623,7 @@ pub fn shown_text_boxes(doc: &Document, page: ecad_model::PageId, m: &dyn Look) 
             &crate::wires::routes::LineWires::new(doc),
             page,
             &std::collections::BTreeSet::new(),
-            Some(&texts),
+            crate::wires::labels::Drawn { texts: Some(&texts), ..Default::default() },
             m,
             &draws,
         )

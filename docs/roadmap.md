@@ -373,7 +373,8 @@ The lists you work in all day do the whole job: nothing in them is greyed or sho
 | WIR-87 W | **Number wires** on the ribbon, in Draw and in Wiring: one press numbers the wires that have none, of those picked or else of the project; its list has this page only, renumber all, edit a number, fix or free it, and take numbers off. Right-click on a wire or its number has edit, fix and free | Built | Owner |
 | WIR-88 | The Cables list sorts every cable by the column clicked, over all its pages | It sorts the cables of the page shown among themselves, so with more than that many the list is in another order than its report page sorted the same way. The table has a pager of its own under the cables a page, so the last cable of a page is one more click away | Found building REP-10 |
 | WIR-89 | In the cable types list, a type's manufacturer, part number and supplier are the ones its cables agree on, and it says when they differ | They are read from one of its cables, whichever was made with the lowest id: where cables of a type name different parts, the row may show any of them, or none | Found building REP-10 |
-| WIR-90 | A wire's number is never placed on a symbol: on a short wire it takes the free side, or a smaller step along the wire | On the demo's page 1 the number of the neutral into -G01 can be drawn inside the power supply | Building WIR-87 |
+| WIR-90 W | A wire's number never stands on a symbol, a continuation arrow or another text while its wire has a free place: on either side of it, further along it, or on another straight of the line | Built. Where nothing is free it takes the place that covers least. An inline number with no room on its wire is written beside it. One moved by hand stays | Building WIR-87 |
+| WIR-91 | An inline number on a wire of two colours has its gap in both of them | On a green and yellow wire the second colour's dashes run on through the gap and the number: they are drawn over it | Found building WIR-90 |
 | CHK-14 W | The supply a load gets is traced back through a fuse bank's way to the bank's own feed, and through a fuse terminal to its own other side | Built | Review |
 
 **Checks**
@@ -536,7 +537,7 @@ A panel laid out, checked for power and heat, and cut from its drawing.
 | CHK-35 W | Three checks say what is right: two DC lines of one voltage are a warning whether a bar, a wire or an arrow joins them; a - point belongs on a line whose supply is typed as negative; the row for a colour that can't be drawn says why. A motor's figures take no voltage from before a soft starter | Built | Found writing the Help topics |
 | CHK-36 W | Five checks say only what is so: a location used by symbols that are in none is not called unused; a PLC text that is too high is not called too wide; no row for a missing address where the project gives none on purpose; the style limits row names no limit that nothing counts; a mounting plate as large as its enclosure gets a row | Built, each with its Help topic | Found writing CHK-25 |
 | CHK-38 W | The currents of many breakers fed one from the next on one supply are worked out in a time that grows with their number, not faster | Built: 0.02 s for 500, 0.04 s for 1000, 0.09 s for 2000. Each net, strip and connector is read once, not once for every breaker or load, and the loads on a wire are added to those of the wires past it. The same for many terminals on a strip and many loads on a breaker, and for the load tree, the returns and the volt drop. Contacts in series still take the square of how many are in one chain | Found building CHK-32 |
-| CHK-39 | A file with a thousand breakers or more in true series, each on the load side of the last, is worked out or refused in words | The sums go down one level for each and the program stops. No real panel is near it | Found building CHK-38 |
+| CHK-39 W | A file with a thousand breakers or more in true series, each on the load side of the last, is worked out or refused in words | Built: worked out, with the same answers. The sums, the current in each wire and the volt drop are held to 5,000 in series | Found building CHK-38 |
 | CHK-15 W | A potential says what it is: DC with a signed voltage (`+24`, `0`, `-10`), AC (L1, L2, L3 or N) or earth, filled in from its name and free to change. A + point belongs on a higher voltage than its - point; two different voltages joined are a short circuit, one voltage from two supplies a warning; a blank voltage is not checked | Built. There already: line, return or earth with a supply, whose DC voltage may be negative (`-15 V DC`); two lines of one DC voltage joined a warning, of two an error. New: the kind and the DC voltage are filled in from the name (`24V`, `-10V`, `0V`, `L1`, `PE`), and a + on a lower voltage than the - is reversed between two lines too. Which line an AC one is (L1, L2 or L3) is its name, not a field | Owner |
 
 ## Release 0.2.13: reports, issue and share
@@ -663,7 +664,7 @@ Not part of a wave: the drawing on one screen, and Devices, Terminals or any oth
 
 ## Release 0.3.0: the app mostly complete
 
-A real job from the first page to an issued book and a tested panel, with no half-built parts. It is ready when:
+A real job from the first page to an issued book and a tested panel, with no half-built parts and no new features. It is ready when:
 
 - every item of the 0.2.x releases above has its `✓`, or was moved by the owner;
 - the owner has done a real job in it from start to finish;
@@ -677,8 +678,6 @@ A real job from the first page to an issued book and a tested panel, with no hal
 
 | # | What you get | Today | From |
 | --- | --- | --- | --- |
-| DRW-24 | Single-line drawings: a page where a device already in the schematic stands as its single-line symbol, one device with two pictures. **From schematic** places it, **Busbar** draws one, **To schematic** and **Its row** go to the device on its page and in Devices | A Single-line page can be made and drawn on with the ordinary tools; nothing joins it to the schematic | Owner |
-| TER-43 | A terminal list brought in from CSV or Excel, as device, cable, wire and I/O lists are | Greyed: **Terminals ▸ Import** | Owner |
 | TOOL-3 ✓ | ECAD stands on its own: the branch that leaves CADCraft merged, and the repository reorganised once ([brief](briefs/leaving-cadcraft.md)) | Built | Owner |
 | TOOL-4 | Every README read and brought up to date, with new screenshots and diagrams | Partly | Owner |
 | TOOL-5 | Code follow-ups: typed errors in every crate, the crates kept apart ([brief](briefs/code-follow-ups.md)), the agent server's window tests free their window, the wheel's screenshot helper runs again | Partly | Design |
@@ -803,6 +802,8 @@ One after the other. It needs more of the panel layout than there is today, so n
 | --- | --- | --- | --- |
 | REP-27 | An easy way to email or share a project or its PDF; how is agreed first | Not built | Owner |
 | REP-30 | A stamp, as a rubber stamp marks a print: **Released for manufacture**, **For review**, **Void** or your own words, with the name and date, on one page or on every page of an issue, chosen in Release ▸ Publish | Not built. The watermark says only that a page is not released | Owner |
+| DRW-24 | Single-line drawings: a page where a device already in the schematic stands as its single-line symbol, one device with two pictures. **From schematic** places it, **Busbar** draws one, **To schematic** and **Its row** go to the device on its page and in Devices | A Single-line page can be made and drawn on with the ordinary tools; nothing joins it to the schematic | Owner |
+| TER-43 | A terminal list brought in from CSV or Excel, as device, cable, wire and I/O lists are | Greyed: **Terminals ▸ Import** | Owner |
 
 **Checks**
 
