@@ -15,8 +15,10 @@
 //! - A hole in a door or wall is drawn on the other side too, mirrored, with the tag of the device in it. Nothing else shows through.
 //! - A device or face with a picture from 3D ([`super::views`]) is drawn with it, at its true size, and one without as a
 //!   rectangle of its size. The page's Device detail says whether a picture's inner lines are drawn: Automatic draws them down to 1:5.
-//! - Nothing here is a filled shape: the canvas draws every fill of a page before every blank area, so a device's own
-//!   blank area would hide it.
+//! - A trunking run or a cut-out the page fills ([`ecad_model::PanelLooks`]) has the fill at its own place in the drawing, so it covers what
+//!   came before it and nothing that comes after. A cut-out's fill comes right after the faces, under the rails, trunking and devices. What
+//!   the page puts in front comes after the devices, what it puts behind right after the faces. Each text over a fill stands on a
+//!   blank patch ([`clear::patch_fills`]).
 //! - A tag stands on a blank patch of its device, clear of every line seen there, else beside it with a leader line to its
 //!   outline ([`super::patch`]); the same for a rectangle and a picture.
 //! - A depth view shows the cabinet cut open from one side ([`super::depth`]).
@@ -48,7 +50,7 @@ use ecad_electrical::panel::{
 use ecad_model::geometry::units::number_text;
 use ecad_model::look::TextKind;
 use ecad_model::objects::panel::{Axis, CutOutShape, DepthFrom, Face, FacePt, ItemPoint, PanelItemKind, QuarterTurn, Size2, View};
-use ecad_model::{Document, Enclosure, EnclosureId, PageId, PageKind, PanelItemId, Primitive, Pt, RepresentationId};
+use ecad_model::{Document, Enclosure, EnclosureId, ItemFill, ItemLook, PageId, PageKind, PanelItemId, Primitive, Pt, RepresentationId, ShapeFill};
 
 use ecad_electrical::panel::commands::labelled_box;
 use ecad_electrical::panel::labels::{self, Box2};
@@ -58,7 +60,7 @@ use ecad_model::objects::panel_labels::{LabelKey, LabelLook, LabelPlace, LabelSh
 
 use super::clear::{self, Drawn, Seen};
 use super::views::{Seat, Views};
-use crate::convert::kind_for_primitive;
+use crate::convert::{fill_to, kind_for_primitive};
 use crate::styles::draw::{DrawApply, DrawStyles, width_in};
 
 pub use ecad_electrical::panel::{LABEL_LAYER, LAYER};
@@ -173,6 +175,15 @@ impl Pen<'_> {
             tone,
             None,
         );
+    }
+
+    /// Draws `outline`, one closed shape, filled with `fill`.
+    fn filled(&mut self, fill: ShapeFill, outline: impl FnOnce(&mut Self)) {
+        let at = self.out.len();
+        outline(self);
+        if let Some(p) = self.out.get_mut(at) {
+            p.kind.set_fill(Some(fill_to(fill, true)));
+        }
     }
 
     /// Hides what is drawn so far in `r`.
@@ -310,12 +321,22 @@ impl Pen<'_> {
         self.hole(at, shape, DASHED);
     }
 
-    /// A hole of `shape` centred on `at`, its edge drawn with `linetype`, with a centre cross.
-    pub(super) fn hole(&mut self, at: FacePt, shape: &CutOutShape, linetype: &'static str) {
+    /// The edge of a hole of `shape` centred on `at`.
+    fn edge(&mut self, at: FacePt, shape: &CutOutShape, linetype: &'static str) {
         match shape {
             CutOutShape::Rect { .. } => self.rect(&Rect::centred(at, shape.extent()), FACE_WEIGHT, linetype, Tone::Ink),
             CutOutShape::Round { diameter } => self.circle(at, diameter.0, FACE_WEIGHT, linetype, Tone::Ink),
         }
+    }
+
+    /// The fill of a cut-out of `shape` centred on `at`.
+    fn cut_out_fill(&mut self, at: FacePt, shape: &CutOutShape, fill: ShapeFill) {
+        self.filled(fill, |pen| pen.edge(at, shape, DASHED));
+    }
+
+    /// A hole of `shape` centred on `at`, its edge drawn with `linetype`, with a centre cross.
+    pub(super) fn hole(&mut self, at: FacePt, shape: &CutOutShape, linetype: &'static str) {
+        self.edge(at, shape, linetype);
         let e = shape.extent();
         let (dx, dy) = (e.width.0 / 2.0 + self.on_face(TICK), e.height.0 / 2.0 + self.on_face(TICK));
         self.line(FacePt::new(at.x.0 - dx, at.y.0), FacePt::new(at.x.0 + dx, at.y.0), THIN_WEIGHT, CONTINUOUS, Tone::Ink);
@@ -418,7 +439,8 @@ pub(crate) fn drawn_on_page(
         return super::holes::drilling(doc, page, enclosure, &Sheet { l: &l, draw, views, detail: false }, face, corner);
     }
     let mut out = Vec::new();
-    let Some(shown) = doc.pages().get(&page).map(|p| &p.panel_labels) else { return Drawn::default() };
+    let Some((shown, looks)) = doc.pages().get(&page).map(|p| (&p.panel_labels, &p.panel_looks)) else { return Drawn::default() };
+    let look = |id: &PanelItemId| looks.get(id).copied().unwrap_or_default();
     let refs = BomRefs::of(doc, shown, kept);
     // A cropped view draws its face's outline only (cut to the window), no overall dimensions or caption.
     let on_caption = refs.inline(Labelled::Enclosure, Owner::Enclosure(enclosure));
@@ -437,16 +459,25 @@ pub(crate) fn drawn_on_page(
         let after = in_order.near(own).into_iter().skip_while(|(n, _)| *n != i).skip(1);
         after.map(|(_, b)| *b).filter(|b| !labels::apart(*own, *b)).collect()
     };
-    let (mut runs, others): (Vec<_>, Vec<_>) =
-        doc.panel_items().iter().filter(|(_, it)| it.enclosure == enclosure).partition(|(_, it)| run_front(&it.kind).is_some());
+    let (usual, mut moved): (Vec<_>, Vec<_>) =
+        doc.panel_items().iter().filter(|(_, it)| it.enclosure == enclosure).partition(|(id, _)| look(id).order == 0);
+    moved.sort_by_key(|(id, _)| look(id).order);
+    let (behind, in_front) = moved.split_at(moved.partition_point(|(id, _)| look(id).order < 0));
+    let (mut runs, others): (Vec<_>, Vec<_>) = usual.into_iter().partition(|(_, it)| run_front(&it.kind).is_some());
     runs.sort_by(|a, b| run_front(&a.1.kind).unwrap_or(0.0).total_cmp(&run_front(&b.1.kind).unwrap_or(0.0)));
     let items = |which: &[(&PanelItemId, &ecad_model::PanelItem)], out: &mut Vec<PanelPart>| {
         for (id, it) in which {
             let mut pen = Pen { l: &l, draw, on: View::Face(it.face), of: PanelObject::Item(**id), out: &mut *out };
-            item(doc, enc, it, refs.inline(Labelled::Item(**id), Owner::PanelItem(**id)).as_deref(), &mut pen);
+            item(doc, enc, it, look(id), refs.inline(Labelled::Item(**id), Owner::PanelItem(**id)).as_deref(), &mut pen);
         }
     };
     fitted_plates(doc, enclosure, enc, &l, draw, &mut out);
+    items(behind, &mut out);
+    for (id, it) in &others {
+        if let (PanelItemKind::CutOut { at, shape }, ItemFill::Own(fill)) = (&it.kind, look(id).fill) {
+            Pen { l: &l, draw, on: View::Face(it.face), of: PanelObject::Item(**id), out: &mut out }.cut_out_fill(*at, shape, fill);
+        }
+    }
     items(&runs, &mut out);
     out.reserve(if detail { stood.iter().filter_map(|d| d.picture).map(|v| v.lines().count() + 4).sum() } else { 0 });
     // What is seen on each device, in drawing order, read as it is drawn: a device has hundreds of lines. And which of these is whose.
@@ -485,6 +516,7 @@ pub(crate) fn drawn_on_page(
         seen.push(Seen::on(out.get(first..).unwrap_or(&[]), draw));
     }
     let over_devices = out.len();
+    items(in_front, &mut out);
     items(&others, &mut out);
     let through = holes_behind(doc, enclosure, enc, &l, draw, &stood, &mut out);
     // The labels: those placed by hand where they were put, then the inline ones on a blank patch of their device; what has
@@ -682,6 +714,7 @@ pub(crate) fn drawn_on_page(
     for wanted in [sizes, rails, outside, rings] {
         beside(doc, enc, &l, draw, &devices, &drafted, &seen, wanted, &mut leaders, &mut out);
     }
+    clear::patch_fills(&mut out, &seen, draw);
     super::depth::views(doc, enclosure, enc, &l, draw, &mut out);
     clear::off_texts(out, &seen, draw)
 }
@@ -1123,8 +1156,9 @@ fn fitted_plates(doc: &Document, e: EnclosureId, enc: &Enclosure, l: &FaceLayout
     }
 }
 
-/// A rail, trunking run, cut-out, dimension or busbar; `inline`, the BOM ref a busbar's box holds.
-pub(super) fn item(doc: &Document, enc: &Enclosure, it: &ecad_model::PanelItem, inline: Option<&str>, pen: &mut Pen<'_>) {
+/// A rail, trunking run, cut-out, dimension or busbar, as `look` says; `inline`, the BOM ref a busbar's box holds. The fill of a cut-out at
+/// its usual place is not drawn here: it lies under what is on the panel ([`drawn_on_page`]).
+pub(super) fn item(doc: &Document, enc: &Enclosure, it: &ecad_model::PanelItem, look: ItemLook, inline: Option<&str>, pen: &mut Pen<'_>) {
     let kind = &it.kind;
     match kind {
         PanelItemKind::Rail { from, .. } => {
@@ -1137,10 +1171,22 @@ pub(super) fn item(doc: &Document, enc: &Enclosure, it: &ecad_model::PanelItem, 
         PanelItemKind::Trunking { .. } => {
             let Some(r) = item_rect(kind) else { return };
             pen.blank(&r);
-            pen.rect(&r, THIN_WEIGHT, CONTINUOUS, Tone::Ink2);
-            pen.hatch(&r);
+            let edge = |pen: &mut Pen<'_>| pen.rect(&r, THIN_WEIGHT, CONTINUOUS, Tone::Ink2);
+            match look.fill {
+                ItemFill::Own(fill) => pen.filled(fill, edge),
+                ItemFill::Usual => {
+                    edge(pen);
+                    pen.hatch(&r);
+                }
+                ItemFill::None => edge(pen),
+            }
         }
-        PanelItemKind::CutOut { at, shape, .. } => pen.cut_out(*at, shape),
+        PanelItemKind::CutOut { at, shape, .. } => {
+            if let (ItemFill::Own(fill), true) = (look.fill, look.order != 0) {
+                pen.cut_out_fill(*at, shape, fill);
+            }
+            pen.cut_out(*at, shape);
+        }
         PanelItemKind::Dimension { a, b, axis, offset } => {
             let (pa, pb) = (anchor_point(doc, enc, a), anchor_point(doc, enc, b));
             match (pa, pb) {

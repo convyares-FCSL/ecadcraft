@@ -31,7 +31,8 @@ The page is drawn from the project's records on a locked layer. A new page has t
 right, and [Views](#sides) adds the other sides; each has its width, and the outermost ones their height (the plate always has its own, on
 its left), and a caption (`Mounting plate 530 × 730`), all inside the frame's drawing area, clear
 of the title block. The frame has its grid references round it, as on a drawn page. Rails show their centre
-line, trunking its hatch and size (`60×80`, moved along the run clear of any text drafted over it), cut-outs a dashed outline with a centre cross. A device's
+line, trunking its hatch and size (`60×80`, moved along the run clear of any text drafted over it), cut-outs a dashed outline with a centre cross; both can be
+[filled otherwise](#fills-of-trunking-and-cut-outs). A device's
 footprint is its datasheet size, and it covers what it stands on: a rail or trunking run is not seen behind it, though a
 cut-out's dashes are. A trunking run covers the plate behind it alike, with the plate's holes and edges, and has its hatch and size on top. Of two devices that overlap, the deeper one covers the other. What you draw on the page yourself is over the
 devices, except a hatch, a fill or an image, which is behind them. No line of the layout runs through a text; it stops either side. A device with no size is drawn dashed at the
@@ -171,6 +172,20 @@ A dimension selected has its section in the right panel, each row one undo step:
   Text does.
 
 `dimension {"item":"<id>","offset":25}` changes one from a command, with `a`, `b`, `axis` or `text`.
+
+## Fills of trunking and cut-outs
+
+Select a trunking run or a cut-out, or several, and open the right panel's **Page** card. **Fill** has the same choices as for
+[a shape drawn on a page](drawing.md#fills-and-what-lies-on-top): **None**, **Solid**, **Lines** at 45 degrees or **Dots**, with a colour and,
+for lines and dots, their spacing in mm on the page. A trunking run also has **Hatched**, which is how it is drawn until you choose otherwise.
+
+A filled run lies on the rails and under the devices, and a cut-out's fill under all of them. **Bring to front** puts the run or cut-out in
+front of the devices, and its fill then covers them; **Send to back** puts it behind everything but the plate. A run's size, tags, labels
+and dimensions are never covered: over a fill each has a blank patch behind it. What you draw on the page yourself keeps its own place.
+
+A fill is the page's own, as its labels are: the same run on another page of the enclosure does not change. A copy or an array is filled as
+the first one is. The page, the PDF, a print and a DXF show the same; in black and white a solid fill prints as a grey. The other side of
+a wall and the [drilling drawing](#drilling-drawing) show no fills.
 
 ## Labels
 
@@ -340,8 +355,8 @@ On another page the forms refuse to start: `Panel items go on a panel layout pag
   the same. Typed values count from the base point in millimetres of the panel, whatever the page's scale, and are not
   snapped. A device moved along its rail stays on it. A rail carries its devices. A move of nothing says `-K01 is already
   there.` and asks again.
-- **Copy** (Layout ▸ Modify): as Move, but the first one stays. A rail, trunking run or cut-out is copied with its sizes, its part and its
-  note, and is one more on the BOM; a rail's copy has no devices on it, a fitted plate's has its cut-outs. A **device** on the panel is the real one, so its copy is a new
+- **Copy** (Layout ▸ Modify): as Move, but the first one stays. A rail, trunking run or cut-out is copied with its sizes, its part, its
+  note and its fill, and is one more on the BOM; a rail's copy has no devices on it, a fitted plate's has its cut-outs. A **device** on the panel is the real one, so its copy is a new
   device: the prompt asks first, by name (`Make -K05, a copy of -K04? [Yes/No] <Yes>`). It has the same type and part and the next free tag, and is on
   no schematic page yet, like a device added in the Devices list. A dimension or a busbar is not copied: draw another.
 - **Array on panel** (Layout ▸ Modify; the **Array** lower in that list is for drawn lines and text): pick a rail, trunking run or cut-out, then type how many columns and how many rows, the first one among them,
@@ -372,6 +387,8 @@ with the door taken away, `face: "door-outside"` is refused (`+CP1 has no door.`
   `supplier`, `supplier_part_no` and `description` for their part.
 - `cutout {"location":"+CP1","face":"door-outside","at":[100,700],"size":"22.5","note":"Lamp"}` draws a cut-out by
   its centre: a diameter, or width x height.
+- `modifyshapes {"panel_items":["<id>"],"fill":"lines","colour":"grey","spacing":2.5}` fills trunking runs and cut-outs on the page shown,
+  or on `page`; `fill` is `usual`, `none`, `solid`, `lines` or `dots`, and `order` is `front` or `back`.
 - `fittedplate {"location":"+CP1","face":"bottom-outside","at":[150,100],"size":"200x100","use":"gland"}` draws a fitted plate by its
   centre; `use` is `gland`, `connector` or `mounting`. It takes a `note` and the fields of a part. With `item` it changes one, and a new
   `at` carries what is on it.
@@ -451,12 +468,12 @@ and in Calculations ▸ Heat: **Identity** (its location, W × H × D, the plate
 page's **Scale**). Select a rail, trunking run, busbar, cut-out or fitted plate to see its section:
 
 - **Rail:** Profile, Length, Start X, Y, Axis, **Used** (`412 of 500 mm · 9 devices`) and its part.
-- **Trunking:** Size W × D (one of the standard's sizes; a run's own size not among them shows first), Type (Slotted, Closed, Tray), Length, Start, Axis, Cut length and its part.
+- **Trunking:** Size W × D (one of the standard's sizes; a run's own size not among them shows first), Type (Slotted, Closed, Tray), [Fill](#fills-of-trunking-and-cut-outs), Length, Start, Axis, Cut length and its part.
 - **Busbar:** its part. Its ends are the devices it lies across (`panelbusbar`).
 - **A run's part:** Manufacturer, Manufacturer Part No, Description, Supplier, Supplier Part No, [Datasheet and Link](devices.md#datasheet-and-link), **Stock length** (the length one piece is
   sold in: the BOM then buys whole pieces and lists the cuts) and the tick **Consumable**, on until it is cleared (see
   [Consumables](reports.md#consumables)). The BOM counts a run in metres or in pieces of its stock length, so it has no Pack size. **Include in BOM**, beside it, takes a run off the BOM.
-- **Cut-out:** Size (`120x120` or a diameter `22.5`), Centre X, Y and Note.
+- **Cut-out:** Size (`120x120` or a diameter `22.5`), Centre X, Y, [Fill](#fills-of-trunking-and-cut-outs) and Note.
 - **Fitted plate:** Use (Gland plate, Connector plate or Side mounting plate), Size (`200x100`), Centre X, Y, Note and its part, listed on the
   BOM with the other parts until **Consumable** is ticked.
 - **On:** what a rail, a run, a cut-out or a device stands on, where its side has a [fitted plate](#fitted-plates).

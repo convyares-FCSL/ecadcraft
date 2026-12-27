@@ -687,6 +687,9 @@ Each field is left out while empty.
 - The page's `panel_labels` (left out while a new page's) is `{tag, bom_ref, own}`: for tags and for BOM items a look
   (`inline`, `leader`, `balloon`) or `null`, and `own`, a list of `{of, shows, label}`, each label once: one that was
   dragged, looks different or was removed.
+- The page's `panel_looks` (left out while empty) is how its trunking runs and cut-outs look where that differs, by item id: `{fill, order}`.
+  `fill` is `none` or `{"own": {"pattern", "color"}}` with an item's fill inside, and is left out while the thing is drawn as it is by itself (a
+  run hatched, a cut-out empty); `order` is its place from back to front, left out at 0.
 - A **panel item** has a `note` (one line, left out when none); a dimension's is printed in place of the length it measures. A `busbar` is
   `{"rail": "<id>", "from": "<device id>", "to": "<device id>", "part": <part line>}`, `part` left out while blank: a bar
   across the devices side by side on one rail between its two end devices. Its length is read from their footprints, never

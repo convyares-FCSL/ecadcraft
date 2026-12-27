@@ -1727,6 +1727,15 @@ fn panel(f: &mut Fixture) -> Vec<Op> {
                     },
                 },
                 panel_labels: labels(rail),
+                panel_looks: [(
+                    duct,
+                    ItemLook {
+                        fill: ItemFill::Own(ShapeFill { pattern: FillPattern::Lines { spacing: 2.5 }, color: Color::Rgb(0x80_8080) }),
+                        order: 1,
+                    },
+                )]
+                .into_iter()
+                .collect(),
                 ..Page::titled("Panel +CP1 rail").unwrap()
             },
             index: index + 1,

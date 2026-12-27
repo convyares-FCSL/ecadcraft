@@ -1665,7 +1665,7 @@ pub const PROGRAMMATIC_ONLY: &[(&str, &str)] = &[
     ("removeimage", "Library ▸ Images: Remove"),
     ("cleanupimages", "Library ▸ Images: Clean up"),
     ("modifytext", "The Device card on a picked text; by hand a double click, its grips and Move"),
-    ("modifyshapes", "The Device card on picked shapes: Fill, Bring to front, Send to back"),
+    ("modifyshapes", "The Device card on picked shapes and the Page card on picked trunking runs and cut-outs: Fill, Bring to front, Send to back"),
     ("findtext", "a read; Find and replace lists the texts"),
     ("modifyplacedimage", "The Device card on a picked image; by hand its grips, Move and Rotate"),
     ("deleteplacedimage", "Delete on a picked image"),

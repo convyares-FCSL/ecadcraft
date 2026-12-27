@@ -765,7 +765,7 @@ impl App {
             && self.project_open()
             && self.settings.inspector.device.is_none()
             && crate::inspector::placing_view::of(self).is_none();
-        let view = if on { crate::inspector::panel_page::current(self).filter(|v| v.item.is_none()) } else { None };
+        let view = if on { crate::inspector::panel_page::current(self).filter(|v| v.item.is_none() && v.several.is_none()) } else { None };
         self.shell.panels.on_page = view.map(|v| v.id);
         self.shell.panels.on_page.is_some()
     }

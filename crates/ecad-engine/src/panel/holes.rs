@@ -79,7 +79,7 @@ pub(super) fn drilling(doc: &Document, page: PageId, e: EnclosureId, sheet: &She
     out.append(&mut inside);
     for (id, it) in doc.panel_items().iter().filter(|(_, it)| it.enclosure == e && it.face == face) {
         if matches!(it.kind, PanelItemKind::Dimension { .. }) {
-            item(doc, enc, it, None, &mut Pen { l, draw, on: View::Face(face), of: PanelObject::Item(*id), out: &mut out });
+            item(doc, enc, it, Default::default(), None, &mut Pen { l, draw, on: View::Face(face), of: PanelObject::Item(*id), out: &mut out });
         }
     }
     let mut pen = Pen { l, draw, on: View::Face(face), of: PanelObject::Face(e, face), out: &mut out };

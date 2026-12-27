@@ -14,8 +14,8 @@ use ecad_model::objects::panel::{
 use ecad_model::objects::panel_labels::{LabelKey, LabelLook, LabelPlace, LabelShows, Labelled, Offset, PanelLabels};
 use ecad_model::objects::underlay::{Asset, AssetHash};
 use ecad_model::{
-    Author, Device, DeviceId, EnclosureId, Form, IdAllocator, ListTag, Location, LocationId, Op, Page, PageId, PageKind, PanelItemId, Representation,
-    RepresentationId, Role, Subject,
+    Author, Color, Device, DeviceId, EnclosureId, FillPattern, Form, IdAllocator, ItemFill, ItemLook, ListTag, Location, LocationId, Op, Page,
+    PageId, PageKind, PanelItemId, Representation, RepresentationId, Role, ShapeFill, Subject,
 };
 
 use crate::common::*;
@@ -39,6 +39,7 @@ fn panel_records_are_shown_raw_and_readable() {
     let index = l.document().page_order().len();
     let (gland, hole): (PanelItemId, PanelItemId) = (ids.fresh(), ids.fresh());
     let mut labels = PanelLabels { bom_ref: Some(LabelLook::Balloon), ..PanelLabels::default() };
+    let fill = ShapeFill { pattern: FillPattern::Dots { spacing: 1.5 }, color: Color::Index(8) };
     let dragged = LabelPlace::ByHand(Offset { x: Mm(12.0), y: Mm(-8.0) });
     labels.set(LabelKey { of: Labelled::Footprint(fp), shows: LabelShows::Tag }, Some((LabelLook::Leader, dragged)));
     l.commit(
@@ -98,6 +99,7 @@ fn panel_records_are_shown_raw_and_readable() {
                             },
                         },
                         panel_labels: labels,
+                        panel_looks: [(hole, ItemLook { fill: ItemFill::Own(fill), order: 4 })].into_iter().collect(),
                         ..Page::titled("Panel +CP1 rail").unwrap()
                     },
                     index: index + 1,
@@ -276,6 +278,10 @@ fn panel_records_are_shown_raw_and_readable() {
         // The page's labels: the rule for each, and the one dragged.
         "\"bom_ref\":\"balloon\"",
         "\"by_hand\":{\"x\":12,\"y\":-8}",
+        // How a cut-out looks on it.
+        &format!("\"panel_looks\":{{\"{}\":{{\"fill\":{{\"own\"", hole.hex()),
+        "\"dots\":{\"spacing\":1.5}",
+        "\"order\":4",
         "\"crop\":{\"rail\"",
         &rail.hex(),
         "\"crop\":{\"rails\":{\"first\"",
