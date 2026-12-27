@@ -1,5 +1,8 @@
 //! Wire labels and continuation texts.
 
+use super::label_grid::Bbox;
+pub use super::label_places::Drawn;
+use super::label_places::{Near, Placed, ROW_FROM, Size, Spot, Wanted};
 use super::*;
 
 /// One conductor label on a page.
@@ -217,7 +220,7 @@ pub enum LabelShape {
 
 impl LabelShape {
     /// How much of the wire a label of text width `w` takes, mm.
-    fn along(&self, w: f64) -> f64 {
+    pub(super) fn along(&self, w: f64) -> f64 {
         match self {
             LabelShape::Above => w,
             LabelShape::Inline(i) => i.length,
@@ -263,7 +266,7 @@ pub const INLINE_SIDE_GAP: f64 = 0.4;
 
 impl Inline {
     /// The box round the number, its gap or box, and its side texts, as placement keeps clear: centre `at` on the wire, angle `theta`.
-    fn footprint(&self, at: Pt, theta: f64) -> Bbox {
+    pub(super) fn footprint(&self, at: Pt, theta: f64) -> Bbox {
         let n = Pt::new(-theta.sin(), theta.cos());
         // The side texts lie below the box (right of an upward-reading wire), as the reference pack has them.
         let below = self.across / 2.0 + INLINE_SIDE_GAP + self.side_height;
@@ -271,20 +274,6 @@ impl Inline {
         text_box(base, theta, self.length.max(self.beside), self.across + INLINE_SIDE_GAP + self.side_height)
     }
 }
-
-/// The area two boxes share.
-fn overlap_area(a: &Bbox, b: &Bbox) -> f64 {
-    let w = a.1.x.min(b.1.x) - a.0.x.max(b.0.x);
-    let h = a.1.y.min(b.1.y) - a.0.y.max(b.0.y);
-    if w > 0.0 && h > 0.0 { w * h } else { 0.0 }
-}
-
-/// How far, in millimetres, a wire label keeps from a symbol's tag or label (a measured text box is a little
-/// narrower than its printed letters).
-const TEXT_ROOM: f64 = 0.5;
-
-/// How far, in millimetres, a wire label keeps from a cable slash: room for the core numbers drawn beside it.
-const SLASH_ROOM: f64 = 2.5;
 
 /// The vertices of a route path.
 pub fn path_vertices(p: &Primitive) -> Option<Vec<Pt>> {
@@ -324,10 +313,8 @@ pub(crate) fn reading_angle(a: Pt, b: Pt) -> f64 {
     theta
 }
 
-use crate::wires::label_grid::{Bbox, Grid, grown};
-
 /// The box round a label's text: baseline centre `at`, angle `theta`, width `w`, height `h`.
-fn text_box(at: Pt, theta: f64, w: f64, h: f64) -> Bbox {
+pub(super) fn text_box(at: Pt, theta: f64, w: f64, h: f64) -> Bbox {
     let (d, n) = (Pt::new(theta.cos(), theta.sin()), Pt::new(-theta.sin(), theta.cos()));
     let corners =
         [(-w / 2.0, 0.0), (w / 2.0, 0.0), (w / 2.0, h), (-w / 2.0, h)].map(|(u, v)| Pt::new(at.x + d.x * u + n.x * v, at.y + d.y * u + n.y * v));
@@ -348,76 +335,6 @@ pub fn label_box(l: &WireLabel) -> (Pt, Pt) {
     text_box(l.at, l.rotation, w, l.height)
 }
 
-/// How far, in millimetres, an inline label's box keeps from the ends of its straight: room for the point's mark.
-const INLINE_END_ROOM: f64 = 0.5;
-/// The step between the places tried along a wire, millimetres, and how many are tried each way at most.
-const STEP_MM: f64 = 1.0;
-const STEPS: usize = 16;
-
-/// How far from the middle of a straight a label is tried, nearest first, up to `most` each way.
-fn shifts(most: f64) -> Vec<f64> {
-    let most = most.max(0.0);
-    let steps = ((most / STEP_MM).ceil() as usize).min(STEPS);
-    let each = (1..=steps).flat_map(|k| [1.0, -1.0].map(|way| way * most * k as f64 / steps as f64));
-    std::iter::once(0.0).chain(each).collect()
-}
-
-/// The places tried for an inline label of length `length` on segment `a`-`b`: on the wire at its middle, then moved along
-/// it, as far as its box stays on the straight.
-fn inline_candidates(a: Pt, b: Pt, length: f64) -> Vec<Pt> {
-    let theta = reading_angle(a, b);
-    let d = Pt::new(theta.cos(), theta.sin());
-    let mid = Pt::new((a.x + b.x) / 2.0, (a.y + b.y) / 2.0);
-    let most = (a.dist(b) - length) / 2.0 - INLINE_END_ROOM;
-    shifts(most).into_iter().map(|s| Pt::new(mid.x + d.x * s, mid.y + d.y * s)).collect()
-}
-
-fn boxes_meet(a: &Bbox, b: &Bbox, clearance: f64) -> bool {
-    a.0.x < b.1.x + clearance && b.0.x < a.1.x + clearance && a.0.y < b.1.y + clearance && b.0.y < a.1.y + clearance
-}
-
-/// Whether segment `p`-`q` comes within `clearance` of box `b` (its own box test, then the
-/// segment sampled: labels are short, so a few samples are enough).
-fn segment_meets(b: &Bbox, p: Pt, q: Pt, clearance: f64) -> bool {
-    let grown = (Pt::new(b.0.x - clearance, b.0.y - clearance), Pt::new(b.1.x + clearance, b.1.y + clearance));
-    let seg = (Pt::new(p.x.min(q.x), p.y.min(q.y)), Pt::new(p.x.max(q.x), p.y.max(q.y)));
-    if !boxes_meet(&grown, &seg, 0.0) {
-        return false;
-    }
-    let len = p.dist(q);
-    let steps = ((len / 0.5).ceil() as usize).clamp(1, 2_000);
-    (0..=steps).any(|i| {
-        let t = i as f64 / steps as f64;
-        let x = Pt::new(p.x + (q.x - p.x) * t, p.y + (q.y - p.y) * t);
-        x.x >= grown.0.x && x.x <= grown.1.x && x.y >= grown.0.y && x.y <= grown.1.y
-    })
-}
-
-/// The places tried for a label of width `w` on segment `a`-`b`, nearest first (labels must
-/// not touch): above the line at its middle, then below it, then moved
-/// along the segment, then just past either end of it (a label longer than a short segment), then
-/// one text height further from the line.
-fn candidates(a: Pt, b: Pt, w: f64, h: f64) -> Vec<Pt> {
-    let theta = reading_angle(a, b);
-    let (d, n) = (Pt::new(theta.cos(), theta.sin()), Pt::new(-theta.sin(), theta.cos()));
-    let mid = Pt::new((a.x + b.x) / 2.0, (a.y + b.y) / 2.0);
-    let len = a.dist(b);
-    let g = gap(h);
-    let past = len / 2.0 + w / 2.0 + LABEL_CLEARANCE;
-    let shifts = [0.0, 0.25 * len, -0.25 * len, 0.4 * len, -0.4 * len, past, -past];
-    let mut out = Vec::new();
-    for ring in [0.0, h + LABEL_CLEARANCE] {
-        for shift in shifts {
-            for above in [true, false] {
-                // Below the line the baseline is a text height and a clearance under it.
-                let off = if above { g + ring } else { -(g + h + ring) };
-                out.push(Pt::new(mid.x + d.x * shift + n.x * off, mid.y + d.y * shift + n.y * off));
-            }
-        }
-    }
-    out
-}
-
 /// The segment at end `e` of a line (0 its first point, 1 its last), from that end inwards.
 fn end_segment(v: &[Pt], e: usize) -> Option<(Pt, Pt)> {
     let mut points: Vec<Pt> = v.to_vec();
@@ -428,9 +345,6 @@ fn end_segment(v: &[Pt], e: usize) -> Option<(Pt, Pt)> {
     points.into_iter().find(|p| p.dist(a) > 0.0).map(|b| (a, b))
 }
 
-/// How far, in millimetres, a destination starts from the end of its wire.
-const END_ROOM: f64 = 1.0;
-
 /// Whether the destinations of widths `widths` and height `h` fit on line `v`, clear of the point labels at its ends (one
 /// and a half heights each) and a height apart. The two of one straight line that is too short run
 /// together and read as one, and its ends are beside each other on the page anyway: it shows neither.
@@ -438,27 +352,6 @@ fn room_for_both(v: &[Pt], h: f64, widths: impl ExactSizeIterator<Item = f64>) -
     let (Some((a, b)), Some((c, d))) = (end_segment(v, 0), end_segment(v, 1)) else { return true };
     let one_line = a == d && b == c;
     !one_line || widths.len() < 2 || widths.sum::<f64>() + 4.0 * h <= a.dist(b)
-}
-
-/// The places tried for a destination of width `w` on the segment `a`-`b`, `a` being the wire's end: beside the line at
-/// that end, then further in along it.
-fn end_candidates(a: Pt, b: Pt, w: f64, h: f64) -> Vec<Pt> {
-    let theta = reading_angle(a, b);
-    let n = Pt::new(-theta.sin(), theta.cos());
-    let len = a.dist(b);
-    let d = Pt::new((b.x - a.x) / len, (b.y - a.y) / len);
-    let mut out = Vec::new();
-    for step in 0..6 {
-        let s = END_ROOM + w / 2.0 + f64::from(step) * (h + LABEL_CLEARANCE);
-        // Past the segment it would read as the next one's.
-        if step > 0 && s + w / 2.0 > len {
-            break;
-        }
-        for off in [gap(h), -(gap(h) + h)] {
-            out.push(Pt::new(a.x + d.x * s + n.x * off, a.y + d.y * s + n.y * off));
-        }
-    }
-    out
 }
 
 /// What each end of line `r` (of wire `c`) shows of where its wires go: `-X1:3` at the end on `-K1:A1`, both where two
@@ -522,36 +415,19 @@ fn busbar_first_runs(doc: &Document, routes: &[(RepresentationId, WireId, Vec<Pt
     out.into_iter().map(|(k, (i, _))| (k, i)).collect()
 }
 
-/// How far, in millimetres, a busbar's tag keeps from its run and from the line at its start (a feed wire).
-const BUSBAR_TAG_ROOM: f64 = 1.0;
-
-/// The places tried for a busbar's tag of width `w` on segment `a`-`b`: above the start of the segment first,
-/// then a wire label's places.
-fn busbar_candidates(a: Pt, b: Pt, w: f64, h: f64) -> Vec<Pt> {
-    let theta = reading_angle(a, b);
-    let (d, n) = (Pt::new(theta.cos(), theta.sin()), Pt::new(-theta.sin(), theta.cos()));
-    let start = if (b.x - a.x) * d.x + (b.y - a.y) * d.y >= 0.0 { a } else { b };
-    let along = w / 2.0 + BUSBAR_TAG_ROOM;
-    let off = gap(h) + BUSBAR_TAG_ROOM;
-    let mut out = vec![Pt::new(start.x + d.x * along + n.x * off, start.y + d.y * along + n.y * off)];
-    out.extend(candidates(a, b, w, h));
-    out
-}
-
 /// Every conductor label on `page` (one per route, of the wire it stands for ([`wire_of_route`]),
 /// on its longest segment, or one at each place a person gave) but
 /// those of the routes whose items are `hidden` (a cable drawn as a fan: its members' routes and
 /// their labels are not shown). `m` measures the labels; `lines`: the wires of the page's lines, read once for the page.
 ///
 /// # Semantics
-/// Labels are placed in route order. Each takes the first place (`candidates`) where its box
-/// keeps [`LABEL_CLEARANCE`] from the labels already placed and from every other wire on the
-/// page; failing that, the first place clear of labels; failing that, the first place.
+/// Labels are placed in route order, texts beside their wires before inline numbers. Where each may stand is told in
+/// [`super::label_places`].
 pub fn labels_measured(
     doc: &Document, lines: &LineWires<'_>, page: PageId, hidden: &std::collections::BTreeSet<ItemId>, m: &dyn Look,
     draws: &crate::styles::wire::WireDraws,
 ) -> Vec<WireLabel> {
-    labels_clear_of(doc, lines, page, hidden, None, m, draws)
+    labels_clear_of(doc, lines, page, hidden, Drawn::default(), m, draws)
 }
 
 /// A page's lines and which labels they get, before any is placed.
@@ -568,9 +444,6 @@ struct OnPage {
     /// The labels: the line each is on, what it reads and how.
     chosen: Vec<(usize, ecad_model::connectivity::wiring::Label, ecad_model::connectivity::wiring::LabelForm, Which)>,
 }
-
-/// How far from a PLC slot's edge the labels of the wires on it start, so that they stand in one row, mm.
-const ROW_FROM: f64 = 5.0;
 
 /// The leg `route` stands on a point of a PLC slot with, from that point out: an upright one that leaves the slot at the
 /// point's own edge.
@@ -805,63 +678,22 @@ fn chosen_on(
     OnPage { routes, anchors, legs_of, landings, copies, chosen }
 }
 
-/// [`labels_measured`] by a caller that has the page's device texts, `beside` ([`crate::devices::texts::all_texts_measured`]),
-/// which the labels keep clear of: they are not worked out a second time.
+/// [`labels_measured`] by a caller that has some of the page's other texts, `drawn`, which the labels keep clear of: they are not
+/// worked out a second time.
 pub fn labels_clear_of(
-    doc: &Document, lines: &LineWires<'_>, page: PageId, hidden: &std::collections::BTreeSet<ItemId>,
-    beside: Option<&[crate::devices::texts::PageText]>, m: &dyn Look, draws: &crate::styles::wire::WireDraws,
+    doc: &Document, lines: &LineWires<'_>, page: PageId, hidden: &std::collections::BTreeSet<ItemId>, drawn: Drawn<'_>, m: &dyn Look,
+    draws: &crate::styles::wire::WireDraws,
 ) -> Vec<WireLabel> {
     let sizes = Sizes::new(doc, m);
     let OnPage { routes, anchors, legs_of, landings, copies, chosen } = chosen_on(doc, lines, page, hidden, m, draws);
-    // The page's line segments and the labels placed so far, by cell: a place tried for a label
-    // is checked against what lies near it only.
-    let mut segments: Grid<(usize, Pt, Pt)> = Grid::default();
-    for (k, (_, _, v)) in routes.iter().enumerate() {
-        for s in v.windows(2) {
-            if let (Some(p), Some(q)) = (s.first(), s.get(1)) {
-                segments.insert((Pt::new(p.x.min(q.x), p.y.min(q.y)), Pt::new(p.x.max(q.x), p.y.max(q.y))), (k, *p, *q));
-            }
-        }
+    if chosen.is_empty() {
+        return Vec::new();
     }
-    // The symbols' own shown texts (tags, point labels, references): a wire label keeps clear of them. They are placed
-    // without looking at wire labels, so this never goes round in a circle.
-    let mut device_texts: Grid<Bbox> = Grid::default();
-    if !chosen.is_empty() {
-        let worked_out = if beside.is_none() { crate::devices::texts::all_texts_measured(doc, page, None, m) } else { Vec::new() };
-        for t in beside.unwrap_or(&worked_out).iter().filter(|t| t.shown) {
-            let d = &t.text;
-            let tw = m.width(doc, d.kind, ecad_model::look::TextStyle { height: d.height, ..m.text_style(doc, d.kind) }, &d.value);
-            let bx = crate::devices::text_place::turned_box(tw, d.height, d.at, d.halign, d.valign, d.rotation);
-            if bx.0.is_finite() && bx.1.is_finite() {
-                device_texts.insert(bx, bx);
-            }
-        }
-    }
-    // Cable slashes on the page, with their core numbers beside them: a wire label keeps clear of both.
-    let slashes: Vec<(Pt, Pt)> = doc
-        .representations_on(page)
-        .filter(|(_, r)| matches!(r.subject, ecad_model::Subject::Cable(_)))
-        .flat_map(|(_, r)| r.items.iter())
-        .filter_map(|i| match doc.items().get(i).map(|x| &x.kind) {
-            Some(ItemKind::Primitive(Primitive::Line { a, b })) => Some((*a, *b)),
-            _ => None,
-        })
-        .collect();
-    // The symbols themselves, which a box on the wire keeps clear of.
-    let mut symbols: Grid<Bbox> = Grid::default();
-    if chosen.iter().any(|(_, _, form, _)| *form == ecad_model::connectivity::wiring::LabelForm::Inline) {
-        for (_, r) in doc.representations_on(page).filter(|(_, r)| r.form == ecad_model::Form::Symbol) {
-            let drawn = crate::devices::tags::rep_definition(doc, r).and_then(|(def, pl)| crate::devices::texts::placed_box(def, &pl));
-            if let Some(bx) = drawn.filter(|b| b.0.is_finite() && b.1.is_finite()) {
-                symbols.insert(bx, bx);
-            }
-        }
-    }
-    let near = Near { routes: &routes, segments, device_texts, slashes, symbols };
+    let near = Near::new(doc, lines, page, &routes, drawn, m);
     let mut placed = Placed::default();
     let mut out: Vec<(usize, WireLabel)> = Vec::new();
-    // A box takes more room than a line of text and has fewer places, so it goes where the texts leave it one; where a wire
-    // goes is written last.
+    // An inline number takes more room than a line of text and has fewer places, so it goes where the texts leave it one; where a
+    // wire goes is written last.
     let mut chosen: Vec<_> = chosen.into_iter().enumerate().collect();
     chosen.sort_by_key(|(_, (_, _, form, which))| match which {
         Which::End(_) => 2,
@@ -869,95 +701,64 @@ pub fn labels_clear_of(
         _ => 0,
     });
     for (order, (i, label, form, which)) in chosen {
-        let leg = if let Which::Leg(k) = which { Some(k) } else { None };
-        let Some((rid, c, v)) = routes.get(i) else { continue };
+        let (Some((rid, c, v)), Some(legs)) = (routes.get(i), legs_of.get(i)) else { continue };
         let is_bar = doc.wires().get(c).is_some_and(|x| x.busbar.is_some());
         let (own, h, w, shape) = sizes.of(doc, m, *c, form, &label);
+        let size = Size { w, h, shape };
         let line = match which {
             Which::End(e) => end_segment(v, e),
-            _ => leg.and_then(|k| legs_of.get(i).and_then(|l| l.get(k)).map(|(p, q, _)| (*p, *q))).or_else(|| longest_segment(v)),
+            Which::Leg(k) => legs.get(k).map(|(p, q, _)| (*p, *q)).or_else(|| longest_segment(v)),
+            Which::Only | Which::Place(_) => longest_segment(v),
         };
-        let Some((a, b)) = line else { continue };
-        let theta = reading_angle(a, b);
-        if !theta.is_finite() {
-            continue;
-        }
+        let Some(line) = line.filter(|(a, b)| reading_angle(*a, *b).is_finite()) else { continue };
         // A place the person gave (the label moved along its wire) is used as it is, read along the segment it lies on.
         // A text cable on a leg takes the place stored for that leg; a line's one label, the first stored.
         let stored = anchors.get(i).and_then(|v| match which {
-            Which::Leg(k) => v.iter().copied().find(|s| legs_of.get(i).is_some_and(|l| leg_at(l, *s) == Some(k))),
+            Which::Leg(k) => v.iter().copied().find(|s| leg_at(legs, *s) == Some(k)),
             Which::Place(n) => v.get(n).copied(),
             Which::Only => v.first().copied(),
             Which::End(_) => None,
         });
-        let given = stored.and_then(|s| point_on(legs_of.get(i)?, s)).filter(|(sa, sb, p)| p.is_finite() && sa.dist(*sb) > 0.0);
+        let given = stored.and_then(|s| point_on(legs, s)).filter(|(sa, sb, p)| p.is_finite() && sa.dist(*sb) > 0.0);
         // In the row of its slot, while the label and the leg have room for it: tried before the other places.
         let row = landings.get(i).copied().flatten().filter(|_| which == Which::Only && given.is_none() && !is_bar);
-        let row = row.filter(|(end, inner)| ROW_FROM + shape.along(w) <= end.dist(*inner));
-        let theta = given.map_or(theta, |(sa, sb, _)| reading_angle(sa, sb));
-        let theta = row.map_or(theta, |(end, inner)| reading_angle(end, inner));
-        let (a, b) = row.unwrap_or((a, b));
-        let mut tried: Vec<(Pt, Bbox)> = match (given, &shape) {
-            (Some((_, _, p)), LabelShape::Above) => {
-                let n = Pt::new(-theta.sin(), theta.cos());
-                let off = gap(h);
-                let at = Pt::new(p.x + n.x * off, p.y + n.y * off);
-                vec![(at, text_box(at, theta, w, h))]
-            }
-            (Some((_, _, p)), LabelShape::Inline(i)) => vec![(p, i.footprint(p, theta))],
-            (None, LabelShape::Above) => match which {
-                Which::End(_) => end_candidates(a, b, w, h),
-                _ if is_bar => busbar_candidates(a, b, w, h),
-                _ => candidates(a, b, w, h),
-            }
-            .into_iter()
-            .filter(|p| p.is_finite())
-            .map(|p| (p, text_box(p, theta, w, h)))
-            .collect(),
-            (None, LabelShape::Inline(i)) => {
-                inline_candidates(a, b, i.length).into_iter().filter(|p| p.is_finite()).map(|p| (p, i.footprint(p, theta))).collect()
+        let row = row.filter(|on| size.fits_row(*on));
+        let in_row = row.map(|on| size.in_row(on)).unwrap_or_default();
+        let on = row.unwrap_or(line);
+        let (first, straights) = match (given, which) {
+            (Some((a, b, p)), _) => (vec![size.given((a, b), p)], Vec::new()),
+            (None, Which::End(_)) => (size.at_end(on), Vec::new()),
+            (None, _) if is_bar => (size.busbar(on), vec![on]),
+            (None, Which::Leg(_)) => (size.usual(on), vec![on]),
+            (None, Which::Only | Which::Place(_)) => {
+                let mut others: Vec<(Pt, Pt)> = legs.iter().map(|(a, b, _)| (*a, *b)).filter(|s| *s != on && s.0.dist(s.1) > 0.0).collect();
+                others.sort_by(|x, y| y.0.dist(y.1).total_cmp(&x.0.dist(x.1)));
+                (in_row.iter().copied().chain(size.usual(on)).collect(), std::iter::once(on).chain(others).collect())
             }
         };
-        if let Some((end, inner)) = row {
-            tried.splice(0..0, row_places(end, inner, w, h, theta, &shape));
+        let first = first.into_iter().filter(|s| s.at.is_finite()).collect();
+        let wanted = Wanted { rep: *rid, size, first, straights, off_symbols: !matches!(which, Which::End(_)) };
+        let may_move = |s: &Spot| given.is_none() && !is_bar && which == Which::Only && !in_row.iter().any(|r| r.at == s.at);
+        let Some((spot, moved)) = placed.place(&wanted, may_move, &near) else { continue };
+        for (k, at) in moved {
+            if let Some((_, l)) = out.get_mut(k) {
+                l.at = at;
+            }
         }
-        let inline = matches!(shape, LabelShape::Inline(_));
-        let clear = |bx: &Bbox| near.is_clear_of_texts(bx) && placed.is_clear(bx, None);
-        let off_symbols = |bx: &Bbox| !inline || near.is_clear_of_symbols(bx);
-        let pick = tried.iter().find(|(_, bx)| clear(bx) && near.is_clear_of_wires(bx, *rid) && near.is_clear_of_slashes(bx) && off_symbols(bx));
-        let cramped = inline && pick.is_none();
-        let pick = pick
-            .or_else(|| tried.iter().find(|(_, bx)| clear(bx) && near.is_clear_of_slashes(bx) && off_symbols(bx)))
-            .or_else(|| tried.iter().find(|(_, bx)| clear(bx) && near.is_clear_of_slashes(bx)))
-            .or_else(|| tried.iter().find(|(_, bx)| clear(bx)))
-            // Nowhere clear: the place that covers the least of the other texts, and of the symbols for a box.
-            .or_else(|| {
-                let covered = |bx: &Bbox| -> f64 {
-                    let symbols = if inline { near.symbols.near(bx) } else { Vec::new() };
-                    let texts = placed.near(bx).map(|(_, q)| q).chain(near.device_texts.near(bx).into_iter().copied());
-                    texts.chain(symbols.into_iter().copied()).map(|q| overlap_area(bx, &q)).sum()
-                };
-                tried.iter().min_by(|x, y| covered(&x.1).total_cmp(&covered(&y.1)))
-            });
-        let Some((at, bx)) = pick else { continue };
-        let in_row = row.is_some_and(|(end, inner)| row_places(end, inner, w, h, theta, &shape).iter().any(|(p, _)| p == at));
-        let may_move = given.is_none() && !in_row && !is_bar && which == Which::Only;
-        let mine = placed.add(*at, *bx, Movable { rep: *rid, a, b, w, h, shape: shape.clone(), may_move });
+        // An inline number with no room on its wire is written beside it.
+        let shape = if spot.is_on_wire() { wanted.size.shape } else { LabelShape::Above };
         out.push((
             order,
             WireLabel {
                 conductor: *c,
                 rep: *rid,
-                at: *at,
-                rotation: theta,
+                at: spot.at,
+                rotation: spot.rotation(),
                 height: h,
                 text: label.text,
                 error: label.error,
                 provisional: label.provisional,
-                width: match &shape {
-                    LabelShape::Above => w,
-                    LabelShape::Inline(i) => i.length,
-                },
+                width: shape.along(w),
                 own,
                 shape,
                 which,
@@ -968,185 +769,9 @@ pub fn labels_clear_of(
                 },
             },
         ));
-        if cramped && may_move {
-            for (k, at) in placed.make_room(mine, &tried, &near) {
-                if let Some((_, l)) = out.get_mut(k) {
-                    l.at = at;
-                }
-            }
-        }
     }
     out.sort_by_key(|(order, _)| *order);
     out.into_iter().map(|(_, l)| l).collect()
-}
-
-/// What a label keeps clear of besides the other labels.
-struct Near<'a> {
-    routes: &'a [(RepresentationId, WireId, Vec<Pt>)],
-    /// The page's line segments, each with the number of its line in `routes`.
-    segments: Grid<(usize, Pt, Pt)>,
-    device_texts: Grid<Bbox>,
-    slashes: Vec<(Pt, Pt)>,
-    symbols: Grid<Bbox>,
-}
-
-// The tests need the boxes to meet within the clearance, so looking only at what is filed near the box grown by it finds
-// everything that could touch.
-impl Near<'_> {
-    fn is_clear_of_texts(&self, bx: &Bbox) -> bool {
-        self.device_texts.near(&grown(bx, TEXT_ROOM)).into_iter().all(|q| !boxes_meet(bx, q, TEXT_ROOM))
-    }
-
-    /// Clear of every line but that of `rep`.
-    fn is_clear_of_wires(&self, bx: &Bbox, rep: RepresentationId) -> bool {
-        self.segments
-            .near(&grown(bx, LABEL_CLEARANCE / 2.0))
-            .into_iter()
-            .filter(|(k, _, _)| self.routes.get(*k).is_some_and(|(r, _, _)| *r != rep))
-            .all(|(_, p, q)| !segment_meets(bx, *p, *q, LABEL_CLEARANCE / 2.0))
-    }
-
-    fn is_clear_of_slashes(&self, bx: &Bbox) -> bool {
-        self.slashes.iter().all(|(p, q)| !segment_meets(bx, *p, *q, SLASH_ROOM))
-    }
-
-    fn is_clear_of_symbols(&self, bx: &Bbox) -> bool {
-        self.symbols.near(bx).into_iter().all(|q| !boxes_meet(bx, q, 0.0))
-    }
-
-    /// Clear of all of these, for a label on the line of `rep`.
-    fn is_clear(&self, bx: &Bbox, rep: RepresentationId) -> bool {
-        self.is_clear_of_texts(bx) && self.is_clear_of_wires(bx, rep) && self.is_clear_of_slashes(bx) && self.is_clear_of_symbols(bx)
-    }
-}
-
-/// A label placed: its straight and its size, and whether the program may put it elsewhere on that straight.
-struct Movable {
-    rep: RepresentationId,
-    a: Pt,
-    b: Pt,
-    w: f64,
-    h: f64,
-    shape: LabelShape,
-    may_move: bool,
-}
-
-impl Movable {
-    /// The places along its straight, on the side of the wire it is on at `now`.
-    fn places(&self, now: Pt) -> Vec<(Pt, Bbox)> {
-        let theta = reading_angle(self.a, self.b);
-        let (d, n) = (Pt::new(theta.cos(), theta.sin()), Pt::new(-theta.sin(), theta.cos()));
-        match &self.shape {
-            LabelShape::Inline(i) => inline_candidates(self.a, self.b, i.length).into_iter().map(|p| (p, i.footprint(p, theta))).collect(),
-            LabelShape::Above => {
-                let mid = Pt::new((self.a.x + self.b.x) / 2.0, (self.a.y + self.b.y) / 2.0);
-                let off = (now.x - mid.x) * n.x + (now.y - mid.y) * n.y;
-                let at = |s: f64| Pt::new(mid.x + d.x * s + n.x * off, mid.y + d.y * s + n.y * off);
-                shifts(self.a.dist(self.b) / 2.0).into_iter().map(at).map(|p| (p, text_box(p, theta, self.w, self.h))).collect()
-            }
-        }
-    }
-}
-
-/// How far a label rather goes, in millimetres, than cover a square millimetre of a symbol's box.
-const ON_SYMBOL: f64 = 10.0;
-
-/// The labels placed so far, by their number, and the boxes they have.
-#[derive(Default)]
-struct Placed {
-    labels: Vec<(Pt, Bbox, Movable)>,
-    /// Their numbers by cell; a label that moved is filed at its old place too.
-    cells: Grid<usize>,
-}
-
-impl Placed {
-    fn add(&mut self, at: Pt, bx: Bbox, label: Movable) -> usize {
-        self.labels.push((at, bx, label));
-        self.cells.insert(bx, self.labels.len() - 1);
-        self.labels.len() - 1
-    }
-
-    fn near(&self, bx: &Bbox) -> impl Iterator<Item = (usize, Bbox)> + '_ {
-        let mut found: Vec<usize> = self.cells.near(bx).into_iter().copied().collect();
-        found.sort_unstable();
-        found.dedup();
-        found.into_iter().filter_map(|k| Some((k, self.labels.get(k)?.1)))
-    }
-
-    /// The labels too near box `bx`, but label `but`.
-    fn meeting(&self, bx: &Bbox, but: Option<usize>) -> Vec<usize> {
-        let near = self.near(&grown(bx, LABEL_CLEARANCE)).filter(|(k, q)| Some(*k) != but && boxes_meet(bx, q, LABEL_CLEARANCE));
-        near.map(|(k, _)| k).collect()
-    }
-
-    fn is_clear(&self, bx: &Bbox, but: Option<usize>) -> bool {
-        self.meeting(bx, but).is_empty()
-    }
-
-    /// Finds label `mine`, which has no clear place among `tried`, one that the labels beside it can make way for along their
-    /// own wires, with the least of moving. Answers the labels moved and where to; none when there is no such place.
-    fn make_room(&mut self, mine: usize, tried: &[(Pt, Bbox)], near: &Near<'_>) -> Vec<(usize, Pt)> {
-        let Some(rep) = self.labels.get(mine).map(|(_, _, l)| l.rep) else { return Vec::new() };
-        let mut best: Option<(f64, Vec<(usize, Pt, Bbox)>)> = None;
-        for (at, bx) in tried.iter().filter(|(_, bx)| near.is_clear(bx, rep)) {
-            let mut moved = vec![(mine, *at, *bx)];
-            let mut cost = 0.0;
-            let all = self.meeting(bx, Some(mine)).into_iter().all(|k| match self.way_for(k, mine, &moved, near) {
-                Some((by, at, bx)) => {
-                    cost += by;
-                    moved.push((k, at, bx));
-                    true
-                }
-                None => false,
-            });
-            if all && best.as_ref().is_none_or(|(least, _)| cost < *least) {
-                best = Some((cost, moved));
-            }
-        }
-        let moved = best.map(|(_, m)| m).unwrap_or_default();
-        for (k, to, bx) in &moved {
-            if let Some((at, now, _)) = self.labels.get_mut(*k) {
-                (*at, *now) = (*to, *bx);
-                self.cells.insert(*bx, *k);
-            }
-        }
-        moved.into_iter().map(|(k, at, _)| (k, at)).collect()
-    }
-
-    /// The best place label `k` can move to, clear of all but label `mine`'s old place, and of what has `moved`: what it costs
-    /// (how far it goes, and what of a symbol it covers), the place and its box.
-    fn way_for(&self, k: usize, mine: usize, moved: &[(usize, Pt, Bbox)], near: &Near<'_>) -> Option<(f64, Pt, Bbox)> {
-        let (at, now, label) = self.labels.get(k).filter(|(_, _, l)| l.may_move)?;
-        let middle = |b: &Bbox| Pt::new((b.0.x + b.1.x) / 2.0, (b.0.y + b.1.y) / 2.0);
-        let free = |bx: &Bbox| {
-            moved.iter().all(|(_, _, q)| !boxes_meet(bx, q, LABEL_CLEARANCE))
-                && self.meeting(bx, Some(k)).into_iter().all(|o| o == mine || moved.iter().any(|(m, _, _)| *m == o))
-        };
-        let inline = matches!(label.shape, LabelShape::Inline(_));
-        let fits = |bx: &Bbox| free(bx) && near.is_clear_of_texts(bx) && near.is_clear_of_wires(bx, label.rep) && near.is_clear_of_slashes(bx);
-        // A text may stand beside its symbol, but rather not.
-        let cost = |bx: &Bbox| {
-            let on_symbols: f64 = near.symbols.near(bx).into_iter().map(|q| overlap_area(bx, q)).sum();
-            middle(bx).dist(middle(now)) + ON_SYMBOL * on_symbols
-        };
-        let places = label.places(*at).into_iter().filter(|(_, bx)| fits(bx) && (!inline || near.is_clear_of_symbols(bx)));
-        places.map(|(p, bx)| (cost(&bx), p, bx)).min_by(|x, y| x.0.total_cmp(&y.0))
-    }
-}
-
-/// The places tried for a label of width `w` in the row of the slot its wire leaves at `end` towards `inner`: at the
-/// row's distance from the slot, beside the wire, then on its other side; a box on the wire itself.
-fn row_places(end: Pt, inner: Pt, w: f64, h: f64, theta: f64, shape: &LabelShape) -> Vec<(Pt, Bbox)> {
-    let up = if inner.y > end.y { 1.0 } else { -1.0 };
-    let on = Pt::new(end.x, end.y + up * (ROW_FROM + shape.along(w) / 2.0));
-    match shape {
-        LabelShape::Inline(i) => vec![(on, i.footprint(on, theta))],
-        LabelShape::Above => {
-            let n = Pt::new(-theta.sin(), theta.cos());
-            let beside = |off: f64| Pt::new(on.x + n.x * off, on.y + n.y * off);
-            [gap(h), -(gap(h) + h)].map(beside).into_iter().map(|p| (p, text_box(p, theta, w, h))).collect()
-        }
-    }
 }
 
 /// The wires on a PLC slot of `page` whose number has no room in its row, the leg on the slot being too short: each with

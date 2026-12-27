@@ -7,6 +7,7 @@ pub(crate) mod leg_labels;
 pub(crate) mod line_potential;
 pub(crate) mod loose_lines;
 pub(crate) mod nets;
+mod number_clear;
 mod number_form;
 mod numbering_styles;
 mod order;
