@@ -236,25 +236,12 @@ crate::word_enum! {
     }
 }
 
-crate::word_enum! {
-    /// A face of an enclosure that a panel layout page does not have. Left and right are as seen from the front.
-    #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
-    pub enum OtherFace {
-        Left,
-        Right,
-        Top,
-        Bottom,
-    }
-}
-
 /// Why something in the 3D design is not on the panel, or is drawn plainer than asked.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case", deny_unknown_fields)]
 pub enum WhyLeftOut {
     /// No device is assigned to the part.
     NoDevice,
-    /// It stands on a face the page does not have.
-    OnFace(OtherFace),
     /// It stands on no face.
     OffFace,
     /// All of it lies behind the door it is on, so nothing of it is seen.
@@ -276,8 +263,6 @@ impl WhyLeftOut {
     pub fn words(self) -> String {
         match self {
             WhyLeftOut::NoDevice => "no device assigned".into(),
-            WhyLeftOut::OnFace(f @ (OtherFace::Left | OtherFace::Right)) => format!("on the {} side", f.word()),
-            WhyLeftOut::OnFace(f) => format!("on the {}", f.word()),
             WhyLeftOut::OffFace => "on no face".into(),
             WhyLeftOut::BehindDoor => "behind the door".into(),
             WhyLeftOut::UsedTwice => "one device on two parts".into(),

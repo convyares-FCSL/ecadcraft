@@ -1076,7 +1076,7 @@ What a field above holds, where that is more than one word or number.
 | How an enclosure stands | `Installation` | `stand`, `left`, `right` |
 | The lowest temperatures a heater is for | `HeaterNeed` | `min_ambient`, `min_inside` |
 | Other heat in an enclosure | `OtherLoad` | `what`, `heat_loss` |
-| What 3D last said of an enclosure | `EnclosureIn3d` | `link`, `taken`, `size`, `plate`, `door`, `left_out` |
+| What 3D last said of an enclosure | `EnclosureIn3d` | `link`, `taken`, `size`, `room`, `plate`, `door`, `left_out` |
 | A plate or a door in 3D | `SheetIn3d` | `size`, `view` |
 | What was left out of an update from 3D | `LeftOut` | `name`, `why` |
 | What 3D last said of a device | `DeviceIn3d` | `face`, `at`, `turn`, `part_no`, `shape` |
@@ -1085,6 +1085,7 @@ What a field above holds, where that is more than one word or number.
 | What 3D last said of a rail | `ItemIn3d::rail` | `face`, `from`, `axis`, `length`, `profile`, `part_no` |
 | What 3D last said of a trunking run | `ItemIn3d::trunking` | `face`, `from`, `axis`, `length`, `width`, `depth`, `style`, `part_no` |
 | What 3D last said of a cut-out | `ItemIn3d::cut_out` | `face`, `at`, `shape` |
+| What 3D last said of a fitted plate | `ItemIn3d::fitted_plate` | `face`, `at`, `size`, `part_no` |
 | What a dimension starts or ends at, a place on the face | `Anchor::face` | `face`, `point` |
 | What a dimension starts or ends at, a panel item | `Anchor::item` | `item`, `point` |
 | What a dimension starts or ends at, a device | `Anchor::footprint` | `rep`, `point` |

@@ -156,10 +156,10 @@ fn record_and_definition_hashes_are_pinned() {
         // A panel busbar and a page of a band of two rails. A cable's from_end; a fuse bank output's own designation.
         // An item ticked as a consumable, and a rail as an item in metres with its stock length.
         // A panel layout page's labels: both rules, one dragged and one deleted.
-        // What 3D last said of a panel: the enclosure (detached, two things left out), a rail, a trunking run and a
-        // cut-out that differ from ECAD's, a footprint moved since, a page with device detail off, and a page of two
+        // What 3D last said of a panel: the enclosure (detached, two things left out), a rail, a trunking run, a
+        // cut-out and a fitted plate that differ from ECAD's, a footprint moved since, a page with device detail off, and a page of two
         // walls with a hole in one.
-        ("head", "6e5af3152b42cf8cf7bea8d0066e3ddd9264ba89971338e642ebe8f3d4a78df1"),
+        ("head", "164641fcf7050d69889df789f23fb5f196d3b4f9b29d95386d20f0ea9f22c991"),
     ];
     for ((name, h), (wname, w)) in got.iter().chain(std::iter::once(&head)).zip(want) {
         assert_eq!((*name, h.as_str()), (wname, w), "a pinned hash changed");
@@ -174,8 +174,8 @@ fn record_and_definition_hashes_are_pinned() {
 /// that number. A changed hash under the number the last release wrote is the forgotten bump.
 const PIN: Pin = Pin {
     version: 13,
-    records: "6e5af3152b42cf8cf7bea8d0066e3ddd9264ba89971338e642ebe8f3d4a78df1",
-    snapshot: "40d699356acbeb5f5eaf5a27fad1391dd6752691d74bb49d54e660e64a812e10",
+    records: "164641fcf7050d69889df789f23fb5f196d3b4f9b29d95386d20f0ea9f22c991",
+    snapshot: "2fc308446e842ce149f38c28a5bbdfa9b792a41f7cd58a6195a9b1fd84cbad00",
 };
 
 /// See [`PIN`].

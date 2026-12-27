@@ -287,9 +287,8 @@ fn a_size_that_lacks_only_its_depth_gets_3ds_preset() {
 /// The words Checks translates are the ones the debugger and a merge show in English.
 #[test]
 fn a_reason_reads_the_same_wherever_it_is_said() {
-    use ecad_model::objects::panel::in_3d::{OtherFace, WhyLeftOut};
-    let faces = [OtherFace::Left, OtherFace::Right, OtherFace::Top, OtherFace::Bottom].map(WhyLeftOut::OnFace);
-    let others = [
+    use ecad_model::objects::panel::in_3d::WhyLeftOut;
+    let reasons = [
         WhyLeftOut::NoDevice,
         WhyLeftOut::OffFace,
         WhyLeftOut::BehindDoor,
@@ -299,7 +298,7 @@ fn a_reason_reads_the_same_wherever_it_is_said() {
         WhyLeftOut::TooHeavy,
         WhyLeftOut::UnknownProfile,
     ];
-    for why in faces.into_iter().chain(others) {
+    for why in reasons {
         assert_eq!(ecad_electrical::panel::from_3d::reason(why).as_text(), Some(why.words().as_str()));
     }
 }

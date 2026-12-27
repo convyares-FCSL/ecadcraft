@@ -666,17 +666,17 @@ Each field is left out while empty.
   `other_loads`: a list of a `heat_loss` in W and, when said, `what` it is (up to 80 characters), left out when empty.
 - An enclosure's, a footprint's and a panel item's **`in_3d`** (each left out while there is none) is what 3D last said of it,
   beside ECAD's own values ([why](../design/panel-from-3d.md)). `panelfrom3d` writes them; `paneldetach` and `panelfollow` change an enclosure's `link`. All lengths are in mm.
-  - An enclosure's is `{"link", "taken", "size", "plate", "door", "left_out"}`: `link` is `follows` (left out) or `detached`,
-    `taken` the fingerprint of the drawing last taken, `size` the outer size, `plate` and `door` (left out when it has none)
+  - An enclosure's is `{"link", "taken", "size", "room", "plate", "door", "left_out"}`: `link` is `follows` (left out) or `detached`,
+    `taken` the fingerprint of the drawing last taken, `size` the outer size, `room` the length from the front of the plate to the shut door (left out when 3D could not measure it), `plate` and `door` (left out when it has none)
     `{"size": {"width", "height"}, "view": "<hash>"}`, and `left_out` (left out while empty) a list of `{"name", "why"}`. `why` is
-    `no_device`, `{"on_face": "left"}` (or `right`, `top`, `bottom`), `off_face`, `behind_door`, `used_twice`, `not_in_project`,
+    `no_device`, `off_face`, `behind_door`, `used_twice`, `not_in_project`,
     `other_enclosure`, `too_heavy` or `unknown_profile`.
   - A footprint's is `{"face", "at", "turn", "part_no", "shape"}`: `turn` is left out while upright, `part_no` while unknown, and
     `shape` for a stand-in box, whose size is made up. `shape` is `{"size", "front", "picture"}`: `front` is how far it stands out from the face, and `picture` is
     `{"view": "<hash>", "fits": {"width", "height"}}`, the part view and the size of the footprint it was made for.
   - A panel item's is of the item's own kind: `{"rail": {"face", "from", "axis", "length", "profile", "part_no"}}`,
-    `{"trunking": {"face", "from", "axis", "length", "width", "depth", "style", "part_no"}}` or
-    `{"cut_out": {"face", "at", "shape"}}`. A dimension and a busbar have none.
+    `{"trunking": {"face", "from", "axis", "length", "width", "depth", "style", "part_no"}}`,
+    `{"cut_out": {"face", "at", "shape"}}` or `{"fitted_plate": {"face", "at", "size", "part_no"}}`, `part_no` left out while unknown. A dimension and a busbar have none.
 - A **`panel_layout` page** names its `enclosure` and `scale` (`1:4`; a page type's `scale` is what its new pages take). An
   enclosure has one overview page and any number of others. A footprint is a representation of the form `Footprint` (face,
   centre, quarter turn, rail, or the fitted `plate` it stands on when it is on no rail) with the role `footprint`.

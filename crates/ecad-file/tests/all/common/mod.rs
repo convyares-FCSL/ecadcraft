@@ -1023,6 +1023,12 @@ pub(crate) fn fixture() -> Fixture {
         let at = FacePt::new(150.0, 100.0);
         let part = ecad_model::objects::parts::PartLine { manufacturer_part_no: Some("GP-1".parse().unwrap()), ..Default::default() };
         let fitted = PanelItemKind::FittedPlate { usage: PlateUse::Gland, at, size: Size2::new(200.0, 100.0), part };
+        let seen = ecad_model::objects::panel::in_3d::ItemIn3d::FittedPlate {
+            face: Face::BottomOutside,
+            at,
+            size: Size2::new(200.0, 110.0),
+            part_no: Some("GP-1".parse().unwrap()),
+        };
         let entry = PanelItemKind::CutOut { at, shape: CutOutShape::Round { diameter: Mm(20.5) } };
         let shows = Shows::Whole { views: [View::Face(Face::BottomOutside)].into_iter().collect(), overview: false };
         let view = PanelView { shows, holes_from: Some(FaceCorner::BottomLeft), ..Default::default() };
@@ -1032,7 +1038,7 @@ pub(crate) fn fixture() -> Fixture {
         f.commit(
             "Gland plate and its drilling page",
             vec![
-                Op::CreatePanelItem { id: plate, item: on_bottom(None, fitted) },
+                Op::CreatePanelItem { id: plate, item: PanelItem { in_3d: Some(seen), ..on_bottom(None, fitted) } },
                 Op::CreatePanelItem { id: gland, item: on_bottom(Some(plate), entry) },
                 Op::AddPage { id: drilling, page, index: index + 2 },
                 Op::AddPage { id: own, page: by_itself, index: index + 3 },
@@ -1685,11 +1691,12 @@ fn panel(f: &mut Fixture) -> Vec<Op> {
         link: LinkTo3d::Detached,
         taken: DrawingFingerprint(AssetHash([0x3D; 32])),
         size: Size3::new(600.0, 800.0, 260.0),
+        room: Some(Mm(180.0)),
         plate: SheetIn3d { size: Size2::new(530.0, 730.0), view: plate_view },
         door: Some(SheetIn3d { size: Size2::new(598.0, 798.0), view: door_view }),
         left_out: vec![
             LeftOut { name: "Earth bar".parse().unwrap(), why: WhyLeftOut::NoDevice },
-            LeftOut { name: "-F9".parse().unwrap(), why: WhyLeftOut::OnFace(OtherFace::Left) },
+            LeftOut { name: "-F9".parse().unwrap(), why: WhyLeftOut::OffFace },
         ],
     }));
     if let Some(h) = enclosure_entry.heat.as_mut() {

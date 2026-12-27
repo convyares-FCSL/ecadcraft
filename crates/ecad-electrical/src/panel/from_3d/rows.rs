@@ -10,7 +10,7 @@
 //!   another finding.
 //! - Which views are lost is what the engine found ([`crate::checks::images::LostImages`]).
 
-use ecad_model::objects::panel::in_3d::{ItemIn3d, LinkTo3d, OtherFace, WhyLeftOut};
+use ecad_model::objects::panel::in_3d::{ItemIn3d, LinkTo3d, WhyLeftOut};
 use ecad_model::objects::panel::{PanelItemKind, PanelPlacement, Size2};
 use ecad_model::{DeviceId, Document, Enclosure, EnclosureId};
 
@@ -49,10 +49,6 @@ impl CheckSource for From3dRows {
 pub fn reason(why: WhyLeftOut) -> Fill {
     Fill::Word(match why {
         WhyLeftOut::NoDevice => "no device assigned",
-        WhyLeftOut::OnFace(OtherFace::Left) => "on the left side",
-        WhyLeftOut::OnFace(OtherFace::Right) => "on the right side",
-        WhyLeftOut::OnFace(OtherFace::Top) => "on the top",
-        WhyLeftOut::OnFace(OtherFace::Bottom) => "on the bottom",
         WhyLeftOut::OffFace => "on no face",
         WhyLeftOut::BehindDoor => "behind the door",
         WhyLeftOut::UsedTwice => "one device on two parts",

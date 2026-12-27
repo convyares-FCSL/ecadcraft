@@ -42,7 +42,7 @@ fn enclosure_in_3d(drawing: u8, name: &str) -> EnclosureIn3d {
         plate: SheetIn3d { size: Size2::new(530.0, 730.0), view: AssetHash([0xA0; 32]) },
         door: Some(SheetIn3d { size: Size2::new(598.0, 798.0), view: AssetHash([0xA1; 32]) }),
         room: Some(Mm(180.0)),
-        left_out: vec![LeftOut { name: name.parse().unwrap(), why: WhyLeftOut::OnFace(OtherFace::Left) }],
+        left_out: vec![LeftOut { name: name.parse().unwrap(), why: WhyLeftOut::OffFace }],
     }
 }
 
@@ -211,7 +211,7 @@ fn two_drawings_taken_on_two_branches_ask_in_words() {
         "the last update from 3D",
         "follows 3D, drawing 07070707…",
         "follows 3D, drawing 08080808…",
-        "left out: Fan (on the left side)",
+        "left out: Fan (on no face)",
         "on the plate at 110, 596.5; in 3D on the plate at 110, 596.5",
         "in 3D on the plate at 120, 596.5, 45 × 90 × 75, part CON-45-A, front 82.5 mm",
     ] {
@@ -289,9 +289,9 @@ fn the_records_read_only_as_they_are_written() {
     let e = enclosure_in_3d(7, "Fan");
     let text = serde_json::to_string(&e).unwrap();
     assert!(!text.contains("link"), "following is the default: {text}");
-    assert!(text.contains(r#""left_out":[{"name":"Fan","why":{"on_face":"left"}}]"#), "{text}");
+    assert!(text.contains(r#""left_out":[{"name":"Fan","why":"off_face"}]"#), "{text}");
     assert_eq!(serde_json::from_str::<EnclosureIn3d>(&text).unwrap(), e);
-    assert!(serde_json::from_str::<EnclosureIn3d>(&text.replace("\"left\"", "\"door\"")).is_err());
+    assert!(serde_json::from_str::<EnclosureIn3d>(&text.replace("\"off_face\"", "\"on_face\"")).is_err());
     let detached = EnclosureIn3d { link: LinkTo3d::Detached, door: None, room: None, left_out: Vec::new(), ..e };
     let text = serde_json::to_string(&detached).unwrap();
     assert!(text.contains(r#""link":"detached""#) && !text.contains("door") && !text.contains("room") && !text.contains("left_out"), "{text}");
