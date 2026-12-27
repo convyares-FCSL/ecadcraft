@@ -101,3 +101,36 @@ fn twice_the_wires_is_about_twice_the_work() {
         assert!(one > 0 && two < one * 5 / 2, "{one} comparisons for 4 wires, {two} for 8");
     }
 }
+
+/// A page of up to 200 wires with a tagged coil on each: twice the circuits is about twice the boxes looked at to place the tags, and to
+/// tidy every wire.
+#[test]
+fn tags_and_tidying_cost_what_is_near_them() {
+    let work = |rows: u32| {
+        let mut h = H::new(0x1F93);
+        let page = h.first_page();
+        let coil = id(&h.run("place", json!({"symbol": "coil", "at": [0, 0]})).unwrap(), "device");
+        // A jog in one of its two wires.
+        for points in [json!([[0, 5], [0, 15], [1, 15], [1, 30]]), json!([[0, -5], [0, -20]])] {
+            h.run("wire", json!({"points": points})).unwrap();
+        }
+        let mut handles = h.rep_handles(page, coil);
+        let lines: Vec<_> = h.doc().routes_on(page).collect();
+        handles.extend(lines.into_iter().map(|r| h.line_handle(page, r).hex()));
+        h.run("array", json!({"handles": handles, "type": "rectangular", "rows": rows, "cols": 10, "colSpacing": 35, "rowSpacing": 60})).unwrap();
+        let d = h.doc();
+        assert_eq!(d.routes_on(page).count(), rows as usize * 20);
+        let before = ecad_electrical::dev::boxes_compared();
+        assert!(ecad_engine::devices::draw::all_texts_on_page(&d, page).len() >= rows as usize * 10);
+        let tags = ecad_electrical::dev::boxes_compared() - before;
+        let lines = d.routes_on(page).collect();
+        let before = ecad_electrical::dev::boxes_compared();
+        let tidied = ecad_electrical::wires::tidy::tidy(&d, page, &lines);
+        assert_eq!(tidied.lines.len(), rows as usize * 10, "each jog goes");
+        [tags, ecad_electrical::dev::boxes_compared() - before]
+    };
+    let (few, twice) = (work(5), work(10));
+    for (one, two) in few.into_iter().zip(twice) {
+        assert!(one > 0 && two < one * 5 / 2, "{one} comparisons for 100 wires, {two} for 200");
+    }
+}

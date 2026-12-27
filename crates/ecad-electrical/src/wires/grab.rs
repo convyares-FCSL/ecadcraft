@@ -15,7 +15,7 @@
 //! # Cost
 //! In proportion to the lines that follow and what is drawn near them, with the page read once.
 //!
-//! Excludes: moving the symbols themselves, and cutting or joining lines.
+//! Excludes: moving the symbols themselves, cutting or joining lines, and tidying lines nothing moved ([`super::tidy`]).
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque};
 
@@ -29,7 +29,7 @@ const EPS: f64 = 1e-6;
 /// The least space kept between two T's that move along a line, and between one and a corner, in millimetres.
 pub(super) const TEE_SPACE: f64 = CLEAR_OF_BODY / 2.0;
 /// A run that crosses another wire counts this many millimetres longer.
-const CROSSING_MM: f64 = 15.0;
+pub(super) const CROSSING_MM: f64 = 15.0;
 /// Leaving a connection point the way the line left it counts as this much run, in millimetres: two corners.
 const AS_BEFORE_MM: f64 = 2.0 * router::CORNER_MM;
 /// Moving T's that could stay where they are counts as this much run, in millimetres.
@@ -67,17 +67,8 @@ pub fn plan(doc: &Document, page: PageId, carried: &Carried) -> BTreeMap<RouteId
     if first.is_empty() {
         return BTreeMap::new();
     }
-    let mut p = Planner {
-        doc,
-        page,
-        carried,
-        after: BTreeMap::new(),
-        tee_at: HashMap::new(),
-        wants: HashMap::new(),
-        field: Field::default(),
-        body: HashMap::new(),
-    };
-    p.read_page(&first);
+    let (field, body) = read_page(doc, page, carried, &first);
+    let mut p = Planner { doc, page, carried, after: BTreeMap::new(), tee_at: HashMap::new(), wants: HashMap::new(), field, body };
     for r in p.order(&first) {
         p.route(r, &first);
     }
@@ -123,7 +114,7 @@ fn still(d: Pt) -> bool {
     d.x.abs() < EPS && d.y.abs() < EPS
 }
 
-fn same(a: Pt, b: Pt) -> bool {
+pub(super) fn same(a: Pt, b: Pt) -> bool {
     still(minus(a, b))
 }
 
@@ -136,13 +127,13 @@ fn upright(a: Pt, b: Pt) -> bool {
 }
 
 /// The way from `a` to `b`, as -1, 0 or 1 across and up.
-fn way(a: Pt, b: Pt) -> (i8, i8) {
+pub(super) fn way(a: Pt, b: Pt) -> (i8, i8) {
     let sign = |v: f64| if v > EPS { 1 } else { -i8::from(v < -EPS) };
     (sign(b.x - a.x), sign(b.y - a.y))
 }
 
 /// `path` without points that are no corner.
-pub(super) fn simple(path: &[Pt]) -> Vec<Pt> {
+pub fn simple(path: &[Pt]) -> Vec<Pt> {
     let mut out: Vec<Pt> = Vec::with_capacity(path.len());
     for p in path {
         if out.last().is_some_and(|q| same(*q, *p)) {
@@ -184,7 +175,7 @@ fn ways(path: &[Pt], at: Pt) -> Option<[(i8, i8); 2]> {
 }
 
 /// The place `s` along `path`.
-fn place(path: &[Pt], s: f64) -> Option<Pt> {
+pub(super) fn place(path: &[Pt], s: f64) -> Option<Pt> {
     let mut left = s.max(0.0);
     for w in path.windows(2) {
         let len = w[0].dist(w[1]);
@@ -198,7 +189,7 @@ fn place(path: &[Pt], s: f64) -> Option<Pt> {
 }
 
 /// The part of `path` between the places `from` and `to` along it.
-fn part(path: &[Pt], from: f64, to: f64) -> Vec<Pt> {
+pub(super) fn part(path: &[Pt], from: f64, to: f64) -> Vec<Pt> {
     let mut out: Vec<Pt> = place(path, from).into_iter().collect();
     let mut walked = 0.0;
     for w in path.windows(2) {
@@ -247,7 +238,7 @@ enum Thing {
 
 /// The symbols and lines of the page, filed by where they are.
 #[derive(Default)]
-struct Field {
+pub(super) struct Field {
     things: Vec<Option<Thing>>,
     cells: HashMap<(i64, i64), Vec<usize>>,
     of_route: HashMap<RouteId, Vec<usize>>,
@@ -280,7 +271,7 @@ impl Field {
     }
 
     /// Files line `r` as it is now, in place of what was filed of it.
-    fn file_route(&mut self, r: RouteId, route: &Route) {
+    pub(super) fn file_route(&mut self, r: RouteId, route: &Route) {
         for i in self.of_route.remove(&r).unwrap_or_default() {
             if let Some(t) = self.things.get_mut(i) {
                 *t = None;
@@ -304,7 +295,7 @@ impl Field {
 
     /// What line `r` keeps clear of in the box from `lo` to `hi`: lines are given as far as they lie in it. The leg by which
     /// each of `tees` comes to the line goes where the line goes, so it is not in the way.
-    fn near(&self, r: RouteId, tees: &[Tee], lo: Pt, hi: Pt) -> Obstacles {
+    pub(super) fn near(&self, r: RouteId, tees: &[Tee], lo: Pt, hi: Pt) -> Obstacles {
         let lands: HashMap<RouteId, Pt> = tees.iter().map(|t| (t.route, t.at)).collect();
         let mut o = Obstacles::default();
         let mut seen: HashSet<usize> = HashSet::new();
@@ -313,6 +304,8 @@ impl Field {
             if !seen.insert(*i) {
                 continue;
             }
+            #[cfg(feature = "test-counts")]
+            crate::dev::count_box();
             match self.things.get(*i).copied().flatten() {
                 Some(Thing::Body(a, b)) => o.bodies.push((a, b)),
                 Some(Thing::Run(x, a, b)) if x != r && lands.get(&x).is_none_or(|at| !same(*at, a) && !same(*at, b)) => {
@@ -346,12 +339,59 @@ struct Stop {
 
 /// A line that lands on the one being planned.
 #[derive(Clone, Copy)]
-struct Tee {
+pub(super) struct Tee {
     route: RouteId,
     end: usize,
-    at: Pt,
+    pub(super) at: Pt,
     /// How far along the line it lands.
-    s: f64,
+    pub(super) s: f64,
+}
+
+/// The symbols of `page`, those `carried` where they are afterwards, and its lines but `moving`, filed; and the symbol each
+/// point is on.
+pub(super) fn read_page(
+    doc: &Document, page: PageId, carried: &Carried, moving: &BTreeSet<RouteId>,
+) -> (Field, HashMap<ConnectionPointId, (Pt, Pt)>) {
+    let (mut field, mut body) = (Field::default(), HashMap::new());
+    let mut boxes: HashMap<RepresentationId, (Pt, Pt)> = HashMap::new();
+    for (id, r) in doc.representations_on(page) {
+        if let Some((def, placement)) = crate::devices::tags::rep_definition(doc, r)
+            && let Some((a, b)) = crate::devices::texts::placed_box(def, &placement)
+        {
+            let by = carried.symbols.get(&id).copied().unwrap_or_default();
+            let now = (add(a, by), add(b, by));
+            boxes.insert(id, now);
+            field.file(Thing::Body(now.0, now.1));
+        }
+    }
+    for (t, rep, _) in ecad_model::connectivity::derive::connection_point_positions(doc, page) {
+        if let Some(b) = boxes.get(&rep) {
+            body.entry(t).or_insert(*b);
+        }
+    }
+    for r in doc.routes_on(page).filter(|r| !moving.contains(r)) {
+        if let Some(route) = doc.routes().get(&r) {
+            field.file_route(r, route);
+        }
+    }
+    (field, body)
+}
+
+/// The ends that land on line `r`, drawn along `path`, from its first point on.
+pub(super) fn tees_on(doc: &Document, r: RouteId, path: &[Pt]) -> Vec<Tee> {
+    let mut out = Vec::new();
+    for t in doc.tees_of(r) {
+        let Some(route) = doc.routes().get(&t) else { continue };
+        for (end, e) in route.ends.iter().enumerate() {
+            if let RouteEnd::On { route: h, at } = e
+                && *h == r
+            {
+                out.push(Tee { route: t, end, at: *at, s: along(path, *at) });
+            }
+        }
+    }
+    out.sort_by(|a, b| a.s.total_cmp(&b.s).then(a.route.cmp(&b.route)));
+    out
 }
 
 struct Planner<'a> {
@@ -369,30 +409,6 @@ struct Planner<'a> {
 }
 
 impl<'a> Planner<'a> {
-    fn read_page(&mut self, moving: &BTreeSet<RouteId>) {
-        let mut boxes: HashMap<RepresentationId, (Pt, Pt)> = HashMap::new();
-        for (id, r) in self.doc.representations_on(self.page) {
-            if let Some((def, placement)) = crate::devices::tags::rep_definition(self.doc, r)
-                && let Some((a, b)) = crate::devices::texts::placed_box(def, &placement)
-            {
-                let by = self.carried.symbols.get(&id).copied().unwrap_or_default();
-                let now = (add(a, by), add(b, by));
-                boxes.insert(id, now);
-                self.field.file(Thing::Body(now.0, now.1));
-            }
-        }
-        for (t, rep, _) in ecad_model::connectivity::derive::connection_point_positions(self.doc, self.page) {
-            if let Some(b) = boxes.get(&rep) {
-                self.body.entry(t).or_insert(*b);
-            }
-        }
-        for r in self.doc.routes_on(self.page).filter(|r| !moving.contains(r)) {
-            if let Some(route) = self.doc.routes().get(&r) {
-                self.field.file_route(r, route);
-            }
-        }
-    }
-
     /// The lines to go through, each after the lines it lands on: the ones on moved points, the lines they land on, and the
     /// lines that land on any that may change.
     fn order(&self, first: &BTreeSet<RouteId>) -> Vec<RouteId> {
@@ -445,19 +461,7 @@ impl<'a> Planner<'a> {
     }
 
     fn tees(&self, r: RouteId, path: &[Pt]) -> Vec<Tee> {
-        let mut out = Vec::new();
-        for t in self.doc.tees_of(r) {
-            let Some(route) = self.doc.routes().get(&t) else { continue };
-            for (end, e) in route.ends.iter().enumerate() {
-                if let RouteEnd::On { route: h, at } = e
-                    && *h == r
-                {
-                    out.push(Tee { route: t, end, at: *at, s: along(path, *at) });
-                }
-            }
-        }
-        out.sort_by(|a, b| a.s.total_cmp(&b.s).then(a.route.cmp(&b.route)));
-        out
+        tees_on(self.doc, r, path)
     }
 
     /// Whether every connection point behind the landing of line `r`'s end `end` moved, and there is one.
@@ -606,7 +610,10 @@ impl<'a> Planner<'a> {
                 } else {
                     continue;
                 }
-                if simple(&slid).len() != slid.len() || router::doubles_back(&slid) || !clear(&self.obstacles(r, tees, old, stops, &slid), &slid) {
+                if simple(&slid).len() != slid.len()
+                    || router::doubles_back(&slid)
+                    || !router::is_clear(&slid, &self.obstacles(r, tees, old, stops, &slid))
+                {
                     continue;
                 }
                 // A T on a corner stays on it, the others where they are nearest.
@@ -720,7 +727,7 @@ impl<'a> Planner<'a> {
         let wanted = |p: &[Pt]| (!a.runs_on || leaves(p) == leaves(old)) && (!b.runs_on || arrives(p) == arrives(old));
         let square = shape.len() > 1 && router::orthogonal(&shape) && !router::doubles_back(&shape) && wanted(&shape);
         let corners = |p: &[Pt]| router::CORNER_MM * p.len().saturating_sub(2) as f64;
-        if square && clear(&o, &shape) {
+        if square && router::is_clear(&shape, &o) {
             let k = corners(&shape);
             return (shape, k);
         }
@@ -855,15 +862,6 @@ impl<'a> Planner<'a> {
     }
 }
 
-/// Whether `p` goes through no symbol, along no other line and over no corner or end of one.
-fn clear(o: &Obstacles, p: &[Pt]) -> bool {
-    p.windows(2).all(|w| {
-        o.bodies.iter().all(|x| !router::through(w[0], w[1], *x, router::BODY_MARGIN))
-            && o.runs.iter().all(|x| !router::along(w[0], w[1], *x))
-            && o.vertices.iter().all(|v| !router::inside(w[0], w[1], *v))
-    })
-}
-
 /// Whether the T's at `at` along a line lie in the order they had, apart where they were apart, and clear of its ends.
 fn in_order(tees: &[Tee], at: &[f64], was: f64, now: f64) -> bool {
     let space = TEE_SPACE.min(now / (2 * (tees.len() + 1)) as f64);
@@ -886,18 +884,23 @@ fn on_their_corners(old: &[Pt], path: &[Pt], tees: &[Tee], at: Vec<f64>) -> Vec<
     if in_order(tees, &there, length(old), length(path)) { there } else { at }
 }
 
+/// Whether the last end of `path` is read before its first: it is higher, or level and further left.
+fn last_reads_first(path: &[Pt]) -> bool {
+    path.first().zip(path.last()).is_some_and(|(a, b)| b.y > a.y + EPS || (level(*a, *b) && b.x < a.x))
+}
+
+/// Whether the place `s` along `path` is nearer to its first end. Halfway counts to the end that is read first.
+pub(super) fn to_first(path: &[Pt], s: f64) -> bool {
+    let len = length(path);
+    if last_reads_first(path) { s < len - s - EPS } else { s <= len - s + EPS }
+}
+
 /// `at` with the T's of a line between two points nearer to the end they were nearer to, where there is room. One on a
 /// corner the line still has stays there: the lines leave it the way they did.
 fn keep_sides(route: &Route, old: &[Pt], path: &[Pt], tees: &[Tee], mut at: Vec<f64>) -> Vec<f64> {
     if route.ends.iter().any(|e| e.point().is_none()) {
         return at;
     }
-    // Halfway counts to the end that is read first.
-    let last_reads_first = |path: &[Pt]| path.first().zip(path.last()).is_some_and(|(a, b)| b.y > a.y + EPS || (level(*a, *b) && b.x < a.x));
-    let to_first = |path: &[Pt], s: f64| {
-        let len = length(path);
-        if last_reads_first(path) { s < len - s - EPS } else { s <= len - s + EPS }
-    };
     let len = length(path);
     // The places next to the middle, whole steps from the first end where there is room.
     let steps = len / 2.0 / TEE_SPACE;
@@ -955,7 +958,7 @@ fn spread(path: &[Pt], tees: &[Tee]) -> Vec<f64> {
 }
 
 /// The places along `was` a person moved a label or a cable length to, on the same legs of `now`.
-fn keep_places(was: &Route, now: &mut Route) {
+pub(super) fn keep_places(was: &Route, now: &mut Route) {
     let (old, new) = (was.legs(), now.legs());
     let kept = |s: f64| -> f64 {
         let leg = was.leg_of(s).and_then(|i| old.get(i).copied().zip(new.get(i).copied()).filter(|_| old.len() == new.len()));

@@ -27,6 +27,7 @@
 //! Excludes: commands (`ecad_engine::commands::continuation`), the arrow's name text (`crate::wires`), checks.
 
 pub mod commands;
+use crate::wires::label_grid::Grid;
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::CmdError;
@@ -375,6 +376,8 @@ pub(crate) fn other_ends(doc: &Document, rep: RepresentationId) -> Vec<End> {
 /// The sorted ends of each name, worked out at most once per derivation.
 struct Cache<'m> {
     settings: Settings,
+    /// What the texts beside arrows at a sheet's edge keep clear of, by page.
+    drawn: BTreeMap<PageId, Grid<(Pt, Pt)>>,
     ends: BTreeMap<String, Vec<End>>,
     /// What measures the texts.
     m: &'m dyn Look,
@@ -382,7 +385,7 @@ struct Cache<'m> {
 
 impl<'m> Cache<'m> {
     fn new(doc: &Document, m: &'m dyn Look) -> Cache<'m> {
-        Cache { settings: Settings::of(doc, m), ends: BTreeMap::new(), m }
+        Cache { settings: Settings::of(doc, m), drawn: BTreeMap::new(), ends: BTreeMap::new(), m }
     }
 
     /// The width of `value` in `kind`'s style.
@@ -419,8 +422,71 @@ pub fn reference_place(a: &Arrow) -> Option<Pt> {
     Some(at)
 }
 
-/// Arrow `a`'s reference text as a part: past its tip, reading along the wire.
-fn reference_part(a: &Arrow, value: String, s: &Settings) -> Part {
+/// Whether arrow `a`'s reference text, `width` long, reads beside the arrow: past its tip it would leave the sheet's frame.
+/// One placed by hand is where it was put.
+fn reads_beside(doc: &Document, a: &Arrow, width: f64, s: &Settings) -> bool {
+    if a.stored.is_some_and(|t| t.shown && t.place.is_some()) {
+        return false;
+    }
+    let sheet = ecad_model::document::sheet::Grid::of(doc, a.page);
+    let (u, by) = (a.direction.unit(), s.gap + width);
+    let end = Pt::new(a.tip.x + u.x * by, a.tip.y + u.y * by);
+    end.x < sheet.frame_left() || end.x > sheet.frame_left() + sheet.area_width() || end.y < sheet.frame_bottom() || end.y > sheet.frame_top()
+}
+
+/// How far right of a connection point, and how far up and down from it, its label is taken to reach, in millimetres.
+const LABEL_ZONE_MM: (f64, f64) = (4.0, 2.5);
+
+/// What a text beside an arrow on `page` keeps clear of: the symbols, the lines and where the points' labels stand.
+fn drawn_on(doc: &Document, page: PageId) -> Grid<(Pt, Pt)> {
+    let around = crate::devices::text_place::around_line;
+    let symbols = doc.representations_on(page).filter(|(_, r)| r.form == Form::Symbol);
+    let mut out: Vec<(Pt, Pt)> = symbols.filter_map(|(_, r)| crate::wires::placing::drawn_box(doc, r)).collect();
+    for r in doc.routes_on(page).filter_map(|r| doc.routes().get(&r)) {
+        out.extend(r.points.iter().zip(r.points.iter().skip(1)).map(|(a, b)| around(*a, *b, LINE_ROOM_MM)));
+    }
+    let labels = ecad_model::connectivity::derive::connection_point_positions(doc, page);
+    let (across, up) = LABEL_ZONE_MM;
+    out.extend(labels.into_iter().map(|(_, _, p)| (Pt::new(p.x, p.y - up), Pt::new(p.x + across, p.y + up))));
+    let mut filed = Grid::default();
+    out.into_iter().filter(|b| b.0.is_finite() && b.1.is_finite()).for_each(|b| filed.insert(b, b));
+    filed
+}
+
+/// The room a text beside an arrow keeps from a line, in millimetres.
+const LINE_ROOM_MM: f64 = 0.5;
+
+/// Where arrow `a`'s reference text, `width` long, stands beside the arrow and its wire, level with the tip: above a level
+/// one or below it, right of an upright one or left of it, whichever covers less.
+fn beside_the_wire(doc: &Document, a: &Arrow, width: f64, cache: &mut Cache<'_>) -> Option<(Pt, VAlign)> {
+    let (lo, hi) = doc.representations().get(&a.rep).and_then(|r| crate::wires::placing::drawn_box(doc, r))?;
+    let (gap, h, back) = (cache.settings.gap, cache.settings.ref_height, a.direction.unit());
+    let drawn = cache.drawn.entry(a.page).or_insert_with(|| drawn_on(doc, a.page));
+    let far = Pt::new(a.tip.x - back.x * width, a.tip.y - back.y * width);
+    let places = if a.direction.vertical() {
+        // Read upwards, a text's top is on its left.
+        [(Pt::new(hi.x + gap, a.tip.y), Pt::new(h, 0.0), VAlign::Top), (Pt::new(lo.x - gap, a.tip.y), Pt::new(-h, 0.0), VAlign::Bottom)]
+    } else {
+        [(Pt::new(a.tip.x, hi.y + gap), Pt::new(0.0, h), VAlign::Bottom), (Pt::new(a.tip.x, lo.y - gap), Pt::new(0.0, -h), VAlign::Top)]
+    };
+    let covered = |at: Pt, deep: Pt| -> f64 {
+        let end = if a.direction.vertical() { Pt::new(at.x + deep.x, far.y) } else { Pt::new(far.x, at.y + deep.y) };
+        let bx = crate::devices::text_place::around_line(at, end, 0.0);
+        drawn.near(&bx).into_iter().map(|q| crate::devices::text_place::overlap_area(&bx, q)).sum()
+    };
+    let [first, second] = places;
+    let (at, _, valign) = if covered(second.0, second.1) < covered(first.0, first.1) - EPS_MM2 { second } else { first };
+    Some((at, valign))
+}
+
+/// Areas this near are one, in square millimetres.
+const EPS_MM2: f64 = 1e-6;
+
+/// Arrow `a`'s reference text as a part: past its tip, reading along the wire; at the sheet's edge beside the arrow and its
+/// wire ([`beside_the_wire`]).
+fn reference_part(doc: &Document, a: &Arrow, value: String, cache: &mut Cache<'_>) -> Part {
+    let width = cache.width(doc, TextKind::Reference, &value);
+    let s = cache.settings;
     let mut at = Pt::new(a.tip.x + a.direction.unit().x * s.gap, a.tip.y + a.direction.unit().y * s.gap);
     let (mut halign, mut rotation) = match a.direction {
         Direction::Down => (HAlign::Right, std::f64::consts::FRAC_PI_2),
@@ -429,6 +495,12 @@ fn reference_part(a: &Arrow, value: String, s: &Settings) -> Part {
         Direction::Left => (HAlign::Right, 0.0),
     };
     let mut valign = VAlign::Middle;
+    if reads_beside(doc, a, width, &s)
+        && let Some(beside) = beside_the_wire(doc, a, width, cache)
+    {
+        halign = if halign == HAlign::Left { HAlign::Right } else { HAlign::Left };
+        (at, valign) = beside;
+    }
     // A place stored with `textplace` overrides the automatic one: beside the arrow's body or at a point, turned as asked.
     if let Some(tp) = a.stored.filter(|t| t.shown) {
         rotation = if tp.rotation.is_upright() { 0.0 } else { std::f64::consts::FRAC_PI_2 };
@@ -621,7 +693,8 @@ fn run_parts(doc: &Document, places: &mut Places<'_>, cache: &mut Cache<'_>, cap
     let mut reach = f64::NEG_INFINITY;
     for a in run {
         let value = cache.text(doc, places, a);
-        let len = if value.is_empty() { 0.0 } else { s.gap + cache.width(doc, TextKind::Reference, &value) };
+        let width = cache.width(doc, TextKind::Reference, &value);
+        let len = if value.is_empty() || reads_beside(doc, a, width, &s) { 0.0 } else { s.gap + width };
         reach = reach.max(a.tip.x * d.x + a.tip.y * d.y + len);
     }
     let along = reach + s.caption_gap;
@@ -682,7 +755,7 @@ fn page_parts(doc: &Document, places: &mut Places<'_>, cache: &mut Cache<'_>, pa
     for a in arrows {
         let value = cache.text(doc, places, a);
         if !value.is_empty() && a.stored.is_none_or(|t| t.shown) {
-            out.push(reference_part(a, value, &cache.settings));
+            out.push(reference_part(doc, a, value, cache));
         }
     }
     out.extend(caption_parts(doc, places, cache, arrows, page));
@@ -705,7 +778,8 @@ pub fn shown_measured(doc: &Document, places: &mut Places<'_>, names: &BTreeSet<
             pages.insert(a.page);
             let value = cache.text(doc, places, &a);
             if !value.is_empty() && a.stored.is_none_or(|t| t.shown) {
-                out.entry(a.page).or_default().push(reference_part(&a, value, &cache.settings));
+                let part = reference_part(doc, &a, value, &mut cache);
+                out.entry(a.page).or_default().push(part);
             }
         }
     }

@@ -613,7 +613,8 @@ pub(crate) fn project_page_kept(
     }
     // The symbols that show a connection point label: a level of a terminal block among them needs no level tick.
     let mut labelled: BTreeSet<RepresentationId> = BTreeSet::new();
-    let texts = ecad_electrical::devices::texts::all_texts_measured(doc, page, plc, &crate::styles::draw::LOOK);
+    let references = crate::references::draw::devices::parts_on_page(doc, page);
+    let texts = ecad_electrical::devices::texts::texts_beside(doc, page, plc, &references, &crate::styles::draw::LOOK);
     for t in &texts {
         if t.shown && matches!(t.text.of, ecad_electrical::devices::texts::TextOf::ConnectionPoint(_)) {
             labelled.insert(t.text.rep);
@@ -638,7 +639,6 @@ pub(crate) fn project_page_kept(
     // A head's contact table is one object: its parts are one selectable group, so a click picks the whole table and
     // a drag moves it (`translate`).
     let mut tables: BTreeMap<RepresentationId, Vec<Handle>> = BTreeMap::new();
-    let references = crate::references::draw::devices::parts_on_page(doc, page);
     for part in &references {
         let h = prev.reference(part.rep, part.index).unwrap_or_else(|| d.new_handle());
         let mut e = device_reference_entity(&draw, part, h);

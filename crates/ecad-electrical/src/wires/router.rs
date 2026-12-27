@@ -3,7 +3,8 @@
 //! another run's corner or end, and never goes through a symbol; it may cross a run at right angles. A wire leaves a
 //! pin straight out of its symbol; when a wire already leaves the pin that way, the new one joins it a step out (a
 //! junction) and goes on from there ([`run`]). Of the runs that are clear it takes the one with the fewest corners,
-//! then the shortest, then the way the mouse points.
+//! then the shortest, then the way the mouse points. A run closer than [`APART_MM`] beside another, or with a jog shorter
+//! than that, is taken only where there is no other.
 //!
 //! The runs tried are orthogonal with at most three corners (two more than the plain one-corner run), each also
 //! stepped straight out of the body an end is on ([`super::placing::CLEAR_OF_BODY`]); the corners sit on the
@@ -17,10 +18,17 @@
 
 use ecad_model::{Document, PageId, Pt};
 
+pub use super::grab::simple;
 use super::placing::{CLEAR_OF_BODY, elbow};
 
 /// A corner costs this much more than a millimetre of run: one corner fewer is worth a run this much longer.
 pub(super) const CORNER_MM: f64 = 20.0;
+/// The least room between two runs side by side, and the shortest piece between two corners.
+pub const APART_MM: f64 = 2.5;
+/// Running too close beside another run, or a jog, counts as this much run, in millimetres: more than going round.
+const TOO_CLOSE_MM: f64 = 200.0;
+/// A middle piece off the [`GRID_MM`] grid and in line with neither end counts as this much run, in millimetres.
+const OFF_GRID_MM: f64 = GRID_MM;
 /// The most coordinates tried for a middle corner on each axis (the nearest to the ends first).
 const MAX_COORDS: usize = 96;
 /// The grid a middle corner may also sit on, in millimetres (half the usual 5 mm wire pitch), between and round the ends.
@@ -129,7 +137,10 @@ pub(super) fn clear_corners(
     };
     let bodies: Vec<(Pt, Pt)> =
         o.bodies.iter().copied().filter(|(a, b)| near(*a) || near(*b) || near(Pt::new(a.x, b.y)) || near(Pt::new(b.x, a.y))).collect();
-    let runs: Vec<(Pt, Pt)> = o.runs.iter().copied().filter(|(a, b)| near(*a) || near(*b)).collect();
+    // A long run past the ends may have neither of its own ends near.
+    let (lo, hi) = (Pt::new(last.x.min(to.x) - reach, last.y.min(to.y) - reach), Pt::new(last.x.max(to.x) + reach, last.y.max(to.y) + reach));
+    let passes = |a: Pt, b: Pt| a.x.min(b.x) <= hi.x && a.x.max(b.x) >= lo.x && a.y.min(b.y) <= hi.y && a.y.max(b.y) >= lo.y;
+    let runs: Vec<(Pt, Pt)> = o.runs.iter().copied().filter(|(a, b)| passes(*a, *b)).collect();
     let vertices: Vec<Pt> = o.vertices.iter().copied().filter(|v| near(*v)).collect();
     // A path's pieces, from `last` through `c` to `to`, are clear.
     let clear = |path: &[Pt]| -> bool {
@@ -223,15 +234,45 @@ pub(super) fn clear_corners(
         if !better(k) || !orthogonal(&path) || doubles_back(&path) || !wanted(&path) || !clear(&path) {
             continue;
         }
-        if crossing > 0.0 {
-            k += crossing * path.windows(2).map(|w| runs.iter().filter(|r| crosses(w[0], w[1], **r)).count()).sum::<usize>() as f64;
-            if !better(k) {
-                continue;
-            }
+        k += extra(&path, &runs, crossing);
+        if better(k) {
+            best = Some((k, c));
         }
-        best = Some((k, c));
     }
     best.map(|(_, c)| c)
+}
+
+/// What `path` costs besides its length and corners, in millimetres: `crossing` for each of `runs` it crosses, and more for
+/// running too close beside one, for a jog and for a piece off the grid.
+fn extra(path: &[Pt], runs: &[(Pt, Pt)], crossing: f64) -> f64 {
+    let mut k = 0.0;
+    for w in path.windows(2) {
+        let close = |r: &&(Pt, Pt)| apart(w[0], w[1], r.0, r.1).is_some_and(|gap| gap > EPS && gap < APART_MM - EPS);
+        k += TOO_CLOSE_MM * runs.iter().filter(close).count() as f64;
+        if crossing > 0.0 {
+            k += crossing * runs.iter().filter(|r| crosses(w[0], w[1], **r)).count() as f64;
+        }
+    }
+    let (Some(from), Some(to)) = (path.first(), path.last()) else { return k };
+    let off = |v: f64, a: f64, b: f64| {
+        let steps = v / GRID_MM;
+        (steps - steps.round()).abs() > 1e-6 && (v - a).abs() > EPS && (v - b).abs() > EPS
+    };
+    for w in path.windows(4) {
+        let (a, b) = (w[1], w[2]);
+        if a.dist(b) < APART_MM - EPS {
+            k += TOO_CLOSE_MM;
+        }
+        if if (a.x - b.x).abs() < EPS { off(a.x, from.x, to.x) } else { off(a.y, from.y, to.y) } {
+            k += OFF_GRID_MM;
+        }
+    }
+    k
+}
+
+/// Whether `path` is square and clear of `o`, apart from the runs beside it and without a jog.
+pub(super) fn is_tidy(path: &[Pt], o: &Obstacles) -> bool {
+    orthogonal(path) && !doubles_back(path) && is_clear(path, o) && extra(path, &o.runs, 0.0) < TOO_CLOSE_MM
 }
 
 /// Whether straight piece `a`-`b` lies along none of `o`'s runs and passes through none of their corners or ends: a
@@ -255,7 +296,7 @@ pub fn squared(from: Pt, to: Pt) -> Pt {
 }
 
 /// Whether `path` has only straight pieces across or up.
-pub(super) fn orthogonal(path: &[Pt]) -> bool {
+pub fn orthogonal(path: &[Pt]) -> bool {
     path.windows(2).all(|w| (w[0].x - w[1].x).abs() < EPS || (w[0].y - w[1].y).abs() < EPS)
 }
 
@@ -316,6 +357,31 @@ pub(super) fn through(a: Pt, b: Pt, body: (Pt, Pt), margin: f64) -> bool {
     (t1 - t0) * dx.hypot(dy) > margin.abs() + 1e-6
 }
 
+/// Whether piece `a`-`b` runs through box `body` for more than a point.
+pub fn through_box(a: Pt, b: Pt, body: (Pt, Pt)) -> bool {
+    through(a, b, body, 0.0)
+}
+
+/// Whether `path` goes through no body of `o`, along none of its runs and over none of their corners and ends.
+pub fn is_clear(path: &[Pt], o: &Obstacles) -> bool {
+    path.windows(2).all(|w| {
+        o.bodies.iter().all(|b| !through(w[0], w[1], *b, BODY_MARGIN))
+            && o.runs.iter().all(|r| !along(w[0], w[1], *r))
+            && o.vertices.iter().all(|v| !inside(w[0], w[1], *v))
+    })
+}
+
+/// How far apart the level or upright pieces `a`-`b` and `c`-`d` run side by side; `None` when they don't.
+pub fn apart(a: Pt, b: Pt, c: Pt, d: Pt) -> Option<f64> {
+    let beside = |p0: f64, p1: f64, q0: f64, q1: f64| p0.max(p1).min(q0.max(q1)) - p0.min(p1).max(q0.min(q1)) > EPS;
+    let level = |p: Pt, q: Pt| (p.y - q.y).abs() < EPS;
+    let upright = |p: Pt, q: Pt| (p.x - q.x).abs() < EPS;
+    if level(a, b) && level(c, d) && beside(a.x, b.x, c.x, d.x) {
+        return Some((a.y - c.y).abs());
+    }
+    (upright(a, b) && upright(c, d) && beside(a.y, b.y, c.y, d.y)).then(|| (a.x - c.x).abs())
+}
+
 /// Whether piece `a`-`b` lies along run `r` (both on one line, overlapping for more than a point).
 pub(super) fn along(a: Pt, b: Pt, r: (Pt, Pt)) -> bool {
     let (c, d) = r;
@@ -356,5 +422,22 @@ mod tests {
         let c = corners(Pt::new(0.0, 0.0), Pt::new(10.0, -40.0), Pt::new(10.0, -40.0), None, None, &o);
         let path: Vec<Pt> = std::iter::once(Pt::new(0.0, 0.0)).chain(c).chain(std::iter::once(Pt::new(10.0, -40.0))).collect();
         assert!(path.windows(2).all(|w| !along(w[0], w[1], o.runs[0])), "{path:?}");
+    }
+
+    #[test]
+    fn a_run_keeps_2_5_mm_from_the_ones_beside_it_and_has_no_jog() {
+        // Between two symbols' points 40 mm apart, a run stands 1 mm beside the way straight across the middle.
+        let beside = (Pt::new(21.0, -30.0), Pt::new(21.0, 30.0));
+        let o = Obstacles { bodies: Vec::new(), runs: vec![beside], vertices: Vec::new() };
+        let (from, to) = (Pt::new(0.0, 0.0), Pt::new(40.0, 10.0));
+        // Only a run that leaves both ends level is wanted, so its middle piece goes past that one.
+        let leaves_level = |p: &[Pt]| p.len() > 3 && p[0].y == p[1].y && p[p.len() - 2].y == p[p.len() - 1].y;
+        let c = clear_corners(from, to, to, None, None, &o, 0.0, 0.0, &leaves_level).expect("a run");
+        let path: Vec<Pt> = std::iter::once(from).chain(c).chain(std::iter::once(to)).collect();
+        for w in path.windows(2) {
+            assert!(apart(w[0], w[1], beside.0, beside.1).is_none_or(|gap| gap >= APART_MM), "{path:?}");
+        }
+        assert!(path.windows(4).all(|w| w[1].dist(w[2]) >= APART_MM), "{path:?}");
+        assert!(path.iter().all(|p| (p.x / GRID_MM).fract() == 0.0), "on the grid: {path:?}");
     }
 }
