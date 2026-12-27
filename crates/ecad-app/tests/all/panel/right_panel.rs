@@ -190,6 +190,9 @@ fn a_device_shows_its_datasheet_values_as_setprop_takes_them() {
         .map(|r| (r.key.as_str(), r.value.as_str()))
         .collect();
     // A coil: its own current is its control power, so no current drawn; a load, so a diversity group.
+    let terminals = [("terminals_top", "A1"), ("terminals_bottom", "A2"), ("terminals_left", ""), ("terminals_right", "")];
+    let (lines, sheet): (Vec<_>, Vec<_>) = sheet.into_iter().partition(|(k, _)| k.starts_with("terminals_"));
+    assert_eq!(lines, terminals, "what Auto chose");
     assert_eq!(sheet, [("size", "45x90x75"), ("mounting", "rail"), ("cut_out", ""), ("heat_loss", ""), ("climate", ""), ("diversity_group", "")]);
 }
 
@@ -209,7 +212,7 @@ fn a_power_supply_shows_its_power_values_in_the_datasheet_fold() {
         s.rows
             .iter()
             .filter(|r| r.place == ecad_electrical::properties::DevicePlace::Datasheet)
-            .skip(3)
+            .skip_while(|r| r.key != "heat_loss")
             .map(|r| (r.key.clone(), r.value.clone()))
             .collect()
     };

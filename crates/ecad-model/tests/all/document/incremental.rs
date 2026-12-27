@@ -216,6 +216,7 @@ pub(crate) fn base() -> Base {
         protective_earth: false,
         not_used: false,
         heading: None,
+        seat: None,
         role: None,
     };
     // More connection points of the device, for the wires' other ends.
@@ -229,6 +230,7 @@ pub(crate) fn base() -> Base {
         protective_earth: false,
         not_used: false,
         heading: None,
+        seat: None,
         role: None,
     };
     let sym = ids.fresh();
@@ -466,6 +468,7 @@ pub(crate) fn applicable(b: &mut Base) -> Vec<Op> {
                 protective_earth: false,
                 not_used: false,
                 heading: None,
+                seat: None,
                 role: None,
             },
         },
@@ -473,7 +476,11 @@ pub(crate) fn applicable(b: &mut Base) -> Vec<Op> {
         Op::ModifyConnectionPoint {
             id: b.term,
             before: b.point_v.clone(),
-            after: ConnectionPoint { role: Some(ecad_model::PointRole::Output), ..b.point_v.clone() },
+            after: ConnectionPoint {
+                role: Some(ecad_model::PointRole::Output),
+                seat: ecad_model::Seat::new(ecad_model::DeviceEdge::Top, 1, 2),
+                ..b.point_v.clone()
+            },
         },
         Op::LinkRepresentation { id: b.ids.fresh(), rep: b.rep_wire_v.clone() },
         Op::ModifyRepresentation { id: b.rep_wire, before: b.rep_wire_v.clone(), after: rep_after },
@@ -897,6 +904,7 @@ fn a_later_op_sees_what_an_earlier_op_created() {
                 protective_earth: false,
                 not_used: false,
                 heading: None,
+                seat: None,
                 role: None,
             },
         },
@@ -1308,6 +1316,7 @@ impl Gen {
                         protective_earth: false,
                         not_used: false,
                         heading: None,
+                        seat: None,
                         role: None,
                     },
                 }
@@ -1324,6 +1333,7 @@ impl Gen {
                         protective_earth: false,
                         not_used: false,
                         heading: None,
+                        seat: None,
                         role: None,
                     }),
                 },
@@ -1338,6 +1348,7 @@ impl Gen {
                         protective_earth: false,
                         not_used: false,
                         heading: None,
+                        seat: None,
                         role: None,
                     },
                 },

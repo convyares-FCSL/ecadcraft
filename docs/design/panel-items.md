@@ -1,7 +1,8 @@
 # Busbars, device shapes and types on a panel
 
-The design of PAN-6, PAN-10 and PAN-24 on the [roadmap](../roadmap.md). **Types (PAN-24) and busbars (PAN-6) are built**, but for the exchange files,
-which still say `style`, have no word for a name of one's own and do not carry a busbar; shapes are not built.
+The design of PAN-6, PAN-10 and PAN-24 on the [roadmap](../roadmap.md). **Types (PAN-24), busbars (PAN-6) and terminals
+(PAN-10) are built**, but for the exchange files, which still say `style`, have no word for a name of one's own and carry neither a busbar nor the
+terminals; shapes are not built.
 
 ![A busbar across three breakers; a box, a round, a stepped and a custom shape; terminals in their printed order](../images/panel-items.svg)
 
@@ -57,7 +58,7 @@ the next row inwards and `-` for a gap. Several equal devices picked together ta
 
 - **The size stays the size.** Width, height and depth are stored once, in `size`; the room on the rail and butting go by it alone. No size, no shape.
 - **Auto** is today's order, from the symbols. Once a line is typed, a point with no seat is listed under it as `not placed: 21 22` and is not drawn
-  on the front. A label the device does not have is marked in the line and not stored. A terminal strip keeps its own order.
+  on the front. A label the device does not have is named under the line, left as a gap and not stored. A terminal strip keeps its own order.
 - **3D writes, ECAD reads:** no shape and no seat. A picture from 3D that fits is drawn in place of the typed shape, whose terminals then print no
   labels, as now. **ECAD writes, 3D reads:** `shape` and `terminals` (label, edge, row, place) of each device, so a stand-in is stepped instead of a
   brick. It is still a stand-in.

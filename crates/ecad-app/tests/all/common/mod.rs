@@ -259,6 +259,7 @@ pub(crate) fn points_at(t: &mut App, at: &[(f64, f64)]) -> Vec<ecad_model::Conne
                     protective_earth: false,
                     not_used: false,
                     heading: None,
+                    seat: None,
                     role: None,
                 },
             });

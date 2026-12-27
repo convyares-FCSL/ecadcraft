@@ -120,6 +120,7 @@ impl Client {
                                 protective_earth: false,
                                 not_used: false,
                                 heading: None,
+                                seat: None,
                                 role: None,
                             },
                         });

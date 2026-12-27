@@ -249,9 +249,10 @@ keeps its rectangle.
   detail page says which (`Rail 1 · detail: page 6`); a rail with none names the first page of several rails or of an
   area that holds it. A rail's detail page names only its own rail; a page of an area names each rail in it.
 - **Device fronts.** On a detail page each device on the rail shows its terminals along its top and bottom edges,
-  each with its label. They are generated from the device's size and its connection points: a point above the
-  middle of its symbol goes on top, one below at the bottom. A terminal strip's front numbers its positions in strip order
-  (1, 2, 3 …) along both edges, however the schematics draw them, while its screws keep apart at the page's scale. Nothing is stored.
+  each with its label. On **Auto** they are worked out from the device's symbols: a point above the
+  middle of its symbol goes on top, one below at the bottom, and nothing is stored. To have them as they are printed on the
+  device, [type them](#terminals-as-printed). A terminal strip's front numbers its positions in strip order
+  (1, 2, 3 …) along both edges, however the schematics draw them, while its screws keep apart at the page's scale.
 - **Notes.** A rail, trunking run, cut-out or busbar can have a note (one line, up to 80 characters): **Layout ▸ Annotate ▸ Note**, click the thing and type (**Clear** takes the note away). Every view that shows any of the item prints its note. A cut-out's short note stands by the
   cut-out where nothing is in its way (`M5` beside its hole). Any other stands beside the view, level with the item where it
   can be and wrapped to fit, with a leader line to the item's nearer end: on a page of one side, in the margin nearer the
@@ -453,6 +454,26 @@ A device's **Datasheet values** fold on the Device tab holds its Size W × H × 
 on a device in a door or a wall Depth behind (mm), and, on a terminal strip, Pitch (mm). Its rating rows say their units too
 (**Rated current (A)**, **Rated power (W)**).
 
+### Terminals as printed
+
+Under the size, a device has a line for each edge of its front: **Terminals, top**, **bottom**, **left** and **right**. Each starts as
+Auto: the field shows, faint, what its symbols give. Type the labels as they are printed on the device, from the left, or from the top
+on a side edge:
+
+`1/L1 3/L2 5/L3 13NO | A1 - - A2`
+
+- `|` starts the next row inwards, `-` is a gap. A label with a space in it, or one that is only `-`, is typed in quotation marks: `"-"`.
+- Rows across from each other, top and bottom or left and right, have their places in line once both are typed, so `- - 6` stands under
+  the third label of the top.
+- Each edge is by itself: the others stay on Auto. Empty the field and the edge is on Auto again.
+- A point you left out is named under the line (`Not placed: 21 22`) and is not on the front. That is no error, and no check asks for it.
+- A label the device does not have is named under the line and left as a gap. A line with no label of the device is refused.
+- Pick several equal devices and type the line once for all of them.
+
+The order is kept on the connection points, so a label you change in the circuit changes on the front too. A device with a
+[picture from 3D](panel-3d.md) prints no labels over it. Where a line has more than 24 places, or a further row reaches past the middle of
+the front, that is not drawn at any scale. A terminal strip has none of these fields: its order is that of its positions.
+
 ## In 3D
 
 To lay the panel out in a 3D program, export it: see [Panel layout in 3D](panel-3d.md).
@@ -555,6 +576,8 @@ with the door taken away, `face: "door-outside"` is refused (`+CP1 has no door.`
 - `newpage {"location":"+CP1"}` makes or opens the enclosure's page; with `"rail":"<id>"` a rail's detail page, with `"rails":["<id>","<id>"]` a page
   of several, and with `"area":{"lo":{"x":0,"y":100},"hi":{"x":530,"y":400}}` a rectangle of the plate, in millimetres from its
   bottom-left corner (one that runs off the plate is refused).
+- `setprop {"device":"<id>","key":"terminals_top","value":"1/L1 3/L2 5/L3 | A1 - A2"}` types the terminals along an edge of a device's front;
+  `terminals_bottom`, `terminals_left` and `terminals_right` the others, and an empty value is Auto. `"devices":[…]` sets several.
 - `panelnote {"item":"<id>","note":"Motor starters and incoming"}` gives a rail, run, cut-out or busbar its note; an empty one clears it.
   A cut-out's `note` sets the same note.
 - `pageprops {"page":"<id>","cable_entry":"shown"}` (or `"hidden"`) sets page by page whether the cable entries are listed.

@@ -164,6 +164,8 @@ pub struct Row {
     /// How a value or choice of this row reads in the language shown, by the English string the row stores for it
     /// (`3 wires · 4 connection points · page 2`). A string with no entry is a plain value or a catalog word.
     pub says: Vec<(String, crate::checks::Sentence)>,
+    /// What is said under the row, of its value.
+    pub below: Option<Sentence>,
 }
 
 /// Where the Device tab shows a row of a device. Every row of another object, and every device
@@ -221,6 +223,7 @@ impl Row {
             kind: RowKind::Value,
             place: DevicePlace::Notes,
             says: Vec::new(),
+            below: None,
         }
     }
     /// The sentence that `shown` (this row's value or one of its choices, in English) reads as, if it is one.
@@ -493,7 +496,7 @@ fn box_style_row(doc: &Document, registry: &ecad_model::registry::data::Registry
 }
 
 /// A device's datasheet value rows, as `setprop` takes them: `size` (`45x90x75`), `mounting` (one of its words),
-/// `cut_out` (`22.5` round, `92x92`), `behind` on a device that goes through a door or a wall and, on a terminal strip, `pitch`; then its power values, those that
+/// the line of terminals along each edge of its front, `cut_out` (`22.5` round, `92x92`), `behind` on a device that goes through a door or a wall and, on a terminal strip, `pitch`; then its power values, those that
 /// apply to its group ([`power_rows`]).
 fn datasheet_rows(doc: &Document, id: DeviceId, d: &ecad_model::Device) -> Vec<Row> {
     use ecad_model::Word;
@@ -513,7 +516,9 @@ fn datasheet_rows(doc: &Document, id: DeviceId, d: &ecad_model::Device) -> Vec<R
         .unwrap_or_default();
     let mut mounting = Row::rw("mounting", "Mounting", s.mounting.map(|m| m.word().to_string()).unwrap_or_default());
     mounting.choices = Mounting::WORDS.iter().map(ToString::to_string).collect();
-    let mut rows = vec![Row::rw("size", "Size W \u{d7} H \u{d7} D (mm)", size), mounting, Row::rw("cut_out", "Cut-out (mm)", cut)];
+    let mut rows = vec![Row::rw("size", "Size W \u{d7} H \u{d7} D (mm)", size)];
+    rows.extend(terminal_rows(doc, &BTreeSet::from([id])));
+    rows.extend([mounting, Row::rw("cut_out", "Cut-out (mm)", cut)]);
     let through = || {
         let place = crate::panel::footprint_of(doc, id).map(|f| f.place);
         let there = place.is_some_and(|p| crate::panel::depth::goes_through(s.mounting, p.face, p.rail.is_some()));
@@ -527,6 +532,35 @@ fn datasheet_rows(doc: &Document, id: DeviceId, d: &ecad_model::Device) -> Vec<R
     }
     rows.extend(power_rows(doc, id, d));
     rows.into_iter().map(|r| Row { place: DevicePlace::Datasheet, ..r }).collect()
+}
+
+/// The words before each edge's line, in the order of [`crate::panel::terminals::EDGES`].
+const TERMINALS: [&str; 4] = ["Terminals, top", "Terminals, bottom", "Terminals, left", "Terminals, right"];
+
+/// The terminals along each edge of the front of `devices`: a line as it is typed, or, faint, what Auto chose. None with a terminal
+/// strip among them or a device with no labelled point.
+fn terminal_rows(doc: &Document, devices: &BTreeSet<DeviceId>) -> Vec<Row> {
+    use crate::panel::terminals::{EDGES, Line, lines};
+    let has_front =
+        |c: &DeviceId| crate::terminal_strips::strip_of(doc, *c).is_none() && doc.connection_points_of(*c).any(|(_, x)| x.label.is_some());
+    if !devices.iter().all(has_front) {
+        return Vec::new();
+    }
+    let all: Vec<[Line; 4]> = devices.iter().map(|c| lines(doc, *c)).collect();
+    let row = |(n, (_, key)): (usize, &(ecad_model::DeviceEdge, &str))| {
+        let mut each = all.iter().filter_map(|l| l.get(n));
+        let line = each.next()?;
+        let varies = each.any(|l| l != line);
+        let missing = (!varies && !line.not_placed.is_empty()).then(|| line.missing());
+        Some(Row {
+            varies,
+            inherited: line.auto && !varies,
+            below: missing.map(|labels| Sentence::new("Not placed: {labels}").with("labels", labels)),
+            place: DevicePlace::Datasheet,
+            ..Row::rw(key, TERMINALS.get(n)?, if varies { "*varies*".into() } else { line.typed() })
+        })
+    };
+    EDGES.iter().enumerate().filter_map(row).collect()
 }
 
 /// A device's power value rows: Heat loss and Cooling or heating on every device; Current drawn only on a
@@ -684,6 +718,8 @@ pub fn device_section(
     }
     if one && let Some((id, c)) = devices.iter().next().and_then(|c| Some((*c, doc.devices().get(c)?))) {
         rows.extend(datasheet_rows(doc, id, c));
+    } else if !one {
+        rows.extend(terminal_rows(doc, devices));
     }
     rows.extend(user_rows(doc, Object::Device, &devices.iter().filter_map(|c| doc.devices().get(c)).map(|d| &d.user).collect::<Vec<_>>()));
     let title = if one {

@@ -377,6 +377,9 @@ pub struct ConnectionPoint {
     /// The heading over the group of points it belongs to; left out when none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub heading: Option<m::PinHeading>,
+    /// Where it is printed on its device's front; left out when nobody said.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub seat: Option<m::Seat>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
@@ -1571,6 +1574,7 @@ impl From<&m::ConnectionPoint> for ConnectionPoint {
             protective_earth: t.protective_earth,
             not_used: t.not_used,
             heading: t.heading.clone(),
+            seat: t.seat,
             role: t.role,
         }
     }
@@ -2053,6 +2057,7 @@ impl From<ConnectionPoint> for m::ConnectionPoint {
             protective_earth: t.protective_earth,
             not_used: t.not_used,
             heading: t.heading,
+            seat: t.seat,
             role: t.role,
         }
     }

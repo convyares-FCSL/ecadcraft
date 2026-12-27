@@ -530,7 +530,9 @@ breaks a rule here is a read error, naming the field.
 - `role` is `supply` or `output`, left out when not known. A symbol definition's connection point may have one: each point
   made from it starts with it; left out, the point's marking says. A protective device's poles have one and its auxiliary contacts none: what is on an `output` is
   what it protects. `ModifyConnectionPoint` changes only the role, the
-  polarity, `not_used` and `heading`.
+  polarity, `not_used`, `heading` and `seat`.
+- `seat` is where a device's point is on its front, left out when nobody typed it: `{"edge": "top", "row": 1, "place": 3}`. `edge` is `top`,
+  `bottom`, `left` or `right`; `row` 1 to 8, inwards from the edge; `place` 1 to 200, from the left or from the top.
 - `not_used` is `true` on a device's point marked not used, else left out: it is not listed as unconnected while nothing is on it.
 - `heading` is the heading over the group of points a device's point belongs to (one line, 1 to 40 characters), left out when
   none. Points next to each other on one side of a symbol with the same heading are drawn under one line.

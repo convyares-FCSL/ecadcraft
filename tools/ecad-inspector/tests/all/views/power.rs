@@ -15,8 +15,8 @@ use ecad_model::objects::power::{
 };
 use ecad_model::objects::styles::{HeatTransferEntry, StyleBody};
 use ecad_model::{
-    Author, ConnectionPoint, ConnectionPointId, Device, DeviceId, EnclosureId, IdAllocator, ListTag, Location, LocationId, Op, PointRole, Polarity,
-    StyleCatalogue, StyleLayer, StyleRecord, StyleRef,
+    Author, ConnectionPoint, ConnectionPointId, Device, DeviceEdge, DeviceId, EnclosureId, IdAllocator, ListTag, Location, LocationId, Op, PointRole,
+    Polarity, Seat, StyleCatalogue, StyleLayer, StyleRecord, StyleRef,
 };
 
 use crate::common::*;
@@ -64,6 +64,7 @@ fn power_values_are_shown_raw_and_readable() {
         protective_earth: false,
         not_used: false,
         heading: None,
+        seat: None,
         role: Some(PointRole::Supply),
     };
     l.commit(
@@ -96,7 +97,12 @@ fn power_values_are_shown_raw_and_readable() {
                 Op::ModifyConnectionPoint {
                     id: t,
                     before: point.clone(),
-                    after: ConnectionPoint { role: Some(PointRole::Output), polarity: Some(Polarity::Minus), ..point },
+                    after: ConnectionPoint {
+                        role: Some(PointRole::Output),
+                        polarity: Some(Polarity::Minus),
+                        seat: Seat::new(DeviceEdge::Top, 2, 3),
+                        ..point
+                    },
                 },
             ],
         ]
@@ -120,6 +126,7 @@ fn power_values_are_shown_raw_and_readable() {
         "\"current_drawn\":1.1",
         "\"inrush\":1.2",
         "\"boost\":15",
+        "\"field\":[\"seat\"],\"to\":{\"edge\":\"top\",\"place\":3,\"row\":2}",
         "\"derating\":{\"from\":40",
         "\"climate\":{\"fan\":{\"airflow\":100",
         "\"diversity_group\":\"Valves\"",

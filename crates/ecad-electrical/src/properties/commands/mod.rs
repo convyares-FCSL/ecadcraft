@@ -39,6 +39,9 @@ pub type Check = fn(&Document, &ecad_model::registry::data::Registry, ObjectRef,
 /// whole record (`None`: unchanged), or the refusal.
 pub type Plan = fn(&Document, ObjectRef, &str, Option<&str>) -> Result<Option<Op>, CmdError>;
 
+/// A row's plan for a key that is kept on the connection points of a device: a `ModifyConnectionPoint` for each that changes.
+pub type PlanPoints = fn(&Document, DeviceId, &str, Option<&str>) -> Result<Vec<Op>, CmdError>;
+
 /// How a row of [`PROP_RULES`] builds the change.
 #[derive(Clone, Copy)]
 pub enum Build {
@@ -56,6 +59,8 @@ pub enum Build {
     Value(Check),
     /// A key that is a struct field: one `Modify*` op per object ([`plan_record`]).
     Record(Plan),
+    /// A key kept on the connection points of a device.
+    Points(PlanPoints),
 }
 
 /// One row of [`PROP_RULES`].
@@ -156,7 +161,9 @@ pub fn rule_for(doc: &Document, object: ObjectRef, key: &str) -> &'static PropRu
 pub(crate) fn plan_record(doc: &Document, object: ObjectRef, key: &str, typed: Option<&str>) -> Result<Option<Op>, CmdError> {
     match rule_for(doc, object, key).build {
         Build::Record(plan) => plan(doc, object, key, typed),
-        Build::Aspect | Build::Tag | Build::Device(_) | Build::Value(_) => Err(CmdError::input("that property is set through its own rule")),
+        Build::Aspect | Build::Tag | Build::Device(_) | Build::Value(_) | Build::Points(_) => {
+            Err(CmdError::input("that property is set through its own rule"))
+        }
     }
 }
 
@@ -305,7 +312,7 @@ pub fn value(
         // A device's tag is a device property too: merging into the device that holds it reads it
         // here ([`plan_device`]).
         Build::Tag => device_value,
-        Build::Aspect | Build::Record(_) => return Err(CmdError::input("that property is set through its own rule")),
+        Build::Aspect | Build::Record(_) | Build::Points(_) => return Err(CmdError::input("that property is set through its own rule")),
     };
     check(doc, registry, object, key, value)
 }
@@ -381,6 +388,10 @@ pub(crate) fn plan_many(
                         ops.extend(new);
                     }
                 }
+                continue;
+            }
+            Build::Points(plan) => {
+                ops.extend(plan(doc, *c, &key, typed)?);
                 continue;
             }
             Build::Aspect | Build::Tag | Build::Device(_) | Build::Value(_) => {}
@@ -820,6 +831,9 @@ pub struct ManyChanged {
     /// How many changed, under their word.
     #[serde(flatten)]
     pub count: locations::SetCount,
+    /// What of the value was not stored, in words.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub message: Option<String>,
 }
 
 /// Two devices made one by a tag.
@@ -953,7 +967,7 @@ impl SetpropReply {
     pub fn message(&self) -> Option<&str> {
         match self {
             SetpropReply::Aspect(r) => r.message.as_deref(),
-            SetpropReply::Many(_) => None,
+            SetpropReply::Many(r) => r.message.as_deref(),
             SetpropReply::MergedDevice(r) => Some(&r.message),
             SetpropReply::MergedCable(r) => Some(&r.message),
             SetpropReply::Swapped(r) => Some(&r.message),
@@ -1076,21 +1090,29 @@ impl Generic for Setprop {
                 _ => Outcome::edit(
                     "Set property",
                     ops,
-                    SetpropReply::Many(ManyChanged { changed: true, count: locations::SetCount::Aids { aids: n } }),
+                    SetpropReply::Many(ManyChanged { changed: true, count: locations::SetCount::Aids { aids: n }, message: None }),
                 ),
             });
         }
         // Several devices at once (the Properties panel): one transaction for all.
         if let Some(cs) = p.devices {
             let ops = plan_many(cx.doc, cx.registry, &cs.0, &key, typed.as_deref())?;
-            let n = ops.len();
+            // A line of terminals changes several points of each device.
+            let by_points: std::collections::BTreeSet<_> = ops.iter().filter_map(point_owner).collect();
+            let n = if by_points.is_empty() { ops.len() } else { by_points.len() };
+            let devices: Vec<DeviceId> = cs.0.iter().map(|c| c.device).collect();
+            let message = typed
+                .filter(|_| crate::panel::terminals::edge_of(&key).is_some())
+                .and_then(|t| crate::panel::terminals::left_out(cx.doc, &devices, &t))
+                .map(|s| s.english());
             return Ok(match n {
                 0 => Outcome::answer(SetpropReply::unchanged()),
                 _ => Outcome::edit(
                     "Set property",
                     ops,
-                    SetpropReply::Many(ManyChanged { changed: true, count: locations::SetCount::Devices { devices: n } }),
-                ),
+                    SetpropReply::Many(ManyChanged { changed: true, count: locations::SetCount::Devices { devices: n }, message: message.clone() }),
+                )
+                .echo(message),
             });
         }
         let object = object?;
@@ -1126,8 +1148,32 @@ impl Generic for Setprop {
                 let out = Outcome::edit_then("Set property", ops, answer);
                 Ok(if changed { out.echo_message() } else { out })
             }
+            Build::Points(plan) => {
+                let c = component(object).ok_or(CmdError::NotFound(ecad_model::Noun::Device))?;
+                let ops = plan(doc, c, &key, typed.as_deref())?;
+                let changed = !ops.is_empty();
+                let answer = move |doc: &Document| terminals_answer(doc, c, &key, typed.as_deref(), changed);
+                Ok(Outcome::edit_then("Set property", ops, answer).echo_message())
+            }
         }
     }
+}
+
+/// The device whose connection point `op` changes.
+fn point_owner(op: &Op) -> Option<DeviceId> {
+    match op {
+        Op::ModifyConnectionPoint { before, .. } => before.device(),
+        _ => None,
+    }
+}
+
+/// The answer to a line of a device's terminals: the line as it is now (none while it is Auto), and what of it was not stored.
+fn terminals_answer(doc: &Document, c: DeviceId, key: &str, typed: Option<&str>, changed: bool) -> SetpropReply {
+    use crate::panel::terminals;
+    let edge = terminals::EDGES.iter().position(|(_, k)| *k == key);
+    let line = edge.and_then(|n| terminals::lines(doc, c).into_iter().nth(n)).filter(|l| !l.auto);
+    let message = typed.and_then(|t| terminals::left_out(doc, &[c], t)).map(|s| s.english());
+    SetpropReply::Value(ValueChanged { changed, value: line.map(|l| l.typed()), device: changed.then_some(c), message })
 }
 
 /// A `Record` row's answer: on a device, the value now stored (and the device, when it changed),

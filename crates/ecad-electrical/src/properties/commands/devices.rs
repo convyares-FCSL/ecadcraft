@@ -42,6 +42,14 @@ pub(crate) static RULES: &[PropRule] = &[
         build: Build::Record(datasheet_value),
     },
     PropRule {
+        what: "the terminals along an edge of its front",
+        claims: |_, o, k| matches!(o, ObjectRef::Device(_)) && crate::panel::terminals::edge_of(k).is_some(),
+        build: Build::Points(|doc, c, k, v| match crate::panel::terminals::edge_of(k) {
+            Some(edge) => crate::panel::terminals::typed(doc, c, edge, v),
+            None => Err(CmdError::NotFound(ecad_model::Noun::Object)),
+        }),
+    },
+    PropRule {
         what: "contacts",
         claims: |_, o, k| matches!(o, ObjectRef::Device(_)) && k == crate::references::devices::parse::CONTACTS_KEY,
         build: Build::Record(contacts_value),

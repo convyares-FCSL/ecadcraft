@@ -240,6 +240,7 @@ Stored as `ConnectionPoint`.
 | Protective earth | `protective_earth` | read from its symbol | no |
 | Not used | `not_used` | typed | no |
 | Heading over its group of points | `heading` | typed | no |
+| Seat: its place on the device's front, as `edge`, `row` and `place` | `seat` | typed as the edge's line of labels (blank: Auto, by its symbol) | no |
 
 ## Link between devices
 
@@ -1000,6 +1001,7 @@ What a field above holds, where that is more than one word or number.
 | A rectangular cut-out | `CutOutShape::rect` | `width`, `height` |
 | A round cut-out | `CutOutShape::round` | `diameter` |
 | The two devices a busbar on a panel lies between, when they were picked | `BusbarEnds::between` | `from`, `to` |
+| Where a terminal is on its device's front | `Seat` | `edge` (Top, Bottom, Left or Right), `row` (inwards from the edge), `place` (from the left, or from the top) |
 | Where a symbol stands | `Placement` | `origin`, `rotation`, `mirror`, `scale` |
 | A drawn symbol | `SymbolInstance` | `definition`, `placement` |
 | A line | `Primitive::Line` | `a`, `b` |

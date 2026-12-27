@@ -1,0 +1,26 @@
+{
+  "en": {
+    "inspector.datasheet.terminals_top": "Terminals, top",
+    "inspector.datasheet.terminals_bottom": "Terminals, bottom",
+    "inspector.datasheet.terminals_left": "Terminals, left",
+    "inspector.datasheet.terminals_right": "Terminals, right",
+    "inspector.datasheet.not_placed": "Not placed: {labels}",
+    "inspector.datasheet.left_as_a_gap": "Not on the device, so left as a gap: {labels}"
+  },
+  "fr": {
+    "inspector.datasheet.terminals_top": "Bornes, haut",
+    "inspector.datasheet.terminals_bottom": "Bornes, bas",
+    "inspector.datasheet.terminals_left": "Bornes, gauche",
+    "inspector.datasheet.terminals_right": "Bornes, droite",
+    "inspector.datasheet.not_placed": "Non placées : {labels}",
+    "inspector.datasheet.left_as_a_gap": "Absentes de l'appareil, donc laissées vides : {labels}"
+  },
+  "de": {
+    "inspector.datasheet.terminals_top": "Klemmen, oben",
+    "inspector.datasheet.terminals_bottom": "Klemmen, unten",
+    "inspector.datasheet.terminals_left": "Klemmen, links",
+    "inspector.datasheet.terminals_right": "Klemmen, rechts",
+    "inspector.datasheet.not_placed": "Nicht platziert: {labels}",
+    "inspector.datasheet.left_as_a_gap": "Nicht am Gerät, daher als Lücke gelassen: {labels}"
+  }
+}

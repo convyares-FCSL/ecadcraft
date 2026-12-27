@@ -348,6 +348,7 @@ pub(crate) fn plan(
             protective_earth: false,
             not_used: false,
             heading: None,
+            seat: None,
             role: None,
         },
     });

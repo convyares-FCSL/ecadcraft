@@ -20,6 +20,7 @@ fn a_points_role_and_its_modify_op_come_back_from_the_snapshot_and_the_log() {
         protective_earth: false,
         not_used: false,
         heading: None,
+        seat: None,
         role: Some(PointRole::Supply),
     };
     f.ledger
@@ -29,7 +30,13 @@ fn a_points_role_and_its_modify_op_come_back_from_the_snapshot_and_the_log() {
             vec![Op::CreateDevice { id: c, device: Device::default() }, Op::AddConnectionPoint { id: t, connection_point: made.clone() }],
         )
         .unwrap();
-    let after = ConnectionPoint { role: Some(PointRole::Output), polarity: Some(Polarity::Minus), not_used: true, ..made.clone() };
+    let after = ConnectionPoint {
+        role: Some(PointRole::Output),
+        polarity: Some(Polarity::Minus),
+        not_used: true,
+        seat: Seat::new(DeviceEdge::Left, 2, 14),
+        ..made.clone()
+    };
     f.ledger.commit(Author::User, "edit", vec![Op::ModifyConnectionPoint { id: t, before: made.clone(), after: after.clone() }]).unwrap();
     let (lo, hi) = ecad_file::schema::SNAPSHOT_EVERY_RANGE;
     for (name, every) in [("snap.ecad", lo), ("log.ecad", hi)] {
@@ -54,6 +61,7 @@ fn a_hostile_modify_connection_point_record_is_a_read_error() {
         protective_earth: false,
         not_used: false,
         heading: None,
+        seat: None,
         role: None,
     };
     let op = Op::ModifyConnectionPoint {
@@ -79,6 +87,9 @@ fn a_hostile_modify_connection_point_record_is_a_read_error() {
         mutate(&|x| x["ModifyConnectionPoint"]["changes"][0]["to"] = serde_json::json!("+")),
         mutate(&|x| x["ModifyConnectionPoint"]["changes"][0] = serde_json::json!({"field": ["not_used"], "to": "yes"})),
         mutate(&|x| x["ModifyConnectionPoint"]["changes"][0] = serde_json::json!({"field": ["side"], "to": "supply"})),
+        mutate(&|x| x["ModifyConnectionPoint"]["changes"][0] = serde_json::json!({"field": ["seat"], "to": {"edge": "top", "row": 0, "place": 1}})),
+        mutate(&|x| x["ModifyConnectionPoint"]["changes"][0] = serde_json::json!({"field": ["seat"], "to": {"edge": "front", "row": 1, "place": 1}})),
+        mutate(&|x| x["ModifyConnectionPoint"]["changes"][0] = serde_json::json!({"field": ["seat"], "to": {"edge": "top", "row": 1, "place": 201}})),
         mutate(&|x| x["ModifyConnectionPoint"]["device"] = serde_json::json!(0)),
         mutate(&|x| {
             x["ModifyConnectionPoint"].as_object_mut().map(|o| o.remove("changes"));
@@ -102,6 +113,7 @@ fn a_modify_connection_point_that_changes_more_than_its_role_and_polarity_is_ref
         protective_earth: false,
         not_used: false,
         heading: None,
+        seat: None,
         role: None,
     };
     f.ledger

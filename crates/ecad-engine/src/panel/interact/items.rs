@@ -261,7 +261,7 @@ impl Interactive for RunForm {
             (Some(Asking::Profile), ..) => Prompt::new("Profile [TS35x7.5/TS35x15/TS15]", Accept::TEXT),
             (Some(Asking::Size), ..) => Prompt::new("Size, width x depth in mm (60x80)", Accept::TEXT),
             (Some(Asking::Type), ..) => Prompt::new("Type [Slotted/Closed/Tray/CUstom]", Accept::TEXT).kw(&["Slotted", "Closed", "Tray", "CUstom"]),
-            (Some(Asking::TypeName), ..) => Prompt::new("Name of the type", Accept::TEXT),
+            (Some(Asking::TypeName), ..) => Prompt::new("Name of the trunking type", Accept::TEXT),
             (None, None, Run::Rail(_)) => {
                 let on = self.page.on_words_here(s);
                 let words = format!("{}{on}: first end (on any view) or [PRofile/Door/Plate] <{}>", self.run.words(), self.typed.name());

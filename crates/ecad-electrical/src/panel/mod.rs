@@ -47,6 +47,7 @@ pub mod notes;
 pub mod part_view;
 pub mod patch;
 pub mod pick;
+pub mod terminals;
 pub mod underlay;
 
 use ecad_model::geometry::units::number_text;
