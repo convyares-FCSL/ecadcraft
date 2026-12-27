@@ -191,6 +191,7 @@ fn auto_locate_asks_for_the_plate_the_door_and_the_enclosure_that_are_not_assign
     go(&mut h, "-K1");
     let before = h.stored.clone();
     let r = auto_locate(&mut h);
+    assert!(words(&r).contains("the enclosure and the door are not assigned"), "{r}");
     assert_eq!((h.opened.last().map(String::as_str), &r["changed"]), (Some("auto-locate-with"), &json!(false)));
     assert_eq!((h.stored.clone(), &r["missing"]), (before, &json!(["enclosure", "door"])));
     let patch: Value = serde_json::from_str(&fields(&mut h, "auto-locate-with", "{}").unwrap()).unwrap();
@@ -203,6 +204,12 @@ fn auto_locate_asks_for_the_plate_the_door_and_the_enclosure_that_are_not_assign
     assert!(words(&r).contains("Located 2 devices: 1 inside, 1 on the door."), "{r}");
     // The device picked before is still the one the buttons act on.
     assert!(run(&mut h, "location", json!({"location": "inside"})).unwrap()["message"].as_str().unwrap().starts_with("-K1 "));
+
+    // The person reads the name the row has, and an agent gets the word of the field.
+    go(&mut h, "plate");
+    run(&mut h, "unassign", json!({})).unwrap();
+    let r = auto_locate(&mut h);
+    assert!(words(&r).contains("the mounting plate is not assigned") && r["missing"] == json!(["plate"]), "{r}");
 }
 
 #[test]

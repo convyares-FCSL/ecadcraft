@@ -738,7 +738,7 @@ fn a_panel_imported_as_text_or_with_no_plate_assigned_is_refused_in_words() {
     let mut c = cabinet();
     press(&mut c, "unassign", "plate").unwrap();
     let r = c.export_with(json!({}));
-    assert!(matches!(&r, Err(Error::Unsupported(s)) if s.contains("click Plate in Devices and press Assign/Unassign")), "{r:?}");
+    assert!(matches!(&r, Err(Error::Unsupported(s)) if s.contains("click Mounting plate in Devices and press Assign/Unassign")), "{r:?}");
 }
 
 /// A cut-out of ECAD's is written as one, and any other hole belongs to the face's own view.

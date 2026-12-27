@@ -187,7 +187,7 @@
         "title": "Auto locate: measure where every assigned part stands",
         "model_group": false,
         "slots": [{"kind": "ribbon", "name": "Assemble", "label": "Auto locate"}],
-        "description": "Measures where each assigned device, and the rails and trunking, stand and sets their locations. One set by hand is left. With the enclosure, the door or the plate not assigned, a form asks for them first.",
+        "description": "Measures where each assigned device, and the rails and trunking, stand and sets their locations. One set by hand is left. With the enclosure, the door or the mounting plate not assigned, a form asks for them first.",
         "effect": "edit",
         "job": true,
         "input_schema": {

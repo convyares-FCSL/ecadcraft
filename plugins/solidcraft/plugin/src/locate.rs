@@ -126,14 +126,17 @@ pub(crate) fn asked(host: &mut dyn Host) -> Result<Value, Error> {
 pub(crate) fn auto_locate(host: &mut dyn Host) -> Result<Value, Error> {
     let l = links::links(host)?;
     let has_door = record::panel(&record::document(host)?)?["has_door"] == true;
-    let missing: Vec<&str> = l.missing().filter(|r| *r != Role::Door || has_door).map(Role::word).collect();
+    let missing: Vec<Role> = l.missing().filter(|r| *r != Role::Door || has_door).collect();
     if missing.is_empty() {
         return measure(host, &l, String::new());
     }
-    let (names, verb) = (missing.join(" and the "), if missing.len() == 1 { "is" } else { "are" });
+    let verb = if missing.len() == 1 { "is" } else { "are" };
+    let names = missing.iter().map(|r| r.name().to_lowercase()).collect::<Vec<_>>().join(" and the ");
+    let missing: Vec<&str> = missing.into_iter().map(Role::word).collect();
     // With no window there is no form and SolidCraft ends the run here, in words of its own to which it adds this.
     host.note(&format!(
-        "the {names} {verb} not assigned: assign what there is, or call `{ASKING}` with a body of each as `[{{\"type\": \"body\", \"name\": \"…\"}}]`; one left out is done without"
+        "the {} {verb} not assigned: assign what there is, or call `{ASKING}` with a body of each as `[{{\"type\": \"body\", \"name\": \"…\"}}]`; one left out is done without",
+        missing.join(" and the ")
     ));
     host.open_form(ASKING, &json!({}))?;
     Ok(json!({

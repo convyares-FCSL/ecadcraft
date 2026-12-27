@@ -44,8 +44,6 @@ const TOTAL_ROW: &str = "all:";
 const NO_RAILS_ROW: &str = "none:";
 /// What the ids end with in a list whose rows are to be other ones than those clicked in it.
 const RENAMED: char = '~';
-/// What the mounting plate is called where its name has no room.
-pub(crate) const PLATE: &str = "Plate";
 
 /// One of the two lists.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]

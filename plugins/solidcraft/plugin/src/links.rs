@@ -504,7 +504,7 @@ impl Links {
     fn cabinet_rows(&self) -> Vec<Row> {
         let part = |w: &Wanted| {
             let parts = self.parts_of(w);
-            let (name, mark) = (if w.role == Role::Plate { list::PLATE } else { w.role.name() }, self.standing(&parts).mark());
+            let (name, mark) = (w.role.name(), self.standing(&parts).mark());
             Row::Part { id: w.role.word(), mark, drawn: self.exported_as(w), name, parts: parts.iter().map(|p| p.name.clone()).collect() }
         };
         let runs = |(role, pieces): (Role, usize)| Row::Runs { id: role.word(), name: role.name(), parts: self.runs_of(role).len(), pieces };

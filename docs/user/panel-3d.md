@@ -121,7 +121,7 @@ A part whose device is gone from ECAD is in the group **Not in export**, last in
 
 You assign everything in one panel, which the button **Devices** opens. Its columns are the tag, the part number and where the device is.
 
-- **Cabinet** comes first: the enclosure, the door and the mounting plate (**Plate**), and the rows **Rails** and **Trunking**, for the [rails and trunking](#rails-and-trunking). These rows are always there. Beside each stands the name of its part, or how many: `2 parts, 5 rails`.
+- **Cabinet** comes first: the enclosure, the door and the mounting plate, and the rows **Rails** and **Trunking**, for the [rails and trunking](#rails-and-trunking). These rows are always there. Beside each stands the name of its part, or how many: `2 parts, 5 rails`.
 - **All devices** says how many are assigned, `3 of 12`. Below it is a group for each letter code: **-F**, **-K**, **-Q**. Click a group to open or close it; it stays so until you click it again. Each says how many of it are assigned, `1 of 3`.
 
 The button **Rails** opens a second list, which you do not need for assigning: every rail assigned, by the name ECAD gives it, `Rail 1`, `Rail 2`: from top to bottom, then from left to right, and after the plate's those of the door and of the sides. Beside each stand

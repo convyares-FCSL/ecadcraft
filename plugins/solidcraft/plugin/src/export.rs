@@ -331,7 +331,7 @@ impl Exporting<'_> {
                 "the part assigned as Mounting plate does not lie flat across the front, and every place is measured from it: assign the right part"
                     .into()
             } else {
-                "the mounting plate is not assigned, and every place is measured from it: select it in 3D, click Plate in Devices and press Assign/Unassign".into()
+                "the mounting plate is not assigned, and every place is measured from it: select it in 3D, click Mounting plate in Devices and press Assign/Unassign".into()
             }));
         }
         if let Sheet::Unknown(why) = &self.sheets.door {
