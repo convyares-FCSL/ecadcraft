@@ -71,7 +71,8 @@ Blocks of 256 save 0.8 MB more; 64 is chosen because a damaged block loses all i
 ## Steps to build
 
 1. **Blocks, and no `prev`.** New steps are rows of their own, as now. When a snapshot is made (every 2,000 steps), the rows before it are
-   packed in the same write: 2 to 4 ms of CPU. Everything that reads steps reads both. By itself: about 34 MB.
+   packed in the same write. (Estimated here at 2 to 4 ms of CPU; as built, with every step proved against its chain value and
+   each block read back before the rows go, it is some tens of ms for 2,000 steps, on the writer's thread.) Everything that reads steps reads both. By itself: about 34 MB.
 2. **The own form** for steps, chunks and the recovery journal, with the names and sessions in a table of the file. A step that first uses
    a name or a session carries it, so the chain covers the table and Verify can rebuild it (0.1 MB here, not in the sizes above). The
    reader is tried with damaged and hostile bytes. By itself: about 17 MB.
