@@ -77,6 +77,7 @@ fn a_report_page_opens_the_list_it_is_made_from() {
         ("Wire list", (Workspace::Wiring, Tab::Wires)),
         ("Cable schedule", (Workspace::Wiring, Tab::Cables)),
         ("Cable types", (Workspace::Wiring, Tab::Cables)),
+        ("Connector plan", (Workspace::Terminals, Tab::Connectors)),
         ("Wire types", (Workspace::Wiring, Tab::Wires)),
         ("Fuses", (Workspace::Devices, Tab::Devices)),
     ] {

@@ -22,10 +22,10 @@ mod supply;
 mod tables;
 
 use crate::reports::*;
-pub(crate) use columns::OnScreen;
 pub use columns::{BomColumn, BomField, CableColumn, CoreColumn, WireColumn};
+pub(crate) use columns::{OnScreen, wire_cell};
 use ecad_model::look::Look;
-pub use report::{ANY_COLUMN, Listed, RowsOf, filter_words, wire_rank};
+pub use report::{ANY_COLUMN, Listed, RowsOf, filter_words, rank_of, wire_rank};
 pub(crate) use report::{Drawn, Judge, ListRows, Read, Under};
 pub use rows::Split;
 pub(crate) use rows::group_labelled;

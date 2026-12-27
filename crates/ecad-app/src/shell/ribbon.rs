@@ -1263,13 +1263,14 @@ impl App {
     }
 }
 
-/// The groups of the tab shown: a list of wires or cables that a page shows offers Update page.
+/// The groups of the tab shown: a list that a page shows offers Update page.
 fn groups_now(t: &mut App) -> &'static [Group] {
     let (workspace, tab) = (t.shell.state.workspace, t.shell.state.tab());
     let reports = t.dialogs.reports.as_ref();
     match (workspace, tab) {
         (Workspace::Wiring, Tab::Wires) if reports.is_some_and(|r| r.wires.pages.any()) => ribbon::WIRES_ON_PAGE,
         (Workspace::Wiring, Tab::Cables) if reports.is_some_and(|r| r.cables.pages.any()) => ribbon::CABLES_ON_PAGE,
+        (Workspace::Terminals, Tab::Connectors) if reports.is_some_and(|r| r.connectors.pages.any()) => ribbon::CONNECTORS_ON_PAGE,
         _ => ribbon::groups(workspace, tab, t.page_type()),
     }
 }

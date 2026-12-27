@@ -3,6 +3,7 @@ pub(crate) mod bom_bought;
 pub(crate) mod bom_items;
 pub(crate) mod bom_page;
 pub(crate) mod cable_lists;
+mod connector_plan;
 pub(crate) mod consumables;
 mod excel;
 pub(crate) mod field_names;

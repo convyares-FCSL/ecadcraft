@@ -19,6 +19,11 @@
   `bom.roll_up` are gone, and so is the page kind **BOM by location**.
 - **The purchase list** is new: one row for each part with its Qty, and no devices. Group it by manufacturer, supplier, location or
   function. Type a field on a row, and it is written wherever that part is used. See [The purchase list](../reports.md#the-purchase-list).
+- **The connector plan** is new: a row for each pin, what lands on the socket at its left and on the plug at its right, spare pins
+  too. It is the list **Terminals ▸ Connectors**, a page, a file and part of a release (`… connector plan.csv`). See
+  [Connector plan](../reports.md#connector-plan).
+- **Cable types** gives a type's manufacturer, part number and supplier only where its cables agree, and says when they differ.
+- **Properties** beside the parts list says how the list is grouped and sorted now.
 - The settings **Cable list columns** (`bom.cables.columns`), **Cable type list columns** (`bom.cable_types.columns`),
   **Supplier columns on the fuse list** (`bom.lists.supplier`) and **User field columns of the cable report**
   (`bom.column.cable_user`) are gone: the reports have the columns.

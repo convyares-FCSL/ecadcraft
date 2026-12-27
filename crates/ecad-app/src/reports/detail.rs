@@ -25,6 +25,7 @@ pub(crate) fn report(t: &App, k: usize) -> Option<Detail> {
     } else {
         Vec::new()
     };
+    let [by, sorted] = r.list.parts.order_words(&r.names);
     Some(Detail {
         group: false,
         title: if r.tab == crate::reports::panel::Tab::Bom && r.list.parts.purchase {
@@ -45,7 +46,8 @@ pub(crate) fn report(t: &App, k: usize) -> Option<Detail> {
                 title: tr!("reports.detail.contents"),
                 props: vec![
                     read(tr!("reports.detail.reads"), crate::text::label(rep.reads)),
-                    read(tr!("reports.detail.group_by"), crate::text::label(rep.grouped)),
+                    read(tr!("reports.detail.group_by"), by),
+                    read(tr!("reports.to_page.sort"), sorted),
                     later(tr!("agent.busy.merge"), crate::text::label(crate::workspace::frame::REPORTS_COME)),
                 ],
                 ..Section::default()

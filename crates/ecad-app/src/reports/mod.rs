@@ -6,6 +6,7 @@ pub mod labels;
 pub(crate) mod list;
 pub(crate) mod page_tools;
 pub mod panel;
+pub mod plain_list;
 pub mod report;
 pub mod report_choices;
 pub mod to_page;
