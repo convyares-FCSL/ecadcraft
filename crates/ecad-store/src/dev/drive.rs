@@ -7,7 +7,7 @@
 //! - Going ends every handle open on it for good: files, databases and locks stay dead when the drive is back, and
 //!   the server has let go of their locks, so another session can take them.
 //! - A folder flush can be one the drive does not have ([`Drive::has_no_folder_flush`]), and reads can be slow
-//!   ([`Drive::read_takes`]). Flushes of databases or journals, and writes of journals,
+//!   ([`Drive::read_takes`]). Flushes of databases or journals, writes of journals, and letting go of a lock
 //!   can be made to wait ([`Drive::hold`]), and a part of a database can be lost ([`Drive::damage`]).
 //! - Only paths under the folder are touched, so tests beside each other do not meet.
 //!
@@ -73,6 +73,8 @@ pub enum Held {
     JournalFlushes,
     /// Writes to them.
     JournalWrites,
+    /// Letting go of a file's writer lock.
+    LocksLetGo,
     /// The flush of a new file that is whole, before it takes its name.
     NewFiles,
 }
@@ -246,6 +248,13 @@ impl Handle {
     pub(crate) fn writes(&self) {
         if let Some((d, _)) = &self.0 {
             wait_while_held(d, Held::JournalWrites);
+        }
+    }
+
+    /// The lock held through the handle is about to be let go of.
+    pub(crate) fn lets_go(&self) {
+        if let Some((d, _)) = &self.0 {
+            wait_while_held(d, Held::LocksLetGo);
         }
     }
 

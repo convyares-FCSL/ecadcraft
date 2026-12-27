@@ -35,12 +35,12 @@
 
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, TryRecvError, channel};
-use std::sync::{Arc, Mutex, Weak};
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use ecad_file::journal::{self, Flush, Header, JournalError, Recoverable, Writer};
 use ecad_model::Transaction;
-use ecad_store::disk::{self, LockAttempt, WriterLock};
+use ecad_store::disk::{self, LockAttempt, LockWatch, WriterLock};
 
 use ecad_canvas::Session;
 
@@ -68,13 +68,13 @@ struct Target {
     header: Header,
     /// The file it lies beside and that file's lock, which covers it. `None`: in the settings folder, under a lock of its
     /// own.
-    file: Option<(PathBuf, Weak<WriterLock>)>,
+    file: Option<(PathBuf, LockWatch)>,
 }
 
 impl Target {
     /// Whether the journal may be written: beside a file, only while this session holds the file's lock.
     fn ours(&self) -> bool {
-        self.file.as_ref().is_none_or(|(_, lock)| lock.upgrade().is_some_and(|l| l.held()))
+        self.file.as_ref().is_none_or(|(_, lock)| lock.held())
     }
 }
 
@@ -87,7 +87,7 @@ enum Msg {
     /// to be in is not confirmed.
     Rebase { target: Option<Target>, txs: Vec<Transaction>, keep: bool, sending: u64 },
     /// The file was opened again, under this lock.
-    Relock(Weak<WriterLock>),
+    Relock(LockWatch),
     /// The lock this session already holds on a journal in the settings folder.
     Hold(WriterLock),
     /// Go on writing a journal found on open.
@@ -408,7 +408,7 @@ impl Thread {
         }
         let removed = match &t.file {
             None => journal::remove(&t.path).map_err(|e| e.to_string()),
-            Some((file, lock)) => match lock.upgrade() {
+            Some((file, lock)) => match lock.lock() {
                 Some(l) if l.held() => journal::remove(&t.path).map_err(|e| e.to_string()),
                 Some(_) => return false,
                 // Save As let go of the file: its lock is taken for as long as this lasts.
@@ -801,8 +801,8 @@ impl Project {
     }
 
     /// The project's file and its lock, for a journal beside it.
-    fn file_and_lock(&self) -> Option<(PathBuf, Weak<WriterLock>)> {
-        self.storage.file.lock().map(|(file, lock)| (file.to_path_buf(), Arc::downgrade(lock)))
+    fn file_and_lock(&self) -> Option<(PathBuf, LockWatch)> {
+        self.storage.file.lock().map(|(file, lock)| (file.to_path_buf(), LockWatch::of(lock)))
     }
 
     /// Send the transactions committed since the last ones sent to the journal thread. Called where
