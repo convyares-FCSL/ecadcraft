@@ -11,6 +11,7 @@ mod number_clear;
 mod number_form;
 mod numbering_styles;
 mod order;
+mod point_label_clear;
 pub(crate) mod potential_line;
 pub(crate) mod routes;
 pub(crate) mod shown;

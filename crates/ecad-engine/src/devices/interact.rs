@@ -831,7 +831,7 @@ impl Interactive for Place {
                 let (doc, look) = (p.ledger.document(), &crate::styles::draw::LOOK);
                 let width = |v: &str| look.text_width(doc, TextKind::PointLabel, v);
                 let sizes = ecad_electrical::devices::texts::TagSizes::of(doc, look);
-                Ok(ecad_electrical::devices::texts::texts_for(def, &pl, Some(&tag), &at, sizes, &width))
+                Ok(ecad_electrical::devices::texts::texts_for(def, &pl, Some(&tag), &at, sizes, &width, &|_| false))
             }) else {
                 return out;
             };

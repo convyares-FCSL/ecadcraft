@@ -144,7 +144,8 @@ derived text on the page, hidden ones too.
 Tags (with any shown description and part number) are placed beside their symbol where they cross
 no wire, symbol or other text, references and contact tables among them. When the usual places are taken, a tag slides along the
 sides of its symbol to the nearest free one; with none free it goes where it covers least, and is never hidden. A terminal block's tag sits above it and its label to its right; its four sides
-show the label once.
+show the label once. Where a wire leaves on the label's side, the label stands off it: below the wire, or at another corner when
+that is taken. A device's connection point label keeps off a wire that bends beside it in the same way. A label you moved stays.
 
 Three ways move a tag or label, and each takes one step to undo:
 

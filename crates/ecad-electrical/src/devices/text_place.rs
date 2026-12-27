@@ -362,9 +362,8 @@ const TEXT_WORSE: f64 = 4.0;
 const SYMBOL_WORSE: f64 = 4.0;
 
 impl Ground {
-    /// The symbols and wires of `page`, the wires grown by `text.wire_clearance`, and the boxes of `fixed` texts (connection
-    /// point labels, location labels). The frame's inside edge is checked separately ([`place_blocks`]).
-    pub(crate) fn of(doc: &Document, page: PageId, fixed: &[TextBox]) -> Ground {
+    /// The symbols and wires of `page`, the wires grown by `text.wire_clearance`. The frame's inside edge is checked separately ([`place_blocks`]).
+    pub(crate) fn of(doc: &Document, page: PageId) -> Ground {
         let mut g = Ground { texts: Obstacles::default(), symbols: Obstacles::default(), lines: Obstacles::default() };
         let clear = ecad_model::registry::resolve(doc, &d::WIRE_CLEARANCE, Scope::project()).length(doc);
         for (_, r) in doc.representations_on(page).filter(|(_, r)| r.form == ecad_model::Form::Symbol) {
@@ -375,7 +374,6 @@ impl Ground {
         for (a, b) in wire_segments(doc, page) {
             g.lines.add(around_line(a, b, clear));
         }
-        g.add_texts(fixed);
         g
     }
 
@@ -388,7 +386,7 @@ impl Ground {
     }
 
     /// How bad it is to stand at `b`: 0 where it covers nothing.
-    fn covered(&self, b: &TextBox) -> f64 {
+    pub(crate) fn covered(&self, b: &TextBox) -> f64 {
         TEXT_WORSE * self.texts.overlap(b) + SYMBOL_WORSE * self.symbols.overlap(b) + self.lines.overlap(b)
     }
 
@@ -531,7 +529,7 @@ fn segment_crosses(a: ecad_model::Pt, b: ecad_model::Pt, lo: ecad_model::Pt, hi:
 }
 
 /// The wire segments drawn on `page`.
-fn wire_segments(doc: &Document, page: PageId) -> Vec<(ecad_model::Pt, ecad_model::Pt)> {
+pub(crate) fn wire_segments(doc: &Document, page: PageId) -> Vec<(ecad_model::Pt, ecad_model::Pt)> {
     let mut out = Vec::new();
     for (_, r) in doc.representations_on(page) {
         if !matches!(r.subject, ecad_model::Subject::Route(_)) {
