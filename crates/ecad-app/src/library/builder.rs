@@ -3,7 +3,7 @@
 //! as a `sheet.ink_2` cross; connection points as `sheet.connection_point` rings with their key,
 //! text slots as samples in `sheet.ink_2` in a dashed `sheet.placement_preview` box with an anchor
 //! dot; offers dashed. The tools: Select (V), Draw (D: Line, Polyline, Rectangle, Circle,
-//! Arc), Modify (M: [`crate::library::edit_tools`]), Text (T), Connection point (C), Text slot (S), Origin (O).
+//! Arc), Modify (M), both the page's ([`crate::sketch`]), Text (T), Connection point (C), Text slot (S), Origin (O).
 //!
 //! The draft is drawn and edited here; nothing reaches the project until Save.
 
@@ -15,10 +15,12 @@ use ecad_widgets::tokens::{Icon, size, space};
 use eframe::egui::{self, Align2, Color32, Key, Pos2, Rect, Shape, Stroke, pos2, vec2};
 
 use crate::library::draft::{self, Draft, GRID_MM, Picked, TEXT_MM};
-use crate::library::edit_tools::Asked;
 use crate::library::review::Review;
+use crate::sketch::{Board, Drawn, Grid, Inks, Place, paint_shape, paint_text};
 use ecad_electrical::symbols::offers::{Offer, on_point_grid};
 
+/// Clicks go to the drawing grid and to the shapes near them.
+const GRID: Grid = Grid { mm: GRID_MM, shapes: true, level: false, sheet: None };
 /// A point's square handle.
 const HANDLE: f32 = 7.0;
 /// The hint card in the corner, and the card shown on an empty canvas.
@@ -28,8 +30,6 @@ const EMPTY_CARD: egui::Vec2 = egui::vec2(420.0, 110.0);
 const ENTRY_RISE: f32 = 10.0;
 /// Where a point's label sits from the point.
 const LABEL_OFFSET: egui::Vec2 = egui::vec2(10.0, 8.0);
-/// The status line at the canvas foot.
-const STATUS_LINE_H: f32 = 40.0;
 
 /// The width of a text or label typed in place on the canvas.
 const ENTRY_WIDTH: f32 = 140.0;
@@ -39,7 +39,6 @@ pub(crate) const BUILDER: &str = "library.builder";
 pub const CANVAS: &str = "library.builder.canvas";
 pub(crate) const BREADCRUMB: &str = "library.builder.breadcrumb";
 pub(crate) const HINT: &str = "library.builder.hint";
-pub(crate) const INTENT: &str = "library.builder.intent";
 pub const BACK: &str = "library.builder.back";
 pub(crate) const ENTRY: &str = "library.builder.entry";
 pub(crate) const VERSION_NEWEST: &str = "library.builder.version.newest";
@@ -61,115 +60,7 @@ pub(crate) const MAX_SCALE: f32 = 60.0;
 /// The scale a new builder opens at: a 2.5 mm grid 25 px apart.
 pub(crate) const START_SCALE: f32 = 10.0;
 
-/// The builder's tools.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub enum Tool {
-    #[default]
-    Select,
-    Line,
-    Polyline,
-    Rectangle,
-    Circle,
-    Arc,
-    Text,
-    Point,
-    Slot,
-    Origin,
-    Move,
-    Rotate,
-    MirrorX,
-    MirrorY,
-    Trim,
-    Extend,
-    AlignRow,
-    AlignColumn,
-    Array,
-    Match,
-    Fillet,
-    Chamfer,
-}
-
-impl Tool {
-    /// The Modify group's tools, in flyout order.
-    pub const MODIFY: [Tool; 12] = [
-        Tool::Move,
-        Tool::Rotate,
-        Tool::MirrorX,
-        Tool::MirrorY,
-        Tool::Trim,
-        Tool::Extend,
-        Tool::AlignRow,
-        Tool::AlignColumn,
-        Tool::Array,
-        Tool::Match,
-        Tool::Fillet,
-        Tool::Chamfer,
-    ];
-
-    pub fn is_modify(self) -> bool {
-        Tool::MODIFY.contains(&self)
-    }
-
-    /// The Draw group's tools, in flyout order.
-    pub const DRAW: [Tool; 5] = [Tool::Line, Tool::Polyline, Tool::Rectangle, Tool::Circle, Tool::Arc];
-
-    pub fn is_draw(self) -> bool {
-        Tool::DRAW.contains(&self)
-    }
-
-    pub fn label(self) -> &'static str {
-        match self {
-            Tool::Select => tr!("commands.actions.select"),
-            Tool::Line => tr!("commands.actions.line"),
-            Tool::Polyline => tr!("commands.actions.polyline"),
-            Tool::Rectangle => tr!("commands.actions.rectangle"),
-            Tool::Circle => tr!("commands.actions.circle"),
-            Tool::Arc => tr!("commands.actions.arc"),
-            Tool::Text => tr!("commands.actions.text"),
-            Tool::Point => tr!("library.builder.connection_point"),
-            Tool::Slot => tr!("library.builder.text_slot"),
-            Tool::Origin => tr!("library.builder.origin"),
-            Tool::Move => tr!("commands.actions.move"),
-            Tool::Rotate => tr!("commands.actions.rotate"),
-            Tool::MirrorX => tr!("shell.ribbon.mirror_x"),
-            Tool::MirrorY => tr!("shell.ribbon.mirror_y"),
-            Tool::Trim => tr!("commands.actions.trim"),
-            Tool::Extend => tr!("commands.actions.extend"),
-            Tool::AlignRow => tr!("commands.actions.align_in_a_row"),
-            Tool::AlignColumn => tr!("commands.actions.align_in_a_column"),
-            Tool::Array => tr!("commands.actions.array"),
-            Tool::Match => tr!("commands.actions.match_properties"),
-            Tool::Fillet => tr!("library.edit_tools.fillet"),
-            Tool::Chamfer => tr!("library.edit_tools.chamfer"),
-        }
-    }
-
-    pub fn icon(self) -> Icon {
-        match self {
-            Tool::Select => Icon::Select,
-            Tool::Line => Icon::Line,
-            Tool::Polyline => Icon::Polyline,
-            Tool::Rectangle => Icon::Rectangle,
-            Tool::Circle => Icon::Circle,
-            Tool::Arc => Icon::Arc,
-            Tool::Text => Icon::Text,
-            Tool::Point => Icon::ConnectionPoint,
-            Tool::Slot => Icon::TextSlot,
-            Tool::Origin => Icon::Origin,
-            Tool::Move => Icon::Move,
-            Tool::Rotate => Icon::Rotate,
-            Tool::MirrorX | Tool::MirrorY => Icon::Mirror,
-            Tool::Trim => Icon::Disconnect,
-            Tool::Extend => Icon::Line,
-            Tool::AlignRow => Icon::TerminalBlock,
-            Tool::AlignColumn => Icon::TerminalBlockPin,
-            Tool::Array => Icon::DeviceGrid,
-            Tool::Match => Icon::Properties,
-            Tool::Fillet => Icon::Arc,
-            Tool::Chamfer => Icon::Polyline,
-        }
-    }
-}
+pub use crate::sketch::Tool;
 
 /// A strip button: its stable id (author id), key and tooltip.
 pub struct StripButton {
@@ -204,8 +95,6 @@ pub enum Entry {
     Text(Pt),
     /// Point `n`'s default label ("Adds point 3. Label?").
     Label(usize),
-    /// The number an edit tool asks for.
-    Asked(Asked),
 }
 
 /// The builder's state between frames.
@@ -217,18 +106,15 @@ pub struct Builder {
     pub draw_tool: Tool,
     /// The Modify button's last tool.
     pub modify_tool: Tool,
-    /// What an edit tool was given first, and where it was clicked.
-    pub(crate) held: Option<(Picked, Pt)>,
+    /// The page's tools, on the symbol.
+    pub board: Board,
     /// The text the Slot tool places (a chip).
     pub slot_text: String,
     /// Millimetres at the view's centre, and pixels per millimetre.
     pub center: Pt,
     pub scale: f32,
-    /// Clicks of the shape being drawn.
-    pub pending: Vec<Pt>,
-    pub selected: Option<Picked>,
-    /// A drag in Select: what, and the snapped point it was last at.
-    drag: Option<(Picked, Pt)>,
+    /// The offer whose question is shown.
+    offer: Option<usize>,
     /// Typing in place: what, and the text so far.
     pub entry: Option<(Entry, String)>,
     /// A refusal at the cursor: the words and where.
@@ -240,8 +126,6 @@ pub struct Builder {
     pub ask_version: Option<AskVersion>,
     /// Cancel of a changed draft asks: "Discard the draft of …?".
     pub ask_discard: bool,
-    /// The snapped cursor, in millimetres.
-    pub cursor: Option<Pt>,
     /// The intent line's text last frame (tests read it).
     pub intent: String,
     /// Whose list of tools is open: Draw's or Modify's.
@@ -258,20 +142,17 @@ impl Builder {
             tool: Tool::Select,
             draw_tool: Tool::Line,
             modify_tool: Tool::Move,
-            held: None,
+            board: Board::default(),
             slot_text: "tag".into(),
             center: Pt::new(0.0, 0.0),
             scale: START_SCALE,
-            pending: Vec::new(),
-            selected: None,
-            drag: None,
+            offer: None,
             entry: None,
             at_cursor: None,
             refusal: None,
             review: None,
             ask_version: None,
             ask_discard: false,
-            cursor: None,
             intent: String::new(),
             flyout: None,
             focus: None,
@@ -292,8 +173,10 @@ impl Builder {
         if tool.is_modify() {
             self.modify_tool = tool;
         }
-        self.held = None;
-        self.selected = self.selected.filter(|_| tool == Tool::Select);
+        // What a tool changes may be selected first.
+        if tool != Tool::Select && !tool.is_modify() {
+            self.draft.selected.clear();
+        }
         if tool == Tool::Slot {
             let used = self.draft.used_slot_texts();
             if used.contains(&self.slot_text.as_str())
@@ -302,47 +185,17 @@ impl Builder {
                 self.slot_text = (*t).to_string();
             }
         }
-        self.pending.clear();
         self.entry = None;
     }
 
-    /// Esc: the shape being drawn goes, then the tool ends; in Select with nothing selected,
-    /// nothing happens (the draft stays).
-    pub fn escape(&mut self) {
-        if self.entry.is_some() {
-            self.entry = None;
-        } else if !self.pending.is_empty() {
-            self.pending.clear();
-        } else if self.held.take().is_some() {
-            // What was clicked first is let go; the tool stays.
-        } else if self.tool != Tool::Select {
-            self.tool = Tool::Select;
-        } else {
-            self.selected = None;
-        }
-        self.at_cursor = None;
-    }
-
-    /// The intent line for the tool and the clicks so far.
-    pub fn intent_text(&self) -> String {
-        let n = self.pending.len();
-        match self.tool {
-            Tool::Select => match self.selected {
+    /// The words at the foot for Select and the builder's own tools; `None` for the page's, which ask for themselves.
+    fn own_words(&self) -> Option<String> {
+        Some(match self.tool {
+            Tool::Select => match self.draft.selected_one() {
                 Some(Picked::Slot(_)) => tr!("library.builder.drag_to_move_the_slot_r").into(),
-                Some(_) => tr!("library.builder.drag_to_move_it_delete_removes").into(),
-                None => tr!("library.builder.click_a_shape_point_or_slot").into(),
+                None if self.draft.selected.is_empty() => tr!("library.builder.click_a_shape_point_or_slot").into(),
+                _ => tr!("library.builder.drag_to_move_it_delete_removes").into(),
             },
-            Tool::Line if n == 0 => tr!("library.builder.line_click_where_it_starts").into(),
-            Tool::Line => tr!("library.builder.line_click_where_it_ends").into(),
-            Tool::Polyline if n == 0 => tr!("library.builder.polyline_click_where_it_starts").into(),
-            Tool::Polyline => tr!("library.builder.polyline_click_the_next_corner_enter").into(),
-            Tool::Rectangle if n == 0 => tr!("library.builder.rectangle_click_a_corner").into(),
-            Tool::Rectangle => tr!("library.builder.rectangle_click_the_opposite_corner").into(),
-            Tool::Circle if n == 0 => tr!("library.builder.circle_click_its_centre").into(),
-            Tool::Circle => tr!("library.builder.circle_click_a_point_on_it").into(),
-            Tool::Arc if n == 0 => tr!("library.builder.arc_click_its_centre").into(),
-            Tool::Arc if n == 1 => tr!("library.builder.arc_click_where_it_starts").into(),
-            Tool::Arc => tr!("library.builder.arc_click_where_it_ends_counter").into(),
             Tool::Text => tr!("library.builder.text_click_where_it_starts_then").into(),
             Tool::Point => match &self.entry {
                 Some((Entry::Label(i), _)) => {
@@ -359,24 +212,25 @@ impl Builder {
                 tr!("library.builder.text_slot_click_where_the_slot", slot_text = (draft::slot_label(&self.slot_text)).to_string())
             }
             Tool::Origin => tr!("library.builder.origin_click_the_symbol_s_base").into(),
-            _ => match &self.entry {
-                Some((Entry::Asked(a), _)) => a.label().into(),
-                _ => self.edit_intent().into(),
-            },
-        }
+            _ => return None,
+        })
     }
 
     // ------------------------------------------------------------ view
 
+    /// Where the drawing's millimetres are in `rect`.
+    pub fn place(&self, rect: Rect) -> Place {
+        let c = rect.center();
+        Place { origin: pos2(c.x - self.center.x as f32 * self.scale, c.y + self.center.y as f32 * self.scale), scale: self.scale }
+    }
+
     /// Where millimetre point `p` is drawn in `rect`.
     pub fn to_screen(&self, rect: Rect, p: Pt) -> Pos2 {
-        let c = rect.center();
-        pos2(c.x + ((p.x - self.center.x) as f32) * self.scale, c.y - ((p.y - self.center.y) as f32) * self.scale)
+        self.place(rect).to_screen(p)
     }
 
     fn to_mm(&self, rect: Rect, p: Pos2) -> Pt {
-        let c = rect.center();
-        Pt::new(self.center.x + f64::from((p.x - c.x) / self.scale), self.center.y - f64::from((p.y - c.y) / self.scale))
+        self.place(rect).to_mm(p)
     }
 
     /// Fit the draft in the view once (a made or edited symbol opens with all of it shown).
@@ -391,101 +245,18 @@ impl Builder {
         }
     }
 
-    /// The point `raw` snaps to: a shape's end, middle or centre within [`PICK_PX`], else the
-    /// 2.5 mm grid.
-    pub(crate) fn snap(&self, raw: Pt) -> Pt {
-        let tol = f64::from(PICK_PX / self.scale);
-        let mut best: Option<(f64, Pt)> = None;
-        for c in snap_points(&self.draft) {
-            let d = dist(c, raw);
-            if d <= tol && best.is_none_or(|(b, _)| d < b) {
-                best = Some((d, c));
-            }
-        }
-        best.map_or_else(|| Pt::new((raw.x / GRID_MM).round() * GRID_MM, (raw.y / GRID_MM).round() * GRID_MM), |(_, p)| p)
+    /// The offer at `at` (millimetres).
+    fn offer_at(&self, at: Pt) -> Option<usize> {
+        let near = f64::from(PICK_PX / self.scale);
+        self.draft.shape.offers.iter().position(|o| match o {
+            Offer::Point { at: p } => p.dist(at) <= near,
+            Offer::Slot { at: p, .. } => p.dist(at) <= near * 2.0,
+        })
     }
 
-    /// What is under `at` (millimetres): offers, then points, slots, shapes.
-    pub(crate) fn pick(&self, at: Pt) -> Option<Picked> {
-        let tol = f64::from(PICK_PX / self.scale);
-        let sh = &self.draft.shape;
-        if let Some(i) = sh.offers.iter().position(|o| match o {
-            Offer::Point { at: p } => dist(*p, at) <= tol.max(f64::from(RING_PX / self.scale)),
-            Offer::Slot { at: p, .. } => dist(*p, at) <= tol * 2.0,
-        }) {
-            return Some(Picked::Offer(i));
-        }
-        if let Some(i) = sh.points.iter().position(|p| dist(p.at, at) <= tol.max(f64::from(RING_PX / self.scale))) {
-            return Some(Picked::Point(i));
-        }
-        if let Some(i) = sh.slots.iter().position(|s| slot_box(s, &self.draft.prefix).contains(at, tol)) {
-            return Some(Picked::Slot(i));
-        }
-        sh.graphics.iter().position(|g| near(g, at, tol)).map(Picked::Graphic)
-    }
-
-    /// A click of the running tool at `raw` (millimetres), already snapped by the caller.
+    /// A click at `at` with a tool only the builder has.
     fn click(&mut self, at: Pt) {
-        self.at_cursor = None;
         match self.tool {
-            Tool::Select => {
-                self.selected = self.pick(at);
-            }
-            // One line per two clicks, as Title blocks' Line takes them; a chain of lines is the Polyline's.
-            Tool::Line => {
-                if let Some(a) = self.pending.first().copied() {
-                    if dist(a, at) > 1e-9 {
-                        self.draft.add_graphic(Primitive::Line { a, b: at });
-                        self.pending.clear();
-                    }
-                } else {
-                    self.pending.push(at);
-                }
-            }
-            Tool::Polyline => {
-                if self.pending.last().is_some_and(|l| dist(*l, at) < 1e-9) {
-                    self.finish();
-                } else {
-                    self.pending.push(at);
-                }
-            }
-            Tool::Rectangle => {
-                if let Some(a) = self.pending.first().copied() {
-                    if (a.x - at.x).abs() > 1e-9 && (a.y - at.y).abs() > 1e-9 {
-                        let v = vec![a, Pt::new(at.x, a.y), at, Pt::new(a.x, at.y)];
-                        self.draft.add_graphic(Primitive::Polyline { vertices: v, closed: true, bulges: ecad_model::Bulges::STRAIGHT });
-                    }
-                    self.pending.clear();
-                } else {
-                    self.pending.push(at);
-                }
-            }
-            Tool::Circle => {
-                if let Some(c) = self.pending.first().copied() {
-                    let r = dist(c, at);
-                    if r > 1e-9 {
-                        self.draft.add_graphic(Primitive::Circle { center: c, radius: r });
-                    }
-                    self.pending.clear();
-                } else {
-                    self.pending.push(at);
-                }
-            }
-            Tool::Arc => {
-                if self.pending.len() == 2 {
-                    if let (Some(c), Some(s)) = (self.pending.first().copied(), self.pending.get(1).copied()) {
-                        let r = dist(c, s);
-                        let start = (s.y - c.y).atan2(s.x - c.x);
-                        let end = (at.y - c.y).atan2(at.x - c.x);
-                        if r > 1e-9 && (start - end).abs() > 1e-9 {
-                            self.draft.add_graphic(Primitive::Arc { center: c, radius: r, start, end });
-                        }
-                    }
-                    self.pending.clear();
-                } else {
-                    self.pending.push(at);
-                }
-            }
             Tool::Text => self.entry = Some((Entry::Text(at), String::new())),
             Tool::Point => match self.draft.add_point(at) {
                 Ok(i) => self.entry = Some((Entry::Label(i), String::new())),
@@ -493,7 +264,7 @@ impl Builder {
             },
             Tool::Slot => match self.draft.add_slot(&self.slot_text.clone(), at) {
                 Ok(i) => {
-                    self.selected = Some(Picked::Slot(i));
+                    self.draft.select(Picked::Slot(i));
                     self.tool = Tool::Select;
                 }
                 Err(e) => self.at_cursor = Some((e.to_string(), at)),
@@ -503,22 +274,8 @@ impl Builder {
                 self.center = Pt::new(self.center.x - at.x, self.center.y - at.y);
                 self.tool = Tool::Select;
             }
-            _ => self.edit_click(at),
+            _ => {}
         }
-    }
-
-    /// Whether a click names what is under it, and so is not taken to the grid.
-    fn clicks_what_is_there(&self) -> bool {
-        self.tool == Tool::Select || self.tool.is_modify()
-    }
-
-    /// Enter or a right-click: a polyline being drawn is finished; a line chain stops.
-    fn finish(&mut self) {
-        if self.tool == Tool::Polyline && self.pending.len() >= 2 {
-            let v = std::mem::take(&mut self.pending);
-            self.draft.add_graphic(Primitive::Polyline { vertices: v, closed: false, bulges: ecad_model::Bulges::STRAIGHT });
-        }
-        self.pending.clear();
     }
 
     /// The typed text is done (Enter).
@@ -535,7 +292,6 @@ impl Builder {
                 width: None,
             }),
             Entry::Label(i) => self.draft.set_label(i, &text),
-            Entry::Asked(a) => self.edit_typed(a, &text),
             Entry::Text(_) => {}
         }
     }
@@ -545,33 +301,12 @@ impl Builder {
     /// Taken by the shell's key pass (`shell::keys`), which runs before the page view's hidden frame:
     /// otherwise the page view's own Ctrl+Z and Ctrl+Y would take the keys first.
     pub fn keys(&mut self, ctx: &egui::Context) {
-        if self.entry.is_some() || self.ask_version.is_some() {
+        if self.entry.is_some() || self.board.is_typing() || self.ask_version.is_some() {
             return;
         }
         let take = |m: egui::Modifiers, k: Key| ctx.input_mut(|i| i.consume_key(m, k));
-        if take(egui::Modifiers::COMMAND, Key::Z) {
-            self.draft.undo();
-            self.selected = None;
-        }
-        if take(egui::Modifiers::COMMAND, Key::Y) {
-            self.draft.redo();
-            self.selected = None;
-        }
-        if crate::shell::keys::take_escape(ctx) {
-            self.escape();
-        }
-        if take(egui::Modifiers::NONE, Key::Enter) {
-            self.finish();
-        }
-        if let Some(sel) = self.selected
-            && (take(egui::Modifiers::NONE, Key::Delete) || take(egui::Modifiers::NONE, Key::Backspace))
-        {
-            if !(self.draft.fixed_drawing() && matches!(sel, Picked::Graphic(_) | Picked::Point(_))) {
-                self.draft.delete(sel);
-            }
-            self.selected = None;
-        }
-        if let Some(Picked::Slot(i)) = self.selected {
+        // A slot turns about its own place, and steps its alignment.
+        if let Some(Picked::Slot(i)) = self.draft.selected_one().filter(|_| self.tool == Tool::Select) {
             if take(egui::Modifiers::NONE, Key::R) {
                 self.draft.turn_slot(i);
             }
@@ -582,6 +317,11 @@ impl Builder {
                 self.draft.step_align(i, false);
                 return;
             }
+        }
+        self.board.keys(ctx, &mut self.draft, &mut self.tool, GRID, true);
+        self.at_cursor = self.board.take_said().or(self.at_cursor.take());
+        if self.board.is_busy() {
+            return;
         }
         for (b, tool) in STRIP.iter().zip([Tool::Select, self.draw_tool, self.modify_tool, Tool::Text, Tool::Point, Tool::Slot, Tool::Origin]) {
             if take(egui::Modifiers::NONE, b.key) {
@@ -612,133 +352,15 @@ pub enum Act {
 
 // ---------------------------------------------------------------- geometry helpers
 
-fn dist(a: Pt, b: Pt) -> f64 {
-    ((a.x - b.x).powi(2) + (a.y - b.y).powi(2)).sqrt()
-}
-
-fn seg_dist(a: Pt, b: Pt, p: Pt) -> f64 {
-    let (dx, dy) = (b.x - a.x, b.y - a.y);
-    let len2 = dx * dx + dy * dy;
-    if len2 < 1e-12 {
-        return dist(a, p);
-    }
-    let t = (((p.x - a.x) * dx + (p.y - a.y) * dy) / len2).clamp(0.0, 1.0);
-    dist(Pt::new(a.x + t * dx, a.y + t * dy), p)
-}
-
-/// The points along an arc from `start` to `end` (counter-clockwise), for drawing and picking.
-pub(crate) fn arc_points(c: Pt, r: f64, start: f64, end: f64) -> Vec<Pt> {
-    let mut sweep = end - start;
-    while sweep <= 0.0 {
-        sweep += std::f64::consts::TAU;
-    }
-    let n = ((sweep / std::f64::consts::TAU) * 48.0).ceil().clamp(4.0, 96.0) as usize;
-    (0..=n).map(|k| start + sweep * k as f64 / n as f64).map(|a| Pt::new(c.x + r * a.cos(), c.y + r * a.sin())).collect()
-}
-
 /// A text's box (rough: 0.6 of its height per character), in its own frame.
 fn text_size(value: &str, height: f64) -> (f64, f64) {
     (value.chars().count() as f64 * height * 0.6, height)
 }
 
-/// A polyline's run as straight pieces, its arcs in short ones; a closed one ends where it starts.
-fn run_of(vertices: &[Pt], closed: bool, bulges: &ecad_model::Bulges) -> Vec<Pt> {
-    let n = vertices.len();
-    let mut out: Vec<Pt> = vertices.first().copied().into_iter().collect();
-    for k in 0..if closed { n } else { n.saturating_sub(1) } {
-        let (Some(a), Some(b)) = (vertices.get(k).copied(), vertices.get((k + 1) % n).copied()) else { continue };
-        if let Some(Primitive::Arc { center, radius, start, end }) = ecad_model::geometry::geom::bulge_arc(a, b, bulges.at(k)) {
-            let mut arc = arc_points(center, radius, start, end);
-            // An arc runs counter-clockwise, whichever way the line does.
-            if bulges.at(k) < 0.0 {
-                arc.reverse();
-            }
-            out.extend(arc.into_iter().skip(1));
-        } else {
-            out.push(b);
-        }
-    }
-    out
-}
-
-fn near(g: &Primitive, p: Pt, tol: f64) -> bool {
-    match g {
-        Primitive::Line { a, b } => seg_dist(*a, *b, p) <= tol,
-        Primitive::Polyline { vertices, closed, bulges } => {
-            run_of(vertices, *closed, bulges).windows(2).any(|w| matches!(w, [a, b] if seg_dist(*a, *b, p) <= tol))
-        }
-        Primitive::Circle { center, radius } => (dist(*center, p) - radius).abs() <= tol,
-        Primitive::Arc { center, radius, start, end } => {
-            arc_points(*center, *radius, *start, *end).windows(2).any(|w| matches!(w, [a, b] if seg_dist(*a, *b, p) <= tol))
-        }
-        Primitive::Text { at, height, value, .. } => {
-            let (w, h) = text_size(value, *height);
-            p.x >= at.x - tol && p.x <= at.x + w + tol && p.y >= at.y - tol && p.y <= at.y + h + tol
-        }
-        Primitive::Point { at } => dist(*at, p) <= tol,
-    }
-}
-
-/// Ends, middles and centres the cursor snaps to.
-fn snap_points(d: &Draft) -> Vec<Pt> {
-    let mut out = vec![Pt::new(0.0, 0.0)];
-    for g in &d.shape.graphics {
-        match g {
-            Primitive::Line { a, b } => out.extend([*a, *b, Pt::new((a.x + b.x) / 2.0, (a.y + b.y) / 2.0)]),
-            Primitive::Polyline { vertices, closed, .. } => {
-                out.extend(vertices.iter().copied());
-                let n = vertices.len();
-                let segs = if *closed { n } else { n.saturating_sub(1) };
-                for k in 0..segs {
-                    if let (Some(a), Some(b)) = (vertices.get(k), vertices.get((k + 1) % n.max(1))) {
-                        out.push(Pt::new((a.x + b.x) / 2.0, (a.y + b.y) / 2.0));
-                    }
-                }
-            }
-            Primitive::Circle { center, .. } => out.push(*center),
-            Primitive::Arc { center, radius, start, end } => {
-                out.push(*center);
-                out.push(Pt::new(center.x + radius * start.cos(), center.y + radius * start.sin()));
-                out.push(Pt::new(center.x + radius * end.cos(), center.y + radius * end.sin()));
-            }
-            Primitive::Text { at, .. } | Primitive::Point { at } => out.push(*at),
-        }
-    }
-    out.extend(d.shape.points.iter().map(|p| p.at));
-    out
-}
-
 /// The draft's extent, if it has anything.
 fn bounds(d: &Draft) -> Option<(Pt, Pt)> {
-    let mut pts: Vec<Pt> = snap_points(d);
-    for g in &d.shape.graphics {
-        if let Primitive::Circle { center, radius } | Primitive::Arc { center, radius, .. } = g {
-            pts.push(Pt::new(center.x - radius, center.y - radius));
-            pts.push(Pt::new(center.x + radius, center.y + radius));
-        }
-    }
-    pts.extend(d.shape.slots.iter().map(|s| s.at));
-    if pts.len() <= 1 {
-        return None;
-    }
-    let lo = pts.iter().fold(Pt::new(f64::MAX, f64::MAX), |a, p| Pt::new(a.x.min(p.x), a.y.min(p.y)));
-    let hi = pts.iter().fold(Pt::new(f64::MIN, f64::MIN), |a, p| Pt::new(a.x.max(p.x), a.y.max(p.y)));
-    (lo.is_finite() && hi.is_finite()).then_some((lo, hi))
-}
-
-/// A slot's sample box, in millimetres (turned with the slot).
-struct SlotBox {
-    corners: [Pt; 4],
-}
-
-impl SlotBox {
-    fn contains(&self, p: Pt, tol: f64) -> bool {
-        let xs = self.corners.iter().map(|c| c.x);
-        let ys = self.corners.iter().map(|c| c.y);
-        let (x0, x1) = (xs.clone().fold(f64::MAX, f64::min), xs.fold(f64::MIN, f64::max));
-        let (y0, y1) = (ys.clone().fold(f64::MAX, f64::min), ys.fold(f64::MIN, f64::max));
-        p.x >= x0 - tol && p.x <= x1 + tol && p.y >= y0 - tol && p.y <= y1 + tol
-    }
+    let shapes: Vec<Primitive> = d.pieces().into_iter().map(|p| p.shape).collect();
+    ecad_model::geometry::geom::extents(&shapes)
 }
 
 /// The height a slot's sample is drawn at: the tag's size for the tag, the label size else.
@@ -746,78 +368,10 @@ pub(crate) fn slot_height(text: &str) -> f64 {
     if text == "tag" { 3.5 } else { 2.5 }
 }
 
-fn slot_box(s: &ecad_model::TextSlot, prefix: &str) -> SlotBox {
-    let h = slot_height(&s.text.word());
-    let (w, _) = text_size(&draft::slot_sample(&s.text.word(), prefix), h);
-    let dx = match s.h {
-        TextHAlign::Left => 0.0,
-        TextHAlign::Center => -w / 2.0,
-        TextHAlign::Right => -w,
-    };
-    let dy = match s.v {
-        TextVAlign::Baseline => -0.2 * h,
-        TextVAlign::Bottom => 0.0,
-        TextVAlign::Middle => -h / 2.0,
-        TextVAlign::Top => -h,
-    };
-    let (sn, cs) = s.rotation.sin_cos();
-    let rot = |x: f64, y: f64| Pt::new(s.at.x + x * cs - y * sn, s.at.y + x * sn + y * cs);
-    SlotBox { corners: [rot(dx, dy), rot(dx + w, dy), rot(dx + w, dy + h), rot(dx, dy + h)] }
-}
-
 // ---------------------------------------------------------------- painting
 
 fn c32(c: ecad_model::palette::Color) -> Color32 {
     ecad_widgets::color(c)
-}
-
-/// Paint text `value` with its alignment point at `at` (screen), turned `rotation` radians
-/// counter-clockwise, `px` tall.
-/// The text's box on the screen, turned with it.
-fn paint_text(p: &egui::Painter, at: Pos2, value: &str, px: f32, rotation: f64, h: TextHAlign, v: TextVAlign, color: Color32) -> [Pos2; 4] {
-    let galley = p.layout_no_wrap(value.to_string(), ecad_widgets::style::ui_font(px.max(4.0)), color);
-    let size = galley.size();
-    let dx = match h {
-        TextHAlign::Left => 0.0,
-        TextHAlign::Center => -size.x / 2.0,
-        TextHAlign::Right => -size.x,
-    };
-    let dy = match v {
-        TextVAlign::Baseline => -size.y * 0.8,
-        TextVAlign::Bottom => -size.y,
-        TextVAlign::Middle => -size.y / 2.0,
-        TextVAlign::Top => 0.0,
-    };
-    let a = -(rotation as f32);
-    let (sn, cs) = a.sin_cos();
-    let turn = |x: f32, y: f32| at + vec2(x * cs - y * sn, x * sn + y * cs);
-    let off = turn(dx, dy);
-    p.add(egui::epaint::TextShape::new(off, galley, color).with_angle(a));
-    [turn(dx, dy), turn(dx + size.x, dy), turn(dx + size.x, dy + size.y), turn(dx, dy + size.y)]
-}
-
-fn paint_prim(p: &egui::Painter, b: &Builder, rect: Rect, g: &Primitive, stroke: Stroke) {
-    let s = |q: Pt| b.to_screen(rect, q);
-    match g {
-        Primitive::Line { a, b: e } => {
-            p.line_segment([s(*a), s(*e)], stroke);
-        }
-        Primitive::Polyline { vertices, closed, bulges } => {
-            p.add(Shape::line(run_of(vertices, *closed, bulges).into_iter().map(s).collect(), stroke));
-        }
-        Primitive::Circle { center, radius } => {
-            p.circle_stroke(s(*center), (*radius as f32) * b.scale, stroke);
-        }
-        Primitive::Arc { center, radius, start, end } => {
-            p.add(Shape::line(arc_points(*center, *radius, *start, *end).into_iter().map(s).collect(), stroke));
-        }
-        Primitive::Text { at, height, rotation, value, halign, valign, .. } => {
-            let _ = paint_text(p, s(*at), value, (*height as f32) * b.scale * 1.25, rotation.0, *halign, *valign, stroke.color);
-        }
-        Primitive::Point { at } => {
-            p.circle_filled(s(*at), stroke.width.max(1.5), stroke.color);
-        }
-    }
 }
 
 fn dashed_poly(p: &egui::Painter, pts: &[Pos2], stroke: Stroke) {
@@ -907,16 +461,15 @@ pub fn show(ui: &mut egui::Ui, rect: Rect, b: &mut Builder, sheet: &ecad_model::
     let preview = c32(sheet.placement_preview);
     let outline = Stroke::new(((OUTLINE_MM as f32) * b.scale).max(1.0), ink);
     for (i, g) in b.draft.shape.graphics.iter().enumerate() {
-        let st =
-            if [b.selected, b.held.map(|(w, _)| w)].contains(&Some(Picked::Graphic(i))) { Stroke::new(outline.width + 1.0, sel) } else { outline };
-        paint_prim(&p, b, rect, g, st);
+        let st = if b.draft.is_selected(Picked::Graphic(i)) { Stroke::new(outline.width + 1.0, sel) } else { outline };
+        paint_shape(&p, b.place(rect), g, st, false);
     }
 
     // Connection points: ring, key above, default label beside in ink.
     let cp = c32(sheet.connection_point);
     for (i, pt) in b.draft.shape.points.iter().enumerate() {
         let c = b.to_screen(rect, pt.at);
-        let chosen = [b.selected, b.held.map(|(w, _)| w)].contains(&Some(Picked::Point(i)));
+        let chosen = b.draft.is_selected(Picked::Point(i));
         p.circle_stroke(c, RING_PX / 2.0, Stroke::new(if chosen { 2.5 } else { 1.5 }, if chosen { sel } else { cp }));
         p.text(c + vec2(-RING_PX, 0.0), Align2::RIGHT_CENTER, &pt.key, ecad_widgets::style::ui_font(ecad_widgets::tokens::ui_type::CAPTION.size), cp);
         if let Some(l) = &pt.label {
@@ -926,7 +479,7 @@ pub fn show(ui: &mut egui::Ui, rect: Rect, b: &mut Builder, sheet: &ecad_model::
 
     // Text slots: the sample in ink_2, a dashed box, the anchor dot (ecad.slot-anchor).
     for (i, s) in b.draft.shape.slots.iter().enumerate() {
-        let chosen = [b.selected, b.held.map(|(w, _)| w)].contains(&Some(Picked::Slot(i)));
+        let chosen = b.draft.is_selected(Picked::Slot(i));
         let h = slot_height(&s.text.word());
         let corners = paint_text(
             &p,
@@ -966,88 +519,36 @@ pub fn show(ui: &mut egui::Ui, rect: Rect, b: &mut Builder, sheet: &ecad_model::
     }
 
     // Input.
-    let pointer = resp.hover_pos();
-    let raw = pointer.map(|q| b.to_mm(rect, q));
-    b.cursor = raw.map(|r| if b.clicks_what_is_there() { r } else { b.snap(r) });
-    if b.ask_version.is_none() {
-        if resp.clicked_by(egui::PointerButton::Primary)
-            && let Some(r) = raw
-        {
-            if b.entry.is_some() {
-                b.commit_entry();
-            }
-            let at = if b.clicks_what_is_there() { r } else { b.snap(r) };
-            b.click(at);
+    let place = b.place(rect);
+    let raw = resp.hover_pos().map(|q| place.to_mm(q));
+    if b.ask_version.is_none() && !(b.entry.is_some() && resp.clicked()) {
+        if resp.clicked() || resp.drag_started() {
+            b.at_cursor = None;
         }
-        if resp.clicked_by(egui::PointerButton::Secondary) {
-            b.finish();
-        }
-        // Select drags what is under the press, snapped to the grid.
-        if b.tool == Tool::Select
-            && resp.drag_started_by(egui::PointerButton::Primary)
-            && let Some(r) = raw
-        {
-            b.selected = b.pick(r);
-            b.drag = b.selected.filter(|w| !matches!(w, Picked::Offer(_))).map(|w| (w, b.snap(r)));
-        }
-        if let Some((what, last)) = b.drag
-            && let Some(r) = raw
-            && resp.dragged_by(egui::PointerButton::Primary)
-        {
-            let now = b.snap(r);
-            let d = Pt::new(now.x - last.x, now.y - last.y);
-            if (d.x.abs() > 1e-9 || d.y.abs() > 1e-9) && !(b.draft.fixed_drawing() && matches!(what, Picked::Graphic(_) | Picked::Point(_))) {
-                match b.draft.move_by(what, d) {
-                    Ok(()) => b.drag = Some((what, now)),
-                    Err(e) => b.at_cursor = Some((e.to_string(), now)),
-                }
-            }
-        }
-        if resp.drag_stopped() {
-            b.drag = None;
-        }
+        b.board.pointer(ui, &resp, &mut b.draft, &mut b.tool, place, GRID, true);
+        b.at_cursor = b.board.take_said().or(b.at_cursor.take());
     }
-
-    // The shape being drawn, rubber-banded to the cursor.
-    if let Some(c) = b.cursor.filter(|_| !b.clicks_what_is_there()) {
-        let st = Stroke::new(ecad_widgets::tokens::line::HAIRLINE_PX, preview);
-        let cs = b.to_screen(rect, c);
-        let mut chain: Vec<Pos2> = b.pending.iter().map(|q| b.to_screen(rect, *q)).collect();
-        match (b.tool, b.pending.first().copied()) {
-            (Tool::Line | Tool::Polyline, Some(_)) => {
-                chain.push(cs);
-                p.extend(Shape::dashed_line(&chain, st, 4.0, 3.0));
-            }
-            (Tool::Rectangle, Some(a)) => {
-                let q = [a, Pt::new(c.x, a.y), c, Pt::new(a.x, c.y)].map(|x| b.to_screen(rect, x));
-                dashed_poly(&p, &q, st);
-            }
-            (Tool::Circle, Some(a)) => dashed_ring(&p, b.to_screen(rect, a), (dist(a, c) as f32) * b.scale, st),
-            (Tool::Arc, Some(a)) => {
-                if let Some(s0) = b.pending.get(1).copied() {
-                    let r = dist(a, s0);
-                    let pts: Vec<Pos2> = arc_points(a, r, (s0.y - a.y).atan2(s0.x - a.x), (c.y - a.y).atan2(c.x - a.x))
-                        .into_iter()
-                        .map(|q| b.to_screen(rect, q))
-                        .collect();
-                    p.extend(Shape::dashed_line(&pts, st, 4.0, 3.0));
-                } else {
-                    dashed_ring(&p, b.to_screen(rect, a), (dist(a, c) as f32) * b.scale, st);
-                }
-            }
-            (Tool::Point, _) => {
-                let ok = b.draft.point_refusal(c, None).is_none();
-                p.circle_stroke(cs, RING_PX / 2.0, Stroke::new(ecad_widgets::tokens::line::ICON_STROKE_PX, if ok { cp } else { c32(sheet.error) }));
-            }
-            _ => {}
+    if b.ask_version.is_none()
+        && resp.clicked()
+        && let Some(r) = raw
+    {
+        // A click ends what is typed in place, and is the next one.
+        b.commit_entry();
+        let at = b.board.cursor.map_or(r, |(at, _)| at);
+        b.click(at);
+    }
+    let inks = Inks { preview, selected: sel, going: c32(sheet.error) };
+    b.board.paint(ui, &p, &mut b.draft, place, inks);
+    if let Some((at, _)) = b.board.cursor {
+        let mark = b.to_screen(rect, at);
+        if b.tool == Tool::Point {
+            let ok = b.draft.point_refusal(at, None).is_none();
+            p.circle_stroke(mark, RING_PX / 2.0, Stroke::new(ecad_widgets::tokens::line::ICON_STROKE_PX, if ok { cp } else { c32(sheet.error) }));
         }
-        // The snap marker.
-        p.rect_stroke(
-            Rect::from_center_size(cs, egui::Vec2::splat(HANDLE)),
-            0.0,
-            Stroke::new(ecad_widgets::tokens::line::HAIRLINE_PX, preview),
-            egui::StrokeKind::Middle,
-        );
+        if matches!(b.tool, Tool::Text | Tool::Point | Tool::Slot | Tool::Origin) {
+            let mark = Rect::from_center_size(mark, egui::Vec2::splat(HANDLE));
+            p.rect_stroke(mark, 0.0, Stroke::new(ecad_widgets::tokens::line::HAIRLINE_PX, preview), egui::StrokeKind::Middle);
+        }
     }
 
     // A refusal at the cursor.
@@ -1152,7 +653,7 @@ pub fn show(ui: &mut egui::Ui, rect: Rect, b: &mut Builder, sheet: &ecad_model::
         });
     }
     let empty = b.draft.shape.graphics.is_empty() && b.draft.shape.points.is_empty() && b.draft.shape.slots.is_empty();
-    if empty && b.pending.is_empty() {
+    if empty && !b.board.is_busy() {
         let r = p.text(
             rect.center() + vec2(0.0, HINT_CARD.y),
             Align2::CENTER_CENTER,
@@ -1168,13 +669,11 @@ pub fn show(ui: &mut egui::Ui, rect: Rect, b: &mut Builder, sheet: &ecad_model::
     let entry_at = b.entry.as_ref().map(|(e, _)| match e {
         Entry::Text(at) => *at,
         Entry::Label(i) => b.draft.shape.points.get(*i).map_or(Pt::new(0.0, 0.0), |p| p.at),
-        Entry::Asked(a) => a.at(&b.draft),
     });
     let entry_q = entry_at.map(|at| b.to_screen(rect, at) + vec2(RING_PX, -ENTRY_RISE));
     if let (Some((e, text)), Some(q)) = (&mut b.entry, entry_q) {
         let placeholder = match e {
             Entry::Label(_) => tr!("library.builder.label"),
-            Entry::Asked(a) => a.label(),
             Entry::Text(_) => tr!("commands.actions.text"),
         };
         let mut done = None;
@@ -1195,13 +694,16 @@ pub fn show(ui: &mut egui::Ui, rect: Rect, b: &mut Builder, sheet: &ecad_model::
     }
 
     // Offers: Accept / Skip on hover.
-    if let Some(Picked::Offer(i)) = raw.and_then(|r| b.pick(r)).or(b.selected.filter(|s| matches!(s, Picked::Offer(_))))
+    if resp.clicked() {
+        b.offer = None;
+    }
+    if let Some(i) = raw.and_then(|r| b.offer_at(r)).or(b.offer)
         && let Some(o) = b.draft.shape.offers.get(i).cloned()
     {
         let at = match o {
             Offer::Point { at } | Offer::Slot { at, .. } => at,
         };
-        b.selected = Some(Picked::Offer(i));
+        b.offer = Some(i);
         let q = b.to_screen(rect, at) + LABEL_OFFSET;
         egui::Area::new(egui::Id::unique(("library.builder.offer", i))).order(egui::Order::Foreground).fixed_pos(q).show(ui.ctx(), |ui| {
             egui::Frame::popup(ui.style()).show(ui, |ui| {
@@ -1217,13 +719,13 @@ pub fn show(ui: &mut egui::Ui, rect: Rect, b: &mut Builder, sheet: &ecad_model::
                         if let Err(e) = b.draft.accept(i) {
                             b.at_cursor = Some((e.to_string(), at));
                         }
-                        b.selected = None;
+                        b.offer = None;
                     }
                     let s = ui.add(ecad_widgets::prim::Button::new(tr!("library.builder.skip")).kind(ecad_widgets::prim::Kind::Quiet).small());
                     ecad_widgets::prim::author_id(&s, &format!("library.builder.offer.{i}.skip"));
                     if s.clicked() {
                         b.draft.delete(Picked::Offer(i));
-                        b.selected = None;
+                        b.offer = None;
                     }
                 });
             });
@@ -1257,23 +759,10 @@ pub fn show(ui: &mut egui::Ui, rect: Rect, b: &mut Builder, sheet: &ecad_model::
         });
     }
 
-    // The intent line along the bottom.
-    b.intent = b.intent_text();
-    // A pill centred near the canvas's foot.
-    let g = p.layout_no_wrap(b.intent.clone(), ecad_widgets::style::ui_font(ecad_widgets::tokens::ui_type::BODY.size), c32(shell.text));
-    let w = (g.size().x + 2.0 * space::L).min(rect.width() - 2.0 * space::L);
-    let line = Rect::from_center_size(pos2(rect.center().x, rect.bottom() - space::L - STATUS_LINE_H / 2.0), vec2(w, STATUS_LINE_H));
-    p.rect_filled(line, 8.0, c32(shell.panel));
-    p.rect_stroke(line, 8.0, Stroke::new(ecad_widgets::tokens::line::HAIRLINE_PX, c32(shell.line)), egui::StrokeKind::Inside);
-    let r = p.text(
-        line.left_center() + vec2(space::L, 0.0),
-        Align2::LEFT_CENTER,
-        &b.intent,
-        ecad_widgets::style::ui_font(ecad_widgets::tokens::ui_type::BODY.size),
-        c32(shell.text),
-    );
-    ui.interact(r, egui::Id::unique(INTENT), egui::Sense::hover())
-        .widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, b.intent.clone()));
+    // What the tool waits for, along the bottom.
+    let own = b.own_words();
+    b.intent = b.board.ask(ui, rect, place, &mut b.draft, &mut b.tool, own);
+    b.at_cursor = b.board.take_said().or(b.at_cursor.take());
     acts
 }
 

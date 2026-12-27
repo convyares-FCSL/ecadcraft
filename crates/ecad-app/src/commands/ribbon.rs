@@ -19,6 +19,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::commands::actions::ToolGroup;
 use crate::shell::{LeftTab, Tab, Workspace};
+use crate::sketch::Tool;
 
 /// What a ribbon button does.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -334,8 +335,8 @@ pub enum LibraryRun {
     Place,
     /// Make a symbol of the lines picked on the page that was open, or picked there now.
     FromDrawing,
-    /// The title block editor's tool, by its place in its list.
-    Tool(u8),
+    /// A tool of the title block editor.
+    Tool(Tool),
     /// Show sample values in the title block.
     Sample,
     /// Snap to the title block's millimetre grid.
@@ -1487,11 +1488,36 @@ const TITLE_BLOCKS: &[Group] = &[
         "Draw",
         3,
         &[
-            b("Select", Icon::Select, Some("titleblock.select"), Run::Shell(ShellRun::Library(LibraryRun::Tool(0)))),
-            b("Line", Icon::Pencil, Some("titleblock.line"), Run::Shell(ShellRun::Library(LibraryRun::Tool(1)))),
-            b("Text", Icon::Text, Some("titleblock.text"), Run::Shell(ShellRun::Library(LibraryRun::Tool(2)))),
-            b("Field", Icon::Table, Some("titleblock.field"), Run::Shell(ShellRun::Library(LibraryRun::Tool(3)))),
-            b("Logo", Icon::Folder, Some("titleblock.logo"), Run::Shell(ShellRun::Library(LibraryRun::Tool(4)))),
+            b("Select", Icon::Select, Some("titleblock.select"), Run::Shell(ShellRun::Library(LibraryRun::Tool(Tool::Select)))),
+            b("Line", Icon::Line, Some("titleblock.line"), Run::Shell(ShellRun::Library(LibraryRun::Tool(Tool::Line)))),
+            early("Polyline", Icon::Polyline, Run::Shell(ShellRun::Library(LibraryRun::Tool(Tool::Polyline)))),
+            b("Rectangle", Icon::Rectangle, None, Run::Shell(ShellRun::Library(LibraryRun::Tool(Tool::Rectangle)))),
+            early("Circle", Icon::Circle, Run::Shell(ShellRun::Library(LibraryRun::Tool(Tool::Circle)))),
+            early("Arc", Icon::Arc, Run::Shell(ShellRun::Library(LibraryRun::Tool(Tool::Arc)))),
+            b("Text", Icon::Text, Some("titleblock.text"), Run::Shell(ShellRun::Library(LibraryRun::Tool(Tool::Text)))),
+            b("Field", Icon::Table, Some("titleblock.field"), Run::Shell(ShellRun::Library(LibraryRun::Tool(Tool::Field)))),
+            b("Logo", Icon::Folder, Some("titleblock.logo"), Run::Shell(ShellRun::Library(LibraryRun::Tool(Tool::Logo)))),
+        ],
+        &[],
+    ),
+    g(
+        "Modify",
+        5,
+        &[
+            b("Move", Icon::Move, None, Run::Shell(ShellRun::Library(LibraryRun::Tool(Tool::Move)))),
+            b("Copy", Icon::Duplicate, None, Run::Shell(ShellRun::Library(LibraryRun::Tool(Tool::Copy)))),
+            b("Rotate", Icon::Rotate, Some("action.rotate"), Run::Shell(ShellRun::Library(LibraryRun::Tool(Tool::Rotate)))),
+            b("Mirror X", Icon::Mirror, Some("action.mirror"), Run::Shell(ShellRun::Library(LibraryRun::Tool(Tool::MirrorX)))),
+            early("Mirror Y", Icon::Mirror, Run::Shell(ShellRun::Library(LibraryRun::Tool(Tool::MirrorY)))),
+            early("Mirror in a line", Icon::Mirror, Run::Shell(ShellRun::Library(LibraryRun::Tool(Tool::MirrorLine)))),
+            next_early("Trim", Icon::Disconnect, Run::Shell(ShellRun::Library(LibraryRun::Tool(Tool::Trim)))),
+            next_early("Extend", Icon::Line, Run::Shell(ShellRun::Library(LibraryRun::Tool(Tool::Extend)))),
+            early("Align in a row", Icon::TerminalBlock, Run::Shell(ShellRun::Library(LibraryRun::Tool(Tool::AlignRow)))),
+            early("Align in a column", Icon::TerminalBlockPin, Run::Shell(ShellRun::Library(LibraryRun::Tool(Tool::AlignColumn)))),
+            early("Array", Icon::DeviceGrid, Run::Shell(ShellRun::Library(LibraryRun::Tool(Tool::Array)))),
+            early("Match properties", Icon::Properties, Run::Shell(ShellRun::Library(LibraryRun::Tool(Tool::Match)))),
+            early("Fillet", Icon::Arc, Run::Shell(ShellRun::Library(LibraryRun::Tool(Tool::Fillet)))),
+            early("Chamfer", Icon::Polyline, Run::Shell(ShellRun::Library(LibraryRun::Tool(Tool::Chamfer)))),
         ],
         &[],
     ),

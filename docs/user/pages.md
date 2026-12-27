@@ -120,15 +120,17 @@ block has the rest, **Rev** included, and a Revision history page lists the revi
   blank, for any sheet size. **Import DXF** imports a block from a DXF at 1:1. Both open their form in the
   **Title blocks** card at the left.
 - Drag fields from the **Fields** card onto the block (project, page and revision fields, **Project
-  field…** for a project property of your own, **Logo**). A field's **Filled from** (Properties) also offers
+  field…** for a project property of your own, **Notice** for a text that says the same on every page, **Logo**). A field's **Filled from** (Properties) also offers
   the page's **User field 1** to **5** ([user fields](properties.md#user-fields)): a field with no name prints
-  nothing. The tools are in the ribbon: Select, Line, Text,
-  Field, Logo, with **Sample values** and **Snap 1 mm** switches. **Frame** sets the sheet the frame is
+  nothing. The tools are in the ribbon: **Draw** (Select, Line, Polyline, Rectangle, Circle, Arc, Text, Field, Logo) and
+  **Modify**, with **Sample values** and **Snap 1 mm** switches. **Frame** sets the sheet the frame is
   drawn for. **Properties** at the right shows what is selected on the block.
 - Edits go to a draft; **Save** writes one step and says how many pages it changes.
 - A row's menu: **Use for this project**, **Duplicate for…**, **Promote to standard**.
-- **Line** takes two clicks, start then end, as in the symbol builder (a drag draws one too; Shift draws a
-  rectangle). **Field** and **Logo** place by a box: drag it where the item goes (a plain click says so). A logo is a
+- The Draw and Modify tools, the keys and the grips are those of a page and of the
+  [symbol builder](library.md#draw-a-new-symbol). **Line** and **Polyline** go straight across or up; Shift lets them slope. A line or a shape is
+  **Thin** or **Thick** in Properties, and **Match properties** gives that, or a text's size and colour, to another.
+- **Field** and **Logo** place by a box: drag it where the item goes (a plain click says so). A logo is a
   PNG or JPEG picture, kept with the project's [images](images.md#as-a-logo), or a drawing from a DXF; it is fitted to its box and keeps its shape.
   An empty logo box shows the project's logo.
 

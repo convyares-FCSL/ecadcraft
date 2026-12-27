@@ -18,6 +18,7 @@
 //! - [`history`]: the History tab: versions, points, restore, branches and merging.
 //! - [`agent`]: what an agent may run, its caps, its author name and its read tools.
 //! - [`background`], [`warm`]: work off the UI thread, and the first builds of the kept views.
+//! - [`mod@sketch`]: the page's drawing and edit tools on a symbol or a title block being drawn.
 //! - [`export`]: export formats (Print Book PDF, DXF) and the `exportdxf` command.
 //! - [`dev`]: the debugger, verify, the snapshot and test support.
 //!
@@ -60,6 +61,7 @@ pub mod properties;
 pub mod references;
 pub mod releases;
 pub mod reports;
+pub mod sketch;
 pub mod styles;
 pub mod symbols;
 pub mod terminal_strips;

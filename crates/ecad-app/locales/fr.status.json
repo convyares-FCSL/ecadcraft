@@ -4675,28 +4675,8 @@
     "en": "Adds point {key}. Label? (Enter keeps none)",
     "status": "draft"
   },
-  "library.builder.arc_click_its_centre": {
-    "en": "Arc: click its centre.",
-    "status": "draft"
-  },
-  "library.builder.arc_click_where_it_ends_counter": {
-    "en": "Arc: click where it ends (counter-clockwise).",
-    "status": "draft"
-  },
-  "library.builder.arc_click_where_it_starts": {
-    "en": "Arc: click where it starts.",
-    "status": "draft"
-  },
   "library.builder.back_to_the_page": {
     "en": "Back to the page",
-    "status": "draft"
-  },
-  "library.builder.circle_click_a_point_on_it": {
-    "en": "Circle: click a point on it.",
-    "status": "draft"
-  },
-  "library.builder.circle_click_its_centre": {
-    "en": "Circle: click its centre.",
     "status": "draft"
   },
   "library.builder.click_a_shape_point_or_slot": {
@@ -4783,10 +4763,6 @@
     "en": "Line: click where it ends (Esc stops).",
     "status": "draft"
   },
-  "library.builder.line_click_where_it_starts": {
-    "en": "Line: click where it starts.",
-    "status": "draft"
-  },
   "library.builder.make_symbol_from_a_selection": {
     "en": "Make symbol from a selection",
     "status": "draft"
@@ -4809,22 +4785,6 @@
   },
   "library.builder.point": {
     "en": "Point",
-    "status": "draft"
-  },
-  "library.builder.polyline_click_the_next_corner_enter": {
-    "en": "Polyline: click the next corner; Enter or right-click finishes.",
-    "status": "draft"
-  },
-  "library.builder.polyline_click_where_it_starts": {
-    "en": "Polyline: click where it starts.",
-    "status": "draft"
-  },
-  "library.builder.rectangle_click_a_corner": {
-    "en": "Rectangle: click a corner.",
-    "status": "draft"
-  },
-  "library.builder.rectangle_click_the_opposite_corner": {
-    "en": "Rectangle: click the opposite corner.",
     "status": "draft"
   },
   "library.builder.select_v": {

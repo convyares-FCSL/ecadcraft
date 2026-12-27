@@ -11,6 +11,7 @@ use ecad_widgets::tokens::{space, ui_type};
 use eframe::egui::{self, Align2, Color32, Pos2, Rect, Sense, Shape, Stroke, pos2, vec2};
 
 use crate::shell::bar;
+use crate::sketch::{Board, Grid, Inks, Place, paint_shape};
 use crate::title_blocks::draft::{self, Draft};
 use crate::title_blocks::list::{Drops, PALETTE};
 use crate::title_blocks::{Act, DxfAsk, Editor, Sample, Tool};
@@ -29,8 +30,6 @@ pub(crate) const LOGO_GO: &str = "library.tb.logo.go";
 pub(crate) const FOOTER_H: f32 = 32.0;
 /// The frame shown around the block (mm).
 pub(crate) const AROUND_MM: f64 = 20.0;
-/// A handle's half size (px).
-const HANDLE: f32 = 4.0;
 
 fn c32(c: ecad_model::palette::Color) -> Color32 {
     ecad_widgets::color(c)
@@ -46,6 +45,9 @@ pub struct View {
 }
 
 impl View {
+    fn place(self) -> Place {
+        Place { origin: self.o, scale: self.k }
+    }
     pub fn at(&self, x: f64, y: f64) -> Pos2 {
         pos2(self.o.x + x as f32 * self.k, self.o.y - y as f32 * self.k)
     }
@@ -57,55 +59,27 @@ impl View {
     }
 }
 
-/// A drag in progress.
-#[derive(Debug, Clone, PartialEq)]
-pub enum Drag {
-    /// Moving the selection; `last`: the snapped point already applied.
-    Move {
-        last: (f64, f64),
-    },
-    /// Resizing item `item` by handle `h` (0–7, clockwise from the top-left).
-    Resize {
-        item: usize,
-        h: u8,
-        start: BRect,
-    },
-    /// A line's end `end` (0 or 1).
-    LineEnd {
-        item: usize,
-        end: u8,
-    },
-    Window {
-        from: Pos2,
-    },
-    /// The Line tool; `rect` with Shift.
-    Line {
-        from: (f64, f64),
-    },
-    /// The Field and Logo tools' box.
-    Box {
-        from: (f64, f64),
-    },
-}
-
 /// The canvas's state between frames.
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Default)]
 pub struct CanvasState {
     /// A palette row being dragged.
     pub palette: Option<usize>,
     /// A palette row to drop at the next free place.
     pub drop_free: Option<usize>,
-    pub drag: Option<Drag>,
+    /// The page's tools, on the block.
+    pub board: Board,
+    /// The corner the Field or the Logo tool's box starts at.
+    pub box_from: Option<Pt>,
     pub frame_button: Option<Rect>,
     /// The Field tool's box waiting for a binding, and where its menu opens.
     pub field_menu: Option<(BRect, Pos2)>,
     pub view: Option<View>,
+    /// Where the block is drawn: its keys are taken while the pointer is over it.
+    pub area: Option<Rect>,
+    /// A key changed the block.
+    changed: bool,
     /// A text item whose text the inspector should focus.
     pub edit_text: Option<usize>,
-    /// The point a snap dot shows at.
-    pub snapped: Option<(f64, f64)>,
-    /// The Line tool's first click, waiting for the second (a drag also draws a line).
-    pub line_from: Option<(f64, f64)>,
 }
 
 /// The next free place in the block's top-left for a box of `size` (its top-left corner).
@@ -125,102 +99,6 @@ pub(crate) fn free_place(l: &TitleBlockLayout, size: (f64, f64)) -> (f64, f64) {
         y -= 2.0;
     }
     (1.0, h - 1.0)
-}
-
-/// `p` snapped: to item edges and line ends within 1.5 mm, else to 1 mm.
-/// Also whether it snapped to an item.
-pub(crate) fn snap_point(p: (f64, f64), l: &TitleBlockLayout, on: bool) -> ((f64, f64), bool) {
-    if !on {
-        return ((draft::snap(p.0, false), draft::snap(p.1, false)), false);
-    }
-    let mut best: Option<((f64, f64), f64)> = None;
-    let mut consider = |q: (f64, f64)| {
-        let d = (q.0 - p.0).hypot(q.1 - p.1);
-        if d <= draft::SNAP_NEAR_MM && best.is_none_or(|b| d < b.1) {
-            best = Some((q, d));
-        }
-    };
-    let (w, h) = l.size;
-    for q in [(0.0, 0.0), (w, 0.0), (0.0, h), (w, h)] {
-        consider(q);
-    }
-    for i in l.items.iter().take(ecad_model::objects::title_block::MAX_ITEMS) {
-        match i {
-            BlockItem::Line { a, b, .. } => {
-                consider(*a);
-                consider(*b);
-            }
-            _ => {
-                if let Some(r) = i.bounds() {
-                    for q in [(r.x, r.y), (r.right(), r.y), (r.x, r.top()), (r.right(), r.top())] {
-                        consider(q);
-                    }
-                }
-            }
-        }
-    }
-    // Edges of the block: x or y alone.
-    let mut x = draft::snap(p.0, true);
-    let mut y = draft::snap(p.1, true);
-    if let Some((q, _)) = best {
-        return (q, true);
-    }
-    for edge in [0.0, w] {
-        if (p.0 - edge).abs() <= draft::SNAP_NEAR_MM {
-            x = edge;
-        }
-    }
-    for edge in [0.0, h] {
-        if (p.1 - edge).abs() <= draft::SNAP_NEAR_MM {
-            y = edge;
-        }
-    }
-    ((x, y), false)
-}
-
-/// The top item at `p` (mm), within `tol` mm.
-pub(crate) fn pick(l: &TitleBlockLayout, p: (f64, f64), tol: f64) -> Option<usize> {
-    l.items.iter().enumerate().rev().find_map(|(i, item)| match item {
-        BlockItem::Line { a, b, .. } => (segment_distance(p, *a, *b) <= tol).then_some(i),
-        _ => item.bounds().filter(|r| p.0 >= r.x - tol && p.0 <= r.right() + tol && p.1 >= r.y - tol && p.1 <= r.top() + tol).map(|_| i),
-    })
-}
-
-fn segment_distance(p: (f64, f64), a: (f64, f64), b: (f64, f64)) -> f64 {
-    let (dx, dy) = (b.0 - a.0, b.1 - a.1);
-    let len2 = dx * dx + dy * dy;
-    let t = if len2 > 0.0 { (((p.0 - a.0) * dx + (p.1 - a.1) * dy) / len2).clamp(0.0, 1.0) } else { 0.0 };
-    (p.0 - a.0 - t * dx).hypot(p.1 - a.1 - t * dy)
-}
-
-/// The eight handles of a box on screen, clockwise from the top-left.
-fn handles(r: Rect) -> [Pos2; 8] {
-    [r.left_top(), r.center_top(), r.right_top(), r.right_center(), r.right_bottom(), r.center_bottom(), r.left_bottom(), r.left_center()]
-}
-
-/// `start` resized by handle `h` to the point `p` (mm), at least 0.5 mm a side.
-fn resized(start: BRect, h: u8, p: (f64, f64)) -> BRect {
-    let (mut l, mut b, mut r, mut t) = (start.x, start.y, start.right(), start.top());
-    match h {
-        0 => (l, t) = (p.0, p.1),
-        1 => t = p.1,
-        2 => (r, t) = (p.0, p.1),
-        3 => r = p.0,
-        4 => (r, b) = (p.0, p.1),
-        5 => b = p.1,
-        6 => (l, b) = (p.0, p.1),
-        _ => l = p.0,
-    }
-    let (x0, x1) = (l.min(r), l.max(r));
-    let (y0, y1) = (b.min(t), b.max(t));
-    BRect::new(x0, y0, (x1 - x0).max(0.5), (y1 - y0).max(0.5))
-}
-
-fn set_rect(item: &mut BlockItem, r: BRect) {
-    match item {
-        BlockItem::Text { at, .. } | BlockItem::Field { at, .. } | BlockItem::RevTable { at, .. } | BlockItem::Logo { at, .. } => *at = r,
-        BlockItem::Line { .. } => {}
-    }
 }
 
 /// The text shown for a field: the sample value, or its binding's name in grey.
@@ -298,6 +176,7 @@ pub(crate) fn paint_items(
             BlockItem::Line { a, b, weight } => {
                 p.line_segment([v.at(a.0, a.1), v.at(b.0, b.1)], if *weight == LineWeight::Thick { thick } else { thin });
             }
+            BlockItem::Shape { shape, weight } => paint_shape(p, v.place(), shape, if *weight == LineWeight::Thick { thick } else { thin }, false),
             BlockItem::Text { at, text, draw } => {
                 if paint_text(p, v, at, 0.0, text, draw, colour(draw)) && marks {
                     cut_mark(p, v.rect(at), sheet);
@@ -418,39 +297,19 @@ fn paint_logo(p: &egui::Painter, v: View, at: &BRect, prims: &[Primitive], ink: 
     };
     let ox = at.x + (at.w - w * s) / 2.0;
     let oy = at.y + (at.h - h * s) / 2.0;
-    let q = |pt: &Pt| v.at(ox + (pt.x - lo.x) * s, oy + (pt.y - lo.y) * s);
-    let st = Stroke::new(ecad_widgets::tokens::line::HAIRLINE_PX, ink);
-    for prim in prims.iter().take(ecad_model::objects::title_block::MAX_LOGO_PRIMS) {
-        match prim {
-            Primitive::Line { a, b } => {
-                p.line_segment([q(a), q(b)], st);
-            }
-            Primitive::Polyline { vertices, closed, .. } => {
-                let pts: Vec<Pos2> = vertices.iter().map(q).collect();
-                p.add(if *closed { Shape::closed_line(pts, st) } else { Shape::line(pts, st) });
-            }
-            Primitive::Circle { center, radius } => {
-                p.circle_stroke(q(center), (*radius * s) as f32 * v.k, st);
-            }
-            Primitive::Arc { center, radius, start, end } => {
-                let mut sweep = end - start;
-                if sweep <= 0.0 {
-                    sweep += std::f64::consts::TAU;
-                }
-                let steps = 24;
-                let pts: Vec<Pos2> = (0..=steps)
-                    .map(|i| {
-                        let a = start + sweep * f64::from(i) / f64::from(steps);
-                        q(&Pt::new(center.x + radius * a.cos(), center.y + radius * a.sin()))
-                    })
-                    .collect();
-                p.add(Shape::line(pts, st));
-            }
-            Primitive::Text { at: t, height, value, .. } => {
-                p.text(q(t), Align2::LEFT_BOTTOM, value, ecad_widgets::style::ui_font(((height * s) as f32 * v.k / 0.72).max(3.0)), ink);
-            }
-            Primitive::Point { .. } => {}
-        }
+    let place = Place { origin: v.at(ox - lo.x * s, oy - lo.y * s), scale: v.k * s as f32 };
+    for prim in prims.iter().take(ecad_model::objects::title_block::MAX_LOGO_PRIMS).filter(|p| !matches!(p, Primitive::Point { .. })) {
+        paint_shape(p, place, prim, Stroke::new(ecad_widgets::tokens::line::HAIRLINE_PX, ink), false);
+    }
+}
+
+/// What a drawn shape is called.
+pub(crate) fn shape_word(shape: &Primitive) -> &'static str {
+    match shape {
+        Primitive::Circle { .. } => tr!("commands.actions.circle"),
+        Primitive::Arc { .. } => tr!("commands.actions.arc"),
+        Primitive::Polyline { closed: true, vertices, .. } if vertices.len() == 4 => tr!("commands.actions.rectangle"),
+        _ => tr!("commands.actions.polyline"),
     }
 }
 
@@ -462,6 +321,37 @@ fn tag_of(item: &BlockItem) -> String {
         BlockItem::Logo { .. } => tr!("title_blocks.canvas.logo_image").to_string(),
         BlockItem::Text { .. } => tr!("commands.actions.text").to_string(),
         BlockItem::Line { .. } => tr!("commands.actions.line").to_string(),
+        BlockItem::Shape { shape, .. } => shape_word(shape).to_string(),
+    }
+}
+
+/// How clicks go to the grid of a block of `size`.
+fn grid_of(snap: bool, size: (f64, f64)) -> Grid {
+    Grid { mm: if snap { draft::SNAP_MM } else { draft::FREE_MM }, shapes: snap, level: true, sheet: Some(Pt::new(size.0, size.1)) }
+}
+
+impl Editor {
+    /// Whether the pointer is over the open block, whose keys are then the editor's.
+    pub(crate) fn has_pointer(&self, ctx: &egui::Context) -> bool {
+        self.draft.is_some() && ctx.pointer_hover_pos().is_some_and(|p| self.canvas.area.is_some_and(|a| a.contains(p)))
+    }
+
+    /// The editor's keys while the pointer is over the block and nothing is typed. Taken before the page view's, as the
+    /// symbol builder's are.
+    pub(crate) fn keys(&mut self, ctx: &egui::Context) {
+        let Some(d) = self.draft.as_mut() else { return };
+        let (before, edit) = (d.now.layout.clone(), !d.builtin);
+        let board = &mut self.canvas.board;
+        let grid = grid_of(self.snap, d.now.layout.size);
+        board.keys(ctx, d, &mut self.tool, grid, edit);
+        self.canvas.changed |= before != d.now.layout;
+        if !board.is_busy() {
+            for (t, key) in super::TOOL_KEYS {
+                if (edit || t == Tool::Select) && ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, key)) {
+                    self.tool = t;
+                }
+            }
+        }
     }
 }
 
@@ -511,6 +401,7 @@ pub(crate) fn show(ui: &mut egui::Ui, main: Rect, ed: &mut Editor, sheet: &ecad_
     let paper = Rect::from_center_size(area.center() - vec2(0.0, PAPER_RISE), paper_px);
     let v = View { o: pos2(paper.left() + (AROUND_MM as f32) * k, paper.bottom() - 10.0 * k), k };
     ed.canvas.view = Some(v);
+    ed.canvas.area = Some(area);
     let p = ui.painter_at(area);
     p.rect_filled(paper, 0.0, c32(sheet.sheet));
     let ink2 = Stroke::new(ecad_widgets::tokens::line::ICON_STROKE_PX, c32(sheet.ink_2));
@@ -542,21 +433,13 @@ pub(crate) fn show(ui: &mut egui::Ui, main: Rect, ed: &mut Editor, sheet: &ecad_
     for i in d.selected.iter().copied() {
         let Some(item) = d.now.layout.items.get(i) else { continue };
         match item {
-            BlockItem::Line { a, b, .. } => {
-                for e in [a, b] {
-                    p.rect_filled(Rect::from_center_size(v.at(e.0, e.1), vec2(2.0 * HANDLE, 2.0 * HANDLE)), 1.0, accent);
-                }
+            BlockItem::Line { .. } | BlockItem::Shape { .. } => {
+                paint_shape(&p, v.place(), &draft::piece(item).shape, Stroke::new(ecad_widgets::tokens::line::EMPHASIS_PX, accent), false);
             }
             _ => {
                 if let Some(b) = item.bounds() {
-                    let r = v.rect(&b);
-                    p.rect_stroke(r, 0.0, Stroke::new(ecad_widgets::tokens::line::EMPHASIS_PX, accent), egui::StrokeKind::Middle);
-                    if d.selected.len() == 1 {
-                        for hpt in handles(r) {
-                            let hr = Rect::from_center_size(hpt, vec2(2.0 * HANDLE, 2.0 * HANDLE));
-                            p.rect(hr, 1.0, c32(s.on_accent), Stroke::new(ecad_widgets::tokens::line::SELECTED_PX, accent), egui::StrokeKind::Middle);
-                        }
-                    }
+                    let on = Stroke::new(ecad_widgets::tokens::line::EMPHASIS_PX, accent);
+                    p.rect_stroke(v.rect(&b), 0.0, on, egui::StrokeKind::Middle);
                 }
             }
         }
@@ -572,9 +455,7 @@ pub(crate) fn show(ui: &mut egui::Ui, main: Rect, ed: &mut Editor, sheet: &ecad_
             p.text(tag.center(), Align2::CENTER_CENTER, text, font, c32(s.on_accent));
         }
     }
-    if let Some(sp) = ed.canvas.snapped {
-        p.circle_filled(v.at(sp.0, sp.1), 3.5, c32(sheet.connection_point));
-    }
+    ed.canvas.board.paint(ui, &p, d, v.place(), Inks { preview: accent, selected: accent, going: c32(sheet.error) });
 
     // Banners.
     if ed.meanwhile {
@@ -689,7 +570,6 @@ pub(crate) fn show(ui: &mut egui::Ui, main: Rect, ed: &mut Editor, sheet: &ecad_
     ecad_widgets::prim::author_id(&resp, crate::title_blocks::CANVAS);
     let pointer = ui.input(|i| i.pointer.interact_pos().or(i.pointer.hover_pos()));
     let mm = pointer.map(|p| v.mm(p));
-    let shift = ui.input(|i| i.modifiers.shift);
     let block = BRect::new(0.0, 0.0, w, h);
     let inside = |q: (f64, f64)| q.0 >= 0.0 && q.1 >= 0.0 && q.0 <= w && q.1 <= h;
     let _ = writable;
@@ -713,7 +593,7 @@ pub(crate) fn show(ui: &mut egui::Ui, main: Rect, ed: &mut Editor, sheet: &ecad_
             ed.canvas.palette = None;
             if let (Some(q), Some(row)) = (mm, PALETTE.get(i)) {
                 if inside(q) && area.contains(pointer.unwrap_or_default()) {
-                    let (top_left, _) = snap_point(q, &d.now.layout, ed.snap);
+                    let top_left = (draft::snap(q.0, ed.snap), draft::snap(q.1, ed.snap));
                     drop_row(ed, row, top_left, &mut acts);
                 } else {
                     ed.notice = Some(crate::text::label(crate::title_blocks::DROP_ON_BLOCK).into());
@@ -731,250 +611,71 @@ pub(crate) fn show(ui: &mut egui::Ui, main: Rect, ed: &mut Editor, sheet: &ecad_
     }
     let Some(d) = ed.draft.as_mut() else { return acts };
 
-    // Keys, while the pointer is over the canvas and nothing takes typing.
-    let typing = ecad_canvas::view::framework::widget_has_keyboard(ui.ctx());
-    if resp.hovered() && !typing {
-        ui.input(|i| {
-            for t in Tool::ALL {
-                if i.key_pressed(t.key()) && !i.modifiers.command && (!read_only || t == Tool::Select) {
-                    ed.tool = t;
-                }
-            }
-        });
-        let (undo, redo, del, dup, arrows) = ui.input(|i| {
-            let c = i.modifiers.command;
-            let step = if i.modifiers.shift { 5.0 } else { 1.0 };
-            let mut a = (0.0, 0.0);
-            if i.key_pressed(egui::Key::ArrowLeft) {
-                a.0 -= step;
-            }
-            if i.key_pressed(egui::Key::ArrowRight) {
-                a.0 += step;
-            }
-            if i.key_pressed(egui::Key::ArrowUp) {
-                a.1 += step;
-            }
-            if i.key_pressed(egui::Key::ArrowDown) {
-                a.1 -= step;
-            }
-            (
-                c && i.key_pressed(egui::Key::Z) && !i.modifiers.shift,
-                c && (i.key_pressed(egui::Key::Y) || (i.modifiers.shift && i.key_pressed(egui::Key::Z))),
-                i.key_pressed(egui::Key::Delete) || i.key_pressed(egui::Key::Backspace),
-                c && i.key_pressed(egui::Key::D),
-                a,
-            )
-        });
-        let esc = crate::shell::keys::escape_pressed(ui.ctx());
-        if !read_only {
-            if undo && d.undo() {
-                acts.push(Act::Resample);
-            }
-            if redo && d.redo() {
-                acts.push(Act::Resample);
-            }
-            if del {
-                d.delete_selected();
-            }
-            if dup {
-                d.duplicate_selected();
-            }
-            if arrows != (0.0, 0.0) && !d.selected.is_empty() {
-                d.step();
-                d.nudge(arrows.0, arrows.1);
-            }
-        }
-        if esc {
-            d.selected.clear();
-            ed.canvas.drag = None;
-            ed.canvas.line_from = None;
-            if ed.tool != Tool::Select {
-                ed.tool = Tool::Select;
-            }
-        }
+    let grid = grid_of(ed.snap, (w, h));
+    if read_only && !matches!(ed.tool, Tool::Select) {
+        ed.tool = Tool::Select;
     }
-
-    let Some(q) = mm else { return acts };
-    let (sq, item_snap) = snap_point(q, &d.now.layout, ed.snap);
-    ed.canvas.snapped = (ed.snap && item_snap && resp.hovered() && ed.tool != Tool::Select).then_some(sq);
-    let tool = if read_only { Tool::Select } else { ed.tool };
-    let tol = f64::from(4.0 / k);
-
+    let before = d.now.layout.clone();
+    let board = &mut ed.canvas.board;
+    if resp.clicked() || resp.drag_started() {
+        ed.notice = None;
+    }
+    board.pointer(ui, &resp, d, &mut ed.tool, v.place(), grid, !read_only);
+    let own = match ed.tool {
+        Tool::Select => None,
+        Tool::Field | Tool::Logo => Some(Some(drag_a_box(ed.tool))),
+        Tool::Text => Some(Some(tr!("library.builder.text_click_where_it_starts_then").to_string())),
+        _ => Some(None),
+    };
+    if let Some(own) = own {
+        board.ask(ui, area, v.place(), d, &mut ed.tool, own);
+    }
+    if let Some((why, _)) = board.take_said() {
+        ed.notice = Some(why);
+    }
+    // The values shown are read again for what changed.
+    if std::mem::take(&mut ed.canvas.changed) || before != d.now.layout {
+        acts.push(Act::Resample);
+    }
+    let Some((at, _)) = board.cursor else { return acts };
+    if ed.tool == Tool::Text && resp.clicked() && inside((at.x, at.y)) {
+        let i = d.add(BlockItem::Text {
+            at: BRect::new(at.x, (at.y - 6.0).max(0.0), 30.0, 6.0),
+            text: tr!("commands.actions.text").into(),
+            draw: TextDraw::default(),
+        });
+        ed.canvas.edit_text = Some(i);
+        ed.tool = Tool::Select;
+    }
     // The Field and Logo tools place by a dragged box: a plain click says so.
-    if resp.clicked() && matches!(tool, Tool::Field | Tool::Logo) {
-        ed.notice = Some(drag_a_box(tool));
-    }
-    // The Line tool takes two clicks, as the symbol builder's does: the first sets the start, the second
-    // the end. A drag still draws one.
-    if tool != Tool::Line {
-        ed.canvas.line_from = None;
-    } else if let Some(from) = ed.canvas.line_from {
-        let to = if shift { sq } else { ortho(from, sq) };
-        line_preview(ui, &v, from, to, shift, accent);
-        if resp.clicked() && (to.0 - from.0).hypot(to.1 - from.1) >= 0.5 {
-            add_line(d, from, to, shift);
-            ed.canvas.line_from = None;
-        }
-    } else if resp.clicked() {
-        ed.canvas.line_from = Some(sq);
-    }
-    if resp.drag_started() {
-        ed.canvas.drag = match tool {
-            Tool::Select => {
-                let single = (d.selected.len() == 1).then(|| d.selected.iter().next().copied()).flatten();
-                let on_handle = single.and_then(|i| {
-                    let item = d.now.layout.items.get(i)?;
-                    let start = pointer?;
-                    match item {
-                        BlockItem::Line { a, b, .. } => [a, b]
-                            .iter()
-                            .position(|e| v.at(e.0, e.1).distance(start) <= HANDLE + 2.0)
-                            .map(|e| Drag::LineEnd { item: i, end: e as u8 }),
-                        _ => {
-                            let b = item.bounds()?;
-                            handles(v.rect(&b)).iter().position(|hp| hp.distance(start) <= HANDLE + 2.0).map(|h| Drag::Resize {
-                                item: i,
-                                h: h as u8,
-                                start: b,
-                            })
-                        }
-                    }
-                });
-                match on_handle.filter(|_| !read_only) {
-                    Some(dr) => {
-                        d.step();
-                        Some(dr)
-                    }
-                    None => match pick(&d.now.layout, q, tol) {
-                        Some(i) if !read_only => {
-                            if !d.selected.contains(&i) {
-                                if !shift {
-                                    d.selected.clear();
-                                }
-                                d.selected.insert(i);
-                            }
-                            d.step();
-                            Some(Drag::Move { last: sq })
-                        }
-                        _ => pointer.map(|from| Drag::Window { from }),
-                    },
-                }
-            }
-            Tool::Line => Some(Drag::Line { from: sq }),
-            Tool::Field | Tool::Logo => Some(Drag::Box { from: sq }),
-            Tool::Text => None,
-        };
-    }
-    if let Some(drag) = ed.canvas.drag.clone() {
-        let released = ui.input(|i| i.pointer.any_released());
-        match drag {
-            Drag::Move { last } => {
-                let (dx, dy) = (sq.0 - last.0, sq.1 - last.1);
-                if dx != 0.0 || dy != 0.0 {
-                    d.nudge(dx, dy);
-                    ed.canvas.drag = Some(Drag::Move { last: sq });
-                }
-            }
-            Drag::Resize { item, h: hd, start } => {
-                if let Some(it) = d.now.layout.items.get_mut(item) {
-                    set_rect(it, resized(start, hd, sq));
-                }
-            }
-            Drag::LineEnd { item, end } => {
-                if let Some(BlockItem::Line { a, b, .. }) = d.now.layout.items.get_mut(item) {
-                    if end == 0 {
-                        *a = sq;
-                    } else {
-                        *b = sq;
-                    }
-                }
-            }
-            Drag::Window { from } => {
-                if let Some(to) = pointer {
-                    let r = Rect::from_two_pos(from, to);
-                    ui.painter().rect(
-                        r,
-                        0.0,
-                        c32(s.accent_soft),
-                        Stroke::new(ecad_widgets::tokens::line::HAIRLINE_PX, accent),
-                        egui::StrokeKind::Inside,
-                    );
-                    if released {
-                        if !shift {
-                            d.selected.clear();
-                        }
-                        for (i, it) in d.now.layout.items.iter().enumerate() {
-                            if it.bounds().is_some_and(|b| r.contains_rect(v.rect(&b))) {
-                                d.selected.insert(i);
-                            }
-                        }
-                    }
-                }
-            }
-            Drag::Line { from } => {
-                let to = if shift { sq } else { ortho(from, sq) };
-                line_preview(ui, &v, from, to, shift, accent);
-                if released && (to.0 - from.0).hypot(to.1 - from.1) >= 0.5 {
-                    add_line(d, from, to, shift);
-                    ed.canvas.line_from = None;
-                }
-            }
-            Drag::Box { from } => {
-                let r = BRect::new(from.0.min(sq.0), from.1.min(sq.1), (sq.0 - from.0).abs().max(0.5), (sq.1 - from.1).abs().max(0.5));
-                dashed_rect(ui.painter(), v.rect(&r), Stroke::new(ecad_widgets::tokens::line::SELECTED_PX, accent));
-                if released && r.w >= 2.0 && r.h >= 2.0 {
-                    if !inside((r.x, r.y)) || !inside((r.right(), r.top())) {
-                        ed.notice =
-                            Some(tr!("title_blocks.canvas.keep_it_inside_the_block_w", w = fmt(block.w).to_string(), h = fmt(block.h).to_string()));
-                    } else if tool == Tool::Field {
-                        ed.canvas.field_menu = pointer.map(|p| (r, p));
-                    } else {
-                        ed.dxf = Some(DxfAsk { logo_at: Some(r), ..DxfAsk::default() });
-                    }
-                } else if released {
-                    ed.notice = Some(drag_a_box(tool));
-                }
-            }
-        }
-        if released {
-            ed.canvas.drag = None;
-            // A drag that changed nothing leaves no undo step.
-            if d.undo.last() == Some(&d.now) {
-                d.undo.pop();
-            }
-        }
+    if !matches!(ed.tool, Tool::Field | Tool::Logo) {
+        ed.canvas.box_from = None;
         return acts;
     }
     if resp.clicked() {
-        match tool {
-            Tool::Select => match pick(&d.now.layout, q, tol) {
-                Some(i) if shift => {
-                    if !d.selected.remove(&i) {
-                        d.selected.insert(i);
-                    }
-                }
-                Some(i) => d.selected = [i].into(),
-                None if !shift => d.selected.clear(),
-                None => {}
-            },
-            Tool::Text if inside(sq) => {
-                let i = d.add(BlockItem::Text {
-                    at: BRect::new(sq.0, (sq.1 - 6.0).max(0.0), 30.0, 6.0),
-                    text: tr!("commands.actions.text").into(),
-                    draw: TextDraw::default(),
-                });
-                ed.canvas.edit_text = Some(i);
-                ed.tool = Tool::Select;
-            }
-            _ => {}
+        ed.notice = Some(drag_a_box(ed.tool));
+    }
+    if resp.drag_started() {
+        // From where it was pressed, not from where it was seen to be a drag.
+        let press = ui.input(|i| i.pointer.press_origin()).map(|p| ed.canvas.board.snap(v.place().to_mm(p), grid, false).0);
+        ed.canvas.box_from = press.or(Some(at));
+    }
+    let Some(from) = ed.canvas.box_from else { return acts };
+    let r = BRect::new(from.x.min(at.x), from.y.min(at.y), (at.x - from.x).abs().max(0.5), (at.y - from.y).abs().max(0.5));
+    dashed_rect(ui.painter(), v.rect(&r), Stroke::new(ecad_widgets::tokens::line::SELECTED_PX, accent));
+    if ui.input(|i| i.pointer.any_released()) {
+        ed.canvas.box_from = None;
+        if r.w < 2.0 || r.h < 2.0 {
+            ed.notice = Some(drag_a_box(ed.tool));
+        } else if !inside((r.x, r.y)) || !inside((r.right(), r.top())) {
+            ed.notice = Some(tr!("title_blocks.canvas.keep_it_inside_the_block_w", w = fmt(block.w).to_string(), h = fmt(block.h).to_string()));
+        } else if ed.tool == Tool::Field {
+            ed.canvas.field_menu = pointer.map(|p| (r, p));
+        } else {
+            ed.dxf = Some(DxfAsk { logo_at: Some(r), ..DxfAsk::default() });
         }
     }
     acts
-}
-
-/// Lines snap to horizontal or vertical (the block's lines are).
-fn ortho(from: (f64, f64), to: (f64, f64)) -> (f64, f64) {
-    if (to.0 - from.0).abs() >= (to.1 - from.1).abs() { (to.0, from.1) } else { (from.0, to.1) }
 }
 
 fn fmt(v: f64) -> String {
@@ -996,6 +697,8 @@ fn drop_row(ed_state: &mut Editor, row: &crate::title_blocks::list::PaletteRow, 
             let start = d.now.layout.items.len();
             d.now.layout.items.extend(items);
             d.selected = (start..d.now.layout.items.len()).collect();
+            // Its words are typed next.
+            ed_state.canvas.edit_text = (row.drops == Drops::Notice).then_some(start);
             acts.push(Act::Resample);
         }
     }
@@ -1004,29 +707,4 @@ fn drop_row(ed_state: &mut Editor, row: &crate::title_blocks::list::PaletteRow, 
 /// What a Field or Logo click without a box says.
 fn drag_a_box(tool: Tool) -> String {
     tr!("title_blocks.canvas.drag_a_box_where_it_goes", tool = tool.label().to_string()).to_string()
-}
-
-/// The Line tool's line from `from` to `to` as it will be drawn: a rectangle with Shift.
-fn line_preview(ui: &egui::Ui, v: &View, from: (f64, f64), to: (f64, f64), shift: bool, accent: Color32) {
-    if shift {
-        let r = Rect::from_two_pos(v.at(from.0, from.1), v.at(to.0, to.1));
-        ui.painter().rect_stroke(r, 0.0, Stroke::new(ecad_widgets::tokens::line::HAIRLINE_PX, accent), egui::StrokeKind::Middle);
-    } else {
-        ui.painter().line_segment([v.at(from.0, from.1), v.at(to.0, to.1)], Stroke::new(ecad_widgets::tokens::line::SELECTED_PX, accent));
-    }
-}
-
-/// Add the Line tool's line from `from` to `to` (with Shift, the rectangle of four), selected, in one step.
-fn add_line(d: &mut Draft, from: (f64, f64), to: (f64, f64), shift: bool) {
-    if shift {
-        d.step();
-        let (x0, y0, x1, y1) = (from.0.min(to.0), from.1.min(to.1), from.0.max(to.0), from.1.max(to.1));
-        for (a, b) in [((x0, y0), (x1, y0)), ((x1, y0), (x1, y1)), ((x1, y1), (x0, y1)), ((x0, y1), (x0, y0))] {
-            d.now.layout.items.push(BlockItem::Line { a, b, weight: LineWeight::Thin });
-        }
-        let n = d.now.layout.items.len();
-        d.selected = (n - 4..n).collect();
-    } else {
-        d.add(BlockItem::Line { a: from, b: to, weight: LineWeight::Thin });
-    }
 }

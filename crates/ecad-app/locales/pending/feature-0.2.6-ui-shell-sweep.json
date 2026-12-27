@@ -97,7 +97,6 @@
       "other": "{n} rows copied to the clipboard as CSV"
     },
     "reports.list.new_item": "New item",
-    "library.builder.line_click_where_it_ends": "Line: click where it ends (Esc cancels it).",
     "shell.title_bar.home": "Home",
     "devices.list.no_part": "No part",
     "devices.list.not_in_panel": "Not in panel",
