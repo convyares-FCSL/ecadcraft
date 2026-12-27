@@ -10,7 +10,6 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use ecad_model::Document;
 use ecad_model::objects::fields::{FieldId, Object};
-use ecad_model::objects::panel::PanelItemKind;
 use ecad_model::objects::parts::PartLine;
 
 use crate::checks::{Key, Sentence};
@@ -160,7 +159,7 @@ pub(crate) fn of_panel(doc: &Document, e: ecad_model::EnclosureId, items: &[ecad
         line(&mut c, &e.part, f);
     }
     for i in items.iter().filter_map(|i| doc.panel_items().get(i)) {
-        if let PanelItemKind::Rail { part, .. } | PanelItemKind::Trunking { part, .. } | PanelItemKind::Busbar { part, .. } = &i.kind {
+        if let Some(part) = crate::panel::run_part(&i.kind) {
             line(&mut c, part, f);
         }
     }

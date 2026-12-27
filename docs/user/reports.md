@@ -209,7 +209,7 @@ part's description (see [panel-layout.md](panel-layout.md)). Their part is a par
 supplier and supplier part number, each cleared on its own. Supplier,
 Supplier Part No and Description are fields beside Manufacturer Part No in the right panel, and an enclosure has pack sizes too.
 Runs of one part add up, to the millimetre; runs with no manufacturer part number (a supplier or supplier part number only) add up
-by what they are. Cut-outs and dimensions are not on the BOM. Keep items for what is not drawn: an item
+by what they are. A fitted plate with a part is one piece (`Gland plate 200 × 100`). Cut-outs and dimensions are not on the BOM. Keep items for what is not drawn: an item
 with the part number of a drawn run or enclosure is counted twice, and Checks lists it as
 `loose-and-drawn`. In `bom {}` such a row's `entries` name the `enclosure` or the `panel_item`.
 

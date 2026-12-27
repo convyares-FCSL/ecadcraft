@@ -31,7 +31,7 @@ fn project() -> Document {
             Page { kind: PageKind::PanelLayout { enclosure: ENC, scale: Scale::S4, view: Default::default() }, ..Page::titled("Panel").unwrap() },
         );
         p.page_order.push(PAGE);
-        let item = |kind| PanelItem { enclosure: ENC, face: Face::Plate, kind, note: None, in_3d: None };
+        let item = |kind| PanelItem { enclosure: ENC, face: Face::Plate, kind, note: None, plate: None, in_3d: None };
         p.panel_items.insert(
             RAIL,
             item(PanelItemKind::Rail {
@@ -83,7 +83,7 @@ fn place(doc: &mut Document, d: DeviceId, rep: RepresentationId, at: FacePt, rai
                 description: None,
                 subject: Subject::Device(d),
                 page: PAGE,
-                form: Form::Footprint(PanelPlacement { face: Face::Plate, at, turn: QuarterTurn::R0, rail, in_3d: None }),
+                form: Form::Footprint(PanelPlacement { face: Face::Plate, at, turn: QuarterTurn::R0, rail, plate: None, in_3d: None }),
                 role: Role::Footprint,
                 items: Vec::new(),
                 connection_points: Default::default(),
@@ -237,6 +237,7 @@ fn a_dimension_that_lost_an_anchor_is_named() {
                     axis: Axis::Horizontal,
                     offset: Mm(-10.0),
                 },
+                plate: None,
                 in_3d: None,
             },
         );
@@ -285,7 +286,7 @@ fn runs_are_numbered_top_to_bottom_then_left_to_right() {
     };
     // RAIL (0x40) is at y 600. Drawn later, with higher ids: one lower, one higher, one beside it, one on the door.
     doc.edit_parts(|p| {
-        let on = |face, kind| PanelItem { enclosure: ENC, face, kind, note: None, in_3d: None };
+        let on = |face, kind| PanelItem { enclosure: ENC, face, kind, note: None, plate: None, in_3d: None };
         p.panel_items.insert(PanelItemId(0x50), on(Face::Plate, rail(20.0, 200.0)));
         p.panel_items.insert(PanelItemId(0x51), on(Face::Plate, rail(20.0, 700.0)));
         p.panel_items.insert(PanelItemId(0x52), on(Face::Plate, rail(400.0, 700.0)));

@@ -336,6 +336,8 @@ pub(super) enum Use {
     DeviceImage,
     /// A footprint sits on the rail.
     FootprintRail,
+    /// A footprint, rail, trunking run or cut-out stands on the fitted plate.
+    OnPlate,
     /// The object cannot exist without it: removed with it.
     Whole,
 }
@@ -497,6 +499,7 @@ pub fn name_of(docs: &[&Document], obj: Obj) -> String {
             Some(crate::objects::panel::PanelItemKind::Trunking { .. }) => format!("Trunking {}", x.short()),
             Some(crate::objects::panel::PanelItemKind::CutOut { .. }) => format!("Cut-out {}", x.short()),
             Some(crate::objects::panel::PanelItemKind::Busbar { .. }) => format!("Busbar {}", x.short()),
+            Some(crate::objects::panel::PanelItemKind::FittedPlate { .. }) => format!("Fitted plate {}", x.short()),
             Some(crate::objects::panel::PanelItemKind::Dimension { .. }) | None => format!("Dimension {}", x.short()),
         },
         Obj::Underlay(x) => format!("Background drawing {}", x.short()),

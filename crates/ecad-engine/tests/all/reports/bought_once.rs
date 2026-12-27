@@ -142,6 +142,8 @@ fn count(doc: &Document, plans: &Strips) -> Count {
                 let length = if part.stock_length.is_some() { mm.ceil() } else { mm.round() };
                 out.buy(format!("run {}", id.hex()), None, at, &metres, length as u64);
             }
+            // A fitted plate is one piece.
+            (true, None) if it.is_fitted_plate() => out.buy(format!("fitted plate {}", id.hex()), None, at, part, 1000),
             (false, _) if part.on_bom == Some(OnBom::LeftOut) => {}
             _ => out.left_out.push((format!("run {}", id.hex()), Some(Object::PanelItem(*id)))),
         }
@@ -937,6 +939,7 @@ impl Hand {
                         Run::Rail { .. } => Some("rail"),
                         Run::Trunking { .. } => Some("trunking"),
                         Run::Busbar { .. } => Some("panelbusbar"),
+                        Run::FittedPlate { .. } => Some("fittedplate"),
                         Run::CutOut { .. } | Run::Dimension { .. } => None,
                     };
                     p.ledger.document().panel_items().iter().filter_map(|(i, it)| Some((*i, of(&it.kind)?))).collect()
@@ -959,10 +962,21 @@ impl Hand {
                         }
                         (cmd, Some(i))
                     }
-                    _ => (if self.r.chance(50) { "rail" } else { "trunking" }, None),
+                    _ => (*self.r.one(&["rail", "rail", "trunking", "trunking", "fittedplate"]), None),
                 };
+                // A fitted plate is one piece of its size.
+                if let (true, Some(o)) = (cmd == "fittedplate", p.as_object_mut()) {
+                    o.remove("length");
+                    o.remove("stock_length");
+                    o.insert("size".into(), json!(self.r.one(&["200x100", "120x80"])));
+                }
                 match item {
                     Some(i) => p["item"] = json!(i.hex()),
+                    None if cmd == "fittedplate" => {
+                        p["location"] = json!("+CP1");
+                        p["face"] = json!("plate");
+                        p["at"] = json!([200, y]);
+                    }
                     None => {
                         p["location"] = json!("+CP1");
                         p["from"] = json!([20, y]);

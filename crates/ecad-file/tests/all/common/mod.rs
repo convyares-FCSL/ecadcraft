@@ -929,6 +929,7 @@ pub(crate) fn fixture() -> Fixture {
             face: ecad_model::objects::panel::Face::Plate,
             kind: ecad_model::objects::panel::PanelItemKind::Busbar { rail, from: device, to: device, part },
             note: Some("Busbar".parse().unwrap()),
+            plate: None,
             in_3d: None,
         };
         let id = f.ids.fresh();
@@ -953,6 +954,7 @@ pub(crate) fn fixture() -> Fixture {
                 part: Default::default(),
             },
             note: None,
+            plate: None,
             in_3d: None,
         };
         let view = PanelView {
@@ -972,7 +974,7 @@ pub(crate) fn fixture() -> Fixture {
             at: FacePt::new(80.0, 300.0),
             shape: ecad_model::objects::panel::CutOutShape::Round { diameter: Mm(22.5) },
         };
-        let item = PanelItem { enclosure, face: Face::RightOutside, kind, note: None, in_3d: None };
+        let item = PanelItem { enclosure, face: Face::RightOutside, kind, note: None, plate: None, in_3d: None };
         f.commit("Side walls page", vec![Op::CreatePanelItem { id: hole, item }, Op::AddPage { id: walls, page, index: index + 1 }]);
     }
     // Keys whose UTF-8 and UTF-16 orders differ (U+FF5E sorts before U+1F600 in UTF-8 only).
@@ -1605,7 +1607,7 @@ fn panel(f: &mut Fixture) -> Vec<Op> {
             right: ecad_model::objects::power::SideFit::Free,
         };
     }
-    let at = |kind| PanelItem { enclosure: e, face: Face::Plate, kind, note: None, in_3d: None };
+    let at = |kind| PanelItem { enclosure: e, face: Face::Plate, kind, note: None, plate: None, in_3d: None };
     let index = doc.page_order().len();
     let (cable_types, fuses): (PageId, PageId) = (f.ids.fresh(), f.ids.fresh());
     let mut ops = Op::of_project(&before, &after);
@@ -1711,6 +1713,7 @@ fn panel(f: &mut Fixture) -> Vec<Op> {
                 face: Face::DoorOutside,
                 note: Some(ItemNote::new("Fan").unwrap()),
                 kind: PanelItemKind::CutOut { at: FacePt::new(300.0, 400.0), shape: CutOutShape::Round { diameter: Mm(22.5) } },
+                plate: None,
                 in_3d: Some(ItemIn3d::CutOut {
                     face: Face::DoorOutside,
                     at: FacePt::new(301.0, 400.0),
@@ -1740,6 +1743,7 @@ fn panel(f: &mut Fixture) -> Vec<Op> {
                     at: FacePt::new(100.0, 600.0),
                     turn: QuarterTurn::R90,
                     rail: Some(rail),
+                    plate: None,
                     in_3d: Some(Box::new(DeviceIn3d {
                         face: Face::Plate,
                         at: FacePt::new(110.0, 596.5),

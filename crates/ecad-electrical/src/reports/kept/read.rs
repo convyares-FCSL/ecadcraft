@@ -231,28 +231,31 @@ pub(crate) fn enclosure(doc: &Document, id: ecad_model::EnclosureId) -> PanelRea
 }
 
 /// A rail's, trunking run's or busbar's entry: its part, in metres of its cut length (a busbar's span), at its
-/// enclosure's location, a busbar's tagged with the devices it spans. Cut-outs and dimensions have none.
+/// enclosure's location, a busbar's tagged with the devices it spans; a fitted plate's is one piece. Cut-outs and dimensions have none.
 pub(crate) fn panel_item(doc: &Document, id: ecad_model::PanelItemId) -> PanelRead {
     use crate::locations::designations::{Aspect, code_of};
     let Some(it) = doc.panel_items().get(&id) else { return PanelRead::default() };
-    let (Some(description), Some(length), Some(part)) =
-        (crate::panel::bom_description(&it.kind), crate::panel::cut_length(doc, it), crate::panel::run_part(&it.kind))
-    else {
+    let (Some(description), Some(part)) = (crate::panel::bom_description(&it.kind), crate::panel::run_part(&it.kind)) else {
         return PanelRead::default();
     };
+    let length = crate::panel::cut_length(doc, it);
+    if length.is_none() && !it.is_fitted_plate() {
+        return PanelRead::default();
+    }
     // Nothing bought: no row, a Checks row instead.
     if !part.is_bought() {
         return PanelRead { entry: None, unbought: part.on_bom != Some(OnBom::LeftOut) };
     }
     let location = doc.enclosures().get(&it.enclosure).and_then(|e| code_of(doc, Aspect::Location, &e.location.hex()));
     // A cut from a stock length is never written shorter than it is drawn.
-    let qty = match part.stock_length {
-        Some(_) => cuts::drawn_cut(length),
-        None => Qty(length.max(0.0).round().min(bom::MAX_QTY_MILLI as f64) as u64),
+    let qty = match (length, part.stock_length) {
+        (None, _) => Qty::ONE,
+        (Some(length), Some(_)) => cuts::drawn_cut(length),
+        (Some(length), None) => Qty(length.max(0.0).round().min(bom::MAX_QTY_MILLI as f64) as u64),
     };
     let spans =
         crate::panel::busbar_devices(doc, it).into_iter().map(|d| crate::devices::tags::tag_shown_of(doc, d).unwrap_or_else(|| "?".into())).collect();
-    let entry = panel_entry(Owner::PanelItem(id), location, description, part, qty, true).map(|e| Entry { spans, ..e });
+    let entry = panel_entry(Owner::PanelItem(id), location, description, part, qty, length.is_some()).map(|e| Entry { spans, ..e });
     PanelRead { entry, unbought: false }
 }
 
@@ -366,8 +369,8 @@ pub(crate) fn cable_cores(doc: &Document, k: CableId, cab: &ecad_model::Cable) -
 pub(super) fn panel_entry(
     owner: Owner, location: Option<String>, words: Sentence, part: &ecad_model::objects::parts::PartLine, qty: Qty, metres: bool,
 ) -> Option<Entry> {
-    // What somebody cuts or uses up; an enclosure and a gland are neither.
-    let place = if matches!(owner, Owner::PanelItem(_) | Owner::Ferrules(_)) { OnBom::Consumables } else { OnBom::Listed };
+    // What somebody cuts or uses up; an enclosure, a gland and a fitted plate are neither.
+    let place = if metres || matches!(owner, Owner::Ferrules(_)) { OnBom::Consumables } else { OnBom::Listed };
     let section = section_of(part.on_bom.unwrap_or(place))?;
     let own = clean(part.description.as_ref().map(|t| t.as_str()));
     Some(Entry {

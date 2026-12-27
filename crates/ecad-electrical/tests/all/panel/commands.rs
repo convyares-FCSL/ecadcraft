@@ -70,6 +70,7 @@ mod items {
                 profile: RailProfile::Ts35x7_5,
                 part: Default::default(),
             },
+            plate: None,
             in_3d: None,
         };
         let place = PanelPlacement { face: Face::Plate, at: FacePt::new(60.0, 600.0), rail: Some(RAIL), ..Default::default() };

@@ -142,6 +142,7 @@ const GENERIC: &[Entry] = &[
     Entry::of::<ecad_electrical::panel::commands::RailCmd>().interactive(crate::panel::interact::rail),
     Entry::of::<ecad_electrical::panel::commands::TrunkingCmd>().interactive(crate::panel::interact::trunking),
     Entry::of::<ecad_electrical::panel::commands::CutoutCmd>().interactive(crate::panel::interact::cutout),
+    Entry::of::<ecad_electrical::panel::commands::FittedplateCmd>().interactive(crate::panel::interact::fittedplate),
     Entry::of::<ecad_electrical::panel::commands::PanelnoteCmd>(),
     Entry::of::<ecad_electrical::panel::commands::PanelbusbarCmd>(),
     Entry::of::<ecad_electrical::panel::commands::DimensionCmd>().interactive(crate::panel::interact::dimension),

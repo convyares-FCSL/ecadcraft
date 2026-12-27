@@ -10,14 +10,15 @@
 //!   and goes on past it.
 //! - A hole has its device's tag, or its note, and its size: in it where there is room, else close by it off its centre lines, else
 //!   further off with a leader. The size is never left out.
-//! - A device in the door or wall that nobody gave a hole is named under the drawing.
+//! - A device in the door or wall that nobody gave a hole is named under the drawing, and so is a fitted plate with holes of its own:
+//!   those are drilled in the plate and are not on the drawing of the wall.
 
 use ecad_canvas::doc::{HAlign, VAlign};
 use ecad_electrical::checks::Sentence;
 use ecad_electrical::language::{Language, Prints};
 use ecad_electrical::panel::face_title;
 use ecad_electrical::panel::geometry::Rect;
-use ecad_electrical::panel::holes::{Hole, drilling as to_drill, figure, spread};
+use ecad_electrical::panel::holes::{Drilling, Hole, drilling as to_drill, figure, spread};
 use ecad_electrical::panel::labels::{Box2, apart, round_all};
 use ecad_electrical::panel::layout::HOLE_ROOM;
 use ecad_electrical::panel::patch::Front;
@@ -92,7 +93,7 @@ pub(super) fn drilling(doc: &Document, page: PageId, e: EnclosureId, sheet: &She
     for axis in [Axis::Horizontal, Axis::Vertical] {
         running(&found.holes, &at, size, corner, axis, &mut pen);
     }
-    caption(doc, lang, &found.without, size, corner, &mut pen);
+    caption(doc, lang, &found, e, size, corner, &mut pen);
     let drafted = ecad_electrical::panel::notes::drafted_texts(doc, page);
     let mut taken = ecad_electrical::panel::labels::boxes_at(&boxes);
     let written = out.iter().filter(|p| p.text.is_some()).filter_map(|p| clear::box_of(p, draw));
@@ -240,8 +241,9 @@ fn clear_of_holes(
     out
 }
 
-/// What is under the face: its name and size, where the figures are measured from, and the devices with no hole.
-fn caption(doc: &Document, lang: Language, without: &[ecad_model::DeviceId], size: Size2, corner: FaceCorner, pen: &mut Pen<'_>) {
+/// What is under the face: its name and size, where the figures are measured from, the fitted plates with their
+/// own holes, and the devices with no hole.
+fn caption(doc: &Document, lang: Language, found: &Drilling, e: EnclosureId, size: Size2, corner: FaceCorner, pen: &mut Pen<'_>) {
     let title = format!("{} {} \u{d7} {}", lang.say(face_title(pen.face)), figure(size.width.0), figure(size.height.0));
     let from = lang.say(match corner {
         FaceCorner::BottomLeft => "Hole centres in mm from the bottom left corner",
@@ -250,6 +252,12 @@ fn caption(doc: &Document, lang: Language, without: &[ecad_model::DeviceId], siz
         FaceCorner::TopRight => "Hole centres in mm from the top right corner",
     });
     let mut lines = vec![(title, Tone::Ink), (from.to_string(), Tone::Ink)];
+    if !found.plates.is_empty() {
+        let names = ecad_electrical::panel::checks::run_names(doc, e).into_iter().filter(|(id, _)| found.plates.contains(id));
+        let names: Vec<String> = names.map(|(_, n)| lang.said(&n.lower())).collect();
+        lines.push((lang.said(&Sentence::new("The holes in {plates} are not on this drawing").with("plates", names.join(", "))), Tone::Ink));
+    }
+    let without = &found.without;
     if !without.is_empty() {
         let mut tags: Vec<String> = without.iter().take(MOST_NAMED).map(|d| ecad_electrical::devices::tags::tag_words(doc, *d)).collect();
         if without.len() > MOST_NAMED {

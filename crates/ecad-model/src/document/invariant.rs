@@ -395,8 +395,18 @@ impl Document {
             if !self.enclosures.contains_key(&it.enclosure) {
                 return bad(format!("panel item {id} is in a missing enclosure {}", it.enclosure));
             }
+            if let Some(plate) = it.plate
+                && !self.is_plate_there(plate, it.enclosure, it.face)
+            {
+                return bad(format!("panel item {id} stands on {plate}, which is not a fitted plate of its enclosure on the same face"));
+            }
         }
         Ok(())
+    }
+
+    /// Whether `plate` is a fitted plate on `face` of `enclosure`.
+    fn is_plate_there(&self, plate: crate::PanelItemId, enclosure: crate::EnclosureId, face: crate::Face) -> bool {
+        self.panel_items.get(&plate).is_some_and(|it| it.is_fitted_plate() && it.enclosure == enclosure && it.face == face)
     }
 
     /// I31: every underlay.
@@ -494,6 +504,14 @@ impl Document {
             && !self.panel_items.get(&rail).is_some_and(|it| it.is_rail() && it.enclosure == enclosure && it.face == at.face)
         {
             return bad(format!("footprint {id} sits on {rail}, which is not a rail of its enclosure on the same face"));
+        }
+        if let Some(plate) = at.plate {
+            if at.rail.is_some() {
+                return bad(format!("footprint {id} names both a rail and a fitted plate"));
+            }
+            if !self.is_plate_there(plate, enclosure, at.face) {
+                return bad(format!("footprint {id} stands on {plate}, which is not a fitted plate of its enclosure on the same face"));
+            }
         }
         let count = referrers(&self.index.subject_reps, &r.subject)
             .filter(|o| self.representations.get(o).is_some_and(|o| matches!(o.form, Form::Footprint(_))))

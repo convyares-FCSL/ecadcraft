@@ -440,6 +440,10 @@ const PAGES_AND_STYLES: &[(&str, Params)] = &[
         enclosure(c);
         json!({"location": "+CP1", "face": "door-outside", "at": [100, 700], "size": "22.5", "note": "Lamp"})
     }),
+    ("fittedplate", |c, _| {
+        enclosure(c);
+        json!({"location": "+CP1", "face": "bottom-outside", "at": [150, 100], "size": "200x100", "use": "gland"})
+    }),
     ("dimension", |c, _| {
         enclosure(c);
         let a = json!({"face": {"face": "plate", "point": "bottom-left"}});

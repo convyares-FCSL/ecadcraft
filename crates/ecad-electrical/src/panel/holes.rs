@@ -5,6 +5,8 @@
 //! - A door or a wall is drilled through, so its holes are those drawn from either side, each where it is on the side asked for.
 //! - A cut-out belongs to the device that stands over its middle on the side it was drawn on. One drawn where that device has the same
 //!   hole by its datasheet is that hole, and is drilled once.
+//! - What is cut in a fitted plate, or for a device on one, is drilled in the plate and not in the door or wall: the face's own
+//!   drawing leaves it out and names the plates.
 //!
 //! This module excludes how a drilling drawing looks (the engine's `panel::holes`).
 
@@ -74,6 +76,8 @@ pub struct Drilling {
     pub holes: Vec<Hole>,
     /// The devices in the door or wall whose hole nobody gave.
     pub without: Vec<DeviceId>,
+    /// The fitted plates on it with holes of their own, which are not among `holes`.
+    pub plates: Vec<PanelItemId>,
 }
 
 /// What there is to drill in `face` of enclosure `e`, from either side of it, as seen on `face`.
@@ -86,17 +90,26 @@ pub fn drilling(doc: &Document, e: EnclosureId, face: Face) -> Drilling {
         let own: std::collections::BTreeMap<DeviceId, Hole> =
             holes.iter().filter(|h| h.item.is_none()).filter_map(|h| Some((h.device?.1, *h))).collect();
         let is_same = |a: &Hole, b: &Hole| a.shape == b.shape && (a.at.x.0 - b.at.x.0).abs() < SAME && (a.at.y.0 - b.at.y.0).abs() < SAME;
+        // Drilled in the plate it is in, on the bench.
+        let plate = |h: &Hole| match h.item {
+            Some(i) => doc.panel_items().get(&i)?.plate,
+            None => all.iter().find(|f| Some(f.device) == h.device.map(|d| d.1))?.place.plate,
+        };
         let named: std::collections::BTreeSet<DeviceId> = holes.iter().filter_map(|h| h.device.map(|d| d.1)).collect();
         // One on a rail, or screwed to the face as its datasheet says, needs none.
-        let on_it = |f: &&Footprint| f.place.face == side && side != Face::Plate && f.place.rail.is_none();
+        let on_it = |f: &&Footprint| f.place.face == side && side != Face::Plate && f.place.rail.is_none() && f.place.plate.is_none();
         let needs_none = |d: DeviceId| {
             use ecad_model::objects::panel::Mounting;
             matches!(doc.devices().get(&d).and_then(|x| x.datasheet.mounting), Some(Mounting::Rail | Mounting::Plate))
         };
         out.without.extend(all.iter().filter(on_it).map(|f| f.device).filter(|d| !named.contains(d) && !needs_none(*d)));
         let once = holes.into_iter().filter(|h| h.item.is_none() || !h.device.and_then(|d| own.get(&d.1)).is_some_and(|o| is_same(h, o)));
-        out.holes.extend(once.map(|h| if side == face { h } else { Hole { at: side.mirrored(h.at, size), ..h } }));
+        let (in_plates, once): (Vec<_>, Vec<_>) = once.map(|h| (plate(&h), h)).partition(|(p, _)| p.is_some());
+        out.plates.extend(in_plates.into_iter().filter_map(|(p, _)| p));
+        out.holes.extend(once.into_iter().map(|(_, h)| if side == face { h } else { Hole { at: side.mirrored(h.at, size), ..h } }));
     }
+    out.plates.sort_unstable();
+    out.plates.dedup();
     out
 }
 

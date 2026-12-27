@@ -202,6 +202,7 @@ struct Shape {
 enum ShapeKind {
     Rail,
     Trunking,
+    Plate,
     CutOut,
     Round,
     Device,
@@ -400,6 +401,20 @@ impl PanelsView {
                             picture.shapes.push(Shape { face: it.face, rect, kind: ShapeKind::Trunking, text: String::new() });
                         }
                     }
+                    PanelItemKind::FittedPlate { size, .. } => {
+                        items.push(Item {
+                            kind: ecad_text_macros::tr!("commands.actions.fitted_plate"),
+                            name: name.clone(),
+                            what: format!("{} \u{d7} {}", num(size.width.0), num(size.height.0)),
+                            face: face_word(it.face),
+                            holds: it.note.as_ref().map(ToString::to_string).unwrap_or_default(),
+                            ..Item::default()
+                        });
+                        if let Some(rect) = rect {
+                            // Behind what stands on it.
+                            picture.shapes.insert(0, Shape { face: it.face, rect, kind: ShapeKind::Plate, text: String::new() });
+                        }
+                    }
                     _ => {}
                 }
             }
@@ -432,7 +447,8 @@ impl PanelsView {
             };
             let mut devices: Vec<Item> = Vec::new();
             for f in panel::footprints(doc, e) {
-                let rail = f.place.rail.and_then(|r| names.iter().find(|(i, _)| *i == r)).map(|(_, n)| n.clone()).unwrap_or_default();
+                let rail =
+                    f.place.rail.or(f.place.plate).and_then(|r| names.iter().find(|(i, _)| *i == r)).map(|(_, n)| n.clone()).unwrap_or_default();
                 let no_size = panel::footprint_size(doc, f.device).placeholder;
                 devices.push(Item {
                     kind: ecad_text_macros::tr!("commands.actions.device"),
@@ -513,7 +529,7 @@ impl PanelsView {
                             egui::StrokeKind::Inside,
                         );
                     }
-                    ShapeKind::Rail => {
+                    ShapeKind::Rail | ShapeKind::Plate => {
                         p.rect(r, 0.0, ecad_widgets::color(s.raised), line, egui::StrokeKind::Inside);
                     }
                     ShapeKind::CutOut => {

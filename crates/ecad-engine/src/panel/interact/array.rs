@@ -1,4 +1,4 @@
-//! `panelarray` by clicks: pick a rail, trunking run or cut-out, then type how many columns and rows and how far apart.
+//! `panelarray` by clicks: pick a rail, trunking run, cut-out or fitted plate, then type how many columns and rows and how far apart.
 //!
 //! # Semantics
 //! The counts have the picked one among them. The spacing is asked for only the way there is more than one, in face
@@ -128,7 +128,7 @@ impl Interactive for ArrayForm {
     }
     fn prompt(&self, _s: &Session) -> Prompt {
         match self.asks {
-            Asks::Item => Prompt::new("Pick a rail, trunking run or cut-out to array", Accept::POINT),
+            Asks::Item => Prompt::new("Pick a rail, trunking run, cut-out or fitted plate to array", Accept::POINT),
             Asks::Columns(_) => Prompt::new("How many columns, with this one <1>", Accept::TEXT).default("1".to_string()),
             Asks::Rows(..) => Prompt::new("How many rows, with this one <1>", Accept::TEXT).default("1".to_string()),
             Asks::Across(..) => Prompt::new("Column spacing in mm, from one to the next (minus goes left)", Accept::TEXT),

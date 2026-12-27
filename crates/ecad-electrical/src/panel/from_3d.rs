@@ -277,7 +277,7 @@ fn ecad_run(it: &PanelItem) -> Option<EcadRun<'_>> {
             length: *length,
             part_no: part.manufacturer_part_no.as_ref(),
         }),
-        PanelItemKind::CutOut { .. } | PanelItemKind::Dimension { .. } | PanelItemKind::Busbar { .. } => None,
+        PanelItemKind::CutOut { .. } | PanelItemKind::FittedPlate { .. } | PanelItemKind::Dimension { .. } | PanelItemKind::Busbar { .. } => None,
     }
 }
 

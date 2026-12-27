@@ -352,7 +352,7 @@ fn with_what_refers_to_the_rail() -> (Document, [PanelItemId; 2], ecad_model::Pa
     let to = footprint_of(&doc, K03).unwrap().rep;
     let page = ecad_electrical::panel::page_of(&doc, ENC).unwrap();
     doc.edit_parts(|p| {
-        let item = |kind| PanelItem { enclosure: ENC, face: Face::Plate, kind, note: None, in_3d: None };
+        let item = |kind| PanelItem { enclosure: ENC, face: Face::Plate, kind, note: None, plate: None, in_3d: None };
         let (a, b) = (Anchor::Item { item: RAIL, point: ItemPoint::Start }, Anchor::Footprint { rep: to, point: ItemPoint::Centre });
         p.panel_items
             .insert(dimension, item(PanelItemKind::Dimension { a, b, axis: Axis::Horizontal, offset: ecad_model::geometry::units::Mm(30.0) }));
