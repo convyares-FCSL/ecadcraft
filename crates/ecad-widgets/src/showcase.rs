@@ -766,10 +766,10 @@ fn round_two(ui: &mut Ui, state: &mut Showcase) {
         .show(ui, rect);
     });
     line(ui, crate::i18n::t(ui.ctx(), "Tree pick"), &mut |ui| {
-        let item = |depth: u16, above: &str, code: &str, note: &str| crate::control::TreeItem {
+        let item = |depth: u16, above: &str, tag: &str, note: &str| crate::control::TreeItem {
             depth,
             above: above.into(),
-            code: code.into(),
+            tag: tag.into(),
             note: note.into(),
         };
         let items = [

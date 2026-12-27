@@ -94,9 +94,9 @@ pub enum FactorSource {
     Project,
     /// The project default, whichever level gave it.
     ProjectDefault,
-    /// A location box (its code).
+    /// A location box (its tag).
     Location(String),
-    /// The temperature Heat gives the enclosure of a location (its code).
+    /// The temperature Heat gives the enclosure of a location (its tag).
     Heat(String),
     /// A rating table.
     Table,
@@ -383,7 +383,7 @@ impl Rating {
 pub struct Context {
     pub draws: wire::WireDraws,
     /// Location entry key → its panel temperature (location boxes with a panel temperature;
-    /// A stored location is an entry key, shown as its code).
+    /// A stored location is an entry key, shown as its tag).
     temps: BTreeMap<String, f64>,
     boxes: crate::locations::BoxCache,
     /// The chosen rating table, parsed once and shared (the rows are user data
@@ -495,9 +495,9 @@ pub fn box_temp(doc: &Document, a: ecad_model::AidId) -> Option<BoxTemp> {
     Some(BoxTemp { location, temp })
 }
 
-/// The code of location entry `key`, or the key itself when the list has no entry.
-pub fn location_code(doc: &Document, key: &str) -> String {
-    crate::locations::designations::code_of(doc, crate::locations::designations::Aspect::Location, key).unwrap_or_else(|| key.to_string())
+/// The tag of location entry `key`, or the key itself when the list has no entry.
+pub fn location_tag(doc: &Document, key: &str) -> String {
+    crate::locations::designations::designation_of(doc, crate::locations::designations::Aspect::Location, key).unwrap_or_else(|| key.to_string())
 }
 
 /// Every location box that sets a temperature (open, reload, first show).
@@ -619,7 +619,7 @@ pub(super) fn panel_temperature_at(doc: &Document, ctx: &mut Context, c: WireId)
         for t in &x.ends {
             let Some(comp) = doc.connection_points().get(t).and_then(|t| t.device()) else { continue };
             // The device's stored location is an entry key; boxes match by key, and the
-            // row shows the entry's code.
+            // row shows the entry's tag.
             let Some(loc) = crate::locations::resolve_with(doc, comp, &mut ctx.boxes).key.map(|l| l.trim().to_string()) else { continue };
             if let Some(t) = crate::panel::inside_at(doc, power.inside(), comp)
                 && heat.as_ref().is_none_or(|(h, _)| t > *h)
@@ -629,7 +629,7 @@ pub(super) fn panel_temperature_at(doc: &Document, ctx: &mut Context, c: WireId)
             if let Some(temp) = ctx.temps.get(&loc).copied()
                 && best.as_ref().is_none_or(|(b, _)| temp > *b)
             {
-                best = Some((temp, FactorSource::Location(location_code(doc, &loc))));
+                best = Some((temp, FactorSource::Location(location_tag(doc, &loc))));
                 locations.retain(|l| *l != loc);
                 locations.insert(0, loc.clone());
             }
@@ -644,7 +644,7 @@ pub(super) fn panel_temperature_at(doc: &Document, ctx: &mut Context, c: WireId)
         Some((t, loc)) => {
             locations.retain(|l| *l != loc);
             locations.insert(0, loc.clone());
-            (t, FactorSource::Heat(location_code(doc, &loc)), locations)
+            (t, FactorSource::Heat(location_tag(doc, &loc)), locations)
         }
         None => (typed, from, locations),
     }

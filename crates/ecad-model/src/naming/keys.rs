@@ -74,7 +74,7 @@ crate::word_enum! {
         Identity,
         /// Tag numbering's project state: provisional tags, high-water resets.
         Numbering,
-        /// The `=` function and `+` location codes stored on a page or the project.
+        /// The `=` function and `+` location tags stored on a page or the project.
         Designation,
         /// Anything else: a person's own property.
         Free,
@@ -227,9 +227,9 @@ pub(crate) const NUMBERING_PROVISIONAL: PropKey = PropKey(crate::naming::tag::PR
 pub const WIRE_NUMBER: PropKey = PropKey(crate::connectivity::WIRE_NUMBER);
 /// Whether a wire's number is fixed (yes/no).
 pub const WIRE_NUMBER_FIXED: PropKey = PropKey(crate::connectivity::WIRE_NUMBER_FIXED);
-/// The `=` function code of a page or the project.
+/// The `=` function tag of a page or the project.
 pub const FUNCTION: PropKey = PropKey(crate::document::book::FUNCTION_KEY);
-/// The `+` location code of a page or the project.
+/// The `+` location tag of a page or the project.
 pub const LOCATION: PropKey = PropKey(crate::document::book::LOCATION_KEY);
 
 /// The fixed keys the program stores outside the defaults registry. One key per line, so a change adds or
@@ -332,7 +332,7 @@ pub const RESERVED_ON: &[(Holder, PropKey)] = &[
 ];
 
 /// Key prefixes that became struct fields on one holder: the project's location and function
-/// lists (`designation.l.<id>.code`), revision rows (`rev.<n>.<field>`) and folders
+/// lists (`designation.l.<id>.tag`), revision rows (`rev.<n>.<field>`) and folders
 pub const RESERVED_PREFIXES: &[(Holder, &str)] = &[
     (Holder::Project, "designation."),
     (Holder::Project, crate::document::project::REVISIONS_KEY),

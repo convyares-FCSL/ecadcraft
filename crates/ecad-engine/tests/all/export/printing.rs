@@ -124,7 +124,7 @@ fn pdf_of(d: &Drawing, sheets: &[Sheet], look: pdf::Look) -> Vec<u8> {
 /// The PDF of `sheets` of `d`, content streams uncompressed.
 fn pdf_plain(d: &Drawing, sheets: &[&Sheet]) -> Vec<u8> {
     let sheets: Vec<Sheet> = sheets.iter().map(|s| (*s).clone()).collect();
-    pdf_of(d, &sheets, pdf::Look { mono: false, lineweights: true, compress: false })
+    pdf_of(d, &sheets, pdf::Look { mono: false, lineweights: true, grey_pictures: false, compress: false })
 }
 
 /// The colours a PDF with plain content streams fills shapes with, each as red, green and blue from 0 to 255.
@@ -162,7 +162,7 @@ fn the_covers_wire_colours_print_in_colour_and_as_greys_in_black_and_white() {
     let reports = ReportModels::build_with(&doc, &ecad_engine::styles::draw::LOOK);
     let print = |colour: bool| {
         let (d, sheets) = printbook::build_in(&doc, &[cover], &BTreeSet::new(), tol, Some(&reports), false, colour).unwrap();
-        fill_colours(&pdf_of(&d, &sheets, pdf::Look { mono: !colour, lineweights: true, compress: false }))
+        fill_colours(&pdf_of(&d, &sheets, pdf::Look { mono: !colour, lineweights: true, grey_pictures: false, compress: false }))
     };
     let in_colour = print(true);
     assert!(wires.is_subset(&in_colour), "wires {wires:?}, printed {in_colour:?}");
@@ -252,7 +252,7 @@ fn pdf_bytes_grow_linearly_with_sheets() {
     };
     let (d10, s10) = book(10);
     let (d20, s20) = book(20);
-    let look = pdf::Look { mono: true, lineweights: true, compress: true };
+    let look = pdf::Look { mono: true, lineweights: true, grey_pictures: false, compress: true };
     let b10 = pdf_of(&d10, &s10, look).len();
     let b20 = pdf_of(&d20, &s20, look).len();
     assert!(b20 as f64 <= 2.2 * b10 as f64, "20 sheets {b20} bytes vs 10 sheets {b10}: not linear");
@@ -605,7 +605,7 @@ fn a_page_not_released_carries_the_watermark_under_the_drawing() {
     let mut alone = d.clone();
     alone.model = EntityStore::new();
     alone.model.push((**d.model.iter().next().unwrap()).clone());
-    let pdf = pdf_of(&alone, &sheets, pdf::Look { mono: true, lineweights: true, compress: false });
+    let pdf = pdf_of(&alone, &sheets, pdf::Look { mono: true, lineweights: true, grey_pictures: false, compress: false });
     let has = |what: &[u8]| pdf.windows(what.len()).any(|w| w == what);
     assert!(has(b" Tf") && !has(b"\n0 0 0 rg") && !has(b"\n0 g"), "{}", String::from_utf8_lossy(&pdf));
 

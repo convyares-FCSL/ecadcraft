@@ -2,3 +2,4 @@
 
 pub mod designations;
 pub mod locations;
+pub mod outlines;

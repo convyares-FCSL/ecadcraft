@@ -483,12 +483,12 @@ impl App {
             A::Renumber => self.open_renumber(false, false, None),
             A::RenumberFolder(f) => self.open_renumber(false, false, Some(f)),
             A::UseContext(c, a) => {
-                let code = self.project.clone().and_then(|p| {
+                let tag = self.project.clone().and_then(|p| {
                     p.read(&mut self.cad.session, |p, _| ecad_electrical::locations::shared_context(p.ledger.document(), c, a)).ok().flatten()
                 });
-                if let Some(code) = code {
+                if let Some(tag) = tag {
                     use ecad_electrical::locations::commands::locations::{Setlocation, SetlocationParams};
-                    let p = SetlocationParams { device: Some(c.into()), devices: None, value: Some(Some(code)), aspect: Some(a), r#type: None };
+                    let p = SetlocationParams { device: Some(c.into()), devices: None, value: Some(Some(tag)), aspect: Some(a), r#type: None };
                     let _ = self.run_typed::<Setlocation>(&p);
                 }
             }
@@ -613,12 +613,12 @@ impl App {
             A::ShowPower(c) => self.show_power(Some(c), None),
             A::ShowHeat(e) => self.show_power(None, Some(e)),
             A::UpdateFrom3d(e) => {
-                let code = self.enclosure_code(e);
-                self.update_from_3d(e, &code);
+                let tag = self.enclosure_code(e);
+                self.update_from_3d(e, &tag);
             }
             A::LinkTo3d(e, link) => {
-                let code = self.enclosure_code(e);
-                self.link_to_3d(e, &code, link);
+                let tag = self.enclosure_code(e);
+                self.link_to_3d(e, &tag, link);
             }
             A::OpenPotentials => self.open_potentials(),
             A::HelpOn(kind) => self.open_help_on(kind),

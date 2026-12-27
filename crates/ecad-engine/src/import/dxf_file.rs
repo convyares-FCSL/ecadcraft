@@ -502,6 +502,7 @@ fn tables(d: &mut Drawing, doc: &DxfDocument<'_>) {
             plot: l.plot,
             transparency: if let m::Transparency::Alpha(a) = l.transparency { percent(a) } else { 0 },
             description: l.description.unwrap_or_default(),
+            keeps_rectangles: false,
         })
         .collect();
     if !layers.is_empty() {

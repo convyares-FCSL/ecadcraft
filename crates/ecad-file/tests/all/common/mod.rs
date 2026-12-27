@@ -391,8 +391,13 @@ pub(crate) fn fixture() -> Fixture {
     // A location box whose label runs up its right edge.
     let boxed: ecad_model::AidId = f.ids.fresh();
     let label = ecad_model::BoxLabel { anchor: Compass8::E, rotation: ecad_model::TextTurn::Quarter };
-    let values = ecad_model::LocationBox { label: Some(label), ..ecad_model::LocationBox::default() };
+    let values =
+        ecad_model::LocationBox { label: Some(label), shows: Some(ecad_model::objects::aid::BoxShows::Tag), ..ecad_model::LocationBox::default() };
     f.commit("Location box label", vec![Op::CreateAid { id: boxed, aid: ecad_model::Aid::Box(values) }]);
+    // The outline of a device.
+    let outline = ecad_model::objects::aid::DeviceOutline { device: c1, label: Some(label) };
+    let outlined: ecad_model::AidId = f.ids.fresh();
+    f.commit("Device outline", vec![Op::CreateAid { id: outlined, aid: ecad_model::Aid::Outline(outline) }]);
     // A sub-part: a device named by its parent, with no tag of its own.
     let sub: DeviceId = f.ids.fresh();
     let part_of = ecad_model::objects::sub_part::PartOf { device: c1, name: ecad_model::objects::sub_part::sub_name("X01").unwrap() };
@@ -929,6 +934,7 @@ pub(crate) fn fixture() -> Fixture {
             face: ecad_model::objects::panel::Face::Plate,
             kind: ecad_model::objects::panel::PanelItemKind::Busbar { rail, from: device, to: device, part },
             note: Some("Busbar".parse().unwrap()),
+            plate: None,
             in_3d: None,
         };
         let id = f.ids.fresh();
@@ -953,6 +959,7 @@ pub(crate) fn fixture() -> Fixture {
                 part: Default::default(),
             },
             note: None,
+            plate: None,
             in_3d: None,
         };
         let view = PanelView {
@@ -972,8 +979,27 @@ pub(crate) fn fixture() -> Fixture {
             at: FacePt::new(80.0, 300.0),
             shape: ecad_model::objects::panel::CutOutShape::Round { diameter: Mm(22.5) },
         };
-        let item = PanelItem { enclosure, face: Face::RightOutside, kind, note: None, in_3d: None };
+        let item = PanelItem { enclosure, face: Face::RightOutside, kind, note: None, plate: None, in_3d: None };
         f.commit("Side walls page", vec![Op::CreatePanelItem { id: hole, item }, Op::AddPage { id: walls, page, index: index + 1 }]);
+        // A gland plate in the bottom with a hole in it, and the drilling page of that side.
+        use ecad_model::objects::panel::{CutOutShape, FaceCorner, PanelItemKind, PlateUse, Size2};
+        let (plate, gland, drilling): (PanelItemId, PanelItemId, PageId) = (f.ids.fresh(), f.ids.fresh(), f.ids.fresh());
+        let on_bottom = |on, kind| PanelItem { enclosure, face: Face::BottomOutside, kind, note: None, plate: on, in_3d: None };
+        let at = FacePt::new(150.0, 100.0);
+        let part = ecad_model::objects::parts::PartLine { manufacturer_part_no: Some("GP-1".parse().unwrap()), ..Default::default() };
+        let fitted = PanelItemKind::FittedPlate { usage: PlateUse::Gland, at, size: Size2::new(200.0, 100.0), part };
+        let entry = PanelItemKind::CutOut { at, shape: CutOutShape::Round { diameter: Mm(20.5) } };
+        let shows = Shows::Whole { views: [View::Face(Face::BottomOutside)].into_iter().collect(), overview: false };
+        let view = PanelView { shows, holes_from: Some(FaceCorner::BottomLeft), ..Default::default() };
+        let page = Page { kind: PageKind::PanelLayout { enclosure, scale: Scale::S5, view }, ..Page::titled("Panel +CP1 drilling").unwrap() };
+        f.commit(
+            "Gland plate and its drilling page",
+            vec![
+                Op::CreatePanelItem { id: plate, item: on_bottom(None, fitted) },
+                Op::CreatePanelItem { id: gland, item: on_bottom(Some(plate), entry) },
+                Op::AddPage { id: drilling, page, index: index + 2 },
+            ],
+        );
     }
     // Keys whose UTF-8 and UTF-16 orders differ (U+FF5E sorts before U+1F600 in UTF-8 only).
     for (key, value) in [("note", "-K1"), ("\u{FF5E}wave", "w"), ("\u{1F600}smile", "s"), ("Bezeichnung-ä", "ä")] {
@@ -1470,11 +1496,11 @@ fn panel(f: &mut Fixture) -> Vec<Op> {
     let mut after = before.clone();
     // The panel is in a room: two levels.
     let room: LocationId = f.ids.fresh();
-    after.locations.push(Location::new(room, ListCode::new("+ROOM").unwrap()));
+    after.locations.push(Location::new(room, ListTag::new("+ROOM").unwrap()));
     // Described in two languages.
     let described = [(ecad_model::Language::English, "Pump frame"), (ecad_model::Language::German, "Pumpenrahmen")];
     let descriptions = described.into_iter().map(|(l, d)| (l, d.parse().unwrap())).collect();
-    after.locations.push(Location { parent: Some(room), descriptions, ..Location::new(loc, ListCode::new("+CP1").unwrap()) });
+    after.locations.push(Location { parent: Some(room), descriptions, ..Location::new(loc, ListTag::new("+CP1").unwrap()) });
     // A tag high-water mark, as a renumber writes it.
     after.numbering_high.insert("K".parse().unwrap(), ecad_model::HighMark { mark: 5, was: 3, generation: 1 });
     // A scheme of two stages, with an issued revision in the second: P01 …, then letters with a dash first and
@@ -1601,7 +1627,7 @@ fn panel(f: &mut Fixture) -> Vec<Op> {
             right: ecad_model::objects::power::SideFit::Free,
         };
     }
-    let at = |kind| PanelItem { enclosure: e, face: Face::Plate, kind, note: None, in_3d: None };
+    let at = |kind| PanelItem { enclosure: e, face: Face::Plate, kind, note: None, plate: None, in_3d: None };
     let index = doc.page_order().len();
     let (cable_types, fuses): (PageId, PageId) = (f.ids.fresh(), f.ids.fresh());
     let mut ops = Op::of_project(&before, &after);
@@ -1707,6 +1733,7 @@ fn panel(f: &mut Fixture) -> Vec<Op> {
                 face: Face::DoorOutside,
                 note: Some(ItemNote::new("Fan").unwrap()),
                 kind: PanelItemKind::CutOut { at: FacePt::new(300.0, 400.0), shape: CutOutShape::Round { diameter: Mm(22.5) } },
+                plate: None,
                 in_3d: Some(ItemIn3d::CutOut {
                     face: Face::DoorOutside,
                     at: FacePt::new(301.0, 400.0),
@@ -1736,6 +1763,7 @@ fn panel(f: &mut Fixture) -> Vec<Op> {
                     at: FacePt::new(100.0, 600.0),
                     turn: QuarterTurn::R90,
                     rail: Some(rail),
+                    plate: None,
                     in_3d: Some(Box::new(DeviceIn3d {
                         face: Face::Plate,
                         at: FacePt::new(110.0, 596.5),

@@ -84,7 +84,7 @@ page's value, else the project's.
   per aspect.
 - JSON calls never prompt: their `location` and `function` parameters decide (`propose`, the default,
   sets unset devices and leaves conflicts; `move` also moves conflicting devices; `keep` proposes
-  nothing; a code sets that value).
+  nothing; a tag sets that value).
 - Erasing a box changes nothing: no box does not mean "no location".
 
 The follow-up after a move is a separate transaction so the movement code stays free of location
@@ -122,8 +122,8 @@ needs no catalogue to read it.
 ## The project's functions and locations are trees
 
 The project keeps one tree per aspect. Each **entry** has a stable key, a parent in its tree or none, the
-code of its own **level** (`+CP1`) and an optional description. Its **full designation** (`+SITE+ROOM+CP1`)
-is the codes from the top down: derived, never stored. Devices, boxes, pages, enclosures, planned cable ends
+tag of its own **level** (`+CP1`) and an optional description. Its **full designation** (`+SITE+ROOM+CP1`)
+is the tags from the top down: derived, never stored. Devices, boxes, pages, enclosures, planned cable ends
 and the project store **the key**; everything a person sees shows the full designation. So renaming or
 moving an entry is one change, and every tag, box label, title block field, BOM row and report at it or
 under it follows: references use IDs, never names.
@@ -132,7 +132,7 @@ Codes are unique among the entries under one parent, which makes full designatio
 kind (site, room, cabinet): what it is used for is said by what points at it, as an enclosure does.
 
 Typing a designation anywhere adds the levels that are not there, in the same transaction, and says so. One
-level typed alone finds an entry further down while it is the only one with that code; with several, the
+level typed alone finds an entry further down while it is the only one with that tag; with several, the
 command is refused and names them. Entries are managed with `designations`, `designationadd`,
 `designationedit` (rename), `designationmove`, `designationmerge` (what is under both entries is merged
 too, and an enclosure moves along) and `designationremove` (refused while anything uses the entry or one
@@ -144,6 +144,12 @@ different fields of one, merge without a question.
 ## Location boxes
 
 A location box is a drawing aid carrying a location, a function or both, drawn as one closed outline
-on a page (`locationbox`, `functionbox`). Its label is derived from its entries. Containment is point
+on a page (`locationbox`). One drawn with neither yet is labelled `?` and proposes
+nothing. Its label is derived from its entries. Containment is point
 in polygon, with a small tolerance on the edge; the innermost box is the smallest by area. Boxes only
 propose; they never own a device.
+
+A device's outline (`deviceoutline`) is an aid of its own kind, drawn as a box is. It names the device a person chose.
+Its subject is the aid and not the device, so nothing that reads a device's symbols (numbering, the head, contact tables,
+reports) meets it. Its label is derived from the device's tag. A merge gives it to the device that stays; a deleted
+device leaves it with a row in Checks.

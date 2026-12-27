@@ -200,7 +200,7 @@ fn the_cover_and_its_page_tab_with_screenshots() {
     assert_eq!(head(&mut h), before + 2);
     assert!(!doc(&mut h).pages().values().any(|p| p.kind.generated_kind() == Some(ecad_model::GenKind::Contents)));
     // A block toggle: one setdefault.
-    click(&mut h, "ecad.page.block.structure_codes");
+    click(&mut h, "ecad.page.block.structure_tags");
     assert_eq!(head(&mut h), before + 3);
     ok(&mut h, "u");
     // Settings ▸ Pages and sheets with Panel layout selected.

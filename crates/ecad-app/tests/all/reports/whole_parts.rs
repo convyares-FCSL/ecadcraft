@@ -149,7 +149,7 @@ fn an_items_tag_location_and_function_are_set_in_the_panel() {
     type_into(&mut h, &field("description"), "Cable tray 200");
     let d = doc(&mut h);
     let item = &d.loose_parts()[&id];
-    let code = |a, k: String| ecad_electrical::locations::designations::code_of(&d, a, &k);
+    let code = |a, k: String| ecad_electrical::locations::designations::designation_of(&d, a, &k);
     use ecad_electrical::locations::designations::Aspect;
     assert_eq!(code(Aspect::Function, item.function.unwrap().hex()).as_deref(), Some("=TRAY"));
     assert_eq!(code(Aspect::Location, item.location.unwrap().hex()).as_deref(), Some("+YARD"));

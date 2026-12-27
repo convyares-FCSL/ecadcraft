@@ -1,4 +1,4 @@
-//! Locations and functions two branches gave one code: a merge makes them one entry, or asks whose code stays.
+//! Locations and functions two branches gave one tag: a merge makes them one entry, or asks whose tag stays.
 
 use ecad_electrical::locations::designations::{self, Aspect};
 use ecad_model::DeviceId;
@@ -7,12 +7,12 @@ use serde_json::{Value, json};
 use super::branches_and_versions::{TempDir, raw, saved, verify};
 use crate::common::{H, close_all, id};
 
-fn add(h: &mut H, code: &str) {
-    raw(h, "designationadd", json!({"aspect": "location", "code": code})).unwrap();
+fn add(h: &mut H, tag: &str) {
+    raw(h, "designationadd", json!({"aspect": "location", "tag": tag})).unwrap();
 }
 
 fn rename(h: &mut H, from: &str, to: &str) {
-    raw(h, "designationedit", json!({"aspect": "location", "code": from, "to": to})).unwrap();
+    raw(h, "designationedit", json!({"aspect": "location", "tag": from, "to": to})).unwrap();
 }
 
 /// A coil at `x`, in location or function `at`.
@@ -62,29 +62,29 @@ fn done(mut h: H, path: &str) {
 #[test]
 fn a_code_both_branches_added_is_one_entry_after_the_merge() {
     let d = TempDir::new("one-place");
-    for (n, (aspect, code, under)) in [(Aspect::Location, "+CP1", "+CP1+DOOR"), (Aspect::Function, "=F1", "=F1=A")].into_iter().enumerate() {
+    for (n, (aspect, tag, under)) in [(Aspect::Location, "+CP1", "+CP1+DOOR"), (Aspect::Function, "=F1", "=F1=A")].into_iter().enumerate() {
         let (mut h, path) = saved(&d, 60 + n as u64);
         let before = tree(&mut h, aspect).len();
         let (mut ours, mut theirs) = (Vec::new(), Vec::new());
-        forked(&mut h, &mut |h| theirs.extend([coil(h, 700, aspect, &code.to_lowercase()), coil(h, 800, aspect, under)]), &mut |h| {
-            ours.extend([coil(h, 900, aspect, code), coil(h, 1000, aspect, under)])
+        forked(&mut h, &mut |h| theirs.extend([coil(h, 700, aspect, &tag.to_lowercase()), coil(h, 800, aspect, under)]), &mut |h| {
+            ours.extend([coil(h, 900, aspect, tag), coil(h, 1000, aspect, under)])
         });
         let pv = preview(&mut h);
         assert_eq!(pv["problem"], json!(null), "{pv}");
-        assert!(pv["after"].as_str().unwrap().contains(&format!("{} is on both branches", code.to_lowercase())), "it says so: {pv}");
+        assert!(pv["after"].as_str().unwrap().contains(&format!("{} is on both branches", tag.to_lowercase())), "it says so: {pv}");
         merged(&mut h, json!({}));
         assert_eq!(tree(&mut h, aspect).len(), before + 2, "{:?}", tree(&mut h, aspect));
-        for (x, place) in ours.into_iter().chain(theirs).zip([code, under, code, under]) {
+        for (x, place) in ours.into_iter().chain(theirs).zip([tag, under, tag, under]) {
             assert_eq!(at(&mut h, x, aspect).as_deref(), Some(place));
         }
         done(h, &path);
     }
 }
 
-/// Two entries that were there before the fork and got one code are two places: the merge asks whose code stays.
+/// Two entries that were there before the fork and got one tag are two places: the merge asks whose tag stays.
 #[test]
 fn two_entries_renamed_to_one_code_ask_whose_stays() {
-    let d = TempDir::new("one-code");
+    let d = TempDir::new("one-tag");
     for (n, (choice, left)) in [("main", "+B"), ("branch", "+A")].into_iter().enumerate() {
         let (mut h, path) = saved(&d, 70 + n as u64);
         add(&mut h, "+A");
@@ -96,9 +96,9 @@ fn two_entries_renamed_to_one_code_ask_whose_stays() {
         assert!(asked[0]["main"].as_str().unwrap().contains("+A") && asked[0]["branch"].as_str().unwrap().contains("+B"), "{pv}");
         let cid = asked[0]["id"].as_str().unwrap().to_string();
         merged(&mut h, json!({cid: choice}));
-        let codes = tree(&mut h, Aspect::Location);
-        let there = |c: &str| codes.iter().any(|x| x == c);
-        assert!(there(left) && there("+CP1") && !(there("+A") && there("+B")), "{codes:?}");
+        let tags = tree(&mut h, Aspect::Location);
+        let there = |c: &str| tags.iter().any(|x| x == c);
+        assert!(there(left) && there("+CP1") && !(there("+A") && there("+B")), "{tags:?}");
         done(h, &path);
     }
 }
@@ -133,10 +133,10 @@ fn an_entry_made_one_keeps_the_descriptions_of_both() {
     let d = TempDir::new("one-both-described");
     let (mut h, path) = saved(&d, 97);
     let new = |h: &mut H, language: &str, text: &str| {
-        raw(h, "designationadd", json!({"aspect": "location", "code": "+Z9", "language": language, "description": text})).unwrap();
+        raw(h, "designationadd", json!({"aspect": "location", "tag": "+Z9", "language": language, "description": text})).unwrap();
     };
     let also = |h: &mut H, text: &str| {
-        raw(h, "designationedit", json!({"aspect": "location", "code": "+Z9", "language": "french", "description": text})).unwrap();
+        raw(h, "designationedit", json!({"aspect": "location", "tag": "+Z9", "language": "french", "description": text})).unwrap();
     };
     forked(
         &mut h,
@@ -165,7 +165,7 @@ fn each_language_of_a_description_merges_on_its_own() {
     let d = TempDir::new("one-described");
     let (mut h, path) = saved(&d, 95);
     let describe = |h: &mut H, language: &str, text: &str| {
-        raw(h, "designationedit", json!({"aspect": "location", "code": "+Z9", "language": language, "description": text})).unwrap();
+        raw(h, "designationedit", json!({"aspect": "location", "tag": "+Z9", "language": language, "description": text})).unwrap();
     };
     add(&mut h, "+Z9");
     forked(

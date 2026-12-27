@@ -126,13 +126,13 @@ pub(crate) fn cable_value(doc: &Document, o: ObjectRef, key: &str, value: Option
         };
         return Ok(Op::modify_cable(k, cab, after));
     }
-    // A planned end's location or function is an entry of the project's list, set by its code with `cableedit`.
+    // A planned end's location or function is an entry of the project's list, set by its tag with `cableedit`.
     if [crate::cables::Side::From, crate::cables::Side::To]
         .into_iter()
         .any(|s| key == crate::cables::CableField::EndLocation(s).key() || key == crate::cables::CableField::EndFunction(s).key())
     {
         return Err(CmdError::refused(
-            "A cable end's location and function are set by their code with cableedit {\"from\": {\"location\": \"+CAB1\"}}.",
+            "A cable end's location and function are set by their tag with cableedit {\"from\": {\"location\": \"+CAB1\"}}.",
         ));
     }
     if key == crate::cables::cores::CORES_KEY {

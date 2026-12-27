@@ -48,7 +48,7 @@ pub enum DetailOf {
     Views(ViewSet),
 }
 
-/// The panel layout page of the location with code `location`, of page type `ty` (`panel` unless given): its
+/// The panel layout page of the location with tag `location`, of page type `ty` (`panel` unless given): its
 /// overview, or with `detail` a detail page of part of a face (at [`DETAIL_SCALE`]).
 ///
 /// # Errors
@@ -234,7 +234,7 @@ pub fn stamp_panel_page(ops: &mut [Op], kind: PageKind, page_type: &StyleRef) {
 /// What deleting an enclosure does: its ops, the page to show when its page is the one shown, and the echo.
 #[derive(Debug, Clone, PartialEq)]
 pub struct EnclosureDeleted {
-    /// The enclosure's location code (`+CP1`).
+    /// The enclosure's location tag (`+CP1`).
     pub code: String,
     pub ops: Vec<Op>,
     pub show: Option<PageId>,
@@ -251,6 +251,7 @@ pub struct GoesWithEnclosure {
     pub cut_outs: usize,
     pub dimensions: usize,
     pub busbars: usize,
+    pub fitted_plates: usize,
     pub backgrounds: usize,
     pub images: usize,
     /// It has a link to 3D, with the pictures that came from there.
@@ -271,6 +272,7 @@ impl EnclosureDeleted {
                     PanelItemKind::CutOut { .. } => g.cut_outs += 1,
                     PanelItemKind::Dimension { .. } => g.dimensions += 1,
                     PanelItemKind::Busbar { .. } => g.busbars += 1,
+                    PanelItemKind::FittedPlate { .. } => g.fitted_plates += 1,
                 },
                 Op::DeleteUnderlay { .. } => g.backgrounds += 1,
                 Op::DeletePlacedImage { .. } => g.images += 1,
@@ -282,7 +284,7 @@ impl EnclosureDeleted {
     }
 }
 
-/// Deleting the enclosure of the location with code `location`, with `active` the page shown.
+/// Deleting the enclosure of the location with tag `location`, with `active` the page shown.
 ///
 /// # Errors
 /// A location not in the list or with no enclosure; a panel layout page with drawing on it besides the footprints;

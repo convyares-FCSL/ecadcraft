@@ -10,16 +10,20 @@
 //!   on one face from its bottom-left corner as one sees it (an outside from outside, an inside from within), never page coordinates, so changing the page's [`Scale`]
 //!   moves nothing stored.
 //! - A [`PanelItem`] is something drawn on a face that is not a device: a rail, a trunking run, a cut-out,
-//!   a dimension or a busbar. Panel items are kept in `Document.panel_items` by [`PanelItemId`], made, changed and
+//!   a dimension, a busbar or a fitted plate. Panel items are kept in `Document.panel_items` by [`PanelItemId`], made, changed and
 //!   removed by `CreatePanelItem`, `ModifyPanelItem` and `DeletePanelItem`. Rails and trunking are straight
 //!   runs along an [`Axis`]; `from` is the run's left or bottom end, on its centre line.
 //! - A cut-out in the door or a wall goes through it: it is stored once, on the face it was drawn from, and is at
 //!   [`Face::mirrored`] on the other.
+//! - A fitted plate ([`PanelItemKind::FittedPlate`]: a gland plate, a connector plate, a side mounting plate) is a loose
+//!   part screwed to a face. What stands on it (a rail, a trunking run, a cut-out, a device) names it in its `plate`, set
+//!   by the person and never worked out from a position; a device on a rail names the rail alone. The opening in the wall
+//!   behind it is a cut-out that names no plate.
 //! - A page shows whole faces ([`Shows::Whole`]) or a part of one ([`Shows::Part`]). One page of whole faces for each enclosure is
 //!   its overview, which holds the footprints of every face, also of those it does not show.
 //! - A footprint is a device's representation on its enclosure's panel layout page
 //!   ([`crate::Role::Footprint`], [`crate::Form::Footprint`]): its [`PanelPlacement`] says the face, the
-//!   centre, the quarter turn and the rail it sits on. Its outline comes from the device's [`Datasheet`].
+//!   centre, the quarter turn and the rail or the fitted plate it sits on. Its outline comes from the device's [`Datasheet`].
 //! - A dimension measures between two [`Anchor`]s and follows them; an anchor whose object is gone leaves
 //!   the dimension in place (an orphan, which Checks lists).
 //! - A busbar is a bar laid across devices side by side on one rail (a comb busbar cut to length): it names its
@@ -262,6 +266,31 @@ impl RailProfile {
         match self {
             RailProfile::Ts35x7_5 | RailProfile::Ts35x15 => Mm(35.0),
             RailProfile::Ts15 => Mm(15.0),
+        }
+    }
+}
+
+crate::word_enum! {
+    /// What a fitted plate is for.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
+    pub enum PlateUse {
+        /// Cable glands go through it.
+        #[default]
+        Gland,
+        /// Connectors are mounted in it.
+        Connector,
+        /// Devices, rails and trunking are mounted on it.
+        Mounting,
+    }
+}
+
+impl PlateUse {
+    /// Its name inside a sentence: `gland plate`, `connector plate`, `side mounting plate`.
+    pub fn name(self) -> &'static str {
+        match self {
+            PlateUse::Gland => "gland plate",
+            PlateUse::Connector => "connector plate",
+            PlateUse::Mounting => "side mounting plate",
         }
     }
 }
@@ -945,6 +974,15 @@ pub enum PanelItemKind {
         #[serde(default, skip_serializing_if = "PartLine::is_blank")]
         part: PartLine,
     },
+    /// A loose plate fitted to the face, by its centre, its size as seen on the face.
+    FittedPlate {
+        #[serde(rename = "use")]
+        usage: PlateUse,
+        at: FacePt,
+        size: Size2,
+        #[serde(default, skip_serializing_if = "PartLine::is_blank")]
+        part: PartLine,
+    },
 }
 
 /// Something drawn on a face that is not a device (stored intent).
@@ -957,6 +995,7 @@ pub enum PanelItemKind {
 ///     enclosure: ecad_model::EnclosureId(1),
 ///     face: Face::Plate,
 ///     note: None,
+///     plate: None,
 ///     in_3d: None,
 ///     kind: PanelItemKind::Rail { from: FacePt::new(20.0, 600.0), length: Mm(500.0), axis: Axis::Horizontal, profile: RailProfile::Ts35x7_5, part: Default::default() },
 /// };
@@ -976,6 +1015,10 @@ pub struct PanelItem {
     /// place of the length it measures.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub note: Option<ItemNote>,
+    /// The fitted plate it stands on: one on the same face of the same enclosure. Only a rail, a trunking run and a cut-out
+    /// stand on one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub plate: Option<PanelItemId>,
     /// What 3D last said of it; left out for one 3D never held.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub in_3d: Option<in_3d::ItemIn3d>,
@@ -985,6 +1028,16 @@ impl PanelItem {
     /// Whether it is a rail.
     pub fn is_rail(&self) -> bool {
         matches!(self.kind, PanelItemKind::Rail { .. })
+    }
+
+    /// Whether it is a fitted plate.
+    pub fn is_fitted_plate(&self) -> bool {
+        matches!(self.kind, PanelItemKind::FittedPlate { .. })
+    }
+
+    /// Whether it can stand on a fitted plate: a rail, a trunking run or a cut-out.
+    pub fn stands_on_plates(&self) -> bool {
+        matches!(self.kind, PanelItemKind::Rail { .. } | PanelItemKind::Trunking { .. } | PanelItemKind::CutOut { .. })
     }
 
     /// Whether it is a dimension.
@@ -1016,6 +1069,14 @@ impl PanelItem {
                 }
             }
             PanelItemKind::Busbar { .. } => {}
+            PanelItemKind::FittedPlate { at, size, .. } => {
+                if !at.ok() || !size_ok(size.width) || !size_ok(size.height) {
+                    return Some("a fitted plate needs a centre within 100 m and a size more than 0".into());
+                }
+            }
+        }
+        if self.plate.is_some() && !self.stands_on_plates() {
+            return Some("only a rail, a trunking run and a cut-out stand on a fitted plate".into());
         }
         self.in_3d.as_ref().and_then(|d| d.problem(&self.kind))
     }
@@ -1025,7 +1086,8 @@ impl PanelItem {
 ///
 /// # Semantics
 /// `at` is the footprint's centre on `face`; `turn` turns its outline; `rail`, when set, is a rail of the
-/// same enclosure and face that the footprint sits on.
+/// same enclosure and face that the footprint sits on; `plate`, when set, a fitted plate of the same enclosure and face it
+/// sits on. It never has both: a device on a rail is where its rail is.
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct PanelPlacement {
@@ -1035,6 +1097,8 @@ pub struct PanelPlacement {
     pub turn: QuarterTurn,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rail: Option<PanelItemId>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub plate: Option<PanelItemId>,
     /// What 3D last said of the device; left out for one 3D never held.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub in_3d: Option<Box<in_3d::DeviceIn3d>>,

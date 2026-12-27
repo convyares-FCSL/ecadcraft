@@ -34,7 +34,7 @@ pub(crate) use rows::group_labelled;
 #[derive(Debug, Clone, Default)]
 pub struct ReportModels {
     devices: BTreeMap<DeviceId, DeviceRow>,
-    /// The function code of each item that has one.
+    /// The function tag of each item that has one.
     item_functions: BTreeMap<LoosePartId, String>,
     /// The user fields of each item and enclosure that has some.
     item_user: BTreeMap<LoosePartId, ecad_model::UserValues>,
@@ -61,7 +61,7 @@ pub struct ReportModels {
     pub view: BomView,
     /// What people decided about the Order qty of the BOM's rows.
     orders: ecad_model::objects::bom::BomOrders,
-    /// The locations and functions of the project's lists by code: what a row's group is stored as.
+    /// The locations and functions of the project's lists by tag: what a row's group is stored as.
     location_ids: BTreeMap<String, ecad_model::LocationId>,
     function_ids: BTreeMap<String, ecad_model::FunctionId>,
     /// What one saw cut takes, in thousandths of a millimetre (`bom.saw_cut`).
@@ -70,7 +70,7 @@ pub struct ReportModels {
     cables: BTreeMap<CableId, CableRow>,
     /// Rows of the BOM-by-location table per location (a heading each), for its sheet count.
     loc_rows: BTreeMap<LocKey, usize>,
-    /// The styles the tables write codes and places in.
+    /// The styles the tables write tags and places in.
     style: ecad_model::ReferenceStyle,
     colour_style: ecad_model::geometry::colour::ColourWords,
     /// The fields a level renamed, by the name shown (report headings, [`Table::with_names`]); worked out again

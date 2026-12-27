@@ -78,6 +78,8 @@ pub enum Role {
     Reference,
     /// A location box (`box`).
     LocationBox,
+    /// A device's outline on a page (`outline`).
+    DeviceOutline,
     /// A revision cloud (`cloud`).
     RevisionCloud,
     /// A cable's hidden fan anchor (`fan-anchor`).
@@ -108,6 +110,7 @@ impl Role {
             | Role::Slash
             | Role::Reference
             | Role::LocationBox
+            | Role::DeviceOutline
             | Role::RevisionCloud
             | Role::FanAnchor
             | Role::TerminalBlockFuse
@@ -133,6 +136,7 @@ impl Word for Role {
         Role::Slash,
         Role::Reference,
         Role::LocationBox,
+        Role::DeviceOutline,
         Role::RevisionCloud,
         Role::FanAnchor,
         Role::TerminalBlockFuse,
@@ -154,6 +158,7 @@ impl Word for Role {
         "slash",
         "reference",
         "box",
+        "outline",
         "cloud",
         "fan-anchor",
         "terminal_block_fuse",
@@ -169,6 +174,7 @@ impl Word for Role {
             Role::Slash => "slash",
             Role::Reference => "reference",
             Role::LocationBox => "box",
+            Role::DeviceOutline => "outline",
             Role::RevisionCloud => "cloud",
             Role::FanAnchor => "fan-anchor",
             Role::TerminalBlockFuse => "terminal_block_fuse",

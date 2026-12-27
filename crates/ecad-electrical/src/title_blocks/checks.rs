@@ -179,7 +179,7 @@ fn page_input(doc: &Document, book: &Book, base: &FrameInput, page: PageId) -> F
     inp.page = book.number(doc, page);
     inp.next_page = book.next(page);
     inp.next = inp.next_page.map_or_else(|| "-".to_string(), |n| book.number(doc, n));
-    // Stored as entry keys of the project's list; shown as codes.
+    // Stored as entry keys of the project's list; shown as tags.
     // The page's own id, else the project's.
     let shown = |a: crate::locations::designations::Aspect| {
         crate::locations::designations::inherited_key(doc, page, a)

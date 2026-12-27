@@ -4,7 +4,7 @@ use ecad_electrical::panel::from_3d::Group;
 use ecad_model::naming::tag::TagState;
 use ecad_model::objects::panel::Face;
 use ecad_model::objects::panel::in_3d::{LinkTo3d, WhyLeftOut};
-use ecad_model::{ListCode, Location, LocationId, PageKind};
+use ecad_model::{ListTag, Location, LocationId, PageKind};
 
 use super::*;
 
@@ -188,7 +188,7 @@ fn a_device_retagged_in_ecad_is_matched_by_its_id_and_keeps_its_tag() {
 fn a_location_renamed_in_ecad_stays_and_is_said_once() {
     let mut doc = project();
     let design = Design::import(&doc);
-    doc.edit_parts(|p| p.project.locations[0].code = ListCode::new("+CP9").unwrap());
+    doc.edit_parts(|p| p.project.locations[0].tag = ListTag::new("+CP9").unwrap());
     let ecad = Ecad::new(doc);
     let notes: Vec<_> = ecad.plan(&design.send()).notes.iter().map(|l| l.said.english()).collect();
     assert_eq!(notes, ["Location renamed in ECAD since the export, +CP1 \u{2192} +CP9"]);
@@ -201,7 +201,7 @@ fn a_device_in_another_enclosure_now_is_not_placed_and_is_named() {
     let mut doc = ecad.doc().clone();
     let field = LocationId(0x99);
     doc.edit_parts(|p| {
-        p.project.locations.push(Location::new(field, ListCode::new("+F1").unwrap()));
+        p.project.locations.push(Location::new(field, ListTag::new("+F1").unwrap()));
         p.devices.get_mut(&K03).unwrap().location = ecad_model::document::book::Place::Manual(field);
     });
     let mut ecad = Ecad::new(doc);
@@ -352,7 +352,7 @@ fn with_what_refers_to_the_rail() -> (Document, [PanelItemId; 2], ecad_model::Pa
     let to = footprint_of(&doc, K03).unwrap().rep;
     let page = ecad_electrical::panel::page_of(&doc, ENC).unwrap();
     doc.edit_parts(|p| {
-        let item = |kind| PanelItem { enclosure: ENC, face: Face::Plate, kind, note: None, in_3d: None };
+        let item = |kind| PanelItem { enclosure: ENC, face: Face::Plate, kind, note: None, plate: None, in_3d: None };
         let (a, b) = (Anchor::Item { item: RAIL, point: ItemPoint::Start }, Anchor::Footprint { rep: to, point: ItemPoint::Centre });
         p.panel_items
             .insert(dimension, item(PanelItemKind::Dimension { a, b, axis: Axis::Horizontal, offset: ecad_model::geometry::units::Mm(30.0) }));

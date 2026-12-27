@@ -36,7 +36,7 @@ fn set(h: &mut H, c: DeviceId, aspect: &str, value: Value) -> Value {
     h.run("setlocation", json!({"device": c.hex(), "aspect": aspect, "value": value})).unwrap()
 }
 
-fn code(d: &Document, c: DeviceId) -> Option<String> {
+fn tag(d: &Document, c: DeviceId) -> Option<String> {
     ecad_electrical::locations::resolve(d, c).value
 }
 
@@ -61,12 +61,12 @@ fn a_box_never_changes_a_stored_location() {
     assert!(v["message"].as_str().is_some_and(|m| m.contains("New location +CP1 added")), "{v}");
     h.run("locationbox", json!({"location": "+FIELD", "page": p110.hex(), "corners": [[60, 110], [140, 190]]})).unwrap();
     let d = h.doc();
-    assert_eq!(code(&d, k).as_deref(), Some("+CP1"));
+    assert_eq!(tag(&d, k).as_deref(), Some("+CP1"));
     assert!(texts(&d, p110).contains(&"+CP1-K01".to_string()), "{:?}", texts(&d, p110));
-    // The stored value is the entry's key, not its code.
+    // The stored value is the entry's key, not its tag.
     let stored = d.devices()[&k].value("location").unwrap_or_default();
     assert_ne!(stored, "+CP1");
-    assert_eq!(designations::code_of(&d, Aspect::Location, &stored).as_deref(), Some("+CP1"));
+    assert_eq!(designations::designation_of(&d, Aspect::Location, &stored).as_deref(), Some("+CP1"));
     // Neither the coil's page (no location) nor the box (+FIELD) is +CP1: Checks says so.
     let rows = ecad_engine::checks::all(&d, 1e-6);
     assert!(rows.iter().any(|r| r.kind == Kind::LocationUnused && r.which().contains("-K01 is +CP1")), "{rows:?}");
@@ -90,11 +90,11 @@ fn function_is_stored_and_prefixed_like_location() {
     assert!(texts(&d, p110).contains(&"=F1-K01".to_string()), "{:?}", texts(&d, p110));
     let v = h.run("designations", json!({"aspect": "function"})).unwrap();
     let rows = v["functions"]["entries"].as_array().unwrap();
-    let f1 = rows.iter().find(|r| r["code"] == "=F1").unwrap();
+    let f1 = rows.iter().find(|r| r["tag"] == "=F1").unwrap();
     assert_eq!(f1["devices"], 1, "{v}");
     // Page 105 names =F1; page 110 shows -K01 (=F1)'s contact.
     assert_eq!(f1["pages"], 2, "{v}");
-    let f2 = rows.iter().find(|r| r["code"] == "=F2").unwrap();
+    let f2 = rows.iter().find(|r| r["tag"] == "=F2").unwrap();
     assert_eq!(f2["devices"], 0, "{v}");
     // A function has no overrides.
     let e = h.run("setfunction", json!({"device": k.hex(), "value": "=F1", "type": "terminal_block"})).unwrap_err();
@@ -142,47 +142,47 @@ fn a_strip_terminal_block_keeps_the_strip_location() {
 }
 
 /// A rename is one transaction; every tag and box label follows; undo restores; a rename onto an
-/// existing code is refused and writes nothing.
+/// existing tag is refused and writes nothing.
 #[test]
 fn renaming_an_entry_renames_it_everywhere() {
     let mut h = H::new(SEED);
     let (k, _p105, p110) = k01(&mut h);
     set(&mut h, k, "location", json!("+CP1"));
     h.run("locationbox", json!({"location": "+CP1", "page": p110.hex(), "corners": [[300, 100], [400, 200]]})).unwrap();
-    h.run("designationadd", json!({"aspect": "location", "code": "+CP2"})).unwrap();
+    h.run("designationadd", json!({"aspect": "location", "tag": "+CP2"})).unwrap();
     let head = h.head();
-    let v = h.run("designationedit", json!({"aspect": "location", "code": "+CP1", "to": "+CP10"})).unwrap();
-    assert_eq!(v["code"], "+CP10");
+    let v = h.run("designationedit", json!({"aspect": "location", "tag": "+CP1", "to": "+CP10"})).unwrap();
+    assert_eq!(v["tag"], "+CP10");
     assert_eq!(h.head(), head + 1, "one transaction");
     let d = h.doc();
-    assert_eq!(code(&d, k).as_deref(), Some("+CP10"));
+    assert_eq!(tag(&d, k).as_deref(), Some("+CP10"));
     assert!(texts(&d, p110).contains(&"+CP10-K01".to_string()), "{:?}", texts(&d, p110));
     let labels: Vec<String> = ecad_electrical::locations::labels_on_page(&d, p110).into_iter().map(|l| l.text).collect();
     assert_eq!(labels, ["+CP10"]);
     h.cmdline("u");
-    assert_eq!(code(&h.doc(), k).as_deref(), Some("+CP1"));
+    assert_eq!(tag(&h.doc(), k).as_deref(), Some("+CP1"));
     let head = h.head();
-    let e = h.run("designationedit", json!({"aspect": "location", "code": "+CP1", "to": "+cp2"})).unwrap_err();
+    let e = h.run("designationedit", json!({"aspect": "location", "tag": "+CP1", "to": "+cp2"})).unwrap_err();
     assert!(e.contains("+CP2 is already in the list. Merge +CP1 into it instead?"), "{e}");
     assert_eq!(h.head(), head, "nothing written");
 }
 
 /// Remove only when unused; merge moves every user in one transaction and undo restores both; a
-/// typed unknown code adds its entry in the same transaction.
+/// typed unknown tag adds its entry in the same transaction.
 #[test]
 fn remove_merge_and_typed_codes() {
     let mut h = H::new(SEED);
     let (k, p105, _p110) = k01(&mut h);
     set(&mut h, k, "location", json!("+CP01"));
     h.run("pageprops", json!({"page": p105.hex(), "location": "+CP01"})).unwrap();
-    h.run("designationadd", json!({"aspect": "location", "code": "+CP1", "description": "Main panel"})).unwrap();
-    let e = h.run("designationremove", json!({"aspect": "location", "code": "+CP01"})).unwrap_err();
+    h.run("designationadd", json!({"aspect": "location", "tag": "+CP1", "description": "Main panel"})).unwrap();
+    let e = h.run("designationremove", json!({"aspect": "location", "tag": "+CP01"})).unwrap_err();
     assert!(e.contains("+CP01 is used by 1 device and 1 page"), "{e}");
     let head = h.head();
     h.run("designationmerge", json!({"aspect": "location", "from": "+CP01", "into": "+CP1"})).unwrap();
     assert_eq!(h.head(), head + 1, "one transaction");
     let d = h.doc();
-    assert_eq!(code(&d, k).as_deref(), Some("+CP1"));
+    assert_eq!(tag(&d, k).as_deref(), Some("+CP1"));
     assert!(designations::find(&d, Aspect::Location, "+CP01").is_none());
     let v = h.run("designations", json!({"aspect": "location"})).unwrap();
     let rows = v["locations"]["entries"].as_array().unwrap();
@@ -191,11 +191,11 @@ fn remove_merge_and_typed_codes() {
     assert_eq!((rows[0]["devices"].as_u64(), rows[0]["pages"].as_u64()), (Some(1), Some(2)), "{v}");
     h.cmdline("u");
     let d = h.doc();
-    assert_eq!(code(&d, k).as_deref(), Some("+CP01"));
+    assert_eq!(tag(&d, k).as_deref(), Some("+CP01"));
     assert!(designations::find(&d, Aspect::Location, "+CP1").is_some());
     // Unused now? +CP1 is: removing it works.
-    h.run("designationremove", json!({"aspect": "location", "code": "+CP1"})).unwrap();
-    // A typed code not in the list adds its entry, and one undo removes both.
+    h.run("designationremove", json!({"aspect": "location", "tag": "+CP1"})).unwrap();
+    // A typed tag not in the list adds its entry, and one undo removes both.
     let head = h.head();
     set(&mut h, k, "location", json!("+CP4"));
     assert_eq!(h.head(), head + 1);
@@ -203,9 +203,9 @@ fn remove_merge_and_typed_codes() {
     h.cmdline("u");
     let d = h.doc();
     assert!(designations::find(&d, Aspect::Location, "+CP4").is_none());
-    assert_eq!(code(&d, k).as_deref(), Some("+CP01"));
+    assert_eq!(tag(&d, k).as_deref(), Some("+CP01"));
     // The list is changed through its commands only.
-    let e = h.run("projectprops", json!({"props": {"designation.l.x.code": "+X"}})).unwrap_err();
+    let e = h.run("projectprops", json!({"props": {"designation.l.x.tag": "+X"}})).unwrap_err();
     assert!(e.contains("designationadd"), "{e}");
 }
 
@@ -215,8 +215,8 @@ fn remove_merge_and_typed_codes() {
 fn a_location_counts_the_pages_that_inherit_it() {
     let mut h = H::new(SEED);
     let (_k, p105, _p110) = k01(&mut h);
-    h.run("designationadd", json!({"aspect": "location", "code": "+CP1"})).unwrap();
-    h.run("designationadd", json!({"aspect": "location", "code": "+CP2"})).unwrap();
+    h.run("designationadd", json!({"aspect": "location", "tag": "+CP1"})).unwrap();
+    h.run("designationadd", json!({"aspect": "location", "tag": "+CP2"})).unwrap();
     h.run("pageprops", json!({"page": p105.hex(), "location": "+CP2"})).unwrap();
     h.run("projectprops", json!({"location": "+CP1"})).unwrap();
     // The enclosure and its layout page.
@@ -228,7 +228,7 @@ fn a_location_counts_the_pages_that_inherit_it() {
     assert_eq!(designations::page_key(&d.pages()[&layout], Aspect::Location), None, "the layout page names no location of its own");
     let v = h.run("designations", json!({"aspect": "location"})).unwrap();
     let rows = v["locations"]["entries"].as_array().unwrap();
-    let pages = |code: &str| rows.iter().find(|r| r["code"] == code).and_then(|r| r["pages"].as_u64());
+    let pages = |tag: &str| rows.iter().find(|r| r["tag"] == tag).and_then(|r| r["pages"].as_u64());
     assert_eq!(pages("+CP2"), Some(3), "page 105 names it, the layout page takes it from its enclosure, page 110 shows -K01 (+CP2): {v}");
     assert_eq!(pages("+CP1"), Some(d.pages().len() as u64 - 2), "every other page takes the project default: {v}");
 }
@@ -244,7 +244,7 @@ fn missing_entries_are_listed() {
             c.location = ecad_model::document::book::Place::Manual(ecad_model::LocationId(0xdead)); // an id the list has no entry for
         }
     });
-    assert_eq!(code(&d, k), None, "a v0.2.0 code shows ?");
+    assert_eq!(tag(&d, k), None, "a v0.2.0 tag shows ?");
     assert!(ecad_electrical::locations::resolve(&d, k).missing());
     let rows = ecad_engine::checks::all(&d, 1e-6);
     assert!(rows.iter().any(|r| r.kind == Kind::DesignationMissing && r.which() == "-K01's location is no longer in the list"), "{rows:?}");
@@ -335,8 +335,8 @@ fn place(h: &mut H, symbol: &str, at: (f64, f64)) -> DeviceId {
     id(&h.run("place", json!({"symbol": symbol, "at": [at.0, at.1], "location": "keep", "function": "keep"})).unwrap(), "device")
 }
 
-fn key(d: &Document, a: Aspect, code: &str) -> String {
-    designations::find(d, a, code).unwrap_or_else(|| panic!("{code} in the list")).key
+fn key(d: &Document, a: Aspect, tag: &str) -> String {
+    designations::find(d, a, tag).unwrap_or_else(|| panic!("{tag} in the list")).key
 }
 
 fn changed_pages(h: &mut H, n: u64) -> BTreeSet<PageId> {
@@ -423,7 +423,7 @@ fn an_old_project_opens_unchanged_and_flags_its_old_codes() {
     assert_eq!(d, doc, "the same document: nothing converted, nothing dropped");
     assert!(!h.p(|p| p.unsaved()), "opening writes nothing");
     // Devices: `?`, flagged as missing.
-    assert_eq!(code(&d, k), None);
+    assert_eq!(tag(&d, k), None);
     assert!(ecad_electrical::locations::resolve(&d, k).missing());
     assert!(ecad_electrical::locations::resolve_function(&d, k).missing());
     // The retired half key is not read, and the property is still in the file.
@@ -452,7 +452,7 @@ fn an_old_project_opens_unchanged_and_flags_its_old_codes() {
     let head = h.head();
     h.run("setlocation", json!({"device": k.hex(), "value": "+CP1"})).unwrap();
     assert_eq!(h.head(), head + 1);
-    assert_eq!(code(&h.doc(), k).as_deref(), Some("+CP1"));
+    assert_eq!(tag(&h.doc(), k).as_deref(), Some("+CP1"));
     let _ = bx;
 }
 
@@ -490,7 +490,7 @@ fn users(seed: u64) -> Users {
     );
     h.run("pageprops", json!({"page": p1.hex(), "location": "+CP01", "proposal": "keep"})).unwrap();
     h.run("projectprops", json!({"location": "+CP01", "proposal": "keep"})).unwrap();
-    h.run("designationadd", json!({"aspect": "location", "code": "+CP1", "description": "Main panel"})).unwrap();
+    h.run("designationadd", json!({"aspect": "location", "tag": "+CP1", "description": "Main panel"})).unwrap();
     Users { h, k, x, bx, p1, p2, p3 }
 }
 
@@ -524,7 +524,7 @@ fn a_merge_moves_every_user_and_undo_redo_are_exact() {
     assert!(!locs.contains(&Some("+CP01".into())), "{locs:?}");
     let v = designations_now(h);
     let rows = v["locations"]["entries"].as_array().unwrap();
-    let cp1 = rows.iter().find(|r| r["code"] == "+CP1").unwrap();
+    let cp1 = rows.iter().find(|r| r["tag"] == "+CP1").unwrap();
     // Every page is in +CP1: page 1 names it, the others take it as the project default.
     let pages = Some(after.pages().len() as u64);
     assert_eq!((cp1["devices"].as_u64(), cp1["boxes"].as_u64(), cp1["pages"].as_u64()), (Some(1), Some(1), pages), "{v}");
@@ -546,8 +546,8 @@ fn the_use_index_follows_undo_redo_and_equals_a_reopen() {
     let dir = TempDir::new("uses");
     let mut u = users(0x52_7102);
     let h = &mut u.h;
-    h.run("designationedit", json!({"aspect": "location", "code": "+CP01", "description": "Old panel"})).unwrap();
-    h.run("designationadd", json!({"aspect": "location", "code": "+CP9"})).unwrap();
+    h.run("designationedit", json!({"aspect": "location", "tag": "+CP01", "description": "Old panel"})).unwrap();
+    h.run("designationadd", json!({"aspect": "location", "tag": "+CP9"})).unwrap();
     h.run("designationmerge", json!({"aspect": "location", "from": "+CP01", "into": "+CP9"})).unwrap();
     let d = h.doc();
     assert_eq!(designations::find(&d, Aspect::Location, "+CP9").and_then(|e| e.description).as_deref(), Some("Old panel"));
@@ -555,7 +555,7 @@ fn the_use_index_follows_undo_redo_and_equals_a_reopen() {
     h.cmdline("redo");
     h.cmdline("u");
     // The index is right after the undo: +CP01 is used again, so it cannot be removed.
-    let e = h.run("designationremove", json!({"aspect": "location", "code": "+CP01"})).unwrap_err();
+    let e = h.run("designationremove", json!({"aspect": "location", "tag": "+CP01"})).unwrap_err();
     assert!(e.contains("is used by"), "{e}");
     // A second merge after the undo moves every user again.
     h.run("designationmerge", json!({"aspect": "location", "from": "+CP01", "into": "+CP1"})).unwrap();
@@ -570,14 +570,14 @@ fn the_use_index_follows_undo_redo_and_equals_a_reopen() {
     h.cmdline("u");
     // Not the project default here: renaming that is its own test.
     h.run("projectprops", json!({"location": "+CP2", "proposal": "keep"})).unwrap();
-    h.run("designationedit", json!({"aspect": "location", "code": "+CP1", "to": "+CP10"})).unwrap();
+    h.run("designationedit", json!({"aspect": "location", "tag": "+CP1", "to": "+CP10"})).unwrap();
     let kept = designations_now(h);
     same_as_built(h, "after the sequence");
     let doc = h.doc();
     let mut h2 = save_and_reopen(h, &dir, "uses", 0x52_7103);
     assert_eq!(h2.doc(), doc, "save and reopen keeps the document");
     assert_eq!(designations_now(&mut h2), kept, "the kept use index equals a rebuild");
-    assert_eq!(code(&h2.doc(), u.k).as_deref(), Some("+CP10"));
+    assert_eq!(tag(&h2.doc(), u.k).as_deref(), Some("+CP10"));
 }
 
 /// A rename with the BOM-by-location page shown redraws it (the harness compares the shown page
@@ -599,7 +599,7 @@ fn a_rename_redraws_its_users_pages_and_no_other() {
     // Not the project default: that would touch every page by design.
     h.run("projectprops", json!({"location": "+CP2", "proposal": "keep"})).unwrap();
     let n = change_n(h);
-    h.run("designationedit", json!({"aspect": "location", "code": "+CP01", "to": "+CP10"})).unwrap();
+    h.run("designationedit", json!({"aspect": "location", "tag": "+CP01", "to": "+CP10"})).unwrap();
     let pages = changed_pages(h, n);
     for p in [u.p1, u.p2] {
         assert!(pages.contains(&p), "{p:?} has a user: {pages:?}");
@@ -621,7 +621,7 @@ fn a_rename_redraws_its_users_pages_and_no_other() {
     assert!(!texts.iter().any(|t| t == "+CP01"), "{texts:?}");
     // A description is drawn on the label of a box, and on no other ordinary page.
     let n = change_n(h);
-    h.run("designationedit", json!({"aspect": "location", "code": "+CP10", "description": "Renamed"})).unwrap();
+    h.run("designationedit", json!({"aspect": "location", "tag": "+CP10", "description": "Renamed"})).unwrap();
     let pages = changed_pages(h, n);
     assert!(pages.contains(&u.p1), "the box's label says the description: {pages:?}");
     assert!(pages.iter().all(|p| [bom, u.p1].contains(p)), "no page without a box: {pages:?}");
@@ -639,7 +639,7 @@ fn renaming_the_project_default_redraws_the_shown_page() {
     place(&mut h, "coil", (75.0, 180.0));
     h.run("projectprops", json!({"location": "+CP1", "proposal": "keep"})).unwrap();
     h.activate(p1);
-    h.run("designationedit", json!({"aspect": "location", "code": "+CP1", "to": "+CP10"})).unwrap();
+    h.run("designationedit", json!({"aspect": "location", "tag": "+CP1", "to": "+CP10"})).unwrap();
     h.cmdline("u");
 }
 
@@ -665,12 +665,12 @@ fn device_box_and_page_values_name_only_their_pages() {
     let n = change_n(&mut h);
     h.run("locationbox", json!({"location": "+FIELD", "page": p110.hex(), "corners": [[60, 110], [140, 190]], "proposal": "keep"})).unwrap();
     assert_eq!(changed_pages(&mut h, n), BTreeSet::from([p110]), "a box: its page only");
-    assert_eq!(code(&h.doc(), k).as_deref(), Some("+CP2"), "the box changed no device");
+    assert_eq!(tag(&h.doc(), k).as_deref(), Some("+CP2"), "the box changed no device");
     let n = change_n(&mut h);
     h.run("pageprops", json!({"page": p120.hex(), "location": "+CP3", "proposal": "keep"})).unwrap();
     assert_eq!(changed_pages(&mut h, n), BTreeSet::from([p120]), "a page value: that page only");
     let n = change_n(&mut h);
-    h.run("designationadd", json!({"aspect": "function", "code": "=SPARE"})).unwrap();
+    h.run("designationadd", json!({"aspect": "function", "tag": "=SPARE"})).unwrap();
     assert_eq!(changed_pages(&mut h, n), BTreeSet::new(), "an unused entry is drawn nowhere");
     same_as_built(&mut h, "after");
 }
@@ -678,7 +678,7 @@ fn device_box_and_page_values_name_only_their_pages() {
 // ------------------------------------------------------------------------------------ refusals and bounded input
 
 /// The list ops are atomic on refusal: a list with an unknown device, a strip override in a list, the
-/// same entry twice, an entry of the other aspect, codes too long or with control characters;
+/// same entry twice, an entry of the other aspect, tags too long or with control characters;
 /// nothing is written and no entry is added.
 #[test]
 fn refusals_write_nothing_and_add_no_entry() {
@@ -699,19 +699,19 @@ fn refusals_write_nothing_and_add_no_entry() {
         ("setlocation", json!({"device": k.hex(), "type": "head", "value": "+NEW3"})),
         ("setlocation", json!({"device": k.hex(), "type": "bogus", "value": "+NEW4"})),
         ("setfunction", json!({"device": k.hex(), "type": "terminal_block", "value": "=NEW5"})),
-        ("designationadd", json!({"aspect": "location", "code": "+cp1"})),
-        ("designationadd", json!({"aspect": "location", "code": long})),
-        ("designationadd", json!({"aspect": "location", "code": ""})),
-        ("designationadd", json!({"aspect": "nope", "code": "+X"})),
-        ("designationadd", json!({"aspect": "location", "code": "+X", "description": 5})),
-        ("designationedit", json!({"aspect": "location", "code": "+CP1", "to": long})),
-        ("designationedit", json!({"aspect": "location", "code": "+CP1", "description": 5})),
-        ("designationedit", json!({"aspect": "function", "code": "+CP1", "to": "=F9"})),
+        ("designationadd", json!({"aspect": "location", "tag": "+cp1"})),
+        ("designationadd", json!({"aspect": "location", "tag": long})),
+        ("designationadd", json!({"aspect": "location", "tag": ""})),
+        ("designationadd", json!({"aspect": "nope", "tag": "+X"})),
+        ("designationadd", json!({"aspect": "location", "tag": "+X", "description": 5})),
+        ("designationedit", json!({"aspect": "location", "tag": "+CP1", "to": long})),
+        ("designationedit", json!({"aspect": "location", "tag": "+CP1", "description": 5})),
+        ("designationedit", json!({"aspect": "function", "tag": "+CP1", "to": "=F9"})),
         ("designationmerge", json!({"aspect": "location", "from": "+CP1", "into": "+cp1"})),
         ("designationmerge", json!({"aspect": "function", "from": "=F1", "into": "+CP1"})),
         ("designationmerge", json!({"aspect": "location", "from": "+CP1"})),
-        ("designationremove", json!({"aspect": "location", "code": "+CP1"})),
-        ("designationremove", json!({"aspect": "location", "code": "+NOPE"})),
+        ("designationremove", json!({"aspect": "location", "tag": "+CP1"})),
+        ("designationremove", json!({"aspect": "location", "tag": "+NOPE"})),
         ("designationremove", json!({"aspect": "location", "key": "../../etc"})),
     ];
     for (cmd, params) in cases {
@@ -738,22 +738,22 @@ fn a_device_named_twice_is_set_once() {
     let v = h.run("setlocation", json!({"devices": [k.hex(), k.hex()], "value": "+CP1"})).unwrap();
     assert_eq!(h.head(), head + 1);
     assert_eq!(v["devices"], 1, "{v}");
-    assert_eq!(code(&h.doc(), k).as_deref(), Some("+CP1"));
+    assert_eq!(tag(&h.doc(), k).as_deref(), Some("+CP1"));
 }
 
-/// A code is trimmed and gets its `+` or `=` (`location_value`): a code typed without its sign
+/// A tag is trimmed and gets its `+` or `=` (`location_value`): a tag typed without its sign
 /// names the entry in the list's own commands as it does in `setlocation`.
 #[test]
 fn a_code_without_its_sign_names_the_entry_in_the_list_commands() {
     let mut h = H::new(0x52_7303);
     let k = place(&mut h, "coil", (75.0, 180.0));
     h.run("setlocation", json!({"device": k.hex(), "value": "CP1"})).unwrap();
-    assert_eq!(code(&h.doc(), k).as_deref(), Some("+CP1"), "setlocation adds the sign");
-    h.run("designationadd", json!({"aspect": "location", "code": "CP2"})).unwrap();
+    assert_eq!(tag(&h.doc(), k).as_deref(), Some("+CP1"), "setlocation adds the sign");
+    h.run("designationadd", json!({"aspect": "location", "tag": "CP2"})).unwrap();
     assert!(designations::find(&h.doc(), Aspect::Location, "+CP2").is_some(), "designationadd adds the sign");
-    let r = h.run("designationedit", json!({"aspect": "location", "code": "CP1", "to": "CP10"}));
+    let r = h.run("designationedit", json!({"aspect": "location", "tag": "CP1", "to": "CP10"}));
     assert!(r.is_ok(), "designationedit names +CP1 by CP1: {r:?}");
-    let r = h.run("designationremove", json!({"aspect": "location", "code": "CP2"}));
+    let r = h.run("designationremove", json!({"aspect": "location", "tag": "CP2"}));
     assert!(r.is_ok(), "designationremove names +CP2 by CP2: {r:?}");
 }
 
@@ -769,11 +769,11 @@ fn oversized_input_is_refused() {
     assert!(!e.to_lowercase().contains("internal error"), "{e}");
     assert_eq!(h.head(), head);
     let big = "x".repeat(100_000);
-    let e = h.run("designationadd", json!({"aspect": "location", "code": "+CP1", "description": big})).unwrap_err();
+    let e = h.run("designationadd", json!({"aspect": "location", "tag": "+CP1", "description": big})).unwrap_err();
     assert!(e.contains("at most"), "{e}");
     assert_eq!(h.head(), head);
-    for k in ["", " ", "+", "=", "\u{202e}+CP1", "designation.l.x.code"] {
-        let _ = h.run("designationedit", json!({"aspect": "location", "key": k, "code": "+Z"}));
+    for k in ["", " ", "+", "=", "\u{202e}+CP1", "designation.l.x.tag"] {
+        let _ = h.run("designationedit", json!({"aspect": "location", "key": k, "tag": "+Z"}));
         let _ = h.run("designationremove", json!({"aspect": "location", "key": k}));
         let _ = h.run("designationmerge", json!({"aspect": "location", "from": k, "into": k}));
     }

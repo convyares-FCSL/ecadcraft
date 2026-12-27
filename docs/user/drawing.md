@@ -26,7 +26,7 @@ starts its last-used tool. A greyed item is a tool that does not exist yet; its 
 | PLC | – | PLC nodes and slots, Detail page…, Slot…, Channel… |
 | Wire | W | Wire, Bridge, Continuation |
 | Cable | C | Cable slash, Continue cable |
-| Location | – | Location box, Function box |
+| Location | – | Function and location box, Device or PLC outline |
 
 A group key starts the group's last-used tool; pressed again while that tool runs, it steps to
 the group's next tool.
@@ -237,6 +237,7 @@ paper's. The height of a text and the thickness of a line are always the printed
 | --- | --- |
 | Ctrl+1 … Ctrl+9 | The workspaces, in switcher order (Draw, Devices, Terminals, PLC, Wiring, Panels, Calculations, Library, Release) |
 | Ctrl+N, Ctrl+O, Ctrl+, | New project, Open project and Settings, as in **File** and the gear |
+| Ctrl+P | [Print](publish.md#print-on-paper) the page shown, or in Release the ticked pages |
 | Ctrl+Space | Search pages, tags, symbols and actions; Enter or a click runs an action on the selection or starts its tool; Esc closes it |
 | Ctrl+F | Find and replace in the notes and texts on the pages |
 | Ctrl+/ | Open or close the command window (the Text panel) |

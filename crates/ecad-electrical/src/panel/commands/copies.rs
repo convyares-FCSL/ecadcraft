@@ -1,20 +1,25 @@
 //! `panelcopy` makes one more of what is on a panel, and `panelarray` rows and columns of it.
 //!
 //! # Semantics
-//! - A copy of a rail, trunking run or cut-out is one like any other: its sizes, part and note are its own from then on,
+//! - A copy of a rail, trunking run, cut-out or fitted plate is one like any other: its sizes, part and note are its own from then on,
 //!   and the BOM counts it. A copied rail comes without the devices on it.
 //! - A device on a panel is the one real device, so its copy is a **new device**: of its type, with its part and the next
 //!   free tag (as `ecadduplicate` makes one), standing where it was put and on no schematic page yet.
+//! - A fitted plate is copied with the cut-outs in it, which are on the copy; a rail, trunking or device on it is not.
+//!   The opening in the wall behind it is a cut-out of the wall, and stays one.
+//! - A copy of what stands on a fitted plate is on that plate while its middle is over it, or on the one the call names.
 //! - A dimension and a busbar are not copied: each is between two things that stay where they are.
 //! - Copies that end up off the face or over something are listed by Checks, as anything moved there is.
 
-use ecad_model::objects::panel::{Face, FacePt, PanelPlacement};
+use ecad_model::objects::panel::{Face, PanelPlacement};
 use ecad_model::{DeviceId, Document, Form, Noun, Op, PanelItem, PanelItemId, PanelItemKind, Representation, RepresentationId, Role, Subject};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use super::footprints::{device_of, enclosure_of_page, landing, tag};
+use super::footprints::{NOT_ON_PLATES, device_of, enclosure_of_page, landing, on_named_plate, tag};
 use super::items::item_name;
+use super::plates::{OnThePlate, middle, plate_after, plate_name, plate_there, shift};
+use crate::commands::input::nullable;
 use crate::commands::request::{Reply, Request};
 use crate::commands::run::{Cx, Generic, Outcome};
 use crate::error::CmdError;
@@ -24,15 +29,10 @@ use crate::panel::footprint_of;
 /// The most rows, and the most columns, of one array.
 pub const MAX_ACROSS: u16 = 100;
 
-/// `at` moved by `by` millimetres.
-fn moved(at: FacePt, by: [f64; 2]) -> FacePt {
-    FacePt::new(at.x.0 + by[0], at.y.0 + by[1])
-}
-
 /// Why an item of `kind` is not copied; `None` for one that is.
 pub fn not_copied(kind: &PanelItemKind) -> Option<&'static str> {
     match kind {
-        PanelItemKind::Rail { .. } | PanelItemKind::Trunking { .. } | PanelItemKind::CutOut { .. } => None,
+        PanelItemKind::Rail { .. } | PanelItemKind::Trunking { .. } | PanelItemKind::CutOut { .. } | PanelItemKind::FittedPlate { .. } => None,
         PanelItemKind::Dimension { .. } => Some("A dimension is between two things on the panel: draw another."),
         PanelItemKind::Busbar { .. } => Some("A busbar is across its own devices: lay another across the other devices."),
     }
@@ -45,11 +45,8 @@ fn copy_of(doc: &Document, it: &PanelItem, by: [f64; 2], face: Face) -> Result<P
     }
     // What 3D said is of the first one.
     let mut copy = PanelItem { face, in_3d: None, ..it.clone() };
-    match &mut copy.kind {
-        PanelItemKind::Rail { from, .. } | PanelItemKind::Trunking { from, .. } => *from = moved(*from, by),
-        PanelItemKind::CutOut { at, .. } => *at = moved(*at, by),
-        PanelItemKind::Dimension { .. } | PanelItemKind::Busbar { .. } => {}
-    }
+    shift(&mut copy.kind, by);
+    copy.plate = plate_after(doc, it.plate, (it.face, middle(&it.kind)), (face, middle(&copy.kind)));
     super::has_face(doc, copy.enclosure, face)?;
     match copy.problem() {
         Some(why) => Err(CmdError::refused(format!("It cannot be so: {why}."))),
@@ -57,15 +54,42 @@ fn copy_of(doc: &Document, it: &PanelItem, by: [f64; 2], face: Face) -> Result<P
     }
 }
 
-/// Copies a rail, trunking run, cut-out or device on a panel (`{item | device, by, face?}`). One transaction.
+/// The copy `id` of item `of` with what is copied along: a fitted plate's cut-outs, on the copy. The ops, and the cut-outs' ids.
+fn whole_copy(cx: &mut Cx<'_>, of: PanelItemId, id: PanelItemId, item: PanelItem, by: [f64; 2]) -> Result<(Vec<Op>, Vec<PanelItemId>), CmdError> {
+    let face = item.face;
+    let mut cut = Vec::new();
+    let mut ops = Vec::new();
+    if item.is_fitted_plate() {
+        let holes = OnThePlate::of(cx.doc, of).items.into_iter().filter(|(_, it)| matches!(it.kind, PanelItemKind::CutOut { .. }));
+        for (_, hole) in holes {
+            let new: PanelItemId = cx.ids.fresh();
+            ops.push(Op::CreatePanelItem { id: new, item: PanelItem { plate: Some(id), ..copy_of(cx.doc, &hole, by, face)? } });
+            cut.push(new);
+        }
+    }
+    ops.insert(0, Op::CreatePanelItem { id, item });
+    Ok((ops, cut))
+}
+
+/// ` with its 2 cut-outs`, for `n` more than none.
+fn with_cut_outs(n: usize) -> String {
+    match n {
+        0 => String::new(),
+        1 => " with its cut-out".to_string(),
+        n => format!(" with its {n} cut-outs"),
+    }
+}
+
+/// Copies a rail, trunking run, cut-out, fitted plate or device on a panel (`{item | device, by, face?}`). One transaction.
 ///
 /// `by` is `[dx, dy]` in mm from the first one to its copy; `face` puts the copy on that face. A rail, trunking run or
-/// cut-out is copied with its sizes, part and note, a rail without the devices on it. A device's copy is a new device of
+/// cut-out is copied with its sizes, part and note, a rail without the devices on it; a fitted plate with the cut-outs in it
+/// alone. A device's copy is a new device of
 /// the same type, with its part and the next free tag, on no schematic page yet.
 #[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct PanelcopyParams {
-    /// The rail, trunking run or cut-out to copy.
+    /// The rail, trunking run, cut-out or fitted plate to copy.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub item: Option<PanelItemId>,
     /// The device to make another of: a tag or an ID. It is on the panel.
@@ -76,12 +100,16 @@ pub struct PanelcopyParams {
     /// The face the copy goes on; the first one's unless given.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub face: Option<Face>,
+    /// The fitted plate the copy goes on, one on the face it goes on (null: none). With none given a copy is on the plate the
+    /// first one is on while its middle is over it.
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+    pub plate: Option<Option<PanelItemId>>,
 }
 
 /// What `panelcopy` and `panelarray` answer.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct PanelcopyReply {
-    /// The copies of a rail, trunking run or cut-out.
+    /// The copies of a rail, trunking run, cut-out or fitted plate, each plate before the cut-outs in it.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub items: Vec<PanelItemId>,
     /// The new device.
@@ -103,7 +131,7 @@ impl Request for Panelcopy {
     type Reply = PanelcopyReply;
 }
 
-/// The enclosure of `it` as its code, and the words of `it`.
+/// The enclosure of `it` as its tag, and the words of `it`.
 fn words(doc: &Document, id: PanelItemId, it: &PanelItem) -> (String, String) {
     let cp = doc.enclosures().get(&it.enclosure).map_or_else(String::new, |e| code(doc, e));
     (cp, item_name(doc, id, it))
@@ -111,12 +139,22 @@ fn words(doc: &Document, id: PanelItemId, it: &PanelItem) -> (String, String) {
 
 fn copy_item(p: &PanelcopyParams, id: PanelItemId, cx: &mut Cx<'_>) -> Result<Outcome<PanelcopyReply>, CmdError> {
     let it = cx.doc.panel_items().get(&id).ok_or(CmdError::NotFound(Noun::Object))?;
-    let copy = copy_of(cx.doc, it, p.by, p.face.unwrap_or(it.face))?;
+    let mut copy = copy_of(cx.doc, it, p.by, p.face.unwrap_or(it.face))?;
+    match p.plate {
+        None => {}
+        Some(None) => copy.plate = None,
+        Some(Some(_)) if !it.stands_on_plates() => return Err(CmdError::refused(NOT_ON_PLATES)),
+        Some(Some(plate)) => copy.plate = Some(plate_there(cx.doc, copy.enclosure, copy.face, plate)?),
+    }
     let (cp, name) = words(cx.doc, id, it);
     let new: PanelItemId = cx.ids.fresh();
-    let message = format!("Copied the {name} on {cp}.");
-    let reply = PanelcopyReply { items: vec![new], device: None, footprint: None, message };
-    Ok(Outcome::edit(format!("Copy {name} on {cp}"), vec![Op::CreatePanelItem { id: new, item: copy }], reply).echo_message())
+    let on = copy.plate.map_or_else(String::new, |p| format!(", onto {}", plate_name(cx.doc, p)));
+    let off = if it.plate.is_some() && copy.plate.is_none() { ". The copy is on no fitted plate" } else { "" };
+    let (ops, cut) = whole_copy(cx, id, new, copy, p.by)?;
+    let message = format!("Copied the {name} on {cp}{}{on}{off}.", with_cut_outs(cut.len()));
+    let items = std::iter::once(new).chain(cut).collect();
+    let reply = PanelcopyReply { items, device: None, footprint: None, message };
+    Ok(Outcome::edit(format!("Copy {name} on {cp}"), ops, reply).echo_message())
 }
 
 fn copy_device(p: &PanelcopyParams, typed: &str, cx: &mut Cx<'_>) -> Result<Outcome<PanelcopyReply>, CmdError> {
@@ -129,7 +167,8 @@ fn copy_device(p: &PanelcopyParams, typed: &str, cx: &mut Cx<'_>) -> Result<Outc
     let face = p.face.unwrap_or(f.place.face);
     super::has_face(doc, e, face)?;
     // What 3D said is of the first one.
-    let place = PanelPlacement { in_3d: None, ..landing(doc, e, &f, p.by, Some(face)) };
+    let place = PanelPlacement { in_3d: None, ..on_named_plate(doc, e, d, landing(doc, e, &f, p.by, Some(face)), p.plate)? };
+    let on = place.plate.map_or_else(String::new, |x| format!(", on {}", plate_name(doc, x)));
     if !place.is_valid() {
         return Err(CmdError::refused("A footprint's centre must be within 100 m."));
     }
@@ -152,7 +191,7 @@ fn copy_device(p: &PanelcopyParams, typed: &str, cx: &mut Cx<'_>) -> Result<Outc
         items: Vec::new(),
         device: Some(new),
         footprint: Some(rep),
-        message: format!("Made {}, a copy of {first}. It is on no schematic page yet.", tag(doc, new)),
+        message: format!("Made {}, a copy of {first}{on}. It is on no schematic page yet.", tag(doc, new)),
     })
     .echo_message())
 }
@@ -169,14 +208,14 @@ impl Generic for Panelcopy {
     }
 }
 
-/// Rows and columns of a rail, trunking run or cut-out on a panel (`{item, rows, columns, spacing}`). One transaction.
+/// Rows and columns of a rail, trunking run, cut-out or fitted plate on a panel (`{item, rows, columns, spacing}`). One transaction.
 ///
 /// The first one stays and is one of them: 2 rows of 5 columns make 9 copies. `spacing` is `[across, up]` in mm from each
 /// to the next; a minus sign goes left or down. Each is a copy as `panelcopy` makes one. A device is copied one at a time.
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct PanelarrayParams {
-    /// The rail, trunking run or cut-out.
+    /// The rail, trunking run, cut-out or fitted plate.
     pub item: PanelItemId,
     /// How many rows, the first one's among them: 1 to 100.
     pub rows: u16,
@@ -215,16 +254,24 @@ impl Generic for Panelarray {
         }
         let it = cx.doc.panel_items().get(&p.item).ok_or(CmdError::NotFound(Noun::Object))?;
         let (cp, name) = words(cx.doc, p.item, it);
-        let (mut ops, mut items) = (Vec::new(), Vec::new());
+        let (mut ops, mut items, mut off, mut cut) = (Vec::new(), Vec::new(), 0, 0);
+        let mut n = 0;
         for (row, column) in (0..p.rows).flat_map(|r| (0..p.columns).map(move |c| (r, c))).skip(1) {
             let by = [f64::from(column) * p.spacing[0], f64::from(row) * p.spacing[1]];
             let id: PanelItemId = cx.ids.fresh();
-            ops.push(Op::CreatePanelItem { id, item: copy_of(cx.doc, it, by, it.face)? });
+            let copy = copy_of(cx.doc, it, by, it.face)?;
+            off += usize::from(it.plate.is_some() && copy.plate.is_none());
+            let (more, holes) = whole_copy(cx, p.item, id, copy, by)?;
+            ops.extend(more);
+            cut = holes.len();
             items.push(id);
+            items.extend(holes);
+            n += 1;
         }
         let shape = format!("{} \u{d7} {}", p.rows, p.columns);
-        let n = items.len();
-        let message = format!("Made {n} cop{} of the {name} on {cp}, {shape} with the first.", if n == 1 { "y" } else { "ies" });
+        let each = with_cut_outs(cut);
+        let off = if off > 0 { format!(" {off} of them on no fitted plate.") } else { String::new() };
+        let message = format!("Made {n} cop{} of the {name} on {cp}{each}, {shape} with the first.{off}", if n == 1 { "y" } else { "ies" });
         let reply = PanelcopyReply { items, device: None, footprint: None, message };
         Ok(Outcome::edit(format!("Array {name} on {cp}, {shape}"), ops, reply).echo_message())
     }

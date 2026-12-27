@@ -433,7 +433,9 @@ pub(crate) fn project_page_kept(
     let mut d = base.clone();
     for l in doc.layers().values() {
         if d.layer(&l.name).is_none() {
-            d.layers.push(CLayer::new(&l.name));
+            // A box or an outline drawn by two corners stays upright when a grip of it is dragged.
+            let keeps_rectangles = l.name.as_str() == ecad_electrical::locations::LAYER;
+            d.layers.push(CLayer { keeps_rectangles, ..CLayer::new(&l.name) });
         }
     }
     if d.layer(MARKER_LAYER).is_none() {

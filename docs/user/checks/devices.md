@@ -151,7 +151,7 @@ functions`.
 
 ## Function or location no longer in the list
 
-**What it means.** Something names a function or a location that the project's list no longer has. It prints no code, and is in no list by
+**What it means.** Something names a function or a location that the project's list no longer has. It prints no tag, and is in no list by
 location.
 
 **The rule.** The function and location stored on a device, a location box, a page, a cable's end, an enclosure, a loose part and the
@@ -211,6 +211,22 @@ stays: `-E01 has additional main symbols but no main symbol`.
 **Fine.** Comb busbar -WB1 with its runs over three breakers. **Not fine.** The runs were deleted: `-WB1 has no runs drawn`.
 
 **To put it right.** Draw its runs, or delete the busbar.
+
+**Settings.** None of its own.
+
+## Outline of a device that is gone
+
+**What it means.** A frame on a page was drawn round one device, and that device is no longer in the project. Its label
+is `?`, so the page shows a frame that says nothing.
+
+**The rule.** The device a **Device or PLC outline** names is not in the project.
+
+**What it leaves out.** What stands inside the outline: it is not compared with the device.
+
+**Fine.** The outline of `-A01` after its tag became `-A05`: it is the same device. **Not fine.** The outline of `-A01` after `-A01` was
+deleted.
+
+**To put it right.** Select the outline and type the tag of the device it belongs to in **Device**, or delete the outline.
 
 **Settings.** None of its own.
 

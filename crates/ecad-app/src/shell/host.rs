@@ -1,7 +1,7 @@
 //! What the host program supplies: the folder for new projects, the settings folder, the person's login name,
-//! the file manager, the browser, the project files in a folder, and the clock. The app has no disk, OS or time-zone access of its own
+//! the file manager, the program for a file, the browser, the project files in a folder, and the clock. The app has no disk, OS or time-zone access of its own
 //! (layer purpose; `cargo xtask layers` checks it); ecad-desktop installs a [`Host`] at start-up, and until then
-//! [`Host::default`] answers with neutral values (the engine's wall clock, UTC times, no file manager, no browser, no settings folder).
+//! [`Host::default`] answers with neutral values (the engine's wall clock, UTC times, no file manager, no program for a file, no browser, no settings folder).
 
 use std::path::Path;
 use std::sync::OnceLock;
@@ -24,6 +24,8 @@ pub struct Host {
     pub system: String,
     /// Open a folder in the system's file manager.
     pub open_folder: fn(&Path) -> std::io::Result<()>,
+    /// Open a file in the program the system has for it.
+    pub open_file: fn(&Path) -> std::io::Result<()>,
     /// Open a web address in the person's browser.
     pub open_web: fn(&WebAddress) -> std::io::Result<()>,
     /// The `.ecad` file names in a folder, sorted (none when it cannot be read); the Open dialog
@@ -38,6 +40,10 @@ pub struct Host {
 
 fn no_file_manager(_: &Path) -> std::io::Result<()> {
     Err(std::io::Error::new(std::io::ErrorKind::Unsupported, "no file manager is available"))
+}
+
+fn no_program(_: &Path) -> std::io::Result<()> {
+    Err(std::io::Error::new(std::io::ErrorKind::Unsupported, "no program is available"))
 }
 
 fn no_browser(_: &WebAddress) -> std::io::Result<()> {
@@ -68,6 +74,7 @@ impl Default for Host {
             user: String::new(),
             system: String::new(),
             open_folder: no_file_manager,
+            open_file: no_program,
             open_web: no_browser,
             list_projects: no_listing,
             now_ms: engine_now_ms,

@@ -169,7 +169,7 @@ impl FrameInput {
             drawing_number: prop(DRAWING_NUMBER),
             status: prop(STATUS),
             page_title: doc.pages().get(&page).map(|p| p.title.to_string()).unwrap_or_default(),
-            // Stored as entry keys of the project's list; the title block shows codes.
+            // Stored as entry keys of the project's list; the title block shows tags.
             function: crate::locations::designations::shown_text(
                 doc,
                 crate::locations::designations::Aspect::Function,
@@ -315,7 +315,7 @@ pub fn touched_by(effect: &ecad_model::document::effect::Effect<'_>, page: PageI
         // The location of a report's page is its report's.
         Effect::Report => true,
         // An issue (the Rev box and the table), the project's info, the project's
-        // default, or a code the block shows renamed
+        // default, or a tag the block shows renamed
         Effect::Project { before, after } if crate::releases::revisions::issue_changed(before, after) || before.info != after.info => true,
         Effect::Project { before, after } => crate::locations::designations::Aspect::ALL
             .into_iter()

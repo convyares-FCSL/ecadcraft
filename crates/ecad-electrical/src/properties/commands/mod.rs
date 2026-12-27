@@ -6,7 +6,7 @@
 //! `setprop` itself is a generic command ([`crate::commands::run`]); a function or location goes
 //! through [`crate::locations::commands::locations`]'s set, as `setlocation` does.
 //!
-//! Excludes: the function and location codes themselves ([`crate::locations::commands::locations`]).
+//! Excludes: the function and location tags themselves ([`crate::locations::commands::locations`]).
 
 pub(crate) mod devices;
 pub(crate) mod plc;
@@ -42,7 +42,7 @@ pub type Plan = fn(&Document, ObjectRef, &str, Option<&str>) -> Result<Option<Op
 /// How a row of [`PROP_RULES`] builds the change.
 #[derive(Clone, Copy)]
 pub enum Build {
-    /// A function or location code of the project's list: [`crate::locations::commands::locations::plan_set`],
+    /// A function or location tag of the project's list: [`crate::locations::commands::locations::plan_set`],
     /// for all the devices at once. It claims by key alone ([`crate::locations::commands::locations::aspect_property`]).
     Aspect,
     /// The tag: typing one fixes it, `-K?` takes the next provisional one, a

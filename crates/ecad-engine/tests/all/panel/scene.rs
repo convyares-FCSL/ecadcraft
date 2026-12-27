@@ -12,7 +12,7 @@ use ecad_model::objects::panel::{
 };
 use ecad_model::objects::underlay::{Asset, AssetHash};
 use ecad_model::{
-    Device, DeviceId, Document, EnclosureId, Form, ListCode, Location, LocationId, Op, Page, PageId, PageKind, PanelItemId, Representation,
+    Device, DeviceId, Document, EnclosureId, Form, ListTag, Location, LocationId, Op, Page, PageId, PageKind, PanelItemId, Representation,
     RepresentationId, Role, Subject,
 };
 use serde_json::{Value, json};
@@ -114,7 +114,7 @@ pub(crate) fn scene(scale: Scale) -> (Document, BTreeMap<AssetHash, Asset>) {
     let devices = stands();
     let pictures: Vec<Option<AssetHash>> = devices.iter().map(|d| d.view.as_ref().map(&mut keep)).collect();
     doc.edit_parts(|p| {
-        p.project.locations = vec![Location::new(LOC, ListCode::new("+CP1").unwrap())];
+        p.project.locations = vec![Location::new(LOC, ListTag::new("+CP1").unwrap())];
         let mut enc = Enclosure::new(LOC, Size3::new(600.0, 800.0, 250.0), Size2::new(530.0, 730.0));
         enc.in_3d = Some(Box::new(EnclosureIn3d {
             link: LinkTo3d::default(),
@@ -128,7 +128,8 @@ pub(crate) fn scene(scale: Scale) -> (Document, BTreeMap<AssetHash, Asset>) {
         let kind = PageKind::PanelLayout { enclosure: ENC, scale, view: Default::default() };
         p.pages.insert(PAGE, Page { kind, ..Page::titled("Panel from 3D").unwrap() });
         p.page_order.push(PAGE);
-        let mut item = |id, kind| p.panel_items.insert(id, PanelItem { enclosure: ENC, face: Face::Plate, kind, note: None, in_3d: None });
+        let mut item =
+            |id, kind| p.panel_items.insert(id, PanelItem { enclosure: ENC, face: Face::Plate, kind, note: None, plate: None, in_3d: None });
         let from = FacePt::new(20.0, 600.0);
         item(RAIL, PanelItemKind::Rail { from, length: Mm(490.0), axis: Axis::Horizontal, profile: RailProfile::Ts35x7_5, part: Default::default() });
         let (width, depth, style) = (Mm(60.0), Mm(80.0), TrunkingStyle::Slotted);
@@ -156,7 +157,7 @@ pub(crate) fn scene(scale: Scale) -> (Document, BTreeMap<AssetHash, Asset>) {
                 Box::new(DeviceIn3d { face: d.face, at, turn: d.turn, part_no: None, shape: Some(ShapeIn3d { size, front: Mm(d.front), picture }) })
             });
             let rail = matches!(d.n, 1 | 2 | 9).then_some(RAIL);
-            let place = PanelPlacement { face: d.face, at, turn: d.turn, rail, in_3d };
+            let place = PanelPlacement { face: d.face, at, turn: d.turn, rail, plate: None, in_3d };
             let footprint = Representation {
                 texts: Default::default(),
                 description: None,

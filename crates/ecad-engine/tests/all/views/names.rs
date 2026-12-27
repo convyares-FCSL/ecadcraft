@@ -49,11 +49,11 @@ impl Names {
 #[test]
 fn a_row_names_things_as_they_are_called_now() {
     let mut n = Names { h: H::new(0x4A), known: Vec::new(), faults: Vec::new() };
-    for code in ["+A1", "+A2", "+A1+B1"] {
-        n.run("designationadd", json!({"aspect": "location", "code": code}));
+    for tag in ["+A1", "+A2", "+A1+B1"] {
+        n.run("designationadd", json!({"aspect": "location", "tag": tag}));
     }
-    for code in ["=F1", "=F2"] {
-        n.run("designationadd", json!({"aspect": "function", "code": code}));
+    for tag in ["=F1", "=F2"] {
+        n.run("designationadd", json!({"aspect": "function", "tag": tag}));
     }
     n.run("pageprops", json!({"location": "+A2", "function": "=F2"}));
     // A feeder with a rated wire and cable, a wire on the wrong potential and points left free.
@@ -103,10 +103,10 @@ fn a_row_names_things_as_they_are_called_now() {
     assert!(says.iter().any(|s| s == "-W03 core 1 is landed at -K01 S12:2 only."), "{says:#?}");
     assert!(says.iter().any(|s| s == "-W04 core 1 is landed at -K01 S12 T1:2 only."), "{says:#?}");
 
-    for (aspect, code, to) in
+    for (aspect, tag, to) in
         [("location", "+A2", "+Z2"), ("location", "+A1", "+Z1"), ("location", "+Z1+B1", "+Q"), ("function", "=F2", "=G2"), ("function", "=F1", "=G1")]
     {
-        n.rename("designationedit", json!({"aspect": aspect, "code": code, "to": to}));
+        n.rename("designationedit", json!({"aspect": aspect, "tag": tag, "to": to}));
     }
     let devices: Vec<DeviceId> = n.h.doc().devices().iter().filter(|(_, d)| d.part_of.is_none()).map(|(c, _)| *c).collect();
     for (i, c) in devices.iter().enumerate() {

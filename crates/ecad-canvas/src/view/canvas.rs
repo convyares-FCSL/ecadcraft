@@ -3,7 +3,7 @@
 
 use egui::{Pos2, Rect, Sense};
 
-use super::press::{Press, Step, steps};
+use super::press::{Opened, Press, Step, steps};
 use super::theme::Tokens;
 use super::{CadApp, animation, cursor, framework, grips, paint, typing, value_entry, words_box};
 use crate::own::geom::Vec2;
@@ -213,7 +213,13 @@ fn presses(app: &mut CadApp, ui: &egui::Ui, xf: &Xf, pointer: &Pointer) -> bool 
                     }
                     continue;
                 }
-                let closes = app.session.settings.pickdrag && press.released_as_drag(at, now) && press.opened_window;
+                let dragged = press.released_as_drag(at, now);
+                if dragged && press.gave_corner && asks_other_corner(app) {
+                    cursor::track(app, xf, ui.ctx(), Some(xf.to_world(at)));
+                    act(app, xf.to_world(at), pointer.mods);
+                    continue;
+                }
+                let closes = app.session.settings.pickdrag && dragged && press.opened_window;
                 if closes && app.session.pending_window.is_some() {
                     let end = xf.to_world(at);
                     if app.session.prompting() {
@@ -232,13 +238,24 @@ fn presses(app: &mut CadApp, ui: &egui::Ui, xf: &Xf, pointer: &Pointer) -> bool 
     used
 }
 
-/// Acts on a press at `at`. Returns whether it opened a selection window.
-fn press_at(app: &mut CadApp, xf: &Xf, ctx: &egui::Context, at: Pos2, mods: egui::Modifiers) -> bool {
-    let had_window = app.session.pending_window.is_some();
+/// Whether the running command asks for the corner opposite the one it has.
+fn asks_other_corner(app: &CadApp) -> bool {
+    app.session.current_prompt().is_some_and(|p| p.corner)
+}
+
+/// Acts on a press at `at`. Returns what it began.
+fn press_at(app: &mut CadApp, xf: &Xf, ctx: &egui::Context, at: Pos2, mods: egui::Modifiers) -> Opened {
+    let (had_window, had_corner) = (app.session.pending_window.is_some(), asks_other_corner(app));
     let raw = xf.to_world(at);
     cursor::track(app, xf, ctx, Some(raw));
     act(app, raw, mods);
-    !had_window && app.session.pending_window.is_some()
+    if !had_window && app.session.pending_window.is_some() {
+        Opened::Window
+    } else if !had_corner && asks_other_corner(app) {
+        Opened::Rectangle
+    } else {
+        Opened::Nothing
+    }
 }
 
 /// A click with the cursor in place: it answers the prompt, or with no command running picks at `raw`.
@@ -383,6 +400,25 @@ mod tests {
         page.button(egui::PointerButton::Primary, false);
         assert_eq!(page.app.session.selection().len(), 2);
         assert!(page.app.session.pending_window.is_none());
+    }
+
+    #[test]
+    fn a_rectangle_is_drawn_by_a_drag_or_by_two_clicks() {
+        let mut page = Page::new();
+        page.app.session.start("rectang").unwrap();
+        page.point_at(Vec2::new(10.0, 10.0));
+        page.button(egui::PointerButton::Primary, true);
+        page.wait(0.5);
+        page.point_at(Vec2::new(90.0, 60.0));
+        page.wait(0.5);
+        page.button(egui::PointerButton::Primary, false);
+        assert!(!page.app.session.prompting(), "the drag gave both corners");
+        assert_eq!(page.app.session.doc().unwrap().model.len(), 1);
+        page.app.session.start("rectang").unwrap();
+        page.click(Vec2::new(20.0, 20.0));
+        assert!(page.app.session.prompting(), "a click gave the first corner alone");
+        page.click(Vec2::new(70.0, 50.0));
+        assert_eq!(page.app.session.doc().unwrap().model.len(), 2);
     }
 
     #[test]

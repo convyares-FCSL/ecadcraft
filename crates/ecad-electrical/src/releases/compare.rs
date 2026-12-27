@@ -242,6 +242,7 @@ impl<'a> Compare<'a> {
                 // A cloud marks a change; it is none.
                 Aid::Cloud(_) => return None,
                 Aid::Continuation { .. } => Sentence::new("Continuation {name}").with("name", crate::continuations::display_name(d, x)),
+                Aid::Outline(o) => Sentence::new("Outline of {device}").with("device", crate::locations::outlines::device_words(d, o.device)),
                 Aid::Box(b) => {
                     let of = |a, k: Option<String>| designations::shown(d, a, k.as_deref());
                     let name = [
@@ -651,11 +652,21 @@ impl<'a> Compare<'a> {
                     self.differ(&thing, "name", a.as_ref().map(ToString::to_string), b.as_ref().map(ToString::to_string), &marks);
                     self.differ(&thing, "caption", x.as_ref().map(ToString::to_string), y.as_ref().map(ToString::to_string), &marks);
                 }
+                (Aid::Outline(a), Aid::Outline(b)) => {
+                    let of = |d: &Document, o: &ecad_model::objects::aid::DeviceOutline| Some(crate::locations::outlines::device_words(d, o.device));
+                    if a.device != b.device {
+                        self.differ(&thing, "device", of(self.from, a), of(self.to, b), &marks);
+                    }
+                }
                 (Aid::Box(a), Aid::Box(b)) => {
                     for (field, aspect) in [("location", Aspect::Location), ("function", Aspect::Function)] {
                         let of = |d: &Document, x| designations::shown(d, aspect, designations::box_key(x, aspect).as_deref());
                         self.differ(&thing, field, of(self.from, a), of(self.to, b), &marks);
                     }
+                    let shows = |d: &Document, x: &ecad_model::LocationBox| {
+                        Some(x.shows.unwrap_or_else(|| crate::defaults::print::box_shows(d)).word().to_string())
+                    };
+                    self.differ(&thing, "shows", shows(self.from, a), shows(self.to, b), &marks);
                     let heat = |x: &ecad_model::LocationBox| x.panel_temperature.map(|t| t.to_string());
                     self.differ(&thing, "panel temperature", heat(a), heat(b), &marks);
                 }
@@ -848,6 +859,7 @@ fn panel_item_name(k: &PanelItemKind) -> &'static str {
         PanelItemKind::CutOut { .. } => "Cut-out",
         PanelItemKind::Dimension { .. } => "Dimension",
         PanelItemKind::Busbar { .. } => "Busbar",
+        PanelItemKind::FittedPlate { .. } => "Fitted plate",
     }
 }
 

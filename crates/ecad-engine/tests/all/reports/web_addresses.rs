@@ -26,7 +26,7 @@ fn every_part_takes_two_web_addresses_and_nothing_else() {
     let h = &mut f.h;
     let device = place(h, "coil", (300.0, 100.0))["device"].clone();
     h.run("partline", json!({"device": device, "add": {"manufacturer_part_no": "AB-1NO"}})).unwrap();
-    h.run("designationadd", json!({"aspect": "location", "code": "+CP9"})).unwrap();
+    h.run("designationadd", json!({"aspect": "location", "tag": "+CP9"})).unwrap();
     h.run("enclosure", json!({"location": "+CP9", "size": "800x1200x300"})).unwrap();
     let rail = h.run("rail", json!({"location": "+CP9", "from": [20, 600], "length": 400})).unwrap()["item"].clone();
     let cable = h.run("cablenew", json!({"tag": "-W9", "cores": "3"})).unwrap()["cable"].clone();

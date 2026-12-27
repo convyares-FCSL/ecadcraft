@@ -32,7 +32,7 @@ fn part(h: &mut H, d: DeviceId, manufacturer: &str, number: &str) {
 }
 
 pub(crate) fn nodes(h: &mut H) -> Nodes {
-    let place = doc(h).project().locations[0].code.to_string();
+    let place = doc(h).project().locations[0].tag.to_string();
     let cpu = node(h, "plccpu", 8);
     let coupler = node(h, "plcim", 4);
     for (n, address, manufacturer, number) in [(cpu, "192.168.0.10", "Acme", "CPU-15"), (coupler, "192.168.0.11", "Acme", "IM-2")] {
@@ -153,7 +153,7 @@ fn the_page_and_the_csv_say_what_a_technician_wires_and_tests_from() {
     let id = page_of(&mut h, "iolist.pdf");
     let page = printed(&mut h, id);
     let rows = csv(&mut h);
-    let place = doc(&mut h).project().locations[0].code.to_string();
+    let place = doc(&mut h).project().locations[0].tag.to_string();
     let tags: BTreeMap<DeviceId, String> = [n.cpu, n.coupler, n.di, n.dq, n.ai, n.iol, n.remote].map(|d| (d, tag(&mut h, d))).into();
     let row = |c: DeviceId, i: usize| rows.iter().filter(|r| r["Slot tag"] == tags[&c]).nth(i).unwrap();
 

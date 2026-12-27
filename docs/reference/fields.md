@@ -29,8 +29,8 @@ language has a second word for a part's field.
 
 | Shown name | What it is | Never shown as |
 | --- | --- | --- |
-| Tag | The designation of a device, cable, strip, loose BOM item or other tagged object, `-K01`; nothing else is a tag | Name, Reference |
-| Description | What it is, in words | |
+| Tag | What names a device, cable, strip, loose BOM item or other tagged object, `-K01`; and a location or a function, `+CP1`, `=PUMP`. One inside another has the tag of its own level, and its **full designation** is the tags from the top down, `+SITE+CP1`. Nothing else is a tag | Name, Reference; Code |
+| Description | What it is, in words: a location's is `Main room` | |
 | Manufacturer | Who makes the part | Maker |
 | Manufacturer Part No | The manufacturer's number for it | Part number, on its own |
 | Supplier | Who it is bought from | |
@@ -337,5 +337,5 @@ Wire type, Length, Cable, Core, Ferrules, Page.
 
 | Field | Kind | Required |
 | --- | --- | --- |
-| Code | typed (identity) | identity |
+| Tag | typed (identity) | identity |
 | Description (one per language ECAD draws in) | typed | yes, in one language |

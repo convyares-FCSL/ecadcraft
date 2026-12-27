@@ -495,9 +495,9 @@ fn tagged(doc: &Document, t: &str) -> Result<Option<DeviceOrHalf>, CmdError> {
 /// device or of one of its symbols, or both, each as its full designation or its own level alone
 /// ([`crate::locations::shown_tag`]).
 fn printed_place(doc: &Document, c: DeviceId, place: &str) -> bool {
-    use crate::locations::designations::{Aspect, code_of, level_of};
+    use crate::locations::designations::{Aspect, designation_of, level_of};
     let written = |a: Aspect, keys: Vec<String>| {
-        let shown = keys.into_iter().flat_map(move |k| [code_of(doc, a, &k), level_of(doc, a, &k)]).flatten();
+        let shown = keys.into_iter().flat_map(move |k| [designation_of(doc, a, &k), level_of(doc, a, &k)]).flatten();
         std::iter::once(String::new()).chain(shown).collect::<Vec<_>>()
     };
     let functions = written(Aspect::Function, crate::locations::resolve_function(doc, c).key.into_iter().collect());

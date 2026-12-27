@@ -9,7 +9,7 @@ use ecad_model::objects::panel::{
     Axis, CutOutShape, Datasheet, Face, FacePt, Mounting, PanelItemKind, PanelPlacement, QuarterTurn, RailProfile, Scale, Size2, Size3, TrunkingStyle,
 };
 use ecad_model::{
-    Device, DeviceId, Document, Enclosure, EnclosureId, Form, ListCode, Location, LocationId, Page, PageId, PageKind, PanelItem, PanelItemId,
+    Device, DeviceId, Document, Enclosure, EnclosureId, Form, ListTag, Location, LocationId, Page, PageId, PageKind, PanelItem, PanelItemId,
     ProjectId, Representation, RepresentationId, Role, Subject,
 };
 
@@ -45,8 +45,8 @@ pub(super) fn project() -> Document {
     let mut doc = Document::default();
     doc.edit_parts(|p| {
         p.project.locations = vec![
-            Location::new(LOC, ListCode::new("+CP1").unwrap()),
-            Location { parent: Some(LOC), ..Location::new(DOOR, ListCode::new("+DOOR").unwrap()) },
+            Location::new(LOC, ListTag::new("+CP1").unwrap()),
+            Location { parent: Some(LOC), ..Location::new(DOOR, ListTag::new("+DOOR").unwrap()) },
         ];
         p.enclosures.insert(ENC, Enclosure::new(LOC, Size3::new(600.0, 800.0, 250.0), Size2::new(530.0, 730.0)));
         p.pages.insert(
@@ -54,7 +54,7 @@ pub(super) fn project() -> Document {
             Page { kind: PageKind::PanelLayout { enclosure: ENC, scale: Scale::S4, view: Default::default() }, ..Page::titled("Panel").unwrap() },
         );
         p.page_order.push(PAGE);
-        let item = |kind| PanelItem { enclosure: ENC, face: Face::Plate, kind, note: None, in_3d: None };
+        let item = |kind| PanelItem { enclosure: ENC, face: Face::Plate, kind, note: None, plate: None, in_3d: None };
         p.panel_items.insert(
             RAIL,
             item(PanelItemKind::Rail {
@@ -92,7 +92,7 @@ pub(super) fn project() -> Document {
             description: None,
             subject: Subject::Device(d),
             page: PAGE,
-            form: Form::Footprint(PanelPlacement { face, at, turn: QuarterTurn::R0, rail, in_3d: None }),
+            form: Form::Footprint(PanelPlacement { face, at, turn: QuarterTurn::R0, rail, plate: None, in_3d: None }),
             role: Role::Footprint,
             items: Vec::new(),
             connection_points: Default::default(),

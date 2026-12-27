@@ -204,7 +204,7 @@ fn no_line_of_a_panel_layout_runs_through_a_text_or_a_device() {
         let sheet = run(&mut h, "newpage", json!({"title": what}));
         let sheet = PageId::parse(sheet["page"].as_str().unwrap()).unwrap();
         h.state_mut().show_page(sheet).unwrap();
-        run(&mut h, "designationadd", json!({"aspect": "location", "code": place}));
+        run(&mut h, "designationadd", json!({"aspect": "location", "tag": place}));
         let devices: Vec<Value> = (0..count)
             .map(|n| {
                 let v = run(&mut h, "place", json!({"symbol": "coil", "at": [20.0 + 20.0 * f64::from(n), 150.0]}))["device"].clone();

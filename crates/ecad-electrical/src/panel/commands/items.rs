@@ -6,8 +6,8 @@
 //!   names the `item` and sets only the fields it gives.
 //! - A rail given a new start carries the footprints on it by as much (its busbars and dimensions follow them), in the
 //!   same transaction; turning one with devices on it is `panelrotate`'s.
-//! - Deleting a rail leaves the footprints on it where they are, no longer on a rail, and deletes its busbars, in the
-//!   same transaction.
+//! - Deleting a rail leaves the footprints on it where they are, no longer on a rail (on the fitted plate the rail stood on,
+//!   if it did), and deletes its busbars, in the same transaction. Deleting a fitted plate leaves what stood on it.
 //! - A command that sets a note (or adds an item with one) answers with every note of the enclosure that does not fit
 //!   its page (`not_shown`), so no note goes missing without a word.
 
@@ -19,6 +19,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use super::enclosure::{PartTyped, location_of_code, set_part};
+use super::plates::{OnPlate, OnThePlate, change_words, let_go, middle, plate_after, plate_name, plate_there};
 use crate::commands::input::{TextOrNumber, nullable};
 use crate::commands::request::{Reply, Request};
 use crate::commands::run::{Cx, Generic, Outcome};
@@ -51,14 +52,18 @@ pub struct PanelItemReply {
 impl Reply for PanelItemReply {}
 
 /// The item to change, or where a new one goes.
-struct Target {
-    id: PanelItemId,
-    before: Option<PanelItem>,
+pub(super) struct Target {
+    pub(super) id: PanelItemId,
+    pub(super) before: Option<PanelItem>,
     enclosure: EnclosureId,
-    face: Face,
+    pub(super) face: Face,
+    /// The fitted plate the call puts it on.
+    plate: OnPlate,
 }
 
-fn target(doc: &Document, ids: &mut IdAllocator, item: Option<PanelItemId>, location: Option<&str>, face: Option<Face>) -> Result<Target, CmdError> {
+pub(super) fn target(
+    doc: &Document, ids: &mut IdAllocator, item: Option<PanelItemId>, location: Option<&str>, face: Option<Face>,
+) -> Result<Target, CmdError> {
     match (item, location) {
         (Some(_), Some(_)) => Err(CmdError::refused("Give `item` or `location`, not both.")),
         (Some(id), None) => {
@@ -68,7 +73,7 @@ fn target(doc: &Document, ids: &mut IdAllocator, item: Option<PanelItemId>, loca
                 let name = item_name(doc, id, &before);
                 return Err(CmdError::refused(format!("Use `panelmove` to move the {name} to the {}.", f.name())));
             }
-            Ok(Target { id, enclosure: before.enclosure, face: before.face, before: Some(before) })
+            Ok(Target { id, enclosure: before.enclosure, face: before.face, before: Some(before), plate: None })
         }
         (None, Some(code)) => {
             let location = location_of_code(doc, code)?;
@@ -76,13 +81,13 @@ fn target(doc: &Document, ids: &mut IdAllocator, item: Option<PanelItemId>, loca
                 .ok_or_else(|| CmdError::refused(format!("{} has no enclosure; make one with `enclosure`.", code.trim())))?;
             let face = face.unwrap_or_default();
             super::has_face(doc, enclosure, face)?;
-            Ok(Target { id: ids.fresh(), before: None, enclosure, face })
+            Ok(Target { id: ids.fresh(), before: None, enclosure, face, plate: None })
         }
         (None, None) => Err(CmdError::refused(ITEM_OR_LOCATION)),
     }
 }
 
-/// The name of item `id` in words (`rail 2`, `trunking 1`, `cut-out`, `dimension`, `busbar -Q1 to -Q3`).
+/// The name of item `id` in words (`rail 2`, `trunking 1`, `gland plate 1`, `cut-out`, `dimension`, `busbar -Q1 to -Q3`).
 pub fn item_name(doc: &Document, id: PanelItemId, it: &PanelItem) -> String {
     run_numbers(doc, it.enclosure).into_iter().find(|(r, _)| *r == id).map_or_else(
         || match &it.kind {
@@ -90,6 +95,7 @@ pub fn item_name(doc: &Document, id: PanelItemId, it: &PanelItem) -> String {
             PanelItemKind::Dimension { .. } => "dimension".to_string(),
             PanelItemKind::Rail { .. } => "rail".to_string(),
             PanelItemKind::Trunking { .. } => "trunking".to_string(),
+            PanelItemKind::FittedPlate { usage, .. } => usage.name().to_string(),
             PanelItemKind::Busbar { from, to, .. } => busbar_words(doc, *from, *to),
         },
         |(_, n)| n.to_lowercase(),
@@ -116,6 +122,7 @@ fn new_words(doc: &Document, kind: &PanelItemKind) -> String {
         }
         PanelItemKind::Dimension { .. } => "dimension".to_string(),
         PanelItemKind::Busbar { from, to, .. } => busbar_words(doc, *from, *to),
+        PanelItemKind::FittedPlate { usage, size, .. } => format!("{} {} \u{d7} {}", usage.name(), number_text(size.width.0, ""), mm(size.height.0)),
     }
 }
 
@@ -137,16 +144,22 @@ fn noted_reply(doc: &Document, look: &dyn Look, id: PanelItemId, e: EnclosureId,
 fn finish_noted(
     doc: &Document, look: &'static dyn Look, t: Target, kind: PanelItemKind, note: Option<ItemNote>,
 ) -> Result<Outcome<PanelItemReply>, CmdError> {
-    finish_carrying(doc, look, t, kind, note, Vec::new())
+    finish_carrying(doc, look, t, kind, note, Vec::new(), None)
 }
 
-/// [`finish_noted`] with `carried`: the ops that move the footprints a changed rail carries, in the same transaction.
-fn finish_carrying(
-    doc: &Document, look: &'static dyn Look, t: Target, kind: PanelItemKind, note: Option<ItemNote>, carried: Vec<Op>,
+/// [`finish_noted`] with `carried`: the ops that move what a changed rail or fitted plate carries, in the same transaction, and
+/// what that is in words.
+pub(super) fn finish_carrying(
+    doc: &Document, look: &'static dyn Look, t: Target, kind: PanelItemKind, note: Option<ItemNote>, carried: Vec<Op>, with: Option<String>,
 ) -> Result<Outcome<PanelItemReply>, CmdError> {
     // What 3D last said stays: the item changed here, not there.
     let in_3d = t.before.as_ref().and_then(|b| b.in_3d.clone());
-    let item = PanelItem { enclosure: t.enclosure, face: t.face, kind, note, in_3d };
+    let plate = match (t.plate, &t.before) {
+        (Some(None), _) | (None, None) => None,
+        (Some(Some(id)), _) => Some(plate_there(doc, t.enclosure, t.face, id)?),
+        (None, Some(b)) => plate_after(doc, b.plate, (b.face, middle(&b.kind)), (t.face, middle(&kind))),
+    };
+    let item = PanelItem { enclosure: t.enclosure, face: t.face, kind, note, plate, in_3d };
     if let Some(why) = item.problem() {
         return Err(CmdError::refused(format!("It cannot be so: {why}.")));
     }
@@ -160,35 +173,35 @@ fn finish_carrying(
                 return Ok(Outcome::answer(PanelItemReply { changed: false, ..noted_reply(doc, look, id, e, message) }));
             }
             let label = format!("Change {name} on {cp}");
-            let n = carried.len();
-            let with = if n > 0 { format!(" with {n} device{}", if n == 1 { "" } else { "s" }) } else { String::new() };
-            let message = format!("Changed the {name} on {cp}{with}.");
+            let with = with.map_or_else(String::new, |w| format!(" with {w}"));
+            let message = format!("Changed the {name} on {cp}{with}{}.", change_words(doc, before.plate, item.plate));
             let mut ops = carried;
             ops.push(Op::ModifyPanelItem { id, before, after: item });
             Ok(Outcome::edit_then(label, ops, move |doc| noted_reply(doc, look, id, e, message)).echo_message())
         }
         None => {
             let label = format!("Add {} on {cp} {}", new_words(doc, &item.kind), item.face.name());
-            let message = format!("Added {} on {cp}'s {}.", new_words(doc, &item.kind), item.face.name());
+            let on = item.plate.map_or_else(String::new, |p| format!(", on {}", plate_name(doc, p)));
+            let message = format!("Added {} on {cp}'s {}{on}.", new_words(doc, &item.kind), item.face.name());
             Ok(Outcome::edit_then(label, vec![Op::CreatePanelItem { id, item }], move |doc| noted_reply(doc, look, id, e, message)).echo_message())
         }
     }
 }
 
-fn point(p: [f64; 2]) -> FacePt {
+pub(super) fn point(p: [f64; 2]) -> FacePt {
     FacePt::new(p[0], p[1])
 }
 
-fn part(mut part: PartLine, typed: &PartTyped<'_>) -> Result<PartLine, CmdError> {
+pub(super) fn part(mut part: PartLine, typed: &PartTyped<'_>) -> Result<PartLine, CmdError> {
     set_part(&mut part, typed)?;
     Ok(part)
 }
 
-fn wrong_kind(what: &str) -> CmdError {
+pub(super) fn wrong_kind(what: &str) -> CmdError {
     CmdError::refused(format!("That item is not a {what}."))
 }
 
-fn needs(what: &str, fields: &str) -> CmdError {
+pub(super) fn needs(what: &str, fields: &str) -> CmdError {
     CmdError::refused(format!("A new {what} needs {fields}."))
 }
 
@@ -203,7 +216,7 @@ pub struct RailParams {
     /// The rail to change.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub item: Option<PanelItemId>,
-    /// The enclosure's location, by its code (`+CP1`), for a new rail.
+    /// The enclosure's location, by its tag (`+CP1`), for a new rail.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub location: Option<String>,
     /// The face.
@@ -221,6 +234,9 @@ pub struct RailParams {
     /// The profile.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub profile: Option<RailProfile>,
+    /// The fitted plate it is on, one on the same face (null: none). With none given one that is moved stays on its own while its middle is over it.
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+    pub plate: Option<Option<PanelItemId>>,
     /// The part number.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub manufacturer_part_no: Option<String>,
@@ -262,7 +278,7 @@ impl Generic for RailCmd {
     const TITLE: &'static str = "Rail";
 
     fn run(p: RailParams, cx: &mut Cx<'_>) -> Result<Outcome<PanelItemReply>, CmdError> {
-        let t = target(cx.doc, cx.ids, p.item, p.location.as_deref(), p.face)?;
+        let t = Target { plate: p.plate, ..target(cx.doc, cx.ids, p.item, p.location.as_deref(), p.face)? };
         let (from0, length0, axis0, profile0, part0) = match t.before.as_ref().map(|b| &b.kind) {
             Some(PanelItemKind::Rail { from, length, axis, profile, part }) => (Some(*from), Some(*length), *axis, *profile, part.clone()),
             Some(_) => return Err(wrong_kind("rail")),
@@ -299,7 +315,9 @@ impl Generic for RailCmd {
         }
         let kind = PanelItemKind::Rail { from, length, axis, profile: p.profile.unwrap_or(profile0), part };
         let note = t.before.as_ref().and_then(|b| b.note.clone());
-        finish_carrying(cx.doc, cx.look, t, kind, note, carried)
+        let n = carried.len();
+        let with = (n > 0).then(|| format!("{n} device{}", if n == 1 { "" } else { "s" }));
+        finish_carrying(cx.doc, cx.look, t, kind, note, carried, with)
     }
 }
 
@@ -313,7 +331,7 @@ pub struct TrunkingParams {
     /// The run to change.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub item: Option<PanelItemId>,
-    /// The enclosure's location, by its code (`+CP1`), for a new run.
+    /// The enclosure's location, by its tag (`+CP1`), for a new run.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub location: Option<String>,
     /// The face.
@@ -334,6 +352,9 @@ pub struct TrunkingParams {
     /// The type.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub style: Option<TrunkingStyle>,
+    /// The fitted plate it is on, one on the same face (null: none). With none given one that is moved stays on its own while its middle is over it.
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+    pub plate: Option<Option<PanelItemId>>,
     /// The part number.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub manufacturer_part_no: Option<String>,
@@ -376,7 +397,7 @@ impl Generic for TrunkingCmd {
 
     fn run(p: TrunkingParams, cx: &mut Cx<'_>) -> Result<Outcome<PanelItemReply>, CmdError> {
         let doc = cx.doc;
-        let t = target(doc, cx.ids, p.item, p.location.as_deref(), p.face)?;
+        let t = Target { plate: p.plate, ..target(doc, cx.ids, p.item, p.location.as_deref(), p.face)? };
         let first = crate::defaults::panel::sizes(doc).first().copied().unwrap_or((60.0, 80.0));
         let (from0, length0, axis0, size0, style0, part0) = match t.before.as_ref().map(|b| &b.kind) {
             Some(PanelItemKind::Trunking { from, length, axis, width, depth, style, part }) => {
@@ -426,7 +447,7 @@ pub struct CutoutParams {
     /// The cut-out to change.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub item: Option<PanelItemId>,
-    /// The enclosure's location, by its code (`+CP1`), for a new cut-out.
+    /// The enclosure's location, by its tag (`+CP1`), for a new cut-out.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub location: Option<String>,
     /// The face.
@@ -441,6 +462,9 @@ pub struct CutoutParams {
     /// What it is for (`Fan`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub note: Option<String>,
+    /// The fitted plate it is cut in, one on the same face (null: the wall itself). With none given one that is moved stays on its own while its middle is over it.
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+    pub plate: Option<Option<PanelItemId>>,
 }
 
 /// `cutout`: a hole in a face.
@@ -455,8 +479,7 @@ impl Generic for CutoutCmd {
     const TITLE: &'static str = "Cut-out";
 
     fn run(p: CutoutParams, cx: &mut Cx<'_>) -> Result<Outcome<PanelItemReply>, CmdError> {
-        let t = target(cx.doc, cx.ids, p.item, p.location.as_deref(), p.face)?;
-        let note0 = t.before.as_ref().and_then(|b| b.note.clone());
+        let t = Target { plate: p.plate, ..target(cx.doc, cx.ids, p.item, p.location.as_deref(), p.face)? };
         let (at0, shape0) = match t.before.as_ref().map(|b| &b.kind) {
             Some(PanelItemKind::CutOut { at, shape }) => (Some(*at), Some(*shape)),
             Some(_) => return Err(wrong_kind("cut-out")),
@@ -467,12 +490,14 @@ impl Generic for CutoutCmd {
             Some(s) => CutOutShape::read(s).ok_or_else(|| CmdError::refused(CUT_OUT_SIZE_WORDS))?,
             None => shape0.ok_or_else(|| needs("cut-out", "`at` and `size`"))?,
         };
-        let note = match p.note.as_deref() {
-            Some(v) => read_note(v)?,
-            None => note0,
-        };
+        let note = note_or(p.note.as_deref(), &t)?;
         finish_noted(cx.doc, cx.look, t, PanelItemKind::CutOut { at, shape }, note)
     }
+}
+
+/// The note of item `t` once `typed` is: as it was with nothing typed.
+pub(super) fn note_or(typed: Option<&str>, t: &Target) -> Result<Option<ItemNote>, CmdError> {
+    typed.map_or_else(|| Ok(t.before.as_ref().and_then(|b| b.note.clone())), read_note)
 }
 
 /// A note as typed: an empty one clears it.
@@ -528,7 +553,7 @@ pub struct DimensionParams {
     /// The dimension to change.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub item: Option<PanelItemId>,
-    /// The enclosure's location, by its code (`+CP1`), for a new dimension.
+    /// The enclosure's location, by its tag (`+CP1`), for a new dimension.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub location: Option<String>,
     /// The face.
@@ -692,7 +717,7 @@ impl Generic for PanelbusbarCmd {
             return Err(CmdError::refused(format!("{} and {} are on different rails; a busbar lies across one rail.", tag(from), tag(to))));
         }
         let on = doc.panel_items().get(&rail).ok_or(CmdError::NotFound(Noun::Object))?;
-        let t = Target { id: p.item.unwrap_or_else(|| cx.ids.fresh()), enclosure: on.enclosure, face: on.face, before };
+        let t = Target { id: p.item.unwrap_or_else(|| cx.ids.fresh()), enclosure: on.enclosure, face: on.face, before, plate: None };
         let typed = PartTyped {
             manufacturer_part_no: p.manufacturer_part_no.as_deref(),
             manufacturer: p.manufacturer.as_deref(),
@@ -709,8 +734,9 @@ impl Generic for PanelbusbarCmd {
     }
 }
 
-/// Deletes a rail, trunking run, cut-out, dimension or busbar (`{item}`). The footprints on a deleted rail stay where
-/// they are, no longer on a rail, and its busbars go with it. One transaction.
+/// Deletes a rail, trunking run, cut-out, fitted plate, dimension or busbar (`{item}`). The footprints on a deleted rail stay
+/// where they are, no longer on a rail, and its busbars go with it. What stood on a deleted fitted plate stays where it is.
+/// One transaction.
 #[derive(Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct DeletePanelItemParams {
@@ -726,18 +752,19 @@ impl Request for DeletePanelItemCmd {
     type Reply = PanelItemReply;
 }
 
-/// The ops of deleting panel item `id`: the footprints on it taken off it, its busbars deleted, then the item.
+/// The ops of deleting panel item `id`: what is on it taken off it, a rail's busbars deleted, then the item.
 ///
 /// # Errors
 /// No such item.
 pub fn plan_delete_panel_item(doc: &Document, id: PanelItemId) -> Result<Vec<Op>, CmdError> {
     let item = doc.panel_items().get(&id).cloned().ok_or(CmdError::NotFound(Noun::Object))?;
-    let mut ops = Vec::new();
+    let mut ops = if item.is_fitted_plate() { let_go(doc, id) } else { Vec::new() };
     for (rep, r) in doc.representations() {
         if let Form::Footprint(place) = &r.form
             && place.rail == Some(id)
         {
-            let after = ecad_model::Representation { form: Form::Footprint(ecad_model::PanelPlacement { rail: None, ..place.clone() }), ..r.clone() };
+            let place = ecad_model::PanelPlacement { rail: None, plate: item.plate, ..place.clone() };
+            let after = ecad_model::Representation { form: Form::Footprint(place), ..r.clone() };
             ops.push(Op::ModifyRepresentation { id: *rep, before: r.clone(), after });
         }
     }
@@ -757,7 +784,13 @@ impl Generic for DeletePanelItemCmd {
         let it = doc.panel_items().get(&p.item).ok_or(CmdError::NotFound(Noun::Object))?;
         let cp = doc.enclosures().get(&it.enclosure).map_or_else(String::new, |e| code(doc, e));
         let name = item_name(doc, p.item, it);
-        let reply = PanelItemReply { item: p.item, changed: true, message: format!("Deleted the {name} on {cp}."), not_shown: Vec::new() };
+        let on = OnThePlate::of(doc, p.item);
+        let stays = on.words(doc).map_or_else(String::new, |w| {
+            let (stay, they) = if on.count(doc) == 1 { ("stays", "it was") } else { ("stay", "they were") };
+            format!(" {w} {stay} on the {}, where {they}.", it.face.name())
+        });
+        let message = format!("Deleted the {name} on {cp}.{stays}");
+        let reply = PanelItemReply { item: p.item, changed: true, message, not_shown: Vec::new() };
         Ok(Outcome::edit(format!("Delete {name} on {cp}"), ops, reply).echo_message())
     }
 }

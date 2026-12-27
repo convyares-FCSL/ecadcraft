@@ -35,7 +35,7 @@
 //! | I19 | The folder order lists each folder exactly once | folders, folder order | any folder added or removed (whole order, which is short) |
 //! | I20 | A folder's parent exists, the parents form no cycle and it nests at most 8 deep | folder → parent folders | touched folders, their sub-folders (all levels) and the sub-folders of a removed one |
 //! | I21 | A page's `folder` property names an existing folder | page → folder | touched pages and pages whose properties changed; pages in a touched folder |
-//! | I22 | The location and function trees are well formed: each id once, every parent there, no entry inside itself, a code one level with its sign and once under its parent | project | any change to the project's own data |
+//! | I22 | The location and function trees are well formed: each id once, every parent there, no entry inside itself, a tag one level with its sign and once under its parent | project | any change to the project's own data |
 //! | I23 | A route has 2 to 4096 finite points, lies on an existing page, and its ends land on existing connection points and on other routes of its page | route → page, connection points, routes | touched routes; routes on a touched page, landing on a touched connection point (a cable's or a cable reference's named points count as touched with it) or on a touched route |
 //! | I25 | A drawing aid is well formed: a box's panel temperature is a number | aid | touched aids |
 //! | I26 | A loose part is well formed: a description, a quantity more than 0 and at most 9 999, whole for pieces | loose part | touched loose parts |
@@ -395,8 +395,18 @@ impl Document {
             if !self.enclosures.contains_key(&it.enclosure) {
                 return bad(format!("panel item {id} is in a missing enclosure {}", it.enclosure));
             }
+            if let Some(plate) = it.plate
+                && !self.is_plate_there(plate, it.enclosure, it.face)
+            {
+                return bad(format!("panel item {id} stands on {plate}, which is not a fitted plate of its enclosure on the same face"));
+            }
         }
         Ok(())
+    }
+
+    /// Whether `plate` is a fitted plate on `face` of `enclosure`.
+    fn is_plate_there(&self, plate: crate::PanelItemId, enclosure: crate::EnclosureId, face: crate::Face) -> bool {
+        self.panel_items.get(&plate).is_some_and(|it| it.is_fitted_plate() && it.enclosure == enclosure && it.face == face)
     }
 
     /// I31: every underlay.
@@ -494,6 +504,14 @@ impl Document {
             && !self.panel_items.get(&rail).is_some_and(|it| it.is_rail() && it.enclosure == enclosure && it.face == at.face)
         {
             return bad(format!("footprint {id} sits on {rail}, which is not a rail of its enclosure on the same face"));
+        }
+        if let Some(plate) = at.plate {
+            if at.rail.is_some() {
+                return bad(format!("footprint {id} names both a rail and a fitted plate"));
+            }
+            if !self.is_plate_there(plate, enclosure, at.face) {
+                return bad(format!("footprint {id} stands on {plate}, which is not a fitted plate of its enclosure on the same face"));
+            }
         }
         let count = referrers(&self.index.subject_reps, &r.subject)
             .filter(|o| self.representations.get(o).is_some_and(|o| matches!(o.form, Form::Footprint(_))))

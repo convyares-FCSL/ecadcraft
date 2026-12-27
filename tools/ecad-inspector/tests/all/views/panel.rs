@@ -8,14 +8,14 @@ use ecad_inspector::source::{FileSource, Source, VerifyState};
 use ecad_model::geometry::units::Mm;
 use ecad_model::objects::panel::in_3d::*;
 use ecad_model::objects::panel::{
-    Axis, CutOutShape, Datasheet, Enclosure, Face, FacePt, Mounting, PanelItem, PanelItemKind, PanelPlacement, PanelView, QuarterTurn, RailProfile,
-    Scale, Shows, Size2, Size3, View,
+    Axis, CutOutShape, Datasheet, Enclosure, Face, FacePt, Mounting, PanelItem, PanelItemKind, PanelPlacement, PanelView, PlateUse, QuarterTurn,
+    RailProfile, Scale, Shows, Size2, Size3, View,
 };
 use ecad_model::objects::panel_labels::{LabelKey, LabelLook, LabelPlace, LabelShows, Labelled, Offset, PanelLabels};
 use ecad_model::objects::underlay::{Asset, AssetHash};
 use ecad_model::{
-    Author, Device, DeviceId, EnclosureId, Form, IdAllocator, ListCode, Location, LocationId, Op, Page, PageId, PageKind, PanelItemId,
-    Representation, RepresentationId, Role, Subject,
+    Author, Device, DeviceId, EnclosureId, Form, IdAllocator, ListTag, Location, LocationId, Op, Page, PageId, PageKind, PanelItemId, Representation,
+    RepresentationId, Role, Subject,
 };
 
 use crate::common::*;
@@ -35,8 +35,9 @@ fn panel_records_are_shown_raw_and_readable() {
     let (rail2, band, walls): (PanelItemId, PageId, PageId) = (ids.fresh(), ids.fresh(), ids.fresh());
     let before = l.document().project().clone();
     let mut after = before.clone();
-    after.locations.push(Location::new(loc, ListCode::new("+CP1").unwrap()));
+    after.locations.push(Location::new(loc, ListTag::new("+CP1").unwrap()));
     let index = l.document().page_order().len();
+    let (gland, hole): (PanelItemId, PanelItemId) = (ids.fresh(), ids.fresh());
     let mut labels = PanelLabels { bom_ref: Some(LabelLook::Balloon), ..PanelLabels::default() };
     let dragged = LabelPlace::ByHand(Offset { x: Mm(12.0), y: Mm(-8.0) });
     labels.set(LabelKey { of: Labelled::Footprint(fp), shows: LabelShows::Tag }, Some((LabelLook::Leader, dragged)));
@@ -81,6 +82,7 @@ fn panel_records_are_shown_raw_and_readable() {
                             profile: RailProfile::Ts35x7_5,
                             part: Default::default(),
                         },
+                        plate: None,
                         in_3d: None,
                     },
                 },
@@ -113,6 +115,35 @@ fn panel_records_are_shown_raw_and_readable() {
                             profile: RailProfile::Ts35x7_5,
                             part: Default::default(),
                         },
+                        plate: None,
+                        in_3d: None,
+                    },
+                },
+                // A gland plate with a hole in it.
+                Op::CreatePanelItem {
+                    id: gland,
+                    item: PanelItem {
+                        enclosure: e,
+                        face: Face::BottomOutside,
+                        note: None,
+                        kind: PanelItemKind::FittedPlate {
+                            usage: PlateUse::Gland,
+                            at: FacePt::new(150.0, 100.0),
+                            size: Size2::new(200.0, 100.0),
+                            part: Default::default(),
+                        },
+                        plate: None,
+                        in_3d: None,
+                    },
+                },
+                Op::CreatePanelItem {
+                    id: hole,
+                    item: PanelItem {
+                        enclosure: e,
+                        face: Face::BottomOutside,
+                        note: None,
+                        kind: PanelItemKind::CutOut { at: FacePt::new(150.0, 100.0), shape: CutOutShape::Round { diameter: Mm(20.5) } },
+                        plate: Some(gland),
                         in_3d: None,
                     },
                 },
@@ -176,6 +207,7 @@ fn panel_records_are_shown_raw_and_readable() {
                             at: FacePt::new(100.0, 600.0),
                             turn: QuarterTurn::R90,
                             rail: Some(rail),
+                            plate: None,
                             in_3d: Some(Box::new(DeviceIn3d {
                                 face: Face::Plate,
                                 at: FacePt::new(110.0, 596.5),
@@ -235,6 +267,9 @@ fn panel_records_are_shown_raw_and_readable() {
         "\"left_out\":[{\"name\":\"Earth bar\",\"why\":\"no_device\"}]",
         "\"device_detail\":\"off\"",
         "\"shows\":{\"part\":{\"crop\":{\"rail\"",
+        // The gland plate, and the hole that names it.
+        "\"fitted_plate\":{\"at\":{\"x\":150,\"y\":100},\"size\":{\"height\":100,\"width\":200},\"use\":\"gland\"}",
+        &format!("\"plate\":\"{}\"", gland.hex()),
         // A page of two walls.
         "\"shows\":{\"whole\":{\"views\":[\"right-inside\",\"left-outside\"]}}",
         // The page's labels: the rule for each, and the one dragged.

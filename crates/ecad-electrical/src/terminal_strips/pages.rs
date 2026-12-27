@@ -405,7 +405,7 @@ pub fn far_place(doc: &Document, w: ecad_model::WireId, far: DeviceId, cx: &crat
     Some((place.text(doc.settings().reference_style()), (page, at)))
 }
 
-/// A far device's stored location as printed under a cable's arrow: its code and, when the location has one, its
+/// A far device's stored location as printed under a cable's arrow: its tag and, when the location has one, its
 /// description (`+JB1 Pump skid`). `None` when it stores none.
 pub fn far_location(doc: &Document, at: &crate::locations::Located) -> Option<String> {
     use crate::locations::designations::Aspect;

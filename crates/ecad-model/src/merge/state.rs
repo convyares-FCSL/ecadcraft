@@ -276,7 +276,7 @@ pub struct Plan {
     pub ignored: Vec<String>,
     /// Why Make them one is not offered, per tag conflict ID.
     pub unavailable: BTreeMap<String, String>,
-    /// The locations and functions of one code on both sides that the merge makes one entry, by their full
+    /// The locations and functions of one tag on both sides that the merge makes one entry, by their full
     /// designations; what is under one named here is not named again.
     pub joined: Vec<String>,
     /// Provisional tags of the source given the next provisional number.
@@ -336,6 +336,8 @@ pub(super) enum Use {
     DeviceImage,
     /// A footprint sits on the rail.
     FootprintRail,
+    /// A footprint, rail, trunking run or cut-out stands on the fitted plate.
+    OnPlate,
     /// The object cannot exist without it: removed with it.
     Whole,
 }
@@ -482,6 +484,9 @@ pub fn name_of(docs: &[&Document], obj: Obj) -> String {
             Some(crate::objects::aid::Aid::Continuation { name: Some(n), .. }) => format!("Continuation {n}"),
             Some(crate::objects::aid::Aid::Continuation { name: None, .. }) => format!("Continuation {}", x.short()),
             Some(crate::objects::aid::Aid::Cloud(_)) => "Revision cloud".to_string(),
+            Some(crate::objects::aid::Aid::Outline(o)) => {
+                format!("Outline of {}", tag_of(o.device))
+            }
             Some(crate::objects::aid::Aid::Box(_)) | None => format!("Box {}", x.short()),
         },
         Obj::LoosePart(x) => match docs.iter().find_map(|d| d.loose_parts.get(&x)) {
@@ -489,14 +494,15 @@ pub fn name_of(docs: &[&Document], obj: Obj) -> String {
             None => format!("Loose part {}", x.short()),
         },
         Obj::Enclosure(x) => {
-            let code = |d: &&Document| crate::document::project::designation(&d.project.locations, d.enclosures.get(&x)?.location);
-            format!("Enclosure {}", docs.iter().find_map(code).unwrap_or_else(|| x.short()))
+            let tag = |d: &&Document| crate::document::project::designation(&d.project.locations, d.enclosures.get(&x)?.location);
+            format!("Enclosure {}", docs.iter().find_map(tag).unwrap_or_else(|| x.short()))
         }
         Obj::PanelItem(x) => match docs.iter().find_map(|d| d.panel_items.get(&x)).map(|i| &i.kind) {
             Some(crate::objects::panel::PanelItemKind::Rail { .. }) => format!("Rail {}", x.short()),
             Some(crate::objects::panel::PanelItemKind::Trunking { .. }) => format!("Trunking {}", x.short()),
             Some(crate::objects::panel::PanelItemKind::CutOut { .. }) => format!("Cut-out {}", x.short()),
             Some(crate::objects::panel::PanelItemKind::Busbar { .. }) => format!("Busbar {}", x.short()),
+            Some(crate::objects::panel::PanelItemKind::FittedPlate { .. }) => format!("Fitted plate {}", x.short()),
             Some(crate::objects::panel::PanelItemKind::Dimension { .. }) | None => format!("Dimension {}", x.short()),
         },
         Obj::Underlay(x) => format!("Background drawing {}", x.short()),

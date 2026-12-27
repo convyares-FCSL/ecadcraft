@@ -102,10 +102,10 @@ pub struct PlaceParams {
     /// A PLC slot: its number (default the next free one).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub slot_number: Option<TextOrNumber>,
-    /// The function proposal: propose (the default), move, keep, or a code.
+    /// The function proposal: propose (the default), move, keep, or a tag.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub function: Option<String>,
-    /// The location proposal: propose (the default), move, keep, half, or a code.
+    /// The location proposal: propose (the default), move, keep, half, or a tag.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub location: Option<String>,
     /// A new device's contacts offered, as `setprop contacts` takes them (`1/2 NC, 1/2 NC`, `3P+1NO`): set on the

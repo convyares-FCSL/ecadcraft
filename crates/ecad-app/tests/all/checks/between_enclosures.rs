@@ -48,7 +48,7 @@ fn the_row_comes_and_goes_with_locations_enclosures_and_the_cable() {
     );
 
     // A name in the row that changes.
-    run(h, "designationedit", json!({"aspect": "location", "code": "+CP2", "to": "+CP7"}));
+    run(h, "designationedit", json!({"aspect": "location", "tag": "+CP2", "to": "+CP7"}));
     assert!(matches!(rows(h, KIND).as_slice(), [r] if r.contains("-H96:X1 in +CP7")), "{:?}", rows(h, KIND));
     run(h, "setprop", json!({"device": two, "key": "tag", "value": "H97"}));
     assert!(matches!(rows(h, KIND).as_slice(), [r] if r.contains("-H97:X1 in +CP7")), "{:?}", rows(h, KIND));

@@ -250,7 +250,7 @@ impl Draft<'_> {
 
     fn new_item(&mut self, id: PanelItemId, face: Face, kind: Option<PanelItemKind>, said: ItemIn3d) {
         if let Some(kind) = kind {
-            self.items.insert(id, Some(PanelItem { enclosure: self.plan.enclosure, face, kind, note: None, in_3d: Some(said) }));
+            self.items.insert(id, Some(PanelItem { enclosure: self.plan.enclosure, face, kind, note: None, plate: None, in_3d: Some(said) }));
         }
     }
 
@@ -269,6 +269,7 @@ impl Draft<'_> {
             let mut after = PanelItem { in_3d: Some(said), ..before.clone() };
             if let PanelItemKind::CutOut { at, shape: own } = &mut after.kind {
                 if self.takes(of, What::Place) {
+                    after.plate = after.plate.filter(|_| after.face == *face);
                     (after.face, *at) = (*face, place.at);
                 }
                 if self.takes(of, What::Shape) {
@@ -322,7 +323,9 @@ impl Draft<'_> {
                         }
                     }
                 }
-                PanelItemKind::Rail { .. } | PanelItemKind::Trunking { .. } | PanelItemKind::CutOut { .. } => continue,
+                PanelItemKind::Rail { .. } | PanelItemKind::Trunking { .. } | PanelItemKind::CutOut { .. } | PanelItemKind::FittedPlate { .. } => {
+                    continue;
+                }
             }
             if after != *it {
                 changed.push((*id, Some(after)));
@@ -399,8 +402,11 @@ impl Draft<'_> {
                     let own = self.rail(f.place.rail, f.place.face);
                     PanelPlacement { rail: own.or_else(|| self.rail(s.rail, f.place.face).filter(|_| there)), ..f.place.clone() }
                 }
-                _ => PanelPlacement { face: *face, at: s.place.at, turn: s.place.turn, rail: self.rail(s.rail, *face), in_3d: None },
+                _ => PanelPlacement { face: *face, at: s.place.at, turn: s.place.turn, rail: self.rail(s.rail, *face), plate: None, in_3d: None },
             };
+            // The files have no word for a fitted plate: a device stays on its own while it stays on that face, on no rail.
+            let plate = here.filter(|f| f.place.face == place.face && place.rail.is_none()).and_then(|f| f.place.plate);
+            place.plate = plate;
             let view = in_3d.shape.map(|m| m.picture.view);
             place.in_3d = Some(Box::new(in_3d));
             self.views.extend(view);
@@ -549,6 +555,8 @@ impl Draft<'_> {
 /// What of panel item `it` becomes as run `r` on `face` is, where `takes` says so.
 fn run_becomes(it: &mut PanelItem, r: &DrawnRun, face: Face, takes: impl Fn(What) -> bool) {
     if takes(What::Place) {
+        // Its fitted plate is on the face it leaves.
+        it.plate = it.plate.filter(|_| it.face == face);
         it.face = face;
     }
     match &mut it.kind {
@@ -587,6 +595,6 @@ fn run_becomes(it: &mut PanelItem, r: &DrawnRun, face: Face, takes: impl Fn(What
                 take_part(part, &r.part);
             }
         }
-        PanelItemKind::CutOut { .. } | PanelItemKind::Dimension { .. } | PanelItemKind::Busbar { .. } => {}
+        PanelItemKind::CutOut { .. } | PanelItemKind::FittedPlate { .. } | PanelItemKind::Dimension { .. } | PanelItemKind::Busbar { .. } => {}
     }
 }

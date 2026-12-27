@@ -29,14 +29,14 @@ fn hostile_location_and_list_input_is_refused_and_writes_nothing() {
         ("setlocation", json!({"devices": "abc", "value": "+CP2"})),
         ("setlocation", json!({"device": k, "type": "head", "value": "+CP2"})),
         ("setfunction", json!({"device": k, "type": "plug", "value": "=F2"})),
-        ("designationadd", json!({"aspect": "location", "code": long})),
-        ("designationadd", json!({"aspect": 1, "code": "+CP3"})),
-        ("designationadd", json!({"aspect": "location", "code": null})),
-        ("designationedit", json!({"aspect": "location", "code": "+CP1", "to": "+A\u{1b}[2J"})),
-        ("designationedit", json!({"aspect": "location", "key": {"x": 1}, "code": "+CP4"})),
+        ("designationadd", json!({"aspect": "location", "tag": long})),
+        ("designationadd", json!({"aspect": 1, "tag": "+CP3"})),
+        ("designationadd", json!({"aspect": "location", "tag": null})),
+        ("designationedit", json!({"aspect": "location", "tag": "+CP1", "to": "+A\u{1b}[2J"})),
+        ("designationedit", json!({"aspect": "location", "key": {"x": 1}, "tag": "+CP4"})),
         ("designationmerge", json!({"aspect": "location", "from": "+CP1", "into": "+CP1"})),
         ("designationmerge", json!({"aspect": "location", "from": "+CP1", "into": "+NOPE"})),
-        ("designationremove", json!({"aspect": "location", "code": "+CP1"})),
+        ("designationremove", json!({"aspect": "location", "tag": "+CP1"})),
         ("designationremove", json!({"aspect": "location", "key": "%00"})),
     ];
     for (cmd, params) in cases {
@@ -55,7 +55,7 @@ fn an_agent_merge_undoes_exactly() {
     let mut c = writer(WRITER_SEED);
     let k = hex(&c.exec("place", json!({"symbol": "coil", "at": [50, 50]})), "device");
     c.exec("setlocation", json!({"device": k, "value": "+CP01"}));
-    c.exec("designationadd", json!({"aspect": "location", "code": "+CP1"}));
+    c.exec("designationadd", json!({"aspect": "location", "tag": "+CP1"}));
     let before = c.doc();
     let n = c.log().len();
     c.exec("designationmerge", json!({"aspect": "location", "from": "+CP01", "into": "+CP1"}));

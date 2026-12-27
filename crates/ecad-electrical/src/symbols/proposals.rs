@@ -9,7 +9,7 @@
 //! - A device with another value: a **conflict**. It is listed and asked about, never changed
 //!   silently. The default answer is always Leave. JSON calls never prompt: their
 //!   `location` / `function` parameter decides (`propose`, the default: set unset devices and
-//!   leave conflicts; `move`: also move conflicting devices; `keep`: propose nothing; a code: set
+//!   leave conflicts; `move`: also move conflicting devices; `keep`: propose nothing; a tag: set
 //!   that value).
 //! - A strip proposes for the strip (its positions and levels take the strip's).
 //!
@@ -57,7 +57,7 @@ pub enum Mode {
     Move,
     /// Propose nothing.
     Keep,
-    /// Set this code.
+    /// Set this tag.
     Value(String),
     /// A connector half or pin placed: set that half's own location (`location.socket` /
     /// `location.plug`) when the connector has another one (**Half**).
@@ -72,7 +72,7 @@ impl Mode {
     pub fn of(word: Option<&str>, a: Aspect) -> Result<Mode, CmdError> {
         let Some(t) = word else { return Ok(Mode::Propose) };
         match t.trim().to_ascii_lowercase().as_str() {
-            "" => Err(CmdError::refused(format!("`{}` is \"propose\", \"move\", \"keep\" or a code", a.word()))),
+            "" => Err(CmdError::refused(format!("`{}` is \"propose\", \"move\", \"keep\" or a tag", a.word()))),
             "propose" => Ok(Mode::Propose),
             "move" => Ok(Mode::Move),
             "keep" => Ok(Mode::Keep),
@@ -95,9 +95,9 @@ impl Mode {
 pub struct Conflict {
     pub component: DeviceId,
     pub aspect: Aspect,
-    /// Its stored code (`?` for a key with no entry).
+    /// Its stored tag (`?` for a key with no entry).
     pub from: String,
-    /// The proposed code and key.
+    /// The proposed tag and key.
     pub to: String,
     pub to_key: String,
     /// Every one of its symbols is now in the proposal's context.
@@ -110,15 +110,15 @@ pub struct Conflict {
 /// What a planned proposal does.
 #[derive(Debug, Default)]
 pub struct Planned {
-    /// `SetProperty` ops (and list entries for typed codes).
+    /// `SetProperty` ops (and list entries for typed tags).
     pub ops: Vec<Op>,
-    /// The devices set: (device, aspect, code).
+    /// The devices set: (device, aspect, tag).
     pub set: Vec<(DeviceId, Aspect, String)>,
     /// The devices left with another value (unless moved: see `moved`).
     pub conflicts: Vec<Conflict>,
     /// The conflicting devices moved (JSON `move`).
     pub moved: usize,
-    /// The echo for entries a typed code added to the list.
+    /// The echo for entries a typed tag added to the list.
     pub added: Option<String>,
 }
 
@@ -135,13 +135,13 @@ fn context(doc: &Document, a: Aspect, s: &Spot, extra: &[LocBox], cache: &mut lo
     let mut boxes: Vec<LocBox> = cache.on(doc, s.page).to_vec();
     boxes.extend(extra.iter().filter(|b| b.page == s.page).cloned());
     let mut ctx = locations::context_in(doc, a, s.page, s.at, &boxes);
-    // A planned box may add its code to the list in the same ops: its entry is not in `doc` yet,
-    // so its own code stands in.
+    // A planned box may add its tag to the list in the same ops: its entry is not in `doc` yet,
+    // so its own tag stands in.
     if ctx.value.is_none()
         && let locations::Source::Box { aid, .. } = ctx.source
         && let Some(b) = extra.iter().find(|b| b.aid == aid)
     {
-        ctx.value = b.code(a).map(str::to_string);
+        ctx.value = b.tag(a).map(str::to_string);
     }
     ctx
 }
@@ -152,7 +152,7 @@ fn context(doc: &Document, a: Aspect, s: &Spot, extra: &[LocBox], cache: &mut lo
 /// device created there is read from them).
 ///
 /// # Errors
-/// A typed code that is not valid.
+/// A typed tag that is not valid.
 pub fn plan(
     doc: &Document, base: &[Op], ids: &mut IdAllocator, spots: &[Spot], modes: &[Mode; 2], extra: &[LocBox], pending: &mut Pending,
 ) -> Result<Planned, CmdError> {
@@ -166,12 +166,12 @@ pub fn plan(
         for (i, a) in Aspect::ALL.into_iter().enumerate() {
             let mode = modes.get(i).cloned().unwrap_or_default();
             let stored = crate::devices::planned_device(doc, &[base, &out.ops].concat(), s.device).and_then(|x| designations::device_key(&x, a));
-            let (key, code) = match &mode {
+            let (key, tag) = match &mode {
                 Mode::Keep => continue,
                 Mode::Value(t) => {
                     let k = pending.store(doc, ids, a, t, &mut out.ops)?;
-                    let code = designations::code_of(doc, a, &k).unwrap_or_else(|| designations::normalise(doc, a, t).unwrap_or_default());
-                    (k, code)
+                    let tag = designations::designation_of(doc, a, &k).unwrap_or_else(|| designations::normalise(doc, a, t).unwrap_or_default());
+                    (k, tag)
                 }
                 Mode::Propose | Mode::Move | Mode::Half => {
                     let ctx = context(doc, a, s, extra, &mut cache);
@@ -191,18 +191,18 @@ pub fn plan(
             if stored.is_some() && !matches!(mode, Mode::Value(_)) {
                 let from = designations::shown_text(doc, a, stored.as_deref());
                 let all_symbols = all_in(doc, a, s.device, &key, extra, &mut cache);
-                out.conflicts.push(Conflict { component: s.device, aspect: a, from, to: code.clone(), to_key: key.clone(), all_symbols, half: None });
+                out.conflicts.push(Conflict { component: s.device, aspect: a, from, to: tag.clone(), to_key: key.clone(), all_symbols, half: None });
                 if mode == Mode::Move {
                     out.moved += 1;
                 }
             }
             if set {
-                // A typed code is set by hand (fixed); a context's is not.
+                // A typed tag is set by hand (fixed); a context's is not.
                 let fixed = matches!(mode, Mode::Value(_));
                 crate::devices::edit_planned_on(doc, base, &mut out.ops, s.device, |d| {
                     *d = designations::with_device_key(d, a, Some(&key), fixed);
                 });
-                out.set.push((s.device, a, code));
+                out.set.push((s.device, a, tag));
             }
         }
     }
@@ -224,7 +224,7 @@ fn all_in(doc: &Document, a: Aspect, c: DeviceId, key: &str, extra: &[LocBox], c
 /// listed. [`Mode::Keep`] proposes nothing.
 /// `base` are the caller's planned ops these follow.
 pub(crate) fn plan_change(
-    doc: &Document, base: &[Op], a: Aspect, candidates: &[Spot], old_key: Option<&str>, new_key: &str, new_code: &str, mode: &Mode,
+    doc: &Document, base: &[Op], a: Aspect, candidates: &[Spot], old_key: Option<&str>, new_key: &str, new_tag: &str, mode: &Mode,
 ) -> Planned {
     let mut out = Planned::default();
     if *mode == Mode::Keep {
@@ -244,7 +244,7 @@ pub(crate) fn plan_change(
                     component: s.device,
                     aspect: a,
                     from: designations::shown_text(doc, a, Some(k)),
-                    to: new_code.to_string(),
+                    to: new_tag.to_string(),
                     to_key: new_key.to_string(),
                     all_symbols: true,
                     half: None,
@@ -260,7 +260,7 @@ pub(crate) fn plan_change(
             crate::devices::edit_planned_on(doc, base, &mut out.ops, s.device, |d| {
                 *d = designations::with_device_key(d, a, Some(new_key), false);
             });
-            out.set.push((s.device, a, new_code.to_string()));
+            out.set.push((s.device, a, new_tag.to_string()));
         }
     }
     out
@@ -411,10 +411,10 @@ pub(crate) fn spots_inside(doc: &Document, b: &LocBox) -> Vec<Spot> {
         .collect()
 }
 
-/// A device's stored code for the aspect a proposal is about, under that aspect's word (`function` or
+/// A device's stored tag for the aspect a proposal is about, under that aspect's word (`function` or
 /// `location`).
 #[derive(serde::Serialize, serde::Deserialize, schemars::JsonSchema, Debug, Clone, PartialEq)]
-pub enum StoredCode {
+pub enum StoredTag {
     /// Its stored function.
     #[serde(rename = "function")]
     Function(String),
@@ -423,16 +423,16 @@ pub enum StoredCode {
     Location(String),
 }
 
-/// A device set to the proposed code.
+/// A device set to the proposed tag.
 #[derive(serde::Serialize, serde::Deserialize, schemars::JsonSchema, Debug, Clone, PartialEq)]
 pub struct ProposalSet {
     /// The device.
     pub device: DeviceId,
-    /// The code it now has.
+    /// The tag it now has.
     pub value: String,
 }
 
-/// A device that keeps another code than the one proposed.
+/// A device that keeps another tag than the one proposed.
 #[derive(serde::Serialize, serde::Deserialize, schemars::JsonSchema, Debug, Clone, PartialEq)]
 pub struct ProposalConflict {
     /// The device.
@@ -441,10 +441,10 @@ pub struct ProposalConflict {
     pub tag: String,
     /// Function or location.
     pub aspect: Aspect,
-    /// Its stored code, under the aspect's word.
+    /// Its stored tag, under the aspect's word.
     #[serde(flatten)]
-    pub stored: StoredCode,
-    /// The code proposed.
+    pub stored: StoredTag,
+    /// The tag proposed.
     pub proposed: String,
     /// Every one of its symbols is now in the proposal's context.
     pub all_symbols: bool,
@@ -455,7 +455,7 @@ pub struct ProposalConflict {
 pub struct AspectProposal {
     /// The devices set.
     pub set: Vec<ProposalSet>,
-    /// The devices that keep another code.
+    /// The devices that keep another tag.
     pub conflicts: Vec<ProposalConflict>,
 }
 
@@ -481,7 +481,7 @@ impl ProposalReply {
 /// What a planned proposal did, per aspect: the devices set and the conflicts.
 pub fn reply(doc: &Document, p: &Planned) -> ProposalReply {
     let one = |a: Aspect| AspectProposal {
-        set: p.set.iter().filter(|(_, x, _)| *x == a).map(|(c, _, code)| ProposalSet { device: *c, value: code.clone() }).collect(),
+        set: p.set.iter().filter(|(_, x, _)| *x == a).map(|(c, _, tag)| ProposalSet { device: *c, value: tag.clone() }).collect(),
         conflicts: p
             .conflicts
             .iter()
@@ -491,8 +491,8 @@ pub fn reply(doc: &Document, p: &Planned) -> ProposalReply {
                 tag: crate::devices::tags::tag_words(doc, x.component),
                 aspect: a,
                 stored: match a {
-                    Aspect::Function => StoredCode::Function(x.from.clone()),
-                    Aspect::Location => StoredCode::Location(x.from.clone()),
+                    Aspect::Function => StoredTag::Function(x.from.clone()),
+                    Aspect::Location => StoredTag::Location(x.from.clone()),
                 },
                 proposed: x.to.clone(),
                 all_symbols: x.all_symbols,
@@ -530,7 +530,7 @@ pub fn conflict_words(doc: &Document, conflicts: &[Conflict]) -> Vec<String> {
 pub fn place_words(doc: &Document, c: DeviceId, joined: bool, p: &Planned) -> Vec<String> {
     let tag = crate::devices::tags::tag_words(doc, c);
     let values: Vec<String> =
-        Aspect::ALL.into_iter().filter_map(|a| p.set.iter().find(|(x, y, _)| *x == c && *y == a).map(|(_, _, code)| code.clone())).collect();
+        Aspect::ALL.into_iter().filter_map(|a| p.set.iter().find(|(x, y, _)| *x == c && *y == a).map(|(_, _, tag)| tag.clone())).collect();
     let mut out = Vec::new();
     match (joined, values.is_empty()) {
         (false, true) if locations::resolve(doc, c).value.is_none() => out.push(format!("Placed {tag} (no location).")),
@@ -594,7 +594,7 @@ pub(crate) fn still_valid(doc: &Document, conflicts: &[Conflict]) -> Vec<Conflic
         .iter()
         .filter(|c| {
             let Some(comp) = doc.devices().get(&c.component) else { return false };
-            designations::code_of(doc, c.aspect, &c.to_key).is_some()
+            designations::designation_of(doc, c.aspect, &c.to_key).is_some()
                 && designations::device_key(comp, c.aspect).as_deref() != Some(c.to_key.as_str())
         })
         .cloned()

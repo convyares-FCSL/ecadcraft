@@ -5,10 +5,10 @@
 use ecad_model::geometry::units::Mm;
 use ecad_model::objects::panel::{
     Anchor, Axis, CutOutShape, Datasheet, Enclosure, Face, FacePt, ItemPoint, Mounting, PanelItem, PanelItemKind, PanelPlacement, PanelView,
-    QuarterTurn, RailProfile, Scale, Shows, Size2, Size3, TrunkingStyle, View, ViewSet,
+    PlateUse, QuarterTurn, RailProfile, Scale, Shows, Size2, Size3, TrunkingStyle, View, ViewSet,
 };
 use ecad_model::{
-    Author, Device, DeviceId, DeviceType, Document, EnclosureId, Form, IdAllocator, Ledger, ListCode, Location, LocationId, Op, Page, PageId,
+    Author, Device, DeviceId, DeviceType, Document, EnclosureId, Form, IdAllocator, Ledger, ListTag, Location, LocationId, Op, Page, PageId,
     PageKind, PanelItemId, Representation, RepresentationId, Role, Subject,
 };
 
@@ -30,8 +30,8 @@ fn fx(seed: u64) -> Fx {
         (ids.fresh(), ids.fresh(), ids.fresh(), ids.fresh(), ids.fresh());
     let before = l.document().project().clone();
     let mut after = before.clone();
-    after.locations.push(Location::new(cp1, ListCode::new("+CP1").unwrap()));
-    after.locations.push(Location::new(cp2, ListCode::new("+CP2").unwrap()));
+    after.locations.push(Location::new(cp1, ListTag::new("+CP1").unwrap()));
+    after.locations.push(Location::new(cp2, ListTag::new("+CP2").unwrap()));
     l.commit(
         Author::User,
         "setup",
@@ -69,6 +69,7 @@ fn rail(e: EnclosureId, face: Face) -> PanelItem {
             profile: RailProfile::Ts35x7_5,
             part: ecad_model::objects::parts::PartLine::default(),
         },
+        plate: None,
         in_3d: None,
     }
 }
@@ -79,7 +80,7 @@ fn footprint(device: DeviceId, page: PageId, face: Face, rail: Option<PanelItemI
         description: None,
         subject: Subject::Device(device),
         page,
-        form: Form::Footprint(PanelPlacement { face, at: FacePt::new(100.0, 600.0), turn: QuarterTurn::R0, rail, in_3d: None }),
+        form: Form::Footprint(PanelPlacement { face, at: FacePt::new(100.0, 600.0), turn: QuarterTurn::R0, rail, plate: None, in_3d: None }),
         role: Role::Footprint,
         items: Vec::new(),
         connection_points: Default::default(),
@@ -130,6 +131,7 @@ fn every_panel_op_is_undone_by_its_inverse() {
             style: TrunkingStyle::Slotted,
             part: ecad_model::objects::parts::PartLine::default(),
         },
+        plate: None,
         in_3d: None,
     };
     let cut = PanelItem {
@@ -137,6 +139,7 @@ fn every_panel_op_is_undone_by_its_inverse() {
         face: Face::DoorOutside,
         note: None,
         kind: PanelItemKind::CutOut { at: FacePt::new(300.0, 400.0), shape: CutOutShape::Round { diameter: Mm(22.5) } },
+        plate: None,
         in_3d: None,
     };
     let dim = PanelItem {
@@ -149,6 +152,7 @@ fn every_panel_op_is_undone_by_its_inverse() {
             axis: Axis::Horizontal,
             offset: Mm(-20.0),
         },
+        plate: None,
         in_3d: None,
     };
     let bigger = Enclosure { size: Size3::new(800.0, 1000.0, 300.0), ..enclosure(f.cp1) };
@@ -204,6 +208,40 @@ fn every_panel_op_is_undone_by_its_inverse() {
     assert!(f.l.document().enclosures().is_empty() && f.l.document().panel_items().is_empty());
     f.l.undo(Author::User).unwrap();
     assert_eq!(f.l.document(), &doc);
+}
+
+/// A thing stands on a fitted plate of its own enclosure and face, a device on a rail names the rail alone, and a file says
+/// nothing of plates where there are none.
+#[test]
+fn a_thing_stands_on_a_plate_of_its_own_face() {
+    let mut f = fx(0x9a07);
+    let (e, page, r) = with_panel(&mut f);
+    let (plate, hole, fp): (PanelItemId, PanelItemId, RepresentationId) = (f.ids.fresh(), f.ids.fresh(), f.ids.fresh());
+    let at = FacePt::new(100.0, 100.0);
+    let kind = PanelItemKind::FittedPlate { usage: PlateUse::Gland, at, size: Size2::new(200.0, 100.0), part: Default::default() };
+    let item = |face, plate, kind| PanelItem { enclosure: e, face, note: None, kind, plate, in_3d: None };
+    let cut = PanelItemKind::CutOut { at, shape: CutOutShape::Round { diameter: Mm(20.0) } };
+    f.l.commit(Author::User, "plate", vec![Op::CreatePanelItem { id: plate, item: item(Face::BottomOutside, None, kind.clone()) }]).unwrap();
+
+    let make = |face, on| vec![Op::CreatePanelItem { id: hole, item: item(face, Some(on), cut.clone()) }];
+    err(&mut f.l, make(Face::BottomInside, plate));
+    err(&mut f.l, make(Face::Plate, r));
+    let on_both = |plate| {
+        let mut rep = footprint(f.k1, page, Face::Plate, Some(r));
+        if let Form::Footprint(p) = &mut rep.form {
+            p.plate = plate;
+        }
+        vec![Op::LinkRepresentation { id: fp, rep }]
+    };
+    err(&mut f.l, on_both(Some(plate)));
+    f.l.commit(Author::User, "hole", make(Face::BottomOutside, plate)).unwrap();
+    err(&mut f.l, vec![Op::DeletePanelItem { id: plate, item: item(Face::BottomOutside, None, kind.clone()) }]);
+
+    let written = serde_json::to_value(item(Face::BottomOutside, None, kind)).unwrap();
+    assert_eq!(written["kind"]["fitted_plate"]["use"], "gland", "{written}");
+    assert!(written.get("plate").is_none() && serde_json::to_value(rail(e, Face::Plate)).unwrap().get("plate").is_none(), "{written}");
+    let held = serde_json::to_value(&f.l.document().panel_items()[&hole]).unwrap();
+    assert_eq!(serde_json::from_value::<PanelItem>(held).unwrap(), f.l.document().panel_items()[&hole]);
 }
 
 /// An enclosure names a listed location entry, one enclosure per entry, and is the size of something.
@@ -317,7 +355,7 @@ fn datasheet_values_are_numbers_and_a_pitch_is_a_strips() {
 fn panel_records_are_read_strictly() {
     let e = EnclosureId(1);
     let r = PanelItemId(2);
-    let item = |kind| PanelItem { enclosure: e, face: Face::Plate, kind, note: None, in_3d: None };
+    let item = |kind| PanelItem { enclosure: e, face: Face::Plate, kind, note: None, plate: None, in_3d: None };
     let cases: Vec<(String, PanelItem)> = vec![
         (
             format!(
@@ -329,6 +367,7 @@ fn panel_records_are_read_strictly() {
                 face: Face::DoorOutside,
                 note: Some(ecad_model::objects::panel::ItemNote::new("Fan").unwrap()),
                 kind: PanelItemKind::CutOut { at: FacePt::new(300.0, 400.0), shape: CutOutShape::Round { diameter: Mm(22.5) } },
+                plate: None,
                 in_3d: None,
             },
         ),
@@ -375,7 +414,8 @@ fn panel_records_are_read_strictly() {
     ] {
         assert!(serde_json::from_str::<PanelItem>(&not_stored).is_err(), "{not_stored}");
     }
-    let placed = PanelPlacement { face: Face::DoorOutside, at: FacePt::new(10.0, 20.0), turn: QuarterTurn::R90, rail: None, in_3d: None };
+    let placed =
+        PanelPlacement { face: Face::DoorOutside, at: FacePt::new(10.0, 20.0), turn: QuarterTurn::R90, rail: None, plate: None, in_3d: None };
     let text = serde_json::to_string(&Form::Footprint(placed)).unwrap();
     assert_eq!(text, r#"{"Footprint":{"face":"door-outside","at":{"x":10.0,"y":20.0},"turn":"90"}}"#);
     assert!(serde_json::from_str::<Form>(&text.replace("\"90\"", "\"45\"")).is_err());

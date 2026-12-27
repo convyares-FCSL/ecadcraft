@@ -19,8 +19,8 @@ impl ReportModels {
     }
 
     pub(super) fn add_loose(&mut self, doc: &Document, id: LoosePartId) {
-        use crate::locations::designations::{Aspect, code_of};
-        if let Some(f) = doc.loose_parts().get(&id).and_then(|p| p.function).and_then(|f| code_of(doc, Aspect::Function, &f.hex())) {
+        use crate::locations::designations::{Aspect, designation_of};
+        if let Some(f) = doc.loose_parts().get(&id).and_then(|p| p.function).and_then(|f| designation_of(doc, Aspect::Function, &f.hex())) {
             self.item_functions.insert(id, f);
         }
         if let Some(p) = doc.loose_parts().get(&id).filter(|p| !p.user.is_empty()) {

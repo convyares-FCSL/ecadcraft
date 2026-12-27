@@ -442,6 +442,8 @@ pub struct ShellState {
     pub text_panel: bool,
     /// Publish's Text weight: sheet text printed and exported in its font's regular face instead of semi-bold.
     pub print_regular_text: bool,
+    /// What the Print window was last printed with, on this computer.
+    pub print: crate::publish::to_printer::Choice,
     /// The sheet the page is drawn on (`ui.sheet`), per person: Paper, Follow
     /// (the interface theme) or Dark; the screen only.
     pub sheet: crate::canvas::Sheet,
@@ -519,6 +521,7 @@ impl Default for ShellState {
             companion: None,
             text_panel: false,
             print_regular_text: false,
+            print: Default::default(),
             sheet: crate::canvas::Sheet::Paper,
             grid: true,
             grid_lines: false,

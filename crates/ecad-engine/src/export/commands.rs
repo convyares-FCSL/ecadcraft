@@ -17,11 +17,11 @@ use crate::project::Project;
 use crate::reports::commands::{ScopeParam, scope_of};
 
 /// The commands of this module with a typed input.
-pub(crate) const TYPED: &[Typed] = &[Typed::of::<Exportdxf>()];
+pub(crate) const TYPED: &[Typed] = &[Typed::of::<Exportdxf>(), Typed::of::<super::print::Print>()];
 
 /// The commands this module adds.
 pub(crate) fn specs() -> Vec<CommandSpec> {
-    vec![CommandSpec::new(Exportdxf::ID, "Export DXF", crate::commands::input::typed::<Exportdxf>).noundo()]
+    vec![CommandSpec::new(Exportdxf::ID, "Export DXF", crate::commands::input::typed::<Exportdxf>).noundo(), super::print::spec()]
 }
 
 /// The project's pages as DXF files, one per page (one per sheet of a generated page that runs

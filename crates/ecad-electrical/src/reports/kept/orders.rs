@@ -12,9 +12,9 @@ impl ReportModels {
         self.function_ids = doc.project().functions.iter().filter_map(|f| Some((doc.project().function_designation(f.id)?, f.id))).collect();
     }
 
-    /// The group of the BOM by location at `code` (`None`: no location).
-    pub(super) fn at_location(&self, code: Option<&str>) -> Option<BomGroup> {
-        match code {
+    /// The group of the BOM by location at `tag` (`None`: no location).
+    pub(super) fn at_location(&self, tag: Option<&str>) -> Option<BomGroup> {
+        match tag {
             None => Some(BomGroup::Location(None)),
             Some(c) => self.location_ids.get(c).map(|id| BomGroup::Location(Some(*id))),
         }
@@ -47,9 +47,9 @@ impl ReportModels {
     /// location it was ordered for, and that row.
     fn rolled_away(&self, id: &BomRowId) -> Option<(&str, BomRowId)> {
         let BomGroup::Location(Some(own)) = id.group else { return None };
-        let (code, _) = self.location_ids.iter().find(|(_, l)| **l == own)?;
-        let at = self.listed_at(Some(code)).filter(|at| *at != code)?;
-        Some((code, BomRowId { group: self.at_location(Some(at))?, ..id.clone() }))
+        let (tag, _) = self.location_ids.iter().find(|(_, l)| **l == own)?;
+        let at = self.listed_at(Some(tag)).filter(|at| *at != tag)?;
+        Some((tag, BomRowId { group: self.at_location(Some(at))?, ..id.clone() }))
     }
 
     /// A row per typed order whose BOM row has another Qty now, or is gone. Each is read in the grouping it was typed in.
@@ -75,7 +75,7 @@ impl ReportModels {
                             Sentence::new("{part}: Order qty {order} is for {own}, which the BOM lists with {at} now; it does not count there")
                                 .with("part", Fill::own(now.name()))
                                 .with("order", Fill::own(order.text(now.metres)))
-                                .with("own", Fill::names(at_code(id), own.to_string()))
+                                .with("own", Fill::names(at_tag(id), own.to_string()))
                                 .with("at", at),
                         ));
                     }
@@ -112,7 +112,7 @@ fn order_check(said: Sentence) -> Check {
 }
 
 /// The location row `id` is listed under, as what a check's words name.
-fn at_code(id: &BomRowId) -> Option<About> {
+fn at_tag(id: &BomRowId) -> Option<About> {
     match id.group {
         BomGroup::Location(at) => at.map(About::Location),
         _ => None,

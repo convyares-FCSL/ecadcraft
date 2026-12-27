@@ -476,7 +476,7 @@ themed: on a light interface ACI cyan and green keep their poor contrast, a know
 
 | Token | Value | Used for |
 | --- | --- | --- |
-| `ecad.location-box` | ACI 7, ByLayer on `ECAD-LOCATIONS`, linetype `DASHED`, lineweight `ecad.wire-weight` | Location boxes |
+| `ecad.location-box` | ACI 7, ByLayer on `ECAD-LOCATIONS`, linetype `DASHED`, lineweight `ecad.wire-weight` | Location boxes and devices' outlines |
 | `ecad.function-box.linetype` | `DASHDOT`, our own definition | Outline of a box that carries a function (a function box, or a box with both a function and a location) |
 
 ## Reports
@@ -560,6 +560,7 @@ ticks and the hatch pitch are paper millimetres, the same at every scale.
 | `ecad.panel.picture` | `sheet.ink`, 0.13 mm | The inner lines of a picture from 3D, down to 1:5 unless the page's Device detail says otherwise | yes |
 | `ecad.panel.label` | Tag style, 0.5 text heights clear of every line on its device, 0.2 where there is no more room; its line and circle `sheet.ink`, 0.13 mm, the circle 2.8 text heights across or wider for its number; `?` in `sheet.missing_data`; on the layer `ECAD-PANEL-LABELS`, which is not locked | Tags and BOM refs | yes |
 | `ecad.panel.cutout` | `sheet.ink`, 0.25 mm, `ECAD_DASHED`, centre cross 0.13 mm | Cut-outs, drawn or from the datasheet of a device in a door or wall, on the side they are on and mirrored on the other | yes |
+| `ecad.panel.fittedplate` | `sheet.ink`, 0.25 mm, solid on the side it is on, `ECAD_DASHED` and mirrored on the other; behind what stands on it; its name over its left end in the Description style | Fitted plates | yes |
 | `ecad.panel.dimension` | `sheet.ink_2`, 0.13 mm, oblique ticks 1.5 mm; text in the Description style | Dimensions; the overall sizes 8 mm outside a face | yes |
 | `ecad.panel.caption` | `sheet.ink`, Description style, 16 mm under the face | `Mounting plate 530 × 730`, `Door (outside) 600 × 800`; on two lines under a view narrower than that | yes |
 | `ecad.panel.placeholder` | `sheet.missing_data`, `ECAD_DASHED`, with `size?` | A footprint with no size | yes (missing data) |

@@ -530,7 +530,7 @@ fn a_report() {
 fn the_project_its_settings_and_its_standard() {
     // The target's own marks, which no merge brings across.
     let marks = json!({"K": {"mark": 1, "was": 2, "generation": 3}});
-    let place = |n: u128, code: &str| json!({"id": id(n), "code": code});
+    let place = |n: u128, tag: &str| json!({"id": id(n), "tag": tag});
     Record {
         unset: serde_json::to_value(Project { numbering_high: serde_json::from_value(marks.clone()).unwrap(), ..Project::default() }).unwrap(),
         set: json!({
@@ -546,7 +546,7 @@ fn the_project_its_settings_and_its_standard() {
     .check();
     Record {
         unset: place(2, "+A"),
-        set: json!({"id": id(2), "parent": id(4), "code": "+B", "descriptions": {"english": "Pumps"}}),
+        set: json!({"id": id(2), "parent": id(4), "tag": "+B", "descriptions": {"english": "Pumps"}}),
         same: &["id"],
         asks: &[],
         object: Obj::Project,

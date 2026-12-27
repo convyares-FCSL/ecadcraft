@@ -814,6 +814,11 @@ impl Document {
         referrers(&self.index.continuations, &key.to_string()).collect()
     }
 
+    /// The outlines (drawing aids) of device `c`, in ID order.
+    pub fn outlines_of(&self, c: DeviceId) -> Vec<crate::naming::id::AidId> {
+        referrers(&self.index.outlines, &c).collect()
+    }
+
     /// Every continuation name key and its continuations, through the name index.
     pub fn continuation_names(&self) -> impl Iterator<Item = (&str, crate::naming::id::AidId)> {
         self.index.continuations.iter().flat_map(|(k, ids)| ids.keys().map(move |c| (k.as_str(), *c)))

@@ -866,6 +866,7 @@ impl crate::shell::app::App {
                     self.panel.reveal(pg);
                 }
             }
+            App::Print => self.open_print_here(),
             App::OpenPage => self.show_page(page.ok_or(AppError::refused("no page"))?)?,
             App::NewPage => {
                 // From a page row in a folder: a new page in that folder (as the row's menu did).

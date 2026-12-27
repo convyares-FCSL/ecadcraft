@@ -394,7 +394,7 @@ fn one_panel_on_both_branches_is_settled_in_the_window() {
     h.run_steps(3);
     click(&mut h, panel::HISTORY_TAB);
     run(&mut h, "newpage", json!({"location": "+CP1"}));
-    run(&mut h, "designationadd", json!({"aspect": "location", "code": "+CP9"}));
+    run(&mut h, "designationadd", json!({"aspect": "location", "tag": "+CP9"}));
     // Two devices of +CP1's panel.
     let d = doc(&mut h);
     let k1 = d.components_tagged("-K01")[0];
@@ -443,7 +443,7 @@ fn one_panel_on_both_branches_is_settled_in_the_window() {
     assert_eq!(stands(&mut h, k1), k1_was, "main's device is back where it was");
     assert_ne!(stands(&mut h, k2), k2_was, "the branch's stays where it was put");
     let d = doc(&mut h);
-    let cp9 = d.project().locations.iter().find(|l| l.code.as_str() == "+CP9").expect("+CP9 is listed").id;
+    let cp9 = d.project().locations.iter().find(|l| l.tag.as_str() == "+CP9").expect("+CP9 is listed").id;
     let widths: Vec<f64> = d.enclosures().values().filter(|e| e.location == cp9).map(|e| e.size.width.0).collect();
     assert_eq!(widths, [800.0], "+CP9 has the branch's enclosure alone");
 }

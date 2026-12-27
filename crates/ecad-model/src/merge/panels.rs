@@ -10,6 +10,8 @@
 //! - Two devices the sides put in one place on a face are a conflict too ([`resolve_places`]): the one kept stays, the other
 //!   goes back to where it was before the branches parted, or off the panel where that is taken or it was on none. Devices
 //!   that one side alone put there are that side's own doing: Checks says so, not the merge.
+//! - What one side put on a fitted plate that the other moved to another face stays where it is, on no plate
+//!   ([`settle_plates`]).
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -285,6 +287,7 @@ pub(super) fn resolve_places(ctx: &mut Ctx<'_, '_>, m: &mut Document, meets: &Me
                 Some(mut r) => {
                     if let Form::Footprint(p) = &mut r.form {
                         p.rail = p.rail.filter(|rail| m.panel_items.contains_key(rail));
+                        p.plate = p.plate.filter(|plate| m.panel_items.contains_key(plate));
                     }
                     m.representations.insert(id, r);
                     moved.push(id);
@@ -302,5 +305,25 @@ pub(super) fn resolve_places(ctx: &mut Ctx<'_, '_>, m: &mut Document, meets: &Me
     let put: Vec<RepresentationId> = ours.into_iter().chain(theirs).filter(|id| !moved.contains(id) && m.representations.contains_key(id)).collect();
     for (id, _) in meets(&indexed(m), &moved, &put) {
         m.representations.remove(&id);
+    }
+}
+
+/// Takes what no longer lies on the face of the fitted plate it names off that plate. A device on a rail is where its rail is.
+pub(super) fn settle_plates(inp: &Inputs<'_>, m: &mut Document) {
+    let plates: BTreeMap<_, _> = m.panel_items.iter().filter(|(_, it)| it.is_fitted_plate()).map(|(id, it)| (*id, (it.enclosure, it.face))).collect();
+    for id in &inp.scope.touched.panel_items {
+        if let Some(it) = m.panel_items.get_mut(id) {
+            let at = (it.enclosure, it.face);
+            it.plate = it.plate.filter(|p| plates.get(p) == Some(&at));
+        }
+    }
+    let pages = &m.pages;
+    for id in &inp.scope.touched.representations {
+        let Some(r) = m.representations.get_mut(id) else { continue };
+        let e = pages.get(&r.page).and_then(|p| p.kind.enclosure());
+        if let Form::Footprint(p) = &mut r.form {
+            let at = e.map(|e| (e, p.face));
+            p.plate = p.plate.filter(|x| p.rail.is_none() && at.is_some() && plates.get(x).copied() == at);
+        }
     }
 }

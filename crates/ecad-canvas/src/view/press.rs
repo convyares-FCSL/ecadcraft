@@ -5,7 +5,8 @@
 //!
 //! - holding still, or staying within the press tolerance, never makes a drag;
 //! - once the pointer leaves the tolerance a timer starts; a button still down [`DRAG_DELAY`]
-//!   later is a drag (a selection window the press opened closes where the button comes up);
+//!   later is a drag (a selection window the press opened closes where the button comes up, and a
+//!   rectangle whose first corner the press gave takes its other one there);
 //! - returning within the selection-window tolerance resets the timer; a button that comes up
 //!   there or before the delay was a click (the window waits for the next press).
 //!
@@ -25,6 +26,16 @@ const WINDOW_TOLERANCE: f32 = 12.0;
 /// How long (seconds) the button must stay down outside the tolerance for the press to be a drag.
 pub(super) const DRAG_DELAY: f64 = 0.25;
 
+/// What a press began that a drag from it ends.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Opened {
+    Nothing,
+    /// A selection window: its first corner.
+    Window,
+    /// A command's rectangle: its first corner.
+    Rectangle,
+}
+
 /// A primary-button press being held.
 #[derive(Clone, Copy, Debug)]
 pub(super) struct Press {
@@ -33,19 +44,21 @@ pub(super) struct Press {
     left_at: Option<f64>,
     /// The press opened a selection window (set its first corner).
     pub(super) opened_window: bool,
+    /// The press gave a command the first corner of a rectangle.
+    pub(super) gave_corner: bool,
     /// The press went down on a grip with no command running, with these modifiers: it is a click
     /// on the grip if the button comes up near it ([`Self::grip_click`]).
     on_grip: Option<Modifiers>,
 }
 
 impl Press {
-    pub(super) fn new(origin: Pos2, opened_window: bool) -> Self {
-        Self { origin, left_at: None, opened_window, on_grip: None }
+    pub(super) fn new(origin: Pos2, opened: Opened) -> Self {
+        Self { origin, left_at: None, opened_window: opened == Opened::Window, gave_corner: opened == Opened::Rectangle, on_grip: None }
     }
 
     /// A press on a grip with no command running, acted on when the button comes up.
     pub(super) fn on_grip(origin: Pos2, modifiers: Modifiers) -> Self {
-        Self { origin, left_at: None, opened_window: false, on_grip: Some(modifiers) }
+        Self { origin, left_at: None, opened_window: false, gave_corner: false, on_grip: Some(modifiers) }
     }
 
     /// For a press on a grip ([`Self::on_grip`]) whose button came up at `pos`: `Some` (where it
@@ -107,14 +120,14 @@ mod tests {
 
     #[test]
     fn staying_within_the_tolerance_is_a_click_however_long_the_button_is_held() {
-        let mut p = Press::new(pos2(100.0, 100.0), true);
+        let mut p = Press::new(pos2(100.0, 100.0), Opened::Window);
         p.moved(pos2(104.0, 103.0), 0.5);
         assert!(!p.released_as_drag(pos2(105.0, 100.0), 5.0));
     }
 
     #[test]
     fn letting_go_soon_after_leaving_the_tolerance_is_a_click() {
-        let mut p = Press::new(pos2(100.0, 100.0), true);
+        let mut p = Press::new(pos2(100.0, 100.0), Opened::Window);
         p.moved(pos2(115.0, 100.0), 1.0);
         assert!(!p.released_as_drag(pos2(130.0, 100.0), 1.0 + DRAG_DELAY / 2.0));
     }
@@ -122,14 +135,14 @@ mod tests {
     #[test]
     fn holding_still_then_moving_and_letting_go_quickly_is_a_click() {
         // The timer starts when the pointer leaves the tolerance, not when the button goes down.
-        let mut p = Press::new(pos2(100.0, 100.0), true);
+        let mut p = Press::new(pos2(100.0, 100.0), Opened::Window);
         p.moved(pos2(101.0, 100.0), 2.0);
         assert!(!p.released_as_drag(pos2(140.0, 100.0), 2.05));
     }
 
     #[test]
     fn a_button_still_down_after_the_delay_is_a_drag() {
-        let mut p = Press::new(pos2(100.0, 100.0), true);
+        let mut p = Press::new(pos2(100.0, 100.0), Opened::Window);
         p.moved(pos2(115.0, 100.0), 1.0);
         p.moved(pos2(200.0, 150.0), 1.1);
         assert!(p.released_as_drag(pos2(250.0, 160.0), 1.0 + DRAG_DELAY));
@@ -141,7 +154,7 @@ mod tests {
         assert!(p.is_on_grip());
         assert_eq!(p.grip_click(pos2(103.0, 104.0)), Some((pos2(100.0, 100.0), Modifiers::SHIFT)));
         assert_eq!(p.grip_click(pos2(120.0, 100.0)), None, "a drag from the grip is no click");
-        let elsewhere = Press::new(pos2(100.0, 100.0), false);
+        let elsewhere = Press::new(pos2(100.0, 100.0), Opened::Nothing);
         assert!(!elsewhere.is_on_grip());
         assert_eq!(elsewhere.grip_click(pos2(100.0, 100.0)), None);
     }

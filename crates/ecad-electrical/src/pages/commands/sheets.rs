@@ -479,9 +479,9 @@ fn absorb(into: &mut Planned, x: Planned) {
     into.moved += x.moved;
 }
 
-/// The code of entry `key` of aspect `a`, also when `pending` adds it in this transaction.
-fn code_with(doc: &Document, pending: &Pending, a: Aspect, key: &str) -> String {
-    pending.code_of(doc, a, key).unwrap_or_default()
+/// The tag of entry `key` of aspect `a`, also when `pending` adds it in this transaction.
+fn designation_with(doc: &Document, pending: &Pending, a: Aspect, key: &str) -> String {
+    pending.designation_of(doc, a, key).unwrap_or_default()
 }
 
 /// `pageprops`: the ops writing `change` to `page`.
@@ -506,7 +506,7 @@ pub(crate) fn page_props(
             None => None,
         };
     }
-    // A typed code is stored as its entry's key; an unknown code
+    // A typed tag is stored as its entry's key; an unknown tag
     // adds its entry in the same transaction.
     let mut pending = Pending::default();
     // A new page value proposes itself for the device symbols on
@@ -521,9 +521,9 @@ pub(crate) fn page_props(
         };
         let old = designations::page_key(&old, a);
         if let Some(k) = stored.as_ref().filter(|k| old.as_ref() != Some(*k)) {
-            let code = code_with(doc, &pending, a, k);
+            let tag = designation_with(doc, &pending, a, k);
             let spots = proposals::spots_on_page(doc, a, page);
-            let x = proposals::plan_change(doc, &proposed.ops, a, &spots, old.as_deref(), k, &code, &change.mode);
+            let x = proposals::plan_change(doc, &proposed.ops, a, &spots, old.as_deref(), k, &tag, &change.mode);
             absorb(&mut proposed, x);
         }
         now = designations::with_page_key(&now, a, stored.as_deref());
@@ -822,9 +822,9 @@ pub fn project_props(doc: &Document, ids: &mut IdAllocator, change: &ProjectChan
         // The project's own function and location are fields of the project.
         let old = designations::default_key(doc.project(), a);
         if let Some(key) = after.as_ref().filter(|key| old.as_ref() != Some(*key)) {
-            let code = code_with(doc, &pending, a, key);
+            let tag = designation_with(doc, &pending, a, key);
             let spots = proposals::spots_of_project(doc, a);
-            let x = proposals::plan_change(doc, &proposed.ops, a, &spots, old.as_deref(), key, &code, &change.mode);
+            let x = proposals::plan_change(doc, &proposed.ops, a, &spots, old.as_deref(), key, &tag, &change.mode);
             absorb(&mut proposed, x);
         }
         let before = pending.project(doc).clone();
@@ -1261,9 +1261,9 @@ pub struct PageReply {
     pub position: Option<usize>,
     /// Its title.
     pub title: Option<String>,
-    /// Its own function, as a code (none: the project's).
+    /// Its own function, as a tag (none: the project's).
     pub function: Option<String>,
-    /// Its own location, as a code (none: the project's).
+    /// Its own location, as a tag (none: the project's).
     pub location: Option<String>,
     /// Its own function's entry key.
     pub function_key: Option<String>,
@@ -1332,7 +1332,7 @@ pub(crate) fn page_reply(doc: &Document, book: &Book, page: PageId, reports: Opt
         number_stored: pg.and_then(|x| x.number.as_ref()).map(|n| n.as_str().to_string()),
         position: book.position(page),
         title: pg.map(|x| x.title.as_str().to_string()),
-        // Stored as entry keys of the project's list, shown as codes.
+        // Stored as entry keys of the project's list, shown as tags.
         function: shown(FUNCTION_KEY, prop(FUNCTION_KEY)),
         location: shown(LOCATION_KEY, prop(LOCATION_KEY)),
         function_key: prop(FUNCTION_KEY),
@@ -1536,9 +1536,9 @@ pub struct ProjectReply {
     pub company: Option<String>,
     /// The status.
     pub status: Option<String>,
-    /// The project's function, as a code.
+    /// The project's function, as a tag.
     pub function: Option<String>,
-    /// The project's location, as a code.
+    /// The project's location, as a tag.
     pub location: Option<String>,
     /// Free properties (the cover's notes among them), by key.
     pub props: BTreeMap<String, String>,
@@ -1595,7 +1595,7 @@ impl crate::commands::request::Reply for ProjectReply {}
 /// Everything `projectprops` reports.
 pub(crate) fn project_reply(doc: &Document, registry: &ecad_model::registry::data::Registry) -> ProjectReply {
     let field = |k: &str| match crate::locations::designations::Aspect::of_property(k) {
-        // The function and location show their codes (fields of the project).
+        // The function and location show their tags (fields of the project).
         Some(a) => crate::locations::designations::default_key(doc.project(), a).map(|v| crate::locations::designations::display(doc, k, &v)),
         None => crate::pages::frames::project_text(doc, k),
     };

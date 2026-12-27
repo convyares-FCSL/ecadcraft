@@ -243,7 +243,7 @@ As in [`layout.md`](layout.md), and:
   the default answer is Leave; JSON calls never prompt.
 - The project's locations and functions are two trees. An entry stores its own level and its parent; the full
   designation is derived, shown everywhere and never stored, so a rename or a move changes one entry. Each change is
-  an op on one entry. A code is unique under its parent; there are no kinds of entry and no stored order.
+  an op on one entry. A tag is unique under its parent; there are no kinds of entry and no stored order.
 - A symbol's tag shows its location or function only where the symbol's box, or else its page, says another; the project
   chooses the full designation, the last level or none for each. Every other text gives the full designation.
 - A connector is one device; its two halves are told apart by their keys, written `-X10.S` and `-X10.P`.

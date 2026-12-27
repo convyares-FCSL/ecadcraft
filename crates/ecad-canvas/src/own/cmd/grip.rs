@@ -9,7 +9,7 @@ use super::params::{bad, bool_or, f64_opt, hex, point_param, point_req, say, tar
 use super::select::{free, is_locked};
 use crate::own::doc::{Entity, EntityKind, Handle};
 use crate::own::geom::Vec2;
-use crate::own::grips::{GripAction, GripMode, grip_action, mode_matrix, stretch_grip};
+use crate::own::grips::{GripAction, GripMode, grip_action, mode_matrix, stretch_grip, stretch_rectangle, upright_rectangle};
 use crate::own::session::{CommandSpec, Result, Session};
 
 pub(super) fn specs() -> Vec<CommandSpec> {
@@ -99,9 +99,16 @@ pub(super) fn stretched(s: &Session, hot: &[(Handle, usize)], others: &[Handle],
         }
     }
     let moved = |h: Handle, grips: Vec<(usize, Vec2)>| {
+        let entity = d.entity(h)?;
+        let keeps = d.layer(&entity.common.layer).is_some_and(|l| l.keeps_rectangles);
         let mut kind = None;
         for (grip, to) in grips {
-            kind = stretch_grip(kind.as_ref().unwrap_or(&d.entity(h)?.kind), grip, to, free).or(kind);
+            let now = kind.as_ref().unwrap_or(&entity.kind);
+            kind = match upright_rectangle(now).filter(|_| keeps) {
+                Some(rectangle) => stretch_rectangle(rectangle, grip, to),
+                None => stretch_grip(now, grip, to, free),
+            }
+            .or(kind);
         }
         kind.map(|kind| (h, kind))
     };

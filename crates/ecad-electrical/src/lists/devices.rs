@@ -34,7 +34,7 @@ pub(crate) struct Devices<'a> {
     before: &'a Document,
     pending: designations::Pending,
     /// The key of each location and function met, by its text.
-    codes: HashMap<(bool, String), Result<String, CmdError>>,
+    tags: HashMap<(bool, String), Result<String, CmdError>>,
     symbols: HashMap<String, Option<Named>>,
     /// The devices touched, in order.
     order: Vec<DeviceId>,
@@ -79,7 +79,7 @@ impl<'a> Devices<'a> {
             first: Vec::new(),
             before: doc,
             pending: designations::Pending::default(),
-            codes: HashMap::new(),
+            tags: HashMap::new(),
             symbols: symbols(doc),
             order: Vec::new(),
             met: BTreeMap::new(),
@@ -291,7 +291,7 @@ impl<'a> Devices<'a> {
             F::Symbol => self.with_symbol(&device, text)?,
             F::Function | F::Location => {
                 let a = if field == F::Function { Aspect::Function } else { Aspect::Location };
-                let key = self.code(a, text)?;
+                let key = self.tag(a, text)?;
                 Some(designations::with_device_key(&device, a, Some(&key), true))
             }
             F::Manufacturer | F::ManufacturerPartNo | F::Supplier | F::SupplierPartNo => {
@@ -336,7 +336,7 @@ impl<'a> Devices<'a> {
         let main = d.main.as_deref();
         let place = |a| {
             let key = designations::device_key(d, a)?;
-            self.pending.code_of(self.before, a, &key)
+            self.pending.designation_of(self.before, a, &key)
         };
         match field {
             F::Tag => d.tag_shown(),
@@ -376,9 +376,9 @@ impl<'a> Devices<'a> {
     }
 
     /// The key of the location or function `text`, added to the project's list when it is not there.
-    fn code(&mut self, a: Aspect, text: &str) -> Result<String, CmdError> {
+    fn tag(&mut self, a: Aspect, text: &str) -> Result<String, CmdError> {
         let at = (a == Aspect::Location, text.to_string());
-        if let Some(known) = self.codes.get(&at) {
+        if let Some(known) = self.tags.get(&at) {
             return known.clone();
         }
         let mut ops = Vec::new();
@@ -387,7 +387,7 @@ impl<'a> Devices<'a> {
             self.put(&op)?;
             self.first.push(op);
         }
-        self.codes.insert(at, key.clone());
+        self.tags.insert(at, key.clone());
         key
     }
 

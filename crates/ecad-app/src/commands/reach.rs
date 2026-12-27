@@ -85,6 +85,7 @@ pub const CONFIGURE: &[(&str, &str)] = &[
     ("commands/run.rs", "reads the accessory fixes and the sheet under a point; the go-to ring: the view"),
     ("panels/update_from_3d.rs", "gives the update the drawing read on the background pool, and takes what it says it did"),
     ("publish/mod.rs", KEPT),
+    ("publish/to_printer.rs", "takes the pages to print, drawn as the window shows them, off the project"),
     ("reports/labels.rs", "builds the kept report copies the labels are counted from"),
     ("reports/windows.rs", "builds and reads the kept report copies; takes the open-reports question"),
     ("settings/designations.rs", KEPT),
@@ -138,6 +139,7 @@ pub const fn of_app(app: App) -> Reach {
         App::PreviewReference => Command("refgoto"),
         App::EditText => Command("textedit"),
         App::PageProperties => Command("pageprops"),
+        App::Print => Command("print"),
         App::PageRow => Window("selects the page's row in the Pages card; `project` lists the pages"),
         App::OpenPage => Command("openpage"),
         App::NewPage => Command("newpage"),
@@ -259,6 +261,7 @@ pub const fn of_shell(s: ShellRun) -> Reach {
             PublishRun::Release => Command("release"),
             PublishRun::ExportPdf => Command("printbook"),
             PublishRun::ExportDxf => Command("exportdxf"),
+            PublishRun::Print => Command("print"),
         },
         ShellRun::Row(r) => match r {
             // A cable is `cablenew`, a strip `stripnew`.

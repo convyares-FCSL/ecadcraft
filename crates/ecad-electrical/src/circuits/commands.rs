@@ -251,7 +251,7 @@ pub(crate) fn plan_rating(doc: &Document, items: &[RatingItem]) -> Result<Rated,
 pub(crate) struct PanelTemperature {
     /// Empty when every box already has that value.
     pub ops: Vec<Op>,
-    /// The location's code.
+    /// The location's tag.
     pub location: String,
     /// The location boxes of the location.
     pub boxes: usize,
@@ -281,13 +281,13 @@ pub(crate) fn check_temperature(text: &str) -> Result<String, CmdError> {
 }
 
 /// `rating {location, temperature}`: the location boxes of `typed` (a
-/// code or an entry key) take panel temperature `after` (`None` clears it), one `ModifyAid` per
+/// tag or an entry key) take panel temperature `after` (`None` clears it), one `ModifyAid` per
 /// box that changes.
 ///
 /// # Errors
 /// No location box of that location.
 pub(crate) fn plan_temperature(doc: &Document, typed: &str, after: Option<&str>) -> Result<PanelTemperature, CmdError> {
-    // `location` is a code (or an entry key); boxes store the entry's key.
+    // `location` is a tag (or an entry key); boxes store the entry's key.
     let entry = crate::locations::designations::find(doc, crate::locations::designations::Aspect::Location, typed);
     let loc = entry.as_ref().map_or_else(|| typed.to_string(), |e| e.designation.clone());
     let boxes: Vec<ecad_model::AidId> = match &entry {

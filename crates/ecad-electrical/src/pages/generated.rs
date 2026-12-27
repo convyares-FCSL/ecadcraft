@@ -622,14 +622,14 @@ fn described(doc: &Document, a: Aspect, designation: &str) -> Option<String> {
     crate::language::description(doc, a, &crate::locations::designations::find(doc, a, designation)?.key)
 }
 
-/// Location `code` with its description, where the list has one: `+CP1 - Control panel`.
-pub(crate) fn described_location(doc: &Document, code: &str) -> String {
-    with_description(doc, Aspect::Location, code)
+/// Location `tag` with its description, where the list has one: `+CP1 - Control panel`.
+pub(crate) fn described_location(doc: &Document, tag: &str) -> String {
+    with_description(doc, Aspect::Location, tag)
 }
 
-/// The location or function `code` with its description, where the list has one.
-pub(crate) fn with_description(doc: &Document, a: Aspect, code: &str) -> String {
-    described(doc, a, code).map_or_else(|| code.to_string(), |d| format!("{code} - {d}"))
+/// The location or function `tag` with its description, where the list has one.
+pub(crate) fn with_description(doc: &Document, a: Aspect, tag: &str) -> String {
+    described(doc, a, tag).map_or_else(|| tag.to_string(), |d| format!("{tag} - {d}"))
 }
 
 /// The least width of a column that takes what the others leave.

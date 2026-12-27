@@ -57,7 +57,7 @@ fn pick(h: &mut H) {
     h.state_mut().open_structure(None);
     h.run_steps(4);
     let v = &mut h.state_mut().shell.structure;
-    let row = v.entries(Aspect::Location).iter().position(|r| r.code == "+PUMP").unwrap();
+    let row = v.entries(Aspect::Location).iter().position(|r| r.tag == "+PUMP").unwrap();
     v.pick(0, row);
     h.run_steps(4);
 }

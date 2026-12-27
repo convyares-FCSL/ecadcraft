@@ -494,8 +494,8 @@ pub fn export(doc: &Document, project: ProjectId, e: EnclosureId) -> Result<Pane
                 shape: ExchangeShape::of(shape),
                 note: text_of(&item.note),
             }),
-            // A busbar is not in the exchange format yet.
-            PanelItemKind::Dimension { .. } | PanelItemKind::Busbar { .. } => {}
+            // A busbar and a fitted plate are not in the exchange format yet.
+            PanelItemKind::Dimension { .. } | PanelItemKind::Busbar { .. } | PanelItemKind::FittedPlate { .. } => {}
         }
     }
     if runs.len() > MAX_RUNS || cut_outs.len() > MAX_RUNS {
@@ -530,7 +530,8 @@ pub fn export(doc: &Document, project: ProjectId, e: EnclosureId) -> Result<Pane
 pub fn on_other_faces(doc: &Document, e: EnclosureId) -> (usize, usize) {
     let other = |f: Face| EnclosureFace::of(f).is_none();
     let items = doc.panel_items().values().filter(|it| it.enclosure == e && other(it.face));
-    let drawn = items.filter(|it| !matches!(it.kind, PanelItemKind::Dimension { .. } | PanelItemKind::Busbar { .. })).count();
+    let taken = |k: &PanelItemKind| !matches!(k, PanelItemKind::Dimension { .. } | PanelItemKind::Busbar { .. } | PanelItemKind::FittedPlate { .. });
+    let drawn = items.filter(|it| taken(&it.kind)).count();
     (crate::panel::placed(doc, e).iter().filter(|(_, f)| other(*f)).count(), drawn)
 }
 
