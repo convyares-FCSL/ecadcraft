@@ -950,7 +950,7 @@ pub(crate) fn fixture() -> Fixture {
         }
         f.commit("IO-Link port points", ops);
     }
-    // A busbar across the device on the rail (one device: at both ends), with its part and a note.
+    // The busbar laid across the device on the rail (one device: at both ends), with a note.
     {
         let doc = f.ledger.document();
         let (rail, enclosure) = doc.panel_items().iter().find(|(_, it)| it.is_rail()).map(|(id, it)| (*id, it.enclosure)).unwrap();
@@ -962,12 +962,15 @@ pub(crate) fn fixture() -> Fixture {
                 _ => None,
             })
             .unwrap();
-        let part =
-            ecad_model::objects::parts::PartLine { manufacturer: None, manufacturer_part_no: Some("BB-1".parse().unwrap()), ..Default::default() };
         let item = PanelItem {
             enclosure,
             face: ecad_model::objects::panel::Face::Plate,
-            kind: ecad_model::objects::panel::PanelItemKind::Busbar { rail, from: device, to: device, part },
+            kind: ecad_model::objects::panel::PanelItemKind::Busbar {
+                device: bar,
+                rail,
+                ends: ecad_model::objects::panel::BusbarEnds::Between { from: device, to: device },
+                edge: ecad_model::objects::panel::BusbarEdge::Bottom,
+            },
             note: Some("Busbar".parse().unwrap()),
             plate: None,
             in_3d: None,
@@ -1666,6 +1669,7 @@ fn panel(f: &mut Fixture) -> Vec<Op> {
         plate: Size2::new(530.0, 730.0),
         door: Some(Size2::new(600.0, 800.0)),
         room: Some(Mm(180.0)),
+        ip_rating: ecad_model::objects::devices::IpCode::parse("IP65"),
         part: part(),
         heat: Some(ecad_model::objects::power::EnclosureHeat {
             ambient: Some(Celsius(35.0)),
@@ -1798,7 +1802,7 @@ fn panel(f: &mut Fixture) -> Vec<Op> {
                     length: Mm(640.0),
                     width: Mm(40.0),
                     depth: Mm(80.0),
-                    style: TrunkingStyle::Slotted,
+                    trunking_type: TrunkingType::Slotted,
                     part_no: Some("TR-40-80".parse().unwrap()),
                 }),
                 ..at(PanelItemKind::Trunking {
@@ -1807,7 +1811,7 @@ fn panel(f: &mut Fixture) -> Vec<Op> {
                     axis: Axis::Vertical,
                     width: Mm(60.0),
                     depth: Mm(80.0),
-                    style: TrunkingStyle::Closed,
+                    trunking_type: TrunkingType::parse("custom:Halogen-free").unwrap(),
                     part: part(),
                 })
             },

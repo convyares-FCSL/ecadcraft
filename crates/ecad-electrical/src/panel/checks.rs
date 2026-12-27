@@ -26,7 +26,7 @@ use std::collections::BTreeMap;
 
 use ecad_model::Pt;
 use ecad_model::geometry::units::number_text;
-use ecad_model::objects::panel::{Anchor, Face, PanelItemKind, PanelView, PlateUse, Scale};
+use ecad_model::objects::panel::{Anchor, BusbarEnds, Face, PanelItemKind, PanelView, PlateUse, Scale};
 use ecad_model::{DeviceId, Document, Enclosure, EnclosureId, PageId, PanelItemId, Word};
 
 use crate::checks::{About, Check, CheckSource, Fill, Fix, Key, Kind, Object, Scope, Sentence};
@@ -174,8 +174,9 @@ pub(crate) fn touches(doc: &Document, effect: &Effect<'_>) -> bool {
         | Effect::Report
         | Effect::Style { .. }
         | Effect::LoosePart { .. } => true,
+        // The runs of a busbar say what it lies across.
+        Effect::Wire { before, after, .. } => before.and_then(|w| w.busbar) != after.and_then(|w| w.busbar),
         Effect::Layer { .. }
-        | Effect::Wire { .. }
         | Effect::ConnectionPoint { .. }
         | Effect::Underlay { .. }
         | Effect::Item { .. }
@@ -212,6 +213,10 @@ pub(crate) fn in_depth(doc: &Document, effect: &Effect<'_>, out: &mut std::colle
             }
         }
         Effect::Device { id, .. } | Effect::Prop { object: ObjectRef::Device(id), .. } => out.extend(stands_on(doc, *id)),
+        // The runs of a busbar say what it lies across.
+        Effect::Wire { before, after, .. } => {
+            out.extend(before.iter().chain(after.iter()).filter_map(|w| w.busbar).filter_map(|d| stands_on(doc, d)));
+        }
         Effect::Prop { object: ObjectRef::Project | ObjectRef::Standard, .. }
         | Effect::Project { .. }
         | Effect::Designation { .. }
@@ -226,7 +231,6 @@ pub(crate) fn in_depth(doc: &Document, effect: &Effect<'_>, out: &mut std::colle
         | Effect::Style { .. }
         | Effect::LoosePart { .. }
         | Effect::Layer { .. }
-        | Effect::Wire { .. }
         | Effect::ConnectionPoint { .. }
         | Effect::Underlay { .. }
         | Effect::Item { .. }
@@ -243,8 +247,11 @@ pub(crate) fn in_depth(doc: &Document, effect: &Effect<'_>, out: &mut std::colle
     }
 }
 
-/// The enclosure device `d` has its footprint on.
+/// The enclosure device `d` has its footprint on, or lies in as a busbar.
 pub(crate) fn stands_on(doc: &Document, d: DeviceId) -> Option<EnclosureId> {
+    if let Some((_, it)) = crate::panel::busbar_place(doc, d) {
+        return Some(it.enclosure);
+    }
     let page = doc.representations_of(ecad_model::Subject::Device(d)).find(|(_, r)| matches!(r.form, ecad_model::Form::Footprint(_)))?.1.page;
     doc.pages().get(&page)?.kind.enclosure()
 }
@@ -265,7 +272,7 @@ pub fn depth_rows(doc: &Document, e: EnclosureId) -> Vec<Check> {
     let row = |c: &depth::Clash| {
         let a = solids.get(c.a)?;
         let (object, first) = match a.of {
-            Thing::Device(d, _) => (Object::Device(d), Fill::own(tag_words(doc, d))),
+            Thing::Device(d, _) | Thing::Busbar(d, _) => (Object::Device(d), Fill::own(tag_words(doc, d))),
             Thing::Run(id) => (Object::PanelItem(id), Fill::own(run(id)?.sentence())),
         };
         let said = match c.b {
@@ -273,7 +280,7 @@ pub fn depth_rows(doc: &Document, e: EnclosureId) -> Vec<Check> {
             Other::Solid(b) => {
                 let b = solids.get(b)?;
                 let second = match b.of {
-                    Thing::Device(d, _) => Fill::name(About::Device(d), tag_words(doc, d)),
+                    Thing::Device(d, _) | Thing::Busbar(d, _) => Fill::name(About::Device(d), tag_words(doc, d)),
                     Thing::Run(id) => Fill::name(About::PanelItem(id), run(id)?.lower()),
                 };
                 // What goes through the door is in it, not on it.
@@ -456,14 +463,25 @@ fn enclosure_checks(doc: &Document, e: EnclosureId, enc: &Enclosure, out: &mut V
             };
             row(Kind::DimensionOrphan, None, Object::PanelItem(*id), said);
         }
-        if let PanelItemKind::Busbar { rail, from, to, .. } = &it.kind
+        if let (Some(bar), Some(span)) = (it.busbar(), crate::panel::busbar_span(doc, it).filter(|s| s.unsized_bar)) {
+            let said = Sentence::new("{tag} has no size; drawn {w} \u{d7} {h}")
+                .with("tag", Fill::own(tag_words(doc, bar)))
+                .with("w", Fill::number(span.bar.width().round()))
+                .with("h", Fill::number(span.bar.height().round()));
+            row(Kind::NoSize, at(it.face, &span.bar), Object::Device(bar), said);
+        }
+        if let PanelItemKind::Busbar { device, rail, ends, .. } = &it.kind
             && crate::panel::busbar_span(doc, it).is_none()
         {
-            let off = [*from, *to].into_iter().find(|d| crate::panel::footprint_of(doc, *d).is_none_or(|f| f.place.rail != Some(*rail)));
-            let tag = off.map_or_else(String::new, |d| tag_words(doc, d));
-            let said = Sentence::new("A busbar on {code} is not drawn: {tag} is not on its rail")
-                .with("code", Fill::own(cp.clone()))
-                .with("tag", Fill::names(off.map(About::Device), tag));
+            let said = match ends {
+                BusbarEnds::Auto => Sentence::new("{bar} on {code} is not drawn: none of its runs is on a device on its rail"),
+                BusbarEnds::Between { from, to } => {
+                    let off = [*from, *to].into_iter().find(|d| crate::panel::footprint_of(doc, *d).is_none_or(|f| f.place.rail != Some(*rail)));
+                    let tag = off.map_or_else(String::new, |d| tag_words(doc, d));
+                    Sentence::new("{bar} on {code} is not drawn: {tag} is not on its rail").with("tag", Fill::names(off.map(About::Device), tag))
+                }
+            };
+            let said = said.with("bar", Fill::name(About::Device(*device), tag_words(doc, *device))).with("code", Fill::own(cp.clone()));
             row(Kind::BusbarOffRail, None, Object::PanelItem(*id), said);
         }
     }

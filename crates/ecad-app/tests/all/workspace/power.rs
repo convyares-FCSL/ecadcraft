@@ -47,7 +47,7 @@ fn power_shows_the_demos_sources_and_a_source_in_the_right_panel() {
         assert!(matches!(p.current.cell(q03, ecad_app::power::list::SOURCE), Cell::Tree { .. }));
         assert!(p.current.columns().iter().any(|c| c.id == ecad_app::power::list::INRUSH), "Inrush is on by default");
     }
-    ribbon(&h, "Peak", egui::accesskit::Role::Button);
+    ribbon(&h, "Inrush", egui::accesskit::Role::Button);
     ribbon(&h, "Diversity", egui::accesskit::Role::Button);
     // The copy follows the project, not the frame.
     let copies = h.state().dialogs.reports.as_ref().unwrap().power.copies;
@@ -59,8 +59,8 @@ fn power_shows_the_demos_sources_and_a_source_in_the_right_panel() {
     assert!(h.state().card_is_open(ecad_app::shell::cards::Card::Device), "the panel opened");
     assert!(h.query_all_by_label("Current drawn").next().is_some(), "Current drawn in the panel");
     assert!(h.query_all_by_label_contains("Boost").next().is_some(), "the Capacity section's typed boost");
-    // The ribbon's Peak off drops the Inrush column.
-    h.state_mut().dialogs.reports.as_mut().unwrap().power.peak = false;
+    // The ribbon's Inrush off drops the Inrush column.
+    h.state_mut().dialogs.reports.as_mut().unwrap().power.inrush = false;
     h.run_steps(4);
     assert!(!h.state().dialogs.reports.as_ref().unwrap().power.current.columns().iter().any(|c| c.id == ecad_app::power::list::INRUSH));
     // Heat: one card per enclosure (the demo's +CP1).

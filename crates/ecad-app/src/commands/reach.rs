@@ -265,7 +265,7 @@ pub const fn of_shell(s: ShellRun) -> Reach {
             PlcRun::Connect => Command("networkcable"),
         },
         ShellRun::Calc(c) => match c {
-            CalcRun::Peak | CalcRun::Diversity => Command("power"),
+            CalcRun::Inrush | CalcRun::Diversity => Command("power"),
             CalcRun::AboveWarn => Window("a filter of the shown rows; power answers every row with its level"),
             CalcRun::GoPage | CalcRun::GoPanel | CalcRun::SourceOnPanel => Window(GO_TO),
         },
@@ -342,7 +342,6 @@ pub const fn of_shell(s: ShellRun) -> Reach {
             RevisionRun::Issue => Command("issuerevision"),
             RevisionRun::Reopen => Command("openrevision"),
             RevisionRun::OpenFolder => Window("opens the release folder in the operating system's file manager"),
-            RevisionRun::Tab => Window(VIEW),
             RevisionRun::Compare => Command("comparerevisions"),
             RevisionRun::Clouds => Command("cloudchanges"),
         },

@@ -706,7 +706,9 @@ Each field is left out while empty.
 
 ### Panel layout
 
-- An **enclosure**'s `room` (left out until typed) is the length from the front of its plate to its shut door, in mm.
+- An **enclosure**'s `room` (left out until typed) is the length from the front of its plate to its shut door, in mm. Its `ip_rating` (left out until
+  typed) is its degree of protection, `IP65`.
+- A **trunking run**'s `type` is `slotted`, `closed`, `tray` or `{"custom": "<name>"}`, a name of at most 64 characters.
 - An **enclosure**'s `heat` (left out until typed) holds the `installation`, the `ambient` and `inside_limit`
   temperatures, the heat `transfer` (a `heattransfer` style or typed W/K), the `heater` minimums and the
   `other_loads`: a list of a `heat_loss` in W and, when said, `what` it is (up to 80 characters), left out when empty.
@@ -721,7 +723,7 @@ Each field is left out while empty.
     `shape` for a stand-in box, whose size is made up. `shape` is `{"size", "front", "picture"}`: `front` is how far it stands out from the face, and `picture` is
     `{"view": "<hash>", "fits": {"width", "height"}}`, the part view and the size of the footprint it was made for.
   - A panel item's is of the item's own kind: `{"rail": {"face", "from", "axis", "length", "profile", "part_no"}}`,
-    `{"trunking": {"face", "from", "axis", "length", "width", "depth", "style", "part_no"}}` or
+    `{"trunking": {"face", "from", "axis", "length", "width", "depth", "type", "part_no"}}` or
     `{"cut_out": {"face", "at", "shape"}}`. A dimension and a busbar have none.
 - A **`panel_layout` page** names its `enclosure` and `scale` (`1:4`; a page type's `scale` is what its new pages take). An
   enclosure has one overview page and any number of others. A footprint is a representation of the form `Footprint` (face,
@@ -744,9 +746,10 @@ Each field is left out while empty.
   `fill` is `none` or `{"own": {"pattern", "color"}}` with an item's fill inside, and is left out while the thing is drawn as it is by itself (a
   run hatched, a cut-out empty); `order` is its place from back to front, left out at 0.
 - A **panel item** has a `note` (one line, left out when none); a dimension's is printed in place of the length it measures. A `busbar` is
-  `{"rail": "<id>", "from": "<device id>", "to": "<device id>", "part": <part line>}`, `part` left out while blank: a bar
-  across the devices side by side on one rail between its two end devices. Its length is read from their footprints, never
-  stored, and an end device off the rail draws no bar.
+  `{"device": "<device id>", "rail": "<id>", "ends": {"between": {"from": "<device id>", "to": "<device id>"}}, "edge": "bottom"}`: where that busbar
+  device lies, across devices side by side on one rail. `ends` is left out while Auto (from the first to the last device on the rail that the
+  busbar's runs join), and `edge` at `top`. A device has one such place at most, and then no footprint. Its length is read from the
+  footprints, never stored, and it is not drawn while an end is off the rail.
 - A panel item of the kind `fitted_plate` is `{"use", "at", "size": {"width", "height"}, "part": <part line>}`: `use` is `gland`, `connector` or
   `mounting`, `at` its centre, and `part` left out while blank. A rail, a trunking run, a cut-out or a footprint that stands on one names it in `plate` (its id, left out when none), one of
   the same enclosure and face.

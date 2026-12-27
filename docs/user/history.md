@@ -11,8 +11,7 @@ Branches and checkpoints live in the project file: a project with no file yet sa
 
 ## Open the History panel
 
-Press **History** on the tool strip at the left of the Draw workspace (the third panel button, after
-Book and Devices). Its pin keeps it docked; unpinned it floats over the drawing and closes when you
+Click the header of **History**, the last panel at the left of the page. Its pin keeps it docked; unpinned it floats over the drawing and closes when you
 start drawing. The bottom bar's revision pill opens it too.
 
 From the top down the panel shows:
@@ -50,7 +49,7 @@ Typed: `checkpoint {"name":"Before change"}`,
 Select a change or a checkpoint. Its details show what it is, on which branch, when and by whom, and
 (for a checkpoint) the devices it changed. Then:
 
-- **Show** opens that state read-only. A bar names it with **Back to current**; the Book lists that
+- **Show** opens that state read-only. A bar names it with **Back to current**; the Browser lists that
   state's pages, and clicking one opens a read-only preview. While it is shown nothing can be changed, by you
   or by an agent: an edit, a drawing, an undo or redo is refused in words (`… is open read-only, so nothing
   was changed`) until **Back to current**. **Restore…** is the one change it takes: it closes the view and

@@ -437,12 +437,8 @@ impl Picked {
                         subjects.insert(Subject::Wire(w));
                     }
                 }
-                // A footprint or its label names its device; a face and a panel item name no subject.
-                Some(Mapped::Panel(of)) => {
-                    if let Some(r) = of.footprint().and_then(|r| doc.representations().get(&r)) {
-                        subjects.insert(r.subject);
-                    }
-                }
+                // A footprint, a laid busbar or its label names its device; a face and any other panel item name no subject.
+                Some(Mapped::Panel(of)) => subjects.extend(of.device(doc).map(Subject::Device)),
                 // The sheet frame names no subject.
                 Some(Mapped::Image(_) | Mapped::Frame(_)) | None => {}
             }

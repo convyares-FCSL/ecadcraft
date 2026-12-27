@@ -474,7 +474,7 @@ pub fn export(doc: &Document, project: ProjectId, e: EnclosureId) -> Result<Pane
                 profile: *profile,
                 part: Part::of(part),
             }),
-            PanelItemKind::Trunking { from, length, axis, width, depth, style, part, .. } => runs.push(ExchangeRun::Trunking {
+            PanelItemKind::Trunking { from, length, axis, width, depth, trunking_type, part, .. } => runs.push(ExchangeRun::Trunking {
                 id: item_text(id),
                 enclosure: enclosure.clone(),
                 face,
@@ -483,7 +483,7 @@ pub fn export(doc: &Document, project: ProjectId, e: EnclosureId) -> Result<Pane
                 axis: *axis,
                 width: width.0,
                 depth: depth.0,
-                style: *style,
+                style: trunking_type.in_file(),
                 part: Part::of(part),
             }),
             PanelItemKind::CutOut { at, shape } => cut_outs.push(ExchangeCutOut {

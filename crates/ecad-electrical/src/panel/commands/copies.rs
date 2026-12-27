@@ -34,7 +34,7 @@ pub fn not_copied(kind: &PanelItemKind) -> Option<&'static str> {
     match kind {
         PanelItemKind::Rail { .. } | PanelItemKind::Trunking { .. } | PanelItemKind::CutOut { .. } | PanelItemKind::FittedPlate { .. } => None,
         PanelItemKind::Dimension { .. } => Some("A dimension is between two things on the panel: draw another."),
-        PanelItemKind::Busbar { .. } => Some("A busbar is across its own devices: lay another across the other devices."),
+        PanelItemKind::Busbar { .. } => Some("A busbar lies in one place: lay another across the other devices."),
     }
 }
 

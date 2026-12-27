@@ -211,10 +211,15 @@ pub fn classify(p: &Project, uid: u64, cursor: Vec2, aperture: f64, picked: Opti
         }
         Some(Mapped::Panel(crate::panel::draw::PanelObject::Item(i))) => {
             if let Some(it) = doc.panel_items().get(&i) {
+                // A busbar is its device, with a panel item's wheel.
+                if let Some(d) = it.busbar() {
+                    t = device(p, page, t, d, None);
+                }
+                let own = it.busbar().map(|_| t.name.clone());
                 t.kind = ObjectKind::PanelItem;
                 t.panel_item = Some(i);
                 let run = ecad_electrical::panel::checks::run_numbers(doc, it.enclosure).into_iter().find(|(r, _)| *r == i).map(|(_, n)| n);
-                t.name = run.unwrap_or_else(|| {
+                t.name = own.or(run).unwrap_or_else(|| {
                     match it.kind {
                         ecad_model::objects::panel::PanelItemKind::CutOut { .. } => "Cut-out",
                         _ => "Dimension",

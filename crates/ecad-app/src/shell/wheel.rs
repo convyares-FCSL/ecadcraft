@@ -15,6 +15,7 @@ use crate::commands::actions::{self, Action, App, Choices, Context, Enabled, IdO
 use ecad_canvas::Input;
 use ecad_canvas::geom::Vec2;
 use ecad_electrical::devices::kinds::ObjectKind;
+use ecad_electrical::panel::run_part;
 use ecad_electrical::symbols::lock::{Locksymbols, LocksymbolsParams};
 use ecad_electrical::wires::commands::nets::{Net, NetParams, Wiresettings, WiresettingsParams};
 use ecad_engine::cables::commands::{CableviewParams, ViewParam};
@@ -200,10 +201,15 @@ impl crate::shell::app::App {
                     (Some("panelitem.editlength"), PanelItemKind::CutOut { .. } | PanelItemKind::FittedPlate { .. }) => {
                         actions::find("panelitem.editsize")
                     }
-                    (Some("panelitem.editlength"), PanelItemKind::Dimension { .. } | PanelItemKind::Busbar { .. }) => None,
+                    // A busbar is a device, where the devices it lies across are.
+                    (Some("panelitem.editlength"), PanelItemKind::Busbar { .. }) => actions::find("footprint.edittag"),
+                    (Some("panelitem.drilling"), PanelItemKind::Busbar { .. }) => actions::find("footprint.goto"),
+                    (Some("panelitem.row"), PanelItemKind::Busbar { .. }) => actions::find("device.row"),
+                    (Some("panel.move" | "panel.rotate"), PanelItemKind::Busbar { .. }) => None,
+                    (Some("panelitem.editlength"), PanelItemKind::Dimension { .. }) => None,
                     // These two are not copied: a busbar goes with its devices, a dimension with what it measures.
                     (Some("panel.copy"), PanelItemKind::Dimension { .. } | PanelItemKind::Busbar { .. }) => None,
-                    (Some("panelitem.row"), PanelItemKind::CutOut { .. } | PanelItemKind::Dimension { .. }) => None,
+                    (Some("panelitem.row"), k) if run_part(k).is_none() => None,
                     (Some("panelitem.drilling"), k) if !matches!(k, PanelItemKind::FittedPlate { .. }) => None,
                     _ => *slot,
                 };
@@ -867,14 +873,11 @@ impl crate::shell::app::App {
                 self.run_value(command, params)?;
             }
             App::PartRow => {
-                let part = match target.and_then(|t| self.panel_item(t)) {
-                    Some(PanelItemKind::Rail { part, .. } | PanelItemKind::Trunking { part, .. } | PanelItemKind::Busbar { part, .. }) => Some(part),
-                    _ => None,
+                let item = target.and_then(|t| self.panel_item(t));
+                let number = |p: &ecad_model::objects::parts::PartLine| {
+                    Some((p.manufacturer_part_no()?.to_string(), p.manufacturer().unwrap_or_default().to_string()))
                 };
-                let number = |p: ecad_model::objects::parts::PartLine| {
-                    Some((p.manufacturer_part_no?.to_string(), p.manufacturer.map(|m| m.to_string()).unwrap_or_default()))
-                };
-                let part = part.and_then(number).ok_or_else(|| AppError::refused(tr!("shell.wheel.no_part_on_it")))?;
+                let part = item.as_ref().and_then(run_part).and_then(number).ok_or_else(|| AppError::refused(tr!("shell.wheel.no_part_on_it")))?;
                 self.show_part_row(part);
             }
             App::PanelLabel(run) => {

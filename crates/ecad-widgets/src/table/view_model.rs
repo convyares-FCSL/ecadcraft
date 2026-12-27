@@ -305,6 +305,16 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> ViewModel<K> {
         }
     }
 
+    /// Group by the first column that takes groups, then by each other in turn, then by none.
+    pub fn group_next<S: TableSource<Key = K>>(&mut self, src: &S) {
+        let mut cols = src.columns().iter().filter(|c| c.groupable).map(|c| c.id);
+        let next = match self.group_by {
+            None => cols.next(),
+            Some(g) => cols.skip_while(|c| *c != g).nth(1),
+        };
+        self.set_group(src, next);
+    }
+
     /// The search text (matched without case against every shown text).
     /// The words non-text values are shown in.
     pub fn words(&self) -> &Words {

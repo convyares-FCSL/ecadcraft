@@ -1,8 +1,8 @@
 # Cables
 
 A **cable** (`-W01`) groups wires that run together; each wire is one of its **cores**. You make
-one by drawing a short line, the **slash**, across the wires, or build it first in the cable
-manager and assign wires to it later. The wires themselves do not change. Continuing a cable on
+one by drawing a short line, the **slash**, across the wires, or build it first in
+Wiring ▸ Cables and assign wires to it later. The wires themselves do not change. Continuing a cable on
 another page is in [References](references.md); cables on terminal strips and the cable schedule
 are in [Terminal strips](terminal-strips.md) and [Reports](reports.md).
 
@@ -30,7 +30,7 @@ too: its core moves onto the wire when the line is finished.
 cable …; a wire can be in only one cable.` The prompt stays, so you can try another point.
 
 **An existing cable.** Type `C` (Cable) at the prompt, then a cable's tag, or Enter for **New**:
-the slash then assigns that cable. While the tool runs, the inspector lists **New cable**, the
+the slash then assigns that cable. While the tool runs, the Device panel lists **New cable**, the
 cables not drawn yet, and the drawn cables. A slash with a drawn cable's tag shows that cable again, on
 any page and as often as you need it on one page: the wires it crosses that are already the cable's
 cores are shown again, and wires in no cable become new cores of it (the next spare cores of its offer,
@@ -333,7 +333,7 @@ number and description describe the type's part: a cable with no part number of 
 when the type has no part number either; one with its own part number takes them only when it is the type's. Type another part number and they stay blank until typed on the cable;
 the type's manufacturer still fills. Its **Supplier**, **Supplier Part No** and **Pack size** are typed in the same place, **Parts (BOM)** in its details on
 Wiring ▸ Cables. The cable stores only what is typed on it: the
-inspector's Readable view shows that record, and clearing a field (`null`) shows the type's again.
+file inspector's Readable view shows that record, and clearing a field (`null`) shows the type's again.
 `cablenew` and `cableedit` answer with `inherited`, the fields taken from the type
 (`manufacturer`, `manufacturer_part_no`, `supplier`, `supplier_part_no`, `description`, `datasheet`, `link`).
 Its [Datasheet and Link](devices.md#datasheet-and-link) follow the type as its supplier does.
@@ -435,8 +435,8 @@ right (**Move up**, **Move down**, **Fold**). The order and the folds are rememb
   cores than fit. This is
   where what is missing shows; a core left open on purpose is marked **Spare** (the same as **Mark spare**).
 
-The ribbon: **Add cable** (a new cable, picked at once); **Duplicate** (another cable of the same type, part and length, with the next tag, on no page yet and with none of its cores in use; a cable with no cable type is copied without cores); **Assign** (assign the picked cable, when it is not
-drawn yet, in the drawing); **Swap ends** (swap the picked cable's From and To end in the project: each core's From and To, and each end's plan and gland, go with them, in one step that Undo takes back; typed, `cableedit {"cable":"-W01","swap_ends":true}`) and **Its page**;
+The ribbon's **Cable** group has **Add cable** (a new cable, picked at once), **Assign** (assign the picked cable, when it is not
+drawn yet, in the drawing), **Add core** and **Remove**. In its panel, under the group's name, are **Duplicate** (another cable of the same type, part and length, with the next tag, on no page yet and with none of its cores in use; a cable with no cable type is copied without cores), **Mark spare** (the picked core) and **Swap ends** (swap the picked cable's From and To end in the project: each core's From and To, and each end's plan and gland, go with them, in one step that Undo takes back; typed, `cableedit {"cable":"-W01","swap_ends":true}`). Then come **Its page**,
 **Columns**; **Import** ([a cable list](#import-a-cable-list)) and **Export** (every cable, as CSV or Excel, whatever page is shown); and in **Report**, **Add to project**, or **Update page** once a page shows the list
 ([From a list to its page](reports.md#from-a-list-to-its-page)). **Properties** shows the picked cable, laid out as every bought thing is: **Identity** (tag, cable type, cores,
 length, shield), **Parts (BOM)** (its manufacturer, manufacturer part number, description, pack size, **Supplied** premade or from a reel, and

@@ -180,7 +180,7 @@ pub fn labelled_box(doc: &Document, page: PageId, of: Labelled) -> Option<Box2> 
         Labelled::Footprint(rep) => footprint_at(doc, rep).and_then(|f| l.box_on_page(f.place.face, &footprint_area(doc, &f))),
         Labelled::Item(i) => {
             let it = doc.panel_items().get(&i).filter(|it| it.enclosure == e)?;
-            let r = crate::panel::geometry::item_rect(&it.kind).or_else(|| busbar_span(doc, it).map(|s| s.over))?;
+            let r = crate::panel::geometry::item_rect(&it.kind).or_else(|| busbar_span(doc, it).map(|s| s.bar))?;
             l.box_on_page(it.face, &r)
         }
         Labelled::Enclosure => {
@@ -225,6 +225,11 @@ fn named(doc: &Document, p: &PanellabelParams, page: PageId) -> Result<Vec<(Labe
     let mut out = Vec::new();
     for text in &p.devices {
         let d = device_of(doc, text)?;
+        // A busbar's label is at the place it lies.
+        if let Some((id, _)) = crate::panel::busbar_place(doc, d).filter(|(_, it)| it.enclosure == e) {
+            out.push((Labelled::Item(id), tag(doc, d)));
+            continue;
+        }
         let on_page = |rep| doc.representations().get(&rep).is_some_and(|r| Some(r.page) == page_of(doc, e));
         let f = footprint_of(doc, d).filter(|f| on_page(f.rep));
         let t = tag(doc, d);

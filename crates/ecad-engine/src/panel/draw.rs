@@ -45,12 +45,14 @@ use ecad_electrical::panel::part_view::PartView;
 use ecad_electrical::panel::patch::{Block, Front, turned_back};
 use ecad_electrical::panel::with_item;
 use ecad_electrical::panel::{
-    Footprint, anchor_point, dimension_text, face_title, footprint_area, footprint_size, footprints, hole, leader_box, run_front,
+    BusbarSpan, Footprint, anchor_point, dimension_text, face_title, footprint_area, footprint_size, footprints, hole, leader_box, run_front,
 };
 use ecad_model::geometry::units::number_text;
 use ecad_model::look::TextKind;
 use ecad_model::objects::panel::{Axis, CutOutShape, DepthFrom, Face, FacePt, ItemPoint, PanelItemKind, QuarterTurn, Size2, View};
-use ecad_model::{Document, Enclosure, EnclosureId, ItemFill, ItemLook, PageId, PageKind, PanelItemId, Primitive, Pt, RepresentationId, ShapeFill};
+use ecad_model::{
+    DeviceId, Document, Enclosure, EnclosureId, ItemFill, ItemLook, PageId, PageKind, PanelItemId, Primitive, Pt, RepresentationId, ShapeFill,
+};
 
 use ecad_electrical::panel::commands::labelled_box;
 use ecad_electrical::panel::labels::{self, Box2};
@@ -102,6 +104,17 @@ impl PanelObject {
         match self {
             PanelObject::Footprint(r) | PanelObject::Label(LabelKey { of: Labelled::Footprint(r), .. }) => Some(r),
             _ => None,
+        }
+    }
+
+    /// The device it is, or labels: a footprint's, or a laid busbar.
+    pub fn device(self, doc: &Document) -> Option<DeviceId> {
+        match self {
+            PanelObject::Item(i) | PanelObject::Label(LabelKey { of: Labelled::Item(i), .. }) => doc.panel_items().get(&i)?.busbar(),
+            _ => match doc.representations().get(&self.footprint()?)?.subject {
+                ecad_model::Subject::Device(d) => Some(d),
+                _ => None,
+            },
         }
     }
 }
@@ -343,27 +356,63 @@ impl Pen<'_> {
         self.line(FacePt::new(at.x.0, at.y.0 - dy), FacePt::new(at.x.0, at.y.0 + dy), THIN_WEIGHT, CONTINUOUS, Tone::Ink);
     }
 
-    /// A busbar over its devices ([`ecad_electrical::panel::BusbarSpan::drawn`]), holding `BUSBAR` (with its BOM ref when that is `inline`) over
-    /// `CUT TO LENGTH`.
-    fn busbar(&mut self, lang: Language, span: &ecad_electrical::panel::BusbarSpan, inline: Option<&str>) {
-        let th = self.text_height(TextKind::Description);
-        let bar = span.drawn(th);
+    /// A busbar along its devices, holding `lines` where they fit across it ([`BarWords::inside`]).
+    fn busbar(&mut self, span: &BusbarSpan, words: &BarWords) {
+        let bar = span.bar;
         let (rotation, along) = match span.axis {
             Axis::Horizontal => (0.0, bar.width()),
             Axis::Vertical => (UPWARDS, bar.height()),
         };
-        self.rect(&bar, FOOTPRINT_WEIGHT, CONTINUOUS, Tone::Ink);
-        let first = with_item(lang, lang.say(BUSBAR_WORD), inline);
-        // The two lines either side of the box's middle, across the bar.
+        let (linetype, tone) = if span.unsized_bar { (DASHED, Tone::Missing) } else { (CONTINUOUS, Tone::Ink) };
+        self.rect(&bar, FOOTPRINT_WEIGHT, linetype, tone);
         let c = bar.centre();
-        let off = 0.7 * th;
-        let (a, b) = match span.axis {
-            Axis::Horizontal => (FacePt::new(c.x.0, c.y.0 + off), FacePt::new(c.x.0, c.y.0 - off)),
-            Axis::Vertical => (FacePt::new(c.x.0 - off, c.y.0), FacePt::new(c.x.0 + off, c.y.0)),
-        };
         let room = Some(along * 0.95);
-        self.text(a, &first, TextKind::Description, HAlign::Center, VAlign::Middle, rotation, Tone::Ink, room);
-        self.text(b, lang.say(CUT_TO_LENGTH), TextKind::Description, HAlign::Center, VAlign::Middle, rotation, Tone::Ink, room);
+        let up = |by: f64| match span.axis {
+            Axis::Horizontal => FacePt::new(c.x.0, c.y.0 + by),
+            Axis::Vertical => FacePt::new(c.x.0 - by, c.y.0),
+        };
+        match (words.inside(span, self.l, self.draw), words.under) {
+            (0, _) => {}
+            (2, Some(under)) => {
+                let (first, second) = (self.text_height(TextKind::Tag), self.text_height(TextKind::Description));
+                self.text(up(0.75 * second), &words.first, TextKind::Tag, HAlign::Center, VAlign::Middle, rotation, tone, room);
+                self.text(up(-0.85 * first), under, TextKind::Description, HAlign::Center, VAlign::Middle, rotation, tone, room);
+            }
+            _ => self.text(c, &words.first, TextKind::Tag, HAlign::Center, VAlign::Middle, rotation, tone, room),
+        }
+    }
+}
+
+/// What a busbar on a page says.
+struct BarWords {
+    /// Its tag, with the Item number of its row when that is inline, and `size?` while it has no size.
+    first: String,
+    /// `CUT TO LENGTH`, for one bought in metres.
+    under: Option<&'static str>,
+}
+
+impl BarWords {
+    fn of(doc: &Document, bar: DeviceId, span: &BusbarSpan, inline: Option<&str>) -> BarWords {
+        let lang = Language::of(doc);
+        let first = with_item(lang, &ecad_electrical::devices::tags::tag_words(doc, bar), inline);
+        let first = if span.unsized_bar { format!("{first} {}", lang.say("size?")) } else { first };
+        let part = doc.devices().get(&bar).and_then(|d| d.main.as_ref());
+        let metres = part.is_some_and(|p| p.counted_in() == ecad_model::objects::loose_part::ItemUnit::Metres);
+        BarWords { first, under: metres.then(|| lang.say(CUT_TO_LENGTH)) }
+    }
+
+    /// How many of its lines the bar holds at their own height: none on a bar thinner than its tag, which is then written beside it.
+    fn inside(&self, span: &BusbarSpan, l: &FaceLayout, draw: &DrawStyles) -> usize {
+        let across = l.face(match span.axis {
+            Axis::Horizontal => span.bar.height(),
+            Axis::Vertical => span.bar.width(),
+        });
+        let (first, second) = (draw.style(TextKind::Tag).height, draw.style(TextKind::Description).height);
+        match () {
+            () if across < 1.2 * first => 0,
+            () if self.under.is_some() && across >= 1.6 * (first + second) => 2,
+            () => 1,
+        }
     }
 }
 
@@ -416,8 +465,7 @@ pub(super) struct Sheet<'a> {
     pub(super) detail: bool,
 }
 
-/// What a busbar's box says.
-const BUSBAR_WORD: &str = "BUSBAR";
+/// What a busbar bought in metres says under its tag.
 const CUT_TO_LENGTH: &str = "CUT TO LENGTH";
 
 /// Every part of panel layout page `page`, in drawing order; empty for any other page. The pictures from 3D are those of
@@ -468,7 +516,7 @@ pub(crate) fn drawn_on_page(
     let items = |which: &[(&PanelItemId, &ecad_model::PanelItem)], out: &mut Vec<PanelPart>| {
         for (id, it) in which {
             let mut pen = Pen { l: &l, draw, on: View::Face(it.face), of: PanelObject::Item(**id), out: &mut *out };
-            item(doc, enc, it, look(id), refs.inline(Labelled::Item(**id), Owner::PanelItem(**id)).as_deref(), &mut pen);
+            item(doc, enc, it, look(id), refs.inline(Labelled::Item(**id), ecad_electrical::panel::bom_owner(**id, it)).as_deref(), &mut pen);
         }
     };
     fitted_plates(doc, enclosure, enc, &l, draw, &mut out);
@@ -624,10 +672,23 @@ pub(crate) fn drawn_on_page(
         }
     }
     out.append(&mut in_place);
+    // The tag of a busbar too thin to hold it.
+    for (id, it) in doc.panel_items().iter().filter(|(_, it)| it.enclosure == enclosure && l.has(it.face)) {
+        let (Some(bar), Some(span)) = (it.busbar(), ecad_electrical::panel::busbar_span(doc, it)) else { continue };
+        let words = BarWords::of(doc, bar, &span, refs.inline(Labelled::Item(*id), Owner::Device(bar)).as_deref());
+        let Some(to) = l.box_on_page(it.face, &span.bar).filter(|_| words.inside(&span, &l, draw) == 0) else { continue };
+        let tone = if span.unsized_bar { Tone::Missing } else { Tone::Ink };
+        let under = words.under.map(|u| (u.to_string(), TextKind::Description, tone));
+        let of = PanelObject::Item(*id);
+        outside.push((Words { of, face: it.face, tag: (words.first, TextKind::Tag, tone), under, whole: false, ring: false, rim: Vec::new() }, to));
+    }
     // The BOM refs beside a busbar, rail or trunking run, and the enclosure's.
     let mut on_enclosure: Option<Words> = None;
-    let items =
-        doc.panel_items().iter().filter(|(_, it)| it.enclosure == enclosure).map(|(id, it)| (Labelled::Item(*id), Owner::PanelItem(*id), it.face));
+    let items = doc
+        .panel_items()
+        .iter()
+        .filter(|(_, it)| it.enclosure == enclosure)
+        .map(|(id, it)| (Labelled::Item(*id), ecad_electrical::panel::bom_owner(*id, it), it.face));
     let first_face = l.main_face().unwrap_or_default();
     for (of, owner, face) in items.chain([(Labelled::Enclosure, Owner::Enclosure(enclosure), first_face)]) {
         let key = LabelKey { of, shows: LabelShows::BomRef };
@@ -653,7 +714,7 @@ pub(crate) fn drawn_on_page(
             (LabelPlace::ByHand(_), _, _) | (LabelPlace::Auto, LabelLook::Inline, _) => {}
             (LabelPlace::Auto, _, Labelled::Enclosure) => on_enclosure = l.window.is_none().then_some(words),
             // Its leader goes to its box, or to where the run is not under a device.
-            (LabelPlace::Auto, _, _) if busbar => outside.push((words, busbar_on_page(doc, of, &l, draw).unwrap_or(to))),
+            (LabelPlace::Auto, _, _) if busbar => outside.push((words, to)),
             (LabelPlace::Auto, _, _) => outside.push((words, labels::free_stretch(to, &devices_at))),
         }
     }
@@ -1203,8 +1264,8 @@ pub(super) fn item(doc: &Document, enc: &Enclosure, it: &ecad_model::PanelItem, 
             }
         }
         PanelItemKind::Busbar { .. } => {
-            if let Some(span) = ecad_electrical::panel::busbar_span(doc, it) {
-                pen.busbar(Language::of(doc), &span, inline);
+            if let (Some(bar), Some(span)) = (it.busbar(), ecad_electrical::panel::busbar_span(doc, it)) {
+                pen.busbar(&span, &BarWords::of(doc, bar, &span, inline));
             }
         }
         // Behind everything ([`fitted_plates`]).
@@ -1253,14 +1314,6 @@ fn leader_of(part: &PanelPart) -> Option<(Pt, Pt)> {
         EntityKind::Line(x) => Some((Pt::new(x.a.x, x.a.y), Pt::new(x.b.x, x.b.y))),
         _ => None,
     }
-}
-
-/// The box of busbar `of` on the page; `None` when it is not drawn.
-fn busbar_on_page(doc: &Document, of: Labelled, l: &FaceLayout, draw: &DrawStyles) -> Option<Box2> {
-    let Labelled::Item(id) = of else { return None };
-    let it = doc.panel_items().get(&id)?;
-    let span = ecad_electrical::panel::busbar_span(doc, it)?;
-    l.box_on_page(it.face, &span.drawn(draw.style(TextKind::Description).height / l.face(1.0)))
 }
 
 /// The BOM refs a page shows.

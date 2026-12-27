@@ -320,6 +320,17 @@ pub fn plan_merge(doc: &Document, ids: &mut IdAllocator, from: DeviceId, into: D
     }
     // Its outlines go round the device it becomes.
     ops.extend(doc.outlines_of(from).into_iter().filter_map(|a| crate::locations::outlines::device_op(doc, a, into)));
+    // A busbar's place on a panel becomes that of the busbar it is now, unless that one lies somewhere already.
+    if let Some((id, item)) = crate::panel::busbar_place(doc, from) {
+        let mut after = item.clone();
+        if let ecad_model::PanelItemKind::Busbar { device, .. } = &mut after.kind {
+            *device = into;
+        }
+        ops.push(match crate::panel::is_placed(doc, into) {
+            true => Op::DeletePanelItem { id, item: item.clone() },
+            false => Op::ModifyPanelItem { id, before: item.clone(), after },
+        });
+    }
     ops.push(Op::DeleteDevice { id: from, device: from_c });
     Ok(Merged { ops, parts: said.join(" ") })
 }
@@ -437,6 +448,7 @@ pub fn erase_followups(doc: &Document, erased: &[(RepresentationId, Representati
             let (released, n) = crate::plc::node::release_slots(doc, c, &one);
             ops.extend(released);
             ops.extend(crate::devices::commands::device_links::unlink_ops(doc, &one));
+            ops.extend(crate::devices::commands::devices::off_the_panel(doc, c));
             ops.push(Op::DeleteDevice { id: c, device: component.clone() });
             if n > 0 {
                 notes.push(format!("Deleted {who}; {}", crate::plc::node::released_words(n)));

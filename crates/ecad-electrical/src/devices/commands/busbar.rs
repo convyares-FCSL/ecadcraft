@@ -57,6 +57,29 @@ impl Request for Busbar {
     type Reply = BusbarReply;
 }
 
+/// A new busbar tagged `tag`, or the next free one, and its tag as shown.
+///
+/// # Errors
+/// A tag that does not read, or that something else has.
+pub(crate) fn new_busbar(cx: &mut Cx<'_>, tag: Option<&str>) -> Result<(DeviceId, Device, String), CmdError> {
+    let doc = cx.doc;
+    let style = crate::defaults::print::tag_style(doc);
+    let typed = match tag.map(str::trim).filter(|t| !t.is_empty()) {
+        Some(t) => Some(ecad_model::naming::tag::enter(t, style)?),
+        None => None,
+    };
+    let given = cx.tag_high.given(cx.ledger, typed, &crate::devices::tags::busbar_prefix(doc))?;
+    if let Some(h) = crate::devices::tags::variable_holder(doc, &given.key(), None) {
+        return Err(CmdError::refused(format!(
+            "Tag {} is already used by {}. Choose another tag.",
+            given.shown(),
+            crate::devices::tags::holder_words_of(doc, h)
+        )));
+    }
+    let device = crate::devices::with_given(Device { device_type: DeviceType::Busbar(BusbarData::default()), ..Device::default() }, &given)?;
+    Ok((cx.ids.fresh(), device, given.shown()))
+}
+
 impl Generic for Busbar {
     const TITLE: &'static str = "Busbar";
 
@@ -86,24 +109,9 @@ impl Generic for Busbar {
                 (Some(d), None)
             }
             None => {
-                let style = crate::defaults::print::tag_style(doc);
-                let typed = match p.tag.as_deref().map(str::trim).filter(|t| !t.is_empty()) {
-                    Some(t) => Some(ecad_model::naming::tag::enter(t, style)?),
-                    None => None,
-                };
-                let given = cx.tag_high.given(cx.ledger, typed, &crate::devices::tags::busbar_prefix(doc))?;
-                if let Some(h) = crate::devices::tags::variable_holder(doc, &given.key(), None) {
-                    return Err(CmdError::refused(format!(
-                        "Tag {} is already used by {}. Choose another tag.",
-                        given.shown(),
-                        crate::devices::tags::holder_words_of(doc, h)
-                    )));
-                }
-                let id: DeviceId = cx.ids.fresh();
-                let device =
-                    crate::devices::with_given(Device { device_type: DeviceType::Busbar(BusbarData::default()), ..Device::default() }, &given)?;
+                let (id, device, shown) = new_busbar(cx, p.tag.as_deref())?;
                 ops.push(Op::CreateDevice { id, device });
-                (Some(id), Some(given.shown()))
+                (Some(id), Some(shown))
             }
         };
         for w in &wires {

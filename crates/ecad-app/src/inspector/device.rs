@@ -85,6 +85,9 @@ pub(crate) fn show(ui: &mut egui::Ui, cx: &mut Cx<'_>, out: &mut Vec<InspectorAc
                 if let Some(on) = &v.stands {
                     out.extend(on.row(ui, cx.writable).map(InspectorAction::RunLine));
                 }
+                if let Some(lies) = &v.lies {
+                    out.extend(lies.rows(ui, cx.writable).map(InspectorAction::RunLine));
+                }
                 let summary = crate::panels::labels::summary(v);
                 w::section(ui, &mut cx.insp.folded, cx.full, "panel-labels", tr!("panels.labels.on_this_page"), &summary, false, |ui| {
                     out.extend(crate::panels::labels::rows(ui, v, cx.writable).map(InspectorAction::PanelLabel));

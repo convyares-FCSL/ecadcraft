@@ -43,9 +43,15 @@ fn show(h: &mut H, page: PageId) {
     h.run_steps(4);
 }
 
-/// What the ribbon's `label` puts on the clipboard.
-fn copied(h: &mut H, label: &str) -> String {
-    button(h, label).click();
+/// Click `kind` in Export's list.
+fn export(h: &mut H, kind: &str) {
+    ribbon(h, "Export");
+    button(h, kind).click();
+}
+
+/// What Export ▸ CSV puts on the clipboard.
+fn copied(h: &mut H) -> String {
+    export(h, "CSV");
     for _ in 0..6 {
         h.step();
         let found = h.output().platform_output.commands.iter().find_map(|c| if let OutputCommand::CopyText(t) = c { Some(t.clone()) } else { None });
@@ -53,7 +59,7 @@ fn copied(h: &mut H, label: &str) -> String {
             return t;
         }
     }
-    panic!("{label} copies nothing");
+    panic!("Export copies nothing");
 }
 
 #[test]
@@ -66,7 +72,7 @@ fn a_report_page_opens_the_list_it_is_made_from() {
     ];
     for (kind, home) in homes {
         report(&mut h, kind);
-        ribbon(&mut h, "Its manager");
+        ribbon(&mut h, "Open its list");
         assert_eq!(at(&h), home, "{kind:?}");
     }
     // A report page opens the list nearest to what it lists.
@@ -86,28 +92,29 @@ fn a_report_page_opens_the_list_it_is_made_from() {
         ok(&mut h, &format!(r#"newpage {{"report":"{name}"}}"#));
         let page = doc(&mut h).page_order().last().copied().unwrap();
         show(&mut h, page);
-        ribbon(&mut h, "Its manager");
+        ribbon(&mut h, "Open its list");
         assert_eq!(at(&h), home, "{name}");
     }
     report(&mut h, GenKind::Cover);
-    assert!(ribbon_greyed(&h, "Its manager") && ribbon_greyed(&h, "Export CSV"), "a cover has no list and no rows");
+    assert!(ribbon_greyed(&h, "Open its list") && ribbon_greyed(&h, "Export"), "a cover has no list and no rows");
 }
 
 #[test]
 fn a_report_page_gives_its_rows_as_csv_and_excel() {
     let (_tmp, mut h, _) = demo("its-rows");
     parts_list(&mut h);
-    let csv = copied(&mut h, "Export CSV");
+    let csv = copied(&mut h);
     assert!(csv.lines().count() > 5 && csv.contains("Manufacturer Part No"), "{csv}");
     report(&mut h, GenKind::Contents);
-    let csv = copied(&mut h, "Export CSV");
+    let csv = copied(&mut h);
     let d = doc(&mut h);
     let title = d.pages()[&d.page_order()[2]].title.to_string();
     assert!(csv.trim_start_matches('\u{feff}').starts_with("Page,Rev,Date,Title,Folder") && csv.contains(&title), "{csv}");
     ok(&mut h, r#"newpage {"report":"Cable schedule"}"#);
     let page = doc(&mut h).page_order().last().copied().unwrap();
     show(&mut h, page);
-    ribbon(&mut h, "Export Excel");
+    export(&mut h, "Excel");
+    h.run_steps(6);
     assert!(h.state().dialogs.excel.as_ref().is_some_and(|x| x.path.ends_with("Cable schedule.xlsx")), "the Save as Excel dialog");
 }
 
@@ -288,4 +295,42 @@ fn a_ribbon_offers_no_button_that_was_taken_out() {
     assert!(buttons(Workspace::Terminals, Tab::Strips, PageType::default()).iter().all(|b| b.label != "Import"));
     assert!(buttons(Workspace::Draw, Tab::Page, PageType::Report).iter().all(|b| b.label != "Insert in book"));
     assert!(buttons(Workspace::Plc, Tab::Cards, PageType::default()).iter().all(|b| b.label != "Compare"));
+}
+
+/// Group groups the list shown by a column, in Release ▸ Checks and in Terminals too, where it is the list clicked last.
+#[test]
+fn group_groups_the_list_shown() {
+    let (_tmp, mut h, _) = demo("group");
+    h.state_mut().show_list(ListsView::Checks);
+    h.run_steps(8);
+    let checks = |h: &H| h.state().panel.checks.table.view.group_by();
+    assert_eq!(checks(&h), None);
+    ribbon(&mut h, "Group");
+    assert!(checks(&h).is_some());
+    h.state_mut().show_list(ListsView::TerminalBlocks);
+    h.run_steps(8);
+    let strips = |h: &H| {
+        let r = h.state().dialogs.reports.as_ref().unwrap();
+        [r.connection_points.table.view.group_by(), r.strip_list.table.view.group_by()]
+    };
+    for strip in [true, false] {
+        h.state_mut().dialogs.reports.as_mut().unwrap().strips_focus = strip;
+        h.run_steps(3);
+        let before = strips(&h);
+        ribbon(&mut h, "Group");
+        let after = strips(&h);
+        assert_ne!(after[usize::from(strip)], before[usize::from(strip)], "the list clicked last");
+        assert_eq!(after[usize::from(!strip)], before[usize::from(!strip)], "and it alone");
+    }
+}
+
+/// Previous and Next on Release ▸ Checks step through the checks, and nothing there makes, copies or deletes one.
+#[test]
+fn the_checks_list_has_buttons_for_checks_alone() {
+    let (_tmp, mut h, _) = demo("checks-tab");
+    h.state_mut().show_list(ListsView::Checks);
+    h.run_steps(8);
+    assert!(!ribbon_greyed(&h, "Previous") && !ribbon_greyed(&h, "Next") && ribbon_greyed(&h, "Its page"));
+    ribbon(&mut h, "Next");
+    assert!(!ribbon_greyed(&h, "Next"));
 }

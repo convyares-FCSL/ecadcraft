@@ -589,8 +589,8 @@ pub(crate) fn plan_partfield(
 fn panel_part_mut(kind: &mut ecad_model::objects::panel::PanelItemKind) -> Option<&mut ecad_model::objects::parts::PartLine> {
     use ecad_model::objects::panel::PanelItemKind as K;
     match kind {
-        K::Rail { part, .. } | K::Trunking { part, .. } | K::Busbar { part, .. } | K::FittedPlate { part, .. } => Some(part),
-        K::CutOut { .. } | K::Dimension { .. } => None,
+        K::Rail { part, .. } | K::Trunking { part, .. } | K::FittedPlate { part, .. } => Some(part),
+        K::CutOut { .. } | K::Dimension { .. } | K::Busbar { .. } => None,
     }
 }
 

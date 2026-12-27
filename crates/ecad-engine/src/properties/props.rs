@@ -69,11 +69,16 @@ fn pick(p: &Project, page: PageId, selection: &[Handle]) -> Picked {
                 continue;
             }
             Some(Mapped::Frame(_)) => continue,
-            // A footprint or its label stands for its device; a face or panel item has no properties here.
-            Some(Mapped::Panel(of)) => match of.footprint() {
-                Some(r) => Some(r),
-                None => continue,
-            },
+            // A footprint, a laid busbar or its label stands for its device; a face or any other panel item has no properties here.
+            Some(Mapped::Panel(of)) => {
+                if let Some(d) = of.device(doc) {
+                    out.devices.insert(d);
+                }
+                if let Some(r) = of.footprint() {
+                    out.symbol.get_or_insert(r);
+                }
+                continue;
+            }
             // A conductor label stands for its wire.
             Some(Mapped::Label(w)) => {
                 out.wires.insert(w);

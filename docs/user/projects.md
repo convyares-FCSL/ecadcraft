@@ -195,7 +195,7 @@ the revisions are in **Release ▸ Revisions** and in History.
   - **Parts list**, **PLC** and **Panel, power and ratings:** their defaults;
   - **Revisions:** the revision scheme, the pending-change marker, the revision columns and how printed dates read
     ([Releases](releases.md)).
-- **Project menu ▸ Settings** and **Standards** open Settings itself. Settings is a floating panel
+- **File ▸ Settings**, the gear in the title bar and the standard's name in the bottom bar open Settings itself. Settings is a floating panel
   over the workspace, the same size and frame as Home, with the workspace dimmed behind it; Esc (in a text box, the
   first Esc leaves the box) or **Back to Draw** leaves it, with the workspace, page and selection as they were. Its list has **Everyday**, and under
   **Advanced**, which folds, five folding groups,

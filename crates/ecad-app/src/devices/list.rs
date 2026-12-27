@@ -251,8 +251,8 @@ fn row(doc: &ecad_model::Document, loads: Option<&NetLoads>, e: &DeviceEntry, ca
     // A part set lists the main part first; a device with only a main part has that one line.
     let set = ecad_electrical::reports::bom::part_set(doc, e.id).len();
     let main = e.properties.get(3).is_some_and(|p| p.as_deref().is_some_and(|p| !p.trim().is_empty()));
-    // Placed when it has a footprint; to place when its enclosure is waiting for it.
-    let panel = if ecad_electrical::panel::footprint_of(doc, e.id).is_some() {
+    // Placed when it has a footprint or is a laid busbar; to place when its enclosure is waiting for it.
+    let panel = if ecad_electrical::panel::is_placed(doc, e.id) {
         InPanel::Placed
     } else if ecad_electrical::panel::is_to_place(doc, e.id) {
         InPanel::ToPlace
