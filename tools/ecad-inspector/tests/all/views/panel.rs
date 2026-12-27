@@ -236,7 +236,7 @@ fn panel_records_are_shown_raw_and_readable() {
         "\"device_detail\":\"off\"",
         "\"shows\":{\"part\":{\"crop\":{\"rail\"",
         // A page of two walls.
-        "\"shows\":{\"whole\":{\"views\":[\"left-outside\",\"right-inside\"]}}",
+        "\"shows\":{\"whole\":{\"views\":[\"right-inside\",\"left-outside\"]}}",
         // The page's labels: the rule for each, and the one dragged.
         "\"bom_ref\":\"balloon\"",
         "\"by_hand\":{\"x\":12,\"y\":-8}",

@@ -63,10 +63,10 @@ fn tick(h: &mut H, face: &str) {
 fn a_tick_puts_a_view_on_the_page_and_takes_it_off_one_step_each() {
     let (mut h, page) = page();
     let before = head(&mut h);
-    assert!(h.query_by_label_contains("on no page").is_some(), "the bottom has a hole no page shows");
+    assert!(h.query_by_label("1 item \u{b7} on no page").is_some(), "the bottom has a hole no page shows");
     tick(&mut h, "bottom-outside");
     assert_eq!(shown(&mut h, page), [Face::Plate, Face::DoorOutside, Face::BottomOutside]);
-    assert!(h.query_by_label_contains("on no page").is_none());
+    assert!(h.query_by_label("1 item \u{b7} on no page").is_none());
     tick(&mut h, "door-outside");
     tick(&mut h, "plate");
     assert_eq!(shown(&mut h, page), [Face::BottomOutside]);
