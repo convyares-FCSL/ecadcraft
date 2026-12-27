@@ -612,6 +612,16 @@ pub enum Shows {
     },
     /// A part of one face.
     Part { face: Face, crop: Crop },
+    /// The drilling drawing of one fitted plate by itself.
+    Plate(PanelItemId),
+}
+
+/// What a drilling drawing shows the holes of.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Drilled {
+    Face(Face),
+    /// A fitted plate, by itself.
+    Plate(PanelItemId),
 }
 
 impl Default for Shows {
@@ -624,7 +634,8 @@ impl Default for Shows {
 /// What one panel layout page shows of its enclosure: the overview with the plate and the door unless it says otherwise. An
 /// enclosure may have several pages (the overview, one for its walls, and a detail page for each rail, say), each at its own scale.
 /// `cable_entry` says whether it prints the cable-entry list, and `device_detail` how devices with a picture from 3D are drawn.
-/// `holes_from` makes a page of one whole face its drilling drawing: the face with its holes alone, dimensioned from that corner.
+/// `holes_from` makes a page of one whole face its drilling drawing: the face with its holes alone, dimensioned from that corner. The
+/// page of a fitted plate is always one, and always has a corner.
 #[derive(Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct PanelView {
@@ -651,39 +662,57 @@ impl PanelView {
         PanelView { shows: Shows::Part { face, crop }, cable_entry: CableEntry::Hidden, ..PanelView::default() }
     }
 
+    /// The drilling drawing of fitted plate `plate` from its corner `from`.
+    pub fn of_plate(plate: PanelItemId, from: FaceCorner) -> PanelView {
+        PanelView { shows: Shows::Plate(plate), cable_entry: CableEntry::Hidden, holes_from: Some(from), ..PanelView::default() }
+    }
+
     /// Whether it is its enclosure's overview.
     pub fn is_overview(&self) -> bool {
         matches!(self.shows, Shows::Whole { overview: true, .. })
     }
 
-    /// The whole faces it shows; `None` for a part of one.
+    /// The whole faces it shows; `None` for a part of one and for a fitted plate.
     pub fn views(&self) -> Option<ViewSet> {
         match self.shows {
             Shows::Whole { views, .. } => Some(views),
-            Shows::Part { .. } => None,
+            Shows::Part { .. } | Shows::Plate(_) => None,
         }
     }
 
-    /// The face it is the drilling drawing of, and the corner its holes are dimensioned from. `None` while it shows several faces, or a
+    /// What it is the drilling drawing of, and the corner its holes are dimensioned from. `None` while it shows several faces, or a
     /// part of one.
-    pub fn drilling(&self) -> Option<(Face, FaceCorner)> {
-        let views = self.views().filter(|v| v.len() == 1)?;
-        Some((views.iter().next()?.face()?, self.holes_from?))
+    pub fn drilling(&self) -> Option<(Drilled, FaceCorner)> {
+        let of = match self.shows {
+            Shows::Whole { views, .. } => Drilled::Face(views.iter().next().filter(|_| views.len() == 1)?.face()?),
+            Shows::Part { .. } => return None,
+            Shows::Plate(plate) => Drilled::Plate(plate),
+        };
+        Some((of, self.holes_from?))
     }
 
-    /// The part of a face it shows; `None` for whole faces.
+    /// The fitted plate it is the drilling drawing of.
+    pub fn plate(&self) -> Option<PanelItemId> {
+        match self.shows {
+            Shows::Plate(plate) => Some(plate),
+            Shows::Whole { .. } | Shows::Part { .. } => None,
+        }
+    }
+
+    /// The part of a face it shows; `None` for whole faces and for a fitted plate.
     pub fn crop(&self) -> Option<Crop> {
         match self.shows {
-            Shows::Whole { .. } => None,
+            Shows::Whole { .. } | Shows::Plate(_) => None,
             Shows::Part { crop, .. } => Some(crop),
         }
     }
 
-    /// Whether it shows `face`, whole or in part.
+    /// Whether it shows `face`, whole or in part. The page of a fitted plate shows no face: only the plate's holes.
     pub fn shows_face(&self, face: Face) -> bool {
         match self.shows {
             Shows::Whole { views, .. } => views.has(View::Face(face)),
             Shows::Part { face: f, .. } => f == face,
+            Shows::Plate(_) => false,
         }
     }
 
@@ -697,10 +726,11 @@ impl PanelView {
         *self == PanelView::default()
     }
 
-    /// Why it is not well formed, if it is not: no view at all, a rectangle crop with an empty or unusable rectangle, or a band of
-    /// rails naming one rail twice.
+    /// Why it is not well formed, if it is not: no view at all, a rectangle crop with an empty or unusable rectangle, a band of
+    /// rails naming one rail twice, or a fitted plate's page with no corner.
     pub fn problem(&self) -> Option<&'static str> {
         match self.shows {
+            Shows::Plate(_) if self.holes_from.is_none() => Some("the page of a fitted plate has its holes dimensioned from a corner"),
             Shows::Whole { views, .. } if views.is_empty() => Some("a panel layout page shows at least one view"),
             Shows::Part { crop: Crop::Rails { first, last }, .. } if first == last => {
                 Some("a band of rails names two rails; one rail is a rail crop")

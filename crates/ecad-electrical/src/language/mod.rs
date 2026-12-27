@@ -240,7 +240,7 @@ pub(crate) fn panel_title(code: &str, what: Option<Sentence>) -> Sentence {
     }
 }
 
-/// What a page of the rails `rails` of enclosure `e` is titled by: their names, in the order given.
+/// What a page of the rails `rails` of enclosure `e`, or of one of its fitted plates, is titled by: their names, in the order given.
 pub(crate) fn rails_shown(doc: &Document, e: EnclosureId, rails: &[PanelItemId]) -> Sentence {
     let names = run_names(doc, e);
     let of = |r: &PanelItemId| names.iter().find(|(x, _)| x == r).map(|(_, n)| n.sentence());
@@ -249,9 +249,10 @@ pub(crate) fn rails_shown(doc: &Document, e: EnclosureId, rails: &[PanelItemId])
 
 /// The title of a panel layout page of enclosure `e`, showing `view` of it.
 fn title_of_panel(doc: &Document, e: EnclosureId, view: &PanelView) -> Option<Sentence> {
-    let what = match view.crop() {
-        None => (!view.is_overview()).then(|| Sentence::new(VIEWS)),
-        Some(crop) => Some(part_shown(doc, e, crop)?),
+    let what = match (view.plate(), view.crop()) {
+        (Some(plate), _) => Some(rails_shown(doc, e, &[plate])),
+        (None, None) => (!view.is_overview()).then(|| Sentence::new(VIEWS)),
+        (None, Some(crop)) => Some(part_shown(doc, e, crop)?),
     };
     let code = doc.project().location_designation(doc.enclosures().get(&e)?.location)?;
     Some(panel_title(&code, what))

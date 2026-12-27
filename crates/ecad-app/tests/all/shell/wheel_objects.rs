@@ -393,6 +393,18 @@ fn a_device_and_the_items_of_a_panel() {
     let rail = found.iter().find(|t| t.panel_item.is_some() && matches!(kind(&mut h, t), PanelItemKind::Rail { .. })).expect("a rail").clone();
     let names: Vec<&str> = slots(&mut h, &rail).iter().map(|x| x.0).collect();
     assert_eq!(names, ["Edit length", "Rotate", "", "Show row", "Properties", "Delete", "Move", "Copy"]);
+    // A fitted plate has its drilling drawing in the slot a rail leaves empty.
+    let plate =
+        found.iter().find(|t| t.panel_item.is_some() && matches!(kind(&mut h, t), PanelItemKind::FittedPlate { .. })).expect("the plate").clone();
+    let names: Vec<&str> = slots(&mut h, &plate).iter().map(|x| x.0).collect();
+    assert_eq!(names, ["Edit size", "Rotate", "Drilling drawing", "Show row", "Properties", "Delete", "Move", "Copy"]);
+    act(&mut h, "panelitem.drilling", &plate);
+    h.run_steps(4);
+    let open = h.state().panel.active.unwrap();
+    assert_eq!(doc(&mut h).pages()[&open].kind.plate(), plate.panel_item, "its page is made and shown");
+    h.state_mut().show_page(page).unwrap();
+    h.run_steps(4);
+
     let PanelItemKind::Rail { length, .. } = kind(&mut h, &rail) else { unreachable!() };
     act(&mut h, "panelitem.editlength", &rail);
     type_in_the_box(&mut h, &format!("{} mm", length.0 + 10.0));

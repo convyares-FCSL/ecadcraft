@@ -6,11 +6,12 @@
 //! - A location with an enclosure and no page: the page is added at the type's scale.
 //! - With views asked for: a page of those views is added, whatever pages there are, at the first scale from the type's down at which
 //!   they fit. It is the enclosure's overview only when that has none.
+//! - A fitted plate: its drilling drawing opens, or is added at the first scale, from 1:1 down, at which it fits.
 //! - A location with no enclosure: the enclosure (the standard's sizes) and its page, in one transaction.
 //! - Deleting an enclosure takes its footprints, its panel items and its page with it, in one transaction;
 //!   the devices and their locations stay.
 
-use ecad_model::objects::panel::{Crop, Face, FacePt, PanelItemKind, PanelView, Scale, Shows, ViewSet};
+use ecad_model::objects::panel::{Crop, Face, FaceCorner, FacePt, PanelItemKind, PanelView, Scale, Shows, ViewSet};
 use ecad_model::objects::styles::StyleRef;
 use ecad_model::{Document, EnclosureId, Form, IdAllocator, Noun, Op, PageId, PageKind, PanelItemId, Subject};
 
@@ -46,6 +47,8 @@ pub enum DetailOf {
     Area { lo: FacePt, hi: FacePt },
     /// Not a part: these faces, whole.
     Views(ViewSet),
+    /// The drilling drawing of one fitted plate by itself.
+    Plate(PanelItemId),
 }
 
 /// The panel layout page of the location with tag `location`, of page type `ty` (`panel` unless given): its
@@ -53,7 +56,7 @@ pub enum DetailOf {
 ///
 /// # Errors
 /// A location not in the list; a page type that does not exist; a rail that is not one of the location's; rails on
-/// different faces; an area that is not a rectangle within the plate.
+/// different faces; an area that is not a rectangle within the plate; a fitted plate that is not one of the location's.
 pub fn plan_panel_page(
     doc: &Document, ids: &mut IdAllocator, location: &str, ty: Option<&str>, detail: Option<DetailOf>,
 ) -> Result<PanelPage, CmdError> {
@@ -65,6 +68,7 @@ pub fn plan_panel_page(
     };
     match detail {
         Some(DetailOf::Rail(rail)) => return plan_detail_page(doc, loc, location, ty, rail),
+        Some(DetailOf::Plate(plate)) => return plan_plate_page(doc, loc, location, ty, plate),
         Some(DetailOf::Views(views)) => return plan_views_page(doc, loc, location, ty, views),
         Some(d) => return plan_window_page(doc, loc, location, ty, &d),
         None => {}
@@ -110,11 +114,7 @@ fn plan_views_page(doc: &Document, loc: ecad_model::LocationId, location: &str, 
     }
     let page_type = crate::styles::find(doc, &crate::styles::page::CATALOGUE, ty.unwrap_or(PANEL_TYPE))?;
     let own = crate::styles::page::scale_of(doc, &page_type);
-    // It gets the sheet of a page that has none of its own.
-    let like = crate::panel::pages_of(doc, enclosure).find(|p| doc.pages().get(p).is_some_and(|x| x.sheet.is_none())).unwrap_or(PageId(0));
-    let area = crate::panel::layout::drawing_area(doc, like);
-    let scales = <Scale as ecad_model::Word>::ALL.iter().copied().skip_while(|s| s.n() < own.n());
-    let scale = scales.into_iter().find(|s| crate::panel::layout::fits_area(doc, area, enc, *s, view)).unwrap_or(own);
+    let scale = scale_from(doc, enclosure, enc, view, own).unwrap_or(own);
     let shown = doc.project().location_designation(loc).unwrap_or_else(|| code.to_string());
     let what = (!overview).then(|| Sentence::new(crate::language::VIEWS));
     Ok(PanelPage::New {
@@ -122,6 +122,37 @@ fn plan_views_page(doc: &Document, loc: ecad_model::LocationId, location: &str, 
         kind: PageKind::PanelLayout { enclosure, scale, view },
         page_type,
         title: title_in(doc, &shown, what),
+        scale: ecad_model::Word::word(scale).to_string(),
+    })
+}
+
+/// The first scale from `first` down at which what `view` shows of enclosure `e` fits a new page of it.
+fn scale_from(doc: &Document, e: EnclosureId, enc: &ecad_model::objects::panel::Enclosure, view: PanelView, first: Scale) -> Option<Scale> {
+    // It gets the sheet of a page that has none of its own.
+    let like = crate::panel::pages_of(doc, e).find(|p| doc.pages().get(p).is_some_and(|x| x.sheet.is_none())).unwrap_or(PageId(0));
+    let area = crate::panel::layout::drawing_area(doc, like);
+    let mut scales = <Scale as ecad_model::Word>::ALL.iter().copied().skip_while(|s| s.n() < first.n());
+    scales.find(|s| crate::panel::layout::fits_area(doc, area, enc, *s, view))
+}
+
+/// The drilling drawing of fitted plate `plate` of the enclosure at `loc`.
+fn plan_plate_page(doc: &Document, loc: ecad_model::LocationId, location: &str, ty: Option<&str>, plate: PanelItemId) -> Result<PanelPage, CmdError> {
+    let not_one = || CmdError::refused(format!("That is not a fitted plate of {}'s enclosure.", location.trim()));
+    let enclosure = enclosure_at(doc, loc).ok_or_else(not_one)?;
+    let enc = doc.enclosures().get(&enclosure).ok_or_else(not_one)?;
+    doc.panel_items().get(&plate).filter(|it| it.enclosure == enclosure && it.is_fitted_plate()).ok_or_else(not_one)?;
+    if let Some(page) = crate::panel::drilling_page_of(doc, plate) {
+        return Ok(PanelPage::Open(page));
+    }
+    let view = PanelView::of_plate(plate, FaceCorner::BottomLeft);
+    let page_type = crate::styles::find(doc, &crate::styles::page::CATALOGUE, ty.unwrap_or(PANEL_TYPE))?;
+    let scale = scale_from(doc, enclosure, enc, view, Scale::S1).unwrap_or(Scale::S1);
+    let shown = doc.project().location_designation(loc).unwrap_or_else(|| location.trim().to_string());
+    Ok(PanelPage::New {
+        ops: Vec::new(),
+        kind: PageKind::PanelLayout { enclosure, scale, view },
+        page_type,
+        title: title_in(doc, &shown, Some(crate::language::rails_shown(doc, enclosure, &[plate]))),
         scale: ecad_model::Word::word(scale).to_string(),
     })
 }
@@ -169,7 +200,7 @@ fn plan_window_page(doc: &Document, loc: ecad_model::LocationId, location: &str,
             }
             (Face::Plate, Crop::Rect { lo: *lo, hi: *hi }, Sentence::new(crate::language::DETAIL))
         }
-        DetailOf::Rail(_) | DetailOf::Views(_) => return Err(CmdError::input("this page shows a part of a face")),
+        DetailOf::Rail(_) | DetailOf::Views(_) | DetailOf::Plate(_) => return Err(CmdError::input("this page shows a part of a face")),
     };
     let view = PanelView::part(face, crop);
     if let Some(why) = view.problem() {

@@ -336,6 +336,8 @@ pub enum App {
     CloseUp,
     /// The Parts list, with the row of the part of the rail, the trunking or the busbar.
     PartRow,
+    /// The page that is the fitted plate's drilling drawing, made first when it has none.
+    DrillingDrawing,
     /// Show the device's tag or BOM ref on the panel, or take it off (`panellabel`).
     PanelLabel(crate::commands::ribbon::LabelRun),
     /// The row of what a reference is of: its cable, its potential, or the device it is beside.
@@ -1662,6 +1664,10 @@ pub const ACTIONS: &[Action] = &[
     Action {
         searchable: false,
         ..slot("panelitem.row", "", Params::App(App::PartRow), "Show row", Icon::ShowRow, &[(K::PanelItem, S::BottomRight)], ok)
+    },
+    Action {
+        searchable: false,
+        ..slot("panelitem.drilling", "", Params::App(App::DrillingDrawing), "Drilling drawing", Icon::NewPage, &[(K::PanelItem, S::Right)], ok)
     },
     slot("panel.move", "panelmove", Params::StartAt, "Move", Icon::Move, &[(K::Footprint, S::Left), (K::PanelItem, S::Left)], write),
     slot("panel.rotate", "panelrotate", Params::StartAt, "Rotate", Icon::Rotate, &[(K::Footprint, S::TopRight), (K::PanelItem, S::TopRight)], write),

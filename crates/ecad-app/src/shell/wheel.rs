@@ -204,6 +204,7 @@ impl crate::shell::app::App {
                     // These two are not copied: a busbar goes with its devices, a dimension with what it measures.
                     (Some("panel.copy"), PanelItemKind::Dimension { .. } | PanelItemKind::Busbar { .. }) => None,
                     (Some("panelitem.row"), PanelItemKind::CutOut { .. } | PanelItemKind::Dimension { .. }) => None,
+                    (Some("panelitem.drilling"), k) if !matches!(k, PanelItemKind::FittedPlate { .. }) => None,
                     _ => *slot,
                 };
             }
@@ -853,6 +854,16 @@ impl crate::shell::app::App {
                 let none = || AppError::refused(tr!("shell.wheel.pick_a_device_on_a_rail"));
                 let rail = target.and_then(|t| t.panel_item.filter(|_| t.kind == ObjectKind::PanelItem).or_else(|| self.rail_under(t)));
                 self.cad.run(a.command, json!({"item": rail.ok_or_else(none)?.hex()})).map_err(AppError::from)?;
+            }
+            App::DrillingDrawing => {
+                let ask = target.and_then(|t| t.panel_item).and_then(|plate| {
+                    self.read_doc(|doc| {
+                        let enc = doc.enclosures().get(&doc.panel_items().get(&plate)?.enclosure)?;
+                        Some(crate::panels::views::PlateDrawing::of(doc, &ecad_electrical::panel::checks::code(doc, enc), plate).ask())
+                    })
+                });
+                let (command, params) = ask.flatten().ok_or_else(|| AppError::refused(tr!("shell.name_box.pick_the_object_first")))?;
+                self.run_value(command, params)?;
             }
             App::PartRow => {
                 let part = match target.and_then(|t| self.panel_item(t)) {

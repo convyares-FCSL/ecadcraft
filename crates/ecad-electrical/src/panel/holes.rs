@@ -6,11 +6,13 @@
 //! - A cut-out belongs to the device that stands over its middle on the side it was drawn on. One drawn where that device has the same
 //!   hole by its datasheet is that hole, and is drilled once.
 //! - What is cut in a fitted plate, or for a device on one, is drilled in the plate and not in the door or wall: the face's own
-//!   drawing leaves it out and names the plates.
+//!   drawing leaves it out and names the plates. A plate has a drawing of its own ([`drilling_of_plate`]).
 //!
 //! This module excludes how a drilling drawing looks (the engine's `panel::holes`).
 
-use ecad_model::objects::panel::{CutOutShape, Face, FacePt};
+use std::collections::{BTreeMap, BTreeSet};
+
+use ecad_model::objects::panel::{CutOutShape, Face, FacePt, PlateUse};
 use ecad_model::{DeviceId, Document, EnclosureId, PanelItemId, PanelItemKind, Pt, RepresentationId};
 
 use crate::panel::geometry::Rect;
@@ -80,37 +82,66 @@ pub struct Drilling {
     pub plates: Vec<PanelItemId>,
 }
 
+/// What is drilled from one side of an enclosure, each thing with the fitted plate it is drilled in.
+struct FromSide {
+    /// Each hole once.
+    holes: Vec<(Option<PanelItemId>, Hole)>,
+    /// The devices whose hole nobody gave.
+    without: Vec<(Option<PanelItemId>, DeviceId)>,
+}
+
+/// What is drilled from `side` of enclosure `e`; `all` are its footprints.
+fn from_side(doc: &Document, e: EnclosureId, side: Face, all: &[Footprint]) -> FromSide {
+    let holes = drawn_from(doc, e, side, all.iter().map(|f| (f, footprint_area(doc, f))));
+    let own: BTreeMap<DeviceId, Hole> = holes.iter().filter(|h| h.item.is_none()).filter_map(|h| Some((h.device?.1, *h))).collect();
+    let is_same = |a: &Hole, b: &Hole| a.shape == b.shape && (a.at.x.0 - b.at.x.0).abs() < SAME && (a.at.y.0 - b.at.y.0).abs() < SAME;
+    let plate = |h: &Hole| match h.item {
+        Some(i) => doc.panel_items().get(&i)?.plate,
+        None => all.iter().find(|f| Some(f.device) == h.device.map(|d| d.1))?.place.plate,
+    };
+    let named: BTreeSet<DeviceId> = holes.iter().filter_map(|h| h.device.map(|d| d.1)).collect();
+    // One on a rail, or screwed to what it stands on as its datasheet says, needs none.
+    let on_it = |f: &&Footprint| f.place.face == side && side != Face::Plate && f.place.rail.is_none();
+    let needs_none = |d: DeviceId| {
+        use ecad_model::objects::panel::Mounting;
+        matches!(doc.devices().get(&d).and_then(|x| x.datasheet.mounting), Some(Mounting::Rail | Mounting::Plate))
+    };
+    let without =
+        all.iter().filter(on_it).filter(|f| !named.contains(&f.device) && !needs_none(f.device)).map(|f| (f.place.plate, f.device)).collect();
+    let once = holes.into_iter().filter(|h| h.item.is_none() || !h.device.and_then(|d| own.get(&d.1)).is_some_and(|o| is_same(h, o)));
+    FromSide { holes: once.map(|h| (plate(&h), h)).collect(), without }
+}
+
 /// What there is to drill in `face` of enclosure `e`, from either side of it, as seen on `face`.
 pub fn drilling(doc: &Document, e: EnclosureId, face: Face) -> Drilling {
     let Some(size) = doc.enclosures().get(&e).and_then(|enc| enc.face(face)) else { return Drilling::default() };
     let all = footprints(doc, e);
     let mut out = Drilling::default();
     for side in [Some(face), face.other_side()].into_iter().flatten() {
-        let holes = drawn_from(doc, e, side, all.iter().map(|f| (f, footprint_area(doc, f))));
-        let own: std::collections::BTreeMap<DeviceId, Hole> =
-            holes.iter().filter(|h| h.item.is_none()).filter_map(|h| Some((h.device?.1, *h))).collect();
-        let is_same = |a: &Hole, b: &Hole| a.shape == b.shape && (a.at.x.0 - b.at.x.0).abs() < SAME && (a.at.y.0 - b.at.y.0).abs() < SAME;
+        let found = from_side(doc, e, side, &all);
+        out.without.extend(found.without.into_iter().filter(|(plate, _)| plate.is_none()).map(|(_, d)| d));
         // Drilled in the plate it is in, on the bench.
-        let plate = |h: &Hole| match h.item {
-            Some(i) => doc.panel_items().get(&i)?.plate,
-            None => all.iter().find(|f| Some(f.device) == h.device.map(|d| d.1))?.place.plate,
-        };
-        let named: std::collections::BTreeSet<DeviceId> = holes.iter().filter_map(|h| h.device.map(|d| d.1)).collect();
-        // One on a rail, or screwed to the face as its datasheet says, needs none.
-        let on_it = |f: &&Footprint| f.place.face == side && side != Face::Plate && f.place.rail.is_none() && f.place.plate.is_none();
-        let needs_none = |d: DeviceId| {
-            use ecad_model::objects::panel::Mounting;
-            matches!(doc.devices().get(&d).and_then(|x| x.datasheet.mounting), Some(Mounting::Rail | Mounting::Plate))
-        };
-        out.without.extend(all.iter().filter(on_it).map(|f| f.device).filter(|d| !named.contains(d) && !needs_none(*d)));
-        let once = holes.into_iter().filter(|h| h.item.is_none() || !h.device.and_then(|d| own.get(&d.1)).is_some_and(|o| is_same(h, o)));
-        let (in_plates, once): (Vec<_>, Vec<_>) = once.map(|h| (plate(&h), h)).partition(|(p, _)| p.is_some());
+        let (in_plates, own): (Vec<_>, Vec<_>) = found.holes.into_iter().partition(|(p, _)| p.is_some());
         out.plates.extend(in_plates.into_iter().filter_map(|(p, _)| p));
-        out.holes.extend(once.into_iter().map(|(_, h)| if side == face { h } else { Hole { at: side.mirrored(h.at, size), ..h } }));
+        out.holes.extend(own.into_iter().map(|(_, h)| if side == face { h } else { Hole { at: side.mirrored(h.at, size), ..h } }));
     }
     out.plates.sort_unstable();
     out.plates.dedup();
     out
+}
+
+/// What there is to drill in fitted plate `plate`, as seen on the side it is on, each hole where it is on that side. What stands on a
+/// side mounting plate is screwed to it, so none of its devices is missing a hole.
+pub fn drilling_of_plate(doc: &Document, plate: PanelItemId) -> Drilling {
+    let Some(it) = doc.panel_items().get(&plate) else { return Drilling::default() };
+    let found = from_side(doc, it.enclosure, it.face, &footprints(doc, it.enclosure));
+    let mounting = matches!(it.kind, PanelItemKind::FittedPlate { usage: PlateUse::Mounting, .. });
+    let on_it = |p: Option<PanelItemId>| p == Some(plate);
+    Drilling {
+        holes: found.holes.into_iter().filter(|(p, _)| on_it(*p)).map(|(_, h)| h).collect(),
+        without: found.without.into_iter().filter(|(p, _)| on_it(*p) && !mounting).map(|(_, d)| d).collect(),
+        plates: Vec::new(),
+    }
 }
 
 /// Places for texts `apart` from each other along a line, one for each of `values` (in order), each as near its own as the others

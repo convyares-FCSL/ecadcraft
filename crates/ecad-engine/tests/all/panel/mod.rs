@@ -13,6 +13,7 @@ mod forms;
 mod many_devices;
 mod notes;
 mod pictures;
+mod plate_page;
 mod plates;
 mod scene;
 mod sides;

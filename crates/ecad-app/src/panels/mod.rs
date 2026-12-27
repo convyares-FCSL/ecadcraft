@@ -776,7 +776,7 @@ impl App {
         let active = self.panel.active;
         let view = active.and_then(|page| {
             self.read_doc(|doc| match doc.pages().get(&page)?.kind {
-                ecad_model::PageKind::PanelLayout { view, .. } => Some(view.views().is_some()),
+                ecad_model::PageKind::PanelLayout { view, .. } => Some(view.views().is_some() || view.plate().is_some()),
                 _ => None,
             })
         });
