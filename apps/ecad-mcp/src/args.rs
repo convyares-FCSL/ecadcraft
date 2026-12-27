@@ -6,7 +6,7 @@ use crate::Options;
 
 /// Command-line usage.
 pub const USAGE: &str = "usage: ecad-mcp --automation-read-root <dir> --automation-write-root <dir> [--write] [--agent <name>]\n\
-                 [--connect <port>] [--launch] [--create] [<project.ecad>]\n\n\
+                 [--connect <port>] [--launch] [--create] [--script <file> [--keep-going]] [<project.ecad>]\n\n\
 ECAD over MCP (JSON-RPC on stdin and stdout). Headless (no window) opens <project.ecad>; with no\n\
 project, a new project that is never saved. Read-only unless --write is given.\n\
   --automation-read-root <dir>   the folder the agent's files may be read from (required). Drawings of panels from 3D\n\
@@ -19,11 +19,26 @@ project, a new project that is never saved. Read-only unless --write is given.\n
                    headless until it answers, then bridged (ecad_connection says which)\n\
   --launch         with --connect: open the ECAD window when nothing answers\n\
   --create         create <project.ecad> (it must not exist yet) and save it before serving\n\
-See docs/user/quick-start.md.";
+  --script <file>  run the commands of <file> (- for stdin) instead of serving, and end: one a line, its name\n\
+                   and then its values as one JSON object (newpage {\"title\": \"Pumps\"}); # starts a comment.\n\
+                   Each answers one line of JSON. Stops at the first refusal. The changes are `agent script`'s\n\
+  --keep-going     with --script: go on after a refusal\n\n\
+A script's exit code: 0 every command ran; 1 ECAD could not do it (the project does not open, or\n\
+a file cannot be read or written); 2 the command line is wrong; 3 a command was refused.\n\n\
+See docs/user/quick-start.md, and docs/agents/scripts.md for scripts.";
 
 /// Refused: a root left out.
 pub const ROOTS_NEEDED: &str = "ecad-mcp needs --automation-read-root <dir> and --automation-write-root <dir>: the folders the \
 agent's project may be read from and written to";
+
+/// The commands `--script` runs.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Script {
+    /// Their file; `None` reads stdin (`-`).
+    pub file: Option<String>,
+    /// `--keep-going`: go on after a refused command.
+    pub keep_going: bool,
+}
 
 /// What the command line asks for.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -41,6 +56,8 @@ pub enum Invocation {
         connect: Option<u16>,
         /// `--launch`: open the window when nothing answers (needs `--connect`).
         launch: bool,
+        /// `--script <file>`: run these commands instead of serving.
+        script: Option<Script>,
     },
     Help,
     Version,
@@ -50,7 +67,8 @@ pub enum Invocation {
 ///
 /// # Errors
 /// A usage error, in words: an unknown option, `--agent` without a name, `--connect` without a
-/// port from 1024 to 65535, `--launch` without `--connect`, `--create` without a project, more
+/// port from 1024 to 65535, `--launch` without `--connect`, `--create` without a project, `--script` without
+/// a file, `--keep-going` without `--script`, more
 /// than one project, a name that is not valid Unicode, or either automation root left out.
 pub fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, String> {
     let mut project: Option<String> = None;
@@ -58,6 +76,7 @@ pub fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation
     let mut options = Options::default();
     let mut connect = None;
     let mut launch = false;
+    let (mut script, mut keep_going) = (None, false);
     let (mut read_root, mut write_root): (Option<String>, Option<String>) = (None, None);
     let mut args = args.into_iter();
     while let Some(a) = args.next() {
@@ -87,6 +106,11 @@ pub fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation
             "--write" => options.write = true,
             "--create" => create = true,
             "--launch" => launch = true,
+            "--keep-going" => keep_going = true,
+            "--script" => match args.next().and_then(|n| n.into_string().ok()) {
+                Some(f) if !f.trim().is_empty() => script = Some(f),
+                _ => return Err("--script needs a file, or - for stdin".into()),
+            },
             "--connect" => match args.next().and_then(|n| n.into_string().ok()).and_then(|n| n.trim().parse::<u16>().ok()) {
                 Some(p) if p >= 1024 => connect = Some(p),
                 _ => return Err("--connect needs a port from 1024 to 65535".into()),
@@ -108,6 +132,10 @@ pub fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation
     if launch && connect.is_none() {
         return Err("--launch needs --connect <port>".into());
     }
+    if keep_going && script.is_none() {
+        return Err("--keep-going needs --script <file>".into());
+    }
+    let script = script.map(|f| Script { file: (f != "-").then_some(f), keep_going });
     let (Some(read_root), Some(write_root)) = (read_root, write_root) else { return Err(ROOTS_NEEDED.into()) };
-    Ok(Invocation::Serve { project, create, read_root, write_root, options, connect, launch })
+    Ok(Invocation::Serve { project, create, read_root, write_root, options, connect, launch, script })
 }

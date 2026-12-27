@@ -53,8 +53,8 @@ pub struct ClipboardCopy {
 /// What is about to start ([`DocumentOwner::refuse_start`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Start<'a> {
-    /// The command with this name.
-    Command(&'a str),
+    /// The command with this name. `params`: what it runs from; none when it asks for what it needs.
+    Command { id: &'a str, params: Option<&'a Value> },
 }
 
 /// A command that ended ([`DocumentOwner::commit`]).

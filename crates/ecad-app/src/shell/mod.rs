@@ -540,6 +540,8 @@ impl App {
             (Some(_), Some(p)) => p.read(&mut self.cad.session, |p, _| p.display.revision_view.as_ref().map(|v| v.refusal())).ok().flatten(),
             _ => None,
         };
+        // Nor may a cell be edited while an agent has control.
+        let why = self.agent.control.person_refusal().or(why);
         ecad_widgets::table::lock_all(ui.ctx(), why.as_deref());
         // The Developer section and the Text panel are one: either opened opens both.
         let open = self.developer.open || self.shell.state.text_panel;

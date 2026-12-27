@@ -12,6 +12,7 @@
 //! - [`bridge`]: the words both ends of the live bridge share.
 //! - [`channel`]: the loopback channel to an ECAD window: its token file and its listening end.
 //! - [`drawing`]: the drawing tools' definitions, and the reads they answer.
+//! - [`control`]: who may change the project now, the person or one agent, on [`clock`].
 //! - [`access`]: the per-user agent access preference.
 //! - [`session`]: `agentsession`, the person's controls of the agent session the window shows.
 //!
@@ -32,6 +33,8 @@ pub mod bridge;
 pub(crate) mod canvas_commands;
 pub mod canvas_replies;
 pub mod channel;
+pub mod clock;
+pub mod control;
 pub mod drawing;
 pub mod gate;
 pub mod policy;

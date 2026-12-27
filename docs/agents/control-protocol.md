@@ -29,9 +29,9 @@ authorship never depends on the connection.
 
 | Method | Params | Reply `result` |
 |---|---|---|
-| `ecad.hello` | `{session, name, write, client_version}` | `{writes, why?, project: {name, file}, writer, app_version}` |
+| `ecad.hello` | `{session, name, write, client_version}` | `{writes, why?, project: {name, file}, control, app_version}`. `control`: `you`, `person`, `taken_back` or `another_agent`. `writes`: whether a write would be accepted now |
 | `ecad.execute` | `{session, name, line, command, params, dry_run?}` | `ecad-mcp`'s `execute` result, with `ecadTransactions` (the transactions the call recorded); with `dry_run`, the dry run's answer ([mcp.md](mcp.md#dry-runs)) |
-| `ecad.tool` | `{session, name, line, tool, arguments}` | the tool's MCP result (`ecad_project`, `ecad_history`, `ecad_inspect`, `describe_command`, `save`); `{protocolError: {error, kind}}` for invalid arguments or an unknown tool |
+| `ecad.tool` | `{session, name, line, tool, arguments}` | the tool's MCP result (`ecad_project`, `ecad_history`, `ecad_inspect`, `describe_command`, `save`, `hand_back`); `{protocolError: {error, kind}}` for invalid arguments or an unknown tool |
 | `ecad.bye` | `{session}` | `{}` |
 
 Answered by the window's own handler: `drawing.inspect`, `engine.commands`, `ui.render` and `ui.screenshot`
@@ -59,18 +59,19 @@ kinds](mcp.md#the-kind-of-a-refusal)). `not-run` says that nothing ran.
   after it, also on refusal, error or panic, and the author is checked again at the top of every frame.
 - **The person comes first.** A call that may change the project (`ecad.execute`, `ecad.tool` `save`) waits up to
   5 s while the person is in the middle of a command, a dialog, a drag or typing, then is refused `not-run` with
-  the reason. Reads are answered at once. Order is kept per session.
-- **Write refusals** (`not-run`), checked in this order: access off; Read only; server started without
-  `--write`; another session is the writer; paused by the designer; the project opened read-only. `ecad.hello`
-  reports the first that applies as `why`.
-- **One writer:** the first session whose hello may write, while access is Read and change. It is released by
-  `ecad.bye`, 10 minutes without a call, access turned off, or Disconnect in the ECAD window (the Agent panel).
-- **The writer lease:** when another session that may write asks to write (`ecad.execute`, or a tool that
-  writes) and the writer has made no call for 60 s, the role is released and the asking call goes ahead,
-  taking the role with its change. With nobody asking, the writer keeps the role. The writer that lost it gets
-  one `not-run` refusal at its next write, starting "Refused: writer role lost", and should read the project
-  again; its later writes are refused as another session's while the role is taken. A new `ecad.hello` clears
-  it.
+  the reason. A write refused for want of control is answered at once. Reads are answered at once. Order is kept per session.
+- **Write refusals** (`not-run`), checked in this order: access off; Read only; server started without `--write`; the
+  project opened read-only; the designer took back control; another agent has control. `ecad.hello` reports the first
+  that applies as `why`.
+- **Control passes with the first write**, not with `ecad.hello` or a read. While an agent has it, the person's edits are
+  refused. It goes back after 60 s without a write, on `hand_back`, `ecad.bye` or Disconnect, and when access is turned
+  off.
+- **Taken back:** after the designer presses **Take back control**, every agent's write is refused with the kind
+  `read_only` ("Refused: the designer took back control of the project…") until they press **Let it go on**. Do not send it
+  again; `ecad_connection` says who has control.
+- **Two agents:** a write while another agent has control is refused with the kind `busy`. An agent whose project another
+  one changed since its own last write gets one refusal at its next write, "Refused: another agent has changed the
+  project since your last change…", and should read the project again; a new hello after the session ended clears it.
 - **A finished session says hello again:** a call of a session that ended by idle or by access turned off is
   answered `not-run` with "say hello", and the bridge sends `ecad.hello` and the call once more, so the window
   shows the agent connected again before the call runs.
