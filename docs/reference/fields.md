@@ -861,6 +861,7 @@ Stored as `StyleRecord`.
 | Frame and title block | `FrameStyle` | `border_weight`, `inner_weight`, `line_colour`, `grid_labels`, `sheet`, `margins`, `centre_marks`, `block` (where the title block sits), `title_block` |
 | Title block's layout | `TitleBlockLayout` | `size`, `items` |
 | Something in a title block: a line, a text, a field, the revision table, a logo | `BlockItem` | `kind`; `a`, `b`, `weight`; `at`, `text`, `draw`; `bind` (the field it prints), `label`, `if_empty`; `rows`, `header`, `newest`; `name`, `prims`, `image` |
+| Connector type saved in the project | `SavedConnector` | `connector` (its family, pin names and pin descriptions), `part`, `accessories` (the pieces bought with it), `layout` (how it is drawn) |
 | Rating table | `RatingTable` | `source`, `rows` |
 | Heat transfer | `HeatTransferEntry` | `k` (W/m²K), `source` |
 

@@ -195,7 +195,7 @@ fn connector_and_pinlabel_are_listed() {
     let mut c = crate::mcp_contracts::reader();
     let catalog = c.ok("list_commands", json!({}));
     let catalog = catalog.as_array().cloned().unwrap_or_default();
-    for id in ["connector", "pinlabel"] {
+    for id in ["connector", "connectortype", "pinlabel"] {
         let info = catalog.iter().find(|i| i["id"] == id).unwrap_or_else(|| panic!("{id} not listed"));
         assert!(info["params"].as_str().is_some_and(|p| !p.is_empty()), "{id} has parameter docs");
     }

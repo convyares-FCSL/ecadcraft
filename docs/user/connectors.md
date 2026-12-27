@@ -14,7 +14,8 @@ Words used here are in the [glossary](../reference/glossary.md).
 2. Answer its questions, or press Enter for the offered answer:
    - **Connector**: Enter for a new one, or type an existing connector's tag to add a half to it.
    - **Halves**: socket only, plug only, or plug and socket.
-   - **Type**: one of the [listed types](#types), or **Custom** and a name of your own.
+   - **Type**: one [saved in this project](#a-type-of-your-own), which stand first, one of the [listed types](#types), or **Custom** and a name
+     of your own. A saved type answers the questions after it, so only **Draw** is left.
    - **Pins**: the type's usual counts are offered; any from 1 to 64 can be typed. **Pin names**: the type's usual names where it has
      some (`L1, L2, L3, N, PE`), numbers, letters, or your own names (`L, N, PE`).
    - **Draw**: **Row** (all pins in a row, placed with one click) or **Pins** (pin by pin across wires).
@@ -72,6 +73,27 @@ Single pins and pin pairs can also be placed from the symbol picker (`socket4`, 
 
 The type gives the pin counts and the pin names offered first, and what each half is called on the BOM. None of them is a limit.
 A row of a count that has no ready-drawn half is drawn as single pins, 5 mm apart.
+
+## A type of your own
+
+A connector you use again can be saved as a type, under a name, in the project:
+
+- In the connector builder, once the pins have their names: **Save as type**, at the bottom. It keeps the type, the pin names, what each
+  pin carries, the pieces ticked and how it is drawn. The builder goes on, so the connector can still be placed.
+- In Properties, on any symbol of a connector, under **Notes and attributes**: **Save as type**. It keeps the part numbers filled in under **Parts (BOM)** as well.
+
+Next time it stands first among the types, under **This project**. Pick it and the builder shows its pins, descriptions and pieces, to
+change for this connector before it is placed. With one half, only that half's parts are taken.
+
+A type is a pattern: a connector takes a copy of it when it is placed. Renaming, replacing or deleting a type changes no connector already
+drawn. To change a type, save again under its name: the button then says **Replace**.
+
+Settings ▸ **Terminals and connectors** ▸ **Connector types saved in this project** lists them, with **Rename** and **Delete**. On the same page, **Connector:
+type first offered** is picked from the list of types, yours included, or **Custom…** and a name. When a type is deleted
+that is the one first offered, Plain is offered again.
+
+A name that is a listed type's already (`M12`, `Plain`, `Custom`) is refused. In Settings ▸ Standards they are the catalogue **Connector
+types**, where **Promote to standard** moves one into the project's standard ([styles](styles.md#style-catalogues)).
 
 ## Pin descriptions
 
@@ -151,10 +173,18 @@ setprop {"device": "<connector id>", "key": "pins", "value": "9"}
 setprop {"device": "<connector id>", "key": "pin.3.description", "value": "CAN H"}
 connector {"family": "m12a", "pins": 5, "layout": "row", "at": [x, y], "descriptions": {"4": "CAN H", "5": "CAN L"},
            "parts": {"socket": ["dust_cap"], "plug": ["hood", "crimp_contacts"]}}
+connectortype {"name": "Level sensor", "family": "m12a", "pins": 4, "descriptions": {"4": "Level signal"}, "parts": {"plug": ["hood"]}}
+connectortype {"name": "Level sensor", "device": "-X10", "replace": true}
+connector {"family": "Level sensor", "halves": "plug", "at": [x, y]}
+setstyle {"catalogue": "connector", "name": "Level sensor", "rename": "Tank sensor"}
+deletestyle {"catalogue": "connector", "name": "Tank sensor"}
 partset {"device": "-X10.S", "manufacturer": "Example Ltd", "manufacturer_part_no": "EX-9S"}
 setlocation {"device": "-X10.P", "value": "+FIELD"}
 setprop {"device": "<connector id>", "key": "rating.current", "value": "16 A"}
 ```
+
+`connector` with a saved type takes all of it; what the call gives itself wins: `descriptions` stand in place of the type's, `parts` are added to
+its own, and `leave_out` (`[1]`) leaves out its pieces by their number.
 
 `connector` also takes `rotation` (0, 90, 180 or 270; pins on wires lie along their wire, so 0 or 180, which turns
 them end for end), `swap` (the halves swapped, in a row or on each wire), `wire` (the one wire a pin lands on) and
@@ -163,7 +193,9 @@ pieces. Each call is one transaction.
 
 ## Limits
 
-- A connector you have built cannot be saved as a type to pick again, and the listed types are the same in every project.
+- A type you save is in this project; there is no library of them to share between projects yet. The listed types are the same in every
+  project.
+- A one-piece type (a bulkhead) cannot be saved as a type: it has no pin names, descriptions or halves to keep.
 - The builder sets descriptions and pieces to buy for a new connector's first pins; a group added later, or a connector that is there
   already, takes them in Properties.
 - A half of a type other than Plain, M12 and D-sub is drawn with the plain pin symbols.

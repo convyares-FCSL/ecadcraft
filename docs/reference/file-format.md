@@ -477,6 +477,10 @@ breaks a rule here is a read error, naming the field.
   `tag`: plain text (`"-WD1"`), with no state, as nothing numbers it.
 - A connector's `family` is a listed type's word (`"m12a"`) or `{"custom": "Hopper plug"}`, a name of one's own; a word this version
   does not list is kept and shown as it is. `pin_descriptions` is what its pins carry, by pin name (`{"4": "CAN H"}`), left out when none.
+- A saved connector type (the style catalogue `connector`) is `{"connector", "part", "accessories", "layout"}`: `connector` is the fields a connector
+  has, with every pin in `pin_names` and no `pins`; `part` is what the whole of it is bought as, a part line; `accessories` are a device's, each
+  with its `half`, a type of one's own by its name; `layout` is `row` or `pins`. All but `connector` are left out while blank. It names nothing
+  else in the project, and a connector made from it holds a copy and does not name it. The default `connector.builder.family` may hold its id.
 - A connector's `socket` and `plug` are each a part line, counted in pieces, as are a strip's parts and its device's `main`: `m`
   or a `stock_length` there is refused. The `qty` of a strip's part is what each terminal, accessory, card or bar takes.
 - A cable and a cable type have `supplied` (`reel` or `premade`). A wire type has `pack_size` and `on_bom` (`true` or

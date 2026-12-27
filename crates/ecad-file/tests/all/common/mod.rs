@@ -517,6 +517,41 @@ pub(crate) fn fixture() -> Fixture {
                     }),
                 )),
             },
+            // A saved connector type with every field: a pattern, so its pins are named and nothing in it is an id.
+            Op::SetStyle {
+                layer: ecad_model::objects::styles::StyleLayer::Project,
+                catalogue: ecad_model::objects::styles::StyleCatalogue::Connector,
+                id: ecad_model::objects::styles::StyleRef::Own(0xc0a7),
+                before: None,
+                after: Some(ecad_model::objects::styles::StyleRecord::new(
+                    "CAN bus",
+                    ecad_model::objects::styles::StyleBody::Connector(Box::new(ecad_model::objects::styles::SavedConnector {
+                        connector: ecad_model::objects::devices::Connector {
+                            pin_names: ["1", "H", "L"].into_iter().map(|n| n.parse().unwrap()).collect(),
+                            pin_descriptions: [("H", "CAN H"), ("L", "CAN L")]
+                                .into_iter()
+                                .map(|(pin, text)| (pin.parse().unwrap(), text.parse().unwrap()))
+                                .collect(),
+                            mating: true,
+                            ..Default::default()
+                        },
+                        part: ecad_model::objects::parts::PartLine {
+                            manufacturer: Some("Example Works".parse().unwrap()),
+                            manufacturer_part_no: Some("EX-CAN".parse().unwrap()),
+                            ..Default::default()
+                        },
+                        accessories: vec![ecad_model::objects::parts::Accessory {
+                            part_type: Some(ecad_model::objects::parts::PartType::Cover),
+                            half: Some(ecad_model::objects::parts::Half::Plug),
+                            ..ecad_model::objects::parts::Accessory::of(ecad_model::objects::parts::PartLine {
+                                description: Some("Hood".parse().unwrap()),
+                                ..Default::default()
+                            })
+                        }],
+                        layout: Some(ecad_model::objects::styles::ConnectorLayout::Row),
+                    })),
+                )),
+            },
             // With it, a gland type with every field.
             Op::SetStyle {
                 layer: ecad_model::objects::styles::StyleLayer::Project,

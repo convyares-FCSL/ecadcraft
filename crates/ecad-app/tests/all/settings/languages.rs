@@ -516,6 +516,8 @@ fn demo_data() -> Vec<String> {
         .map(|id| format!("({})", ecad_model::registry::styles::name(&d, &ecad_electrical::styles::wire::CATALOGUE, &id)))
         .collect();
     let descriptions = d.devices().values().filter_map(|x| x.description.as_ref().map(ToString::to_string));
+    // What a connector's pins carry, as the project says it.
+    let pins = d.devices().values().filter_map(|x| x.device_type.as_connector()).flat_map(|c| c.pin_descriptions.values().map(ToString::to_string));
     // A symbol's name is library data (the symbols are imported, not part of the interface), and a device takes it as its description.
     let symbols = ecad_electrical::symbols::catalogue::STARTERS.iter().map(|s| s.name.to_string());
     // Every wire type's name on its own, as the legend gives it.
@@ -536,6 +538,7 @@ fn demo_data() -> Vec<String> {
         .chain(reports)
         .chain(built_in)
         .chain(descriptions)
+        .chain(pins)
         .chain(in_brackets)
         .chain(symbols)
         .chain(wire_types)

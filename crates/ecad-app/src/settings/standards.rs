@@ -80,6 +80,7 @@ pub const CATALOGUES: &[(ecad_model::StyleCatalogue, &str, &str)] = &[
     (ecad_model::StyleCatalogue::Frame, "ecad.standards.catalogue.frame", "standards.frame"),
     (ecad_model::StyleCatalogue::Wire, "ecad.standards.catalogue.wire", "standards.wire"),
     (ecad_model::StyleCatalogue::Cable, "ecad.standards.catalogue.cable", "standards.cable"),
+    (ecad_model::StyleCatalogue::Connector, "ecad.standards.catalogue.connector", "standards.connector"),
     (ecad_model::StyleCatalogue::Gland, "ecad.standards.catalogue.gland", "standards.gland"),
     (ecad_model::StyleCatalogue::PartType, "ecad.standards.catalogue.parttype", "standards.parttype"),
     (ecad_model::StyleCatalogue::PlcPart, "ecad.standards.catalogue.plcpart", "standards.plcpart"),
@@ -92,6 +93,7 @@ pub const CATALOGUES: &[(ecad_model::StyleCatalogue, &str, &str)] = &[
 #[rustfmt::skip]
 pub const EMPTY_TEXTS: &[(ecad_model::StyleCatalogue, &str)] = &[
     (ecad_model::StyleCatalogue::Cable, "No cable types in this standard yet."),
+    (ecad_model::StyleCatalogue::Connector, "No connector types in this standard yet."),
     (ecad_model::StyleCatalogue::Frame, "No frames in this standard yet."),
     (ecad_model::StyleCatalogue::Gland, "No gland types in this standard yet."),
     (ecad_model::StyleCatalogue::Location, "No location boxes in this standard yet."),
@@ -157,6 +159,8 @@ pub struct StandardsView {
     want: Option<String>,
     /// The project value being typed, for the focused row.
     pub edit: String,
+    /// The name being typed for a connector type of one's own.
+    naming: Option<String>,
     edit_for: Option<u16>,
     pub error: Option<String>,
     /// `users` of the focused row at a change count: (row, count, users).
@@ -191,6 +195,7 @@ impl Default for StandardsView {
             focus: None,
             want: None,
             edit: String::new(),
+            naming: None,
             edit_for: None,
             error: None,
             users: None,
@@ -294,10 +299,11 @@ fn detail(t: &mut App, entry: &'static Entry) -> Option<Detail> {
         let doc = p.ledger.document();
         let unit = doc.settings().length_unit;
         let r = ecad_model::registry::resolve(doc, entry, Scope::project());
-        let chain = ecad_model::registry::chain(doc, entry, Scope::project())
-            .into_iter()
-            .map(|(s, v)| (s, v.map(|v| value_text(entry, &ecad_model::registry::Resolved { value: v, from: s }, unit))))
-            .collect();
+        let shown = |v: ecad_model::registry::Value<'_>, from| {
+            let text = value_text(entry, &ecad_model::registry::Resolved { value: v, from }, unit);
+            crate::settings::standards_list::type_named(doc, entry, &text).unwrap_or(text)
+        };
+        let chain = ecad_model::registry::chain(doc, entry, Scope::project()).into_iter().map(|(s, v)| (s, v.map(|v| shown(v, s)))).collect();
         Detail { chain, from: r.from, current: value_text(entry, &r, unit) }
     })
     .ok()
@@ -561,6 +567,7 @@ fn detail_ui(t: &mut App, ui: &mut egui::Ui, writable: bool) {
     if v.edit_for != Some(row) {
         v.edit = d.current.clone();
         v.edit_for = Some(row);
+        v.naming = None;
         v.error = None;
     }
     ui.label(RichText::new(crate::text::label(entry.label)).font(bar::font(ui, ui_type::TITLE)).color(ecad_widgets::color(ecad_widgets::SHELL.text)));
@@ -611,7 +618,18 @@ fn detail_ui(t: &mut App, ui: &mut egui::Ui, writable: bool) {
     let mut apply = false;
     let mut reset = false;
     let v = &mut t.settings.standards;
+    let mut picked = None;
     ui.horizontal(|ui| {
+        if crate::settings::standards_list::is_connector_type(entry) {
+            let own = v.defaults.connector_types.clone();
+            let label = tr!("settings.standards.project_value");
+            let pick = |ui: &mut egui::Ui| crate::settings::connector_types::pick(ui, VALUE, label, VALUE_WIDTH, &own, &d.current, &mut v.naming);
+            picked = ui.add_enabled_ui(writable, pick).inner.1;
+            if d.from == Source::Project {
+                reset = ui.add_enabled(writable, egui::Button::new(tr!("inspector.reset"))).with_author_id(RESET).clicked();
+            }
+            return;
+        }
         let r = ui
             .add_enabled_ui(writable, |ui| {
                 TextEntry::new(&mut v.edit, tr!("settings.standards.project_value")).author_id(VALUE).width(VALUE_WIDTH).show(ui)
@@ -625,6 +643,10 @@ fn detail_ui(t: &mut App, ui: &mut egui::Ui, writable: bool) {
     });
     if !writable {
         ui.label(RichText::new(tr!("inspector.checks_tab.the_project_is_read_only")).small().weak());
+    }
+    if let Some(p) = picked {
+        v.edit = p;
+        apply = true;
     }
     let typed = v.edit.trim().to_string();
     let unit = t.settings.standards.defaults.unit;
