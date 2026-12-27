@@ -31,6 +31,7 @@ pub struct Segmented<'a> {
     fill: bool,
     name: Option<&'a str>,
     hover: Option<&'a str>,
+    hovers: &'a [&'a str],
 }
 
 /// What a segmented control did: its response (`changed` when the selection changed) and the
@@ -43,7 +44,7 @@ pub struct SegmentedResponse {
 
 impl<'a> Segmented<'a> {
     pub fn new(selected: &'a mut usize, items: &'a [&'a str]) -> Self {
-        Self { selected, items, look: None, read_only: false, fill: false, name: None, hover: None }
+        Self { selected, items, look: None, read_only: false, fill: false, name: None, hover: None, hovers: &[] }
     }
     pub fn look(mut self, segment: usize, look: Look) -> Self {
         self.look = Some((segment, look));
@@ -68,6 +69,11 @@ impl<'a> Segmented<'a> {
     /// A tooltip on every segment (why it is read-only, for example); empty shows none.
     pub fn hover_text(mut self, text: &'a str) -> Self {
         self.hover = Some(text).filter(|t| !t.is_empty());
+        self
+    }
+    /// A tooltip of its own for each segment, in the segments' order.
+    pub fn hover_texts(mut self, texts: &'a [&'a str]) -> Self {
+        self.hovers = texts;
         self
     }
 
@@ -148,7 +154,7 @@ impl<'a> Segmented<'a> {
             if let Some(n) = self.name {
                 author_id(&r, &format!("{n}.{}", text.to_lowercase()));
             }
-            if let Some(why) = self.hover {
+            if let Some(why) = self.hovers.get(i).copied().or(self.hover) {
                 r = r.on_hover_text(why).on_disabled_hover_text(why);
             }
             if enabled && r.clicked() {

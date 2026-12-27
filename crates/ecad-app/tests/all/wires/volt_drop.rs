@@ -65,7 +65,7 @@ pub(crate) fn erase(h: &mut H, w: WireId) {
 
 pub(crate) fn draws(h: &mut H, tag: &str, amps: Option<&str>) {
     let c = device(h, tag);
-    run(h, "setprop", json!({"device": c.hex(), "key": "supply_current", "value": amps}));
+    run(h, "setprop", json!({"device": c.hex(), "key": "current_drawn", "value": amps}));
 }
 
 /// The wire's volt drop: volts, percent as shown, supply and why its current; else what is missing.
@@ -96,7 +96,10 @@ pub(crate) fn supplies(h: &mut H, set: &[(&str, &str)]) {
         r.retain(|_, v| !v.is_null());
         r.entry("prefix").or_insert(json!(""));
         if let Some((_, s)) = set.iter().find(|(n, _)| r["name"] == json!(n)) {
-            r.insert("supply".into(), json!(s));
+            r.remove("supply");
+            if !s.is_empty() {
+                r.insert("supply".into(), json!(s));
+            }
         }
     }
     run(h, "wiresettings", json!({"potentials": rows}));
@@ -133,11 +136,13 @@ fn a_wire_says_what_is_missing_until_its_drop_can_be_worked_out() {
     let w = wire(&mut h, "Q03:2", "S01:11");
     assert!(wires_missing(&mut h).is_empty(), "a project that rates no wire is not nagged");
     length(&mut h, w, Some("10"));
+    assert_eq!(drop_of(&mut h, w), Err(vec!["current".into()]), "24V has the supply its name says");
+    supplies(&mut h, &[("24V", "")]);
     assert_eq!(drop_of(&mut h, w), Err(vec!["current".into(), "supply".into()]));
     all_supplies(&mut h);
     draws(&mut h, "K01", Some("0.2"));
     assert_eq!(drop_of(&mut h, w), Err(vec!["current".into()]), "the lamp's current is not known, so the coil's alone is not the wire's");
-    assert_eq!(wires_missing(&mut h), ["Wires with no volt drop, current not known: 1"]);
+    assert_eq!(wires_missing(&mut h), ["Wires with no volt drop, current drawn not known: 1"]);
     // At 2 A the coil alone drops 2 × 47.86 × 2 A × 10 m / 1000 = 1.9144 V, 7.98 %: over 5 % whatever the lamp draws.
     draws(&mut h, "K01", Some("2"));
     let (volts, shown, _, why) = drop_of(&mut h, w).unwrap();
@@ -160,7 +165,7 @@ fn a_wire_says_what_is_missing_until_its_drop_can_be_worked_out() {
         "{over:?}"
     );
     // A load typed on the wire wins; no length, no figure.
-    run(&mut h, "rating", json!({"wire": w.hex(), "load": "0.1"}));
+    run(&mut h, "rating", json!({"wire": w.hex(), "current_drawn": "0.1"}));
     assert_eq!(drop_of(&mut h, w).unwrap().3, "typed");
     length(&mut h, w, None);
     assert_eq!(drop_of(&mut h, w), Err(vec!["length".into()]));
@@ -187,7 +192,7 @@ fn a_mains_wire_is_counted_as_its_loads_are_connected() {
 
     let psu = wire(&mut h, "Q02:2", "G01:L");
     length(&mut h, psu, Some("5"));
-    run(&mut h, "rating", json!({"wire": psu.hex(), "load": "2"}));
+    run(&mut h, "rating", json!({"wire": psu.hex(), "current_drawn": "2"}));
     // 2 × 9.572 Ω/km × 2 A × 5 m / 1000 = 0.19144 V; of 230 V, 0.083 %.
     let (volts, shown, supply, _) = drop_of(&mut h, psu).unwrap();
     close(volts, 0.19144);
@@ -195,7 +200,7 @@ fn a_mains_wire_is_counted_as_its_loads_are_connected() {
 
     let above = wire(&mut h, "Q01:2", "Q02:1");
     length(&mut h, above, Some("5"));
-    run(&mut h, "rating", json!({"wire": above.hex(), "load": "5"}));
+    run(&mut h, "rating", json!({"wire": above.hex(), "current_drawn": "5"}));
     assert_eq!(drop_of(&mut h, above), Err(vec!["phases".into()]), "no default stands in for it");
     // The neutral cut off the power supply: its potentials no longer say (the 0 V is its output's), and the kept result
     // follows.
@@ -254,7 +259,7 @@ fn a_potential_left_out_has_its_figures_and_no_volt_drop_row() {
     let control = wire(&mut h, "Q03:2", "S01:11");
     for w in [motor, control] {
         length(&mut h, w, Some("500"));
-        run(&mut h, "rating", json!({"wire": w.hex(), "load": "10"}));
+        run(&mut h, "rating", json!({"wire": w.hex(), "current_drawn": "10"}));
     }
     let both = rows(&mut h, "voltdrop-over");
     assert_eq!(both.len(), 2, "{both:?}");

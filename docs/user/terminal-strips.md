@@ -81,7 +81,9 @@ Hovering a terminal block shows its label, its type and level, and what each cla
   `textplace {"kind":"rating"}`).
 - A fuse terminal placed as a device of its own shows in Checks (**Fuse terminals that are devices of
   their own**) with **Make strip position**: it becomes a fuse position of the nearest strip on the page,
-  keeping its wires and rating. Also by search (Ctrl+K, **Make strip position**) or `toposition`.
+  keeping its wires and rating. The fuse terminal's wheel has it too, beside **Edit symbol**.
+  In **Terminals**, **Make strip position** (Strips ▸ Rows) lists these fuse terminals, and the one you click becomes a
+  position of the strip picked. Typed: `toposition`.
 - A bridge is a wire between two terminal blocks of one strip, drawn with **Bridge** in the **Wire** group. On a fuse or disconnect terminal it is on the clamp its wire lands on: the strip page draws it
   there, and the terminal plan, the Reports table and the CSV name the clamp (`bridge 1 clamp 2`). On the schematic it
   leaves each clamp away from the fuse: above for clamp 1 and below for clamp 2 on wires down the page, left and right on
@@ -157,7 +159,7 @@ take every terminal picked (typed: `stripposition` with a list in `at`), or ever
 - **Renumber** opens the Renumber dialog for this strip.
 - **Jumper bar** joins the terminals picked with one: hold Ctrl or Shift and click two or more. It joins exactly
   those picked, not one between them. As on the page, a jumper bar between two potentials is made, and Checks says so:
-  an error when it is a short circuit ([Two potentials joined](checks.md#two-potentials-joined)).
+  an error when it is a short circuit ([Net joins two potentials](checks/nets.md#net-joins-two-potentials)).
 - **Remove jumper bar** takes off the one on the terminals picked. Where several meet, pick every terminal of the one
   to remove.
 - **Place by rule** puts end stops, end plates and partitions on the strips picked ([Place by rule](#place-by-rule)).
@@ -220,7 +222,7 @@ any other part on the rail, under a name you type (**Custom**).
 ECAD adds none until you ask: place each by hand, or [by rule](#place-by-rule). They appear in the terminal plan where they are on the rail, and on the BOM. One keeps its
 place when a terminal beside it is erased: a partition after 4 is after 3 once 4 is gone. A marker goes with its terminal.
 
-- **Strip accessory** (search with Ctrl+K, or **Accessory** on a terminal block's wheel): pick a
+- **Strip accessory** (search with Ctrl+Space, or **Accessory** on a terminal block's wheel): pick a
   position and choose what goes after it, for example a partition. **cUstom** asks for the name.
 - The Terminals tab's **Accessory ▾** menu places items at the strip's start or end (**At start: end
   stop**, **At start: strip label**, …) and **Marker on every position**. The ribbon's **Accessory** menu has a field at its foot for a part of
@@ -289,7 +291,7 @@ drawn at different heights. A bar that would run through a PE terminal's earth m
 terminal it does not join (the next level of a multi-level terminal placed whole), is drawn beside the terminals too,
 with a dot on each it joins.
 
-To keep a jumper bar but stop drawing it on the schematic pages, hide it: right-click its line and pick **Hide jumper bar**,
+To keep a jumper bar but stop showing it on the drawn pages, hide it: right-click its line and pick **Hide jumper bar**,
 or right-click one of its terminals in Project ▸ Terminals and pick **Hide jumper bar 1-4 on the pages**. **Hide** in the
 Jumper bar tool does it before you finish. A hidden jumper bar still joins its positions into one net and is still on the
 parts list. The terminal plan and the strip page still show it, so the strip is built with it; in the Terminals table it says
@@ -327,7 +329,7 @@ Checks: **Jumper bar crosses a partition** (fix: **Split jumper bar at** or **Re
 **Jumper bar names positions the strip lacks** (**Drop missing positions** or **Delete jumper bar**),
 **Jumper bar names a level the position lacks** (**Drop missing levels** or **Delete jumper bar**). A jumper bar, a wire
 bridge or a terminal that joins its own levels, where it joins two potentials, such as L1 to L3, is an error at its terminals, or a warning
-where the two may be one supply: see [Two potentials joined](checks.md#two-potentials-joined).
+where the two may be one supply: see [Net joins two potentials](checks/nets.md#net-joins-two-potentials).
 
 ## Strip pages
 
@@ -368,8 +370,9 @@ say, or of the next machine. The row then says **New sheet**, the choice stays w
 **No new sheet of the plan here** takes it back.
 
 A terminal plan page's style is `table` or `graphic`: Settings ▸ Standards ▸ **Terminal strip pages ▸
-Terminal plan style**, for the project or one page. The same group holds the layout lengths. Text sizes
-follow the text styles (a terminal's number is the connection point label's, 1.8 mm). Everything prints in ink but
+Terminal plan style**, for the project or one page. The same group holds the layout lengths. On A4 and
+Letter landscape a graphic page has no room for the text of a cable's far end; the cable's box and each lead's target
+stay. Text sizes follow the text styles (a terminal's number is the connection point label's, 1.8 mm). Everything prints in ink but
 a PE level's green and yellow; printed black, a PE level's green stripes are an ink hatch and the yellow ones are
 left out. A missing value prints as a `?` box on both. A cable core leaves its wire number empty, as cores carry none, unless the project
 numbers them (**Number cable cores**); then one with no number yet is marked like any other wire.

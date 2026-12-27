@@ -148,6 +148,8 @@ pub enum Icon {
     TerminalBlockPin,
     /// Wire tools: a wire bending up from one end ring to another (the Wire group).
     WireBend,
+    /// Several parallel wires.
+    WireSet,
     /// Cable tools: three leads tied by two strokes (the Cable group).
     CableBundle,
     /// Location tools: a dashed box with a marked corner (the Location group).
@@ -190,7 +192,7 @@ pub enum Icon {
 
 impl Icon {
     /// Every icon, in declaration order.
-    pub const ALL: [Icon; 88] = [
+    pub const ALL: [Icon; 89] = [
         Icon::Select,
         Icon::Wire,
         Icon::Place,
@@ -260,6 +262,7 @@ impl Icon {
         Icon::Pin,
         Icon::TerminalBlockPin,
         Icon::WireBend,
+        Icon::WireSet,
         Icon::CableBundle,
         Icon::LocationBox,
         Icon::DeviceGrid,
@@ -353,6 +356,7 @@ impl Icon {
             Icon::Pin => "Device tools",
             Icon::TerminalBlockPin => "Terminal tools",
             Icon::WireBend => "Wire tools",
+            Icon::WireSet => "Several wires",
             Icon::CableBundle => "Cable tools",
             Icon::LocationBox => "Location tools",
             Icon::DeviceGrid => "Devices panel",

@@ -66,7 +66,7 @@ fn the_drop_adds_up_from_the_supply_to_the_load() {
     run(&mut h, "setprop", json!({"cable": w91.hex(), "key": "length", "value": "40 m"}));
     // Above the first breaker nothing says what the cable carries and how it is fed: typed on it.
     run(&mut h, "setprop", json!({"cable": w89.hex(), "key": "length", "value": "10 m"}));
-    run(&mut h, "rating", json!({"cable": w89.hex(), "load": "2", "voltage": "230", "system": "ac1"}));
+    run(&mut h, "rating", json!({"cable": w89.hex(), "current_drawn": "2", "voltage": "230", "system": "ac1"}));
 
     let own = run(&mut h, "ratings", json!({"cable": w89.hex()}))["ratings"][0].clone();
     assert_eq!(own["voltdrop"]["shown"], json!("0.2 %"), "{own}");
@@ -107,7 +107,7 @@ fn the_drop_starts_again_at_a_power_supply() {
     draws(&mut h, "H02", Some("0.3"));
     let mains = wire_at(&mut h, "Q02:2", "G01:L");
     length(&mut h, mains, Some("50"));
-    run(&mut h, "rating", json!({"wire": mains.hex(), "load": "2"}));
+    run(&mut h, "rating", json!({"wire": mains.hex(), "current_drawn": "2"}));
     let control = wire_at(&mut h, "Q03:2", "S01:11");
     length(&mut h, control, Some("10"));
     // 2 × 47.86 Ω/km × 0.5 A × 10 m / 1000 = 0.4786 V; of 24 V, 1.99417 %. The wire from -G01 has no length yet.
@@ -142,7 +142,7 @@ fn a_cable_above_the_first_breaker_is_worked_out_line_by_line() {
     let w89: CableId = serde_json::from_value(k).unwrap();
     run(&mut h, "cableedit", json!({"cable": w89.hex(), "set": {"cable_type": "H07RN-F 5G1.5", "length": "10 m"}}));
     let own = run(&mut h, "ratings", json!({"cable": w89.hex()}))["ratings"][0].clone();
-    assert_eq!((&own["load"]["amps"], &own["load"]["from"]), (&json!(10.0), &json!("power")), "{own}");
+    assert_eq!((&own["current_drawn"]["amps"], &own["current_drawn"]["from"]), (&json!(10.0), &json!("power")), "{own}");
     assert_eq!((&own["voltdrop"]["line"], &own["voltdrop"]["supply"]), (&json!("2L2"), &json!("400/230 V 3~")), "{own}");
     let row = from_supply(&mut h, json!({"cable": w90.hex()}));
     close(&row, 3.35925);

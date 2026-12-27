@@ -153,7 +153,8 @@ impl Interactive for SelectM {
 
 fn select_all(s: &mut Session, _p: &Value) -> Result<Value> {
     let d = s.doc()?;
-    let all: Vec<Handle> = d.model.iter().filter(|e| d.is_visible(e)).map(|e| e.handle).filter(|h| !is_locked(d, *h)).collect();
+    let all: Vec<Handle> =
+        d.model.iter().filter(|e| d.is_visible(e)).map(|e| e.handle).filter(|h| !is_locked(d, *h) && !s.left_out.contains(h)).collect();
     let selected = all.len();
     s.set_selection(all);
     Ok(json!({ "selected": selected }))

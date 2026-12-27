@@ -55,6 +55,8 @@ struct Dimension {
     anchor: Vec2,
     /// The length or angle before the drag.
     before: f64,
+    /// How long the thing drawn is for each unit of the drawing: lengths are typed and shown so.
+    scale: f64,
 }
 
 /// Where a locked value leaves the grip.
@@ -67,7 +69,7 @@ enum Locus {
 impl Dimension {
     fn new(measure: Measure, anchor: Vec2, grip: Vec2) -> Self {
         let before = if measure.is_angle() { anchor.angle_to(grip) } else { anchor.dist(grip) };
-        Dimension { measure, anchor, before }
+        Dimension { measure, anchor, before, scale: 1.0 }
     }
 
     /// What it is with the grip at `p`.
@@ -93,7 +95,7 @@ impl Dimension {
     }
 
     fn parse(&self, text: &str) -> Option<f64> {
-        if self.measure.is_angle() { parse_angle(text) } else { parse_distance(text) }
+        if self.measure.is_angle() { parse_angle(text) } else { parse_distance(text).map(|d| d / self.scale) }
     }
 }
 
@@ -206,11 +208,13 @@ fn fields(app: &mut CadApp) -> Vec<Dimension> {
     if st.grip != grip || st.base != base {
         *st = GripValues { grip, base, ..GripValues::default() };
     }
+    let scale = app.session.read_in().scale;
     if let Some(b) = base {
-        return vec![Dimension { measure: Measure::Length, anchor: b, before: 0.0 }];
+        return vec![Dimension { measure: Measure::Length, anchor: b, before: 0.0, scale }];
     }
     let shape = grip.and_then(|(h, i)| Some((app.session.doc().ok()?.entity(h)?, i)));
     let dims = shape.map(|(e, i)| dimensions_of(&e.kind, i)).unwrap_or_default();
+    let dims: Vec<_> = dims.into_iter().map(|d| Dimension { scale, ..d }).collect();
     if st.active >= dims.len() {
         st.active = 0;
     }
@@ -298,7 +302,7 @@ pub(super) fn draw(app: &mut CadApp, p: &egui::Painter) -> bool {
             // `degrees` goes round from 0 to 360; how far something turned has a sign.
             Measure::Turned if live < 0.0 => format!("-{}", degrees(-live)),
             m if m.is_angle() => degrees(live),
-            _ => distance(live),
+            _ => distance(live * d.scale),
         };
         let text = p.layout_no_wrap(given.map_or(live, str::to_owned), theme::small(), if given.is_some() { t.text } else { t.text_faint });
         let at = if d.measure.is_angle() {

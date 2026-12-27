@@ -11,6 +11,7 @@ pub mod browser;
 pub mod builder;
 pub mod details;
 pub mod draft;
+pub(crate) mod edit_tools;
 pub mod images;
 pub mod parts;
 pub mod review;
@@ -94,8 +95,8 @@ impl App {
         self.library.builder = Some(Builder::new(draft));
         self.library.compare = None;
         self.shell.state.builder = true;
-        self.open_card(crate::shell::cards::Card::Device);
         self.set_workspace(crate::shell::Workspace::Library);
+        self.open_card(crate::shell::cards::Card::Device);
     }
 
     /// Library ▸ New symbol.

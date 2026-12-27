@@ -27,7 +27,7 @@ fn locations_boxes_and_generated_pages_record_as_the_agent_and_reports_read_with
         ("setprop", json!({"devices": [k, q], "key": "location", "value": "+CP3"})),
         ("locationbox", json!({"location": "+JB1", "corners": [[80, 80], [200, 130]]})),
         ("locationbox", json!({"location": "+JB2", "points": [[0, 200], [60, 200], [60, 260], [0, 260]]})),
-        ("newpage", json!({"generated": "bom-location"})),
+        ("newpage", json!({"report": "Parts list"})),
     ];
     for (cmd, params) in steps {
         let before = c.log().len();
@@ -81,8 +81,8 @@ fn describe_command_shows_the_report_commands() {
         "cablelist",
         "labels",
         "partline",
+        "partfield",
         "bomitem",
-        "article",
         "locationbox",
         "functionbox",
         "printbook",
@@ -93,7 +93,7 @@ fn describe_command_shows_the_report_commands() {
 #[test]
 fn the_report_commands_replies_read_as_their_types() {
     use crate::common::as_reply;
-    use ecad_electrical::reports::commands::bom::{ArticleReply, BomitemReply, PartlineReply};
+    use ecad_electrical::reports::commands::bom::{BomitemReply, PartfieldReply, PartlineReply};
     use ecad_electrical::reports::commands::boxes::BoxReply;
     use ecad_electrical::reports::commands::labels::LabelsReply;
     use ecad_electrical::reports::commands::lists::{BomEntry, BomRowIds, CableRowIds, ReportReply, WireRowIds, WireTypeRowIds};
@@ -114,7 +114,8 @@ fn the_report_commands_replies_read_as_their_types() {
     assert!(item.changed && item.message.is_some());
     let same: BomitemReply = as_reply(c.exec("bomitem", json!({"item": item.item.hex(), "set": {"description": "DIN rail"}})));
     assert!(!same.changed && same.message.is_none(), "{same:?}");
-    let article: ArticleReply = as_reply(c.exec("article", json!({"manufacturer_part_no": "AB-1NO", "supplier_part_no": "A-0110"})));
+    let article: PartfieldReply =
+        as_reply(c.exec("partfield", json!({"manufacturer_part_no": "AB-1NO", "field": "supplier_part_no", "value": "A-0110"})));
     assert_eq!((article.changed, article.parts), (true, 1));
 
     // A page of rows, with each report's own ids.

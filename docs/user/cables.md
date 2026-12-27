@@ -65,7 +65,7 @@ Right-click the slash for the cable's wheel:
   offered and no wire takes it. A cable with no core to take is listed but can't be picked. A
   click on the slot itself makes a new cable with the wire. Typed: `cableadd {"wires":["<id>"]}`, with `"cable":"<id>"` for a cable that exists and
   `"cores":["3"]` for the core each wire takes.
-- **Take a wire off:** **Take off cable** on its wheel, where **Add to cable** stands for a wire in no cable; also in Ctrl+K. The wire,
+- **Take a wire off:** **Take off cable** on its wheel, where **Add to cable** stands for a wire in no cable; also in Ctrl+Space. The wire,
   its number and its lines stay; its core is spare again and leaves the slash. Typed:
   `cabletakeoff {"wires":["<id>"]}`. A wire that goes on to another page with the cable stays in it until the cable's
   reference there is deleted: the slot is greyed and says so.
@@ -135,7 +135,7 @@ the Symbol library), drawn on the cable and never a device: it has no connection
 the wire list stay exactly as they were, and the cores still list under the cable.
 
 - **Draw one:** pick **Cable mark** under **Cable** on the Draw ribbon (or **Twisted pair** or **Cable screen** in the Symbol
-  library, or Ctrl+K ▸ **Cable mark**), then click
+  library, or Ctrl+Space ▸ **Cable mark**), then click
   between the two cores. **Twist**, **Screen** and **All cores** at the prompt switch between them; the tool stays on
   until Enter.
 - **Which cores:** the pair or group of the nearest core, where the cable's cores have one (a twist takes two of them, a
@@ -155,7 +155,7 @@ default the one whose core is nearest `at`; `degrees` the cores' direction there
 
 ## Core labels
 
-The cable wheel's **Core labels** (or Ctrl+K **Core label**): click a wire of the cable and type
+The cable wheel's **Core labels** (or Ctrl+Space **Core label**): click a wire of the cable and type
 its core number or colour (`1`, `BK`), Enter; the prompt moves on to the next wire. Enter with
 nothing typed leaves a label as it was; a single `.` clears it. `u` undoes one label at a time.
 
@@ -172,7 +172,7 @@ A cable is shown **traditional** (every wire, and the slash) or as a **fan**: a 
 type) on a thick trunk that joins a thick spine at each end, a curved bend where each
 wire leaves the spine, and a thin tail to each wire end with its core label and wire number.
 
-- Switch with the cable wheel's **Cable view**, or Ctrl+K **Cable view** and a click on the cable.
+- Switch with the cable wheel's **Cable view**, or Ctrl+Space **Cable view** and a click on the cable.
   With several objects selected it switches every cable they name: if all are fans they all go
   back, otherwise they all become fans.
 - The view changes only what is drawn: nothing is written to the project, the change count does
@@ -182,7 +182,7 @@ wire leaves the spine, and a thin tail to each wire end with its core label and 
 - Editing the fan itself is refused: `This cable is shown in fan view; switch to traditional view
   to edit.` Moving a device whose connection points have fan wires attached is allowed; the fan
   follows.
-- **Join** (the wheel's slot, or Ctrl+K **Cable join**): click the fan near an end, then where the
+- **Join** (the wheel's slot, or Ctrl+Space **Cable join**): click the fan near an end, then where the
   trunk should join that end's spine; **Middle** puts it back. The join stays on the spine between
   the outermost wires.
 - Thick and thin show with lineweights on, which ECAD turns on when it opens or creates a project.
@@ -215,7 +215,7 @@ the project: it is saved, counts as a change and undoes.
   the project; a cable set apart from it keeps its own.
 - Typed: `cableview {"cable":"<id>","view":"text"}` draws one cable as text; `"view":"traditional"` gives it its
   slash again.
-- The cable wheel's **Cable view** lists **Traditional**, **Fan** and **As text**. Ctrl+K **Draw cable as text** and
+- The cable wheel's **Cable view** lists **Traditional**, **Fan** and **As text**. Ctrl+Space **Draw cable as text** and
   **Draw cable with a slash** act on the selected cable, or on the cable of a selected core: a text cable has no
   slash to right-click, so select one of its cores (or find it in Wiring ▸ Cables).
 - A core whose wire runs over several long legs prints its line on each leg at least `wire.cable_text.leg_min` long
@@ -418,7 +418,7 @@ grip at its left (drag it up or down to reorder the panels), its name with a fol
 right (**Move up**, **Move down**, **Fold**). The order and the folds are remembered.
 
 - **Cables**: every cable as a table (Cable, Cable type, Cores, Length, From, To, Glands, Cores used, Checks), with
-  its filter in the head (it narrows by tag, type or end). Pick a row; the cable stays picked when a new tag or a deletion
+  its filter in the head (it looks in every column the cable schedule can have, shown or not). Pick a row; the cable stays picked when a new tag or a deletion
   moves the rows. Cable, Cable type and Length are typed in
   their cells. **Cable type** is one of the project's cable types, by name (the demo has three, `H07RN-F 3G1.5`,
   `H07RN-F 4G1.5` and `H07RN-F 5G2.5`); a name that is no cable type is refused, and a new one is made in
@@ -435,8 +435,8 @@ right (**Move up**, **Move down**, **Fold**). The order and the folds are rememb
 
 The ribbon: **Add cable** (a new cable, picked at once); **Duplicate** (another cable of the same type, part and length, with the next tag, on no page yet and with none of its cores in use; a cable with no cable type is copied without cores); **Assign** (assign the picked cable, when it is not
 drawn yet, in the drawing); **Swap ends** (swap the picked cable's From and To end in the project: each core's From and To, and each end's plan and gland, go with them, in one step that Undo takes back; typed, `cableedit {"cable":"-W01","swap_ends":true}`) and **Its page**;
-**Columns**; **Import** ([a cable list](#import-a-cable-list)) and **Export** (every cable, as CSV or Excel, whatever page is shown); and in **Report**, **Add to project** (the cable list as a page of the book:
-this is the cable report). **Properties** shows the picked cable, laid out as every bought thing is: **Identity** (tag, cable type, cores,
+**Columns**; **Import** ([a cable list](#import-a-cable-list)) and **Export** (every cable, as CSV or Excel, whatever page is shown); and in **Report**, **Add to project**, or **Update page** once a page shows the list
+([From a list to its page](reports.md#from-a-list-to-its-page)). **Properties** shows the picked cable, laid out as every bought thing is: **Identity** (tag, cable type, cores,
 length, shield), **Parts (BOM)** (its manufacturer, manufacturer part number, description, pack size, **Supplied** premade or from a reel, and
 **Include in BOM**; see [How it is bought](reports.md#how-it-is-bought)), **Rating**, **Ends** and
 where it is drawn, each slash with its cores (`2/D1: 1, 2`). **Rating** shows the cable's volt drop, or a dash and what is missing for one

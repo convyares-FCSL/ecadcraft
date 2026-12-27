@@ -341,6 +341,7 @@ pub struct PotentialRowParam {
     /// What feeds it, as typed (`"400/230 V 3~ 50 Hz"`, `"230 V 1~"`, `"120/240 V 1~ 60 Hz"`, `"24 V DC"`) or as fields
     /// (`{system: "ac3", line_to_line: 400, line_to_neutral?: 230, frequency?: 50}`,
     /// `{system: "ac1", line_to_neutral: 120, line_to_line?: 240, frequency?: 60}`, `{system: "dc", nominal: 24}`).
+    /// A DC line below 0 V has its minus (`"-10 V DC"`); `"0 V DC"` makes it a return.
     /// Absent: not known. It is the potential's own, also when it is the same as the project's incoming supply.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub supply: Option<SupplyInput>,
@@ -542,8 +543,8 @@ pub enum Scope {
     All,
 }
 
-/// Numbers the wires, potential first, then page, then place (`wiring.number_order`); fixed numbers never change
-/// unless `clear_fixed`.
+/// Numbers the wires, potential first, then page, then place (`wiring.number_order`): every wire of the project, or those
+/// `wires` or `page` names. Fixed numbers never change unless `clear_fixed`. With `take_off` it takes numbers off instead.
 #[derive(Serialize, Deserialize, JsonSchema, Default)]
 #[serde(deny_unknown_fields)]
 pub struct RenumberwiresParams {
@@ -551,16 +552,29 @@ pub struct RenumberwiresParams {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub scope: Option<Scope>,
     /// Clear and renumber: take every number off first, typed (fixed) ones too, then number every wire. Only with
-    /// `scope` "all".
+    /// `scope` "all", or with `take_off`: the fixed ones come off too.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub clear_fixed: Option<bool>,
+    /// Only these wires, and the others that show the same numbers.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub wires: Option<Vec<WireId>>,
+    /// Only the wires with an end on this page, and the others that show the same numbers.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub page: Option<PageId>,
+    /// Take the automatic numbers off and give none. Refused while the project numbers wires as they are drawn.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub take_off: Option<bool>,
 }
 
 /// What `renumberwires` did.
 #[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq)]
 pub struct RenumberwiresReply {
-    /// How many nets were numbered.
+    /// How many nets were numbered, or lost their number.
     pub renumbered: usize,
+    /// How many wires that is.
+    pub wires: usize,
+    /// How many fixed numbers there are among the wires asked for, left as they were.
+    pub fixed_kept: usize,
 }
 impl Reply for RenumberwiresReply {}
 
@@ -570,6 +584,35 @@ impl Request for Renumberwires {
     const ID: &'static str = "renumberwires";
     type Params = RenumberwiresParams;
     type Reply = RenumberwiresReply;
+}
+
+// ---------------------------------------------------------------- fixwirenumbers
+
+/// Fixes the numbers wires show, so that renumbering leaves them alone, or frees them: each number stays as it is. A wire
+/// with no number is left out. `wirenumber` gives a wire another number.
+#[derive(Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct FixwirenumbersParams {
+    /// The wires; the others that show the same numbers go with them.
+    pub wires: Vec<WireId>,
+    /// True fixes the numbers, false frees them.
+    pub fixed: bool,
+}
+
+/// What `fixwirenumbers` did.
+#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq)]
+pub struct FixwirenumbersReply {
+    /// How many numbers were fixed, or freed.
+    pub numbers: usize,
+}
+impl Reply for FixwirenumbersReply {}
+
+/// `fixwirenumbers`: keep the numbers of wires as they are, or let them go.
+pub enum Fixwirenumbers {}
+impl Request for Fixwirenumbers {
+    const ID: &'static str = "fixwirenumbers";
+    type Params = FixwirenumbersParams;
+    type Reply = FixwirenumbersReply;
 }
 
 // ---------------------------------------------------------------- checks
@@ -661,7 +704,7 @@ impl Generic for Net {
 }
 
 impl Generic for Wirenumber {
-    const TITLE: &'static str = "Fix Wire Number";
+    const TITLE: &'static str = "Edit Wire Number";
 
     fn check(p: &WirenumberParams, _registry: &ecad_model::registry::data::Registry) -> Result<(), CmdError> {
         if p.value.is_none() && p.fixed.is_none() {
@@ -782,9 +825,14 @@ impl Generic for Wiresettings {
             .map(|rows| {
                 rows.into_iter()
                     .map(|r| {
+                        let mut kind = r.kind;
                         let supply = match r.supply {
                             None => None,
                             Some(SupplyInput::Fields(s)) => Some(s),
+                            Some(SupplyInput::Text(t)) if crate::devices::supply::is_zero(&t) => {
+                                kind = Some(wiring::PotentialKind::Return);
+                                None
+                            }
                             Some(SupplyInput::Text(t)) => Some(
                                 crate::devices::supply::read(&t)
                                     .map_err(|e| CmdError::refused(format!("{}: '{t}' does not read: {e}", r.name.trim())))?,
@@ -816,7 +864,7 @@ impl Generic for Wiresettings {
                             follows_incoming: r.follows_incoming.unwrap_or(false),
                             checked: r.checked.unwrap_or(true),
                             name_at_ends: r.name_at_ends.unwrap_or(false),
-                            kind: r.kind,
+                            kind,
                             fed_by,
                             description: r.description.unwrap_or_default(),
                             colours: r.colour.is_some() || r.cross_section.is_some(),
@@ -859,14 +907,61 @@ impl Generic for Renumberwires {
     fn run(p: RenumberwiresParams, cx: &mut Cx<'_>) -> Result<Outcome<RenumberwiresReply>, CmdError> {
         let all = p.scope == Some(Scope::All);
         let clear = p.clear_fixed.unwrap_or(false);
-        if clear && !all {
+        let off = p.take_off.unwrap_or(false);
+        if off && p.scope.is_some() {
+            return Err(CmdError::input("`take_off` gives no numbers: leave `scope` out."));
+        }
+        if clear && !all && !off {
             return Err(CmdError::input("`clear_fixed` clears every number: give `scope` \"all\" with it."));
         }
-        let (ops, nets) = if clear { rules::renumber_cleared(cx.doc) } else { rules::renumber(cx.doc, all) };
-        if ops.is_empty() {
-            return Ok(Outcome::answer(RenumberwiresReply { renumbered: 0 }));
+        let doc = cx.doc;
+        let only = match (p.wires, p.page) {
+            (Some(_), Some(_)) => return Err(CmdError::input("Give `wires` or `page`, not both.")),
+            (Some(wires), None) => {
+                if let Some(w) = wires.iter().find(|w| !doc.wires().contains_key(w)) {
+                    return Err(CmdError::not_found("wire", format!("No wire {}.", w.hex())));
+                }
+                Some(wires.into_iter().collect())
+            }
+            (None, Some(page)) => {
+                if !doc.pages().contains_key(&page) {
+                    return Err(CmdError::NotFound(ecad_model::Noun::Page));
+                }
+                Some(rules::wires_on(doc, page))
+            }
+            (None, None) => None,
+        };
+        let only = only.as_ref();
+        if clear && !off && only.is_some() {
+            return Err(CmdError::input("`clear_fixed` with `scope` \"all\" clears every number: leave `wires` and `page` out."));
         }
-        Ok(Outcome::edit("Renumber wires", ops, RenumberwiresReply { renumbered: nets }))
+        let (ops, renumbered) = if off {
+            rules::take_off(doc, only, clear)?
+        } else if clear {
+            rules::renumber_cleared(doc)
+        } else {
+            rules::renumber(doc, all, only)
+        };
+        let fixed_kept = if clear { 0 } else { rules::numbers(doc, only).fixed };
+        let label = match (off, all) {
+            (true, _) => "Take wire numbers off",
+            (_, true) => "Renumber wires",
+            _ => "Number wires",
+        };
+        let reply = RenumberwiresReply { renumbered, wires: ops.len(), fixed_kept };
+        Ok(Outcome::edit_if_any(label, ops, reply))
+    }
+}
+
+impl Generic for Fixwirenumbers {
+    const TITLE: &'static str = "Fix Wire Numbers";
+
+    fn run(p: FixwirenumbersParams, cx: &mut Cx<'_>) -> Result<Outcome<FixwirenumbersReply>, CmdError> {
+        if let Some(w) = p.wires.iter().find(|w| !cx.doc.wires().contains_key(w)) {
+            return Err(CmdError::not_found("wire", format!("No wire {}.", w.hex())));
+        }
+        let (ops, numbers) = rules::fix_numbers(cx.doc, &p.wires.into_iter().collect(), p.fixed);
+        Ok(Outcome::edit_if_any(if p.fixed { "Fix wire numbers" } else { "Free wire numbers" }, ops, FixwirenumbersReply { numbers }))
     }
 }
 

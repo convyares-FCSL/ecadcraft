@@ -50,6 +50,11 @@ pub(crate) fn paint(p: &egui::Painter, xf: &Xf, sheet: &ecad_model::palette::She
             Painted::Warning(at) => warning_triangle(p, screen(xf, at), ecad_widgets::color(sheet.warning)),
         }
     }
+    if t.shell.state.compare
+        && let Some(marks) = t.panel.active.and_then(|on| t.shell.compare.marks_on(on))
+    {
+        crate::shell::compare::paint(p, |at| screen(xf, at), sheet, marks);
+    }
     let Ok(d) = t.cad.session.doc() else { return };
     let bounds = |h: &Handle| {
         let e = d.entity(*h)?;

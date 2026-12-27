@@ -32,7 +32,8 @@ pub mod status;
 pub mod undo_session;
 
 use crate::AppError;
-use ecad_engine::{Keeping, ProjectError};
+use ecad_electrical::ErrorKind;
+use ecad_engine::Keeping;
 use ecad_text_macros::tr;
 use std::collections::{BTreeMap, VecDeque};
 use std::sync::mpsc::{SyncSender, TryRecvError};
@@ -40,9 +41,9 @@ use std::time::{Duration, Instant};
 
 use ecad_canvas::view::{ControlRequest, PendingReply};
 use ecad_engine::agent::access::{self, Mode, Preference, Status};
-use ecad_engine::agent::channel::{self, Listener, Request, not_run};
+use ecad_engine::agent::channel::{self, Listener, Request, failed, not_run};
 use ecad_engine::agent::gate::{self, Call, OwnedSteps};
-use ecad_engine::agent::{agent_name, bridge, drawing, policy, tools};
+use ecad_engine::agent::{Refused, agent_name, bridge, drawing, policy, tools};
 use ecad_engine::cables::views::Settings;
 use eframe::egui;
 use serde_json::{Value, json};
@@ -470,7 +471,7 @@ impl Agent {
                 Ok(req) => {
                     if self.waiting.len() >= MAX_WAITING {
                         if req.begin() {
-                            req.reply(not_run("busy: too many waiting agent requests"));
+                            req.reply(not_run("busy: too many waiting agent requests", ErrorKind::Busy));
                         }
                         continue;
                     }
@@ -541,28 +542,28 @@ impl Agent {
     /// (Read only, no `--write` (the gate's own text), not the writer, paused). Takes the
     /// writer role when it is free and `take` (a hello; a call takes it once it recorded
     /// something, [`Agent::take_writer`]).
-    fn write_gate(&mut self, session: &str, take: bool) -> (bool, Option<String>) {
+    fn write_gate(&mut self, session: &str, take: bool) -> (bool, Option<Refused>) {
         if self.pref.mode != Mode::Write {
-            return (false, Some(crate::text::label(READ_ONLY).into()));
+            return (false, Some(Refused::new(ErrorKind::ReadOnly, crate::text::label(READ_ONLY))));
         }
         let Some(s) = self.sessions.get(session) else { return (false, None) };
         if !s.write {
             return (false, None);
         }
         if s.lost_role {
-            return (false, Some(crate::text::label(WRITER_LOST).into()));
+            return (false, Some(Refused::new(ErrorKind::Busy, crate::text::label(WRITER_LOST))));
         }
         match &self.writer {
             Some(w) if w != session => {
                 let name = self.sessions.get(w).map_or_else(|| w.clone(), |o| o.name.clone());
-                return (false, Some(not_writer(&name)));
+                return (false, Some(Refused::new(ErrorKind::Busy, not_writer(&name))));
             }
             Some(_) => {}
             None if take => self.writer = Some(session.to_string()),
             None => {}
         }
         if self.paused {
-            return (false, Some(crate::text::label(PAUSED).into()));
+            return (false, Some(Refused::new(ErrorKind::Busy, crate::text::label(PAUSED))));
         }
         (true, None)
     }
@@ -699,10 +700,6 @@ fn ok(v: Value) -> Value {
     json!({"ok": true, "result": v})
 }
 
-fn failed(e: &str) -> Value {
-    json!({"ok": false, "error": e})
-}
-
 /// What `control.methods` answers over ECAD's port.
 fn methods() -> Value {
     json!([
@@ -793,7 +790,7 @@ impl App {
                 if w.req.begin() {
                     let why = held_refusal(said);
                     self.agent_refused(session.as_deref(), &why, RefusalKind::Busy(said.clone()));
-                    w.req.reply(not_run(&why));
+                    w.req.reply(not_run(&why, ErrorKind::Busy));
                 }
                 answered += 1;
                 continue;
@@ -1038,6 +1035,7 @@ impl App {
         let open = [
             (self.dialogs.merge.is_some(), Dialog::Merge),
             (self.dialogs.renumber.is_some(), Dialog::Renumber),
+            (self.dialogs.take_off.is_some(), Dialog::TakeNumbersOff),
             (self.dialogs.import_list.is_some(), Dialog::ImportList),
             (self.dialogs.release.is_some(), Dialog::Release),
             (self.dialogs.project_props.is_some(), Dialog::ProjectProperties),
@@ -1045,6 +1043,7 @@ impl App {
             (self.dialogs.issue_prompt.is_some(), Dialog::IssueRevision),
             (self.agent.undo_confirm.is_some(), Dialog::UndoAgentSession),
             (self.shell.panels.from_3d.questions.is_some(), Dialog::UpdateFrom3d),
+            (self.shell.panels.delete.is_some(), Dialog::DeleteEnclosure),
         ];
         open.into_iter().find_map(|(is, d)| is.then_some(d))
     }
@@ -1055,10 +1054,10 @@ impl App {
         let method = req.method.clone();
         let params = req.params.clone();
         if !self.agent.on() {
-            return Some((req, not_run(ACCESS_OFF)));
+            return Some((req, not_run(ACCESS_OFF, ErrorKind::NotAllowed)));
         }
         if self.agent.author_pending && matches!(method.as_str(), "ecad.execute" | "ecad.tool") {
-            return Some((req, not_run(RESETTING)));
+            return Some((req, not_run(RESETTING, ErrorKind::Busy)));
         }
         let v = match method.as_str() {
             "ecad.hello" => self.agent_hello(&params),
@@ -1067,17 +1066,17 @@ impl App {
             "control.methods" => ok(methods()),
             m if bridge::ALLOWED_METHODS.contains(&m) => {
                 if matches!(m, "ui.render" | "ui.screenshot") && params.get("path").is_some_and(|v| !v.is_null()) {
-                    not_run("not offered over ECAD's port: the image comes back in the reply; agents cannot write files")
+                    not_run("not offered over ECAD's port: the image comes back in the reply; agents cannot write files", ErrorKind::NotAllowed)
                 } else if m == "ui.screenshot" {
                     return self.agent_screenshot(req);
                 } else {
                     match drawing::read(&mut self.cad.session, m, &params) {
                         Ok(v) => ok(v),
-                        Err(e) => failed(&e.to_string()),
+                        Err(e) => failed(&e.to_string(), e.kind()),
                     }
                 }
             }
-            other => not_run(&bridge::not_offered(other)),
+            other => not_run(&bridge::not_offered(other), ErrorKind::NotAllowed),
         };
         Some((req, v))
     }
@@ -1097,23 +1096,23 @@ impl App {
         if let Some(v) = &mut self.dialogs.preview {
             v.at_once = true;
         }
-        let Some(tx) = &self.agent.cad_tx else { return Some((req, not_run("the window cannot answer this just now"))) };
+        let Some(tx) = &self.agent.cad_tx else { return Some((req, not_run("the window cannot answer this just now", ErrorKind::Failed))) };
         let (fwd, pending) = ControlRequest::new("ui.screenshot", json!({}));
         match tx.try_send(fwd) {
             Ok(()) => {
                 self.agent.forwarded.push(Forwarded { req, pending });
                 None
             }
-            Err(_) => Some((req, not_run("busy: too many queued requests"))),
+            Err(_) => Some((req, not_run("busy: too many queued requests", ErrorKind::Busy))),
         }
     }
 
     /// `ecad.hello {session, name, write, client_version}`.
     fn agent_hello(&mut self, params: &Value) -> Value {
-        let Some(session) = session_of(params) else { return not_run("`session` must be 16 hex digits") };
+        let Some(session) = session_of(params) else { return not_run("`session` must be 16 hex digits", ErrorKind::NeedsValue) };
         let given = params.get("name").and_then(Value::as_str).unwrap_or("");
         if given.len() > MAX_NAME_BYTES {
-            return not_run("the agent name is too long");
+            return not_run("the agent name is too long", ErrorKind::NeedsValue);
         }
         let name = agent_name(given);
         let write = params.get("write").and_then(Value::as_bool).unwrap_or(false);
@@ -1122,8 +1121,8 @@ impl App {
         let serial = self.seen.project_serial;
         let known = self.agent.sessions.get(&session).map(|s| (s.disconnected, s.name.clone()));
         match known {
-            Some((true, _)) => return not_run(DISCONNECTED),
-            Some((false, n)) if n != name => return not_run("this session said hello with another name"),
+            Some((true, _)) => return not_run(DISCONNECTED, ErrorKind::NotAllowed),
+            Some((false, n)) if n != name => return not_run("this session said hello with another name", ErrorKind::NotAllowed),
             Some(_) => {
                 if let Some(s) = self.agent.sessions.get_mut(&session) {
                     s.write = write;
@@ -1158,7 +1157,7 @@ impl App {
         // writer.
         let (writes, why) = match self.agent.write_gate(&session, true) {
             (true, _) => (true, None),
-            (false, Some(why)) => (false, Some(why)),
+            (false, Some(why)) => (false, Some(why.error)),
             (false, None) => (false, Some(policy::WRITES_OFF.to_string())),
         };
         let (project, file) = self.agent_project_facts();
@@ -1227,20 +1226,20 @@ impl App {
     /// turned off and on) is asked to say hello again, which the bridge does and then sends the
     /// call once more, so the window shows it connected again before anything is written.
     fn agent_session_check(&mut self, params: &Value) -> Result<(String, String), Value> {
-        let Some(session) = session_of(params) else { return Err(not_run("`session` must be 16 hex digits")) };
-        let Some(s) = self.agent.sessions.get_mut(&session) else { return Err(not_run(bridge::SAY_HELLO)) };
+        let Some(session) = session_of(params) else { return Err(not_run("`session` must be 16 hex digits", ErrorKind::NeedsValue)) };
+        let Some(s) = self.agent.sessions.get_mut(&session) else { return Err(not_run(bridge::SAY_HELLO, ErrorKind::not_found("session"))) };
         if s.disconnected {
-            return Err(not_run(DISCONNECTED));
+            return Err(not_run(DISCONNECTED, ErrorKind::NotAllowed));
         }
         if s.finished {
-            return Err(not_run(bridge::SAY_HELLO));
+            return Err(not_run(bridge::SAY_HELLO, ErrorKind::not_found("session")));
         }
         let given = params.get("name").and_then(Value::as_str).unwrap_or("");
         if given.len() > MAX_NAME_BYTES || agent_name(given) != s.name {
-            return Err(not_run("this call's agent name is not the one this session said hello with"));
+            return Err(not_run("this call's agent name is not the one this session said hello with", ErrorKind::NotAllowed));
         }
         let Some(line) = params.get("line").and_then(Value::as_u64) else {
-            return Err(not_run("`line` must be a whole number (the request line's counter)"));
+            return Err(not_run("`line` must be a whole number (the request line's counter)", ErrorKind::NeedsValue));
         };
         s.last_call = self.agent.clock.now();
         // Steps of another project than the one open now are not this project's to show or undo.
@@ -1258,16 +1257,16 @@ impl App {
     /// `ecad.execute` and `ecad.tool` through the gate, as the agent, for this call only.
     fn agent_call(&mut self, method: &str, params: &Value) -> Value {
         if method == "ecad.execute" && !params.get("command").is_some_and(Value::is_string) {
-            return not_run("`command` must be a command name (text)");
+            return not_run("`command` must be a command name (text)", ErrorKind::NeedsValue);
         }
         if method == "ecad.tool" && !params.get("tool").is_some_and(Value::is_string) {
-            return not_run("`tool` must be a tool name (text)");
+            return not_run("`tool` must be a tool name (text)", ErrorKind::NeedsValue);
         }
         let (session, name) = match self.agent_session_check(params) {
             Ok(x) => x,
             Err(v) => return v,
         };
-        let Some(p) = self.project.clone() else { return failed("no ECAD project is open") };
+        let Some(p) = self.project.clone() else { return failed("no ECAD project is open", ErrorKind::not_found("project")) };
         // Asking to write may take the role from a writer quiet for the lease.
         if kind(method, params) == Kind::Write
             && let Some(old) = self.agent.lapse_writer(&session)
@@ -1275,24 +1274,24 @@ impl App {
             self.agent_writer_lapsed(&old, &session);
         }
         let (write, refusal) = self.agent.write_gate(&session, false);
-        let told_lost = refusal.as_deref() == Some(crate::text::label(WRITER_LOST));
-        let Some(bs) = self.agent.sessions.get_mut(&session) else { return not_run(bridge::SAY_HELLO) };
+        let told_lost = refusal.as_ref().is_some_and(|r| r.error == crate::text::label(WRITER_LOST));
+        let Some(bs) = self.agent.sessions.get_mut(&session) else { return not_run(bridge::SAY_HELLO, ErrorKind::not_found("session")) };
         let mut line_used = bs.line_used;
         let owned_before = bs.owned.len();
         let mut owned = std::mem::take(&mut bs.owned);
         let tool = (method == "ecad.tool").then(|| params.get("tool").and_then(Value::as_str).unwrap_or("").to_string());
         let args = params.get("arguments").cloned().unwrap_or(Value::Null);
         let scoped = gate::as_agent(&mut self.cad.session, &p, &name, |s| {
-            let call = Call { write, refusal: refusal.as_deref(), line_transactions: &mut line_used, owned: Some(&mut owned) };
+            let call = Call { write, refusal: refusal.as_ref(), line_transactions: &mut line_used, owned: Some(&mut owned) };
             match &tool {
                 Some(t) if ["ecad_project", "ecad_history", "ecad_inspect", "describe_command", "save"].contains(&t.as_str()) => {
                     let mut host = tools::Host { session: s, project: &p, call, agent: &name };
                     match tools::call(&mut host, t, &args) {
                         Ok(v) => Ok(v),
-                        Err(m) => Ok(json!({"protocolError": m.to_string()})),
+                        Err(m) => Ok(json!({"protocolError": Refused::from(m).json()})),
                     }
                 }
-                Some(t) => Ok(json!({"protocolError": ecad_engine::agent::not_offered(t)})),
+                Some(t) => Ok(json!({"protocolError": Refused::new(ErrorKind::not_found("tool"), ecad_engine::agent::not_offered(t)).json()})),
                 None => {
                     let mut call = call;
                     gate::execute(s, &p, &mut call, params)
@@ -1326,9 +1325,7 @@ impl App {
                 if !sc.restored {
                     self.agent_reset_pending();
                 }
-                sc.result.unwrap_or_else(|| {
-                    Err(ProjectError::refused("Refused: the call failed unexpectedly inside ECAD (the failure was caught); check ecad_history."))
-                })
+                sc.result.unwrap_or_else(|| Err(gate::caught()))
             }
         };
         let what = tool.clone().unwrap_or_else(|| params.get("command").and_then(Value::as_str).unwrap_or("").to_ascii_uppercase());
@@ -1349,7 +1346,7 @@ impl App {
             Err(e) => {
                 self.agent_refused(Some(&session), &e.to_string(), RefusalKind::Other);
                 self.agent_echo(&name, &what, None, Some(&e.to_string()));
-                failed(&e.to_string())
+                failed(&e.to_string(), e.kind())
             }
         }
     }

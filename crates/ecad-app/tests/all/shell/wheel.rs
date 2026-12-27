@@ -1,6 +1,6 @@
 //! In the app at 1920 × 1080: the wheel on the page and on a page row, the
 //! intent line in place of the command line, every key, the tool groups and
-//! Ctrl+K over pages, tags, symbols and actions.
+//! Ctrl+Space over pages, tags, symbols and actions.
 
 use ecad_app::shell::app::App;
 use ecad_app::shell::{Workspace, intent};
@@ -12,6 +12,7 @@ use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT, Queryable};
 use serde_json::json;
 
+use crate::common::ById;
 use crate::pages::project_panel::{doc, head, new_app};
 
 type H = Harness<'static, App>;
@@ -265,7 +266,7 @@ fn every_tool_key_starts_its_groups_first_tool() {
     assert!(running(&h).is_none(), "Esc");
     keys(&mut h, Modifiers::NONE, Key::V);
     assert!(running(&h).is_none(), "V: Select");
-    // The coil selected: R, X, F2, Ctrl+D, Ctrl+C act on it; Ctrl+V pastes; Del deletes.
+    // The coil selected: R, F2, Ctrl+D, Ctrl+C act on it; Ctrl+V pastes; Del deletes.
     let select = |h: &mut H| {
         let at = to_screen(h, coil_at);
         pointer(h, at, PointerButton::Primary, true);
@@ -274,12 +275,7 @@ fn every_tool_key_starts_its_groups_first_tool() {
         h.run_steps(2);
         assert!(!h.state().cad.session.selection().is_empty(), "the coil is selected");
     };
-    for (m, k, want) in [
-        (Modifiers::NONE, Key::R, "rotate"),
-        (Modifiers::NONE, Key::X, "mirror"),
-        (Modifiers::NONE, Key::F2, "deviceprops"),
-        (Modifiers::COMMAND, Key::D, "copy"),
-    ] {
+    for (m, k, want) in [(Modifiers::NONE, Key::R, "rotate"), (Modifiers::NONE, Key::F2, "deviceprops"), (Modifiers::COMMAND, Key::D, "copy")] {
         cancel(&mut h);
         select(&mut h);
         keys(&mut h, m, k);
@@ -414,7 +410,7 @@ fn ctrl_k_finds_a_page_a_tag_a_symbol_and_an_action_and_runs_the_action() {
     let main = h.state().shell.slots.unwrap().main.center();
     h.event(Event::PointerMoved(main));
     h.run_steps(2);
-    keys(&mut h, Modifiers::COMMAND, Key::K);
+    keys(&mut h, Modifiers::COMMAND, Key::Space);
     assert!(h.state().search.open);
     let find = |h: &mut H, q: &str, want: &str| {
         h.state_mut().search.query = q.into();
@@ -424,13 +420,13 @@ fn ctrl_k_finds_a_page_a_tag_a_symbol_and_an_action_and_runs_the_action() {
     find(&mut h, "Field", "(page)");
     find(&mut h, "-K01", "(device)");
     find(&mut h, "coil", "(symbol)");
-    find(&mut h, "fix number", "(action)");
+    find(&mut h, "edit number", "(action)");
     // A page row shows the page.
     find(&mut h, "Field", "(page)");
     h.query_all_by_label_contains("(page)").next().unwrap().click();
     h.run_steps(3);
     assert_eq!(h.state().panel.active, Some(page2));
-    // An action runs on the selection: Fix number on the selected wire.
+    // An action runs on the selection: Edit number on the selected wire.
     let page1 = doc(&mut h).page_order()[0];
     h.state_mut().show_page(page1).unwrap();
     h.run_steps(2);
@@ -440,13 +436,13 @@ fn ctrl_k_finds_a_page_a_tag_a_symbol_and_an_action_and_runs_the_action() {
         p.read(&mut t.cad.session, |p, _| ecad_engine::checks::handles_of(p, page1, ecad_electrical::checks::Object::Wire(wire))).unwrap()
     };
     h.state_mut().cad.session.set_selection(handles);
-    keys(&mut h, Modifiers::COMMAND, Key::K);
+    keys(&mut h, Modifiers::COMMAND, Key::Space);
     h.state_mut().search.open = true;
-    h.state_mut().search.query = "fix number".into();
+    h.state_mut().search.query = "edit number".into();
     h.run_steps(3);
-    h.query_all_by_label_contains("Fix number").next().unwrap().click();
+    h.query_all_by_label_contains("Edit number").next().unwrap().click();
     h.run_steps(3);
-    assert_eq!(running(&h).as_deref(), Some("wirenumber"), "Fix number started on the wire");
+    assert_eq!(running(&h).as_deref(), Some("wirenumber"), "Edit number started on the wire");
     let prompt = h.state().cad.session.current_prompt().map(|p| p.message).unwrap_or_default();
     assert!(!prompt.to_lowercase().contains("click a wire"), "the wire was given: {prompt}");
 }
@@ -492,6 +488,48 @@ fn mirror_y_mirrors_the_selection_in_one_click() {
     assert!(doc(&mut h) == before, "one undo takes it back");
 }
 
+/// The ribbon's Mirror X and its key swap left and right of what is selected at once, and each is one step. A right-click
+/// on the button lists the way that asks for a line to mirror in.
+#[test]
+fn mirror_x_mirrors_at_once_and_its_button_lists_the_other_way() {
+    let F { mut h, k1, .. } = fixture();
+    let page = doc(&mut h).page_order()[0];
+    let points = |h: &mut H| -> Vec<f64> {
+        let d = doc(h);
+        let at = ecad_model::connectivity::derive::connection_point_positions(&d, page);
+        d.connection_points_of(k1).filter_map(|(t, _)| at.iter().find(|(x, _, _)| *x == t).map(|(_, _, p)| p.x)).collect()
+    };
+    let (was, before) = (points(&mut h), doc(&mut h));
+    for by_key in [false, true] {
+        h.state_mut().submit_command("selectall");
+        h.run_steps(2);
+        if by_key {
+            let main = h.state().shell.slots.unwrap().main.center();
+            h.event(Event::PointerMoved(main));
+            h.run_steps(2);
+            keys(&mut h, Modifiers::NONE, Key::X);
+        } else {
+            h.get_by_label("Modify group").click();
+            h.run_steps(3);
+            h.get_by_label("Mirror X X").click();
+            h.run_steps(4);
+        }
+        assert!(running(&h).is_none(), "{:?}", running(&h));
+        let now = points(&mut h);
+        assert_eq!(was[0] < was[1], now[0] > now[1], "A1 and A2 changed places: {was:?} {now:?}");
+        h.state_mut().submit_command("u");
+        h.run_steps(3);
+        assert!(doc(&mut h) == before, "one undo takes it back");
+    }
+    h.state_mut().submit_command("selectall");
+    h.run_steps(2);
+    h.get_by_label("Modify group").click();
+    h.run_steps(3);
+    h.get_by_label("Mirror in a line").click();
+    h.run_steps(4);
+    assert_eq!(running(&h).as_deref(), Some("mirror"), "it asks for the line");
+}
+
 /// Duplicate copies the page of the row from its wheel, and the open page from the ribbon.
 #[test]
 fn a_page_is_duplicated_from_its_row_and_from_the_ribbon() {
@@ -511,7 +549,7 @@ fn a_page_is_duplicated_from_its_row_and_from_the_ribbon() {
     assert_eq!(pages(&mut h), n + 2, "{:?}", h.state().cad.session.log.last());
 }
 
-/// The wheel, the intent line, a ribbon group's tools and Ctrl+K at 1920 × 1080, for a person to look at (written
+/// The wheel, the intent line, a ribbon group's tools and Ctrl+Space at 1920 × 1080, for a person to look at (written
 /// only when `ECAD_TESTER_SHOTS` names a folder and a wgpu adapter exists; nothing is asserted
 /// about the pictures).
 #[test]
@@ -563,10 +601,10 @@ fn screenshots_for_the_owner() {
     h.run_steps(3);
     shot(&h, "041-flyout.png");
     keys(&mut h, Modifiers::NONE, Key::Escape);
-    // Ctrl+K over actions.
+    // Ctrl+Space over actions.
     h.event(Event::PointerMoved(h.state().shell.slots.unwrap().main.center()));
     h.run_steps(2);
-    keys(&mut h, Modifiers::COMMAND, Key::K);
+    keys(&mut h, Modifiers::COMMAND, Key::Space);
     h.state_mut().search.query = "wire".into();
     h.run_steps(4);
     shot(&h, "041-search.png");
@@ -768,4 +806,86 @@ fn show_open_ends_is_switched_on_and_off_from_the_ribbon() {
     assert_eq!(rings(&h), 4, "it follows the edit");
     press(&mut h);
     assert_eq!(rings(&h), 0);
+}
+
+/// The wheel locks a symbol in place and unlocks it, its card says so, and a move of it is refused meanwhile.
+#[test]
+fn a_symbol_is_locked_in_place_from_its_wheel_and_its_card() {
+    let F { mut h, k1, coil_at, .. } = fixture();
+    let locked = |h: &mut H| doc(h).representations_of(ecad_model::Subject::Device(k1)).next().unwrap().1.locked;
+    let choose = |h: &mut H, word: &str| {
+        let at = to_screen(h, coil_at);
+        pointer(h, at, PointerButton::Secondary, true);
+        pointer(h, at, PointerButton::Secondary, false);
+        wheel_slot(h, "Rotate").hover();
+        h.run_steps(3);
+        h.get_by_label(word).click();
+        h.run_steps(4);
+    };
+    choose(&mut h, "Lock in place");
+    assert!(locked(&mut h));
+    let before = doc(&mut h);
+    let at = to_screen(&h, coil_at);
+    pointer(&mut h, at, PointerButton::Primary, true);
+    pointer(&mut h, at, PointerButton::Primary, false);
+    h.run_steps(4);
+    let handle = h.state().cad.session.selection().to_vec();
+    let moved = h.state_mut().cad.run("move", json!({"handles": handle.iter().map(|x| x.hex()).collect::<Vec<_>>(), "delta": [10, 0]}));
+    assert!(moved.unwrap_err().to_string().contains("locked in place"));
+    assert!(doc(&mut h) == before);
+    // Its card unlocks it.
+    let rep = doc(&mut h).representations_of(ecad_model::Subject::Device(k1)).next().unwrap().0;
+    h.state_mut().goto_symbols(&[rep]).unwrap();
+    h.state_mut().open_inspector(ecad_app::shell::RightTab::Device);
+    crate::inspector::tabs::only(&mut h, ecad_app::shell::cards::Card::Symbol);
+    h.run_steps(6);
+    h.get_by_id("ecad.inspector.layout.lock").click();
+    h.run_steps(4);
+    assert!(!locked(&mut h));
+    choose(&mut h, "Lock in place");
+    choose(&mut h, "Unlock");
+    assert!(!locked(&mut h));
+}
+
+/// The ribbon's Modify group lists the edit tools; each starts its command on what is selected.
+#[test]
+fn the_modify_list_starts_the_edit_tools() {
+    let F { mut h, .. } = fixture();
+    for (label, id, command) in [
+        ("Trim", "edit.trim", "trim"),
+        ("Extend", "edit.extend", "extend"),
+        ("Array", "edit.array", "array"),
+        ("Match properties", "edit.match", "matchproperties"),
+    ] {
+        assert!(ecad_app::commands::actions::find(id).is_some());
+        h.state_mut().submit_command("selectall");
+        h.run_steps(2);
+        h.get_by_label("Modify group").click();
+        h.run_steps(3);
+        h.get_by_label(label).click();
+        h.run_steps(3);
+        assert_eq!(running(&h).as_deref(), Some(command), "{label}");
+        cancel(&mut h);
+    }
+}
+
+/// The ribbon's Modify group and its list at 1920 and 1366 wide, for a person to look at (written only when
+/// `ECAD_TESTER_SHOTS` names a folder and a wgpu adapter exists; nothing is asserted about the pictures).
+#[test]
+fn screenshots_of_the_modify_group() {
+    let Some(out) = crate::pages::project_panel::shots() else { return };
+    let deltas: crate::canvas::mouse::Deltas = std::sync::Arc::default();
+    let F { mut h, .. } = fixture_with(Some(deltas.clone()));
+    let groups = ecad_app::commands::ribbon::groups(Workspace::Draw, ecad_app::shell::Tab::Page, Default::default());
+    let modify = groups.iter().find(|g| g.tools.contains(&ecad_app::commands::actions::ToolGroup::Modify)).expect("the edit tools");
+    for (w, height) in [(1920.0, 1080.0), (1366.0, 768.0)] {
+        h.set_size(eframe::egui::vec2(w, height));
+        h.run_steps(6);
+        let _ = crate::canvas::mouse::shot(&h, &deltas, &out.join(format!("modify-{w}.png")));
+        h.get_by_label(&ecad_app::shell::ribbon::group_name(modify)).click();
+        h.run_steps(40);
+        let _ = crate::canvas::mouse::shot(&h, &deltas, &out.join(format!("modify-{w}-list.png")));
+        keys(&mut h, Modifiers::NONE, Key::Escape);
+        h.run_steps(40);
+    }
 }

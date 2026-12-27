@@ -139,27 +139,27 @@ pub fn label_entity(draw: &crate::styles::draw::DrawStyles, l: &WireLabel, handl
 }
 
 /// Part `part` of label `l` as an entity on [`LABEL_LAYER`] (`None` for a part it does not have): a run's text; an
-/// inline label's box (0), number (1), size (2) and colour (3). Each part keeps its handle from draw to draw.
+/// inline label's gap or box (0), number (1), size (2) and colour (3). Each part keeps its handle from draw to draw.
 pub fn label_part_entity(draw: &crate::styles::draw::DrawStyles, l: &WireLabel, part: u8, handle: Handle) -> Option<Entity> {
     use ecad_electrical::wires::labels::{INLINE_SIDE_GAP, LabelShape};
     let LabelShape::Inline(i) = &l.shape else { return (part == 0).then(|| label_entity(draw, l, handle)) };
     let (d, n) = (ecad_model::Pt::new(l.rotation.cos(), l.rotation.sin()), ecad_model::Pt::new(-l.rotation.sin(), l.rotation.cos()));
     let at = |u: f64, v: f64| ecad_model::Pt::new(l.at.x + d.x * u + n.x * v, l.at.y + d.y * u + n.y * v);
-    let (hl, ha) = (i.length / 2.0, i.across / 2.0);
-    // The side texts: below the box (right of an upward-reading wire), their tops a gap from it.
+    let (hl, ha, hb) = (i.length / 2.0, i.across / 2.0, i.beside / 2.0);
+    // The side texts: below the number (right of an upward-reading wire), their tops a gap from it.
     let side = -(ha + INLINE_SIDE_GAP);
     match part {
         0 => {
             let corners = [at(-hl, -ha), at(hl, -ha), at(hl, ha), at(-hl, ha)];
             let mut e = label_entity(draw, l, handle);
-            // A wipeout: it hides the wire under the box (labels are drawn last), and its frame is the box.
+            // A wipeout: it hides the wire under the number (labels are drawn last), and its line is the box.
             let boundary: Vec<_> = corners.iter().map(|c| ecad_canvas::geom::Vec2::new(c.x, c.y)).collect();
-            e.kind = EntityKind::Wipeout(ecad_canvas::doc::Wipeout::new(boundary));
+            e.kind = EntityKind::Wipeout(ecad_canvas::doc::Wipeout { line: i.boxed, ..ecad_canvas::doc::Wipeout::new(boundary) });
             Some(e)
         }
         1 => Some(text_entity(draw, l, &i.number, at(0.0, 0.0), l.height, HAlign::Center, VAlign::Middle, handle)),
-        2 => i.size.as_deref().map(|t| text_entity(draw, l, t, at(-hl, side), i.side_height, HAlign::Left, VAlign::Top, handle)),
-        3 => i.colour.as_deref().map(|t| text_entity(draw, l, t, at(hl, side), i.side_height, HAlign::Right, VAlign::Top, handle)),
+        2 => i.size.as_deref().map(|t| text_entity(draw, l, t, at(-hb, side), i.side_height, HAlign::Left, VAlign::Top, handle)),
+        3 => i.colour.as_deref().map(|t| text_entity(draw, l, t, at(hb, side), i.side_height, HAlign::Right, VAlign::Top, handle)),
         _ => None,
     }
 }
@@ -210,6 +210,8 @@ fn text_entity(
     // An error or provisional label keeps its own colour over the style's.
     if l.error || l.provisional {
         e.common.color = color;
+    } else if let Some(rgb) = draw.number_copy.filter(|_| l.copy) {
+        e.common.color = ecad_canvas::doc::color::Color::True(rgb);
     }
     e
 }

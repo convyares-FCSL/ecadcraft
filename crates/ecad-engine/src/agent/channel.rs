@@ -20,9 +20,10 @@ use std::time::{Duration, Instant};
 use craft_control::auth::{App, remove_token_file};
 use craft_control::server::{Hub, Protocol, Summary, new_token};
 use craft_control::{ControlRequest, Effect};
+use ecad_electrical::ErrorKind;
 use serde_json::{Value, json};
 
-use super::{MAX_REQUEST_BYTES, access};
+use super::{MAX_REQUEST_BYTES, Refused, access};
 
 /// How long a request may wait for the window to begin it, and for its reply.
 pub const REPLY_WAIT: Duration = Duration::from_secs(60);
@@ -51,16 +52,26 @@ pub fn token(port: u16) -> Option<String> {
     app().client_token(port, None).map(|t| t.token)
 }
 
+/// The answer to a request that failed.
+#[must_use]
+pub fn failed(why: &str, kind: ErrorKind) -> Value {
+    let mut v = Refused::new(kind, why).json();
+    v["ok"] = json!(false);
+    v
+}
+
 /// A refusal the client may send again: nothing ran.
 #[must_use]
-pub fn not_run(why: &str) -> Value {
-    json!({"ok": false, "error": why, "state": "not-run"})
+pub fn not_run(why: &str, kind: ErrorKind) -> Value {
+    let mut v = failed(why, kind);
+    v["state"] = json!("not-run");
+    v
 }
 
 /// The answer to a request the window on `port` closed before it began.
 #[must_use]
 pub fn closed(port: u16) -> Value {
-    not_run(&format!("The ECAD window at 127.0.0.1:{port} closed before it did this; nothing was changed."))
+    not_run(&format!("The ECAD window at 127.0.0.1:{port} closed before it did this; nothing was changed."), ErrorKind::Failed)
 }
 
 /// A client's request, waiting for the window.
@@ -83,7 +94,7 @@ impl Request {
         if begun {
             self.inner.started.store(true, std::sync::atomic::Ordering::Relaxed);
         } else {
-            self.reply(not_run("the request waited too long"));
+            self.reply(not_run("the request waited too long", ErrorKind::Busy));
         }
         begun
     }
@@ -144,7 +155,7 @@ fn serve(listener: TcpListener, port: u16, issued: &OnceLock<String>, window: &S
         match window.try_send(request) {
             // Woken only now, when the window can see it.
             Ok(()) => wake(),
-            Err(TrySendError::Full(r)) => r.reply(not_run("busy: too many queued requests")),
+            Err(TrySendError::Full(r)) => r.reply(not_run("busy: too many queued requests", ErrorKind::Busy)),
             Err(TrySendError::Disconnected(r)) => r.reply(closed(port)),
         }
     }

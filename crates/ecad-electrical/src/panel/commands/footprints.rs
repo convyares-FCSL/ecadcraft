@@ -311,6 +311,7 @@ impl Generic for PlaceFootprintCmd {
             role: Role::Footprint,
             items: Vec::new(),
             connection_points: Default::default(),
+            locked: false,
         };
         let mut ops = vec![Op::LinkRepresentation { id: rep_id, rep }];
         let planned = propose(doc, &ops, cx.ids, d, page, enc, &mode)?;

@@ -618,6 +618,7 @@ impl App {
                 self.link_to_3d(e, &code, link);
             }
             A::OpenPotentials => self.open_potentials(),
+            A::HelpOn(kind) => self.open_help_on(kind),
             A::ProjectDevices => self.show_list(shell::ListsView::Devices),
             A::PrintBook(folder) => {
                 self.open_print_book(folder);
@@ -710,6 +711,12 @@ impl App {
                     self.panel.note = Some(e);
                 }
             }
+            A::DeletePages(pages) if self.panel.layout_of(&pages).is_some() => {
+                if let Some(e) = self.panel.layout_of(&pages) {
+                    self.ask_delete_enclosure(e);
+                }
+            }
+            A::AskDeleteEnclosure(e) => self.ask_delete_enclosure(e),
             A::DeletePages(pages) => {
                 if let Some(e) =
                     self.run_typed::<Deletepage>(&DeletepageParams { page: None, pages: Some(ecad_electrical::commands::input::Bounded(pages)) })
@@ -797,6 +804,7 @@ impl App {
                 Err(e) => self.panel.history.refused(e.to_string()),
             },
             Do::SaveAs => self.request_save_as(),
+            Do::Compare(rev) => self.compare(Some(rev), None),
             Do::ShowPoint(params) => match self.click::<points::Showpoint>(&params) {
                 Ok(_) => self.dialogs.preview = None,
                 Err(e) => self.panel.history.refused(e.to_string()),
@@ -1038,6 +1046,15 @@ impl App {
         }
         self.cad.session.set_selection(handles);
         Ok(())
+    }
+
+    /// Go to the next check of the Checks list as it is sorted and filtered (`forward`), or to the one before, and say which
+    /// it is. The list has its row picked.
+    pub(crate) fn step_check(&mut self, forward: bool) {
+        let Some(s) = self.panel.checks.step(forward) else { return };
+        if self.goto_check(&s.check).is_ok() {
+            self.cad.session.echo(tr!("checks.panel.step", n = s.n, count = s.count, row = s.words));
+        }
     }
 
     /// The go-to ring clears on Esc and on a click on empty space, i.e. a click on the drawing

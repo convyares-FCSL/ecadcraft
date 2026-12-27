@@ -125,7 +125,7 @@ ecad-electrical/src/
   numbering/       renumber, fixed and provisional tags
   pages/           page types, folders, frames, generated pages, the cover, their views
   title_blocks/    what a block's fields show (bind), the checks
-  releases/        revisions, issue, release, the pre-release check
+  releases/        revisions, issue, release, the pre-release check, Compare, revision clouds
   reports/         report models and the BOM and their view: mod (rows and tables' types), kept/, bom, view,
                    commands/
   checks/          checks split by family: mod (kinds, rows, scope), nets, places, grid, devices, cables; kept,
@@ -183,7 +183,7 @@ ecad-engine/src/
   connectors/      interact, session commands: connector, pinlabel
   terminal_strips/ draw (strip pages), interact (terminal blocks, accessories), session command: bridge
   plc/             draw, interact (a new slot's Node and Slot in Place Symbol), session commands:
-                   plcchannels, plcpage
+                   plcchannels, plcpage, plcflip
   locations/       draw, interact (location form)
   pages/           draw (frame, cover, generated pages), preview, session commands: newpage, openpage,
                    ecadinspect, deletepage, openrevision, closerevision, undoissue
@@ -263,5 +263,5 @@ ecad-app/locales/
 ## Programs
 
 `apps/ecad-desktop/src`: `main.rs`, `lib.rs`, `args.rs`, `startup.rs`, `window.rs`, `host.rs`, `folder.rs` (the
-default projects folder). `apps/ecad-mcp/src`: `main.rs`, `lib.rs`, `args.rs`, `bridge.rs`, `launch.rs`, `demo.rs`,
+folder for new projects). `apps/ecad-mcp/src`: `main.rs`, `lib.rs`, `args.rs`, `bridge.rs`, `launch.rs`, `demo.rs`,
 `bin/`.

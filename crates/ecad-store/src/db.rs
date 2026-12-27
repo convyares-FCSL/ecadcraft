@@ -10,7 +10,9 @@
 //!   lost: a commit that failed was never acknowledged.
 //! - **Reading while another thread writes**: a [`View`] stays good for as long as it is held. A file held for
 //!   reading changes its handle at the first write and after a save, and redb ends every view of a handle that goes:
-//!   the change waits until no view is open ([`Database::unread`]).
+//!   the change waits until no view is open ([`Database::unread`]). It gets its turn however busy the file is read:
+//!   whoever starts reading while it waits goes after it, except a thread that holds a view already, as the change
+//!   waits for that one.
 //! - **Damage**: every call into redb runs under the handle's [`Halt`]. A damaged page that makes redb panic
 //!   returns [`DbError::Halted`] instead, and halts the handle: every later call returns the same error, and
 //!   closing it cannot crash either. The views it hands out carry the same [`Halt`] ([`Database::halt`]) for the
@@ -19,8 +21,10 @@
 //! Excluded: what the tables hold and which exist (the file format, `ecad-file`, opens them), and
 //! every rule about what may be written.
 
+use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Condvar, Mutex, PoisonError, RwLock, RwLockWriteGuard};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError, RwLock, RwLockWriteGuard};
+use std::thread::ThreadId;
 use std::time::{Duration, Instant};
 
 use crate::dry_run::{DryRun, Reads};
@@ -98,30 +102,84 @@ enum Db {
 /// How long a change of the handle waits for the views open on it.
 const VIEWS_WAIT: Duration = Duration::from_secs(10);
 
-/// The views open on one database.
+/// How long a new view waits for a waiting change of the handle. A view may be asked for by a thread that works for one
+/// that holds another (the ranges of a history read side by side), which the change waits for: it goes on after this.
+const TURN_WAIT: Duration = Duration::from_millis(250);
+
+/// The views open on one database, and who waits for them.
 #[derive(Debug, Default)]
 struct Views {
-    open: Mutex<usize>,
-    closed: Condvar,
+    now: Mutex<Open>,
+    /// A view closed, or a change of the handle stopped waiting.
+    changed: Condvar,
+}
+
+#[derive(Debug, Default)]
+struct Open {
+    /// How many views each thread opened and has not closed; no thread with none.
+    by: HashMap<ThreadId, usize>,
+    /// How many changes of the handle wait for the views to close.
+    waiting: usize,
+}
+
+impl Views {
+    fn lock(&self) -> MutexGuard<'_, Open> {
+        self.now.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Let a waiting change of the handle go first, unless this thread holds a view.
+    fn give_way(&self) {
+        let me = std::thread::current().id();
+        let g = self.lock();
+        if g.waiting > 0 && !g.by.contains_key(&me) {
+            drop(self.changed.wait_timeout_while(g, TURN_WAIT, |o| o.waiting > 0));
+        }
+    }
 }
 
 /// One open view, counted until it is dropped.
 #[derive(Debug)]
-struct Ticket(Arc<Views>);
+struct Ticket(Arc<Views>, ThreadId);
 
 impl Ticket {
     fn new(views: &Arc<Views>) -> Self {
-        let mut n = views.open.lock().unwrap_or_else(PoisonError::into_inner);
+        let me = std::thread::current().id();
+        let mut g = views.lock();
+        let n = g.by.entry(me).or_default();
         *n = n.saturating_add(1);
-        Self(views.clone())
+        Self(views.clone(), me)
     }
 }
 
 impl Drop for Ticket {
     fn drop(&mut self) {
-        let mut n = self.0.open.lock().unwrap_or_else(PoisonError::into_inner);
-        *n = n.saturating_sub(1);
-        self.0.closed.notify_all();
+        let mut g = self.0.lock();
+        if let Some(n) = g.by.get_mut(&self.1) {
+            *n = n.saturating_sub(1);
+            if *n == 0 {
+                g.by.remove(&self.1);
+            }
+        }
+        self.0.changed.notify_all();
+    }
+}
+
+/// A change of the handle that waits for the views to close, until it is dropped.
+struct Waiting<'a>(&'a Views);
+
+impl<'a> Waiting<'a> {
+    fn new(views: &'a Views) -> Self {
+        let mut g = views.lock();
+        g.waiting = g.waiting.saturating_add(1);
+        Self(views)
+    }
+}
+
+impl Drop for Waiting<'_> {
+    fn drop(&mut self) {
+        let mut g = self.0.lock();
+        g.waiting = g.waiting.saturating_sub(1);
+        self.0.changed.notify_all();
     }
 }
 
@@ -184,6 +242,36 @@ fn open_writable(b: &Builder, path: &std::path::Path) -> Result<redb::Database, 
     b.open(path)
 }
 
+/// A database file that nobody else uses yet, whose flushes are left out ([`Database::create_unflushed`]).
+#[derive(Debug)]
+struct Unflushed(redb::backends::FileBackend);
+
+impl StorageBackend for Unflushed {
+    fn len(&self) -> std::io::Result<u64> {
+        self.0.len()
+    }
+
+    fn read(&self, offset: u64, out: &mut [u8]) -> std::io::Result<()> {
+        self.0.read(offset, out)
+    }
+
+    fn set_len(&self, len: u64) -> std::io::Result<()> {
+        self.0.set_len(len)
+    }
+
+    fn sync_data(&self) -> std::io::Result<()> {
+        Ok(())
+    }
+
+    fn write(&self, offset: u64, data: &[u8]) -> std::io::Result<()> {
+        self.0.write(offset, data)
+    }
+
+    fn close(&self) -> std::io::Result<()> {
+        self.0.close()
+    }
+}
+
 /// An open redb database.
 pub struct Database {
     /// `None` only while it is being reopened, or after a reopen failed.
@@ -219,14 +307,16 @@ impl Database {
         Self { db: RwLock::new(Some(db)), reopen, repaired, halt, lazy: None, views: Arc::default() }
     }
 
-    /// The handle to change, once no view is open on it. `None` when one stayed open for [`VIEWS_WAIT`]. New views
-    /// may open while this waits, so a thread that holds one can open another.
+    /// The handle to change, once no view is open on it. `None` when one stayed open for [`VIEWS_WAIT`]. While this waits,
+    /// a new view waits too ([`Views::give_way`]).
     fn unread(&self) -> Result<Option<RwLockWriteGuard<'_, Option<Db>>>, DbError> {
         let until = Instant::now() + VIEWS_WAIT;
+        // Declared before the handle is held, so it is over only once the views that wait find the handle held.
+        let _waiting = Waiting::new(&self.views);
         loop {
             {
                 let g = self.db.write().map_err(|_| poisoned())?;
-                if *self.views.open.lock().unwrap_or_else(PoisonError::into_inner) == 0 {
+                if self.views.lock().by.is_empty() {
                     return Ok(Some(g));
                 }
             }
@@ -234,8 +324,7 @@ impl Database {
             if left.is_zero() {
                 return Ok(None);
             }
-            let n = self.views.open.lock().unwrap_or_else(PoisonError::into_inner);
-            drop(self.views.closed.wait_timeout_while(n, left, |n| *n > 0));
+            drop(self.views.changed.wait_timeout_while(self.views.lock(), left, |o| !o.by.is_empty()));
         }
     }
 
@@ -328,6 +417,42 @@ impl Database {
             let _ = crate::disk::remove_file(path);
         }
         made
+    }
+
+    /// [`Database::create`] for a file that is being made under a temporary name: redb's flushes, several with every
+    /// commit, are left out. Nothing of it is safe from a power cut until [`crate::disk::flush_file`], which is asked for
+    /// once, when the file is whole and closed.
+    ///
+    /// # Errors
+    /// As [`Database::create`].
+    pub fn create_unflushed(path: &std::path::Path) -> Result<Self, DbError> {
+        let file = crate::disk::create_new(path)
+            .map_err(|e| if e.kind() == std::io::ErrorKind::AlreadyExists { DbError::Exists(path.display().to_string()) } else { engine(e) })?;
+        let made = Self::unflushed(path, file);
+        if made.is_err() {
+            let _ = crate::disk::remove_file(path);
+        }
+        made
+    }
+
+    /// Open the file [`Database::create_unflushed`] made again, for writing and still without flushes.
+    ///
+    /// # Errors
+    /// The file could not be opened or is not a redb database.
+    pub fn open_unflushed(path: &std::path::Path) -> Result<Self, DbError> {
+        Self::unflushed(path, crate::disk::open_existing(path).map_err(engine)?)
+    }
+
+    fn unflushed(path: &std::path::Path, file: std::fs::File) -> Result<Self, DbError> {
+        let open = |file| {
+            let backend = Unflushed(redb::backends::FileBackend::new(file).map_err(engine)?);
+            redb::Database::builder().create_with_backend(backend).map(Db::Writable).map_err(open_err)
+        };
+        let halt = Halt::new();
+        let db = halt.run(|| open(file))??;
+        let path = path.to_path_buf();
+        let reopen: Reopen = Box::new(move || open(crate::disk::open_existing(&path).map_err(engine)?));
+        Ok(Self::new(db, reopen, false, halt))
     }
 
     /// The writable open is redb's path-based `Builder::open`: redb 4.5 has no public
@@ -520,11 +645,12 @@ impl Database {
         self.repaired
     }
 
-    /// A consistent read view.
+    /// A consistent read view. While a save waits for the views to close, a thread that holds none waits its turn.
     ///
     /// # Errors
     /// The engine could not start a read.
     pub fn read(&self) -> Result<View, DbError> {
+        self.views.give_way();
         self.with_db(|db| {
             // Counted while the handle is held, so no change of it can slip in between.
             let ticket = Ticket::new(&self.views);
@@ -573,5 +699,41 @@ impl Database {
         let g = self.db.get_mut().map_err(|_| poisoned())?;
         let Some(Db::Writable(db)) = g.as_mut() else { return Err(DbError::ReadOnly) };
         halt.run(|| db.check_integrity().map_err(engine))?
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// How long a save waits for its turn, without the disk's own time: readers that never pause hold it up for no longer
+    /// than the views already open.
+    #[test]
+    fn the_handle_is_free_soon_however_busy_the_file_is_read() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("turn.redb");
+        drop(Database::create(&path).unwrap());
+        let db = Database::open(&path, true).unwrap();
+        let done = AtomicBool::new(false);
+        let waits: Vec<Option<Duration>> = std::thread::scope(|s| {
+            for _ in 0..8 {
+                s.spawn(|| {
+                    while !done.load(Ordering::Relaxed) {
+                        let _view = db.read().unwrap();
+                        std::thread::sleep(Duration::from_millis(2));
+                        let _another = db.read().unwrap();
+                    }
+                });
+            }
+            let mut waits = Vec::new();
+            while waits.len() < 10 && !waits.contains(&None) {
+                std::thread::sleep(Duration::from_millis(20));
+                let from = Instant::now();
+                waits.push(db.unread().unwrap().map(|_| from.elapsed()));
+            }
+            done.store(true, Ordering::Relaxed);
+            waits
+        });
+        assert!(waits.iter().all(|w| w.is_some_and(|w| w < Duration::from_millis(900))), "{waits:?}");
     }
 }

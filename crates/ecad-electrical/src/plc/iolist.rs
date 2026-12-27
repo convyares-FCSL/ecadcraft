@@ -706,6 +706,34 @@ pub fn row_height(lines: usize) -> f64 {
 /// From one line of a cell to the next, in rows of one line.
 pub const LINE_PITCH: f64 = 0.6;
 
+/// A slot's columns with their widths against A3's, for a sheet narrower than A3, and how many lines each of its rows
+/// prints on there.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Fitted {
+    pub columns: Vec<(IoColumn, f64)>,
+    pub lines: Vec<usize>,
+}
+
+impl Fitted {
+    /// `slot`'s on a drawing area `scale` as wide as A3's: each column as wide as its texts need, as far as there is room.
+    pub(crate) fn of(doc: &Document, plc: &Plc, slot: &SlotData, scale: f64) -> Fitted {
+        use crate::pages::generated::{A3_AREA, fitted_widths, width_for};
+        let lang = Language::of(doc);
+        let rows = rows_of(doc, plc, slot);
+        let unbroken: Vec<(IoColumn, f64)> = IoColumn::of(slot).into_iter().map(|(c, _)| (c, f64::from(u16::MAX))).collect();
+        let mut longest: Vec<usize> = unbroken.iter().map(|(c, _)| c.shown(doc).chars().count()).collect();
+        for r in &rows {
+            for (n, lines) in longest.iter_mut().zip(printed(r, &unbroken, lang)) {
+                *n = lines.iter().map(|l| l.chars().count()).fold(*n, usize::max);
+            }
+        }
+        let needs: Vec<f64> = longest.into_iter().map(width_for).collect();
+        let on_sheet: Vec<(IoColumn, f64)> = unbroken.iter().map(|(c, _)| *c).zip(fitted_widths(&needs, A3_AREA * scale)).collect();
+        let lines = rows.iter().map(|r| printed(r, &on_sheet, lang).iter().map(Vec::len).max().unwrap_or(1)).collect();
+        Fitted { columns: on_sheet.into_iter().map(|(c, w)| (c, w / scale)).collect(), lines }
+    }
+}
+
 /// How many lines each of slot `slot`'s rows prints on.
 pub(crate) fn line_counts(doc: &Document, plc: &Plc, slot: &SlotData) -> Vec<usize> {
     let columns = IoColumn::of(slot);

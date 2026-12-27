@@ -10,10 +10,12 @@ file starts here). With a project open, the house button in the title bar shows 
 its cross, Esc or the house button again goes back.
 
 - **Search projects** (top right) narrows the recent projects by name or folder.
-- **Side list**: **New project**, **Open project…** and **Import…** (greyed, not built yet); then the views
+- **Side list**: **New project** and **Open project…**; then the views
   **Recent**, **Templates** (greyed, not built yet), **Samples**, each with how many it holds, and **What's new** (this
-  release's changes, area by area; Recent shows the first three under the table, with a link to all). At the
+  release's changes, area by area). At the
   foot, the standard a new project starts on.
+- **After an update**, the first start of another release than the one last started on this computer, a banner at the top of
+  Home says which release ECADCraft is now, with a button **What's new** and a cross. Either takes it away for good.
 - **Recent**: **Pick up where you left** shows one project: the one picked in the table below, else the open
   one, else the newest. It has the page last shown (for a project that is not open, a sheet in outline),
   the page count, the file and the checks. **Carry on drawing** goes back to that page, or opens the file;
@@ -23,9 +25,9 @@ its cross, Esc or the house button again goes back.
   the date (`30-Nov-2026`), the pages and the checks when its file was last written here (`—` until then).
   A click picks a row, a double click opens it. The list is kept with ECAD's own settings, never in a
   project file.
-- **Samples**: the demo project, when `demo.ecad` is in the default projects folder.
+- **Samples**: the demo project, when `demo.ecad` is in the folder for new projects.
 - At the bottom of the side list: **Settings**; **Help** (the user guides, read here: the list of guides in
-  groups at the left, the picked guide at the right; Home's search box then finds guides by title or text; the
+  groups at the left, the picked guide at the right; Home's search box then finds guides by title, then by text, then the checks; the
   guides are in English and are those of this build); **About ECAD** (the version, the language shown, the standard and the projects
   folder); **Report a bug** (greyed, not built yet).
 
@@ -34,7 +36,8 @@ Opening or creating a project always leaves Home; the house button brings it bac
 **Keys:** **F12** shows Home over the project and goes back; **F10** opens and closes the Agent panel;
 **F1** is Help, opened at the guide of the workspace you are in (Cables in Wiring ▸ Cables, Panel layout
 in Panels, Quick start with no project open). **Ctrl+1** to **Ctrl+9** go to the workspaces in the
-selector's order; **Ctrl+K** searches commands. In ECAD these three function keys no longer do what the
+selector's order; **Ctrl+N**, **Ctrl+O** and **Ctrl+,** are New project, Open project and
+**Settings**; **Ctrl+Space** searches commands. In ECAD the three function keys no longer do what the
 drawing engine uses them for (command list, polar tracking, dynamic input).
 
 ## New, open, close
@@ -44,10 +47,14 @@ and **Settings**.
 
 | Item | Does |
 | --- | --- |
-| **New project** | Asks a **Name** and a **Folder**, then makes the project and its file there, *name*`.ecad`. A name that is taken gets a number (`Panel 2.ecad`); with the folder left empty the file goes in the default projects folder. **Standard**: the built-in IEC, or a copy of another project's standard (pick its `.ecad` file; the copy is the new project's first change, and brings the company's incoming supply with it: [Wires](wires.md), "The potentials table"). An open project is closed first, as **Close project** does. **Language** and templates cannot be chosen here yet |
+| **New project** | Asks a **Name** and a **Folder**, then makes the project and its file there, *name*`.ecad`, on **Create** or Enter in the name. A name that is taken gets a number (`Panel 2.ecad`); the folder offered is the one in **Settings ▸ Projects and copies**. **Standard**: the built-in IEC, or a copy of another project's standard (pick its `.ecad` file; the copy is the new project's first change, and brings the company's incoming supply with it: [Wires](wires.md), "The potentials table"). An open project is closed first, as **Close project** does. **Language** and templates cannot be chosen here yet |
 | **Open project…** | Shows the system's Open dialog; the open project stays open until you choose a file, and is then closed first. **Cancel** keeps it. The file is read in the background: Home says **Opening** and its name until it is open, and the window stays responsive |
-| **Save As…** | Shows the system's Save dialog (it can make a new folder and asks before replacing a file) and goes on under the new name; the old file stays as it was. The command line says **Saved to** and the file |
+| **Save As…** | Shows the system's Save dialog (it can make a new folder and asks before replacing a file) and makes the new file while you go on drawing. The bottom bar says **Copying to** and the name, then **Saved as** and the name; from then on you are in the new file. What you draw while it copies goes into the new file; the old one stays as it was when you chose Save As. See [Saving](saving.md), "A copy" |
 | **Close project** | Writes what is left into the file and closes, with nothing to answer. Home shows again |
+
+A project file (`.ecad`) dropped on the window opens in place of the open project, which is closed as **Close** does: its
+changes are in its own file already, so nothing is asked. Of several files the first project opens. Any other file changes
+nothing, and the command line says so.
 
 The window title names the open project: `Panel A – ECAD` (`Untitled` until
 you name it).
@@ -59,14 +66,15 @@ From the command line: `ecad-desktop <project.ecad>` opens a file at start;
 every path you give (Publish, the Release dialog, Panels ▸ 3D, New project, Export CSV, PLC tag tables, rating
 tables, title-block DXF files, a standard copied from another project). A path is shown as a value beside its
 **Choose…**; you choose it, you do not type it. Each dialog starts in the folder of the path it replaces (or the
-default projects folder) and fills that path in. Where the system cannot show its dialog (some Linux desktops
+folder for new projects) and fills that path in. Where the system cannot show its dialog (some Linux desktops
 without a file-chooser portal), the message says so, and from then on paths are typed: ECAD's own path dialog
 asks for Open and Save As (type a path and press Enter), and the path fields take typing. `.ecad` is added when
 missing. In its **Open project…** the `.ecad` files of the folder in the path are listed below it: click one to
 open it, or type another folder (ending in `\` or `/`) to list that one.
-`~/` and `~\` mean your home folder (on Windows your user profile). The dialog suggests
-`C:\dev\ecad-projects` on Windows and `~/ecad-projects` elsewhere, and the first project made in that
-folder creates it. No other missing folder is created: saving into one fails with a message and
+`~/` and `~\` mean your home folder (on Windows your user profile). New projects go in
+**ECADCraft in your Documents folder** on every system, and the first project made there creates it.
+**Settings ▸ Projects and copies ▸ New projects** sets another folder, for this computer. While that one is not there, for
+example with its drive away, New project asks for a folder. No other missing folder is created: saving into one fails with a message and
 writes nothing. On Windows, names Windows reserves (`CON`, `NUL`, `COM1`…) and drive-relative
 paths such as `C:demo` are refused.
 
@@ -86,10 +94,9 @@ Closing the project (or the program) cleanly deletes it. A lock file still there
 the project open was left by a crash.
 
 - A second window (or a second program) opening the same file gets it **read-only** and says that
-  another session is editing it. Nothing it changes goes into that file; Save As makes a copy under another name.
-  On Windows it cannot name the other session.
-- If the program is killed or crashes, the next open reclaims the leftover lock and says so; the
-  edits that were not in the file yet are put back from the recovery journal ([Recovery](recovery.md)).
+  another window has it open. Nothing it changes goes into that file; Save As makes a copy under another name.
+- If the program is killed or crashes, the next open takes the leftover lock over. The
+  edits that were not in the file yet are put back from the recovery journal, and ECAD says how many ([Recovery](recovery.md)).
 - Right after the other session ends (notably on Windows), the lock can take a moment to be
   released: open again shortly.
 - A file replaced or deleted behind an open project is detected, and ECAD does not write to it
@@ -99,9 +106,9 @@ the project open was left by a crash.
 
 A project opens read-only, with the reason, when:
 
-- another session is editing it (above);
+- another window has it open (above);
 - no writer lock can be taken at all (for example the folder cannot be written); this is not
-  reported as another session;
+  reported as another window;
 - the file itself cannot be written (a read-only file, or one you may not change);
 - the file is damaged: it is kept exactly as it is ([A damaged file](#a-damaged-file));
 - it holds words this build does not know;
@@ -120,6 +127,9 @@ A project does not open at all, and the file is kept as it is, when:
   version history if its folder is in OneDrive. ECAD makes no backups of its own, so keep a copy of your projects.
 
 ### A damaged file
+
+When nothing in the file can be read, or a part of it is lost, ECAD offers its [daily copies](recovery.md#daily-copies) of the
+project, if it has any.
 
 A file can lose a part, for example to a bad disk sector. ECAD then opens it read-only at the newest state it can prove, and
 says which one that is:
@@ -142,10 +152,9 @@ to the history is said some seconds after the project is shown.
 
 ## Where to keep projects
 
-Keep projects in a local folder: `C:\dev\ecad-projects` (NTFS) on Windows, your Linux home folder
-on Linux and under WSL. Other places are unverified, and file locking and the save guarantees are
+Keep projects in a local folder: on an NTFS drive on Windows, in your home folder on Linux and under WSL. Other places are unverified, and file locking and the save guarantees are
 not known to hold there: FAT and exFAT drives (USB sticks), ReFS (including Dev
-Drives), OneDrive folders, Windows drives under `/mnt` in WSL, and macOS.
+Drives), OneDrive folders (Documents is one when OneDrive backs it up: set another folder in Settings), Windows drives under `/mnt` in WSL, and macOS.
 
 A **network drive** (a Windows share) can be used, but is not proved yet with two computers on a real server: keep a copy
 elsewhere. What ECAD does when the drive goes away and comes back is in [Saving](saving.md), "When the file cannot be
@@ -156,9 +165,9 @@ written".
 The **File** menu has one entry for each place: **Settings** holds the project's facts and settings, and
 the revisions are in **Release ▸ Revisions** and in History.
 
-- **Settings ▸ Project info**: title, drawing number,
-  customer, status, the default function and location, and other properties, with a preview of
-  the title block. It also holds the project's list of functions and locations
+- **Settings ▸ Project info**: project title, project number, drawing number, customer, site, company and status, the
+  default function and location, and other properties. At the top is a picture of the title block of the page shown
+  ([Title blocks](pages.md#title-blocks)). It also holds the project's list of functions and locations
   ([Locations](locations.md)). **Save** and **Cancel** at the foot.
 - **Topic pages**: each holds what an engineer looks for under its word, the project's own rows first (**OK** writes
   what changed as one step, **Cancel** writes nothing; both stay at the foot) and then the topic's **Defaults**, each
@@ -187,7 +196,7 @@ the revisions are in **Release ▸ Revisions** and in History.
   each heading with its count of pages: **Project** (Project info, Standards, [User fields](properties.md#user-fields), Agent access), **Drawing** (Sheet and
   frame, Page types, Text styles, Tags and numbering, References and contacts), **Content** (Wires and cables,
   Terminals and connectors, Parts list, PLC, Panel, power and ratings), **Release** (Revisions, Checks:
-  [required fields](checks.md#required-fields)) and **This computer** (Appearance, Shortcuts). Only the open page's
+  [required fields](checks.md#required-fields)) and **This computer** (Appearance, Projects and copies, Shortcuts). Only the open page's
   group is unfolded; a heading clicked unfolds it, or folds it. By keyboard: Up and Down move between the rows shown,
   Right or Enter unfolds a heading and Right again goes to its first page, Enter opens a page, Left goes back to the
   heading and folds it.
@@ -199,6 +208,8 @@ the revisions are in **Release ▸ Revisions** and in History.
 - **Settings ▸ Shortcuts** lists every key, grouped: name, its key caps, and **Change**, **Add** (a second key) and
   **Reset**; a key that cannot change says **Fixed**. The changes are kept for this computer in `keys.json` in the settings
   folder, which you can edit too.
+- **Settings ▸ Projects and copies** has the number of days a project's [daily copies](recovery.md#daily-copies) are kept
+  and their folder, and the folder for new projects, for this computer.
 - **Settings ▸ Appearance ▸ Lists ▸ Long lists** (`ui.longlists pages|scroll`, kept for this computer): **Pages** (the
   default) shows as many rows as fit with a page bar under them (`‹ 1 2 3 ›`, "Page 2 of 5"); PgUp and PgDn turn a
   page while the pointer is over the list, the arrows still move the selection a row at a time, and a selection or search
@@ -224,7 +235,6 @@ cables are shown as fans ([Cables](cables.md#remembered-views)).
 ## Limits
 
 - One project at a time. Only `.ecad` projects are saved.
-- Files dropped on the window are not opened (the command line says so); open a project from the Project menu.
 - `saveas {"path": …}` in the command window saves only into a folder that already exists; only
   the dialog creates the default folder.
 - No conversion between file versions, and no checkpoints.

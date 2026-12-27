@@ -5,6 +5,7 @@
 //!   extrusion direction) comes out as seen from above, and one drawn from behind comes out mirrored, its text
 //!   still readable.
 //! - An object that is not one of our shapes is named in words, for the caller to count or refuse.
+//! - The attributes of a block reference are texts ([`attributes`]); their definitions are no shapes.
 //! - [`read`] makes a whole drawing: its layers, line types, text styles, blocks, groups and model space. It
 //!   refuses a file with an object it cannot keep, by name. A blank area is as it was before we wrote it ([`dxf_area`]).
 //!
@@ -368,6 +369,19 @@ fn common(c: &m::Common) -> Common {
     }
 }
 
+/// Whether `e` defines an attribute: it is no shape of its block.
+pub fn is_definition(e: &m::EntityRecord<'_>) -> bool {
+    matches!(m::Entity::read(e).kind, m::EntityKind::AttDef(_))
+}
+
+/// The attributes a block reference shows, as the texts they are, where they stand in the drawing. A definition in a
+/// block shows nothing.
+pub fn attributes(e: &m::Entity) -> Vec<(m::Common, EntityKind)> {
+    let m::EntityKind::Insert(i) = &e.kind else { return Vec::new() };
+    let shown = i.attribs.iter().filter(|(_, a)| a.flags & 1 == 0 && !a.text.value.is_empty());
+    shown.map(|(common, a)| (common.clone(), EntityKind::Text(text(Plane(common.extrusion), &a.text)))).collect()
+}
+
 /// The objects of a file, each with a handle no other has.
 struct Handles {
     taken: HashSet<u64>,
@@ -375,8 +389,21 @@ struct Handles {
 }
 
 impl Handles {
-    fn entities<'a>(&mut self, d: &mut Drawing, records: impl Iterator<Item = &'a m::EntityRecord<'a>>) -> Result<Vec<Entity>, ProjectError> {
+    /// The shapes of a block.
+    fn of_block<'a>(&mut self, d: &mut Drawing, records: impl Iterator<Item = &'a m::EntityRecord<'a>>) -> Result<Vec<Entity>, ProjectError> {
         let read = records.map(|e| self.entity(d, e)).collect::<Result<Vec<_>, _>>()?;
+        Ok(dxf_area::with_lines(read))
+    }
+
+    /// The objects of the drawing itself, each reference followed by the attributes it shows.
+    fn of_model<'a>(&mut self, d: &mut Drawing, records: impl Iterator<Item = &'a m::EntityRecord<'a>>) -> Result<Vec<Entity>, ProjectError> {
+        let mut read = Vec::new();
+        for record in records {
+            read.push(self.entity(d, record)?);
+            for (own, kind) in attributes(&m::Entity::read(record)) {
+                read.push((Entity { handle: d.new_handle(), common: common(&own), kind }, false));
+            }
+        }
         Ok(dxf_area::with_lines(read))
     }
 
@@ -416,14 +443,14 @@ pub fn read(bytes: &[u8]) -> Result<Drawing, ProjectError> {
     let used = tags.iter().filter(|t| t.code == 5).filter_map(|t| m::parse_handle(&t.str())).max().unwrap_or(0);
     d.handseed = d.handseed.max(used.saturating_add(1));
     let mut handles = Handles { taken: HashSet::new(), areas: dxf_area::Reader::of(&doc) };
-    for e in handles.entities(&mut d, doc.entities.iter().filter(|e| !e.paper_space()))? {
+    for e in handles.of_model(&mut d, doc.entities.iter().filter(|e| !e.paper_space()))? {
         d.model.push(e);
     }
     for b in doc.blocks.iter().filter(|b| !b.name.is_empty() && !is_space(b.name)) {
         let mut block = Block::new(b.name);
         block.base = vec(b.base());
         block.description = b.description().unwrap_or_default();
-        for e in handles.entities(&mut d, b.entities.iter())? {
+        for e in handles.of_block(&mut d, b.entities.iter().filter(|e| !is_definition(e)))? {
             block.entities.push(e);
         }
         d.blocks.insert(b.name.to_string(), Arc::new(block));

@@ -1,0 +1,38 @@
+{
+  "en": {
+    "publish.included_of_total_pages": "{included} of {total} pages",
+    "publish.set_name": "Output set's name",
+    "publish.pick_an_output_set": "Pick an output set first. Full booklet always stays.",
+    "publish.this_set": "This set",
+    "publish.in_a_release": "Written by a release",
+    "publish.link_lines": "Link lines",
+    "publish.panel_labels": "Panel labels",
+    "publish.click_to_preview_it": "Click to preview it at the right. Pages print in book order.",
+    "cmd.outputset": "Output Set",
+    "cmd.outputsetremove": "Remove Output Set"
+  },
+  "fr": {
+    "publish.included_of_total_pages": "{included} pages sur {total}",
+    "publish.set_name": "Nom du jeu de sortie",
+    "publish.pick_an_output_set": "Choisissez d'abord un jeu de sortie. Le dossier complet reste toujours.",
+    "publish.this_set": "Ce jeu",
+    "publish.in_a_release": "Écrit par une diffusion",
+    "publish.link_lines": "Lignes de liaison",
+    "publish.panel_labels": "Étiquettes d'armoire",
+    "publish.click_to_preview_it": "Cliquez pour l'afficher à droite. Les pages s'impriment dans l'ordre du dossier.",
+    "cmd.outputset": "Jeu de sortie",
+    "cmd.outputsetremove": "Supprimer le jeu de sortie"
+  },
+  "de": {
+    "publish.included_of_total_pages": "{included} von {total} Seiten",
+    "publish.set_name": "Name des Ausgabesatzes",
+    "publish.pick_an_output_set": "Wählen Sie zuerst einen Ausgabesatz. Die vollständige Mappe bleibt immer.",
+    "publish.this_set": "Dieser Satz",
+    "publish.in_a_release": "Von einer Freigabe geschrieben",
+    "publish.link_lines": "Verbindungslinien",
+    "publish.panel_labels": "Schaltschrankbeschriftungen",
+    "publish.click_to_preview_it": "Klicken, um sie rechts anzuzeigen. Seiten werden in der Reihenfolge der Mappe gedruckt.",
+    "cmd.outputset": "Ausgabesatz",
+    "cmd.outputsetremove": "Ausgabesatz entfernen"
+  }
+}

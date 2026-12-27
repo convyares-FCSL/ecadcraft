@@ -65,6 +65,15 @@ pub const COLLAPSE: &str = "Collapse the Project panel";
 pub const RENAME: &str = "Page title";
 /// Said where writing is disabled.
 pub const READ_ONLY: &str = "The project is read-only.";
+
+/// The least height a card's list of `n` rows of `row_h` needs with a foot of `foot_h` under it: a row, the page bar when
+/// the rows do not all fit, and the foot.
+pub(crate) fn least_list(ui: &egui::Ui, n: usize, row_h: f32, foot_h: f32) -> f32 {
+    let whole = n as f32 * row_h + foot_h;
+    let paged = ecad_widgets::paging::LongLists::shown(ui.ctx()) == ecad_widgets::paging::LongLists::Pages && whole > ui.available_height();
+    row_h + foot_h + if paged { ecad_widgets::tokens::size::ROW_TABLE } else { 0.0 }
+}
+
 /// Said when the active page itself is asked for a preview.
 pub(crate) const ALREADY_SHOWN: &str = "This page is already shown.";
 /// Accessible labels of the header's folder buttons.
@@ -138,12 +147,16 @@ pub enum Action {
     RenumberPages(Option<FolderId>),
     /// `duplicatepage {page}`.
     DuplicatePage(PageId),
-    /// `deletepage {pages}` (the pages Delete takes).
+    /// `deletepage {pages}` (the pages Delete takes); pages of one enclosure's layout ask about the enclosure instead.
     DeletePages(Vec<PageId>),
+    /// Ask whether to delete this enclosure with its layout.
+    AskDeleteEnclosure(ecad_model::EnclosureId),
     /// A Checks fix's command line (a page type or folder start fix).
     RunLine(String),
     /// Checks tab: show this row's page, centre on it, select it, ring it.
     GotoCheck(Box<ecad_electrical::checks::Check>),
+    /// Checks tab: open Help at what this check means.
+    HelpOn(ecad_electrical::checks::Kind),
     /// Checks tab: `joinwires {at}` on this page.
     JoinWires(PageId, ecad_model::Pt),
     /// Checks tab: `renumberwires {scope: "unnumbered"}`.
@@ -408,10 +421,10 @@ pub struct ProjectPanel {
     pub picked: BTreeSet<PageId>,
     /// The search text; while set, only the pages it finds are shown, without their folders.
     pub find: String,
-    /// Each folder's start number, and the pages Delete takes (every page but a panel layout page),
+    /// Each folder's start number, and the enclosure of each panel layout page, which Delete takes with it;
     /// read again when the project's change count moves.
     pub starts: std::collections::BTreeMap<FolderId, String>,
-    pub deletable: BTreeSet<PageId>,
+    pub layouts: std::collections::BTreeMap<PageId, ecad_model::EnclosureId>,
     pub starts_at: Option<u64>,
     /// The active page's sheets, listed under its row; read again when the change count, the page
     /// list or the active page moves (that key).
@@ -719,6 +732,7 @@ impl ProjectPanel {
         let before = self.find.clone();
         ecad_widgets::prim::Field::new(&mut self.find, ecad_widgets::prim::FieldKind::Search, crate::text::label(FIND))
             .placeholder(crate::text::label(FIND))
+            .width(ui.available_width())
             .show(ui);
         if self.find != before {
             self.relayout();
@@ -734,10 +748,15 @@ impl ProjectPanel {
         // The footer under the rows: the multi-select actions while pages are ticked, else New
         // page and New group.
         let footer_h = if self.picked.is_empty() { 36.0_f32.max(self.footer_need) } else { 70.0 };
+        let n = self.visible.len();
+        // A card too short for a row, the page bar and New page under them keeps the list: New page is on the ribbon too.
+        // What the ticked pages take is nowhere else, so it stays and the list has what is left.
+        let has_footer = !self.picked.is_empty() || ui.available_height() >= least_list(ui, n, rh, footer_h);
+        let footer_h = if has_footer { footer_h } else { 0.0 };
         let list_h = (ui.available_height() - footer_h).max(rh);
+        let list_end = (ui.cursor().top() + list_h).min(panel_rect.bottom() - footer_h);
 
         // The rows, virtualised: only the visible ones are laid out.
-        let n = self.visible.len();
         let reveal = self.reveal.take().and_then(|pi| self.visible.iter().position(|v| *v == Vis::Page(pi)));
         // Rows are exactly rh apart (the reveal and drag maths count on it).
         ui.spacing_mut().item_spacing.y = 0.0;
@@ -746,6 +765,8 @@ impl ProjectPanel {
         let list_id = egui::Id::unique("ecad.project.list");
         let list = ui
             .allocate_ui(vec2(ui.available_width(), list_h), |ui| {
+                let clip = ui.clip_rect();
+                ui.set_clip_rect(Rect::from_min_max(clip.min, pos2(clip.right(), clip.bottom().min(list_end))));
                 ecad_widgets::paging::rows(ui, list_id, n, rh, reveal, |ui, range| {
                     // Rows are as wide as the panel (the content never widens it).
                     ui.set_max_width(panel_rect.width());
@@ -886,7 +907,10 @@ impl ProjectPanel {
             }
         }
 
-        self.footer(ui, panel_rect, writable, list.rect.bottom(), &mut out);
+        if has_footer {
+            // Under the rows and, where there is one, their page bar.
+            self.footer(ui, panel_rect, writable, ui.cursor().top().max(list.rect.bottom()).min(list_end), &mut out);
+        }
 
         // A click elsewhere (the drawing) disarms the panel.
         if ui.input(|i| i.pointer.any_pressed()) && ui.ctx().pointer_interact_pos().is_some_and(|p| !panel_rect.contains(p)) {
@@ -1300,6 +1324,12 @@ impl ProjectPanel {
         }
     }
 
+    /// The enclosure whose layout every one of `pages` shows.
+    pub(crate) fn layout_of(&self, pages: &[PageId]) -> Option<ecad_model::EnclosureId> {
+        let of = *self.layouts.get(pages.first()?)?;
+        pages.iter().all(|p| self.layouts.get(p) == Some(&of)).then_some(of)
+    }
+
     /// The footer under the rows: while pages are ticked, how many with Clear, then
     /// Move to group, Duplicate and Delete; otherwise New page (and its kinds) and New group.
     fn footer(&mut self, ui: &mut egui::Ui, r: Rect, writable: bool, top: f32, out: &mut Vec<Action>) {
@@ -1390,15 +1420,16 @@ impl ProjectPanel {
                     out.push(Action::DuplicatePage(page));
                     self.picked.clear();
                 }
-                // Delete takes any page with what is drawn on it, but a panel layout page (it goes with its enclosure).
-                let deletable = picked.iter().all(|p| self.deletable.contains(p));
+                // Delete takes any page with what is drawn on it. Panel layout pages go with their enclosure, so they are asked
+                // about, one enclosure at a time.
+                let deletable = self.layout_of(&picked).is_some() || !picked.iter().any(|p| self.layouts.contains_key(p));
                 let del = ecad_widgets::prim::IconButton::new(ecad_widgets::tokens::Icon::Delete, crate::text::label(DELETE_PAGES));
                 let del = if !writable {
                     del.disabled(crate::text::label(READ_ONLY))
                 } else if deletable {
                     del
                 } else {
-                    del.disabled(ecad_electrical::pages::page_types::LAYOUT_PAGE)
+                    del.disabled(tr!("panels.delete.tick_one_enclosure"))
                 };
                 if ui.add(del).clicked() && writable && deletable {
                     out.push(Action::DeletePages(picked.clone()));

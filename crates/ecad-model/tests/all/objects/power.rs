@@ -46,10 +46,10 @@ fn merge(t_edit: impl Fn(&Device) -> Device, s_edit: impl Fn(&Device) -> Device)
     (run_merge(&a, t.document(), s.document(), &scope), id, t)
 }
 
-fn power(dissipation: f64) -> PowerValues {
+fn power(watts: f64) -> PowerValues {
     PowerValues {
-        dissipation: Some(Watts(dissipation)),
-        supply_current: Some(Amps(0.5)),
+        heat_loss: Some(Watts(watts)),
+        current_drawn: Some(Amps(0.5)),
         derating: Derating::read("40C 2.5%/K"),
         diversity_group: Some("Valves".parse().unwrap()),
         ..PowerValues::default()
@@ -85,8 +85,8 @@ fn a_power_value_changed_on_both_sides_is_one_conflict_in_words() {
     let (plan, _, _) = merge(edit(12.0), edit(15.0));
     assert_eq!(plan.conflicts.len(), 1, "{:?}", plan.conflicts);
     let c = &plan.conflicts[0];
-    assert!(c.what.ends_with("dissipation"), "{}", c.what);
-    assert!(c.id.ends_with("/datasheet.dissipation"), "the id keeps its key: {}", c.id);
+    assert!(c.what.ends_with("heat loss"), "{}", c.what);
+    assert!(c.id.ends_with("/datasheet.heat_loss"), "the id keeps its key: {}", c.id);
     assert_eq!((c.target.as_str(), c.source.as_str()), ("12 W", "15 W"));
     assert!(c.choices.contains(&Choice::Source));
 }
@@ -162,6 +162,7 @@ fn a_connection_points_role_conflict_shows_the_roles() {
         polarity: None,
         protective_earth: false,
         not_used: false,
+        heading: None,
         role: None,
     };
     let base = vec![Op::CreateDevice { id: d, device: Device::default() }, Op::AddConnectionPoint { id: p, connection_point: cp.clone() }];
@@ -228,15 +229,15 @@ fn power_values_and_enclosure_heat_have_bounds_on_both_sides() {
     use ecad_model::objects::power::{Climate, EnclosureHeat, HeatTransfer, HeaterNeed};
     let d = |f: f64, s: f64| Some(Derating { from: Celsius(f), slope: Percent(s) });
     let cases: Vec<(&str, PowerValues, Option<&str>)> = vec![
-        ("dissipation 0", PowerValues { dissipation: Some(Watts(0.0)), ..PowerValues::default() }, None),
-        ("dissipation 10 000", PowerValues { dissipation: Some(Watts(10_000.0)), ..PowerValues::default() }, None),
-        ("dissipation -50", PowerValues { dissipation: Some(Watts(-50.0)), ..PowerValues::default() }, Some("dissipation")),
-        ("dissipation 10 001", PowerValues { dissipation: Some(Watts(10_001.0)), ..PowerValues::default() }, Some("dissipation")),
-        ("supply current 0.001", PowerValues { supply_current: Some(Amps(0.001)), ..PowerValues::default() }, None),
-        ("supply current 0.0009", PowerValues { supply_current: Some(Amps(0.0009)), ..PowerValues::default() }, Some("supply current")),
-        ("peak current 6 300", PowerValues { peak_current: Some(Amps(6_300.0)), ..PowerValues::default() }, None),
-        ("peak current 1e9", PowerValues { peak_current: Some(Amps(1e9)), ..PowerValues::default() }, Some("peak current")),
-        ("peak limit NaN", PowerValues { peak_limit: Some(Amps(f64::NAN)), ..PowerValues::default() }, Some("peak limit")),
+        ("heat loss 0", PowerValues { heat_loss: Some(Watts(0.0)), ..PowerValues::default() }, None),
+        ("heat loss 10 000", PowerValues { heat_loss: Some(Watts(10_000.0)), ..PowerValues::default() }, None),
+        ("heat loss -50", PowerValues { heat_loss: Some(Watts(-50.0)), ..PowerValues::default() }, Some("heat loss")),
+        ("heat loss 10 001", PowerValues { heat_loss: Some(Watts(10_001.0)), ..PowerValues::default() }, Some("heat loss")),
+        ("current drawn 0.001", PowerValues { current_drawn: Some(Amps(0.001)), ..PowerValues::default() }, None),
+        ("current drawn 0.0009", PowerValues { current_drawn: Some(Amps(0.0009)), ..PowerValues::default() }, Some("current drawn")),
+        ("inrush 6 300", PowerValues { inrush: Some(Amps(6_300.0)), ..PowerValues::default() }, None),
+        ("inrush 1e9", PowerValues { inrush: Some(Amps(1e9)), ..PowerValues::default() }, Some("inrush")),
+        ("boost NaN", PowerValues { boost: Some(Amps(f64::NAN)), ..PowerValues::default() }, Some("boost")),
         ("derating -40 °C 20 %/K", PowerValues { derating: d(-40.0, 20.0), ..PowerValues::default() }, None),
         ("derating 90 °C 0 %/K", PowerValues { derating: d(90.0, 0.0), ..PowerValues::default() }, None),
         ("derating 91 °C", PowerValues { derating: d(91.0, 1.0), ..PowerValues::default() }, Some("derating")),

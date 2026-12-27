@@ -385,7 +385,7 @@ fn supplier_article_number_and_pack_are_typed_on_a_line_in_both_panels() {
     use egui_kittest::kittest::{NodeT as _, Queryable as _};
     let (_tmp, mut h, _) = demo("bought-from");
     let k = k01_in_draw(&mut h);
-    run(&mut h, "setdefault", json!({"key": "bom.column.supplier_part_no", "value": "on"}));
+    run(&mut h, "report", crate::common::parts_list_with(&["supplier", "supplier_part_no"]));
     run(&mut h, "partline", json!({"device": k.hex(), "add": {"manufacturer_part_no": "MS-10"}}));
     h.run_steps(4);
     let bought_from = |h: &mut H, pn: &str, supplier: &str, article: &str, pack_size: &str| {
@@ -506,7 +506,7 @@ fn an_enclosures_part_is_cleared_by_emptying_its_fields() {
 fn an_enclosures_supplier_description_and_pack_reach_the_bom() {
     let (_tmp, mut h, _) = demo("enclosure-bought");
     let id = enclosure_in_panels(&mut h);
-    run(&mut h, "setdefault", json!({"key": "bom.column.supplier_part_no", "value": "on"}));
+    run(&mut h, "report", crate::common::parts_list_with(&["supplier", "supplier_part_no"]));
     run(&mut h, "enclosure", json!({"location": "+CP1", "manufacturer_part_no": "ES-9"}));
     h.run_steps(4);
     let own = bom_row(&mut h, "ES-9")["description"].clone();
@@ -540,7 +540,7 @@ fn a_rails_and_a_trunking_runs_supplier_and_description_reach_the_bom() {
     use crate::common::has_key;
     let (_tmp, mut h, _) = demo("runs-bought");
     enclosure_in_panels(&mut h);
-    run(&mut h, "setdefault", json!({"key": "bom.column.supplier_part_no", "value": "on"}));
+    run(&mut h, "report", crate::common::parts_list_with(&["supplier", "supplier_part_no"]));
     for (cmd, pn, y) in [("rail", "2005", 31.0), ("trunking", "TR-60", 11.0)] {
         let made = run(&mut h, cmd, json!({"location": "+CP1", "from": [20.0, y], "length": 300}));
         crate::panel::right_panel::select_item(&mut h, made["item"].as_str().unwrap());
@@ -605,7 +605,7 @@ fn a_strips_terminals_and_accessories_show_their_supplier_on_the_bom() {
 /// and in the CSV until one is typed.
 #[test]
 fn an_accessory_just_added_has_no_description() {
-    use ecad_electrical::pages::generated::{Laid, kind_of};
+    use ecad_electrical::pages::generated::Laid;
     use ecad_electrical::reports::{BomView, Group};
     let (_tmp, mut h, _) = demo("accessory-blank");
     let k = k01_in_draw(&mut h);
@@ -624,8 +624,8 @@ fn an_accessory_just_added_has_no_description() {
                 let t = o.bom_table_with(Group::Location, BomView::default(), csv);
                 out.push(t.rows[at][t.headers.iter().position(|x| *x == "Description").unwrap()].text.clone());
             }
-            let page = *d.page_order().iter().find(|x| kind_of(d, **x) == Some(ecad_model::GenKind::BomLocation)).unwrap();
-            let l = Laid::of(d, page, ecad_model::GenKind::BomLocation, Some(o));
+            let page = *d.page_order().iter().find(|x| d.pages()[*x].kind.report() == Some(ecad_model::objects::report::PARTS_LIST)).unwrap();
+            let l = Laid::of(d, page, ecad_model::GenKind::Report, Some(o));
             let col = l.cols.iter().position(|(n, _)| n == "Description").unwrap();
             // The page's rows but its headings are the BOM's, in order.
             out.push(l.rows.iter().filter(|r| !r.heading).nth(at).and_then(|r| r.cells.get(col)).cloned().unwrap_or_default());

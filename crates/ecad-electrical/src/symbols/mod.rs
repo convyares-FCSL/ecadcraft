@@ -8,7 +8,8 @@
 //! - What a symbol *is* (its kind, default tag prefix, aliases and default description) is kept
 //!   here, in the catalogue, keyed by origin; the stored `Definition` holds none of it.
 //! - Geometry is in millimetres, local frame, y up, symbol centre at (0,0), terminals on a 5 mm
-//!   grid. The shapes follow IEC 60617 forms but are drawn new for ECAD.
+//!   grid. Poles stand 5 mm apart, at the same x in every symbol with as many poles: two at 0 and 5, three at -5, 0 and 5,
+//!   four at -5, 0, 5 and 10. The shapes follow IEC 60617 forms but are drawn new for ECAD.
 //!
 //! Grows the catalogue by family (contacts, protection, sensors, actuators, connectors,
 //! PLC slot bodies) and adds text anchors for the text placement ([`anchors`]), the rating rule
@@ -27,7 +28,9 @@ pub mod catalogue;
 pub(crate) mod cells;
 pub mod commands;
 pub mod graphics;
+pub mod lock;
 pub mod offers;
+pub mod poles;
 pub(crate) mod printed;
 pub mod project;
 pub mod proposals;
@@ -63,6 +66,9 @@ pub enum Kind {
     /// A PLC channel of a slot of this type: it joins a slot as its next free
     /// channel, its points labelled with pins and keyed `.<i>.<role>` ([`crate::plc::channels`]).
     Channel(crate::plc::points::Wiring),
+    /// A terminal of a PLC slot that is no channel's point: a supply, a common or a shield. It joins a slot as the next of
+    /// its terminals not drawn yet, labelled with its printed text ([`crate::plc::terminals`]).
+    SlotTerminal,
     /// A change-over contact: common, NC and NO, numbered by the next IEC sequence
     /// digit (`11`/`12`/`14`, `21`/`22`/`24`…), see [`changeover_labels`].
     ChangeOver,
@@ -168,6 +174,7 @@ ecad_model::word_enum! {
         Lamp,
         Motor3,
         Motor1,
+        Motordc,
         Trafo,
         TerminalBlock,
         TerminalBlockPe,
@@ -195,6 +202,12 @@ ecad_model::word_enum! {
         Mcb3,
         Mpcb3,
         Overload3,
+        Ecp2,
+        Ecp4,
+        Ecp8,
+        Ecpfeed,
+        Ecpchannel,
+        Ecpreset,
         Prox3,
         Floatno,
         Floatnc,
@@ -323,6 +336,7 @@ ecad_model::word_enum! {
         Chrtd,
         Chtc,
         Chiol,
+        Chterm,
     }
 }
 
@@ -354,7 +368,13 @@ impl StarterKey {
             | K::Fusebank12
             | K::Mcb3
             | K::Mpcb3
-            | K::Overload3 => DeviceGroup::Protection,
+            | K::Overload3
+            | K::Ecp2
+            | K::Ecp4
+            | K::Ecp8
+            | K::Ecpfeed
+            | K::Ecpchannel
+            | K::Ecpreset => DeviceGroup::Protection,
             K::Coil
             | K::No
             | K::Nc
@@ -388,7 +408,7 @@ impl StarterKey {
             | K::Leveltx
             | K::Gastx
             | K::Rtd3 => DeviceGroup::Sensor,
-            K::Motor1 | K::Motor3 => DeviceGroup::Motor,
+            K::Motor1 | K::Motor3 | K::Motordc => DeviceGroup::Motor,
             K::Heater | K::Valve | K::Valve2 => DeviceGroup::Load,
             K::Lamp => DeviceGroup::Indicator,
             K::TerminalBlock
@@ -475,7 +495,8 @@ impl StarterKey {
             | K::Chao
             | K::Chrtd
             | K::Chtc
-            | K::Chiol => DeviceGroup::PlcSlot,
+            | K::Chiol
+            | K::Chterm => DeviceGroup::PlcSlot,
             K::Continuation | K::ContinuationFilled => DeviceGroup::General,
         }
     }
@@ -498,6 +519,12 @@ impl StarterKey {
             | K::Mcb3
             | K::Mpcb3
             | K::Overload3
+            | K::Ecp2
+            | K::Ecp4
+            | K::Ecp8
+            | K::Ecpfeed
+            | K::Ecpchannel
+            | K::Ecpreset
             | K::Fuse
             | K::Psu
             | K::Pbno
@@ -506,6 +533,7 @@ impl StarterKey {
             | K::Lamp
             | K::Motor3
             | K::Motor1
+            | K::Motordc
             | K::Trafo
             | K::TerminalBlock
             | K::TerminalBlockPe
@@ -625,8 +653,18 @@ impl StarterKey {
             | K::Chao
             | K::Chrtd
             | K::Chtc
-            | K::Chiol => None,
+            | K::Chiol
+            | K::Chterm => None,
         }
+    }
+}
+
+impl StarterKey {
+    /// The channels a symbol of an electronic circuit protector draws (`ecp4` → 4, its feed and its reset input none);
+    /// `None` for any other key.
+    pub fn protector_channels(self) -> Option<u8> {
+        const DRAWN: &[(StarterKey, u8)] = &[(K::Ecp2, 2), (K::Ecp4, 4), (K::Ecp8, 8), (K::Ecpfeed, 0), (K::Ecpchannel, 1), (K::Ecpreset, 0)];
+        DRAWN.iter().find(|(k, _)| *k == self).map(|(_, n)| *n)
     }
 }
 
@@ -650,16 +688,18 @@ pub fn seeds_pe(def: &ecad_model::Definition, key: &ecad_model::PointKey) -> boo
 /// The role a connection point labelled `label` of a device of type `ty` starts with, from its
 /// terminal marking: a power supply's `L`, `L1`–`L3`, `N` and `PE` are its supply side, its other
 /// points its outputs; a transformer's primary (`1…`) is its supply side, its other points its
-/// outputs. Any other device's points start with none. Read once, when the point is made;
+/// outputs; a protective device's poles have their line side as supply and their load side as output
+/// ([`marked_side`](ecad_model::objects::devices::Protection::marked_side)). Any
+/// other device's points start with none. Read once, when the point is made;
 /// afterwards the point's own `role` is the data.
-pub fn seeds_role(ty: Option<&ecad_model::DeviceType>, label: &str) -> Option<ecad_model::PointRole> {
+pub fn seeds_role(ty: Option<&ecad_model::DeviceType>, label: &str, polarity: Option<ecad_model::Polarity>) -> Option<ecad_model::PointRole> {
     use ecad_model::objects::devices::PowerSupply;
     use ecad_model::{DeviceType, PointRole};
     let supply = match ty? {
         DeviceType::PowerSupply(PowerSupply::Transformer(_)) => label.starts_with('1'),
         DeviceType::PowerSupply(PowerSupply::Psu(_)) => matches!(label.to_ascii_uppercase().as_str(), "L" | "L1" | "L2" | "L3" | "N" | "PE"),
-        DeviceType::Protection(_)
-        | DeviceType::Switching(_)
+        DeviceType::Protection(p) => return p.marked_side(label, polarity),
+        DeviceType::Switching(_)
         | DeviceType::Sensor(_)
         | DeviceType::Motor(_)
         | DeviceType::Load(_)
@@ -674,10 +714,16 @@ pub fn seeds_role(ty: Option<&ecad_model::DeviceType>, label: &str) -> Option<ec
     Some(if supply { PointRole::Supply } else { PointRole::Output })
 }
 
-/// The side a point made from `td`, labelled `label`, starts on: the symbol's own, else what its marking says
-/// ([`seeds_role`]).
-pub(crate) fn starts_on(ty: Option<&ecad_model::DeviceType>, td: &ecad_model::ConnectionPointDef, label: &str) -> Option<ecad_model::PointRole> {
-    td.role.or_else(|| seeds_role(ty, label))
+/// The side a point made from `td` of symbol `def`, labelled `label`, starts on: the symbol's own, else what its marking
+/// says ([`seeds_role`]). A protective device's earth is on neither side, nor are the points of its auxiliary contact.
+pub(crate) fn starts_on(
+    ty: Option<&ecad_model::DeviceType>, def: &ecad_model::Definition, td: &ecad_model::ConnectionPointDef, label: &str,
+) -> Option<ecad_model::PointRole> {
+    let protects = matches!(ty, Some(ecad_model::DeviceType::Protection(_)));
+    if td.role.is_none() && protects && (def.part_role == PartRole::Contact || seeds_pe(def, &td.key)) {
+        return None;
+    }
+    td.role.or_else(|| seeds_role(ty, label, td.polarity))
 }
 
 /// One starter symbol in the catalogue.
@@ -737,9 +783,13 @@ impl Starter {
         let bridges = match self.kind {
             Kind::ConnectorHalf { .. } => vec![vec![SOCKET_KEY, PLUG_KEY]],
             Kind::CableMark => Vec::new(),
-            Kind::Contact { .. } | Kind::TerminalBlock | Kind::Channel(_) | Kind::ChangeOver | Kind::Fixed { .. } | Kind::Tagless => {
-                printed::bridges(self.key).unwrap_or_else(|| crate::terminal_strips::terminal_blocks::bridges(self.key))
-            }
+            Kind::Contact { .. }
+            | Kind::TerminalBlock
+            | Kind::Channel(_)
+            | Kind::SlotTerminal
+            | Kind::ChangeOver
+            | Kind::Fixed { .. }
+            | Kind::Tagless => printed::bridges(self.key).unwrap_or_else(|| crate::terminal_strips::terminal_blocks::bridges(self.key)),
         };
         let name = ecad_model::DefinitionName::new(self.name)
             .map_err(|e| CmdError::refused(format!("The symbol {} could not be prepared ({e}).", self.name)))?;
@@ -748,6 +798,7 @@ impl Starter {
         let mut d = Definition {
             bridges,
             graphics,
+            texts: printed::texts(self.key, &connection_points),
             connection_points,
             device_type: self.device_type(),
             part_role: self.part_role(),
@@ -776,6 +827,7 @@ impl Starter {
             | Kind::Contact { .. }
             | Kind::TerminalBlock
             | Kind::Channel(_)
+            | Kind::SlotTerminal
             | Kind::ChangeOver
             | Kind::Tagless
             | Kind::CableMark) => part_of_kind(k),
@@ -814,6 +866,12 @@ impl Starter {
                     ..Default::default()
                 }));
             }
+            // An electronic circuit protector stores its channels in the same way.
+            if let Some(channels) = self.key.protector_channels() {
+                return DeviceType::Protection(ecad_model::objects::devices::Protection::ElectronicProtector(
+                    ecad_model::objects::devices::ElectronicProtector { channels, ..Default::default() },
+                ));
+            }
             return DeviceType::Protection(kind.empty());
         }
         // What operates a switching device is its symbol's.
@@ -851,10 +909,17 @@ impl Starter {
             }
             return t;
         }
-        // A motor's phases are its symbol's.
+        // What a motor runs on is its symbol's.
         if let DeviceType::Motor(_) = t {
-            use ecad_model::objects::devices::{Motor, Phases};
-            return DeviceType::Motor(Motor::empty(if self.key == K::Motor1 { Phases::Single } else { Phases::Three }));
+            use ecad_model::objects::devices::{Motor, MotorKind};
+            let kind = if self.key == K::Motor1 {
+                MotorKind::SinglePhase
+            } else if self.key == K::Motordc {
+                MotorKind::Dc
+            } else {
+                MotorKind::ThreePhase
+            };
+            return DeviceType::Motor(Motor::empty(kind));
         }
         // An indicator's signal is a starter default, stored when it is created: a
         // lamp is steady. Its colour starts empty.
@@ -889,6 +954,7 @@ impl Starter {
             Kind::Contact { .. }
             | Kind::TerminalBlock
             | Kind::Channel(_)
+            | Kind::SlotTerminal
             | Kind::ChangeOver
             | Kind::Fixed { .. }
             | Kind::Tagless
@@ -904,6 +970,7 @@ impl Starter {
             Kind::Contact { .. }
             | Kind::TerminalBlock
             | Kind::Channel(_)
+            | Kind::SlotTerminal
             | Kind::ChangeOver
             | Kind::Fixed { .. }
             | Kind::Tagless
@@ -933,7 +1000,8 @@ impl Starter {
     pub fn size(&self) -> (f64, f64) {
         let Ok(d) = self.definition() else { return (0.0, 0.0) };
         let (lo, hi) = bounds(d);
-        let w = cells::cell_shape(self.key).map_or((hi.x - lo.x).max(0.0), |(w, _)| w);
+        let own = cells::cell_shape(self.key).map(|(w, _)| w).or((self.key == K::Chterm).then_some(cells::TERMINAL_WIDTH));
+        let w = own.unwrap_or((hi.x - lo.x).max(0.0));
         (w, (hi.y - lo.y).max(0.0))
     }
 }

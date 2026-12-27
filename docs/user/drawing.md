@@ -20,7 +20,7 @@ starts its last-used tool. A greyed item is a tool that does not exist yet; its 
 | --- | --- | --- |
 | Select | V | Select |
 | Draw | D | Line, Polyline, Rectangle, Circle, Arc |
-| Text | T | Text, Note, Revision cloud |
+| Text | T | Text, Revision cloud |
 | Device | – | Symbol, Connector |
 | Terminal | – | Terminal, Terminals across wires, Draw a jumper bar, Renumber…; the Terminal manager at the foot (terminal blocks and strips) |
 | PLC | – | PLC nodes and slots, Detail page…, Slot…, Channel… |
@@ -57,12 +57,34 @@ they move to where there is room.
   runs, a right-click is Enter and opens no wheel.
 - Ctrl+Z inside a tool takes back its last point (for example the last bend of a wire).
 
+## Notes and texts
+
+**Text** (T) asks for a place, a height and a rotation, then for the words, typed where the text stands: Enter starts a
+new line, Ctrl+Enter or a click beside the words finishes, and Esc leaves them out. A double click on a text opens its
+words again the same way. A text left with no words is taken away.
+
+With one text selected, the Device card has its words, **Height**, **Width** and **Align**. With a width the lines wrap
+between words so that none is wider; without one they are as long as they were typed. Aligned left, centre or right, the
+text stays in the room it had. A print, a PDF and a DXF (one MTEXT for each text) break the lines where the page does.
+
+**Find and replace** (Ctrl+F, in the list under **Annotate**) looks in the notes and texts drawn on every page. Each row has the page and the
+field, the line with the words, and the line as it would read; a click goes there. **Replace** changes the ticked rows in
+one step, so one undo takes it all back. Tags, wire numbers and the other texts ECAD writes are not looked in: change those
+on the device or the wire.
+
 ## Revision clouds
 
 **Text ▸ Revision cloud** draws a cloud round a change: a rectangle by two corners, an outline point by point, a
 freehand line, or round an object you pick. The page keeps it as one closed polyline of arcs: it moves, copies,
 mirrors and erases as one object, and prints as drawn. The arc length it was drawn with is not kept, so editing it
-later changes the outline, not the arc size. Agents draw one with `revcloud` (see [MCP](../agents/mcp.md)).
+later changes the outline, not the arc size.
+
+The triangle on its top edge names the revision the cloud marks: the next one to be issued when you drew it. Giving that
+revision another rev changes its clouds with it. Every revision's clouds are shown, in print too. **Only this revision's
+clouds** (Publish, under **On every page**, or **Settings ▸ Sheet and frame**, `print.current_clouds`) hides the older ones:
+an issued book then shows the clouds of its own revision. Hidden clouds stay in the project.
+
+[Cloud what changed](releases.md#clouds-round-what-changed) draws them for you. Agents draw one with `revcloud` (see [MCP](../agents/mcp.md)).
 
 ## Tables
 
@@ -86,19 +108,24 @@ outside, closes it. Every slot shows its name beside it, outside the ring (brigh
 dim when greyed); a greyed slot's tooltip says why and may offer the next step.
 
 Slots mean the same on every wheel: bottom deletes, right goes to what the object relates to,
-bottom right shows its row in the Project workspace, and the three on the left copy, turn or
-change it. An empty slot stays empty.
+bottom right shows its row in the Project workspace, and the three on the left copy, turn, hide or
+change it. An empty slot stays empty. Rest on a slot with a list and it opens beside it: a wire's **Edit number** also
+has **Fix number** or **Free number**, and **Copy number**, and a symbol's **Edit symbol** has what else can be done to that
+symbol, such as **Link symbols**. Several wires picked together have **Make busbar**, and **Inline** or **Above** for their
+numbers, with **Align** beside it. A tag's wheel has **Align** at the top left and **Hide** at the bottom left; a hidden
+one, shown by **View ▸ Show hidden text**, has **Show** there. A wire's number has **Scoot** on the left, with **Move text** beside it.
 
 | Object | Top | Top right | Right | Bottom right | Bottom | Bottom left | Left | Top left |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | Device | Edit tag | Properties | Go to contacts | Show row | Delete device | Duplicate | Rotate | Edit symbol (Make symbol on a drawn device) |
-| Wire | Fix number | Add to cable (Take off cable on a wire in one) | Show net | – | Delete | Set potential | Join | Wire settings |
+| Wire | Edit number | Add to cable (Take off cable on a wire in one) | Show net | – | Delete | Set potential | Inline (Above where the number is inline) | Wire settings |
 | Wire end | Connect | Disconnect | Show net | – | Delete | – | – | – |
 | Cable | Cable view | Continue | Go to reference | Show row | Delete | Join | Core labels | Add reference |
 | Several objects | Move | Copy | Make symbol | – | Delete | Duplicate | Rotate | Mirror |
 | Empty page | Paste | Page properties | – | Show page in Pages | – | – | New page | – |
+| Outline of a plate or door on a panel layout page | – | Page properties | – | – | Delete enclosure | – | – | – |
 
-Text, terminal blocks and references have wheels of their own; a page button in the bottom bar or
+Text, terminal blocks and references have wheels of their own (a wire's number has **Edit number** as its wire has); a page button in the bottom bar or
 a page row in Book opens the page's wheel. See the guide for each.
 
 ## Picking and selecting
@@ -119,6 +146,12 @@ selected. A click on empty paper clears the selection. To select several at once
 a box on empty paper (left to right: what is inside it; right to left: what it touches); it replaces
 the selection, and with Shift held it adds instead.
 
+**Filters**, the funnel in the bottom bar (also View ▸ Panels ▸ **Filters**), sets what clicks, boxes and Ctrl+A take:
+symbols, wires, texts, shapes and cables, each with a tick and an **Only** beside it. While a kind is left out the funnel is
+lit and says so (`Only: Wires`, `Without: Texts`), and a click goes through that kind to what lies beneath. The filter
+stays on from page to page until **All** is pressed or ECAD is closed. A tool that asks for one certain object still
+finds it.
+
 ## Move, turn, copy, delete
 
 Keys act on the selection while the pointer is over the page and nothing prompts:
@@ -127,7 +160,8 @@ Keys act on the selection while the pointer is over the page and nothing prompts
 | --- | --- |
 | Del | Delete |
 | R | Rotate 90° |
-| X | Mirror in a line you give by two points; the ribbon's **Mirror Y** swaps top and bottom of the selection where it stands, in one click |
+| X | Swap left and right of the selection where it stands, as the ribbon's **Mirror X** does; **Mirror Y**, first in the Modify group's list, swaps top and bottom. To mirror in a line you give by two points, use **Mirror in a line** there |
+| G | Grab: move the selected symbols and have their wires follow |
 | Ctrl+C, Ctrl+V | Copy, paste |
 | Ctrl+D | Duplicate |
 | F2 | Edit the selected device's tag: the command line asks for the new tag at once (with no device selected it says so) |
@@ -142,25 +176,81 @@ images all come. A device with no location or function of its own takes that pag
 another keeps it, and the command line asks whether to move it.
 
 To move, select the objects and right-click for **Move** (the wheel of several objects), or type
-`move` in the command window and give a base point and a second point. A wire attached to a moved
-connection point follows it.
+`move` in the command window and give a base point and a second point. The end of a wire attached to a moved
+connection point follows it and the rest of the wire stays as drawn, so a wire can end up slanted.
+
+To move symbols with their wires, select them and press **G**, or use **Grab** on the ribbon's Modify group, then give the same
+two points. The wires are drawn again as you go: straight where they can be, with square corners, and round other symbols where
+there is room. Every wire stays joined, also at a T, and keeps its type, its number and what you typed on it. After a move of up
+to 10 mm the wires normally still run between the same terminals in the same order; a longer one can change which terminal comes
+next, as drawing the lines there would.
+
+To slide a symbol along its wires without bending them, use [Scoot](wires.md#scoot).
+
+## Trim, line up, copy in rows
+
+The ribbon's **Modify** button lists the edit tools. Each works on wires and symbols as well as on plain lines, and each is one
+step to undo.
+
+- **Trim** takes off the part you click, up to the lines that cross it. The dot of a T is no line to trim to: the wire that ends
+  there is. A wire keeps its number and the ends you leave.
+  A piece cut out of the middle leaves a line at each side, to finish or to join again.
+- **Extend** brings an end on to the next line.
+- **Align in a row** and **Align in a column** bring the selected symbols to the height of the leftmost, or under the topmost.
+  Their wires follow as with Grab. It is refused when two would land on each other.
+- **Array** copies what is selected in rows and columns, or round a circle. A copied device is a new device with the next free tag,
+  as Duplicate makes it.
+- **Match properties** gives other wires the type, size and colours of one, or other texts the style of one. A number, a tag or
+  the words themselves are never copied.
+
+**Lock in place** keeps a symbol where it is: right-click it and hold the pointer over **Rotate**, or switch **Lock** on in its card, under
+Placement. Move, Grab, Align and Array leave it there and say so. It can still be wired and edited. **Unlock** is in the same place.
+
+## Fills, and what lies on top
+
+Select a closed polyline, a rectangle or a circle, or several, and open the **Device** card. **Fill** gives them one colour
+(**Solid**), **Lines** at 45 degrees or **Dots**, with a colour and, for lines and dots, their spacing in mm on the page.
+
+A fill lies under the whole drawing, so it hides nothing: a grey area behind part of a circuit stays readable. **Bring to front**
+puts the shape in front of the symbols, wires and texts, and its fill then covers them; **Send to back** puts it behind
+everything. These two also work on lines, arcs and texts selected with others. The page, the PDF, a print and a DXF show the
+same. In black and white a solid fill prints as a grey.
+
+## Measure
+
+**View ▸ Distance** (Q) measures from one point to another: click the two points. **View ▸ Area** (Shift+Q) measures an area:
+click its corners, then press Enter; at the first corner, **Object** takes a circle or a closed line by a click, and **Add area** and
+**Subtract area** keep a total, such as a plate less its holes. Clicks snap as they do for a line.
+
+The value shows beside the pointer and in the bottom bar as you go: `Distance 45.28 mm, horizontal 40, vertical 21.21`. It stays there
+after the last click, until you begin the next measure or press Esc. On a panel layout it is the true size, whatever the
+page's scale. Nothing is drawn and nothing is recorded, so it works in a project open read-only too.
+
+A length you type is read the same way. On a panel layout, at any scale, `500` typed for a line, a move, a circle's radius or an
+offset is 500 mm on the plate, and the values beside the pointer are the plate's own. On every other page a length is the
+paper's. The height of a text and the thickness of a line are always the printed size.
 
 ## Other keys
 
 | Key | Does |
 | --- | --- |
 | Ctrl+1 … Ctrl+9 | The workspaces, in switcher order (Draw, Devices, Terminals, PLC, Wiring, Panels, Calculations, Library, Release) |
-| Ctrl+Space, Ctrl+K | Search pages, tags, symbols and actions; Enter or a click runs an action on the selection or starts its tool |
+| Ctrl+N, Ctrl+O, Ctrl+, | New project, Open project and Settings, as in **File** and the gear |
+| Ctrl+Space | Search pages, tags, symbols and actions; Enter or a click runs an action on the selection or starts its tool; Esc closes it |
+| Ctrl+F | Find and replace in the notes and texts on the pages |
 | Ctrl+/ | Open or close the command window (the Text panel) |
 | PgUp, PgDn | The previous or next page (a report's sheets in turn) |
 | Alt+Left, Alt+Right | Back and forward over pages and workspaces (in a list of locations or functions they [move the entry](locations.md#move-an-entry)) |
-| F | Fit the whole sheet, frame and title block, in the part the open cards leave clear, as View ▸ Fit does (wherever the pointer is) |
-| ] | Fold or open the inspector |
+| F3, F4 | The [previous or next check](checks.md), in every workspace |
+| F | Fit the whole sheet, frame and title block, between the panels at both sides, as View ▸ Fit does (wherever the pointer is) |
+| Q, Shift+Q | [Measure](#measure) a distance or an area |
+| Shift+F | Fit what is selected, as View ▸ Zoom to selection does |
+| ], [ | Fold the panels that stand on the right, or on the left; again: open the ones that were open |
 | Ctrl+=, Ctrl+- | Make the whole interface larger or smaller (Ctrl+0: the system's size); kept for next time |
 | Esc | Close the wheel or a flyout; clear the selection |
 
 Single-letter keys count only while no text field has the keyboard, and, but for F, only while the pointer is over the
-page. **Settings ▸ Shortcuts** lists every key, and **Change**, **Add** and **Reset** rebind it: press the new key (Esc cancels); a key another row has is refused and says which. Ctrl+=, Ctrl+- and Esc are fixed. The changes are a program setting for this computer, kept in `keys.json` in the settings folder (`%APPDATA%\ECAD` on Windows), which can be edited by hand: `{"format": "ecad-keys/1", "keys": {"search": ["Ctrl+Space", "Ctrl+K"]}}` lists only the keys that differ from the default; an empty list unbinds. A project never holds them.
+page or the title bar. **Settings ▸ Shortcuts** lists every key, and **Change**, **Add** and **Reset** rebind it: press the new key (Esc cancels); a key another row has is refused and says which. Ctrl+=, Ctrl+- and Esc are fixed. The changes are a program setting for this computer, kept in `keys.json` in the settings folder (`%APPDATA%\ECAD` on Windows), which can be edited by hand: `{"format": "ecad-keys/1", "keys": {"search": ["Ctrl+Space", "F9"]}}` lists only the keys that differ from the default; an empty list unbinds. A project never holds them.
 
 ## The canvas
 

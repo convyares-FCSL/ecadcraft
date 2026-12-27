@@ -6,7 +6,7 @@ use std::collections::{BTreeMap, HashSet};
 use serde_json::{Value, json};
 
 use super::params::{bad, bool_or, hex, points_param, str_param};
-use crate::own::doc::{Drawing, Entity, EntityKind, Layer, Transparency};
+use crate::own::doc::{Drawing, Entity, Layer, Transparency};
 use crate::own::geom::{Bounds2, Vec2};
 use crate::own::pick::select_window;
 use crate::own::session::{CommandSpec, Result, Session, always, to_degrees};
@@ -105,7 +105,7 @@ fn texts(s: &mut Session, p: &Value) -> Result<Value> {
     let window = window("texts", p)?;
     let layer = word("texts", p, "layer")?;
     let read = |e: &Entity| {
-        let EntityKind::Text(t) = &e.kind else { return None };
+        let t = e.kind.text()?;
         let (value, at) = (t.value.trim(), t.insert.xy());
         let wanted = !value.is_empty()
             && layer.as_ref().is_none_or(|l| e.common.layer.to_lowercase() == *l)

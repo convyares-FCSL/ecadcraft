@@ -79,6 +79,7 @@ fn every_bound_refuses_in_words_and_is_skipped_when_drawing() {
                     at: Rect::new(0.0, 0.0, 9.0, 5.0),
                     name: String::new(),
                     prims: vec![Primitive::Point { at: Pt::new(0.0, 0.0) }; 2001],
+                    image: None,
                 }],
             },
             "2 000 at most",
@@ -92,8 +93,12 @@ fn every_bound_refuses_in_words_and_is_skipped_when_drawing() {
         assert!(usable.len() <= MAX_ITEMS);
     }
     // The body's shape budget: three full logos, the third skipped.
-    let logo =
-        || BlockItem::Logo { at: Rect::new(0.0, 0.0, 9.0, 5.0), name: String::new(), prims: vec![Primitive::Point { at: Pt::new(0.0, 0.0) }; 2000] };
+    let logo = || BlockItem::Logo {
+        at: Rect::new(0.0, 0.0, 9.0, 5.0),
+        name: String::new(),
+        prims: vec![Primitive::Point { at: Pt::new(0.0, 0.0) }; 2000],
+        image: None,
+    };
     let l = TitleBlockLayout { size: (180.0, 40.0), items: vec![logo(), logo(), logo()] };
     assert!(l.check().unwrap_err().to_string().contains("4 000 at most"));
     assert_eq!(l.usable().0, vec![0, 1]);

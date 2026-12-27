@@ -134,6 +134,12 @@ fn the_screens_shown_in_french_and_german_leave_no_english_message_untranslated(
         h.state_mut().open_new_page_picker(None, false, None, None);
         h.run_steps(3);
         seen.push(("+ page", english_left(&mut h, language)));
+        // The picture of the title block in Project info reads as the pages print: in the drawing's language.
+        run(
+            &mut h,
+            "setdefault",
+            serde_json::json!({"key": "print.language", "level": "project", "value": if language == "fr" { "french" } else { "german" }}),
+        );
         for section in Section::ALL.into_iter().chain([Section::Developer]) {
             h.state_mut().open_settings(section);
             h.run_steps(3);
@@ -403,6 +409,9 @@ const SAME_IN: [(&str, &[&str]); 2] = [
             "Revision",
             "Name",
             "Logo",
+            "Letter",
+            "Legal",
+            "Tabloid",
             "Code",
             "SolidCraft",
             "Excel",
@@ -415,6 +424,7 @@ const SAME_IN: [(&str, &[&str]); 2] = [
             "Position",
             "Ctrl K",
             "Ctrl",
+            "Shift",
             "Space",
         ],
     ),
@@ -429,6 +439,23 @@ const SAME_IN: [(&str, &[&str]); 2] = [
             "NO",
             "Code",
             "Logo",
+            "Distance",
+            "Distance (Q)",
+            "Letter",
+            "Legal",
+            "Tabloid",
+            "Portrait",
+            "A4 portrait",
+            "A3 portrait",
+            "A2 portrait",
+            "A1 portrait",
+            "A0 portrait",
+            "Letter portrait",
+            "Legal portrait",
+            "Tabloid portrait",
+            "ANSI C portrait",
+            "ANSI D portrait",
+            "ANSI E portrait",
             "Structure",
             "Positions",
             "Type",
@@ -447,6 +474,7 @@ const SAME_IN: [(&str, &[&str]); 2] = [
             "Position",
             "Ctrl K",
             "Ctrl",
+            "Shift",
             "Space",
             "Layout",
             "Text (T)",
@@ -478,7 +506,7 @@ fn demo_data() -> Vec<String> {
     let d = crate::canvas::mouse::doc(&mut h);
     let pages = d.pages().values().map(|p| p.title.to_string());
     // The generated pages' titles and the demo's maker.
-    let reports = ["BOM by location", "Cable schedule", "Revision history", "Terminal plan", "Generic"].map(String::from);
+    let reports = ["Parts list", "Cable schedule", "Revision history", "Terminal plan", "Generic"].map(String::from);
     // The wires' types, by name in brackets: styles the project names.
     let in_brackets: Vec<String> = d
         .wires()

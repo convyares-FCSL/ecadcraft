@@ -90,6 +90,8 @@ pub struct Preview {
     /// A page of an issued revision opened read-only, and its name (`Rev A`): drawn
     /// once from that frozen copy, never from the live project.
     pub revision: Option<(Arc<ecad_model::Document>, String)>,
+    /// What Compare marks on it.
+    pub marks: crate::shell::compare::Marks,
 }
 
 impl Preview {
@@ -117,6 +119,7 @@ impl Preview {
             error: None,
             open_at: None,
             revision: None,
+            marks: Vec::new(),
         }
     }
 
@@ -367,6 +370,7 @@ impl Preview {
                     col(s.warning),
                 );
             }
+            crate::shell::compare::paint(&ui.painter_at(rect), |at| self.to_screen(rect, at), sheet, &self.marks);
             if let Some(at) = self.ring {
                 let c = self.to_screen(rect, at);
                 if rect.contains(c) {

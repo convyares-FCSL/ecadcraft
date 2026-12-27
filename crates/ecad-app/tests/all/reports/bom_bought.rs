@@ -22,9 +22,8 @@ fn laid(h: &mut H) -> (Vec<String>, Vec<TRow>) {
     let p = t.project().unwrap().clone();
     p.read(&mut t.cad.session, |p, _| {
         let d = p.ledger.document();
-        let page =
-            *d.page_order().iter().find(|x| ecad_electrical::pages::generated::kind_of(d, **x) == Some(ecad_model::GenKind::BomLocation)).unwrap();
-        let l = ecad_electrical::pages::generated::Laid::of(d, page, ecad_model::GenKind::BomLocation, Some(p.reports()));
+        let page = *d.page_order().iter().find(|x| d.pages()[*x].kind.report() == Some(ecad_model::objects::report::PARTS_LIST)).unwrap();
+        let l = ecad_electrical::pages::generated::Laid::of(d, page, ecad_model::GenKind::Report, Some(p.reports()));
         (l.cols.iter().map(|(n, _)| n.clone()).collect(), l.rows)
     })
     .unwrap()
@@ -61,12 +60,12 @@ fn device(h: &mut H, tag: &str) -> ecad_model::DeviceId {
 #[test]
 fn a_device_with_no_part_is_a_checks_row_and_not_a_bom_row() {
     let (_tmp, mut h, _) = demo("bom-bought");
-    run(&mut h, "setdefault", json!({"key": "bom.page.form", "value": "ruled"}));
+    run(&mut h, "report", json!({"report": "Parts list", "form": "ruled"}));
     let s01 = device(&mut h, "-S01");
     let (cols, rows) = laid(&mut h);
     let col = |n: &str| cols.iter().position(|c| c == n).unwrap();
     let parts = part_rows(&rows);
-    let tag_of = |r: &TRow| r.cells[col("Tag")].clone();
+    let tag_of = |r: &TRow| r.cells[col("Tags")].clone();
     assert!(!parts.iter().any(|r| tag_of(r) == "-S01"), "-S01 has no part: no BOM row");
     assert!(unbought_rows(&rows).iter().any(|r| tag_of(r) == "-S01"), "the page names it at its end");
     for r in &parts {
@@ -95,20 +94,25 @@ fn a_device_with_no_part_is_a_checks_row_and_not_a_bom_row() {
 #[test]
 fn the_ruled_bom_page_takes_the_projects_columns_in_its_order() {
     let (_tmp, mut h, _) = demo("bom-columns");
-    run(&mut h, "setdefault", json!({"key": "bom.page.form", "value": "ruled"}));
+    run(&mut h, "report", json!({"report": "Parts list", "form": "ruled"}));
     run(
         &mut h,
-        "setdefault",
-        json!({"key": "bom.page.columns", "value": "tag, description, manufacturer, manufacturer_part_no, supplier_part_no, qty"}),
+        "report",
+        json!({"report": "Parts list", "columns": [{"field": "tags"}, {"field": "description"}, {"field": "manufacturer"}, {"field": "manufacturer_part_no"}, {"field": "supplier_part_no"}, {"field": "qty"}]}),
     );
     let (cols, rows) = laid(&mut h);
-    assert_eq!(cols, ["Tag", "Description", "Manufacturer", "Manufacturer Part No", "Supplier Part No", "Qty"]);
+    assert_eq!(cols, ["Tags", "Description", "Manufacturer", "Manufacturer Part No", "Supplier Part No", "Qty"]);
     assert!(part_rows(&rows).iter().all(|r| r.cells.len() <= cols.len()), "no cell beyond the columns");
     // Another order, and a word the list does not know is refused.
-    run(&mut h, "setdefault", json!({"key": "bom.page.columns", "value": "qty, tag, description"}));
-    assert_eq!(laid(&mut h).0, ["Qty", "Tag", "Description"]);
-    let e = h.state_mut().cad.run("setdefault", json!({"key": "bom.page.columns", "value": "tag, colour"})).unwrap_err().to_string();
-    assert!(e.contains("bom.page.columns") || e.contains("colour"), "{e}");
+    run(&mut h, "report", json!({"report": "Parts list", "columns": [{"field": "qty"}, {"field": "tags"}, {"field": "description"}]}));
+    assert_eq!(laid(&mut h).0, ["Qty", "Tags", "Description"]);
+    let e = h
+        .state_mut()
+        .cad
+        .run("report", json!({"report": "Parts list", "columns": [{"field": "tags"}, {"field": "colour"}]}))
+        .unwrap_err()
+        .to_string();
+    assert!(e.contains("colour") && e.contains("manufacturer_part_no"), "the word, and the columns there are: {e}");
 }
 
 #[test]
@@ -138,7 +142,7 @@ fn jumper_links_that_meet_are_bought_as_whole_bars() {
 #[test]
 fn a_panel_item_with_no_part_is_a_checks_row_and_not_a_bom_row() {
     let (_tmp, mut h, _) = demo("bom-panel-bought");
-    run(&mut h, "setdefault", json!({"key": "bom.page.form", "value": "ruled"}));
+    run(&mut h, "report", json!({"report": "Parts list", "form": "ruled"}));
     let (enc, rail) = {
         let d = crate::pages::project_panel::doc(&mut h);
         let enc = *d.enclosures().keys().next().expect("+CP1's enclosure");

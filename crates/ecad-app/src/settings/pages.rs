@@ -10,7 +10,7 @@
 
 use ecad_electrical::styles::commands::styles::{Deletestyle, DeletestyleParams, FieldParam, Promote, PromoteParams, Setstyle, SetstyleParams};
 use ecad_electrical::styles::page::{self as ptype};
-use ecad_model::document::sheet::{GridLabels, PRESETS, SheetSpec};
+use ecad_model::document::sheet::{GridLabels, SheetSpec};
 use ecad_model::objects::styles::page::Holds;
 use ecad_model::{PageId, StyleRef};
 use ecad_text_macros::tr;
@@ -95,12 +95,9 @@ pub struct PagesView {
     pub error: Option<String>,
 }
 
-/// `A3 landscape`, `600×400 landscape`.
+/// `A3 landscape`, `A4 portrait`, `600×400 landscape`.
 pub(crate) fn sheet_words(s: &SheetSpec) -> String {
-    match s.preset_name() {
-        Some(n) => tr!("settings.pages.n_landscape", n = n.to_string()),
-        None => tr!("settings.pages.width_height_landscape", width = s.width.to_string(), height = s.height.to_string()),
-    }
+    if s.is_portrait() { tr!("settings.sheets.n_portrait", n = s.size_name()) } else { tr!("settings.pages.n_landscape", n = s.size_name()) }
 }
 
 /// `A–F × 1–8`: the zone grid of a sheet.
@@ -117,7 +114,7 @@ pub(crate) fn zone_words(s: &SheetSpec) -> String {
 
 /// `A3 standard`: a title block layout's name on a sheet.
 pub(crate) fn title_block_words(s: &SheetSpec) -> String {
-    tr!("settings.pages.size_standard", size = s.preset_name().map_or_else(|| format!("{}×{}", s.width, s.height), str::to_string))
+    tr!("settings.pages.size_standard", size = s.preset_name().map_or_else(|| s.size_name(), super::sheets::size_words))
 }
 
 /// Read the table from the project.
@@ -556,10 +553,9 @@ fn sheet_menu(ui: &mut egui::Ui, row: &TypeRow, snap: &Snapshot, todo: &mut Vec<
     if ui.button(tr!("settings.pages.project_s_project_sheet", project_sheet = sheet_words(&snap.project_sheet).to_string())).clicked() {
         todo.push(Do::Set(row.id.clone(), vec![("sheet", Some("project".into()))]));
     }
-    for (name, ..) in PRESETS {
-        if ui.button(tr!("settings.pages.name_landscape", name = name.to_string())).clicked() {
-            todo.push(Do::Set(row.id.clone(), vec![("sheet", Some(name.to_string()))]));
-        }
+    if let Some(name) = super::sheets::size_buttons(ui, true, "ecad.settings.pages.size", row.shown.preset_name()) {
+        todo.push(Do::Set(row.id.clone(), vec![("sheet", Some(name.to_string()))]));
+        ui.close();
     }
     if ui.button(tr!("settings.pages.other")).on_hover_text(tr!("settings.pages.type_a_size_in_the_right")).clicked() {
         todo.push(Do::Select(row.id.clone()));

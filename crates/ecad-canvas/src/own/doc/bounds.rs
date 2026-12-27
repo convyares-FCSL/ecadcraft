@@ -48,6 +48,10 @@ pub fn extent_bounds_cached<'a>(d: &'a Drawing, e: &Entity, cache: &mut BlockBou
 
 fn bounds_in<'a>(d: &'a Drawing, e: &Entity, depth: usize, blocks: &mut Measured<'a>, off_counts: bool) -> Bounds2 {
     match &e.kind {
+        EntityKind::Paragraph(p) => {
+            let guess = |s: &str| p.text.height * 0.9 * p.text.width_factor.abs().max(0.01) * drawn_text(s).chars as f64;
+            bounds_in(d, &Entity { kind: EntityKind::Text(p.broken(guess)), ..e.clone() }, depth, blocks, off_counts)
+        }
         EntityKind::Text(t) if blank(&t.value) => Bounds2::EMPTY,
         EntityKind::Text(t) if t.value.contains('\n') => {
             let lines = t.lines().into_iter().filter(|line| !blank(&line.value));

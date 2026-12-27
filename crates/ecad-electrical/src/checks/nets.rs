@@ -1,5 +1,6 @@
 //! The wiring checks: nets, routes, conductors, pages, connection points and aids (boxes).
 
+use crate::circuits::paths::Paths;
 use ecad_model::naming::id::PotentialId;
 
 use super::*;
@@ -27,7 +28,11 @@ pub(crate) fn net_checks(doc: &Document, id: NetKey, net: &NetData) -> (Vec<Chec
     // Returns and earths joined are often meant (two supplies' 0V, an earthed 0V): a note.
     let returns = !joined.is_empty()
         && joined.iter().all(|n| doc.settings().wiring.potential(n).and_then(|p| p.kind).is_some_and(|k| matches!(k, P::Return | P::Earth)));
-    if !joined.is_empty() {
+    // Two lines an arrow's name joins are what they are at a jumper bar or a wire.
+    let ids: BTreeSet<PotentialId> = joined.iter().filter_map(|n| w.potential(n)).map(|p| p.id).collect();
+    let verdict = if ids.len() > 1 { lines_off_strips(doc, id, net, &ids, &mut strips.nets) } else { None };
+    // Across a pole of a device: that device's row says it.
+    if !joined.is_empty() && verdict != Some(Verdict::Said) {
         // Point at a continuation in it, when it has one.
         let cont = net.connection_points.iter().find(|t| doc.connection_points().get(t).is_some_and(|x| x.owner.aid().is_some()));
         let (page, at, object) = match cont {
@@ -37,8 +42,18 @@ pub(crate) fn net_checks(doc: &Document, id: NetKey, net: &NetData) -> (Vec<Chec
             }
             None => (page, at, object),
         };
-        let kind = if returns { Kind::MixedPotentials } else { Kind::JoinsPotentials };
-        out.push(Check { kind, page, at, object, said: Sentence::subject(potentials_fill(doc, &joined)), fix: None });
+        let names = potentials_fill(doc, &joined);
+        let (kind, said) = match verdict {
+            _ if returns => (Kind::MixedPotentials, Sentence::subject(names)),
+            Some(Verdict::ToCheck) => {
+                (Kind::PotentialsToCheck, Sentence::new("{potentials} are joined by an arrow: check that it is meant").with("potentials", names))
+            }
+            Some(Verdict::Short) => {
+                (Kind::JoinsPotentials, Sentence::new("{potentials} are joined by an arrow: a short circuit").with("potentials", names))
+            }
+            Some(Verdict::Fine | Verdict::Said) | None => (Kind::JoinsPotentials, Sentence::subject(names)),
+        };
+        out.push(Check { kind, page, at, object, said, fix: None });
     }
     out.extend(strips.rows);
     if net.fixed.len() > 1 {
@@ -81,7 +96,7 @@ pub(crate) fn net_checks(doc: &Document, id: NetKey, net: &NetData) -> (Vec<Chec
         // A line joined to a return or an earth, by the kinds given in the table, is a short; two lines are what they are at a
         // jumper bar; any other mix is a note.
         let short = shorts(doc, &potentials);
-        let lines = if short { None } else { lines_by_wire(doc, id, net, &potentials, &mut strips.nets) };
+        let lines = if short { None } else { lines_off_strips(doc, id, net, &potentials, &mut strips.nets) };
         let (kind, sentence) = match lines {
             // Across a pole of a device: that device's row says it.
             Some(Verdict::Said) => continue,
@@ -98,7 +113,7 @@ pub(crate) fn net_checks(doc: &Document, id: NetKey, net: &NetData) -> (Vec<Chec
         let (p, a) = odd.map_or((page, at), |c| conductor_place(doc, *c, None));
         let names = Fill::names(potentials.iter().map(|p| About::Potential(*p)), names_in_order(doc, &potentials).join(", "));
         // An arrow's name may have said it already.
-        if kind != Kind::JoinsPotentials || joined.is_empty() {
+        if !matches!(kind, Kind::JoinsPotentials | Kind::PotentialsToCheck) || joined.is_empty() {
             out.push(Check {
                 kind,
                 page: p,
@@ -152,7 +167,7 @@ fn under_minimum(doc: &Document, id: NetKey, net: &NetData) -> (Vec<Check>, BTre
     if !minimums.any() {
         return Default::default();
     }
-    let (potentials, passed) = crate::circuits::supply::feeding(doc, id);
+    let (potentials, passed) = crate::circuits::supply::feeding(&Paths::new(doc), id);
     let Some(least) = minimums.largest(potentials) else { return (Vec::new(), passed) };
     let row = |(w, size): (WireId, f64)| {
         let (page, at) = conductor_place(doc, w, None);
@@ -298,15 +313,17 @@ pub(crate) fn route_checks(doc: &Document, r: RouteId, grid: &Grid, tol: f64) ->
     out
 }
 
-/// The checks of conductor `c`: a colour code the app cannot draw. `draws`: the project's wire
+/// The checks of conductor `c`: a colour of more than two colours, which no line is drawn in. `draws`: the project's wire
 /// wire types, read once by the caller's loop over conductors.
-pub(crate) fn conductor_checks(doc: &Document, draws: &crate::styles::wire::WireDraws, c: WireId) -> Vec<Check> {
+pub(crate) fn conductor_checks(
+    doc: &Document, draws: &crate::styles::wire::WireDraws, enclosures: &super::between_enclosures::Enclosures, c: WireId,
+) -> Vec<Check> {
     let mut out = Vec::new();
     if !doc.wires().contains_key(&c) {
         return out;
     }
     let which = conductor_sentence(doc, c);
-    // A colour code the app cannot draw is drawn in ink and listed as information.
+    // Such a line is drawn in ink and listed as information.
     if let Some(code) = crate::cables::words::conductor_colour_in(doc, draws, c).filter(|code| code.list().len() > 2) {
         let (page, at) = conductor_place(doc, c, None);
         out.push(Check {
@@ -318,19 +335,30 @@ pub(crate) fn conductor_checks(doc: &Document, draws: &crate::styles::wire::Wire
             fix: None,
         });
     }
+    out.extend(super::between_enclosures::wire_check(doc, enclosures, c));
     out
 }
 
-/// The checks of `page` as a whole: the dash budget ([`crate::cables::words::dash_budget`]).
-pub fn page_checks(doc: &Document, page: PageId) -> Vec<Check> {
-    let left =
-        crate::cables::words::dash_budget(doc, &crate::wires::routes::LineWires::new(doc), page, &crate::styles::wire::WireDraws::new(doc)).left_out;
-    if left.is_empty() {
-        return Vec::new();
+/// The checks of `page` as a whole: the dash budget ([`crate::cables::words::dash_budget`]), and the wires on a PLC slot
+/// whose number has no room in the slot's row.
+pub fn page_checks(doc: &Document, page: PageId, m: &dyn ecad_model::look::Look) -> Vec<Check> {
+    let draws = crate::styles::wire::WireDraws::new(doc);
+    let mut out = Vec::new();
+    let left = crate::cables::words::dash_budget(doc, &crate::wires::routes::LineWires::new(doc), page, &draws).left_out;
+    if !left.is_empty() {
+        let n = left.len();
+        let said = if n == 1 { Sentence::new("1 wire") } else { Sentence::new("{n} wires").with("n", n) };
+        out.push(Check { kind: Kind::DashesLeftOut, page: Some(page), at: None, object: Object::None, said, fix: None });
     }
-    let n = left.len();
-    let said = if n == 1 { Sentence::new("1 wire") } else { Sentence::new("{n} wires").with("n", n) };
-    vec![Check { kind: Kind::DashesLeftOut, page: Some(page), at: None, object: Object::None, said, fix: None }]
+    out.extend(crate::wires::labels::no_room_in_row(doc, page, m, &draws).into_iter().map(|(w, at)| Check {
+        kind: Kind::NoLabelRoom,
+        page: Some(page),
+        at: Some(at),
+        object: Object::Wire(w),
+        said: conductor_sentence(doc, w),
+        fix: None,
+    }));
+    out
 }
 
 /// Whether connection point `t` is one its symbol marks quiet: a

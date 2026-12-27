@@ -3,6 +3,7 @@
 
 use std::collections::BTreeSet;
 
+use ecad_model::objects::output_set::LeftOut;
 use ecad_model::{
     Author, Cable, Color, ConnectionPoint, ConnectionPointDef, Core, Definition, DesignationEntry, Device, Document, End, Folder, Form, IdAllocator,
     Item, ItemKind, Layer, LayerId, Ledger, LengthUnit, ModelError, ObjectRef, Op, Page, PageId, Placement, Primitive, ProjectSettings, Pt,
@@ -59,7 +60,7 @@ fn style(layer: LayerId) -> Style {
 }
 
 fn line(page: PageId, layer: LayerId, x: f64) -> Item {
-    Item { page, style: style(layer), kind: ItemKind::Primitive(Primitive::Line { a: Pt::new(x, 0.0), b: Pt::new(x, 10.0) }) }
+    Item::new(page, style(layer), ItemKind::Primitive(Primitive::Line { a: Pt::new(x, 0.0), b: Pt::new(x, 10.0) }))
 }
 
 /// A valid document holding one of everything, built through the ledger, and the objects in it.
@@ -118,6 +119,8 @@ pub(crate) struct Base {
     placed: ecad_model::PlacedImageId,
     /// An image nothing uses.
     spare_image: ecad_model::ImageId,
+    output_set: ecad_model::OutputSetId,
+    report: ecad_model::ReportId,
     layer_id: LayerId,
 }
 
@@ -211,6 +214,7 @@ pub(crate) fn base() -> Base {
         polarity: None,
         protective_earth: false,
         not_used: false,
+        heading: None,
         role: None,
     };
     // More connection points of the device, for the wires' other ends.
@@ -223,10 +227,11 @@ pub(crate) fn base() -> Base {
         polarity: None,
         protective_earth: false,
         not_used: false,
+        heading: None,
         role: None,
     };
     let sym = ids.fresh();
-    let sym_v = Item { page, style: style(layer), kind: ItemKind::Symbol(SymbolInstance { definition: def, placement: Placement::default() }) };
+    let sym_v = Item::new(page, style(layer), ItemKind::Symbol(SymbolInstance { definition: def, placement: Placement::default() }));
     let item = ids.fresh();
     let item_v = line(page, layer, 5.0);
     let rep_sym = ids.fresh();
@@ -239,6 +244,7 @@ pub(crate) fn base() -> Base {
         role: ecad_model::Role::Part(ecad_model::PartRole::Other),
         items: vec![sym],
         connection_points: Default::default(),
+        locked: false,
     };
     // The wire the route below runs, and a second wire, with no route, on two points of its own
     // (a route-less wire sharing a point with the route would be rewritten away).
@@ -258,6 +264,7 @@ pub(crate) fn base() -> Base {
         role: ecad_model::Role::Route,
         items: vec![item],
         connection_points: Default::default(),
+        locked: false,
     };
     let cable = ids.fresh();
     let cable_v = Cable { cores: vec![Core::on_wire(wire, None)], ..Cable::default() };
@@ -289,6 +296,8 @@ pub(crate) fn base() -> Base {
     let underlay_v = underlay(page, 1.0);
     let (image_id, placed_id): (ecad_model::ImageId, ecad_model::PlacedImageId) = (ids.fresh(), ids.fresh());
     let spare_image: ecad_model::ImageId = ids.fresh();
+    let output_set: ecad_model::OutputSetId = ids.fresh();
+    let report: ecad_model::ReportId = ids.fresh();
     ledger
         .commit(
             Author::User,
@@ -323,6 +332,8 @@ pub(crate) fn base() -> Base {
                 Op::CreateUnderlay { id: underlay_id, underlay: Box::new(underlay_v.clone()) },
                 Op::CreateImage { id: image_id, image: image(10) },
                 Op::CreateImage { id: spare_image, image: image(10) },
+                Op::CreateOutputSet { id: output_set, set: set_named("Customer") },
+                Op::CreateReport { id: report, report: report_named("Wires of +CP1") },
                 Op::CreatePlacedImage { id: placed_id, placed: placed(image_id, page, layer, 20.0) },
             ],
         )
@@ -377,8 +388,33 @@ pub(crate) fn base() -> Base {
         image: image_id,
         placed: placed_id,
         spare_image,
+        output_set,
+        report,
         layer_id: layer,
     }
+}
+
+fn report_named(name: &str) -> ecad_model::objects::report::Report {
+    use ecad_model::objects::report::*;
+    Report { name: ReportName::new(name).unwrap(), ..ready_made(WIRE_LIST).unwrap() }
+}
+
+fn set_named(name: &str) -> ecad_model::objects::output_set::OutputSet {
+    use ecad_model::objects::output_set::*;
+    let settings = OutputSettings {
+        name: name.parse().unwrap(),
+        format: OutputFormat::Pdf,
+        dxf_version: DxfVersion::V2018,
+        explode: false,
+        black: true,
+        line_weights: true,
+        regular_text: false,
+        watermark: false,
+        print_date: false,
+        without: BTreeSet::new(),
+        release: false,
+    };
+    OutputSet { settings, left_out: Default::default() }
 }
 
 fn header(b: &mut Base) -> StandardHeader {
@@ -428,6 +464,7 @@ pub(crate) fn applicable(b: &mut Base) -> Vec<Op> {
                 polarity: None,
                 protective_earth: false,
                 not_used: false,
+                heading: None,
                 role: None,
             },
         },
@@ -497,6 +534,13 @@ pub(crate) fn applicable(b: &mut Base) -> Vec<Op> {
         },
         Op::SetIgnore { finding: finding(b.comp), before: None, after: Some(ecad_model::objects::checks::Ignore::default()) },
         Op::SetBomOrder { row: order_row(b.comp), before: None, after: Some(order()) },
+        Op::CreateReport { id: b.ids.fresh(), report: report_named("Loose wires") },
+        Op::ModifyReport { id: b.report, before: report_named("Wires of +CP1"), after: report_named("Wires") },
+        Op::DeleteReport { id: b.report, report: report_named("Wires of +CP1") },
+        Op::CreateOutputSet { id: b.ids.fresh(), set: set_named("Site") },
+        Op::ModifyOutputSet { id: b.output_set, before: set_named("Customer").settings, after: set_named("Workshop").settings },
+        Op::SetOutputPage { id: b.output_set, page: b.page, before: None, after: Some(LeftOut::Page) },
+        Op::DeleteOutputSet { id: b.output_set, set: set_named("Customer") },
         Op::ModifyProject { before: b.project_v.clone(), after: with_default(b) },
         // A location added under the one there, one that nothing refers to taken out, and one renamed.
         Op::AddDesignation(DesignationEntry::Location(under(b))),
@@ -685,6 +729,14 @@ fn failing(b: &mut Base) -> Vec<Op> {
         },
         Op::SetIgnore { finding: finding(b.comp), before: Some(ecad_model::objects::checks::Ignore::default()), after: None },
         Op::SetBomOrder { row: order_row(b.comp), before: Some(order()), after: None },
+        // An output set twice; settings and a page not as stored; one that is not there.
+        Op::CreateReport { id: b.report, report: report_named("Wires of +CP1") },
+        Op::ModifyReport { id: b.report, before: report_named("Loose wires"), after: report_named("Wires") },
+        Op::DeleteReport { id: b.ids.fresh(), report: report_named("Wires of +CP1") },
+        Op::CreateOutputSet { id: b.output_set, set: set_named("Customer") },
+        Op::ModifyOutputSet { id: b.output_set, before: set_named("Site").settings, after: set_named("Workshop").settings },
+        Op::SetOutputPage { id: b.output_set, page: b.page, before: Some(LeftOut::Page), after: None },
+        Op::DeleteOutputSet { id: b.ids.fresh(), set: set_named("Customer") },
         Op::ModifyProject { before: with_default(b), after: b.project_v.clone() },
         // The trees change by their own ops only.
         Op::ModifyProject { before: b.project_v.clone(), after: ecad_model::Project::default() },
@@ -843,6 +895,7 @@ fn a_later_op_sees_what_an_earlier_op_created() {
                 polarity: None,
                 protective_earth: false,
                 not_used: false,
+                heading: None,
                 role: None,
             },
         },
@@ -1058,7 +1111,7 @@ impl Gen {
             let x = if self.rng.chance(3) { f64::NAN } else { self.rng.below(100) as f64 };
             ItemKind::Primitive(Primitive::Line { a: Pt::new(x, 0.0), b: Pt::new(1.0, 1.0) })
         };
-        Item { page, style: style(layer), kind }
+        Item::new(page, style(layer), kind)
     }
 
     fn rep(&mut self, doc: &Document) -> Representation {
@@ -1080,6 +1133,7 @@ impl Gen {
                 role: ecad_model::Role::Part(ecad_model::PartRole::Other),
                 items: vec![*iid],
                 connection_points: Default::default(),
+                locked: false,
             };
         }
         // Sometimes a symbol of any definition with connection points of the component's own
@@ -1101,6 +1155,7 @@ impl Gen {
                 role: ecad_model::Role::Part(ecad_model::PartRole::Contact),
                 items: vec![*iid],
                 connection_points,
+                locked: false,
             };
         }
         let subject = match self.rng.below(3) {
@@ -1143,6 +1198,7 @@ impl Gen {
             role: ecad_model::Role::Part(ecad_model::PartRole::Other),
             items,
             connection_points,
+            locked: false,
         }
     }
 
@@ -1250,6 +1306,7 @@ impl Gen {
                         polarity: None,
                         protective_earth: false,
                         not_used: false,
+                        heading: None,
                         role: None,
                     },
                 }
@@ -1265,6 +1322,7 @@ impl Gen {
                         polarity: None,
                         protective_earth: false,
                         not_used: false,
+                        heading: None,
                         role: None,
                     }),
                 },
@@ -1278,6 +1336,7 @@ impl Gen {
                         polarity: None,
                         protective_earth: false,
                         not_used: false,
+                        heading: None,
                         role: None,
                     },
                 },

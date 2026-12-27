@@ -94,7 +94,7 @@ pub fn stretch_grip(kind: &EntityKind, index: usize, to: Vec2, free: bool) -> Op
             1 => return Some(translated(kind, delta)),
             _ => set_xy(&mut l.b, to),
         },
-        EntityKind::Point(_) | EntityKind::Text(_) | EntityKind::Insert(_) => return Some(translated(kind, delta)),
+        EntityKind::Point(_) | EntityKind::Text(_) | EntityKind::Paragraph(_) | EntityKind::Insert(_) => return Some(translated(kind, delta)),
         EntityKind::Circle(c) => {
             if index == 0 {
                 return Some(translated(kind, delta));

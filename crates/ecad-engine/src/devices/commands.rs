@@ -286,6 +286,10 @@ fn place_symbol(s: &mut Session, mut params: PlaceParams) -> Result<PlaceReply, 
         // The contact picked from the device's list, with its own numbers.
         if let Some(pin) = pin.as_deref() {
             target = match target {
+                // A slot's terminal by its printed text.
+                ecad_electrical::devices::placing::Target::Join(c) if starter.kind == ecad_electrical::symbols::Kind::SlotTerminal => {
+                    ecad_electrical::devices::placing::Target::Contact(c, vec![pin.trim().to_string()])
+                }
                 ecad_electrical::devices::placing::Target::Join(c) => {
                     let n = ecad_electrical::devices::next_symbol::contact(doc, c, pin)?;
                     if n.key() != starter.key.to_string() {
@@ -319,16 +323,16 @@ fn place_symbol(s: &mut Session, mut params: PlaceParams) -> Result<PlaceReply, 
         if let Some(on) = &landing {
             placement = ecad_electrical::terminal_strips::commands::terminal_strips::on_the_wire(doc, starter, on, placement).0;
         }
-        // A slot body placed into its slot near the line of the slot's cells goes onto it: its L+ and M inside the
+        // A slot body or terminal placed into its slot near the line of the slot's cells goes onto it: its L+ and M inside the
         // slot's one frame.
         if let ecad_electrical::devices::placing::Target::Join(c) = &target
-            && ecad_electrical::plc::node::SlotKind::of_symbol(starter).is_some()
+            && (ecad_electrical::plc::node::SlotKind::of_symbol(starter).is_some() || starter.kind == ecad_electrical::symbols::Kind::SlotTerminal)
         {
             crate::plc::commands::channels::snap_to_slot_line(doc, *c, page, starter, &mut placement, turn);
         }
         let style = style(p);
         // A new CPU or coupler with no node named starts one, which takes the tag typed: the slot is named by its place there.
-        let new_type = ecad_electrical::plc::node::SlotKind::of_symbol(starter);
+        let new_type = ecad_electrical::plc::node::SlotKind::begun_by(starter);
         let starts_node = new_type.is_some_and(ecad_electrical::plc::node::SlotKind::starts_node) && node.is_none();
         let node_tag = match &mut target {
             ecad_electrical::devices::placing::Target::New(typed) if starts_node => {
@@ -366,7 +370,12 @@ fn place_symbol(s: &mut Session, mut params: PlaceParams) -> Result<PlaceReply, 
                 plan.ops.extend(land.ops.clone());
                 Some((*t, land))
             }
-            _ => None,
+            _ => {
+                let joined = ecad_electrical::wires::dropped::join(&mut p.ledger, &mut p.ids, page, &plan.ops)?;
+                plan.ops.extend(joined);
+                ecad_electrical::pages::erase::merge_route_edits(&mut plan.ops);
+                None
+            }
         };
         // A new slot goes in a node when the project has a node.
         let in_node = match new_type {
@@ -479,7 +488,7 @@ fn place_definition(s: &mut Session, params: PlaceParams) -> Result<PlaceReply, 
         let coil = ecad_electrical::symbols::builtin::builtin_coil()?;
         let mut ops = Vec::new();
         let (def_id, def) = match wanted {
-            Some(d) => (d, doc.definitions().get(&d).cloned().ok_or(CmdError::refused("no such definition"))?),
+            Some(d) => (d, doc.definitions().get(&d).cloned().ok_or(CmdError::not_found("definition", "no such definition"))?),
             None => match doc.definitions().iter().find(|(_, d)| ecad_electrical::symbols::builtin::is_builtin_coil(d, &coil)) {
                 Some((id, d)) => (*id, d.clone()),
                 None => {
@@ -504,16 +513,14 @@ fn place_definition(s: &mut Session, params: PlaceParams) -> Result<PlaceReply, 
                     polarity: td.polarity,
                     protective_earth: ecad_electrical::symbols::seeds_pe(&def, &td.key),
                     not_used: false,
+                    heading: None,
                     role: None,
                 },
             });
             connection_points.push(PlacedPoint { key: Some(td.key.clone()), label: td.label.as_ref().map(ToString::to_string), connection_point: t });
         }
         let placement = Placement { origin: at, rotation: Radians::from(degrees), mirror, scale: 1.0 };
-        ops.push(Op::AddItem {
-            id: item,
-            item: Item { page, style: plain_style(p), kind: ItemKind::Symbol(SymbolInstance { definition: def_id, placement }) },
-        });
+        ops.push(Op::AddItem { id: item, item: Item::new(page, plain_style(p), ItemKind::Symbol(SymbolInstance { definition: def_id, placement })) });
         ops.push(Op::LinkRepresentation {
             id: r,
             rep: Representation {
@@ -525,6 +532,7 @@ fn place_definition(s: &mut Session, params: PlaceParams) -> Result<PlaceReply, 
                 role: ecad_model::Role::Part(def.part_role),
                 items: vec![item],
                 connection_points: BTreeMap::new(),
+                locked: false,
             },
         });
         p.apply_edit(pg, "place", "Place symbol", ops)?;

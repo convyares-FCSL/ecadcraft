@@ -18,7 +18,7 @@ use std::collections::HashMap;
 use super::doc::{BlockBoundsCache, Drawing, Entity, EntityKind, Handle, entity_bounds_cached};
 use super::geom::{Bounds2, Line, Vec2, line_line, point_in_polygon};
 use super::render::{Kind, Options, build_entities};
-use super::text::{Fonts, place};
+use super::text::{Fonts, drawn, place};
 
 /// What a shape draws, for hitting it.
 #[derive(Default)]
@@ -38,8 +38,9 @@ impl Drawn {
     fn of(d: &Drawing, e: &Entity, tolerance: f64) -> Drawn {
         let mut out = Drawn::default();
         match &e.kind {
-            EntityKind::Text(t) => {
-                let placed = place(Fonts::shared(), d, t);
+            EntityKind::Text(_) | EntityKind::Paragraph(_) => {
+                let Some(t) = drawn(Fonts::shared(), d, &e.kind) else { return out };
+                let placed = place(Fonts::shared(), d, &t);
                 let letters = placed.shaped.glyphs.iter().flat_map(|g| g.outlines()).flatten();
                 let ink: Vec<Vec2> = placed.shaped.strokes.iter().flatten().copied().chain(letters).filter(|p| p.is_finite()).collect();
                 if !ink.is_empty() {
@@ -116,7 +117,7 @@ fn near(d: &Drawing, area: Bounds2) -> impl DoubleEndedIterator<Item = &Entity> 
     let mut cache = BlockBoundsCache::default();
     let may = move |e: &&Entity| {
         let b = entity_bounds_cached(d, e, 0, &mut cache);
-        let guess = matches!(e.kind, EntityKind::Text(_) | EntityKind::Insert(_));
+        let guess = matches!(e.kind, EntityKind::Text(_) | EntityKind::Paragraph(_) | EntityKind::Insert(_));
         d.is_visible(e) && b.expand(if guess { b.width().max(b.height()) } else { 0.0 }).intersects(&area)
     };
     d.model.iter().map(AsRef::as_ref).filter(may).collect::<Vec<_>>().into_iter()

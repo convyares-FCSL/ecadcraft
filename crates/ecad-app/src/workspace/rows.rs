@@ -245,8 +245,7 @@ impl App {
             (RowRun::ItsPage, _) => Ok(()),
             (RowRun::OnPanel, row) => {
                 let Some(d) = row.device() else { return Err(tr!("workspace.rows.not_on_a_panel")) };
-                let placed = self.read_doc(|doc| footprint(doc, d).is_some());
-                if placed == Some(true) { Ok(()) } else { Err(tr!("workspace.rows.not_on_a_panel")) }
+                if self.is_on_panel(d) { Ok(()) } else { Err(tr!("workspace.rows.not_on_a_panel")) }
             }
         }
     }
@@ -360,16 +359,28 @@ impl App {
                 }
             }
             RowRun::OnPanel => {
-                if let Some(rep) = row.device().and_then(|d| self.read_doc(|doc| footprint(doc, d)).flatten()) {
-                    self.show_pages();
-                    let _ = self.goto_symbol(rep);
+                if let Some(d) = row.device() {
+                    self.show_on_panel(d);
                 }
             }
         }
     }
 
+    /// Whether device `d`, or one it belongs to, is on a panel page.
+    pub(crate) fn is_on_panel(&mut self, d: DeviceId) -> bool {
+        self.read_doc(|doc| footprint(doc, d).is_some()).unwrap_or(false)
+    }
+
+    /// Go to device `d` on its panel page, or to the nearest device it belongs to there.
+    pub(crate) fn show_on_panel(&mut self, d: DeviceId) {
+        if let Some(rep) = self.read_doc(|doc| footprint(doc, d)).flatten() {
+            self.show_pages();
+            let _ = self.goto_symbol(rep);
+        }
+    }
+
     /// Leave the list for Draw, unless a page is open beside it. Going to a panel's page then changes to Panels.
-    fn show_pages(&mut self) {
+    pub(crate) fn show_pages(&mut self) {
         if self.shell.state.companion.is_none() {
             self.set_workspace(Workspace::Draw);
         }

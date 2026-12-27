@@ -83,6 +83,8 @@ pub(super) fn note(touched: &mut Touched, effect: &Effect<'_>) {
         | Effect::FieldRule { .. }
         | Effect::CheckChoice
         | Effect::BomOrder
+        | Effect::OutputSet
+        | Effect::Report
         | Effect::Aid { .. }
         | Effect::PanelItem { .. }
         | Effect::Underlay { .. }

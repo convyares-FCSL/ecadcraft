@@ -553,8 +553,9 @@ fn pages(d: &Document) -> Vec<Value> {
                 "number": page_number(d, *id),
                 "title": p.title,
                 "folder": folder,
-                "kind": p.kind.generated_kind().map_or("schematic", ecad_model::Word::word),
+                "kind": p.kind.generated_kind().map_or("drawn", ecad_model::Word::word),
                 "strip": p.kind.strip().map(|c| c.to_string()),
+                "report": p.kind.report().and_then(|r| ecad_model::objects::report::report(d, r)).map(|r| r.name.to_string()),
                 "page_type": p.page_type.as_ref().map(ToString::to_string),
                 "sheet": p.sheet.map(|s| s.text()),
                 "title_block": p.title_block.as_ref().map(ToString::to_string),
@@ -607,10 +608,13 @@ fn devices(d: &Document, detail: bool) -> Vec<Value> {
                         .or_else(|| term.key.as_ref().map(ToString::to_string))
                         .unwrap_or_else(|| t.short());
                     let wires: Vec<String> = attached.get(&t).into_iter().flatten().map(|w| wire_name(d, *w)).collect();
-                    // How many conductors it accepts, and whether it is marked not used.
+                    // How many conductors it accepts, and whether it is marked not used and its heading.
                     let mut point = json!({"name": name, "wires": wires, "accepts": term.accepts.get()});
                     if term.not_used {
                         point["not_used"] = json!(true);
+                    }
+                    if let Some(h) = &term.heading {
+                        point["heading"] = json!(h.as_str());
                     }
                     point
                 })
@@ -704,7 +708,7 @@ fn wires(d: &Document) -> Vec<Value> {
                 "colours": w.colours.as_ref().map(ToString::to_string),
                 "fixed": w.number_fixed(),
                 "potential": w.potential.map(|p| d.settings().wiring.potential_name(p)),
-                "rating": w.rating.values().into_iter().map(|(k, v)| format!("{k}: {v}")).chain(w.load.map(|a| format!("load: {a}"))).collect::<Vec<_>>(),
+                "rating": w.rating.values().into_iter().map(|(k, v)| format!("{k}: {v}")).chain(w.current_drawn.map(|a| format!("current_drawn: {a}"))).collect::<Vec<_>>(),
                 "protected_by": w.protected_by.map(|p| protected_name(d, p)),
                 "cable": cable.map(|c| c.0.clone()),
                 "core": cable.and_then(|c| c.1.clone()),
@@ -735,6 +739,11 @@ fn core_place(d: &Document, p: ecad_model::CorePosition) -> String {
         ecad_model::CorePosition::Route { route, landed: None } => format!("line {} (no wire yet, no end landed)", route.short()),
         ecad_model::CorePosition::Unplaced => "unplaced".into(),
     }
+}
+
+/// The network port at the From and the To end of cable `k`, where it has one.
+fn network_ports(d: &Document, k: &ecad_model::Cable) -> [Option<String>; 2] {
+    [&k.ends.from.port, &k.ends.to.port].map(|p| p.as_ref().map(|p| format!("{} {}", device_name(d, p.device), p.port)))
 }
 
 fn cables(d: &Document) -> Vec<Value> {
@@ -777,6 +786,7 @@ fn cables(d: &Document) -> Vec<Value> {
                 "shield": k.shield.map(ecad_model::naming::words::Word::word),
                 "protected_by": k.protected_by.map(|p| protected_name(d, p)),
                 "from_end": k.from_end.map(|d| d.hex()),
+                "network_ports": network_ports(d, k),
                 "members": members,
                 "ends": ends,
             })

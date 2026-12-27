@@ -244,6 +244,9 @@ pub enum Cell {
     /// Action buttons (a check's fixes): a click reports [`crate::table::TableEvent::Button`] with the
     /// button's index.
     Buttons(Vec<String>),
+    /// A **?** button that opens Help: its name for a screen reader and its tip. A click reports
+    /// [`crate::table::TableEvent::Button`].
+    Help(String),
     /// A terminal of a strip, drawn: its body with its label, a ring each side (green and yellow bars
     /// for PE), the rail above the first and below the last of the strip.
     Terminal(TerminalCell),
@@ -312,7 +315,7 @@ impl Cell {
             Cell::Colour(_, t) => Cow::Borrowed(t),
             Cell::Toggle(on) | Cell::Check(on) => Cow::Borrowed(if *on { &words.yes } else { &words.no }),
             Cell::Terminal(t) => Cow::Borrowed(&t.label),
-            Cell::Swatch(_) | Cell::Buttons(_) | Cell::Picture(_) | Cell::Empty => Cow::Borrowed(""),
+            Cell::Swatch(_) | Cell::Buttons(_) | Cell::Help(_) | Cell::Picture(_) | Cell::Empty => Cow::Borrowed(""),
         }
     }
 
@@ -465,6 +468,22 @@ pub trait TableSource {
     /// How the search text matches row `key`, when the source has its own rule (`k1` finds
     /// `-K01`). `None`: the table's rule, any shown text containing the query.
     fn matches(&self, _key: Self::Key, _query: &str) -> Option<bool> {
+        None
+    }
+
+    /// Whether the search looks in words of the source's own ([`TableSource::words`]), not in the shown texts. They are read
+    /// only while there is a search.
+    fn own_words(&self) -> bool {
+        false
+    }
+
+    /// The words the search looks in for row `key`, in lower case, for a source with its own.
+    fn words(&self, _key: Self::Key) -> String {
+        String::new()
+    }
+
+    /// What row `key` is sorted by in column `col`, when that is not its shown text or number.
+    fn rank(&self, _key: Self::Key, _col: ColumnId) -> Option<ecad_model::naming::order::Rank> {
         None
     }
 

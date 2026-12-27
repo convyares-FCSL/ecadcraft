@@ -121,7 +121,7 @@ pub(crate) fn plan_aid_prop(
     let mut seen = BTreeSet::new();
     for a in aids.iter().filter(|a| seen.insert(**a)) {
         match doc.aids().get(a) {
-            None => return Err(CmdError::refused("That is not a continuation arrow or a location box.")),
+            None | Some(Aid::Cloud(_)) => return Err(CmdError::refused("That is not a continuation arrow or a location box.")),
             Some(Aid::Box(_)) if key == crate::locations::PANEL_TEMPERATURE_KEY => {
                 let temp = value.filter(|v| !v.trim().is_empty()).map(crate::circuits::commands::panel_temperature).transpose()?;
                 ops.extend(box_op(doc, *a, |b| b.panel_temperature = temp));

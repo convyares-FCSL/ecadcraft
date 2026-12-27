@@ -35,7 +35,7 @@ pub struct Page {
     pub number: Option<m::PageNo>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub folder: Option<FolderId>,
-    #[serde(default, skip_serializing_if = "m::PageKind::is_schematic")]
+    #[serde(default, skip_serializing_if = "m::PageKind::is_drawn")]
     pub kind: m::PageKind,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub page_type: Option<m::StyleRef>,
@@ -151,6 +151,9 @@ pub enum Primitive {
         halign: m::TextHAlign,
         #[serde(default, skip_serializing_if = "is_baseline")]
         valign: m::TextVAlign,
+        /// The width its lines are broken at.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        width: Option<f64>,
     },
     Point {
         at: Pt,
@@ -195,6 +198,31 @@ pub struct Item {
     pub page: PageId,
     pub style: Style,
     pub kind: ItemKind,
+    /// Left out while it has none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fill: Option<ShapeFill>,
+    /// Its place from back to front; left out at 0.
+    #[serde(default, skip_serializing_if = "usual_order")]
+    pub order: i32,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ShapeFill {
+    pub pattern: FillPattern,
+    pub color: Color,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case", deny_unknown_fields)]
+pub enum FillPattern {
+    Solid,
+    Lines { spacing: f64 },
+    Dots { spacing: f64 },
+}
+
+fn usual_order(n: &i32) -> bool {
+    *n == 0
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -269,6 +297,9 @@ pub struct ConnectionPoint {
     /// Whether it is marked not used; left out when not.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub not_used: bool,
+    /// The heading over the group of points it belongs to; left out when none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub heading: Option<m::PinHeading>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
@@ -291,9 +322,13 @@ pub struct Route {
     /// The potential chosen for a line with a free end; left out when there is none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub potential: Option<m::PotentialId>,
-    /// Where its wire labels sit, millimetres along it from its first point, one per leg moved; left out for the automatic places.
+    /// Where its wire labels sit, millimetres along it from its first point: its number's own place, then its copies in the order made
+    /// (for a cable drawn as text, one per leg moved); left out for the automatic places.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub label_at: Vec<f64>,
+    /// How its wire number is drawn, `above` or `inline`; left out where it follows its wire's type and the project.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub label_form: Option<m::connectivity::wiring::LabelForm>,
     /// Where its cable's length text sits, millimetres along it from its first point; left out for the automatic place.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub length_at: Option<f64>,
@@ -336,6 +371,9 @@ pub struct Representation {
     /// A device symbol's description (a contact's: what it switches); left out when none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub description: Option<m::SymbolDescription>,
+    /// A symbol locked in place; left out when it is not.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub locked: bool,
 }
 
 /// A wire: its net, its conductor id, its place in the net's order, its two
@@ -362,7 +400,7 @@ pub struct Wire {
     #[serde(default, skip_serializing_if = "m::objects::wire::WireInputs::is_empty")]
     pub rating: m::objects::wire::WireInputs,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub load: Option<m::geometry::units::Amps>,
+    pub current_drawn: Option<m::geometry::units::Amps>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub protected_by: Option<m::objects::wire::ProtectedBy>,
     /// The busbar the wire is a run of; left out when none.
@@ -477,7 +515,7 @@ pub struct Cable {
     #[serde(default, skip_serializing_if = "m::objects::wire::CableInputs::is_empty")]
     pub rating: m::objects::wire::CableInputs,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub load: Option<m::geometry::units::Amps>,
+    pub current_drawn: Option<m::geometry::units::Amps>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub protected_by: Option<m::objects::wire::ProtectedBy>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -636,6 +674,9 @@ pub struct ProjectSettings {
     /// The checks the project switches on or off, by name; left out while empty.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub checks: m::objects::checks::CheckSwitches,
+    /// The image that is the project's logo; left out while it has none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub logo: Option<m::ImageId>,
 }
 
 /// Where contact mirror tables go by default.
@@ -1144,6 +1185,45 @@ pub enum Op {
         before: Option<bool>,
         after: Option<bool>,
     },
+    /// An output set made.
+    CreateOutputSet {
+        id: m::OutputSetId,
+        set: m::objects::output_set::OutputSet,
+    },
+    /// An output set removed.
+    DeleteOutputSet {
+        id: m::OutputSetId,
+        set: m::objects::output_set::OutputSet,
+    },
+    /// An output set's name or settings changed: anything but its pages.
+    ModifyOutputSet {
+        id: m::OutputSetId,
+        before: m::objects::output_set::OutputSettings,
+        after: m::objects::output_set::OutputSettings,
+    },
+    /// What an output set leaves out of one page (`null`: nothing).
+    SetOutputPage {
+        id: m::OutputSetId,
+        page: m::PageId,
+        before: Option<m::objects::output_set::LeftOut>,
+        after: Option<m::objects::output_set::LeftOut>,
+    },
+    /// A report made, or a ready-made one changed for the first time (then its whole record).
+    CreateReport {
+        id: m::ReportId,
+        report: m::objects::report::Report,
+    },
+    /// A report removed; a ready-made one is as shipped again.
+    DeleteReport {
+        id: m::ReportId,
+        report: m::objects::report::Report,
+    },
+    /// The choices of a report changed.
+    ModifyReport {
+        id: m::ReportId,
+        before: m::objects::report::Report,
+        after: m::objects::report::Report,
+    },
     /// The Order qty of a BOM row typed, changed or cleared (`null`: worked out); the model's strict records.
     SetBomOrder {
         row: Box<m::objects::bom::BomRowId>,
@@ -1338,9 +1418,15 @@ impl From<&m::Primitive> for Primitive {
             }
             m::Primitive::Arc { center, radius, start, end } => Primitive::Arc { center: pt(*center), radius: *radius, start: *start, end: *end },
             m::Primitive::Circle { center, radius } => Primitive::Circle { center: pt(*center), radius: *radius },
-            m::Primitive::Text { at, height, rotation, value, halign, valign } => {
-                Primitive::Text { at: pt(*at), height: *height, rotation: *rotation, value: value.clone(), halign: *halign, valign: *valign }
-            }
+            m::Primitive::Text { at, height, rotation, value, halign, valign, width } => Primitive::Text {
+                at: pt(*at),
+                height: *height,
+                rotation: *rotation,
+                value: value.clone(),
+                halign: *halign,
+                valign: *valign,
+                width: *width,
+            },
             m::Primitive::Point { at } => Primitive::Point { at: pt(*at) },
         }
     }
@@ -1360,7 +1446,15 @@ impl From<&m::Item> for Item {
                 },
             }),
         };
-        Item { page: i.page, style: (&i.style).into(), kind }
+        let fill = i.fill.map(|f| ShapeFill {
+            pattern: match f.pattern {
+                m::FillPattern::Solid => FillPattern::Solid,
+                m::FillPattern::Lines { spacing } => FillPattern::Lines { spacing },
+                m::FillPattern::Dots { spacing } => FillPattern::Dots { spacing },
+            },
+            color: (&f.color).into(),
+        });
+        Item { page: i.page, style: (&i.style).into(), kind, fill, order: i.order }
     }
 }
 
@@ -1399,6 +1493,7 @@ impl From<&m::ConnectionPoint> for ConnectionPoint {
             polarity: t.polarity,
             protective_earth: t.protective_earth,
             not_used: t.not_used,
+            heading: t.heading.clone(),
             role: t.role,
         }
     }
@@ -1426,6 +1521,7 @@ impl From<&m::Representation> for Representation {
             connection_points: r.connection_points.iter().map(|(k, v)| (*k, pt(*v))).collect(),
             texts: r.texts.clone(),
             description: r.description.clone(),
+            locked: r.locked,
         }
     }
 }
@@ -1444,7 +1540,7 @@ impl From<&m::Wire> for Wire {
             number: c.number.clone(),
             potential: c.potential,
             rating: c.rating,
-            load: c.load,
+            current_drawn: c.current_drawn,
             protected_by: c.protected_by,
             busbar: c.busbar,
             length: c.length,
@@ -1466,6 +1562,7 @@ impl From<&m::Route> for Route {
             ends: r.ends.map(end),
             potential: r.potential,
             label_at: r.label_at.clone(),
+            label_form: r.label_form,
             length_at: r.length_at,
         }
     }
@@ -1484,6 +1581,7 @@ impl From<Route> for m::Route {
             ends: r.ends.map(end),
             potential: r.potential,
             label_at: r.label_at,
+            label_form: r.label_form,
             length_at: r.length_at,
         }
     }
@@ -1516,7 +1614,7 @@ impl From<&m::Cable> for Cable {
             supplied: c.supplied,
             shield: c.shield,
             rating: c.rating,
-            load: c.load,
+            current_drawn: c.current_drawn,
             protected_by: c.protected_by,
             from_end: c.from_end,
             part: c.part.clone(),
@@ -1635,6 +1733,7 @@ impl From<&m::ProjectSettings> for ProjectSettings {
             strips: s.strips.clone(),
             fields: s.fields.clone(),
             checks: s.checks.clone(),
+            logo: s.logo,
         }
     }
 }
@@ -1704,6 +1803,15 @@ impl From<&m::Op> for Op {
             m::Op::ModifyDesignation { before, after } => Op::ModifyDesignation { before: before.clone(), after: after.clone() },
             m::Op::ModifyProject { before, after } => Op::ModifyProject { before: before.clone(), after: after.clone() },
             m::Op::SetCheckSwitch { at, check, before, after } => Op::SetCheckSwitch { at: *at, check: *check, before: *before, after: *after },
+            m::Op::CreateOutputSet { id, set } => Op::CreateOutputSet { id: *id, set: set.clone() },
+            m::Op::DeleteOutputSet { id, set } => Op::DeleteOutputSet { id: *id, set: set.clone() },
+            m::Op::CreateReport { id, report } => Op::CreateReport { id: *id, report: report.clone() },
+            m::Op::DeleteReport { id, report } => Op::DeleteReport { id: *id, report: report.clone() },
+            m::Op::ModifyReport { id, before, after } => Op::ModifyReport { id: *id, before: before.clone(), after: after.clone() },
+            m::Op::ModifyOutputSet { id, before, after } => Op::ModifyOutputSet { id: *id, before: before.clone(), after: after.clone() },
+            m::Op::SetOutputPage { id, page, before, after } => {
+                Op::SetOutputPage { id: *id, page: *page, before: before.clone(), after: after.clone() }
+            }
             m::Op::SetBomOrder { row, before, after } => Op::SetBomOrder { row: row.clone(), before: before.clone(), after: after.clone() },
             m::Op::SetIgnore { finding, before, after } => Op::SetIgnore { finding: finding.clone(), before: before.clone(), after: after.clone() },
             m::Op::AddDeviceLink { id, link } => Op::AddDeviceLink { id: *id, link: *link },
@@ -1787,8 +1895,8 @@ impl From<Primitive> for m::Primitive {
             }
             Primitive::Arc { center, radius, start, end } => m::Primitive::Arc { center: mpt(center), radius, start, end },
             Primitive::Circle { center, radius } => m::Primitive::Circle { center: mpt(center), radius },
-            Primitive::Text { at, height, rotation, value, halign, valign } => {
-                m::Primitive::Text { at: mpt(at), height, rotation, value, halign, valign }
+            Primitive::Text { at, height, rotation, value, halign, valign, width } => {
+                m::Primitive::Text { at: mpt(at), height, rotation, value, halign, valign, width }
             }
             Primitive::Point { at } => m::Primitive::Point { at: mpt(at) },
         }
@@ -1813,6 +1921,15 @@ impl From<Item> for m::Item {
             page: i.page,
             style: m::Style { layer: i.style.layer, color: i.style.color.into(), linetype: i.style.linetype, lineweight: i.style.lineweight },
             kind,
+            fill: i.fill.map(|f| m::ShapeFill {
+                pattern: match f.pattern {
+                    FillPattern::Solid => m::FillPattern::Solid,
+                    FillPattern::Lines { spacing } => m::FillPattern::Lines { spacing },
+                    FillPattern::Dots { spacing } => m::FillPattern::Dots { spacing },
+                },
+                color: f.color.into(),
+            }),
+            order: i.order,
         }
     }
 }
@@ -1852,6 +1969,7 @@ impl From<ConnectionPoint> for m::ConnectionPoint {
             polarity: t.polarity,
             protective_earth: t.protective_earth,
             not_used: t.not_used,
+            heading: t.heading,
             role: t.role,
         }
     }
@@ -1879,6 +1997,7 @@ impl From<Representation> for m::Representation {
             connection_points: r.connection_points.into_iter().map(|(k, v)| (k, mpt(v))).collect(),
             texts: r.texts,
             description: r.description,
+            locked: r.locked,
         }
     }
 }
@@ -1897,7 +2016,7 @@ impl From<Wire> for m::Wire {
             number: c.number,
             potential: c.potential,
             rating: c.rating,
-            load: c.load,
+            current_drawn: c.current_drawn,
             protected_by: c.protected_by,
             busbar: c.busbar,
             length: c.length,
@@ -1933,7 +2052,7 @@ impl From<Cable> for m::Cable {
             supplied: c.supplied,
             shield: c.shield,
             rating: c.rating,
-            load: c.load,
+            current_drawn: c.current_drawn,
             protected_by: c.protected_by,
             from_end: c.from_end,
             part: c.part,
@@ -1995,6 +2114,7 @@ impl From<ProjectSettings> for m::ProjectSettings {
             strips: s.strips,
             fields: s.fields,
             checks: s.checks,
+            logo: s.logo,
         }
     }
 }
@@ -2058,6 +2178,13 @@ impl TryFrom<Op> for m::Op {
             Op::ModifyDesignation { before, after } => m::Op::ModifyDesignation { before, after },
             Op::ModifyProject { before, after } => m::Op::ModifyProject { before, after },
             Op::SetCheckSwitch { at, check, before, after } => m::Op::SetCheckSwitch { at, check, before, after },
+            Op::CreateOutputSet { id, set } => m::Op::CreateOutputSet { id, set },
+            Op::DeleteOutputSet { id, set } => m::Op::DeleteOutputSet { id, set },
+            Op::CreateReport { id, report } => m::Op::CreateReport { id, report },
+            Op::DeleteReport { id, report } => m::Op::DeleteReport { id, report },
+            Op::ModifyReport { id, before, after } => m::Op::ModifyReport { id, before, after },
+            Op::ModifyOutputSet { id, before, after } => m::Op::ModifyOutputSet { id, before, after },
+            Op::SetOutputPage { id, page, before, after } => m::Op::SetOutputPage { id, page, before, after },
             Op::SetBomOrder { row, before, after } => m::Op::SetBomOrder { row, before, after },
             Op::SetIgnore { finding, before, after } => m::Op::SetIgnore { finding, before, after },
             Op::AddDeviceLink { id, link } => m::Op::AddDeviceLink { id, link },

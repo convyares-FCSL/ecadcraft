@@ -31,11 +31,11 @@ fn fixture() -> Fixture {
 }
 
 fn line(f: &Fixture, a: (f64, f64), b: (f64, f64)) -> Item {
-    Item {
-        page: f.page,
-        style: Style { layer: f.layer, color: Color::ByLayer, linetype: "ByLayer".parse().unwrap(), lineweight: -1 },
-        kind: ItemKind::Primitive(Primitive::Line { a: Pt::new(a.0, a.1), b: Pt::new(b.0, b.1) }),
-    }
+    Item::new(
+        f.page,
+        Style { layer: f.layer, color: Color::ByLayer, linetype: "ByLayer".parse().unwrap(), lineweight: -1 },
+        ItemKind::Primitive(Primitive::Line { a: Pt::new(a.0, a.1), b: Pt::new(b.0, b.1) }),
+    )
 }
 
 #[test]
@@ -61,6 +61,7 @@ fn every_op_inverts_to_the_previous_state() {
                 polarity: None,
                 protective_earth: false,
                 not_used: false,
+                heading: None,
                 role: None,
             },
         },
@@ -74,6 +75,7 @@ fn every_op_inverts_to_the_previous_state() {
                 polarity: None,
                 protective_earth: false,
                 not_used: false,
+                heading: None,
                 role: None,
             },
         },
@@ -88,6 +90,7 @@ fn every_op_inverts_to_the_previous_state() {
                 role: ecad_model::Role::Part(ecad_model::PartRole::Other),
                 items: vec![item],
                 connection_points: [(term, Pt::new(1.0, 0.0))].into(),
+                locked: false,
             },
         },
         Op::CreateWire { id: cond, wire: Wire::new(f.ids.fresh(), f.ids.fresh(), terminal_block2, term) },
@@ -151,6 +154,7 @@ fn an_item_belongs_to_at_most_one_representation() {
         role: ecad_model::Role::Part(ecad_model::PartRole::Other),
         items: vec![item],
         connection_points: Default::default(),
+        locked: false,
     };
     let ops = vec![
         Op::AddItem { id: item, item: line(&f, (0.0, 0.0), (1.0, 0.0)) },
@@ -177,6 +181,7 @@ fn deleting_a_referenced_object_needs_explicit_detachment() {
         polarity: None,
         protective_earth: false,
         not_used: false,
+        heading: None,
         role: None,
     };
     let wire = Wire::new(f.ids.fresh(), f.ids.fresh(), term, terminal_block2);
@@ -354,11 +359,11 @@ fn a_symbol_must_show_its_components_own_definition() {
         ..ecad_model::Definition::new("d".parse().unwrap())
     };
     let (d1, d2, c, i, r) = (f.ids.fresh(), f.ids.fresh(), f.ids.fresh(), f.ids.fresh(), f.ids.fresh());
-    let item = Item {
-        page: f.page,
-        style: line(&f, (0.0, 0.0), (1.0, 0.0)).style,
-        kind: ItemKind::Symbol(ecad_model::SymbolInstance { definition: d2, placement: Default::default() }),
-    };
+    let item = Item::new(
+        f.page,
+        line(&f, (0.0, 0.0), (1.0, 0.0)).style,
+        ItemKind::Symbol(ecad_model::SymbolInstance { definition: d2, placement: Default::default() }),
+    );
     let ops = vec![
         Op::EmbedDefinition { id: d1, definition: good.clone() },
         Op::EmbedDefinition { id: d2, definition: good },
@@ -375,6 +380,7 @@ fn a_symbol_must_show_its_components_own_definition() {
                 role: ecad_model::Role::Part(ecad_model::PartRole::Other),
                 items: vec![i],
                 connection_points: Default::default(),
+                locked: false,
             },
         },
     ];

@@ -70,6 +70,26 @@ pub enum LengthUnit {
     Inch,
 }
 
+impl LengthUnit {
+    /// Its sign, as written after a length.
+    pub fn sign(self) -> &'static str {
+        match self {
+            LengthUnit::Millimetre => "mm",
+            LengthUnit::Inch => "in",
+        }
+    }
+
+    /// A length `v` on a page, in drawing units, in words: `12.5 mm`, `0.375 in`.
+    pub fn said(self, v: f64) -> String {
+        let places = match self {
+            LengthUnit::Millimetre => 1,
+            LengthUnit::Inch => 3,
+        };
+        let text = format!("{v:.places$}");
+        format!("{} {}", text.trim_end_matches('0').trim_end_matches('.'), self.sign())
+    }
+}
+
 /// Project-wide settings. Set at creation; changed only by a recorded op.
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 #[serde(default)]
@@ -124,6 +144,9 @@ pub struct ProjectSettings {
     /// The checks the project switches on or off, over the standard's; left out of the file while empty.
     #[serde(skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     pub checks: crate::objects::checks::CheckSwitches,
+    /// The project's logo: on the cover, and in each logo box of a title block that has none of its own.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub logo: Option<crate::ImageId>,
 }
 
 crate::word_enum! {

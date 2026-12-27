@@ -118,17 +118,20 @@ pub(crate) fn show(ui: &mut egui::Ui, edit: &mut SchemeEdit, fixed: Option<&str>
             ui.add_enabled_ui(!read_only, |ui| {
                 // A column of its own (a wrapped line inside the row's own line would start at the label).
                 ui.vertical(|ui| {
-                    ui.horizontal_wrapped(|ui| {
+                    // One line: a wrapped one puts each control lower than the one before it.
+                    ui.horizontal(|ui| {
                         ui.spacing_mut().item_spacing.x = space::S;
                         word(ui, &n.to_string());
                         Segmented::new(&mut s.kind, &kinds).name(&id("kind")).show(ui);
                         let prefix = tr!("settings.rev_scheme.prefix");
                         word(ui, prefix);
                         TextEntry::new(&mut s.prefix, prefix).author_id(&id("prefix")).width(44.0).char_limit(4).show(ui);
+                        ui.add_space(space::S);
                         if s.kind == 0 {
                             let digits = tr!("settings.rev_scheme.digits");
                             word(ui, digits);
                             TextEntry::new(&mut s.digits, digits).author_id(&id("digits")).width(34.0).char_limit(1).show(ui);
+                            ui.add_space(space::S);
                             word(ui, tr!("settings.rev_scheme.first"));
                             Segmented::new(&mut s.first, &firsts).name(&id("first")).show(ui);
                         } else {
@@ -138,6 +141,7 @@ pub(crate) fn show(ui: &mut egui::Ui, edit: &mut SchemeEdit, fixed: Option<&str>
                             let skip = tr!("settings.rev_scheme.skip");
                             word(ui, skip);
                             TextEntry::new(&mut s.skip, skip).author_id(&id("skip")).width(64.0).show(ui);
+                            ui.add_space(space::S);
                         }
                         if many {
                             let x = ui.add(Button::new("\u{d7}").small()).on_hover_text(tr!("settings.rev_scheme.remove", n = n.to_string()));

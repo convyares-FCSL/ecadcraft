@@ -40,7 +40,7 @@ pub struct Page {
     #[merge(show = crate::merge::shown::page_folder)]
     pub folder: Option<FolderId>,
     /// What the page is; set when it is made.
-    #[serde(default, skip_serializing_if = "PageKind::is_schematic")]
+    #[serde(default, skip_serializing_if = "PageKind::is_drawn")]
     pub kind: PageKind,
     /// Its page type (a style of catalogue `page`); `None` takes the type its kind
     /// implies.
@@ -79,13 +79,13 @@ pub struct Page {
 }
 
 impl Page {
-    /// A schematic page titled `title`, with nothing else set.
+    /// A drawn page titled `title`, with nothing else set.
     pub fn new(title: PageTitle) -> Self {
         Page {
             title,
             number: None,
             folder: None,
-            kind: PageKind::Schematic,
+            kind: PageKind::Drawn,
             page_type: None,
             sheet: None,
             title_block: None,
@@ -121,7 +121,7 @@ impl Page {
         }
     }
 
-    /// A schematic page titled `title`, if it is a valid title.
+    /// A drawn page titled `title`, if it is a valid title.
     ///
     /// # Errors
     /// Why the title was refused.
@@ -339,7 +339,7 @@ pub enum Primitive {
         center: Pt,
         radius: f64,
     },
-    /// Single-line text in the standard style. `at` is its alignment point: the left end of the
+    /// Text of one line or several in the standard style. `at` is its alignment point: the left end of the
     /// baseline unless `halign`/`valign` say otherwise (both are left out of the
     /// file at left/baseline).
     Text {
@@ -351,6 +351,9 @@ pub enum Primitive {
         halign: TextHAlign,
         #[serde(default, skip_serializing_if = "is_default")]
         valign: TextVAlign,
+        /// The width its lines are broken at; left out of the file when they are not.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        width: Option<f64>,
     },
     Point {
         at: Pt,
@@ -381,6 +384,11 @@ impl Primitive {
         }
     }
 
+    /// Whether it has an inside: a closed polyline or a circle.
+    pub fn takes_fill(&self) -> bool {
+        matches!(self, Primitive::Circle { .. } | Primitive::Polyline { closed: true, .. })
+    }
+
     /// Whether every bulge of a polyline is on one of its segments (true for other kinds).
     pub(crate) fn bulges_fit(&self) -> bool {
         match self {
@@ -395,7 +403,9 @@ impl Primitive {
             Primitive::Polyline { vertices, .. } => vertices.iter().all(|p| p.is_finite()),
             Primitive::Arc { center, radius, start, end } => center.is_finite() && radius.is_finite() && start.is_finite() && end.is_finite(),
             Primitive::Circle { center, radius } => center.is_finite() && radius.is_finite(),
-            Primitive::Text { at, height, rotation, .. } => at.is_finite() && height.is_finite() && rotation.is_finite(),
+            Primitive::Text { at, height, rotation, width, .. } => {
+                at.is_finite() && height.is_finite() && rotation.is_finite() && width.is_none_or(f64::is_finite)
+            }
             Primitive::Point { at } => at.is_finite(),
         }
     }
@@ -440,12 +450,67 @@ pub enum ItemKind {
     Symbol(SymbolInstance),
 }
 
+/// What fills a closed polyline or a circle.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct ShapeFill {
+    pub pattern: FillPattern,
+    pub color: Color,
+}
+
+/// How a fill covers its shape.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub enum FillPattern {
+    Solid,
+    /// Lines rising to the right at 45°, `spacing` mm apart.
+    Lines {
+        spacing: f64,
+    },
+    /// Dots in rows, `spacing` mm apart both ways.
+    Dots {
+        spacing: f64,
+    },
+}
+
+impl FillPattern {
+    /// The closest its lines or dots may be, in mm.
+    pub const MIN_SPACING: f64 = 0.1;
+
+    /// How far apart its lines or dots are; `None` for one colour.
+    pub fn spacing(self) -> Option<f64> {
+        match self {
+            FillPattern::Solid => None,
+            FillPattern::Lines { spacing } | FillPattern::Dots { spacing } => Some(spacing),
+        }
+    }
+}
+
 /// One drawn item on a page.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Item {
     pub page: PageId,
     pub style: Style,
     pub kind: ItemKind,
+    /// What fills it: only a closed polyline or a circle has one ([`Primitive::takes_fill`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fill: Option<ShapeFill>,
+    /// Its place from back to front on its page. At 0 it is drawn in the order it was made and its fill lies under the
+    /// whole drawing; above 0 it is in front of the drawing and its fill covers what is behind it; below 0 it is behind.
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub order: i32,
+}
+
+impl Item {
+    /// An item without a fill, in its usual place in the drawing.
+    pub fn new(page: PageId, style: Style, kind: ItemKind) -> Item {
+        Item { page, style, kind, fill: None, order: 0 }
+    }
+
+    /// Whether its fill is one it can have.
+    pub(crate) fn fill_fits(&self) -> bool {
+        let Some(fill) = self.fill else { return true };
+        let spaced = fill.pattern.spacing().is_none_or(|s| s.is_finite() && s >= FillPattern::MIN_SPACING);
+        spaced && matches!(&self.kind, ItemKind::Primitive(p) if p.takes_fill())
+    }
 }
 
 /// What a representation depicts.
@@ -521,6 +586,9 @@ pub struct Representation {
     /// in the contact table. One line, at most [`MAX_DESCRIPTION`] characters; only on a device's symbol (I14).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub description: Option<SymbolDescription>,
+    /// A symbol locked in place: moving, turning and lining up leave it where it is; left out of records when it is not.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub locked: bool,
 }
 
 /// Most characters of a symbol's description.

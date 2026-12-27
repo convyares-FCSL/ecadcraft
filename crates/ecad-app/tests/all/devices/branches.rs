@@ -2,7 +2,6 @@
 //! Devices panel's groups in one another, the devices still to place in a panel, and the BOM rolled up to a level.
 
 use ecad_app::devices::panel::NOT_IN_PANEL_GROUP;
-use ecad_app::reports::bom_setup as setup;
 use ecad_app::shell::ListsView;
 use ecad_app::shell::state::LeftTab;
 use ecad_electrical::defaults::bom::RollUp;
@@ -12,7 +11,7 @@ use egui_kittest::kittest::{NodeT as _, Queryable as _};
 use crate::canvas::mouse::{Deltas, shot};
 use crate::common::{get_by_key, has_key};
 use crate::pages::project_panel::{doc, ok};
-use crate::shell::on_the_demo::H;
+use crate::shell::on_the_demo::{H, ribbon};
 
 /// Cabinets in two rooms of one site, one with a door, each device with its part, and an enclosure for the first.
 fn site(deltas: &Deltas) -> H {
@@ -92,20 +91,27 @@ fn a_panel_waits_for_the_devices_of_the_locations_in_it() {
 }
 
 #[test]
-fn the_bom_is_rolled_up_to_a_room_in_its_setup() {
+fn the_bom_is_rolled_up_to_a_room_in_its_pages_properties() {
     let deltas = Deltas::default();
     let mut h = site(&deltas);
     h.state_mut().show_project_tab(ListsView::Reports);
     h.run_steps(8);
     picture(&h, &deltas, "levels-bom-cabinets.png");
-    get_by_key(&h, ecad_app::reports::panel::SETUP).click();
-    h.run_steps(6);
-    get_by_key(&h, setup::ROLL_UP).click();
+    // It is the report's: picked in the Properties of its page.
+    ok(&mut h, r#"newpage {"report":"Parts list"}"#);
+    let d = doc(&mut h);
+    let of_parts = |p: &ecad_model::PageId| d.pages()[p].kind.report() == Some(ecad_model::objects::report::PARTS_LIST);
+    let page = d.page_order().iter().copied().find(of_parts).unwrap();
+    h.state_mut().choose_workspace(ecad_app::shell::Workspace::Draw);
+    h.state_mut().show_page(page).unwrap();
+    h.run_steps(8);
+    ribbon(&mut h, "Group");
+    get_by_key(&h, ecad_app::reports::report_choices::ROLL_UP).click();
     h.run_steps(6);
     h.get_by_label("Level 2, as +SITE+R1").click();
-    h.run_steps(4);
-    picture(&h, &deltas, "levels-bom-setup.png");
-    get_by_key(&h, setup::OK).click();
+    h.run_steps(6);
+    picture(&h, &deltas, "levels-bom-properties.png");
+    h.state_mut().show_project_tab(ListsView::Reports);
     h.run_steps(8);
     assert_eq!(Setup::of(&doc(&mut h)).roll_up, RollUp::Two);
     assert!(h.query_all_by_label_contains("+SITE+R1+CP1").next().is_none(), "no cabinet has a row of its own");

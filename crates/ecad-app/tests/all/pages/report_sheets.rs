@@ -21,7 +21,7 @@ fn the_tree_lists_a_report_pages_sheets_and_a_go_to_shows_the_right_one() {
     let mut h = build(new_app(), None);
     h.state_mut().cad.session.viewport_px = (1280.0, 800.0);
     let first = doc(&mut h).page_order()[0];
-    ok(&mut h, r#"newpage {"generated":"bom-location","title":"Parts"}"#);
+    ok(&mut h, r#"newpage {"report":"Parts list","title":"Parts"}"#);
     let bom = doc(&mut h).page_order()[1];
     ok(&mut h, &format!("openpage {}", json!({"page": first.hex()})));
     // One heading and 50 rows: two sheets.

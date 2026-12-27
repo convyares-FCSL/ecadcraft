@@ -1,7 +1,7 @@
 //! Which side of a fuse a jumper bar is on, on the demo: a fuse or disconnect terminal is two nets, so the strip page
 //! draws a bar beside the clamp it joins and the terminal plan, the strip report and its CSV name that clamp.
 
-use super::strip_page_on_the_demo::strip_page;
+use super::strip_page_on_the_demo::{dot, strip_page};
 use crate::pages::project_panel::{doc, ok};
 use crate::shell::on_the_demo::{H, demo};
 use ecad_canvas::doc::EntityKind;
@@ -97,7 +97,7 @@ pub(super) fn drawn(h: &mut H, s: DeviceId, count: usize) -> Drawn {
         })
         .collect();
     let lines = page.iter().filter_map(|e| if let EntityKind::Line(l) = e { Some(((l.a.x, l.a.y), (l.b.x, l.b.y))) } else { None }).collect();
-    let dots = page.iter().filter_map(|e| if let EntityKind::Circle(c) = e { Some((key(c.center.x), key(c.center.y))) } else { None }).collect();
+    let dots = page.iter().filter_map(dot).map(|(x, y)| (key(x), key(y))).collect();
     Drawn { bodies, lines, dots, numbers, boxes }
 }
 
@@ -248,7 +248,7 @@ pub(super) fn lists(h: &mut H, s: DeviceId, csv: &str) -> Vec<(&'static str, Vec
         t.rows.iter().filter(|r| ["1", "2", "3", "4"].contains(&r[l].text.as_str())).map(|r| r[c].text.clone()).collect()
     };
     let mut out = vec![("the report", column(&kept.terminal_block_table(Some(s)).0, "Jumper bars, bridges", "Terminal"))];
-    let mut plan = kept.terminal_block_plan_csv();
+    let mut plan = kept.terminal_block_plan_csv(None);
     let tag = kept.strips.get(s).unwrap().tag.clone();
     plan.rows.retain(|r| r[0].text == tag);
     out.push(("the CSV", column(&plan, csv, "Terminal")));

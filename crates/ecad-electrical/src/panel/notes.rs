@@ -146,6 +146,8 @@ pub fn targets(doc: &Document, e: EnclosureId, faces: ViewFaces, shown: Option<W
 
 /// Whether segment `a`–`b` runs through the inside of rectangle `lo`–`hi`.
 pub(crate) fn crosses(a: Pt, b: Pt, lo: Pt, hi: Pt) -> bool {
+    #[cfg(feature = "test-counts")]
+    crate::dev::count_box();
     // Liang–Barsky against the rectangle shrunk a hair, so a leader ending on an edge does not count.
     let eps = 1e-6;
     let (lo, hi) = (Pt::new(lo.x + eps, lo.y + eps), Pt::new(hi.x - eps, hi.y - eps));
@@ -287,7 +289,7 @@ pub fn drafted_texts(doc: &Document, page: PageId) -> Vec<(Pt, Pt)> {
     use ecad_model::{ItemKind, TextHAlign, TextVAlign};
     doc.items_on(page)
         .filter_map(|(_, i)| match &i.kind {
-            ItemKind::Primitive(ecad_model::Primitive::Text { at, height, rotation, value, halign, valign }) => {
+            ItemKind::Primitive(ecad_model::Primitive::Text { at, height, rotation, value, halign, valign, .. }) => {
                 let w = value.chars().count() as f64 * height * CHAR_WIDTH;
                 let x0 = match halign {
                     TextHAlign::Center => -w / 2.0,

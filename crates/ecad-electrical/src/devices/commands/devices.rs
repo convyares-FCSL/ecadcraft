@@ -382,6 +382,7 @@ pub fn plan_convert(ids: &mut IdAllocator, page: PageId, items: Vec<ItemId>) -> 
                 role: ecad_model::Role::Drawn,
                 items,
                 connection_points: BTreeMap::new(),
+                locked: false,
             },
         },
     ];
@@ -420,6 +421,7 @@ pub fn plan_addconnectionpoint(
                 polarity: None,
                 protective_earth: false,
                 not_used: false,
+                heading: None,
                 role: None,
             },
         },

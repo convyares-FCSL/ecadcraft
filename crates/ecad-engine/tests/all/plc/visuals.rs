@@ -72,11 +72,16 @@ fn groups_pack_on_sheets_and_a_long_one_splits_continued() {
         // A slot with no channels still has its heading.
         (vec![0], 44.0, vec![vec![seg(0, 0, 0, false)]]),
     ];
+    // Rows of 1 mm under a head of 2 mm, 1 mm between groups.
+    let pack = |rows: &[usize], height: f64| {
+        let groups: Vec<Vec<f64>> = rows.iter().map(|n| vec![1.0; *n]).collect();
+        sheets::pack_rows(&groups, |_, _| 2.0, 1.0, height)
+    };
     for (rows, height, want) in cases {
-        assert_eq!(sheets::pack(&rows, 2.0, 1.0, 1.0, height), want, "{rows:?}");
+        assert_eq!(pack(&rows, height), want, "{rows:?}");
     }
     // Hostile: a sheet too small for a heading still makes progress, one row a sheet.
-    let tiny = sheets::pack(&[3], 2.0, 1.0, 1.0, 1.0);
+    let tiny = pack(&[3], 1.0);
     assert_eq!(tiny.len(), 3);
     assert!(tiny.iter().flatten().all(|s| s.end - s.start == 1));
 }
@@ -316,9 +321,10 @@ fn frame(h: &mut H, page: PageId) -> (Vec<(ecad_model::Pt, ecad_model::Pt)>, Vec
     (lines, texts)
 }
 
-/// Whether a line is slanted (a break edge).
-fn slanted(l: &(ecad_model::Pt, ecad_model::Pt)) -> bool {
-    (l.0.x - l.1.x).abs() > 1.0 && (l.0.y - l.1.y).abs() > 1.0
+/// Whether a line is slanted across a side of `run` (a break edge); a channel's own mark is inside the sides.
+fn slanted(l: &(ecad_model::Pt, ecad_model::Pt), run: &ecad_electrical::plc::draw::Run) -> bool {
+    let across = |x: f64| l.0.x.min(l.1.x) < x + 0.01 && l.0.x.max(l.1.x) > x - 0.01;
+    (l.0.x - l.1.x).abs() > 1.0 && (l.0.y - l.1.y).abs() > 1.0 && (across(run.left) || across(run.right))
 }
 
 #[test]
@@ -333,7 +339,7 @@ fn a_d_e_one_frame_per_run_with_break_edges_where_the_slot_goes_on() {
     assert_eq!((cells.first, cells.last), (Some(0), Some(7)));
     assert!((cells.right - cells.left - 160.0).abs() < 1e-6, "eight 20 mm cells abut");
     let (lines, texts) = frame(&mut h, page);
-    assert!(lines.iter().filter(|l| slanted(l)).count() >= 1, "channels 8–15 and the body go on: a break edge");
+    assert!(lines.iter().any(|l| slanted(l, cells)), "channels 8–15 and the body go on: a break edge");
     assert!(texts.iter().any(|t| t == "-A01") && texts.iter().any(|t| t == "-N01 slot 1"), "{texts:?}");
     assert!(texts.iter().any(|t| t == "DI 16"), "{texts:?}");
     // The rest drawn after the run, the body moved to its end: one run, straight sides.
@@ -357,7 +363,7 @@ fn a_d_e_one_frame_per_run_with_break_edges_where_the_slot_goes_on() {
     assert_eq!(di_runs.len(), 1, "{di_runs:?}");
     assert!(!di_runs[0].right_cell, "the body is the run's power end");
     let (lines, _) = frame(&mut h, page);
-    assert!(!lines.iter().any(slanted), "the whole slot: straight sides");
+    assert!(!lines.iter().any(|l| slanted(l, di_runs[0])), "the whole slot: straight sides");
 }
 
 #[test]
@@ -500,6 +506,19 @@ fn a_large_address_style_raises_plc_text_wide() {
     assert!(rows[0]["which"].as_str().unwrap_or_default().contains("Text styles"), "{}", rows[0]);
     h.run("setstyle", json!({"catalogue": "text", "id": "address", "fields": {"height": null}})).unwrap();
     assert!(rows_of(&mut h, "plc-text-wide").is_empty());
+}
+
+/// A text that is too high for its band is said to be, and not to be wider than its cell.
+#[test]
+fn a_text_too_high_is_not_called_too_wide() {
+    let F { mut h, .. } = fixture(5142);
+    h.run("setstyle", json!({"catalogue": "text", "id": "point_label", "fields": {"height": 5}})).unwrap();
+    let rows = rows_of(&mut h, "plc-text-wide");
+    assert!(!rows.is_empty());
+    for r in &rows {
+        let which = r["which"].as_str().unwrap_or_default();
+        assert!(which.contains("point labels at 5 mm are too high for their band") && !which.contains("wide"), "{which}");
+    }
 }
 
 /// O: the PLC nodes list in the release, and its missing reason without PLC slots.

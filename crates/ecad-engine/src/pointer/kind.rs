@@ -12,7 +12,7 @@
 
 use crate::ProjectError;
 use ecad_canvas::Session;
-use ecad_canvas::doc::{EntityKind, Handle};
+use ecad_canvas::doc::Handle;
 use ecad_canvas::geom::Vec2;
 use ecad_model::objects::panel_labels::Labelled;
 use ecad_model::{CableId, ConnectionPointId, DeviceId, Document, End, PageId, RepresentationId, RouteId, Subject, WireId};
@@ -46,15 +46,19 @@ pub struct Target {
     /// A device's symbols on other pages; a cable's references.
     pub others: usize,
     /// `at` is where the person pointed (the wheel's right-click), so a form may take it as its
-    /// click; otherwise (a key or Ctrl+K on the selection) the object is given by its handle.
+    /// click; otherwise (a key or Ctrl+Space on the selection) the object is given by its handle.
     pub pointed: bool,
     /// A device's representation clicked is a drawing (from Convert
     /// to Device), so its wheel offers Make symbol where a symbol's offers Edit symbol.
     pub drawn: bool,
+    /// The device is a PLC slot, so its wheel offers Flip where another device's offers Rotate.
+    pub plc_slot: bool,
     /// The number of the jumper bar whose line was clicked; `component` is its strip.
     pub jumper_bar: Option<u32>,
     /// The continuation whose arrow, or an arrow's reference, was clicked.
     pub arrow: Option<ecad_model::AidId>,
+    /// Several objects are selected and every one is a wire's (its line, its number, its dots).
+    pub wires: bool,
 }
 
 impl Target {
@@ -77,8 +81,10 @@ impl Target {
             others: 0,
             pointed: false,
             drawn: false,
+            plc_slot: false,
             arrow: None,
             jumper_bar: None,
+            wires: false,
         }
     }
 }
@@ -88,7 +94,7 @@ pub fn under_cursor(s: &Session, cursor: Vec2) -> Result<Target, ProjectError> {
     let px = pixel(s).ok_or(ProjectError::refused("the page is not shown"))?;
     let aperture = px * s.settings.aperture.max(1.0);
     let picked = pick(s, cursor);
-    let free_text = picked.is_some_and(|h| s.doc().ok().and_then(|d| d.entity(h).map(|e| matches!(e.kind, EntityKind::Text(_)))).unwrap_or(false));
+    let free_text = picked.is_some_and(|h| s.doc().ok().and_then(|d| d.entity(h).map(|e| e.kind.text().is_some())).unwrap_or(false));
     let selection = s.selection();
     let uid = s.state().map_err(|e| ProjectError::refused(e.to_string()))?.uid;
     let mut t = read(s, |p, _| Ok(classify(p, uid, cursor, aperture, picked, &selection, free_text)))?;
@@ -120,6 +126,11 @@ pub fn classify(p: &Project, uid: u64, cursor: Vec2, aperture: f64, picked: Opti
         t.kind = ObjectKind::Mixed;
         t.name = format!("{} objects", selection.len());
         t.handles = selection.iter().take(MAX_HANDLES).copied().collect();
+        t.wires = selection.iter().all(|h| match map.get(*h) {
+            Some(Mapped::Item(i)) => doc.representation_of_item(i).is_some_and(|(_, r)| matches!(r.subject, Subject::Route(_) | Subject::Wire(_))),
+            Some(Mapped::Label(_) | Mapped::Tee(_) | Mapped::EndName(_) | Mapped::WireOrder(_)) => true,
+            _ => false,
+        });
         return t;
     }
     let c = pt(cursor);
@@ -196,7 +207,7 @@ pub fn classify(p: &Project, uid: u64, cursor: Vec2, aperture: f64, picked: Opti
         }
         Some(Mapped::Frame(_) | Mapped::Tee(_) | Mapped::EndName(_) | Mapped::WireOrder(_)) => {}
         // A footprint is its device, its outline the handles, with the footprint's own wheel; a panel item
-        // is named as Checks names it. A face has no wheel.
+        // is named as Checks names it. A face is its enclosure.
         Some(Mapped::Panel(crate::panel::draw::PanelObject::Footprint(rep))) => {
             if let Some(Subject::Device(c)) = doc.representations().get(&rep).map(|r| r.subject) {
                 let mut t = device(p, page, t, c, Some(rep));
@@ -217,6 +228,13 @@ pub fn classify(p: &Project, uid: u64, cursor: Vec2, aperture: f64, picked: Opti
                     .to_string()
                 });
                 t.handles = map.panel_handles(crate::panel::draw::PanelObject::Item(i));
+            }
+        }
+        Some(Mapped::Panel(face @ crate::panel::draw::PanelObject::Face(e, _))) => {
+            if let Some(enclosure) = doc.enclosures().get(&e) {
+                t.kind = ObjectKind::Enclosure;
+                t.name = ecad_electrical::panel::checks::code(doc, enclosure);
+                t.handles = map.panel_handles(face);
             }
         }
         Some(Mapped::Panel(_)) => {}
@@ -292,6 +310,12 @@ pub fn classify(p: &Project, uid: u64, cursor: Vec2, aperture: f64, picked: Opti
                     t.name = w.map_or_else(|| "wire line".into(), |w| ecad_electrical::wires::words::wire_called(doc, w));
                     t.handles = crate::checks::handles_of(p, page, ecad_electrical::checks::Object::Route(r));
                 }
+                // A revision cloud is moved, copied and deleted as any drawn outline.
+                Subject::Aid(a) if doc.aids().get(&a).is_some_and(|x| x.as_cloud().is_some()) => {
+                    t.kind = ObjectKind::Mixed;
+                    t.name = "revision cloud".into();
+                    t.handles = vec![h];
+                }
                 // A drawing aid (a continuation arrow, a location box) is its own
                 // kind; its handles are its own.
                 Subject::Aid(a) => {
@@ -326,6 +350,7 @@ fn device(p: &Project, page: PageId, mut t: Target, c: DeviceId, rep: Option<Rep
         .unwrap_or_default();
     t.others = doc.representations_of(Subject::Device(c)).filter(|(_, r)| r.page != page).count();
     t.drawn = rep.and_then(|r| doc.representations().get(&r)).is_some_and(|r| r.form == ecad_model::Form::Drawn);
+    t.plc_slot = ecad_electrical::plc::slot_kind_of(doc, c).is_some();
     t
 }
 

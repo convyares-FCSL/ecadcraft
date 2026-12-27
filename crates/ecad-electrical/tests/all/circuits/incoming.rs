@@ -20,6 +20,7 @@ impl Board {
         known.unwrap_or_else(|| {
             self.points += 1;
             let t = ConnectionPointId(self.points);
+            let role = ecad_electrical::symbols::seeds_role(self.doc.devices().get(&DeviceId(device)).map(|d| &d.device_type), label, None);
             let point = ConnectionPoint {
                 owner: DeviceId(device).into(),
                 label: Some(label.parse().unwrap()),
@@ -28,7 +29,8 @@ impl Board {
                 polarity: None,
                 protective_earth: false,
                 not_used: false,
-                role: None,
+                heading: None,
+                role,
             };
             self.doc.edit_parts(|p| {
                 p.connection_points.insert(t, point);

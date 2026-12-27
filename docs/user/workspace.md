@@ -10,7 +10,7 @@ From the left:
 - **The ECAD mark**, **Home** (F12: the start page over the project, [Projects](projects.md#home)) and **File**: New
   project, Open project…, Save As…, Close project; Import a list…; Release, Settings ([Projects](projects.md)). Then **Undo**
   and **Redo**, and the project and the page shown (`demo › 2 Motor starter`).
-- **Search commands** (Ctrl+Space, or Ctrl+K), centred: pages, tags, symbols and actions. Enter or a click on an
+- **Search commands** (Ctrl+Space), centred: pages, tags, symbols and actions. Enter or a click on an
   action runs it on the selection or starts its tool.
 - At the right: the agent icon, whose colour and mark say the state of agent access; click it (or F10) to open or
   close the Agent panel ([Agent access](agent-access.md)). Then the light and dark switch, **Settings**, and **?**,
@@ -36,11 +36,11 @@ its status.
 
 ## The panels: Browser, Devices, Symbol library, History and Properties
 
-Five panels float over the page as cards. **Browser** (Book), **Devices**, **Symbol library** and **History** start in the left
-column; **Properties** starts in the right one. Open one from View ▸ Panels, the tool strip's buttons or its
-header; its header, the same button or its "…" menu closes it. Drag a card by the grip in its header to the
+Eight panels float over the page as cards. **Browser** (Book), **Devices**, **Symbol library** and **History** start in the left
+column; the four of [Properties](#properties) (**Page**, **Device**, **Symbol** and **Checks**) in the right one. Open one from its
+header; its header or its "…" menu closes it. **View ▸ Panels** turns panels off and on. Drag a card by the grip in its header to the
 other column or anywhere over the page; double-click the grip to send it home. Where each card sits is
-remembered. See [The panels](panels.md).
+remembered. Drag the inner edge of a side's cards to make them wider or narrower. See [The panels](panels.md).
 
 - **Auto-collapse** (on by default, Settings ▸ Appearance): opening a card folds the other cards in the same
   column, whichever cards you put there. A card floating over the page folds nothing.
@@ -66,7 +66,7 @@ remembered. See [The panels](panels.md).
   ([History](history.md)).
 
 An open card takes the height its content needs, up to the room there is; its "…" menu and its resize bar set
-another. The **?** menu at the top right ([above](#top-bar)) names the build: the version and the commit it is built
+another. One too short for its list and the buttons at its foot keeps the list: New page is on the ribbon too. The **?** menu at the top right ([above](#top-bar)) names the build: the version and the commit it is built
 at (`v0.2.7 · build 1a2b3c4d5`), as Home ▸ About ECAD does.
 
 ## Properties
@@ -82,10 +82,14 @@ Four panels show what is selected, top to bottom ([The panels](panels.md)):
   style), **Connections**, the **Contact table** and **Line and colour**.
 - **Checks**: the checks about the page, the device and the symbol, each once.
 
+The pages and the lists each keep which of these panels are open. Picking a row in a list opens **Device** beside the list; back
+in Draw or Panels the four are as they were left there.
+
 With nothing selected for a panel it says so in one line (`No device selected`). Every field is described in
 [Properties](properties.md). While agent access is on, the Agent panel opens in the Device panel (with Auto-collapse on, the other unpinned
 panels on its side fold, so it has their room)
-([Agent access](agent-access.md#the-agent-panel)). `]` closes the four panels, or opens them again.
+([Agent access](agent-access.md#the-agent-panel)). `]` folds the panels on the right and `[` those on the left; pressed again,
+each opens the ones it folded ([The panels](panels.md#fold-a-whole-side)).
 
 The project's checks are on Release ▸ **Checks**; the bottom bar's checks counter opens it ([Checks](checks.md)).
 
@@ -154,9 +158,14 @@ checks are Release ▸ Checks; a row's "1 check" opens it, filtered to that item
 Settings is a place you visit, opened from the project menu. It is described in
 [Projects](projects.md#project-info-and-project-settings).
 
+## Zoom
+
+**Fit** shows the whole sheet. **Zoom to selection** (**View ▸ Navigate**) fits what is selected on the page, with some of the
+drawing round a small thing; it is greyed while nothing is.
+
 ## What is remembered
 
-Where each panel sits, its pin, the pins of the sections in it, Auto-collapse and each project's page zooms are
+Where each panel sits, how wide each side is, its pin, the pins of the sections in it, Auto-collapse and each project's page zooms are
 kept in the program's own settings on this computer, not in the `.ecad` file. At the start the right panel is
 closed but for its pinned panels, however it was left; the left panels are as you left them. A setting that
 cannot be read starts with the default. A project always opens on **Draw**, whichever workspace was shown last.

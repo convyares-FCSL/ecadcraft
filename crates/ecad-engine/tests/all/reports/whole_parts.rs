@@ -71,7 +71,7 @@ fn a_connectors_half_is_bought_with_its_supplier_quantity_and_pack() {
     }
     h.run("partset", json!({"device": "-X10.P", "supplier": "Shop", "qty": "2", "pack_size": "1, 5"})).unwrap();
     // A supplier part number set for every use of the part reaches the half.
-    h.run("article", json!({"manufacturer_part_no": "PLG-4", "supplier_part_no": "A-77"})).unwrap();
+    h.run("partfield", json!({"manufacturer_part_no": "PLG-4", "field": "supplier_part_no", "value": "A-77"})).unwrap();
     let plug = row(&mut h, "PLG-4");
     assert_eq!(
         [&plug["qty"], &plug["supplier"], &plug["pack_size"], &plug["supplier_part_no"]],

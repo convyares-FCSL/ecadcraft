@@ -25,7 +25,7 @@ fn reports(d: &Document) -> ReportModels {
 }
 
 fn page(h: &mut H, word: &str) -> PageId {
-    let v = run(h, "newpage", json!({"generated": word}));
+    let v = run(h, "newpage", if word == "report" { json!({"report": "Wire list"}) } else { json!({"generated": word}) });
     PageId::parse(v["page"].as_str().unwrap()).unwrap()
 }
 
@@ -50,10 +50,10 @@ fn types_used(d: &Document) -> BTreeSet<StyleRef> {
 #[test]
 fn the_wire_list_has_every_wire_once_device_by_device() {
     let (_tmp, mut h, _) = demo("wire-list");
-    let p = page(&mut h, "wires");
+    let p = page(&mut h, "report");
     let d = doc(&mut h);
     let o = reports(&d);
-    let listed = rows(&d, p, GenKind::Wires);
+    let listed = rows(&d, p, GenKind::Report);
     let first: Vec<_> = listed.iter().filter(|r| !r["From"].is_empty()).collect();
     let numbers = |v: Vec<String>| {
         let mut v = v;
@@ -80,14 +80,14 @@ fn the_wire_list_has_every_wire_once_device_by_device() {
 #[test]
 fn a_length_shows_only_once_it_is_known() {
     let (_tmp, mut h, _) = demo("wire-list-length");
-    let p = page(&mut h, "wires");
+    let p = page(&mut h, "report");
     let d = doc(&mut h);
-    assert!(rows(&d, p, GenKind::Wires).iter().all(|r| r["Length (m)"].is_empty()), "none is typed, and none reads 0");
+    assert!(rows(&d, p, GenKind::Report).iter().all(|r| r["Length (m)"].is_empty()), "none is typed, and none reads 0");
     let loose = *d.wires().keys().find(|w| d.cables_of(**w).is_empty()).unwrap();
     run(&mut h, "setprop", json!({"wire": loose.hex(), "key": "length", "value": "2.5"}));
     run(&mut h, "cableedit", json!({"cable": "-W01", "set": {"length": 12}}));
     let d = doc(&mut h);
-    let listed = rows(&d, p, GenKind::Wires);
+    let listed = rows(&d, p, GenKind::Report);
     assert_eq!(listed.iter().filter(|r| r["Length (m)"] == "2.5").count(), 1);
     assert!(
         listed.iter().filter(|r| r["Cable"] == "-W01" && !r["Core"].is_empty()).all(|r| r["Length (m)"] == "12"),
@@ -112,7 +112,7 @@ fn bom_and_types(d: &Document) -> (BTreeMap<String, u64>, BTreeMap<String, u64>)
 #[test]
 fn the_wire_types_estimate_is_what_the_bom_buys() {
     let (_tmp, mut h, _) = demo("wire-types");
-    let p = page(&mut h, "wire-types");
+    let p = report_page(&mut h, "Wire types");
     run(&mut h, "bomsetup", json!({"wires": "in"}));
     let used = types_used(&doc(&mut h));
     for (i, id) in used.iter().enumerate() {
@@ -124,7 +124,7 @@ fn the_wire_types_estimate_is_what_the_bom_buys() {
     assert_eq!(bom, types);
     assert_eq!(bom.len(), used.len(), "every type is bought: {bom:?}");
     // Every wire to cut is counted once, a cable's cores not at all.
-    let listed = rows(&d, p, GenKind::WireTypes);
+    let listed = rows(&d, p, GenKind::Report);
     let counted: usize = listed.iter().filter_map(|r| r["Wires"].parse::<usize>().ok()).sum();
     let cores = d.wires().keys().filter(|w| !d.cables_of(**w).is_empty()).count();
     let runs = d.wires().values().filter(|w| w.busbar.is_some()).count();
@@ -134,7 +134,7 @@ fn the_wire_types_estimate_is_what_the_bom_buys() {
     let loose = *d.wires().iter().find(|(w, x)| x.busbar.is_none() && d.cables_of(**w).is_empty()).unwrap().0;
     run(&mut h, "setprop", json!({"wire": loose.hex(), "key": "length", "value": "12.5"}));
     let d = doc(&mut h);
-    assert!(rows(&d, p, GenKind::WireTypes).iter().any(|r| r["Run length (m)"].starts_with("12.5")));
+    assert!(rows(&d, p, GenKind::Report).iter().any(|r| r["Run length (m)"].starts_with("12.5")));
     let (now, types) = bom_and_types(&d);
     assert_eq!(now, types);
     assert_ne!(now, bom, "a typed length counts in place of the allowance");
@@ -171,4 +171,161 @@ fn the_reports_window_shows_the_wire_types() {
     let table = h.state().dialogs.reports.as_ref().unwrap().table().clone();
     assert_eq!(table, o.wire_type_table(&wire_types::rows(&d, o.wires())));
     assert!(!table.rows.is_empty());
+}
+
+fn text(v: &Value) -> &str {
+    v.as_str().unwrap_or_default()
+}
+
+/// The demo with its panel's lamps and buttons in a second cabinet, so that some of its wires run between the two.
+fn two_cabinets(tag: &str) -> (tempfile::TempDir, H) {
+    let (tmp, mut h, _) = demo(tag);
+    for d in ["-S01", "-S02", "-H01", "-H02"] {
+        run(&mut h, "setlocation", json!({"device": d, "value": "+CP2"}));
+    }
+    for l in ["+CP1", "+CP2"] {
+        run(&mut h, "enclosure", json!({"location": l, "plate": "560x1110"}));
+    }
+    (tmp, h)
+}
+
+/// Prints page `page` as `name` for a person to look at (only when `ECAD_TESTER_SHOTS` names a folder).
+fn picture(h: &mut H, page: PageId, name: &str) {
+    let Some(dir) = crate::pages::project_panel::shots() else { return };
+    let number = ecad_electrical::references::cables::page_number(&doc(h), page);
+    run(h, "printbook", json!({"scope": {"pages": number}, "path": dir.join(name).to_string_lossy()}));
+}
+
+fn report_page(h: &mut H, report: &str) -> PageId {
+    PageId::parse(text(&run(h, "newpage", json!({"report": report}))["page"])).unwrap()
+}
+
+#[test]
+fn a_cabinets_list_and_the_list_between_cabinets_share_no_wire() {
+    let (_tmp, mut h) = two_cabinets("two-cabinets");
+    run(&mut h, "report", json!({"report": "Wire list", "where": {"location": "+CP1"}, "group": {"field": "from_device"}}));
+    let cabinet = report_page(&mut h, "Wire list");
+    let between = report_page(&mut h, "Wires between cabinets");
+    picture(&mut h, cabinet, "wire-list-cp1.pdf");
+    picture(&mut h, between, "wires-between-cabinets.pdf");
+    // Together with the wires inside +CP2 they are every wire but those of the field.
+    let wires = |h: &mut H, report: &str| -> Vec<(String, String, String)> {
+        let rows = run(h, "wirelist", json!({"report": report, "limit": 100}))["rows"].clone();
+        let row = |r: &Value| (text(&r["from_location"]).to_string(), text(&r["to_location"]).to_string(), text(&r["wire"]).to_string());
+        rows.as_array().unwrap().iter().map(row).collect()
+    };
+    let (inside, crossing) = (wires(&mut h, "Wire list"), wires(&mut h, "Wires between cabinets"));
+    assert!(!inside.is_empty() && inside.iter().all(|(a, b, _)| a == "+CP1" && b == "+CP1"), "{inside:?}");
+    assert!(!crossing.is_empty() && crossing.iter().all(|(a, b, _)| a != b && [a, b].iter().all(|l| l.starts_with("+CP"))), "{crossing:?}");
+    let d = doc(&mut h);
+    assert!(d.wires().keys().filter(|w| !d.cables_of(**w).is_empty()).all(|w| crossing.iter().all(|(.., x)| *x != w.hex())), "no core");
+    // A page says what it covers, and has a heading for each device.
+    let o = reports(&d);
+    let all = o.wires().iter().filter(|w| w.busbar.is_none()).count();
+    let covers = ecad_electrical::pages::generated::covers(&d, cabinet, Some(&o)).unwrap();
+    assert_eq!(covers, format!("+CP1 and all in it. {} of {all} wires", inside.len()));
+    // The title block has the one location a report is of, and none for a list between two.
+    let location = |h: &mut H, page: PageId| text(&run(h, "pageprops", json!({"page": page.hex()}))["location_shown"]).to_string();
+    assert_eq!((location(&mut h, cabinet), location(&mut h, between)), ("+CP1".to_string(), String::new()));
+    let laid = Laid::of(&d, cabinet, GenKind::Report, Some(&o));
+    let headings: Vec<&str> = laid.rows.iter().filter(|r| r.heading).map(|r| r.cells[0].as_str()).collect();
+    assert!(headings.len() > 2 && headings.is_sorted() && headings.iter().all(|t| t.starts_with('-')), "{headings:?}");
+    assert_eq!(laid.sheets.len(), 1, "short devices share a sheet");
+    run(&mut h, "report", json!({"report": "Wire list", "group": {"field": "from_device", "new_sheet": true}}));
+    let d = doc(&mut h);
+    assert_eq!(sheets_of(&d, cabinet, Some(&reports(&d))), headings.len(), "each device on a sheet of its own");
+}
+
+/// The page, its export, the file a release writes and `wirelist` are one list: the report's columns, rows and order.
+#[test]
+fn the_page_its_export_and_the_release_have_the_reports_columns_and_rows() {
+    use ecad_electrical::releases::release;
+    let (_tmp, mut h, _) = demo("one-list");
+    let page = report_page(&mut h, "Wire list");
+    run(
+        &mut h,
+        "report",
+        json!({
+            "report": "Wire list",
+            "columns": [{"field": "wire_number"}, {"field": "to", "heading": "Goes to"}, {"field": "cross_section"}],
+            "filter": [{"field": "cross_section", "test": {"is": "0.50"}}],
+            "sort": [{"field": "wire_number", "descending": true}]
+        }),
+    );
+    let d = doc(&mut h);
+    let o = reports(&d);
+    let (name, exported) = release::page_table(&d, page, &o).unwrap();
+    assert_eq!(name, "Wire list");
+    let released = release::LISTS.iter().find(|s| s.id == "wires").and_then(|s| (s.build)(&d, &o)).unwrap();
+    assert_eq!(released, exported);
+    let shown = Laid::of(&d, page, GenKind::Report, Some(&o));
+    assert_eq!(shown.cols.iter().map(|c| c.0.as_str()).collect::<Vec<_>>(), ["Wire number", "Goes to", "Size"]);
+    let numbers: Vec<String> = shown.rows.iter().map(|r| r.cells[0].clone()).collect();
+    assert_eq!(numbers, exported.rows.iter().map(|r| r[0].text.clone()).collect::<Vec<_>>());
+    assert!(numbers.len() > 3 && shown.rows.iter().all(|r| r.cells[2] == "0.5"), "a size is compared as a number: {numbers:?}");
+    assert!(numbers.first() > numbers.last(), "{numbers:?}");
+    let answered = run(&mut h, "wirelist", json!({"report": "Wire list", "limit": 100}));
+    let answered: Vec<&str> = answered["rows"].as_array().unwrap().iter().map(|r| text(&r["wire_number"])).collect();
+    assert_eq!(answered, numbers);
+}
+
+/// A report removed leaves its page, which says so; one ECAD ships is as shipped again.
+#[test]
+fn a_page_whose_report_is_gone_says_so() {
+    let (_tmp, mut h, _) = demo("report-gone");
+    run(&mut h, "report", json!({"name": "Loom 1"}));
+    let page = report_page(&mut h, "Loom 1");
+    assert_eq!(doc(&mut h).pages()[&page].title.to_string(), "Loom 1");
+    run(&mut h, "reportremove", json!({"report": "Loom 1"}));
+    let d = doc(&mut h);
+    let laid = Laid::of(&d, page, GenKind::Report, Some(&reports(&d)));
+    assert_eq!(laid.rows.len(), 1);
+    assert_eq!(laid.rows[0].cells[0], "The report this page shows is no longer in the project.");
+    run(&mut h, "report", json!({"report": "Wire list", "no_group": true, "sort": []}));
+    assert_eq!(doc(&mut h).reports().len(), 1);
+    run(&mut h, "reportremove", json!({"report": "Wire list"}));
+    assert!(doc(&mut h).reports().is_empty());
+}
+
+/// The wires between cabinets are offered once there are any.
+#[test]
+fn wires_between_cabinets_are_offered_once_there_are_any() {
+    let offered = |h: &mut H| {
+        let d = doc(h);
+        reports(&d).offered(&d).into_iter().map(|(_, name)| name).collect::<Vec<_>>()
+    };
+    let (_tmp, mut h) = two_cabinets("offered");
+    let two = offered(&mut h);
+    assert!(two.iter().any(|n| n == "Wires between cabinets"), "{two:?}");
+    for d in ["-S01", "-S02", "-H01", "-H02"] {
+        run(&mut h, "setlocation", json!({"device": d, "value": "+CP1"}));
+    }
+    let one = offered(&mut h);
+    assert_eq!(one, two.into_iter().filter(|n| n != "Wires between cabinets").collect::<Vec<_>>(), "the others are always offered");
+}
+
+/// In a place, the wire types count the wires with both ends in it, and `wiretypes`, the export and the page have the same rows.
+#[test]
+fn the_wire_types_of_a_place_count_the_wires_with_both_ends_in_it() {
+    let (_tmp, mut h) = two_cabinets("wire-types-place");
+    run(&mut h, "report", json!({"name": "CP1 wire", "copy": "Wire types", "where": {"location": "+CP1"}}));
+    let page = report_page(&mut h, "CP1 wire");
+    let d = doc(&mut h);
+    let o = reports(&d);
+    let count = |rows: &[BTreeMap<String, String>]| rows.iter().filter_map(|r| r["Wires"].parse::<usize>().ok()).sum::<usize>();
+    let listed = rows(&d, page, GenKind::Report);
+    let inside = |w: &&ecad_electrical::reports::WireRow| [&w.from, &w.to].iter().all(|e| e.location.as_deref() == Some("+CP1"));
+    let loose = |w: &&ecad_electrical::reports::WireRow| w.busbar.is_none() && d.cables_of(w.conductor).is_empty();
+    let wires = o.wires();
+    assert_eq!(count(&listed), wires.iter().copied().filter(loose).filter(inside).count());
+    assert!(count(&listed) > 0 && count(&listed) < wires.iter().copied().filter(loose).count());
+    let answered = run(&mut h, "wiretypes", json!({"report": "CP1 wire", "limit": 100}));
+    let answered = answered["rows"].as_array().unwrap().clone();
+    assert_eq!(answered.len(), listed.len());
+    assert_eq!(answered.iter().map(|r| r["wire_ids"].as_array().unwrap().len()).sum::<usize>(), count(&listed));
+    let (_, exported) = ecad_electrical::releases::release::page_table(&d, page, &o).unwrap();
+    assert_eq!(
+        exported.rows.iter().map(|r| r[0].text.clone()).collect::<Vec<_>>(),
+        listed.iter().map(|r| r["Wire type"].clone()).collect::<Vec<_>>()
+    );
 }

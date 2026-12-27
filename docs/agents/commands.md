@@ -31,8 +31,12 @@ For example:
 
 So the text changes when the struct's docs change, and it is the same everywhere it is shown. The full JSON
 Schema of a command's parameters is `commands::schema_of`, and of its reply `commands::reply_schema_of`; MCP's
-`describe_command` tool shows both, with the parameters text (see [mcp.md](mcp.md)). A command whose input is not
-typed has an empty parameters text; a command whose reply is not typed yet has a null reply schema.
+`describe_command` tool shows both, with the parameters text (see [mcp.md](mcp.md)). Every command offered to agents has
+the schema of its reply. A drawing command (`line`, `move`, `entities`) has a parameters text and no schema of its
+parameters.
+
+A command that is refused answers a sentence and a kind, from a closed list: `not_found`, `not_allowed`, `needs_value`,
+`in_use`, `read_only`, `busy`, `damaged_file` or `failed` ([what each means](mcp.md#the-kind-of-a-refusal)).
 
 ## Where an agent starts
 
@@ -90,6 +94,14 @@ type, and any other word is refused with the list. `partline` with the devices a
 `customtype {"device", "line", "save_as"}` gives the line that name and puts it on the list. `setstyle` with `rename` renames a saved type wherever it is used; `deletestyle`
 leaves the accessories its name, or gives them the type `replace_with` names.
 
+## Notes and texts
+
+`text` draws one text of one line or several (`\n` in `text` starts a new line). `modifytext` changes what it says, its
+place, height, `width` (in mm, where its lines wrap; 0: they do not) or `align` (`left`, `center`, `right`; the text stays
+in its place); with empty `says` the text is taken away. `findtext` lists the texts with some words, by page, with the field
+of the sheet, and with `replace` what each would say; it changes nothing. `replacetext` with the same words changes them in
+one step, all or the `texts` named. Tags, wire numbers and the other texts ECAD writes are not looked in.
+
 ## Images
 
 `images` lists the pictures a project keeps, each with its pixels and bytes, the pages it is on (`pages`, each with its
@@ -105,12 +117,14 @@ it is not a step and cannot be undone.
 `bom`, `wirelist`, `wiretypes` and `cablelist` answer a page of rows (`rows`, `total`, `flagged`, and `next` while more
 follow), or with `path` write the CSV. Each row is a JSON object: the row's ids, then each cell under its
 column's key, then `flags`, the keys of its cells marked `?` (given as null). A column's key is its word in the
-report's column type (`WireColumn`, `CableColumn`, `BomColumn` in
-`crates/ecad-electrical/src/reports/kept/columns.rs`), the same list that makes the table and the CSV
+report's column type (`CableColumn` and `BomColumn` in
+`crates/ecad-electrical/src/reports/kept/columns.rs`, `WireColumn` in `crates/ecad-model/src/objects/report.rs`), the same list that makes the table and the CSV
 headers, so the keys and the cells always line up.
 
-- **`wirelist`:** ids `wire`; cells `wire_number`, `from`, `from_location`, `to`, `to_location`,
-  `cross_section`, `colour`, `potential`, `wire_type`, `cable`, `page`.
+- **`wirelist`:** ids `wire`; cells `wire_number`, `from`, `from_device`, `from_location`, `to`, `to_device`, `to_location`,
+  `cross_section`, `colour`, `potential`, `wire_type`, `length`, `cable`, `core`, `ferrule`, `page`. With `report` (an id or
+  name) it answers that report's columns and rows in its order, as its page and a release have them; the `report` command
+  changes them ([reports.md](../user/reports.md#change-what-a-report-lists)).
 - **`wiretypes`:** ids `wire_ids` (its wires); cells `wire_type`, `description`, `manufacturer`, `manufacturer_part_no`, `size`, `colour`,
   `wires` (a number), `run_length` (text: `12.5 + 3 without length`), `estimate` (metres, as the BOM counts them; empty
   when no length is typed and the type has no allowance).
@@ -133,4 +147,4 @@ headers, so the keys and the cells always line up.
   names the row for `bomorder` (left out on a row that cannot take an order), whose `order` is a pack size (`packs of 5`) or an order of
   your own (`14`). `consumable` is `yes` on a row of the Consumables; a row cut from
   stock counts pieces in `qty`, with `stock_length` (metres) and `cut_lengths`. `location` is the location the row is listed
-  under: with `bomsetup {"roll_up":"2"}`, the one at level 2 above the device's own.
+  under: with `report {"report":"Parts list","roll_up":"2"}`, the one at level 2 above the device's own.

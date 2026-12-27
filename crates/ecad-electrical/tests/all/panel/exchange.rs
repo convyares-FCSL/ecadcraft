@@ -74,7 +74,6 @@ pub(super) fn project() -> Document {
                 width: Mm(60.0),
                 depth: Mm(80.0),
                 style: TrunkingStyle::Slotted,
-                fill_limit: None,
                 part: Default::default(),
             }),
         );
@@ -97,6 +96,7 @@ pub(super) fn project() -> Document {
             role: Role::Footprint,
             items: Vec::new(),
             connection_points: Default::default(),
+            locked: false,
         };
         p.representations.insert(RepresentationId(0x61), footprint(K01, Face::Plate, FacePt::new(62.5, 600.0), Some(RAIL)));
         p.representations.insert(RepresentationId(0x62), footprint(S01, Face::Door, FacePt::new(300.0, 500.0), None));

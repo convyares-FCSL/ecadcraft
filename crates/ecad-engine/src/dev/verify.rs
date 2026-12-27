@@ -129,8 +129,10 @@ pub fn verify_page_pending(
         computed_key(&e)
     };
     let lines = ecad_electrical::wires::routes::LineWires::new(doc);
-    let (fans, hidden) =
+    let (fans, mut hidden) =
         ecad_electrical::cables::layout::cables_drawn(doc, &lines, page, fan, tol, &crate::cables::draw::font_width, &crate::styles::draw::LOOK);
+    let shown = ecad_electrical::releases::clouds::shown(doc, page, when.pending).map(|(id, _, _)| id).collect();
+    hidden.extend(ecad_electrical::releases::clouds::hidden(doc, page, &shown));
     let mut fan_shown: BTreeMap<String, usize> = BTreeMap::new();
     let mut fan_expected: BTreeMap<String, usize> = BTreeMap::new();
     let mut dots_shown: Vec<(ecad_model::RouteId, EntityKind)> = Vec::new();
@@ -145,7 +147,8 @@ pub fn verify_page_pending(
     }
     // Device tags and terminal labels, derived like the cable parts.
     let mut labelled: BTreeSet<ecad_model::RepresentationId> = BTreeSet::new();
-    for t in crate::devices::draw::all_texts_on_page(doc, page) {
+    let texts = crate::devices::draw::all_texts_on_page(doc, page);
+    for t in &texts {
         if t.shown && matches!(t.text.of, ecad_electrical::devices::texts::TextOf::ConnectionPoint(_)) {
             labelled.insert(t.text.rep);
         }
@@ -181,6 +184,10 @@ pub fn verify_page_pending(
     for part in ecad_electrical::devices::commands::point_not_used::crosses_on_page(doc, page) {
         *fan_expected.entry(computed_key(&crate::project::device_reference_entity(&draw, &part, Handle(0)))).or_default() += 1;
     }
+    // The headings over groups of points, derived the same way.
+    for part in ecad_electrical::devices::commands::point_heading::headings_on_page(doc, page, &texts, &crate::styles::draw::LOOK) {
+        *fan_expected.entry(computed_key(&crate::project::device_reference_entity(&draw, &part, Handle(0)))).or_default() += 1;
+    }
     // Jumper bar lines, derived the same way.
     for part in ecad_electrical::terminal_strips::jumper_bars::parts_on_page(doc, page) {
         *fan_expected.entry(computed_key(&crate::project::jumper_bar_entity(&part, Handle(0)))).or_default() += 1;
@@ -202,7 +209,7 @@ pub fn verify_page_pending(
     // The page's images.
     for (_, placed) in ecad_electrical::images::on_page(doc, page) {
         if let Some(e) = crate::images::draw::entity(doc, placed, Handle(0), &Default::default()) {
-            *fan_expected.entry(image_key(&e)).or_default() += 1;
+            *fan_expected.entry(computed_key(&e)).or_default() += 1;
         }
     }
     // Location box labels, derived the same way.
@@ -291,6 +298,9 @@ pub fn verify_page_pending(
         e
     };
 
+    // Where it lies from back to front is not on the entity.
+    let order_of = |h| if let Some(Mapped::Item(id)) = map.get(h) { doc.items().get(&id).map_or(0, |i| i.order) } else { 0 };
+
     // 1. Content: the drawing's entities, decoded, are exactly the page's items (as a multiset).
     let mut shown: BTreeMap<String, usize> = BTreeMap::new();
     let mut markers_shown = Vec::new();
@@ -310,7 +320,7 @@ pub fn verify_page_pending(
             if doc.placed_images().get(&i).is_none_or(|x| x.page != page) {
                 problems.push(format!("an image is drawn for {i}, which is not on the page"));
             }
-            *fan_shown.entry(image_key(e)).or_default() += 1;
+            *fan_shown.entry(computed_key(e)).or_default() += 1;
             continue;
         }
         // A reference end's text (the live text in the marker): one of the computed
@@ -368,7 +378,7 @@ pub fn verify_page_pending(
             *fan_shown.entry(computed_key(e)).or_default() += 1;
             continue;
         }
-        match item_from(doc, page, &plain(e)) {
+        match item_from(doc, page, &plain(e), order_of(e.handle)) {
             Ok(item) => *shown.entry(serde_json::to_string(&item).unwrap_or_default()).or_default() += 1,
             Err(m) => problems.push(format!("an entity cannot be read back as an item: {m}")),
         }
@@ -420,7 +430,7 @@ pub fn verify_page_pending(
     }
     for (id, item) in doc.items().iter().filter(|(id, i)| i.page == page && !hidden.contains(id)) {
         match map.item(*id).and_then(|h| entities.get(&h)) {
-            Some(e) if item_from(doc, page, &plain(e)).is_ok_and(|x| x == *item) => {}
+            Some(e) if item_from(doc, page, &plain(e), item.order).is_ok_and(|x| x == *item) => {}
             Some(_) => problems.push(format!("item {id} is mapped to an entity that shows something else")),
             None => problems.push(format!("item {id} is not drawn")),
         }
@@ -464,14 +474,14 @@ pub fn verify_page_pending(
         problems.push("connection point markers in the drawing differ from the document's connection points".into());
     }
 
-    // 4. Blocks: one per definition used on the page, with the definition's graphics.
+    // 4. Blocks: one per definition used on the page, with what of its graphics its symbol draws there.
     for (name, b) in drawing.blocks.iter().filter(|(n, _)| n.starts_with(ECAD_PREFIX)) {
         let Some(def) = crate::convert::definition_of_block(name).and_then(|id| doc.definitions().get(&id)) else {
             problems.push(format!("block {name} has no definition in the document"));
             continue;
         };
         let graphics: Vec<EntityKind> = b.entities.iter().filter(|e| marker_position(e).is_none()).map(|e| e.kind.clone()).collect();
-        let want: Vec<EntityKind> = def.graphics.iter().map(kind_for_primitive).collect();
+        let want: Vec<EntityKind> = ecad_electrical::symbols::catalogue::on_page(def).iter().map(kind_for_primitive).collect();
         if graphics != want {
             problems.push(format!("block {name} does not show its definition's graphics"));
         }
@@ -518,7 +528,7 @@ pub fn verify_page_pending(
     let labels = panel_seen.iter().filter(|(of, parts)| matches!(of, crate::panel::draw::PanelObject::Label(_)) && **parts > 1);
     for (of, parts) in labels {
         wanted_groups += 1;
-        let members: BTreeSet<Handle> = (0..*parts).filter_map(|i| map.panel(*of, i as _)).collect();
+        let members: BTreeSet<Handle> = (0..*parts).filter_map(|i| map.panel(*of, i)).collect();
         if members.len() != *parts || !groups.values().any(|g| *g == members) {
             problems.push("a panel label is not grouped with exactly its parts".into());
         }
@@ -526,7 +536,7 @@ pub fn verify_page_pending(
     for (of, parts) in panel_seen.iter().filter(|(_, parts)| **parts > 1) {
         let Some(name) = crate::panel::draw::group_name(doc, *of) else { continue };
         wanted_groups += 1;
-        let members: BTreeSet<Handle> = (0..*parts).filter_map(|i| map.panel(*of, i as _)).collect();
+        let members: BTreeSet<Handle> = (0..*parts).filter_map(|i| map.panel(*of, i)).collect();
         let name = format!("{ECAD_PREFIX}{name}");
         if members.len() != *parts || groups.get(name.as_str()).is_none_or(|g| *g != members) {
             problems.push(format!("{of:?} is not grouped with exactly its parts"));
@@ -547,7 +557,7 @@ pub fn verify_page_pending(
             continue;
         };
         let Some(e) = map.item(item).and_then(|h| entities.get(&h)) else { continue };
-        let Some(path) = item_from(doc, page, &plain(e)).ok().and_then(|i| match i.kind {
+        let Some(path) = item_from(doc, page, &plain(e), order_of(e.handle)).ok().and_then(|i| match i.kind {
             ItemKind::Primitive(p) => p.path_ends(),
             ItemKind::Symbol(_) => None,
         }) else {
@@ -571,16 +581,17 @@ pub fn verify_page_pending(
     v
 }
 
-/// What an image's entity shows, whether or not its bytes are there.
-fn image_key(e: &Entity) -> String {
-    let mut e = e.clone();
-    if let EntityKind::Picture(p) = &mut e.kind {
-        p.source.bytes = None;
-    }
-    computed_key(&e)
-}
-
-/// What a computed entity draws, for comparing multisets: its kind, lineweight and colour.
+/// What a computed entity draws, for comparing multisets: its kind, lineweight and colour. An image's is the same whether
+/// or not its bytes are there.
 fn computed_key(e: &Entity) -> String {
+    if let EntityKind::Picture(p) = &e.kind
+        && p.source.bytes.is_some()
+    {
+        let mut bare = e.clone();
+        if let EntityKind::Picture(p) = &mut bare.kind {
+            p.source.bytes = None;
+        }
+        return computed_key(&bare);
+    }
     format!("{:?} {:?} {:?} {}", e.kind, e.common.lineweight, e.common.color, e.common.layer)
 }

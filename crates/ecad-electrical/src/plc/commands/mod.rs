@@ -12,21 +12,20 @@
 pub mod address;
 pub mod channel;
 pub mod exchange;
+pub mod flip;
 pub mod iolist;
 pub mod nodes;
+pub mod page;
 pub mod terminals;
 pub mod variables;
 
-use ecad_model::geometry::units::{Degrees, Radians};
 use std::collections::{BTreeMap, BTreeSet};
 
-use ecad_model::document::book::Book;
 use ecad_model::objects::plc::{IoStart, PlcType, Signal};
 use ecad_model::{
     ChannelRole, ConnectionPoint, ConnectionPointId, DeviceId, Document, IdAllocator, Ledger, Op, PageId, Placement, Pt, Style, Subject, Word,
 };
 
-use crate::defaults;
 use crate::devices::tags::TagHigh;
 use crate::error::CmdError;
 use crate::plc::address::{MAX_BYTE, MAX_SIZE, snapshot};
@@ -38,6 +37,7 @@ use crate::plc::node::{self, MAX_CHANNELS, NodeRef, SlotKind, SlotType, channel_
 use crate::plc::points::{Wiring, wiring_of};
 use crate::plc::signals;
 use crate::plc::slot_kind_of;
+use crate::plc::{draw, terminals as edge};
 
 // ---------------------------------------------------------------- slots and slot types
 
@@ -536,7 +536,14 @@ pub fn plan_channels(
         Some(w) => Some(role_named(starter, w)?),
         None => None,
     };
-    let landings = landings(doc, starter, &found.members, point_role);
+    // A wire where a channel's own supply or shield stands lands on that, not on a channel.
+    let own = slot.map_or(0, |(c, _)| {
+        let from = input.first.map(|x| x.saturating_sub(first_number(doc, c)));
+        let drawn = points(doc, c);
+        edge::beside_channel(doc, c, from.or_else(|| (0..channel_count(doc, c)).find(|i| !drawn.contains_key(i))).unwrap_or(0))
+    });
+    let (members, beside) = if wiring.points().len() == 1 { split_beside(&found.members, own) } else { (found.members.clone(), Vec::new()) };
+    let landings = landings(doc, starter, &members, point_role);
     // Cells are one width apart at least, or they overlap.
     let anchors: Vec<crate::cables::slash::Crossing> = landings.iter().filter_map(|l| l.points.first().map(|x| x.1)).collect();
     if let Some(e) = spacing_refusal(doc, starter, wiring, &anchors) {
@@ -592,15 +599,16 @@ pub fn plan_channels(
     const NO_POINT: &str = "The channel symbol has no point.";
     // The routes the cells change, planned together: a wire teed onto two crossed leads changes once.
     let mut edits = crate::wires::routes::RouteEdits::new(doc);
+    let mut cells = Vec::new();
     for (l, index) in landings.iter().zip(placed.iter().copied()) {
         let pins = pins_for(doc, (!new).then_some(slot), n, index, &roles, &mut used);
         let j = Join { index, pins: roles.iter().copied().zip(pins.clone()).collect(), renumbered: Vec::new() };
-        // The cell's first landing point sits on its crossing, the cell turned as its wire runs.
+        // The cell's first landing point sits on its crossing, the cell standing as its wire runs.
         let (role0, m0) = l.points.first().copied().ok_or(CmdError::refused(NO_POINT))?;
         let local = role_at(def_terms, role0).ok_or(CmdError::refused(NO_ROLE))?;
-        let turn = Placement { origin: Pt::new(0.0, 0.0), rotation: l.rotation, mirror: false, scale: 1.0 }.apply(local);
-        let pl = Placement { origin: Pt::new(m0.at.x - turn.x, m0.at.y - turn.y), rotation: l.rotation, mirror: false, scale: 1.0 };
+        let pl = l.stand.place(local, m0.at);
         let cell = plan_cell(ids, page, style.clone(), def, starter, slot, &j, pl, &mut ops)?;
+        cells.extend(edge::Drawn::of(index, starter, &pl));
         for (role, m) in &l.points {
             let at = role_at(def_terms, *role).map(|q| pl.apply(q)).ok_or(CmdError::refused(NO_ROLE))?;
             let on = crate::wires::placing::on_route_of(doc, m.route, at).ok_or(CmdError::refused("A crossed wire has no route here."))?;
@@ -611,9 +619,49 @@ pub fn plan_channels(
         }
         all_pins.extend(pins);
     }
+    let on_wire = |q: Pt| beside.iter().find(|m| (m.at.x - q.x).abs() <= BESIDE_TOL);
+    let is_free = edge::is_free(doc, page);
+    let free = |q: Pt| on_wire(q).is_some() || is_free(q);
+    let made = edge::place_with(doc, ids, page, &style, slot, &cells, true, free, &mut ops)?;
+    let mut wires: usize = landings.iter().map(|l| l.points.len()).sum();
+    for (t, q) in made {
+        if let Some(on) = on_wire(q).and_then(|m| crate::wires::placing::on_route_of(doc, m.route, q)) {
+            ops.extend(land_cell(doc, ids, on, t, &mut edits)?);
+            wires += 1;
+        }
+    }
     ops.extend(edits.ops());
-    let wires = landings.iter().map(|l| l.points.len()).sum();
     Ok(ChannelsPlan { ops, slot, tag, ty: t, starter: starter.key, placed, first, pins: all_pins, wires, renumbered })
+}
+
+/// How far a wire may be from where a terminal stands and still land on it, mm.
+const BESIDE_TOL: f64 = 0.5;
+
+/// `members` as those that land on a channel and those that land on one of the `own` terminals after it: a wire a whole
+/// number of points right of the last channel's, up to `own` of them.
+fn split_beside(
+    members: &[crate::cables::slash::Crossing], own: usize,
+) -> (Vec<crate::cables::slash::Crossing>, Vec<crate::cables::slash::Crossing>) {
+    if own == 0 {
+        return (members.to_vec(), Vec::new());
+    }
+    let mut across: Vec<(usize, f64)> = members.iter().map(|m| m.at.x).enumerate().collect();
+    across.sort_by(|a, b| a.1.total_cmp(&b.1));
+    let mut beside = BTreeSet::new();
+    let mut channel: Option<f64> = None;
+    for (i, x) in across {
+        let is_own = |from: f64| {
+            let steps = ((x - from) / crate::plc::points::POINT_PITCH).round();
+            steps >= 1.0 && steps <= own as f64 && (x - from - steps * crate::plc::points::POINT_PITCH).abs() <= BESIDE_TOL
+        };
+        if channel.is_some_and(is_own) {
+            beside.insert(i);
+        } else {
+            channel = Some(x);
+        }
+    }
+    let of = |own: bool| members.iter().enumerate().filter(|(i, _)| beside.contains(i) == own).map(|(_, m)| *m).collect();
+    (of(false), of(true))
 }
 
 /// The cells that draw channels of a slot, each its own: a channel whose signal no cell draws has none.
@@ -685,23 +733,33 @@ pub fn plan_rest(
     if let Some(p) = place.pitch
         && !(p.is_finite() && p >= width - 1e-6 && p <= MAX_PITCH)
     {
+        let said = |v: f64| doc.settings().length_unit.said(v);
         return Err(CmdError::refused(format!(
-            "A pitch of {p} mm does not fit {tag}'s cells: give {width}–{MAX_PITCH} mm (a cell is {width} mm wide)."
+            "A pitch of {} does not fit {tag}'s cells: give {}–{} (a cell is {} wide).",
+            said(p),
+            said(width),
+            said(MAX_PITCH),
+            said(width)
         )));
     }
-    // The slot's cells on this page: (origin, rotation, width).
-    let mut cells: Vec<(Pt, Radians, f64)> = Vec::new();
+    // The slot's cells on this page: (origin, how it stands, width).
+    let mut cells: Vec<(Pt, draw::Stand, f64)> = Vec::new();
     for (_, r) in doc.representations_of(Subject::Device(c)).filter(|(_, r)| r.page == page) {
         let Some(st) = crate::devices::tags::rep_starter(doc, r) else { continue };
         if crate::plc::channels::cell_type(st).is_none() {
             continue;
         }
         if let Some((_, pl)) = crate::devices::tags::rep_definition(doc, r) {
-            cells.push((pl.origin, pl.rotation, st.size().0));
+            cells.push((pl.origin, draw::Stand::of(&pl), st.size().0));
         }
     }
     cells.sort_by(|a, b| a.0.x.total_cmp(&b.0.x));
     let last = cells.last().copied();
+    // The rightmost point of its terminals on the last cell's line, which the next cell goes clear of.
+    let terminal_end = last.and_then(|(q, ..)| {
+        let line = draw::runs_of_slot(doc, c, page).into_iter().find(|r| r.spans.iter().any(|(a, b, _)| *a <= q.x && q.x <= *b) && r.right > q.x)?;
+        line.last_terminal
+    });
     // As the slot's last two cells on the last one's line are spaced, when they are at least a cell apart.
     let drawn_pitch = last.and_then(|(q, ..)| {
         let prev = cells.iter().rev().skip(1).find(|(o, ..)| (o.y - q.y).abs() <= 1.0)?;
@@ -709,11 +767,16 @@ pub fn plan_rest(
     });
     let pitch = place.pitch.or(drawn_pitch);
     let first_width = starter.size().0;
+    let first_points = roles_of(starter).len();
     // To the right of the slot's last cell on this page and turned as it is (so they join its frame), else at `at`.
-    let (start, rotation) = match at {
-        Some(q) => (q, Radians(0.0)),
+    let (start, stand) = match at {
+        Some(q) => (q, draw::Stand::TOP),
         None => last
-            .map(|(q, rot, w)| (Pt::new(q.x + pitch.unwrap_or((w + first_width) / 2.0), q.y), rot))
+            .map(|(q, stand, w)| {
+                let next = q.x + pitch.unwrap_or((w + first_width) / 2.0);
+                let half = (first_points as f64 + 1.0) * crate::plc::points::POINT_PITCH / 2.0;
+                (Pt::new(terminal_end.map_or(next, |x| next.max(x + half)), q.y), stand)
+            })
             .ok_or(CmdError::refused("No cell of this slot is on this page: give `at`, the first cell's place."))?,
     };
     let mut ops = Vec::new();
@@ -722,6 +785,8 @@ pub fn plan_rest(
     let numbered = numbered_for(doc, c, None);
     let mut x = start.x;
     let mut before = first_width;
+    let after = edge::shared_after(doc, c, &missing);
+    let mut drawn = Vec::new();
     for (k, (i, starter)) in cells_of.0.iter().enumerate() {
         let roles = roles_of(starter);
         let pins = pins_for(doc, Some(c), numbered, *i, &roles, &mut used);
@@ -730,14 +795,32 @@ pub fn plan_rest(
         x = match pitch {
             Some(p) => start.x + p * k as f64,
             None if k == 0 => x,
-            None => x + (before + w) / 2.0,
+            None => x + before / 2.0 + w / 2.0,
         };
-        before = w;
-        let pl = Placement { origin: Pt::new(x, start.y), rotation, mirror: false, scale: 1.0 };
+        // Its own terminals stand after its points, and the ones it shares after its group.
+        let shared = after.get(i).copied().unwrap_or(0) as f64 * crate::plc::points::POINT_PITCH;
+        before = w + 2.0 * (edge::channel_width(doc, c, *i, starter) + shared - w);
+        let pl = stand.place(Pt::new(0.0, 0.0), Pt::new(x, start.y));
         let def = defs.get(&starter.key).copied().ok_or(CmdError::refused("No channel symbol draws its signals."))?;
         plan_cell(ids, page, style.clone(), def, starter, c, &j, pl, &mut ops)?;
+        drawn.extend(edge::Drawn::of(*i, starter, &pl));
     }
+    edge::place_with(doc, ids, page, &style, c, &drawn, true, edge::is_free(doc, page), &mut ops)?;
     Ok(ChannelsPlan { ops, slot: c, tag, ty: t, starter: starter.key, placed: missing, first, pins: Vec::new(), wires: 0, renumbered: false })
+}
+
+/// The terminals of slot `c` that go with its channel `index`, just planned by cell `s` at `pl`: its own, and with the
+/// slot's last channel those that serve several, as far as there is room for them.
+///
+/// # Errors
+/// A symbol that cannot be built.
+pub fn draw_beside(
+    doc: &Document, ids: &mut IdAllocator, page: PageId, style: &Style, c: DeviceId, (index, s, pl): (u32, &crate::symbols::Starter, &Placement),
+    ops: &mut Vec<Op>,
+) -> Result<(), CmdError> {
+    let cells: Vec<edge::Drawn> = edge::Drawn::of(index, s, pl).into_iter().collect();
+    edge::place_with(doc, ids, page, style, c, &cells, true, edge::is_free(doc, page), ops)?;
+    Ok(())
 }
 
 /// What `plcchannel` is given (besides its slot).
@@ -948,197 +1031,4 @@ pub(crate) fn plan_channel(doc: &Document, slot: &str, input: &ChannelInput) -> 
         said.push(format!("moved to channel {to}"));
     }
     Ok(ChannelPlan { slot: c, shown, ops, said, who })
-}
-
-// ---------------------------------------------------------------- a slot's page
-
-/// The first cell's distance from the left of the drawing area, mm.
-pub(crate) const LEFT_MM: f64 = 40.0;
-/// From one row of cells to the next, mm: a slot's frame (about 40 deep) and 30 clear under it for
-/// its rotated channel texts.
-pub(crate) const ROW_PITCH_MM: f64 = 70.0;
-/// Most characters of a page number `after` names (longer cannot be a page).
-const MAX_AFTER: usize = 64;
-
-/// `plc.page.title` filled in for `slot`: `{tag}`, `{plc_type}`, `{channels}`, `{node}`, `{slot_number}`,
-/// `{slot_number:02}`.
-pub fn title(doc: &Document, slot: DeviceId, ty: SlotKind) -> String {
-    let pattern = ecad_model::registry::resolve(doc, &defaults::plc::PAGE_TITLE, ecad_model::registry::Scope::project()).text();
-    let (node, slot_number) = match (node::node_ref(doc, slot), node::slot_number_of(doc, slot)) {
-        (NodeRef::Node(r), s) => (crate::devices::tags::tag_words(doc, r), s),
-        (_, s) => (String::new(), s),
-    };
-    // Channels of several kinds: how many of each.
-    let kinds = crate::plc::edit::slot_of(doc, slot).map(|m| signals::kind_counts((0..m.channel_count()).filter_map(|i| m.signal_of(i))));
-    let channels = match kinds {
-        Some(k) if k.len() > 1 => signals::counts_words(&k),
-        _ if has_channels(doc, slot) => node::channel_count(doc, slot).to_string(),
-        _ => String::new(),
-    };
-    let t = pattern
-        .replace("{tag}", &crate::devices::tags::tag_words(doc, slot))
-        .replace("{plc_type}", &if ty.body().is_some() { ty.code().to_string() } else { node::type_name_of(doc, slot, ty) })
-        .replace("{channels}", &channels)
-        .replace("{node}", &node)
-        .replace("{slot_number:02}", &slot_number.map(|s| format!("{s:02}")).unwrap_or_default())
-        .replace("{slot_number}", &slot_number.map(|s| s.to_string()).unwrap_or_default());
-    let t = t.split_whitespace().collect::<Vec<_>>().join(" ");
-    if t.is_empty() { crate::devices::tags::tag_words(doc, slot) } else { t }
-}
-
-/// Whether `c` has a slot body drawn anywhere.
-fn body_drawn(doc: &Document, c: DeviceId) -> bool {
-    doc.representations_of(Subject::Device(c))
-        .any(|(_, r)| crate::devices::tags::rep_starter(doc, r).is_some_and(|s| SlotKind::of_symbol(s).is_some()))
-}
-
-/// What a slot's page shows.
-#[derive(Debug, Clone)]
-pub struct PageSlot {
-    pub slot: DeviceId,
-    pub ty: SlotKind,
-    /// The slot's tag.
-    pub tag: String,
-    /// Its channel count (0 without channels).
-    pub n: u32,
-    /// The channel indexes not drawn yet that a cell draws.
-    pub missing: Vec<u32>,
-    /// Whether the body is drawn too (it is drawn nowhere yet).
-    pub body: bool,
-}
-
-/// The slot `slot` names and what its page will show.
-///
-/// # Errors
-/// No such slot, a node, or one already drawn whole.
-pub fn page_slot(doc: &Document, slot: &str) -> Result<PageSlot, CmdError> {
-    let slot = crate::devices::tags::device_named(doc, slot)?;
-    let tag = crate::devices::tags::tag_words(doc, slot);
-    let ty = slot_kind_of(doc, slot).ok_or_else(|| {
-        CmdError::refused(match crate::plc::edit::node_of(doc, slot) {
-            Some(_) => format!("{tag} is a node, which has no symbol: its slots have the pages."),
-            None => format!("{tag} is not a PLC slot."),
-        })
-    })?;
-    let n = node::channel_count(doc, slot);
-    let pts = points(doc, slot);
-    let missing: Vec<u32> = (0..n).filter(|i| !pts.contains_key(i) && wiring_of(doc, slot, *i).is_some()).collect();
-    let body = !body_drawn(doc, slot) && ty.drawn_as().is_some();
-    if missing.is_empty() && !body && doc.representations_of(Subject::Device(slot)).next().is_none() {
-        return Err(CmdError::refused(format!("No symbol draws {tag} ({}).", node::type_name_of(doc, slot, ty))));
-    }
-    if missing.is_empty() && !body {
-        let pages = crate::plc::overview::pages_of(doc, slot);
-        let at = pages.first().map(|p| format!(" ({})", crate::references::cables::page_number_words(doc, *p))).unwrap_or_default();
-        return Err(CmdError::refused(if n > 0 { format!("All {n} channels of {tag} are drawn{at}.") } else { format!("{tag} is drawn{at}.") }));
-    }
-    Ok(PageSlot { slot, ty, tag, n, missing, body })
-}
-
-/// The page a slot's new page goes after: `after` (a page number as shown), else the last page on
-/// which a slot of the same node is drawn, else the last schematic page.
-///
-/// # Errors
-/// An `after` that names no page.
-pub fn after_page(doc: &Document, book: &Book, slot: DeviceId, after: Option<&str>) -> Result<Option<PageId>, CmdError> {
-    if let Some(n) = after {
-        let n = n.trim();
-        if n.is_empty() || n.chars().count() > MAX_AFTER {
-            return Err(CmdError::refused("`after` is a page number such as \"107\"."));
-        }
-        return book.order.iter().copied().find(|p| book.number(doc, *p) == n).map(Some).ok_or_else(|| CmdError::refused(format!("No page {n}.")));
-    }
-    // The last page on which a slot of the same node is drawn.
-    let mates: Vec<DeviceId> = match node::node_ref(doc, slot) {
-        NodeRef::Node(r) => doc.plc_slots(r).collect(),
-        NodeRef::None | NodeRef::Missing(_) => Vec::new(),
-    };
-    let pages: BTreeSet<PageId> =
-        mates.iter().flat_map(|c| doc.representations_of(Subject::Device(*c)).map(|(_, r)| r.page).collect::<Vec<_>>()).collect();
-    if let Some(p) = book.order.iter().rev().find(|p| pages.contains(p)) {
-        return Ok(Some(*p));
-    }
-    // Else the last schematic (not generated) page.
-    Ok(book.order.iter().rev().find(|p| crate::pages::generated::kind_of(doc, **p).is_none()).copied())
-}
-
-/// The cells and body of slot page `id` (not yet in the document; `ops` add it), appended to
-/// `ops`: cells start [`LEFT_MM`] from the left of the drawing area at 60 % of
-/// its height (a slot of outputs alone at 180°, at 40 %), each channel by its own cell; a row wider than the drawing
-/// area wraps into further rows [`ROW_PITCH_MM`] apart; the body goes after the last cell, its points on the cells' line.
-///
-/// # Errors
-/// A symbol that cannot be built, or the body's placement refused.
-#[allow(clippy::too_many_arguments)]
-pub fn plan_page_contents(
-    ledger: &Ledger, ids: &mut IdAllocator, high: &mut TagHigh, id: PageId, style: Style, pc: &PageSlot, ops: &mut Vec<Op>,
-) -> Result<(), CmdError> {
-    let doc = ledger.document();
-    let (slot, ty) = (pc.slot, pc.ty);
-    // The drawing area, in model units.
-    let spec = ecad_model::document::sheet::sheet_of(doc, id);
-    let k = ecad_model::document::sheet::unit_scale(doc.settings().length_unit);
-    // The frame's margins and its block's height.
-    let m = ecad_model::document::sheet::margins_of(doc, id);
-    let (l, b, r, t) = (
-        m.left + 5.0,
-        m.bottom + ecad_model::document::sheet::keep_out(doc, id) + 5.0,
-        f64::from(spec.width) - m.right - 5.0,
-        f64::from(spec.height) - m.top - 5.0,
-    );
-    let data = crate::plc::edit::slot_of(doc, slot);
-    let output = pc.n > 0 && (0..pc.n).all(|i| data.and_then(|m| m.signal_of(i)).is_some_and(crate::plc::address::shows_output));
-    let (y0, degrees) = if output { (b + 0.4 * (t - b), 180.0_f64) } else { (b + 0.6 * (t - b), 0.0) };
-    let mut x_next = l + LEFT_MM;
-    let mut y = y0;
-    let mut cell_point: Option<Pt> = None;
-    if !pc.missing.is_empty() {
-        let cells = Cells::of(doc, slot, &pc.missing);
-        let defs = cells.definitions(doc, ids, ops)?;
-        let mut used = crate::devices::placing::labels_of(doc, slot);
-        let numbered = numbered_for(doc, slot, None);
-        for (j, (i, starter)) in cells.0.iter().enumerate() {
-            let w = starter.size().0;
-            if j > 0 && x_next + w > r + 1e-6 {
-                y -= ROW_PITCH_MM;
-                x_next = l + LEFT_MM;
-            }
-            let x = x_next + w / 2.0;
-            let roles = roles_of(starter);
-            let pins = pins_for(doc, Some(slot), numbered, *i, &roles, &mut used);
-            let join = Join { index: *i, pins: roles.iter().copied().zip(pins).collect(), renumbered: Vec::new() };
-            let pl = Placement { origin: Pt::new(x * k, y * k), rotation: Radians::from(Degrees(degrees)), mirror: false, scale: 1.0 };
-            let def = defs.get(&starter.key).copied().ok_or(CmdError::refused("No channel symbol draws its signals."))?;
-            plan_cell(ids, id, style.clone(), def, starter, slot, &join, pl, ops)?;
-            x_next = x + w / 2.0;
-            let local = starter.definition()?.connection_points.first().map(|td| td.at).unwrap_or(Pt::new(0.0, 0.0));
-            cell_point = Some(pl.apply(local));
-        }
-    }
-    if pc.body {
-        let starter = ty.drawn_as().map(crate::symbols::catalogue::starter).ok_or(CmdError::refused("No body symbol for that type."))?;
-        let def = starter.definition()?;
-        let (bw, _) = starter.size();
-        // Its points on the line of the cells' points (it is the run's power end).
-        let local = def.connection_points.first().map(|td| td.at).unwrap_or(Pt::new(0.0, 0.0));
-        let rot = Radians::from(Degrees(degrees));
-        let x = x_next + bw / 2.0;
-        let origin = match cell_point {
-            Some(q) => {
-                let lp = Placement { origin: Pt::new(0.0, 0.0), rotation: rot, mirror: false, scale: 1.0 }.apply(local);
-                Pt::new(x * k, q.y - lp.y)
-            }
-            None => Pt::new(x * k, y * k),
-        };
-        let pl = Placement { origin, rotation: rot, mirror: false, scale: 1.0 };
-        let plan = crate::devices::placing::plan_place(ledger, ids, high, id, style, starter, pl, crate::devices::placing::Target::Join(slot))?;
-        ops.extend(plan.ops);
-    }
-    Ok(())
-}
-
-/// The message of a made slot page.
-pub fn page_message(number: &str, title: &str, tag: &str, first: u32, missing: &[u32]) -> String {
-    let what = if missing.is_empty() { "its body".to_string() } else { format!("{tag} {}", channels_words(first, missing)) };
-    format!("Made page {number} \"{title}\" with {what}.")
 }

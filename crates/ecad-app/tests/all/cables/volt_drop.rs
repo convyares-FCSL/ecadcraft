@@ -71,7 +71,7 @@ fn cables_missing(h: &mut H) -> Vec<String> {
 fn a_line_with_no_neutral_core_is_counted_as_its_load_is_connected() {
     let (_tmp, mut h) = demo(Deltas::default());
     let k = cable_over(&mut h, "Q02:2", "G01:L", "-W90", "20 m");
-    run(&mut h, "rating", json!({"cable": k.hex(), "load": "2"}));
+    run(&mut h, "rating", json!({"cable": k.hex(), "current_drawn": "2"}));
     assert_eq!(drop_of(&mut h, k), Err(vec!["supply".into()]), "the project's default supply does not stand in");
     assert!(cables_missing(&mut h).contains(&"Cables with no volt drop, no supply typed for the potential: 2".to_string()), "it and -W01");
     all_supplies(&mut h);
@@ -102,7 +102,7 @@ fn a_load_with_no_current_is_not_counted_as_nothing() {
     let k = cable_over(&mut h, "Q03:2", "S01:11", "-W91", "10 m");
     // The coil alone: 2 × 14.358 × 2 A × 10 m / 1000 = 0.57432 V, 2.39 % of 24 V: within 5 %, so it proves nothing.
     assert_eq!(drop_of(&mut h, k), Err(vec!["current".into()]));
-    assert!(cables_missing(&mut h).iter().any(|r| r.starts_with("Cables with no volt drop, load current not known: ")));
+    assert!(cables_missing(&mut h).iter().any(|r| r.starts_with("Cables with no volt drop, current drawn not known: ")));
     // At 40 m the coil alone drops four times that, 9.572 %: over the limit whatever the lamp draws.
     set(&mut h, k, "length", "40 m");
     let v = drop_of(&mut h, k).unwrap();
@@ -123,7 +123,7 @@ fn a_load_with_no_current_is_not_counted_as_nothing() {
     assert_eq!(said(&v), ["4.8 %", "24 V DC", "from 24V", "-Q03 rating"]);
     set(&mut h, k, "length", "15 m");
     let over = rows(&mut h, "voltdrop-over");
-    assert!(matches!(over.as_slice(), [r] if r.contains("-W91 would drop 7.2 % at 4 A, the rating of -Q03 (load current not known)")), "{over:?}");
+    assert!(matches!(over.as_slice(), [r] if r.contains("-W91 would drop 7.2 % at 4 A, the rating of -Q03 (current drawn not known)")), "{over:?}");
     // Every load known: 2 × 14.358 × 2.3 A × 10 m / 1000 = 0.660468 V, 2.75 %.
     draws(&mut h, "H01", Some("0.3"));
     set(&mut h, k, "length", "10 m");
@@ -182,7 +182,7 @@ fn the_rating_section_says_what_a_cables_figure_rests_on() {
     assert!(h.query_by_label("Worked out at: 4 A -Q03 rating").is_some(), "which it says it rests on");
     run(&mut h, "setprop", json!({"device": q.hex(), "key": "rating", "value": null}));
     h.run_steps(6);
-    assert!(h.query_by_label("Volt drop: \u{2014} load current not known").is_some(), "no figure from some of the loads");
+    assert!(h.query_by_label("Volt drop: \u{2014} current drawn not known").is_some(), "no figure from some of the loads");
 }
 
 /// A cable whose potentials give no supply: its voltage and system typed in its Rating section give the volt drop, and
@@ -192,7 +192,7 @@ fn a_cables_voltage_and_system_are_typed_in_its_rating_section() {
     let deltas = Deltas::default();
     let (_tmp, mut h) = demo(deltas.clone());
     let k = cable_over(&mut h, "Q02:2", "G01:L", "-W90", "20 m");
-    run(&mut h, "rating", json!({"cable": k.hex(), "load": "2"}));
+    run(&mut h, "rating", json!({"cable": k.hex(), "current_drawn": "2"}));
     assert_eq!(drop_of(&mut h, k), Err(vec!["supply".into()]));
     show(&mut h, ListsView::Cables);
     let row = h.state().dialogs.reports.as_ref().unwrap().cables.ids.iter().position(|c| *c == k).unwrap();

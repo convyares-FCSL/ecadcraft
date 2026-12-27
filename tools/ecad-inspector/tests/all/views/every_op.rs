@@ -64,7 +64,7 @@ fn style(layer: LayerId) -> Style {
 }
 
 fn line(page: PageId, layer: LayerId, x: f64) -> Item {
-    Item { page, style: style(layer), kind: ItemKind::Primitive(Primitive::Line { a: Pt::new(x, 0.0), b: Pt::new(x, 10.0) }) }
+    Item::new(page, style(layer), ItemKind::Primitive(Primitive::Line { a: Pt::new(x, 0.0), b: Pt::new(x, 10.0) }))
 }
 
 /// A valid project holding one of everything, then one transaction per op kind: the op and its
@@ -103,6 +103,7 @@ fn every_op_ledger() -> Ledger {
         polarity: None,
         protective_earth: false,
         not_used: false,
+        heading: None,
         role: None,
     };
     // More connection points of the device, for the wires' other ends.
@@ -116,10 +117,11 @@ fn every_op_ledger() -> Ledger {
         polarity: None,
         protective_earth: false,
         not_used: false,
+        heading: None,
         role: None,
     };
     let sym: ecad_model::ItemId = ids.fresh();
-    let sym_v = Item { page, style: style(layer), kind: ItemKind::Symbol(SymbolInstance { definition: def, placement: Placement::default() }) };
+    let sym_v = Item::new(page, style(layer), ItemKind::Symbol(SymbolInstance { definition: def, placement: Placement::default() }));
     let item: ecad_model::ItemId = ids.fresh();
     let item_v = line(page, layer, 5.0);
     let rep_sym: ecad_model::RepresentationId = ids.fresh();
@@ -132,6 +134,7 @@ fn every_op_ledger() -> Ledger {
         role: ecad_model::Role::Part(ecad_model::PartRole::Other),
         items: vec![sym],
         connection_points: Default::default(),
+        locked: false,
     };
     // The wire the route below runs, and a second wire, with no route, on two points of its own
     // (routes are drawn, wires are not; the rewrite keeps a route-less wire whose net no route
@@ -151,6 +154,7 @@ fn every_op_ledger() -> Ledger {
         role: ecad_model::Role::Route,
         items: vec![item],
         connection_points: Default::default(),
+        locked: false,
     };
     let cable: ecad_model::CableId = ids.fresh();
     let cable_v = Cable { cores: vec![Core::on_wire(wire, None)], ..Cable::default() };
@@ -201,12 +205,47 @@ fn every_op_ledger() -> Ledger {
         )
     };
     let link_v = ecad_model::DeviceLink { kind: ecad_model::LinkKind::MechanicalInterlock, a: pair[0], b: pair[1] };
+    let (report, set): (ecad_model::ReportId, ecad_model::OutputSetId) = (ids.fresh(), ids.fresh());
+    let wire_list = |name: &str| ecad_model::objects::report::Report {
+        name: name.parse().unwrap(),
+        ..ecad_model::objects::report::ready_made(ecad_model::objects::report::WIRE_LIST).unwrap()
+    };
+    let output_set = |name: &str| ecad_model::objects::output_set::OutputSet {
+        settings: ecad_model::objects::output_set::OutputSettings {
+            name: name.parse().unwrap(),
+            format: ecad_model::objects::output_set::OutputFormat::Pdf,
+            dxf_version: ecad_model::objects::output_set::DxfVersion::V2018,
+            explode: false,
+            black: true,
+            line_weights: true,
+            regular_text: false,
+            watermark: false,
+            print_date: false,
+            without: BTreeSet::new(),
+            release: false,
+        },
+        left_out: Default::default(),
+    };
+    // The customer's set: DXF in colour, without the wires' numbers.
+    let customer = ecad_model::objects::output_set::OutputSettings {
+        format: ecad_model::objects::output_set::OutputFormat::Dxf,
+        black: false,
+        without: [ecad_model::objects::output_set::PrintLayer::WireLabels].into(),
+        ..output_set("Customer").settings
+    };
+    // The site's set leaves out the second sheet of a report's page.
+    let site = ecad_model::objects::output_set::OutputSet {
+        left_out: [(page, ecad_model::objects::output_set::LeftOut::Sheets([1].into()))].into(),
+        ..output_set("Site")
+    };
     let linked = vec![
         Op::CreateDevice { id: pair[0], device: ecad_model::Device::default() },
         Op::CreateDevice { id: pair[1], device: ecad_model::Device::default() },
         Op::AddDeviceLink { id: link, link: link_v },
         Op::CreateAid { id: aid, aid: ecad_model::Aid::Box(ecad_model::LocationBox::default()) },
         Op::CreateLoosePart { id: loose, part: rail(2) },
+        Op::CreateReport { id: report, report: wire_list("Loom 1") },
+        Op::CreateOutputSet { id: set, set: output_set("Workshop") },
     ];
     ledger.commit(Author::User, "linked", linked).unwrap();
     // Two location entries, an enclosure at the first and a rail on its plate.
@@ -341,6 +380,7 @@ EOF
                 polarity: None,
                 protective_earth: false,
                 not_used: false,
+                heading: None,
                 role: None,
             },
         },
@@ -452,6 +492,14 @@ EOF
         Op::CreateLoosePart { id: ids.fresh(), part: rail(1) },
         Op::ModifyLoosePart { id: loose, before: rail(2), after: rail(3) },
         Op::DeleteLoosePart { id: loose, part: rail(2) },
+        // A report and an output set made, changed and removed, and a page left out of the set.
+        Op::CreateReport { id: ids.fresh(), report: wire_list("Loom 2") },
+        Op::ModifyReport { id: report, before: wire_list("Loom 1"), after: wire_list("Loom 3") },
+        Op::DeleteReport { id: report, report: wire_list("Loom 1") },
+        Op::CreateOutputSet { id: ids.fresh(), set: site },
+        Op::ModifyOutputSet { id: set, before: output_set("Workshop").settings, after: customer },
+        Op::SetOutputPage { id: set, page, before: None, after: Some(ecad_model::objects::output_set::LeftOut::Page) },
+        Op::DeleteOutputSet { id: set, set: output_set("Workshop") },
         // An enclosure and a panel item made, changed and removed.
         Op::CreateEnclosure { id: ids.fresh(), enclosure: box_at(cp2) },
         Op::ModifyEnclosure { id: enclosure, before: box_at(cp1), after: Enclosure { door: None, ..box_at(cp1) } },
@@ -488,6 +536,16 @@ fn ops_of(record: &Value) -> Vec<String> {
     record["ops"].as_array().map(|a| a.iter().filter_map(|o| o["op"].as_str().map(String::from)).collect()).unwrap_or_default()
 }
 
+/// Whether Readable says a wire list whole: one of these names, its columns, and what its rows are in order of.
+fn wire_list_said(report: &Value, names: &[&str]) -> bool {
+    let fields = |list: &str| -> Vec<&str> {
+        report["lists"]["wires"][list].as_array().map(|a| a.iter().filter_map(|c| c["field"].as_str()).collect()).unwrap_or_default()
+    };
+    report["name"].as_str().is_some_and(|n| names.contains(&n))
+        && ["wire_number", "from", "to", "cross_section"].iter().all(|c| fields("columns").contains(c))
+        && fields("sort") == ["from_location", "from", "to"]
+}
+
 #[test]
 fn every_op_kind_renders_raw_and_readable() {
     let dir = TempDir::new("lane-069");
@@ -521,8 +579,12 @@ fn every_op_kind_renders_raw_and_readable() {
         let hex = raw["hex"].as_str().unwrap();
         assert_eq!(raw["form"], "raw");
         assert!(!hex.is_empty() && hex.len() == 2 * raw["size"].as_u64().unwrap() as usize && raw["truncated"] == false, "{key}: {raw:#}");
+        // Raw is the same record: its bytes unpack to what Readable shows.
+        let bytes: Vec<u8> = (0..hex.len()).step_by(2).map(|i| u8::from_str_radix(&hex[i..i + 2], 16).unwrap()).collect();
+        let (_, unpacked) = ecad_inspector::text::decode_raw("transactions", &bytes).unwrap_or_else(|e| panic!("{key}: {e}"));
+        assert_eq!(&unpacked["record"], record, "{key}");
         for o in record["ops"].as_array().into_iter().flatten() {
-            // Readable names the check, and says off, or ignored and why; Raw is the same record's bytes.
+            // Readable names the check, and says off, or ignored and why.
             let said = match o["op"].as_str() {
                 Some("SetCheckSwitch") => o["check"] == "open-end" && o["at"] == "project" && (o["after"] == false || o["before"] == false),
                 Some("SetIgnore") => {
@@ -537,6 +599,34 @@ fn every_op_kind_renders_raw_and_readable() {
                         Some("tb-2") => order["typed"]["amount"]["qty"] == "14" && order["typed"]["typed_for"] == "8",
                         _ => false,
                     }
+                }
+                // An output set by its name, with how it is written and what it leaves out.
+                Some("CreateOutputSet" | "DeleteOutputSet") => {
+                    let (set, left_out) = (&o["set"]["settings"], &o["set"]["left_out"]);
+                    let whole = set["format"] == "pdf" && set["black"] == true && set["line_weights"] == true && set["release"] == false;
+                    whole
+                        && match set["name"].as_str() {
+                            Some("Workshop") => left_out.is_null(),
+                            Some("Site") => {
+                                left_out.as_object().is_some_and(|pages| pages.len() == 1 && pages.values().all(|p| *p == json!({"sheets": [1]})))
+                            }
+                            _ => false,
+                        }
+                }
+                // Both sides of a change, so what changed can be read.
+                Some("ModifyOutputSet") => {
+                    let workshop = |v: &Value| v["name"] == "Workshop" && v["format"] == "pdf" && v["black"] == true && v["without"].is_null();
+                    let customer =
+                        |v: &Value| v["name"] == "Customer" && v["format"] == "dxf" && v["black"] == false && v["without"] == json!(["wire_labels"]);
+                    (workshop(&o["before"]) && customer(&o["after"])) || (customer(&o["before"]) && workshop(&o["after"]))
+                }
+                Some("SetOutputPage") => {
+                    o["page"].is_string() && ((o["before"].is_null() && o["after"] == "page") || (o["before"] == "page" && o["after"].is_null()))
+                }
+                // A report by its name, with its columns and its order.
+                Some("CreateReport" | "DeleteReport") => wire_list_said(&o["report"], &["Loom 1", "Loom 2"]),
+                Some("ModifyReport") => {
+                    o["before"]["name"] != o["after"]["name"] && [&o["before"], &o["after"]].iter().all(|r| wire_list_said(r, &["Loom 1", "Loom 3"]))
                 }
                 _ => continue,
             };
@@ -555,7 +645,19 @@ fn every_op_kind_renders_raw_and_readable() {
             );
         }
     }
-    assert_eq!(choices_seen.len(), 3, "the switch, the ignored row and the BOM order are in the table");
+    let looked_at = [
+        "CreateOutputSet",
+        "CreateReport",
+        "DeleteOutputSet",
+        "DeleteReport",
+        "ModifyOutputSet",
+        "ModifyReport",
+        "SetBomOrder",
+        "SetCheckSwitch",
+        "SetIgnore",
+        "SetOutputPage",
+    ];
+    assert_eq!(choices_seen, looked_at.map(String::from).into(), "each of these changes is in the table");
     assert!(field_rule_seen, "the field rule's transaction is in the table");
     let readable_ops: BTreeSet<&str> = readable_ops.iter().map(String::as_str).collect();
     assert_eq!(readable_ops, all, "every op kind renders in Readable");

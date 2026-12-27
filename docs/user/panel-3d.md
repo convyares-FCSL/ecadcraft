@@ -47,7 +47,7 @@ panel yet, or with no size, is exported all the same; the message counts them. E
 A relative `path` is read from the project's folder. Without `path`, the reply holds the file's content (`exchange`): the form an agent uses, since agents name no
 files.
 
-Ctrl+K finds it as `export 3d`, which opens the command line with the command and its fields to fill in.
+Ctrl+Space finds it as `export 3d`, which opens the command line with the command and its fields to fill in.
 
 Refusals of the command: `+CP1 has no enclosure; add its panel layout page first.`, `+CP9 is not in the project's location
 list.`, `Cannot write C:/…: <reason>.`
@@ -332,7 +332,7 @@ device drawn as it looks in 3D. You name no file: it takes the last one written 
 itself, and it is one undo step.
 
 The button is on the card and in the ribbon of **Panels ▸ 3D**, in Properties of the layout page once a drawing waits
-(**3D design**), and on the [Checks](checks.md#panel-not-as-in-3d) rows it puts right. Ctrl+K finds it as `update from 3d`.
+(**3D design**), and on the [Checks](checks/panel.md#panel-not-as-in-3d) rows it puts right. Ctrl+Space finds it as `update from 3d`.
 
 - **Nothing to decide:** the panel is updated, its layout page is shown, and one line says what changed, what stayed as ECAD has it and how
   many things in 3D were not placed: `+CP1 updated from 3D: 12 devices moved, 2 rails added, 1 in 3D not placed`.
@@ -393,7 +393,7 @@ the `drawing` and each `question` as they came: `ecad` keeps ECAD's value and `i
 - **`part 2 of it is missing`** or **`they are of two sendings`**: SolidCraft was still writing, or stopped. Export again.
 - **`sent again from 3D since these questions were asked`**: the answers were for the drawing before. Look at the new one.
 
-[Checks](checks.md#panel-not-as-in-3d) then says where the panel is not as in 3D, and what was left out.
+[Checks](checks/panel.md#panel-not-as-in-3d) then says where the panel is not as in 3D, and what was left out.
 
 An agent with no files passes `panelexport`'s `exchange` to the plugin's `import-text`. To export the panel back, it has to be imported
 from a file in the folder.

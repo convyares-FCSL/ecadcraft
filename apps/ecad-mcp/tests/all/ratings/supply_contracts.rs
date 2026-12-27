@@ -46,9 +46,10 @@ fn a_supply_and_a_rated_voltage_by_the_agent_then_refused_with_writes_off() {
         let m = c.exec("place", json!({"symbol": "motor3", "at": [100, 100]}))["device"].clone();
         let doc = c.doc();
         let id = ecad_model::DeviceId::parse(m.as_str().unwrap()).unwrap();
+        // A line point: its earth, which the identities may put first, feeds nothing.
         let at = ecad_model::connectivity::derive::connection_point_positions(&doc, doc.page_order()[0])
             .into_iter()
-            .find(|(t, _, _)| doc.connection_points().get(t).and_then(|x| x.device()) == Some(id))
+            .find(|(t, _, _)| doc.connection_points().get(t).is_some_and(|x| x.device() == Some(id) && !x.protective_earth))
             .map(|(_, _, p)| p)
             .unwrap();
         // A wire runs between two connection points: one at its free end.

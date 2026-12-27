@@ -25,6 +25,7 @@ pub(crate) mod later;
 pub mod pages;
 pub mod potentials;
 pub(crate) mod project;
+pub mod projects;
 pub mod rev_scheme;
 pub mod sheets;
 pub(crate) mod sheets_window;
@@ -97,6 +98,8 @@ pub enum Section {
     Display,
     /// Appearance, at its developer switch.
     Developer,
+    /// Projects and copies.
+    Projects,
     Shortcuts,
 }
 
@@ -144,14 +147,14 @@ impl Group {
             Group::Drawing => &[Section::Sheet, Section::PageTypes, Section::TextStyles, Section::Tags, Section::References],
             Group::Content => &[Section::Wires, Section::Terminals, Section::PartsList, Section::Plc, Section::Panel],
             Group::Release => &[Section::Revisions, Section::Checks],
-            Group::Computer => &[Section::Display, Section::Shortcuts],
+            Group::Computer => &[Section::Display, Section::Projects, Section::Shortcuts],
         }
     }
 }
 
 impl Section {
     /// The list, in display order: every group's pages.
-    pub const ALL: [Section; 18] = [
+    pub const ALL: [Section; 19] = [
         Section::Project,
         Section::Standards,
         Section::UserFields,
@@ -169,6 +172,7 @@ impl Section {
         Section::Revisions,
         Section::Checks,
         Section::Display,
+        Section::Projects,
         Section::Shortcuts,
     ];
 
@@ -206,6 +210,7 @@ impl Section {
             Section::Checks => tr!("cables.list.checks"),
             Section::UserFields => tr!("settings.user_fields.user_fields"),
             Section::Display | Section::Developer => tr!("settings.display.appearance"),
+            Section::Projects => tr!("settings.projects.title"),
             Section::Shortcuts => tr!("settings.shortcuts"),
         }
     }
@@ -230,6 +235,7 @@ impl Section {
             Section::Checks => tr!("settings.checks.about"),
             Section::UserFields => tr!("settings.user_fields.about"),
             Section::Display | Section::Developer => tr!("settings.how_ecadcraft_looks_on_this_computer"),
+            Section::Projects => tr!("settings.projects.about"),
             Section::Shortcuts => tr!("settings.the_keys_on_this_computer"),
         }
     }
@@ -255,6 +261,7 @@ impl Section {
             Section::UserFields => "settings.user_fields",
             Section::Display => "settings.display",
             Section::Developer => "settings.developer",
+            Section::Projects => "settings.projects",
             Section::Shortcuts => "settings.shortcuts",
         }
     }
@@ -286,6 +293,9 @@ pub struct Settings {
     pub link_3d: crate::panels::three_d::LinkSaid,
     /// The Device card on an image picked on the page.
     pub images_tab: crate::inspector::images::ImagesTab,
+    pub text_tab: crate::inspector::texts::TextTab,
+    /// The Device card on picked shapes.
+    pub shape_tab: crate::inspector::shapes::ShapeTab,
     pub inspector: crate::inspector::Inspector,
     /// The workspace Settings was opened over: choosing another in the top bar closes it.
     pub over: Option<Workspace>,
@@ -297,6 +307,8 @@ pub struct Settings {
     pub adding: Option<ecad_electrical::locations::designations::Aspect>,
     /// Wiring ▸ Potentials' table.
     pub potentials: potentials::Potentials,
+    /// Project info's picture of the title block.
+    pub(crate) title_block: crate::title_blocks::picture::Picture,
     /// Checks' field table.
     pub checks: checks::ChecksView,
     /// User fields' names being typed.
@@ -494,6 +506,7 @@ pub fn show(t: &mut App, ui: &mut egui::Ui) {
             Section::UserFields => user_fields::show(t, ui),
             Section::AgentAccess => agent::show(t, ui),
             Section::Display | Section::Developer => display::show(t, ui),
+            Section::Projects => projects::show(t, ui),
             Section::Shortcuts => later::shortcuts(ui),
         };
         in_rect(ui, body, "ecad.settings.body", |ui| {
@@ -633,7 +646,7 @@ fn list_ui(t: &mut App, ui: &mut egui::Ui, list: Rect, back: &str) -> (Option<Se
             bar::text_at(ui, text_x, r.center().y, sec.label(), ui_type::BODY, ecad_widgets::color(if on { s.text } else { s.text_2 }));
             // Standards counts its defaults, Page types its types, Checks the checks that are on.
             let count = match *sec {
-                Section::Standards => Some(ecad_drawing_style::REGISTRY.entries().count()),
+                Section::Standards => Some(standards_list::entries().count()),
                 Section::PageTypes => t.settings.pages.snapshot.as_ref().map(|s| s.rows.len()),
                 Section::Checks => t.settings.checks.snapshot.as_ref().map(|s| CheckGroup::ALL.iter().map(|g| s.checks_on(*g).0).sum()),
                 _ => None,
@@ -767,31 +780,4 @@ pub(crate) fn row<R>(ui: &mut egui::Ui, label: &str, add: impl FnOnce(&mut egui:
         add(ui)
     })
     .inner
-}
-
-/// A row whose value does not exist yet: a dashed box with its words in grey.
-pub(crate) fn later_row(ui: &mut egui::Ui, label: &str, words: &str) {
-    row(ui, label, |ui| later_box(ui, words, 28.0));
-}
-
-/// A dashed box with grey words: something that comes later.
-pub(crate) fn later_box(ui: &mut egui::Ui, words: &str, h: f32) {
-    let s = ecad_widgets::SHELL;
-    let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), h), egui::Sense::hover());
-    dashed_rect(ui.painter(), r.shrink(0.5), ecad_widgets::color(s.line_strong));
-    ui.painter().text(
-        pos2(r.left() + space::M, r.center().y),
-        egui::Align2::LEFT_CENTER,
-        words,
-        bar::font(ui, ui_type::BODY),
-        ecad_widgets::color(s.text_3),
-    );
-    resp.on_hover_text(tr!("inspector.device.not_available_yet"));
-}
-
-/// A dashed rectangle outline.
-pub(crate) fn dashed_rect(p: &egui::Painter, r: Rect, c: egui::Color32) {
-    let st = egui::Stroke::new(ecad_widgets::tokens::line::HAIRLINE_PX, c);
-    let pts = [r.left_top(), r.right_top(), r.right_bottom(), r.left_bottom(), r.left_top()];
-    p.extend(egui::Shape::dashed_line(&pts, st, 4.0, 3.0));
 }

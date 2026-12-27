@@ -420,6 +420,14 @@ fn look_check_home() {
     h.state_mut().open_help();
     h.run_steps(6);
     let _ = shot(&h, &deltas, &out.join("look-help-cables.png"));
+    // The ? of a row on the Checks screen: Help opens on that check's topic.
+    h.state_mut().set_home(false);
+    h.state_mut().show_checks();
+    h.run_steps(8);
+    let _ = shot(&h, &deltas, &out.join("look-checks-help-button.png"));
+    h.state_mut().open_help_on(ecad_electrical::checks::Kind::VoltdropOver);
+    h.run_steps(6);
+    let _ = shot(&h, &deltas, &out.join("look-help-check.png"));
     h.state_mut().shell.home.view = ecad_app::shell::home::View::Recent;
     h.state_mut().ask_new_project();
     h.run_steps(6);
@@ -453,12 +461,12 @@ fn look_check_calculations() {
     h.get_by_label_contains("-G01").click();
     h.run_steps(6);
     let _ = shot(&h, &deltas, &out.join("look-calc-power.png"));
-    // An enclosure for Heat: every device of the demo goes in +CP1, three with a dissipation typed.
+    // An enclosure for Heat: every device of the demo goes in +CP1, three with a heat loss typed.
     let ids: Vec<String> = ecad_widgets::table::TableSource::keys(&h.state().panel.devices.source).iter().map(|k| k.hex()).collect();
     for (i, id) in ids.iter().enumerate() {
         let _ = h.state_mut().cad.run("setprop", serde_json::json!({"device": id, "key": "location", "value": "+CP1"}));
         if i < 3 {
-            let _ = h.state_mut().cad.run("setprop", serde_json::json!({"device": id, "key": "dissipation", "value": format!("{} W", 4 + 4 * i)}));
+            let _ = h.state_mut().cad.run("setprop", serde_json::json!({"device": id, "key": "heat_loss", "value": format!("{} W", 4 + 4 * i)}));
         }
     }
     let _ = h.state_mut().cad.run("enclosure", serde_json::json!({"location": "+CP1", "size": "600x800x250"}));

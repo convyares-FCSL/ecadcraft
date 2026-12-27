@@ -173,7 +173,7 @@ fn reference_end(h: &mut H, page: PageId, cable: CableId, at: Pt, n: u128) -> (I
     let rep = RepresentationId::from(0x0901_0000_0000_0000_0000_0000_0000_0000 + n);
     let style = Style { layer, color: Color::ByLayer, linetype: "ByLayer".parse().unwrap(), lineweight: -1 };
     let ops = vec![
-        Op::AddItem { id: item, item: Item { page, style, kind: ItemKind::Primitive(Primitive::Point { at }) } },
+        Op::AddItem { id: item, item: Item::new(page, style, ItemKind::Primitive(Primitive::Point { at })) },
         Op::LinkRepresentation {
             id: rep,
             rep: Representation {
@@ -185,6 +185,7 @@ fn reference_end(h: &mut H, page: PageId, cable: CableId, at: Pt, n: u128) -> (I
                 role: ecad_model::Role::Reference,
                 items: vec![item],
                 connection_points: Default::default(),
+                locked: false,
             },
         },
     ];
@@ -674,7 +675,7 @@ fn hostile_geometry_never_panics() {
     let style = Style { layer, color: Color::ByLayer, linetype: "ByLayer".parse().unwrap(), lineweight: -1 };
     let item = ItemId::from(77);
     doc.edit_parts(|parts| {
-        parts.items.insert(item, Item { page, style, kind: ItemKind::Primitive(Primitive::Point { at: Pt::new(f64::NAN, 0.0) }) });
+        parts.items.insert(item, Item::new(page, style, ItemKind::Primitive(Primitive::Point { at: Pt::new(f64::NAN, 0.0) })));
     });
     doc.edit_parts(|parts| {
         parts.representations.insert(
@@ -688,6 +689,7 @@ fn hostile_geometry_never_panics() {
                 role: ecad_model::Role::Reference,
                 items: vec![item],
                 connection_points: Default::default(),
+                locked: false,
             },
         );
     });
@@ -1004,7 +1006,7 @@ fn reference_end_cores(h: &mut H, page: PageId, cable: CableId, at: Pt, n: u128)
     let rep = RepresentationId::from(0x0978_0000_0000_0000_0000_0000_0000_0000 + n);
     let style = style(h);
     let ops = vec![
-        Op::AddItem { id: item, item: Item { page, style, kind: ItemKind::Primitive(Primitive::Point { at }) } },
+        Op::AddItem { id: item, item: Item::new(page, style, ItemKind::Primitive(Primitive::Point { at })) },
         Op::LinkRepresentation {
             id: rep,
             rep: Representation {
@@ -1016,6 +1018,7 @@ fn reference_end_cores(h: &mut H, page: PageId, cable: CableId, at: Pt, n: u128)
                 role: ecad_model::Role::Reference,
                 items: vec![item],
                 connection_points: Default::default(),
+                locked: false,
             },
         },
     ];

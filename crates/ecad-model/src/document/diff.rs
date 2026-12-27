@@ -25,6 +25,8 @@ use crate::naming::id::{FolderId, PageId};
 use crate::objects::bom::BomOrders;
 use crate::objects::checks::{CheckSwitches, Ignored};
 use crate::objects::fields::{FieldRules, RuleLevel};
+use crate::objects::output_set::OutputSets;
+use crate::objects::report::Reports;
 use crate::objects::styles::{StyleCatalogue, StyleCatalogues, StyleLayer, StyleRef};
 use crate::{Document, Properties, Wire};
 
@@ -351,6 +353,8 @@ pub fn ops_between_in(from: &Document, to: &Document, keep_project_key: &dyn Fn(
         }
         ignores(&from.ignored, &to.ignored, &mut link_adds);
         orders(&from.bom_orders, &to.bom_orders, &mut link_adds);
+        output_sets(&from.output_sets, &to.output_sets, &mut link_adds);
+        reports(&from.reports, &to.reports, &mut link_adds);
     }
 
     // The project.
@@ -469,6 +473,39 @@ fn orders(from: &BomOrders, to: &BomOrders, out: &mut Vec<Op>) {
     }
 }
 
+/// The output sets from `from` to `to`.
+fn output_sets(from: &OutputSets, to: &OutputSets, out: &mut Vec<Op>) {
+    for (id, a) in from {
+        let id = *id;
+        let Some(b) = to.get(&id) else {
+            out.push(Op::DeleteOutputSet { id, set: a.clone() });
+            continue;
+        };
+        if a.settings != b.settings {
+            out.push(Op::ModifyOutputSet { id, before: a.settings.clone(), after: b.settings.clone() });
+        }
+        for page in a.left_out.keys().chain(b.left_out.keys()).copied().collect::<BTreeSet<_>>() {
+            let (before, after) = (a.left_out.get(&page).cloned(), b.left_out.get(&page).cloned());
+            if before != after {
+                out.push(Op::SetOutputPage { id, page, before, after });
+            }
+        }
+    }
+    out.extend(to.iter().filter(|(id, _)| !from.contains_key(id)).map(|(id, set)| Op::CreateOutputSet { id: *id, set: set.clone() }));
+}
+
+/// The reports from `from` to `to`.
+fn reports(from: &Reports, to: &Reports, out: &mut Vec<Op>) {
+    for (id, a) in from {
+        match to.get(id) {
+            None => out.push(Op::DeleteReport { id: *id, report: a.clone() }),
+            Some(b) if a != b => out.push(Op::ModifyReport { id: *id, before: a.clone(), after: b.clone() }),
+            Some(_) => {}
+        }
+    }
+    out.extend(to.iter().filter(|(id, _)| !from.contains_key(id)).map(|(id, report)| Op::CreateReport { id: *id, report: report.clone() }));
+}
+
 /// The objects `ops` name, by kind and ID (for counting what a restore changes).
 pub fn objects(ops: &[Op]) -> BTreeMap<(&'static str, u128), usize> {
     let mut out = BTreeMap::new();
@@ -509,6 +546,10 @@ pub fn objects(ops: &[Op]) -> BTreeMap<(&'static str, u128), usize> {
             Op::SetCheckSwitch { check, .. } => ("check_switch", *check as u128),
             Op::SetIgnore { .. } => ("ignored_check", 0),
             Op::SetBomOrder { .. } => ("bom_order", 0),
+            Op::CreateOutputSet { id, .. } | Op::DeleteOutputSet { id, .. } | Op::ModifyOutputSet { id, .. } | Op::SetOutputPage { id, .. } => {
+                ("output_set", id.0)
+            }
+            Op::CreateReport { id, .. } | Op::DeleteReport { id, .. } | Op::ModifyReport { id, .. } => ("report", id.0),
             Op::SetStyle { id, .. } => match id {
                 StyleRef::Own(n) => ("style", *n),
                 StyleRef::Builtin(w) => ("style", w.bytes().fold(0u128, |h, b| h.wrapping_mul(31).wrapping_add(u128::from(b)))),

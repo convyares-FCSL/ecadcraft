@@ -38,6 +38,9 @@ const BLOCK_GAP_MM: f64 = 8.0;
 const CELL_W_MM: f64 = 18.0;
 const CELL_H_MM: f64 = 13.0;
 const CELL_ROW_MM: f64 = 17.0;
+/// The width of the logo's box, and the space above and below it.
+const LOGO_W_MM: f64 = 65.0;
+const LOGO_GAP_MM: f64 = 5.0;
 /// Most legend columns; the cells spread evenly over the rows they need (8 cells: two rows of 4),
 /// so no row is left half empty.
 const LEGEND_COLUMNS: usize = 5;
@@ -427,6 +430,8 @@ pub struct Layout {
     pub area: (f64, f64, f64, f64),
     /// The scale against A3.
     pub s: f64,
+    /// The logo's box, above the blocks at the left: left, bottom, right, top.
+    pub logo: (f64, f64, f64, f64),
     /// The heading line's and the customer line's y, and the top of the blocks.
     pub heading_y: f64,
     pub customer_y: f64,
@@ -507,6 +512,7 @@ pub fn layout(doc: &Document, input: &FrameInput, cover_mm: f64) -> Layout {
     let fit = LegendFit { shown: if on(Block::SymbolLegend) { take } else { 0 }, all: cells.len() };
     Layout {
         area: (l, b, r, t),
+        logo: (bl, y + LOGO_GAP_MM * s, bl + LOGO_W_MM * s, t - LOGO_GAP_MM * s),
         s,
         heading_y,
         customer_y,

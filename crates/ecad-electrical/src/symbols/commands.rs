@@ -678,14 +678,15 @@ pub(crate) fn update_ops(doc: &Document, ids: &mut IdAllocator, rows: &[&Row], n
                     let label = if term.label == td.label && r.connection_points.is_empty() { &nd.label } else { &term.label };
                     let accepts = if term.accepts == td.accepts { nd.accepts } else { term.accepts };
                     let polarity = nd.polarity;
-                    let side = |d: &ConnectionPointDef| {
+                    let side = |def: &Definition, d: &ConnectionPointDef| {
                         crate::symbols::starts_on(
                             Some(&comp.device_type),
+                            def,
                             d,
                             &d.label.as_ref().map_or_else(|| d.key.to_string(), ToString::to_string),
                         )
                     };
-                    let role = if nd.role != td.role && term.role == side(td) { side(nd) } else { term.role };
+                    let role = if nd.role != td.role && term.role == side(old, td) { side(new, nd) } else { term.role };
                     if (*label != term.label || accepts != term.accepts || polarity != term.polarity || role != term.role) && rewritten.insert(t) {
                         let after = ConnectionPoint { label: label.clone(), accepts, polarity, role, ..term.clone() };
                         ops.push(Op::RemoveConnectionPoint { id: t, connection_point: term.clone() });
@@ -725,8 +726,10 @@ pub(crate) fn update_ops(doc: &Document, ids: &mut IdAllocator, rows: &[&Row], n
                     polarity: nd.polarity,
                     protective_earth: crate::symbols::seeds_pe(new, &nd.key),
                     not_used: false,
+                    heading: None,
                     role: crate::symbols::starts_on(
                         doc.devices().get(&c).map(|d| &d.device_type),
+                        new,
                         nd,
                         &nd.label.as_ref().map_or_else(|| nd.key.to_string(), ToString::to_string),
                     ),
@@ -818,7 +821,10 @@ pub(crate) fn plan_new(doc: &Document, ids: &mut IdAllocator, content: &Content,
         Some(f) => match doc.definitions().get(&f) {
             Some(d) => Comes::of(d, d.origin.clone().filter(|o| o.library != PROJECT_SYMBOLS)),
             None => {
-                let s = symbols::catalogue::STARTERS.iter().find(|s| s.id == f).ok_or(CmdError::refused("No such definition to copy from."))?;
+                let s = symbols::catalogue::STARTERS
+                    .iter()
+                    .find(|s| s.id == f)
+                    .ok_or(CmdError::not_found("definition", "No such definition to copy from."))?;
                 let d = s.definition()?;
                 Comes::of(d, d.origin.clone())
             }
@@ -1096,7 +1102,9 @@ pub fn shifted(p: &Primitive, o: Pt) -> Primitive {
         Primitive::Polyline { vertices, closed, bulges } => Primitive::Polyline { vertices: vertices.into_iter().map(m).collect(), closed, bulges },
         Primitive::Arc { center, radius, start, end } => Primitive::Arc { center: m(center), radius, start, end },
         Primitive::Circle { center, radius } => Primitive::Circle { center: m(center), radius },
-        Primitive::Text { at, height, rotation, value, halign, valign } => Primitive::Text { at: m(at), height, rotation, value, halign, valign },
+        Primitive::Text { at, height, rotation, value, halign, valign, width } => {
+            Primitive::Text { at: m(at), height, rotation, value, halign, valign, width }
+        }
         Primitive::Point { at } => Primitive::Point { at: m(at) },
     }
 }
@@ -1115,6 +1123,7 @@ pub fn not_plain(doc: &Document, i: ItemId) -> String {
         },
         Some(Subject::Aid(a)) => match doc.aids().get(&a).map(ecad_model::Aid::kind) {
             Some(ecad_model::AidKind::Box) => "A location box".to_string(),
+            Some(ecad_model::AidKind::Cloud) => "A revision cloud".to_string(),
             Some(ecad_model::AidKind::Continuation) | None => "A continuation".to_string(),
         },
         None => "Part of the selection".to_string(),
@@ -1273,14 +1282,11 @@ pub fn plan_promote(doc: &Document, ids: &mut IdAllocator, c: DeviceId, mut cont
     }
     ops.push(Op::AddItem {
         id: item,
-        item: Item {
-            page: rep.page,
+        item: Item::new(
+            rep.page,
             style,
-            kind: ItemKind::Symbol(SymbolInstance {
-                definition: id,
-                placement: Placement { origin, rotation: Radians(0.0), mirror: false, scale: 1.0 },
-            }),
-        },
+            ItemKind::Symbol(SymbolInstance { definition: id, placement: Placement { origin, rotation: Radians(0.0), mirror: false, scale: 1.0 } }),
+        ),
     });
     ops.push(Op::LinkRepresentation {
         id: new_rep,
@@ -1293,6 +1299,7 @@ pub fn plan_promote(doc: &Document, ids: &mut IdAllocator, c: DeviceId, mut cont
             role: ecad_model::Role::Part(part),
             items: vec![item],
             connection_points: BTreeMap::new(),
+            locked: false,
         },
     });
     ops.push(Op::SetDeviceDefinition { id: c, before: comp.definition, after: Some(id) });
@@ -1335,7 +1342,7 @@ pub fn plan_place(
 ) -> Result<PlacedProject, CmdError> {
     let key = def.defaults.key.as_ref().map(|k| k.to_string()).unwrap_or_default();
     let (item, representation): (ItemId, RepresentationId) = (ids.fresh(), ids.fresh());
-    let instance = Item { page, style, kind: ItemKind::Symbol(SymbolInstance { definition: def_id, placement: pl }) };
+    let instance = Item::new(page, style, ItemKind::Symbol(SymbolInstance { definition: def_id, placement: pl }));
     let mut ops = Vec::new();
     let doc = ledger.document();
     match (symbols::project::join_of(def), join) {
@@ -1380,7 +1387,8 @@ pub fn plan_place(
                         polarity: td.polarity,
                         protective_earth: crate::symbols::seeds_pe(def, &td.key),
                         not_used: false,
-                        role: crate::symbols::starts_on(device_type, td, &label),
+                        heading: None,
+                        role: crate::symbols::starts_on(device_type, def, td, &label),
                     },
                 });
                 cps.insert(t, td.at);
@@ -1398,6 +1406,7 @@ pub fn plan_place(
                     role: ecad_model::Role::Part(if additional { ecad_model::PartRole::Additional } else { def.part_role }),
                     items: vec![item],
                     connection_points: cps.clone(),
+                    locked: false,
                 },
             });
             // Free line ends lying on its new points land on them.
@@ -1450,8 +1459,10 @@ pub fn plan_place(
                         polarity: td.polarity,
                         protective_earth: crate::symbols::seeds_pe(def, &td.key),
                         not_used: false,
+                        heading: None,
                         role: crate::symbols::starts_on(
                             Some(&device_type),
+                            def,
                             td,
                             &td.label.as_ref().map_or_else(|| td.key.to_string(), ToString::to_string),
                         ),
@@ -1472,6 +1483,7 @@ pub fn plan_place(
                     role: ecad_model::Role::Part(def.part_role),
                     items: vec![item],
                     connection_points: BTreeMap::new(),
+                    locked: false,
                 },
             });
             // Free line ends lying on its new points land on them.

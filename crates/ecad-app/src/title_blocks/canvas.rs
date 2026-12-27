@@ -233,6 +233,18 @@ pub(crate) fn field_text(
     }
 }
 
+/// A caption's height with no sample page to read it from (mm).
+const CAPTION_MM: f64 = 1.8;
+
+/// Paint `text` with its capitals, `cap` px high, hung from or centred on `at`, as the page places them.
+fn paint_caps(p: &egui::Painter, at: Pos2, align: Align2, text: String, font: egui::FontId, cap: f32, ink: Color32) {
+    let galley = p.layout_no_wrap(text, font, ink);
+    let base = galley.rows.first().map_or(cap, |r| r.pos.y + r.glyphs.first().map_or(cap, |g| g.pos.y));
+    let x = align.x().align_size_within_range(galley.size().x, at.x..=at.x).min;
+    let y = if align.y() == egui::Align::Min { at.y + cap } else { at.y + cap / 2.0 };
+    p.galley(pos2(x, y - base), galley, ink);
+}
+
 /// Paint the text `value` in box `r` (screen) with `draw`; returns whether it was cut.
 fn paint_text(p: &egui::Painter, v: View, r: &BRect, top_gap: f64, value: &str, draw: &TextDraw, ink: Color32) -> bool {
     if value.is_empty() {
@@ -256,7 +268,7 @@ fn paint_text(p: &egui::Painter, v: View, r: &BRect, top_gap: f64, value: &str, 
     } else {
         ecad_widgets::style::ui_font(px * wf as f32)
     };
-    p.text(v.at(x, y), align, shown, font, ink);
+    paint_caps(p, v.at(x, y), align, shown, font, draw.size as f32 * v.k, ink);
     cut
 }
 
@@ -267,7 +279,10 @@ fn dashed_rect(p: &egui::Painter, r: Rect, stroke: Stroke) {
 
 /// Paint the block's items (and their editor marks) in `v`.
 #[allow(clippy::too_many_arguments)]
-fn paint_items(ui: &egui::Ui, v: View, d: &Draft, sample: Option<&Sample>, sample_on: bool, sheet: &ecad_model::palette::Sheet, marks: bool) {
+pub(crate) fn paint_items(
+    ui: &egui::Ui, v: View, d: &Draft, logos: &super::Logos, sample: Option<&Sample>, sample_on: bool, sheet: &ecad_model::palette::Sheet,
+    marks: bool,
+) {
     let p = ui.painter();
     let s = ecad_widgets::SHELL;
     let ink = c32(sheet.ink);
@@ -292,9 +307,10 @@ fn paint_items(ui: &egui::Ui, v: View, d: &Draft, sample: Option<&Sample>, sampl
                 let r = v.rect(at);
                 let mut gap = 0.0;
                 if let Some(l) = label.as_deref().filter(|l| !l.is_empty()) {
-                    let px = (1.8 * v.k / 0.72).max(4.0);
-                    p.text(v.at(at.x + 1.0, at.top() - 1.0), Align2::LEFT_TOP, l, ecad_widgets::style::ui_font(px), ink2);
-                    gap = 1.8 + 1.5;
+                    let mm = sample.map_or(CAPTION_MM, |s| s.input.text.caption.mm);
+                    let (cap, font) = (mm as f32 * v.k, ecad_widgets::style::ui_font((mm as f32 * v.k / 0.72).max(4.0)));
+                    paint_caps(p, v.at(at.x + 1.0, at.top() - 1.0), Align2::LEFT_TOP, l.to_string(), font, cap, ink2);
+                    gap = mm + ecad_engine::title_blocks::layout::CAPTION_GAP_MM;
                 }
                 let (value, name) = field_text(sample, sample_on, b, if_empty);
                 let c = if name { ink2 } else { colour(draw) };
@@ -308,9 +324,14 @@ fn paint_items(ui: &egui::Ui, v: View, d: &Draft, sample: Option<&Sample>, sampl
             BlockItem::RevTable { at, rows, header, newest } => {
                 paint_table(p, v, at, *rows, *header, *newest, sample.filter(|_| sample_on), ink, ink2)
             }
-            BlockItem::Logo { at, prims, .. } => {
+            BlockItem::Logo { at, prims, image, .. } => {
                 let r = v.rect(at);
-                if prims.is_empty() {
+                if let Some((_, Some(picture))) = logos.of(*image, prims) {
+                    ecad_widgets::table::paint_picture(ui, r, picture);
+                    if marks {
+                        dashed_rect(p, r, Stroke::new(ecad_widgets::tokens::line::HAIRLINE_PX, accent));
+                    }
+                } else if prims.is_empty() || image.is_some() {
                     if marks {
                         dashed_rect(p, r.shrink(1.0), Stroke::new(ecad_widgets::tokens::line::HAIRLINE_PX, accent));
                         p.text(r.center(), Align2::CENTER_CENTER, tr!("title_blocks.canvas.logo"), ecad_widgets::style::ui_font(13.0), accent);
@@ -506,7 +527,7 @@ pub(crate) fn show(ui: &mut egui::Ui, main: Rect, ed: &mut Editor, sheet: &ecad_
         bar::font(ui, ui_type::SMALL),
         c32(s.text_3),
     );
-    paint_items(ui, v, d, sample_data.as_ref(), ed.sample, sheet, true);
+    paint_items(ui, v, d, &ed.logos, sample_data.as_ref(), ed.sample, sheet, true);
     if d.now.layout.items.is_empty() {
         p.text(
             v.at(w / 2.0, h / 2.0),
@@ -593,8 +614,8 @@ pub(crate) fn show(ui: &mut egui::Ui, main: Rect, ed: &mut Editor, sheet: &ecad_
         egui::Area::new(egui::Id::unique("ecad.tb.logo_prompt")).order(egui::Order::Foreground).fixed_pos(pop.min).show(ui.ctx(), |ui| {
             frame.show(ui, |ui| {
                 ui.set_width(pop.width() - 2.0 * space::S);
-                ui.label(egui::RichText::new(tr!("title_blocks.canvas.a_dxf_drawing_for_the_logo")).small().color(c32(s.text_2)));
-                crate::shell::pick::path_field(ui, &mut ask.path, LOGO_PATH, crate::shell::pick::DXF_FILE, None);
+                ui.label(egui::RichText::new(tr!("title_blocks.canvas.a_picture_or_drawing_for_the_logo")).small().color(c32(s.text_2)));
+                crate::shell::pick::path_field(ui, &mut ask.path, LOGO_PATH, crate::shell::pick::LOGO_FILE, None);
                 if let Some(e) = &ask.error {
                     ui.label(egui::RichText::new(e).small().color(c32(s.error)));
                 }

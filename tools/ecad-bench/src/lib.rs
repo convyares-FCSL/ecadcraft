@@ -18,6 +18,7 @@
 pub(crate) mod bom;
 pub mod cables;
 pub mod calls;
+pub mod compare;
 pub mod connectors;
 pub mod container;
 pub mod generate;
@@ -33,6 +34,7 @@ pub(crate) mod release;
 pub mod report;
 pub(crate) mod reports;
 pub mod rich;
+pub mod save_as;
 pub mod saves;
 pub(crate) mod strips;
 pub mod styles;
@@ -123,9 +125,20 @@ pub fn parse(args: &[String]) -> Result<Options, String> {
     Ok(o)
 }
 
-/// The ECAD workspace root.
-pub fn ecad_root() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).ancestors().nth(2).map(Path::to_path_buf).unwrap_or_else(|| PathBuf::from("."))
+/// The checkout a run is of: the one around `given` (the folder cargo runs this program from), else the one around
+/// `current`. Never the folder it was compiled in, which is another checkout when two share a build folder.
+///
+/// # Errors
+/// Neither is in an ECAD checkout.
+pub fn ecad_root(given: Option<&Path>, current: &Path) -> Result<PathBuf, String> {
+    let around = |folder: &Path| {
+        let is_ours = |p: &&Path| p.join("Cargo.toml").is_file() && p.join("tools").join("ecad-bench").join("Cargo.toml").is_file();
+        folder.ancestors().find(is_ours).map(Path::to_path_buf)
+    };
+    given
+        .and_then(around)
+        .or_else(|| around(current))
+        .ok_or_else(|| format!("no ECAD checkout found in {} or a folder above it; run ecad-bench inside the checkout to measure", current.display()))
 }
 
 /// The file one tier and variant is written to, in `folder`.
@@ -252,6 +265,7 @@ pub fn measure_part(part: &str, path: &Path) -> Result<String, String> {
     let r = match part {
         "measure" => measure::measure(path, runs, &scratch).map(|(m, _)| format!("{m:#?}")),
         "container" => container::measure(path, runs, &scratch).map(|m| format!("{m:#?}")),
+        "compare" => compare::measure(path, runs, &scratch).map(|m| format!("{m:#?}")),
         "history" => history::measure(path, runs, &scratch).map(|m| format!("{m:#?}")),
         "reports" => reports::measure(path, runs, &scratch).map(|m| format!("{m:#?}")),
         "strips" => strips::measure(path, runs, &scratch).map(|m| format!("{m:#?}")),
@@ -311,7 +325,9 @@ pub fn main_with(args: &[String]) -> Result<(), String> {
         }
         None => None,
     };
-    let root = ecad_root();
+    let given = std::env::var_os("CARGO_MANIFEST_DIR").map(PathBuf::from);
+    let current = std::env::current_dir().map_err(|e| format!("the current folder cannot be read: {e}"))?;
+    let root = ecad_root(given.as_deref(), &current)?;
     let scratch = measure::scratch_dir("work")?;
     // Given projects are copied into the scratch folder and the copies measured: the files given are never opened.
     let folder = match &o.keep {

@@ -24,7 +24,7 @@ their counts, **BOM setup…** ([How it is bought](#how-it-is-bought)), and **Co
 the rating fields some device has a value for; another shows there once a device has one (set it in the
 device's Properties, under Rating); **Part type** shows what each part is on its device; a [user field](properties.md#user-fields) with a name has a tick too: one
 column for each name, filled by every device, item, enclosure and cable with a field of that name (values that differ in a row are
-listed, `C100, C200`). The cable list has its own **Columns** for a cable's user fields. The
+listed, `C100, C200`). A cable's own are columns of the [cable schedule](#change-what-a-report-lists) you can add. The
 ribbon has **Item** (an item on no page), **By part** (group by part and not by location), **Export**
 (CSV or Excel; it asks where to save the file) and **Add to project** (its page in the book). **On the sheet** is shown
 greyed.
@@ -84,17 +84,15 @@ Enclosures, rails and trunking with no manufacturer part number yet add up by ma
 The device list says what the design needs: 12 terminals. The BOM also says how to buy them. **Qty** is the first and is
 always counted; **Order qty**, beside it, is the second: `3 packs of 5`.
 
-**BOM setup…** over the Parts list asks three things, and so does **Add to project** when the page is a BOM:
+**BOM setup…** over the Parts list asks two things:
 
 | Choice | Offers | Built in |
 | --- | --- | --- |
 | **Cables** | **Premade only**, **All** or **None** | Premade only |
 | **Wires** | **Left out** or **Listed, in metres** | Left out |
-| **Roll up to level** | **Every location**, or a level of the project's locations | Every location |
 
 They are kept in the project. With **Keep as the company's defaults** ticked they go to the company standard, and every project on
-that standard starts from them. They are also in Settings ▸ Standards ▸ BOM (`bom.cables`, `bom.wires`,
-`bom.roll_up`).
+that standard starts from them. They are also in Settings ▸ Standards ▸ BOM (`bom.cables`, `bom.wires`).
 
 **Pack sizes.** A part can be sold in several sizes: type them in **Pack size** as a list, `1, 5, 10`. `1` says that it
 is sold singly too. For a part in metres a size is a reel's length, `25, 100`. A part line, an item, an enclosure, a cable, and a
@@ -126,7 +124,7 @@ the list once you have, takes back what you picked or typed. Each takes one step
 #### Rolled up to a level
 
 With [locations inside locations](locations.md#levels) the BOM by location has a block for each one, in the order of the tree. **Roll up
-to level** gathers them: at level 2 of `+SITE+ROOM+CP1` everything under a room is listed as that room's, at level 1 as the site's. A
+to level**, in the Properties of the parts list's page, gathers them: at level 2 of `+SITE+ROOM+CP1` everything under a room is listed as that room's, at level 1 as the site's. A
 location above that level keeps its own block. The Parts list, the BOM page, the CSV and the references on panel labels all follow. **By
 part** and the other groupings do not change.
 
@@ -141,13 +139,13 @@ part line, an item, an enclosure, a run or a cable, and it is not listed, and Ch
 cable type have **Include in BOM** too. For a cable: its own tick wins over its type's, and its type's wins over BOM setup. A wire
 follows its type, then BOM setup.
 
-Typed: `bomsetup {"cables":"all","wires":"in","roll_up":"2"}` (`roll_up` is `all` or `1` to `8`; with `"level":"standard"` for the company's defaults; `null` clears
+Typed: `bomsetup {"cables":"all","wires":"in"}` (with `"level":"standard"` for the company's defaults; `null` clears
 one), `bomorder {"row":…,"order":"packs of 5"}` (`row` as `bom` answers it; `packs of 1` is singly, `14` or `1 x 25 m reel` an
 order of your own, `null` as worked out), and `on_bom` on
 `partset`, `partline`, `bomitem`, `enclosure` and `rail` (`"listed"`, `"consumables"` or `"left_out"`).
 
-**What is stored.** A part holds its pack sizes and where it is listed; the project holds the three choices, over the
-standard's. A row's Order qty keeps the pack size picked, or the order typed and the Qty it was typed for, with the row it is on
+**What is stored.** A part holds its pack sizes and where it is listed; the project holds the two choices, over the
+standard's, and the parts list's report its level. A row's Order qty keeps the pack size picked, or the order typed and the Qty it was typed for, with the row it is on
 (the section, the group and the part).
 A row is known by its part and location, not by its place in the list, so nothing moves when rows are added. How many
 packs that makes is never stored.
@@ -264,8 +262,8 @@ pieces is refused one.
 ### Supplier part numbers
 
 A supplier part number can be set on a device, a part line or an item.
-`article {"manufacturer_part_no":"AB-1NO","supplier_part_no":"A-0110"}` sets it on every entry of that part
-at once. Terminal strip parts (terminal types, accessories, jumper bars) take supplier part numbers the
+`partfield {"manufacturer_part_no":"AB-1NO","manufacturer":"Generic","field":"supplier_part_no","value":"A-0110"}` sets it wherever that part is used,
+at once, as typing it on the [purchase list](#the-purchase-list) does. Terminal strip parts (terminal types, accessories, jumper bars) take supplier part numbers the
 same way, read from the level their part number comes from.
 
 ### Suppliers
@@ -303,8 +301,8 @@ See [styles.md](styles.md) and [Wire list and wire types](#wire-list-and-wire-ty
 
 ## Wires and cables
 
-- **Wires** lists each wire with both ends (`-Q02:2`), their locations, size, colour, potential,
-  wire type and cable. Size and colour are the resolved ones (the wire's own, else its type's). A wire with no number yet
+- **Wires** lists each wire with both ends (`-Q02:2`), their devices and locations, size, colour, potential,
+  wire type, length, ferrule, page, cable and core. Size and colour are the resolved ones (the wire's own, else its type's). A wire with no number yet
   shows `?`; a cable core leaves the number empty, as cores carry none, unless the project numbers them (**Number cable
   cores**). In the Reports window **Group** ▸ **By wire type** shows the wire types instead of each wire.
 - **Cables** lists each cable with its cable type, description, manufacturer and part number (its own, else its cable type's) and ends; a cable not drawn shows the ends it was planned with. **Include not-drawn cables** adds cables
@@ -326,7 +324,7 @@ each has a filter. A number is a number, with its unit in the heading (`Size (mm
 another unit (`18 AWG`) stays text. A tag such as `-K01` is text as you typed it, with no leading `'`, and nothing in the file
 is a formula. A cell marked `?` is written `?`.
 
-Every list has both, whatever it shows: **Copy as CSV** and **Save as Excel…** over a table, or **Export** on the
+Every list has both, with the rows and columns it shows (a column you hid is left out): **Copy as CSV** and **Save as Excel…** over a table, or **Export** on the
 ribbon, whose list has **CSV** and **Excel**, the one you used last first. CSV copies the rows shown to the clipboard; Excel asks for the
 file, which starts in the project's `export` folder. A release writes all its lists as one workbook too, a sheet for each
 ([Releases](releases.md)).
@@ -338,11 +336,11 @@ the window.
 ## Report pages
 
 A report can be a page of the book, drawn by ECAD and kept up to date: in the Book panel, **New
-page ▾** lists the page kinds. Report pages are **BOM by location**, **Terminal plan**, **Cable
-schedule**, **Cable types**, **Wire list**, **Wire types**, **Fuses**, **PLC nodes**, **I/O list** and **I/O test sheet**; front pages are **Cover**, **Contents** and **Revision
+page ▾** lists the page kinds. Report pages are **Parts list** (the BOM), **Purchase list**, **Terminal plan**, **Cable
+schedule**, **Cable types**, **Wire list**, **Wires between cabinets**, **Wire types**, **Fuses**, **PLC nodes**, **I/O list**, **I/O test sheet** and **Network**; front pages are **Cover**, **Contents** and **Revision
 history** (see [pages.md](pages.md)).
 
-- Nothing can be drawn on a report page: `Page 5 is generated (BOM by location). Draw on another
+- Nothing can be drawn on a report page: `Page 5 is generated (Parts list). Draw on another
   page, or add one after it with +.`
 - A long report runs onto further sheets of the same page, as many rows a sheet as fit between the frame's top and
   its title block (a taller block moves rows to the next sheet). The page is numbered and counted once;
@@ -369,48 +367,70 @@ history** (see [pages.md](pages.md)).
 Typed: `newpage {"generated":"contents"}`, `openpage {"page":"<id>","sheet":2}` (1 for the first;
 the reply adds `sheet` and `sheets`; it records nothing).
 
+### Cable schedule
+
+**Cable schedule** (`newpage {"report": "Cable schedule"}`) lists every cable, drawn or not, by its tag: its cable type,
+description, manufacturer and manufacturer part number, its cores, how many are used and how many are spare, where it runs
+from and to, and its length in metres. It is a ruled table.
+
+- **From** and **To** are each end's location and the devices there. A cable no core of which ends at a device shows the ends
+  you planned. **From location** and **To location**, which you can add, are the location's code, then ` - ` and its
+  description when the location list has one (`+CP1 - Control panel`).
+- **Spare** is the cable's cores less the ones it uses; it stays blank when its core count is unknown (set its cores or
+  a type such as `7G1.5`).
+- A text wider than its column (a description, an end) goes on in more lines in that column, never shrunk and cut; the numbers
+  stay on one line.
+- In a place, it has the cables with **an** end there: a cable between two cabinets is on the list of both, so each cabinet's
+  installer sees it.
+
 ### Cable types and fuses
 
-**Cable types** (`newpage {"generated": "cable-types"}`) lists each cable type the project's cables take, by its name,
+**Cable types** (`newpage {"report": "Cable types"}`) lists each cable type the project's cables take, by its name,
 with its description, manufacturer, manufacturer part number, the used length (the sum of its cables' typed lengths, in metres) and how
 many cables have it; cables with no type share a last row, `(no type)`. A cable with no typed length
 (`cableedit {"cable": "-W01", "set": {"length": 12}}`) is never summed as 0: the used length sums the lengths that are
 known and says how many cables it leaves out (`90 + 2 without length`; `2 without length` when none has one), and
-each such cable is a Checks row of its own (**Cable with no length**).
+each such cable is a Checks row of its own (**Cable with no length**). In a place, it counts the cables with **an** end there: a
+cable between two locations is on the list of both.
 
-**Fuses** (`newpage {"generated": "fuses"}`) lists every fuse: a single fuse or fuse terminal (`-F01`), and each output
+**Fuses** (`newpage {"report": "Fuses"}`) lists every fuse: a single fuse or fuse terminal (`-F01`), and each output
 of a fuse bank (`-F11:1`, `-F11:2` …), with its **Description** (what it supplies), its **Device type** (what the fuse insert is: its part line's description, else the device's description), its **Rating**, **Manufacturer**,
 **Manufacturer Part No** and location. What a fuse supplies is typed: `setprop {"device": "-F01", "key": "serves", "value": "Panel lights"}` on a
 single fuse or fuse terminal, `setprop {"device": "-F11", "key": "serves.1", "value": "PLC supply"}` on a bank's output
 (null clears it). A bank output may have a designation of its own, `setprop {"device": "-FB01", "key": "mark.1", "value": "F01"}`, which the list shows after the bank's tag (`-FB01 F01`). A bank output's Device type and part are its insert's: the part line whose `for` names it (blank when none does). Location prints its code and description (`+CP9 - Control Panel`). The device's description is never read for Description. When nothing is typed, the
 cell shows the devices the fuse feeds, worked out from the wiring and marked so: `(feeds -K01, -H01)`, and stays empty
-when the wiring reaches none.
+when the wiring reaches none. **Item** numbers the rows as they are listed. In a place, it has the fuses whose device is there.
 
-The three lists name the part as the BOM page does: **Manufacturer** and **Manufacturer Part No**. **Supplier columns on
-the fuse list** (Settings ▸ Standards ▸ BOM, `bom.lists.supplier`, off by default) adds **Supplier** and **Supplier
-Part No** to the fuse list (its device's supplier and supplier part number). The two cable lists take them as columns (below):
-a cable's are its own `supplier` and `supplier_part_no` (`cableedit {"cable": "-W01", "set": {"supplier": "…"}}`), else
-its cable type's.
+The three lists name the part as the BOM page does: **Manufacturer** and **Manufacturer Part No**. **Supplier** and **Supplier
+Part No** are columns you can add in [their report](#change-what-a-report-lists), and in the cable schedule's. A fuse's are its device's. A cable's are its own `supplier` and `supplier_part_no`
+(`cableedit {"cable": "-W01", "set": {"supplier": "…"}}`), else its cable type's.
 
 ### Wire list and wire types
 
-**Wire list** (`newpage {"generated": "wires"}`) is the list a panel is wired from: one row per wire with its number, where
-it goes from and to (each end as its location, device and terminal: `+CP1 -K01:A1`), size, colour, wire type, length, and
-its cable and core when it is a core.
+**Wire list** (`newpage {"report": "Wire list"}`) is the list a panel is wired from: one row per wire with its number, the
+location it goes from and the device and terminal there (`+CP1`, `-K01:A1`), where it goes to, its size, colour, potential,
+wire type, length, ferrule and page, and its cable and core when it is a core.
 
 - **The order** is the order you wire in: location by location, then device by device, then terminal by terminal, by the
   **From** end. All the wires that start at one device stand together, so you connect that device and move to the next
   one beside it, and tick the rows off in turn. Wires whose From end has no location are last. The From and To ends are the
-  same way round as in **Wiring ▸ Wires**, which sorts by wire number.
-- **Size** and **Colour** of a core that has none of its own are its cable's.
-- **Length** is the run length typed on the wire, or for a core its cable's. Not typed, it is empty. So is any other value
-  not known yet. An end that lands nowhere reads `loose end`.
+  same way round as in **Wiring ▸ Wires**.
+- **Size**, **Colour** and **Length** of a core that has none of its own are its cable's.
+- A value that is not known is empty. An end that lands nowhere reads `loose end`.
+- A cable's cores are on the list with their cable and core, and on the cable lists too. To leave them out, filter on
+  **Cable** blank.
 - A wire bridge of a terminal strip is a wire, and says so under **Cable** (`Bridge -X01`). A busbar's runs are no wires to
   connect and are not listed.
 
-**Wire types** (`newpage {"generated": "wire-types"}`, or as rows `wiretypes {}`) says what wire to buy: a row per wire
+**Wires between cabinets** (`newpage {"report": "Wires between cabinets"}`) lists the wires that run from one cabinet to
+another in no cable: the ones to pull on site. A cabinet is a location with an enclosure, and holds the locations under it
+that have none of their own. A wire with an end in no cabinet is not on it. **Add to project** offers it once there is such a
+wire.
+
+**Wire types** (`newpage {"report": "Wire types"}`, or as rows `wiretypes {}`) says what wire to buy: a row per wire
 type, size and colour, with its description, manufacturer, manufacturer part number, how many wires, and two lengths. The part
-is the one [the BOM lists](#wires-and-cables-on-the-bom), blank when no wire type is of that size.
+is the one [the BOM lists](#wires-and-cables-on-the-bom), blank when no wire type is of that size. In a place, it counts the wires
+with **both** ends there.
 
 - **Run length (m)** sums the lengths typed on its wires and says how many have none (`12.5 + 3 without length`).
 - **Estimate (m)** is what the BOM counts: the typed lengths, and the type's **allowance** for each wire with none, rounded up to
@@ -419,60 +439,138 @@ is the one [the BOM lists](#wires-and-cables-on-the-bom), blank when no wire typ
 - A cable's cores are not loose wire: they are counted on **Cable types**, with their cable. Wires with no type are the last rows,
   `(no type)`.
 
-### Cable list columns
+### From a list to its page
 
-The cable schedule and the cable-type list each print the columns the project chooses, in its order, as words
-separated by commas (Settings ▸ Standards ▸ BOM), as the BOM page does. Description is one of them and takes the room
-the others leave; each word once.
+The lists in **Wiring ▸ Wires** and **Wiring ▸ Cables** are yours to search, sort and hide columns in, and the wires to group; the parts list
+and the purchase list to search, sort and group:
+that changes nothing in the project and no page. When the list is as you want it in the book, put it there:
 
-- **Cable list columns** (`bom.cables.columns`): `tag` (**Tag**), `type` (**Cable type**), `description`, `manufacturer`
-  (**Manufacturer**), `manufacturer_part_no` (**Manufacturer Part No**), `supplier`, `supplier_part_no` (**Supplier Part No**), `cores`,
-  `used`, `spare`, `from` and `to` (each end as its location and the devices there), `from_location` and
-  `to_location` (**From location**, **To location**: the location's code, then ` - ` and its description when the
-  location list has one, `+CP1 - Control panel`), and `length` (**Length (m)**). Built in: `tag, type,
-  description, manufacturer, manufacturer_part_no, cores, used, spare, from, to, length`. A drawing pack's set:
-  `setdefault {"key": "bom.cables.columns", "value": "tag, description, from_location, to_location, manufacturer,
-  manufacturer_part_no, length"}`.
-- **Cable type list columns** (`bom.cable_types.columns`): `type` (**Cable type**), `description`, `manufacturer`,
-  `manufacturer_part_no`, `supplier`, `supplier_part_no`, `used_length` and `cables`. Built in: `type, description, manufacturer, manufacturer_part_no,
-  used_length, cables`.
+- **Add to project** (on the ribbon and beside the list) adds a page of it. When something is chosen on the list, a small box
+  says what, one line each: **Search**, **Sort**, **Group**, **Columns**. Leave the tick on what the page should have.
+  **Where** is the whole project, one location, or, for wires, between cabinets. With nothing chosen there is no box, and the page is
+  added at once.
+- **Update page** takes its place once a page shows the list; Add to project stays under its arrow, for another page. The box
+  says what would change on the page. With several pages it asks which, by number and title. The page keeps its place, its own
+  headings and whether a group starts a sheet. One undo takes it back.
+- A note beside the list, `Page 12 shows a different sort`, says when no page shows the list as you have it, and names the
+  nearest. Click it to open the page. It is only a note, and goes once they agree. The grouping the list opens with does not
+  count until you choose one.
 
-**Spare** is the cable's cores less the ones it uses; it stays blank when its core count is unknown (set its cores or
-a type such as `7G1.5`). A text wider than its column (a description, an end) wraps onto more lines in that column,
-never shrunk and cut; the numbers stay on one line.
+A page finds, sorts and groups as the list does, with blanks last. A search looks in every column a report can have, shown or
+not: a cable's name finds its cores in the wires, a manufacturer its cables. The wires' **Rating** and **Status** are on the screen alone, and the cables' **Checks** and web addresses: when the list is sorted by one, or the
+search finds wires by one, the box says so and leaves it out. The cable schedule has columns the list on screen has not
+(Description, Manufacturer, Spare): they stay on the page. A user field ticked in the list goes on the page too.
 
-### BOM page form
+**On the page itself**, **Properties ▸ What it shows** has the choices in words: where, filter, sort, group and columns, each
+changed there. The ribbon's **Columns**, **Group** and **Filter** go to their line. The list on screen stays as it is, and the
+other pages too: a page that shows a list as shipped, or one another page shows as well, gets its own. The [parts list](#the-parts-list-as-a-report)'s page
+is the project's BOM: its columns, grouping, form and roll-up are the list's, the files' and the BOM refs' too, while it lists the whole
+project.
 
-The BOM page is a list (the default) or a **ruled** table as a drawing pack prints it: Settings ▸ Standards ▸ BOM ▸
-**BOM page form**. The ruled form gives each group a heading (a location's code, then ` - ` and its description when the
-list has one) and its own ruled table with a header row. A row lists one part with every tag that uses it; a long
-list of tags wraps onto more lines in its cell. A sub-part follows its device.
+### Change what a report lists
 
-**Item numbers.** The BOM page's first column, **Item**, numbers its rows 1, 2, 3… in the order it prints them, through
-every location or group, in both forms. The numbers are worked out, not stored: add or remove a part and the rows after it
-move up or down. A part listed at two locations has a row, so a number, at each. The cuts under a row, and a device with no
-part chosen, have none. The BOM table in Devices and
-Reports, its CSV and the `bom` command start with the same **Item**: the number the BOM page gives that row. Grouped
-another way than the page, a row lists every number its part has there (`7, 19`).
+**Parts list**, **Purchase list**, **Wire list**, **Wires between cabinets**, **Wire types**, **Cable schedule**, **Cable types** and **Fuses** are **reports**: which columns, which rows, in what order, under which
+headings and of which place. Its
+page, that page's **Export** and the file a release writes all read it, so they always agree. The lists in **Wiring ▸ Wires**
+and **Wiring ▸ Cables** are yours to search and sort as you like: that changes no report, and their own **Export** writes the
+rows and columns you see.
 
-- **BOM page columns:** the columns and their order, as words separated by commas. Built in: `item, tag,
-  description, manufacturer, manufacturer_part_no, supplier, supplier_part_no, qty, unit` (**Item**, **Tag**, **Description**, **Manufacturer**, **Manufacturer Part
-  No**, **Supplier**, **Supplier Part No**, **Qty**, **Unit**: `m`, `each`, `pack of 10`); `part_type` (**Part type**), `location` and `function`
-  can be added. Each word once, and `description` among them (it takes the width the others leave). A drawing pack's
-  set without supplier and unit: `tag, description, manufacturer, manufacturer_part_no, supplier_part_no, qty`. The headings are ECAD's words in the
-  [drawing language](pages.md#drawing-language), and a field renamed in Settings ▸ Checks heads its column by that name (so
-  Manufacturer Part No can read Reference).
-- **BOM page grouped by:** `location` (the default), `function`, `type` (the device group) or `none` (one table). The
-  [Consumables](#consumables) follow in a group of their own, then what has no part, whatever the grouping.
-- **BOM page tags:** `each` (every tag) or `runs` (three or more tags of one prefix in a row read `-X01…-X05`).
+By command:
 
-The BOM table and its CSV keep their own columns, with Supplier beside Supplier Part No ([Suppliers](#suppliers)). Typed:
-`setdefault {"key": "bom.page.form", "value": "ruled"}` (and `bom.page.columns`, `bom.page.group`, `bom.page.tags`).
+- `report {"report": "Wire list", "where": {"location": "+CP1"}}`: the wires with **both** ends in `+CP1` or in a location
+  under it. `"where": "project"` is the whole project again, and `"between_cabinets"` the wires between cabinets.
+- `"filter": [{"field": "cross_section", "test": {"is": "0.75"}}]`: only those rows. Several lines must all hold. The tests
+  are `is`, `is_not`, `contains`, `is_blank` and `is_not_blank`. A value that is not known, and `(no type)`, is blank.
+- `"sort": [{"field": "wire_number"}]`: up to three, the first first; `"descending": true` turns one round. Blanks are last.
+- `"group": {"field": "from_device"}`: a heading for each device. A group that fits on one sheet is kept on one; `"new_sheet":
+  true` starts each on a sheet of its own. `"no_group": true` takes the headings off.
+- `"columns": [{"field": "wire_number"}, {"field": "from", "heading": "Connect"}]`: the columns in order, each with a heading
+  of its own if you like.
+- A filter line with no `field` is of any column: `[{"test": {"contains": "W01"}}]`.
+- `"roll_up": "2"` shows its locations to that level.
+- `"form": "ruled"` boxes its columns on the page; `"list"` does not.
+
+`"page"` in place of `report` changes what one page shows, and no other page. `newpage {"new_report": {…}}` makes a page with a
+report of its own, with the same choices.
+
+Leave `report` out to make a new one (`{"name": "Loom 1", "copy": "Wire list"}`; `copy` says which list it is of), and
+`reportremove {"report": "Loom 1"}` removes it. Those that come with ECAD are there in every project; removed, they are as they came. `wirelist {"report":
+"Loom 1"}` gives a report's rows, and with a `path` writes them; `wiretypes` does it for a list of wire types, `cablelist` for one of cables.
+
+Each list has columns of its own, which Properties offers and a refusal names:
+
+- **Parts list** and **Purchase list:** `item`, `tags`, `tag_runs` (**Tags in runs**, `-X01…-X05`), `description`, `part_type`,
+  `manufacturer`, `manufacturer_part_no`, `supplier`, `supplier_part_no`, `qty`, `order_qty`, `unit`, `pack_size`, `location`,
+  `function`, `device_type`, `datasheet`, `link`, `consumable`, `stock_length`, `cut_lengths`, each rating (`rating_current`), and the
+  user fields of a device, item, enclosure or cable that have a name (`device.user_1`).
+- **Cable schedule:** `tag`, `type` (**Cable type**), `description`, `manufacturer`, `manufacturer_part_no`, `supplier`,
+  `supplier_part_no`, `cores`, `used`, `spare`, `from`, `to`, `from_location`, `to_location`, `length`, `glands`, `shield`,
+  `planned_from`, `planned_to`, `drawn`, and `cable.user_1` to `cable.user_5`, the [user fields](properties.md#user-fields) that
+  have a name. The two suppliers, the two locations and those after `length` are off until you add them.
+- **Cable types:** `type` (**Cable type**), `description`, `manufacturer`, `manufacturer_part_no`, `supplier`, `supplier_part_no`,
+  `used_length` and `cables`. Supplier and Supplier Part No are off until you add them.
+- **Wire types:** `wire_type` (**Wire type**), `description`, `manufacturer`, `manufacturer_part_no`, `size`, `colour`, `wires`,
+  `run_length` and `estimate`.
+- **Fuses:** `item`, `fuse`, `description`, `device_type`, `rating`, `manufacturer`, `manufacturer_part_no`, `supplier`,
+  `supplier_part_no` and `location`. Supplier and Supplier Part No are off until you add them.
+
+Under its title a page says what it covers: `+CP1 and all in it. Size is 0.75. 64 of 212 wires`. With more than one sheet,
+each says which it is: `Sheet 2 of 5`. A page whose report was removed says so. Its title block's
+**Location** is the place the report is of, and blank for the whole project or between cabinets, unless you set the page's own.
+
+### The parts list as a report
+
+The BOM is the report **Parts list**. **Devices ▸ Parts list**, its page, the CSV and Excel files and the release's BOM all have its
+columns. It comes with **Item**, **Tags**, **Description**, **Qty**, **Order qty**, **Manufacturer** and **Manufacturer Part No**,
+under a heading for each location. A file has no headings, so it has the location as its first column.
+
+- **Columns** over the list ticks a column on or off, for the page and the files too. Their order and headings are in the
+  page's **Properties**, or `report {"report": "Parts list", "columns": […]}`.
+- **Group** over the list is yours: None, Manufacturer, Supplier, Location, Function or Device type. The page keeps its own until you
+  press **Update page**.
+- **Form**, in the page's Properties, is **Plain** or a **Ruled** table as a drawing pack prints it: each group with its own ruled
+  table and header row, a location's heading with its description (`+CP1 - Control panel`).
+- With a **Unit** column, Qty is a plain number; without one it says its unit when that is not pieces (`2.5 m`).
+- The [Consumables](#consumables) follow in a group of their own, then what has no part, when the list is of the whole project
+  and not filtered. Grouped by supplier or manufacturer, consumables, wires and cables are under theirs.
+- A list of one location leaves out the wires and cables, which are counted for the whole project.
+
+**Item numbers.** **Item** numbers the rows 1, 2, 3… in the order the parts list's page prints them, through every group. The numbers are
+worked out, not stored: add or remove a part and the rows after it move up or down. A part listed at two locations has a row, so a
+number, at each. The cuts under a row, and a device with no part chosen, have none. The list on screen, the `bom` command and the
+BOM refs on panel labels give the same number. Grouped another way than the page, a row lists every number its part has
+there (`7, 19`).
+
+### The purchase list
+
+**Purchase list**, beside **Parts list** at the top of the list, is what to order: one row for each part, with its Qty for the whole project.
+It names no devices unless you tick **Tags** in its **Columns**.
+
+- **Group** by Manufacturer, Supplier, Location or Function. A part bought from two suppliers, or used at two locations, has a row
+  under each with the quantity that belongs there. With **None** it has one row with the total.
+- When a part has two values, the cell reads `?`, and resting on it says which device has which.
+- **Type a field** on a row, and it is written wherever that part is used, in one step: Manufacturer, Manufacturer Part No, Supplier,
+  Supplier Part No, Description, Datasheet, Link or Pack size. Empty clears it. A row with no manufacturer part number, and the wires and
+  cables, are typed where they are kept.
+- Grouped by supplier, a supplier typed on one row is still the whole part's: its other rows join it.
+
+It has a page, files, **Add to project** and **Update page** as the parts list has. Typed: `newpage {"report": "Purchase list"}`.
+
+## A report page's own tools
+
+With a report page shown, Draw's first ribbon tab is about that page:
+
+- **Its manager** opens the list the page is made from: the parts list for a BOM, the strip for a terminal plan, Cables,
+  Wires, PLC or its **Network** tab, Devices for the fuses, Release ▸ Revisions, and the Pages panel for the contents.
+- **Export CSV** puts the page's rows on the clipboard, and **Export Excel** saves them as a workbook, under the names the
+  project gives its fields. They are the rows of the release's list of that kind; a page of one strip gives that strip's.
+  A cover and a network page have no rows.
+- **Columns**, **Group** and **Filter** go to that line in the Properties of a [wire list page](#from-a-list-to-its-page). On the
+  other report pages they are greyed.
 
 ## Limits
 
-- The report generator is not built: each report has one built-in table layout; its layout, place
-  in the book and settings show a dash or are greyed in Project ▸ Reports.
-- No XLSX export.
+- **Row of this line** is greyed: a line of a report page cannot be picked yet.
+- The terminal plans and the PLC lists cannot be changed as [a report](#change-what-a-report-lists): each has one built-in table layout.
 - The parts catalogue comes later.
 - Import in the Project workspace is greyed: there is no importer yet.

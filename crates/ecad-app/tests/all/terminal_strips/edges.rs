@@ -130,11 +130,10 @@ const CHECKS: &[&str] = &[
     "no-rating -M01 has no rating",
     "no-rating -Q02 has no rating",
     "no-rating -Q03 has no rating",
-    "power-load-missing -G01 has no load whose current is known; not checked against the 5 A it gives",
-    "power-load-missing -Q11 has no load whose current is known; not checked against the 4 A it gives",
+    "power-load-missing -G01 has no load whose current is known; not checked against its capacity of 5 A",
+    "power-load-missing -Q11 has no load whose current is known; not checked against its capacity of 4 A",
     "power-no-capacity -Q03 has loads but no rated current",
-    "power-no-load-data 5 loads under sources have no current, power or supply current",
-    "power-no-supply 24V has no supply typed; power on its nets gives no current",
+    "power-no-load-data 5 loads under sources have no current and no power",
     "power-no-supply L1 has no supply typed; power on its nets gives no current",
     "power-no-supply L2 has no supply typed; power on its nets gives no current",
     "power-no-supply L3 has no supply typed; power on its nets gives no current",
@@ -156,7 +155,6 @@ const CHECKS: &[&str] = &[
     "required-blank 4 locations and functions have no Description",
     "required-blank 6 parts have no Qty",
     "required-blank 6 parts have no Unit",
-    "trunking-fill-no-data Trunking 1 on +CP1: no outer diameter for 0.5, 2.5, none mm²",
     "unconnected -B01:1",
     "unconnected -B01:3",
     "unconnected -B01:4",
@@ -203,7 +201,7 @@ fn the_strip_plan_wire_list_and_checks_read_the_demos_connections() {
         let e = by_number.entry(text(&r["wire_number"])).or_default();
         e.0.extend([text(&r["from"]), text(&r["to"])]);
         if !text(&r["cable"]).is_empty() {
-            e.1.insert(text(&r["cable"]));
+            e.1.insert(format!("{} core {}", text(&r["cable"]), text(&r["core"])));
         }
     }
     let wires: Vec<String> = by_number

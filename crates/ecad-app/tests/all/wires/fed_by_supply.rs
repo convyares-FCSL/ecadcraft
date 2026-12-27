@@ -61,8 +61,9 @@ fn a_wire_with_no_breaker_is_judged_by_its_supply() {
     output_current(h, json!("20 A"));
     assert!(of_supply(rows(h, "rating-device-unread")).is_empty());
     let under = of_supply(rows(h, "rating-under"));
-    assert_eq!(under.len(), 1, "the wire to the lamp; the one to the breaker is sized for its 2 A: {under:?}");
-    assert!(under[0].contains("carries 3 A; -G95 is 20 A"), "{under:?}");
+    assert_eq!(under.len(), 2, "the wire to the lamp and the one back; the one to the breaker is sized for its 2 A: {under:?}");
+    assert!(under.iter().any(|r| r.contains("carries 3 A; -G95 is 20 A")), "{under:?}");
+    assert!(under.iter().any(|r| r.contains("carries 3 A; it is the return of -G95, 20 A")), "{under:?}");
     assert_eq!(protected(h, to_breaker), json!("-G95"));
     assert_eq!(protected(h, past_breaker), json!("-F95"), "a breaker between comes first");
     assert_eq!(protected(h, returned), Value::Null, "the way back is fed through the + side");

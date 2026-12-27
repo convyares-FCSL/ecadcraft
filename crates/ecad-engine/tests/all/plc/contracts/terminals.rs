@@ -38,6 +38,36 @@ fn labels(h: &mut H, c: DeviceId) -> Vec<String> {
     channel_points(&h.doc(), c).into_values().map(|(label, _)| label).collect()
 }
 
+/// What the slots on `page` have written in their frames.
+fn words(h: &mut H, page: ecad_model::PageId) -> Vec<String> {
+    h.cfg(|p| {
+        ecad_engine::plc::draw::slot::parts_on_page(p.ledger.document(), page)
+            .into_iter()
+            .filter_map(|x| match x.shape {
+                ecad_electrical::references::devices::table::Shape::Text { value, .. } => Some(value),
+                _ => None,
+            })
+            .collect()
+    })
+}
+
+/// The points of slot `c` that are no channel's: label, key and how many symbols show it, by label.
+fn own_points(h: &mut H, c: DeviceId) -> Vec<(String, String, usize)> {
+    let d = h.doc();
+    let of = |(t, x): (ecad_model::ConnectionPointId, &ecad_model::ConnectionPoint)| {
+        let key = x.key.as_ref().filter(|k| k.slot().is_some())?;
+        Some((x.label.as_deref()?.to_string(), key.to_string(), d.representations_showing(t).count()))
+    };
+    let mut out: Vec<_> = d.connection_points_of(c).filter_map(of).collect();
+    out.sort();
+    out
+}
+
+fn unwired(h: &mut H) -> Vec<String> {
+    let v = h.run("checks", json!({"kinds": ["common-unwired"]})).unwrap();
+    v["checks"].as_array().unwrap().iter().map(|c| c["which"].as_str().unwrap().to_string()).collect()
+}
+
 fn rows(h: &mut H, c: DeviceId) -> Vec<Value> {
     h.run("iolist", json!({"slot": c.hex(), "limit": 2000})).unwrap()["rows"].as_array().cloned().unwrap()
 }
@@ -61,16 +91,8 @@ fn a_slot_shows_the_terminals_of_its_part_drawn_or_not_and_counts_them_without()
     assert_eq!(beside(&r[3]), ["8 supply_out", "10 common", "B1 supply_in"]);
     // On the drawing, beside the channel's point.
     let page = h.doc().page_order()[0];
-    let drawn: Vec<String> = h.cfg(|p| {
-        ecad_engine::plc::draw::slot::parts_on_page(p.ledger.document(), page)
-            .into_iter()
-            .filter_map(|x| match x.shape {
-                ecad_electrical::references::devices::table::Shape::Text { value, .. } => Some(value),
-                _ => None,
-            })
-            .collect()
-    });
-    for want in ["2 supply out", "4 supply out", "9 common", "A1 supply in"] {
+    let drawn = words(&mut h, page);
+    for want in ["2 supply out", "4 supply out", "9 common 0-1", "A1 supply in 0-1"] {
         assert!(drawn.iter().any(|t| t == want), "{want}: {drawn:?}");
     }
 
@@ -147,4 +169,95 @@ fn a_node_takes_no_part_by_any_way_in() {
     }
     assert_eq!(h.head(), head, "nothing changed");
     assert_eq!(prop(&mut h, node, "manufacturer_part_no"), None);
+}
+
+#[test]
+fn a_shared_common_is_one_point_and_the_slots_other_page_says_where_it_is() {
+    let mut h = H::numbered(2605);
+    placed(&mut h, "plccpu", 50.0, 400.0);
+    let di = placed(&mut h, "plcdi", 100.0, 400.0);
+    h.run("setprop", json!({"device": di.hex(), "key": "channels", "value": "4"})).unwrap();
+    let rows = "1;signal;0\n2;supply out;0\n3;signal;1\n4;signal;2\n5;signal;3\n9;common;0-3";
+    h.run("plcterminals", json!({"slot": di.hex(), "rows": rows})).unwrap();
+    let first = h.doc().page_order()[0];
+    for x in [100.0, 140.0] {
+        h.wire_pp(&[(x, 255.0), (x, 150.0)]).unwrap();
+    }
+    h.run("plcchannels", json!({"slot": di.hex(), "from": [95.0, 200.0], "to": [145.0, 200.0]})).unwrap();
+    assert_eq!(own_points(&mut h, di), [("2".to_string(), ".slot.supply_out".to_string(), 1)], "a channel's own is drawn with it");
+    assert!(words(&mut h, first).iter().any(|t| t == "9 common 0-3"), "not drawn yet");
+
+    // The slot's last channels, on another page, bring the common.
+    let second = ecad_model::PageId(id(&h.run("newpage", json!({"title": "More inputs"})).unwrap(), "page"));
+    h.activate(second);
+    for x in [100.0, 140.0] {
+        h.wire_pp(&[(x, 255.0), (x, 150.0)]).unwrap();
+    }
+    h.run("plcchannels", json!({"slot": di.hex(), "from": [95.0, 200.0], "to": [145.0, 200.0]})).unwrap();
+    assert_eq!(own_points(&mut h, di)[1], ("9".to_string(), ".slot.common".to_string(), 1), "once in the project");
+    let there = words(&mut h, first).into_iter().find(|t| t.starts_with("9 common 0-3 (")).expect("where it is");
+    assert!(there.contains('2'), "its page: {there}");
+    assert_eq!(words(&mut h, first).iter().filter(|t| t.starts_with("9 ")).count(), 1, "said once for the page");
+    assert!(!words(&mut h, second).iter().any(|t| t.starts_with("9 common")), "drawn here");
+    let e = h.run("plcterminals", json!({"slot": di.hex(), "draw": ["9"], "at": [300, 200]})).unwrap_err().to_string();
+    assert!(e.contains("drawn already"), "{e}");
+
+    // Its text follows the slot's terminals.
+    h.run("plcterminals", json!({"slot": di.hex(), "rows": rows.replace("9;", "X9;")})).unwrap();
+    assert_eq!(own_points(&mut h, di)[1].0, "X9");
+}
+
+#[test]
+fn a_common_without_a_wire_is_a_row_while_a_channel_of_it_is_used() {
+    let (mut h, di) = fixture(2606);
+    assert_eq!(unwired(&mut h), [""; 0], "counted terminals say nothing of a common");
+    h.run("plcterminals", json!({"slot": di.hex(), "rows": SAFETY_INPUT, "for_part": true})).unwrap();
+    let r = unwired(&mut h);
+    assert_eq!(r.len(), 1, "the common of channels 2-3, both spare, is no row: {r:?}");
+    assert!(r[0].ends_with("common 9 has no wire; its channels 0-1 are used"), "{r:?}");
+    let e = h.run("place", json!({"symbol": "chterm", "at": [200, 200]})).unwrap_err().to_string();
+    assert!(e.contains("name the slot"), "{e}");
+    h.run("place", json!({"symbol": "chterm", "at": [200, 195], "device": di.hex(), "pin": "9"})).unwrap();
+    assert_eq!(own_points(&mut h, di), [("9".to_string(), ".slot.common".to_string(), 1)]);
+    assert_eq!(unwired(&mut h).len(), 1, "drawn, without a wire");
+    placed(&mut h, "lamp", 200.0, 160.0);
+    let lamp = h.doc();
+    let (_, _, end) = ecad_model::connectivity::derive::connection_point_positions(&lamp, lamp.page_order()[0])
+        .into_iter()
+        .filter(|(.., p)| (p.x - 200.0).abs() < 0.1 && p.y < 199.0)
+        .max_by(|a, b| a.2.y.total_cmp(&b.2.y))
+        .unwrap();
+    h.wire_pp(&[(200.0, 200.0), (end.x, end.y)]).unwrap();
+    assert_eq!(unwired(&mut h), [""; 0]);
+}
+
+#[test]
+fn a_page_made_for_a_slot_draws_its_terminals_and_not_the_counted_body() {
+    let mut h = H::numbered(2607);
+    let cpu = placed(&mut h, "plccpu", 50.0, 400.0);
+    let node = ecad_electrical::plc::edit::slot_of(&h.doc(), cpu).and_then(|m| m.node).unwrap();
+    let di = h.run("plcadd", json!({"plc_type": "DI", "node": node.hex(), "channels": 4})).unwrap();
+    let di = DeviceId(id(&di, "device"));
+    h.run("plcterminals", json!({"slot": di.hex(), "rows": SAFETY_INPUT})).unwrap();
+    h.run("plcpage", json!({"slot": di.hex()})).unwrap();
+    let names: Vec<String> = own_points(&mut h, di).into_iter().map(|x| x.0).collect();
+    assert_eq!(names, ["10", "2", "4", "6", "8", "9", "A1", "B1"]);
+    let points = h.doc().connection_points_of(di).count();
+    assert_eq!(points, 12, "the part's terminals and no more");
+}
+
+#[test]
+fn a_terminal_deleted_from_the_page_can_be_drawn_again() {
+    let (mut h, di) = fixture(2608);
+    h.run("plcterminals", json!({"slot": di.hex(), "rows": SAFETY_INPUT})).unwrap();
+    h.run("plcterminals", json!({"slot": di.hex(), "draw": ["9"], "at": [200, 200]})).unwrap();
+    let d = h.doc();
+    let common = d.connection_points_of(di).find(|(_, x)| x.label.as_deref() == Some("9")).unwrap().0;
+    let (_, r) = d.representations_showing(common).next().unwrap();
+    let handle = h.handle_of(r.page, r.items[0]).hex();
+    h.run("erase", json!({"handles": [handle]})).unwrap();
+    let v = h.run("plcterminals", json!({"slot": di.hex()})).unwrap();
+    assert!(v["not_drawn"].as_array().unwrap().contains(&json!("9")), "{v}");
+    h.run("plcterminals", json!({"slot": di.hex(), "draw": ["9"], "at": [200, 200]})).unwrap();
+    assert_eq!(own_points(&mut h, di), [("9".to_string(), ".slot.common".to_string(), 1)]);
 }

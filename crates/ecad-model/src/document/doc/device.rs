@@ -26,15 +26,15 @@ pub struct Device {
     /// (typed, kept by renumbering) or provisional, or none. One field: the state holds the tag.
     pub tag: crate::naming::tag::TagSlot,
     /// What it is for, in words (`setprop` key `description`).
-    #[merge(skip)]
+    #[merge(with = crate::merge::fields::description)]
     pub description: Option<crate::objects::devices::Description>,
     /// Its main part (`None`: no part chosen yet). Boxed: a device travels whole in every op that changes it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[merge(skip)]
+    #[merge(with = crate::merge::part::main_part)]
     pub main: Option<Box<crate::objects::parts::PartLine>>,
     /// Its accessories, in order.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    #[merge(skip)]
+    #[merge(with = crate::merge::part::accessories)]
     pub accessories: Vec<crate::objects::parts::Accessory>,
     /// Its location (an entry of the project's list) and how it came to be: manual
     /// (typed, or a box drawn around it: kept when a box around it changes), proposed (from its
@@ -69,7 +69,7 @@ pub struct Device {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub images: Vec<crate::naming::id::ImageId>,
     /// Its rating note: text that did not read as its group's typed rating.
-    #[merge(skip)]
+    #[merge(label = "rating")]
     pub rating_note: Option<crate::objects::devices::RatingNote>,
     #[merge(with = crate::merge::fields::props)]
     pub properties: Properties,
@@ -190,6 +190,9 @@ impl Device {
                 (DeviceType::Protection(crate::objects::devices::Protection::FuseBank(b)), Some(n)) => {
                     let n = n.parse::<u8>().ok()?;
                     b.outputs.get(&n).map(ToString::to_string).filter(|t| !t.is_empty())
+                }
+                (DeviceType::Protection(crate::objects::devices::Protection::ElectronicProtector(p)), Some(n)) if n.parse::<u8>().is_ok() => {
+                    p.settings.get(&n.parse().ok()?).map(ToString::to_string)
                 }
                 (DeviceType::TerminalStrip(s), Some(p)) => s.fuse_rating(p),
                 _ => self.get(key).map(str::to_string),
@@ -456,7 +459,7 @@ pub struct ConnectionPoint {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub protective_earth: bool,
     /// Which side of its device it is on, for a device that passes power through (a power supply, a
-    /// transformer): seeded from its symbol's terminal marking when the point is made, changed per
+    /// transformer, a protective device): seeded from its symbol's terminal marking when the point is made, changed per
     /// device by [`crate::Op::ModifyConnectionPoint`], never re-read from the symbol. `None` when not
     /// known.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -469,7 +472,16 @@ pub struct ConnectionPoint {
     /// connected to it.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub not_used: bool,
+    /// The heading over the group of points it belongs to (`Encoder`), drawn with a line over those next to each other that
+    /// have the same.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub heading: Option<PinHeading>,
 }
+
+/// Most characters of a heading over connection points.
+pub const MAX_PIN_HEADING: usize = 40;
+/// A heading over a group of connection points: one line of text.
+pub type PinHeading = crate::naming::text::Text<MAX_PIN_HEADING>;
 
 impl ConnectionPoint {
     /// The device it belongs to; `None` for a drawing aid's point.
@@ -478,9 +490,9 @@ impl ConnectionPoint {
     }
 
     /// Whether `other` is this point with only what [`crate::Op::ModifyConnectionPoint`] may change
-    /// (its role, its polarity and whether it is marked not used) different.
+    /// (its role, its polarity, whether it is marked not used and its heading) different.
     pub fn same_point(&self, other: &ConnectionPoint) -> bool {
-        let rest = |p: &ConnectionPoint| ConnectionPoint { role: None, polarity: None, not_used: false, ..p.clone() };
+        let rest = |p: &ConnectionPoint| ConnectionPoint { role: None, polarity: None, not_used: false, heading: None, ..p.clone() };
         rest(self) == rest(other)
     }
 }
@@ -489,9 +501,9 @@ crate::word_enum! {
     /// Which side of a device that passes power through a connection point is on.
     #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
     pub enum PointRole {
-        /// Where power comes in: a power supply's mains, a transformer's primary.
+        /// Where power comes in: a power supply's mains, a transformer's primary, a breaker's line side.
         Supply,
-        /// Where power goes out to what it feeds.
+        /// Where power goes out to what it feeds: a power supply's +, a breaker's load side.
         Output,
     }
 }

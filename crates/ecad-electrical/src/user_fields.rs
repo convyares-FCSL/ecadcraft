@@ -89,7 +89,7 @@ pub fn find(doc: &Document, object: Object, word: &str) -> Result<UserFieldNo, C
         (None, _) => {
             let known: Vec<String> = names.iter().map(|(n, name)| format!("{} ({name})", n.word())).collect();
             let known = if known.is_empty() { "none has a name yet".into() } else { format!("named: {}", known.join(", ")) };
-            Err(CmdError::refused(format!("There is no user field \"{word}\". Give its number, 1 to 5, or its name; {known}.")))
+            Err(CmdError::not_found("user field", format!("There is no user field \"{word}\". Give its number, 1 to 5, or its name; {known}.")))
         }
     }
 }
@@ -103,7 +103,7 @@ pub fn of_name(doc: &Document, name: &str) -> Result<FieldId, CmdError> {
     let name = name.trim().to_lowercase();
     let mut all = OBJECTS.into_iter().flat_map(|o| UserFieldNo::ALL.iter().filter_map(move |n| n.field(o)));
     let is = |f: &FieldId| crate::required_fields::name_of(doc, *f).is_some_and(|n| n.to_lowercase() == name || f.word() == name);
-    all.find(is).ok_or_else(|| CmdError::refused(format!("No type of object has a user field called \"{name}\".")))
+    all.find(is).ok_or_else(|| CmdError::not_found("user field", format!("No type of object has a user field called \"{name}\".")))
 }
 
 /// Set the field of `object` that `word` names to `value`; none or blank clears it.

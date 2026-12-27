@@ -2,6 +2,7 @@
 
 use crate::ProjectError;
 use crate::project::*;
+use ecad_electrical::ErrorKind;
 
 use ecad_electrical::views::Changes;
 
@@ -185,12 +186,13 @@ impl Project {
     pub(crate) fn refresh_page(
         &mut self, pg: &mut Pages<'_>, page: PageId, command: Option<&str>, committed: Option<(&Arc<Drawing>, &BTreeSet<Handle>)>, recovery: bool,
     ) {
-        let Some(view) = self.pages.get(&page) else { return };
+        let Some(view) = self.pages.get_mut(&page) else { return };
         let Some(uid) = view.uid else { return };
         let Some(current) = pg.doc(uid).map(|st| st.doc.clone()) else { return };
         let current = Some(current);
         let base = committed.map(|(d, _)| d.clone()).or(current).unwrap_or_else(|| Arc::new(base_drawing()));
-        let prev = view.map.clone();
+        // The page gets a new map below, whatever becomes of the drawing.
+        let prev = std::mem::take(&mut view.map);
         let head = self.ledger.head();
         self.counts.projections += 1;
         let first =
@@ -263,8 +265,8 @@ impl Project {
                     // The dots and strokes of the T's, which move with the lines that meet there.
                     amended.extend(prev.tee_handles().chain(map.tee_handles()));
                     // A panel layout is computed: a label moved or deleted moves the others and the lines they cut.
-                    amended.extend(prev.all_panel_handles().chain(map.all_panel_handles()));
-                    let mismatched = fidelity_mismatches(committed, &d, &amended);
+                    let panel = |h: Handle| [&prev, &map].iter().any(|m| matches!(m.get(h), Some(Mapped::Panel(_))));
+                    let mismatched = fidelity_mismatches(committed, &d, |h| panel(h) || amended.contains(&h));
                     if !mismatched.is_empty() {
                         self.events.record(
                             EventKind::FidelityMismatch,
@@ -277,8 +279,7 @@ impl Project {
                 }
                 let changed = st.doc.model != d.model || st.doc.groups != d.groups || st.doc.blocks != d.blocks || st.doc.layers != d.layers;
                 if changed {
-                    let keep: BTreeSet<Handle> = map.handles().collect();
-                    st.selection.retain(|h| keep.contains(h));
+                    st.selection.retain(|h| map.get(*h).is_some());
                     st.doc = Arc::new(d);
                     st.revision += 1;
                 }
@@ -412,7 +413,7 @@ impl Project {
         }
         // A past state shown read-only takes no edit, from the person or an agent.
         if let Some(m) = self.view_refusal() {
-            return Err(ProjectError::refused(m));
+            return Err(ProjectError::of(ErrorKind::ReadOnly, m));
         }
         // Nothing is drawn on a generated page.
         if let Some(m) = ecad_electrical::pages::generated::refusal(self.ledger.document(), &ops) {
@@ -543,6 +544,8 @@ impl Project {
         let start = std::time::Instant::now();
         match (path, front) {
             (Path::Command, _) => self.redraw_touched(pg, Some(command), pages.as_ref()),
+            // The edit drew its page before its frame was known to change: the first change after an issue, a revision cloud.
+            (Path::Interactive { .. }, _) if self.frame.stale => self.redraw_window(pg, Some(command)),
             (Path::Interactive { .. }, _) => {}
             (Path::History { .. }, Some((was_active, Some(page)))) if self.open_page(pg, page).is_ok() => {
                 // The page the undo or redo changed comes to the front, so the change is seen
@@ -583,11 +586,12 @@ pub(super) enum Path<'a> {
 
 /// Handles whose entity differs between the engine's committed drawing and the projection, other
 /// than those the owner amended on purpose.
-fn fidelity_mismatches(committed: &Drawing, projected: &Drawing, amended: &BTreeSet<Handle>) -> Vec<Handle> {
-    let a: HashMap<Handle, &Arc<Entity>> = committed.model.iter().map(|e| (e.handle, e)).collect();
-    let b: HashMap<Handle, &Arc<Entity>> = projected.model.iter().map(|e| (e.handle, e)).collect();
-    let mut out: Vec<Handle> = a.iter().filter(|(h, e)| !amended.contains(h) && b.get(h).is_none_or(|x| x != *e)).map(|(h, _)| *h).collect();
-    out.extend(b.keys().filter(|h| !a.contains_key(h) && !amended.contains(h)));
+fn fidelity_mismatches(committed: &Drawing, projected: &Drawing, amended: impl Fn(Handle) -> bool) -> Vec<Handle> {
+    let of =
+        |d: &'_ Drawing| -> HashMap<Handle, Arc<Entity>> { d.model.iter().filter(|e| !amended(e.handle)).map(|e| (e.handle, e.clone())).collect() };
+    let (a, b) = (of(committed), of(projected));
+    let mut out: Vec<Handle> = a.iter().filter(|(h, e)| b.get(h).is_none_or(|x| x != *e)).map(|(h, _)| *h).collect();
+    out.extend(b.keys().filter(|h| !a.contains_key(h)));
     out.sort();
     out
 }

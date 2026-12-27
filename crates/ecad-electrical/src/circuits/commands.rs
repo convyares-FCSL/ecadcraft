@@ -4,6 +4,7 @@
 //! engine's runner reads and writes the CSV files `ratingtable` names, commits the ops and answers in
 //! JSON.
 
+use crate::circuits::paths::Paths;
 use ecad_model::geometry::units::{Amps, Celsius, Percent, Volts};
 use ecad_model::objects::styles::{StyleLayer, StyleRecord, StyleRef, is_name};
 use ecad_model::objects::wire::{InstallMethod, SupplySystem};
@@ -71,7 +72,7 @@ pub const KEYS: &[(&str, &str, bool, bool)] = &[
     ("basis", circuits::BASIS, true, true),
     ("manual", circuits::MANUAL, true, true),
     ("bundling", circuits::BUNDLING, true, false),
-    ("load", circuits::LOAD, true, true),
+    ("current_drawn", circuits::CURRENT_DRAWN, true, true),
     ("protected_by", circuits::PROTECTED_BY, true, true),
     ("method", circuits::METHOD, false, true),
     ("ambient", circuits::AMBIENT, false, true),
@@ -97,7 +98,7 @@ pub(crate) fn check_value(doc: &Document, key: &str, value: &str) -> Result<Stri
     let no = |why: &'static str| CmdError::refused(why);
     match key {
         "basis" => Basis::parse(v).map(|b| b.word().to_string()).ok_or_else(|| no("basis is datasheet, table or manual.")),
-        "manual" | "load" => crate::devices::ratings::parse::current(v)
+        "manual" | "current_drawn" => crate::devices::ratings::parse::current(v)
             .map(|_| v.to_string())
             .ok_or_else(|| CmdError::refused(format!("{key} is a current above 0 and up to 6300 A, not {shown:?}."))),
         "bundling" => crate::devices::ratings::parse::bundling(v)
@@ -194,7 +195,7 @@ pub(crate) fn set_wire(doc: &Document, w: &mut Wire, key: &str, value: Option<&s
         "basis" => w.rating.basis = value.and_then(Basis::parse),
         "manual" => w.rating.manual = value.and_then(crate::devices::ratings::parse::current).map(Amps),
         "bundling" => w.rating.bundling = value.and_then(crate::devices::ratings::parse::bundling),
-        "load" => w.load = value.and_then(crate::devices::ratings::parse::current).map(Amps),
+        "current_drawn" => w.current_drawn = value.and_then(crate::devices::ratings::parse::current).map(Amps),
         "protected_by" => w.protected_by = value.and_then(|v| circuits::trace::protected_by(doc, v)),
         _ => {}
     }
@@ -213,7 +214,7 @@ pub(crate) fn set_cable(doc: &Document, c: &mut ecad_model::Cable, key: &str, va
         "voltage" => r.voltage = value.and_then(crate::devices::ratings::parse::voltage).map(Volts),
         "system" => r.system = value.and_then(SupplySystem::parse),
         "vd_limit" => r.vd_limit = value.and_then(crate::devices::ratings::parse::percent).map(Percent),
-        "load" => c.load = value.and_then(crate::devices::ratings::parse::current).map(Amps),
+        "current_drawn" => c.current_drawn = value.and_then(crate::devices::ratings::parse::current).map(Amps),
         "protected_by" => c.protected_by = value.and_then(|v| circuits::trace::protected_by(doc, v)),
         "cable_type" => c.cable_type = value.and_then(ecad_model::StyleRef::parse),
         _ => {}
@@ -303,7 +304,7 @@ pub(crate) fn plan_temperature(doc: &Document, typed: &str, after: Option<&str>)
             .collect(),
     };
     if boxes.is_empty() {
-        return Err(CmdError::refused(format!("No location box is {loc}; draw one with Location Box first.")));
+        return Err(CmdError::not_found("location box", format!("No location box is {loc}; draw one with Location Box first.")));
     }
     let temp = after.map(panel_temperature).transpose()?;
     let mut ops = Vec::new();
@@ -492,17 +493,24 @@ pub struct ProtectingDevice {
     pub amps: Option<f64>,
     /// Named by `protected_by` or found by the trace.
     pub how: circuits::trace::How,
+    /// The devices that feed it at once, when it is more than one: `in` is theirs added up.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub together: Vec<String>,
 }
 
 /// The current a wire or cable is sized for.
 #[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq)]
 pub struct SizedFor {
-    /// In (A) of the device upstream, but where the two below say why it is less.
+    /// In (A) of the device upstream, or of those that feed it at once added up, but where the two below say why it is less.
     pub amps: f64,
     /// The protective devices it feeds, and nothing else, from a DC power supply: their In added up counts, not all the
     /// supply can give. The first few, when there are many.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub breakers: Vec<String>,
+    /// The circuits it is the return of, whose In added up counts, never more than their supply can give. The first few,
+    /// when there are many.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub return_of: Vec<String>,
     /// How many conductors between the same two places share the current, itself among them.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub in_parallel: Option<usize>,
@@ -516,15 +524,16 @@ impl SizedFor {
         SizedFor {
             amps: l.amps,
             breakers: l.breakers.iter().flat_map(|b| b.first.iter().map(|(_, tag)| tag.clone())).collect(),
+            return_of: l.back.iter().flat_map(|b| b.first.iter().map(|(_, tag)| tag.clone())).collect(),
             in_parallel: l.share.map(|s| s.among),
             taken_as_equal: l.share.is_some_and(|s| s.taken_as_equal),
         }
     }
 }
 
-/// The running design current.
+/// The current drawn through it (the design current, Ib).
 #[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq)]
-pub struct LoadRow {
+pub struct CurrentRow {
     /// The current (A).
     pub amps: f64,
     /// Typed on the subject, or from Power.
@@ -613,10 +622,10 @@ pub struct RatingRow {
     /// The current it is sized for by that device.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub sized_for: Option<SizedFor>,
-    /// The running design current.
+    /// The current drawn through it (the design current, Ib).
     #[serde(deserialize_with = "Option::deserialize")]
     #[schemars(required)]
-    pub load: Option<LoadRow>,
+    pub current_drawn: Option<CurrentRow>,
     /// The volt drop of this wire or cable alone.
     #[serde(deserialize_with = "Option::deserialize")]
     #[schemars(required)]
@@ -658,14 +667,16 @@ pub(super) fn from_supply(
     doc: &Document, ctx: &mut circuits::circuit::Context, tree: &circuits::load_tree::LoadTree, to: &std::collections::BTreeSet<ecad_model::NetKey>,
 ) -> circuits::from_supply::FromSupply {
     use circuits::from_supply::{FromSupply, Own};
+    let paths = &Paths::new(doc);
     FromSupply::new(doc, tree, to, &mut |s| {
-        let found = ctx.traces.of(doc, s);
-        Own::of(Some(&circuits::circuit::evaluate(doc, ctx, s, &found)))
+        let found = ctx.traces.of(paths, s);
+        Own::of(Some(&circuits::circuit::evaluate(paths, ctx, s, &found)))
     })
 }
 
 /// The results of `subjects`, each with its volt drop from the supply.
 fn rated(doc: &Document, subjects: &[RatedSubject]) -> Vec<RatingRow> {
+    let doc = &Paths::new(doc);
     let mut ctx = circuits::circuit::Context::new_without_power(doc);
     let tree = circuits::load_tree::tree(doc);
     ctx.set_power(std::sync::Arc::new(circuits::load::NetLoads::of(doc, &tree)));
@@ -697,12 +708,17 @@ pub(crate) fn rating_row(doc: &Document, r: &circuits::circuit::Rating) -> Ratin
         iz: r.iz,
         iz_shown: r.iz.map(|x| format!("{} A", circuits::circuit::fmt_amps(x, r.sized_for()))),
         summary: r.summary(),
-        device: r.device.as_ref().map(|d| ProtectingDevice { tag: d.tag.clone(), amps: d.amps, how: d.how }),
+        device: r.device.as_ref().map(|d| ProtectingDevice {
+            tag: d.tag.clone(),
+            amps: d.amps,
+            how: d.how,
+            together: d.together.iter().map(|p| p.tag.clone()).collect(),
+        }),
         sized_for: r.limit.as_ref().map(SizedFor::of),
-        load: r.load.map(|l| {
+        current_drawn: r.load.map(|l| {
             let on = circuits::circuit::RestsOn::of_loads(l.from, l.whole);
             let shown = on.shown(crate::devices::ratings::dataset::amps_text(l.amps));
-            LoadRow { amps: l.amps, from: l.from, shown, why: on.words(), all_of: r.all_of.clone(), beside: r.beside }
+            CurrentRow { amps: l.amps, from: l.from, shown, why: on.words(), all_of: r.all_of.clone(), beside: r.beside }
         }),
         from_supply: None,
         no_voltdrop: r.voltdrop.as_ref().err().cloned().unwrap_or_default(),
@@ -742,7 +758,7 @@ macro_rules! keys_of {
             ("basis", &$p.basis),
             ("manual", &$p.manual),
             ("bundling", &$p.bundling),
-            ("load", &$p.load),
+            ("current_drawn", &$p.current_drawn),
             ("protected_by", &$p.protected_by),
             ("method", &$p.method),
             ("ambient", &$p.ambient),
@@ -774,9 +790,9 @@ pub struct RatingItemParams {
     /// Panel wires: a factor 0.30 to 1.00, or a circuit count ("3 bunched").
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
     pub bundling: KeyValue,
-    /// The load current (A).
+    /// The current drawn (A): what its loads take together.
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
-    pub load: KeyValue,
+    pub current_drawn: KeyValue,
     /// The protecting device: a tag such as -Q01, -F01:3 for a fuse of a bank, or -X01:F2 for a fuse terminal of a strip;
     /// a power supply (-G01) protects by its output current.
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
@@ -828,9 +844,9 @@ pub struct RatingParams {
     /// Panel wires: a factor 0.30 to 1.00, or a circuit count ("3 bunched").
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
     pub bundling: KeyValue,
-    /// The load current (A).
+    /// The current drawn (A): what its loads take together.
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
-    pub load: KeyValue,
+    pub current_drawn: KeyValue,
     /// The protecting device: a tag such as -Q01, -F01:3 for a fuse of a bank, or -X01:F2 for a fuse terminal of a strip;
     /// a power supply (-G01) protects by its output current.
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
@@ -931,7 +947,7 @@ impl RatingParams {
             "basis" => &mut self.basis,
             "manual" => &mut self.manual,
             "bundling" => &mut self.bundling,
-            "load" => &mut self.load,
+            "current_drawn" => &mut self.current_drawn,
             "protected_by" => &mut self.protected_by,
             "method" => &mut self.method,
             "ambient" => &mut self.ambient,

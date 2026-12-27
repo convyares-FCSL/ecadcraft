@@ -101,7 +101,7 @@ pub(crate) fn print_project(
 ) -> Result<PrintbookReply, CmdError> {
     // The book shows the pending marker as the screen does.
     p.refresh_pending();
-    let when = AsOf { date: o.when.date.or(p.frame.as_of.date), ..p.frame.as_of };
+    let when = AsOf { date: o.when.date.or(p.frame.as_of.date), marks: o.when.marks, ..p.frame.as_of };
     let o = Options { when, wire_order: p.display.extras.wire_order, ..o };
     let doc = p.ledger.document();
     let resolved = printbook::resolve_with(doc, scope, p.derived().page_reports(doc)).map_err(CmdError::from)?;
@@ -158,6 +158,9 @@ pub struct PrintbookParams {
     /// "all" (default), {folder: id} or {pages: "100, 105-110"} (a report's sheet by its own number: "401").
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub scope: Option<ScopeParam>,
+    /// An output set, by its id or name: its pages and settings, but for what is given here.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub set: Option<String>,
     /// The PDF file to write.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub path: Option<String>,
@@ -171,7 +174,8 @@ pub struct PrintbookParams {
     /// Sheet text semi-bold as on screen (the default), or in its family's regular face.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub text_weight: Option<crate::styles::draw::TextWeight>,
-    /// The day the pages say they were printed, `YYYY-MM-DD` (default today), when the project prints it (`print.date`).
+    /// The day the pages say they were printed, `YYYY-MM-DD` (default today), for a project or an output set
+    /// whose pages say it (Print date in Publish, `print.date`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub date: Option<String>,
 }
@@ -186,18 +190,28 @@ impl Request for Printbook {
 
 impl Command for Printbook {
     fn run(params: PrintbookParams, s: &mut Session) -> Result<PrintbookReply, CmdError> {
-        let scope = scope_of(params.scope)?;
-        let lineweights = params.lineweights.unwrap_or(true);
-        let text_weight = params.text_weight.unwrap_or_default();
+        let scope = params.scope.map(|s| scope_of(Some(s))).transpose()?;
         let path = params.path;
         let day = params.date.map(|d| ecad_model::document::project::parse_date(&d).map_err(|e| CmdError::input(e.to_string()))).transpose()?;
-        let when = AsOf { date: day, ..AsOf::default() };
         // No `colour` given prints as the project's `print.colour` says (mono by
         // default).
         let colour = params.colour.map(|c| c.0);
         let v = in_any_page(s, |p, _| {
-            let mono = ecad_electrical::defaults::print::mono_of(p.ledger.document(), colour);
-            print_project(p, &scope, Options { mono, lineweights, when, text_weight, ..Options::default() }, path.as_deref(), &mut |_, _| true)
+            let doc = p.ledger.document();
+            let set = params.set.as_deref().map(|s| ecad_electrical::releases::output_sets::find(doc, s)).transpose()?;
+            let base = set.map_or_else(
+                || Options { mono: ecad_electrical::defaults::print::mono_of(doc, None), ..Options::default() },
+                |(_, s)| Options::of_set(&s.settings),
+            );
+            let o = Options {
+                mono: colour.map_or(base.mono, |_| ecad_electrical::defaults::print::mono_of(doc, colour)),
+                lineweights: params.lineweights.unwrap_or(base.lineweights),
+                text_weight: params.text_weight.unwrap_or(base.text_weight),
+                when: AsOf { date: day, ..base.when },
+                ..base
+            };
+            let scope = scope.unwrap_or_else(|| set.map_or(Scope::All, |(id, _)| Scope::Set(id)));
+            print_project(p, &scope, o, path.as_deref(), &mut |_, _| true)
         })?;
         s.echo(v.message.clone());
         for n in &v.notes {

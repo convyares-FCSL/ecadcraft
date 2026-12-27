@@ -435,6 +435,26 @@ fn row(v: &ecad_electrical::properties::PropsView, key: &str) -> String {
     v.sections.iter().flat_map(|s| s.rows.iter()).find(|r| r.key == key).map(|r| r.value.clone()).unwrap_or_default()
 }
 
+/// A page's properties show its page kind and its page type by those names, whatever the two are.
+#[test]
+fn a_pages_properties_show_its_page_kind_and_its_page_type() {
+    let mut h = H::new(0x01AB);
+    let page = h.first_page();
+    let shown = |h: &mut H, page: PageId| {
+        let v = props_of(h, page, &[]);
+        let rows = v.sections.iter().flat_map(|s| &s.rows);
+        rows.filter(|r| r.key.starts_with("page_")).map(|r| (r.label.clone(), r.value.clone())).collect::<Vec<_>>()
+    };
+    let two = |kind: &str, ty: &str| vec![("Page kind".to_string(), kind.to_string()), ("Page type".to_string(), ty.to_string())];
+    assert_eq!(shown(&mut h, page), two("Drawn", "Schematic"));
+    let plain = h.run("newpage", json!({"type": "plain"})).unwrap()["page"].as_str().and_then(PageId::parse).unwrap();
+    assert_eq!(shown(&mut h, plain), two("Drawn", "Plain"));
+    let terminals = h.run("newpage", json!({"generated": "terminal_blocks"})).unwrap()["page"].as_str().and_then(PageId::parse).unwrap();
+    assert_eq!(shown(&mut h, terminals), two("Terminal plan", "Report"));
+    let kinds: Vec<_> = h.run("project", json!({})).unwrap()["pages"].as_array().unwrap().iter().map(|p| p["kind"].clone()).collect();
+    assert_eq!(kinds.iter().filter(|k| **k == "drawn").count(), 2, "{kinds:?}");
+}
+
 /// A wire's From and To follow a rename of the device at its end (the update map names
 /// the end devices), and a reference's Other ends follow a renumber of the partner's page.
 #[test]

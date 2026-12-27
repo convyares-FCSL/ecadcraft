@@ -1,4 +1,4 @@
-//! Where the seven floating panel cards sit: Browser, Devices and History start in the left column; Page,
+//! Where the eight floating panel cards sit: Browser, Devices, Symbol library and History start in the left column; Page,
 //! Device, Symbol and Checks (what is selected) in the right one, in that order. Each card drags by the grip in its header and drops into the left
 //! column, the right column or anywhere over the page (free). A column stacks its cards from the top in
 //! the order they were dropped; a free card keeps its spot. Double-clicking the grip sends a card home.
@@ -8,15 +8,19 @@
 //! whichever cards those are; a free card folds nothing.
 //! Nothing here decides by which side a card starts on: that is only its home.
 //!
+//! A card turned off (View ▸ Panels) is not drawn and takes no room; its place, size, pin and whether it was open are
+//! kept for when it is turned on again.
+//!
 //! Places are per person (with the [`crate::shell::ShellState`], never in the `.ecad` file) and apply on
 //! a page; the table workspaces keep the Device card (the selected row) in their own right column.
 
+use ecad_text_macros::tr;
 use eframe::egui::{Pos2, Rect, Vec2, pos2};
 use serde::{Deserialize, Serialize};
 
 use crate::shell::state::LeftTab;
 
-/// One of the seven floating panel cards.
+/// One of the eight floating panel cards.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum Card {
     Browser,
@@ -83,19 +87,37 @@ impl Card {
         self.left_tab().is_some()
     }
 
+    /// The card's name, in the language shown.
+    pub fn name(self) -> &'static str {
+        match self.left_tab() {
+            Some(tab) => tab.label(),
+            None => match self {
+                Card::Page => tr!("cables.detail.page"),
+                Card::Symbol => tr!("inspector.levels.symbol"),
+                Card::Checks => tr!("cables.list.checks"),
+                _ => tr!("inspector.levels.device"),
+            },
+        }
+    }
+
     /// The column the card starts in.
     pub fn home(self) -> Column {
         if self.is_navigation() { Column::Left } else { Column::Right }
     }
 }
 
-/// Which cards are open and which are pinned, and whether opening one folds its neighbours. Per person, with
+/// Which cards are on, open and pinned, and whether opening one folds its neighbours. Per person, with
 /// the [`crate::shell::ShellState`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Cards {
-    /// Open, in [`Card::index`] order.
+    /// Open, in [`Card::index`] order; kept as it was while the card is off.
     pub open: [bool; Card::N],
+    /// Turned off: not on the screen at all.
+    pub off: [bool; Card::N],
+    /// The cards [`Cards::toggle_side`] folded, to open again. View state, never stored.
+    #[serde(skip)]
+    pub folded: [bool; Card::N],
     /// Pinned: never folded by opening another card, and open at the start.
     pub pinned: [bool; Card::N],
     /// Auto-collapse (`ui.autocollapse`): opening a card folds the other unpinned cards in its column.
@@ -104,7 +126,7 @@ pub struct Cards {
 
 impl Default for Cards {
     fn default() -> Self {
-        Cards { open: [false; Card::N], pinned: [false; Card::N], auto_collapse: true }
+        Cards { open: [false; Card::N], off: [false; Card::N], folded: [false; Card::N], pinned: [false; Card::N], auto_collapse: true }
     }
 }
 
@@ -116,16 +138,46 @@ impl Cards {
         }
     }
 
+    /// Whether `c` is on the screen and open.
     pub fn is_open(&self, c: Card) -> bool {
-        self.open[c.index()]
+        self.open[c.index()] && self.is_on(c)
+    }
+
+    /// Whether `c` is on the screen, open or folded to its header.
+    pub fn is_on(&self, c: Card) -> bool {
+        !self.off[c.index()]
+    }
+
+    /// Turn `c` on, as it was left, or off.
+    pub fn set_on(&mut self, c: Card, on: bool) {
+        self.off[c.index()] = !on;
+    }
+
+    /// Fold every open card that stands in column `col`; with none open, open again those the last call folded (every
+    /// card there when it folded none). A free card belongs to no side, and one that is off stays off.
+    pub fn toggle_side(&mut self, col: Column, places: &CardPlaces) {
+        let places = places.normalized();
+        let side: Vec<Card> = places.column(col).iter().copied().filter(|c| self.is_on(*c)).collect();
+        if side.iter().any(|c| self.is_open(*c)) {
+            for c in side {
+                self.folded[c.index()] = std::mem::take(&mut self.open[c.index()]);
+            }
+            return;
+        }
+        let none = !side.iter().any(|c| self.folded[c.index()]);
+        for c in side {
+            self.open[c.index()] = std::mem::take(&mut self.folded[c.index()]) || none;
+        }
     }
 
     pub fn is_pinned(&self, c: Card) -> bool {
         self.pinned[c.index()]
     }
 
-    /// Open `c` where `places` put it: with Auto-collapse on, the other unpinned cards in its column fold.
+    /// Open `c` where `places` put it, turning it on when it is off: with Auto-collapse on, the other unpinned cards in
+    /// its column fold.
     pub fn open(&mut self, c: Card, places: &CardPlaces) {
+        self.set_on(c, true);
         self.open[c.index()] = true;
         if !self.auto_collapse {
             return;
@@ -133,7 +185,7 @@ impl Cards {
         let places = places.normalized();
         if let Some(col) = places.column_of(c) {
             for o in places.column(col) {
-                if *o != c && !self.pinned[o.index()] {
+                if *o != c && !self.pinned[o.index()] && self.is_on(*o) {
                     self.open[o.index()] = false;
                 }
             }
@@ -241,6 +293,12 @@ impl CardPlaces {
             }
         }
         out
+    }
+
+    /// Every card in the order it stands on the screen: the left column, the right one, then the free cards.
+    pub fn in_order(&self) -> Vec<Card> {
+        let p = self.normalized();
+        p.left.iter().chain(&p.right).copied().chain(p.free.iter().map(|f| f.card)).collect()
     }
 
     /// Take `card` out of its place.

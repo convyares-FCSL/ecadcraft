@@ -8,6 +8,9 @@
 use std::cmp::Ordering;
 use std::collections::{BTreeSet, HashMap};
 
+pub use ecad_model::naming::order::natural_cmp;
+use ecad_model::naming::order::{self, Rank, RowRank};
+
 use crate::table::source::{Cell, ColumnId, TableSource, Words};
 
 /// Sort direction.
@@ -31,34 +34,13 @@ pub enum Row<K> {
     Item(K),
 }
 
-/// What a row is sorted by.
-#[derive(Clone, Debug, PartialEq)]
-enum SortVal {
-    None,
-    Num(f64),
-    Text(String),
-}
-
-impl SortVal {
-    fn of(cell: &Cell, words: &Words) -> SortVal {
-        match cell {
-            Cell::Number(v, _) | Cell::Quantity { value: v, .. } | Cell::Meter { value: v, .. } => SortVal::Num(*v),
-            Cell::Toggle(on) | Cell::Check(on) => SortVal::Num(f64::from(u8::from(*on))),
-            Cell::Empty => SortVal::Text(String::new()),
-            c => SortVal::Text(c.text(words).into_owned()),
-        }
-    }
-
-    fn cmp(&self, other: &SortVal) -> Ordering {
-        match (self, other) {
-            (SortVal::None, SortVal::None) => Ordering::Equal,
-            (SortVal::Num(a), SortVal::Num(b)) => a.total_cmp(b),
-            (SortVal::Text(a), SortVal::Text(b)) => natural_cmp(a, b),
-            (SortVal::Num(_), SortVal::Text(_)) => Ordering::Less,
-            (SortVal::Text(_), SortVal::Num(_)) => Ordering::Greater,
-            (SortVal::None, _) => Ordering::Less,
-            (_, SortVal::None) => Ordering::Greater,
-        }
+/// What a cell is sorted by.
+fn rank(cell: &Cell, words: &Words) -> Rank {
+    match cell {
+        Cell::Number(v, _) | Cell::Quantity { value: v, .. } | Cell::Meter { value: v, .. } => Rank::Number(*v),
+        Cell::Toggle(on) | Cell::Check(on) => Rank::Number(f64::from(u8::from(*on))),
+        Cell::Empty => Rank::Text(String::new()),
+        c => Rank::Text(c.text(words).into_owned()),
     }
 }
 
@@ -70,55 +52,13 @@ struct Entry<K> {
     idx: usize,
     /// The groups it is in, from the top down ([`TableSource::group_levels`]).
     groups: Vec<String>,
-    sort: SortVal,
+    sort: Option<Rank>,
     /// Its shown texts, lower-cased, for the search field.
     hay: String,
     /// The chips it passes (bit `i`: chip `i`).
     chips: u64,
     /// Each column's [`Cell::fingerprint`], in column order (the change tint compares them).
     prints: Vec<u64>,
-}
-
-/// Natural order: digit runs compare by value, so `-K2` comes before `-K10`; ASCII letters compare
-/// without case, then the strings as written, so the order is total. Allocates nothing.
-pub fn natural_cmp(a: &str, b: &str) -> Ordering {
-    let (x, y) = (a.as_bytes(), b.as_bytes());
-    let (mut i, mut j) = (0usize, 0usize);
-    loop {
-        match (x.get(i).copied(), y.get(j).copied()) {
-            (None, None) => return a.cmp(b),
-            (None, Some(_)) => return Ordering::Less,
-            (Some(_), None) => return Ordering::Greater,
-            (Some(c), Some(d)) if c.is_ascii_digit() && d.is_ascii_digit() => {
-                let run = |s: &[u8], from: usize| {
-                    let end = s.iter().skip(from).position(|c| !c.is_ascii_digit()).map_or(s.len(), |n| from + n);
-                    let start = s.iter().take(end).skip(from).position(|c| *c != b'0').map_or(end, |n| from + n);
-                    (start, end)
-                };
-                let ((sa, ea), (sb, eb)) = (run(x, i), run(y, j));
-                let (na, nb) = (x.get(sa..ea).unwrap_or_default(), y.get(sb..eb).unwrap_or_default());
-                let o = na.len().cmp(&nb.len()).then_with(|| na.cmp(nb));
-                if o != Ordering::Equal {
-                    return o;
-                }
-                (i, j) = (ea, eb);
-            }
-            (Some(c), Some(d)) => {
-                let o = c.to_ascii_lowercase().cmp(&d.to_ascii_lowercase());
-                if o != Ordering::Equal {
-                    return o;
-                }
-                i += 1;
-                j += 1;
-            }
-        }
-    }
-}
-
-/// A group before those in it, and those of one group in natural order.
-fn cmp_groups(a: &[String], b: &[String]) -> Ordering {
-    let differs = a.iter().zip(b).map(|(x, y)| natural_cmp(x, y)).find(|o| *o != Ordering::Equal);
-    differs.unwrap_or_else(|| a.len().cmp(&b.len()))
 }
 
 /// The visible order of a table.
@@ -260,12 +200,12 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> ViewModel<K> {
         let mut hay = String::new();
         let mut prints = Vec::with_capacity(cols.len());
         let mut groups = Vec::new();
-        let mut sort = SortVal::None;
-        let stays = src.rows_stay();
-        let searched = !stays || !self.query.is_empty();
+        let mut sort = None;
+        let (stays, own_words) = (src.rows_stay(), src.own_words());
+        let searched = !own_words && (!stays || !self.query.is_empty());
         for c in cols {
             let arranged = self.group_by == Some(c.id) || self.sort.is_some_and(|(s, _)| s == c.id);
-            if !searched && !arranged {
+            if stays && !searched && !arranged {
                 continue;
             }
             let cell = src.cell(key, c.id);
@@ -281,8 +221,11 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> ViewModel<K> {
                 groups = src.group_levels(c.id, &text);
             }
             if self.sort.is_some_and(|(s, _)| s == c.id) {
-                sort = SortVal::of(&cell, &self.words);
+                sort = Some(src.rank(key, c.id).unwrap_or_else(|| rank(&cell, &self.words)));
             }
+        }
+        if own_words && !self.query.is_empty() {
+            hay = src.words(key);
         }
         // A group column the source does not show (Wires grouped by potential, Terminal blocks
         // by strip) is read for its text alone.
@@ -301,12 +244,12 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> ViewModel<K> {
     }
 
     fn cmp_entries(&self, a: &Entry<K>, b: &Entry<K>) -> Ordering {
-        let dir = self.sort.map_or(Dir::Asc, |(_, d)| d);
-        let by_sort = match dir {
-            Dir::Asc => a.sort.cmp(&b.sort),
-            Dir::Desc => b.sort.cmp(&a.sort),
-        };
-        cmp_groups(&a.groups, &b.groups).then(by_sort).then(a.idx.cmp(&b.idx)).then(a.key.cmp(&b.key))
+        let descending = self.sort.is_some_and(|(_, d)| d == Dir::Desc);
+        let (x, y) = (
+            RowRank { headings: &a.groups, sorts: a.sort.as_slice(), at: a.idx },
+            RowRank { headings: &b.groups, sorts: b.sort.as_slice(), at: b.idx },
+        );
+        order::rows(x, y, &[descending]).then(a.key.cmp(&b.key))
     }
 
     fn resort(&mut self) {
@@ -339,7 +282,7 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> ViewModel<K> {
         let words = &self.words;
         for e in self.entries.values_mut() {
             e.groups = group_by.map(|c| src.group_levels(c, &src.cell(e.key, c).text(words))).unwrap_or_default();
-            e.sort = sort.map_or(SortVal::None, |(c, _)| SortVal::of(&src.cell(e.key, c), words));
+            e.sort = sort.map(|(c, _)| src.rank(e.key, c).unwrap_or_else(|| rank(&src.cell(e.key, c), words)));
         }
         self.resort();
         self.layout(src);
@@ -380,10 +323,12 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> ViewModel<K> {
     pub fn set_query<S: TableSource<Key = K>>(&mut self, src: &S, query: &str) {
         let q = query.trim().to_lowercase();
         if q != self.query {
-            // Rows that stay as they are have their texts made when the first search reads them.
-            let unread = self.query.is_empty() && src.rows_stay();
+            // Rows that stay as they are, and a source's own words, are read when the first search needs them.
+            let unread = self.query.is_empty();
             self.query = q;
-            if unread {
+            if unread && src.own_words() {
+                self.entries.values_mut().for_each(|e| e.hay = src.words(e.key));
+            } else if unread && src.rows_stay() {
                 let keys: Vec<K> = self.entries.keys().copied().collect();
                 for k in keys {
                     let idx = self.entries.get(&k).map_or(0, |e| e.idx);

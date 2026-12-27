@@ -36,12 +36,13 @@ identity, kept when its wire is rewritten (its `WireId` changes), and `NumberBy:
 | **device** | A real part with a tag (`-K01`), its properties (description, manufacturer, manufacturer part number, location `+`, function `=`), its type (`DeviceType`: power supply, protection, switching, …) and its connection points. A device without a tag (an outline converted with **Convert to Component**) is listed under "No tag". In code: `Device`. |
 | **symbol** | The drawing of a device, or part of one, on a page: a coil, a contact, a terminal block. One device can be drawn by several symbols on several pages (`-K01`'s coil on page 2, its contacts on pages 2 and 3). |
 | **representation** | The model's link between a subject (a device, a conductor, a cable) and what draws it on one page: a symbol, a drawn outline, a wire's route, a cable's slash or reference. |
-| **definition** | A symbol's shape and its connection points, embedded in the project (81 symbols come built in). |
+| **definition** | A symbol's shape and its connection points, embedded in the project (82 symbols come built in). |
 | **change-over contact** | A contact with a common, a normally-closed and a normally-open point: `-K01:11`/`12`/`14`. |
 | **switch-disconnector** | A switch worked by hand that also isolates: the main isolator (`-Q01`). Search finds it as "isolator" or "main switch". |
 | **motor circuit breaker** | A breaker set to a motor's current within its range, which also trips on overload (`-Q12`, `2.5–4 A, 50 kA`). "MPCB" is acceptable where space is tight. |
 | **overload relay** | A thermal relay set to a motor's current; it opens its own NC contact, not the circuit (`-F10`, `2.5–4 A, class 10`). |
 | **fuse bank** | One device holding several fuses fed from one supply point, with a connection point and a rating per fuse: `-F01:L+`, `-F01:3`. |
+| **electronic circuit protector** | One device with one feed and several channels out, each an electronic trip set to a current of its own: `-F01:L+`, `-F01:3`. "ECP" is acceptable where space is tight. |
 | **fuse terminal block** | A fuse in a DIN-rail terminal housing, placed as a protection device of its own (protection type `FuseTerminalBlock`): `-F02`. A terminal strip can also hold fuse positions (terminal block type fuse), each with its own rating. |
 | **connector half** | The plug or the socket side of a connector, drawn as a body with one connection point per pin. Mated pins of the two halves are one net: `-X03:1`. |
 | **bulkhead** | A connector through a panel wall; each pin is one connection point that wires reach from both sides: `-X04:1`. |
@@ -78,8 +79,10 @@ identity, kept when its wire is rewritten (its `WireId` changes), and `NumberBy:
 | --- | --- |
 | **page** | One drawing sheet of the project. Exactly one is the **active page**, shown and editable in the page window. |
 | **page number** | The number a page is shown with, chosen by the designer (`100`, `105a`) and kept when the page moves; a page without one shows its position. |
+| **page kind** | Where a page's content comes from: **Drawn** (a person draws it), **Panel layout** (one enclosure, to scale), or one of the generated kinds, named as it is (`Cover`, `Contents`, `Terminal plan`…). Set when the page is made and never changed. |
+| **page type** | How a page looks and which rules it follows: its sheet, frame, title block, zones, and whether it is checked and numbered. **Schematic**, **Single-line**, **Plain**, **Report**… or one the project adds. A drawn page can have any of them, so a page is called schematic only when its type is meant. |
 | **folder** | A named group of pages in the Pages tree; folders nest (at most 8 deep). Within a folder, pages come before sub-folders. |
-| **sheet** | The paper a page is drawn on (A3 by default, A2, A1, A0 or a custom size), with its **frame** and grid. The paper's bottom-left corner is the drawing's origin. |
+| **sheet** | The paper a page is drawn on (A3 by default; A4 to A0, a US size or a custom one, landscape or portrait), with its **frame** and grid. The paper's bottom-left corner is the drawing's origin. |
 | **frame** | The border inside the paper's margins, divided into zones: **columns** from the left and **rows** from the top, over the whole frame. A new A3 project numbers columns `1`–`8` and letters rows `A`–`F`; the sheet can letter or number either. |
 | **column**, **row** | The frame's zones, used in reference texts. A new project writes the page, then the zone, letter first: `105/B3` is page 105, row B, column 3. The reference style can also be `105-B-3` or `/105.3` (page and column). |
 | **title block** | The box along the bottom of the frame showing the project's and the page's facts and the revisions. Derived from the properties, never drawn by hand. |
@@ -91,7 +94,7 @@ identity, kept when its wire is rewritten (its `WireId` changes), and `NumberBy:
 | **pre-release check** | The Checks of the state about to be issued, grouped for a release and shown before anything is written. |
 | **release gap** | A warning a release lists but does not stop for: open ends, orphan reference ends, provisional tags and wire numbers, `?` parts. |
 | **preview** | A read-only view of another page, for checking a reference's other end. |
-| **generated page** | A page whose content ECAD draws from the project (cover, contents, revision list, BOM by location). It has a number, title and folder like any page; nothing on it is stored. |
+| **generated page** | A page whose content ECAD draws from the project (cover, contents, revision list, parts list). It has a number, title and folder like any page; nothing on it is stored. |
 | **sheet** (of a page) | One printed A3 (or other) sheet. A generated page whose table does not fit continues on more sheets of the same page; Total counts sheets. |
 
 ## Locations, functions and reports
@@ -102,8 +105,9 @@ identity, kept when its wire is rewritten (its `WireId` changes), and `NumberBy:
 | **location** | Where a device physically is (`+CP1`, `+FIELD`), the IEC 81346 `+` aspect. Stored on the device and set by you; a location box or page location proposes it when you place or move a symbol. A part of a device (a connector half, a field device's cabinet-side terminal blocks) may have its own. Locations are a tree: one can be inside another. Renaming one in Devices ▸ Structure renames it everywhere. |
 | **full designation** | A location or function with every level above it, from the top down: `+SITE+ROOM+CP1`, `=PLANT=PUMPS`. What is shown and typed; never stored. |
 | **level** (of a designation) | One location or function of the tree, named by its own code (`+CP1`). At most 8 levels deep. A terminal block's level is another thing (below). |
+| **revision cloud** | A closed outline of arcs round a change, with a triangle that names the revision it marks. |
 | **location box** | A dashed rectangle or closed polyline labelled `+…` (a function box: dash-dot, `=…`) on a page. It proposes its location or function for the symbols placed or moved into it; it never changes a device by itself. Innermost wins. |
-| **report** | A table derived from the project (BOM, wire report, cable report), shown and exported as CSV, never stored. |
+| **report** | A table derived from the project (BOM, wire list, cable schedule). Its rows are never stored. What a list of wires, cables, cable types, wire types or fuses shows (`Report`: columns, filter, sort, group and place) is stored once it is changed from the ready-made one. What is chosen on the list on screen is the person's own and changes a report only by **Add to project** or **Update page**. |
 | **Print Book** | One PDF of every page (or a folder, or a page list) in book order, generated pages included. |
 
 ## Terminal strips and cables
@@ -116,7 +120,7 @@ identity, kept when its wire is rewritten (its `WireId` changes), and `NumberBy:
 | **core offer** | The cores a cable has: its **Cores** (`7`, `7G`, `5X`, `BN,BK,GY,BU,GNYE`), else read from its type (`7G1.5` → `7G`: cores 1–6 and green-yellow). |
 | **used / spare / over core** | A core a wire of the cable takes / offered and not taken / a wire beyond the offer. A new wire added to a cable takes the next spare core. |
 | **terminal plan** | Per strip, one row per position (drawn and spare): each clamp's targets, wire numbers, cables and cores, jumper bars, bridges and place. Derived, shown in Reports ▸ Terminals and on a generated **Terminal plan** page. |
-| **cable schedule** | The cable report completed with Used, Spare and the devices at each end, and per cable its core list. Also a generated **Cable schedule** page. |
+| **cable schedule** | The report that lists every cable with its type, part, cores, used and spare, its two ends and its length. Each cable's cores are a file of their own. |
 
 ## Panel layout
 
@@ -131,13 +135,12 @@ identity, kept when its wire is rewritten (its `WireId` changes), and `NumberBy:
 | **panel item** | `PanelItem` | Something drawn on a face that is not a device: a rail, a trunking run, a cut-out or a dimension. |
 | **rail** | `PanelItemKind::Rail` | A DIN rail run (TS35 × 7.5, TS35 × 15, TS15). Devices that mount on a rail sit on it. |
 | **trunking** | `PanelItemKind::Trunking` | A wiring duct run with a width, a depth and a type (slotted, closed, tray). |
-| **fill** | — | How much of a trunking run's cross-section the wires through it take, as a percentage, against its limit. |
 | **cut-out** | `PanelItemKind::CutOut`, `Datasheet::cut_out` | A hole in the plate or door: drawn by hand (fan, gland plate, handle) or from a door device's datasheet (a 22.5 mm push-button hole). |
 | **datasheet values** | `Datasheet` | The typed values from a device's datasheet that the drawing and Power need: its size, how it mounts, its door cut-out, a terminal strip's pitch, and its power values. Typed on the device until the parts catalogue. |
 | **consumable** | `OnBom::Consumables` | What is cut or used up and bought for the job, listed in the BOM's own group: a rail, trunking run, busbar and a wire type's ferrule by what they are, anything else by its tick (labels, cable ties). |
 | **stock length** | `PartLine::stock_length` | The length one piece of a part is sold in, when it is cut to length: a 2 m DIN rail. The lengths made from it are its **cuts**. |
 | **not in panel yet** | — | A device of an enclosure's location with no footprint, still to place. |
-| **panel standard values** | `panel.*` registry entries | A standard's or project's panel values: a new enclosure's size (`panel.enclosure.size`, `600x800x250`) and plate margin (35 mm), the snap step (5 mm), the placeholder size of a device with no size (`45x90`), the trunking fill limit (50 %), the reach beside a run that counts a device's wires (100 mm), the trunking sizes (width × depth, 25 to 120 mm) and the wire outer diameters by cross-section (`1.5=2.9, 2.5=3.5`), which ship empty: they are maker or standard data you type. |
+| **panel standard values** | `panel.*` registry entries | A standard's or project's panel values: a new enclosure's size (`panel.enclosure.size`, `600x800x250`) and plate margin (35 mm), the snap step (5 mm), the placeholder size of a device with no size (`45x90`), and the trunking sizes (width × depth, 25 to 120 mm). |
 | **panel exchange file** | `PanelExchange` | One enclosure written for a 3D program: the enclosure, its faces and runs, and its devices with their ids, tags, parts, sizes and placements. |
 | **exchange folder** | `Folder` | The one folder per person on a computer, `ECADCraft/3D link` in the home folder, through which panels go to the 3D program and their drawings come back; one subfolder per project. |
 | **fingerprint** | `Fingerprint` | The SHA-256 of a panel exchange file's canonical content; a panel drawing file names the one its 3D design was built from. |
@@ -150,17 +153,23 @@ identity, kept when its wire is rewritten (its `WireId` changes), and `NumberBy:
 
 | Word | In code | Means |
 | --- | --- | --- |
-| **source** | — | A device that feeds others and has a capacity: a fuse, MCB, RCBO or motor circuit breaker, one output of a fuse bank, a fuse position of a terminal strip, a power supply's output. |
-| **load** | — | A device that draws current from a source: a load, motor, indicator, sensor, a coil, a PLC node, a power supply's input, or any device with a typed supply current. |
+| **source** | — | A device that feeds others and has a capacity: a fuse, MCB, RCBO or motor circuit breaker, one output of a fuse bank, one channel of an electronic circuit protector, a fuse position of a terminal strip, a power supply's output. |
+| **load** | — | A device that draws current from a source: a load, motor, indicator, sensor, a coil, a PLC node, a power supply's input, or any device with a typed current drawn. |
 | **load tree** | — | Each source and what it feeds, traced from the drawing. A source fed by another (an MCB feeding a power supply) is a **branch** of it. |
-| **capacity** | — | What a source may deliver continuously: its rated current, derated where typed. |
-| **running**, **peak**, **spare** | — | The current a source's loads draw together after diversity; running plus the largest start; capacity minus running. |
+| **rating** | — | The figure the manufacturer gives for a device, as typed: its rated current, power or voltage. What it gives in its place is worked out from it. |
+| **capacity** (A, W; a backplane's in mA) | `SourceBudget::capacity`, `EnclosureBudget::capacity` | What a conductor can carry, or a source can give, for as long as it is asked: a wire's or a cable's, as its rating works it out; a source's rated current, derated where typed. Of an enclosure, the heat it can lose: its W/K together times (inside limit − ambient). |
+| **current drawn** (A; from a backplane in mA) | `current_drawn` | What a load takes when running. Of a source, a wire or a cable: what the loads on it take together, after diversity, in the most loaded line. |
+| **load** (%) | `load()` | The current drawn against the capacity; of an enclosure, its heat loss against its capacity: **heat load (%)** in the Panels list. |
+| **heat loss** (W) | `heat_loss` | The heat a device gives off: typed at its rated load, from its datasheet, and scaled to its load where that is known. Of an enclosure: its devices' together. |
+| **inrush** (A) | `inrush` | The short current at switch-on, the whole of it. Of a source: the current drawn while its largest load switches on, or all of them when the project says so. |
+| **boost** (A) | `PowerValues::boost` | What a source gives for a short time above its rating. |
+| **spare** (A) | — | Capacity minus current drawn. |
 | **diversity group** | `DiversityGroup` | Loads that are not all on at once, named by the designer, with a count on at once (`4` of 6 valves) or a factor (`70 %`). The project's table starts empty. |
 | **warn level** | `power.warn_level` | The share of capacity above which a source is reported (80 % unless the project says otherwise). |
-| **potential kind** | `PotentialKind` | Whether a potential is a **line** (carries current out: `L1`, `24V`), a **return** (`N`, `0V`) or **earth** (`PE`). Power walks only line potentials and those with no kind. |
+| **potential kind** | `PotentialKind` | Whether a potential is a **line** (carries current out: `L1`, `24V`), a **return** (`N`, `0V`) or **earth** (`PE`). A DC line's voltage has its sign, and a return is at 0 V. The kind and the voltage are filled in from the name when a potential is made. Power walks only line potentials and those with no kind. |
 | **fed by** | `PotentialDef::fed_by` | The device typed as feeding a potential, for its nets that reach no source on their own wires. |
-| **power values** | `PowerValues` | The power part of a device's datasheet values: dissipation, supply current, peak current, peak limit, derating, a fan's airflow or a heater's power, its diversity group. |
-| **dissipation** | `PowerValues::dissipation` | The heat a device gives off at its rated load, in watts, from its datasheet. |
+| **power values** | `PowerValues` | The power part of a device's datasheet values: heat loss, current drawn, inrush, boost, derating, a fan's airflow or a heater's power, its diversity group. |
+
 | **installation** | `Installation` | How an enclosure stands: on a wall or free-standing, each side free or against a neighbour or wall. Not a device's **mounting**. |
 | **heat transfer** | `HeatTransfer` | What an enclosure loses per kelvin: an entry of the project's heat-transfer table (W/m²K, from the enclosure's manufacturer) times its free surface, or typed for the whole enclosure (W/K). |
 
@@ -202,13 +211,14 @@ The full definitions and their rules are in [PLC](../design/plc.md).
 | **slot body** | The outline of a PLC slot, a CPU included, with its supply points; its channels join it as PLC input and output symbols: `-A01:L+`. |
 | **PLC type** | What a slot is: CPU, coupler, DI, DQ, AI, AO, mixed, IO-Link, communication, supply, safety. |
 | **channel** | One signal of a slot, or one IO-Link port, usually with one to four connections. It has one or more **channel points**, one per **role**. |
-| **slot terminals** | What is printed on a slot's part: each terminal's text, its use (signal, supply out, common, shield, supply in) and its channels, with the **supply groups**: the channels one incoming supply feeds. |
+| **slot terminals** | What is printed on a slot's part: each terminal's text, its use (signal, supply out, common, shield, supply in) and its channels, with the **supply groups**: the channels one incoming supply feeds. Each is a point on the slot's edge; one that several channels share is one point in the project. |
 | **role** | What a channel point is: `in`, `out`, `+`, `-`, `U+`, `U-`, `Uv`, `I+`, `S+`, `S-`, `I-`, `L+`, `C/Q`, `L-`. |
 | **pin** | The label printed at a channel point and typed after the tag (`-A02:4`): the point's connection point label. |
 | **channel number** | The channel's index shown from the slot's first number (0 or 1): `channel 3`. |
 | **address** | What the PLC program calls the channel: automatic by slot and channel (`I2.3`, `%IX2.3`, `I:3/03`), or typed. |
 | **used**, **reserved**, **spare** | A channel with a wire on any of its terminals; one with no wire but a description or a PLC variable; one with none of them. |
 | **I/O list** | One row per channel of every slot, under its node and slot: address, PLC variable, description, signal, safe state, terminal, what it goes to, page. |
+| **network cable** | A cable of the project with an end at a network port of each of two devices. The network page is drawn from them. |
 | **I/O test sheet** | One row per channel in address order, with a box to tick, room for initials and a date, and signatures at the end. |
 
 ## Connectors

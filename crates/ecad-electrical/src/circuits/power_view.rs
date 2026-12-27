@@ -10,10 +10,10 @@
 //! | Effect | What the tree does |
 //! | --- | --- |
 //! | A wire made, removed, re-ended or given another potential; a route; a connection point made, removed or given another role; a continuation; a jumper bar | Re-walk the sources that walked a net of a touched point, and the sources of the devices owning a touched point |
-//! | A device made or removed; its type, protection kind, operator, PLC node, connector or strip, or whether it has a supply current, changed; its definition switched; one of its symbols drawn, removed, drawing other points or given another definition | Its sources found again and walked, and the sources that walked its points re-walked |
+//! | A device made or removed; its type, protection kind, operator, PLC node, connector or strip, or whether it has a current drawn typed, changed; its definition switched; one of its symbols drawn, removed, drawing other points or given another definition | Its sources found again and walked, and the sources that walked its points re-walked |
 //! | A symbol definition changed; the potentials table's names or kinds; a wire type | The whole tree again |
 //! | A potential's fed by | The potentials attached through again; no re-walk |
-//! | A device's datasheet values, rating or location; an enclosure; a `heattransfer` entry; `power.groups`; a registry key | Nothing: the sums are worked out again from the kept tree |
+//! | A device's datasheet values, rating or location; an enclosure; a `heattransfer` entry; `power.groups`; a registry key | Nothing: the sums, and the temperatures of Heat, are worked out again from the kept tree |
 //! | Anything else | Nothing |
 //!
 //! After any re-walk the potentials attached through are worked out again. After every commit the
@@ -24,6 +24,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use super::paths::Paths;
 use ecad_model::document::effect::Effect;
 use ecad_model::objects::devices::{Operator, PowerSupply, ProtectionKind};
 use ecad_model::{ConnectionPointId, Device, DeviceId, DeviceType, Document, Node, ObjectRef, Subject};
@@ -44,8 +45,8 @@ pub struct PowerView {
     tree: LoadTree,
     /// The connection points of the nets above the first protective devices.
     above: BTreeSet<ConnectionPointId>,
-    /// The current through each net, for wire and cable ratings: worked out again when a commit reaches a net a source
-    /// or a load is on, or a value the sums read.
+    /// The current through each net, for wire and cable ratings, and the returns: worked out again when a commit reaches a net
+    /// a source or a load is on, one on the way back, or a value the sums read.
     loads: std::sync::Arc<NetLoads>,
     /// Sources walked again by the last update.
     rewalked: usize,
@@ -56,6 +57,7 @@ pub struct PowerView {
 impl PowerView {
     /// The whole tree, from scratch (first show).
     pub fn build(doc: &Document) -> Self {
+        let doc = &Paths::new(doc);
         let mut v = PowerView::default();
         for (key, ty) in load_tree::sources(doc) {
             v.walk(doc, key, ty);
@@ -86,7 +88,7 @@ impl PowerView {
     }
 
     /// Walk source `key` from its outputs and index the points of the nets it walked.
-    fn walk(&mut self, doc: &Document, key: SourceKey, ty: SourceType) {
+    fn walk(&mut self, doc: &Paths<'_>, key: SourceKey, ty: SourceType) {
         self.forget(&key);
         let walk = load_tree::walk_source(doc, &key, ty);
         let conn = doc.connectivity();
@@ -121,7 +123,7 @@ impl PowerView {
     }
 
     /// The tree as read: the walks, then the potentials attached through.
-    fn attach(&mut self, doc: &Document) {
+    fn attach(&mut self, doc: &Paths<'_>) {
         let mut tree = LoadTree { sources: self.base.clone(), ..LoadTree::default() };
         load_tree::attach_through(doc, &mut tree);
         self.reached |= tree != self.tree;
@@ -137,14 +139,19 @@ impl PowerView {
         let on_net = |t: &ConnectionPointId| {
             self.by_point.contains_key(t)
                 || self.above.contains(t)
+                || self.loads.returns().has(*t)
                 || doc.connection_points().get(t).and_then(|x| x.device()).is_some_and(|c| super::budget::draws(doc, c))
         };
+        let heat = scope.heat;
         self.reached = scope.values || scope.all || !scope.devices.is_empty() || scope.points.iter().any(on_net);
         self.reached |= !scope.points.is_empty() && self.loads.follow_a_motor();
         if !scope.is_empty() {
             self.update_with(doc, scope);
         }
         if !self.reached {
+            if heat && let Some(loads) = self.loads.with_temperatures(doc, &self.tree) {
+                self.loads = std::sync::Arc::new(loads);
+            }
             return;
         }
         let loads = NetLoads::of(doc, &self.tree);
@@ -167,6 +174,7 @@ impl PowerView {
             *self = PowerView { reached: true, ..PowerView::build(doc) };
             return;
         }
+        let doc = &Paths::new(doc);
         let mut dirty: BTreeSet<SourceKey> = BTreeSet::new();
         for p in &scope.points {
             dirty.extend(self.by_point.get(p).into_iter().flatten().cloned());
@@ -212,7 +220,7 @@ struct Shape<'a> {
     mating: Option<bool>,
     strip: Option<&'a ecad_model::objects::devices::TerminalStrip>,
     supply: Option<std::mem::Discriminant<PowerSupply>>,
-    supply_current: bool,
+    current_drawn: bool,
 }
 
 fn shape(d: &Device) -> Shape<'_> {
@@ -227,7 +235,7 @@ fn shape(d: &Device) -> Shape<'_> {
         mating: t.as_connector().map(|x| x.mating),
         strip: if let DeviceType::TerminalStrip(x) = t { Some(x) } else { None },
         supply: if let DeviceType::PowerSupply(p) = t { Some(std::mem::discriminant(p)) } else { None },
-        supply_current: d.datasheet.power.usable().supply_current.is_some(),
+        current_drawn: d.datasheet.power.usable().current_drawn.is_some(),
     }
 }
 
@@ -246,6 +254,8 @@ pub struct PowerScope {
     all: bool,
     /// A value the sums read may be another: a device's, a potential's, the project's.
     values: bool,
+    /// What Heat reads beside may be another: an enclosure, or where a device is.
+    heat: bool,
 }
 
 impl PowerScope {
@@ -257,6 +267,7 @@ impl PowerScope {
         self.through |= other.through;
         self.all |= other.all;
         self.values |= other.values;
+        self.heat |= other.heat;
     }
 
     /// Whether nothing it names can change the tree.
@@ -310,6 +321,9 @@ impl PowerScope {
                 | Effect::Project { .. }
                 | Effect::Prop { .. }
         );
+        self.heat |= matches!(effect, Effect::Enclosure { .. } | Effect::Designation { .. } | Effect::Aid { .. } | Effect::Page { .. })
+            || matches!(effect, Effect::Rep { before, after, .. }
+                if before.iter().chain(after.iter()).any(|r| !matches!(r.subject, Subject::Wire(_) | Subject::Route(_))));
         match effect {
             // Its number, size or colours: no net changes.
             Effect::Wire { before: Some(b), after: Some(a), .. } if b.ends == a.ends && b.potential == a.potential && b.wire_type == a.wire_type => {}
@@ -404,6 +418,8 @@ impl PowerScope {
             | Effect::FieldRule { .. }
             | Effect::CheckChoice
             | Effect::BomOrder
+            | Effect::OutputSet
+            | Effect::Report
             | Effect::Designation { .. }
             | Effect::Project { .. }
             | Effect::LoosePart { .. }

@@ -321,13 +321,13 @@ fn generated_pages_follow_the_project_and_print() {
     h.run("projectprops", json!({"title": "Pump panel", "location": "+CP1"})).unwrap();
     let mut coils = vec![bought(&mut h, "coil", (100.0, 150.0))];
     let head = h.head();
-    let r = h.run("newpage", json!({"generated": "bom-location"})).unwrap();
+    let r = h.run("newpage", json!({"report": "Parts list"})).unwrap();
     assert_eq!(h.head(), head + 1);
     let bom_page: PageId = id(&r, "page");
     let doc = h.doc();
-    assert_eq!(doc.pages()[&bom_page].title, "BOM by location");
+    assert_eq!(doc.pages()[&bom_page].title, "Parts list");
     let e = h.run("place", json!({"symbol": "coil", "at": [100, 100]})).unwrap_err();
-    assert!(e.contains("is generated (BOM by location)") && e.contains("add one after it with +"), "{e}");
+    assert!(e.contains("is generated (Parts list)") && e.contains("add one after it with +"), "{e}");
     let e = h.run("pageprops", json!({"generated": "cover"})).unwrap_err();
     assert!(e.contains("kind is set when it is made"), "{e}");
     // The page shows the BOM; 60 devices overflow to two sheets and Total counts them.
@@ -352,7 +352,7 @@ fn generated_pages_follow_the_project_and_print() {
             _ => None,
         })
         .collect();
-    assert!(texts.iter().any(|t| t == "BOM by location") && !texts.iter().any(|t| t.ends_with("/2)")), "each page titled by the report: {texts:?}");
+    assert!(texts.iter().any(|t| t == "Parts list") && !texts.iter().any(|t| t.ends_with("/2)")), "each page titled by the report: {texts:?}");
     assert!(texts.iter().any(|t| t == "+CP1 (cont.)"), "{texts:?}");
     assert!(texts.iter().any(|t| t == "3"), "Total counts sheets: {texts:?}");
     // Print Book: one PDF, every sheet, in book order.
@@ -422,6 +422,7 @@ fn opening_a_box_outline_is_refused_with_the_way_out() {
 /// Project settings reach the wire list: a potential's default its wires; colour and reference style every row's words.
 #[test]
 fn settings_changes_reach_the_wire_list() {
+    use ecad_model::objects::report::WireColumn;
     let mut h = H::new(0x24_09);
     h.cfg(|p| {
         p.reports();
@@ -437,14 +438,15 @@ fn settings_changes_reach_the_wire_list() {
     // The 24V wires' colour default changes.
     h.run("setstyle", json!({"catalogue": "wire", "id": "dc24", "fields": {"colours": "RD"}})).unwrap();
     same_as_built(&mut h);
-    let table = h.cfg(|p| p.reports().wire_table());
-    assert!(table.rows.iter().any(|r| r[6].text == "RD"), "{table:?}");
+    let read = |h: &mut H| h.cfg(|p| p.reports().wire_table_of(&[WireColumn::Colour, WireColumn::Page]));
+    let table = read(&mut h);
+    assert!(table.rows.iter().any(|r| r[0].text == "RD"), "{table:?}");
     h.run("wiresettings", json!({"colour_style": "code3"})).unwrap();
     h.run("projectprops", json!({"reference_style": "page-column"})).unwrap();
     same_as_built(&mut h);
-    let table = h.cfg(|p| p.reports().wire_table());
-    assert!(table.rows.iter().any(|r| r[6].text == "RED"), "{table:?}");
-    assert!(table.rows.iter().all(|r| r[10].text.starts_with('/')), "{table:?}");
+    let table = read(&mut h);
+    assert!(table.rows.iter().any(|r| r[0].text == "RED"), "{table:?}");
+    assert!(table.rows.iter().all(|r| r[1].text.starts_with('/')), "{table:?}");
     h.run("projectprops", json!({"sheet": "A2"})).unwrap();
     same_as_built(&mut h);
 }
@@ -634,7 +636,7 @@ fn fixture(seed: u64) -> Fx {
     for (x, y) in [(50.0, 80.0), (120.0, 150.0), (300.0, 200.0)] {
         place(&mut h, "coil", (x, y));
     }
-    h.run("newpage", json!({"generated": "bom-location"})).unwrap();
+    h.run("newpage", json!({"report": "Parts list"})).unwrap();
     h.activate(p1);
     verify(&mut h, "fixture");
     Fx { h, pages: vec![p1, p2] }
@@ -1202,7 +1204,7 @@ fn bom_page_overflow_counts_sheets_and_loses_no_row() {
     keep_models(&mut h);
     let first = h.first_page();
     h.run("projectprops", json!({"location": "+CP1"})).unwrap();
-    let bom: PageId = id(&h.run("newpage", json!({"generated": "bom-location"})).unwrap(), "page");
+    let bom: PageId = id(&h.run("newpage", json!({"report": "Parts list"})).unwrap(), "page");
     h.activate(first);
     // 43 rows + 1 heading = 44: one sheet; one more device: two sheets.
     for i in 0..43 {
@@ -1248,7 +1250,7 @@ fn a_continued_bom_sheet_keeps_its_rows_inside_the_drawing_area() {
     let mut h = H::new(0x24_7405);
     h.run("projectprops", json!({"location": "+CP1"})).unwrap();
     let first = h.first_page();
-    let bom: PageId = id(&h.run("newpage", json!({"generated": "bom-location"})).unwrap(), "page");
+    let bom: PageId = id(&h.run("newpage", json!({"report": "Parts list"})).unwrap(), "page");
     h.activate(first);
     // 1 heading + 88 rows: sheet 2 starts inside +CP1.
     for i in 0..88 {
@@ -1387,9 +1389,10 @@ fn save_and_reopen_keep_boxes_locations_and_generated_pages() {
     let k2 = place(&mut h, "coil", (300.0, 200.0));
     h.run("locationbox", json!({"location": "+JB1", "points": [[80, 80], [160, 80], [170, 120], [80, 140]]})).unwrap();
     h.run("setprop", json!({"device": k2.hex(), "key": "location", "value": "+CP9"})).unwrap();
-    for g in ["cover", "contents", "revisions", "bom-location"] {
+    for g in ["cover", "contents", "revisions"] {
         h.run("newpage", json!({"generated": g})).unwrap();
     }
+    h.run("newpage", json!({"report": "Parts list"})).unwrap();
     let path = d.path("t.ecad");
     h.run("saveas", json!({"path": path})).unwrap();
     let doc = h.doc();
@@ -1552,9 +1555,10 @@ fn merging_a_branch_with_a_box_edited_on_both_sides() {
 fn printbook_of_more_than_ten_pages_returns_one_pdf_with_every_sheet() {
     let mut h = H::new(0x24_7601);
     h.run("projectprops", json!({"title": "Big", "location": "+CP1"})).unwrap();
-    for g in ["cover", "contents", "revisions", "bom-location"] {
+    for g in ["cover", "contents", "revisions"] {
         h.run("newpage", json!({"generated": g})).unwrap();
     }
+    h.run("newpage", json!({"report": "Parts list"})).unwrap();
     for i in 0..9 {
         h.run("newpage", json!({"title": format!("P{i}")})).unwrap();
         place(&mut h, "coil", (100.0, 100.0));

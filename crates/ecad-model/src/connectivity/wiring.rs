@@ -123,7 +123,7 @@ pub struct PotentialDef {
     /// `false`: every net of this potential is numbered with the prefix alone, shared and exempt
     /// from the duplicate check (`PE`).
     pub numbered: bool,
-    /// What feeds it, when typed; never inferred from the name.
+    /// What feeds it, when known: filled in from its name when it is made ([`super::potential_names`]), then as typed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub supply: Option<super::supply::Supply>,
     /// Its supply is the project's incoming one and changes with it, whatever voltage that is; left out when its supply is
@@ -261,7 +261,8 @@ crate::word_enum! {
 }
 crate::word_enum! {
     /// How a conductor label is drawn: all of it in one run above the wire, or inline, its number in a box across the
-    /// wire and its size and colour beside the box. The project's `wiring.label_form`, which a wire type may override.
+    /// wire and its size and colour beside the box. The project's `wiring.label_form`, which a wire
+    /// type may override, and a line its type.
     #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
     pub enum LabelForm {
         /// One run above (or beside) the wire: `L1-04 2.5 BN`.
@@ -339,17 +340,18 @@ fn named_id(name: &str, salt: u32) -> crate::naming::id::PotentialId {
     crate::naming::id::PotentialId(h)
 }
 
-fn row(name: PotentialName, prefix: NumberPrefix, numbered: bool, kind: PotentialKind) -> PotentialDef {
+fn row(name: PotentialName, prefix: NumberPrefix, numbered: bool) -> PotentialDef {
+    let said = super::potential_names::said_by(name.as_str());
     PotentialDef {
         id: named_id(name.as_str(), 0),
         name,
         prefix: Some(prefix),
         numbered,
-        supply: None,
+        supply: said.supply,
         follows_incoming: false,
         checked: true,
         name_at_ends: false,
-        kind: Some(kind),
+        kind: said.kind,
         fed_by: None,
         protected_at: None,
         minimum_size: None,
@@ -357,18 +359,18 @@ fn row(name: PotentialName, prefix: NumberPrefix, numbered: bool, kind: Potentia
     }
 }
 
-/// The default potentials table (IEC 60445 and 60204-1 practice), each with its kind. Their colours and cross-sections are the
+/// The default potentials table (IEC 60445 and 60204-1 practice), each with the kind and the voltage its name says. Their colours and cross-sections are the
 /// built-in wire types'.
 pub fn default_potentials() -> Vec<PotentialDef> {
     vec![
-        row(crate::text!(PotentialName, "L"), crate::text!(NumberPrefix, "L-"), true, PotentialKind::Line),
-        row(crate::text!(PotentialName, "L1"), crate::text!(NumberPrefix, "L1-"), true, PotentialKind::Line),
-        row(crate::text!(PotentialName, "L2"), crate::text!(NumberPrefix, "L2-"), true, PotentialKind::Line),
-        row(crate::text!(PotentialName, "L3"), crate::text!(NumberPrefix, "L3-"), true, PotentialKind::Line),
-        row(crate::text!(PotentialName, "N"), crate::text!(NumberPrefix, "N-"), true, PotentialKind::Return),
-        row(crate::text!(PotentialName, "PE"), crate::text!(NumberPrefix, "PE"), false, PotentialKind::Earth),
-        row(crate::text!(PotentialName, "24V"), crate::text!(NumberPrefix, "24V-"), true, PotentialKind::Line),
-        row(crate::text!(PotentialName, "0V"), crate::text!(NumberPrefix, "0V-"), true, PotentialKind::Return),
+        row(crate::text!(PotentialName, "L"), crate::text!(NumberPrefix, "L-"), true),
+        row(crate::text!(PotentialName, "L1"), crate::text!(NumberPrefix, "L1-"), true),
+        row(crate::text!(PotentialName, "L2"), crate::text!(NumberPrefix, "L2-"), true),
+        row(crate::text!(PotentialName, "L3"), crate::text!(NumberPrefix, "L3-"), true),
+        row(crate::text!(PotentialName, "N"), crate::text!(NumberPrefix, "N-"), true),
+        row(crate::text!(PotentialName, "PE"), crate::text!(NumberPrefix, "PE"), false),
+        row(crate::text!(PotentialName, "24V"), crate::text!(NumberPrefix, "24V-"), true),
+        row(crate::text!(PotentialName, "0V"), crate::text!(NumberPrefix, "0V-"), true),
     ]
 }
 
@@ -1035,24 +1037,26 @@ fn keeps(doc: &Document, id: NetKey, unit: &NetData, number: &str) -> bool {
 }
 
 /// The numbering pass: `SetProperty` ops numbering the nets `ops` touched in
-/// `doc` (the state after `ops`). Empty when nothing needs a number.
+/// `doc` (the state after `ops`). Empty when nothing needs a number. Nets of lines drawn in one go are numbered in the
+/// order of their lines in `ops`, as if they were drawn one by one.
 pub fn assign(doc: &Document, ops: &[Op]) -> Vec<Op> {
     let (touched, potential_changed) = nets_touched(doc, ops);
-    assign_nets(doc, &touched, &potential_changed)
-}
-
-/// [`assign`] for the nets `touched`.
-pub(crate) fn assign_nets(doc: &Document, touched: &BTreeSet<NetKey>, potential_changed: &BTreeSet<NetKey>) -> Vec<Op> {
+    let drawn: BTreeMap<crate::naming::id::RouteId, usize> =
+        ops.iter().filter_map(|op| if let Op::AddRoute { id, .. } = op { Some(*id) } else { None }).zip(0..).collect();
     let conn = doc.connectivity();
-    let mut order: Vec<(WireId, NetKey)> =
-        touched.iter().filter_map(|id| conn.net(*id).and_then(|n| n.first_conductor()).map(|c| (c, *id))).collect();
+    let first_drawn = |n: &NetData| match drawn.is_empty() {
+        true => None,
+        false => n.routes.iter().filter_map(|r| drawn.get(r)).min().copied(),
+    };
+    let mut order: Vec<(Option<usize>, WireId, NetKey)> =
+        touched.iter().filter_map(|id| conn.net(*id).and_then(|n| Some((first_drawn(n), n.first_conductor()?, *id)))).collect();
     order.sort();
     let mut alloc = Allocator::default();
     let mut out = Vec::new();
     let off = crate::document::sheet::checks_off_pages(doc);
     let rules = Numbering::of(doc);
     let auto = rules.auto;
-    for (_, id) in order {
+    for (_, _, id) in order {
         let Some(net) = conn.net(id) else { continue };
         // A net drawn only on Plain pages is not numbered.
         if !off.is_empty() && only_on(doc, net, &off) {
@@ -1138,20 +1142,50 @@ fn decide(doc: &Document, id: NetKey, net: &NetData, potential_changed: bool, au
 
 /// Renumber Wires: every net with no number (`all == false`),
 /// or every automatic number (`all == true`), in drawing order (page in book order, column, row,
-/// then top to bottom and left to right; [`crate::naming::numbering`]). Fixed numbers never change.
-pub fn renumber(doc: &Document, all: bool) -> Vec<Op> {
+/// then top to bottom and left to right; [`crate::naming::numbering`]), of the wires `only` names (`None`: every
+/// wire's). Fixed numbers never change.
+pub fn renumber(doc: &Document, all: bool, only: Option<&BTreeSet<WireId>>) -> Vec<Op> {
     let scope = if all { crate::naming::numbering::Scope::All } else { crate::naming::numbering::Scope::Provisional };
-    plan_ops(doc, scope, false)
+    plan_ops(doc, scope, false, only)
+}
+
+/// The groups of wires that show one number each ([`units`]), of the wires `only` names (`None`: every wire's).
+pub fn units_of<'a>(doc: &'a Document, only: Option<&BTreeSet<WireId>>) -> Vec<Cow<'a, NetData>> {
+    let conn = doc.connectivity();
+    let Some(only) = only else { return conn.nets().flat_map(|(_, n)| units(doc, n)).collect() };
+    let nets: BTreeSet<NetKey> = only.iter().filter_map(|w| conn.net_of_conductor(*w)).collect();
+    let asked = |u: &Cow<'a, NetData>| u.wires.iter().any(|w| only.contains(w));
+    nets.into_iter().filter_map(|id| conn.net(id)).flat_map(|n| units(doc, n)).filter(asked).collect()
+}
+
+/// Whether the number `unit` shows can be taken off: an automatic one of a potential that is numbered (`PE` is the name
+/// of its wires, and comes back), or a fixed one.
+pub fn can_take_off(doc: &Document, unit: &NetData) -> bool {
+    net_fixed(unit) || !unit.numbers.is_empty() && net_potential(doc, unit).numbered
+}
+
+/// `ModifyWire` ops taking the numbers off the wires `only` names (`None`: every wire), and off the others that show the
+/// same ones: the automatic numbers, and with `fixed` the fixed ones too.
+pub fn take_off(doc: &Document, only: Option<&BTreeSet<WireId>>, fixed: bool) -> Vec<Op> {
+    let units = units_of(doc, only);
+    let wires = units.iter().filter(|u| can_take_off(doc, u) && (fixed || !net_fixed(u))).flat_map(|u| &u.wires);
+    wires
+        .filter_map(|c| {
+            let before = doc.wires.get(c).filter(|w| w.number.is_some())?;
+            let after = crate::objects::wire::Wire { number: None, ..before.clone() };
+            Some(Op::ModifyWire { id: *c, before: before.clone(), after })
+        })
+        .collect()
 }
 
 /// Clear and renumber: every number taken off (fixed ones too), then every wire numbered as [`renumber`] numbers all,
 /// as one set of ops from `doc` (one `ModifyWire` per wire whose number changes).
 pub fn renumber_cleared(doc: &Document) -> Vec<Op> {
-    plan_ops(doc, crate::naming::numbering::Scope::All, true)
+    plan_ops(doc, crate::naming::numbering::Scope::All, true, None)
 }
 
 /// The numbering planner's ops for the wires in `scope`.
-fn plan_ops(doc: &Document, scope: crate::naming::numbering::Scope, clear_fixed: bool) -> Vec<Op> {
+fn plan_ops(doc: &Document, scope: crate::naming::numbering::Scope, clear_fixed: bool, only: Option<&BTreeSet<WireId>>) -> Vec<Op> {
     let req = crate::naming::numbering::Request {
         kinds: [crate::naming::numbering::Kind::Wires].into_iter().collect(),
         scope,
@@ -1160,6 +1194,7 @@ fn plan_ops(doc: &Document, scope: crate::naming::numbering::Scope, clear_fixed:
         strips: Default::default(),
         positions: Default::default(),
         clear_fixed,
+        only: only.cloned(),
     };
     crate::naming::numbering::plan(doc, &req, &crate::naming::tag::HighWater::new()).map(|p| p.ops).unwrap_or_default()
 }

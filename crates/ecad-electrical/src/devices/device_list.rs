@@ -54,7 +54,9 @@ impl SymbolPage {
     pub fn of(doc: &Document, page: PageId) -> SymbolPage {
         match doc.pages().get(&page).map(|x| &x.kind) {
             Some(ecad_model::PageKind::PanelLayout { .. }) => SymbolPage::Panel,
-            Some(ecad_model::PageKind::Generated(_) | ecad_model::PageKind::TerminalStrip { .. }) => SymbolPage::Generated,
+            Some(ecad_model::PageKind::Generated(_) | ecad_model::PageKind::TerminalStrip { .. } | ecad_model::PageKind::Report { .. }) => {
+                SymbolPage::Generated
+            }
             _ => match crate::styles::page::type_of(doc, page) {
                 ecad_model::StyleRef::Builtin(w) if w == "singleline" => SymbolPage::SingleLine,
                 _ => SymbolPage::Schematic,

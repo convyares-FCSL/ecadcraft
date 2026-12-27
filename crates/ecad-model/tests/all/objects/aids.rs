@@ -25,6 +25,7 @@ fn aids_are_added_modified_removed_and_undone() {
         role: Role::Drawn,
         items: Vec::new(),
         connection_points: Default::default(),
+        locked: false,
     };
     l.commit(
         Author::User,
@@ -65,12 +66,14 @@ fn an_aid_is_well_formed_and_read_strictly() {
     let a: AidId = ids.fresh();
     let bad = Aid::Box(LocationBox { panel_temperature: Some(Celsius(f64::NAN)), ..LocationBox::default() });
     assert!(l.commit(Author::User, "bad", vec![Op::CreateAid { id: a, aid: bad }]).is_err(), "a panel temperature must be a number");
+    assert!(l.commit(Author::User, "bad", vec![Op::CreateAid { id: a, aid: Aid::Cloud(ecad_model::RevisionRow(0)) }]).is_err(), "rows count from 1");
 
     let cases: &[(&str, Aid)] = &[
         (r#"{"continuation":{}}"#, Aid::Continuation { name: None, caption: None }),
         (r#"{"continuation":{"name":"24V"}}"#, arrow("24V")),
         (r#"{"box":{}}"#, Aid::Box(LocationBox::default())),
         (r#"{"box":{"panel_temperature":40.0}}"#, Aid::Box(LocationBox { panel_temperature: Some(Celsius(40.0)), ..LocationBox::default() })),
+        (r#"{"cloud":3}"#, Aid::Cloud(ecad_model::RevisionRow(3))),
     ];
     for (text, aid) in cases {
         assert_eq!(&serde_json::from_str::<Aid>(text).unwrap(), aid, "{text}");

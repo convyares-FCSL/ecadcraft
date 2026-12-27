@@ -65,7 +65,8 @@ when one of those left out is wired or has a description, a PLC variable or a ty
 
 A channel's **points** are the terminals one channel has on the hardware, in the order its cell draws them.
 Which points a channel has follows from **the signal it carries**, never from the drawing. A cell draws exactly its
-channel's points, 10 mm apart, and is 10 mm wide per point (20 mm at least):
+channel's points, 20 mm from one to the next. Every other terminal of the slot, a supply or a common, is one such step from
+the terminal beside it too, so the wires of one slot line up with those of any other:
 
 | Channel | Points |
 |---|---|
@@ -114,14 +115,37 @@ B1  supply in   1    B
 
 - Channel 1's point is then `:3`, not `:2`, on the drawing, in the wiring and in every list. Giving the slot another part,
   or changing the terminals, moves the labels in the same step; the wires stay.
-- The terminals that are no point of the cell are written in it, `4 supply out`, `9 common`, `B1 supply in`, and stand in the
-  **Terminals** column of the PLC page and the **Terminal** column of the I/O list, for a channel that is not drawn too. The I/O list's CSV says in **Terminals** where
-  they come from.
+- Every terminal is a point a wire lands on. A supply out, a common, a shield and a supply in stand on the slot's edge
+  like the channels, with their text, what they are for and the channels they serve.
+- One that serves a single channel (its supply out, its shield, a relay output's own common) is drawn after that channel's
+  points, with the channel. A
+  wire that crosses the line of **PLC channels** there lands on it.
+- One that serves several channels (a common, a group's supply) is one point in the project. A common is drawn after the last of
+  its channels; a supply after the slot's last channel. On the slot's other pages the cell of its first channel says where it is, `9 common 0-3 (11-B-2)`, as a
+  contact says where its coil is. Until it is drawn the cell says `9 common 0-3`.
+- **Terminals not drawn** in the slot's Properties lists what is left, and **Draw them on this page** draws it: beside
+  its channel where there is room, else at the right of the slot. `place` draws the next one
+  at a place of your own (`{"symbol": "chterm", "at": [200, 180], "device": "-N01S04", "pin": "9"}`).
+  With no slot named it asks for one while a slot has terminals left to draw; when none has, it starts a new slot, as a
+  channel symbol does.
+- A page made for the slot draws them all, and leaves out the general body with its `L+` and `M` when the part says what its
+  own supplies and commons are.
+- A supply group with channels and no `supply in` is fed **through the rail**, from the nearest slot before it in the node that
+  has a group of the same name. No point is drawn for it. The slot says where it comes from, `24V supply: -N01S01 11-C1`, and
+  the [PLC nodes](#plc-pages-and-lists) page says where it is wired and which slots it goes on to. A line of the table gives
+  the channels such a group: `1  signal  0  24V`.
+- They stand in the **Terminals** column of the PLC page and the **Terminal** column of the I/O list too, for a channel that is
+  not drawn too. The I/O list's CSV says in **Terminals** where they come from.
 - Where the slot's supply points have the names of its `supply in` terminals, an output counts in the load of its own
   supply group only.
-- A supply out, a common or a shield is text: it is not yet a point a wire lands on.
+- A common is the return of its channels: a cable core that lands on it with no potential of its own counts as the return
+  in the supply and the volt drop. A potential typed on the wire wins. A relay output's common feeds its channels, so it is
+  no return: what they switch counts in the [current](power.md#current) of what feeds that common.
+- A common with no wire while a channel of it is used is a row in
+  [Checks](checks/plc.md#plc-common-with-no-wire).
 - By command: `plcterminals {"slot": "-N01S04", "rows": "1;signal;0\n2;supply out;0", "for_part": true}`; `rows` null takes
-  them away, and the slot alone answers what they are.
+  them away, and the slot alone answers what they are and which are not drawn. `plcterminals {"slot": "-N01S04", "draw": ["9"], "at": [200, 180]}`
+  draws terminals; an empty `draw` takes every one that is left.
 
 `U+` is the voltage input, `U-` its return, `Uv` the sensor supply, `I+` the current input; `S+` and `S-`
 sense an RTD that `I+` and `I-` feed; an IO-Link port's `C` is its communication point, `RES` reserved, `US` its
@@ -173,7 +197,8 @@ Properties, in place of **Each kind from bit 0** (`setprop {"device": "-N01S01",
 bit 4 whichever it is.
 
 **Not used.** Tick **Not used** on a channel nothing will be wired to (`plcchannel {"slot": "-N01S01", "channel": 7,
-"not_used": true}`). It then reads `Not used` where a spare one reads `Spare` (Settings ▸ Content ▸ PLC, **Text under a
+"not_used": true}`), or pick the channel, or several of one slot, and press **Channels ▸ Not used** in the ribbon; the same
+button takes the mark off. It then reads `Not used` where a spare one reads `Spare` (Settings ▸ Content ▸ PLC, **Text under a
 channel marked not used**), and none of the checks on a channel is raised for it. With a wire, a
 description or a PLC variable on it it still counts as used or reserved; with nothing it is counted by itself,
 `0 used, 4 reserved, 3 spare, 1 not used`.
@@ -183,23 +208,27 @@ description or a PLC variable on it it still counts as used or reserved; with no
 Channels are drawn as cells: `chdi`, `chdq`, `chai`, `chao`, `chrtd`, `chtc` (thermocouple), `chiol`, or
 the compact `di` and `do`. Cells of one slot on one line read as the slot: they form one box (across a gap too, unless another slot's
 cells sit in it), with the slot's name
-block bottom left and its type (`DI 16`) bottom right. The box draws its top edge as one line from end to end and one divider
-midway between two cells, whatever their pitch; a cell outside any box (turned 90°, or with the frame hidden) draws its
-own share. A slot body is one power cell with `L+` and `M`;
+block bottom left and its type (`DI 16`) bottom right. The box draws its top edge as one line from end to end. A dividing line
+stands between two channels, never inside one: a channel's own terminals are together, and a common that several channels share is
+the last of their group. The channel's number is at the left of its terminals; its address and its symbol are in the middle of
+them. A relay output is a make contact between its terminal and its common; outputs that share a common hang on one line from
+it. A cell outside any box (turned 90°, or with the frame hidden) draws its own share. A slot body is one power cell with `L+` and `M`;
 placed at the end of the cells it closes the box.
 
 - **Channel…** (PLC group in the tool strip) places channels as a fence: a line across wires puts the
   slot's next channels on them, those wired like the first of them. A cell with N points takes N consecutive wires crossed, one per point, when
-  they are 10 mm apart (its point pitch); otherwise each wire gets a cell of its own, landed on its signal
+  they are 20 mm apart; otherwise each wire gets a cell of its own, landed on its signal
   point (its first: `C` for IO-Link), or on the point named with `point`. A new slot takes the `signal` its
   channels carry with its `plc_type` (`{"plc_type": "AI", "signal": "Pt100", …}`). Cells closer together than
-  a cell is wide (20 mm for DI and DQ, 40 mm for AI and RTD) are refused before anything is written, saying
-  both ways out: the cell's width between wires, or N wires at the pitch per cell. The same tool draws a slot's remaining channels as spares, each with the cell of its signal,
+  a cell is wide (20 mm for DI and DQ, 80 mm for AI and RTD) are refused before anything is written, saying
+  both ways out: the cell's width between wires, or N wires 20 mm apart per cell. The same tool draws a slot's remaining channels as spares, each with the cell of its signal,
   continuing the line of its cells on the page, turned as they are, inside the same box, spaced as its last two cells
   are, or at the `pitch` given (`plcchannels {"slot": "-N01S01", "rest": true, "pitch": 50}`; at least a cell's width).
 - Cells are turned 180° (the box above them) where their wires run down, so an output slot's texts stay clear
   of its wires. A cell placed into a slot without a rotation takes the rotation and line of that slot's cells
   near it, so it joins their box.
+- **Flip**, on the right-click wheel of any cell of the slot and in the search, turns the slot over on that page: its terminals go
+  from the top edge to the bottom one, or back. See [A slot turned over](#a-slot-turned-over).
 - Each cell shows its channel number, its address and its description written upwards under it; a
   drawn spare reads `Spare`. The channel number hides on its own, leaving the pins, on a cell, a slot, a page or
   the project: `showtext {"kind": "channel_number", "show": "no", "device": "<slot id>"}`.
@@ -302,7 +331,7 @@ panels) and **…** at its right (**Move up**, **Move down**, **Fold**); the arr
   its **CPU** (typed here), its [addresses](#addresses) and what it holds. **Slot limit** and **First slot** (the number it counts from) are typed here too. A node has no part
   and no symbol: they are its slots'.
 - A **slot** shows the same layout as any device: **Identity** (**Tag**, **Description**, **PLC type**, **Channels**, **Channel addresses** for a slot of several kinds, **Safety**,
-  **Node**, **Slot**, **First input byte** and **First output byte** (those the slot has), each typed as `%Q4.0` or `4`, empty for automatic, **Address style**, and **Backplane current** or, on a CPU or a coupler, **Backplane current supplied**), **Parts (BOM)**, **[Network connections](devices.md#network-connections)** and **Symbol** (how
+  **Node**, **Slot**, **First input byte** and **First output byte** (those the slot has), each typed as `%Q4.0` or `4`, empty for automatic, **Address style**, and **Backplane current drawn** or, on a CPU or a coupler, **Backplane capacity**), **Parts (BOM)**, **[Network connections](devices.md#network-connections)** and **Symbol** (how
   many of its channels are drawn, a go-to, and **Draw the missing channel**). Tick **Safety-rated** for a safety-rated
   slot; unticked is "not stated", not "no". When its part (the library symbol it is made from) states it, the row
   reads **Safety-rated**, `from the part`, and cannot be taken off here.
@@ -320,9 +349,14 @@ first one. A node's copy takes its slots with it, and has no network address or 
 node leaves its slots on no node. It has no key here: with a channel picked, Del would take the whole slot.
 
 The **Network** tab draws every device that is on a network, PLC slots and others alike, by the network it is on, over a
-table of the connections (device, type, location, network, address, ports, slots of its node). A device on two networks is
+table of the connections (device, type, location, network, address, ports, cables, the page it is drawn on, slots of its node). A device on two networks is
 under both. A click on a slot's picks its node, and on another device's goes to its symbols. Nodes on no network come last.
-The cables between the ports are not there yet.
+Under each network are what its cables make of it (a line, a ring, a star) and a line for each cable. Cables are added at the
+ports, in a device's [Network connections](devices.md#network-connections).
+
+The ribbon's **Network** group acts on the row picked in the table, or on the node shown. **Add network** adds a
+connection, for a node to its CPU or bus coupler, and goes to its **Network** in Properties; **Connect** goes to the first
+of its ports with no cable, or to **Ports** while none is named; **Addresses** goes to its address.
 
 A channel with a wire on any of its terminals, its sensor supply included, is **used**; with no wire but a description
 or a PLC variable, **reserved**; with none of them, **not used** when it is marked so, else **spare**. The workspace, the PLC nodes and I/O list pages and the
@@ -383,11 +417,12 @@ This is a one-way exchange: nothing of an imported table is kept, and nothing is
 ## PLC pages and lists
 
 - **Make its page** (on a tile, or **Detail page…** in the PLC group): a new page after the node's last
-  slot page, titled `-N01S02 DQ 16`, with every channel not yet drawn and the slot body. Output slots are
-  drawn upside down, points on the bottom edge. A CPU or bus coupler is drawn the same way; a node has no page of
+  slot page, titled `-N01S02 DQ 16`, with every channel not yet drawn and the slot body. See
+  [How a slot stands on its page](#how-a-slot-stands-on-its-page). A CPU or bus coupler is drawn the same way; a node has no page of
   its own, being only its slots.
-- **PLC nodes** (generated): per node its tiles in ink, each slot's tag under it, and its place or `not drawn`.
-- **I/O list** (generated): one ruled table per slot, laid out for A3, to wire and test from.
+- **PLC nodes** (generated): per node its tiles in ink, each slot's tag under it, and its place or `not drawn`. Under a node's
+  name, a line for each supply group: `24V supply: wired to -N01S01, on through the rail to -N01S02, -N01S03`.
+- **I/O list** (generated): one ruled table per slot, to wire and test from.
   - Over each node's slots: `Node -N01 · Location +CP1 · Network PROFINET Line 1 · Address 192.168.0.10`,
     said again at the top of each sheet the node goes on to; what is not set is left out.
   - Over each slot: `Slot 2 · -N01S02 · DQ 16 · Acme · <manufacturer part no> · 9 used, 1 reserved, 6 spare`; one of several
@@ -399,8 +434,9 @@ This is a one-way exchange: nothing of an imported table is kept, and nothing is
     device and connection point on the wire, the terminals it passes through included; past eight devices or eight
     terminals on one wire, `and 3 more`) and **Page** (where it is drawn). A channel with several wired terminals has a line for
     each: the terminal, its wire and where that goes. A slot whose channels have no output address of their own
-    leaves **Output address** out, and one where no channel says a **Range** or a **Safety** leaves that out. A long text goes on in the next line of its cell: nothing is cut on A3.
+    leaves **Output address** out, and one where no channel says a **Range** or a **Safety** leaves that out. A long text goes on in the next line of its cell: nothing is cut.
     **Terminal** and **Page** are blank until the channel is drawn.
+- **Network** (generated, `newpage {"generated": "network"}`): see [The network page](#the-network-page).
 - **I/O test sheet** (generated, `newpage {"generated": "iotest"}`): the same slots under their nodes, to test the panel from
   and sign.
   - Per channel, in address order, a slot's inputs before its outputs: **Address** (both of a channel that goes both ways),
@@ -418,24 +454,51 @@ This is a one-way exchange: nothing of an imported table is kept, and nothing is
   has a row for each channel with the page's columns, its node and its slot on every row to filter by, and **State**,
   **Typed**, **Drawn**, **Channel type** and **Marked not used** after them; a channel with several wires has their numbers in one cell, `12, 14`. See [Releases](releases.md).
 
+### How a slot stands on its page
+
+**Make its page** puts the slot in the middle of the sheet, at least 10 mm clear of each side of the frame. How many terminals a
+sheet takes follows from its size and its margins: 19 across A3, fewer on a smaller sheet. Of those, 16 at most are
+terminals of channels, so a slot of 16 inputs and two supplies is 360 mm wide on one A3 sheet.
+
+What does not fit goes on a further sheet after it, never in a second row. A channel is never split between two sheets, and channels
+that share a common stay together where a sheet takes them. Where the slot goes on, that side of its box has a break mark, and the
+box says which channels are there with their page and place: `channels 4-7: 12-C1`. It follows when a page is renumbered or moved.
+
+Inputs stand with their terminals on the top edge and outputs on the bottom one. **Terminals of input slots** and
+**Terminals of output slots** in Settings ▸ Standards ▸ PLC change that for the pages made from then on
+(`setdefault {"key": "plc.points.outputs", "value": "top"}`). A slot with both goes by the setting for inputs.
+
+At least 40 mm stays clear over the terminals, for the wire's number, size and colour. The numbers of the wires on a slot stand in
+one row, at one distance from it: see [Wire labels at a PLC slot](wires.md#wire-labels-at-a-plc-slot).
+
+### A slot turned over
+
+**Flip** (`plcflip {"slot": "-N01S01"}`) turns the slot over on the page that is open, in one step. Its box stays where it is.
+
+- Every wire stays on its terminal. One that ends nowhere else, or on the slot again, turns over with it.
+- One that goes on to something else keeps its other end, and its last leg is drawn on to the terminal's new place. Where the
+  other end is still at the side the terminals were on, that leg runs through the box. The message counts them, `18 wires now cross the slot: move their devices
+  below it.`, and Checks lists each as [Wire runs through a PLC slot](checks/plc.md#wire-runs-through-a-plc-slot).
+- Flip again gives back what was there.
+
 ## Datasheet fields
 
-A CPU or a coupler takes **Supply**, **Backplane current supplied** and **Power**; any slot takes **Backplane current**.
+A CPU or a coupler takes **Supply**, **Backplane capacity** and **Power**; any slot takes **Backplane current drawn**.
 They show in the inspector's Device tab and a BOM rating column; there is no rating line.
 
 A node's slots are checked against what it can hold and what its CPU or coupler supplies, wherever the values are typed. A slot numbered
-past the **Slot limit** is `Slot number its node does not have`. The slots' backplane currents are summed under
-**Backplane current**: more than the slots of the node supply is an error, and near it a warning, as for any supply
+past the **Slot limit** is `Slot number its node does not have`. What the slots draw is summed under
+**Backplane current drawn**: more than the node's backplane capacity is an error, and near it a warning, as for any supply
 ([Power](power.md)). While a slot's current is not known the sum reads `at least 220 mA of 300 mA, the slots whose current
-is known`, and Checks says the node is not checked against its load. A slot that draws nothing, such as a power feed, says
-so with `0 mA`. Only a slot's backplane current counts: what it draws
+is known`, and Checks says the node is not checked against its capacity. A slot that draws nothing, such as a power feed, says
+so with `0 mA`. Only a slot's **Backplane current drawn** counts: what it draws
 from its field supply is a load of that supply. The backplane is not a second source beside that supply: only a slot
 wired to two supplies is a `Load fed by two sources`.
 
 The top of a node's and a slot's Properties shows what Checks says of it, the worst first.
 
 A slot's heat
-loss is its **Dissipation** in the device's datasheet values, as for every device (see [Power](power.md)). A CPU also takes a family, and a slot its
+loss is the **Heat loss** in the device's datasheet values, as for every device (see [Power](power.md)). A CPU also takes a family, and a slot its
 network connections, a signal and yes/no attributes: safety-rated, Ex i, calibration
 certificate.
 
@@ -443,10 +506,29 @@ certificate.
 
 Slot number given twice in one node · Slot names a node that is not in the project · Slot number its node does
 not have · PLC slots in no node · Channel drawn twice · Channel beyond the slot's count · Channel drawn as
-another kind of channel · Address blocks overlap · Address given twice · Address block past byte 65535 · Used
-channels with no address · Wire runs through a PLC slot · PLC texts wider than their cells · PLC variable
-given twice in one PLC · PLC variable an export leaves out. Most offer a fix (**Move to slot n**, **Raise to
+another kind of channel · PLC common with no wire · Address blocks overlap · Address given twice · Address block past byte 65535 · Used
+channels with no address · Wire runs through a PLC slot · PLC texts too large for their cells · No room for a wire's
+number at a PLC slot · PLC variable given twice in one PLC · PLC variable an export leaves out. Most offer a fix (**Move to slot n**, **Raise to
 n channels**, **Clear the typed address**, …).
+
+## The network page
+
+**Add page ▸ Network** (`newpage {"generated": "network"}`) draws each network of the project from its
+[network connections](devices.md#network-connections) and the cables between their ports. Nothing is typed on it.
+
+- A network's heading says its name, what its cables make of it (**line**, **ring**, **star**, **tree**, or **mesh** when a
+  tree has a cable too many), and how many devices and cables it has.
+- Each device is a box with its tag, description, address on that network and the ports that are **free**. A click on it in the
+  PDF goes to its symbol. A device on two networks is on both.
+- Each cable is a line between two boxes with its tag, cable type and length, and the port at each end inside the box.
+- A line of devices runs along the row and back on the next. A ring is two rows. A star or a tree starts at the device with most
+  cables, whose box is as high as all it feeds; it goes on to the next sheet with `(continued)`.
+- A cable that would cross the drawing is a line of text under its network: a second way between two devices, one to another
+  network, one with an end at no port. So is one whose device is too far right for the sheet.
+- Devices with no cable stand last. Cables whose ports are on no network are under **No network**.
+
+The page prints with the book, on as many sheets as it needs. Two devices are joined only by a cable: nothing is guessed from
+names or addresses.
 
 ## Command window
 
@@ -473,9 +555,11 @@ plcexport {"cpu": "-N01", "path": "C:/tmp/tags.csv"}
 plcimport {"path": "C:/tmp/tags.csv", "dry_run": true}
 plcpage {"slot": "<id>"}
 plcpage {"slot": "-N01"}
+plcflip {"slot": "-N01S01"}
 iolist {"state": "spare"}
 newpage {"generated": "iolist"}
 networkconnection {"device": "-N01S00", "network": "profinet", "address": "192.168.0.10", "ports": ["X1 P1", "X1 P2"]}
+networkcable {"from": {"device": "-N01S00", "port": "X1 P2"}, "to": {"device": "-T01", "port": "X1 P1"}, "length": 15}
 setprop {"device": "-N01", "key": "plc.slots", "value": "12"}
 ```
 
@@ -505,9 +589,11 @@ outside its slots). `plcexport` says where the table went in `to`: `file` (with 
 
 ## Limits
 
+- What the rail feeds is read from the supply groups. They cannot say that a slot with supply terminals of its own is fed through
+  the rail all the same, nor that two groups of different names are one supply.
 - The terminals of a manufacturer's parts are not shipped: they are typed or pasted, once for each part.
 - Tag tables are generic CSV only.
 - A tag table is read up to 16 MB and 20 000 rows; more is refused.
 - The **Test** column and section show no tests yet.
 - The **PLC nodes** page stays when the last node is deleted; it then says `No PLC nodes.`
-- A backplane current is more than 0 mA, so a slot that draws nothing from the backplane counts as not known.
+- A backplane current drawn is more than 0 mA, so a slot that draws nothing from the backplane counts as not known.

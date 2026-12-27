@@ -31,6 +31,8 @@ pub const FIX: ColumnId = ColumnId(4);
 pub const IGNORE: ColumnId = ColumnId(5);
 /// Why a row is ignored, in the place of the fixes while the ignored rows show.
 pub const REASON: ColumnId = ColumnId(6);
+/// The **?** that opens Help at the row's check.
+pub const HELP: ColumnId = ColumnId(7);
 /// The chip that shows the ignored rows ([`TableSource::apart`]).
 pub const IGNORED_CHIP: usize = 3;
 
@@ -39,7 +41,7 @@ pub fn columns(ignored: bool) -> Vec<Column> {
     let last = if ignored {
         [Column::read(REASON.0, en!("checks.list.reason"), Width::Initial(260.0)), Column::read(IGNORE.0, "", Width::Initial(84.0))]
     } else {
-        [Column::read(FIX.0, en!("checks.list.fix"), Width::Initial(150.0)).align(Align::Right), Column::read(IGNORE.0, "", Width::Initial(84.0))]
+        [Column::read(FIX.0, en!("checks.list.fix"), Width::Initial(250.0)).align(Align::Right), Column::read(IGNORE.0, "", Width::Initial(84.0))]
     };
     let mut cols = vec![
         Column::read(SEVERITY.0, en!("checks.list.severity"), Width::Initial(72.0)).groupable(),
@@ -48,6 +50,7 @@ pub fn columns(ignored: bool) -> Vec<Column> {
         Column::read(PAGE.0, en!("cables.detail.page"), Width::Initial(96.0)).groupable(),
     ];
     cols.extend(last);
+    cols.push(Column::read(HELP.0, "", Width::Initial(36.0)));
     cols
 }
 
@@ -103,6 +106,7 @@ pub fn fix_names(f: Fix) -> Vec<String> {
             // Named by `cp::plc_buttons` above.
             Fix::Plc(..) => "",
             Fix::ConnectorNextPin(_) => crate::text::label(cp::MOVE_NEXT_FREE),
+            Fix::MarkPoles(_) => crate::text::label(cp::MARK_POLES),
             Fix::SetPins(..) => crate::text::label(cp::SET_PINS),
             Fix::PlaceMates(..) => crate::text::label(cp::PLACE_MATES),
             Fix::UseArticle(..) => crate::text::label(cp::USE_FOR_ALL),
@@ -145,6 +149,8 @@ pub struct ChecksSource {
     places: HashMap<CheckKey, usize, BuildHasherDefault<KeyHasher>>,
     /// How many of the rows are open: they come first, the ignored ones after them.
     open: usize,
+    /// The one page whose checks are listed, and the keys of its rows; `None` lists every row.
+    page: Option<(PageId, Vec<CheckKey>)>,
     /// Row identities worked out by the last copy (tests: only the rows that changed).
     pub identified: usize,
     /// Fix buttons are offered (the project can be written).
@@ -153,7 +159,7 @@ pub struct ChecksSource {
 
 impl Default for ChecksSource {
     fn default() -> Self {
-        Self { cols: columns(false), rows: Vec::new(), keys: Vec::new(), places: HashMap::default(), open: 0, identified: 0, fixes: true }
+        Self { cols: columns(false), rows: Vec::new(), keys: Vec::new(), places: HashMap::default(), open: 0, page: None, identified: 0, fixes: true }
     }
 }
 
@@ -210,6 +216,24 @@ impl ChecksSource {
         changed
     }
 
+    /// List only the checks on `page`, or every check. The table then takes the rows whole.
+    pub(crate) fn set_page(&mut self, page: Option<PageId>) {
+        self.page = page.map(|p| (p, Vec::new()));
+        self.list_page();
+    }
+
+    /// Read the listed page's rows again from the rows.
+    fn list_page(&mut self) {
+        if let Some((page, keys)) = &mut self.page {
+            *keys = self.rows.iter().zip(&self.keys).filter(|(r, _)| r.check.page == Some(*page)).map(|(_, k)| *k).collect();
+        }
+    }
+
+    /// The keys of every row, in book order, whichever page is listed.
+    pub(crate) fn all_keys(&self) -> &[CheckKey] {
+        &self.keys
+    }
+
     /// The open rows, in book order.
     pub fn open_rows(&self) -> &[Row] {
         self.rows.get(..self.open).unwrap_or_default()
@@ -227,6 +251,7 @@ impl ChecksSource {
             self.places.insert(k, i);
         }
         self.rows = rows;
+        self.list_page();
     }
 
     /// The key of a new row of identity `id`: the first of those that say the same not taken.
@@ -299,6 +324,7 @@ impl ChecksSource {
         }
         touched.sort_unstable();
         touched.dedup();
+        self.list_page();
         Some(Changed::Keys(touched))
     }
 }
@@ -311,7 +337,7 @@ impl TableSource for ChecksSource {
     }
 
     fn keys(&self) -> &[CheckKey] {
-        &self.keys
+        self.page.as_ref().map_or(&self.keys, |(_, keys)| keys)
     }
 
     fn rows_stay(&self) -> bool {
@@ -319,7 +345,10 @@ impl TableSource for ChecksSource {
     }
 
     fn contains(&self, key: CheckKey) -> bool {
-        self.places.contains_key(&key)
+        match &self.page {
+            None => self.places.contains_key(&key),
+            Some((page, _)) => self.row(key).is_some_and(|r| r.check.page == Some(*page)),
+        }
     }
 
     fn cell(&self, key: CheckKey, col: ColumnId) -> Cell {
@@ -339,12 +368,21 @@ impl TableSource for ChecksSource {
             IGNORE if !self.fixes => Cell::Empty,
             IGNORE if r.ignored.is_some() => Cell::Buttons(vec![crate::text::label(cp::PUT_BACK).to_string()]),
             IGNORE => Cell::Buttons(vec![crate::text::label(cp::IGNORE).to_string()]),
+            HELP => Cell::Help(tr!("checks.list.help_on_this_check").into()),
             FIX => match r.check.fix.filter(|_| self.fixes) {
                 Some(f) => Cell::Buttons(fix_names(f)),
                 None => Cell::Empty,
             },
             _ => Cell::Empty,
         }
+    }
+
+    fn has_row_menu(&self) -> bool {
+        true
+    }
+
+    fn row_menu(&self, _: CheckKey) -> Vec<ecad_widgets::table::MenuItem> {
+        vec![ecad_widgets::table::MenuItem { label: tr!("checks.list.help_on_this_check").into(), greyed: None, key: None }]
     }
 
     fn row_label(&self, key: CheckKey, _: &ecad_widgets::table::Words) -> String {

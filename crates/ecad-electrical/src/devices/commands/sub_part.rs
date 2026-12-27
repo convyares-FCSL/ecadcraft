@@ -73,7 +73,7 @@ pub fn part_of(doc: &Document, c: DeviceId, of: Option<&str>, name: Option<&str>
         .filter(|s| *s != c)
         .find(|s| doc.devices().get(s).and_then(|d| d.part_of.as_ref()).is_some_and(|p| name_key(p.name.as_str()) == name_key(name.as_str())));
     if let Some(s) = taken {
-        return Err(CmdError::refused(format!("{} already has a sub-part {name}: {}.", tag_words(doc, parent), tag_words(doc, s))));
+        return Err(CmdError::in_use(tag_words(doc, s), format!("{} already has a sub-part {name}: {}.", tag_words(doc, parent), tag_words(doc, s))));
     }
     Ok(Some(PartOf { device: parent, name }))
 }

@@ -97,6 +97,8 @@ pub(crate) fn frame_reach_of(doc: &Document, effect: &ecad_model::document::effe
         | Effect::FieldRule { .. }
         | Effect::CheckChoice
         | Effect::BomOrder
+        | Effect::OutputSet
+        | Effect::Report
         | Effect::Designation { .. }
         | Effect::Project { .. }
         | Effect::Aid { .. }
@@ -110,9 +112,9 @@ pub(crate) fn frame_reach_of(doc: &Document, effect: &ecad_model::document::effe
     }
 }
 
-/// `A3`, or `594×420`: how a field bound to `print:sheet` names a sheet.
+/// `A3`, `A4 portrait`, or `600×420`: a sheet by its name.
 pub fn sheet_name(spec: &SheetSpec) -> String {
-    spec.preset_name().map_or_else(|| format!("{}×{}", spec.width, spec.height), str::to_string)
+    spec.preset_name().map_or_else(|| spec.size_name(), str::to_string)
 }
 
 /// The block area of a frame on `spec`: the frame's width and half its height (mm).

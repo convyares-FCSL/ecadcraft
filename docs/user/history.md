@@ -18,7 +18,7 @@ start drawing. The bottom bar's revision pill opens it too.
 From the top down the panel shows:
 
 - **The pending revision**: `Rev B* pending`, which revision it follows, what the checks found, a
-  **Release B…** button (see [releases.md](releases.md)) and **Compare** (not available yet).
+  **Release B…** button (see [releases.md](releases.md)) and **Compare** (see [releases.md](releases.md)).
 - **Branches**: the branch shown first ("you are here"), the other open branches with how many
   steps ahead they are and **Merge**, and **New branch**. Tick **Show merged and archived** to list
   those too, greyed.
@@ -104,6 +104,7 @@ branch took the name, add `"name":"Option C (2)"`), `branches {}`.
 3. Nothing is written yet: **Cancel** leaves everything as it was.
 4. **Merge**. The project shows main, and the command line says
    `"<branch>" was saved; now on main. Merged "<branch>" into main (2 changes).`
+   When the file had every change of the branch already, it starts with `Now on main.` instead.
    The history has a row `Merged "<branch>"`. A closed branch shows only with
    **Show merged and archived**.
 
@@ -118,6 +119,10 @@ When main and the branch changed the same value, the dialog lists each conflict 
 **Merge** stays disabled until every conflict has a choice. **Keep main for all** and **Keep branch
 for all** answer every open conflict at once. A wire's length shows with its unit and its protection as
 the device's tag, so two people who each changed one see both values.
+
+A part merges field by field, and accessories one by one: a supplier set on main and a quantity set on the branch are both
+kept. Where one side chose another part and the other changed the supplier, the pack or the description of the old one, the
+dialog asks for the whole part, so an order number never ends up on the wrong part.
 
 ### One code on both branches
 
@@ -161,6 +166,6 @@ keeps the branch open), `merge {"from":"main"}` on a branch (update from main), 
   count the new Checks rows: look at the Checks tab after the merge.
 - A redo of a merge whose undo was saved in an earlier session merges again but leaves the branch
   open; close it from History.
-- **Compare** (revisions and checkpoints) and the Changes filters other than **All** are not available
-  yet.
+- **Compare** takes issued revisions, not checkpoints, and the Changes filters other than **All** are not
+  available yet.
 - Times are shown in local time; the file keeps UTC.

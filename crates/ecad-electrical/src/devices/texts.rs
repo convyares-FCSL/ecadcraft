@@ -138,7 +138,7 @@ pub fn texts_for(
         };
         out.push((TextOf::Tag, t.to_string(), at, sizes.tag, h, v));
     }
-    let drawn = if labels.is_empty() { Vec::new() } else { drawn_lines(def, pl) };
+    let drawn = if labels.is_empty() { Vec::new() } else { drawn_lines(&def.graphics, |p| pl.apply(p)) };
     for (of, label, at) in labels {
         if !at.is_finite() {
             continue;
@@ -183,8 +183,8 @@ pub fn texts_for(
     out
 }
 
-/// The lines a symbol at `pl` draws on the page, a circle or an arc as short ones; its texts and points left out.
-fn drawn_lines(def: &Definition, pl: &Placement) -> Vec<(Pt, Pt)> {
+/// The lines `graphics` draw, each point taken `to` its place, a circle or an arc as short ones; texts and points left out.
+pub(crate) fn drawn_lines<'a>(graphics: impl IntoIterator<Item = &'a ecad_model::Primitive>, to: impl Fn(Pt) -> Pt) -> Vec<(Pt, Pt)> {
     use ecad_model::Primitive as P;
     const CHORDS: u8 = 32;
     let round = |c: Pt, r: f64, from: f64, sweep: f64| -> Vec<Pt> {
@@ -196,7 +196,7 @@ fn drawn_lines(def: &Definition, pl: &Placement) -> Vec<(Pt, Pt)> {
             .collect()
     };
     let mut out = Vec::new();
-    for g in &def.graphics {
+    for g in graphics {
         let v = match g {
             P::Line { a, b } => vec![*a, *b],
             P::Polyline { vertices, closed, .. } => vertices.iter().chain(vertices.first().filter(|_| *closed)).copied().collect(),
@@ -204,7 +204,7 @@ fn drawn_lines(def: &Definition, pl: &Placement) -> Vec<(Pt, Pt)> {
             P::Arc { center, radius, start, end } => round(*center, *radius, *start, (end - start).rem_euclid(std::f64::consts::TAU)),
             P::Text { .. } | P::Point { .. } => continue,
         };
-        out.extend(v.iter().zip(v.iter().skip(1)).map(|(a, b)| (pl.apply(*a), pl.apply(*b))));
+        out.extend(v.iter().zip(v.iter().skip(1)).map(|(a, b)| (to(*a), to(*b))));
     }
     out
 }
@@ -258,7 +258,7 @@ pub(crate) fn run_rule(doc: &Document, r: &Representation) -> ecad_model::look::
     }
     match rep_starter(doc, r).map(|s| s.kind) {
         Some(Kind::TerminalBlock) => RunRule::Strip,
-        Some(Kind::Channel(_)) => RunRule::Plc,
+        Some(Kind::Channel(_) | Kind::SlotTerminal) => RunRule::Plc,
         _ => RunRule::None,
     }
 }
@@ -329,6 +329,7 @@ pub fn all_texts_measured(doc: &Document, page: PageId, plc: Option<&crate::plc:
     let mut boxes = crate::locations::BoxCache::default();
     // The nodes' address blocks, worked out once per draw.
     let mut plc_blocks = std::collections::BTreeMap::new();
+    let plc_shifts = crate::plc::draw::marks::shifts(doc, page);
     // Tag blocks wait for placement, after every fixed text is known.
     struct Pending {
         block: Block,
@@ -472,7 +473,8 @@ pub fn all_texts_measured(doc: &Document, page: PageId, plc: Option<&crate::plc:
         }
         // A channel cell's number (shown as its own kind, at this symbol), address and description.
         let number = shown(TextKind::ChannelNumber);
-        out.extend(crate::plc::channel_texts(doc, c, rid, r, &pl, plc, &mut plc_blocks, m).into_iter().map(|mut t| {
+        let shift = plc_shifts.get(&rid).copied().unwrap_or_default();
+        out.extend(crate::plc::channel_texts(doc, c, rid, r, &pl, plc, &mut plc_blocks, m, shift).into_iter().map(|mut t| {
             if t.text.of == TextOf::ChannelNo {
                 t.shown = number;
             }
@@ -497,6 +499,8 @@ pub fn all_texts_measured(doc: &Document, page: PageId, plc: Option<&crate::plc:
         // slot instead of in a tag block.
         if !def.texts.is_empty() {
             out.extend(slot_texts(doc, c, rid, r, def, &pl, sizes, &shown, &mut boxes, m, &mut fixed));
+        }
+        if def.places_own_texts() {
             continue;
         }
         // The tag block: the tag, then the description and part number.
@@ -759,7 +763,15 @@ fn slot_texts(
                 device.and_then(|d| crate::devices::ratings::line(doc, d)).map(|v| v.trim().to_string()).filter(|v| !v.is_empty()),
                 None,
             ),
-            other @ (SlotText::Manufacturer | SlotText::SupplierPartNo | SlotText::Function | SlotText::Location | SlotText::PointRating(_)) => {
+            SlotText::PointRating(key) => {
+                // A part drawn apart takes its number when it is placed.
+                let at = def.connection_points.iter().find(|td| td.key.as_def() == Some(key.as_str())).map(|td| td.at);
+                let point = at.and_then(|at| r.connection_points.iter().find(|(_, p)| p.near(at, 1e-9)));
+                let label = point.and_then(|(t, _)| doc.connection_points().get(t)?.label.as_ref()).map_or(key.as_str(), |l| l.as_str());
+                let word = SlotText::PointRating(label.to_string()).word().into_owned();
+                (TextOf::Slot(u8::try_from(i).unwrap_or(u8::MAX)), TextKind::Description, prop(&word), None)
+            }
+            other @ (SlotText::Manufacturer | SlotText::SupplierPartNo | SlotText::Function | SlotText::Location) => {
                 (TextOf::Slot(u8::try_from(i).unwrap_or(u8::MAX)), TextKind::Description, prop(&other.word()), None)
             }
             // A contact table row's texts: only the table fills them.

@@ -304,7 +304,7 @@ fn device(ui: &mut egui::Ui, cx: &mut Cx<'_>, s: &Section, out: &mut Vec<Inspect
     let sheet: Vec<_> = s.rows.iter().filter(|r| r.place == DevicePlace::Datasheet).collect();
     if !sheet.is_empty() {
         let size = sheet.iter().find(|r| r.key == "size").map(|r| r.value.replace('x', " \u{d7} ")).filter(|v| !v.is_empty());
-        let heat = sheet.iter().find(|r| r.key == "dissipation").filter(|r| !r.value.is_empty()).map(|r| format!("{} W", r.value));
+        let heat = sheet.iter().find(|r| r.key == "heat_loss").filter(|r| !r.value.is_empty()).map(|r| format!("{} W", r.value));
         let summary = size.into_iter().chain(heat).collect::<Vec<_>>().join(" \u{b7} ");
         w::section(ui, &mut folded, full, "datasheet", tr!("inspector.levels.rating_and_datasheet"), &summary, true, |ui| {
             for row in &sheet {

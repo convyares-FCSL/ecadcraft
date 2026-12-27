@@ -148,7 +148,7 @@ part type reads **Main part** and is no choice. An accessory may say what it is:
 | --- | --- | --- |
 | Takes (how many wires) | typed (two unless its symbol or the device says otherwise) | no |
 | Polarity (+ or - of a DC device) | read from its symbol (blank: it has none) | no |
-| Side (supply side or output) | typed, a power supply's or transformer's only | no |
+| Side (supply side or output) | typed, a power supply's, transformer's or protective device's only | no |
 
 ## Loose BOM item
 
@@ -262,10 +262,25 @@ What each one is: [PLC](../design/plc.md).
 | --- | --- | --- |
 | Node: its CPU, address style, slots, first slot | typed | no |
 | Slot: node, number | typed | yes |
-| Slot: PLC type, attributes, address, start, size, supply, power, backplane budget, backplane current | typed | PLC type: yes; others no |
+| Slot: PLC type, attributes, address, start, size, supply, power, backplane capacity, backplane current drawn | typed | PLC type: yes; others no |
 | Channel: number | typed (identity) | identity |
 | Channel: signal (its kind and exact name) | typed | no: it has its slot's |
 | Channel: text, address, PLC variable, safe state, not used | typed | text: yes; others no |
+
+## Project
+
+What the title block and the cover print of the project. Each has one box, in **Settings ▸ Project info**, and one place
+in the built-in title block. A blank one that is required is a Checks row, `The project has no Site`.
+
+| Field | Kind | Required |
+| --- | --- | --- |
+| Project title | typed | no |
+| Project number | typed | no |
+| Drawing number | typed | no |
+| Customer | typed | no |
+| Site: where it is built for or stands | typed | no |
+| Company: who makes the drawing | typed | no |
+| Status | typed | no |
 
 ## Page
 
@@ -273,7 +288,9 @@ What each one is: [PLC](../design/plc.md).
 | --- | --- | --- |
 | Number | typed (identity in the book) | identity |
 | Title | typed | yes |
-| Folder, kind, page type, sheet, title block | typed | no |
+| Page kind: where its content comes from (Drawn, Panel layout, or what is generated) | set when the page is made | identity |
+| Page type: its sheet, frame, title block, zones and rules (Schematic, Single-line, Plain…) | typed | no |
+| Folder, sheet, title block | typed | no |
 | Location, function | typed | no |
 | User field 1 to 5 | user | never |
 
@@ -288,6 +305,24 @@ Each belongs to one revision, and an issued revision keeps its own. A title bloc
 | Drawn, Checked, Approved | typed: the person's name | no |
 | Drawn date, Checked date, Approved date | typed: a date | no |
 | ECR | typed: the change request | no |
+
+## Report
+
+What a list on a page and in a release shows. ECAD comes with **Wire list** and **Wires between cabinets**; the project stores
+one of them only once it is changed.
+
+| Field | Kind | Required by default |
+|---|---|---|
+| Name | typed | yes |
+| Where: the whole project, a location and all in it, or between cabinets | typed | yes |
+| Columns, each with a heading of its own if wanted | typed | yes |
+| Filter: lines of a field or any column, a test (is, is not, contains, is blank, is not blank) and a value | typed | no |
+| Sort: up to three fields, each up or down | typed | no |
+| Group: a field, and whether each heading starts a sheet | typed | no |
+| Roll up: the level its locations are shown to | typed | no |
+
+A wire list's columns: Wire number, From, From device, From location, To, To device, To location, Size, Colour, Potential,
+Wire type, Length, Cable, Core, Ferrules, Page.
 
 ## Image
 

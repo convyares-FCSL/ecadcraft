@@ -1,6 +1,7 @@
 //! The kept results and their update map: what an op reaches ([`Touch`]), and the results and indexes [`Kept`]
 //! re-evaluates.
 
+use super::paths::Paths;
 use super::*;
 
 /// The count kinds' tallies, kept by [`Kept`] without a rescan.
@@ -156,7 +157,7 @@ impl Touch {
                     }
                 }
             }
-            Effect::FieldRule { .. } | Effect::CheckChoice | Effect::BomOrder => {}
+            Effect::FieldRule { .. } | Effect::CheckChoice | Effect::BomOrder | Effect::OutputSet | Effect::Report => {}
             Effect::Standard { .. } => {
                 self.all_results = true;
                 self.all_traces = true;
@@ -316,6 +317,7 @@ impl Kept {
     /// Every subject, from scratch (open, reload, first show), with the current from Power in `power`
     /// (the kept load tree's).
     pub fn build_with(doc: &Document, power: std::sync::Arc<NetLoads>) -> Self {
+        let doc = &Paths::new(doc);
         let mut k = Kept { boxes: box_temps(doc), power, ..Kept::default() };
         let mut ctx = Context::with_boxes(doc, &k.boxes);
         ctx.set_power(k.power.clone());
@@ -402,10 +404,10 @@ impl Kept {
                     }
                 }
             }
-            if let Some(c) = old.device.as_ref().and_then(|d| d.of.device())
-                && let Some(set) = self.protects.get_mut(&c)
-            {
-                set.remove(&s);
+            for c in old.device.as_ref().and_then(|d| d.of.device()).iter().chain(&old.fed_by) {
+                if let Some(set) = self.protects.get_mut(c) {
+                    set.remove(&s);
+                }
             }
         }
         if let Some(f) = self.traces.remove(&s) {
@@ -426,7 +428,7 @@ impl Kept {
     }
 
     /// Evaluate `s` again (re-tracing it when `retrace`), or drop it when it is no longer rated.
-    pub(super) fn put(&mut self, doc: &Document, ctx: &mut Context, s: RatedSubject, retrace: bool) {
+    pub(super) fn put(&mut self, doc: &Paths<'_>, ctx: &mut Context, s: RatedSubject, retrace: bool) {
         let rated = match s {
             RatedSubject::Wire(c) => wire_is_rated(doc, ctx, c),
             RatedSubject::Cable(k) => cable_is_rated(doc, ctx, k),
@@ -464,8 +466,8 @@ impl Kept {
         for (c, _) in &found.devices {
             self.protects.entry(*c).or_default().insert(s);
         }
-        if let Some(c) = r.device.as_ref().and_then(|d| d.of.device()) {
-            self.protects.entry(c).or_default().insert(s);
+        for c in r.device.as_ref().and_then(|d| d.of.device()).iter().chain(&r.fed_by) {
+            self.protects.entry(*c).or_default().insert(s);
         }
         self.tally(&r);
         for l in &r.locations {
@@ -478,7 +480,7 @@ impl Kept {
     /// The panel wires of [`Self::unrated`], from scratch: while the project rates
     /// anything, one pass over the panel wires (open, and the rare ops that change what is rated);
     /// none otherwise.
-    pub(super) fn unrated_pass(&mut self, doc: &Document, ctx: &mut Context) {
+    pub(super) fn unrated_pass(&mut self, doc: &Paths<'_>, ctx: &mut Context) {
         if self.results.is_empty() {
             for c in std::mem::take(&mut self.unrated) {
                 self.forget(RatedSubject::Wire(c));
@@ -500,6 +502,7 @@ impl Kept {
     /// current from Power after them, when the load tree is kept) the wires of every net whose
     /// current changed and their cables. Returns the subjects whose rows may have changed.
     pub fn update(&mut self, doc: &Document, touch: &Touch, power: Option<std::sync::Arc<NetLoads>>) -> BTreeSet<RatedSubject> {
+        let doc = &Paths::new(doc);
         self.evaluated = 0;
         // The rating table is parsed again only when an op reaches it.
         let fresh = touch.table || touch.all_results;
@@ -511,16 +514,23 @@ impl Kept {
             };
         }
         let mut loaded: BTreeSet<RatedSubject> = BTreeSet::new();
+        // Heat gives an enclosure another temperature.
+        let mut warmer = false;
         if let Some(power) = power
             && *power != *self.power
         {
             let conn = doc.connectivity();
+            for w in power.returns().changed(self.power.returns()) {
+                loaded.insert(RatedSubject::Wire(w));
+                loaded.extend(doc.cables_of(w).into_iter().map(RatedSubject::Cable));
+            }
             for n in power.changed(doc, &self.power) {
                 for c in conn.net(n).into_iter().flat_map(|net| net.wires.iter()) {
                     loaded.insert(RatedSubject::Wire(*c));
                     loaded.extend(doc.cables_of(*c).into_iter().map(RatedSubject::Cable));
                 }
             }
+            warmer = power.inside() != self.power.inside();
             self.power = power;
         }
         let mut ctx = Context::with_boxes(doc, &self.boxes);
@@ -560,6 +570,16 @@ impl Kept {
         for c in touch.devices.iter().chain(&supplies) {
             if let Some(set) = self.protects.get(c) {
                 results.extend(set.iter().copied());
+            }
+        }
+        if warmer {
+            for (s, r) in self.results.range(RatedSubject::Wire(WireId(0))..=RatedSubject::Wire(WireId(u128::MAX))) {
+                if let RatedSubject::Wire(w) = s
+                    && !r.locations.is_empty()
+                    && super::circuit::panel_temperature(doc, &mut ctx, *w).0 != r.around
+                {
+                    results.insert(*s);
+                }
             }
         }
         // Subjects that name a device by hand.
@@ -605,8 +625,7 @@ impl Kept {
                 RatedSubject::Cable(k) => doc.cables().get(&k).into_iter().flat_map(|c| c.cores.iter().filter_map(|m| m.wire())).collect(),
             };
             for w in wires {
-                let Context { parallel, strips, .. } = &mut ctx;
-                for w in parallel.beside(doc, strips, w) {
+                for w in ctx.parallel.beside(doc, w) {
                     results.insert(RatedSubject::Wire(w));
                     results.extend(doc.cables_of(w).into_iter().map(RatedSubject::Cable));
                 }
@@ -634,6 +653,21 @@ impl Kept {
         self.epoch += 1;
         self.last = changed.clone();
         changed
+    }
+
+    /// The currents from Power these results are of.
+    pub(super) fn power(&self) -> &NetLoads {
+        &self.power
+    }
+
+    /// The wires the last update rated again, and the cores of its cables.
+    pub(super) fn wires_rated_again(&self, doc: &Document) -> BTreeSet<WireId> {
+        let cores = |k: &CableId| doc.cables().get(k).into_iter().flat_map(|c| c.cores.iter().filter_map(|m| m.wire())).collect::<Vec<_>>();
+        let of = |s: &RatedSubject| match s {
+            RatedSubject::Wire(w) => vec![*w],
+            RatedSubject::Cable(k) => cores(k),
+        };
+        self.last.iter().flat_map(of).collect()
     }
 
     pub fn tally_now(&self) -> &Tally {

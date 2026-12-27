@@ -121,7 +121,7 @@ fn a_project_prefix_and_overrides_stay_with_a_renamed_symbol() {
 }
 
 /// A device's description and its main part, are written as one `ModifyDevice` (`setprop`, `partset`,
-/// `article`), never into its bag; the old part keys are refused, naming `partset`.
+/// `partfield`), never into its bag; the old part keys are refused, naming `partset`.
 #[test]
 fn text_fields_are_written_as_modify_device() {
     use ecad_model::{Op, TextField};
@@ -145,8 +145,8 @@ fn text_fields_are_written_as_modify_device() {
     // With a part, one half is edited in place: the same rules as partset.
     h.run("setprop", json!({"device": c.hex(), "key": "manufacturer", "value": "Other"})).unwrap();
     assert_eq!(h.doc().devices()[&c].manufacturer(), Some("Other"));
-    // `article` writes the supplier order code on every part with that part number.
-    h.run("article", json!({"manufacturer_part_no": "v-manufacturer_part_no", "supplier_part_no": "A-77"})).unwrap();
+    // `partfield` writes the supplier order code on every part with that part number.
+    h.run("partfield", json!({"manufacturer_part_no": "v-manufacturer_part_no", "field": "supplier_part_no", "value": "A-77"})).unwrap();
     assert_eq!(h.doc().devices()[&c].supplier_part_no(), Some("A-77"));
     // An item keeps its texts as fields; its description clears like any other field.
     let item: ecad_model::LoosePartId = id(&h.run("bomitem", json!({"description": "Trunking", "qty": "2"})).unwrap(), "item");
@@ -452,24 +452,24 @@ fn a_strip_fuse_position_rating_is_typed() {
     assert!(no_fuse_rating(&mut h));
 }
 
-/// The symbol says a motor's phases; `setprop rating` reads its nameplate into typed fields; a bare
+/// The symbol says what a motor runs on; `setprop rating` reads its nameplate into typed fields; a bare
 /// number is asked, a DC voltage refused, and other text kept as the note; an unrated motor is
 /// warned about.
 #[test]
 fn a_motor_rating_is_read_into_typed_fields() {
     use ecad_model::Op;
     use ecad_model::geometry::units::{Amps, Watts};
-    use ecad_model::objects::devices::{DeviceType, Phases, Starting};
+    use ecad_model::objects::devices::{DeviceType, MotorKind, Starting};
     let mut h = H::new(7209);
-    let phases = |h: &mut H, c: DeviceId| match &h.doc().devices()[&c].device_type {
-        DeviceType::Motor(m) => Some(m.phases),
+    let kind = |h: &mut H, c: DeviceId| match &h.doc().devices()[&c].device_type {
+        DeviceType::Motor(m) => Some(m.kind),
         _ => None,
     };
     let no_rating = |h: &mut H| h.run("checks", json!({})).unwrap().to_string().contains("no-rating");
     let m1: DeviceId = id(&crate::common::place(&mut h, "motor1", (200.0, 100.0)), "device");
-    assert_eq!(phases(&mut h, m1), Some(Phases::Single));
+    assert_eq!(kind(&mut h, m1), Some(MotorKind::SinglePhase));
     let m: DeviceId = id(&crate::common::place(&mut h, "motor3", (100.0, 100.0)), "device");
-    assert_eq!(phases(&mut h, m), Some(Phases::Three));
+    assert_eq!(kind(&mut h, m), Some(MotorKind::ThreePhase));
     assert!(no_rating(&mut h));
     let r = h.run("setprop", json!({"device": m.hex(), "key": "rating", "value": "7,5kW 15.2A Y-D"})).unwrap();
     assert_eq!(r["message"], json!("Read: 7.5 kW, 15.2 A, star-delta."), "{r}");

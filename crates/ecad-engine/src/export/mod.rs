@@ -6,6 +6,7 @@ pub mod commands;
 pub mod dxf;
 pub(crate) mod dxf_area;
 mod dxf_file;
+mod dxf_symbols;
 pub mod links;
 pub mod pdf;
 pub mod printbook;

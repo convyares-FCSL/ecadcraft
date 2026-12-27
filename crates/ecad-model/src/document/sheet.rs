@@ -34,11 +34,10 @@ pub(crate) const TOP_MARGIN_MM: f64 = 7.0;
 /// Height of the title block under the drawing area, in millimetres.
 pub const TITLE_BLOCK_MM: f64 = 40.0;
 
-/// Smallest and largest custom sheet: smaller sheets cannot
-/// hold the title block.
-pub const MIN_WIDTH_MM: u32 = 420;
+/// Smallest and largest sheet: a smaller one cannot hold the title block.
+pub const MIN_WIDTH_MM: u32 = 210;
 pub const MAX_WIDTH_MM: u32 = 2400;
-pub const MIN_HEIGHT_MM: u32 = 250;
+pub const MIN_HEIGHT_MM: u32 = 210;
 pub const MAX_HEIGHT_MM: u32 = 2400;
 /// Most columns or rows of a grid (one letter each).
 pub const MAX_GRID: u32 = 26;
@@ -81,7 +80,7 @@ fn letters(mut n: u32) -> String {
     out.iter().rev().collect()
 }
 
-/// A sheet: its paper size in whole millimetres, landscape, and its grid.
+/// A sheet: its paper size in whole millimetres and its grid.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SheetSpec {
     pub width: u32,
@@ -92,9 +91,71 @@ pub struct SheetSpec {
     pub row_labels: GridLabels,
 }
 
-/// The preset sheets (landscape) with their default grids: name, width, height, columns, rows.
-pub const PRESETS: [(&str, u32, u32, u32, u32); 4] =
-    [("A3", 420, 297, 8, 6), ("A2", 594, 420, 12, 8), ("A1", 841, 594, 16, 12), ("A0", 1189, 841, 24, 16)];
+/// The preset sheets with their default grids: name, width, height, columns, rows. Each size is landscape, then portrait.
+/// The US sizes are in whole millimetres too; [`paper_mm`] has their paper.
+pub const PRESETS: [(&str, u32, u32, u32, u32); 22] = [
+    ("A4", 297, 210, 6, 4),
+    ("A4 portrait", 210, 297, 4, 6),
+    ("A3", 420, 297, 8, 6),
+    ("A3 portrait", 297, 420, 6, 8),
+    ("A2", 594, 420, 12, 8),
+    ("A2 portrait", 420, 594, 8, 12),
+    ("A1", 841, 594, 16, 12),
+    ("A1 portrait", 594, 841, 12, 16),
+    ("A0", 1189, 841, 24, 16),
+    ("A0 portrait", 841, 1189, 16, 24),
+    ("Letter", 279, 216, 6, 4),
+    ("Letter portrait", 216, 279, 4, 6),
+    ("Legal", 356, 216, 8, 4),
+    ("Legal portrait", 216, 356, 4, 8),
+    ("Tabloid", 432, 279, 8, 6),
+    ("Tabloid portrait", 279, 432, 6, 8),
+    ("ANSI C", 559, 432, 12, 8),
+    ("ANSI C portrait", 432, 559, 8, 12),
+    ("ANSI D", 864, 559, 16, 12),
+    ("ANSI D portrait", 559, 864, 12, 16),
+    ("ANSI E", 1118, 864, 24, 16),
+    ("ANSI E portrait", 864, 1118, 16, 24),
+];
+/// What a preset turned upright ends in.
+const PORTRAIT: &str = " portrait";
+/// The US sizes as ANSI names them too.
+const ALSO: [(&str, &str); 2] = [("ansi a", "letter"), ("ansi b", "tabloid")];
+
+/// The papers a sheet prints on, smallest first: name, long side and short side in millimetres.
+const PAPERS: [(&str, f64, f64); 11] = [
+    ("A4", 297.0, 210.0),
+    ("A3", 420.0, 297.0),
+    ("A2", 594.0, 420.0),
+    ("A1", 841.0, 594.0),
+    ("A0", 1189.0, 841.0),
+    ("Letter", 279.4, 215.9),
+    ("Legal", 355.6, 215.9),
+    ("Tabloid", 431.8, 279.4),
+    ("ANSI C", 558.8, 431.8),
+    ("ANSI D", 863.6, 558.8),
+    ("ANSI E", 1117.6, 863.6),
+];
+
+/// How much a sheet's side in whole millimetres may differ from its paper's.
+const PAPER_SLACK_MM: f64 = 0.5;
+
+/// The long and short side of paper `name`, in millimetres; none for a name [`paper_for`] does not give.
+pub fn paper_mm(name: &str) -> (f64, f64) {
+    PAPERS.iter().find(|p| p.0 == name).map_or((0.0, 0.0), |p| (p.1, p.2))
+}
+
+/// The paper a `w` x `h` mm sheet prints on, whether it is that size, and landscape: the paper of its own size, else the
+/// smallest ISO A paper that holds it.
+pub fn paper_for(w: f64, h: f64) -> (&'static str, bool, bool) {
+    let (long, short) = (w.max(h), w.min(h));
+    let near = |a: f64, b: f64| (a - b).abs() <= PAPER_SLACK_MM;
+    if let Some(p) = PAPERS.iter().find(|p| near(long, p.1) && near(short, p.2)) {
+        return (p.0, true, w >= h);
+    }
+    let holds = |p: &&(&'static str, f64, f64)| p.0.starts_with('A') && !p.0.starts_with("ANSI") && long <= p.1 && short <= p.2;
+    (PAPERS.iter().find(holds).map_or("A0", |p| p.0), false, w >= h)
+}
 
 impl Default for SheetSpec {
     /// A3 landscape, columns `1`–`8` across the top, rows `A`–`F` down the sides ("zones A–F × 1–8").
@@ -109,7 +170,7 @@ pub fn unknown_sheet(text: &str) -> String {
 }
 
 impl SheetSpec {
-    /// The preset `name` (`A3`, `A2`, `A1`, `A0`, any case) with its default grid.
+    /// The preset `name` (`A3`, `A4 portrait`, `ANSI C`, any case) with its default grid.
     pub fn preset(name: &str) -> Option<SheetSpec> {
         PRESETS.iter().find(|p| p.0.eq_ignore_ascii_case(name)).map(|&(_, width, height, columns, rows)| SheetSpec {
             width,
@@ -120,9 +181,25 @@ impl SheetSpec {
         })
     }
 
-    /// The preset name of this paper size, if it is one.
+    /// The preset name of this paper size, if it is one: `A3`, `A4 portrait`.
     pub fn preset_name(&self) -> Option<&'static str> {
         PRESETS.iter().find(|p| p.1 == self.width && p.2 == self.height).map(|p| p.0)
+    }
+
+    /// Its size's name without which way up it is, as a title block prints it: `A4`, else `594×420`.
+    pub fn size_name(&self) -> String {
+        self.preset_name().map_or_else(|| format!("{}×{}", self.width, self.height), |n| n.strip_suffix(PORTRAIT).unwrap_or(n).to_string())
+    }
+
+    /// Whether it is higher than wide.
+    pub fn is_portrait(&self) -> bool {
+        self.height > self.width
+    }
+
+    /// The same sheet turned upright, or back: its size and its grid.
+    #[must_use]
+    pub fn turned(self) -> SheetSpec {
+        SheetSpec { width: self.height, height: self.width, columns: self.rows, rows: self.columns, ..self }
     }
 
     /// Whether the size and grid are within the limits of a sheet (`MIN_WIDTH_MM` to `MAX_HEIGHT_MM`).
@@ -142,9 +219,9 @@ impl SheetSpec {
         Ok(())
     }
 
-    /// Read a text spec: a preset (`A3`) or a size (`594x420`), then optionally a grid (`12x8`),
-    /// then optionally the column and row labels (`letters`/`numbers`, in that order). Words are
-    /// separated by spaces; `×` may stand for `x`; case does not matter.
+    /// Read a text spec: a preset (`A3`, `Letter`, `ANSI C`), landscape unless `portrait` follows, or a size (`594x420`);
+    /// then optionally a grid (`12x8`), then optionally the column and row labels (`letters`/`numbers`, in that order).
+    /// Words are separated by spaces; `×` may stand for `x`; case does not matter.
     ///
     /// # Errors
     /// [`ParseError::UnknownSheet`](crate::ParseError::UnknownSheet) for text that does not read so;
@@ -152,10 +229,17 @@ impl SheetSpec {
     pub fn parse(text: &str) -> Result<SheetSpec, crate::ParseError> {
         let bad = || crate::ParseError::UnknownSheet(text.trim().to_string());
         let lower = text.trim().to_ascii_lowercase().replace('×', "x");
-        let mut words = lower.split_whitespace();
-        let first = words.next().ok_or_else(bad)?;
+        let mut words = lower.split_whitespace().peekable();
+        let mut first = words.next().ok_or_else(bad)?.to_string();
+        if first == "ansi" {
+            first = format!("{first} {}", words.next().ok_or_else(bad)?);
+        }
+        let first = ALSO.iter().find(|(also, _)| *also == first).map_or(first.as_str(), |(_, name)| *name);
         let mut spec = match SheetSpec::preset(first) {
-            Some(s) => s,
+            Some(s) => match words.next_if(|w| matches!(*w, "portrait" | "landscape")) {
+                Some("portrait") => s.turned(),
+                _ => s,
+            },
             None => {
                 let (w, h) = pair(first).ok_or_else(bad)?;
                 let mut s = SheetSpec { width: w, height: h, ..SheetSpec::default() };
@@ -376,6 +460,11 @@ fn frame_value<T>(doc: &Document, id: &StyleRef, get: impl Fn(&crate::objects::s
     [StyleLayer::Project, StyleLayer::Standard]
         .into_iter()
         .find_map(|l| crate::objects::styles::bounded_record(doc, l, FRAME_CATALOGUE, id).and_then(|r| r.body.frame()).and_then(&get))
+}
+
+/// The images the logos of frame style `id`'s own title block name.
+pub fn frame_logos(doc: &Document, id: &StyleRef) -> Vec<crate::ImageId> {
+    frame_value(doc, id, |f| f.title_block.as_ref().map(|b| b.logos().collect())).unwrap_or_default()
 }
 
 /// The sheet frame style `id` is drawn for, when it names one (`None` for the page's own).
@@ -693,15 +782,49 @@ mod tests {
             ("594x420 12x8 numbers letters", "A2"),
             ("600×400", "600x400"),
             ("1000x500 20x10", "1000x500 20x10"),
+            ("a4 landscape", "A4"),
+            ("A4 Portrait 3x4", "A4 portrait 3x4"),
+            ("297x420", "A3 portrait"),
+            ("letter", "Letter"),
+            ("ANSI A portrait", "Letter portrait"),
+            ("ansi b", "Tabloid"),
+            ("ANSI C 10x8 letters numbers", "ANSI C 10x8 letters numbers"),
         ] {
             let s = SheetSpec::parse(text).unwrap();
             assert_eq!(s.text(), back, "{text}");
             assert_eq!(SheetSpec::parse(&s.text()).unwrap(), s);
         }
-        for bad in ["", "A5", "A3 x", "100x100", "A3 30x6", "A3 letters numbers letters", "A3 letters 8x6"] {
+        for bad in [
+            "",
+            "A5",
+            "ANSI",
+            "ANSI F",
+            "A3 portrait portrait",
+            "594x420 portrait",
+            "A3 x",
+            "100x100",
+            "A3 30x6",
+            "A3 letters numbers letters",
+            "A3 letters 8x6",
+        ] {
             assert!(SheetSpec::parse(bad).is_err(), "{bad}");
         }
         assert_eq!(SheetSpec::parse("A5").unwrap_err().to_string(), unknown_sheet("A5"));
+    }
+
+    /// Each preset is landscape or says it is portrait, within the limits, and prints on its own paper.
+    #[test]
+    fn every_preset_has_its_paper() {
+        for (name, w, h, ..) in PRESETS {
+            let s = SheetSpec::preset(name).unwrap();
+            assert!(s.check().is_ok(), "{name}");
+            assert_eq!(s.is_portrait(), name.ends_with(PORTRAIT), "{name}");
+            assert_eq!(s.turned().size_name(), s.size_name(), "{name}: the other way up is a preset too, with its grid");
+            assert_eq!(SheetSpec::preset(s.turned().preset_name().unwrap()), Some(s.turned()));
+            assert_eq!(paper_for(f64::from(w), f64::from(h)), (PAPERS.iter().find(|p| p.0 == s.size_name()).unwrap().0, true, !s.is_portrait()));
+        }
+        assert_eq!(paper_for(500.0, 300.0), ("A2", false, true), "any other size: the smallest ISO A paper that holds it");
+        assert_eq!(paper_for(3000.0, 300.0), ("A0", false, true));
     }
 
     #[test]

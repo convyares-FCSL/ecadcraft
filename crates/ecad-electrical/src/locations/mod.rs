@@ -386,7 +386,7 @@ pub(crate) fn context_in(doc: &Document, a: Aspect, page: PageId, at: Option<Pt>
     if let Some(b) = box_context(a, at, boxes) {
         return b;
     }
-    if let Some(k) = doc.pages().get(&page).and_then(|p| designations::page_key(p, a).or_else(|| panel_page_key(doc, p, a))) {
+    if let Some(k) = doc.pages().get(&page).and_then(|p| designations::page_key(p, a).or_else(|| kind_key(doc, p, a).flatten())) {
         return Located::of(doc, a, &k, Source::Page(page));
     }
     if let Some(k) = designations::default_key(doc.project(), a) {
@@ -432,11 +432,23 @@ impl PlacedAspects {
     }
 }
 
-/// A panel layout page's location: its enclosure's (a footprint on it is in that location). `None` for other
-/// pages and for the function.
-pub(crate) fn panel_page_key(doc: &Document, page: &ecad_model::Page, a: Aspect) -> Option<String> {
-    let ecad_model::PageKind::PanelLayout { enclosure, .. } = page.kind else { return None };
-    (a == Aspect::Location).then(|| doc.enclosures().get(&enclosure).map(|e| e.location.hex())).flatten()
+/// The location a page has by its kind: a panel layout page its enclosure's (a footprint on it is in that location), a
+/// report page the one its report is of, and `Some(None)` where that is no one location. `None`: the kind says nothing, as for
+/// every other page and for the function.
+pub(crate) fn kind_key(doc: &Document, page: &ecad_model::Page, a: Aspect) -> Option<Option<String>> {
+    use ecad_model::PageKind;
+    use ecad_model::objects::report::{self, Place};
+    if a != Aspect::Location {
+        return None;
+    }
+    match page.kind {
+        PageKind::PanelLayout { enclosure, .. } => doc.enclosures().get(&enclosure).map(|e| Some(e.location.hex())),
+        PageKind::Report { report } => Some(match report::report(doc, report)?.place {
+            Place::Location(l) => Some(l.hex()),
+            Place::Project | Place::BetweenCabinets => None,
+        }),
+        PageKind::Drawn | PageKind::Generated(_) | PageKind::TerminalStrip { .. } => None,
+    }
 }
 
 /// The location context of representation `r`.
@@ -771,7 +783,7 @@ pub(crate) fn plan_box_with(
     ops.push(Op::CreateAid { id: aid, aid: Aid::Box(values) });
     ops.push(Op::AddItem {
         id: item,
-        item: Item { page, style, kind: ItemKind::Primitive(Primitive::Polyline { vertices, closed: true, bulges: ecad_model::Bulges::STRAIGHT }) },
+        item: Item::new(page, style, ItemKind::Primitive(Primitive::Polyline { vertices, closed: true, bulges: ecad_model::Bulges::STRAIGHT })),
     });
     ops.push(Op::LinkRepresentation {
         id: rep,
@@ -784,6 +796,7 @@ pub(crate) fn plan_box_with(
             role: ecad_model::Role::LocationBox,
             items: vec![item],
             connection_points: BTreeMap::new(),
+            locked: false,
         },
     });
     Ok(Planned { aid, rep, item, ops, added: pending.words() })
@@ -802,6 +815,7 @@ pub(crate) fn plan_from_item_with(doc: &Document, ids: &mut IdAllocator, item: I
             Subject::Cable(_) => "a cable".into(),
             Subject::Aid(a) => match doc.aids().get(&a).map(ecad_model::Aid::kind) {
                 Some(ecad_model::AidKind::Box) => "another location box".to_string(),
+                Some(ecad_model::AidKind::Cloud) => "a revision cloud".into(),
                 Some(ecad_model::AidKind::Continuation) | None => "a continuation".into(),
             },
         };
@@ -835,6 +849,7 @@ pub(crate) fn plan_from_item_with(doc: &Document, ids: &mut IdAllocator, item: I
             role: ecad_model::Role::LocationBox,
             items: vec![item],
             connection_points: BTreeMap::new(),
+            locked: false,
         },
     });
     Ok(Planned { aid, rep, item, ops, added: pending.words() })

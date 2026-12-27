@@ -55,6 +55,7 @@ fn label_of(doc: &Document, s: Subject) -> String {
             Some(ecad_model::Aid::Continuation { name: Some(n), .. }) => format!("continuation {n}"),
             Some(ecad_model::Aid::Continuation { name: None, .. }) => "unnamed continuation".into(),
             Some(ecad_model::Aid::Box(_)) => "location box".into(),
+            Some(ecad_model::Aid::Cloud(_)) => "revision cloud".into(),
             None => "drawing aid".into(),
         },
     }
@@ -257,6 +258,7 @@ mod tests {
             polarity: None,
             protective_earth: false,
             not_used: false,
+            heading: None,
             role: None,
         };
         let number = |n: &str| {

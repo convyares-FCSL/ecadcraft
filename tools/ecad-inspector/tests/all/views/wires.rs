@@ -34,6 +34,7 @@ fn a_wires_values_and_its_modify_op_are_shown_raw_and_readable() {
         polarity: None,
         protective_earth: false,
         not_used: false,
+        heading: None,
         role: None,
     };
     l.commit(
@@ -52,7 +53,7 @@ fn a_wires_values_and_its_modify_op_are_shown_raw_and_readable() {
     after.colours = Colours::parse("GNYE");
     after.rating.basis = Some(Basis::Manual);
     after.rating.manual = Some(Amps(16.0));
-    after.load = Some(Amps(4.0));
+    after.current_drawn = Some(Amps(4.0));
     after.wire_type = ecad_model::StyleRef::parse("dc24");
     // Its number unfixed: written from 24V's sequence, the kind kept with it.
     after.number =
@@ -88,7 +89,7 @@ fn a_wires_values_and_its_modify_op_are_shown_raw_and_readable() {
     };
     // The ModifyWire record (the last) and the CreateWire record (the one before it).
     for (back, wants) in [
-        (0, &["ModifyWire", "colours", "GN/YE", "size", "rating", "load", "wire_type", "dc24"][..]),
+        (0, &["ModifyWire", "colours", "GN/YE", "size", "rating", "current_drawn", "wire_type", "dc24"][..]),
         (1, &["CreateWire", "net", "conductor", "net_order", "order_from", "ends", &net.hex(), &conductor.hex(), &a.hex(), &b.hex()][..]),
     ] {
         let key = key_of(back);
@@ -178,6 +179,7 @@ fn core_positions_are_shown_raw_and_readable() {
                     polarity: None,
                     protective_earth: false,
                     not_used: false,
+                    heading: None,
                     role: None,
                 },
             },
@@ -242,6 +244,7 @@ fn accepts_is_shown_raw_readable_and_on_the_device_row() {
         polarity: None,
         protective_earth: false,
         not_used: false,
+        heading: None,
         role: None,
     };
     l.commit(
@@ -321,7 +324,7 @@ fn cable_reference_points_are_shown_raw_and_readable() {
         "cablecontinue",
         vec![
             Op::CreateCable { id: k, cable: Cable { cores: vec![core], ..Cable::default() } },
-            Op::AddItem { id: item, item: Item { page, style, kind: ItemKind::Primitive(Primitive::Point { at: Pt::new(65.0, 5.0) }) } },
+            Op::AddItem { id: item, item: Item::new(page, style, ItemKind::Primitive(Primitive::Point { at: Pt::new(65.0, 5.0) })) },
             Op::LinkRepresentation {
                 id: rep,
                 rep: Representation {
@@ -333,6 +336,7 @@ fn cable_reference_points_are_shown_raw_and_readable() {
                     role: ecad_model::Role::Reference,
                     items: vec![item],
                     connection_points: [(point, Pt::new(60.0, 5.0))].into(),
+                    locked: false,
                 },
             },
         ],
@@ -389,13 +393,14 @@ fn a_cable_with_two_slashes_and_one_wire_per_core_is_shown_raw_and_readable() {
         polarity: None,
         protective_earth: false,
         not_used: false,
+        heading: None,
         role: None,
     };
     // A continuation is a drawing aid.
     let arrow = || ecad_model::Aid::Continuation { name: Some(ecad_model::objects::aid::ContinuationName::new("A1").unwrap()), caption: None };
     let slash = |id: ItemId, page: PageId| Op::AddItem {
         id,
-        item: Item { page, style: style.clone(), kind: ItemKind::Primitive(Primitive::Line { a: Pt::new(50.0, -5.0), b: Pt::new(50.0, 5.0) }) },
+        item: Item::new(page, style.clone(), ItemKind::Primitive(Primitive::Line { a: Pt::new(50.0, -5.0), b: Pt::new(50.0, 5.0) })),
     };
     let link = |id: RepresentationId, page: PageId, item: ItemId| Op::LinkRepresentation {
         id,
@@ -408,6 +413,7 @@ fn a_cable_with_two_slashes_and_one_wire_per_core_is_shown_raw_and_readable() {
             role: ecad_model::Role::Slash,
             items: vec![item],
             connection_points: Default::default(),
+            locked: false,
         },
     };
     l.commit(
@@ -498,8 +504,9 @@ fn a_routes_potential_is_shown_raw_and_readable() {
     }
 }
 
-/// A route's `label_at` (where its wire labels sit along it, one per leg moved) and `length_at` (its cable's length) are in the Readable view of the `AddRoute` that records it
-/// and of the `ModifyRoute` that resets it, and the Raw view is the stored bytes.
+/// A route's `label_at` (where its wire labels sit along it, one per leg moved), `label_form` (above or inline) and `length_at`
+/// (its cable's length) are in the Readable view of the `AddRoute` that records it and of the `ModifyRoute` that resets it, as
+/// is the project's `wiring.label_box`, and the Raw view is the stored bytes.
 #[test]
 fn a_routes_label_place_is_shown_raw_and_readable() {
     use ecad_model::{PageId, Pt, Route, RouteEnd, RouteId};
@@ -510,19 +517,22 @@ fn a_routes_label_place_is_shown_raw_and_readable() {
     let r: RouteId = ids.fresh();
     let line = Route {
         label_at: vec![12.5, 31.0],
+        label_form: Some(ecad_model::connectivity::wiring::LabelForm::Inline),
         length_at: Some(7.25),
         ..Route::new(page, vec![Pt::new(0.0, 0.0), Pt::new(40.0, 0.0)], [RouteEnd::Free; 2])
     };
     l.commit(Author::User, "draw", vec![Op::AddRoute { id: r, route: line.clone() }]).unwrap();
-    let reset = Route { label_at: Vec::new(), length_at: None, ..line.clone() };
+    let reset = Route { label_at: Vec::new(), label_form: None, length_at: None, ..line.clone() };
     l.commit(Author::User, "reset", vec![Op::ModifyRoute { id: r, before: line, after: reset }]).unwrap();
+    let boxed = Op::SetProperty { object: ecad_model::ObjectRef::Project, key: "wiring.label_box".into(), before: None, after: Some("yes".into()) };
+    l.commit(Author::User, "box", vec![boxed]).unwrap();
     let path = written(&dir, &l);
     let f = FileSource::from_path(&path);
     assert!(matches!(f.wait_verified(Duration::from_secs(60)), VerifyState::Done { .. }));
     let s = Some(&f as &dyn Source);
     let rows = ask(s, serde_json::json!({"op": "rows", "table": "transactions", "count": 1000}));
     let rows = rows["ok"]["rows"].as_array().cloned().unwrap_or_default();
-    let keys: Vec<String> = rows.iter().rev().take(2).filter_map(|r| r["key"].as_str().map(str::to_string)).collect();
+    let keys: Vec<String> = rows.iter().rev().take(3).filter_map(|r| r["key"].as_str().map(str::to_string)).collect();
     let mut text = String::new();
     for key in &keys {
         let readable = ask(s, serde_json::json!({"op": "row", "table": "transactions", "key": key, "form": "readable"}));
@@ -530,7 +540,7 @@ fn a_routes_label_place_is_shown_raw_and_readable() {
         let raw = ask(s, serde_json::json!({"op": "row", "table": "transactions", "key": key, "form": "raw"}));
         assert!(raw["ok"]["hex"].as_str().is_some_and(|h| !h.is_empty()), "the raw row of {key}");
     }
-    for want in ["AddRoute", "ModifyRoute", "label_at", "12.5", "31", "length_at", "7.25"] {
+    for want in ["AddRoute", "ModifyRoute", "label_at", "12.5", "31", "label_form", "inline", "length_at", "7.25", "wiring.label_box"] {
         assert!(text.contains(want), "{want} in the readable records: {text}");
     }
 }

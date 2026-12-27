@@ -25,7 +25,7 @@ use crate::error::CmdError;
 pub(crate) fn plan_link(doc: &Document, ids: &mut IdAllocator, kind: LinkKind, a: DeviceId, b: DeviceId) -> Result<(LinkId, Vec<Op>), CmdError> {
     for d in [a, b] {
         if !doc.devices().contains_key(&d) {
-            return Err(CmdError::refused(format!("There is no device {d}.")));
+            return Err(CmdError::not_found("device", format!("There is no device {d}.")));
         }
     }
     if a == b {
@@ -49,7 +49,7 @@ pub(crate) fn plan_link(doc: &Document, ids: &mut IdAllocator, kind: LinkKind, a
 /// # Errors
 /// No such link.
 pub(crate) fn plan_unlink(doc: &Document, id: LinkId) -> Result<Vec<Op>, CmdError> {
-    let link = doc.device_links().get(&id).ok_or_else(|| CmdError::refused(format!("There is no device link {id}.")))?;
+    let link = doc.device_links().get(&id).ok_or_else(|| CmdError::not_found("device link", format!("There is no device link {id}.")))?;
     Ok(vec![Op::RemoveDeviceLink { id, link: *link }])
 }
 

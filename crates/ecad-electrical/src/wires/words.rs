@@ -64,7 +64,12 @@ pub fn wire_named(doc: &Document, text: &str) -> Result<WireId, CmdError> {
             found.iter().map(|w| (wire_ends(doc, *w), w.hex())),
         ));
     }
-    found.pop_first().ok_or_else(|| CmdError::refused(format!("No wire is numbered {shown}.")))
+    found.pop_first().ok_or_else(|| CmdError::not_found("wire", format!("No wire is numbered {shown}.")))
+}
+
+/// The number of the net of wire `w`, `?` with none.
+pub fn number_or_none(doc: &Document, w: WireId) -> String {
+    ecad_model::connectivity::wiring::wire_number(doc, w).unwrap_or_else(|| "?".into())
 }
 
 /// A wire named in a sentence a person reads: `wire 24V-05`, else `a wire with no number`; never its id.

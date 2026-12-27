@@ -23,18 +23,18 @@ pub const SOURCE: ColumnId = ColumnId(0);
 pub(crate) const TYPE: ColumnId = ColumnId(1);
 pub(crate) const POTENTIAL: ColumnId = ColumnId(2);
 pub const CAPACITY: ColumnId = ColumnId(3);
-pub const RUNNING: ColumnId = ColumnId(4);
-pub const PEAK: ColumnId = ColumnId(5);
-pub const USED: ColumnId = ColumnId(6);
+pub const CURRENT_DRAWN: ColumnId = ColumnId(4);
+pub const INRUSH: ColumnId = ColumnId(5);
+pub const SOURCE_LOAD: ColumnId = ColumnId(6);
 pub const CHECK: ColumnId = ColumnId(7);
 
 pub const DEVICE: ColumnId = ColumnId(0);
 pub(crate) const ENCLOSURE: ColumnId = ColumnId(1);
 pub(crate) const PLACED: ColumnId = ColumnId(2);
-pub const LOSS: ColumnId = ColumnId(3);
+pub const RATED_HEAT_LOSS: ColumnId = ColumnId(3);
 pub(crate) const LOAD: ColumnId = ColumnId(4);
 pub(crate) const SCALING: ColumnId = ColumnId(5);
-pub const HEAT: ColumnId = ColumnId(6);
+pub const HEAT_LOSS: ColumnId = ColumnId(6);
 pub(crate) const HEAT_CHECK: ColumnId = ColumnId(7);
 
 /// The tables' salts (their egui ids).
@@ -46,7 +46,7 @@ pub const CARD: &str = "ecad.project.power.heat.card";
 pub const EMPTY: &str = "No sources yet. A fuse, MCB or power supply with a rated current, drawn with loads, appears here.";
 pub const EMPTY_HEAT: &str = "No enclosures yet. Add a Panel layout page for a location (+ Page \u{25b8} Panel layout) to make one.";
 /// Heat's table with enclosures but no device losing heat in them.
-pub const EMPTY_HEAT_SOURCES: &str = "No heat sources yet. A device with its dissipation typed in its datasheet values appears here.";
+pub const EMPTY_HEAT_SOURCES: &str = "No heat sources yet. A device with its heat loss typed in its datasheet values appears here.";
 const DASH: &str = "\u{2014}";
 
 /// Whether a Checks row is one of Power's or Heat's.
@@ -59,7 +59,7 @@ fn is_power_row(kind: ecad_electrical::checks::Kind) -> bool {
 pub fn tone_of(check: &str) -> Tone {
     match check {
         "over" | "limit not above ambient" => Tone::Error,
-        c if c.starts_with("above") || c == "peak over" || c == "heater short" => Tone::Warning,
+        c if c.starts_with("above") || c == "inrush over" || c == "heater short" => Tone::Warning,
         _ => Tone::Neutral,
     }
 }
@@ -90,18 +90,18 @@ pub struct CurrentSource {
 }
 
 impl CurrentSource {
-    fn columns(peak: bool) -> Vec<Column> {
+    fn columns(inrush: bool) -> Vec<Column> {
         let mut v = vec![
             Column::read(SOURCE.0, en!("library.browser.source"), Width::Initial(160.0)),
             Column::read(TYPE.0, en!("checks.which.field_device_type"), Width::Initial(130.0)),
             Column::read(POTENTIAL.0, en!("wires.detail.potential"), Width::Initial(90.0)),
-            Column::read(CAPACITY.0, en!("devices.rating"), Width::Initial(90.0)).align(Align::Right),
-            Column::read(RUNNING.0, en!("wires.rating.load"), Width::Initial(90.0)).align(Align::Right),
+            Column::read(CAPACITY.0, en!("power.detail.capacity"), Width::Initial(90.0)).align(Align::Right),
+            Column::read(CURRENT_DRAWN.0, en!("devices.list.current_drawn"), Width::Initial(105.0)).align(Align::Right),
         ];
-        if peak {
-            v.push(Column::read(PEAK.0, en!("power.detail.peak"), Width::Initial(90.0)).align(Align::Right));
+        if inrush {
+            v.push(Column::read(INRUSH.0, en!("power.inrush"), Width::Initial(90.0)).align(Align::Right));
         }
-        v.push(Column::read(USED.0, en!("reports.headers.used"), Width::Initial(150.0)));
+        v.push(Column::read(SOURCE_LOAD.0, en!("power.load_percent"), Width::Initial(150.0)));
         v.push(Column::read(CHECK.0, en!("power.list.check"), Width::Remainder));
         v
     }
@@ -111,7 +111,7 @@ impl CurrentSource {
         self.keys.clear();
         if self.above_only {
             let warn = self.warn * 100.0;
-            self.keys = (0..self.lines.len()).filter(|i| self.lines.get(*i).is_some_and(|l| l.row.used.is_some_and(|u| u >= warn))).collect();
+            self.keys = (0..self.lines.len()).filter(|i| self.lines.get(*i).is_some_and(|l| l.row.load.is_some_and(|u| u >= warn))).collect();
             return;
         }
         if self.flat {
@@ -152,7 +152,7 @@ fn at_least(c: Cell, known_only: bool) -> Cell {
     }
 }
 
-/// What a supply gives when it may be less: `at most 4.8 A`.
+/// A capacity that may be less: `at most 4.8 A`.
 fn at_most(c: Cell, may_be_less: bool) -> Cell {
     match c {
         Cell::Number(value, unit) if may_be_less => {
@@ -170,7 +170,7 @@ pub(crate) fn load_words(r: &SourceRow) -> String {
         Cell::Quantity { text, .. } => text,
         _ => String::new(),
     };
-    let mut load = words(at_least(amps(Some(r.running)), r.at_least));
+    let mut load = words(at_least(amps(Some(r.current_drawn)), r.at_least));
     if let Some(line) = &r.line {
         load = tr!("power.list.load_on_line", load = load, line = line.clone());
     }
@@ -207,9 +207,9 @@ impl TableSource for CurrentSource {
             TYPE => Cell::read(crate::text::label(&r.r#type)),
             POTENTIAL => Cell::read(r.potential.clone().unwrap_or_else(|| DASH.into())),
             CAPACITY => at_most(amps(r.capacity), r.capacity_at_most),
-            RUNNING => at_least(amps(Some(r.running)), r.at_least),
-            PEAK => at_least(amps(r.peak), r.at_least),
-            USED => r.used.map_or(Cell::Empty, |u| Cell::Meter { value: u / 100.0, mark: self.warn }),
+            CURRENT_DRAWN => at_least(amps(Some(r.current_drawn)), r.at_least),
+            INRUSH => at_least(amps(r.inrush), r.at_least),
+            SOURCE_LOAD => r.load.map_or(Cell::Empty, |u| Cell::Meter { value: u / 100.0, mark: self.warn }),
             // Fine is a tick; anything else says what in words.
             CHECK if r.check == "ok" => Cell::Badge("\u{2713}".into(), Tone::Ok),
             CHECK => Cell::Badge(crate::text::label(&r.check).to_string(), tone_of(&r.check)),
@@ -236,10 +236,10 @@ impl HeatTable {
         }
         v.extend([
             Column::read(PLACED.0, en!("power.list.placed"), Width::Initial(100.0)),
-            Column::read(LOSS.0, en!("power.list.loss_at_rated"), Width::Initial(110.0)).align(Align::Right),
-            Column::read(LOAD.0, en!("wires.rating.load"), Width::Initial(110.0)).align(Align::Right),
+            Column::read(RATED_HEAT_LOSS.0, en!("power.list.rated_heat_loss"), Width::Initial(150.0)).align(Align::Right),
+            Column::read(LOAD.0, en!("power.load_percent"), Width::Initial(110.0)).align(Align::Right),
             Column::read(SCALING.0, en!("power.list.scaling"), Width::Initial(90.0)),
-            Column::read(HEAT.0, en!("power.list.heat"), Width::Initial(120.0)).align(Align::Right),
+            Column::read(HEAT_LOSS.0, en!("power.heat_loss"), Width::Initial(120.0)).align(Align::Right),
             Column::read(HEAT_CHECK.0, en!("power.list.check"), Width::Remainder),
         ]);
         v
@@ -261,15 +261,15 @@ impl TableSource for HeatTable {
             DEVICE => Cell::Text(r.device.clone()),
             ENCLOSURE => Cell::read(code.clone()),
             PLACED => Cell::read(placed_words(src.placed)),
-            LOSS => r.loss.map_or_else(|| Cell::read(DASH), |w| Cell::Number(round(w), "W")),
+            RATED_HEAT_LOSS => r.rated_heat_loss.map_or_else(|| Cell::read(DASH), |w| Cell::Number(round(w), "W")),
             LOAD => r.load.map_or_else(|| Cell::read(DASH), |p| at_least(Cell::Number(p.round(), "%"), r.at_least)),
             SCALING => Cell::read(scaling_words(src.scaling)),
-            HEAT => at_least(Cell::Number(round(r.heat), "W"), r.at_least),
-            // Counted at its rated loss, its load not being known.
-            HEAT_CHECK if r.note.is_empty() && r.load.is_none() && r.loss.is_some() && src.scaling != Scaling::Fixed => {
+            HEAT_LOSS => at_least(Cell::Number(round(r.heat_loss), "W"), r.at_least),
+            // Counted at its heat loss at rated load, its load not being known.
+            HEAT_CHECK if r.note.is_empty() && r.load.is_none() && r.rated_heat_loss.is_some() && src.scaling != Scaling::Fixed => {
                 Cell::Badge(tr!("power.list.rated").to_string(), Tone::Neutral)
             }
-            HEAT_CHECK if src.no_loss() => Cell::Badge(tr!("power.list.no_loss_typed").into(), Tone::Neutral),
+            HEAT_CHECK if src.no_heat_loss() => Cell::Badge(tr!("power.list.no_heat_loss_typed").into(), Tone::Neutral),
             HEAT_CHECK if r.at_least => Cell::Badge(tr!("wires.rating.only_known_loads").into(), Tone::Neutral),
             HEAT_CHECK if src.from_efficiency => Cell::read(tr!("power.list.from_efficiency")),
             HEAT_CHECK => Cell::Empty,
@@ -361,7 +361,7 @@ fn placed_words(f: Option<ecad_model::objects::panel::Face>) -> &'static str {
     }
 }
 
-/// How a heat source's loss follows its load, in words.
+/// How a heat source's heat loss follows its load, in words.
 fn scaling_words(s: Scaling) -> &'static str {
     match s {
         Scaling::Fixed => tr!("power.list.fixed"),
@@ -431,10 +431,10 @@ fn least(c: &EnclosureRow, v: String) -> String {
 
 /// A card's heat and inside lines, each one whole sentence with its values in it.
 fn card_lines(c: &EnclosureRow) -> (String, String) {
-    let heat = least(c, c.heat_in.round().to_string());
-    let heat_words = match c.can_lose {
-        Some(l) => tr!("power.list.heat_in_heat_w_of_lose", heat = heat, lose = l.round().to_string()),
-        None => tr!("power.list.heat_in_heat_w_no_heat", heat = heat),
+    let heat = least(c, c.heat_loss.round().to_string());
+    let heat_words = match c.capacity {
+        Some(l) => tr!("power.list.heat_loss_of_capacity", heat = heat, capacity = l.round().to_string()),
+        None => tr!("power.list.heat_loss_no_transfer", heat = heat),
     };
     let limit = c.limit.to_string();
     let inside_words = match c.inside {
@@ -455,7 +455,7 @@ impl PowerView {
         self.sizes.get(&id).map(CardSize::words).unwrap_or_default()
     }
 
-    /// The tables' names and empty words in the language shown now, and their columns built again when the peak or
+    /// The tables' names and empty words in the language shown now, and their columns built again when the inrush or
     /// card choice changed them (the titles differ). Column titles are English; the table shows them in the language
     /// shown.
     fn relabel(&mut self) {
@@ -657,7 +657,7 @@ impl PowerView {
     /// The foot's counts.
     pub fn counts(&self) -> Vec<(String, Tone)> {
         if self.mode == 1 {
-            // The selected card's counts, else every card's; devices with no loss count only where the
+            // The selected card's counts, else every card's; devices with no heat loss count only where the
             // enclosure has heat data, as the Checks list counts them.
             let shown: Vec<&(EnclosureId, EnclosureRow)> = match self.card.and_then(|c| self.cards.get(c)) {
                 Some(one) => vec![one],
@@ -666,8 +666,8 @@ impl PowerView {
             let with_data = |id: &EnclosureId| self.heat_budgets.iter().any(|b| b.enclosure == *id && b.has_heat_data);
             let devices: usize = shown.iter().map(|(_, c)| c.devices).sum();
             let not_placed: usize = shown.iter().map(|(_, c)| c.not_placed).sum();
-            let no_loss: usize = shown.iter().filter(|(id, _)| with_data(id)).map(|(_, c)| c.no_loss).sum();
-            let watts: f64 = shown.iter().map(|(_, c)| c.heat_in).sum();
+            let no_heat_loss: usize = shown.iter().filter(|(id, _)| with_data(id)).map(|(_, c)| c.no_heat_loss).sum();
+            let watts: f64 = shown.iter().map(|(_, c)| c.heat_loss).sum();
             let mut v = match shown.as_slice() {
                 [(_, one)] if self.card.is_some() => vec![(one.enclosure.clone(), Tone::Neutral)],
                 _ => vec![(tr!("power.list.n_enclosure", n = self.cards.len() as u64), Tone::Neutral)],
@@ -679,8 +679,8 @@ impl PowerView {
             let watts = format!("{} W", ecad_model::geometry::units::number_text((watts * 10.0).round() / 10.0, ""));
             let some = shown.iter().any(|(_, c)| c.at_least);
             v.push((if some { tr!("power.list.at_least", value = watts) } else { watts }, Tone::Neutral));
-            if no_loss > 0 {
-                v.push((tr!("power.list.n_with_no_dissipation_typed", n = no_loss.to_string()), Tone::Neutral));
+            if no_heat_loss > 0 {
+                v.push((tr!("power.list.n_with_no_heat_loss_typed", n = no_heat_loss.to_string()), Tone::Neutral));
             }
             return v;
         }
@@ -828,11 +828,12 @@ impl PowerView {
             let row_h = (inner.height() / 3.0).max(1.0);
             let row = |n: f32| egui::Rect::from_min_size(egui::pos2(inner.left(), inner.top() + n * row_h), vec2(inner.width(), row_h));
             ecad_widgets::table::cells::text(ui, row(0.0), &head, ecad_widgets::color(s.text), Align::Left);
-            // The heat line: a bar of heat in against what it can lose with the watts after it, or,
+            // The heat line: a bar of the heat loss against the capacity with the watts after it, or,
             // while that is not known, the words that say why.
-            match (c.used, c.can_lose) {
-                (Some(u), Some(lose)) => {
-                    let watts = tr!("power.list.heat_w_of_lose_w", heat = least(c, c.heat_in.round().to_string()), lose = lose.round().to_string());
+            match (c.load, c.capacity) {
+                (Some(u), Some(capacity)) => {
+                    let watts =
+                        tr!("power.list.heat_of_capacity", heat = least(c, c.heat_loss.round().to_string()), capacity = capacity.round().to_string());
                     let words_w = cell_w(ui, &watts);
                     let bar =
                         egui::Rect::from_min_max(row(1.0).min, egui::pos2((row(1.0).right() - words_w).max(row(1.0).left()), row(1.0).bottom()));

@@ -45,6 +45,7 @@ fn base() -> Ledger {
                     role: Role::Footprint,
                     items: Vec::new(),
                     connection_points: Default::default(),
+                    locked: false,
                 },
             );
         }

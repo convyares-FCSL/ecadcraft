@@ -14,6 +14,7 @@ const ECAD_COMMANDS: &[&str] = &[
     "convertcomponent",
     "addconnectionpoint",
     "wire",
+    "multiwire",
     "connect",
     "connectpoints",
     "contactdescription",
@@ -45,6 +46,9 @@ const ECAD_COMMANDS: &[&str] = &[
     "potential",
     "wiresettings",
     "renumberwires",
+    "fixwirenumbers",
+    "wirelabelform",
+    "aligntags",
     "checks",
     "newpage",
     "openpage",
@@ -92,7 +96,12 @@ const ECAD_COMMANDS: &[&str] = &[
     "deleteplacedimage",
     "deviceimages",
     "modifyplacedimage",
+    "modifytext",
+    "modifyshapes",
+    "findtext",
+    "replacetext",
     "placeimage",
+    "projectlogo",
     "removeimage",
     "renameimage",
     "replaceimage",
@@ -119,12 +128,16 @@ const ECAD_COMMANDS: &[&str] = &[
     "issuerevision",
     "openrevision",
     "closerevision",
+    "comparerevisions",
+    "closecompare",
+    "cloudchanges",
     "undoissue",
     "textstyle",
     "showtext",
     "textplace",
     "hiddentext",
     "showwireorder",
+    "scoot",
     "wireorder",
     "pagetexts",
     "defaults",
@@ -138,10 +151,11 @@ const ECAD_COMMANDS: &[&str] = &[
     "stripnew",
     "stripposition",
     "setdefault",
-    // Required fields (Settings ▸ Checks has no screen yet).
+    // Required fields (Settings ▸ Checks).
     "fieldrules",
     "fieldrule",
     "applyfielddefaults",
+    "requirenofields",
     // Checks turned off (Settings ▸ Checks) and rows ignored (the Checks screen).
     "checkrules",
     "checkrule",
@@ -149,6 +163,7 @@ const ECAD_COMMANDS: &[&str] = &[
     "canvassheet",
     // PLC nodes, channels and the I/O list.
     "plcslot",
+    "pointheading",
     "pointnotused",
     "plcnodes",
     "plcchannels",
@@ -162,9 +177,14 @@ const ECAD_COMMANDS: &[&str] = &[
     "bomitem",
     "bomorder",
     "bomsetup",
-    "article",
+    "report",
+    "reportremove",
+    "outputset",
+    "outputsetremove",
+    "partfield",
     // PLC pages.
     "plcpage",
+    "plcflip",
     // Standards and styles.
     "standard",
     "setstyle",
@@ -221,6 +241,8 @@ const ECAD_COMMANDS: &[&str] = &[
     "linkdevices",
     "unlinkdevices",
     "linksymbols",
+    "locksymbols",
+    "matchproperties",
     "unlinksymbols",
     // Power and the potentials table.
     "power",
@@ -228,7 +250,9 @@ const ECAD_COMMANDS: &[&str] = &[
     "powergroup",
     "renamepotential",
     "networkconnection",
+    "networkcable",
     "pointrole",
+    "poles",
     "pointwires",
     // Sub-parts.
     "subpart",
@@ -367,11 +391,11 @@ fn tool_groups_list_tools_window_actions_and_greyed_placeholders() {
         [
             vec!["Select"],
             vec!["Line", "Polyline", "Rectangle", "Circle", "Arc", "Image", "Background"],
-            vec!["Text", "Note", "Revision cloud"],
+            vec!["Text", "Find and replace", "Revision cloud"],
             vec!["Symbol", "Connector"],
             vec!["Terminal", "Terminals across wires", "Draw a jumper bar", "Swap top and bottom", "Reorder the strip…", "Renumber…"],
             vec!["PLC nodes and slots", "Detail page…", "Slot…", "Channel…"],
-            vec!["Wire", "Bridge", "Continuation", "Potential", "Turn"],
+            vec!["Wire", "Multi-wire", "Bridge", "Continuation", "Potential", "Turn"],
             vec!["Cable slash", "Continue cable", "Cable mark (twist or screen)"],
             vec!["Location box", "Function box", "Function and location box", "Device or PLC outline"],
             vec!["Place from list", "Place by tag…"],
@@ -379,6 +403,7 @@ fn tool_groups_list_tools_window_actions_and_greyed_placeholders() {
             vec!["Slotted", "Closed", "Tray"],
             vec!["Rectangle", "Round"],
             vec!["Horizontal", "Vertical"],
+            vec!["Mirror Y", "Mirror in a line", "Trim", "Extend", "Align in a row", "Align in a column", "Array", "Match properties"],
         ]
     );
     // A panel layout page has Select, Draw and Text, then its own groups.
@@ -393,7 +418,9 @@ fn tool_groups_list_tools_window_actions_and_greyed_placeholders() {
     for g in ToolGroup::ALL {
         for a in g.tools() {
             let placeholder = a.params == Params::App(actions::App::Coming);
-            assert!(a.is_tool() || matches!(a.params, Params::App(_)), "{} in {g:?} is neither a tool nor a window action", a.id);
+            // The edit tools of Modify begin on what is selected.
+            let on_selection = g == ToolGroup::Modify && matches!(a.params, Params::Selected | Params::SelectedWith(_));
+            assert!(a.is_tool() || on_selection || matches!(a.params, Params::App(_)), "{} in {g:?} is neither a tool nor a window action", a.id);
             assert_eq!(placeholder, matches!((a.enabled)(&cx), actions::Enabled::Greyed { .. }), "{}: only a placeholder is greyed", a.id);
         }
     }
@@ -405,7 +432,7 @@ fn tool_groups_list_tools_window_actions_and_greyed_placeholders() {
 #[test]
 fn search_finds_actions_by_label_and_words_but_not_undo() {
     let ids = |q: &str| actions::search(q, 20).iter().map(|a| a.id).collect::<Vec<_>>();
-    assert!(ids("fix number").contains(&"wire.fixnumber"));
+    assert!(ids("edit number").contains(&"wire.editnumber"));
     assert!(ids("convert").contains(&"component.convert"));
     assert!(ids("undo").is_empty(), "undo is a key only");
     assert!(ids("").is_empty());
@@ -450,12 +477,11 @@ fn ctrl_k_finds_the_moves_of_a_location() {
     }
 }
 
-/// Note is greyed with its reason and offers Text: a page stores no multi-line text.
+/// A note is a text of several lines: looking for one finds Text, which can run.
 #[test]
-fn note_is_greyed_with_its_reason_until_a_page_stores_one() {
-    let note = actions::ACTIONS.iter().find(|a| a.id == "text.note").unwrap();
+fn a_note_is_made_with_text() {
+    let found = actions::search("note", 8);
+    let text = found.iter().find(|a| a.id == "text.text").expect("Text is found by note");
     let cx = actions::Context { target: None, writable: true };
-    let actions::Enabled::Greyed { why, next } = (note.enabled)(&cx) else { panic!("Note runs a command a page refuses") };
-    assert!(why.contains("Text"), "{why}");
-    assert_eq!(next, Some("text.text"));
+    assert_eq!((text.enabled)(&cx), actions::Enabled::Ok);
 }

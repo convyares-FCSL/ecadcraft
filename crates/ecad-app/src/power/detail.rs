@@ -68,8 +68,8 @@ pub(crate) fn source(t: &App, k: usize) -> Option<Detail> {
             FieldEdit {
                 label: tr!("power.detail.boost_a").into(),
                 on: FieldOn::Device(device),
-                key: "peak_limit",
-                value: b.peak_limit.map(number).unwrap_or_default(),
+                key: "boost",
+                value: b.boost.map(number).unwrap_or_default(),
                 choices: &[],
                 placeholder: String::new(),
             },
@@ -84,17 +84,17 @@ pub(crate) fn source(t: &App, k: usize) -> Option<Detail> {
         ],
         None => Vec::new(),
     };
-    let used = b.used().map_or_else(String::new, |u| format!("{} %", (u * 100.0).round()));
+    let load = b.load().map_or_else(String::new, |u| format!("{} %", (u * 100.0).round()));
     let largest = b
         .loads
         .iter()
-        .map(|l| (l.peak - l.amps, tag(t, l.device)))
-        .chain(b.branches.iter().map(|d| (d.peak - d.amps, words(t, &d.key))))
+        .map(|l| (l.inrush - l.amps, tag(t, l.device)))
+        .chain(b.branches.iter().map(|d| (d.inrush - d.amps, words(t, &d.key))))
         .filter(|(s, _)| *s > 0.0)
         .max_by(|x, y| x.0.total_cmp(&y.0));
     // Of the loads whose current is known only: said with the figure.
     let least = |s: String| if b.partial { tr!("power.list.at_least", value = s) } else { s };
-    let mut load = vec![read(tr!("power.detail.running"), least(a(b.running))).hint_text(if b.partial {
+    let mut drawn = vec![read(tr!("devices.list.current_drawn"), least(a(b.current_drawn))).hint_text(if b.partial {
         tr!("wires.rating.only_known_loads").to_string()
     } else if let Some(line) = &b.line {
         tr!("power.detail.most_loaded_line", line = line.clone()).to_string()
@@ -105,17 +105,17 @@ pub(crate) fn source(t: &App, k: usize) -> Option<Detail> {
     })];
     if v.peak {
         let hint = largest.map_or_else(String::new, |(s, who)| tr!("power.detail.largest_start_who_a", who = who, a = a(s)));
-        load.push(read(tr!("power.detail.peak"), least(a(b.peak))).hint_text(hint));
+        drawn.push(read(tr!("power.inrush"), least(a(b.inrush))).hint_text(hint));
     }
     if let Some(c) = b.capacity {
-        let spare = c - b.running;
+        let spare = c - b.current_drawn;
         let share = if c > 0.0 { format!("{} %", ((spare / c) * 100.0).round()) } else { String::new() };
-        load.push(
+        drawn.push(
             read(tr!("reports.headers.spare"), if b.partial || b.at_most { tr!("power.detail.at_most", value = a(spare)) } else { a(spare) })
                 .hint_text(share),
         );
     }
-    load.push(
+    drawn.push(
         read(tr!("power.detail.warn_level"), format!("{} %", (v.current.warn * 100.0).round())).hint_text(tr!("power.detail.from_the_project")),
     );
     let mut feeds: Vec<(String, String)> = b
@@ -142,32 +142,25 @@ pub(crate) fn source(t: &App, k: usize) -> Option<Detail> {
             let on = g.on.map_or_else(|| tr!("power.detail.all_on").to_string(), |o| o.shown());
             (
                 tr!("power.detail.name_on_of_n", name = g.name.clone(), on = on, n = g.members.to_string()),
-                format!("\u{2212}{}", a(g.all_on - g.running)),
+                format!("\u{2212}{}", a(g.all_on - g.current_drawn)),
             )
         })
         .collect();
     let diversity_hint = b.groups.first().map_or_else(String::new, |g| g.name.clone());
-    let warn = load.pop();
+    let warn = drawn.pop();
     let mut sections = vec![
-        Section {
-            title: tr!("power.detail.capacity"),
-            hint: gives,
-            props: capacity,
-            fields: typed,
-            later: vec![(tr!("power.detail.boost_time"), tr!("power.detail.boost_time_later"))],
-            ..Section::default()
-        },
+        Section { title: tr!("power.detail.capacity"), hint: gives, props: capacity, fields: typed, ..Section::default() },
         // Each load and branch by name with what it draws, then the sums.
         Section {
-            title: tr!("wires.rating.load"),
-            // Running, how much of the capacity it uses (when there is one), and what it feeds.
-            hint: [least(a(b.running)), used.clone(), feeds_hint.to_string()]
+            title: tr!("devices.list.current_drawn"),
+            // The current drawn, the load (when there is a capacity), and what it feeds.
+            hint: [least(a(b.current_drawn)), load.clone(), feeds_hint.to_string()]
                 .into_iter()
                 .filter(|s| !s.is_empty())
                 .collect::<Vec<_>>()
                 .join(" \u{b7} "),
             lines: feeds,
-            props: load,
+            props: drawn,
             ..Section::default()
         },
         Section {
@@ -249,7 +242,7 @@ pub(crate) fn enclosure(t: &App, c: usize) -> Option<Detail> {
     ];
     // The same rows whatever is typed, so the fields below them never move after an edit: whether the
     // conditions are the defaults is said in the section's hint.
-    let conditions = vec![read(tr!("power.detail.loss_per_kelvin"), row.ua.map_or_else(|| DASH.into(), |u| format!("{u:.2} W/K")))];
+    let conditions = vec![read(tr!("power.detail.surface_heat_transfer"), row.ua.map_or_else(|| DASH.into(), |u| format!("{u:.2} W/K")))];
     let conditions_hint = tr!("power.detail.ambient_c_limit_limit_c", ambient = row.ambient.to_string(), limit = row.limit.to_string());
     let conditions_hint =
         if b.has_heat_data { conditions_hint } else { format!("{conditions_hint} \u{b7} {}", tr!("power.detail.default").to_lowercase()) };
@@ -299,10 +292,10 @@ pub(crate) fn enclosure(t: &App, c: usize) -> Option<Detail> {
     let known_only = if row.at_least { tr!("wires.rating.only_known_loads") } else { "" };
     sections.push(Section {
         title: tr!("power.detail.result"),
-        hint: row.used.map_or_else(String::new, |u| least(format!("{} %", u.round()))),
+        hint: row.load.map_or_else(String::new, |u| least(format!("{} %", u.round()))),
         props: vec![
-            read(tr!("power.detail.heat_in"), least(w(row.heat_in))).hint_text(known_only),
-            read(tr!("power.detail.can_lose"), row.can_lose.map_or_else(|| DASH.into(), w)),
+            read(tr!("power.heat_loss"), least(w(row.heat_loss))).hint_text(known_only),
+            read(tr!("power.detail.capacity"), row.capacity.map_or_else(|| DASH.into(), w)),
             read(tr!("terminal_strips.detail.inside"), row.inside.map_or_else(|| DASH.into(), |t| least(format!("{t:.1} \u{b0}C")))),
         ],
         ..Section::default()

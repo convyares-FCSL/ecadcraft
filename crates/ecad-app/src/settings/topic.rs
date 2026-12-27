@@ -14,7 +14,8 @@
 //! Defaults.
 //!
 //! Not on a topic page: the potentials (Wiring ▸ Potentials), symbol sources (Library), page and object values
-//! (Properties), and a default whose group no topic names (it stays in Standards alone).
+//! (Properties), the watermark and the print date (Release, Publish), and a default whose group no topic names (it stays
+//! in Standards alone).
 
 use std::collections::BTreeMap;
 
@@ -98,7 +99,7 @@ pub fn topic_of(entry: &Entry) -> Option<Section> {
 
 /// The registry entries topic `sec` shows, in the registry's order.
 pub fn entries(sec: Section) -> impl Iterator<Item = &'static Entry> {
-    ecad_drawing_style::REGISTRY.entries().filter(move |e| topic_of(e) == Some(sec))
+    crate::settings::standards_list::entries().filter(move |e| topic_of(e) == Some(sec))
 }
 
 /// Whether `sec` is a topic page: drawn by [`show`], laid out to the body's height with its own scroll and foot.

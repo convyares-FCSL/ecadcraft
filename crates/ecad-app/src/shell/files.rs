@@ -3,6 +3,7 @@
 
 use crate::AppError;
 use crate::shell::app::*;
+use crate::shell::copies::Unread;
 use ecad_canvas::view::closing::{Choice, Closing};
 use ecad_engine::history::event_log::EventKind;
 use ecad_engine::{Persistence, Project, ProjectFileError, ProjectHandle, session_seed};
@@ -126,8 +127,16 @@ impl App {
         }
         let path = self.resolve_ecad(path).map_err(ProjectFileError::from)?;
         let settings = crate::shell::host::host().settings.clone();
-        let opened = ProjectHandle::open_file_in(&mut self.cad.session, &path, session_seed(), settings)?;
+        let opened = ProjectHandle::open_file_in(&mut self.cad.session, &path, session_seed(), settings).inspect_err(|e| self.not_read(&path, e))?;
         Ok(self.opened(opened))
+    }
+
+    /// The file at `path` could not be opened: when there is nothing to read in it, its copies are looked for.
+    fn not_read(&mut self, path: &str, e: &ProjectFileError) {
+        use ProjectFileError as E;
+        if matches!(e, E::NotFound(_) | E::NotAProject(_) | E::Damaged(_) | E::Io(_) | E::Other(_)) {
+            self.files.unread = Some(Unread { path: path.into(), why: e.to_string(), shown: false });
+        }
     }
 
     /// Open the project file at `path` on the background pool: the file is read and checked there while the window
@@ -160,9 +169,9 @@ impl App {
         }
         let at = ecad_engine::background::At { project: ecad_model::ProjectId(0), head: self.files.open_serial };
         let Some(done) = self.files.open_job.take(at).pop() else { return };
-        self.files.opening = None;
+        let path = self.files.opening.take().unwrap_or_default();
         let opened = match done {
-            Ok(read) => read.and_then(|o| o.attach(&mut self.cad.session)).map_err(OpenProjectError::from),
+            Ok(read) => read.and_then(|o| o.attach(&mut self.cad.session)).inspect_err(|e| self.not_read(&path, e)).map_err(OpenProjectError::from),
             Err(e) => Err(OpenProjectError::from(ProjectFileError::Other(e.to_string()))),
         };
         match opened {
@@ -181,15 +190,24 @@ impl App {
         self.project_open()
     }
 
-    /// Attach a project just opened: echo what opening found, and show it when there is more to say than that it opened (changes put back
-    /// from the journal are only echoed). Returns the summary.
+    /// Attach a project just opened: echo what opening found, and say what else there is: in passing when it asks nothing of the
+    /// person, otherwise in a notice. Returns the summary.
     fn opened(&mut self, (p, summary): (ProjectHandle, String)) -> String {
         self.attach(p);
         for line in summary.lines() {
             self.cad.session.echo(line.to_string());
         }
+        self.files.copy_due = true;
+        let damage = self.project.clone().and_then(|p| {
+            p.read(&mut self.cad.session, |p, _| p.storage.open_report.as_ref().is_some_and(|r| r.damage.is_some()).then(|| p.path.clone()).flatten())
+                .ok()
+                .flatten()
+        });
+        self.files.unread = damage.map(|path| Unread { path: path.into(), why: tr!("shell.copies.part_is_shown").to_string(), shown: true });
         let plain = self.project.clone().is_some_and(|p| p.read(&mut self.cad.session, |p, _| p.storage.open_plain).unwrap_or(false));
-        if !plain {
+        if plain {
+            self.say_in_passing(summary.lines().skip(1).collect::<Vec<_>>().join(" "));
+        } else {
             self.dialogs.notice = Some(summary.clone());
         }
         summary
@@ -216,6 +234,8 @@ impl App {
         self.branch.seen = None;
         self.files.keep_open = None;
         self.panel.clear();
+        // What the project before was told of is not this one's.
+        self.say_in_passing(String::new());
         self.dialogs.preview = None;
         // Output files and folders belong to the project: Publish starts again from its defaults.
         self.dialogs.print_book = None;
@@ -229,7 +249,7 @@ impl App {
         // A project always opens on Draw, never under Home (the Home button shows it).
         self.shell.home.open = false;
         self.shell.home.selected = None;
-        self.shell.state.workspace = crate::shell::Workspace::Draw;
+        self.shell.state.set_workspace(crate::shell::Workspace::Draw);
         self.shell.settings_open = false;
         // Thick and thin cable lines only show with lineweights on, unless the
         // user has chosen Show/Hide Lineweight since the app started.
@@ -287,6 +307,9 @@ impl App {
         let Some(p) = self.project.clone().filter(|_| self.project_open()) else { return false };
         p.start_rest(&mut self.cad.session);
         let waits = p.still_writing(&mut self.cad.session, UNNOTICED);
+        if !self.follow_copy() {
+            return true;
+        }
         self.report_saves();
         self.files.leaving = waits.then_some(how);
         waits
@@ -303,6 +326,9 @@ impl App {
             return;
         }
         ctx.request_repaint();
+        if !self.follow_copy() {
+            return;
+        }
         if how == Leaving::Window {
             self.files.leaving = Some(Leaving::Ready);
             self.cad.quit_requested = true;
@@ -331,7 +357,8 @@ impl App {
     }
 
     /// Save the project as `path` (a `.ecad` file; the extension is added when missing; `~` is
-    /// the home folder ([`App::files`])). The default folder is created if it does not exist yet; no other folder is.
+    /// the home folder ([`App::files`])). ECAD's own folder for new projects is
+    /// created if it does not exist yet; no other folder is.
     ///
     /// # Errors
     /// No project is open, the path is refused, or the save failed (also shown in a dialog).
@@ -345,14 +372,7 @@ impl App {
     /// # Errors
     /// As [`App::save_as`]; [`ecad_engine::file::SaveAsRefused::Exists`] when another file is there.
     pub(crate) fn save_as_checked(&mut self, path: &str, replace: bool) -> Result<(), ecad_engine::file::SaveAsError> {
-        use ecad_engine::file::SaveAsError;
-        self.focus_project().map_err(|e| SaveAsError::Failed(e.to_string()))?;
-        let target = self.resolve_ecad(path).map_err(|e| SaveAsError::Failed(e.to_string()))?;
-        // Without a known home the default folder cannot be made; the save goes on and reports what it finds.
-        if let Ok(default) = self.resolve(&crate::shell::host::host().default_folder) {
-            ecad_engine::ensure_default_folder(std::path::Path::new(&target), &default).map_err(|e| SaveAsError::Failed(format!("{target}: {e}")))?;
-        }
-        let own = self.status().and_then(|s| s.file.path).map(PathBuf::from);
+        let (target, own) = self.save_as_target(path)?;
         let r = ecad_engine::save_project_as(&mut self.cad.session, std::path::Path::new(&target), own.as_deref(), replace);
         match &r {
             Ok(v) => {
@@ -366,6 +386,93 @@ impl App {
         }
         self.after_logic();
         r.map(|_| ())
+    }
+
+    /// The file a Save As `path` makes, its folder made if it is ECAD's own, and the project's file now.
+    fn save_as_target(&mut self, path: &str) -> Result<(String, Option<PathBuf>), ecad_engine::file::SaveAsError> {
+        use ecad_engine::file::SaveAsError;
+        self.focus_project().map_err(|e| SaveAsError::Failed(e.to_string()))?;
+        let target = self.resolve_ecad(path).map_err(|e| SaveAsError::Failed(e.to_string()))?;
+        // Without a known home the default folder cannot be made; the save goes on and reports what it finds.
+        if let Ok(default) = self.resolve(&crate::shell::host::host().default_folder) {
+            ecad_engine::ensure_default_folder(std::path::Path::new(&target), &default).map_err(|e| SaveAsError::Failed(format!("{target}: {e}")))?;
+        }
+        Ok((target, self.status().and_then(|s| s.file.path).map(PathBuf::from)))
+    }
+
+    /// Start [`App::save_as_checked`] and go on working while the new file is made; [`App::follow_copy`] says how it
+    /// ended. A run without a window has no frames to follow it, and waits.
+    ///
+    /// # Errors
+    /// As [`App::save_as_checked`], for what is known before anything is written.
+    pub(crate) fn start_save_as(&mut self, path: &str, replace: bool) -> Result<(), ecad_engine::file::SaveAsError> {
+        use ecad_engine::file::SaveAsError;
+        if self.builds_inline {
+            return self.save_as_checked(path, replace);
+        }
+        let (target, own) = self.save_as_target(path)?;
+        if !replace {
+            ecad_engine::file::replaces_nothing(std::path::Path::new(&target), own.as_deref())?;
+        }
+        let p = self.project.clone().ok_or_else(|| SaveAsError::Failed("no ECAD project is open".into()))?;
+        p.start_save_as(&mut self.cad.session, &target).map_err(|e| SaveAsError::Failed(e.to_string()))?;
+        self.files.copying = true;
+        Ok(())
+    }
+
+    /// The new file is being made, or is there: `closing`, a close that asked for it, goes on once it is there.
+    pub(crate) fn once_copied(&mut self, closing: Option<Closing>) {
+        let Some(closing) = closing else { return };
+        if self.files.copying {
+            self.files.after_copy = Some(AfterCopy::Close(closing));
+            return;
+        }
+        // Saved: let the page view carry on closing (its Save finds nothing left to write).
+        self.cad.closing = Some(closing);
+        self.cad.answer_close(Choice::Save);
+        self.after_logic();
+    }
+
+    /// Take the outcome of the Save As under way once it has ended, and go on with what waited for it. One that failed
+    /// is said in a dialog, and nothing closes. Whether nothing failed. Called every frame.
+    pub(crate) fn follow_copy(&mut self) -> bool {
+        if !self.files.copying {
+            return true;
+        }
+        let Some(p) = self.project.clone().filter(|_| self.project_open()) else {
+            (self.files.copying, self.files.after_copy) = (false, None);
+            return true;
+        };
+        let ended = p.take_save_as(&mut self.cad.session);
+        if ended.is_none() && p.still_copying(&mut self.cad.session, std::time::Duration::ZERO) {
+            return true;
+        }
+        self.report_saves();
+        self.files.copying = false;
+        let after = self.files.after_copy.take();
+        let failed = ended.and_then(Result::err);
+        if let Some(e) = &failed {
+            self.dialogs.notice = Some(match e {
+                // The new file is there and the project in it: only the disk did not confirm it.
+                ProjectFileError::Unconfirmed(_) => e.to_string(),
+                _ => {
+                    let name = self.status().map(|s| s.name).unwrap_or_default();
+                    tr!("shell.files.name_was_not_saved_as", name = name, e = e.to_string())
+                }
+            });
+            let closing = self.files.leaving.take().is_some() || !matches!(after, None | Some(AfterCopy::SaveAs(None)));
+            if closing {
+                self.files.after_close = None;
+                self.cad.session.echo(tr!("shell.files.close_cancelled_the_ecad_project_stays"));
+            }
+        }
+        match after {
+            Some(AfterCopy::Close(closing)) if failed.is_none() => self.once_copied(Some(closing)),
+            Some(AfterCopy::SaveAs(closing)) if failed.is_none() => self.save_as_with(closing),
+            _ => {}
+        }
+        self.sync_keep_open();
+        failed.is_none()
     }
 
     /// Make a page of the project the active document (Save and Save As act on it).
@@ -406,8 +513,12 @@ impl App {
         self.save_as_with(None);
     }
 
-    /// Save As, with the close that waits for it (if any).
+    /// Save As, with the close that waits for it (if any). While another is under way it is asked for once that has ended.
     pub(crate) fn save_as_with(&mut self, closing: Option<Closing>) {
+        if self.files.copying {
+            self.files.after_copy = Some(AfterCopy::SaveAs(closing));
+            return;
+        }
         if self.can_pick() {
             self.files.pick_close = closing;
             self.choose_file(crate::shell::pick::PickFor::SaveAs);
@@ -416,9 +527,11 @@ impl App {
         }
     }
 
-    /// Whether a Save As that a close waits for is being asked (the path dialog or the system's).
+    /// Whether a Save As that a close waits for is being asked (the path dialog or the system's) or made.
     pub(crate) fn save_as_for_close(&self) -> bool {
-        self.files.dialog.as_ref().is_some_and(|d| d.then_close.is_some()) || self.files.pick_close.is_some()
+        self.files.dialog.as_ref().is_some_and(|d| d.then_close.is_some())
+            || self.files.pick_close.is_some()
+            || !matches!(self.files.after_copy, None | Some(AfterCopy::SaveAs(None)))
     }
 
     /// Open from the menus and Home: the system's Open dialog first, and the current project closes only once a
@@ -542,7 +655,7 @@ impl App {
             DialogKind::Open => self.open_project(&path).map(|_| ()).map_err(|e| AppError::refused(e.to_string())),
             DialogKind::SaveAs => {
                 let replace = d.confirmed_replace.as_deref() == Some(&path);
-                match self.save_as_checked(&path, replace) {
+                match self.start_save_as(&path, replace) {
                     Err(ecad_engine::file::SaveAsError::Refused(ecad_engine::file::SaveAsRefused::Exists(t))) => {
                         d.confirmed_replace = Some(path.clone());
                         Err(AppError::refused(format!("{} already exists. Press Save again to replace it.", t.display())))
@@ -552,14 +665,7 @@ impl App {
             }
         };
         match r {
-            Ok(()) => {
-                if let Some(closing) = d.then_close {
-                    // Saved: let the page view carry on closing (its Save finds nothing left to write).
-                    self.cad.closing = Some(closing);
-                    self.cad.answer_close(Choice::Save);
-                    self.after_logic();
-                }
-            }
+            Ok(()) => self.once_copied(d.then_close),
             Err(e) => {
                 // A failed save is shown in the dialog itself, not twice.
                 self.dialogs.notice = None;
@@ -610,7 +716,14 @@ impl App {
             match kind {
                 EventKind::Saved => {
                     if command.as_deref() == Some("saveas") {
-                        self.cad.session.echo(tr!("shell.files.saved_to_path", path = path.clone()));
+                        let said = tr!("shell.files.saved_to_path", path = path.clone());
+                        self.cad.session.echo(said.to_string());
+                        if self.files.copying {
+                            // A tool may be running: the line of its own prompt is left alone.
+                            self.files.say = Some(tr!("shell.files.saved_as_name", name = crate::shell::status_bar::name_of(&path)));
+                        } else {
+                            self.say_in_passing(said.to_string());
+                        }
                     }
                     let h = crate::shell::host::host();
                     self.shell.saved_at = Some(((h.local_time)((h.now_ms)(), false), crate::shell::status_bar::Since::Saved));
@@ -752,9 +865,17 @@ impl App {
         .unwrap_or_else(|_| "project".into())
     }
 
-    /// `name` in the default folder, as typed (with the platform's separator; a trailing one when `name` is empty).
+    /// `name` in the folder for new projects, as typed (with the platform's separator; a trailing one when `name` is empty).
     pub(crate) fn in_default_folder(&self, name: &str) -> String {
-        format!("{}{}{name}", crate::shell::host::host().default_folder, std::path::MAIN_SEPARATOR)
+        let chosen = self.shell.state.projects_folder.trim().trim_end_matches(['/', '\\']);
+        let folder = if chosen.is_empty() { crate::shell::host::host().default_folder.as_str() } else { chosen };
+        format!("{folder}{}{name}", std::path::MAIN_SEPARATOR)
+    }
+
+    /// The folder chosen for new projects when it is not there now.
+    pub(crate) fn missing_projects_folder(&self) -> Option<String> {
+        let chosen = self.shell.state.projects_folder.trim();
+        (!chosen.is_empty() && !self.resolve(chosen).is_ok_and(|p| ecad_engine::file::is_folder(&p))).then(|| chosen.to_string())
     }
 
     /// A typed output path with `~` expanded.

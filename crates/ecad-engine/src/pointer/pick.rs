@@ -123,10 +123,12 @@ pub fn capture(p: &Project, page: PageId, cursor: Vec2, aperture: f64) -> Option
     Some(Capture { connection_point, at, name: connection_point_name(doc, connection_point) })
 }
 
-/// The capture at the cursor, with the session's aperture (APERTURE pixels).
+/// The capture at the cursor, with the session's aperture (APERTURE pixels). A point off the grid, which the cursor cannot
+/// come to, is taken where the pointer is on it.
 pub(crate) fn capture_at(s: &Session, cursor: Vec2) -> Option<Capture> {
     let aperture = pixel(s)? * s.settings.aperture.max(1.0);
-    read(s, |p, page| Ok(capture(p, page, cursor, aperture))).ok().flatten()
+    let pointed = s.pointed_at().filter(|_| from_cursor(s, cursor));
+    read(s, |p, page| Ok(pointed.and_then(|at| capture(p, page, at, aperture)).or_else(|| capture(p, page, cursor, aperture)))).ok().flatten()
 }
 
 /// The terminal a point resolves to: captured when it is the cursor's, else only a terminal

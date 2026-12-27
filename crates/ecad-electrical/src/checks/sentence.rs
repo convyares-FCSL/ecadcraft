@@ -1,7 +1,7 @@
 //! A check's sentence as data: an English template with `{name}` placeholders, and what each stands for.
 //!
-//! A **sentence** is what a Checks row says of its own (`-X10's halves differ: …`, `+CP1 makes 12 W; it can
-//! lose 9 W`). Its template is English written once, with a `{name}` where a value goes; the values are kept
+//! A **sentence** is what a Checks row says of its own (`-X10's halves differ: …`, `+CP1's heat loss is 12 W;
+//! its capacity is 9 W at 40 °C`). Its template is English written once, with a `{name}` where a value goes; the values are kept
 //! beside it, typed by what they are: a name the author wrote (a tag, a net, a wire: never translated), a number,
 //! or a catalog word (`open`, translated when shown). Nothing here is stored in the `.ecad`: a sentence is built
 //! when the check is, and rendered when shown.
@@ -41,7 +41,7 @@ pub enum Fill {
     Number(f64, u32),
     /// An English word the catalog translates when shown (`open`, `Motor circuit breaker`).
     Word(&'static str),
-    /// Catalog words listed with commas (`dissipation, peak limit`), each translated when shown.
+    /// Catalog words listed with commas (`heat loss, boost`), each translated when shown.
     Words(Vec<&'static str>),
     /// A phrase that is a sentence of its own (`Rail 2`), translated by its own message when shown.
     Said(Box<Sentence>),

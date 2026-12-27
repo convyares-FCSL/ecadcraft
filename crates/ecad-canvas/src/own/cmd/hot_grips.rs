@@ -214,7 +214,8 @@ impl HotGrips {
             GripAction::Radius => ("Specify radius", Accept::POINT_OR_NUMBER),
             GripAction::RemoveVertex | GripAction::ToLine => ("", Accept::POINT),
         };
-        Prompt::new(format!("{} {what}", action.title()), accept).kw(&["eXit"]).base(self.base)
+        // Only the actions that give a length take a number.
+        Prompt::new(format!("{} {what}", action.title()), accept).length().kw(&["eXit"]).base(self.base)
     }
 
     fn mode_prompt(&self, s: &Session) -> Prompt {
@@ -254,7 +255,7 @@ impl Interactive for HotGrips {
             Ask::Mode => self.mode_prompt(s),
             Ask::Base => Prompt::new("Specify base point", Accept::POINT),
             Ask::Known if angle => ask("Specify reference angle").default("0"),
-            Ask::Known => ask("Specify reference length").default("1"),
+            Ask::Known => ask("Specify reference length").length().default("1"),
             Ask::KnownTo(a) => Prompt::new("Specify second point", Accept::POINT).base(a),
             Ask::New(_) if angle => ask("Specify new angle").base(self.base),
             Ask::New(_) => ask("Specify new length").base(self.base).distance(),

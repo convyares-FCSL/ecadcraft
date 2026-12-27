@@ -41,8 +41,9 @@ use ecad_electrical::pages::generated::Goes;
 use ecad_model::PageId;
 
 use super::links::Link;
-use super::printbook::{Sheet, paper_mm};
+use super::printbook::Sheet;
 use crate::ProjectError;
+use ecad_model::document::sheet::paper_mm;
 
 /// Points per millimetre.
 const PT: f64 = 72.0 / 25.4;
@@ -272,7 +273,8 @@ impl View {
         let (long, short) = paper_mm(s.paper);
         let (w, h) = if s.landscape { (long, short) } else { (short, long) };
         let (width, height) = (s.hi.x - s.lo.x, s.hi.y - s.lo.y);
-        let scale = (w / width).min(h / height);
+        // A sheet of its paper's size prints at its own size: a US paper is a fraction of a millimetre off whole ones.
+        let scale = if s.exact { s.mm } else { (w / width).min(h / height) };
         if !(width > 0.0 && height > 0.0 && scale.is_finite() && scale > 0.0) {
             return Err(refused("A sheet has no size, so it cannot be printed."));
         }

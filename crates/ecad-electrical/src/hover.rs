@@ -1,5 +1,5 @@
-//! A line of a hover: its words, and whether the hover shows it quiet (an object's ID, or connection
-//! points that have no wire yet). The line says so itself; nothing reads its words to decide.
+//! A line of a hover: its words, and whether the hover shows it quiet (connection points that have no wire
+//! yet). The line says so itself; nothing reads its words to decide.
 
 use std::borrow::Borrow;
 use std::fmt;
@@ -10,15 +10,15 @@ use std::ops::Deref;
 /// # Example
 /// ```
 /// use ecad_electrical::hover::HoverLine;
-/// let id = HoverLine::quiet("id 0a1b");
-/// assert!(id.quiet && id == "id 0a1b");
+/// let open = HoverLine::quiet("End A: not connected");
+/// assert!(open.quiet && open == "End A: not connected");
 /// assert!(!HoverLine::from("Device -K01").quiet);
 /// ```
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct HoverLine {
     /// The words shown.
     pub text: String,
-    /// Shown quiet (dimmed): an ID, or connection points with no wire.
+    /// Shown quiet (dimmed): connection points with no wire.
     pub quiet: bool,
 }
 

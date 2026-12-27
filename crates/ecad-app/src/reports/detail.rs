@@ -27,7 +27,11 @@ pub(crate) fn report(t: &App, k: usize) -> Option<Detail> {
     };
     Some(Detail {
         group: false,
-        title: crate::text::label(rep.name).to_string(),
+        title: if r.tab == crate::reports::panel::Tab::Bom && r.list.parts.purchase {
+            tr!("reports.list.purchase_list").to_string()
+        } else {
+            crate::text::label(rep.name).to_string()
+        },
         provisional: false,
         subtitle: tr!("reports.detail.report_generated_on_demand").into(),
         go: None,

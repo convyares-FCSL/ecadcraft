@@ -1,9 +1,13 @@
+mod align_tags;
+mod dropped_on_a_line;
 pub(crate) mod free_ends;
+mod grab;
 pub(crate) mod junctions;
 pub(crate) mod leg_labels;
 pub(crate) mod line_potential;
 pub(crate) mod loose_lines;
 pub(crate) mod nets;
+mod number_form;
 mod numbering_styles;
 mod order;
 pub(crate) mod potential_line;

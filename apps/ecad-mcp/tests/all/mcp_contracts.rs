@@ -119,6 +119,7 @@ impl Client {
                                 polarity: None,
                                 protective_earth: false,
                                 not_used: false,
+                                heading: None,
                                 role: None,
                             },
                         });
@@ -137,6 +138,7 @@ impl Client {
                             role: ecad_model::Role::Part(ecad_model::PartRole::Head),
                             items: Vec::new(),
                             connection_points: cps,
+                            locked: false,
                         },
                     });
                     p.ledger.commit(Author::User, "points", ops).unwrap();
@@ -880,7 +882,7 @@ fn openpage_switches_the_one_active_page_and_undo_brings_back_the_page_it_change
 fn openpage_with_a_sheet_shows_that_sheet_and_records_nothing() {
     let mut c = writer(SEED);
     let first = c.doc().page_order()[0];
-    let bom = c.exec("newpage", json!({"generated": "bom-location"}))["page"].as_str().unwrap().to_string();
+    let bom = c.exec("newpage", json!({"report": "Parts list"}))["page"].as_str().unwrap().to_string();
     c.exec("openpage", json!({"page": first.hex()}));
     // One heading and 50 rows: two sheets.
     for i in 0..50 {
@@ -995,7 +997,7 @@ fn sheets_through_mcp_record_as_the_agent_and_read_with_writes_off() {
     let page = c.doc().page_order()[0].hex();
     let steps: Vec<(&str, Value)> = vec![
         ("pageprops", json!({"number": "100", "title": "Supply"})),
-        ("projectprops", json!({"title": "Panel 7", "customer": "ACME", "props": {"site": "Leeds"}})),
+        ("projectprops", json!({"title": "Panel 7", "customer": "ACME", "site": "Leeds"})),
         // Project settings: sheet, reference style, page-number step and tag settings.
         ("projectprops", json!({"sheet": "A2", "reference_style": "page-column", "page_number_step": 5, "tag_padding": 3})),
         ("newfolder", json!({"name": "Schematic layouts"})),
@@ -1266,15 +1268,19 @@ fn oops_trim_and_classic_array_from_an_agent_are_recorded_or_refused() {
     c.exec("array", json!({"handles": line, "rows": 2, "cols": 1, "rowSpacing": 10}));
     let log = c.log();
     assert_eq!((log.len(), log.last().unwrap().label.as_str(), &log.last().unwrap().author), (n + 2, "ARRAY", &Author::Agent(AGENT.into())));
-    // TRIM through the wire's middle, between two cutting edges, is refused.
+    // TRIM through the wire's middle, between two cutting edges, leaves a line at each side: one transaction, and one undo.
     let before = page_handles(&mut c);
     c.exec("line", json!({"points": [[20, -5], [20, 20]]}));
     c.exec("line", json!({"points": [[40, -5], [40, 20]]}));
     let edges: Vec<String> = page_handles(&mut c).into_iter().filter(|h| !before.contains(h)).collect();
-    let doc = c.doc();
+    let (doc, n) = (c.doc(), c.log().len());
+    c.exec("trim", json!({"handle": wire[0], "pick": [30, 0], "edges": edges}));
+    let log = c.log();
+    assert_eq!((log.len(), log.last().unwrap().label.as_str(), &log.last().unwrap().author), (n + 1, "TRIM", &Author::Agent(AGENT.into())));
+    assert_eq!(c.doc().routes().len(), doc.routes().len() + 1);
+    c.exec("u", json!({}));
+    assert_eq!(c.doc(), doc);
     let n = c.log().len();
-    let m = c.refused("execute", json!({"command": "trim", "params": {"handle": wire[0], "pick": [30, 0], "edges": edges}}));
-    assert!(m.contains("electrical meaning"), "{m}");
     // OOPS of an erased wire is refused with its reason.
     c.exec("erase", json!({"handles": [wire[0]]}));
     let doc_erased = c.doc();
@@ -1342,7 +1348,7 @@ pub(crate) fn letters(c: &mut Client) {
     c.exec("projectprops", json!({"rev_scheme": {"stages": [{"kind": "letters"}]}}));
 }
 
-/// A failed call says its sentence in a field too, so an agent reads `structuredContent.error` and need not parse prose; a
+/// A failed call says its sentence and its kind in fields too, so an agent need not parse prose; a
 /// call that succeeds keeps its shape.
 #[test]
 fn a_failed_call_says_its_sentence_in_a_field_too() {
@@ -1358,7 +1364,8 @@ fn a_failed_call_says_its_sentence_in_a_field_too() {
         let r = c.call(tool, args.clone());
         assert_eq!(r["isError"], json!(true), "{tool} {args}: {r}");
         assert!(!r["content"][0]["text"].as_str().unwrap().is_empty(), "{r}");
-        assert_eq!(r["structuredContent"], json!({"error": r["content"][0]["text"]}), "{tool} {args}: {r}");
+        assert_eq!(r["structuredContent"]["error"], r["content"][0]["text"], "{tool} {args}: {r}");
+        assert!(r["structuredContent"]["kind"].is_string(), "{tool} {args}: {r}");
     }
     let r = c.call("execute", json!({"command": "place", "params": {"symbol": "fuse", "at": [50, 50]}}));
     assert!(r.get("isError").is_none() && r.get("structuredContent").is_none(), "{r}");

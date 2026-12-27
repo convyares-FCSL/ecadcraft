@@ -139,8 +139,27 @@ fn columns_of(rows: &[Row]) -> Vec<(TestColumn, f64)> {
     COLUMNS.iter().filter(|(c, _)| said(*c)).map(|(c, w)| (*c, wide(*c, *w))).collect()
 }
 
-/// The slots of the test sheet with their rows, in order.
-pub(crate) fn groups(doc: &Document, plc: &Plc) -> Vec<Group> {
+/// How wide a column to write in is on a narrow sheet, against its width on A3.
+const NARROW_WRITE_IN: f64 = 0.7;
+
+/// `columns` with the widths the texts of `rows` need on a drawing area `scale` as wide as A3's; one to write in is
+/// narrowed ([`NARROW_WRITE_IN`]).
+fn fitted(doc: &Document, rows: &[Row], columns: Vec<(TestColumn, f64)>, scale: f64) -> Vec<(TestColumn, f64)> {
+    use crate::pages::generated::{A3_AREA, fitted_widths, width_for};
+    let lang = Language::of(doc);
+    let need = |(c, w): &(TestColumn, f64)| match c {
+        TestColumn::Io(_) | TestColumn::Device => {
+            let texts = rows.iter().map(|r| c.text(r, lang).chars().count());
+            width_for(texts.fold(c.shown(doc).chars().count(), usize::max))
+        }
+        TestColumn::Point(_) | TestColumn::Tested | TestColumn::Initials | TestColumn::Date => w * NARROW_WRITE_IN,
+    };
+    let needs: Vec<f64> = columns.iter().map(need).collect();
+    columns.into_iter().map(|(c, _)| c).zip(fitted_widths(&needs, A3_AREA * scale).into_iter().map(|w| w / scale)).collect()
+}
+
+/// The slots of the test sheet with their rows, in order, on a drawing area `scale` as wide as A3's (at most 1).
+pub(crate) fn groups(doc: &Document, plc: &Plc, scale: f64) -> Vec<Group> {
     let lang = Language::of(doc);
     let spares = ecad_model::registry::resolve(doc, &crate::defaults::plc::TEST_SPARES, ecad_model::registry::Scope::project()).flag();
     let mut out = Vec::new();
@@ -151,8 +170,11 @@ pub(crate) fn groups(doc: &Document, plc: &Plc) -> Vec<Group> {
             continue;
         }
         rows.sort_by_cached_key(order);
-        let columns = columns_of(&rows);
-        let cell = |r: &Row, (c, w): &(TestColumn, f64)| crate::pages::generated::whole_lines(&c.text(r, lang), *w);
+        let mut columns = columns_of(&rows);
+        if scale < 1.0 {
+            columns = fitted(doc, &rows, columns, scale);
+        }
+        let cell = |r: &Row, (c, w): &(TestColumn, f64)| crate::pages::generated::whole_lines(&c.text(r, lang), *w * scale);
         let lines = rows.iter().map(|r| columns.iter().map(|c| cell(r, c)).collect()).collect();
         out.push(Group { slot: slot.id, rows, columns, lines });
     }
@@ -183,7 +205,7 @@ pub fn pack(plc: &Plc, groups: &[Group], per: usize) -> Vec<Vec<Seg>> {
 
 /// The release's list, `None` when the sheet has no channel: the columns to write in are there and empty.
 pub(crate) fn csv_table(doc: &Document, plc: &Plc) -> Option<Table> {
-    let groups = plc.test_groups(doc);
+    let groups = plc.test_groups(doc, 1.0);
     if groups.is_empty() {
         return None;
     }

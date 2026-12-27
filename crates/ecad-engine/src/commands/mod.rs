@@ -49,6 +49,8 @@ pub fn specs() -> Vec<CommandSpec> {
     v.extend(crate::pages::commands::sheets::specs());
     v.extend(crate::history::specs());
     v.extend(crate::history::merging::specs());
+    v.extend(crate::history::compare::specs());
+    v.extend(crate::history::clouds::specs());
     v.extend(crate::references::commands::devices::specs());
     v.extend(crate::pointer::shown::specs());
     v.extend(crate::reports::commands::specs());
@@ -90,6 +92,7 @@ const GENERIC: &[Entry] = &[
     Entry::of::<ecad_electrical::required_fields::commands::Fieldrules>(),
     Entry::of::<ecad_electrical::required_fields::commands::Fieldrule>(),
     Entry::of::<ecad_electrical::required_fields::commands::Applyfielddefaults>(),
+    Entry::of::<ecad_electrical::required_fields::commands::Requirenofields>(),
     Entry::of::<ecad_drawing_style::text::commands::Textstyle>(),
     Entry::of::<text::Pagetexts>(),
     Entry::of::<ecad_electrical::styles::commands::text_places::Textplace>().interactive(crate::styles::interact::textplace),
@@ -130,9 +133,11 @@ const GENERIC: &[Entry] = &[
     Entry::of::<bom::Partline>(),
     Entry::of::<ecad_electrical::reports::commands::parts::Partset>(),
     Entry::of::<bom::Bomitem>().interactive(crate::reports::interact::bomitem),
-    Entry::of::<bom::Article>(),
+    Entry::of::<bom::Partfield>(),
     Entry::of::<bom::Bomorder>(),
     Entry::of::<bom::Bomsetup>(),
+    Entry::of::<ecad_electrical::releases::output_sets::Outputset>(),
+    Entry::of::<ecad_electrical::releases::output_sets::Outputsetremove>(),
     Entry::of::<ecad_electrical::panel::commands::EnclosureCmd>(),
     Entry::of::<ecad_electrical::panel::commands::RailCmd>().interactive(crate::panel::interact::rail),
     Entry::of::<ecad_electrical::panel::commands::TrunkingCmd>().interactive(crate::panel::interact::trunking),
@@ -152,6 +157,8 @@ const GENERIC: &[Entry] = &[
     Entry::of::<ecad_electrical::panel::from_3d::link::Panelfollow>(),
     Entry::of::<boxes::Locationbox>().interactive(crate::locations::interact::locationbox),
     Entry::of::<boxes::Functionbox>().interactive(crate::locations::interact::functionbox),
+    Entry::of::<ecad_electrical::reports::commands::report::ReportCmd>(),
+    Entry::of::<ecad_electrical::reports::commands::report::Reportremove>(),
     Entry::of::<lists::Bom>(),
     Entry::of::<lists::Wirelist>(),
     Entry::of::<lists::Wiretypes>(),
@@ -169,6 +176,7 @@ const GENERIC: &[Entry] = &[
     Entry::of::<ecad_electrical::plc::commands::iolist::Iolist>(),
     Entry::of::<ecad_electrical::plc::commands::address::Plcaddress>(),
     Entry::of::<ecad_electrical::plc::commands::terminals::Plcterminals>(),
+    Entry::of::<ecad_electrical::plc::commands::flip::Plcflip>(),
     Entry::of::<ecad_electrical::plc::commands::variables::Plcmakevariables>(),
     Entry::of::<ecad_electrical::plc::commands::exchange::Plcexport>(),
     Entry::of::<ecad_electrical::plc::commands::exchange::Plcimport>(),
@@ -206,25 +214,37 @@ const GENERIC: &[Entry] = &[
     Entry::of::<device::Devices>(),
     Entry::of::<device::Tagsettings>(),
     Entry::of::<ecad_electrical::devices::commands::network_connection::Networkconnection>(),
+    Entry::of::<ecad_electrical::devices::commands::network_cable::Networkcable>(),
     Entry::of::<ecad_electrical::devices::commands::point_role::Pointrole>(),
+    Entry::of::<ecad_electrical::devices::commands::point_role::Poles>(),
     Entry::of::<ecad_electrical::devices::commands::point_wires::Pointwires>(),
     Entry::of::<ecad_electrical::devices::commands::point_not_used::Pointnotused>().interactive(crate::devices::point_interact::pointnotused),
+    Entry::of::<ecad_electrical::devices::commands::point_heading::Pointheading>(),
     Entry::of::<ecad_electrical::devices::commands::main_symbol::Mainsymbol>(),
     Entry::of::<ecad_electrical::devices::commands::busbar::Busbar>(),
     Entry::of::<ecad_electrical::devices::commands::contact_description::Contactdescription>(),
     Entry::of::<ecad_electrical::devices::commands::sub_part::Subpart>(),
     Entry::of::<device::Deviceprops>().interactive(crate::devices::interact::deviceprops),
     Entry::of::<device::Devicedelete>().interactive(crate::devices::interact::devicedelete),
+    Entry::of::<ecad_electrical::pages::commands::texts::Modifytext>(),
+    Entry::of::<ecad_electrical::pages::commands::shapes::Modifyshapes>(),
+    Entry::of::<ecad_electrical::styles::commands::align::Aligntags>().interactive(crate::styles::align_form::align).undoable(),
+    Entry::of::<ecad_electrical::styles::commands::matching::Matchproperties>().interactive(crate::styles::match_form::matching).undoable(),
+    Entry::of::<ecad_electrical::symbols::lock::Locksymbols>(),
+    Entry::of::<ecad_electrical::pages::commands::texts::Findtext>(),
+    Entry::of::<ecad_electrical::pages::commands::texts::Replacetext>(),
     Entry::of::<images::Images>(),
     Entry::of::<images::Renameimage>(),
     Entry::of::<images::Removeimage>(),
     Entry::of::<images::Placeimage>().interactive(crate::images::interact::placeimage),
     Entry::of::<images::Modifyplacedimage>(),
     Entry::of::<images::Deleteplacedimage>(),
+    Entry::of::<images::Projectlogo>(),
     Entry::of::<images::Deviceimages>(),
     Entry::of::<net::Nets>(),
     Entry::of::<net::Net>(),
     Entry::of::<net::Wirenumber>().interactive(crate::wires::interact::wirenumber),
+    Entry::of::<ecad_electrical::wires::commands::scoot::Scoot>().interactive(crate::wires::scoot::scoot),
     Entry::of::<ecad_electrical::wires::commands::order::Wireorder>().interactive(crate::wires::interact::wireorder),
     Entry::of::<net::Potential>(),
     Entry::of::<net::Wiretype>(),
@@ -233,6 +253,8 @@ const GENERIC: &[Entry] = &[
     Entry::of::<power::Power>(),
     Entry::of::<ecad_electrical::circuits::powergroup_command::Powergroup>(),
     Entry::of::<heat::Heat>(),
+    Entry::of::<net::Fixwirenumbers>(),
+    Entry::of::<ecad_electrical::wires::commands::label_form::Wirelabelform>(),
     Entry::of::<net::Renumberwires>().interactive(crate::wires::interact::renumberwires),
     Entry::of::<net::Checks>(),
     Entry::of::<ecad_electrical::symbols::builder::Symbolnew>(),
@@ -253,6 +275,9 @@ fn base_specs() -> Vec<CommandSpec> {
             .noundo(),
         CommandSpec::new("wire", "Wire", crate::commands::input::typed::<crate::wires::commands::Wire>)
             .interactive(crate::properties::forms::wire::wire)
+            .noundo(),
+        CommandSpec::new("multiwire", "Multi-wire", crate::commands::input::typed::<crate::wires::multi::Multiwire>)
+            .interactive(crate::wires::multi::multiwire)
             .noundo(),
         CommandSpec::new("potentialline", "Draw a Potential", crate::commands::input::typed::<crate::wires::commands::Potentialline>)
             .interactive(crate::wires::interact::potentialline)
@@ -450,6 +475,8 @@ pub fn typed_commands() -> Vec<input::Typed> {
             crate::pages::commands::pages::TYPED,
             crate::history::TYPED,
             crate::history::merging::TYPED,
+            crate::history::compare::TYPED,
+            crate::history::clouds::TYPED,
             crate::agent::access::TYPED,
             crate::agent::session::TYPED,
             crate::cables::draw::TYPED,

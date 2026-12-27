@@ -16,13 +16,14 @@
 //! - Save As lets the system's dialog make folders and ask about replacing a file, so the chosen path is saved to
 //!   with no further question. A Save As that a close waits for continues the close once saved; Cancel keeps the
 //!   project open.
-//! - A pick starts in the folder of the path it replaces (or the default projects folder) and suggests its file name.
+//! - A pick starts in the folder of the path it replaces (or the folder for new projects) and suggests its file name.
 //! - A picker that cannot be shown says so; from then on paths are typed in this session.
 
 use std::path::{Path, PathBuf};
 
 use craft_host::{PickRequest, Picked};
 use ecad_text_macros::tr;
+use ecad_widgets::tokens::{space, ui_type};
 use eframe::egui;
 
 use crate::shell::app::{App, DialogKind};
@@ -89,9 +90,13 @@ pub const DRAWINGS: &str = "drawing";
 pub const TABLES: &str = "table";
 pub const PICTURES: &str = "picture";
 
+/// The extensions of a picture file.
+pub const PICTURE_TYPES: &[&str] = &["png", "jpg", "jpeg"];
+
 /// The paths most fields hold.
 pub const ECAD_FILE: PathSpec = PathSpec::open(PROJECTS, Some(("ECAD", &["ecad"])));
 pub const DXF_FILE: PathSpec = PathSpec::open(DRAWINGS, Some(("DXF", &["dxf"])));
+pub const LOGO_FILE: PathSpec = PathSpec::open(PICTURES, Some(("PNG, JPEG, DXF", &["png", "jpg", "jpeg", "dxf"])));
 pub const CSV_FILE: PathSpec = PathSpec::open(TABLES, Some(("CSV", &["csv", "txt"])));
 pub const CSV_OUT: PathSpec = PathSpec::save(OUTPUTS, Some(("CSV", &["csv"])));
 pub const XLSX_OUT: PathSpec = PathSpec::save(OUTPUTS, Some(("Excel", &["xlsx"])));
@@ -108,7 +113,6 @@ const TYPED: &str = "ecad.pick.typed";
 const ASKED: &str = "ecad.pick.asked";
 
 /// The room **Choose…** takes beside the entry, and the narrowest entry.
-const CHOOSE_W: f32 = 96.0;
 const MIN_W: f32 = 120.0;
 
 fn answer_id(id: &str) -> egui::Id {
@@ -140,10 +144,16 @@ pub fn path_field(ui: &mut egui::Ui, path: &mut String, id: &str, spec: PathSpec
     let can = ui.data(|d| d.get_temp::<bool>(egui::Id::unique(CAN))).unwrap_or(false);
     ui.horizontal(|ui| {
         // The entry leaves room for **Choose…** in the width it is given (by default the row's).
-        let w = width.unwrap_or_else(|| ui.available_width()) - CHOOSE_W;
+        let choose = crate::shell::bar::text_width(ui, tr!("publish.choose"), ui_type::BODY_EMPHASIS) + 2.0 * space::L;
+        let all = width.unwrap_or_else(|| ui.available_width());
+        let end = ui.cursor().left() + all;
+        let w = all - choose.ceil() - space::M;
         let entry = ecad_widgets::control::TextEntry::new(path, tr!("shell.pick.path")).author_id(id).read_only(!typed).width(w.max(MIN_W));
         let r = entry.show(ui);
-        if choose_button(ui, can) {
+        // At the right end of the width, where the boxes of the other rows end.
+        let rest = egui::vec2((end - ui.cursor().left()).max(choose), ecad_widgets::tokens::size::CONTROL);
+        let left = egui::Layout::right_to_left(egui::Align::Center);
+        if ui.allocate_ui_with_layout(rest, left, |ui| choose_button(ui, can)).inner {
             ask_path(ui.ctx(), id, spec, path);
         }
         r
@@ -247,11 +257,12 @@ impl App {
                     .filter(tr!("shell.pick.ecad_project"), &["ecad"])
                     .suggested_extension("ecad")
                     .save_as(true);
-                // A first save starts in the default projects folder, made for it if missing (as a typed save does).
+                // A first save starts in the folder for new projects; ECAD's own is made for it if missing (as a typed
+                // save does), and a chosen one that is gone is not.
                 if current.is_none()
-                    && let Some(d) = &default
+                    && let (Some(d), Ok(own)) = (&default, self.resolve(&crate::shell::host::host().default_folder))
                 {
-                    let _ = ecad_engine::ensure_default_folder(&d.join(&name), d);
+                    let _ = ecad_engine::ensure_default_folder(&d.join(&name), &own);
                 }
                 let r = start(current.as_deref().and_then(Path::parent).map(Path::to_path_buf), r);
                 match current {
@@ -265,7 +276,7 @@ impl App {
                 named(at.as_deref(), start(at.as_deref().and_then(Path::parent).map(Path::to_path_buf), r))
             }
             PickFor::Image(_) => {
-                start(None, PickRequest::open(PICTURES).title(tr!("shell.pick.choose_a_picture")).filter("PNG, JPEG", &["png", "jpg", "jpeg"]))
+                start(None, PickRequest::open(PICTURES).title(tr!("shell.pick.choose_a_picture")).filter("PNG, JPEG", PICTURE_TYPES))
             }
             PickFor::Background => start(None, PickRequest::open(DRAWINGS).title(tr!("shell.pick.choose_a_dxf")).filter("DXF", &["dxf"])),
             // A field's request is made by the field ([`ask_path`]).
@@ -344,15 +355,8 @@ impl App {
     fn save_as_picked(&mut self, path: &str) {
         let closing = self.files.pick_close.take();
         self.files.confirming_close = closing.is_some();
-        match self.save_as_checked(path, true) {
-            Ok(()) => {
-                if let Some(closing) = closing {
-                    // Saved: let the page view carry on closing (its Save finds nothing left to write).
-                    self.cad.closing = Some(closing);
-                    self.cad.answer_close(ecad_canvas::view::closing::Choice::Save);
-                    self.after_logic();
-                }
-            }
+        match self.start_save_as(path, true) {
+            Ok(()) => self.once_copied(closing),
             Err(e) => {
                 self.dialogs.notice = Some(e.to_string());
                 if closing.is_some() {

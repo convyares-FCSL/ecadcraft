@@ -14,7 +14,7 @@ fn cloud() -> Primitive {
 
 fn record(prim: Primitive) -> (Op, serde_json::Value) {
     use ecad_file::records::Op as Rec;
-    let op = Op::AddItem { id: ItemId(0x53), item: Item { page: PAGE, style: style(LAYER), kind: ItemKind::Primitive(prim) } };
+    let op = Op::AddItem { id: ItemId(0x53), item: Item::new(PAGE, style(LAYER), ItemKind::Primitive(prim)) };
     let v = serde_json::to_value(Rec::from(&op)).unwrap();
     (op, v)
 }

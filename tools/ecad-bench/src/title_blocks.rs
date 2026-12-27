@@ -56,7 +56,7 @@ pub fn big_layout() -> TitleBlockLayout {
         });
     }
     let prims = (0..1000).map(|i| Primitive::Line { a: Pt::new(f64::from(i), 0.0), b: Pt::new(f64::from(i), 10.0) }).collect();
-    items.push(BlockItem::Logo { at: Rect::new(150.0, 30.0, 30.0, 9.0), name: "bench".into(), prims });
+    items.push(BlockItem::Logo { at: Rect::new(150.0, 30.0, 30.0, 9.0), name: "bench".into(), prims, image: None });
     TitleBlockLayout { size: (180.0, 40.0), items }
 }
 

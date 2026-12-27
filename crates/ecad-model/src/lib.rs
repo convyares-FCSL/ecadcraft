@@ -43,12 +43,13 @@ pub use crate::document::doc::definition::{
     TextSlot,
 };
 pub use crate::document::doc::device::{
-    Accepts, ConnectionPoint, ConnectionPointDef, ConnectionPointOwner, Device, MAX_POINT_LABEL, PointLabel, PointRole, Polarity,
+    Accepts, ConnectionPoint, ConnectionPointDef, ConnectionPointOwner, Device, MAX_PIN_HEADING, MAX_POINT_LABEL, PinHeading, PointLabel, PointRole,
+    Polarity,
 };
 pub use crate::document::doc::document::{Document, DocumentParts};
 pub use crate::document::doc::drawing::{
-    Bulge, Bulges, Color, Folder, FolderName, Form, Item, ItemKind, Layer, LayerName, LinetypeName, MAX_DESCRIPTION, MAX_FOLDER_NAME, MAX_LAYER_NAME,
-    Page, Primitive, Representation, Style, Subject, SymbolDescription, SymbolInstance, TextHAlign, TextVAlign,
+    Bulge, Bulges, Color, FillPattern, Folder, FolderName, Form, Item, ItemKind, Layer, LayerName, LinetypeName, MAX_DESCRIPTION, MAX_FOLDER_NAME,
+    MAX_LAYER_NAME, Page, Primitive, Representation, ShapeFill, Style, Subject, SymbolDescription, SymbolInstance, TextHAlign, TextVAlign,
 };
 pub use crate::document::doc::settings::{ContactMirror, ContentHash, LengthUnit, Origin, ProjectSettings, ReferenceStyle};
 pub use crate::document::doc::text_places::{Compass8, Justify, Place, TextPlace, TextPlaces, TextTurn};
@@ -70,11 +71,11 @@ pub use crate::geometry::geom::{Placement, Pt};
 pub use crate::geometry::point::{ChannelRole, Compass, PointKey};
 pub use crate::naming::id::{
     AidId, CableId, ConductorId, ConnectionPointId, CoreId, DefinitionId, DeviceId, EnclosureId, FolderId, FunctionId, IdAllocator, ImageId, ItemId,
-    LayerId, LibraryId, LinkId, LocationId, LoosePartId, NetId, PageId, PanelItemId, PlacedImageId, PotentialId, ProjectId, RepresentationId,
-    RouteId, StandardId, StripItemId, TxId, UnderlayId, WireId, hex_id,
+    LayerId, LibraryId, LinkId, LocationId, LoosePartId, NetId, OutputSetId, PageId, PanelItemId, PlacedImageId, PotentialId, ProjectId, ReportId,
+    RepresentationId, RouteId, StandardId, StripItemId, TxId, UnderlayId, WireId, hex_id,
 };
 pub use crate::naming::words::{Side, Word};
-pub use crate::objects::aid::{Aid, AidKind, BoxLabel, LocationBox};
+pub use crate::objects::aid::{Aid, AidKind, BoxLabel, LocationBox, RevisionRow};
 pub use crate::objects::devices::{DeviceGroup, DeviceType, TextField};
 pub use crate::objects::image::{Image, PlacedImage};
 pub use crate::objects::panel::{Datasheet, Enclosure, Face, FacePt, PanelItem, PanelItemKind, PanelPlacement, Scale};

@@ -1,4 +1,4 @@
-//! What the app gets from the operating system: the default projects folder, the settings folder, the login name, the file
+//! What the app gets from the operating system: the folder for new projects, the settings folder, the login name, the file
 //! manager, the project files in a folder, the local clock and the page view's file dialog (the app has no disk, OS or
 //! time-zone access of its own).
 
@@ -14,7 +14,7 @@ use ecad_model::naming::web::WebAddress;
 #[must_use]
 pub fn host() -> Host {
     Host {
-        default_folder: crate::folder::DEFAULT_FOLDER.to_string(),
+        default_folder: crate::folder::default_folder(),
         home: ecad_engine::home(),
         settings: ecad_engine::cables::views::Settings::for_user(|k| std::env::var_os(k)),
         user: std::env::var("USERNAME").or_else(|_| std::env::var("USER")).unwrap_or_default(),

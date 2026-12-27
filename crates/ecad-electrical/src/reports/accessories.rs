@@ -1,6 +1,6 @@
 //! A device's accessories ([`ecad_model::objects::parts::Accessory`]) and the part-line rules.
 //!
-//! The rules for adding, editing and removing part lines (`partline`, `setprop part.<n>.<field>`, `article`) are
+//! The rules for adding, editing and removing part lines (`partline`, `setprop part.<n>.<field>`, `partfield`) are
 //! written over a line's fields by number (`part.<n>.<field>`). Those numbered keys are never stored: the commands
 //! run on the document with the accessories of the devices they are about written out as them ([`keyed`]), and
 //! what they would set is read back into typed accessories, one `ModifyDevice` per device ([`fold`]). Line `n` is

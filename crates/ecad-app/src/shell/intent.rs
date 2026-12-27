@@ -8,7 +8,7 @@
 //!   and the electrical intent at the cursor where it is known (`interact::intent`: "joins A1 of
 //!   -K01"). The chips come before the intent, which comes and goes with the cursor, and the line keeps
 //!   its place while the pointer is on it, so a chip never moves away under the mouse.
-//! - A refusal: what was refused, why, and **Show it**; a line a running tool echoed
+//! - A refusal: what was refused, why, and **Show it** where there is a place to show; a line a running tool echoed
 //!   (its refusal of a click, or what it made: "Placed -K01") shows the same way, and so does a core an edit moved
 //!   away from its cable.
 //! - How long a line stays: a refusal until **Dismiss** (which also ends the running tool, as Esc does), the next
@@ -54,6 +54,8 @@ pub struct Intent {
     pub note: Option<String>,
     /// The command history's length last frame, and the tool then running.
     log_len: usize,
+    /// The project's change count then.
+    log_change: u64,
     log_tool: Option<String>,
     /// The result line shown (its text) and since when (egui time, seconds).
     result: Option<(String, f64)>,
@@ -117,6 +119,10 @@ impl App {
     pub(crate) fn intent_frame(&mut self, ui: &mut egui::Ui) {
         self.track_tool_messages();
         self.take_core_apart();
+        self.follow_wire_set();
+        if let Some(words) = ecad_canvas::view::measured::words(&self.cad) {
+            crate::shell::status_bar::read_out(ui.ctx(), &words);
+        }
         let now = ui.ctx().input(|i| i.time);
         if let Some(left) = self.shell.tools.intent.expire(now) {
             ui.ctx().request_repaint_after(std::time::Duration::from_secs_f64(left));
@@ -131,7 +137,12 @@ impl App {
                 return;
             }
         };
-        let (parts, keywords, sentence) = self.intent_parts(ui.ctx());
+        let (parts, mut keywords, sentence) = self.intent_parts(ui.ctx());
+        let wire_set = self.wire_set_running();
+        if wire_set {
+            // The turn is a switch on the row below.
+            keywords.retain(|k| k != ecad_engine::wires::multi::TURN);
+        }
         if parts.is_empty() && self.shell.tools.intent.refusal.is_none() && self.shell.tools.intent.note.is_none() {
             self.shell.tools.intent_text.clear();
             return;
@@ -173,7 +184,9 @@ impl App {
                             prim::pill(ui, &rf.what, if rf.refused { Tone::Error } else { Tone::Neutral });
                             prim::read_value(ui, &rf.why);
                             text = format!("{}: {}", rf.what, rf.why);
-                            show_it = ui.add(prim::Button::new(crate::text::label(SHOW_IT)).small()).clicked();
+                            if rf.page.is_some() || rf.at.is_some() {
+                                show_it = ui.add(prim::Button::new(crate::text::label(SHOW_IT)).small()).clicked();
+                            }
                             dismiss = ui.add(prim::Button::new(crate::text::label(DISMISS)).kind(prim::Kind::Quiet).small()).clicked();
                             return;
                         }
@@ -213,6 +226,9 @@ impl App {
                         let shown: Vec<&str> = keywords.iter().map(|k| crate::text::label(k)).collect();
                         text = [parts.join(" "), shown.join(" "), sentence.clone().unwrap_or_default()].join(" ");
                     });
+                    if wire_set {
+                        self.wire_set_row(ui);
+                    }
                 });
             },
         );
@@ -241,6 +257,9 @@ impl App {
     /// The running tool's icon and name for the intent line: the symbol being placed, or the
     /// tool's label in the action table, or the command's own name.
     fn intent_title(&self) -> (ecad_widgets::tokens::Icon, String) {
+        if let Some(title) = self.cad.session.running_title() {
+            return (ecad_widgets::tokens::Icon::Move, crate::text::label(title).to_string());
+        }
         let tool = self.cad.session.running.as_ref().map(|r| r.id.to_lowercase()).unwrap_or_default();
         if tool == "place"
             && let Some(sym) = self.shell.tools.placing.symbol.map(ecad_electrical::symbols::catalogue::starter)
@@ -284,7 +303,11 @@ impl App {
         let tool = self.cad.session.running.as_ref().map(|r| r.id.clone()).unwrap_or_default();
         // The prompt in the language shown when a message carries it; its keywords are answered in English.
         let message = prompt.message.trim().trim_end_matches(':');
-        let mut parts = vec![format!("{}:", tool.to_uppercase()), crate::text::label(message).to_string()];
+        let asked = match self.cad.canvas.words {
+            Some(_) => tr!("shell.intent.type_the_words"),
+            None => crate::text::label(message),
+        };
+        let mut parts = vec![format!("{}:", tool.to_uppercase()), asked.to_string()];
         let typed = self.cad.cmd.buffer.trim().to_string();
         if !typed.is_empty() {
             parts.push(format!("› {typed}"));
@@ -316,9 +339,20 @@ impl App {
         s
     }
 
+    /// Say `words`, which no tool said, in the line for [`RESULT_SECONDS`], with nothing to answer; empty words clear it.
+    pub(crate) fn say_in_passing(&mut self, words: String) {
+        let i = &mut self.shell.tools.intent;
+        i.refusal = None;
+        i.note = Some(words).filter(|w| !w.is_empty());
+        i.result = None;
+        // The command history holds the same words: they are not a tool's.
+        i.log_len = self.cad.session.log.len();
+    }
+
     /// A line the running tool echoed (its refusal of a click) becomes the line's refusal.
     fn track_tool_messages(&mut self) {
         let len = self.cad.session.log.len();
+        let change = self.change_count();
         let tool = self.cad.session.running.as_ref().map(|r| r.id.clone());
         let i = &mut self.shell.tools.intent;
         // The command history was trimmed at its cap: its old positions mean nothing, start over.
@@ -349,8 +383,9 @@ impl App {
             i.refusal = Some(Refusal {
                 what,
                 why,
-                page: self.panel.active,
-                at: Some([self.cad.session.cursor.x, self.cad.session.cursor.y]),
+                // What the tool just drew is under the pointer: there is no place to show.
+                page: self.panel.active.filter(|_| change == i.log_change),
+                at: (change == i.log_change).then_some([self.cad.session.cursor.x, self.cad.session.cursor.y]),
                 refused: false,
             });
         }
@@ -359,6 +394,7 @@ impl App {
             i.note = None;
         }
         i.log_len = len;
+        i.log_change = change;
         i.log_tool = tool;
     }
 

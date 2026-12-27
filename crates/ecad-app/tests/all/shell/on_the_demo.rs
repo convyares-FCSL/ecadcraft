@@ -321,6 +321,7 @@ fn a_level_with_one_clamp_is_a_checks_error() {
         polarity: None,
         protective_earth: false,
         not_used: false,
+        heading: None,
         role: None,
     };
     {
@@ -375,7 +376,7 @@ fn the_panels_words_are_catalog_ids() {
     });
     let heads: Vec<String> = h.query_all_by_role(Role::Button).filter_map(|n| n.accesskit_node().description()).collect();
     assert!(heads.contains(&want), "the counts line is the catalog's: {want:?} in {heads:?}");
-    for w in ["Enclosures", "To place", "Rails", "Fullest rail", "Fullest run", "Layout page", "no enclosure", "no size", "Contents"] {
+    for w in ["Enclosures", "To place", "Rails", "Fullest rail", "Layout page", "no enclosure", "no size", "Contents"] {
         assert!(text::id_of(w).is_some(), "{w} is a catalog id");
     }
 }
@@ -412,8 +413,8 @@ fn texts(shape: &egui::Shape, out: &mut Vec<(String, bool)>) {
     }
 }
 
-/// Publish's switches turn the watermark and the print date on, as the project's settings: the demo has nothing issued,
-/// so its pages carry the watermark then.
+/// Publish's switches turn the watermark and the print date on for the project, and its field gives the watermark's words:
+/// the demo has nothing issued, so its pages carry the watermark then. Settings shows none of the three.
 #[test]
 fn publish_switches_the_watermark_and_the_print_date_of_the_demo() {
     use crate::canvas::mouse::{Deltas, harness_with, shot};
@@ -434,15 +435,46 @@ fn publish_switches_the_watermark_and_the_print_date_of_the_demo() {
     assert!(!has(&mut h, "DRAFT") && !has(&mut h, "Printed "), "off until asked for");
     h.state_mut().set_workspace(ecad_app::shell::Workspace::Release);
     h.run_steps(8);
-    for id in ["publish.print.draft", "publish.print.date"] {
+    for id in ["publish.print.current_clouds", "publish.print.draft", "publish.print.date"] {
         crate::common::get_by_key(&h, id).click();
         h.run_steps(4);
     }
     assert!(has(&mut h, "DRAFT") && has(&mut h, "Printed "), "{:?}", frame(&mut h));
+    use ecad_app::publish::WATERMARK_TEXT;
+    let words = |h: &mut H, text: &str| {
+        crate::common::get_by_key(h, WATERMARK_TEXT).focus();
+        h.run_steps(2);
+        h.key_press_modifiers(eframe::egui::Modifiers::COMMAND, eframe::egui::Key::A);
+        h.run_steps(1);
+        if text.is_empty() {
+            h.key_press(eframe::egui::Key::Delete);
+        } else {
+            crate::common::get_by_key(h, WATERMARK_TEXT).type_text(text);
+        }
+        h.run_steps(2);
+        h.key_press(eframe::egui::Key::Enter);
+        h.run_steps(6);
+    };
+    words(&mut h, "FOR COMMENT");
+    assert!(has(&mut h, "FOR COMMENT") && !has(&mut h, "DRAFT"), "{:?}", frame(&mut h));
     if let Some(out) = crate::pages::project_panel::shots() {
         let _ = shot(&h, &deltas, &out.join("watermark-publish.png"));
         let pdf = out.join("watermark.pdf");
         h.state_mut().cad.run("printbook", serde_json::json!({"path": pdf.to_string_lossy(), "date": "2026-01-02"})).unwrap();
+    }
+    words(&mut h, "");
+    assert!(has(&mut h, "DRAFT"), "emptied, it has its own word again");
+
+    use ecad_app::settings::{Section, topic};
+    h.state_mut().open_settings(Section::Sheet);
+    h.run_steps(4);
+    let row = |h: &H, key: &str| crate::common::ById::query_by_id(h, &format!("{}.{key}", topic::VALUE)).is_some();
+    assert!(row(&h, "print.current_clouds"), "Sheet and frame shows its other defaults");
+    h.state_mut().open_settings(Section::Standards);
+    h.run_steps(4);
+    for key in ["print.draft", "print.draft_text", "print.date"] {
+        assert!(!row(&h, key) && !topic::entries(Section::Sheet).any(|e| e.key == key), "{key} is not on Sheet and frame");
+        assert_eq!(h.state().settings.standards.defaults.key_of(key), None, "{key} is not in Standards");
     }
 }
 
@@ -517,9 +549,109 @@ fn open_keeps_the_demo_until_a_file_is_chosen() {
 
     picker(&mut h, vec![craft_host::Picked::Paths(vec![other.clone().into()])]);
     h.state_mut().panel_action(ecad_app::pages::project_panel::Action::OpenProject);
-    h.run_steps(4);
-    assert!(h.state_mut().wait_opened(std::time::Duration::from_secs(20)), "the chosen file opens");
+    assert!(saved_and_opened(&mut h), "the chosen file opens");
     assert_eq!(file_of(&mut h), Some(other), "the chosen file is open");
+}
+
+/// Ctrl+N, Ctrl+O and Ctrl+, do what New project, Open project and the gear do, over the project and from Home; under Settings
+/// the first two wait.
+#[test]
+fn new_open_and_settings_have_their_usual_keys() {
+    use eframe::egui::Modifiers;
+    let (_tmp, mut h, _) = demo("keys");
+    let press = |h: &mut H, k: Key| {
+        h.key_press_modifiers(Modifiers::COMMAND, k);
+        h.run_steps(4);
+    };
+    for home in [false, true] {
+        h.state_mut().set_home(home);
+        h.run_steps(2);
+        press(&mut h, Key::N);
+        assert!(h.state().shell.home.new.is_some(), "New project asks, Home shown: {home}");
+        h.state_mut().shell.home.new = None;
+        h.run_steps(2);
+        let asked = picker(&mut h, vec![craft_host::Picked::Cancelled]);
+        press(&mut h, Key::O);
+        assert_eq!(asked.requests().len(), 1, "the system's Open dialog, Home shown: {home}");
+        press(&mut h, Key::Comma);
+        assert!(h.state().shell.settings_open, "Settings, Home shown: {home}");
+        let asked = picker(&mut h, vec![craft_host::Picked::Cancelled]);
+        press(&mut h, Key::N);
+        press(&mut h, Key::O);
+        assert!(h.state().shell.home.new.is_none() && asked.requests().is_empty(), "not under Settings");
+        h.state_mut().shell.settings_open = false;
+        h.run_steps(2);
+    }
+}
+
+/// A file dropped on the window.
+#[derive(Debug)]
+struct Dropped(std::path::PathBuf);
+
+impl eframe::egui::DroppedFile for Dropped {
+    fn path(&self) -> &std::path::Path {
+        &self.0
+    }
+    fn bytes(&self) -> Result<Vec<u8>, String> {
+        std::fs::read(&self.0).map_err(|e| e.to_string())
+    }
+}
+
+/// Frames until the project that closes is in its file and the other one is read: on a slow disk the window says `Saving`
+/// first, then what it opens. Whether a project is open.
+fn saved_and_opened(h: &mut H) -> bool {
+    let start = std::time::Instant::now();
+    h.run_steps(4);
+    while h.query_by_id("ecad.saving.cancel").is_some() || h.state().files.opening.is_some() {
+        assert!(start.elapsed() < std::time::Duration::from_secs(300), "it says {:?} for ever", h.state().files.opening);
+        let _ = h.state_mut().wait_opened(std::time::Duration::from_millis(5));
+        h.run_steps(1);
+    }
+    h.run_steps(4);
+    file_of(h).is_some()
+}
+
+/// Drop `files` on the window in one go.
+fn drop_files(h: &mut H, files: &[&str]) {
+    for f in files {
+        h.input_mut().dropped_files.push(std::sync::Arc::new(Dropped(f.into())));
+    }
+    saved_and_opened(h);
+}
+
+/// A project file dropped on the demo opens in its place. What was just drawn is put in the demo's own file, and nothing is
+/// asked. The project's own file dropped on it, and a file that is no project, change nothing.
+#[test]
+fn a_project_file_dropped_on_the_window_opens_and_asks_nothing() {
+    let (tmp, mut h, path) = demo("drop");
+    let other_dir = tmp.path().join("other");
+    std::fs::create_dir_all(&other_dir).unwrap();
+    let other = crate::checks::ui::demo_file(&other_dir);
+    let picture = tmp.path().join("photo.png").to_string_lossy().into_owned();
+    std::fs::write(&picture, "not a project").unwrap();
+
+    let wires = |h: &mut H| doc(h).wires().len();
+    let before = wires(&mut h);
+    h.state_mut().cad.run("wire", serde_json::json!({"points": [[0, 500], [30, 500]], "join": false})).unwrap();
+    h.run_steps(1);
+    let drawn = wires(&mut h);
+    let routes = doc(&mut h).routes().len();
+    drop_files(&mut h, &[&path]);
+    assert_eq!((file_of(&mut h), wires(&mut h)), (Some(path.clone()), drawn), "its own file: nothing closes");
+    drop_files(&mut h, &[&picture]);
+    assert_eq!(file_of(&mut h), Some(path.clone()));
+    assert!(h.state().cad.session.log_since(0).iter().any(|l| l.contains("only an ECAD project file")), "it says so");
+
+    drop_files(&mut h, &[&picture, &other]);
+    assert_eq!(file_of(&mut h), Some(other), "the project among them is open");
+    assert!(h.state().pending_close().is_none() && h.state().dialog().is_none(), "nothing is asked");
+    assert_eq!(wires(&mut h), before);
+    // On Home, with no project open.
+    h.state_mut().close_project();
+    h.run_steps(3);
+    drop_files(&mut h, &[&path]);
+    assert_eq!(file_of(&mut h), Some(path));
+    assert_eq!(doc(&mut h).routes().len(), routes, "what was drawn last is in the file");
 }
 
 /// Save As on the demo through the system's Save dialog: the project is saved where chosen, the command line says

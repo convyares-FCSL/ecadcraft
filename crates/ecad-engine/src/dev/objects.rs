@@ -97,6 +97,15 @@ pub fn op_view(op: &Op) -> OpView {
         Op::SetBomOrder { row, before, after } => {
             (before.as_ref().and_then(|o| val(&json!({"row": row, "order": o}))), after.as_ref().and_then(|o| val(&json!({"row": row, "order": o}))))
         }
+        Op::CreateOutputSet { set, .. } => (None, val(set)),
+        Op::DeleteOutputSet { set, .. } => (val(set), None),
+        Op::ModifyOutputSet { before, after, .. } => (val(before), val(after)),
+        Op::CreateReport { report, .. } => (None, val(report)),
+        Op::DeleteReport { report, .. } => (val(report), None),
+        Op::ModifyReport { before, after, .. } => (val(before), val(after)),
+        Op::SetOutputPage { page, before, after, .. } => {
+            (val(&json!({"page": page, "left_out": before})), val(&json!({"page": page, "left_out": after})))
+        }
         Op::SetIgnore { finding, before, after } => (
             before.as_ref().and_then(|i| val(&json!({"finding": finding, "ignored": i}))),
             after.as_ref().and_then(|i| val(&json!({"finding": finding, "ignored": i}))),
@@ -229,6 +238,11 @@ pub(crate) fn op_targets(op: &Op) -> Vec<ObjectId> {
         Op::SetProjectSettings { .. } | Op::ModifyProject { .. } => out.push(ObjectId::Settings),
         // A location or function is the project's own data, like its defaults.
         Op::AddDesignation(_) | Op::RemoveDesignation(_) | Op::ModifyDesignation { .. } => out.push(ObjectId::Settings),
+        // The reports and the output sets are shown with the settings.
+        Op::CreateReport { .. } | Op::DeleteReport { .. } | Op::ModifyReport { .. } => out.push(ObjectId::Settings),
+        Op::CreateOutputSet { .. } | Op::DeleteOutputSet { .. } | Op::ModifyOutputSet { .. } | Op::SetOutputPage { .. } => {
+            out.push(ObjectId::Settings);
+        }
         // A device link shows in the history of both devices it joins.
         Op::AddDeviceLink { link, .. } | Op::RemoveDeviceLink { link, .. } => {
             out.push(ObjectId::Device(link.a));
@@ -399,7 +413,7 @@ pub fn object_json(doc: &Document, id: ObjectId) -> Option<Value> {
         ObjectId::PlacedImage(i) => doc.placed_images().get(&i).and_then(val),
         ObjectId::Definition(i) => doc.definitions().get(&i).and_then(val),
         // The project's settings, its standard's field rules and check switches (the company's) when it has a standard,
-        // the ignored findings and the typed BOM orders when there are any.
+        // the ignored findings, the typed BOM orders and the output sets when there are any.
         ObjectId::Settings => {
             let mut v = val(&doc.settings())?;
             if let (Some(s), Some(o)) = (doc.standard(), v.as_object_mut()) {
@@ -410,6 +424,12 @@ pub fn object_json(doc: &Document, id: ObjectId) -> Option<Value> {
             }
             if let Some(o) = v.as_object_mut().filter(|_| !doc.bom_orders().is_empty()) {
                 o.insert("bom_orders".into(), val(&OrdersView(doc.bom_orders()))?);
+            }
+            if let Some(o) = v.as_object_mut().filter(|_| !doc.output_sets().is_empty()) {
+                o.insert("output_sets".into(), val(doc.output_sets())?);
+            }
+            if let Some(o) = v.as_object_mut().filter(|_| !doc.reports().is_empty()) {
+                o.insert("reports".into(), val(doc.reports())?);
             }
             if let Some(o) = v.as_object_mut().filter(|_| !doc.ignored().is_empty()) {
                 o.insert("ignored_checks".into(), val(&IgnoredView(doc.ignored()))?);
@@ -577,6 +597,7 @@ fn subject_label(doc: &Document, s: Subject) -> String {
             ecad_model::Aid::Continuation { name: Some(n), .. } => format!("continuation {n}"),
             ecad_model::Aid::Continuation { name: None, .. } => "unnamed continuation".into(),
             ecad_model::Aid::Box(_) => "location box".into(),
+            ecad_model::Aid::Cloud(_) => "revision cloud".into(),
         }),
     };
     t.unwrap_or_else(|| format!("untagged {}", ObjectId::from(s).kind()))

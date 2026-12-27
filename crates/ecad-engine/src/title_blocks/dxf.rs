@@ -11,7 +11,7 @@
 //!   items (the user turns one into a field with Make field), and curves and solids one drawing
 //!   item (a logo) over their extents. The drawing's extents must fit the frame's block area.
 //!
-//! Only DXF: a raster logo would need the canvas to write images to PDF.
+//! A PNG or JPEG logo is an image of the project ([`crate::images`]), not read here.
 
 use crate::ProjectError;
 use ecad_canvas::Session;
@@ -175,7 +175,7 @@ pub fn block(bytes: &[u8], spec: &SheetSpec, margins: &ecad_model::document::she
             let rect = Rect::new(x, y, (chi.x - clo.x).max(0.5), (chi.y - clo.y).max(0.5));
             // Chunks within the logo bound, each over the same box.
             for chunk in curves.chunks(MAX_LOGO_PRIMS) {
-                items.push(BlockItem::Logo { at: rect, name: "Drawing".into(), prims: chunk.to_vec() });
+                items.push(BlockItem::Logo { at: rect, name: "Drawing".into(), prims: chunk.to_vec(), image: None });
             }
         }
     }
@@ -230,7 +230,7 @@ pub(crate) fn run_import(s: &mut Session, params: &TitleblockimportParams) -> Re
                     after.title_block().cloned().ok_or(ProjectError::refused("This frame has no title block yet; add a Logo item first."))?;
                 let count = prims.len();
                 match usize::try_from(n).ok().and_then(|i| layout.items.get_mut(i)) {
-                    Some(BlockItem::Logo { prims: slot, .. }) => *slot = prims,
+                    Some(BlockItem::Logo { prims: slot, image, .. }) => (*slot, *image) = (prims, None),
                     _ => return Err(ProjectError::refused(format!("Item {n} is not a logo."))),
                 }
                 layout.check()?;

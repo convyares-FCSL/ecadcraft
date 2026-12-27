@@ -102,7 +102,7 @@ fn closed_word_sets_are_listed() {
         ("projectprops", r#"colour_style?: "code2"|"code3"|"name""#),
         ("projectprops", r#"tag_case?: "upper"|"typed""#),
         ("projectprops", r#"revision_pending?: "star"|"draft"|"off""#),
-        ("newpage", r#"generated?: "cover"|"contents"|"revisions"|"bom-location"|"terminal_blocks"|"cables"|"plcnodes"|"iolist""#),
+        ("newpage", r#"generated?: "cover"|"contents"|"revisions"|"terminal_blocks"|"plcnodes"|"iolist""#),
         ("newpage", r#"style?: "table"|"graphic""#),
         ("bom", r#"group?: "location"|"part""#),
         ("printbook", r#"colour?: "mono"|"colour""#),
@@ -267,6 +267,7 @@ fn the_sheet_commands_refuse_input_uniformly() {
         ),
         ("revision", json!({"fields": 1}), "`fields` must be an object, or null"),
         ("openrevision", json!({}), "`rev` (text) is required"),
+        ("comparerevisions", json!({}), "`from` (text) is required"),
         ("closerevision", json!({"rev": "A"}), "`rev` is not a parameter of this command; it takes none"),
     ];
     let mut h = H::new(7005);
@@ -293,6 +294,7 @@ fn the_sheet_commands_keep_their_rule_words() {
         ("revision", json!({"n": 99}), "There is no pending revision row 99."),
         ("revision", json!({"fields": {"issued": "x"}}), "\"issued\" is set by issuing."),
         ("openrevision", json!({"rev": "9"}), "Rev 9 has not been issued."),
+        ("comparerevisions", json!({"from": "9"}), "Rev 9 has not been issued."),
         ("undoissue", json!({}), "The last step did not issue a revision; use Undo."),
     ];
     let mut h = H::new(7006);
@@ -318,8 +320,8 @@ fn the_typed_sheet_commands_still_work() {
     assert_eq!((&pp["number"], &pp["changed"]), (&json!("7"), &json!(true)));
     let read = h.run("pageprops", json!({})).unwrap_or(Value::Null);
     assert!(read.get("changed").is_none(), "no fields only reads: {read}");
-    let pr = h.run("projectprops", json!({"title": "Plant", "props": {"site": "North"}})).unwrap_or(Value::Null);
-    assert_eq!((&pr["title"], &pr["props"]["site"], &pr["changed"]), (&json!("Plant"), &json!("North"), &json!(true)));
+    let pr = h.run("projectprops", json!({"title": "Plant", "site": "North"})).unwrap_or(Value::Null);
+    assert_eq!((&pr["title"], &pr["site"], &pr["changed"]), (&json!("Plant"), &json!("North"), &json!(true)));
     let same = h.run("projectprops", json!({"sheet": null})).unwrap_or(Value::Null);
     assert_eq!(same["changed"], json!(false), "a null field writes nothing but is not a read");
     let rv = h.run("revision", json!({"description": "First", "drawn": "CV"})).unwrap_or(Value::Null);
@@ -1223,9 +1225,13 @@ fn the_bom_commands_refuse_input_uniformly() {
         ("bomitem", json!({"description": "Rail", "unit": "kg"}), "`unit` must be one of \"each\", \"m\", or null"),
         ("bomitem", json!({"item": "00000000000000000000000000000001", "set": {"unit": "kg"}}), "`set.unit` must be one of \"each\", \"m\", or null"),
         ("bomitem", json!({"colour": "red"}), "`colour` is not a parameter of this command; it takes "),
-        ("article", json!({"supplier_part_no": "A1"}), "`manufacturer_part_no` (text) is required"),
-        ("article", json!({"manufacturer_part_no": "P1"}), "`supplier_part_no` (text, or null) is required"),
-        ("article", json!({"manufacturer_part_no": "P1", "manufacturer": 3, "supplier_part_no": null}), "`manufacturer` must be text, or null"),
+        ("partfield", json!({"field": "supplier_part_no", "value": "A1"}), "`manufacturer_part_no` (text) is required"),
+        ("partfield", json!({"manufacturer_part_no": "P1", "field": "supplier"}), "`value` (text, or null) is required"),
+        (
+            "partfield",
+            json!({"manufacturer_part_no": "P1", "manufacturer": 3, "field": "supplier_part_no", "value": null}),
+            "`manufacturer` must be text, or null",
+        ),
     ];
     let mut h = H::new(7042);
     for (cmd, params, says) in rows {
@@ -1258,8 +1264,8 @@ fn the_bom_commands_keep_their_rule_words() {
         ("partline", json!({"device": k, "line": 1}), "-K"),
         ("bomitem", json!({"description": "x", "set": {}}), "`set` is not an item field. Use tag, description,"),
         ("bomitem", json!({"item": k, "delete": true}), "is not an item."),
-        ("article", json!({"manufacturer_part_no": " ", "supplier_part_no": "A"}), "`manufacturer_part_no` is required"),
-        ("article", json!({"manufacturer_part_no": "NOPE", "supplier_part_no": "A"}), "No part NOPE in this project."),
+        ("partfield", json!({"manufacturer_part_no": " ", "field": "supplier_part_no", "value": "A"}), "`manufacturer_part_no` is required"),
+        ("partfield", json!({"manufacturer_part_no": "NOPE", "field": "supplier_part_no", "value": "A"}), "No part NOPE in this project."),
     ];
     for (cmd, params, says) in rows {
         let e = h.run(cmd, params.clone()).err().unwrap_or_default();
@@ -1281,7 +1287,7 @@ fn the_typed_bom_commands_still_work() {
     assert_eq!(set["message"], json!("Edited part line 2."), "{set}");
     let rm = h.run("partline", json!({"device": k, "line": 2, "remove": true})).unwrap_or_else(|e| json!(e));
     assert_eq!(rm["message"], json!("Removed part line 2."), "{rm}");
-    let art = h.run("article", json!({"manufacturer_part_no": "P1", "supplier_part_no": 1234})).unwrap_or_else(|e| json!(e));
+    let art = h.run("partfield", json!({"manufacturer_part_no": "P1", "field": "supplier_part_no", "value": 1234})).unwrap_or_else(|e| json!(e));
     assert_eq!((art["changed"].clone(), art["parts"].clone()), (json!(true), json!(1)), "{art}");
     let item = h.run("bomitem", json!({"description": "Trunking", "qty": "3.5", "unit": "m"})).unwrap_or_else(|e| json!(e));
     assert_eq!(item["changed"], json!(true), "{item}");

@@ -1,6 +1,7 @@
 //! The device checks: a device's tag, parts, function and location.
 
 use super::*;
+use crate::circuits::paths::Paths;
 
 /// The checks of component `c`, reading the book and grids through `places`, shared across a Checks
 /// pass so the book is built at most once.
@@ -91,20 +92,18 @@ pub(crate) fn component_checks_in(places: &mut Places<'_>, c: DeviceId, m: &dyn 
         let said = Sentence::new("{tag} has no runs drawn").with("tag", Fill::own(crate::devices::tags::tag_words(doc, c)));
         out.push(Check { kind: Kind::BusbarNotDrawn, page: None, at: None, object: Object::Device(c), said, fix: None });
     }
-    // A motor's rating against the supply typed on its potentials.
-    if let Some(m) = crate::devices::supply::motor_of(doc, c)
-        && !crate::devices::supply::on_left_out(doc, c)
-        && let Some(fed) = crate::devices::supply::fed(doc, c)
-        && let Some(said) =
-            crate::devices::supply::motor_mismatch(&crate::devices::tags::tag_words(doc, c), m, &fed, crate::devices::supply::tolerance(doc))
-    {
-        let (page, at) = crate::symbols::reps::goto_place_in(places, c).map_or((None, None), |(p, a)| (Some(p), a));
-        out.push(Check { kind: Kind::SupplyMismatch, page, at, object: Object::Device(c), said, fix: None });
-    }
     // Data stored from the symbol at placement, against the symbol drawn now.
     if let Some((stored, drawn)) = crate::symbols::rules::bank_ways_mismatch(doc, c) {
         let (page, at) = crate::symbols::reps::goto_place_in(places, c).map_or((None, None), |(p, a)| (Some(p), a));
         let said = Sentence::new("{who} has {stored} ways; its symbol draws {drawn}")
+            .with("who", Fill::own(crate::devices::tags::tag_words(doc, c)))
+            .with("stored", stored)
+            .with("drawn", drawn);
+        out.push(Check { kind: Kind::SymbolMismatch, page, at, object: Object::Device(c), said, fix: None });
+    }
+    if let Some((stored, drawn)) = crate::symbols::rules::channels_past(doc, c) {
+        let (page, at) = crate::symbols::reps::goto_place_in(places, c).map_or((None, None), |(p, a)| (Some(p), a));
+        let said = Sentence::new("{who} draws channel {drawn}; its Channels is {stored}")
             .with("who", Fill::own(crate::devices::tags::tag_words(doc, c)))
             .with("stored", stored)
             .with("drawn", drawn);
@@ -171,6 +170,10 @@ pub(super) fn designation_checks(places: &mut Places<'_>, c: DeviceId, out: &mut
         let (Some(key), Some(code)) = (own.key.clone(), own.value.clone()) else { continue };
         let contexts: Vec<crate::locations::Located> = reps.iter().map(|r| crate::locations::rep_context_in(doc, a, r, &mut cache)).collect();
         if contexts.iter().any(|x| x.key.as_deref() == Some(key.as_str())) {
+            continue;
+        }
+        // Symbols in no location say nothing against the one typed.
+        if a == Aspect::Location && contexts.iter().all(|x| x.key.is_none()) {
             continue;
         }
         // **Use +CP1** when every symbol is in one context that has a value.
@@ -263,4 +266,41 @@ pub(super) fn designation_checks(places: &mut Places<'_>, c: DeviceId, out: &mut
             fix: Some(Fix::MainSymbol(*first)),
         });
     }
+}
+
+/// The row of overcurrent protective device `c` when nothing says which of its points are its poles: it protects nothing.
+pub(super) fn no_poles(doc: &Document, c: DeviceId) -> Vec<Check> {
+    use crate::symbols::poles;
+    let points = poles::not_marked(doc, c);
+    let Some(first) = points.first() else { return Vec::new() };
+    let tag = Fill::own(crate::devices::tags::tag_words(doc, c));
+    let by_output = matches!(doc.devices().get(&c).map(|d| &d.device_type), Some(ecad_model::DeviceType::Protection(p)) if p.kind().by_output());
+    let offered = poles::offered(doc, c);
+    let said = match &offered {
+        Some(p) => Sentence::new("{tag} has no poles marked: ECAD can't tell what it protects. Is it fed at {in}, with {out} to the load?")
+            .with("in", p.fed_at.join(", "))
+            .with("out", p.feeds.join(", ")),
+        None if by_output => Sentence::new(
+            "{tag} has no output marked: ECAD can't tell what it protects. Label each output with its number, and set its side to Output in Properties, Symbol, Connection points",
+        ),
+        None => Sentence::new(
+            "{tag} has no poles marked: ECAD can't tell what it protects. Set the side of its points in Properties, Symbol, Connection points",
+        ),
+    };
+    let (page, at) = super::places::connection_point_place(doc, *first);
+    vec![Check { kind: Kind::NoPoles, page, at, object: Object::Device(c), said: said.with("tag", tag), fix: offered.map(|_| Fix::MarkPoles(c)) }]
+}
+
+/// The row of motor `c` when its rating does not suit the supply that feeds it, and the nets read to tell.
+pub(super) fn motor_supply(doc: &Document, c: DeviceId) -> (Vec<Check>, BTreeSet<NetKey>) {
+    use crate::devices::supply;
+    let Some(m) = supply::motor_of(doc, c) else { return Default::default() };
+    let traced = supply::traced(&Paths::new(doc), c);
+    let fed = traced.fed.filter(|_| !traced.left_out);
+    let said = fed.and_then(|fed| supply::motor_mismatch(&crate::devices::tags::tag_words(doc, c), m, &fed, supply::tolerance(doc)));
+    let row = |said| {
+        let (page, at) = crate::symbols::reps::goto_place(doc, c).map_or((None, None), |(p, a)| (Some(p), a));
+        Check { kind: Kind::SupplyMismatch, page, at, object: Object::Device(c), said, fix: None }
+    };
+    (said.map(row).into_iter().collect(), traced.nets)
 }

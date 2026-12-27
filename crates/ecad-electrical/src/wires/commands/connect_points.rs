@@ -130,7 +130,7 @@ pub fn plan(doc: &Document, ids: &mut ecad_model::IdAllocator, drawn: &Drawn, as
     let Ask { from, to, page, via } = ask;
     for t in [from, to] {
         if !doc.connection_points().contains_key(&t) {
-            return Err(CmdError::refused(format!("There is no connection point {}. Nothing was changed.", t.hex())));
+            return Err(CmdError::not_found("connection point", format!("There is no connection point {}. Nothing was changed.", t.hex())));
         }
     }
     let (a, b) = (point_words(doc, from), point_words(doc, to));

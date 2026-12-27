@@ -488,6 +488,7 @@ fn head_noun(t: &ecad_model::DeviceType) -> &'static str {
             | ProtectionKind::Rcd
             | ProtectionKind::Rcbo
             | ProtectionKind::FuseBank
+            | ProtectionKind::ElectronicProtector
             | ProtectionKind::MotorBreaker
             | ProtectionKind::Overload => "Head",
         },

@@ -444,6 +444,7 @@ impl H {
                         polarity: None,
                         protective_earth: false,
                         not_used: false,
+                        heading: None,
                         role: None,
                     },
                 });
@@ -462,6 +463,7 @@ impl H {
                     role: ecad_model::Role::Part(ecad_model::PartRole::Head),
                     items: Vec::new(),
                     connection_points: cps,
+                    locked: false,
                 },
             });
             p.ledger.commit(Author::User, "points", ops).unwrap();
@@ -496,7 +498,7 @@ impl H {
             .expect("the cable has a reference to pair with");
         let (item, rep): (ecad_model::ItemId, ecad_model::RepresentationId) = self.cfg(|p| (p.ids.fresh(), p.ids.fresh()));
         let ops = vec![
-            Op::AddItem { id: item, item: Item { page, style, kind: ItemKind::Primitive(Primitive::Point { at: Pt::new(at.0, at.1) }) } },
+            Op::AddItem { id: item, item: Item::new(page, style, ItemKind::Primitive(Primitive::Point { at: Pt::new(at.0, at.1) })) },
             Op::LinkRepresentation {
                 id: rep,
                 rep: Representation {
@@ -508,6 +510,7 @@ impl H {
                     role: ecad_model::Role::Reference,
                     items: vec![item],
                     connection_points: Default::default(),
+                    locked: false,
                 },
             },
         ];
@@ -592,6 +595,7 @@ pub(crate) fn wired_lines(
                     polarity: None,
                     protective_earth: false,
                     not_used: false,
+                    heading: None,
                     role: None,
                 },
             });
@@ -616,6 +620,7 @@ pub(crate) fn wired_lines(
             role: ecad_model::Role::Part(ecad_model::PartRole::Head),
             items: Vec::new(),
             connection_points: cps,
+            locked: false,
         },
     });
     (ops, out)
@@ -646,6 +651,7 @@ pub(crate) fn loose_lines(
                 polarity: None,
                 protective_earth: false,
                 not_used: false,
+                heading: None,
                 role: None,
             },
         });
@@ -666,6 +672,7 @@ pub(crate) fn loose_lines(
             role: ecad_model::Role::Part(ecad_model::PartRole::Head),
             items: Vec::new(),
             connection_points: cps,
+            locked: false,
         },
     });
     (ops, out)
@@ -880,4 +887,11 @@ impl StripView {
     pub(crate) fn get(&self, key: &str) -> Option<String> {
         strip_value(&self.0, self.1, key)
     }
+}
+
+/// `report` that gives the parts list its shipped columns with `more` after them.
+pub(crate) fn parts_list_with(more: &[&str]) -> serde_json::Value {
+    let shipped = ["item", "tags", "description", "qty", "order_qty", "manufacturer", "manufacturer_part_no"];
+    let columns: Vec<_> = shipped.iter().chain(more).map(|c| serde_json::json!({"field": c})).collect();
+    serde_json::json!({"report": "Parts list", "columns": columns})
 }

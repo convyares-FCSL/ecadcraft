@@ -2,6 +2,7 @@
 //! factors and volt drop, worked out from the wire or cable, its table and its load. The
 //! protective device it is checked against is [`crate::circuits::protection`]'s.
 
+use super::paths::Paths;
 use super::supply::{Cores, SupplyFrom};
 use crate::circuits::*;
 /// Round half up to `dp` decimals.
@@ -30,9 +31,14 @@ pub fn volt_drop(r20: f64, theta_max: f64, three_phase: bool, amps: f64, metres:
     drop_through(r20, theta_max, if three_phase { 3f64.sqrt() } else { 2.0 } * amps, metres, volts)
 }
 
+/// The resistance of copper at `theta`, by its `r20` at 20 °C.
+fn warm(r20: f64, theta: f64) -> f64 {
+    r20 * (1.0 + 0.00393 * (theta - 20.0))
+}
+
 /// [`volt_drop`] of `through` amperes, the currents out and back together ([`super::worst_line::Way`]).
 fn drop_through(r20: f64, theta_max: f64, through: f64, metres: f64, volts: f64) -> Option<(f64, f64)> {
-    let r = r20 * (1.0 + 0.00393 * (theta_max - 20.0));
+    let r = warm(r20, theta_max);
     let du = r * through * metres / 1000.0;
     let pc = 100.0 * du / volts;
     (du.is_finite() && pc.is_finite()).then_some((du, pc))
@@ -90,6 +96,8 @@ pub enum FactorSource {
     ProjectDefault,
     /// A location box (its code).
     Location(String),
+    /// The temperature Heat gives the enclosure of a location (its code).
+    Heat(String),
     /// A rating table.
     Table,
     /// Computed from the input, which came from the source inside when it is not set here.
@@ -108,6 +116,7 @@ impl FactorSource {
             FactorSource::Project => "project".into(),
             FactorSource::ProjectDefault => "project default".into(),
             FactorSource::Location(l) => format!("location {l}"),
+            FactorSource::Heat(l) => format!("Heat, {l}"),
             FactorSource::Table => "table".into(),
             FactorSource::Computed(None) => "computed".into(),
             FactorSource::Computed(Some(b)) => format!("{}, computed", b.words()),
@@ -272,6 +281,8 @@ pub struct Rating {
     pub iz: Option<f64>,
     /// What is upstream of it.
     pub device: Option<Device>,
+    /// Every device that feeds a part of it at once with others, counted or not: a new rating of one is read again.
+    pub fed_by: std::collections::BTreeSet<DeviceId>,
     /// The current it is sized for by that: all of its rating, but where [`super::upstream`] says less.
     pub limit: Option<super::upstream::Limit>,
     pub load: Option<Load>,
@@ -293,9 +304,13 @@ pub struct Rating {
     pub custom: bool,
     /// The cross-section used.
     pub size: Option<f64>,
+    /// The resistance of one conductor over its length, at its maximum temperature (Ω).
+    pub ohms: Option<f64>,
     /// A wire's ends' locations as entry keys (the `at` index); the first is the one whose
     /// temperature was used, when one was.
     pub locations: Vec<String>,
+    /// The temperature around it (°C).
+    pub around: f64,
     pub issues: Vec<Issue>,
 }
 
@@ -381,7 +396,6 @@ pub struct Context {
     /// What the power supplies asked for feed.
     pub(super) walks: super::upstream::Walks,
     pub(super) parallel: super::upstream::Parallel,
-    pub(super) strips: super::upstream::Strips,
 }
 
 impl Context {
@@ -418,6 +432,11 @@ impl Context {
         c
     }
 
+    /// The current from Power.
+    pub(super) fn power(&self) -> std::sync::Arc<NetLoads> {
+        self.loads.power.0.clone()
+    }
+
     /// Read the current from Power in `nets`.
     pub(super) fn set_power(&mut self, nets: std::sync::Arc<NetLoads>) {
         self.loads.power = PowerLoads(nets);
@@ -444,7 +463,6 @@ impl Context {
             traces: trace::Traces::new(doc),
             walks: Default::default(),
             parallel: Default::default(),
-            strips: Default::default(),
         }
     }
 }
@@ -553,7 +571,7 @@ pub(crate) fn wire_is_rated(doc: &Document, ctx: &Context, c: WireId) -> bool {
 /// Whether panel wire `c` has rating data: its type's rated current, or a rating, load or protection of its own.
 fn wire_has_rating(doc: &Document, ctx: &Context, c: WireId) -> bool {
     let Some(x) = doc.wires().get(&c) else { return false };
-    if !x.rating.is_empty() || x.load.is_some() || x.protected_by().is_some() {
+    if !x.rating.is_empty() || x.current_drawn.is_some() || x.protected_by().is_some() {
         return true;
     }
     let (wire_type, _) = ctx.draws.wire_type(doc, c);
@@ -569,7 +587,7 @@ pub(super) fn net_rates_wires(doc: &Document, ctx: &Context, net: &ecad_model::c
 /// Whether cable `k` is a rated subject.
 pub(crate) fn cable_is_rated(doc: &Document, ctx: &Context, k: CableId) -> bool {
     let Some(x) = doc.cables().get(&k) else { return false };
-    if !x.rating.is_empty() || x.load.is_some() || x.protected_by().is_some() {
+    if !x.rating.is_empty() || x.current_drawn.is_some() || x.protected_by().is_some() {
         return true;
     }
     let cat = &crate::styles::cable::CATALOGUE;
@@ -584,8 +602,8 @@ pub(crate) fn cable_is_rated(doc: &Document, ctx: &Context, k: CableId) -> bool 
     ctx.table.is_some() && cable::notation_size(doc, x).is_some()
 }
 
-/// The panel temperature of a wire: the hottest of its ends' locations, else
-/// the project's; with where it came from.
+/// The panel temperature of a wire: the hottest of its ends' locations, else the project's, or what Heat gives the enclosure
+/// of either end where that is higher; with where it came from.
 pub fn panel_temperature(doc: &Document, ctx: &mut Context, c: WireId) -> (f64, FactorSource) {
     let (t, from, _) = panel_temperature_at(doc, ctx, c);
     (t, from)
@@ -595,12 +613,19 @@ pub fn panel_temperature(doc: &Document, ctx: &mut Context, c: WireId) -> (f64, 
 pub(super) fn panel_temperature_at(doc: &Document, ctx: &mut Context, c: WireId) -> (f64, FactorSource, Vec<String>) {
     let mut best: Option<(f64, FactorSource)> = None;
     let mut locations: Vec<String> = Vec::new();
+    let mut heat: Option<(f64, String)> = None;
+    let power = ctx.power();
     if let Some(x) = doc.wires().get(&c) {
         for t in &x.ends {
             let Some(comp) = doc.connection_points().get(t).and_then(|t| t.device()) else { continue };
             // The device's stored location is an entry key; boxes match by key, and the
             // row shows the entry's code.
             let Some(loc) = crate::locations::resolve_with(doc, comp, &mut ctx.boxes).key.map(|l| l.trim().to_string()) else { continue };
+            if let Some(t) = crate::panel::inside_at(doc, power.inside(), comp)
+                && heat.as_ref().is_none_or(|(h, _)| t > *h)
+            {
+                heat = Some((t, loc.clone()));
+            }
             if let Some(temp) = ctx.temps.get(&loc).copied()
                 && best.as_ref().is_none_or(|(b, _)| temp > *b)
             {
@@ -613,14 +638,20 @@ pub(super) fn panel_temperature_at(doc: &Document, ctx: &mut Context, c: WireId)
             }
         }
     }
-    match best {
-        Some((t, from)) => (t, from, locations),
-        None => (project_number(doc, &defaults::rating::PANEL_TEMPERATURE), default_source(doc, &defaults::rating::PANEL_TEMPERATURE), locations),
+    let (typed, from) = best
+        .unwrap_or_else(|| (project_number(doc, &defaults::rating::PANEL_TEMPERATURE), default_source(doc, &defaults::rating::PANEL_TEMPERATURE)));
+    match heat.filter(|(t, _)| *t > typed) {
+        Some((t, loc)) => {
+            locations.retain(|l| *l != loc);
+            locations.insert(0, loc.clone());
+            (t, FactorSource::Heat(location_code(doc, &loc)), locations)
+        }
+        None => (typed, from, locations),
     }
 }
 
 /// Evaluate subject `s` with its trace result `found`.
-pub(crate) fn evaluate(doc: &Document, ctx: &mut Context, s: RatedSubject, found: &Found) -> Rating {
+pub(crate) fn evaluate(doc: &Paths<'_>, ctx: &mut Context, s: RatedSubject, found: &Found) -> Rating {
     let circuit = s.circuit(doc);
     let mut issues = Vec::new();
     let mut factors = Vec::new();
@@ -662,8 +693,16 @@ pub(crate) fn evaluate(doc: &Document, ctx: &mut Context, s: RatedSubject, found
     .values(doc)
     .is_some();
     // Device and In.
-    let device = device_of(doc, s, found, &mut issues);
-    let limit = device.as_ref().and_then(|d| super::upstream::limit(doc, ctx, s, d));
+    let device = device_of(doc, s, found, &ctx.loads.power.0, &mut issues);
+    let mut limit = device.as_ref().and_then(|d| super::upstream::limit(doc, ctx, s, d));
+    // A return is sized for the circuits that come back by it; a cable for the most in any of its cores.
+    if device.as_ref().is_none_or(|d| d.how != How::Named)
+        && let Some(back) = super::upstream::limit_back(doc, ctx, s)
+        && (!is_cable || limit.as_ref().is_none_or(|l| back.amps > l.amps))
+    {
+        limit = Some(back);
+        issues.retain(|i| is_cable || !matches!(i, Issue::NoDevice(false)));
+    }
     // What limits the current; a transformer does not.
     let guard = device.as_ref().filter(|d| d.of.protects());
     // Load.
@@ -675,7 +714,7 @@ pub(crate) fn evaluate(doc: &Document, ctx: &mut Context, s: RatedSubject, found
             let (t, from, at) = panel_temperature_at(doc, ctx, c);
             locations = at;
             let place = match &from {
-                FactorSource::Location(l) => Fill::Text(l.clone()),
+                FactorSource::Location(l) | FactorSource::Heat(l) => Fill::Text(l.clone()),
                 _ => Fill::Word("The panel"),
             };
             (t, from, place)
@@ -916,6 +955,10 @@ pub(crate) fn evaluate(doc: &Document, ctx: &mut Context, s: RatedSubject, found
         let protected = guard.is_some();
         issues.retain(|i| protected && matches!(i, Issue::NoData));
     }
+    let ohms = size.filter(|x| *x <= WORKED_OUT_TO).and_then(|size| {
+        let r20 = ctx.table.as_ref()?.data.resistance(sh.class, size)?;
+        Some(warm(r20, sh.max) * circuit?.length()? / 1000.0)
+    });
     let said = issues.len();
     let voltdrop = volt_drop_of(doc, ctx, s, &inp, (&cores, supply), &sh, size, (load, guard), &mut issues);
     let drop_checked = super::supply::is_checked(doc, s);
@@ -932,6 +975,10 @@ pub(crate) fn evaluate(doc: &Document, ctx: &mut Context, s: RatedSubject, found
         factors,
         iz,
         device,
+        fed_by: super::protection::fed_by(doc, s, &ctx.loads.power.0)
+            .into_iter()
+            .chain(limit.iter().filter_map(|l| l.back.as_ref()).flat_map(|b| b.first.iter().map(|(c, _)| *c)))
+            .collect(),
         limit,
         load,
         all_of: load.and_then(|l| l.all_of).and_then(|n| net_words(doc, n)),
@@ -942,7 +989,9 @@ pub(crate) fn evaluate(doc: &Document, ctx: &mut Context, s: RatedSubject, found
         drop_checked,
         custom,
         size,
+        ohms,
         locations,
+        around: theta,
         issues,
     }
 }
@@ -980,7 +1029,7 @@ fn currents(s: RatedSubject, load: Option<Load>, device: Option<&Device>, issues
 /// issue of its own; the rest are counted ([`super::kept::Kept`]'s tally).
 #[allow(clippy::too_many_arguments)]
 fn volt_drop_of(
-    doc: &Document, ctx: &Context, s: RatedSubject, inp: &CableInputs, (cores, supply): (&Cores, Result<(f64, &'static str, SupplyFrom), NoDrop>),
+    doc: &Paths<'_>, ctx: &Context, s: RatedSubject, inp: &CableInputs, (cores, supply): (&Cores, Result<(f64, &'static str, SupplyFrom), NoDrop>),
     sh: &Sheet, size: Option<f64>, (load, device): (Option<Load>, Option<&Device>), issues: &mut Vec<Issue>,
 ) -> Result<VoltDrop, Vec<NoDrop>> {
     let power = &ctx.loads.power.0;
@@ -1125,6 +1174,7 @@ pub fn subjects(doc: &Document, ctx: &Context) -> Vec<RatedSubject> {
 
 /// One subject's rating, traced now (the `ratings` command, the panels).
 pub fn rating_of(doc: &Document, s: RatedSubject) -> Rating {
+    let doc = &Paths::new(doc);
     let mut ctx = Context::new(doc);
     let found = ctx.traces.of(doc, s);
     evaluate(doc, &mut ctx, s, &found)

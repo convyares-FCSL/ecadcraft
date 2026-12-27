@@ -33,9 +33,10 @@ fn has(w: &std::collections::BTreeSet<String>, at: &str, names: &[&str]) {
 
 /// The BOM's CSV headings, a unit of its rows, and the printed BOM page's headings in its `form`.
 fn printed(h: &mut H, form: &str) -> (Vec<String>, String, Vec<String>) {
-    use ecad_electrical::pages::generated::{Laid, kind_of};
-    use ecad_model::GenKind::BomLocation;
-    run(h, "setdefault", json!({"key": "bom.page.form", "value": form}));
+    use ecad_electrical::pages::generated::Laid;
+    let columns: Vec<serde_json::Value> =
+        ["description", "manufacturer", "manufacturer_part_no", "supplier_part_no", "qty"].iter().map(|c| json!({"field": c})).collect();
+    run(h, "report", json!({"report": "Parts list", "form": form, "columns": columns}));
     let t = h.state_mut();
     let p = t.project().unwrap().clone();
     p.configure(&mut t.cad.session, |p| {
@@ -46,8 +47,8 @@ fn printed(h: &mut H, form: &str) -> (Vec<String>, String, Vec<String>) {
             &o.bom_table_with(ecad_electrical::reports::Group::Location, ecad_electrical::reports::BomView::of(&d), true),
             true,
         );
-        let page = *d.page_order().iter().find(|x| kind_of(&d, **x) == Some(BomLocation)).unwrap();
-        let heads = Laid::of(&d, page, BomLocation, Some(o)).cols.iter().map(|(n, _)| n.clone()).collect();
+        let page = *d.page_order().iter().find(|x| d.pages()[*x].kind.report() == Some(ecad_model::objects::report::PARTS_LIST)).unwrap();
+        let heads = Laid::of(&d, page, ecad_model::GenKind::Report, Some(o)).cols.iter().map(|(n, _)| n.clone()).collect();
         let mut lines = csv.trim_start_matches('\u{feff}').lines().map(str::to_string);
         (lines.next().unwrap().split(',').map(str::to_string).collect(), lines.collect::<Vec<_>>().join("\n"), heads)
     })
@@ -58,7 +59,7 @@ fn printed(h: &mut H, form: &str) -> (Vec<String>, String, Vec<String>) {
 fn a_parts_fields_have_the_same_names_wherever_they_show() {
     let (_tmp, mut h, _) = demo("field-names");
     let part = ["Description", "Manufacturer", "Manufacturer Part No", "Supplier", "Supplier Part No", "Qty", "Pack size"];
-    run(&mut h, "setdefault", json!({"key": "bom.column.supplier_part_no", "value": "on"}));
+    run(&mut h, "report", crate::common::parts_list_with(&["supplier", "supplier_part_no"]));
 
     // Project ▸ Devices: the list's columns, and the picked device's part.
     let k = doc(&mut h).components_tagged("-K01")[0];
@@ -109,16 +110,15 @@ fn a_parts_fields_have_the_same_names_wherever_they_show() {
 fn every_csv_and_printed_list_is_headed_by_shown_names() {
     use ecad_electrical::pages::generated::Laid;
     use ecad_electrical::reports::kept::ReportModels;
-    use ecad_electrical::reports::{BomView, Group, Table};
+    use ecad_electrical::reports::{BomView, Group, ReportColumn, Table};
+    use ecad_model::objects::report::{CableColumn, CableTypeColumn, FuseColumn, PartColumn, WireColumn, WireTypeColumn};
     use ecad_model::{GenKind, Word};
     let (_tmp, mut h, _) = demo("list-headings");
-    for (key, value) in [("bom.column.supplier_part_no", "on"), ("bom.lists.supplier", "on")] {
-        run(&mut h, "setdefault", json!({"key": key, "value": value}));
-    }
+    run(&mut h, "report", crate::common::parts_list_with(&["supplier", "supplier_part_no"]));
     run(&mut h, "bomitem", json!({"description": "Cable ties", "qty": 2, "pack_size": 100}));
     let mut heads: Vec<(String, Vec<String>)> = Vec::new();
     for form in ["list", "ruled"] {
-        run(&mut h, "setdefault", json!({"key": "bom.page.form", "value": form}));
+        run(&mut h, "report", json!({"report": "Parts list", "form": form}));
         let d = doc(&mut h);
         let o = ReportModels::build_with(&d, &ecad_engine::styles::draw::LOOK);
         let of = |t: &Table| (0..t.headers.len()).map(|i| t.heading(i).to_string()).collect::<Vec<_>>();
@@ -133,8 +133,17 @@ fn every_csv_and_printed_list_is_headed_by_shown_names() {
         heads.push(("terminal plan".into(), of(&o.terminal_block_table(None).0)));
         heads.push(("cores".into(), of(&o.core_table(*d.cables().keys().next().unwrap()))));
         heads.push(("checks".into(), of(&ecad_electrical::releases::release::checks_table(&d, &Default::default(), &Default::default(), false))));
+        fn headed<C: ReportColumn + Word>() -> Vec<String> {
+            C::ALL.iter().map(|c| c.header().to_string()).collect()
+        }
+        heads.push(("a wire list".into(), headed::<WireColumn>()));
+        heads.push(("a cable list".into(), headed::<CableColumn>().into_iter().filter(|h| !h.starts_with("cable.user_")).collect()));
+        heads.push(("a parts list".into(), headed::<PartColumn>().into_iter().filter(|h| !h.contains(".user_")).collect()));
+        heads.push(("a cable type list".into(), headed::<CableTypeColumn>()));
+        heads.push(("a wire type list".into(), headed::<WireTypeColumn>()));
+        heads.push(("a fuse list".into(), headed::<FuseColumn>()));
         let page = d.page_order()[0];
-        for kind in GenKind::ALL.iter().filter(|k| !matches!(k, GenKind::PlcNodes | GenKind::IoList | GenKind::IoTest)) {
+        for kind in GenKind::ALL.iter().filter(|k| !matches!(k, GenKind::PlcNodes | GenKind::IoList | GenKind::IoTest | GenKind::Report)) {
             heads.push((format!("the {form} {} page", kind.title()), Laid::of(&d, page, *kind, Some(&o)).cols.into_iter().map(|(n, _)| n).collect()));
         }
     }
@@ -164,6 +173,7 @@ fn the_boms_csv_says_what_each_part_is_for_and_its_pack_size() {
         let r = t.rows.iter().find(|r| r[at("Description")].text == what).unwrap_or_else(|| panic!("{what}"));
         ["Function", "Qty", "Unit", "Pack size"].map(|n| r[at(n)].text.clone())
     };
+    run(&mut h, "report", crate::common::parts_list_with(&["function", "unit", "pack_size"]));
     run(&mut h, "setfunction", json!({"device": k.hex(), "value": "=PUMP"}));
     run(&mut h, "bomitem", json!({"description": "Cable ties", "qty": 2, "pack_size": 100}));
     assert_eq!(release(&mut h, "Pump contactor"), ["=PUMP", "1", "each", ""]);

@@ -29,13 +29,14 @@ fn new_page(h: &mut H) -> PageId {
 }
 
 /// The frame's straight lines of slot `c` on `page`: (horizontal at the top, vertical from the top), and the frame's
-/// ends. No cell's symbol draws a line along that top edge: the edge is the frame's, one weight end to end.
+/// ends. A cell's own share of the top edge lies under the frame's line, so the edge prints in one weight end to end.
 fn edge_and_dividers(h: &mut H, c: DeviceId, page: PageId) -> (Vec<(f64, f64)>, Vec<f64>, (f64, f64)) {
     let d = doc(h);
     let runs = ecad_electrical::plc::draw::runs_of_slot(&d, c, page);
     assert_eq!(runs.len(), 1, "one frame");
     let top = runs[0].top;
     let reps: Vec<_> = d.representations_of(ecad_model::Subject::Device(c)).map(|(r, _)| r).collect();
+    let mut shares = Vec::new();
     for (_, r) in d.representations_of(ecad_model::Subject::Device(c)) {
         let (Some(s), Some((_, pl))) = (ecad_electrical::devices::tags::rep_starter(&d, r), ecad_electrical::devices::tags::rep_definition(&d, r))
         else {
@@ -47,7 +48,9 @@ fn edge_and_dividers(h: &mut H, c: DeviceId, page: PageId) -> (Vec<(f64, f64)>, 
         for g in &s.definition().unwrap().graphics {
             if let ecad_model::Primitive::Line { a, b } = g {
                 let (a, b) = (pl.apply(*a), pl.apply(*b));
-                assert!(!((a.y - top).abs() < 1e-6 && (b.y - top).abs() < 1e-6), "a cell draws its own piece of the top edge: {a:?}–{b:?}");
+                if (a.y - top).abs() < 1e-6 && (b.y - top).abs() < 1e-6 {
+                    shares.push((a.x.min(b.x), a.x.max(b.x)));
+                }
             }
         }
     }
@@ -60,6 +63,9 @@ fn edge_and_dividers(h: &mut H, c: DeviceId, page: PageId) -> (Vec<(f64, f64)>, 
                 dividers.push(a.x);
             }
         }
+    }
+    for (l, r) in shares {
+        assert!(covers(&edge, l, r), "a cell's share of the top edge, {l} to {r}, is not under the frame's: {edge:?}");
     }
     (edge, dividers, (runs[0].left, runs[0].right))
 }
@@ -81,13 +87,13 @@ fn covers(edge: &[(f64, f64)], a: f64, b: f64) -> bool {
 fn cells_at_a_wider_pitch_share_one_edge_and_one_divider_between_two() {
     let (_tmp, mut h, _) = demo("plc-pitch");
     let page = new_page(&mut h);
-    // Three AI cells placed one by one, 50 mm apart (a cell is 40 wide), then the last channel as a spare.
+    // Three AI cells placed one by one, 90 mm apart (a cell is 80 wide), then the last channel as a spare.
     let slot = DeviceId(id(&run(&mut h, "place", json!({"symbol": "chai", "at": [60, 150]})), "device"));
-    for (ch, x) in [(1, 110), (2, 160)] {
+    for (ch, x) in [(1, 150), (2, 240)] {
         run(&mut h, "place", json!({"symbol": "chai", "at": [x, 150], "device": slot.hex(), "channel": ch}));
     }
-    let narrow = h.state_mut().cad.run("plcchannels", json!({"slot": slot.hex(), "rest": true, "pitch": 30}));
-    assert!(narrow.is_err_and(|e| e.to_string().contains("40")), "a pitch narrower than the cell is refused, naming its width");
+    let narrow = h.state_mut().cad.run("plcchannels", json!({"slot": slot.hex(), "rest": true, "pitch": 70}));
+    assert!(narrow.is_err_and(|e| e.to_string().contains("80")), "a pitch narrower than the cell is refused, naming its width");
     run(&mut h, "plcchannels", json!({"slot": slot.hex(), "rest": true}));
     let d = doc(&mut h);
     let mut xs: Vec<f64> = d
@@ -96,11 +102,11 @@ fn cells_at_a_wider_pitch_share_one_edge_and_one_divider_between_two() {
         .map(|(_, pl)| pl.origin.x)
         .collect();
     xs.sort_by(f64::total_cmp);
-    assert!(xs.windows(2).all(|w| (w[1] - w[0] - 50.0).abs() < 1e-6), "the spare keeps the cells' pitch: {xs:?}");
+    assert!(xs.windows(2).all(|w| (w[1] - w[0] - 90.0).abs() < 1e-6), "the spare keeps the cells' pitch: {xs:?}");
     let (edge, dividers, (l, r)) = edge_and_dividers(&mut h, slot, page);
     assert!(covers(&edge, l, r), "one unbroken top edge from end to end: {edge:?}");
     for w in xs.windows(2) {
-        let between = dividers.iter().filter(|x| **x > w[0] + 20.0 - 1e-6 && **x < w[1] - 20.0 + 1e-6).count();
+        let between = dividers.iter().filter(|x| **x > w[0] + 40.0 - 1e-6 && **x < w[1] - 40.0 + 1e-6).count();
         assert_eq!(between, 1, "one divider between cells at {} and {}: {dividers:?}", w[0], w[1]);
     }
 }
@@ -236,9 +242,9 @@ fn a_fence_numbers_a_new_slot_and_a_grown_one_for_the_slot_as_it_ends() {
     let (_tmp, mut h, _) = demo("plc-fence");
     new_page(&mut h);
     for k in 0..6 {
-        run(&mut h, "wire", json!({"points": [[40 + 45 * k, 60], [40 + 45 * k, 20]]}));
+        run(&mut h, "wire", json!({"points": [[40 + 80 * k, 60], [40 + 80 * k, 20]]}));
     }
-    let r = run(&mut h, "plcchannels", json!({"plc_type": "AI", "from": [30, 40], "to": [225, 40]}));
+    let r = run(&mut h, "plcchannels", json!({"plc_type": "AI", "from": [30, 40], "to": [365, 40]}));
     let slot = r["slot"].as_str().unwrap().to_string();
     let c = DeviceId(id(&r, "slot"));
     let wired = |h: &mut H| {
@@ -256,7 +262,7 @@ fn a_fence_numbers_a_new_slot_and_a_grown_one_for_the_slot_as_it_ends() {
     let second = |n: u32, i: usize| (n + u32::try_from(i).unwrap() + 1).to_string();
     let n = count.max(5);
     assert!(pins.iter().enumerate().all(|(i, p)| p[1] == second(n, i)), "{pins:?}");
-    run(&mut h, "plcchannels", json!({"slot": slot, "first": n + 1, "from": [255, 40], "to": [275, 40]}));
+    run(&mut h, "plcchannels", json!({"slot": slot, "first": n + 1, "from": [430, 40], "to": [450, 40]}));
     let pins = pins_of(&mut h, &slot);
     let grown = n + 1 - ecad_electrical::plc::channels::first_number(&doc(&mut h), c) + 1;
     assert!(pins.iter().take(5).enumerate().all(|(i, p)| p[1] == second(grown, i)), "{pins:?}");

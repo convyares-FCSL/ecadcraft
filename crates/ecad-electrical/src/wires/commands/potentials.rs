@@ -209,7 +209,7 @@ pub(crate) fn rename(doc: &Document, from: &str, to: &str, merge: bool) -> Resul
     let at = rows
         .iter()
         .position(|p| p.name.as_str().eq_ignore_ascii_case(from.trim()))
-        .ok_or_else(|| CmdError::refused(format!("No potential {}.", from.trim())))?;
+        .ok_or_else(|| CmdError::not_found("potential", format!("No potential {}.", from.trim())))?;
     let to = wiring::valid_value("potential", Some(to.trim()))
         .map_err(|e| CmdError::refused(e.to_string()))?
         .ok_or(CmdError::input("Give the new name in `to`."))?;
@@ -252,7 +252,7 @@ pub(crate) fn rename(doc: &Document, from: &str, to: &str, merge: bool) -> Resul
         ops.extend(more);
         return Ok(Renamed { ops, wires: 0, wire_type: None, merged: false, arrows, joined, numbers });
     };
-    let from_id = rows.get(at).map(|p| p.id).ok_or_else(|| CmdError::refused(format!("No potential {}.", from.trim())))?;
+    let from_id = rows.get(at).map(|p| p.id).ok_or_else(|| CmdError::not_found("potential", format!("No potential {}.", from.trim())))?;
     if joined {
         merge_sense(doc, &old, from_id, &to, into)?;
     }
@@ -387,7 +387,7 @@ impl Generic for Renamepotential {
 
 /// The potential named `name` (case does not matter): its row's id, and when the table has no such row yet the op
 /// adding one in the same transaction (its numbers prefixed `<name>-`, as a potential outside the table was numbered;
-/// its id made from the name, [`wiring::WiringSettings::new_potential_id`]).
+/// its kind and voltage as the name says them; its id made from the name, [`wiring::WiringSettings::new_potential_id`]).
 ///
 /// # Errors
 /// A name that does not read as a potential.
@@ -401,17 +401,18 @@ pub(crate) fn potential_ref(doc: &Document, name: &str) -> Result<(PotentialId, 
         .ok_or(CmdError::input("a potential needs a name"))?;
     let id = settings.wiring.new_potential_id(pname.as_str());
     let prefix = wiring::valid_value("prefix", Some(&format!("{pname}-"))).ok().flatten();
+    let said = ecad_model::connectivity::potential_names::said_by(pname.as_str());
     let mut after = settings.clone();
     after.wiring.potentials.push(wiring::PotentialDef {
         id,
         name: pname,
         prefix,
         numbered: true,
-        supply: None,
+        supply: said.supply,
         follows_incoming: false,
         checked: true,
         name_at_ends: false,
-        kind: None,
+        kind: said.kind,
         fed_by: None,
         protected_at: None,
         minimum_size: None,

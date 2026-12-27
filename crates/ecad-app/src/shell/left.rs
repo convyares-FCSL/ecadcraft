@@ -1,14 +1,15 @@
-//! The left cards on a page: Browser, Devices and History, one open at a time, opened from View ▸ Panels or
-//! their header and closed from the same button or the card's "…" menu. They host the Project panel's tabs
+//! The left cards on a page: Browser, Devices, Symbol library and History, opened and closed from their header or the
+//! card's "…" menu, and turned off and on from View ▸ Panels. They host the Project panel's tabs
 //! ([`crate::pages::project_panel`]) and float over the drawing, which never moves for them; a card stays
 //! open while drawing until it is closed.
 
+use ecad_widgets::prim::Checkbox;
 use ecad_widgets::tokens::{Icon, size, space};
 use eframe::egui::{self, Color32, Rect, pos2, vec2};
 
 use crate::pages::project_panel::Tab;
 use crate::shell::app::App;
-use crate::shell::cards::{Card, CardDrag, CardSize, Column, Drop};
+use crate::shell::cards::{Card, CardDrag, CardPlaces, CardSize, Cards, Column, Drop};
 use crate::shell::state::BookView;
 use crate::shell::{LeftTab, Slots};
 use ecad_text_macros::tr;
@@ -65,19 +66,87 @@ impl App {
         self.shell.state.card_open.is_open(card)
     }
 
-    /// Open `card` where it sits; with Auto-collapse on, the other unpinned cards in its column fold. Devices and
-    /// History shown again after being closed are rebuilt once, then kept up to date while open.
-    pub fn open_card(&mut self, card: Card) {
-        if !self.card_is_open(card) {
-            match card {
-                Card::Devices => self.panel.devices.invalidate(),
-                Card::History => self.panel.history.invalidate(),
-                Card::Browser | Card::Page | Card::Device | Card::Symbol | Card::Checks | Card::SymbolLibrary => {}
-            }
-        }
+    /// Change which cards are on and open. Devices and History shown again are rebuilt once, then kept up to date while
+    /// open.
+    fn change_cards(&mut self, change: impl FnOnce(&mut Cards, &CardPlaces)) {
         let s = &mut self.shell.state;
-        s.card_open.open(card, &s.cards);
+        let was = s.card_open;
+        change(&mut s.card_open, &s.cards);
+        let shown_again = |c: Card| s.card_open.is_open(c) && !was.is_open(c);
+        if shown_again(Card::Devices) {
+            self.panel.devices.invalidate();
+        }
+        if shown_again(Card::History) {
+            self.panel.history.invalidate();
+        }
+    }
+
+    /// Open `card` where it sits, turning it on when it is off; with Auto-collapse on, the other unpinned cards in its
+    /// column fold.
+    pub fn open_card(&mut self, card: Card) {
+        self.change_cards(|c, places| c.open(card, places));
         self.panel.armed = false;
+    }
+
+    /// Open the Device card on what a list has just picked, unless the person turned the card off.
+    pub(crate) fn open_device_for_pick(&mut self) {
+        if self.device_card_on() {
+            self.open_card(Card::Device);
+        }
+    }
+
+    /// Whether the Device card is on: what a list picks shows there only then.
+    pub(crate) fn device_card_on(&self) -> bool {
+        self.shell.state.card_open.is_on(Card::Device)
+    }
+
+    /// Turn `card` on, as it was left, or off (View ▸ Panels).
+    pub fn set_card_on(&mut self, card: Card, on: bool) {
+        self.change_cards(|c, _| c.set_on(card, on));
+    }
+
+    /// `[` and `]`: fold every card that stands on side `col`, or open again those it folded.
+    pub fn toggle_side(&mut self, col: Column) {
+        self.change_cards(|c, places| c.toggle_side(col, places));
+    }
+
+    /// View ▸ Panels' list, under the button at `under` while it is open: every card in the order it stands, ticked
+    /// when it is on. It stays open while cards are ticked.
+    pub(crate) fn panels_popup(&mut self, ui: &egui::Ui, under: Rect) {
+        if !self.ribbon.panels {
+            return;
+        }
+        let places = self.shell.state.cards.in_order();
+        let now = self.shell.state.card_open;
+        let mut set = Vec::new();
+        let mut reset = false;
+        egui::Popup::new(egui::Id::unique("ecad.ribbon.panels"), ui.ctx().clone(), under, ui.layer_id())
+            .kind(egui::PopupKind::Menu)
+            .open_bool(&mut self.ribbon.panels)
+            .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
+            .show(|ui| {
+                for card in &places {
+                    let mut on = now.is_on(*card);
+                    if Checkbox::new(&mut on, card.name()).show(ui).changed() {
+                        set.push((*card, on));
+                    }
+                }
+                ui.separator();
+                let any_off = places.iter().any(|c| !now.is_on(*c));
+                if ui.add_enabled(any_off, egui::Button::new(tr!("history.merge_dialog.show_all"))).clicked() {
+                    set.extend(places.iter().map(|c| (*c, true)));
+                }
+                reset = ui.button(crate::text::label(RESET_LAYOUT)).on_hover_text(tr!("shell.cards.reset_layout_how")).clicked();
+            });
+        if reset {
+            self.shell.state.reset_layout();
+        }
+        if crate::shell::keys::escape_pressed(ui.ctx()) {
+            self.ribbon.panels = false;
+        }
+        for (card, on) in set {
+            self.set_card_on(card, on);
+        }
     }
 
     pub fn close_card(&mut self, card: Card) {
@@ -92,6 +161,90 @@ impl App {
     /// Pin `card` (`on`) or unpin it: a pinned card never folds when another opens.
     pub fn pin_card(&mut self, card: Card, on: bool) {
         self.shell.state.card_open.set_pinned(card, on);
+    }
+}
+
+/// View ▸ Panels' **Reset layout**.
+pub const RESET_LAYOUT: &str = "Reset layout";
+/// The area `card` is drawn in.
+fn card_area(card: Card) -> egui::Id {
+    egui::Id::unique(("ecad.shell.card", card.index()))
+}
+
+/// The stable id of the inner edge of `card` at `side`, which sets the width of that side's panels; without a card, of the
+/// column a view draws itself.
+pub fn edge_id(side: Column, card: Option<Card>) -> egui::Id {
+    egui::Id::unique(("ecad.shell.side.edge", side as usize, card.map(Card::index)))
+}
+
+/// The least width the headers of each side's cards need: the grip, the longest name, the pin, the menu and the chevron.
+pub(crate) fn sync_least(t: &mut App, ui: &egui::Ui) {
+    for side in [Column::Left, Column::Right] {
+        let names = t
+            .shell
+            .state
+            .cards
+            .column(side)
+            .iter()
+            .map(|c| crate::shell::bar::text_width(ui, c.name(), ecad_widgets::tokens::ui_type::BODY_EMPHASIS));
+        let name = names.fold(0.0, f32::max);
+        t.shell.state.side_least[side as usize] = (space::M + space::L + name + space::S + 2.5 * MORE_W + space::L).ceil();
+    }
+}
+
+/// The inner edge of the cards at each side: drag it and every card there takes that width, in every workspace; a
+/// double-click gives back each workspace's own.
+pub(crate) fn side_edges(t: &mut App, ui: &egui::Ui, slots: &Slots) {
+    for side in [Column::Left, Column::Right] {
+        let Some(edge) = slots.edges[side as usize] else { continue };
+        // Each card has its piece, which lies on it whichever card is on top.
+        let mut pieces: Vec<(Option<Card>, Rect)> = Vec::new();
+        for c in t.shell.state.cards.column(side) {
+            let card = slots.bodies[c.index()].map_or(slots.card_heads[c.index()], |b| b.union(slots.card_heads[c.index()]));
+            if card.is_positive() {
+                pieces.push((Some(*c), Rect::from_x_y_ranges(edge.strip.x_range(), card.y_range())));
+            }
+        }
+        if pieces.is_empty() {
+            pieces.push((None, edge.strip));
+        }
+        let mut set = None;
+        for (card, at) in pieces {
+            let id = edge_id(side, card);
+            let area = egui::Area::new(id.with("area")).order(egui::Order::Middle).fixed_pos(at.min).constrain(false).movable(false);
+            let shown = area.show(ui.ctx(), |ui| {
+                ui.allocate_rect(at, egui::Sense::hover());
+                let r = ui.interact(at, id, egui::Sense::click_and_drag());
+                let label = if side == Column::Left { tr!("shell.cards.edge_left") } else { tr!("shell.cards.edge_right") };
+                r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Splitter, true, label));
+                if r.hovered() || r.dragged() {
+                    ui.ctx().set_cursor_icon(egui::CursorIcon::ResizeHorizontal);
+                    let line = Rect::from_center_size(at.center(), vec2(ecad_widgets::tokens::line::EMPHASIS_PX, at.height()));
+                    ui.painter().rect_filled(line, 0.0, ecad_widgets::color(ecad_widgets::SHELL.accent));
+                }
+                r
+            });
+            if let Some(c) = card {
+                ui.ctx().set_sublayer(egui::LayerId::new(egui::Order::Middle, card_area(c)), shown.response.layer_id);
+            }
+            let r = shown.inner;
+            if r.double_clicked() {
+                set = Some(None);
+            } else if r.dragged()
+                && let Some(p) = r.interact_pointer_pos()
+            {
+                set = Some(Some(edge.width_at(p.x)));
+            }
+        }
+        if let Some(width) = set {
+            let state = &mut t.shell.state;
+            state.side_width[side as usize] = width;
+            if width.is_some() {
+                // What is kept is the width shown.
+                state.side_width[side as usize] = Some(crate::shell::layout::side_width(state, side, slots.title_bar.width()));
+            }
+            ui.ctx().request_repaint();
+        }
     }
 }
 
@@ -112,7 +265,7 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, slots: &Slots) {
         let summary = summary(t, tab);
         let items = if tab == LeftTab::History {
             let (words, off) = t.panel.history.compare_words();
-            let mut items = vec![(words, Some(off))];
+            let mut items = vec![(words, off)];
             // Marking a checkpoint writes the project.
             if t.project_open() && !t.header().read_only {
                 items.push((crate::text::label(crate::history::panel::NAME_THIS).to_string(), None));
@@ -167,7 +320,7 @@ pub(crate) fn card_layer(
     if dragging {
         drop_hint(&ctx, slots);
     }
-    let area = egui::Area::new(egui::Id::unique(("ecad.shell.card", card.index())))
+    let area = egui::Area::new(card_area(card))
         .order(if dragging { egui::Order::Foreground } else { egui::Order::Middle })
         .fixed_pos(whole.min)
         .constrain(false)
@@ -197,10 +350,12 @@ pub(crate) fn card_layer(
                 }
                 MenuPick::Home => cards.send_home(card),
                 MenuPick::Close => t.close_card(card),
+                MenuPick::TurnOff => t.set_card_on(card, false),
                 MenuPick::Pin(on) => t.pin_card(card, on),
                 MenuPick::AutoCollapse(on) => t.shell.state.card_open.auto_collapse = on,
-                // History's own: Compare (a placeholder, never picked), Mark a checkpoint.
+                // History's own: Compare, Mark a checkpoint.
                 // Its dialog shows with the History panel, so the card opens.
+                MenuPick::Own(0) if card == Card::History => t.open_compare(),
                 MenuPick::Own(1) if card == Card::History => {
                     t.set_left_tab(LeftTab::History);
                     t.panel.history.mark_checkpoint();
@@ -213,6 +368,8 @@ pub(crate) fn card_layer(
             // The body draws in a child that does not grow the card's area: a page click just beside the
             // card (in its shadow) reaches the page.
             let mut inner = ui.new_child(egui::UiBuilder::new().max_rect(b));
+            // A short card cuts what it has no room for at its foot, never over the card under it.
+            inner.set_clip_rect(b.intersect(ui.clip_rect()));
             content(t, &mut inner, b);
             // Beside a table the card is full height: nothing to drag.
             if t.shell.state.workspace.shows_page(t.shell.state.tab()) {
@@ -398,7 +555,9 @@ pub(crate) fn float_card(
     // The pin, left of the "…" menu.
     let pin = Rect::from_center_size(pos2(more.left() - MORE_W / 2.0, y), vec2(MORE_W, head.height() - 2.0 * space::XS));
     let room = pin.left() - space::S - x;
-    if !summary.is_empty() && room > 0.0 {
+    // Cut to a letter or two it says nothing.
+    let least = SUMMARY_LEAST.min(crate::shell::bar::text_width(ui, summary, ecad_widgets::tokens::ui_type::SMALL));
+    if !summary.is_empty() && room >= least {
         let mut job = egui::text::LayoutJob::simple_singleline(
             summary.to_string(),
             crate::shell::bar::font(ui, ecad_widgets::tokens::ui_type::SMALL),
@@ -438,6 +597,8 @@ pub(crate) fn float_card(
 /// The chevron's side, and the "…" button's width.
 const CHEVRON: f32 = 10.0;
 const MORE_W: f32 = 22.0;
+/// The least room for the words after a card's name.
+const SUMMARY_LEAST: f32 = 56.0;
 
 /// What a card's header shows of its state: its height (none beside a table) and column, whether it is pinned,
 /// and whether Auto-collapse is on.
@@ -456,6 +617,8 @@ pub(crate) enum MenuPick {
     Free,
     Home,
     Close,
+    /// Take the card off the screen.
+    TurnOff,
     /// Pin the card (`true`) or unpin it.
     Pin(bool),
     /// Auto-collapse on or off (for every card).
@@ -463,6 +626,12 @@ pub(crate) enum MenuPick {
     /// One of the card's own items, by its place in [`SlotHead::items`].
     Own(usize),
     Size(CardSize),
+}
+
+/// Where a card turned off is turned on again, in the ribbon's own words.
+pub fn turn_off_how() -> String {
+    let view = crate::shell::Tab::View.label();
+    tr!("shell.cards.turn_off_how", view = view.to_string(), panels = crate::text::label(crate::commands::ribbon::SIDE_PANELS).to_string())
 }
 
 /// The header's "…" button and its menu: move the card to a column or free, or put it back. The
@@ -501,6 +670,7 @@ fn more_menu(ui: &mut egui::Ui, card: Card, rect: Rect, now: (&str, bool, CardNo
                 Some(on) => ui.selectable_label(on, text),
                 None => ui.add_enabled(!here, egui::Button::new(text)),
             };
+            let r = if p == MenuPick::TurnOff { r.on_hover_text(turn_off_how()) } else { r };
             if r.clicked() {
                 pick = Some(p);
                 ui.close();
@@ -515,6 +685,7 @@ fn more_menu(ui: &mut egui::Ui, card: Card, rect: Rect, now: (&str, bool, CardNo
             if open {
                 item(ui, tr!("developer.debugger.close"), MenuPick::Close, None);
             }
+            item(ui, tr!("shell.cards.turn_off"), MenuPick::TurnOff, None);
             return;
         };
         item(ui, tr!("shell.cards.to_left"), MenuPick::To(Column::Left), None);
@@ -532,10 +703,11 @@ fn more_menu(ui: &mut egui::Ui, card: Card, rect: Rect, now: (&str, bool, CardNo
             let on = std::mem::discriminant(&size) == std::mem::discriminant(&s);
             item(ui, words, MenuPick::Size(s), Some(on));
         }
+        ui.separator();
         if open {
-            ui.separator();
             item(ui, tr!("developer.debugger.close"), MenuPick::Close, None);
         }
+        item(ui, tr!("shell.cards.turn_off"), MenuPick::TurnOff, None);
     });
     pick
 }

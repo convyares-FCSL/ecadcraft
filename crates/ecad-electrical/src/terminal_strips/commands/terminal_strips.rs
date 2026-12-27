@@ -209,13 +209,14 @@ pub fn level_symbol(
                 polarity: td.polarity,
                 protective_earth: crate::symbols::seeds_pe(d, &td.key),
                 not_used: false,
+                heading: None,
                 role: None,
             },
         });
         cps.insert(t, td.at);
         out.push((td.key.clone(), t, td.at));
     }
-    ops.push(Op::AddItem { id: item, item: Item { page, style, kind: ItemKind::Symbol(SymbolInstance { definition: def, placement }) } });
+    ops.push(Op::AddItem { id: item, item: Item::new(page, style, ItemKind::Symbol(SymbolInstance { definition: def, placement })) });
     ops.push(Op::LinkRepresentation {
         id: rep,
         rep: Representation {
@@ -227,6 +228,7 @@ pub fn level_symbol(
             role: ecad_model::Role::Part(starter.part_role()),
             items: vec![item],
             connection_points: cps,
+            locked: false,
         },
     });
     Ok(out)

@@ -15,6 +15,7 @@
 
 mod assets;
 mod branches;
+mod copy;
 mod history_check;
 mod lineage;
 mod open;
@@ -37,6 +38,7 @@ use lineage::StackState;
 
 pub use assets::Freed;
 pub use branches::check_branch_name;
+pub use copy::{CopyError, FileCopy, check_copy};
 pub use history_check::HistoryCheck;
 pub use lineage::{Line, StoreHistory, line_state, lineage};
 pub(crate) use lineage::{Lineage, decode_row};
@@ -54,8 +56,8 @@ struct Snap {
     set: Option<ChunkSet>,
 }
 
-/// A project bound to its database.
-#[derive(Debug)]
+/// A project bound to its database. A clone shares the database, for a copy of it made on another thread.
+#[derive(Debug, Clone)]
 pub struct Project {
     store: Arc<Store>,
     project: ProjectId,

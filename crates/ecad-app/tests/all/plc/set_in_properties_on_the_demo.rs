@@ -163,7 +163,7 @@ fn a_nodes_slot_limit_and_backplane_current_are_set_and_checked_against_its_slot
         type_over(&mut h, BACKPLANE, ma);
     }
     // The third slot's draw on another supply is not what it draws from the backplane.
-    run(&mut h, "setprop", json!({"device": slots[2].hex(), "key": "supply_current", "value": "2 A"})).unwrap();
+    run(&mut h, "setprop", json!({"device": slots[2].hex(), "key": "current_drawn", "value": "2 A"})).unwrap();
     pick(&mut h, n);
     take(&h, &deltas, "node-backplane-partly.png");
     assert!(reads(&h, "at least 220 mA of 300 mA"), "the known loads only");

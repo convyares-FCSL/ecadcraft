@@ -166,7 +166,7 @@ fn screenshots_of_both_themes_the_parts_list_and_compare() {
     h.state_mut().shell.state.sheet = Sheet::Paper;
     h.state_mut().open_card(ecad_app::shell::cards::Card::Browser);
     let _ = h.state_mut().cad.session.execute("setdefault", &serde_json::json!({"key": "bom.lines", "level": "project", "value": "nested"}));
-    if let Ok(v) = h.state_mut().cad.session.execute("newpage", &serde_json::json!({"generated": "bom-location", "title": "Parts list"})) {
+    if let Ok(v) = h.state_mut().cad.session.execute("newpage", &serde_json::json!({"report": "Parts list", "title": "Parts list"})) {
         h.run_steps(4);
         let hex = v["page"].as_str().unwrap_or_default().rsplit('-').next().unwrap_or_default().to_string();
         if let Ok(n) = u128::from_str_radix(&hex, 16) {
@@ -195,7 +195,7 @@ fn compare_lays_out_a_header_over_the_canvas_and_a_list_under_it_and_closes() {
     assert_eq!((head.height(), list.height()), (ecad_app::shell::layout::COMPARE_HEADER, ecad_app::shell::layout::COMPARE_LIST));
     assert!(slots.main.top() >= head.bottom() && slots.main.bottom() <= list.top(), "the canvas sits between them");
     assert!(slots.main.height() < before.height());
-    assert!(h.query_by_label(ecad_app::shell::compare::NOT_YET).is_some(), "the list says what comes");
+    assert!(h.state().shell.compare.rows().is_empty(), "nothing is issued yet, so there is nothing to compare");
     h.get_by_label(ecad_app::shell::compare::CLOSE).click();
     h.run_steps(3);
     assert!(!h.state().shell_state().compare);

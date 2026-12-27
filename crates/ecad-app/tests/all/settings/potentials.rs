@@ -139,6 +139,31 @@ fn potentials_are_edited_in_their_table_one_transaction_a_cell() {
     assert!(doc(&mut h).settings().wiring.potential("48VDC").is_some());
 }
 
+/// A new potential takes the voltage its name says with the kind it says, and neither with another kind.
+#[test]
+fn a_new_potential_is_what_its_name_says() {
+    use ecad_model::connectivity::wiring::PotentialKind;
+    let mut h = harness_with(None);
+    let mut add = |name: &str, kind: &str| {
+        h.state_mut().open_potentials();
+        h.run_steps(6);
+        h.get_by_label(ADD).click();
+        h.run_steps(3);
+        h.get_by_id(NEW_NAME).type_text(name);
+        h.run_steps(1);
+        h.key_press(Key::Enter);
+        h.run_steps(6);
+        h.get_by_id(&format!("{NEW_KIND}.{kind}")).click();
+        h.run_steps(6);
+        let doc = doc(&mut h);
+        let p = doc.settings().wiring.potential(name).unwrap();
+        (p.kind, p.supply.map(|s| s.to_string()))
+    };
+    assert_eq!(add("-10V", "line"), (Some(PotentialKind::Line), Some("-10 V DC".into())));
+    assert_eq!(add("0V-2", "return"), (Some(PotentialKind::Return), None));
+    assert_eq!(add("12V", "blank"), (None, None), "left blank it says nothing");
+}
+
 #[test]
 fn potentials_have_their_own_tab_and_open_potentials_shows_it() {
     let deltas = Deltas::default();

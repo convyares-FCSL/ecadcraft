@@ -289,8 +289,8 @@ const USAGE: &str = "usage: cargo xtask <layers|lint|doc|ci|bench|bench-gate|dem
         skipping folders a cargo or rustc is using; remove git worktrees whose branch is merged
         into origin/dev (never with uncommitted changes); print the space freed
   demo [<path.ecad>] [--force]
-        write the demo project (default C:\\dev\\ecad-projects\\demo.ecad, ~/ecad-projects/demo.ecad
-        elsewhere) from examples/demo/commands.jsonl; an existing file needs --force
+        write the demo project (default demo.ecad in ECADCraft in your
+        Documents folder) from examples/demo/commands.jsonl; an existing file needs --force
   readme-shots [--out <folder>]
         retake the main README's pictures from the demo (release build; opens a window and drives it
         over the control channel): the control page as it prints, the window, the panel layout,

@@ -4,8 +4,9 @@
 //! the rating results the project keeps in their own view ([`RatingView`]), the Power and Heat rows
 //! from the load tree it keeps in another ([`PowerView`]).
 
+use super::between_enclosures::{Enclosures, by_location, wires_moved};
 use super::cables::{cable_checks_in, reference_checks};
-use super::devices::component_checks_in;
+use super::devices::{component_checks_in, motor_supply, no_poles};
 use super::grid::{Cell, Grid};
 use super::miswired::{connectors_on, dead_ends, device_shorts, on_twice, strip_links, strips_on};
 use super::nets::{aid_checks, conductor_checks, connection_point_checks, net_checks, page_checks, route_checks};
@@ -13,7 +14,7 @@ use super::reversed::reversed;
 use std::collections::BTreeSet;
 
 use ecad_model::naming::numbering::Places;
-use ecad_model::{Document, NetKey, PageId};
+use ecad_model::{Document, LocationId, NetKey, PageId};
 
 use crate::checks::choice::{Choice, IgnoredRow, tally};
 use crate::checks::*;
@@ -46,12 +47,16 @@ pub struct Checks {
     read_again: u64,
     /// How many wires had their own fields (type, size, colours) read for the required-field counts since the list was built.
     pub(super) wires_read: u64,
+    /// How many loads had their volt drop from the supply read since the list was built.
+    load_drops_read: u64,
     /// The nets each traced subject's rows were read from: one of them changed, the subject is traced again.
     traced: BTreeMap<Key, BTreeSet<NetKey>>,
     /// The subjects traced through each net.
     traced_by: BTreeMap<NetKey, BTreeSet<Key>>,
     /// What the project buys, for the rows about more than one object.
     pub(super) bought: super::bought::State,
+    /// The enclosure each location is in.
+    enclosures: BTreeMap<LocationId, LocationId>,
     /// The pages whose type has checks and references off.
     off: BTreeSet<PageId>,
     /// What changed since [`Checks::mark`], while the list is marked.
@@ -110,8 +115,10 @@ impl Checks {
             }
         }
         let draws = crate::styles::wire::WireDraws::new(doc);
+        ch.enclosures = by_location(doc);
+        let enclosures = Enclosures::default();
         for c in doc.wires().keys() {
-            let v = conductor_checks(doc, &draws, *c);
+            let v = conductor_checks(doc, &draws, &enclosures, *c);
             ch.set(Key::Wire(*c), v);
         }
         for r in doc.routes().keys() {
@@ -128,6 +135,8 @@ impl Checks {
             ch.set_shorts(doc, *c);
             ch.set_traced(Key::DeadEnd(*c), dead_ends(doc, *c));
             ch.set_traced(Key::Reversed(*c), reversed(doc, *c));
+            ch.set(Key::Poles(*c), no_poles(doc, *c));
+            ch.set_traced(Key::MotorSupply(*c), motor_supply(doc, *c));
             ch.set_traced(Key::StripLinks(*c), strip_links(doc, *c));
         }
         for a in doc.aids().keys() {
@@ -138,7 +147,7 @@ impl Checks {
             ch.set(Key::Cable(*k), cable_checks_in(&mut places, *k));
         }
         for page in doc.pages().keys() {
-            ch.set(Key::Page(*page), page_checks(doc, *page));
+            ch.set(Key::Page(*page), page_checks(doc, *page, m));
         }
         for h in stored::holders(doc) {
             ch.set(Key::Stored(h), stored::rows(&mut places, h, registry));
@@ -150,6 +159,7 @@ impl Checks {
             ch.set(Key::Rating(r.subject), crate::circuits::rows::rows(doc, r));
         }
         ch.set(Key::RatingSummary, crate::circuits::rows::summary_rows(doc, rating));
+        ch.set_load_drops(crate::circuits::load_drop::all(doc, power, rating));
         ch.set(Key::Power, crate::circuits::power_checks::checks_with(doc, power));
         ch.provisional = ecad_model::naming::numbering::provisional_on(doc);
         ch.set_unnumbered();
@@ -270,6 +280,22 @@ impl Checks {
             doc.connection_points_of(c).filter_map(|(t, _)| conn.net_of_connection_point(t)).collect()
         };
         self.set_traced(Key::Miswired(c), (rows, nets));
+    }
+
+    /// Set the rows of the loads whose volt drop from the supply was read.
+    fn set_load_drops(&mut self, read: crate::circuits::load_drop::Reached) {
+        self.load_drops_read += read.rows.len() as u64;
+        for (d, row) in read.rows {
+            let key = Key::LoadDrop(d);
+            if row.is_some() || self.by_key.contains_key(&key) {
+                self.set(key, row.into_iter().collect());
+            }
+        }
+    }
+
+    /// How many loads had their volt drop from the supply read, since the list was built.
+    pub fn load_drops_read(&self) -> u64 {
+        self.load_drops_read
     }
 
     /// The keys with rows in `range`.
@@ -428,6 +454,7 @@ impl Checks {
                 changed: self.changed + 1,
                 read_again: self.read_again + built.read_again,
                 wires_read: self.wires_read + built.wires_read,
+                load_drops_read: self.load_drops_read + built.load_drops_read,
                 marked,
                 ..built
             };
@@ -456,6 +483,10 @@ impl Checks {
         let exempt = |n: &str| doc.settings().wiring.potentials.iter().any(|p| !p.numbered && p.prefix.as_deref() == Some(n));
         for n in numbers.iter().filter(|n| !exempt(n)) {
             nets.extend(conn.nets_numbered(n).map(|(id, _)| id));
+        }
+        if scope.enclosures {
+            let was = std::mem::replace(&mut self.enclosures, by_location(doc));
+            scope.wires.extend(wires_moved(doc, &was, &self.enclosures));
         }
         let read_through = self.read_through(doc, &nets, &mut scope);
         // Geometry first: the grid must hold the new routes before any route is re-checked.
@@ -486,8 +517,9 @@ impl Checks {
         }
         if !scope.wires.is_empty() {
             let draws = crate::styles::wire::WireDraws::new(doc);
+            let enclosures = Enclosures::default();
             for c in &scope.wires {
-                let v = conductor_checks(doc, &draws, *c);
+                let v = conductor_checks(doc, &draws, &enclosures, *c);
                 self.set(Key::Wire(*c), v);
             }
         }
@@ -509,17 +541,6 @@ impl Checks {
         for t in &points {
             self.set(Key::ConnectionPoint(*t), connection_point_checks(doc, *t));
         }
-        // A motor's supply follows the potentials of its nets: the motors on the nets checked again.
-        let mut devices = scope.devices.clone();
-        for id in &nets {
-            for t in conn.net(*id).into_iter().flat_map(|n| n.connection_points.iter()) {
-                if let Some(c) = doc.connection_points().get(t).and_then(|x| x.device())
-                    && crate::devices::supply::motor_of(doc, c).is_some()
-                {
-                    devices.insert(c);
-                }
-            }
-        }
         // Wiring across a device follows its points' nets: a device with two points on a net checked again, a connector
         // with one, a device touched itself or at a point, and one that had a row, traced below (the wire that made it may be gone).
         let mut miswired: BTreeSet<DeviceId> = scope.devices.clone();
@@ -529,13 +550,22 @@ impl Checks {
         for c in &miswired {
             self.set_shorts(doc, *c);
         }
-        // A device's half-wired poles and its + and - follow what lands on its own points; where that goes, the nets traced.
+        // A device's half-wired poles, its + and - and a motor's supply follow what lands on its own points; where that
+        // goes, the nets traced.
         let changed: BTreeSet<NetKey> = scope.old_nets.union(&nets).copied().collect();
         let own_points = scope.connection_points.iter().filter_map(|t| doc.connection_points().get(t)?.device());
-        let mut traced: BTreeSet<Key> = scope.devices.iter().copied().chain(own_points).flat_map(|c| [Key::DeadEnd(c), Key::Reversed(c)]).collect();
+        let mut traced: BTreeSet<Key> = scope
+            .devices
+            .iter()
+            .copied()
+            .chain(own_points)
+            .flat_map(|c| [Key::DeadEnd(c), Key::Reversed(c), Key::Poles(c), Key::MotorSupply(c)])
+            .collect();
         traced.extend(changed.iter().filter_map(|n| self.traced_by.get(n)).flatten().copied());
         traced.extend(nets.iter().filter_map(|id| conn.net(*id)).flat_map(|n| strips_on(doc, n)).map(Key::StripLinks));
-        traced.extend(naming.iter().filter(|k| matches!(k, Key::Miswired(_) | Key::DeadEnd(_) | Key::Reversed(_) | Key::StripLinks(_))));
+        traced.extend(naming.iter().filter(|k| {
+            matches!(k, Key::Miswired(_) | Key::DeadEnd(_) | Key::Reversed(_) | Key::Poles(_) | Key::MotorSupply(_) | Key::StripLinks(_))
+        }));
         for key in traced {
             match key {
                 Key::Net(id) => {
@@ -546,12 +576,14 @@ impl Checks {
                 Key::Miswired(c) => self.set_shorts(doc, c),
                 Key::DeadEnd(c) => self.set_traced(key, dead_ends(doc, c)),
                 Key::Reversed(c) => self.set_traced(key, reversed(doc, c)),
+                Key::Poles(c) => self.set(key, no_poles(doc, c)),
+                Key::MotorSupply(c) => self.set_traced(key, motor_supply(doc, c)),
                 Key::StripLinks(c) => self.set_traced(key, strip_links(doc, c)),
                 _ => {}
             }
         }
         let mut places = Places::new(doc);
-        for c in &devices {
+        for c in &scope.devices {
             self.set(Key::Device(*c), component_checks_in(&mut places, *c, m));
         }
         // An arrow's tail and tip are two places for one wire: a wire landed or lifted at one re-checks the arrow.
@@ -568,7 +600,7 @@ impl Checks {
         for k in &scope.cables {
             self.set(Key::Cable(*k), cable_checks_in(&mut places, *k));
         }
-        // The dash budget of the pages the re-checked wires are on, and of the pages
+        // The own rows of the pages the re-checked wires are on, and of the pages
         // that had a row (a wire removed or recoloured there).
         let mut pages: BTreeSet<PageId> = self
             .keys_in(Key::Page(PageId(0))..=Key::Page(PageId(u128::MAX)))
@@ -578,8 +610,17 @@ impl Checks {
             pages.extend(crate::wires::routes::wire_pages(doc, *c));
         }
         pages.extend(routes.iter().filter_map(|r| doc.routes().get(r)).map(|r| r.page));
+        // Where a line went, another line of its net may show the number now.
+        pages.extend(&scope.slash_pages);
+        let renumbered: BTreeSet<NetKey> = scope.renumbered.iter().filter_map(|w| conn.net_of_conductor(*w)).collect();
+        for w in renumbered.iter().filter_map(|n| conn.net(*n)).flat_map(|n| &n.wires) {
+            pages.extend(crate::wires::routes::wire_pages(doc, *w));
+        }
+        if scope.labels {
+            pages.extend(doc.pages().keys());
+        }
         for page in pages {
-            let rows = if doc.pages().contains_key(&page) { page_checks(doc, page) } else { Vec::new() };
+            let rows = if doc.pages().contains_key(&page) { page_checks(doc, page, m) } else { Vec::new() };
             self.set(Key::Page(page), rows);
         }
         // The stored values the ops reached; a row says what is used instead, which any level may have changed.
@@ -601,6 +642,16 @@ impl Checks {
         }
         if !kept.last.is_empty() || rating.reached() {
             self.set(Key::RatingSummary, crate::circuits::rows::summary_rows(doc, kept));
+        }
+        // The loads down the way from what changed.
+        let mut reached = changed.clone();
+        reached.extend(kept.last.iter().flat_map(|s| crate::circuits::supply::nets_of(doc, *s)));
+        let points = scope.devices.iter().flat_map(|c| doc.connection_points_of(*c)).map(|(t, _)| t);
+        reached.extend(points.filter_map(|t| conn.net_of_connection_point(t)));
+        if !reached.is_empty() {
+            let had = self.keys_in(Key::LoadDrop(DeviceId(0))..=Key::LoadDrop(DeviceId(u128::MAX)));
+            let had = had.filter_map(|k| if let Key::LoadDrop(d) = k { Some(d) } else { None }).collect();
+            self.set_load_drops(crate::circuits::load_drop::reached(doc, power.tree(), kept, &reached, &had));
         }
         for s in PROJECT_SOURCES {
             if s.touched(&scope) {

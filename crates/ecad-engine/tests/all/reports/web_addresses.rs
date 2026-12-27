@@ -83,9 +83,7 @@ fn the_bom_shows_the_addresses_in_columns_that_are_off_at_first() {
     };
     let (row, text) = csv(&mut h);
     assert!(row.get("datasheet").is_none() && !text.contains(SHEET), "{row} {text}");
-    for key in ["bom.column.datasheet", "bom.column.link"] {
-        h.run("setdefault", json!({"key": key, "level": "project", "value": "on"})).unwrap();
-    }
+    h.run("report", crate::common::parts_list_with(&["datasheet", "link"])).unwrap();
     let (row, text) = csv(&mut h);
     assert_eq!((row["qty"].as_f64(), row["datasheet"].as_str(), row["link"].as_str()), (Some(2.0), Some(SHEET), Some(LINK)), "{row}");
     assert!(text.contains(SHEET) && text.contains(LINK), "{text}");

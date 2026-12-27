@@ -79,8 +79,10 @@ impl Project {
             merge_cache: None,
             derived,
             storage: super::parts::Storage {
+                save_as: Default::default(),
                 autosave: Default::default(),
                 history_check: Default::default(),
+                daily_copy: Default::default(),
                 store: MemoryStore::default(),
                 file: ecad_file::binding::Binding::default(),
                 open_report: None,
@@ -108,6 +110,7 @@ impl Project {
                 goto_ring: None,
                 shown: None,
                 revision_view: None,
+                comparison: None,
             },
             counts: super::parts::Counts {
                 changes: std::collections::VecDeque::new(),
@@ -191,8 +194,10 @@ impl Project {
             merge_cache: None,
             derived,
             storage: super::parts::Storage {
+                save_as: Default::default(),
                 autosave: Default::default(),
                 history_check: Default::default(),
+                daily_copy: Default::default(),
                 store: MemoryStore { backend, project: Some(Box::new(file)) },
                 file: ecad_file::binding::Binding::default(),
                 open_report: Some(report),
@@ -220,6 +225,7 @@ impl Project {
                 goto_ring: None,
                 shown: None,
                 revision_view: None,
+                comparison: None,
             },
             counts: super::parts::Counts {
                 changes: std::collections::VecDeque::new(),
@@ -338,24 +344,24 @@ impl Project {
         // A fresh ID stream for this session, never reissuing the file's IDs.
         let ids = IdAllocator::seeded_after(seed, ledger.log().last().map_or(0, |t| t.id.0) ^ u128::from(ledger.head()));
         let baseline = ledger.head();
-        let mut summary = vec![format!("Opened {path} at transaction {}.", ledger.head())];
+        let mut summary = vec![format!("Opened {path}.")];
         let damaged = o.report.damaged_sentence(|t| crate::history::full_time(Some(t)));
         if damaged.is_none() && (o.report.damage.is_some() || o.report.repaired) {
             summary.push(o.report.describe());
         }
-        if let Some(r) = &o.reclaimed_lock {
-            summary.push(format!(
-                "A lock left by a session that ended without closing the project ({r}) was reclaimed; nothing else is editing the file."
-            ));
-        }
+        // What a person has to know before going on; the rest is said in passing.
+        let mut plain = summary.len() == 1 && damaged.is_none();
+        let file = o.binding.status();
         if let Some(said) = damaged {
             summary.push(said);
-        } else if let Some(r) = o.binding.status().read_only {
+        } else if let Some(r) = file.read_only {
+            plain &= file.open_elsewhere;
             summary.push(format!("Opened read-only: {r}. Save As can save a copy."));
         }
         // Cable views remembered by this user; IDs not at the head are ignored.
         let loaded = settings.load(o.project);
         if loaded.unreadable {
+            plain = false;
             summary.push(crate::cables::views::UNREADABLE.into());
         }
         let views: BTreeSet<CableId> = loaded.fan.into_iter().filter(|k| ledger.document().cables().contains_key(k)).collect();
@@ -380,8 +386,10 @@ impl Project {
             merge_cache: None,
             derived,
             storage: super::parts::Storage {
+                save_as: Default::default(),
                 autosave: Default::default(),
                 history_check: Default::default(),
+                daily_copy: Default::default(),
                 store: MemoryStore::default(),
                 file: o.binding,
                 open_report: Some(o.report),
@@ -409,6 +417,7 @@ impl Project {
                 goto_ring: None,
                 shown: None,
                 revision_view: None,
+                comparison: None,
             },
             counts: super::parts::Counts {
                 changes: std::collections::VecDeque::new(),
@@ -449,7 +458,7 @@ impl Project {
         p.display.views = views;
         p.display.view_settings = settings;
         let mut summary = summary;
-        p.storage.open_plain = !summary.contains('\n') && back.problems.is_empty();
+        p.storage.open_plain = plain && back.problems.is_empty();
         for line in back.line.iter().chain(&back.problems) {
             summary.push('\n');
             summary.push_str(line);

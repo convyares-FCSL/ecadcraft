@@ -18,6 +18,7 @@
 use std::collections::BTreeSet;
 use std::sync::OnceLock;
 
+use ecad_electrical::ErrorKind;
 use serde_json::Value;
 
 use crate::agent::canvas_commands;
@@ -59,6 +60,8 @@ pub(crate) const READ_COMMANDS: &[&str] = &[
     // An issued revision opened read-only is a session view; nothing is recorded.
     "openrevision",
     "closerevision",
+    "comparerevisions",
+    "closecompare",
     // The History graph, steps, a point's details, the branch list, and a point
     // shown read-only, read the project or open a session view; nothing is recorded.
     "history",
@@ -125,7 +128,7 @@ pub fn is_read_command(id: &str) -> bool {
 
 /// Every command that only reads, whatever its parameters ([`is_read_command`]).
 pub fn read_commands() -> Vec<&'static str> {
-    let canvas_reads = canvas_commands::CANVAS_COMMANDS.iter().filter(|(_, o)| *o == Offered::Read).map(|(c, _)| *c);
+    let canvas_reads = canvas_commands::CANVAS_COMMANDS.iter().filter(|(_, o, _)| *o == Offered::Read).map(|(c, ..)| *c);
     READ_COMMANDS.iter().copied().chain(crate::commands::declared_reads()).chain(canvas_reads).collect()
 }
 
@@ -310,6 +313,16 @@ pub enum Refusal {
     /// The call would record more than one step.
     #[error("{}", one_step(.0))]
     OneStep(String),
+}
+
+impl Refusal {
+    /// What sort of refusal it is.
+    pub fn kind(&self) -> ErrorKind {
+        match self {
+            Refusal::WritesOff | Refusal::ReadOnly(_) => ErrorKind::ReadOnly,
+            Refusal::FileKey { .. } | Refusal::Never(_) | Refusal::NotOffered(_) | Refusal::OneStep(_) => ErrorKind::NotAllowed,
+        }
+    }
 }
 
 /// Whether the agent may run command `id` (its canonical id) with `params`. `writes` says whether

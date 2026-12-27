@@ -24,7 +24,7 @@ fn a_slot_on_its_own_supply_and_its_nodes_backplane_has_one_supply() {
     let node = DeviceId::parse(cpu["node"].as_str().unwrap()).unwrap();
     let slot = id(d.place("plcdq", "A91", [140.0, 120.0]));
     d.run("plcslot", json!({"slot": slot.hex(), "node": node.hex(), "slot_number": 3}));
-    for (k, v) in [("rating.backplane_current", "120 mA"), ("supply_current", "2 A")] {
+    for (k, v) in [("rating.backplane_current_drawn", "120 mA"), ("current_drawn", "2 A")] {
         d.run("setprop", json!({"device": slot.hex(), "key": k, "value": v}));
     }
     let fed = at(&mut d, slot, "L+");

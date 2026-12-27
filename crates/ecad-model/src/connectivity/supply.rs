@@ -3,12 +3,13 @@
 //!
 //! # Semantics
 //! - A row of the potentials table ([`super::wiring::PotentialDef`]) may carry a [`Supply`]; none
-//!   means not known, and nothing is inferred from the potential's name.
+//!   means not known. A DC one is filled in from the potential's name when it is made ([`super::potential_names`]).
 //! - Every voltage is the one the person typed; none is computed from another. A three-phase
 //!   supply has its line-to-line voltage and may have its line-to-neutral voltage
 //!   (`400/230 V 3~`); a single-phase supply has its line-to-neutral voltage (`230 V 1~`) and, with two
 //!   lines and a neutral or an earthed midpoint between them (split phase), may have the voltage between the
-//!   two lines (`120/240 V 1~`); a DC supply the voltage between its poles (`24 V DC`).
+//!   two lines (`120/240 V 1~`); a DC supply the voltage of its line against its return (`24 V DC`), below zero for a
+//!   negative line (`-15 V DC`).
 //! - The text form ([`fmt::Display`]) is the one people type: `400/230 V 3~ 50 Hz`, `400 V 3~`,
 //!   `230 V 1~ 50 Hz`, `120/240 V 1~ 60 Hz`, `24 V DC`.
 //!
@@ -65,7 +66,7 @@ pub enum Supply {
     },
     /// Direct current.
     Dc {
-        /// Between the poles.
+        /// Of the line against the return: below zero for a negative line.
         nominal: Volts,
     },
 }
@@ -88,11 +89,12 @@ impl Supply {
         }
     }
 
-    /// What is wrong with it, in words: a voltage or frequency that is not a number above zero, or
-    /// beyond [`MAX_VOLTS`] or 1 kHz; a line-to-neutral voltage not below the line-to-line.
+    /// What is wrong with it, in words: a voltage (a DC one without its sign) or frequency that is not a number above zero,
+    /// or beyond [`MAX_VOLTS`] or 1 kHz; a line-to-neutral voltage not below the line-to-line.
     pub fn problem(&self) -> Option<String> {
         let ok = |x: f64, max: f64| x.is_finite() && x > 0.0 && x <= max;
-        if self.voltages().into_iter().flatten().any(|v| !ok(v.0, MAX_VOLTS)) {
+        let size = |v: Volts| if matches!(self, Supply::Dc { .. }) { v.0.abs() } else { v.0 };
+        if self.voltages().into_iter().flatten().any(|v| !ok(size(v), MAX_VOLTS)) {
             return Some(format!("A supply's voltage is more than 0 and at most {MAX_VOLTS} V."));
         }
         if self.frequency().is_some_and(|f| !ok(f.0, MAX_HERTZ)) {
@@ -163,6 +165,8 @@ mod tests {
         assert!(split(120.0).problem().is_some() && split(f64::INFINITY).problem().is_some());
         assert_eq!(split(208.0).problem(), None, "no ratio is assumed");
         assert_eq!(Supply::Dc { nominal: Volts(24.0) }.problem(), None);
+        let below = Supply::Dc { nominal: Volts(-15.0) };
+        assert_eq!((below.problem(), below.to_string()), (None, "-15 V DC".to_string()));
     }
 
     #[test]

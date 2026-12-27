@@ -110,12 +110,9 @@ pub(crate) fn cable_value(doc: &Document, o: ObjectRef, key: &str, value: Option
     if key == crate::styles::cable::CABLE_TYPE {
         after.cable_type = match value {
             None => None,
-            Some(v) => Some(
-                crate::styles::cable::named(doc, v)
-                    .ok()
-                    .or_else(|| ecad_model::StyleRef::parse(v))
-                    .ok_or_else(|| CmdError::refused(format!("No cable type {:?} in this project's standards.", crate::cables::clip(v))))?,
-            ),
+            Some(v) => Some(crate::styles::cable::named(doc, v).ok().or_else(|| ecad_model::StyleRef::parse(v)).ok_or_else(|| {
+                CmdError::not_found("cable type", format!("No cable type {:?} in this project's standards.", crate::cables::clip(v)))
+            })?),
         };
         crate::styles::cable::sync_offered_cores(doc, cab, &mut after);
         return Ok(Op::modify_cable(k, cab, after));
@@ -149,7 +146,7 @@ pub(crate) fn cable_value(doc: &Document, o: ObjectRef, key: &str, value: Option
     Ok(Op::modify_cable(k, cab, after))
 }
 
-/// The `rating` key a `setprop` key on a cable names: `load`, or a rating input by its stored key
+/// The `rating` key a `setprop` key on a cable names: `current_drawn`, or a rating input by its stored key
 /// (`rating.basis`), `protected_by`; the cable type has its own row (its cores follow it).
 fn cable_rating_key(key: &str) -> Option<&'static str> {
     crate::circuits::commands::KEYS.iter().find(|r| r.3 && r.1 == key && r.0 != "cable_type").map(|r| r.0)
@@ -169,7 +166,7 @@ fn net_key(_: &Document, _: &ecad_model::registry::data::Registry, _: ObjectRef,
     Err(CmdError::refused(if key == ecad_model::connectivity::wiring::POTENTIAL_KEY { msg::USE_POTENTIAL } else { msg::USE_WIRENUMBER }))
 }
 
-/// The `rating` key a `setprop` key on a wire names: `basis` or `rating.basis`, `load`,
+/// The `rating` key a `setprop` key on a wire names: `basis` or `rating.basis`, `current_drawn`,
 /// `protected_by`.
 fn rating_key(key: &str) -> Option<&'static str> {
     let k = key.strip_prefix("rating.").unwrap_or(key);

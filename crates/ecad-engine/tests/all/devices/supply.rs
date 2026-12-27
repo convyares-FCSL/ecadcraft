@@ -154,6 +154,52 @@ fn the_row_follows_a_potential_set_on_another_wire_of_the_net() {
     assert_eq!(kept, fresh);
 }
 
+/// A DC motor on a 24 V line is offered 24 V, draws what its power, efficiency and voltage give, and has no row for being on
+/// DC; an AC motor there has one, and so has the DC motor on the mains.
+#[test]
+fn a_dc_motor_is_at_home_on_dc() {
+    let mut h = H::new(0x00d4_0035);
+    let mut table: Vec<Value> = h.run("wiresettings", json!({})).unwrap()["potentials"].as_array().unwrap().clone();
+    for row in &mut table {
+        match row["name"].as_str() {
+            Some("24V") => row["supply"] = json!("24 V DC"),
+            Some("L1") => row["supply"] = json!("400/230 V 3~ 50 Hz"),
+            _ => {}
+        }
+    }
+    h.run("wiresettings", json!({"potentials": table})).unwrap();
+    let mut on = |symbol: &str, x: f64, line: &str| -> (DeviceId, ecad_model::WireId) {
+        let c: DeviceId = id(&crate::common::place(&mut h, symbol, (x, 100.0)), "device");
+        let doc = h.doc();
+        let at = ecad_model::connectivity::derive::connection_point_positions(&doc, doc.page_order()[0])
+            .into_iter()
+            .find(|(t, _, _)| doc.connection_points().get(t).is_some_and(|p| p.device() == Some(c) && !p.protective_earth))
+            .map(|(_, _, p)| p)
+            .unwrap();
+        let w: ecad_model::WireId = id(&h.wire_pp(&[(at.x, at.y), (at.x, at.y + 40.0)]).unwrap(), "wire");
+        h.run("potential", json!({"wire": w.hex(), "value": line})).unwrap();
+        (c, w)
+    };
+    let (dc, wire) = on("motordc", 100.0, "24V");
+    let (ac, _) = on("motor1", 200.0, "24V");
+    assert!(matches!(&h.doc().devices()[&dc].device_type, DeviceType::Motor(m) if m.kind == ecad_model::objects::devices::MotorKind::Dc));
+    assert_eq!(voltage_row(&mut h, dc).1.map(|o| o.0).as_deref(), Some("24 V"));
+    let tag = |h: &mut H, c| ecad_electrical::devices::tags::tag_words(&h.doc(), c);
+    let ac = tag(&mut h, ac);
+    assert_eq!(mismatches(&mut h), [format!("{ac} is on a DC supply, 24V (24 V DC)")]);
+    for (key, value) in [("rating.power", "250 W"), ("rating.efficiency", "80")] {
+        h.run("setprop", json!({"device": dc.hex(), "key": key, "value": value})).unwrap();
+    }
+    let doc = h.doc();
+    let (amps, _) = ecad_electrical::circuits::budget::current_of(&doc, dc, doc.connectivity().net_of_conductor(wire));
+    assert!((amps - 13.0).abs() < 1e-9, "250 W / (24 V x 0.8): {amps}");
+    // An AC motor's fields are not its own.
+    assert!(h.run("setprop", json!({"device": dc.hex(), "key": "rating.frequency", "value": "50 Hz"})).is_err());
+    h.run("potential", json!({"wire": wire.hex(), "value": "L1"})).unwrap();
+    let dc = tag(&mut h, dc);
+    assert!(mismatches(&mut h).contains(&format!("{dc} is a DC motor on an AC supply, L1 (400/230 V 3~ 50 Hz)")));
+}
+
 /// A single-phase motor on a three-phase supply typed with no line-to-neutral voltage is a row,
 /// and nothing is offered: no voltage is computed from another.
 #[test]
@@ -170,7 +216,7 @@ fn a_single_phase_motor_on_a_supply_without_neutral_voltage_is_a_row() {
     let doc = h.doc();
     let at = ecad_model::connectivity::derive::connection_point_positions(&doc, doc.page_order()[0])
         .into_iter()
-        .find(|(t, _, _)| doc.connection_points().get(t).and_then(|x| x.device()) == Some(m))
+        .find(|(t, _, _)| doc.connection_points().get(t).is_some_and(|x| x.device() == Some(m) && !x.protective_earth))
         .map(|(_, _, p)| p)
         .unwrap();
     let w: ecad_model::WireId = id(&h.wire_pp(&[(at.x, at.y), (at.x, at.y + 40.0)]).unwrap(), "wire");
@@ -223,7 +269,7 @@ fn a_device_on_split_phase_sees_the_voltage_it_is_connected_to() {
     let amps = |h: &mut H, c: DeviceId| {
         let doc = h.doc();
         let net = doc.connection_points_of(c).find_map(|(t, _)| doc.connectivity().net_of(&ecad_model::connectivity::Node::ConnectionPoint(t)));
-        ecad_electrical::circuits::budget::running_of(&doc, c, net).0
+        ecad_electrical::circuits::budget::current_of(&doc, c, net).0
     };
     assert!((amps(&mut h, lamp_between) - 0.1).abs() < 1e-9 && (amps(&mut h, lamp_neutral) - 0.2).abs() < 1e-9);
     // A motor rated for the other voltage is a row, unless its potentials are left out.

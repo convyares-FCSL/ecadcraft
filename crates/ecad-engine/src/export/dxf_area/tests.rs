@@ -47,7 +47,7 @@ fn records(bytes: &[u8], kind: &str) -> usize {
 #[test]
 fn plain_areas_are_wipeouts_that_draw_their_own_lines_and_nothing_more() {
     let d = drawing([Wipeout::new(square(10.0)), Wipeout::new(square(5.0))]);
-    let bytes = write(&d, Version::R2018).unwrap();
+    let bytes = write(&d, &Default::default(), Version::R2018).unwrap();
     assert_eq!((records(&bytes, "WIPEOUT"), records(&bytes, "WIPEOUTVARIABLES"), records(&bytes, "LWPOLYLINE")), (2, 0, 0));
     assert!(!String::from_utf8_lossy(&bytes).contains(OURS));
     assert_eq!(kinds(&read(&bytes).unwrap()), kinds(&d));
@@ -62,7 +62,7 @@ fn holes_arcs_and_areas_without_their_line_come_back_as_they_went() {
     let placed = Insert { block: "plate".into(), insert: Vec3::new(80.0, 0.0, 0.0), scale: Vec3::new(1.0, 1.0, 1.0), rotation: 0.3 };
     d.add(Common::default(), EntityKind::Insert(placed));
     for version in VERSIONS {
-        let bytes = write(&d, version).unwrap();
+        let bytes = write(&d, &Default::default(), version).unwrap();
         assert_eq!((records(&bytes, "WIPEOUT"), records(&bytes, "WIPEOUTVARIABLES")), (5, 1));
         // Four outlines of the lined plate, on the page and in the block, and the square.
         assert_eq!(records(&bytes, "CIRCLE") + records(&bytes, "LWPOLYLINE"), 4 + 4 + 1);
@@ -74,13 +74,13 @@ fn holes_arcs_and_areas_without_their_line_come_back_as_they_went() {
         }
         assert_eq!(back.model.iter().count(), d.model.iter().count());
         assert_eq!(back.block("plate").unwrap().entities.iter().map(|e| e.kind.clone()).collect::<Vec<_>>(), [EntityKind::Wipeout(plate(true))]);
-        assert_eq!(kinds(&read(&write(&back, version).unwrap()).unwrap()), kinds(&back), "and again");
+        assert_eq!(kinds(&read(&write(&back, &Default::default(), version).unwrap()).unwrap()), kinds(&back), "and again");
     }
 }
 
 #[test]
 fn every_handle_and_name_of_the_file_is_there_once() {
-    let bytes = write(&drawing([plate(true)]), Version::R2018).unwrap();
+    let bytes = write(&drawing([plate(true)]), &Default::default(), Version::R2018).unwrap();
     let tags = craft_dxf::parse(&bytes).unwrap();
     let mut handles: Vec<u64> = tags.iter().filter(|t| t.code == 5).filter_map(|t| parse_handle(&t.str())).collect();
     // The header's seed comes first and is above them all.
@@ -112,7 +112,7 @@ fn a_hole_is_cut_out_of_the_one_outline_a_wipeout_has() {
 #[test]
 fn an_area_changed_by_another_program_or_too_long_to_carry_still_looks_the_same() {
     // Moved: a wipeout's own numbers change, our data does not.
-    let mut tags = craft_dxf::parse(&write(&drawing([plate(true)]), Version::R2018).unwrap()).unwrap();
+    let mut tags = craft_dxf::parse(&write(&drawing([plate(true)]), &Default::default(), Version::R2018).unwrap()).unwrap();
     let at = tags.iter().position(|t| t.code == 0 && t.str_ref() == Some("WIPEOUT")).unwrap();
     let x = tags.iter_mut().skip(at).find(|t| t.code == 10).unwrap();
     *x = DxfTag::f(10, x.f64() + 100.0);
@@ -125,7 +125,7 @@ fn an_area_changed_by_another_program_or_too_long_to_carry_still_looks_the_same(
 
     let round = |i: i32| Vec2::from_angle(f64::from(i) * std::f64::consts::TAU / 2000.0) * 50.0;
     let long = Wipeout { holes: vec![Outline::Circle(Circle::new(Vec2::ZERO, 9.0))], ..Wipeout::new((0..2000).map(round).collect::<Vec<_>>()) };
-    let back = kinds(&read(&write(&drawing([long]), Version::R2018).unwrap()).unwrap());
+    let back = kinds(&read(&write(&drawing([long]), &Default::default(), Version::R2018).unwrap()).unwrap());
     let [_, EntityKind::Wipeout(w), EntityKind::LwPolyline(_), EntityKind::Circle(_)] = back.as_slice() else { panic!("{back:?}") };
     let boundary = w.boundary.points(TOLERANCE);
     assert!(!w.line && point_in_polygon(&boundary, v(20.0, 3.0)) && !point_in_polygon(&boundary, v(2.0, 3.0)));

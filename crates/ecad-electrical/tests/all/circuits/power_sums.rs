@@ -82,7 +82,7 @@ fn a_diversity_group_typed_in_another_case_is_the_same_group() {
     let t = tree(vec![(1, SourceType::PowerSupply, w)]);
     let b = budget::budget(&d, &t, Options::default(), &|_| None);
     let s = &b.sources[&key(1)];
-    assert!((s.running - 4.0).abs() < 1e-9, "four of the six count, not three of each: {}", s.running);
+    assert!((s.current_drawn - 4.0).abs() < 1e-9, "four of the six count, not three of each: {}", s.current_drawn);
     assert_eq!(s.groups.len(), 1, "{:?}", s.groups);
     assert_eq!(s.groups[0].name, "Valves");
 }
@@ -126,7 +126,7 @@ fn a_load_of_two_breakers_counts_once_in_the_supply_above_both() {
     let w3 = Walk { nets: nets(&[2]), loads: BTreeMap::from([(DeviceId(10), nets(&[2])), (DeviceId(11), nets(&[2]))]), ..Walk::default() };
     let t = tree(vec![(1, SourceType::PowerSupply, top), (2, SourceType::Mcb, w2), (3, SourceType::Mcb, w3)]);
     let b = budget::budget(&d, &t, Options::default(), &|_| None);
-    let runs = |k: u128| b.sources[&key(k)].running;
+    let runs = |k: u128| b.sources[&key(k)].current_drawn;
     assert_eq!((runs(1), runs(2), runs(3)), (3.0, 2.0, 3.0));
     assert_eq!(NetLoads::of(&d, &t).net(NetKey(1)), Some(3.0));
 }
@@ -139,7 +139,7 @@ fn a_capacity_of_0_with_a_load_is_over() {
     let b = budget::budget(&d, &t, Options::default(), &|_| None);
     assert_eq!(power_command::check_word(&b.sources[&key(1)], 0.8, false), "over");
     let rows = power_checks::checks_with(&d, &t);
-    assert!(rows.iter().any(|c| c.kind == Kind::PowerOver && c.which().ends_with("runs 1 A; it gives 0 A")), "{rows:?}");
+    assert!(rows.iter().any(|c| c.kind == Kind::PowerOver && c.which().ends_with("loads draw 1 A; its capacity is 0 A")), "{rows:?}");
 }
 
 #[test]
@@ -157,7 +157,7 @@ fn a_loop_of_branches_is_a_row_and_leaves_the_same_draw_out_every_time() {
     let b = budget::budget(&d, &t, Options::default(), &|_| None);
     assert_eq!(b.loops, BTreeSet::from([(key(2), key(1))]), "-G02's draw on -G01 is the one left out");
     assert_eq!(budget::budget(&d, &t, Options::default(), &|_| None), b, "the same every time");
-    assert!(b.sources.values().all(|s| s.partial), "each runs at least what is given");
+    assert!(b.sources.values().all(|s| s.partial), "each draws at least what is given");
     let rows = power_checks::checks_with(&d, &t);
     assert_eq!(rows.iter().filter(|c| c.kind == Kind::PowerLoop).count(), 1, "{rows:?}");
 }
@@ -165,16 +165,16 @@ fn a_loop_of_branches_is_a_row_and_leaves_the_same_draw_out_every_time() {
 #[test]
 fn a_value_out_of_range_from_a_file_made_elsewhere_is_not_used_and_is_a_row() {
     let mut l = load(1.0, None);
-    l.datasheet.power.peak_current = Some(Amps(1e9));
+    l.datasheet.power.inrush = Some(Amps(1e9));
     let d = doc(vec![(1, psu(Some(10.0))), (10, l)]);
     let w = Walk { nets: nets(&[1]), loads: BTreeMap::from([(DeviceId(10), nets(&[1]))]), ..Walk::default() };
     let t = tree(vec![(1, SourceType::PowerSupply, w)]);
     let b = budget::budget(&d, &t, Options::default(), &|_| None);
-    assert!((b.sources[&key(1)].peak - 1.0).abs() < 1e-9, "the peak of 1e9 A is not used: {}", b.sources[&key(1)].peak);
+    assert!((b.sources[&key(1)].inrush - 1.0).abs() < 1e-9, "the inrush of 1e9 A is not used: {}", b.sources[&key(1)].inrush);
     let rows = power_checks::checks_with(&d, &t);
     let r: Vec<_> = rows.iter().filter(|c| c.kind == Kind::PowerValueIgnored).collect();
     assert_eq!(r.len(), 1, "{rows:?}");
-    assert!(r[0].which().ends_with("peak current is out of range and is not used"), "{}", r[0].which());
+    assert!(r[0].which().ends_with("inrush is out of range and is not used"), "{}", r[0].which());
 }
 
 #[test]

@@ -16,9 +16,9 @@ use crate::error::AppError;
 use crate::library::search::Pick;
 use crate::shell::app::App;
 
-/// Whether a device's symbols are drawn on page `page`: a schematic or single-line page, not a panel layout or a report.
+/// Whether a device's symbols are drawn on page `page`: a drawn page, not a panel layout or a report.
 pub(crate) fn takes_symbols(doc: &Document, page: PageId) -> bool {
-    matches!(doc.pages().get(&page).map(|x| &x.kind), Some(ecad_model::PageKind::Schematic))
+    matches!(doc.pages().get(&page).map(|x| &x.kind), Some(ecad_model::PageKind::Drawn))
         && ecad_electrical::styles::page::type_of(doc, page) != ecad_model::StyleRef::Builtin(ecad_electrical::styles::page::REPORT.into())
 }
 
@@ -46,7 +46,7 @@ impl CannotPlace {
         match self {
             CannotPlace::Contact(NoSymbol::Kind) => tr!("devices.place.no_symbol_draws_it").to_string(),
             CannotPlace::Contact(NoSymbol::Taken(l)) => tr!("devices.place.number_taken", n = l.clone()),
-            CannotPlace::Page => tr!("devices.place.open_a_schematic_page").to_string(),
+            CannotPlace::Page => tr!("devices.place.open_a_drawn_page").to_string(),
         }
     }
 }

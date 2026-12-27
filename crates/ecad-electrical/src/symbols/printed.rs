@@ -12,7 +12,7 @@
 //! - Every connection point stays on the 5 mm point grid ([`super::graphics::POINT_GRID_MM`]). A kind whose half size
 //!   would put a point between grid lines keeps that direction's design size (a change-over contact's width, a fuse
 //!   bank's height) or is moved by a grid step.
-//! - PLC slots and channels, connector bodies and pins are already at the reference's pitch and print as drawn.
+//! - An electronic circuit protector, PLC slots and channels, connector bodies and pins are already at the reference's pitch and print as drawn.
 //!
 //! This module excludes the drawings themselves ([`super::graphics`]) and text sizes (the text styles).
 
@@ -41,6 +41,9 @@ fn fit(s: &Starter) -> Fit {
         return AS_DRAWN;
     }
     let k = s.key;
+    if k.protector_channels().is_some() {
+        return AS_DRAWN;
+    }
     if matches!(k, K::Mcb1 | K::Mcb2 | K::Mcb3 | K::Mpcb3) {
         // A breaker: 15 mm from point to point, the line side on the grid line above the origin's.
         Fit { sy: 0.75, dy: 2.5, ..HALF }
@@ -87,8 +90,8 @@ pub(super) fn printed(s: &Starter) -> (Vec<Primitive>, Vec<ConnectionPointDef>) 
             },
             Primitive::Circle { center, radius } => Primitive::Circle { center: m(center), radius: radius * k },
             Primitive::Arc { center, radius, start, end } => Primitive::Arc { center: m(center), radius: radius * k, start, end },
-            Primitive::Text { at, height, rotation, value, halign, valign } => {
-                Primitive::Text { at: m(at), height: height * k, rotation, value, halign, valign }
+            Primitive::Text { at, height, rotation, value, halign, valign, width } => {
+                Primitive::Text { at: m(at), height: height * k, rotation, value, halign, valign, width: width.map(|w| w * k) }
             }
             Primitive::Point { at } => Primitive::Point { at: m(at) },
         })
@@ -101,6 +104,23 @@ pub(super) fn printed(s: &Starter) -> (Vec<Primitive>, Vec<ConnectionPointDef>) 
         })
         .collect();
     (g, c)
+}
+
+/// The texts a starter places itself: beside each channel of an electronic circuit protector, right of its contact, the
+/// current it is set to.
+pub(super) fn texts(key: StarterKey, c: &[ConnectionPointDef]) -> Vec<ecad_model::TextSlot> {
+    if key.protector_channels().is_none() {
+        return Vec::new();
+    }
+    let channel = |d: &&ConnectionPointDef| d.key.as_def().is_some_and(ecad_model::naming::words::is_digits);
+    let slot = |d: &ConnectionPointDef| ecad_model::TextSlot {
+        text: ecad_model::SlotText::PointRating(d.key.to_string()),
+        at: Pt::new(d.at.x + 1.5, 2.5),
+        h: Default::default(),
+        v: Default::default(),
+        rotation: Default::default(),
+    };
+    c.iter().filter(channel).map(slot).collect()
 }
 
 /// `c` with each point named in `spots` moved there.
@@ -176,17 +196,24 @@ fn drawn_anew(key: StarterKey, c: &[ConnectionPointDef]) -> Option<(Vec<Primitiv
             vec![rect((-7.5, -5.0), (7.5, 10.0)), line((-7.5, -5.0), (7.5, 10.0)), text((-6.5, 6.0), 2.5, "~"), text((3.5, -4.0), 2.5, "=")],
             placed(c, &[("L", -5.0, 10.0), ("N", 0.0, 10.0), ("PE", 5.0, 10.0), ("+", 0.0, -5.0), ("-", 5.0, -5.0)]),
         )
-    } else if matches!(key, K::Motor3 | K::Motor1) {
+    } else if matches!(key, K::Motor3 | K::Motor1 | K::Motordc) {
         let r = 6.0;
         let three = key == K::Motor3;
-        let mut g = vec![circle(0.0, 0.0, r), text((-1.2, -0.3), 3.0, "M"), text((-1.5, -3.6), 1.8, if three { "3~" } else { "1~" })];
-        let xs: &[f64] = if three { &[-5.0, 0.0, 5.0] } else { &[-5.0, 5.0] };
+        let (runs_on, [first, second]) = if three {
+            ("3~", ["U1", "V1"])
+        } else if key == K::Motordc {
+            ("=", ["A1", "A2"])
+        } else {
+            ("1~", ["U1", "U2"])
+        };
+        let mut g = vec![circle(0.0, 0.0, r), text((-1.2, -0.3), 3.0, "M"), text((-1.5, -3.6), 1.8, runs_on)];
+        let xs: &[f64] = if three { &[-5.0, 0.0, 5.0] } else { &[0.0, 5.0] };
         g.extend(xs.iter().map(|x| line((*x, 10.0), meets(x * 0.6, r, 0.0, true))));
         g.push(poly(&[(10.0, 10.0), (10.0, 0.0), (r, 0.0)], false));
         let spots: &[(&str, f64, f64)] = if three {
-            &[("U1", -5.0, 10.0), ("V1", 0.0, 10.0), ("W1", 5.0, 10.0), ("PE", 10.0, 10.0)]
+            &[(first, -5.0, 10.0), (second, 0.0, 10.0), ("W1", 5.0, 10.0), ("PE", 10.0, 10.0)]
         } else {
-            &[("U1", -5.0, 10.0), ("U2", 5.0, 10.0), ("PE", 10.0, 10.0)]
+            &[(first, 0.0, 10.0), (second, 5.0, 10.0), ("PE", 10.0, 10.0)]
         };
         (g, placed(c, spots))
     } else if key == K::Trafo {

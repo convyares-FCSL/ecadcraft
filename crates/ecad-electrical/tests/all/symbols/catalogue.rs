@@ -40,6 +40,7 @@ const STARTER_IDS: &[(&str, u128)] = &[
     ("lamp", 0x0000_ecad_0018_5ea1_0000_0000_0001_000c),
     ("motor3", 0x0000_ecad_0018_5ea1_0000_0000_0001_000d),
     ("motor1", 0x0000_ecad_0018_5ea1_0000_0000_0001_000e),
+    ("motordc", 0x0000_ecad_0018_5ea1_0000_0000_0001_0017),
     ("trafo", 0x0000_ecad_0018_5ea1_0000_0000_0001_000f),
     ("terminal_block", 0x0000_ecad_0018_5ea1_0000_0000_0001_0010),
     ("terminal_block_pe", 0x0000_ecad_0018_5ea1_0000_0000_0001_0015),
@@ -67,6 +68,12 @@ const STARTER_IDS: &[(&str, u128)] = &[
     ("mcb3", 0x0000_ecad_0018_5ea1_0000_0000_0001_0110),
     ("mpcb3", 0x0000_ecad_0018_5ea1_0000_0000_0001_0111),
     ("overload3", 0x0000_ecad_0018_5ea1_0000_0000_0001_0112),
+    ("ecp2", 0x0000_ecad_0018_5ea1_0000_0000_0001_0115),
+    ("ecp4", 0x0000_ecad_0018_5ea1_0000_0000_0001_0116),
+    ("ecp8", 0x0000_ecad_0018_5ea1_0000_0000_0001_0117),
+    ("ecpfeed", 0x0000_ecad_0018_5ea1_0000_0000_0001_0118),
+    ("ecpchannel", 0x0000_ecad_0018_5ea1_0000_0000_0001_0119),
+    ("ecpreset", 0x0000_ecad_0018_5ea1_0000_0000_0001_011a),
     ("prox3", 0x0000_ecad_0018_5ea1_0000_0000_0001_0201),
     ("floatno", 0x0000_ecad_0018_5ea1_0000_0000_0001_0202),
     ("floatnc", 0x0000_ecad_0018_5ea1_0000_0000_0001_0203),
@@ -169,6 +176,7 @@ const STARTER_IDS: &[(&str, u128)] = &[
     ("chrtd", 0x0000_ecad_0018_5ea1_0000_0000_0001_0410),
     ("chiol", 0x0000_ecad_0018_5ea1_0000_0000_0001_0411),
     ("chtc", 0x0000_ecad_0018_5ea1_0000_0000_0001_0412),
+    ("chterm", 0x0000_ecad_0018_5ea1_0000_0000_0001_0413),
 ];
 
 #[test]
@@ -215,10 +223,10 @@ fn every_starter_is_valid_and_on_the_grid() {
         bare.origin = None;
         assert_eq!(ecad_file::definition_hash(&bare).unwrap(), o.content_hash);
     }
-    // The 21 basic symbols (with the two continuations and the PE terminal block), the families'
-    // 20 + 21 + 27 + 8, the multi-level terminal blocks (31), connector pins (3), cable marks (2),
-    // PLC modules (3) and channel cells (7).
-    assert_eq!(STARTERS.len(), 21 + 20 + 21 + 27 + 8 + 31 + 3 + 2 + 3 + 7);
+    // The 22 basic symbols (with the two continuations and the PE terminal block), the families'
+    // 20 + 21 + 27 + 8, the electronic circuit protector (6), the multi-level terminal blocks (31), connector pins (3), cable marks (2),
+    // PLC modules (3), channel cells (7) and a slot's terminal (1).
+    assert_eq!(STARTERS.len(), 22 + 20 + 21 + 27 + 8 + 6 + 31 + 3 + 2 + 3 + 7 + 1);
     // A family's definition IDs sit in its block.
     for s in STARTERS.iter().filter(|s| s.family != SymbolFamily::Basic) {
         let n = s.id.0 - DEF_BASE;
@@ -255,6 +263,12 @@ const NEW: &[(&str, f64, f64, &str)] = &[
     ("mcb3", 12.75, 15.0, "1/2/3/4/5/6"),
     ("mpcb3", 13.5, 15.0, "1/2/3/4/5/6"),
     ("overload3", 14.0, 10.0, "1/2/3/4/5/6"),
+    ("ecp2", 32.5, 30.0, "L+/M/1/2"),
+    ("ecp4", 52.5, 30.0, "L+/M/1/2/3/4"),
+    ("ecp8", 92.5, 30.0, "L+/M/1/2/3/4/5/6/7/8"),
+    ("ecpfeed", 14.0, 30.0, "L+/M"),
+    ("ecpchannel", 15.0, 26.0, "1"),
+    ("ecpreset", 5.0, 7.5, "RST"),
     ("prox3", 20.0, 10.0, "1/3/4"),
     ("floatno", 4.75, 10.0, "13/14"),
     ("floatnc", 5.75, 10.0, "11/12"),
@@ -304,25 +318,26 @@ const NEW: &[(&str, f64, f64, &str)] = &[
     ("usba", 30.0, 10.0, "1/2/3/4/SH"),
     ("usbb", 30.0, 10.0, "1/2/3/4/SH"),
     // Cells at the pack's pitch, bodies as power ends.
-    ("plccpu", 20.0, 10.0, "L+/M"),
-    ("plcps", 25.0, 50.0, "L/N/PE/L+/M"),
-    ("plcdi", 20.0, 10.0, "L+/M"),
-    ("plcdq", 20.0, 10.0, "L+/M"),
-    ("plcai", 20.0, 10.0, "L+/M"),
-    ("plcao", 20.0, 10.0, "L+/M"),
-    ("plcrtd", 20.0, 10.0, "L+/M"),
-    ("plciol", 20.0, 10.0, "L+/M"),
+    ("plccpu", 40.0, 10.0, "L+/M"),
+    ("plcps", 60.0, 50.0, "L/N/PE/L+/M"),
+    ("plcdi", 40.0, 10.0, "L+/M"),
+    ("plcdq", 40.0, 10.0, "L+/M"),
+    ("plcai", 40.0, 10.0, "L+/M"),
+    ("plcao", 40.0, 10.0, "L+/M"),
+    ("plcrtd", 40.0, 10.0, "L+/M"),
+    ("plciol", 40.0, 10.0, "L+/M"),
     // PLC modules.
-    ("plcim", 20.0, 10.0, "L+/M"),
-    ("plcpm", 20.0, 10.0, "L+/M"),
-    ("plccm", 20.0, 10.0, "P1/P2"),
+    ("plcim", 40.0, 10.0, "L+/M"),
+    ("plcpm", 40.0, 10.0, "L+/M"),
+    ("plccm", 40.0, 10.0, "P1/P2"),
     ("chdi", 20.0, 19.0, ".in"),
     ("chdq", 20.0, 19.0, ".out"),
-    ("chai", 40.0, 20.5, ".U+/.U-/.Uv/.I+"),
-    ("chao", 20.0, 20.5, ".+/.-"),
-    ("chrtd", 40.0, 19.0, ".I+/.S+/.S-/.I-"),
-    ("chtc", 20.0, 19.0, ".+/.-"),
-    ("chiol", 40.0, 19.0, ".C/.RES/.US/.M"),
+    ("chai", 80.0, 20.5, ".U+/.U-/.Uv/.I+"),
+    ("chao", 40.0, 20.5, ".+/.-"),
+    ("chrtd", 80.0, 19.0, ".I+/.S+/.S-/.I-"),
+    ("chtc", 40.0, 19.0, ".+/.-"),
+    ("chiol", 80.0, 19.0, ".C/.RES/.US/.M"),
+    ("chterm", 20.0, 1.5, "1"),
     // The definition keys are the side keys.
     ("pinpair", 3.0, 10.0, ".s/.p"),
     ("pins", 3.0, 5.0, ".s"),
@@ -366,8 +381,9 @@ fn the_basic_starters_keep_their_content_hashes() {
         ("pbnc", "7081ab49e54832b867837624165047af62be747810c2ee5697e0da27bc9618e8"),
         ("sel", "3319005d576030a96ba64c2221981413a7d1346e47a9d5dfca3baa30618e1c96"),
         ("lamp", "cae2ab6911336ef944c370383d3821ab5e2ca5fa59421edac24288fe809fe036"),
-        ("motor3", "dae8cab9fcc9c33c8d39c3e263a05f6707b1786a169cd5d5c5409cf3fc86565f"),
-        ("motor1", "6b54222c88fce9682a52a75f3c86ceb9783d17ad3b50c8272638da7870c53620"),
+        ("motor3", "f35a48e75f39a6f680ad307590ce1ea71bc0815af4da2ad8f1c7ed5cee216ed2"),
+        ("motor1", "0c06c988628e2f5742f8e53461a6ea461660a7e1b863c80e50d14a43b5b92646"),
+        ("motordc", "2a2fa65153d86deec967e267052ea282d2f48370e8dc11a3d4c7cf83aa66721e"),
         ("trafo", "95cf22e32b2427d7f08e5d13cb82c914cda652c7f7737df10d80200f85aa86f7"),
         ("terminal_block", "6221936a737f2eb2e90eef4970c939b7a389fe1d81f969fc0353c57178067d8e"),
         ("terminal_block_pe", "e7f61dddc0138b367ab1f4b614403994c9cb5e770a8cf21e2d364d181c27ac05"),
@@ -428,6 +444,7 @@ fn changeover_labels_follow_the_sequence_digit() {
 fn quiet_points_table() {
     let quiet = |key: &str| by_key(key).map(|s| s.labels().into_iter().filter(|l| is_quiet(s, l)).collect::<Vec<_>>()).unwrap_or_default();
     assert_eq!(quiet("fusebank4"), ["M", "1", "2", "3", "4"]);
+    assert_eq!(quiet("ecp2"), ["M", "1", "2"]);
     assert_eq!(quiet("rj45").len(), 9);
     assert!(quiet("co").is_empty());
     assert!(quiet("coil").is_empty());
@@ -467,13 +484,28 @@ fn search_table() {
         keys("plc"),
         [
             "di", "do", "plccpu", "plcps", "plcdi", "plcdq", "plcai", "plcao", "plcrtd", "plciol", "plcim", "plcpm", "plccm", "chdi", "chdq", "chai",
-            "chao", "chrtd", "chtc", "chiol"
+            "chao", "chrtd", "chtc", "chiol", "chterm"
         ]
     );
     assert_eq!(keys("contact"), ["coil", "no", "nc", "power3", "co", "swco", "power1", "power2", "power4", "ssrin", "ssrout"]);
     assert_eq!(
         keys("fuse"),
-        ["fuse", "fuse_terminal_block", "fusebank4", "fusebank6", "fusebank8", "fusebank10", "fusebank12", "terminal_block_fuse"]
+        [
+            "fuse",
+            "fuse_terminal_block",
+            "fusebank4",
+            "fusebank6",
+            "fusebank8",
+            "fusebank10",
+            "fusebank12",
+            "ecp2",
+            "ecp4",
+            "ecp8",
+            "ecpfeed",
+            "ecpchannel",
+            "ecpreset",
+            "terminal_block_fuse"
+        ]
     );
     assert_eq!(
         keys("protection"),
@@ -490,11 +522,57 @@ fn search_table() {
             "isolator3",
             "mcb3",
             "mpcb3",
-            "overload3"
+            "overload3",
+            "ecp2",
+            "ecp4",
+            "ecp8",
+            "ecpfeed",
+            "ecpchannel",
+            "ecpreset"
         ]
     );
     assert!(keys("xyz").is_empty());
     assert!(keys("basic").is_empty());
     assert_eq!(keys("").len(), STARTERS.len());
     assert!(keys(&"z".repeat(10_000)).is_empty());
+}
+
+/// Where the poles of `s` stand across, left to right: a column with a point at the line side and one at the load side,
+/// or each phase lead of a motor. Empty for a symbol that is no switching or protective device and no motor.
+fn pole_columns(s: &Starter) -> Vec<f64> {
+    use ecad_model::DeviceGroup as G;
+    let d = s.definition().unwrap();
+    let motor = s.key.device_group() == G::Motor;
+    if !motor && !matches!(s.key.device_group(), G::Protection | G::Switching) {
+        return Vec::new();
+    }
+    let at: Vec<(Pt, bool)> = d.connection_points.iter().map(|c| (c.at, c.label.as_ref().is_some_and(|l| l.as_str() == "PE"))).collect();
+    let pole = |p: &Pt| p.y > 0.0 && (motor || at.iter().any(|(q, _)| q.x == p.x && q.y < 0.0));
+    let mut xs: Vec<f64> = at.iter().filter(|(p, pe)| !pe && pole(p)).map(|(p, _)| p.x).collect();
+    xs.sort_by(f64::total_cmp);
+    xs
+}
+
+#[test]
+fn the_poles_of_every_symbol_line_up() {
+    let mut seen = BTreeMap::new();
+    for s in STARTERS {
+        let xs = pole_columns(s);
+        // The same columns for every symbol with as many poles, so that a breaker, a contactor, an overload relay and a
+        // motor placed at one x are joined by straight wires.
+        let want: &[f64] = match xs.len() {
+            0 | 1 => continue,
+            2 => &[0.0, 5.0],
+            3 => &[-5.0, 0.0, 5.0],
+            _ => &[-5.0, 0.0, 5.0, 10.0],
+        };
+        assert_eq!(xs, want, "{}", s.key);
+        for c in &s.definition().unwrap().connection_points {
+            assert_eq!((c.at.x % SYMBOL_GRID_MM, c.at.y % SYMBOL_GRID_MM), (0.0, 0.0), "{} is off the grid", s.key);
+        }
+        seen.entry(xs.len()).or_insert_with(Vec::new).push(s.key.word());
+    }
+    assert_eq!(seen[&2], ["mcb2", "motor1", "motordc", "power2", "rcbo2", "rcd2"]);
+    assert_eq!(seen[&3], ["power3", "motor3", "isolator3", "mcb3", "mpcb3", "overload3"]);
+    assert_eq!(seen[&4], ["power4", "rcd4"]);
 }

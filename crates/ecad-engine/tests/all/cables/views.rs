@@ -338,6 +338,7 @@ fn edits_on_the_fan_are_refused_and_json_forms_still_work() {
                 b: ecad_canvas::geom::Vec3::new(1.0, 1.0, 0.0),
             }),
         },
+        0,
     )
     .unwrap_err();
     assert_eq!(e.to_string(), views::LAYER_RESERVED);
@@ -575,10 +576,7 @@ fn hovering_a_fan_line_shows_the_cable() {
     view(&mut g.h, g.c1, "fan");
     let h = fan_handles(&mut g.h, g.page)[0];
     let lines = g.h.p(|p| hover_lines(p, uid, h)).unwrap();
-    assert_eq!(
-        lines,
-        ["Cable -C01".to_string(), format!("id {}", g.c1.hex()), "View: fan".into(), "Wires: 3".into(), "  W0".into(), "  W5".into(), "  W10".into()]
-    );
+    assert_eq!(lines, ["Cable -C01".to_string(), "View: fan".into(), "Wires: 3".into(), "  W0".into(), "  W5".into(), "  W10".into()]);
 }
 
 /// A selection switches every cable it names (all fan → traditional,
@@ -1912,12 +1910,12 @@ fn edits_of_the_fan_are_refused_and_change_nothing() {
         let _ = g.h.s.input(Input::Cancel);
         assert_eq!(g.h.head(), head, "{cmd}");
     }
-    // Hover a fan line: the cable with `View: fan` after `id …`.
+    // Hover a fan line: the cable with `View: fan` after its name.
     let uid = g.h.p(|p| p.pages[&g.page].uid).unwrap();
     let lines = g.h.p(|p| hover_lines(p, uid, trunk)).unwrap_or_default();
     assert!(lines.first().is_some_and(|l| l == "Cable -C01"), "{lines:?}");
     let at = lines.iter().position(|l| l == "View: fan").expect("View: fan");
-    assert!(lines.get(at - 1).is_some_and(|l| l.starts_with("id ")), "after the id line: {lines:?}");
+    assert_eq!(at, 1, "after its name: {lines:?}");
     // Programmatic calls ignore the view.
     let line = g.h.route_of(g.page, g.wires[1]);
     g.h.run("disconnect", json!({"route": line.hex(), "end": "B"})).unwrap();

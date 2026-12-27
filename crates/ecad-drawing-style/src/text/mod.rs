@@ -398,6 +398,7 @@ mod tests {
                     role: ecad_model::Role::default(),
                     items: Vec::new(),
                     connection_points: Default::default(),
+                    locked: false,
                 },
             );
         });

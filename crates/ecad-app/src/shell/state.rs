@@ -377,7 +377,7 @@ pub struct ShellState {
     /// in a window under [`crate::shell::layout::TWO_ROW_MIN_H`] tall.
     pub ribbon_one_row: bool,
     pub left: LeftState,
-    /// Where the four floating panel cards sit on a page ([`crate::shell::cards`]).
+    /// Where the floating panel cards sit on a page ([`crate::shell::cards`]).
     pub cards: crate::shell::cards::CardPlaces,
     /// A card being dragged by its grip. View state, never stored.
     #[serde(skip)]
@@ -401,6 +401,8 @@ pub struct ShellState {
     pub table_export: Option<crate::commands::ribbon::TableExport>,
     /// The kind of file Export made last: first in its list.
     pub last_export: crate::commands::ribbon::TableExport,
+    /// What Multi-wire drew last: its choices the next time.
+    pub wire_set: ecad_engine::wires::multi::Choice,
     /// Where the bottom bar sits ([`crate::shell::cards::BarPlace`]).
     pub bar_place: crate::shell::cards::BarPlace,
     /// The bottom bar being dragged. View state, never stored.
@@ -408,8 +410,20 @@ pub struct ShellState {
     pub bar_drag: Option<crate::shell::cards::BarDrag>,
     /// How tall each open card is (its "…" menu and its resize bar).
     pub card_size: [crate::shell::cards::CardSize; crate::shell::cards::Card::N],
-    /// Which cards are open and pinned, and Auto-collapse.
+    /// How wide the cards of each side are, by dragging their inner edge, in [`crate::shell::cards::Column`]'s order;
+    /// `None`: as each workspace has them.
+    pub side_width: [Option<f32>; 2],
+    /// The least width each side's headers need, in the same order. View state, set each frame, never stored.
+    #[serde(skip)]
+    pub side_least: [f32; 2],
+    /// The release whose What's new was read or closed here; empty: none yet.
+    pub news_seen: String,
+    /// Which cards are on, open and pinned, and Auto-collapse.
     pub card_open: crate::shell::cards::Cards,
+    /// Which of [`crate::shell::cards::Card::SELECTION`] were open on the pages when a table is shown, and beside the
+    /// tables when a page is ([`ShellState::set_workspace`]). View state, never stored.
+    #[serde(skip)]
+    pub other_side_open: Option<[bool; crate::shell::cards::Card::SELECTION.len()]>,
     /// The pinned sections of the selection cards, by section id ([`crate::inspector`]).
     pub pinned_sections: std::collections::BTreeSet<String>,
     /// What the Properties card shows.
@@ -440,6 +454,12 @@ pub struct ShellState {
     pub settings_opens: SettingsOpens,
     /// How a list longer than its room is shown (`ui.longlists`, Settings ▸ Appearance), per computer.
     pub long_lists: LongLists,
+    /// The folder new projects go in (Settings ▸ Projects and copies), per computer; empty for ECAD's own.
+    pub projects_folder: String,
+    /// How many days' copies of a project are kept (Settings ▸ Projects and copies), per computer.
+    pub copies_kept: u16,
+    /// The folder of the daily copies; empty for ECAD's own.
+    pub copies_folder: String,
     /// The Library shows the symbol builder (its tool strip, and the 380 px right
     /// panel). View state, never stored.
     #[serde(skip)]
@@ -468,7 +488,11 @@ impl Default for ShellState {
             card_drag: None,
             card_want: [0.0; crate::shell::cards::Card::N],
             card_size: [crate::shell::cards::CardSize::Auto; crate::shell::cards::Card::N],
+            side_width: [None; 2],
+            side_least: [0.0; 2],
+            news_seen: String::new(),
             card_open: crate::shell::cards::Cards::default(),
+            other_side_open: None,
             pinned_sections: std::collections::BTreeSet::new(),
             bar_place: crate::shell::cards::BarPlace::Bottom,
             table_swapped: false,
@@ -477,6 +501,7 @@ impl Default for ShellState {
             table_drag: None,
             table_export: None,
             last_export: Default::default(),
+            wire_set: Default::default(),
             bar_drag: None,
             right_tab: RightTab::Device,
             companion: None,
@@ -491,6 +516,9 @@ impl Default for ShellState {
             language: crate::languages::Language::Auto,
             settings_opens: SettingsOpens::ProjectInfo,
             long_lists: LongLists::Pages,
+            projects_folder: String::new(),
+            copies_kept: ecad_engine::copies::DAYS,
+            copies_folder: String::new(),
             builder: false,
             review: false,
             compare: false,
@@ -500,6 +528,35 @@ impl Default for ShellState {
 }
 
 impl ShellState {
+    /// Show workspace `w`. The pages (Draw, Panels) and the tables each have their own open and closed cards about what is
+    /// selected: a row picked in a table opens Device there, and leaves it on the pages as it was.
+    pub fn set_workspace(&mut self, w: Workspace) {
+        use crate::shell::cards::Card;
+        let on_pages = |w: Workspace| w.group() == WorkspaceGroup::Design;
+        let crosses = on_pages(self.workspace) != on_pages(w);
+        self.workspace = w;
+        if !crosses {
+            return;
+        }
+        let here = Card::SELECTION.map(|c| self.card_open.open[c.index()]);
+        if let Some(there) = self.other_side_open.replace(here) {
+            for (c, open) in Card::SELECTION.into_iter().zip(there) {
+                self.card_open.open[c.index()] = open;
+            }
+        }
+    }
+
+    /// Where the cards stand, how wide and tall they are and where the bottom bar sits, as ECAD starts with them. Which
+    /// cards are on, open and pinned stays.
+    pub fn reset_layout(&mut self) {
+        let new = ShellState::default();
+        self.cards = new.cards;
+        self.card_size = new.card_size;
+        self.side_width = new.side_width;
+        self.bar_place = new.bar_place;
+        self.table_swapped = new.table_swapped;
+    }
+
     /// The tab `w` shows: the one it last showed, or its first.
     pub fn tab_of(&self, w: Workspace) -> Tab {
         self.tabs.get(&w).copied().filter(|t| w.tabs().contains(t)).unwrap_or_else(|| w.first_tab())
@@ -573,6 +630,8 @@ pub struct ProjectViews {
     /// By page ID (hex).
     pub pages: BTreeMap<String, PageView>,
     pub last_page: Option<String>,
+    /// The output set Publish showed last, by its ID; none: Full booklet.
+    pub output_set: Option<String>,
     /// When it was last opened, as a counter (larger is more recent).
     pub opened: u64,
 }

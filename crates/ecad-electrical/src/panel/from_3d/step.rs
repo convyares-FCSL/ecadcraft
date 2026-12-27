@@ -4,7 +4,7 @@
 //! - Each thing is worked out as it will be and compared with what it is: a thing that stays the same is in no op, so an update that
 //!   moves one device records that device and the enclosure.
 //! - `in_3d` becomes what this drawing says, whatever was answered: so an answer is not asked for again.
-//! - A run that takes the place of ECAD's own takes its note, its fill limit, its part where 3D has none, and what refers to it: the
+//! - A run that takes the place of ECAD's own takes its note, its part where 3D has none, and what refers to it: the
 //!   footprints and busbars on it, dimensions measured from it and the detail pages of it.
 //! - A footprint 3D does not have goes with its rail when 3D moved the rail.
 
@@ -159,9 +159,7 @@ pub(super) fn run_kind(r: &DrawnRun, style: TrunkingStyle) -> Option<PanelItemKi
     let (from, axis, length) = (r.place.from, r.place.axis, r.length);
     Some(match r.kind {
         DrawnRunKind::Rail(profile) => PanelItemKind::Rail { from, length, axis, profile: profile?, part },
-        DrawnRunKind::Trunking(s) => {
-            PanelItemKind::Trunking { from, length, axis, width: r.width, depth: r.depth, style: s.unwrap_or(style), fill_limit: None, part }
-        }
+        DrawnRunKind::Trunking(s) => PanelItemKind::Trunking { from, length, axis, width: r.width, depth: r.depth, style: s.unwrap_or(style), part },
     })
 }
 
@@ -436,6 +434,7 @@ impl Draft<'_> {
             role: Role::Footprint,
             items: Vec::new(),
             connection_points: Default::default(),
+            locked: false,
         };
         self.reps.push(Op::LinkRepresentation { id: rep_id, rep });
     }

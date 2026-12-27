@@ -46,7 +46,7 @@ fn the_load_tree_follows_its_update_map() {
     assert_eq!(loads, 2, "the coil and the lamp");
 
     // Datasheet values, a description and a location re-sum only.
-    h.run("setprop", json!({"device": k, "key": "dissipation", "value": "3"})).unwrap();
+    h.run("setprop", json!({"device": k, "key": "heat_loss", "value": "3"})).unwrap();
     assert_eq!(kept_matches(&mut h), 0, "a datasheet value walks nothing again");
     h.run("setprop", json!({"device": q, "key": "description", "value": "Control"})).unwrap();
     assert_eq!(kept_matches(&mut h), 0);

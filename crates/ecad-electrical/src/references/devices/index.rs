@@ -263,6 +263,8 @@ impl RefIndex {
             | Effect::FieldRule { .. }
             | Effect::CheckChoice
             | Effect::BomOrder
+            | Effect::OutputSet
+            | Effect::Report
             | Effect::Designation { .. }
             | Effect::Project { .. }
             | Effect::Aid { .. }

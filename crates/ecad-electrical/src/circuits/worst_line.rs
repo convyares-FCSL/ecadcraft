@@ -22,7 +22,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use ecad_model::Document;
+use super::paths::Paths;
 use ecad_model::connectivity::supply::Supply;
 
 use super::circuit::{NoDrop, RestsOn};
@@ -98,7 +98,7 @@ fn neutral(cores: &[Core], split: bool) -> f64 {
 impl Lines {
     /// The lines of cable `s`, on supply `on`: a three-phase one, or a split-phase one of which it has both lines, or feeds
     /// loads both to the neutral and between the lines. None for any other, which is one way out and back.
-    pub(crate) fn of(doc: &Document, s: RatedSubject, loads: &NetLoads, on: Supply) -> Option<Lines> {
+    pub(crate) fn of(doc: &Paths<'_>, s: RatedSubject, loads: &NetLoads, on: Supply) -> Option<Lines> {
         let (split, line_to_line, line_to_neutral) = match on {
             Supply::Ac3 { line_to_line, line_to_neutral, .. } => (false, line_to_line, line_to_neutral),
             Supply::Ac1 { line_to_line: Some(line_to_line), line_to_neutral, .. } => (true, line_to_line, Some(line_to_neutral)),

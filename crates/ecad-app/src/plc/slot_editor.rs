@@ -97,6 +97,8 @@ pub struct Info {
     /// Its terminals as `plcterminals` takes them, empty when they are counted, and where they come from.
     pub terminals: String,
     pub terminals_from: ecad_electrical::plc::terminals::Source,
+    /// Its supplies, commons and shields that no page draws, by their printed texts.
+    pub terminals_left: Vec<String>,
 }
 
 /// The editor's state: field buffers by key (`(model value, text)`), the accessory form, a refusal.
@@ -200,8 +202,8 @@ pub fn info(t: &mut App, i: usize) -> Option<Info> {
             count: slot.has_channels.then_some(slot.channels),
             by_place: data.filter(|_| kinds.len() > 1).map(ecad_model::objects::plc::PlcSlot::is_by_place),
             undrawn: symbols.is_empty(),
-            backplane: crate::plc::list::milliamps(ecad_electrical::plc::edit::slot_of(doc, c).and_then(|m| m.backplane_current).map(|a| a.0)),
-            supplies: data.filter(|m| m.feeds_backplane()).map(|m| crate::plc::list::milliamps(m.backplane_budget.map(|a| a.0))),
+            backplane: crate::plc::list::milliamps(ecad_electrical::plc::edit::slot_of(doc, c).and_then(|m| m.backplane_current_drawn).map(|a| a.0)),
+            supplies: data.filter(|m| m.feeds_backplane()).map(|m| crate::plc::list::milliamps(m.backplane_capacity.map(|a| a.0))),
             subtitle: match (&node, slot.slot_number) {
                 (Some(node), Some(n)) => {
                     tr!("plc.slot_editor.kind_node_and_slot", kind = kind.to_string(), node = node.to_string(), slot_number = n.to_string())
@@ -233,6 +235,7 @@ pub fn info(t: &mut App, i: usize) -> Option<Info> {
             parts,
             terminals: slot.terminals.as_ref().map(|t| ecad_electrical::plc::terminals::rows_text(t, slot.first)).unwrap_or_default(),
             terminals_from: slot.terminals_from,
+            terminals_left: ecad_electrical::plc::terminals::not_drawn(doc, c).iter().map(|(x, _)| x.name.to_string()).collect(),
         })
     })
     .ok()
@@ -297,8 +300,8 @@ pub fn field_line(c: DeviceId, key: &str, value: &str) -> Option<String> {
         "tag" => format!("setprop {}", json!({"device": c.hex(), "key": "tag", "value": v, "conflict": "swap"})),
         "description" | "function" | "location" | "manufacturer" | "manufacturer_part_no" => setprop(key),
         "channels" => setprop("plc.channels"),
-        "backplane" => setprop("rating.backplane_current"),
-        "supplies" => setprop("rating.backplane_budget"),
+        "backplane" => setprop("rating.backplane_current_drawn"),
+        "supplies" => setprop("rating.backplane_capacity"),
         "groups" => setprop("plc.groups"),
         "safety" => setprop("plc.safety_rated"),
         "slot" => {
@@ -540,8 +543,8 @@ pub(crate) fn identity(ui: &mut egui::Ui, info: &Info, st: &mut State, writable:
     }
     address_style(ui, info, st, writable, lines, c);
     match info.supplies {
-        Some(_) => field(ui, st, lines, c, writable, "supplies", tr!("plc.detail.backplane_supplied"), "", ""),
-        None => field(ui, st, lines, c, writable, "backplane", tr!("plc.detail.backplane_current"), "", ""),
+        Some(_) => field(ui, st, lines, c, writable, "supplies", tr!("plc.detail.backplane_capacity"), "", ""),
+        None => field(ui, st, lines, c, writable, "backplane", tr!("plc.detail.backplane_current_drawn"), "", ""),
     }
     terminals(ui, info, st, writable, lines, c);
 }
@@ -569,15 +572,23 @@ fn terminals(ui: &mut egui::Ui, info: &Info, st: &mut State, writable: bool, lin
         ecad_widgets::prim::author_id(&r, &id);
         r.clicked()
     };
+    let mut run = |p: PlcterminalsParams| lines.extend(line::<Plcterminals>(&p).ok().map(|l| (TERMINALS, l)));
     if !st.terminals_open {
+        if !info.terminals_left.is_empty() {
+            w::row(ui, tr!("plc.slot_editor.terminals_left"), |ui| {
+                ui.add(egui::Label::new(w::rich(ui, info.terminals_left.join(", "), ecad_widgets::tokens::ui_type::BODY, w::text_2())).wrap());
+            });
+            if button(ui, "draw", tr!("plc.slot_editor.terminals_draw"), writable && info.page.is_some()) {
+                run(PlcterminalsParams { slot: c.hex(), draw: Some(Vec::new()), ..Default::default() });
+            }
+        }
         st.terminals_open = button(ui, "open", tr!("plc.slot_editor.terminals_edit"), writable);
         return;
     }
     st.sync(TERMINALS, &info.terminals);
     ui.add(egui::Label::new(w::rich(ui, tr!("plc.slot_editor.terminals_columns"), ecad_widgets::tokens::ui_type::SMALL, w::text_2())).wrap());
-    let mut run = |rows: Option<String>, for_part: bool| {
-        let p = PlcterminalsParams { slot: c.hex(), rows: Some(rows), for_part: for_part.then_some(true) };
-        lines.extend(line::<Plcterminals>(&p).ok().map(|l| (TERMINALS, l)));
+    let mut set = |rows: Option<String>, for_part: bool| {
+        run(PlcterminalsParams { slot: c.hex(), rows: Some(rows), for_part: for_part.then_some(true), ..Default::default() });
     };
     if let Some((_, text)) = st.fields.get_mut(TERMINALS) {
         let id = format!("{PANEL}.terminals");
@@ -585,10 +596,10 @@ fn terminals(ui: &mut egui::Ui, info: &Info, st: &mut State, writable: bool, lin
         let rows = Some(text.clone()).filter(|t| !t.trim().is_empty());
         ui.horizontal_wrapped(|ui| {
             if button(ui, "slot", tr!("plc.slot_editor.terminals_set"), writable) {
-                run(rows.clone(), false);
+                set(rows.clone(), false);
             }
             if button(ui, "part", tr!("plc.slot_editor.terminals_for_part"), writable && !info.manufacturer_part_no.is_empty()) {
-                run(rows, true);
+                set(rows, true);
             }
         });
     }

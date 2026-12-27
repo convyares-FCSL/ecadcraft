@@ -154,6 +154,32 @@ fn deleteenclosure_keeps_drawing_on_its_page() {
     assert_eq!(h.p(|p| p.active_page()), Some(page), "the page stays shown");
 }
 
+/// What goes with an enclosure is counted from the delete's own changes: its pages, runs, cut-outs and dimensions, and the
+/// devices that come off it.
+#[test]
+fn what_goes_with_an_enclosure_is_counted() {
+    let (mut h, page, k) = panel();
+    h.run("placefootprint", json!({"device": k[0].hex(), "page": page, "at": [100, 300]})).unwrap();
+    h.run("rail", json!({"location": "+CP1", "from": [20, 600], "length": 300})).unwrap();
+    for y in [200, 400] {
+        h.run("trunking", json!({"location": "+CP1", "from": [20, y], "length": 300, "size": "60x80"})).unwrap();
+    }
+    h.run("cutout", json!({"location": "+CP1", "face": "door", "at": [100, 100], "size": "22.5"})).unwrap();
+    let ends = ["start", "end"].map(|p| json!({"face": {"face": "plate", "point": p}}));
+    h.run("dimension", json!({"location": "+CP1", "a": ends[0], "b": ends[1]})).unwrap();
+    let goes = ecad_electrical::panel::commands::plan_delete_enclosure(&h.doc(), "+CP1", page).unwrap().goes();
+    let want = ecad_electrical::panel::commands::GoesWithEnclosure {
+        pages: 1,
+        devices: 1,
+        rails: 1,
+        trunking: 2,
+        cut_outs: 1,
+        dimensions: 1,
+        ..Default::default()
+    };
+    assert_eq!(goes, want);
+}
+
 /// A panel layout page is made by location; the type alone makes no page with no enclosure.
 #[test]
 fn a_panel_layout_page_is_made_by_location() {
@@ -223,7 +249,11 @@ fn an_empty_rail_uses_zero_not_negative_zero() {
 #[test]
 fn a_placed_footprint_is_in_its_panels_location() {
     let (mut h, page, k) = panel();
-    assert_eq!(checks_of(&mut h, "location-unused").len(), 2, "before: no symbol is in +CP1");
+    let first = h.doc().page_order()[0];
+    h.activate(first);
+    h.run("locationbox", json!({"location": "+CP2", "corners": [[60, 60], [200, 140]]})).unwrap();
+    h.activate(page);
+    assert_eq!(checks_of(&mut h, "location-unused").len(), 2, "before: the symbols are in +CP2");
     h.run("placefootprint", json!({"device": k[0].hex(), "page": page, "at": [100, 300]})).unwrap();
     let rows = checks_of(&mut h, "location-unused");
     assert_eq!(rows.len(), 1, "only the device not placed yet: {rows:?}");

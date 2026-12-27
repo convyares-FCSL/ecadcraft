@@ -17,6 +17,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use super::paths::Paths;
 use ecad_model::connectivity::wiring;
 use ecad_model::{ConnectionPointId, DeviceId, DeviceType, Document, NetKey, Node, PointRole};
 
@@ -27,7 +28,7 @@ use super::trace::{Step, step};
 const MOST_STARTS: usize = 16;
 
 /// The points a device joins point `t` to, by the way the supply comes.
-pub(super) fn crossed_from(doc: &Document, t: ConnectionPointId) -> Vec<ConnectionPointId> {
+pub(super) fn crossed_from(doc: &Paths<'_>, t: ConnectionPointId) -> Vec<ConnectionPointId> {
     match step(doc, t) {
         Step::Cross(to) => to,
         Step::Found(..) | Step::Stop => Vec::new(),
@@ -62,7 +63,7 @@ struct Group {
 }
 
 impl Group {
-    fn of(doc: &Document, nets: BTreeSet<NetKey>, walked: &BTreeSet<NetKey>) -> Group {
+    fn of(doc: &Paths<'_>, nets: BTreeSet<NetKey>, walked: &BTreeSet<NetKey>) -> Group {
         let conn = doc.connectivity();
         let mut ends: BTreeMap<NetKey, Vec<ConnectionPointId>> = BTreeMap::new();
         for n in nets.iter().filter(|n| !walked.contains(n)) {
@@ -86,7 +87,7 @@ impl Group {
 }
 
 /// The nets with the supply side of a source on them that no walk of `t` reached.
-fn not_fed(doc: &Document, t: &LoadTree, walked: &BTreeSet<NetKey>) -> BTreeSet<NetKey> {
+fn not_fed(doc: &Paths<'_>, t: &LoadTree, walked: &BTreeSet<NetKey>) -> BTreeSet<NetKey> {
     let conn = doc.connectivity();
     let mut out = BTreeSet::new();
     for (key, (ty, _)) in &t.sources {
@@ -98,13 +99,13 @@ fn not_fed(doc: &Document, t: &LoadTree, walked: &BTreeSet<NetKey>) -> BTreeSet<
             _ => load_tree::supply_side(doc, key, *ty),
         };
         let nets = at.into_iter().filter_map(|p| conn.net_of(&Node::ConnectionPoint(p)));
-        out.extend(nets.filter(|n| !walked.contains(n) && !load_tree::not_walked(doc, *n)));
+        out.extend(nets.filter(|n| !walked.contains(n) && !doc.not_walked(*n)));
     }
     out
 }
 
 /// The walks of the incoming supply above the sources of `t`.
-pub(super) fn walks(doc: &Document, t: &LoadTree) -> Vec<Walk> {
+pub(super) fn walks(doc: &Paths<'_>, t: &LoadTree) -> Vec<Walk> {
     let walked: BTreeSet<NetKey> = t.sources.values().flat_map(|(_, w)| w.nets.iter().copied()).collect();
     let mut groups: Vec<Group> = Vec::new();
     let mut group_of: BTreeMap<NetKey, usize> = BTreeMap::new();
@@ -140,7 +141,7 @@ pub(super) fn walks(doc: &Document, t: &LoadTree) -> Vec<Walk> {
             for (p, at) in walk.ends.iter().map(|(p, at)| (*p, *at)).chain(others).collect::<Vec<_>>() {
                 let Some(c) = doc.connection_points().get(&p).and_then(|x| x.device()) else { continue };
                 let past = |m: NetKey, known: &mut BTreeMap<(DeviceId, NetKey), bool>| {
-                    if walk.nets.contains(&m) || walked.contains(&m) || load_tree::not_walked(doc, m) {
+                    if walk.nets.contains(&m) || walked.contains(&m) || doc.not_walked(m) {
                         return false;
                     }
                     // What the supply comes to by itself is not fed through this device.

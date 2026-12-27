@@ -477,7 +477,7 @@ pub(super) struct Scope {
     pub(super) all_devices: bool,
     pub(super) all_strips: bool,
     pub(super) all_wires: bool,
-    /// The project's lists of locations and functions.
+    /// The project's details, and its lists of locations and functions.
     pub(super) designations: bool,
     /// The cable types' own values.
     pub(super) cable_types: bool,
@@ -571,6 +571,7 @@ impl Scope {
                 }
             }
             Effect::Project { before, after } => {
+                self.designations |= before.info != after.info;
                 if default_key(before, Aspect::Location) != default_key(after, Aspect::Location) {
                     self.loose.extend(doc.loose_parts().keys().copied());
                 }
@@ -623,6 +624,8 @@ impl Scope {
             | Effect::Style { .. }
             | Effect::CheckChoice
             | Effect::BomOrder
+            | Effect::OutputSet
+            | Effect::Report
             | Effect::Underlay { .. }
             | Effect::Image { .. }
             | Effect::PlacedImage { .. }
@@ -738,11 +741,11 @@ impl State {
     fn required(&self) -> Vec<Check> {
         use ecad_model::objects::fields::Object as O;
         let row = |(f, said): (FieldId, Sentence)| {
-            // Where the objects are listed: cables, the cable types, the location and function lists, else the reports.
+            // Where the objects are listed: cables, the cable types, the project's details and lists, else the reports.
             let fix = match f.object() {
                 O::Cable => Fix::ShowCables,
                 O::CableType => Fix::OpenStandards(ecad_model::StyleCatalogue::Cable),
-                O::Designation => Fix::ShowDesignations,
+                O::Designation | O::Project => Fix::ShowDesignations,
                 _ => Fix::ShowReports,
             };
             // The words name the field as the project calls it, so its own word tells the rows apart.
@@ -867,8 +870,8 @@ impl super::kept::Checks {
                 state.blanks.set(Key::Page(*p), doc.pages().get(p).map(blanks::of_page).unwrap_or_default());
             }
         }
-        if s.designations && state.blanks.wants(&[O::Designation]) {
-            state.blanks.set(Key::Project, blanks::of_designations(doc));
+        if s.designations && state.blanks.wants(&[O::Designation, O::Project]) {
+            state.blanks.set(Key::Project, blanks::of_project(doc));
         }
         if s.definitions {
             state.stale = crate::symbols::starter_update::stale(doc).len();

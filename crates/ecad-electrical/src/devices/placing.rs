@@ -53,8 +53,8 @@ pub fn join_labels(doc: &Document, c: DeviceId, s: &Starter, extra: &BTreeSet<St
             if let Some(labels) = crate::references::devices::table::offer_labels(doc, c, make, &used) {
                 return Ok(labels);
             }
-            // The digit rule lives in the catalogue (a fuse bank's outputs are not contacts).
-            symbols::rules::sequence_labels(&used, &symbols::rules::bank_outputs(doc, c), if make { &['3', '4'] } else { &['1', '2'] }, &who)
+            // The digit rule lives in the catalogue (a device's outputs are not contacts).
+            symbols::rules::sequence_labels(&used, &symbols::rules::outputs(doc, c), if make { &['3', '4'] } else { &['1', '2'] }, &who)
         }
         Kind::TerminalBlock => {
             let highest = used.iter().filter_map(|l| l.parse::<u64>().ok()).filter(|n| *n < 1_000_000).max().unwrap_or(0);
@@ -62,13 +62,14 @@ pub fn join_labels(doc: &Document, c: DeviceId, s: &Starter, extra: &BTreeSet<St
         }
         // A channel joins a slot as its next free channel; its labels are pins.
         Kind::Channel(_) => crate::plc::channels::join_labels(doc, c, s, extra),
+        Kind::SlotTerminal => crate::plc::terminals::next(doc, c).map(|n| vec![n]),
         Kind::Tagless => Err(CmdError::refused(format!("A {} is not part of a device; place it on its own.", s.name.to_lowercase()))),
         Kind::CableMark => Err(CmdError::refused(format!(
             "A {} is drawn on a cable's cores, never on a device: use Cable mark (`cablemark`).",
             s.name.to_lowercase()
         ))),
         // The label rule lives in the catalogue.
-        Kind::ChangeOver => symbols::rules::sequence_labels(&used, &symbols::rules::bank_outputs(doc, c), &['1', '2', '4'], &who),
+        Kind::ChangeOver => symbols::rules::sequence_labels(&used, &symbols::rules::outputs(doc, c), &['1', '2', '4'], &who),
         // A connector half joins by its own rules, through `place`.
         Kind::ConnectorHalf { .. } => Err(CmdError::refused(format!(
             "A {} joins a connector only: place it with Place ▸ Connector, or name a connector.",
@@ -88,6 +89,14 @@ pub fn join_labels(doc: &Document, c: DeviceId, s: &Starter, extra: &BTreeSet<St
                 && offered.len() == labels.len()
             {
                 return Ok(offered);
+            }
+            // A channel drawn apart is its protector's next free one.
+            if s.key == K::Ecpchannel {
+                if symbols::rules::protector(doc, c).is_none() && doc.representations_of(Subject::Device(c)).next().is_some() {
+                    return Err(CmdError::refused(format!("{who} is not an electronic circuit protector; a channel is part of one.")));
+                }
+                let free = (1..=ecad_model::objects::devices::protection::MAX_OUTPUT).map(|n| n.to_string()).find(|l| !used.contains(l));
+                return free.map(|l| vec![l]).ok_or_else(|| CmdError::refused(format!("{who} has no free channel number.")));
             }
             // A device that lists no contacts gives poles drawn one or two at a time its next free numbers: 1/2, then 3/4.
             if matches!(s.key, K::Power1 | K::Power2) {
@@ -178,10 +187,19 @@ pub fn plan_place(
         other => (other, None),
     };
     let (item, representation): (ItemId, RepresentationId) = (ids.fresh(), ids.fresh());
-    let instance = Item { page, style, kind: ItemKind::Symbol(SymbolInstance { definition, placement }) };
+    let instance = Item::new(page, style, ItemKind::Symbol(SymbolInstance { definition, placement }));
     let mut connection_points = Vec::new();
     match target {
         Target::New(t) => {
+            // While a slot has terminals to draw, one of them is what is meant: which slot is for the caller to say.
+            if s.kind == Kind::SlotTerminal
+                && let Some(c) = crate::plc::terminals::slot_to_draw(doc)
+            {
+                let (who, left) = (tag_words(doc, c), crate::plc::terminals::not_drawn(doc, c).len());
+                return Err(CmdError::refused(format!(
+                    "That draws a terminal of a PLC slot: name the slot it is on (`device`). {who} has {left} left to draw."
+                )));
+            }
             // `-K?` typed: the next provisional number.
             let t = high.given(ledger, t, &prefix_for(doc, s))?;
             let (c, connection_points) = new_device_ops(doc, ids, s, definition, &t, true, &mut ops)?;
@@ -205,6 +223,7 @@ pub fn plan_place(
                     role: ecad_model::Role::Part(s.part_role()),
                     items: vec![item],
                     connection_points: shown,
+                    locked: false,
                 },
             });
             // Free line ends lying on its new points land on them; on a terminal's sides, those at its centre too.
@@ -255,6 +274,23 @@ pub fn plan_place(
             let mut shared = Vec::new();
             let mut cps = BTreeMap::new();
             ops.extend(first.iter().cloned());
+            // A channel drawn past a protector's last one is one more channel.
+            if s.key.protector_channels().is_some()
+                && let Some(p) = symbols::rules::protector(doc, c)
+                && let Some(last) = labels.iter().filter_map(|l| l.parse::<u8>().ok()).max().filter(|n| *n > p.channels)
+                && let Some(before) = doc.devices().get(&c)
+            {
+                let mut after = before.clone();
+                if let ecad_model::DeviceType::Protection(ecad_model::objects::devices::Protection::ElectronicProtector(p)) = &mut after.device_type {
+                    p.channels = last;
+                }
+                ops.push(Op::ModifyDevice { id: c, before: before.clone(), after });
+            }
+            // A slot's terminal says what it is for, as the slot has it.
+            let terminal = match labels.first() {
+                Some(name) if s.kind == Kind::SlotTerminal => Some(crate::plc::terminals::undrawn(doc, c, name)?.role),
+                _ => None,
+            };
             for (td, label) in pairs {
                 if let Some(tid) = have.get(label.as_str()) {
                     shared.push(label.to_string());
@@ -268,12 +304,17 @@ pub fn plan_place(
                     connection_point: ConnectionPoint {
                         owner: c.into(),
                         label: Some(crate::devices::point_label(label)?),
-                        key: Some(if edged { td.key.clone() } else { PointKey::Def(label.to_string()) }),
+                        key: Some(match terminal {
+                            Some(role) => PointKey::Slot(role),
+                            None if edged => td.key.clone(),
+                            None => PointKey::Def(label.to_string()),
+                        }),
                         accepts: td.accepts,
-                        polarity: td.polarity,
+                        polarity: terminal.map_or(td.polarity, ecad_model::objects::slot_terminals::TerminalRole::polarity),
                         protective_earth: crate::symbols::seeds_pe(def, &td.key),
                         not_used: false,
-                        role: crate::symbols::starts_on(device_type, td, label),
+                        heading: None,
+                        role: crate::symbols::starts_on(device_type, def, td, label),
                     },
                 });
                 cps.insert(tid, td.at);
@@ -291,6 +332,7 @@ pub fn plan_place(
                     role: ecad_model::Role::Part(if additional { ecad_model::PartRole::Additional } else { s.part_role() }),
                     items: vec![item],
                     connection_points: cps.clone(),
+                    locked: false,
                 },
             });
             // A PLC slot's body is its symbol (a slot a channel cell made had the
@@ -420,7 +462,13 @@ fn new_device_ops(
                 polarity: td.polarity,
                 protective_earth: crate::symbols::seeds_pe(def, &td.key),
                 not_used: false,
-                role: crate::symbols::starts_on(Some(&device_type), td, &td.label.as_ref().map_or_else(|| td.key.to_string(), ToString::to_string)),
+                heading: None,
+                role: crate::symbols::starts_on(
+                    Some(&device_type),
+                    def,
+                    td,
+                    &td.label.as_ref().map_or_else(|| td.key.to_string(), ToString::to_string),
+                ),
             },
         });
         made.push((td.key.clone(), td.label.as_ref().map_or_else(|| td.key.to_string(), ToString::to_string), tid));

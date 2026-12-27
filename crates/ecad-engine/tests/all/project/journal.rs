@@ -132,7 +132,7 @@ fn a_commit_right_after_a_write_is_neither_lost_nor_applied_twice() {
         crash(h);
 
         let (mut h, summary) = reopen(&path);
-        assert!(summary.contains("1 change "), "wait {wait}: {summary}");
+        assert!(summary.contains("Your last change was put back."), "wait {wait}: {summary}");
         assert_eq!(h.doc(), live, "wait {wait}");
         assert_eq!(h.p(|p| p.ledger.head()), written + 1);
         seqs_are_consecutive(&mut h);
@@ -165,7 +165,7 @@ fn a_damaged_or_truncated_journal_is_refused_or_cut_never_a_panic() {
     flipped[header_end + first_frame + 20] ^= 0x40;
     std::fs::write(&journal, &flipped).unwrap();
     let (mut h, summary) = reopen(&path);
-    assert!(summary.contains("1 change ") && summary.contains("damaged"), "{summary}");
+    assert!(summary.contains("Your last change was put back.") && summary.contains("damaged"), "{summary}");
     assert!(!h.p(|p| p.storage.open_plain), "the window says so");
     assert_eq!(h.p(|p| p.ledger.head()), saved + 1);
     assert_eq!(std::fs::read(&refused).unwrap(), flipped);
@@ -229,7 +229,7 @@ fn a_full_journal_keeps_what_it_holds_and_starts_again_after_a_write() {
     wires(&mut h, 9, 1);
     crash(h);
     let (_, summary) = reopen(&path);
-    assert!(summary.contains("1 change "), "{summary}");
+    assert!(summary.contains("Your last change was put back."), "{summary}");
 }
 
 #[test]
@@ -248,13 +248,16 @@ fn a_change_the_ledger_refuses_is_kept_aside_before_the_journal_is_cut() {
     let written = std::fs::read(&journal).unwrap();
 
     let (mut h, summary) = reopen(&path);
-    assert!(summary.contains("1 change ") && summary.contains("could not be applied"), "{summary}");
+    assert!(summary.contains("Your last change was put back.") && summary.contains("could not be applied"), "{summary}");
     assert_eq!(h.p(|p| p.ledger.head()), saved + 1);
     let kept = with_suffix(&journal, ecad_file::journal::REFUSED);
     assert_eq!(std::fs::read(&kept).unwrap(), written, "the journal as found is kept aside");
     crash(h);
     let (_, summary) = reopen(&path);
-    assert!(summary.contains("1 change ") && !summary.contains("could not be applied"), "the journal goes on after what was kept: {summary}");
+    assert!(
+        summary.contains("Your last change was put back.") && !summary.contains("could not be applied"),
+        "the journal goes on after what was kept: {summary}"
+    );
 }
 
 #[test]

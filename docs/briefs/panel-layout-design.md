@@ -1,7 +1,7 @@
 # Panel layout page: design
 
-Status: Approved 2026-12-01. The owner accepted every recommendation in section 14, with question 4 changed
-as below; the overseer approved FP1–FP5 (section 12).
+Status: Approved 2026-12-01. The owner accepted every recommendation in section 14, with questions 3 and 4
+taken out since; the overseer approved FP1–FP5 (section 12).
 Brief: [release-0.2.5.md](release-0.2.5.md), item 4. Feature branch `feature/0.2.5-panel`.
 
 **The user's goal:** I draw the enclosure's mounting plate and door at scale, place every device of that
@@ -33,7 +33,6 @@ These go into the glossary in the same commit as the code that uses them.
 | **panel item** | `PanelItem` | Something drawn on a face that is not a device: a rail, a trunking run, a cut-out or a dimension. |
 | **rail** | `PanelItemKind::Rail` | A DIN rail run (TS35 × 7.5, TS35 × 15, TS15). Devices that mount on a rail sit on it. |
 | **trunking** | `PanelItemKind::Trunking` | A wiring duct run with a width, a depth and a type (slotted, closed, tray). |
-| **fill** | — | How much of a trunking run's cross-section the wires through it take, as a percentage, against its limit. |
 | **cut-out** | `PanelItemKind::CutOut`, `Datasheet::cut_out` | A hole in the plate or door: drawn by hand (fan, gland plate, handle) or from a door device's datasheet (a 22.5 mm push-button hole). |
 | **datasheet values** | `Datasheet` | The typed values from a device's datasheet that the drawing needs: size, how it mounts, its door cut-out (and, from Power, its dissipation). Typed on the device until the parts catalogue. |
 | **not in panel yet** | — | A device of this location with no footprint, still to place. |
@@ -168,7 +167,7 @@ and cut-outs), Delete (bottom), and for trunking **Use the suggested size** (rig
 PanelItem { enclosure: EnclosureId, face: Face, kind: PanelItemKind }
 PanelItemKind::Rail      { from: FacePt, length: Mm, axis: Axis, profile: RailProfile, part: PartFields }
 PanelItemKind::Trunking  { from: FacePt, length: Mm, axis: Axis, width: Mm, depth: Mm,
-                           style: TrunkingStyle, fill_limit: Option<Percent>, part: PartFields }
+                           style: TrunkingStyle, part: PartFields }
 PanelItemKind::CutOut    { at: FacePt, shape: CutOutShape, note: Option<Text<80>> }
 PanelItemKind::Dimension { a: Anchor, b: Anchor, axis: Axis, offset: Mm }
 ```
@@ -178,7 +177,7 @@ PanelItemKind::Dimension { a: Anchor, b: Anchor, axis: Axis, offset: Mm }
   centre line.
 - `RailProfile`: `Ts35x7_5`, `Ts35x15`, `Ts15` (words `ts35x7.5`, `ts35x15`, `ts15`). Its width (35 or 15 mm)
   comes from the profile.
-- `TrunkingStyle`: `Slotted`, `Closed`, `Tray`. `fill_limit` `None` takes the standard's (`panel.trunking.fill_limit`).
+- `TrunkingStyle`: `Slotted`, `Closed`, `Tray`.
 - `CutOutShape`: `Rect { width, height }` or `Round { diameter }`.
 - `PartFields` is the part number, maker and article number, all optional (as the enclosure's).
 
@@ -218,29 +217,9 @@ Section **Trunking** (`ecad.panel.trunking`), board 1.15:
 | Size | `control::Select` of the standard's sizes (`60 × 80`), or typed W × D `TextEntry` |
 | Type | `prim::Segmented` Slotted / Closed / Tray |
 | Cut length | `prim::read_value` `640 mm` (the run as drawn) |
-| Fill | `panel::status_pill` `58 % of 50 %` (warning tone over the limit, none under it); limit `TextEntry` `%` with hint `from the standard` |
-| Wires | `prim::read_value` `34 wires` with `control::link` **Show** (opens the Wires table beside the page, filtered to them) |
-| Suggested | `prim::Button` **Use 60 × 100** when over the limit and a size in the list fits (one `ModifyPanelItem`) |
 | Part | part number, maker, article `TextEntry` |
 
-### 4.3 Fill (owner questions 3 and 4)
-
-There is no routing, so ECAD estimates which wires pass through a trunking run, live, from what is placed:
-
-- A wire passes through a run when a connection point at **either end** belongs to a device whose footprint lies
-  within the standard's reach (`panel.trunking.reach`) of the run's side, on the same face. A wire between two
-  devices both beside the run counts once.
-- Its area is the wire's outer diameter (from its cross-section, by the standard's table of outer diameters
-  `panel.wire.outer_diameter`) squared times π/4. A wire with no cross-section takes the project's default wire
-  type's.
-- Fill = the sum of those areas ÷ (width × depth of the run), in per cent, to the whole per cent.
-- The suggested size is the smallest size in the standard's list (`panel.trunking.sizes`, same depth first, then
-  the next depth) whose fill is under the limit.
-
-The estimate is what the right panel and Checks say it is: `Fill (estimated from the devices beside it)` is the
-tooltip on the pill, so nobody reads it as routed.
-
-### 4.4 Cut-outs
+### 4.3 Cut-outs
 
 - **Drawn by hand:** **Cut-out ▸ Rectangle** asks for its size (`[Size] 120x120`) and then its centre; **Round**
   asks for its diameter and centre. One `CreatePanelItem` each. Right panel section **Cut-out**
@@ -250,7 +229,7 @@ tooltip on the pill, so nobody reads it as routed.
   the right panel as a read value `22.5 mm round, from -S01`.
 - On the plate, cut-outs are for gland plates, fans and through-holes; nothing checks what is behind them.
 
-### 4.5 Dimensions (owner question 6)
+### 4.4 Dimensions (owner question 6)
 
 A dimension measures between two **anchors** and follows them when they move:
 
@@ -390,7 +369,6 @@ never does. New tokens go into a **Panel layout** section of [tokens.md](../refe
 | `ecad.panel.cutout` | `sheet.ink`, `DASHED` | Cut-outs, with a centre cross | yes |
 | `ecad.panel.dimension` | `sheet.ink_2`, thin; text in the page's text style | Dimensions and the automatic overall sizes | yes |
 | `ecad.panel.placeholder` | `sheet.missing_data`, `DASHED` | A footprint with no size, with `size?` | yes (missing data) |
-| `ecad.panel.fill` | overlay, `sheet.warning` over the limit | The fill pill drawn on a trunking run on screen | no |
 
 Problem markers (off the face, overlap, rail full) are the usual Checks markers (`sheet.warning`). A quiet page is
 a finished page: nothing is drawn in colour while nothing is wrong.
@@ -406,7 +384,6 @@ refusals; none blocks a release except as a release gap where noted.
 | --- | --- | --- | --- |
 | `rail-full` | The footprints on a rail are wider in total than the rail, or one reaches past its end | `Rail 2 on +CP1: 532 of 500 mm used` | Go to |
 | `rail-overlap` | Two footprints on one rail overlap | `-K01 and -K02 overlap on rail 2` | **Close up** (butt them, one transaction) |
-| `trunking-fill` | Estimated fill over its limit | `Trunking 3 on +CP1: 58 % of 50 %` | **Use 60 × 100** |
 | `off-face` | A footprint, run or cut-out not wholly inside its face | `-K07 is off the plate by 15 mm` | Go to |
 | `footprint-overlap` | Two footprints overlap off any rail, or a footprint overlaps a run | `-K07 overlaps trunking 3` | Go to |
 | `footprint-location` | A footprint's device has another location (6.4) | as 6.4 | **Move to +CP1**, **Remove from panel** |
@@ -439,15 +416,12 @@ part with the same part number as a drawn run gives the Checks info `loose-and-d
 
 ## 10. Update maps
 
-The panel page's drawing, its checks and the fill estimate rebuild from scratch after each commit that touches
+The panel page's drawing and its checks rebuild from scratch after each commit that touches
 them; no update map is kept. Cost per rebuild is one enclosure: its panel items, its footprints (a few hundred at
-most) and, for fill, the wires of the devices beside each run, which is a pass over those devices' connection
-points. That is well under 5 ms on the large bench project; the worker confirms it on the medium project while
-building and once on the large tier at the end (the operations: place a footprint, move a rail with 20 devices,
-change a wire's cross-section on a panel page that is open). Only the page on screen redraws; another open panel
+most). That is well under 5 ms on the large bench project; the worker confirms it on the medium project while
+building and once on the large tier at the end (the operations: place a footprint, move a rail with 20 devices). Only the page on screen redraws; another open panel
 page is marked stale. If the large tier shows over 5 ms, the map is: footprint, panel item, enclosure and
-datasheet changes of that enclosure redraw it; wire cross-section changes and wire create/delete at its devices
-recompute fill; every other effect does nothing.
+datasheet changes of that enclosure redraw it; every other effect does nothing.
 
 The Devices panel's **Not in panel yet** group is part of the Devices list, which keeps its update map; the map
 gains: a footprint linked or unlinked, a device's location or mounting changed. Every other effect leaves the
@@ -467,10 +441,9 @@ overseer's yes on section 12.**
    every new record, with a test. Contract tests for each op's inverse.
 2. **Page type and standard values (overseer's yes for the page type field).** The `panel` page type's `scale`
    field; Standards registry entries `panel.enclosure.size`, `panel.plate.margin`, `panel.snap`,
-   `panel.placeholder`, `panel.trunking.fill_limit`, `panel.trunking.reach`, `panel.trunking.sizes`,
-   `panel.wire.outer_diameter` in `defaults/*.toml` (values per owner questions 1 and 4).
+   `panel.placeholder`, `panel.trunking.sizes` in `defaults/*.toml` (values per owner question 1).
 3. **Electrical (`ecad-electrical`, a `panel` feature folder).** Face geometry, footprint outlines from datasheet
-   values, rail occupancy, the fill estimate and suggested size, the Checks kinds of section 8, the queries of
+   values, rail occupancy, the Checks kinds of section 8, the queries of
    section 9, BOM rows.
 4. **Drawing.** The computed page on `ECAD-PANEL` at scale (section 7), picks from handle to footprint or item;
    tokens.
@@ -479,9 +452,9 @@ overseer's yes on section 12.**
    `removefootprint`, `deletepanelitem`, and `setprop` keys `size`, `mounting`, `cut_out`, `pitch`. Each edit
    command gets its row in `generic_commands_contracts.rs` (or, as a session command, an MCP contract test through
    `execute`: the transaction, its author, refused with writes off).
-6. **Interactive forms.** Sections 4.1, 4.4, 4.5, 6.3, 6.5, on CADCraft's prompt machine.
+6. **Interactive forms.** Sections 4.1, 4.3, 4.4, 6.3, 6.5, on CADCraft's prompt machine.
 7. **App.** Strip set for panel pages, + Page's Panel layout row and its location list, the Devices panel groups,
-   the right panel sections (3.4, 4.2, 4.4, 5), the wheels (3.6), Checks rows.
+   the right panel sections (3.4, 4.2, 4.3, 5), the wheels (3.6), Checks rows.
 8. **Docs in the same commits:** a new user guide `docs/user/panel-layout.md` and its line in
    `docs/README.md`; glossary words (section 1); tokens section; the Devices and Pages guides where they change;
    decisions.md section 13 and 15 lines for the page kind and the footprint.
@@ -517,15 +490,13 @@ None changes an existing record's shape; all are additive. No compatibility code
    Leave keeps `+CP2` and Checks lists `footprint-location`; Move sets it and the row goes.
 5. Overfill a rail: `rail-full` appears with the used and rail lengths; moving the rail carries its devices in one
    transaction; one undo puts all back.
-6. A trunking run beside four devices with 20 wires of known cross-sections shows the fill the standard's table
-   gives (worked out by hand in the test); over the limit, **Use …** changes the size in one transaction and the
-   row goes.
+6. A trunking run's size is chosen from the standard's list, in one transaction.
 7. Move a footprint past the plate edge: `off-face`. Shrink the plate: the same check, nothing moves.
 8. A push button with a `22.5` round cut-out placed on the door draws its cut-out dashed; a dimension from the
    door's left edge to it follows when it moves; removing it leaves the dimension `?` and `dimension-orphan`.
 9. Type a device's size in the inspector: its footprint redraws at once with no other op recorded.
 10. Change the page scale to 1:5: nothing stored but the page changes; everything redraws smaller.
-11. The PDF of the page has no overlay (no fill pill, no markers) and every ink item.
+11. The PDF of the page has no overlay (no markers) and every ink item.
 12. MCP: `placefootprint` with writes off is refused in the gate's words and records nothing; with writes on it
     records one transaction by `Author::Agent(<client>)`, with the location set when it was unset. The same for
     `rail`, `trunking`, `cutout`, `dimension`, `enclosure`, `panelmove`.
@@ -556,27 +527,7 @@ push buttons become 2 mm.
   scales, more refusals to word.
 Recommendation: **A** for 0.2.5; B can follow without a format break by adding a face field.
 
-**3. How ECAD knows which wires pass through a trunking run, with no routing.**
-Background: the board shows "Fill 58 % of 50 %" with the wires that pass through. Without routing there is no
-stored path.
-- **A. Estimate live from the devices beside the run** (4.3): a wire counts when either end's device lies within a
-  reach of the run. Cost: an estimate; a wire between two far devices crossing a run is missed, one between two
-  devices both beside two runs counts in both.
-- B. You assign wires to runs by hand (select wires, **Put in trunking 3**). Cost: a stored list per run, kept by
-  hand as wires change; exact but laborious.
-- C. You type a wire count or area per run. Cost: no link to the drawing; goes stale silently.
-Recommendation: **A**, labelled as an estimate, with B possible later as an override.
-
-**4. The basis of fill: outer diameters, the default limit, the size list.**
-Background: fill needs each wire's outer diameter by cross-section, a limit and the trunking sizes to suggest.
-These are electrical data, so I do not choose them.
-- A. You name the source table (for example a single-core flexible PVC wire maker's data, or a standard's space
-  factor) and the worker puts it in `defaults/*.toml`, changeable in Standards. Cost: you supply or approve the
-  numbers.
-- B. Leave fill out of 0.2.5 and show only the trunking and its cut length. Cost: the board's main panel check is
-  missing.
-Recommendation: **A**, with the default limit as the board shows (50 %) unless you prefer another, and a size list
-of the common width × depth combinations from 25 to 120 mm. Which source table?
+**3 and 4** asked how full a trunking run is. ECAD does not route wires, so it cannot know; that waits for routing.
 
 **5. Where a device's size lives, and terminal strips.**
 Background: the brief says sizes are typed on a device's part set until the catalogue. Part lines (aux blocks,
@@ -600,7 +551,7 @@ Recommendation: **A**.
 **7. Only right angles?**
 Background: rails and trunking are almost always horizontal or vertical, and devices sit square.
 - **A. Axis-aligned runs, footprints in quarter turns.** Cost: none; an angled run cannot be drawn.
-- B. Any angle. Cost: fill, rail occupancy and overlap checks on rotated shapes; more prompts.
+- B. Any angle. Cost: rail occupancy and overlap checks on rotated shapes; more prompts.
 Recommendation: **A**.
 
 **8. Connectors.**
@@ -630,13 +581,8 @@ Recommendation: **A**.
 
 ### Owner answers (2026-12-01)
 
-All ten as recommended, with question 4 changed: **no built-in wire outer diameters.** They are table data from
-a maker or a standard, which the repository does not ship. The Standards registry entry
-`panel.wire.outer_diameter` is empty by default; the user types outer diameters per cross-section in Standards
-(as rating tables are user-supplied). While a wire's cross-section has no diameter, the run's fill shows
-`no data` with the tooltip `Type outer diameters in Standards ▸ Panel`, and the Checks row
-`trunking-fill-no-data` (info) says which cross-sections are missing. The default fill limit is 50 %, and the
-trunking size list is the common width × depth combinations from 25 to 120 mm (sizes, not table data).
+As recommended, except questions 3 and 4 (above). The trunking size list is the common width × depth combinations from 25 to 120 mm
+(sizes, not table data).
 No separate tester: the worker writes the model and movement-form tests.
 
 ## 15. Out of scope

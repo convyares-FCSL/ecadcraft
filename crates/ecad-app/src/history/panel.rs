@@ -79,6 +79,8 @@ pub enum Do {
     ShowPoint(PointQuery),
     /// Open the merge dialog for this merge.
     AskMerge(MergeTarget),
+    /// Compare this issued revision with the drawing as it stands.
+    Compare(String),
 }
 
 /// A write the History tab asks for: one history command each, with its parameters.
@@ -119,8 +121,8 @@ pub const OLDER: &str = "Show older checkpoints";
 /// How many changes the panel shows before "Show n earlier changes" (about 8, so
 /// Versions stays in view).
 pub const FIRST_CHANGES: usize = 8;
-/// The placeholders' reasons.
-pub(crate) const COMPARE_LATER: &str = "Compare is not available yet";
+/// Why a checkpoint's Compare is off.
+pub(crate) const COMPARE_ISSUED: &str = "Only an issued revision can be compared";
 pub(crate) const FILTER_LATER: &str = "Filtering the changes is not available yet";
 
 /// A selected row: a node of the graph, or a step of the Steps list.
@@ -439,14 +441,14 @@ impl HistoryPanel {
     }
 
     /// What the History card's "…" menu offers for Compare: its words (with the last revision) and,
-    /// while it is a placeholder, why it is off.
-    pub fn compare_words(&self) -> (String, &'static str) {
+    /// with none issued, why it is off.
+    pub fn compare_words(&self) -> (String, Option<&'static str>) {
         let last = self.graph.nodes.iter().find(|n| n.kind == NodeKind::Revision);
         let words = last.map_or_else(
             || tr!("history.panel.compare").to_string(),
             |l| tr!("history.panel.compare_with_label", label = crate::text::label(&l.label).to_string()),
         );
-        (words, crate::text::label(COMPARE_LATER))
+        (words, last.is_none().then_some(tr!("shell.compare.nothing_issued")))
     }
 
     /// The pending revision: `Rev D*` with a pending chip and Release, after which revision, and the
@@ -810,8 +812,8 @@ impl HistoryPanel {
         resp.clicked()
     }
 
-    /// Revisions and checkpoints: named checkpoints and issued revisions, newest first, each with Compare (a
-    /// placeholder); Mark a checkpoint is in the card's "…" menu ([`Self::mark_checkpoint`]). Returns the
+    /// Revisions and checkpoints: named checkpoints and issued revisions, newest first, each with Compare (an
+    /// issued revision's); Mark a checkpoint is in the card's "…" menu ([`Self::mark_checkpoint`]). Returns the
     /// rows drawn.
     fn checkpoints(&mut self, ui: &mut egui::Ui, writable: bool, out: &mut Vec<Action>) -> usize {
         let (open, _) = self.section(ui, "versions", tr!("history.panel.checkpoints_title"), None);
@@ -853,15 +855,21 @@ impl HistoryPanel {
             let label = self.version_label(n);
             let resp = resp.on_hover_text(history::full_time(n.time_ms));
             resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, picked, &label));
-            let compare = crate::shell::bar::hit(ui, cmp, &tr!("history.panel.compare_label", label = n.label.to_string()), false, false, false)
-                .on_hover_text(crate::text::label(COMPARE_LATER));
-            let _ = compare;
+            let issued = n.kind == NodeKind::Revision;
+            let mut compare = crate::shell::bar::hit(ui, cmp, &tr!("history.panel.compare_label", label = n.label.to_string()), false, issued, false);
+            if !issued {
+                compare = compare.on_hover_text(crate::text::label(COMPARE_ISSUED));
+            }
+            if issued && compare.clicked() {
+                let shown = n.name.as_deref().unwrap_or(&n.label);
+                out.push(Action::History(Do::Compare(shown.strip_prefix("Rev ").unwrap_or(shown).to_string())));
+            }
             ui.painter().text(
                 cmp.center(),
                 egui::Align2::CENTER_CENTER,
                 tr!("history.panel.compare"),
                 font,
-                crate::shell::bar::ink(false, false, false),
+                crate::shell::bar::ink(false, issued, false),
             );
             if resp.double_clicked() {
                 out.push(Action::History(Do::ShowPoint(sel.params())));
@@ -889,9 +897,10 @@ impl HistoryPanel {
             });
         }
         if nodes.is_empty() {
-            ui.horizontal(|ui| {
+            ui.horizontal_top(|ui| {
                 ui.add_space(INDENT);
-                ui.label(RichText::new(tr!("history.panel.mark_a_checkpoint_to_come_back")).small().color(c(s.text_3)));
+                let words = RichText::new(tr!("history.panel.mark_a_checkpoint_to_come_back")).small().color(c(s.text_3));
+                ui.add(egui::Label::new(words).wrap());
             });
         }
         drawn

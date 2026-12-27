@@ -1,6 +1,6 @@
 # Licences of other people's code
 
-**What it is.** Licence texts that must travel with ECADCraft because a library it uses asks for it.
+**What it is.** Licence texts that must travel with ECADCraft because code it holds or a library it uses asks for it.
 
 **What it is not.** Not ECADCraft's own licence ([`LICENSE-MIT`](../LICENSE-MIT) or [`LICENSE-APACHE`](../LICENSE-APACHE)),
 and not the full list of what we use: that is [`ATTRIBUTION.md`](../ATTRIBUTION.md), with the notices in
@@ -8,6 +8,7 @@ and not the full list of what we use: that is [`ATTRIBUTION.md`](../ATTRIBUTION.
 
 ## What is in it
 
+- `cadcraft/`: the licence of CADCraft, which ECADCraft began on and whose code the drawing canvas still holds in part.
 - `egui-fonts/`: the licences of Hack and Ubuntu Light, two fonts that the interface library builds into the programs.
 - `jpeg-encoder-0.7.1/`: the licences of the library that writes JPEG pictures, one of them from the Independent JPEG Group.
 

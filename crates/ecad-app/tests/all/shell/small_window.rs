@@ -117,3 +117,83 @@ fn settings_scrolls_to_its_foot_in_a_short_window() {
     let ok = rect(&h, "ecad.projectprops.ok");
     assert!(panel.contains_rect(ok), "and stays there while the fields scroll: {ok:?}");
 }
+
+/// Every tab, its side panels open and closed and the bottom bar at either end: no part of the frame lies on another, and
+/// none leaves the window. On a page the drawing runs under all of them on purpose, so it is not counted there.
+#[test]
+fn no_part_of_the_frame_lies_on_another() {
+    use ecad_app::shell::ShellState;
+    use ecad_app::shell::cards::{BarPlace, Card};
+    let mut wrong = Vec::new();
+    for (w, h) in [(1920.0, 1080.0), (1920.0, 1032.0), (1366.0, 768.0)] {
+        let window = Rect::from_min_size(Pos2::ZERO, vec2(w, h));
+        for (workspace, tab) in Workspace::ALL.iter().flat_map(|w| w.tabs().iter().map(move |t| (*w, *t))) {
+            for (open, bar) in [(true, BarPlace::Bottom), (false, BarPlace::Bottom), (true, BarPlace::Top), (false, BarPlace::Top)] {
+                let mut state = ShellState { bar_place: bar, ..ShellState::default() };
+                state.set_workspace(workspace);
+                state.set_tab(tab);
+                state.card_open.open = [open; Card::N];
+                let s = ecad_app::shell::layout::layout(window, &state);
+                let mut parts = vec![("title bar".to_string(), s.title_bar), ("ribbon".into(), s.ribbon), ("bottom bar".into(), s.status)];
+                parts.extend(Card::ALL.iter().map(|c| (format!("{c:?}'s header"), s.card_heads[c.index()])));
+                parts.extend(Card::ALL.iter().filter_map(|c| Some((format!("{c:?}"), s.bodies[c.index()]?))));
+                parts.extend(
+                    [("tool strip", s.tool_strip), ("drawer", s.drawer), ("second view", s.companion)]
+                        .into_iter()
+                        .filter_map(|(n, r)| Some((n.to_string(), r?))),
+                );
+                if !workspace.shows_page(tab) {
+                    parts.push(("main view".into(), s.main));
+                }
+                if s.bodies[Card::Device.index()].is_none() {
+                    parts.push(("right column".into(), s.right));
+                }
+                parts.retain(|(_, r)| r.is_positive());
+                for (i, (a, ra)) in parts.iter().enumerate() {
+                    if !window.expand(0.5).contains_rect(*ra) {
+                        wrong.push(format!("{workspace:?} {tab:?} at {w} x {h}: {a} leaves the window"));
+                    }
+                    for (b, rb) in &parts[i + 1..] {
+                        if ra.shrink(0.5).intersects(rb.shrink(0.5)) {
+                            wrong.push(format!("{workspace:?} {tab:?} at {w} x {h}: {a} on {b}"));
+                        }
+                    }
+                }
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+/// With every side panel open a card has little height: its page bar and the buttons under it stay clear of each other.
+#[test]
+fn a_short_card_keeps_its_page_bar_and_its_buttons_apart() {
+    use ecad_app::shell::cards::Card;
+    let two: [bool; Card::N] = std::array::from_fn(|i| i == Card::Browser.index() || i == Card::Devices.index());
+    for (w, h, open) in [(1920.0, 1080.0, [true; Card::N]), (1366.0, 768.0, [true; Card::N]), (1366.0, 768.0, two)] {
+        let tmp = tempfile::tempdir().unwrap();
+        let path = crate::checks::ui::demo_file(tmp.path());
+        let mut t = App::with_file(None, &path).unwrap();
+        t.shell.load(None, None);
+        let mut h = crate::common::harness(crate::common::Opts::new().size(w, h).app(t));
+        h.state_mut().shell.state.card_open.open = open;
+        h.run_steps(4);
+        let body = h.state().shell.slots.unwrap().bodies[Card::Browser.index()].expect("the Browser is open");
+        let seen: Vec<(String, Rect)> = h
+            .query_all_by_role(egui::accesskit::Role::Button)
+            .filter_map(|n| Some((n.accesskit_node().label()?, n.rect().intersect(body))))
+            // The grip at the card's foot is over whatever the card shows, on purpose.
+            .filter(|(l, r)| r.is_positive() && l != "Card height")
+            .collect();
+        assert!(seen.iter().any(|(l, _)| l.starts_with("Page 1")), "a page of the book shows: {seen:?}");
+        if open == two {
+            assert!(seen.iter().any(|(l, _)| l == "Next page"), "the book does not fit, so it has a page bar: {seen:?}");
+        }
+        for (i, (a, ra)) in seen.iter().enumerate() {
+            for (b, rb) in &seen[i + 1..] {
+                let nested = ra.contains_rect(*rb) || rb.contains_rect(*ra);
+                assert!(nested || !ra.shrink(1.0).intersects(rb.shrink(1.0)), "at {w}: {a} lies on {b}: {ra:?} {rb:?}");
+            }
+        }
+    }
+}

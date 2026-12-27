@@ -1,4 +1,4 @@
-//! The keys: Ctrl+Space and Ctrl+K both open the search, a key the person rebinds takes effect at once and is kept
+//! The keys: Ctrl+Space opens the search and Ctrl+N, Ctrl+O and Ctrl+, New, Open and Settings, a key the person rebinds takes effect at once and is kept
 //! in `keys.json`, a conflicting or unreadable binding is refused with words, and every listed key has its words in
 //! French and German.
 
@@ -30,17 +30,17 @@ fn chord(w: &str) -> Chord {
 }
 
 #[test]
-fn search_opens_on_ctrl_space_and_on_ctrl_k_and_follows_a_rebinding() {
+fn search_opens_on_ctrl_space_alone_and_follows_a_rebinding() {
     let tmp = tempfile::Builder::new().prefix("ecad-keys-").tempdir().unwrap();
     let dir = tmp.path().to_path_buf();
     keymap::install(Keymap::default());
     let mut h = shell_harness();
-    for m_key in [Key::Space, Key::K] {
-        press(&mut h, Modifiers::COMMAND, m_key);
-        assert!(h.state().search.open, "{m_key:?} opens the search");
-        press(&mut h, Modifiers::COMMAND, m_key);
-        assert!(!h.state().search.open, "and closes it");
-    }
+    press(&mut h, Modifiers::COMMAND, Key::Space);
+    assert!(h.state().search.open, "Ctrl+Space opens the search");
+    press(&mut h, Modifiers::COMMAND, Key::Space);
+    assert!(!h.state().search.open, "and closes it");
+    press(&mut h, Modifiers::COMMAND, Key::K);
+    assert!(!h.state().search.open, "Ctrl+K does not");
     // Rebound to F9 alone: F9 opens it and Ctrl+Space no longer does.
     let settings = ecad_engine::cables::views::Settings::at(&dir);
     keymap::change(&settings, "search", Some(vec![chord("F9")])).expect("rebinds");
@@ -52,19 +52,19 @@ fn search_opens_on_ctrl_space_and_on_ctrl_k_and_follows_a_rebinding() {
     assert!(keymap::load(&settings).is_empty());
     assert_eq!(keymap::with(|k| k.chords("search")), vec![chord("F9")]);
     keymap::change(&settings, "search", None).expect("resets");
-    assert_eq!(keymap::with(|k| k.chords("search")), vec![chord("Ctrl+Space"), chord("Ctrl+K")]);
+    assert_eq!(keymap::with(|k| k.chords("search")), vec![chord("Ctrl+Space")]);
     keymap::install(Keymap::default());
 }
 
 #[test]
 fn the_keys_file_round_trips_and_says_what_it_leaves_out() {
     let mut km = Keymap::default();
-    km.set("fit", vec![chord("Shift+F")]).expect("free");
+    km.set("fit", vec![chord("Shift+J")]).expect("free");
     km.set("action.redo", vec![]).expect("unbinds");
     let (back, said) = Keymap::from_text(&km.to_text());
     assert_eq!((&back, said.len()), (&km, 0));
     // Another binding's key, an unknown id, an unreadable chord and a fixed key are each said and left out.
-    let text = r#"{"format":"ecad-keys/1","keys":{"fit":["Ctrl+K"],"nope":["F5"],"help":["Hyper+Q"],"escape":["F5"]}}"#;
+    let text = r#"{"format":"ecad-keys/1","keys":{"fit":["Ctrl+Space"],"nope":["F5"],"help":["Hyper+Q"],"escape":["F5"]}}"#;
     let (km, said) = Keymap::from_text(text);
     assert_eq!(said.len(), 4, "{said:?}");
     assert_eq!(km, Keymap::default(), "nothing of it applies");
@@ -79,7 +79,7 @@ fn every_listed_key_has_words_in_french_and_german() {
         let shown = names(lang);
         for ((e, en), words) in keymap::TABLE.iter().zip(&english).zip(&shown) {
             assert!(!words.is_empty(), "{lang}: {} has words", e.id);
-            if matches!(e.id, "forward" | "properties") {
+            if matches!(e.id, "forward" | "panels_left" | "panels_right") {
                 assert_ne!(words, en, "{lang}: {} is translated", e.id);
             }
         }

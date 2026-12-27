@@ -1,5 +1,5 @@
 //! An enclosure's heat budget, worked from made-up values: a heat-transfer entry, the enclosure's
-//! installation and conditions, a fan, a heater and devices with dissipations. Follows "Heat" in
+//! installation and conditions, a fan, a heater and devices with heat losses. Follows "Heat" in
 //! `docs/user/power.md`. Its Checks rows.
 
 use ecad_electrical::checks::Kind;
@@ -46,7 +46,7 @@ fn project() -> Document {
         });
         p.enclosures.insert(ENC, e);
     });
-    device(&mut doc, DeviceId(1), PowerValues { dissipation: Some(Watts(20.0)), ..PowerValues::default() });
+    device(&mut doc, DeviceId(1), PowerValues { heat_loss: Some(Watts(20.0)), ..PowerValues::default() });
     device(&mut doc, DeviceId(2), PowerValues { climate: Some(Climate::Fan { airflow: 100.0 }), ..PowerValues::default() });
     doc
 }
@@ -71,10 +71,10 @@ fn an_enclosure_on_a_wall_with_a_fan_can_lose_what_its_surface_and_fan_remove() 
     assert!(close(b.ua.as_ref().unwrap().0, 11.88), "UA {:?}", b.ua);
     assert_eq!(b.fans.len(), 1);
     assert!(close(b.fans[0].2, 33.5), "fan {:?}", b.fans);
-    assert!(close(b.can_lose().unwrap(), 226.9), "can lose {:?}", b.can_lose());
-    assert!(close(b.heat_in, 20.0), "heat in {}", b.heat_in);
+    assert!(close(b.capacity().unwrap(), 226.9), "capacity {:?}", b.capacity());
+    assert!(close(b.heat_loss, 20.0), "heat in {}", b.heat_loss);
     assert!(close(b.inside().unwrap(), 35.0 + 20.0 / (11.88 + 33.5)), "inside {:?}", b.inside());
-    assert_eq!((b.no_loss(), b.not_placed()), (1, 2), "the fan has no loss typed; nothing is placed");
+    assert_eq!((b.no_heat_loss(), b.not_placed()), (1, 2), "the fan has no heat loss typed; nothing is placed");
     assert_eq!(check_word(b, 0.8), "ok");
 }
 
@@ -85,9 +85,9 @@ fn without_the_fan_only_the_surface_loses_heat() {
         p.devices.remove(&DeviceId(2));
     });
     let b = &budgets(&doc)[0];
-    assert!(close(b.can_lose().unwrap(), 59.4), "can lose {:?}", b.can_lose());
+    assert!(close(b.capacity().unwrap(), 59.4), "capacity {:?}", b.capacity());
     assert_eq!(check_word(b, 0.8), "ok");
-    device(&mut doc, DeviceId(3), PowerValues { dissipation: Some(Watts(40.0)), ..PowerValues::default() });
+    device(&mut doc, DeviceId(3), PowerValues { heat_loss: Some(Watts(40.0)), ..PowerValues::default() });
     assert_eq!(check_word(&budgets(&doc)[0], 0.8), "over");
 }
 
@@ -115,7 +115,7 @@ fn no_heat_transfer_and_a_limit_not_above_ambient_have_no_budget() {
         }
     });
     let b = &budgets(&doc)[0];
-    assert_eq!((b.ua.is_none(), b.can_lose()), (true, None));
+    assert_eq!((b.ua.is_none(), b.capacity()), (true, None));
     assert_eq!(check_word(b, 0.8), "no heat transfer");
     doc.edit_parts(|p| {
         if let Some(h) = p.enclosures.get_mut(&ENC).and_then(|e| e.heat.as_mut()) {
@@ -134,12 +134,12 @@ fn rows(doc: &Document, k: Kind) -> Vec<String> {
 fn the_heat_rows_name_the_enclosure_in_words() {
     let mut doc = project();
     assert!(rows(&doc, Kind::HeatOver).is_empty());
-    assert_eq!(rows(&doc, Kind::HeatNoLoss), vec!["+CAB1: 1 device has no dissipation typed".to_string()], "the fan");
-    // 220 W against 226.9 W it can lose: above the 80 % warn level.
-    device(&mut doc, DeviceId(3), PowerValues { dissipation: Some(Watts(200.0)), ..PowerValues::default() });
-    assert_eq!(rows(&doc, Kind::HeatAboveWarn), vec!["+CAB1 at 97 % of what it can lose".to_string()]);
-    device(&mut doc, DeviceId(3), PowerValues { dissipation: Some(Watts(300.0)), ..PowerValues::default() });
-    assert_eq!(rows(&doc, Kind::HeatOver), vec!["+CAB1 makes 320 W; it can lose 226.9 W at 40 °C".to_string()]);
+    assert_eq!(rows(&doc, Kind::HeatNoLoss), vec!["+CAB1: 1 device has no heat loss typed".to_string()], "the fan");
+    // 220 W against a capacity of 226.9 W: above the 80 % warn level.
+    device(&mut doc, DeviceId(3), PowerValues { heat_loss: Some(Watts(200.0)), ..PowerValues::default() });
+    assert_eq!(rows(&doc, Kind::HeatAboveWarn), vec!["+CAB1's heat loss is 97 % of its capacity".to_string()]);
+    device(&mut doc, DeviceId(3), PowerValues { heat_loss: Some(Watts(300.0)), ..PowerValues::default() });
+    assert_eq!(rows(&doc, Kind::HeatOver), vec!["+CAB1's heat loss is 320 W; its capacity is 226.9 W at 40 °C".to_string()]);
     doc.edit_parts(|p| {
         if let Some(h) = p.enclosures.get_mut(&ENC).and_then(|e| e.heat.as_mut()) {
             h.heater = Some(HeaterNeed { min_ambient: Celsius(-10.0), min_inside: Celsius(5.0) });

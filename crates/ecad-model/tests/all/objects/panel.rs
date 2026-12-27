@@ -2,7 +2,7 @@
 //! Each op is undone by its inverse, the invariants hold the records together, and every stored form is read
 //! strictly.
 
-use ecad_model::geometry::units::{Mm, Percent};
+use ecad_model::geometry::units::Mm;
 use ecad_model::objects::panel::{
     Anchor, Axis, CutOutShape, Datasheet, Enclosure, Face, FacePt, ItemPoint, Mounting, PanelItem, PanelItemKind, PanelPlacement, QuarterTurn,
     RailProfile, Scale, Size2, Size3, TrunkingStyle,
@@ -83,6 +83,7 @@ fn footprint(device: DeviceId, page: PageId, face: Face, rail: Option<PanelItemI
         role: Role::Footprint,
         items: Vec::new(),
         connection_points: Default::default(),
+        locked: false,
     }
 }
 
@@ -127,7 +128,6 @@ fn every_panel_op_is_undone_by_its_inverse() {
             width: Mm(60.0),
             depth: Mm(80.0),
             style: TrunkingStyle::Slotted,
-            fill_limit: Some(Percent(50.0)),
             part: ecad_model::objects::parts::PartLine::default(),
         },
         in_3d: None,
@@ -254,7 +254,7 @@ fn an_enclosure_has_one_panel_layout_overview_and_any_views() {
     let other = Page { kind: PageKind::PanelLayout { enclosure: gone, scale: Scale::S4, view: Default::default() }, ..page.clone() };
     let msg = err(&mut f.l, vec![Op::ModifyPage { id: p, before: page.clone(), after: other }]);
     assert!(msg.contains("kind is set when it is made"), "{msg}");
-    let schematic = Page { kind: PageKind::Schematic, ..page.clone() };
+    let schematic = Page { kind: PageKind::Drawn, ..page.clone() };
     assert!(f.l.commit(Author::User, "kind", vec![Op::ModifyPage { id: p, before: page.clone(), after: schematic }]).is_err());
     let scaled = Page { kind: PageKind::PanelLayout { enclosure: e, scale: Scale::S10, view: Default::default() }, ..page.clone() };
     f.l.commit(Author::User, "scale", vec![Op::ModifyPage { id: p, before: page, after: scaled }]).unwrap();
@@ -342,7 +342,6 @@ fn panel_records_are_read_strictly() {
                 width: Mm(60.0),
                 depth: Mm(80.0),
                 style: TrunkingStyle::Tray,
-                fill_limit: None,
                 part: ecad_model::objects::parts::PartLine::default(),
             }),
         ),
@@ -383,7 +382,7 @@ fn panel_records_are_read_strictly() {
     assert_eq!(text, format!(r#"{{"panel_layout":{{"enclosure":"{}","scale":"1:2.5"}}}}"#, e.hex()));
     assert!(serde_json::from_str::<PageKind>(&text.replace("1:2.5", "1:3")).is_err());
     assert!(serde_json::from_str::<Datasheet>(r#"{"mounting":"wall"}"#).is_err());
-    assert!(serde_json::from_str::<Datasheet>(r#"{"dissipation":3.0}"#).is_err());
+    assert!(serde_json::from_str::<Datasheet>(r#"{"heat_loss":3.0}"#).is_err());
     assert_eq!(serde_json::to_string(&Role::Footprint).unwrap(), r#""footprint""#);
 }
 

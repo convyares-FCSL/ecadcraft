@@ -10,6 +10,8 @@
 - **There is no Save button.** Your work goes into the file by itself about 2 seconds after your last change, and closing asks nothing. The bottom bar shows how it is kept.
 - After a crash, the next open puts your last changes back by itself.
 - **Back to the start of this session** in History undoes a whole session in one step, which Undo takes back.
+- **ECAD keeps a copy of a project for each of the last seven days you opened it**, and offers them when the file cannot be read. The number of days and the folder are in Settings ▸ Projects and copies.
+- **New projects go in an ECADCraft folder in your Documents** on every system; Settings ▸ Projects and copies sets another folder. A project you have stays where it is.
 - **New project** always makes the project's file; a name that is taken gets a number.
 - A file saved by an older or a newer ECAD in another file version is refused with one sentence that says which. It no longer opens read-only.
 - **A damaged file is found in every project you open.** ECAD checks the drawing as it opens and the file's history just after, and a damaged project becomes read-only, with the file left as it is.
@@ -21,3 +23,7 @@
 - **A damaged file that could no longer be written says so when you open it**, instead of keeping your work out of the file. Save As makes a sound copy, and the message names a picture that is lost.
 - When a network drive goes away, the bottom bar says so within a few seconds, and no longer that the file was replaced.
 - A project opened read-only says how many changes its file does not have yet, and shows them.
+- Enter in **New project**'s name creates the project.
+- After a crash ECAD says only how many of your last changes were put back, in a message that goes by itself. A project that another window has open says so in the same way.
+- After **New project** the bottom bar shows the new project's own pages.
+- After an update Home says so once, with a button to What's new. The list of changes under the recent projects is gone.

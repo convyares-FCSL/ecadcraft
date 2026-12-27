@@ -118,6 +118,48 @@ impl ProjectHandle {
         }
     }
 
+    /// Start Save As `path` and go on working: [`ProjectHandle::autosave`] follows it, and
+    /// [`ProjectHandle::take_save_as`] says how it ended. What is changed meanwhile goes in the new file.
+    ///
+    /// # Errors
+    /// [`ProjectError::Busy`] or [`ProjectError::NotAttached`], as for [`ProjectHandle::read`]; or the path is refused.
+    /// Nothing was started.
+    pub fn start_save_as(&self, s: &mut Session, path: &str) -> Result<(), ProjectError> {
+        self.lock(s)?.start_save_as(&mut Pages(s), path).map_err(|e| ProjectError::refused(e.to_string()))
+    }
+
+    /// Whether a Save As is still under way, after at most `wait`.
+    pub fn still_copying(&self, s: &mut Session, wait: std::time::Duration) -> bool {
+        match self.lock(s) {
+            Ok(mut p) => p.still_copying(&mut Pages(s), wait),
+            Err(e) => e == ProjectError::Busy,
+        }
+    }
+
+    /// How the last Save As ended, once; `None` when there was none or it is still under way. After one that failed the
+    /// project is in the file it was in, with every change.
+    pub fn take_save_as(&self, s: &mut Session) -> Option<Result<(), crate::file::ProjectFileError>> {
+        self.lock(s).ok()?.take_save_as()
+    }
+
+    /// Ask for the day's copy of the file, made beside the open project ([`crate::copies`]). Nothing waits for it.
+    ///
+    /// # Errors
+    /// [`ProjectError::Busy`] or [`ProjectError::NotAttached`], as for [`ProjectHandle::read`].
+    pub fn want_daily_copy(&self, s: &mut Session, daily: crate::copies::Daily) -> Result<(), ProjectError> {
+        self.lock(s)?.want_daily_copy(daily);
+        Ok(())
+    }
+
+    /// Wait until the day's copy is made or could not be, at most `timeout` (tests; the app never waits).
+    ///
+    /// # Errors
+    /// [`ProjectError::Busy`] or [`ProjectError::NotAttached`], as for [`ProjectHandle::read`].
+    pub fn settle_daily_copy(&self, s: &mut Session, timeout: std::time::Duration) -> Result<(), ProjectError> {
+        self.lock(s)?.settle_daily_copy(&mut Pages(s), timeout);
+        Ok(())
+    }
+
     /// Wait until the opened file's history is checked, at most `timeout` (tests; the app never waits).
     ///
     /// # Errors
