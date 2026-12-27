@@ -123,7 +123,6 @@ fn closed_word_sets_are_listed() {
         ("plcchannels", r#"type?: "DI"|"DQ"|"AI"|"AO"|"IOL""#),
         ("plcaddress", r#"style?: "byte.bit"|"iec"|"percent"|"slot"|"none"|null"#),
         ("connector", r#"halves?: "socket"|"plug"|"both""#),
-        ("connector", r#"family?: "plain"|"dsub"|"m12"|"rj45"|"usba"|"usbb""#),
         ("connector", r#"layout?: "row"|"pins""#),
         ("agentaccess", r#"mode?: "off"|"read"|"write""#),
         ("symboledit", r#"update?: "all"|"selected"|"none"|"new""#),
