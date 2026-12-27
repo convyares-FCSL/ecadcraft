@@ -34,6 +34,8 @@ pub struct RatingCopy {
     pub methods: Vec<&'static str>,
     /// The volt drop from the supply to the selected one, with the project and change count it is of.
     from_supply: Option<((u64, u64), ecad_electrical::circuits::RatedSubject, Option<super::rating::FromSupply>)>,
+    /// What the temperature inside the selected wire's enclosure rests on, in words.
+    heat: Option<(ecad_electrical::circuits::RatedSubject, String)>,
 }
 
 impl RatingCopy {
@@ -47,6 +49,17 @@ impl RatingCopy {
             let d = p.from_supply(s);
             (key, s, d.map(|d| super::rating::FromSupply::of(p.ledger.document(), d)))
         });
+        // A cable is rated at the air of its run, never at an enclosure's.
+        self.heat = s.and_then(|s| {
+            let ecad_electrical::circuits::RatedSubject::Wire(w) = s else { return None };
+            let f = p.power(|doc, view| ecad_electrical::panel::heat_facts::of_wire(doc, view.tree(), w))?;
+            Some((s, crate::power::heat_form::rests_on(&f)?))
+        });
+    }
+
+    /// What the temperature inside the enclosure of `s` rests on, if it is the selected one.
+    pub(crate) fn heat_of(&self, s: ecad_electrical::circuits::RatedSubject) -> Option<String> {
+        self.heat.as_ref().filter(|(on, _)| *on == s).map(|(_, words)| words.clone())
     }
 
     /// The volt drop from the supply to `s`, if it is the selected one.

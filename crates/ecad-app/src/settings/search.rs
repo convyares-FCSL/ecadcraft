@@ -58,6 +58,7 @@ fn own_rows() -> Vec<(&'static str, Section)> {
         (tr!("settings.sheets.labels"), Section::Wires),
         (tr!("settings.sheets.shortest_wire"), Section::Wires),
         (tr!("settings.sheets.wire_numbers"), Section::Wires),
+        (tr!("heat.groups"), Section::Panel),
         (tr!("settings.sheets.pending_changes"), Section::Revisions),
         (tr!("settings.sheets.page_columns"), Section::Revisions),
         (tr!("settings.appearance.interface_language"), Section::Display),

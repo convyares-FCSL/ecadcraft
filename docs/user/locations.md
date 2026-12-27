@@ -182,7 +182,8 @@ then `C` to close) and `S` takes an existing closed polyline. A box smaller than
 and the prompt stays open.
 
 Selecting a box's outline or label shows its section in the inspector: **Function**, **Location**,
-**Panel temperature (°C)** (used by the [rating checks](circuits.md)), **Style**, **Vertices** and
+**Panel temperature (°C)** (used by the [rating checks](circuits.md); [Heat](power.md#heat-of-an-enclosure) says when the
+temperature worked out is used instead), **Style**, **Vertices** and
 **Devices inside**. An unset panel temperature or style shows the project's, faint. Box styles are in
 Settings ▸ Standards ▸ **Location boxes**.
 

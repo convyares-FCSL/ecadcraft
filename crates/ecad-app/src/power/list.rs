@@ -293,8 +293,6 @@ pub struct PowerView {
     pub tags: BTreeMap<DeviceId, String>,
     /// Each enclosure's panel layout page, where it has one.
     pub pages: BTreeMap<EnclosureId, ecad_model::PageId>,
-    /// Each enclosure's heat transfer as it is typed: an entry's name, or `11.9 W/K`.
-    pub transfers: BTreeMap<EnclosureId, String>,
     pub peak: bool,
     pub diversity: bool,
     pub current: CurrentSource,
@@ -332,7 +330,6 @@ impl Default for PowerView {
             derating: BTreeMap::new(),
             tags: BTreeMap::new(),
             pages: BTreeMap::new(),
-            transfers: BTreeMap::new(),
             peak: true,
             diversity: true,
             current: CurrentSource { cols: CurrentSource::columns(true), ..CurrentSource::default() },
@@ -523,20 +520,11 @@ impl PowerView {
                 .collect();
             let pages: BTreeMap<EnclosureId, ecad_model::PageId> =
                 heat.iter().filter_map(|b| ecad_electrical::panel::page_of(doc, b.enclosure).map(|p| (b.enclosure, p))).collect();
-            let transfers: BTreeMap<EnclosureId, String> = cards
-                .iter()
-                .filter_map(|(id, row)| {
-                    let t = row.transfer.as_ref()?;
-                    // A value typed for the whole enclosure reads back as that value.
-                    let typed = row.ua.filter(|_| t == "typed").map(|ua| format!("{} W/K", ecad_model::geometry::units::number_text(ua, "")));
-                    Some((*id, typed.unwrap_or_else(|| t.split(" \u{b7} ").next().unwrap_or(t).to_string())))
-                })
-                .collect();
             // Every tag, read from the project (not from a list another workspace keeps).
             let tags: BTreeMap<DeviceId, String> =
                 doc.devices().keys().filter_map(|c| ecad_electrical::devices::tags::tag_shown_of(doc, *c).map(|t| (*c, t))).collect();
             let unreached: Vec<String> = power_command::unreached_rows(doc, view.tree()).into_iter().map(|r| r.device).collect();
-            (lines, b, (heat, heat_rows), warn, (cards, sizes, derating, pages, transfers), (tags, unreached))
+            (lines, b, (heat, heat_rows), warn, (cards, sizes, derating, pages), (tags, unreached))
         });
         self.checks = p.checks().rows().filter(|c| is_power_row(c.kind)).cloned().collect();
         // The selection follows its source and its enclosure, not its place in the list.
@@ -550,12 +538,11 @@ impl PowerView {
         self.current.refold();
         self.budget = budget;
         let (heat, heat_rows) = heat;
-        let (cards, sizes, derating, pages, transfers) = cards;
+        let (cards, sizes, derating, pages) = cards;
         self.derating = derating;
         self.tags = tags;
         self.unreached = unreached;
         self.pages = pages;
-        self.transfers = transfers;
         self.sizes = sizes;
         self.heat_budgets = heat;
         self.card = was_card.and_then(|id| cards.iter().position(|(e, _)| *e == id));

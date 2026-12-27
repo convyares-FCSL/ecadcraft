@@ -231,6 +231,8 @@ pub(crate) struct Section {
     pub(crate) network: Option<crate::devices::network::Panel>,
     /// The views a panel layout page can show (drawn by [`crate::panels::views`]).
     pub(crate) views: Option<crate::panels::views::Views>,
+    /// An enclosure's heat, typed and worked out (drawn by [`crate::power::heat_form`]).
+    pub(crate) heat: Option<crate::power::heat_form::HeatForm>,
     /// Opened now, whatever it was folded to.
     pub(crate) open_now: bool,
     pub(crate) note: Option<&'static str>,
@@ -481,17 +483,12 @@ impl FieldOn {
                 format!("setprop {}", serde_json::json!({"device": c.hex(), "key": key, "value": value}))
             }
             FieldOn::Enclosure(_, location) => {
-                // A temperature is a number, cleared by null; a part field is text (a part number may be all digits),
-                // cleared by an empty one.
+                // A size is cleared by null; a part field by an empty text.
                 let part = matches!(
                     key,
                     "manufacturer" | "manufacturer_part_no" | "description" | "supplier" | "supplier_part_no" | "pack_size" | "datasheet" | "link"
                 );
-                let value = match v.parse::<f64>() {
-                    Ok(n) if matches!(key, "ambient" | "inside_limit") => serde_json::json!(n),
-                    _ if v.is_empty() && !part => serde_json::Value::Null,
-                    _ => serde_json::json!(v),
-                };
+                let value = if v.is_empty() && !part { serde_json::Value::Null } else { serde_json::json!(v) };
                 let mut params = serde_json::Map::new();
                 params.insert("location".into(), serde_json::json!(location));
                 params.insert(key.into(), value);
@@ -554,6 +551,11 @@ impl FieldStore {
         self.error.as_deref()
     }
 
+    /// The refusal shown in section `title`: of a value typed there.
+    pub(crate) fn refused_in(&self, title: &str) -> Option<&str> {
+        self.error.as_deref().filter(|_| self.wrote == Some(title))
+    }
+
     /// What came of the last value written: a refusal is shown and the text typed is kept; else the fields read what
     /// is stored again (`3` typed on a length reads `3 m`).
     pub(crate) fn ran(&mut self, refusal: Option<String>) {
@@ -576,7 +578,7 @@ impl FieldStore {
     }
 
     /// The text of field (`n`, `key`) of `owner`, following the stored `value` while it is not being typed in.
-    fn text(&mut self, owner: FieldOwner, n: u8, key: &'static str, value: &str) -> &mut (String, String) {
+    pub(crate) fn text(&mut self, owner: FieldOwner, n: u8, key: &'static str, value: &str) -> &mut (String, String) {
         if self.owner != Some(owner) {
             self.owner = Some(owner);
             self.fields.clear();
@@ -645,7 +647,8 @@ fn detail(t: &App, key: Option<Selected>) -> Option<Detail> {
         let (id, code) = t.panels_picked()?;
         let enc = t.shell.panels.picked_enclosure.as_ref()?;
         let page = t.shell.panels.picked().and_then(|r| r.page.as_ref().map(|p| p.0));
-        let mut d = crate::panels::enclosure_detail(id, &code, enc, None, page);
+        let heat = crate::power::heat_form::section(t, id);
+        let mut d = crate::panels::enclosure_detail(id, &code, enc, heat, None, page);
         d.checks = crate::panels::checks_of(t, id, page, &t.shell.panels.picked_items);
         return Some(d);
     }
@@ -653,7 +656,7 @@ fn detail(t: &App, key: Option<Selected>) -> Option<Detail> {
         let in_3d = t.shell.panels.three_d.on_form.as_ref();
         let open_views = t.shell.panels.open_views;
         let on = crate::panels::OnPage { page: v.page, scale: v.scale, device_detail: v.device_detail, views: v.views.clone(), open_views, in_3d };
-        let mut d = crate::panels::enclosure_detail(id, &v.code, &v.enclosure, Some(on), None);
+        let mut d = crate::panels::enclosure_detail(id, &v.code, &v.enclosure, crate::power::heat_form::section(t, id), Some(on), None);
         d.checks = crate::panels::checks_of(t, id, Some(v.page), &Default::default());
         return Some(d);
     }
@@ -768,6 +771,10 @@ fn draw_section(ui: &mut egui::Ui, sec: &Section, writable: bool, store: &mut Fi
             out.push(Out::Line(line));
             store.wrote = Some(sec.title);
         }
+        if let Some(line) = sec.heat.as_ref().and_then(|h| h.show(ui, store, writable)) {
+            out.push(line.map_or_else(|e| Out::Refused(ecad_electrical::CmdError::refused(e.to_string())), Out::Line));
+            store.wrote = Some(sec.title);
+        }
         for p in &sec.props {
             prop_row(ui, p);
         }
@@ -801,7 +808,8 @@ fn draw_section(ui: &mut egui::Ui, sec: &Section, writable: bool, store: &mut Fi
                 store.wrote = Some(sec.title);
             }
         }
-        if let Some(e) = store.error.as_ref().filter(|_| store.wrote == Some(sec.title)) {
+        // Heat says its own, between its fields.
+        if let Some(e) = store.refused_in(sec.title).filter(|_| sec.heat.is_none()) {
             ui.add(egui::Label::new(egui::RichText::new(e).size(ui_type::SMALL.size).color(ecad_widgets::color(s.error))).wrap());
         }
         if sec.addresses
@@ -878,7 +886,7 @@ fn draw_section(ui: &mut egui::Ui, sec: &Section, writable: bool, store: &mut Fi
 }
 
 /// The line number [`FieldStore`] keeps a section's own typed values under (part lines use their own).
-const FIELD_LINE: u8 = u8::MAX;
+pub(crate) const FIELD_LINE: u8 = u8::MAX;
 /// The room kept beside the head's check line for how many more there are.
 const MORE_W: f32 = 64.0;
 
@@ -1539,6 +1547,7 @@ pub fn show_with(t: &mut App, ui: &mut egui::Ui, rect: Rect, key: Option<Selecte
         Some(Selected::Strip(c) | Selected::Node(c)) => Some(c),
         _ => owner,
     };
+    crate::power::heat_form::sync(t, key);
     let Some(d) = detail(t, key).map(|d| with_user_fields(t, d, group)) else {
         crate::shell::in_rect(ui, rect.shrink(space::L), "ecad.project.detail.none", |ui| {
             ui.label(egui::RichText::new(crate::text::label(NOTHING)).size(ui_type::BODY.size).color(ecad_widgets::color(s.text_3)));
@@ -1726,7 +1735,13 @@ pub(crate) fn rating_section(r: Option<&ecad_electrical::circuits::circuit::Rati
     Section {
         title: tr!("cables.detail.rating"),
         hint: if r.iz.is_none() && r.voltdrop.is_err() { tr!("inspector.panel_page.no_data").to_string() } else { r.summary() },
-        rating: Some(crate::wires::rating::Panel { rating: r.clone(), methods, from_supply: copy.drop_from_supply(r.subject), writable: false }),
+        rating: Some(crate::wires::rating::Panel {
+            rating: r.clone(),
+            methods,
+            from_supply: copy.drop_from_supply(r.subject),
+            heat: copy.heat_of(r.subject),
+            writable: false,
+        }),
         ..Section::default()
     }
 }

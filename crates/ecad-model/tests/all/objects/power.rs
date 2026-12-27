@@ -226,7 +226,7 @@ fn an_enclosures_heat_merges_apart_from_its_size() {
 #[test]
 fn power_values_and_enclosure_heat_have_bounds_on_both_sides() {
     use ecad_model::geometry::units::{Celsius, Percent};
-    use ecad_model::objects::power::{Climate, EnclosureHeat, HeatTransfer, HeaterNeed};
+    use ecad_model::objects::power::{Climate, EnclosureHeat, HeatTransfer, HeaterNeed, MAX_OTHER_LOADS, OtherLoad};
     let d = |f: f64, s: f64| Some(Derating { from: Celsius(f), slope: Percent(s) });
     let cases: Vec<(&str, PowerValues, Option<&str>)> = vec![
         ("heat loss 0", PowerValues { heat_loss: Some(Watts(0.0)), ..PowerValues::default() }, None),
@@ -256,6 +256,7 @@ fn power_values_and_enclosure_heat_have_bounds_on_both_sides() {
         assert!(v.usable().problem().is_none(), "{what}: what is used is in range");
     }
     let t = |c: f64| Some(Celsius(c));
+    let loads = |n: usize, w: f64| vec![OtherLoad { what: None, heat_loss: Watts(w) }; n];
     let heat: Vec<(&str, EnclosureHeat, Option<&str>)> = vec![
         ("ambient -60", EnclosureHeat { ambient: t(-60.0), ..EnclosureHeat::default() }, None),
         ("ambient 121", EnclosureHeat { ambient: t(121.0), ..EnclosureHeat::default() }, Some("ambient")),
@@ -268,6 +269,9 @@ fn power_values_and_enclosure_heat_have_bounds_on_both_sides() {
             EnclosureHeat { heater: Some(HeaterNeed { min_ambient: Celsius(-61.0), min_inside: Celsius(5.0) }), ..EnclosureHeat::default() },
             Some("heater"),
         ),
+        ("other loads at their limits", EnclosureHeat { other_loads: loads(MAX_OTHER_LOADS, 10_000.0), ..EnclosureHeat::default() }, None),
+        ("one other load too many", EnclosureHeat { other_loads: loads(MAX_OTHER_LOADS + 1, 1.0), ..EnclosureHeat::default() }, Some("other loads")),
+        ("an other load of -1 W", EnclosureHeat { other_loads: loads(1, -1.0), ..EnclosureHeat::default() }, Some("other loads")),
     ];
     for (what, v, bad) in heat {
         assert_eq!(v.problem().is_some(), bad.is_some(), "{what}: {:?}", v.problem());

@@ -162,6 +162,9 @@ pub(crate) fn show(t: &mut App, ui: &mut egui::Ui, sec: Section) {
             if sec == Section::Terminals {
                 crate::settings::strip_defaults::show(t, ui);
             }
+            if sec == Section::Panel {
+                crate::settings::power_groups::show(t, ui);
+            }
             defaults(t, ui, sec);
         });
     });

@@ -31,6 +31,9 @@ pub(crate) fn prop(ui: &mut egui::Ui, sh: &mut PropsShared, target: &Option<Targ
         });
         return;
     }
+    if row.key == CLIMATE {
+        return climate(ui, sh, target, row, &name, error.map(|e| e.to_string()));
+    }
     let entry = typed(ui, row, label, hint, &name, &format!("{target:?}"), error.is_some());
     let mut commit = entry.commit;
     // An unset function or location offers the selected symbol's
@@ -69,6 +72,32 @@ pub(crate) fn prop(ui: &mut egui::Ui, sh: &mut PropsShared, target: &Option<Targ
     }
 }
 
+/// The key of a device's fan or heater, stored as one value: `fan 100` or `heater 150`.
+const CLIMATE: &str = "climate";
+
+/// A fan's airflow and a heater's power, each a number typed on a line of its own. A device is one or the other, so typing
+/// one takes the place of the other; blank is neither.
+fn climate(ui: &mut egui::Ui, sh: &mut PropsShared, target: &Option<Target>, row: &Row, name: &str, error: Option<String>) {
+    let Some(tg) = target else { return };
+    for (word, label) in [("fan", tr!("heat.fan_airflow")), ("heater", tr!("heat.heater_power"))] {
+        let own = row.value.strip_prefix(word).map(str::trim).unwrap_or_default();
+        let line = Row { choices: Vec::new(), value: own.to_string(), ..row.clone() };
+        let entry = typed(ui, &line, label, "", &format!("{name}.{word}"), &format!("{target:?}"), error.is_some());
+        let stored = |number: &str| Some(number.trim()).filter(|n| !n.is_empty()).map(|n| format!("{word} {n}"));
+        if entry.focused {
+            sh.typing = entry.typing.map(|text| (tg.clone(), row.key.clone(), stored(&text).unwrap_or_default()));
+        } else if entry.ended && sh.typing.as_ref().is_some_and(|(t, k, _)| t == tg && *k == row.key) {
+            sh.typing = None;
+        }
+        if let Some(number) = entry.commit {
+            sh.edits.push((tg.clone(), row.key.clone(), stored(&number)));
+        }
+    }
+    if let Some(e) = error {
+        refusal(ui, &e);
+    }
+}
+
 /// A refusal, in words, under its field.
 pub(crate) fn refusal(ui: &mut egui::Ui, words: &str) {
     ui.horizontal_wrapped(|ui| {
@@ -99,7 +128,9 @@ pub(crate) fn typed(ui: &mut egui::Ui, row: &Row, label: &str, hint: &str, name:
         // One of a list shows its words in the language shown, and writes the list's own word back.
         let word = |v: &str| if menu { read_value(row, v) } else { shown_value(v) };
         let shown = if row.varies || row.inherited { String::new() } else { word(&row.value) };
-        let mut buf = ui.data_mut(|d| d.get_temp::<String>(id)).unwrap_or_else(|| shown.clone());
+        // The text in it, with the value it was typed over: one nothing was typed in follows its value.
+        let kept = ui.data_mut(|d| d.get_temp::<(String, String)>(id)).filter(|(over, text)| text != over || *over == shown);
+        let mut buf = kept.map_or_else(|| shown.clone(), |(_, text)| text);
         let inherited = read_value(row, &row.value);
         let placeholder = if row.varies || row.inherited { inherited.as_str() } else { "" };
         // One of a list as well as typed: the chevron sits inside the box, at its right.
@@ -110,17 +141,17 @@ pub(crate) fn typed(ui: &mut egui::Ui, row: &Row, label: &str, hint: &str, name:
             (w::input(ui, &mut buf, (placeholder, hint, label, name), id.with("entry"), invalid), None)
         };
         if r.has_focus() {
-            ui.data_mut(|d| d.insert_temp(id, buf.clone()));
+            ui.data_mut(|d| d.insert_temp(id, (shown.clone(), buf.clone())));
             out.typing = (buf != shown).then(|| buf.clone());
             out.focused = true;
         } else {
-            ui.data_mut(|d| d.remove::<String>(id));
+            ui.data_mut(|d| d.remove::<(String, String)>(id));
         }
         if r.lost_focus() {
             out.ended = true;
             // The Esc that ended the edit is the field's: taken, so the command line does not cancel a running tool too.
             if crate::shell::keys::take_escape(ui.ctx()) {
-                ui.data_mut(|d| d.remove::<String>(id));
+                ui.data_mut(|d| d.remove::<(String, String)>(id));
             } else if buf != shown {
                 out.commit = Some(buf.clone());
             }

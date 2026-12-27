@@ -28,7 +28,7 @@ pub struct EnclosureRow {
     pub enclosure: String,
     /// Its outer size and installation: `800 × 1200 × 300, wall`.
     pub size: String,
-    /// The heat loss of its devices together, watts.
+    /// The heat loss of its devices and other loads together, watts.
     pub heat_loss: f64,
     /// A load past one of its supplies or breakers has no known current: `heat_loss`, `load` and `inside` are at least this.
     pub at_least: bool,
@@ -93,6 +93,9 @@ pub struct HeatReply {
     pub fans: Vec<(String, f64, f64)>,
     /// With `enclosure`: each heater and its power (W).
     pub heaters: Vec<(String, f64)>,
+    /// With `enclosure`: each load typed for it that is no device: what it is and its heat loss (W).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub other_loads: Vec<(String, f64)>,
 }
 impl Reply for HeatReply {}
 
@@ -209,6 +212,7 @@ impl Generic for Heat {
                 faces: Vec::new(),
                 fans: Vec::new(),
                 heaters: Vec::new(),
+                other_loads: Vec::new(),
             }));
         };
         let want = text.trim();
@@ -224,6 +228,7 @@ impl Generic for Heat {
             faces: b.faces.iter().map(|(f, a)| ((*f).to_string(), *a)).collect(),
             fans: b.fans.iter().map(|(c, a, w)| (tag(*c), *a, *w)).collect(),
             heaters: b.heaters.iter().map(|(c, w)| (tag(*c), *w)).collect(),
+            other_loads: b.other_loads.clone(),
         }))
     }
 }

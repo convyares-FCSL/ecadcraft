@@ -26,6 +26,7 @@ pub mod everyday;
 pub(crate) mod later;
 pub mod pages;
 pub mod potentials;
+pub mod power_groups;
 pub(crate) mod project;
 pub mod projects;
 pub mod rev_scheme;
@@ -303,6 +304,8 @@ pub struct Settings {
     pub topic: topic::TopicView,
     /// Terminals and connectors' strip defaults being typed.
     pub strip_defaults: strip_defaults::StripDefaultsView,
+    /// The diversity groups being typed.
+    pub power_groups: power_groups::PowerGroupsView,
     pub standards: standards::StandardsView,
     /// Page types' table.
     pub pages: pages::PagesView,

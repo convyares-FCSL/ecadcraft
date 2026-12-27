@@ -610,6 +610,7 @@ impl App {
                 self.show_list(crate::shell::ListsView::Cables);
             }
             A::Reports => self.reports_view(),
+            A::OpenPowerSettings => self.open_settings(crate::settings::Section::Panel),
             A::ShowPower(c) => self.show_power(Some(c), None),
             A::ShowHeat(e) => self.show_power(None, Some(e)),
             A::UpdateFrom3d(e) => {

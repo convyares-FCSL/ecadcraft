@@ -35,6 +35,8 @@ pub(crate) struct Panel {
     /// The methods the project's rating table has rows for (all IEC names when none).
     pub methods: Vec<&'static str>,
     pub from_supply: Option<FromSupply>,
+    /// What the temperature worked out inside its enclosure rests on: said where the wire is rated at it.
+    pub heat: Option<String>,
     pub writable: bool,
 }
 
@@ -530,6 +532,12 @@ pub(crate) fn show(ui: &mut egui::Ui, p: &Panel) -> Vec<RatingWrite> {
         if let Some(call) = value_row(ui, x, id, p.writable) {
             out.push(call);
         }
+    }
+    // Rated at the temperature Heat works out: what that rests on, and why it is that one.
+    let by_heat = factor(r, "panel").is_some_and(|f| matches!(f.from, circuits::circuit::FactorSource::Heat(_)));
+    if let Some(rests) = p.heat.as_ref().filter(|_| by_heat) {
+        let words = tr!("heat.wire_rated_at", rests = rests.clone());
+        ui.add(egui::Label::new(egui::RichText::new(words).size(ui_type::SMALL.size).color(ecad_widgets::color(s.text_2))).wrap());
     }
     // A rule, then what it carries against its device.
     let (rr, _) = ui.allocate_exact_size(vec2(ui.available_width(), space::S), egui::Sense::hover());

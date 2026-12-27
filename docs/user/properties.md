@@ -146,7 +146,7 @@ reversing pair) or `auxiliary_block`. `unlinkdevices {"link":"<id>"}` removes it
   fold edits them.
 - Its [power](power.md) values are keys of the same kind: `heat_loss` (`12`, W), `current_drawn`,
   `inrush` and `boost` (`1.1`, A), `derating` (`40C 2.5%/K`), `climate` (`fan 100` in m³/h or
-  `heater 150` in W) and `diversity_group` (a group's name). A value out of its range is refused in words.
+  `heater 150` in W; the Device panel has a field for each number) and `diversity_group` (a group's name). A value out of its range is refused in words.
 - `pageprops {"page":"<id>"}` reads a page's properties; add fields to set them.
 - `projectprops {}` reads the project's; add fields to set them.
 

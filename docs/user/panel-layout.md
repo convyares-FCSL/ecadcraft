@@ -13,7 +13,7 @@ The **Panels** workspace's first tab lists every location, in three panels:
 
 - **Enclosures:** one row a location: its enclosure's size (`no enclosure` without one), how many devices are
   placed and still to place, its rails and the fullest one, its trunking, its **Heat load (%)**
-  (its heat loss against its capacity, once Calculations has worked it out), its layout page and the state of its 3D link. Double-click a row, or click its
+  (its [heat loss](power.md#heat-of-an-enclosure) against its capacity, once its heat transfer is typed), its layout page and the state of its 3D link. Double-click a row, or click its
   page number, to open the page.
 - **Detail:** the picked enclosure's plate and door, and each other side with something on it, as they are laid out, with the devices still to place listed
   beside them.
@@ -23,7 +23,7 @@ The **Panels** workspace's first tab lists every location, in three panels:
 **Location** in the ribbon goes to Devices ▸ Structure to type a new location; it is a row here once it is added. The other
 buttons act on the picked row: **Enclosure** gives a location with none an enclosure at the standard's size,
 **Panel page** makes its layout page, **On its page** opens it, **Drawing from 3D** goes to the 3D tab.
-**Properties** shows the enclosure. Rails, trunking and devices are drawn on the layout page.
+**Properties** shows the enclosure: its sizes, its [Heat](power.md#heat-of-an-enclosure) and its part. Rails, trunking and devices are drawn on the layout page.
 
 ## What a panel layout page shows
 
@@ -389,7 +389,7 @@ door after the door is taken away is listed too (`-S01 is on the door (outside),
 ## The right panel
 
 With nothing selected on a panel layout page the right panel's **Page** shows the enclosure, as the details beside Panels ▸ Panels do
-and in Calculations ▸ Heat: **Identity** (its location, W × H × D, the plate's W × H, **Door** (Has a door or No door) and, with a door, its W × H), **Views** ([the sides the page shows](#sides)), **Parts (BOM)** (its one part line, typed there: Manufacturer, Manufacturer Part No, Description, Supplier, Supplier Part No and Pack size) and **Page** (the
+and in Calculations ▸ Heat: **Identity** (its location, W × H × D, the plate's W × H, **Door** (Has a door or No door) and, with a door, its W × H), **Views** ([the sides the page shows](#sides)), **Heat** ([what is typed of its heat and the temperature inside](power.md#heat-of-an-enclosure)), **Parts (BOM)** (its one part line, typed there: Manufacturer, Manufacturer Part No, Description, Supplier, Supplier Part No and Pack size) and **Page** (the
 page's **Scale**). Select a rail, trunking run, busbar or cut-out to see its section:
 
 - **Rail:** Profile, Length, Start X, Y, Axis, **Used** (`412 of 500 mm · 9 devices`) and its part.

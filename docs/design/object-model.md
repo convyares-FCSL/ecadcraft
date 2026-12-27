@@ -55,7 +55,7 @@ materials) is answered from stored data, so it is in ecad-model.
 | Project | `Project` | the location and function lists, revisions, the revision scheme |
 | Drawing aid | `Aid`: a continuation or a location box | drawn by a representation; a continuation has a connection point |
 | Loose part | `LoosePart` | its location and function; on the BOM, not drawn |
-| Enclosure | `Enclosure` | one location entry; its outer size, plate and door, from which the walls follow; its panel layout pages (`PageKind::PanelLayout`); its heat conditions (`EnclosureHeat`) |
+| Enclosure | `Enclosure` | one location entry; its outer size, plate and door, from which the walls follow; its panel layout pages (`PageKind::PanelLayout`); its heat conditions and other loads (`EnclosureHeat`) |
 | Panel item | `PanelItem`: a rail, trunking run, cut-out or dimension | its enclosure and face; a footprint may sit on a rail |
 | Datasheet values | `Datasheet` on the device | size, mounting, door cut-out, a strip's pitch; a footprint's outline comes from them; its power values (`PowerValues`): heat loss, currents, derating, fan or heater, diversity group |
 | Potential | `PotentialDef` in the project settings | its prefix, numbering, supply, kind and the device that feeds it |
