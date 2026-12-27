@@ -5,6 +5,7 @@
 //!   read the manifest for it. A test holds the two the same.
 //! - **Devices** has all that a part is assigned to in one table, with nothing under it, so that it always has the panel's whole height.
 //!   **Rails**, the rails found, and **Messages**, what the last run said, are panels of their own, and each has its button.
+//! - Messages has the message in one row of a list, whole, as SolidCraft alone knows how wide the panel is and breaks the lines itself.
 //! - Messages is open from the start, as nothing else in the panels says what a run did. SolidCraft remembers a panel that was closed under an
 //!   earlier version, so the first run that says something opens it too ([`show_messages_once`]). After that it is as the person left it.
 //! - SolidCraft puts a new panel directly under the first one on the side that its zones name first, and remembers from then on where the person
@@ -73,11 +74,19 @@ pub struct Node {
 pub enum Widget {
     Group(&'static [u32]),
     Text(&'static str),
+    ItemList(ItemList),
     Table(Table),
 }
 
-/// A table. Its cells are the only text that can change and has the whole width: a form's field keeps room for a label, and a bar has no
-/// text but its per cent.
+/// A list of rows with one text each, their `label`. SolidCraft breaks a row's text into as many lines as the panel's width needs, which it does
+/// for no other text that can change: a table's cell and a form's field cut it off. It scrolls when the panel is lower than the text.
+#[derive(Debug, Serialize)]
+pub struct ItemList {
+    pub bind: &'static str,
+    pub on_select: Option<&'static str>,
+}
+
+/// A table.
 #[derive(Debug, Serialize)]
 pub struct Table {
     pub bind: &'static str,
@@ -92,7 +101,6 @@ pub struct Table {
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Pick {
-    None,
     Single,
 }
 
@@ -158,14 +166,7 @@ pub const UI: Ui = Ui {
                 root: 0,
                 nodes: &[
                     node(Widget::Group(&[1, 2])),
-                    node(Widget::Table(Table {
-                        bind: "/rows",
-                        row_id: "id",
-                        columns: &[column("text", "Last result")],
-                        select: Pick::None,
-                        on_select: None,
-                        on_edit: None,
-                    })),
+                    node(Widget::ItemList(ItemList { bind: "/rows", on_select: None })),
                     node(Widget::Text("After an undo, or a part added or deleted, press Import/Refresh.")),
                 ],
             },

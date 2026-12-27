@@ -6,7 +6,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use ecad_solidcraft_plugin::entries::MAX_REPLY_BYTES;
 use ecad_solidcraft_plugin::list::{Lists, Pane, Row};
 use ecad_solidcraft_plugin::panels::{Shown, UI, columns};
-use ecad_solidcraft_plugin::{Error, Host, LINE_CHARS, MANIFEST, execute, message_lines};
+use ecad_solidcraft_plugin::{Error, Host, MANIFEST, execute};
 use serde_json::{Value, json};
 
 use crate::built::{assigned, build};
@@ -734,14 +734,14 @@ fn each_run_shows_the_person_its_message() {
     assert_eq!((h.messages.last(), h.said.len()), (h.said.last(), 2));
 }
 
-/// A tag may be longer than a line, with no spaces to break it at, and none of it may be cut off.
+/// The plugin is not told how wide a panel is, and of the texts it can change SolidCraft breaks only a list's into lines.
 #[test]
-fn a_word_longer_than_a_line_goes_on_in_the_next() {
-    let tag = "=PUMPING-STATION-NORTH+CONTROL-ROOM-K1";
-    let long = [tag; 4].concat();
-    let lines = message_lines(&format!("Select the part of {long} and press Assign/Unassign."));
-    assert!(lines.iter().all(|l| l.chars().count() <= LINE_CHARS) && lines.concat().contains(&long), "{lines:?}");
-    assert_eq!(message_lines(""), Vec::<String>::new());
+fn the_message_is_in_a_widget_that_breaks_it_into_lines() {
+    let messages = serde_json::to_value(UI.panels.iter().find(|p| p.id == "messages").unwrap()).unwrap();
+    let nodes = messages["layout"]["nodes"].as_array().unwrap();
+    assert!(nodes.iter().all(|n| n["widget"]["table"].is_null()), "a table cuts a long message off");
+    let lists: Vec<&Value> = nodes.iter().map(|n| &n["widget"]["item-list"]).filter(|l| !l.is_null()).collect();
+    assert_eq!(lists, [&json!({"bind": "/rows", "on_select": null})], "a click on it does nothing");
 }
 
 /// The entries with a button in a tab of SolidCraft's, in the manifest's order, each with what is written on it.

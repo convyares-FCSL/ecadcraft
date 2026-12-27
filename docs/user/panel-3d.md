@@ -140,7 +140,8 @@ The columns are always equally wide, so make the panel wider for long names; a c
 
 The hexagon beside the circle, like a cube seen from its corner, says how **Export** draws the part: ⬢ in detail, ⬡ as an outline. A row without one is not drawn.
 
-SolidCraft's notice, top right, says in full what a button or a click did. The panel **Messages** keeps the last one, and is open until you close it. Drag a panel to the
+SolidCraft's notice, top right, says in full what a button or a click did. The panel **Messages** keeps the last one, and is open until you close it. A long message takes as many lines as the panel's
+width needs; scroll when the panel is too low for them. Drag a panel to the
 size you like: SolidCraft keeps it.
 
 1. Select the part in 3D or in the Browser.

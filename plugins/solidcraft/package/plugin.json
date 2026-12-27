@@ -511,14 +511,7 @@
             "root": 0,
             "nodes": [
               {"widget": {"group": [1, 2]}},
-              {"widget": {"table": {
-                "bind": "/rows",
-                "row_id": "id",
-                "columns": [{"key": "text", "label": "Last result", "unit": null}],
-                "select": "none",
-                "on_select": null,
-                "on_edit": null
-              }}},
+              {"widget": {"item-list": {"bind": "/rows", "on_select": null}}},
               {"widget": {"text": "After an undo, or a part added or deleted, press Import/Refresh."}}
             ]
           }

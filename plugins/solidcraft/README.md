@@ -340,7 +340,8 @@ returns the same declaration, as SolidCraft compares the two; it is written out 
   A part whose lines were too many at the last `export` has the empty one, whatever was chosen. That is forgotten when the device gets another part.
 - **Which groups are open** is kept in the plugin's own settings with the row clicked last, for the design that is open, so a click on a group is no undo step.
 - **What a run did** is said whole in SolidCraft's finish message, which shows only what a plugin logs as a warning: it is not a fault. **Messages**
-  keeps the last of them. Nothing else in the panels says it.
+  keeps the last of them. Nothing else in the panels says it. It has the message whole in one row of a list (`item-list`): SolidCraft breaks that into lines at the panel's width, in a strip along the bottom as in
+  a narrow column, and lets it be scrolled where the panel is too low. A table's cell is one line and cut off, and a plugin is not told how wide a panel is. A short message stands in the middle of the panel, as SolidCraft centres a list's rows.
 - **Messages is open from the start**, and the lists until asked for are not: SolidCraft docks a panel as soon as the plugin loads, unless it is closed at first (`initially_visible`). It leaves a panel closed that was closed under an earlier version, so the
   first run that says something opens Messages as well. Once it was opened or chosen, it is as the person left it.
 - **A panel closed with its ×.** SolidCraft does not tell a plugin of that. So a button goes by what was chosen last, kept in the user's settings: after a × the first press hides what is hidden already, and the second shows it. Asked to show

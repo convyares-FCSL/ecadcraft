@@ -169,35 +169,6 @@ pub trait Host {
 /// The plugin's manifest.
 pub const MANIFEST: &str = include_str!("../../package/plugin.json");
 
-/// Most characters on one line of the panel Messages, which lies along the bottom of the window, as a table does not wrap.
-pub const LINE_CHARS: usize = 100;
-
-/// `message` as lines for the panel Messages, broken between words.
-pub fn message_lines(message: &str) -> Vec<String> {
-    let mut lines: Vec<String> = Vec::new();
-    let mut line = String::new();
-    for word in message.split_whitespace() {
-        let mut rest = word;
-        if !line.is_empty() && line.chars().count() + 1 + word.chars().count() > LINE_CHARS {
-            lines.push(std::mem::take(&mut line));
-        }
-        // A path has no spaces to break at.
-        while let Some((at, _)) = rest.char_indices().nth(LINE_CHARS).filter(|_| line.is_empty()) {
-            let (first, after) = rest.split_at(at);
-            lines.push(first.to_string());
-            rest = after;
-        }
-        if !line.is_empty() {
-            line.push(' ');
-        }
-        line.push_str(rest);
-    }
-    if !line.is_empty() {
-        lines.push(line);
-    }
-    lines
-}
-
 /// Say `message` to the person and keep it for the panel Messages.
 fn say(host: &mut dyn Host, message: &str) -> Result<(), Error> {
     host.say(message);

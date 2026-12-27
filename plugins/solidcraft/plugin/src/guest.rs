@@ -4,7 +4,9 @@
 use serde_json::{Value, json};
 
 use crate::bindings::craft::plugin::types::{CommandFailure, Datum, FieldFailure, PluginError, Value as Cell};
-use crate::bindings::craft::plugin::ui::{self, Column, Declarations, DockZone, Layout, Node, PanelSpec, SelectionMode, TableSpec, UiEvent, Widget};
+use crate::bindings::craft::plugin::ui::{
+    self, Column, Declarations, DockZone, Layout, ListSpec, Node, PanelSpec, SelectionMode, TableSpec, UiEvent, Widget,
+};
 use crate::bindings::craft::plugin::{commands, control, design_state, files, folders, forms, log, storage, user_storage};
 use crate::bindings::exports::craft::plugin::{dialog_provider, entry, ui_provider};
 use crate::list::{Lists, Pane, Row};
@@ -51,12 +53,7 @@ fn cells_of(lists: &Lists, pane: Pane) -> Vec<Datum> {
 }
 
 fn put_messages(message: &str) {
-    let lines = crate::message_lines(message);
-    let cells = lines.iter().enumerate();
-    fill(
-        MESSAGES,
-        &cells.flat_map(|(i, l)| [cell(format!("{ROWS}/{i}/id"), &i.to_string()), cell(format!("{ROWS}/{i}/text"), l)]).collect::<Vec<_>>(),
-    );
+    fill(MESSAGES, &[cell(format!("{ROWS}/0/label"), message)]);
 }
 
 fn from_host(e: PluginError) -> Error {
@@ -225,12 +222,12 @@ fn declared() -> Declarations {
     let widget = |w: &panels::Widget| match w {
         panels::Widget::Group(of) => Widget::Group(of.to_vec()),
         panels::Widget::Text(text) => Widget::Text((*text).into()),
+        panels::Widget::ItemList(l) => Widget::ItemList(ListSpec { bind: l.bind.into(), on_select: maybe(l.on_select) }),
         panels::Widget::Table(t) => Widget::Table(TableSpec {
             bind: t.bind.into(),
             row_id: t.row_id.into(),
             columns: t.columns.iter().map(column).collect(),
             select: match t.select {
-                panels::Pick::None => SelectionMode::None,
                 panels::Pick::Single => SelectionMode::Single,
             },
             on_select: maybe(t.on_select),
