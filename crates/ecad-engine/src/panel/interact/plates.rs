@@ -23,8 +23,8 @@ pub(crate) fn fittedplate(s: &Session) -> R<Box<dyn Interactive>> {
     let page = PanelPage::open(s, super::NOT_PANEL_PAGE)?;
     let last = read(s, |p, _| {
         let on = p.ledger.document().panel_items().values().filter(|it| it.enclosure == page.id);
-        let plates = on.filter_map(|it| if let PanelItemKind::FittedPlate { usage, size, .. } = it.kind { Some((usage, size)) } else { None });
-        Ok(plates.last())
+        let mut plates = on.filter_map(|it| if let PanelItemKind::FittedPlate { usage, size, .. } = it.kind { Some((usage, size)) } else { None });
+        Ok(plates.next_back())
     });
     let (usage, size) = last.map_err(other)?.unwrap_or((PlateUse::Gland, Size2::new(200.0, 100.0)));
     let typed = page.first_face();

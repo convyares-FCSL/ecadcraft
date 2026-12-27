@@ -35,7 +35,7 @@ use ecad_canvas::doc::{Common, Entity, EntityKind, EntityStore, HAlign, Handle, 
 use ecad_canvas::geom::{Vec2, Vec3};
 use ecad_electrical::checks::{Fill, Sentence};
 use ecad_electrical::language::{Language, Prints};
-use ecad_electrical::panel::geometry::{Rect, footprint_rect, item_point, item_rect};
+use ecad_electrical::panel::geometry::{Rect, footprint_rect, item_point, item_rect, plate_views};
 use ecad_electrical::panel::layout::{FaceLayout, HeightAt, layout};
 use ecad_electrical::panel::notes::NOTE_LINE;
 use ecad_electrical::panel::part_view::PartView;
@@ -1106,13 +1106,6 @@ pub(super) fn beside(
             leaders.push((p.leader.0, end));
         }
     }
-}
-
-/// Where fitted plate `it` is on the views: on its own face, and mirrored on the other side of it.
-fn plate_views(enc: &Enclosure, it: &ecad_model::PanelItem) -> Vec<(Face, Rect)> {
-    let PanelItemKind::FittedPlate { at, size, .. } = &it.kind else { return Vec::new() };
-    let behind = it.face.other_side().zip(enc.face(it.face)).map(|(other, s)| (other, Rect::centred(it.face.mirrored(*at, s), *size)));
-    std::iter::once((it.face, Rect::centred(*at, *size))).chain(behind).collect()
 }
 
 /// The outline of each fitted plate, behind all that stands on it: solid on its own face, dashed on the other side.

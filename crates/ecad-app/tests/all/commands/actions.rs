@@ -262,6 +262,7 @@ const ECAD_COMMANDS: &[&str] = &[
     "rail",
     "trunking",
     "cutout",
+    "fittedplate",
     "panelnote",
     "panelbusbar",
     "dimension",
