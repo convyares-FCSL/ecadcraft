@@ -438,6 +438,7 @@ impl crate::shell::app::App {
     /// Note a refusal for the intent line (and the command history).
     pub fn refuse(&mut self, what: &str, why: String, target: Option<&Target>) {
         self.cad.session.echo(format!("{what}: {why}"));
+        self.note_error(None, &why);
         self.shell.tools.intent.refusal =
             Some(Refusal { what: what.to_string(), why, page: target.and_then(|t| t.page), at: target.map(|t| t.at), refused: true });
     }

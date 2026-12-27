@@ -140,7 +140,7 @@ fn the_screens_shown_in_french_and_german_leave_no_english_message_untranslated(
             "setdefault",
             serde_json::json!({"key": "print.language", "level": "project", "value": if language == "fr" { "french" } else { "german" }}),
         );
-        for section in Section::ALL.into_iter().chain([Section::Developer]) {
+        for section in Section::ALL.into_iter().chain([Section::Everyday, Section::Developer]) {
             h.state_mut().open_settings(section);
             h.run_steps(3);
             seen.push((section.name(), english_left(&mut h, language)));
@@ -1121,7 +1121,7 @@ fn the_settings_pages_fit_their_words_in_every_language() {
         let mut problems = Vec::new();
         for size in [egui::vec2(1920.0, 1080.0), egui::vec2(1600.0, 900.0), egui::vec2(1440.0, 810.0), egui::vec2(1366.0, 768.0)] {
             h.set_size(size);
-            for section in Section::ALL {
+            for section in Section::ALL.into_iter().chain([Section::Everyday]) {
                 h.state_mut().open_settings(section);
                 h.run_steps(6);
                 let window = h.ctx.content_rect();

@@ -479,41 +479,7 @@ impl ProjectProps {
         prim::caption(ui, tr!("settings.sheets.sheet_caption"));
         ui.add_enabled_ui(!ro, |ui| {
             prim::PropertyGrid::new().show(ui, |g| {
-                g.row(tr!("cables.list.size"), |ui| {
-                    let names: Vec<String> = PRESETS.iter().map(|p| size_words(p.0)).collect();
-                    let labels: Vec<&str> = names.iter().map(String::as_str).chain([tr!("settings.sheets.custom")]).collect();
-                    let mut k = match self.size {
-                        SheetSize::Preset(name) => PRESETS.iter().position(|p| p.0 == name).unwrap_or(usize::MAX),
-                        SheetSize::Custom => PRESETS.len(),
-                    };
-                    if Select::new(&mut k, &labels, tr!("cables.list.size"))
-                        .author_id("ecad.projectprops.size")
-                        .width(size::LABEL_COLUMN * 1.5)
-                        .show(ui)
-                        .changed()
-                    {
-                        self.size = PRESETS.get(k).map_or(SheetSize::Custom, |p| SheetSize::Preset(p.0));
-                        if let Some(p) = PRESETS.get(k).and_then(|p| SheetSpec::preset(p.0)) {
-                            self.columns = p.columns.to_string();
-                            self.rows = p.rows.to_string();
-                            self.width = p.width.to_string();
-                            self.height = p.height.to_string();
-                        }
-                    }
-                    if self.size == SheetSize::Custom {
-                        TextEntry::new(&mut self.width, tr!("settings.sheets.width"))
-                            .author_id("ecad.projectprops.width")
-                            .number("mm")
-                            .width(SHORT_W * 1.5)
-                            .show(ui);
-                        prim::body(ui, "\u{d7}", true);
-                        TextEntry::new(&mut self.height, tr!("settings.text_styles.height"))
-                            .author_id("ecad.projectprops.height")
-                            .number("mm")
-                            .width(SHORT_W * 1.5)
-                            .show(ui);
-                    }
-                });
+                g.row(tr!("cables.list.size"), |ui| self.size_row(ui));
                 g.row(tr!("reports.detail.columns"), |ui| {
                     TextEntry::new(&mut self.columns, tr!("reports.detail.columns")).author_id("ecad.projectprops.columns").width(SHORT_W).show(ui);
                     Checkbox::new(&mut self.column_letters, tr!("settings.sheets.letters")).show(ui);
@@ -524,12 +490,62 @@ impl ProjectProps {
                 });
             });
         });
+        self.sheet_note(ui);
+    }
+
+    /// The paper size: a preset, or a width and height.
+    pub(crate) fn size_row(&mut self, ui: &mut egui::Ui) {
+        let names: Vec<String> = PRESETS.iter().map(|p| size_words(p.0)).collect();
+        let labels: Vec<&str> = names.iter().map(String::as_str).chain([tr!("settings.sheets.custom")]).collect();
+        let mut k = match self.size {
+            SheetSize::Preset(name) => PRESETS.iter().position(|p| p.0 == name).unwrap_or(usize::MAX),
+            SheetSize::Custom => PRESETS.len(),
+        };
+        if Select::new(&mut k, &labels, tr!("cables.list.size"))
+            .author_id("ecad.projectprops.size")
+            .width(size::LABEL_COLUMN * 1.5)
+            .show(ui)
+            .changed()
+        {
+            self.size = PRESETS.get(k).map_or(SheetSize::Custom, |p| SheetSize::Preset(p.0));
+            if let Some(p) = PRESETS.get(k).and_then(|p| SheetSpec::preset(p.0)) {
+                self.columns = p.columns.to_string();
+                self.rows = p.rows.to_string();
+                self.width = p.width.to_string();
+                self.height = p.height.to_string();
+            }
+        }
+        if self.size == SheetSize::Custom {
+            TextEntry::new(&mut self.width, tr!("settings.sheets.width"))
+                .author_id("ecad.projectprops.width")
+                .number("mm")
+                .width(SHORT_W * 1.5)
+                .show(ui);
+            prim::body(ui, "\u{d7}", true);
+            TextEntry::new(&mut self.height, tr!("settings.text_styles.height"))
+                .author_id("ecad.projectprops.height")
+                .number("mm")
+                .width(SHORT_W * 1.5)
+                .show(ui);
+        }
+    }
+
+    /// What is wrong with the sheet, or what changing it does.
+    pub(crate) fn sheet_note(&self, ui: &mut egui::Ui) {
         let sheet = self.sheet();
         if let Err(e) = &sheet {
             prim::note(ui, &e.to_string(), Tone::Error);
         } else if sheet.as_ref().ok() != Some(&self.sheet_orig) {
             prim::note(ui, tr!("settings.sheets.changing_the_grid_changes_reference_texts"), Tone::Warning);
         }
+    }
+
+    /// The entry of the project's detail `key` (`title`, `customer`).
+    pub(crate) fn detail(&mut self, ui: &mut egui::Ui, key: &str) -> egui::Response {
+        let ro = self.read_only;
+        let v = self.fields.entry(key.to_string()).or_default();
+        let label = crate::settings::project::detail_label(key);
+        ui.add_enabled_ui(!ro, |ui| TextEntry::new(v, label).author_id(&format!("ecad.projectprops.{key}")).show(ui)).inner
     }
 
     /// References and contacts: how cross-references are written and where contact tables go.
@@ -567,6 +583,45 @@ impl ProjectProps {
         });
     }
 
+    /// How a tag is written: its digits, its case and a leading `-`, with an example.
+    pub(crate) fn tag_scheme_rows(&mut self, g: &mut prim::GridRows<'_>) {
+        g.row(tr!("settings.sheets.digits"), |ui| {
+            TextEntry::new(&mut self.padding, tr!("settings.sheets.digits")).author_id("ecad.projectsettings.padding").width(SHORT_W).show(ui)
+        });
+        // The leading - and the case, a writing rule.
+        g.row(tr!("settings.sheets.case"), |ui| {
+            use ecad_model::naming::tag::Case;
+            let mut k = usize::from(self.tag_case == Case::Typed);
+            if Segmented::new(&mut k, &[tr!("settings.sheets.upper_case"), tr!("settings.sheets.as_typed")])
+                .name("ecad.project.props.tag_case")
+                .show(ui)
+                .clicked
+                .is_some()
+            {
+                self.tag_case = if k == 1 { Case::Typed } else { Case::Upper };
+            }
+        });
+        g.row("", |ui| {
+            let r = Checkbox::new(&mut self.tag_dash, tr!("settings.sheets.leading_on_tags")).show(ui);
+            prim::author_id(&r, "ecad.project.props.tag_dash");
+            r
+        });
+        let case = self.tag_case;
+        let pad = ecad_electrical::fields::tag_digits_or_default(&self.padding);
+        let example =
+            ecad_model::naming::tag::normalise("k5", ecad_model::naming::tag::Style { padding: pad, dash: self.tag_dash, case }).unwrap_or_default();
+        g.row(tr!("settings.sheets.example"), |ui| {
+            let r = control::read_text(
+                ui,
+                &tr!("settings.sheets.k5_is_written_example", example = example.to_string()),
+                Decor::default(),
+                tr!("settings.sheets.example"),
+            );
+            prim::author_id(&r, "ecad.project.props.tag_example");
+            r
+        });
+    }
+
     /// Tags and numbering: digits, case, leading -, prefixes, provisional tags and the page number step.
     fn tag_rows(&mut self, ui: &mut egui::Ui, ro: bool) {
         prim::caption(ui, tr!("settings.sheets.tags_caption"));
@@ -575,41 +630,7 @@ impl ProjectProps {
                 g.row(tr!("settings.sheets.page_step"), |ui| {
                     TextEntry::new(&mut self.step, tr!("settings.sheets.page_step")).author_id("ecad.projectprops.step").width(SHORT_W).show(ui)
                 });
-                g.row(tr!("settings.sheets.digits"), |ui| {
-                    TextEntry::new(&mut self.padding, tr!("settings.sheets.digits")).author_id("ecad.projectsettings.padding").width(SHORT_W).show(ui)
-                });
-                // The leading - and the case, a writing rule.
-                g.row(tr!("settings.sheets.case"), |ui| {
-                    use ecad_model::naming::tag::Case;
-                    let mut k = usize::from(self.tag_case == Case::Typed);
-                    if Segmented::new(&mut k, &[tr!("settings.sheets.upper_case"), tr!("settings.sheets.as_typed")])
-                        .name("ecad.project.props.tag_case")
-                        .show(ui)
-                        .clicked
-                        .is_some()
-                    {
-                        self.tag_case = if k == 1 { Case::Typed } else { Case::Upper };
-                    }
-                });
-                g.row("", |ui| {
-                    let r = Checkbox::new(&mut self.tag_dash, tr!("settings.sheets.leading_on_tags")).show(ui);
-                    prim::author_id(&r, "ecad.project.props.tag_dash");
-                    r
-                });
-                let case = self.tag_case;
-                let pad = ecad_electrical::fields::tag_digits_or_default(&self.padding);
-                let example = ecad_model::naming::tag::normalise("k5", ecad_model::naming::tag::Style { padding: pad, dash: self.tag_dash, case })
-                    .unwrap_or_default();
-                g.row(tr!("settings.sheets.example"), |ui| {
-                    let r = control::read_text(
-                        ui,
-                        &tr!("settings.sheets.k5_is_written_example", example = example.to_string()),
-                        Decor::default(),
-                        tr!("settings.sheets.example"),
-                    );
-                    prim::author_id(&r, "ecad.project.props.tag_example");
-                    r
-                });
+                self.tag_scheme_rows(g);
             });
             prim::property_row(ui, tr!("settings.sheets.prefixes"), |ui| {
                 egui::Grid::new("ecad.projectsettings.prefixes").num_columns(4).spacing([space::S, 0.0]).show(ui, |ui| {
@@ -1147,24 +1168,45 @@ impl WireLabels {
         ecad_engine::commands::line::<Wiresettings>(&p).map(Some).map_err(AppError::from)
     }
 
+    /// Which wires get a label.
+    pub(crate) fn rule_row(&mut self, g: &mut prim::GridRows<'_>) {
+        g.row(tr!("settings.sheets.labels"), |ui| {
+            for (rule, shown, name) in [
+                (
+                    ecad_model::connectivity::wiring::LabelRule::Net,
+                    tr!("settings.sheets.one_per_net_per_page"),
+                    "ecad.projectsettings.label_rule.net",
+                ),
+                (ecad_model::connectivity::wiring::LabelRule::Each, tr!("settings.sheets.every_wire"), "ecad.projectsettings.label_rule.each"),
+            ] {
+                let r = Radio::new(self.rule == rule, shown).show(ui);
+                prim::author_id(&r, name);
+                if r.clicked() {
+                    self.rule = rule;
+                }
+            }
+        });
+    }
+
+    /// What one wire number counts.
+    pub(crate) fn number_row(&mut self, g: &mut prim::GridRows<'_>) {
+        g.row(tr!("settings.sheets.wire_numbers"), |ui| {
+            for (by, shown, name) in [
+                (NumberBy::Net, tr!("settings.sheets.one_per_net"), "ecad.projectsettings.number_by.net"),
+                (NumberBy::Conductor, tr!("settings.sheets.one_per_wire"), "ecad.projectsettings.number_by.conductor"),
+            ] {
+                let r = Radio::new(self.number_by == by, shown).show(ui);
+                prim::author_id(&r, name);
+                if r.clicked() {
+                    self.number_by = by;
+                }
+            }
+        });
+    }
+
     fn show(&mut self, ui: &mut egui::Ui) {
         prim::PropertyGrid::new().show(ui, |g| {
-            g.row(tr!("settings.sheets.labels"), |ui| {
-                for (rule, shown, name) in [
-                    (
-                        ecad_model::connectivity::wiring::LabelRule::Net,
-                        tr!("settings.sheets.one_per_net_per_page"),
-                        "ecad.projectsettings.label_rule.net",
-                    ),
-                    (ecad_model::connectivity::wiring::LabelRule::Each, tr!("settings.sheets.every_wire"), "ecad.projectsettings.label_rule.each"),
-                ] {
-                    let r = Radio::new(self.rule == rule, shown).show(ui);
-                    prim::author_id(&r, name);
-                    if r.clicked() {
-                        self.rule = rule;
-                    }
-                }
-            });
+            self.rule_row(g);
             let each = self.rule == ecad_model::connectivity::wiring::LabelRule::Each;
             g.row(tr!("settings.sheets.shortest_wire"), |ui| {
                 ui.add_enabled_ui(each, |ui| {
@@ -1175,18 +1217,7 @@ impl WireLabels {
                         .show(ui);
                 });
             });
-            g.row(tr!("settings.sheets.wire_numbers"), |ui| {
-                for (by, shown, name) in [
-                    (NumberBy::Net, tr!("settings.sheets.one_per_net"), "ecad.projectsettings.number_by.net"),
-                    (NumberBy::Conductor, tr!("settings.sheets.one_per_wire"), "ecad.projectsettings.number_by.conductor"),
-                ] {
-                    let r = Radio::new(self.number_by == by, shown).show(ui);
-                    prim::author_id(&r, name);
-                    if r.clicked() {
-                        self.number_by = by;
-                    }
-                }
-            });
+            self.number_row(g);
         });
     }
 }

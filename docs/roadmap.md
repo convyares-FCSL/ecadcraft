@@ -395,7 +395,7 @@ The lists you work in all day do the whole job: nothing in them is greyed or sho
 | # | What you get | Today | From |
 | --- | --- | --- | --- |
 | TOOL-15 ✓ | Every release is timed the same way against a [recorded list](reference/benchmarks.md): each step by itself, an agent's whole call and a wire by hand, on the medium and the large project. The recorded figures are the targets, and a higher one needs the value it brings written down and the owner's yes | Built | Owner |
-| TER-45 | **Copy** (Ctrl+C) on the rows of a terminal strip takes the rows as cells, for a spreadsheet or another strip, and **Paste** takes them back | Paste takes cells from a spreadsheet; Ctrl+C on a row does nothing, or copies what is selected on the page | Hand trial of 0.2.8 |
+| TER-45 W | **Copy** (Ctrl+C) on the rows of a terminal strip takes the rows as cells, for a spreadsheet or another strip, and **Paste** takes them back | Built: as they stand on screen for a spreadsheet, and as terminals with their types, labels, jumper bars and accessories for a strip. Every other table copies its picked rows as cells | Hand trial of 0.2.8 |
 
 ## Release 0.2.10: PLC, network and tests
 
@@ -599,7 +599,7 @@ The app looks and feels finished to someone who opens it for the first time.
 | UI-29 W | The side panels are made wider or narrower by dragging their edge: one drag sets every panel on that side, in every workspace, and the width is remembered on this computer | Built. **Reset layout** is new, in View ▸ Panels | Owner |
 | UI-30 W | After an update a banner on Home says so, with a button to **What's new**; it goes when it is read or closed. The list of changes under the recent projects goes, as What's new has its own page | Built | Owner |
 | UI-12 W | Reads clearly at 1920 x 1080, the smallest size it is made for, with nothing overlapping | Built: a picture of every tab and dialog looked at. A folded ribbon group opens again where the room allows, and a short panel's buttons never lie on its rows. What is a matter of taste is with the owner | Review |
-| UI-13 | Report a problem that goes somewhere | Greyed | Review |
+| UI-13 W | Report a problem that goes somewhere | Built: **?** ▸ **Report a problem** shows the whole text first, with nothing of the project in it but what is typed, and opens it as an issue on GitHub or copies it | Review |
 | UI-14 | Guides with pictures and links between them | Text and search | Design |
 | UI-21 ✓ | Checks shows its **Show** filter once, and its Page column is wide enough for a reference | Built | Use |
 
@@ -607,7 +607,7 @@ The app looks and feels finished to someone who opens it for the first time.
 
 | # | What you get | Today | From |
 | --- | --- | --- | --- |
-| SET-2 | A short everyday settings list, with the rest behind Advanced | Not built | Review |
+| SET-2 W | A short everyday settings list, with the rest behind Advanced | Built: **Everyday** holds fifteen settings, each the one of its own page; a search finds every setting; Settings opens where it was left. A project's length unit cannot be chosen anywhere yet, so it is not in the list | Review |
 | SET-4 W | Project details that print: title, site, company, customer and project number, each with one name, one box and a place in the title block, where you see and choose what fills each field | Built: a picture of the title block in **Settings ▸ Project info** with each field lit where it prints | Design |
 | SET-11 ✓ | User fields: up to five for each type of object (device, cable, enclosure, loose item, page), named in Settings for the company or the project, and filled in on each object | Built. Wires and locations have none | Owner |
 | SET-6 W | Which fields are required, set in Settings, Checks | Built, the project's own details too; **Require none** turns them all off | Design |

@@ -280,7 +280,7 @@ Tool icons echo the schematic.
 | `icon.undo` | Undo | An arrow curving back to the left (the title bar) |
 | `icon.redo` | Redo | An arrow curving on to the right (the title bar) |
 | `icon.gear` | Settings | A gear (the title bar's Preferences) |
-| `icon.bug` | Report a bug | A beetle with six legs (the title bar) |
+| `icon.bug` | Report a problem | A beetle with six legs (Home) |
 | `icon.power` | Calculations | The power symbol (the Calculations workspace) |
 | `icon.minimize` | Minimize | A bar (the window buttons) |
 | `icon.maximize` | Maximize | A square (the window buttons) |

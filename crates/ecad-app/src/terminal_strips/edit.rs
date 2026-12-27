@@ -8,6 +8,7 @@ use eframe::egui;
 use ecad_canvas::Input;
 use ecad_canvas::geom::Vec2;
 use ecad_electrical::terminal_strips::commands::accessories::{Accessory, AccessoryParams, JumperBarParam, JumperParams, Jumperbar, WordsParam};
+use ecad_electrical::terminal_strips::commands::cells::copied;
 use ecad_electrical::terminal_strips::commands::edit::{PositionEdit, Stripnew, StripnewParams, Stripposition, StrippositionParams};
 use ecad_electrical::terminal_strips::strip_model::OpenLine;
 use ecad_electrical::terminal_strips::terminal_blocks::jumper_bar_text;
@@ -29,6 +30,13 @@ use ecad_electrical::terminal_strips::rule::{Placebyrule, PlacebyruleParams};
 enum Picked {
     Position(String),
     Accessory { gap: String, acc: ecad_electrical::terminal_strips::accessories::Acc },
+}
+
+/// Terminals copied: the cells the clipboard has, and the rows `strippaste` makes them again from.
+#[derive(Debug)]
+pub struct Copied {
+    cells: String,
+    rows: String,
 }
 
 /// What a picked row of the strip's table is.
@@ -187,10 +195,42 @@ impl crate::shell::app::App {
         (self.shell.state.workspace, self.shell.state.tab()) == (Workspace::Terminals, Tab::Strips)
     }
 
-    /// Paste rows of a spreadsheet as terminals of the strip shown; the ribbon says what was taken and what was not.
+    /// Keep the terminals picked as Paste takes them, beside the `cells` a spreadsheet got: a paste of those cells as they are
+    /// brings the terminals with all that goes with them. Rows of more than one strip are cells only.
+    pub(crate) fn terminals_copied(&mut self, cells: String) {
+        self.ribbon.copied = None;
+        let Some(v) = self.dialogs.reports.as_ref().map(|r| &r.connection_points) else { return };
+        let mut strips = v.table.selection.keys().iter().map(|k| k.0);
+        let Some(strip) = strips.next().filter(|s| strips.all(|x| x == *s)) else { return };
+        let labels = v.picked_labels(strip);
+        let mut closing = Vec::new();
+        for k in v.table.view.visible_keys().into_iter().filter(|k| v.table.selection.contains(*k)) {
+            if let Some(PlanRow::Gap { gap, acc, .. }) = v.source.row(k) {
+                closing.push((gap.clone(), acc.clone()));
+            }
+        }
+        let Some(p) = self.project.clone() else { return };
+        let rows = p.read(&mut self.cad.session, |p, _| copied(p.ledger.document(), strip, &labels, &closing));
+        self.ribbon.copied = rows.ok().flatten().map(|rows| Copied { cells, rows });
+    }
+
+    /// Copy the rows picked in the strip's table.
+    pub(crate) fn copy_terminals(&mut self) {
+        if let Some(r) = self.dialogs.reports.as_mut() {
+            r.connection_points.table.copy_picked();
+        }
+    }
+
+    /// Paste rows as terminals of the strip shown: those copied from a strip as new ones, a spreadsheet's as new ones and
+    /// changes to those there. The bottom bar says what was taken and what was not.
     pub(crate) fn paste_terminals(&mut self, text: String) {
         let Some((strip, _)) = self.picked_position().filter(|_| self.writable()) else { return };
-        self.ribbon.said = Some(match self.call::<Strippaste>(StrippasteParams { strip, text }) {
+        let same = |c: &&Copied| c.cells.lines().eq(text.lines());
+        let params = match self.ribbon.copied.as_ref().filter(same) {
+            Some(c) => StrippasteParams { strip, text: c.rows.clone(), numbers_on: Some(true) },
+            None => StrippasteParams { strip, text, numbers_on: None },
+        };
+        self.ribbon.said = Some(match self.call::<Strippaste>(params) {
             Ok(done) => done.message,
             Err(e) => e.to_string(),
         });

@@ -83,6 +83,13 @@ impl CadApp {
         event.or(fired)
     }
 
+    /// Take the Ctrl+C pressed with no widget focused, so the page does not copy too: for a host's own list, while it is shown.
+    pub fn take_copy(&mut self) -> bool {
+        let before = self.fired_edits.len();
+        self.fired_edits.retain(|c| *c != "copyclip");
+        self.fired_edits.len() < before
+    }
+
     /// Ctrl and `+` or `-` make the interface larger or smaller, Ctrl+0 its own size again, also from a text field.
     pub(super) fn zoom_keys(&mut self, ctx: &egui::Context) {
         use egui::gui_zoom::kb_shortcuts::{ZOOM_IN, ZOOM_IN_SECONDARY, ZOOM_OUT, ZOOM_RESET};

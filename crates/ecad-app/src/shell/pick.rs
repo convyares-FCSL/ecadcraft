@@ -310,7 +310,7 @@ impl App {
 
     fn answered(&mut self, ctx: &egui::Context, what: PickFor, picked: Picked) {
         if let Picked::Unavailable(why) = &picked {
-            self.dialogs.notice = Some(tr!("shell.pick.the_file_dialog_could_not_be_shown", why = why.clone()).to_string());
+            self.show_error(tr!("shell.pick.the_file_dialog_could_not_be_shown", why = why.clone()).to_string());
             self.files.picker_failed = true;
             match what {
                 PickFor::OpenProject => self.close_then(crate::shell::app::AfterClose::Open),
@@ -358,7 +358,7 @@ impl App {
         match self.start_save_as(path, true) {
             Ok(()) => self.once_copied(closing),
             Err(e) => {
-                self.dialogs.notice = Some(e.to_string());
+                self.show_error(e.to_string());
                 if closing.is_some() {
                     self.cad.session.echo(tr!("shell.files.close_cancelled_the_ecad_project_stays"));
                 }
