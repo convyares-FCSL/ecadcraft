@@ -11,8 +11,8 @@ devices, wires, cables, terminal strips and reports in step with what you draw. 
 - **Open project…**, on Home and under **File** in the title bar, shows the system's Open dialog. Once you choose a file, the
   open project closes and the chosen one opens.
 
-To look round a filled project first, open the demo, a small motor control panel, under **Samples** on Home
-([how to write it](#install-and-run)).
+To look round a filled project first, open one under **Samples** on Home ([Samples](projects.md#samples)), or the demo, a small
+motor control panel ([how to write it](#install-and-run)), with **Open project…**.
 
 ## The window
 
