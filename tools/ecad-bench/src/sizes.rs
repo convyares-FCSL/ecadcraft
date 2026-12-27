@@ -1,8 +1,8 @@
 //! What a project file is made of: the bytes of its history by op and of its snapshots by kind of object.
 //!
 //! # Semantics
-//! - **Uncompressed** is the record as it is hashed; **in the file** is what its row takes. A row that holds several ops
-//!   is shared out between them by their uncompressed size.
+//! - **Uncompressed** is the record as it is hashed; **in the file** is what its row takes. A row that holds several ops,
+//!   or a block of steps, is shared out between them by their uncompressed size.
 //! - What a record holds besides its ops (its number, author, label and chain link) is the line `record`.
 
 use std::collections::BTreeMap;
@@ -32,18 +32,19 @@ pub fn table(path: &Path) -> Result<String, String> {
     r.raw_rows(|table, key, v| {
         match table {
             "transactions" => {
-                let (flag, _, body) = ecad_file::schema::split_tx_value(v).map_err(engine)?;
-                let record = ecad_file::pack::unpack(flag, body).map_err(engine)?;
-                let value: Value = serde_json::from_slice(&record).map_err(|e| ecad_file::StoreError::Engine(e.to_string()))?;
-                let share = v.len() as f64 / record.len().max(1) as f64;
-                let mut left = record.len() as u64;
-                for op in value.get("ops").and_then(Value::as_array).into_iter().flatten() {
-                    let raw = op.to_string().len() as u64;
-                    let name = op.get("op").and_then(Value::as_str).unwrap_or("?");
-                    add(&mut sizes, format!("history {name}"), raw, raw as f64 * share);
-                    left = left.saturating_sub(raw);
+                let steps = ecad_file::steps::StepRow::read(seq_of(key)?, v).and_then(|r| r.steps()).map_err(engine)?;
+                let share = v.len() as f64 / steps.iter().map(|s| s.record.len()).sum::<usize>().max(1) as f64;
+                for step in steps {
+                    let value: Value = serde_json::from_slice(&step.record).map_err(|e| ecad_file::StoreError::Engine(e.to_string()))?;
+                    let mut left = step.record.len() as u64;
+                    for op in value.get("ops").and_then(Value::as_array).into_iter().flatten() {
+                        let raw = op.to_string().len() as u64;
+                        let name = op.get("op").and_then(Value::as_str).unwrap_or("?");
+                        add(&mut sizes, format!("history {name}"), raw, raw as f64 * share);
+                        left = left.saturating_sub(raw);
+                    }
+                    add(&mut sizes, "history record".into(), left, left as f64 * share);
                 }
-                add(&mut sizes, "history record".into(), left, left as f64 * share);
             }
             "chunks" => {
                 let flag = *v.first().ok_or_else(|| ecad_file::StoreError::Engine("empty chunk".into()))?;
@@ -82,6 +83,12 @@ pub fn table(path: &Path) -> Result<String, String> {
     }
     out.push_str(&format!("{:<40} {:>9} {:>14} {whole:>14}\n", "the file", "", ""));
     Ok(out)
+}
+
+/// The step a `transactions` key names.
+pub(crate) fn seq_of(key: &[u8]) -> Result<u64, ecad_file::StoreError> {
+    let key = key.try_into().map_err(|_| ecad_file::StoreError::Engine("a key of the wrong length".into()))?;
+    Ok(ecad_file::schema::key_seq(key))
 }
 
 fn add(sizes: &mut BTreeMap<String, Size>, kind: String, raw: u64, stored: f64) {

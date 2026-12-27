@@ -656,7 +656,7 @@ pub(crate) fn records_round_trip(h: &mut H) {
     let log = h.p(|p| p.ledger.full_log().unwrap());
     let mut doc = ecad_model::Document::default();
     for tx in &log {
-        let v = ecad_file::record::tx_value(tx, &[0; 32]).unwrap_or_else(|e| panic!("{}: {e}", tx.label));
+        let v = ecad_file::record::tx_value(tx).unwrap_or_else(|e| panic!("{}: {e}", tx.label));
         let back = ecad_file::record::decode_tx(&v).unwrap_or_else(|e| panic!("{}: {e:?}", tx.label));
         let back = back.apply(&mut doc).unwrap_or_else(|e| panic!("{}: {e}", tx.label));
         assert_eq!(&back, tx, "{}: the record reads back as written", tx.label);
@@ -691,7 +691,7 @@ pub(crate) fn is_new_op(op: &Op) -> bool {
 /// The record JSON of the last transaction, for building stored values no command writes.
 pub(crate) fn last_tx_json(h: &mut H) -> Value {
     let tx = last_tx(h);
-    ecad_file::record::tx_value(&tx, &[0; 32]).unwrap()
+    ecad_file::record::tx_value(&tx).unwrap()
 }
 
 /// The ops of a record JSON on `doc`, the state just before them (as a hostile file is read); `Err` when it does not read.

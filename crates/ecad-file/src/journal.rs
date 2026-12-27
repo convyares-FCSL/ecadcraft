@@ -5,7 +5,7 @@
 //! - **Where.** Beside the project file, `<name>.ecad.journal` ([`beside`]); for a project with no
 //!   file, or whose file is not where it was, `<settings folder>/recovery/<project ID>.journal` ([`untitled`]). Only the session
 //!   holding the project's writer lock writes or reads it.
-//! - **Header.** One line: `ecad-journal/1`, the project ID, the branch ID, and the base (the
+//! - **Header.** One line: `ecad-journal/2`, the project ID, the branch ID, and the base (the
 //!   `seq` and chain value of the file's head when the journal started; seq 0 and the project's
 //!   chain seed with no file).
 //! - **Frames.** One per transaction after the base, in order: the record's length (`u32`, little
@@ -13,7 +13,7 @@
 //!   value (32 bytes), and CRC-32C over the three (`u32`, little endian). No record type, field or
 //!   op of its own: a journal holds `.ecad` transaction records and nothing else.
 //! - **Reading** ([`read`]) checks the header against the file, then each frame: its size, its
-//!   CRC, its chain value over the record and the record's `seq` and `prev`, and the record's own
+//!   CRC, its chain value over the one before it and the record, the record's `seq`, and the record's own
 //!   decoding limits. The first frame that fails ends the read; what came before it is the valid
 //!   prefix. A torn last frame (the session ended in the middle of a write) is the normal crash
 //!   case and is not called damage; a frame whose length reaches past the end while a whole frame
@@ -47,7 +47,7 @@ use crate::chain::{self, Hash};
 use crate::record;
 
 /// The header's first word, naming the journal's format.
-pub const MAGIC: &str = "ecad-journal/1";
+pub const MAGIC: &str = "ecad-journal/2";
 /// Appended to the project file's name for its journal.
 pub const SUFFIX: &str = ".journal";
 /// Appended to a journal's name when it cannot be read; the open says why.
@@ -267,10 +267,10 @@ impl Writer {
             if Some(tx.seq) != to.seq.checked_add(1) {
                 return Err(JournalError::Gap { after: to.seq, got: tx.seq });
             }
-            let value = record::tx_value(tx, &to.chain).map_err(|e| JournalError::Encode(e.to_string()))?;
+            let value = record::tx_value(tx).map_err(|e| JournalError::Encode(e.to_string()))?;
             let rec = crate::canonical::canonical(&value).map_err(|e| JournalError::Encode(e.to_string()))?;
             let len = u32::try_from(rec.len()).ok().filter(|n| *n <= MAX_RECORD).ok_or(JournalError::Full)?;
-            let hash = chain::tx_hash(&rec);
+            let hash = chain::tx_hash(&to.chain, &rec);
             let start = buf.len();
             buf.extend_from_slice(&len.to_le_bytes());
             buf.extend_from_slice(&rec);
@@ -513,9 +513,6 @@ fn frame(rest: &[u8], prev: &Hash, seq: u64) -> Frame {
     let (Some(rec), Some(stored)) = (body.get(4..4 + len), body.get(4 + len..).and_then(|c| <Hash>::try_from(c).ok())) else {
         return Frame::Torn;
     };
-    if chain::tx_hash(rec) != stored {
-        return Frame::Bad("its chain value does not match its record".into());
-    }
     let value: Value = match serde_json::from_slice(rec) {
         Ok(v) => v,
         Err(e) => return Frame::Bad(format!("its record is not JSON ({e})")),
@@ -523,12 +520,11 @@ fn frame(rest: &[u8], prev: &Hash, seq: u64) -> Frame {
     if let Err(e) = record::check_limits(&value) {
         return Frame::Bad(e.to_string());
     }
-    let (rseq, rprev) = record::seq_and_prev(&value);
-    if rseq != seq.checked_add(1) {
+    if record::seq_of(&value).is_none_or(|own| Some(own) != seq.checked_add(1)) {
         return Frame::Bad("it does not follow the transaction before".into());
     }
-    if rprev.and_then(chain::parse_hex) != Some(*prev) {
-        return Frame::Bad("it does not link to the transaction before".into());
+    if chain::tx_hash(prev, rec) != stored {
+        return Frame::Bad("its chain value does not match its record and the transaction before".into());
     }
     match record::decode_tx(&value) {
         Ok(tx) => Frame::Good { tx: Box::new(tx), chain: stored, used },

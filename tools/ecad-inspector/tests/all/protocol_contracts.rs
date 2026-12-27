@@ -5,6 +5,7 @@
 use std::time::Duration;
 
 use ecad_inspector::source::{FileSource, Source, VerifyState};
+use ecad_model::{Author, ObjectRef, Op};
 use redb::ReadableTable;
 use serde_json::{Value, json};
 
@@ -194,6 +195,76 @@ fn row_is_readable_or_raw_and_raw_is_the_stored_bytes() {
     assert_eq!(ok(&raw)["truncated"], false);
     assert_eq!(what(&ask(s, json!({"op": "row", "table": "transactions", "key": "00"}))), "not-found");
     assert_eq!(what(&ask(s, json!({"op": "rows", "table": "nope"}))), "bad-request");
+}
+
+/// Steps packed in a block are each readable: in the row's decoded form, in its bytes unpacked, and in the log, where each
+/// is said to be in it. A step not packed yet reads as before, and a damaged block says which steps are lost.
+#[test]
+fn a_block_shows_every_step_in_both_views() {
+    let dir = TempDir::new("blocks");
+    let mut l = history();
+    while l.head() < 90 {
+        let key = format!("note{}", l.head());
+        l.commit(
+            Author::User,
+            "Note",
+            vec![Op::SetProperty { object: ObjectRef::Project, key: key.as_str().into(), before: None, after: Some("x".into()) }],
+        )
+        .unwrap();
+    }
+    let path = written(&dir, &l);
+    let f = FileSource::from_path(&path);
+    assert!(matches!(f.wait_verified(Duration::from_secs(60)), VerifyState::Done { .. }));
+    let s = src(&f);
+    let rows = ask(s, json!({"op": "rows", "table": "transactions", "count": 100}));
+    let rows = ok(&rows)["rows"].as_array().unwrap();
+    assert_eq!(rows.len(), 1 + 90 - 64);
+    let block = &rows[0];
+    assert!(block["key_text"].as_str().unwrap().ends_with("#1 to #64") && rows[1]["key_text"].as_str().unwrap().ends_with("#65"), "{block}");
+    assert_eq!(block["compression"], "block, zstd");
+    let readable = ask(s, json!({"op": "row", "table": "transactions", "key": block["key"], "form": "readable"}));
+    let decoded = &ok(&readable)["decoded"];
+    let steps = decoded["steps"].as_array().unwrap();
+    assert_eq!((steps.len(), &decoded["first"], &decoded["last"]), (64, &json!(1), &json!(64)));
+    for (step, tx) in steps.iter().zip(l.log()) {
+        assert_eq!(step["seq"], tx.seq);
+        assert_eq!(ecad_file::record::decode_tx(&step["record"]).unwrap(), ecad_file::record::recorded(tx).unwrap());
+    }
+    assert_eq!(steps[63]["chain"], decoded["chain"]);
+    let raw = ask(s, json!({"op": "row", "table": "transactions", "key": block["key"], "form": "raw"}));
+    let bytes = unhex(ok(&raw)["hex"].as_str().unwrap());
+    assert_eq!((ok(&raw)["truncated"].clone(), bytes.len()), (json!(false), block["size"].as_u64().unwrap() as usize));
+    let key = unhex(block["key"].as_str().unwrap());
+    assert_eq!(&ecad_inspector::text::decode_raw("transactions", &key, &bytes).unwrap().1, decoded);
+
+    let log = ask(s, json!({"op": "log", "from": 20, "count": 20, "detail": true}));
+    let log = ok(&log)["rows"].as_array().unwrap();
+    let place = |r: &Value| (r["seq"].as_u64().unwrap(), r["block"].clone());
+    let want: Vec<_> = (51..=70).rev().map(|n| (n, if n > 64 { Value::Null } else { json!({"first": 1, "last": 64}) })).collect();
+    assert_eq!(log.iter().map(place).collect::<Vec<_>>(), want);
+    assert_eq!(log[19]["record"], steps[50]["record"]);
+    let text = run(&[path.to_str().unwrap(), "log", "main", "--last", "28"]).unwrap();
+    assert!(text.contains("# 63: in the block of 1 to 64") && text.contains("# 65: ") && !text.contains("# 62:"), "{text}");
+    let branches = ask(s, json!({"op": "branches"}));
+    assert_eq!(ok(&branches)["rows"][0]["rows"], 90);
+    drop(f);
+
+    let db = redb::Database::open(&path).unwrap();
+    let w = db.begin_write().unwrap();
+    let mut damaged = bytes;
+    *damaged.last_mut().unwrap() ^= 1;
+    let key: [u8; 24] = key.try_into().unwrap();
+    w.open_table(ecad_file::schema::TRANSACTIONS).unwrap().insert(key, damaged.as_slice()).unwrap();
+    w.commit().unwrap();
+    drop(db);
+    let f = FileSource::from_path(&path);
+    let s = src(&f);
+    let readable = ask(s, json!({"op": "row", "table": "transactions", "key": block["key"], "form": "readable"}));
+    assert!(ok(&readable)["decode_error"].is_string(), "{readable}");
+    let log = ask(s, json!({"op": "log", "from": 20, "count": 20}));
+    let log = ok(&log)["rows"].as_array().unwrap();
+    assert!(log.len() == 20 && log[5]["decodes"] == true && log[6]["decodes"] == false, "{log:#?}");
+    assert!(log[6]["label"].as_str().unwrap().contains("transactions 1 to 64 are packed together"), "{}", log[6]);
 }
 
 /// A cable's tag, fixed flag and description are record fields, seen in both views of the

@@ -24,7 +24,7 @@ fn a_change_of_an_object_holds_only_what_differs() {
     let f = fixture();
     let (mut kinds, mut doc) = (std::collections::BTreeSet::new(), Document::default());
     for tx in f.ledger.log() {
-        let v = ecad_file::record::tx_value(tx, &[0; 32]).unwrap();
+        let v = ecad_file::record::tx_value(tx).unwrap();
         for op in v["ops"].as_array().unwrap() {
             let name = op["op"].as_str().unwrap();
             let Some(changes) = op.get("changes") else { continue };
@@ -63,7 +63,7 @@ fn an_edit_of_one_field_does_not_grow_with_the_object() {
         }
         let ops: Vec<Op> = Op::modify_cable(CableId(1), &before, after).into_iter().collect();
         let tx = Transaction { id: TxId(1), seq: 1, author: Author::User, label: "x".parse().unwrap(), kind: TxKind::Edit, time_ms: None, ops };
-        ecad_file::record::tx_value(&tx, &[0; 32]).unwrap().to_string().len()
+        ecad_file::record::tx_value(&tx).unwrap().to_string().len()
     };
     let (few, many) = (size(2), size(400));
     assert!(many <= few + 4, "{few} bytes with 2 cores, {many} with 400");

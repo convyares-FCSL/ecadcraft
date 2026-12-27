@@ -9,7 +9,7 @@ use serde_json::{Map, Value};
 
 use crate::FileError;
 use crate::canonical::MAX_SAFE_INTEGER;
-use crate::chain::{self, Hash};
+use crate::chain;
 use crate::records;
 
 /// Meaning of record contents this build reads and writes, written to the file's `schema_version`
@@ -21,7 +21,7 @@ use crate::records;
 /// format goes by unseen.
 ///
 /// What the records hold, field by field, is in `docs/reference/file-format.md`.
-pub const SCHEMA_VERSION: u64 = 13;
+pub const SCHEMA_VERSION: u64 = 14;
 
 /// Longest string in a record (1 MiB).
 pub const MAX_STRING: usize = 1 << 20;
@@ -50,7 +50,6 @@ struct TxRaw {
     author: records::Author,
     time_ms: Option<u64>,
     label: m::TxLabel,
-    prev: String,
     ops: Vec<Value>,
 }
 
@@ -126,11 +125,11 @@ pub fn op_value(op: &m::Op) -> Result<Value, FileError> {
     Ok(Value::Object(flat))
 }
 
-/// Encode a transaction record chained to `prev`.
+/// Encode a transaction record.
 ///
 /// # Errors
 /// An integer outside the limits.
-pub fn tx_value(tx: &m::Transaction, prev: &Hash) -> Result<Value, FileError> {
+pub fn tx_value(tx: &m::Transaction) -> Result<Value, FileError> {
     if tx.seq > MAX_SAFE_INTEGER || tx.time_ms.is_some_and(|t| t > MAX_SAFE_INTEGER) {
         return Err(FileError::TxLimits(tx.seq));
     }
@@ -142,7 +141,6 @@ pub fn tx_value(tx: &m::Transaction, prev: &Hash) -> Result<Value, FileError> {
         author: (&tx.author).into(),
         time_ms: tx.time_ms,
         label: tx.label.clone(),
-        prev: chain::hex(prev),
         ops: tx.ops.iter().map(op_value).collect::<Result<_, _>>()?,
     };
     serde_json::to_value(&raw).map_err(|e| FileError::json(&e))
@@ -166,10 +164,9 @@ pub(crate) fn record_type(v: &Value) -> Option<&str> {
     v.get("type").and_then(Value::as_str)
 }
 
-/// The `seq` and `prev` of a transaction value, read before full decoding so the chain can be
-/// checked on the stored form.
-pub(crate) fn seq_and_prev(v: &Value) -> (Option<u64>, Option<&str>) {
-    (v.get("seq").and_then(Value::as_u64), v.get("prev").and_then(Value::as_str))
+/// The `seq` of a transaction value, read before full decoding.
+pub(crate) fn seq_of(v: &Value) -> Option<u64> {
+    v.get("seq").and_then(Value::as_u64)
 }
 
 /// Decode a transaction record that has passed the frame and chain checks: check op versions

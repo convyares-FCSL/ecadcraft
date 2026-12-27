@@ -10,7 +10,6 @@ use ecad_model::ModelError;
 
 use crate::canonical::CanonicalError;
 use crate::chunks::META_KEY;
-use crate::pack::MAX_BODY;
 use crate::record::{DecodeError, MAX_ARRAY, MAX_DEPTH, MAX_OBJECT, MAX_STRING};
 use crate::records::OP_VERSION;
 use crate::schema::SNAPSHOT_EVERY_RANGE;
@@ -25,7 +24,7 @@ use crate::store::StoreError;
 /// # Example
 /// ```
 /// use ecad_file::FileError;
-/// assert_eq!(FileError::TxNotFollowing(7).to_string(), "transaction 7 does not follow the one before");
+/// assert_eq!(FileError::TxNotStored(7).to_string(), "transaction 7 is not stored");
 /// ```
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum FileError {
@@ -50,15 +49,15 @@ pub enum FileError {
     /// A Zstandard frame that does not decode.
     #[error("damaged compressed body: {0}")]
     Compressed(String),
-    /// A compressed body that expands past [`MAX_BODY`].
-    #[error("a compressed body expands to more than {MAX_BODY} bytes")]
-    Expands,
+    /// A compressed body that expands past the most such a body holds.
+    #[error("a compressed body expands to more than {0} bytes")]
+    Expands(usize),
     /// No Zstandard decompression context could be made.
     #[error("no decompression context")]
     NoContext,
-    /// A stored uncompressed body over [`MAX_BODY`].
-    #[error("a stored body is larger than {MAX_BODY} bytes")]
-    StoredTooLarge,
+    /// A stored uncompressed body over the most such a body holds.
+    #[error("a stored body is larger than {0} bytes")]
+    StoredTooLarge(usize),
     /// A compression flag this build does not know.
     #[error("unknown compression flag {0}")]
     Flag(u8),
@@ -70,6 +69,21 @@ pub enum FileError {
     /// A `transactions` row shorter than its fixed part.
     #[error("a transaction row of {0} bytes is too short")]
     TxRowShort(usize),
+    /// A block row that says it holds more steps than a block may, none, or more than there are before it.
+    #[error("the block that ends with transaction {last} says it holds {count} transactions")]
+    BlockCount { last: u64, count: u8 },
+    /// A block whose record lengths do not add up to its bytes.
+    #[error("the lengths of its records do not fit its bytes")]
+    BlockLengths,
+    /// A block whose records do not lead from its first chain value to its last.
+    #[error("its records do not match its chain values")]
+    BlockChain,
+    /// A block that does not read: all of its transactions are lost.
+    #[error("transactions {first} to {last} are packed together and do not read: {error}")]
+    Block { first: u64, last: u64, error: Box<FileError> },
+    /// A transaction the rows around it say should be there.
+    #[error("the transaction is missing")]
+    Missing,
     /// A media type too long to store.
     #[error("a media type is too long")]
     MediaTooLong,
@@ -184,8 +198,8 @@ pub enum FileError {
     /// A row holding another transaction than its key says.
     #[error("the row of {seq} holds transaction {held:?}")]
     RowHolds { seq: u64, held: Option<u64> },
-    /// A record whose `prev` is not the previous row's chain value.
-    #[error("prev does not link to the previous transaction")]
+    /// A block that does not start from the chain value of the transaction before it.
+    #[error("it does not link to the previous transaction")]
     PrevLink,
     /// A record that does not decode (shown as the decoder's own form).
     #[error("{0:?}")]
@@ -196,21 +210,15 @@ pub enum FileError {
     /// A row of transaction `seq` whose JSON does not read.
     #[error("transaction {seq}: {error}")]
     TxJson { seq: u64, error: String },
+    /// A transaction that does not read, and why.
+    #[error("transaction {seq}: {error}")]
+    Step { seq: u64, error: Box<FileError> },
     /// Damage found at a transaction while reading rows.
     #[error("transaction {seq:?}: {detail}")]
     AtTx { seq: Option<u64>, detail: String },
     /// A row that does not match its chain value.
     #[error("transaction {0} does not match its chain value")]
     TxChain(u64),
-    /// A row whose `prev` is not a chain value.
-    #[error("transaction {0}: bad prev")]
-    TxPrev(u64),
-    /// A row out of order, or not linked to the one before.
-    #[error("transaction {0} does not follow the one before")]
-    TxNotFollowing(u64),
-    /// A range of rows with gaps.
-    #[error("transactions {from} to {to} are not all stored")]
-    NotAllStored { from: u64, to: u64 },
     /// A transaction that is not stored.
     #[error("transaction {0} is not stored")]
     TxNotStored(u64),

@@ -23,9 +23,8 @@ fn records_round_trip_exactly() {
 fn records_are_deterministic() {
     let a = fixture().ledger;
     let b = fixture().ledger;
-    let prev = [0; 32];
     for (x, y) in a.log().iter().zip(b.log()) {
-        let (vx, vy) = (ecad_file::record::tx_value(x, &prev).unwrap(), ecad_file::record::tx_value(y, &prev).unwrap());
+        let (vx, vy) = (ecad_file::record::tx_value(x).unwrap(), ecad_file::record::tx_value(y).unwrap());
         assert_eq!(
             ecad_file::canonical::canonical(&vx).unwrap(),
             ecad_file::canonical::canonical(&vy).unwrap(),
@@ -284,19 +283,17 @@ fn the_golden_project_opens() {
 fn op_names_come_from_the_op_enum() {
     use ecad_file::record::{DecodeError, decode_tx, tx_value};
     let f = fixture();
-    let mut prev = chain::seed(ChainKind::Project, PROJECT.0);
     let mut seen = std::collections::BTreeSet::new();
     let mut doc = ecad_model::Document::default();
     for tx in f.ledger.log() {
-        let v = tx_value(tx, &prev).unwrap();
+        let v = tx_value(tx).unwrap();
         for op in v["ops"].as_array().unwrap() {
             seen.insert(op["op"].as_str().unwrap().to_string());
         }
         assert_eq!(decode_tx(&v).unwrap().apply(&mut doc).unwrap(), *tx, "{}", tx.label);
-        prev = chain::tx_hash(&ecad_file::canonical::canonical(&v).unwrap());
     }
     assert!(seen.len() > 10, "{seen:?}");
-    let mut v = tx_value(&f.ledger.log()[0], &chain::seed(ChainKind::Project, PROJECT.0)).unwrap();
+    let mut v = tx_value(&f.ledger.log()[0]).unwrap();
     v["ops"][0]["op"] = "NoSuchOp".into();
     assert_eq!(decode_tx(&v).unwrap_err(), DecodeError::UnknownOp("op \"NoSuchOp\" is not known to this build".into()));
 }

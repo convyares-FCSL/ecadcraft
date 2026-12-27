@@ -104,8 +104,7 @@ fn style_ops_round_trip_through_a_project_file_and_its_snapshots() {
 fn hostile_style_records_are_refused_in_words() {
     let l = styled();
     let tx = l.full_log().unwrap().into_iter().nth(1).unwrap();
-    let prev = [0u8; 32];
-    let good = ecad_file::record::tx_value(&tx, &prev).unwrap();
+    let good = ecad_file::record::tx_value(&tx).unwrap();
     assert!(ecad_file::record::decode_tx(&good).is_ok());
     for (path, bad) in [
         ("id", serde_json::json!("Not A Word")),

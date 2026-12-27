@@ -542,7 +542,7 @@ fn every_change_of_an_object_is_recorded_by_its_fields() {
     let mut doc = ecad_model::Document::default();
     let mut changed = BTreeSet::new();
     for tx in ledger.log() {
-        let record = ecad_file::record::tx_value(tx, &[0; 32]).unwrap();
+        let record = ecad_file::record::tx_value(tx).unwrap();
         for op in record["ops"].as_array().unwrap() {
             let name = op["op"].as_str().unwrap();
             assert_eq!(op.get("before").is_some() || op.get("after").is_some(), ONE_VALUE.contains(&name), "{op:#}");
@@ -592,7 +592,9 @@ fn every_op_kind_renders_raw_and_readable() {
     // The Tables view: every transactions row, expanded Readable and Raw.
     let rows = ask(s, json!({"op": "rows", "table": "transactions", "count": 1000}));
     let rows = ok(&rows)["rows"].as_array().unwrap().clone();
-    assert_eq!(rows.len() as u64, ledger.head(), "one row per transaction");
+    // The oldest steps are packed in a block: a row that holds several.
+    assert!(rows.len() > 1 && (rows.len() as u64) < ledger.head(), "{} rows", rows.len());
+    let mut shown = Vec::new();
     let mut readable_ops = BTreeSet::new();
     let mut field_rule_seen = false;
     let mut choices_seen = BTreeSet::new();
@@ -601,21 +603,28 @@ fn every_op_kind_renders_raw_and_readable() {
         let readable = ask(s, json!({"op": "row", "table": "transactions", "key": key, "form": "readable"}));
         let readable = ok(&readable);
         assert!(readable.get("decode_error").is_none(), "{key}: {readable:#}");
-        let record = &readable["decoded"]["record"];
-        assert_eq!(record["type"], "tx", "{key}: {readable:#}");
-        // Readable is the record itself: it decodes back to exactly the transaction in the ledger.
-        let tx = ecad_file::record::decode_tx(record).unwrap_or_else(|e| panic!("{key}: {e:?}"));
-        assert_eq!(tx, ecad_file::record::recorded(&ledger.log()[tx.seq as usize - 1]).unwrap(), "{key}");
-        readable_ops.extend(ops_of(record));
+        let decoded = &readable["decoded"];
         let raw = ask(s, json!({"op": "row", "table": "transactions", "key": key, "form": "raw"}));
         let raw = ok(&raw);
         let hex = raw["hex"].as_str().unwrap();
         assert_eq!(raw["form"], "raw");
         assert!(!hex.is_empty() && hex.len() == 2 * raw["size"].as_u64().unwrap() as usize && raw["truncated"] == false, "{key}: {raw:#}");
-        // Raw is the same record: its bytes unpack to what Readable shows.
-        let bytes: Vec<u8> = (0..hex.len()).step_by(2).map(|i| u8::from_str_radix(&hex[i..i + 2], 16).unwrap()).collect();
-        let (_, unpacked) = ecad_inspector::text::decode_raw("transactions", &bytes).unwrap_or_else(|e| panic!("{key}: {e}"));
-        assert_eq!(&unpacked["record"], record, "{key}");
+        // Raw is the same steps: its bytes unpack to what Readable shows.
+        let (_, unpacked) = ecad_inspector::text::decode_raw("transactions", &unhex(key), &unhex(hex)).unwrap_or_else(|e| panic!("{key}: {e}"));
+        assert_eq!(&unpacked, decoded, "{key}");
+        match decoded["steps"].as_array() {
+            Some(steps) => shown.extend(steps.iter().map(|step| step["record"].clone())),
+            None => shown.push(decoded["record"].clone()),
+        }
+    }
+    assert_eq!(shown.len() as u64, ledger.head(), "every transaction");
+    for (record, made) in shown.iter().zip(ledger.log()) {
+        let key = made.seq;
+        assert_eq!(record["type"], "tx", "{key}: {record:#}");
+        // Readable is the record itself: it decodes back to exactly the transaction in the ledger.
+        let tx = ecad_file::record::decode_tx(record).unwrap_or_else(|e| panic!("{key}: {e:?}"));
+        assert_eq!(tx, ecad_file::record::recorded(made).unwrap(), "{key}");
+        readable_ops.extend(ops_of(record));
         for o in record["ops"].as_array().into_iter().flatten() {
             // Readable names the check, and says off, or ignored and why.
             let said = match o["op"].as_str() {

@@ -2024,3 +2024,18 @@ pub(crate) fn read_op(v: &serde_json::Value, doc: &Document) -> std::result::Res
 pub(crate) fn recorded(log: &[Transaction]) -> Vec<RecordedTx> {
     log.iter().map(|t| ecad_file::record::recorded(t).unwrap()).collect()
 }
+
+/// The steps of `branch` in the file `p` each in a row of its own, as they are before they are packed: a test that changes
+/// one step by its key needs them so.
+pub(crate) fn unpack_steps(p: &std::path::Path, branch: ecad_file::schema::BranchId) {
+    use ecad_file::schema::{TRANSACTIONS, tx_key, tx_value};
+    let steps = ecad_file::Store::open(p, false).unwrap().reader().unwrap().stored_steps(branch, 1..=u64::MAX).unwrap();
+    let db = redb::Database::open(p).unwrap();
+    let w = db.begin_write().unwrap();
+    for step in steps {
+        let step = step.unwrap();
+        let (flag, body) = ecad_file::pack::pack(&step.record);
+        w.open_table(TRANSACTIONS).unwrap().insert(tx_key(branch, step.seq), tx_value(flag, &step.chain, &body).as_slice()).unwrap();
+    }
+    w.commit().unwrap();
+}

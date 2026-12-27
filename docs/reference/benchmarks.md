@@ -56,7 +56,8 @@ kB; **text** is the records as written, **file** is their share of the compresse
 | The whole history | | 207,587 | 176,412 | 107,163 | 99,025 |
 | Snapshots | | 41,060 | 41,060 | 7,374 | 7,374 |
 
-The file on the disk is 134,746 kB both ways: the database grows in large pieces, so what is saved is free room in it.
+The file on the disk is 134,746 kB both ways: the database grows in large pieces, so what is saved is free room in it. These
+are the figures with each step compressed by itself; packed in blocks the file is smaller (below).
 
 The steps that read or write the history, on the Arm Linux workstation, in ms. The median of three rounds, before and after in
 turn. **The machine was not quiet** (a load of 5 to 24 on 14 cores), so these are no targets and are not in the lists below;
@@ -81,6 +82,29 @@ differences under a fifth are uncertain, and a save's time on the disk (2 to 36 
 One of the three `v2_open` figures with changed fields was 3847, while the disk was busy; the others were 232 and 282.
 `history.mergeprev` and `verify` were slower in every round: a change is read whole from the state it applies to, so the steps
 since the fork are applied in turn.
+
+### Steps packed in blocks
+
+The large project with each step compressed by itself, and with [64 to a block](file-format.md#blocks-of-steps), on the Arm Linux
+workstation. The files were in memory, so waiting for the disk is not in it. Two rounds in turn, at a load of 5 to 9 on 14 cores; both
+are given where they differ by more than a tenth. No targets either.
+
+| | By themselves | In blocks |
+| --- | ---: | ---: |
+| The file, MB | 134.7 | 33.7 |
+| The file after ten times the history, MB | 1,079 | 269 |
+| v2_open, ms | 186 to 215 | 178 to 192 |
+| v2_crash_open, ms | 285 to 297 | 296 to 330 |
+| v2_save (one change), ms | 0.9 | 0.7 |
+| 1,000 changes saved, ms | 47 to 55 | 45 to 48 |
+| v2_undo_past_cap, ms | 18.3 | 7.6 |
+| verify_chain, ms | 4,855 | 4,354 |
+| verify, ms | 9,005 | 8,567 |
+| Save As, ms | 1,498 | 741 |
+| Most memory in Save As, MB | 1,082 to 1,119 | 742 to 791 |
+
+The slowest save measured, 1,000 changes with a snapshot and the packing of the 2,000 steps up to it, took 138 ms, 79 of them on the window's
+thread (84 before); an ordinary save of 1,000 is 45 to 48. The rest is the writer's thread.
 
 ## Machine: windows-pc
 

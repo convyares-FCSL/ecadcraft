@@ -11,7 +11,8 @@ use std::collections::BTreeSet;
 
 use super::{Project, SaveError};
 use crate::chain::Hash;
-use crate::schema::split_tx_value;
+use crate::schema::key_seq;
+use crate::steps::StepRow;
 use crate::store::StoreError;
 use ecad_model::objects::underlay::{Asset, AssetHash};
 
@@ -87,11 +88,13 @@ impl Project {
         })?;
         let all = sizes.len();
         if all > 0 {
-            r.raw_rows(|table, _, value| {
+            r.raw_rows(|table, key, value| {
                 match table {
                     "transactions" => {
-                        let (flag, _, body) = split_tx_value(value).map_err(damaged)?;
-                        cross_off(&crate::pack::unpack(flag, body).map_err(damaged)?, &mut unnamed);
+                        let key = key.try_into().map_err(|_| StoreError::Damaged("a key of the wrong length".into()))?;
+                        for step in StepRow::read(key_seq(key), value).and_then(|r| r.steps()).map_err(damaged)? {
+                            cross_off(&step.record, &mut unnamed);
+                        }
                     }
                     "chunks" => {
                         let (flag, body) = value.split_first().ok_or_else(|| StoreError::Damaged("an empty chunk row".into()))?;

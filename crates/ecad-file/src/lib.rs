@@ -20,7 +20,8 @@
 //!   unkeyed SHA-256 history chain with domain-separated seeds for projects and libraries. It detects
 //!   accidental damage, reordering and divergence; it does not resist deliberate rewriting.
 //! - **The container**: [`schema`] (the tables, keys and records), [`store`] (the database behind ECAD's
-//!   append-only API), [`pack`] (Zstandard compression of rows and chunks), [`chunks`] (snapshot chunks),
+//!   append-only API), [`steps`] (how steps are stored, by themselves or packed in blocks, and the one place they are read),
+//!   [`pack`] (Zstandard compression of rows and chunks), [`chunks`] (snapshot chunks),
 //!   [`project`] (opening from the latest snapshot, saving, branches), [`verify`] (Verify) and [`disk`] (files
 //!   on disk with the writer lock). The format version is the number the file records
 //!   (`meta.container_version`), not a module name. Opening the database, its transactions and reopening after
@@ -56,6 +57,7 @@ pub mod project;
 pub mod record;
 pub mod records;
 pub mod schema;
+pub mod steps;
 pub mod store;
 pub mod verify;
 

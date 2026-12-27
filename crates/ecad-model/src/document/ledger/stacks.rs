@@ -137,13 +137,14 @@ impl Earlier {
 
     /// Read the next older steps; `false` at the start of the history.
     fn read_on(&mut self, h: &dyn History, base: u64) -> Result<bool> {
-        /// How many transactions are read from the history at a time.
+        /// How many transactions are read from the history at a time: 1 to 64, 65 to 128 and so on, as the project file packs
+        /// its old steps, so that each pack is unpacked once.
         const READ: u64 = 64;
         let to = self.from.map_or(base, |from| from.saturating_sub(1));
         if to == 0 {
             return Ok(false);
         }
-        let from = to.saturating_sub(READ - 1).max(1);
+        let from = (to - 1) / READ * READ + 1;
         self.kinds.extend(h.transactions(from, to)?.iter().map(|t| (t.id, (t.seq, t.kind))));
         self.from = Some(from);
         Ok(true)

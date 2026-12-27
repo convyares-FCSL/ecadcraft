@@ -130,7 +130,7 @@ fn read(v: &serde_json::Value) -> Result<ecad_model::Transaction, String> {
 fn the_op_record_carries_the_body_and_reads_it_back() {
     let l = ledger();
     let tx = l.full_log().unwrap().into_iter().next().unwrap();
-    let v = ecad_file::record::tx_value(&tx, &[0u8; 32]).unwrap();
+    let v = ecad_file::record::tx_value(&tx).unwrap();
     assert!(v["ops"][0]["changes"][0]["to"]["body"]["frame"]["title_block"]["items"].is_array(), "{v}");
     assert_eq!(read(&v).unwrap(), tx);
     let plain = Op::SetStyle {
@@ -142,7 +142,7 @@ fn the_op_record_carries_the_body_and_reads_it_back() {
     };
     let mut t = tx.clone();
     t.ops = vec![plain];
-    let v = ecad_file::record::tx_value(&t, &[0u8; 32]).unwrap();
+    let v = ecad_file::record::tx_value(&t).unwrap();
     assert!(v["ops"][0]["changes"][0]["to"]["body"]["frame"].is_null(), "a text record has a text body: {v}");
 }
 
@@ -152,7 +152,7 @@ fn the_op_record_carries_the_body_and_reads_it_back() {
 fn an_unknown_body_field_is_refused_and_title_block_items_read() {
     let l = ledger();
     let tx = l.full_log().unwrap().into_iter().next().unwrap();
-    let v0 = ecad_file::record::tx_value(&tx, &[0u8; 32]).unwrap();
+    let v0 = ecad_file::record::tx_value(&tx).unwrap();
     // An unknown field in a frame body is refused.
     let mut stamped = v0.clone();
     stamped["ops"][0]["changes"][0]["to"]["body"]["frame"]["stamp"] = serde_json::json!({"text": "DRAFT"});
@@ -179,7 +179,7 @@ fn an_unknown_body_field_is_refused_and_title_block_items_read() {
     assert!(l2.bindings().all(|b| b.source() != Source::Revision || b.revision_column().is_some()));
     let _ = BlockItem::Line { a: (0.0, 0.0), b: (1.0, 1.0), weight: Default::default() };
     // It writes back (canonical form) and reads again.
-    let back = ecad_file::record::tx_value(&t, &[0u8; 32]).unwrap();
+    let back = ecad_file::record::tx_value(&t).unwrap();
     assert!(read(&back).is_ok());
 }
 
@@ -188,7 +188,7 @@ fn an_unknown_body_field_is_refused_and_title_block_items_read() {
 fn hostile_bodies_are_refused_in_words() {
     let l = ledger();
     let tx = l.full_log().unwrap().into_iter().next().unwrap();
-    let good = ecad_file::record::tx_value(&tx, &[0u8; 32]).unwrap();
+    let good = ecad_file::record::tx_value(&tx).unwrap();
     let mut deep = serde_json::json!(1);
     for _ in 0..100 {
         deep = serde_json::json!([deep]);

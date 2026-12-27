@@ -692,12 +692,7 @@ fn bytes_changed_in_a_stored_row_or_chunk_are_never_loaded_silently() {
         let o = reopen(rest.image.clone()).unwrap();
         assert!(o.report.damage.is_none());
         let r = o.project.store().reader().unwrap();
-        let rows: Vec<Vec<u8>> = (rest.snap + 1..=rest.ledger.head())
-            .map(|s| {
-                let (flag, chain, body) = r.tx(rest.branch, s).unwrap().unwrap();
-                schema::tx_value(flag, &chain, &body)
-            })
-            .collect();
+        let rows: Vec<Vec<u8>> = (rest.snap + 1..=rest.ledger.head()).map(|s| r.step_rows(rest.branch, s..=s).unwrap().remove(0).1).collect();
         let v = r.auto_at_or_before(rest.branch, rest.snap).unwrap().unwrap();
         let chunks: Vec<Vec<u8>> = v
             .chunks
@@ -748,17 +743,16 @@ fn bytes_changed_in_a_stored_row_or_chunk_are_never_loaded_silently() {
 fn damage_in_the_row_under_the_snapshot_opens_read_only_not_refused() {
     let rest = at_rest();
     let o = reopen(rest.image.clone()).unwrap();
-    let (flag, chain, body) = o.project.store().reader().unwrap().tx(rest.branch, rest.snap).unwrap().unwrap();
+    let (_, val) = o.project.store().reader().unwrap().step_rows(rest.branch, rest.snap..=rest.snap).unwrap().remove(0);
     // The top of the undo stack recorded with the snapshot is at or before the snapshot.
     assert!(o.ledger.stacks().0.iter().any(|(s, _)| *s <= rest.snap));
     drop(o);
-    let val = schema::tx_value(flag, &chain, &body);
     let at = find_all(&rest.image, &val);
     assert!(!at.is_empty(), "the row's stored value is in the image");
     // redb copies pages on write: an older copy may remain in a free page; damage every copy.
     let mut img = rest.image.clone();
     for a in &at {
-        img[a + 33 + body.len() / 2] ^= 0x20;
+        img[a + 33 + (val.len() - 33) / 2] ^= 0x20;
     }
     let o = reopen(img).unwrap_or_else(|e| panic!("a damaged transaction {} (under the snapshot) refused the whole project: {e}", rest.snap));
     let d = o.report.damage.clone().expect("the damage is reported");

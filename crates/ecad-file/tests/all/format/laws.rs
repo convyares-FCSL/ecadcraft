@@ -18,36 +18,29 @@ use ecad_file::{pack, record, schema};
 use std::sync::OnceLock;
 
 use ecad_file::chunks::ChunkSet;
+use ecad_file::steps::{BLOCK_STEPS, StepRow};
 use proptest::prelude::*;
 use serde_json::Value;
 
 use crate::common::fixture;
 
-/// The fixture's transactions as stored record values, chained as a file chains them; made once.
+/// The fixture's transactions as stored record values; made once.
 fn records() -> &'static [Value] {
     static RECORDS: OnceLock<Vec<Value>> = OnceLock::new();
     RECORDS.get_or_init(made_records)
 }
 
 fn made_records() -> Vec<Value> {
-    use ecad_file::chain::{self, ChainKind};
-    let f = fixture();
-    let mut prev = chain::seed(ChainKind::Project, crate::common::PROJECT.0);
-    let mut out = Vec::new();
-    for tx in f.ledger.log() {
-        let Ok(v) = record::tx_value(tx, &prev) else { continue };
-        let Ok(bytes) = canonical(&v) else { continue };
-        prev = chain::tx_hash(&bytes);
-        out.push(v);
-    }
-    out
+    fixture().ledger.log().iter().filter_map(|tx| record::tx_value(tx).ok()).collect()
 }
 
 /// One stored transaction row read as a file reads it. Any outcome but a panic is allowed.
 fn read_row(row: &[u8]) {
-    let Ok((flag, _, body)) = schema::split_tx_value(row) else { return };
-    let Ok(json) = pack::unpack(flag, body) else { return };
-    read_json(&json);
+    let Ok(steps) = StepRow::read(100, row).and_then(|r| r.steps()) else { return };
+    assert!(steps.len() <= BLOCK_STEPS);
+    for step in steps {
+        read_json(&step.record);
+    }
 }
 
 /// A record's JSON bytes parsed and decoded. Any outcome but a panic is allowed.
