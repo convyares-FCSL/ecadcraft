@@ -408,7 +408,7 @@ its pin is drawn; the connector picked is in Properties. Nothing is typed in the
 
 **Device list** (`newpage {"report": "Device list"}`) has a row for every device: its tag, description, location, function,
 manufacturer, manufacturer part number, rating, and each place of the circuits it is drawn at, once, or `not drawn`. You can add the device type, supplier, how many parts it
-has, heat loss, whether the parts list has it, its symbol, web addresses and [user fields](properties.md#user-fields). It is the list in **Devices**.
+has, heat loss, size, how it is mounted, whether the parts list has it, its symbol, web addresses and [user fields](properties.md#user-fields). It is the list in **Devices**.
 What a device draws, whether it is in its panel and what is still to draw are on the screen alone: they are work to do.
 
 **Terminal list** (`newpage {"report": "Terminal list"}`) has a row for every terminal, under a heading for each strip with its location
@@ -561,7 +561,7 @@ Each list has columns of its own, which Properties offers and a refusal names:
   `plug_location`, `potential` and `page`. It is grouped by `connector`; the two locations, `potential` and `page` are off until you
   add them.
 - **Device list:** `tag`, `description`, `device_type`, `function`, `location`, `manufacturer`, `manufacturer_part_no`, `supplier`,
-  `supplier_part_no`, `parts`, `rating`, `heat_loss`, `in_parts_list`, `symbol`, `page`, `datasheet`, `link` and `device.user_1` to `device.user_5`.
+  `supplier_part_no`, `parts`, `rating`, `heat_loss`, `size`, `mounting`, `in_parts_list`, `symbol`, `page`, `datasheet`, `link` and `device.user_1` to `device.user_5`.
 - **Terminal list:** `strip`, `location`, `clamp1_target`, `clamp1_cable`, `clamp1_core`, `clamp1_wire`, `terminal`, `jumper_bars`, `bridges`,
   `clamp2_wire`, `clamp2_core`, `clamp2_cable`, `clamp2_target`, `potential`, `terminal_type`, `state`, `rating`, `manufacturer`,
   `manufacturer_part_no`, `supplier`, `supplier_part_no` and `page`. It is grouped by `strip`.

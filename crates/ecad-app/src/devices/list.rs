@@ -81,7 +81,7 @@ pub enum InPanel {
 }
 
 /// The column a page of the device list has for column `col`; none where only the screen has it: what a device draws, whether
-/// it is in its panel and what is still to draw are work to do, and not on a page. Nor has a page its size and mounting yet.
+/// it is in its panel and what is still to draw are work to do, and not on a page.
 pub(crate) fn report_column(col: ColumnId) -> Option<DeviceColumn> {
     Some(match col {
         TAG => DeviceColumn::Tag,
@@ -90,6 +90,8 @@ pub(crate) fn report_column(col: ColumnId) -> Option<DeviceColumn> {
         LOCATION => DeviceColumn::Location,
         MANUFACTURER => DeviceColumn::Manufacturer,
         PART => DeviceColumn::ManufacturerPartNo,
+        SIZE => DeviceColumn::Size,
+        MOUNTING => DeviceColumn::Mounting,
         PARTS => DeviceColumn::Parts,
         RATING => DeviceColumn::Rating,
         INCLUDE => DeviceColumn::InPartsList,

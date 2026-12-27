@@ -244,7 +244,7 @@ The lists you work in all day do the whole job: nothing in them is greyed or sho
 | DEV-83 W | The inspector's test of every change knows the output sets: `every_op_kind_renders_raw_and_readable` | Mended: the output set and report changes each have a case, and the test looks at what Readable says of them and that Raw is the same record. The views were right | Found building DRW-22 |
 | DEV-84 W | The inspector's test of a dropped file waits while its Verify is `running` | `a_dropped_file_replaces_the_open_one_and_its_verify_is_the_new_files` fails: it waits for the word `current_drawn`, which a rename put there | Found building REP-10 |
 | DEV-85 W | The test of Quick start's merge step waits for the save, not for the clock: `quick_start_5j_merge_cancel_merge_and_update_by_clicks` | Mended: the test holds the write of the file back until Merge, and a second test covers a branch that is in the file already. The app was right: it says a branch was saved only when it had to save it; the guide says so now | Found in wave 5 |
-| DEV-86 | A page of the device list shows its Size and Mounting columns | Not built: both are on the Devices list on screen, and **Add to project** leaves them out | Found building PAN-3 |
+| DEV-86 W | A page of the device list shows its Size and Mounting columns | Built: off until they are ticked, on the page and in its CSV and Excel files | Found building PAN-3 |
 
 **Terminals**
 

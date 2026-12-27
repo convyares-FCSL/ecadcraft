@@ -415,6 +415,4 @@ To lay the panel out in a 3D program, export it: see [Panel layout in 3D](panel-
 
 ## Limits
 
-- Project ▸ Devices has no Size or Mounting column: set them on the Device tab's Datasheet values or with
-  `setprop`.
 - ECAD does not route wires, so it does not know which wires lie in a trunking run or how full it is.
