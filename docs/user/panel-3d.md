@@ -362,8 +362,8 @@ A device in the door or a wall has its depth from 3D in two: what stands out of 
 | **Moved on both sides** | You moved it here and in 3D: choose the place that is right |
 | **No longer on the panel in 3D** | **Take off** removes it from the page. A device stays in the project and on the BOM. **Keep** leaves it where it is |
 
-Below the questions, folded, is what is taken without asking, what else is drawn otherwise than before (new pictures, which come in whatever you
-answer), what you changed only here and so stays, and what is left out, with the reason.
+Below the questions, folded, is what is taken without asking, what else is drawn otherwise than before (new pictures and outlines from the side, which come in
+whatever you answer), what you changed only here and so stays, and what is left out, with the reason.
 What was left out stays listed on the card and in Properties until the next update.
 
 If the project changes, or 3D sends again, while the dialog is open, it says so and makes the list again. Your answers stay where the question is
@@ -389,6 +389,20 @@ reach it, and Checks no longer compares it with 3D. **Follow 3D again** takes up
 A device that came from 3D is drawn with its lines. In Properties of the layout page, under **Page**, **Device detail** is **Automatic** (lines
 down to a scale of 1:5, outlines alone when the page is smaller), **On** or **Off**. It is kept for each page
 (`pageprops {"page":"<id>","device_detail":"off"}`).
+
+### Outlines from the side
+
+**Export** sends one more picture of each device on the plate and the door: its outline from the cabinet's left. A
+[depth view](panel-layout.md#depth-does-the-door-shut) draws the device with it, from the right mirrored, and shows of one that goes through the door both
+what is before the door and what is behind it. An outline has no lines inside, so **Device detail** changes nothing there.
+
+A box of the device's size stands in for its outline when:
+
+- 3D has sent none: the device has no part in 3D, or its part was last sent by an older plugin. Press **Export** and **Update from 3D** once more;
+- you changed its depth, depth behind, height or turn in ECAD since;
+- its depth is blank in ECAD.
+
+Smallest gap and Checks go by the sizes in ECAD, with an outline as without.
 
 ### By command
 

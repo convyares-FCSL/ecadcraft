@@ -90,8 +90,9 @@ Two lengths make it work, both from a datasheet:
 - **Depth behind (mm)** in the **Datasheet values** of a device in a door or a wall: how far it reaches behind, which datasheets call the installation
   depth. Type 0 for a device with nothing behind. The depth in its size is then what stands in front.
 
-Each device is a box of its size, on its rail or on its face, and the nearest one covers the rest. Under the view stands **the smallest gap** between the plate's
-side and the door's, for you to judge (`Smallest gap 10.5: -G01 to -P01`), or what meets (`-G01 and -P01 meet by 8`). Only those devices have their tag here.
+Each device is a box of its size, on its rail or on its face, and the nearest one covers the rest. One that came [from 3D](panel-3d.md#outlines-from-the-side) has its true
+outline instead. Under the view stands **the smallest gap** between the plate's
+side and the door's, for you to judge (`Smallest gap 10.5: -G01 to -P01`), or what meets (`-G01 and -P01 meet by 8`). Only those devices have their tag here. The gap is always worked out from the sizes, never from an outline.
 
 What is not known is dashed and marked `depth?`, and the caption names what is missing (`Not checked: no depth for -K04`). The gap is then the
 smallest of what is known.

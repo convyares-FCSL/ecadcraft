@@ -195,6 +195,11 @@ impl Solid {
         Some((if behind > 0.0 { -behind } else { self.from }, self.from + self.depth?))
     }
 
+    /// Its whole depth, in front of its face and behind it; `None` while one of them is blank.
+    pub fn whole(&self) -> Option<f64> {
+        Some(self.depth? + self.behind?)
+    }
+
     /// Its box in `cabinet`; `None` while that is not known.
     pub fn box_in(&self, cabinet: &Cabinet<'_>) -> Option<Box3> {
         cabinet.boxed(self.face, &self.area, self.reach()?)

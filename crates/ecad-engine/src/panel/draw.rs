@@ -14,7 +14,8 @@
 //!   devices, so that their dashes say what lies under one; dimensions, busbars, labels and notes after them, so nothing covers those.
 //! - A hole in a door or wall is drawn on the other side too, mirrored, with the tag of the device in it. Nothing else shows through.
 //! - A device or face with a picture from 3D ([`super::views`]) is drawn with it, at its true size, and one without as a
-//!   rectangle of its size. The page's Device detail says whether a picture's inner lines are drawn: Automatic draws them down to 1:5.
+//!   rectangle of its size. The page's Device detail says whether a picture's inner lines are drawn: Automatic draws them down to 1:5. An outline
+//!   from the side has none.
 //! - A trunking run or a cut-out the page fills ([`ecad_model::PanelLooks`]) has the fill at its own place in the drawing, so it covers what
 //!   came before it and nothing that comes after. A cut-out's fill comes right after the faces, under the rails, trunking and devices. What
 //!   the page puts in front comes after the devices, what it puts behind right after the faces. Each text over a fill stands on a
@@ -199,7 +200,16 @@ impl Pen<'_> {
     fn picture(&mut self, view: &PartView, at: FacePt, turn: QuarterTurn, weight: u16, covers: bool, lines: bool) {
         let mirrored = self.on == View::Face(Face::DoorInside) && matches!(self.of, PanelObject::Face(..));
         let Some(at) = self.pt(at) else { return };
-        let seat = Seat { view, at, turn, mirrored, unit: self.l.face(0.01) };
+        self.seated(&Seat { view, at, turn, mirrored, unit: self.l.face(0.01) }, weight, covers, lines);
+    }
+
+    /// A device's outline from the side, `mirrored` or as it is, with its middle at `at`; blank inside when it `covers` what is behind it.
+    pub(super) fn side(&mut self, view: &PartView, at: FacePt, mirrored: bool, covers: bool) {
+        let Some(at) = self.pt(at) else { return };
+        self.seated(&Seat { view, at, turn: QuarterTurn::R0, mirrored, unit: self.l.face(0.01) }, FOOTPRINT_WEIGHT, covers, false);
+    }
+
+    fn seated(&mut self, seat: &Seat<'_>, weight: u16, covers: bool, lines: bool) {
         let areas: Vec<Wipeout> = seat.areas().collect();
         if covers {
             for a in &areas {
@@ -715,7 +725,7 @@ pub(crate) fn drawn_on_page(
         beside(doc, enc, &l, draw, &devices, &drafted, &seen, wanted, &mut leaders, &mut out);
     }
     clear::patch_fills(&mut out, &seen, draw);
-    super::depth::views(doc, enclosure, enc, &l, draw, &mut out);
+    super::depth::views(doc, enclosure, enc, &Sheet { l: &l, draw, views, detail }, &mut out);
     clear::off_texts(out, &seen, draw)
 }
 
