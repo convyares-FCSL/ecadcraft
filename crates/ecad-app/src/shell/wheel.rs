@@ -258,7 +258,8 @@ impl crate::shell::app::App {
                 let m = ecad_widgets::tokens::wheel::OUTER_RADIUS + ecad_widgets::tokens::space::XXL;
                 let (x0, x1) = (sl.ribbon.left() + m, (sl.ribbon.right() - m).max(sl.ribbon.left() + m));
                 let (y0, y1) = (
-                    sl.ribbon.bottom() + m + ecad_widgets::tokens::space::XXL,
+                    // Two lines stand over the ring: the object's name and the top slot's.
+                    sl.ribbon.bottom() + m + ecad_widgets::tokens::space::XXL + ecad_widgets::tokens::space::M,
                     (sl.status.top() - m - 2.0 * ecad_widgets::tokens::space::XXL).max(sl.ribbon.bottom() + m),
                 );
                 egui::pos2(at.x.clamp(x0, x1), at.y.clamp(y0.min(y1), y1))

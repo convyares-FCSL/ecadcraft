@@ -30,8 +30,8 @@ fn the_project_s_trees_and_a_moved_location_are_shown_raw_and_readable() {
     let path = written(&dir, &l);
 
     // Readable: the CLI log names the op and the entry.
-    let log = run(&[path.to_str().unwrap(), "log", "main", "--last", "2"]).unwrap();
-    for want in ["ModifyDesignation", "+CP1", "german", "Hauptschrank", "parent"] {
+    let log = run(&[path.to_str().unwrap(), "log", "main", "--last", "3"]).unwrap();
+    for want in ["AddDesignation", "+CP1", "german", "Hauptschrank", "ModifyDesignation", "parent"] {
         assert!(log.contains(want), "{want} in the readable log: {log}");
     }
     let f = FileSource::from_path(&path);
@@ -54,8 +54,9 @@ fn the_project_s_trees_and_a_moved_location_are_shown_raw_and_readable() {
         let readable = ask(s, serde_json::json!({"op": "row", "table": "transactions", "key": key, "form": "readable"}));
         let decoded = readable["ok"]["decoded"].to_string();
         if decoded.contains("ModifyDesignation") {
-            assert!(decoded.contains("german") && decoded.contains("Hauptschrank"), "its description by language: {decoded}");
-            assert!(decoded.contains("parent") && decoded.contains(&room.hex()), "the new parent is readable: {decoded}");
+            assert!(decoded.contains(&format!(r#""of":{{"location":"{}"}}"#, loc.hex())), "the entry it moves: {decoded}");
+            let change = format!(r#"{{"field":["location","parent"],"to":"{}"}}"#, room.hex());
+            assert!(decoded.contains(&change), "the new parent, and nothing that stayed: {decoded}");
             found = Some(key);
         }
     }

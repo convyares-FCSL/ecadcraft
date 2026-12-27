@@ -23,5 +23,5 @@ fn a_text_turn_is_0_or_90_on_read() {
     let e = ecad_file::record::decode_tx(&v).unwrap_err();
     assert!(format!("{e:?}").contains("45"), "{e:?}");
     let v = ecad_file::record::tx_value(&tx, &[0; 32]).unwrap();
-    assert_eq!(ecad_file::record::decode_tx(&v).unwrap(), tx);
+    assert_eq!(ecad_file::record::decode_tx(&v).unwrap(), tx.into());
 }

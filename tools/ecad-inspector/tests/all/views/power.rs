@@ -134,8 +134,8 @@ fn power_values_are_shown_raw_and_readable() {
         "\"k\":5.5",
         "\"source\":\"made up\"",
         "\"role\":\"supply\"",
-        "\"role\":\"output\"",
-        "\"polarity\":\"minus\"",
+        r#"{"field":["role"],"from":"supply","to":"output"}"#,
+        r#"{"field":["polarity"],"to":"minus"}"#,
         "\"has_polarity\":false",
     ] {
         assert!(text.contains(want), "{want} in the readable record: {text}");

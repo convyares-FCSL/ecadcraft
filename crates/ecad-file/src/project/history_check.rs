@@ -13,7 +13,7 @@ use std::sync::Weak;
 use ecad_model::Document;
 use ecad_model::document::diff::ops_between;
 
-use super::lineage::{Lineage, line_state, load_snapshot, read_rows};
+use super::lineage::{Lineage, apply, line_state, load_snapshot, read_rows};
 use super::{Damage, Project};
 use crate::FileError;
 use crate::schema::{BranchId, SnapshotRef};
@@ -92,13 +92,11 @@ fn from_first_step(r: &Reader, lineage: &Lineage, i: usize, seq: u64, stop: &dyn
         if let Some(d) = damage {
             return Err(FileError::AtTx { seq: d.seq, detail: d.detail });
         }
-        for tx in &txs {
+        for tx in txs {
             if stop() {
                 return Ok(None);
             }
-            for op in &tx.ops {
-                op.apply(&mut doc).map_err(|error| FileError::Replay { seq: tx.seq, error })?;
-            }
+            apply(tx, &mut doc)?;
         }
         prev = last;
         let Some(next) = to.checked_add(1) else { break };

@@ -45,7 +45,6 @@ fn a_points_role_and_its_modify_op_come_back_from_the_snapshot_and_the_log() {
 
 #[test]
 fn a_hostile_modify_connection_point_record_is_a_read_error() {
-    use ecad_file::records::Op as Rec;
     let point = ConnectionPoint {
         owner: DeviceId(0x257).into(),
         label: Some("+".parse().unwrap()),
@@ -60,36 +59,33 @@ fn a_hostile_modify_connection_point_record_is_a_read_error() {
     let op = Op::ModifyConnectionPoint {
         id: ConnectionPointId(0x258),
         before: point.clone(),
-        after: ConnectionPoint { role: Some(PointRole::Output), polarity: Some(Polarity::Plus), ..point },
+        after: ConnectionPoint { role: Some(PointRole::Output), polarity: Some(Polarity::Plus), ..point.clone() },
     };
-    let v = serde_json::to_value(Rec::from(&op)).unwrap();
-    assert_eq!(v["ModifyConnectionPoint"]["after"]["role"], "output", "{v}");
-    assert_eq!(v["ModifyConnectionPoint"]["after"]["polarity"], "plus", "{v}");
-    let before = &v["ModifyConnectionPoint"]["before"];
-    assert!(
-        before.get("role").is_none() && before.get("polarity").is_none() && before.get("not_used").is_none(),
-        "what is not known is left out: {v}"
-    );
-    let back: Op = Rec::try_into(serde_json::from_value::<Rec>(v.clone()).unwrap()).unwrap();
-    assert_eq!(back, op);
+    let v = op_record(&op);
+    let changes = serde_json::json!([{"field": ["polarity"], "to": "plus"}, {"field": ["role"], "to": "output"}]);
+    assert_eq!(v["ModifyConnectionPoint"]["changes"], changes, "only what changed, and what was not known is left out: {v}");
+    let mut doc = Document::default();
+    Op::CreateDevice { id: DeviceId(0x257), device: Device::default() }.apply(&mut doc).unwrap();
+    Op::AddConnectionPoint { id: ConnectionPointId(0x258), connection_point: point }.apply(&mut doc).unwrap();
+    assert_eq!(read_op(&v, &doc).unwrap(), op);
     let mutate = |f: &dyn Fn(&mut serde_json::Value)| {
         let mut x = v.clone();
         f(&mut x);
         x
     };
     let hostile = [
-        mutate(&|x| x["ModifyConnectionPoint"]["after"]["role"] = serde_json::json!("neutral")),
-        mutate(&|x| x["ModifyConnectionPoint"]["after"]["role"] = serde_json::json!(1)),
-        mutate(&|x| x["ModifyConnectionPoint"]["after"]["polarity"] = serde_json::json!("+")),
-        mutate(&|x| x["ModifyConnectionPoint"]["after"]["not_used"] = serde_json::json!("yes")),
-        mutate(&|x| x["ModifyConnectionPoint"]["after"]["side"] = serde_json::json!("supply")),
+        mutate(&|x| x["ModifyConnectionPoint"]["changes"][1]["to"] = serde_json::json!("neutral")),
+        mutate(&|x| x["ModifyConnectionPoint"]["changes"][1]["to"] = serde_json::json!(1)),
+        mutate(&|x| x["ModifyConnectionPoint"]["changes"][0]["to"] = serde_json::json!("+")),
+        mutate(&|x| x["ModifyConnectionPoint"]["changes"][0] = serde_json::json!({"field": ["not_used"], "to": "yes"})),
+        mutate(&|x| x["ModifyConnectionPoint"]["changes"][0] = serde_json::json!({"field": ["side"], "to": "supply"})),
         mutate(&|x| x["ModifyConnectionPoint"]["device"] = serde_json::json!(0)),
         mutate(&|x| {
-            x["ModifyConnectionPoint"].as_object_mut().map(|o| o.remove("before"));
+            x["ModifyConnectionPoint"].as_object_mut().map(|o| o.remove("changes"));
         }),
     ];
     for h in hostile {
-        assert!(serde_json::from_value::<Rec>(h.clone()).is_err(), "must not read: {h}");
+        assert!(read_op(&h, &doc).is_err(), "must not read: {h}");
     }
 }
 

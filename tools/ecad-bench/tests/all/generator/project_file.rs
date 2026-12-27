@@ -75,7 +75,7 @@ fn every_transaction_written_straight_to_version_2_matches_the_generated_history
     let o = DiskProject::open(&path, 4, "bench").unwrap();
     let history = o.ledger.history().unwrap();
     for tx in g.ledger.log() {
-        assert_eq!(&history.transaction(tx.seq).unwrap(), tx, "transaction {}", tx.seq);
+        assert_eq!(history.transaction(tx.seq).unwrap(), ecad_file::record::recorded(tx).unwrap(), "transaction {}", tx.seq);
     }
     drop(o);
 }

@@ -24,7 +24,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use ecad_model::naming::tag::HighWater;
-use ecad_model::{Check, Document, Ledger, ProjectId, Transaction, TxId, TxKind};
+use ecad_model::{Check, Document, Ledger, ProjectId, RecordedTx, Transaction, TxId, TxKind};
 
 use super::chunks::{self, ChunkSet};
 use super::project::Lineage;
@@ -65,7 +65,7 @@ struct Rows {
     rec: BranchRecord,
     line: Lineage,
     /// Decoded transactions `1..`; only the intact prefix when the chain broke.
-    txs: Vec<Transaction>,
+    txs: Vec<RecordedTx>,
     /// Snapshots (user, revision and automatic versions) in point order, up to the head.
     versions: Vec<VersionRecord>,
     /// The merge index rows.

@@ -121,7 +121,7 @@ fn embedded_definitions_follow_the_owner_requirements() {
 #[test]
 fn tag_settings_are_written_only_when_set_and_round_trip() {
     let defaults = ProjectSettings::default();
-    let plain = ecad_file::record::op_value(&Op::SetProjectSettings { before: defaults.clone(), after: defaults.clone() }).unwrap().to_string();
+    let plain = serde_json::to_string(&ecad_file::records::ProjectSettings::from(&defaults)).unwrap();
     assert!(!plain.contains("tag_padding") && !plain.contains("tag_prefixes"), "{plain}");
 
     let mut f = fixture();
@@ -131,9 +131,9 @@ fn tag_settings_are_written_only_when_set_and_round_trip() {
     let coil = ecad_model::naming::prefix::SymbolId { library: ecad_model::LibraryId(0x18), definition: ecad_model::DefinitionId(0x1) };
     after.tag_prefixes.insert(coil, ecad_model::naming::prefix::TagPrefix::typed("KA").unwrap());
     let op = Op::SetProjectSettings { before, after: after.clone() };
-    let line = ecad_file::record::op_value(&op).unwrap().to_string();
-    let row = format!("{{\"definition\":\"{:032x}\",\"library\":\"{:032x}\",\"prefix\":\"KA\"}}", 0x1, 0x18);
-    assert!(line.contains("\"tag_padding\":3") && line.contains(&row), "{line}");
+    let row = serde_json::json!({"definition": format!("{:032x}", 0x1), "library": format!("{:032x}", 0x18), "prefix": "KA"});
+    let changes = serde_json::json!([{"field": ["tag_padding"], "to": 3}, {"field": ["tag_prefixes"], "to": [row]}]);
+    assert_eq!(ecad_file::record::op_value(&op).unwrap()["changes"], changes);
     f.ledger.commit(Author::User, "Tag settings", vec![op]).unwrap();
     let opened = reopened(&mut f.ledger);
     assert!(opened.report.damage.is_none());
@@ -146,7 +146,7 @@ fn tag_settings_are_written_only_when_set_and_round_trip() {
 #[test]
 fn wiring_settings_and_bridges_are_written_only_when_set_and_round_trip() {
     let defaults = ProjectSettings::default();
-    let plain = ecad_file::record::op_value(&Op::SetProjectSettings { before: defaults.clone(), after: defaults.clone() }).unwrap().to_string();
+    let plain = serde_json::to_string(&ecad_file::records::ProjectSettings::from(&defaults)).unwrap();
     assert!(!plain.contains("wiring"), "{plain}");
 
     let mut f = fixture();
@@ -207,7 +207,7 @@ fn sheet_records_round_trip_and_defaults_are_left_out() {
     let plain = ecad_file::record::op_value(&Op::AddPage { id: PageId(1), page: Page::titled("1").unwrap(), index: 0 }).unwrap().to_string();
     assert!(!plain.contains("properties"), "{plain}");
     let defaults = ProjectSettings::default();
-    let line = ecad_file::record::op_value(&Op::SetProjectSettings { before: defaults.clone(), after: defaults }).unwrap().to_string();
+    let line = serde_json::to_string(&ecad_file::records::ProjectSettings::from(&defaults)).unwrap();
     for k in ["sheet", "page_number_step", "reference_style"] {
         assert!(!line.contains(k), "{k} in {line}");
     }
@@ -286,12 +286,13 @@ fn op_names_come_from_the_op_enum() {
     let f = fixture();
     let mut prev = chain::seed(ChainKind::Project, PROJECT.0);
     let mut seen = std::collections::BTreeSet::new();
+    let mut doc = ecad_model::Document::default();
     for tx in f.ledger.log() {
         let v = tx_value(tx, &prev).unwrap();
         for op in v["ops"].as_array().unwrap() {
             seen.insert(op["op"].as_str().unwrap().to_string());
         }
-        assert_eq!(decode_tx(&v).unwrap().ops, tx.ops, "{}", tx.label);
+        assert_eq!(decode_tx(&v).unwrap().apply(&mut doc).unwrap(), *tx, "{}", tx.label);
         prev = chain::tx_hash(&ecad_file::canonical::canonical(&v).unwrap());
     }
     assert!(seen.len() > 10, "{seen:?}");

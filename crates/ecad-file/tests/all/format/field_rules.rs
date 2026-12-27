@@ -1,28 +1,26 @@
 //! A field rule comes back the same from its record at either level, and a hostile one is a read error.
 
+use crate::common::{op_record, read_op};
 use ecad_model::objects::fields::{FieldId, FieldName, FieldRule, RuleLevel};
 use ecad_model::*;
 
 fn record(at: RuleLevel) -> (Op, serde_json::Value) {
-    use ecad_file::records::Op as Rec;
     let rule = FieldRule { required: Some(true), name: Some(FieldName::new("Article No").unwrap()) };
     let op = Op::SetFieldRule { at, field: FieldId::PartOrderCode, before: None, after: Some(rule) };
-    let v = serde_json::to_value(Rec::from(&op)).unwrap();
+    let v = op_record(&op);
     (op, v)
 }
 
 fn decodes(v: &serde_json::Value) -> bool {
-    use ecad_file::records::Op as Rec;
-    serde_json::from_value::<Rec>(v.clone()).ok().and_then(|r| Op::try_from(r).ok()).is_some()
+    read_op(v, &Document::default()).ok().is_some()
 }
 
 #[test]
 fn a_field_rule_comes_back_from_its_record_at_either_level() {
-    use ecad_file::records::Op as Rec;
     for at in [RuleLevel::Project, RuleLevel::Standard] {
         let (op, v) = record(at);
         assert_eq!(v["SetFieldRule"]["field"], "part.supplier_part_no", "{v}");
-        let back: Op = Rec::try_into(serde_json::from_value::<Rec>(v).unwrap()).unwrap();
+        let back = read_op(&v, &Document::default()).unwrap();
         assert_eq!(back, op);
     }
 }
@@ -38,10 +36,10 @@ fn a_hostile_field_rule_record_is_a_read_error() {
     };
     let hostile = [
         mutate(&|r| r["field"] = "part.colour".into()),
-        mutate(&|r| r["after"]["name"] = "x".repeat(41).into()),
-        mutate(&|r| r["after"]["name"] = "".into()),
-        mutate(&|r| r["after"]["name"] = "tab\there".into()),
-        mutate(&|r| r["after"]["extra"] = true.into()),
+        mutate(&|r| r["changes"][0]["to"]["name"] = "x".repeat(41).into()),
+        mutate(&|r| r["changes"][0]["to"]["name"] = "".into()),
+        mutate(&|r| r["changes"][0]["to"]["name"] = "tab\there".into()),
+        mutate(&|r| r["changes"][0]["to"]["extra"] = true.into()),
         mutate(&|r| r["at"] = "page".into()),
     ];
     for h in hostile {

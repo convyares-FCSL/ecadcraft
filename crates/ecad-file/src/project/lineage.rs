@@ -3,7 +3,7 @@
 
 use std::sync::Arc;
 
-use ecad_model::{Document, DocumentParts, History, ModelError, ProjectId, Transaction, TxId, TxKind};
+use ecad_model::{Document, DocumentParts, History, ModelError, ProjectId, RecordedTx, Transaction, TxId, TxKind};
 use rayon::prelude::*;
 use serde_json::Value;
 
@@ -19,7 +19,7 @@ use ecad_model::naming::tag::HighWater;
 
 /// A transaction row decoded and checked: its record against its stored chain value, its `seq`,
 /// and its `prev` against the previous row's chain value.
-pub(crate) fn decode_row(seq: u64, flag: u8, stored_chain: &Hash, body: &[u8], prev: &Hash) -> Result<Transaction, FileError> {
+pub(crate) fn decode_row(seq: u64, flag: u8, stored_chain: &Hash, body: &[u8], prev: &Hash) -> Result<RecordedTx, FileError> {
     let record = pack::unpack(flag, body)?;
     if chain::tx_hash(&record) != *stored_chain {
         return Err(FileError::RecordChain);
@@ -200,10 +200,23 @@ pub(super) fn nearest_snapshot(r: &Reader, branch: BranchId, seq: u64) -> Result
 /// # Errors
 /// Missing or damaged rows or chunks, and replay failures.
 pub fn line_state(r: &Reader, lineage: &[Line], i: usize, seq: u64) -> Result<(Document, HighWater), FileError> {
+    state_from(r, lineage, i, seq, false)
+}
+
+/// The tag high-water mark of lineage entry `i` after its transaction `seq`, from the nearest snapshot that holds one
+/// (or the parent's at the fork) and the rows after it. Those rows say which tags they write only on the state they
+/// apply to, so it is built with them.
+pub(super) fn line_high(r: &Reader, lineage: &[Line], i: usize, seq: u64) -> Result<HighWater, FileError> {
+    state_from(r, lineage, i, seq, true).map(|(_, high)| high)
+}
+
+/// [`line_state`]; with `marked`, from a snapshot that holds the high-water mark.
+fn state_from(r: &Reader, lineage: &[Line], i: usize, seq: u64, marked: bool) -> Result<(Document, HighWater), FileError> {
     let line = lineage.get(i).ok_or(FileError::LineageIndex)?;
     // One that does not load is passed over for the one before it: the steps in between give the same state.
+    let fits = |loaded: &Result<(Document, Option<ModelMeta>), FileError>| loaded.as_ref().is_ok_and(|(_, meta)| !marked || meta.is_some());
     let mut nearest = nearest_snapshot(r, line.branch, seq)?.map(|v| (load_snapshot(r, &v), v));
-    while let Some((Err(_), v)) = &nearest {
+    while let Some((_, v)) = nearest.as_ref().filter(|(loaded, _)| !fits(loaded)) {
         let Some(before) = v.point.seq.checked_sub(1) else {
             nearest = None;
             break;
@@ -222,7 +235,7 @@ pub fn line_state(r: &Reader, lineage: &[Line], i: usize, seq: u64) -> Result<(D
         }
         None => match line.fork {
             Some((pi, fseq)) => {
-                let (doc, high) = line_state(r, lineage, pi, fseq)?;
+                let (doc, high) = state_from(r, lineage, pi, fseq, marked)?;
                 (doc, high, 0, line.seed)
             }
             None => (Document::default(), HighWater::new(), 0, line.seed),
@@ -236,10 +249,8 @@ pub fn line_state(r: &Reader, lineage: &[Line], i: usize, seq: u64) -> Result<(D
         if let Some(d) = damage {
             return Err(FileError::AtTx { seq: d.seq, detail: d.detail });
         }
-        for tx in &txs {
-            for op in &tx.ops {
-                op.apply(&mut doc).map_err(|error| FileError::Replay { seq: tx.seq, error })?;
-            }
+        for tx in txs {
+            let tx = apply(tx, &mut doc)?;
             ecad_model::naming::tag::note_ops(&mut high, &tx.ops);
         }
         prev = last;
@@ -249,54 +260,10 @@ pub fn line_state(r: &Reader, lineage: &[Line], i: usize, seq: u64) -> Result<(D
     Ok((doc, high))
 }
 
-/// The tag high-water mark of lineage entry `i` after its transaction `seq`, read from the file
-/// without rebuilding documents: the nearest snapshot's `model:meta` (or the parent's mark at the
-/// fork), then the rows after it.
-pub(super) fn line_high(r: &Reader, lineage: &[Line], i: usize, seq: u64) -> Result<HighWater, FileError> {
-    let line = lineage.get(i).ok_or(FileError::LineageIndex)?;
-    let snap = nearest_snapshot(r, line.branch, seq)?;
-    let meta = match &snap {
-        Some(v) => {
-            let set = ChunkSet::from_record(&v.chunks)?;
-            match set.chunks.get(chunks::META_KEY) {
-                Some(h) => {
-                    let body = r.chunk_body(h)?;
-                    let m: ModelMeta = serde_json::from_slice(&body).map_err(|e| FileError::MetaChunk(e.to_string()))?;
-                    Some((m.tag_high, v.point.seq, v.point.hash()?))
-                }
-                None => None,
-            }
-        }
-        None => None,
-    };
-    let (high, from, prev) = match meta {
-        Some(found) => found,
-        None => match line.fork {
-            Some((pi, fseq)) => (line_high(r, lineage, pi, fseq)?, 0, line.seed),
-            None => (HighWater::new(), 0, line.seed),
-        },
-    };
-    scan_tag_high(r, line.branch, high, from, prev, seq)
-}
-
-/// `high` advanced over rows `after + 1 ..= upto` of `branch` (`prev`: the chain value at `after`).
-fn scan_tag_high(r: &Reader, branch: BranchId, mut high: HighWater, after: u64, seed: Hash, upto: u64) -> Result<HighWater, FileError> {
-    let mut from = after.saturating_add(1);
-    let mut prev = seed;
-    while from <= upto {
-        let to = upto.min(from.saturating_add(4_095));
-        let (txs, last, damage) = read_rows(r, branch, from, to, prev)?;
-        if let Some(d) = damage {
-            return Err(FileError::AtTx { seq: d.seq, detail: d.detail });
-        }
-        for tx in &txs {
-            ecad_model::naming::tag::note_ops(&mut high, &tx.ops);
-        }
-        prev = last;
-        let Some(next) = to.checked_add(1) else { break };
-        from = next;
-    }
-    Ok(high)
+/// Move `doc` on by `tx`, the step after its state: the step, whole.
+pub(super) fn apply(tx: RecordedTx, doc: &mut Document) -> Result<Transaction, FileError> {
+    let seq = tx.seq;
+    tx.apply(doc).map_err(|error| FileError::Replay { seq, error })
 }
 
 /// Read a snapshot's document and its `model:meta`: every chunk, each checked against its hash.
@@ -325,7 +292,7 @@ fn snapshot_parts(r: &Reader, v: &VersionRecord) -> Result<(DocumentParts, Optio
 /// row: the good prefix, and the failure.
 pub(super) fn read_rows(
     r: &Reader, branch: BranchId, from: u64, to: u64, mut prev: Hash,
-) -> Result<(Vec<Transaction>, Hash, Option<Damage>), StoreError> {
+) -> Result<(Vec<RecordedTx>, Hash, Option<Damage>), StoreError> {
     let rows = r.tx_range(branch, from..=to)?;
     let mut out = Vec::with_capacity(rows.len());
     // `None` once past u64::MAX: no row can follow.
@@ -389,7 +356,7 @@ impl History for StoreHistory {
         Ok(found.map(|(media, bytes)| ecad_model::objects::underlay::Asset { media, bytes: bytes.into() }))
     }
 
-    fn transaction(&self, seq: u64) -> ecad_model::Result<Transaction> {
+    fn transaction(&self, seq: u64) -> ecad_model::Result<RecordedTx> {
         let r = self.read()?;
         let prev = self.prev_of(&r, seq)?;
         let (flag, chain, body) = r
@@ -399,7 +366,7 @@ impl History for StoreHistory {
         decode_row(seq, flag, &chain, &body, &prev).map_err(|e| ModelError::CorruptLog(format!("transaction {seq}: {e}")))
     }
 
-    fn transactions(&self, from: u64, to: u64) -> ecad_model::Result<Vec<Transaction>> {
+    fn transactions(&self, from: u64, to: u64) -> ecad_model::Result<Vec<RecordedTx>> {
         let r = self.read()?;
         let prev = self.prev_of(&r, from)?;
         let (txs, _, damage) = read_rows(&r, self.branch, from, to, prev).map_err(|e| ModelError::CorruptLog(e.to_string()))?;

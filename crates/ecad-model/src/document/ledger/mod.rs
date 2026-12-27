@@ -8,6 +8,7 @@ mod edit;
 mod journal;
 mod open;
 mod read;
+pub(crate) mod recorded;
 mod stacks;
 #[cfg(test)]
 mod tests;
@@ -20,6 +21,7 @@ use crate::Document;
 use crate::naming::id::IdAllocator;
 
 use journal::*;
+use recorded::*;
 use stacks::*;
 use types::*;
 

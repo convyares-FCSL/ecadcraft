@@ -89,11 +89,11 @@ pub struct Transaction {
 /// Where a ledger opened from a snapshot reads the history before its base: a
 /// project file's store. Reads only; never changes the file.
 pub trait History: std::fmt::Debug + Send + Sync {
-    /// Transaction `seq` (before the ledger's base).
+    /// Transaction `seq` (before the ledger's base), as it is recorded.
     ///
     /// # Errors
     /// The store could not be read, or holds no such transaction.
-    fn transaction(&self, seq: u64) -> Result<Transaction>;
+    fn transaction(&self, seq: u64) -> Result<RecordedTx>;
 
     /// The document after transaction `seq` (at or before the ledger's base), rebuilt from the
     /// nearest snapshot before it and the transactions after that snapshot.
@@ -106,7 +106,7 @@ pub trait History: std::fmt::Debug + Send + Sync {
     ///
     /// # Errors
     /// As [`History::transaction`].
-    fn transactions(&self, from: u64, to: u64) -> Result<Vec<Transaction>> {
+    fn transactions(&self, from: u64, to: u64) -> Result<Vec<RecordedTx>> {
         (from..=to).map(|s| self.transaction(s)).collect()
     }
 

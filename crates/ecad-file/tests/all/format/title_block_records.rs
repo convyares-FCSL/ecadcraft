@@ -119,14 +119,20 @@ fn frame_block(r: &mut StyleRecord) -> Option<&mut TitleBlockLayout> {
     }
 }
 
+/// The first transaction, read from its record.
+fn read(v: &serde_json::Value) -> Result<ecad_model::Transaction, String> {
+    let tx = ecad_file::record::decode_tx(v).map_err(|e| format!("{e:?}"))?;
+    tx.apply(&mut ecad_model::Document::default()).map_err(|e| e.to_string())
+}
+
 /// The op record carries the body; a record without one has no body field.
 #[test]
 fn the_op_record_carries_the_body_and_reads_it_back() {
     let l = ledger();
     let tx = l.full_log().unwrap().into_iter().next().unwrap();
     let v = ecad_file::record::tx_value(&tx, &[0u8; 32]).unwrap();
-    assert!(v["ops"][0]["after"]["body"]["frame"]["title_block"]["items"].is_array(), "{v}");
-    assert_eq!(ecad_file::record::decode_tx(&v).unwrap().ops, tx.ops);
+    assert!(v["ops"][0]["changes"][0]["to"]["body"]["frame"]["title_block"]["items"].is_array(), "{v}");
+    assert_eq!(read(&v).unwrap(), tx);
     let plain = Op::SetStyle {
         layer: StyleLayer::Project,
         catalogue: ecad_model::StyleCatalogue::Text,
@@ -137,7 +143,7 @@ fn the_op_record_carries_the_body_and_reads_it_back() {
     let mut t = tx.clone();
     t.ops = vec![plain];
     let v = ecad_file::record::tx_value(&t, &[0u8; 32]).unwrap();
-    assert!(v["ops"][0]["after"]["body"]["frame"].is_null(), "a text record has a text body: {v}");
+    assert!(v["ops"][0]["changes"][0]["to"]["body"]["frame"].is_null(), "a text record has a text body: {v}");
 }
 
 /// An unknown field in a frame body is a read error; an unknown item
@@ -149,13 +155,13 @@ fn an_unknown_body_field_is_refused_and_title_block_items_read() {
     let v0 = ecad_file::record::tx_value(&tx, &[0u8; 32]).unwrap();
     // An unknown field in a frame body is refused.
     let mut stamped = v0.clone();
-    stamped["ops"][0]["after"]["body"]["frame"]["stamp"] = serde_json::json!({"text": "DRAFT"});
-    assert!(ecad_file::record::decode_tx(&stamped).is_err(), "an unknown body field is refused");
+    stamped["ops"][0]["changes"][0]["to"]["body"]["frame"]["stamp"] = serde_json::json!({"text": "DRAFT"});
+    assert!(read(&stamped).is_err(), "an unknown body field is refused");
     // An unknown item kind, an unknown binding source or a revision binding
     // naming no revision field inside a title block does not read (the project opens read-only).
     let items = |extra: serde_json::Value| {
         let mut v = v0.clone();
-        v["ops"][0]["after"]["body"]["frame"]["title_block"]["items"].as_array_mut().unwrap().push(extra);
+        v["ops"][0]["changes"][0]["to"]["body"]["frame"]["title_block"]["items"].as_array_mut().unwrap().push(extra);
         v
     };
     let field = |bind: &str| serde_json::json!({"kind": "field", "at": {"x": 1, "y": 1, "w": 10, "h": 5}, "bind": bind});
@@ -164,17 +170,17 @@ fn an_unknown_body_field_is_refused_and_title_block_items_read() {
         (items(field("weather:today")), "weather"),
         (items(field("revision:Not A Field")), "Not A Field"),
     ] {
-        let e = ecad_file::record::decode_tx(&bad).unwrap_err();
+        let e = read(&bad).unwrap_err();
         assert!(format!("{e:?}").contains(word), "{word}: {e:?}");
     }
-    let mut t = ecad_file::record::decode_tx(&v0).unwrap();
+    let mut t = read(&v0).unwrap();
     let Op::SetStyle { after: Some(r), .. } = &mut t.ops[0] else { panic!("{:?}", t.ops) };
     let l2 = frame_block(r).unwrap();
     assert!(l2.bindings().all(|b| b.source() != Source::Revision || b.revision_column().is_some()));
     let _ = BlockItem::Line { a: (0.0, 0.0), b: (1.0, 1.0), weight: Default::default() };
     // It writes back (canonical form) and reads again.
     let back = ecad_file::record::tx_value(&t, &[0u8; 32]).unwrap();
-    assert!(ecad_file::record::decode_tx(&back).is_ok());
+    assert!(read(&back).is_ok());
 }
 
 /// Hostile bodies are refused in words or read, never a panic: wrong shapes, deep nesting.
@@ -189,7 +195,7 @@ fn hostile_bodies_are_refused_in_words() {
     }
     for bad in [serde_json::json!("x"), serde_json::json!({"title_block": {"size": "big"}}), serde_json::json!({"stamp": deep})] {
         let mut v = good.clone();
-        v["ops"][0]["after"]["body"] = bad.clone();
-        assert!(ecad_file::record::decode_tx(&v).is_err(), "{bad}");
+        v["ops"][0]["changes"][0]["to"]["body"] = bad.clone();
+        assert!(read(&v).is_err(), "{bad}");
     }
 }

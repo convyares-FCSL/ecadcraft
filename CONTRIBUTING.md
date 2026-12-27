@@ -90,6 +90,7 @@ The full rules are in [`HOW-WE-WORK.md`](HOW-WE-WORK.md) and [`AGENTS.md`](AGENT
 - **Every asset has a provenance.** An image, font or fixture you add is your own work or openly licensed, and gets a row in
   [`ATTRIBUTION.md`](ATTRIBUTION.md) in the same pull request.
 - **Dependencies** must be MIT, Apache-2.0, BSD or similarly permissive (ask before adding any other). No GPL.
+  `cargo xtask licences` checks them against [`licenses/allowed.json`](licenses/allowed.json).
 - **Your contribution's licence.** ECADCraft is dual-licensed under MIT and Apache-2.0. Unless you say otherwise, anything you
   submit is licensed the same way, as the Apache-2.0 licence's section 5 describes.
 
