@@ -70,6 +70,22 @@ fn the_release_dialog_checks_releases_and_asks_before_replacing() {
     assert_eq!(d.fields[2], "First issue", "the dialog follows the project");
     assert_eq!(d.blocked(), None);
     save(&h, &deltas, "027-release.png");
+    // One tick for each report: what was written before is ticked. Taking one off is one step, and the file is not written.
+    let ticked = |h: &H| -> Vec<String> {
+        let d = h.state().dialogs.release.as_ref().unwrap();
+        d.view.as_ref().unwrap().ticks.iter().filter(|t| t.on).map(|t| t.name.clone()).collect()
+    };
+    let shipped = ["Parts list", "Device list", "Wire list", "Wire types", "Cable schedule", "Terminal list", "Connector plan", "I/O list"];
+    assert_eq!(ticked(&h), shipped);
+    let tick_id = |r: ecad_model::ReportId| format!("ecad.release.report.{}", r.hex());
+    let before = head(&mut h);
+    click(&mut h, &tick_id(ecad_model::objects::report::DEVICE_LIST));
+    click(&mut h, &tick_id(ecad_model::objects::report::PURCHASE_LIST));
+    h.run_steps(4);
+    assert_eq!(head(&mut h), before + 2);
+    let now = ticked(&h);
+    assert!(!now.contains(&"Device list".to_string()) && now.contains(&"Purchase list".to_string()), "{now:?}");
+    save(&h, &deltas, "release-ticks.png");
     // A row goes to its place; the dialog stays open.
     let row = ["open-ends", "parts", "orphans", "other"].iter().map(|g| format!("ecad.release.row.{g}.0")).find(|l| h.query_by_id(l).is_some());
     if let Some(l) = row {
@@ -85,6 +101,7 @@ fn the_release_dialog_checks_releases_and_asks_before_replacing() {
     let out = dir.join("release").join("Rev 1");
     assert!(out.join("release.json").exists(), "{out:?}");
     assert!(out.join("D-1001 Rev 1.pdf").exists());
+    assert!(out.join("D-1001 Rev 1 Purchase list.csv").exists() && !out.join("D-1001 Rev 1 devices.csv").exists(), "as ticked");
 
     // Revisions: Rev 1's Folder cell reads Open.
     h.state_mut().open_revisions();

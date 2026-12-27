@@ -383,6 +383,9 @@ Only a click opens an address: no command does, so an agent cannot. It can read 
 - The device wheel's **Go to contacts** goes to its symbol on another page; it is greyed when
   there is none.
 
+The list goes on a page of the book by **Add to project**, and **Update page** gives that page the list's search, order, headings and
+columns: see [Reports](reports.md#device-list-terminal-list-and-io-list).
+
 ## Import a device list
 
 An instrument list or a motor list kept in Excel comes in as devices, before anything is drawn.

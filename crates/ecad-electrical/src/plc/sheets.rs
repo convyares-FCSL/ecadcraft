@@ -1,22 +1,20 @@
-//! The PLC sheets of the book: the I/O list as one ruled table per slot under its node's line,
-//! slots packed on sheets, and the node overview `plcnodes` with the tiles of
-//! [`crate::plc::overview`] in ink.
+//! The PLC sheets of the book: what heads a slot and its node, how rows and tiles are packed on sheets, and the node overview
+//! `plcnodes` with the tiles of [`crate::plc::overview`] in ink.
 //!
 //! # Semantics
 //! - [`pack_rows`]: groups follow each other on a sheet with a gap; a group goes to the next sheet only
 //!   when it does not fit in what is left; a group taller than a whole sheet splits, its heading
 //!   repeated with `(continued)`. The sheet count comes from kept counts only (no rows made).
-//! - An I/O row is as many lines high as its longest cell needs ([`iolist::printed`], [`iolist::row_height`]): nothing is cut. A node's
-//!   line is over its first slot, and again at the top of each sheet it goes on to.
+//! - On the I/O test sheet a node's line is over its first slot, and again at the top of each sheet it goes on to.
 //! - Drawing the sheets is ecad-engine's (`draw::plc::sheets`).
 //!
-//! Excludes: the CSV ([`crate::plc::iolist::csv_table`]); Checks (not printed).
+//! Excludes: the I/O list, a report ([`crate::plc::iolist`]); Checks (not printed).
 
 use ecad_model::{Document, PageId};
 
 use crate::language::{Language, Prints};
 use crate::plc::overview::{self, Tile, TileKind};
-use crate::plc::{SlotData, iolist, kept::Plc};
+use crate::plc::{SlotData, kept::Plc};
 
 /// A sheet's drawing area in paper millimetres, and the A3 column scale.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -107,20 +105,6 @@ pub fn heads_node(slots: &[&SlotData], i: usize, first: bool) -> bool {
     first || i.checked_sub(1).is_none_or(|before| node(before) != node(i))
 }
 
-/// The I/O list's sheets from the kept line counts (those of `fitted` on a sheet narrower than A3), at `per` lines a sheet
-/// ([`crate::pages::generated::rows_per_sheet`] of its page).
-pub fn io_pack(plc: &Plc, per: usize, fitted: Option<&std::collections::BTreeMap<ecad_model::DeviceId, iolist::Fitted>>) -> Vec<Vec<Seg>> {
-    let slots = iolist::slots_in_order(plc);
-    let lines = |c: &SlotData| match fitted {
-        Some(f) => f.get(&c.id).map(|f| &f.lines),
-        None => plc.lines.get(&c.id),
-    };
-    let rows: Vec<Vec<f64>> = slots.iter().map(|c| lines(c).into_iter().flatten().map(|n| iolist::row_height(*n)).collect()).collect();
-    // The node's line, the slot's and the header row; one empty row between slots.
-    let head = |g: usize, first: bool| if heads_node(&slots, g, first) { 3.0 } else { 2.0 };
-    pack_rows(&rows, head, 1.0, per.max(4) as f64)
-}
-
 /// The filled of `parts`, one after another.
 fn joined(parts: impl IntoIterator<Item = Option<String>>) -> String {
     parts.into_iter().flatten().filter(|p| !p.is_empty()).collect::<Vec<_>>().join(" \u{b7} ")
@@ -143,6 +127,15 @@ pub fn slot_heading(lang: Language, plc: &Plc, slot: &SlotData) -> String {
         slot.manufacturer_part_no.clone(),
         Some(lang.said(&slot.counts().words())),
     ])
+}
+
+/// The heading of slot `slot` in a list, in one line: its node (`-N01 · +CP1 · Line 1 · 192.168.0.10`) with its location `at`,
+/// then the slot ([`slot_heading`]).
+pub(crate) fn full_heading(lang: Language, plc: &Plc, slot: &SlotData, at: Option<&str>) -> String {
+    let node = plc.node_of(slot);
+    let of = |v: fn(&crate::plc::NodeData) -> Option<String>| node.and_then(v);
+    let tag = node.map_or_else(|| lang.say("In no node").to_string(), |n| n.tag.clone());
+    joined([Some(tag), at.map(str::to_string), of(|n| n.network.clone()), of(|n| n.address.clone()), Some(slot_heading(lang, plc, slot))])
 }
 
 // ---------------------------------------------------------------- the node sheet

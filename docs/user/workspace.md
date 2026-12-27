@@ -113,7 +113,7 @@ The project's checks are on Release ▸ **Checks**; the bottom bar's checks coun
 ## The Project workspace
 
 **Project** (Ctrl+2) shows the whole project as lists. Its tabs, each with a count: **Devices**,
-**Terminals**, **Connectors**, **PLC** | **Wires**, **Cables**, **Power** | **Reports**.
+**Terminals**, **Terminal list**, **Connectors**, **PLC**, **I/O list** | **Wires**, **Cables**, **Power** | **Reports**.
 
 - The head has the filter, **Import**, **Copy as CSV** (copies the rows shown to the clipboard; the bottom bar says
   how many) and **Open beside the page** (the page opens beside the table; press again to close it). When they do not fit beside

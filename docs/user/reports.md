@@ -14,9 +14,12 @@ Each list lives in the workspace of what it lists, as that workspace's own table
 | --- | --- | --- | --- |
 | Parts list (the BOM) | Devices ▸ Parts list | Devices, part sets | CSV, Excel |
 | Terminal plans | Terminals | Terminals, cables | CSV, Excel |
+| Terminal list | Terminals ▸ Terminal list | Terminals, what lands on their clamps | CSV, Excel |
 | Connector plan | Terminals ▸ Connectors | Connectors, what is drawn to them | CSV, Excel |
+| Device list | Devices | Devices, their parts | CSV, Excel |
 | Cable list | Wiring ▸ Cables | Cables, cores | CSV, Excel |
 | PLC node overview | PLC | PLC slots, channels | CSV, Excel |
+| I/O list | PLC ▸ I/O list | PLC channels, where their wires go | CSV, Excel |
 | Wire list, wire types | Wiring ▸ Wires | Wires | CSV, Excel |
 | [Labels](labels.md) | Report ▸ Labels, beside each of these | Wires, cables, terminals, devices | CSV, a file for each kind |
 
@@ -337,7 +340,7 @@ the window.
 ## Report pages
 
 A report can be a page of the book, drawn by ECAD and kept up to date: in the Book panel, **New
-page ▾** lists the page kinds. Report pages are **Parts list** (the BOM), **Purchase list**, **Terminal plan**, **Connector plan**, **Cable
+page ▾** lists the page kinds. Report pages are **Parts list** (the BOM), **Purchase list**, **Device list**, **Terminal plan**, **Terminal list**, **Connector plan**, **Cable
 schedule**, **Cable types**, **Wire list**, **Wires between cabinets**, **Wire types**, **Fuses**, **PLC nodes**, **I/O list**, **I/O test sheet** and **Network**; front pages are **Cover**, **Contents** and **Revision
 history** (see [pages.md](pages.md)).
 
@@ -401,6 +404,27 @@ Read a row across to follow a wire through the connector.
 **Terminals ▸ Connectors** is the same list on screen, with **Add to project** and **Update page**. Double-click a row to go to where
 its pin is drawn; the connector picked is in Properties. Nothing is typed in the list: the drawing says what is on a pin.
 
+### Device list, terminal list and I/O list
+
+**Device list** (`newpage {"report": "Device list"}`) has a row for every device: its tag, description, location, function,
+manufacturer, manufacturer part number, rating, and each place of the circuits it is drawn at, once, or `not drawn`. You can add the device type, supplier, how many parts it
+has, heat loss, whether the parts list has it, its symbol, web addresses and [user fields](properties.md#user-fields). It is the list in **Devices**.
+What a device draws, whether it is in its panel and what is still to draw are on the screen alone: they are work to do.
+
+**Terminal list** (`newpage {"report": "Terminal list"}`) has a row for every terminal, under a heading for each strip with its location
+and how many of its terminals are drawn. The terminal is in the middle, with what lands on clamp 1 at its left and on clamp 2 at its right: where the wire
+goes, its cable, core and wire number. **Several wires on one clamp** have a line each, so a wire reads across to its own target. A
+file has them in one cell, in the same order in each column. A three-level terminal has a row for each level. To see the
+strip drawn, or to give every accessory and marker, add a [terminal plan or terminal strips page](terminal-strips.md#strip-pages).
+
+**I/O list** (`newpage {"report": "I/O list"}`) has a row for every channel of every slot, wired or not: see
+[PLC](plc.md#plc-pages-and-lists).
+
+- In a place, the device list has the devices there, the terminal list the strips there and the I/O list the nodes there.
+- **Terminals ▸ Terminal list** and **PLC ▸ I/O list** are the same lists on screen. Nothing is typed in them: terminals are
+  changed on **Terminals ▸ Strips**, channels on **PLC**. Double-click a row to go to where it is drawn; its strip or slot is in Properties.
+- A file has what the page says in its headings and marks in columns of its own: the strip and its location, the node, its network and slot, and each row's **State**.
+
 ### Cable types and fuses
 
 **Cable types** (`newpage {"report": "Cable types"}`) lists each cable type the project's cables take, by its name,
@@ -461,7 +485,7 @@ with **both** ends there.
 
 ### From a list to its page
 
-The lists in **Wiring ▸ Wires**, **Wiring ▸ Cables** and **Terminals ▸ Connectors** are yours to search, sort and hide columns in, and the wires and connectors to group; the parts list
+The lists in **Devices**, **Terminals ▸ Terminal list**, **Terminals ▸ Connectors**, **PLC ▸ I/O list**, **Wiring ▸ Wires** and **Wiring ▸ Cables** are yours to search, sort and hide columns in, and all but the cables to group; the parts list
 and the purchase list to search, sort and group:
 that changes nothing in the project and no page. When the list is as you want it in the book, put it there:
 
@@ -480,6 +504,8 @@ A page finds, sorts and groups as the list does, with blanks last. A search look
 not: a cable's name finds its cores in the wires, a manufacturer its cables. The wires' **Rating** and **Status** are on the screen alone, and the cables' **Checks** and web addresses: when the list is sorted by one, or the
 search finds wires by one, the box says so and leaves it out. The cable schedule has columns the list on screen has not
 (Description, Manufacturer, Spare): they stay on the page. A user field ticked in the list goes on the page too.
+On **Devices**, the chips, **Current drawn**, **Panel** and **To draw** are on the screen alone, and the box says so of any in use. The search there finds `-K01` by `k1`; a page has only the rows that contain
+the words as typed, and the box says that too.
 
 **On the page itself**, **Properties ▸ What it shows** has the choices in words: where, filter, sort, group and columns, each
 changed there. The ribbon's **Columns**, **Group** and **Filter** go to their line. The list on screen stays as it is, and the
@@ -489,7 +515,7 @@ project.
 
 ### Change what a report lists
 
-**Parts list**, **Purchase list**, **Wire list**, **Wires between cabinets**, **Wire types**, **Cable schedule**, **Cable types**, **Connector plan** and **Fuses** are **reports**: which columns, which rows, in what order, under which
+**Parts list**, **Purchase list**, **Device list**, **Terminal list**, **I/O list**, **Wire list**, **Wires between cabinets**, **Wire types**, **Cable schedule**, **Cable types**, **Connector plan** and **Fuses** are **reports**: which columns, which rows, in what order, under which
 headings and of which place. Its
 page, that page's **Export** and the file a release writes all read it, so they always agree. The lists in **Wiring ▸ Wires**
 and **Wiring ▸ Cables** are yours to search and sort as you like: that changes no report, and their own **Export** writes the
@@ -509,6 +535,7 @@ By command:
 - A filter line with no `field` is of any column: `[{"test": {"contains": "W01"}}]`.
 - `"roll_up": "2"` shows its locations to that level.
 - `"form": "ruled"` boxes its columns on the page; `"list"` does not.
+- `"release": true` has a release write it, `false` not: the tick of the [Release dialog](releases.md).
 
 `"page"` in place of `report` changes what one page shows, and no other page. `newpage {"new_report": {…}}` makes a page with a
 report of its own, with the same choices.
@@ -533,10 +560,22 @@ Each list has columns of its own, which Properties offers and a refusal names:
   `socket_wire_number`, `pin`, `plug_wire_number`, `plug_colour`, `plug_size`, `plug_core`, `plug_cable`, `plug_to`,
   `plug_location`, `potential` and `page`. It is grouped by `connector`; the two locations, `potential` and `page` are off until you
   add them.
+- **Device list:** `tag`, `description`, `device_type`, `function`, `location`, `manufacturer`, `manufacturer_part_no`, `supplier`,
+  `supplier_part_no`, `parts`, `rating`, `heat_loss`, `in_parts_list`, `symbol`, `page`, `datasheet`, `link` and `device.user_1` to `device.user_5`.
+- **Terminal list:** `strip`, `location`, `clamp1_target`, `clamp1_cable`, `clamp1_core`, `clamp1_wire`, `terminal`, `jumper_bars`, `bridges`,
+  `clamp2_wire`, `clamp2_core`, `clamp2_cable`, `clamp2_target`, `potential`, `terminal_type`, `state`, `rating`, `manufacturer`,
+  `manufacturer_part_no`, `supplier`, `supplier_part_no` and `page`. It is grouped by `strip`.
+- **I/O list:** `node`, `location`, `network`, `network_address`, `slot`, `slot_tag`, `plc_type`, `manufacturer`, `manufacturer_part_no`,
+  `channel`, `address`, `output_address`, `plc_variable`, `description`, `signal`, `range`, `safe_state`, `safety`, `terminal`, `wire`,
+  `goes_to`, `page`, `state`, `typed`, `drawn`, `channel_type`, `not_used` and `terminals_from`. It is grouped by `slot_tag`.
 - **Wire types:** `wire_type` (**Wire type**), `description`, `manufacturer`, `manufacturer_part_no`, `size`, `colour`, `wires`,
   `run_length` and `estimate`.
 - **Fuses:** `item`, `fuse`, `description`, `device_type`, `rating`, `manufacturer`, `manufacturer_part_no`, `supplier`,
   `supplier_part_no` and `location`. Supplier and Supplier Part No are off until you add them.
+
+The text of a report page is as high whatever columns it has, and none of it is cut: a long text goes on over more lines. When
+the columns ticked need more width than the sheet has, their texts are drawn narrower too, and the page's Properties say so under
+**Columns**, with the columns to untick to make room.
 
 Under its title a page says what it covers: `+CP1 and all in it. Size is 0.75. 64 of 212 wires`. With more than one sheet,
 each says which it is: `Sheet 2 of 5`. A page whose report was removed says so. Its title block's

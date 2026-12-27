@@ -46,6 +46,7 @@ pub mod cable_types;
 pub mod commands;
 pub mod connector_plan;
 pub mod cuts;
+pub mod device_list;
 pub mod fuses;
 pub mod kept;
 pub mod labels;
@@ -53,6 +54,7 @@ mod main_part;
 pub mod parts_list;
 pub mod repeats;
 pub mod supply;
+pub mod terminal_list;
 pub mod wire_types;
 
 /// Default and largest `limit` of `bom`, `wirelist`, `cablelist`.

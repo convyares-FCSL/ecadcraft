@@ -12,14 +12,15 @@
 //! Drawing the sheets is ecad-engine's (`plc::draw::sheets`).
 
 use ecad_model::objects::plc::Direction;
+use ecad_model::objects::report::ChannelColumn;
 use ecad_model::{DeviceId, Document};
 
 use crate::language::{Language, Prints};
-use crate::plc::iolist::{self, IoColumn, Row};
+use crate::plc::iolist::{self, Row};
 use crate::plc::kept::Plc;
 use crate::plc::sheets::{Seg, heads_node, pack_rows};
 use crate::plc::{ChannelState, SlotData, signals};
-use crate::reports::{Cell, Table};
+use crate::reports::{Cell, ReportColumn as _, Table};
 
 /// Said when every channel is spare and the spares are left out.
 pub const NO_CHANNELS: &str = "No channels to test.";
@@ -37,7 +38,7 @@ const LEAST_ROW: f64 = 1.4;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TestColumn {
     /// One the I/O list has too.
-    Io(IoColumn),
+    Io(ChannelColumn),
     /// The end device it drives or is driven by.
     Device,
     /// What was read at this place of [`POINTS`].
@@ -50,14 +51,14 @@ pub enum TestColumn {
 
 /// Every column, in the page's order, with its width on A3 in millimetres.
 const COLUMNS: [(TestColumn, f64); 14] = [
-    (TestColumn::Io(IoColumn::Address), 28.0),
-    (TestColumn::Io(IoColumn::Variable), 52.0),
-    (TestColumn::Io(IoColumn::Description), 56.0),
+    (TestColumn::Io(ChannelColumn::Address), 28.0),
+    (TestColumn::Io(ChannelColumn::PlcVariable), 52.0),
+    (TestColumn::Io(ChannelColumn::Description), 56.0),
     (TestColumn::Device, 44.0),
-    (TestColumn::Io(IoColumn::Terminal), 32.0),
-    (TestColumn::Io(IoColumn::Wire), 20.0),
-    (TestColumn::Io(IoColumn::Signal), 26.0),
-    (TestColumn::Io(IoColumn::SafeState), 24.0),
+    (TestColumn::Io(ChannelColumn::Terminal), 32.0),
+    (TestColumn::Io(ChannelColumn::Wire), 20.0),
+    (TestColumn::Io(ChannelColumn::Signal), 26.0),
+    (TestColumn::Io(ChannelColumn::SafeState), 24.0),
     (TestColumn::Point(0), 17.0),
     (TestColumn::Point(1), 17.0),
     (TestColumn::Point(2), 17.0),
@@ -70,7 +71,7 @@ impl TestColumn {
     /// Its English heading.
     fn heading(self) -> &'static str {
         match self {
-            TestColumn::Io(c) => c.heading(),
+            TestColumn::Io(c) => c.header(),
             TestColumn::Device => "Device",
             TestColumn::Point(i) => POINTS.get(i).copied().unwrap_or_default(),
             TestColumn::Tested => "Tested",
@@ -82,7 +83,7 @@ impl TestColumn {
     /// Its heading as `doc` shows it.
     pub fn shown(self, doc: &Document) -> String {
         match self {
-            TestColumn::Io(c) => c.shown(doc),
+            TestColumn::Io(c) => iolist::named(c, doc).unwrap_or_else(|| Language::of(doc).say(c.header()).to_string()),
             other => Language::of(doc).say(other.heading()).to_string(),
         }
     }
@@ -91,9 +92,9 @@ impl TestColumn {
     fn text(self, r: &Row, lang: Language) -> String {
         match self {
             // A channel that goes both ways has both.
-            TestColumn::Io(IoColumn::Address) => [&r.address, &r.address_out].into_iter().flatten().cloned().collect::<Vec<_>>().join(" / "),
-            TestColumn::Io(IoColumn::Terminal) => iolist::pins_words(&r.pins),
-            TestColumn::Io(c) => c.text(r, lang),
+            TestColumn::Io(ChannelColumn::Address) => [&r.address, &r.address_out].into_iter().flatten().cloned().collect::<Vec<_>>().join(" / "),
+            TestColumn::Io(ChannelColumn::Terminal) => iolist::pins_words(&r.pins),
+            TestColumn::Io(c) => iolist::text(c, r, lang),
             TestColumn::Device => signals::drives_words(&r.targets),
             // A digital channel is on or off.
             TestColumn::Point(_) if !r.has_range() => "\u{2013}".to_string(),
@@ -135,7 +136,7 @@ fn columns_of(rows: &[Row]) -> Vec<(TestColumn, f64)> {
     let valued = rows.iter().any(Row::has_range);
     let said = |c: TestColumn| valued || !matches!(c, TestColumn::Point(_));
     let spare: f64 = COLUMNS.iter().filter(|(c, _)| !said(*c)).map(|(_, w)| w).sum();
-    let wide = |c: TestColumn, w: f64| if c == TestColumn::Io(IoColumn::Description) { w + spare } else { w };
+    let wide = |c: TestColumn, w: f64| if c == TestColumn::Io(ChannelColumn::Description) { w + spare } else { w };
     COLUMNS.iter().filter(|(c, _)| said(*c)).map(|(c, w)| (*c, wide(*c, *w))).collect()
 }
 
@@ -214,7 +215,7 @@ pub(crate) fn csv_table(doc: &Document, plc: &Plc) -> Option<Table> {
     let mut names: Vec<Option<String>> = vec![None; headers.len()];
     headers.extend(COLUMNS.iter().map(|(c, _)| c.heading()));
     names.extend(COLUMNS.iter().map(|(c, _)| match c {
-        TestColumn::Io(c) => c.named(doc),
+        TestColumn::Io(c) => iolist::named(*c, doc),
         _ => None,
     }));
     let mut rows = Vec::new();

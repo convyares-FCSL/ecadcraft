@@ -36,7 +36,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 
 use ecad_model::objects::output_set::OutputFormat;
-use ecad_model::{Document, Op, PageId};
+use ecad_model::{Document, Op, PageId, ReportId};
 use ecad_store::disk::{self, lexical, same_or_below, same_path};
 use serde_json::{Map, Value, json};
 
@@ -56,7 +56,8 @@ use ecad_electrical::reports::kept::ReportModels;
 use ecad_model::document::project::ChecksLeftOut;
 
 use ecad_electrical::releases::release::{
-    DEFAULT_ROWS, Group, LISTS, MAX_ROWS, NEEDS_FILE, WORKBOOK, checks_table, clean_stem, counts, folder_name, grouped, left_out_words, slot_gives,
+    DEFAULT_ROWS, Group, LISTS, MAX_ROWS, NEEDS_FILE, NOT_TICKED, OTHER_REPORT, WORKBOOK, checks_table, clean_stem, counts, folder_name, grouped,
+    left_out_words, lists,
 };
 use ecad_electrical::releases::release::{errors_refusal, over_budget, stopped};
 
@@ -156,11 +157,11 @@ pub(crate) mod numbering_seam {
 pub(crate) fn slot_ids() -> Vec<&'static str> {
     let mut v = vec!["book"];
     v.extend(LISTS.iter().map(|s| s.id));
-    v.extend([WORKBOOK.0, "checks", "manifest"]);
+    v.extend([OTHER_REPORT, WORKBOOK.0, "checks", "manifest"]);
     v
 }
 
-/// The lists chosen by `reports` (default all).
+/// The lists chosen by `reports` (default: those ticked).
 ///
 /// # Errors
 /// An unknown slot id.
@@ -442,24 +443,29 @@ pub(crate) fn stage(b: &Build<'_>, dir: &Path, progress: &mut dyn FnMut(usize, u
     let lang = ecad_electrical::language::Language::of(b.doc);
     let not_chosen = |id: &str| b.chosen.as_ref().is_some_and(|c| !c.contains(id));
     let mut sheets = Vec::new();
-    for slot in &LISTS {
-        if not_chosen(slot.id) {
-            st.not_included.push((slot.id.into(), "Not chosen.".into()));
+    for list in lists(b.doc) {
+        // A list named in `reports` is written whatever its tick says; the reports without a slot of their own are ticked.
+        let named = b.chosen.is_some() && list.id != OTHER_REPORT;
+        if not_chosen(list.id) || !(list.ticked || named) {
+            if list.id != OTHER_REPORT {
+                let why = if not_chosen(list.id) { "Not chosen." } else { NOT_TICKED };
+                st.not_included.push((list.id.into(), why.into()));
+            }
             continue;
         }
-        match (slot.build)(b.doc, b.reports) {
+        match list.table(b.doc, b.reports) {
             Some(t) => {
                 let (rows, flagged) = (t.rows.len(), t.flagged());
                 let t = lang.table(t);
-                put(dir, slot.id, format!("{base}{}", slot.suffix), ecad_electrical::reports::csv(&t, true).as_bytes(), &mut st.files)?;
-                sheets.push(t.sheet(slot.name()));
+                put(dir, list.id, format!("{base}{}", list.suffix), ecad_electrical::reports::csv(&t, true).as_bytes(), &mut st.files)?;
+                sheets.push(t.sheet(list.name()));
                 if let Some(w) = st.files.last_mut() {
                     w.rows = Some(rows);
                     w.flagged = Some(flagged);
                 }
                 st.lists += 1;
             }
-            None => st.not_included.push((slot.id.into(), slot.missing_why.into())),
+            None => st.not_included.push((list.id.into(), list.missing_why().into())),
         }
     }
     if not_chosen(WORKBOOK.0) {
@@ -845,6 +851,16 @@ pub fn nothing_changed(p: &Project) -> Option<String> {
 /// The fields of the revision a [`View`] holds, in the order the Release dialog shows them.
 pub const VIEW_FIELDS: [&str; 9] = ["rev", "date", "description", "drawn", "drawn_date", "checked", "checked_date", "approved", "approved_date"];
 
+/// A report, and whether a release writes it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ReportTick {
+    pub report: ReportId,
+    pub name: String,
+    pub on: bool,
+    /// Why it is not written though it is ticked: the project has nothing to put in it (else empty).
+    pub why_not: &'static str,
+}
+
 /// What the Release dialog and `prerelease` show: the check of the
 /// state to be issued, grouped, with each row's place in words, and what a release would write
 /// or refuse.
@@ -871,6 +887,8 @@ pub struct View {
     pub writes: Vec<(String, String)>,
     /// (slot, why) not written.
     pub not_included: Vec<(String, String)>,
+    /// The project's reports, each with its tick.
+    pub ticks: Vec<ReportTick>,
     /// What `release` would refuse (with `accept` as given).
     pub refusal: Option<String>,
     pub warning: Option<String>,
@@ -965,17 +983,24 @@ pub fn prepare(p: &mut Project, rev: Option<&str>, accept: bool, limit: usize) -
     }
     let base = format!("{} Rev {}", stem(p), v.rev);
     v.writes.push(("book".into(), format!("{base}.pdf")));
-    let doc = p.ledger.document();
-    for (_, set) in ecad_electrical::releases::output_sets::released(then.as_ref().unwrap_or(doc)) {
+    let doc = then.as_ref().unwrap_or(p.ledger.document());
+    for (_, set) in ecad_electrical::releases::output_sets::released(doc) {
         let name = ecad_electrical::releases::output_sets::file_stem(&base, set);
         let files = if set.format == OutputFormat::Pdf { ".pdf" } else { " *.dxf" };
         v.writes.push((OUTPUT_SET.into(), format!("{name}{files}")));
     }
-    for s in &LISTS {
-        if slot_gives(s, doc) {
-            v.writes.push((s.id.into(), format!("{base}{}", s.suffix)));
-        } else {
-            v.not_included.push((s.id.into(), s.missing_why.into()));
+    for l in lists(doc) {
+        let gives = l.gives(doc);
+        if !gives {
+            v.not_included.push((l.id.into(), l.missing_why().into()));
+        } else if l.ticked {
+            v.writes.push((l.id.into(), format!("{base}{}", l.suffix)));
+        } else if l.id != OTHER_REPORT {
+            v.not_included.push((l.id.into(), NOT_TICKED.into()));
+        }
+        let why_not = if gives { "" } else { l.missing_why() };
+        if let Some((report, name)) = l.report {
+            v.ticks.push(ReportTick { report, name, on: l.ticked, why_not });
         }
     }
     v.writes.push((WORKBOOK.0.into(), format!("{base}{}", WORKBOOK.1)));
@@ -1081,7 +1106,7 @@ pub fn prerelease(p: &mut Project, params: &PrereleaseParams) -> Result<Prerelea
 }
 
 /// What the Release dialog's view of the pending revision depends on:
-/// the rows (only when some row changed, `Checks::changed`), the pending revision's fields, the refusal's inputs (file, read-only, branch,
+/// the rows (only when some row changed, `Checks::changed`), the pending revision's fields, the reports' ticks, the refusal's inputs (file, read-only, branch,
 /// provisional items) and the nothing-changed warning, with the tick. An edit that changes none of
 /// these leaves it, and the dialog takes no new view. `None` until the Checks are kept.
 pub fn dialog_key(p: &Project, accept: bool) -> Option<u64> {
@@ -1092,6 +1117,8 @@ pub fn dialog_key(p: &Project, accept: bool) -> Option<u64> {
     (checks.changed, accept).hash(&mut h);
     revisions::pending(doc).map(|r| r.fields).hash(&mut h);
     revisions::issued(doc).len().hash(&mut h);
+    // The reports, for their ticks and names.
+    doc.reports().iter().map(|(id, r)| (*id, r.name.as_str(), r.release)).collect::<Vec<_>>().hash(&mut h);
     (&p.path, read_only(p), crate::pages::commands::sheets::release_line_refusal(p, true), nothing_changed(p)).hash(&mut h);
     Some(h.finish())
 }

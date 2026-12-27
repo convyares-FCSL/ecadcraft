@@ -28,7 +28,7 @@ fn page(h: &mut H) -> PageId {
 
 fn list(h: &mut H) -> Option<ecad_electrical::reports::Table> {
     let list = ecad_electrical::releases::release::LISTS.iter().find(|s| s.id == "io-test").unwrap();
-    h.cfg(|p| (list.build)(p.ledger.document(), p.reports()))
+    h.cfg(|p| list.table(p.ledger.document(), p.reports()))
 }
 
 #[test]

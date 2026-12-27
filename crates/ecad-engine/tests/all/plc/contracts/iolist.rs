@@ -84,14 +84,14 @@ fn the_generated_page_heads_each_slot_and_marks_typed_addresses() {
     h.run("plcchannel", json!({"slot": di.hex(), "channel": 3, "address": "I9.9"})).unwrap();
     let dq = by_tag(&h.doc(), "-N01S03");
     h.run("setprop", json!({"device": dq.hex(), "key": "plc.channels", "value": "8"})).unwrap();
-    let page: PageId = id(&h.run("newpage", json!({"generated": "iolist"})).unwrap(), "page");
+    let page: PageId = id(&h.run("newpage", json!({"report": "I/O list"})).unwrap(), "page");
     // Slots are packed on sheets; these 37 lines fit one.
     assert_eq!(sheets_of(&mut h, page), 1, "slots packed on one sheet");
     let t = texts(&mut h, page);
     let heads: Vec<&String> = t.iter().filter(|x| x.contains(" used, ")).collect();
     assert_eq!(heads.len(), 3, "{heads:?}");
     assert!(heads[0].contains("-N01S01") && heads[0].contains("DI 16") && heads[0].contains("8 used, 0 reserved, 8 spare"), "{heads:?}");
-    assert_eq!(t.iter().filter(|x| x.starts_with("Node -N01")).count(), 1, "one node, headed once: {t:?}");
+    assert!(heads.iter().all(|x| x.starts_with("-N01 \u{b7} ")), "each with its node: {heads:?}");
     assert!(t.iter().any(|x| x == "I9.9*"), "typed address marked: {t:?}");
     assert_eq!(t.iter().filter(|x| *x == "Spare").count(), 8 + 4 + 8, "each channel with nothing on it says so");
 }
@@ -102,13 +102,13 @@ fn the_release_csv_and_its_missing_reason() {
     let slot_number = ecad_electrical::releases::release::LISTS.iter().find(|s| s.id == "io-list").expect("an io-list slot");
     assert_eq!(slot_number.suffix, " IO list.csv");
     let d = h.doc();
-    let t = h.cfg(|p| (slot_number.build)(&d, p.reports())).expect("a table");
+    let t = h.cfg(|p| slot_number.table(&d, p.reports())).expect("a table");
     assert_eq!(t.rows.len(), 36);
     let csv = ecad_electrical::reports::csv(&t, true);
     assert!(csv.contains("-N01S01"));
     let mut empty = H::new(4544);
     let d = empty.doc();
-    assert!(empty.cfg(|p| (slot_number.build)(&d, p.reports())).is_none());
+    assert!(empty.cfg(|p| slot_number.table(&d, p.reports())).is_none());
     assert_eq!(slot_number.missing_why, "No PLC slots with channels.");
 }
 

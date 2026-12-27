@@ -23,7 +23,8 @@ use ecad_electrical::circuits::load::NetLoads;
 use ecad_electrical::devices::device_list::DeviceEntry;
 use ecad_electrical::devices::ratings::{RatedAt, rated_at};
 use ecad_electrical::locations::designations::{self, Aspect};
-use ecad_model::DeviceId;
+use ecad_model::objects::report::DeviceColumn;
+use ecad_model::{DeviceId, Word};
 use ecad_widgets::prim::Tone;
 use ecad_widgets::table::{Cell, Changed, Column, ColumnId, TableSource, Width};
 
@@ -69,6 +70,31 @@ pub enum InPanel {
     NoPanel,
     Placed,
     ToPlace,
+}
+
+/// The column a page of the device list has for column `col`; none where only the screen has it: what a device draws, whether
+/// it is in its panel and what is still to draw are work to do, and not on a page.
+pub(crate) fn report_column(col: ColumnId) -> Option<DeviceColumn> {
+    Some(match col {
+        TAG => DeviceColumn::Tag,
+        DESCRIPTION => DeviceColumn::Description,
+        FUNCTION => DeviceColumn::Function,
+        LOCATION => DeviceColumn::Location,
+        MANUFACTURER => DeviceColumn::Manufacturer,
+        PART => DeviceColumn::ManufacturerPartNo,
+        PARTS => DeviceColumn::Parts,
+        RATING => DeviceColumn::Rating,
+        INCLUDE => DeviceColumn::InPartsList,
+        HEAT_LOSS => DeviceColumn::HeatLoss,
+        SYMBOL => DeviceColumn::Symbol,
+        PAGES => DeviceColumn::Page,
+        DATASHEET => DeviceColumn::Datasheet,
+        LINK => DeviceColumn::Link,
+        _ => {
+            let field = user_field(col)?.field(ecad_model::objects::fields::Object::Device)?;
+            return DeviceColumn::ALL.iter().copied().find(|c| c.user_field() == Some(field));
+        }
+    })
 }
 
 /// The property a set column writes.
