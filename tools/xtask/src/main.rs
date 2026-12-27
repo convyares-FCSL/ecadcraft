@@ -52,6 +52,7 @@ mod clean;
 mod drawn_text;
 mod engine_guards;
 mod errors;
+mod guide_pictures;
 mod history_guards;
 mod i18n;
 mod layers;
@@ -295,6 +296,9 @@ const USAGE: &str = "usage: cargo xtask <layers|lint|doc|ci|bench|bench-gate|dem
         retake the main README's pictures from the demo (release build; opens a window and drives it
         over the control channel): the control page as it prints, the window, the panel layout,
         the Reports window; default folder docs/images
+  guide-pictures [--out <folder>]
+        retake the pictures of the user guides, each cut to what its words are about, from the demo and from
+        a new project; opens no window; default folder docs/images/guides
   release
         build ecad-desktop and ecad-mcp as they are given to other people: the paths of this machine
         (the user's folder, cargo's, the checkout's) get neutral names, and the build fails when a
@@ -523,6 +527,7 @@ fn work(args: &[String]) -> Result<(), String> {
         "bench" => bench(rest),
         "bench-gate" => bench_gate::bench_gate(rest),
         "demo" => demo(rest),
+        "guide-pictures" => guide_pictures::guide_pictures(rest),
         "readme-shots" => readme_shots::readme_shots(rest),
         "release" => release::release(rest),
         "test-changed" => test_changed(rest),

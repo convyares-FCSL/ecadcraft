@@ -28,7 +28,8 @@ its cross, Esc or the house button again goes back.
 - **Samples**: the demo project, when `demo.ecad` is in the folder for new projects.
 - At the bottom of the side list: **Settings**; **Help** (the user guides, read here: the list of guides in
   groups at the left, the picked guide at the right; Home's search box then finds guides by title, then by text, then the checks; the
-  guides are in English and are those of this build); **About ECAD** (the version, the language shown, the standard and the projects
+  guides are in English and are those of this build. A link in one opens there, and **Back** over the text returns to where you
+  were; a link to anything else opens in the browser); **About ECAD** (the version, the language shown, the standard and the projects
   folder); **Report a problem…** ([Quick start](quick-start.md#reporting-a-problem)).
 
 Opening or creating a project always leaves Home; the house button brings it back.

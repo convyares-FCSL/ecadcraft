@@ -1,43 +1,19 @@
 # Quick start
 
-ECAD is an electrical design program: drawn pages, devices with tags, wires, cables, terminal
-strips and the reports that come from them. This page gets you from a fresh checkout to a saved
-drawing. The other guides in this folder go into each part; [Where next](#where-next) lists them.
-
-## Install and run
-
-ECAD runs on Windows 11 and on Linux (including WSL with WSLg). You build it from source.
-
-1. Install Git, Rust 1.95 or later from <https://rustup.rs>, and a C toolchain. On Windows that
-   is the Visual Studio Build Tools with the "Desktop development with C++" workload; open a new
-   PowerShell window afterwards so that `cargo` is found. On Linux it is `build-essential`,
-   `pkg-config` and `curl`.
-2. Clone the repository and build and start the desktop program from its `ecad` folder:
-
-   ```sh
-   git clone https://github.com/convyares-FCSL/ecadcraft.git
-   cd ecadcraft/ecad
-   cargo run --release -p ecad-desktop
-   ```
-
-   The first build takes several minutes and several GB of disk. A Windows release build opens
-   no console window and prints nothing; use a debug build (`cargo run -p ecad-desktop -- --help`)
-   to see `--help`.
-
-Build options, environments and graphics fall-backs are in [the build guide](../developer/build.md).
+Make a project, place a coil and a push button, and wire them. ECAD keeps the
+devices, wires, cables, terminal strips and reports in step with what you draw. The other guides go into each part;
+[Where next](#where-next) lists them. ECAD is not there yet? See [Install and run](#install-and-run).
 
 ## Open a project
 
-- `cargo run --release -p ecad-desktop` starts on Home: **New project** asks a name and a
+- ECAD starts on Home. **New project** asks a name and a
   folder, and makes the project's file there.
-- `cargo run --release -p ecad-desktop -- <path to a .ecad file>` opens an existing one.
 - **Project menu ▸ Open project…** (click the project name at the far left of the top bar) shows the
   system's Open dialog; once you choose a file, the open project closes
   and the chosen one opens.
 
-To try a filled project first, `cargo xtask demo` writes a small motor control panel to
-`demo.ecad` in **ECADCraft in your Documents folder**. An existing file is
-replaced only with `cargo xtask demo --force`.
+To look round a filled project first, open the demo, a small motor control panel, under **Samples** on Home
+([how to write it](#install-and-run)).
 
 ## The window
 
@@ -53,6 +29,8 @@ replaced only with `cargo xtask demo --force`.
 [Workspace](workspace.md) describes each part; [Drawing](drawing.md) the tools, keys and the wheel.
 
 ## First drawing
+
+![The symbol picker with coil typed in it](../images/guides/quick-start-picker.png)
 
 1. **Place a coil.** Hover **Device** on the tool strip and choose **Symbol**. The picker opens at
    the top left of the page. Type `coil` and click **Contactor / relay coil**, then **New device
@@ -71,6 +49,8 @@ replaced only with `cargo xtask demo --force`.
 6. **Move and undo.** Move the coil (see [Drawing](drawing.md#move-turn-copy-delete)): the wire
    end follows. Ctrl+Z undoes, Ctrl+Y redoes.
 7. **Add a page.** Click **+** in the bottom bar's page well. Click a page button to switch back.
+
+![The drawing now: the push button -S01 wired to the coil -K01, and the contact of -K01 beside it](../images/guides/quick-start-circuit.png)
 
 The same steps in typed form, and drawing a device from plain lines instead of a library symbol,
 are in [Devices](devices.md#make-a-device-from-a-drawing).
@@ -109,3 +89,29 @@ the version and build, the system, the screen and the last error the app showed.
 - A security weakness goes to **Report a vulnerability**, which is private, as [SECURITY.md](../../SECURITY.md) says.
 
 A picture of the whole window helps. Add it on GitHub yourself, and look first that it shows nothing private.
+
+## Install and run
+
+ECAD runs on Windows 11 and on Linux (including WSL with WSLg). You build it from source.
+
+1. Install Git, Rust 1.95 or later from <https://rustup.rs>, and a C toolchain. On Windows that
+   is the Visual Studio Build Tools with the "Desktop development with C++" workload; open a new
+   PowerShell window afterwards so that `cargo` is found. On Linux it is `build-essential`,
+   `pkg-config` and `curl`.
+2. Clone the repository and build and start the desktop program from its `ecad` folder:
+
+   ```sh
+   git clone https://github.com/convyares-FCSL/ecadcraft.git
+   cd ecadcraft/ecad
+   cargo run --release -p ecad-desktop
+   ```
+
+   The first build takes several minutes and several GB of disk. A Windows release build opens
+   no console window and prints nothing; use a debug build (`cargo run -p ecad-desktop -- --help`)
+   to see `--help`.
+
+- `cargo run --release -p ecad-desktop -- <path to a .ecad file>` opens a project at once.
+- `cargo xtask demo` writes the demo project to `demo.ecad` in **ECADCraft in your Documents folder**. An existing file is
+  replaced only with `cargo xtask demo --force`.
+
+Build options, environments and graphics fall-backs are in [the build guide](../developer/build.md).

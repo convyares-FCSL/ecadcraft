@@ -85,8 +85,8 @@ pub struct Home {
     pub topic: Option<crate::shell::help::Topic>,
     /// ECAD was updated and its What's new has not been read or closed: Home says so.
     pub updated: bool,
-    /// Help was just opened, or a topic picked: the next frame brings it into view.
-    pub(crate) go_to: bool,
+    /// Where the guide is read, and the way back from its links.
+    pub(crate) reading: crate::shell::help::Reading,
 }
 
 /// What Home's body shows.

@@ -606,7 +606,7 @@ The app looks and feels finished to someone who opens it for the first time.
 | UI-30 ✓ | After an update a banner on Home says so, with a button to **What's new**; it goes when it is read or closed. The list of changes under the recent projects goes, as What's new has its own page | Built | Owner |
 | UI-12 ✓ | Reads clearly at 1920 x 1080, the smallest size it is made for, with nothing overlapping | Built: a picture of every tab and dialog looked at. A folded ribbon group opens again where the room allows, and a short panel's buttons never lie on its rows. What is a matter of taste is with the owner | Review |
 | UI-13 W | Report a problem that goes somewhere | Built: **?** ▸ **Report a problem** shows the whole text first, with nothing of the project in it but what is typed, and opens it as an issue on GitHub or copies it | Review |
-| UI-14 | Guides with pictures and links between them | Text and search | Design |
+| UI-14 W | Guides with pictures and links between them | Built: a link in Help opens the guide it names at its heading, and **Back** returns; the quick start, drawing, wires, references, connectors and panel layout guides have pictures, all retaken by one command. The other guides are still text alone, and their command lines still stand among the words | Design |
 | UI-21 ✓ | Checks shows its **Show** filter once, and its Page column is wide enough for a reference | Built | Use |
 
 **Settings**

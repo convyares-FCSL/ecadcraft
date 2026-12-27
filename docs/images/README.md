@@ -1,13 +1,17 @@
-# Pictures in the main README
+# Pictures in the main README and the user guides
 
-**What it is.** The pictures that the repository's [`README.md`](../../README.md) shows, all made from the demo project.
+**What it is.** The pictures that the repository's [`README.md`](../../README.md) shows and, in `guides/`, those of the
+[user guides](../user/). They are made from the demo project, or from a new one.
 
-**What it is not.** Not pictures for the app or the user guides, and never a picture of another product or of a real project.
+**What it is not.** Never a picture of another product or of a real project.
 
 ## What is in it
 
 - `main-window.png`, `panel-layout.png`, `reports.png`, `schematic-page.png`: taken by `cargo xtask readme-shots`.
 - `panel-3d.jpg`: a page with the drawing SolidCraft made of the demo's panel. It is taken by hand.
+- `guides/`: taken by `cargo xtask guide-pictures`, never by hand. They are in the program, and Help shows them. The list, with what
+  each picture shows, is in `crates/ecad-app/tests/all/shell/guide_pictures.rs`. One with a part of the window on it has a second one
+  for the dark theme, `<name>-dark.png`, which Help takes by itself.
 
 ## What it may depend on
 
@@ -16,4 +20,7 @@ The demo project in [`examples/`](../../examples/README.md).
 ## Test or change it
 
 Run `cargo xtask readme-shots` after a change to the demo or to how pages look, and open each picture before committing it.
+Run `cargo xtask guide-pictures` after a change to what a guide's picture shows, and open those too. A guide has at most three, none
+wider than 1000 pixels, and all of them stay under 3 MB. A new one is a row in the list, a run, and a line of its own in its guide:
+`![What it shows](../images/guides/<guide>-<what>.png)`. The words are under it in Help, and are what a screen reader says.
 A new picture gets a row in [`ATTRIBUTION.md`](../../ATTRIBUTION.md).

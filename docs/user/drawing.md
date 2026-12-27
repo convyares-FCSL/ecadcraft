@@ -1,7 +1,7 @@
 # Drawing
 
-How to draw on a page: the tool strip, the wheel, picking, the keys, the canvas and the command
-window. What each tool makes is in its own guide ([Devices](devices.md), [Wires](wires.md),
+Pick a tool at the left edge, or press its key, and answer the line over the page. Right-click a thing on the page for all that
+can be done with it. What each tool makes is in its own guide ([Devices](devices.md), [Wires](wires.md),
 [Cables](cables.md), [Terminal strips](terminal-strips.md), [Locations](locations.md)).
 
 ## The tool strip
@@ -55,6 +55,8 @@ bottom bar has the same toggles with **Points**, which shows or hides the green 
 
 ## Tools and prompts
 
+![Drawing a wire: the line over the page asks for the next point and says what a click will join](../images/guides/drawing-prompt.png)
+
 A running tool prompts in the **intent line** at the top of the canvas: the prompt, its options
 as chips you can click, what you are typing, and, for Wire and Connect, what the click will join
 ("joins A1 of -K01"). It shows only while a tool prompts or a message waits. A refusal says what
@@ -100,15 +102,14 @@ revision another rev changes its clouds with it. Every revision's clouds are sho
 clouds** (Publish, under **On every page**, or **Settings ▸ Sheet and frame**, `print.current_clouds`) hides the older ones:
 an issued book then shows the clouds of its own revision. Hidden clouds stay in the project.
 
-[Cloud what changed](releases.md#clouds-round-what-changed) draws them for you. Agents draw one with `revcloud` (see [MCP](../agents/mcp.md)).
+[Cloud what changed](releases.md#clouds-round-what-changed) draws them for you.
 
 ## Tables
 
-Type `drawtable` in the command window (agents run it too) to draw a table on the page: its top-left corner, each
-column's width, each row's height, and the cells' texts row by row, for example
-`drawtable {"at": [20, 200], "columns": [30, 60], "rows": [8, 8], "cells": [["Rev", "Change"], ["A", "First issue"]]}`.
+Type `drawtable` in the [command window](#the-command-window) to draw a table on the page: its top-left corner, each
+column's width, each row's height, and the cells' texts row by row.
 It draws, in one step you can undo, a line along every row and column edge and one single-line text per filled cell,
-left-aligned in its cell and centred on its row, in the free text style (or the `height` you give). A text that does
+left-aligned in its cell and centred on its row, in the free text style. A text that does
 not fit its cell is refused, so the printed table never runs one cell into the next.
 
 The result is plain lines and texts, **not an editable table**: nothing remembers they were a table. To change one,
@@ -118,10 +119,10 @@ edit its lines and texts, or erase it and draw it again. A table pasted or impor
 
 ## The wheel
 
-With no tool running, right-click an object on the page: its wheel opens round the cursor with a
-chip naming it. Click a slot, or press, move and release over one. Esc, or a click or release
-outside, closes it. Every slot shows its name beside it, outside the ring (brighter under the cursor,
-dim when greyed); a greyed slot's tooltip says why and may offer the next step.
+![The wheel of a coil](../images/guides/drawing-wheel.png)
+
+With no tool running, right-click an object on the page. Click a slot, or press, move and release over one. Esc, or a click or release
+outside, closes the wheel. A greyed slot's tooltip says why and may offer the next step.
 
 A slot means the same on every wheel:
 
@@ -307,6 +308,14 @@ page or the title bar. **Settings ▸ Shortcuts** lists every key, and **Change*
   first colour with dashes of the second. See [Wires](wires.md).
 - **Page text** uses Barlow Semi Condensed; heights are cap heights.
 
+## Limits
+
+- Rotate by mouse and key turns in steps of 90°; other angles go through the JSON form
+  (`"rotation"` on `place`).
+- Tab does not cycle through connection points under the cursor. A typed point attaches only when
+  it is exactly a connection point's point.
+- Markers are drawn only in the main drawing area.
+
 ## The command window
 
 **Ctrl+/** opens the Text panel over the inspector. Its **Commands** tab holds the command window:
@@ -321,13 +330,6 @@ the **ECAD command** field, **Run**, and the reply under it, plus the read-only 
 - Some actions (Set property, Add to cable, Delete electrical object, Rename pin…) put an editable
   line here with the selected object's ID filled in. Replace each `<placeholder>`; a line that
   still holds one is refused, never run.
-
-`ui.sheet paper|follow|dark` sets the sheet colour from here.
-
-## Limits
-
-- Rotate by mouse and key turns in steps of 90°; other angles go through the JSON form
-  (`"rotation"` on `place`).
-- Tab does not cycle through connection points under the cursor. A typed point attaches only when
-  it is exactly a connection point's point.
-- Markers are drawn only in the main drawing area.
+- `ui.sheet paper|follow|dark` sets the sheet colour from here.
+- `drawtable {"at": [20, 200], "columns": [30, 60], "rows": [8, 8], "cells": [["Rev", "Change"], ["A", "First issue"]]}` draws a
+  [table](#tables); `height` sets its texts' height.
