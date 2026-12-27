@@ -467,7 +467,7 @@ impl ToPage {
 }
 
 /// What was asked of the box, whichever list it is of.
-struct Asked {
+pub struct Asked {
     update: bool,
     places: Vec<(PlaceParam, String)>,
     read_only: bool,
@@ -475,7 +475,7 @@ struct Asked {
 
 impl Asked {
     /// The box of the list whose columns are `C`: `now` is chosen on it, and `pages` show it.
-    fn dialog<C: ListColumn + ReportColumn>(self, pages: &Pages<C>, now: &OnScreen<C>, left_out: Vec<String>, names: &Names) -> ToPage {
+    pub(crate) fn dialog<C: ListColumn + ReportColumn>(self, pages: &Pages<C>, now: &OnScreen<C>, left_out: Vec<String>, names: &Names) -> ToPage {
         let nearest = pages.nearest(now, |_| true).map(|(p, _)| p.page);
         ToPage {
             update: self.update,
@@ -496,7 +496,7 @@ impl Asked {
 
 /// What the list's head has for its page: whether a page shows the list, and the note that one shows other choices.
 #[derive(Debug, Clone)]
-pub(crate) struct Head {
+pub struct Head {
     update: bool,
     note: Option<(PageId, String)>,
     writable: bool,
@@ -510,7 +510,7 @@ pub(crate) enum HeadClick {
 }
 
 impl Head {
-    fn of<C: Clone + PartialEq>(pages: &Pages<C>, differs: Option<(&ListPage<C>, Vec<Aspect>)>, writable: bool) -> Head {
+    pub(crate) fn of<C: Clone + PartialEq>(pages: &Pages<C>, differs: Option<(&ListPage<C>, Vec<Aspect>)>, writable: bool) -> Head {
         let note = differs.map(|(p, how)| {
             let what = how.iter().map(|a| a.title().to_lowercase()).collect::<Vec<_>>().join(", ");
             (p.page, tr!("reports.to_page.page_shows_a_different", number = p.number.clone(), what = what))
@@ -541,7 +541,9 @@ impl Head {
 pub(crate) enum Whose {
     Wires,
     Cables,
-    Connectors,
+    Devices,
+    /// A list that is read only.
+    Plain(ListsView),
     /// The parts list or the purchase list, whichever is shown.
     Parts,
 }
@@ -552,7 +554,8 @@ impl Whose {
         match shown {
             ListsView::Wires => Some(Whose::Wires),
             ListsView::Cables => Some(Whose::Cables),
-            ListsView::Connectors => Some(Whose::Connectors),
+            ListsView::Devices => Some(Whose::Devices),
+            ListsView::Connectors | ListsView::TerminalList | ListsView::IoList => Some(Whose::Plain(shown)),
             ListsView::Reports => Some(Whose::Parts),
             _ => None,
         }
@@ -581,7 +584,14 @@ impl App {
         let of = Asked { update, places, read_only };
         let d = match whose {
             Whose::Cables => of.dialog(&r.cables.pages, &r.cables.chosen(), r.cables.left_out(), &names),
-            Whose::Connectors => of.dialog(&r.connectors.pages, &r.connectors.chosen(), Vec::new(), &names),
+            Whose::Devices => {
+                let l = &self.panel.devices;
+                of.dialog(&l.pages, &l.chosen(), l.left_out(), &names)
+            }
+            Whose::Plain(v) => match r.plain(v) {
+                Some(l) => l.dialog(of, &names),
+                None => return,
+            },
             Whose::Wires => of.dialog(&r.wires.pages, &r.wires.chosen(), r.wires.left_out(), &names),
             Whose::Parts => of.dialog(r.list.parts.pages(), &r.list.parts.chosen(), Vec::new(), &names),
         };
@@ -649,7 +659,8 @@ impl App {
         let r = self.dialogs.reports.as_ref()?;
         Some(match whose {
             Whose::Cables => Head::of(&r.cables.pages, r.cables.differs(), writable),
-            Whose::Connectors => Head::of(&r.connectors.pages, r.connectors.differs(), writable),
+            Whose::Devices => Head::of(&self.panel.devices.pages, self.panel.devices.differs(), writable),
+            Whose::Plain(v) => r.plain(v)?.head(writable),
             Whose::Wires => Head::of(&r.wires.pages, r.wires.differs(), writable),
             Whose::Parts => Head::of(r.list.parts.pages(), r.list.parts.differs(), writable),
         })

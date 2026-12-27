@@ -247,6 +247,44 @@ fn a_release_writes_the_output_sets_that_ask_for_it() {
     assert_eq!((sheets("D-1001 Rev B.pdf"), sheets("D-1001 Rev B Customer.pdf")), (json!(2), json!(1)), "the book is whole");
 }
 
+/// A release writes the reports that are ticked: those it always wrote until their tick is taken off, and any other once it is
+/// ticked. A report of the project's own that is called as another file is does not take its place.
+#[test]
+fn a_release_writes_the_reports_that_are_ticked() {
+    let mut f = fixture("ticks");
+    f.h.run("report", json!({"name": "Wires", "copy": "Wire list", "release": true})).unwrap();
+    f.h.run("report", json!({"name": "Workshop", "copy": "Wire list"})).unwrap();
+    f.h.run("report", json!({"report": "Purchase list", "release": true})).unwrap();
+    f.h.run("report", json!({"report": "Cable schedule", "release": false})).unwrap();
+    let before = f.h.run("prerelease", json!({})).unwrap();
+    let v = f.h.run("release", json!({"accept": "errors"})).unwrap();
+    let files = names(&folder(&f, "B"));
+    for (name, there) in [
+        ("BOM", true),
+        ("wires", true),
+        ("Wires 2", true),
+        ("Purchase list", true),
+        ("Workshop", false),
+        ("Fuses", false),
+        ("cables", false),
+        ("cable schedule", true),
+    ] {
+        let file = format!("D-1001 Rev B {name}.csv");
+        assert_eq!(files.contains(&file), there, "{file}: {files:?}");
+        assert_eq!(before["writes"].to_string().contains(&format!("{file:?}")), there, "said before: {file}: {before}");
+    }
+    assert!(v["not_included"].to_string().contains("Not ticked."), "{v}");
+    // Taking a tick off and putting it on again leaves no record of a ready-made report.
+    f.h.run("report", json!({"report": "Cable schedule", "release": true})).unwrap();
+    f.h.run("report", json!({"report": "Purchase list", "release": false})).unwrap();
+    assert_eq!(f.h.p(|p| p.ledger.document().reports().len()), 2, "only the project's own");
+    // A list named is written whatever its tick says, and only those named are.
+    f.h.run("report", json!({"report": "Wire list", "release": false})).unwrap();
+    f.h.run("release", json!({"rev": "A", "reports": ["wires"]})).unwrap();
+    let files = names(&folder(&f, "A"));
+    assert!(files.contains(&"D-1001 Rev A wires.csv".to_string()) && !files.iter().any(|n| n.contains("BOM")), "{files:?}");
+}
+
 /// Releasing writes the folder from the state as issued, issues with the revision's `released`
 /// folder, saves, and the manifest's hashes match the files.
 #[test]
@@ -297,9 +335,9 @@ fn release_issues_saves_and_writes_a_stamped_folder() {
     assert_eq!(m["issued"]["point"], head);
     assert_eq!(m["checks"]["accepted_errors"], false);
     assert!(m["written"].as_str().unwrap().ends_with('Z'));
-    // No strips: no terminal plan; only cable cores: no wire types; no connectors: no connector plan; no PLC slots: no PLC nodes, I/O list
+    // No devices: no device list; no strips: no terminal list or plan; only cable cores: no wire types; no connectors: no connector plan; no PLC slots: no PLC nodes, I/O list
     // or I/O test sheet.
-    assert_eq!(m["not_included"].as_array().unwrap().len(), 6, "no strips, no loose wire, no connectors, no PLC slots: {m}");
+    assert_eq!(m["not_included"].as_array().unwrap().len(), 8, "no devices, no strips, no loose wire, no connectors, no PLC slots: {m}");
     for file in m["files"].as_array().unwrap() {
         let bytes = std::fs::read(out.join(file["name"].as_str().unwrap())).unwrap();
         assert_eq!(file["sha256"], release::sha256_hex(&bytes), "{file}");
@@ -742,7 +780,7 @@ fn a_release_writes_the_terminal_block_plan_and_cable_schedule() {
     assert_eq!(left_out, ["wire-types", "connector-plan", "plc-nodes", "io-list", "io-test"], "{pre}");
     let v = f.h.run("release", json!({})).unwrap();
     let out = folder(&f, "B");
-    assert!(v["message"].as_str().unwrap().contains("5 lists"), "{v}");
+    assert!(v["message"].as_str().unwrap().contains("7 lists"), "{v}");
     let read = |name: &str| std::fs::read_to_string(out.join(format!("D-1001 Rev B {name}.csv"))).unwrap();
     let plan = read("terminal plan");
     let mut lines = plan.lines();

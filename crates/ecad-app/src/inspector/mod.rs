@@ -482,7 +482,10 @@ pub fn shows_word(t: &mut App) -> &'static str {
         return match t.shell.lists {
             crate::shell::ListsView::Cables => tr!("cables.list.cable"),
             crate::shell::ListsView::Wires => tr!("cables.list.wire"),
-            crate::shell::ListsView::Devices | crate::shell::ListsView::Connectors => tr!("commands.actions.device"),
+            crate::shell::ListsView::Devices
+            | crate::shell::ListsView::Connectors
+            | crate::shell::ListsView::TerminalList
+            | crate::shell::ListsView::IoList => tr!("commands.actions.device"),
             _ => tr!("commands.actions.properties"),
         };
     }

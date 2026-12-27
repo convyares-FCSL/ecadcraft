@@ -603,13 +603,11 @@ impl crate::shell::app::App {
             match s {
                 RatedSubject::Wire(c) => {
                     if let Some(k) = r.wires.source.ids.iter().position(|x| *x == c) {
-                        r.wires.table.selection.set([k]);
                         r.wires.table.reveal(&[k]);
                     }
                 }
                 RatedSubject::Cable(c) => {
                     if let Some(k) = r.cables.ids.iter().position(|x| *x == c) {
-                        r.cables.table.selection.set([k]);
                         r.cables.table.reveal(&[k]);
                     }
                 }

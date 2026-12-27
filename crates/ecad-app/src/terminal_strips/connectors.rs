@@ -4,37 +4,41 @@
 //!
 //! **Update map.** That of [`crate::reports::plain_list`].
 
-use ecad_electrical::reports::kept::{ReportModels, RowsOf};
-use ecad_model::Document;
+use ecad_electrical::reports::connector_plan::ConnectorPin;
+use ecad_electrical::reports::kept::RowsOf;
 use ecad_model::objects::report::ConnectorColumn;
 use ecad_text_macros::tr;
 
-use crate::reports::plain_list::{PlainList, RowAt};
+use crate::reports::plain_list::{PlainRows, RowAt, Words};
 
-impl Default for PlainList<ConnectorColumn> {
-    fn default() -> Self {
-        PlainList::new("ecad.lists.connectors", "connectors", tr!("printed.no_connectors"))
+impl PlainRows for ConnectorColumn {
+    const TABLE: (&'static str, &'static str) = ("ecad.lists.connectors", "connectors");
+
+    fn words() -> Words {
+        Words {
+            empty: tr!("printed.no_connectors"),
+            filter: tr!("connectors.list.filter"),
+            pick_first: tr!("connectors.list.pick_a_pin_first"),
+            not_drawn: tr!("connectors.list.pin_not_drawn"),
+            read_only: tr!("connectors.list.a_connector_is_drawn"),
+            count: |n| tr!("connectors.list.n_pin", n = n),
+        }
     }
-}
 
-/// What each row is: a pin of a connector.
-fn at(of: &RowsOf) -> Vec<RowAt> {
-    let RowsOf::ConnectorPins(_, pins) = of else { return Vec::new() };
-    let part = |r: &ecad_electrical::reports::connector_plan::ConnectorPin| r.pin.strip_prefix(&r.connector).unwrap_or(&r.pin).to_string();
-    pins.iter().map(|r| RowAt { device: r.device, part: part(r), go: r.go }).collect()
-}
-
-fn width(c: ConnectorColumn) -> f32 {
-    use ConnectorColumn as C;
-    match c {
-        C::SocketFrom | C::PlugTo => 180.0,
-        C::SocketLocation | C::PlugLocation => 140.0,
-        C::Pin | C::Connector | C::Potential | C::Page => 110.0,
-        _ => 100.0,
+    /// A pin of a connector.
+    fn at(of: &RowsOf) -> Vec<RowAt> {
+        let RowsOf::ConnectorPins(_, pins) = of else { return Vec::new() };
+        let part = |r: &ConnectorPin| r.pin.strip_prefix(&r.connector).unwrap_or(&r.pin).to_string();
+        pins.iter().map(|r| RowAt { device: r.device, part: part(r), go: r.go }).collect()
     }
-}
 
-/// Bring the list up to date.
-pub(crate) fn sync(list: &mut PlainList<ConnectorColumn>, serial: u64, doc: &Document, o: &ReportModels) {
-    list.sync(serial, doc, o, at, width);
+    fn wide(self) -> f32 {
+        use ConnectorColumn as C;
+        match self {
+            C::SocketFrom | C::PlugTo => 180.0,
+            C::SocketLocation | C::PlugLocation => 140.0,
+            C::Pin | C::Connector | C::Potential | C::Page => 110.0,
+            _ => 100.0,
+        }
+    }
 }

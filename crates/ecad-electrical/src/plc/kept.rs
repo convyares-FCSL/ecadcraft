@@ -103,10 +103,6 @@ pub struct Plc {
     pub blocks: BTreeMap<DeviceId, address::Block>,
     /// Used channels without an address, by node (the `no-address` count row).
     no_address: BTreeMap<Group, usize>,
-    /// How many lines each I/O row prints on, by slot: the I/O page's sheets are counted from these, with no row made.
-    pub(crate) lines: BTreeMap<DeviceId, Vec<usize>>,
-    /// The I/O list's columns and line counts on a sheet narrower than A3.
-    narrow: PerWidth<BTreeMap<DeviceId, iolist::Fitted>>,
     /// The I/O test sheet's slots and rows.
     tests: PerWidth<Vec<testsheet::Group>>,
 }
@@ -152,20 +148,12 @@ impl PartialEq for Plc {
             && self.by_cpu == o.by_cpu
             && self.blocks == o.blocks
             && self.no_address == o.no_address
-            && self.lines == o.lines
     }
 }
 
 impl Plc {
     /// The whole model, from scratch (open, reload, first show), with text measured in `m`.
     pub fn build_with(doc: &Document, m: &dyn Look) -> Plc {
-        let mut p = Plc::read(doc, m);
-        p.lines = p.slots.values().map(|c| (c.id, iolist::line_counts(doc, &p, c))).collect();
-        p
-    }
-
-    /// The model but for its line counts, from scratch.
-    pub(crate) fn read(doc: &Document, m: &dyn Look) -> Plc {
         let mut p = Plc::default();
         let all: Vec<DeviceId> = doc.tagged().map(|(_, c)| c).collect();
         let mut groups = BTreeSet::new();
@@ -810,18 +798,6 @@ impl Plc {
     /// The first channel number of slot `c` as the model last read it.
     fn first_of(&self, c: DeviceId) -> u32 {
         self.slots.get(&c).map_or(0, |x| x.first)
-    }
-
-    /// How many sheets the I/O page needs at `per` lines a sheet, from the kept row counts (no rows
-    /// made): the packing, [`sheets::io_pack`].
-    pub fn iolist_sheets(&self, per: usize) -> usize {
-        sheets::io_pack(self, per, None).len().max(1)
-    }
-
-    /// Each slot's I/O columns and line counts on a drawing area `scale` as wide as A3's; `None` where that is not
-    /// narrower, and the columns are A3's.
-    pub fn io_fitted(&self, doc: &Document, scale: f64) -> Option<std::sync::Arc<BTreeMap<DeviceId, iolist::Fitted>>> {
-        (scale < 1.0).then(|| self.narrow.get(scale, || self.slots.values().map(|s| (s.id, iolist::Fitted::of(doc, self, s, scale))).collect()))
     }
 
     /// The I/O test sheet's slots and rows on a drawing area `scale` as wide as A3's.

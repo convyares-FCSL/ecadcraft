@@ -58,7 +58,7 @@ impl App {
                 self.shell.state.set_tab(Tab::Revisions);
             }
             GenKind::TerminalBlocks => self.show_plan(strip),
-            GenKind::PlcNodes | GenKind::IoList | GenKind::IoTest => self.show_list(ListsView::Plc),
+            GenKind::PlcNodes | GenKind::IoTest => self.show_list(ListsView::Plc),
             GenKind::Network => {
                 self.show_list(ListsView::Plc);
                 self.shell.state.set_tab(Tab::Network);
@@ -78,9 +78,11 @@ impl App {
             report::report(doc, id).map(|r| match r.lists {
                 Lists::Wires(_) | Lists::WireTypes(_) => ListsView::Wires,
                 Lists::Cables(_) | Lists::CableTypes(_) => ListsView::Cables,
-                Lists::Fuses(_) => ListsView::Devices,
+                Lists::Fuses(_) | Lists::Devices(_) => ListsView::Devices,
                 Lists::Parts(_) => ListsView::Reports,
                 Lists::ConnectorPins(_) => ListsView::Connectors,
+                Lists::Terminals(_) => ListsView::TerminalList,
+                Lists::PlcChannels(_) => ListsView::IoList,
             })
         });
         lists.flatten().unwrap_or(ListsView::Wires)

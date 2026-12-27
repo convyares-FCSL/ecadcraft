@@ -422,19 +422,19 @@ This is a one-way exchange: nothing of an imported table is kept, and nothing is
   its own, being only its slots.
 - **PLC nodes** (generated): per node its tiles in ink, each slot's tag under it, and its place or `not drawn`. Under a node's
   name, a line for each supply group: `24V supply: wired to -N01S01, on through the rail to -N01S02, -N01S03`.
-- **I/O list** (generated): one ruled table per slot, to wire and test from.
-  - Over each node's slots: `Node -N01 · Location +CP1 · Network PROFINET Line 1 · Address 192.168.0.10`,
-    said again at the top of each sheet the node goes on to; what is not set is left out.
-  - Over each slot: `Slot 2 · -N01S02 · DQ 16 · Acme · <manufacturer part no> · 9 used, 1 reserved, 6 spare`; one of several
+- **I/O list** (a [report](reports.md#device-list-terminal-list-and-io-list)): one ruled table per slot, to wire and test from. It is
+  **PLC ▸ I/O list** on screen, which puts it on its page; its columns, filter, order and place are its own to choose.
+  - Over each slot: its node, where that is, its network and address, then the slot: `-N01 · +CP1 · PROFINET Line 1 · 192.168.0.10 ·
+    Slot 2 · -N01S02 · DQ 16 · Acme · <manufacturer part no> · 9 used, 1 reserved, 6 spare`; what is not set is left out. One of several
     kinds reads `4 DI, 2 DQ, 2 AI` in place of `DQ 16`. A slot
-    longer than a sheet goes on with `(continued)`.
+    longer than a sheet goes on with `(cont.)`.
   - Per channel: **Channel**, **Address** (`*` marks a typed one), **Output address** (a channel with both, such as an
     IO-Link port), **PLC variable**, **Description** (`Spare` for a spare channel, `Not used` for one marked so), **Signal** (after its kind in a slot of several, `AI Pt100`), **Range** (`0..10 bar`), **Safety** (`Safety` or `Standard`), **Safe state**
     (outputs only; `Off (fixed)` where the part fixes it), **Terminal**, **Wire** (the wire number), **Goes to** (each
     device and connection point on the wire, the terminals it passes through included; past eight devices or eight
     terminals on one wire, `and 3 more`) and **Page** (where it is drawn). A channel with several wired terminals has a line for
-    each: the terminal, its wire and where that goes. A slot whose channels have no output address of their own
-    leaves **Output address** out, and one where no channel says a **Range** or a **Safety** leaves that out. A long text goes on in the next line of its cell: nothing is cut.
+    each: the terminal, its wire and where that goes. A project with no output addresses, ranges or safety
+    channels can leave those columns out in the page's Properties. A long text goes on in the next line of its cell: nothing is cut.
     **Terminal** and **Page** are blank until the channel is drawn.
 - **Network** (generated, `newpage {"generated": "network"}`): see [The network page](#the-network-page).
 - **I/O test sheet** (generated, `newpage {"generated": "iotest"}`): the same slots under their nodes, to test the panel from

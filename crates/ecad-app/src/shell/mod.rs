@@ -104,8 +104,12 @@ pub enum ListsView {
     TerminalBlocks,
     /// Terminals ▸ Connectors.
     Connectors,
-    /// Project ▸ PLC (the I/O list).
+    /// Terminals ▸ Terminal list.
+    TerminalList,
+    /// Project ▸ PLC (the nodes, their slots and a slot's channels).
     Plc,
+    /// PLC ▸ I/O list.
+    IoList,
     Wires,
     Cables,
     /// Project ▸ Power (Current and Heat).
@@ -116,7 +120,7 @@ pub enum ListsView {
 
 impl ListsView {
     /// The tabs of the Project workspace strip (the Checks screen is Release's).
-    pub const ALL: [ListsView; 8] = crate::workspace::frame::TABS;
+    pub const ALL: [ListsView; 10] = crate::workspace::frame::TABS;
 
     /// The workspace and tab that show it.
     pub fn home(self) -> (Workspace, Tab) {
@@ -125,6 +129,8 @@ impl ListsView {
             ListsView::Checks => (Workspace::Release, Tab::Checks),
             ListsView::TerminalBlocks => (Workspace::Terminals, Tab::Strips),
             ListsView::Connectors => (Workspace::Terminals, Tab::Connectors),
+            ListsView::TerminalList => (Workspace::Terminals, Tab::TerminalList),
+            ListsView::IoList => (Workspace::Plc, Tab::IoList),
             ListsView::Plc => (Workspace::Plc, Tab::Cards),
             ListsView::Wires => (Workspace::Wiring, Tab::Wires),
             ListsView::Cables => (Workspace::Wiring, Tab::Cables),
@@ -139,6 +145,8 @@ impl ListsView {
             (Workspace::Devices, Tab::Devices) => ListsView::Devices,
             (Workspace::Terminals, Tab::Strips | Tab::Bridges) => ListsView::TerminalBlocks,
             (Workspace::Terminals, Tab::Connectors) => ListsView::Connectors,
+            (Workspace::Terminals, Tab::TerminalList) => ListsView::TerminalList,
+            (Workspace::Plc, Tab::IoList) => ListsView::IoList,
             // Network is PLC's second view of the same nodes.
             (Workspace::Plc, Tab::Cards | Tab::Network) => ListsView::Plc,
             (Workspace::Wiring, Tab::Wires) => ListsView::Wires,
@@ -158,6 +166,8 @@ impl ListsView {
             ListsView::Devices => crate::text::label(LISTS_DEVICES),
             ListsView::TerminalBlocks => crate::text::label(LISTS_TERMINAL_STRIPS),
             ListsView::Connectors => tr!("library.browser.connectors"),
+            ListsView::TerminalList => tr!("printed.terminal_list"),
+            ListsView::IoList => tr!("generated.io_list"),
             ListsView::Plc => LISTS_PLC,
             ListsView::Wires => crate::text::label(LISTS_WIRES),
             ListsView::Cables => crate::text::label(LISTS_CABLES),

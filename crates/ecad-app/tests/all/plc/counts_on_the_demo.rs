@@ -62,7 +62,8 @@ pub(crate) fn iolist(h: &mut H, c: DeviceId) -> Vec<Value> {
 
 /// The texts of a generated page of `kind`, made now.
 fn printed(h: &mut H, kind: &str) -> Vec<String> {
-    let page = run(h, "newpage", json!({"generated": kind})).unwrap()["page"].as_str().unwrap().to_string();
+    let what = if kind == "I/O list" { json!({"report": kind}) } else { json!({"generated": kind}) };
+    let page = run(h, "newpage", what).unwrap()["page"].as_str().unwrap().to_string();
     h.state_mut().show_page(ecad_model::PageId::parse(&page).unwrap()).unwrap();
     h.run_steps(3);
     let d = h.state().cad.session.doc().unwrap();
@@ -81,7 +82,7 @@ fn listed(h: &mut H, tag: &str) -> std::collections::BTreeMap<String, String> {
     let list = ecad_electrical::releases::release::LISTS.iter().find(|s| s.id == "plc-nodes").unwrap();
     let t = h.state_mut();
     let p = t.project().unwrap().clone();
-    let table = p.read(&mut t.cad.session, |p, _| (list.build)(&d, p.reports())).unwrap().unwrap();
+    let table = p.read(&mut t.cad.session, |p, _| list.table(&d, p.reports())).unwrap().unwrap();
     let row = table.rows.iter().find(|r| r.iter().any(|c| c.text == tag)).unwrap();
     table.headers.iter().map(|x| (*x).to_string()).zip(row.iter().map(|c| c.text.clone())).collect()
 }
@@ -205,7 +206,7 @@ fn same_everywhere(h: &mut H, n: DeviceId, c: DeviceId, [used, reserved, spare, 
     assert_eq!(csv, [used, reserved, spare, not_used].map(|n| n.to_string()), "the CSV");
     let page = printed(h, "plcnodes");
     assert!(page.contains(&format!("{used} of {} used", used + reserved + spare + not_used)), "the node on the page: {page:?}");
-    let page = printed(h, "iolist");
+    let page = printed(h, "I/O list");
     assert!(page.iter().any(|x| x.contains(&t) && x.ends_with(&words)), "the I/O list's heading: {page:?}");
     pick(h, n);
 }

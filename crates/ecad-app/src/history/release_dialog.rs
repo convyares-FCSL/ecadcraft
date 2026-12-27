@@ -11,9 +11,10 @@ use ecad_text_macros::tr;
 use std::collections::BTreeSet;
 
 use ecad_electrical::pages::commands::props::{Revision, RevisionParams};
-use ecad_electrical::releases::release::{Accept, Existing, Group, Provisional};
+use ecad_electrical::releases::release::{Accept, Existing, Group, NOT_TICKED, OTHER_REPORT, Provisional};
+use ecad_electrical::reports::commands::report::{ReportCmd, ReportParams};
 use ecad_engine::releases::commands::ReleaseParams;
-use ecad_engine::releases::release::{VIEW_FIELDS, View};
+use ecad_engine::releases::release::{ReportTick, VIEW_FIELDS, View};
 use ecad_widgets::control::TextEntry;
 use ecad_widgets::dialog::action;
 use ecad_widgets::prim::{self, Button, Kind, Tone};
@@ -274,10 +275,15 @@ impl ReleaseDialog {
                         None,
                     )
                 });
-                let writes: Vec<String> =
-                    v.writes.iter().filter(|(s, _)| s != "manifest").map(|(s, f)| if s == "book" { f.clone() } else { s.clone() }).collect();
+                let writes: Vec<String> = v
+                    .writes
+                    .iter()
+                    .filter(|(s, _)| s != "manifest")
+                    .map(|(s, f)| if s == "book" || s == OTHER_REPORT { f.clone() } else { s.clone() })
+                    .collect();
                 let w = g.row(tr!("history.release_dialog.writes"), |ui| prim::body(ui, &writes.join(" \u{b7} "), true));
                 prim::author_id(&w, "ecad.release.writes");
+                out = g.row(tr!("shell.reports"), |ui| report_ticks(ui, &v.ticks, editable)).or(out.take());
             });
             // The next stage of the revision scheme, started at this issue (`P03` → `A`).
             if editable && let Some((next, same)) = v.next_stage.clone() {
@@ -302,8 +308,9 @@ impl ReleaseDialog {
                     }
                 });
             }
-            // A list the project gives none of, and why (`No terminal strips in this project.`).
-            for (slot, why) in &v.not_included {
+            // A list the project gives none of, and why (`No terminal strips in this project.`). One
+            // not ticked is seen above.
+            for (slot, why) in v.not_included.iter().filter(|(_, why)| why != NOT_TICKED) {
                 prim::note(ui, &format!("{slot}: {why}"), Tone::Neutral);
             }
             if let Some(w) = v.exists_words() {
@@ -486,6 +493,27 @@ fn left_out_note(left: &ecad_model::document::project::ChecksLeftOut) -> Option<
 
 /// The height of the check's rows.
 const ROWS_HEIGHT: f32 = size::DIALOG_S - size::ROW_GROUP * 2.0;
+
+/// The project's reports, each ticked while a release writes it. Returns the command that stores a changed tick.
+fn report_ticks(ui: &mut egui::Ui, ticks: &[ReportTick], editable: bool) -> Option<Out> {
+    let mut out = None;
+    ui.horizontal_wrapped(|ui| {
+        ui.spacing_mut().item_spacing.x = space::M;
+        for t in ticks {
+            let mut on = t.on;
+            let r = ui.add_enabled(editable, egui::Checkbox::new(&mut on, crate::text::label(&t.name)));
+            prim::author_id(&r, &format!("ecad.release.report.{}", t.report.hex()));
+            if r.changed() {
+                let p = ReportParams { report: Some(t.report.hex()), release: Some(on), ..ReportParams::default() };
+                out = ecad_engine::commands::line::<ReportCmd>(&p).ok().map(Out::Run);
+            }
+            if !t.why_not.is_empty() {
+                r.on_hover_text(crate::text::label(t.why_not));
+            }
+        }
+    });
+    out
+}
 
 /// The glyph shown before a check row and its group: ● error, ▲ warning, · info.
 fn severity_glyph(s: Severity) -> &'static str {

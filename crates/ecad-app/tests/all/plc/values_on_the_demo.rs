@@ -174,9 +174,11 @@ fn the_page_the_csv_and_the_tag_table_say_the_range_and_the_safety() {
     for want in ["0..250 bar", "0..60 m³/h", "-50..150 °C", "Standard"] {
         assert!(words.iter().any(|t| t == want), "{want}: {words:?}");
     }
-    // Only a slot with something to say has the column, so an ordinary one prints as it did.
+    // Every slot has the report's columns, under a header row of its own.
     let times = |t: &str| words.iter().filter(|w| *w == t).count();
-    assert_eq!((times("Range"), times("Safety")), (1, 1 + 4), "one heading each, and four safety channels");
+    let slots = times("Channel");
+    assert!(slots >= 3, "{words:?}");
+    assert_eq!((times("Range"), times("Safety")), (slots, slots + 4), "one heading for each slot, and four safety channels");
     let rows = csv(&mut h);
     let of = |h: &mut H, c: DeviceId, i: usize, column: &str| {
         let tag = ecad_electrical::devices::tags::tag_words(&doc(h), c);
