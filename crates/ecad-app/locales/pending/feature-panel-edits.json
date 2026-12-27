@@ -18,7 +18,10 @@
     "inspector.dimension.thing_at": "{thing} at {x}, {y}",
     "inspector.dimension.typed_over": "Typed over: it measures {length} mm.",
     "inspector.dimension.typed_over_lost": "Typed over. An end is lost, so it measures nothing.",
-    "inspector.dimension.use_measured": "Use the measured length"
+    "inspector.dimension.use_measured": "Use the measured length",
+    "cmd.panelcopy": "Copy on Panel",
+    "cmd.panelarray": "Array on Panel",
+    "commands.actions.array_on_panel": "Array on panel"
   },
   "fr": {
     "inspector.dimension.title": "Cote",
@@ -39,7 +42,10 @@
     "inspector.dimension.thing_at": "{thing} à {x}, {y}",
     "inspector.dimension.typed_over": "Texte saisi : la mesure est de {length} mm.",
     "inspector.dimension.typed_over_lost": "Texte saisi. Une extrémité est perdue : rien n'est mesuré.",
-    "inspector.dimension.use_measured": "Utiliser la longueur mesurée"
+    "inspector.dimension.use_measured": "Utiliser la longueur mesurée",
+    "cmd.panelcopy": "Copier dans l'implantation",
+    "cmd.panelarray": "Réseau dans l'implantation",
+    "commands.actions.array_on_panel": "Réseau sur l'implantation"
   },
   "de": {
     "inspector.dimension.title": "Maß",
@@ -60,6 +66,9 @@
     "inspector.dimension.thing_at": "{thing} bei {x}, {y}",
     "inspector.dimension.typed_over": "Überschrieben: gemessen sind {length} mm.",
     "inspector.dimension.typed_over_lost": "Überschrieben. Ein Ende fehlt, daher wird nichts gemessen.",
-    "inspector.dimension.use_measured": "Gemessene Länge verwenden"
+    "inspector.dimension.use_measured": "Gemessene Länge verwenden",
+    "cmd.panelcopy": "Im Aufbau kopieren",
+    "cmd.panelarray": "Anordnung im Aufbau",
+    "commands.actions.array_on_panel": "Anordnung im Aufbau"
   }
 }

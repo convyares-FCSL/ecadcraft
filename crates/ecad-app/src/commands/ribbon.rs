@@ -761,6 +761,8 @@ const LAYOUT: &[Group] = &[
         0,
         &[
             b("Move", Icon::Move, Some("edit.move"), Run::Action("panel.move")),
+            b("Copy", Icon::Duplicate, None, Run::Action("panel.copy")),
+            b("Array on panel", Icon::DeviceGrid, None, Run::Action("panel.array")),
             b("Rotate", Icon::Rotate, Some("action.rotate"), Run::Action("panel.rotate")),
             b("Mirror X", Icon::Mirror, Some("action.mirror"), Run::Action("edit.mirror")),
             b("Mirror Y", Icon::Mirror, None, Run::Action("edit.mirror_y")),

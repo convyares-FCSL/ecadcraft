@@ -253,7 +253,7 @@ wheel of a footprint has Move, Rotate, Other view, Show row and Remove from pane
 trunking run, cut-out or dimension has Move, Rotate and Delete.
 
 Typing a command's name with no parameters (`rail`, `trunking`, `cutout`, `dimension`, `placefootprint`, `panelmove`,
-`panelrotate`, `removefootprint`, `deletepanelitem`) starts its click-based form. A click is read on the face under
+`panelcopy`, `panelarray`, `panelrotate`, `removefootprint`, `deletepanelitem`) starts its click-based form. A click is read on the face under
 it, in face millimetres, snapped to the standard's step (5 mm) while Snap is on. The X and Y beside the pointer are
 face millimetres too. A typed point (`120,300`) is face millimetres on the plate, or on the door after the keyword
 **Door** (**Plate** switches back), or on any side after its own word (`right-outside`); the prompt names it (`<right side (outside)>`).
@@ -286,6 +286,12 @@ On another page the forms refuse to start: `Panel items go on a panel layout pag
   the same. Typed values count from the base point in millimetres of the panel, whatever the page's scale, and are not
   snapped. A device moved along its rail stays on it. A rail carries its devices. A move of nothing says `-K01 is already
   there.` and asks again.
+- **Copy** (Layout ▸ Modify): as Move, but the first one stays. A rail, trunking run or cut-out is copied with its sizes, its part and its
+  note, and is one more on the BOM; a rail's copy has no devices on it. A **device** on the panel is the real one, so its copy is a new
+  device: the prompt asks first, by name (`Make -K05, a copy of -K04? [Yes/No] <Yes>`). It has the same type and part and the next free tag, and is on
+  no schematic page yet, like a device added in the Devices list. A dimension or a busbar is not copied: draw another.
+- **Array on panel** (Layout ▸ Modify; the **Array** lower in that list is for drawn lines and text): pick a rail, trunking run or cut-out, then type how many columns and how many rows, the first one among them,
+  and how far it is from one to the next, across and up (minus goes left or down). All of it is one undo step.
 - **Rotate**, **Remove from panel** and **Delete:** pick what they act on.
 
 ## Typed forms
@@ -356,6 +362,9 @@ warning colour when the device has none. Click a row to start placing that devic
 - `panelrotate {"device":"-K01"}` turns a footprint 90° about its centre; `{"item":"<id>"}` turns a rail or
   trunking run a quarter anticlockwise about its start, a rail with its devices: a vertical rail then runs
   leftwards from its start, so its devices stay on it.
+- `panelcopy {"item":"<id>","by":[0,-150]}` copies a rail, trunking run or cut-out, `face` onto that face; `{"device":"-K04","by":[45,0]}` makes a
+  new device like it, there, and answers with its tag.
+- `panelarray {"item":"<id>","rows":2,"columns":4,"spacing":[60,-80]}` makes rows and columns of one, itself among them: 1 to 100 each way.
 - `removefootprint {"device":"-K01"}` takes a device off the panel; its location stays.
 - `closeup {"item":"<rail id>"}` butts the devices on a rail: the first against the rail's start, each next
   against the one before it.

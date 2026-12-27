@@ -8,7 +8,8 @@
 //!   refused for it.
 //! - A device in another enclosure, or at a location in none, asks before it moves (`[Move/Leave] <Leave>`); one with no location is
 //!   proposed the enclosure's.
-//! - Moving is a base point and a second point; over another view it moves there.
+//! - Moving and copying are a base point and a second point; over another view it goes there. Copying a device makes a new one, so its
+//!   form first asks, naming the tag it is to have.
 
 use ecad_canvas::doc::{Entity, EntityKind};
 use ecad_canvas::geom::Vec2;
@@ -313,7 +314,7 @@ fn footprint_size_unturned(p: &Placing, turn: QuarterTurn) -> Size2 {
 
 /// What a pick form acts on.
 #[derive(Clone, Copy, PartialEq)]
-enum Picked {
+pub(super) enum Picked {
     Footprint(DeviceId, Face),
     Item(PanelItemId, Face, Option<Rect>),
 }
@@ -335,7 +336,7 @@ impl Picked {
 }
 
 /// What is under input point `p`.
-fn pick_at(s: &Session, page: &PanelPage, p: Vec2) -> R<Picked> {
+pub(super) fn pick_at(s: &Session, page: &PanelPage, p: Vec2) -> R<Picked> {
     let (face, at) = page.point(s, p, page.first_face()).ok_or_else(|| other(super::OFF_FACES))?;
     let tol = page.tolerance(s);
     let hit = read(s, |pr, _| {
@@ -351,13 +352,26 @@ fn pick_at(s: &Session, page: &PanelPage, p: Vec2) -> R<Picked> {
 
 /// `panelmove`: the click-based form.
 pub(crate) fn panelmove(s: &Session) -> R<Box<dyn Interactive>> {
+    carry(s, false)
+}
+
+/// `panelcopy`: the click-based form.
+pub(crate) fn panelcopy(s: &Session) -> R<Box<dyn Interactive>> {
+    carry(s, true)
+}
+
+fn carry(s: &Session, copies: bool) -> R<Box<dyn Interactive>> {
     can_start(s)?;
     let page = PanelPage::open(s, super::NOT_PANEL_PAGE)?;
-    Ok(Box::new(Safe(MoveForm { page, picked: None, base: None })))
+    Ok(Box::new(Safe(MoveForm { page, copies, picked: None, asks: None, base: None })))
 }
 
 struct MoveForm {
     page: PanelPage,
+    /// It leaves the picked one where it is and puts a copy.
+    copies: bool,
+    /// What it asks before a device is copied: the copy is a new device.
+    asks: Option<String>,
     picked: Option<Picked>,
     base: Option<FacePt>,
 }
@@ -388,6 +402,27 @@ impl MoveForm {
         area.ok().flatten()
     }
 
+    fn command(&self) -> &'static str {
+        if self.copies { "panelcopy" } else { "panelmove" }
+    }
+
+    /// What to ask before a copy of `picked`: nothing for a rail, trunking run or cut-out. Refused for what is not copied.
+    fn question(s: &Session, picked: Picked) -> R<Option<String>> {
+        let asked = read(s, |p, _| {
+            let doc = p.ledger.document();
+            Ok(match picked {
+                Picked::Footprint(d, _) => ecad_electrical::devices::commands::duplicate::next_tag(doc, &p.indexes.tag_high, d)
+                    .map(|new| Some(format!("Make {new}, a copy of {}?", ecad_electrical::devices::tags::tag_words(doc, d))))
+                    .map_err(|e| e.to_string()),
+                Picked::Item(i, ..) => match doc.panel_items().get(&i).and_then(|it| ecad_electrical::panel::commands::not_copied(&it.kind)) {
+                    Some(why) => Err(why.to_string()),
+                    None => Ok(None),
+                },
+            })
+        });
+        asked.map_err(other)?.map_err(other)
+    }
+
     /// The base point on the page.
     fn base_on_page(&self) -> Option<Vec2> {
         self.page.page_pt(self.picked?.face(), self.base?).map(crate::pointer::pick::v2)
@@ -396,10 +431,23 @@ impl MoveForm {
     fn step(&mut self, s: &mut Session, i: Input) -> R<Step> {
         match i {
             Input::Cancel => Ok(Step::Cancel),
+            Input::Enter | Input::Keyword(_) | Input::Text(_) if self.asks.is_some() => {
+                let no = matches!(&i, Input::Keyword(k) | Input::Text(k) if k.trim().to_ascii_lowercase().starts_with('n'));
+                self.asks = None;
+                if no {
+                    self.picked = None;
+                }
+                Ok(Step::Continue)
+            }
             Input::Enter => Ok(Step::Done),
+            Input::Point(_) if self.asks.is_some() => Ok(Step::Continue),
             Input::Point(p) => match (self.picked, self.base) {
                 (None, _) => {
-                    self.picked = Some(pick_at(s, &self.page, p)?);
+                    let picked = pick_at(s, &self.page, p)?;
+                    if self.copies {
+                        self.asks = Self::question(s, picked)?;
+                    }
+                    self.picked = Some(picked);
                     Ok(Step::Continue)
                 }
                 (Some(picked), None) => {
@@ -414,7 +462,7 @@ impl MoveForm {
                     if face != picked.face() {
                         params["face"] = json!(face.word());
                     }
-                    let why = match commit(s, "panelmove", &params) {
+                    let why = match commit(s, self.command(), &params) {
                         Ok(r) if r["changed"] == false => r["message"].as_str().unwrap_or_default().to_string(),
                         Ok(_) => return Ok(Step::Done),
                         Err(e) => e.to_string(),
@@ -431,10 +479,14 @@ impl MoveForm {
 
 impl Interactive for MoveForm {
     fn name(&self) -> &'static str {
-        "PANELMOVE"
+        if self.copies { "PANELCOPY" } else { "PANELMOVE" }
     }
     fn prompt(&self, _s: &Session) -> Prompt {
+        if let Some(asks) = &self.asks {
+            return Prompt::new(format!("{asks} [Yes/No] <Yes>"), Accept::TEXT).kw(&["Yes", "No"]);
+        }
         match (self.picked, self.base) {
+            (None, _) if self.copies => Prompt::new("Pick a rail, trunking run, cut-out or device to copy", Accept::POINT),
             (None, _) => Prompt::new("Pick a footprint, rail, trunking run or cut-out to move", Accept::POINT),
             (Some(_), None) => Prompt::new("Base point", Accept::POINT),
             (Some(_), Some(_)) => {
@@ -448,7 +500,7 @@ impl Interactive for MoveForm {
         }
     }
     fn input(&mut self, s: &mut Session, i: Input) -> R<Step> {
-        safely(s, "panelmove", |s| self.step(s, i))
+        safely(s, self.command(), |s| self.step(s, i))
     }
     fn preview(&self, s: &Session, cursor: Vec2) -> Vec<EntityKind> {
         let (Some(picked), Some((face, by))) = (self.picked, self.target(s, cursor, true)) else { return Vec::new() };

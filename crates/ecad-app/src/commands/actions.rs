@@ -1519,6 +1519,8 @@ pub const ACTIONS: &[Action] = &[
     with("panel.dimension.v", "dimension", &["Vertical"], "Vertical", Icon::Polyline, ToolGroup::Dimension, 1, &["dimension", "measure"]),
     slot("panel.move", "panelmove", Params::StartAt, "Move", Icon::Move, &[(K::Footprint, S::Left), (K::PanelItem, S::Left)], write),
     slot("panel.rotate", "panelrotate", Params::StartAt, "Rotate", Icon::Rotate, &[(K::Footprint, S::TopLeft), (K::PanelItem, S::TopLeft)], write),
+    slot("panel.copy", "panelcopy", Params::StartAt, "Copy", Icon::Duplicate, &[], write),
+    slot("panel.array", "panelarray", Params::StartAt, "Array on panel", Icon::DeviceGrid, &[], write),
     slot("footprint.goto", "contacts", Params::App(App::GotoOther), "Other view", Icon::GoTo, &[(K::Footprint, S::Right)], has_other),
     slot("footprint.remove", "removefootprint", Params::StartAt, "Remove from panel", Icon::Delete, &[(K::Footprint, S::Bottom)], write),
     slot("panelitem.delete", "deletepanelitem", Params::StartAt, "Delete", Icon::Delete, &[(K::PanelItem, S::Bottom)], write),
