@@ -959,6 +959,22 @@ pub struct Report {
     #[serde(default, skip_serializing_if = "Form::is_list")]
     #[merge(label = "form")]
     pub form: Form,
+    /// Whether a release writes it; left out while it is as a report of its kind has it ([`Report::released`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[merge(label = "in a release")]
+    pub release: Option<bool>,
+}
+
+impl Report {
+    /// Whether a release writes report `id`, which this is: as ticked, else those of [`IN_A_RELEASE`].
+    pub fn released(&self, id: ReportId) -> bool {
+        self.release.unwrap_or_else(|| IN_A_RELEASE.contains(&id))
+    }
+
+    /// Tick report `id`, which this is, for a release, or take its tick off.
+    pub fn set_released(&mut self, id: ReportId, on: bool) {
+        self.release = (on != IN_A_RELEASE.contains(&id)).then_some(on);
+    }
 }
 
 /// The project's reports: those a person made and the ready-made ones that were changed.
@@ -1003,6 +1019,9 @@ pub const READY_MADE: [ReportId; 12] = [
     FUSES,
     IO_LIST,
 ];
+
+/// The ready-made reports a release writes until their tick is taken off. Any other report is written once it is ticked.
+pub const IN_A_RELEASE: [ReportId; 8] = [PARTS_LIST, DEVICE_LIST, WIRE_LIST, WIRE_TYPES, CABLE_LIST, TERMINAL_LIST, CONNECTOR_PLAN, IO_LIST];
 
 /// The name the ready-made report `id` is shipped with.
 pub fn shipped_name(id: ReportId) -> Option<&'static str> {
@@ -1126,7 +1145,7 @@ pub fn ready_made(id: ReportId) -> Option<Report> {
     };
     // Drawn as a drawing pack has them, each cell boxed.
     let form = if matches!(id, CABLE_LIST | IO_LIST) { Form::Ruled } else { Form::List };
-    Some(Report { name: ReportName::new(shipped_name(id)?).ok()?, lists, place, roll_up: RollUp::All, form })
+    Some(Report { name: ReportName::new(shipped_name(id)?).ok()?, lists, place, roll_up: RollUp::All, form, release: None })
 }
 
 /// Report `id` of `doc`: the project's own record, else the ready-made one.

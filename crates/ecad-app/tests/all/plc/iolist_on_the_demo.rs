@@ -133,7 +133,7 @@ pub(super) fn csv(h: &mut H) -> Vec<BTreeMap<String, String>> {
     let list = ecad_electrical::releases::release::LISTS.iter().find(|s| s.id == "io-list").unwrap();
     let t = h.state_mut();
     let p = t.project().unwrap().clone();
-    let table = p.read(&mut t.cad.session, |p, _| (list.build)(&d, p.reports())).unwrap().unwrap();
+    let table = p.read(&mut t.cad.session, |p, _| list.table(&d, p.reports())).unwrap().unwrap();
     table.rows.iter().map(|r| table.headers.iter().map(|x| (*x).to_string()).zip(r.iter().map(|c| c.text.clone())).collect()).collect()
 }
 

@@ -231,7 +231,7 @@ fn a_cable_between_two_places_is_on_the_list_of_both() {
     let listed: Vec<&str> = listed["rows"].as_array().unwrap().iter().map(|r| r["tag"].as_str().unwrap()).collect();
     assert_eq!(listed, ["-W51", "-W50"]);
     // The file of a release is the ready-made list.
-    let released = release::LISTS.iter().find(|s| s.id == "cables").and_then(|s| (s.build)(&d, &o)).unwrap();
+    let released = release::LISTS.iter().find(|s| s.id == "cables").and_then(|s| s.table(&d, &o)).unwrap();
     assert_eq!(released, o.listed(&d, ecad_model::objects::report::CABLE_LIST).unwrap().table);
     assert_eq!(released.rows.len(), 4);
 }

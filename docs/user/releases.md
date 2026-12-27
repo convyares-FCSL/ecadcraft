@@ -110,6 +110,11 @@ shows:
 - the **Folder**: `release\Rev B` beside the project file, unless you type another;
 - **Writes**: what will be written, and why a list is left out (`No terminal strips in this
   project.`);
+- **Reports**: a tick for each report of the project, on while a release writes it. The lists below are ticked until you take
+  their tick off; the **Purchase list**, **Cable types**, **Fuses**, **Wires between cabinets** and the reports you made are
+  written once you tick them. A tick is kept in the project, and Undo takes it back. The terminal plan, the cable schedule
+  with each cable's cores, the PLC nodes and the I/O test sheet are not reports: they are always written. An issued
+  revision keeps the ticks it was issued with;
 - **CHECK**: the pre-release check (below). Click a row to show its place, ringed; the dialog stays
   open while you fix things, and the check follows.
 
@@ -128,6 +133,7 @@ The folder holds:
   `… wires.csv`, `… cables.csv`, `… wire types.csv`, `… connector plan.csv`, `… devices.csv`, `… terminals.csv` and `… IO list.csv` are the [Wire
   list, Cable schedule, Wire types, Connector plan, Device list, Terminal list and I/O list reports](reports.md#change-what-a-report-lists) with their columns, rows and order, as their pages show them; `… cable
   schedule.csv` has each cable's cores;
+- `… <report>.csv`: each other report that is ticked, by its name, as its page shows it;
 - `… lists.xlsx`: those lists again as one Excel workbook, a sheet for each
   ([Export as CSV or Excel](reports.md#export-as-csv-or-excel));
 - `… checks.csv`: every row of the check with its severity, group, kind, place and whether it was
@@ -154,9 +160,9 @@ What each check means is in [checks.md](checks.md).
 Typed: `prerelease {}` (the check's groups with their rows as `checks` gives them, the counts,
 the files `release` would write and what it would refuse; read only), `release {}`,
 `release {"accept":"errors"}`, `release {"provisional":"finalise"}` (or `"issue"`),
-`release {"folder":"C:/tmp/out/Rev B"}`, `release {"colour":"mono"}`. `release` answers the folder,
+`release {"folder":"C:/tmp/out/Rev B"}`, `release {"reports":["bom","wires"]}` (those lists, whatever is ticked), `release {"colour":"mono"}`. `release` answers the folder,
 each file written with its size and SHA-256, the lists left out and the transaction it recorded.
-What each takes and answers is in `describe_command`.
+`report {"report": "Purchase list", "release": true}` ticks a report, and `false` takes its tick off. What each takes and answers is in `describe_command`.
 
 ## Write an issued revision's folder again
 

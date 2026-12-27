@@ -120,6 +120,9 @@ pub struct ReportParams {
     /// How its page draws it: `list`, or `ruled` with its columns boxed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub form: Option<Form>,
+    /// Whether a release writes it (default for a new one: no).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub release: Option<bool>,
 }
 
 /// What `report` answers.
@@ -202,7 +205,15 @@ impl ReportParams {
         let lists = was.lists.with(&choices(self, was.lists.words())?).map_err(|NoColumn { word, columns }| {
             CmdError::input(format!("That list has no column `{}`; it has {}.", word.as_str(), columns.join(", ")))
         })?;
-        Ok(Report { name, lists, place, roll_up: self.roll_up.unwrap_or(was.roll_up), form: self.form.unwrap_or(was.form) })
+        // A copy is not written because the report it starts as is.
+        let release = if own.is_some() { was.release } else { None };
+        let mut after = Report { name, lists, place, roll_up: self.roll_up.unwrap_or(was.roll_up), form: self.form.unwrap_or(was.form), release };
+        match (self.release, own) {
+            (Some(on), Some(id)) => after.set_released(id, on),
+            (Some(on), None) => after.release = on.then_some(true),
+            (None, _) => {}
+        }
+        Ok(after)
     }
 }
 
@@ -268,7 +279,7 @@ fn change_of_page(doc: &Document, ids: &mut IdAllocator, page: PageId, p: &Repor
     }
     let start = kept.clone().or_else(|| report::ready_made(WIRE_LIST)).ok_or_else(|| CmdError::refused("There is no wire list to start from."))?;
     let mut after = p.apply(doc, None, start)?;
-    if Some(&after) == kept.as_ref() {
+    if kept.as_ref().is_some_and(|k| *k == Report { release: k.release, ..after.clone() }) && p.release.is_none() {
         return Ok((id, after.name.to_string(), Vec::new()));
     }
     if p.name.is_none() {

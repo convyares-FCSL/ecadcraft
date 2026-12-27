@@ -526,11 +526,11 @@ fn the_release_lists_the_nodes_or_says_why_not() {
     assert_eq!((list.suffix, list.missing_why), (" PLC nodes.csv", "No PLC nodes."));
     let F { mut h, .. } = fixture(5150);
     let d = h.doc();
-    let t = h.cfg(|p| (list.build)(&d, p.reports())).expect("a table");
+    let t = h.cfg(|p| list.table(&d, p.reports())).expect("a table");
     assert_eq!(t.rows.len(), 5, "the node, three slots, the next free slot");
     let mut empty = H::new(5151);
     let d = empty.doc();
-    assert!(empty.cfg(|p| (list.build)(&d, p.reports())).is_none());
+    assert!(empty.cfg(|p| list.table(&d, p.reports())).is_none());
     let pre = empty.run("prerelease", json!({})).unwrap();
     let missing = pre["not_included"].as_array().cloned().unwrap_or_default();
     assert!(missing.iter().any(|x| x["slot"] == "plc-nodes"), "{pre}");

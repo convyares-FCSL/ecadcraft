@@ -412,7 +412,7 @@ has, heat loss, whether the parts list has it, its symbol, web addresses and [us
 What a device draws, whether it is in its panel and what is still to draw are on the screen alone: they are work to do.
 
 **Terminal list** (`newpage {"report": "Terminal list"}`) has a row for every terminal, under a heading for each strip with its location
-and how many terminals it has. The terminal is in the middle, with what lands on clamp 1 at its left and on clamp 2 at its right: where the wire
+and how many of its terminals are drawn. The terminal is in the middle, with what lands on clamp 1 at its left and on clamp 2 at its right: where the wire
 goes, its cable, core and wire number. **Several wires on one clamp** have a line each, so a wire reads across to its own target. A
 file has them in one cell, in the same order in each column. A three-level terminal has a row for each level. To see the
 strip drawn, or to give every accessory and marker, add a [terminal plan or terminal strips page](terminal-strips.md#strip-pages).
@@ -535,6 +535,7 @@ By command:
 - A filter line with no `field` is of any column: `[{"test": {"contains": "W01"}}]`.
 - `"roll_up": "2"` shows its locations to that level.
 - `"form": "ruled"` boxes its columns on the page; `"list"` does not.
+- `"release": true` has a release write it, `false` not: the tick of the [Release dialog](releases.md).
 
 `"page"` in place of `report` changes what one page shows, and no other page. `newpage {"new_report": {…}}` makes a page with a
 report of its own, with the same choices.
@@ -571,6 +572,10 @@ Each list has columns of its own, which Properties offers and a refusal names:
   `run_length` and `estimate`.
 - **Fuses:** `item`, `fuse`, `description`, `device_type`, `rating`, `manufacturer`, `manufacturer_part_no`, `supplier`,
   `supplier_part_no` and `location`. Supplier and Supplier Part No are off until you add them.
+
+The text of a report page is as high whatever columns it has, and none of it is cut: a long text goes on over more lines. When
+the columns ticked need more width than the sheet has, their texts are drawn narrower too, and the page's Properties say so under
+**Columns**, with the columns to untick to make room.
 
 Under its title a page says what it covers: `+CP1 and all in it. Size is 0.75. 64 of 212 wires`. With more than one sheet,
 each says which it is: `Sheet 2 of 5`. A page whose report was removed says so. Its title block's

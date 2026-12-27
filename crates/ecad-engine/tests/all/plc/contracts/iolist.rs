@@ -102,13 +102,13 @@ fn the_release_csv_and_its_missing_reason() {
     let slot_number = ecad_electrical::releases::release::LISTS.iter().find(|s| s.id == "io-list").expect("an io-list slot");
     assert_eq!(slot_number.suffix, " IO list.csv");
     let d = h.doc();
-    let t = h.cfg(|p| (slot_number.build)(&d, p.reports())).expect("a table");
+    let t = h.cfg(|p| slot_number.table(&d, p.reports())).expect("a table");
     assert_eq!(t.rows.len(), 36);
     let csv = ecad_electrical::reports::csv(&t, true);
     assert!(csv.contains("-N01S01"));
     let mut empty = H::new(4544);
     let d = empty.doc();
-    assert!(empty.cfg(|p| (slot_number.build)(&d, p.reports())).is_none());
+    assert!(empty.cfg(|p| slot_number.table(&d, p.reports())).is_none());
     assert_eq!(slot_number.missing_why, "No PLC slots with channels.");
 }
 

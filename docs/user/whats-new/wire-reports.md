@@ -34,6 +34,10 @@
   **Supplier columns on the fuse list** (`bom.lists.supplier`) and **User field columns of the cable report**
   (`bom.column.cable_user`) are gone: the reports have the columns.
 - The filter over **Wiring ▸ Cables** looks in every column the cable schedule can have, shown or not.
+- **Wiring ▸ Cables** sorts every cable by the column you click, not only those of the page shown, and has one page bar.
 - A report page says under its title what it covers, and keeps a group together on one sheet where it fits.
 - **Add to project** offers the **Fuses** page.
+- **Tick which reports a release writes** in the Release dialog, one tick for each report, your own too. What was written before is
+  ticked. See [Releases](../releases.md).
+- A report page with more columns than fit says so in its Properties, and which to untick.
 - An export of a list leaves out the columns you hid.

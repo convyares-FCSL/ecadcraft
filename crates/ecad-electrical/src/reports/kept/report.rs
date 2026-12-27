@@ -231,6 +231,25 @@ pub(crate) trait ListRows: ListColumn + ReportColumn {
     }
 }
 
+/// The width each column of `lists` has on A3, in millimetres, in the report's order; `None` takes what the others leave.
+pub(crate) fn own_widths(lists: &Lists) -> Vec<Option<f64>> {
+    fn of<C: ListRows>(c: &Choices<C>) -> Vec<Option<f64>> {
+        c.columns.iter().map(|c| c.field.width()).collect()
+    }
+    match lists {
+        Lists::Wires(c) => of(c),
+        Lists::CableTypes(c) => of(c),
+        Lists::WireTypes(c) => of(c),
+        Lists::Fuses(c) => of(c),
+        Lists::Cables(c) => of(c),
+        Lists::Parts(c) => of(c),
+        Lists::ConnectorPins(c) => of(c),
+        Lists::Devices(c) => of(c),
+        Lists::Terminals(c) => of(c),
+        Lists::PlcChannels(c) => of(c),
+    }
+}
+
 /// The reports worked out so far, and the pages laid out from them.
 #[derive(Debug, Default)]
 pub(crate) struct Kept {

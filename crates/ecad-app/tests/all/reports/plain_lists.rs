@@ -123,3 +123,25 @@ fn pictures_of_the_lists_and_their_pages() {
         }
     }
 }
+
+#[test]
+fn the_page_card_names_the_columns_to_untick_when_they_do_not_fit() {
+    use ecad_app::reports::report_choices::TOO_MANY;
+    use ecad_model::Word as _;
+    let deltas = Deltas::default();
+    let (_tmp, mut h) = demo(deltas.clone());
+    show(&mut h, ListsView::Devices);
+    click(&mut h, PUSH);
+    let page = last_page(&mut h);
+    h.state_mut().choose_workspace(Workspace::Draw);
+    h.state_mut().show_page(page).unwrap();
+    h.state_mut().open_inspector(ecad_app::shell::state::RightTab::Page);
+    h.run_steps(8);
+    assert!(h.query_by_id(TOO_MANY).is_none(), "it fits as it comes");
+    let all: Vec<_> = report::DeviceColumn::WORDS.iter().map(|w| serde_json::json!({"field": w})).collect();
+    crate::plc::counts_on_the_demo::run(&mut h, "report", serde_json::json!({"page": page.hex(), "columns": all})).unwrap();
+    crate::inspector::tabs::only(&mut h, ecad_app::shell::cards::Card::Page);
+    h.run_steps(8);
+    assert!(h.query_by_id(TOO_MANY).is_some());
+    picture(&h, &deltas, "too-many-columns.png");
+}

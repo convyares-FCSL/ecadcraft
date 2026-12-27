@@ -3,12 +3,12 @@
 
 use std::sync::Arc;
 
-use ecad_electrical::pages::generated::Laid;
+use ecad_electrical::pages::generated::{Laid, too_many_columns};
 use ecad_electrical::releases::release::{LISTS, page_table};
 use ecad_electrical::reports::Table;
 use ecad_electrical::reports::kept::Listed;
-use ecad_model::objects::report::{DEVICE_LIST, IO_LIST, TERMINAL_LIST};
-use ecad_model::{DeviceId, GenKind, PageId, ReportId};
+use ecad_model::objects::report::{DEVICE_LIST, IO_LIST, READY_MADE, TERMINAL_LIST, shipped_name};
+use ecad_model::{DeviceId, GenKind, PageId, ReportId, Word as _};
 use serde_json::json;
 
 use crate::common::{H, id, place};
@@ -37,7 +37,7 @@ fn page_of(h: &mut H, name: &str) -> (PageId, Table, Laid) {
 fn released(h: &mut H, slot: &str) -> Option<Table> {
     let doc = h.doc();
     let list = LISTS.iter().find(|s| s.id == slot).unwrap_or_else(|| panic!("no {slot} in a release"));
-    h.cfg(|p| (list.build)(&doc, p.reports()))
+    h.cfg(|p| list.table(&doc, p.reports()))
 }
 
 /// A device at `at`, tagged and in `location`.
@@ -122,4 +122,37 @@ fn a_release_has_the_devices_and_the_terminals_only_where_there_are_some() {
     device(&mut h, "coil", "-K1", "+CP1", (100.0, 100.0));
     assert_eq!(released(&mut h, "devices").unwrap().rows.len(), 1);
     assert_eq!(released(&mut h, "terminals"), None);
+}
+
+#[test]
+fn a_page_with_more_columns_than_fit_says_which_to_untick_and_cuts_no_text() {
+    let mut h = H::new(0x10_0605);
+    let far = "A lamp whose description is far longer than any column of this page is wide";
+    let lamp = device(&mut h, "lamp", "-P1", "+CP1", (100.0, 260.0));
+    h.run("setprop", json!({"device": lamp.hex(), "key": "description", "value": far})).unwrap();
+    h.run("wire", json!({"points": [[100, 255], [100, 100]]})).unwrap();
+    // Every report fits its sheet as it comes.
+    for id in READY_MADE {
+        let (page, ..) = page_of(&mut h, shipped_name(id).unwrap());
+        assert_eq!(too_many_columns(&h.doc(), page), [0usize; 0], "{:?}", shipped_name(id));
+    }
+    let (page, ..) = page_of(&mut h, "Device list");
+    let words = ecad_model::objects::report::DeviceColumn::WORDS;
+    let all: Vec<_> = words.iter().map(|w| json!({"field": w})).collect();
+    h.run("report", json!({"page": page.hex(), "columns": all})).unwrap();
+    let off = too_many_columns(&h.doc(), page);
+    assert!(!off.is_empty() && !off.contains(&0) && off.last() == Some(&(words.len() - 1)), "{off:?}");
+    // Nothing on it is cut, and its text is as high as on any other page.
+    let doc = h.doc();
+    let parts = h.cfg(|p| ecad_engine::pages::generated::parts_of(&doc, page, Some(p.reports())));
+    let texts: Vec<&str> =
+        parts.iter().filter_map(|p| if let ecad_canvas::doc::EntityKind::Text(t) = &p.kind { Some(&*t.value) } else { None }).collect();
+    assert!(!texts.iter().any(|t| t.ends_with('\u{2026}')), "{texts:?}");
+    for word in far.split(' ') {
+        assert!(texts.iter().any(|t| t.contains(word)), "{word}: {texts:?}");
+    }
+    // Without those columns the others have the width they need.
+    let left: Vec<_> = all.iter().enumerate().filter(|(i, _)| !off.contains(i)).map(|(_, c)| c.clone()).collect();
+    h.run("report", json!({"page": page.hex(), "columns": left})).unwrap();
+    assert!(too_many_columns(&h.doc(), page).is_empty());
 }
