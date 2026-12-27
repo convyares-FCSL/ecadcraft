@@ -39,6 +39,7 @@ pub(crate) fn lists(f: &mut Fields<'_, '_, '_>, a: &Lists, t: &Lists, s: &Lists)
         (Lists::Fuses(a), Lists::Fuses(t), Lists::Fuses(s)) => Lists::Fuses(choices(f, a, t, s)),
         (Lists::Cables(a), Lists::Cables(t), Lists::Cables(s)) => Lists::Cables(choices(f, a, t, s)),
         (Lists::Parts(a), Lists::Parts(t), Lists::Parts(s)) => Lists::Parts(choices(f, a, t, s)),
+        (Lists::ConnectorPins(a), Lists::ConnectorPins(t), Lists::ConnectorPins(s)) => Lists::ConnectorPins(choices(f, a, t, s)),
         _ => f.value("lists", "list", a, t, s, Shown::shown),
     }
 }
@@ -105,6 +106,7 @@ impl Shown for Lists {
             Lists::Fuses(_) => "fuses",
             Lists::Cables(_) => "cables",
             Lists::Parts(_) => "parts",
+            Lists::ConnectorPins(_) => "connector pins",
         }
         .into()
     }

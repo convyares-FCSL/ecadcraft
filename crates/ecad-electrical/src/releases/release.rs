@@ -62,10 +62,11 @@ pub(crate) const MAX_STEM: usize = 80;
 pub const DEFAULT_ROWS: usize = 50;
 pub const MAX_ROWS: usize = 2000;
 
-/// Said by the slots for a project with no strips, loose wires or cables.
+/// Said by the slots for a project with no strips, loose wires, cables or connectors.
 pub const NO_STRIPS: &str = "No terminal strips in this project.";
 pub(crate) const NO_WIRES: &str = "No loose wires in this project.";
 pub(crate) const NO_CABLES: &str = "No cables in this project.";
+pub(crate) const NO_CONNECTORS: &str = "No connectors in this project.";
 /// Said for a project that was never saved.
 pub const NEEDS_FILE: &str = "The project has no file yet: use Save As first, so the revision is kept with it and the folder has a place.";
 
@@ -316,6 +317,11 @@ fn terminal_block_plan(_: &Document, o: &crate::reports::kept::ReportModels) -> 
 fn cable_schedule(_: &Document, o: &crate::reports::kept::ReportModels) -> Option<Table> {
     (o.cable_count() > 0).then(|| o.cable_schedule_csv())
 }
+/// The ready-made connector plan, when the project has a connector that mates.
+fn connector_plan(doc: &Document, o: &crate::reports::kept::ReportModels) -> Option<Table> {
+    let has = crate::reports::connector_plan::connectors(doc).next().is_some();
+    has.then(|| o.listed(doc, ecad_model::objects::report::CONNECTOR_PLAN).map(|l| l.file_table())).flatten()
+}
 
 impl Slot {
     /// What its list is called: its file's name after the revision, without the kind of file.
@@ -328,13 +334,14 @@ impl Slot {
 pub const WORKBOOK: (&str, &str) = ("lists-excel", " lists.xlsx");
 
 /// The generated lists, in folder order. The book, `checks` and the manifest are always written.
-pub const LISTS: [Slot; 9] = [
+pub const LISTS: [Slot; 10] = [
     Slot { id: "bom", suffix: " BOM.csv", build: bom, missing_why: "" },
     Slot { id: "wires", suffix: " wires.csv", build: wires, missing_why: "" },
     Slot { id: "wire-types", suffix: " wire types.csv", build: wire_types, missing_why: NO_WIRES },
     Slot { id: "cables", suffix: " cables.csv", build: cables, missing_why: "" },
     Slot { id: "terminal-block-plan", suffix: " terminal plan.csv", build: terminal_block_plan, missing_why: NO_STRIPS },
     Slot { id: "cable-schedule", suffix: " cable schedule.csv", build: cable_schedule, missing_why: NO_CABLES },
+    Slot { id: "connector-plan", suffix: " connector plan.csv", build: connector_plan, missing_why: NO_CONNECTORS },
     // ` IO list.csv` (a `/` cannot be in a file name).
     // The node overview, before the I/O list in the book.
     Slot { id: "plc-nodes", suffix: " PLC nodes.csv", build: plc_nodes, missing_why: crate::plc::sheets::NO_NODES },
@@ -423,12 +430,13 @@ fn io_test(doc: &Document, o: &crate::reports::kept::ReportModels) -> Option<Tab
 }
 
 /// Whether `slot` gives a list for `doc` (the check's Writes line, before anything is built):
-/// Lists only when the project has strips or cables.
+/// Lists only when the project has something to put in them.
 pub fn slot_gives(slot: &Slot, doc: &Document) -> bool {
     match slot.id {
         "terminal-block-plan" => doc.devices().keys().any(|c| crate::terminal_strips::strip_of(doc, *c).is_some()),
         "wire-types" => doc.wires().keys().any(|w| crate::reports::wire_types::is_cut(doc, *w)),
         "cable-schedule" => !doc.cables().is_empty(),
+        "connector-plan" => crate::reports::connector_plan::connectors(doc).next().is_some(),
         "io-list" | "io-test" => doc.devices().keys().any(|c| crate::plc::node::has_channels(doc, *c)),
         "plc-nodes" => doc.devices().values().any(crate::plc::is_plc),
         _ => slot.missing_why.is_empty(),

@@ -481,9 +481,9 @@ pub fn names_for(names: &Names, n: usize) -> Result<Vec<String>, CmdError> {
     }
 }
 
-/// The pins connector `c` offers, in name order: those drawn, then the ones its pin count and
+/// Every pin connector `c` has, in name order: those drawn, then the ones its pin count and
 /// naming imply (numbers 1…n, or letters A…).
-fn candidates(doc: &Document, c: DeviceId, d: &Drawn) -> Vec<String> {
+pub(crate) fn pins_of(doc: &Document, c: DeviceId, d: &Drawn) -> Vec<String> {
     // A typed list: its names in order, then any other pin drawn.
     if let Some(mut list) = pin_names(doc, c) {
         for x in &d.order {
@@ -530,7 +530,7 @@ pub fn next_pin(doc: &Document, c: DeviceId, side: Side, taken: &BTreeSet<(Side,
         Side::Both => !on(Side::Socket, n) && !on(Side::Plug, n),
         s => !on(s, n),
     };
-    let cands = candidates(doc, c, &d);
+    let cands = pins_of(doc, c, &d);
     let mut all: Vec<String> = cands.clone();
     for (_, n) in taken {
         if !all.contains(n) {

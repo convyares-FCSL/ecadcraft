@@ -628,13 +628,33 @@ fn far_cell(doc: &Document, o: &ReportModels, w: WireId, far: End, cx: &PageCx) 
 }
 
 /// The potential of the net connection point `t` is on; where a jumper bar or wire joins several, all of them.
-fn potential_at(doc: &Document, t: ConnectionPointId) -> Option<String> {
+pub(crate) fn potential_at(doc: &Document, t: ConnectionPointId) -> Option<String> {
     let conn = doc.connectivity();
     let net = conn.net(conn.net_of_connection_point(t)?)?;
     let w = &doc.settings().wiring;
     let mut names: BTreeSet<String> = net.potentials.keys().map(|id| w.potential_name(*id)).collect();
     names.extend(ecad_model::connectivity::wiring::net_potential(doc, net).name);
     (!names.is_empty()).then(|| names.into_iter().collect::<Vec<_>>().join(" + "))
+}
+
+/// The names of the continuations with no counterpart that the lines from connection point `t` end at. Such a line carries no wire.
+pub(crate) fn open_continuations(doc: &Document, t: ConnectionPointId) -> Vec<String> {
+    let mut out = Vec::new();
+    for r in doc.routes_at(t) {
+        if ecad_model::connectivity::wire_order::wire_of_route(doc, r).is_some() {
+            continue;
+        }
+        let Some(route) = doc.routes().get(&r) else { continue };
+        let Some(far) = route.ends.iter().filter_map(|e| e.point()).find(|p| *p != t) else { continue };
+        let Some(a) = doc.connection_points().get(&far).and_then(|p| p.owner.aid()) else { continue };
+        out.extend(Some(crate::continuations::display_name(doc, a)).filter(|name| !name.is_empty()));
+    }
+    out
+}
+
+/// Whether a line from one of `points` ends on nothing.
+pub(crate) fn ends_open(doc: &Document, points: &[ConnectionPointId]) -> bool {
+    !open_lines(doc, points).is_empty()
 }
 
 /// The lines from a level's connection points `points` that end on nothing, by the rule of the Checks list's open ends: a
@@ -858,17 +878,7 @@ pub(crate) fn strip_data(doc: &Document, c: DeviceId, o: &ReportModels, cx: &Pag
         }
         // A line that lands on this clamp and ends in a continuation with no counterpart carries no wire: the
         // clamp still names where it goes, by the continuation's name. A counterpart's reference (a wire) wins.
-        for r in doc.routes_at(t) {
-            if ecad_model::connectivity::wire_order::wire_of_route(doc, r).is_some() {
-                continue;
-            }
-            let Some(route) = doc.routes().get(&r) else { continue };
-            let Some(far) = route.ends.iter().filter_map(|e| e.point()).find(|p| *p != t) else { continue };
-            let Some(a) = doc.connection_points().get(&far).and_then(|p| p.owner.aid()) else { continue };
-            let name = crate::continuations::display_name(doc, a);
-            if name.is_empty() {
-                continue;
-            }
+        for name in open_continuations(doc, t) {
             let cell = SideCell {
                 clamp: on,
                 conductor: None,

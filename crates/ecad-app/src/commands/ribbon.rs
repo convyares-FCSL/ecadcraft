@@ -980,6 +980,7 @@ pub fn groups(workspace: Workspace, tab: Tab, page: PageType) -> &'static [Group
         (Workspace::Library, Tab::Images) => IMAGES,
         (Workspace::Library, _) => LIBRARY,
         (Workspace::Terminals, Tab::Strips) => TERMINALS,
+        (Workspace::Terminals, Tab::Connectors) => CONNECTORS,
         _ => TABLE,
     }
 }
@@ -1064,6 +1065,13 @@ pub const WIRES_ON_PAGE: &[Group] = &[ROWS, WIRES_NUMBER, WIRES_SHOW, WIRES_DATA
 
 /// [`CABLES`] once a page shows the cable list.
 pub const CABLES_ON_PAGE: &[Group] = &[CABLE, CABLES_DETAIL, CABLES_SHOW, CABLES_DATA, REPORT_UPDATE, GO_TO, EDITORS];
+
+/// Terminals ▸ Connectors: the list, its page and its row's drawing; a connector is drawn on a page.
+const CONNECTORS: &[Group] = &[CABLES_SHOW, LIST_DATA, REPORT_GROUP, GO_TO, EDITORS];
+/// [`CONNECTORS`] once a page shows the connector plan.
+pub const CONNECTORS_ON_PAGE: &[Group] = &[CABLES_SHOW, LIST_DATA, REPORT_UPDATE, GO_TO, EDITORS];
+/// A list that only goes out.
+const LIST_DATA: Group = g("Data", 1, &[EXPORT], &[]);
 
 /// Wiring ▸ Cables: add or assign a cable, turn and go to the one picked, then the table's own.
 const CABLES: &[Group] = &[CABLE, CABLES_DETAIL, CABLES_SHOW, CABLES_DATA, REPORT_GROUP, GO_TO, EDITORS];

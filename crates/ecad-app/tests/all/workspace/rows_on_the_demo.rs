@@ -213,7 +213,11 @@ fn every_list_s_ribbon_keeps_its_own_buttons_in_view() {
         h.state_mut().show_project_tab(list);
         h.run_steps(6);
         let (workspace, tab) = list.home();
-        let groups = ecad_app::commands::ribbon::groups(workspace, tab, Default::default());
+        // The demo has a page of its cables, so their list offers Update page.
+        let groups = match list {
+            ListsView::Cables => ecad_app::commands::ribbon::CABLES_ON_PAGE,
+            _ => ecad_app::commands::ribbon::groups(workspace, tab, Default::default()),
+        };
         let on_screen = |h: &H, label: &str| {
             let named = |l: String| l.strip_prefix(label).is_some_and(|rest| rest.is_empty() || rest.starts_with(" ("));
             h.query_all_by_role(eframe::egui::accesskit::Role::Button).any(|n| n.accesskit_node().label().is_some_and(named))

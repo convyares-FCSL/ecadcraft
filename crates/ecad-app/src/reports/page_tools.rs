@@ -80,6 +80,7 @@ impl App {
                 Lists::Cables(_) | Lists::CableTypes(_) => ListsView::Cables,
                 Lists::Fuses(_) => ListsView::Devices,
                 Lists::Parts(_) => ListsView::Reports,
+                Lists::ConnectorPins(_) => ListsView::Connectors,
             })
         });
         lists.flatten().unwrap_or(ListsView::Wires)

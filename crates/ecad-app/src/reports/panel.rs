@@ -169,6 +169,8 @@ pub struct Reports {
     pub cables: crate::cables::list::CablesView,
     pub wires_shown: bool,
     pub cables_shown: bool,
+    /// Terminals ▸ Connectors, kept in step while shown.
+    pub connectors: crate::reports::plain_list::PlainList<ecad_model::objects::report::ConnectorColumn>,
     /// Project ▸ Power, kept in step while shown.
     pub power: crate::power::list::PowerView,
     pub power_shown: bool,
@@ -260,6 +262,9 @@ impl Reports {
                 self.cables.source.rating.sync_from_supply(serial, p, s);
             }
         }
+        if self.connectors.shown {
+            self.connectors.pages.sync((serial, p.change_count()), p.ledger.document());
+        }
         if self.power_shown {
             self.power.sync(serial, p);
         }
@@ -290,6 +295,9 @@ impl Reports {
         }
         if self.cables_shown {
             self.cables.sync(serial, doc, o);
+        }
+        if self.connectors.shown {
+            crate::terminal_strips::connectors::sync(&mut self.connectors, serial, doc, o);
         }
         // The counts on the tabs, from kept counts (no rows made).
         if self.counted != Some((serial, o.build_id)) {
@@ -367,6 +375,7 @@ impl Reports {
         self.connection_points.invalidate();
         self.wires.invalidate();
         self.cables.invalidate();
+        self.connectors.invalidate();
     }
 
     /// The result of the last [`Out::Run`]: a terminal plan edit's refusal shows under its cell.

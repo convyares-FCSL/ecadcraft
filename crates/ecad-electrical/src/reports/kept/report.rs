@@ -11,7 +11,7 @@
 //! - Rows are put in order as every list is ([`ecad_model::naming::order`]), blanks last, then as the list has them (wires by
 //!   number). Under headings by page, a heading is the page's number.
 //! - The list on screen reads the same: its search looks in the same words, and it is sorted by the same values ([`wire_rank`]).
-//! - A wire is in a place when both its ends are, a cable when one is, a fuse by its own location. A wire between cabinets has each end in a cabinet, not the same one, and is
+//! - A wire is in a place when both its ends are, a cable when one is, a connector's pin when either half is, a fuse by its own location. A wire between cabinets has each end in a cabinet, not the same one, and is
 //!   no core of a cable; an end in no cabinet is not judged ([`crate::panel::enclosure_of`]).
 //!
 //! One pass over the list's rows, and one sort of those listed. Kept until the models are worked out again.
@@ -21,11 +21,11 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use ecad_model::naming::order::{self, Rank, RowRank};
 use ecad_model::objects::report::{
-    self, CableColumn, Choices, FilterLine, Form, ListColumn, Lists, PartColumn, Place, Report, RollUp, Test, WireColumn, WireTypeColumn,
+    self, CableColumn, Choices, ConnectorColumn, FilterLine, Form, ListColumn, Lists, PartColumn, Place, Report, RollUp, Test, WireColumn,
+    WireTypeColumn,
 };
 use ecad_model::{DeviceId, EnclosureId, ReportId};
 
-use super::columns::wire_cell;
 use super::*;
 use crate::language::{Language, Prints as _};
 use crate::locations::designations::{self, Aspect};
@@ -93,6 +93,7 @@ pub enum RowsOf {
     Fuses,
     Cables(Vec<CableColumn>, Vec<ecad_model::CableId>),
     Parts(Vec<PartColumn>, Vec<BomRow>),
+    ConnectorPins(Vec<ConnectorColumn>, Vec<crate::reports::connector_plan::ConnectorPin>),
 }
 
 /// How a report's page draws its table.
@@ -246,7 +247,7 @@ fn value(cell: &Cell) -> &str {
 }
 
 /// What `cell` of a column is sorted by: a size and a length as numbers.
-fn rank_of<C: ReportColumn>(c: C, cell: &Cell) -> Rank {
+pub fn rank_of<C: ReportColumn>(c: C, cell: &Cell) -> Rank {
     let text = value(cell);
     let number = c.sorts_as_number().then(|| text.trim().parse().ok()).flatten();
     number.map_or_else(|| Rank::Text(text.to_string()), Rank::Number)
@@ -453,6 +454,13 @@ impl ReportModels {
         Some(l)
     }
 
+    /// The list report `id` is of, as it is shown on screen: every row of the project with every column the list has, in the list's
+    /// own order and under no headings.
+    pub fn on_screen(&self, doc: &Document, id: ReportId) -> Option<Listed> {
+        let r = report::report(doc, id)?;
+        Some(self.list(doc, &Report { lists: r.lists.whole(), place: Place::Project, roll_up: RollUp::All, ..r.into_owned() }))
+    }
+
     /// Page `page` as laid out, worked out by `make` the first time.
     pub(crate) fn laid_page(&self, page: PageId, make: impl FnOnce() -> crate::pages::generated::Laid) -> Arc<crate::pages::generated::Laid> {
         once(&self.kept_reports.laid, page, || Arc::new(make()))
@@ -484,6 +492,7 @@ impl ReportModels {
             Lists::Fuses(c) => self.list_of(doc, report, c),
             Lists::Cables(c) => self.list_of(doc, report, c),
             Lists::Parts(c) => self.list_of(doc, report, c),
+            Lists::ConnectorPins(c) => self.list_of(doc, report, c),
         }
     }
 
