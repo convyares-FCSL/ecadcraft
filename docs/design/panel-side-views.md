@@ -3,10 +3,11 @@
 A panel layout page shows any side of a cabinet, outside and inside, and the cabinet cut open from the side, which tells whether the shut door
 clears what stands behind it.
 
-**Partly built.** This is the approved design; the work is PAN-33 on the [roadmap](../roadmap.md). The twelve faces and the views of them, by hand, are
+**Built**, and not yet tried by hand; the work is PAN-33 on the [roadmap](../roadmap.md). The twelve faces and the views of them, by hand, are
 built ([Panel layout](../user/panel-layout.md#sides)). So are fitted plates, by hand ([Fitted plates](../user/panel-layout.md#fitted-plates)), and the
 depth views with their check, from sizes ([Depth](../user/panel-layout.md#depth-does-the-door-shut)). Walls and fitted plates go
-to 3D and come back ([Panel layout in 3D](../user/panel-3d.md#other-sides)). True outlines in the depth views are not built.
+to 3D and come back ([Panel layout in 3D](../user/panel-3d.md#other-sides)), and the depth views draw a device with its outline from 3D
+([Outlines from the side](../user/panel-3d.md#outlines-from-the-side)). The plugin that sends walls and outlines is in no package yet.
 
 ![An A3 layout page with a depth view, the plate, the door and the right side, the list that chooses them, and the depth view from sizes and from 3D](../images/panel-side-views.png)
 
