@@ -67,7 +67,7 @@ fn the_panel_page_footprints_and_deleting_the_enclosure_record_one_transaction_e
 #[test]
 fn deleteenclosure_with_drawing_and_newpage_panel_with_no_location_are_refused_in_words() {
     let mut c = writer(SEED);
-    c.exec("designationadd", json!({"aspect": "location", "code": "+CP1"}));
+    c.exec("designationadd", json!({"aspect": "location", "tag": "+CP1"}));
     c.exec("newpage", json!({"location": "+CP1"}));
     c.exec("line", json!({"points": [[0, 15], [60, 15]]}));
     let before = c.log();

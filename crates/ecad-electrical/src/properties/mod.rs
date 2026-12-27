@@ -44,6 +44,8 @@ pub enum Target {
 pub enum SectionKind {
     Page,
     Box,
+    /// A device's outline.
+    Outline,
     Device,
     Continuation,
     Wire,
@@ -62,6 +64,7 @@ impl SectionKind {
         match self {
             SectionKind::Page => "page",
             SectionKind::Box => "box",
+            SectionKind::Outline => "outline",
             SectionKind::Device => "device",
             SectionKind::Continuation => "continuation",
             SectionKind::Wire => "wire",
@@ -139,12 +142,12 @@ pub struct Row {
     pub inherited: bool,
     /// Several selected objects differ: `*varies*`.
     pub varies: bool,
-    /// Suggestions (a combo): Status, Sheet; a function's or location's codes from the list.
+    /// Suggestions (a combo): Status, Sheet; a function's or location's tags from the list.
     pub choices: Vec<String>,
     /// A function's or location's entries, in tree order: what `choices` are the full designations of.
     pub entries: Vec<crate::locations::designations::Entry>,
     /// An unset function or location's proposal from the selected
-    /// symbol's context: the code, and where it comes from (`From the box on 105`). Shown as a
+    /// symbol's context: the tag, and where it comes from (`From the box on 105`). Shown as a
     /// **Use +CP1** link that sets it.
     pub proposal: Option<(String, String)>,
     /// A tag row's state: what its tag is, `None` without a tag or on other rows. Not a
@@ -253,7 +256,7 @@ pub fn page_section(doc: &Document, registry: &ecad_model::registry::data::Regis
     let page_type = crate::styles::page::type_of(doc, page);
     rows.push(Row::ro("page_type", "Page type", ecad_model::registry::styles::name(doc, &crate::styles::page::CATALOGUE, &page_type)));
     for (key, label) in [(FUNCTION_KEY, "Function"), (LOCATION_KEY, "Location")] {
-        // Stored as entry keys, shown as codes (page and project fields).
+        // Stored as entry keys, shown as tags (page and project fields).
         let shown = |v: Option<String>| v.map(|v| crate::locations::designations::display(doc, key, &v));
         let a = crate::locations::designations::Aspect::of_property(key);
         let own = a.and_then(|a| pg.and_then(|x| crate::locations::designations::page_key(x, a)));
@@ -272,7 +275,7 @@ pub fn page_section(doc: &Document, registry: &ecad_model::registry::data::Regis
                 r
             }
         };
-        (r.choices, r.entries) = codes(doc, key);
+        (r.choices, r.entries) = tags(doc, key);
         rows.push(r);
     }
     let mut sheet = Row::rw(
@@ -310,14 +313,14 @@ fn user_rows(doc: &Document, object: Object, of: &[&ecad_model::UserValues]) -> 
 }
 
 /// The full designations of `key`'s aspect in the project's list, offered as completions, and their entries.
-fn codes(doc: &Document, key: &str) -> (Vec<String>, Vec<crate::locations::designations::Entry>) {
+fn tags(doc: &Document, key: &str) -> (Vec<String>, Vec<crate::locations::designations::Entry>) {
     let entries = crate::locations::designations::Aspect::of_property(key).map(|a| crate::locations::designations::entries(doc, a));
     let entries = entries.unwrap_or_default();
     (entries.iter().map(|e| e.designation.clone()).collect(), entries)
 }
 
 /// A location box: Function and Location (editable, either may
-/// be empty), Panel temperature and Style (editable; unset shows the project's, faint), the
+/// be empty), Shows, Panel temperature and Style (editable; unset shows the project's, faint), the
 /// computed inside temperature of the enclosure at its location (read only, from Heat; a warning
 /// note when it is above the panel temperature the ratings use), Vertices and Devices inside.
 /// `tree` is the kept load tree, if there is one (else it is traced here).
@@ -332,9 +335,10 @@ pub fn box_section(
     let mut rows = Vec::new();
     for (key, label, a) in [(FUNCTION_KEY, "Function", Aspect::Function), (LOCATION_KEY, "Location", Aspect::Location)] {
         let mut r = Row::rw(key, label, shown(a));
-        (r.choices, r.entries) = codes(doc, key);
+        (r.choices, r.entries) = tags(doc, key);
         rows.push(r);
     }
+    rows.push(box_shows_row(doc, values));
     rows.push(box_temperature_row(doc, values));
     let computed = values.and_then(|x| x.location).and_then(|l| computed_inside(doc, l, tree));
     if let Some((t, at_least)) = computed {
@@ -360,6 +364,25 @@ pub fn box_section(
         target: Some(Target::Aids(vec![b])),
         rows,
         note,
+        buttons: Vec::new(),
+    }
+}
+
+/// A device's outline: the device it goes round, by its tag (editable), and what it is of.
+pub fn outline_section(doc: &Document, a: ecad_model::AidId) -> Section {
+    use crate::locations::outlines;
+    let device = outlines::outline_values(doc, a).map(|o| o.device);
+    let words = device.map(|c| outlines::device_words(doc, c)).unwrap_or_default();
+    let mut rows = vec![Row::rw(outlines::DEVICE_KEY, "Device", words.clone())];
+    if let Some(d) = device.and_then(|c| doc.devices().get(&c)).and_then(|d| d.description.as_ref()) {
+        rows.push(Row::ro("description", "Description", d.to_string()));
+    }
+    Section {
+        title: format!("ECAD · DEVICE OUTLINE {words}"),
+        kind: SectionKind::Outline,
+        target: Some(Target::Aids(vec![a])),
+        rows,
+        note: None,
         buttons: Vec::new(),
     }
 }
@@ -411,6 +434,18 @@ fn hotter_note(doc: &Document, values: Option<&ecad_model::LocationBox>, t: f64)
             fmt(used)
         )
     })
+}
+
+/// What a box's label shows: its own choice, else the project's (faint).
+fn box_shows_row(doc: &Document, values: Option<&ecad_model::LocationBox>) -> Row {
+    use ecad_model::Word as _;
+    use ecad_model::objects::aid::BoxShows;
+    let own = values.and_then(|x| x.shows);
+    let shown = own.unwrap_or_else(|| crate::defaults::print::box_shows(doc));
+    let mut r = Row::rw(crate::locations::BOX_SHOWS_KEY, "Shows", shown.word().to_string());
+    r.inherited = own.is_none();
+    r.choices = BoxShows::WORDS.iter().map(ToString::to_string).collect();
+    r
 }
 
 /// A box's Panel temperature row, in °C: its own, else the project's (faint).
@@ -560,7 +595,7 @@ pub fn device_section(
         let value = if varies {
             "*varies*".into()
         } else {
-            // A function or location shows its code (`?` for a key with no entry).
+            // A function or location shows its tag (`?` for a key with no entry).
             values.into_iter().next().flatten().map(|v| crate::locations::designations::display(doc, key, &v)).unwrap_or_default()
         };
         // A sub-part's tag is its device's and its name: set them below.
@@ -583,7 +618,7 @@ pub fn device_section(
         // An unset function or location is `?`, with the selected
         // symbol's context offered as **Use +CP1**. Only a sub-part's is inherited (above).
         if let Some(a) = crate::locations::designations::Aspect::of_property(key) {
-            (r.choices, r.entries) = codes(doc, key);
+            (r.choices, r.entries) = tags(doc, key);
             if !varies && r.value.is_empty() {
                 r.proposal = proposal(doc, a, symbol);
             }
@@ -753,13 +788,13 @@ fn shown_choices(f: &ecad_model::objects::devices::RatingField, t: &ecad_model::
 fn proposal(doc: &Document, a: crate::locations::designations::Aspect, symbol: Option<ecad_model::RepresentationId>) -> Option<(String, String)> {
     let r = symbol.and_then(|s| doc.representations().get(&s))?;
     let ctx = crate::locations::rep_context_in(doc, a, r, &mut crate::locations::BoxCache::default());
-    let code = ctx.value?;
+    let tag = ctx.value?;
     let from = match ctx.source {
         crate::locations::Source::Box { page, .. } => format!("From the box on {}", ecad_model::document::book::page_number(doc, page)),
         crate::locations::Source::Page(p) => format!("From page {}", ecad_model::document::book::page_number(doc, p)),
         _ => "From the project".to_string(),
     };
-    Some((code, from))
+    Some((tag, from))
 }
 
 /// The override rows of device `c`: **Location (socket)** and **Location
@@ -774,7 +809,7 @@ fn override_rows(doc: &Document, c: DeviceId, rows: &mut Vec<Row>) {
             Some(id) => Row::rw(key, label, crate::locations::designations::display(doc, key, &id.hex())),
             None => Row { inherited: true, ..Row::rw(key, label, format!("{device} (device)")) },
         };
-        (r.choices, r.entries) = codes(doc, LOCATION_KEY);
+        (r.choices, r.entries) = tags(doc, LOCATION_KEY);
         r.place = DevicePlace::Identity;
         rows.push(r);
     };

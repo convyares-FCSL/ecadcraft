@@ -84,7 +84,6 @@ fn describe_command_shows_the_report_commands() {
         "partfield",
         "bomitem",
         "locationbox",
-        "functionbox",
         "printbook",
         "reports",
     ]);
@@ -139,7 +138,7 @@ fn the_report_commands_replies_read_as_their_types() {
     assert_eq!((located.inside, located.proposal.location.set.len()), (2, 2), "{located:?}");
     let moved: BoxReply = as_reply(c.exec("locationbox", json!({"location": "+JB2", "corners": [[90, 90], [120, 120]]})));
     assert_eq!(moved.conflicts.len(), moved.proposal.location.conflicts.len(), "{moved:?}");
-    let _: BoxReply = as_reply(c.exec("functionbox", json!({"function": "=F1", "corners": [[80, 80], [200, 130]]})));
+    let _: BoxReply = as_reply(c.exec("locationbox", json!({"function": "=F1", "corners": [[80, 80], [200, 130]]})));
 
     let pdf: PrintbookReply = as_reply(c.exec("printbook", json!({})));
     assert!(pdf.files.first().and_then(|f| f.data.as_deref()).is_some_and(|d| d.starts_with("JVBER")), "a PDF");

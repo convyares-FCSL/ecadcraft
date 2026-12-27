@@ -41,7 +41,7 @@ struct Line {
 #[derive(Debug, Clone, PartialEq)]
 pub struct Views {
     page: PageId,
-    /// The enclosure's location code (`+CP1`).
+    /// The enclosure's location tag (`+CP1`).
     code: String,
     shown: ViewSet,
     holes_from: Option<FaceCorner>,

@@ -903,10 +903,6 @@
     "en": "Folder Properties",
     "status": "draft"
   },
-  "cmd.functionbox": {
-    "en": "Function Box",
-    "status": "draft"
-  },
   "cmd.iolist": {
     "en": "I/O List",
     "status": "draft"
@@ -1475,10 +1471,6 @@
     "en": "Function and location box",
     "status": "draft"
   },
-  "commands.actions.function_box": {
-    "en": "Function box",
-    "status": "draft"
-  },
   "commands.actions.fuse_terminal": {
     "en": "fuse terminal",
     "status": "draft"
@@ -1807,8 +1799,8 @@
     "en": "Settings ▸ Project info",
     "status": "draft"
   },
-  "commands.actions.settings_project_info_a_code_or": {
-    "en": "Settings ▸ Project info: a code or description cell",
+  "commands.actions.structure_a_tag_or": {
+    "en": "Devices ▸ Structure: a tag or description cell",
     "status": "draft"
   },
   "commands.actions.settings_project_info_add": {
@@ -3951,8 +3943,8 @@
     "en": "Read from the drawing",
     "status": "draft"
   },
-  "inspector.fields.use_code": {
-    "en": "Use {code}",
+  "inspector.fields.use_tag": {
+    "en": "Use {tag}",
     "status": "draft"
   },
   "inspector.from_device": {
@@ -6587,12 +6579,12 @@
     "en": "Changes here apply at once; undo with u.",
     "status": "draft"
   },
-  "settings.designations.code": {
-    "en": "Code",
+  "settings.designations.tag": {
+    "en": "Tag",
     "status": "draft"
   },
-  "settings.designations.code_is_used_by_uses_give": {
-    "en": "{code} is used by {uses}. Give them another {a} first.",
+  "settings.designations.tag_is_used_by_uses_give": {
+    "en": "{tag} is used by {uses}. Give them another {a} first.",
     "status": "draft"
   },
   "settings.designations.functions": {
@@ -6615,8 +6607,8 @@
     "en": "Merge into {other}",
     "status": "draft"
   },
-  "settings.designations.moves_uses_from_code_then_removes": {
-    "en": "Moves {uses} from {code}, then removes {code}.",
+  "settings.designations.moves_uses_from_tag_then_removes": {
+    "en": "Moves {uses} from {tag}, then removes {tag}.",
     "status": "draft"
   },
   "settings.designations.no_functions_yet_add_one_or": {

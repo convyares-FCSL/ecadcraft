@@ -38,8 +38,8 @@ fn ok(h: &mut H, line: &str) {
     h.run_steps(2);
 }
 
-fn codes(h: &H, a: Aspect) -> Vec<String> {
-    h.state().shell.structure.entries(a).iter().map(|r| r.code.clone()).collect()
+fn tags(h: &H, a: Aspect) -> Vec<String> {
+    h.state().shell.structure.entries(a).iter().map(|r| r.tag.clone()).collect()
 }
 
 #[test]
@@ -48,21 +48,21 @@ fn the_structure_lists_entries_and_acts_at_once() {
     ok(&mut h, r#"place {"symbol": "coil", "at": [60, 150]}"#);
     let c = doc(&mut h).devices().iter().find(|(_, x)| !x.tag.is_none()).map(|(id, _)| *id).unwrap();
     ok(&mut h, &format!(r#"setlocation {{"device": "{}", "value": "+CP1"}}"#, c.hex()));
-    ok(&mut h, r#"designationadd {"aspect": "location", "code": "+SPARE"}"#);
+    ok(&mut h, r#"designationadd {"aspect": "location", "tag": "+SPARE"}"#);
     ok(&mut h, r#"projectprops {"location": "+CP1"}"#);
     h.state_mut().open_structure(None);
     h.run_steps(4);
     assert!(h.state().structure_shown());
-    let locations = codes(&h, Aspect::Location);
+    let locations = tags(&h, Aspect::Location);
     assert!(locations.contains(&"+CP1".to_string()) && locations.contains(&"+SPARE".to_string()), "{locations:?}");
     let rows = h.state().shell.structure.entries(Aspect::Location);
-    let cp1 = rows.iter().find(|r| r.code == "+CP1").unwrap();
+    let cp1 = rows.iter().find(|r| r.tag == "+CP1").unwrap();
     assert!(cp1.devices > 0 && cp1.default, "the used entry with its count, the project's default");
-    assert!(!rows.iter().find(|r| r.code == "+SPARE").unwrap().default, "only the project's default is marked");
+    assert!(!rows.iter().find(|r| r.tag == "+SPARE").unwrap().default, "only the project's default is marked");
     // A commit elsewhere that touches the list is read again: a new entry appears.
-    ok(&mut h, r#"designationadd {"aspect": "function", "code": "=F1"}"#);
+    ok(&mut h, r#"designationadd {"aspect": "function", "tag": "=F1"}"#);
     h.run_steps(2);
-    assert!(codes(&h, Aspect::Function).contains(&"=F1".to_string()), "the new entry is listed");
+    assert!(tags(&h, Aspect::Function).contains(&"=F1".to_string()), "the new entry is listed");
     h.run_steps(2);
     let said = |n: egui_kittest::Node<'_>| n.accesskit_node().description().unwrap_or_default();
     let heads: Vec<String> = h.query_all_by_label("Functions").map(said).collect();
@@ -75,7 +75,7 @@ fn the_structure_lists_entries_and_acts_at_once() {
     assert!(designations::find(&d, Aspect::Location, "+SPARE").is_none(), "removed at once");
     assert!(designations::find(&d, Aspect::Location, "+CP1").is_some(), "a used entry stays");
     assert!(designations::find(&d, Aspect::Function, "=F1").is_some(), "the locations list's button removes locations only");
-    assert!(!codes(&h, Aspect::Location).contains(&"+SPARE".to_string()));
+    assert!(!tags(&h, Aspect::Location).contains(&"+SPARE".to_string()));
 }
 
 /// While an issued revision is open read-only, every table (Structure here) is locked with the engine's words,
@@ -97,12 +97,12 @@ fn a_revision_open_read_only_locks_the_tables_in_words() {
 }
 
 /// By keyboard, with a screen reader: the ribbon's Add ▸ Location answers Enter when it has the focus, the
-/// entry line then takes the keys, and a refused code is announced (politely, once).
+/// entry line then takes the keys, and a refused tag is announced (politely, once).
 #[test]
 fn the_structure_answers_the_keyboard_and_announces_a_refusal() {
     use eframe::egui::Key;
     let mut h = window();
-    ok(&mut h, r#"designationadd {"aspect": "location", "code": "+CP1"}"#);
+    ok(&mut h, r#"designationadd {"aspect": "location", "tag": "+CP1"}"#);
     h.state_mut().open_structure(None);
     h.run_steps(4);
     h.get_by_label("Location").focus();
@@ -129,14 +129,14 @@ fn an_entry_has_a_row_menu_and_each_list_a_search() {
     ok(&mut h, r#"place {"symbol": "coil", "at": [60, 150]}"#);
     let c = doc(&mut h).devices().iter().find(|(_, x)| !x.tag.is_none()).map(|(id, _)| *id).unwrap();
     ok(&mut h, &format!(r#"setlocation {{"device": "{}", "value": "+CP1"}}"#, c.hex()));
-    ok(&mut h, r#"designationadd {"aspect": "location", "code": "+SPARE"}"#);
+    ok(&mut h, r#"designationadd {"aspect": "location", "tag": "+SPARE"}"#);
     h.state_mut().open_structure(None);
     h.run_steps(4);
     let has =
-        |h: &H, code: &str| h.query_all_by_role(Role::Row).any(|n| n.accesskit_node().label().is_some_and(|l| l.split(", ").next() == Some(code)));
-    let right_click = |h: &mut H, code: &str| {
-        let row = h.query_all_by_role(Role::Row).find(|n| n.accesskit_node().label().is_some_and(|l| l.split(", ").next() == Some(code)));
-        row.unwrap_or_else(|| panic!("the row {code}")).click_secondary();
+        |h: &H, tag: &str| h.query_all_by_role(Role::Row).any(|n| n.accesskit_node().label().is_some_and(|l| l.split(", ").next() == Some(tag)));
+    let right_click = |h: &mut H, tag: &str| {
+        let row = h.query_all_by_role(Role::Row).find(|n| n.accesskit_node().label().is_some_and(|l| l.split(", ").next() == Some(tag)));
+        row.unwrap_or_else(|| panic!("the row {tag}")).click_secondary();
         h.run_steps(3);
     };
     right_click(&mut h, "+SPARE");

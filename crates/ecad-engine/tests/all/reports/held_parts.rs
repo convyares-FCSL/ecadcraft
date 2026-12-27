@@ -35,7 +35,7 @@ fn part(h: &mut H, device: &str, pn: &str) {
 fn connector(h: &mut H, halves: &str) -> String {
     let at = json!({"halves": halves, "family": "plain", "pins": 2, "layout": "row", "at": [100, 100]});
     let v = h.run("connector", at).unwrap();
-    h.run("designationadd", json!({"aspect": "location", "code": "+CP1"})).unwrap();
+    h.run("designationadd", json!({"aspect": "location", "tag": "+CP1"})).unwrap();
     let d = v["device"].as_str().unwrap().to_string();
     h.run("setprop", json!({"device": d, "key": "tag", "value": "X10"})).unwrap();
     h.run("setlocation", json!({"device": d, "value": "+CP1"})).unwrap();
@@ -65,7 +65,7 @@ fn the_part_of_the_half_that_is_not_drawn_is_listed() {
 #[test]
 fn the_parts_of_a_device_with_no_tag_are_listed() {
     let mut h = H::new(0x48_01);
-    h.run("designationadd", json!({"aspect": "location", "code": "+FIELD"})).unwrap();
+    h.run("designationadd", json!({"aspect": "location", "tag": "+FIELD"})).unwrap();
     let id = |v: Value| v["device"].as_str().unwrap().to_string();
     let sensor = id(place(&mut h, "prox3", (100.0, 100.0)));
     let plug = id(place(&mut h, "coil", (160.0, 100.0)));

@@ -4,9 +4,9 @@
 //! # Semantics
 //! - The project holds one tree of locations (`+CP1`) and one of functions (`=F1`). Each entry has
 //!   a stable id, allocated when it is made and recorded in the op, the entry it sits under (none at
-//!   the top), the **code** of its own level, starting with its tree's sign and unique (ignoring
+//!   the top), the **tag** of its own level, starting with its tree's sign and unique (ignoring
 //!   case) among the entries under the same parent, and any number of **descriptions**.
-//! - An entry's **full designation** is the codes from the top level down to it, `+SITE+ROOM+CP1`
+//! - An entry's **full designation** is the tags from the top level down to it, `+SITE+ROOM+CP1`
 //!   ([`Project::location_designation`]). It is worked out, never stored.
 //! - Pages, the project and devices refer to an entry by its id, so renaming or moving an entry is one
 //!   edit of that entry. An id with no entry (an entry a merge removed) shows `?`.
@@ -17,7 +17,7 @@
 //!   table's columns and marker stay registry values (they have a standard level).
 //! - The rest of the project changes through one op, [`crate::Op::ModifyProject`].
 //!
-//! This module excludes what a code means for a device (ecad-electrical's `locations` and
+//! This module excludes what a tag means for a device (ecad-electrical's `locations` and
 //! `designations`) and the commands.
 #![deny(clippy::wildcard_enum_match_arm)]
 
@@ -30,8 +30,8 @@ use crate::naming::id::{FunctionId, LocationId};
 use crate::naming::text::Text;
 use crate::{ModelError, Word};
 
-/// Most characters of a code (with its sign).
-pub const MAX_CODE: usize = 16;
+/// Most characters of a tag (with its sign).
+pub const MAX_TAG: usize = 16;
 /// Most characters of one description of a list entry.
 pub(crate) const MAX_LIST_DESCRIPTION: usize = 128;
 /// Most levels of a location or a function.
@@ -39,8 +39,8 @@ pub const MAX_LEVELS: usize = 8;
 /// Most entries in one tree (a bound on hostile files).
 pub(crate) const MAX_ENTRIES: usize = 10_000;
 
-/// The code of one level of a location or function (`+CP1`, `=F1`).
-pub type ListCode = Text<MAX_CODE>;
+/// The tag of one level of a location or function (`+CP1`, `=F1`).
+pub type ListTag = Text<MAX_TAG>;
 /// One description of a list entry.
 pub type ListDescription = Text<MAX_LIST_DESCRIPTION>;
 
@@ -67,8 +67,8 @@ pub struct ListEntry<I> {
     /// The entry it sits under; `None` at the top level.
     #[serde(default = "none", skip_serializing_if = "Option::is_none")]
     pub parent: Option<I>,
-    /// Its own level's code, with its sign: `+CP1`. Not the full designation.
-    pub code: ListCode,
+    /// Its own level's tag, with its sign: `+CP1`. Not the full designation.
+    pub tag: ListTag,
     /// Its descriptions, each under the language it was typed in.
     #[serde(default, skip_serializing_if = "Descriptions::is_empty")]
     pub descriptions: Descriptions,
@@ -79,9 +79,9 @@ fn none<I>() -> Option<I> {
 }
 
 impl<I> ListEntry<I> {
-    /// A top-level entry with `code` and nothing else.
-    pub fn new(id: I, code: ListCode) -> Self {
-        ListEntry { id, parent: None, code, descriptions: Descriptions::new() }
+    /// A top-level entry with `tag` and nothing else.
+    pub fn new(id: I, tag: ListTag) -> Self {
+        ListEntry { id, parent: None, tag, descriptions: Descriptions::new() }
     }
 
     /// The description a project drawn in `language` shows: the one in it, else the first there is.
@@ -121,11 +121,11 @@ impl DesignationEntry {
         }
     }
 
-    /// The code of its own level.
-    pub fn code(&self) -> &ListCode {
+    /// The tag of its own level.
+    pub fn tag(&self) -> &ListTag {
         match self {
-            DesignationEntry::Location(e) => &e.code,
-            DesignationEntry::Function(e) => &e.code,
+            DesignationEntry::Location(e) => &e.tag,
+            DesignationEntry::Function(e) => &e.tag,
         }
     }
 
@@ -145,11 +145,11 @@ impl DesignationEntry {
         }
     }
 
-    /// Itself with `code` and `descriptions`, under the entry numbered `parent` of its tree.
-    pub fn with(&self, parent: Option<u128>, code: ListCode, descriptions: Descriptions) -> DesignationEntry {
+    /// Itself with `tag` and `descriptions`, under the entry numbered `parent` of its tree.
+    pub fn with(&self, parent: Option<u128>, tag: ListTag, descriptions: Descriptions) -> DesignationEntry {
         match self {
-            DesignationEntry::Location(e) => DesignationEntry::Location(ListEntry { id: e.id, parent: parent.map(LocationId), code, descriptions }),
-            DesignationEntry::Function(e) => DesignationEntry::Function(ListEntry { id: e.id, parent: parent.map(FunctionId), code, descriptions }),
+            DesignationEntry::Location(e) => DesignationEntry::Location(ListEntry { id: e.id, parent: parent.map(LocationId), tag, descriptions }),
+            DesignationEntry::Function(e) => DesignationEntry::Function(ListEntry { id: e.id, parent: parent.map(FunctionId), tag, descriptions }),
         }
     }
 
@@ -162,12 +162,12 @@ impl DesignationEntry {
         }
     }
 
-    /// Whether it and `other` read the same: the same code under the same parent. What everything under it is
+    /// Whether it and `other` read the same: the same tag under the same parent. What everything under it is
     /// called depends on nothing else.
     pub fn reads_as(&self, other: &DesignationEntry) -> bool {
         match (self, other) {
-            (DesignationEntry::Location(a), DesignationEntry::Location(b)) => a.code == b.code && a.parent == b.parent,
-            (DesignationEntry::Function(a), DesignationEntry::Function(b)) => a.code == b.code && a.parent == b.parent,
+            (DesignationEntry::Location(a), DesignationEntry::Location(b)) => a.tag == b.tag && a.parent == b.parent,
+            (DesignationEntry::Function(a), DesignationEntry::Function(b)) => a.tag == b.tag && a.parent == b.parent,
             _ => false,
         }
     }
@@ -268,7 +268,7 @@ impl Project {
     }
 
     /// Why the project is not well formed, if it is not: an id twice in a tree, a parent that is not there, an entry
-    /// inside itself, too many levels or entries, a code twice under one parent (ignoring case), or a code that is not
+    /// inside itself, too many levels or entries, a tag twice under one parent (ignoring case), or a tag that is not
     /// one level of its tree (`+CP1`, `=F1`).
     pub fn problem(&self) -> Option<String> {
         list_problem(&self.locations, '+', "location")
@@ -312,17 +312,17 @@ fn revisions_problem(rows: &[Revision], scheme: &RevScheme) -> Option<String> {
     rows.iter().take(last).position(|r| !r.issued).map(|i| format!("revision {} is not issued but a later one exists", i + 1))
 }
 
-/// The full designation of entry `id` of `list`: its ancestors' codes from the top, then its own.
+/// The full designation of entry `id` of `list`: its ancestors' tags from the top, then its own.
 pub(crate) fn designation<I: Copy + PartialEq>(list: &[ListEntry<I>], id: I) -> Option<String> {
     let find = |id: I| list.iter().find(|e| e.id == id);
     let mut at = find(id)?;
-    let mut codes = vec![at.code.as_str()];
-    while let Some(up) = at.parent.and_then(find).filter(|_| codes.len() < MAX_LEVELS) {
-        codes.push(up.code.as_str());
+    let mut tags = vec![at.tag.as_str()];
+    while let Some(up) = at.parent.and_then(find).filter(|_| tags.len() < MAX_LEVELS) {
+        tags.push(up.tag.as_str());
         at = up;
     }
-    codes.reverse();
-    Some(codes.concat())
+    tags.reverse();
+    Some(tags.concat())
 }
 
 /// Put `after` in `list` in place of `before` ([`Project::change_entry`]).
@@ -355,10 +355,10 @@ fn change<I: Copy + Ord + std::fmt::Display>(
     Ok(())
 }
 
-/// Why `code` is not one level of a tree whose sign is `sign`, if it is not: it starts with the sign, once, and has
+/// Why `tag` is not one level of a tree whose sign is `sign`, if it is not: it starts with the sign, once, and has
 /// a name after it.
-fn level_problem(code: &str, sign: char) -> Option<&'static str> {
-    match code.strip_prefix(sign) {
+fn level_problem(tag: &str, sign: char) -> Option<&'static str> {
+    match tag.strip_prefix(sign) {
         None | Some("") => Some("does not start with its sign and a name"),
         Some(name) if name.contains(sign) => Some("has a second sign: each level is an entry of its own"),
         Some(_) => None,
@@ -370,29 +370,29 @@ fn list_problem<I: Copy + Ord + std::fmt::Display>(list: &[ListEntry<I>], sign: 
         return Some(format!("more than {MAX_ENTRIES} {what}s"));
     }
     let mut parents = BTreeMap::new();
-    let mut codes = std::collections::BTreeSet::new();
+    let mut tags = std::collections::BTreeSet::new();
     for e in list {
         if parents.insert(e.id, e.parent).is_some() {
             return Some(format!("{what} {} is listed twice", e.id));
         }
-        if let Some(p) = level_problem(e.code.as_str(), sign) {
-            return Some(format!("{what} code {} {p}", e.code));
+        if let Some(p) = level_problem(e.tag.as_str(), sign) {
+            return Some(format!("{what} tag {} {p}", e.tag));
         }
-        if !codes.insert((e.parent, e.code.as_str().to_uppercase())) {
-            return Some(format!("{what} code {} is there twice under one parent", e.code));
+        if !tags.insert((e.parent, e.tag.as_str().to_uppercase())) {
+            return Some(format!("{what} tag {} is there twice under one parent", e.tag));
         }
     }
     for e in list {
         let mut above = vec![e.id];
         let mut parent = e.parent;
         while let Some(p) = parent {
-            let Some(next) = parents.get(&p) else { return Some(format!("{what} {} is under {p}, which is not there", e.code)) };
+            let Some(next) = parents.get(&p) else { return Some(format!("{what} {} is under {p}, which is not there", e.tag)) };
             if above.contains(&p) {
-                return Some(format!("{what} {} is inside itself", e.code));
+                return Some(format!("{what} {} is inside itself", e.tag));
             }
             above.push(p);
             if above.len() > MAX_LEVELS {
-                return Some(format!("{what} {} is more than {MAX_LEVELS} levels deep", e.code));
+                return Some(format!("{what} {} is more than {MAX_LEVELS} levels deep", e.tag));
             }
             parent = *next;
         }

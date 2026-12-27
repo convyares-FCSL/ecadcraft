@@ -191,7 +191,7 @@ pub fn plan(inp: &Inputs<'_>, choices: &BTreeMap<String, Choice>) -> Plan {
 pub fn plan_with_places(inp: &Inputs<'_>, meets: &Meets<'_>, choices: &BTreeMap<String, Choice>) -> Plan {
     let objects = scope_objects(inp.scope);
     let (changes, pages) = changes(inp, &objects);
-    // The merge works on the sides with their locations and functions of one code made one; its ops start from the
+    // The merge works on the sides with their locations and functions of one tag made one; its ops start from the
     // target as it is.
     let one = one_place::of(inp);
     let real = inp.target;

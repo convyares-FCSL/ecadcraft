@@ -4,7 +4,7 @@
 //! # Semantics
 //! - Placing or moving a footprint onto an enclosure proposes the enclosure's location for the device, by the
 //!   rules of every proposal: an unset device takes it, a device at the same location is left, a device at
-//!   another location is a conflict, listed and left unless `location` is `move` (or a code, which sets that).
+//!   another location is a conflict, listed and left unless `location` is `move` (or a tag, which sets that).
 //! - A rail device placed with no `rail` goes on the rail under its centre, its centre on the rail's centre
 //!   line. A footprint moved off its rail is no longer on it (or is on the rail it is moved onto).
 //! - A rail moved or turned carries the footprints on it, in the same transaction; a fitted plate moved carries all that is on
@@ -239,7 +239,7 @@ pub(super) fn on_named_plate(doc: &Document, e: EnclosureId, d: DeviceId, place:
 /// location's enclosure unless given. `at` is the footprint's centre, `[x, y]` in mm from the face's
 /// bottom-left corner; `turn` is `0`, `90`, `180` or `270`. A rail device with no `rail` goes on the rail
 /// under `at`. `location` is `propose` (the default: set an unset location, leave another), `move` (also set
-/// another), `keep` (propose nothing) or a code. Refused for a device already on the panel or mounted
+/// another), `keep` (propose nothing) or a tag. Refused for a device already on the panel or mounted
 /// elsewhere.
 #[derive(Serialize, Deserialize, JsonSchema, Default)]
 #[serde(deny_unknown_fields)]
@@ -263,7 +263,7 @@ pub struct PlaceFootprintParams {
     /// The fitted plate it sits on, when it is on no rail.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub plate: Option<PanelItemId>,
-    /// What happens to the device's location: `propose`, `move`, `keep` or a code.
+    /// What happens to the device's location: `propose`, `move`, `keep` or a tag.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub location: Option<String>,
 }
@@ -416,7 +416,7 @@ pub struct PanelMoveParams {
     /// The fitted plate it ends on, one on the face it ends on (null: none).
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
     pub plate: Option<Option<PanelItemId>>,
-    /// What happens to a moved device's location: `propose`, `move`, `keep` or a code.
+    /// What happens to a moved device's location: `propose`, `move`, `keep` or a tag.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub location: Option<String>,
 }

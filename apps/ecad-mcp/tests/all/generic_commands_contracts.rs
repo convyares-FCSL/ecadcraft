@@ -393,32 +393,35 @@ fn note(c: &mut Client) -> Value {
 const PAGES_AND_STYLES: &[(&str, Params)] = &[
     ("conflicts", |c, f| {
         c.exec("setfunction", json!({"device": f.contact, "value": "=F2"}));
-        c.exec("functionbox", json!({"function": "=F3", "corners": [[50, 85], [80, 115]]}));
+        c.exec("locationbox", json!({"function": "=F3", "corners": [[50, 85], [80, 115]]}));
         json!({"answer": "move"})
     }),
     ("deletefolder", |_, f| json!({"folder": f.folder})),
     ("deletestyle", |c, _| json!({"catalogue": "text", "id": own_text_style(c), "replace_with": "tag"})),
-    ("designationadd", |_, _| json!({"aspect": "location", "code": "+CP2", "description": "Field"})),
+    ("designationadd", |_, _| json!({"aspect": "location", "tag": "+CP2", "description": "Field"})),
     ("designationedit", |c, _| {
-        c.exec("designationadd", json!({"aspect": "location", "code": "+CP1"}));
-        json!({"aspect": "location", "code": "+CP1", "to": "+CP10"})
+        c.exec("designationadd", json!({"aspect": "location", "tag": "+CP1"}));
+        json!({"aspect": "location", "tag": "+CP1", "to": "+CP10"})
     }),
     ("designationmerge", |c, _| {
-        c.exec("designationadd", json!({"aspect": "location", "code": "+CP1"}));
-        c.exec("designationadd", json!({"aspect": "location", "code": "+CP2"}));
+        c.exec("designationadd", json!({"aspect": "location", "tag": "+CP1"}));
+        c.exec("designationadd", json!({"aspect": "location", "tag": "+CP2"}));
         json!({"aspect": "location", "from": "+CP1", "into": "+CP2"})
     }),
     ("designationmove", |c, _| {
-        c.exec("designationadd", json!({"aspect": "location", "code": "+R1"}));
-        c.exec("designationadd", json!({"aspect": "location", "code": "+CP1"}));
+        c.exec("designationadd", json!({"aspect": "location", "tag": "+R1"}));
+        c.exec("designationadd", json!({"aspect": "location", "tag": "+CP1"}));
         json!({"aspect": "location", "from": "+CP1", "parent": "+R1"})
     }),
     ("designationremove", |c, _| {
-        c.exec("designationadd", json!({"aspect": "function", "code": "=SPARE"}));
-        json!({"aspect": "function", "code": "=SPARE"})
+        c.exec("designationadd", json!({"aspect": "function", "tag": "=SPARE"}));
+        json!({"aspect": "function", "tag": "=SPARE"})
     }),
     ("folderprops", |_, f| json!({"folder": f.folder, "start": "10"})),
-    ("functionbox", |_, _| json!({"function": "=F1", "corners": [[10, 40], [100, 120]]})),
+    ("deviceoutline", |c, _| {
+        c.exec("place", json!({"symbol": "coil", "at": [75, 95], "tag": "-K77"}));
+        json!({"tag": "-K77", "corners": [[10, 10], [80, 60]]})
+    }),
     ("locationbox", |_, _| json!({"location": "+CP1", "corners": [[10, 10], [80, 60]]})),
     ("movefolder", |c, f| {
         let parent = s(&c.exec("newfolder", json!({"name": "Power"})), "folder");

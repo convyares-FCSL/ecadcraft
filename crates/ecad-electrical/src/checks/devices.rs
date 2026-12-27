@@ -142,7 +142,7 @@ pub(super) fn designation_checks(places: &mut Places<'_>, c: DeviceId, out: &mut
     let (page, at) = crate::symbols::reps::goto_place_in(places, c).map_or((None, None), |(p, a)| (Some(p), a));
     for (k, v) in d::device_keys(comp) {
         let Some(a) = Aspect::of_property(&k) else { continue };
-        if d::code_of(doc, a, &v).is_none() {
+        if d::designation_of(doc, a, &v).is_none() {
             out.push(Check {
                 kind: Kind::DesignationMissing,
                 page,
@@ -167,7 +167,7 @@ pub(super) fn designation_checks(places: &mut Places<'_>, c: DeviceId, out: &mut
         if matches!(own.source, crate::locations::Source::Parent(_)) {
             continue;
         }
-        let (Some(key), Some(code)) = (own.key.clone(), own.value.clone()) else { continue };
+        let (Some(key), Some(tag)) = (own.key.clone(), own.value.clone()) else { continue };
         let contexts: Vec<crate::locations::Located> = reps.iter().map(|r| crate::locations::rep_context_in(doc, a, r, &mut cache)).collect();
         if contexts.iter().any(|x| x.key.as_deref() == Some(key.as_str())) {
             continue;
@@ -178,18 +178,18 @@ pub(super) fn designation_checks(places: &mut Places<'_>, c: DeviceId, out: &mut
         }
         // **Use +CP1** when every symbol is in one context that has a value.
         let shared = contexts.first().filter(|f| f.value.is_some() && contexts.iter().all(|x| x.key == f.key)).and_then(|f| f.value.clone());
-        // The entry by its id: its code may change.
+        // The entry by its id: its tag may change.
         let shared_key = contexts.first().and_then(|f| f.key.clone()).unwrap_or_default();
         let base = || {
-            Sentence::new("{who} is {code}, but none of its symbols is in {code}")
+            Sentence::new("{who} is {tag}, but none of its symbols is in {tag}")
                 .with("who", Fill::own(who.clone()))
-                .with("code", Fill::own(code.clone()))
+                .with("tag", Fill::own(tag.clone()))
                 .also(Fill::names(d::about_key(a, &key), ""))
         };
         let said = match shared {
-            Some(s) => Sentence::new("{who} is {code}, but none of its symbols is in {code} (all of them are in {shared})")
+            Some(s) => Sentence::new("{who} is {tag}, but none of its symbols is in {tag} (all of them are in {shared})")
                 .with("who", Fill::own(who.clone()))
-                .with("code", Fill::own(code.clone()))
+                .with("tag", Fill::own(tag.clone()))
                 .with("shared", Fill::own(s))
                 .also(Fill::names(d::about_key(a, &key), ""))
                 .also(Fill::names(d::about_key(a, &shared_key), "")),

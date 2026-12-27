@@ -3,7 +3,7 @@
 
 use ecad_model::objects::panel::{Scale, Size2, Size3};
 use ecad_model::objects::underlay::AssetHash;
-use ecad_model::{Author, Enclosure, EnclosureId, IdAllocator, Ledger, ListCode, Location, Op, Page, PageId, PageKind, Pt, Underlay, UnderlayId};
+use ecad_model::{Author, Enclosure, EnclosureId, IdAllocator, Ledger, ListTag, Location, Op, Page, PageId, PageKind, Pt, Underlay, UnderlayId};
 
 /// A drawn page and an enclosure's layout page.
 struct Fx {
@@ -19,7 +19,7 @@ fn fx() -> Fx {
     let (cp1, page, layout, enclosure): (_, _, _, EnclosureId) = (ids.fresh(), ids.fresh(), ids.fresh(), ids.fresh());
     let before = l.document().project().clone();
     let mut after = before.clone();
-    after.locations.push(Location::new(cp1, ListCode::new("+CP1").unwrap()));
+    after.locations.push(Location::new(cp1, ListTag::new("+CP1").unwrap()));
     let panel = Page { kind: PageKind::PanelLayout { enclosure, scale: Scale::S4, view: Default::default() }, ..Page::titled("2").unwrap() };
     l.commit(
         Author::User,

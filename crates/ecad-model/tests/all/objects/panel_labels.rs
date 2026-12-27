@@ -10,7 +10,7 @@ use ecad_model::naming::tag::{HighWater, TagState};
 use ecad_model::objects::panel::{Enclosure, Face, FacePt, PanelPlacement, QuarterTurn, Scale, Size2, Size3};
 use ecad_model::objects::panel_labels::{LabelKey, LabelLook, LabelPlace, LabelShows, Labelled, Offset, OwnLabel, PanelLabels};
 use ecad_model::{
-    Author, Device, DeviceId, Document, EnclosureId, Form, Ledger, ListCode, Location, LocationId, Op, Page, PageId, PageKind, Representation,
+    Author, Device, DeviceId, Document, EnclosureId, Form, Ledger, ListTag, Location, LocationId, Op, Page, PageId, PageKind, Representation,
     RepresentationId, Role, Subject,
 };
 
@@ -25,7 +25,7 @@ fn base() -> Ledger {
     let (loc, enc) = (LocationId(0x5e_10), EnclosureId(0x5e_20));
     let mut doc = Document::default();
     doc.edit_parts(|p| {
-        p.project.locations = vec![Location::new(loc, ListCode::new("+CP1").unwrap())];
+        p.project.locations = vec![Location::new(loc, ListTag::new("+CP1").unwrap())];
         p.enclosures.insert(enc, Enclosure::new(loc, Size3::new(600.0, 800.0, 250.0), Size2::new(530.0, 730.0)));
         let kind = PageKind::PanelLayout { enclosure: enc, scale: Scale::S4, view: Default::default() };
         p.pages.insert(PAGE, Page { kind, ..Page::titled("Panel").unwrap() });

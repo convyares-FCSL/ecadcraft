@@ -428,7 +428,7 @@ fn a_blank_item_and_an_enclosure_part_read_raw_and_readable() {
     h.cfg(|p| p.storage.persistence = Persistence::File);
     h.run("saveas", json!({"path": d.path("blank.ecad")})).unwrap();
     let item: ecad_model::LoosePartId = common::id(&h.run("bomitem", json!({"qty": 2})).unwrap(), "item");
-    h.run("designationadd", json!({"aspect": "location", "code": "+P1"})).unwrap();
+    h.run("designationadd", json!({"aspect": "location", "tag": "+P1"})).unwrap();
     h.run("enclosure", json!({"location": "+P1", "manufacturer_part_no": "NSY-86", "supplier_part_no": "S-1"})).unwrap();
     h.write().unwrap();
     let mut panel = Panel::default();

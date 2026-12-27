@@ -342,9 +342,8 @@ fn the_typed_sheet_commands_still_work() {
 #[test]
 fn the_output_commands_refuse_input_uniformly() {
     let rows: &[(&str, Value, &str)] = &[
-        ("locationbox", json!({}), "`location` (text) is required"),
         ("locationbox", json!({"location": "+CP1", "corners": [[0, 0]]}), "`corners` needs at least 2 entries"),
-        ("functionbox", json!({"function": 5}), "`function` must be text"),
+        ("locationbox", json!({"function": 5}), "`function` must be text, or null"),
         ("bom", json!({"lines": "x"}), "`lines` must be one of \"flat\", \"nested\", or null"),
         ("bom", json!({"limit": "x"}), "`limit` must be a whole number, or null"),
         ("cablelist", json!({"include_not_drawn": 1}), "`include_not_drawn` must be true or false, or null"),
@@ -397,7 +396,7 @@ fn the_typed_output_commands_still_work() {
         (&b["inside"], &b["message"]),
         (&json!(0), &json!("Location box +CP1: 0 devices inside. New location +CP1 added to the project's list."))
     );
-    let f = h.run("functionbox", json!({"function": "=F1", "points": [[100, 10], [150, 10], [150, 60], [100, 60]]})).unwrap_or(Value::Null);
+    let f = h.run("locationbox", json!({"function": "=F1", "points": [[100, 10], [150, 10], [150, 60], [100, 60]]})).unwrap_or(Value::Null);
     assert!(f["message"].as_str().is_some_and(|m| m.starts_with("Function box =F1")), "{f}");
     let bom = h.run("bom", json!({"group": "part", "columns": ["supplier_part_no"], "lines": "flat"})).unwrap_or(Value::Null);
     assert!(bom["rows"].is_array() && bom["total"].is_number(), "{bom}");
@@ -591,14 +590,14 @@ fn the_typed_style_commands_still_work() {
 fn the_designation_commands_refuse_input_uniformly() {
     let rows: &[(&str, Value, &str)] = &[
         ("designations", json!({"aspect": 1}), r#"`aspect` must be one of "function", "location", or null"#),
-        ("designationadd", json!({"code": "=F1"}), r#"`aspect` (one of "function", "location") is required"#),
-        ("designationadd", json!({"aspect": "function"}), "`code` (text) is required"),
-        ("designationedit", json!({"aspect": "function", "code": "=F1", "description": 5}), "`description` must be text, or null"),
+        ("designationadd", json!({"tag": "=F1"}), r#"`aspect` (one of "function", "location") is required"#),
+        ("designationadd", json!({"aspect": "function"}), "`tag` (text) is required"),
+        ("designationedit", json!({"aspect": "function", "tag": "=F1", "description": 5}), "`description` must be text, or null"),
         ("designationmerge", json!({"aspect": "function", "from": "=F1"}), "`into` (text) is required"),
         (
             "designationremove",
             json!({"unused": true, "x": 1}),
-            "`x` is not a parameter of this command; it takes `aspect`, `children`, `code`, `key`, `unused`",
+            "`x` is not a parameter of this command; it takes `aspect`, `children`, `key`, `tag`, `unused`",
         ),
     ];
     let mut h = H::new(7017);
@@ -611,17 +610,17 @@ fn the_designation_commands_refuse_input_uniformly() {
 #[test]
 fn the_designation_commands_keep_their_rule_words() {
     let mut h = H::new(7018);
-    assert!(h.run("designationadd", json!({"aspect": "function", "code": "=F1"})).is_ok());
-    assert!(h.run("designationadd", json!({"aspect": "function", "code": "=F2"})).is_ok());
+    assert!(h.run("designationadd", json!({"aspect": "function", "tag": "=F1"})).is_ok());
+    assert!(h.run("designationadd", json!({"aspect": "function", "tag": "=F2"})).is_ok());
     let rows: &[(&str, Value, &str)] = &[
         ("designations", json!({"aspect": "x"}), r#"`aspect` must be one of "function", "location", or null"#),
-        ("designationadd", json!({"aspect": "function", "code": "=F1"}), "=F1 is already in the list."),
-        ("designationedit", json!({"aspect": "function"}), "`code` (a key or a code such as =F1) is required"),
-        ("designationedit", json!({"aspect": "function", "code": "=F9", "to": "=F8"}), "=F9 is not in the project's list of functions."),
-        ("designationedit", json!({"aspect": "function", "code": "=F1", "to": "=F2"}), "=F2 is already in the list. Merge =F1 into it instead?"),
+        ("designationadd", json!({"aspect": "function", "tag": "=F1"}), "=F1 is already in the list."),
+        ("designationedit", json!({"aspect": "function"}), "`tag` (a key or a tag such as =F1) is required"),
+        ("designationedit", json!({"aspect": "function", "tag": "=F9", "to": "=F8"}), "=F9 is not in the project's list of functions."),
+        ("designationedit", json!({"aspect": "function", "tag": "=F1", "to": "=F2"}), "=F2 is already in the list. Merge =F1 into it instead?"),
         ("designationmerge", json!({"aspect": "function", "from": "=F1", "into": "=F1"}), "=F1 and =F1 are the same entry."),
-        ("designationremove", json!({"code": "=F1"}), "`aspect` is required: \"function\" or \"location\""),
-        ("designationremove", json!({"aspect": "function"}), "`code` (a key or a code such as =F1) is required"),
+        ("designationremove", json!({"tag": "=F1"}), "`aspect` is required: \"function\" or \"location\""),
+        ("designationremove", json!({"aspect": "function"}), "`tag` (a key or a tag such as =F1) is required"),
     ];
     for (cmd, params, says) in rows {
         assert_eq!(h.run(cmd, params.clone()).err().as_deref(), Some(*says), "{cmd} {params}");
@@ -632,19 +631,19 @@ fn the_designation_commands_keep_their_rule_words() {
 #[test]
 fn the_typed_designation_commands_still_work() {
     let mut h = H::new(7019);
-    let a = h.run("designationadd", json!({"aspect": "function", "code": "=F1", "description": "Pumps"})).unwrap_or(Value::Null);
-    assert_eq!((&a["changed"], &a["code"]), (&json!(true), &json!("=F1")));
+    let a = h.run("designationadd", json!({"aspect": "function", "tag": "=F1", "description": "Pumps"})).unwrap_or(Value::Null);
+    assert_eq!((&a["changed"], &a["tag"]), (&json!(true), &json!("=F1")));
     let key = a["key"].as_str().unwrap_or_default().to_string();
-    let e = h.run("designationedit", json!({"aspect": "function", "key": key, "code": "=F3"})).unwrap_or(Value::Null);
-    assert_eq!(e, json!({"changed": true, "key": key, "code": "=F3", "designation": "=F3"}));
-    let same = h.run("designationedit", json!({"aspect": "function", "code": "=F3", "description": "Pumps"})).unwrap_or(Value::Null);
+    let e = h.run("designationedit", json!({"aspect": "function", "key": key, "tag": "=F3"})).unwrap_or(Value::Null);
+    assert_eq!(e, json!({"changed": true, "key": key, "tag": "=F3", "designation": "=F3"}));
+    let same = h.run("designationedit", json!({"aspect": "function", "tag": "=F3", "description": "Pumps"})).unwrap_or(Value::Null);
     assert_eq!(same["changed"], json!(false));
-    assert!(h.run("designationadd", json!({"aspect": "f", "code": "=F4"})).is_ok());
+    assert!(h.run("designationadd", json!({"aspect": "f", "tag": "=F4"})).is_ok());
     let m = h.run("designationmerge", json!({"aspect": "function", "from": "=F4", "into": "=F3"})).unwrap_or(Value::Null);
     assert_eq!((&m["merged"][0]["from"], &m["merged"][0]["into"], &m["key"]), (&json!("=F4"), &json!("=F3"), &json!(key)));
     let list = h.run("designations", json!({"aspect": "function"})).unwrap_or(Value::Null);
     assert_eq!(list["functions"]["entries"].as_array().map(Vec::len), Some(1), "{list}");
-    let r = h.run("designationremove", json!({"aspect": "function", "code": "=F3"})).unwrap_or(Value::Null);
+    let r = h.run("designationremove", json!({"aspect": "function", "tag": "=F3"})).unwrap_or(Value::Null);
     assert_eq!(r, json!({"changed": true, "removed": ["=F3"]}));
     let none = h.run("designationremove", json!({"unused": true})).unwrap_or(Value::Null);
     assert_eq!(none, json!({"changed": false, "removed": []}));
@@ -1962,7 +1961,7 @@ fn place_keeps_its_rule_words() {
         (json!({"symbol": "coil", "at": [0, 0], "device": "zz"}), "No device -ZZ."),
         (json!({"symbol": "coil", "at": [0, 0], "device": coil, "tag": "-K9"}), "`tag` is for a new device; `device` joins an existing one"),
         (json!({"symbol": "coil", "at": [0, 0], "device": "000000000000000000000000000000ab"}), "No such device."),
-        (json!({"symbol": "coil", "at": [0, 0], "location": " "}), "`location` is \"propose\", \"move\", \"keep\" or a code"),
+        (json!({"symbol": "coil", "at": [0, 0], "location": " "}), "`location` is \"propose\", \"move\", \"keep\" or a tag"),
         (json!({"symbol": "continuation", "at": [0, 0], "name": "24V", "tag": "-K9"}), "A continuation has no tag and is not part of a device."),
         (json!({"symbol": "continuation", "at": [0, 0]}), "`name` is required for a continuation"),
         (json!({"symbol": "junction", "at": [0, 0]}), "No symbol \"junction\". Type List to see them."),

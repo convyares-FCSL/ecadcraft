@@ -179,31 +179,9 @@ pub struct Defaults {
     pub multi_chosen: ecad_electrical::wires::multi::Chosen,
     /// The spacing the set begun takes from what it starts on.
     pub multi_taken: Option<f64>,
-    /// The Location Box and Function Box tools draw a closed polyline (`true`) or a rectangle
+    /// The Location Box tool draws a closed polyline (`true`) or a rectangle
     /// (`false`, the default): the drawing mode last chosen.
     pub(crate) box_polyline: bool,
-    /// The last location the Location Box tool gave, its next prompt's default.
-    pub(crate) last_location: Option<String>,
-    /// The last function the Function Box tool gave, its next prompt's default.
-    pub(crate) last_function: Option<String>,
-}
-
-impl Defaults {
-    /// The value the box tool of `aspect` last gave (Location Box, Function Box).
-    pub(crate) fn last_box_value(&self, aspect: ecad_electrical::locations::designations::Aspect) -> &Option<String> {
-        match aspect {
-            ecad_electrical::locations::designations::Aspect::Function => &self.last_function,
-            ecad_electrical::locations::designations::Aspect::Location => &self.last_location,
-        }
-    }
-
-    /// [`Defaults::last_box_value`], to change.
-    pub(crate) fn last_box_value_mut(&mut self, aspect: ecad_electrical::locations::designations::Aspect) -> &mut Option<String> {
-        match aspect {
-            ecad_electrical::locations::designations::Aspect::Function => &mut self.last_function,
-            ecad_electrical::locations::designations::Aspect::Location => &mut self.last_location,
-        }
-    }
 }
 
 /// What a command asks of the desktop app, and the app's answers.

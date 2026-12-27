@@ -217,13 +217,13 @@ fn as_text(field: CableField, v: Option<&str>) -> Result<Option<String>, CmdErro
     match v {
         None => Ok(None),
         Some(s) if s.trim().is_empty() => Ok(None),
-        // No control or invisible character in any value (a planned code, a manufacturer…).
+        // No control or invisible character in any value (a planned tag, a manufacturer…).
         Some(s) if ecad_model::naming::text::has_hidden(s) => Err(bad_value(field, s, &BadReason::NotAWord)),
         Some(s) => Ok(Some(s.trim().to_string())),
     }
 }
 
-/// Check one value and give the text stored (`None` clears). A planned code not in the project's
+/// Check one value and give the text stored (`None` clears). A planned tag not in the project's
 /// list adds its entry through `pending`.
 fn checked(
     doc: &Document, ids: &mut IdAllocator, pending: &mut designations::Pending, field: CableField, v: Option<&str>, ops: &mut Vec<Op>,
@@ -471,7 +471,7 @@ fn take_fields(mut cable: ecad_model::Cable, state: ecad_model::naming::tag::Tag
 /// `before`; its ordered quantity, in metres, follows the run length until a quantity of its own is typed (a drum).
 ///
 /// # Errors
-/// A company or code that is too long or holds a hidden character: nothing is written.
+/// A company or tag that is too long or holds a hidden character: nothing is written.
 fn take_part(cable: &mut ecad_model::Cable, before: &ecad_model::Cable) -> Result<(), CmdError> {
     use crate::reports::commands::parts::web_address;
     use ecad_model::objects::devices::{MANUFACTURER_KEY, MANUFACTURER_PART_NO_KEY, PartText, SUPPLIER_KEY, SUPPLIER_PART_NO_KEY};
@@ -531,7 +531,7 @@ pub struct NewCable {
     pub id: CableId,
     /// Its tag as drawn.
     pub tag: String,
-    /// The `CreateCable` (after the project list entries a new planned code adds).
+    /// The `CreateCable` (after the project list entries a new planned tag adds).
     pub ops: Vec<Op>,
     /// The words of the entries added, if any.
     pub added: Option<String>,
@@ -875,8 +875,8 @@ fn free_cores(doc: &Document, k: CableId, count: &crate::cables::cores::CoreCoun
 pub fn picker(doc: &Document, page: PageId) -> Vec<PickItem> {
     let mut here: BTreeSet<String> = crate::locations::boxes_on(doc, page).into_iter().filter_map(|b| b.location).collect();
     let page_loc = doc.pages().get(&page).and_then(|x| designations::page_key(x, Aspect::Location));
-    if let Some(code) = designations::shown(doc, Aspect::Location, page_loc.as_deref()) {
-        here.insert(code);
+    if let Some(tag) = designations::shown(doc, Aspect::Location, page_loc.as_deref()) {
+        here.insert(tag);
     }
     let mut out: Vec<PickItem> = Vec::new();
     for k in doc.cables().keys() {

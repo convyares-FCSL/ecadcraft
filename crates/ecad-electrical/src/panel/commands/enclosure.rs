@@ -45,7 +45,7 @@ pub const FACE_SIZE_WORDS: &str = "A plate or door size is width x height in mm,
 #[derive(Serialize, Deserialize, JsonSchema, Default)]
 #[serde(deny_unknown_fields)]
 pub struct EnclosureParams {
-    /// The location, by its code (`+CP1`).
+    /// The location, by its tag (`+CP1`).
     pub location: String,
     /// The outer size, width x height x depth in mm.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -224,7 +224,7 @@ impl Request for EnclosureCmd {
     type Reply = EnclosureReply;
 }
 
-/// The location `code` names: its full designation, or its own code where no other location has it.
+/// The location `code` names: its full designation, or its own tag where no other location has it.
 pub fn location_of_code(doc: &Document, code: &str) -> Result<LocationId, CmdError> {
     let code = code.trim();
     use crate::locations::designations::{Aspect, lookup, raw};

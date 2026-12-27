@@ -47,7 +47,7 @@ fn a_pages_location_and_the_projects_function_show_in_the_title_block() {
         (inp.location, inp.function)
     };
     assert_eq!(frame(&mut h), ("+CP7".to_string(), "=F1".to_string()));
-    h.run("designationedit", json!({"aspect": "location", "code": "+CP7", "to": "+CP8"})).unwrap();
+    h.run("designationedit", json!({"aspect": "location", "tag": "+CP7", "to": "+CP8"})).unwrap();
     assert_eq!(frame(&mut h).0, "+CP8");
 }
 

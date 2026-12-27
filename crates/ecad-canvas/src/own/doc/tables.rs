@@ -27,6 +27,8 @@ pub struct Layer {
     /// Percent, 0 to 90.
     pub transparency: u8,
     pub description: String,
+    /// An upright rectangle on it stays one when a grip of it is dragged.
+    pub keeps_rectangles: bool,
 }
 
 impl Default for Layer {
@@ -42,6 +44,7 @@ impl Default for Layer {
             plot: true,
             transparency: 0,
             description: String::new(),
+            keeps_rectangles: false,
         }
     }
 }

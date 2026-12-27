@@ -16,7 +16,7 @@
 //!   with a go-to.
 //! - [`link`]: a go-to that names its target (`→ 2/C1`).
 //! - [`InPlace`]: a field typed over a row's own text (renaming a page in a list).
-//! - [`TreePick`]: a code from a tree (locations, functions), searched and picked in a drop-down.
+//! - [`TreePick`]: a tag from a tree (locations, functions), searched and picked in a drop-down.
 //! - [`code_view`]: text to read and copy, in the code font (a reply, a snapshot).
 //! - [`crate::panel::status_pill`], [`crate::panel::section_header`], and [`crate::prim::Button`]
 //!   (primary, secondary, quiet, danger) complete the set.
@@ -853,23 +853,23 @@ pub fn announced(text: &str, d: &Decor<'_>) -> String {
     with_unit(text, d.unit)
 }
 
-/// One row of a [`TreePick`]: how deep it sits (0 at the top), what stands above it (`+SITE+ROOM`), its own code (`+CP1`)
+/// One row of a [`TreePick`]: how deep it sits (0 at the top), what stands above it (`+SITE+ROOM`), its own tag (`+CP1`)
 /// and its description.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct TreeItem {
     pub depth: u16,
     pub above: String,
-    pub code: String,
+    pub tag: String,
     pub note: String,
 }
 
 impl TreeItem {
     /// What it reads as in full, and is picked as.
     pub fn full(&self) -> String {
-        format!("{}{}", self.above, self.code)
+        format!("{}{}", self.above, self.tag)
     }
 
-    /// Whether its full code or its description holds `query` (in lower case).
+    /// Whether its full tag or its description holds `query` (in lower case).
     fn holds(&self, query: &str) -> bool {
         self.full().to_lowercase().contains(query) || self.note.to_lowercase().contains(query)
     }
@@ -879,9 +879,9 @@ impl TreeItem {
 const TREE_HEIGHT: f32 = 340.0;
 const TREE_WIDTH: std::ops::RangeInclusive<f32> = 260.0..=520.0;
 
-/// A tree of codes to pick from, drawn inside a drop-down: a search field on top, then the rows, indented by depth, each
-/// code after what stands above it, with its description in grey and the current one ticked, so a row reads on its own. The
-/// search keeps the rows whose full code or description holds it, and the rows they sit under.
+/// A tree of tags to pick from, drawn inside a drop-down: a search field on top, then the rows, indented by depth, each
+/// tag after what stands above it, with its description in grey and the current one ticked, so a row reads on its own. The
+/// search keeps the rows whose full tag or description holds it, and the rows they sit under.
 ///
 /// # Keys
 /// The search has the keyboard: typing narrows the rows, Up and Down move along them and Enter picks.
@@ -914,7 +914,7 @@ enum TreeRow {
 }
 
 impl<'a> TreePick<'a> {
-    /// The tree `items` in order (each row after the one it sits under), `current` (a full code) ticked.
+    /// The tree `items` in order (each row after the one it sits under), `current` (a full tag) ticked.
     pub fn new(items: &'a [TreeItem], current: &'a str, name: &'a str) -> Self {
         Self { items, current, name, placeholder: "", none: None, add: None }
     }
@@ -922,12 +922,12 @@ impl<'a> TreePick<'a> {
         self.placeholder = placeholder;
         self
     }
-    /// A first row, `words`, that picks nothing (an empty code).
+    /// A first row, `words`, that picks nothing (an empty tag).
     pub fn none(mut self, words: Option<&'a str>) -> Self {
         self.none = words;
         self
     }
-    /// A code typed whole (it starts with `sign`) that no row has is offered last, after `words`, and picked as typed.
+    /// A tag typed whole (it starts with `sign`) that no row has is offered last, after `words`, and picked as typed.
     pub fn add(mut self, sign: char, words: &'a str) -> Self {
         self.add = Some((sign, words));
         self
@@ -949,7 +949,7 @@ impl<'a> TreePick<'a> {
             rows.push(TreeRow::Item(i));
         }
         let whole = |sign: char| q.starts_with(sign) && q.len() > 1 && !q.ends_with(sign);
-        if self.add.is_some_and(|(sign, _)| whole(sign)) && !self.items.iter().any(|i| i.code.to_lowercase() == q || i.full().to_lowercase() == q) {
+        if self.add.is_some_and(|(sign, _)| whole(sign)) && !self.items.iter().any(|i| i.tag.to_lowercase() == q || i.full().to_lowercase() == q) {
             start = start.or(Some(rows.len()));
             rows.push(TreeRow::Add);
         }
@@ -967,7 +967,7 @@ impl<'a> TreePick<'a> {
 
     /// The list's width: its longest row's.
     fn width(&self, ui: &Ui) -> f32 {
-        let chars = |i: &&TreeItem| usize::from(i.depth) * 2 + i.above.chars().count() + i.code.chars().count() + i.note.chars().count();
+        let chars = |i: &&TreeItem| usize::from(i.depth) * 2 + i.above.chars().count() + i.tag.chars().count() + i.note.chars().count();
         let longest = self.items.iter().max_by_key(chars).map_or(0.0, |i| {
             let g = ui.painter().layout_no_wrap(format!("{}  {}", i.full(), i.note), fonts::font(ui.ctx(), ui_type::BODY), color(crate::SHELL.text));
             g.size().x + f32::from(i.depth) * space::L + 4.0 * space::XL
@@ -975,7 +975,7 @@ impl<'a> TreePick<'a> {
         longest.clamp(*TREE_WIDTH.start(), *TREE_WIDTH.end())
     }
 
-    /// Draw it; the full code picked this frame, if any.
+    /// Draw it; the full tag picked this frame, if any.
     pub fn show(self, ui: &mut Ui) -> Option<String> {
         let id = ui.make_persistent_id((self.name, "tree_pick"));
         let pass = ui.ctx().cumulative_pass_nr();
@@ -1039,7 +1039,7 @@ impl<'a> TreePick<'a> {
         })
     }
 
-    /// One row: what stands above in grey, its code, its description, and a tick on the current one. Whether it was clicked.
+    /// One row: what stands above in grey, its tag, its description, and a tick on the current one. Whether it was clicked.
     fn row(&self, ui: &mut Ui, row: TreeRow, query: &str, h: f32, at: bool) -> bool {
         let s = crate::SHELL;
         let (rect, r) = ui.allocate_exact_size(vec2(ui.available_width(), h), Sense::click());
@@ -1068,7 +1068,7 @@ impl<'a> TreePick<'a> {
         match item {
             Some(i) => {
                 part(&i.above, ui_type::BODY, s.text_2);
-                part(&i.code, ui_type::BODY_EMPHASIS, s.text);
+                part(&i.tag, ui_type::BODY_EMPHASIS, s.text);
                 part("   ", ui_type::SMALL, s.text_2);
                 part(&i.note, ui_type::SMALL, s.text_2);
             }
@@ -1084,7 +1084,7 @@ impl<'a> TreePick<'a> {
     }
 }
 
-/// Which rows a search keeps: those whose full code or description holds `query` (any case), and every
+/// Which rows a search keeps: those whose full tag or description holds `query` (any case), and every
 /// row above one of them in the tree.
 pub fn kept_rows(items: &[TreeItem], query: &str) -> Vec<bool> {
     let q = query.trim().to_lowercase();

@@ -505,8 +505,8 @@ pub(crate) fn summary_rows(doc: &Document, k: &Kept) -> Vec<Check> {
         });
     }
     for (c, loc, v) in k.bad_boxes() {
-        // The box stores an entry key; the row names the entry's code.
-        let loc = if loc.is_empty() { String::new() } else { location_code(doc, loc) };
+        // The box stores an entry key; the row names the entry's tag.
+        let loc = if loc.is_empty() { String::new() } else { location_tag(doc, loc) };
         let (page, at) =
             ecad_model::naming::numbering::rep_anchor(doc, ecad_model::Subject::Aid(c)).map_or((None, None), |(p, a)| (Some(p), Some(a)));
         out.push(Check {

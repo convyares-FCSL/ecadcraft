@@ -190,7 +190,7 @@ project's) and, when it has them, a function (what it is for) and a tag. It is o
 item is and press Enter (or **Add**) to add it, one step (left blank, it is added without a description and Checks
 lists it with the required-blank row for an item's description until one is typed); Esc or **Cancel** closes the line. A row
 that is one item shows that item in Properties: its part, with Qty (`3 m` counts metres), Pack size, Stock length and the ticks
-**Include in BOM** and **Consumable**, and its Tag, Location and Function. The last two are typed as their codes (`=PUMP`); a new code joins the
+**Include in BOM** and **Consumable**, and its Tag, Location and Function. The last two are typed as their tags (`=PUMP`); a new tag joins the
 project's list. A tag (`-WD1` on a trunking) is optional: the BOM lists the item under it, two items may have the same one,
 and numbering never changes it. A row's right-click **Delete item** removes
 it. Clicking an item row says
@@ -378,7 +378,7 @@ description, manufacturer and manufacturer part number, its cores, how many are 
 from and to, and its length in metres. It is a ruled table.
 
 - **From** and **To** are each end's location and the devices there. A cable no core of which ends at a device shows the ends
-  you planned. **From location** and **To location**, which you can add, are the location's code, then ` - ` and its
+  you planned. **From location** and **To location**, which you can add, are the location's tag, then ` - ` and its
   description when the location list has one (`+CP1 - Control panel`).
 - **Spare** is the cable's cores less the ones it uses; it stays blank when its core count is unknown (set its cores or
   a type such as `7G1.5`).

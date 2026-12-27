@@ -13,11 +13,11 @@ use super::kept::{Judge, ListRows, OnScreen as _, Read, RowsOf};
 use super::{CableRow, Cell};
 use crate::defaults::bom::place;
 
-/// Location codes `value` (`+CP1, +CP2`) at the report's level, each once, as `show` says it.
+/// Location tags `value` (`+CP1, +CP2`) at the report's level, each once, as `show` says it.
 fn locations(x: &Read<'_>, value: &str, show: impl Fn(&str) -> String) -> String {
     let mut out: Vec<String> = Vec::new();
-    for code in value.split(", ").filter(|c| !c.is_empty()) {
-        let said = show(place(x.level, code));
+    for tag in value.split(", ").filter(|c| !c.is_empty()) {
+        let said = show(place(x.level, tag));
         if !out.contains(&said) {
             out.push(said);
         }
@@ -38,10 +38,10 @@ fn end(x: &Read<'_>, r: &CableRow, i: usize) -> Cell {
     Cell::ok(at.chain(devices.iter().cloned()).collect::<Vec<_>>().join(" "))
 }
 
-/// The location of end `i` of `r` by its code and description, `+CP1 - Control panel`.
+/// The location of end `i` of `r` by its tag and description, `+CP1 - Control panel`.
 fn location(x: &Read<'_>, r: &CableRow, i: usize) -> Cell {
     let (location, planned) = if i == 0 { (&r.from_location, &r.planned[0]) } else { (&r.to_location, &r.planned[1]) };
-    let described = |code: &str| crate::pages::generated::described_location(x.doc, code);
+    let described = |tag: &str| crate::pages::generated::described_location(x.doc, tag);
     match (location, planned) {
         (Some(l), _) => Cell::ok(locations(x, l, described)),
         (None, Some(p)) if r.from_devices.is_empty() && r.to_devices.is_empty() => {

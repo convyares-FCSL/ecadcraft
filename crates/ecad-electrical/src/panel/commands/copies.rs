@@ -131,7 +131,7 @@ impl Request for Panelcopy {
     type Reply = PanelcopyReply;
 }
 
-/// The enclosure of `it` as its code, and the words of `it`.
+/// The enclosure of `it` as its tag, and the words of `it`.
 fn words(doc: &Document, id: PanelItemId, it: &PanelItem) -> (String, String) {
     let cp = doc.enclosures().get(&it.enclosure).map_or_else(String::new, |e| code(doc, e));
     (cp, item_name(doc, id, it))

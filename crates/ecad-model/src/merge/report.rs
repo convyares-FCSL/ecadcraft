@@ -124,7 +124,7 @@ impl Shown for Place {
             Place::Project => "the whole project".into(),
             Place::BetweenCabinets => "between cabinets".into(),
             Place::Location(l) => {
-                docs.iter().find_map(|d| d.project().location(*l)).map_or_else(|| "a location that is no longer there".into(), |e| e.code.to_string())
+                docs.iter().find_map(|d| d.project().location(*l)).map_or_else(|| "a location that is no longer there".into(), |e| e.tag.to_string())
             }
         }
     }

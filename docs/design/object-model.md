@@ -145,7 +145,7 @@ order is proposed and kept is in [nets.md](nets.md).
   together: both devices show it, a click goes to the other, and no rule reads it. A linked device cannot be deleted until
   its links are removed, so every delete removes them first.
 - The project holds the location and function lists; devices, pages, boxes and cable ends refer to
-  an entry by ID, so renaming a code is one edit. No box ID is stored on a device: a box proposes
+  an entry by ID, so renaming a tag is one edit. No box ID is stored on a device: a box proposes
   its location to the devices inside it.
 
 ## Units and angles

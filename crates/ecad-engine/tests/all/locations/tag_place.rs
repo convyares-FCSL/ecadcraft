@@ -49,6 +49,6 @@ fn a_tag_shows_a_place_only_where_its_box_or_page_says_another_and_as_the_projec
     show(&mut h, "full", "none");
     assert_eq!(tags(&mut h), ["-K01", "+SITE+ROOM+CP2-K02", "-K03", "+SITE+ROOM+CP1-K04"]);
     // Renaming a level above redraws the page's tags.
-    h.run("designationedit", json!({"aspect": "location", "code": "+SITE", "to": "+WORKS"})).unwrap();
+    h.run("designationedit", json!({"aspect": "location", "tag": "+SITE", "to": "+WORKS"})).unwrap();
     assert_eq!(tags(&mut h)[3], "+WORKS+ROOM+CP1-K04");
 }

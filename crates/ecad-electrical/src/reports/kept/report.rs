@@ -414,7 +414,7 @@ impl<'d> Judge<'d> {
     fn of(doc: &'d Document, place: Place) -> Judge<'d> {
         let within = match place {
             Place::Project => Within::All,
-            Place::Location(l) => Within::Location(designations::code_of(doc, Aspect::Location, &l.hex())),
+            Place::Location(l) => Within::Location(designations::designation_of(doc, Aspect::Location, &l.hex())),
             Place::BetweenCabinets => Within::BetweenCabinets,
         };
         Judge { doc, within, locations: HashMap::new(), cabinets: HashMap::new() }
@@ -655,7 +655,7 @@ impl ReportModels {
         let place = match report.place {
             Place::Project => Sentence::new("The whole project"),
             Place::BetweenCabinets => Sentence::new("From one cabinet to another, in no cable"),
-            Place::Location(l) => match designations::code_of(doc, Aspect::Location, &l.hex()) {
+            Place::Location(l) => match designations::designation_of(doc, Aspect::Location, &l.hex()) {
                 Some(code) => Sentence::new("{location} and all in it").with("location", code),
                 None => Sentence::new("The location it is of is no longer in the project"),
             },

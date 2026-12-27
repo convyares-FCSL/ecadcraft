@@ -8,7 +8,7 @@ use ecad_model::objects::panel::{
     Axis, Datasheet, Face, FacePt, Mounting, PanelItemKind, PanelPlacement, QuarterTurn, RailProfile, Scale, Size2, Size3, TrunkingStyle,
 };
 use ecad_model::{
-    Device, DeviceId, Document, Enclosure, EnclosureId, Form, ListCode, Location, LocationId, Page, PageId, PageKind, PanelItem, PanelItemId,
+    Device, DeviceId, Document, Enclosure, EnclosureId, Form, ListTag, Location, LocationId, Page, PageId, PageKind, PanelItem, PanelItemId,
     Representation, RepresentationId, Role, Subject,
 };
 
@@ -24,7 +24,7 @@ const DUCT: PanelItemId = PanelItemId(0x41);
 fn project() -> Document {
     let mut doc = Document::default();
     doc.edit_parts(|p| {
-        p.project.locations = vec![Location::new(LOC, ListCode::new("+CP1").unwrap()), Location::new(OTHER, ListCode::new("+CP2").unwrap())];
+        p.project.locations = vec![Location::new(LOC, ListTag::new("+CP1").unwrap()), Location::new(OTHER, ListTag::new("+CP2").unwrap())];
         p.enclosures.insert(ENC, Enclosure::new(LOC, Size3::new(600.0, 800.0, 250.0), Size2::new(530.0, 730.0)));
         p.pages.insert(
             PAGE,

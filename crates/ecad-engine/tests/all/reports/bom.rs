@@ -824,7 +824,7 @@ fn a_renamed_location_is_on_every_row_that_is_there() {
     h.run("bomitem", json!({"manufacturer_part_no": "LABELS", "qty": 2})).unwrap();
     // The BOM is read, so it is kept from here on.
     assert_eq!(row(&bom(&mut h, json!({})), "LAMP")["location"], "+CP1");
-    h.run("designationedit", json!({"aspect": "location", "code": "+CP1", "to": "+CP9"})).unwrap();
+    h.run("designationedit", json!({"aspect": "location", "tag": "+CP1", "to": "+CP9"})).unwrap();
     for pn in ["LAMP", "LABELS"] {
         assert_eq!(row(&bom(&mut h, json!({})), pn)["location"], "+CP9", "{pn}");
     }

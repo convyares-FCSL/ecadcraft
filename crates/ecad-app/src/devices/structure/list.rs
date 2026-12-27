@@ -13,7 +13,7 @@ use crate::commands::ribbon::StructureRun;
 use crate::reports::report::DASH;
 use crate::shell::ribbon::Greyed;
 
-pub(super) const CODE: ColumnId = ColumnId(0);
+pub(super) const TAG: ColumnId = ColumnId(0);
 pub(super) const DESCRIPTION: ColumnId = ColumnId(1);
 const DEVICES: ColumnId = ColumnId(2);
 const PAGES: ColumnId = ColumnId(3);
@@ -103,7 +103,7 @@ impl List {
         let set = |id: ColumnId, title: &'static str, w: f32| Column::set(id.0, title, Width::Initial(w));
         let read = |id: ColumnId, title: &'static str, w: Width| Column::read(id.0, title, w);
         self.cols = vec![
-            set(CODE, en!("settings.designations.code"), 160.0),
+            set(TAG, en!("settings.designations.tag"), 160.0),
             set(DESCRIPTION, en!("cables.editor.description"), 130.0),
             read(DEVICES, en!("devices.panel.devices"), Width::Initial(70.0)),
             read(PAGES, en!("developer.debugger.pages"), Width::Initial(60.0)),
@@ -217,10 +217,10 @@ impl List {
             Some(i) => (self.branch(i), to.map_or(0, |t| t.depth + 1)),
             None => (self.rows.as_slice(), 0),
         };
-        if rows.iter().any(|x| x.depth == depth && x.code.eq_ignore_ascii_case(&r.code)) {
+        if rows.iter().any(|x| x.depth == depth && x.tag.eq_ignore_ascii_case(&r.tag)) {
             return Err(Greyed(match to {
-                Some(t) => tr!("devices.structure.has_code_already", name = t.designation.clone(), code = r.code.clone()),
-                None => tr!("devices.structure.top_has_code_already", code = r.code.clone()),
+                Some(t) => tr!("devices.structure.has_tag_already", name = t.designation.clone(), tag = r.tag.clone()),
+                None => tr!("devices.structure.top_has_tag_already", tag = r.tag.clone()),
             }));
         }
         Ok(match to {
@@ -313,7 +313,7 @@ impl List {
             aspect: a,
             key: r.key.clone(),
             parent: r.parent.clone(),
-            code: r.code.clone(),
+            tag: r.tag.clone(),
             designation: r.designation.clone(),
             depth: r.depth,
             description: r.description.clone(),
@@ -349,13 +349,13 @@ impl TableSource for List {
         let dash = || Cell::Read { text: DASH.into(), go: false };
         let typed = |text: String| if self.writable { Cell::Input(text) } else { Cell::Read { text, go: false } };
         match col {
-            CODE if self.nested => Cell::Tree {
+            TAG if self.nested => Cell::Tree {
                 depth: u16::try_from(r.depth).unwrap_or(u16::MAX),
                 open: (!self.searching && self.branch(i).len() > 1).then(|| !self.closed(i)),
-                text: r.code.clone(),
+                text: r.tag.clone(),
                 set: self.writable,
             },
-            CODE => typed(r.code.clone()),
+            TAG => typed(r.tag.clone()),
             DESCRIPTION => typed(r.description.clone().unwrap_or_default()),
             DEVICES => self.count(i, r.devices, r.under),
             PAGES => self.count(i, r.pages, r.pages_under),
@@ -368,7 +368,7 @@ impl TableSource for List {
     }
     /// Its full designation, then what the row shows.
     fn row_label(&self, k: EntryId, words: &Words) -> String {
-        let shown = self.cols.iter().filter(|c| c.id != CODE).map(|c| self.cell(k, c.id).text(words).into_owned());
+        let shown = self.cols.iter().filter(|c| c.id != TAG).map(|c| self.cell(k, c.id).text(words).into_owned());
         let name = self.row(k).map(|r| r.designation.clone()).unwrap_or_default();
         std::iter::once(name).chain(shown).filter(|t| !t.is_empty()).collect::<Vec<_>>().join(", ")
     }
@@ -379,7 +379,7 @@ impl TableSource for List {
             (self.closed(i) && all > here).then(|| tr!("devices.structure.n_here_n_under", here = here as u64, under = (all - here) as u64))
         };
         match col {
-            CODE => (r.depth > 0).then(|| r.designation.clone()),
+            TAG => (r.depth > 0).then(|| r.designation.clone()),
             DEVICES => split(r.devices, r.under),
             PAGES => split(r.pages, r.pages_under),
             ENCLOSURE => {

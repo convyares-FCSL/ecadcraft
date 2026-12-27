@@ -1,7 +1,7 @@
 //! The rules of the commands: what `setlocation`, `setfunction`
 //! (and `setprop` of an aspect property) write, the proposals a box's new value makes for the
-//! devices inside, and what `conflicts` moves. A typed code is stored as its entry's key in the
-//! project's list ([`crate::locations::designations`]); an unknown code adds its entry in the same
+//! devices inside, and what `conflicts` moves. A typed tag is stored as its entry's key in the
+//! project's list ([`crate::locations::designations`]); an unknown tag adds its entry in the same
 //! transaction. They are generic commands ([`crate::commands::run::Generic`]): the engine's runner
 //! commits the ops, keeps the conflicts a box's new value leaves
 //! ([`crate::commands::run::State::Conflicts`]) until `conflicts` moves them, and answers in JSON.
@@ -71,29 +71,29 @@ pub struct Planned {
     pub ops: Vec<Op>,
     /// The objects changed.
     pub changed: usize,
-    /// The stored key and its code (`None` when cleared).
+    /// The stored key and its tag (`None` when cleared).
     pub value: Option<(String, String)>,
     /// The echo for entries added to the list.
     pub added: Option<String>,
 }
 
-/// The key stored for the code `text` of aspect `a` (`None`: cleared), noting it and its code in
+/// The key stored for the tag `text` of aspect `a` (`None`: cleared), noting it and its tag in
 /// `out` (a new entry's op goes in `out.ops`).
 fn stored_key(
     doc: &Document, ids: &mut IdAllocator, a: Aspect, text: Option<&str>, pending: &mut designations::Pending, out: &mut Planned,
 ) -> Result<Option<String>, CmdError> {
     let Some(t) = text.map(str::trim).filter(|t| !t.is_empty()) else { return Ok(None) };
     let k = pending.store(doc, ids, a, t, &mut out.ops)?;
-    let code = pending.code_of(doc, a, &k).unwrap_or_default();
-    out.value = Some((k.clone(), code));
+    let tag = pending.designation_of(doc, a, &k).unwrap_or_default();
+    out.value = Some((k.clone(), tag));
     Ok(Some(k))
 }
 
-/// The ops setting property `prop` (an aspect property) of devices `objects` to the code `text`
+/// The ops setting property `prop` (an aspect property) of devices `objects` to the tag `text`
 /// (`None` clears it); a connector's half takes a location of its own. A location box's values are its aid's ([`plan_box_set`]).
 ///
 /// # Errors
-/// No such device (a location box is named as one); an override on a function or a strip; an override type that is not one; a code
+/// No such device (a location box is named as one); an override on a function or a strip; an override type that is not one; a tag
 /// that is not valid.
 pub fn plan(doc: &Document, ids: &mut IdAllocator, objects: &[DeviceOrHalf], prop: &str, text: Option<&str>) -> Result<Planned, CmdError> {
     // The type's own refusals first: `location.head` and `location.<bogus>` are no aspect
@@ -169,7 +169,7 @@ pub fn plan(doc: &Document, ids: &mut IdAllocator, objects: &[DeviceOrHalf], pro
 /// The transaction label: `Set location +CP1`, `Set function =F1 (3 devices)`, `Clear location`.
 pub fn label(a: Aspect, value: Option<&(String, String)>, n: usize) -> String {
     let what = match value {
-        Some((_, code)) => format!("Set {} {code}", a.word()),
+        Some((_, tag)) => format!("Set {} {tag}", a.word()),
         None => format!("Clear {}", a.word()),
     };
     if n > 1 { format!("{what} ({n} devices)") } else { what }
@@ -217,12 +217,12 @@ pub(crate) fn plan_set(doc: &Document, ids: &mut IdAllocator, objects: &[DeviceO
 pub(crate) const NOT_A_BOX: &str = "That is not a location box.";
 
 /// `setprop {aids, key: function | location, value}`: location boxes `aids`
-/// take the code `text` of aspect `a` (`None` clears it), one `ModifyAid` per box that changes.
+/// take the tag `text` of aspect `a` (`None` clears it), one `ModifyAid` per box that changes.
 /// When one box takes another entry, the devices inside are proposed it: unset ones take it in
 /// the same transaction; those at the box's old value are asked.
 ///
 /// # Errors
-/// An aid that is not a box, a box left with neither value, or a code that is not valid.
+/// An aid that is not a box, or a tag that is not valid.
 pub(crate) fn plan_box_set(doc: &Document, ids: &mut IdAllocator, aids: &[AidId], a: Aspect, text: Option<&str>) -> Result<SetPlan, CmdError> {
     let mut planned = Planned::default();
     let mut pending = designations::Pending::default();
@@ -231,9 +231,6 @@ pub(crate) fn plan_box_set(doc: &Document, ids: &mut IdAllocator, aids: &[AidId]
     for b in aids.iter().filter(|b| seen.insert(**b)) {
         let Some(before @ Aid::Box(x)) = doc.aids().get(b) else { return Err(CmdError::refused(NOT_A_BOX)) };
         let after = designations::with_box_key(x, a, key.as_deref());
-        if after.location.is_none() && after.function.is_none() {
-            return Err(CmdError::refused(crate::locations::NO_VALUE));
-        }
         if after != *x {
             planned.ops.push(Op::ModifyAid { id: *b, before: before.clone(), after: Aid::Box(after) });
             planned.changed += 1;
@@ -248,11 +245,11 @@ pub(crate) fn plan_box_set(doc: &Document, ids: &mut IdAllocator, aids: &[AidId]
     let what = label(a, planned.value.as_ref(), 1);
     let mut out =
         SetPlan { label: if n > 1 { format!("{what} ({n} boxes)") } else { what }, ops: std::mem::take(&mut planned.ops), ..Default::default() };
-    if let ([b], Some((key, code))) = (aids, planned.value.as_ref())
+    if let ([b], Some((key, tag))) = (aids, planned.value.as_ref())
         && let Some(lb) = doc.representations_of(ecad_model::Subject::Aid(*b)).find_map(|(rid, r)| crate::locations::box_of_rep(doc, rid, r))
     {
         let spots = proposals::spots_inside(doc, &lb);
-        let proposed = proposals::plan_change(doc, &out.ops, a, &spots, lb.key(a), key, code, &proposals::Mode::Propose);
+        let proposed = proposals::plan_change(doc, &out.ops, a, &spots, lb.key(a), key, tag, &proposals::Mode::Propose);
         out.ops.extend(proposed.ops);
         out.conflicts = proposed.conflicts.clone();
         out.proposals = Some(proposals::Planned { set: proposed.set, conflicts: proposed.conflicts, ..Default::default() });
@@ -376,16 +373,16 @@ pub(crate) enum SetObjects {
     Aids,
 }
 
-/// The code a set left, and its entry's key, under the aspect's word (null: cleared).
+/// The tag a set left, and its entry's key, under the aspect's word (null: cleared).
 ///
 /// Untagged; each variant's two keys are required (null when cleared), so the aspect is read
 /// from which keys are there.
 #[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq, Eq)]
 #[serde(untagged)]
-pub enum SetCode {
+pub enum SetTag {
     /// A location.
     Location {
-        /// The code.
+        /// The tag.
         #[serde(deserialize_with = "Option::deserialize")]
         #[schemars(required)]
         location: Option<String>,
@@ -396,7 +393,7 @@ pub enum SetCode {
     },
     /// A function.
     Function {
-        /// The code.
+        /// The tag.
         #[serde(deserialize_with = "Option::deserialize")]
         #[schemars(required)]
         function: Option<String>,
@@ -415,9 +412,9 @@ pub struct SetAspectReply {
     /// How many objects changed.
     #[serde(flatten)]
     pub count: SetCount,
-    /// The code they have now.
+    /// The tag they have now.
     #[serde(flatten)]
-    pub code: SetCode,
+    pub tag: SetTag,
     /// What a box's new value proposed to the devices inside.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub proposals: Option<proposals::ProposalReply>,
@@ -437,12 +434,12 @@ pub(crate) fn set_outcome(doc: &Document, a: Aspect, plan: SetPlan, objects: Set
         SetObjects::Devices => SetCount::Devices { devices: n },
         SetObjects::Aids => SetCount::Aids { aids: n },
     };
-    let (code, key) = planned.value.clone().map_or((None, None), |(k, c)| (Some(c), Some(k)));
-    let code = match a {
-        Aspect::Location => SetCode::Location { location: code, location_key: key },
-        Aspect::Function => SetCode::Function { function: code, function_key: key },
+    let (tag, key) = planned.value.clone().map_or((None, None), |(k, c)| (Some(c), Some(k)));
+    let tag = match a {
+        Aspect::Location => SetTag::Location { location: tag, location_key: key },
+        Aspect::Function => SetTag::Function { function: tag, function_key: key },
     };
-    let mut reply = SetAspectReply { changed: n > 0, count, code, proposals: None, message: None };
+    let mut reply = SetAspectReply { changed: n > 0, count, tag, proposals: None, message: None };
     if n == 0 {
         return Outcome::answer(reply);
     }
@@ -477,8 +474,8 @@ fn setlocation_target(p: &SetlocationParams) -> Result<(Aspect, Vec<DeviceOrHalf
     Ok((a, objects, prop))
 }
 
-/// Sets a device's location or function (`device`, or several `devices`) to a code of the project's list; null
-/// clears it. A connector's half (`-X10.P`) takes a location of its own; its function is the connector's. A code not
+/// Sets a device's location or function (`device`, or several `devices`) to a tag of the project's list; null
+/// clears it. A connector's half (`-X10.P`) takes a location of its own; its function is the connector's. A tag not
 /// in the list adds its entry. One transaction.
 #[derive(Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
@@ -489,7 +486,7 @@ pub struct SetlocationParams {
     /// Several (at most 10000; one named twice is set once).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub devices: Option<Bounded<DeviceOrHalf, 0, MAX_DEVICES>>,
-    /// The code, such as +CP1, or null to clear it.
+    /// The tag, such as +CP1, or null to clear it.
     #[serde(deserialize_with = "nullable")]
     #[schemars(required, with = "OrNull<String>")]
     pub value: Option<Option<String>>,
@@ -511,7 +508,7 @@ pub struct SetfunctionParams {
     /// Several (at most 10000; one named twice is set once).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub devices: Option<Bounded<DeviceOrHalf, 0, MAX_DEVICES>>,
-    /// The code, such as =F1, or null to clear it.
+    /// The tag, such as =F1, or null to clear it.
     #[serde(deserialize_with = "nullable")]
     #[schemars(required, with = "OrNull<String>")]
     pub value: Option<Option<String>>,

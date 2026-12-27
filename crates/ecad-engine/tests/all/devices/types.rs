@@ -724,7 +724,7 @@ fn cables_enclosures_items_and_pages_have_user_fields_of_their_own() {
     let read = |v: &serde_json::Value| v["user_fields"].clone();
     let is = |name: &str| json!([{"number": 3, "name": name, "value": "x"}]);
     assert_eq!(read(&h.run("pageprops", json!({"user": {"page note": "x"}})).unwrap()), is("page note"));
-    h.run("designationadd", json!({"aspect": "location", "code": "+CP1"})).unwrap();
+    h.run("designationadd", json!({"aspect": "location", "tag": "+CP1"})).unwrap();
     let made = h.run("enclosure", json!({"location": "+CP1", "user": {"3": "x"}})).unwrap();
     assert_eq!(read(&made), is("enclosure note"));
     let item = h.run("bomitem", json!({"description": "Sealant", "user": {"Item note": "x"}})).unwrap();

@@ -159,7 +159,7 @@ const GENERIC: &[Entry] = &[
     Entry::of::<ecad_electrical::panel::from_3d::link::Paneldetach>(),
     Entry::of::<ecad_electrical::panel::from_3d::link::Panelfollow>(),
     Entry::of::<boxes::Locationbox>().interactive(crate::locations::interact::locationbox),
-    Entry::of::<boxes::Functionbox>().interactive(crate::locations::interact::functionbox),
+    Entry::of::<ecad_electrical::locations::commands::outlines::Deviceoutline>().interactive(crate::locations::interact::deviceoutline),
     Entry::of::<ecad_electrical::reports::commands::report::ReportCmd>(),
     Entry::of::<ecad_electrical::reports::commands::report::Reportremove>(),
     Entry::of::<lists::Bom>(),

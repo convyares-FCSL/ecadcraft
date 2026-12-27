@@ -31,9 +31,9 @@
 //!   Devices and cables share one tag namespace. Provisional tags (`-K?1`) added on both sides are
 //!   not conflicts: the source's gets the next provisional number ([`state::Plan::provisional_renumbered`]).
 //!
-//! - A location or function that one side added where the other has one of the same code under the same parent is the same
+//! - A location or function that one side added where the other has one of the same tag under the same parent is the same
 //!   place: the two are one entry, whichever ids they have ([`state::Plan::joined`]). Two entries that were there before
-//!   and got one code are two places: a conflict asks whose code stays.
+//!   and got one tag are two places: a conflict asks whose tag stays.
 //! - Two enclosures the sides gave one location, and two devices they put in one place on a panel, are conflicts (`panels`).
 //!
 //! Excluded: "combine" for sibling folders (the rename choice covers it); an inline editor for

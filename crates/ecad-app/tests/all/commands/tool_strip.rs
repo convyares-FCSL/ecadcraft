@@ -100,7 +100,7 @@ fn lamp(h: &mut H) -> Pos2 {
 }
 
 #[test]
-fn every_group_has_a_flyout_with_its_items_and_placeholders_stay_greyed() {
+fn every_group_has_a_flyout_with_its_items_and_none_is_greyed() {
     use ecad_app::commands::actions::{Enabled, ToolGroup};
     let labels = |g: ToolGroup| g.tools().iter().map(|a| a.label).collect::<Vec<_>>();
     assert_eq!(
@@ -109,13 +109,12 @@ fn every_group_has_a_flyout_with_its_items_and_placeholders_stay_greyed() {
     );
     assert_eq!(ToolGroup::TerminalBlock.link().map(|a| a.label), Some("Terminal manager"));
     assert_eq!(labels(ToolGroup::Plc), ["PLC nodes and slots", "Detail page…", "Slot…", "Channel…"]);
-    assert_eq!(labels(ToolGroup::Location), ["Location box", "Function box", "Function and location box", "Device or PLC outline"]);
+    assert_eq!(labels(ToolGroup::Location), ["Function and location box", "Device or PLC outline"]);
     assert_eq!(labels(ToolGroup::Wire), ["Wire", "Multi-wire", "Bridge", "Continuation", "Potential", "Turn"]);
     let cx = ecad_app::commands::actions::Context { target: None, writable: true };
     let greyed: Vec<&str> =
         ToolGroup::ALL.iter().flat_map(|g| g.tools()).filter(|a| matches!((a.enabled)(&cx), Enabled::Greyed { .. })).map(|a| a.id).collect();
-    // Function box is a tool now.
-    assert_eq!(greyed, ["box.both", "box.outline"]);
+    assert!(greyed.is_empty(), "{greyed:?}");
 
     let dir = temp("flyouts");
     let mut h = window(None);
@@ -133,16 +132,18 @@ fn every_group_has_a_flyout_with_its_items_and_placeholders_stay_greyed() {
         h.key_press(eframe::egui::Key::Escape);
         h.run_steps(2);
     }
-    // A placeholder does nothing when clicked; the Terminal manager link opens Terminals.
+    // The outline's tool starts from its group; the Terminal manager link opens Terminals.
     let group = |caption: &str| {
         let g = ribbon::groups(Workspace::Draw, Tab::Page, PageType::Schematic).iter().find(|g| g.caption == caption).unwrap();
         ecad_app::shell::ribbon::group_name(g)
     };
     h.get_by_label(&group("Annotate")).click();
     h.run_steps(3);
-    h.get_by_label("Function and location box").click();
+    h.get_by_label("Device or PLC outline").click();
     h.run_steps(2);
-    assert_eq!(running(&h), None, "a placeholder starts nothing");
+    assert_eq!(running(&h).as_deref(), Some("deviceoutline"));
+    h.key_press(eframe::egui::Key::Escape);
+    h.run_steps(2);
     h.get_by_label(&group("Place")).click();
     h.run_steps(3);
     h.get_by_label("Terminal manager").click();

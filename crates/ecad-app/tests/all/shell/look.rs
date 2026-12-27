@@ -857,7 +857,7 @@ fn look_check_turned_texts_and_strip_line() {
     t.show_page(page).unwrap();
     t.cad.run("place", serde_json::json!({"symbol": "terminal_block", "at": [95, 200], "device": x02})).unwrap();
     t.cad.run("jumperbar", serde_json::json!({"strip": x02, "positions": "1-4"})).unwrap();
-    let _ = t.cad.run("designationedit", serde_json::json!({"aspect": "location", "code": "JB1", "description": "Junction box"}));
+    let _ = t.cad.run("designationedit", serde_json::json!({"aspect": "location", "tag": "JB1", "description": "Junction box"}));
     let d = doc(&mut h);
     if let Some(b) = ecad_electrical::locations::boxes_on(&d, page).into_iter().next() {
         let _ = h.state_mut().cad.run("textplace", serde_json::json!({"representation": b.rep, "kind": "box_label", "anchor": "e", "rotation": 90}));

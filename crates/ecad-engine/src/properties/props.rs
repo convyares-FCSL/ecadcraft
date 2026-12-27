@@ -6,7 +6,8 @@ use std::collections::BTreeSet;
 
 use ecad_canvas::doc::Handle;
 use ecad_electrical::properties::{
-    PropsView, Section, box_section, cable_section, device_section, jumper_bar_section, page_section, reference_section, wire_section,
+    PropsView, Section, box_section, cable_section, device_section, jumper_bar_section, outline_section, page_section, reference_section,
+    wire_section,
 };
 use ecad_model::{CableId, DeviceId, ObjectRef, PageId, Subject, WireId};
 
@@ -22,6 +23,8 @@ struct Picked {
     aid_symbol: Option<ecad_model::RepresentationId>,
     /// Location boxes.
     boxes: BTreeSet<ecad_model::AidId>,
+    /// Devices' outlines.
+    outlines: BTreeSet<ecad_model::AidId>,
     wires: BTreeSet<WireId>,
     /// Drawn lines with a free end, which carry no wire yet.
     lines: BTreeSet<ecad_model::RouteId>,
@@ -105,6 +108,9 @@ fn pick(p: &Project, page: PageId, selection: &[Handle]) -> Picked {
             Subject::Aid(a) if ecad_electrical::locations::box_values(doc, a).is_some() => {
                 out.boxes.insert(a);
             }
+            Subject::Aid(a) if ecad_electrical::locations::outlines::outline_values(doc, a).is_some() => {
+                out.outlines.insert(a);
+            }
             Subject::Aid(_) => {}
             // A drawn line stands for the wire it carries; a line with a free end is a line.
             Subject::Route(x) => match ecad_electrical::wires::routes::wire_of_route(doc, x) {
@@ -151,6 +157,7 @@ pub fn view(p: &Project, page: Option<PageId>, selection: &[Handle]) -> PropsVie
     if k.devices.is_empty()
         && k.aids.is_empty()
         && k.boxes.is_empty()
+        && k.outlines.is_empty()
         && k.wires.is_empty()
         && k.cables.is_empty()
         && k.references.is_empty()
@@ -164,6 +171,7 @@ pub fn view(p: &Project, page: Option<PageId>, selection: &[Handle]) -> PropsVie
         !k.devices.is_empty(),
         !k.aids.is_empty(),
         !k.boxes.is_empty(),
+        !k.outlines.is_empty(),
         !k.wires.is_empty(),
         !k.lines.is_empty(),
         !k.cables.is_empty(),
@@ -179,6 +187,7 @@ pub fn view(p: &Project, page: Option<PageId>, selection: &[Handle]) -> PropsVie
             (k.devices.len(), "device", "devices"),
             (k.aids.len(), "continuation", "continuations"),
             (k.boxes.len(), "location box", "location boxes"),
+            (k.outlines.len(), "device outline", "device outlines"),
             (k.wires.len(), "wire", "wires"),
             (k.lines.len(), "line", "lines"),
             (k.cables.len(), "cable", "cables"),
@@ -188,7 +197,8 @@ pub fn view(p: &Project, page: Option<PageId>, selection: &[Handle]) -> PropsVie
                 words.push(format!("{n} {}", if n == 1 { one } else { many }));
             }
         }
-        let total = k.devices.len() + k.aids.len() + k.boxes.len() + k.wires.len() + k.lines.len() + k.cables.len() + k.references.len();
+        let total =
+            k.devices.len() + k.aids.len() + k.boxes.len() + k.outlines.len() + k.wires.len() + k.lines.len() + k.cables.len() + k.references.len();
         v.sections.push(Section {
             title: format!("ECAD · {total} OBJECTS"),
             kind: ecad_electrical::properties::SectionKind::Objects,
@@ -206,7 +216,7 @@ pub fn view(p: &Project, page: Option<PageId>, selection: &[Handle]) -> PropsVie
         for c in &k.devices {
             v.deps.extend(doc.representations_of(Subject::Device(*c)).map(|(_, r)| ObjectRef::Page(r.page)));
         }
-        // Codes come from the project's list, and an unset value's proposal from the
+        // Tags come from the project's list, and an unset value's proposal from the
         // selected symbol's page (its boxes and values) and the project's.
         v.deps.insert(ObjectRef::Project);
         // A slot's Node row shows its node's tag.
@@ -217,7 +227,7 @@ pub fn view(p: &Project, page: Option<PageId>, selection: &[Handle]) -> PropsVie
         v.sections.push(device_section(doc, &ecad_drawing_style::REGISTRY, Some(p.derived().plc(doc)), &k.devices, k.symbol));
     } else if !k.boxes.is_empty() {
         // An aid has no `ObjectRef`, so an aid op rebuilds the view
-        // (`ecad_electrical::properties::view`). Devices inside and codes: its page and the list.
+        // (`ecad_electrical::properties::view`). Devices inside and tags: its page and the list.
         v.deps.insert(ObjectRef::Project);
         for b in &k.boxes {
             v.deps.extend(doc.representations_of(Subject::Aid(*b)).map(|(_, r)| ObjectRef::Page(r.page)));
@@ -241,6 +251,22 @@ pub fn view(p: &Project, page: Option<PageId>, selection: &[Handle]) -> PropsVie
                 note: Some("Select one location box to edit.".into()),
                 buttons: Vec::new(),
             }),
+        }
+    } else if !k.outlines.is_empty() {
+        // Its device's tag is shown.
+        let devices = k.outlines.iter().filter_map(|a| ecad_electrical::locations::outlines::outline_values(doc, *a)).map(|o| o.device);
+        v.deps.extend(devices.map(ObjectRef::Device));
+        if let [a] = k.outlines.iter().copied().collect::<Vec<_>>().as_slice() {
+            v.sections.push(outline_section(doc, *a));
+        } else {
+            v.sections.push(Section {
+                title: format!("ECAD · {} DEVICE OUTLINES", k.outlines.len()),
+                kind: ecad_electrical::properties::SectionKind::Objects,
+                target: None,
+                rows: Vec::new(),
+                note: Some("Select one outline to edit.".into()),
+                buttons: Vec::new(),
+            });
         }
     } else if !k.aids.is_empty() {
         // An aid has no `ObjectRef`, so an aid op rebuilds the view

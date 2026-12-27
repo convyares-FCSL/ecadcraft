@@ -1207,7 +1207,7 @@ pub(crate) fn line_ops(
     Ok(ops)
 }
 
-/// `Slotted trunking 50x75, 3.6 m in +CP1` (the location's code from the list).
+/// `Slotted trunking 50x75, 3.6 m in +CP1` (the location's tag from the list).
 pub(crate) fn item_words(doc: &Document, item: &LoosePart) -> String {
     let unit = if item.unit() == ecad_model::objects::loose_part::ItemUnit::Metres { " m" } else { "" };
     let (d, q) = (item.description().unwrap_or("(no description)"), item.qty());

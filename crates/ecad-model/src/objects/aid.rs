@@ -1,4 +1,4 @@
-//! Drawing aids: continuations, location boxes and revision clouds.
+//! Drawing aids: continuations, location boxes, device outlines and revision clouds.
 //!
 //! # Semantics
 //! - An [`Aid`] is drawn but is not a device: it has no tag, no part and no rating. A
@@ -8,6 +8,9 @@
 //!   beside a run of arrows.
 //! - A [`Aid::Box`] marks a location (and function) on a page; the devices inside it take its
 //!   values unless their own are fixed. No box id is stored on a device.
+//! - A [`Aid::Outline`] is the frame round what belongs to one device on a page: a drive drawn in pieces, a PLC card's
+//!   channels. It names the device and is no symbol of it, so nothing counts it. A device deleted leaves its outline naming
+//!   none.
 //! - A [`Aid::Cloud`] goes round what a revision changed. It names its row of the revision table, not the rev it shows, so
 //!   a revision given another rev renames its clouds.
 //!
@@ -17,7 +20,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::geometry::units::Celsius;
-use crate::naming::id::{FunctionId, LocationId};
+use crate::naming::id::{DeviceId, FunctionId, LocationId};
 use crate::naming::text::{LongText, Text};
 use crate::objects::styles::StyleRef;
 
@@ -60,8 +63,21 @@ pub enum Aid {
     },
     /// A location box.
     Box(LocationBox),
+    /// A device's outline.
+    Outline(DeviceOutline),
     /// A revision cloud, and the revision it marks.
     Cloud(RevisionRow),
+}
+
+/// A device's outline on a page.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DeviceOutline {
+    /// The device it goes round, which a person chose.
+    pub device: DeviceId,
+    /// Where its label sits; `None`: inside its top-left corner, upright.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub label: Option<BoxLabel>,
 }
 
 /// A location box's values.
@@ -83,9 +99,24 @@ pub struct LocationBox {
     /// Where its label sits; `None`: inside its top-left corner, upright.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub label: Option<BoxLabel>,
+    /// What its label shows of each; `None`: as the project's default says.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub shows: Option<BoxShows>,
 }
 
-/// Where a location box's label sits: inside the box at a side or corner (`e`: along the right edge), and how it
+crate::word_enum! {
+    /// What a location box's label shows of its location and its function: the tag (`+CP1`), the description (Main room)
+    /// or both.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+    pub enum BoxShows {
+        Tag,
+        Description,
+        #[default]
+        Both,
+    }
+}
+
+/// Where the label of a location box or a device's outline sits: inside the box at a side or corner (`e`: along the right edge), and how it
 /// is turned (`90`: reading upwards, as along a side edge).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -100,6 +131,7 @@ pub struct BoxLabel {
 pub enum AidKind {
     Continuation,
     Box,
+    Outline,
     Cloud,
 }
 
@@ -109,6 +141,7 @@ impl Aid {
         match self {
             Aid::Continuation { .. } => AidKind::Continuation,
             Aid::Box(_) => AidKind::Box,
+            Aid::Outline(_) => AidKind::Outline,
             Aid::Cloud(_) => AidKind::Cloud,
         }
     }
@@ -117,7 +150,7 @@ impl Aid {
     pub fn continuation_name(&self) -> Option<&ContinuationName> {
         match self {
             Aid::Continuation { name, .. } => name.as_ref(),
-            Aid::Box(_) | Aid::Cloud(_) => None,
+            Aid::Box(_) | Aid::Outline(_) | Aid::Cloud(_) => None,
         }
     }
 
@@ -125,7 +158,7 @@ impl Aid {
     pub fn continuation_caption(&self) -> Option<&Caption> {
         match self {
             Aid::Continuation { caption, .. } => caption.as_ref(),
-            Aid::Box(_) | Aid::Cloud(_) => None,
+            Aid::Box(_) | Aid::Outline(_) | Aid::Cloud(_) => None,
         }
     }
 
@@ -133,7 +166,15 @@ impl Aid {
     pub fn as_box(&self) -> Option<&LocationBox> {
         match self {
             Aid::Box(b) => Some(b),
-            Aid::Continuation { .. } | Aid::Cloud(_) => None,
+            Aid::Continuation { .. } | Aid::Outline(_) | Aid::Cloud(_) => None,
+        }
+    }
+
+    /// What it says as a device's outline, when it is one.
+    pub fn as_outline(&self) -> Option<&DeviceOutline> {
+        match self {
+            Aid::Outline(o) => Some(o),
+            Aid::Continuation { .. } | Aid::Box(_) | Aid::Cloud(_) => None,
         }
     }
 
@@ -141,14 +182,14 @@ impl Aid {
     pub fn as_cloud(&self) -> Option<RevisionRow> {
         match self {
             Aid::Cloud(row) => Some(*row),
-            Aid::Continuation { .. } | Aid::Box(_) => None,
+            Aid::Continuation { .. } | Aid::Box(_) | Aid::Outline(_) => None,
         }
     }
 
     /// Why it is not well formed, if it is not: a panel temperature that is not a number, or no revision.
     pub fn problem(&self) -> Option<String> {
         match self {
-            Aid::Continuation { .. } => None,
+            Aid::Continuation { .. } | Aid::Outline(_) => None,
             Aid::Cloud(row) => (row.0 == 0).then(|| "a cloud marks no row of the revision table".into()),
             Aid::Box(b) => b.panel_temperature.filter(|t| !t.0.is_finite()).map(|_| "the panel temperature is not a number".into()),
         }

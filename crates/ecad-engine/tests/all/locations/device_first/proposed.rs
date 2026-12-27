@@ -46,7 +46,7 @@ fn a_new_device_in_a_box_takes_its_location_in_one_step() {
     // A device placed outside every box, with no page or project value: no location.
     let (k2, _) = place(&mut h, "coil", [300, 50]);
     assert_eq!(loc(&h.doc(), k2), None);
-    // JSON `keep` proposes nothing; a code sets it.
+    // JSON `keep` proposes nothing; a tag sets it.
     let v = h.run("place", json!({"symbol": "coil", "at": [75, 160], "location": "keep"})).unwrap();
     assert_eq!(loc(&h.doc(), id(&v, "device")), None);
     let v = h.run("place", json!({"symbol": "coil", "at": [75, 140], "location": "+CP7"})).unwrap();
@@ -141,7 +141,7 @@ fn a_box_proposes_when_drawn_and_when_given_another_entry() {
 #[test]
 fn a_function_box_around_a_location_box_proposes_both() {
     let mut h = H::new(SEED);
-    let v = h.run("functionbox", json!({"function": "=F1", "corners": [[10, 90], [260, 230]]})).unwrap();
+    let v = h.run("locationbox", json!({"function": "=F1", "corners": [[10, 90], [260, 230]]})).unwrap();
     assert!(v["message"].as_str().is_some_and(|m| m.starts_with("Function box =F1")), "{v}");
     h.run("locationbox", json!({"location": "+CP1", "corners": [[20, 100], [200, 220]]})).unwrap();
     let d = h.doc();
@@ -239,7 +239,7 @@ fn float_symbol(h: &mut H) {
 
 /// A function box `=F1` around a location box `+CP1` on the first page.
 fn boxes(h: &mut H) {
-    h.run("functionbox", json!({"function": "=F1", "corners": [[10, 60], [390, 260]]})).unwrap();
+    h.run("locationbox", json!({"function": "=F1", "corners": [[10, 60], [390, 260]]})).unwrap();
     h.run("locationbox", json!({"location": "+CP1", "corners": [[20, 70], [380, 250]]})).unwrap();
 }
 
@@ -267,7 +267,7 @@ fn every_place_path_proposes_in_one_transaction_and_one_undo() {
 }
 
 /// A box drawn round a project-symbol device at another location lists it and never changes it;
-/// Move all is one step and undoes exactly; a project symbol placed with a code takes it in its own
+/// Move all is one step and undoes exactly; a project symbol placed with a tag takes it in its own
 /// transaction.
 #[test]
 fn a_project_symbol_device_is_listed_and_moved_like_any_other() {
@@ -495,9 +495,9 @@ fn hostile_proposal_parameters_are_refused() {
     let _ = k;
 }
 
-/// The title block shows a page's and the project's location and function as codes, never keys; a
+/// The title block shows a page's and the project's location and function as tags, never keys; a
 /// rename in the list redraws the block on the page shown (the harness compares it with a fresh
-/// projection) and the new code is drawn; undo brings the old one back.
+/// projection) and the new tag is drawn; undo brings the old one back.
 #[test]
 fn the_title_block_shows_codes_and_follows_a_rename() {
     use ecad_canvas::doc::EntityKind;
@@ -520,18 +520,18 @@ fn the_title_block_shows_codes_and_follows_a_rename() {
     h.run("projectprops", json!({"location": "+PRJ", "proposal": "keep"})).unwrap();
     let d = h.doc();
     let i1 = FrameInput::of(&d, p1, &Book::of(&d));
-    assert_eq!((i1.location.as_str(), i1.function.as_str()), ("+CP1", "=F1"), "codes, not keys");
+    assert_eq!((i1.location.as_str(), i1.function.as_str()), ("+CP1", "=F1"), "tags, not keys");
     let i2 = FrameInput::of(&d, p2, &Book::of(&d));
     assert_eq!(i2.location, "+PRJ", "page 2 shows the project's");
     // Rename with page 1 shown, then the project's entry with page 2 shown.
     h.activate(p1);
-    h.run("designationedit", json!({"aspect": "location", "code": "+CP1", "to": "+CP10"})).unwrap();
-    h.run("designationedit", json!({"aspect": "function", "code": "=F1", "to": "=F10"})).unwrap();
+    h.run("designationedit", json!({"aspect": "location", "tag": "+CP1", "to": "+CP10"})).unwrap();
+    h.run("designationedit", json!({"aspect": "function", "tag": "=F1", "to": "=F10"})).unwrap();
     let t = texts(&mut h, p1);
     assert!(t.iter().any(|x| x == "+CP10") && t.iter().any(|x| x == "=F10"), "{t:?}");
     assert!(!t.iter().any(|x| x == "+CP1" || x == "=F1"), "{t:?}");
     h.activate(p2);
-    h.run("designationedit", json!({"aspect": "location", "code": "+PRJ", "to": "+PRJ2"})).unwrap();
+    h.run("designationedit", json!({"aspect": "location", "tag": "+PRJ", "to": "+PRJ2"})).unwrap();
     assert!(texts(&mut h, p2).iter().any(|x| x == "+PRJ2"));
     h.cmdline("u");
     assert!(texts(&mut h, p2).iter().any(|x| x == "+PRJ"));

@@ -324,6 +324,9 @@ pub fn classify(p: &Project, uid: u64, cursor: Vec2, aperture: f64, picked: Opti
                     t.arrow = ecad_electrical::continuations::continuation(doc, a).map(|_| a);
                     t.name = match ecad_electrical::locations::boxes_on(doc, page).into_iter().find(|b| b.aid == a) {
                         Some(b) => format!("location box {}", ecad_electrical::locations::label_of(&b).0),
+                        None if let Some(o) = ecad_electrical::locations::outlines::outline_values(doc, a) => {
+                            format!("outline of {}", ecad_electrical::locations::outlines::device_words(doc, o.device))
+                        }
                         None => format!("continuation {}", ecad_electrical::continuations::display_name(doc, a)),
                     };
                     let map = p.pages.get(&page).map(|v| &v.map);
