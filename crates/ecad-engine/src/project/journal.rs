@@ -38,6 +38,7 @@ use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, TryRecvError, channel}
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+use ecad_file::compact::Names;
 use ecad_file::journal::{self, Flush, Header, JournalError, Recoverable, Writer};
 use ecad_model::Transaction;
 use ecad_store::disk::{self, LockAttempt, LockWatch, WriterLock};
@@ -66,6 +67,8 @@ const RETRY_AFTER: Duration = Duration::from_secs(2);
 struct Target {
     path: PathBuf,
     header: Header,
+    /// The names and sessions known at its base.
+    names: Names,
     /// The file it lies beside and that file's lock, which covers it. `None`: in the settings folder, under a lock of its
     /// own.
     file: Option<(PathBuf, LockWatch)>,
@@ -565,7 +568,7 @@ impl Thread {
         }
         if self.writer.is_none() {
             // Nothing after the target's base is only in this journal: creating it loses nothing.
-            match Writer::create(&t.path, &t.header) {
+            match Writer::create(&t.path, &t.header, t.names.clone()) {
                 Ok(mut w) => {
                     if let Some(n) = self.limit {
                         w.limit(n);
@@ -789,15 +792,15 @@ impl Project {
         }
         let in_settings = |id| self.display.view_settings.dir().map(|dir| journal::untitled(dir, id));
         if !self.storage.file.bound() {
-            return Some(Target { path: in_settings(self.id)?, header: Header::untitled(self.id), file: None });
+            return Some(Target { path: in_settings(self.id)?, header: Header::untitled(self.id), names: Names::default(), file: None });
         }
         let beside = self.storage.file.journal_path()?;
         let h = self.storage.file.journal_head()?;
         let header = Header { project: h.project, branch: h.branch, base_seq: h.seq, base_chain: h.chain };
         if self.storage.journal.away || self.storage.journal.held {
-            return Some(Target { path: in_settings(h.project)?, header, file: None });
+            return Some(Target { path: in_settings(h.project)?, header, names: h.names, file: None });
         }
-        Some(Target { path: beside, header, file: self.file_and_lock() })
+        Some(Target { path: beside, header, names: h.names, file: self.file_and_lock() })
     }
 
     /// The project's file and its lock, for a journal beside it.
@@ -1000,7 +1003,7 @@ impl Project {
                     self.storage.journal.send(Msg::Hold(l));
                 }
                 let file = if k.in_settings { None } else { self.file_and_lock() };
-                let target = Target { path: k.path, header: k.found.header, file };
+                let target = Target { path: k.path, header: k.found.header, names: k.found.names_at_base(), file };
                 self.storage.journal.send(Msg::Resume(target, Box::new(w)));
             }
             Err(e) => {
@@ -1078,7 +1081,8 @@ pub fn untitled_journals(settings: &Path) -> (Vec<Untitled>, Vec<String>) {
         }
         let read = header.and_then(|h| {
             let start = Header::untitled(h.project);
-            journal::read(&path, &journal::FileHead { project: h.project, branch: start.branch, seq: 0, chain: start.base_chain })
+            let head = journal::FileHead { project: h.project, branch: start.branch, seq: 0, chain: start.base_chain, names: Names::default() };
+            journal::read(&path, &head)
         });
         match read {
             Ok(Some(f)) if !f.txs.is_empty() => found.push(Untitled { path: path.clone(), found: f, lock: Some(lock) }),

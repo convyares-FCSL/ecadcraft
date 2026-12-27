@@ -453,12 +453,12 @@ impl Binding {
         self.disk.as_ref().is_some_and(|d| d.unconfirmed())
     }
 
-    /// The bound file's head, as a recovery journal must continue it.
+    /// The bound file's head, as a recovery journal must continue it. The file is not read: it may be away.
     pub fn journal_head(&self) -> Option<crate::journal::FileHead> {
         self.disk.as_ref().map(|d| {
             let p = d.project();
             let (seq, chain) = p.head();
-            crate::journal::FileHead { project: p.project_id(), branch: p.branch().0, seq, chain }
+            crate::journal::FileHead { project: p.project_id(), branch: p.branch().0, seq, chain, names: p.names().clone() }
         })
     }
 

@@ -31,6 +31,7 @@ use ecad_model::{History, Ledger, ProjectId, TxId};
 use crate::FileError;
 use crate::chain::{self, ChainKind, Hash};
 use crate::chunks::ChunkSet;
+use crate::compact::Names;
 use crate::schema::{BranchId, BranchRecord, Cache, MergeRow, SNAPSHOT_EVERY_RANGE, SnapshotRef};
 use crate::store::Store;
 use ecad_model::naming::tag::HighWater;
@@ -46,6 +47,7 @@ pub use open::project_id;
 pub(crate) use open::{main_branch_pub, read_facts_pub};
 pub use report::{BranchError, Damage, LostBranch, OpenError, Report, SaveError, Saved, Shown};
 pub use salvage::Again;
+pub(crate) use salvage::mend_names;
 pub use save::{Prepared, Written};
 
 /// The in-memory snapshot the next one is built from. `set` is `None` for a branch opened from
@@ -68,6 +70,8 @@ pub struct Project {
     lineage: Lineage,
     /// The branch head in the file: `seq` and chain value.
     head: (u64, Hash),
+    /// The names and sessions that the steps up to there use.
+    names: Names,
     cache: Cache,
     snap: Snap,
     /// The tag high-water mark at `base_seq`.
@@ -180,6 +184,11 @@ impl Project {
     /// The head in the file: `seq` and chain value.
     pub fn head(&self) -> (u64, Hash) {
         self.head
+    }
+
+    /// The names and sessions that the steps up to the head in the file use.
+    pub fn names(&self) -> &Names {
+        &self.names
     }
 
     /// The `seq` of the latest snapshot.

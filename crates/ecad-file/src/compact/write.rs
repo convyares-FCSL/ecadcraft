@@ -91,8 +91,41 @@ impl Writer<'_> {
     }
 }
 
-/// The items of a list or the entries of an object, their number already written.
-struct Items<'w, 'n>(&'w mut Writer<'n>);
+/// The items of a list or the entries of an object, being written.
+struct Items<'w, 'n> {
+    to: &'w mut Writer<'n>,
+    kind: u8,
+    /// Where they begin.
+    at: usize,
+    /// How many were announced, and so written before them.
+    announced: Option<usize>,
+    count: usize,
+}
+
+impl<'w, 'n> Items<'w, 'n> {
+    fn begin(to: &'w mut Writer<'n>, kind: u8, announced: Option<usize>) -> Result<Self> {
+        if to.key {
+            return Err(CompactError::new("a key is not text"));
+        }
+        if let Some(n) = announced {
+            to.head(kind, n as u64);
+        }
+        Ok(Items { at: to.out.len(), to, kind, announced, count: 0 })
+    }
+
+    fn finish(self) -> Result<()> {
+        match self.announced {
+            Some(n) if n == self.count => Ok(()),
+            Some(n) => Err(CompactError::new(format!("{n} parts announced, {} given", self.count))),
+            None => {
+                let items = self.to.out.split_off(self.at);
+                self.to.head(self.kind, self.count as u64);
+                self.to.out.extend_from_slice(&items);
+                Ok(())
+            }
+        }
+    }
+}
 
 impl<'w, 'n> ser::Serializer for &'w mut Writer<'n> {
     type Ok = ();
@@ -229,17 +262,13 @@ impl<'w, 'n> ser::Serializer for &'w mut Writer<'n> {
     }
 
     fn serialize_newtype_variant<T: ?Sized + Serialize>(self, _: &'static str, _: u32, word: &'static str, v: &T) -> Result<()> {
-        self.object(1)?;
+        self.object_of_one()?;
         self.name(word);
         v.serialize(self)
     }
 
     fn serialize_seq(self, len: Option<usize>) -> Result<Items<'w, 'n>> {
-        if self.key {
-            return Err(CompactError::new("a key is not text"));
-        }
-        self.head(kind::LIST, len.ok_or_else(|| CompactError::new("a list of unknown length"))? as u64);
-        Ok(Items(self))
+        Items::begin(self, kind::LIST, len)
     }
 
     fn serialize_tuple(self, len: usize) -> Result<Items<'w, 'n>> {
@@ -251,14 +280,13 @@ impl<'w, 'n> ser::Serializer for &'w mut Writer<'n> {
     }
 
     fn serialize_tuple_variant(self, _: &'static str, _: u32, word: &'static str, len: usize) -> Result<Items<'w, 'n>> {
-        self.object(1)?;
+        self.object_of_one()?;
         self.name(word);
         self.serialize_seq(Some(len))
     }
 
     fn serialize_map(self, len: Option<usize>) -> Result<Items<'w, 'n>> {
-        self.object(len.ok_or_else(|| CompactError::new("an object of unknown size"))?)?;
-        Ok(Items(self))
+        Items::begin(self, kind::OBJECT, len)
     }
 
     fn serialize_struct(self, _: &'static str, len: usize) -> Result<Items<'w, 'n>> {
@@ -266,18 +294,18 @@ impl<'w, 'n> ser::Serializer for &'w mut Writer<'n> {
     }
 
     fn serialize_struct_variant(self, _: &'static str, _: u32, word: &'static str, len: usize) -> Result<Items<'w, 'n>> {
-        self.object(1)?;
+        self.object_of_one()?;
         self.name(word);
         self.serialize_map(Some(len))
     }
 }
 
 impl Writer<'_> {
-    fn object(&mut self, len: usize) -> Result<()> {
+    fn object_of_one(&mut self) -> Result<()> {
         if self.key {
             return Err(CompactError::new("a key is not text"));
         }
-        self.head(kind::OBJECT, len as u64);
+        self.head(kind::OBJECT, 1);
         Ok(())
     }
 }
@@ -289,11 +317,12 @@ macro_rules! lists {
             type Error = CompactError;
 
             fn $f<T: ?Sized + Serialize>(&mut self, v: &T) -> Result<()> {
-                v.serialize(&mut *self.0)
+                self.count += 1;
+                v.serialize(&mut *self.to)
             }
 
             fn end(self) -> Result<()> {
-                Ok(())
+                self.finish()
             }
         }
     )*};
@@ -307,12 +336,13 @@ macro_rules! structs {
             type Error = CompactError;
 
             fn serialize_field<T: ?Sized + Serialize>(&mut self, name: &'static str, v: &T) -> Result<()> {
-                self.0.name(name);
-                v.serialize(&mut *self.0)
+                self.count += 1;
+                self.to.name(name);
+                v.serialize(&mut *self.to)
             }
 
             fn end(self) -> Result<()> {
-                Ok(())
+                self.finish()
             }
         }
     )*};
@@ -324,17 +354,18 @@ impl ser::SerializeMap for Items<'_, '_> {
     type Error = CompactError;
 
     fn serialize_key<T: ?Sized + Serialize>(&mut self, key: &T) -> Result<()> {
-        self.0.key = true;
-        let written = key.serialize(&mut *self.0);
-        self.0.key = false;
+        self.count += 1;
+        self.to.key = true;
+        let written = key.serialize(&mut *self.to);
+        self.to.key = false;
         written
     }
 
     fn serialize_value<T: ?Sized + Serialize>(&mut self, v: &T) -> Result<()> {
-        v.serialize(&mut *self.0)
+        v.serialize(&mut *self.to)
     }
 
     fn end(self) -> Result<()> {
-        Ok(())
+        self.finish()
     }
 }

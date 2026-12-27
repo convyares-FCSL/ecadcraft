@@ -22,10 +22,11 @@ use redb::{ReadTransaction, ReadableTable, ReadableTableMetadata, StorageBackend
 
 use super::pack;
 use super::schema::{
-    ASSETS, AssetRow, BRANCHES, BranchId, BranchRecord, CHUNKS, META, META_NAMES, RowKind, TRANSACTIONS, VERSIONS, VersionRecord, asset_hash,
+    ASSETS, AssetRow, BRANCHES, BranchId, BranchRecord, CHUNKS, META, META_NAMES, NAMES, RowKind, TRANSACTIONS, VERSIONS, VersionRecord, asset_hash,
     asset_value, key_seq, tx_key, tx_value, version_key,
 };
 use crate::chain::{self, Hash};
+use crate::compact::Names;
 use crate::steps::{Run, StepRow};
 
 /// Why the database could not be read or written.
@@ -64,7 +65,7 @@ fn engine(e: impl std::fmt::Display) -> StoreError {
 }
 
 /// Every table, in schema order, by name.
-pub const TABLES: [&str; 6] = ["meta", "branches", "transactions", "versions", "chunks", "assets"];
+pub const TABLES: [&str; 7] = ["meta", "branches", "names", "transactions", "versions", "chunks", "assets"];
 
 /// An open project database: ecad-store's generic redb handle ([`ecad_store::db::Database`]),
 /// with the project tables and ECAD's append-only API on top.
@@ -191,6 +192,7 @@ impl Store {
         let txn = self.db.write()?;
         txn.open_table(META).map_err(engine)?;
         txn.open_table(BRANCHES).map_err(engine)?;
+        txn.open_table(NAMES).map_err(engine)?;
         txn.open_table(TRANSACTIONS).map_err(engine)?;
         txn.open_table(VERSIONS).map_err(engine)?;
         txn.open_table(CHUNKS).map_err(engine)?;
@@ -220,6 +222,10 @@ impl Store {
         let r = self.reader()?;
         let (meta, branches) = (r.meta_all()?, r.branches()?);
         let last = branches.iter().map(|(id, _)| Ok((*id, r.last_seq(*id)?.unwrap_or(0)))).collect::<Result<Vec<_>, StoreError>>()?;
+        let mut names = std::collections::BTreeMap::new();
+        for (id, _) in &branches {
+            names.insert(*id, r.names_row(*id)?.unwrap_or_default());
+        }
         drop(r);
         let mut w = self.writer()?;
         for (name, value) in &meta {
@@ -229,6 +235,7 @@ impl Store {
             w.put_branch(*id, rec)?;
         }
         for (id, seq) in last {
+            w.put_row("names", &id.0, &names.remove(&id).unwrap_or_default())?;
             // The rows that a snapshot's packing would take.
             w.loose_steps(id, seq)?;
             let next = seq.saturating_add(1);
@@ -424,6 +431,27 @@ impl Reader {
             let t = live(&self.txn)?.open_table(BRANCHES).map_err(engine)?;
             let Some(v) = t.get(id.0).map_err(engine)? else { return Ok(None) };
             serde_json::from_slice(v.value()).map(Some).map_err(|e| StoreError::Damaged(format!("branch row: {e}")))
+        })
+    }
+
+    /// The names and sessions that the steps of `branch` use, as its row says.
+    ///
+    /// # Errors
+    /// The engine failed; the row is damaged, or not there for a branch that has steps ([`StoreError::Damaged`]).
+    pub fn names(&self, branch: BranchId) -> Result<Names, StoreError> {
+        match self.names_row(branch)? {
+            Some(row) => Names::of_row(&row).map_err(|e| StoreError::Damaged(e.to_string())),
+            None if self.last_seq(branch)?.is_none() => Ok(Names::default()),
+            None => Err(StoreError::Damaged("the list of names is missing".into())),
+        }
+    }
+
+    /// The `names` row of `branch`, as stored.
+    fn names_row(&self, branch: BranchId) -> Result<Option<Vec<u8>>, StoreError> {
+        let halt = self.halt.clone();
+        guard(&halt, || {
+            let t = live(&self.txn)?.open_table(NAMES).map_err(engine)?;
+            Ok(t.get(branch.0).map_err(engine)?.map(|v| v.value().to_vec()))
         })
     }
 
@@ -623,6 +651,7 @@ impl Reader {
             Ok(vec![
                 table_stat(txn, META)?,
                 table_stat(txn, BRANCHES)?,
+                table_stat(txn, NAMES)?,
                 table_stat(txn, TRANSACTIONS)?,
                 table_stat(txn, VERSIONS)?,
                 table_stat(txn, CHUNKS)?,
@@ -655,6 +684,7 @@ impl Reader {
                 }};
             }
             fixed!(BRANCHES, "branches");
+            fixed!(NAMES, "names");
             fixed!(TRANSACTIONS, "transactions");
             {
                 let t = live(&self.txn)?.open_table(VERSIONS).map_err(engine)?;
@@ -708,6 +738,7 @@ impl Reader {
                     }
                 }
                 "branches" => walk!(BRANCHES, key::<16>(lo)?, key::<16>(hi)?, <[u8; 16]>::as_slice),
+                "names" => walk!(NAMES, key::<16>(lo)?, key::<16>(hi)?, <[u8; 16]>::as_slice),
                 "transactions" => walk!(TRANSACTIONS, key::<24>(lo)?, key::<24>(hi)?, <[u8; 24]>::as_slice),
                 "versions" => {
                     let t = live(&self.txn)?.open_table(VERSIONS).map_err(engine)?;
@@ -791,6 +822,16 @@ impl Writer {
             t.insert(id.0, bytes.as_slice()).map_err(engine)?;
             Ok(())
         })
+    }
+
+    /// Put the names that the steps of `branch` use, those of this write included.
+    ///
+    /// # Errors
+    /// The engine failed.
+    pub fn put_names(&mut self, branch: BranchId, names: &Names) -> Result<u64, StoreError> {
+        let row = names.row();
+        self.put_row("names", &branch.0, &row)?;
+        Ok(row.len() as u64)
     }
 
     /// Append transaction `seq` to `branch`: its chain value and its uncompressed record.
@@ -1070,6 +1111,7 @@ impl Writer {
             let mut last: Option<([u8; 16], u64)> = None;
             let mut meta = live(&self.txn)?.open_table(META).map_err(engine)?;
             let mut branches = live(&self.txn)?.open_table(BRANCHES).map_err(engine)?;
+            let mut names = live(&self.txn)?.open_table(NAMES).map_err(engine)?;
             let mut txs = live(&self.txn)?.open_table(TRANSACTIONS).map_err(engine)?;
             let mut versions = live(&self.txn)?.open_table(VERSIONS).map_err(engine)?;
             let mut chunks = live(&self.txn)?.open_table(CHUNKS).map_err(engine)?;
@@ -1093,6 +1135,16 @@ impl Writer {
                         let mut key = [0u8; 16];
                         key.copy_from_slice(&fixed(k, 16)?);
                         branches.insert(key, v).map_err(e)?;
+                    }
+                    "names" => {
+                        let mut key = [0u8; 16];
+                        key.copy_from_slice(&fixed(k, 16)?);
+                        // A rescue keeps the names of the steps it keeps.
+                        let kept = match cut.filter(|(b, _)| b.0 == key) {
+                            Some((_, seq)) => Names::of_row(v).map_err(|e| StoreError::Engine(e.to_string()))?.at(seq).row(),
+                            None => v.to_vec(),
+                        };
+                        names.insert(key, kept.as_slice()).map_err(e)?;
                     }
                     "transactions" => {
                         let mut key = [0u8; 24];
@@ -1151,8 +1203,8 @@ impl Writer {
         })
     }
 
-    /// Put a row as it was stored: into the copy in memory a damaged file is read into, which may have gaps. The
-    /// caller has checked the row; nothing else writes this way.
+    /// Put a row as it is stored: into the copy in memory a damaged file is read into, which may have gaps, and where a
+    /// row is made whole before. The caller has checked it.
     ///
     /// # Errors
     /// No such table, or a key of another length; the engine failed.
@@ -1166,6 +1218,7 @@ impl Writer {
                     txn.open_table(META).map_err(engine)?.insert(name, v).map_err(engine)?;
                 }
                 "branches" => drop(txn.open_table(BRANCHES).map_err(engine)?.insert(key::<16>(k)?, v).map_err(engine)?),
+                "names" => drop(txn.open_table(NAMES).map_err(engine)?.insert(key::<16>(k)?, v).map_err(engine)?),
                 "transactions" => drop(txn.open_table(TRANSACTIONS).map_err(engine)?.insert(key::<24>(k)?, v).map_err(engine)?),
                 "versions" => drop(txn.open_table(VERSIONS).map_err(engine)?.insert(k, v).map_err(engine)?),
                 "chunks" => drop(txn.open_table(CHUNKS).map_err(engine)?.insert(key::<32>(k)?, v).map_err(engine)?),
@@ -1200,10 +1253,11 @@ impl Writer {
 }
 
 /// The table names in schema order, with a short description each (for inspection).
-pub fn table_descriptions() -> [(&'static str, &'static str); 6] {
+pub fn table_descriptions() -> [(&'static str, &'static str); 7] {
     [
         ("meta", "container facts"),
         ("branches", "branch ID -> name, status, parent, fork point, head"),
+        ("names", "branch ID -> the names and sessions its steps use, by number"),
         ("transactions", "(branch, last seq) -> flag, chain value, a record or a block of them"),
         ("versions", "(branch, kind, name) -> point, chunks, release"),
         ("chunks", "chunk hash -> flag, body"),

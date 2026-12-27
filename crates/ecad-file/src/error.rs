@@ -110,6 +110,9 @@ pub enum FileError {
     /// A value nested deeper than [`MAX_DEPTH`].
     #[error("nesting deeper than {MAX_DEPTH}")]
     Depth,
+    /// A value the compact form cannot say.
+    #[error("{0}")]
+    Compact(String),
     /// A string longer than [`MAX_STRING`] bytes.
     #[error("a string longer than {MAX_STRING} bytes")]
     LongString,
@@ -157,9 +160,9 @@ pub enum FileError {
     /// A model chunk of a kind this build does not know.
     #[error("chunk {key}: unknown kind {kind}")]
     ChunkKind { key: String, kind: String },
-    /// A chunk whose JSON does not decode.
+    /// A chunk whose body does not decode.
     #[error("chunk {key}: {error}")]
-    ChunkJson { key: String, error: String },
+    ChunkBody { key: String, error: String },
     /// An object in two chunks (`what` is its kind: "page", "item", …).
     #[error("{what} {id} is in two chunks")]
     InTwoChunks { what: &'static str, id: String },
@@ -192,7 +195,7 @@ pub enum FileError {
     /// A record that does not match its stored chain value.
     #[error("the record does not match its chain value")]
     RecordChain,
-    /// A row whose body is not a JSON record.
+    /// Bytes that are not a record in the compact form.
     #[error("not a record: {0}")]
     NotARecord(String),
     /// A row holding another transaction than its key says.
@@ -207,9 +210,9 @@ pub enum FileError {
     /// A row of transaction `seq` that does not decode.
     #[error("transaction {seq}: {error:?}")]
     TxDecode { seq: u64, error: DecodeError },
-    /// A row of transaction `seq` whose JSON does not read.
+    /// A row of transaction `seq` whose record does not read.
     #[error("transaction {seq}: {error}")]
-    TxJson { seq: u64, error: String },
+    TxRecord { seq: u64, error: String },
     /// A transaction that does not read, and why.
     #[error("transaction {seq}: {error}")]
     Step { seq: u64, error: Box<FileError> },

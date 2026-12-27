@@ -14,6 +14,7 @@
 use std::ops::RangeInclusive;
 
 use crate::chain::{self, Hash};
+use crate::compact::{self, Names};
 use crate::schema::BranchId;
 use crate::store::{Reader, StoreError};
 use crate::{FileError, pack};
@@ -46,7 +47,7 @@ pub struct Step {
     pub seq: u64,
     /// Its chain value: as its row says, or worked out through its block.
     pub chain: Hash,
-    /// Its canonical record.
+    /// Its record, in the compact form.
     pub record: Vec<u8>,
     pub place: Place,
     /// The chain value before it that `chain` was worked out from, when its block gave it.
@@ -377,6 +378,27 @@ impl Reader {
         }
         let steps = row.read_steps().map_err(|u| damaged(u.error))?;
         Ok(steps.into_iter().find(|s| s.seq == seq).map(|s| s.chain))
+    }
+
+    /// `names`, those a branch starts with, and what its steps carry, up to the first step that is lost with new ones.
+    ///
+    /// # Errors
+    /// The engine failed.
+    pub(crate) fn names_carried(&self, branch: BranchId, mut names: Names) -> Result<Names, StoreError> {
+        const SLICE: u64 = 4_096;
+        let last = self.last_seq(branch)?.unwrap_or(0);
+        let mut from = 1u64;
+        while from <= last {
+            let to = last.min(from.saturating_add(SLICE - 1));
+            for step in self.stored_steps(branch, from..=to)?.into_iter().flatten() {
+                if compact::carried(&step.record).and_then(|c| names.take_in(c, step.seq)).is_err() {
+                    return Ok(names);
+                }
+            }
+            let Some(next) = to.checked_add(1) else { break };
+            from = next;
+        }
+        Ok(names)
     }
 
     /// The number of steps stored for `branch`. A row that does not say how many it holds counts as one.

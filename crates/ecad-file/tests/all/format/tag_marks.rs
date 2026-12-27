@@ -7,6 +7,7 @@ use crate::common::*;
 use crate::container::files::TempDir;
 use ecad_file::chain;
 use ecad_file::chunks::{META_KEY, ModelMeta};
+use ecad_file::compact::{self, Names};
 use ecad_file::schema::{self, BranchId, RowKind};
 use ecad_file::{Project, Store};
 use ecad_model::naming::tag::{HighWater, note_ops};
@@ -45,7 +46,7 @@ fn snapshots(path: &Path) -> Vec<(schema::VersionRecord, ModelMeta)> {
     for k in [RowKind::VERSION, RowKind::REVISION, RowKind::Auto] {
         for v in r.versions(main, k).unwrap() {
             let h = chain::parse_hex(&v.chunks[META_KEY]).unwrap();
-            let meta: ModelMeta = serde_json::from_slice(&r.chunk_body(&h).unwrap()).unwrap();
+            let meta: ModelMeta = compact::read(&r.chunk_body(&h).unwrap(), &Names::default()).unwrap();
             out.push((v, meta));
         }
     }
@@ -93,7 +94,7 @@ fn verify_fails_a_snapshot_whose_marks_differ_from_the_history() {
                 let kept: Vec<Op> = tx.ops.iter().filter(|op| !matches!(op, Op::CreateCable { .. } | Op::DeleteCable { .. })).cloned().collect();
                 note_ops(&mut high, &kept);
             }
-            let body = serde_json::to_vec(&ModelMeta { tag_high: high }).unwrap();
+            let body = compact::write(&ModelMeta { tag_high: high }, &mut Names::default(), 0).unwrap();
             let h = schema::chunk_hash(&body);
             w.put_chunk(&h, &body).unwrap();
             rec.chunks.insert(META_KEY.into(), chain::hex(&h));

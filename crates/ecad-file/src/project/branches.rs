@@ -2,7 +2,7 @@
 //! reading another branch's transactions and states.
 
 use ecad_model::{Document, Ledger, RecordedTx, Transaction};
-use serde_json::{Value, json};
+use serde_json::json;
 
 use super::Project;
 use super::lineage::{Lineage, MAX_DEPTH, apply, line_state, lineage, nearest_snapshot, read_rows};
@@ -10,7 +10,6 @@ use super::open::load_branch;
 use super::report::{BranchError, Report};
 use crate::FileError;
 use crate::chain::{self, ChainKind};
-use crate::record;
 use crate::schema::{BranchId, BranchRecord, BranchStatus, Point};
 use crate::store::StoreError;
 
@@ -106,6 +105,7 @@ impl Project {
         } else {
             r.chain(at, seq)?.ok_or_else(|| BranchError::Refused(format!("Step {seq} is not stored.")))?
         };
+        let names = r.names(at)?.at(seq).forked();
         drop(r);
         let id = BranchId::from_seed(ecad_store::random_u128());
         let seed = chain::branch_seed(self.project.0, &id.0, &fork_chain);
@@ -125,6 +125,7 @@ impl Project {
             return Err(BranchError::Refused("A new branch ID was already used; try again.".into()));
         }
         w.put_branch(id, &rec)?;
+        w.put_names(id, &names)?;
         w.commit()?;
         Ok((id, rec))
     }
@@ -242,6 +243,7 @@ impl Project {
         self.rec = rec;
         self.lineage = l.lineage;
         self.head = l.head;
+        self.names = l.names;
         self.snap = l.snap;
         self.base_tag_high = l.base_tag_high;
         self.snap_ref = l.snap_ref;
@@ -263,6 +265,7 @@ impl Project {
             return Ok(Vec::new());
         }
         let r = self.store.reader()?;
+        let names = r.names(branch)?;
         let stored = r.stored_steps(branch, from..=to)?;
         // The chain value before the next step, where it is known.
         let mut prev = match from.checked_sub(1).filter(|b| *b > 0) {
@@ -276,8 +279,7 @@ impl Project {
                 step.follows(&before).map_err(|_| FileError::TxChain(step.seq))?;
             }
             prev = Some((step.seq, step.chain));
-            let value: Value = serde_json::from_slice(&step.record).map_err(|e| FileError::TxJson { seq: step.seq, error: e.to_string() })?;
-            out.push(record::decode_tx(&value).map_err(|error| FileError::TxDecode { seq: step.seq, error })?);
+            out.push(super::lineage::decode_step(&step, &names)?);
         }
         Ok(out)
     }

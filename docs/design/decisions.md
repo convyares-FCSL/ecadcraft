@@ -152,8 +152,8 @@ As in [`layout.md`](layout.md), and:
 
 - A project is one self-contained `.ecad` file. Git is an optional integration, never the model; there are no
   folder projects.
-- The container is redb, pinned to one exact version. Rows are canonical JSON records (codec `json/1`) compressed
-  with Zstandard (`zstd`, level 1). The hash chain over transactions is kept.
+- The container is redb, pinned to one exact version. Steps and snapshots are in ECAD's own compact form (codec `bin/1`), which
+  reads back as JSON, compressed with Zstandard (`zstd`). The hash chain over transactions is kept.
 - Snapshots are split into chunks: `page:<id>`, `model:project` and `model:<kind>:<bucket>` (about 1,024 objects
   each, bucketed by a fixed mix of the ID), so an edit rewrites one chunk. The tag high-water mark travels in a
   `model:meta` chunk.

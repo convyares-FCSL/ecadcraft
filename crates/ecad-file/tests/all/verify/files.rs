@@ -118,6 +118,7 @@ fn reference(p: &Path) -> Vec<String> {
             None => (Document::default(), line[0].seed),
         };
         let last = r.last_seq(id).unwrap().unwrap_or(0);
+        let names = r.names(id).unwrap();
         let mut prev = seed;
         let mut chains = vec![prev];
         let mut txs = Vec::new();
@@ -137,7 +138,7 @@ fn reference(p: &Path) -> Vec<String> {
                     return Err("the record does not match its chain value".to_string());
                 }
                 prev = step.chain;
-                let v: serde_json::Value = serde_json::from_slice(&step.record).map_err(|e| e.to_string())?;
+                let v = ecad_file::record::value(&step.record, &names).map_err(|e| e.to_string())?;
                 ecad_file::record::decode_tx(&v).map_err(|e| format!("{e:?}"))
             });
             match decoded {
@@ -255,11 +256,16 @@ fn rewrite_rows(
     };
     let mut chains: BTreeMap<u64, Hash> = BTreeMap::new();
     let mut rows = Vec::new();
+    // A child numbers on from what its parent has now.
+    let parent = r.branch(branch).unwrap().unwrap();
+    let mut names = match parent.parent.zip(parent.fork_point) {
+        Some((parent, fork)) if from == 1 => r.names(parent).unwrap().at(fork.seq).forked(),
+        _ => r.names(branch).unwrap().at(from - 1),
+    };
     for tx in txs {
-        let v = ecad_file::record::tx_value(tx).unwrap();
-        let canonical = ecad_file::canonical::canonical(&v).unwrap();
-        let h = chain::tx_hash(&prev, &canonical);
-        let (flag, body) = ecad_file::pack::pack(&canonical);
+        let record = ecad_file::record::bytes(tx, &mut names).unwrap();
+        let h = chain::tx_hash(&prev, &record);
+        let (flag, body) = ecad_file::pack::pack(&record);
         rows.push((tx.seq, schema::tx_value(flag, &h, &body)));
         chains.insert(tx.seq, h);
         prev = h;
@@ -283,6 +289,7 @@ fn rewrite_rows(
         for (seq, row) in &rows {
             t.insert(schema::tx_key(branch, *seq), row.as_slice()).unwrap();
         }
+        w.open_table(schema::NAMES).unwrap().insert(branch.0, names.row().as_slice()).unwrap();
         let mut b = w.open_table(schema::BRANCHES).unwrap();
         b.insert(branch.0, serde_json::to_vec(&rec).unwrap().as_slice()).unwrap();
         let mut vt = w.open_table(schema::VERSIONS).unwrap();

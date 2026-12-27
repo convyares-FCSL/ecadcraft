@@ -1,5 +1,5 @@
 //! Snapshot chunks: the document split by key, each chunk
-//! the JSON of its objects, content-addressed by [`super::schema::chunk_hash`].
+//! its objects in the compact form ([`crate::compact`]), content-addressed by [`super::schema::chunk_hash`].
 //!
 //! - `page:<PageId>`: the page, the items on it and the representations on it.
 //! - `model:project`: page order, settings, named versions, the display bag, folders and
@@ -11,8 +11,9 @@
 //!   its ID modulo `B`. An edit therefore rewrites one chunk; all of a kind's chunks are rewritten
 //!   only when its count crosses a power of two.
 //!
-//! A chunk's JSON is serde's form of the model types (struct fields in declaration order, maps in
-//! key order): deterministic for a build, so equal content dedupes. That form is part of the file
+//! A chunk is serde's form of the model types (struct fields in declaration order, maps in
+//! key order), and carries every name and session of IDs it uses, whatever the steps of its branch call them: equal
+//! content gives equal bytes on every branch, and a chunk is read by itself. That form is part of the file
 //! format: the golden fixture's chunk hashes are pinned with [`crate::SCHEMA_VERSION`] (see the
 //! crate doc), so a model type whose shape changes asks for a bump. Building is incremental: only
 //! the keys a range of transactions touched ([`Dirty`]) are rebuilt; the rest keep their hashes.
@@ -30,6 +31,7 @@ use serde::{Deserialize, Serialize};
 use super::schema::chunk_hash;
 use crate::FileError;
 use crate::chain::{self, Hash};
+use crate::compact::{self, CompactError, Names};
 
 /// Objects per model chunk, before bucketing.
 pub(crate) const CHUNK: usize = 1_024;
@@ -160,11 +162,7 @@ pub(crate) fn bucket_count(n: usize) -> u32 {
 /// (add `0x9E3779B97F4A7C15`; `z ^= z >> 30; z *= 0xBF58476D1CE4E5B9; z ^= z >> 27;
 /// z *= 0x94D049BB133111EB; z ^= z >> 31`, all wrapping, 64-bit).
 pub fn mix(id: u128) -> u64 {
-    let mut z = (id as u64) ^ ((id >> 64) as u64);
-    z = z.wrapping_add(0x9E37_79B9_7F4A_7C15);
-    z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
-    z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
-    z ^ (z >> 31)
+    compact::ids::mix64((id as u64) ^ ((id >> 64) as u64))
 }
 
 /// The bucket of object `id` among `count` buckets (a power of two): `mix(id) mod count`.
@@ -393,7 +391,7 @@ pub struct NewChunk {
 }
 
 fn encode<T: Serialize>(v: &T) -> Result<NewChunk, FileError> {
-    let body = serde_json::to_vec(v).map_err(|e| FileError::json(&e))?;
+    let body = compact::write(v, &mut Names::default(), 0).map_err(|e| FileError::Compact(e.to_string()))?;
     Ok(NewChunk { hash: chunk_hash(&body), body })
 }
 
@@ -612,7 +610,8 @@ enum Parsed {
 fn typed<K: RawId + serde::de::DeserializeOwned, V: serde::de::DeserializeOwned>(
     body: &[u8], key: &str, b: u32, count: u32,
 ) -> Result<BTreeMap<K, V>, FileError> {
-    let m: BTreeMap<K, V> = serde_json::from_slice(body).map_err(|e| FileError::ChunkJson { key: key.to_string(), error: e.to_string() })?;
+    let m: BTreeMap<K, V> =
+        compact::read(body, &Names::default()).map_err(|e| FileError::ChunkBody { key: key.to_string(), error: e.to_string() })?;
     check_bucket(&m, key, b, count)?;
     Ok(m)
 }
@@ -621,7 +620,7 @@ fn typed<K: RawId + serde::de::DeserializeOwned, V: serde::de::DeserializeOwned>
 /// version changed without building the document).
 ///
 /// # Errors
-/// Not a component chunk of `set`, or its JSON does not decode.
+/// Not a component chunk of `set`, or its body does not decode.
 pub(crate) fn devices_of(set: &ChunkSet, key: &str, body: &[u8]) -> Result<BTreeMap<DeviceId, Device>, FileError> {
     match parse_chunk(set, key, body)? {
         Parsed::Device(m) => Ok(m),
@@ -630,16 +629,17 @@ pub(crate) fn devices_of(set: &ChunkSet, key: &str, body: &[u8]) -> Result<BTree
 }
 
 fn parse_chunk(set: &ChunkSet, key: &str, body: &[u8]) -> Result<Parsed, FileError> {
-    let json = |e: serde_json::Error| FileError::ChunkJson { key: key.to_string(), error: e.to_string() };
+    let json = |e: CompactError| FileError::ChunkBody { key: key.to_string(), error: e.to_string() };
+    let names = Names::default();
     if key == META_KEY {
-        return serde_json::from_slice(body).map(Parsed::Meta).map_err(json);
+        return compact::read(body, &names).map(Parsed::Meta).map_err(json);
     }
     if key == PROJECT_KEY {
-        return serde_json::from_slice::<ProjectChunk>(body).map(|p| Parsed::Project(Box::new(p))).map_err(json);
+        return compact::read::<ProjectChunk>(body, &names).map(|p| Parsed::Project(Box::new(p))).map_err(json);
     }
     if let Some(hex) = key.strip_prefix("page:") {
         let id = PageId::parse(hex).ok_or_else(|| FileError::ChunkPage(key.to_string()))?;
-        let p: PageChunk = serde_json::from_slice(body).map_err(json)?;
+        let p: PageChunk = compact::read(body, &names).map_err(json)?;
         if let Some((i, _)) = p.items.iter().find(|(_, it)| it.page != id) {
             return Err(FileError::OnAnotherPage { what: "item", id: i.to_string(), page: id.to_string() });
         }

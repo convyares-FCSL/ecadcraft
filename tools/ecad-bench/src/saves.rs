@@ -53,7 +53,7 @@ pub fn measure(path: &Path, runs: usize, scratch: &Path) -> Result<Vec<SaveRow>,
             let txs: Vec<Transaction> = (base_seq + 1..=o.ledger.head()).filter_map(|s| o.ledger.transaction(s).cloned()).collect();
             let header = Header { project: o.project.project().project_id(), branch: o.project.project().branch().0, base_seq, base_chain };
             remove(&journal);
-            let mut w = Writer::create(&journal, &header).map_err(|e| e.to_string())?;
+            let mut w = Writer::create(&journal, &header, o.project.project().names().clone()).map_err(|e| e.to_string())?;
             let t = Instant::now();
             w.append(&txs).map_err(|e| e.to_string())?;
             appended.push(ms(t));

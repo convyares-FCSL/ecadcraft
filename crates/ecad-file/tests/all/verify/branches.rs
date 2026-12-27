@@ -125,11 +125,11 @@ fn rewrite(p: &Path, b: BranchId, from: u64, txs: &[Transaction]) {
     let mut prev = if from == 1 { ecad_file::project::lineage(&r, PROJECT, b).unwrap()[0].seed } else { r.chain(b, from - 1).unwrap().unwrap() };
     let mut chains: BTreeMap<u64, Hash> = BTreeMap::new();
     let mut rows = Vec::new();
+    let mut names = r.names(b).unwrap().at(from - 1);
     for tx in txs {
-        let v = ecad_file::record::tx_value(tx).unwrap();
-        let canonical = ecad_file::canonical::canonical(&v).unwrap();
-        let h = chain::tx_hash(&prev, &canonical);
-        let (flag, body) = ecad_file::pack::pack(&canonical);
+        let record = ecad_file::record::bytes(tx, &mut names).unwrap();
+        let h = chain::tx_hash(&prev, &record);
+        let (flag, body) = ecad_file::pack::pack(&record);
         rows.push((tx.seq, schema::tx_value(flag, &h, &body)));
         chains.insert(tx.seq, h);
         prev = h;
@@ -152,6 +152,7 @@ fn rewrite(p: &Path, b: BranchId, from: u64, txs: &[Transaction]) {
         for (seq, row) in &rows {
             t.insert(schema::tx_key(b, *seq), row.as_slice()).unwrap();
         }
+        w.open_table(schema::NAMES).unwrap().insert(b.0, names.row().as_slice()).unwrap();
         w.open_table(schema::BRANCHES).unwrap().insert(b.0, serde_json::to_vec(&rec).unwrap().as_slice()).unwrap();
         let mut vt = w.open_table(schema::VERSIONS).unwrap();
         for (k, v) in &versions {
@@ -188,6 +189,7 @@ fn reference(p: &Path) -> Vec<String> {
             None => Document::default(),
         };
         let last = r.last_seq(id).unwrap().unwrap_or(0);
+        let names = r.names(id).unwrap();
         let mut prev = line[0].seed;
         let mut chains = vec![prev];
         let mut txs = Vec::new();
@@ -207,7 +209,7 @@ fn reference(p: &Path) -> Vec<String> {
                     return Err("the record does not match its chain value".to_string());
                 }
                 prev = step.chain;
-                let v: serde_json::Value = serde_json::from_slice(&step.record).map_err(|e| e.to_string())?;
+                let v = ecad_file::record::value(&step.record, &names).map_err(|e| e.to_string())?;
                 ecad_file::record::decode_tx(&v).map_err(|e| format!("{e:?}"))
             });
             match decoded {

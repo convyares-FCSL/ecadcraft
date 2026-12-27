@@ -4,6 +4,7 @@
 use ecad_model::objects::underlay::Asset;
 
 use crate::chain::Hash;
+use crate::compact::Names;
 use crate::project::{SaveError, Saved};
 use crate::schema::{BranchId, BranchRecord, RowKind, VersionRecord};
 use crate::store::Writer;
@@ -17,6 +18,11 @@ pub(crate) enum Row {
         seq: u64,
         chain: Hash,
         record: Vec<u8>,
+    },
+    /// The names the branch's steps use, when the save's own steps brought new ones.
+    Names {
+        branch: BranchId,
+        names: Names,
     },
     /// The steps up to `upto` that are rows of their own go into blocks. After the save's own steps.
     Pack {
@@ -67,6 +73,7 @@ impl Row {
     fn put(self, w: &mut Writer, saved: &mut Saved) -> Result<(), SaveError> {
         match self {
             Row::Tx { branch, seq, chain, record } => saved.bytes += w.append_tx(branch, seq, &chain, &record)?,
+            Row::Names { branch, names } => saved.bytes += w.put_names(branch, &names)?,
             Row::Pack { branch, upto, seed } => saved.bytes += w.pack_steps(branch, upto, &seed)?,
             Row::Asset { hash, asset } => {
                 let (kept, n) = w.put_asset(&asset.media, &asset.bytes)?;

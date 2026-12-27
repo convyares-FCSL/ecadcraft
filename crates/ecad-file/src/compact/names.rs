@@ -46,9 +46,14 @@ impl Names {
         self.len() == (0, 0)
     }
 
-    /// The names by number.
-    pub fn texts(&self) -> impl Iterator<Item = &str> {
-        self.texts.iter().map(|(t, _)| t.as_ref())
+    /// The names in the order of their numbers, each with the step it came with.
+    pub fn texts(&self) -> impl Iterator<Item = (&str, u64)> {
+        self.texts.iter().map(|(t, seq)| (t.as_ref(), *seq))
+    }
+
+    /// The sessions in the order of their numbers, each with the step it came with.
+    pub fn sessions(&self) -> impl Iterator<Item = (u64, u64)> {
+        self.sessions.iter().copied()
     }
 
     pub(super) fn text(&self, n: u64) -> Option<&Arc<str>> {
@@ -127,26 +132,22 @@ impl Names {
         self
     }
 
-    /// Whether the branch's own steps brought any after its step `seq`.
-    pub(crate) fn grew_after(&self, seq: u64) -> bool {
-        let after = |inherited: usize, all: usize, last: Option<u64>| all > inherited && last.is_some_and(|s| s > seq);
-        after(self.inherited.0, self.texts.len(), self.texts.last().map(|t| t.1))
-            || after(self.inherited.1, self.sessions.len(), self.sessions.last().map(|s| s.1))
-    }
-
-    /// The `names` row of the branch: CRC-32C of the rest (`u32`), the number of its own names (`u32`), then each one's step
-    /// (`u64`), length (1 byte) and text, then each of its own sessions' step and number (`u64` each), all little endian.
-    pub(crate) fn row(&self) -> Vec<u8> {
-        let texts = self.texts.get(self.inherited.0..).unwrap_or_default();
+    /// The `names` row of the branch, all numbers little endian: CRC-32C of the rest (`u32`); how many names there are, and how
+    /// many of them it started with (`u32` each); each name's step (`u64`), length (1 byte) and text; how many sessions it
+    /// started with (`u32`); each session's step and number (`u64` each).
+    pub fn row(&self) -> Vec<u8> {
+        let count = |n: usize| u32::try_from(n).unwrap_or(u32::MAX).to_le_bytes();
         let mut out = vec![0; CHECK];
-        out.extend_from_slice(&u32::try_from(texts.len()).unwrap_or(u32::MAX).to_le_bytes());
-        for (text, seq) in texts {
+        out.extend_from_slice(&count(self.texts.len()));
+        out.extend_from_slice(&count(self.inherited.0));
+        for (text, seq) in &self.texts {
             out.extend_from_slice(&seq.to_le_bytes());
             // No name is longer than `MAX_NAME`.
             out.push(text.len() as u8);
             out.extend_from_slice(text.as_bytes());
         }
-        for (session, seq) in self.sessions.get(self.inherited.1..).unwrap_or_default() {
+        out.extend_from_slice(&count(self.inherited.1));
+        for (session, seq) in &self.sessions {
             out.extend_from_slice(&seq.to_le_bytes());
             out.extend_from_slice(&session.to_le_bytes());
         }
@@ -157,34 +158,40 @@ impl Names {
         out
     }
 
-    /// Add to these, the names a branch starts with, its own as [`Names::row`] stored them.
+    /// The names of a `names` row.
     ///
     /// # Errors
     /// The row is damaged.
-    pub(crate) fn with_row(self, row: &[u8]) -> Result<Self, CompactError> {
-        fn number(rest: &mut &[u8]) -> Option<u64> {
-            let (n, after) = rest.split_first_chunk::<8>()?;
+    pub fn of_row(row: &[u8]) -> Result<Self, CompactError> {
+        Self::read_row(row).ok_or_else(|| CompactError::new("the list of names is damaged"))
+    }
+
+    fn read_row(row: &[u8]) -> Option<Self> {
+        fn take<const N: usize>(rest: &mut &[u8]) -> Option<[u8; N]> {
+            let (bytes, after) = rest.split_first_chunk::<N>()?;
             *rest = after;
-            Some(u64::from_le_bytes(*n))
+            Some(*bytes)
         }
-        let mut names = self.forked();
-        let mut read = || {
-            let (check, body) = row.split_first_chunk::<CHECK>()?;
-            let (count, mut rest) = body.split_first_chunk::<4>().filter(|_| crate::crc32c(body) == u32::from_le_bytes(*check))?;
-            for _ in 0..u32::from_le_bytes(*count) {
-                let seq = number(&mut rest)?;
-                let (len, after) = rest.split_first().filter(|(len, _)| usize::from(**len) <= MAX_NAME)?;
-                let (text, after) = after.split_at_checked(usize::from(*len))?;
-                names.add(NewName::Name(std::str::from_utf8(text).ok()?.into()), seq);
-                rest = after;
-            }
-            while !rest.is_empty() {
-                let seq = number(&mut rest)?;
-                names.add(NewName::Session(number(&mut rest)?), seq);
-            }
-            Some(())
-        };
-        read().ok_or_else(|| CompactError::new("the list of names is damaged"))?;
-        Ok(names)
+        let mut rest = row;
+        let check = u32::from_le_bytes(take(&mut rest)?);
+        if crate::crc32c(rest) != check {
+            return None;
+        }
+        let mut names = Self::default();
+        let count = u32::from_le_bytes(take(&mut rest)?);
+        names.inherited.0 = usize::try_from(u32::from_le_bytes(take(&mut rest)?)).ok()?;
+        for _ in 0..count {
+            let seq = u64::from_le_bytes(take(&mut rest)?);
+            let [len] = take(&mut rest)?;
+            let (text, after) = rest.split_at_checked(usize::from(len)).filter(|_| usize::from(len) <= MAX_NAME)?;
+            names.add(NewName::Name(std::str::from_utf8(text).ok()?.into()), seq);
+            rest = after;
+        }
+        names.inherited.1 = usize::try_from(u32::from_le_bytes(take(&mut rest)?)).ok()?;
+        while !rest.is_empty() {
+            let seq = u64::from_le_bytes(take(&mut rest)?);
+            names.add(NewName::Session(u64::from_le_bytes(take(&mut rest)?)), seq);
+        }
+        (names.inherited.0 <= names.texts.len() && names.inherited.1 <= names.sessions.len()).then_some(names)
     }
 }

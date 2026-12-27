@@ -4,8 +4,9 @@
 //! - Integers in keys are big-endian, so key order is numeric order.
 //! - `meta`, `branches` and `versions` values are JSON (small, read by eye in `ecadinspect`).
 //! - A `transactions` value is `flag ‖ chain value (32 bytes) ‖ body`, the body being the
-//!   transaction's canonical JSON record (codec `json/1`), compressed when smaller (flag, see
+//!   transaction's record in the compact form ([`crate::compact`], codec `bin/1`), compressed when smaller (flag, see
 //!   [`super::pack`]); or a block of such steps under the `seq` of its last one ([`super::steps`]).
+//! - A `names` value is every name and session of IDs the steps of a branch use, by number ([`crate::compact::Names`]).
 //! - A `chunks` value is `flag ‖ body`, keyed by [`chunk_hash`] of the uncompressed body.
 //! - An `assets` value is `flag ‖ media type length (u8) ‖ media type ‖ body` ([`AssetRow`]), the body being the
 //!   file's bytes, compressed when smaller. Its key is the SHA-256 of the uncompressed bytes, so a file is one
@@ -29,6 +30,8 @@ pub const META: TableDefinition<&str, &[u8]> = TableDefinition::new("meta");
 pub const BRANCHES: TableDefinition<[u8; 16], &[u8]> = TableDefinition::new("branches");
 /// `transactions`: branch ID ‖ `seq` (big-endian) → flag ‖ chain value ‖ the rest ([`crate::steps::StepRow`]).
 pub const TRANSACTIONS: TableDefinition<[u8; 24], &[u8]> = TableDefinition::new("transactions");
+/// `names`: branch ID → the names and sessions its steps use ([`crate::compact::Names`]).
+pub const NAMES: TableDefinition<[u8; 16], &[u8]> = TableDefinition::new("names");
 /// `versions`: branch ID ‖ kind byte ‖ name (UTF-8) → [`VersionRecord`] as JSON.
 pub const VERSIONS: TableDefinition<&[u8], &[u8]> = TableDefinition::new("versions");
 /// `chunks`: chunk hash → flag ‖ body.
@@ -40,8 +43,8 @@ pub(crate) const ASSETS: TableDefinition<[u8; 32], &[u8]> = TableDefinition::new
 pub(crate) const FORMAT_PROJECT: &str = "ecad-project";
 /// `meta.container_version`.
 pub const CONTAINER_VERSION: u64 = 2;
-/// `meta.codec`: rows and chunks are JSON, compressed (`bin/1` later).
-pub const CODEC: &str = "json/1";
+/// `meta.codec`: steps and chunks are in the compact form ([`crate::compact`]).
+pub const CODEC: &str = "bin/1";
 /// The `meta` names this build reads and writes. Any other name is an unknown word: the project
 /// opens read-only, names it and keeps the file as it is. A name this build needs and cannot read is refused.
 pub const META_NAMES: [&str; 9] = ["format", "container_version", "schema_version", "codec", "file_id", "writer", "created_ms", "cache", "active"];

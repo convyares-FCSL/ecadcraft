@@ -68,7 +68,7 @@ fn sound(dir: &TempDir) -> (Vec<u8>, Ledger) {
         project.save(&mut f.ledger).unwrap();
     }
     photo(&mut f);
-    lines(&mut f, 12);
+    lines(&mut f, 35);
     project.save(&mut f.ledger).unwrap();
     drop(project);
     Store::open(&p, true).unwrap().compact().unwrap();
@@ -203,6 +203,9 @@ fn one_damaged_place_costs_no_more_than_it_must() {
         assert!(how == How::Page || shown.missing == Some(1), "{o:?}");
         // The row of the branch says only where it ends.
         let o = judged("branch", row(&bytes, |t, k| t == "branches" && k == main.0), how);
+        assert_eq!(o.verified_seq, head, "{o:?}");
+        // The names its steps are read with: each is in the step that used it first.
+        let o = judged("names", row(&bytes, |t, k| t == "names" && k == main.0), how);
         assert_eq!(o.verified_seq, head, "{o:?}");
         // An underlay's kept drawing: everything else is there, and it is named.
         let o = judged("asset", row(&bytes, |t, k| t == "assets" && k == drawing.0), how);
@@ -383,7 +386,7 @@ fn a_damaged_file_that_was_not_closed_cleanly_is_not_repaired_in_place() {
     let p = dir.path("open.ecad");
     let mut f = fixture();
     let (mut project, _) = Project::create(Store::create(&p).unwrap(), PROJECT, &f.ledger, Some(1), WRITER, 40).unwrap();
-    lines(&mut f, 12);
+    lines(&mut f, 35);
     project.save(&mut f.ledger).unwrap();
     // As the disk has it when the program is killed here.
     let bytes = std::fs::read(&p).unwrap();

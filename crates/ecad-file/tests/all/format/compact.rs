@@ -133,6 +133,28 @@ fn every_record_of_the_fixture_reads_back_as_its_json() {
     }
 }
 
+/// A snapshot of the fixture: a chunk of every kind there is, each read back as the same object and as JSON by itself.
+#[test]
+fn a_chunk_of_every_kind_reads_back_by_itself() {
+    use ecad_file::chunks::{KINDS, META_KEY, ModelMeta, PROJECT_KEY, assemble, build_full};
+    let f = fixture();
+    let (set, chunks) = build_full(f.ledger.document(), &ModelMeta::default()).unwrap();
+    let body = |h| chunks.iter().find(|c| c.hash == h).unwrap().body.clone();
+    let bodies: Vec<(String, Vec<u8>)> = set.chunks.iter().map(|(k, h)| (k.clone(), body(*h))).collect();
+    let has = |start: &str| {
+        let found = bodies.iter().find(|(k, b)| k.starts_with(start) && b.len() > 1);
+        let (key, body) = found.unwrap_or_else(|| panic!("the fixture has nothing of {start}: add one to it"));
+        assert!(compact::read::<Value>(body, &Names::default()).unwrap().as_object().is_some_and(|o| !o.is_empty()), "{key}");
+    };
+    has("page:");
+    has(PROJECT_KEY);
+    assert!(set.chunks.contains_key(META_KEY));
+    KINDS.iter().for_each(|kind| has(&format!("model:{kind}:")));
+    let (back, _) = assemble(&set, bodies.clone()).unwrap();
+    assert_eq!(&back, f.ledger.document());
+    assert_eq!(build_full(&back, &ModelMeta::default()).unwrap().0, set, "the same content is the same chunks");
+}
+
 /// Bytes of every sort: a real record, and it with places changed or cut off.
 #[test]
 fn damaged_bytes_give_an_error_or_another_value_and_never_a_panic() {

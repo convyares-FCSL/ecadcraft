@@ -31,6 +31,6 @@ fn a_location_box_label_place_is_shown_raw_and_readable() {
     assert_eq!(raw["ok"]["truncated"], false);
     let hex = raw["ok"]["hex"].as_str().expect("the raw row");
     let bytes: Vec<u8> = (0..hex.len() / 2).filter_map(|i| u8::from_str_radix(hex.get(2 * i..2 * i + 2)?, 16).ok()).collect();
-    let (_, decoded) = ecad_inspector::text::decode_raw("transactions", &unhex(&key), &bytes).expect("the raw row decodes");
+    let decoded = unpack_step(&path, &unhex(&key), &bytes).expect("the raw row decodes");
     assert!(decoded.to_string().contains(want), "the label place in the raw row: {decoded}");
 }

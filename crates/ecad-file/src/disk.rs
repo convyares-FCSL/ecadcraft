@@ -443,6 +443,7 @@ impl DiskAgain {
         }
         let row = r.branch(self.branch).map_err(|e| cannot(e.to_string()))?;
         let Some(head) = row.and_then(|b| Some((b.head.seq, b.head.hash().ok()?))) else { return Err(changed()) };
+        let names = r.names(self.branch).map_err(|e| cannot(e.to_string()))?;
         drop(r);
         if head != self.head && Some(head) != self.sent {
             return Err(changed());
@@ -454,7 +455,7 @@ impl DiskAgain {
         if opened.report.damage.is_some() || opened.project.branch() != self.branch || opened.project.head() != head {
             return Err(changed());
         }
-        let at = FileHead { project: self.project, branch: self.branch.0, seq: head.0, chain: head.1 };
+        let at = FileHead { project: self.project, branch: self.branch.0, seq: head.0, chain: head.1, names };
         let beside = journal::beside(&self.path);
         let beside = match journal::read(&beside, &at) {
             Ok(None) => Vec::new(),
@@ -658,6 +659,8 @@ impl DiskProject {
                     w.set_meta("active", &serde_json::json!(src.branch().hex())).map_err(|e| before("writing the temporary file", e.to_string()))?;
                     w.commit().map_err(|e| before("writing the temporary file", e.to_string()))?;
                     drop(r);
+                    // A branch that is not shown can have lost its list of names unseen.
+                    super::project::mend_names(&store).map_err(|e| before("copying the history", e.to_string()))?;
                     let mut copy = Project::open(store, 0, writer).map_err(|e| before("opening the temporary file", e.to_string()))?.project;
                     let pending = copy.prepare_save(ledger).map_err(|e| before("adding the latest changes", e.to_string()))?;
                     pending.map(Prepared::write).transpose().map_err(|e| before("adding the latest changes", e.to_string()))?;

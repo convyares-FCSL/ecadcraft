@@ -5,13 +5,15 @@
 //! - **Where.** Beside the project file, `<name>.ecad.journal` ([`beside`]); for a project with no
 //!   file, or whose file is not where it was, `<settings folder>/recovery/<project ID>.journal` ([`untitled`]). Only the session
 //!   holding the project's writer lock writes or reads it.
-//! - **Header.** One line: `ecad-journal/2`, the project ID, the branch ID, and the base (the
+//! - **Header.** One line: `ecad-journal/3`, the project ID, the branch ID, and the base (the
 //!   `seq` and chain value of the file's head when the journal started; seq 0 and the project's
 //!   chain seed with no file).
 //! - **Frames.** One per transaction after the base, in order: the record's length (`u32`, little
-//!   endian), the canonical transaction record exactly as it is written to the file, its chain
+//!   endian), the transaction record exactly as it is written to the file ([`crate::compact`]), its chain
 //!   value (32 bytes), and CRC-32C over the three (`u32`, little endian). No record type, field or
 //!   op of its own: a journal holds `.ecad` transaction records and nothing else.
+//! - **Names.** A record uses the names and sessions of the steps before it by number. Those up to the base are in the
+//!   file; each one after comes with the first record that uses it, so a journal needs nothing of the file but that.
 //! - **Reading** ([`read`]) checks the header against the file, then each frame: its size, its
 //!   CRC, its chain value over the one before it and the record, the record's `seq`, and the record's own
 //!   decoding limits. The first frame that fails ends the read; what came before it is the valid
@@ -41,13 +43,13 @@ use std::sync::Arc;
 use ecad_store::disk::{self, AppendFile, FlushFile};
 
 use ecad_model::{ProjectId, RecordedTx, Transaction};
-use serde_json::Value;
 
 use crate::chain::{self, Hash};
+use crate::compact::{self, Names};
 use crate::record;
 
 /// The header's first word, naming the journal's format.
-pub const MAGIC: &str = "ecad-journal/2";
+pub const MAGIC: &str = "ecad-journal/3";
 /// Appended to the project file's name for its journal.
 pub const SUFFIX: &str = ".journal";
 /// Appended to a journal's name when it cannot be read; the open says why.
@@ -121,12 +123,14 @@ impl Header {
 }
 
 /// The file's side of the check: what a journal must continue to be recovered.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FileHead {
     pub project: ProjectId,
     pub branch: [u8; 16],
     pub seq: u64,
     pub chain: Hash,
+    /// The names and sessions the branch's steps use up to there.
+    pub names: Names,
 }
 
 /// Why a journal could not be written or is refused.
@@ -179,6 +183,8 @@ pub struct Writer {
     file: AppendFile,
     path: PathBuf,
     header: Header,
+    /// The names known after the last frame written.
+    names: Names,
     /// Where the journal ends, as written.
     at: Mark,
     /// How much of it is flushed.
@@ -212,13 +218,21 @@ impl Flush {
 
 impl Writer {
     /// Create (or replace) the journal at `path`, empty until the first [`Writer::write`] writes `header` and its
-    /// frames in one write. Its folder is made if needed.
+    /// frames in one write. `names` are those known at its base. Its folder is made if needed.
     ///
     /// # Errors
     /// [`JournalError::Io`].
-    pub fn create(path: &Path, header: &Header) -> Result<Writer, JournalError> {
-        let start = Mark { end: 0, seq: header.base_seq, chain: header.base_chain, frames: 0 };
-        Ok(Writer { file: AppendFile::create(path)?, path: path.to_path_buf(), header: *header, at: start, safe: start, max_frames: MAX_FRAMES })
+    pub fn create(path: &Path, header: &Header, names: Names) -> Result<Writer, JournalError> {
+        let start = Mark { end: 0, seq: header.base_seq, chain: header.base_chain, frames: 0, names: names.len() };
+        Ok(Writer {
+            file: AppendFile::create(path)?,
+            path: path.to_path_buf(),
+            header: *header,
+            names,
+            at: start,
+            safe: start,
+            max_frames: MAX_FRAMES,
+        })
     }
 
     /// Hold at most `frames` transactions (never more than [`MAX_FRAMES`]): a test of a full
@@ -235,6 +249,7 @@ impl Writer {
     pub fn reopen(&mut self) -> Result<(), JournalError> {
         self.file = AppendFile::again(&self.path, self.safe.end)?;
         self.at = self.safe;
+        self.names.truncate(self.at.names);
         Ok(())
     }
 
@@ -261,14 +276,20 @@ impl Writer {
     /// batch is written and the journal is as before. [`JournalError::Io`]: the write failed and how
     /// much of it reached the file is unknown; [`Writer::reopen`] goes on after what was flushed.
     pub fn write(&mut self, txs: &[Transaction]) -> Result<usize, JournalError> {
+        let written = self.write_frames(txs);
+        // A batch that was not written brought no names.
+        self.names.truncate(self.at.names);
+        written
+    }
+
+    fn write_frames(&mut self, txs: &[Transaction]) -> Result<usize, JournalError> {
         let mut buf = if self.at.end == 0 { self.header.line().into_bytes() } else { Vec::new() };
         let mut to = self.at;
         for tx in txs.iter().filter(|t| t.seq > self.at.seq) {
             if Some(tx.seq) != to.seq.checked_add(1) {
                 return Err(JournalError::Gap { after: to.seq, got: tx.seq });
             }
-            let value = record::tx_value(tx).map_err(|e| JournalError::Encode(e.to_string()))?;
-            let rec = crate::canonical::canonical(&value).map_err(|e| JournalError::Encode(e.to_string()))?;
+            let rec = record::bytes(tx, &mut self.names).map_err(|e| JournalError::Encode(e.to_string()))?;
             let len = u32::try_from(rec.len()).ok().filter(|n| *n <= MAX_RECORD).ok_or(JournalError::Full)?;
             let hash = chain::tx_hash(&to.chain, &rec);
             let start = buf.len();
@@ -277,7 +298,7 @@ impl Writer {
             buf.extend_from_slice(&hash);
             let crc = crate::crc32c(buf.get(start..).unwrap_or_default());
             buf.extend_from_slice(&crc.to_le_bytes());
-            to = Mark { end: 0, seq: tx.seq, chain: hash, frames: to.frames + 1 };
+            to = Mark { end: 0, seq: tx.seq, chain: hash, frames: to.frames + 1, names: self.names.len() };
         }
         let written = usize::try_from(to.frames - self.at.frames).unwrap_or(usize::MAX);
         if written == 0 {
@@ -330,6 +351,9 @@ pub struct Recoverable {
     start: Mark,
     /// Where the journal stands after each of [`Recoverable::txs`].
     marks: Vec<Mark>,
+    /// The names known after the last of them, and how many of them at the journal's base.
+    names: Names,
+    at_base: (usize, usize),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -338,6 +362,8 @@ struct Mark {
     seq: u64,
     chain: Hash,
     frames: u64,
+    /// How many names and sessions are known there.
+    names: (usize, usize),
 }
 
 /// Read and check the journal at `path` against the file's head `file`. `Ok(None)` when there is
@@ -403,13 +429,15 @@ pub fn check(bytes: &[u8], file: &FileHead) -> Result<Recoverable, JournalError>
         return Err(JournalError::Diverged(file.seq));
     }
     let mut at = head_end + 1;
-    let mut mark = Mark { end: at as u64, seq: header.base_seq, chain: header.base_chain, frames: 0 };
+    let mut names = file.names.clone().at(header.base_seq);
+    let mut mark = Mark { end: at as u64, seq: header.base_seq, chain: header.base_chain, frames: 0, names: names.len() };
     let mut start = mark;
+    let at_base = mark.names;
     let mut txs = Vec::new();
     let mut marks = Vec::new();
     let mut cut = None;
     while let Some(rest) = bytes.get(at..).filter(|r| !r.is_empty()) {
-        match frame(rest, &mark.chain, mark.seq) {
+        match frame(rest, &mark.chain, mark.seq, &mut names) {
             Frame::Torn => break,
             Frame::Bad(_) if ends_in_zeros(rest) => break,
             Frame::Bad(why) => {
@@ -422,7 +450,7 @@ pub fn check(bytes: &[u8], file: &FileHead) -> Result<Recoverable, JournalError>
                     break;
                 }
                 at = at.saturating_add(used);
-                mark = Mark { end: at as u64, seq: tx.seq, chain: hash, frames: mark.frames + 1 };
+                mark = Mark { end: at as u64, seq: tx.seq, chain: hash, frames: mark.frames + 1, names: names.len() };
                 if mark.seq == file.seq && hash != file.chain {
                     return Err(JournalError::Diverged(mark.seq));
                 }
@@ -440,7 +468,16 @@ pub fn check(bytes: &[u8], file: &FileHead) -> Result<Recoverable, JournalError>
         txs.clear();
         marks.clear();
     }
-    Ok(Recoverable { header, txs, cut, start, marks })
+    Ok(Recoverable { header, txs, cut, start, marks, names, at_base })
+}
+
+impl Recoverable {
+    /// The names known at the journal's base, to begin it again.
+    pub fn names_at_base(&self) -> Names {
+        let mut names = self.names.clone();
+        names.truncate(self.at_base);
+        names
+    }
 }
 
 impl Writer {
@@ -454,8 +491,10 @@ impl Writer {
             Some(i) => r.marks.get(i).copied().unwrap_or(r.start),
             None => r.start,
         };
+        let mut names = r.names.clone();
+        names.truncate(m.names);
         let file = AppendFile::resume(path, m.end)?;
-        Ok(Writer { file, path: path.to_path_buf(), header: r.header, at: m, safe: m, max_frames: MAX_FRAMES })
+        Ok(Writer { file, path: path.to_path_buf(), header: r.header, names, at: m, safe: m, max_frames: MAX_FRAMES })
     }
 }
 
@@ -472,11 +511,7 @@ fn ends_in_zeros(rest: &[u8]) -> bool {
 /// session did not end while writing this frame, and a length past the end is damage.
 fn whole_frame_follows(rest: &[u8]) -> bool {
     let Some(body) = rest.get(4..) else { return false };
-    let mut values = serde_json::Deserializer::from_slice(body).into_iter::<serde::de::IgnoredAny>();
-    match values.next() {
-        Some(Ok(_)) => values.byte_offset().saturating_add(FRAME_OVERHEAD) < body.len(),
-        _ => false,
-    }
+    compact::first_value(body).is_ok_and(|n| n.saturating_add(FRAME_OVERHEAD) < body.len())
 }
 
 enum Frame {
@@ -495,7 +530,8 @@ fn le32(bytes: &[u8], at: usize) -> Option<u32> {
     Some(u32::from_le_bytes(b))
 }
 
-fn frame(rest: &[u8], prev: &Hash, seq: u64) -> Frame {
+/// The frame at the start of `rest`, after step `seq` with chain value `prev`. `names` gets those its record brings.
+fn frame(rest: &[u8], prev: &Hash, seq: u64, names: &mut Names) -> Frame {
     let Some(len) = le32(rest, 0) else { return Frame::Torn };
     if len > MAX_RECORD {
         return Frame::Bad(format!("a record is longer than {MAX_RECORD} bytes"));
@@ -513,9 +549,9 @@ fn frame(rest: &[u8], prev: &Hash, seq: u64) -> Frame {
     let (Some(rec), Some(stored)) = (body.get(4..4 + len), body.get(4 + len..).and_then(|c| <Hash>::try_from(c).ok())) else {
         return Frame::Torn;
     };
-    let value: Value = match serde_json::from_slice(rec) {
+    let value = match record::value(rec, names) {
         Ok(v) => v,
-        Err(e) => return Frame::Bad(format!("its record is not JSON ({e})")),
+        Err(e) => return Frame::Bad(e.to_string()),
     };
     if let Err(e) = record::check_limits(&value) {
         return Frame::Bad(e.to_string());
@@ -525,6 +561,9 @@ fn frame(rest: &[u8], prev: &Hash, seq: u64) -> Frame {
     }
     if chain::tx_hash(prev, rec) != stored {
         return Frame::Bad("its chain value does not match its record and the transaction before".into());
+    }
+    if let Err(e) = compact::carried(rec).and_then(|c| names.take_in(c, seq.saturating_add(1))) {
+        return Frame::Bad(e.to_string());
     }
     match record::decode_tx(&value) {
         Ok(tx) => Frame::Good { tx: Box::new(tx), chain: stored, used },
