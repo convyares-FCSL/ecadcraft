@@ -182,8 +182,13 @@ pub(super) fn change_detail(a: &Document, s: &Document, obj: Obj) -> String {
     }
 }
 
-/// Work out the merge of `inp` with `choices` (module docs).
+/// Work out the merge of `inp` with `choices` (module docs), where no two devices stand in one place on a panel.
 pub fn plan(inp: &Inputs<'_>, choices: &BTreeMap<String, Choice>) -> Plan {
+    plan_with_places(inp, &|_, _, _| Vec::new(), choices)
+}
+
+/// [`plan`], with `meets` to say which devices the two sides put in one place on a panel: each is a conflict.
+pub fn plan_with_places(inp: &Inputs<'_>, meets: &Meets<'_>, choices: &BTreeMap<String, Choice>) -> Plan {
     let objects = scope_objects(inp.scope);
     let (changes, pages) = changes(inp, &objects);
     // The merge works on the sides with their locations and functions of one code made one; its ops start from the
@@ -225,7 +230,7 @@ pub fn plan(inp: &Inputs<'_>, choices: &BTreeMap<String, Choice>) -> Plan {
     all.extend(kept_devices);
     let needed = resolve_needed(&mut ctx, &mut m, all.clone());
     all.extend(needed);
-    panels::resolve_places(&mut ctx, &mut m);
+    panels::resolve_places(&mut ctx, &mut m, meets);
     let renamed = resolve_tags(&mut ctx, &mut m, &all);
     all.extend(renamed);
     let renumbered = resolve_page_numbers(&mut ctx, &mut m, &all);

@@ -64,7 +64,6 @@ fn merged(object: Obj, [a, t, s]: [&Document; 3]) -> (Document, Vec<String>) {
         high: &high,
         edit_rule: &|_, _, v| Ok(v.to_string()),
         join: &|_, _, _| Err(RuleError::from("not here")),
-        meets: &|_, _, _| Vec::new(),
     };
     let mut ctx = Ctx::new(&inp, &none);
     let mut m = t.clone();

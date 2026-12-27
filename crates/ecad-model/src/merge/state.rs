@@ -302,12 +302,10 @@ pub struct Inputs<'a> {
     /// The ops making device `from` part of device `into` in a state (the device merge), or why
     /// they cannot be one (Make them one). The state's index is current.
     pub join: &'a dyn Fn(&Document, DeviceId, DeviceId) -> Result<Vec<Op>, RuleError>,
-    /// The pairs of a footprint of the first list and one of the second that stand in one place on a panel in a state. The
-    /// state's index is current.
-    pub meets: &'a Meets<'a>,
 }
 
-/// See [`Inputs::meets`].
+/// The pairs of a footprint of the first list and one of the second that stand in one place on a panel in a state, whose
+/// index is current.
 pub type Meets<'a> = dyn Fn(&Document, &[RepresentationId], &[RepresentationId]) -> Vec<(RepresentationId, RepresentationId)> + 'a;
 
 /// Why a rule the caller supplies ([`Inputs::edit_rule`], [`Inputs::join`]) refuses: the caller's own

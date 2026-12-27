@@ -211,7 +211,7 @@ fn placed_words(d: &Document, e: EnclosureId) -> String {
 }
 
 /// Asks which stay of the devices the two sides put in one place on a face, and moves the others away.
-pub(super) fn resolve_places(ctx: &mut Ctx<'_, '_>, m: &mut Document) {
+pub(super) fn resolve_places(ctx: &mut Ctx<'_, '_>, m: &mut Document, meets: &Meets<'_>) {
     let (a, t, s) = (ctx.inp.ancestor, ctx.inp.target, ctx.inp.source);
     let as_in = |m: &Document, d: &Document, id: &RepresentationId| {
         m.representations.get(id).zip(d.representations.get(id)).is_some_and(|(x, y)| x.page == y.page && x.form == y.form)
@@ -237,7 +237,7 @@ pub(super) fn resolve_places(ctx: &mut Ctx<'_, '_>, m: &mut Document) {
     };
     // Devices that meet, and those that meet these, are one question.
     let mut groups: Vec<BTreeSet<RepresentationId>> = Vec::new();
-    for (x, y) in (ctx.inp.meets)(&indexed(m), &ours, &theirs) {
+    for (x, y) in meets(&indexed(m), &ours, &theirs) {
         let (with, mut rest): (Vec<_>, Vec<_>) = groups.into_iter().partition(|g| g.contains(&x) || g.contains(&y));
         rest.push(with.into_iter().flatten().chain([x, y]).collect());
         groups = rest;
@@ -300,7 +300,7 @@ pub(super) fn resolve_places(ctx: &mut Ctx<'_, '_>, m: &mut Document) {
     }
     // Where it was may be taken by now.
     let put: Vec<RepresentationId> = ours.into_iter().chain(theirs).filter(|id| !moved.contains(id) && m.representations.contains_key(id)).collect();
-    for (id, _) in (ctx.inp.meets)(&indexed(m), &moved, &put) {
+    for (id, _) in meets(&indexed(m), &moved, &put) {
         m.representations.remove(&id);
     }
 }

@@ -640,7 +640,6 @@ fn merge(target: &mut Ledger, source: &Ledger, ancestor: &Document, scope: &Scop
             high: &high,
             edit_rule: &rule,
             join: &join,
-            meets: &|_, _, _| Vec::new(),
         };
         let p = plan(&inp, &choices);
         if p.unanswered.is_empty() {
