@@ -439,14 +439,8 @@ fn the_wheel_of_every_object_opens() {
     h.run_steps(2);
     h.state_mut().open_project(&path).unwrap();
     h.run_steps(3);
-    // What the demo has none of.
+    // What the demo has none of, on its panel and on a page of its own.
     let d = doc(&mut h);
-    let strip = d
-        .devices()
-        .keys()
-        .find(|c| ecad_electrical::terminal_strips::strip_of(&d, **c).is_some_and(|s| s.blocks().count() > 2))
-        .expect("the demo has a strip");
-    run(&mut h, "jumperbar", json!({"strip": strip.hex(), "positions": "1-2"}));
     let panel = d.page_order().iter().copied().find(|p| {
         d.pages()[p].kind != ecad_model::PageKind::Drawn
             && d.representations().values().any(|r| r.page == *p && matches!(r.form, ecad_model::Form::Footprint(_)))
@@ -455,7 +449,13 @@ fn the_wheel_of_every_object_opens() {
     h.run_steps(3);
     run(&mut h, "cutout", json!({"location": "+CP1", "at": [250, 450], "size": "60x40"}));
     new_page(&mut h);
-    run(&mut h, "text", json!({"at": [200, 150], "text": "Words"}));
+    run(&mut h, "text", json!({"at": [200, 220], "text": "Words"}));
+    for x in [160, 220] {
+        run(&mut h, "wire", json!({"points": [[x, 110], [x, 190]]}));
+    }
+    let placed = run(&mut h, "terminalblocks", json!({"from": [150, 150], "to": [230, 150]}));
+    run(&mut h, "jumperbar", json!({"strip": placed["strip"], "positions": "1-2"}));
+    run(&mut h, "place", json!({"symbol": "plcdi", "at": [270, 160]}));
     h.run_steps(3);
     let d = doc(&mut h);
     let mut left: Vec<&str> = vec![

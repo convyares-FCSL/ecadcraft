@@ -179,7 +179,6 @@ const ON_ITS_OBJECT: &[&str] = &[
     "reference.preview",
     "page.open",
     "page.preview",
-    "page.properties",
     // Its own words.
     "text.edit",
     "terminal_block.label",

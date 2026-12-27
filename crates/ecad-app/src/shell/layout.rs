@@ -41,8 +41,8 @@ pub(crate) const DRAWER_BODY_LIBRARY: f32 = 300.0;
 /// Compare revisions: its header row over the canvas and its list of changes under it.
 pub const COMPARE_HEADER: f32 = 44.0;
 pub const COMPARE_LIST: f32 = 260.0;
-/// The window height from which the ribbon shows two rows.
-pub const TWO_ROW_MIN_H: f32 = 1080.0;
+/// The window height from which the ribbon shows two rows: that of a window that fills a 1080 px screen beside the system's bar.
+pub const TWO_ROW_MIN_H: f32 = 1020.0;
 
 /// Below this main-view width the shell collapses panels (the inspector, then the panel slot).
 pub(crate) const MAIN_MIN_W: f32 = 760.0;

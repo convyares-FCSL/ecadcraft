@@ -59,7 +59,7 @@ fn an_inline_numbers_gap_covers_both_colours_of_its_wire() {
     let (w, _) = wired(&mut h);
     h.run("wirelabelform", json!({"wires": [w.hex()], "form": "inline"})).unwrap();
     for colour in ["GNYE", "BUWH"] {
-        h.run("setprop", json!({"wire": w.hex(), "key": "colour", "value": colour})).unwrap();
+        h.run("setprop", json!({"wire": w.hex(), "key": "colours", "value": colour})).unwrap();
         let shown = h.pv(|p, pg| pg.entities_of(p, page));
         let gap = shown.iter().position(|e| matches!(e.kind, EntityKind::Wipeout(_))).expect("the number has its gap");
         let dashes = shown.iter().enumerate().filter(|(_, e)| e.common.layer == ecad_electrical::wires::DASH_LAYER);

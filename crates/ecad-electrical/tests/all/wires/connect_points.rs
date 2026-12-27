@@ -188,7 +188,7 @@ fn connectpoints_refuses_what_cannot_be_one_wire_on_one_page() {
         (
             "different pages",
             ask(free, other[0]),
-            "are not shown on one page; a wire is drawn on one page. Join pages with a continuation. Nothing was changed.".into(),
+            "are not shown on one page; a wire is drawn on one page. Join pages with a reference. Nothing was changed.".into(),
         ),
         (
             "`page` not showing both",

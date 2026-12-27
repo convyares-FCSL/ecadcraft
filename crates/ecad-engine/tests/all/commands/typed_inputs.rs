@@ -1898,7 +1898,7 @@ fn setprop_on_one_and_on_several_refuse_alike_for_each_rule() {
     // (row, the two devices, key, a value its rule refuses)
     let rows: &[(&str, [&Value; 2], &str, &str)] = &[
         ("device text fields", [&coil, &coil2], "description", &long),
-        ("wire, junction or continuation", [&coil, &coil2], "caption", "Up"),
+        ("wire, junction or reference arrow", [&coil, &coil2], "caption", "Up"),
         ("contacts", [&coil, &coil2], "contacts", "??"),
         ("contact table", [&coil, &coil2], "mirror", "maybe"),
         ("strip data", [&strip, &strip2], "terminal_blocks", "lots"),
@@ -1964,7 +1964,7 @@ fn place_keeps_its_rule_words() {
         (json!({"symbol": "coil", "at": [0, 0], "device": "000000000000000000000000000000ab"}), "No such device."),
         (json!({"symbol": "coil", "at": [0, 0], "location": " "}), "`location` is \"propose\", \"move\", \"keep\" or a code"),
         (json!({"symbol": "continuation", "at": [0, 0], "name": "24V", "tag": "-K9"}), "A reference arrow has no tag and is not part of a device."),
-        (json!({"symbol": "continuation", "at": [0, 0]}), "`name` is required for a continuation"),
+        (json!({"symbol": "continuation", "at": [0, 0]}), "`name` is required for a reference"),
         (json!({"symbol": "junction", "at": [0, 0]}), "No symbol \"junction\". Type List to see them."),
         (
             json!({"symbol": "terminal_block_lnpe.2", "at": [0, 0], "device": coil}),

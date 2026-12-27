@@ -190,7 +190,7 @@ fn the_demo_labels_and_the_checks_tab_go_to_a_row() {
     for want in [
         // The lamp's line ends on the coil's (a T, no junction device).
         "End B: connection point X2 of -H01",
-        "Potential 0V (continuation)",
+        "Potential 0V (reference)",
         "Size 0.5 (0 V DC) \u{b7} Colour BU (0 V DC)",
         // Continuations are named points, so four points take three wires, page to page.
         "Net 0V-01 \u{b7} 3 wires \u{b7} -G01:-, -H01:X2, -H02:X2, -K01:A2",
@@ -225,7 +225,7 @@ fn the_demo_labels_and_the_checks_tab_go_to_a_row() {
     let rows: Vec<(String, String)> =
         h.state().props.lock().unwrap().view.sections.iter().flat_map(|s| s.rows.iter().map(|r| (r.label.clone(), r.value.clone()))).collect();
     assert!(rows.iter().any(|(l, v)| l == "Wire number" && v == "0V-01"), "{rows:?}");
-    assert!(rows.iter().any(|(l, v)| l == "Potential" && v == "0V (continuation)"), "{rows:?}");
+    assert!(rows.iter().any(|(l, v)| l == "Potential" && v == "0V (reference)"), "{rows:?}");
     save(&h, &deltas, "022-props-wire.png");
     h.state_mut().cad.session.set_selection(Vec::new());
     h.run_steps(2);

@@ -197,17 +197,7 @@ pub fn classify(p: &Project, uid: u64, cursor: Vec2, aperture: f64, picked: Opti
     };
     match labelled {
         None if matches!(map.get(h), Some(Mapped::Panel(_))) => {}
-        None if free_text => {
-            t.kind = ObjectKind::Text;
-            t.free_text = true;
-            t.name = "text".into();
-            t.handles = vec![h];
-        }
-        None => {
-            t.kind = ObjectKind::Mixed;
-            t.name = "drawing".into();
-            t.handles = vec![h];
-        }
+        None => drafted(&mut t, h, free_text),
         Some(Mapped::Frame(_) | Mapped::Tee(_) | Mapped::EndName(_) | Mapped::WireOrder(_)) => {}
         // A footprint is its device, its outline the handles, with the footprint's own wheel; a panel item
         // is named as Checks names it. A face is its enclosure.
@@ -335,10 +325,19 @@ pub fn classify(p: &Project, uid: u64, cursor: Vec2, aperture: f64, picked: Opti
                     t.handles = r.items.iter().filter_map(|i| map.and_then(|m| m.item(*i))).collect();
                 }
             },
-            None => {}
+            // A text or a line a person drew, of no device.
+            None => drafted(&mut t, h, free_text),
         },
     }
     t
+}
+
+/// `t` as what a person drew that stands for no device: a text of their own, or a drawing.
+fn drafted(t: &mut Target, h: Handle, free_text: bool) {
+    t.kind = if free_text { ObjectKind::Text } else { ObjectKind::Mixed };
+    t.free_text = free_text;
+    t.name = if free_text { "text" } else { "drawing" }.into();
+    t.handles = vec![h];
 }
 
 fn device(p: &Project, page: PageId, mut t: Target, c: DeviceId, rep: Option<RepresentationId>) -> Target {

@@ -49,13 +49,16 @@ fn word(l: Language, label: &str) -> String {
 #[test]
 fn nothing_in_the_row_folds_on_a_full_screen_in_any_language() {
     let (_dir, mut h) = schematic(&Deltas::default());
-    for l in [Language::English, Language::French, Language::German] {
+    // A whole 1080 px screen, and one with the system's bar on it.
+    let sizes = [1080.0, 1032.0].into_iter().flat_map(|tall| [Language::English, Language::French, Language::German].map(|l| (tall, l)));
+    for (tall, l) in sizes {
+        h.set_size(vec2(1920.0, tall));
         h.state_mut().shell.state.language = l;
         h.run_steps(6);
         let shown = on_screen(&h);
         let row = groups().iter().flat_map(|g| g.buttons).filter(|b| b.stand != Stand::Panel);
         let missing: Vec<String> = row.map(|b| word(l, b.label)).filter(|w| !shown.contains(w)).collect();
-        assert!(missing.is_empty(), "{l:?}: {missing:?} are not in the row");
+        assert!(missing.is_empty(), "{l:?}, {tall} px tall: {missing:?} are not in the row");
     }
 }
 

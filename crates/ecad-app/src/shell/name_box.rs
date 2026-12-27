@@ -121,7 +121,7 @@ impl App {
                 let set = CablenewParams { tag: Some(Some(TextOrNumber::Text(b.text.clone()))), ..Default::default() };
                 self.run_typed::<Cableedit>(&CableeditParams { cable: cable.hex(), set: Some(set), swap_ends: false })
             }
-            NameBoxKind::IntoCable => self.into_cable(b.text.trim()),
+            NameBoxKind::IntoCable => self.put_in_cable(b.text.trim()),
             NameBoxKind::TerminalLabel(point) => {
                 self.run_line(&format!("terminalblocklabel {}", json!({"connection_point": point.hex(), "position": b.text})))
             }
@@ -153,7 +153,7 @@ impl App {
     }
 
     /// Put the picked wires in the cable tagged `tag`, or in a new one of that tag: the refusal, if any.
-    fn into_cable(&mut self, tag: &str) -> Option<String> {
+    fn put_in_cable(&mut self, tag: &str) -> Option<String> {
         if tag.is_empty() {
             return Some(tr!("shell.name_box.type_its_tag").to_string());
         }
