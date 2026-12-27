@@ -47,6 +47,7 @@ pub mod canonical;
 pub mod chain;
 pub mod change;
 pub mod chunks;
+pub mod compact;
 mod crc;
 pub mod disk;
 mod error;
