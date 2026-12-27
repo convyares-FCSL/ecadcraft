@@ -66,15 +66,10 @@ pub(super) fn views(doc: &Document, e: EnclosureId, enc: &Enclosure, sheet: &She
     let found = findings(doc, e, enc, &depth);
     let named = found.named.iter().map(|(i, n)| (*i, Language::of(doc).said(n))).collect::<Vec<_>>();
     let standing: BTreeMap<RepresentationId, Footprint> = footprints(doc, e).into_iter().map(|f| (f.rep, f)).collect();
-    let sides: Vec<Option<Side<'_>>> = things(&depth).map(|parts| Side::of(doc, sheet.views, &standing, parts)).collect();
+    let sides: Vec<Option<Side<'_>>> = depth.things().map(|parts| Side::of(doc, sheet.views, &standing, parts)).collect();
     for from in shown {
         view(doc, e, enc, from, &depth, &sides, &found, &named, sheet, out);
     }
-}
-
-/// The solids of each thing in turn: a device with a shape has one for each part of it.
-fn things(depth: &Depth) -> impl Iterator<Item = &[Solid]> {
-    depth.solids.chunk_by(|a, b| a.of == b.of)
 }
 
 /// The outline of a device from the cabinet's left, and where it stands.
@@ -133,7 +128,7 @@ impl Piece<'_> {
 fn pieces<'a>(cabinet: &Cabinet<'_>, depth: &Depth, sides: &'a [Option<Side<'a>>], room_known: bool, nominal: f64) -> Vec<Piece<'a>> {
     let mut out = Vec::new();
     let mut of = 0;
-    for (parts, side) in things(depth).zip(sides) {
+    for (parts, side) in depth.things().zip(sides) {
         let known = room_known || parts.iter().all(|s| s.face != Face::Plate);
         let side = side.as_ref().filter(|_| known);
         let mut add = |reach: &dyn Fn(&Solid) -> (f64, f64), blank: bool| {

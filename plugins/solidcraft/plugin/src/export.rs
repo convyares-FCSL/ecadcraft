@@ -1114,7 +1114,7 @@ fn run_json(r: &Run, enclosure: &Value, at: &dyn Fn(Side, Mm) -> Option<Value>) 
         "part": part_as(None, None),
         "agreed": null,
     });
-    out[if r.is_rail { "profile" } else { "style" }] = json!(r.word);
+    out[if r.is_rail { "profile" } else { "type" }] = json!(r.word);
     out
 }
 

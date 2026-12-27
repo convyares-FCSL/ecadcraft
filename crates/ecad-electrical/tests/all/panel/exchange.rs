@@ -276,6 +276,76 @@ fn what_stands_on_a_wall_and_a_fitted_plate_are_written() {
     assert_eq!(exchange::read(&exchange::canonical(&x).unwrap()).unwrap(), x, "round trip");
 }
 
+/// A trunking type of one's own, an IP code, a stepped device and the order its terminals are printed in. Of these only the type and the shape
+/// make a drawing out of date.
+#[test]
+fn a_type_of_ones_own_a_shape_and_the_printed_terminals_are_written() {
+    use ecad_model::objects::device_front::{DeviceEdge, DeviceShape, Seat};
+    let doc = project();
+    let before = export(&doc);
+    let mut changed = doc.clone();
+    changed.edit_parts(|p| {
+        p.enclosures.get_mut(&ENC).unwrap().ip_rating = Some(serde_json::from_str(r#""IP65""#).unwrap());
+        for (n, label, seat) in [(0x81, "A2", Seat::new(DeviceEdge::Bottom, 1, 3)), (0x82, "1/L1", Seat::new(DeviceEdge::Top, 2, 1))] {
+            let point = ecad_model::ConnectionPoint {
+                owner: K01.into(),
+                label: Some(label.parse().unwrap()),
+                key: None,
+                accepts: Default::default(),
+                protective_earth: false,
+                role: None,
+                polarity: None,
+                not_used: false,
+                heading: None,
+                seat,
+            };
+            p.connection_points.insert(ecad_model::ConnectionPointId(n), point);
+        }
+    });
+    let x = export(&changed);
+    let k = x.device(&format!("cmp-{}", K01.hex())).unwrap();
+    let printed: Vec<_> = k.terminals.iter().map(|t| (t.label.as_str(), t.edge, t.row, t.place)).collect();
+    assert_eq!(printed, [("1/L1", DeviceEdge::Top, 2, 1), ("A2", DeviceEdge::Bottom, 1, 3)]);
+    assert_eq!((x.enclosure.ip_rating.as_deref(), &x.fingerprint), (Some("IP65"), &before.fingerprint), "a drawing shows neither");
+    changed.edit_parts(|p| {
+        let PanelItemKind::Trunking { trunking_type, .. } = &mut p.panel_items.get_mut(&DUCT).unwrap().kind else { panic!("trunking") };
+        *trunking_type = TrunkingType::parse("custom:Halogen-free").unwrap();
+        p.devices.get_mut(&K01).unwrap().datasheet.shape = Some(DeviceShape::Stepped { nose: Some(Mm(45.0)), shoulder: None });
+        // With no size there is no shape.
+        p.devices.get_mut(&F01).unwrap().datasheet.shape = Some(DeviceShape::Round);
+    });
+    let x = export(&changed);
+    assert_ne!(x.fingerprint, before.fingerprint);
+    assert!(x.runs.iter().any(|r| matches!(r, exchange::ExchangeRun::Trunking { trunking_type, .. } if trunking_type.name() == "Halogen-free")));
+    let shape = |d: DeviceId| x.device(&format!("cmp-{}", d.hex())).unwrap().shape.clone();
+    assert_eq!((shape(K01), shape(F01)), (Some(exchange::ExchangeDeviceShape::Stepped { nose: Some(45.0), shoulder: None }), None));
+    let bytes = exchange::canonical(&x).unwrap();
+    let text = String::from_utf8_lossy(&bytes);
+    assert!(text.contains(r#""type":{"custom":"Halogen-free"}"#) && text.contains(r#""shape":{"stepped":{"nose":45.0,"shoulder":null}}"#), "{text}");
+    assert_eq!(exchange::read(&bytes).unwrap(), x, "round trip");
+}
+
+/// A comb busbar is one of the devices, where the devices it lies across put it and as long as they span.
+#[test]
+fn a_comb_busbar_is_a_device_with_its_worked_out_place() {
+    use ecad_model::objects::panel::{BusbarEdge, BusbarEnds, DeviceSize};
+    let bar = DeviceId(0x55);
+    let mut doc = project();
+    doc.edit_parts(|p| {
+        p.devices.insert(bar, device("-WB1", Datasheet { size: Some(DeviceSize::new(1000.0, 16.0, Some(30.0))), ..Datasheet::default() }, None));
+        let kind = PanelItemKind::Busbar { device: bar, rail: RAIL, ends: BusbarEnds::Between { from: K01, to: K01 }, edge: BusbarEdge::Bottom };
+        p.panel_items.insert(PanelItemId(0x72), PanelItem { enclosure: ENC, face: Face::Plate, kind, note: None, plate: None, in_3d: None });
+    });
+    let x = export(&doc);
+    let d = x.device(&format!("cmp-{}", bar.hex())).unwrap();
+    let place = d.placement.as_ref().unwrap();
+    assert_eq!((d.size, place.at, place.turn, &place.rail), (Some([45.0, 16.0, 30.0]), [62.5, 547.0], 0, &None));
+    let k = format!("cmp-{}", K01.hex());
+    let ends = exchange::ExchangeEnds::Between { from: k.clone(), to: k };
+    assert_eq!(d.across, Some(exchange::ExchangeAcross { rail: format!("pni-{}", RAIL.hex()), ends, edge: BusbarEdge::Bottom }));
+    assert_eq!(exchange::read(&exchange::canonical(&x).unwrap()).unwrap(), x, "round trip");
+}
+
 /// The depth is the whole one where the device goes through its face, and says how much of it is behind.
 #[test]
 fn a_through_devices_depth_is_both_parts_of_it() {

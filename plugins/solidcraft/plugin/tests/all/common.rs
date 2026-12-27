@@ -64,7 +64,7 @@ pub(crate) fn door_location() -> Value {
 pub(crate) fn plate_device(n: u32, at: [f64; 2], size: Option<[f64; 3]>, turn: u16, rail: bool) -> Value {
     let rail_id = if rail { Value::from("pni-00000000000000000000000000000040") } else { Value::Null };
     serde_json::json!({
-        "behind": null, "cut_out": null, "description": null, "enclosure": ENCLOSURE, "id": format!("cmp-{n:032x}"),
+        "across": null, "behind": null, "cut_out": null, "shape": null, "terminals": [], "description": null, "enclosure": ENCLOSURE, "id": format!("cmp-{n:032x}"),
         "location": {"id": "loc-00000000000000000000000000000010", "designation": "+CP1"}, "mounting": if rail { "rail" } else { "plate" },
         "part": {"supplier_part_no": null, "manufacturer": null, "manufacturer_part_no": null}, "pitch": null,
         "placement": {"at": at, "face": "plate", "plate": null, "rail": rail_id, "turn": turn},

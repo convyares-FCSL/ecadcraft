@@ -9,7 +9,7 @@
 //! - What the file says is kept together where it holds together: a device that stands in 3D has a place, with all of
 //!   [`DrawnShape`] or, for a stand-in, none of it, and any other device has neither. Only one with a shape on the plate or the door has an outline from
 //!   the left; a component left out names its device where the reason needs one ([`LeftOutWhy`]).
-//! - A `null` that is no reason to refuse stays one: a rail's profile that is not one of ECAD's, a trunking's style, a
+//! - A `null` that is no reason to refuse stays one: a rail's profile that is not one of ECAD's, a trunking's type, a
 //!   room 3D could not measure.
 //! - [`DrawingFile::check_for`] is the only part that looks at a project: whether the file is for it.
 //!
@@ -22,7 +22,7 @@ use std::marker::PhantomData;
 use ecad_model::geometry::units::Mm;
 use ecad_model::naming::text::{Text, clip, strip_hidden};
 use ecad_model::naming::words::unknown_word_message;
-use ecad_model::objects::panel::{Axis, CutOutShape, Face, FacePt, MAX_MM, PlateUse, QuarterTurn, RailProfile, Size2, Size3, TrunkingStyle};
+use ecad_model::objects::panel::{Axis, CutOutShape, Face, FacePt, MAX_MM, PlateUse, QuarterTurn, RailProfile, Size2, Size3, TrunkingType};
 use ecad_model::objects::underlay::AssetHash;
 use ecad_model::{DeviceId, Document, EnclosureId, LocationId, PanelItemId, PanelItemKind, ProjectId, Word};
 use serde::de::{Error as _, IgnoredAny, MapAccess, SeqAccess, Visitor};
@@ -135,12 +135,12 @@ pub struct DrawnRun {
     pub agreed: Option<RunPlace>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum DrawnRunKind {
     /// `None`: a profile that is not one of ECAD's.
     Rail(Option<RailProfile>),
-    /// `None`: the 3D program does not know the style.
-    Trunking(Option<TrunkingStyle>),
+    /// `None`: the 3D program does not know the type.
+    Trunking(Option<TrunkingType>),
 }
 
 /// Where a run lies: its left or bottom end, on the centre line.
@@ -372,8 +372,8 @@ struct FileRun {
     #[serde(default, deserialize_with = "word_or_null", skip_serializing_if = "Option::is_none")]
     profile: Option<Option<RailProfile>>,
     /// A trunking's key only: `None` where it is not written.
-    #[serde(default, deserialize_with = "word_or_null", skip_serializing_if = "Option::is_none")]
-    style: Option<Option<TrunkingStyle>>,
+    #[serde(default, rename = "type", deserialize_with = "type_or_null", skip_serializing_if = "Option::is_none")]
+    trunking_type: Option<Option<TrunkingType>>,
     width: f64,
 }
 
@@ -508,6 +508,11 @@ fn word<'de, D: Deserializer<'de>, T: Word>(d: D) -> Result<T, D::Error> {
 /// A word or `null` of a key that is written.
 fn word_or_null<'de, D: Deserializer<'de>, T: Word>(d: D) -> Result<Option<Option<T>>, D::Error> {
     Option::<String>::deserialize(d)?.map(|t| exact(&t)).transpose().map(Some)
+}
+
+/// A trunking type or `null` of a key that is written.
+fn type_or_null<'de, D: Deserializer<'de>>(d: D) -> Result<Option<Option<TrunkingType>>, D::Error> {
+    Option::<TrunkingType>::deserialize(d).map(Some)
 }
 
 /// A list of at most [`MAX_ENTRIES`], given up at the first entry over it.
@@ -826,11 +831,11 @@ fn run_name(kind: FileRunKind, id: &str) -> String {
 }
 
 fn run(r: &FileRun, who: &str) -> Result<DrawnRun, CmdError> {
-    let kind = match (r.kind, r.profile, r.style) {
+    let kind = match (r.kind, r.profile, &r.trunking_type) {
         (FileRunKind::Rail, Some(profile), None) => DrawnRunKind::Rail(profile),
-        (FileRunKind::Trunking, None, Some(style)) => DrawnRunKind::Trunking(style),
-        (FileRunKind::Rail, ..) => return Err(bad(format!("{who} must have a `profile`, which may be null, and no `style`"))),
-        (FileRunKind::Trunking, ..) => return Err(bad(format!("{who} must have a `style`, which may be null, and no `profile`"))),
+        (FileRunKind::Trunking, None, Some(t)) => DrawnRunKind::Trunking(t.clone()),
+        (FileRunKind::Rail, ..) => return Err(bad(format!("{who} must have a `profile`, which may be null, and no `type`"))),
+        (FileRunKind::Trunking, ..) => return Err(bad(format!("{who} must have a `type`, which may be null, and no `profile`"))),
     };
     Ok(DrawnRun {
         kind,

@@ -493,11 +493,11 @@ fn the_file_says_how_everything_stands_and_copies_what_the_export_said() {
     let given = |r: &Value| ["kind", "from", "axis", "length", "width", "depth"].map(|k| r[k].clone());
     assert_eq!(given(rail_run), [json!("rail"), json!([40.0, 600.0]), json!("horizontal"), json!(450.0), json!(35.0), json!(7.5)]);
     assert_eq!(
-        (&rail_run["profile"], &duct["style"], &duct["depth"]),
+        (&rail_run["profile"], &duct["type"], &duct["depth"]),
         (&json!("ts35x7.5"), &Value::Null, &json!(80.0)),
-        "3D does not say what style it is"
+        "3D does not say what type it is"
     );
-    assert!(rail_run.get("style").is_none() && duct.get("profile").is_none());
+    assert!(rail_run.get("type").is_none() && duct.get("profile").is_none());
     assert_eq!((&duct["from"], &duct["agreed"]), (&json!([40.0, 660.0]), &Value::Null));
 }
 
@@ -748,7 +748,7 @@ fn each_run_and_a_copy_of_one_has_an_id_of_its_own_for_good() {
     let at = |x: f64, y: f64| runs.values().find(|r| r["from"] == json!([x, y])).unwrap_or_else(|| panic!("{runs:#?}"));
     assert_eq!((&at(40.0, 600.0)["profile"], &at(40.0, 400.0)["profile"]), (&json!("ts35x7.5"), &json!("ts35x7.5")));
     let new = at(512.5, 100.0);
-    let given = ["kind", "axis", "length", "width", "depth", "style", "agreed"].map(|k| new[k].clone());
+    let given = ["kind", "axis", "length", "width", "depth", "type", "agreed"].map(|k| new[k].clone());
     assert_eq!(given, [json!("trunking"), json!("vertical"), json!(500.0), json!(25.0), json!(40.0), Value::Null, Value::Null]);
     // Another import, and another place, change none of them.
     c.stand.import(&with_devices(vec![plate_device(1, [100.0, 600.0], SIZE, 0, true)]));

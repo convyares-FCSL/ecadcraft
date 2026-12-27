@@ -20,3 +20,4 @@
 - A drawing from 3D that is only half written is refused, and ECAD says to export it again.
 - **Background**, after **Image** in the Draw tools, puts a DXF from any program under any page. It has no link to devices.
 - Going to a device's place on the panel, from its symbol's wheel, **On panel** or a list, selects the device and puts it in the middle of the view.
+- The file for 3D carries a trunking type of your own, the enclosure's IP rating, comb busbars, and each device's shape and printed terminals. In SolidCraft it needs the plugin from this version, 0.2.17.

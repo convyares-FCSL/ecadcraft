@@ -225,7 +225,7 @@ fn a_part_a_profile_a_section_and_a_type_are_asked() {
     design.device(K01)["part"]["manufacturer_part_no"] = json!("CON-45-B");
     design.run(RAIL)["profile"] = json!("ts35x15");
     let duct = design.run(DUCT);
-    (duct["width"], duct["style"]) = (json!(40.0), json!("closed"));
+    (duct["width"], duct["type"]) = (json!(40.0), json!("closed"));
     duct["part"] = json!({"manufacturer": "Maker", "manufacturer_part_no": "TR-40-80"});
     let f = design.send();
     let p = ecad.plan(&f);
@@ -251,7 +251,7 @@ fn a_part_a_profile_a_section_and_a_type_are_asked() {
     assert!(asked(&ecad.plan(&design.send())).is_empty());
 }
 
-/// The files say slotted for a type of one's own: it stays while 3D says no other, and another is asked about.
+/// A type of one's own given in ECAD stays while 3D says no other than before; another is asked about, one of one's own too.
 #[test]
 fn a_type_of_ones_own_outlives_an_update() {
     use ecad_model::objects::panel::TrunkingType;
@@ -270,11 +270,15 @@ fn a_type_of_ones_own_outlives_an_update() {
     assert!(asked(&ecad.plan(&f)).is_empty(), "{:?}", said(&asked(&ecad.plan(&f))));
     ecad.update(&f, &[]);
     assert_eq!(of(&ecad), own);
-    design.run(DUCT)["style"] = json!("tray");
+    design.run(DUCT)["type"] = json!("tray");
     let f = design.send();
     assert_eq!(said(&asked(&ecad.plan(&f))), ["trunking 1: Halogen-free \u{2192} tray"]);
-    ecad.update(&f, &[]);
+    assert_eq!(asked(&ecad.plan(&f))[0].preset, Answer::Ecad, "both changed it: ECAD's stays unless the person says otherwise");
+    ecad.update(&f, &[(Thing::Item(DUCT), What::Style, Answer::In3d)]);
     assert_eq!(of(&ecad), TrunkingType::Tray);
+    design.run(DUCT)["type"] = json!({"custom": "Halogen-free"});
+    ecad.update(&design.send(), &[]);
+    assert_eq!(of(&ecad), own);
 }
 
 #[test]

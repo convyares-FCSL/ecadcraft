@@ -264,7 +264,7 @@ fn an_unknown_profile_is_left_out_and_an_unknown_trunking_type_is_not() {
     let (mut ecad, mut design) = linked();
     design.add_rail(THEIRS.0, [40.0, 300.0], 450.0);
     design.run(THEIRS)["profile"] = Value::Null;
-    design.run(DUCT)["style"] = Value::Null;
+    design.run(DUCT)["type"] = Value::Null;
     let f = design.send();
     let p = ecad.plan(&f);
     assert_eq!(left(&p), [("rail, 450 mm".to_string(), WhyLeftOut::UnknownProfile)]);
@@ -281,6 +281,34 @@ fn a_device_too_heavy_to_draw_is_placed_and_named() {
     let s = ecad.update(&design.send(), &[]);
     assert_eq!((s.said.english().as_str(), ecad.at(K03)), ("-K03 moved", Some([250.0, 600.0])));
     assert_eq!(ecad.enclosure().in_3d.as_ref().unwrap().left_out[0].why, WhyLeftOut::TooHeavy);
+}
+
+/// A comb busbar lies where its devices are, so nothing is taken back of one, moved or gone in 3D.
+#[test]
+fn a_comb_busbar_is_not_taken_back() {
+    use ecad_model::objects::panel::{BusbarEdge, BusbarEnds};
+    let bar = DeviceId(0x58);
+    let mut doc = project();
+    doc.edit_parts(|p| {
+        p.devices.insert(bar, p.devices[&K01].clone().with_tag(Some("-WB1"), TagState::Fixed));
+        let kind = PanelItemKind::Busbar { device: bar, rail: RAIL, ends: BusbarEnds::Between { from: K01, to: K01 }, edge: BusbarEdge::Bottom };
+        p.panel_items.insert(PanelItemId(0x72), PanelItem { enclosure: ENC, face: Face::Plate, kind, note: None, plate: None, in_3d: None });
+    });
+    let mut ecad = Ecad::new(doc);
+    let mut design = Design::import(ecad.doc());
+    let item = ecad.doc().panel_items()[&PanelItemId(0x72)].clone();
+    for moved in [true, false] {
+        if moved {
+            design.move_to(bar, 300.0, 300.0)
+        } else {
+            design.remove(bar)
+        }
+        let f = design.send();
+        let p = ecad.plan(&f);
+        assert!(left(&p).is_empty() && p.changes.iter().all(|c| c.of != Thing::Device(bar)));
+        ecad.update(&f, &[]);
+        assert_eq!((ecad.place(bar), &ecad.doc().panel_items()[&PanelItemId(0x72)]), (None, &item));
+    }
 }
 
 /// Both are in the 3D design, so ECAD's footprint stays as it is and nothing is asked.

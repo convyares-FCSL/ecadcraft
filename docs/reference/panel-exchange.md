@@ -16,32 +16,38 @@ guide [Panel layout in 3D](../user/panel-3d.md).
   `right-outside`, `right-inside`, `top-outside`, `top-inside`, `bottom-outside`, `bottom-inside`, left and right as seen from the
   front; and `back-outside`. The inside of the back is the plate's.
 - Other words are ECAD's own: axes `horizontal` and `vertical`; rail profiles `ts35x7.5`,
-  `ts35x15`, `ts15`; trunking styles `slotted`, `closed`, `tray`; mountings `rail`, `plate`, `door`, `wall`; uses of a fitted plate `gland`, `connector`, `mounting`.
+  `ts35x15`, `ts15`; trunking types `slotted`, `closed`, `tray`, and `{"custom": name}` for one with a name of your own; mountings `rail`, `plate`, `door`, `wall`; uses of a fitted plate `gland`, `connector`, `mounting`.
 - Every key is always written; a value that is not set is `null`.
 
 | Key | Holds |
 | --- | --- |
 | `format`, `version` | `ecad.panel-exchange` and `5`. |
-| `fingerprint` | The SHA-256, as 64 lower-case hex digits, of the file's canonical JSON with `fingerprint`, `drawing_taken`, `project`, the enclosure's `description` and each device's `description` left out: it covers only what a drawing from 3D depends on, so renaming the project or describing a device does not make a drawing out of date. ECAD writes it, and a 3D program copies it into its drawing map as it is; a reader may compute it by this rule to refuse a file changed by hand (the SolidCraft plugin does). |
+| `fingerprint` | The SHA-256, as 64 lower-case hex digits, of the file's canonical JSON with `fingerprint`, `drawing_taken`, `project`, the enclosure's `description` and `ip_rating`, and each device's `description` and `terminals` left out: it covers only what a drawing from 3D depends on, so renaming the project or describing a device does not make a drawing out of date. ECAD writes it, and a 3D program copies it into its drawing map as it is; a reader may compute it by this rule to refuse a file changed by hand (the SolidCraft plugin does). |
 | `project` | `id` (`prj-…`), which stays when the project is renamed or saved under another name, and `name`, the project's title. |
-| `enclosure` | `id`; `location` and `description` (the location's description 1); `size` (width, height, depth); `plate` and `door` (width, height; `door` is `null` for an enclosure without one); `room`, from the front of the plate to the shut door, `null` while nobody typed it; `part`. |
+| `enclosure` | `id`; `location` and `description` (the location's description 1); `size` (width, height, depth); `plate` and `door` (width, height; `door` is `null` for an enclosure without one); `room`, from the front of the plate to the shut door, `null` while nobody typed it; `ip_rating` (`IP65`) or `null`; `part`. |
 | `frame` | The plate frame in words (below). |
 | `drawing_taken` | The `fingerprint` of the [panel drawing file](panel-drawing.md) this enclosure last took, or `null` when it has taken none. A 3D program copies it into the next one it writes, which tells ECAD that the drawing was made after that update. It is not in this file's fingerprint: taking a drawing does not make one out of date. |
-| `runs` | Rails (`kind: "rail"`, `profile`) and trunking runs (`kind: "trunking"`, `width`, `depth`, `style`), in the order of their numbers: face by face, the plate's first, then top to bottom, then left to right. The nth rail is ECAD's `Rail n` and the nth trunking run its `Trunking n`. Of each: `id`, `enclosure`, `face`, `plate`, `from` (the run's left or bottom end, on its centre line), `length`, `axis`, `part`. |
+| `runs` | Rails (`kind: "rail"`, `profile`) and trunking runs (`kind: "trunking"`, `width`, `depth`, `type`), in the order of their numbers: face by face, the plate's first, then top to bottom, then left to right. The nth rail is ECAD's `Rail n` and the nth trunking run its `Trunking n`. Of each: `id`, `enclosure`, `face`, `plate`, `from` (the run's left or bottom end, on its centre line), `length`, `axis`, `part`. |
 | `cut_outs` | Holes drawn on a face: `id`, `enclosure`, `face`, `plate`, `at` (the centre), `shape`, `note`. |
 | `fitted_plates` | Gland plates, connector plates and side mounting plates, in the order of their numbers: the nth of one `use` is ECAD's `Gland plate n`, `Connector plate n` or `Side mounting plate n`. Of each: `id`, `enclosure`, `face`, `use`, `at` (the centre), `size` (width, height), `part`. |
 | `plate`, on an entry | The `pni-…` id of the fitted plate the thing is on, or `null`. A device on a rail names the rail alone. |
-| `devices` | `id`, `enclosure`, `location`, `tag`, `description`, `part`, `size` (width, height, depth, a terminal strip as wide as its positions times its pitch, as on the panel layout page; `null` when the device has no size or its size has no depth), `behind`, `mounting`, `cut_out`, `pitch` (a terminal strip's width per position), `placement`. |
+| `devices` | `id`, `enclosure`, `location`, `tag`, `description`, `part`, `size` (width, height, depth, a terminal strip as wide as its positions times its pitch, as on the panel layout page; `null` when the device has no size or its size has no depth), `behind`, `mounting`, `cut_out`, `pitch` (a terminal strip's width per position), `shape`, `terminals`, `across`, `placement`. |
+| `shape`, of a device | `null` for a box of its size, else `"round"` (a circle as wide as the size), `{"stepped": {"nose", "shoulder"}}` (a raised middle `nose` high and as deep as the size, `shoulder` deep above and below it) or `{"custom": {"blocks": [{"at", "size", "depth"}]}}`, each block by its bottom-left corner from the front's. Before the device is turned; a length nobody typed is `null`. The depths are what stands in front of the face. |
+| `terminals` | The labels as printed on the device's front, typed or worked out from its symbols: `label`, `edge` (`top`, `bottom`, `left`, `right`), `row` (inwards from the edge) and `place` (from the left or the top), each counted from 1. Empty for a terminal strip, whose positions have their own order. |
+| `across` | `null`, but of a comb busbar on the panel: `rail`, `ends` (`"auto"`, or `{"between": {"from", "to"}}` with two devices' ids) and `edge` of those devices (`top` or `bottom`; on an upright rail their right and left). |
 | `enclosure`, on an entry | The `enc-…` id of the enclosure the run, cut-out or device is in: the file's `enclosure.id`, as a file holds one. |
 | `location` | `id` (`loc-…`) and `designation`, the full one (`+CP1+DOOR`). A device's is its own: the enclosure's or one under it. |
 | `part` | `manufacturer_part_no`, `manufacturer`, `supplier_part_no`. |
-| `shape`, `cut_out` | `{"round": diameter}` or `{"rect": [width, height]}`. |
+| `shape`, of a cut-out, and `cut_out` | `{"round": diameter}` or `{"rect": [width, height]}`. |
 | `placement` | `face`, `at` (the footprint's centre), `turn` (0, 90, 180 or 270 degrees anticlockwise), `rail` (the rail's `pni-…` id, or `null`), `plate`. |
 
 **Which devices.** Every device whose location is the enclosure's, or one under it with no enclosure of its own between,
 except those mounted `elsewhere`, in natural
 tag order (`-K2` before `-K10`), untagged devices last by id. `placement: null` is a device not in panel yet; a
 3D program says so. `size: null` is a device with no datasheet size, of which a 3D program can make no box.
+
+**A comb busbar** is one of the devices. Its `size` is as long as the devices it lies across span, and its `placement`, with no rail, is where they put
+it. A 3D program shows it and does not move it: ECAD takes nothing back of one.
 
 **The depth of a device that goes through its face.** One on the door or a wall that is neither on a rail nor made to be mounted on a rail or a
 plate goes through it. Its `size` has the whole depth, and `behind` says how much of that lies behind the face; the rest is in front. `behind` is
@@ -94,6 +100,7 @@ stays exact.
   "cut_outs": [],
   "devices": [
     {
+      "across": null,
       "behind": null,
       "cut_out": null,
       "description": null,
@@ -111,10 +118,13 @@ stays exact.
       },
       "pitch": null,
       "placement": null,
+      "shape": null,
       "size": null,
-      "tag": "-F01"
+      "tag": "-F01",
+      "terminals": []
     },
     {
+      "across": null,
       "behind": null,
       "cut_out": null,
       "description": null,
@@ -141,14 +151,17 @@ stays exact.
         "rail": "pni-00000000000000000000000000000040",
         "turn": 0
       },
+      "shape": null,
       "size": [
         45.0,
         90.0,
         75.0
       ],
-      "tag": "-K01"
+      "tag": "-K01",
+      "terminals": []
     },
     {
+      "across": null,
       "behind": null,
       "cut_out": {
         "round": 22.5
@@ -177,8 +190,10 @@ stays exact.
         "rail": null,
         "turn": 0
       },
+      "shape": null,
       "size": null,
-      "tag": "-S01"
+      "tag": "-S01",
+      "terminals": []
     }
   ],
   "drawing_taken": null,
@@ -189,6 +204,7 @@ stays exact.
       800.0
     ],
     "id": "enc-00000000000000000000000000000020",
+    "ip_rating": null,
     "location": {
       "designation": "+CP1",
       "id": "loc-00000000000000000000000000000010"
@@ -209,7 +225,7 @@ stays exact.
       250.0
     ]
   },
-  "fingerprint": "7146a74a69091a142a233f19397326c66bee59f97848b9b294e9d295ed3b786c",
+  "fingerprint": "61461da545f862dbb9c6bafbb9000bf2fdaecbfac24d5718ce7a8aa4313db09b",
   "fitted_plates": [],
   "format": "ecad.panel-exchange",
   "frame": "x right, y up, z out of the plate towards the door; origin: the plate's bottom-left corner",
@@ -236,7 +252,7 @@ stays exact.
         "supplier_part_no": null
       },
       "plate": null,
-      "style": "slotted",
+      "type": "slotted",
       "width": 60.0
     },
     {

@@ -24,10 +24,10 @@ if need be; the first of any other length is the last. The fingerprint is of the
   file's own name and the next are `<code>.panel-drawing.2.json`, `.3.json` and so on. The parts one after the other are the file. The first
   part of fewer bytes is the last, and may be empty; a later one there is from an earlier drawing and does not count. A cut may fall inside a
   character. `read` takes the whole file, so whoever finds it puts the parts together first.
-- JSON, UTF-8. Every key is always written, except that a run has only the one of `profile` and `style` that is its own; a value not known is
+- JSON, UTF-8. Every key is always written, except that a run has only the one of `profile` and `type` that is its own; a value not known is
   `null`. An unknown key is refused.
 - Lengths are millimetres, finite and within ±100,000, except inside a view.
-- Ids, faces, axes, rail profiles, trunking styles and shapes are written as in the panel exchange file, and so are positions: from the
+- Ids, faces, axes, rail profiles, trunking types and shapes are written as in the panel exchange file, and so are positions: from the
   face's bottom-left corner, each face as whoever looks at it sees it.
 - **Canonical form:** keys sorted, no space outside text, one newline at the end, lengths with a decimal point (`45.0`) and as few digits as
   give the number back, whole numbers without a point.
@@ -68,7 +68,7 @@ if need be; the first of any other length is the last. The fingerprint is of the
 | `enclosure` | `enc-…` | The file's enclosure. |
 | `kind` | word | `rail` or `trunking`. |
 | `profile` | word or `null` | Rails only, and not written for trunking: `ts35x7.5`, `ts35x15`, `ts15`; `null` for another. ECAD then names the rail and does not place it. |
-| `style` | word or `null` | Trunking only, and not written for a rail: `slotted`, `closed`, `tray`; `null` is taken as `slotted`, and said. A run with a type name of your own in ECAD keeps it while this is `slotted` or `null`. |
+| `type` | word, `{"custom": name}` or `null` | Trunking only, and not written for a rail: `slotted`, `closed`, `tray` or a name of your own. `null` is a type 3D does not know: a run ECAD has keeps its own, a new one is taken as `slotted`, and said. |
 | `face`, `from`, `axis` | word, [x, y], word | `from` is the left or bottom end, on the centre line. |
 | `length`, `width`, `depth` | mm | More than 0. The length is what the BOM cuts. |
 | `length_from` | word | `measured` or `worked_out`. |
@@ -288,7 +288,7 @@ transformer with no size, a new trunking run and an earth bar with no device. Sh
     "size": [600.0, 800.0, 250.0],
     "size_from": "measured"
   },
-  "fingerprint": "38fedd300fad20c88a700dac0c970635afb4a5d210b23df837c9aa8dee590ee0",
+  "fingerprint": "2820fb63af42a3fe8707926204337c2edcbe97fb2fbc0920d88d0d45dbfb4e32",
   "fitted_plates": [],
   "format": "ecad.panel-drawing",
   "left_out": [{ "device": null, "name": "Earth bar", "why": "no_device" }],
@@ -322,7 +322,7 @@ transformer with no size, a new trunking run and an earth bar with no device. Sh
       "length": 450.0,
       "length_from": "measured",
       "part": { "manufacturer": "Maker", "manufacturer_part_no": "TR-60-80" },
-      "style": "slotted",
+      "type": "slotted",
       "width": 60.0
     }
   ],

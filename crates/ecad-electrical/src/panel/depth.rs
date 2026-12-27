@@ -447,6 +447,13 @@ pub struct Depth {
     pub gap: Option<Gap>,
 }
 
+impl Depth {
+    /// The solids of each thing in turn: a device with a shape has one for each part of it.
+    pub fn things(&self) -> impl Iterator<Item = &[Solid]> {
+        self.solids.chunk_by(|a, b| a.of == b.of)
+    }
+}
+
 /// The depth of enclosure `e`, `enc`.
 pub fn depth(doc: &Document, e: EnclosureId, enc: &Enclosure) -> Depth {
     let mut solids = solids(doc, e);

@@ -1,7 +1,7 @@
 # Comb busbars, device shapes and types on a panel
 
-The design of PAN-6, PAN-10 and PAN-24 on the [roadmap](../roadmap.md). All three are **built**, but for
-the exchange files, which still say `style`, have no word for a name of one's own and carry no comb busbar, shape or terminals.
+The design of PAN-6, PAN-10 and PAN-24 on the [roadmap](../roadmap.md). All three are **built**, and the
+[exchange file](../reference/panel-exchange.md) carries them. In SolidCraft a stand-in made by Make box is still a plain box.
 
 ![A comb busbar across three breakers; a box, a round, a stepped and a custom shape; terminals in their printed order](../images/panel-items.svg)
 
@@ -72,10 +72,10 @@ the next row inwards and `-` for a gap. Several equal devices picked together ta
 rating**, typed `IP65`.
 
 - **Trunking `type`** replaces `style` in the record, the command and both exchange files. The BOM says `Trunking 60 × 80 slotted`, or the custom
-  name. A type is only words: it changes no drawing or check. 3D hands back the type it was given. A new run from 3D with none is asked about, where
-  today it is taken as slotted.
+  name. A type is only words: it changes no drawing or check. A run 3D gives no type keeps
+  ECAD's, and a new one is taken as slotted.
 - **`ip_rating`** is blank or a code. It joins the worked-out BOM words (`Enclosure 600 × 800 × 250 IP65`) and is a column of the Panels list. No
-  check goes by it and 3D does not get it.
+  check goes by it. 3D gets it, and it makes no drawing out of date.
 - **Description**: nothing new is stored. The part's own description is there today, and what the cabinet is for is its location's.
 
 ## Order and size

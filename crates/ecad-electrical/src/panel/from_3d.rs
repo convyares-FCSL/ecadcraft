@@ -50,6 +50,7 @@ use super::drawing_file::{
     CentrePlace, DevicePlace, DrawingFile, DrawingText, Drawn, DrawnDevice, DrawnPlate, DrawnRun, DrawnRunKind, DrawnShape, LeftOutWhy, Origin,
     RunPlace, Stands,
 };
+use super::exchange::busbar_of;
 use super::geometry::{SAME_MM, item_rect};
 use crate::checks::{Fill, Sentence};
 use crate::devices::tags::tag_words;
@@ -304,16 +305,23 @@ fn part_text(t: &Option<DrawingText>) -> Option<PartText> {
     t.as_ref().and_then(|t| t.as_str().parse().ok())
 }
 
-/// The run of the file as an item's record of what 3D last said. `trunking_type` is ECAD's own, kept while the file says no more than ECAD wrote. `None` for a
+/// The run of the file as an item's record of what 3D last said. `trunking_type` is ECAD's own, kept where 3D does not know it. `None` for a
 /// profile ECAD does not have.
 fn run_said(r: &DrawnRun, trunking_type: &TrunkingType) -> Option<ItemIn3d> {
     let RunPlace { face, from, axis } = r.place;
     let (length, part_no) = (r.length, part_text(&r.part.manufacturer_part_no));
-    Some(match r.kind {
-        DrawnRunKind::Rail(profile) => ItemIn3d::Rail { face, from, axis, length, profile: profile?, part_no },
-        DrawnRunKind::Trunking(s) => {
-            ItemIn3d::Trunking { face, from, axis, length, width: r.width, depth: r.depth, trunking_type: trunking_type.said_in_file(s), part_no }
-        }
+    Some(match &r.kind {
+        DrawnRunKind::Rail(profile) => ItemIn3d::Rail { face, from, axis, length, profile: (*profile)?, part_no },
+        DrawnRunKind::Trunking(s) => ItemIn3d::Trunking {
+            face,
+            from,
+            axis,
+            length,
+            width: r.width,
+            depth: r.depth,
+            trunking_type: s.clone().unwrap_or_else(|| trunking_type.clone()),
+            part_no,
+        },
     })
 }
 
@@ -567,7 +575,7 @@ impl Comparison<'_> {
     }
 
     /// Rail or trunking run `id` by its number; a run ECAD does not have by what it is.
-    fn run_who(&self, id: PanelItemId, kind: DrawnRunKind) -> Fill {
+    fn run_who(&self, id: PanelItemId, kind: &DrawnRunKind) -> Fill {
         self.numbered(id).unwrap_or(match kind {
             DrawnRunKind::Rail(_) => Fill::Word("a rail"),
             DrawnRunKind::Trunking(_) => Fill::Word("a trunking run"),
@@ -582,7 +590,7 @@ impl Comparison<'_> {
         let area = |r: &super::geometry::Rect| r.width() * r.height();
         self.doc.panel_items().iter().find_map(|(id, it)| {
             let alike = matches!(
-                (&it.kind, r.kind),
+                (&it.kind, &r.kind),
                 (PanelItemKind::Rail { .. }, DrawnRunKind::Rail(_)) | (PanelItemKind::Trunking { .. }, DrawnRunKind::Trunking(_))
             );
             if it.enclosure != self.plan.enclosure || it.face != r.place.face || !alike || known(id) || ecad_run(it)?.place.axis != r.place.axis {
@@ -596,7 +604,7 @@ impl Comparison<'_> {
 
     fn runs(&mut self) {
         for (id, r) in &self.file.runs {
-            let (who, known) = (self.run_who(*id, r.kind), self.item(*id).is_some());
+            let (who, known) = (self.run_who(*id, &r.kind), self.item(*id).is_some());
             let name = words::run_left_out(&who, known, r);
             if !self.has(r.place.face) {
                 self.item_off_face(*id, &name, &who);
@@ -632,7 +640,7 @@ impl Comparison<'_> {
         let now = run_in_3d(said);
         let answered = last.zip(now).is_some_and(|((a, x, _), (b, y, _))| a.same(&b) && same(x, y));
         if !answered {
-            let who = self.run_who(old, r.kind);
+            let who = self.run_who(old, &r.kind);
             self.ask(Thing::Item(old), What::Replacement, Group::ToAccept, Answer::In3d, words::replaced(&who, r.length));
         }
     }
@@ -680,7 +688,7 @@ impl Comparison<'_> {
                         words::values(who.clone(), words::front(&ours), words::front(&theirs), Origin::Measured),
                     );
                 }
-                if trunking_type != their_type && was.map(|w| w.1.in_file()) != Some(their_type.in_file()) {
+                if trunking_type != their_type && was.map(|w| w.1) != Some(their_type) {
                     let preset = Preset { from_3d: was.is_none_or(|w| w.1 == trunking_type), none: false };
                     self.ask_value(
                         of,
@@ -788,6 +796,10 @@ impl Comparison<'_> {
                 if d.stands.is_some() {
                     self.leave_out(d.tag.as_ref().map_or("?", |t| t.as_str()), WhyLeftOut::NotInProject);
                 }
+                continue;
+            }
+            // A comb busbar lies where its devices are.
+            if busbar_of(self.doc, id).is_some() {
                 continue;
             }
             let tag = tag_words(self.doc, id);
@@ -967,7 +979,7 @@ impl Comparison<'_> {
 
     fn face_or_rail(&self, face: Face, rail: Option<PanelItemId>) -> Fill {
         match rail {
-            Some(r) => self.run_who(r, DrawnRunKind::Rail(None)),
+            Some(r) => self.run_who(r, &DrawnRunKind::Rail(None)),
             None => face_word(face),
         }
     }

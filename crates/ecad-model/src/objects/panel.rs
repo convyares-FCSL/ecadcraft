@@ -304,18 +304,6 @@ impl PlateUse {
     }
 }
 
-crate::word_enum! {
-    /// A trunking run's type as the files shared with a 3D program say it. They have no word for a type of one's own
-    /// ([`TrunkingType::in_file`]).
-    #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
-    pub enum TrunkingStyle {
-        #[default]
-        Slotted,
-        Closed,
-        Tray,
-    }
-}
-
 /// The name typed for a trunking type of one's own.
 pub type TrunkingTypeName = crate::objects::styles::StyleName;
 
@@ -380,28 +368,6 @@ impl TrunkingType {
                 built_in(name).or_else(|| TrunkingTypeName::new(name).ok().map(TrunkingType::Custom))
             }
             None => built_in(t),
-        }
-    }
-
-    /// What the files shared with a 3D program say for it. They have no word for one's own, which they give as slotted.
-    pub fn in_file(&self) -> TrunkingStyle {
-        match self {
-            TrunkingType::Slotted | TrunkingType::Custom(_) => TrunkingStyle::Slotted,
-            TrunkingType::Closed => TrunkingStyle::Closed,
-            TrunkingType::Tray => TrunkingStyle::Tray,
-        }
-    }
-
-    /// The type a file means by `said` for a run that is `self` here: `self` while the file says no more than ECAD wrote.
-    #[must_use]
-    pub fn said_in_file(&self, said: Option<TrunkingStyle>) -> TrunkingType {
-        match said {
-            Some(s) if s != self.in_file() => match s {
-                TrunkingStyle::Slotted => TrunkingType::Slotted,
-                TrunkingStyle::Closed => TrunkingType::Closed,
-                TrunkingStyle::Tray => TrunkingType::Tray,
-            },
-            _ => self.clone(),
         }
     }
 }

@@ -6,7 +6,7 @@ use ecad_electrical::panel::drawing_file::{
 };
 use ecad_electrical::panel::part_view::PartView;
 use ecad_model::geometry::units::Mm;
-use ecad_model::objects::panel::{Axis, CutOutShape, Face, FacePt, PanelItemKind, PlateUse, QuarterTurn, RailProfile, Size2, Size3, TrunkingStyle};
+use ecad_model::objects::panel::{Axis, CutOutShape, Face, FacePt, PanelItemKind, PlateUse, QuarterTurn, RailProfile, Size2, Size3, TrunkingType};
 use ecad_model::{DeviceId, Document, EnclosureId, PanelItem, PanelItemId, ProjectId};
 use serde_json::{Value, json};
 
@@ -76,7 +76,7 @@ fn the_reference_example_reads_into_typed_values() {
     assert_eq!(rail.agreed, Some(rail.place));
     assert_eq!((rail.place.from, rail.place.axis, rail.length), (FacePt::new(40.0, 600.0), Axis::Horizontal, Mm(450.0)));
     let trunking = f.runs.values().find(|r| r.agreed.is_none()).unwrap();
-    assert_eq!(trunking.kind, DrawnRunKind::Trunking(Some(TrunkingStyle::Slotted)));
+    assert_eq!(trunking.kind, DrawnRunKind::Trunking(Some(TrunkingType::Slotted)));
 
     let k = &f.devices[&K01];
     let stands = k.stands.unwrap();
@@ -124,7 +124,7 @@ fn the_fingerprint_is_the_contents() {
 fn what_is_not_known_is_no_reason_to_refuse() {
     let f = read(&with(|v| {
         v["runs"][0]["profile"] = Value::Null;
-        v["runs"][1]["style"] = Value::Null;
+        v["runs"][1]["type"] = Value::Null;
         v["devices"][0]["tag"] = Value::Null;
         put_on(v, "left-inside");
         v["devices"][0]["front"] = json!(-3.5);
@@ -255,12 +255,12 @@ fn a_file_with_something_wrong_is_refused_in_words() {
         ("a face not known", with(|v| v["devices"][0]["placement"]["face"] = json!("door")), "`door`"),
         ("an axis not written as it is", with(|v| v["runs"][0]["axis"] = json!("Horizontal")), "`Horizontal` (allowed: horizontal, vertical)"),
         ("a profile not known", with(|v| v["runs"][0]["profile"] = json!("ts32")), "`ts32`"),
-        ("a style not known", with(|v| v["runs"][1]["style"] = json!("round")), "`round`"),
+        ("a type not known", with(|v| v["runs"][1]["type"] = json!("round")), "`round`"),
         ("a reason not known", with(|v| v["left_out"][0]["why"] = json!("lost")), "`lost`"),
         ("a way of drawing not known", with(|v| v["devices"][0]["drawn"] = json!("sketch")), "`sketch`"),
-        ("a rail with a style", with(|v| v["runs"][0]["style"] = json!("slotted")), "must have a `profile`"),
+        ("a rail with a type", with(|v| v["runs"][0]["type"] = json!("slotted")), "must have a `profile`"),
         ("a rail with no profile", with(|v| drop(v["runs"][0].as_object_mut().unwrap().remove("profile"))), "must have a `profile`"),
-        ("trunking with no style", with(|v| drop(v["runs"][1].as_object_mut().unwrap().remove("style"))), "must have a `style`"),
+        ("trunking with no type", with(|v| drop(v["runs"][1].as_object_mut().unwrap().remove("type"))), "must have a `type`"),
         ("not a project's id", with(|v| v["project"] = json!("prj-1")), "`prj-1` is not a project's id"),
         ("not an enclosure's id", with(|v| v["enclosure"]["id"] = json!("CP1")), "`CP1` is not an enclosure's id"),
         ("not a location's id", with(|v| v["devices"][0]["location"]["id"] = json!("+CP1")), "`+CP1` is not a location's id"),

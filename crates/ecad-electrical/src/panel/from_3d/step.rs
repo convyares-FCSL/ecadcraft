@@ -171,10 +171,10 @@ pub(super) fn run_kind(r: &DrawnRun, trunking_type: &TrunkingType) -> Option<Pan
         ..PartLine::default()
     };
     let (from, axis, length) = (r.place.from, r.place.axis, r.length);
-    Some(match r.kind {
-        DrawnRunKind::Rail(profile) => PanelItemKind::Rail { from, length, axis, profile: profile?, part },
+    Some(match &r.kind {
+        DrawnRunKind::Rail(profile) => PanelItemKind::Rail { from, length, axis, profile: (*profile)?, part },
         DrawnRunKind::Trunking(s) => {
-            let trunking_type = trunking_type.said_in_file(s);
+            let trunking_type = s.clone().unwrap_or_else(|| trunking_type.clone());
             PanelItemKind::Trunking { from, length, axis, width: r.width, depth: r.depth, trunking_type, part }
         }
     })
@@ -761,10 +761,10 @@ fn run_becomes(it: &mut PanelItem, r: &DrawnRun, takes: impl Fn(What) -> bool) {
             if takes(What::Section) {
                 (*width, *depth) = (r.width, r.depth);
             }
-            if let DrawnRunKind::Trunking(s) = r.kind
+            if let DrawnRunKind::Trunking(Some(t)) = &r.kind
                 && takes(What::Style)
             {
-                *trunking_type = trunking_type.said_in_file(s);
+                *trunking_type = t.clone();
             }
             if takes(What::Part) {
                 take_part(part, &r.part);

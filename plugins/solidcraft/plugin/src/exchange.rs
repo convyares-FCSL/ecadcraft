@@ -96,6 +96,9 @@ pub struct Enclosure {
     /// From the front of the plate to the shut door; `None` while nobody typed it.
     #[serde(deserialize_with = "Option::deserialize")]
     pub room: Option<f64>,
+    /// Its IP code (`IP65`).
+    #[serde(deserialize_with = "Option::deserialize")]
+    pub ip_rating: Option<String>,
     pub part: Part,
 }
 
@@ -146,7 +149,8 @@ pub enum Run {
         part: Part,
         width: f64,
         depth: f64,
-        style: TrunkingStyle,
+        #[serde(rename = "type")]
+        trunking_type: TrunkingType,
     },
 }
 
@@ -171,12 +175,14 @@ impl RailProfile {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum TrunkingStyle {
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TrunkingType {
     Slotted,
     Closed,
     Tray,
+    /// The name of a type of the project's own.
+    Custom(String),
 }
 
 /// A hole's shape: `{"round": diameter}` or `{"rect": [width, height]}`.
@@ -255,6 +261,72 @@ pub enum Mounting {
     Wall,
 }
 
+/// What a device looks like when it is no box of its size. A length nobody typed is `None`.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(rename_all = "snake_case", deny_unknown_fields)]
+pub enum DeviceShape {
+    /// A circle as wide as the size.
+    Round,
+    /// A raised middle `nose` high, as deep as the size; above and below it the device is `shoulder` deep.
+    Stepped {
+        nose: Option<f64>,
+        shoulder: Option<f64>,
+    },
+    Custom {
+        blocks: Vec<Block>,
+    },
+}
+
+/// A block of a custom shape, by its bottom-left corner from the front's.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Block {
+    pub at: [f64; 2],
+    /// Width, height.
+    pub size: [f64; 2],
+    pub depth: Option<f64>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Edge {
+    Top,
+    Bottom,
+    Left,
+    Right,
+}
+
+/// A terminal where it is printed on the front: the row inwards from its edge and the place along it, each counted from 1.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Terminal {
+    pub label: String,
+    pub edge: Edge,
+    pub row: u16,
+    pub place: u32,
+}
+
+/// What a comb busbar lies across.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Across {
+    /// The rail its devices are on.
+    pub rail: String,
+    pub ends: Ends,
+    pub edge: Edge,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case", deny_unknown_fields)]
+pub enum Ends {
+    /// The devices ECAD worked out.
+    Auto,
+    Between {
+        from: String,
+        to: String,
+    },
+}
+
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Device {
@@ -274,6 +346,12 @@ pub struct Device {
     pub mounting: Option<Mounting>,
     pub cut_out: Option<Shape>,
     pub pitch: Option<f64>,
+    #[serde(deserialize_with = "Option::deserialize")]
+    pub shape: Option<DeviceShape>,
+    pub terminals: Vec<Terminal>,
+    /// Of a comb busbar on the panel, whose size and placement ECAD worked out.
+    #[serde(deserialize_with = "Option::deserialize")]
+    pub across: Option<Across>,
     /// `None` for a device not in panel yet.
     pub placement: Option<Placement>,
 }
@@ -356,10 +434,12 @@ pub fn fingerprint_of(v: &Value) -> String {
         m.remove("drawing_taken");
         if let Some(Value::Object(e)) = m.get_mut("enclosure") {
             e.remove("description");
+            e.remove("ip_rating");
         }
         if let Some(Value::Array(ds)) = m.get_mut("devices") {
             for d in ds.iter_mut().filter_map(Value::as_object_mut) {
                 d.remove("description");
+                d.remove("terminals");
             }
         }
     }
@@ -508,6 +588,14 @@ fn length_problem(x: &Exchange) -> Option<String> {
         lengths.extend(d.behind.map(|v| ("a device's depth", v)));
         if let Some(p) = &d.placement {
             lengths.extend(p.at.iter().map(|v| ("a device's place", *v)));
+        }
+        match &d.shape {
+            Some(DeviceShape::Stepped { nose, shoulder }) => lengths.extend(nose.iter().chain(shoulder).map(|v| ("a device's depth", *v))),
+            Some(DeviceShape::Custom { blocks }) => {
+                lengths.extend(blocks.iter().flat_map(|b| b.size.into_iter().chain(b.depth)).map(|v| ("a block's size", v)));
+                lengths.extend(blocks.iter().flat_map(|b| b.at).map(|v| ("a block's corner", v)));
+            }
+            Some(DeviceShape::Round) | None => {}
         }
         if let Some(p) = d.pitch {
             lengths.push(("a device's pitch", p));
