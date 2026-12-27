@@ -94,8 +94,8 @@ impl BusbarForm {
 
     fn name_of(&self, s: &Session, bar: Bar) -> String {
         match bar {
-            Bar::New => format!("New busbar {}", self.new),
-            Bar::Device(d) => self.read(s, |doc| format!("Busbar {}", tag_words(doc, d))).unwrap_or_default(),
+            Bar::New => format!("New comb busbar {}", self.new),
+            Bar::Device(d) => self.read(s, |doc| format!("Comb busbar {}", tag_words(doc, d))).unwrap_or_default(),
         }
     }
 
@@ -117,7 +117,7 @@ impl BusbarForm {
             Some(PanelHit::Footprint(f)) if f.place.rail == Some(rail) => Ok(f.device),
             Some(PanelHit::Footprint(f)) => {
                 let tag = self.read(s, |doc| tag_words(doc, f.device))?;
-                Err(other(format!("{tag} is not on that rail; a busbar lies across devices on one rail.")))
+                Err(other(format!("{tag} is not on that rail; a comb busbar lies across devices on one rail.")))
             }
             _ => Err(other("Click a device on the rail.")),
         }
@@ -135,7 +135,7 @@ impl BusbarForm {
             Some(PanelHit::Footprint(f)) => f.place.rail,
             _ => rail_under(doc, self.page.id, face, at),
         })?;
-        rail.ok_or_else(|| other("Click a rail, or a device on one: a busbar lies across devices on a rail."))
+        rail.ok_or_else(|| other("Click a rail, or a device on one: a comb busbar lies across devices on a rail."))
     }
 
     fn lay(&self, s: &mut Session, bar: Bar, rail: PanelItemId, ends: BusbarEnds) -> R<Step> {
@@ -165,7 +165,7 @@ impl BusbarForm {
             })?;
             match found {
                 Some((d, true)) => Bar::Device(d),
-                Some((_, false)) => return Err(other(format!("{t} is not a busbar."))),
+                Some((_, false)) => return Err(other(format!("{t} is not a comb busbar."))),
                 None => return Err(other(format!("No device {t}."))),
             }
         };
@@ -225,7 +225,7 @@ impl Interactive for BusbarForm {
                 let tags: Vec<String> = self.offered().iter().map(|w| w.0.clone()).collect();
                 let first = tags.first().cloned().unwrap_or_default();
                 let which = if self.waiting.is_empty() { "pick one to lie elsewhere" } else { "pick one not in the panel yet" };
-                let words = format!("Busbar to lay: {which}, or [New] for {} <{first}>", self.new);
+                let words = format!("Comb busbar to lay: {which}, or [New] for {} <{first}>", self.new);
                 Prompt::new(words, Accept::TEXT).kw(&["New"]).offer(tags).default(first)
             }
             Stage::Rail(bar) => {
@@ -233,7 +233,7 @@ impl Interactive for BusbarForm {
                 if self.offered().is_empty() {
                     return Prompt::new(words, Accept::POINT);
                 }
-                Prompt::new(format!("{words}, or [Tag] for another busbar"), Accept::POINT).kw(&["Tag"])
+                Prompt::new(format!("{words}, or [Tag] for another comb busbar"), Accept::POINT).kw(&["Tag"])
             }
             Stage::From(bar, rail) => {
                 let auto = self.read(s, |doc| {
@@ -308,7 +308,7 @@ impl NoteForm {
                 None => Ok(None),
             }
         });
-        found.map_err(other)?.ok_or_else(|| other("Click a rail, trunking run, cut-out, fitted plate, busbar or dimension."))
+        found.map_err(other)?.ok_or_else(|| other("Click a rail, trunking run, cut-out, fitted plate, comb busbar or dimension."))
     }
 
     fn step(&mut self, s: &mut Session, i: Input) -> R<Step> {
@@ -341,7 +341,7 @@ impl Interactive for NoteForm {
 
     fn prompt(&self, _s: &Session) -> Prompt {
         match &self.on {
-            None => Prompt::new("Note: click the rail, trunking run, cut-out, fitted plate or busbar it is for", Accept::POINT),
+            None => Prompt::new("Note: click the rail, trunking run, cut-out, fitted plate or comb busbar it is for", Accept::POINT),
             Some((_, name, now)) if now.is_empty() => Prompt::new(format!("Note for the {name}, one line"), Accept::TEXT),
             Some((_, name, now)) => {
                 Prompt::new(format!("Note for the {name}, one line, or [Clear] <{now}>"), Accept::TEXT).kw(&["Clear"]).default(now.clone())

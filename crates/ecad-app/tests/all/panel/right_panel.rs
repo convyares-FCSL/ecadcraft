@@ -433,7 +433,7 @@ fn the_ribbon_draws_a_fitted_plate() {
     use ecad_app::commands::{actions, ribbon};
     let (mut h, _) = panel_page();
     let mount: Vec<_> = ribbon::all().filter(|g| g.caption == "Mount").flat_map(|g| g.buttons).map(|b| b.label).collect();
-    assert_eq!(mount, ["Rail", "Trunking", "Cut-out", "Fitted plate", "Busbar"]);
+    assert_eq!(mount, ["Rail", "Trunking", "Cut-out", "Fitted plate", "Comb busbar"]);
     h.state_mut().start_tool(actions::find("panel.fitted_plate").unwrap());
     h.run_steps(3);
     let prompt = h.state().cad.session.current_prompt().map(|p| p.display()).unwrap_or_default();

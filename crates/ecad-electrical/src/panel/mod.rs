@@ -190,8 +190,8 @@ pub fn busbar_span(doc: &Document, item: &PanelItem) -> Option<BusbarSpan> {
     Some(BusbarSpan { over, bar, unsized_bar: size.is_none(), axis, length: e - s })
 }
 
-/// The panel item that says where busbar device `d` lies; `None` for any other device and for a busbar on no panel or screwed
-/// down by itself.
+/// The panel item that says where busbar device `d` lies; `None` for any other device, for a busbar on no panel and for one that has
+/// a footprint of its own.
 pub fn busbar_place(doc: &Document, d: DeviceId) -> Option<(PanelItemId, &PanelItem)> {
     // Only a busbar has one, so asking this of every device reads no panel item for the rest.
     doc.devices().get(&d).filter(|x| matches!(x.device_type, DeviceType::Busbar(_)))?;

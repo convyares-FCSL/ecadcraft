@@ -860,7 +860,7 @@ fn panel_item_name(k: &PanelItemKind) -> &'static str {
         PanelItemKind::Trunking { .. } => "Trunking",
         PanelItemKind::CutOut { .. } => "Cut-out",
         PanelItemKind::Dimension { .. } => "Dimension",
-        PanelItemKind::Busbar { .. } => "Busbar",
+        PanelItemKind::Busbar { .. } => "Comb busbar",
         PanelItemKind::FittedPlate { .. } => "Fitted plate",
     }
 }

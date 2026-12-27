@@ -107,6 +107,6 @@ docs below and the brief moves to the archive.
   [numbering](design/numbering.md),
   [object model](design/object-model.md), [panel labels](design/panel-labels.md),
   [a panel from 3D](design/panel-from-3d.md), [side views of a cabinet](design/panel-side-views.md),
-  [busbars, shapes and types on a panel](design/panel-items.md), [PLC](design/plc.md),
+  [comb busbars, shapes and types on a panel](design/panel-items.md), [PLC](design/plc.md),
   [references](design/references.md), [saving](design/saving.md), [styles](design/styles.md),
   [terminal strips](design/terminal-strips.md), [UI](design/ui.md), [views](design/views.md).

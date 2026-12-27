@@ -1643,7 +1643,7 @@ pub const ACTIONS: &[Action] = &[
     },
     Action {
         search: &["busbar", "comb busbar", "lay busbar"],
-        ..slot("panel.busbar", "panelbusbar", Params::Start, "Busbar", Icon::Connect, &[], write)
+        ..slot("panel.busbar", "panelbusbar", Params::Start, "Comb busbar", Icon::Connect, &[], write)
     },
     Action { search: &["note", "panel note", "rail note"], ..slot("panel.note", "panelnote", Params::Start, "Note", Icon::Edit, &[], write) },
     with("panel.dimension.h", "dimension", &["Horizontal"], "Horizontal", Icon::Polyline, ToolGroup::Dimension, 0, &["dimension", "measure"]),

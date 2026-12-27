@@ -446,7 +446,7 @@ fn move_item(doc: &Document, id: PanelItemId, before: PanelItem, by: [f64; 2], f
             return Err(CmdError::refused("A dimension follows what it measures; change its offset with `dimension`."));
         }
         PanelItemKind::Busbar { .. } => {
-            return Err(CmdError::refused("A busbar follows its devices; move them, or change its ends with `panelbusbar`."));
+            return Err(CmdError::refused("A comb busbar follows its devices; move them, or change its ends with `panelbusbar`."));
         }
     }
     after.plate = match plate {

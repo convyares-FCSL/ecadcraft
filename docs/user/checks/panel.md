@@ -46,7 +46,7 @@ a datasheet and in 3D. One row for each pair.
 **The rule.** The edges of each device, rail, trunking run and cut-out are compared with those of its face. More than 0.5 mm past one of
 them is a row, with how far. So is anything left on a door that was taken away.
 
-**What it leaves out.** Dimensions and busbars. The edge of a door that cannot be used, for its seal and hinges.
+**What it leaves out.** Dimensions and comb busbars. The edge of a door that cannot be used, for its seal and hinges.
 
 **Fine.** A rail that ends 5 mm inside a plate of 530 mm. **Not fine.** One that ends at 550 mm: `Rail 1 is off the plate by 20 mm`.
 
@@ -60,7 +60,7 @@ door again.
 **What it means.** Something stands on a side of the enclosure that none of its layout pages shows. Whoever builds the panel from the drawings
 does not see it.
 
-**The rule.** Each side with a device, a rail, a trunking run, a cut-out, a dimension or a busbar on it is looked for on the layout pages of its
+**The rule.** Each side with a device, a rail, a trunking run, a cut-out, a dimension or a comb busbar on it is looked for on the layout pages of its
 enclosure, whole or in part. One row for each side that is on none, with how many devices and other items stand there.
 
 **Exceptions.** A cut-out is seen from both sides: a side with nothing but cut-outs is fine while its other side is on a page. An
@@ -211,21 +211,21 @@ the enclosure 600 × 800`.
 
 **Settings.** None of its own.
 
-## Busbar not drawn: a device left its rail
+## Comb busbar not drawn: a device left its rail
 
-**What it means.** The busbar lies across devices on one rail, and what it is to lie across is not there, so its length is not known and it is
+**What it means.** The comb busbar lies across devices on one rail, and what it is to lie across is not there, so its length is not known and it is
 not on the drawing. It is bought all the same; in metres it has no quantity.
 
-**The rule.** One of the two devices picked for its ends is not on the busbar's rail. With **Auto** ends: none of the busbar's runs is on a device on
+**The rule.** One of the two devices picked for its ends is not on the comb busbar's rail. With **Auto** ends: none of its runs is on a device on
 that rail.
 
-**What it leaves out.** The devices between the two: they can change. A busbar on no panel, which is in [Devices not in the panel yet](#devices-not-in-the-panel-yet).
+**What it leaves out.** The devices between the two: they can change. A comb busbar on no panel, which is in [Devices not in the panel yet](#devices-not-in-the-panel-yet).
 
 **Fine.** Comb busbar -WB1 from -Q01 to -Q06, all on rail 2. **Not fine.** -Q06 is moved to rail 3: `-WB1 on +CP1 is not drawn: -Q06 is not on its
 rail`. Its runs are deleted and its ends are Auto: `-WB1 on +CP1 is not drawn: none of its runs is on a device on its rail`.
 
-**To put it right.** Put the device back on the rail, pick other ends in the busbar's Properties, or lay it on the other rail (**Layout ▸ Mount ▸
-Busbar**). **Delete** takes it off the panel; the device stays.
+**To put it right.** Put the device back on the rail, pick other ends in the comb busbar's Properties, or lay it on the other rail (**Layout ▸ Mount ▸
+Comb busbar**). **Delete** takes it off the panel; the device stays.
 
 **Settings.** None of its own.
 
@@ -249,7 +249,7 @@ above it`.
 
 **What it means.** One part is on the BOM twice: once as a loose part, and once for the rail, trunking or enclosure that is drawn.
 
-**The rule.** The Manufacturer Part No of a loose part is that of an enclosure, a rail, a trunking run or a busbar on a panel, whatever its capital letters. One
+**The rule.** The Manufacturer Part No of a loose part is that of an enclosure, a rail, a trunking run or a comb busbar on a panel, whatever its capital letters. One
 row for each such line.
 
 **What it leaves out.** The manufacturer, which is not compared. The quantities: some more of it may be meant, for spare or for the site.

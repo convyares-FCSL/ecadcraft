@@ -203,8 +203,8 @@ An enclosure and the rails and trunking runs drawn on its panel layout page are 
 themselves once their part names something to buy (with none, Checks lists them as **No part chosen**), as items at
 the enclosure's location: the enclosure by its part (`Enclosure 600 × 800 × 250`,
 one piece), and each rail or trunking run by its part in metres of its cut length (`DIN rail TS35 × 7.5`,
-`Trunking 60 × 80 slotted`). A busbar has the one row of its device, one piece, or in metres as long as the devices it lies across (see
-[Busbars](panel-layout.md#busbars)). The part of an enclosure, a rail or a trunking run is a part line like an item's: manufacturer and manufacturer part number,
+`Trunking 60 × 80 slotted`). A comb busbar has the one row of its device, one piece, or in metres as long as the devices it lies across (see
+[Comb busbars](panel-layout.md#comb-busbars)). The part of an enclosure, a rail or a trunking run is a part line like an item's: manufacturer and manufacturer part number,
 supplier and supplier part number, each cleared on its own. Supplier,
 Supplier Part No and Description are fields beside Manufacturer Part No in the right panel, and an enclosure has pack sizes too.
 Runs of one part add up, to the millimetre; runs with no manufacturer part number (a supplier or supplier part number only) add up
@@ -241,7 +241,7 @@ thing is. A gland has no tick.
 
 A part counted in metres can have a **Stock length**: the length one piece is sold in, `2` or `2 m`. The BOM then buys whole
 pieces, with the lengths to cut beside them: `2 × 2 m`, cut to `1.2 m, 0.45 m, 0.45 m`. Without one it is listed in metres.
-A rail or trunking run is one cut, as long as it is drawn, up to the next whole millimetre; a busbar in metres as long as the devices it
+A rail or trunking run is one cut, as long as it is drawn, up to the next whole millimetre; a comb busbar in metres as long as the devices it
 lies across; a part line or an item in metres is one cut of its Qty.
 
 **How the pieces are counted.** The cuts are taken longest first, each from the first piece that still has room for it, else from

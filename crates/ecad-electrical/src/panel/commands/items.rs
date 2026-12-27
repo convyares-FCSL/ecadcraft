@@ -89,7 +89,7 @@ pub(super) fn target(
     }
 }
 
-/// The name of item `id` in words (`rail 2`, `trunking 1`, `gland plate 1`, `cut-out`, `dimension`, `busbar -WB1`).
+/// The name of item `id` in words (`rail 2`, `trunking 1`, `gland plate 1`, `cut-out`, `dimension`, `comb busbar -WB1`).
 pub fn item_name(doc: &Document, id: PanelItemId, it: &PanelItem) -> String {
     run_numbers(doc, it.enclosure).into_iter().find(|(r, _)| *r == id).map_or_else(
         || match &it.kind {
@@ -105,7 +105,7 @@ pub fn item_name(doc: &Document, id: PanelItemId, it: &PanelItem) -> String {
 }
 
 fn busbar_words(doc: &Document, device: DeviceId) -> String {
-    format!("busbar {}", crate::devices::tags::tag_words(doc, device))
+    format!("comb busbar {}", crate::devices::tags::tag_words(doc, device))
 }
 
 /// What a new item is, in words (`rail TS35 × 7.5, 500 mm`).

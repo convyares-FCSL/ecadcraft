@@ -21,7 +21,7 @@ pub(super) fn run(h: &mut H, cmd: &str, params: Value) -> Value {
 }
 
 /// The demo on the layout page of its first enclosure.
-pub(super) fn layout(deltas: &Deltas) -> (tempfile::TempDir, H, EnclosureId, PageId) {
+pub(crate) fn layout(deltas: &Deltas) -> (tempfile::TempDir, H, EnclosureId, PageId) {
     let dir = tempfile::Builder::new().prefix("ecad panel items ").tempdir().unwrap();
     let mut h = harness(deltas.clone());
     let path = crate::checks::ui::demo_file(dir.path());
@@ -194,7 +194,7 @@ fn a_busbar_and_a_note_are_put_on_the_panel_by_clicks() {
 
     // Laid again between two devices clicked: none waits now, so it is asked for by its tag.
     start(&mut h, "panel.busbar");
-    assert!(prompt(&h).starts_with("New busbar"), "{}", prompt(&h));
+    assert!(prompt(&h).starts_with("New comb busbar"), "{}", prompt(&h));
     h.state_mut().cad.session.input(ecad_canvas::Input::Keyword("Tag".into())).unwrap();
     h.run_steps(3);
     crate::canvas::mouse::type_enter(&mut h, &tag);

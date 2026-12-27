@@ -62,6 +62,30 @@ fn nothing_in_the_row_folds_on_a_full_screen_in_any_language() {
     }
 }
 
+/// Panels ▸ Layout has its whole row on a full screen in each language, and Mount's panel has the comb busbar under its own name.
+#[test]
+fn layout_has_its_whole_row_in_any_language() {
+    let deltas = Deltas::default();
+    let (_dir, mut h, _, _) = crate::panel::items_on_the_demo::layout(&deltas);
+    h.set_size(vec2(1920.0, 1080.0));
+    let row = ribbon::groups(Workspace::Panels, Tab::Layout, PageType::Panel).iter().flat_map(|g| g.buttons);
+    let row: Vec<_> = row.filter(|b| b.stand != Stand::Panel).collect();
+    for (l, comb) in [(Language::English, "Comb busbar"), (Language::French, "Peigne"), (Language::German, "Phasenschiene")] {
+        h.state_mut().shell.state.language = l;
+        h.run_steps(6);
+        let shown = on_screen(&h);
+        let missing: Vec<String> = row.iter().map(|b| word(l, b.label)).filter(|w| !shown.contains(w)).collect();
+        assert!(missing.is_empty(), "{l:?}: {missing:?} are not in the row");
+        h.state_mut().ribbon.open = Some("Mount");
+        // The panel has faded in.
+        h.run_steps(30);
+        assert!(on_screen(&h).iter().any(|w| w == comb), "{l:?}: {comb} is not in Mount's panel");
+        let _ = take(&h, &deltas, &format!("10-layout-{}.png", l.code()));
+        h.key_press(Key::Escape);
+        h.run_steps(3);
+    }
+}
+
 #[test]
 fn a_narrow_window_keeps_wire_and_move() {
     let (_dir, mut h) = schematic(&Deltas::default());
