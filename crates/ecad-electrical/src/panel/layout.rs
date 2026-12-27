@@ -6,7 +6,7 @@
 //! A page of one face may be its drilling drawing: then the room beside it is that of its running dimensions.
 //!
 //! A page shows whole faces, or one face cropped to a window round a rail and the devices on it ([`PanelView`]). One with notes keeps room
-//! for them: beside several views at the left, and at the right for what is on a view at the right of the door, else at whichever side of
+//! for them: beside several views at the left for the plate's, and at the right for what is on a view at the right of the door, else at whichever side of
 //! the one view its notes go ([`crate::panel::notes::targets`]).
 //!
 //! Face millimetres become page positions through [`FaceLayout::to_page`]; nothing stored moves when the
@@ -26,6 +26,8 @@ pub const FACE_GAP: f64 = 20.0;
 const CAPTION_ROOM: f64 = 36.0;
 /// How far below a face its overall width dimension is, and beside it its height's ([`FaceLayout::height_at`]), paper millimetres.
 pub const OVERALL_OFFSET: f64 = 8.0;
+/// How far a dimension's ticks and a hole's cross reach, paper millimetres.
+pub const TICK: f64 = 1.5;
 /// How far below a face its caption is, paper millimetres.
 pub const CAPTION_OFFSET: f64 = 16.0;
 /// The room kept under the faces, paper millimetres: the caption's offset and one line of caption text.
@@ -241,13 +243,15 @@ fn id_of(doc: &Document, enc: &Enclosure) -> Option<ecad_model::EnclosureId> {
     crate::panel::enclosures(doc).find(|(_, x)| x.location == enc.location).map(|(id, _)| id)
 }
 
-/// The room the notes and the cable-entry list of a page of the whole faces of `view` take at the left and the right of them. Beside
-/// several faces the left column is kept for any note of the enclosure, so ticking a view does not move the others.
+/// The room kept for notes and the cable-entry list at the left and the right of a page of the whole faces of `view`. The left column
+/// is kept for any note of the plate or beside it, shown or not, so ticking a view does not move the others. Between the plate and the
+/// right side no room is kept: such a note stands by its item or in the room beside its view.
 fn note_room(doc: &Document, enc: &Enclosure, view: PanelView) -> (f64, f64) {
     let id = id_of(doc, enc);
     let noted = || doc.panel_items().values().filter(|it| Some(it.enclosure) == id && it.note.is_some() && !it.is_dimension());
     let at_right = noted().any(|it| view.shows_face(it.face) && crate::panel::notes::is_at_right(it.face));
-    let at_left = noted().any(|it| !crate::panel::notes::is_at_right(it.face)) || lists(doc, view);
+    let left = |face| matches!(face, Face::LeftInside | Face::TopInside | Face::Plate | Face::BottomInside);
+    let at_left = noted().any(|it| left(it.face)) || lists(doc, view);
     let room = |has: bool| if has { NOTE_ROOM } else { 0.0 };
     (room(at_left), room(at_right))
 }
@@ -389,10 +393,10 @@ impl FaceLayout {
     }
 
     /// The side of `face` its overall height is written at: the plate's at its left, the outermost views' on the outside, the others',
-    /// which are as high as a neighbour, nowhere. The depth of a top or bottom is at its left.
+    /// which are as high as a neighbour, nowhere. The depth of a top or bottom, and the height on a page of one view, is at the left.
     pub fn height_at(&self, face: Face) -> Option<HeightAt> {
         let upright = |f: &Face| place_of(*f).1.is_eq();
-        if face == Face::Plate || !upright(&face) {
+        if face == Face::Plate || !upright(&face) || self.shown.is_some() {
             return Some(HeightAt::Left);
         }
         if self.faces().filter(upright).last() == Some(face) {

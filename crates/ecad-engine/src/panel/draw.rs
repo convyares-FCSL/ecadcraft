@@ -70,13 +70,11 @@ pub const FOOTPRINT_WEIGHT: u16 = 35;
 pub const THIN_WEIGHT: u16 = 13;
 /// `ecad.panel.trunking`: the hatch pitch, paper millimetres.
 pub const HATCH_PITCH: f64 = 10.0;
-pub use ecad_electrical::panel::layout::{CAPTION_OFFSET, OVERALL_OFFSET};
+pub use ecad_electrical::panel::layout::{CAPTION_OFFSET, OVERALL_OFFSET, TICK};
 /// The turn of a text along an upright line, radians: read from the right of the page.
 pub(super) const UPWARDS: f64 = std::f64::consts::FRAC_PI_2;
 /// The room a tag keeps to every line on its device, in text heights: what it looks for first, and the least.
 const TAG_ROOM: [f64; 2] = [0.5, 0.2];
-/// A dimension's tick and extension overshoot, paper millimetres.
-pub const TICK: f64 = 1.5;
 
 /// What a part of a panel layout page draws.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -665,7 +663,7 @@ pub(crate) fn drawn_on_page(
     let mut leaders = by_hand.iter().filter_map(leader_of).collect::<Vec<_>>();
     out.append(&mut by_hand);
     // Notes first; the cable-entry list fills the column below the lowest one.
-    let plan = ecad_electrical::panel::notes::plan(doc, enclosure, &l, draw.style(TextKind::Description).height);
+    let plan = ecad_electrical::panel::notes::plan(doc, page, enclosure, &l, draw.style(TextKind::Description).height);
     leaders.extend(notes(&plan, draw, &mut out));
     let ceiling = plan.bottom().map(|b| b - l.paper(NOTE_LINE));
     cable_entry(doc, enc, &l, draw, &mut out, kept, PanelObject::Face(enclosure, Face::Plate), ceiling);
@@ -1312,25 +1310,20 @@ fn rail_names(
     outside
 }
 
-/// The notes the view prints ([`ecad_electrical::panel::notes`]): each in its margin's column with a leader to its item.
+/// The notes the view prints ([`ecad_electrical::panel::notes`]), each with its leader. Returns the leaders.
 fn notes(plan: &ecad_electrical::panel::notes::NotePlan, draw: &DrawStyles, out: &mut Vec<PanelPart>) -> Vec<(Pt, Pt)> {
-    let mut leaders = Vec::new();
-    use ecad_electrical::panel::notes::{Side, leader_start};
+    use ecad_electrical::panel::notes::Side;
     for n in &plan.placed {
-        let (x, h) = match (n.side, plan.left) {
-            (Side::Right, Some(x)) => (x, HAlign::Left),
-            _ => (plan.right, HAlign::Right),
-        };
+        let h = if n.side == Side::Left { HAlign::Right } else { HAlign::Left };
         for (i, text) in n.lines.iter().enumerate() {
             let y = n.top - plan.line * i as f64;
-            page_text(out, draw, PanelObject::Item(n.item), Pt::new(x, y), text, TextKind::Description, h, VAlign::Top);
+            page_text(out, draw, PanelObject::Item(n.item), Pt::new(n.x, y), text, TextKind::Description, h, VAlign::Top);
         }
-        // The leader: from the note's first line to the item.
-        let from = leader_start(plan, n.side, n.top);
-        page_line(out, PanelObject::Item(n.item), from, n.anchor);
-        leaders.push((from, n.anchor));
+        if let Some((from, to)) = n.leader {
+            page_line(out, PanelObject::Item(n.item), from, to);
+        }
     }
-    leaders
+    plan.placed.iter().filter_map(|n| n.leader).collect()
 }
 
 /// The cables with an end at the enclosure's location, in the side column beside the view: `Cable entry`, then one line
