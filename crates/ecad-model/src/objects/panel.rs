@@ -480,6 +480,31 @@ impl DeviceDetail {
     }
 }
 
+crate::word_enum! {
+    /// The corner of a face that its holes are dimensioned from, as one sees the face.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+    pub enum FaceCorner {
+        #[strum(serialize = "bottom-left")]
+        BottomLeft,
+        #[strum(serialize = "bottom-right")]
+        BottomRight,
+        #[strum(serialize = "top-left")]
+        TopLeft,
+        #[strum(serialize = "top-right")]
+        TopRight,
+    }
+}
+
+impl FaceCorner {
+    pub fn is_right(self) -> bool {
+        matches!(self, FaceCorner::BottomRight | FaceCorner::TopRight)
+    }
+
+    pub fn is_top(self) -> bool {
+        matches!(self, FaceCorner::TopLeft | FaceCorner::TopRight)
+    }
+}
+
 /// The part of its face a cropped page shows.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case", deny_unknown_fields)]
@@ -519,6 +544,7 @@ impl Default for Shows {
 /// What one panel layout page shows of its enclosure: the overview with the plate and the door unless it says otherwise. An
 /// enclosure may have several pages (the overview, one for its walls, and a detail page for each rail, say), each at its own scale.
 /// `cable_entry` says whether it prints the cable-entry list, and `device_detail` how devices with a picture from 3D are drawn.
+/// `holes_from` makes a page of one whole face its drilling drawing: the face with its holes alone, dimensioned from that corner.
 #[derive(Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct PanelView {
@@ -528,6 +554,8 @@ pub struct PanelView {
     pub cable_entry: CableEntry,
     #[serde(default, skip_serializing_if = "is_default")]
     pub device_detail: DeviceDetail,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub holes_from: Option<FaceCorner>,
 }
 
 // A view's corners are numbers ([`PanelView::problem`] refuses any other), so equality is total.
@@ -554,6 +582,13 @@ impl PanelView {
             Shows::Whole { views, .. } => Some(views),
             Shows::Part { .. } => None,
         }
+    }
+
+    /// The face it is the drilling drawing of, and the corner its holes are dimensioned from. `None` while it shows several faces, or a
+    /// part of one.
+    pub fn drilling(&self) -> Option<(Face, FaceCorner)> {
+        let views = self.views().filter(|v| v.len() == 1)?;
+        Some((views.iter().next()?.face(), self.holes_from?))
     }
 
     /// The part of a face it shows; `None` for whole faces.
@@ -937,7 +972,8 @@ pub struct PanelItem {
     /// The face it is on.
     pub face: Face,
     pub kind: PanelItemKind,
-    /// Its note (`Rail 1 - motor starters`), printed beside a view of it with a leader.
+    /// Its note (`Rail 1 - motor starters`), printed beside a view of it with a leader. A dimension's is printed on its line in
+    /// place of the length it measures.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub note: Option<ItemNote>,
     /// What 3D last said of it; left out for one 3D never held.
@@ -949,6 +985,11 @@ impl PanelItem {
     /// Whether it is a rail.
     pub fn is_rail(&self) -> bool {
         matches!(self.kind, PanelItemKind::Rail { .. })
+    }
+
+    /// Whether it is a dimension.
+    pub fn is_dimension(&self) -> bool {
+        matches!(self.kind, PanelItemKind::Dimension { .. })
     }
 
     /// Why it is not well formed, if it is not: a position or size that is not a usable number.

@@ -16,7 +16,7 @@ From the left:
   [Agent access](agent-access.md#who-has-control)); the agent icon, whose colour and mark say the state of agent access; click it (or F10) to open or
   close the Agent panel ([Agent access](agent-access.md)). Then the light and dark switch, **Settings**, and **?**,
   whose menu has **Help (F1)** (the guides), **Keyboard shortcuts** (Settings ▸ Shortcuts), **What's new** and
-  **About ECAD** (both on Home), **Report a bug** (greyed, not built yet) and the build (`v0.2.7 · build 1a2b3c4d5`).
+  **About ECAD** (both on Home), **Report a problem…** ([Quick start](quick-start.md#reporting-a-problem)) and the build (`v0.2.7 · build 1a2b3c4d5`).
 
 ## The workspaces
 
@@ -177,7 +177,7 @@ window can be is not used: it then opens in the middle of the screen, as at the 
 ## Limits
 
 - **Import** in the Project workspace is greyed: there is no importer yet.
-- **Report a bug** and accounts are not built yet.
+- Accounts are not built yet.
 - Book's **Duplicate** does nothing yet, and its **Delete** removes generated pages and pages holding only a background.
 - The page thumbnails and the well's preview are sketches of a page, not renders of it.
 - The saved time is the time the project became saved in this session; a project opened already

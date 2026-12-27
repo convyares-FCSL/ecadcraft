@@ -379,7 +379,8 @@ impl DocumentOwner for Project {
     fn typed_from(&self, uid: u64, command: &str, prompt: &ecad_canvas::Prompt, cursor: ecad_canvas::geom::Vec2) -> Option<ecad_canvas::TypedFrom> {
         // A dimension's ends are picked on the drawing, and only its line is placed on the plate.
         let on_the_plate = match command {
-            "rail" | "trunking" | "cutout" | "placefootprint" | "panelmove" | "panelrotate" | "removefootprint" | "deletepanelitem" => true,
+            "rail" | "trunking" | "cutout" | "placefootprint" | "panelmove" | "panelrotate" | "panelcopy" | "panelarray" | "removefootprint"
+            | "deletepanelitem" => true,
             "dimension" => prompt.message == "Dimension line position",
             _ => false,
         };

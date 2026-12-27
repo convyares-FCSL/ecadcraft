@@ -4,5 +4,6 @@
 
 mod clear;
 pub mod draw;
+mod holes;
 pub(crate) mod interact;
 pub mod views;

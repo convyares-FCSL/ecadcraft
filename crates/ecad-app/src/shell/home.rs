@@ -142,6 +142,8 @@ enum Do {
     View(View),
     Select(String),
     Settings,
+    /// Report a problem.
+    Report,
     CarryOn,
     FixChecks,
     LayOut,
@@ -259,6 +261,7 @@ impl App {
             }
             Do::Select(path) => self.shell.home.selected = Some(path),
             Do::Settings => self.open_settings_where_chosen(),
+            Do::Report => self.open_report_problem(),
             Do::CarryOn => {
                 self.shell.home.open = false;
                 self.set_workspace(crate::shell::Workspace::Draw);
@@ -506,7 +509,9 @@ fn side_list(t: &mut App, ui: &mut egui::Ui, rect: Rect, todo: &mut Vec<Do>) {
     if nav_row(ui, low(), Icon::Help, tr!("shell.home.about"), None, view == View::About, None) {
         todo.push(Do::View(View::About));
     }
-    nav_row(ui, low(), Icon::Bug, crate::text::label(title_bar::REPORT_BUG), None, false, Some(tr!("shell.title_bar.report_bug_why")));
+    if nav_row(ui, low(), Icon::Bug, tr!("shell.report.menu"), None, false, None) {
+        todo.push(Do::Report);
+    }
     ui.painter().hline(foot.x_range(), foot.top(), Stroke::new(line::HAIRLINE_PX, col(s.line)));
     bar::text_at(
         ui,

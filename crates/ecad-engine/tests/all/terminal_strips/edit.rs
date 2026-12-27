@@ -653,3 +653,64 @@ fn rows_with_no_headings_are_numbers_and_types() {
     rail.retain(|r| !r.starts_with(['1', '2', '3', '4', '5']));
     assert_eq!(rail, ["6 feed-through", "7 pe", "N feed-through"]);
 }
+
+/// Terminals copied from one strip and pasted on another keep their numbers, types, ratings, level labels, parts and
+/// accessories, and the jumper bars between those copied; what belongs to the first strip's terminals alone stays there. One
+/// undo takes it back.
+#[test]
+fn terminals_copied_to_another_strip_bring_what_goes_with_them() {
+    use ecad_electrical::terminal_strips::accessories::Acc;
+    use ecad_electrical::terminal_strips::commands::cells::copied;
+    let mut f = dressed(0x5e_41);
+    let s = f.strip.hex();
+    f.h.run("strippaste", json!({"strip": s, "text": "Terminal\tType\tRating\n9\tFUSE\t4 A\n10\tLNPE\n11\tDIS\n12\tDIS"})).unwrap();
+    f.h.run("terminalblocklabel", json!({"strip": s, "at": "10", "level": 2, "text": "Neutral; = \"N\""})).unwrap();
+    f.h.run("strippart", json!({"strip": s, "at": "3", "manufacturer_part_no": "TB-3"})).unwrap();
+    f.h.run("jumperbar", json!({"strip": s, "positions": "11.1/2, 12.1/2"})).unwrap();
+    f.h.run("accessory", json!({"strip": s, "at": "end", "items": ["end_stop"]})).unwrap();
+    let labels: Vec<String> = ["2", "3", "4", "9", "10", "11", "12"].map(String::from).into();
+    let closing = [("end".to_string(), Acc::parse("end_stop").unwrap())];
+    let rows = copied(&f.h.doc(), f.strip, &labels, &closing).unwrap();
+    let to: DeviceId = id(&f.h.run("stripnew", json!({})).unwrap(), "strip");
+    // The one spare a new strip has is `1`.
+    let before = f.h.doc();
+    let v = f.h.run("strippaste", json!({"strip": to.hex(), "text": rows, "numbers_on": true})).unwrap();
+    assert_eq!((&v["made"], &v["left_out"], &v["numbered"]), (&json!(labels), &json!([]), &json!({})), "{v}");
+    let on = |f: &mut F| f.h.doc().devices()[&to].device_type.as_strip().unwrap().clone();
+    let strip = on(&mut f);
+    assert_eq!(rail(&mut f.h, to)[1..], ["2 feed-through", "3 feed-through", "4 feed-through", "9 fuse", "10 lnpe", "11 dis", "12 dis"]);
+    assert_eq!(strip.fuse_rating("9").as_deref(), Some("4 A"));
+    assert_eq!(strip.level_label("10", 2).unwrap().as_str(), "Neutral; = \"N\"");
+    assert_eq!(strip.block("3").unwrap().part.as_ref().unwrap().manufacturer_part_no(), Some("TB-3"));
+    assert!(strip.block("4").unwrap().marker);
+    let bars: Vec<String> = strip.jumper_bars.values().map(|j| strip.positions_of(j).text()).collect();
+    assert_eq!(bars, ["2-4", "11.1/2-12.1/2"], "only between those copied");
+    let mut after = |l: &str| strip_value(&f.h.doc(), to, l);
+    assert_eq!((after("after.3").as_deref(), after("end").as_deref()), (Some("partition"), Some("end_stop")));
+    f.same_as_built();
+
+    // The same again: the numbers go on from the highest, together, and the strip still ends with one end stop.
+    let v = f.h.run("strippaste", json!({"strip": to.hex(), "text": rows, "numbers_on": true})).unwrap();
+    assert_eq!(v["made"], json!(["13", "14", "15", "20", "21", "22", "23"]), "{v}");
+    assert!(v["message"].as_str().unwrap().contains("2 to 4, 9 to 12 are now 13 to 15, 20 to 23"), "{v}");
+    let strip = on(&mut f);
+    assert_eq!(strip.jumper_bars.len(), 4);
+    assert_eq!(strip.items.iter().filter(|i| i.closes()).count(), 1);
+    f.same_as_built();
+    f.h.run("undo", json!({})).unwrap();
+    f.h.run("undo", json!({})).unwrap();
+    assert!(f.h.doc() == before, "each paste is one undo");
+}
+
+/// A row whose rating, level or jumper bar does not read or does not fit its type is left out and said, and joins nothing.
+#[test]
+fn a_pasted_cell_that_does_not_fit_is_told() {
+    let mut f = fixture(0x5e_42);
+    let s = f.strip.hex();
+    let rows = ["Terminal\tType\tRating\tJumper bars\tAccessories", "20\tPE\t4 A", "21\t\t\t1.2", "22\t\t\t1", "23\t\t\tx", "24\t\t\t\tlid"];
+    let v = f.h.run("strippaste", json!({"strip": s, "text": rows.join("\n")})).unwrap();
+    let left: Vec<(u64, &str)> = v["left_out"].as_array().unwrap().iter().map(|l| (l["row"].as_u64().unwrap(), l["why"].as_str().unwrap())).collect();
+    let why = [(2, "fuse terminal"), (3, "no level 2"), (5, "no jumper bar"), (6, "not an accessory")];
+    assert!(left.len() == why.len() && left.iter().zip(why).all(|(l, w)| l.0 == w.0 && l.1.contains(w.1)), "{left:?}");
+    assert!(f.h.doc().devices()[&f.strip].device_type.as_strip().unwrap().jumper_bars.is_empty());
+}

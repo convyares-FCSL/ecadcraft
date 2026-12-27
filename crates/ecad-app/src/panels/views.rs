@@ -6,9 +6,10 @@
 use std::collections::BTreeSet;
 
 use ecad_electrical::panel::checks::OnFace;
-use ecad_model::objects::panel::{Enclosure, Face, View, ViewSet};
+use ecad_model::objects::panel::{Enclosure, Face, FaceCorner, View, ViewSet};
 use ecad_model::{Document, EnclosureId, PageId, Word};
 use ecad_text_macros::tr;
+use ecad_widgets::control::Select;
 use ecad_widgets::prim;
 use ecad_widgets::tokens::{space, ui_type};
 use eframe::egui;
@@ -17,6 +18,10 @@ use eframe::egui;
 pub const VIEW: &str = "ecad.panel.view";
 /// The stable id of **New page with these views**.
 pub const NEW_PAGE: &str = "ecad.panel.view.new_page";
+
+/// The stable ids of **Dimension the holes** and of the corner they are measured from.
+pub const HOLES: &str = "ecad.panel.holes";
+pub const HOLES_FROM: &str = "ecad.panel.holes.from";
 
 /// The list's two groups, each view in the order it is listed.
 const INSIDE: [Face; 6] = [Face::Plate, Face::LeftInside, Face::RightInside, Face::TopInside, Face::BottomInside, Face::DoorInside];
@@ -39,12 +44,13 @@ pub struct Views {
     /// The enclosure's location code (`+CP1`).
     code: String,
     shown: ViewSet,
+    holes_from: Option<FaceCorner>,
     lines: Vec<Line>,
 }
 
 impl Views {
-    /// Those of `page`, which shows the whole faces `shown` of enclosure `e`. An enclosure with no door has no line for one.
-    pub(crate) fn of(doc: &Document, page: PageId, e: EnclosureId, enc: &Enclosure, shown: ViewSet) -> Views {
+    /// Those of `page`, which shows the whole faces `shown` of enclosure `e`, with the holes dimensioned from `holes_from`. An enclosure with no door has no line for one.
+    pub(crate) fn of(doc: &Document, page: PageId, e: EnclosureId, enc: &Enclosure, shown: ViewSet, holes_from: Option<FaceCorner>) -> Views {
         let on = ecad_electrical::panel::checks::on_faces(doc, e);
         let unseen: BTreeSet<Face> = ecad_electrical::panel::checks::faces_not_shown(doc, e, enc).into_iter().map(|(f, _)| f).collect();
         let line = |face: Face| Line {
@@ -54,7 +60,7 @@ impl Views {
             unseen: unseen.contains(&face),
         };
         let lines = INSIDE.into_iter().chain(OUTSIDE).filter(|f| enc.face(*f).is_some()).map(line).collect();
-        Views { page, code: ecad_electrical::panel::checks::code(doc, enc), shown, lines }
+        Views { page, code: ecad_electrical::panel::checks::code(doc, enc), shown, holes_from, lines }
     }
 
     /// How many are shown, in words.
@@ -91,6 +97,8 @@ impl Views {
             }
             ui.add_space(space::XS);
         }
+        out = self.holes(ui, writable).or(out);
+        ui.add_space(space::XS);
         let r = ui.add_enabled(writable, prim::Button::new(tr!("panels.views.new_page")).small()).on_hover_text(tr!("panels.views.new_page_hint"));
         prim::author_id(&r, NEW_PAGE);
         if r.clicked() {
@@ -98,6 +106,35 @@ impl Views {
             out = Some(format!("newpage {}", serde_json::json!({"location": self.code, "views": views})));
         }
         out
+    }
+
+    /// **Dimension the holes**, and once ticked the corner; the command line a change asks for. It is for a page of one view.
+    fn holes(&self, ui: &mut egui::Ui, writable: bool) -> Option<String> {
+        let set = |corner: Option<FaceCorner>| format!("pageprops {}", serde_json::json!({"page": self.page.hex(), "holes_from": corner}));
+        let one = self.shown.len() == 1;
+        let mut on = self.holes_from.is_some();
+        let tick = |ui: &mut egui::Ui| prim::Checkbox::new(&mut on, tr!("panels.views.holes")).show(ui);
+        let r = ui.add_enabled_ui(writable && (one || self.holes_from.is_some()), tick).inner;
+        prim::author_id(&r, HOLES);
+        let hint = if one { tr!("panels.views.holes_hint") } else { tr!("panels.views.holes_one_view") };
+        let r = r.on_hover_text(hint).on_disabled_hover_text(hint);
+        if r.changed() {
+            return Some(set(on.then_some(FaceCorner::BottomLeft)));
+        }
+        let now = self.holes_from?;
+        if !one {
+            let words = egui::RichText::new(tr!("panels.views.holes_one_view")).size(ui_type::SMALL.size);
+            ui.label(words.color(ecad_widgets::color(ecad_widgets::SHELL.warning)));
+            return None;
+        }
+        let corners =
+            [tr!("panels.views.bottom_left"), tr!("panels.views.bottom_right"), tr!("panels.views.top_left"), tr!("panels.views.top_right")];
+        let label = tr!("panels.views.holes_from");
+        let mut k = FaceCorner::ALL.iter().position(|c| *c == now).unwrap_or(0);
+        let picked = crate::inspector::widgets::row(ui, label, |ui| {
+            Select::new(&mut k, &corners, label).author_id(HOLES_FROM).read_only(!writable).show(ui).changed()
+        });
+        FaceCorner::ALL.get(k).filter(|_| picked).map(|c| set(Some(*c)))
     }
 }
 

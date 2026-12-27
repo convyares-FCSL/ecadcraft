@@ -2,6 +2,7 @@ pub(crate) mod catalogs;
 pub(crate) mod checks;
 mod descriptions;
 pub(crate) mod drawing_language;
+mod everyday;
 pub(crate) mod functions_locations;
 pub(crate) mod languages;
 mod location_tree;

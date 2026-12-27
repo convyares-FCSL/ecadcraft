@@ -458,9 +458,12 @@ pub struct ShellState {
     pub interface_scale: f32,
     /// The interface language (`ui.language`, Settings ▸ Appearance), per computer.
     pub language: crate::languages::Language,
-    /// Where Settings opens with a project open (`ui.settingsopens`, Settings ▸ Appearance), per computer. From Home,
-    /// with no project, it opens Appearance.
-    pub settings_opens: SettingsOpens,
+    /// Where Settings opens (`ui.settingsopens`, Settings ▸ Appearance), per computer.
+    pub settings_open_at: SettingsOpens,
+    /// The section of Settings used last, by its [`crate::settings::Section::name`]; empty before the first.
+    pub settings_section: String,
+    /// Settings' list shows what is under Advanced.
+    pub settings_advanced: bool,
     /// How a list longer than its room is shown (`ui.longlists`, Settings ▸ Appearance), per computer.
     pub long_lists: LongLists,
     /// The folder new projects go in (Settings ▸ Projects and copies), per computer; empty for ECAD's own.
@@ -523,7 +526,9 @@ impl Default for ShellState {
             theme: Theme::Dark,
             interface_scale: 1.0,
             language: crate::languages::Language::Auto,
-            settings_opens: SettingsOpens::ProjectInfo,
+            settings_open_at: SettingsOpens::default(),
+            settings_section: String::new(),
+            settings_advanced: false,
             long_lists: LongLists::Pages,
             projects_folder: String::new(),
             copies_kept: ecad_engine::copies::DAYS,
@@ -801,27 +806,27 @@ impl LongLists {
     }
 }
 
-/// Where Settings opens with a project open: Project info, or the section used last.
+/// Where Settings opens: at the everyday settings, or at the section used last (the everyday settings the first time).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum SettingsOpens {
+    Everyday,
     #[default]
-    ProjectInfo,
     LastUsed,
 }
 
 impl SettingsOpens {
-    pub const ALL: [SettingsOpens; 2] = [SettingsOpens::ProjectInfo, SettingsOpens::LastUsed];
+    pub const ALL: [SettingsOpens; 2] = [SettingsOpens::Everyday, SettingsOpens::LastUsed];
 
     /// The word `ui.settingsopens` takes.
     pub fn word(self) -> &'static str {
         match self {
-            SettingsOpens::ProjectInfo => "project",
+            SettingsOpens::Everyday => "everyday",
             SettingsOpens::LastUsed => "last",
         }
     }
 
-    /// `project` or `last` (any case).
+    /// `everyday` or `last` (any case).
     pub fn parse(w: &str) -> Option<SettingsOpens> {
         Self::ALL.into_iter().find(|s| s.word().eq_ignore_ascii_case(w.trim()))
     }
@@ -829,7 +834,7 @@ impl SettingsOpens {
     /// Its name in Settings ▸ Appearance.
     pub fn name(self) -> &'static str {
         match self {
-            SettingsOpens::ProjectInfo => tr!("settings.appearance.opens_project_info"),
+            SettingsOpens::Everyday => tr!("settings.appearance.opens_everyday"),
             SettingsOpens::LastUsed => tr!("settings.appearance.opens_last_used"),
         }
     }

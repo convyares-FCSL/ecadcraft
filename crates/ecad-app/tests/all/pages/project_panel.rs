@@ -282,8 +282,11 @@ pub(crate) fn project_menu(h: &mut Harness<'static, App>, label: &str) {
 pub(crate) fn settings_at(h: &mut Harness<'static, App>, section: ecad_app::settings::Section) {
     use crate::common::ById;
     project_menu(h, ecad_app::shell::SETTINGS);
+    if section.group().is_some() && h.query_by_id(ecad_app::settings::Group::Project.name()).is_none() {
+        click(h, ecad_app::settings::ADVANCED);
+    }
     if h.query_by_id(section.name()).is_none() {
-        click(h, section.group().name());
+        click(h, section.group().expect("a page under Advanced").name());
     }
     click(h, section.name());
 }

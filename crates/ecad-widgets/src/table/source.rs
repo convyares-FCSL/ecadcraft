@@ -422,6 +422,12 @@ pub trait TableSource {
         None
     }
 
+    /// What a copy of the row for a spreadsheet has in this cell, where its text does not say all that is drawn; `None`: its
+    /// text.
+    fn copied(&self, _key: Self::Key, _col: ColumnId) -> Option<String> {
+        None
+    }
+
     /// What an [`Editor::Pick`] cell offers.
     fn picks(&self, _key: Self::Key, _col: ColumnId) -> crate::pick::PickList {
         crate::pick::PickList::default()

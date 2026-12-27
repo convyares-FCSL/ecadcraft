@@ -4,7 +4,11 @@
 //! - The columns are Terminal (its number or name), Type and the terminal's own part, matched by a heading row; with no heading row
 //!   the first column is the number and the second the type. A column that is none of these is named in the answer.
 //! - A number or name the strip does not have (`20`, `N`, `PE1`) is a new spare terminal; one it has takes what the row gives.
-//!   A blank cell changes nothing. A drawn terminal's type is its symbol's, so a row that gives it another is left out.
+//!   A blank cell changes nothing. With `numbers_on` each row is a new terminal instead, and where the strip has one of the
+//!   numbers they go on together from its highest.
+//! - What else a copy of terminals has ([`super::cells`]) is read under its heading: rating, level labels, numbering, jumper
+//!   bars and accessories. An accessory or a jumper bar the strip has there already is not put again.
+//! - A drawn terminal's type is its symbol's, so a row that gives it another is left out.
 //! - A row that cannot be taken is left out whole, with why; the others are taken in one transaction.
 //!
 //! O(rows + the strip's terminals).
@@ -17,6 +21,7 @@ use ecad_model::{DeviceId, DeviceType, Noun, Op};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
+use super::cells::{self, Extra, Given};
 use super::edit::{Held, add, only_these_spares};
 use super::levels::position_ok;
 use super::strip::{StrippartParams, edited};
@@ -30,8 +35,9 @@ use crate::terminal_strips::{MAX_POSITIONS, items, plain_number};
 
 /// Adds and changes terminals of a strip from pasted rows: a terminal's number or name, its type (`feed-through`, `PE`, `x2`, `x3`,
 /// `DIS`, `FUSE`, …) and its own part, under the headings Terminal, Type, Manufacturer, Manufacturer Part No, Supplier and
-/// Supplier Part No. With no headings the columns are the number and the type. A number or name the strip has not is a new spare
-/// terminal. Rows that cannot be taken are left out and told, with why. One transaction.
+/// Supplier Part No; also Rating (`4 A`), Level labels (`1=24V`, a line each), Numbering, Jumper bars (terminals with the same
+/// number are joined; `1.2` is on level 2) and Accessories (`marker, end_plate`). With no headings the columns are the number
+/// and the type. A number or name the strip has not is a new spare terminal. Rows that cannot be taken are left out and told, with why. One transaction.
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct StrippasteParams {
@@ -39,6 +45,9 @@ pub struct StrippasteParams {
     pub strip: DeviceId,
     /// The rows, a line each, the cells apart by tabs (as a spreadsheet copies them), semicolons or commas.
     pub text: String,
+    /// Make every row a new terminal: where the strip has one of the numbers already, they go on from its highest number.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub numbers_on: Option<bool>,
 }
 
 /// A pasted row left out.
@@ -58,6 +67,8 @@ pub struct StrippasteReply {
     pub made: Vec<String>,
     /// The terminals changed, by number.
     pub changed: Vec<String>,
+    /// The numbers pasted that went on from the strip's highest, each with what it is now.
+    pub numbered: BTreeMap<String, String>,
     /// How many rows are as the strip already was.
     pub same: usize,
     pub left_out: Vec<LeftOut>,
@@ -74,6 +85,7 @@ enum Field {
     Number,
     Type,
     Part(ListField),
+    Extra(Extra),
 }
 
 /// The part's columns.
@@ -107,7 +119,7 @@ impl Field {
         if TYPE.contains(&h.as_str()) {
             return Some(Field::Type);
         }
-        PART.into_iter().find(|f| f.is_headed(&h)).map(Field::Part)
+        PART.into_iter().find(|f| f.is_headed(&h)).map(Field::Part).or_else(|| Extra::headed(&h).map(Field::Extra))
     }
 }
 
@@ -151,6 +163,12 @@ impl Read {
         let i = self.at.iter().position(|f| *f == Some(field))?;
         Some(row.cell(i)).filter(|c| !c.is_empty())
     }
+
+    /// Whether `row` holds what opens or closes the strip: `start` or `end` for its number, accessories and no type.
+    fn closing<'a>(&self, row: &'a Row) -> Option<&'a str> {
+        let gap = self.cell(row, Field::Number).filter(|n| [cells::START, cells::END].contains(n))?;
+        (self.cell(row, Field::Type).is_none() && self.cell(row, Field::Extra(Extra::Accessories)).is_some()).then_some(gap)
+    }
 }
 
 /// The type a cell names: its code, its word or its name.
@@ -167,6 +185,7 @@ struct Asked {
     ty: Option<&'static BlockType>,
     /// The part cells, those that are not blank.
     part: StrippartParams,
+    given: Given,
 }
 
 impl Asked {
@@ -182,6 +201,7 @@ impl Asked {
                 supplier_part_no: part(ListField::SupplierPartNo),
                 ..StrippartParams::default()
             },
+            given: Given::of(|e| read.cell(row, Field::Extra(e)))?,
         })
     }
 
@@ -238,10 +258,26 @@ impl Generic for Strippaste {
         let was = spare.clone();
         // What each terminal is asked to be, by its label.
         let mut asked: BTreeMap<String, Asked> = BTreeMap::new();
+        let mut closing: BTreeMap<&str, Given> = BTreeMap::new();
+        let numbered = if p.numbers_on == Some(true) {
+            let pasted: Vec<&str> = read.rows.iter().filter(|r| read.closing(r).is_none()).filter_map(|r| read.cell(r, Field::Number)).collect();
+            cells::numbered_on(&pasted, &drawn.keys().copied().chain(was.keys().map(String::as_str)).collect())
+        } else {
+            BTreeMap::new()
+        };
         for row in &read.rows {
+            if let Some(gap) = read.closing(row) {
+                match Asked::of(&read, row) {
+                    Ok(a) => {
+                        closing.insert(gap, a.given);
+                    }
+                    Err(why) => left_out.push(LeftOut { row: row.number, why: why.to_string() }),
+                }
+                continue;
+            }
             let taken = (|| {
                 let cell = read.cell(row, Field::Number).ok_or(CmdError::refused("it has no terminal number"))?;
-                let label = label_of(cell, &tag)?.to_string();
+                let label = numbered.get(cell).map_or_else(|| label_of(cell, &tag), |n| Ok(n))?.to_string();
                 let a = Asked::of(&read, row)?;
                 if let Some(first) = asked.get(&label) {
                     return Err(CmdError::refused(format!("{label} is in row {} already", first.row)));
@@ -280,6 +316,7 @@ impl Generic for Strippaste {
             items::hold_all(&mut on, c, &spare);
             only_these_spares(&tag, &on, &held.drawn, &spare)?;
         }
+        let mut undressed: BTreeSet<u32> = BTreeSet::new();
         // The parts, over what each type is bought as.
         let mut defaults: BTreeMap<usize, PartLine> = BTreeMap::new();
         for i in &mut on.items {
@@ -291,7 +328,14 @@ impl Generic for Strippaste {
                 Ok(part) => b.part = part,
                 Err(why) => left_out.push(LeftOut { row: a.row, why: format!("its part: {why}") }),
             }
+            if let Err(why) = a.given.dress(b, ty) {
+                undressed.insert(a.row);
+                left_out.push(LeftOut { row: a.row, why: why.to_string() });
+            }
         }
+        let given: BTreeMap<&str, &Given> = asked.iter().filter(|(_, a)| !undressed.contains(&a.row)).map(|(l, a)| (l.as_str(), &a.given)).collect();
+        let joined = cells::put_jumper_bars(&mut on, &given)?;
+        let accessories = cells::put_accessories(&mut on, &given, &closing, cx.ids)?;
         let failed: BTreeSet<u32> = left_out.iter().map(|l| l.row).collect();
         let before: BTreeMap<&PositionLabel, _> = strip.blocks().map(|(_, b)| (&b.label, b)).collect();
         let (mut made, mut changed) = (Vec::new(), Vec::new());
@@ -305,10 +349,11 @@ impl Generic for Strippaste {
         let told: BTreeSet<&String> = made.iter().chain(&changed).collect();
         let same = asked.iter().filter(|(l, a)| !told.contains(l) && !failed.contains(&a.row)).count();
         left_out.sort_by_key(|l| l.row);
-        let message = said(&tag, &made, &changed, same, &left_out, &read.unused);
+        let did = Did { made: &made, changed: &changed, numbered: &numbered, joined, accessories, same };
+        let message = said(&tag, &did, &left_out, &read.unused);
         after.device_type = DeviceType::TerminalStrip(on);
         let ops: Vec<Op> = (after != *device).then(|| Op::ModifyDevice { id: c, before: device.clone(), after }).into_iter().collect();
-        let answer = StrippasteReply { strip: c, made, changed, same, left_out, unused: read.unused, message: message.clone() };
+        let answer = StrippasteReply { strip: c, made, changed, numbered, same, left_out, unused: read.unused, message: message.clone() };
         Ok(Outcome::edit_if_any(format!("Paste terminals on {tag}"), ops, answer).echo(Some(message)))
     }
 }
@@ -326,19 +371,46 @@ fn numbers_said(labels: &[String]) -> String {
 /// How many left-out rows the message tells of; the answer has all.
 const TOLD: usize = 5;
 
+/// What a paste did, for its message.
+struct Did<'a> {
+    made: &'a [String],
+    changed: &'a [String],
+    numbered: &'a BTreeMap<String, String>,
+    joined: usize,
+    accessories: usize,
+    same: usize,
+}
+
 /// `Pasted on -X1: 4 terminals added (7 to 10), 2 changed (1, 2). Left out: row 5 (…).`
-fn said(tag: &str, made: &[String], changed: &[String], same: usize, left: &[LeftOut], unused: &[String]) -> String {
+fn said(tag: &str, all: &Did<'_>, left: &[LeftOut], unused: &[String]) -> String {
+    let Did { made, changed, same, .. } = *all;
     let mut did = Vec::new();
+    let many = |n: usize, what: &str| format!("{n} {what}{}", if n == 1 { "" } else { "s" });
     if !made.is_empty() {
-        did.push(format!("{} terminal{} added ({})", made.len(), if made.len() == 1 { "" } else { "s" }, numbers_said(made)));
+        did.push(format!("{} added ({})", many(made.len(), "terminal"), numbers_said(made)));
     }
     if !changed.is_empty() {
         did.push(format!("{} changed ({})", changed.len(), numbers_said(changed)));
+    }
+    if all.joined > 0 {
+        did.push(format!("{} made", many(all.joined, "jumper bar")));
+    }
+    if all.accessories > 0 {
+        did.push(if all.accessories == 1 { "1 accessory placed".to_string() } else { format!("{} accessories placed", all.accessories) });
     }
     if same > 0 {
         did.push(format!("{same} already as pasted"));
     }
     let mut out = if did.is_empty() { format!("Nothing was pasted on {tag}.") } else { format!("Pasted on {tag}: {}.", did.join(", ")) };
+    // In rail order: the numbers first, each going on from the one before it.
+    let new: BTreeSet<&String> = made.iter().collect();
+    let mut on: Vec<(&String, &String)> = all.numbered.iter().filter(|(_, now)| new.contains(now)).collect();
+    on.sort_by_cached_key(|(was, _)| plain_number(was).map_or((1, 0), |n| (0, n)));
+    if !on.is_empty() {
+        let (was, now): (Vec<String>, Vec<String>) = on.into_iter().map(|(a, b)| (a.clone(), b.clone())).unzip();
+        let is = if was.len() == 1 { "is" } else { "are" };
+        out += &format!(" {tag} has some of these numbers: {} {is} now {}.", numbers_said(&was), numbers_said(&now));
+    }
     if !left.is_empty() {
         let rows: Vec<String> = left.iter().take(TOLD).map(|l| format!("row {}, {}", l.row, l.why)).collect();
         let more = left.len().saturating_sub(TOLD);

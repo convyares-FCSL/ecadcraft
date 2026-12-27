@@ -98,6 +98,8 @@ pub enum Out {
     GotoAt(ecad_model::PageId, ecad_model::Pt),
     /// Join the open end of a line drawn from a terminal (a Terminals row's).
     JoinEnd(ecad_electrical::terminal_strips::strip_model::OpenLine),
+    /// These cells of terminals went on the clipboard.
+    Copied(String),
     Close,
 }
 
@@ -691,6 +693,7 @@ impl Reports {
                             crate::workspace::ListAction::Run(line) => Out::Run(line),
                             crate::workspace::ListAction::GoTo(pg, at) => Out::GotoAt(pg, at),
                             crate::workspace::ListAction::JoinEnd(open) => Out::JoinEnd(open),
+                            crate::workspace::ListAction::Copied(cells) => Out::Copied(cells),
                             _ => continue,
                         });
                     }

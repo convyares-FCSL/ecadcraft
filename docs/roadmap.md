@@ -395,7 +395,7 @@ The lists you work in all day do the whole job: nothing in them is greyed or sho
 | # | What you get | Today | From |
 | --- | --- | --- | --- |
 | TOOL-15 ✓ | Every release is timed the same way against a [recorded list](reference/benchmarks.md): each step by itself, an agent's whole call and a wire by hand, on the medium and the large project. The recorded figures are the targets, and a higher one needs the value it brings written down and the owner's yes | Built | Owner |
-| TER-45 | **Copy** (Ctrl+C) on the rows of a terminal strip takes the rows as cells, for a spreadsheet or another strip, and **Paste** takes them back | Paste takes cells from a spreadsheet; Ctrl+C on a row does nothing, or copies what is selected on the page | Hand trial of 0.2.8 |
+| TER-45 W | **Copy** (Ctrl+C) on the rows of a terminal strip takes the rows as cells, for a spreadsheet or another strip, and **Paste** takes them back | Built: as they stand on screen for a spreadsheet, and as terminals with their types, labels, jumper bars and accessories for a strip. Every other table copies its picked rows as cells | Hand trial of 0.2.8 |
 
 ## Release 0.2.10: PLC, network and tests
 
@@ -505,13 +505,13 @@ A panel laid out, checked for power and heat, and cut from its drawing.
 
 | # | What you get | Today | From |
 | --- | --- | --- | --- |
-| PAN-2 | A door and plate drawing at true size, so its holes measure right | Page scale | Review |
+| PAN-2 W | A door and plate drawing at true size, so its holes measure right ([how](user/panel-layout.md#drilling-drawing)) | Built: a tick on a page of one view, with the corner the holes are measured from; every hole has its place, size and tag, and prints at 1:1 where the sheet holds it | Review |
 | PAN-3 | Size and Mounting columns in the Devices list ([brief](briefs/panel-layout-remaining.md)) | Not built | Design |
 | PAN-33 | A cabinet has all its sides ([design](design/panel-side-views.md)). In five parts, each useful by itself: (1) **walls by hand**: the door, both sides, the top and the bottom, outside and inside, and the outside of the back, each a view to tick for a page, with its rails, trunking, cut-outs and devices; (2) **fitted plates** on them, for glands, connectors or mounting, with a part on the BOM, that take along what stands on them; (3) **the depth view and its check**: the plate and the door from the side, worked out from sizes, with a row when the shut door does not clear; (4) **walls from 3D**, both ways; (5) **true outlines** from 3D in the depth view. Parts 1 to 3 need no 3D | Part 1 is built ([how](user/panel-layout.md#sides)): twelve sides, ticked per page, holes seen from both sides, and a check for a side on no page. Parts 2 to 5 are not. SolidCraft sends a device on the outside of the other sides with its place and view, and takes one on the inside for one on the outside; an update from 3D does not take either yet, and an export gives them no place and says so | Owner |
 | PAN-5 W | Delete an enclosure from the app, with a question first ([how](user/panel-layout.md#delete-an-enclosure)) | Built: the ribbon, the right panel, the wheel on its outline and Delete on its page in the Browser all ask, with counts; one undo brings it back | Design |
 | PAN-6 | Busbars and notes on a panel from a button. A busbar is the same one in the circuit, on the panel and in the 3D file, and is counted once | Commands only; two objects, each with a part | Use |
-| PAN-7 | Dimensions edited in the right panel | Not built | Design |
-| PAN-8 | Copy or array devices, rails and cut-outs | Not built | Design |
+| PAN-7 W | Dimensions edited in the right panel ([how](user/panel-layout.md#dimensions)) | Built: its two ends, direction, offset and text, one undo step each; a text typed over the length is said to be, with a button back to the measured one | Design |
+| PAN-8 W | Copy or array devices, rails and cut-outs ([how](user/panel-layout.md#draw-by-clicks)) | Built: Copy and Array on panel in Layout ▸ Modify, one undo step each. A device's copy is a new device with the next free tag, asked for by name first; devices are copied one at a time. Copy's place on the wheels is left to the wheels' own row | Design |
 | PAN-10 | Real device shapes from typed sizes, and pins in their printed order | A box with its tag | Use |
 | PAN-12 | A location added from the Panels ribbon, and conflicts shown when a merge puts two panels in one place | Adding one is built: **Location** goes to Devices ▸ Structure to type it. The conflicts are to check | Use |
 | PAN-13 | Heat and temperature typed in one place, the enclosure's Properties: ambient, maximum inside, and other loads. The inside temperature worked out from them and the devices is used by the wire ratings, and said. Power groups, on at once, the warning level and heaters set in the app ([brief](briefs/power-design.md)) | Mostly commands | Owner |
@@ -599,7 +599,7 @@ The app looks and feels finished to someone who opens it for the first time.
 | UI-29 W | The side panels are made wider or narrower by dragging their edge: one drag sets every panel on that side, in every workspace, and the width is remembered on this computer | Built. **Reset layout** is new, in View ▸ Panels | Owner |
 | UI-30 W | After an update a banner on Home says so, with a button to **What's new**; it goes when it is read or closed. The list of changes under the recent projects goes, as What's new has its own page | Built | Owner |
 | UI-12 W | Reads clearly at 1920 x 1080, the smallest size it is made for, with nothing overlapping | Built: a picture of every tab and dialog looked at. A folded ribbon group opens again where the room allows, and a short panel's buttons never lie on its rows. What is a matter of taste is with the owner | Review |
-| UI-13 | Report a problem that goes somewhere | Greyed | Review |
+| UI-13 W | Report a problem that goes somewhere | Built: **?** ▸ **Report a problem** shows the whole text first, with nothing of the project in it but what is typed, and opens it as an issue on GitHub or copies it | Review |
 | UI-14 | Guides with pictures and links between them | Text and search | Design |
 | UI-21 ✓ | Checks shows its **Show** filter once, and its Page column is wide enough for a reference | Built | Use |
 
@@ -607,7 +607,7 @@ The app looks and feels finished to someone who opens it for the first time.
 
 | # | What you get | Today | From |
 | --- | --- | --- | --- |
-| SET-2 | A short everyday settings list, with the rest behind Advanced | Not built | Review |
+| SET-2 W | A short everyday settings list, with the rest behind Advanced | Built: **Everyday** holds fifteen settings, each the one of its own page; a search finds every setting; Settings opens where it was left. A project's length unit cannot be chosen anywhere yet, so it is not in the list | Review |
 | SET-4 W | Project details that print: title, site, company, customer and project number, each with one name, one box and a place in the title block, where you see and choose what fills each field | Built: a picture of the title block in **Settings ▸ Project info** with each field lit where it prints | Design |
 | SET-11 ✓ | User fields: up to five for each type of object (device, cable, enclosure, loose item, page), named in Settings for the company or the project, and filled in on each object | Built. Wires and locations have none | Owner |
 | SET-6 W | Which fields are required, set in Settings, Checks | Built, the project's own details too; **Require none** turns them all off | Design |

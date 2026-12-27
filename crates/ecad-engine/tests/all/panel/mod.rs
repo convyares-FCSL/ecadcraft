@@ -5,6 +5,7 @@ mod bom;
 mod box_inside;
 mod busbar;
 mod draw;
+mod drilling;
 mod edits;
 mod forms;
 mod many_devices;

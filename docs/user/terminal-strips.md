@@ -136,7 +136,8 @@ take every terminal picked (typed: `stripposition` with a list in `at`), or ever
   positions it offers in Properties; draw its terminals on their wires later.
 - **Insert** adds a spare after the picked terminal, of the same type. The numbers after it count up as far as the
   first gap.
-- **Paste**, or Ctrl+V over the table, takes terminals copied from a spreadsheet, a row each ([Paste terminals](#paste-terminals)).
+- **Paste**, or Ctrl+V over the table, takes terminals copied from another strip or from a spreadsheet, a row each
+  ([Copy terminals](#copy-terminals), [Paste terminals](#paste-terminals)).
 - **Duplicate** with a terminal picked does the same as Insert: a terminal's wires are its own. With the strip picked in
   the upper list it makes another strip with the next tag and the same terminals, all spare, with their fuse
   ratings, level labels, markers, accessories, jumper bars and parts. Each keeps
@@ -185,6 +186,26 @@ before it**, **Make it a terminal of its own** or **Make it a device**.
 The Reports window's **Terminals** tab shows the same plan per strip, with an **Accessories** switch and
 the **Accessory ▾** menu for a strip's ends and markers.
 
+### Copy terminals
+
+Pick the rows in the strip's table (Ctrl or Shift and click, or Ctrl+A) and press Ctrl+C. The bottom bar says how many were
+copied.
+
+- **Into a spreadsheet** they go as cells, with the columns the table shows and their headings. A terminal of several levels is a
+  row for each, with its number and its label (`4.1 4.L`), and a jumper bar is written on each terminal it joins (`1-3`).
+- **Into a strip:** show it in **Terminals** and press Ctrl+V. Each terminal picked comes as a new spare with its number or name,
+  type, part, fuse rating, numbering, marker, the labels given to its levels, and the accessories after it. A jumper bar comes with
+  the terminals that were picked with it, when there are two or more. The strip's end stops, end plates and strip label come when
+  their rows were picked, unless the strip has them.
+- Where the strip has one of the numbers already, the numbers go on together from its highest, and a name it has takes the next number.
+  The bottom bar says so: `-X2 has some of these numbers: 1 to 4 are now 13 to 16.` So Ctrl+C and Ctrl+V on one strip add the same
+  terminals again at its end.
+- Wires, wire bridges, pages and the place on the panel belong to the one terminal and are not copied. A jumper bar takes the
+  part of the strip it comes to.
+
+Rows picked from more than one strip, and cells changed in a spreadsheet, are pasted as a spreadsheet's (below). Ctrl+C takes the
+rows picked in every other table too, as cells.
+
 ### Paste terminals
 
 Copy the cells in the spreadsheet, show the strip in **Terminals** and press Ctrl+V or **Paste**
@@ -193,6 +214,9 @@ Copy the cells in the spreadsheet, show the strip in **Terminals** and press Ctr
 - The first row may be headings: **Terminal** (the number or name), **Type**, **Manufacturer**, **Manufacturer Part No**,
   **Supplier** and **Supplier Part No**, in any order, in English, German or French. With no headings the first column is the
   number and the second the type.
+- These headings are read too, in English: **Rating** (`4 A`), **Level labels** (`1=24V`, a line in the cell for each level),
+  **Numbering** (`pass_through` or `new_number`), **Jumper bars** (a number; the terminals with the same one are joined, `1.2` on
+  level 2 and `1.2/2` on its clamp 2) and **Accessories** (`marker, end_plate`).
 - A type is written as the strip's offer writes it (`PE`, `x2`, `x3`, `DIS`, `FUSE`, …) or by its name. A new terminal with no
   type is a feed-through terminal.
 - A number or name the strip does not have (`20`, `N`, `PE1`) makes a new spare terminal. One it has takes what the row gives: the type of a spare,

@@ -1,7 +1,7 @@
 //! The shell: ECAD's window around the page. One bar at each edge; the drawing comes first.
 //!
 //! - the title bar: ECAD, Home, File, save, undo, redo, `project › page`, the agent icon, Settings,
-//!   help, Report a bug, the version and the window's buttons ([`title_bar`]);
+//!   help, the version and the window's buttons ([`title_bar`]);
 //! - the ribbon under it: the workspace tile and its switcher (nine workspaces, Ctrl+1 to Ctrl+9),
 //!   the workspace's tabs with Search commands (Ctrl+Space) at the right, and the tools in captioned
 //!   groups ([`ribbon`]); the tool groups' state (last-used tools, the wheel, the intent line) is
@@ -52,6 +52,7 @@ pub(crate) mod name_box;
 pub mod new_page;
 pub mod pick;
 pub mod placing;
+pub mod report_problem;
 pub mod ribbon;
 pub mod runtime;
 pub mod state;

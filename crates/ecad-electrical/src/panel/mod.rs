@@ -38,6 +38,7 @@ pub mod exchange_names;
 pub mod from_3d;
 pub mod geometry;
 pub mod heat;
+pub mod holes;
 pub mod labels;
 pub mod layout;
 pub mod notes;
@@ -509,6 +510,23 @@ pub fn anchor_point(doc: &Document, enc: &Enclosure, a: &ecad_model::objects::pa
             Some((f.place.face, footprint_area(doc, &f).point(*point)))
         }
     }
+}
+
+/// What dimension `it` measures along its axis, in mm; `None` for another item, and while an end is lost.
+pub fn dimension_length(doc: &Document, it: &PanelItem) -> Option<f64> {
+    let PanelItemKind::Dimension { a, b, axis, .. } = &it.kind else { return None };
+    let enc = doc.enclosures().get(&it.enclosure)?;
+    let ((fa, pa), (fb, pb)) = (anchor_point(doc, enc, a)?, anchor_point(doc, enc, b)?);
+    let apart = match axis {
+        ecad_model::objects::panel::Axis::Horizontal => pb.x.0 - pa.x.0,
+        ecad_model::objects::panel::Axis::Vertical => pb.y.0 - pa.y.0,
+    };
+    (fa == fb).then_some(apart.abs())
+}
+
+/// A measured length as a dimension prints it: whole millimetres.
+pub fn dimension_text(mm: f64) -> String {
+    number_text(mm.round(), "")
 }
 
 /// The refusal when a canvas edit reaches a panel layout page's computed drawing.
