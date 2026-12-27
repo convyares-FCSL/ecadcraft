@@ -82,12 +82,13 @@ fn the_showcase_screenshot_for_the_owner() {
 }
 
 /// The value components' gallery (`ecad_widgets::showcase::components`, style guide
-/// `docs/developer/ui-components.md`): every component is there in every state, on Slate Dark and on the
-/// light shell, and an editable value answers as an input while a read value does not. Writes
-/// `components-dark.png` and `components-light.png` to `$ECAD_TESTER_SHOTS` when it names a folder.
+/// `docs/developer/ui-components.md`): every component is there in every state, in every
+/// theme, and an editable value answers as an input while a read value does not. Writes
+/// `components-<theme>.png` for each to `$ECAD_TESTER_SHOTS` when it names a folder.
 #[test]
-fn the_component_gallery_shows_every_component_in_both_themes() {
-    for (theme, name) in [(ecad_widgets::Theme::DARK, "components-dark.png"), (ecad_widgets::Theme::LIGHT, "components-light.png")] {
+fn the_component_gallery_shows_every_component_in_every_theme() {
+    for theme in ecad_widgets::Theme::all() {
+        let name = format!("components-{}.png", theme.word());
         let deltas: Deltas = Arc::default();
         let mut first = true;
         let mut h = egui_kittest::Harness::builder()
@@ -120,7 +121,7 @@ fn the_component_gallery_shows_every_component_in_both_themes() {
         let read = h.query_all_by_role_and_label(egui::accesskit::Role::Label, "Text entry").count();
         assert_eq!(read, 1, "the read-only text entry is plain text");
         if let Some(dir) = std::env::var_os("ECAD_TESTER_SHOTS")
-            && shot(&h, &deltas, &std::path::PathBuf::from(dir).join(name)).is_none()
+            && shot(&h, &deltas, &std::path::PathBuf::from(dir).join(&name)).is_none()
         {
             eprintln!("no wgpu adapter: {name} skipped");
         }
