@@ -362,7 +362,7 @@ const KEY_WORDS_W: f32 = 980.0;
 fn key(ui: &mut egui::Ui, rows: &[Row]) {
     let short = ui.max_rect().width() < KEY_WORDS_W;
     let sheet = &ecad_model::palette::sheet::PAPER;
-    let dark = ecad_widgets::theme() == ecad_widgets::Theme::Dark;
+    let dark = ecad_widgets::SHELL.dark;
     let sheet = if dark { &ecad_model::palette::sheet::DARK } else { sheet };
     for (k, words) in
         [(Kind::Added, tr!("shell.compare.added")), (Kind::Removed, tr!("shell.compare.removed")), (Kind::Changed, tr!("shell.compare.changed"))]

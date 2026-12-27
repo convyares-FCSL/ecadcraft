@@ -580,7 +580,7 @@ impl DevicesPanel {
                             p.text(pos2(left + 20.0, y), egui::Align2::LEFT_CENTER, own, bold, ink);
                             let resp = if *depth > 0 { resp.on_hover_text(name) } else { resp };
                             if resp.hovered() {
-                                p.rect_filled(rect, 0.0, c(s.hover).gamma_multiply(0.4));
+                                p.rect_filled(rect, 0.0, c(s.hover).gamma_multiply(ecad_widgets::tokens::fade::HALF));
                             }
                             let label = tr!("devices.panel.group_name_count", name = name.to_string(), count = count.to_string());
                             resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &label));

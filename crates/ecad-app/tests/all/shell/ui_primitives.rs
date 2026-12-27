@@ -87,7 +87,7 @@ fn the_showcase_screenshot_for_the_owner() {
 /// `components-dark.png` and `components-light.png` to `$ECAD_TESTER_SHOTS` when it names a folder.
 #[test]
 fn the_component_gallery_shows_every_component_in_both_themes() {
-    for (theme, name) in [(ecad_widgets::Theme::Dark, "components-dark.png"), (ecad_widgets::Theme::Light, "components-light.png")] {
+    for (theme, name) in [(ecad_widgets::Theme::DARK, "components-dark.png"), (ecad_widgets::Theme::LIGHT, "components-light.png")] {
         let deltas: Deltas = Arc::default();
         let mut first = true;
         let mut h = egui_kittest::Harness::builder()
@@ -125,5 +125,5 @@ fn the_component_gallery_shows_every_component_in_both_themes() {
             eprintln!("no wgpu adapter: {name} skipped");
         }
     }
-    ecad_widgets::set_theme(ecad_widgets::Theme::Dark);
+    ecad_widgets::set_theme(ecad_widgets::Theme::DARK);
 }

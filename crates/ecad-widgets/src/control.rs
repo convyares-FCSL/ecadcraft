@@ -745,6 +745,9 @@ impl<'a> Select<'a> {
     }
 }
 
+/// Opacity of the ground of a switch that is on and cannot be changed, %.
+const READ_ONLY_PERCENT: u8 = 54;
+
 /// On or off: a pill track, `accent` when on, with a round knob. Read-only and disabled draw it
 /// dimmed and take no clicks. The response reports `changed`.
 #[derive(Debug)]
@@ -794,7 +797,7 @@ impl<'a> Toggle<'a> {
             let hovered = enabled && self.look.hovered(&r);
             let ground = match (on, enabled) {
                 (true, true) => s.accent,
-                (true, false) => s.accent.at_percent(crate::tokens::shell::SOFT_PERCENT * 3),
+                (true, false) => s.accent.at_percent(READ_ONLY_PERCENT),
                 (false, _) if hovered => s.line_strong,
                 (false, _) => s.active,
             };

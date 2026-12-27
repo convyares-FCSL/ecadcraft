@@ -162,8 +162,7 @@ fn head(t: &mut App) -> Option<u64> {
 /// for network, a tree for single-line, plate and door for panel, a ruled table for report. An own
 /// type takes the glyph of what it holds.
 pub(crate) fn thumbnail(p: &egui::Painter, r: Rect, id: &StyleRef, holds: Holds) {
-    let (paper, ink) =
-        (ecad_widgets::color(ecad_model::palette::sheet::THUMBNAIL_PAPER), ecad_widgets::color(ecad_model::palette::sheet::THUMBNAIL_INK));
+    let (paper, ink) = (ecad_widgets::color(ecad_widgets::SHELL.page.sheet), ecad_widgets::color(ecad_widgets::SHELL.page.ink_2));
     p.rect_filled(r, 2.0, paper);
     let st = egui::Stroke::new(ecad_widgets::tokens::line::HAIRLINE_PX, ink);
     let i = r.shrink2(vec2(r.width() * 0.12, r.height() * 0.16));

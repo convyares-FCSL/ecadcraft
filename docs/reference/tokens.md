@@ -20,56 +20,66 @@ over the page.
 
 ## Shell colours
 
-The Slate Dark shell, `ecad_widgets::tokens::SLATE`, and the Light shell, `ecad_widgets::tokens::LIGHT`.
-The person picks one in Preferences ▸ Appearance; neither follows the operating system's setting. Code reads
-the one in use through `ecad_widgets::SHELL`. The design's other four themes (Classic CAD, High contrast,
-Colour-vision safe, Print check) also change the drawing colours and line weights, so they are not token sets
-alone and are not built yet.
+One set of names with one set of values for each theme: Light, Dark and Full dark, the list
+`ecad_widgets::tokens::THEMES`. Each is a table that also says its name, whether it is a light or a dark theme, and
+the page it goes with. Nothing in the code asks for a theme by name, so a further theme is one more table. The person
+picks the theme in the bottom bar or in Settings ▸ Appearance, or picks Auto, which follows the computer between the
+default light and the default dark. Code reads the one in use through `ecad_widgets::SHELL`.
 
-| Token | Slate Dark | Light | Use |
-| --- | --- | --- | --- |
-| `shell.bg` | `#141820` | `#F3F4F6` | Window ground |
-| `shell.panel` | `#1B202A` | `#FFFFFF` | Panels and bars |
-| `shell.raised` | `#242A36` | `#FFFFFF` | Fields, buttons, cards, chips |
-| `shell.hover` | `#2A3140` | `#ECEEF1` | Hovered row or button |
-| `shell.active` | `#333B4C` | `#E1E5EA` | Pressed button, selected row, open tab |
-| `shell.line` | `#2E3543` | `#D9DDE3` | 1 px hairlines between regions and rows |
-| `shell.line_strong` | `#6B7486` | `#8A929E` | Control borders (3:1), popover borders, key caps, badges |
-| `shell.text` | `#E8E9EB` | `#15181C` | Primary text |
-| `shell.text_2` | `#B1B5BC` | `#454C57` | Secondary text; values read from the drawing |
-| `shell.text_3` | `#959AA4` | `#5C6470` | Field labels, hints, placeholders (never text on a pressed control) |
-| `shell.accent` | `#2F6BE0` | `#1E5CCB` | Primary button, active tool, the open ribbon tab (white text 4.5:1 or more) |
-| `shell.accent_text` | `#86B4FF` | `#1A51B3` | Selected outline, focus ring, links |
-| `shell.accent_soft` | `#2F6BE0 at 18 %` | `#1E5CCB at 12 %` | Selected row |
-| `shell.ok` | `#55D68B` | `#16794A` | Saved, check passed |
-| `shell.warning` | `#F2B84B` | `#8A5300` | Warning |
-| `shell.error` | `#FF7B6E` | `#C0281C` | Error, delete |
-| `shell.provisional` | `#FF7AB8` | `#B21A68` | Provisional and pending values |
-| `shell.agent` | `#B9E34A` | `#4A7200` | Agent presence and agent-made changes |
-| `shell.cable` | `#B48CFF` | `#6A35C8` | Cable names in lists |
-| `shell.connect` | `#45CFD3` | `#066A6E` | Links and connection points in lists |
-| `shell.on_accent` | `#FFFFFF` | `#FFFFFF` | Ink on the accent and on a filled status ground (primary button label, a ticked box) |
-| `shell.ai_ink` | `#14180A` | `#FFFFFF` | Ink on the agent's colour: the `AI` chip's letters |
-| `shell.backdrop` | `#232B3B` | `#DDE3EC` | The canvas behind the sheet, under every floating panel; no text sits on it |
-| `shell.backdrop_dot` | `#3F4A60` | `#AEB9C9` | The backdrop's dot grid |
+| Token | Light | Dark | Full dark | Use |
+| --- | --- | --- | --- | --- |
+| `shell.bg` | `#F1F3F5` | `#141820` | `#08090A` | Window ground |
+| `shell.panel` | `#FFFFFF` | `#1B202A` | `#0E0F11` | Panels and bars |
+| `shell.raised` | `#FFFFFF` | `#242A36` | `#181A1D` | Fields, buttons, cards, chips |
+| `shell.hover` | `#ECEEF1` | `#2A3140` | `#1F2125` | Hovered row or button |
+| `shell.active` | `#E1E5EA` | `#333B4C` | `#2A2D32` | Pressed button, selected row, open tab |
+| `shell.line` | `#D5D9E0` | `#2E3543` | `#26292E` | 1 px hairlines between regions and rows |
+| `shell.line_strong` | `#828A96` | `#6F788B` | `#686D76` | The edge of a field, a tick box, a switch, a dialog and a popover (3:1); key caps, badges |
+| `shell.text` | `#15181C` | `#E8E9EB` | `#E4E5E7` | Primary text |
+| `shell.text_2` | `#454C57` | `#B1B5BC` | `#B0B3B8` | Secondary text; values read from the drawing |
+| `shell.text_3` | `#5C6470` | `#989DA7` | `#8F949C` | Field labels, hints, placeholders (never text on a pressed control) |
+| `shell.accent` | `#1E5CCB` | `#3570E4` | `#3570E4` | Primary button, active tool, the open ribbon tab (white text 4.5:1 or more) |
+| `shell.accent_text` | `#1A51B3` | `#86B4FF` | `#86B4FF` | Selected outline, focus ring, links |
+| `shell.accent_soft` | `#1E5CCB at 12 %` | `#3570E4 at 22 %` | `#3570E4 at 24 %` | Selected row |
+| `shell.ok` | `#136B41` | `#55D68B` | `#55D68B` | Saved, check passed |
+| `shell.warning` | `#8A5300` | `#F2B84B` | `#F2B84B` | Warning |
+| `shell.error` | `#B8261B` | `#FF7B6E` | `#FF7B6E` | Error, delete |
+| `shell.provisional` | `#B21A68` | `#FF7AB8` | `#FF7AB8` | Provisional and pending values |
+| `shell.agent` | `#4A7200` | `#B9E34A` | `#B9E34A` | Agent presence and agent-made changes |
+| `shell.cable` | `#6A35C8` | `#B48CFF` | `#B48CFF` | Cable names in lists |
+| `shell.connect` | `#066A6E` | `#45CFD3` | `#45CFD3` | Links and connection points in lists |
+| `shell.on_accent` | `#FFFFFF` | `#FFFFFF` | `#FFFFFF` | Ink on the accent and on a filled status ground (primary button label, a ticked box) |
+| `shell.ai_ink` | `#FFFFFF` | `#14180A` | `#14180A` | Ink on the agent's colour: the `AI` chip's letters |
+| `shell.backdrop` | `#DDE3EC` | `#232B3B` | `#020303` | The canvas behind the sheet, under every floating panel; no text sits on it |
+| `shell.backdrop_dot` | `#AEB9C9` | `#3F4A60` | `#1E2125` | The backdrop's dot grid |
+| `shell.shadow` | `#000000 at 18 %` | `#000000 at 45 %` | `#000000 at 60 %` | The shadow under a dialog, a popover and the sheet |
+| `shell.word` | `light` | `dark` | `full-dark` | The theme's word in a command and in what is kept |
+| `shell.dark` | `light` | `dark` | `dark` | Which it is: the default it can be, and the value a hue, a wire or a core shows on it |
+| `shell.page` | `white` | `white` | `dark` | The page it goes with ("Drawing style" below); on screen only, a print is always white |
+| `shell.pill` | `12 %` | `18 %` | `18 %` | Opacity of a pill's ground in a status tone |
+
+Every word reaches 4.5:1 on the grounds it is used on (`Shell::text_pairs`) and every line that says something 3:1
+(`Shell::line_pairs`), tested in every theme: `text`, `text_2` and `accent_text` on every ground; `text_3` and the status
+and list colours on every ground but `active`, a picked row and a pill's own ground included; `on_accent` on `accent`;
+`ai_ink` on `agent`; `line_strong` and `accent` on `bg`, `panel` and `raised`. `line` only parts one region from the next
+and is faint on purpose.
+
+How strong a colour is that is drawn faded (`ecad_widgets::tokens::fade`). A fade that is one drawing's own is a named
+constant in its file; a plain number is refused.
 
 | Token | Value | Use |
 | --- | --- | --- |
-| `shell.soft` | `18 %` | Opacity of a soft fill: `accent_soft`, and a pill's ground in a status tone |
-| `shell.light_soft` | `12 %` | The light shell's `accent_soft` (18 % reads too strong on a light ground) |
-
-Every text colour reaches 4.5:1 on the backgrounds it is used on (`Shell::text_pairs`, tested):
-`text`, `text_2` and `accent_text` on every ground; `text_3` on `bg`, `panel` and `raised`; the
-status and list colours on every ground but `active`; `on_accent` on `accent`; `ai_ink` on `agent`. The same holds for the
-Light shell (tested too); its status and list colours are darker than Slate Dark's for that reason. Light's
-`shell.agent` is `#4A7200`, darker than the design's `#4F7A00`, which falls to 4.4:1 on `hover`.
+| `fade.tint` | `12 %` | A tint that only marks where something is: a warning's ground, a place to drop on |
+| `fade.soft` | `18 %` | A tint that says "this one": the card or page being dragged over |
+| `fade.half` | `50 %` | What is held back: unused, being dragged, under something else |
+| `fade.quiet` | `70 %` | Ink a little quieter than its neighbours |
 
 ## Hues
 
 The colours a person can give a kind of thing, such as a PLC type (`ecad_widgets::tokens::hue`). A hue is a mark beside
 words, never text and never the only sign of what a thing is. Each reaches 3:1 on `panel`, `raised`, `hover` and `active`.
 
-| Token | Slate Dark | Light | Use |
+| Token | A dark theme | A light theme | Use |
 | --- | --- | --- | --- |
 | `hue.blue` | `#5B9BFF` | `#1D5FC4` | Blue |
 | `hue.green` | `#4CC38A` | `#1E7F47` | Green |
@@ -178,8 +188,8 @@ canvas line is drawn on screen.
 
 ## Wheel and shadow
 
-The wheel widget's sizes (`ecad_widgets::tokens::wheel`); the one shadow style is for popovers and the
-sheet only (`ecad_widgets::tokens::shadow`).
+The wheel widget's sizes (`ecad_widgets::tokens::wheel`); the one shadow style is for dialogs, popovers
+and the sheet only (`ecad_widgets::tokens::shadow`), in the theme's `shell.shadow`.
 
 | Token | Value |
 | --- | --- |
@@ -190,7 +200,7 @@ sheet only (`ecad_widgets::tokens::shadow`).
 | `wheel.gap` | `2 deg` |
 | `shadow.offset` | `0 8 px` |
 | `shadow.blur` | `24 px` |
-| `shadow.color` | `#000000 at 45 %` |
+| `shadow.scrim` | `#000000 at 45 %` |
 
 ## Icons
 
@@ -300,16 +310,16 @@ styles, not a table here.
 
 ## Sheet colours
 
-The paper sheet (`ecad_model::palette::sheet::PAPER`, the default) and the dark sheet (`DARK`),
-the same meanings in a second set. Ink prints; overlay never does, except the missing-data warning
+The white sheet (`ecad_model::palette::sheet::PAPER`: what prints) and the dark sheet (`DARK`),
+the same meanings in a second set. Which one a page is shown on is part of the theme (`shell.page`). Ink prints; overlay never does, except the missing-data warning
 (`sheet::prints`). Markers are drawn at a fixed screen size and do not scale with zoom.
 
-| Token | Paper | Dark | Prints | Marker |
+| Token | White | Dark | Prints | Marker |
 | --- | --- | --- | --- | --- |
-| `sheet.sheet` | `#F6F4EF` | `#1B1D21` | no | none |
+| `sheet.sheet` | `#FFFFFF` | `#141619` | no | none |
 | `sheet.ink` | `#16191D` | `#E4E6E9` | yes | none |
 | `sheet.ink_2` | `#5A616B` | `#9299A3` | yes | none |
-| `sheet.grid` | `#D6D2C6` | `#30333A` | no | none |
+| `sheet.grid` | `#C9CDD4` | `#34383F` | no | none |
 | `sheet.connection_point` | `#0A8F94` | `#45CFD3` | no | ring, 8 px |
 | `sheet.wire_end_attached` | `#17A05B` | `#55D68B` | no | dot, 5 px |
 | `sheet.loose_end` | `#7C8591` | `#8B94A1` | no | square, 7 px |
@@ -324,16 +334,13 @@ the same meanings in a second set. Ink prints; overlay never does, except the mi
 | `sheet.agent_write` | `#5F8F00` | `#B9E34A` | no | dashed outline |
 
 The selection is filled at 12 % (`sheet.selection_fill`), the placement preview at 8 %
-(`sheet.preview_fill`). Page thumbnails and the page menu's previews are drawn in neutral greys
-on either sheet (`sheet.thumbnail_paper`, `sheet.preview_paper`, `sheet.thumbnail_ink`).
+(`sheet.preview_fill`). Page thumbnails and the page menu's previews are drawn on the theme's
+sheet, in `sheet.ink_2`.
 
 | Token | Value |
 | --- | --- |
 | `sheet.selection_fill` | `12 %` |
 | `sheet.preview_fill` | `8 %` |
-| `sheet.thumbnail_paper` | `#E8E8E8` |
-| `sheet.preview_paper` | `#ECECEC` |
-| `sheet.thumbnail_ink` | `#464646` |
 
 ## Wire colours
 

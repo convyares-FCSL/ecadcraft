@@ -1162,7 +1162,7 @@ impl ProjectPanel {
             self.picked.contains(&row.id),
             t.accent,
             ecad_widgets::color(s.line_strong),
-            ecad_widgets::color(s.text_3).gamma_multiply(0.6),
+            ecad_widgets::color(s.text_3).gamma_multiply(ecad_widgets::tokens::fade::QUIET),
         );
         let mut x = check.right() + 8.0;
         if self.thumbnails {
@@ -1170,8 +1170,8 @@ impl ProjectPanel {
             crate::shell::glyphs::thumbnail(
                 &p,
                 thumb,
-                ecad_widgets::color(ecad_model::palette::sheet::THUMBNAIL_PAPER),
-                ecad_widgets::color(ecad_model::palette::sheet::THUMBNAIL_INK),
+                ecad_widgets::color(s.page.sheet),
+                ecad_widgets::color(s.page.ink_2),
                 shown.then_some(t.accent),
             );
             x = thumb.right() + 8.0;
@@ -1214,7 +1214,7 @@ impl ProjectPanel {
         if self.armed && self.cursor == Some(i) {
             p.rect_stroke(full.shrink(0.5), 0.0, Stroke::new(ecad_widgets::tokens::line::HAIRLINE_PX, t.accent), egui::StrokeKind::Inside);
         }
-        let fade = |c: Color32| if dragging { c.gamma_multiply(0.5) } else { c };
+        let fade = |c: Color32| if dragging { c.gamma_multiply(ecad_widgets::tokens::fade::HALF) } else { c };
         let y = rect.center().y;
         // The checkbox: ticks the page for the footer's actions.
         let check = Rect::from_center_size(pos2(rect.left() + 10.0, y), egui::Vec2::splat(MARK));
@@ -1224,19 +1224,13 @@ impl ProjectPanel {
             picked,
             t.accent,
             ecad_widgets::color(s.line_strong),
-            ecad_widgets::color(s.text_3).gamma_multiply(0.6),
+            ecad_widgets::color(s.text_3).gamma_multiply(ecad_widgets::tokens::fade::QUIET),
         );
         let mut x = check.right() + 8.0;
         if self.thumbnails {
             let thumb = Rect::from_min_size(pos2(x, y - THUMB.y / 2.0), THUMB);
             let outline = active.then_some(t.accent);
-            crate::shell::glyphs::thumbnail(
-                &p,
-                thumb,
-                ecad_widgets::color(ecad_model::palette::sheet::THUMBNAIL_PAPER),
-                ecad_widgets::color(ecad_model::palette::sheet::THUMBNAIL_INK),
-                outline,
-            );
+            crate::shell::glyphs::thumbnail(&p, thumb, ecad_widgets::color(s.page.sheet), ecad_widgets::color(s.page.ink_2), outline);
             x = thumb.right() + 8.0;
         }
         let font = crate::shell::bar::font(ui, ecad_widgets::tokens::ui_type::BODY);

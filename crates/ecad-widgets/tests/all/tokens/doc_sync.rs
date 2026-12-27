@@ -57,15 +57,21 @@ fn constants() -> BTreeMap<String, Vec<String>> {
     let mut put = |name: String, cells: Vec<String>| {
         assert!(m.insert(name.clone(), cells).is_none(), "constant {name} listed twice");
     };
-    // Each shell token's Slate Dark value, then its light value.
-    for ((name, c), (_, l)) in ecad_widgets::tokens::SLATE.rows().into_iter().zip(ecad_widgets::tokens::LIGHT.rows()) {
-        put(name.into(), vec![c.to_token(), l.to_token()]);
+    // Each colour's value in every theme, in the themes' order.
+    let themes = ecad_widgets::tokens::THEMES;
+    for (i, (name, _)) in ecad_widgets::tokens::LIGHT.rows().into_iter().enumerate() {
+        put(name.into(), themes.iter().filter_map(|t| t.rows().get(i).map(|(_, c)| c.to_token())).collect());
+    }
+    put("shell.word".into(), themes.iter().map(|t| t.word.into()).collect());
+    put("shell.dark".into(), themes.iter().map(|t| if t.dark { "dark" } else { "light" }.into()).collect());
+    put("shell.page".into(), themes.iter().map(|t| t.page.word.into()).collect());
+    put("shell.pill".into(), themes.iter().map(|t| format!("{} %", t.pill_percent)).collect());
+    for (name, v) in ecad_widgets::tokens::fade::ALL {
+        put(name.into(), vec![format!("{} %", (v * 100.0).round())]);
     }
     for h in ecad_widgets::tokens::hue::ALL {
         put(h.name.into(), vec![h.dark.to_token(), h.light.to_token()]);
     }
-    put("shell.soft".into(), vec![format!("{} %", ecad_widgets::tokens::shell::SOFT_PERCENT)]);
-    put("shell.light_soft".into(), vec![format!("{} %", ecad_widgets::tokens::shell::LIGHT_SOFT_PERCENT)]);
     for (name, s) in ui_type::ALL {
         put(name.into(), vec![format!("{} / {} px", s.size, s.line), s.weight.to_string()]);
     }
@@ -80,7 +86,7 @@ fn constants() -> BTreeMap<String, Vec<String>> {
     put("wheel.gap".into(), vec![format!("{} deg", wheel::GAP_DEGREES)]);
     put("shadow.offset".into(), vec![format!("{} {}", shadow::OFFSET_X, px(shadow::OFFSET_Y))]);
     put("shadow.blur".into(), vec![px(shadow::BLUR)]);
-    put("shadow.color".into(), vec![shadow::COLOR.to_token()]);
+    put("shadow.scrim".into(), vec![shadow::SCRIM.to_token()]);
     for icon in Icon::ALL {
         put(format!("icon.{}", snake(&format!("{icon:?}"))), vec![icon.name().into()]);
     }

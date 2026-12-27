@@ -368,7 +368,7 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, rect: Rect) {
         painter.rect(
             snap,
             ecad_widgets::style::corner(ecad_widgets::tokens::radius::TILE),
-            ecad_widgets::color(s.accent).gamma_multiply(0.18),
+            ecad_widgets::color(s.accent).gamma_multiply(ecad_widgets::tokens::fade::SOFT),
             egui::Stroke::new(ecad_widgets::tokens::line::EMPHASIS_PX, ecad_widgets::color(s.accent)),
             egui::StrokeKind::Inside,
         );
@@ -768,7 +768,7 @@ fn page_well(t: &mut App, ui: &mut egui::Ui, well: Rect) {
     ui.painter().rect(
         well,
         ecad_widgets::style::corner(ecad_widgets::tokens::radius::BUTTON),
-        ecad_widgets::color(s.bg).gamma_multiply(0.8),
+        ecad_widgets::color(s.bg),
         egui::Stroke::new(ecad_widgets::tokens::line::HAIRLINE_PX, ecad_widgets::color(s.line)),
         egui::StrokeKind::Inside,
     );
@@ -1013,8 +1013,7 @@ fn hover_preview(t: &App, ui: &egui::Ui, button: Rect, page: PageId, number: &st
     let at = pos2(button.center().x - size.x / 2.0, button.top() - space::S - size.y);
     egui::Area::new(egui::Id::unique("ecad.well.preview")).order(egui::Order::Tooltip).fixed_pos(at).interactable(false).show(ui.ctx(), |ui| {
         let card = Rect::from_min_size(at, size);
-        let shadow = egui::epaint::Shadow { offset: [0, 4], blur: 16, spread: 0, color: egui::Color32::from_black_alpha(120) };
-        ui.painter().add(shadow.as_shape(card, 6.0));
+        ui.painter().add(ecad_widgets::style::shadow().as_shape(card, 6.0));
         ui.painter().rect(
             card,
             6.0,
@@ -1023,12 +1022,7 @@ fn hover_preview(t: &App, ui: &egui::Ui, button: Rect, page: PageId, number: &st
             egui::StrokeKind::Inside,
         );
         let sheet = Rect::from_min_size(card.min + vec2(space::S, space::S), vec2(size.x - 2.0 * space::S, SHEET_PREVIEW_H));
-        crate::shell::glyphs::preview(
-            ui.painter(),
-            sheet,
-            ecad_widgets::color(ecad_model::palette::sheet::PREVIEW_PAPER),
-            ecad_widgets::color(ecad_model::palette::sheet::THUMBNAIL_INK),
-        );
+        crate::shell::glyphs::preview(ui.painter(), sheet, ecad_widgets::color(s.page.sheet), ecad_widgets::color(s.page.ink_2));
         let y = sheet.bottom() + 16.0;
         let x = card.left() + space::M;
         let e = bar::text_at(ui, x, y, &padded(number), ui_type::BODY_EMPHASIS, ecad_widgets::color(s.text));

@@ -335,9 +335,12 @@ pub(super) fn draw_highlight(p: &egui::Painter, xf: &Xf, list: &DisplayList, mar
     p.extend(shapes);
 }
 
+/// How strong a selection window's ground is.
+const AREA: f32 = 0.25;
+
 /// The colour a selection window is filled with; `crossing`: one that also takes what it only touches.
 pub(super) fn selection_area_fill(crossing: bool) -> Color32 {
-    color32(aci_rgb(if crossing { 100 } else { 150 })).gamma_multiply(0.25)
+    color32(aci_rgb(if crossing { 100 } else { 150 })).gamma_multiply(AREA)
 }
 
 #[cfg(test)]

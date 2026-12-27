@@ -1,15 +1,15 @@
 //! egui's style from the tokens: visuals, spacing and text styles for **both** egui
-//! themes from the shell in use ([`crate::set_theme`]: Slate Dark or Light), so the shell has the
+//! themes from the shell in use ([`crate::set_theme`]), so the shell has the
 //! appearance the person chose whatever the operating system prefers. Run [`apply`] once at start, and again when
 //! the theme or language changes.
 
 use egui::{CornerRadius, FontFamily, FontId, Shadow, Stroke, TextStyle, Theme, Visuals, style::WidgetVisuals};
-use {crate::tokens::line, crate::tokens::radius, crate::tokens::shadow, crate::tokens::space, crate::tokens::ui_type};
+use {crate::tokens::WHITE, crate::tokens::line, crate::tokens::radius, crate::tokens::shadow, crate::tokens::space, crate::tokens::ui_type};
 
 use {crate::SHELL, crate::color, crate::fonts};
 
 /// The tint that draws an image as it is (egui multiplies every pixel by the tint).
-pub const NO_TINT: egui::Color32 = egui::Color32::WHITE;
+pub const NO_TINT: egui::Color32 = egui::Color32::from_rgb(WHITE.r, WHITE.g, WHITE.b);
 
 /// A radius token as egui's corner radius (rounded to whole px, at most 255).
 pub fn corner(px: f32) -> CornerRadius {
@@ -22,14 +22,14 @@ pub fn ui_font(size: f32) -> FontId {
     FontId::proportional(size)
 }
 
-/// The one shadow style (popovers and the sheet).
+/// The one shadow style (dialogs, popovers and the sheet), in the theme's own strength.
 pub fn shadow() -> Shadow {
     let i8_px = |v: f32| v.round().clamp(-128.0, 127.0) as i8;
     Shadow {
         offset: [i8_px(shadow::OFFSET_X), i8_px(shadow::OFFSET_Y)],
         blur: shadow::BLUR.round().clamp(0.0, 255.0) as u8,
         spread: 0,
-        color: color(shadow::COLOR),
+        color: color(SHELL.shadow),
     }
 }
 
@@ -48,10 +48,7 @@ fn widget(fill: ecad_model::palette::Color, stroke: Stroke, text: ecad_model::pa
 pub fn visuals() -> Visuals {
     let s = SHELL;
     let hair = |c| Stroke::new(line::HAIRLINE_PX, color(c));
-    let mut v = match crate::theme() {
-        crate::Theme::Dark => Visuals::dark(),
-        crate::Theme::Light => Visuals::light(),
-    };
+    let mut v = if s.dark { Visuals::dark() } else { Visuals::light() };
     v.override_text_color = None;
     v.widgets.noninteractive = widget(s.panel, hair(s.line), s.text_2);
     v.widgets.inactive = widget(s.raised, Stroke::NONE, s.text);
@@ -75,11 +72,8 @@ pub fn visuals() -> Visuals {
     v.window_stroke = hair(s.line_strong);
     v.panel_fill = color(s.panel);
     v.text_cursor.stroke = Stroke::new(line::FOCUS_RING_PX, color(s.accent_text));
-    // On a light ground egui's weak text (secondary text at 60 %) falls below 4.5:1; the light
-    // shell names it `text_3` instead. Slate Dark keeps egui's own.
-    if crate::theme() == crate::Theme::Light {
-        v.weak_text_color = Some(color(s.text_3));
-    }
+    // egui's own weak text (secondary text at 60 %) falls below 4.5:1.
+    v.weak_text_color = Some(color(s.text_3));
     v
 }
 

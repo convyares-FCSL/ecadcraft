@@ -114,7 +114,7 @@ pub(super) fn links(text: &str) -> Vec<(bool, String)> {
             block.push(' ');
             continue;
         }
-        let ink = egui::Color32::BLACK;
+        let ink = egui::Color32::PLACEHOLDER;
         let mut words = Words::default();
         words.add(&std::mem::take(&mut block), &egui::FontId::default(), Inks { text: ink, strong: ink, code: ink, link: ink }, false);
         out.extend(words.links.into_iter().map(|(_, to)| (false, to)));

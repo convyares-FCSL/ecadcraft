@@ -11,6 +11,11 @@ use serde::{Deserialize, Serialize};
 pub struct Rgb(pub u8, pub u8, pub u8);
 
 impl Rgb {
+    /// What everything is drawn in when a picture has one ink.
+    pub const BLACK: Rgb = Rgb(0, 0, 0);
+    /// The dark ground a picture of a drawing has when none is asked for.
+    pub const DARK_GROUND: Rgb = Rgb(33, 40, 48);
+
     pub fn to_u32(self) -> u32 {
         (u32::from(self.0) << 16) | (u32::from(self.1) << 8) | u32::from(self.2)
     }
@@ -48,6 +53,10 @@ pub enum Color {
 
 impl Color {
     pub const WHITE: Color = Color::Index(7);
+    /// What a solid fill is when nobody says: light enough to read text over.
+    pub const LIGHT_GREY: Color = Color::True(Rgb(217, 217, 217));
+    /// What a fill of lines or dots is when nobody says: a text between them stays readable.
+    pub const GREY: Color = Color::True(Rgb(140, 140, 140));
     /// DXF group 62 value: 0 = `ByBlock`, 256 = `ByLayer`.
     pub fn to_aci(self) -> i16 {
         match self {

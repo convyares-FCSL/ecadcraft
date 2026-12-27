@@ -203,6 +203,11 @@ pub fn load_fonts(ctx: &egui::Context, fonts: egui::FontDefinitions) {
     craft_ui::fonts::OnDemandFonts::new(Arc::new(craft_ui::fonts::SystemCandidates), None).install(ctx);
 }
 
+/// The tint that draws a picture as it is, `alpha` strong.
+pub(super) fn untinted(alpha: u8) -> Color32 {
+    Color32::from_white_alpha(alpha)
+}
+
 /// How light `c` looks (0 black, 1 white).
 fn luminance(c: Color32) -> f32 {
     (0.299 * f32::from(c.r()) + 0.587 * f32::from(c.g()) + 0.114 * f32::from(c.b())) / 255.0

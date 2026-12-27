@@ -57,7 +57,7 @@ pub(super) fn show(app: &mut CadApp, ctx: &egui::Context) {
         EntityKind::Paragraph(p) => Some(((p.width * xf.scale) as f32).max(LEAST / 2.0)),
         _ => None,
     };
-    let size = ctx.fonts_mut(|f| f.layout(words.typed.clone(), font.clone(), Color32::BLACK, set.unwrap_or(f32::INFINITY)).size());
+    let size = ctx.fonts_mut(|f| f.layout(words.typed.clone(), font.clone(), Color32::PLACEHOLDER, set.unwrap_or(f32::INFINITY)).size());
     let width = set.unwrap_or_else(|| (size.x + 2.0 * font.size).max(LEAST));
     let align = match text.halign {
         HAlign::Center | HAlign::Middle => Align::Center,

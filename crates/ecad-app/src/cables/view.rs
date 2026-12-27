@@ -209,7 +209,7 @@ pub(crate) fn show(ui: &mut egui::Ui, d: &Drawing) {
     // The cable token, as cables are drawn on the canvas.
     let accent = ecad_widgets::color(s.cable);
     if jacket.width() > 40.0 {
-        p.rect_filled(jacket, ecad_widgets::style::corner(jacket.height() / 2.0), accent.gamma_multiply(0.22));
+        p.rect_filled(jacket, ecad_widgets::style::corner(jacket.height() / 2.0), accent.gamma_multiply(ecad_widgets::tokens::fade::SOFT));
         p.rect_stroke(
             jacket,
             ecad_widgets::style::corner(jacket.height() / 2.0),
@@ -297,7 +297,11 @@ pub(crate) fn show(ui: &mut egui::Ui, d: &Drawing) {
         p.text(pos2(r_box.right() + space::M, y), egui::Align2::LEFT_CENTER, words(r_wire, r_pt), body.clone(), ink(r_open));
         // The line: from the left point through the glands and the body to the right point.
         let (solid, dashes) = colours(c.colour.as_deref());
-        let (solid, dashes) = if c.unused { (solid.gamma_multiply(0.45), dashes.map(|d| d.gamma_multiply(0.45))) } else { (solid, dashes) };
+        let (solid, dashes) = if c.unused {
+            (solid.gamma_multiply(ecad_widgets::tokens::fade::HALF), dashes.map(|d| d.gamma_multiply(ecad_widgets::tokens::fade::HALF)))
+        } else {
+            (solid, dashes)
+        };
         let jy = jacket.top() + jacket.height() * (i as f32 + 0.5) / n as f32;
         let mut pts = vec![pos2(l_box.right(), y), pos2(jacket.left() - 40.0, y), pos2(jacket.left() + 20.0, jy)];
         pts.extend([pos2(jacket.right() - 20.0, jy), pos2(jacket.right() + 40.0, y), pos2(r_box.left(), y)]);

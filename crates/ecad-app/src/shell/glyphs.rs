@@ -83,7 +83,12 @@ pub(crate) fn thumbnail(p: &Painter, r: Rect, paper: Color32, ink: Color32, outl
             p.rect_stroke(r.expand(1.0), 2.0, Stroke::new(ecad_widgets::tokens::line::ICON_STROKE_PX, c), StrokeKind::Inside);
         }
         None => {
-            p.rect_stroke(r, 1.0, Stroke::new(ecad_widgets::tokens::line::HAIRLINE_PX, ink.gamma_multiply(0.6)), StrokeKind::Inside);
+            p.rect_stroke(
+                r,
+                1.0,
+                Stroke::new(ecad_widgets::tokens::line::HAIRLINE_PX, ink.gamma_multiply(ecad_widgets::tokens::fade::QUIET)),
+                StrokeKind::Inside,
+            );
         }
     }
 }
@@ -99,7 +104,7 @@ pub(crate) fn preview(p: &Painter, r: Rect, paper: Color32, ink: Color32) {
     for f in [0.1, 0.17, 0.24, 0.31, 0.38] {
         p.line_segment([pos2(x(f), y(0.12)), pos2(x(f), y(0.7))], thin);
     }
-    let dash = Stroke::new(ecad_widgets::tokens::line::HAIRLINE_PX, ink.gamma_multiply(0.7));
+    let dash = Stroke::new(ecad_widgets::tokens::line::HAIRLINE_PX, ink.gamma_multiply(ecad_widgets::tokens::fade::QUIET));
     p.line_segment([pos2(x(0.05), y(0.3)), pos2(x(0.45), y(0.3))], dash);
     for i in 0..3 {
         let b = Rect::from_min_size(pos2(x(0.55), y(0.18 + 0.16 * i as f32)), vec2(frame.width() * 0.35, frame.height() * 0.1));

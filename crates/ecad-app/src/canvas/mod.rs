@@ -65,7 +65,7 @@ impl Sheet {
         match self {
             Sheet::Paper => false,
             Sheet::Dark => true,
-            Sheet::Follow => ecad_widgets::theme() == ecad_widgets::Theme::Dark,
+            Sheet::Follow => ecad_widgets::SHELL.dark,
         }
     }
 

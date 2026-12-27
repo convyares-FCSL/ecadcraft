@@ -109,7 +109,7 @@ impl Tone {
     pub fn ground(self) -> Color {
         match self {
             Tone::Neutral => crate::SHELL.raised,
-            t => t.text().at_percent(crate::tokens::shell::SOFT_PERCENT),
+            t => t.text().at_percent(crate::SHELL.pill_percent),
         }
     }
 

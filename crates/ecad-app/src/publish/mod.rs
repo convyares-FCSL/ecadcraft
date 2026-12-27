@@ -594,7 +594,7 @@ impl App {
                                 egui::StrokeKind::Inside,
                             );
                             if !on {
-                                p.rect_filled(pic, 0.0, egui::Color32::from_black_alpha(150));
+                                p.rect_filled(pic, 0.0, c32(ecad_widgets::dialog::SCRIM));
                             }
                             // Tick (include) at the top left.
                             let tick = Rect::from_min_size(

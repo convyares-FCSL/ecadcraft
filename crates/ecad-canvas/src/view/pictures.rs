@@ -9,7 +9,7 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use egui::{Color32, Pos2, Shape, Stroke, TextureHandle, TextureOptions};
+use egui::{Pos2, Shape, Stroke, TextureHandle, TextureOptions};
 
 use super::xf::Xf;
 use crate::own::doc::Source;
@@ -108,14 +108,14 @@ pub(super) fn draw(held: &mut Pictures, p: &egui::Painter, xf: &Xf, pictures: &[
             Some(texture) => {
                 let mut mesh = egui::Mesh::with_texture(texture.id());
                 let uv = [(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)].map(|(x, y)| Pos2::new(x, y));
-                let color = Color32::from_white_alpha(one.alpha);
+                let color = super::theme::untinted(one.alpha);
                 mesh.vertices.extend(corners.into_iter().zip(uv).map(|(pos, uv)| egui::epaint::Vertex { pos, uv, color }));
                 mesh.add_triangle(0, 1, 2);
                 mesh.add_triangle(0, 2, 3);
                 p.add(Shape::mesh(mesh));
             }
             None => {
-                p.add(Shape::closed_line(corners.to_vec(), Stroke::new(1.0, Color32::GRAY)));
+                p.add(Shape::closed_line(corners.to_vec(), Stroke::new(1.0, super::theme::Tokens::get().text_faint)));
             }
         }
     }

@@ -75,6 +75,11 @@ pub(super) fn page(app: &mut CadApp, ui: &egui::Ui, xf: &Xf, at: &At) {
     value_boxes::draw(app, &beside::painter(ui.ctx(), xf.rect), pointer, &notes, asks.then_some(fields));
 }
 
+/// How strongly the sheet covers an object the click takes out of the selection.
+const LEAVING: f32 = 0.7;
+/// How strong the wide band under the part of an object at the pointer is.
+const BAND: f32 = 0.45;
+
 /// The object under the pointer, or the part of it a click changes, and the selected ones.
 fn highlights(app: &mut CadApp, p: &egui::Painter, xf: &Xf, t: &Tokens) {
     let mut selected = app.session.selection();
@@ -85,12 +90,12 @@ fn highlights(app: &mut CadApp, p: &egui::Painter, xf: &Xf, t: &Tokens) {
     let CanvasState { list: Some(list), list_gen, index, hover_part, gpu, highlight, .. } = &mut app.canvas else { return };
     if !leaves.is_empty() {
         // The sheet's own colour over it.
-        draw_highlight(p, xf, list, &index.marks(*list_gen, list, &leaves), t.canvas.gamma_multiply(0.7), Look::SELECTED);
+        draw_highlight(p, xf, list, &index.marks(*list_gen, list, &leaves), t.canvas.gamma_multiply(LEAVING), Look::SELECTED);
     }
     if let Some(part) = &hover_part.list {
         // A wide band as well: the dashed line alone is hard to see on part of an object.
         let all: Vec<usize> = (0..part.marks.len()).collect();
-        draw_highlight(p, xf, part, &all, t.hover.gamma_multiply(0.45), Look { width: 6.0, dashed: false });
+        draw_highlight(p, xf, part, &all, t.hover.gamma_multiply(BAND), Look { width: 6.0, dashed: false });
         draw_highlight(p, xf, part, &all, t.hover, Look::HOVERED);
     } else if let Some(h) = hover.filter(|h| !selected.contains(h)) {
         draw_highlight(p, xf, list, &index.marks(*list_gen, list, &[h]), t.hover, Look::HOVERED);

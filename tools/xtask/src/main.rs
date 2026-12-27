@@ -875,6 +875,40 @@ let c = ecad_widgets::color(SHELL.text);",
         }
     }
 
+    /// The UI, its kit and the canvas write no colour in, and fade one by a named step; the tables, colours made of what
+    /// another holds, tests and comments are not counted.
+    #[test]
+    fn written_in_colours_and_fades_are_found() {
+        let rows: &[(&str, usize)] = &[
+            ("let c = Color32::from_rgb(1, 2, 3);", 1),
+            ("let c = Color32::from_rgba_unmultiplied(\n    0x10,\n    c.g,\n    c.b,\n    c.a);", 1),
+            ("let c = Color32::from_rgb(c.0, c.1, c.2);", 0),
+            ("let c = egui::Color32::BLACK;", 1),
+            ("let c = Color32::LIGHT_BLUE;", 1),
+            ("let c = Color32::TRANSPARENT; let d = Color32::PLACEHOLDER;", 0),
+            ("fn f(c: Color32) -> Color32 { c }", 0),
+            ("let c = Color32::from_black_alpha(shade);", 1),
+            ("let c = Color32::from_white_alpha(120);", 1),
+            ("let c = Color::hex(0x112233);", 1),
+            ("let c = Rgb(0, 0, 0);", 1),
+            ("let Rgb(r, g, b) = c; let d = Rgb(r, g, b);", 0),
+            ("let c = ink.gamma_multiply(0.6);", 1),
+            ("let c = ink.gamma_multiply(fade::QUIET);", 0),
+            ("let c = ink.at_percent(18);", 1),
+            ("let c = ink.at_percent(s.pill_percent);", 0),
+            ("// Color32::BLACK", 0),
+            ("fn f() {}\n#[cfg(test)]\nmod tests {\n    const C: Color32 = Color32::WHITE;\n}", 0),
+        ];
+        for (text, n) in rows {
+            for rel in ["crates/ecad-app/src/x.rs", "crates/ecad-widgets/src/x.rs", "crates/ecad-canvas/src/view/x.rs"] {
+                assert_eq!(written_colour_places(rel, text).len(), *n, "{rel}: {text}");
+            }
+            for table in ["crates/ecad-widgets/src/tokens/shell.rs", "crates/ecad-canvas/src/view/theme.rs"] {
+                assert_eq!(written_colour_places(table, text).len(), 0, "{table}: {text}");
+            }
+        }
+    }
+
     /// The text-error counter counts lines, outside comments.
     #[test]
     fn text_errors_are_counted_by_line() {

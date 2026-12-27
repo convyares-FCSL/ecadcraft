@@ -238,7 +238,7 @@ impl<'a> Builder<'a> {
         let aci7 = matches!(c, Color::ByLayer | Color::ByBlock | Color::Index(7));
         match c {
             Color::True(rgb) => Ink { rgb, aci7: false },
-            _ if self.options.mono => Ink { rgb: Rgb(0, 0, 0), aci7: false },
+            _ if self.options.mono => Ink { rgb: Rgb::BLACK, aci7: false },
             c => Ink { rgb: c.resolve(Color::Index(7), Color::Index(7)), aci7 },
         }
     }

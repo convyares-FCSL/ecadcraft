@@ -3,7 +3,6 @@
 
 use std::collections::HashMap;
 
-use ecad_widgets::Theme;
 use ecad_widgets::tokens::{line, space, ui_type};
 use eframe::egui::{self, TextureHandle};
 
@@ -47,7 +46,7 @@ impl Pictures {
     pub(super) fn show(&mut self, ui: &mut egui::Ui, path: &str, words: &str, most: f32) {
         let light = name(path);
         let dark = format!("{light}-dark");
-        let shown = if ecad_widgets::theme() == Theme::Dark && kept(&dark).is_some() { dark.as_str() } else { light };
+        let shown = if ecad_widgets::SHELL.dark && kept(&dark).is_some() { dark.as_str() } else { light };
         let read = self.read.entry(shown.to_string()).or_insert_with(|| {
             let p = ecad_canvas::pictures::read(kept(shown)?, u32::MAX)?;
             let image = egui::ColorImage::from_rgba_unmultiplied(p.px.map(|v| v as usize), &p.rgba);

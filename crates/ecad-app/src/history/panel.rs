@@ -705,7 +705,10 @@ impl HistoryPanel {
             let x = ui.max_rect().left() + 10.0;
             ui.painter().line_segment(
                 [pos2(x, top), pos2(x, bottom)],
-                Stroke::new(ecad_widgets::tokens::line::EMPHASIS_PX, ecad_widgets::color(ecad_widgets::SHELL.accent).gamma_multiply(0.7)),
+                Stroke::new(
+                    ecad_widgets::tokens::line::EMPHASIS_PX,
+                    ecad_widgets::color(ecad_widgets::SHELL.accent).gamma_multiply(ecad_widgets::tokens::fade::QUIET),
+                ),
             );
         }
         // Show the rows already read first; past them, read the next page.

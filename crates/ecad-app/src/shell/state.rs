@@ -367,8 +367,8 @@ impl Theme {
     /// The interface kit's theme.
     pub fn ui(self) -> ecad_widgets::Theme {
         match self {
-            Theme::Dark => ecad_widgets::Theme::Dark,
-            Theme::Light => ecad_widgets::Theme::Light,
+            Theme::Dark => ecad_widgets::Theme::DARK,
+            Theme::Light => ecad_widgets::Theme::LIGHT,
         }
     }
 }

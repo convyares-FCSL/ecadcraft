@@ -25,14 +25,14 @@ fn background(h: &Harness<'static, App>) -> Option<eframe::egui::Color32> {
 fn the_theme_chosen_in_settings_turns_the_shell_light_and_is_remembered() {
     let mut h = harness();
     assert_eq!(h.state().shell_state().theme, Theme::Dark, "dark by default");
-    assert_eq!(ecad_widgets::theme(), ecad_widgets::Theme::Dark);
-    assert_eq!(ecad_widgets::SHELL.panel, ecad_widgets::tokens::SLATE.panel);
+    assert_eq!(ecad_widgets::theme(), ecad_widgets::Theme::DARK);
+    assert_eq!(ecad_widgets::SHELL.panel, ecad_widgets::tokens::DARK.panel);
     h.state_mut().open_settings(ecad_app::settings::Section::Display);
     h.run_steps(3);
     h.get_by_label("Light").click();
     h.run_steps(3);
     assert_eq!(h.state().shell_state().theme, Theme::Light);
-    assert_eq!(ecad_widgets::theme(), ecad_widgets::Theme::Light);
+    assert_eq!(ecad_widgets::theme(), ecad_widgets::Theme::LIGHT);
     assert_eq!(ecad_widgets::SHELL.panel, ecad_widgets::tokens::LIGHT.panel, "the shell reads the light set");
     assert!(!h.ctx.style_of(eframe::egui::Theme::Dark).visuals.dark_mode, "egui's own widgets follow");
     assert_eq!(h.ctx.style_of(eframe::egui::Theme::Dark).visuals.panel_fill, ecad_widgets::color(ecad_widgets::tokens::LIGHT.panel));
@@ -41,7 +41,7 @@ fn the_theme_chosen_in_settings_turns_the_shell_light_and_is_remembered() {
     assert_eq!(ShellState::from_stored(Some("{}")).0.theme, Theme::Dark);
     h.get_by_label("Dark").click();
     h.run_steps(3);
-    assert_eq!(ecad_widgets::SHELL.panel, ecad_widgets::tokens::SLATE.panel);
+    assert_eq!(ecad_widgets::SHELL.panel, ecad_widgets::tokens::DARK.panel);
     assert!(h.ctx.style_of(eframe::egui::Theme::Dark).visuals.dark_mode);
 }
 
