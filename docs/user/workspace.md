@@ -12,7 +12,8 @@ From the left:
   and **Redo**, and the project and the page shown (`demo › 2 Motor starter`).
 - **Search commands** (Ctrl+Space), centred: pages, tags, symbols and actions. Enter or a click on an
   action runs it on the selection or starts its tool.
-- At the right: the agent icon, whose colour and mark say the state of agent access; click it (or F10) to open or
+- At the right: while an agent changes the project, who has control and **Take back control** (F6,
+  [Agent access](agent-access.md#who-has-control)); the agent icon, whose colour and mark say the state of agent access; click it (or F10) to open or
   close the Agent panel ([Agent access](agent-access.md)). Then the light and dark switch, **Settings**, and **?**,
   whose menu has **Help (F1)** (the guides), **Keyboard shortcuts** (Settings ▸ Shortcuts), **What's new** and
   **About ECAD** (both on Home), **Report a bug** (greyed, not built yet) and the build (`v0.2.7 · build 1a2b3c4d5`).

@@ -194,6 +194,7 @@ const fn fixed(id: &'static str, group: Group, defaults: &'static [&'static str]
 pub const TABLE: &[Entry] = &[
     e("help", Group::Window, &["F1"]),
     e("agent_panel", Group::Window, &["F10"]),
+    e("agent_control", Group::Window, &["F6"]),
     e("home", Group::Window, &["F12"]),
     e("new_project", Group::Window, &["Ctrl+N"]),
     e("open_project", Group::Window, &["Ctrl+O"]),

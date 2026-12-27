@@ -33,7 +33,7 @@ its cross, Esc or the house button again goes back.
 
 Opening or creating a project always leaves Home; the house button brings it back.
 
-**Keys:** **F12** shows Home over the project and goes back; **F10** opens and closes the Agent panel;
+**Keys:** **F12** shows Home over the project and goes back; **F10** opens and closes the Agent panel; **F6** takes back control from an agent, or lets it go on;
 **F1** is Help, opened at the guide of the workspace you are in (Cables in Wiring ▸ Cables, Panel layout
 in Panels, Quick start with no project open). **Ctrl+1** to **Ctrl+9** go to the workspaces in the
 selector's order; **Ctrl+N**, **Ctrl+O** and **Ctrl+,** are New project, Open project and

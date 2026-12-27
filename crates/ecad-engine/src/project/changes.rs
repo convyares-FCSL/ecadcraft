@@ -428,11 +428,27 @@ impl Project {
         self.display.revision_view.as_ref().map(crate::pages::commands::sheets::RevisionView::refusal)
     }
 
+    /// Why the person's edit may not go ahead now: an agent has control of the project. `None` in an agent's own call.
+    pub(crate) fn person_refusal(&self) -> Option<String> {
+        let why = self.caller.control.person_refusal().filter(|_| self.caller.author == ecad_model::Author::User)?;
+        self.caller.control.note_refused();
+        Some(why)
+    }
+
+    /// Why nothing may be written now: [`Self::person_refusal`], else [`Self::view_refusal`].
+    pub(crate) fn write_refusal(&self) -> Option<(ErrorKind, String)> {
+        let view = || self.view_refusal().map(|m| (ErrorKind::ReadOnly, m));
+        self.person_refusal().map(|m| (ErrorKind::Busy, m)).or_else(view)
+    }
+
     fn apply_tx(
         &mut self, pg: &mut Pages<'_>, command: &str, label: &str, ops: Vec<Op>, numbering: bool, kind: Option<ecad_model::TxKind>,
     ) -> Result<ecad_model::TxId, ProjectError> {
         if pg.command_running() {
             return Err(ProjectError::refused("finish or cancel the current command first"));
+        }
+        if let Some(m) = self.person_refusal() {
+            return Err(ProjectError::of(ErrorKind::Busy, m));
         }
         // Any other edit is a Leave of the conflicts waiting.
         self.conflicts.clear();

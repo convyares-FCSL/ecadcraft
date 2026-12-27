@@ -16,7 +16,8 @@
 //!   would record and records nothing, so it runs with writes off too (the allowlist and the file
 //!   refusals still apply). A session command refuses it ([`dry_run_refused`]).
 //! - [`Call::refusal`] replaces [`crate::agent::policy::WRITES_OFF`] when the host refuses writes for a
-//!   reason of its own (the desktop app's Read only, Pause, another writer).
+//!   reason of its own (the desktop app's Read only).
+//! - A command that may change the project takes control of it first ([`crate::agent::control`]), or is refused unrun.
 //! - With [`Call::owned`] (the bridge), `u` and `redo` act only on the session's own steps, and
 //!   every transaction the call keeps is added to them.
 //! - [`as_agent`] records the agent as the author for one call and restores the person after it,
@@ -36,6 +37,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
+use crate::agent::control::Control;
 use crate::agent::{MAX_TRANSACTIONS_PER_CALL, Refused, UNREADABLE, policy, run};
 
 /// The transactions one bridge session recorded (its own steps, for the agent-undo rule and
@@ -85,6 +87,9 @@ impl OwnedSteps {
 
 /// One call through the gate.
 pub struct Call<'a> {
+    /// The agent's session and name: who has control of the project once this call writes.
+    pub session: &'a str,
+    pub name: &'a str,
     /// Whether writes are allowed for this call (`--write`, and on the bridge the window's own
     /// conditions).
     pub write: bool,
@@ -120,10 +125,18 @@ pub(crate) fn may_write(s: &mut Session, p: &ProjectHandle, call: &Call<'_>) -> 
     if !call.write {
         return Err(call.writes_off());
     }
-    match read_only(s, p)? {
-        Some(why) => Err(policy::Refusal::ReadOnly(why).into()),
-        None => Ok(()),
+    if let Some(why) = read_only(s, p)? {
+        return Err(policy::Refusal::ReadOnly(why).into());
     }
+    control(s, p)?.agent_refusal(call.session).map_or(Ok(()), |why| Err(why.into()))
+}
+
+/// Who has control of the project.
+///
+/// # Errors
+/// [`UNREADABLE`] when the project cannot be read (callers refuse: fail closed).
+pub(crate) fn control(s: &mut Session, p: &ProjectHandle) -> Result<Control, ProjectError> {
+    p.read(s, |p, _| p.caller.control.clone()).map_err(|_| ProjectError::of(ErrorKind::Busy, UNREADABLE))
 }
 
 /// The branch shown and the length of its log in memory: where a call's transactions start.
@@ -338,7 +351,10 @@ pub fn execute(s: &mut Session, p: &ProjectHandle, call: &mut Call<'_>, req: &Va
     }
     // A command that may change the project: the check rows are marked as they are before it, so its reply can name
     // the errors and warnings it leaves (an agent does not otherwise read Checks back).
-    let writes = policy::offered(&id) == Some(policy::Offered::Write) && !policy::reads_only(&id, &params);
+    let writes = policy::edits(&id, Some(&params));
+    if writes {
+        control(s, p)?.begin_write(call.session, call.name)?;
+    }
     // One that reads may read the drawing.
     if !writes {
         p.follow_reports(s, true);

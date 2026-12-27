@@ -16,6 +16,8 @@ pub enum Busy {
     Dragging,
     /// Typing at the command line.
     Typing,
+    /// A cell of a table is being edited.
+    Cell,
 }
 
 /// An ECAD dialog that holds agent writes while it is open.
@@ -69,7 +71,7 @@ enum Said {
     Dialog,
     Dragging,
     Typing,
-    NotWriter,
+    Cell,
     Refused,
 }
 
@@ -81,7 +83,7 @@ impl Said {
             Said::Dialog => "the designer has the {title} dialog open",
             Said::Dragging => "the designer is dragging on the drawing",
             Said::Typing => "the designer is typing a command",
-            Said::NotWriter => "another agent ({writer}) is changing this project; this session can read",
+            Said::Cell => "the designer is editing a cell",
             Said::Refused => "Refused: {said}; nothing was changed. Try again when they finish.",
         }
     }
@@ -100,6 +102,7 @@ impl Busy {
             Busy::Dialog(d) => Said::Dialog.told(&[("title", d.title())]),
             Busy::Dragging => Said::Dragging.told(&[]),
             Busy::Typing => Said::Typing.told(&[]),
+            Busy::Cell => Said::Cell.told(&[]),
         }
     }
 
@@ -111,14 +114,10 @@ impl Busy {
             Busy::Dialog(d) => crate::text::format_label(Said::Dialog.english(), &[("title", crate::text::label(d.title()).to_string())]),
             Busy::Dragging => crate::text::label(Said::Dragging.english()).to_string(),
             Busy::Typing => crate::text::label(Said::Typing.english()).to_string(),
+            Busy::Cell => crate::text::label(Said::Cell.english()).to_string(),
         };
         format!(" ({reason})")
     }
-}
-
-/// Said to a write by a session that is not the writer.
-pub fn not_writer(writer: &str) -> String {
-    Said::NotWriter.told(&[("writer", writer)])
 }
 
 /// Said to a write refused after it was held for the hold time, because of `busy`.

@@ -87,10 +87,6 @@
     "en": "Pause",
     "status": "draft"
   },
-  "agent.banner.pause_writes": {
-    "en": "Pause writes",
-    "status": "draft"
-  },
   "agent.banner.paused_agent_changes_are_refused": {
     "en": "paused — agent changes are refused",
     "status": "draft"
@@ -121,10 +117,6 @@
   },
   "agent.banner.waiting_for_you_to_finish_held": {
     "en": "waiting for you to finish{held_what}",
-    "status": "draft"
-  },
-  "agent.busy.another_agent_writer_is_changing_this": {
-    "en": "another agent ({writer}) is changing this project; this session can read",
     "status": "draft"
   },
   "agent.busy.issue_revision": {
@@ -213,10 +205,6 @@
   },
   "agent.refused_ecad_is_still_making_the": {
     "en": "Refused: ECAD is still making the designer the author again after the last agent call; nothing was changed. Try again.",
-    "status": "draft"
-  },
-  "agent.refused_paused_by_the_designer_nothing": {
-    "en": "Refused: paused by the designer; nothing was changed.",
     "status": "draft"
   },
   "agent.the_designer_disconnected_this_agent": {

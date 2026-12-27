@@ -47,6 +47,7 @@ impl Entry {
         match self.id {
             "help" => tr!("shell.top_bar.help"),
             "agent_panel" => tr!("commands.actions.agent_panel"),
+            "agent_control" => tr!("keys.name.agent_control"),
             "home" => tr!("shell.title_bar.home"),
             "new_project" => tr!("shell.top_bar.new_project"),
             "open_project" => tr!("shell.top_bar.open_project"),
