@@ -15,6 +15,7 @@ use super::{Opened, Project, Snap};
 use crate::FileError;
 use crate::chain::{self, ChainKind, Hash};
 use crate::chunks::{self, ChunkSet, Dirty, ModelMeta};
+use crate::compact::Names;
 use crate::record::SCHEMA_VERSION;
 use crate::schema::{
     BranchId, BranchRecord, BranchStatus, CODEC, CONTAINER_VERSION, Cache, FORMAT_PROJECT, Point, RowKind, SNAPSHOT_EVERY_RANGE, STACK_CAP,
@@ -134,6 +135,7 @@ pub(super) struct Loaded {
     pub(super) report: Report,
     pub(super) lineage: Lineage,
     pub(super) head: (u64, Hash),
+    pub(super) names: Names,
     pub(super) snap: Snap,
     pub(super) base_tag_high: HighWater,
     pub(super) snap_ref: Option<SnapshotRef>,
@@ -163,6 +165,14 @@ pub(super) fn load_branch(
     } else if head == 0 && head_chain != seed_chain {
         damage = Some(Damage { seq: Some(0), detail: "the branch head does not match its fork point".into() });
     }
+    let names = match r.names(branch) {
+        Ok(names) => names,
+        Err(StoreError::Damaged(detail)) => {
+            damage.get_or_insert(Damage { seq: None, detail });
+            Names::default()
+        }
+        Err(e) => return Err(e.into()),
+    };
     // The latest snapshot at or before the head, then every other one, the newest first, then the branch's start (the
     // project root, or the parent's state at the fork point): the first that gives a state is shown. Only the first is
     // looked for in a sound file.
@@ -218,6 +228,7 @@ pub(super) fn load_branch(
     let damage =
         damage.or(failure.map(|(i, e)| Damage { seq: snap_seq.checked_add(i as u64).and_then(|n| n.checked_add(1)), detail: e.to_string() }));
     let verified = ledger.head();
+    let names = names.at(verified);
     let verified_chain = if verified == snap_seq + tail_len {
         verified_chain
     } else {
@@ -249,6 +260,7 @@ pub(super) fn load_branch(
         report,
         lineage,
         head: (verified, verified_chain),
+        names,
         snap: Snap { seq: snap_seq, set },
         base_tag_high,
         snap_ref,
@@ -469,6 +481,7 @@ pub(super) fn opened(
         rec,
         lineage: l.lineage,
         head: l.head,
+        names: l.names,
         cache: facts.cache,
         snap: l.snap,
         base_tag_high: l.base_tag_high,
@@ -597,8 +610,9 @@ impl Project {
         let mut prev = seed;
         // The snapshot at the head comes with them, so they go in as blocks, but for those that do not fill one.
         let mut run = Run::new(prev);
+        let mut names = Names::default();
         for tx in ledger.log() {
-            let (bytes, hash) = encode_tx(tx, &prev).map_err(SaveError::Encode)?;
+            let (bytes, hash) = encode_tx(tx, &prev, &mut names).map_err(SaveError::Encode)?;
             if !run.takes(bytes.len()) {
                 saved.bytes += w.append_run(branch, &run)?;
                 run = Run::new(prev);
@@ -614,6 +628,7 @@ impl Project {
                 saved.bytes += w.append_tx(branch, *seq, chain, record)?;
             }
         }
+        saved.bytes += w.put_names(branch, &names)?;
         let assets = super::save::asset_rows(|_| Ok(false), ledger, ledger.log())?;
         crate::batch::put_all(assets, &mut w, &mut saved)?;
         // Version snapshots, then the head: one forward pass over the log.
@@ -700,6 +715,7 @@ impl Project {
             rec,
             lineage,
             head,
+            names,
             cache,
             snap: Snap { seq: snap.0, set: Some(snap.1) },
             base_tag_high: HighWater::new(),

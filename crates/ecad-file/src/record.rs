@@ -1,6 +1,6 @@
-//! Transaction records as JSON values: the flat op form `{"op": name, "v": n, …}`, version
-//! checks and input caps. The project file stores every
-//! transaction as one such record, in canonical form ([`crate::canonical`]).
+//! Transaction records as values: the flat op form `{"op": name, "v": n, …}`, version
+//! checks and input caps. The project file and the recovery journal store every
+//! transaction as one such record, in the compact form ([`crate::compact`]).
 
 use ecad_model as m;
 use ecad_model::TxId;
@@ -10,6 +10,7 @@ use serde_json::{Map, Value};
 use crate::FileError;
 use crate::canonical::MAX_SAFE_INTEGER;
 use crate::chain;
+use crate::compact::{self, Names};
 use crate::records;
 
 /// Meaning of record contents this build reads and writes, written to the file's `schema_version`
@@ -21,7 +22,7 @@ use crate::records;
 /// format goes by unseen.
 ///
 /// What the records hold, field by field, is in `docs/reference/file-format.md`.
-pub const SCHEMA_VERSION: u64 = 14;
+pub const SCHEMA_VERSION: u64 = 15;
 
 /// Longest string in a record (1 MiB).
 pub const MAX_STRING: usize = 1 << 20;
@@ -144,6 +145,22 @@ pub fn tx_value(tx: &m::Transaction) -> Result<Value, FileError> {
         ops: tx.ops.iter().map(op_value).collect::<Result<_, _>>()?,
     };
     serde_json::to_value(&raw).map_err(|e| FileError::json(&e))
+}
+
+/// The bytes of `tx`'s record. `names`, those of the steps before it, gets the ones it brings.
+///
+/// # Errors
+/// As [`tx_value`]; `names` is then as it was.
+pub fn bytes(tx: &m::Transaction, names: &mut Names) -> Result<Vec<u8>, FileError> {
+    compact::write(&tx_value(tx)?, names, tx.seq).map_err(|e| FileError::Compact(e.to_string()))
+}
+
+/// The record in `bytes` as a value, which says all that it holds, read with the `names` of its branch.
+///
+/// # Errors
+/// The bytes are not a value, or use a name that is not known.
+pub fn value(bytes: &[u8], names: &Names) -> Result<Value, FileError> {
+    compact::read(bytes, names).map_err(|e| FileError::NotARecord(e.to_string()))
 }
 
 /// `tx` as the file records it: what [`decode_tx`] gives for its record.

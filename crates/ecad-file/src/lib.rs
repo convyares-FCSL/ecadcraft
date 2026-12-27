@@ -9,14 +9,16 @@
 //!   version but the current one is refused.
 //! - **What the schema version pins**: two hashes of the golden fixture (`tests/all/common`), checked by
 //!   `the_file_format_is_pinned_at_the_schema_version`: the head of its transaction records (record
-//!   fields, op names and versions, the canonical form, the chain), and its snapshot (every chunk key and the
-//!   hash of every chunk's bytes; chunks are serde's form of the model types, see [`chunks`]). A change to
+//!   fields, op names and versions, the compact form, the chain), and its snapshot (every chunk key and the
+//!   hash of every chunk's bytes; chunks hold what serde writes of the model types, see [`chunks`]). A change to
 //!   either fails that test until the pin is renewed, with [`record::SCHEMA_VERSION`] bumped if the last release wrote
 //!   that number. The fixture holds one device of each
 //!   type with every field written out, so a field added to a device type does not compile until the fixture
 //!   names it. Only what the fixture holds is pinned: a model field it leaves at a value serde skips can change
 //!   shape unseen.
-//! - **Integrity** ([`canonical`], [`chain`]): RFC 8785 canonical form (the bytes stored and hashed), and an
+//! - **The compact form** ([`compact`]): the bytes of a step and of a chunk, which read back as JSON without the
+//!   types that wrote them; names and sessions of IDs are written once.
+//! - **Integrity** ([`chain`], [`canonical`]): RFC 8785 canonical form for a definition's content hash, and an
 //!   unkeyed SHA-256 history chain with domain-separated seeds for projects and libraries. It detects
 //!   accidental damage, reordering and divergence; it does not resist deliberate rewriting.
 //! - **The container**: [`schema`] (the tables, keys and records), [`store`] (the database behind ECAD's
@@ -35,8 +37,7 @@
 //! - **Recovery journal** ([`journal`]): a side file beside the project file holding the transactions not
 //!   saved yet, as the transaction records Save writes, checked against the file before they are offered.
 //!
-//! Not here: library files and checkpoints (neither exists yet; a checkpoint record is refused), and other
-//! codecs.
+//! Not here: library files and checkpoints (neither exists yet; a checkpoint record is refused).
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unimplemented, clippy::todo, clippy::unreachable)]
 // Every byte read here may come from a hostile file: no indexing or slicing that can panic.
 #![deny(clippy::indexing_slicing)]
@@ -47,6 +48,7 @@ pub mod canonical;
 pub mod chain;
 pub mod change;
 pub mod chunks;
+pub mod compact;
 mod crc;
 pub mod disk;
 mod error;

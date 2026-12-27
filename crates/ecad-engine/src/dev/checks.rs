@@ -6,7 +6,6 @@ use std::sync::Arc;
 
 use ecad_canvas::doc::Drawing;
 use ecad_model::{Document, Ledger, PageId, Transaction};
-use serde_json::Value;
 
 use super::debug::*;
 use crate::project::HandleMap;
@@ -158,12 +157,13 @@ pub fn verify_store(store: &ecad_file::Store, base: u64, log: &[Transaction], pe
             }
             let mut differ = None;
             let first = log.first().map_or(1, |t| t.seq);
+            let names = r.names(branch).unwrap_or_default();
             // Read together: steps packed in one block are unpacked once.
             let mut stored = r.stored_steps(branch, first..=head.min(persisted)).unwrap_or_default().into_iter();
             for tx in log.iter().filter(|t| t.seq <= head.min(persisted)) {
                 let step = stored.next().and_then(Result::ok).filter(|step| step.seq == tx.seq);
                 let same = step.is_some_and(|step| {
-                    serde_json::from_slice::<Value>(&step.record)
+                    ecad_file::record::value(&step.record, &names)
                         .ok()
                         .and_then(|v| ecad_file::record::decode_tx(&v).ok())
                         .is_some_and(|t| ecad_file::record::recorded(tx).is_ok_and(|own| own == t))
@@ -193,7 +193,7 @@ pub fn verify_store(store: &ecad_file::Store, base: u64, log: &[Transaction], pe
 }
 
 /// Read transaction `seq` from the project file (no project lock) and check that it records
-/// exactly `expected`. `shown` is the record, decompressed; `stored` is the size of its row in the file, which others
+/// exactly `expected`. `shown` is the record as JSON; `stored` is the size of its row in the file, which others
 /// may be packed in with it.
 ///
 /// # Errors
@@ -203,6 +203,7 @@ pub fn read_row(store: &ecad_file::Store, seq: u64, expected: Option<&Transactio
     let branch = r.branches()?.into_iter().find(|(_, b)| b.is_main()).map(|(id, _)| id).ok_or(ProjectError::refused("no main branch"))?;
     let step = r.step(branch, seq)?.ok_or(format!("no row for {seq}")).map_err(ProjectError::refused)?;
     let (stored, record) = (step.place.bytes as u64, step.record);
+    let value = ecad_file::record::value(&record, &r.names(branch)?);
     // The chain value before the first step is the project's seed.
     let seed = match seq {
         1 => Some(ecad_file::chain::seed(ecad_file::chain::ChainKind::Project, ecad_file::project::project_id(&r).map_err(ProjectError::from)?.0)),
@@ -213,8 +214,8 @@ pub fn read_row(store: &ecad_file::Store, seq: u64, expected: Option<&Transactio
         if let Some((_, why)) = linked {
             return Err(ProjectError::from(why));
         }
-        let v: Value = serde_json::from_slice(&record).map_err(|e| ProjectError::refused(format!("not JSON: {e}")))?;
-        let tx = ecad_file::record::decode_tx(&v).map_err(|e| ProjectError::refused(format!("not a transaction record: {e:?}")))?;
+        let tx = ecad_file::record::decode_tx(value.as_ref().map_err(|e| ProjectError::from(e.clone()))?)
+            .map_err(|e| ProjectError::refused(format!("not a transaction record: {e:?}")))?;
         match expected {
             Some(e) if ecad_file::record::recorded(e)? != tx => {
                 Err(ProjectError::refused(format!("transaction {seq} in the file differs from the one in memory")))
@@ -222,7 +223,7 @@ pub fn read_row(store: &ecad_file::Store, seq: u64, expected: Option<&Transactio
             _ => Ok(()),
         }
     })();
-    let mut shown = record;
+    let mut shown = value.as_ref().map_or(record, |v| v.to_string().into_bytes());
     let truncated = shown.len() > MAX_RECORD_SHOWN;
     shown.truncate(MAX_RECORD_SHOWN);
     Ok(RecordBytes { seq, stored, shown, truncated, check })

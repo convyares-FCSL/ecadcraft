@@ -5,12 +5,12 @@ use std::sync::Arc;
 
 use ecad_model::{Document, DocumentParts, History, ModelError, ProjectId, RecordedTx, Transaction, TxId, TxKind};
 use rayon::prelude::*;
-use serde_json::Value;
 
 use super::report::Damage;
 use crate::FileError;
 use crate::chain::{self, ChainKind, Hash};
 use crate::chunks::{self, ChunkSet, ModelMeta};
+use crate::compact::{self, Names};
 use crate::record;
 use crate::records;
 use crate::schema::{BranchId, RowKind, STACK_CAP, VersionRecord};
@@ -18,12 +18,12 @@ use crate::steps::{Step, Steps};
 use crate::store::{Reader, Store, StoreError};
 use ecad_model::naming::tag::HighWater;
 
-/// The transaction a step holds, read from its record.
+/// The transaction a step holds, read from its record with the names of its branch.
 ///
 /// # Errors
 /// It is not a transaction record, or one of another step.
-pub(crate) fn decode_step(step: &Step) -> Result<RecordedTx, FileError> {
-    let value: Value = serde_json::from_slice(&step.record).map_err(|e| FileError::NotARecord(e.to_string()))?;
+pub(crate) fn decode_step(step: &Step, names: &Names) -> Result<RecordedTx, FileError> {
+    let value = record::value(&step.record, names)?;
     record::check_limits(&value)?;
     let held = record::seq_of(&value);
     if held != Some(step.seq) {
@@ -46,21 +46,22 @@ struct Head {
 /// # Errors
 /// One of them is missing, does not fit or does not read.
 fn heads(r: &Reader, branch: BranchId, from: u64, to: u64, prev: Option<Hash>) -> Result<(Hash, Hash, Vec<Head>), FileError> {
+    let names = r.names(branch)?;
     let read = r.steps(branch, from, to, prev)?;
     let (before, after) = (read.before, read.after());
     let steps = read.whole()?;
     let heads = steps.iter().map(|s| {
-        let h: Head = serde_json::from_slice(&s.record).map_err(|e| FileError::TxJson { seq: s.seq, error: e.to_string() })?;
+        let h: Head = compact::read(&s.record, &names).map_err(|e| FileError::TxRecord { seq: s.seq, error: e.to_string() })?;
         if h.seq == s.seq { Ok(h) } else { Err(FileError::RowHolds { seq: s.seq, held: Some(h.seq) }) }
     });
     Ok((before, after, heads.collect::<Result<_, FileError>>()?))
 }
 
-/// The canonical record and chain value of `tx` after `prev`.
-pub(super) fn encode_tx(tx: &Transaction, prev: &Hash) -> Result<(Vec<u8>, Hash), FileError> {
-    let canonical = crate::canonical::canonical(&record::tx_value(tx)?)?;
-    let hash = chain::tx_hash(prev, &canonical);
-    Ok((canonical, hash))
+/// The record and chain value of `tx` after `prev`; `names`, those known before it, gets the ones it brings.
+pub(super) fn encode_tx(tx: &Transaction, prev: &Hash, names: &mut Names) -> Result<(Vec<u8>, Hash), FileError> {
+    let record = record::bytes(tx, names)?;
+    let hash = chain::tx_hash(prev, &record);
+    Ok((record, hash))
 }
 
 /// The undo and redo stacks at a point: their tops, and how many entries lie below what is held
@@ -321,10 +322,15 @@ fn snapshot_parts(r: &Reader, v: &VersionRecord) -> Result<(DocumentParts, Optio
 pub(super) fn read_rows(
     r: &Reader, branch: BranchId, from: u64, to: u64, mut prev: Hash,
 ) -> Result<(Vec<RecordedTx>, Hash, Option<Damage>), StoreError> {
+    let names = match r.names(branch) {
+        Ok(names) => names,
+        Err(StoreError::Damaged(detail)) => return Ok((Vec::new(), prev, Some(Damage { seq: None, detail }))),
+        Err(e) => return Err(e),
+    };
     let read = r.steps(branch, from, to, Some(prev))?;
     let mut out = Vec::with_capacity(read.steps.len());
     for step in &read.steps {
-        match decode_step(step) {
+        match decode_step(step, &names) {
             Ok(tx) => out.push(tx),
             Err(e) => return Ok((out, prev, Some(Damage { seq: Some(step.seq), detail: e.to_string() }))),
         }
@@ -372,9 +378,11 @@ impl History for StoreHistory {
     }
 
     fn transactions(&self, from: u64, to: u64) -> ecad_model::Result<Vec<RecordedTx>> {
-        let read = self.read()?.steps(self.branch, from, to, self.seed_before(from));
+        let r = self.read()?;
+        let names = r.names(self.branch).map_err(|e| ModelError::CorruptLog(e.to_string()))?;
+        let read = r.steps(self.branch, from, to, self.seed_before(from));
         let steps = read.map_err(FileError::from).and_then(Steps::whole).map_err(|e| ModelError::CorruptLog(e.to_string()))?;
-        let decoded = steps.iter().map(|s| decode_step(s).map_err(|e| ModelError::CorruptLog(format!("transaction {}: {e}", s.seq))));
+        let decoded = steps.iter().map(|s| decode_step(s, &names).map_err(|e| ModelError::CorruptLog(format!("transaction {}: {e}", s.seq))));
         decoded.collect()
     }
 

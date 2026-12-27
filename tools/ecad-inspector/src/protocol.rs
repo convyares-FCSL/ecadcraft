@@ -835,6 +835,7 @@ fn log(st: &Store, s: &dyn Source, req: &Request) -> Result<Value, Problem> {
     let hi = head.saturating_sub(from);
     let lo = hi.saturating_sub(count as u64).saturating_add(1).max(1);
     let mut rows = Vec::new();
+    let names = r.names(id).unwrap_or_default();
     if hi >= 1 && count > 0 {
         for step in r.stored_steps(id, lo..=hi).map_err(engine)?.into_iter().rev() {
             let step = match step {
@@ -847,7 +848,7 @@ fn log(st: &Store, s: &dyn Source, req: &Request) -> Result<Value, Problem> {
                     continue;
                 }
             };
-            let value = serde_json::from_slice::<Value>(&step.record).ok();
+            let value = ecad_file::record::value(&step.record, &names).ok();
             let v = value.clone().unwrap_or(Value::Null);
             let mut row = json!({
                 "seq": step.seq,
@@ -1008,7 +1009,7 @@ fn row(st: &Store, req: &Request) -> Result<Value, Problem> {
             v["truncated"] = json!(value.len() > MAX_RAW);
         } else {
             v["form"] = json!("readable");
-            match text::decode_raw(t, key, value) {
+            match text::decode_raw(t, key, value, &text::names_of(&r, t, key)) {
                 Ok((_, decoded)) => v["decoded"] = decoded,
                 Err(e) => v["decode_error"] = json!(e),
             }

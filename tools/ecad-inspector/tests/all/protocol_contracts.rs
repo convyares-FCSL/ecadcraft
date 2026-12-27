@@ -49,7 +49,7 @@ fn every_op_answers_in_shape_on_the_rich_fixture() {
             assert_eq!(o["open"]["state"], "clean");
             assert_eq!(o["open"]["branch"], "main");
             assert_eq!(o["meta"]["container_version"], 2);
-            assert_eq!(o["meta"]["codec"], "json/1");
+            assert_eq!(o["meta"]["codec"], "bin/1");
             assert_eq!(o["chain"]["ok"], true);
             assert_eq!(o["counts"]["devices"], 3);
             assert_eq!(o["counts"]["wires"], 2);
@@ -137,7 +137,7 @@ fn every_op_answers_in_shape_on_the_rich_fixture() {
         }),
         (json!({"op": "tables"}), |o| {
             let names: Vec<&str> = o["tables"].as_array().unwrap().iter().map(|t| t["name"].as_str().unwrap()).collect();
-            assert_eq!(names, ["meta", "branches", "transactions", "versions", "chunks", "assets"]);
+            assert_eq!(names, ["meta", "branches", "names", "transactions", "versions", "chunks", "assets"]);
             assert_eq!(o["meta"]["format"], "ecad-project");
         }),
         (json!({"op": "rows", "table": "transactions", "count": 2}), |o| {
@@ -235,7 +235,7 @@ fn a_block_shows_every_step_in_both_views() {
     let bytes = unhex(ok(&raw)["hex"].as_str().unwrap());
     assert_eq!((ok(&raw)["truncated"].clone(), bytes.len()), (json!(false), block["size"].as_u64().unwrap() as usize));
     let key = unhex(block["key"].as_str().unwrap());
-    assert_eq!(&ecad_inspector::text::decode_raw("transactions", &key, &bytes).unwrap().1, decoded);
+    assert_eq!(&unpack_step(&path, &key, &bytes).unwrap(), decoded);
 
     let log = ask(s, json!({"op": "log", "from": 20, "count": 20, "detail": true}));
     let log = ok(&log)["rows"].as_array().unwrap();
@@ -523,7 +523,7 @@ fn hostile_files_get_a_reply_never_a_panic() {
         };
         let mut flipped = true;
         {
-            use ecad_file::schema::{BRANCHES, CHUNKS, META, TRANSACTIONS, VERSIONS};
+            use ecad_file::schema::{BRANCHES, CHUNKS, META, NAMES, TRANSACTIONS, VERSIONS};
             match table {
                 "meta" => {
                     let mut t = w.open_table(META).unwrap();
@@ -532,6 +532,11 @@ fn hostile_files_get_a_reply_never_a_panic() {
                 }
                 "branches" => {
                     let mut t = w.open_table(BRANCHES).unwrap();
+                    let (k, v) = t.iter().unwrap().next().unwrap().map(|(k, v)| (k.value(), v.value().to_vec())).unwrap();
+                    t.insert(k, flip(v).as_slice()).unwrap();
+                }
+                "names" => {
+                    let mut t = w.open_table(NAMES).unwrap();
                     let (k, v) = t.iter().unwrap().next().unwrap().map(|(k, v)| (k.value(), v.value().to_vec())).unwrap();
                     t.insert(k, flip(v).as_slice()).unwrap();
                 }

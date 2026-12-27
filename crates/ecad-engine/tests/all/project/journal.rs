@@ -243,8 +243,14 @@ fn a_change_the_ledger_refuses_is_kept_aside_before_the_journal_is_cut() {
     // The second change now adds what the first added: the ledger's check refuses it.
     let journal = journal_of(&path);
     let header = ecad_file::journal::read_header(&journal).unwrap();
+    let names = ecad_file::Store::open(std::path::Path::new(&path), false)
+        .unwrap()
+        .reader()
+        .unwrap()
+        .names(ecad_file::schema::BranchId(header.branch))
+        .unwrap();
     let bad = ecad_model::Transaction { ops: t1.ops.clone(), ..t2 };
-    ecad_file::journal::Writer::create(&journal, &header).unwrap().append(&[t1, bad]).unwrap();
+    ecad_file::journal::Writer::create(&journal, &header, names).unwrap().append(&[t1, bad]).unwrap();
     let written = std::fs::read(&journal).unwrap();
 
     let (mut h, summary) = reopen(&path);

@@ -211,3 +211,11 @@ pub(crate) fn ask(src: Option<&dyn ecad_inspector::source::Source>, request: ser
 pub(crate) fn unhex(hex: &str) -> Vec<u8> {
     (0..hex.len()).step_by(2).map(|i| u8::from_str_radix(&hex[i..i + 2], 16).unwrap()).collect()
 }
+
+/// A `transactions` row's bytes of the file at `path` as [`ecad_inspector::text::decode_raw`] shows them, by the names of its
+/// branch.
+pub(crate) fn unpack_step(path: &std::path::Path, key: &[u8], bytes: &[u8]) -> std::result::Result<serde_json::Value, String> {
+    let r = ecad_file::Store::open(path, false).unwrap().reader().unwrap();
+    let names = ecad_inspector::text::names_of(&r, "transactions", key);
+    ecad_inspector::text::decode_raw("transactions", key, bytes, &names).map(|(_, value)| value)
+}

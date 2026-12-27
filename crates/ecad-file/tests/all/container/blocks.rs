@@ -33,8 +33,7 @@ fn blocks(s: &Store) -> Vec<(u64, u64)> {
 /// The chain values of `log` on main, worked out here from the records: the one after step `n` at `n`.
 fn chains(log: &[Transaction]) -> Vec<Hash> {
     let mut out = vec![chain::seed(ChainKind::Project, PROJECT.0)];
-    for tx in log {
-        let record = ecad_file::canonical::canonical(&ecad_file::record::tx_value(tx).unwrap()).unwrap();
+    for record in records_of(log) {
         out.push(chain::tx_hash(out.last().unwrap(), &record));
     }
     out
@@ -50,8 +49,9 @@ fn assert_holds(s: &Store, log: &[Transaction], why: &str) {
     assert_eq!(r.last_seq(main).unwrap(), Some(head), "{why}");
     let all = r.steps(main, 1, head, Some(want[0])).unwrap();
     assert!(all.stopped.is_none() && all.steps.len() as u64 == head, "{why}: {:?}", all.stopped);
+    let names = r.names(main).unwrap();
     for (step, tx) in all.steps.iter().zip(log) {
-        let value = serde_json::from_slice(&step.record).unwrap();
+        let value = ecad_file::record::value(&step.record, &names).unwrap();
         assert_eq!(ecad_file::record::decode_tx(&value).unwrap(), ecad_file::record::recorded(tx).unwrap(), "{why}");
         assert_eq!((step.seq, step.chain), (tx.seq, want[tx.seq as usize]), "{why}");
         assert_eq!(r.chain(main, tx.seq).unwrap(), Some(step.chain), "{why}");

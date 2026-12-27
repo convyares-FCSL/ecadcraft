@@ -5,7 +5,7 @@
 use crate::common::op_record;
 use std::path::PathBuf;
 
-use crate::common::{PROJECT, SEED, WRITER};
+use crate::common::{PROJECT, SEED, WRITER, chunk_json, chunk_of_json};
 use ecad_file::{Project, Store};
 use ecad_model::objects::styles::{StandardHeader, StyleLayer, StyleRecord, StyleRef};
 use ecad_model::{Author, Ledger, ObjectRef, Op, StandardId};
@@ -130,7 +130,7 @@ fn a_potential_row_with_a_colour_is_refused() {
     });
     let (set, chunks) = build_full(&doc, &ModelMeta::default()).unwrap();
     let h = set.chunks[PROJECT_KEY];
-    let text = String::from_utf8(chunks.iter().find(|c| c.hash == h).unwrap().body.clone()).unwrap();
+    let text = chunk_json(&chunks.iter().find(|c| c.hash == h).unwrap().body);
     assert!(!text.contains(r#""colour":"#), "the table stores no colour: {text}");
     let old = text.replacen(r#""numbered":true"#, r#""numbered":true,"colour":"BN","cross_section":"2.5""#, 1);
     assert_ne!(old, text);
@@ -138,7 +138,7 @@ fn a_potential_row_with_a_colour_is_refused() {
         .chunks
         .iter()
         .map(|(k, h)| {
-            let b = if k == PROJECT_KEY { old.clone().into_bytes() } else { chunks.iter().find(|c| c.hash == *h).unwrap().body.clone() };
+            let b = if k == PROJECT_KEY { chunk_of_json(&old) } else { chunks.iter().find(|c| c.hash == *h).unwrap().body.clone() };
             (k.clone(), b)
         })
         .collect();
@@ -156,14 +156,14 @@ fn a_potential_row_without_an_id_is_refused_naming_the_field() {
     doc.edit_parts(|parts| parts.settings.wiring.potentials = rows);
     let (set, chunks) = build_full(&doc, &ModelMeta::default()).unwrap();
     let h = set.chunks[PROJECT_KEY];
-    let text = String::from_utf8(chunks.iter().find(|c| c.hash == h).unwrap().body.clone()).unwrap();
+    let text = chunk_json(&chunks.iter().find(|c| c.hash == h).unwrap().body);
     let old = text.replacen(&first, "", 1);
     assert_ne!(old, text, "the row stores its id: {text}");
     let bodies: Vec<(String, Vec<u8>)> = set
         .chunks
         .iter()
         .map(|(k, h)| {
-            let b = if k == PROJECT_KEY { old.clone().into_bytes() } else { chunks.iter().find(|c| c.hash == *h).unwrap().body.clone() };
+            let b = if k == PROJECT_KEY { chunk_of_json(&old) } else { chunks.iter().find(|c| c.hash == *h).unwrap().body.clone() };
             (k.clone(), b)
         })
         .collect();

@@ -714,3 +714,36 @@ fn a_pasted_cell_that_does_not_fit_is_told() {
     assert!(left.len() == why.len() && left.iter().zip(why).all(|(l, w)| l.0 == w.0 && l.1.contains(w.1)), "{left:?}");
     assert!(f.h.doc().devices()[&f.strip].device_type.as_strip().unwrap().jumper_bars.is_empty());
 }
+
+/// A field set on a part keeps the part lines of the strip that uses it, and every other part of the strip: on one
+/// terminal's part, on a terminal type's and an accessory's, and on a part the strip and one of its lines both are.
+#[test]
+fn a_field_of_a_part_leaves_the_strips_part_lines_as_they_are() {
+    let mut f = fixture(0x0360_0c07);
+    let s = f.strip.hex();
+    f.h.run("partset", json!({"device": s, "manufacturer_part_no": "TB-1"})).unwrap();
+    f.h.run("strippart", json!({"strip": s, "at": "1", "manufacturer_part_no": "TB-10"})).unwrap();
+    f.h.run("strippart", json!({"strip": s, "item": "end_stop", "manufacturer_part_no": "ES-1"})).unwrap();
+    for pn in ["EP-1", "TB-1"] {
+        f.h.run("partline", json!({"device": s, "add": {"manufacturer_part_no": pn, "qty": "2", "for": "1"}})).unwrap();
+    }
+    let device = |f: &mut F| f.h.doc().devices()[&f.strip].clone();
+    let suppliers = |d: &ecad_model::Device| {
+        let strip = d.device_type.as_strip().unwrap();
+        let of = |p: Option<&ecad_model::objects::parts::PartLine>| p.and_then(|p| p.supplier()).unwrap_or("-").to_string();
+        let mut v = vec![of(d.main.as_deref()), of(strip.blocks().find_map(|(_, b)| b.part.as_deref())), of(strip.parts.values().next())];
+        v.extend(d.accessories.iter().map(|a| of(Some(&a.line))));
+        v.join(" ")
+    };
+    let before = device(&mut f);
+    assert_eq!(before.accessories.len(), 2);
+    for (pn, now) in [("TB-10", "- S - - -"), ("ES-1", "- S S - -"), ("TB-1", "S S S - S"), ("EP-1", "S S S S S")] {
+        f.h.run("partfield", json!({"manufacturer_part_no": pn, "field": "supplier", "value": "S"})).unwrap();
+        assert_eq!(suppliers(&device(&mut f)), now, "{pn}");
+    }
+    for pn in ["TB-10", "ES-1", "TB-1", "EP-1"] {
+        f.h.run("partfield", json!({"manufacturer_part_no": pn, "field": "supplier", "value": Value::Null})).unwrap();
+    }
+    assert_eq!(device(&mut f), before, "cleared again, the strip is as it was");
+    f.h.check();
+}

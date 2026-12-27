@@ -610,7 +610,7 @@ fn every_op_kind_renders_raw_and_readable() {
         assert_eq!(raw["form"], "raw");
         assert!(!hex.is_empty() && hex.len() == 2 * raw["size"].as_u64().unwrap() as usize && raw["truncated"] == false, "{key}: {raw:#}");
         // Raw is the same steps: its bytes unpack to what Readable shows.
-        let (_, unpacked) = ecad_inspector::text::decode_raw("transactions", &unhex(key), &unhex(hex)).unwrap_or_else(|e| panic!("{key}: {e}"));
+        let unpacked = unpack_step(&path, &unhex(key), &unhex(hex)).unwrap_or_else(|e| panic!("{key}: {e}"));
         assert_eq!(&unpacked, decoded, "{key}");
         match decoded["steps"].as_array() {
             Some(steps) => shown.extend(steps.iter().map(|step| step["record"].clone())),

@@ -2039,3 +2039,20 @@ pub(crate) fn unpack_steps(p: &std::path::Path, branch: ecad_file::schema::Branc
     }
     w.commit().unwrap();
 }
+
+/// The records of `txs` as a project file of theirs stores them, the names of the first numbered from none.
+pub(crate) fn records_of(txs: &[Transaction]) -> Vec<Vec<u8>> {
+    let mut names = ecad_file::compact::Names::default();
+    txs.iter().map(|tx| ecad_file::record::bytes(tx, &mut names).unwrap()).collect()
+}
+
+/// The body of a snapshot chunk as JSON text.
+pub(crate) fn chunk_json(body: &[u8]) -> String {
+    ecad_file::compact::read::<serde_json::Value>(body, &ecad_file::compact::Names::default()).unwrap().to_string()
+}
+
+/// The body of a snapshot chunk that holds what the JSON `text` says.
+pub(crate) fn chunk_of_json(text: &str) -> Vec<u8> {
+    let value: serde_json::Value = serde_json::from_str(text).unwrap();
+    ecad_file::compact::write(&value, &mut ecad_file::compact::Names::default(), 0).unwrap()
+}

@@ -8,6 +8,8 @@
 use std::collections::BTreeMap;
 use std::path::Path;
 
+use ecad_file::compact::{self, Names};
+use ecad_file::schema::BranchId;
 use serde_json::Value;
 
 /// The bytes of one kind of record.
@@ -29,16 +31,23 @@ pub fn table(path: &Path) -> Result<String, String> {
     let mut sizes: BTreeMap<String, Size> = BTreeMap::new();
     let mut names: BTreeMap<[u8; 32], String> = BTreeMap::new();
     let mut chunks: Vec<(Vec<u8>, u64, u64)> = Vec::new();
+    let mut known: Option<(BranchId, Names)> = None;
     r.raw_rows(|table, key, v| {
         match table {
             "transactions" => {
                 let steps = ecad_file::steps::StepRow::read(seq_of(key)?, v).and_then(|r| r.steps()).map_err(engine)?;
                 let share = v.len() as f64 / steps.iter().map(|s| s.record.len()).sum::<usize>().max(1) as f64;
+                let branch = BranchId(*key.first_chunk().ok_or_else(|| ecad_file::StoreError::Engine("a key of the wrong length".into()))?);
+                if known.as_ref().is_none_or(|(b, _)| *b != branch) {
+                    known = Some((branch, r.names(branch)?));
+                }
+                let Some((_, words)) = known.as_mut() else { return Ok(()) };
                 for step in steps {
-                    let value: Value = serde_json::from_slice(&step.record).map_err(|e| ecad_file::StoreError::Engine(e.to_string()))?;
+                    let value = ecad_file::record::value(&step.record, words).map_err(engine)?;
                     let mut left = step.record.len() as u64;
                     for op in value.get("ops").and_then(Value::as_array).into_iter().flatten() {
-                        let raw = op.to_string().len() as u64;
+                        // Every name in it is known, so this adds none.
+                        let raw = compact::write(op, words, 0).map_err(|e| ecad_file::StoreError::Engine(e.to_string()))?.len() as u64;
                         let name = op.get("op").and_then(Value::as_str).unwrap_or("?");
                         add(&mut sizes, format!("history {name}"), raw, raw as f64 * share);
                         left = left.saturating_sub(raw);
@@ -62,6 +71,7 @@ pub fn table(path: &Path) -> Result<String, String> {
                 }
                 add(&mut sizes, "snapshot list".into(), v.len() as u64, v.len() as f64);
             }
+            "names" => add(&mut sizes, "history names".into(), v.len() as u64, v.len() as f64),
             _ => {}
         }
         Ok(())

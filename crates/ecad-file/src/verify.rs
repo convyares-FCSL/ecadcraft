@@ -32,6 +32,7 @@ use super::schema::{BranchId, BranchRecord, RowKind, VersionRecord};
 use super::store::{Reader, Store};
 use crate::FileError;
 use crate::chain::{self, Hash};
+use crate::compact::{self, Names};
 
 /// What Verify found: one line per fact, and whether everything held.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -190,6 +191,19 @@ fn chain_branch(
     let mut prev = seed;
     let mut chains = vec![prev];
     let mut txs = Vec::new();
+    // The names its steps are read with, and the list its parent and they themselves give.
+    let fork = line.first().and_then(|l| l.fork).and_then(|(p, seq)| Some((line.get(p)?.branch, seq)));
+    let start = match fork {
+        Some((parent, seq)) => r.names(parent).ok().map(|n| n.at(seq).forked()),
+        None => Some(Names::default()),
+    };
+    let names = r.names(id).or_else(|e| {
+        rep.fail(format!("{name}: {e}"));
+        r.names_carried(id, start.clone().unwrap_or_default())
+    });
+    let names = names.unwrap_or_default();
+    // A parent whose own list does not read is named with that branch.
+    let mut carried = start.unwrap_or_else(|| names.clone().at(0));
     // Read in slices, so a long history never holds every stored row at once.
     let mut from = 1u64;
     'rows: while from <= last {
@@ -206,7 +220,12 @@ fn chain_branch(
             }
         };
         for step in &read.steps {
-            match super::project::decode_step(step) {
+            if let Err(e) = compact::carried(&step.record).and_then(|c| carried.take_in(c, step.seq)) {
+                rep.fail(format!("{name}: transaction {}: {e}", step.seq));
+                intact = false;
+                break 'rows;
+            }
+            match super::project::decode_step(step, &names) {
                 Ok(tx) => txs.push(tx),
                 Err(e) => {
                     rep.fail(format!("{name}: transaction {}: {e}", step.seq));
@@ -231,6 +250,9 @@ fn chain_branch(
     if intact && (rec.head.seq != last || rec.head.hash().ok() != Some(prev)) {
         rep.fail(format!("{name}: the head ({}) is not the last transaction ({last})", rec.head.seq));
         intact = false;
+    }
+    if intact && carried != names {
+        rep.fail(format!("{name}: the list of names is not the one its transactions give"));
     }
     let n = txs.len() as u64;
     if line.len() == 1 {

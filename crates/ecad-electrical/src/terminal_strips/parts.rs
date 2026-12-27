@@ -174,34 +174,11 @@ pub fn set_op(doc: &Document, owner: Owner, slot: Slot<'_>, line: PartLine) -> R
 /// A line that is not well formed, a jumper bar or terminal the strip does not have, a jumper bar's or terminal's part on
 /// the project, or `owner` no strip.
 pub fn set_ops(doc: &Document, owner: Owner, edits: Vec<(Slot<'_>, PartLine)>) -> Result<Option<Op>, CmdError> {
-    for (slot, line) in &edits {
-        if let Some(p) = line.problem() {
-            return Err(CmdError::refused(format!("The {} part: {p}.", slot.words())));
-        }
-    }
     match owner {
         Owner::Strip(c) => {
             let d = doc.devices().get(&c).ok_or(CmdError::NotFound(ecad_model::Noun::Strip))?;
-            let Some(s) = d.device_type.as_strip() else {
-                return Err(CmdError::refused(format!("{} is not a terminal strip.", crate::devices::tags::tag_words(doc, c))));
-            };
             let mut after = d.clone();
-            let mut strip = s.clone();
-            for (slot, line) in edits {
-                match slot {
-                    // Feed-through's part is the strip's main part.
-                    Slot::Type(t) if *t == *tt::feedthrough() => after.main = (!line.is_blank()).then(|| Box::new(line)),
-                    Slot::Jumper(n) if !strip.jumper_bars.contains_key(&n) => {
-                        return Err(CmdError::refused(format!("{} has no jumper bar {n}.", crate::devices::tags::tag_words(doc, c))));
-                    }
-                    Slot::Terminal(l) if strip.block(l).is_none() => {
-                        let l: String = l.chars().take(tt::MAX_POSITION_CHARS).collect();
-                        return Err(CmdError::refused(format!("{} has no position {l}.", crate::devices::tags::tag_words(doc, c))));
-                    }
-                    _ => put(&mut strip, &slot, line),
-                }
-            }
-            after.device_type = ecad_model::DeviceType::TerminalStrip(strip);
+            put_all(doc, c, &mut after, edits)?;
             Ok((after != *d).then(|| Op::ModifyDevice { id: c, before: d.clone(), after }))
         }
         Owner::Project => {
@@ -209,6 +186,7 @@ pub fn set_ops(doc: &Document, owner: Owner, edits: Vec<(Slot<'_>, PartLine)>) -
             let mut holder =
                 TerminalStrip { parts: before.strips.parts.clone(), terminal_parts: before.strips.terminal_parts.clone(), ..Default::default() };
             for (slot, line) in edits {
+                well_formed(&slot, &line)?;
                 if let Slot::Jumper(n) = slot {
                     return Err(CmdError::refused(format!("Jumper bar {n}'s own part is its strip's; give the strip.")));
                 }
@@ -223,6 +201,34 @@ pub fn set_ops(doc: &Document, owner: Owner, edits: Vec<(Slot<'_>, PartLine)>) -
             Ok((after != before).then_some(Op::SetProjectSettings { before, after }))
         }
     }
+}
+
+/// `device`, a copy of strip `c`, with each slot's own line set (blank: removed). Everything else on it stays as it is.
+///
+/// # Errors
+/// A line that is not well formed, a jumper bar or terminal the strip does not have, or `c` no strip.
+pub(crate) fn put_all(doc: &Document, c: DeviceId, device: &mut ecad_model::Device, edits: Vec<(Slot<'_>, PartLine)>) -> Result<(), CmdError> {
+    let refused = |what: String| CmdError::refused(format!("{} {what}.", crate::devices::tags::tag_words(doc, c)));
+    let ecad_model::DeviceType::TerminalStrip(strip) = &mut device.device_type else {
+        return Err(refused("is not a terminal strip".to_string()));
+    };
+    for (slot, line) in edits {
+        well_formed(&slot, &line)?;
+        match slot {
+            // Feed-through's part is the strip's main part.
+            Slot::Type(t) if *t == *tt::feedthrough() => device.main = (!line.is_blank()).then(|| Box::new(line)),
+            Slot::Jumper(n) if !strip.jumper_bars.contains_key(&n) => return Err(refused(format!("has no jumper bar {n}"))),
+            Slot::Terminal(l) if strip.block(l).is_none() => {
+                return Err(refused(format!("has no position {}", l.chars().take(tt::MAX_POSITION_CHARS).collect::<String>())));
+            }
+            _ => put(strip, &slot, line),
+        }
+    }
+    Ok(())
+}
+
+fn well_formed(slot: &Slot<'_>, line: &PartLine) -> Result<(), CmdError> {
+    line.problem().map_or(Ok(()), |p| Err(CmdError::refused(format!("The {} part: {p}.", slot.words()))))
 }
 
 /// The accessories of one's own strip `s` has, or has a part for, by name.

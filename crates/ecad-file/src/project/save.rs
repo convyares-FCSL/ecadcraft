@@ -13,6 +13,7 @@ use crate::FileError;
 use crate::batch::Row;
 use crate::chain::Hash;
 use crate::chunks::{self, Dirty, ModelMeta};
+use crate::compact::Names;
 use crate::schema::{
     BranchId, BranchRecord, BranchStatus, Cache, MergeRow, Merged, Point, Release, RowKind, STACK_CAP, SnapshotRef, VersionRecord, asset_hash,
     auto_name,
@@ -67,6 +68,7 @@ pub struct Prepared {
 struct Next {
     rec: BranchRecord,
     head: (u64, Hash),
+    names: Names,
     snap: Snap,
     cache: Cache,
     txs: Vec<TxId>,
@@ -157,11 +159,15 @@ impl Project {
         let mut chains: BTreeMap<u64, Hash> = BTreeMap::new();
         chains.insert(head, prev);
         let mut rows = Vec::with_capacity(pending.len() + 2);
+        let mut names = self.names.clone();
         for tx in &pending {
-            let (record, chain) = encode_tx(tx, &prev).map_err(SaveError::Encode)?;
+            let (record, chain) = encode_tx(tx, &prev, &mut names).map_err(SaveError::Encode)?;
             rows.push(Row::Tx { branch: self.branch, seq: tx.seq, chain, record });
             chains.insert(tx.seq, chain);
             prev = chain;
+        }
+        if names.len() != self.names.len() {
+            rows.push(Row::Names { branch: self.branch, names: names.clone() });
         }
         rows.extend(asset_rows(|h| r.has_asset(h), ledger, &pending)?);
         // Versions named or unnamed by these transactions, in order; then an automatic snapshot.
@@ -230,7 +236,7 @@ impl Project {
             after: self.head,
             rows,
             saved,
-            next: Next { rec, head: (end, prev), snap, cache, txs: pending.iter().map(|t| t.id).collect(), reopened: follow.reopened },
+            next: Next { rec, head: (end, prev), names, snap, cache, txs: pending.iter().map(|t| t.id).collect(), reopened: follow.reopened },
         }))
     }
 
@@ -243,6 +249,7 @@ impl Project {
         let Written { saved, next } = written;
         self.rec = next.rec;
         self.head = next.head;
+        self.names = next.names;
         self.snap = next.snap;
         self.snap_ref = next.cache.latest.get(&self.branch.hex()).cloned();
         self.cache = next.cache;
