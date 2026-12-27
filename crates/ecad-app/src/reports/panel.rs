@@ -894,8 +894,8 @@ impl PrintBook {
     pub fn params(&self) -> PrintbookParams {
         let scope = match self.scope {
             ScopeKind::All => ScopeParam::Word("all".to_string()),
-            ScopeKind::Folder => ScopeParam::Pick { folder: self.folders.get(self.folder).map(|f| f.0), pages: None },
-            ScopeKind::Pages => ScopeParam::Pick { folder: None, pages: Some(self.pages.clone()) },
+            ScopeKind::Folder => ScopeParam::Pick { folder: self.folders.get(self.folder).map(|f| f.0), pages: None, page: None, sheet: None },
+            ScopeKind::Pages => ScopeParam::pages(self.pages.clone()),
         };
         let colour = if self.mono { PrintColour::Mono } else { PrintColour::Colour };
         PrintbookParams {

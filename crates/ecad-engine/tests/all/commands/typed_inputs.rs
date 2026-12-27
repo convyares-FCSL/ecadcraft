@@ -360,7 +360,7 @@ fn the_output_commands_refuse_input_uniformly() {
 /// Rule refusals of the box and report commands keep their words.
 #[test]
 fn the_output_commands_keep_their_rule_words() {
-    let scope = "`scope` is \"all\", {folder: id} or {pages: \"100, 105-110\"}";
+    let scope = "`scope` is \"all\", {folder: id}, {pages: \"100, 105-110\"} or {page: id, sheet: 0}";
     let rows: &[(&str, Value, &str)] = &[
         (
             "locationbox",

@@ -14,7 +14,9 @@
 //! - Printing is a one-off on request: it reads the project (a full build is allowed here) and
 //!   records nothing.
 //!
-//! Excluded: printing to a physical printer.
+//! - For a printer the sheets may go on another paper or at another scale ([`OnPaper`]), one file for each paper ([`Files`]).
+//!
+//! Excluded: the printer itself ([`super::print`]).
 
 use crate::ProjectError;
 use std::collections::{BTreeMap, BTreeSet};
@@ -24,9 +26,11 @@ use ecad_canvas::doc::color::{Color, Rgb};
 use ecad_canvas::doc::{Drawing, EntityStore, Fill, FillPattern, Handle, PictureFiles};
 use ecad_canvas::geom::{Mat3, Vec2};
 use ecad_model::document::book::{self, Book};
-use ecad_model::document::sheet::{paper_for, unit_scale};
+use ecad_model::document::sheet::{paper_for, paper_mm, unit_scale};
 use ecad_model::objects::output_set::{LeftOut, OutputSet, OutputSettings, PrintLayer};
 use ecad_model::{CableId, Document, FolderId, OutputSetId, PageId, Pt};
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
 
 use super::links::{Link, References};
 use super::pdf::Drawn;
@@ -45,6 +49,8 @@ pub enum Scope {
     Folder(FolderId),
     /// Page numbers and ranges, comma-separated; a report's sheet is a page with its own number (`401`).
     Pages(String),
+    /// One page, or one of its sheets (0-based).
+    Page(PageId, Option<usize>),
     /// What an output set has.
     Set(OutputSetId),
 }
@@ -101,6 +107,13 @@ pub fn resolve_with(doc: &Document, scope: &Scope, reports: Option<&ReportModels
             let mut set = BTreeSet::new();
             folder_pages(doc, *f, &mut set);
             Ok(Resolved { pages: b.order.iter().copied().filter(|p| set.contains(p)).collect(), ..Resolved::default() })
+        }
+        Scope::Page(page, sheet) => {
+            if !doc.pages().contains_key(page) {
+                return Err(ProjectError::refused(ecad_electrical::CmdError::NotFound(ecad_model::Noun::Page).to_string()));
+            }
+            let only = sheet.iter().map(|s| (*page, BTreeSet::from([*s]))).collect();
+            Ok(Resolved { pages: vec![*page], only, ..Resolved::default() })
         }
         Scope::Set(id) => {
             let Some(set) = doc.output_sets().get(id) else { return Err(ProjectError::refused("The output set no longer exists.")) };
@@ -175,6 +188,96 @@ fn of_set(doc: &Document, b: &Book, set: &OutputSet, reports: Option<&ReportMode
     out
 }
 
+/// A paper a printer takes.
+#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Paper {
+    A4,
+    A3,
+    A2,
+    A1,
+    A0,
+    Letter,
+    Legal,
+    Tabloid,
+    #[serde(rename = "ANSI C")]
+    AnsiC,
+    #[serde(rename = "ANSI D")]
+    AnsiD,
+    #[serde(rename = "ANSI E")]
+    AnsiE,
+}
+
+impl Paper {
+    pub const ALL: [Paper; 11] = [
+        Paper::A4,
+        Paper::A3,
+        Paper::A2,
+        Paper::A1,
+        Paper::A0,
+        Paper::Letter,
+        Paper::Legal,
+        Paper::Tabloid,
+        Paper::AnsiC,
+        Paper::AnsiD,
+        Paper::AnsiE,
+    ];
+
+    /// Its name, as [`paper_mm`] knows it.
+    #[must_use]
+    pub const fn name(self) -> &'static str {
+        match self {
+            Paper::A4 => "A4",
+            Paper::A3 => "A3",
+            Paper::A2 => "A2",
+            Paper::A1 => "A1",
+            Paper::A0 => "A0",
+            Paper::Letter => "Letter",
+            Paper::Legal => "Legal",
+            Paper::Tabloid => "Tabloid",
+            Paper::AnsiC => "ANSI C",
+            Paper::AnsiD => "ANSI D",
+            Paper::AnsiE => "ANSI E",
+        }
+    }
+}
+
+/// How large a sheet is on its paper.
+#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Scale {
+    /// A millimetre of the sheet is a millimetre on paper.
+    #[default]
+    True,
+    /// As large as the paper takes.
+    Fit,
+    /// So many per cent of true size.
+    Percent(u16),
+}
+
+/// The paper the sheets are printed on, and how large they are on it. Each lies in the middle, the same way up as it is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct OnPaper {
+    /// One paper for all; none: each sheet's own.
+    pub paper: Option<Paper>,
+    pub scale: Scale,
+}
+
+/// How the sheets are shared out over files.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Files {
+    /// One file, or volumes where the project sets the most sheets a file holds.
+    #[default]
+    Volumes,
+    /// One file, whatever the project says.
+    One,
+    /// A new file wherever the paper changes: a printer takes one paper for a job.
+    ByPaper,
+    /// A new file wherever the paper changes or is turned: the back of a sheet is turned the way the front is.
+    ByPaperAndWay,
+}
+
+/// How much a sheet may be over its paper's edge and still be whole on it, in millimetres.
+const OVER_MM: f64 = 0.5;
+
 /// One printed sheet on the scratch drawing.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Sheet {
@@ -188,6 +291,8 @@ pub struct Sheet {
     pub exact: bool,
     /// Millimetres in a drawing unit.
     pub mm: f64,
+    /// Millimetres on its paper for a drawing unit.
+    pub scale: f64,
     /// Its page number (a report's further sheet its own: `401`) and its page's title.
     pub number: String,
     pub title: String,
@@ -197,6 +302,92 @@ pub struct Sheet {
     pub links: Vec<Link>,
     /// The words across it while it is not released: under everything else, and light in a black print too.
     pub watermark: Option<Handle>,
+}
+
+impl Sheet {
+    /// Its width and height in millimetres, and its paper's the way up it is used.
+    fn sizes(&self) -> [(f64, f64); 2] {
+        let (long, short) = paper_mm(self.paper);
+        [((self.hi.x - self.lo.x) * self.mm, (self.hi.y - self.lo.y) * self.mm), if self.landscape { (long, short) } else { (short, long) }]
+    }
+
+    /// This sheet on the paper and at the scale `to` says.
+    #[must_use]
+    pub fn on(mut self, to: OnPaper) -> Sheet {
+        if let Some(p) = to.paper {
+            self.paper = p.name();
+        }
+        let [(w, h), (paper_w, paper_h)] = self.sizes();
+        self.scale = self.mm
+            * match to.scale {
+                Scale::True => 1.0,
+                Scale::Fit => (paper_w / w).min(paper_h / h),
+                Scale::Percent(p) => f64::from(p) / 100.0,
+            };
+        self
+    }
+
+    /// How large it is on its paper, true size being 100.
+    #[must_use]
+    pub fn percent(&self) -> f64 {
+        self.scale / self.mm * 100.0
+    }
+
+    /// Whether some of it lies outside its paper.
+    #[must_use]
+    pub fn is_cut(&self) -> bool {
+        let [(w, h), (paper_w, paper_h)] = self.sizes();
+        let k = self.scale / self.mm;
+        w * k > paper_w + OVER_MM || h * k > paper_h + OVER_MM
+    }
+
+    /// The paper of its own size, or its size in millimetres where no paper has it.
+    #[must_use]
+    pub fn own_size(&self) -> String {
+        let [(w, h), _] = self.sizes();
+        let (paper, exact, _) = paper_for(w, h);
+        if exact { paper.to_string() } else { format!("{w:.0} x {h:.0} mm") }
+    }
+}
+
+/// The sheets of `page` of `doc`, where they lie on its own drawing, without what is clickable on them.
+fn sheets_of(doc: &Document, book: &Book, page: PageId, reports: Option<&ReportModels>, on: Option<OnPaper>) -> Vec<Sheet> {
+    let number = book.number(doc, page);
+    let title = doc.pages().get(&page).map(|p| p.title.to_string()).unwrap_or_default();
+    let named = |id: FolderId| Some((id, doc.folders().get(&id)?.name.to_string()));
+    let folders: Vec<_> = book::folder_path(doc, page).into_iter().filter_map(named).collect();
+    let k = unit_scale(doc.settings().length_unit);
+    let sheet = |(index, (lo, hi)): (usize, (Pt, Pt))| {
+        let (paper, exact, landscape) = paper_for((hi.x - lo.x) / k, (hi.y - lo.y) / k);
+        let s = Sheet {
+            page,
+            index,
+            lo,
+            hi,
+            paper,
+            landscape,
+            exact,
+            mm: 1.0 / k,
+            scale: 1.0 / k,
+            number: ecad_electrical::pages::generated::sheet_number(&number, index),
+            title: title.clone(),
+            folders: folders.clone(),
+            links: Vec::new(),
+            watermark: None,
+        };
+        // A sheet of its paper's size prints at its own size: a US paper is a fraction of a millimetre off whole ones.
+        s.on(on.unwrap_or(OnPaper { paper: None, scale: if exact { Scale::True } else { Scale::Fit } }))
+    };
+    ecad_electrical::pages::generated::sheet_windows_of(doc, page, reports).into_iter().enumerate().map(sheet).collect()
+}
+
+/// The sheets of what was `resolved`, in book order, as they lie on paper `on`: nothing is drawn.
+#[must_use]
+pub fn sheets_on(doc: &Document, resolved: &Resolved, reports: Option<&ReportModels>, on: OnPaper) -> Vec<Sheet> {
+    let book = Book::of(doc);
+    let mut out: Vec<Sheet> = resolved.pages.iter().flat_map(|p| sheets_of(doc, &book, *p, reports, Some(on))).collect();
+    out.retain(|s| resolved.prints(s.page, s.index));
+    out
 }
 
 /// The scratch drawing of `pages` and its sheets, in book order.
@@ -319,35 +510,9 @@ impl<'a> Press<'a> {
         Press { doc, images, fan, tol, reports, o, book: Book::of(doc), total, references: References::new(doc) }
     }
 
-    /// The sheets of `page`, where they lie on its own drawing, without what is clickable on them.
+    /// [`sheets_of`] `page`.
     fn sheets(&self, page: PageId) -> Vec<Sheet> {
-        let doc = self.doc;
-        let number = self.book.number(doc, page);
-        let title = doc.pages().get(&page).map(|p| p.title.to_string()).unwrap_or_default();
-        let named = |id: FolderId| Some((id, doc.folders().get(&id)?.name.to_string()));
-        let folders: Vec<_> = book::folder_path(doc, page).into_iter().filter_map(named).collect();
-        let windows = ecad_electrical::pages::generated::sheet_windows_of(doc, page, self.reports);
-        let sheet = |(index, (lo, hi)): (usize, (Pt, Pt))| {
-            let k = unit_scale(doc.settings().length_unit);
-            let (paper, exact, landscape) = paper_for((hi.x - lo.x) / k, (hi.y - lo.y) / k);
-            let number = ecad_electrical::pages::generated::sheet_number(&number, index);
-            Sheet {
-                page,
-                index,
-                lo,
-                hi,
-                paper,
-                landscape,
-                exact,
-                mm: 1.0 / k,
-                number,
-                title: title.clone(),
-                folders: folders.clone(),
-                links: Vec::new(),
-                watermark: None,
-            }
-        };
-        windows.into_iter().enumerate().map(sheet).collect()
+        sheets_of(self.doc, &self.book, page, self.reports, self.o.on)
     }
 
     /// `page` as it prints, and its sheets.
@@ -457,6 +622,11 @@ pub struct Options {
     pub wire_order: bool,
     /// What the pages are drawn without.
     pub without: BTreeSet<PrintLayer>,
+    /// The paper and the scale of a print; none: each sheet's own paper, a size no paper has fitted on the next larger one.
+    pub on: Option<OnPaper>,
+    pub files: Files,
+    /// In mono the pictures are grey too, for a printer that is to use no colour.
+    pub grey_pictures: bool,
 }
 
 impl Options {
@@ -469,6 +639,7 @@ impl Options {
             text_weight: crate::styles::draw::TextWeight::of_regular(set.regular_text),
             wire_order: false,
             without: set.without.clone(),
+            ..Options::default()
         }
     }
 }
@@ -482,6 +653,9 @@ impl Default for Options {
             text_weight: crate::styles::draw::TextWeight::Semibold,
             wire_order: false,
             without: BTreeSet::new(),
+            on: None,
+            files: Files::Volumes,
+            grey_pictures: false,
         }
     }
 }
@@ -520,6 +694,8 @@ pub(crate) fn base64(bytes: &[u8]) -> String {
 pub struct Printed {
     /// (path or `None`, sheets, bytes, PDF bytes when not written).
     pub files: Vec<(Option<String>, usize, usize, Option<Vec<u8>>)>,
+    /// The paper of each file's first sheet, and whether it is landscape.
+    pub papers: Vec<(&'static str, bool)>,
     pub sheets: usize,
     pub generated: usize,
     pub flagged: usize,
@@ -551,19 +727,26 @@ pub fn print(
     done.generated = sheets.iter().filter(|s| generated.contains(&s.page)).count();
     done.flagged = ecad_electrical::pages::generated::flagged(doc, &generated, reports);
     let mut noted = BTreeSet::new();
-    for s in sheets.iter().filter(|s| !s.exact) {
+    for s in sheets.iter().filter(|s| !s.exact && o.on.is_none()) {
         if noted.insert(s.page) {
             let spec = ecad_model::document::sheet::sheet_of(doc, s.page);
             done.notes.push(format!("Page {} ({} x {}) is printed fitted on {}.", book::page_number(doc, s.page), spec.width, spec.height, s.paper));
         }
     }
-    let look = super::pdf::Look { mono: o.mono, lineweights: o.lineweights, compress: true };
+    let look = super::pdf::Look { mono: o.mono, lineweights: o.lineweights, grey_pictures: o.mono && o.grey_pictures, compress: true };
     // The page drawn last: a report that runs on into the next volume is drawn once.
     let mut last: Option<(PageId, Rc<Drawn>)> = None;
     let mut written: Vec<(String, Vec<u8>, usize)> = Vec::new();
     let mut before = 0;
     let most = ecad_electrical::defaults::print::sheets_per_file(doc).unwrap_or(usize::MAX);
-    for (i, vol) in volumes(&sheets, most).into_iter().enumerate() {
+    let shared_out: Vec<&[Sheet]> = match o.files {
+        Files::Volumes => volumes(&sheets, most),
+        Files::One => vec![&sheets],
+        Files::ByPaper => sheets.chunk_by(|a, b| a.paper == b.paper).collect(),
+        Files::ByPaperAndWay => sheets.chunk_by(|a, b| (a.paper, a.landscape) == (b.paper, b.landscape)).collect(),
+    };
+    for (i, vol) in shared_out.into_iter().enumerate() {
+        done.papers.extend(vol.first().map(|s| (s.paper, s.landscape)));
         let bytes = super::pdf::write(vol, look, &mut |page, done| {
             if !progress(before + done, sheets.len()) {
                 return Err(ProjectError::refused("Printing stopped; nothing written."));

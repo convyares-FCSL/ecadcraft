@@ -453,6 +453,8 @@ pub enum PublishRun {
     /// Export the ticked pages as PDF, or as DXF, as the right side's Export does.
     ExportPdf,
     ExportDxf,
+    /// Open the Print window on the ticked pages.
+    Print,
 }
 
 /// What a Calculations ribbon button does.
@@ -1304,9 +1306,6 @@ const NETWORK: &[Group] = &[
     EDITORS,
 ];
 
-/// Why Print is greyed.
-const WHY_PRINTER: &str = "Printing to a printer comes later.";
-
 const OUTPUT: &[Group] = &[
     g(
         "Sets",
@@ -1335,7 +1334,7 @@ const OUTPUT: &[Group] = &[
             b("PDF", Icon::Share, None, Run::Shell(ShellRun::Publish(PublishRun::ExportPdf))),
             b("DXF", Icon::Share, None, Run::Shell(ShellRun::Publish(PublishRun::ExportDxf))),
             LABELS,
-            off("Print", Icon::Share, WHY_PRINTER),
+            b("Print", Icon::Share, None, Run::Shell(ShellRun::Publish(PublishRun::Print))),
         ],
         &[],
     ),
