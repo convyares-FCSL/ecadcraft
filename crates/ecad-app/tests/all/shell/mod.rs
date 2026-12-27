@@ -4,6 +4,8 @@ pub(crate) mod daily_copies;
 pub(crate) mod dismiss_on_the_demo;
 pub(crate) mod fit_key;
 pub(crate) mod frame;
+mod guide_links;
+mod guide_pictures;
 pub(crate) mod home;
 pub(crate) mod host;
 pub(crate) mod hover_tooltip;

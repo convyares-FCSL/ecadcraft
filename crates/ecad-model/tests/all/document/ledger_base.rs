@@ -4,7 +4,10 @@
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
-use ecad_model::{Author, Base, Document, History, Layer, LayerId, Ledger, ModelError, Op, Page, PageId, RecordedTx, Transaction, TxId};
+use ecad_model::{
+    Author, Base, BranchPoint, Document, History, Layer, LayerId, Ledger, ModelError, ObjectRef, Op, Page, PageId, Passes, RecordedTx, StepPoint,
+    Transaction, TxId, TxKind,
+};
 
 /// The full log, counting reads.
 #[derive(Debug)]
@@ -212,4 +215,66 @@ fn stacks_cut_at_the_snapshot_are_read_whole_once_when_undo_goes_below_them() {
     let (mut b, _) = based_capped(&reference, reference.head(), usize::MAX);
     while b.undo(Author::User).is_ok() {}
     assert_eq!(b.stack_rebuilds(), 0);
+}
+
+/// Many edits undone before the snapshot, then all redone and all undone again: what each step is about is read from the
+/// history once, not once for each step.
+#[test]
+fn undo_and_redo_far_below_the_snapshot_read_each_older_step_once() {
+    const EDITS: u64 = 300;
+    let mut reference = Ledger::new(1);
+    for n in 0..EDITS {
+        let set = Op::SetProperty { object: ObjectRef::Project, key: format!("k{n}"), before: None, after: Some("v".into()) };
+        reference.commit(Author::User, "Property", vec![set]).unwrap();
+    }
+    while reference.undo(Author::User).is_ok() {}
+    let at = reference.head();
+    let (mut b, store) = based(&reference, at);
+    for _ in 0..2 {
+        let mut steps = 0;
+        while b.redo(Author::User).is_ok() {
+            steps += 1;
+            assert_eq!(b.first_kind(b.undo_top().unwrap()).unwrap(), TxKind::Edit);
+        }
+        while b.undo(Author::User).is_ok() {
+            steps += 1;
+            assert_eq!(b.first_kind(b.redo_top().unwrap()).unwrap(), TxKind::Edit);
+        }
+        assert_eq!(steps, 2 * EDITS);
+    }
+    // Each step before the snapshot at most twice: as the top of a stack, and as what a later one is about.
+    let reads = store.reads.load(Ordering::SeqCst) as u64;
+    assert!(reads <= 2 * at, "{reads} reads of {at} steps");
+    assert_eq!(b.nets_compared(), 0, "each is an edit");
+}
+
+/// What an undo or a redo is about is the same when it lies before the snapshot, for an edit, a Restore and a merge.
+#[test]
+fn what_a_step_before_the_snapshot_is_about_is_known_through_its_undos_and_redos() {
+    let merge = TxKind::Merge {
+        source: [7; 16],
+        source_head: StepPoint { seq: 1, chain: [0; 32] },
+        ancestor: BranchPoint { branch: [7; 16], seq: 1, chain: [0; 32] },
+    };
+    let mut reference = Ledger::new(1);
+    reference.commit(Author::User, "page 1", vec![page(1)]).unwrap();
+    reference.commit_restore(Author::User, "Back", vec![page(2)], None, Passes::default()).unwrap();
+    reference.commit_merge(Author::User, "Merge", merge, vec![page(3)], None, Passes::default()).unwrap();
+    for _ in 0..3 {
+        reference.undo(Author::User).unwrap();
+        reference.redo(Author::User).unwrap();
+    }
+    for at in 0..=reference.head() {
+        let (mut b, _) = based(&reference, at);
+        for _ in 0..2 {
+            for kind in [merge, TxKind::Restore, TxKind::Edit] {
+                assert_eq!(b.first_kind(b.undo_top().unwrap()).unwrap(), kind, "undo, at {at}");
+                b.undo(Author::User).unwrap();
+            }
+            for kind in [TxKind::Edit, TxKind::Restore, merge] {
+                assert_eq!(b.first_kind(b.redo_top().unwrap()).unwrap(), kind, "redo, at {at}");
+                b.redo(Author::User).unwrap();
+            }
+        }
+    }
 }
