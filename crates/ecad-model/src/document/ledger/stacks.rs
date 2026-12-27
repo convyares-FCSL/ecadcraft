@@ -1,5 +1,7 @@
 //! The undo and redo stacks derived from the log.
 
+use std::collections::BTreeMap;
+
 use crate::error::{ModelError, Result};
 use crate::naming::id::TxId;
 
@@ -19,6 +21,9 @@ pub(super) struct Stacks {
     /// How many entries of the base's stacks (from their tops) have been read so far.
     pub(super) undo_known: u64,
     pub(super) redo_known: u64,
+    /// For each undo and redo pushed: the place of the step it is about, followed through the undos and redos between
+    /// them that were pushed as well. An edit, a Restore or a merge, or a step from before the base.
+    pub(super) about: BTreeMap<u64, u64>,
 }
 
 /// How many stack entries are read from the history at a time, when undo or redo reaches below
@@ -69,14 +74,79 @@ impl Stacks {
                 self.redo_hidden = 0;
             }
             TxKind::Undo { .. } => {
-                self.undo.pop();
+                let of = self.undo.pop();
+                self.note_about(entry.0, of);
                 self.redo.push(entry);
             }
             TxKind::Redo { .. } => {
-                self.redo.pop();
+                let of = self.redo.pop();
+                self.note_about(entry.0, of);
                 self.undo.push(entry);
             }
         }
+    }
+
+    /// Record that step `seq` inverts `of`, the entry it took off a stack.
+    fn note_about(&mut self, seq: u64, of: Option<(u64, TxId)>) {
+        if let Some((of, _)) = of {
+            let first = self.about.get(&of).copied().unwrap_or(of);
+            self.about.insert(seq, first);
+        }
+    }
+}
+
+/// The kinds of the steps before the base, read backwards from it only as far as they were asked for, and each once.
+#[derive(Debug, Default)]
+pub(super) struct Earlier {
+    /// The place and kind of each step read. An undo or a redo whose first step was found has that one's kind.
+    kinds: BTreeMap<TxId, (u64, TxKind)>,
+    /// The oldest place read.
+    from: Option<u64>,
+}
+
+impl Earlier {
+    /// The kind of step `id`, which comes before place `before`; for an undo or a redo that of the edit, Restore or merge
+    /// it is about.
+    ///
+    /// # Errors
+    /// The history could not be read, or does not hold a step before the one that inverts it.
+    pub(super) fn first_kind(&mut self, h: &dyn History, base: u64, mut before: u64, id: TxId) -> Result<TxKind> {
+        let mut at = id;
+        loop {
+            let Some(&(seq, kind)) = self.kinds.get(&at) else {
+                if !self.read_on(h, base)? {
+                    return Err(ModelError::CorruptLog(format!("the history holds no transaction {at} before {before}")));
+                }
+                continue;
+            };
+            if seq >= before {
+                return Err(ModelError::CorruptLog(format!("transaction {at} is at {seq}, not before {before}, which inverts it")));
+            }
+            before = seq;
+            match kind {
+                TxKind::Undo { of } | TxKind::Redo { of } => at = of,
+                TxKind::Edit | TxKind::Restore | TxKind::Merge { .. } => {
+                    if let Some(asked) = self.kinds.get_mut(&id) {
+                        asked.1 = kind;
+                    }
+                    return Ok(kind);
+                }
+            }
+        }
+    }
+
+    /// Read the next older steps; `false` at the start of the history.
+    fn read_on(&mut self, h: &dyn History, base: u64) -> Result<bool> {
+        /// How many transactions are read from the history at a time.
+        const READ: u64 = 64;
+        let to = self.from.map_or(base, |from| from.saturating_sub(1));
+        if to == 0 {
+            return Ok(false);
+        }
+        let from = to.saturating_sub(READ - 1).max(1);
+        self.kinds.extend(h.transactions(from, to)?.iter().map(|t| (t.id, (t.seq, t.kind))));
+        self.from = Some(from);
+        Ok(true)
     }
 }
 
