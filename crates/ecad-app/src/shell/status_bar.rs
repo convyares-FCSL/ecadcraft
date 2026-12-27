@@ -277,6 +277,8 @@ pub enum SaveState {
     NoProject,
     /// The file is open read-only (why).
     ReadOnly(String),
+    /// It is a sample, open to look at only.
+    Sample,
     /// The project has no file yet.
     NoFile,
     /// Changes are on their way to the file.
@@ -302,6 +304,7 @@ impl SaveState {
         match self {
             SaveState::NoProject => tr!("shell.status_bar.no_project"),
             SaveState::ReadOnly(_) => tr!("settings.sheets.read_only"),
+            SaveState::Sample => tr!("shell.app.sample"),
             SaveState::NoFile => tr!("shell.home.no_file_yet"),
             SaveState::Saving => tr!("shell.status_bar.saving"),
             SaveState::Copying(name) => return tr!("shell.status_bar.copying_to_name", name = name.clone()),
@@ -317,15 +320,16 @@ impl SaveState {
             SaveState::NoProject => tr!("shell.status_bar.no_project").into(),
             SaveState::Saved | SaveState::Saving => tr!("shell.status_bar.all_changes_are_saved").into(),
             SaveState::ReadOnly(why) => tr!("shell.status_bar.read_only_why", why = why.clone()),
+            SaveState::Sample => tr!("shell.app.sample_open_to_look").into(),
             SaveState::NoFile => tr!("shell.status_bar.no_file_yet_kept").into(),
             SaveState::Copying(name) => tr!("shell.status_bar.copying_to_name_go_on", name = name.clone()),
             SaveState::NotWritten(why) => tr!("shell.status_bar.not_in_the_file_yet_why", why = why.clone()),
         }
     }
 
-    /// Whether Save As is the way on: a click on the pill asks for a file.
+    /// Whether Save As is the way on (of a sample, a project made from it): a click on the pill asks for a file.
     pub fn offers_save_as(&self) -> bool {
-        matches!(self, SaveState::ReadOnly(_) | SaveState::NoFile | SaveState::NotWritten(_))
+        matches!(self, SaveState::ReadOnly(_) | SaveState::Sample | SaveState::NoFile | SaveState::NotWritten(_))
     }
 }
 
@@ -464,7 +468,7 @@ fn show_in(t: &mut App, ui: &mut egui::Ui, rect: Rect) {
         SaveState::Saved | SaveState::Saving | SaveState::Copying(_) => Some(s.ok),
         SaveState::NoProject => None,
         SaveState::ReadOnly(_) => Some(s.error),
-        SaveState::NotWritten(_) | SaveState::NoFile => Some(s.warning),
+        SaveState::NotWritten(_) | SaveState::NoFile | SaveState::Sample => Some(s.warning),
     };
     let widest = match (&save, &t.shell.saved_at) {
         (SaveState::Saving | SaveState::Saved, Some((at, _))) => {
@@ -565,6 +569,17 @@ fn show_in(t: &mut App, ui: &mut egui::Ui, rect: Rect) {
     }
     if back {
         t.panel_action(crate::pages::project_panel::Action::BackToCurrent);
+    }
+    // A sample open to look at: the way to a project of one's own, in every workspace.
+    if save == SaveState::Sample {
+        let words = tr!("shell.app.use_this_sample");
+        let b = pill_at(status_right + space::M, bar::text_width(ui, words, ui_type::SMALL) + 2.0 * space::M);
+        bar::pill(ui, b);
+        if bar::hit(ui, b.shrink(1.0), words, false, false, true).clicked() {
+            t.use_open_sample();
+        }
+        bar::text_at(ui, b.left() + space::M, y, words, ui_type::SMALL, ecad_widgets::color(s.accent_text));
+        status_right = b.right();
     }
     // A result said for a moment.
     let now = ui.input(|i| i.time);
@@ -1086,6 +1101,7 @@ impl App {
         use ecad_engine::Saving as S;
         let state = match self.status() {
             None => SaveState::NoProject,
+            Some(st) if st.sample => SaveState::Sample,
             Some(st) => match st.saving {
                 S::Saved => SaveState::Saved,
                 S::Writing => SaveState::Saving,

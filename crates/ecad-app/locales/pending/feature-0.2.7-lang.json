@@ -363,7 +363,6 @@
     "plc.words.n_io_link": "{n} IO-Link",
     "plc.words.function": "{function}",
     "plc.words.base_protocol": "{base}, {network}",
-    "shell.home.why_open": "Open the project first.",
     "settings.text_styles.cable_length": "Cable length"
   },
   "fr": {
@@ -730,7 +729,6 @@
     "plc.words.n_io_link": "{n} IO-Link",
     "plc.words.function": "{function}",
     "plc.words.base_protocol": "{base}, {network}",
-    "shell.home.why_open": "Ouvrez d'abord le projet.",
     "settings.text_styles.cable_length": "Longueur de câble"
   },
   "de": {
@@ -1097,7 +1095,6 @@
     "plc.words.n_io_link": "{n} IO-Link",
     "plc.words.function": "{function}",
     "plc.words.base_protocol": "{base}, {network}",
-    "shell.home.why_open": "Öffnen Sie zuerst das Projekt.",
     "settings.text_styles.cable_length": "Kabellänge"
   }
 }

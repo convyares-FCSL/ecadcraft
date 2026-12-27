@@ -1,0 +1,534 @@
+//! Home's list: what it keeps of the projects worked on here, their pictures, a file that is not there, work a stopped
+//! session kept, and the samples. Each runs in a process of its own: it has a settings folder and a clock of its own, and
+//! the first host a process installs stays.
+
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::Duration;
+
+use crate::canvas::mouse::{Deltas, harness_with};
+use crate::common::ById;
+use ecad_app::settings::Section;
+use ecad_app::shell::app::App;
+use ecad_app::shell::home::{self, View};
+use ecad_app::shell::host::Host;
+use ecad_app::shell::state::Recent;
+use ecad_engine::cables::views::Settings;
+use egui_kittest::Harness;
+use egui_kittest::kittest::{NodeT, Queryable};
+use serde_json::json;
+
+type H = Harness<'static, App>;
+
+const LONG: Duration = Duration::from_secs(60);
+const HOUR: u64 = 3_600_000;
+/// The computer's clock.
+static NOW: AtomicU64 = AtomicU64::new(1_900_000_000_000);
+
+fn now() -> u64 {
+    NOW.load(Ordering::Relaxed)
+}
+
+fn keep(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    std::fs::create_dir_all(path.parent().unwrap())?;
+    std::fs::write(path, bytes)
+}
+
+/// Run the ignored test `name` of this module in a process of its own.
+fn in_child(name: &str) {
+    let out = std::process::Command::new(std::env::current_exe().unwrap())
+        .env("ECAD_TEST_CHILD", "1")
+        .args(["--exact", &format!("shell::home_list::{name}"), "--ignored", "--nocapture", "--test-threads=1"])
+        .output()
+        .unwrap();
+    let text = format!("{}\n{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
+    assert!(out.status.success() && text.contains("1 passed"), "child failed:\n{text}");
+}
+
+/// The person's folder, ECAD's settings folder beside it and an app with no project open; `None` unless run as a child.
+fn start(tag: &str) -> Option<(tempfile::TempDir, H)> {
+    std::env::var_os("ECAD_TEST_CHILD")?;
+    let dir = tempfile::Builder::new().prefix(tag).tempdir().unwrap();
+    let mine = dir.path().join("mine");
+    std::fs::create_dir_all(&mine).unwrap();
+    ecad_app::shell::host::install(Host {
+        now_ms: now,
+        settings: Settings::at(dir.path().join("settings")),
+        default_folder: mine.display().to_string(),
+        keep_private: keep,
+        ..Host::default()
+    });
+    let h = app();
+    Some((dir, h))
+}
+
+fn app() -> H {
+    let mut h = harness_with(None);
+    h.state_mut().close_project();
+    h.run_steps(4);
+    h
+}
+
+/// The demo project as `<name>.ecad` in the person's folder.
+fn project(dir: &tempfile::TempDir, name: &str) -> PathBuf {
+    let path = dir.path().join("mine").join(format!("{name}.ecad"));
+    let made = dir.path().join(format!("made {name}"));
+    std::fs::create_dir_all(&made).unwrap();
+    std::fs::rename(crate::checks::ui::demo_file(&made), &path).unwrap();
+    path
+}
+
+fn open(h: &mut H, path: &Path) {
+    h.state_mut().open_project_in_background(&path.display().to_string());
+    h.state_mut().wait_opened(LONG);
+    h.run_steps(4);
+}
+
+fn close(h: &mut H) {
+    h.state_mut().close_project();
+    h.run_steps(4);
+    assert!(!h.state().project_open());
+}
+
+/// Home as it is once its pictures are read and its files were looked at.
+fn settled(h: &mut H) {
+    h.run_steps(3);
+    let ctx = h.ctx.clone();
+    assert!(h.state_mut().settle_recents(&ctx, LONG));
+    h.run_steps(3);
+}
+
+fn entry(h: &H, path: &Path) -> Recent {
+    let path = path.display().to_string();
+    h.state().shell.views.recent.iter().find(|r| r.path == path).unwrap_or_else(|| panic!("{path} is on the list")).clone()
+}
+
+fn pictures(dir: &tempfile::TempDir) -> Vec<Vec<u8>> {
+    let all = std::fs::read_dir(dir.path().join("settings").join("pictures"));
+    all.map_or_else(|_| Vec::new(), |d| d.map(|e| std::fs::read(e.unwrap().path()).unwrap()).collect())
+}
+
+fn row(h: &H, path: &Path) -> String {
+    h.get_by_id(&format!("{}{}", home::ROW, path.display())).accesskit_node().label().unwrap_or_default()
+}
+
+fn press(h: &mut H, id: &str) {
+    h.get_by_id(id).click();
+    h.run_steps(3);
+}
+
+fn pick(h: &mut H, path: &Path) {
+    press(h, &format!("{}{}", home::ROW, path.display()));
+}
+
+fn doc(h: &mut H) -> ecad_model::Document {
+    crate::canvas::mouse::doc(h)
+}
+
+fn wire(h: &mut H, y: f64) -> Result<serde_json::Value, String> {
+    let made = h.state_mut().cad.run("wire", json!({"points": [[0, y], [40, y]], "join": false})).map_err(|e| e.to_string());
+    h.run_steps(2);
+    made
+}
+
+#[test]
+fn the_list_says_when_a_project_was_worked_on_and_shows_the_page_it_was_left_on() {
+    in_child("child_the_list_follows_the_work");
+}
+
+#[test]
+#[ignore = "run by the_list_says_when_a_project_was_worked_on_and_shows_the_page_it_was_left_on in a child process"]
+fn child_the_list_follows_the_work() {
+    let Some((dir, mut h)) = start("ecad-home-list") else { return };
+    let path = project(&dir, "Panel A");
+    let first = now();
+    open(&mut h, &path);
+    let e = entry(&h, &path);
+    assert_eq!((e.name.as_str(), e.worked_ms, e.star), ("Panel A", first, false));
+    let id = h.state_mut().project().unwrap().clone().read(&mut h.state_mut().cad.session, |p, _| p.id.hex()).unwrap();
+    assert_eq!(e.project, id);
+
+    // Another page is shown; that is no work on it.
+    NOW.fetch_add(HOUR, Ordering::Relaxed);
+    let page = h.state().panel.rows()[2].clone();
+    h.state_mut().show_page(page.id).unwrap();
+    // Closed in the same moment.
+    close(&mut h);
+    let e = entry(&h, &path);
+    assert_eq!((e.worked_ms, e.page.as_str()), (first, format!("{} {}", page.number, page.title).as_str()));
+    settled(&mut h);
+    let left_on = pictures(&dir);
+    assert_eq!(left_on.len(), 1, "one picture for one project");
+    assert!(h.query_by_label_contains(&format!("Page {}", e.page)).is_some(), "the card names the page");
+    // Home over nothing: no project was opened to draw it.
+    assert!(!h.state().project_open());
+
+    // It opens on the page it was left on, and a change is work on it.
+    open(&mut h, &path);
+    assert_eq!(h.state().panel.active, Some(page.id));
+    wire(&mut h, 200.0).unwrap();
+    let worked = now();
+    assert_eq!(entry(&h, &path).worked_ms, worked);
+    close(&mut h);
+    settled(&mut h);
+    let changed = pictures(&dir);
+    assert!(changed.len() == 1 && changed != left_on, "its picture is of the page as it was left");
+    assert!(row(&h, &path).contains("Today"), "{}", row(&h, &path));
+
+    // At its checks.
+    press(&mut h, home::AT_CHECKS);
+    h.state_mut().wait_opened(LONG);
+    h.run_steps(4);
+    assert_eq!(h.state().shell.state.tab(), ecad_app::shell::Tab::Checks);
+    close(&mut h);
+    settled(&mut h);
+
+    // Off the list: its picture goes, its file is as it was.
+    let before = std::fs::read(&path).unwrap();
+    press(&mut h, home::TAKE_OFF);
+    settled(&mut h);
+    assert!(h.state().shell.views.recent.is_empty() && pictures(&dir).is_empty());
+    assert!(std::fs::read(&path).unwrap() == before);
+}
+
+#[test]
+fn a_file_that_is_not_there_is_found_again_only_when_it_is_the_same_project() {
+    in_child("child_a_file_that_is_gone");
+}
+
+#[test]
+#[ignore = "run by a_file_that_is_not_there_is_found_again_only_when_it_is_the_same_project in a child process"]
+fn child_a_file_that_is_gone() {
+    let Some((dir, mut h)) = start("ecad-home-gone") else { return };
+    let (a, b) = (project(&dir, "Panel A"), dir.path().join("mine").join("Panel B.ecad"));
+    // B is a project of its own.
+    h.state_mut().new_project().unwrap();
+    h.state_mut().save_as(&b.display().to_string()).unwrap();
+    h.run_steps(4);
+    close(&mut h);
+    open(&mut h, &a);
+    let p = h.state().project().unwrap().clone();
+    p.settle_daily_copy(&mut h.state_mut().cad.session, LONG).unwrap();
+    close(&mut h);
+    press(&mut h, &format!("{}{}", home::STAR, a.display()));
+    settled(&mut h);
+    assert_eq!(pictures(&dir).len(), 2);
+    let moved = dir.path().join("mine").join("Moved.ecad");
+    std::fs::rename(&a, &moved).unwrap();
+    // Home is shown again: its files are looked at again.
+    open(&mut h, &b);
+    close(&mut h);
+    settled(&mut h);
+    assert!(row(&h, &a).ends_with("File not found"), "{}", row(&h, &a));
+    pick(&mut h, &a);
+    assert!(h.query_by_id(home::OPEN_PROJECT).is_none(), "there is nothing to open");
+    h.get_by_id(home::FIND_FILE);
+
+    let list = h.state().shell.views.recent.clone();
+    h.state_mut().find_at(&a.display().to_string(), &b.display().to_string());
+    settled(&mut h);
+    let said = h.state().notice().unwrap_or_default().to_string();
+    assert!(said.contains("Panel B holds another project, not Panel A"), "{said}");
+    assert_eq!(h.state().shell.views.recent, list);
+    h.state_mut().dismiss_notice();
+
+    h.state_mut().find_at(&a.display().to_string(), &moved.display().to_string());
+    settled(&mut h);
+    assert!(h.state().notice().is_none(), "{:?}", h.state().notice());
+    let e = entry(&h, &moved);
+    assert!(e.star && e.name == "Moved" && h.state().shell.views.recent.len() == 2);
+    assert_eq!(pictures(&dir).len(), 2, "its picture went with it");
+    h.get_by_id(home::OPEN_PROJECT);
+
+    // Gone for good: its daily copies are offered.
+    std::fs::remove_file(&moved).unwrap();
+    h.state_mut().shell.views.recent.iter_mut().filter(|r| r.name == "Moved").for_each(|r| r.path = a.display().to_string());
+    open(&mut h, &b);
+    close(&mut h);
+    settled(&mut h);
+    pick(&mut h, &a);
+    press(&mut h, home::DAILY_COPY);
+    assert!(h.query_all_by_label("Panel A.ecad cannot be read").next().is_some());
+}
+
+#[test]
+fn work_a_stopped_session_kept_is_said_on_home_and_put_back() {
+    in_child("child_work_is_put_back");
+}
+
+#[test]
+#[ignore = "run by work_a_stopped_session_kept_is_said_on_home_and_put_back in a child process"]
+fn child_work_is_put_back() {
+    let Some((dir, mut h)) = start("ecad-home-crash") else { return };
+    let path = project(&dir, "Panel A");
+    open(&mut h, &path);
+    // All in the file, then one more change, and the program ends there.
+    h.state_mut().write_rest().unwrap();
+    wire(&mut h, 200.0).unwrap();
+    let live = doc(&mut h);
+    let views = h.state().shell.views.to_stored();
+    drop(h);
+
+    let mut h = app();
+    h.state_mut().shell.load(None, Some(&views));
+    settled(&mut h);
+    assert!(row(&h, &path).ends_with("Work to put back"), "{}", row(&h, &path));
+    let said = h.get_by_id(home::PUT_BACK).accesskit_node().value().unwrap_or_default();
+    assert!(said.contains("Panel A") && !said.contains("lost"), "{said}");
+    press(&mut h, home::PUT_BACK_OPEN);
+    h.state_mut().wait_opened(LONG);
+    h.run_steps(4);
+    assert_eq!(doc(&mut h), live);
+    close(&mut h);
+    settled(&mut h);
+    assert!(h.query_by_id(home::PUT_BACK).is_none(), "it is in the file");
+}
+
+/// A folder of samples with the demo project in it.
+fn samples(dir: &tempfile::TempDir) -> (PathBuf, PathBuf) {
+    let folder = dir.path().join("samples");
+    std::fs::create_dir_all(&folder).unwrap();
+    let path = folder.join("starter.ecad");
+    std::fs::rename(project(dir, "Starter"), &path).unwrap();
+    let list = json!({"format": "ecad-samples/1", "samples": [{"file": "starter.ecad", "name": "Motor starter", "about": "One motor."}]});
+    std::fs::write(folder.join("samples.json"), list.to_string()).unwrap();
+    (folder, path)
+}
+
+fn names(folder: &Path) -> Vec<String> {
+    let mut all: Vec<String> = std::fs::read_dir(folder).unwrap().map(|e| e.unwrap().file_name().to_string_lossy().into_owned()).collect();
+    all.sort();
+    all
+}
+
+#[test]
+fn a_sample_is_looked_round_in_unchanged_and_each_project_made_from_it_is_its_own() {
+    in_child("child_samples");
+}
+
+#[test]
+#[ignore = "run by a_sample_is_looked_round_in_unchanged_and_each_project_made_from_it_is_its_own in a child process"]
+fn child_samples() {
+    let Some((dir, mut h)) = start("ecad-home-samples") else { return };
+    h.state_mut().shell.home.view = View::Samples;
+    h.run_steps(3);
+    assert!(h.query_by_label_contains("There are no samples").is_some());
+    let (folder, path) = samples(&dir);
+    let (before, beside) = (std::fs::read(&path).unwrap(), names(&folder));
+    h.state_mut().files.samples = Some(folder.clone());
+    h.state_mut().shell.home.view = View::Recent;
+    h.state_mut().new_project().unwrap();
+    h.run_steps(3);
+    close(&mut h);
+    h.state_mut().shell.home.view = View::Samples;
+    h.run_steps(3);
+
+    press(&mut h, &format!("{}Motor starter", home::LOOK_ROUND));
+    h.state_mut().wait_opened(LONG);
+    h.run_steps(4);
+    assert!(h.state().notice().is_none(), "{:?}", h.state().notice());
+    let sample = doc(&mut h);
+    assert!(wire(&mut h, 200.0).unwrap_err().contains("This is a sample"));
+    h.state_mut().step_page(true);
+    h.run_steps(3);
+    h.state_mut().open_settings(Section::Projects);
+    h.run_steps(3);
+    h.state_mut().shell.settings_open = false;
+    h.run_steps(3);
+    assert_eq!(doc(&mut h), sample);
+    assert!(h.query_by_label_contains("Sample, read-only").is_some(), "the window says so");
+    assert!(h.state().shell.views.recent.is_empty(), "it is not on the list");
+    assert_eq!(names(&folder), beside, "nothing beside it while it is open");
+
+    // From here a project of one's own is made: two of them, then a third from the Samples view.
+    let mut ids = vec![id(&mut h)];
+    for n in 0..2 {
+        if n == 0 {
+            h.query_all_by_label("Use this sample").next().expect("offered while it is open").click();
+            h.run_steps(3);
+        } else {
+            close(&mut h);
+            h.state_mut().shell.home.view = View::Samples;
+            h.run_steps(3);
+            press(&mut h, &format!("{}Motor starter", home::USE_SAMPLE));
+        }
+        let draft = h.state().shell.home.new.clone().expect("it asks for a name and a folder");
+        assert_eq!(draft.name, "Motor starter");
+        assert!(h.query_by_id(home::NEW_STANDARD).is_none(), "the sample has its standard with it");
+        h.state_mut().create_new_project();
+        h.run_steps(4);
+        assert!(h.state().notice().is_none(), "{:?}", h.state().notice());
+        let made = doc(&mut h);
+        assert_eq!((made.items(), made.wires()), (sample.items(), sample.wires()));
+        wire(&mut h, 200.0).unwrap();
+        ids.push(id(&mut h));
+    }
+    let different: std::collections::BTreeSet<_> = ids.iter().collect();
+    assert_eq!(different.len(), 3, "{ids:?}");
+    close(&mut h);
+    let mine = names(&dir.path().join("mine"));
+    assert_eq!(mine, ["Motor starter 2.ecad", "Motor starter.ecad"]);
+    assert_eq!(h.state().shell.views.recent.len(), 2);
+    assert_eq!(names(&folder), beside);
+    assert!(std::fs::read(&path).unwrap() == before, "byte for byte");
+}
+
+fn id(h: &mut H) -> String {
+    let p = h.state().project().unwrap().clone();
+    p.read(&mut h.state_mut().cad.session, |p, _| p.id.hex()).unwrap()
+}
+
+#[test]
+fn fifty_projects_are_kept_and_one_with_a_star_is_never_the_one_that_goes() {
+    let mut views = ecad_app::shell::Views::default();
+    let of = |n: u64, star| Recent { path: format!("/p/{n}.ecad"), worked_ms: n, star, ..Recent::default() };
+    for n in 1..=50 {
+        assert!(views.note_recent(of(n, n <= 2)).is_empty());
+    }
+    assert_eq!(views.note_recent(of(51, false)), ["/p/3.ecad"], "the oldest without a star");
+    assert_eq!(views.recent.len(), 50);
+    assert_eq!((views.recent[0].worked_ms, views.recent[49].worked_ms), (51, 1));
+    let again = ecad_app::shell::Views::from_stored(Some(&views.to_stored())).0;
+    assert_eq!(again.recent, views.recent, "as it was after a start");
+}
+
+/// Pictures of Home in each of its states, dark and light, when `ECAD_TESTER_SHOTS` names a folder.
+#[test]
+fn look_check_home_and_its_states() {
+    if crate::pages::project_panel::shots().is_some() {
+        in_child("child_pictures_of_home");
+    }
+}
+
+#[test]
+#[ignore = "run by look_check_home_and_its_states in a child process"]
+fn child_pictures_of_home() {
+    let Some((dir, h)) = start("ecad-home-look") else { return };
+    drop(h);
+    ecad_app::canvas::register_sheet_faces();
+    empty_home();
+    let views = ten_projects(&dir);
+    after_a_crash(&dir, &views);
+    small_window(&views);
+    a_sample(&dir);
+}
+
+/// A window whose app is `w` by `tall` (the harness leaves a margin of 8 round it), with no project open.
+fn window(w: f32, tall: f32) -> (Box<H>, Deltas) {
+    let deltas = Deltas::default();
+    let mut h = Box::new(crate::common::harness(crate::common::Opts::new().size(w + 16.0, tall + 16.0).deltas(Some(deltas.clone()))));
+    h.state_mut().close_project();
+    h.run_steps(4);
+    (h, deltas)
+}
+
+fn take(h: &mut H, deltas: &Deltas, name: &str) {
+    use ecad_app::shell::state::Theme;
+    for (theme, of) in [(Theme::Light, "light"), (Theme::Dark, "dark")] {
+        h.state_mut().shell.state.theme = theme;
+        settled(h);
+        h.run_steps(6);
+        crate::pages::project_panel::take(h, deltas, &format!("{name}-{of}.png"));
+    }
+}
+
+fn empty_home() {
+    let (mut h, deltas) = window(1920.0, 1080.0);
+    take(&mut h, &deltas, "first-start");
+    h.state_mut().shell.home.view = View::Samples;
+    take(&mut h, &deltas, "samples-none");
+    h.state_mut().shell.home.view = View::WhatsNew;
+    take(&mut h, &deltas, "whats-new");
+}
+
+/// The oldest first: hours ago, and the page it is left on.
+const PROJECTS: [(&str, u64, usize); 10] = [
+    ("Dosing/Dosing skid B", 35 * 24, 6),
+    ("Dosing/Dosing skid A", 34 * 24, 5),
+    ("Boiler house/Boiler house control", 21 * 24, 3),
+    ("Line 4/Test/Conveyor line 4 test panel", 13 * 24, 1),
+    ("Line 4/Conveyor line 4", 12 * 24, 4),
+    ("Pump station 2/Pump station 2 PLC", 8 * 24, 2),
+    ("Pump station 3/Pump station 3 MCC", 6 * 24, 3),
+    ("Pump station 1/Pump station 1 MCC", 3 * 24, 0),
+    ("Pump station 2/Rev B/Pump station 2 MCC rev B", 25, 1),
+    ("Pump station 2/Pump station 2 MCC", 14, 2),
+];
+
+fn at(dir: &tempfile::TempDir, n: usize) -> PathBuf {
+    dir.path().join("mine").join(format!("{}.ecad", PROJECTS[n].0))
+}
+
+/// Ten projects, two with a star; then one file is gone, and the program ends with work not in another's file. What the app
+/// had stored by then.
+fn ten_projects(dir: &tempfile::TempDir) -> String {
+    let (mut h, deltas) = window(1920.0, 1080.0);
+    let demo = project(dir, "demo");
+    let end = now();
+    for (n, (_, hours, page)) in PROJECTS.into_iter().enumerate() {
+        NOW.store(end - hours * HOUR, Ordering::Relaxed);
+        let path = at(dir, n);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::copy(&demo, &path).unwrap();
+        open(&mut h, &path);
+        // Every one is a copy of the same project, so it opens at the page the last one was left on.
+        let first = h.state().panel.rows()[0].id;
+        h.state_mut().show_page(first).unwrap();
+        wire(&mut h, 200.0).unwrap();
+        let page = h.state().panel.rows()[page].id;
+        h.state_mut().show_page(page).unwrap();
+        close(&mut h);
+    }
+    NOW.store(end, Ordering::Relaxed);
+    for star in [1, 7] {
+        press(&mut h, &format!("{}{}", home::STAR, at(dir, star).display()));
+    }
+    pick(&mut h, &at(dir, 9));
+    take(&mut h, &deltas, "ten-projects");
+
+    std::fs::rename(at(dir, 2), dir.path().join("away.ecad")).unwrap();
+    open(&mut h, &at(dir, 9));
+    h.state_mut().set_home(true);
+    take(&mut h, &deltas, "over-the-open-project");
+    close(&mut h);
+    pick(&mut h, &at(dir, 2));
+    take(&mut h, &deltas, "file-gone");
+
+    open(&mut h, &at(dir, 9));
+    h.state_mut().write_rest().unwrap();
+    wire(&mut h, 230.0).unwrap();
+    h.state().shell.views.to_stored()
+}
+
+fn after_a_crash(dir: &tempfile::TempDir, views: &str) {
+    let (mut h, deltas) = window(1920.0, 1080.0);
+    h.state_mut().shell.load(None, Some(views));
+    h.run_steps(3);
+    pick(&mut h, &at(dir, 9));
+    take(&mut h, &deltas, "crash");
+}
+
+fn small_window(views: &str) {
+    let (mut h, deltas) = window(1366.0, 768.0);
+    h.state_mut().shell.load(None, Some(views));
+    take(&mut h, &deltas, "small-1366x768");
+}
+
+fn a_sample(dir: &tempfile::TempDir) {
+    let (mut h, deltas) = window(1920.0, 1080.0);
+    h.state_mut().files.samples = Some(samples(dir).0);
+    // The list is read when Home is shown again.
+    h.state_mut().new_project().unwrap();
+    h.run_steps(3);
+    close(&mut h);
+    h.state_mut().shell.home.view = View::Samples;
+    take(&mut h, &deltas, "samples-one");
+    press(&mut h, &format!("{}Motor starter", home::USE_SAMPLE));
+    take(&mut h, &deltas, "sample-use");
+    h.state_mut().shell.home.new = None;
+    h.run_steps(2);
+    press(&mut h, &format!("{}Motor starter", home::LOOK_ROUND));
+    h.state_mut().wait_opened(LONG);
+    h.run_steps(6);
+    take(&mut h, &deltas, "sample-open");
+}

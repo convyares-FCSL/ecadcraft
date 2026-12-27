@@ -3,30 +3,32 @@
 //! It is one floating panel in the style of the workspaces: over the bare backdrop while no project
 //! is open, dimmed over the workspace otherwise (the cross or Esc goes back).
 //!
-//! - Head: Home, and a search of the recent projects.
-//! - Side list: **New project**, **Open project…**; the views **Recent**
-//!   and **Samples**; at the foot the recovery line and the standard a new project starts on.
-//! - Recent: **Pick up where you left** (the project picked in the table, else the open one, else
-//!   the newest: its page picture, page count, file, checks and what to do next) over the table of
-//!   recent project files. A click picks a row, a double click opens it.
+//! - Head: Home, and a search of the projects on the list (of the guides, in Help).
+//! - Side list: **New project**, **Open project…**; the views **Recent**, **Samples**, **What's new** and **Help**; at the
+//!   foot Settings, Report a problem and About ECAD, and the standard a new project starts on.
+//! - Recent ([`list`]): the projects worked on here, with the picked one beside them.
+//! - Samples ([`samples`]): the projects that came with ECAD, to look round in or to start from.
 //!
-//! New project asks a name and a folder first ([`NewDraft`]). The recent list is app state
-//! ([`crate::shell::state::Views::recent`]), never part of a project file.
-//!
-//! Excluded: templates and a recovery list. Save, Save As, Close and
-//! Settings are in the title bar's File menu.
+//! New project asks a name and a folder first ([`new_project`]). The list is app state
+//! ([`crate::shell::state::Views::recent`]), never part of a project file; what stands behind it is in
+//! [`crate::shell::recents`].
 
+mod list;
+mod new_project;
+mod samples;
+
+use ecad_engine::samples::{ListError, Sample};
 use ecad_text_macros::tr;
-use ecad_widgets::control::{self, Select, TextEntry};
-use ecad_widgets::dialog::{Dialog, action};
-use ecad_widgets::prim::{self, Kind, Tone};
+use ecad_widgets::control::{self, TextEntry};
+use ecad_widgets::prim;
 use ecad_widgets::tokens::{Icon, line, radius, size, space, ui_type};
 use eframe::egui::{self, Rect, Sense, Stroke, StrokeKind, pos2, vec2};
 
+pub(crate) use new_project::new_dialog;
+
 use crate::pages::preview::Preview;
 use crate::pages::project_panel::Action;
-use crate::shell::app::{AfterClose, App};
-use crate::shell::state::Recent;
+use crate::shell::app::{AfterClose, App, NewProject};
 use crate::shell::{bar, title_bar};
 
 /// The floating panel: the part of the room under the title bar it takes, its largest size, its
@@ -36,15 +38,8 @@ pub(crate) const PANEL: egui::Vec2 = vec2(1800.0, 1100.0);
 const HEAD_H: f32 = 48.0;
 const SIDE: f32 = 216.0;
 const SEARCH_W: f32 = 260.0;
-/// The picked project's page picture, and a button row.
-const PICTURE: egui::Vec2 = vec2(420.0, 296.0);
+/// A button row.
 const STEP_H: f32 = 34.0;
-/// A sample card.
-const SAMPLE: egui::Vec2 = vec2(290.0, 252.0);
-/// The recent table's columns, as parts of its width: name, folder, changed, pages, checks.
-const COLUMNS: [f32; 5] = [0.0, 0.27, 0.56, 0.72, 0.84];
-/// How strongly the accent tints a picked row.
-const TINT: f32 = 0.14;
 
 /// Stable ids (author ids).
 pub const SEARCH: &str = "ecad.home.search";
@@ -53,10 +48,21 @@ pub const NEW_FOLDER: &str = "ecad.home.new.folder";
 /// New project's standard choice, and the project whose standard it copies.
 pub const NEW_STANDARD: &str = "ecad.home.new.standard";
 pub const NEW_STANDARD_FROM: &str = "ecad.home.new.standard_from";
-/// A project file, as a path field holds it.
-const PROJECT_FILE: crate::shell::pick::PathSpec = crate::shell::pick::ECAD_FILE;
-/// The sample project's file name in the folder for new projects.
-const DEMO_FILE: &str = "demo.ecad";
+/// What is done with a project on the list, and before a path the row it is in and its star.
+pub const OPEN_PROJECT: &str = "ecad.home.open";
+pub const AT_CHECKS: &str = "ecad.home.checks";
+pub const SHOW_FOLDER: &str = "ecad.home.folder";
+pub const TAKE_OFF: &str = "ecad.home.take_off";
+pub const FIND_FILE: &str = "ecad.home.find";
+pub const DAILY_COPY: &str = "ecad.home.copy";
+pub const ROW: &str = "ecad.home.row.";
+pub const STAR: &str = "ecad.home.star.";
+/// The strip after a crash, its words and its button.
+pub const PUT_BACK: &str = "ecad.home.put_back";
+pub const PUT_BACK_OPEN: &str = "ecad.home.put_back.open";
+/// A sample's two buttons, before its name.
+pub const LOOK_ROUND: &str = "ecad.home.sample.open.";
+pub const USE_SAMPLE: &str = "ecad.home.sample.use.";
 
 /// Home's state.
 #[derive(Default)]
@@ -67,17 +73,15 @@ pub struct Home {
     pub new: Option<NewDraft>,
     /// The picture of the open project's page.
     picture: Option<(ecad_model::PageId, Preview)>,
-    /// The file and whether it had everything, as last recorded in the recent list.
-    seen: Option<(String, bool)>,
-    /// Whether the sample project's file is there, looked up once per showing.
-    pub(crate) sample: Option<bool>,
+    /// The samples there are, looked up once per showing.
+    pub(crate) samples: Option<Result<Vec<Sample>, ListError>>,
     /// The view the side list chose.
     pub view: View,
     /// What the project search holds.
     pub search: String,
     /// What the guide search (Help) holds: its own, so a guide search never hides projects.
     pub guides: String,
-    /// The recent file picked in the table; `None` is the open project, else the newest.
+    /// The path of the project picked in the list; `None` is the open project, else the newest.
     pub selected: Option<String>,
     /// The guide Help shows, by its place in [`crate::shell::help::GUIDES`].
     pub guide: usize,
@@ -115,6 +119,8 @@ pub struct NewDraft {
     pub standard: StartStandard,
     /// The project file whose standard is copied (with [`StartStandard::FromProject`]).
     pub standard_from: String,
+    /// The sample it starts from, which has its standard with it.
+    pub sample: Option<Sample>,
     focused: bool,
 }
 
@@ -144,25 +150,20 @@ enum Do {
     Settings,
     /// Report a problem.
     Report,
+    /// Go back to the open project, to its page or to its checks.
     CarryOn,
-    FixChecks,
-    LayOut,
-    Issue,
-}
-
-/// What the pick-up card shows.
-struct PickUp {
-    name: String,
-    /// `41 pages · changed 30-Nov-2026`.
-    facts: String,
-    place: String,
-    /// Errors and warnings, when known.
-    checks: Option<(usize, usize)>,
-    /// The page Carry on goes to, when a project is open.
-    page: Option<String>,
-    /// Its file, when it has one.
-    path: Option<String>,
-    open: bool,
+    OwnChecks,
+    OpenAtChecks(String),
+    ShowFolder(String),
+    Star(String, bool),
+    TakeOff(String),
+    FindFile(String),
+    DailyCopy(String),
+    /// Open the kept work of a project that never had a file.
+    Unfiled,
+    LookRound(Sample),
+    UseSample(Sample),
+    QuickStart,
 }
 
 impl App {
@@ -182,7 +183,6 @@ impl App {
         self.shell.home.open = open;
     }
 
-    /// Open the New project dialog (Home, and File ▸ New project).
     /// New project's **Create**: the project the dialog asks for is made (the open one closed first).
     pub fn create_new_project(&mut self) {
         if let Some(d) = self.shell.home.new.clone() {
@@ -190,42 +190,22 @@ impl App {
         }
     }
 
+    /// Open the New project dialog (Home, and File ▸ New project).
     pub fn ask_new_project(&mut self) {
+        let name = crate::text::label(crate::shell::app::PROJECT_NAME).to_string();
+        self.ask_new(name, None);
+    }
+
+    fn ask_new(&mut self, name: String, sample: Option<Sample>) {
         let missing = self.missing_projects_folder();
         self.shell.home.new = Some(NewDraft {
-            name: crate::text::label(crate::shell::app::PROJECT_NAME).to_string(),
+            name,
             folder: if missing.is_some() { String::new() } else { self.in_default_folder("") },
             missing,
             standard: StartStandard::Iec,
             standard_from: String::new(),
+            sample,
             focused: false,
-        });
-    }
-
-    /// Keep the recent list: the project's file goes first when it is opened, saved under
-    /// another name, or written.
-    pub(crate) fn track_recent(&mut self) {
-        let Some((st, path)) = self.status().and_then(|st| st.file.path.clone().map(|p| (st, p))) else {
-            self.shell.home.seen = None;
-            return;
-        };
-        let key = (path.clone(), st.unsaved == 0);
-        if self.shell.home.seen.as_ref() == Some(&key) {
-            return;
-        }
-        let was = self.shell.home.seen.replace(key);
-        let other_file = was.as_ref().is_none_or(|(p, _)| *p != path);
-        let saved = st.unsaved == 0 && was.is_some();
-        if !(other_file || saved) {
-            return;
-        }
-        let (all, errors) = self.checks_count();
-        self.shell.views.note_recent(Recent {
-            name: st.name,
-            path,
-            changed_ms: (crate::shell::host::host().now_ms)(),
-            pages: st.pages,
-            checks: saved.then_some((errors, all.saturating_sub(errors))),
         });
     }
 
@@ -246,7 +226,12 @@ impl App {
                 let standard = (d.standard == StartStandard::FromProject).then(|| d.standard_from.trim().to_string()).filter(|s| !s.is_empty());
                 self.shell.home.new = None;
                 self.shell.home.open = false;
-                self.files.pending_new = Some((d.name.trim().to_string(), d.folder.trim().to_string(), standard));
+                self.files.pending_new = Some(NewProject {
+                    name: d.name.trim().to_string(),
+                    folder: d.folder.trim().to_string(),
+                    standard: standard.filter(|_| d.sample.is_none()),
+                    sample: d.sample.map(|s| s.path),
+                });
                 self.close_then(AfterClose::New);
             }
             Do::Open => {
@@ -266,69 +251,48 @@ impl App {
                 self.shell.home.open = false;
                 self.set_workspace(crate::shell::Workspace::Draw);
             }
-            Do::FixChecks => {
+            Do::OwnChecks => {
                 self.shell.home.open = false;
                 self.show_checks();
             }
-            Do::LayOut => {
-                self.shell.home.open = false;
-                self.set_workspace(crate::shell::Workspace::Panels);
+            Do::OpenAtChecks(path) => self.open_at_checks(path),
+            Do::ShowFolder(path) => {
+                if let Some(folder) = std::path::Path::new(&path).parent()
+                    && let Err(e) = crate::history::release_dialog::open_folder(folder)
+                {
+                    self.show_error(e.to_string());
+                }
             }
-            Do::Issue => {
+            Do::Star(path, on) => self.set_star(&path, on),
+            Do::TakeOff(path) => self.take_off_list(&path),
+            Do::FindFile(path) => self.choose_file(crate::shell::pick::PickFor::FindProject(path)),
+            Do::DailyCopy(path) => self.offer_copies_of(&path),
+            Do::Unfiled => self.open_unfiled(),
+            Do::LookRound(sample) => {
                 self.shell.home.open = false;
-                self.set_workspace(crate::shell::Workspace::Release);
-                self.shell.state.set_tab(crate::shell::Tab::Revisions);
+                self.files.pending_open = Some(sample.path.to_string_lossy().into_owned());
+                self.close_then(AfterClose::Sample);
             }
+            Do::UseSample(sample) => self.ask_new(sample.name.clone(), Some(sample)),
+            Do::QuickStart => self.open_quick_start(),
         }
     }
 
-    /// What the card shows: the recent file picked in the table, else the open project, else the
-    /// newest recent file.
-    fn pick_up(&mut self) -> Option<PickUp> {
-        let pages = |n: usize| tr!("library.review.n_page", n = n as u64).to_string();
-        let picked = self.shell.home.selected.clone();
-        let st = self.status();
-        let own = st.as_ref().and_then(|s| s.file.path.clone());
-        if let Some(st) = st.filter(|_| picked.as_ref().is_none_or(|p| own.as_ref().is_some_and(|o| o.eq_ignore_ascii_case(p)))) {
-            let (all, errors) = self.checks_count();
-            let page = self.panel.active.and_then(|a| self.panel.rows().iter().find(|r| r.id == a)).map(|r| format!("{} {}", r.number, r.title));
-            return Some(PickUp {
-                name: st.name,
-                facts: pages(st.pages),
-                place: own.clone().unwrap_or_else(|| tr!("shell.home.no_file_yet").to_string()),
-                checks: Some((errors, all.saturating_sub(errors))),
-                page,
-                path: own,
-                open: true,
-            });
-        }
-        let recent = &self.shell.views.recent;
-        let r = picked.and_then(|p| recent.iter().find(|r| r.path.eq_ignore_ascii_case(&p))).or_else(|| recent.first())?;
-        Some(PickUp {
-            name: r.name.clone(),
-            facts: format!("{} · {}", pages(r.pages), tr!("shell.home.changed_on", date = changed_words(r.changed_ms))),
-            place: r.path.clone(),
-            checks: r.checks,
-            page: None,
-            path: Some(r.path.clone()),
-            open: false,
-        })
+    /// Ask for a project of one's own made from the sample open to look at.
+    pub fn use_open_sample(&mut self) {
+        let Some(st) = self.status().filter(|s| s.sample) else { return };
+        let Some(path) = st.file.path.map(std::path::PathBuf::from) else { return };
+        let listed = self.samples().ok().and_then(|all| all.into_iter().find(|s| s.path == path));
+        let sample = listed.unwrap_or(Sample { path, name: st.name, about: String::new() });
+        self.home_do(Do::UseSample(sample));
     }
 
-    /// Whether the sample project's file is in the folder for new projects.
-    fn sample_there(&mut self) -> bool {
-        if let Some(there) = self.shell.home.sample {
-            return there;
-        }
-        let there = self.resolve(&self.in_default_folder("")).is_ok_and(|folder| (self.files.list_projects)(&folder).iter().any(|n| n == DEMO_FILE));
-        self.shell.home.sample = Some(there);
-        there
+    /// The samples on this computer.
+    fn samples(&mut self) -> Result<Vec<Sample>, ListError> {
+        let folder = self.files.samples.clone();
+        let list = || folder.map_or_else(|| Ok(Vec::new()), |f| ecad_engine::samples::list(&f));
+        self.shell.home.samples.get_or_insert_with(list).clone()
     }
-}
-
-/// A time as its date, `30-Nov-2026`.
-fn changed_words(ms: u64) -> String {
-    i64::try_from(ms).ok().and_then(chrono::DateTime::from_timestamp_millis).map(|t| t.format("%d-%b-%Y").to_string()).unwrap_or_default()
 }
 
 /// The folder of a file path, as typed.
@@ -336,11 +300,11 @@ fn folder_of(path: &str) -> &str {
     path.rfind(['/', '\\']).map_or("", |i| &path[..i])
 }
 
-/// `1 error · 3 warnings`, or `no checks`.
+/// `1 error · 3 warnings`, or `none left`; nothing when they are not known.
 fn checks_words(checks: Option<(usize, usize)>) -> String {
     match checks {
-        None => "—".to_string(),
-        Some((0, 0)) => tr!("shell.home.no_checks").to_string(),
+        None => String::new(),
+        Some((0, 0)) => tr!("shell.home.none_left").to_string(),
         Some((e, w)) => [(e, tr!("cables.list.n_error", n = e as u64).to_string()), (w, tr!("shell.home.n_warning", n = w as u64).to_string())]
             .into_iter()
             .filter(|(n, _)| *n > 0)
@@ -383,17 +347,18 @@ pub(crate) fn show(t: &mut App, ctx: &egui::Context, under: Rect) {
         let mut page =
             ui.new_child(egui::UiBuilder::new().id_salt("ecad.home.body").max_rect(inner).layout(egui::Layout::top_down(egui::Align::Min)));
         page.set_clip_rect(inner);
-        // Help scrolls its list and its text each on its own; the other views scroll as a whole.
-        if t.shell.home.view == View::Learn {
-            crate::shell::help::view(t, &mut page);
-        } else {
-            egui::ScrollArea::vertical().auto_shrink([false, false]).show(&mut page, |ui| match t.shell.home.view {
-                View::Recent => recent_view(t, ui, &mut todo),
-                View::Samples => samples_view(t, ui, &mut todo),
-                View::WhatsNew => whats_new_view(ui),
-                View::Learn => {}
-                View::About => about_view(t, ui),
-            });
+        // Help and the projects scroll their lists each on its own; the other views scroll as a whole.
+        match t.shell.home.view {
+            View::Learn => crate::shell::help::view(t, &mut page),
+            View::Recent => list::view(t, &mut page, &mut todo),
+            view => {
+                egui::ScrollArea::vertical().auto_shrink([false, false]).show(&mut page, |ui| match view {
+                    View::Samples => samples::view(t, ui, &mut todo),
+                    View::WhatsNew => whats_new_view(ui),
+                    View::About => about_view(t, ui),
+                    View::Recent | View::Learn => {}
+                });
+            }
         }
     });
     for d in todo {
@@ -446,8 +411,8 @@ fn nav_row(ui: &mut egui::Ui, rect: Rect, icon: Icon, text: &str, count: Option<
     r.clicked()
 }
 
-/// The side list: what to start (New, Open), the views, and at its foot the recovery line
-/// and the standard a new project starts on.
+/// The side list: what to start (New, Open), the views, and at its foot what is about ECAD itself, About last, over the
+/// standard a new project starts on.
 fn side_list(t: &mut App, ui: &mut egui::Ui, rect: Rect, todo: &mut Vec<Do>) {
     let s = ecad_widgets::SHELL;
     let col = ecad_widgets::color;
@@ -457,29 +422,33 @@ fn side_list(t: &mut App, ui: &mut egui::Ui, rect: Rect, todo: &mut Vec<Do>) {
         y = r.bottom() + gap;
         r
     };
-    if next_step(ui, row(STEP_H, space::S), Icon::Plus, crate::text::label(title_bar::NEW), "", true, None) {
+    if next_step(ui, row(STEP_H, space::S), &Step::new("ecad.home.new_project", Icon::Plus, crate::text::label(title_bar::NEW)).main()) {
         todo.push(Do::AskNew);
     }
-    if next_step(ui, row(STEP_H, space::L), Icon::Folder, crate::text::label(title_bar::OPEN), "", false, None) {
+    if next_step(ui, row(STEP_H, space::L), &Step::new("ecad.home.open_project", Icon::Folder, crate::text::label(title_bar::OPEN))) {
         todo.push(Do::Open);
     }
     let rule = row(0.0, space::L);
     ui.painter().hline(rule.x_range(), rule.top(), Stroke::new(line::HAIRLINE_PX, col(s.line)));
     let view = t.shell.home.view;
     let recent = t.shell.views.recent.len();
+    let samples = t.samples().map_or(0, |s| s.len());
     if nav_row(ui, row(size::ROW_GROUP, space::XXS), Icon::History, tr!("shell.home.recent_view"), Some(recent), view == View::Recent) {
         todo.push(Do::View(View::Recent));
     }
-    if nav_row(ui, row(size::ROW_GROUP, space::XXS), Icon::Pages, tr!("shell.home.samples_view"), Some(1), view == View::Samples) {
+    if nav_row(ui, row(size::ROW_GROUP, space::XXS), Icon::Pages, tr!("shell.home.samples_view"), Some(samples), view == View::Samples) {
         todo.push(Do::View(View::Samples));
     }
     if nav_row(ui, row(size::ROW_GROUP, space::XXS), Icon::Cloud, tr!("shell.home.whats_new"), None, view == View::WhatsNew) {
         todo.push(Do::View(View::WhatsNew));
     }
+    if nav_row(ui, row(size::ROW_GROUP, space::XXS), Icon::Book, tr!("shell.top_bar.help"), None, view == View::Learn) {
+        todo.push(Do::View(View::Learn));
+    }
     // The foot, and over it what is about ECAD itself.
     let foot = Rect::from_min_max(pos2(rect.left(), rect.bottom() - ui_type::SMALL.line - 2.0 * space::M), rect.max);
     let step = size::ROW_GROUP + space::XXS;
-    let mut y = foot.top() - space::M - 4.0 * step;
+    let mut y = foot.top() - space::M - 3.0 * step;
     ui.painter().hline(rect.left() + space::L..=rect.right() - space::L, y - space::M, Stroke::new(line::HAIRLINE_PX, col(s.line)));
     let mut low = || {
         let r = Rect::from_min_size(pos2(rect.left() + space::L, y), vec2(rect.width() - 2.0 * space::L, size::ROW_GROUP));
@@ -489,14 +458,11 @@ fn side_list(t: &mut App, ui: &mut egui::Ui, rect: Rect, todo: &mut Vec<Do>) {
     if nav_row(ui, low(), Icon::Gear, crate::text::label(crate::shell::SETTINGS), None, false) {
         todo.push(Do::Settings);
     }
-    if nav_row(ui, low(), Icon::Book, tr!("shell.top_bar.help"), None, view == View::Learn) {
-        todo.push(Do::View(View::Learn));
+    if nav_row(ui, low(), Icon::Bug, tr!("shell.report.menu"), None, false) {
+        todo.push(Do::Report);
     }
     if nav_row(ui, low(), Icon::Help, tr!("shell.home.about"), None, view == View::About) {
         todo.push(Do::View(View::About));
-    }
-    if nav_row(ui, low(), Icon::Bug, tr!("shell.report.menu"), None, false) {
-        todo.push(Do::Report);
     }
     ui.painter().hline(foot.x_range(), foot.top(), Stroke::new(line::HAIRLINE_PX, col(s.line)));
     bar::text_at(
@@ -514,43 +480,59 @@ fn words(ui: &mut egui::Ui, text: &str, style: ui_type::TypeStyle, ink: ecad_mod
     ui.label(egui::RichText::new(text).font(bar::font(ui, style)).color(ecad_widgets::color(ink)));
 }
 
-/// The Recent view: the picked project's card, then the table of recent project files.
-fn recent_view(t: &mut App, ui: &mut egui::Ui, todo: &mut Vec<Do>) {
+/// One change: a bullet and its sentence, wrapped.
+fn change(ui: &mut egui::Ui, text: &str) {
     let s = ecad_widgets::SHELL;
-    let w = ui.available_width();
+    ui.horizontal_top(|ui| {
+        words(ui, "\u{2022}", ui_type::BODY, s.text_3);
+        ui.add(egui::Label::new(egui::RichText::new(text).font(bar::font(ui, ui_type::BODY)).color(ecad_widgets::color(s.text))).wrap());
+    });
+}
+
+/// The What's new view: this release's changes, area by area.
+fn whats_new_view(ui: &mut egui::Ui) {
+    let s = ecad_widgets::SHELL;
     ui.spacing_mut().item_spacing.y = space::XS;
     ui.add_space(space::L);
-    if t.shell.home.updated {
-        updated_banner(ui, w, todo);
-    }
-    // A project being read on the background pool: its name, until it opens.
-    if let Some(path) = t.files.opening.clone() {
-        let name = std::path::Path::new(&path).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-        let text = tr!("shell.home.opening_name", name = name).to_string();
-        ui.horizontal(|ui| {
-            ui.add(egui::Spinner::new().size(ui_type::BODY.line));
-            words(ui, &text, ui_type::BODY_EMPHASIS, s.text);
-        })
-        .response
-        .on_hover_text(&path)
-        .widget_info(|| egui::WidgetInfo::labeled(egui::Role::ProgressIndicator, true, &text));
-        ecad_widgets::live::announce_new(ui.ctx(), "ecad.home.opening", &text);
-        ui.add_space(space::L);
-    }
-    let picked = t.pick_up();
-    if let Some(p) = &picked {
-        words(ui, tr!("shell.home.pick_up"), ui_type::CAPTION, s.text_2);
+    words(ui, &tr!("shell.home.whats_new_in", release = crate::shell::whats_new::release().to_string()), ui_type::CAPTION, s.text_2);
+    let areas = crate::shell::whats_new::areas();
+    if areas.is_empty() {
         ui.add_space(space::XS);
-        pick_up_card(t, ui, w, p, todo);
-        ui.add_space(space::L);
+        words(ui, tr!("shell.home.nothing_new_yet"), ui_type::BODY, s.text_2);
     }
-    ui.allocate_ui_with_layout(vec2(w, ui_type::SMALL.line), egui::Layout::left_to_right(egui::Align::Center), |ui| {
-        words(ui, tr!("shell.home.recent"), ui_type::CAPTION, s.text_2);
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| words(ui, tr!("shell.home.recent_how"), ui_type::SMALL, s.text_3));
-    });
-    ui.add_space(space::XS);
-    recent_table(t, ui, w, picked.as_ref().and_then(|p| p.path.as_deref()), todo);
+    for a in areas {
+        ui.add_space(space::L);
+        if !a.name.is_empty() {
+            words(ui, &a.name, ui_type::OBJECT, s.text);
+        }
+        for c in &a.changes {
+            change(ui, c);
+        }
+    }
     ui.add_space(space::XL);
+}
+
+/// The About view: the version, the language shown and where projects are kept.
+fn about_view(t: &mut App, ui: &mut egui::Ui) {
+    let s = ecad_widgets::SHELL;
+    ui.add_space(space::L);
+    words(ui, tr!("shell.home.about"), ui_type::CAPTION, s.text_2);
+    ui.add_space(space::XS);
+    words(ui, "ECAD", ui_type::OBJECT, s.text);
+    words(ui, tr!("shell.home.about_what"), ui_type::BODY, s.text_2);
+    ui.add_space(space::L);
+    let language =
+        crate::languages::Language::parse(crate::text::current()).and_then(crate::languages::Language::native_name).unwrap_or(crate::text::current());
+    let folder = t.in_default_folder("");
+    let version = crate::shell::title_bar::build_line();
+    for (name, value) in [
+        (tr!("publish.version"), version.as_str()),
+        (tr!("settings.appearance.language"), language),
+        (tr!("library.browser.standard"), tr!("shell.home.standard_iec")),
+        (tr!("shell.home.projects_folder"), folder.as_str()),
+    ] {
+        control::row(ui, name, |ui| words(ui, value, ui_type::BODY, s.text));
+    }
 }
 
 /// After an update, until it is pressed: the release ECAD is now, the way to its changes and a cross.
@@ -590,197 +572,45 @@ const UPDATED: &str = "ecad.home.updated";
 pub const UPDATED_READ: &str = "ecad.home.updated.read";
 pub const UPDATED_CLOSE: &str = "ecad.home.updated.close";
 
-/// One change: a bullet and its sentence, wrapped.
-fn change(ui: &mut egui::Ui, text: &str) {
-    let s = ecad_widgets::SHELL;
-    ui.horizontal_top(|ui| {
-        words(ui, "\u{2022}", ui_type::BODY, s.text_3);
-        ui.add(egui::Label::new(egui::RichText::new(text).font(bar::font(ui, ui_type::BODY)).color(ecad_widgets::color(s.text))).wrap());
-    });
+/// A button row: an icon, what it does and a fact at the right.
+struct Step<'a> {
+    /// Its stable id.
+    id: &'a str,
+    icon: Icon,
+    text: &'a str,
+    fact: &'a str,
+    main: bool,
+    why: Option<&'a str>,
 }
 
-/// The What's new view: this release's changes, area by area.
-fn whats_new_view(ui: &mut egui::Ui) {
-    let s = ecad_widgets::SHELL;
-    ui.spacing_mut().item_spacing.y = space::XS;
-    ui.add_space(space::L);
-    words(ui, &tr!("shell.home.whats_new_in", release = crate::shell::whats_new::release().to_string()), ui_type::CAPTION, s.text_2);
-    let areas = crate::shell::whats_new::areas();
-    if areas.is_empty() {
-        ui.add_space(space::XS);
-        words(ui, tr!("shell.home.nothing_new_yet"), ui_type::BODY, s.text_2);
+impl<'a> Step<'a> {
+    fn new(id: &'a str, icon: Icon, text: &'a str) -> Self {
+        Step { id, icon, text, fact: "", main: false, why: None }
     }
-    for a in areas {
-        ui.add_space(space::L);
-        if !a.name.is_empty() {
-            words(ui, &a.name, ui_type::OBJECT, s.text);
-        }
-        for c in &a.changes {
-            change(ui, c);
-        }
+    fn fact(self, fact: &'a str) -> Self {
+        Step { fact, ..self }
     }
-    ui.add_space(space::XL);
-}
-
-/// The Samples view: one card per sample project.
-fn samples_view(t: &mut App, ui: &mut egui::Ui, todo: &mut Vec<Do>) {
-    let s = ecad_widgets::SHELL;
-    ui.add_space(space::L);
-    words(ui, tr!("shell.home.samples"), ui_type::CAPTION, s.text_2);
-    ui.add_space(space::XS);
-    let there = t.sample_there();
-    let file = t.in_default_folder(DEMO_FILE);
-    let missing = tr!("shell.home.sample_missing", path = file.to_string()).to_string();
-    if sample(ui, tr!("shell.home.sample_demo"), tr!("shell.home.sample_demo_sub"), (!there).then_some(missing.as_str())) {
-        todo.push(Do::OpenFile(file));
+    /// The filled one.
+    fn main(self) -> Self {
+        Step { main: true, ..self }
+    }
+    /// Greyed, with this reason, when there is one.
+    fn why(self, why: Option<&'a str>) -> Self {
+        Step { why, ..self }
     }
 }
 
-/// The About view: the version, the language shown and where projects are kept.
-fn about_view(t: &mut App, ui: &mut egui::Ui) {
-    let s = ecad_widgets::SHELL;
-    ui.add_space(space::L);
-    words(ui, tr!("shell.home.about"), ui_type::CAPTION, s.text_2);
-    ui.add_space(space::XS);
-    words(ui, "ECAD", ui_type::OBJECT, s.text);
-    words(ui, tr!("shell.home.about_what"), ui_type::BODY, s.text_2);
-    ui.add_space(space::L);
-    let language =
-        crate::languages::Language::parse(crate::text::current()).and_then(crate::languages::Language::native_name).unwrap_or(crate::text::current());
-    let folder = t.in_default_folder("");
-    let version = crate::shell::title_bar::build_line();
-    for (name, value) in [
-        (tr!("publish.version"), version.as_str()),
-        (tr!("settings.appearance.language"), language),
-        (tr!("library.browser.standard"), tr!("shell.home.standard_iec")),
-        (tr!("shell.home.projects_folder"), folder.as_str()),
-    ] {
-        control::row(ui, name, |ui| words(ui, value, ui_type::BODY, s.text));
-    }
-}
-
-/// A card's frame: the sunk ground and a hairline (the accent when `picked`).
-fn frame(ui: &egui::Ui, rect: Rect, picked: bool, hot: bool) {
+/// Draw `step` in `rect`. Whether it was clicked.
+fn next_step(ui: &mut egui::Ui, rect: Rect, step: &Step<'_>) -> bool {
     let s = ecad_widgets::SHELL;
     let col = ecad_widgets::color;
-    ui.painter().rect(
-        rect,
-        ecad_widgets::style::corner(radius::TILE),
-        col(if hot { s.hover } else { s.bg }),
-        Stroke::new(line::HAIRLINE_PX, col(if picked { s.accent } else { s.line })),
-        StrokeKind::Inside,
-    );
-}
-
-/// A sheet with nothing to show of it: its frame and title block in outline.
-fn placeholder(ui: &egui::Ui, rect: Rect) {
-    let s = ecad_widgets::SHELL;
-    let col = ecad_widgets::color;
-    let rule = Stroke::new(line::HAIRLINE_PX, col(s.line_strong));
-    ui.painter().rect(rect, 0.0, col(s.panel), Stroke::new(line::HAIRLINE_PX, col(s.line)), StrokeKind::Inside);
-    let sheet = rect.shrink(space::L);
-    ui.painter().rect_stroke(sheet, 0.0, rule, StrokeKind::Inside);
-    let block = Rect::from_min_max(pos2(sheet.right() - sheet.width() * 0.42, sheet.bottom() - sheet.height() * 0.2), sheet.max);
-    ui.painter().rect_stroke(block, 0.0, rule, StrokeKind::Inside);
-    ui.painter().hline(block.x_range(), block.center().y, rule);
-    ui.painter().vline(block.left() + block.width() * 0.6, block.y_range(), rule);
-    let mark =
-        Rect::from_center_size(pos2(sheet.center().x, sheet.top() + (block.top() - sheet.top()) / 2.0), vec2(size::TOOL_ICON, size::TOOL_ICON));
-    ecad_widgets::icons::paint(ui.painter(), mark, Icon::Pages, col(s.text_3));
-}
-
-fn pick_up_card(t: &mut App, ui: &mut egui::Ui, w: f32, p: &PickUp, todo: &mut Vec<Do>) {
-    let s = ecad_widgets::SHELL;
-    let col = ecad_widgets::color;
-    let pad = space::XL;
-    let (card, _) = ui.allocate_exact_size(vec2(w, PICTURE.y + 2.0 * pad), Sense::hover());
-    frame(ui, card, false, false);
-
-    // The page picture: the page shown of the open project, else a sheet in outline.
-    let picture = Rect::from_min_size(card.min + vec2(pad, pad), PICTURE);
-    match (t.panel.active.filter(|_| p.open), t.project.clone()) {
-        (Some(page), Some(project)) => {
-            ui.painter().rect_filled(picture, 0.0, col(ecad_model::palette::sheet::PAPER.sheet));
-            let mut kept = t.shell.home.picture.take().filter(|(shown, _)| *shown == page).unwrap_or_else(|| (page, Preview::new(page, None, None)));
-            kept.1.update(&project, &mut t.cad.session);
-            kept.1.paint_in(ui, picture.shrink(1.0));
-            t.shell.home.picture = Some(kept);
-            ui.painter().rect_stroke(picture, 0.0, Stroke::new(line::HAIRLINE_PX, col(s.line)), StrokeKind::Inside);
-        }
-        _ => placeholder(ui, picture),
-    }
-
-    // The project: name, facts, where it is, its checks.
-    let x = picture.right() + pad;
-    let room = (card.right() - pad - x).max(0.0);
-    let mut y = picture.top() + ui_type::OBJECT.line / 2.0 - space::XS;
-    let line_of = |ui: &egui::Ui, y: f32, text: &str, style, ink| {
-        let g = ecad_widgets::table::cells::fitted(ui, text, style, col(ink), room);
-        ui.painter().galley(pos2(x, y - g.size().y / 2.0), g, col(ink));
-    };
-    line_of(ui, y, &p.name, ui_type::OBJECT, s.text);
-    y += ui_type::OBJECT.line - space::XXS;
-    line_of(ui, y, &p.facts, ui_type::BODY, s.text_2);
-    y += ui_type::BODY.line;
-    line_of(ui, y, &p.place, ui_type::SMALL, s.text_3);
-    y += ui_type::BODY.line / 2.0 + space::XS;
-    let chips = Rect::from_min_size(pos2(x, y), vec2(room, size::CONTROL_SMALL));
-    // A child that takes no room in the card's column.
-    let mut chip_ui =
-        ui.new_child(egui::UiBuilder::new().id_salt("ecad.home.chips").max_rect(chips).layout(egui::Layout::left_to_right(egui::Align::Center)));
-    match p.checks {
-        None => {}
-        Some((0, 0)) => {
-            prim::pill(&mut chip_ui, tr!("shell.home.no_checks"), Tone::Ok);
-        }
-        Some((e, w)) => {
-            if e > 0 {
-                prim::pill(&mut chip_ui, &tr!("cables.list.n_error", n = e as u64), Tone::Error);
-            }
-            if w > 0 {
-                prim::pill(&mut chip_ui, &tr!("shell.home.n_warning", n = w as u64), Tone::Warning);
-            }
-        }
-    }
-
-    // What to do next, at the foot of the card.
-    let gap = space::XS;
-    let mut top = picture.bottom() - 4.0 * STEP_H - 3.0 * gap;
-    let mut step = || {
-        let r = Rect::from_min_size(pos2(x, top), vec2(room, STEP_H));
-        top = r.bottom() + gap;
-        r
-    };
-    let checks = checks_words(p.checks);
-    if next_step(ui, step(), Icon::Pencil, tr!("shell.home.carry_on"), p.page.as_deref().unwrap_or_default(), true, None) {
-        todo.push(match (&p.path, p.open) {
-            (Some(path), false) => Do::OpenFile(path.clone()),
-            _ => Do::CarryOn,
-        });
-    }
-    let no_checks = (!p.open || p.checks.is_none_or(|c| c == (0, 0))).then_some(tr!("shell.home.why_fix"));
-    if next_step(ui, step(), Icon::Checks, tr!("shell.home.fix_checks"), &checks, false, no_checks) {
-        todo.push(Do::FixChecks);
-    }
-    let needs_open = (!p.open).then_some(tr!("shell.home.why_open"));
-    if next_step(ui, step(), Icon::Cube, tr!("shell.home.lay_out"), "", false, needs_open) {
-        todo.push(Do::LayOut);
-    }
-    if next_step(ui, step(), Icon::Share, tr!("shell.home.issue"), "", false, needs_open) {
-        todo.push(Do::Issue);
-    }
-}
-
-/// A button row: an icon, what it does and a fact at the right. `main` is the filled one; `why`
-/// greys it and says why.
-fn next_step(ui: &mut egui::Ui, rect: Rect, icon: Icon, text: &str, fact: &str, main: bool, why: Option<&str>) -> bool {
-    let s = ecad_widgets::SHELL;
-    let col = ecad_widgets::color;
+    let Step { id, icon, text, fact, main, why } = *step;
     let enabled = why.is_none();
-    let r = ui.interact(rect, egui::Id::unique(("ecad.home.step", text)), if enabled { Sense::click() } else { Sense::hover() });
+    let r = ui.interact(rect, egui::Id::unique(id), if enabled { Sense::click() } else { Sense::hover() });
     r.widget_info(|| {
         egui::WidgetInfo::labeled(egui::Role::Button, enabled, if fact.is_empty() { text.to_string() } else { format!("{text}, {fact}") })
     });
+    prim::author_id(&r, id);
     let hot = enabled && (r.hovered() || r.has_focus());
     let (ground, edge, ink, ink_2) = match (main && enabled, enabled) {
         (true, _) => (s.accent, s.accent, s.on_accent, s.on_accent),
@@ -794,10 +624,14 @@ fn next_step(ui: &mut egui::Ui, rect: Rect, icon: Icon, text: &str, fact: &str, 
     }
     let mark = Rect::from_center_size(pos2(rect.left() + space::L + size::ICON / 2.0, rect.center().y), vec2(size::ICON, size::ICON));
     ecad_widgets::icons::paint(ui.painter(), mark, icon, col(ink));
-    bar::text_at(ui, mark.right() + space::M, rect.center().y, text, ui_type::BODY_EMPHASIS, col(ink));
-    if !fact.is_empty() {
-        let w = bar::text_width(ui, fact, ui_type::SMALL);
-        bar::text_at(ui, rect.right() - space::L - w, rect.center().y, fact, ui_type::SMALL, col(ink_2));
+    let (x, end) = (mark.right() + space::M, rect.right() - space::L);
+    let fitted = |text: &str, style, ink, room: f32| ecad_widgets::table::cells::fitted(ui, text, style, col(ink), room);
+    let words = fitted(text, ui_type::BODY_EMPHASIS, ink, end - x);
+    let after = x + words.size().x + space::L;
+    ui.painter().galley(pos2(x, rect.center().y - words.size().y / 2.0), words, col(ink));
+    if !fact.is_empty() && end > after {
+        let words = fitted(fact, ui_type::SMALL, ink_2, end - after);
+        ui.painter().galley(pos2(end - words.size().x, rect.center().y - words.size().y / 2.0), words, col(ink_2));
     }
     match why {
         Some(why) => {
@@ -805,183 +639,5 @@ fn next_step(ui: &mut egui::Ui, rect: Rect, icon: Icon, text: &str, fact: &str, 
             false
         }
         None => r.clicked(),
-    }
-}
-
-/// The recent projects: a header and one row per file that matches the search. A click picks a
-/// row (the card above shows it), a double click opens it.
-fn recent_table(t: &mut App, ui: &mut egui::Ui, w: f32, picked: Option<&str>, todo: &mut Vec<Do>) {
-    let s = ecad_widgets::SHELL;
-    let col = ecad_widgets::color;
-    let at = |rect: Rect, i: usize| rect.left() + space::M + COLUMNS.get(i).copied().unwrap_or(0.0) * rect.width();
-    let room = |rect: Rect, i: usize| COLUMNS.get(i + 1).map_or(rect.right(), |_| at(rect, i + 1)) - at(rect, i) - space::M;
-    let cell = |ui: &egui::Ui, rect: Rect, i: usize, text: &str, style, ink| {
-        let g = ecad_widgets::table::cells::fitted(ui, text, style, col(ink), room(rect, i));
-        ui.painter().galley(pos2(at(rect, i), rect.center().y - g.size().y / 2.0), g, col(ink));
-    };
-    let (head, _) = ui.allocate_exact_size(vec2(w, size::ROW_LIST), Sense::hover());
-    ui.painter().hline(head.x_range(), head.bottom(), Stroke::new(line::HAIRLINE_PX, col(s.line_strong)));
-    let titles = [
-        tr!("history.panel.name"),
-        tr!("devices.renumber_dialog.folder"),
-        tr!("shell.home.changed"),
-        tr!("developer.debugger.pages"),
-        tr!("cables.list.checks"),
-    ];
-    for (i, title) in titles.iter().enumerate() {
-        cell(ui, head, i, title, ui_type::CAPTION, s.text_2);
-    }
-    let find = t.shell.home.search.trim().to_lowercase();
-    let recent: Vec<Recent> = t
-        .shell
-        .views
-        .recent
-        .iter()
-        .filter(|r| find.is_empty() || r.name.to_lowercase().contains(&find) || r.path.to_lowercase().contains(&find))
-        .cloned()
-        .collect();
-    if recent.is_empty() {
-        ui.add_space(space::S);
-        words(ui, if find.is_empty() { tr!("shell.home.no_recent") } else { tr!("shell.home.no_match") }, ui_type::BODY, s.text_2);
-        return;
-    }
-    // The open project's row counts its pages and checks now, not as they were last saved: the same counts as the
-    // card above it.
-    let open = t.status().and_then(|st| st.file.path.clone().map(|p| (p, st.pages)));
-    let live_checks = open.is_some().then(|| {
-        let (all, errors) = t.checks_count();
-        (errors, all.saturating_sub(errors))
-    });
-    ui.spacing_mut().item_spacing.y = 0.0;
-    for r in &recent {
-        let this = open.as_ref().filter(|(p, _)| p.eq_ignore_ascii_case(&r.path));
-        let page_count = this.map_or(r.pages, |(_, n)| *n);
-        let row_checks = if this.is_some() { live_checks } else { r.checks };
-        let (row, _) = ui.allocate_exact_size(vec2(w, size::ROW_TABLE), Sense::hover());
-        let on = picked.is_some_and(|p| p.eq_ignore_ascii_case(&r.path));
-        let folder = folder_of(&r.path);
-        let (changed, pages, checks) =
-            (changed_words(r.changed_ms), tr!("library.review.n_page", n = page_count as u64).to_string(), checks_words(row_checks));
-        let resp = ui.interact(row, egui::Id::unique(("ecad.home.recent", r.path.as_str())), Sense::click());
-        resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, on, format!("{}, {folder}, {changed}, {pages}, {checks}", r.name)));
-        if on {
-            ui.painter().rect_filled(row, 0.0, col(s.accent).gamma_multiply(TINT));
-            ui.painter().rect_stroke(row, 0.0, Stroke::new(line::HAIRLINE_PX, col(s.accent)), StrokeKind::Inside);
-        } else if resp.hovered() || resp.has_focus() {
-            ui.painter().rect_filled(row, 0.0, col(s.hover));
-        }
-        ui.painter().hline(row.x_range(), row.bottom(), Stroke::new(line::HAIRLINE_PX, col(s.line)));
-        cell(ui, row, 0, &r.name, ui_type::BODY_EMPHASIS, s.text);
-        cell(ui, row, 1, folder, ui_type::SMALL, s.text_2);
-        cell(ui, row, 2, &changed, ui_type::BODY, s.text);
-        cell(ui, row, 3, &pages, ui_type::BODY, s.text);
-        cell(ui, row, 4, &checks, ui_type::BODY, s.text);
-        let resp = resp.on_hover_text(&r.path);
-        if resp.double_clicked() {
-            todo.push(Do::OpenFile(r.path.clone()));
-        } else if resp.clicked() {
-            todo.push(Do::Select(r.path.clone()));
-        }
-    }
-    ui.spacing_mut().item_spacing.y = space::XS;
-}
-
-/// A sample project's card: a sheet, its name and what it holds; `why` greys it and says why.
-fn sample(ui: &mut egui::Ui, name: &str, sub: &str, why: Option<&str>) -> bool {
-    let s = ecad_widgets::SHELL;
-    let col = ecad_widgets::color;
-    let enabled = why.is_none();
-    let (rect, _) = ui.allocate_exact_size(SAMPLE, Sense::hover());
-    let r = ui.interact(rect, egui::Id::unique(("ecad.home.sample", name)), if enabled { Sense::click() } else { Sense::hover() });
-    r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, enabled, format!("{name}, {sub}")));
-    frame(ui, rect, r.has_focus(), enabled && r.hovered());
-    let sheet =
-        Rect::from_min_max(rect.min + vec2(space::L, space::L), pos2(rect.right() - space::L, rect.bottom() - 2.0 * ui_type::BODY.line - space::XL));
-    placeholder(ui, sheet);
-    let ink = if enabled { s.text } else { s.text_3 };
-    bar::text_at(ui, sheet.left(), sheet.bottom() + space::M + ui_type::BODY.line / 2.0, name, ui_type::BODY_EMPHASIS, col(ink));
-    bar::text_at(
-        ui,
-        sheet.left(),
-        sheet.bottom() + space::M + ui_type::BODY.line * 1.5,
-        sub,
-        ui_type::SMALL,
-        col(if enabled { s.text_2 } else { s.text_3 }),
-    );
-    match why {
-        Some(why) => {
-            r.on_hover_text(why);
-            false
-        }
-        None => r.clicked(),
-    }
-}
-
-/// The New project dialog: name, folder, the standard and the language in use.
-pub(crate) fn new_dialog(t: &mut App, ctx: &egui::Context) {
-    // A new project starts on the built-in standard, in the language shown.
-    let language =
-        crate::languages::Language::parse(crate::text::current()).and_then(crate::languages::Language::native_name).unwrap_or(crate::text::current());
-    let Some(d) = &mut t.shell.home.new else { return };
-    let no_folder = d.folder.trim().is_empty().then_some(tr!("shell.home.choose_a_folder"));
-    let not_yet = d.name.trim().is_empty().then_some(tr!("history.panel.name")).or(no_folder);
-    let title = crate::text::label(title_bar::NEW);
-    let mut enter = false;
-    let shown = Dialog::new(egui::Id::unique("ecad.home.new"), title, "ecad.home.new").medium().show(
-        ctx,
-        |ui| {
-            prim::heading(ui, tr!("inspector.checks_tab.project"));
-            let name =
-                control::row(ui, tr!("history.panel.name"), |ui| TextEntry::new(&mut d.name, tr!("history.panel.name")).author_id(NEW_NAME).show(ui));
-            if name.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
-                enter = not_yet.is_none();
-            }
-            if !d.focused {
-                name.request_focus();
-                d.focused = true;
-            }
-            control::row(ui, tr!("devices.renumber_dialog.folder"), |ui| {
-                crate::shell::pick::path_field(
-                    ui,
-                    &mut d.folder,
-                    NEW_FOLDER,
-                    crate::shell::pick::PathSpec::folder(crate::shell::pick::PROJECTS),
-                    None,
-                )
-            });
-            match &d.missing {
-                Some(folder) if d.folder.trim().is_empty() => prim::note(ui, &tr!("shell.home.folder_gone", folder = folder), Tone::Warning),
-                _ => prim::note(ui, tr!("shell.home.folder_hint"), Tone::Neutral),
-            };
-            let fixed = tr!("shell.home.why_fixed");
-            let mut which = usize::from(d.standard == StartStandard::FromProject);
-            control::row(ui, tr!("library.browser.standard"), |ui| {
-                Select::new(&mut which, &[tr!("shell.home.standard_iec"), tr!("shell.home.standard_from_project")], tr!("library.browser.standard"))
-                    .author_id(NEW_STANDARD)
-                    .show(ui)
-            });
-            d.standard = if which == 1 { StartStandard::FromProject } else { StartStandard::Iec };
-            if d.standard == StartStandard::FromProject {
-                control::row(ui, tr!("shell.home.standard_project"), |ui| {
-                    crate::shell::pick::path_field(ui, &mut d.standard_from, NEW_STANDARD_FROM, PROJECT_FILE, None)
-                });
-            }
-            control::row(ui, tr!("settings.appearance.language"), |ui| {
-                Select::new(&mut 0, &[language], tr!("settings.appearance.language"))
-                    .author_id("ecad.home.new.language")
-                    .read_only(true)
-                    .show(ui)
-                    .on_hover_text(fixed)
-            });
-        },
-        |ui| {
-            let create = action(ui, tr!("shell.home.create"), Kind::Primary, tr!("shell.home.create"), not_yet).clicked();
-            let cancel = action(ui, tr!("agent.undo_session.cancel"), Kind::Secondary, tr!("agent.undo_session.cancel"), None).clicked();
-            (create, cancel)
-        },
-    );
-    let step = if shown.footer.0 || enter { Some(Do::Create(d.clone())) } else { (shown.footer.1 || shown.closed).then_some(Do::CancelNew) };
-    if let Some(step) = step {
-        t.home_do(step);
     }
 }

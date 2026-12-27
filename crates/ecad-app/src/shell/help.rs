@@ -257,6 +257,12 @@ impl App {
         self.show_help(guide, None);
     }
 
+    /// Open Help at the quick start.
+    pub(crate) fn open_quick_start(&mut self) {
+        self.shell.home.guides.clear();
+        self.show_help(guide_at("quick-start"), None);
+    }
+
     /// Open Help at what check `kind` means.
     pub fn open_help_on(&mut self, kind: CheckKind) {
         let topic = Topic::Check(kind);

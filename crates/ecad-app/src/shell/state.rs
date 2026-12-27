@@ -663,26 +663,39 @@ pub struct ProjectViews {
 #[serde(default)]
 pub struct Views {
     pub projects: BTreeMap<String, ProjectViews>,
-    /// The project files opened or saved on this computer, newest first, at most [`MAX_RECENT`]
-    /// (Home's recent projects).
+    /// The project files worked on here, newest first, at most [`MAX_RECENT`]: Home's list.
     pub recent: Vec<Recent>,
 }
 
-/// At most this many recent project files are kept.
-pub const MAX_RECENT: usize = 12;
+/// At most this many project files are on Home's list; one with a star is never the one that goes.
+pub const MAX_RECENT: usize = 50;
 
-/// One recent project file, as Home lists it.
+/// One project file on Home's list.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Recent {
     pub name: String,
     /// The file's full path.
     pub path: String,
-    /// When it was last opened or saved here, milliseconds since the epoch.
-    pub changed_ms: u64,
+    /// The project's ID (hex).
+    pub project: String,
+    /// When it was last changed on this computer, or first opened here, milliseconds since the epoch.
+    pub worked_ms: u64,
     pub pages: usize,
-    /// Errors and warnings at the last save here; `None` until it is saved here.
+    /// Errors and warnings when its file last had everything here; `None` until they were counted.
     pub checks: Option<(usize, usize)>,
+    /// The number and title of the page it was left on.
+    pub page: String,
+    /// It stays at the top of the list.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub star: bool,
+}
+
+impl Recent {
+    /// Whether it is the file at `path`.
+    pub fn is_at(&self, path: &str) -> bool {
+        self.path.eq_ignore_ascii_case(path)
+    }
 }
 
 impl Views {
@@ -707,20 +720,33 @@ impl Views {
         self.projects.entry(project.to_string()).or_default()
     }
 
-    /// Put `r` first in the recent list, replacing the entry of the same file (whose checks are
-    /// kept when `r` has none).
-    pub fn note_recent(&mut self, mut r: Recent) {
-        if let Some(i) = self.recent.iter().position(|x| x.path.eq_ignore_ascii_case(&r.path)) {
-            let old = self.recent.remove(i);
-            r.checks = r.checks.or(old.checks);
+    /// The entry of the file at `path` in Home's list.
+    pub fn recent_at(&mut self, path: &str) -> Option<&mut Recent> {
+        self.recent.iter_mut().find(|r| r.is_at(path))
+    }
+
+    /// Put `r` in Home's list in place of the entry of the same file. The paths of those that go for it.
+    pub fn note_recent(&mut self, r: Recent) -> Vec<String> {
+        self.recent.retain(|x| !x.is_at(&r.path));
+        self.recent.push(r);
+        self.cap_recent()
+    }
+
+    /// The newest first, at most [`MAX_RECENT`] of them.
+    fn cap_recent(&mut self) -> Vec<String> {
+        self.recent.sort_by_key(|r| std::cmp::Reverse(r.worked_ms));
+        let mut gone = Vec::new();
+        while self.recent.len() > MAX_RECENT
+            && let Some(i) = self.recent.iter().rposition(|r| !r.star)
+        {
+            gone.push(self.recent.remove(i).path);
         }
-        self.recent.insert(0, r);
-        self.recent.truncate(MAX_RECENT);
+        gone
     }
 
     /// Keep the [`MAX_PROJECTS`] most recently opened projects and [`MAX_PAGES`] pages each.
     fn cap(&mut self) {
-        self.recent.truncate(MAX_RECENT);
+        self.cap_recent();
         while self.projects.len() > MAX_PROJECTS {
             let Some(oldest) = self.projects.iter().min_by_key(|(_, p)| p.opened).map(|(k, _)| k.clone()) else { break };
             self.projects.remove(&oldest);

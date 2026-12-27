@@ -91,8 +91,11 @@ impl App {
             return Err(AppError::refused("an ECAD project is already open; close it first"));
         }
         let asked = self.files.pending_new.take();
-        let name = asked.as_ref().map(|(n, ..)| n.trim()).filter(|n| !n.is_empty()).unwrap_or(crate::text::label(PROJECT_NAME)).to_string();
-        let p = Project::create_with(&mut self.cad.session, &name, session_seed(), Persistence::File)?;
+        let name = asked.as_ref().map(|a| a.name.trim()).filter(|n| !n.is_empty()).unwrap_or(crate::text::label(PROJECT_NAME)).to_string();
+        let p = match asked.as_ref().and_then(|a| a.sample.as_deref()) {
+            Some(sample) => ecad_engine::samples::start_from(&mut self.cad.session, &sample.to_string_lossy(), &name, session_seed())?,
+            None => Project::create_with(&mut self.cad.session, &name, session_seed(), Persistence::File)?,
+        };
         let settings = crate::shell::host::host().settings.clone();
         p.configure(&mut self.cad.session, |p| p.display.view_settings = settings)?;
         self.attach(p);
@@ -100,7 +103,7 @@ impl App {
             self.cad.session.echo(*line);
         }
         // New project's dialog chose another project's standard: it is copied first (one transaction).
-        let (folder, from) = asked.map(|(_, f, s)| (Some(f), s)).unwrap_or_default();
+        let (folder, from) = asked.map(|a| (Some(a.folder), a.standard)).unwrap_or_default();
         if let Some(from) = from {
             let params = ecad_electrical::styles::commands::styles::StandardParams { from: Some(from), ..Default::default() };
             if let Some(e) = self.run_typed::<ecad_electrical::styles::commands::styles::Standard>(&params) {
@@ -134,7 +137,7 @@ impl App {
     /// The file at `path` could not be opened: when there is nothing to read in it, its copies are looked for.
     fn not_read(&mut self, path: &str, e: &ProjectFileError) {
         use ProjectFileError as E;
-        if matches!(e, E::NotFound(_) | E::NotAProject(_) | E::Damaged(_) | E::Io(_) | E::Other(_)) {
+        if !self.files.opening_sample && matches!(e, E::NotFound(_) | E::NotAProject(_) | E::Damaged(_) | E::Io(_) | E::Other(_)) {
             self.files.unread = Some(Unread { path: path.into(), why: e.to_string(), shown: false });
         }
     }
@@ -143,6 +146,16 @@ impl App {
     /// says "Opening…" ([`crate::shell::app::Files::opening`]), and the project is shown on a later frame
     /// ([`App::take_opened`]). A failure is shown in a dialog. Open, Home's recent list and its sample open this way.
     pub fn open_project_in_background(&mut self, path: &str) {
+        self.read_in_background(path, false);
+    }
+
+    /// Open the sample at `path` to look round in ([`ecad_engine::samples::open`]), as [`App::open_project_in_background`]
+    /// opens a project.
+    pub(crate) fn open_sample_in_background(&mut self, path: &str) {
+        self.read_in_background(path, true);
+    }
+
+    fn read_in_background(&mut self, path: &str, sample: bool) {
         if self.project_open() || self.files.opening.is_some() {
             self.dialogs.notice = Some(OpenProjectError::AlreadyOpen.to_string());
             return;
@@ -158,8 +171,14 @@ impl App {
         let seed = session_seed();
         self.files.open_serial += 1;
         self.files.opening = Some(path.clone());
+        self.files.opening_sample = sample;
         let at = ecad_engine::background::At { project: ecad_model::ProjectId(0), head: self.files.open_serial };
-        self.files.open_job.spawn(at, move || ProjectHandle::read_file(&path, seed, settings));
+        self.files.open_job.spawn(
+            at,
+            move || {
+                if sample { ecad_engine::samples::open(&path, seed) } else { ProjectHandle::read_file(&path, seed, settings) }
+            },
+        );
     }
 
     /// Show the project read on the background pool once it is ready. Called every frame.
@@ -178,7 +197,10 @@ impl App {
             Ok(o) => {
                 self.opened(o);
             }
-            Err(e) => self.show_error(e.to_string()),
+            Err(e) => {
+                self.recents.at_checks = false;
+                self.show_error(e.to_string());
+            }
         }
     }
 
@@ -197,7 +219,11 @@ impl App {
         for line in summary.lines() {
             self.cad.session.echo(line.to_string());
         }
-        self.files.copy_due = true;
+        let sample = self.status().is_some_and(|s| s.sample);
+        self.files.copy_due = !sample;
+        if !sample {
+            self.show_last_page();
+        }
         let damage = self.project.clone().and_then(|p| {
             p.read(&mut self.cad.session, |p, _| p.storage.open_report.as_ref().is_some_and(|r| r.damage.is_some()).then(|| p.path.clone()).flatten())
                 .ok()
@@ -210,7 +236,20 @@ impl App {
         } else {
             self.dialogs.notice = Some(summary.clone());
         }
+        if std::mem::take(&mut self.recents.at_checks) {
+            self.show_checks();
+        }
         summary
+    }
+
+    /// Show the page the project just opened was left on, if it still has it.
+    fn show_last_page(&mut self) {
+        let Some(key) = self.project_key() else { return };
+        let last = self.shell.views.projects.get(&key).and_then(|v| v.last_page.as_deref()).and_then(ecad_model::hex_id).map(ecad_model::PageId);
+        let first = self.project.clone().and_then(|p| p.read(&mut self.cad.session, |p, _| p.active_page()).ok()).flatten();
+        if let Some(page) = last.filter(|l| Some(*l) != first && self.read_doc(|doc| doc.pages().contains_key(l)).unwrap_or(false)) {
+            let _ = self.show_page(page);
+        }
     }
 
     /// Take `folder` as this machine's folder for the 3D link, for the project open now and those opened later.
@@ -517,6 +556,11 @@ impl App {
 
     /// Save As, with the close that waits for it (if any). While another is under way it is asked for once that has ended.
     pub(crate) fn save_as_with(&mut self, closing: Option<Closing>) {
+        // The copy of a sample is a project of its own.
+        if self.status().is_some_and(|s| s.sample) {
+            self.use_open_sample();
+            return;
+        }
         if self.files.copying {
             self.files.after_copy = Some(AfterCopy::SaveAs(closing));
             return;
@@ -573,6 +617,7 @@ impl App {
             self.files.after_close = None;
             self.files.pending_new = None;
             self.files.pending_open = None;
+            self.recents.at_checks = false;
         }
     }
 
@@ -589,6 +634,14 @@ impl App {
                 Some(path) => self.open_project_in_background(&path),
                 None => self.request_open(),
             },
+            AfterClose::Sample => {
+                if let Some(path) = self.files.pending_open.take() {
+                    self.open_sample_in_background(&path);
+                }
+            }
+            AfterClose::Unfiled => {
+                self.open_untitled();
+            }
         }
     }
 
@@ -607,10 +660,16 @@ impl App {
             Some(FileDialog { kind, path: suggested, error: None, then_close, confirmed_replace: None, focused: false, listed: None });
     }
 
-    /// The Open dialog's folder (the typed path's, or the path itself when it ends in a
+    /// Ask with the app's own path dialog where the project on Home's list with the path `path` is now.
+    pub(crate) fn find_typed(&mut self, path: String) {
+        self.recents.looking_for = Some(path);
+        self.show_path_dialog(DialogKind::FindProject, None);
+    }
+
+    /// The folder of the Open dialog, or Find the file's (the typed path's, or the path itself when it ends in a
     /// separator) and the `.ecad` files in it; `None` for Save As or a path that does not resolve.
     pub fn dialog_projects(&mut self) -> Option<(PathBuf, Vec<String>)> {
-        let typed = self.files.dialog.as_ref().filter(|d| d.kind == DialogKind::Open)?.path.trim().to_string();
+        let typed = self.files.dialog.as_ref().filter(|d| d.kind != DialogKind::SaveAs)?.path.trim().to_string();
         let resolved = self.resolve(&typed).ok()?;
         let folder = if typed.is_empty() || typed.ends_with(['/', '\\']) { resolved } else { resolved.parent()?.to_path_buf() };
         let list = self.files.list_projects;
@@ -621,7 +680,7 @@ impl App {
         d.listed.clone()
     }
 
-    /// Open the project file `name` from the Open dialog's list.
+    /// Take the project file `name` from the dialog's list.
     pub fn pick_project(&mut self, name: &str) {
         let Some((folder, names)) = self.dialog_projects() else { return };
         if !names.iter().any(|n| n == name) {
@@ -655,6 +714,12 @@ impl App {
         let path = d.path.trim().to_string();
         let r = match d.kind {
             DialogKind::Open => self.open_project(&path).map(|_| ()).map_err(|e| AppError::refused(e.to_string())),
+            DialogKind::FindProject => {
+                if let Some(sought) = self.recents.looking_for.take() {
+                    self.find_at(&sought, &path);
+                }
+                Ok(())
+            }
             DialogKind::SaveAs => {
                 let replace = d.confirmed_replace.as_deref() == Some(&path);
                 match self.start_save_as(&path, replace) {
@@ -851,6 +916,7 @@ impl App {
         }
         let owned = |t: &Self, uid: u64| t.cad.session.ext.owner_of(uid).is_some();
         let Some(i) = self.cad.session.docs.iter().position(|d| owned(self, d.uid)) else { return };
+        self.picture_as_it_closes();
         let _ = self.write_last();
         self.set_keep_open(false);
         self.cad.request_close(Some(i));

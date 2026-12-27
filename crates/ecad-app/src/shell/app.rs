@@ -120,6 +120,8 @@ pub enum Answer {
 pub enum DialogKind {
     Open,
     SaveAs,
+    /// Home's Find the file: where a project on its list is now.
+    FindProject,
 }
 
 /// The app's own file dialog: a path field, and for Open the project files in the typed folder.
@@ -133,7 +135,7 @@ pub(crate) struct FileDialog {
     pub(crate) confirmed_replace: Option<String>,
     /// The path field has been given keyboard focus (once, when the dialog opens or fails).
     pub(crate) focused: bool,
-    /// Open: the folder last listed and its `.ecad` files (listed again when the folder changes).
+    /// Open and Find the file: the folder last listed and its `.ecad` files (listed again when the folder changes).
     pub(crate) listed: Option<(PathBuf, Vec<String>)>,
 }
 
@@ -154,6 +156,8 @@ pub struct Status {
     pub unsaved: u64,
     /// How its work is kept now.
     pub saving: ecad_engine::Saving,
+    /// It is a sample, open to look at only.
+    pub sample: bool,
     pub file: FileStatus,
 }
 
@@ -222,6 +226,8 @@ pub struct App {
     pub shell: shell::Shell,
     /// The project's files: snapshots, the file dialog, Save As and closing.
     pub files: Files,
+    /// What stands behind Home's list: pictures, looks at the files.
+    pub(crate) recents: crate::shell::recents::Recents,
     /// The ECAD command field.
     pub command: CommandField,
     /// The hover description.
@@ -270,8 +276,8 @@ pub struct Files {
     /// What New or Open asked for while a project was open: done once the project has closed,
     /// dropped when that close is cancelled.
     pub(crate) after_close: Option<AfterClose>,
-    /// The name, folder and standard to copy that Home's New project dialog asked for, taken by the next new project.
-    pub(crate) pending_new: Option<(String, String, Option<String>)>,
+    /// What Home's New project dialog asked for, taken by the next new project.
+    pub(crate) pending_new: Option<NewProject>,
     /// The file Home asked to open (a recent project or a sample), taken by the next Open.
     pub(crate) pending_open: Option<String>,
     /// The system's file pickers ([`crate::shell::pick`]): the program installs them; by default none, and Open
@@ -285,6 +291,10 @@ pub struct Files {
     pub picker_failed: bool,
     /// The project file being read on the background pool, shown as "Opening…" until it is open.
     pub opening: Option<String>,
+    /// What is being read is a sample, to look at only.
+    pub(crate) opening_sample: bool,
+    /// The folder of the sample projects ([`crate::shell::host::Host::samples`] by default).
+    pub samples: Option<PathBuf>,
     /// The read of [`Files::opening`], and which request it answers.
     pub(crate) open_job: ecad_engine::background::Jobs<Result<ecad_engine::project::Opening, ecad_engine::ProjectFileError>>,
     pub(crate) open_serial: u64,
@@ -315,6 +325,18 @@ pub(crate) enum AfterCopy {
     SaveAs(Option<Closing>),
 }
 
+/// What New project's dialog asked for.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub(crate) struct NewProject {
+    pub(crate) name: String,
+    /// The folder its file is made in.
+    pub(crate) folder: String,
+    /// The project file whose standard is copied.
+    pub(crate) standard: Option<String>,
+    /// The sample it starts from.
+    pub(crate) sample: Option<PathBuf>,
+}
+
 /// What follows the close that New or Open started.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AfterClose {
@@ -322,6 +344,10 @@ pub enum AfterClose {
     New,
     /// Show the Open dialog.
     Open,
+    /// Open the sample asked for, to look at only.
+    Sample,
+    /// Open the kept work of a project that never had a file.
+    Unfiled,
 }
 
 /// The ECAD command field.
@@ -578,12 +604,15 @@ impl App {
                 pick_close: None,
                 picker_failed: false,
                 opening: None,
+                opening_sample: false,
+                samples: crate::shell::host::host().samples.clone(),
                 open_job: Default::default(),
                 open_serial: 0,
                 copy_due: false,
                 unread: None,
                 offer: None,
             },
+            recents: Default::default(),
             command: CommandField { text: String::new(), hint: None, focus: false, focus_drawing: false },
             hover: Hover { under: None, lines: None, delay: HOVER_DELAY, other: None },
             page_lines: Default::default(),
@@ -677,7 +706,14 @@ impl App {
             let count = || ecad_electrical::pages::generated::book_sheets_of(p.ledger.document(), p.last_reports());
             let pages = counted.take().filter(|(k, _)| *k == key).map_or_else(count, |(_, n)| n);
             *counted = Some((key, pages));
-            Status { name: p.name.clone(), pages, unsaved: p.unsaved_transactions(), saving: p.saving(), file: p.file_status() }
+            Status {
+                name: p.name.clone(),
+                pages,
+                unsaved: p.unsaved_transactions(),
+                saving: p.saving(),
+                sample: p.display.sample,
+                file: p.file_status(),
+            }
         })
         .ok()
     }
@@ -902,6 +938,7 @@ impl App {
         }
         // Lets go of the file as closing the project does. The window has asked already when that would lose work.
         self.close_project();
+        self.settle_pictures();
         self.agent.shut_down();
     }
 
@@ -1072,7 +1109,9 @@ impl App {
         match self.status() {
             Some(s) => {
                 let mut warnings = Vec::new();
-                if let Some(r) = &s.file.read_only {
+                if s.sample {
+                    warnings.push(tr!("shell.app.sample_open_to_look").to_string());
+                } else if let Some(r) = &s.file.read_only {
                     warnings.push(tr!("shell.app.read_only_r_use_save_as", r = r.to_string()));
                 }
                 if s.file.unconfirmed {
@@ -1089,6 +1128,7 @@ impl App {
                     name: Some(s.name.clone()),
                     status,
                     read_only: s.file.read_only.is_some(),
+                    sample: s.sample,
                     warnings,
                     note: NOTE,
                     branch,

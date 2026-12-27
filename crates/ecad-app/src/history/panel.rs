@@ -413,7 +413,11 @@ impl HistoryPanel {
         if let Some(n) = self.note.clone() {
             ui.horizontal_wrapped(|ui| {
                 ui.label(RichText::new(n).small().color(ecad_widgets::color(s.text_2)));
-                if (!has_file || read_only) && ui.small_button(tr!("history.panel.save_as")).clicked() {
+                if header.sample {
+                    if ui.small_button(tr!("shell.app.use_this_sample")).clicked() {
+                        out.push(Action::UseSample);
+                    }
+                } else if (!has_file || read_only) && ui.small_button(tr!("history.panel.save_as")).clicked() {
                     out.push(Action::History(Do::SaveAs));
                 }
             });

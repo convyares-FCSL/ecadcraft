@@ -294,6 +294,11 @@ impl ChecksPanel {
         self.page = page;
     }
 
+    /// The project ([`crate::shell::app::Seen`]) the rows are of; `None` until its checks have been made.
+    pub(crate) fn made_for(&self) -> Option<u64> {
+        self.seen.as_ref().map(|s| s.0).filter(|_| !self.building)
+    }
+
     /// Errors and warnings among the rows shown (the shell's Checks pill).
     pub fn counts(&self) -> (usize, usize) {
         self.counts

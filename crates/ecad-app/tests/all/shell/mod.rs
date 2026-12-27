@@ -7,6 +7,7 @@ pub(crate) mod frame;
 mod guide_links;
 mod guide_pictures;
 pub(crate) mod home;
+mod home_list;
 pub(crate) mod host;
 pub(crate) mod hover_tooltip;
 pub(crate) mod keymap;

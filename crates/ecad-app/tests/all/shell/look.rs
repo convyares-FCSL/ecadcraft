@@ -391,9 +391,10 @@ fn look_check_home() {
         h.state_mut().shell.views.note_recent(Recent {
             name: name.into(),
             path: format!(r"D:\Projects\{}\{name}.ecad", &name[..4]),
-            changed_ms: 1_796_000_000_000,
+            worked_ms: 1_796_000_000_000,
             pages,
             checks,
+            ..Recent::default()
         });
     }
     h.run_steps(6);

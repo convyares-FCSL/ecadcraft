@@ -52,6 +52,11 @@ impl App {
         Some(self.shell.state.copies_folder.trim()).filter(|f| !f.is_empty()).and_then(|f| self.resolve(f).ok())
     }
 
+    /// The folders daily copies are looked for in: the chosen one, then ECAD's own.
+    pub(crate) fn copies_folders(&self) -> Vec<PathBuf> {
+        [self.chosen_copies_folder(), self.own_copies_folder()].into_iter().flatten().collect()
+    }
+
     /// Ask for the day's copy of the project opened, and look for copies of a file that could not be read. Called every
     /// frame, so the settings of this computer are known by then.
     pub(crate) fn tend_copies(&mut self) {
@@ -64,13 +69,13 @@ impl App {
             let _ = p.want_daily_copy(&mut self.cad.session, daily);
         }
         if let Some(file) = self.files.unread.take() {
-            let folders = [self.chosen_copies_folder(), self.own_copies_folder()];
-            let mut copies: Vec<DailyCopy> = folders.iter().flatten().flat_map(|f| copies_of(f, &file.path)).collect();
+            let folders = self.copies_folders();
+            let mut copies: Vec<DailyCopy> = folders.iter().flat_map(|f| copies_of(f, &file.path)).collect();
             if copies.is_empty() {
                 return;
             }
             // Stable: those of one folder stay in the order they were made unless the other has some too.
-            if folders.iter().flatten().count() > 1 {
+            if folders.len() > 1 {
                 copies.sort_by(|a, b| b.day.cmp(&a.day));
                 copies.dedup();
             }

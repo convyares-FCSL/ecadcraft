@@ -118,6 +118,8 @@ pub enum Action {
     NewProject,
     OpenProject,
     SaveAs,
+    /// Make a project of one's own from the sample open to look at.
+    UseSample,
     CloseProject,
     /// Devices tab: show the first symbol's page and select every one of these symbols on it (a
     /// device's symbols, in the list's order).
@@ -350,6 +352,8 @@ pub struct Header {
     /// Read-only and unconfirmed-save warnings.
     pub warnings: Vec<String>,
     pub read_only: bool,
+    /// It is a sample, open to look at only: a project of one's own can be made from it.
+    pub sample: bool,
     /// The folder note ([`crate::shell::app::NOTE`]), as one small line.
     pub note: &'static str,
     /// Snapshots can be exported (`--snapshots`).
@@ -756,6 +760,9 @@ impl ProjectPanel {
         ui.add_space(ecad_widgets::tokens::space::XS);
         for w in &header.warnings {
             ui.add(egui::Label::new(RichText::new(w).small().color(t.warn)).wrap());
+        }
+        if header.sample && ui.add(ecad_widgets::prim::Button::new(tr!("shell.app.use_this_sample")).small()).clicked() {
+            out.push(Action::UseSample);
         }
         if let Some(n) = &self.note {
             ui.label(RichText::new(n).small().color(t.text_dim));
