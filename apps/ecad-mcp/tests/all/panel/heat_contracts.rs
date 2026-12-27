@@ -27,7 +27,8 @@ fn cabinet(c: &mut crate::common::Client) -> (String, String) {
     let before = c.log().len();
     c.exec("setprop", json!({"device": a, "key": "heat_loss", "value": "20 W"}));
     assert_one_by_agent(c, before, "setprop heat loss");
-    c.exec("setprop", json!({"device": fan, "key": "climate", "value": "fan 100"}));
+    c.exec("setprop", json!({"device": fan, "key": "climate", "value": "fan"}));
+    c.exec("setprop", json!({"device": fan, "key": "airflow", "value": "100 m\u{b3}/h"}));
 
     let before = c.log().len();
     c.exec(
@@ -60,7 +61,7 @@ fn an_enclosure_with_a_fan_can_lose_what_its_surface_and_fan_remove() {
 
     let one = c.exec("heat", json!({"enclosure": "+cab1"}));
     assert_eq!(one["sources"].as_array().map(Vec::len), Some(2), "{one}");
-    assert!(close(&one["fans"][0][2], 33.5), "{one}");
+    assert!(close(&one["climate"][0]["per_kelvin"], 33.5) && one["climate"][0]["not_counted"] == json!(""), "{one}");
     assert_eq!(one["faces"].as_array().map(Vec::len), Some(5), "a wall enclosure loses no heat at its back: {one}");
 
     // Without the fan's airflow only the surface loses heat; one undo brings it back.
@@ -79,7 +80,8 @@ fn a_heated_enclosure_names_a_heater_that_is_short() {
     assert_one_by_agent(&mut c, before, "enclosure heater");
     let h = c.exec("place", json!({"symbol": "coil", "at": [200, 100]}))["device"].as_str().unwrap().to_string();
     c.exec("setprop", json!({"device": h, "key": "location", "value": "+CAB1"}));
-    c.exec("setprop", json!({"device": h, "key": "climate", "value": "heater 150"}));
+    c.exec("setprop", json!({"device": h, "key": "climate", "value": "heater"}));
+    c.exec("setprop", json!({"device": h, "key": "heater_power", "value": "150 W"}));
     let e = c.exec("heat", json!({}))["enclosures"][0].clone();
     assert!(close(&e["heater_needed"], 178.2) && close(&e["heating"], 150.0), "{e}");
     assert_eq!(e["check"], json!("heater short"), "{e}");
@@ -105,8 +107,16 @@ fn values_that_do_not_read_are_refused_in_words() {
     assert!(m.contains("-60 to 120"), "{m}");
     let m = refused(&mut c, "setprop", json!({"device": a, "key": "heat_loss", "value": "-5"}));
     assert!(m.contains("heat_loss"), "{m}");
-    let m = refused(&mut c, "setprop", json!({"device": a, "key": "climate", "value": "fan"}));
-    assert!(m.contains("fan 100"), "{m}");
+    let m = refused(&mut c, "setprop", json!({"device": a, "key": "climate", "value": "fan 100"}));
+    assert!(m.contains("filter_fan") && m.contains("air_conditioner") && m.contains("custom"), "{m}");
+    let m = refused(&mut c, "setprop", json!({"device": a, "key": "airflow", "value": "100"}));
+    assert!(m.contains("fan or filter_fan") && m.contains("Set climate first"), "{m}");
+    c.exec("setprop", json!({"device": a, "key": "climate", "value": "air_conditioner"}));
+    let m = refused(&mut c, "setprop", json!({"device": a, "key": "cooling_power", "value": "-5"}));
+    assert!(m.contains("cooling power must be"), "{m}");
+    let one = c.exec("heat", json!({"enclosure": "+CAB1"}));
+    let blank = one["climate"].as_array().unwrap().iter().find(|r| r["kind"] == json!("air_conditioner")).unwrap();
+    assert_eq!(blank["not_counted"], json!("no cooling power or stated inside temperature or stated ambient temperature typed"), "{one}");
     let m = refused(&mut c, "setstyle", json!({"catalogue": "heattransfer", "new": true, "name": "Hot", "fields": {"k": "500"}}));
     assert!(m.contains("k is W/m²K from 0.1 to 100"), "{m}");
     let m = refused(&mut c, "heat", json!({"enclosure": "+CAB9"}));

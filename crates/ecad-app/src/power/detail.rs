@@ -220,11 +220,13 @@ pub(crate) fn enclosure(t: &App, c: usize) -> Option<Detail> {
     if let Some(c) = card {
         enclosure_fields.extend(crate::panels::door_fields(*id, &row.enclosure, &c.typed, &c.door));
     }
-    let cooling: Vec<(String, String)> = b
-        .fans
-        .iter()
-        .map(|(d, flow, wk)| (tag(t, *d), format!("{} m\u{b3}/h \u{b7} {wk:.1} W/K", ecad_model::geometry::units::number_text(*flow, ""))))
-        .collect();
+    // What of each cooler or heater is counted, and why the rest is not.
+    let climate = |cools: bool| -> Vec<(String, String)> {
+        use crate::power::heat_form::{counted, not_counted};
+        let of = b.climate.iter().filter(|c| c.cools() == cools);
+        of.map(|c| (tag(t, c.device), counted(c).into_iter().chain(not_counted(c, b.ambient)).collect::<Vec<_>>().join("; "))).collect()
+    };
+    let cooling = climate(true);
     let mut sections = vec![Section {
         title: tr!("inspector.panel_page.enclosure"),
         hint: size,
@@ -236,21 +238,19 @@ pub(crate) fn enclosure(t: &App, c: usize) -> Option<Detail> {
     }];
     // What is typed of its heat, by the form every place that shows it uses.
     sections.extend(crate::power::heat_form::section(t, *id));
-    let fan_hint = b.fans.first().map_or_else(|| tr!("power.detail.no_fan").to_string(), |(d, flow, _)| format!("{} {} m\u{b3}/h", tag(t, *d), flow));
     sections.push(Section {
         title: tr!("power.detail.cooling"),
-        hint: fan_hint,
-        note: cooling.is_empty().then_some(tr!("power.detail.no_fan_a_device_with_a")),
+        hint: v.cooling_words(*id),
+        note: Some(if cooling.is_empty() { tr!("heat.no_cooling_how") } else { tr!("heat.running_all_the_time") }),
         lines: cooling,
         ..Section::default()
     });
     if let Some(need) = row.heater_needed {
-        let heaters = b.heaters.iter().map(|(d, p)| (tag(t, *d), w(*p))).collect();
         sections.push(Section {
             title: tr!("power.detail.heater"),
             hint: tr!("power.detail.needs_need", need = w(need)),
             props: vec![read(tr!("power.detail.needed"), w(need)), read(tr!("power.detail.heaters"), w(row.heating))],
-            lines: heaters,
+            lines: climate(false),
             ..Section::default()
         });
     }
@@ -262,7 +262,10 @@ pub(crate) fn enclosure(t: &App, c: usize) -> Option<Detail> {
         props: vec![
             read(tr!("power.heat_loss"), least(w(row.heat_loss))).hint_text(known_only),
             read(tr!("power.detail.capacity"), row.capacity.map_or_else(|| DASH.into(), w)),
-            read(tr!("terminal_strips.detail.inside"), row.inside.map_or_else(|| DASH.into(), |t| least(format!("{t:.1} \u{b0}C")))),
+            read(
+                tr!("terminal_strips.detail.inside"),
+                row.inside.map_or_else(|| DASH.into(), |t| crate::power::heat_form::as_read(format!("{t:.1} \u{b0}C"), b.inside_reads())),
+            ),
         ],
         ..Section::default()
     });

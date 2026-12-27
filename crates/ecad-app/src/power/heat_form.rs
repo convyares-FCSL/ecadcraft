@@ -8,9 +8,10 @@
 //! **Update map:** [`HeatForm`] is read again after a commit, for the one enclosure shown.
 
 use ecad_electrical::panel::commands::{EnclosureParams, HeaterParams, OtherLoadParams, SideWord, StandWord};
+use ecad_electrical::panel::heat::{ClimateDevice, InsideReads, NotCounted};
 use ecad_electrical::panel::heat_facts::{self, HeatFacts};
 use ecad_model::EnclosureId;
-use ecad_model::objects::power::{EnclosureHeat, SideFit, Stand};
+use ecad_model::objects::power::{ClimateFigure, EnclosureHeat, SideFit, Stand};
 use ecad_text_macros::{en, tr};
 use ecad_widgets::control::{Select, TextEntry};
 use ecad_widgets::prim::{self, author_id};
@@ -112,21 +113,75 @@ fn typed_number(text: &str, unit: &str) -> Option<f64> {
     t.replace(',', ".").parse::<f64>().ok().filter(|v| v.is_finite())
 }
 
-/// `36.7 °C`, or at least that where some load's current is not known.
-fn inside_words(f: &HeatFacts) -> Option<String> {
-    let t = celsius(f.inside()?);
-    Some(if f.budget.at_least() { tr!("power.list.at_least", value = t) } else { t })
+/// An inside temperature as it is meant: `36.7 °C`, at least that, or that or below.
+pub(crate) fn as_read(t: String, reads: InsideReads) -> String {
+    match reads {
+        InsideReads::Exactly => t,
+        InsideReads::AtLeast => tr!("power.list.at_least", value = t),
+        InsideReads::OrBelow => tr!("heat.or_below", value = t),
+    }
 }
 
-/// What the temperature inside rests on: `36.7 °C, from 226 W and +CAB1's surface; 3 devices have no heat loss typed`.
+/// `36.7 °C`, or at least that where some load's current is not known.
+fn inside_words(f: &HeatFacts) -> Option<String> {
+    Some(as_read(celsius(f.inside()?), f.budget.inside_reads()))
+}
+
+/// What of cooler or heater `c` is counted, as it was typed: `100 m³/h`, `800 W at 35 °C inside, 35 °C ambient`.
+pub(crate) fn counted(c: &ClimateDevice) -> Option<String> {
+    let figure = |f| c.is.figure(f);
+    let per_kelvin = c.per_kelvin.map(|k| match figure(ClimateFigure::Airflow) {
+        Some(air) => format!("{} m\u{b3}/h", number(air)),
+        None => format!("{} W/K", number(k)),
+    });
+    let cooling = c
+        .cooling
+        .zip(figure(ClimateFigure::CoolingAmbient))
+        .map(|((power, inside), ambient)| tr!("heat.power_stated_at", power = watts(power), inside = celsius(inside), ambient = celsius(ambient)));
+    let all: Vec<String> = per_kelvin.into_iter().chain(cooling).chain(c.heating.map(watts)).collect();
+    Some(all.join(", ")).filter(|s| !s.is_empty())
+}
+
+/// Why cooler or heater `c` is not counted: `not counted: no airflow typed`.
+pub(crate) fn not_counted(c: &ClimateDevice, ambient: f64) -> Option<String> {
+    Some(match c.not_counted.as_ref()? {
+        NotCounted::NotTyped(figures) => {
+            let names: Vec<&str> = figures.iter().map(|f| crate::text::label(f.words())).collect();
+            tr!("heat.not_counted_blank", figures = names.join(tr!("devices.place.or")))
+        }
+        NotCounted::WarmerAmbient(stated) => tr!(
+            "heat.not_counted_warmer",
+            power = watts(c.is.figure(ClimateFigure::CoolingPower).unwrap_or_default()),
+            stated = celsius(*stated),
+            ambient = celsius(ambient)
+        ),
+    })
+}
+
+/// The devices of `f` that cool (or, with `cools` off, heat) and are not counted, each with why, after `line`.
+fn with_not_counted(line: String, f: &HeatFacts, cools: bool) -> String {
+    let left_out = f.budget.climate.iter().filter(|c| c.cools() == cools);
+    left_out
+        .filter_map(|c| Some(format!("{} {}", f.tag_of(c.device), not_counted(c, f.budget.ambient)?)))
+        .fold(line, |line, w| format!("{line}; {w}"))
+}
+
+/// What the temperature inside rests on: `36.7 °C, from 226 W and +CAB1's surface; 3 devices have no heat loss typed`. With
+/// coolers, it is the temperature with them running, and each is named with what of it is counted.
 pub(crate) fn rests_on(f: &HeatFacts) -> Option<String> {
-    let (inside, heat, tag) = (inside_words(f)?, watts(f.budget.heat_loss), f.tag.clone());
-    let from = if f.budget.fans.is_empty() {
+    let b = &f.budget;
+    let (inside, heat, tag) = (inside_words(f)?, watts(b.heat_loss), f.tag.clone());
+    // Where the temperature is not said to be at least that, the heat it is from is.
+    let heat = if b.at_least() && b.or_below() { tr!("power.list.at_least", value = heat) } else { heat };
+    let coolers: Vec<String> =
+        b.climate.iter().filter(|c| c.cooling_counts()).filter_map(|c| Some(format!("{} ({})", f.tag_of(c.device), counted(c)?))).collect();
+    let from = if coolers.is_empty() {
         tr!("heat.from_surface", inside = inside, heat = heat, tag = tag)
     } else {
-        tr!("heat.from_surface_and_fans", inside = inside, heat = heat, tag = tag)
+        tr!("heat.from_surface_and_coolers", inside = inside, heat = heat, tag = tag, coolers = coolers.join(", "))
     };
-    let blank = f.budget.no_heat_loss();
+    let from = with_not_counted(from, f, true);
+    let blank = b.no_heat_loss();
     Some(if blank == 0 { from } else { format!("{from}; {}", tr!("heat.n_no_heat_loss", n = blank as u64)) })
 }
 
@@ -163,13 +218,18 @@ impl HeatForm {
             prop_row(ui, &read(tr!("power.detail.surface_heat_transfer"), format!("{} W/K", number((ua * 100.0).round() / 100.0))));
         }
         if let Some(need) = self.facts.budget.heater_needed() {
-            text(ui, tr!("heat.heating_needed", need = watts(need), have = watts(self.facts.budget.heating())));
+            let line = tr!("heat.heating_needed", need = watts(need), have = watts(self.facts.budget.heating()));
+            text(ui, with_not_counted(line, &self.facts, false));
         }
         let Some((rests, rated)) = rests_on(&self.facts).zip(rated_at(&self.facts)) else { return asked.take().map(line) };
         let typed = self.facts.typed;
         let whose = if typed.on_box { tr!("heat.typed_on_box") } else { tr!("heat.of_the_project") };
         prop_row(ui, &read(tr!("releases.compare.panel_temperature"), celsius(typed.celsius)).hint_text(whose));
         text(ui, rests);
+        for (c, power, stated) in self.facts.budget.stated_above_limit() {
+            let (device, limit) = (self.facts.tag_of(c.device), celsius(self.facts.budget.limit));
+            text(ui, tr!("heat.not_in_capacity", device = device, power = watts(power), stated = celsius(stated), limit = limit));
+        }
         text(ui, rated);
         // A supply's derating takes the box's as it is typed, also where the worked-out one is above it.
         if typed.on_box && self.facts.inside() != Some(typed.celsius) {

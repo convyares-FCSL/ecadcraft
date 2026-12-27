@@ -7,8 +7,10 @@
 //!
 //! This module computes; it stores nothing and changes nothing.
 
+use std::collections::BTreeMap;
+
 use ecad_model::objects::power::HeatTransfer;
-use ecad_model::{Document, EnclosureId, WireId};
+use ecad_model::{DeviceId, Document, EnclosureId, WireId};
 
 use super::heat::{EnclosureBudget, enclosure_budget};
 use crate::circuits::budget::{self, Options};
@@ -34,9 +36,16 @@ pub struct HeatFacts {
     /// The names of the project's heat-transfer table, in its order.
     pub entries: Vec<String>,
     pub typed: Typed,
+    /// The tags of the devices in it that cool or heat.
+    tags: BTreeMap<DeviceId, String>,
 }
 
 impl HeatFacts {
+    /// The tag of `device`, one of those that cool or heat it.
+    pub fn tag_of(&self, device: DeviceId) -> &str {
+        self.tags.get(&device).map_or("", String::as_str)
+    }
+
     /// The temperature inside worked out, to 0.1 °C as the ratings take it.
     pub fn inside(&self) -> Option<f64> {
         self.budget.inside().map(super::heat::shown)
@@ -85,5 +94,6 @@ fn from(doc: &Document, e: EnclosureId, budget: EnclosureBudget) -> Option<HeatF
     let project = || ecad_model::registry::resolve(doc, &crate::defaults::rating::PANEL_TEMPERATURE, ecad_model::registry::Scope::project()).number();
     let typed = Typed { celsius: hottest.unwrap_or_else(project), on_box: hottest.is_some() };
     let entries = crate::styles::heattransfer::names(doc);
-    Some(HeatFacts { tag: crate::circuits::heat_command::enclosure_tag(doc, e), budget, transfer, entries, typed })
+    let tags = budget.climate.iter().map(|c| (c.device, crate::devices::tags::tag_words(doc, c.device))).collect();
+    Some(HeatFacts { tag: crate::circuits::heat_command::enclosure_tag(doc, e), budget, transfer, entries, typed, tags })
 }

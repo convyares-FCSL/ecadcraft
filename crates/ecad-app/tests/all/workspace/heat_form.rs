@@ -7,7 +7,7 @@ use ecad_app::settings::Section;
 use ecad_app::shell::{ListsView, Tab, Workspace};
 use ecad_model::objects::power::{Climate, EnclosureHeat};
 use eframe::egui::{Key, Modifiers, vec2};
-use egui_kittest::kittest::NodeT;
+use egui_kittest::kittest::{NodeT, Queryable};
 use serde_json::json;
 
 use crate::canvas::mouse::{Deltas, doc, shot};
@@ -211,7 +211,7 @@ fn a_heater_and_a_diversity_group_are_set_in_the_app() {
     assert_eq!(groups(&mut h), [pair("Solenoids", "4")]);
     h.state_mut().close_settings();
 
-    // On the device: its group, how many of it are on at once, and a heater's power as a number of its own.
+    // On the device: its group, how many of it are on at once, and what it is of a heater and a fan.
     let rep = ecad_electrical::symbols::reps::head(&doc(&mut h), k).unwrap();
     h.state_mut().goto_symbols(&[rep]).unwrap();
     h.state_mut().open_inspector(ecad_app::shell::state::RightTab::Device);
@@ -219,12 +219,108 @@ fn a_heater_and_a_diversity_group_are_set_in_the_app() {
     let sheet = ecad_app::inspector::section_name("datasheet");
     press(&mut h, &sheet);
     assert!(painted(&h, "On at once") && painted(&h, "Solenoids"), "its group and how many of it are on");
-    type_into(&mut h, "ecad.props.device.climate.heater", "150");
-    let climate = |h: &mut H| doc(h).devices()[&k].datasheet.power.climate;
-    assert!(matches!(climate(&mut h), Some(Climate::Heater { power }) if power.0 == 150.0), "{:?}", climate(&mut h));
+    type_into(&mut h, "ecad.props.device.climate", "heater");
+    type_into(&mut h, "ecad.props.device.heater_power", "150");
+    let climate = |h: &mut H| doc(h).devices()[&k].datasheet.power.climate.clone();
+    assert!(matches!(climate(&mut h), Some(Climate::Heater { power: Some(power) }) if power.0 == 150.0), "{:?}", climate(&mut h));
     picture(&h, &deltas, "device-heater.png");
-    type_into(&mut h, "ecad.props.device.climate.fan", "100");
-    assert!(matches!(climate(&mut h), Some(Climate::Fan { airflow }) if airflow == 100.0), "{:?}", climate(&mut h));
-    type_into(&mut h, "ecad.props.device.climate.fan", "");
+    type_into(&mut h, "ecad.props.device.climate", "Filter fan");
+    assert!(!has_key(&h, "ecad.props.device.heater_power"), "a fan has no heater power");
+    type_into(&mut h, "ecad.props.device.airflow", "100");
+    assert!(matches!(climate(&mut h), Some(Climate::FilterFan { airflow: Some(air) }) if air == 100.0), "{:?}", climate(&mut h));
+    type_into(&mut h, "ecad.props.device.climate", "");
     assert_eq!(climate(&mut h), None);
+}
+
+/// Show device `c` in the right panel, its datasheet values open.
+fn on_device(h: &mut H, c: ecad_model::DeviceId) {
+    let rep = ecad_electrical::symbols::reps::head(&doc(h), c).unwrap();
+    h.state_mut().goto_symbols(&[rep]).unwrap();
+    h.state_mut().open_inspector(ecad_app::shell::state::RightTab::Device);
+    crate::inspector::tabs::only(h, ecad_app::shell::cards::Card::Device);
+    h.run_steps(4);
+    if !has_key(h, "ecad.props.device.climate") {
+        press(h, &ecad_app::inspector::section_name("datasheet"));
+    }
+}
+
+/// Coolers are devices: what each is and its figures are typed on it, and the enclosure's Heat names what it counted, with
+/// what, and what it left out for want of a figure.
+#[test]
+fn coolers_count_in_the_enclosures_heat_and_a_blank_one_says_so() {
+    let deltas = Deltas::default();
+    let (_tmp, mut h) = project(deltas.clone());
+    run(
+        &mut h,
+        "enclosure",
+        json!({"location": "+CP1", "ambient": 35, "inside_limit": 40, "transfer": "11.88 W/K",
+        "other_loads": [{"what": "Drives", "heat_loss": 920}]}),
+    );
+    let page: ecad_model::PageId = serde_json::from_value(run(&mut h, "newpage", json!({"title": "Climate"}))["page"].clone()).unwrap();
+    run(&mut h, "openpage", json!({"page": page.hex()}));
+    let mut placed = Vec::new();
+    for (symbol, tag, x) in [("motor1", "E10", 60.0), ("heater", "E11", 120.0), ("heater", "E12", 180.0)] {
+        run(&mut h, "place", json!({"symbol": symbol, "at": [x, 150.0], "tag": tag}));
+        let d = device(&mut h, tag);
+        run(&mut h, "setprop", json!({"device": d.hex(), "key": "location", "value": "+CP1"}));
+        placed.push(d);
+    }
+    let [fan, cooler, own] = placed[..] else { panic!("three devices") };
+    let has_group = |h: &H| has_key(h, "ecad.props.device.diversity_group");
+
+    on_device(&mut h, fan);
+    assert!(!has_key(&h, "ecad.props.device.airflow"), "no figure before what it is");
+    type_into(&mut h, "ecad.props.device.climate", "Filter fan");
+    assert!(has_group(&h), "a fan is a load: its diversity group is on it");
+    picture(&h, &deltas, "device-filter-fan.png");
+    on_device(&mut h, cooler);
+    type_into(&mut h, "ecad.props.device.climate", "Air conditioner");
+    for (key, v) in [("cooling_power", "800 W"), ("cooling_inside", "35"), ("cooling_ambient", "35")] {
+        type_into(&mut h, &format!("ecad.props.device.{key}"), v);
+    }
+    assert!(has_group(&h));
+    picture(&h, &deltas, "device-air-conditioner.png");
+    on_device(&mut h, own);
+    type_into(&mut h, "ecad.props.device.climate", "Custom");
+    type_into(&mut h, "ecad.props.device.climate_name", "Water cooler");
+    picture(&h, &deltas, "device-custom.png");
+
+    // 920 W, 800 of them taken out: 35 + 120 / 11.88 = 45.1 °C. The other two have nothing typed.
+    panels(&mut h);
+    get_by_key(&h, "ecad.heat.load.what.1").scroll_to_me();
+    h.run_steps(5);
+    picture(&h, &deltas, "panels-one-counted.png");
+    for words in [
+        "45.1 \u{b0}C with the cooling running all the time, from 920 W, +CP1's surface and -E11 (800 W at 35 \u{b0}C inside and 35 \u{b0}C ambient)",
+        "-E10 not counted: no airflow typed",
+        "-E12 not counted: no cooling per kelvin or cooling power typed",
+        "are rated at the temperature worked out, 45.1 \u{b0}C",
+    ] {
+        assert!(painted(&h, words), "{words}");
+    }
+    // 120 / (11.88 + 33.5 + 20) = 1.8 K above the ambient with all three.
+    run(&mut h, "setprop", json!({"device": fan.hex(), "key": "airflow", "value": "100"}));
+    run(&mut h, "setprop", json!({"device": own.hex(), "key": "cooling_per_kelvin", "value": "20"}));
+    h.run_steps(5);
+    assert!(painted(&h, "36.8 \u{b0}C with the cooling running all the time") && painted(&h, "-E10 (100 m\u{b3}/h)") && painted(&h, "-E12 (20 W/K)"));
+    assert!(!painted(&h, "not counted"));
+    // More cooling than heat: cooler than its power is stated at, and no figure is made up for that.
+    run(&mut h, "enclosure", json!({"location": "+CP1", "other_loads": [{"what": "Drives", "heat_loss": 500}]}));
+    h.run_steps(5);
+    assert!(painted(&h, "35 \u{b0}C or below with the cooling running"));
+    picture(&h, &deltas, "panels-all-counted.png");
+
+    // The card says how many count, and lists each.
+    run(&mut h, "setprop", json!({"device": fan.hex(), "key": "airflow", "value": null}));
+    show(&mut h, ListsView::Power);
+    h.state_mut().shell.state.set_tab(Tab::Heat);
+    h.run_steps(4);
+    let e = h.state().dialogs.reports.as_ref().unwrap().power.cards[0].0;
+    PowerView::select_enclosure(&mut h.state_mut().dialogs.reports.as_mut().unwrap().power, e);
+    h.run_steps(8);
+    assert!(painted(&h, "2 cooling devices") && painted(&h, "35.0 \u{b0}C or below, limit 40"), "on the card");
+    h.query_all_by_label("Result").last().unwrap().scroll_to_me();
+    h.run_steps(5);
+    picture(&h, &deltas, "heat-card.png");
+    assert!(painted(&h, "a thermostat is not worked out"));
 }
