@@ -103,8 +103,7 @@ pub(crate) fn set(host: &mut dyn Host, params: &Value) -> Result<Value, Error> {
     };
     let (verb, it) = if was.len() == 1 { ("is", "it") } else { ("are", "them") };
     let words = format!("{name} {verb} located {} now, set by hand: Auto locate leaves {it} there.", location::on(side));
-    let status = format!("{}: {}", subject.name(), location::name(side));
-    Ok(json!({"located": location::word(side), "changed": was.iter().any(|w| *w != at), "status": status, "message": words}))
+    Ok(json!({"located": location::word(side), "changed": was.iter().any(|w| *w != at), "message": words}))
 }
 
 /// Which fields the form of `auto-locate-with` shows: those for what is not assigned.
@@ -138,7 +137,7 @@ pub(crate) fn auto_locate(host: &mut dyn Host) -> Result<Value, Error> {
     ));
     host.open_form(ASKING, &json!({}))?;
     Ok(json!({
-        "missing": missing, "changed": false, "status": "Answer the form",
+        "missing": missing, "changed": false,
         "message": format!("Nothing was located yet: the {names} {verb} not assigned. Pick what the form asks for and press Run. Leave empty what the cabinet has not got."),
     }))
 }
@@ -294,7 +293,7 @@ fn measure(host: &mut dyn Host, l: &Links, done: String) -> Result<Value, Error>
     let located: Vec<Value> = found.devices.iter().map(|(name, side)| json!({"name": name, "located": location::word(*side)})).collect();
     Ok(json!({
         "devices": located, "by_hand": found.by_hand, "at_no_face": found.nowhere, "pieces_apart": found.apart,
-        "changed": is_new || is_moved || !done.is_empty(), "status": format!("{n} located"),
+        "changed": is_new || is_moved || !done.is_empty(),
         "message": words.into_iter().filter(|w| !w.is_empty()).collect::<Vec<_>>().join(" "),
     }))
 }

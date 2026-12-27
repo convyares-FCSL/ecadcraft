@@ -94,7 +94,7 @@ fn the_button_turns_them_off_and_on_and_says_which() {
     for (is_on, said) in [(false, "Tags off"), (true, "Tags on"), (false, "Tags off")] {
         assert_eq!(run(&mut h, "tags", json!({}))["tags"], is_on);
         assert_eq!((h.notes.len(), are_on(&mut h)), (if is_on { 3 } else { 0 }, is_on));
-        assert_eq!((h.status(), h.said.last().unwrap().as_str()), (said, format!("{said}.").as_str()));
+        assert_eq!(*h.said.last().unwrap(), format!("{said}."));
     }
 }
 

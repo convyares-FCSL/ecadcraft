@@ -344,10 +344,9 @@ impl Host for Cabinet {
     fn say(&mut self, message: &str) {
         self.stand.say(message);
     }
-    fn show(&mut self, status: &str, lists: &Lists) {
-        self.stand.show(status, lists);
+    fn show(&mut self, lists: &Lists) {
+        self.stand.show(lists);
     }
-    fn show_status(&mut self, _status: &str) {}
     fn show_panel(&mut self, panel: &str, is_shown: bool) -> Result<(), Error> {
         self.stand.show_panel(panel, is_shown)
     }
@@ -551,7 +550,7 @@ fn a_part_with_too_many_lines_to_read_is_its_outline_until_the_folder_is_named()
     // The list says what is exported and not what was chosen, and Detail/Outline has nothing to swap.
     assert!(row(&c).starts_with("● ⬡ -K1"), "{}", row(&c));
     let r: Value = serde_json::from_str(&press(&mut c, "detail-outline", "-K1").unwrap().to_string()).unwrap();
-    assert_eq!((&r["changed"], c.stand.status()), (&json!(false), "Too many lines"));
+    assert_eq!(&r["changed"], &json!(false));
     assert!(r["message"].as_str().unwrap().contains("its lines were too many to read"), "{r}");
     c.export_with(json!({"folder": "C:/anywhere"})).unwrap();
     let f = c.file();
@@ -700,7 +699,7 @@ fn an_export_with_no_rails_assigned_says_how_to_assign_them() {
         (c.stand.components[at].name, c.stand.components[at].properties) = (called.into(), json!({}));
     }
     let words = c.export()["message"].as_str().unwrap().to_string();
-    assert!(words.contains("no rails or trunking are assigned") && words.contains("click Rails or Trunking in the list"), "{words}");
+    assert!(words.contains("no rails or trunking are assigned") && words.contains("click Rails or Trunking in Devices"), "{words}");
     let f = c.file();
     assert_eq!(f["runs"], json!([]));
     assert!(left_out(&f).contains(&["Trunking", "no_device"]), "{}", f["left_out"]);
@@ -739,7 +738,7 @@ fn a_panel_imported_as_text_or_with_no_plate_assigned_is_refused_in_words() {
     let mut c = cabinet();
     press(&mut c, "unassign", "plate").unwrap();
     let r = c.export_with(json!({}));
-    assert!(matches!(&r, Err(Error::Unsupported(s)) if s.contains("click Plate in the list Cabinet and press Assign/Unassign")), "{r:?}");
+    assert!(matches!(&r, Err(Error::Unsupported(s)) if s.contains("click Plate in Devices and press Assign/Unassign")), "{r:?}");
 }
 
 /// A cut-out of ECAD's is written as one, and any other hole belongs to the face's own view.

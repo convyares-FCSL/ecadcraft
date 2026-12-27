@@ -102,5 +102,5 @@ pub(crate) fn change_over(host: &mut dyn Host) -> Result<Value, Error> {
         Half::Inside => "The inside is shown. The door, the enclosure and what is located on them are hidden.",
         Half::Outside => "The outside is shown. The mounting plate and all that is located inside are hidden.",
     };
-    Ok(json!({"shown": half.name().to_lowercase(), "message": what, "status": format!("{} shown", half.name())}))
+    Ok(json!({"shown": half.name().to_lowercase(), "message": what}))
 }

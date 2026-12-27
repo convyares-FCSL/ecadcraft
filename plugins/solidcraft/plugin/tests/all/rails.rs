@@ -90,7 +90,7 @@ fn rails_are_numbered_from_top_to_bottom_then_left_to_right_and_the_doors_last()
         ["Rail 5", "35 × 7.5, 200", "Door"],
     ];
     assert_eq!(listed(&h), wanted.map(|r| r.map(String::from)));
-    assert_eq!((h.lists().cabinet.len(), h.count().as_str()), (5, "2 of 2"), "they are no devices");
+    assert_eq!((h.cabinet().len(), h.count().as_str()), (5, "2 of 2"), "they are no devices");
 }
 
 /// The one row says so, and a click on it is none.
@@ -101,7 +101,7 @@ fn with_no_rails_the_list_says_so() {
     h.click(Pane::Devices, "-K1");
     let (row, calls) = (h.lists().rails[0].id(), h.calls.len());
     assert!(h.click(Pane::Rails, &row).is_null() && h.calls.len() == calls);
-    assert_eq!(h.status(), "-K1: outside hidden");
+    assert!(h.said.last().unwrap().contains("The outside of the cabinet is hidden"));
 }
 
 /// ECADCraft names the runs of the file, and leaves out what stands at an angle as the file does. One that stands off the face it is located at
@@ -150,7 +150,6 @@ fn a_click_on_a_rail_selects_its_body_and_shows_all_of_it_with_what_is_on_it() {
     let words = go(&mut h, &one);
     assert!(words.starts_with("Rail 1: 35 × 7.5 mm, 440 mm long, located inside. On it: -K1. The outside of the cabinet is hidden"), "{words}");
     assert_eq!(h.calls.iter().rfind(|(c, _)| c == "select.set").unwrap().1, json!({"items": [{"type": "body", "name": "one"}]}));
-    assert_eq!(h.status(), "Rail 1: outside hidden");
     let camera = h.calls.iter().rfind(|(c, _)| c == "view.apply").unwrap().1["camera"].clone();
     let seen = |k: usize| camera["target"][k].as_f64().unwrap();
     let half = camera["distance"].as_f64().unwrap() * 0.4;

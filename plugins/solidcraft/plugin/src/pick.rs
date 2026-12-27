@@ -1,6 +1,6 @@
 //! What the plugin keeps of what the person did in its panel: the row last clicked, for the buttons in the ribbon, to which SolidCraft
 //! gives no row; which parts were dealt with last; the groups that are open; in which lists SolidCraft has a row blue; what the last run said,
-//! for the line under the devices and the panel Messages; and what two forms open with: where the row last clicked is located, and which of
+//! for the panel Messages; and what two forms open with: where the row last clicked is located, and which of
 //! the cabinet's own parts are not assigned.
 //!
 //! # Semantics
@@ -36,8 +36,6 @@ pub(crate) struct Kept {
     /// The lists whose rows have the other of their two ids ([`crate::list::Lists::renamed`]).
     pub(crate) renamed: BTreeSet<Pane>,
     pub(crate) said: String,
-    /// What stands under the devices.
-    pub(crate) status: String,
     /// The components that a click on a row selected, or a button assigned, last. One of them still selected is no choice for the next row.
     pub(crate) used: BTreeSet<i64>,
     /// What the form Location is to say of the row clicked, as the list was filled last.
@@ -83,7 +81,6 @@ pub(crate) fn kept(host: &mut dyn Host) -> Result<Kept, Error> {
         blue: panes("blue"),
         renamed: panes("renamed"),
         said: text("said"),
-        status: text("status"),
         used: ids("used"),
         located,
         missing: words("missing"),
@@ -107,7 +104,7 @@ pub(crate) fn change(host: &mut dyn Host, change: impl FnOnce(&mut Kept)) -> Res
     let (at, at_name) = now.located.map(|l| (location::word(l.side), l.name)).unzip();
     let panes = |of: &BTreeSet<Pane>| of.iter().map(|p| p.panel()).collect::<Vec<_>>();
     host.remember(&json!({
-        "row": row, "done": done, "open": now.open, "blue": panes(&now.blue), "renamed": panes(&now.renamed), "said": said, "status": now.status,
+        "row": row, "done": done, "open": now.open, "blue": panes(&now.blue), "renamed": panes(&now.renamed), "said": said,
         "used": now.used, "at": at, "at_name": at_name, "missing": now.missing
     }))
 }

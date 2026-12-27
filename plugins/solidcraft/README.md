@@ -30,8 +30,8 @@ for every project. The steps a person follows are in the user guide
 | `import-refresh` | edit | The person's button **Import/Refresh**, which asks nothing. In a design that holds a panel: `import` of that panel's own file when it is there, the lists read again either way, and [the tags in 3D](#tags-in-3d) put right; without the file the message says the export was not found. In one that holds none: `import` of the panel clicked in the list, or of the only one waiting, and with several the list of them. No undo step when ECAD has nothing new and every tag is right. |
 | `import-text` | edit | For agents and scripts, and in no menu: as `import`, from the file's content (`exchange`, as an object or as text). |
 | `refresh` | edit | For agents, and in no menu. Fills the lists and returns them: `cabinet` (the plate, the door and the enclosure), `runs` (the components assigned as rails and as trunking), `rails` ([their names](#the-list-of-rails)) and `devices`, each with `assigned`, `drawn` and `parts` (the components that are it), and the parts that are nothing of this export. In a design with no panel it lists the panels waiting. It changes nothing but [tags in 3D](#tags-in-3d) that are not right; it is an `edit` because only such an entry may ask for the folder's path and keep what it said for **Messages**. |
-| `devices`, `messages`, `tags` | edit | The three buttons of these names in the tab View, which ask nothing: each [turns one thing on or off](#panels-and-buttons). `devices` is the three lists together, filled as `refresh` does, `messages` the panel **Messages**, with all that the last run said, and `tags` [the tags in 3D](#tags-in-3d). Each returns all three as they are now. Only `tags` changes the design, in one undo step. |
-| `show-or-hide` | edit | For agents, and in no menu. Shows or hides outright: `devices`, `messages` and `tags`, each true or false, whatever it was, and one left out stays as it is. Returns the same. An entry apart, as SolidCraft opens a form for a button whose entry takes a value. |
+| `devices`, `rails`, `messages`, `tags` | edit | The four buttons of these names in the tab View, which ask nothing: each [turns one thing on or off](#panels-and-buttons). `devices` is the list the person assigns from and `rails` the list of the rails, both filled as `refresh` does, `messages` the panel **Messages**, with all that the last run said, and `tags` [the tags in 3D](#tags-in-3d). Each returns all four as they are now. Only `tags` changes the design, in one undo step. |
+| `show-or-hide` | edit | For agents, and in no menu. Shows or hides outright: `devices`, `rails`, `messages` and `tags`, each true or false, whatever it was, and one left out stays as it is. Returns the same. An entry apart, as SolidCraft opens a form for a button whose entry takes a value. |
 | `goto` | edit | A click on a row, or an agent's `device` (its tag, its id, or `plate`, `door`, `enclosure`, or a rail's name, `Rail 1`). On a group's row it opens or closes the group and does nothing else. It keeps the row for the ribbon's buttons, selects the part and [shows it from the front](#going-to-a-part). |
 | `show-inside-outside` | edit | The button **Show inside/outside** in the tab View: [shows one half of the cabinet](#going-to-a-part) and hides the other. Returns `shown`, `inside` or `outside`. One undo step. |
 | `assign` | edit | For agents, and in no menu. Makes the component selected in 3D the part of the row clicked. Every other part that was the device loses it ([assigning](#assigning)). One undo step. |
@@ -145,7 +145,7 @@ bodies, not the whole component, and frames it with the devices on it.
 For the rows of the rails and the trunking it takes those selected off when all of them are the row's, and else assigns those that are not.
 With nothing selected it does nothing there too.
 
-A press that does nothing for want of a selection is a run that succeeds, as SolidCraft shows one that fails in a red banner. What to do is in **Last message** and
+A press that does nothing for want of a selection is a run that succeeds, as SolidCraft shows one that fails in a red banner. What to do is in
 **Messages**, and an agent gets `"done": false` with the `reason`. It makes no step to undo. `assign`, which an agent runs, refuses instead.
 
 A row on several parts keeps the one of them that is selected. Three things guard against a press that means something else:
@@ -309,7 +309,7 @@ parts, press **Export**, and press **Update from 3D** in ECAD.
 The buttons are a group in each of three tabs, named for the plugin, **ECAD**, in the order of the manifest's entries, each by a `slots` entry of the manifest:
 
 - **Assemble**: Import/Refresh, Export, Assign/Unassign, Location, Detail/Outline, Put on rail, Auto assign and Auto locate.
-- **View**: Show inside/outside, Devices, Messages and Tags.
+- **View**: Show inside/outside, Devices, Rails, Messages and Tags.
 - **Insert**: Make box.
 
 ### Panels and buttons
@@ -318,21 +318,20 @@ SolidCraft lets a plugin add a group to its tabs and no tab of its own. The Plug
 **Export to ECADCraft with options**. None is in the Model tab (`model_group`). SolidCraft writes the plugin's name before each panel's title. The manifest declares the panels, and the plugin
 returns the same declaration, as SolidCraft compares the two; it is written out in `panels.rs`, so that no run has to read the manifest for it.
 
-- **Three lists**, a panel each, so that SolidCraft folds and sizes them one by one. Each is a table, as SolidCraft's trees are not drawn yet. What a row says is made in one place, `Row::cells` in `list.rs`.
-  - **Cabinet**: the plate, the door and the enclosure, then the rows the rails and the trunking are assigned to. Columns **Part** and **Assigned**.
-  - **Rails**: each rail found, or one row that says none is assigned. Columns **Rail**, **Size** and **Location**.
-  - **Devices**: first **All devices**, how many are assigned, of the devices alone; then a group for each letter code, closed until it is clicked, each with its devices in the order of their tags; last **Not in export**.
-    Columns **Device**, **Part**, the part number alone, and **Location**. In a design with no panel it has the panels waiting, and the other two are empty.
+- **Two lists**, a panel each and each a table, as SolidCraft's trees are not drawn yet. What a row says is made in one place, `Row::cells` in `list.rs`.
+  - **Devices**: all that a part is assigned to, so that everything can be assigned with this panel alone. Columns **Device**, **Part** and **Location**.
+    First the heading **Cabinet**, how many of the plate, the door and the enclosure are assigned, with those three under it and the rows the rails and the trunking are assigned to. They are always shown. Then the heading **All devices**, how many devices are assigned;
+    a group for each letter code, closed until it is clicked, each with its devices in the order of their tags; last **Not in export**. In a design with no panel it has the panels waiting.
+  - **Rails**: each rail assigned, or one row that says none is. Columns **Rail**, **Size** and **Location**.
+- **One table in Devices**, with nothing over or under it. SolidCraft gives a table that has another under it the height that one leaves, and no less than 144 points, and does not give it back what it lost while the panel was lower. So a table
+  of the cabinet's rows over the devices would be cut off when the window gets lower or another panel opens in the column.
 - **The columns** are equally wide, and SolidCraft cuts off what is too long: the declaration has no width, and no divider can be dragged. In a panel 360 points wide a third has room for a tag of seven characters with its
   two signs and the indent; at SolidCraft's 250 points only for a short one. A part number may be cut: a click on the row says it whole. The mounting plate is **Plate** in the first column, with its component's name in the second.
-- **Order.** SolidCraft opens a panel that is new to a column directly under the first one there, which on the right is one of its own, if only a hidden one, and those asked for in one run in the order of a hash of the
-  plugin's id, the panel's and its zones. So the ids are such that the devices are opened first and the cabinet last, which has it on top: it is why that panel's id is `cabinet-items`. A test computes the hashes. A panel that SolidCraft
-  has docked already stays where it is, and the others open on the right.
-- **Heights.** SolidCraft opens a panel as high as the manifest says (`default_height`), whatever is in it, serves the one opened last first and keeps the size it was dragged to. The cabinet's is that of its five rows, the rails' that of
-  three, and the devices ask for 1200 points, the most SolidCraft gives, and get what the other two leave, also when those are folded. In a column 600 points high, as on a laptop's screen, that is about 120: fold one of the two, or drag
-  the line between them, to see more devices and the last message.
+- **Where they open.** SolidCraft puts a panel that is new directly under the first one on the side that its `zones` name first, and at that edge of the window when there is none. **Devices** names the right, **Rails** the left and **Messages** the bottom. A
+  plugin cannot name the panel to stand beside. From then on SolidCraft remembers where the person has it, by the panel's id and its zones, so changing either loses the place.
+- **Heights.** SolidCraft opens a panel as high as the manifest says (`default_height`), whatever is in it, and keeps the size it was dragged to. The rails' is that of three rows, and the devices ask for 1200 points, the most SolidCraft gives.
 - **The row picked** is that of the last click, in whichever list. SolidCraft keeps a blue row in each table, by the row's id, and lets no plugin clear it. So the rows of the lists that were not clicked last are given other ids
-  (`Lists::id`), and only one row is blue. **Last message** names what is picked.
+  (`Lists::id`), and only one row is blue.
 - **The circles** are empty for not assigned, full for assigned and half full for what needs a look: more than one part, a part placed twice, or one with no body. A
   group's is half full when some of it is assigned. SolidCraft's fonts have all three, and the arrows.
 - **The hexagons** beside the circles say how the next `export` draws the part: ⬢ in detail, ⬡ as an outline, and none for what is not drawn, as the enclosure or a device with no part.
@@ -341,17 +340,14 @@ returns the same declaration, as SolidCraft compares the two; it is written out 
   A part whose lines were too many at the last `export` has the empty one, whatever was chosen. That is forgotten when the device gets another part.
 - **Which groups are open** is kept in the plugin's own settings with the row clicked last, for the design that is open, so a click on a group is no undo step.
 - **What a run did** is said whole in SolidCraft's finish message, which shows only what a plugin logs as a warning: it is not a fault. **Messages**
-  keeps the last of them.
-- **Closed until asked for.** SolidCraft docks a panel as soon as the plugin loads, unless it is closed at first (`initially_visible`), so all are, and the buttons **Devices** and **Messages** show them. SolidCraft does
-  not tell a plugin that a panel was closed with its ×. So a button goes by what was chosen last, kept in the user's settings: after a × the first press hides what is still open, and the second shows all of it. Asked to show
+  keeps the last of them. Nothing else in the panels says it.
+- **Messages is open from the start**, and the lists until asked for are not: SolidCraft docks a panel as soon as the plugin loads, unless it is closed at first (`initially_visible`). It leaves a panel closed that was closed under an earlier version, so the
+  first run that says something opens Messages as well. Once it was opened or chosen, it is as the person left it.
+- **A panel closed with its ×.** SolidCraft does not tell a plugin of that. So a button goes by what was chosen last, kept in the user's settings: after a × the first press hides what is hidden already, and the second shows it. Asked to show
   a panel that is open, SolidCraft leaves it as it is.
-- **No button is lit.** SolidCraft draws none of a plugin's as pressed, so **Tags** says what became of them: `Tags off`.
-- **Last message**, under the devices, is what was done last in a few words, or after a click in any of the lists what is picked, and what to press or what is wrong with it. It is a table of one row, as only a table's cells have
-  text that changes and the whole width: a form's field keeps room for a label, and a progress bar says its per cent alone. It does not wrap: a message is at most 26 characters, with the name of what is picked first. It stands at the
-  foot of the panel: SolidCraft gives a table the height that what follows it leaves, though no more than its rows need, so a list of fewer than 60 rows is filled up with empty ones. That is more than the highest panel
-  SolidCraft opens has room for. A click on an empty row does nothing, but SolidCraft marks that row in place of the device clicked before, which the buttons still mean. `refresh` does not return them.
+- **No button is lit.** SolidCraft draws none of a plugin's as pressed, so **Tags** says what became of them: `Tags off.`
 - **A run that failed** shows its reason in SolidCraft's status bar and in a banner of SolidCraft's own in the plugin's panels.
-- **After an undo** SolidCraft runs nothing of a plugin, so the lists are as they were until **Import/Refresh**. In another design they are as they were until **Import/Refresh** or **Devices**.
+- **After an undo** SolidCraft runs nothing of a plugin, so the lists are as they were until **Import/Refresh**. In another design they are as they were until **Import/Refresh**, **Devices** or **Rails**.
 - **Width.** A panel is as wide as SolidCraft makes the column, as a plugin cannot ask for a width.
 - **A click on a row** goes to the device's part, except while a component is selected that is nothing of the panel, or is one of several the device is on: then it stays
   selected, as the row is being picked for **Assign/Unassign**. A part [just unassigned](#the-one-button-for-both) does not count as selected for a device with its own. A double-click always goes.
@@ -389,7 +385,7 @@ folder, so `export` refuses it: import it from the file to export it back.
 
 ## Tests
 
-- Unit tests (the exchange reader, with a real ECAD export in `plugin/tests/fixtures/` so the fingerprint stays ECAD's, which face a device stands on, where things are located, the panels waiting, the three lists, their order and heights, assigning by hand and by name, boxes, going to a part, the tags in 3D, the part views and whether a shape changed, the panel drawing file against the example of its page, and the entries end to end against a stand-in
+- Unit tests (the exchange reader, with a real ECAD export in `plugin/tests/fixtures/` so the fingerprint stays ECAD's, which face a device stands on, where things are located, the panels waiting, the two lists and their panels, assigning by hand and by name, boxes, going to a part, the tags in 3D, the part views and whether a shape changed, the panel drawing file against the example of its page, and the entries end to end against a stand-in
   host): `cargo test -p ecad-solidcraft-plugin`. What a package has to hold: `cargo test -p ecad-solidcraft-pack`.
 - **There and back**, end to end, `cargo test -p ecad-solidcraft-e2e -- --ignored`: builds the package and drives ECAD's `ecad-mcp` (as an agent) and
   `solidcraft-cli mcp --headless`. A cabinet is drawn first; the panel is imported, assigned by hand and by name, and goes to ECAD and back as often as an engineer exports it, with moves,

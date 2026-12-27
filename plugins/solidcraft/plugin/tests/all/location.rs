@@ -41,7 +41,7 @@ fn a_device_starts_where_ecad_has_it_and_the_person_sets_it_for_good() {
     assert_eq!((cell(&h, "-K1"), cell(&h, "-K2")), ("Inside".into(), "Door".into()));
     let words = set(&mut h, "-K1", "left");
     assert_eq!(words, "-K1 is located on the left side now, set by hand: Auto locate leaves it there.");
-    assert_eq!((cell(&h, "-K1"), h.status()), ("Left".into(), "-K1: Left"));
+    assert_eq!(cell(&h, "-K1"), "Left");
     assert!(go(&mut h, "-K1").contains("Located on the left side, set by hand."));
     // It is the device's and not its part's.
     run(&mut h, "unassign", json!({})).unwrap();
@@ -143,7 +143,7 @@ fn auto_locate_measures_every_device_and_names_what_stands_at_no_face() {
     assert_eq!(cells, ["Right", "Door", "Inside", "Inside"].map(String::from), "{r}");
     assert!(words(&r).starts_with("Located 3 devices: 1 inside, 1 on the door, 1 on the right side."), "{r}");
     assert!(words(&r).contains("At no face, so left as they were: -K4 (Inside)."), "{r}");
-    assert_eq!((&r["changed"], &r["status"]), (&json!(true), &json!("3 located")));
+    assert_eq!(&r["changed"], &json!(true));
     // Measured, not set by hand, and the same once more changes nothing.
     assert!(!go(&mut h, "-K1").contains("by hand"));
     let (kept, writes) = (h.stored.clone(), h.calls.iter().filter(|(c, _)| c == "component.metadata.set").count());

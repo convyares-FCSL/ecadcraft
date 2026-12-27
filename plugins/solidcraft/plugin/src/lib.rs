@@ -18,12 +18,12 @@
 //!   `panel_drawing`). `export-with` is the same with its questions answered. ECAD's `panelfrom3d` takes this file.
 //! - `open` is run by SolidCraft when the workspace opens.
 //!
-//! `devices`, `messages` and `tags` are buttons that show or hide the three lists, the panel Messages and the tag of each device at its part in
+//! `devices`, `rails`, `messages` and `tags` are buttons that show or hide the list to assign from, the list of the rails, the panel Messages and the tag of each device at its part in
 //! the 3D view, and `show-or-hide` sets any of them for an agent (`panels`). The entries that change what is assigned, or read the lists
 //! again, keep the tags right (`tags`).
 //!
 //! What an entry says when it is done is shown to the person whole in SolidCraft's notice and in the panel Messages ([`Host::say`]) as
-//! well as returned. That panel is closed until `messages` shows it, and the line under the devices has it in a few words.
+//! well as returned. That panel is open from the start.
 //!
 //! SolidCraft runs an entry straight from a ribbon button only when it has no parameters, so those take the row clicked last and what is
 //! selected in 3D (`pick`). An agent does the same: `goto`, `select.set` and the button's entry.
@@ -140,10 +140,8 @@ pub trait Host {
     fn progress(&mut self, fraction: f32, message: &str);
     /// Show the person what a run did, in its finish message and in the panel Messages, open or not.
     fn say(&mut self, message: &str);
-    /// Fill the plugin's three lists, with `status`, what was done last, under the devices.
-    fn show(&mut self, status: &str, lists: &list::Lists);
-    /// Put `status` under the devices and leave the lists as they are.
-    fn show_status(&mut self, status: &str);
+    /// Fill the plugin's two lists.
+    fn show(&mut self, lists: &list::Lists);
     /// Show the panel `panel`, also when the person closed it, or hide it.
     fn show_panel(&mut self, panel: &str, is_shown: bool) -> Result<(), Error>;
     /// Fill the panel Messages with `message`.
@@ -203,6 +201,7 @@ pub fn message_lines(message: &str) -> Vec<String> {
 /// Say `message` to the person and keep it for the panel Messages.
 fn say(host: &mut dyn Host, message: &str) -> Result<(), Error> {
     host.say(message);
+    panels::show_messages_once(host)?;
     pick::change(host, |k| k.said = message.to_string())
 }
 
@@ -253,9 +252,9 @@ pub fn execute(host: &mut dyn Host, entry: &str, params: &str) -> Result<String,
     let reply = match entry {
         "import" | "import-text" => entries::import(host, &params)?,
         "import-refresh" => entries::import_or_refresh(host)?,
-        "devices" | "messages" | "tags" => panels::change_over(host, entry)?,
+        "devices" | "rails" | "messages" | "tags" => panels::change_over(host, entry)?,
         "show-or-hide" => panels::set(host, &params)?,
-        "refresh" => links::show(host, Some("List read again".into()))?,
+        "refresh" => links::show(host)?,
         "goto" => go::goto(host, &params)?,
         "assign" => links::assign(host)?,
         "unassign" => links::unassign(host)?,
@@ -290,7 +289,7 @@ pub fn execute(host: &mut dyn Host, entry: &str, params: &str) -> Result<String,
     let about_tags =
         [is_news.then(|| "The tags in 3D were put right.".to_string()), tags.trouble].into_iter().flatten().collect::<Vec<_>>().join(" ");
     if let Some(message) = reply["message"].as_str() {
-        let list = links::show(host, reply["status"].as_str().map(str::to_string))?;
+        let list = links::show(host)?;
         let words = [message, list["wrong"].as_str().unwrap_or_default(), &about_tags];
         say(host, &words.into_iter().filter(|w| !w.is_empty()).collect::<Vec<_>>().join(" "))?;
     } else if let Some(said) = reply["said"].as_str() {

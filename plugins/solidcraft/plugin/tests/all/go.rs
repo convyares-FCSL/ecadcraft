@@ -42,7 +42,7 @@ fn a_click_shows_a_part_behind_the_door_from_the_front_and_says_what_it_hid() {
     assert_eq!(hidden(&h), OUTSIDE);
     assert!(words.starts_with("-K1: Main contactor, LC1D09. Its part is `-K1`. Exported in detail."), "{words}");
     assert!(words.contains("The outside of the cabinet is hidden: Show inside/outside"), "{words}");
-    assert_eq!((h.said.last(), h.status()), (Some(&words), "-K1: outside hidden"));
+    assert_eq!(h.said.last(), Some(&words));
     let (last, view) = h.calls.iter().rfind(|(c, _)| c.starts_with("view.")).unwrap();
     let (camera, (lo, hi)) = (&view["camera"], h.corners("-K1"));
     assert_eq!((last.as_str(), &camera["yaw"], &camera["pitch"]), ("view.apply", &json!(0.0), &json!(0.0)));
@@ -57,12 +57,11 @@ const INSIDE: [&str; 4] = ["-K1", RAILS, "Mounting plate", TRUNKING];
 
 #[test]
 fn a_click_on_the_door_or_what_is_on_it_shows_the_outside_and_hides_the_inside() {
-    for (row, name) in [("door", "Door"), ("-K2", "-K2"), ("enclosure", "Enclosure")] {
+    for row in ["door", "-K2", "enclosure"] {
         let mut h = cabinet();
         go(&mut h, json!({"device": "-K1"}));
         let words = go(&mut h, json!({"device": row}));
         assert!(hidden(&h) == INSIDE && words.contains("The inside of the cabinet is hidden"), "{row}: {words}");
-        assert_eq!(h.status(), format!("{name}: inside hidden"));
     }
     for row in ["plate", "-K1", "rails", "trunking"] {
         let mut h = cabinet();
@@ -91,7 +90,7 @@ fn the_button_changes_over_between_inside_and_outside_with_the_tags() {
     let tags = |h: &Stand| ["-K1", "-K2"].map(|t| h.notes.values().find(|n| n["text"] == t).unwrap()["hidden"] == true);
     // All is shown at first, so the door is before the inside.
     assert_eq!((swap(&mut h).unwrap(), hidden(&h), tags(&h)), (json!("inside"), OUTSIDE.to_vec(), [false, true]));
-    assert_eq!(h.status(), "Inside shown");
+    assert!(h.said.last().unwrap().starts_with("The inside is shown"));
     assert_eq!((swap(&mut h).unwrap(), hidden(&h), tags(&h)), (json!("outside"), INSIDE.to_vec(), [true, false]));
     assert_eq!((swap(&mut h).unwrap(), hidden(&h)), (json!("inside"), OUTSIDE.to_vec()));
     assert!(!h.calls.iter().any(|(c, _)| c == "view.apply"), "the view does not turn");
@@ -117,9 +116,9 @@ fn a_component_with_parts_of_the_other_half_in_it_stays_shown() {
     swap(&mut h);
     assert_eq!(hidden(&h), ["-K2", "Door"]);
     swap(&mut h);
-    assert_eq!(h.status(), "Outside shown");
+    assert!(h.said.last().unwrap().starts_with("The outside is shown"));
     swap(&mut h);
-    assert_eq!(h.status(), "Inside shown");
+    assert!(h.said.last().unwrap().starts_with("The inside is shown"));
 }
 
 /// Hiding a component hides all that is in it.
@@ -140,5 +139,5 @@ fn a_device_with_no_part_says_so_and_selects_nothing() {
     assert!(words.starts_with("-K1: Main contactor, LC1D09. Located inside. -K1 has no part yet."), "{words}");
     assert!(h.selection.is_empty() && h.hidden.is_empty());
     assert!(h.said.last().unwrap().contains("-K1 has no part yet"));
-    assert_eq!(h.status(), "-K1: select its part");
+    assert!(h.said.last().unwrap().contains("-K1 has no part yet"));
 }

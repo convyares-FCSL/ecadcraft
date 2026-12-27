@@ -8,7 +8,6 @@ use ecad_solidcraft_plugin::list::{Lists, Pane, Row};
 use ecad_solidcraft_plugin::panels::{Shown, UI, columns};
 use ecad_solidcraft_plugin::{Error, Host, LINE_CHARS, MANIFEST, execute, message_lines};
 use serde_json::{Value, json};
-use sha2::{Digest, Sha256};
 
 use crate::built::{assigned, build};
 use crate::common::{example_text, example_value, index_of, of_project, plate_device, sealed, with_devices};
@@ -66,7 +65,7 @@ pub(crate) struct Stand {
     no_file_commands: bool,
     /// What the person was shown, in the finish message and in the plugin's panels, and the causes noted for SolidCraft.
     pub(crate) said: Vec<String>,
-    pub(crate) shown: Vec<(String, Lists)>,
+    pub(crate) shown: Vec<Lists>,
     /// In each list that has had a click, the id of the row SolidCraft keeps blue, whether or not there is such a row now.
     pub(crate) blue: BTreeMap<Pane, String>,
     /// The panels that are open, and which were chosen to be.
@@ -108,26 +107,19 @@ pub(crate) struct Stand {
     pub(crate) no_bill: BTreeSet<i64>,
 }
 
-/// No cell wraps. In SolidCraft's narrowest panel the line under the devices has room for 26 characters, and in one 360 points wide the first
-/// cell of a list for 17. A device with no tag is named by its id, which is cut off.
-fn fits_its_panel(status: &str, lists: &Lists) {
-    assert!(status.starts_with("cmp-") || (1..=26).contains(&status.chars().count()), "too long for a narrow panel: {status}");
+/// No cell wraps. In a panel 360 points wide the first cell of a list has room for 17 characters. A device with no tag is named by its id, which is
+/// cut off.
+fn fits_its_panel(lists: &Lists) {
     let rows = Pane::ALL.into_iter().flat_map(|p| lists.of(p));
     for r in rows.filter(|r| !matches!(r, Row::Item { .. } | Row::Stray { .. })) {
         assert!(r.cells()[0].chars().count() <= 17, "too long for its column: {r:?}");
     }
-    assert!(lists.cabinet.iter().all(|r| r.cells()[2].is_empty()), "the cabinet has two columns");
 }
 
 impl Stand {
-    /// What stands under the devices.
-    pub(crate) fn status(&self) -> &str {
-        &self.shown.last().unwrap().0
-    }
-
-    /// The three lists as they were filled last.
+    /// The two lists as they were filled last.
     pub(crate) fn lists(&self) -> &Lists {
-        &self.shown.last().unwrap().1
+        self.shown.last().unwrap()
     }
 
     /// A click on the row whose own id is `row` in the list `pane`, as SolidCraft tells it, and what is said.
@@ -149,16 +141,22 @@ impl Stand {
         self.blue.iter().filter_map(row).collect()
     }
 
-    /// How many devices are assigned, as the first row of their list has it.
+    /// How many devices are assigned, as their heading has it.
     pub(crate) fn count(&self) -> String {
         assert!(matches!(self.rows()[0], Row::Total { .. }), "{:?}", self.rows());
         self.rows()[0].cells()[1].clone()
     }
 
-    /// The rows of the devices that say something.
+    /// The rows of the devices, from their heading on, or of the panels waiting.
     pub(crate) fn rows(&self) -> &[Row] {
         let all = &self.lists().devices;
-        &all[..all.iter().take_while(|r| !matches!(r, Row::Empty(_))).count()]
+        &all[all.iter().position(|r| matches!(r, Row::Total { .. })).unwrap_or(0)..]
+    }
+
+    /// The rows of the cabinet under its heading.
+    pub(crate) fn cabinet(&self) -> &[Row] {
+        let all = &self.lists().devices;
+        all[..all.len() - self.rows().len()].get(1..).unwrap_or_default()
     }
 
     /// Nothing done yet, with these files from ECAD in the approved folder.
@@ -544,14 +542,9 @@ impl Host for Stand {
     fn say(&mut self, message: &str) {
         self.said.push(message.into());
     }
-    fn show(&mut self, status: &str, lists: &Lists) {
-        fits_its_panel(status, lists);
-        assert!(lists.devices.len() >= 60, "{} rows leave the last message in the middle of a high panel", lists.devices.len());
-        self.shown.push((status.into(), lists.clone()));
-    }
-    fn show_status(&mut self, status: &str) {
-        let lists = self.lists().clone();
-        self.show(status, &lists);
+    fn show(&mut self, lists: &Lists) {
+        fits_its_panel(lists);
+        self.shown.push(lists.clone());
     }
     fn show_panel(&mut self, panel: &str, is_shown: bool) -> Result<(), Error> {
         if is_shown {
@@ -728,18 +721,15 @@ fn a_file_that_is_not_there_is_refused_naming_it_and_the_folder_looked_in() {
     assert!(h.noted.iter().any(|n| n.contains("+CP7.panel.json")), "{:?}", h.noted);
 }
 
-/// What a run returns as its message is what the notice says, whole, and what Messages has when it is opened. Under the list is the count alone.
+/// What a run returns as its message is what the notice says, whole, and what Messages has when it is opened.
 #[test]
 fn each_run_shows_the_person_its_message() {
     let mut h = Stand::default();
     let imported = h.import(&example_text())["message"].clone();
     let again = h.import(&example_text())["message"].clone();
     assert_eq!((h.said.len(), h.shown.len()), (2, 2));
-    for (((message, (status, _)), returned), brief) in h.said.iter().zip(&h.shown).zip([imported, again]).zip(["+CP1 imported", "Nothing new"]) {
-        assert_eq!(*message, returned);
-        assert_eq!(status, brief);
-    }
-    run(&mut h, "messages", json!({})).unwrap();
+    assert_eq!(h.said.iter().map(|s| json!(s)).collect::<Vec<_>>(), [imported, again]);
+    run(&mut h, "show-or-hide", json!({"messages": true})).unwrap();
     assert_eq!((h.messages.last(), h.said.len()), (h.said.last(), 2));
 }
 
@@ -834,11 +824,11 @@ fn the_manifest_allows_every_command_the_entries_use_and_the_run_budget_they_cou
 /// The plugin's buttons are a group in each of these tabs of SolidCraft's own, and in no other. Unless told not to, SolidCraft puts each in its Model tab
 /// too, and docks each panel as soon as the plugin loads.
 #[test]
-fn the_buttons_are_in_these_tabs_alone_and_the_panels_closed_until_asked_for() {
+fn the_buttons_are_in_these_tabs_alone_and_the_lists_closed_until_asked_for() {
     let manifest: Value = serde_json::from_str(MANIFEST).unwrap();
     let labels = |tab: &str| buttons(&manifest, tab).into_iter().map(|(_, l)| l).collect::<Vec<_>>();
     let assemble = ["Import/Refresh", "Export", "Assign/Unassign", "Location", "Detail/Outline", "Put on rail", "Auto assign", "Auto locate"];
-    let (view, insert) = (["Show inside/outside", "Devices", "Messages", "Tags"], ["Make box"]);
+    let (view, insert) = (["Show inside/outside", "Devices", "Rails", "Messages", "Tags"], ["Make box"]);
     assert_eq!(
         (labels("Assemble"), labels("View"), labels("Insert")),
         (assemble.map(String::from).to_vec(), view.map(String::from).to_vec(), insert.map(String::from).to_vec())
@@ -850,7 +840,8 @@ fn the_buttons_are_in_these_tabs_alone_and_the_panels_closed_until_asked_for() {
     assert!(entries.iter().all(|e| e["host_ui"] == false || e["model_group"] == false));
     let ui = &manifest["runtime"]["ui"];
     assert_eq!(ui["workspaces"], json!([]));
-    assert!(ui["panels"].as_array().unwrap().iter().all(|p| p["initially_visible"] == false));
+    let open: Vec<&Value> = ui["panels"].as_array().unwrap().iter().filter(|p| p["initially_visible"] != false).map(|p| &p["id"]).collect();
+    assert_eq!(open, ["messages"]);
 }
 
 /// SolidCraft shows its plug, and says so nowhere in its window, for an entry with no icon, one that is not in the package or one it refuses.
@@ -883,39 +874,56 @@ fn every_button_has_a_title_that_starts_with_its_label() {
     }
 }
 
-/// The panels of the three lists, as [`Stand::open`] orders them.
-const LISTS: [&str; 3] = ["cabinet-items", "devices", "rails"];
-
 #[test]
-fn each_button_turns_its_panels_on_and_off_and_leaves_the_others() {
+fn each_button_turns_its_panel_on_and_off_and_leaves_the_others() {
     let mut h = Stand::default();
     h.import(&example_text());
-    let (shown, said) = (h.shown.len(), h.said.len());
+    let said = h.said.len();
+    for panel in ["devices", "rails"] {
+        let shown = h.shown.len();
+        let on = run(&mut h, panel, json!({})).unwrap();
+        assert!(on[panel] == true && h.open.contains(panel) && h.open.contains("messages"), "{on} {:?}", h.open);
+        assert_eq!((h.shown.len(), h.count().as_str()), (shown + 1, "0 of 3"), "the lists are filled");
+        assert_eq!(run(&mut h, panel, json!({})).unwrap()[panel], false);
+        assert!(h.open.iter().eq(["messages"]) && h.shown.len() == shown + 1, "{:?}", h.open);
+    }
+    assert_eq!(run(&mut h, "messages", json!({})).unwrap()["messages"], false);
     assert!(h.open.is_empty());
-    let on = run(&mut h, "devices", json!({})).unwrap();
-    assert_eq!((&on["devices"], &on["messages"]), (&json!(true), &json!(false)));
-    assert!(h.open.iter().eq(LISTS), "{:?}", h.open);
-    assert_eq!((h.shown.len(), h.count().as_str(), h.said.len()), (shown + 1, "0 of 3", said), "the lists are filled, and the last message stays");
     run(&mut h, "messages", json!({})).unwrap();
-    assert!(h.open.len() == 4 && h.messages.last() == h.said.last());
-    assert_eq!(run(&mut h, "devices", json!({})).unwrap()["devices"], false);
-    assert!(h.open.iter().eq(["messages"]) && h.shown.len() == shown + 1);
+    assert!(h.open.iter().eq(["messages"]) && h.messages.last() == h.said.last() && h.said.len() == said);
+}
+
+/// Nothing else in the panels says what a run did, so the first that says something opens Messages. Once closed it stays closed.
+#[test]
+fn messages_is_open_from_the_first_message_on_and_the_lists_are_not() {
+    let mut h = Stand::default();
+    h.import(&example_text());
+    assert!(h.open.iter().eq(["messages"]), "{:?}", h.open);
     run(&mut h, "messages", json!({})).unwrap();
-    assert!(h.open.is_empty() && h.said.len() == said);
+    h.import(&example_text());
+    assert!(h.open.is_empty(), "{:?}", h.open);
+}
+
+/// With no devices to show, what to do is said, as an empty list does not tell.
+#[test]
+fn devices_in_a_design_with_nothing_imported_says_what_to_do() {
+    let mut h = Stand::default();
+    run(&mut h, "devices", json!({})).unwrap();
+    assert!(h.open.contains("devices") && h.said.last().unwrap().contains("press Export for 3D"), "{:?}", h.said);
 }
 
 /// SolidCraft tells the plugin nothing when a panel is closed with its ×, so a button goes by what was chosen last.
 #[test]
-fn panels_closed_by_hand_are_back_after_two_presses_at_the_most() {
+fn a_panel_closed_by_hand_is_back_after_two_presses_at_the_most() {
     let mut h = Stand::default();
     h.import(&example_text());
-    for closed in [vec!["devices"], vec!["cabinet-items", "rails"], LISTS.to_vec()] {
-        run(&mut h, "show-or-hide", json!({"devices": true})).unwrap();
-        closed.iter().for_each(|p| assert!(h.open.remove(*p)));
+    for panel in ["devices", "rails", "messages"] {
+        run(&mut h, "show-or-hide", json!({panel: true})).unwrap();
+        assert!(h.open.remove(panel));
         for _ in 0..2 {
-            run(&mut h, "devices", json!({})).unwrap();
+            run(&mut h, panel, json!({})).unwrap();
         }
-        assert!(h.open.iter().eq(LISTS), "{closed:?}: {:?}", h.open);
+        assert!(h.open.contains(panel), "{panel}: {:?}", h.open);
     }
 }
 
@@ -924,32 +932,13 @@ fn an_agent_sets_each_whatever_it_was_and_one_left_out_stays() {
     let mut h = Stand::default();
     h.import(&example_text());
     for _ in 0..2 {
-        let r = run(&mut h, "show-or-hide", json!({"devices": true, "messages": true})).unwrap();
-        assert_eq!((&r["devices"], &r["messages"], &r["tags"], h.open.len()), (&json!(true), &json!(true), &json!(true), 4));
+        let r = run(&mut h, "show-or-hide", json!({"devices": true, "rails": true, "messages": true})).unwrap();
+        assert!(["devices", "rails", "messages", "tags"].iter().all(|k| r[k] == true) && h.open.len() == 3, "{r}");
     }
     let r = run(&mut h, "show-or-hide", json!({"messages": false})).unwrap();
-    assert!(r["devices"] == true && r["messages"] == false && h.open.iter().eq(LISTS));
-    run(&mut h, "show-or-hide", json!({"devices": false})).unwrap();
+    assert!(r["devices"] == true && r["rails"] == true && r["messages"] == false && h.open.iter().eq(["devices", "rails"]));
+    run(&mut h, "show-or-hide", json!({"devices": false, "rails": false})).unwrap();
     assert!(h.open.is_empty());
-}
-
-/// SolidCraft opens the panels asked for in one run in the order of a hash of the plugin's id, the panel's and its zones, each directly under the
-/// panel that is first in the column. So the one opened last is on top.
-#[test]
-fn the_panels_open_from_the_bottom_up() {
-    let manifest: Value = serde_json::from_str(MANIFEST).unwrap();
-    // Base 32 with the letters before the digits, which sort before them.
-    let sorted_as = |byte_of_five: u8| if byte_of_five < 26 { byte_of_five + 6 } else { byte_of_five - 26 };
-    let place = |pane: Pane| {
-        let panel = UI.panels.iter().find(|p| p.id == pane.panel()).unwrap();
-        assert_eq!(serde_json::to_value(panel.zones).unwrap(), json!(["right", "left"]));
-        let hash = Sha256::digest([manifest["id"].as_str().unwrap().as_bytes(), &[0], panel.id.as_bytes(), &[0, 1, 0]].concat());
-        let bits: Vec<u8> = hash.iter().flat_map(|b| (0..8).rev().map(move |k| b >> k & 1)).collect();
-        bits.chunks(5).map(|c| sorted_as((0..5).fold(0, |v, k| v << 1 | c.get(k).unwrap_or(&0)))).collect::<Vec<u8>>()
-    };
-    let mut opened = Pane::ALL;
-    opened.sort_by_key(|p| place(*p));
-    assert_eq!(opened, [Pane::Devices, Pane::Rails, Pane::Cabinet]);
 }
 
 /// SolidCraft compares what the plugin declares with the manifest, and each row must name an entry there is.
@@ -961,23 +950,26 @@ fn the_plugin_declares_the_manifests_panels() {
     assert_eq!(serde_json::to_value(&UI).unwrap(), *ui);
     assert!(manifest["runtime"]["entries"].as_array().unwrap().iter().any(|e| e["name"] == "goto"));
     let panels = ui["panels"].as_array().unwrap();
-    assert_eq!(panels.iter().map(|p| p["title"].as_str().unwrap()).collect::<Vec<_>>(), ["Cabinet", "Rails", "Devices", "Messages"]);
+    assert_eq!(panels.iter().map(|p| p["title"].as_str().unwrap()).collect::<Vec<_>>(), ["Devices", "Rails", "Messages"]);
     for (pane, panel) in Pane::ALL.into_iter().zip(panels) {
         assert_eq!(panel["id"], pane.panel());
-        let nodes = panel["layout"]["nodes"].as_array().unwrap();
-        let tables: Vec<&Value> = nodes.iter().map(|n| &n["widget"]["table"]).filter(|t| t["bind"] == "/rows").collect();
-        let [table] = tables[..] else { panic!("{pane:?} has one list") };
+        // SolidCraft cuts off a table with another under it when the panel gets lower, so each list has its panel to itself.
+        let [node] = &panel["layout"]["nodes"].as_array().unwrap()[..] else { panic!("{pane:?} has one table and nothing else") };
+        let table = &node["widget"]["table"];
         assert_eq!((&table["on_select"], &table["on_edit"]), (&json!("goto"), &json!("goto")));
         let labels = |of: &[ecad_solidcraft_plugin::panels::Column]| of.iter().map(|c| c.label).collect::<Vec<_>>();
         let of_table: Vec<&str> = table["columns"].as_array().unwrap().iter().map(|c| c["label"].as_str().unwrap()).collect();
         assert_eq!(of_table, labels(columns(pane)));
         let wanted: &[&str] = match pane {
-            Pane::Cabinet => &["Part", "Assigned"],
-            Pane::Rails => &["Rail", "Size", "Location"],
             Pane::Devices => &["Device", "Part", "Location"],
+            Pane::Rails => &["Rail", "Size", "Location"],
         };
         assert_eq!(of_table, wanted);
     }
+    let opens = |id: &str| panels.iter().find(|p| p["id"] == id).map(|p| (p["initially_visible"].clone(), p["zones"][0].clone())).unwrap();
+    assert_eq!(opens("devices"), (json!(false), json!("right")), "where it was");
+    assert_eq!(opens("rails"), (json!(false), json!("left")));
+    assert_eq!(opens("messages"), (json!(true), json!("bottom")));
 }
 
 /// In points: SolidCraft's title bar, the edges of a table, its headings and one row of it.
@@ -986,16 +978,11 @@ const EDGES: f64 = 26.0;
 const HEADINGS: f64 = 34.0;
 const ROW: f64 = 36.0;
 
-/// SolidCraft opens a panel at the height the manifest names, whatever is in it, and the devices get what the two above leave.
+/// SolidCraft opens a panel at the height the manifest names, whatever is in it.
 #[test]
-fn the_cabinet_and_the_rails_open_as_high_as_their_rows() {
-    let mut h = Stand::default();
-    h.import(&example_text());
-    let high = |rows: usize| TITLE + EDGES + HEADINGS + ROW * rows as f64;
+fn the_rails_open_with_room_for_three_and_the_devices_as_high_as_can_be() {
     let opens = |pane: Pane| f64::from(UI.panels.iter().find(|p| p.id == pane.panel()).unwrap().default_height);
-    let spare = opens(Pane::Cabinet) - high(h.lists().cabinet.len());
-    assert!((0.0..ROW / 2.0).contains(&spare), "{spare}");
-    let spare = opens(Pane::Rails) - high(3);
+    let spare = opens(Pane::Rails) - (TITLE + EDGES + HEADINGS + ROW * 3.0);
     assert!((0.0..ROW / 2.0).contains(&spare), "{spare}");
     assert!(opens(Pane::Devices) > 1000.0);
 }
@@ -1102,7 +1089,12 @@ fn import_and_refresh_takes_a_newer_export_and_reads_the_list_again_either_way()
     run(&mut h, "import-refresh", json!({})).unwrap();
     assert_eq!(writes(&h, from), Vec::<&str>::new(), "no undo step");
     assert!(r["message"].as_str().unwrap().contains("up to date"), "{r}");
-    assert!(h.count() != before && h.status() == "Nothing new", "the part deleted is missed: {} {}", h.count(), h.status());
+    assert!(
+        h.count() != before && h.said.last().unwrap().contains("ECADCraft has nothing new"),
+        "the part deleted is missed: {} {:?}",
+        h.count(),
+        h.said
+    );
 
     let mut newer: Value = serde_json::from_str(&of_project(ONE.1, Some("Pump"))).unwrap();
     newer["devices"].as_array_mut().unwrap().pop();
@@ -1131,7 +1123,8 @@ fn import_and_refresh_with_the_export_gone_or_unreadable_still_reads_the_list_an
         let r = run(&mut h, "import-refresh", json!({})).unwrap();
         let words = r["message"].as_str().unwrap();
         assert!(words.contains("The list was read again") && words.contains("was not found") && words.contains(ONE.0), "{n}: {words}");
-        assert_eq!((h.status(), panel(&h)), ("Export not found", stored), "{n}");
+        assert_eq!(panel(&h), stored, "{n}");
+        assert!(h.said.last().unwrap().contains("was not found"), "{n}: {:?}", h.said);
         assert!(h.notes.is_empty(), "{n}: the tags go with the parts");
         assert!(!h.calls[from..].iter().any(|(c, _)| c == "file.locks"), "{n}");
         assert!(h.rows()[2..].iter().all(|r| matches!(r, Row::Group { done: 0, .. })), "{n}: {:?}", h.rows());
@@ -1146,7 +1139,7 @@ fn import_and_refresh_of_a_panel_given_as_text_reads_the_list_again() {
     let from = h.calls.len();
     let r = run(&mut h, "import-refresh", json!({})).unwrap();
     assert!(r["message"].as_str().unwrap().contains("The list was read again"), "{r}");
-    assert_eq!((h.count().as_str(), h.status(), writes(&h, from)), ("0 of 3", "List read again", vec![]));
+    assert_eq!((h.count().as_str(), writes(&h, from)), ("0 of 3", vec![]));
 }
 
 /// The entries behind a joined button are an agent's, each for one thing.

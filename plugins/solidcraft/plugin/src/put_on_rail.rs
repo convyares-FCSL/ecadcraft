@@ -419,7 +419,7 @@ pub(crate) fn put_on_rail(host: &mut dyn Host, params: &Value) -> Result<Value, 
     let (l, design) = links::links_within(host, if is_preview { Some(&choose) } else { None })?;
     let Some(design) = design.filter(|_| !l.rails.is_empty()) else {
         return Err(Error::Unsupported(
-            "no rail is assigned: select the component that holds the rails, click Rails in the list Cabinet and press Assign/Unassign".into(),
+            "no rail is assigned: select the component that holds the rails, click Rails in Devices and press Assign/Unassign".into(),
         ));
     };
     let (mut seat, mut rail) = (seat.first(), rail.first());
@@ -559,12 +559,10 @@ pub(crate) fn put_on_rail(host: &mut dyn Host, params: &Value) -> Result<Value, 
         Some(p) => words.push_str(&format!(" Remembered for {p}: for the next one, any face of it will do as Seat.")),
         None => words.push_str(" It has no part number, so its faces are not remembered."),
     }
-    pick::change(host, |k| k.status = name.clone())?;
-    host.show_status(&name);
     crate::say(host, &words)?;
     Ok(json!({
         "device": d.name, "rail": to.name, "joint": made["joint"], "moved": moved.map(|v| (v * 1e3).round() / 1e3), "changed": true,
-        "status": name, "message": words,
+        "message": words,
     }))
 }
 

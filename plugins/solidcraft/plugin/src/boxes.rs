@@ -52,7 +52,7 @@ pub(crate) fn make_box(host: &mut dyn Host) -> Result<Value, Error> {
             "{} has no size in ECADCraft, so no box was made. Give it a size there and import again, or put a part of your own here and assign it.",
             w.name()
         );
-        return Ok(json!({"changed": false, "status": format!("{} has no size", w.name()), "message": words}));
+        return Ok(json!({"changed": false, "message": words}));
     };
     let place = &exported["placement"];
     let turn = place["turn"].as_u64().unwrap_or(0);
@@ -110,9 +110,7 @@ pub(crate) fn make_box(host: &mut dyn Host) -> Result<Value, Error> {
         None => format!("Made a box of {shown} mm for {} at its place in ECADCraft.", w.name()),
         Some(why) => format!("Made a box of {shown} mm for {} beside the cabinet, as {why}.", w.name()),
     };
-    Ok(
-        json!({"device": w.id, "component": component, "changed": true, "at_ecad_place": why.is_none(), "status": format!("Box made for {}", w.name()), "message": words}),
-    )
+    Ok(json!({"device": w.id, "component": component, "changed": true, "at_ecad_place": why.is_none(), "message": words}))
 }
 
 /// The corner of a box of `size` to the right of `all`, on its floor and level with its back.

@@ -71,8 +71,9 @@ device, and exports the panel back as it stands. It draws nothing by itself. Its
 | In the tab **View** | What it does |
 | --- | --- |
 | **Show inside/outside** | [Changes over](#say-which-part-is-what) between the inside of the cabinet and the outside |
-| **Devices** | Shows or hides the three lists: **Cabinet**, **Rails** and **Devices** |
-| **Messages** | Shows or hides the panel **Messages**, with all that the last button said |
+| **Devices** | Shows or hides the list you assign from: the parts of the cabinet, then the devices |
+| **Rails** | Shows or hides the list of the rails assigned |
+| **Messages** | Shows or hides the panel **Messages**, with all that the last button said. It is open at first |
 | **Tags** | Shows or hides [the tag of each device in 3D](#see-the-tags-in-3d) |
 
 | In the tab **Insert** | What it does |
@@ -90,13 +91,13 @@ keeps the folder approved before. Your designs keep what is assigned in them.
 
 ### Import the panel
 
-Open the design of the cabinet, with its parts in place. In the tab **View** press **Devices**, which opens the three lists. Then press **Import/Refresh** in the tab **Assemble**. The devices come into the design as
+Open the design of the cabinet, with its parts in place. In the tab **View** press **Devices**, which opens the list you assign from. Then press **Import/Refresh** in the tab **Assemble**. The devices come into the design as
 data: tag, description, part number, size, location and place. Nothing is drawn, moved or renamed, and it is one step to undo.
 
 `Imported panel +CP1 of project Pump station with 12 devices. Nothing was drawn. For each part: select it in 3D, click what it is in the list, press Assign/Unassign.`
 
 - **One panel waiting** is imported at once. Of several, **Devices** shows panel, project and number of devices, newest first: click one, then press the button again.
-  Once a panel is imported the lists hold its cabinet, rails and devices, and the button takes that panel again.
+  Once a panel is imported the list holds its cabinet and devices, and the button takes that panel again.
 - **`No panel is waiting in C:/…`** names the folder that was looked in. It must be the one ECAD's card shows. If it is, press **Export for 3D** in
   ECAD. If it is not, [install the plugin afresh](#install-the-plugin) and approve that one.
 - **Import a panel from ECAD**, in the Plugins menu, does the same with a field for the file (`Pump station 0a1b2c3d4e5f/+CP1.panel.json`). Left empty,
@@ -118,19 +119,18 @@ A part whose device is gone from ECAD is in the group **Not in export**, last in
 
 ### Say which part is what
 
-The button **Devices** opens three lists, one above the other:
+You assign everything in one panel, which the button **Devices** opens. Its columns are the tag, the part number and where the device is.
 
-- **Cabinet**: the mounting plate (**Plate**), the door and the enclosure, and the rows **Rails** and **Trunking**, for the [rails and trunking](#rails-and-trunking). The column **Assigned** has the name of the part, or how many: `2 parts, 5 rails`.
-- **Rails**: every rail found, by the name ECAD gives it, `Rail 1`, `Rail 2`: from top to bottom, then from left to right, and after the plate's those of the door and of the sides. Beside each stand profile and length, `35 × 7.5, 440`, and
-  where it is. Click one [to see it](#say-which-part-is-what). [**Put on rail**](#put-a-device-on-a-rail) seats devices on them. They are no devices: **Assign/Unassign**, **Detail/Outline** and **Make box** refuse them.
-- **Devices**: first **All devices**, how many are assigned, `3 of 12`. Below it is a group for each letter code: **-F**, **-K**, **-Q**. Click a group to open or close it; it stays so until you click it again. Each says how many of it are
-  assigned, `1 of 3`. The columns are the tag, the part number and where the device is.
+- **Cabinet** comes first: the mounting plate (**Plate**), the door and the enclosure, and the rows **Rails** and **Trunking**, for the [rails and trunking](#rails-and-trunking). These rows are always there. Beside each stands the name of its part, or how many: `2 parts, 5 rails`.
+- **All devices** says how many are assigned, `3 of 12`. Below it is a group for each letter code: **-F**, **-K**, **-Q**. Click a group to open or close it; it stays so until you click it again. Each says how many of it are assigned, `1 of 3`.
 
-**Last message**, at the foot of **Devices**, names what you clicked last, in any of the three lists, and says in a few words what was done or what to do next. That row alone is blue, and it is the one the buttons mean.
-The empty rows above the message are for nothing: a click on one changes nothing.
+The button **Rails** opens a second list, which you do not need for assigning: every rail assigned, by the name ECAD gives it, `Rail 1`, `Rail 2`: from top to bottom, then from left to right, and after the plate's those of the door and of the sides. Beside each stand
+profile and length, `35 × 7.5, 440`, and where it is. Click one [to see it](#say-which-part-is-what). [**Put on rail**](#put-a-device-on-a-rail) seats devices on them. They are no devices: **Assign/Unassign**, **Detail/Outline** and **Make box** refuse them.
+It opens on the left the first time, under the panel that is first there. Drag it where you like: SolidCraft keeps the place.
 
-The columns are always equally wide, so make the panel wider for long names; a click on a row says the part number in full. On a low screen the devices get little room: fold **Cabinet** or **Rails** with the button at the right end of its title bar, or drag the line
-between two lists. If you closed one of the three with its ×, press the button **Devices** once or twice and all three are back.
+The row you clicked last, in either list, is blue, and it is the one the buttons mean.
+
+The columns are always equally wide, so make the panel wider for long names; a click on a row says the part number in full. If you closed a panel with its ×, press its button once or twice and it is back.
 
 | Circle | On a device | On a group |
 | --- | --- | --- |
@@ -140,7 +140,7 @@ between two lists. If you closed one of the three with its ×, press the button 
 
 The hexagon beside the circle, like a cube seen from its corner, says how **Export** draws the part: ⬢ in detail, ⬡ as an outline. A row without one is not drawn.
 
-SolidCraft's notice, top right, says in full what a button or a click did. The panel **Messages** keeps the last one. Drag a panel to the
+SolidCraft's notice, top right, says in full what a button or a click did. The panel **Messages** keeps the last one, and is open until you close it. Drag a panel to the
 size you like: SolidCraft keeps it.
 
 1. Select the part in 3D or in the Browser.
@@ -164,7 +164,7 @@ Then the next one: the lists are up to date after each.
 #### Rails and trunking
 
 Rails and trunking get no tag, and any number of parts can be either. Select the component that holds the rails, or several of them, click
-**Rails** in the list **Cabinet**, and press **Assign/Unassign**; the same with **Trunking**.
+**Rails** in **Devices**, and press **Assign/Unassign**; the same with **Trunking**.
 
 - **Each body in the component is one rail or one piece of trunking**, so all the 50 × 50 trunking can be one component, and all the rails another. A component inside it is one too, whatever it is
   made of.
@@ -227,7 +227,7 @@ in every design. A seat picked anew takes the place of all that was remembered. 
 | `is held by the joint …` | That joint is your own and is left alone. Delete it, then press **Put on rail** again |
 
 **Go to a part:** click its row. The part is selected and seen from the front, with the half of the cabinet it is in: for a part inside, the door, the enclosure and all that is [located](#where-a-device-is-located) on them are
-hidden; for one of those, the inside is, with the mounting plate. **Last message** says which, `-K1: outside hidden` or `Door: inside hidden`. **Show inside/outside**, in the tab **View**, changes over between the two and
+hidden; for one of those, the inside is, with the mounting plate. The message says which. **Show inside/outside**, in the tab **View**, changes over between the two and
 leaves the view where it is. Each is a step to undo, as SolidCraft gives a plugin no
 other way to look inside. A click on a rail does the same, with all of the rail and the devices on it in view, and names those devices. While a part that is no device is selected, a click keeps it selected for **Assign/Unassign**; a double-click goes. A part you have just unassigned does not count: a click on another device that
 has its own part goes to that.
@@ -237,10 +237,10 @@ plugin enough time to follow those by itself.
 
 | It says | What to do |
 | --- | --- |
-| `On 2 parts` | A copy pasted as a new component (**Paste New**) keeps the tag. Click the row, select the right part and press Assign/Unassign: the other loses it |
-| `Placed 2 times` | One component is in the design twice: delete one, or make it independent |
+| `It is on 2 parts` | A copy pasted as a new component (**Paste New**) keeps the tag. Click the row, select the right part and press Assign/Unassign: the other loses it |
+| `… is in the design … times` | One component is in the design twice: delete one, or make it independent |
 | `Not in export` | A part in this group carries a device that is not in this panel's export. Assign it to a device, or unassign it |
-| `-K1: select its part`, `2 parts are selected` | Nothing was changed. Select one part, then press Assign/Unassign |
+| `Nothing is selected in 3D`, `2 parts are selected` | Nothing was changed. Select one part, then press Assign/Unassign |
 | `-K1 was dealt with just now` | You selected another part and pressed Assign/Unassign without clicking its row first |
 | `… is the part of -K1 and still selected from before` | Select the part that the row you clicked is |
 | `the body selected is in no component of its own` | SolidCraft keeps a tag on a component: make one of the body first |
@@ -251,7 +251,7 @@ design for that design. Where it is one piece of a larger assembly, the message 
 
 ### See the tags in 3D
 
-Each assigned device has its tag at its part, `-F1`. A design assigned with an earlier version of the plugin gets them at the next **Import/Refresh**. To take them away, press **Tags** in the tab **View**: **Last message** says `Tags off`. The design keeps
+Each assigned device has its tag at its part, `-F1`. A design assigned with an earlier version of the plugin gets them at the next **Import/Refresh**. To take them away, press **Tags** in the tab **View**: the message says `Tags off.` The design keeps
 what you chose: they stay off there until you press it again.
 
 - **After you move a part**, click any row but a group in the lists, or press **Import/Refresh**: every tag goes to its part. The buttons that change something do the same, and a device with a new tag in ECAD shows that one.

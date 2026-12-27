@@ -119,8 +119,8 @@ fn the_tags_in_3d_follow_the_parts_and_stay_out_of_what_goes_to_ecad() {
     assert_eq!(made(&mut sc, |sc| drop(ok(sc.plugin("goto", json!({"device": s1}))))), 1);
     is_right(&mut sc, &[&s1]);
 
-    // An empty row of the list is no device.
-    assert_eq!(made(&mut sc, |sc| assert_eq!(ok(sc.plugin("goto", json!({"event": "select", "row": "empty:59"}))), json!({}))), 0);
+    // The row that says there are no rails is no device.
+    assert_eq!(made(&mut sc, |sc| assert_eq!(ok(sc.plugin("goto", json!({"event": "select", "row": "none:"}))), json!({}))), 0);
     is_right(&mut sc, &[&s1]);
 
     // The button hidden by hand; then it is unassigned and assigned again.
@@ -158,11 +158,11 @@ fn the_tags_in_3d_follow_the_parts_and_stay_out_of_what_goes_to_ecad() {
 
     let (_, usage) = ok(sc.measured("refresh", json!({})));
     println!("refresh of 3 devices with tags: {usage}");
-    // The three buttons of the tab View: only the tags are in the design.
+    // The four buttons of the tab View: only the tags are in the design.
     let off = ok(sc.plugin("tags", json!({})));
     assert!(off["tags"] == false && off["said"].as_str().unwrap().starts_with("Tags off."), "{off}");
     assert!(tags(&mut sc).is_empty());
-    for button in ["devices", "messages"] {
+    for button in ["devices", "rails", "messages"] {
         let press = |sc: &mut SolidCraft| ok(sc.plugin(button, json!({})))[button].as_bool().unwrap();
         let mut both = Vec::new();
         assert_eq!(made(&mut sc, |sc| both = vec![press(sc), press(sc)]), 0);

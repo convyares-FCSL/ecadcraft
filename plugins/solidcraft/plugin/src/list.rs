@@ -1,9 +1,11 @@
-//! What the rows of the plugin's three lists say, and how the devices are grouped.
+//! What the rows of the plugin's two lists say, and how the devices are grouped.
 //!
 //! # Semantics
-//! - Each list is a table in a panel of its own ([`Pane`]): the cabinet's own parts with the two rows **Rails** and **Trunking**, the rails
-//!   found, and the devices. [`Row::cells`] is all that is shown of a row, so how a list looks is changed there.
-//! - The first row of the devices is how many of them are assigned, whatever was done last. That is a line of its own under them (`links`).
+//! - Each list is a table in a panel of its own ([`Pane`]): all that a part is assigned to, and the rails found. [`Row::cells`] is all that is
+//!   shown of a row, so how a list looks is changed there.
+//! - The first is the cabinet under a heading of its own, the plate, the door, the enclosure, the rails and the trunking, and then the devices
+//!   under theirs. One table has both, as SolidCraft cuts off a table that has another under it when the panel gets lower. Neither heading
+//!   folds. Each says how many of its parts are assigned; the rails and the trunking do not count, as no number of them is the right one.
 //! - SolidCraft makes the columns as wide as each other and cuts off what is too long for one. In a panel 360 points wide, a third holds a
 //!   tag of seven characters with its two signs, under its group. The mounting plate is called by a shorter word.
 //! - A cell holds text alone, without icon or colour. So a row shows two signs: the circle says how it is assigned ([`Mark`]), and the
@@ -11,16 +13,12 @@
 //!   the hexagons from a font of the computer, as Windows has one (Segoe UI Symbol). A row of which nothing is exported has a space as
 //!   wide in place of the hexagon.
 //! - A device is in the group of the letter code of its tag ([`code`]), and the parts of nothing in this export are the group [`STRAYS`].
-//! - What is assigned as rails and as trunking is any number of components each ([`Row::Runs`]). Their rows say how many, as no number of
-//!   them is the right one.
+//! - What is assigned as rails and as trunking is any number of components each ([`Row::Runs`]). Their rows say how many.
 //! - The rails found have neither sign: nothing is assigned to one. With none, one row says so.
 //! - A group's row has another id when it is open than when it is closed. SolidCraft may tell of no second click on a row that is picked
 //!   already, and a click told late opens or closes what it said when it was clicked.
 //! - SolidCraft keeps the row clicked blue in each table by its id, and has no way for a plugin to clear it. So when the pick goes from one
 //!   list to another, the rows of the one it left get other ids ([`Lists::id`]) and none of them is blue. [`own_id`] reads either.
-//! - The devices are filled up with empty rows ([`filled`]). SolidCraft gives a table the height that is left over what follows it, but
-//!   no more than its rows need, so only a list longer than the panel holds the last message at the foot. Each has an id of its own, as
-//!   SolidCraft marks every row with the id clicked.
 //!
 //! Excludes: which part is which device (`links`) and what a click does (`go`).
 
@@ -41,32 +39,27 @@ pub(crate) const PANEL_ROW: &str = "panel:";
 pub(crate) const RAIL_ROW: &str = "rail:";
 const OPEN_ROW: &str = "open:";
 const CLOSE_ROW: &str = "close:";
+const CABINET_ROW: &str = "cabinet:";
 const TOTAL_ROW: &str = "all:";
-const EMPTY_ROW: &str = "empty:";
 const NO_RAILS_ROW: &str = "none:";
 /// What the ids end with in a list whose rows are to be other ones than those clicked in it.
 const RENAMED: char = '~';
-/// How many rows the devices have at the least: more than the highest panel SolidCraft opens has room for.
-const FILLED: usize = 60;
 /// What the mounting plate is called where its name has no room.
 pub(crate) const PLATE: &str = "Plate";
 
-/// One of the three lists.
+/// One of the two lists.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Pane {
-    Cabinet,
-    Rails,
     Devices,
+    Rails,
 }
 
 impl Pane {
-    /// From the top of the column down.
-    pub const ALL: [Pane; 3] = [Pane::Cabinet, Pane::Rails, Pane::Devices];
+    pub const ALL: [Pane; 2] = [Pane::Devices, Pane::Rails];
 
     /// The id of its panel.
     pub fn panel(self) -> &'static str {
         match self {
-            Pane::Cabinet => panels::CABINET,
             Pane::Rails => panels::RAILS,
             Pane::Devices => panels::DEVICES,
         }
@@ -77,12 +70,12 @@ impl Pane {
     }
 }
 
-/// What the three lists hold.
+/// What the two lists hold.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Lists {
-    pub cabinet: Vec<Row>,
-    pub rails: Vec<Row>,
+    /// The cabinet and the devices.
     pub devices: Vec<Row>,
+    pub rails: Vec<Row>,
     /// The lists whose rows have the other of their two ids.
     pub renamed: BTreeSet<Pane>,
 }
@@ -90,7 +83,6 @@ pub struct Lists {
 impl Lists {
     pub fn of(&self, pane: Pane) -> &[Row] {
         match pane {
-            Pane::Cabinet => &self.cabinet,
             Pane::Rails => &self.rails,
             Pane::Devices => &self.devices,
         }
@@ -105,9 +97,9 @@ impl Lists {
         id
     }
 
-    /// With `devices` alone and the other two empty.
+    /// With `devices` alone and no rails.
     pub(crate) fn of_devices(devices: Vec<Row>) -> Lists {
-        Lists { devices: filled(devices), ..Lists::default() }
+        Lists { devices, ..Lists::default() }
     }
 }
 
@@ -190,7 +182,9 @@ pub const NO_HEXAGON: &str = "\u{2002}\u{2005}";
 /// One row of a list.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Row {
-    /// How many of the devices are assigned.
+    /// How many of the cabinet's own parts are assigned: the heading of the cabinet.
+    Cabinet { mark: Mark, done: usize, all: usize },
+    /// How many of the devices are assigned: the heading of the devices.
     Total { mark: Mark, done: usize, all: usize },
     /// The heading of a group, whose rows follow it when it is open.
     Group { name: String, is_open: bool, mark: Mark, done: usize, all: usize },
@@ -208,14 +202,13 @@ pub enum Row {
     Stray { component: i64, name: String },
     /// A panel waiting in the exchange folder.
     Waiting { file: String, panel: String, project: String, devices: usize },
-    /// Nothing, by its place in the list.
-    Empty(usize),
 }
 
 impl Row {
     /// What the entries know the row by.
     pub fn id(&self) -> String {
         match self {
+            Row::Cabinet { .. } => CABINET_ROW.into(),
             Row::Total { .. } => TOTAL_ROW.into(),
             Row::Group { name, is_open, .. } => format!("{}{name}", if *is_open { CLOSE_ROW } else { OPEN_ROW }),
             Row::Rail { id, .. } => format!("{RAIL_ROW}{id}"),
@@ -224,21 +217,21 @@ impl Row {
             Row::Part { id, .. } | Row::Runs { id, .. } => (*id).into(),
             Row::Stray { component, .. } => format!("{PART_ROW}{component}"),
             Row::Waiting { file, .. } => format!("{PANEL_ROW}{file}"),
-            Row::Empty(at) => format!("{EMPTY_ROW}{at}"),
         }
     }
 
     /// How deep it stands under a heading.
     pub fn indent(&self) -> i64 {
-        i64::from(matches!(self, Row::Item { .. } | Row::Stray { .. }))
+        i64::from(matches!(self, Row::Item { .. } | Row::Stray { .. } | Row::Part { .. } | Row::Runs { .. }))
     }
 
-    /// What is shown in each column. The list of the cabinet has two, so the third is empty there.
+    /// What is shown in each column.
     pub fn cells(&self) -> [String; 3] {
         let of = |done: &usize, all: &usize| format!("{done} of {all}");
         let signs = |mark: &Mark, drawn: &Option<Drawn>| format!("{} {}", mark.sign(), drawn.map_or(NO_HEXAGON.into(), |d| d.sign().to_string()));
         let none = String::new;
         match self {
+            Row::Cabinet { mark, done, all } => [format!("{} Cabinet", mark.sign()), of(done, all), none()],
             Row::Total { mark, done, all } => [format!("{} All devices", mark.sign()), of(done, all), none()],
             Row::Group { name, is_open, mark, done, all } => {
                 [format!("{} {} {name}", if *is_open { '\u{25be}' } else { '\u{25b8}' }, mark.sign()), of(done, all), none()]
@@ -260,7 +253,6 @@ impl Row {
             Row::NoRails => ["None assigned".into(), none(), none()],
             Row::Stray { name, .. } => [format!("{} {name}", Mark::Half.sign()), none(), none()],
             Row::Waiting { panel, project, devices, .. } => [panel.clone(), project.clone(), count(*devices, "device", "devices")],
-            Row::Empty(_) => Default::default(),
         }
     }
 }
@@ -270,29 +262,23 @@ fn some(parts: usize) -> String {
     if parts == 0 { String::new() } else { count(parts, "part", "parts") }
 }
 
-/// `rows` with empty ones after them up to [`FILLED`].
-pub(crate) fn filled(mut rows: Vec<Row>) -> Vec<Row> {
-    rows.extend((rows.len()..FILLED).map(Row::Empty));
-    rows
-}
-
 /// What a click on the row `id` asks for when the row is not something to pick.
 pub(crate) enum Click<'a> {
-    /// An empty row, or the one that says there are no rails: it stands for nothing.
+    /// The row that says there are no rails: it stands for nothing.
     Empty,
-    /// The first row, which is no device.
-    Total,
+    /// The heading of the cabinet or of the devices, which does not fold.
+    Heading,
     Open(&'a str),
     Close(&'a str),
 }
 
 /// The click on `id`, or `None` for a row that is picked.
 pub(crate) fn click(id: &str) -> Option<Click<'_>> {
-    if id.starts_with(EMPTY_ROW) || id == NO_RAILS_ROW {
+    if id == NO_RAILS_ROW {
         return Some(Click::Empty);
     }
-    if id == TOTAL_ROW {
-        return Some(Click::Total);
+    if [CABINET_ROW, TOTAL_ROW].contains(&id) {
+        return Some(Click::Heading);
     }
     id.strip_prefix(OPEN_ROW).map(Click::Open).or_else(|| id.strip_prefix(CLOSE_ROW).map(Click::Close))
 }

@@ -113,7 +113,6 @@ fn a_device_is_seated_by_its_back_where_it_is_along_the_rail_and_slides_between_
         (&j["type"], &j["name"], &j["values"], &j["limits"]),
         (&json!("slider"), &json!("-K1 on Rail 1"), &json!([80.0]), &json!([[20.0, 420.0]]))
     );
-    assert_eq!(h.status(), "-K1 on Rail 1");
 }
 
 /// The rails go from 20 to 460, and the device is 40 wide.

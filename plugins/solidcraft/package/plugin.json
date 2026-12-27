@@ -1,7 +1,7 @@
 {
   "id": "ecad-panel",
   "name": "ECAD",
-  "version": "0.2.12",
+  "version": "0.2.13",
   "description": "Brings the devices of an ECAD panel into the design of its cabinet, links each to its part, and exports the panel back as it stands in 3D, with every place and view.",
   "capabilities": ["commands@0.2", "storage@0.1", "user-storage@0.1", "design@0.1", "ui@0.1", "forms@0.1", "dialog@0.1", "folders@0.1"],
   "min_host_version": "0.72.0",
@@ -216,10 +216,10 @@
       },
       {
         "name": "devices",
-        "title": "Devices: show or hide the three lists",
+        "title": "Devices: show or hide the list you assign from",
         "model_group": false,
         "slots": [{"kind": "ribbon", "name": "View", "label": "Devices"}],
-        "description": "Turns the three lists on or off: Cabinet, Rails and Devices, which you go to a part and assign from. If you closed one with its own ×, press once or twice and all three are back. An agent runs show-or-hide.",
+        "description": "Turns the panel Devices on or off: the parts of the cabinet and the devices, which you go to a part and assign from. If you closed it with its own ×, press once or twice and it is back. An agent runs show-or-hide.",
         "effect": "edit",
         "job": true,
         "input_schema": {
@@ -231,11 +231,27 @@
         }
       },
       {
+        "name": "rails",
+        "title": "Rails: show or hide the list of the rails",
+        "model_group": false,
+        "slots": [{"kind": "ribbon", "name": "View", "label": "Rails"}],
+        "description": "Turns the panel Rails on or off: each rail assigned, with its size and location. You assign rails in the panel Devices. If you closed it with its own ×, press once or twice and it is back. An agent runs show-or-hide.",
+        "effect": "edit",
+        "job": true,
+        "input_schema": {
+          "type": "object",
+          "title": "Rails",
+          "x-solidcraft-icon": "icons/rails.svg",
+          "properties": {},
+          "x-solidcraft-dialog": false
+        }
+      },
+      {
         "name": "messages",
         "title": "Messages: show or hide what the last button said",
         "model_group": false,
         "slots": [{"kind": "ribbon", "name": "View", "label": "Messages"}],
-        "description": "Turns the panel Messages on or off, which has what the last button said in full. If you closed it with its own ×, press once or twice and it is back. An agent runs show-or-hide.",
+        "description": "Turns the panel Messages on or off, which has what the last button said in full. It is on at first. If you closed it with its own ×, press once or twice and it is back. An agent runs show-or-hide.",
         "effect": "edit",
         "job": true,
         "input_schema": {
@@ -293,7 +309,7 @@
       },
       {
         "name": "show-or-hide",
-        "description": "For agents: shows or hides the three lists Cabinet, Rails and Devices, the panel Messages, and the tag of each device in 3D. true shows, false hides, one left out stays as it is.",
+        "description": "For agents: shows or hides the panels Devices, Rails and Messages, and the tag of each device in 3D. true shows, false hides, one left out stays as it is.",
         "effect": "edit",
         "job": true,
         "host_ui": false,
@@ -301,7 +317,8 @@
           "type": "object",
           "title": "Show or hide",
           "properties": {
-            "devices": {"type": "boolean", "title": "The three lists"},
+            "devices": {"type": "boolean", "title": "Devices"},
+            "rails": {"type": "boolean", "title": "Rails"},
             "messages": {"type": "boolean", "title": "Messages"},
             "tags": {"type": "boolean", "title": "Tags in 3D"}
           }
@@ -445,10 +462,10 @@
       "ui_version": 1,
       "panels": [
         {
-          "id": "cabinet-items",
-          "title": "Cabinet",
+          "id": "devices",
+          "title": "Devices",
           "zones": ["right", "left"],
-          "default_height": 274,
+          "default_height": 1200,
           "initially_visible": false,
           "layout": {
             "root": 0,
@@ -456,7 +473,7 @@
               {"widget": {"table": {
                 "bind": "/rows",
                 "row_id": "id",
-                "columns": [{"key": "part", "label": "Part", "unit": null}, {"key": "assigned", "label": "Assigned", "unit": null}],
+                "columns": [{"key": "device", "label": "Device", "unit": null}, {"key": "part", "label": "Part", "unit": null}, {"key": "location", "label": "Location", "unit": null}],
                 "select": "single",
                 "on_select": "goto",
                 "on_edit": "goto"
@@ -467,7 +484,7 @@
         {
           "id": "rails",
           "title": "Rails",
-          "zones": ["right", "left"],
+          "zones": ["left", "right"],
           "default_height": 202,
           "initially_visible": false,
           "layout": {
@@ -485,40 +502,11 @@
           }
         },
         {
-          "id": "devices",
-          "title": "Devices",
-          "zones": ["right", "left"],
-          "default_height": 1200,
-          "initially_visible": false,
-          "layout": {
-            "root": 0,
-            "nodes": [
-              {"widget": {"group": [1, 2]}},
-              {"widget": {"table": {
-                "bind": "/rows",
-                "row_id": "id",
-                "columns": [{"key": "device", "label": "Device", "unit": null}, {"key": "part", "label": "Part", "unit": null}, {"key": "location", "label": "Location", "unit": null}],
-                "select": "single",
-                "on_select": "goto",
-                "on_edit": "goto"
-              }}},
-              {"widget": {"table": {
-                "bind": "/status",
-                "row_id": "id",
-                "columns": [{"key": "text", "label": "Last message", "unit": null}],
-                "select": "none",
-                "on_select": null,
-                "on_edit": null
-              }}}
-            ]
-          }
-        },
-        {
           "id": "messages",
           "title": "Messages",
           "zones": ["bottom", "right", "left"],
           "default_height": 160,
-          "initially_visible": false,
+          "initially_visible": true,
           "layout": {
             "root": 0,
             "nodes": [

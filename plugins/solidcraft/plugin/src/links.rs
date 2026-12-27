@@ -6,7 +6,7 @@
 //!   does not change with what is assigned. Each is **assigned**
 //!   when exactly one part, placed once, is it. What is on more parts, or on a part placed more than once, is said in words, and so is a
 //!   part that belongs to another cabinet or to a device the export does not hold.
-//! - How many are assigned is counted of the devices alone. Of the cabinet's own parts, those with none are named.
+//! - How many are assigned is counted of the devices, and apart from them of the plate, the door and the enclosure, of which those with none are named.
 //! - **Rails** and **Trunking** are rows that any number of components can be, several in one press. What they hold is one rail or one piece
 //!   of trunking per body (`rails`). Auto-assign leaves them alone.
 //! - Each rail has a row too, to go to. Nothing is assigned to it.
@@ -106,11 +106,6 @@ impl Wanted {
 
     pub(crate) fn name(&self) -> &str {
         self.tag.as_deref().unwrap_or(&self.id)
-    }
-
-    /// What it is called where there is little room.
-    fn short(&self) -> &str {
-        if self.role == Role::Plate { list::PLATE } else { self.name() }
     }
 
     /// The group of its row, for a device.
@@ -499,12 +494,13 @@ impl Links {
         (standing.iter().filter(|s| s.is_assigned()).count(), marks, all)
     }
 
-    /// The three lists. Only the groups in `open` show the devices in them.
+    /// The two lists. Only the groups in `open` show the devices in them.
     fn lists(&self, open: &BTreeSet<String>) -> Lists {
-        Lists { cabinet: self.cabinet_rows(), rails: self.rail_rows(), devices: list::filled(self.device_rows(open)), renamed: BTreeSet::new() }
+        let devices = self.cabinet_rows().into_iter().chain(self.device_rows(open)).collect();
+        Lists { devices, rails: self.rail_rows(), renamed: BTreeSet::new() }
     }
 
-    /// The cabinet's own parts, and what is assigned as rails and as trunking.
+    /// How many of the cabinet's own parts are assigned, those parts, and what is assigned as rails and as trunking.
     fn cabinet_rows(&self) -> Vec<Row> {
         let part = |w: &Wanted| {
             let parts = self.parts_of(w);
@@ -512,8 +508,10 @@ impl Links {
             Row::Part { id: w.role.word(), mark, drawn: self.exported_as(w), name, parts: parts.iter().map(|p| p.name.clone()).collect() }
         };
         let runs = |(role, pieces): (Role, usize)| Row::Runs { id: role.word(), name: role.name(), parts: self.runs_of(role).len(), pieces };
-        let own = self.wanted.iter().filter(|w| w.role != Role::Device).map(part);
-        own.chain(Role::RUNS.into_iter().zip(self.pieces).map(runs)).collect()
+        let own: Vec<&Wanted> = self.wanted.iter().filter(|w| w.role != Role::Device).collect();
+        let (done, _, mark) = self.counted(&own);
+        let heading = Row::Cabinet { mark, done, all: own.len() };
+        std::iter::once(heading).chain(own.into_iter().map(part)).chain(Role::RUNS.into_iter().zip(self.pieces).map(runs)).collect()
     }
 
     fn rail_rows(&self) -> Vec<Row> {
@@ -622,12 +620,6 @@ impl Standing {
     }
 }
 
-/// What is wrong with how a device is assigned: for the notice, and for the line under the list.
-pub(crate) struct Trouble {
-    pub(crate) words: String,
-    pub(crate) brief: String,
-}
-
 impl Part {
     fn is_device(&self) -> bool {
         self.role == Some(Role::Device)
@@ -640,21 +632,18 @@ impl Part {
     }
 }
 
-/// Fill the three panels with their lists, and under the devices `status`, which is kept, or else what stood there last.
+/// Fill the panels with their lists.
 ///
 /// # Errors
 /// Whatever SolidCraft refuses.
-pub(crate) fn fill(host: &mut dyn Host, l: &Links, status: Option<String>) -> Result<(), Error> {
-    if let Some(status) = status {
-        pick::change(host, |k| k.status = status)?;
-    }
+pub(crate) fn fill(host: &mut dyn Host, l: &Links) -> Result<(), Error> {
     let row = pick::kept(host)?.pick.and_then(|p| named_by(l, &p.row).ok());
     let located = row.and_then(|s| Some(Located { name: s.name().to_string(), side: s.side(l)? }));
     let missing = l.missing().map(|r| r.word().to_string()).collect();
     pick::change(host, |k| (k.located, k.missing) = (located, missing))?;
     let kept = pick::kept(host)?;
     let lists = Lists { renamed: kept.renamed, ..l.lists(&kept.open) };
-    host.show(if kept.status.is_empty() { "Click a device" } else { &kept.status }, &lists);
+    host.show(&lists);
     Ok(())
 }
 
@@ -662,17 +651,17 @@ pub(crate) fn fill(host: &mut dyn Host, l: &Links, status: Option<String>) -> Re
 ///
 /// # Errors
 /// As [`read`].
-pub(crate) fn show(host: &mut dyn Host, status: Option<String>) -> Result<Value, Error> {
+pub(crate) fn show(host: &mut dyn Host) -> Result<Value, Error> {
     let document = record::document(host)?;
     match record::held(&document) {
         Held::Panel(panel) => {
             let l = read(host, &document, &panel)?;
-            fill(host, &l, status)?;
+            fill(host, &l)?;
             Ok(l.reply())
         }
         Held::Older => {
             let said = format!("{}.", capital(record::OLDER));
-            host.show("Older version", &Lists::of_devices(Vec::new()));
+            host.show(&Lists::of_devices(Vec::new()));
             Ok(json!({"said": said}))
         }
         Held::Nothing => waiting::show(host),
@@ -742,11 +731,6 @@ impl<'a> Subject<'a> {
         }
     }
 
-    /// What it is called under the devices.
-    pub(crate) fn short(&self) -> &'a str {
-        if let Subject::Wanted(w) = self { w.short() } else { self.name() }
-    }
-
     /// The group its row is in, if it is in one.
     pub(crate) fn group(&self) -> Option<String> {
         match self {
@@ -767,21 +751,17 @@ impl<'a> Subject<'a> {
     }
 
     /// What is wrong with how it is assigned.
-    pub(crate) fn trouble(&self, l: &Links) -> Option<Trouble> {
+    pub(crate) fn trouble(&self, l: &Links) -> Option<String> {
         let Subject::Wanted(w) = self else { return None };
         let parts = l.parts_of(w);
         let one = parts.first()?;
         match l.standing(&parts) {
-            Standing::Several => Some(Trouble {
-                words: format!("It is on {} parts, {}: select the right one and press Assign/Unassign.", parts.len(), quoted(&parts)),
-                brief: format!("on {} parts", parts.len()),
-            }),
-            Standing::Placed(n) => Some(Trouble {
-                words: format!("`{}` is in the design {n} times: delete the others, or make this one independent (Paste New).", one.name),
-                brief: format!("placed {n} times"),
-            }),
-            Standing::NoBody => Some(Trouble { words: String::new(), brief: "no body yet".into() }),
-            Standing::Nothing | Standing::Good => None,
+            Standing::Several => Some(format!("It is on {} parts, {}: select the right one and press Assign/Unassign.", parts.len(), quoted(&parts))),
+            Standing::Placed(n) => {
+                Some(format!("`{}` is in the design {n} times: delete the others, or make this one independent (Paste New).", one.name))
+            }
+            // `goto` says that there is nothing to see.
+            Standing::NoBody | Standing::Nothing | Standing::Good => None,
         }
     }
 
@@ -986,20 +966,20 @@ enum Press {
 
 /// What to do with nothing selected in 3D, for a row that one component is.
 fn select_one(w: &Wanted) -> String {
-    format!("nothing is selected in 3D: select the part that is {}, click {0} in its list and press Assign/Unassign", w.name())
+    format!("nothing is selected in 3D: select the part that is {}, click {0} in Devices and press Assign/Unassign", w.name())
 }
 
 /// As [`select_one`], for a row that several can be.
 fn select_each(role: Role) -> String {
     let (name, word) = (role.name(), role.word());
-    format!("nothing is selected in 3D: select each component that holds {word}, click {name} in the list Cabinet and press Assign/Unassign")
+    format!("nothing is selected in 3D: select each component that holds {word}, click {name} in Devices and press Assign/Unassign")
 }
 
 /// The reply to the person's button that did nothing, as `why` says. The run succeeds, as SolidCraft shows one that fails as a fault, in a red
 /// banner. An agent goes by `done`.
-fn not_done(name: &str, why: &str) -> Value {
+fn not_done(why: &str) -> Value {
     let message = format!("{}.", why.replacen('n', "N", 1));
-    json!({"done": false, "changed": false, "reason": why, "status": format!("{name}: select its part"), "message": message})
+    json!({"done": false, "changed": false, "reason": why, "message": message})
 }
 
 /// Assign the components selected in 3D as `role`, one that several can have, or take them off.
@@ -1014,7 +994,7 @@ fn press_runs(host: &mut dyn Host, l: &Links, role: Role, press: Press) -> Resul
     let of: Vec<&Part> = match (is_off, chosen.is_empty()) {
         (true, true) => l.runs_of(role),
         (true, false) => chosen.iter().map(|(p, _)| *p).filter(|p| is_in(p)).collect(),
-        (false, true) if press == Press::Either => return Ok(not_done(name, &select_each(role))),
+        (false, true) if press == Press::Either => return Ok(not_done(&select_each(role))),
         (false, true) => return Err(Error::invalid("component", select_each(role))),
         (false, false) => chosen.iter().map(|(p, _)| *p).filter(|p| !is_in(p)).collect(),
     };
@@ -1033,25 +1013,18 @@ fn press_runs(host: &mut dyn Host, l: &Links, role: Role, press: Press) -> Resul
     }
     pick::change(host, |k| k.used = of.iter().map(|p| p.id).collect())?;
     let (verb, stay) = if of.len() == 1 { ("is", "It stays") } else { ("are", "They stay") };
-    let (words, status) = match (is_off, of.is_empty()) {
-        (true, true) => (format!("Nothing selected is assigned as {name}, so there is nothing to unassign."), "Nothing to unassign".to_string()),
-        (true, false) => {
-            (format!("{} {verb} not assigned as {name} any more. {stay} as before in 3D.", quoted(&of)), format!("{name}: {} unassigned", of.len()))
-        }
-        (false, true) => (format!("{} assigned as {name} already.", are(&chosen)), format!("{name} already")),
+    let words = match (is_off, of.is_empty()) {
+        (true, true) => format!("Nothing selected is assigned as {name}, so there is nothing to unassign."),
+        (true, false) => format!("{} {verb} not assigned as {name} any more. {stay} as before in 3D.", quoted(&of)),
+        (false, true) => format!("{} assigned as {name} already.", are(&chosen)),
         (false, false) => {
             let each = if role == Role::Rails { "a rail" } else { "a piece of trunking" };
             let empty: Vec<&Part> = of.iter().copied().filter(|p| !p.has_body).collect();
             let none = if empty.is_empty() { String::new() } else { format!(" No body yet in {}.", quoted(&empty)) };
-            (
-                format!("{} {verb} assigned as {name}: each body in {} is {each}.{none}", quoted(&of), it(of.len())),
-                format!("{name}: {} assigned", of.len()),
-            )
+            format!("{} {verb} assigned as {name}: each body in {} is {each}.{none}", quoted(&of), it(of.len()))
         }
     };
-    Ok(
-        json!({"row": role.word(), "components": of.iter().map(|p| p.id).collect::<Vec<_>>(), "changed": !of.is_empty(), "status": status, "message": words}),
-    )
+    Ok(json!({"row": role.word(), "components": of.iter().map(|p| p.id).collect::<Vec<_>>(), "changed": !of.is_empty(), "message": words}))
 }
 
 /// Refuse to have `p` as `role` when it is something of the panel, or holds or lies in something that is.
@@ -1190,7 +1163,7 @@ pub(crate) fn assign_or_unassign(host: &mut dyn Host) -> Result<Value, Error> {
         chosen = Selected::One(p, None);
     }
     if let (Selected::Nothing, Subject::Wanted(w)) = (&chosen, &subject) {
-        return Ok(not_done(w.name(), &select_one(w)));
+        return Ok(not_done(&select_one(w)));
     }
     if let Selected::One(p, _) = &chosen
         && let Some(other) = l.wanted_of(p)
@@ -1226,7 +1199,7 @@ fn assign_to(host: &mut dyn Host, l: &Links, subject: &Subject, chosen: Selected
     if let Some(run) = l.run_with(part) {
         let row = run.role.map_or("", Role::name);
         return Err(Error::Unsupported(format!(
-            "`{}` is or lies in `{}`, which is assigned as {row}: click {row} in its list and press Assign/Unassign to take it off there first",
+            "`{}` is or lies in `{}`, which is assigned as {row}: click {row} in Devices and press Assign/Unassign to take it off there first",
             part.name, run.name
         )));
     }
@@ -1247,7 +1220,7 @@ fn assign_to(host: &mut dyn Host, l: &Links, subject: &Subject, chosen: Selected
     if others.is_empty() && before.is_some_and(|b| b.id == w.id) {
         let how = "to change it, click the device, select the other part in 3D and press Assign/Unassign";
         return Ok(
-            json!({"device": w.id, "component": part.id, "changed": false, "status": format!("{} has it already", w.name()), "message": format!("{} is `{}` already; {how}.", w.name(), part.name)}),
+            json!({"device": w.id, "component": part.id, "changed": false, "message": format!("{} is `{}` already; {how}.", w.name(), part.name)}),
         );
     }
     for p in &others {
@@ -1275,7 +1248,7 @@ fn assign_to(host: &mut dyn Host, l: &Links, subject: &Subject, chosen: Selected
         Some(b) => words.push_str(&format!(" It was {} before.", b.name())),
         None => {}
     }
-    Ok(json!({"device": w.id, "component": part.id, "changed": true, "status": format!("{} assigned", w.name()), "message": words}))
+    Ok(json!({"device": w.id, "component": part.id, "changed": true, "message": words}))
 }
 
 /// `auto-assign`: assign all that has no part to the component called as it is.
@@ -1316,8 +1289,7 @@ pub(crate) fn auto_assign(host: &mut dyn Host) -> Result<Value, Error> {
     if !several.is_empty() {
         words.push_str(&format!(" More than one could be {}, so assign {} by hand.", some(&several), if several.len() == 1 { "it" } else { "them" }));
     }
-    let status = if done.is_empty() { "Nothing to assign".to_string() } else { format!("{} assigned by name", done.len()) };
-    Ok(json!({"assigned": done, "no_component": none, "several": several, "changed": !done.is_empty(), "status": status, "message": words}))
+    Ok(json!({"assigned": done, "no_component": none, "several": several, "changed": !done.is_empty(), "message": words}))
 }
 
 /// `unassign`: take the link off the parts of the row picked.
@@ -1349,8 +1321,7 @@ fn unassign_from(host: &mut dyn Host, l: &Links, subject: &Subject) -> Result<Va
         }
         (other, _) => format!("`{}` unassigned. It stays as it was in 3D.", other.name()),
     };
-    let status = format!("{} {}", subject.name(), if parts.is_empty() { "has no part" } else { "unassigned" });
-    Ok(json!({"components": parts.iter().map(|p| p.id).collect::<Vec<_>>(), "changed": !parts.is_empty(), "status": status, "message": words}))
+    Ok(json!({"components": parts.iter().map(|p| p.id).collect::<Vec<_>>(), "changed": !parts.is_empty(), "message": words}))
 }
 
 /// Why a part is an outline whatever is chosen, and what to do.
@@ -1378,18 +1349,13 @@ fn set_drawn(host: &mut dyn Host, l: &Links, subject: &Subject, how: Drawn) -> R
     for p in &parts {
         host.run("component.metadata.set", &json!({"component": p.id, "properties": {DRAWN: how.word()}}))?;
     }
-    let (words, status) = match how {
-        Drawn::Outline => (format!("Export draws {name} as an outline."), "As an outline"),
-        Drawn::Detailed if subject.has_too_many_lines(l) => (format!("Export still draws {name} as an outline: {TOO_MANY_LINES}."), TOO_MANY),
-        Drawn::Detailed => (format!("Export draws {name} in detail."), "In detail"),
+    let words = match how {
+        Drawn::Outline => format!("Export draws {name} as an outline."),
+        Drawn::Detailed if subject.has_too_many_lines(l) => format!("Export still draws {name} as an outline: {TOO_MANY_LINES}."),
+        Drawn::Detailed => format!("Export draws {name} in detail."),
     };
-    Ok(
-        json!({"components": parts.iter().map(|p| p.id).collect::<Vec<_>>(), "drawn": how.word(), "changed": true, "status": status, "message": words}),
-    )
+    Ok(json!({"components": parts.iter().map(|p| p.id).collect::<Vec<_>>(), "drawn": how.word(), "changed": true, "message": words}))
 }
-
-/// The line under the list for a part with too many lines.
-const TOO_MANY: &str = "Too many lines";
 
 /// `detail-outline`: swap how `export` draws the row picked. One that is an outline as its lines are too many stays so, and is left as chosen.
 ///
@@ -1401,7 +1367,7 @@ pub(crate) fn swap_detail(host: &mut dyn Host) -> Result<Value, Error> {
     let now = part.drawn_as();
     if now == Drawn::Detailed && subject.has_too_many_lines(&l) {
         let words = format!("{} is exported as an outline: {TOO_MANY_LINES}.", subject.name());
-        return Ok(json!({"components": [], "drawn": now.word(), "changed": false, "status": TOO_MANY, "message": words}));
+        return Ok(json!({"components": [], "drawn": now.word(), "changed": false, "message": words}));
     }
     set_drawn(host, &l, &subject, now.other())
 }

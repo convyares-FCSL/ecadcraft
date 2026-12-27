@@ -8,7 +8,7 @@ use crate::bindings::craft::plugin::ui::{self, Column, Declarations, DockZone, L
 use crate::bindings::craft::plugin::{commands, control, design_state, files, folders, forms, log, storage, user_storage};
 use crate::bindings::exports::craft::plugin::{dialog_provider, entry, ui_provider};
 use crate::list::{Lists, Pane, Row};
-use crate::panels::{self, DEVICES, MESSAGES, Shown, UI, Zone};
+use crate::panels::{self, MESSAGES, Shown, UI, Zone};
 use crate::{Error, Host};
 
 /// The component's export: `bindings` exports it.
@@ -18,11 +18,9 @@ struct Guest;
 
 /// Where the table of each panel reads its rows.
 const ROWS: &str = "/rows";
-/// Where the devices' panel reads the one row of the table under its list.
-const STATUS: &str = "/status/0";
 /// The keys of what is kept in the plugin's settings: for the design that is open, for the window, and for every design.
 const KEPT: &str = "pick";
-const SHOWN: &str = "shown";
+const SHOWN: &str = "panels";
 const SEATS: &str = "seats";
 
 /// SolidCraft's own id of the design that is open.
@@ -50,10 +48,6 @@ fn cells_of(lists: &Lists, pane: Pane) -> Vec<Datum> {
         shown.map(|(c, text)| cell(format!("{ROWS}/{i}/{}", c.key), &text)).chain([id, indent]).collect::<Vec<_>>()
     };
     lists.of(pane).iter().enumerate().flat_map(row).collect()
-}
-
-fn status_cells(status: &str) -> [Datum; 2] {
-    [cell(format!("{STATUS}/id"), "status"), cell(format!("{STATUS}/text"), status)]
 }
 
 fn put_messages(message: &str) {
@@ -130,19 +124,10 @@ impl Host for Guest {
         put_messages(message);
     }
 
-    fn show(&mut self, status: &str, lists: &Lists) {
+    fn show(&mut self, lists: &Lists) {
         for pane in Pane::ALL {
-            let mut cells = cells_of(lists, pane);
-            if pane == Pane::Devices {
-                cells.extend(status_cells(status));
-            }
-            fill(pane.panel(), &cells);
+            fill(pane.panel(), &cells_of(lists, pane));
         }
-    }
-
-    fn show_status(&mut self, status: &str) {
-        // As in `fill`.
-        let _ = ui::set_data(DEVICES, &status_cells(status));
     }
 
     fn show_panel(&mut self, panel: &str, is_shown: bool) -> Result<(), Error> {

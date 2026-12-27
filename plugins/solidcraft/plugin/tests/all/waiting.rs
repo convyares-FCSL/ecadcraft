@@ -13,13 +13,13 @@ fn panel() -> String {
     of_project("prj-11111111111100000000000000000001", Some("Pump"))
 }
 
-/// What Refresh says with `index` in the folder, in the notice and then under the list, and how many panels it lists.
+/// What Refresh says with `index` in the folder, in the notice, and how many panels it lists.
 fn shown(index: Option<&str>) -> (String, usize) {
     let mut h = Stand::with_files(&index.map(|t| ("index.json", t)).into_iter().collect::<Vec<_>>());
     let reply: Value = serde_json::from_str(&execute(&mut h, "refresh", "{}").unwrap()).unwrap();
-    let (status, waiting) = (h.status(), h.rows());
+    let waiting = h.rows();
     assert_eq!((reply["panels"].as_array().unwrap().len(), h.said.len()), (waiting.len(), 1));
-    (h.said.iter().cloned().chain([status.to_string()]).collect::<Vec<_>>().join(" "), waiting.len())
+    (h.said.join(" "), waiting.len())
 }
 
 #[test]
@@ -28,12 +28,9 @@ fn refresh_lists_each_panel_waiting_with_the_file_import_takes() {
     let reply: Value = serde_json::from_str(&execute(&mut h, "refresh", "{}").unwrap()).unwrap();
     let row = json!({"project": "Pump", "panel": "+CP1", "devices": 3, "exported": "2026-03-04 15:06", "file": FILE});
     assert_eq!(reply["panels"], json!([row]));
-    assert!(h.lists().cabinet.is_empty() && h.lists().rails.is_empty());
+    assert!(h.cabinet().is_empty() && h.lists().rails.is_empty());
     let list = h.rows();
-    assert_eq!(
-        [h.status().into(), list[0].id(), list[0].cells().join(" | ")],
-        ["Ready to import".into(), format!("panel:{FILE}"), "+CP1 | Pump | 3 devices".into()]
-    );
+    assert_eq!([list[0].id(), list[0].cells().join(" | ")], [format!("panel:{FILE}"), "+CP1 | Pump | 3 devices".into()]);
 }
 
 /// The folder approved may be the wrong one, so it is named, with how to approve another.

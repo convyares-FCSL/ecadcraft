@@ -5,11 +5,11 @@
 //!   Assign/Unassign: the part stays selected. A double-click always goes.
 //! - A part that an earlier click on a row selected, and that was unassigned since, is no part the person chose for this row: a row with a
 //!   part of its own goes to that, so that the next press does not put the one on the other.
-//! - The rows are in three lists and only the last click counts, whichever it was in: it is what the buttons take, and what the line under the
-//!   devices names. The lists clicked before it lose their blue row (`list`).
+//! - The rows are in two lists and only the last click counts, whichever it was in: it is what the buttons take. The list clicked before it
+//!   loses its blue row (`list`).
 //! - An agent names a `device` instead, which is kept as a row clicked is, and its group is opened. No row is blue then.
-//! - A click on a group's row opens or closes it, and one on the first row of the devices does nothing. Neither is a pick for the buttons, which then have none, and neither changes anything in 3D.
-//! - A click on an empty row does nothing at all: the row picked before stays the buttons'.
+//! - A click on a group's row opens or closes it, and one on the rows **Cabinet** and **All devices** does nothing. Neither is a pick for the buttons, which then have none, and neither changes anything in 3D.
+//! - A click on the row that says there are no rails does nothing at all: the row picked before stays the buttons'.
 //! - The part is selected and seen from the front, with the half of the cabinet it is of: for one inside, the outside is hidden, and for one
 //!   outside, the inside (`seen`). Rows of parts in both halves show the inside and all of the parts. SolidCraft has no way for a plugin
 //!   to look past a part without that, and each change of what is hidden is an undo step; a click that changes nothing of it adds none.
@@ -71,7 +71,7 @@ pub(crate) fn goto(host: &mut dyn Host, params: &Value) -> Result<Value, Error> 
     let subject = links::named_by(&l, named)?;
     let group = subject.group();
     pick::change(host, |k| k.open.extend(group))?;
-    let (name, short, about) = (subject.name(), subject.short(), subject.about(&l));
+    let (name, about) = (subject.name(), subject.about(&l));
     let parts = subject.parts(&l);
     let say = |words: String| format!("{about} {words}").trim().to_string();
     let used = pick::kept(host)?.used;
@@ -79,8 +79,8 @@ pub(crate) fn goto(host: &mut dyn Host, params: &Value) -> Result<Value, Error> 
         let items: Vec<Value> = rail.run.bodies.iter().map(|b| json!({"type": "body", "name": b})).collect();
         host.run("drawing.close", &json!({}))?;
         host.run("select.set", &json!({"items": items}))?;
-        let (seen, next) = look(host, &l, &subject, &[])?;
-        links::fill(host, &l, Some(status_of(short, next)))?;
+        let seen = look(host, &l, &subject, &[])?;
+        links::fill(host, &l)?;
         return Ok(json!({"selected": rail.run.bodies, "said": say(seen)}));
     }
     if matches!(subject, Subject::Runs(_))
@@ -90,7 +90,7 @@ pub(crate) fn goto(host: &mut dyn Host, params: &Value) -> Result<Value, Error> 
         && (parts.is_empty() || params["event"] == "select" && !chosen.iter().any(|(p, _)| used.contains(&p.id)))
     {
         let words = say(format!("{} selected: press Assign/Unassign to have {} as {name}.", links::are(&chosen), links::it(chosen.len())));
-        links::fill(host, &l, Some(format!("{short}: ready to assign")))?;
+        links::fill(host, &l)?;
         return Ok(json!({"selected": [], "said": words}));
     }
     if (params["event"] == "select" || parts.is_empty())
@@ -100,18 +100,18 @@ pub(crate) fn goto(host: &mut dyn Host, params: &Value) -> Result<Value, Error> 
     {
         let or = if parts.is_empty() { String::new() } else { format!(", or double-click {name} to go to the part it has") };
         let words = say(format!("`{}` is selected: press Assign/Unassign to make it {name}{or}.", p.name));
-        links::fill(host, &l, Some(format!("{short}: ready to assign")))?;
+        links::fill(host, &l)?;
         return Ok(json!({"selected": [], "said": words}));
     }
     if parts.is_empty() {
-        let (how, status) = match subject {
+        let how = match subject {
             Subject::Runs(_) => {
-                (format!("Select each component that holds {}, click {name} and press Assign/Unassign.", name.to_lowercase()), "select the parts")
+                format!("Select each component that holds {}, click {name} and press Assign/Unassign.", name.to_lowercase())
             }
-            _ => (format!("{name} has no part yet. Select the part in 3D, click {name} and press Assign/Unassign."), "select its part"),
+            _ => format!("{name} has no part yet. Select the part in 3D, click {name} and press Assign/Unassign."),
         };
         let words = say(how);
-        links::fill(host, &l, Some(format!("{short}: {status}")))?;
+        links::fill(host, &l)?;
         return Ok(json!({"selected": [], "said": words}));
     }
     let paths: Vec<Vec<i64>> = parts.iter().flat_map(|p| l.placements(p)).collect();
@@ -120,16 +120,10 @@ pub(crate) fn goto(host: &mut dyn Host, params: &Value) -> Result<Value, Error> 
     host.run("drawing.close", &json!({}))?;
     host.run("select.set", &json!({"items": items}))?;
     pick::change(host, |k| k.used = parts.iter().map(|p| p.id).collect())?;
-    let (seen, next) = look(host, &l, &subject, &paths)?;
-    let trouble = subject.trouble(&l);
-    let words = say([seen, trouble.as_ref().map(|t| t.words.clone()).unwrap_or_default()].join(" "));
-    links::fill(host, &l, Some(status_of(short, trouble.map(|t| t.brief).or(next))))?;
+    let seen = look(host, &l, &subject, &paths)?;
+    let words = say([seen, subject.trouble(&l).unwrap_or_default()].join(" "));
+    links::fill(host, &l)?;
     Ok(json!({"selected": parts.iter().map(|p| p.id).collect::<Vec<_>>(), "said": words}))
-}
-
-/// The line under the devices after a click on `short`, with `news`, if there is any. The name is first, as a narrow panel cuts off the end.
-fn status_of(short: &str, news: Option<String>) -> String {
-    news.map_or_else(|| format!("{short} selected"), |news| format!("{short}: {news}"))
 }
 
 /// Open or close the group clicked, if it is one. The second click of a double-click comes as an event of its own, `is_second`, and does nothing.
@@ -138,23 +132,20 @@ fn group(host: &mut dyn Host, click: &Click, is_second: bool) -> Result<Value, E
         return Ok(json!({}));
     }
     pick::change(host, |k| {
-        // The line under the devices must not go on naming what is picked no more.
-        if k.pick.take().is_some() {
-            k.status.clear();
-        }
+        k.pick = None;
         match click {
-            Click::Total | Click::Empty => {}
+            Click::Heading | Click::Empty => {}
             Click::Open(name) => drop(k.open.insert((*name).to_string())),
             Click::Close(name) => drop(k.open.remove(*name)),
         }
     })?;
     let l = links::links(host)?;
-    links::fill(host, &l, None)?;
+    links::fill(host, &l)?;
     Ok(json!({}))
 }
 
-/// Look at the placements `paths` of `subject` from the front, with the half of the cabinet they are of. What to say of it, and in the panel.
-fn look(host: &mut dyn Host, l: &Links, subject: &Subject, paths: &[Vec<i64>]) -> Result<(String, Option<String>), Error> {
+/// Look at the placements `paths` of `subject` from the front, with the half of the cabinet they are of. What to say of it.
+fn look(host: &mut dyn Host, l: &Links, subject: &Subject, paths: &[Vec<i64>]) -> Result<String, Error> {
     let design = design::read(host, &l.enclosure, &l.locations)?;
     let mut paths: Vec<Vec<Value>> = paths.iter().map(|p| p.iter().map(|o| json!(o)).collect()).collect();
     let rail = if let Subject::Rail(r) = subject { Some(*r) } else { None };
@@ -179,7 +170,7 @@ fn look(host: &mut dyn Host, l: &Links, subject: &Subject, paths: &[Vec<i64>]) -
         }
     };
     let around = Block::around("part", blocks.iter());
-    let Some(around) = around else { return Ok((format!("{} has no body yet, so there is nothing to see.", subject.name()), None)) };
+    let Some(around) = around else { return Ok(format!("{} has no body yet, so there is nothing to see.", subject.name())) };
     let ([w, _, h], [x, _, z]) = (around.size(), around.centre());
     let room = if rail.is_some() { RAIL_ROOM } else { ROOM };
     let half = (w.hypot(h) / 2.0 * room).max(LEAST_MM);
@@ -191,9 +182,8 @@ fn look(host: &mut dyn Host, l: &Links, subject: &Subject, paths: &[Vec<i64>]) -
         (Some(_), of) => format!("On it: {}. ", of.join(", ")),
     };
     if !is_hiding {
-        return Ok((on_it.trim_end().into(), None));
+        return Ok(on_it.trim_end().into());
     }
     let hidden = side.other().name().to_lowercase();
-    let words = format!("{on_it}The {hidden} of the cabinet is hidden: Show inside/outside, in the tab View, changes over.");
-    Ok((words, Some(format!("{hidden} hidden"))))
+    Ok(format!("{on_it}The {hidden} of the cabinet is hidden: Show inside/outside, in the tab View, changes over."))
 }
