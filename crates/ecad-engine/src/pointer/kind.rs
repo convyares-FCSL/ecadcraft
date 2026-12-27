@@ -257,6 +257,7 @@ pub fn classify(p: &Project, uid: u64, cursor: Vec2, aperture: f64, picked: Opti
             t.handles = vec![h];
             if let Some(Subject::Device(c)) = doc.representations().get(&r).map(|x| x.subject) {
                 t.component = Some(c);
+                t.others = doc.representations_of(Subject::Device(c)).filter(|(_, r)| r.page != page).count();
                 t.name = format!("tag of {}", ecad_electrical::devices::tags::tag_words(doc, c));
             } else {
                 t.name = "tag".into();

@@ -231,6 +231,24 @@ pub(crate) struct TextPlace {
     /// A justification typed after **Justify**.
     justify: Option<ecad_model::Justify>,
     asking_justify: bool,
+    /// Straight (keyword before the pick): the text moves straight up, down, left or right.
+    straight: bool,
+    slide: Option<Slide>,
+}
+
+/// A text sliding straight: where it was picked, where it stands and what is drawn of it.
+struct Slide {
+    picked_at: ecad_model::Pt,
+    stands_at: ecad_model::Pt,
+    parts: Vec<Handle>,
+}
+
+impl Slide {
+    /// How far it goes with the pointer at `to`: along the axis the pointer went further on, in whole millimetres.
+    fn by(&self, to: ecad_model::Pt) -> ecad_model::Pt {
+        let (dx, dy) = ((to.x - self.picked_at.x).round(), (to.y - self.picked_at.y).round());
+        if dx.abs() >= dy.abs() { ecad_model::Pt::new(dx, 0.0) } else { ecad_model::Pt::new(0.0, dy) }
+    }
 }
 
 impl TextPlace {
@@ -269,6 +287,22 @@ impl TextPlace {
                 },
             }
         })
+    }
+
+    /// The text `of` symbol `rep`, picked at `at`, held to slide straight: with a tag go the lines under it.
+    fn slide_of(s: &Session, rep: RepresentationId, of: TextOf, at: ecad_model::Pt) -> Option<Slide> {
+        let block = |x: TextOf| matches!(x, TextOf::Tag | TextOf::Description | TextOf::ManufacturerPartNo);
+        let with = |x: TextOf| x == of || (block(x) && block(of));
+        let drawn: Vec<Handle> = s.doc().ok()?.model.iter().filter(|e| e.kind.text().is_some()).map(|e| e.handle).collect();
+        read(s, |p, page| {
+            let doc = p.ledger.document();
+            let text = crate::devices::draw::all_texts_on_page(doc, page).into_iter().find(|t| t.text.rep == rep && t.text.of == of);
+            let Some(map) = p.pages.get(&page).map(|v| &v.map) else { return Ok(None) };
+            let own = |h: &Handle| map.tag_text_of(*h).is_some_and(|(r, x)| r == rep && with(x));
+            Ok(text.map(|t| Slide { picked_at: at, stands_at: t.text.at, parts: drawn.into_iter().filter(own).collect() }))
+        })
+        .ok()
+        .flatten()
     }
 
     /// The wire label drawn as `h`.
@@ -405,10 +439,21 @@ impl TextPlace {
                     s.echo(format!("{what} is placed automatically again."));
                     return Ok(Step::Done);
                 }
+                if self.straight {
+                    self.slide = Self::slide_of(s, rep, of, at);
+                }
                 self.picked = Some((rep, of, what));
                 Ok(Step::Continue)
             }
             (Input::Point(p), Some((rep, of, what))) => {
+                if let Some(slide) = &self.slide {
+                    let by = slide.by(ecad_model::Pt::new(p.x, p.y));
+                    let to = ecad_model::Pt::new(slide.stands_at.x + by.x, slide.stands_at.y + by.y);
+                    let q = TextplaceParams { at: Some(ecad_electrical::commands::input::Point(to)), ..TextplaceParams::of(rep, of) };
+                    crate::commands::call::<Textplace>(s, q).map_err(|e| other(e.to_string()))?;
+                    s.echo(format!("{what} moved. Reset puts it back."));
+                    return Ok(Step::Done);
+                }
                 // Near one of its symbol's eight anchors it snaps there; Shift (or a typed justification) places it freely.
                 let snap = if s.shift_down || self.justify.is_some() {
                     None
@@ -468,7 +513,11 @@ impl TextPlace {
                         self.another = true;
                         Ok(Step::Continue)
                     }
-                    ("j" | "justify", true) => {
+                    ("s" | "straight", false) if self.wire_label.is_none() && self.length.is_none() => {
+                        self.straight = true;
+                        Ok(Step::Continue)
+                    }
+                    ("j" | "justify", true) if self.slide.is_none() => {
                         self.asking_justify = true;
                         Ok(Step::Continue)
                     }
@@ -492,7 +541,9 @@ impl Interactive for TextPlace {
             (None, _) if self.length.is_some() => Prompt::new("Click the place on the cable's cores", Accept::POINT),
             (None, _) if self.another => Prompt::new("Click a wire where its number is to show too", Accept::POINT),
             (None, _) if self.reset => Prompt::new("Pick a tag or label to place automatically again", Accept::POINT),
-            (None, _) => Prompt::new("Pick a tag or label to move", Accept::POINT).kw(&["Reset", "Another"]),
+            (None, _) if self.straight => Prompt::new("Pick a tag or label to slide", Accept::POINT),
+            (None, _) => Prompt::new("Pick a tag or label to move", Accept::POINT).kw(&["Reset", "Another", "Straight"]),
+            (Some(_), _) if self.slide.is_some() => Prompt::new("Click how far: straight up or down, or left or right", Accept::POINT),
             (Some(_), _) => Prompt::new("Place the text (it snaps beside the symbol; Shift: free)", Accept::POINT).kw(&["Justify"]),
         }
     }
@@ -512,22 +563,24 @@ impl Interactive for TextPlace {
         safely(s, "textplace", |s| self.step(s, i))
     }
     fn title(&self) -> Option<&'static str> {
-        self.wire_label.as_ref().map(|_| "Move wire number")
+        self.wire_label.as_ref().map(|_| "Move wire number").or(self.straight.then_some("Scoot"))
     }
     fn leaves(&self, _s: &Session) -> Vec<Handle> {
-        self.wire_label.as_ref().map(|n| n.parts.clone()).unwrap_or_default()
+        let number = self.wire_label.as_ref().map(|n| &n.parts);
+        number.or(self.slide.as_ref().map(|t| &t.parts)).cloned().unwrap_or_default()
     }
-    /// The number where a click would put it.
+    /// The number, or the text that slides, where a click would put it.
     fn preview_objects(&self, s: &Session, cursor: Vec2) -> Vec<Entity> {
         let to = ecad_model::Pt::new(cursor.x, cursor.y);
-        let slid = self.wire_label.as_ref().and_then(|n| Some((n, n.label.slid(&n.route, to)?.1)));
-        let (Some((n, by)), Ok(d)) = (slid, s.doc()) else { return Vec::new() };
+        let number = self.wire_label.as_ref().and_then(|n| Some((&n.parts, n.label.slid(&n.route, to)?.1)));
+        let slid = number.or(self.slide.as_ref().map(|t| (&t.parts, t.by(to))));
+        let (Some((parts, by)), Ok(d)) = (slid, s.doc()) else { return Vec::new() };
         let by = Mat3::translate(Vec2::new(by.x, by.y));
         let moved = |e: &std::sync::Arc<Entity>| {
             let mut e = Entity::clone(e);
             e.kind.transform(&by);
             e
         };
-        n.parts.iter().filter_map(|h| d.entity(*h)).map(moved).collect()
+        parts.iter().filter_map(|h| d.entity(*h)).map(moved).collect()
     }
 }

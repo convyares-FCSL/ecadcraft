@@ -126,7 +126,7 @@ a PLC device's once per run of its channels (at most `text.run.gap` apart). A te
 position number once: a block with two clamps (fuse, disconnect, each level of a multi-level block) beside clamp
 2, at its lower right; a feed-through or PE block beside its first side.
 
-- **Show or hide text** (type it in the search, or use the **Hide** slot of a selected
+- **Show or hide text** (type it in the search, or use **Hide**, the bottom left slot of a
   text's wheel): click a tag or label to hide it; click a symbol to show its hidden texts. At the
   prompt choose **Device**, **Page** or **Project** first to act wider. Hiding keeps the data: only
   the drawing changes.
@@ -145,13 +145,15 @@ Tags (with any shown description and part number) are placed beside their symbol
 no wire, symbol or other text. A terminal block's tag sits above it and its label to its right; its four sides
 show the label once.
 
-Three ways move a tag or label, and each takes one step to undo:
+Four ways move a tag or label, and each takes one step to undo:
 
 - **Drag it.** Select the text and drag its grip (or click the grip and click where it goes, or MOVE). Dropped near one of the eight anchors around its
   symbol (below), it snaps there and its position in the Texts section reads that anchor; dropped anywhere else, it
   stays where you dropped it and no anchor is ticked. The symbol stays selected after the drag, so its Texts and
   Show Tag stay in reach. History lists the step as **Move text**.
-- **Move text** (search, or the text wheel's **Move text**): pick the tag or label, then click where it goes.
+- **Scoot** (the left slot of its wheel) slides it straight up or down, or left or right, whichever way the pointer goes further, in
+  steps of 1 mm: it shows where it will go, and a click sets it. **Move text** and **Reset** are in the list beside it.
+- **Move text** (search, or beside **Scoot** on its wheel): pick the tag or label, then click where it goes.
   A click near an anchor snaps to it; **Shift**-click places it exactly where you click (**Justify** first to give
   its alignment, such as `LT`). Start Move text again and choose **Reset** to put it back to its default place.
 - **Properties ▸ Tag and labels** of a selected symbol: for its tag and each label, a compass of the eight anchors around

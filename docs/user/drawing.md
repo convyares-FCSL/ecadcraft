@@ -143,13 +143,17 @@ table the list is in brackets.
 | Device | Edit tag | Rotate (Mirror X, Mirror Y, Duplicate, Lock in place or Unlock). A PLC card has Flip here | Go to contacts | Show row | Properties | Delete device | Scoot (Move, Grab) | Edit symbol, or Make symbol on a drawn device (what else can be done to it, such as Link symbols) |
 | Wire | Edit number (Fix number or Free number, Copy number, Align) | Add to cable, or Take off cable on a wire in one | Show net | Show row | Properties | Delete | Inline, or Above where the number is inline | Set potential |
 | Cable | Edit tag (Core labels) | Cable view | Go to reference | Show row | Properties | Delete | Scoot | Reference (Join) |
+| Tag of a device | Edit | Position (the eight places round its symbol) | Go to contacts | Show row | Properties, of its device | Hide | Scoot, straight up, down, left or right (Move text, Reset) | Align |
+| Number of a wire | Edit number (Fix number or Free number) | Inline, or Above where it is inline (Copy number) | Show net | Show row | Properties, of its wire | Hide | Scoot, along its wire (Reset) | Align |
+| Text you typed | Edit | – | – | – | Properties | Delete | Move | – |
 | Wire end | Connect | Disconnect | Show net | Show row | Properties | Delete | – | – |
 | Several objects | – | Rotate (Mirror X, Mirror Y, Lock in place or Unlock) | Make symbol | – | Properties | Delete | Move (Scoot, Grab) | Duplicate |
 | Several wires | – | – | – | – | Properties | Delete | Inline or Above (Align) | Make busbar |
 | Empty page | Rename | New page | – | Show page in Pages | Page properties | – | – | Paste |
 | Outline of a plate or door on a panel layout page | – | – | – | – | Page properties | Delete enclosure | – | – |
 
-Text, terminal blocks and references have wheels of their own (a wire's number has **Edit number** as its wire has); a page button in the bottom bar or
+A hidden tag or number comes back with **View ▸ Show hidden text**, whose texts have **Show** where the others have **Hide**, and
+from the Properties of its device or wire. Terminal blocks and references have wheels of their own; a page button in the bottom bar or
 a page row in Book opens the page's wheel. See the guide for each.
 
 ## Picking and selecting

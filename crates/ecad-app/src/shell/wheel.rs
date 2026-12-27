@@ -265,7 +265,8 @@ impl crate::shell::app::App {
                 "text.align" => target.kind == ObjectKind::Wire,
                 // One wire's number has it on its own wheel.
                 "text.aligntool" => target.wires,
-                "text.move" => target.kind == ObjectKind::Text,
+                "text.reset" => matches!(target.kind, ObjectKind::Text | ObjectKind::Reference) && !target.free_text,
+                "wire.numberagain" => target.kind == ObjectKind::Text,
                 "edit.move" | "edit.grab" => target.kind != ObjectKind::Text,
                 "wire.copynumberhere" => target.kind == ObjectKind::Wire,
                 "edit.scoot" => !target.free_text && target.kind != ObjectKind::Aid && rep.is_none_or(ecad_electrical::wires::scoot::stands_on_wires),
@@ -557,7 +558,9 @@ impl crate::shell::app::App {
             Params::StartWith(answers) => {
                 self.start_command(a.command)?;
                 answers.iter().try_for_each(|x| self.cad.session.cmdline(x).map_err(|e| AppError::refused(e.to_string())))?;
-                match target.filter(|t| t.pointed) {
+                // A copy of a number goes at another place than the number clicked.
+                let elsewhere = |t: &&Target| a.id == "wire.numberagain" && t.kind == ObjectKind::Text;
+                match target.filter(|t| t.pointed && !elsewhere(t)) {
                     Some(t) => self.give_object(t).unwrap_or(Ok(())),
                     None => Ok(()),
                 }

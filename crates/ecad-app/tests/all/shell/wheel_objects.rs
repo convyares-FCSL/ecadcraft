@@ -138,3 +138,102 @@ fn a_device_a_wire_and_a_cable() {
     let picked: Vec<_> = r.cables.table.selection.keys().iter().map(|k| r.cables.ids[*k]).collect();
     assert_eq!(picked, [cable], "its row is picked");
 }
+
+/// Where the tag of `device` stands on the page shown, and where a click takes it.
+fn tag_at(h: &mut H, device: DeviceId) -> (f64, f64) {
+    let page = h.state().panel.active.unwrap();
+    let rep = doc(h).representations_of(ecad_model::Subject::Device(device)).find(|(_, r)| r.page == page).unwrap().0;
+    let shown = run(h, "pagetexts", json!({"page": page.hex()}));
+    let texts = shown["texts"].as_array().unwrap();
+    let tag = texts.iter().find(|t| t["representation"] == json!(rep.hex()) && t["kind"] == json!("tag")).unwrap_or_else(|| panic!("{shown}"));
+    (tag["at"][0].as_f64().unwrap(), tag["at"][1].as_f64().unwrap())
+}
+
+/// The target of the text that says `words` on the page shown.
+fn text(h: &mut H, words: &str) -> Target {
+    let found = h.state().cad.session.doc().unwrap().model.iter().find_map(|e| match &e.kind {
+        ecad_canvas::doc::EntityKind::Text(t) if t.value == words => {
+            let b = ecad_canvas::doc::entity_bounds(h.state().cad.session.doc().unwrap(), e, 0);
+            Some(((b.min.x + b.max.x) / 2.0, (b.min.y + b.max.y) / 2.0))
+        }
+        _ => None,
+    });
+    let (x, y) = found.unwrap_or_else(|| panic!("{words} is drawn"));
+    let t = at(h, x, y);
+    assert_eq!(t.kind, ObjectKind::Text, "{}", t.name);
+    t
+}
+
+/// A click of the running tool at (`x`, `y`).
+fn click(h: &mut H, x: f64, y: f64) {
+    h.state_mut().cad.session.input(ecad_canvas::Input::Point(ecad_canvas::geom::Vec2::new(x, y))).unwrap();
+    h.run_steps(4);
+}
+
+#[test]
+fn a_devices_tag_and_a_wires_number() {
+    let (_tmp, mut h, _) = demo("wheel-tags");
+    let (coil, wire) = wired(&mut h);
+    let words = ecad_electrical::devices::tags::tag_words(&doc(&mut h), coil);
+    let tag = text(&mut h, &words);
+    assert_eq!(tag.component, Some(coil));
+    let s = slots(&mut h, &tag);
+    let names: Vec<&str> = s.iter().map(|x| x.0).collect();
+    assert_eq!(names, ["Edit", "Position", "Go to contacts", "Show row", "Properties", "Hide", "Scoot", "Align"], "a tag is hidden, never deleted");
+    assert_eq!(s[6].1, ["Move text", "Reset"]);
+
+    // Scoot goes straight, on the axis the pointer went further on, and Reset puts it back.
+    let was = tag_at(&mut h, coil);
+    act(&mut h, "text.scoot", &tag);
+    click(&mut h, tag.at[0] + 2.0, tag.at[1] + 9.2);
+    let now = tag_at(&mut h, coil);
+    assert!((now.0 - was.0).abs() < 1e-6 && (now.1 - was.1 - 9.0).abs() < 1e-6, "{was:?} to {now:?}");
+    let tag = text(&mut h, &words);
+    act(&mut h, "text.scoot", &tag);
+    click(&mut h, tag.at[0] - 14.0, tag.at[1] + 3.0);
+    let left = tag_at(&mut h, coil);
+    assert!((left.0 - now.0 + 14.0).abs() < 1e-6 && (left.1 - now.1).abs() < 1e-6, "{now:?} to {left:?}");
+    let tag = text(&mut h, &words);
+    act(&mut h, "text.reset", &tag);
+    assert_eq!(tag_at(&mut h, coil), was, "back where the program puts it");
+
+    // Its Properties are its device's.
+    let tag = text(&mut h, &words);
+    properties_opens(&mut h, &tag);
+    assert_eq!(at_selection(&mut h).component, Some(coil));
+
+    run(&mut h, "wirenumber", json!({"wire": wire.hex(), "value": "907"}));
+    let number = text(&mut h, "907");
+    let s = slots(&mut h, &number);
+    let names: Vec<&str> = s.iter().map(|x| x.0).collect();
+    assert_eq!(names[0], "Edit number");
+    assert!(["Inline", "Above"].contains(&names[1]));
+    assert_eq!(names[2..], ["Show net", "Show row", "Properties", "Hide", "Scoot", "Align"]);
+    assert_eq!((s[0].1.clone(), s[6].1.clone()), (vec!["Free number"], vec!["Reset"]));
+    assert!(s[1].1.contains(&"Copy number"), "{:?}", s[1]);
+    properties_opens(&mut h, &number);
+    let picked = at_selection(&mut h);
+    assert_eq!((picked.kind, picked.conductor), (ObjectKind::Wire, Some(wire)));
+    // The copy goes where the next click is.
+    act(&mut h, "wire.numberagain", &number);
+    click(&mut h, 190.0, 95.0);
+    h.state_mut().cad.session.cancel();
+    let drawn = |h: &H| h.state().cad.session.doc().unwrap().model.iter().filter(|e| e.kind.text().is_some_and(|t| t.value == "907")).count();
+    assert_eq!(drawn(&h), 2);
+}
+
+/// What the selection is of.
+fn at_selection(h: &mut H) -> Target {
+    h.state_mut().target_from_selection().expect("something is picked")
+}
+
+#[test]
+fn a_text_a_person_typed_is_deleted_and_moved() {
+    let (_tmp, mut h, _) = demo("wheel-text");
+    new_page(&mut h);
+    run(&mut h, "text", json!({"at": [100, 100], "text": "Spare words"}));
+    h.run_steps(3);
+    let t = text(&mut h, "Spare words");
+    let names: Vec<&str> = slots(&mut h, &t).iter().map(|x| x.0).collect();
+    assert_eq!(names, ["Edit", "", "", "", "Properties", "Delete", "Move", ""]);
+}

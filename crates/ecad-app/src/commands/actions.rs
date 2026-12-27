@@ -857,14 +857,22 @@ pub const ACTIONS: &[Action] = &[
         ],
         ok,
     ),
-    slot("device.goto", "contacts", Params::App(App::GotoOther), "Go to contacts", Icon::GoTo, &[(K::Device, S::Right)], has_other),
+    slot(
+        "device.goto",
+        "contacts",
+        Params::App(App::GotoOther),
+        "Go to contacts",
+        Icon::GoTo,
+        &[(K::Device, S::Right), (K::Text, S::Right)],
+        has_other,
+    ),
     slot(
         "device.row",
         "",
         Params::App(App::DeviceRow),
         "Show row",
         Icon::ShowRow,
-        &[(K::Device, S::BottomRight), (K::Footprint, S::BottomRight)],
+        &[(K::Device, S::BottomRight), (K::Text, S::BottomRight), (K::Footprint, S::BottomRight)],
         ok,
     ),
     slot("device.delete", "devicedelete", Params::Id(IdOf::Device), "Delete device", Icon::Delete, &[(K::Device, S::BottomLeft)], write),
@@ -966,7 +974,7 @@ pub const ACTIONS: &[Action] = &[
         label: "Move",
         icon: Icon::Move,
         group: None,
-        wheel: &[(K::Mixed, S::Left), (K::Text, S::Left)],
+        wheel: &[(K::Mixed, S::Left)],
         key: None,
         search: &[],
         searchable: true,
@@ -1216,6 +1224,15 @@ pub const ACTIONS: &[Action] = &[
     slot("text.align", "aligntags", Params::StartAt, "Align", Icon::TerminalBlock, &[(K::Text, S::TopLeft)], write),
     // On a hidden text, while hidden texts are shown.
     slot("text.show", "showtext", Params::StartAt, "Show", Icon::Eye, &[], write),
+    Action {
+        search: &["slide", "nudge", "shift", "tag position"],
+        searchable: false,
+        ..slot("text.scoot", "textplace", Params::StartWith(&["Straight"]), "Scoot", Icon::ChevronsRight, &[(K::Text, S::Left)], movable)
+    },
+    Action {
+        search: &["back to automatic", "tag position"],
+        ..slot("text.reset", "textplace", Params::StartWith(&["Reset"]), "Reset", Icon::Move, &[], movable)
+    },
     slot("text.move", "textplace", Params::StartAt, "Move text", Icon::Move, &[], movable),
     slot("text.position", "textplace", Params::Choose(Choices::Anchors), "Position", Icon::Move, &[(K::Text, S::TopRight)], movable),
     // ---- Continuation arrow.
@@ -1808,9 +1825,10 @@ pub const ALSO: &[(&str, &[&str])] = &[
     ("plc.flip", &["edit.duplicate", "symbol.lock", "symbol.unlock"]),
     ("wire.editnumber", &["wire.fix", "wire.free", "wire.copynumberhere", "text.align"]),
     ("cable.edittag", &["cable.cores"]),
-    ("wire.inline", &["wire.formassetting", "text.aligntool"]),
-    ("wire.above", &["wire.formassetting", "text.aligntool"]),
-    ("edit.scoot", &["edit.move", "edit.grab", "text.move"]),
+    ("wire.inline", &["wire.formassetting", "wire.numberagain", "text.aligntool"]),
+    ("wire.above", &["wire.formassetting", "wire.numberagain", "text.aligntool"]),
+    ("edit.scoot", &["edit.move", "edit.grab", "text.reset"]),
+    ("text.scoot", &["text.move", "text.reset"]),
     ("edit.move", &["edit.scoot", "edit.grab"]),
     ("terminal_block.jumper", &["terminal_block.accessory"]),
     ("cable.reference", &["cable.join"]),
@@ -1828,7 +1846,7 @@ const ON_DRAWN: &[&str] = &["component.addpoint", "device.mainsymbol"];
 /// another device has Rotate, a jumper bar's line has Hide
 /// jumper bar on its strip's wheel, and several wires have Make busbar and Inline where a
 /// selection has Duplicate and Move (which keep their keys and their buttons). A wire's number has Inline where a
-/// device's text has the places round its symbol, and Scoot where that has Move text. A location box has nothing of an arrow.
+/// device's text has the places round its symbol. A location box has nothing of an arrow.
 pub fn wheel_for(target: &Target) -> [Option<&'static Action>; 8] {
     let mut out = wheel(target.kind);
     if target.kind == ObjectKind::Device
@@ -1854,17 +1872,31 @@ pub fn wheel_for(target: &Target) -> [Option<&'static Action>; 8] {
         &[(Slot::Left, Some("edit.move")), (Slot::TopRight, None), (Slot::Right, None), (Slot::TopLeft, None)]
     } else if text && target.free_text {
         // What a person typed on the page is deleted, not hidden.
-        &[(Slot::BottomLeft, Some("edit.delete")), (Slot::TopRight, None), (Slot::TopLeft, None)]
+        &[
+            (Slot::BottomLeft, Some("edit.delete")),
+            (Slot::Left, Some("edit.move")),
+            (Slot::TopRight, None),
+            (Slot::Right, None),
+            (Slot::BottomRight, None),
+            (Slot::TopLeft, None),
+        ]
     } else if text && target.conductor.is_some() {
         // A wire's number is changed as from its wire.
-        &[(Slot::Top, Some("wire.editnumber")), (Slot::TopRight, Some("wire.inline")), (Slot::Left, Some("edit.scoot"))]
-    } else if text && target.connection_point.is_some() || target.kind == ObjectKind::Reference && target.cable.is_some() {
+        &[
+            (Slot::Top, Some("wire.editnumber")),
+            (Slot::TopRight, Some("wire.inline")),
+            (Slot::Right, Some("wire.net")),
+            (Slot::BottomRight, Some("wire.row")),
+            (Slot::Left, Some("edit.scoot")),
+        ]
+    } else if text && target.component.is_none() {
+        // The words of a location box: nothing of a device.
+        &[(Slot::Right, None), (Slot::BottomRight, None)]
+    } else if target.kind == ObjectKind::Reference && target.cable.is_some() {
         &[(Slot::TopLeft, None)]
     } else if target.kind == ObjectKind::Reference && target.arrow.is_none() {
         // A device's cross-reference stands beside its symbol.
-        &[(Slot::Left, Some("text.move")), (Slot::TopLeft, Some("text.position"))]
-    } else if text {
-        &[(Slot::Left, Some("text.move"))]
+        &[(Slot::Left, Some("text.scoot")), (Slot::TopLeft, Some("text.position"))]
     } else {
         &[]
     };
