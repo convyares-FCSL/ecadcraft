@@ -260,7 +260,8 @@ fn parts_of(doc: &Document, plans: &Strips, c: DeviceId, out: &mut Count) {
         let whose = format!("{tag} line {}", i + 1);
         let named: BTreeSet<&str> = a.applies_to.iter().map(|s| s.as_str()).collect();
         let have = named.iter().filter(|n| subs.contains(**n)).count();
-        if have < named.len() {
+        // Left out on purpose, it is asked about no more.
+        if have < named.len() && a.line.on_bom != Some(OnBom::LeftOut) {
             out.left_out.push((format!("{whose}, for {named:?}"), Some(Object::Device(c))));
         }
         let times = if named.is_empty() { 1 } else { have };
