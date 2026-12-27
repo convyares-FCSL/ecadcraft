@@ -104,6 +104,7 @@ fn every_op_ledger() -> Ledger {
         protective_earth: false,
         not_used: false,
         heading: None,
+        seat: None,
         role: None,
     };
     // More connection points of the device, for the wires' other ends.
@@ -118,6 +119,7 @@ fn every_op_ledger() -> Ledger {
         protective_earth: false,
         not_used: false,
         heading: None,
+        seat: None,
         role: None,
     };
     let sym: ecad_model::ItemId = ids.fresh();
@@ -382,6 +384,7 @@ EOF
                 protective_earth: false,
                 not_used: false,
                 heading: None,
+                seat: None,
                 role: None,
             },
         },

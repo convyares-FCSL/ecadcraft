@@ -23,6 +23,7 @@ fn a_terminal_side_point_is_shown_raw_and_readable() {
         protective_earth: false,
         not_used: false,
         heading: None,
+        seat: None,
         role: None,
     };
     l.commit(
@@ -63,6 +64,7 @@ fn a_clamp_point_is_shown_raw_and_readable() {
         protective_earth: false,
         not_used: true,
         heading: None,
+        seat: None,
         role: None,
     };
     l.commit(

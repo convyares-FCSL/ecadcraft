@@ -510,7 +510,7 @@ check_kinds! {
     /// A dimension whose anchor is gone.
     DimensionOrphan = "dimension-orphan", Panel, Note, "A dimension lost its end";
     /// A laid busbar with nothing to lie across on its rail: an end device that left it, or with Auto ends no device its runs join.
-    BusbarOffRail = "busbar-off-rail", Panel, Warning, "Busbar not drawn: a device left its rail";
+    BusbarOffRail = "busbar-off-rail", Panel, Warning, "Comb busbar not drawn: a device left its rail";
     /// A panel item's note that a page showing the item has no room for (one row per page).
     PanelNoteNotShown = "panel-note-not-shown", Panel, Warning, "Panel note does not fit its page";
     /// A loose part with the part number of a drawn rail, trunking run or enclosure: counted twice on

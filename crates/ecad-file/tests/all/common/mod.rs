@@ -95,6 +95,7 @@ impl Fixture {
                     protective_earth: false,
                     not_used: false,
                     heading: None,
+                    seat: None,
                     role: None,
                 },
             },
@@ -109,6 +110,7 @@ impl Fixture {
                     protective_earth: false,
                     not_used: false,
                     heading: None,
+                    seat: None,
                     role: None,
                 },
             },
@@ -366,6 +368,7 @@ pub(crate) fn fixture() -> Fixture {
                 protective_earth: false,
                 not_used: false,
                 heading: None,
+                seat: None,
                 role: None,
             },
         }],
@@ -688,6 +691,7 @@ pub(crate) fn fixture() -> Fixture {
                 protective_earth: false,
                 not_used: false,
                 heading: None,
+                seat: None,
                 role: None,
             },
         });
@@ -944,6 +948,7 @@ pub(crate) fn fixture() -> Fixture {
                     protective_earth: false,
                     not_used: false,
                     heading: None,
+                    seat: None,
                     role: None,
                 },
             });
@@ -1578,14 +1583,20 @@ fn panel(f: &mut Fixture) -> Vec<Op> {
     let placed = doc.devices().keys().copied().find(|d| *d != f.c1 && *d != f.c2).expect("a device of each type");
     let device = doc.devices()[&placed].clone();
     // A diversity group and the 24V potential fed by that device: every power field of the project.
-    // One of its points marked as an output and not used: a connection point's role, polarity and mark and the op that sets them.
+    // One of its points marked as an output and not used: a connection point's role, polarity, mark and place on the front, and the op that sets them.
     let (role_point, point_before) = doc
         .connection_points()
         .iter()
         .find(|(_, x)| x.device().is_some_and(|d| d != f.c1 && d != f.c2))
         .map(|(t, x)| (*t, x.clone()))
         .expect("a device's point");
-    let point_after = ConnectionPoint { role: Some(PointRole::Output), polarity: Some(Polarity::Plus), not_used: true, ..point_before.clone() };
+    let point_after = ConnectionPoint {
+        role: Some(PointRole::Output),
+        polarity: Some(Polarity::Plus),
+        not_used: true,
+        seat: Seat::new(DeviceEdge::Bottom, 2, 3),
+        ..point_before.clone()
+    };
     let settings_before = doc.settings().clone();
     let mut settings = settings_before.clone();
     settings
@@ -1600,6 +1611,9 @@ fn panel(f: &mut Fixture) -> Vec<Op> {
     let sized = Device {
         datasheet: Box::new(Datasheet {
             size: Some(ecad_model::objects::panel::DeviceSize::new(45.0, 90.0, None)),
+            shape: Some(DeviceShape::Custom {
+                blocks: vec![ShapeBlock::read("45x90 depth 44").unwrap(), ShapeBlock::read("45x45 at 0,22.5").unwrap()],
+            }),
             mounting: Some(Mounting::Rail),
             cut_out: Some(CutOutShape::Rect { width: Mm(92.0), height: Mm(92.0) }),
             behind: Some(Mm(48.0)),

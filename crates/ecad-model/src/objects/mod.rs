@@ -4,6 +4,7 @@
 pub mod aid;
 pub mod bom;
 pub mod checks;
+pub mod device_front;
 pub mod devices;
 pub mod fields;
 pub mod image;

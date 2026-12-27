@@ -100,6 +100,7 @@ impl P {
                     protective_earth: false,
                     not_used: false,
                     heading: None,
+                    seat: None,
                     role: None,
                 },
             });
@@ -123,6 +124,7 @@ impl P {
             protective_earth: false,
             not_used: false,
             heading: None,
+            seat: None,
             role: None,
         };
         self.commit(vec![Op::CreateAid { id: a, aid }, Op::AddConnectionPoint { id: t, connection_point }]);

@@ -39,7 +39,7 @@ PanelView       + device_detail: Automatic | On | Off
 - **`in_3d` holds everything a person can be asked about**: place, size, part, and a run's profile, depth or type. A
   difference that was answered is not asked again.
 - **A panel item's `in_3d` is of its own kind.** A rail that is a cut-out in 3D is refused, and so is any on a dimension or a
-  busbar, which 3D does not give.
+  comb busbar, which 3D does not give.
 - **`shape`** is what the model of the device is like. A device with no size is a box of a made-up size in 3D, a stand-in, and has none:
   the box says where the device stands, never how big it is, how far it reaches or what it looks like.
 - **`front`** is how far the part's foremost point stands from its face: it decides what covers what.
@@ -119,7 +119,7 @@ are those its picture is of, the room it takes on the page and in the checks is 
 | A stand-in box, for a device with no size | Its place is taken and nothing is asked. The footprint is drawn as for any device without a size, with no picture |
 | No layout page yet | The step also adds it, as **New page** does |
 | A layout made in ECAD first | Only what 3D changed is taken. What 3D never held stays; a device the file names as not placed is asked about, with the first drawing only |
-| A rail drawn in both programs | A new run covering at least half of ECAD's of the same kind and direction is offered as its replacement. Devices, busbars, dimensions and detail pages go over to it, and it keeps ECAD's note |
+| A rail drawn in both programs | A new run covering at least half of ECAD's of the same kind and direction is offered as its replacement. Devices, comb busbars, dimensions and detail pages go over to it, and it keeps ECAD's note |
 | A device or run gone from 3D | Asked; preset: take it off if 3D held it, else keep it. The device itself is never deleted |
 | Taken off the panel in ECAD, still in 3D | It comes back and is named in the closing line, since its `in_3d` went with it |
 | A door taken off in ECAD | It stays off. A door 3D has and ECAD never had is added |
@@ -216,7 +216,7 @@ screen, in a print, in an issued revision and in a DXF it is the same drawing.
 3. the devices, the one furthest back first. How far out a device stands is `front` when it is still on the face 3D said it of, else its
    datasheet depth. One with neither is behind the others: nothing says that it hides anything;
 4. cut-outs, whose dashes show on the device before them, as a technician has to find the hole;
-5. busbars, dimensions, labels and notes, which nothing covers;
+5. comb busbars, dimensions, labels and notes, which nothing covers;
 6. what a person drew on the page.
 
 **Where a tag stands.** On a blank patch of its device, the one nearest the middle: inside the outline, not over a hole, and clear of the

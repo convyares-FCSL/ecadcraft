@@ -1,8 +1,8 @@
-//! `panelbusbar`: lays a busbar across the devices side by side on one rail, or changes how one lies.
+//! `panelbusbar`: lays a comb busbar across the devices side by side on one rail, or changes how one lies.
 //!
 //! # Semantics
-//! - A busbar is a device, in the circuit and on the panel alike: the panel item only says where it lies. Its tag, size and part are
-//!   typed on the device.
+//! - A comb busbar clips into its devices and is not fixed to the rail. It is a device, in the circuit and on the panel alike: the
+//!   panel item only says where it lies. Its tag, size and part are typed on the device.
 //! - One busbar lies in one place. Laying one that lies already moves it; a second bar is a second tag.
 //! - A new one takes the next busbar tag and the enclosure's location. A busbar with no location gets the enclosure's; one with another
 //!   keeps it, and the answer says so.
@@ -24,7 +24,7 @@ use crate::panel::checks::{code, run_numbers};
 use crate::panel::{busbar_ends, busbar_place, busbar_span, footprint_of};
 use crate::symbols::proposals::Mode;
 
-/// Lays a busbar across the devices side by side on one rail (`{device?, tag?, rail, from?, to?, edge?}`), or changes how one lies
+/// Lays a comb busbar across the devices side by side on one rail (`{device?, tag?, rail, from?, to?, edge?}`), or changes how one lies
 /// (`{item | device, …}`). One transaction.
 ///
 /// `device` is a busbar of the project, by tag or ID; with none a new one is made, tagged `tag` or the next free one. `from` and `to`
@@ -57,7 +57,7 @@ pub struct PanelbusbarParams {
     pub edge: Option<BusbarEdge>,
 }
 
-/// `panelbusbar`: a busbar across devices on a rail.
+/// `panelbusbar`: a comb busbar across devices on a rail.
 pub enum PanelbusbarCmd {}
 impl Request for PanelbusbarCmd {
     const ID: &'static str = "panelbusbar";
@@ -68,14 +68,14 @@ impl Request for PanelbusbarCmd {
 /// The rail device `d`'s footprint sits on, refused when it is not on the panel or on no rail.
 fn rail_of(doc: &Document, d: DeviceId) -> Result<PanelItemId, CmdError> {
     let f = footprint_of(doc, d).ok_or_else(|| CmdError::refused(format!("{} is not on the panel; place it first.", tag(doc, d))))?;
-    f.place.rail.ok_or_else(|| CmdError::refused(format!("{} is on no rail; a busbar lies across devices on one rail.", tag(doc, d))))
+    f.place.rail.ok_or_else(|| CmdError::refused(format!("{} is on no rail; a comb busbar lies across devices on one rail.", tag(doc, d))))
 }
 
 /// The busbar `text` names, which lies nowhere yet as a device of its own.
 fn busbar_of(doc: &Document, text: &str) -> Result<DeviceId, CmdError> {
     let d = device_of(doc, text)?;
     if !doc.devices().get(&d).is_some_and(|x| matches!(x.device_type, DeviceType::Busbar(_))) {
-        return Err(CmdError::refused(format!("{} is not a busbar.", tag(doc, d))));
+        return Err(CmdError::refused(format!("{} is not a comb busbar.", tag(doc, d))));
     }
     if let Some(f) = footprint_of(doc, d) {
         return Err(CmdError::refused(format!("{} is already on the panel ({}); remove it there first.", tag(doc, d), f.place.face.name())));
@@ -104,12 +104,12 @@ fn ends_after(doc: &Document, p: &PanelbusbarParams, were: Option<BusbarEnds>) -
 /// The rail of a busbar with `ends`: the one its two devices are on, else the one `given`, else the one it `was` on.
 fn rail_after(doc: &Document, ends: BusbarEnds, given: Option<PanelItemId>, was: Option<PanelItemId>) -> Result<PanelItemId, CmdError> {
     let rail = match ends {
-        BusbarEnds::Auto => given.or(was).ok_or_else(|| needs("busbar", "`rail`, or `from` and `to`"))?,
+        BusbarEnds::Auto => given.or(was).ok_or_else(|| needs("comb busbar", "`rail`, or `from` and `to`"))?,
         BusbarEnds::Between { from, to } => {
             let rail = rail_of(doc, from)?;
             if rail_of(doc, to)? != rail {
                 return Err(CmdError::refused(format!(
-                    "{} and {} are on different rails; a busbar lies across one rail.",
+                    "{} and {} are on different rails; a comb busbar lies across one rail.",
                     tag(doc, from),
                     tag(doc, to)
                 )));
@@ -138,12 +138,12 @@ fn lies(doc: &Document, item: PanelItemId) -> String {
 }
 
 impl Generic for PanelbusbarCmd {
-    const TITLE: &'static str = "Panel Busbar";
+    const TITLE: &'static str = "Comb busbar";
 
     fn run(p: PanelbusbarParams, cx: &mut Cx<'_>) -> Result<Outcome<PanelItemReply>, CmdError> {
         let doc = cx.doc;
         if p.tag.is_some() && (p.item.is_some() || p.device.is_some()) {
-            return Err(CmdError::refused("Give `tag` for a new busbar only; an existing busbar keeps its tag."));
+            return Err(CmdError::refused("Give `tag` for a new comb busbar only; an existing one keeps its tag."));
         }
         let named = p.device.as_deref().map(|t| busbar_of(doc, t)).transpose()?;
         // A busbar that lies already is moved: it has one place.
@@ -156,7 +156,7 @@ impl Generic for PanelbusbarCmd {
         let before = item.map(|id| doc.panel_items().get(&id).ok_or(CmdError::NotFound(Noun::Object))).transpose()?;
         let was = match before.map(|b| &b.kind) {
             Some(PanelItemKind::Busbar { device, rail, ends, edge }) => Some((*device, *rail, *ends, *edge)),
-            Some(_) => return Err(wrong_kind("busbar")),
+            Some(_) => return Err(wrong_kind("comb busbar")),
             None => None,
         };
         let ends = ends_after(doc, &p, was.map(|w| w.2))?;
@@ -193,10 +193,10 @@ impl Generic for PanelbusbarCmd {
                 id
             }
         };
-        let label = format!("Lay busbar {shown} on {}", code(doc, enc));
+        let label = format!("Lay comb busbar {shown} on {}", code(doc, enc));
         let stays = if planned.conflicts.is_empty() { String::new() } else { with_proposal(doc, String::new(), device, enc, &planned) };
         let (look, e): (_, EnclosureId) = (cx.look, on.enclosure);
-        let answer = move |doc: &Document| noted_reply(doc, look, id, e, format!("Laid busbar {} {}.{stays}", tag(doc, device), lies(doc, id)));
+        let answer = move |doc: &Document| noted_reply(doc, look, id, e, format!("Laid comb busbar {} {}.{stays}", tag(doc, device), lies(doc, id)));
         Ok(Outcome::edit_then(label, ops, answer).echo_message())
     }
 }

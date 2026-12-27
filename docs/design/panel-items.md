@@ -1,9 +1,9 @@
-# Busbars, device shapes and types on a panel
+# Comb busbars, device shapes and types on a panel
 
-The design of PAN-6, PAN-10 and PAN-24 on the [roadmap](../roadmap.md). **Types (PAN-24) and busbars (PAN-6) are built**, but for the exchange files,
-which still say `style`, have no word for a name of one's own and do not carry a busbar; shapes are not built.
+The design of PAN-6, PAN-10 and PAN-24 on the [roadmap](../roadmap.md). All three are **built**, but for
+the exchange files, which still say `style`, have no word for a name of one's own and carry no comb busbar, shape or terminals.
 
-![A busbar across three breakers; a box, a round, a stepped and a custom shape; terminals in their printed order](../images/panel-items.svg)
+![A comb busbar across three breakers; a box, a round, a stepped and a custom shape; terminals in their printed order](../images/panel-items.svg)
 
 ```text
 PanelItemKind::Busbar  { device, rail, ends: Auto | Between { from, to }, edge }        device, ends and edge are new; part goes
@@ -13,17 +13,19 @@ ConnectionPoint      + seat: { edge, row, place }                               
 Enclosure            + ip_rating                                                         IP65, the type a motor's has
 ```
 
-## A busbar is one device (PAN-6)
+## A comb busbar is one device (PAN-6)
+
+A comb busbar clips into the breakers it feeds and is not fixed to the rail. In the circuit it is a device of type busbar.
 
 The device `-WB1` has the part, and the panel item only says where it lies, so there is one row to order.
 
-**What a person does.** Layout ▸ Mount ▸ **Busbar**. The prompt offers the busbars of this enclosure not in panel yet, and **New** (`-WB2`); the
+**What a person does.** Layout ▸ Mount ▸ **Comb busbar**. The prompt offers the comb busbars of this enclosure not in panel yet, and **New** (`-WB2`); the
 person picks. They click the rail, then **Auto** or the first and the last device. From then on it is a device: its wheel has Edit tag, Go to drawing
-and Show row. An N or PE bar screwed down by itself is placed as any device is.
+and Show row.
 
 | Field | Word | Kind |
 | --- | --- | --- |
-| `device` | Busbar | picked, or made new |
+| `device` | Comb busbar | picked, or made new |
 | `rail` | On | clicked |
 | `ends` | From, To | **Auto**: the first to the last device on that rail that its runs join, shown by tag. Or two devices picked, which nothing changes |
 | `edge` | Edge | top or bottom of the devices (left or right on an upright rail), top until changed, and shown |
@@ -36,13 +38,13 @@ and Show row. An N or PE bar screwed down by itself is placed as any device is.
 - **3D.** It is written among the `devices`, by its `cmp-` id, with its worked-out place and size, and `across` with its rail, ends and edge. 3D shows
   it and never moves it: an update reads no place for it.
 - **Drilling drawing:** nothing. **Depth view:** a box from the rail's front, dashed while its depth is blank.
-- **Checks.** Laid on a panel it is no longer "not in panel yet". `Busbar not drawn: a device left its rail` stays, for picked ends. With Auto and no
+- **Checks.** Laid on a panel it is no longer "not in panel yet". `Comb busbar not drawn: a device left its rail` stays, for picked ends. With Auto and no
   run on that rail it is not drawn, and the same check says so.
 - **Delete** on the panel takes away the place; the device stays, and is to place again. Deleting the device takes both.
 
 ## Shape and terminals (PAN-10)
 
-**What a person does.** On a device's Properties, under its size: **Shape** is Box, Round, Stepped or Custom. Stepped, for breakers and other modular
+**What a person does.** On a device's Properties, under its size: **Shape** is Plain box, Round, Stepped or Custom. Stepped, for breakers and other modular
 devices, asks for two figures of the datasheet's drawing. Custom takes blocks typed as `45x45 at 0,22.5 depth 68`. **Terminals** has a line for each
 edge, starting as **Auto** with what it chose shown. To set it, type the labels as printed on the device: `1/L1 3/L2 5/L3 13NO | A1 - - A2`, `|` for
 the next row inwards and `-` for a gap. Several equal devices picked together take one typing.
@@ -57,7 +59,7 @@ the next row inwards and `-` for a gap. Several equal devices picked together ta
 
 - **The size stays the size.** Width, height and depth are stored once, in `size`; the room on the rail and butting go by it alone. No size, no shape.
 - **Auto** is today's order, from the symbols. Once a line is typed, a point with no seat is listed under it as `not placed: 21 22` and is not drawn
-  on the front. A label the device does not have is marked in the line and not stored. A terminal strip keeps its own order.
+  on the front. A label the device does not have is named under the line, left as a gap and not stored. A terminal strip keeps its own order.
 - **3D writes, ECAD reads:** no shape and no seat. A picture from 3D that fits is drawn in place of the typed shape, whose terminals then print no
   labels, as now. **ECAD writes, 3D reads:** `shape` and `terminals` (label, edge, row, place) of each device, so a stand-in is stepped instead of a
   brick. It is still a stand-in.
@@ -88,7 +90,7 @@ rating**, typed `IP65`.
 The exchange files change once, in the version that walls and fitted plates need too (PAN-33), so the records come first and the 3D side follows in
 one go.
 
-**Chosen here:** a bar names its rail, so Auto never jumps to another; one busbar lies in one place, so a second bar is a second tag; the seat is on the
+**Chosen here:** a bar names its rail, so Auto never jumps to another; one comb busbar lies in one place, so a second bar is a second tag; the seat is on the
 point and not a list on the device, so two people's edits merge.
 
 **Left out:** a note on a device (it has a description) or on an empty place (Text does that); a check that a bar lies across what it joins; NEMA

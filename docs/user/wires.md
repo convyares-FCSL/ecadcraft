@@ -480,7 +480,7 @@ terminals as **one conductor**. Nobody cuts a wire for it: it is ordered as one 
   linked to the busbar; the terminals it joins are one net, as wires make them.
 - **What doesn't:** wire values. A busbar run has no wire number, size, colours or cut length, is not in the
   wire list as a wire to cut and gets no wire label. The bar has no symbol of its own (a comb).
-- **Where it lies:** across devices on a rail of the panel, where its length is worked out ([Busbars on a panel](panel-layout.md#busbars)).
+- **Where it lies:** a comb busbar lies across devices on a rail of the panel, where its length is worked out ([Comb busbars](panel-layout.md#comb-busbars)).
 
 ## Wire settings
 

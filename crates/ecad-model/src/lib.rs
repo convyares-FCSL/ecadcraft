@@ -77,6 +77,7 @@ pub use crate::naming::id::{
 };
 pub use crate::naming::words::{Side, Word};
 pub use crate::objects::aid::{Aid, AidKind, BoxLabel, LocationBox, RevisionRow};
+pub use crate::objects::device_front::{DeviceEdge, DeviceShape, Seat, ShapeBlock, ShapeKind};
 pub use crate::objects::devices::{DeviceGroup, DeviceType, TextField};
 pub use crate::objects::image::{Image, PlacedImage};
 pub use crate::objects::panel::{Datasheet, Enclosure, Face, FacePt, PanelItem, PanelItemKind, PanelPlacement, Scale};

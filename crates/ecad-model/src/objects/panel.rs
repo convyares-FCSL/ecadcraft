@@ -58,7 +58,7 @@ pub const MAX_NOTE: usize = 80;
 pub type ItemNote = Text<MAX_NOTE>;
 
 /// Whether `v` is a usable size: a number more than 0 and at most [`MAX_MM`].
-fn size_ok(v: Mm) -> bool {
+pub(crate) fn size_ok(v: Mm) -> bool {
     v.0.is_finite() && v.0 > 0.0 && v.0 <= MAX_MM
 }
 
@@ -624,7 +624,7 @@ crate::word_enum! {
 }
 
 crate::word_enum! {
-    /// How the devices that have a picture from 3D are drawn on a view.
+    /// How the devices that have a picture from 3D or a shape are drawn on a view.
     #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
     pub enum DeviceDetail {
         /// By the page's scale: outlines alone where the lines would run together.
@@ -1393,6 +1393,9 @@ impl PanelPlacement {
 pub struct Datasheet {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub size: Option<DeviceSize>,
+    /// Its shape within its size; none is a box.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub shape: Option<crate::objects::device_front::DeviceShape>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mounting: Option<Mounting>,
     /// The door hole it needs.
@@ -1423,6 +1426,9 @@ impl Datasheet {
     pub fn problem(&self) -> Option<String> {
         if self.size.is_some_and(|s| !s.ok()) {
             return Some("its size must be more than 0 and at most 100000 mm each way".into());
+        }
+        if let Some(why) = self.shape.as_ref().and_then(|s| s.problem()) {
+            return Some(why);
         }
         if self.cut_out.is_some_and(|c| !c.ok()) {
             return Some("its cut-out must be more than 0 and at most 100000 mm".into());

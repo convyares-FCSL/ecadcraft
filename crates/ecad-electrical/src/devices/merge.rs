@@ -156,6 +156,8 @@ pub fn plan_merge(doc: &Document, ids: &mut IdAllocator, from: DeviceId, into: D
                 protective_earth: doc.connection_points().get(&old).is_some_and(|p| p.protective_earth),
                 not_used: doc.connection_points().get(&old).is_some_and(|p| p.not_used),
                 heading: doc.connection_points().get(&old).and_then(|p| p.heading.clone()),
+                // Where it is printed on the front of the device it leaves says nothing of this one's.
+                seat: None,
                 role: doc.connection_points().get(&old).and_then(|p| p.role),
             },
         });

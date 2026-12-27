@@ -170,7 +170,7 @@ fn a_datasheet_and_its_power_values() {
     Record {
         unset: unset::<Datasheet>(),
         set: json!({
-            "size": {"width": 45.0, "height": 90.0, "depth": 75.0}, "mounting": "rail", "cut_out": {"round": {"diameter": 22.0}}, "behind": 48.0, "pitch": 5.0,
+            "size": {"width": 45.0, "height": 90.0, "depth": 75.0}, "shape": "round", "mounting": "rail", "cut_out": {"round": {"diameter": 22.0}}, "behind": 48.0, "pitch": 5.0,
             "power": {"heat_loss": 5.0}
         }),
         same: &[],

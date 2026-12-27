@@ -251,6 +251,7 @@ fn device(d: &mut Document, c: u128, tag_text: &str, connection_points: &[u128])
                 protective_earth: false,
                 not_used: false,
                 heading: None,
+                seat: None,
                 role: None,
             },
         );

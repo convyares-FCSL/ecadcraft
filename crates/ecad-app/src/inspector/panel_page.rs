@@ -82,7 +82,8 @@ pub struct PanelView {
     /// What its location is described as.
     pub described: crate::panels::LocationWords,
     pub scale: Scale,
-    pub device_detail: ecad_model::objects::panel::DeviceDetail,
+    /// Whether its devices are drawn with their lines; `None` while none has a picture from 3D or a shape.
+    pub device_detail: Option<ecad_model::objects::panel::DeviceDetail>,
     /// The views it can show; `None` for a page of a part of one face.
     pub views: Option<crate::panels::views::Views>,
     /// The rail, trunking run or cut-out selected; `None` with nothing selected.
@@ -174,13 +175,17 @@ fn read(p: &ecad_engine::Project, page: PageId, at: u64, selection: &[Handle]) -
     };
     let several = if items.len() > 1 { Some(crate::inspector::shapes::Picked::on_panel(doc, page, &items)?) } else { None };
     let views = if items.is_empty() { crate::panels::views::Views::of(doc, page, eid, &enclosure, &view) } else { None };
+    let shaped = || {
+        let has = |f: &panel::Footprint| doc.devices().get(&f.device).is_some_and(|d| d.datasheet.size.is_some() && d.datasheet.shape.is_some());
+        panel::footprints(doc, eid).iter().any(has)
+    };
     Some(PanelView {
         page,
         views,
         at,
         selection: selection.to_vec(),
         id: eid,
-        device_detail: view.device_detail,
+        device_detail: (enclosure.in_3d.is_some() || shaped()).then_some(view.device_detail),
         code: panel::checks::code(doc, &enclosure),
         described: crate::panels::LocationWords::of(doc, &enclosure),
         enclosure,

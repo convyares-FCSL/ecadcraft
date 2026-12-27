@@ -247,7 +247,7 @@ fn named(doc: &Document, p: &PanellabelParams, page: PageId) -> Result<Vec<(Labe
         out.push((Labelled::Enclosure, "the enclosure".to_string()));
     }
     if p.shows == LabelShows::Tag && out.iter().any(|(of, _)| !matches!(of, Labelled::Footprint(_))) {
-        return Err(CmdError::refused("Only a device has a tag to show. Use bom-ref for a rail, trunking run, busbar or enclosure."));
+        return Err(CmdError::refused("Only a device has a tag to show. Use bom-ref for a rail, trunking run, comb busbar or enclosure."));
     }
     Ok(out)
 }

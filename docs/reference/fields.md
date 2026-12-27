@@ -171,6 +171,7 @@ Stored as `Datasheet`.
 | Field | Stored as | Kind | Required |
 | --- | --- | --- | --- |
 | Size (width, height, depth) | `size` | typed | no |
+| Shape within its size: round (as wide as the size), stepped, or custom from blocks | `shape` | chosen, its lengths typed (blank: a plain box) | no |
 | Mounting | `mounting` | typed | no |
 | Cut-out: the hole it needs in a door | `cut_out` | typed | no |
 | Depth behind, in mm: how far it reaches behind a door or a wall | `behind` | typed | no |
@@ -240,6 +241,7 @@ Stored as `ConnectionPoint`.
 | Protective earth | `protective_earth` | read from its symbol | no |
 | Not used | `not_used` | typed | no |
 | Heading over its group of points | `heading` | typed | no |
+| Seat: its place on the device's front, as `edge`, `row` and `place` | `seat` | typed as the edge's line of labels (blank: Auto, by its symbol) | no |
 
 ## Link between devices
 
@@ -327,7 +329,7 @@ A run's part has the fields of an enclosure's, with a stock length and no pack s
 | Trunking run | `PanelItemKind::trunking` | `from`, `axis`, `length`, `width`, `depth`, `type` (Slotted, Closed, Tray, or Custom with a name), `part` |
 | Cut-out | `PanelItemKind::cut_out` | `at`, `shape` |
 | Dimension | `PanelItemKind::dimension` | `a`, `b` (the two places it measures between), `axis`, `offset` |
-| Busbar | `PanelItemKind::busbar` | `device` (the busbar), `rail`, `ends` (Auto, or between two devices), `edge` (Top or Bottom); its tag, size and part are the device's |
+| Comb busbar | `PanelItemKind::busbar` | `device` (its busbar), `rail`, `ends` (Auto, or between two devices), `edge` (Top or Bottom); its tag, size and part are the device's |
 | Fitted plate | `PanelItemKind::fitted_plate` | `use`, `at`, `size`, `part` |
 
 ## Device in a panel
@@ -999,7 +1001,11 @@ What a field above holds, where that is more than one word or number.
 | A device's size | `DeviceSize` | `width`, `height`, `depth` |
 | A rectangular cut-out | `CutOutShape::rect` | `width`, `height` |
 | A round cut-out | `CutOutShape::round` | `diameter` |
-| The two devices a busbar on a panel lies between, when they were picked | `BusbarEnds::between` | `from`, `to` |
+| The two devices a comb busbar on a panel lies between, when they were picked | `BusbarEnds::between` | `from`, `to` |
+| A stepped device | `DeviceShape::stepped` | `nose` (the height of its raised middle), `shoulder` (the depth at its terminals) |
+| A device of blocks | `DeviceShape::custom` | `blocks` |
+| A block of a device's shape | `ShapeBlock` | `at` (from the device's bottom-left corner), `size`, `depth` |
+| Where a terminal is on its device's front | `Seat` | `edge` (Top, Bottom, Left or Right), `row` (inwards from the edge), `place` (from the left, or from the top) |
 | Where a symbol stands | `Placement` | `origin`, `rotation`, `mirror`, `scale` |
 | A drawn symbol | `SymbolInstance` | `definition`, `placement` |
 | A line | `Primitive::Line` | `a`, `b` |

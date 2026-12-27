@@ -46,7 +46,7 @@ a datasheet and in 3D. One row for each pair.
 **The rule.** The edges of each device, rail, trunking run and cut-out are compared with those of its face. More than 0.5 mm past one of
 them is a row, with how far. So is anything left on a door that was taken away.
 
-**What it leaves out.** Dimensions and busbars. The edge of a door that cannot be used, for its seal and hinges.
+**What it leaves out.** Dimensions and comb busbars. The edge of a door that cannot be used, for its seal and hinges.
 
 **Fine.** A rail that ends 5 mm inside a plate of 530 mm. **Not fine.** One that ends at 550 mm: `Rail 1 is off the plate by 20 mm`.
 
@@ -60,7 +60,7 @@ door again.
 **What it means.** Something stands on a side of the enclosure that none of its layout pages shows. Whoever builds the panel from the drawings
 does not see it.
 
-**The rule.** Each side with a device, a rail, a trunking run, a cut-out, a dimension or a busbar on it is looked for on the layout pages of its
+**The rule.** Each side with a device, a rail, a trunking run, a cut-out, a dimension or a comb busbar on it is looked for on the layout pages of its
 enclosure, whole or in part. One row for each side that is on none, with how many devices and other items stand there.
 
 **Exceptions.** A cut-out is seen from both sides: a side with nothing but cut-outs is fine while its other side is on a page. An
@@ -81,17 +81,18 @@ keep the scale, make [a second page](../panel-layout.md#sides) with that side. O
 **What it means.** Two things on different sides of the enclosure need the same space once its door is shut: a device in the door and one on the
 mounting plate behind it, for example. The door does not shut, or something breaks.
 
-**The rule.** Every device, rail and trunking run is a box in the enclosure, by its size and its place. The plate stands **Plate to door** behind the shut
+**The rule.** Every device, rail and trunking run is a box in the enclosure, by its size and its place; a device with a [shape](../panel-layout.md#shape) is a
+box for each of its steps, so a device in the door over a breaker's terminals clears it where the breaker is shallow. The plate stands **Plate to door** behind the shut
 door. A device starts at the front of its rail, else at its face, and reaches out by its depth; one that goes through a door or a wall reaches
 **Depth behind** the other way too. Two boxes on different sides that share more than 1 mm in width, height and depth are a row, with how far they would have to come
 apart. So is a box on the plate that reaches more than 1 mm through the shut door.
 
 **Exceptions.** Nothing is guessed from a blank. With no Plate to door nothing on the plate is judged, and a device with no depth, or
-one in a door or a wall with no Depth behind, is not judged. None of these is a row: the
+one in a door or a wall with no Depth behind, is not judged. A device with a step whose depth is blank is judged as the box its size gives. None of these is a row: the
 [depth view](../panel-layout.md#depth-does-the-door-shut) names them as not checked.
 
 **What it leaves out.** A gap that is small: the depth view prints the smallest one. A device in the door that reaches the bare mounting plate: the depth view says
-so. The swing of the door, room for wires to bend and clearance for heat. A device's true shape: its box can meet where the device itself clears.
+so. The swing of the door, room for wires to bend and clearance for heat. A device's true shape beyond the one you gave it: a box can meet where the device itself clears, and a round one is judged as the square round it.
 
 **Fine.** Plate to door is 180 mm. -G01 is 120 mm deep on the plate, and -P01 in the door before it reaches 48 mm behind: 180 − 120 − 48 leaves 12 mm.
 **Not fine.** -G01 is 140 mm deep: `-G01 on the plate and -P01 in the door meet by 8 mm with the door shut`.
@@ -210,21 +211,21 @@ the enclosure 600 × 800`.
 
 **Settings.** None of its own.
 
-## Busbar not drawn: a device left its rail
+## Comb busbar not drawn: a device left its rail
 
-**What it means.** The busbar lies across devices on one rail, and what it is to lie across is not there, so its length is not known and it is
+**What it means.** The comb busbar lies across devices on one rail, and what it is to lie across is not there, so its length is not known and it is
 not on the drawing. It is bought all the same; in metres it has no quantity.
 
-**The rule.** One of the two devices picked for its ends is not on the busbar's rail. With **Auto** ends: none of the busbar's runs is on a device on
+**The rule.** One of the two devices picked for its ends is not on the comb busbar's rail. With **Auto** ends: none of its runs is on a device on
 that rail.
 
-**What it leaves out.** The devices between the two: they can change. A busbar on no panel, which is in [Devices not in the panel yet](#devices-not-in-the-panel-yet).
+**What it leaves out.** The devices between the two: they can change. A comb busbar on no panel, which is in [Devices not in the panel yet](#devices-not-in-the-panel-yet).
 
 **Fine.** Comb busbar -WB1 from -Q01 to -Q06, all on rail 2. **Not fine.** -Q06 is moved to rail 3: `-WB1 on +CP1 is not drawn: -Q06 is not on its
 rail`. Its runs are deleted and its ends are Auto: `-WB1 on +CP1 is not drawn: none of its runs is on a device on its rail`.
 
-**To put it right.** Put the device back on the rail, pick other ends in the busbar's Properties, or lay it on the other rail (**Layout ▸ Mount ▸
-Busbar**). **Delete** takes it off the panel; the device stays.
+**To put it right.** Put the device back on the rail, pick other ends in the comb busbar's Properties, or lay it on the other rail (**Layout ▸ Mount ▸
+Comb busbar**). **Delete** takes it off the panel; the device stays.
 
 **Settings.** None of its own.
 
@@ -248,7 +249,7 @@ above it`.
 
 **What it means.** One part is on the BOM twice: once as a loose part, and once for the rail, trunking or enclosure that is drawn.
 
-**The rule.** The Manufacturer Part No of a loose part is that of an enclosure, a rail, a trunking run or a busbar on a panel, whatever its capital letters. One
+**The rule.** The Manufacturer Part No of a loose part is that of an enclosure, a rail, a trunking run or a comb busbar on a panel, whatever its capital letters. One
 row for each such line.
 
 **What it leaves out.** The manufacturer, which is not compared. The quantities: some more of it may be meant, for spare or for the site.

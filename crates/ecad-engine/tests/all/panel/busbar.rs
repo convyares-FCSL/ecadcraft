@@ -233,7 +233,7 @@ fn a_busbar_lies_across_devices_on_one_rail() {
     for (params, says) in [
         (json!({"from": k[0].hex(), "to": k[3].hex()}), "no rail"),
         (json!({"from": k[0].hex()}), "both ends"),
-        (json!({"device": k[0].hex(), "rail": rail}), "not a busbar"),
+        (json!({"device": k[0].hex(), "rail": rail}), "not a comb busbar"),
         (json!({}), "rail"),
     ] {
         let err = h.run("panelbusbar", params.clone()).unwrap_err();
@@ -276,7 +276,7 @@ fn a_busbar_is_laid_and_a_rail_noted_by_clicks() {
 
     // None waits now: it starts with a new one, and asks for its rail.
     h.s.start("panelbusbar").unwrap();
-    assert!(h.s.current_prompt().unwrap().message.starts_with("New busbar -WB02"), "{}", h.s.current_prompt().unwrap().message);
+    assert!(h.s.current_prompt().unwrap().message.starts_with("New comb busbar -WB02"), "{}", h.s.current_prompt().unwrap().message);
     for p in [rail_at, at(k[1]), at(k[2])] {
         h.s.input(Input::Point(p)).unwrap();
     }

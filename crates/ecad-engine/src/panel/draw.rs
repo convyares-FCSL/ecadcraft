@@ -6,7 +6,7 @@
 //!
 //! # Semantics
 //! - Positions come from [`ecad_electrical::panel::layout`] (face millimetres to the page) and the outlines
-//!   from [`ecad_electrical::panel::geometry`]; a footprint's outline is its device's datasheet size, read
+//!   from [`ecad_electrical::panel::geometry`]; a footprint's outline is its device's datasheet size and shape, read
 //!   when the page is drawn, so typing a size redraws it with no other op.
 //! - What stands further out covers what is behind it: the faces come first, then rails, then trunking runs, each a blank area with its hatch on it, then the
 //!   devices, the one furthest back first, each a blank area in its outline with its lines on it. How far out a device stands is what
@@ -14,7 +14,7 @@
 //!   devices, so that their dashes say what lies under one; dimensions, busbars, labels and notes after them, so nothing covers those.
 //! - A hole in a door or wall is drawn on the other side too, mirrored, with the tag of the device in it. Nothing else shows through.
 //! - A device or face with a picture from 3D ([`super::views`]) is drawn with it, at its true size, and one without as a
-//!   rectangle of its size. The page's Device detail says whether a picture's inner lines are drawn: Automatic draws them down to 1:5.
+//!   rectangle of its size, or, for a device with a shape, as that ([`ecad_electrical::panel::shape`]). The page's Device detail says whether a picture's inner lines are drawn: Automatic draws them down to 1:5.
 //! - A trunking run or a cut-out the page fills ([`ecad_model::PanelLooks`]) has the fill at its own place in the drawing, so it covers what
 //!   came before it and nothing that comes after. A cut-out's fill comes right after the faces, under the rails, trunking and devices. What
 //!   the page puts in front comes after the devices, what it puts behind right after the faces. Each text over a fill stands on a
@@ -30,6 +30,7 @@
 //!
 //! The tokens are the Panel layout section of `docs/reference/tokens.md`.
 
+use std::borrow::Cow;
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
@@ -38,11 +39,12 @@ use ecad_canvas::doc::{Common, Entity, EntityKind, EntityStore, HAlign, Handle, 
 use ecad_canvas::geom::{Vec2, Vec3};
 use ecad_electrical::checks::{Fill, Sentence};
 use ecad_electrical::language::{Language, Prints};
-use ecad_electrical::panel::geometry::{Rect, footprint_rect, item_point, item_rect, plate_views};
+use ecad_electrical::panel::geometry::{Rect, footprint_rect, item_point, item_rect, on_device, plate_views};
 use ecad_electrical::panel::layout::{FaceLayout, HeightAt, layout};
 use ecad_electrical::panel::notes::NOTE_LINE;
 use ecad_electrical::panel::part_view::PartView;
 use ecad_electrical::panel::patch::{Block, Front, turned_back};
+use ecad_electrical::panel::terminals;
 use ecad_electrical::panel::with_item;
 use ecad_electrical::panel::{
     BusbarSpan, Footprint, anchor_point, dimension_text, face_title, footprint_area, footprint_size, footprints, hole, leader_box, run_front,
@@ -51,7 +53,8 @@ use ecad_model::geometry::units::number_text;
 use ecad_model::look::TextKind;
 use ecad_model::objects::panel::{Axis, CutOutShape, DepthFrom, Face, FacePt, ItemPoint, PanelItemKind, QuarterTurn, Size2, View};
 use ecad_model::{
-    DeviceId, Document, Enclosure, EnclosureId, ItemFill, ItemLook, PageId, PageKind, PanelItemId, Primitive, Pt, RepresentationId, ShapeFill,
+    DeviceEdge, DeviceId, Document, Enclosure, EnclosureId, ItemFill, ItemLook, PageId, PageKind, PanelItemId, Primitive, Pt, RepresentationId,
+    ShapeFill,
 };
 
 use ecad_electrical::panel::commands::labelled_box;
@@ -180,7 +183,12 @@ impl Pen<'_> {
 
     pub(super) fn rect(&mut self, r: &Rect, weight: u16, linetype: &'static str, tone: Tone) {
         let corners = [FacePt::new(r.x0, r.y0), FacePt::new(r.x1, r.y0), FacePt::new(r.x1, r.y1), FacePt::new(r.x0, r.y1)];
-        let Some(vertices) = corners.into_iter().map(|c| self.pt(c)).collect::<Option<Vec<Pt>>>() else { return };
+        self.closed(corners.into_iter(), weight, linetype, tone);
+    }
+
+    /// The closed path through `corners`.
+    pub(super) fn closed(&mut self, corners: impl Iterator<Item = FacePt>, weight: u16, linetype: &'static str, tone: Tone) {
+        let Some(vertices) = corners.map(|c| self.pt(c)).collect::<Option<Vec<Pt>>>() else { return };
         self.push(
             kind_for_primitive(&Primitive::Polyline { vertices, closed: true, bulges: ecad_model::Bulges::STRAIGHT }),
             weight,
@@ -423,8 +431,10 @@ struct Stood<'a> {
     area: Rect,
     /// It has no size yet, so `area` is the standard's.
     placeholder: bool,
-    /// Its picture from 3D, unless a rectangle stands in for it.
-    picture: Option<&'a PartView>,
+    /// Its picture: the one from 3D, unless that has a stand-in, else the one of its shape.
+    picture: Option<Cow<'a, PartView>>,
+    /// The picture is one from 3D.
+    from_3d: bool,
     /// The box it is drawn in: the picture's, else `area`.
     drawn: Rect,
     /// How far its foremost point stands from its face, where that is known.
@@ -435,8 +445,13 @@ impl<'a> Stood<'a> {
     fn new(doc: &Document, f: Footprint, views: &'a Views) -> Stood<'a> {
         let size = footprint_size(doc, f.device);
         let area = footprint_area(doc, &f);
-        let picture = views.of_device(doc, &f).ok().flatten();
-        let drawn = picture.map_or(area, |v| {
+        let from_3d = views.of_device(doc, &f).ok().flatten();
+        let shaped = || {
+            let sheet = &doc.devices().get(&f.device)?.datasheet;
+            ecad_electrical::panel::shape::view(&sheet.size?, sheet.shape.as_ref())
+        };
+        let picture = from_3d.map(Cow::Borrowed).or_else(|| shaped().map(Cow::Owned));
+        let drawn = picture.as_ref().map_or(area, |v| {
             let [w, h] = v.size().map(|n| f64::from(n) / 100.0);
             Rect::centred(f.place.at, if f.place.turn.is_sideways() { Size2::new(h, w) } else { Size2::new(w, h) })
         });
@@ -444,7 +459,7 @@ impl<'a> Stood<'a> {
         let in_3d = f.place.in_3d.as_ref().filter(|d| d.face == f.place.face).and_then(|d| Some(d.shape?.front.0));
         let depth = || Some(doc.devices().get(&f.device)?.datasheet.size?.depth?.0);
         let front = in_3d.or_else(depth);
-        Stood { area, placeholder: size.placeholder, picture, drawn, front, f }
+        Stood { area, placeholder: size.placeholder, from_3d: from_3d.is_some(), picture, drawn, front, f }
     }
 }
 
@@ -527,7 +542,7 @@ pub(crate) fn drawn_on_page(
         }
     }
     items(&runs, &mut out);
-    out.reserve(if detail { stood.iter().filter_map(|d| d.picture).map(|v| v.lines().count() + 4).sum() } else { 0 });
+    out.reserve(if detail { stood.iter().filter_map(|d| d.picture.as_ref()).map(|v| v.lines().count() + 4).sum() } else { 0 });
     // What is seen on each device, in drawing order, read as it is drawn: a device has hundreds of lines. And which of these is whose.
     let mut seen: Vec<Seen> = Vec::with_capacity(stood.len());
     let mut whose: Vec<usize> = vec![0; stood.len()];
@@ -535,7 +550,7 @@ pub(crate) fn drawn_on_page(
         let f = &d.f;
         let first = out.len();
         let mut pen = Pen { l: &l, draw, on: View::Face(f.place.face), of: PanelObject::Footprint(f.rep), out: &mut out };
-        match d.picture {
+        match &d.picture {
             Some(view) => pen.picture(view, f.place.at, f.place.turn, FOOTPRINT_WEIGHT, true, detail),
             None => {
                 let (linetype, tone) = if d.placeholder { (DASHED, Tone::Missing) } else { (CONTINUOUS, Tone::Ink) };
@@ -550,7 +565,7 @@ pub(crate) fn drawn_on_page(
         // A detail view: the device's front, generated from its size and connection points; on a picture, only a strip's numbers.
         if l.window.is_some_and(|w| w.face == f.place.face) && !d.placeholder {
             let start = pen.out.len();
-            device_front(doc, f, d.picture.is_some(), &mut pen);
+            device_front(doc, f, d.from_3d, &mut pen);
             let over = over(i);
             if !over.is_empty() {
                 let over = labels::boxes_at(&over);
@@ -1546,53 +1561,93 @@ fn cable_entry(
     }
 }
 
-/// A device front drawn from its size and its connection points: its terminals along the top and bottom edges, each
-/// with its label, the side each is on read from its symbol (a point above the symbol's middle is on top). A terminal
-/// strip's front is its positions in strip order (1, 2, 3 …) along both edges, however the schematics draw them.
-/// Nothing is stored. On a `picture` from 3D only a strip's numbers are written: the picture shows where the screws are, and
+/// A device front drawn from its size, its shape and its connection points: along each edge its terminals ([`terminals`]), each with its label,
+/// and further rows inwards from the edge. The front turns with the device; its labels stay level. Typed lines on two edges across from
+/// each other have their places in line, as far apart as the longer one's; an Auto line is spread along its edge. A further row with no room before the middle
+/// of the front is not drawn. A terminal strip's front is its positions in strip order (1, 2, 3 …) along both edges, however the
+/// schematics draw them. On a `picture` from 3D only a strip's numbers are written: the picture shows where the screws are, and
 /// labels spread evenly along an edge would stand at the wrong ones.
 fn device_front(doc: &Document, f: &Footprint, picture: bool, pen: &mut Pen<'_>) {
-    // A strip's positions stand in the middle of the room it takes, with its end brackets beside them.
-    let r = footprint_rect(footprint_size(doc, f.device).size, &f.place);
-    let strip = ecad_electrical::terminal_strips::strip_of(doc, f.device).is_some();
-    if picture && !strip {
+    let size = footprint_size(doc, f.device).size;
+    if ecad_electrical::terminal_strips::strip_of(doc, f.device).is_some() {
+        return strip_front(doc, f, size, picture, pen);
+    }
+    if picture {
         return;
     }
-    let (mut top, mut bottom): (Vec<String>, Vec<String>) = if strip {
-        let order = ecad_electrical::terminal_strips::accessories::positions(doc, f.device);
-        (order.clone(), order)
-    } else {
-        (Vec::new(), Vec::new())
+    let sheet = doc.devices().get(&f.device).map(|d| &d.datasheet);
+    // The edge of what is drawn there: a shape does not reach the edge of its size everywhere.
+    let inset = |edge, along| {
+        let shaped = sheet.and_then(|s| Some((s.size?, s.shape.as_ref()?)));
+        shaped.map_or(0.0, |(size, shape)| ecad_electrical::panel::shape::inset(&size, Some(shape), edge, along))
     };
-    let symbols = doc.representations_of(ecad_model::Subject::Device(f.device)).filter(|(_, r)| !strip && r.form == ecad_model::Form::Symbol);
-    for (_, rep) in symbols {
-        let points = ecad_electrical::references::devices::classify::connection_point_points(doc, f.device, rep);
-        let (lo, hi) = points.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), (_, p)| (lo.min(p.y), hi.max(p.y)));
-        let mid = (lo + hi) / 2.0;
-        let mut ps = points.clone();
-        ps.sort_by(|a, b| a.1.x.total_cmp(&b.1.x));
-        for (t, p) in ps {
-            let Some(label) = doc.connection_points().get(&t).and_then(|c| c.label.as_ref()).map(|x| x.to_string()) else { continue };
-            let side = if p.y > mid + 1e-6 {
-                &mut top
-            } else if p.y < mid - 1e-6 {
-                &mut bottom
-            } else {
-                continue;
-            };
-            if !side.contains(&label) {
-                side.push(label);
-            }
-        }
-    }
-    let inset = pen.on_face(SCREW_IN);
-    let d = pen.on_face(SCREW);
-    for (labels, y, v) in [(&top, r.y1 - inset, VAlign::Top), (&bottom, r.y0 + inset, VAlign::Bottom)] {
-        // A strip numbers every position while its screws keep apart; another device draws up to MAX_SCREWS.
-        let step = r.width() / labels.len().max(1) as f64;
-        if labels.is_empty() || (!strip && labels.len() > MAX_SCREWS) || (strip && step < 1.5 * d) {
+    let lines = terminals::lines(doc, f.device);
+    let places = |edges: [DeviceEdge; 2]| {
+        let typed = lines.iter().zip(terminals::EDGES).filter(|(l, (e, _))| !l.auto && edges.contains(e));
+        typed.map(|(l, _)| l.places()).max().unwrap_or(0)
+    };
+    let (level, upright) = (places([DeviceEdge::Top, DeviceEdge::Bottom]), places([DeviceEdge::Left, DeviceEdge::Right]));
+    for (line, (edge, _)) in lines.iter().zip(terminals::EDGES) {
+        let is_level = matches!(edge, DeviceEdge::Top | DeviceEdge::Bottom);
+        let (long, across) = if is_level { (size.width.0, size.height.0) } else { (size.height.0, size.width.0) };
+        let count = match line.auto {
+            true => line.places(),
+            false if is_level => level,
+            false => upright,
+        };
+        if count == 0 || usize::from(count) > MAX_SCREWS {
             continue;
         }
+        let step = long / f64::from(count);
+        // `along` the edge from its left or its top, `inwards` from it.
+        let at = |along: f64, inwards: f64| {
+            let (x, y) = match edge {
+                DeviceEdge::Top => (along, size.height.0 - inwards),
+                DeviceEdge::Bottom => (along, inwards),
+                DeviceEdge::Left => (inwards, size.height.0 - along),
+                DeviceEdge::Right => (size.width.0 - inwards, size.height.0 - along),
+            };
+            on_device(size, &f.place, x, y)
+        };
+        let (from, to) = (at(0.0, 0.0), at(0.0, 1.0));
+        let (dx, dy) = (to.x.0 - from.x.0, to.y.0 - from.y.0);
+        let (d, height) = (pen.on_face(SCREW), pen.text_height(TextKind::PointLabel));
+        let mut inwards = pen.on_face(SCREW_IN);
+        for (nth, row) in line.rows.values().enumerate() {
+            // How far a label reaches inwards: its height, or its width where the way in is level on the page.
+            let wide = |l: &String| pen.wide(l, TextKind::PointLabel) / pen.l.face(1.0);
+            let reach = if dx.abs() > 0.5 { row.values().map(wide).fold(0.0, f64::max) } else { height };
+            if nth > 0 && inwards + d > across / 2.0 {
+                break;
+            }
+            for (n, label) in row {
+                let along = step * (f64::from(*n) + 0.5);
+                let inwards = inwards + inset(edge, along);
+                pen.circle(at(along, inwards), d, THIN_WEIGHT, CONTINUOUS, Tone::Ink);
+                let (h, v, room) = match () {
+                    () if dx > 0.5 => (HAlign::Left, VAlign::Middle, across / 2.0 - inwards - d),
+                    () if dx < -0.5 => (HAlign::Right, VAlign::Middle, across / 2.0 - inwards - d),
+                    () if dy < 0.0 => (HAlign::Center, VAlign::Top, step * 0.95),
+                    () => (HAlign::Center, VAlign::Bottom, step * 0.95),
+                };
+                pen.text(at(along, inwards + d), label, TextKind::PointLabel, h, v, 0.0, Tone::Ink, Some(room));
+            }
+            inwards += 2.0 * d + reach;
+        }
+    }
+}
+
+/// [`device_front`] of a terminal strip, whose positions stand in the middle of the room it takes, with its end brackets beside them.
+/// Every position is numbered while the screws keep apart.
+fn strip_front(doc: &Document, f: &Footprint, size: Size2, picture: bool, pen: &mut Pen<'_>) {
+    let r = footprint_rect(size, &f.place);
+    let labels = ecad_electrical::terminal_strips::accessories::positions(doc, f.device);
+    let (inset, d) = (pen.on_face(SCREW_IN), pen.on_face(SCREW));
+    let step = r.width() / labels.len().max(1) as f64;
+    if step < 1.5 * d {
+        return;
+    }
+    for (y, v) in [(r.y1 - inset, VAlign::Top), (r.y0 + inset, VAlign::Bottom)] {
         for (i, label) in labels.iter().enumerate() {
             let x = r.x0 + step * (i as f64 + 0.5);
             if !picture {

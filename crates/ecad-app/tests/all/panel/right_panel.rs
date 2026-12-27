@@ -190,7 +190,21 @@ fn a_device_shows_its_datasheet_values_as_setprop_takes_them() {
         .map(|r| (r.key.as_str(), r.value.as_str()))
         .collect();
     // A coil: its own current is its control power, so no current drawn; a load, so a diversity group.
-    assert_eq!(sheet, [("size", "45x90x75"), ("mounting", "rail"), ("cut_out", ""), ("heat_loss", ""), ("climate", ""), ("diversity_group", "")]);
+    let terminals = [("terminals_top", "A1"), ("terminals_bottom", "A2"), ("terminals_left", ""), ("terminals_right", "")];
+    let (lines, sheet): (Vec<_>, Vec<_>) = sheet.into_iter().partition(|(k, _)| k.starts_with("terminals_"));
+    assert_eq!(lines, terminals, "what Auto chose");
+    assert_eq!(
+        sheet,
+        [
+            ("size", "45x90x75"),
+            ("shape", "Plain box"),
+            ("mounting", "rail"),
+            ("cut_out", ""),
+            ("heat_loss", ""),
+            ("climate", ""),
+            ("diversity_group", "")
+        ]
+    );
 }
 
 /// A power supply's fold shows the power rows that apply to a source (follows "Current" in
@@ -209,7 +223,7 @@ fn a_power_supply_shows_its_power_values_in_the_datasheet_fold() {
         s.rows
             .iter()
             .filter(|r| r.place == ecad_electrical::properties::DevicePlace::Datasheet)
-            .skip(3)
+            .skip_while(|r| r.key != "heat_loss")
             .map(|r| (r.key.clone(), r.value.clone()))
             .collect()
     };
@@ -419,7 +433,7 @@ fn the_ribbon_draws_a_fitted_plate() {
     use ecad_app::commands::{actions, ribbon};
     let (mut h, _) = panel_page();
     let mount: Vec<_> = ribbon::all().filter(|g| g.caption == "Mount").flat_map(|g| g.buttons).map(|b| b.label).collect();
-    assert_eq!(mount, ["Rail", "Trunking", "Cut-out", "Fitted plate", "Busbar"]);
+    assert_eq!(mount, ["Rail", "Trunking", "Cut-out", "Fitted plate", "Comb busbar"]);
     h.state_mut().start_tool(actions::find("panel.fitted_plate").unwrap());
     h.run_steps(3);
     let prompt = h.state().cad.session.current_prompt().map(|p| p.display()).unwrap_or_default();

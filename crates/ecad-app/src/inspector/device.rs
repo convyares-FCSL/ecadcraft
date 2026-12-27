@@ -127,6 +127,15 @@ pub(crate) fn kind_title(kind: SectionKind) -> &'static str {
     }
 }
 
+/// Where a value nobody typed on the object comes from: a datasheet value is worked out, any other is the project's.
+fn origin(row: &Row) -> &'static str {
+    match row.place {
+        _ if !row.inherited => "",
+        DevicePlace::Datasheet => crate::text::label("auto"),
+        _ => tr!("inspector.device.from_project"),
+    }
+}
+
 /// What a section is about, by name: the words after its kind in the title (`-W01` of `CABLE -W01`), else a
 /// wire's number; empty when neither says one. The kind itself is the section's heading, so it is never repeated.
 pub(crate) fn section_name(s: &Section) -> String {
@@ -168,7 +177,7 @@ fn generic(ui: &mut egui::Ui, cx: &mut Cx<'_>, s: &Section, out: &mut Vec<Inspec
     let (texts, rows): (Vec<&Row>, Vec<&Row>) = s.rows.iter().filter(|r| r.place != DevicePlace::User).partition(|r| is_text(r));
     w::section(ui, &mut folded, full, s.kind.word(), kind_title(s.kind), &summary, false, |ui| {
         for row in rows {
-            fields::prop(ui, sh, &s.target, s.kind.word(), row, &row.label, if row.inherited { tr!("inspector.device.from_project") } else { "" });
+            fields::prop(ui, sh, &s.target, s.kind.word(), row, &row.label, origin(row));
         }
         if s.kind == SectionKind::Wire {
             insp.show_rows(ui, writable, out, is_wire_type);
@@ -313,7 +322,7 @@ fn device(ui: &mut egui::Ui, cx: &mut Cx<'_>, s: &Section, out: &mut Vec<Inspect
         let summary = size.into_iter().chain(heat).collect::<Vec<_>>().join(" \u{b7} ");
         w::section(ui, &mut folded, full, "datasheet", tr!("inspector.levels.rating_and_datasheet"), &summary, true, |ui| {
             for row in &sheet {
-                fields::prop(ui, sh, target, "device", row, &row.label, "");
+                fields::prop(ui, sh, target, "device", row, &row.label, origin(row));
             }
         });
     }

@@ -81,6 +81,7 @@ fn worked_example_replays_and_undoes() {
                 protective_earth: false,
                 not_used: false,
                 heading: None,
+                seat: None,
                 role: None,
             },
         })
@@ -103,6 +104,7 @@ fn worked_example_replays_and_undoes() {
             protective_earth: false,
             not_used: false,
             heading: None,
+            seat: None,
             role: None,
         },
     }));

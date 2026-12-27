@@ -573,6 +573,7 @@ pub fn symbol_ops(
                 protective_earth: false,
                 not_used: false,
                 heading: None,
+                seat: None,
                 role: None,
             },
         });

@@ -442,6 +442,7 @@ pub fn generate(tier: Tier, variant: Variant) -> Result<Generated, String> {
                         protective_earth: false,
                         not_used: false,
                         heading: None,
+                        seat: None,
                         role: None,
                     },
                 });

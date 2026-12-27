@@ -499,11 +499,13 @@ breaks a rule here is a read error, naming the field.
 - `symbol_links` (left out while empty): `[{"symbols": ["<representation id>", …]}]`, each a mechanical link joining 2 to
   32 of the device's own symbols, the leading one first (it keeps the tag; the line and the hidden tags are drawn from
   the group, never stored). A symbol is in one group, once.
-- `datasheet` (left out while empty): `size` (`width`, `height`, and `depth` only when it is known), `mounting`, `cut_out`,
+- `datasheet` (left out while empty): `size` (`width`, `height`, and `depth` only when it is known), `shape`, `mounting`, `cut_out`,
   `behind` (how far it reaches behind the door or wall it goes through, in mm, 0 for nothing), `pitch` (a terminal strip's width per position) and `power`: `heat_loss`, `current_drawn`, `inrush`,
   `boost`, `derating`, `climate` and `diversity_group`. `climate` is one of `fan` and `filter_fan` (`airflow`, m³/h), `heater` (`power`, W),
   `air_conditioner` (`cooling`: `power`, and the `inside` and `ambient` in °C it is stated at), `heat_exchanger` (`per_kelvin`, W/K) and
   `custom` (`name`, up to 40 characters, `per_kelvin`, `cooling`), each figure left out while it is not typed: `{"fan": {}}`.
+- **Shape.** A datasheet's `shape`, left out for a box, is `"round"`, `{"stepped": {"nose": 45.0, "shoulder": 44.0}}` or `{"custom": {"blocks": […]}}` with 1 to 8
+  of `{"at": {"x", "y"}, "size": {"width", "height"}, "depth"}`, all in mm from the front's bottom-left corner. A length that is not known is left out.
 - **Protection.** A fuse or fuse terminal is `{"rating": {…}, "serves": "…"}`: what it supplies in one line of 1 to 64
   characters, its rating left out while nothing is rated. A fuse bank has `serves` and `marks` (each output's own
   designation, at most 16 characters) by output number. `electronic_protector` has a number of `channels`, `settings` (the
@@ -530,7 +532,9 @@ breaks a rule here is a read error, naming the field.
 - `role` is `supply` or `output`, left out when not known. A symbol definition's connection point may have one: each point
   made from it starts with it; left out, the point's marking says. A protective device's poles have one and its auxiliary contacts none: what is on an `output` is
   what it protects. `ModifyConnectionPoint` changes only the role, the
-  polarity, `not_used` and `heading`.
+  polarity, `not_used`, `heading` and `seat`.
+- `seat` is where a device's point is on its front, left out when nobody typed it: `{"edge": "top", "row": 1, "place": 3}`. `edge` is `top`,
+  `bottom`, `left` or `right`; `row` 1 to 8, inwards from the edge; `place` 1 to 200, from the left or from the top.
 - `not_used` is `true` on a device's point marked not used, else left out: it is not listed as unconnected while nothing is on it.
 - `heading` is the heading over the group of points a device's point belongs to (one line, 1 to 40 characters), left out when
   none. Points next to each other on one side of a symbol with the same heading are drawn under one line.

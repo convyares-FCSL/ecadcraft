@@ -2,7 +2,8 @@
 //! [`ecad_model::Device`] fields. Each builds one `ModifyDevice`.
 
 use ecad_model::naming::text::TextError;
-use ecad_model::{Device, DeviceId, Document, ObjectRef, Op, TextField};
+use ecad_model::objects::panel::Datasheet;
+use ecad_model::{Device, DeviceId, DeviceShape, Document, ObjectRef, Op, TextField};
 
 use crate::error::CmdError;
 use crate::properties::commands::{Build, PropRule};
@@ -40,6 +41,14 @@ pub(crate) static RULES: &[PropRule] = &[
         what: "datasheet values",
         claims: |_, o, k| matches!(o, ObjectRef::Device(_)) && DATASHEET_KEYS.contains(&k),
         build: Build::Record(datasheet_value),
+    },
+    PropRule {
+        what: "the terminals along an edge of its front",
+        claims: |_, o, k| matches!(o, ObjectRef::Device(_)) && crate::panel::terminals::edge_of(k).is_some(),
+        build: Build::Points(|doc, c, k, v| match crate::panel::terminals::edge_of(k) {
+            Some(edge) => crate::panel::terminals::typed(doc, c, edge, v),
+            None => Err(CmdError::NotFound(ecad_model::Noun::Object)),
+        }),
     },
     PropRule {
         what: "contacts",
@@ -225,8 +234,12 @@ pub(crate) fn text_value(doc: &Document, o: ObjectRef, key: &str, value: Option<
 
 /// The `setprop` keys of a device's datasheet values: its size, how it mounts, its door cut-out, (a
 /// terminal strip's) pitch, and its power values.
-pub(crate) const DATASHEET_KEYS: [&str; 19] = [
+pub(crate) const DATASHEET_KEYS: [&str; 23] = [
     "size",
+    "shape",
+    "nose",
+    "shoulder",
+    "blocks",
     "mounting",
     "cut_out",
     "behind",
@@ -249,6 +262,12 @@ pub(crate) const DATASHEET_KEYS: [&str; 19] = [
 
 /// The refusal of a size that does not read.
 pub(crate) const SIZE_WORDS: &str = "Size is width x height in mm, with the depth when it is known: 45x90x75, or 45x90.";
+/// The refusal of a shape's length that does not read.
+const SHAPE_LENGTH_WORDS: &str = "A shape's length is one number in mm, e.g. 45.";
+/// The refusal of blocks that do not read.
+const BLOCKS_WORDS: &str = "A block is width x height, at x,y from the bottom-left corner of the device, and its depth: 45x45 at 0,22.5 depth 68. A ; stands between two, and there are at most 8.";
+/// The refusal of a shape on a device with no size.
+const SHAPE_NEEDS_SIZE: &str = "Give the device its size first: a shape lies within it.";
 /// The refusal of a cut-out that does not read.
 pub(crate) const CUT_OUT_WORDS: &str = "A cut-out is a diameter (22.5) or width x height (92x92) in mm.";
 /// The refusal of a depth behind that does not read.
@@ -271,7 +290,78 @@ fn climate_refusal(key: &str) -> CmdError {
     CmdError::refused(format!("{key}: only a device whose climate is {kinds} has one. Set climate first."))
 }
 
-/// A device's datasheet value (`size` `45x90x75`, `mounting` `rail`, `cut_out` `22.5` or `92x92`, `behind` `48`, `pitch`
+/// The shape `sheet` of device `c` has with its `key` set to `value`: `shape` one of [`ShapeKind`]'s words, `nose` and `shoulder` of a
+/// stepped one, or the `blocks` of a custom one ([`ecad_model::ShapeBlock`]). A custom shape starts as the parts the device had.
+///
+/// # Errors
+/// A device with no size, or whose size is its positions; a value that does not read or lies past the size; a length of another shape.
+fn shape_value(doc: &Document, c: DeviceId, sheet: &Datasheet, key: &str, value: Option<&str>) -> Result<Option<DeviceShape>, CmdError> {
+    use crate::panel::shape::{read_blocks, steps};
+    use ecad_model::geometry::units::{Mm, number_text};
+    use ecad_model::objects::panel::{FacePt, Size2, read_mm};
+    use ecad_model::{ShapeBlock, ShapeKind, Word as _};
+    if crate::terminal_strips::strip_of(doc, c).is_some() {
+        return Err(CmdError::refused("A terminal strip is as wide as its positions, and has no shape."));
+    }
+    let size = sheet.size.ok_or_else(|| CmdError::refused(SHAPE_NEEDS_SIZE))?;
+    let as_blocks = |of: Option<&DeviceShape>| {
+        let of = of.filter(|s| !matches!(s, DeviceShape::Round));
+        let block = |s: crate::panel::shape::Step| ShapeBlock {
+            at: FacePt::new(s.area.x0, s.area.y0),
+            size: Size2::new(s.area.width(), s.area.height()),
+            depth: s.depth.map(Mm),
+        };
+        steps(&size, of).into_iter().map(block).collect::<Vec<_>>()
+    };
+    let length = |most: Option<Mm>, what: &str| -> Result<Option<Mm>, CmdError> {
+        let Some(v) = value else { return Ok(None) };
+        let v = read_mm(v, 1).and_then(|v| v.first().copied()).ok_or_else(|| CmdError::refused(SHAPE_LENGTH_WORDS))?;
+        match most.filter(|m| v > m.0) {
+            Some(m) => Err(CmdError::refused(format!("{key}: at most {}, the {what} of the device.", number_text(m.0, "mm")))),
+            None => Ok(Some(Mm(v))),
+        }
+    };
+    match (key, &sheet.shape) {
+        ("shape", now) => {
+            let unknown = |v| CmdError::refused(ecad_model::naming::words::unknown_word_message(v, "shape", ShapeKind::WORDS));
+            let kind = value.map_or(Ok(ShapeKind::Box), |v| ShapeKind::named(v).ok_or_else(|| unknown(v)))?;
+            Ok(match kind {
+                _ if now.as_ref().is_some_and(|s| s.kind() == kind) => now.clone(),
+                ShapeKind::Box => None,
+                ShapeKind::Round => Some(DeviceShape::Round),
+                ShapeKind::Stepped => Some(DeviceShape::Stepped { nose: None, shoulder: None }),
+                ShapeKind::Custom => Some(DeviceShape::Custom { blocks: as_blocks(now.as_ref()) }),
+            })
+        }
+        ("nose", Some(DeviceShape::Stepped { shoulder, .. })) => {
+            Ok(Some(DeviceShape::Stepped { nose: length(Some(size.height), "height")?, shoulder: *shoulder }))
+        }
+        ("shoulder", Some(DeviceShape::Stepped { nose, .. })) => {
+            Ok(Some(DeviceShape::Stepped { nose: *nose, shoulder: length(size.depth, "depth")? }))
+        }
+        ("blocks", Some(DeviceShape::Custom { .. })) => {
+            let blocks = value.map_or_else(|| Some(as_blocks(None)), read_blocks);
+            let blocks = blocks.filter(|b| (1..=DeviceShape::MAX_BLOCKS).contains(&b.len())).ok_or_else(|| CmdError::refused(BLOCKS_WORDS))?;
+            // A hundredth of a millimetre is what a sum of typed lengths may be out by.
+            let past = |v: f64, most: Mm| v > most.0 + 0.01;
+            let out = |b: &&ShapeBlock| {
+                past(b.at.x.0 + b.size.width.0, size.width)
+                    || past(b.at.y.0 + b.size.height.0, size.height)
+                    || b.depth.zip(size.depth).is_some_and(|(d, most)| past(d.0, most))
+            };
+            match blocks.iter().find(out) {
+                Some(b) => Err(CmdError::refused(format!("{} reaches past the size of the device, {}.", b.typed(), size.words()))),
+                None => Ok(Some(DeviceShape::Custom { blocks })),
+            }
+        }
+        _ => {
+            let kind = if key == "blocks" { ShapeKind::Custom } else { ShapeKind::Stepped };
+            Err(CmdError::refused(format!("{key}: only a device whose shape is {} has one. Set shape first.", kind.word())))
+        }
+    }
+}
+
+/// A device's datasheet value (`size` `45x90x75`, its [`shape_value`]s, `mounting` `rail`, `cut_out` `22.5` or `92x92`, `behind` `48`, `pitch`
 /// `5.2`, `heat_loss` `12` W, `current_drawn`, `inrush` and `boost` in A, `derating` `40C
 /// 2.5%/K`, `climate` one of [`ClimateKind`]'s words, each of its figures under its own key
 /// (`airflow` `100`), `diversity_group` a name; null clears it), read through the
@@ -303,6 +393,7 @@ pub(crate) fn datasheet_value(doc: &Document, o: ObjectRef, key: &str, value: Op
     };
     match key {
         "size" => sheet.size = value.map(|v| DeviceSize::read(v).ok_or_else(|| CmdError::refused(SIZE_WORDS))).transpose()?,
+        "shape" | "nose" | "shoulder" | "blocks" => sheet.shape = shape_value(doc, c, &sheet, key, value)?,
         "mounting" => {
             sheet.mounting = value
                 .map(|v| {

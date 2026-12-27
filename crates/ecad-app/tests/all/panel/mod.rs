@@ -6,12 +6,13 @@
 mod background;
 mod clear_texts_on_the_demo;
 mod delete_enclosure;
+mod device_fronts;
 mod devices;
 mod fills_on_the_demo;
 mod first_location;
 mod footprint_select;
 mod from_3d;
-mod items_on_the_demo;
+pub(crate) mod items_on_the_demo;
 mod labels_on_the_demo;
 mod link_card;
 mod move_by_hand;
