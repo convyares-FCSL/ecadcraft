@@ -270,6 +270,7 @@ Tool icons echo the schematic.
 | `icon.pin` | Device tools | A body on a lead (the Device group) |
 | `icon.terminal_block_pin` | Terminal tools | A lead through a ring with a slash (the Terminal group) |
 | `icon.wire_bend` | Wire tools | A wire bending up from one end ring to another (the Wire group) |
+| `icon.wire_set` | Several wires | Three lanes round one bend (Multi-wire) |
 | `icon.cable_bundle` | Cable tools | Three leads tied by two strokes (the Cable group) |
 | `icon.location_box` | Location tools | A dashed box with a marked corner (the Location group) |
 | `icon.device_grid` | Devices panel | Three squares and a plus (the Devices panel) |

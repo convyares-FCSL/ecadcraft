@@ -202,9 +202,18 @@
     "commands.actions.above_inline": "Above / Inline",
     "commands.actions.as_the_setting": "As the setting",
     "wires.numbers.no_number_here": "No number of this wire is shown on this page",
-    "wires.numbers.n_above": {"one": "{n} number above its wire.", "other": "{n} numbers above their wires."},
-    "wires.numbers.n_inline": {"one": "{n} number inline.", "other": "{n} numbers inline."},
-    "wires.numbers.n_as_the_setting": {"one": "{n} number as the setting.", "other": "{n} numbers as the setting."},
+    "wires.numbers.n_above": {
+      "one": "{n} number above its wire.",
+      "other": "{n} numbers above their wires."
+    },
+    "wires.numbers.n_inline": {
+      "one": "{n} number inline.",
+      "other": "{n} numbers inline."
+    },
+    "wires.numbers.n_as_the_setting": {
+      "one": "{n} number as the setting.",
+      "other": "{n} numbers as the setting."
+    },
     "wires.numbers.nothing_to_fix": "Nothing to fix: the picked wires have no number, or a fixed one.",
     "wires.numbers.nothing_to_free": "Nothing to free: the picked wires have no fixed number.",
     "wires.numbers.fixed_n": {
@@ -219,7 +228,9 @@
       "one": "Took the number off {n} wire.",
       "other": "Took the numbers off {n} wires."
     },
-    "wires.numbers.numbered_at_once": "This project numbers wires as they are drawn, so they would be numbered again at once. Turn off Number wires as they are drawn first: Settings ▸ Wires and cables."
+    "wires.numbers.numbered_at_once": "This project numbers wires as they are drawn, so they would be numbered again at once. Turn off Number wires as they are drawn first: Settings ▸ Wires and cables.",
+    "cmd.aligntags": "Align Tags",
+    "cmd.wirelabelform": "Wire Number Above or Inline"
   },
   "fr": {
     "checks.which.tag_has_no_output_current": "{tag} n'a pas de courant de sortie",
@@ -424,9 +435,18 @@
     "commands.actions.above_inline": "Au-dessus / Dans le fil",
     "commands.actions.as_the_setting": "Selon le réglage",
     "wires.numbers.no_number_here": "Aucun numéro de ce fil n'est affiché sur cette page",
-    "wires.numbers.n_above": {"one": "{n} numéro au-dessus de son fil.", "other": "{n} numéros au-dessus de leurs fils."},
-    "wires.numbers.n_inline": {"one": "{n} numéro dans le fil.", "other": "{n} numéros dans le fil."},
-    "wires.numbers.n_as_the_setting": {"one": "{n} numéro selon le réglage.", "other": "{n} numéros selon le réglage."},
+    "wires.numbers.n_above": {
+      "one": "{n} numéro au-dessus de son fil.",
+      "other": "{n} numéros au-dessus de leurs fils."
+    },
+    "wires.numbers.n_inline": {
+      "one": "{n} numéro dans le fil.",
+      "other": "{n} numéros dans le fil."
+    },
+    "wires.numbers.n_as_the_setting": {
+      "one": "{n} numéro selon le réglage.",
+      "other": "{n} numéros selon le réglage."
+    },
     "wires.numbers.nothing_to_fix": "Rien à figer : les fils choisis n'ont pas de numéro, ou il est déjà figé.",
     "wires.numbers.nothing_to_free": "Rien à libérer : les fils choisis n'ont pas de numéro figé.",
     "wires.numbers.fixed_n": {
@@ -441,7 +461,9 @@
       "one": "Numéro enlevé de {n} fil.",
       "other": "Numéros enlevés de {n} fils."
     },
-    "wires.numbers.numbered_at_once": "Ce projet numérote les fils au tracé : ils seraient renumérotés aussitôt. Désactivez d'abord la numérotation au tracé : Paramètres ▸ Fils et câbles."
+    "wires.numbers.numbered_at_once": "Ce projet numérote les fils au tracé : ils seraient renumérotés aussitôt. Désactivez d'abord la numérotation au tracé : Paramètres ▸ Fils et câbles.",
+    "cmd.aligntags": "Aligner les repères",
+    "cmd.wirelabelform": "Numéro de fil au-dessus ou dans le fil"
   },
   "de": {
     "checks.which.tag_has_no_output_current": "{tag} hat keinen Ausgangsstrom",
@@ -646,9 +668,18 @@
     "commands.actions.above_inline": "Darüber / Im Draht",
     "commands.actions.as_the_setting": "Wie eingestellt",
     "wires.numbers.no_number_here": "Auf dieser Seite wird keine Nummer dieses Drahts gezeigt",
-    "wires.numbers.n_above": {"one": "{n} Nummer über ihrem Draht.", "other": "{n} Nummern über ihren Drähten."},
-    "wires.numbers.n_inline": {"one": "{n} Nummer im Draht.", "other": "{n} Nummern im Draht."},
-    "wires.numbers.n_as_the_setting": {"one": "{n} Nummer wie eingestellt.", "other": "{n} Nummern wie eingestellt."},
+    "wires.numbers.n_above": {
+      "one": "{n} Nummer über ihrem Draht.",
+      "other": "{n} Nummern über ihren Drähten."
+    },
+    "wires.numbers.n_inline": {
+      "one": "{n} Nummer im Draht.",
+      "other": "{n} Nummern im Draht."
+    },
+    "wires.numbers.n_as_the_setting": {
+      "one": "{n} Nummer wie eingestellt.",
+      "other": "{n} Nummern wie eingestellt."
+    },
     "wires.numbers.nothing_to_fix": "Nichts festzusetzen: Die gewählten Drähte haben keine Nummer oder schon eine feste.",
     "wires.numbers.nothing_to_free": "Nichts freizugeben: Die gewählten Drähte haben keine feste Nummer.",
     "wires.numbers.fixed_n": {
@@ -663,6 +694,8 @@
       "one": "Nummer von {n} Draht entfernt.",
       "other": "Nummern von {n} Drähten entfernt."
     },
-    "wires.numbers.numbered_at_once": "Dieses Projekt nummeriert Drähte beim Zeichnen; sie bekämen sofort wieder eine Nummer. Schalten Sie das zuerst aus: Einstellungen ▸ Drähte und Kabel."
+    "wires.numbers.numbered_at_once": "Dieses Projekt nummeriert Drähte beim Zeichnen; sie bekämen sofort wieder eine Nummer. Schalten Sie das zuerst aus: Einstellungen ▸ Drähte und Kabel.",
+    "cmd.aligntags": "Kennzeichen ausrichten",
+    "cmd.wirelabelform": "Drahtnummer über oder im Draht"
   }
 }

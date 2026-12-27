@@ -663,7 +663,7 @@ Not part of a wave: the drawing on one screen, and Devices, Terminals or any oth
 
 ## Release 0.3.0: the app mostly complete
 
-A real job from the first page to an issued book and a tested panel, with no half-built parts. It is ready when:
+A real job from the first page to an issued book and a tested panel, with no half-built parts and no new features. It is ready when:
 
 - every item of the 0.2.x releases above has its `✓`, or was moved by the owner;
 - the owner has done a real job in it from start to finish;
@@ -677,8 +677,6 @@ A real job from the first page to an issued book and a tested panel, with no hal
 
 | # | What you get | Today | From |
 | --- | --- | --- | --- |
-| DRW-24 | Single-line drawings: a page where a device already in the schematic stands as its single-line symbol, one device with two pictures. **From schematic** places it, **Busbar** draws one, **To schematic** and **Its row** go to the device on its page and in Devices | A Single-line page can be made and drawn on with the ordinary tools; nothing joins it to the schematic | Owner |
-| TER-43 | A terminal list brought in from CSV or Excel, as device, cable, wire and I/O lists are | Greyed: **Terminals ▸ Import** | Owner |
 | TOOL-3 ✓ | ECAD stands on its own: the branch that leaves CADCraft merged, and the repository reorganised once ([brief](briefs/leaving-cadcraft.md)) | Built | Owner |
 | TOOL-4 | Every README read and brought up to date, with new screenshots and diagrams | Partly | Owner |
 | TOOL-5 | Code follow-ups: typed errors in every crate, the crates kept apart ([brief](briefs/code-follow-ups.md)), the agent server's window tests free their window, the wheel's screenshot helper runs again | Partly | Design |
@@ -803,6 +801,8 @@ One after the other. It needs more of the panel layout than there is today, so n
 | --- | --- | --- | --- |
 | REP-27 | An easy way to email or share a project or its PDF; how is agreed first | Not built | Owner |
 | REP-30 | A stamp, as a rubber stamp marks a print: **Released for manufacture**, **For review**, **Void** or your own words, with the name and date, on one page or on every page of an issue, chosen in Release ▸ Publish | Not built. The watermark says only that a page is not released | Owner |
+| DRW-24 | Single-line drawings: a page where a device already in the schematic stands as its single-line symbol, one device with two pictures. **From schematic** places it, **Busbar** draws one, **To schematic** and **Its row** go to the device on its page and in Devices | A Single-line page can be made and drawn on with the ordinary tools; nothing joins it to the schematic | Owner |
+| TER-43 | A terminal list brought in from CSV or Excel, as device, cable, wire and I/O lists are | Greyed: **Terminals ▸ Import** | Owner |
 
 **Checks**
 
