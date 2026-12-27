@@ -53,11 +53,16 @@ struct Unchecked {
     place: u16,
 }
 
-impl TryFrom<Unchecked> for Seat {
-    type Error = String;
+/// Why a seat that was read is none.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+#[error("a seat's row is 1 to {} and its place 1 to {}", Seat::MAX_ROW, Seat::MAX_PLACE)]
+pub struct SeatError;
 
-    fn try_from(s: Unchecked) -> Result<Seat, String> {
-        Seat::new(s.edge, s.row, s.place).ok_or_else(|| format!("a seat's row is 1 to {} and its place 1 to {}", Seat::MAX_ROW, Seat::MAX_PLACE))
+impl TryFrom<Unchecked> for Seat {
+    type Error = SeatError;
+
+    fn try_from(s: Unchecked) -> Result<Seat, SeatError> {
+        Seat::new(s.edge, s.row, s.place).ok_or(SeatError)
     }
 }
 
