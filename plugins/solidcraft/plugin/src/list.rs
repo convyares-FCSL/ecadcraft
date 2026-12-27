@@ -177,6 +177,9 @@ impl Drawn {
 /// About as wide as a hexagon.
 pub const NO_HEXAGON: &str = "\u{2002}\u{2005}";
 
+/// In the column Location of **Devices**, for a row that is located nowhere itself.
+pub const NO_LOCATION: &str = "- - -";
+
 /// One row of a list.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Row {
@@ -228,28 +231,29 @@ impl Row {
         let of = |done: &usize, all: &usize| format!("{done} of {all}");
         let signs = |mark: &Mark, drawn: &Option<Drawn>| format!("{} {}", mark.sign(), drawn.map_or(NO_HEXAGON.into(), |d| d.sign().to_string()));
         let none = String::new;
+        let nowhere = || NO_LOCATION.to_string();
         match self {
-            Row::Cabinet { mark, done, all } => [format!("{} Cabinet", mark.sign()), of(done, all), none()],
-            Row::Total { mark, done, all } => [format!("{} All devices", mark.sign()), of(done, all), none()],
+            Row::Cabinet { mark, done, all } => [format!("{} Cabinet", mark.sign()), of(done, all), nowhere()],
+            Row::Total { mark, done, all } => [format!("{} All devices", mark.sign()), of(done, all), nowhere()],
             Row::Group { name, is_open, mark, done, all } => {
-                [format!("{} {} {name}", if *is_open { '\u{25be}' } else { '\u{25b8}' }, mark.sign()), of(done, all), none()]
+                [format!("{} {} {name}", if *is_open { '\u{25be}' } else { '\u{25b8}' }, mark.sign()), of(done, all), nowhere()]
             }
             Row::Item { mark, drawn, name, part_number, side, .. } => {
                 [format!("{} {name}", signs(mark, drawn)), part_number.clone(), location::name(*side).into()]
             }
             Row::Part { mark, drawn, name, parts, .. } => {
                 let assigned = if let [one] = parts.as_slice() { one.clone() } else { some(parts.len()) };
-                [format!("{} {name}", signs(mark, drawn)), assigned, none()]
+                [format!("{} {name}", signs(mark, drawn)), assigned, nowhere()]
             }
             Row::Runs { id, name, parts, pieces } => {
                 let mark = if *parts == 0 { Mark::Empty } else { Mark::Full };
                 let held = if *id == Role::Rails.word() { count(*pieces, "rail", "rails") } else { count(*pieces, "piece", "pieces") };
                 let how_many = if *parts == 0 { none() } else { format!("{}, {held}", some(*parts)) };
-                [format!("{} {name}", signs(&mark, &None)), how_many, none()]
+                [format!("{} {name}", signs(&mark, &None)), how_many, nowhere()]
             }
             Row::Rail { name, size, side, .. } => [name.clone(), size.clone(), location::name(*side).into()],
             Row::NoRails => ["None assigned".into(), none(), none()],
-            Row::Stray { name, .. } => [format!("{} {name}", Mark::Half.sign()), none(), none()],
+            Row::Stray { name, .. } => [format!("{} {name}", Mark::Half.sign()), none(), nowhere()],
             Row::Waiting { panel, project, devices, .. } => [panel.clone(), project.clone(), count(*devices, "device", "devices")],
         }
     }

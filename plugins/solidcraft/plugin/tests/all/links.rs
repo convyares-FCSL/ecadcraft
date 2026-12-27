@@ -1,7 +1,7 @@
 //! The list and assigning by hand and by name, against the stand-in SolidCraft: what the list shows, what assigning and unassigning
 //! change and refuse, and that a part assigned by hand is exported.
 
-use ecad_solidcraft_plugin::list::{NO_HEXAGON, Pane, Row, code};
+use ecad_solidcraft_plugin::list::{NO_HEXAGON, NO_LOCATION, Pane, Row, code};
 use ecad_solidcraft_plugin::{Error, execute};
 use serde_json::{Value, json};
 
@@ -70,9 +70,11 @@ fn click(h: &mut Stand, row: &str) -> String {
     h.click(Pane::Devices, row).as_str().unwrap().to_string()
 }
 
-/// `rows` as they are shown, with `_` for the space in place of a hexagon and `|` between the columns.
+/// `rows` as they are shown, with `_` for the space in place of a hexagon and `|` between the columns, and nothing for no location.
 fn as_shown(rows: &[Row]) -> Vec<String> {
-    rows.iter().map(|r| r.cells().join(" | ").replace(NO_HEXAGON, "_").trim_end_matches([' ', '|']).to_string()).collect()
+    rows.iter()
+        .map(|r| r.cells().join(" | ").replace(NO_HEXAGON, "_").trim_end_matches(NO_LOCATION).trim_end_matches([' ', '|']).to_string())
+        .collect()
 }
 
 /// The rows of the devices under the first.
@@ -633,6 +635,22 @@ fn the_cabinet_stands_first_under_a_heading_and_never_folds() {
         assert_eq!(shown(&h), opened);
         assert!(refused(&mut h, BUTTON, None).contains("click one in the list first"));
     }
+}
+
+/// Only a device has a location in Devices. In Rails a row has its rail's, or none and says so by its name.
+#[test]
+fn a_row_of_devices_that_is_no_device_says_that_it_has_no_location() {
+    let mut h = three();
+    click_group(&mut h, "-K");
+    let lists = h.lists();
+    let has_none = |r: &Row| r.cells()[2] == "- - -";
+    assert!(lists.devices.iter().any(|r| matches!(r, Row::Item { .. })));
+    for r in &lists.devices {
+        assert_eq!(has_none(r), !matches!(r, Row::Item { .. }), "{r:?}");
+    }
+    assert!(!lists.rails.iter().any(has_none));
+    let stray = Row::Stray { component: 7, name: "Old".into() };
+    assert!(has_none(&stray) && !Row::NoRails.cells().contains(&NO_LOCATION.to_string()));
 }
 
 /// The only row that stands for nothing. A click cannot be kept from it, and a double-click tells of it twice.

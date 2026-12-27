@@ -319,7 +319,7 @@ SolidCraft lets a plugin add a group to its tabs and no tab of its own. The Plug
 returns the same declaration, as SolidCraft compares the two; it is written out in `panels.rs`, so that no run has to read the manifest for it.
 
 - **Two lists**, a panel each and each a table, as SolidCraft's trees are not drawn yet. What a row says is made in one place, `Row::cells` in `list.rs`.
-  - **Devices**: all that a part is assigned to, so that everything can be assigned with this panel alone. Columns **Device**, **Part** and **Location**.
+  - **Devices**: all that a part is assigned to, so that everything can be assigned with this panel alone. Columns **Device**, **Part** and **Location**; a row that is no device has `- - -` for its location.
     First the heading **Cabinet**, how many of the enclosure, the door and the plate are assigned, with those three under it and the rows the rails and the trunking are assigned to. They are always shown. Then the heading **All devices**, how many devices are assigned;
     a group for each letter code, closed until it is clicked, each with its devices in the order of their tags; last **Not in export**. In a design with no panel it has the panels waiting.
   - **Rails**: each rail assigned, or one row that says none is. Columns **Rail**, **Size** and **Location**.
