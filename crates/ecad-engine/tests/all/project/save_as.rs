@@ -56,14 +56,23 @@ fn as_it_is_now(k: &Kept, name: &str) -> PathBuf {
             let to = to.join(e.file_name());
             if e.path().is_dir() {
                 copy(&e.path(), &to);
+            } else if e.path().extension().is_some_and(|x| x == "lock") {
+                // Windows lets nobody read a file another handle has locked. After a stop it is there with its holder's name.
+                std::fs::write(to, "a session that stopped").unwrap();
             } else {
                 std::fs::copy(e.path(), to).unwrap();
             }
         }
     }
+    let to = beside_it(k, name);
+    copy(&k.dir, &to);
+    to
+}
+
+/// A folder beside the project's own, not made yet.
+fn beside_it(k: &Kept, name: &str) -> PathBuf {
     let to = k.dir.with_file_name(format!("{}-{name}", k.dir.file_name().unwrap().to_string_lossy()));
     let _ = std::fs::remove_dir_all(&to);
-    copy(&k.dir, &to);
     to
 }
 
@@ -146,19 +155,26 @@ fn a_computer_that_stops_during_the_copy_loses_nothing() {
 
 #[test]
 fn a_copy_that_fails_leaves_the_project_in_its_file_with_every_change() {
-    for (i, what) in ["full", "folder gone", "no right"].into_iter().enumerate() {
+    for (i, what) in ["full", "folder gone", "drive gone", "no right"].into_iter().enumerate() {
+        // Windows does not let a folder go while a file in it is open.
+        if cfg!(windows) && what == "folder gone" {
+            continue;
+        }
         let (drive, mut k, _) = ready("save-as-fails", 510 + i as u64);
-        let there = k.dir.join("there");
+        let there = if what == "drive gone" { beside_it(&k, "drive") } else { k.dir.join("there") };
         std::fs::create_dir_all(&there).unwrap();
+        // The new file's own drive, where it is not the project's.
+        let other = (what == "drive gone").then(|| Drive::at(&there));
         let two = match what {
             "no right" => k.dir.join("not made").join("two.ecad"),
             _ => there.join("two.ecad"),
         };
-        let hold = drive.hold(Held::NewFiles);
+        let hold = other.as_ref().unwrap_or(&drive).hold(Held::NewFiles);
         start(&mut k, &two.display().to_string());
         k.wire(1);
         match what {
             "full" => drive.is_full(true),
+            "drive gone" => other.as_ref().unwrap().go(),
             "folder gone" => std::fs::rename(&there, k.dir.join("elsewhere")).unwrap(),
             _ => {}
         }
@@ -173,7 +189,9 @@ fn a_copy_that_fails_leaves_the_project_in_its_file_with_every_change() {
         assert_eq!(k.idle(), Saving::Saved, "{what}");
         assert_eq!(k.in_the_file(), live, "{what}");
         assert_eq!(file_of(&mut k), k.path);
-        assert!(!there.exists() || names(&there).is_empty(), "{what}: {:?}", names(&there));
+        // On a drive that is gone nothing can be cleared away.
+        assert!(what == "drive gone" || !there.exists() || names(&there).is_empty(), "{what}: {:?}", names(&there));
+        assert!(!two.exists(), "{what}: half a file has the name asked for");
     }
 }
 
