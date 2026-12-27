@@ -6,7 +6,7 @@ use ecad_solidcraft_plugin::{Error, execute};
 use serde_json::{Value, json};
 
 use crate::built::{RAILS, TRUNKING, assigned, imported};
-use crate::common::{door_device, plate_device, with_devices};
+use crate::common::{door_device, example_value, fitted_plate, plate_device, sealed, with_devices};
 use crate::entries::{Stand, press};
 use crate::export::Cabinet;
 
@@ -111,7 +111,7 @@ fn the_pass_over_a_finished_cabinet_assigns_each_part_with_one_click_and_one_but
     assert_eq!((h.count().as_str(), table(&h)), ("0 of 3", vec!["▸ ○ -K | 0 of 3".to_string()]));
     assert_eq!(as_shown(h.cabinet()), ["○ _ Enclosure", "○ _ Door", "○ _ Mounting plate", "○ _ Rails", "○ _ Trunking"]);
     click_group(&mut h, "-K");
-    let rows = ["▾ ○ -K | 0 of 3", "○ _ -K1 | LC1D09 | Inside", "○ _ -K2 |  | Inside", "○ _ -K10 |  | Inside"];
+    let rows = ["▾ ○ -K | 0 of 3", "○ _ -K1 | LC1D09 | Plate", "○ _ -K2 |  | Plate", "○ _ -K10 |  | Plate"];
     assert_eq!(table(&h), rows, "-K2 comes before -K10");
     let first = &h.rows()[2];
     assert_eq!((first.id(), first.indent()), (id(1), 1));
@@ -122,7 +122,7 @@ fn the_pass_over_a_finished_cabinet_assigns_each_part_with_one_click_and_one_but
         said(&mut h, BUTTON, None);
         assert_eq!(h.count(), format!("{} of 3", n / 2), "of the cabinet none counts");
     }
-    let rows = ["▾ ◐ -K | 1 of 3", "○ _ -K1 | LC1D09 | Inside", "● ⬢ -K2 |  | Inside", "○ _ -K10 |  | Inside"];
+    let rows = ["▾ ◐ -K | 1 of 3", "○ _ -K1 | LC1D09 | Plate", "● ⬢ -K2 |  | Plate", "○ _ -K10 |  | Plate"];
     assert_eq!(table(&h), rows, "each stays where it was, and the group stays open");
     let cabinet = ["○ _ Enclosure", "● ⬡ Door | Door", "● ⬡ Mounting plate | Mounting plate", "○ _ Rails", "○ _ Trunking"];
     assert_eq!(as_shown(h.cabinet()), cabinet);
@@ -308,7 +308,7 @@ fn the_reply_says_the_same_as_the_list() {
     // A part with nothing in it is still the device's, and said to be empty.
     h.delete_bodies("-K2");
     click_group(&mut h, "-K");
-    assert!(table(&h).contains(&"◐ ⬢ -K2 |  | Inside".to_string()) && h.count() == "2 of 3", "{:?}", table(&h));
+    assert!(table(&h).contains(&"◐ ⬢ -K2 |  | Plate".to_string()) && h.count() == "2 of 3", "{:?}", table(&h));
     assert!(click(&mut h, &id(2)).contains("has no body yet"));
 }
 
@@ -394,7 +394,7 @@ fn unassigning_takes_the_link_off_and_changes_no_shape() {
     click(&mut h, &id(1));
     assert_eq!(said(&mut h, "unassign", None), "-K1 unassigned. `-K1` stays as it was in 3D.");
     assert_eq!((h.corners("-K1"), &h.components[at].properties), (before, &json!({})));
-    assert!(table(&h).contains(&"○ _ -K1 | LC1D09 | Inside".to_string()), "a click opens the group: {:?}", table(&h));
+    assert!(table(&h).contains(&"○ _ -K1 | LC1D09 | Plate".to_string()), "a click opens the group: {:?}", table(&h));
     assert!(said(&mut h, "unassign", Some("-K1")).contains("nothing to unassign"));
 }
 
@@ -423,7 +423,7 @@ fn a_device_on_two_parts_is_named_and_assigning_the_right_one_settles_it() {
     assert!(h.said.last().unwrap().starts_with("2 of 3 devices assigned. -K1 is in 3D more than once"), "{}", words(&h));
     let said_of = click(&mut h, &id(1));
     assert!(said_of.contains("It is on 2 parts, `-K1`, `-K1 (2)`: select the right one and press Assign/Unassign."), "{said_of}");
-    assert!(words(&h).contains("It is on 2 parts") && table(&h)[1] == "◐ _ -K1 | LC1D09 | Inside", "{} {:?}", words(&h), table(&h));
+    assert!(words(&h).contains("It is on 2 parts") && table(&h)[1] == "◐ _ -K1 | LC1D09 | Plate", "{} {:?}", words(&h), table(&h));
     assert_eq!(h.selection.len(), 2, "both are shown");
     // Selecting one of them and clicking the row again keeps that one selected.
     pick(&mut h, &["-K1 (2)"]);
@@ -533,13 +533,44 @@ fn an_assembly_with_other_parts_of_the_panel_in_it_is_not_offered_for_a_device()
     assert_eq!(said(&mut h, "assign", Some("-K1")), "-K1 assigned to `My relay`. `-K1` is not assigned any more.");
 }
 
+/// The fitted plates come after the rails and the trunking, one row each, and are assigned as the door is.
+#[test]
+fn each_fitted_plate_has_a_row_of_its_own_in_the_cabinet() {
+    let mut x = example_value();
+    let plate = |n: u32, usage: &str| fitted_plate(n, usage, "bottom-outside", [150.0 * f64::from(n - 0x5f), 120.0], [100.0, 100.0]);
+    x["fitted_plates"] = json!([plate(0x60, "gland"), plate(0x61, "connector"), plate(0x62, "gland")]);
+    let mut h = imported(&sealed(x));
+    let own = |h: &Stand| as_shown(&h.cabinet()[5..]);
+    assert_eq!(own(&h), ["○ _ Gland 1 |  | Bottom out", "○ _ Conn. 1 |  | Bottom out", "○ _ Gland 2 |  | Bottom out"]);
+    let of = |n: u32| format!("pni-{n:032x}");
+    pick(&mut h, &["Gland plate 2"]);
+    let words = click(&mut h, &of(0x62));
+    assert!(words.contains("Gland plate 2") && words.contains("Located on the outside of the bottom"), "{words}");
+    said(&mut h, BUTTON, None);
+    assert!(own(&h)[2].starts_with("● ") && own(&h)[2].ends_with("Gland 2 | Gland plate 2 | Bottom out"), "{:?}", own(&h));
+    let c = &h.components[h.at("Gland plate 2")];
+    assert_eq!((&c.properties["ecad.role"], &c.properties["ecad.plate"]), (&json!("fitted-plate"), &json!(of(0x62))));
+    // It is named in full, and there is nothing of it to draw.
+    let count = run(&mut h, "refresh", json!({})).unwrap()["said"].to_string();
+    assert!(count.contains("Gland plate 1, Connector plate 1") && !count.contains("Gland plate 2"), "{count}");
+    for (entry, why) in [("detail-outline", "nothing to draw"), ("make-box", "no device")] {
+        let words = press(&mut h, entry, &of(0x62)).unwrap_err().to_string();
+        assert!(words.contains(why), "{entry}: {words}");
+    }
+    // By their names, as all else.
+    run(&mut h, "auto-assign", json!({})).unwrap();
+    assert!(own(&h).iter().all(|r| r.starts_with("● ")), "{:?}", own(&h));
+    press(&mut h, "unassign", &of(0x62)).unwrap();
+    assert!(h.components[h.at("Gland plate 2")].properties["ecad.plate"].is_null());
+}
+
 #[test]
 fn a_device_with_no_tag_is_found_by_its_id() {
     let mut untagged = door_device(5, [300.0, 500.0], SIZE);
     untagged["tag"] = Value::Null;
     let mut h = assigned(&with_devices(vec![untagged]));
     click_group(&mut h, "Other");
-    assert!(table(&h).contains(&format!("● ⬢ {} |  | Door", id(5))), "{:?}", table(&h));
+    assert!(table(&h).contains(&format!("● ⬢ {} |  | Door out", id(5))), "{:?}", table(&h));
     assert!(said(&mut h, "unassign", Some(&id(5))).starts_with(&format!("{} unassigned.", id(5))));
 }
 
@@ -556,7 +587,7 @@ fn the_way_each_part_is_drawn_is_chosen_for_the_row_clicked_and_goes_with_the_de
     click(&mut h, &id(1));
     assert!(said(&mut h, "detail-outline", None).contains("draws -K1 as an outline"));
     assert!(words(&h).contains("draws -K1 as an outline"));
-    assert!(table(&h).contains(&"● ⬡ -K1 | LC1D09 | Inside".to_string()), "{:?}", table(&h));
+    assert!(table(&h).contains(&"● ⬡ -K1 | LC1D09 | Plate".to_string()), "{:?}", table(&h));
     assert!(click(&mut h, &id(1)).contains("Exported as an outline."));
     click(&mut h, "plate");
     said(&mut h, "detail-outline", None);

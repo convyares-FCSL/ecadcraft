@@ -1,13 +1,18 @@
-//! The panel exchange file (`ecad.panel-exchange`, version 4): one enclosure written for a 3D program, with
-//! its faces, rails, trunking and cut-outs and every device in it, by stable id.
+//! The panel exchange file (`ecad.panel-exchange`, version 5): one enclosure written for a 3D program, with
+//! its faces, rails, trunking, cut-outs and fitted plates and every device in it, by stable id.
 //!
 //! # Semantics
 //! - [`export`] reads the document and records nothing. The devices are the enclosure's
 //!   ([`crate::panel::devices_of`]) whose mounting is not `elsewhere`, in natural tag order, untagged devices last by id.
 //!   A device with no footprint has `placement: null`; one with no datasheet size has `size: null`.
+//! - A comb busbar is one of the devices, with the place and length its devices give it and what it lies `across`. A 3D program shows it and
+//!   does not move it: [`crate::panel::from_3d`] takes nothing back of one.
 //! - Ids are written with their prefix and all 32 hex digits (`cmp-…`, `enc-…`, `pni-…`, `loc-…`); they are what a
 //!   panel drawing names back, while tags and designations are for people and may change.
-//! - Every entry (device, run, cut-out) names its enclosure, though a file holds one. Every device gives its own location
+//! - A face is ECAD's own word for it ([`Face`]). What is written of an item is the same on every face.
+//! - The depth of a device that goes through its face ([`goes_through`]) is the whole of it, as a 3D model has it: what stands in front
+//!   and what is `behind`, which is written beside it.
+//! - Every entry (device, run, cut-out, fitted plate) names its enclosure, though a file holds one. Every device gives its own location
 //!   ([`ExchangeLocation`]): the enclosure's or one under it. Where the enclosure's location is in the list, and what it is
 //!   called, says nothing about other enclosures.
 //! - [`canonical`] writes the file: JSON with its keys sorted, no space, one newline at the end. Exporting
@@ -17,33 +22,37 @@
 //! - `drawing_taken` is the fingerprint of the drawing from 3D the enclosure last took. A 3D program hands it back in its
 //!   own file, which tells a drawing made after that update from one made before it.
 //! - [`read`] is strict: the exact format and version, no unknown field, every length a finite number within
-//!   ± [`MAX_MM`], at most [`MAX_DEVICES`] devices and [`MAX_RUNS`] runs and cut-outs, no entry of another enclosure, and
-//!   a fingerprint that matches the content. It is used by tests and the reference doc's check; ECAD itself only writes the file.
+//!   ± [`MAX_MM`], at most [`MAX_DEVICES`] devices and [`MAX_RUNS`] runs, cut-outs and fitted plates, no entry of another
+//!   enclosure, and a fingerprint that matches the content. It is used by tests and the reference doc's check; ECAD itself only writes the file.
 //!
 //! This module excludes writing the file to disk (the engine's `panelexport`) and the panel drawing that comes
 //! back ([`crate::panel::drawing_file`]).
 
 use std::cmp::Ordering;
 
-use ecad_model::objects::panel::{Axis, CutOutShape, Face, MAX_MM, Mounting, PanelItemKind, RailProfile, TrunkingStyle};
-use ecad_model::{Device, DeviceId, Document, EnclosureId, LocationId, PanelItemId, ProjectId};
+use ecad_model::objects::panel::{
+    Axis, BusbarEdge, BusbarEnds, CutOutShape, Face, MAX_MM, Mounting, PanelItemKind, PlateUse, RailProfile, TrunkingType,
+};
+use ecad_model::{Device, DeviceEdge, DeviceId, DeviceShape, Document, EnclosureId, LocationId, PanelItem, PanelItemId, ProjectId};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::error::CmdError;
 use crate::locations::designations::Aspect;
 use crate::panel::checks::run_names;
+use crate::panel::depth::goes_through;
+use crate::panel::terminals;
 
 /// The `format` word of a panel exchange file.
 pub const FORMAT: &str = "ecad.panel-exchange";
 /// The only version this build writes and reads.
-pub const VERSION: u32 = 4;
+pub const VERSION: u32 = 5;
 /// Most devices one file holds.
 pub const MAX_DEVICES: usize = 10_000;
-/// Most runs, and most cut-outs, one file holds.
+/// Most runs, most cut-outs and most fitted plates one file holds.
 pub const MAX_RUNS: usize = 10_000;
 /// Most bytes [`read`] reads: a file at [`MAX_DEVICES`] devices and
-/// [`MAX_RUNS`] runs and cut-outs, each a few hundred bytes, can reach about 10 MB.
+/// [`MAX_RUNS`] runs, cut-outs and fitted plates, each a few hundred bytes, can reach about 10 MB.
 pub const MAX_BYTES: usize = 64 * 1024 * 1024;
 /// The words of the file's `frame`.
 pub const FRAME: &str = "x right, y up, z out of the plate towards the door; origin: the plate's bottom-left corner";
@@ -94,39 +103,6 @@ pub struct ExchangeProject {
     pub name: Option<String>,
 }
 
-/// A face of an enclosure as both files of the 3D link write it: one word of a closed list. Left and right are as seen from
-/// the front. Of ECAD's faces the files have the plate and the outside of the door only.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum EnclosureFace {
-    Plate,
-    Door,
-    Left,
-    Right,
-    Top,
-    Bottom,
-}
-
-impl EnclosureFace {
-    /// The face ECAD places devices on that it is; `None` for a side, the top and the bottom.
-    pub fn placed_on(self) -> Option<Face> {
-        match self {
-            EnclosureFace::Plate => Some(Face::Plate),
-            EnclosureFace::Door => Some(Face::DoorOutside),
-            EnclosureFace::Left | EnclosureFace::Right | EnclosureFace::Top | EnclosureFace::Bottom => None,
-        }
-    }
-
-    /// The word of the files for `f`; `None` for a face they do not have: the inside of the door, and the walls.
-    pub fn of(f: Face) -> Option<EnclosureFace> {
-        match f {
-            Face::Plate => Some(EnclosureFace::Plate),
-            Face::DoorOutside => Some(EnclosureFace::Door),
-            _ => None,
-        }
-    }
-}
-
 /// A location of the project, by its id and its full designation.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -166,6 +142,10 @@ pub struct ExchangeEnclosure {
     pub plate: [f64; 2],
     /// The door's width and height; `null` when it has none.
     pub door: Option<[f64; 2]>,
+    /// From the front of the plate to the shut door; `null` while nobody typed it.
+    pub room: Option<f64>,
+    /// Its IP code (`IP65`).
+    pub ip_rating: Option<String>,
     pub part: Part,
 }
 
@@ -176,7 +156,9 @@ pub enum ExchangeRun {
     Rail {
         id: String,
         enclosure: String,
-        face: EnclosureFace,
+        face: Face,
+        /// The fitted plate it is on, `pni-…`.
+        plate: Option<String>,
         from: [f64; 2],
         length: f64,
         axis: Axis,
@@ -186,13 +168,17 @@ pub enum ExchangeRun {
     Trunking {
         id: String,
         enclosure: String,
-        face: EnclosureFace,
+        face: Face,
+        /// The fitted plate it is on, `pni-…`.
+        plate: Option<String>,
         from: [f64; 2],
         length: f64,
         axis: Axis,
         width: f64,
         depth: f64,
-        style: TrunkingStyle,
+        /// A built-in's word, or `{"custom": name}`.
+        #[serde(rename = "type")]
+        trunking_type: TrunkingType,
         part: Part,
     },
 }
@@ -237,23 +223,125 @@ pub struct ExchangeCutOut {
     pub id: String,
     /// The enclosure it is in, `enc-…`.
     pub enclosure: String,
-    pub face: EnclosureFace,
+    pub face: Face,
+    /// The fitted plate it is in, `pni-…`; `null` for one in the face itself.
+    pub plate: Option<String>,
     pub at: [f64; 2],
     pub shape: ExchangeShape,
     pub note: Option<String>,
+}
+
+/// A gland plate, a connector plate or a side mounting plate screwed to a face, by its centre.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ExchangePlate {
+    pub id: String,
+    /// The enclosure it is in, `enc-…`.
+    pub enclosure: String,
+    pub face: Face,
+    #[serde(rename = "use")]
+    pub usage: PlateUse,
+    pub at: [f64; 2],
+    /// Width and height.
+    pub size: [f64; 2],
+    pub part: Part,
 }
 
 /// Where a device's footprint sits on a face.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ExchangePlacement {
-    pub face: EnclosureFace,
+    pub face: Face,
     /// The footprint's centre in face millimetres.
     pub at: [f64; 2],
     /// Degrees anticlockwise: 0, 90, 180 or 270.
     pub turn: u16,
     /// The rail it sits on, `pni-…`.
     pub rail: Option<String>,
+    /// The fitted plate it is on, `pni-…`; one on a rail names the rail alone.
+    pub plate: Option<String>,
+}
+
+/// What a device looks like when it is no box of its size. Lengths are millimetres, a blank one `null`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case", deny_unknown_fields)]
+pub enum ExchangeDeviceShape {
+    /// A circle as wide as the size.
+    Round,
+    /// A raised middle `nose` high, as deep as the size; above and below it the device is `shoulder` deep.
+    Stepped {
+        nose: Option<f64>,
+        shoulder: Option<f64>,
+    },
+    Custom {
+        blocks: Vec<ExchangeBlock>,
+    },
+}
+
+/// A block of a custom shape, by its bottom-left corner from the front's.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ExchangeBlock {
+    pub at: [f64; 2],
+    pub size: [f64; 2],
+    pub depth: Option<f64>,
+}
+
+impl ExchangeDeviceShape {
+    fn of(s: &DeviceShape) -> ExchangeDeviceShape {
+        let mm = |v: &Option<ecad_model::geometry::units::Mm>| v.map(|v| v.0);
+        match s {
+            DeviceShape::Round => ExchangeDeviceShape::Round,
+            DeviceShape::Stepped { nose, shoulder } => ExchangeDeviceShape::Stepped { nose: mm(nose), shoulder: mm(shoulder) },
+            DeviceShape::Custom { blocks } => {
+                let block = |b: &ecad_model::ShapeBlock| ExchangeBlock {
+                    at: [b.at.x.0, b.at.y.0],
+                    size: [b.size.width.0, b.size.height.0],
+                    depth: mm(&b.depth),
+                };
+                ExchangeDeviceShape::Custom { blocks: blocks.iter().map(block).collect() }
+            }
+        }
+    }
+
+    fn numbers(&self) -> Vec<f64> {
+        match self {
+            ExchangeDeviceShape::Round => Vec::new(),
+            ExchangeDeviceShape::Stepped { nose, shoulder } => nose.iter().chain(shoulder).copied().collect(),
+            ExchangeDeviceShape::Custom { blocks } => blocks.iter().flat_map(|b| b.at.into_iter().chain(b.size).chain(b.depth)).collect(),
+        }
+    }
+}
+
+/// A terminal where it is printed on the device's front: the row inwards from its edge and the place along it, from the left or the top, each
+/// counted from 1.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ExchangeTerminal {
+    pub label: String,
+    pub edge: DeviceEdge,
+    pub row: u16,
+    pub place: u32,
+}
+
+/// What a comb busbar lies across.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ExchangeAcross {
+    /// The rail its devices are on, `pni-…`.
+    pub rail: String,
+    pub ends: ExchangeEnds,
+    pub edge: BusbarEdge,
+}
+
+/// From which device to which a comb busbar lies.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case", deny_unknown_fields)]
+pub enum ExchangeEnds {
+    /// From the first to the last device on the rail that its runs join.
+    Auto,
+    /// From one to the other, `cmp-…` each.
+    Between { from: String, to: String },
 }
 
 /// One device in the enclosure.
@@ -269,13 +357,23 @@ pub struct ExchangeDevice {
     pub tag: Option<String>,
     pub description: Option<String>,
     pub part: Part,
-    /// Width, height, depth from its datasheet, a terminal strip as wide as its positions; `null` when it has none.
+    /// Width, height, depth from its datasheet, a terminal strip as wide as its positions; `null` when it has none. The depth is the
+    /// whole one: `behind` is part of it.
     pub size: Option<[f64; 3]>,
+    /// How much of the depth lies behind the face it goes through; `null` for one that goes through none, or of which nobody typed it.
+    pub behind: Option<f64>,
     pub mounting: Option<Mounting>,
     pub cut_out: Option<ExchangeShape>,
     /// A terminal strip's width per position.
     pub pitch: Option<f64>,
-    /// Its footprint; `null` when it is not in panel yet, or is on a face the file has no word for ([`EnclosureFace::of`]).
+    /// `null` for a box of its size, and for a device with no size.
+    pub shape: Option<ExchangeDeviceShape>,
+    /// Its labels as they are printed on its front, typed or worked out from its symbols; none of a terminal strip, whose positions have their
+    /// own order.
+    pub terminals: Vec<ExchangeTerminal>,
+    /// Of a comb busbar on the panel: what it lies across. Its size and placement are worked out from those devices.
+    pub across: Option<ExchangeAcross>,
+    /// Its footprint; `null` when it is not in panel yet.
     pub placement: Option<ExchangePlacement>,
 }
 
@@ -295,6 +393,8 @@ pub struct PanelExchange {
     /// In the order of their numbers: the nth rail here is ECAD's `Rail n`, the nth trunking run its `Trunking n`.
     pub runs: Vec<ExchangeRun>,
     pub cut_outs: Vec<ExchangeCutOut>,
+    /// In the order of their numbers: the nth of one use here is ECAD's `Gland plate n`, `Connector plate n` or `Side mounting plate n`.
+    pub fitted_plates: Vec<ExchangePlate>,
     pub devices: Vec<ExchangeDevice>,
 }
 
@@ -307,10 +407,11 @@ pub struct Counts {
     pub rails: usize,
     pub trunking: usize,
     pub cut_outs: usize,
+    pub fitted_plates: usize,
 }
 
 impl PanelExchange {
-    /// How many devices, rails, trunking runs and cut-outs it holds.
+    /// How many devices, rails, trunking runs, cut-outs and fitted plates it holds.
     pub fn counts(&self) -> Counts {
         Counts {
             devices: self.devices.len(),
@@ -319,6 +420,7 @@ impl PanelExchange {
             rails: self.runs.iter().filter(|r| matches!(r, ExchangeRun::Rail { .. })).count(),
             trunking: self.runs.iter().filter(|r| matches!(r, ExchangeRun::Trunking { .. })).count(),
             cut_outs: self.cut_outs.len(),
+            fitted_plates: self.fitted_plates.len(),
         }
     }
 
@@ -394,11 +496,38 @@ fn device_order(a: &(DeviceId, Option<String>), b: &(DeviceId, Option<String>)) 
     }
 }
 
+/// The item that says where comb busbar `d` lies on a panel.
+pub(crate) fn busbar_of(doc: &Document, d: DeviceId) -> Option<(PanelItemId, &PanelItem)> {
+    doc.panel_items().iter().find(|(_, it)| matches!(&it.kind, PanelItemKind::Busbar { device, .. } if *device == d)).map(|(id, it)| (*id, it))
+}
+
+fn across(kind: &PanelItemKind) -> Option<ExchangeAcross> {
+    let PanelItemKind::Busbar { rail, ends, edge, .. } = kind else { return None };
+    let ends = match ends {
+        BusbarEnds::Auto => ExchangeEnds::Auto,
+        BusbarEnds::Between { from, to } => ExchangeEnds::Between { from: device_text(*from), to: device_text(*to) },
+    };
+    Some(ExchangeAcross { rail: item_text(*rail), ends, edge: *edge })
+}
+
 fn exchange_device(doc: &Document, enclosure: &str, location: LocationId, id: DeviceId, d: &Device) -> ExchangeDevice {
     let sheet = &*d.datasheet;
-    let placed = crate::panel::footprint_of(doc, id).and_then(|f| Some((EnclosureFace::of(f.place.face)?, f)));
-    let placement = placed.map(|(face, f)| ExchangePlacement {
-        face,
+    let placed = crate::panel::footprint_of(doc, id);
+    // One not in panel yet goes through what it is made to be mounted in.
+    let through = placed.as_ref().map_or(matches!(sheet.mounting, Some(Mounting::Door | Mounting::Wall)), |f| {
+        goes_through(sheet.mounting, f.place.face, f.place.rail.is_some())
+    });
+    let behind = sheet.behind.filter(|_| through);
+    let bar = busbar_of(doc, id);
+    let lies = bar.and_then(|(_, item)| Some((item, crate::panel::busbar_span(doc, item)?)));
+    let on_edge = lies.map(|(item, span)| {
+        let at = span.bar.centre();
+        // As its devices, it lies turned on an upright rail: their top is to the right.
+        let turn = if span.axis == Axis::Vertical { 270 } else { 0 };
+        ExchangePlacement { face: item.face, at: [at.x.0, at.y.0], turn, rail: None, plate: None }
+    });
+    let placement = placed.map(|f| ExchangePlacement {
+        face: f.place.face,
         at: [f.place.at.x.0, f.place.at.y.0],
         turn: match f.place.turn {
             ecad_model::objects::panel::QuarterTurn::R0 => 0,
@@ -407,6 +536,18 @@ fn exchange_device(doc: &Document, enclosure: &str, location: LocationId, id: De
             ecad_model::objects::panel::QuarterTurn::R270 => 270,
         },
         rail: f.place.rail.map(item_text),
+        plate: f.place.plate.map(item_text),
+    });
+    let shown = if crate::terminal_strips::strip_of(doc, id).is_some() { Default::default() } else { terminals::lines(doc, id) };
+    let printed = terminals::EDGES.iter().zip(shown).flat_map(|((edge, _), line)| {
+        line.rows.into_iter().flat_map(move |(row, places)| {
+            places.into_iter().map(move |(place, label)| ExchangeTerminal {
+                label,
+                edge: *edge,
+                row: u16::from(row) + 1,
+                place: u32::from(place) + 1,
+            })
+        })
     });
     ExchangeDevice {
         id: device_text(id),
@@ -422,20 +563,25 @@ fn exchange_device(doc: &Document, enclosure: &str, location: LocationId, id: De
         // A 3D model needs the depth too: a size without one is left out and counted (`without_size`). The front is the panel page's own.
         size: sheet.size.and_then(|s| s.whole()).map(|s| {
             let front = crate::panel::footprint_size(doc, id).size;
-            [front.width.0, front.height.0, s.depth.0]
+            // A comb busbar is as long as its devices span.
+            let width = lies.map_or(front.width.0, |(_, span)| span.length);
+            [width, front.height.0, s.depth.0 + behind.map_or(0.0, |b| b.0)]
         }),
-        // The files have no word for a wall.
-        mounting: sheet.mounting.filter(|m| *m != Mounting::Wall),
+        behind: behind.map(|b| b.0),
+        mounting: sheet.mounting,
         cut_out: sheet.cut_out.as_ref().map(ExchangeShape::of),
         pitch: sheet.pitch.map(|p| p.0),
-        placement,
+        shape: sheet.size.and(sheet.shape.as_ref()).map(ExchangeDeviceShape::of),
+        terminals: printed.collect(),
+        across: bar.and_then(|(_, item)| across(&item.kind)),
+        placement: placement.or(on_edge),
     }
 }
 
 /// Enclosure `e` of project `project` as a panel exchange file, with its fingerprint.
 ///
 /// # Errors
-/// No such enclosure; more than [`MAX_DEVICES`] devices or [`MAX_RUNS`] runs or cut-outs (no partial file).
+/// No such enclosure; more than [`MAX_DEVICES`] devices or [`MAX_RUNS`] runs, cut-outs or fitted plates (no partial file).
 pub fn export(doc: &Document, project: ProjectId, e: EnclosureId) -> Result<PanelExchange, CmdError> {
     let enc = doc.enclosures().get(&e).ok_or(CmdError::not_found("enclosure", "No such enclosure."))?;
     let location = ExchangeLocation::of(doc, enc.location);
@@ -459,15 +605,18 @@ pub fn export(doc: &Document, project: ProjectId, e: EnclosureId) -> Result<Pane
         .collect();
     let mut runs = Vec::new();
     let mut cut_outs = Vec::new();
+    let mut fitted_plates = Vec::new();
     let numbered = run_names(doc, e).into_iter().map(|(id, _)| id);
     let others = doc.panel_items().iter().filter(|(_, i)| i.enclosure == e && matches!(i.kind, PanelItemKind::CutOut { .. })).map(|(id, _)| *id);
     for id in numbered.chain(others) {
-        let Some((item, face)) = doc.panel_items().get(&id).and_then(|it| Some((it, EnclosureFace::of(it.face)?))) else { continue };
+        let Some(item) = doc.panel_items().get(&id) else { continue };
+        let (face, plate) = (item.face, item.plate.map(item_text));
         match &item.kind {
             PanelItemKind::Rail { from, length, axis, profile, part } => runs.push(ExchangeRun::Rail {
                 id: item_text(id),
                 enclosure: enclosure.clone(),
                 face,
+                plate,
                 from: [from.x.0, from.y.0],
                 length: length.0,
                 axis: *axis,
@@ -478,28 +627,41 @@ pub fn export(doc: &Document, project: ProjectId, e: EnclosureId) -> Result<Pane
                 id: item_text(id),
                 enclosure: enclosure.clone(),
                 face,
+                plate,
                 from: [from.x.0, from.y.0],
                 length: length.0,
                 axis: *axis,
                 width: width.0,
                 depth: depth.0,
-                style: trunking_type.in_file(),
+                trunking_type: trunking_type.clone(),
                 part: Part::of(part),
             }),
             PanelItemKind::CutOut { at, shape } => cut_outs.push(ExchangeCutOut {
                 id: item_text(id),
                 enclosure: enclosure.clone(),
                 face,
+                plate,
                 at: [at.x.0, at.y.0],
                 shape: ExchangeShape::of(shape),
                 note: text_of(&item.note),
             }),
-            // A busbar and a fitted plate are not in the exchange format yet.
-            PanelItemKind::Dimension { .. } | PanelItemKind::Busbar { .. } | PanelItemKind::FittedPlate { .. } => {}
+            PanelItemKind::FittedPlate { usage, at, size, part } => fitted_plates.push(ExchangePlate {
+                id: item_text(id),
+                enclosure: enclosure.clone(),
+                face,
+                usage: *usage,
+                at: [at.x.0, at.y.0],
+                size: [size.width.0, size.height.0],
+                part: Part::of(part),
+            }),
+            // A comb busbar is among the devices.
+            PanelItemKind::Dimension { .. } | PanelItemKind::Busbar { .. } => {}
         }
     }
-    if runs.len() > MAX_RUNS || cut_outs.len() > MAX_RUNS {
-        return Err(CmdError::refused(format!("{code} has more than {MAX_RUNS} runs or cut-outs; a panel exchange file holds at most that many.")));
+    if runs.len().max(cut_outs.len()).max(fitted_plates.len()) > MAX_RUNS {
+        return Err(CmdError::refused(format!(
+            "{code} has more than {MAX_RUNS} runs, cut-outs or fitted plates; a panel exchange file holds at most that many."
+        )));
     }
     let mut x = PanelExchange {
         format: FORMAT.into(),
@@ -513,26 +675,19 @@ pub fn export(doc: &Document, project: ProjectId, e: EnclosureId) -> Result<Pane
             size: [enc.size.width.0, enc.size.height.0, enc.size.depth.0],
             plate: [enc.plate.width.0, enc.plate.height.0],
             door: enc.door.map(|d| [d.width.0, d.height.0]),
+            room: enc.room.map(|r| r.0),
+            ip_rating: enc.ip_rating.as_ref().map(ToString::to_string),
             part: Part::of(&enc.part),
         },
         frame: FRAME.into(),
         drawing_taken: enc.in_3d.as_ref().map(|d| Fingerprint(d.taken.0.hex())),
         runs,
         cut_outs,
+        fitted_plates,
         devices,
     };
     x.fingerprint = fingerprint(&x)?;
     Ok(x)
-}
-
-/// What is on the faces of enclosure `e` that the files have no word for ([`EnclosureFace::of`]): its devices, which an export gives no
-/// place, and its rails, trunking runs and cut-outs, which it leaves out.
-pub fn on_other_faces(doc: &Document, e: EnclosureId) -> (usize, usize) {
-    let other = |f: Face| EnclosureFace::of(f).is_none();
-    let items = doc.panel_items().values().filter(|it| it.enclosure == e && other(it.face));
-    let taken = |k: &PanelItemKind| !matches!(k, PanelItemKind::Dimension { .. } | PanelItemKind::Busbar { .. } | PanelItemKind::FittedPlate { .. });
-    let drawn = items.filter(|it| taken(&it.kind)).count();
-    (crate::panel::placed(doc, e).iter().filter(|(_, f)| other(*f)).count(), drawn)
 }
 
 fn to_value(x: &PanelExchange) -> Result<Value, CmdError> {
@@ -553,7 +708,7 @@ fn sorted(v: Value) -> Value {
 }
 
 /// The fingerprint of `x`: the SHA-256 of its canonical JSON with `fingerprint`, `drawing_taken`, the project's id
-/// and name, the enclosure's description and each device's `description` left out (a drawing does not show them).
+/// and name, the enclosure's description and IP code, and each device's `description` and `terminals` left out (a drawing does not show them).
 ///
 /// # Errors
 /// A number JSON cannot write (never for a file [`export`] made).
@@ -567,10 +722,12 @@ pub fn fingerprint(x: &PanelExchange) -> Result<Fingerprint, CmdError> {
         m.remove("project");
         if let Some(Value::Object(e)) = m.get_mut("enclosure") {
             e.remove("description");
+            e.remove("ip_rating");
         }
         if let Some(Value::Array(ds)) = m.get_mut("devices") {
             for d in ds.iter_mut().filter_map(Value::as_object_mut) {
                 d.remove("description");
+                d.remove("terminals");
             }
         }
     }
@@ -613,8 +770,9 @@ fn belonging_problem(x: &PanelExchange) -> Option<String> {
     }
     let runs = x.runs.iter().map(ExchangeRun::ids);
     let cut_outs = x.cut_outs.iter().map(|c| (c.id.as_str(), c.enclosure.as_str()));
+    let plates = x.fitted_plates.iter().map(|p| (p.id.as_str(), p.enclosure.as_str()));
     let devices = x.devices.iter().map(|d| (d.id.as_str(), d.enclosure.as_str()));
-    let other = runs.chain(cut_outs).chain(devices).find(|(_, e)| *e != x.enclosure.id);
+    let other = runs.chain(cut_outs).chain(plates).chain(devices).find(|(_, e)| *e != x.enclosure.id);
     other.map(|(id, e)| format!("{id} is in enclosure {e}, and the file is for {}", x.enclosure.id))
 }
 
@@ -631,7 +789,7 @@ fn mm_ok(v: f64) -> bool {
 ///
 /// # Errors
 /// More than [`MAX_BYTES`]; not JSON of this shape (an unknown field included); another format or version;
-/// too many devices, runs or cut-outs; a project id that is not one; a location that is not an id and a designation; an entry of another enclosure; a length that is not finite or not within ± [`MAX_MM`]; a `drawing_taken` that is not 64 hex digits; a fingerprint
+/// too many devices, runs, cut-outs or fitted plates; a project id that is not one; a location that is not an id and a designation; an entry of another enclosure; a length that is not finite or not within ± [`MAX_MM`]; a `drawing_taken` that is not 64 hex digits; a fingerprint
 /// that does not match the content.
 pub fn read(bytes: &[u8]) -> Result<PanelExchange, CmdError> {
     if bytes.len() > MAX_BYTES {
@@ -648,8 +806,8 @@ pub fn read(bytes: &[u8]) -> Result<PanelExchange, CmdError> {
     if x.devices.len() > MAX_DEVICES {
         return Err(bad(format!("it has more than {MAX_DEVICES} devices")));
     }
-    if x.runs.len() > MAX_RUNS || x.cut_outs.len() > MAX_RUNS {
-        return Err(bad(format!("it has more than {MAX_RUNS} runs or cut-outs")));
+    if x.runs.len().max(x.cut_outs.len()).max(x.fitted_plates.len()) > MAX_RUNS {
+        return Err(bad(format!("it has more than {MAX_RUNS} runs, cut-outs or fitted plates")));
     }
     if let Some(why) = belonging_problem(&x) {
         return Err(bad(why));
@@ -661,6 +819,7 @@ pub fn read(bytes: &[u8]) -> Result<PanelExchange, CmdError> {
     numbers.extend(x.enclosure.size);
     numbers.extend(x.enclosure.plate);
     numbers.extend(x.enclosure.door.into_iter().flatten());
+    numbers.extend(x.enclosure.room);
     for r in &x.runs {
         match r {
             ExchangeRun::Rail { from, length, .. } => numbers.extend(from.iter().copied().chain([*length])),
@@ -671,10 +830,14 @@ pub fn read(bytes: &[u8]) -> Result<PanelExchange, CmdError> {
         numbers.extend(c.at);
         numbers.extend(c.shape.numbers());
     }
+    for p in &x.fitted_plates {
+        numbers.extend(p.at.into_iter().chain(p.size));
+    }
     for d in &x.devices {
-        numbers.extend(d.size.into_iter().flatten());
+        numbers.extend(d.size.into_iter().flatten().chain(d.behind));
         numbers.extend(d.cut_out.iter().flat_map(ExchangeShape::numbers));
         numbers.extend(d.pitch);
+        numbers.extend(d.shape.iter().flat_map(ExchangeDeviceShape::numbers));
         numbers.extend(d.placement.iter().flat_map(|p| p.at));
         if let Some(p) = &d.placement
             && ![0, 90, 180, 270].contains(&p.turn)

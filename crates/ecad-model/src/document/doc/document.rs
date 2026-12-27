@@ -658,7 +658,7 @@ impl Document {
 
     /// The part views its panels from 3D name, each once.
     pub fn part_views(&self) -> std::collections::BTreeSet<crate::objects::underlay::AssetHash> {
-        let devices = self.representations.values().filter_map(|r| r.form.view());
+        let devices = self.representations.values().flat_map(|r| r.form.views());
         devices.chain(self.enclosures.values().flat_map(crate::Enclosure::views)).collect()
     }
 

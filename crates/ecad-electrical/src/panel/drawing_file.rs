@@ -1,5 +1,5 @@
-//! The panel drawing file (`ecad.panel-drawing`, version 4) as a 3D program writes it: where each device of one enclosure stands,
-//! its rails, trunking, plate, door and cut-outs, and one view for each different part. Read here into typed values, or refused.
+//! The panel drawing file (`ecad.panel-drawing`, version 5) as a 3D program writes it: where each device of one enclosure stands,
+//! its rails, trunking, plate, door, cut-outs and fitted plates, and one view for each different part. Read here into typed values, or refused.
 //!
 //! # Semantics
 //! - Reading is strict: at most [`MAX_BYTES`], the one version, every key written, no other key, every limit of the reference. The
@@ -7,9 +7,10 @@
 //!   against [`MAX_BYTES`] first.
 //! - The file is whole and unchanged: its fingerprint and the name of every view are worked out again from what was read.
 //! - What the file says is kept together where it holds together: a device that stands in 3D has a place, with all of
-//!   [`DrawnShape`] or, for a stand-in, none of it, and any other device has neither; a component left out names its device where the reason needs one ([`LeftOutWhy`]).
-//! - A `null` that is no reason to refuse stays one: a rail's profile that is not one of ECAD's, a trunking's style, a face ECAD
-//!   does not place on.
+//!   [`DrawnShape`] or, for a stand-in, none of it, and any other device has neither. Only one with a shape on the plate or the door has an outline from
+//!   the left; a component left out names its device where the reason needs one ([`LeftOutWhy`]).
+//! - A `null` that is no reason to refuse stays one: a rail's profile that is not one of ECAD's, a trunking's type, a
+//!   room 3D could not measure.
 //! - [`DrawingFile::check_for`] is the only part that looks at a project: whether the file is for it.
 //!
 //! Excludes: comparing the file with the project and recording anything from it.
@@ -21,7 +22,7 @@ use std::marker::PhantomData;
 use ecad_model::geometry::units::Mm;
 use ecad_model::naming::text::{Text, clip, strip_hidden};
 use ecad_model::naming::words::unknown_word_message;
-use ecad_model::objects::panel::{Axis, CutOutShape, FacePt, MAX_MM, QuarterTurn, RailProfile, Size2, Size3, TrunkingStyle};
+use ecad_model::objects::panel::{Axis, CutOutShape, Face, FacePt, MAX_MM, PlateUse, QuarterTurn, RailProfile, Size2, Size3, TrunkingType};
 use ecad_model::objects::underlay::AssetHash;
 use ecad_model::{DeviceId, Document, EnclosureId, LocationId, PanelItemId, PanelItemKind, ProjectId, Word};
 use serde::de::{Error as _, IgnoredAny, MapAccess, SeqAccess, Visitor};
@@ -30,7 +31,7 @@ use serde_json::Value;
 use serde_json::value::RawValue;
 
 use crate::CmdError;
-use crate::panel::exchange::{EnclosureFace, ExchangeShape, Fingerprint, device_id, enclosure_id, item_id, item_text, project_id, version_words};
+use crate::panel::exchange::{ExchangeShape, Fingerprint, device_id, enclosure_id, item_id, item_text, project_id, version_words};
 use crate::panel::part_view::PartView;
 
 /// A text of the file: a tag, a designation, a part's number, the program that made it.
@@ -39,10 +40,10 @@ pub type DrawingText = Text<256>;
 /// The file's `format`.
 pub const FORMAT: &str = "ecad.panel-drawing";
 /// The one version read.
-pub const VERSION: u32 = 4;
+pub const VERSION: u32 = 5;
 /// Largest file read, in bytes.
 pub const MAX_BYTES: usize = 64 * 1024 * 1024;
-/// Most devices, runs, cut-outs and components left out, each.
+/// Most devices, runs, cut-outs, fitted plates and components left out, each.
 pub const MAX_ENTRIES: usize = 10_000;
 /// Most views.
 pub const MAX_VIEWS: usize = 2_000;
@@ -63,6 +64,7 @@ pub struct DrawingFile {
     pub enclosure: DrawnEnclosure,
     pub runs: BTreeMap<PanelItemId, DrawnRun>,
     pub cut_outs: BTreeMap<PanelItemId, DrawnCutOut>,
+    pub fitted_plates: BTreeMap<PanelItemId, DrawnPlate>,
     pub devices: BTreeMap<DeviceId, DrawnDevice>,
     pub left_out: Vec<LeftOut>,
     /// Each view under its name; every one is the plate's, the door's or a device's.
@@ -77,6 +79,8 @@ pub struct DrawnEnclosure {
     /// Its outer size.
     pub size: Size3,
     pub size_from: Origin,
+    /// From the front of the plate to the shut door; `None` when it could not be measured.
+    pub room: Option<Mm>,
     pub plate: DrawnFace,
     pub door: Option<DrawnFace>,
 }
@@ -131,18 +135,18 @@ pub struct DrawnRun {
     pub agreed: Option<RunPlace>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum DrawnRunKind {
     /// `None`: a profile that is not one of ECAD's.
     Rail(Option<RailProfile>),
-    /// `None`: the 3D program does not know the style.
-    Trunking(Option<TrunkingStyle>),
+    /// `None`: the 3D program does not know the type.
+    Trunking(Option<TrunkingType>),
 }
 
 /// Where a run lies: its left or bottom end, on the centre line.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct RunPlace {
-    pub face: EnclosureFace,
+    pub face: Face,
     pub from: FacePt,
     pub axis: Axis,
 }
@@ -150,15 +154,25 @@ pub struct RunPlace {
 /// A hole that is something by itself.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct DrawnCutOut {
-    pub place: CutOutPlace,
+    pub place: CentrePlace,
     pub shape: CutOutShape,
-    pub agreed: Option<CutOutPlace>,
+    pub agreed: Option<CentrePlace>,
 }
 
-/// Where a cut-out's centre is.
+/// A gland plate, a connector plate or a side mounting plate in 3D.
+#[derive(Debug, Clone, PartialEq)]
+pub struct DrawnPlate {
+    pub place: CentrePlace,
+    pub usage: PlateUse,
+    pub size: Size2,
+    pub part: DrawnPart,
+    pub agreed: Option<CentrePlace>,
+}
+
+/// Where the centre of a cut-out or a fitted plate is.
 #[derive(Debug, Clone, Copy, PartialEq)]
-pub struct CutOutPlace {
-    pub face: EnclosureFace,
+pub struct CentrePlace {
+    pub face: Face,
     pub at: FacePt,
 }
 
@@ -196,12 +210,14 @@ pub struct DrawnShape {
     pub size_from: Origin,
     pub drawn: Drawn,
     pub view: AssetHash,
+    /// Its outline from the cabinet's left as it stands, its whole depth by its height; `None` on a wall, or when none could be made.
+    pub from_left: Option<AssetHash>,
 }
 
 /// Where the centre of a device's front is, and its turn.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct DevicePlace {
-    pub face: EnclosureFace,
+    pub face: Face,
     pub at: FacePt,
     pub turn: QuarterTurn,
 }
@@ -228,11 +244,11 @@ pub struct LeftOut {
 pub enum LeftOutWhy {
     /// No device of ECAD's is assigned to it.
     NoDevice,
-    /// It stands on none of the six faces.
+    /// It stands on none of the twelve faces.
     OffFace(Option<DeviceId>),
     /// The device is on two parts, and neither is placed.
     UsedTwice(DeviceId),
-    /// All of it lies behind the door it is on, so nothing of it is seen.
+    /// All of it lies behind the door or the wall it is on, so nothing of it is seen.
     BehindDoor(DeviceId),
 }
 
@@ -258,6 +274,8 @@ struct FileText<'a> {
     drawing_taken: Option<String>,
     enclosure: FileEnclosure,
     fingerprint: String,
+    #[serde(deserialize_with = "fitted_plates")]
+    fitted_plates: Vec<FilePlate>,
     format: String,
     #[serde(deserialize_with = "left_out")]
     left_out: Vec<FileLeftOut>,
@@ -279,6 +297,7 @@ struct Content<'a> {
     devices: &'a [FileDevice],
     drawing_taken: Option<&'a str>,
     enclosure: &'a FileEnclosure,
+    fitted_plates: &'a [FilePlate],
     format: &'a str,
     left_out: &'a [FileLeftOut],
     project: &'a str,
@@ -302,6 +321,8 @@ struct FileEnclosure {
     id: String,
     location: FileLocation,
     plate: FileFace,
+    #[serde(deserialize_with = "written")]
+    room: Option<f64>,
     size: [f64; 3],
     size_from: Origin,
 }
@@ -325,7 +346,8 @@ enum FileRunKind {
 struct FileRunPlace {
     #[serde(deserialize_with = "word")]
     axis: Axis,
-    face: EnclosureFace,
+    #[serde(deserialize_with = "word")]
+    face: Face,
     from: [f64; 2],
 }
 
@@ -338,7 +360,8 @@ struct FileRun {
     axis: Axis,
     depth: f64,
     enclosure: String,
-    face: EnclosureFace,
+    #[serde(deserialize_with = "word")]
+    face: Face,
     from: [f64; 2],
     id: String,
     kind: FileRunKind,
@@ -349,35 +372,54 @@ struct FileRun {
     #[serde(default, deserialize_with = "word_or_null", skip_serializing_if = "Option::is_none")]
     profile: Option<Option<RailProfile>>,
     /// A trunking's key only: `None` where it is not written.
-    #[serde(default, deserialize_with = "word_or_null", skip_serializing_if = "Option::is_none")]
-    style: Option<Option<TrunkingStyle>>,
+    #[serde(default, rename = "type", deserialize_with = "type_or_null", skip_serializing_if = "Option::is_none")]
+    trunking_type: Option<Option<TrunkingType>>,
     width: f64,
 }
 
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-struct FileCutOutPlace {
+struct FileCentrePlace {
     at: [f64; 2],
-    face: EnclosureFace,
+    #[serde(deserialize_with = "word")]
+    face: Face,
 }
 
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct FileCutOut {
     #[serde(deserialize_with = "written")]
-    agreed: Option<FileCutOutPlace>,
+    agreed: Option<FileCentrePlace>,
     at: [f64; 2],
     enclosure: String,
-    face: EnclosureFace,
+    #[serde(deserialize_with = "word")]
+    face: Face,
     id: String,
     shape: ExchangeShape,
 }
 
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
+struct FilePlate {
+    #[serde(deserialize_with = "written")]
+    agreed: Option<FileCentrePlace>,
+    at: [f64; 2],
+    enclosure: String,
+    #[serde(deserialize_with = "word")]
+    face: Face,
+    id: String,
+    part: DrawnPart,
+    size: [f64; 2],
+    #[serde(rename = "use", deserialize_with = "word")]
+    usage: PlateUse,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 struct FileDevicePlace {
     at: [f64; 2],
-    face: EnclosureFace,
+    #[serde(deserialize_with = "word")]
+    face: Face,
     turn: u16,
 }
 
@@ -385,7 +427,8 @@ struct FileDevicePlace {
 #[serde(deny_unknown_fields)]
 struct FilePlacement {
     at: [f64; 2],
-    face: EnclosureFace,
+    #[serde(deserialize_with = "word")]
+    face: Face,
     #[serde(deserialize_with = "written")]
     rail: Option<String>,
     turn: u16,
@@ -401,6 +444,8 @@ struct FileDevice {
     enclosure: String,
     #[serde(deserialize_with = "written")]
     exported_size: Option<[f64; 3]>,
+    #[serde(deserialize_with = "written")]
+    from_left: Option<String>,
     #[serde(deserialize_with = "written")]
     front: Option<f64>,
     id: String,
@@ -465,6 +510,11 @@ fn word_or_null<'de, D: Deserializer<'de>, T: Word>(d: D) -> Result<Option<Optio
     Option::<String>::deserialize(d)?.map(|t| exact(&t)).transpose().map(Some)
 }
 
+/// A trunking type or `null` of a key that is written.
+fn type_or_null<'de, D: Deserializer<'de>>(d: D) -> Result<Option<Option<TrunkingType>>, D::Error> {
+    Option::<TrunkingType>::deserialize(d).map(Some)
+}
+
 /// A list of at most [`MAX_ENTRIES`], given up at the first entry over it.
 fn at_most<'de, D: Deserializer<'de>, T: Deserialize<'de>>(d: D, what: &'static str) -> Result<Vec<T>, D::Error> {
     struct List<T>(&'static str, PhantomData<T>);
@@ -502,6 +552,10 @@ fn runs<'de, D: Deserializer<'de>>(d: D) -> Result<Vec<FileRun>, D::Error> {
 
 fn cut_outs<'de, D: Deserializer<'de>>(d: D) -> Result<Vec<FileCutOut>, D::Error> {
     at_most(d, "cut-outs")
+}
+
+fn fitted_plates<'de, D: Deserializer<'de>>(d: D) -> Result<Vec<FilePlate>, D::Error> {
+    at_most(d, "fitted plates")
 }
 
 fn left_out<'de, D: Deserializer<'de>>(d: D) -> Result<Vec<FileLeftOut>, D::Error> {
@@ -626,7 +680,7 @@ fn parse(bytes: &[u8]) -> Result<(FileText<'_>, BTreeMap<AssetHash, PartView>), 
         owners.entry(&d.view).or_insert_with(|| "the door".to_string());
     }
     for d in &file.devices {
-        if let Some(v) = &d.view {
+        for v in d.view.iter().chain(&d.from_left) {
             owners.entry(v).or_insert_with(|| d.name());
         }
     }
@@ -652,6 +706,7 @@ fn content_fingerprint(f: &FileText<'_>, views: &BTreeMap<AssetHash, PartView>) 
         devices: &f.devices,
         drawing_taken: f.drawing_taken.as_deref(),
         enclosure: &f.enclosure,
+        fitted_plates: &f.fitted_plates,
         format: &f.format,
         left_out: &f.left_out,
         project: &f.project,
@@ -681,7 +736,7 @@ pub fn fingerprint(bytes: &[u8]) -> Result<Fingerprint, CmdError> {
 /// # Example
 /// ```
 /// use ecad_electrical::panel::drawing_file::read;
-/// let old = br#"{ "format": "ecad.panel-drawing", "version": 3 }"#;
+/// let old = br#"{ "format": "ecad.panel-drawing", "version": 4 }"#;
 /// assert!(read(old).unwrap_err().to_string().contains("draw the panel again in 3D"));
 /// ```
 pub fn read(bytes: &[u8]) -> Result<DrawingFile, CmdError> {
@@ -710,6 +765,15 @@ pub fn read(bytes: &[u8]) -> Result<DrawingFile, CmdError> {
             return Err(bad(format!("{who} is given twice")));
         }
     }
+    let mut fitted_plates = BTreeMap::new();
+    for p in &file.fitted_plates {
+        let id = given(item_id(&p.id), &p.id, "a fitted plate's id")?;
+        let who = format!("fitted plate {}", clip(&p.id, 60));
+        here(&p.enclosure, &who)?;
+        if fitted_plates.insert(id, fitted_plate(p, &who)?).is_some() || runs.contains_key(&id) || cut_outs.contains_key(&id) {
+            return Err(bad(format!("{who} is given twice")));
+        }
+    }
     let mut devices = BTreeMap::new();
     for d in &file.devices {
         let id = given(device_id(&d.id), &d.id, "a device's id")?;
@@ -735,6 +799,7 @@ pub fn read(bytes: &[u8]) -> Result<DrawingFile, CmdError> {
         enclosure,
         runs,
         cut_outs,
+        fitted_plates,
         devices,
         left_out,
         views,
@@ -751,6 +816,7 @@ fn enclosure(e: &FileEnclosure, views: &BTreeMap<AssetHash, PartView>) -> Result
         location: location(&e.location)?,
         size: size3(e.size, "the enclosure")?,
         size_from: e.size_from,
+        room: e.room.map(|r| length(r, "the room from the plate to the door")).transpose()?,
         plate: face(&e.plate, "the plate")?,
         door: e.door.as_ref().map(|d| face(d, "the door")).transpose()?,
     })
@@ -765,11 +831,11 @@ fn run_name(kind: FileRunKind, id: &str) -> String {
 }
 
 fn run(r: &FileRun, who: &str) -> Result<DrawnRun, CmdError> {
-    let kind = match (r.kind, r.profile, r.style) {
+    let kind = match (r.kind, r.profile, &r.trunking_type) {
         (FileRunKind::Rail, Some(profile), None) => DrawnRunKind::Rail(profile),
-        (FileRunKind::Trunking, None, Some(style)) => DrawnRunKind::Trunking(style),
-        (FileRunKind::Rail, ..) => return Err(bad(format!("{who} must have a `profile`, which may be null, and no `style`"))),
-        (FileRunKind::Trunking, ..) => return Err(bad(format!("{who} must have a `style`, which may be null, and no `profile`"))),
+        (FileRunKind::Trunking, None, Some(t)) => DrawnRunKind::Trunking(t.clone()),
+        (FileRunKind::Rail, ..) => return Err(bad(format!("{who} must have a `profile`, which may be null, and no `type`"))),
+        (FileRunKind::Trunking, ..) => return Err(bad(format!("{who} must have a `type`, which may be null, and no `profile`"))),
     };
     Ok(DrawnRun {
         kind,
@@ -788,13 +854,26 @@ fn run(r: &FileRun, who: &str) -> Result<DrawnRun, CmdError> {
 
 fn cut_out(c: &FileCutOut, who: &str) -> Result<DrawnCutOut, CmdError> {
     Ok(DrawnCutOut {
-        place: CutOutPlace { face: c.face, at: point(c.at, who)? },
+        place: CentrePlace { face: c.face, at: point(c.at, who)? },
         shape: match c.shape {
             ExchangeShape::Round(d) => CutOutShape::Round { diameter: length(d, who)? },
             ExchangeShape::Rect([w, h]) => CutOutShape::Rect { width: length(w, who)?, height: length(h, who)? },
         },
         agreed: match &c.agreed {
-            Some(a) => Some(CutOutPlace { face: a.face, at: point(a.at, who)? }),
+            Some(a) => Some(CentrePlace { face: a.face, at: point(a.at, who)? }),
+            None => None,
+        },
+    })
+}
+
+fn fitted_plate(p: &FilePlate, who: &str) -> Result<DrawnPlate, CmdError> {
+    Ok(DrawnPlate {
+        place: CentrePlace { face: p.face, at: point(p.at, who)? },
+        usage: p.usage,
+        size: size2(p.size, who)?,
+        part: p.part.clone(),
+        agreed: match &p.agreed {
+            Some(a) => Some(CentrePlace { face: a.face, at: point(a.at, who)? }),
             None => None,
         },
     })
@@ -808,13 +887,26 @@ fn device(d: &FileDevice, who: &str, runs: &BTreeMap<PanelItemId, DrawnRun>, vie
             shape,
         })
     };
+    // Seen from the left it is as deep as it is, and as high as it stands.
+    let from_left = |p: &FilePlacement, size: Size3| {
+        let Some(name) = &d.from_left else { return Ok(None) };
+        if p.face != Face::Plate && !p.face.is_door() {
+            return Err(bad(format!("{who} is on neither the plate nor the door, so it must have no from_left")));
+        }
+        let height = if turn(p.turn, who)?.is_sideways() { size.width } else { size.height };
+        view_of(views, name, Size2 { width: size.depth, height }, &format!("{who} from the left")).map(Some)
+    };
     let stands = match (&d.placement, d.front, d.size, d.size_from, d.drawn, &d.view) {
+        (_, None, None, None, None, None) if d.from_left.is_some() => {
+            return Err(bad(format!("{who} has no size, so it must have no from_left")));
+        }
         (None, None, None, None, None, None) => None,
         (Some(p), None, None, None, None, None) => Some(stands(p, None)?),
         (Some(p), Some(front), Some(size), Some(size_from), Some(drawn), Some(view)) => {
             let size = size3(size, who)?;
             let front = position(front, who)?;
-            Some(stands(p, Some(DrawnShape { front, size, size_from, drawn, view: view_of(views, view, size.front(), who)? }))?)
+            let view = view_of(views, view, size.front(), who)?;
+            Some(stands(p, Some(DrawnShape { front, size, size_from, drawn, view, from_left: from_left(p, size)? }))?)
         }
         (Some(_), ..) => return Err(bad(format!("{who} must have all of front, size, size_from, drawn and view, or none of them"))),
         (None, ..) => return Err(bad(format!("{who} has no placement, so it must have no front, size, size_from, drawn or view"))),
@@ -832,7 +924,7 @@ fn device(d: &FileDevice, who: &str, runs: &BTreeMap<PanelItemId, DrawnRun>, vie
     })
 }
 
-fn rail(id: &str, face: EnclosureFace, who: &str, runs: &BTreeMap<PanelItemId, DrawnRun>) -> Result<PanelItemId, CmdError> {
+fn rail(id: &str, face: Face, who: &str, runs: &BTreeMap<PanelItemId, DrawnRun>) -> Result<PanelItemId, CmdError> {
     let on = item_id(id).filter(|i| runs.get(i).is_some_and(|r| matches!(r.kind, DrawnRunKind::Rail(_)) && r.place.face == face));
     on.ok_or_else(|| bad(format!("{who} is on `{}`, which is not a rail of the file on the same face", clip(id, 60))))
 }
@@ -858,7 +950,7 @@ impl DrawingFile {
     /// Whether the file is for enclosure `enclosure` of `doc`, whose project's id is `project`.
     ///
     /// # Errors
-    /// It was made for another project or enclosure, or the id of a run or cut-out is already something else in ECAD.
+    /// It was made for another project or enclosure, or the id of a run, cut-out or fitted plate is already something else in ECAD.
     pub fn check_for(&self, doc: &Document, project: ProjectId, enclosure: EnclosureId) -> Result<(), CmdError> {
         if self.project != project {
             return Err(bad("it was made for another project"));
@@ -874,7 +966,8 @@ impl DrawingFile {
             DrawnRunKind::Trunking(_) => taken(id, |k| matches!(k, PanelItemKind::Trunking { .. })),
         });
         let hole = || self.cut_outs.keys().find(|id| taken(id, |k| matches!(k, PanelItemKind::CutOut { .. })));
-        let ids: Option<&PanelItemId> = run.map(|(id, _)| id).or_else(hole);
+        let plate = || self.fitted_plates.keys().find(|id| taken(id, |k| matches!(k, PanelItemKind::FittedPlate { .. })));
+        let ids: Option<&PanelItemId> = run.map(|(id, _)| id).or_else(hole).or_else(plate);
         match ids {
             Some(id) => Err(bad(format!("{} is already something else in ECAD", item_text(*id)))),
             None => Ok(()),

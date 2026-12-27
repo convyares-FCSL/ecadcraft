@@ -4,7 +4,8 @@
 //! - A face is known by its own component (`Mounting plate`, `Door`) as it is now, whoever made its bodies: the box
 //!   round its large parts, so its screws, hinges and lock do not move it. It must lie flat across the front; a
 //!   door left open is not a face to measure from.
-//! - The enclosure is the box round its large bodies, and each of its four walls is a side of that box.
+//! - The enclosure is the box round its large bodies, and each of its walls is a side of that box, for the inside of the wall too: how thick it
+//!   is, is not measured.
 //!
 //! Excludes: which face a device is at (`standing`) and which one it is kept on (`location`).
 
@@ -31,7 +32,7 @@ fn area(b: &Block) -> f64 {
 }
 
 /// The box round those of `parts` whose largest side is at least the largest of all by `share`.
-fn around_large(name: &str, parts: &[Block], share: f64) -> Option<Block> {
+pub(crate) fn around_large(name: &str, parts: &[Block], share: f64) -> Option<Block> {
     let largest = parts.iter().map(area).fold(0.0, f64::max);
     Block::around(name, parts.iter().filter(|p| area(p) >= largest * share))
 }
@@ -80,8 +81,13 @@ impl Sheets {
     pub(crate) fn face(&self, side: Side) -> Option<&Block> {
         match side {
             Side::Plate => self.plate.block(),
-            Side::Door => self.door.block(),
-            Side::Left | Side::Right | Side::Top | Side::Bottom => self.enclosure.as_ref(),
+            side if side.is_door() => self.door.block(),
+            _ => self.enclosure.as_ref(),
         }
+    }
+
+    /// From the front of the plate to the outer front face of the door, with both in 3D.
+    pub(crate) fn room(&self) -> Option<f64> {
+        Some(self.plate.block()?.min[1] - self.door.block()?.min[1])
     }
 }

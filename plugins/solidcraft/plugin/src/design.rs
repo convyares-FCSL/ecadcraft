@@ -4,7 +4,7 @@
 //! # Semantics
 //! - A component of the panel is one with a [`Role`]. Every body in it belongs to it, and so does every body
 //!   in the components nested inside it, at any depth, up to the next component that has a role of its own.
-//! - An enclosure, a door, a plate, rails or trunking of another cabinet than the design's are none of this panel.
+//! - An enclosure, a door, a plate, a fitted plate, rails or trunking of another cabinet than the design's are none of this panel.
 //! - A component placed more than once is one entry per placement, each with its own bodies. SolidCraft gives the
 //!   bodies of a further placement the name `body (first:1/second:2)`, the placements from the design down.
 //! - Every other body is **loose** ([`Design::loose`]): it belongs to nothing ECAD knows.
@@ -82,7 +82,7 @@ pub(crate) type Choose<'a> = &'a dyn Fn(&[Built], &[Place]) -> Vec<String>;
 pub(crate) struct Built {
     pub(crate) name: String,
     pub(crate) role: Role,
-    /// The ECAD id it carries, for a device.
+    /// The ECAD id it carries, for a device or a fitted plate ([`Role::id_property`]).
     pub(crate) device: Option<String>,
     pub(crate) manufacturer_part_no: Option<String>,
     pub(crate) says: Says,
@@ -172,12 +172,12 @@ impl Built {
         }
     }
 
-    /// Whether it is seen from outside the cabinet: the door, the enclosure, and what is located on one of them.
+    /// Whether it is seen from outside the cabinet: the door, the enclosure, and what is located on the outside of one of them.
     pub(crate) fn is_outside(&self) -> bool {
         match self.role {
             Role::Door | Role::Enclosure => true,
             Role::Plate => false,
-            Role::Device | Role::Rails | Role::Trunking => self.location.side != Side::Plate,
+            Role::Device | Role::Rails | Role::Trunking | Role::FittedPlate => self.location.side.is_outside(),
         }
     }
 
@@ -345,12 +345,12 @@ pub(crate) fn read_with(
                 turn: props["ecad.turn"].as_str().and_then(|s| s.parse().ok()).filter(|t: &u16| *t < 360 && t.is_multiple_of(90)).unwrap_or(0),
                 base: props["ecad.base"].as_str().and_then(rotation_of),
             };
-            let device = props["ecad.device"].as_str().map(str::to_string);
+            let device = role.id_property().and_then(|key| props[key].as_str()).map(str::to_string);
             let location = match role {
-                Role::Device => device.as_deref().map_or(Location::INSIDE, |id| locations.of_device(id)),
-                Role::Door => Location { side: Side::Door, ..Location::INSIDE },
+                Role::Device | Role::FittedPlate => device.as_deref().map_or(Location::PLATE, |id| locations.at(id)),
+                Role::Door => Location { side: Side::DoorOutside, ..Location::PLATE },
                 Role::Rails | Role::Trunking => Location::of_properties(props),
-                Role::Plate | Role::Enclosure => Location::INSIDE,
+                Role::Plate | Role::Enclosure => Location::PLATE,
             };
             tagged.insert(
                 *id,

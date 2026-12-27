@@ -75,12 +75,24 @@ fn a_click_on_the_door_or_what_is_on_it_shows_the_outside_and_hides_the_inside()
 #[test]
 fn a_device_or_trunking_on_a_wall_is_seen_with_the_outside() {
     let mut h = cabinet();
-    crate::export::locate(&mut h, "-K1", "left");
-    crate::export::locate(&mut h, "trunking", "top");
+    crate::export::locate(&mut h, "-K1", "left-outside");
+    crate::export::locate(&mut h, "trunking", "top-outside");
     go(&mut h, json!({"device": "-K1"}));
     assert_eq!(hidden(&h), [RAILS, "Mounting plate"]);
     go(&mut h, json!({"device": "plate"}));
     assert_eq!(hidden(&h), ["-K1", "-K2", "Door", "Enclosure", TRUNKING]);
+}
+
+/// The inside of the door and of a wall is behind the shut door.
+#[test]
+fn what_is_on_the_inside_of_the_door_or_a_wall_is_seen_with_the_inside() {
+    let mut h = cabinet();
+    crate::export::locate(&mut h, "-K1", "left-inside");
+    crate::export::locate(&mut h, "-K2", "door-inside");
+    go(&mut h, json!({"device": "-K2"}));
+    assert_eq!(hidden(&h), ["Door", "Enclosure"]);
+    go(&mut h, json!({"device": "door"}));
+    assert_eq!(hidden(&h), ["-K1", "-K2", RAILS, "Mounting plate", TRUNKING]);
 }
 
 #[test]
@@ -136,7 +148,7 @@ fn a_device_with_no_part_says_so_and_selects_nothing() {
     let mut h = cabinet();
     h.delete_component("-K1");
     let words = go(&mut h, json!({"device": "-K1"}));
-    assert!(words.starts_with("-K1: Main contactor, LC1D09. Located inside. -K1 has no part yet."), "{words}");
+    assert!(words.starts_with("-K1: Main contactor, LC1D09. Located on the mounting plate. -K1 has no part yet."), "{words}");
     assert!(h.selection.is_empty() && h.hidden.is_empty());
     assert!(h.said.last().unwrap().contains("-K1 has no part yet"));
     assert!(h.said.last().unwrap().contains("-K1 has no part yet"));

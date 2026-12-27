@@ -301,6 +301,7 @@ fn an_edit_by_hand_keeps_what_3d_last_said() {
             size: DeviceSize::new(45.0, 90.0, Some(75.0)),
             front: Mm(82.5),
             picture: Picture { view: view(7), fits: Size2::new(45.0, 90.0) },
+            from_left: Some(Picture { view: view(6), fits: Size2::new(75.0, 90.0) }),
         }),
     };
     let run = ItemIn3d::Rail {
@@ -317,6 +318,7 @@ fn an_edit_by_hand_keeps_what_3d_last_said() {
         size: Size3::new(600.0, 800.0, 250.0),
         plate: SheetIn3d { size: Size2::new(530.0, 730.0), view: view(9) },
         door: None,
+        room: None,
         left_out: vec![LeftOut { name: "Earth bar".parse().unwrap(), why: WhyLeftOut::NoDevice }],
     };
     let f = footprint_of(&doc, k[0]).unwrap();

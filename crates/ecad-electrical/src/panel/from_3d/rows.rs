@@ -4,17 +4,17 @@
 //! # Semantics
 //! - They are worked out from the records alone: what ECAD says now beside what 3D last said (`in_3d`). The 3D program's file is not
 //!   read, so a drawing sent and not taken yet has no row.
-//! - `differs-from-3d` and `left-out-of-3d-update` are one row for each enclosure. The first names each device, run and cut-out with
+//! - `differs-from-3d` and `left-out-of-3d-update` are one row for each enclosure. The first names each device, run, cut-out and fitted plate with
 //!   what differs, and the enclosure itself; a detached panel has none, since it is meant to differ.
 //! - An ignored row stays ignored while it says the same of the same things. Another device in it, or another difference of one, is
 //!   another finding.
 //! - Which views are lost is what the engine found ([`crate::checks::images::LostImages`]).
 
-use ecad_model::objects::panel::in_3d::{ItemIn3d, LinkTo3d, OtherFace, WhyLeftOut};
+use ecad_model::objects::panel::in_3d::{ItemIn3d, LinkTo3d, WhyLeftOut};
 use ecad_model::objects::panel::{PanelItemKind, PanelPlacement, Size2};
 use ecad_model::{DeviceId, Document, Enclosure, EnclosureId};
 
-use super::{Placed as _, device_place, ecad_run, place_in_3d, run_in_3d, same, same_front, same_shape, same_size, size_to_take};
+use super::{Placed as _, device_place, ecad_run, place_in_3d, run_in_3d, same, same_front, same_pt, same_shape, same_size, shape_to_take};
 use crate::checks::images::LostImages;
 use crate::checks::{About, Check, CheckSource, Fill, Fix, Key, Kind, Object, Scope, Sentence};
 use crate::devices::tags::tag_words;
@@ -49,10 +49,6 @@ impl CheckSource for From3dRows {
 pub fn reason(why: WhyLeftOut) -> Fill {
     Fill::Word(match why {
         WhyLeftOut::NoDevice => "no device assigned",
-        WhyLeftOut::OnFace(OtherFace::Left) => "on the left side",
-        WhyLeftOut::OnFace(OtherFace::Right) => "on the right side",
-        WhyLeftOut::OnFace(OtherFace::Top) => "on the top",
-        WhyLeftOut::OnFace(OtherFace::Bottom) => "on the bottom",
         WhyLeftOut::OffFace => "on no face",
         WhyLeftOut::BehindDoor => "behind the door",
         WhyLeftOut::UsedTwice => "one device on two parts",
@@ -113,12 +109,17 @@ fn device(tag: &str, d: DeviceId) -> Fill {
 fn of_footprint(doc: &Document, f: &Footprint) -> Vec<&'static str> {
     let Some(said) = f.place.in_3d.as_deref() else { return Vec::new() };
     let mut out = Vec::new();
-    if !device_place(&f.place).zip(place_in_3d(said)).is_some_and(|(a, b)| a.same(&b)) {
+    if !device_place(&f.place).same(&place_in_3d(said)) {
         out.push("place");
     }
     let dev = doc.devices().get(&f.device);
     let own = dev.and_then(|d| d.datasheet.size);
-    if said.shape.is_some_and(|s| !own.is_some_and(|o| same_size(&o, &size_to_take(doc, f.device, s.size, own)))) {
+    let is_as_said = said.shape.is_none_or(|s| {
+        let (size, behind) = shape_to_take(doc, f.device, s.size, s.front, (said.face, f.place.rail.is_some()), own);
+        let own_behind = dev.and_then(|d| d.datasheet.behind);
+        own.is_some_and(|o| same_size(&o, &size)) && behind.is_none_or(|b| own_behind.is_some_and(|o| same(o, b)))
+    });
+    if !is_as_said {
         out.push("size");
     }
     let part = dev.and_then(|d| d.main.as_ref()).and_then(|m| m.manufacturer_part_no.as_ref());
@@ -128,7 +129,7 @@ fn of_footprint(doc: &Document, f: &Footprint) -> Vec<&'static str> {
     out
 }
 
-/// What of a rail, trunking run or cut-out is not as 3D last said it.
+/// What of a rail, trunking run, cut-out or fitted plate is not as 3D last said it.
 fn of_item(it: &ecad_model::PanelItem) -> Vec<&'static str> {
     let Some(said) = &it.in_3d else { return Vec::new() };
     let mut out = Vec::new();
@@ -145,8 +146,14 @@ fn of_item(it: &ecad_model::PanelItem) -> Vec<&'static str> {
         out.extend((!made_alike).then_some("type or size"));
         out.extend((part_no.is_some() && part_no != ours.part_no).then_some("part"));
     } else if let (PanelItemKind::CutOut { at, shape }, ItemIn3d::CutOut { face, at: there, shape: theirs }) = (&it.kind, said) {
-        out.extend((it.face != *face || !super::same_pt(at, there)).then_some("place"));
+        out.extend((it.face != *face || !same_pt(at, there)).then_some("place"));
         out.extend((!same_shape(shape, theirs)).then_some("size"));
+    } else if let (PanelItemKind::FittedPlate { at, size, part, .. }, ItemIn3d::FittedPlate { face, at: there, size: theirs, part_no }) =
+        (&it.kind, said)
+    {
+        out.extend((it.face != *face || !same_pt(at, there)).then_some("place"));
+        out.extend((!same_front(size, theirs)).then_some("size"));
+        out.extend((part_no.is_some() && *part_no != part.manufacturer_part_no).then_some("part"));
     }
     out
 }
@@ -165,6 +172,9 @@ fn of_enclosure(enc: &Enclosure) -> Vec<&'static str> {
     // A door 3D does not have is ECAD's own: an update does not ask about it either.
     if said.door.is_some() && !alike(enc.door, said.door.map(|d| d.size)) {
         out.push("the door");
+    }
+    if said.room.is_some_and(|r| enc.door.is_some() && !enc.room.is_some_and(|o| same(o, r))) {
+        out.push("plate to door");
     }
     out
 }
@@ -223,7 +233,7 @@ pub(crate) fn lost_views(doc: &Document, lost: &LostImages) -> Vec<Check> {
         let sheets = [(Some(said.plate), "the plate"), (said.door, "the door")];
         let mut names: Vec<Sentence> =
             (sheets.iter()).filter(|(s, _)| s.is_some_and(|s| lost.contains_key(&s.view))).map(|(_, w)| Sentence::subject(Fill::Word(w))).collect();
-        let gone = |f: &Footprint| f.place.in_3d.as_ref().and_then(|d| d.shape).is_some_and(|s| lost.contains_key(&s.picture.view));
+        let gone = |f: &Footprint| f.place.in_3d.as_ref().and_then(|d| d.shape).is_some_and(|s| s.views().any(|v| lost.contains_key(&v)));
         names.extend(by_tag(doc, *e).iter().filter(|(_, f)| gone(f)).map(|(tag, f)| Sentence::subject(device(tag, f.device))));
         if names.is_empty() {
             return None;
@@ -237,6 +247,5 @@ pub(crate) fn lost_views(doc: &Document, lost: &LostImages) -> Vec<Check> {
 /// Every part view the project names.
 pub fn views(doc: &Document) -> std::collections::BTreeSet<ecad_model::objects::underlay::AssetHash> {
     let of_enclosures = doc.enclosures().values().filter_map(|e| e.in_3d.as_ref()).flat_map(|s| s.views());
-    let placed = doc.representations().values().filter_map(|r| if let ecad_model::Form::Footprint(p) = &r.form { p.in_3d.as_ref() } else { None });
-    of_enclosures.chain(placed.filter_map(|d| Some(d.shape?.picture.view))).collect()
+    of_enclosures.chain(doc.representations().values().flat_map(|r| r.form.views())).collect()
 }

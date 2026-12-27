@@ -2,16 +2,19 @@
 //!
 //! # Semantics
 //! - One design holds one panel. The record has the exchange file's version and fingerprint, the project, the enclosure, its location
-//!   and size, whether it has a door, the cut-outs, where in the exchange folder it was read from, and of each device its id, tag,
-//!   description, location, place, size and part. It says nothing of 3D: which part is which device is on the parts (`links`).
+//!   and size, whether it has a door, the cut-outs, the fitted plates, where in the exchange folder it was read from, and of each device its id,
+//!   tag, description, location, place, size, part and whether it goes through its face. It says nothing of 3D: which part is which device is on
+//!   the parts (`links`).
+//! - A fitted plate is called as ECADCraft calls it, by its use and its number among those of that use.
 //! - A device's `agreed` is ECAD's place for it while 3D has taken that one, which only a box made there does (`boxes`). Another import
 //!   leaves it as it is while ECAD has taken no drawing since, and takes it off after that.
 //! - [`RECORD`] is this record's own version. A design with another was made by a plugin that drew the panel itself, and is refused in
-//!   words ([`Held::Older`]).
+//!   words ([`Held::Older`]). One of an exchange file of an earlier version is not read either, and the next import puts the panel in its place
+//!   ([`Held::Earlier`]): which part is which device stays.
 
 use serde_json::{Value, json};
 
-use crate::exchange::{self, Exchange, Run};
+use crate::exchange::{self, Exchange, PlateUse, Run};
 use crate::panel_drawing::{rounded, text};
 use crate::waiting::Place;
 use crate::{Error, Host};
@@ -24,8 +27,13 @@ pub(crate) enum Held {
     Nothing,
     /// A record this plugin does not read.
     Older,
+    /// The panel as an exchange file of an earlier version had it.
+    Earlier(Value),
     Panel(Value),
 }
+
+/// Why nothing can be done with a panel of an earlier exchange file, and what to do.
+pub(crate) const EARLIER: &str = "this design has its panel as an earlier ECADCraft exported it: press Export for 3D in ECADCraft and then Import/Refresh here, which changes nothing you assigned";
 
 /// Why a design with an older record is not used, and what to do.
 pub(crate) const OLDER: &str = "this design was built by an earlier version of the ECAD plugin, which drew the panel itself: open the cabinet as it was before that import, or copy its parts into a new design, and import the panel there";
@@ -44,8 +52,10 @@ pub(crate) fn held(document: &Value) -> Held {
     let panel = &document["panel"];
     if panel.is_null() {
         Held::Nothing
-    } else if panel["record"] != RECORD || panel["version"] != exchange::VERSION {
+    } else if panel["record"] != RECORD {
         Held::Older
+    } else if panel["version"] != exchange::VERSION {
+        Held::Earlier(panel.clone())
     } else {
         Held::Panel(panel.clone())
     }
@@ -54,11 +64,12 @@ pub(crate) fn held(document: &Value) -> Held {
 /// The panel in `document`, for an entry that needs one.
 ///
 /// # Errors
-/// `unsupported` with none, or with an older record.
+/// `unsupported` with none, or with an older record or one of an earlier exchange file.
 pub(crate) fn panel(document: &Value) -> Result<Value, Error> {
     match held(document) {
         Held::Panel(p) => Ok(p),
         Held::Older => Err(Error::Unsupported(OLDER.into())),
+        Held::Earlier(_) => Err(Error::Unsupported(EARLIER.into())),
         Held::Nothing => Err(Error::Unsupported("no panel is imported in this design: press Import/Refresh first".into())),
     }
 }
@@ -78,17 +89,60 @@ fn exported(x: &Exchange, d: &exchange::Device) -> Value {
     if let Some(s) = d.size {
         o["size"] = json!(s.map(rounded));
     }
-    for (key, words) in [("manufacturer", &d.part.manufacturer), ("manufacturer_part_no", &d.part.manufacturer_part_no)] {
+    if d.goes_through() {
+        o["goes_through"] = json!(true);
+        o["behind"] = json!(d.behind.map(rounded));
+    }
+    put_part(&mut o, &d.part);
+    o
+}
+
+/// Put what the export gives of `part` into `o`.
+fn put_part(o: &mut Value, part: &exchange::Part) {
+    for (key, words) in [("manufacturer", &part.manufacturer), ("manufacturer_part_no", &part.manufacturer_part_no)] {
         if let Some(w) = words.as_deref().and_then(text) {
             o[key] = json!(w);
         }
     }
-    o
+}
+
+/// What ECADCraft calls a fitted plate of `usage`, before its number, and what the list does, which has room for seven letters.
+fn called(usage: PlateUse) -> (&'static str, &'static str) {
+    match usage {
+        PlateUse::Gland => ("Gland plate", "Gland"),
+        PlateUse::Connector => ("Connector plate", "Conn."),
+        PlateUse::Mounting => ("Side mounting plate", "Side"),
+    }
+}
+
+/// The fitted plates of `x`, each with its name.
+fn plates_of(x: &Exchange) -> Vec<Value> {
+    let plate = |(i, p): (usize, &exchange::FittedPlate)| {
+        let n = x.fitted_plates.iter().take(i + 1).filter(|o| o.usage == p.usage).count();
+        let (name, short) = called(p.usage);
+        let mut exported = json!({});
+        put_part(&mut exported, &p.part);
+        json!({
+            "id": p.id, "use": p.usage.word(), "face": p.face.word(), "name": format!("{name} {n}"), "short": format!("{short} {n}"),
+            "exported": exported,
+        })
+    };
+    x.fitted_plates.iter().enumerate().map(plate).collect()
 }
 
 /// The devices of the record `panel`.
 pub(crate) fn devices(panel: &Value) -> impl Iterator<Item = &Value> {
     panel["devices"].as_array().into_iter().flatten()
+}
+
+/// The cut-outs of the record `panel`.
+pub(crate) fn cut_outs(panel: &Value) -> impl Iterator<Item = &Value> {
+    panel["cut_outs"].as_array().into_iter().flatten()
+}
+
+/// The fitted plates of the record `panel`.
+pub(crate) fn fitted_plates(panel: &Value) -> impl Iterator<Item = &Value> {
+    panel["fitted_plates"].as_array().into_iter().flatten()
 }
 
 /// The record of `x`, read from `place`, in a design that held `before`.
@@ -102,7 +156,7 @@ pub(crate) fn of(x: &Exchange, place: Option<&Place>, before: Option<&Value>) ->
             })
         })
         .collect();
-    let cut_outs = x.cut_outs.iter().map(|c| json!({"id": c.id, "face": c.face.word(), "at": c.at, "shape": c.shape.to_json()}));
+    let cut_outs = x.cut_outs.iter().map(|c| json!({"id": c.id, "face": c.face.word(), "plate": c.plate, "at": c.at, "shape": c.shape.to_json()}));
     // A panel given as text has no place of its own, and goes back to where the design's came from.
     let place = place.map(Place::to_json).or_else(|| before.map(|b| b["place"].clone()));
     json!({
@@ -117,6 +171,7 @@ pub(crate) fn of(x: &Exchange, place: Option<&Place>, before: Option<&Value>) ->
         "size": x.enclosure.size,
         "has_door": x.enclosure.door.is_some(),
         "cut_outs": cut_outs.collect::<Vec<Value>>(),
+        "fitted_plates": plates_of(x),
         "devices": devices,
         "place": place,
     })

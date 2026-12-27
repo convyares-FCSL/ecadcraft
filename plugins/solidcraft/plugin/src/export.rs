@@ -1,15 +1,20 @@
 //! The entry `export`: write how the panel stands in 3D now as the panel drawing file (`panel_drawing`), for ECADCraft.
 //!
 //! # Semantics
-//! - Everything is measured as it is now: the plate and the door, each rail and trunking run, each device of the export, and the holes that
-//!   are ECAD's cut-outs. What is left out is in the file by its name with why.
-//! - A device, and each rail and trunking run, is on the face it is located at (`location`), wherever it stands: inside is the plate. One
-//!   that stands well off that face (`standing`) is exported all the same and named. What is located on a face that is not in 3D is left out.
+//! - Everything is measured as it is now: the plate and the door, each fitted plate, each rail and trunking run, each device of the export, and
+//!   the holes that are ECAD's cut-outs. What is left out is in the file by its name with why.
+//! - A device, a fitted plate, and each rail and trunking run, is on the face it is located at (`location`), wherever it stands. One that stands
+//!   well off that face (`standing`) is exported all the same and named. What is located on a face that is not in 3D is left out.
+//! - `front` is how far a device's foremost point stands from its face, towards whoever looks at that face.
 //! - A device that is a plain box is its rectangle. Any other part is drawn once and kept (`kept`): its view is exported again until its
 //!   faces and edges have changed. Where that cannot be told, nothing is written and the form of `export-with` opens, which names the parts
 //!   and asks.
-//! - On the door only what stands in front of the door's face is drawn. A body behind it is left out and one that passes through is cut
-//!   there.
+//! - A device on the plate or the door has an outline from the cabinet's left as well, of all of it as it stands. It is traced from its silhouette alone, with no
+//!   drawing, and kept by the same rule; a plain box is its rectangle.
+//! - On the outside of the door or a wall only what stands in front of that face is drawn. A body behind it is left out and one that passes
+//!   through is cut there.
+//! - A cut-out of ECAD is looked for in the fitted plate it is in, when that is assigned, and else in the mounting plate, the door or the wall. Of
+//!   a wall only the outermost [`SLICE_MM`] are drawn for that, as the wall behind it would show through the hole; what is drawn is not exported.
 //! - `ecad.drawn` on a part's component says how it is drawn, as the person chose: a device in detail unless it says `outline`, the plate and
 //!   the door as an outline unless it says `detailed`.
 //! - The rails and trunking are what the components assigned as them hold (`rails`). Each gets an id worked out from the enclosure's id and its
@@ -31,7 +36,7 @@ use crate::door::{self, Open};
 use crate::entries::{GRANT, MADE_BY, count, granted};
 
 use crate::facing::{self, Flat, NOT_TURNED, Pose, Rotation, Side};
-use crate::kept::{Found, Kept};
+use crate::kept::{Found, Kept, Seen};
 use crate::location::{self, Locations};
 use crate::panel_drawing::{self, lengths, rounded, text};
 use crate::part_view::{Hole, Line, Mm, PartView, Region};
@@ -39,10 +44,10 @@ use crate::rails::{self, Run, is_square};
 use crate::record;
 use crate::role::Role;
 use crate::shape::{Counted, Same, Shape};
-use crate::sheet::{Sheet, Sheets};
+use crate::sheet::{Sheet, Sheets, around_large};
 use crate::standing;
 use crate::stood::{self, Stood, left_off};
-use crate::studio::{Studio, Subject, Swing};
+use crate::studio::{self, Studio, Subject, Swing};
 use crate::waiting::Place;
 use crate::{Error, Host};
 
@@ -52,10 +57,12 @@ const NOT_SURE: &str = "not_sure";
 const FOLDER: &str = "folder";
 /// The file each view passes through, in the project's subfolder.
 const VIEW_FILE: &str = "part-view.svg";
-/// How far, in millimetres, a body has to stand in front of the door to be drawn.
+/// How far, in millimetres, a body has to stand in front of the door or a wall to be drawn on the outside of it.
 const IN_FRONT_MM: f64 = 1.0;
+/// How much of a wall is drawn to find the holes in it: less than any wall is thick.
+const SLICE_MM: f64 = 0.5;
 
-/// Room round a body that is cut, so the cut takes all behind the door.
+/// Room round a body that is cut, so the cut takes all behind the face.
 const CUT_ROOM_MM: f64 = 5.0;
 /// How far a hole's size, and one that was not moved, may be from the cut-out's.
 const HOLE_MM: f64 = 0.05;
@@ -84,19 +91,44 @@ impl Desk {
     }
 }
 
+/// Whose cut-outs a part is looked for.
+#[derive(Debug, Clone, PartialEq)]
+enum HolesOf {
+    /// Those in the mounting plate, the door or a wall, by its outside.
+    Face(Side),
+    /// Those in the fitted plate with this id.
+    FittedPlate(String),
+}
+
 /// One part with a view.
 struct Part {
-    /// What its view is kept under: a device's id or a face's word.
+    /// What its view is kept under: a device's or a fitted plate's id, or a face's word.
     key: String,
     /// What the person calls it.
     name: String,
     built: usize,
     pose: Pose,
-    /// The door's front, for a part on the door: its place in the design's y.
-    door: Option<f64>,
+    /// How far out its face is, for a part of which only what stands in front of that is drawn.
+    cut: Option<f64>,
+    /// `None` for a device.
+    holes_of: Option<HolesOf>,
     /// The bodies drawn, by their place in the component's list.
     bodies: Vec<usize>,
     detailed: bool,
+}
+
+impl Part {
+    /// Whether it has an outline from the cabinet's left: a device on the plate or the door.
+    fn has_side(&self) -> bool {
+        self.holes_of.is_none() && (self.pose.side == Side::Plate || self.pose.side.is_door())
+    }
+}
+
+/// The view of a plain box.
+fn rectangle([w, h]: Mm) -> PartView {
+    let corners = [[0.0, 0.0], [w, 0.0], [w, h], [0.0, h]];
+    let outline = Region { outer: Line::Path(corners.map(|c| (c, None)).to_vec()), holes: Vec::new() };
+    PartView::of([w, h], &[outline], &[]).0
 }
 
 /// Why a component is not placed, as the file says it.
@@ -138,12 +170,14 @@ pub(crate) fn export(host: &mut dyn Host, params: &Value) -> Result<Value, Error
     let mut design = design::read(host, panel["enclosure"].as_str().unwrap_or_default(), &Locations::of(&document))?;
     let opened = open_door(host, &design)?;
     let mut desk = Desk { studio: None, place, folder };
-    if let Some(open) = opened {
+    if let Some(open) = &opened {
         let studio = desk.studio(host)?;
-        shut(host, studio, &mut design, &open)?;
+        shut(host, studio, &mut design, open)?;
     }
     let sheets = Sheets::of(&design.built);
-    let mut run = Exporting { panel: &panel, design, sheets, kept: Kept::open(&document, folder.is_some()), notes: Vec::new(), left_out: Vec::new() };
+    let room = sheets.room().filter(|_| opened.is_none());
+    let mut run =
+        Exporting { panel: &panel, design, sheets, room, kept: Kept::open(&document, folder.is_some()), notes: Vec::new(), left_out: Vec::new() };
     let found = run.find()?;
     let drawn = run.views(host, &found, not_sure, &mut desk);
     let asked = match drawn {
@@ -184,6 +218,7 @@ pub(crate) fn export(host: &mut dyn Host, params: &Value) -> Result<Value, Error
         "devices_placed": found.devices.len(),
         "views": file["views"].as_object().map_or(0, serde_json::Map::len),
         "views_drawn_now": views.drawn_now,
+        "outlines_drawn_now": views.outlined_now,
         "left_out": file["left_out"],
         "message": words,
     }))
@@ -225,7 +260,7 @@ pub(crate) fn open_door(host: &mut dyn Host, design: &Design) -> Result<Option<O
 fn shut(host: &mut dyn Host, studio: &Studio, design: &mut Design, open: &Open) -> Result<(), Error> {
     let on_it = |c: &Built| match c.role {
         Role::Door => true,
-        Role::Device | Role::Rails | Role::Trunking => c.location.side == Side::Door,
+        Role::Device | Role::Rails | Role::Trunking | Role::FittedPlate => c.location.side.is_door(),
         Role::Plate | Role::Enclosure => false,
     };
     let moved: Vec<usize> = design.built.iter().enumerate().filter(|(_, c)| on_it(c)).map(|(i, _)| i).collect();
@@ -250,11 +285,25 @@ fn shut(host: &mut dyn Host, studio: &Studio, design: &mut Design, open: &Open) 
     Ok(())
 }
 
+/// One fitted plate as it stands.
+struct Fitted {
+    /// Its id, and its use in ECAD.
+    id: String,
+    usage: Value,
+    name: String,
+    side: Side,
+    /// The box round its large bodies, in the design and on its face.
+    block: Block,
+    flat: Flat,
+    part: Value,
+}
+
 /// Where everything is.
 struct Placed {
-    /// Those with a view: the plate, the door, then each device placed.
+    /// Those with a view: the plate, the door, each device placed, then the fitted plates and the walls that ECAD's cut-outs are looked for in.
     parts: Vec<Part>,
     runs: Vec<Run>,
+    fitted: Vec<Fitted>,
     stood: Vec<Stood>,
     /// The part of each device placed, by its id.
     devices: BTreeMap<String, usize>,
@@ -265,6 +314,62 @@ struct Drawn {
     /// By the part's place in the list: the view and what it is.
     of: Vec<(PartView, &'static str)>,
     drawn_now: usize,
+    /// The outline from the left of each device that has one, by the part's place in the list.
+    from_left: BTreeMap<usize, PartView>,
+    outlined_now: usize,
+}
+
+/// One view of each part: kept already, or to draw.
+struct Wanted {
+    seen: Seen,
+    /// The key of each part's, by the part's place in the list.
+    keys: BTreeMap<usize, String>,
+    /// The parts to draw with their shapes, and each part of a shape that is there already with the one that has it.
+    todo: Vec<(usize, Shape)>,
+    alike: Vec<(usize, usize)>,
+}
+
+impl Wanted {
+    fn new(seen: Seen) -> Wanted {
+        Wanted { seen, keys: BTreeMap::new(), todo: Vec::new(), alike: Vec::new() }
+    }
+
+    /// Look for the view of part `i`, `part` by its key, which is of `shape`. The bodies that cannot be compared, when that has to be asked.
+    fn look(&mut self, host: &mut dyn Host, kept: &mut Kept, (i, part): (usize, &str), shape: Shape, not_sure: NotSure) -> Option<Vec<String>> {
+        let mut asked = None;
+        let key = match kept.find(host, self.seen, part, &shape) {
+            Found::Same(key) => Some(key),
+            Found::NotSure(key, _) if not_sure == NotSure::Keep => Some(key),
+            Found::NotSure(_, _) if not_sure == NotSure::Draw => None,
+            Found::NotSure(_, bodies) => {
+                asked = Some(bodies);
+                None
+            }
+            Found::Nothing => None,
+        };
+        if let Some(key) = key {
+            self.uses(kept, i, part, key);
+        } else if let Some((of, _)) = self.todo.iter().find(|(_, s)| shape.compare(s) == Same::Yes) {
+            self.alike.push((i, *of));
+        } else {
+            self.todo.push((i, shape));
+        }
+        asked
+    }
+
+    fn uses(&mut self, kept: &mut Kept, i: usize, part: &str, key: String) {
+        kept.uses(self.seen, part, &key);
+        self.keys.insert(i, key);
+    }
+
+    /// Give the parts alike the view of the one that was drawn.
+    fn share(&mut self, kept: &mut Kept, parts: &[Part]) {
+        for (i, of) in std::mem::take(&mut self.alike) {
+            if let (Some(p), Some(key)) = (parts.get(i), self.keys.get(&of).cloned()) {
+                self.uses(kept, i, &p.key, key);
+            }
+        }
+    }
 }
 
 enum Views {
@@ -277,6 +382,8 @@ struct Exporting<'a> {
     panel: &'a Value,
     design: Design,
     sheets: Sheets,
+    /// From the front of the plate to that of the door. Where an open door is when shut is known to a few millimetres only, so then it is `None`.
+    room: Option<f64>,
     kept: Kept,
     /// What else the person should know.
     notes: Vec<String>,
@@ -286,9 +393,22 @@ struct Exporting<'a> {
 /// Why what is located on `side` is not placed, when that is not in 3D.
 fn not_there(side: Side) -> &'static str {
     match side {
-        Side::Plate => "is located inside and no mounting plate is assigned",
-        Side::Door => "is located on the door and no door is assigned",
-        Side::Left | Side::Right | Side::Top | Side::Bottom => "is located on a wall and no enclosure is assigned",
+        Side::Plate => "is located on the mounting plate and none is assigned",
+        side if side.is_door() => "is located on the door and no door is assigned",
+        _ => "is located on a wall and no enclosure is assigned",
+    }
+}
+
+/// What a sentence calls the plate, the door or the wall whose outside is `side`.
+fn of_cabinet(side: Side) -> &'static str {
+    match side.outside() {
+        Side::Plate => "plate",
+        Side::DoorOutside | Side::DoorInside => "door",
+        Side::LeftOutside | Side::LeftInside => "left side",
+        Side::RightOutside | Side::RightInside => "right side",
+        Side::TopOutside | Side::TopInside => "top",
+        Side::BottomOutside | Side::BottomInside => "bottom",
+        Side::BackOutside => "back",
     }
 }
 
@@ -312,9 +432,12 @@ fn pose_of(c: &Built, side: Side, b: &Block, exported: &Value) -> Pose {
     Pose { side, turn: (quarter + first) % 360, flat }
 }
 
-/// The bodies of the face `c`, measured as `sheet`, that lie on it: what sticks out past its edges, such as a hinge, is not drawn.
-fn on_sheet(c: &Built, sheet: &Block) -> Vec<usize> {
-    let within = |b: &Block| [0, 2].iter().all(|k| b.min[*k] >= sheet.min[*k] - 0.05 && b.max[*k] <= sheet.max[*k] + 0.05);
+/// The bodies of `c`, which is measured as `sheet` on `side`, that lie on it: what sticks out past its edges, such as a hinge, is not drawn.
+fn on_sheet(c: &Built, side: Side, sheet: &Flat) -> Vec<usize> {
+    let within = |b: &Block| {
+        let b = side.flat_box(b);
+        (0..2).all(|k| b.min[k] >= sheet.min[k] - 0.05 && b.max[k] <= sheet.max[k] + 0.05)
+    };
     c.bodies.iter().enumerate().filter(|(_, b)| within(&b.block)).map(|(i, _)| i).collect()
 }
 
@@ -340,17 +463,21 @@ impl Exporting<'_> {
         if self.sheets.door == Sheet::Absent && self.panel["has_door"] == true {
             self.notes.push("no door is assigned, so the panel is exported as having none".into());
         }
-        let mut found = Placed { parts: Vec::new(), runs: Vec::new(), stood, devices: BTreeMap::new() };
-        for (role, side) in [(Role::Plate, Side::Plate), (Role::Door, Side::Door)] {
+        let mut found = Placed { parts: Vec::new(), runs: Vec::new(), fitted: Vec::new(), stood, devices: BTreeMap::new() };
+        for (role, side) in [(Role::Plate, Side::Plate), (Role::Door, Side::DoorOutside)] {
             let face = self.design.built.iter().enumerate().find(|(_, c)| c.role == role && !c.bodies.is_empty());
             let (Some((i, c)), Some(block)) = (face, self.sheets.face(side)) else { continue };
             let pose = Pose { side, turn: 0, flat: side.flat_box(block) };
             let detailed = c.says.drawn.as_deref() == Some("detailed");
             let name = if role == Role::Plate { "the mounting plate" } else { "the door" };
-            found.parts.push(Part { key: role.word().into(), name: name.into(), built: i, pose, door: None, bodies: on_sheet(c, block), detailed });
+            let bodies = on_sheet(c, side, &pose.flat);
+            let holes_of = Some(HolesOf::Face(side));
+            found.parts.push(Part { key: role.word().into(), name: name.into(), built: i, pose, cut: None, holes_of, bodies, detailed });
         }
         self.find_runs(&mut found);
         self.find_devices(&mut found);
+        self.find_fitted(&mut found);
+        self.find_walls(&mut found);
         self.name_well_off(&found);
         if found.runs.is_empty() {
             self.notes.push("no rails or trunking are assigned: to export them, select their components, click Rails or Trunking in Devices and press Assign/Unassign".into());
@@ -378,6 +505,82 @@ impl Exporting<'_> {
         }
     }
 
+    /// The fitted plates of the export, each on its face or left out, and each as a part when ECAD has cut-outs in it.
+    fn find_fitted(&mut self, found: &mut Placed) {
+        let panel = self.panel;
+        let mut without: Vec<&str> = Vec::new();
+        for p in record::fitted_plates(panel) {
+            let (Some(id), Some(name)) = (p["id"].as_str(), p["name"].as_str()) else { continue };
+            let is_it = |c: &Built| c.role == Role::FittedPlate && c.device.as_deref() == Some(id) && !c.bodies.is_empty();
+            let of: Vec<(usize, &Built)> = self.design.built.iter().enumerate().filter(|(_, c)| is_it(c)).collect();
+            let (i, c) = match of.as_slice() {
+                [] => {
+                    without.push(name);
+                    continue;
+                }
+                [one] => *one,
+                _ => {
+                    self.leave(name, "off_face", None, Some("is in 3D more than once"));
+                    continue;
+                }
+            };
+            let side = c.location.side;
+            let blocks: Vec<Block> = c.bodies.iter().map(|b| b.block.clone()).collect();
+            let block = around_large(name, &blocks, 0.5).filter(|_| is_square(&c.rotation));
+            let why = if self.sheets.face(side).is_none() { not_there(side) } else { "does not stand square" };
+            let Some(block) = block.filter(|_| self.sheets.face(side).is_some()) else {
+                self.leave(name, "off_face", None, Some(why));
+                continue;
+            };
+            let flat = side.flat_box(&block);
+            let holes_of = Some(HolesOf::FittedPlate(id.to_string()));
+            if record::cut_outs(panel).any(|cut| cut["plate"] == id) {
+                let pose = Pose { side, turn: 0, flat };
+                let bodies = on_sheet(c, side, &flat);
+                found.parts.push(Part { key: id.into(), name: name.into(), built: i, pose, cut: None, holes_of, bodies, detailed: false });
+            }
+            let part = part_as(Some(&p["exported"]), c.manufacturer_part_no.as_deref());
+            found.fitted.push(Fitted { id: id.into(), usage: p["use"].clone(), name: name.into(), side, block, flat, part });
+        }
+        if !without.is_empty() {
+            let verb = if without.len() == 1 { "has" } else { "have" };
+            self.notes.push(format!("{} {verb} no part assigned, so nothing is exported of {}", without.join(", "), crate::links::it(without.len())));
+        }
+    }
+
+    /// The walls that ECAD has cut-outs in, each as a part of which only the outermost is drawn.
+    fn find_walls(&mut self, found: &mut Placed) {
+        let Some(all) = self.sheets.enclosure.clone() else { return };
+        let Some((i, c)) = self.design.built.iter().enumerate().find(|(_, c)| c.role == Role::Enclosure && !c.bodies.is_empty()) else { return };
+        for side in Side::ALL.into_iter().filter(|s| s.is_outside() && !s.is_door()) {
+            let holes_of = HolesOf::Face(side);
+            if !record::cut_outs(self.panel).any(|cut| self.holes_of(cut, found).as_ref() == Some(&holes_of)) {
+                continue;
+            }
+            let pose = Pose { side, turn: 0, flat: side.flat_box(&all) };
+            let cut = side.plane(&all) - SLICE_MM;
+            let bodies = c.bodies.iter().enumerate().filter(|(_, b)| side.flat_box(&b.block).max[2] > cut + 0.01).map(|(i, _)| i).collect();
+            let name = format!("the enclosure's {}", of_cabinet(side));
+            found.parts.push(Part {
+                key: side.word().into(),
+                name,
+                built: i,
+                pose,
+                cut: Some(cut),
+                holes_of: Some(holes_of),
+                bodies,
+                detailed: false,
+            });
+        }
+    }
+
+    /// What the cut-out `cut` of the record is a hole in.
+    fn holes_of(&self, cut: &Value, found: &Placed) -> Option<HolesOf> {
+        let in_plate = cut["plate"].as_str().filter(|id| found.fitted.iter().any(|f| f.id == *id));
+        let face = || cut["face"].as_str().and_then(Side::of_word).map(|side| HolesOf::Face(side.outside()));
+        in_plate.map(|id| HolesOf::FittedPlate(id.to_string())).or_else(face)
+    }
+
     /// Name what stands well off the face it is located at.
     fn name_well_off(&mut self, found: &Placed) {
         let is_off = |b: &Block, side: Side| standing::is_well_off(b, side, &self.sheets);
@@ -388,7 +591,8 @@ impl Exporting<'_> {
             is_off(&b, p.pose.side).then(|| of(&p.name, p.pose.side))
         });
         let runs = found.runs.iter().filter(|r| is_off(&r.block, r.side)).map(|r| of(&format!("`{}`", r.called), r.side));
-        let mut off: Vec<String> = devices.chain(runs).collect();
+        let fitted = found.fitted.iter().filter(|f| is_off(&f.block, f.side)).map(|f| of(&f.name, f.side));
+        let mut off: Vec<String> = devices.chain(runs).chain(fitted).collect();
         if !off.is_empty() {
             off.sort_by(|a, b| crate::links::in_order(a, b));
             self.notes
@@ -419,8 +623,8 @@ impl Exporting<'_> {
                 out.push((s.name.clone(), "off_face", Some(s.id.clone()), Some(not_there(side))));
                 continue;
             };
-            let front = (side == Side::Door).then_some(face.min[1]);
-            let seen = |b: &Body| front.is_none_or(|f| b.block.min[1] < f - IN_FRONT_MM);
+            let cut = side.is_outside().then(|| side.plane(face));
+            let seen = |b: &Body| cut.is_none_or(|f| side.flat_box(&b.block).max[2] > f + IN_FRONT_MM);
             let bodies: Vec<usize> = c.bodies.iter().enumerate().filter(|(_, b)| seen(b)).map(|(i, _)| i).collect();
             if bodies.is_empty() {
                 out.push((c.name.clone(), "behind_door", Some(s.id.clone()), None));
@@ -432,7 +636,8 @@ impl Exporting<'_> {
                 name: s.name.clone(),
                 built: i,
                 pose: pose_of(c, side, &b, device),
-                door: front,
+                cut,
+                holes_of: None,
                 bodies,
                 detailed: c.says.drawn.as_deref() != Some("outline"),
             });
@@ -445,10 +650,7 @@ impl Exporting<'_> {
     /// Each part's view: kept, or drawn now.
     fn views(&mut self, host: &mut dyn Host, found: &Placed, not_sure: NotSure, desk: &mut Desk) -> Result<Views, Error> {
         // First what each part has, so that a question comes before any drawing.
-        let mut keys: Vec<Option<String>> = Vec::new();
-        // The parts to draw with their shapes, and each part of a shape that is there already with the one that has it.
-        let mut todo: Vec<(usize, Shape)> = Vec::new();
-        let mut alike: Vec<(usize, usize)> = Vec::new();
+        let (mut fronts, mut sides) = (Wanted::new(Seen::Front), Wanted::new(Seen::FromLeft));
         let mut unsure: Vec<(String, String)> = Vec::new();
         let all = found.parts.len().max(1) as f32;
         for (i, p) in found.parts.iter().enumerate() {
@@ -461,51 +663,35 @@ impl Exporting<'_> {
                 && one.is_block()
                 && !self.is_cut_away(p)
             {
-                keys.push(None);
                 continue;
             }
             let counted: Vec<Counted> = bodies.iter().map(|b| b.counted.clone()).collect();
-            let cut = p.door.filter(|f| bodies.iter().any(|b| b.block.max[1] > *f)).map(|f| p.pose.local([0.0, f, 0.0])[2]);
+            let cut = p.cut.filter(|f| bodies.iter().any(|b| p.pose.side.flat_box(&b.block).min[2] < *f)).map(|f| p.pose.flat.max[2] - f);
             let shape = Shape::read(host, &counted, p.pose.size(), cut, &|v| p.pose.local(v))?;
-            let key = match self.kept.find(host, &p.key, &shape) {
-                Found::Same(key) => Some(key),
-                Found::NotSure(key, _) if not_sure == NotSure::Keep => Some(key),
-                Found::NotSure(_, _) if not_sure == NotSure::Draw => None,
-                Found::NotSure(_, bodies) => {
-                    unsure.push((p.name.clone(), format!("too many faces to read in {}", bodies.join(", "))));
-                    None
-                }
-                Found::Nothing => None,
-            };
-            if let Some(key) = &key {
-                self.kept.uses(&p.key, key);
-            } else if let Some((of, _)) = todo.iter().find(|(_, s)| shape.compare(s) == Same::Yes) {
-                alike.push((i, *of));
-            } else {
-                todo.push((i, shape));
+            let side = if p.has_side() { Some(self.shape_from_left(host, p, &shape)?) } else { None };
+            let mut asked = fronts.look(host, &mut self.kept, (i, &p.key), shape, not_sure);
+            if let Some(side) = side {
+                let of_side = sides.look(host, &mut self.kept, (i, &p.key), side, not_sure);
+                asked = asked.or(of_side);
             }
-            keys.push(key);
+            if let Some(bodies) = asked {
+                unsure.push((p.name.clone(), format!("too many faces to read in {}", bodies.join(", "))));
+            }
         }
         if !unsure.is_empty() {
             return Ok(Views::Ask(unsure));
         }
-        let drawn_now = todo.len();
-        self.draw(host, found, &mut keys, todo, desk)?;
-        for (i, of) in alike {
-            let key = keys.get(of).cloned().flatten();
-            if let (Some(p), Some(key), Some(k)) = (found.parts.get(i), key, keys.get_mut(i)) {
-                self.kept.uses(&p.key, &key);
-                *k = Some(key);
-            }
-        }
+        let drawn_now = fronts.todo.len();
+        self.draw(host, found, &mut fronts, desk)?;
+        fronts.share(&mut self.kept, &found.parts);
+        let outlined_now = self.outline(host, found, &mut sides)?;
+        sides.share(&mut self.kept, &found.parts);
         let mut of = Vec::new();
-        for (p, key) in found.parts.iter().zip(&keys) {
-            let (view, heavy) = match key {
+        for (i, p) in found.parts.iter().enumerate() {
+            let (view, heavy) = match fronts.keys.get(&i) {
                 None => {
                     let [w, h, _] = p.pose.size();
-                    let corners = [[0.0, 0.0], [w, 0.0], [w, h], [0.0, h]];
-                    let outline = Region { outer: Line::Path(corners.map(|c| (c, None)).to_vec()), holes: Vec::new() };
-                    (PartView::of([w, h], &[outline], &[]).0, false)
+                    (rectangle([w, h]), false)
                 }
                 Some(key) => {
                     let heavy = self.kept.is_heavy(key);
@@ -524,7 +710,7 @@ impl Exporting<'_> {
                 },
             ));
         }
-        let names: BTreeSet<String> = of.iter().map(|(v, _)| v.name()).collect();
+        let mut names: BTreeSet<String> = of.iter().map(|(v, _)| v.name()).collect();
         if names.len() > panel_drawing::MAX_VIEWS {
             return Err(Error::Limit(format!(
                 "this panel has {} different parts to draw and ECADCraft reads {} at most",
@@ -532,7 +718,60 @@ impl Exporting<'_> {
                 panel_drawing::MAX_VIEWS
             )));
         }
-        Ok(Views::Drawn(Drawn { of, drawn_now }))
+        let mut from_left = BTreeMap::new();
+        for (i, p) in found.parts.iter().enumerate().filter(|(_, p)| p.has_side()) {
+            let view = match sides.keys.get(&i) {
+                Some(key) => self.kept.view(host, key).cloned(),
+                // A plain box of its own; else SolidCraft could not say what it covers.
+                None if !fronts.keys.contains_key(&i) => {
+                    let [d, h, _] = p.pose.from_left().size();
+                    Some(rectangle([d, h]))
+                }
+                None => None,
+            };
+            from_left.extend(view.map(|v| (i, v)));
+        }
+        names.extend(from_left.values().map(PartView::name));
+        if names.len() > panel_drawing::MAX_VIEWS {
+            self.notes.push("this panel has too many different parts for outlines from the side too, so none is exported".into());
+            from_left.clear();
+        }
+        Ok(Views::Drawn(Drawn { of, drawn_now, from_left, outlined_now }))
+    }
+
+    /// The shape of all of `p` as it stands, seen from the left, given that of what is drawn of it from the front.
+    fn shape_from_left(&self, host: &mut dyn Host, p: &Part, front: &Shape) -> Result<Shape, Error> {
+        let (shape, side) = (front.clone().from_left(&p.pose), p.pose.from_left());
+        let all = self.design.built.get(p.built).into_iter().flat_map(|c| c.bodies.iter().enumerate());
+        let others: Vec<Counted> = all.filter(|(i, _)| !p.bodies.contains(i)).map(|(_, b)| b.counted.clone()).collect();
+        if others.is_empty() {
+            return Ok(shape);
+        }
+        Ok(shape.with(Shape::read(host, &others, side.size(), None, &|v| side.local(v))?))
+    }
+
+    /// Trace the outlines `sides` still needs, and how many that were.
+    fn outline(&mut self, host: &mut dyn Host, found: &Placed, sides: &mut Wanted) -> Result<usize, Error> {
+        let mut traced = 0;
+        for (i, shape) in std::mem::take(&mut sides.todo) {
+            if host.cancelled() {
+                return Err(Error::Cancelled);
+            }
+            let Some(p) = found.parts.get(i) else { continue };
+            host.progress(0.96, &format!("Drawing {} from the side", p.name));
+            let bodies: Vec<String> = self.design.built.get(p.built).into_iter().flat_map(|c| &c.bodies).map(|b| b.counted.name.clone()).collect();
+            let side = p.pose.from_left();
+            let outline = studio::outline(host, &bodies, &side, &side.flat, &[])?;
+            if outline.is_empty() {
+                self.notes.push(format!("SolidCraft could not give the outline of {} from the side, so ECADCraft shows its box there", p.name));
+                continue;
+            }
+            let [d, h, _] = side.size();
+            let key = self.kept.add(Seen::FromLeft, shape, PartView::of([d, h], &outline, &[]).0, false);
+            sides.uses(&mut self.kept, i, &p.key, key);
+            traced += 1;
+        }
+        Ok(traced)
     }
 
     fn bodies(&self, p: &Part) -> Vec<&Body> {
@@ -544,10 +783,9 @@ impl Exporting<'_> {
         self.design.built.get(p.built).is_none_or(|c| c.bodies.len() != p.bodies.len())
     }
 
-    /// Draw the parts `todo`, each with its shape, and give each its key.
-    fn draw(
-        &mut self, host: &mut dyn Host, found: &Placed, keys: &mut [Option<String>], todo: Vec<(usize, Shape)>, desk: &mut Desk,
-    ) -> Result<(), Error> {
+    /// Draw the parts `fronts` still needs.
+    fn draw(&mut self, host: &mut dyn Host, found: &Placed, fronts: &mut Wanted, desk: &mut Desk) -> Result<(), Error> {
+        let todo = std::mem::take(&mut fronts.todo);
         if todo.is_empty() {
             return Ok(());
         }
@@ -565,18 +803,15 @@ impl Exporting<'_> {
             host.progress(0.3 + 0.65 * n as f32 / all, &format!("Drawing {}", p.name));
             let drawn = at_work.draw(host, &self.subject(p))?;
             if drawn.uncut {
-                self.notes.push(format!("{} could not be cut at the door, so what is behind the door is drawn too", p.name));
+                self.notes.push(format!("{} could not be cut at its face, so what is behind the face is drawn too", p.name));
             }
             if drawn.outline.is_empty() {
                 self.notes.push(format!("SolidCraft could not give the outline of {}, so its box is drawn round it", p.name));
             }
             let [w, h, _] = p.pose.size();
             let (view, over) = PartView::of([w, h], &drawn.outline, drawn.lines.as_deref().unwrap_or_default());
-            let key = self.kept.add(shape, view, over || drawn.lines.is_none());
-            self.kept.uses(&p.key, &key);
-            if let Some(k) = keys.get_mut(i) {
-                *k = Some(key);
-            }
+            let key = self.kept.add(Seen::Front, shape, view, over || drawn.lines.is_none());
+            fronts.uses(&mut self.kept, i, &p.key, key);
         }
         Ok(())
     }
@@ -594,15 +829,18 @@ impl Exporting<'_> {
             draws["hide_bodies"] = json!(left);
         }
         let around = Block::around("drawn", bodies.iter().map(|b| &b.block));
-        let room = |b: &Block, front: f64| {
-            let (mut min, mut max) = (b.min.map(|v| v - CUT_ROOM_MM), b.max.map(|v| v + CUT_ROOM_MM));
-            min[1] = front;
-            max[1] = b.max[1] + CUT_ROOM_MM;
-            Block { name: b.name.clone(), min, max }
+        // All of a body that is behind the face, as a box square to the design.
+        let side = p.pose.side;
+        let behind = |b: &Body, face: f64| {
+            let flat = side.flat_box(&b.block);
+            let (low, mut high) = (flat.min.map(|v| v - CUT_ROOM_MM), flat.max.map(|v| v + CUT_ROOM_MM));
+            high[2] = face;
+            let (a, z) = (side.in_design(low), side.in_design(high));
+            Block { name: b.counted.name.clone(), min: [0, 1, 2].map(|k| a[k].min(z[k])), max: [0, 1, 2].map(|k| a[k].max(z[k])) }
         };
-        let cuts = p.door.into_iter().flat_map(|front| {
-            let through = bodies.iter().filter(move |b| b.block.max[1] > front);
-            through.map(move |b| room(&Block { name: b.counted.name.clone(), ..b.block.clone() }, front))
+        let cuts = p.cut.into_iter().flat_map(|face| {
+            let through = bodies.iter().filter(move |b| side.flat_box(&b.block).min[2] < face);
+            through.map(move |b| behind(b, face))
         });
         Subject {
             pose: &p.pose,
@@ -625,25 +863,36 @@ impl Exporting<'_> {
         let mut cut_outs: Vec<Value> = Vec::new();
         let mut faces: BTreeMap<&str, Value> = BTreeMap::new();
         for (p, (view, _)) in found.parts.iter().zip(&views) {
-            let word = p.key.as_str();
-            if !matches!(word, "plate" | "door") {
-                continue;
-            }
-            let (cuts, view) = self.cut_outs(word, view);
+            let Some(holes_of) = &p.holes_of else { continue };
+            let (cuts, view) = self.cut_outs(p, holes_of, view, found);
             cut_outs.extend(cuts);
             let [w, h, _] = p.pose.size();
-            faces.insert(word, json!({"size": lengths(&[w, h]), "view": name_of(&view)}));
+            if let HolesOf::Face(Side::Plate | Side::DoorOutside) = holes_of {
+                faces.insert(p.key.as_str(), json!({"size": lengths(&[w, h]), "view": name_of(&view)}));
+            }
         }
-        if let Some(on) = self.panel["cut_outs"].as_array().filter(|_| self.sheets.door.block().is_none()) {
-            let lost = on.iter().filter(|c| c["face"] == "door").count();
+        // Those in something that is not in 3D.
+        for side in Side::ALL.into_iter().filter(|s| s.outside() == *s) {
+            let whose = Some(HolesOf::Face(side));
+            let is_there = found.parts.iter().any(|p| p.holes_of == whose);
+            let lost = record::cut_outs(self.panel).filter(|c| !is_there && self.holes_of(c, found) == whose).count();
             if lost > 0 {
-                self.notes.push(format!("{} of the door {} not exported", count(lost, "cut-out", "cut-outs"), if lost == 1 { "is" } else { "are" }));
+                let (what, verb) = (count(lost, "cut-out", "cut-outs"), if lost == 1 { "is" } else { "are" });
+                self.notes.push(format!("{what} of the {} {verb} not exported", of_cabinet(side)));
             }
         }
         let origin = |side: Side| -> Option<Flat> { self.sheets.face(side).map(|b| side.flat_box(b)) };
         let at = |side: Side, p: Mm| origin(side).map(|o| lengths(&[p[0] - o.min[0], p[1] - o.min[1]]));
         let enclosure = &self.panel["enclosure"];
         let runs: Vec<Value> = found.runs.iter().map(|r| run_json(r, enclosure, &at)).collect();
+        let fitted = |f: &Fitted| {
+            let [w, h, _] = f.flat.size();
+            json!({
+                "id": f.id, "enclosure": enclosure, "use": f.usage, "face": f.side.word(), "at": at(f.side, f.flat.centre()), "size": lengths(&[w, h]),
+                "part": f.part, "agreed": null,
+            })
+        };
+        let fitted_plates: Vec<Value> = found.fitted.iter().map(fitted).collect();
         let mut devices = Vec::new();
         for d in self.panel["devices"].as_array().into_iter().flatten() {
             let Some(id) = d["id"].as_str() else { continue };
@@ -653,24 +902,25 @@ impl Exporting<'_> {
                 "enclosure": enclosure,
                 "location": d["location"],
                 "tag": d["tag"].as_str().and_then(text),
-                "placement": null, "front": null, "size": null, "size_from": null, "drawn": null, "view": null,
+                "placement": null, "front": null, "size": null, "size_from": null, "drawn": null, "view": null, "from_left": null,
                 "exported_size": sizes::<3>(&d["exported"]["size"]).map(|s| lengths(&s)),
                 "part": self.part(d, id),
                 "agreed": agreed(d),
             });
-            if let Some((_, p, (view, word))) = placed
-                && let (Some(face), Some(c)) = (origin(p.pose.side), self.design.built.get(p.built))
+            if let Some((i, p, (view, word))) = placed
+                && let (Some(face), Some(c)) = (self.sheets.face(p.pose.side), self.design.built.get(p.built))
             {
                 let centre = p.pose.flat.centre();
                 out["placement"] = json!({
                     "face": p.pose.side.word(), "at": at(p.pose.side, centre), "turn": p.pose.turn,
                     "rail": rail_of(p, &found.runs, d["exported"]["placement"]["rail"].as_str()),
                 });
-                out["front"] = json!(rounded(p.pose.flat.max[2] - face.max[2]));
+                out["front"] = json!(rounded(p.pose.flat.max[2] - p.pose.side.plane(face)));
                 out["size"] = lengths(&p.pose.size());
                 out["size_from"] = json!(if is_square(&c.rotation) { "measured" } else { "worked_out" });
                 out["drawn"] = json!(word);
                 out["view"] = json!(name_of(view));
+                out["from_left"] = json!(drawn.from_left.get(&i).map(&mut name_of));
             }
             devices.push(out);
         }
@@ -691,11 +941,13 @@ impl Exporting<'_> {
                 "location": {"designation": self.panel["location"], "id": self.panel["location_id"]},
                 "size": size,
                 "size_from": size_from,
+                "room": self.room.map(rounded),
                 "plate": faces.remove("plate"),
                 "door": faces.remove("door"),
             },
             "runs": runs,
             "cut_outs": cut_outs,
+            "fitted_plates": fitted_plates,
             "devices": devices,
             "left_out": left_out,
             "views": named,
@@ -712,9 +964,25 @@ impl Exporting<'_> {
         }
     }
 
-    /// ECAD's cut-outs on the face `word`, and its view without them. One is where it was, or, moved, the only other hole of its shape.
-    fn cut_outs(&mut self, word: &str, view: &PartView) -> (Vec<Value>, PartView) {
-        let wanted: Vec<&Value> = self.panel["cut_outs"].as_array().into_iter().flatten().filter(|c| c["face"] == word).collect();
+    /// ECAD's cut-outs in the part `p`, which are those of `whose`, and its view without them. One is where it was, or, moved, the only other hole
+    /// of its shape.
+    fn cut_outs(&mut self, p: &Part, whose: &HolesOf, view: &PartView, found: &Placed) -> (Vec<Value>, PartView) {
+        let panel = self.panel;
+        let wanted: Vec<&Value> = record::cut_outs(panel).filter(|c| self.holes_of(c, found).as_ref() == Some(whose)).collect();
+        // The face it is exported on: ECAD's, unless the plate it is in went to another.
+        let face_of = |c: &Value| c["face"].as_str().and_then(Side::of_word).filter(|s| s.outside() == p.pose.side.outside()).unwrap_or(p.pose.side);
+        let corner = |side: Side| self.sheets.face(side).map(|b| side.flat_box(b).min);
+        // From a place on `side` to one in the part's view, and back.
+        let in_view = |side: Side, at: Mm| {
+            let from = corner(side)?;
+            let [x, y, _] = p.pose.side.flat(side.in_design([from[0] + at[0], from[1] + at[1], 0.0]));
+            Some([x - p.pose.flat.min[0], y - p.pose.flat.min[1]])
+        };
+        let on_face = |side: Side, at: Mm| {
+            let to = corner(side)?;
+            let [x, y, _] = side.flat(p.pose.side.in_design([p.pose.flat.min[0] + at[0], p.pose.flat.min[1] + at[1], 0.0]));
+            Some([x - to[0], y - to[1]])
+        };
         let mut free = view.holes();
         let fits = |h: &Hole, shape: &Value| match h {
             Hole::Round { diameter, .. } => shape["round"].as_f64().is_some_and(|d| (d - diameter).abs() <= HOLE_MM),
@@ -725,7 +993,7 @@ impl Exporting<'_> {
         };
         let mut taken: Vec<Option<Hole>> = vec![None; wanted.len()];
         for (c, t) in wanted.iter().zip(&mut taken) {
-            let Some(at) = sizes::<2>(&c["at"]) else { continue };
+            let Some(at) = sizes::<2>(&c["at"]).and_then(|at| in_view(face_of(c), at)) else { continue };
             let there = |h: &Hole| (0..2).all(|k| (centre(h)[k] - at[k]).abs() <= HOLE_MM);
             *t = free.iter().position(|h| fits(h, &c["shape"]) && there(h)).map(|i| free.remove(i));
         }
@@ -740,7 +1008,8 @@ impl Exporting<'_> {
         let mut view = view.clone();
         let mut lost = 0;
         for (c, t) in wanted.iter().zip(taken) {
-            let Some(h) = t else {
+            let face = face_of(c);
+            let Some((h, at)) = t.and_then(|h| Some((h, on_face(face, centre(&h))?))) else {
                 lost += 1;
                 continue;
             };
@@ -750,13 +1019,17 @@ impl Exporting<'_> {
                 Hole::Rect { size, .. } => json!({"rect": lengths(&size)}),
             };
             out.push(json!({
-                "id": c["id"], "enclosure": self.panel["enclosure"], "face": word, "at": lengths(&centre(&h)), "shape": shape,
+                "id": c["id"], "enclosure": self.panel["enclosure"], "face": face.word(), "at": lengths(&at), "shape": shape,
                 "agreed": null,
             }));
         }
         if lost > 0 {
+            let of = match whose {
+                HolesOf::Face(side) => format!("the {}", of_cabinet(*side)),
+                HolesOf::FittedPlate(_) => p.name.clone(),
+            };
             self.notes.push(format!(
-                "{} of the {word} cannot be found in 3D, so {} not exported",
+                "{} of {of} cannot be found in 3D, so {} not exported",
                 count(lost, "cut-out", "cut-outs"),
                 if lost == 1 { "it is" } else { "they are" }
             ));
@@ -768,20 +1041,25 @@ impl Exporting<'_> {
     fn words(&self, found: &Placed, drawn: &Drawn, file: &Value) -> String {
         let location = self.panel["location"].as_str().unwrap_or("panel");
         let cut_outs = file["cut_outs"].as_array().map_or(0, Vec::len);
+        let fitted = found.fitted.len();
         let mut words = format!(
-            "Exported panel {location} as it is in 3D: {}, {} and {}",
+            "Exported panel {location} as it is in 3D: {}, {}{} and {}",
             count(found.devices.len(), "device", "devices"),
             count(found.runs.len(), "rail or trunking run", "rails and trunking runs"),
+            if fitted == 0 { String::new() } else { format!(", {}", count(fitted, "fitted plate", "fitted plates")) },
             count(cut_outs, "cut-out", "cut-outs")
         );
-        words.push_str(&match drawn.drawn_now {
-            0 => "; every view is the one exported before, as no shape changed".to_string(),
-            n => format!("; {} drawn now", count(n, "view", "views")),
+        let outlines = count(drawn.outlined_now, "outline from the side", "outlines from the side");
+        words.push_str(&match (drawn.drawn_now, drawn.outlined_now) {
+            (0, 0) => "; every view is the one exported before, as no shape changed".to_string(),
+            (n, 0) => format!("; {} drawn now", count(n, "view", "views")),
+            (0, _) => format!("; {outlines} drawn now, and every other view is the one exported before"),
+            (n, _) => format!("; {} and {outlines} drawn now", count(n, "view", "views")),
         });
         let why = |w: &str| match w {
             "no_device" => "has no device of this panel assigned",
             "used_twice" => "is in 3D more than once",
-            _ => "has nothing in front of the door",
+            _ => "has nothing in front of the face it is located on",
         };
         let mut off: Vec<(String, String)> = self.left_out.iter().map(|l| (l.name.clone(), l.words.unwrap_or(why(l.why)).to_string())).collect();
         let gone = found.stood.iter().filter(|s| s.component.is_err() && !self.left_out.iter().any(|l| l.device.as_deref() == Some(&s.id)));
@@ -836,7 +1114,7 @@ fn run_json(r: &Run, enclosure: &Value, at: &dyn Fn(Side, Mm) -> Option<Value>) 
         "part": part_as(None, None),
         "agreed": null,
     });
-    out[if r.is_rail { "profile" } else { "style" }] = json!(r.word);
+    out[if r.is_rail { "profile" } else { "type" }] = json!(r.word);
     out
 }
 

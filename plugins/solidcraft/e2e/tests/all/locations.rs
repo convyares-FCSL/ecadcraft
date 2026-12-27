@@ -39,7 +39,7 @@ fn a_cabinet_with_rails_and_trunking_in_parts_is_located_shown_by_halves_and_exp
     exec(&mut ecad, "rail", json!({"location": "+CP1", "from": [40, 600], "length": 450}));
     exec(&mut ecad, "trunking", json!({"location": "+CP1", "from": [40, 700], "length": 450, "size": "40x60"}));
     exec(&mut ecad, "placefootprint", json!({"device": k1, "page": page, "at": [80, 600]}));
-    exec(&mut ecad, "placefootprint", json!({"device": s1, "page": page, "face": "door", "at": [120, 500]}));
+    exec(&mut ecad, "placefootprint", json!({"device": s1, "page": page, "face": "door-outside", "at": [120, 500]}));
     let x = exec(&mut ecad, "panelexport", json!({"location": "+CP1"}))["exchange"].clone();
     let panel = format!("{sub}/+CP1.panel.json");
     std::fs::write(dir.join(&panel), format!("{x}\n")).unwrap();
@@ -83,16 +83,17 @@ fn a_cabinet_with_rails_and_trunking_in_parts_is_located_shown_by_halves_and_exp
         let of = |t: &String| listed["devices"].as_array().unwrap().iter().find(|d| d["tag"] == json!(t)).unwrap()["located"].clone();
         [&t1, &ts, &tw].map(of)
     };
-    assert_eq!(located(&mut sc), [json!("inside"), json!("door"), json!("left")]);
+    assert_eq!(located(&mut sc), [json!("plate"), json!("door-outside"), json!("left-inside")]);
     // By hand it stays, whatever is measured.
-    for side in ["right", "left"] {
+    for side in ["right-inside", "left-outside"] {
         ok(sc.plugin("goto", json!({"device": tw})));
         ok(sc.plugin("location", json!({"location": side})));
         ok(sc.plugin("auto-locate", json!({})));
         assert_eq!(located(&mut sc)[2], json!(side));
     }
 
-    // The rows clicked showed the half of the last.
+    // A click on its row shows the half it is in now.
+    ok(sc.plugin("goto", json!({"device": tw})));
     let outside = seen(&mut sc);
     assert!([&ts, &tw].iter().all(|t| outside.contains(t)) && !outside.contains(&t1), "{outside:?}");
     ok(sc.plugin("show-inside-outside", json!({})));
@@ -102,11 +103,16 @@ fn a_cabinet_with_rails_and_trunking_in_parts_is_located_shown_by_halves_and_exp
     ok(sc.plugin("show-inside-outside", json!({})));
     assert_eq!(seen(&mut sc), outside);
 
+    // Of a device on the outside with nothing out of the wall there is no view: it is named. Pushed 10 mm through the wall it is exported there.
+    let sent = ok(sc.plugin("export", json!({})));
+    assert_eq!(sent["left_out"].as_array().unwrap().iter().map(|l| &l["name"]).collect::<Vec<_>>(), [&json!(tw)], "{sent}");
+    let occurrence = component(&mut sc, &tw)["occurrences"][0]["id"].clone();
+    ok(sc.command("occurrence.move", json!({"occurrence": occurrence, "translate": [-12.0, 0.0, 0.0]})));
     let sent = ok(sc.plugin("export", json!({})));
     let path = dir.join(sub).join("+CP1.panel-drawing.json");
     let file: Value = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
     let of = |k: &str| file["devices"].as_array().unwrap().iter().find(|d| d["id"] == json!(format!("cmp-{k}"))).unwrap()["placement"].clone();
-    assert_eq!([&k1, &s1, &on_wall].map(|k| of(k)["face"].clone()), [json!("plate"), json!("door"), json!("left")], "{sent}");
+    assert_eq!([&k1, &s1, &on_wall].map(|k| of(k)["face"].clone()), [json!("plate"), json!("door-outside"), json!("left-outside")], "{sent}");
     let kinds: Vec<&Value> = file["runs"].as_array().unwrap().iter().map(|r| &r["kind"]).collect();
     assert_eq!(["rail", "trunking"].map(|k| kinds.iter().filter(|v| **v == k).count()), [2, 2], "{sent}");
     println!("ECAD reads it: {}", read_by_ecad(&reader, &path));

@@ -1285,10 +1285,9 @@ impl Op {
             Op::CreateImage { image, .. } | Op::DeleteImage { image, .. } => vec![image.hash],
             Op::ModifyImage { before, after, .. } if before.hash == after.hash => vec![after.hash],
             Op::ModifyImage { before, after, .. } => vec![before.hash, after.hash],
-            Op::LinkRepresentation { rep, .. } | Op::UnlinkRepresentation { rep, .. } => rep.form.view().into_iter().collect(),
+            Op::LinkRepresentation { rep, .. } | Op::UnlinkRepresentation { rep, .. } => rep.form.views().collect(),
             Op::ModifyRepresentation { before, after, .. } => {
-                let (before, after) = (before.form.view(), after.form.view());
-                before.filter(|b| Some(*b) != after).into_iter().chain(after).collect()
+                before.form.views().filter(|b| after.form.views().all(|a| a != *b)).chain(after.form.views()).collect()
             }
             Op::CreateEnclosure { enclosure, .. } | Op::DeleteEnclosure { enclosure, .. } => enclosure.views().collect(),
             Op::ModifyEnclosure { before, after, .. } => before.views().filter(|b| after.views().all(|a| a != *b)).chain(after.views()).collect(),

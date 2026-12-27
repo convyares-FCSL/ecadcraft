@@ -4,11 +4,11 @@
 //! - Each list is a table in a panel of its own ([`Pane`]): all that a part is assigned to, and the rails found. [`Row::cells`] is all that is
 //!   shown of a row, so how a list looks is changed there.
 //! - The first is the cabinet under a heading of its own, the enclosure, the door, the plate, the rails and the trunking, and then the devices
-//!   under theirs. One table has both, as SolidCraft cuts off a table that has another under it when the panel gets lower. Neither heading
+//!   under theirs. The fitted plates come last of the cabinet, one row each, only when ECAD has them. One table has both, as SolidCraft cuts off a table that has another under it when the panel gets lower. Neither heading
 //!   folds. Each says how many of its parts are assigned; the rails and the trunking do not count, as no number of them is the right one.
 //! - SolidCraft makes the columns as wide as each other and cuts off what is too long for one. In a panel 350 points wide a column
-//!   has 95. So the cabinet's rows are not set in under their heading, and a group's signs stand closer: every name fits but **Mounting
-//!   plate**, which with its two signs needs 117.
+//!   has 95. So the cabinet's rows are not set in under their heading, a group's signs stand closer, and a fitted plate has a short name here:
+//!   every name fits but **Mounting plate**, which with its two signs needs 117.
 //! - A cell holds text alone, without icon or colour. So a row shows two signs: the circle says how it is assigned ([`Mark`]), and the
 //!   hexagon, a cube seen from its corner, how the next `export` draws its part ([`Drawn`]). SolidCraft's fonts have the circles. It takes
 //!   the hexagons from a font of the computer, as Windows has one (Segoe UI Symbol). A row of which nothing is exported has a space as
@@ -195,8 +195,9 @@ pub enum Row {
     Group { name: String, is_open: bool, mark: Mark, done: usize, all: usize },
     /// A device, by its id in ECAD, and where it is located.
     Item { id: String, mark: Mark, drawn: Option<Drawn>, name: String, part_number: String, side: Side },
-    /// The enclosure, the door or the mounting plate, by its role's word, and the names of the components that are it.
-    Part { id: &'static str, mark: Mark, drawn: Option<Drawn>, name: &'static str, parts: Vec<String> },
+    /// The enclosure, the door or the mounting plate, by its role's word, or a fitted plate, by its id in ECAD; the names of the components that
+    /// are it; and where it is located, for a fitted plate.
+    Part { id: String, mark: Mark, drawn: Option<Drawn>, name: String, parts: Vec<String>, side: Option<Side> },
     /// The components assigned as rails or as trunking, by the role's word: how many, and how many rails or pieces are in them.
     Runs { id: &'static str, name: &'static str, parts: usize, pieces: usize },
     /// A rail, by its id in the drawing file.
@@ -218,8 +219,8 @@ impl Row {
             Row::Group { name, is_open, .. } => format!("{}{name}", if *is_open { CLOSE_ROW } else { OPEN_ROW }),
             Row::Rail { id, .. } => format!("{RAIL_ROW}{id}"),
             Row::NoRails => NO_RAILS_ROW.into(),
-            Row::Item { id, .. } => id.clone(),
-            Row::Part { id, .. } | Row::Runs { id, .. } => (*id).into(),
+            Row::Item { id, .. } | Row::Part { id, .. } => id.clone(),
+            Row::Runs { id, .. } => (*id).into(),
             Row::Stray { component, .. } => format!("{PART_ROW}{component}"),
             Row::Waiting { file, .. } => format!("{PANEL_ROW}{file}"),
         }
@@ -245,9 +246,9 @@ impl Row {
             Row::Item { mark, drawn, name, part_number, side, .. } => {
                 [format!("{} {name}", signs(mark, drawn)), part_number.clone(), location::name(*side).into()]
             }
-            Row::Part { mark, drawn, name, parts, .. } => {
+            Row::Part { mark, drawn, name, parts, side, .. } => {
                 let assigned = if let [one] = parts.as_slice() { one.clone() } else { some(parts.len()) };
-                [format!("{} {name}", signs(mark, drawn)), assigned, nowhere()]
+                [format!("{} {name}", signs(mark, drawn)), assigned, side.map_or_else(nowhere, |s| location::name(s).into())]
             }
             Row::Runs { id, name, parts, pieces } => {
                 let mark = if *parts == 0 { Mark::Empty } else { Mark::Full };

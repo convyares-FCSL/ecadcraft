@@ -1,0 +1,35 @@
+{
+  "en": {
+    "panels.from_3d.a_fitted_plate": "a fitted plate",
+    "panels.from_3d.a_gland_plate": "a gland plate",
+    "panels.from_3d.a_connector_plate": "a connector plate",
+    "panels.from_3d.a_side_mounting_plate": "a side mounting plate",
+    "panels.from_3d.n_fitted_plates": "{n} fitted plates",
+    "panels.from_3d.plate_to_door": "plate to door",
+    "panels.from_3d.behind_the_door": "{size}, and {behind} behind the door",
+    "panels.from_3d.behind_the_wall": "{size}, and {behind} behind the wall",
+    "panels.from_3d.done.new_outline": "{what}: new outline from the side"
+  },
+  "fr": {
+    "panels.from_3d.a_fitted_plate": "une plaque rapportée",
+    "panels.from_3d.a_gland_plate": "une plaque passe-câbles",
+    "panels.from_3d.a_connector_plate": "une plaque à connecteurs",
+    "panels.from_3d.a_side_mounting_plate": "une plaque de montage latérale",
+    "panels.from_3d.n_fitted_plates": "{n} plaques rapportées",
+    "panels.from_3d.plate_to_door": "de la platine à la porte",
+    "panels.from_3d.behind_the_door": "{size}, et {behind} derrière la porte",
+    "panels.from_3d.behind_the_wall": "{size}, et {behind} derrière la paroi",
+    "panels.from_3d.done.new_outline": "{what} : nouveau contour de côté"
+  },
+  "de": {
+    "panels.from_3d.a_fitted_plate": "eine Einbauplatte",
+    "panels.from_3d.a_gland_plate": "eine Flanschplatte",
+    "panels.from_3d.a_connector_plate": "eine Steckverbinderplatte",
+    "panels.from_3d.a_side_mounting_plate": "eine Seitenmontageplatte",
+    "panels.from_3d.n_fitted_plates": "{n} Einbauplatten",
+    "panels.from_3d.plate_to_door": "von der Platte zur Tür",
+    "panels.from_3d.behind_the_door": "{size} und {behind} hinter der Tür",
+    "panels.from_3d.behind_the_wall": "{size} und {behind} hinter der Wand",
+    "panels.from_3d.done.new_outline": "{what}: neuer Umriss von der Seite"
+  }
+}

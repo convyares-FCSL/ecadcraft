@@ -54,7 +54,7 @@ fn the_tags_in_3d_follow_the_parts_and_stay_out_of_what_goes_to_ecad() {
     for (k, x) in [(&k1, 100), (&k2, 118)] {
         exec(&mut ecad, "placefootprint", json!({"device": k, "page": page["page"], "at": [x, 600]}));
     }
-    exec(&mut ecad, "placefootprint", json!({"device": s1, "page": page["page"], "face": "door", "at": [120, 500]}));
+    exec(&mut ecad, "placefootprint", json!({"device": s1, "page": page["page"], "face": "door-outside", "at": [120, 500]}));
     let export = exec(&mut ecad, "panelexport", json!({"location": "+CP1"}));
     let panel = format!("{sub}/+CP1.panel.json");
     std::fs::write(dir.join(&panel), format!("{}\n", export["exchange"])).unwrap();

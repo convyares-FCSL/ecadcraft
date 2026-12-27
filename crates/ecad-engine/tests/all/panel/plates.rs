@@ -292,14 +292,16 @@ fn a_hole_is_dimensioned_from_its_plates_corner() {
     assert!(read(&mut t), "it goes with the plate and still says 50");
 }
 
-/// An export for 3D leaves the plate out and says so; the thing on it goes as it did.
+/// An export for 3D has every fitted plate and says which one a thing is on; nothing is left out for its face.
 #[test]
-fn an_export_says_a_plate_is_not_taken() {
+fn an_export_has_the_fitted_plates() {
     let (mut t, _) = with_gland();
     let on_plate = make(&mut t, "fittedplate", json!({"face": "plate", "at": [200, 300], "size": "200x100", "use": "mounting"}));
     make(&mut t, "cutout", json!({"face": "plate", "at": [200, 300], "size": "20", "plate": on_plate.hex()}));
     let v = t.h.run("panelexport", json!({"location": "+CP1"})).unwrap();
-    assert!(message(&v).contains("2 fitted plates left out, 3D does not take one yet"), "{v}");
+    assert!(message(&v).contains("2 fitted plates"), "{v}");
     assert_eq!((&v["fitted_plates"], &v["cut_outs"]), (&json!(2), &json!(1)));
-    assert!(!v["exchange"].to_string().contains(&on_plate.hex()), "{v}");
+    assert!(!message(&v).contains("left out"), "{v}");
+    let x = &v["exchange"];
+    assert_eq!(x["fitted_plates"].as_array().unwrap().iter().filter(|p| p["id"] == x["cut_outs"][0]["plate"]).count(), 1, "{v}");
 }

@@ -200,6 +200,11 @@ impl Solid {
         Some((if behind > 0.0 { -behind } else { self.from }, self.from + self.depth?))
     }
 
+    /// Its whole depth, in front of its face and behind it; `None` while one of them is blank.
+    pub fn whole(&self) -> Option<f64> {
+        Some(self.depth? + self.behind?)
+    }
+
     /// Its box in `cabinet`; `None` while that is not known.
     pub fn box_in(&self, cabinet: &Cabinet<'_>) -> Option<Box3> {
         cabinet.boxed(self.face, &self.area, self.reach()?)
@@ -440,6 +445,13 @@ pub struct Depth {
     /// Those of them that meet, or that reach through the door.
     pub clashes: Vec<Clash>,
     pub gap: Option<Gap>,
+}
+
+impl Depth {
+    /// The solids of each thing in turn: a device with a shape has one for each part of it.
+    pub fn things(&self) -> impl Iterator<Item = &[Solid]> {
+        self.solids.chunk_by(|a, b| a.of == b.of)
+    }
 }
 
 /// The depth of enclosure `e`, `enc`.

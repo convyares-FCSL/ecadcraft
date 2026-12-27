@@ -124,6 +124,8 @@ pub enum Action {
     /// Devices tab: show the first symbol's page and select every one of these symbols on it (a
     /// device's symbols, in the list's order).
     GotoSymbols(Vec<ecad_model::RepresentationId>),
+    /// The same, and leave a list that has no page beside it for the workspace the page is shown in.
+    OpenSymbols(Vec<ecad_model::RepresentationId>),
     /// Devices tab: start placing what this device has still to draw; `dragged`, the pointer is down and lets go where
     /// it goes.
     PlaceDevice {
@@ -157,6 +159,8 @@ pub enum Action {
     RunLine(String),
     /// Checks tab: show this row's page, centre on it, select it, ring it.
     GotoCheck(Box<ecad_electrical::checks::Check>),
+    /// The same, and leave a list that has no page beside it for the workspace the page is shown in.
+    OpenCheck(Box<ecad_electrical::checks::Check>),
     /// Checks tab: open Help at what this check means.
     HelpOn(ecad_electrical::checks::Kind),
     /// Checks tab: `joinwires {at}` on this page.

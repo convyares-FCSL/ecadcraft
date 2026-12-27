@@ -30,6 +30,7 @@ fn device_in_3d(x: f64, view: u8) -> DeviceIn3d {
             size: DeviceSize::new(45.0, 90.0, Some(75.0)),
             front: Mm(82.5),
             picture: Picture { view: AssetHash([view; 32]), fits: Size2::new(45.0, 90.0) },
+            from_left: Some(Picture { view: AssetHash([view + 0x10; 32]), fits: Size2::new(75.0, 90.0) }),
         }),
     }
 }
@@ -41,7 +42,8 @@ fn enclosure_in_3d(drawing: u8, name: &str) -> EnclosureIn3d {
         size: Size3::new(600.0, 800.0, 250.0),
         plate: SheetIn3d { size: Size2::new(530.0, 730.0), view: AssetHash([0xA0; 32]) },
         door: Some(SheetIn3d { size: Size2::new(598.0, 798.0), view: AssetHash([0xA1; 32]) }),
-        left_out: vec![LeftOut { name: name.parse().unwrap(), why: WhyLeftOut::OnFace(OtherFace::Left) }],
+        room: Some(Mm(180.0)),
+        left_out: vec![LeftOut { name: name.parse().unwrap(), why: WhyLeftOut::OffFace }],
     }
 }
 
@@ -210,7 +212,7 @@ fn two_drawings_taken_on_two_branches_ask_in_words() {
         "the last update from 3D",
         "follows 3D, drawing 07070707…",
         "follows 3D, drawing 08080808…",
-        "left out: Fan (on the left side)",
+        "left out: Fan (on no face)",
         "on the plate at 110, 596.5; in 3D on the plate at 110, 596.5",
         "in 3D on the plate at 120, 596.5, 45 × 90 × 75, part CON-45-A, front 82.5 mm",
     ] {
@@ -239,6 +241,7 @@ fn what_3d_said_is_refused_where_it_makes_no_sense() {
         ("a device at no number", place(&start, |p| p.in_3d = Some(Box::new(device_in_3d(f64::NAN, 7))))),
         ("a front that is no number", place(&start, |p| p.in_3d = Some(Box::new(shaped(&|s| s.front = Mm(f64::INFINITY)))))),
         ("a size of nothing", place(&start, |p| p.in_3d = Some(Box::new(shaped(&|s| s.size.width = Mm(0.0)))))),
+        ("an outline of nothing", place(&start, |p| p.in_3d = Some(Box::new(shaped(&|s| s.from_left.as_mut().unwrap().fits.width = Mm(0.0)))))),
         ("a flat plate", enclosure(&start, |e| e.in_3d = Some(Box::new(flat(enclosure_in_3d(7, "Fan")))))),
     ];
     for (what, op) in cases {
@@ -253,14 +256,14 @@ fn a_step_names_its_part_views() {
     let mut l = base();
     let ops = update(l.document(), 7, 110.0);
     let named = |op: &Op| op.assets().iter().map(|h| h.0[0]).collect::<Vec<_>>();
-    assert_eq!(ops.iter().map(named).collect::<Vec<_>>(), [vec![7], vec![], vec![0xA0, 0xA1]]);
+    assert_eq!(ops.iter().map(named).collect::<Vec<_>>(), [vec![7, 0x17], vec![], vec![0xA0, 0xA1]]);
     l.commit(Author::User, "update", ops).unwrap();
     let ops = update(l.document(), 8, 110.0);
-    assert_eq!(ops.iter().map(named).collect::<Vec<_>>(), [vec![7, 8], vec![], vec![0xA0, 0xA1]]);
+    assert_eq!(ops.iter().map(named).collect::<Vec<_>>(), [vec![7, 0x17, 8, 0x18], vec![], vec![0xA0, 0xA1]]);
     for op in &ops {
         assert_eq!(op.pictures(), op.assets());
     }
-    assert_eq!(l.document().part_views().iter().map(|h| h.0[0]).collect::<Vec<_>>(), [7, 0xA0, 0xA1]);
+    assert_eq!(l.document().part_views().iter().map(|h| h.0[0]).collect::<Vec<_>>(), [7, 0x17, 0xA0, 0xA1]);
 }
 
 #[test]
@@ -269,8 +272,9 @@ fn the_records_read_only_as_they_are_written() {
     let placed = PanelPlacement { in_3d: Some(Box::new(device_in_3d(102.5, 7))), ..Default::default() };
     let text = serde_json::to_string(&placed).unwrap();
     let want = format!(
-        r#""in_3d":{{"face":"plate","at":{{"x":102.5,"y":596.5}},"part_no":"CON-45-A","shape":{{"size":{{"width":45.0,"height":90.0,"depth":75.0}},"front":82.5,"picture":{{"view":"{}","fits":{{"width":45.0,"height":90.0}}}}}}}}"#,
-        hex(7)
+        r#""in_3d":{{"face":"plate","at":{{"x":102.5,"y":596.5}},"part_no":"CON-45-A","shape":{{"size":{{"width":45.0,"height":90.0,"depth":75.0}},"front":82.5,"picture":{{"view":"{}","fits":{{"width":45.0,"height":90.0}}}},"from_left":{{"view":"{}","fits":{{"width":75.0,"height":90.0}}}}}}}}"#,
+        hex(7),
+        hex(0x17)
     );
     assert!(text.contains(&want), "{text}");
     assert_eq!(serde_json::from_str::<PanelPlacement>(&text).unwrap(), placed);
@@ -283,17 +287,17 @@ fn the_records_read_only_as_they_are_written() {
     assert_eq!(serde_json::from_str::<DeviceIn3d>(&text).unwrap(), stand_in);
     assert_eq!(stand_in.words(), "on the plate at 102.5, 596.5, no size, part CON-45-A");
     let placed = PanelPlacement { in_3d: Some(Box::new(stand_in)), ..Default::default() };
-    assert_eq!(ecad_model::Form::Footprint(placed).view(), None, "it has no picture");
+    assert_eq!(ecad_model::Form::Footprint(placed).views().count(), 0, "it has no picture");
 
     let e = enclosure_in_3d(7, "Fan");
     let text = serde_json::to_string(&e).unwrap();
     assert!(!text.contains("link"), "following is the default: {text}");
-    assert!(text.contains(r#""left_out":[{"name":"Fan","why":{"on_face":"left"}}]"#), "{text}");
+    assert!(text.contains(r#""left_out":[{"name":"Fan","why":"off_face"}]"#), "{text}");
     assert_eq!(serde_json::from_str::<EnclosureIn3d>(&text).unwrap(), e);
-    assert!(serde_json::from_str::<EnclosureIn3d>(&text.replace("\"left\"", "\"door\"")).is_err());
-    let detached = EnclosureIn3d { link: LinkTo3d::Detached, door: None, left_out: Vec::new(), ..e };
+    assert!(serde_json::from_str::<EnclosureIn3d>(&text.replace("\"off_face\"", "\"on_face\"")).is_err());
+    let detached = EnclosureIn3d { link: LinkTo3d::Detached, door: None, room: None, left_out: Vec::new(), ..e };
     let text = serde_json::to_string(&detached).unwrap();
-    assert!(text.contains(r#""link":"detached""#) && !text.contains("door") && !text.contains("left_out"), "{text}");
+    assert!(text.contains(r#""link":"detached""#) && !text.contains("door") && !text.contains("room") && !text.contains("left_out"), "{text}");
 
     let text = serde_json::to_string(&rail_in_3d(450.0)).unwrap();
     assert_eq!(text, r#"{"rail":{"face":"plate","from":{"x":20.0,"y":600.0},"axis":"horizontal","length":450.0,"profile":"ts35x7.5"}}"#);

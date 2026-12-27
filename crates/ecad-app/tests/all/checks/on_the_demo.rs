@@ -1,4 +1,4 @@
-//! Checks that cry wolf, on the demo project, as the review saw them: a supply's line that ends free is where the
+//! Checks that cry wolf, omap(|n| (l.clone(), n.rect().center(), p.unwrap())) the demo project, as the review saw them: a supply's line that ends free is where the
 //! supply goes on (no "Open end"), a spare cable core is a warning that does not block a release, and a check card
 //! ends with one full stop.
 
@@ -264,4 +264,57 @@ fn a_long_checks_list_has_pages_and_shows_the_check_stepped_to() {
     h.state_mut().shell.state.long_lists = ecad_app::shell::state::LongLists::Scroll;
     h.run_steps(4);
     assert_eq!(h.query_all_by_label_contains("Page ").filter(|n| n.accesskit_node().label().is_some_and(|l| l.contains(" of "))).count(), 0);
+}
+
+/// On the Checks screen a click on a row picks it and the list stays; a click on its page goes there, in Draw or Panels.
+#[test]
+fn a_checks_page_link_leaves_the_list_for_the_page() {
+    use ecad_app::shell::Workspace;
+    let (_tmp, mut h) = demo("page-link");
+    h.set_size(eframe::egui::vec2(1920.0, 1080.0));
+    let first = doc(&mut h).page_order()[0];
+    h.state_mut().show_page(first).unwrap();
+    h.state_mut().show_checks();
+    h.run_steps(6);
+    let screen = h.state().shell.state.workspace;
+    assert!(!screen.shows_page(h.state().shell.state.tab()), "{screen:?}");
+    let rows: Vec<_> = h.state().panel.checks.rows().iter().map(|r| (r.locator.clone(), r.check.page)).collect();
+    // The first row drawn whose page is another one, and where its page's cell is.
+    let (place, at, page) = rows
+        .iter()
+        .filter(|(_, p)| p.is_some_and(|p| p != first))
+        .find_map(|(l, p)| h.query_all_by_label(l).next().map(|n| (l.clone(), n.rect().center(), p.unwrap())))
+        .expect("a check on another page is on the screen");
+    let click = |h: &mut H, at: eframe::egui::Pos2| {
+        h.hover_at(at);
+        h.step();
+        for pressed in [true, false] {
+            let button = eframe::egui::PointerButton::Primary;
+            h.input_mut().events.push(eframe::egui::Event::PointerButton { pos: at, button, pressed, modifiers: Default::default() });
+            h.step();
+        }
+        h.run_steps(4);
+    };
+    // The end of the row's message, to the left of its page.
+    let beside = h.query_all_by_label_contains("").filter(|n| n.rect().y_range().contains(at.y) && n.rect().right() < at.x - 40.0).map(|n| n.rect());
+    let beside = beside.filter(|r| r.height() < 60.0).max_by(|a, b| a.right().total_cmp(&b.right())).expect("a cell before the page");
+    click(&mut h, beside.center());
+    assert_eq!(h.state().shell.state.workspace, screen, "picking a row stays in the list");
+    click(&mut h, at);
+    assert_eq!(h.state().panel.active, Some(page), "its page is shown");
+    let s = &h.state().shell.state;
+    assert!(s.workspace.shows_page(s.tab()) && s.workspace != Workspace::Release, "{:?}", s.workspace);
+    // The mark at the end of the page's cell is the same link.
+    h.state_mut().show_page(first).unwrap();
+    h.state_mut().show_checks();
+    h.run_steps(6);
+    let label = h.query_all_by_label(&place).next().expect("the page's cell").rect();
+    let mut x = label.right() + 2.0;
+    while !h.state().shell.state.workspace.shows_page(h.state().shell.state.tab()) && x < label.left() + 120.0 {
+        click(&mut h, eframe::egui::pos2(x, at.y));
+        x += 6.0;
+    }
+    assert_eq!(h.state().panel.active, Some(page), "the mark goes there too");
+    let s = &h.state().shell.state;
+    assert!(s.workspace.shows_page(s.tab()), "{:?}", s.workspace);
 }

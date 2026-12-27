@@ -85,8 +85,8 @@ fn a_stand_in_gives_a_place_and_no_size() {
     assert_eq!(place.in_3d.as_ref().unwrap().shape, None);
     assert!(ecad_electrical::panel::footprint_size(ecad.doc(), S01).placeholder, "drawn as any device with no size");
     let sheets = [f.enclosure.plate.view, f.enclosure.door.unwrap().view];
-    let k01 = f.devices[&K01].stands.unwrap().shape.unwrap().view;
-    assert!(s.views.keys().all(|v| sheets.contains(v) || *v == k01), "no view of the box is kept");
+    let k01 = f.devices[&K01].stands.unwrap().shape.unwrap();
+    assert!(s.views.keys().all(|v| sheets.contains(v) || *v == k01.view || Some(*v) == k01.from_left), "no view of the box is kept");
 
     // Moved in 3D again, it is compared with where 3D last had it, as any other device is.
     design.move_to(S01, 340.0, 500.0);
@@ -115,11 +115,19 @@ fn a_stand_in_leaves_ecads_size_as_it_is() {
 fn a_device_with_no_size_gets_3ds_preset() {
     let mut ecad = Ecad::new(project());
     let mut design = Design::import(ecad.doc());
-    design.resize(S01, [30.0, 30.0, 60.0]);
+    design.resize_through(S01, [30.0, 30.0, 60.0], 12.0);
     let p = ecad.plan(&design.send());
-    assert_eq!((p.questions[0].said.english().as_str(), p.questions[0].preset), ("-S01: no size \u{2192} 30 \u{d7} 30 \u{d7} 60", Answer::In3d));
+    assert_eq!(
+        said(&asked(&p)),
+        ["-S01: no size \u{2192} 30 \u{d7} 30 \u{d7} 12, and 48 behind the door"],
+        "its depth in two, what is before the door and what is behind"
+    );
+    assert!(p.questions.iter().all(|q| q.preset == Answer::In3d));
     ecad.update(&design.send(), &[]);
-    assert_eq!(size(&ecad, S01), Some(DeviceSize::new(30.0, 30.0, Some(60.0))));
+    assert_eq!(size(&ecad, S01), Some(DeviceSize::new(30.0, 30.0, Some(12.0))));
+    assert_eq!(ecad.doc().devices()[&S01].datasheet.behind, Some(Mm(48.0)));
+    design.import_again(ecad.doc());
+    assert!(asked(&ecad.plan(&design.send())).is_empty(), "the export adds the two up again");
 }
 
 #[test]
@@ -217,7 +225,7 @@ fn a_part_a_profile_a_section_and_a_type_are_asked() {
     design.device(K01)["part"]["manufacturer_part_no"] = json!("CON-45-B");
     design.run(RAIL)["profile"] = json!("ts35x15");
     let duct = design.run(DUCT);
-    (duct["width"], duct["style"]) = (json!(40.0), json!("closed"));
+    (duct["width"], duct["type"]) = (json!(40.0), json!("closed"));
     duct["part"] = json!({"manufacturer": "Maker", "manufacturer_part_no": "TR-40-80"});
     let f = design.send();
     let p = ecad.plan(&f);
@@ -243,7 +251,7 @@ fn a_part_a_profile_a_section_and_a_type_are_asked() {
     assert!(asked(&ecad.plan(&design.send())).is_empty());
 }
 
-/// The files say slotted for a type of one's own: it stays while 3D says no other, and another is asked about.
+/// A type of one's own given in ECAD stays while 3D says no other than before; another is asked about, one of one's own too.
 #[test]
 fn a_type_of_ones_own_outlives_an_update() {
     use ecad_model::objects::panel::TrunkingType;
@@ -262,11 +270,15 @@ fn a_type_of_ones_own_outlives_an_update() {
     assert!(asked(&ecad.plan(&f)).is_empty(), "{:?}", said(&asked(&ecad.plan(&f))));
     ecad.update(&f, &[]);
     assert_eq!(of(&ecad), own);
-    design.run(DUCT)["style"] = json!("tray");
+    design.run(DUCT)["type"] = json!("tray");
     let f = design.send();
     assert_eq!(said(&asked(&ecad.plan(&f))), ["trunking 1: Halogen-free \u{2192} tray"]);
-    ecad.update(&f, &[]);
+    assert_eq!(asked(&ecad.plan(&f))[0].preset, Answer::Ecad, "both changed it: ECAD's stays unless the person says otherwise");
+    ecad.update(&f, &[(Thing::Item(DUCT), What::Style, Answer::In3d)]);
     assert_eq!(of(&ecad), TrunkingType::Tray);
+    design.run(DUCT)["type"] = json!({"custom": "Halogen-free"});
+    ecad.update(&design.send(), &[]);
+    assert_eq!(of(&ecad), own);
 }
 
 #[test]
@@ -305,9 +317,8 @@ fn a_size_that_lacks_only_its_depth_gets_3ds_preset() {
 /// The words Checks translates are the ones the debugger and a merge show in English.
 #[test]
 fn a_reason_reads_the_same_wherever_it_is_said() {
-    use ecad_model::objects::panel::in_3d::{OtherFace, WhyLeftOut};
-    let faces = [OtherFace::Left, OtherFace::Right, OtherFace::Top, OtherFace::Bottom].map(WhyLeftOut::OnFace);
-    let others = [
+    use ecad_model::objects::panel::in_3d::WhyLeftOut;
+    let reasons = [
         WhyLeftOut::NoDevice,
         WhyLeftOut::OffFace,
         WhyLeftOut::BehindDoor,
@@ -317,7 +328,7 @@ fn a_reason_reads_the_same_wherever_it_is_said() {
         WhyLeftOut::TooHeavy,
         WhyLeftOut::UnknownProfile,
     ];
-    for why in faces.into_iter().chain(others) {
+    for why in reasons {
         assert_eq!(ecad_electrical::panel::from_3d::reason(why).as_text(), Some(why.words().as_str()));
     }
 }

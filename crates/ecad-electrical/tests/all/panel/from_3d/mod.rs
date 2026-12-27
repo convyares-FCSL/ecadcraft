@@ -2,6 +2,7 @@
 //! back as the plan, its questions and the one step.
 
 mod cases;
+mod outlines;
 mod places;
 mod sides;
 mod steps;
@@ -137,18 +138,23 @@ impl Design {
     /// A new design made from ECAD's export: everything stands where the export has it.
     fn import(doc: &Document) -> Design {
         let mut d = Design(json!({
-            "format": "ecad.panel-drawing", "version": 4, "fingerprint": "0".repeat(64), "made_by": null, "cut_outs": [], "devices": [],
-            "runs": [], "left_out": [], "views": {}
+            "format": "ecad.panel-drawing", "version": 5, "fingerprint": "0".repeat(64), "made_by": null, "cut_outs": [], "devices": [],
+            "runs": [], "fitted_plates": [], "left_out": [], "views": {}
         }));
         let x = serde_json::to_value(exchange::export(doc, PROJECT, ENC).unwrap()).unwrap();
         d.0["project"] = x["project"]["id"].clone();
         let sheet = |size: &Value| json!({"size": size, "view": ""});
         let e = &x["enclosure"];
         let door = if e["door"].is_null() { Value::Null } else { sheet(&e["door"]) };
-        d.0["enclosure"] =
-            json!({"id": e["id"], "location": e["location"], "size": e["size"], "size_from": "measured", "plate": sheet(&e["plate"]), "door": door});
+        d.0["enclosure"] = json!({"id": e["id"], "location": e["location"], "size": e["size"], "size_from": "measured", "plate": sheet(&e["plate"]), "door": door, "room": e["room"]});
         for r in x["runs"].as_array().unwrap() {
             d.0["runs"].as_array_mut().unwrap().push(run_of(r));
+        }
+        for p in x["fitted_plates"].as_array().unwrap() {
+            let mut out = p.clone();
+            out["part"] = part_of(p);
+            out["agreed"] = json!({"face": p["face"], "at": p["at"]});
+            d.0["fitted_plates"].as_array_mut().unwrap().push(out);
         }
         d.import_again(doc);
         for r in list(&mut d.0["runs"]) {
@@ -168,6 +174,11 @@ impl Design {
             let place = |v: &Value| json!({"face": v["face"], "from": v["from"], "axis": v["axis"]});
             r["agreed"] = there.map(place).filter(|p| *p == place(r)).unwrap_or(Value::Null);
         }
+        for p in list(&mut self.0["fitted_plates"]) {
+            let there = x["fitted_plates"].as_array().unwrap().iter().find(|e| e["id"] == p["id"]);
+            let place = |v: &Value| json!({"face": v["face"], "at": v["at"]});
+            p["agreed"] = there.map(place).filter(|e| *e == place(p)).unwrap_or(Value::Null);
+        }
         for e in x["devices"].as_array().unwrap() {
             let exported = &e["placement"];
             let place = json!({"face": exported["face"], "at": exported["at"], "turn": exported["turn"]});
@@ -180,12 +191,15 @@ impl Design {
             let mut d = json!({
                 "id": e["id"], "enclosure": e["enclosure"], "location": e["location"], "tag": e["tag"], "exported_size": e["size"],
                 "part": {"manufacturer": e["part"]["manufacturer"], "manufacturer_part_no": e["part"]["manufacturer_part_no"]},
-                "placement": null, "front": null, "size": null, "size_from": null, "drawn": null, "view": null, "agreed": null
+                "placement": null, "front": null, "from_left": null, "size": null, "size_from": null, "drawn": null, "view": null, "agreed": null
             });
             if !exported.is_null() {
-                d["placement"] = exported.clone();
+                d["placement"] = without_plate(exported);
                 if !e["size"].is_null() {
                     shape(&mut d, e["size"].clone());
+                }
+                if let (Some(depth), Some(behind)) = (e["size"][2].as_f64(), e["behind"].as_f64()) {
+                    d["front"] = json!(depth - behind);
                 }
                 d["agreed"] = place;
             }
@@ -212,11 +226,27 @@ impl Design {
         shape(self.device(d), json!(size));
     }
 
+    /// Gives a device a model of this size, of which `front` is before its face.
+    fn resize_through(&mut self, d: DeviceId, size: [f64; 3], front: f64) {
+        self.resize(d, size);
+        self.device(d)["front"] = json!(front);
+    }
+
+    fn plate(&mut self, i: PanelItemId) -> &mut Value {
+        let id = exchange::item_text(i);
+        list(&mut self.0["fitted_plates"]).find(|v| v["id"] == json!(id)).unwrap()
+    }
+
     /// Takes a device out of the design.
     fn remove(&mut self, d: DeviceId) {
-        for key in ["placement", "front", "size", "size_from", "drawn", "view", "agreed"] {
+        for key in ["placement", "front", "from_left", "size", "size_from", "drawn", "view", "agreed"] {
             self.device(d)[key] = Value::Null;
         }
+    }
+
+    /// Whether 3D can make the outline of a device from the left.
+    fn outlined(&mut self, d: DeviceId, can: bool) {
+        self.device(d)["from_left"] = if can { Value::Null } else { json!(false) };
     }
 
     fn remove_run(&mut self, i: PanelItemId) {
@@ -246,7 +276,7 @@ impl Design {
         let mut v = self.0.clone();
         let mut views = BTreeMap::new();
         let mut draw = |owner: &mut Value, extra: &Value| {
-            if let Some(s) = owner["size"].as_array() {
+            if let Some(s) = owner["size"].as_array().cloned() {
                 let (_, mut picture) = view([s[0].as_f64().unwrap(), s[1].as_f64().unwrap()]);
                 if let Some(lines) = extra.as_array() {
                     picture["lines"] = json!(lines);
@@ -254,6 +284,16 @@ impl Design {
                 let name = PartView::read(&picture.to_string()).unwrap().name().hex();
                 owner["view"] = json!(name);
                 views.insert(name, picture);
+                // The door and the plate have no outline from the side, nor has what is on a wall.
+                let on = owner["placement"]["face"].as_str().unwrap_or_default();
+                if owner["from_left"] == json!(false) {
+                    owner["from_left"] = Value::Null;
+                } else if on == "plate" || on.starts_with("door-") {
+                    let high = if matches!(owner["placement"]["turn"].as_i64(), Some(90 | 270)) { &s[0] } else { &s[1] };
+                    let (name, outline) = view([s[2].as_f64().unwrap(), high.as_f64().unwrap()]);
+                    owner["from_left"] = json!(name);
+                    views.insert(name, outline);
+                }
             }
         };
         draw(&mut v["enclosure"]["plate"], &Value::Null);
@@ -283,11 +323,22 @@ fn shape(d: &mut Value, size: Value) {
     d["view"] = json!("");
 }
 
+/// The part of an entry of the export, as the drawing file writes one.
+fn part_of(v: &Value) -> Value {
+    json!({"manufacturer": v["part"]["manufacturer"], "manufacturer_part_no": v["part"]["manufacturer_part_no"]})
+}
+
+/// `v` of the export without the fitted plate it is on, which the drawing file does not say.
+fn without_plate(v: &Value) -> Value {
+    let mut out = v.clone();
+    out.as_object_mut().unwrap().remove("plate");
+    out
+}
+
 /// A run of the export as the drawing file writes one.
 fn run_of(r: &Value) -> Value {
-    let mut out = r.clone();
-    let part = json!({"manufacturer": r["part"]["manufacturer"], "manufacturer_part_no": r["part"]["manufacturer_part_no"]});
-    out["part"] = part;
+    let mut out = without_plate(r);
+    out["part"] = part_of(r);
     out["length_from"] = json!("measured");
     out["agreed"] = Value::Null;
     if r["kind"] == "rail" {

@@ -257,11 +257,12 @@ impl LastWindow {
     }
 }
 
-/// Who draws the window's frame, decided once before the window opens: `None` leaves it to the desktop. ECAD draws it
-/// only where the desktop draws none (GNOME on Wayland) or `ECADCRAFT_TITLEBAR` asks.
+/// Who draws the window's frame, decided once before the window opens: `None` leaves it to the desktop. ECAD draws it on Windows, so that
+/// its title bar is the window's only one, and elsewhere only where the desktop draws none (GNOME on Wayland). `ECADCRAFT_TITLEBAR`
+/// (`app` or `system`) decides over both.
 pub fn frame() -> Option<Decision> {
     let decision = policy::decide_for(craft_window::Prefix::new("ECADCRAFT"), Backend::from_env(), TitleBarPref::Integrated);
-    (decision.desktop.ssd == Some(false) || decision.overridden.is_some()).then_some(decision)
+    (cfg!(windows) || decision.desktop.ssd == Some(false) || decision.overridden.is_some()).then_some(decision)
 }
 
 /// Whether ECAD's title bar carries the window's buttons under `frame`: the frame is ECAD's, and not on macOS, where

@@ -16,7 +16,8 @@
   nor are two that butt: an overlap is one of more than 1 mm.
 - A terminal strip from 3D is drawn as its model and takes the room it has there, end brackets included.
 - Rails and trunking are assigned like any other part, in the rows **Rails** and **Trunking** of **Devices**: any number of components, several in one press. Each body in them is one rail or one piece of trunking, whatever they are called.
-- **Detail/Outline** chooses whether a part is drawn in detail or as an outline, and **Devices** shows it on each row: ⬢ or ⬡.
+- **Detail/Outline** chooses whether a part is drawn in detail or as an outline, and **Devices** shows it on each row: a filled hexagon or an empty one.
 - A drawing from 3D that is only half written is refused, and ECAD says to export it again.
 - **Background**, after **Image** in the Draw tools, puts a DXF from any program under any page. It has no link to devices.
 - Going to a device's place on the panel, from its symbol's wheel, **On panel** or a list, selects the device and puts it in the middle of the view.
+- The file for 3D carries a trunking type of your own, the enclosure's IP rating, comb busbars, and each device's shape and printed terminals. In SolidCraft it needs the plugin from this version, 0.2.17.

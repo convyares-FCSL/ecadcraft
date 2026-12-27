@@ -1,7 +1,7 @@
 {
   "id": "ecad-panel",
   "name": "ECAD",
-  "version": "0.2.15",
+  "version": "0.2.17",
   "description": "Brings the devices of an ECAD panel into the design of its cabinet, links each to its part, and exports the panel back as it stands in 3D, with every place and view.",
   "capabilities": ["commands@0.2", "storage@0.1", "user-storage@0.1", "design@0.1", "ui@0.1", "forms@0.1", "dialog@0.1", "folders@0.1"],
   "min_host_version": "0.72.0",
@@ -97,10 +97,10 @@
       },
       {
         "name": "location",
-        "title": "Location: say where a device is, inside or on a side",
+        "title": "Location: say which face a device is on",
         "model_group": false,
         "slots": [{"kind": "ribbon", "name": "Assemble", "label": "Location"}],
-        "description": "Sets where the device clicked last in the list is located: inside, or on the door or a side of the enclosure. Export writes that as its face, and Auto locate leaves it. For rails and trunking too. An agent runs goto with the device first.",
+        "description": "Sets which face the device or fitted plate clicked last in the list is on: the plate, or the outside or inside of the door or a wall. Export writes it, and Auto locate leaves it. For rails and trunking too. An agent runs goto first.",
         "effect": "edit",
         "job": true,
         "dialog_hook": true,
@@ -113,14 +113,20 @@
               "type": "string",
               "title": "Location",
               "oneOf": [
-                {"const": "inside", "title": "Inside"},
-                {"const": "door", "title": "Door"},
-                {"const": "left", "title": "Left"},
-                {"const": "right", "title": "Right"},
-                {"const": "top", "title": "Top"},
-                {"const": "bottom", "title": "Bottom"}
+                {"const": "plate", "title": "Mounting plate"},
+                {"const": "door-outside", "title": "Door, outside"},
+                {"const": "door-inside", "title": "Door, inside"},
+                {"const": "left-outside", "title": "Left side, outside"},
+                {"const": "left-inside", "title": "Left side, inside"},
+                {"const": "right-outside", "title": "Right side, outside"},
+                {"const": "right-inside", "title": "Right side, inside"},
+                {"const": "top-outside", "title": "Top, outside"},
+                {"const": "top-inside", "title": "Top, inside"},
+                {"const": "bottom-outside", "title": "Bottom, outside"},
+                {"const": "bottom-inside", "title": "Bottom, inside"},
+                {"const": "back-outside", "title": "Back, outside"}
               ],
-              "default": "inside"
+              "default": "plate"
             }
           }
         }
@@ -187,7 +193,7 @@
         "title": "Auto locate: measure where every assigned part stands",
         "model_group": false,
         "slots": [{"kind": "ribbon", "name": "Assemble", "label": "Auto locate"}],
-        "description": "Measures where each assigned device, and the rails and trunking, stand and sets their locations. One set by hand is left. With the enclosure, the door or the mounting plate not assigned, a form asks for them first.",
+        "description": "Measures which face each assigned device, fitted plate, rail and trunking is on and sets its location. One set by hand is left. With the enclosure, the door or the mounting plate not assigned, a form asks for them first.",
         "effect": "edit",
         "job": true,
         "input_schema": {
@@ -203,7 +209,7 @@
         "title": "Show inside/outside: change over between the two",
         "model_group": false,
         "slots": [{"kind": "ribbon", "name": "View", "label": "Show inside/outside"}],
-        "description": "Shows the inside of the cabinet and hides the door, the enclosure and what is located on them, or the other way round. The tags in 3D follow.",
+        "description": "Shows the inside of the cabinet and hides the door, the enclosure and what is on their outside, or the other way round. The tags in 3D follow.",
         "effect": "edit",
         "job": true,
         "input_schema": {
@@ -450,7 +456,7 @@
           "type": "object",
           "title": "Go to",
           "properties": {
-            "device": {"type": "string", "title": "Device", "description": "Its tag, for example -K2, its id, or enclosure, door or plate, or component:<id> for a part that is nothing of this export"},
+            "device": {"type": "string", "title": "Device", "description": "Its tag, for example -K2, its id, or enclosure, door or plate, or the id of a fitted plate, or component:<id> for a part that is nothing of this export"},
             "row": {"type": "string", "title": "Row", "description": "The row of the list, as SolidCraft gives it for a click"}
           },
           "x-solidcraft-dialog": false

@@ -57,7 +57,7 @@ fn a_layout_made_in_ecad_first_keeps_what_3d_never_held() {
     let f = design.send();
     let p = ecad.plan(&f);
     let q: Vec<_> = asked(&p);
-    assert_eq!(said(&q), ["-K02: on the panel, and not on the plate or the door in 3D"]);
+    assert_eq!(said(&q), ["-K02: on the panel, and on none of its faces in 3D"]);
     assert_eq!((q[0].group, q[0].preset), (Group::GoneFrom3d, Answer::Ecad));
     ecad.update(&f, &[]);
     assert_eq!((ecad.at(K02), ecad.at(K03)), (Some([107.5, 600.0]), Some([250.0, 600.0])));
@@ -107,10 +107,7 @@ fn a_device_and_a_rail_gone_from_3d_are_asked_and_the_device_is_never_deleted() 
     let f = design.send();
     let p = ecad.plan(&f);
     let q = asked(&p);
-    assert_eq!(
-        said(&q),
-        ["rail 1: on the panel, and not on the plate or the door in 3D", "-K03: on the panel, and not on the plate or the door in 3D"]
-    );
+    assert_eq!(said(&q), ["rail 1: on the panel, and on none of its faces in 3D", "-K03: on the panel, and on none of its faces in 3D"]);
     assert!(q.iter().all(|q| q.preset == Answer::In3d), "3D held them before");
     let mut kept = Ecad::new(ecad.doc().clone());
     let s = ecad.update(&f, &[]);
@@ -211,21 +208,28 @@ fn a_device_in_another_enclosure_now_is_not_placed_and_is_named() {
     assert_eq!(ecad.place(K03), None);
 }
 
+/// Only the door can be missing: a cabinet has every wall.
 #[test]
-fn what_stands_on_a_side_the_top_or_the_bottom_is_named_and_not_placed() {
-    let (ecad, mut design) = linked();
-    for (d, face) in [(K01, "left"), (K02, "right"), (K03, "top")] {
+fn what_stands_on_a_door_the_panel_lacks_is_named_and_not_placed() {
+    let mut doc = project();
+    doc.edit_parts(|p| {
+        p.representations.retain(|_, r| r.subject != ecad_model::Subject::Device(S01));
+        p.enclosures.get_mut(&ENC).unwrap().door = None;
+    });
+    let mut ecad = Ecad::new(doc);
+    let mut design = Design::import(ecad.doc());
+    ecad.update(&design.send(), &[]);
+    for (d, face) in [(K01, "door-inside"), (K02, "door-outside"), (K03, "left-inside")] {
         let p = &mut design.device(d)["placement"];
         (p["face"], p["rail"]) = (json!(face), Value::Null);
     }
-    design.run(DUCT)["face"] = json!("bottom");
+    design.run(DUCT)["face"] = json!("door-inside");
     let p = ecad.plan(&design.send());
-    let words: Vec<_> = left(&p).into_iter().map(|(n, w)| format!("{n}: {}", w.words())).collect();
-    assert_eq!(words.len(), 4, "{words:?}");
-    for (name, face) in [("-K01", "left"), ("-K02", "right"), ("-K03", "top"), ("trunking 1", "bottom")] {
-        assert!(words.iter().any(|w| w.starts_with(name) && w.contains(face)), "{name}: {words:?}");
-    }
-    assert_eq!(asked(&p).len(), 4, "each is on the panel in ECAD, and asked about");
+    let off = |n: &str| (n.to_string(), WhyLeftOut::OffFace);
+    let mut names = left(&p);
+    names.sort_by(|a, b| a.0.cmp(&b.0));
+    assert_eq!(names, [off("-K01"), off("-K02"), off("trunking 1")]);
+    assert_eq!(asked(&p).len(), 3, "each is on the panel in ECAD, and asked about");
 }
 
 #[test]
@@ -260,7 +264,7 @@ fn an_unknown_profile_is_left_out_and_an_unknown_trunking_type_is_not() {
     let (mut ecad, mut design) = linked();
     design.add_rail(THEIRS.0, [40.0, 300.0], 450.0);
     design.run(THEIRS)["profile"] = Value::Null;
-    design.run(DUCT)["style"] = Value::Null;
+    design.run(DUCT)["type"] = Value::Null;
     let f = design.send();
     let p = ecad.plan(&f);
     assert_eq!(left(&p), [("rail, 450 mm".to_string(), WhyLeftOut::UnknownProfile)]);
@@ -277,6 +281,34 @@ fn a_device_too_heavy_to_draw_is_placed_and_named() {
     let s = ecad.update(&design.send(), &[]);
     assert_eq!((s.said.english().as_str(), ecad.at(K03)), ("-K03 moved", Some([250.0, 600.0])));
     assert_eq!(ecad.enclosure().in_3d.as_ref().unwrap().left_out[0].why, WhyLeftOut::TooHeavy);
+}
+
+/// A comb busbar lies where its devices are, so nothing is taken back of one, moved or gone in 3D.
+#[test]
+fn a_comb_busbar_is_not_taken_back() {
+    use ecad_model::objects::panel::{BusbarEdge, BusbarEnds};
+    let bar = DeviceId(0x58);
+    let mut doc = project();
+    doc.edit_parts(|p| {
+        p.devices.insert(bar, p.devices[&K01].clone().with_tag(Some("-WB1"), TagState::Fixed));
+        let kind = PanelItemKind::Busbar { device: bar, rail: RAIL, ends: BusbarEnds::Between { from: K01, to: K01 }, edge: BusbarEdge::Bottom };
+        p.panel_items.insert(PanelItemId(0x72), PanelItem { enclosure: ENC, face: Face::Plate, kind, note: None, plate: None, in_3d: None });
+    });
+    let mut ecad = Ecad::new(doc);
+    let mut design = Design::import(ecad.doc());
+    let item = ecad.doc().panel_items()[&PanelItemId(0x72)].clone();
+    for moved in [true, false] {
+        if moved {
+            design.move_to(bar, 300.0, 300.0)
+        } else {
+            design.remove(bar)
+        }
+        let f = design.send();
+        let p = ecad.plan(&f);
+        assert!(left(&p).is_empty() && p.changes.iter().all(|c| c.of != Thing::Device(bar)));
+        ecad.update(&f, &[]);
+        assert_eq!((ecad.place(bar), &ecad.doc().panel_items()[&PanelItemId(0x72)]), (None, &item));
+    }
 }
 
 /// Both are in the 3D design, so ECAD's footprint stays as it is and nothing is asked.
@@ -305,9 +337,12 @@ fn a_device_used_twice_or_behind_the_door_keeps_its_footprint() {
 fn a_part_on_the_door_goes_to_the_door() {
     let (mut ecad, mut design) = linked();
     let p = &mut design.device(K03)["placement"];
-    *p = json!({"face": "door", "at": [100.0, 400.0], "turn": 90, "rail": null});
+    *p = json!({"face": "door-outside", "at": [100.0, 400.0], "turn": 90, "rail": null});
     let f = design.send();
-    assert_eq!(ecad.plan(&f).changes[0].said.english(), "-K03: moved from rail 1, x 152.5, y 600 mm to the door, x 100, y 400 mm, turned 90\u{b0}");
+    assert_eq!(
+        ecad.plan(&f).changes[0].said.english(),
+        "-K03: moved from rail 1, x 152.5, y 600 mm to the door (outside), x 100, y 400 mm, turned 90\u{b0}"
+    );
     ecad.update(&f, &[]);
     let p = ecad.place(K03).unwrap();
     assert_eq!((p.face, p.rail), (Face::DoorOutside, None));

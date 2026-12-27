@@ -144,8 +144,11 @@ fn column_of(panel: f64) -> f64 {
 /// the person knows it by: with its two signs it needs 416. A tag and a part's own name may be of any length.
 fn fits_its_panel(lists: &Lists) {
     let rows = Pane::ALL.into_iter().flat_map(|p| lists.of(p));
+    for r in rows.clone() {
+        assert!(points(&r.cells()[2]) <= column_of(350.0), "its location is too long for its column: {r:?}");
+    }
     for r in rows.filter(|r| !matches!(r, Row::Item { .. } | Row::Stray { .. })) {
-        let panel = if matches!(r, Row::Part { name: "Mounting plate", .. }) { 416.0 } else { 350.0 };
+        let panel = if matches!(r, Row::Part { name, .. } if name == "Mounting plate") { 416.0 } else { 350.0 };
         assert!(r.indent() == 0 && points(&r.cells()[0]) <= column_of(panel), "too long for its column: {r:?}");
     }
 }
@@ -722,6 +725,25 @@ fn a_design_built_by_an_earlier_plugin_is_refused_in_words_and_left_as_it_is() {
     }
     assert!(run(&mut h, "refresh", json!({})).unwrap()["said"].as_str().unwrap().contains("earlier version"));
     assert_eq!((&h.stored, in_3d(&h), &h.notes), (&stored, before, &notes));
+}
+
+/// The exchange file has another version now, and which part is which device is on the parts.
+#[test]
+fn a_design_with_an_export_of_an_earlier_version_goes_on_once_it_is_imported_again() {
+    let mut h = assigned(&example_text());
+    let (stored, parts) = (h.stored.clone(), in_3d(&h));
+    h.stored.as_mut().unwrap()["panel"]["version"] = json!(4);
+    let earlier = h.stored.clone();
+    for entry in ["auto-assign", "auto-locate", "export", "show-inside-outside"] {
+        let r = run(&mut h, entry, json!({}));
+        assert!(matches!(&r, Err(Error::Unsupported(s)) if s.contains("press Export for 3D in ECADCraft and then Import/Refresh")), "{entry}: {r:?}");
+    }
+    assert!(run(&mut h, "refresh", json!({})).unwrap()["said"].as_str().unwrap().contains("Import/Refresh"));
+    assert_eq!((&h.stored, in_3d(&h)), (&earlier, parts.clone()), "nothing was changed yet");
+    let r = run(&mut h, "import-refresh", json!({})).unwrap();
+    assert_eq!((r["changed"].clone(), in_3d(&h)), (json!(true), parts), "{r}");
+    assert_eq!(h.stored.as_ref().unwrap()["panel"], stored.unwrap()["panel"]);
+    assert!(run(&mut h, "auto-assign", json!({})).is_ok());
 }
 
 #[test]

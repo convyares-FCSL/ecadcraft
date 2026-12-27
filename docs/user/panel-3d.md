@@ -54,10 +54,9 @@ list.`, `Cannot write C:/…: <reason>.`
 
 ### Other sides
 
-The file has the plate and the outside of the door. A device on another [side](panel-layout.md#sides) is in it with no place, and a rail, trunking run or
-cut-out there is left out; the export says how many (`4 devices with no place, on faces 3D does not have`). A [fitted plate](panel-layout.md#fitted-plates) is not taken yet on any side: the export
-leaves it out and says so (`1 fitted plate left out, 3D does not take one yet`), and an update from 3D leaves it as it is. An update from 3D leaves what stands
-on those sides as it is.
+The file has every [side](panel-layout.md#sides) of the cabinet, outside and inside, with its devices, rails, trunking, cut-outs and [fitted plates](panel-layout.md#fitted-plates). With them go the **room** in front
+of the plate and the **depth behind** of a device in the door or a wall, where you typed them. An update from 3D brings all of it back. It never adds a side to a page: when something came to a side that no page
+shows, [Checks](checks/panel.md) says so, with a button that adds it.
 
 ## In SolidCraft
 
@@ -69,11 +68,11 @@ device, and exports the panel back as it stands. It draws nothing by itself. Its
 | **Import/Refresh** | [Brings the devices in](#import-the-panel), or what is newer in ECAD, and reads the design again |
 | **Export** | [Writes the panel for ECADCraft](#export-back-to-ecadcraft) as it stands in 3D |
 | **Assign/Unassign** | [Gives the row clicked its part](#say-which-part-is-what), or takes it off |
-| **Location** | [Says where the device of the row clicked is](#where-a-device-is-located): inside, on the door or on a side |
+| **Location** | [Says where the device of the row clicked is](#where-a-device-is-located): on the plate, or on the outside or the inside of the door or a wall |
 | **Detail/Outline** | Has the part of the row clicked exported in detail, or as an outline |
 | **Put on rail** | [Seats a device on a rail](#put-a-device-on-a-rail), along which it then slides |
 | **Auto assign** | Assigns every device whose name a part has |
-| **Auto locate** | [Measures where every device stands](#where-a-device-is-located) and sets its location |
+| **Auto locate** | [Measures which side every device is on](#where-a-device-is-located) and sets its location |
 
 | In the tab **View** | What it does |
 | --- | --- |
@@ -111,6 +110,8 @@ data: tag, description, part number, size, location and place. Nothing is drawn,
   it takes the panel exported last.
 - One design holds one cabinet: the export of another panel is refused. So is a design built by an earlier version of the plugin, which drew boxes of its
   own: open the cabinet as it was before that, or copy its parts into a new design, and import there.
+- **`This design has its panel as an earlier ECADCraft exported it`**: press **Export for 3D** in ECADCraft and then **Import/Refresh**. What you assigned stays. What you had set with **Location** by hand is as ECAD
+  has it again: press **Auto locate**.
 
 ### Import again
 
@@ -145,7 +146,7 @@ The columns are always equally wide, so make the panel wider for long names; a c
 | ◐ | Needs a look: click the row to read why | Some assigned, or one needs a look |
 | ● | Assigned | All assigned |
 
-The hexagon beside the circle, like a cube seen from its corner, says how **Export** draws the part: ⬢ in detail, ⬡ as an outline. A row without one is not drawn.
+The hexagon beside the circle, like a cube seen from its corner, says how **Export** draws the part: filled in detail, empty as an outline. A row without one is not drawn.
 
 SolidCraft's notice, top right, says in full what a button or a click did. The panel **Messages** keeps the last one, and is open until you close it. A long message takes as many lines as the panel's
 width needs; scroll when the panel is too low for them. Drag a panel to the
@@ -181,8 +182,13 @@ Rails and trunking get no tag, and any number of parts can be either. Select the
 - **A loose body** is refused, as SolidCraft keeps what is assigned on a component: right-click it, choose **Create Components from Bodies**, and assign that. So are rails and trunking in one component:
   they need one each.
 
-**Make box**, in the tab **Insert**, is for a device with no part: click its row and press it. It makes a box of the size ECAD has, at the device's place there, and assigns it. With no place
-in ECAD at the last import, or no mounting plate assigned, the box stands beside the cabinet. Move it to its place before you export, or ECAD has the device beside the plate too. For a device with no size it says so and makes none: give it a size in ECAD,
+#### Fitted plates
+
+A gland plate, connector plate or side mounting plate of ECAD has a row of its own under **Trunking**: `Gland 1`, `Conn. 1` or `Side 1`, for ECAD's `Gland plate 1`, `Connector plate 1` or `Side mounting plate 1`. Assign its part as you do the
+door's; **Auto assign** takes a part with ECAD's full name. There are such rows only when ECAD has the plates: draw a new one in ECAD first.
+
+**Make box**, in the tab **Insert**, is for a device with no part: click its row and press it. It makes a box of the size ECAD has, at the device's place there, and assigns it. One in the door or a wall goes through it as far as ECAD's **Depth behind** says. With no place
+in ECAD at the last import, or with the plate, the door or the enclosure it goes on not assigned, the box stands beside the cabinet. Move it to its place before you export, or ECAD has the device beside the plate too. For a device with no size it says so and makes none: give it a size in ECAD,
 export and import again.
 
 ### Put a device on a rail
@@ -234,7 +240,7 @@ in every design. A seat picked anew takes the place of all that was remembered. 
 | `the faces remembered for … are not on -F2 as they were` | It is another model with that part number, or stands turned. Pick **Seat** again, and **Top** or **Bottom** |
 | `is held by the joint …` | That joint is your own and is left alone. Delete it, then press **Put on rail** again |
 
-**Go to a part:** click its row. The part is selected and seen from the front, with the half of the cabinet it is in: for a part inside, the door, the enclosure and all that is [located](#where-a-device-is-located) on them are
+**Go to a part:** click its row. The part is selected and seen from the front, with the half of the cabinet it is in: for a part inside, the door, the enclosure and all that is [located](#where-a-device-is-located) on the outside of them are
 hidden; for one of those, the inside is, with the mounting plate. The message says which. **Show inside/outside**, in the tab **View**, changes over between the two and
 leaves the view where it is. Each is a step to undo, as SolidCraft gives a plugin no
 other way to look inside. A click on a rail does the same, with all of the rail and the devices on it in view, and names those devices. While a part that is no device is selected, a click keeps it selected for **Assign/Unassign**; a double-click goes. A part you have just unassigned does not count: a click on another device that
@@ -270,18 +276,19 @@ what you chose: they stay off there until you press it again.
 
 ### Where a device is located
 
-Each device is **Inside**, on the **Door**, or on the **Left**, **Right**, **Top** or **Bottom** of the enclosure. The list shows it, and **Export** writes the device on that face. A device starts where ECAD has it; one with
-no place in ECAD starts inside.
+Each device is on the **Plate**, or on the outside or the inside of the door, the left or right side, the top or the bottom, or on the outside of the back: the same twelve [sides](panel-layout.md#sides) as in ECAD. The list shows it in short,
+`Left out` for the outside of the left side and `Left in` for its inside, and **Export** writes the device there. A device starts where ECAD has it; one with
+no place in ECAD starts on the plate. A fitted plate has a location as a device has.
 
 - **To set one:** click its row, press **Location**, choose, and press Run. What you set by hand stays, whatever ECAD or **Auto locate** says.
 - **To set all of them:** press **Auto locate**. It measures where each device stands and names those it could not place, which keep the location they have.
   When the enclosure, the door or the plate is not assigned, a form asks for it: pick any face of each and press Run. It assigns them in the same step. Leave empty what the cabinet has not got.
-- **Rails and trunking** have one location for all that is in a component, so those on the door need a component of their own. Click **Rails**, **Trunking** or one rail, then press **Location**. With several components, select the
+- **Rails and trunking** have one location for all that is in a component, so those on the door or a wall need a component of their own. Click **Rails**, **Trunking** or one rail, then press **Location**. With several components, select the
   one you mean after the click on its row; else all of them are set.
 - **After you move a device to another face**, press **Auto locate** or set its location. **Export** does not guess: it names what `stands well off` the face it is located at, and exports it there.
 
-Auto locate takes a device to be inside when it stands in front of the plate and touches it or is within 20 mm of it, as on a rail, or up to 60 mm on a raised one; on the door when it is as near to that or goes through it; and on a side when it touches it
-from outside. One that reaches both the plate and the door stays where it is located. The full rule is in the plugin's [README](../../plugins/solidcraft/README.md#measuring-the-locations).
+Auto locate takes a device to be on the plate when it stands in front of it and touches it or is within 20 mm of it, as on a rail, or up to 60 mm on a raised one. It is on the door or a wall when it goes through it, touches it or, inside, is within
+20 mm of it: on the outside when it stands more than 1 mm out of it, else on the inside. One that is near two of them, as a device on the plate beside a side wall, is where ECAD has it. The full rule is in the plugin's [README](../../plugins/solidcraft/README.md#measuring-the-locations).
 
 ### Export back to ECADCraft
 
@@ -295,13 +302,13 @@ commands.
 - **A part is drawn again only when its shape has changed.** Moving it, or turning it by a quarter, is no change of shape.
 - **`Nothing was exported yet: it cannot be told whether … changed shape`** comes for a part with some thousands of faces, which SolidCraft does not
   let the plugin read. A form asks: draw it again, or export the last drawing. It asks each time you export.
-- **On the door** you get what you see with the door shut: what stands in front of it. You may leave the door open on its hinges. Behind it,
-  a wider body does not show, and a device with nothing in front is named as left out.
-- **Each device is exported on the face it is [located](#where-a-device-is-located) at**, also on a side, the top or the bottom. One that stands well off that face is named: move it, or set its location. A device with no part is
+- **On the outside of the door or a wall** you get what you see from there: what stands in front of it. Behind it,
+  a wider body does not show, and a device with nothing in front is named as left out. You may leave the door open on its hinges; the room in front of the plate is measured with the door shut only.
+- **Each device is exported on the face it is [located](#where-a-device-is-located) at**. One that stands well off that face is named: move it, or set its location. A device with no part is
   named as not placed.
 - **A device's size is its part's.** Where ECAD has another, or none, **Update from 3D** asks. A part that lies on its side is the device turned, when
   that is nearer its size in ECAD.
-- **A cut-out of ECAD** is found by its shape among the holes in the plate and the door. When two holes could be it, or none, the message says so and it
+- **A cut-out of ECAD** is found by its shape among the holes in what it is cut in: the plate, the door, a wall or a fitted plate. When two holes could be it, or none, the message says so and it
   is not exported.
 - **Rails and trunking** are what is [assigned as such](#rails-and-trunking). When there are none, the message says so and how to assign them. The first update asks once for each
   of ECAD's at the same place whether 3D's takes its place, with yes chosen. A copy is a new one. Do not rename a body in them: it would count as another run.
@@ -309,10 +316,10 @@ commands.
   place, so an export is refused: import it from the folder.
 
 **Detailed or outline.** Each device is drawn with every line seen from the front, and the door, the plate, rails and trunking as plain outlines.
-To change that, click a row in **Devices** and press **Detail/Outline**: ⬢ becomes ⬡, or ⬡ becomes ⬢. It is kept with
+To change that, click a row in **Devices** and press **Detail/Outline**: the filled hexagon becomes an empty one, or the empty one a filled one. It is kept with
 the device in the design and is one undo step.
 
-A part with too many lines to pass to the plugin at once is exported as its outline, has ⬡ whatever you chose, and the message names it. To have its lines, choose **Export to
+A part with too many lines to pass to the plugin at once is exported as its outline, has the empty hexagon whatever you chose, and the message names it. To have its lines, choose **Export to
 ECADCraft with options** in the Plugins menu and give the exchange folder there.
 
 ### Limits and refusals
@@ -328,19 +335,23 @@ not approved.
 so what ECAD shows stays as it was. Export again.
 
 **No mounting plate, or a door that stands open.** Places are measured from the plate: with none assigned nothing is exported, and the message says to assign it.
-What is on a door is measured from the door, which must lie flat in the front or stand open on its hinges.
+What is on a wall is measured from the enclosure, and what is on a door from the door, which must lie flat in the front or stand open on its hinges.
 
 **The cabinet must face SolidCraft's Front view.** One turned a quarter is refused, with a message about the mounting plate. One turned half round is not noticed: the devices on
 its plate are named as not placed, and the door comes out mirrored.
 
 ## Update from 3D
 
-Press **Update from 3D**. What **Export** in SolidCraft wrote becomes the panel layout itself: places, sizes, rails, trunking and cut-outs, each
+Press **Update from 3D**. What **Export** in SolidCraft wrote becomes the panel layout itself: places on every side, sizes, rails, trunking, fitted plates, cut-outs and the room in front of the plate, each
 device drawn as it looks in 3D. You name no file: it takes the last one written for that enclosure. It happens only when you press, never by
 itself, and it is one undo step.
 
 The button is on the card and in the ribbon of **Panels ▸ 3D**, in Properties of the layout page once a drawing waits
 (**3D design**), and on the [Checks](checks/panel.md#panel-not-as-in-3d) rows it puts right. Ctrl+Space finds it as `update from 3d`.
+
+A device in the door or a wall has its depth from 3D in two: what stands out of it, and the rest as its **Depth behind**. Both are one question with its size,
+`-S1: 40 × 46.2 × 81.5 → 40 × 46.2 × 42.2, and 39.3 behind the door`, so an answer never mixes the two programs. **As in 3D** is chosen already when your size has the whole depth and
+Depth behind is blank. A fitted plate that moved in 3D takes along what stands on it in ECAD.
 
 - **Nothing to decide:** the panel is updated, its layout page is shown, and one line says what changed, what stayed as ECAD has it and how
   many things in 3D were not placed: `+CP1 updated from 3D: 12 devices moved, 2 rails added, 1 in 3D not placed`.
@@ -349,12 +360,12 @@ The button is on the card and in the ribbon of **Panels ▸ 3D**, in Properties 
 
 | The dialog asks about | What the answer does |
 | --- | --- |
-| **Values to accept**: a size, a part, a length | **As in 3D** changes the device itself, and so the parts list (BOM). **As in ECAD** keeps yours |
+| **Values to accept**: a size (with the depth behind, of a device through a door or a wall), a part, a length | **As in 3D** changes the device itself, and so the parts list (BOM). **As in ECAD** keeps yours |
 | **Moved on both sides** | You moved it here and in 3D: choose the place that is right |
 | **No longer on the panel in 3D** | **Take off** removes it from the page. A device stays in the project and on the BOM. **Keep** leaves it where it is |
 
-Below the questions, folded, is what is taken without asking, what else is drawn otherwise than before (new pictures, which come in whatever you
-answer), what you changed only here and so stays, and what is left out, with the reason.
+Below the questions, folded, is what is taken without asking, what else is drawn otherwise than before (new pictures and outlines from the side, which come in
+whatever you answer), what you changed only here and so stays, and what is left out, with the reason.
 What was left out stays listed on the card and in Properties until the next update.
 
 If the project changes, or 3D sends again, while the dialog is open, it says so and makes the list again. Your answers stay where the question is
@@ -380,6 +391,20 @@ reach it, and Checks no longer compares it with 3D. **Follow 3D again** takes up
 A device that came from 3D is drawn with its lines, and one with a [shape](panel-layout.md#shape) with a line at each step. In Properties of the layout page, under **Page**, **Device detail** is **Automatic** (lines
 down to a scale of 1:5, outlines alone when the page is smaller), **On** or **Off**. It is kept for each page
 (`pageprops {"page":"<id>","device_detail":"off"}`).
+
+### Outlines from the side
+
+**Export** sends one more picture of each device on the plate and the door: its outline from the cabinet's left. A
+[depth view](panel-layout.md#depth-does-the-door-shut) draws the device with it, from the right mirrored, and shows of one that goes through the door both
+what is before the door and what is behind it. An outline has no lines inside, so **Device detail** changes nothing there.
+
+A box of the device's size stands in for its outline when:
+
+- 3D has sent none: the device has no part in 3D, or its part was last sent by an older plugin. Press **Export** and **Update from 3D** once more;
+- you changed its depth, depth behind, height or turn in ECAD since;
+- its depth is blank in ECAD.
+
+Smallest gap and Checks go by the sizes in ECAD, with an outline as without.
 
 ### By command
 
@@ -410,5 +435,5 @@ A DXF from any program can also lie on a page as a plain [background](background
 
 ## Limits
 
-- An enclosure with more than 10,000 devices, runs or cut-outs is refused, with no partial file.
+- An enclosure with more than 10,000 devices, runs, cut-outs or fitted plates is refused, with no partial file.
 - A panel is laid out in one 3D design, and one design holds one cabinet.

@@ -23,7 +23,7 @@ fn the_references_example_gets_its_own_fingerprint_and_every_view_its_own_name()
     assert_eq!(serde_json::from_str::<Value>(&text).unwrap(), example);
     assert!(text.ends_with("}\n") && !text.contains(": ") && text.contains("\"size\":[45.0,90.0,75.0]"));
     let views = example["views"].as_object().unwrap();
-    assert_eq!(views.len(), 3);
+    assert_eq!(views.len(), 5, "the plate, two devices from in front and the two from the left");
     for (name, view) in views {
         let kept = PartView::kept(&view.to_string()).unwrap();
         assert_eq!((kept.name(), kept.canonical()), (name.clone(), view.to_string()));

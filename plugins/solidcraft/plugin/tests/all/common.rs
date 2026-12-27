@@ -64,18 +64,33 @@ pub(crate) fn door_location() -> Value {
 pub(crate) fn plate_device(n: u32, at: [f64; 2], size: Option<[f64; 3]>, turn: u16, rail: bool) -> Value {
     let rail_id = if rail { Value::from("pni-00000000000000000000000000000040") } else { Value::Null };
     serde_json::json!({
-        "cut_out": null, "description": null, "enclosure": ENCLOSURE, "id": format!("cmp-{n:032x}"),
+        "across": null, "behind": null, "cut_out": null, "shape": null, "terminals": [], "description": null, "enclosure": ENCLOSURE, "id": format!("cmp-{n:032x}"),
         "location": {"id": "loc-00000000000000000000000000000010", "designation": "+CP1"}, "mounting": if rail { "rail" } else { "plate" },
         "part": {"supplier_part_no": null, "manufacturer": null, "manufacturer_part_no": null}, "pitch": null,
-        "placement": {"at": at, "face": "plate", "rail": rail_id, "turn": turn},
+        "placement": {"at": at, "face": "plate", "plate": null, "rail": rail_id, "turn": turn},
         "size": size, "tag": format!("-K{n}")
     })
 }
 
-/// A device on the door at `at` (as the door is seen from outside), of `size`.
+/// A device on the outside of the door at `at`, of `size`, that goes through it by nobody has said how much.
 pub(crate) fn door_device(n: u32, at: [f64; 2], size: Option<[f64; 3]>) -> Value {
     let mut d = plate_device(n, at, size, 0, false);
     d["mounting"] = Value::from("door");
-    d["placement"]["face"] = Value::from("door");
+    d["placement"]["face"] = Value::from("door-outside");
     d
+}
+
+/// A device on `face` at `at`, of `size`, that goes through it with `behind` of its depth.
+pub(crate) fn through_device(n: u32, face: &str, at: [f64; 2], size: [f64; 3], behind: f64) -> Value {
+    let mut d = door_device(n, at, Some(size));
+    (d["placement"]["face"], d["behind"], d["mounting"]) = (face.into(), behind.into(), "wall".into());
+    d
+}
+
+/// A fitted plate on `face`, its centre at `at`.
+pub(crate) fn fitted_plate(n: u32, usage: &str, face: &str, at: [f64; 2], size: [f64; 2]) -> Value {
+    serde_json::json!({
+        "id": format!("pni-{n:032x}"), "enclosure": ENCLOSURE, "use": usage, "face": face, "at": at, "size": size,
+        "part": {"supplier_part_no": null, "manufacturer": null, "manufacturer_part_no": null}
+    })
 }

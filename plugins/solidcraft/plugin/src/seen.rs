@@ -1,8 +1,8 @@
 //! What of the cabinet is seen: its inside or its outside, never both, and the entry `show-inside-outside` that changes over.
 //!
 //! # Semantics
-//! - **Outside** is the door, the enclosure, and every device, rail and piece of trunking located on the door or on a wall (`location`).
-//!   **Inside** is the rest that is assigned, the mounting plate with it: seen from outside, the plate shows only where the cabinet is open,
+//! - **Outside** is the door, the enclosure, and every device, fitted plate, rail and piece of trunking located on the outside of the door or of a
+//!   wall (`location`). **Inside** is the rest that is assigned, the mounting plate and what is on the inside of the door or a wall with it: seen from outside, the plate shows only where the cabinet is open,
 //!   and with it away nothing is left to look past the door at.
 //! - To show one of them hides the other. SolidCraft draws the tags over everything, so those of the hidden half would show through.
 //! - A part that is asked for is shown whichever half it is of, and what holds something shown is never hidden, as that hides all in it.
@@ -86,9 +86,10 @@ pub(crate) fn show(host: &mut dyn Host, design: &Design, half: Half, asked: &[Ve
 pub(crate) fn change_over(host: &mut dyn Host) -> Result<Value, Error> {
     let l = links::links(host)?;
     let design = design::read(host, &l.enclosure, &l.locations)?;
-    for (half, what) in
-        [(Half::Outside, "the door, the enclosure, or what is located on them"), (Half::Inside, "the mounting plate, or what is located inside")]
-    {
+    for (half, what) in [
+        (Half::Outside, "the door, the enclosure, or what is located on the outside of them"),
+        (Half::Inside, "the mounting plate, or what is located inside"),
+    ] {
         if !design.built.iter().any(|c| half.has(c)) {
             return Err(Error::Unsupported(format!("there is nothing to change over to: assign {what} first")));
         }
@@ -99,7 +100,7 @@ pub(crate) fn change_over(host: &mut dyn Host) -> Result<Value, Error> {
     let half = if is_outside_seen { Half::Inside } else { Half::Outside };
     show(host, &design, half, &[])?;
     let what = match half {
-        Half::Inside => "The inside is shown. The door, the enclosure and what is located on them are hidden.",
+        Half::Inside => "The inside is shown. The door, the enclosure and what is located on the outside of them are hidden.",
         Half::Outside => "The outside is shown. The mounting plate and all that is located inside are hidden.",
     };
     Ok(json!({"shown": half.name().to_lowercase(), "message": what}))

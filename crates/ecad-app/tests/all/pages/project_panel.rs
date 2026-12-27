@@ -820,6 +820,8 @@ pub(crate) fn devices_fixture(h: &mut Harness<'static, App>) -> (ecad_model::Dev
 fn devices_tab_goes_to_a_symbol_and_filters() {
     let deltas: Deltas = Arc::default();
     let mut h = build(new_app(), Some(deltas.clone()));
+    // Its clicks on one row are single ones, however soon after each other: a double click leaves the list for the page.
+    h.ctx.options_mut(|o| o.input_options.max_double_click_delay = 0.0);
     let (coil, page1, page2) = devices_fixture(&mut h);
     assert!(h.query_by_label("Device -K01: Contactor / relay coil").is_some(), "the device is listed");
     click(&mut h, "Device -K01: Contactor / relay coil");
@@ -836,6 +838,7 @@ fn devices_tab_goes_to_a_symbol_and_filters() {
     h.run_steps(2);
     click(&mut h, "Device -K01: Contactor / relay coil");
     assert_eq!(active(&mut h), Some(page1), "the first symbol's page is shown");
+    assert_eq!(h.state().shell.state.workspace, ecad_app::shell::Workspace::Devices, "the list stays");
     let selected = h.state().cad.session.selection();
     assert!(!selected.is_empty(), "the symbol is selected");
     let t = h.state_mut();

@@ -3,9 +3,9 @@
 //! # Semantics
 //! - It has the device's size from ECAD, turned as ECAD has it on its face, and is assigned to it. It is called by the tag and carries
 //!   the part number. A device with no size gets none, and the person is told.
-//! - **At ECAD's place** it stands on the plate or on the rail there, measured from the plate's bottom left corner as it is in 3D. On
-//!   the door its front stands [`BEFORE_DOOR_MM`] before the door and the rest goes through it, as a push button does; what lies wholly behind
-//!   the door would not be exported.
+//! - **At ECAD's place** it stands on its face or on the rail there, measured from the face's bottom left corner as it is in 3D. One that goes
+//!   through its face, as a push button does, stands with what ECAD has as its depth behind the face behind it. While that is not typed, its front
+//!   stands [`BEFORE_MM`] before the face; what lies wholly behind the door would not be exported.
 //! - With no place in ECAD, or with that face not in 3D to measure from, it stands beside all there is, and the message says which.
 //! - Only a box at ECAD's place has 3D agree with ECAD (`record`).
 //!
@@ -15,16 +15,17 @@ use serde_json::{Value, json};
 
 use crate::block::Block;
 use crate::design;
+use crate::facing::Side;
 use crate::links::{self, Subject};
 use crate::record;
 use crate::role::Role;
-use crate::sheet::{Sheet, Sheets};
+use crate::sheet::Sheets;
 use crate::{Error, Host, export, kept};
 
 /// The room between a box with no place and all there is.
 const BESIDE_MM: f64 = 20.0;
-/// How far a box on the door stands before it, or half its depth when that is less.
-const BEFORE_DOOR_MM: f64 = 10.0;
+/// How far a box that goes through its face stands before it, or half its depth when that is less.
+const BEFORE_MM: f64 = 10.0;
 /// Smallest side made, so a device with a side of nothing still has a body.
 const MIN_SIDE_MM: f64 = 0.1;
 
@@ -61,23 +62,32 @@ pub(crate) fn make_box(host: &mut dyn Host) -> Result<Value, Error> {
 
     let design = design::read(host, &l.enclosure, &l.locations)?;
     let sheets = Sheets::of(&design.built);
-    let is_on_door = place["face"] == "door";
-    let sheet = if is_on_door { &sheets.door } else { &sheets.plate };
-    let at = export::sizes::<2>(&place["at"]);
-    let (corner, why) = match (at, sheet) {
-        (Some(at), Sheet::At(face)) => {
-            let front = if is_on_door {
-                face.min[1] - BEFORE_DOOR_MM.min(size[1] / 2.0)
-            } else {
-                face.min[1] - place["off"].as_f64().unwrap_or(0.0) - size[1]
+    let on = place["face"].as_str().and_then(Side::of_word).zip(export::sizes::<2>(&place["at"]));
+    let at_place = on.and_then(|(side, at)| {
+        let face = sheets.face(side)?;
+        let low = side.flat_box(face).min;
+        let deep = size[1];
+        let before = if exported["goes_through"] == true {
+            exported["behind"].as_f64().map_or(BEFORE_MM.min(deep / 2.0), |behind| (deep - behind).max(0.0))
+        } else {
+            deep + place["off"].as_f64().unwrap_or(0.0)
+        };
+        let front = side.plane(face) + before;
+        let middle = [low[0] + at[0], low[1] + at[1]];
+        let ends = [-0.5, 0.5].map(|s| [middle[0] + s * size[0], middle[1] + s * size[2], front - (0.5 - s) * deep]);
+        Some(ends.map(|p| side.in_design(p)))
+    });
+    let (corner, size, why) = match (at_place, on) {
+        (Some([a, b]), _) => ([0, 1, 2].map(|k| a[k].min(b[k])), [0, 1, 2].map(|k| (a[k] - b[k]).abs()), None),
+        (None, on) => {
+            let why = match on {
+                None => "it had no place in ECADCraft when the panel was exported last",
+                Some((Side::Plate, _)) => "the mounting plate is not assigned",
+                Some((side, _)) if side.is_door() => "the door is not assigned, or stands open",
+                Some(_) => "the enclosure is not assigned",
             };
-            ([face.min[0] + at[0] - size[0] / 2.0, front, face.min[2] + at[1] - size[2] / 2.0], None)
+            (beside(design.all.as_ref(), size), size, Some(why))
         }
-        (Some(_), _) => (
-            beside(design.all.as_ref(), size),
-            Some(if is_on_door { "the door is not assigned, or stands open" } else { "the mounting plate is not assigned" }),
-        ),
-        (None, _) => (beside(design.all.as_ref(), size), Some("it had no place in ECADCraft when the panel was exported last")),
     };
 
     let made = host.run("component.create", &json!({"name": w.name(), "parent": 0, "activate": true}))?;

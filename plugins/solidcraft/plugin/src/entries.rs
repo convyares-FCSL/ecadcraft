@@ -97,7 +97,7 @@ fn source(host: &mut dyn Host, params: &Value) -> Result<(Exchange, Option<Place
 /// `unsupported` for an older record; as [`import`] in a design that holds no panel.
 pub(crate) fn import_or_refresh(host: &mut dyn Host) -> Result<Value, Error> {
     match record::held(&record::document(host)?) {
-        Held::Panel(panel) => refreshed(host, &panel),
+        Held::Panel(panel) | Held::Earlier(panel) => refreshed(host, &panel),
         Held::Older => Err(Error::Unsupported(record::OLDER.into())),
         Held::Nothing => {
             let clicked = pick::kept(host)?.pick.and_then(|p| waiting::file_of(&p.row).map(str::to_string));
@@ -160,7 +160,7 @@ fn bring_in(host: &mut dyn Host, x: &Exchange, place: Option<Place>) -> Result<V
     let before = match record::held(&document) {
         Held::Nothing => None,
         Held::Older => return Err(Error::Unsupported(record::OLDER.into())),
-        Held::Panel(p) => Some(p),
+        Held::Panel(p) | Held::Earlier(p) => Some(p),
     };
     if let Some(b) = before.as_ref().filter(|b| b["project"] != x.project.id.as_str() || b["enclosure"] != x.enclosure.id.as_str()) {
         return Err(Error::Unsupported(format!(

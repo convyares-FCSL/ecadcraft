@@ -140,7 +140,7 @@ before the code. All four are in the gallery.
 | Dialog footer | A dialog's buttons: one primary (or danger when it deletes), Cancel secondary | `dialog::action`; widths `Dialog::small` / `medium` (`size.dialog_s`, `size.dialog_m`) |
 | Ribbon button | A ribbon tool: its icon over its label (beside it in one row), its key's mini cap at the icon, lit while its tool runs or its mode is on, greyed in place when it cannot run; its name is its label with its key, `Wire (W)` | `ribbon::RibbonButton` (`show_at` a rect the shell lays out) |
 | Ribbon tab | A ribbon tab: the open one filled with the accent | `ribbon::RibbonTab` |
-| Painted key cap | A key's cap drawn on another control (a ribbon button's key, the switcher's Ctrl+3), regular or mini; the control names the key | `prim::paint_keycap`, `prim::keycap_width` with `prim::KeycapSize` |
+| Painted key cap | A key's cap drawn on another control (a ribbon button's key, the switcher's Ctrl+3), regular where there is room, mini at a ribbon button's icon; the control names the key | `prim::paint_keycap`, `prim::keycap_width` with `prim::KeycapSize` |
 
 Ink on the accent is `shell.on_accent`; the `AI` chip's letters are `shell.ai_ink`. There is one error red
 (`shell.error`) and one warning colour (`shell.warning`).

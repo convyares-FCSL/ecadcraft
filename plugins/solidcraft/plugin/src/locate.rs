@@ -1,15 +1,15 @@
 //! The entries `location`, where the row picked is located, set by hand, and `auto-locate`, which measures where everything assigned stands.
 //!
 //! # Semantics
-//! - **location** is a form with the six locations. It opens with the one the row has now, which `links` keeps for it whenever the
+//! - **location** is a form with the twelve locations. It opens with the one the row has now, which `links` keeps for it whenever the
 //!   list is filled, as SolidCraft gives what fills a form in too little time to read the design.
-//! - It sets that of the device picked. Rails and trunking have theirs on their component: the row of a rail stands for the
+//! - It sets that of the device or the fitted plate picked. Rails and trunking have theirs on their component: the row of a rail stands for the
 //!   component it is in, and the rows Rails and Trunking for those of theirs that are selected in 3D, or all with none of them selected.
-//! - The enclosure, the door and the plate are what the others are located on, and have none.
+//! - The enclosure, the door and the mounting plate are what the others are located on, and have none.
 //!
-//! - **auto-locate** gives every device that has one part, and every component of rails or trunking, the face it stands at now (`standing`).
-//!   What was set by hand is left, and what stands at no one face keeps the location it has and is named. So is a component whose
-//!   rails or pieces stand at different faces. What stands on a door that is open is on the door.
+//! - **auto-locate** gives every device and every fitted plate that has one part, and every component of rails or trunking, the face it stands at
+//!   now (`standing`). What was set by hand is left, and what stands at no face keeps the location it has and is named. So is a component whose
+//!   rails or pieces stand at different faces. What stands on a door that is open is on the outside or the inside of it.
 //! - It needs the enclosure, the door, when the panel has one in ECADCraft, and the plate. With all of them assigned it runs on the click.
 //!   Else it changes nothing and opens the form of **auto-locate-with**, which asks for those that are missing, assigns them and goes on.
 //!   One left empty there is done without. SolidCraft opens a form for an entry that has fields and none for one that has not, so they are two.
@@ -29,6 +29,7 @@ use crate::facing::Side;
 use crate::links::{self, Links, Part, Subject};
 use crate::location::{self, Location};
 use crate::role::Role;
+
 use crate::sheet::{Sheet, Sheets};
 use crate::{Error, Host, export, pick, rails, record, standing, stood};
 
@@ -43,7 +44,7 @@ const ASKING: &str = "auto-locate-with";
 /// Whatever SolidCraft refuses.
 pub(crate) fn now(host: &mut dyn Host) -> Result<Value, Error> {
     Ok(match pick::kept(host)?.located {
-        Some(at) => json!({TO: {"default": location::word(at.side), "hint": format!("For {}, now {}.", at.name, location::on(at.side))}}),
+        Some(at) => json!({TO: {"default": at.side.word(), "hint": format!("For {}, now {}.", at.name, location::on(at.side))}}),
         None => json!({TO: {"hint": "Click a device in the list first, then open this again."}}),
     })
 }
@@ -66,8 +67,8 @@ fn meant<'a>(host: &mut dyn Host, l: &'a Links, role: Role) -> Result<Vec<&'a Pa
 /// # Errors
 /// `invalid-input` for another word, with no row picked, or for one that has no location; whatever a command refuses.
 pub(crate) fn set(host: &mut dyn Host, params: &Value) -> Result<Value, Error> {
-    let side = params[TO].as_str().and_then(location::of_word);
-    let side = side.ok_or_else(|| Error::invalid(TO, "say `inside`, `door`, `left`, `right`, `top` or `bottom`"))?;
+    let side = params[TO].as_str().and_then(Side::of_word);
+    let side = side.ok_or_else(|| Error::invalid(TO, format!("say one of `{}`", Side::ALL.map(Side::word).join("`, `"))))?;
     let at = Location { side, is_by_hand: true };
     let l = links::links(host)?;
     let (subject, _) = links::picked(host, &l)?;
@@ -103,7 +104,7 @@ pub(crate) fn set(host: &mut dyn Host, params: &Value) -> Result<Value, Error> {
     };
     let (verb, it) = if was.len() == 1 { ("is", "it") } else { ("are", "them") };
     let words = format!("{name} {verb} located {} now, set by hand: Auto locate leaves {it} there.", location::on(side));
-    Ok(json!({"located": location::word(side), "changed": was.iter().any(|w| *w != at), "message": words}))
+    Ok(json!({"located": side.word(), "changed": was.iter().any(|w| *w != at), "message": words}))
 }
 
 /// Which fields the form of `auto-locate-with` shows: those for what is not assigned.
@@ -175,8 +176,9 @@ pub(crate) fn auto_locate_with(host: &mut dyn Host, params: &Value) -> Result<Va
 /// What was measured, by name.
 #[derive(Default)]
 struct Measured {
-    /// Each device and each component located.
+    /// Each device, each fitted plate and each component located.
     devices: Vec<(String, Side)>,
+    plates: Vec<(String, Side)>,
     runs: Vec<(String, Side)>,
     by_hand: Vec<String>,
     /// At no face, with the location kept.
@@ -185,8 +187,35 @@ struct Measured {
     apart: Vec<String>,
 }
 
-/// Where the part whose box is `b`, now located at `now`, stands.
-type Stands<'a> = dyn Fn(&Block, Side) -> Option<Side> + 'a;
+/// Where the part whose box is the first stands. The second are the faces that say on which one it is when it is at several.
+type Stands<'a> = dyn Fn(&Block, &[Side]) -> Option<Side> + 'a;
+
+/// Locate the fitted plates of the record in `document`, which is changed.
+fn plates(l: &Links, document: &mut Value, design: &Design, stands: &Stands, found: &mut Measured) {
+    for p in record::fitted_plates(&document["panel"].clone()) {
+        let Some(id) = p["id"].as_str() else { continue };
+        let mut of = design.built.iter().filter(|c| c.role == Role::FittedPlate && c.device.as_deref() == Some(id));
+        let Some(block) = of.next().filter(|_| of.next().is_none()).and_then(design::Built::block) else { continue };
+        let name = l.name_of(Some(id)).unwrap_or(id).to_string();
+        locate(l, document, id, name, stands(&block, &l.locations.deciding(id)), found, |found| &mut found.plates);
+    }
+}
+
+/// Keep the face `stands` as the location of the device or the fitted plate `id`, unless a person set that.
+fn locate(
+    l: &Links, document: &mut Value, id: &str, name: String, stands: Option<Side>, found: &mut Measured,
+    list: fn(&mut Measured) -> &mut Vec<(String, Side)>,
+) {
+    let now = l.locations.at(id);
+    if now.is_by_hand {
+        found.by_hand.push(name);
+    } else if let Some(side) = stands {
+        location::set(document, id, Location { side, is_by_hand: false });
+        list(found).push((name, side));
+    } else {
+        found.nowhere.push(format!("{name} ({})", location::name(now.side)));
+    }
+}
 
 /// Locate the devices of the record in `document`, which is changed.
 fn devices(l: &Links, document: &mut Value, design: &Design, stands: &Stands, found: &mut Measured) {
@@ -196,15 +225,7 @@ fn devices(l: &Links, document: &mut Value, design: &Design, stands: &Stands, fo
         if l.name_of(Some(&s.id)).is_none() {
             continue;
         }
-        let now = l.locations.of_device(&s.id);
-        if now.is_by_hand {
-            found.by_hand.push(s.name);
-        } else if let Some(side) = stands(&block, now.side) {
-            location::set(document, &s.id, Location { side, is_by_hand: false });
-            found.devices.push((s.name, side));
-        } else {
-            found.nowhere.push(format!("{} ({})", s.name, location::name(now.side)));
-        }
+        locate(l, document, &s.id, s.name, stands(&block, &l.locations.deciding(&s.id)), found, |found| &mut found.devices);
     }
 }
 
@@ -219,7 +240,7 @@ fn components(host: &mut dyn Host, l: &Links, design: &Design, stands: &Stands, 
             continue;
         }
         let own = runs.iter().filter(|r| l.placed_at(&r.assigned).is_some_and(|q| q.id == p.id));
-        let sides: Vec<Option<Side>> = own.map(|r| stands(&r.block, p.location.side)).collect();
+        let sides: Vec<Option<Side>> = own.map(|r| stands(&r.block, &[p.location.side])).collect();
         match sides.as_slice() {
             [] => {}
             [first, rest @ ..] if rest.iter().any(|s| s != first) => found.apart.push(name),
@@ -248,14 +269,12 @@ fn measure(host: &mut dyn Host, l: &Links, done: String) -> Result<Value, Error>
         Err(Error::Unsupported(_)) => None,
         other => other?,
     };
-    let stands = |b: &Block, now: Side| match &open {
-        Some(open) if open.carries(b) => Some(Side::Door),
-        _ => standing::side_of(b, now, &sheets),
-    };
+    let stands = |b: &Block, deciding: &[Side]| open.as_ref().and_then(|open| open.carries(b)).or_else(|| standing::side_of(b, deciding, &sheets));
     let mut document = record::document(host)?;
     let before = document.clone();
     let mut found = Measured::default();
     devices(l, &mut document, &design, &stands, &mut found);
+    plates(l, &mut document, &design, &stands, &mut found);
     let is_new = document != before;
     if is_new {
         host.run("storage.set", &json!({"document": document}))?;
@@ -265,12 +284,14 @@ fn measure(host: &mut dyn Host, l: &Links, done: String) -> Result<Value, Error>
     let mut words = vec![done.trim_end().to_string()];
     let each = |of: &[(String, Side)], side: Side| of.iter().filter(|(_, s)| *s == side).count();
     let sides: Vec<String> =
-        location::sides().filter(|s| each(&found.devices, *s) > 0).map(|s| format!("{} {}", each(&found.devices, s), location::on(s))).collect();
+        Side::ALL.into_iter().filter(|s| each(&found.devices, *s) > 0).map(|s| format!("{} {}", each(&found.devices, s), location::on(s))).collect();
     let n = found.devices.len();
     words.push(if n == 0 { "No device was located.".into() } else { format!("Located {}: {}.", count(n, "device", "devices"), sides.join(", ")) });
-    if !found.runs.is_empty() {
-        let all: Vec<String> = found.runs.iter().map(|(name, side)| format!("{name} {}", location::on(*side))).collect();
-        words.push(format!("Rails and trunking: {}.", all.join(", ")));
+    for (what, of) in [("Fitted plates", &found.plates), ("Rails and trunking", &found.runs)] {
+        if !of.is_empty() {
+            let all: Vec<String> = of.iter().map(|(name, side)| format!("{name} {}", location::on(*side))).collect();
+            words.push(format!("{what}: {}.", all.join(", ")));
+        }
     }
     for (what, names) in [
         ("Set by hand and left as they are", &mut found.by_hand),
@@ -293,9 +314,9 @@ fn measure(host: &mut dyn Host, l: &Links, done: String) -> Result<Value, Error>
     {
         words.push(format!("Nothing was looked for on the door, as {why}: shut it and press Auto locate again."));
     }
-    let located: Vec<Value> = found.devices.iter().map(|(name, side)| json!({"name": name, "located": location::word(*side)})).collect();
+    let located = |of: &[(String, Side)]| -> Vec<Value> { of.iter().map(|(name, side)| json!({"name": name, "located": side.word()})).collect() };
     Ok(json!({
-        "devices": located, "by_hand": found.by_hand, "at_no_face": found.nowhere, "pieces_apart": found.apart,
+        "devices": located(&found.devices), "fitted_plates": located(&found.plates), "by_hand": found.by_hand, "at_no_face": found.nowhere, "pieces_apart": found.apart,
         "changed": is_new || is_moved || !done.is_empty(),
         "message": words.into_iter().filter(|w| !w.is_empty()).collect::<Vec<_>>().join(" "),
     }))

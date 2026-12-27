@@ -420,7 +420,8 @@ impl ChecksPanel {
             close |= ui.add(ecad_widgets::prim::Button::new(tr!("agent.undo_session.cancel")).small()).clicked();
         });
         if go || close {
-            // The keyboard goes back to the rows.
+            // The keyboard goes back to the rows, without the Enter that ended this: there it opens a row.
+            ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Enter));
             ui.memory_mut(|m| m.request_focus(self.table.id()));
         }
         if go {
@@ -457,7 +458,7 @@ impl ChecksPanel {
             (Fix::SetDesignation(c, _), _) => Action::GoToDevice(c),
             (Fix::ChoosePart(ecad_electrical::reports::Owner::Device(c)), _) => Action::ChoosePart(c),
             // An enclosure or panel item: its panel page, with it selected (the inspector shows its part).
-            (Fix::ChoosePart(_), _) => Action::GotoCheck(Box::new(r.check.clone())),
+            (Fix::ChoosePart(_), _) => Action::OpenCheck(Box::new(r.check.clone())),
             (Fix::ShowDesignations, _) => Action::ShowDesignations,
             (Fix::ShowReports, _) => Action::ShowReports,
             (Fix::OfferDrawn(c), _) => Action::OfferDrawn(c),
@@ -515,12 +516,12 @@ impl ChecksPanel {
         })
     }
 
-    /// Show row `key` on its page, and mark it picked.
-    fn goto(&mut self, key: CheckKey) -> Option<Action> {
+    /// Pick row `key` and give its check.
+    fn pick(&mut self, key: CheckKey) -> Option<Box<ecad_electrical::checks::Check>> {
         self.at = self.stops().iter().position(|k| *k == key).map(|i| (key, i));
         let r = self.source.row(key)?;
         self.selected = self.source.place(key).filter(|i| *i < self.source.open_rows().len());
-        Some(Action::GotoCheck(Box::new(r.check.clone())))
+        Some(Box::new(r.check.clone()))
     }
 
     /// Whether there is a check to step to.
@@ -633,15 +634,15 @@ impl ChecksPanel {
         }
         for e in events {
             match e {
-                // One row clicked (or reached with the arrows): show it.
+                // One row clicked (or reached with the arrows): its place is shown on the page, the list stays.
                 TableEvent::Selected(keys) if keys.len() == 1 => {
                     if let Some(k) = keys.first() {
                         self.armed = true;
-                        out.extend(self.goto(*k));
+                        out.extend(self.pick(*k).map(Action::GotoCheck));
                     }
                 }
                 TableEvent::GoTo { key, .. } | TableEvent::Open(key) => {
-                    out.extend(self.goto(key));
+                    out.extend(self.pick(key).map(Action::OpenCheck));
                 }
                 TableEvent::Button { key, col: crate::checks::list::IGNORE, .. } => {
                     if let Some(r) = self.source.row(key).cloned() {
