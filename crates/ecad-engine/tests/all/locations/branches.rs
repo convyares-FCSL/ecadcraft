@@ -14,7 +14,7 @@ use crate::reports::consumables::bom;
 fn device(h: &mut H, x: f64, at: &str, loss: u32) -> DeviceId {
     let v = place(h, "coil", (x, 100.0));
     let d = v["device"].as_str().unwrap().to_string();
-    for (key, value) in [("location", at), ("size", "45x90x75"), ("dissipation", &loss.to_string())] {
+    for (key, value) in [("location", at), ("size", "45x90x75"), ("heat_loss", &loss.to_string())] {
         h.run("setprop", json!({"device": d, "key": key, "value": value})).unwrap();
     }
     id(&v, "device")
@@ -35,7 +35,7 @@ fn checks(h: &mut H, kind: &str) -> Vec<String> {
 }
 
 fn heat(h: &mut H, e: EnclosureId) -> f64 {
-    panel::heat::budgets(&h.doc()).into_iter().find(|b| b.enclosure == e).unwrap().heat_in
+    panel::heat::budgets(&h.doc()).into_iter().find(|b| b.enclosure == e).unwrap().heat_loss
 }
 
 /// The devices a panel export of `at` holds.
@@ -88,7 +88,7 @@ fn terminals(h: &mut H, location: &str, n: u32) {
 }
 
 fn roll_up(h: &mut H, level: Value) {
-    h.run("bomsetup", json!({"roll_up": level})).unwrap();
+    h.run("report", json!({"report": "Parts list", "roll_up": level})).unwrap();
 }
 
 /// The rows of part `pn`, as `(location, Qty, Order qty)`.

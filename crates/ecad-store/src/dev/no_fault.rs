@@ -37,6 +37,10 @@ pub(crate) fn folder_flush(_: &Path) -> Result<()> {
     Ok(())
 }
 
+pub(crate) fn file_flush(_: &Path) -> Result<()> {
+    Ok(())
+}
+
 pub(crate) fn storage(_: &Path, file: File) -> Result<std::result::Result<FileBackend, File>> {
     Ok(Err(file))
 }

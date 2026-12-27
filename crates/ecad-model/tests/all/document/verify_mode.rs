@@ -18,11 +18,11 @@ fn invalid_checkpoint() -> Document {
     doc.edit_parts(|parts| {
         parts.items.insert(
             ItemId(2),
-            Item {
-                page: PageId(0xfeed),
-                style: Style { layer, color: Color::ByLayer, linetype: "ByLayer".parse().unwrap(), lineweight: -1 },
-                kind: ItemKind::Primitive(Primitive::Point { at: Pt::new(0.0, 0.0) }),
-            },
+            Item::new(
+                PageId(0xfeed),
+                Style { layer, color: Color::ByLayer, linetype: "ByLayer".parse().unwrap(), lineweight: -1 },
+                ItemKind::Primitive(Primitive::Point { at: Pt::new(0.0, 0.0) }),
+            ),
         )
     });
     doc
@@ -128,6 +128,7 @@ fn indexes_match_a_rebuild_after_every_rolled_back_transaction() {
                     polarity: None,
                     protective_earth: false,
                     not_used: false,
+                    heading: None,
                     role: None,
                 },
             },
@@ -141,6 +142,7 @@ fn indexes_match_a_rebuild_after_every_rolled_back_transaction() {
                     polarity: None,
                     protective_earth: false,
                     not_used: false,
+                    heading: None,
                     role: None,
                 },
             },
@@ -154,6 +156,7 @@ fn indexes_match_a_rebuild_after_every_rolled_back_transaction() {
                     polarity: None,
                     protective_earth: false,
                     not_used: false,
+                    heading: None,
                     role: None,
                 },
             },
@@ -178,6 +181,7 @@ fn indexes_match_a_rebuild_after_every_rolled_back_transaction() {
                     polarity: None,
                     protective_earth: false,
                     not_used: false,
+                    heading: None,
                     role: None,
                 },
             },

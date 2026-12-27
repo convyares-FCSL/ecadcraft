@@ -66,7 +66,7 @@ fn ecadinspect_verifies_and_shows_a_file_with_branches() {
             let id: ItemId = ids.fresh();
             let style = Style { layer, color: Color::ByLayer, linetype: "ByLayer".parse().unwrap(), lineweight: -1 };
             let kind = ItemKind::Primitive(Primitive::Line { a: Pt::new(100.0 + i as f64, 0.0), b: Pt::new(0.0, 1.0) });
-            bl.commit(Author::User, "LINE", vec![Op::AddItem { id, item: Item { page, style, kind } }]).unwrap();
+            bl.commit(Author::User, "LINE", vec![Op::AddItem { id, item: Item::new(page, style, kind) }]).unwrap();
         }
         let at = bl.head();
         bl.commit(
@@ -87,7 +87,7 @@ fn ecadinspect_verifies_and_shows_a_file_with_branches() {
             "LINE",
             vec![Op::AddItem {
                 id,
-                item: Item { page, style, kind: ItemKind::Primitive(Primitive::Line { a: Pt::new(1.0, 1.0), b: Pt::new(2.0, 2.0) }) },
+                item: Item::new(page, style, ItemKind::Primitive(Primitive::Line { a: Pt::new(1.0, 1.0), b: Pt::new(2.0, 2.0) })),
             }],
         )
         .unwrap();

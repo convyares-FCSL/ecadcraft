@@ -51,6 +51,15 @@ which opens Settings ▸ Project info; see [Panel layout](panel-layout.md#add-th
 
 Each of these is one step of undo.
 
+## Page kind and page type
+
+Two things say what a page is, and both show in its properties:
+
+- **Page kind** is where its content comes from. **Drawn**: you draw it. **Panel layout**: one enclosure, to scale. Any other
+  page is generated, and its kind is what it shows: **Cover**, **Parts list**, **Terminal plan** and the rest. A page keeps
+  the kind it was made with.
+- **Page type** is how it looks and which rules it follows.
+
 ## Page types
 
 Every page has a type: **Cover sheet**, **Schematic**, **Network**, **Single-line**, **Panel layout**,
@@ -58,8 +67,8 @@ Every page has a type: **Cover sheet**, **Schematic**, **Network**, **Single-lin
 zones, and the scale a new panel layout page takes (built-in 1:4; `setstyle {catalogue: "page", id: "panel",
 fields: {scale: "1:5"}}`). A page's own sheet still wins.
 
-A page's type is its own, else its generated kind's (a cover, revision history or contents is a Cover
-sheet page; a BOM, terminal plan, cable schedule, PLC nodes, I/O list or I/O test sheet page is a Report page), else
+A page's type is its own, else its page kind's (a cover, revision history or contents is a Cover
+sheet page; a BOM, terminal plan, cable schedule, PLC nodes, I/O list, I/O test sheet or network page is a Report page), else
 Schematic.
 
 **Project menu ▸ Settings ▸ Page types** lists the types with their sheet, frame, title block,
@@ -75,24 +84,39 @@ A3 landscape, with a frame whose columns are numbered `1`–`8` and rows lettere
 four sides. The zones run over the whole frame, title block included. References name these zones (see
 [References](references.md)).
 
-Sheets: A3, A2, A1 and A0 (each with its own grid: A2 is 12 × 8) or a custom size in millimetres, each
+Sheets: A4 to A0, and the US sizes Letter (ANSI A), Legal, Tabloid (ANSI B) and ANSI C to E, each landscape or portrait
+with its own grid (A2 is 12 × 8, A2 portrait 8 × 12), or a custom size of 210 to 2400 mm a side, each
 with columns and rows numbered or lettered. Set the project's sheet in **Settings ▸ Sheet and frame**, a type's in **Settings ▸ Page
 types**, or one page's in its page properties. Changing the grid changes
 reference texts on every page.
+
+A project may mix sizes: each page of a PDF is the size of its sheet, and a printer gets each on its own paper.
+Generated pages lay out to the sheet they are on. On a sheet narrower than A3 a table's columns are as wide as
+their texts need, a long text goes on in the next line, and the table takes more sheets. As commands:
+
+```
+pageprops {"sheet": "A4 portrait"}
+projectprops {"sheet": "Letter"}
+```
 
 The frame and title block are derived: a click on a frame line selects nothing and says how to change it.
 
 ## Title blocks
 
 The built-in frame's title block shows the project's and the page's facts: a revision table (newest at
-the top), a logo box, Project, Customer, Status, Title, Drawing no., Rev, Function, Location, Size, and
-the Page, Next and Of counters. The values come from **Settings ▸ Project info** and the page's
-properties; nothing is drawn by hand.
+the top), a logo box with the Company under it, Site, Project number, Project title, Customer, Status, Title, Drawing no.,
+Rev, Function, Location, Size, and the Page, Next and Of counters. The values come from **Settings ▸ Project info** and the
+page's properties; nothing is drawn by hand, and a value left blank prints blank.
+
+**Settings ▸ Project info** shows a picture of the title block of the page shown, with what it prints now, also while you
+type. Each of the project's own fields is lit where it prints: click one to go to its box. A field that no title block of
+the project has says so under its box; **Edit title block** opens the block in the editor below, to add it. On A4, Letter and Legal portrait there is no room for the revision table: the
+block has the rest, **Rev** included, and a Revision history page lists the revisions.
 
 **Library ▸ Title blocks** is the editor:
 
 - The built-in block is read only; **Title block** in the ribbon makes your own, from the built-in or
-  blank, for A3 to A0. **Import DXF** imports a block from a DXF at 1:1. Both open their form in the
+  blank, for any sheet size. **Import DXF** imports a block from a DXF at 1:1. Both open their form in the
   **Title blocks** card at the left.
 - Drag fields from the **Fields** card onto the block (project, page and revision fields, **Project
   field…** for a project property of your own, **Logo**). A field's **Filled from** (Properties) also offers
@@ -103,8 +127,9 @@ properties; nothing is drawn by hand.
 - Edits go to a draft; **Save** writes one step and says how many pages it changes.
 - A row's menu: **Use for this project**, **Duplicate for…**, **Promote to standard**.
 - **Line** takes two clicks, start then end, as in the symbol builder (a drag draws one too; Shift draws a
-  rectangle). **Field** and **Logo** place by a box: drag it where the item goes (a plain click says so). Logos are
-  vector drawings from a DXF, fitted to their box.
+  rectangle). **Field** and **Logo** place by a box: drag it where the item goes (a plain click says so). A logo is a
+  PNG or JPEG picture, kept with the project's [images](images.md#as-a-logo), or a drawing from a DXF; it is fitted to its box and keeps its shape.
+  An empty logo box shows the project's logo.
 
 A drawing-pack frame is made with these alone: a low block with a **revision table** whose columns are the project's
 ([Releases](releases.md): drawn, checked and approved, with their dates), the **Status** field in
@@ -121,7 +146,7 @@ ECAD never adds a generated page by itself: placing a PLC node, a terminal strip
 Add one from **+** (Cover sheet and Report list their kinds), **New page ▾**, or **Add to project** in
 the head of any Project tab (Devices, Terminal strips, PLC, Wires, Cables, Power, Reports). Add to
 project opens on that tab's kind (PLC nodes in PLC, the terminal plan in Terminal strips, the cable
-schedule in Cables, BOM by location in Devices and Reports, the contents in Wires and Power) and asks:
+schedule in Cables, the parts list in Devices, the contents in Wires and Power) and asks:
 
 - **Page**: the kind; any kind can be picked.
 - **Strip**, for a terminal plan or terminal strips: all strips, or the one the page shows.
@@ -143,12 +168,12 @@ The kinds:
 | Cover | The project title, customer and site, Notes, Wire colours, Symbol legend, Revisions, Structure codes |
 | Contents | Every page in book order with its Rev and Date (the book's newest issued revision), title and folder; a report's every sheet on a line of its own (its own number) |
 | Revision history | The issued revisions, newest first, or oldest first with **Revisions page order** (`revisions.page.order`) |
-| BOM by location | The BOM, one block per location (see [Reports](reports.md)) |
+| Parts list | The BOM, one block per location (see [Reports](reports.md)) |
 | Terminal plan, Terminal strips | See [Terminal strips](terminal-strips.md#strip-pages) |
-| Cable schedule | See [Cables](cables.md) and [the cable list form](reports.md#cable-list-columns) |
+| Cable schedule | See [Cables](cables.md) and [Reports](reports.md#cable-schedule) |
 | Cable types, Fuses | See [Reports](reports.md#cable-types-and-fuses) |
-| Wire list, Wire types | See [Reports](reports.md#wire-list-and-wire-types) |
-| PLC nodes, I/O list, I/O test sheet | See [PLC](plc.md#plc-pages-and-lists) |
+| Wire list, Wires between cabinets, Wire types | See [Reports](reports.md#wire-list-and-wire-types) |
+| PLC nodes, I/O list, I/O test sheet, Network | See [PLC](plc.md#plc-pages-and-lists) |
 
 Drawing on a generated page is refused, except on the cover: what you draw there (your own notes, an example built
 from library symbols) is kept with the cover's blocks. A generated page that does not fit on one sheet continues on
@@ -183,7 +208,7 @@ language the app is shown in: work in English and give a German customer German 
   title block's captions, the cover, the revision table, the terminal strips, the PLC pages and the panel layout. The page
   on screen shows the same words, as it is what prints. So does a report's CSV, and each file of a release.
 - What a person typed stays as typed: a device's description, a potential's name, a frame or a heading of your own.
-- A page ECAD named (**BOM by location**, **Panel layout +CP1**) takes its name in the language, and follows it until you
+- A page ECAD named (**Terminal plan**, **Panel layout +CP1**) takes its name in the language, and follows it until you
   rename the page.
 - A location or function shows its description in the drawing language, else the first there is
   ([Descriptions in more than one language](locations.md#descriptions-in-more-than-one-language)).
@@ -221,8 +246,8 @@ titleblocks {}
 `openpage` records nothing and works with writes off. `deletepage` takes any page with everything drawn on it, as
 erasing all of it would: a device whose only symbols
 were there goes, a device drawn on other pages too keeps them, and wires that ran on into the page end free there.
-One step: Undo brings the page and all of it back. A panel layout page goes with its enclosure instead
-(`deleteenclosure {"location": "+CP1"}`).
+One step: Undo brings the page and all of it back. A panel layout page goes with its enclosure instead:
+**Delete** in the Browser [asks about the enclosure](panel-layout.md#delete-an-enclosure) (`deleteenclosure {"location": "+CP1"}`).
 
 ## Limits
 
@@ -231,5 +256,5 @@ One step: Undo brings the page and all of it back. A panel layout page goes with
 - The preview shows no connection point or wire-end marks and cannot be edited.
 - Title-block texts are fitted by an estimate of their width, so a long value may be squeezed or cut a
   little early.
-- Logos from PNG or JPEG files cannot be used; DXF only.
+- An SVG file cannot be used as a logo.
 - The editor's DXF prompts take the file from the system's Open dialog (**Choose…**).

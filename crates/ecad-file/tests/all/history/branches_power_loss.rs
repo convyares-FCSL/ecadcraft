@@ -29,7 +29,7 @@ fn line(l: &mut Ledger, rng: &mut Rng) {
     let layer = *doc.layers().keys().next().unwrap();
     let id = ItemId(u128::from(rng.next_u64()) << 64 | u128::from(rng.next_u64()));
     let x = (rng.below(1000) as f64) / 10.0;
-    let item = Item { page, style: style(layer), kind: ItemKind::Primitive(Primitive::Line { a: Pt::new(x, 0.0), b: Pt::new(x, 7.0) }) };
+    let item = Item::new(page, style(layer), ItemKind::Primitive(Primitive::Line { a: Pt::new(x, 0.0), b: Pt::new(x, 7.0) }));
     l.commit(Author::User, "LINE", vec![Op::AddItem { id, item }]).unwrap();
 }
 
@@ -149,7 +149,7 @@ fn branch_round(seed: u64, mode: CrashMode, cut: Option<u64>) -> Result<(u64, &'
         let page = ledger.document().page_order()[0];
         let layer = *ledger.document().layers().keys().next().unwrap();
         let id = ItemId(u128::from(rng.next_u64()) << 64 | 7);
-        let item = Item { page, style: style(layer), kind: ItemKind::Primitive(Primitive::Line { a: Pt::new(1.0, 1.0), b: Pt::new(2.0, 8.0) }) };
+        let item = Item::new(page, style(layer), ItemKind::Primitive(Primitive::Line { a: Pt::new(1.0, 1.0), b: Pt::new(2.0, 8.0) }));
         let tx = ledger.commit_merge(Author::User, "Merge \"C\"", kind, vec![Op::AddItem { id, item }], None, ecad_model::Passes::default()).unwrap();
         proj.close_on_save(tx, ids["C"]);
         let mut next = exp.clone();

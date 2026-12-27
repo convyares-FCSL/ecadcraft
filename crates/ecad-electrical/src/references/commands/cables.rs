@@ -32,7 +32,7 @@ pub struct Referenced {
 fn reference_ops(ids: &mut IdAllocator, page: PageId, style: Style, cable: CableId, at: Pt) -> Referenced {
     let (item, rep): (ItemId, RepresentationId) = (ids.fresh(), ids.fresh());
     let ops = vec![
-        Op::AddItem { id: item, item: Item { page, style, kind: ItemKind::Primitive(Primitive::Point { at }) } },
+        Op::AddItem { id: item, item: Item::new(page, style, ItemKind::Primitive(Primitive::Point { at })) },
         Op::LinkRepresentation {
             id: rep,
             rep: Representation {
@@ -44,6 +44,7 @@ fn reference_ops(ids: &mut IdAllocator, page: PageId, style: Style, cable: Cable
                 role: ecad_model::Role::Reference,
                 items: vec![item],
                 connection_points: BTreeMap::new(),
+                locked: false,
             },
         },
     ];

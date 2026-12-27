@@ -31,8 +31,10 @@ attaches to it. A point given twice in a row counts once, and points all in one 
 **A line and a wire.** What you draw is a line. When both ends land on connection points it
 carries a wire. A line with a free end is drawn and can be slashed into a cable, continued or
 given terminal blocks, but carries no wire yet: Checks lists **Line not connected at both ends: no
-wire yet** with its page and place. Draw on from its free end to a connection point, or place a
-symbol with one of its connection points on the free end, and the wire forms.
+wire yet** with its page and place. Draw on from its free end to a connection point, or place or move a
+symbol so that one of its connection points is on the free end, and the wire forms. A connection point put on a T or on
+a corner of a line is joined to every line that meets there. One put on a straight piece of a line is not joined: draw a
+wire to it, or place a terminal there, which cuts the line.
 
 **A T.** A line that ends on the middle of another line joins that net. A dot is drawn there, on
 screen and in print, or an angle (below). It is drawn from the lines, never stored: it moves and goes with its
@@ -102,6 +104,33 @@ off). The page prints a small cross on it, so whoever wires the panel sees it wa
 lists it. A point with a wire on it cannot be marked; a wire drawn to a marked point is a wire as any other, and the cross
 comes back when the wire goes.
 
+### Several wires at once
+
+**Draw ▸ Multi-wire**, beside Wire on the ribbon, draws several parallel wires in one go. Search finds it by "three phase",
+"bus" or "parallel" too. The line at the top of the page has what to draw, and each can be changed while you draw:
+
+- **Wires**: **3P**, **3P+N**, **3P+N+PE**, **1P+N**, **1P+N+PE** or **DC** set how many wires there are and give each its potential
+  from the project's own, in order. When the project has several to choose from, it asks once, with the potentials as buttons; click
+  the ones it shows to choose again. **Other** takes a number from 2 to 64 and leaves the potentials to what the wires meet.
+- **Spacing**: how far apart they are in an empty place. Click 5, 10 or 20 mm, use the arrows, or type any distance. A new project starts
+  at 10 mm: the setting **Spacing of several wires** (`wire.set_spacing`).
+- **Corners**: **No crossings** turns the wires inside each other; **Keep order** keeps the first wire on the left or on top, and the wires
+  cross at the turn. **F** changes over while you draw, for the corners from there on.
+
+Click as with Wire: the clicks are the first wire's way, and the others run beside it, round what is in the way as one. A
+double-click or Enter ends them where you are, level; Esc drops them. The choices are there again the next time.
+
+- **On a connection point**, the wires take that point and the next ones of the device in order, at their own spacing: the poles of a
+  breaker, or the channels of a PLC slot. With more wires than points the rest are free beside them, and the line says so before you click.
+- **On a wire**, each has a T on it and on the next ones beside it; a wire with a potential starts from the line that has the same. Draw 3P+N+PE
+  across the top of a page, then 3P from the first of them down to a breaker: the three land on its poles with no step.
+- **At the end**, each wire lands on its own point in order. Where the points there are closer together or further apart, the last leg
+  goes to them, without crossing where that can be.
+
+They are ordinary wires, in one step of undo, numbered in order from the first. Typed:
+`multiwire {"points":[[30,250],[230,250]],"kind":"3P+N+PE"}`; `wires`, `potentials`, `spacing` and `turn` (`lanes` or `first_stays`) say
+the rest.
+
 ### Which points are + and -
 
 Some devices work one way round only: a power supply, a sensor, a coil with a diode or an LED. Two things say so:
@@ -113,7 +142,7 @@ Some devices work one way round only: a power supply, a sensor, a coil with a di
   goes back. Typed: `setprop {"device": "-K01", "key": "has_polarity", "value": "yes"}` (`no`, or `as_symbol` to go back).
 
 Checks reports a device that has a polarity and is connected the wrong way round: **DC device connected the wrong way
-round**. A power supply, the PNP proximity switch, the solid-state relay's input, a fuse bank and the supply points of
+round**. A power supply, the PNP proximity switch, the solid-state relay's input, a fuse bank, an electronic circuit protector and the supply points of
 PLC nodes, slots and IO-Link ports have a polarity. The coil, the solenoid valves and the lamp have their signs (`A1` and `X1`
 +, `A2` and `X2` -) but no polarity, as a plain one works either way round: switch it on for one with a diode or an LED.
 
@@ -158,13 +187,37 @@ A new wire's run, from the Wire tool or `connectpoints`, keeps clear of what is 
   Two arrows with one caption on one line, one pointing each way (in and out of a box), print it once for the pair: beside
   the line, between the arrows, turned to run along it.
 
+## Scoot
+
+**Scoot** slides what stands on wires along them, up and down or left and right: a device, a terminal, a continuation arrow, a
+cable's mark or a wire's number. The wires on both sides grow and shrink with it. No connection, wire number or wire order
+changes, and no wire bends.
+
+- Click **Scoot** on the ribbon, beside **Move**, or type `scoot` in the search, and click the thing. With it selected, or from its
+  right-click, it is held at once. On a device's wheel Scoot is in the list beside **Edit symbol**, on a cable's beside **Add
+  reference**, on that of several objects beside **Move**.
+- It follows the pointer on the 5 mm grid, with how far it has gone. A click sets it, as one step to undo. A length typed slides it
+  that far, the way the pointer is, in the project's length unit. Scoot stays on for the next pick until **Esc**, which also leaves
+  what is held where it was.
+- A device with several poles goes along all its wires together, and several selected things go together too.
+- It stops before a corner, a junction, or the next symbol, connection point or cable's mark; a bar across the wires shows where on
+  each side. It does not come to rest on a wire that is not its own.
+  It also stops before a junction on its wire would be nearer to the wire's other end, as that would change the order of the wires.
+- A device with wires leaving both up and sideways cannot slide. Use **Grab**, which draws its wires again. A symbol locked in
+  place stays.
+- A number placed by hand keeps its place where its wire still reaches there, and else goes to the nearest place on it. A number the
+  program places finds its place again.
+
+Typed: `scoot {"representations": ["<id>"], "by": 10}`: to the right or up, or below 0 to the left or down. A wire's number:
+`textplace` with `at` (below, "Wire numbers").
+
 ## Join, connect and disconnect
 
 - **Draw on from an open end.** Starting a wire on another line's open end makes them one wire
   (`end A joins wire … (now one wire)`); the Wire tool shows `join` while you point at the end.
 - **Join off.** Type `J` while drawing: ends that meet another wire stay open. Checks then shows
   **Looks connected** with **Join**.
-- **Join Wires** (Ctrl+K **Join wires**, or the wire wheel's **Join**): click where two open ends
+- **Join Wires** (Ctrl+Space **Join wires**, or **Join** in the list of Draw ▸ Schematic ▸ **Connect**): click where two open ends
   meet. Typed: `joinwires {"at":[50,0]}`.
 - **Different potentials are never joined:** `That wire carries 0V and this one 24V; joining them
   would short them.` Nothing is drawn. This holds for lines with a free end too, by the potential chosen for them.
@@ -175,7 +228,7 @@ A new wire's run, from the Wire tool or `connectpoints`, keeps clear of what is 
   numbers stay on their wires, the net shows the lower, and Checks reports **One net, two fixed numbers**.
 - **A net cut in two**: a number fixed by hand stays on its part, else the part with more wires keeps the number. With as
   many wires on each, the part that comes first in the drawing order keeps it, every time.
-- **Connect** (the wire end's wheel, or Ctrl+K **Connect**): click a wire near its end, then a
+- **Connect** (the wire end's wheel, or Ctrl+Space **Connect**): click a wire near its end, then a
   connection point. **Disconnect** detaches an end.
 
 ## Nets and potentials
@@ -217,12 +270,15 @@ The project keeps one table of potentials. Each row has a name, a wire-number pr
 nets are numbered, and, when typed:
 
 - **Supply**: what feeds it, as people write it (`400/230 V 3~ 50 Hz`, `230 V 1~`, `24 V DC`, or `120/240 V 1~` for split phase). A
-  volt drop uses the supply of the potentials of the wire or the cable's cores ([Circuits](circuits.md), "Volt drop").
+  negative line has its minus: `-15 V DC`. Typing `0 V DC` makes the row a return. A volt drop uses the supply of the potentials of the wire or the cable's cores ([Circuits](circuits.md), "Volt drop").
 - **Kind**: **line** (it carries current out to loads: `L1`, `24V`), **return** (`N`, `0V`) or
   **earth** (`PE`). **Add potential** asks for it. Left blank it counts as a line, and its row says `line (not set)`.
   [Power](power.md) walks only line potentials and those with no kind, so a `0V`
   shared by two power supplies never puts one supply's loads under the other. A new project's table
   has `L`, `L1`–`L3` and `24V` as line, `N` and `0V` as return and `PE` as earth.
+  A new potential takes what its name says, here or typed on a wire: `24V`, `+24` and `24V-2` are a line at 24 V DC, `-10V` one at
+  -10 V DC, `0V` and `N` a return, `L1` a line, `PE` an earth. Above 60 V only a sign or `DC` makes it DC, so `230V` is a line
+  with no supply. It is only filled in: change the kind and the supply as you like, or clear them. Another name says nothing.
 - **Description**: what it is, in your own words (`55-0-55, centre tapped`). Nothing reads it.
 - **Fed by**: the device that feeds it, for a potential drawn on several pages without continuation
   arrows to its source and with more than one supply. Empty: Power finds the source from the wires.
@@ -232,8 +288,8 @@ nets are numbered, and, when typed:
 
 The table also reads, from the drawing and from [Power](power.md):
 
-- **Load**: what the potential's source runs against what it may give (`-G01: 6.2 A of 10 A`), one after the other when
-  it has several. A source fed from another of the same potential is part of that one's load. Of a breaker on several
+- **Current drawn**: what the loads of the potential's source draw, against its capacity (`-G01: 6.2 A of 10 A`), one after the other when
+  it has several. A source fed from another of the same potential is part of what that one's loads draw. Of a breaker on several
   lines it is the most loaded one, which it names. It says `at least` when some loads have no known current, and `over`
   or `above 80 %` as Power does; a dash when no source is drawn
   or none of its loads has a known current.
@@ -261,7 +317,7 @@ line to the neutral is then at the lower voltage and one between the two lines a
 
 **Protected at**, beside **Incoming supply**, is the rating of the breaker or fuse ahead of the panel, which is on no page:
 `32 A`. Every wire and cable from the incoming supply, up to the first breaker or fuse drawn, is then sized for it in full
-([Checks](checks.md#wire-or-cable-rated-below-its-protective-device)). It is blank until you type it, and blank says nothing.
+([Checks](checks/ratings.md#wire-or-cable-rated-below-its-protective-device)). It is blank until you type it, and blank says nothing.
 Clear it to go back to that. A company can set it in its standard: **Incoming supply protected at** under **Wires**.
 
 It counts for the potentials that follow the incoming supply, and for `L` and `L1`–`L3` while they have no supply. A potential with a
@@ -276,7 +332,7 @@ by** is fed by that device, not by the incoming supply.
   0.75 mm² on the page, in the lists and in the ratings, and Properties says `0.75 (minimum size of 24V)`. This goes for the
   wires already drawn too, and they go back when the minimum is cleared.
 - A size you type on a wire stays as typed. A smaller one has a row in
-  [Checks](checks.md#wire-smaller-than-the-minimum-size-of-its-potential) that offers the minimum.
+  [Checks](checks/nets.md#wire-smaller-than-the-minimum-size-of-its-potential) that offers the minimum.
 - A wire past a contact, a fuse or a breaker, with no potential of its own, goes by the potential that feeds it. With more
   than one, the largest minimum counts.
 - Cable cores and busbar runs are left out. A size in AWG is not compared. A wire with no size stays without one.
@@ -294,7 +350,7 @@ unless you clear it, and the table shows which are cleared. A row about two pote
 others joined through it are still reported. Its volt drops are still worked out and shown. A release names the potentials
 left out, beside the checks that are off ([Checks](checks.md)).
 
-**Wiring ▸ Potentials** shows the table as **Potentials**: Potential (its name), Description, Prefix, Numbered (a toggle), Supply, Supply from (`none`, `Incoming supply` or `Own`), Protected at, Check (a tick), Load, Line pattern, Name at open ends (a toggle), Minimum size, Kind (picked from `none`, `line`, `return` or
+**Wiring ▸ Potentials** shows the table as **Potentials**: Potential (its name), Description, Prefix, Numbered (a toggle), Supply, Supply from (`none`, `Incoming supply` or `Own`), Protected at, Check (a tick), Current drawn, Line pattern, Name at open ends (a toggle), Minimum size, Kind (picked from `none`, `line`, `return` or
 `earth`; none is not known: Up and Down step through them, Enter sets one) and Fed by (a tag). Each cell writes at once, one undo step each: select
 a cell and type (or Enter, F2 or a double-click first), then Enter. A refusal shows under the cell. Editing a name renames the
 potential (below); a name already in the table asks `24V is a potential already. Merge 24VDC into it?` with
@@ -332,11 +388,23 @@ A wire number is the mark a technician puts on a real wire; the net carries it. 
 which you start, or from a number you type (fixed). A new project does not number wires as they are drawn: turn
 **Number wires as they are drawn** on (below) to have every new wire numbered at once, as the demo project does.
 
-- **Number unnumbered wires** (Ctrl+K): numbers only the wires that have none.
-- **Renumber all wires**: every number again, in order; typed (fixed) numbers stay.
-- **Clear and renumber wires**: every number off, typed ones too, then every wire numbered.
+**Number wires** (Draw ▸ Schematic ▸ Number, and Wiring ▸ Wires ▸ Number) numbers the wires you picked that have no number,
+or with none picked every wire of the project that has none. The bottom bar says what it did: `Numbered 14 wires. 3 fixed
+numbers kept.` Right-click the button, or open its group's list, for the rest:
 
-The Renumber dialog with **Wires** does the same with a preview: **Which** ▸ **Unnumbered** numbers only the wires
+- **This page only**: the wires on the page shown that have no number. A net that goes on to another page is numbered there too.
+- **Renumber all**: every automatic number again, in order. It opens the Renumber dialog with its preview first, as it
+  changes numbers already on drawings.
+- **Edit number**: pick a wire and type its number, which becomes fixed.
+- **Fix number**, **Free number**: on the wires picked. A fixed number stays as it is through a renumber; a freed one keeps
+  its number until the next.
+- **Take numbers off**: of the wires picked, this page or the whole project. It says how many are automatic and how many
+  fixed, and takes the fixed ones only when you choose **Fixed ones too**. While the project numbers wires as they are drawn
+  it is refused, as they would be numbered again at once.
+
+In Wiring ▸ Wires the wires picked are the rows picked, and **Renumber** opens the dialog on them.
+
+In the Renumber dialog with **Wires**, **Which** ▸ **Unnumbered** numbers only the wires
 with none, **All** renumbers every automatic number, and **Clear fixed numbers too** takes the typed ones off as well. Its **Order** row
 says the order the run takes (`potential · page · down each column`, or `… along each row`).
 
@@ -352,20 +420,27 @@ Every wire shows a label made the same way everywhere: its net's number (never l
 one) (hovering a wire with no number says `Unnumbered` while numbering as you draw is off), its potential, its cross-section and colour. With numbering as you draw off, a wire with no number shows only
 its cross-section and colour (no `?`), and a core with no number shows no label. The potential is left out when the number already comes from its sequence or begins with its name: a wire numbered in 24V's sequence reads `24V-04 0.5 BU`, a fixed `24V-00` reads `24V-00 0.5 BU`, a fixed `11` on 24V reads `11 24V 0.5 BU`. Setting a
 potential on a wire with an automatic number numbers it in that potential's sequence and says so (`Wire 02 is now
-24V-01: …`), in the command line and under Properties' Potential field; vertical labels read bottom to top. A label sits where the program puts it until you move it: drag it (or MOVE it) along its wire and it goes to the nearest place on the wire and stays there, a distance along the line that is kept while the line is drawn again; `textplace {"wire":"<the wire's id>","kind":"wire_label","at":[x,y]}` does the same by command (`route` names the line instead, `representation` its drawing; a wire drawn as several lines is refused until you name one) and `"reset":true` gives the place back to the program. If the wire is shortened so the place is no longer on it, the label goes back to the automatic place. Colours are IEC 60757 codes (`BN`, `BU`,
+24V-01: …`), in the command line and under Properties' Potential field; vertical labels read bottom to top. A label sits where the program puts it until you move it: drag it, or select it and press **M**, or use **Scoot**, or **Move text** beside it, on its wheel. It follows the pointer along the straight of the wire it is on, shown where it will go, until you let go or click; it stops short of the corners, and **Esc** leaves it. **Reset** in the prompt gives it back to the program. It keeps that distance along the line while the line is drawn again; `textplace {"wire":"<the wire's id>","kind":"wire_label","at":[x,y]}` does the same by command (`route` names the line instead, `representation` its drawing; a wire drawn as several lines is refused until you name one) and `"reset":true` gives the place back to the program. If the wire is shortened so the place is no longer on it, the label goes back to the automatic place. Colours are IEC 60757 codes (`BN`, `BU`,
 `BK`, `GY`, `GNYE`). Numbers are stored on the wires once issued, so adding a wire never
 renumbers another net.
 
-**The number at more than one place.** On a long wire, or one that turns away, run Ctrl+K **Wire number at another
-place** and click the wire wherever the number helps: it is shown there too, and stays where it was. Enter ends it. A wire you place a number on
-shows it whichever wire of its net the program picked. Drag each one along the wire as above; to take one away, run
-**Move text** (`textplace`), press `R` and click it. A place the number can't be shown at is refused with the reason (wire
-labels hidden, a wire type with no label, a wire with no number, a busbar), and nothing is changed. Typed:
-`textplace {"wire":"<id>","kind":"wire_label","at":[x,y],"another":true}`; `"place":1` names the second one along the
-wire (they count from 0), to move it with `at` or take it away with `"reset":true`.
+**Numbers in a row.** **Align** slides wire numbers along their wires until they are level with one you click
+([Line tags up](styles.md#line-tags-up)).
 
-- **Fix a number:** the wire wheel's **Fix number** (or Ctrl+K **Fix wire number**), type
+**The number at more than one place.** On a long wire, or one that turns away, click **Copy number**
+(Draw ▸ Schematic ▸ Number) and click the wire wherever the number helps: it is shown there too, and stays where it was.
+Enter ends it. On the wire's wheel, **Copy number** beside **Edit number** puts the copy where you right-clicked. A copy is
+drawn in blue, so the number itself is told from its copies: Settings ▸ Standards ▸ Wire labels ▸ **Colour of a copied
+number** (`wiring.label_copy_colour`) takes another colour code, `#rrggbb`, or `none` to draw it as the number is. A wire you place a number on
+shows it whichever wire of its net the program picked. Drag each one along the wire as above; to take one away, use
+**Move text**, beside **Scoot** on its wheel, and click **Reset**. A place the number can't be shown at is refused with the reason (wire
+labels hidden, a wire type with no label, a wire with no number, a busbar), and nothing is changed. Typed:
+`textplace {"wire":"<id>","kind":"wire_label","at":[x,y],"another":true}`; `"place":1` names the first copy
+(0 is the number itself, then its copies in the order they were made), to move it with `at` or take it away with `"reset":true`.
+
+- **Type a number:** right-click the wire or its number, **Edit number**, type
   `24V-50`, Enter. Every wire of the net shows it, fixed. Renumbering never changes a fixed number.
+- **Fix or free a number:** beside **Edit number** on the same wheel, whichever the number is not. The number stays as it is.
 - **A number another net has** asks `24V-50 is used by another net. Swap, use another or merge?`:
   Enter takes the next free number, **S** swaps the two numbers, **M** joins the nets with a pair
   of continuation arrows when that is electrically sensible, and says why not otherwise.
@@ -375,19 +450,31 @@ wire (they count from 0), to move it with `at` or take it away with `"reset":tru
   default, shown faint. A colour may also be free text.
 
 Typed: `wirenumber {"number":"24V-04","value":"24V-10"}`, `renumberwires {"scope":"unnumbered"}` (the default),
-`renumberwires {"scope":"all"}`, `renumberwires {"scope":"all","clear_fixed":true}`,
+`renumberwires {"scope":"all"}`, `renumberwires {"scope":"all","clear_fixed":true}`; `"wires":["<id>"]` or `"page":"<id>"`
+numbers only those, and `"take_off":true` takes numbers off (with `"clear_fixed":true` the fixed ones too);
+`fixwirenumbers {"wires":["<id>"],"fixed":true}` (`false` frees them),
 `nets {"number":"24V-04"}` (read only),
 `setprop {"wire":"<id>","key":"colour","value":"Violet stripe"}`,
 `setprop {"wire":"<id>","key":"length","value":"12.5"}` (its run length in metres, used for its volt
 drop, [Circuits](circuits.md), "Volt drop"; it is typed too as **Length** in the wire's Rating section). `setprop` refuses
 `wire_number` and `potential` on a wire: use `wirenumber` and `potential`, which change the net.
 
-**Label form.** A label is drawn **above** the wire, all of it in one run (the default), or **inline**: the number
-in a small box across the wire, the wire hidden inside the box, and the cross-section and colour in smaller text
-just below it (right of an upward-reading wire), the size towards the box's start and the colour towards its end.
-The box is 10 mm long, longer for a long number, and slides along the wire to stay clear of other labels, texts and
-wires. Settings ▸ Standards ▸ Wire labels ▸ **Wire label form** sets the project's; a wire type may set its own,
-which wins. Typed: `setdefault {"key": "wiring.label_form", "value": "inline"}`.
+**Label form.** A label is drawn **above** the wire, all of it in one run (the default), or **inline**: the wire breaks and
+the number stands in the gap, about 1 mm clear at each end, with the cross-section and colour in smaller text just below it
+(right of an upward-reading wire), the size towards its start and the colour towards its end. Only the drawing has the gap:
+the wire is still one wire. The number stands on the wire's longest straight, clear of symbols, other labels, texts and wires,
+and the label beside it moves along its own wire when there is no room for both; one you placed by hand stays where you put
+it. Settings ▸ Standards ▸ Wire labels ▸ **Wire label form** sets the project's; a wire type may set its own, which wins over
+the project's. **Box round an inline number**, beside it, draws a box round every inline number of the project, at least 10 mm
+long. It is off by default, because a box in a wire reads as a resistor or a fuse. Typed:
+`setdefault {"key": "wiring.label_box", "value": "yes"}`.
+
+One wire can differ from both: right-click it and click **Inline** on the left of the wheel, or **Above** where its number is
+inline now. The number's own wheel has it at the top right. With several wires picked, one click changes them all, in one step
+of undo; **Above / Inline** in the list of Draw ▸ Schematic ▸ **Number** does the same. **As the setting**, beside the slot,
+lets the wire follow its type and the project again. Where a wire's number is shown on another wire of its net, that number
+changes. Typed: `wirelabelform {"wires":["<id>"],"form":"inline"}` (`above`, or `setting`), and for the project
+`setdefault {"key": "wiring.label_form", "value": "inline"}`.
 
 **What a label shows.** The number is always there; the rest is the project's choice: Settings ▸ Standards ▸ Wire labels ▸
 **Potential on the wire label** (`wiring.label_potential`), **Size on the wire label** (`wiring.label_size`) and
@@ -397,7 +484,7 @@ colour are off shows no label. The Wires table and the lists show them all the s
 
 **Wire colours on the page.** A wire with a colour is drawn in it; a two-colour code (`GNYE`,
 `GN/YE`) draws the first colour with dashes of the second. An unknown code draws in ink and adds
-the Checks row **Colour code not defined**. Prints are black by default, with the colour in the
+the Checks row **Wire colour of more than two colours**. Prints are black by default, with the colour in the
 label; Print Book can print in colour ([Publish](publish.md)).
 
 ## Busbars
@@ -447,6 +534,19 @@ the scheme:
 
 `{potential}.{page}-{n}` numbers the third net of 24V on page 105 `24V.105-03`. Numbers there already stay until the next
 numbering run, and numbers a person typed or fixed never change. Choosing a scheme clears it.
+
+### Wire labels at a PLC slot
+
+The labels of the wires on a PLC slot stand in one row, each starting 5 mm from the slot, however long the wires are. Turn it off
+in Settings ▸ Standards ▸ Wire labels ▸ **Wire labels in one row at a PLC slot** (`wiring.label_row`, on by default) and each
+stands in the middle of its wire, as on any other line.
+
+- A label you moved, or lined up with **Align**, stays where you put it.
+- A wire that leaves the slot sideways, or by a bent line shorter than its label, has its label in the middle of the wire. Where
+  it is the length that is missing, Checks says [No room for a wire's number at a PLC slot](checks/plc.md#no-room-for-a-wires-number-at-a-plc-slot).
+- Where a net shows one number for several lines, the line on the slot has it.
+
+Typed: `setdefault {"key": "wiring.label_row", "value": "no"}`.
 
 ### Point to point
 
@@ -499,14 +599,17 @@ nets**.
 **Wiring ▸ Wires** lists every wire. Wires are drawn on pages, so nothing is added or deleted here.
 
 - **Grouping** (beside the filter): **Potential**, **Page**, **Cable** or **None**. A group's line reads
-  `24V · 9` (its name and how many wires); its arrow folds it.
+  `24V · 9` (its name and how many wires); its arrow folds it. The wires with none come last.
+- **Search** looks in all the wire list's columns, shown or not (a cable's name finds its cores), and in Rating and Status. The
+  count then reads `15 of 37 wires`.
 - **Columns**: Wire number, Potential, From, To, Colour (its bar, then its code), Size (in mm²),
   Wire type, Rating (what the wire may carry, when it has been rated), Ferrules (the ferrule its wire type
   names, by its part number; typed on the [wire type](styles.md#wire-types), a dash when there is none or the wire is a cable's core), Length (in metres, typed here; blank when
   not known),
   Page and Status (a tick when fine, else `check`, `provisional` or what its rating found).
 - **Ribbon**: **Columns**; **Export** (the rows shown, as CSV or Excel) and **Add to project** (the wire list as a page
-  of the book: this is the wire report); **Its page** goes to where the picked wire is drawn. **Delete**
+  of the book, with the search, sort, group and columns you keep; **Update page** once there is one: see
+  [From a list to its page](reports.md#from-a-list-to-its-page)); **Its page** goes to where the picked wire is drawn. **Delete**
   deletes the picked wire when it is drawn as one line between its two points; a line joined to it is left with a free
   end. **Add**, **Duplicate** and **On panel** are greyed: a wire is drawn on a page. **Renumber**
   opens the Renumber dialog on the picked rows' wires (Ctrl-click or Shift-click for several), or on every wire with no

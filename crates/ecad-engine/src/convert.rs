@@ -6,12 +6,14 @@
 
 use crate::ProjectError;
 use ecad_canvas::doc::{
-    Arc as CArc, Circle, Common, Entity, EntityKind, HAlign, Handle, Insert, Line, Lineweight, LwPolyline, Point as CPoint, Text, VAlign,
+    Arc as CArc, Circle, Common, Entity, EntityKind, Fill, FillPattern as CPattern, HAlign, Handle, Insert, Line, Lineweight, LwPolyline, Paragraph,
+    Point as CPoint, Text, VAlign,
 };
 use ecad_canvas::geom::{PolyVertex, Vec2, Vec3};
 use ecad_model::geometry::units::Radians;
 use ecad_model::{
-    Bulges, Color, DefinitionId, Document, Item, ItemKind, LayerId, PageId, Placement, Primitive, Pt, Style, SymbolInstance, TextHAlign, TextVAlign,
+    Bulges, Color, DefinitionId, Document, FillPattern, Item, ItemKind, LayerId, PageId, Placement, Primitive, Pt, ShapeFill, Style, SymbolInstance,
+    TextHAlign, TextVAlign,
 };
 
 /// Layer that carries terminal markers in projected drawings. Reserved: users' edits on it are refused.
@@ -56,6 +58,25 @@ fn color_from(c: ecad_canvas::doc::color::Color) -> Color {
     }
 }
 
+/// A shape's fill on the canvas: a shape in front covers what is behind it, any other fill lies under the drawing.
+fn fill_to(f: ShapeFill, order: i32) -> Fill {
+    let pattern = match f.pattern {
+        FillPattern::Solid => CPattern::Solid,
+        FillPattern::Lines { spacing } => CPattern::Lines { spacing },
+        FillPattern::Dots { spacing } => CPattern::Dots { spacing },
+    };
+    Fill { pattern, color: color_to(f.color), in_place: order > 0 }
+}
+
+fn fill_from(f: Fill) -> ShapeFill {
+    let pattern = match f.pattern {
+        CPattern::Solid => FillPattern::Solid,
+        CPattern::Lines { spacing } => FillPattern::Lines { spacing },
+        CPattern::Dots { spacing } => FillPattern::Dots { spacing },
+    };
+    ShapeFill { pattern, color: color_from(f.color) }
+}
+
 /// Canvas common properties for an ECAD style.
 pub(crate) fn common_for(style: &Style, layer_name: &str) -> Common {
     Common {
@@ -83,11 +104,11 @@ pub(crate) fn kind_for_primitive(p: &Primitive) -> EntityKind {
         }),
         Primitive::Arc { center, radius, start, end } => EntityKind::Arc(CArc { center: v3(*center), radius: *radius, start: *start, end: *end }),
         Primitive::Circle { center, radius } => EntityKind::Circle(Circle { center: v3(*center), radius: *radius, fill: None }),
-        Primitive::Text { at, height, rotation, value, halign, valign } => {
+        Primitive::Text { at, height, rotation, value, halign, valign, width } => {
             // A justified text keeps its alignment point.
             let (h, v) = (engine_halign(*halign), engine_valign(*valign));
             let left = h == HAlign::Left && v == VAlign::Baseline;
-            EntityKind::Text(Text {
+            let text = Text {
                 insert: v3(*at),
                 align_pt: (!left).then(|| v3(*at)),
                 height: *height,
@@ -100,7 +121,11 @@ pub(crate) fn kind_for_primitive(p: &Primitive) -> EntityKind {
                 valign: v,
                 backwards: false,
                 upside_down: false,
-            })
+            };
+            match width {
+                Some(width) => EntityKind::Paragraph(Paragraph { text, width: *width }),
+                None => EntityKind::Text(text),
+            }
         }
         Primitive::Point { at } => EntityKind::Point(CPoint { p: v3(*at), angle: 0.0 }),
     }
@@ -142,9 +167,10 @@ pub(crate) fn entity_for(doc: &Document, item: &Item, handle: Handle) -> Option<
         ItemKind::Primitive(p) => kind_for_primitive(p),
         ItemKind::Symbol(s) => kind_for_symbol(s),
     };
+    kind.set_fill(item.fill.map(|f| fill_to(f, item.order)));
     // A free text on a page is drawn in the `Free` text style's font and weight (its
     // height and colour are the user's own).
-    if let EntityKind::Text(t) = &mut kind {
+    if let Some(t) = kind.text_mut() {
         t.style = ecad_drawing_style::text::text_style(doc, ecad_model::look::TextKind::Free).style_name.to_string();
     }
     Some(Entity { handle, common: common_for(&item.style, &layer.name), kind })
@@ -176,7 +202,8 @@ pub(crate) fn primitive_from(kind: &EntityKind) -> Option<Primitive> {
         },
         EntityKind::Arc(a) => Primitive::Arc { center: pt(a.center), radius: a.radius, start: a.start, end: a.end },
         EntityKind::Circle(c) => Primitive::Circle { center: pt(c.center), radius: c.radius },
-        EntityKind::Text(t) => {
+        EntityKind::Text(_) | EntityKind::Paragraph(_) => {
+            let t = kind.text()?;
             // Left, centre and right with any vertical alignment are recorded at
             // their alignment point; Aligned, Middle and Fit are not (the round trip refuses them).
             let halign = match t.halign {
@@ -192,7 +219,8 @@ pub(crate) fn primitive_from(kind: &EntityKind) -> Option<Primitive> {
                 VAlign::Top => TextVAlign::Top,
             };
             let at = t.align_pt.filter(|_| !(halign == TextHAlign::Left && valign == TextVAlign::Baseline)).unwrap_or(t.insert);
-            Primitive::Text { at: pt(at), height: t.height, rotation: Radians(t.rotation), value: t.value.clone(), halign, valign }
+            let width = if let EntityKind::Paragraph(p) = kind { Some(p.width) } else { None };
+            Primitive::Text { at: pt(at), height: t.height, rotation: Radians(t.rotation), value: t.value.clone(), halign, valign, width }
         }
         EntityKind::Point(p) => Primitive::Point { at: pt(p.p) },
         _ => return None,
@@ -213,7 +241,7 @@ pub fn kind_name(kind: &EntityKind) -> &'static str {
         EntityKind::LwPolyline(_) => "polyline",
         EntityKind::Arc(_) => "arc",
         EntityKind::Circle(_) => "circle",
-        EntityKind::Text(_) => "text",
+        EntityKind::Text(_) | EntityKind::Paragraph(_) => "text",
         EntityKind::Point(_) => "point",
         EntityKind::Insert(_) => "block reference",
         EntityKind::Solid(_) => "filled shape",
@@ -232,22 +260,20 @@ pub(crate) fn not_placeable(kind: &EntityKind) -> String {
     }
 }
 
-/// The ECAD item for an entity on `page`, or why it cannot be recorded.
+/// The ECAD item for an entity on `page` at `order` ([`Item::order`]), or why it cannot be recorded.
 ///
 /// # Semantics
-/// The entity is accepted only if [`entity_for`] reproduces it exactly from the item.
+/// The entity is accepted only if [`entity_for`] reproduces it exactly from the item. Two things of a fill are not the
+/// entity's to say: whether it covers what is behind it goes by `order`, and a polyline that is open now has none.
 ///
 /// # Errors
 /// A message naming what ECAD pages do not support yet.
-pub fn item_from(doc: &Document, page: PageId, e: &Entity) -> Result<Item, ProjectError> {
+pub fn item_from(doc: &Document, page: PageId, e: &Entity, order: i32) -> Result<Item, ProjectError> {
     if e.common.layer == MARKER_LAYER {
         return Err(ProjectError::refused(format!("the {MARKER_LAYER} layer is reserved for connection point markers")));
     }
     if e.common.layer == crate::cables::views::LAYER {
         return Err(ProjectError::refused(crate::cables::views::LAYER_RESERVED));
-    }
-    if e.kind.fill().is_some() {
-        return Err(ProjectError::refused("Fills can't be kept on ECAD pages yet."));
     }
     let layer: LayerId = doc
         .layers()
@@ -265,9 +291,16 @@ pub fn item_from(doc: &Document, page: PageId, e: &Entity) -> Result<Item, Proje
         (_, Some(s)) => ItemKind::Symbol(s),
         _ => return Err(ProjectError::refused(not_placeable(&e.kind))),
     };
-    let item = Item { page, style, kind };
+    let fill = e.kind.fill().map(fill_from);
+    let item = Item { fill, order, ..Item::new(page, style, kind) };
+    let mut as_kept = e.clone();
+    match &mut as_kept.kind {
+        EntityKind::Circle(c) => c.fill = fill.map(|f| fill_to(f, order)),
+        EntityKind::LwPolyline(p) => p.fill = fill.map(|f| fill_to(f, order)),
+        _ => {}
+    }
     match entity_for(doc, &item, e.handle) {
-        Some(back) if back == *e => Ok(item),
+        Some(back) if back == as_kept => Ok(item),
         _ => Err(ProjectError::refused(format!("this {} has properties ECAD pages do not record yet", kind_name(&e.kind)))),
     }
 }

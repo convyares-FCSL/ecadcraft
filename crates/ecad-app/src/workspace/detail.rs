@@ -50,7 +50,6 @@ pub const DETAIL_FIELD: &str = "ecad.project.detail.field";
 pub const NOTHING: &str = "Select a row to see it here.";
 /// The greyed parts buttons' reason.
 pub(crate) const CATALOGUE_COMES: &str = "The part catalogue comes later.";
-pub(crate) const CABLE_MANAGER_COMES: &str = "Comes with the cable manager.";
 /// The Rating section of a cable with nothing to rate yet.
 pub(crate) const RATE_NOTE: &str = "Set a cable type to rate this cable.";
 /// A cross-section's unit.
@@ -226,8 +225,8 @@ pub(crate) struct Section {
     pub(crate) parts: Option<Parts>,
     /// The device's network connections (drawn by [`crate::devices::network`]).
     pub(crate) network: Option<crate::devices::network::Panel>,
-    /// Greyed buttons with their reason.
-    pub(crate) later: Vec<(&'static str, &'static str)>,
+    /// Opened now, whatever it was folded to.
+    pub(crate) open_now: bool,
     pub(crate) note: Option<&'static str>,
     /// The Rating section's result (drawn by [`crate::wires::rating`]).
     pub(crate) rating: Option<crate::wires::rating::Panel>,
@@ -640,12 +639,16 @@ fn detail(t: &App, key: Option<Selected>) -> Option<Detail> {
         let (id, code) = t.panels_picked()?;
         let enc = t.shell.panels.picked_enclosure.as_ref()?;
         let page = t.shell.panels.picked().and_then(|r| r.page.as_ref().map(|p| p.0));
-        return Some(crate::panels::enclosure_detail(id, &code, enc, None, page));
+        let mut d = crate::panels::enclosure_detail(id, &code, enc, None, page);
+        d.checks = crate::panels::checks_of(t, id, page, &t.shell.panels.picked_items);
+        return Some(d);
     }
     if let Some((id, v)) = t.panel_page_enclosure() {
         let in_3d = t.shell.panels.three_d.on_form.as_ref();
         let on = crate::panels::OnPage { page: v.page, scale: v.scale, device_detail: v.device_detail, in_3d };
-        return Some(crate::panels::enclosure_detail(id, &v.code, &v.enclosure, Some(on), None));
+        let mut d = crate::panels::enclosure_detail(id, &v.code, &v.enclosure, Some(on), None);
+        d.checks = crate::panels::checks_of(t, id, Some(v.page), &Default::default());
+        return Some(d);
     }
     match key? {
         Selected::Device(c) => crate::devices::detail::device(t, c),
@@ -742,6 +745,9 @@ fn draw_section(ui: &mut egui::Ui, sec: &Section, writable: bool, store: &mut Fi
     let s = ecad_widgets::SHELL;
     let mut out = Vec::new();
     let id = egui::Id::unique(("ecad.project.detail", sec.title));
+    if sec.open_now {
+        ui.data_mut(|d| d.insert_temp(id.with("open"), true));
+    }
     if fold_head(ui, id, sec.title, &sec.hint, !sec.folded) {
         if let Some(rp) = &sec.rating {
             let rp = crate::wires::rating::Panel { writable, ..rp.clone() };
@@ -851,15 +857,6 @@ fn draw_section(ui: &mut egui::Ui, sec: &Section, writable: bool, store: &mut Fi
                     }
                     ui.label(egui::RichText::new(b).size(ui_type::SMALL.size).color(ecad_widgets::color(s.text_2)));
                 });
-            });
-        }
-        if !sec.later.is_empty() {
-            // One line; they wrap to a second only in a very narrow card.
-            ui.horizontal_wrapped(|ui| {
-                ui.spacing_mut().item_spacing.x = space::XS;
-                for (label, why) in &sec.later {
-                    ui.add(prim::Button::new(label).small().disabled(why));
-                }
             });
         }
         if let Some(n) = sec.note {
@@ -1798,6 +1795,7 @@ pub(crate) fn network_section(t: &App, c: DeviceId) -> Section {
     Section {
         title: tr!("devices.network.title"),
         folded: p.list.is_empty(),
+        open_now: p.focus.is_some(),
         hint: crate::devices::network::summary(&p.list),
         network: Some(p),
         ..Section::default()

@@ -44,20 +44,20 @@ impl crate::commands::input::Words for ecad_model::look::Shown {
 pub fn scope(doc: &Document, rep: Option<RepresentationId>, component: Option<DeviceId>, page: Option<PageId>) -> Result<Scope, CmdError> {
     if let Some(r) = rep {
         if !doc.representations().contains_key(&r) {
-            return Err(CmdError::refused(format!("No representation {}.", r.hex())));
+            return Err(CmdError::not_found("representation", format!("No representation {}.", r.hex())));
         }
         return Ok(Scope::symbol(doc, r));
     }
     let mut at = Scope::project();
     if let Some(c) = component {
         if !doc.devices().contains_key(&c) {
-            return Err(CmdError::refused(format!("No component {}.", c.hex())));
+            return Err(CmdError::not_found("component", format!("No component {}.", c.hex())));
         }
         at.component = Some(c);
     }
     if let Some(pg) = page {
         if !doc.pages().contains_key(&pg) {
-            return Err(CmdError::refused(format!("No page {}.", pg.hex())));
+            return Err(CmdError::not_found("page", format!("No page {}.", pg.hex())));
         }
         at.page = Some(pg);
     }
@@ -70,7 +70,7 @@ pub fn scope(doc: &Document, rep: Option<RepresentationId>, component: Option<De
 /// No default has that key.
 pub fn default_key(doc: &Document, registry: &ecad_model::registry::data::Registry, key: &str) -> Result<(), CmdError> {
     if registry.find(key).is_none() && defaults::symbols::family(doc, key).is_none() {
-        return Err(CmdError::refused(format!("No default \"{key}\".")));
+        return Err(CmdError::not_found("default", format!("No default \"{key}\".")));
     }
     Ok(())
 }
@@ -84,7 +84,7 @@ pub fn default_key(doc: &Document, registry: &ecad_model::registry::data::Regist
 pub(crate) fn text_page(doc: &Document, page: Option<PageId>, shown: Option<PageId>) -> Result<PageId, CmdError> {
     let page = page.or(shown).ok_or(CmdError::input("`page` (hex id) is required: no page is shown"))?;
     if !doc.pages().contains_key(&page) {
-        return Err(CmdError::refused(format!("No page {}.", page.hex())));
+        return Err(CmdError::not_found("page", format!("No page {}.", page.hex())));
     }
     Ok(page)
 }
@@ -316,7 +316,9 @@ pub enum ShownAt {
     Device,
     /// A page (`None`: not known).
     Page(Option<PageId>),
-    /// A wire or the project.
+    /// A wire.
+    Wire,
+    /// A cable or the project.
     Elsewhere,
 }
 
@@ -344,6 +346,7 @@ pub fn showtext_echo(doc: &Document, at: ShownAt, changed: bool, kind: TextKind,
         ShownAt::Page(page) => {
             page.map_or_else(|| "on this page".to_string(), |p| format!("on page {}", crate::references::cables::page_number(doc, p)))
         }
+        ShownAt::Wire => "on this wire".to_string(),
         ShownAt::Elsewhere => "in the project".to_string(),
     };
     let mut line = format!("{subject} {done} {place}.");

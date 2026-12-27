@@ -1,6 +1,8 @@
 //! What fills a closed shape: one colour, lines at 45°, or dots.
 //!
 //! # Semantics
+//! - A fill lies under the whole drawing, so filling a shape hides nothing. One that is in place is drawn where its shape is
+//!   in the draw order instead, and covers what is under it.
 //! - A fill belongs to its shape, so it moves and copies with it. An open polyline has no inside and draws none.
 //! - The spacing is measured on the page, whatever scale the shape is drawn at. Lines and dots start from the lower left
 //!   corner of the box round the shape.
@@ -26,6 +28,8 @@ const MOST_DOTS: usize = 200_000;
 pub struct Fill {
     pub pattern: FillPattern,
     pub color: Color,
+    /// Drawn at its shape's place in the draw order; else under the whole drawing.
+    pub in_place: bool,
 }
 
 /// How a fill covers the shape.

@@ -170,7 +170,7 @@ fn the_words_left_in_english_each_have_an_id() {
         "Home",
         "No part",
         "Not in panel",
-        "Loss",
+        "Heat loss",
         "To place",
         "Enclosures",
         "Rails",

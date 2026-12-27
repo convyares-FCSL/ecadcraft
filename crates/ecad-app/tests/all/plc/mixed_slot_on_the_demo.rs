@@ -156,8 +156,8 @@ fn a_slot_that_draws_nothing_from_the_backplane_is_known() {
     let (di, pm) = (slot(&mut h, &n, "plcdi", 8), run(&mut h, "plcadd", json!({"symbol": "plcpm", "node": n.hex()})).unwrap());
     let pm = DeviceId::parse(pm["device"].as_str().unwrap()).unwrap();
     let cpu = controller(&mut h, n);
-    run(&mut h, "setprop", json!({"device": cpu.hex(), "key": "rating.backplane_budget", "value": "300 mA"})).unwrap();
-    run(&mut h, "setprop", json!({"device": di.hex(), "key": "rating.backplane_current", "value": "120 mA"})).unwrap();
+    run(&mut h, "setprop", json!({"device": cpu.hex(), "key": "rating.backplane_capacity", "value": "300 mA"})).unwrap();
+    run(&mut h, "setprop", json!({"device": di.hex(), "key": "rating.backplane_current_drawn", "value": "120 mA"})).unwrap();
     pick(&mut h, n);
     assert!(reads(&h, "at least 120 mA of 300 mA"), "the power feed's is not known yet");
     show_slot(&mut h, n, pm);

@@ -41,6 +41,7 @@ use crate::reports::bom::Qty;
 
 pub mod accessories;
 pub mod bom;
+pub mod cable_list;
 pub mod cable_types;
 pub mod commands;
 pub mod cuts;
@@ -48,6 +49,7 @@ pub mod fuses;
 pub mod kept;
 pub mod labels;
 mod main_part;
+pub mod parts_list;
 pub mod repeats;
 pub mod supply;
 pub mod wire_types;
@@ -433,13 +435,28 @@ pub struct WireRow {
     pub length: Option<Qty>,
     /// The ferrule of its size that a wire type names, by its part number, else what else is known of it; none for a cable's core.
     pub ferrule: Option<String>,
+    /// The cable it is a core of, the terminal strip it is a wire bridge of or the busbar it is a run of.
     pub cable: String,
+    /// What it is as a core of that cable; empty for any other wire.
+    pub as_core: CoreCells,
     /// The busbar it is a run of: no wire number, size, colour or cut length is asked of it.
     pub busbar: Option<DeviceId>,
     /// Where its first route's midpoint is; the table writes it in the reference style.
     pub page: Option<ecad_model::connectivity::derive::Place>,
     /// Where to go: the midpoint of its first route.
     pub go: Option<(PageId, Pt)>,
+}
+
+/// What a wire has as a core of its cable.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct CoreCells {
+    /// The core, by its mark or its place in the cable.
+    pub core: String,
+    /// The core's cross-section and colour, where the cable gives them.
+    pub size: Option<String>,
+    pub colour: Option<String>,
+    /// The cable's length in metres.
+    pub length: Option<String>,
 }
 
 /// One cable as the cable report shows it.
@@ -490,6 +507,13 @@ pub struct CableRow {
     /// Its shield word, its own or its cable type's (`none` shown as absent).
     pub shield: Option<String>,
     pub user: UserValues,
+}
+
+impl CableRow {
+    /// Whether no core of it ends at a device: it shows the ends it was planned with.
+    pub(crate) fn is_planned(&self) -> bool {
+        self.from_location.is_none() && self.to_location.is_none() && self.from_devices.is_empty() && self.to_devices.is_empty()
+    }
 }
 
 impl CableRow {
@@ -1009,7 +1033,7 @@ impl BomRow {
     }
 }
 
-/// The BOM's report settings (`bom.column.supplier_part_no`, `bom.column.datasheet`, `bom.column.link`, `bom.column.part_type`, `bom.column.rating`, `bom.column.user`, `bom.lines`).
+/// What a BOM table shows beside its usual columns: the columns of the ready-made parts list, and its lines (`bom.lines`).
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct BomView {
     pub article: bool,
@@ -1020,7 +1044,7 @@ pub struct BomView {
     pub part_type: bool,
     /// The rating columns: field words, in order.
     pub ratings: Vec<&'static str>,
-    /// The user field columns, one for each name: a field that has it ([`bom::user_columns`]).
+    /// The user field columns, one for each name: a field that has it.
     pub user: Vec<FieldId>,
     pub nested: bool,
     /// How it is made: the order, and the cables and wires it lists.
@@ -1028,16 +1052,23 @@ pub struct BomView {
 }
 
 impl BomView {
-    /// The project's settings.
+    /// The project's own.
     pub fn of(doc: &Document) -> BomView {
-        let [datasheet, link] = bom::web_columns(doc);
+        use ecad_model::objects::report::{Lists, PARTS_LIST, PartColumn, report};
+        let columns: Vec<PartColumn> = match report(doc, PARTS_LIST).map(|r| r.into_owned().lists) {
+            Some(Lists::Parts(c)) => c.columns.iter().map(|c| c.field).collect(),
+            _ => Vec::new(),
+        };
+        let has = |c| columns.contains(&c);
+        let mut names = std::collections::BTreeSet::new();
+        let mut named = |f: &FieldId| crate::required_fields::name_of(doc, *f).is_some_and(|n| names.insert(n.to_lowercase()));
         BomView {
-            article: bom::article_column(doc),
-            datasheet,
-            link,
-            part_type: bom::part_type_column(doc),
-            ratings: bom::rating_columns(doc),
-            user: bom::user_columns(doc),
+            article: has(PartColumn::Supplier) || has(PartColumn::SupplierPartNo),
+            datasheet: has(PartColumn::Datasheet),
+            link: has(PartColumn::Link),
+            part_type: has(PartColumn::PartType),
+            ratings: columns.iter().filter_map(|c| c.rating()).collect(),
+            user: columns.iter().filter_map(|c| c.user_field()).filter(|f| named(f)).collect(),
             nested: bom::lines_nested(doc),
             setup: bom::Setup::of(doc),
         }
@@ -1066,6 +1097,9 @@ pub struct Cell {
     /// The words of `text`, when they are ECAD's own: they print in the drawing language ([`crate::language::Language::table`]).
     pub said: Option<Sentence>,
 }
+
+/// What stands for the type of a wire or a cable that has none.
+pub(crate) const NO_TYPE: &str = "(no type)";
 
 impl Cell {
     pub(crate) fn ok(t: impl Into<String>) -> Cell {
@@ -1181,6 +1215,10 @@ pub trait ReportColumn: Copy {
     /// The unit its cells are numbers of in a spreadsheet, empty for a count; `None` when they are text.
     fn unit(self) -> Option<&'static str> {
         self.number().then_some("")
+    }
+    /// Whether a list sorts its cells as numbers.
+    fn sorts_as_number(self) -> bool {
+        self.unit().is_some()
     }
 }
 
@@ -1300,6 +1338,19 @@ pub(crate) fn cores_of_wire(doc: &Document, w: WireId) -> Vec<(CableId, String, 
             Some((k, cable.tag_shown().unwrap_or_else(|| "?".into()), core))
         })
         .collect()
+}
+
+/// What wire `w` has as a core: `cores` ([`cores_of_wire`]), named `core` together.
+pub(crate) fn core_cells(doc: &Document, w: WireId, cores: &[(CableId, String, String)], core: String) -> CoreCells {
+    let Some((k, cable)) = cores.first().and_then(|(k, ..)| Some((*k, doc.cables().get(k)?))) else { return CoreCells::default() };
+    let member = cable.cores.iter().enumerate().find(|(_, m)| m.wire() == Some(w));
+    let length = |k| crate::cables::read(doc, k, crate::cables::CableField::Length).as_deref().and_then(crate::cables::length_of);
+    CoreCells {
+        core,
+        size: member.and_then(|(_, m)| crate::styles::cable::core_size(doc, cable, m)).map(|s| s.to_string()),
+        colour: member.and_then(|(i, m)| crate::cables::colour_of_core(doc, k, i, m)),
+        length: cores.iter().find_map(|(k, ..)| length(*k)).map(crate::cables::marks::metres),
+    }
 }
 
 /// The size and colour of wire row `r`; one that is core `core` (its cable, its place there and the core) and has none of
@@ -1457,11 +1508,11 @@ pub fn accessory_fix_commands(doc: &Document, plc: &crate::plc::kept::Plc, fix: 
             let o = kept::ReportModels::parts(doc);
             let Some(e) = o.entry(c, n) else { return Vec::new() };
             let Some(best) = o.article_values(c, n).into_iter().next() else { return Vec::new() };
-            let mut params = json!({"manufacturer_part_no": e.manufacturer_part_no, "supplier_part_no": best.0});
+            let mut params = json!({"manufacturer_part_no": e.manufacturer_part_no, "field": "supplier_part_no", "value": best.0});
             if let Some(m) = &e.manufacturer {
                 params["manufacturer"] = json!(m);
             }
-            vec![(format!("Use {} for all", best.0), "article", params)]
+            vec![(format!("Use {} for all", best.0), "partfield", params)]
         }
         Fix::DropMissingFor(c, n) => {
             let read = kept::read::device(doc, c, &mut BoxCache::default());
@@ -1475,6 +1526,13 @@ pub fn accessory_fix_commands(doc: &Document, plc: &crate::plc::kept::Plc, fix: 
             merge.into_iter().chain([("Remove the repeat".to_string(), "partline", to(repeats::Repeats::Remove))]).collect()
         }
         Fix::ConnectorNextPin(t) => vec![("Move to next free".to_string(), "pinlabel", json!({"connection_point": t.hex(), "to": "next"}))],
+        Fix::MarkPoles(c) => {
+            let Some(p) = crate::symbols::poles::offered(doc, c) else { return Vec::new() };
+            let form = |fed_at: &[String], feeds: &[String]| {
+                (format!("Fed at {}", fed_at.join(", ")), "poles", json!({"device": c.hex(), "fed_at": fed_at, "feeds": feeds}))
+            };
+            vec![form(&p.fed_at, &p.feeds), form(&p.feeds, &p.fed_at)]
+        }
         Fix::SetPins(c, n) => {
             vec![(format!("Set pins to {n}"), "setprop", json!({"device": c.hex(), "key": crate::connectors::PINS_KEY, "value": n.to_string()}))]
         }

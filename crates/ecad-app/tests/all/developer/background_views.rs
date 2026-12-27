@@ -122,7 +122,7 @@ fn the_pre_release_check_waits_for_the_lists_and_has_the_edits_made_meanwhile() 
 fn a_list_behind_the_project(t: &mut App, ctx: &egui::Context) -> (ecad_model::PageId, ecad_model::PageId, Option<u64>) {
     ok(t, r#"place {"at":[50,0],"rotation":0}"#);
     let drawn = project(t, |p| p.active_page().unwrap());
-    ok(t, r#"newpage {"generated":"bom-location"}"#);
+    ok(t, r#"newpage {"report":"Parts list"}"#);
     let list = project(t, |p| p.active_page().unwrap());
     t.show_page(drawn).unwrap();
     project(t, |p| p.reports().build_id);

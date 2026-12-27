@@ -23,7 +23,7 @@ fn a_location_box_shows_its_enclosures_computed_inside_temperature() {
     // 35 + 20 / 11.88 = 36.7 °C inside.
     let a = id::<ecad_model::DeviceId>(&h.run("place", json!({"symbol": "coil", "at": [100, 100]})).unwrap(), "device");
     h.run("setprop", json!({"device": a.hex(), "key": "location", "value": "+CAB1"})).unwrap();
-    h.run("setprop", json!({"device": a.hex(), "key": "dissipation", "value": "20 W"})).unwrap();
+    h.run("setprop", json!({"device": a.hex(), "key": "heat_loss", "value": "20 W"})).unwrap();
     h.run("setstyle", json!({"catalogue": "heattransfer", "new": true, "name": "Test steel (made up)", "fields": {"k": "5.5", "source": "made up"}}))
         .unwrap();
     let b: AidId = id(&h.run("locationbox", json!({"location": "+CAB1", "corners": [[80, 60], [260, 140]]})).unwrap(), "aid");
@@ -44,7 +44,7 @@ fn a_location_box_shows_its_enclosures_computed_inside_temperature() {
     assert!(note.contains("36.7 \u{b0}C") && note.contains("typed here, 30 \u{b0}C"), "{note}");
 }
 
-/// The box's Properties view follows a dissipation typed on a device elsewhere: it depends on every
+/// The box's Properties view follows a heat loss typed on a device elsewhere: it depends on every
 /// device and wire once its location has an enclosure, and reads the kept load tree.
 #[test]
 fn a_location_boxs_computed_temperature_follows_a_device_elsewhere() {
@@ -65,8 +65,8 @@ fn a_location_boxs_computed_temperature_follows_a_device_elsewhere() {
     let sel = vec![h.handle_of(page, item)];
     let view = |h: &mut H| h.p(|p| ecad_engine::properties::props::view(p, Some(page), &sel));
     let v = view(&mut h);
-    assert!(v.deps.contains(&ecad_model::ObjectRef::Device(a)), "a dissipation on -A rebuilds it");
-    h.run("setprop", json!({"device": a.hex(), "key": "dissipation", "value": "20 W"})).unwrap();
+    assert!(v.deps.contains(&ecad_model::ObjectRef::Device(a)), "a heat loss on -A rebuilds it");
+    h.run("setprop", json!({"device": a.hex(), "key": "heat_loss", "value": "20 W"})).unwrap();
     h.cfg(|p| p.power(|_, _| ()));
     let v = view(&mut h);
     let row = v.sections[0].rows.iter().find(|r| r.key == COMPUTED_INSIDE_KEY).map(|r| r.value.clone());

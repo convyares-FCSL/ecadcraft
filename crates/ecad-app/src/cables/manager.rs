@@ -90,7 +90,7 @@ impl crate::shell::app::App {
             let doc = p.ledger.document();
             let plan = cables::planned(doc, cable, Side::From, Aspect::Location)?;
             doc.page_order().iter().copied().find(|pg| {
-                let Some(x) = doc.pages().get(pg).filter(|x| matches!(x.kind, ecad_model::PageKind::Schematic)) else { return false };
+                let Some(x) = doc.pages().get(pg).filter(|x| matches!(x.kind, ecad_model::PageKind::Drawn)) else { return false };
                 if ecad_electrical::styles::page::type_of(doc, *pg) == ecad_model::StyleRef::Builtin(ecad_electrical::styles::page::REPORT.into()) {
                     return false;
                 }
@@ -116,7 +116,11 @@ impl crate::shell::app::App {
         }
         let _ = self.cad.session.input(ecad_canvas::Input::Keyword(tr!("cables.list.cable").into()));
         match self.cad.session.input(ecad_canvas::Input::Text(tag)) {
-            Ok(_) => self.shell.slash_picker = crate::inspector::slash_picker::Picker { want: Some(cable), ..Default::default() },
+            Ok(_) => {
+                self.shell.slash_picker = crate::inspector::slash_picker::Picker { want: Some(cable), ..Default::default() };
+                // The picker is in Device, which may be closed on the pages.
+                self.open_card(crate::shell::cards::Card::Device);
+            }
             Err(e) => self.cad.session.echo(e.to_string()),
         }
     }

@@ -1,4 +1,4 @@
-//! `heat`: Power ▸ Heat as a command. Every enclosure's heat in against what it can lose, or one
+//! `heat`: Power ▸ Heat as a command. Every enclosure's heat loss against its capacity, or one
 //! enclosure with its heat sources, free faces, fans and heater result. Reads only.
 
 use ecad_model::{Document, EnclosureId};
@@ -9,9 +9,9 @@ use crate::commands::run::{Access, Cx, Generic, Outcome, Pages, Reply, Request};
 use crate::error::CmdError;
 use crate::panel::heat::{EnclosureBudget, UaFrom, budgets};
 
-/// Each enclosure's heat budget: what its devices give off against what it can lose at its inside
+/// Each enclosure's heat budget: the heat loss of its devices against its capacity, what it can lose at its inside
 /// limit; or one enclosure with its heat sources, the faces counted, its fans and its heater need.
-/// Every value is worked from what the user typed: devices' dissipations, the enclosure's heat
+/// Every value is worked from what the user typed: devices' heat losses, the enclosure's heat
 /// transfer, fans' airflows.
 #[derive(Serialize, Deserialize, JsonSchema, Default)]
 #[serde(deny_unknown_fields)]
@@ -28,15 +28,15 @@ pub struct EnclosureRow {
     pub enclosure: String,
     /// Its outer size and installation: `800 × 1200 × 300, wall`.
     pub size: String,
-    /// What its devices give off, watts.
-    pub heat_in: f64,
-    /// A load past one of its supplies or breakers has no known current: `heat_in`, `used` and `inside` are at least this.
+    /// The heat loss of its devices together, watts.
+    pub heat_loss: f64,
+    /// A load past one of its supplies or breakers has no known current: `heat_loss`, `load` and `inside` are at least this.
     pub at_least: bool,
-    /// What it can lose at its inside limit, watts; none without a heat transfer, or with a limit not
+    /// Its capacity, watts: what it can lose at its inside limit; none without a heat transfer, or with a limit not
     /// above its ambient.
-    pub can_lose: Option<f64>,
-    /// Heat in over what it can lose, percent.
-    pub used: Option<f64>,
+    pub capacity: Option<f64>,
+    /// Its load: the heat loss over the capacity, percent.
+    pub load: Option<f64>,
     /// Its mean inside air temperature, °C.
     pub inside: Option<f64>,
     pub ambient: f64,
@@ -53,10 +53,10 @@ pub struct EnclosureRow {
     pub heater_needed: Option<f64>,
     /// Its heaters' power together, watts.
     pub heating: f64,
-    /// Its devices, those not placed yet and those with no dissipation typed.
+    /// Its devices, those not placed yet and those with no heat loss typed.
     pub devices: usize,
     pub not_placed: usize,
-    pub no_loss: usize,
+    pub no_heat_loss: usize,
     /// `ok`, `above <n> %`, `over`, `limit not above ambient`, `no heat transfer`, `heater short`, `no load data`.
     pub check: String,
 }
@@ -67,17 +67,17 @@ pub struct HeatSourceRow {
     pub device: String,
     /// `plate`, `door`, `not placed`.
     pub placed: String,
-    /// Its dissipation at rated load, watts.
-    pub loss: Option<f64>,
+    /// Its heat loss at rated load, watts.
+    pub rated_heat_loss: Option<f64>,
     /// Its load, percent.
     pub load: Option<f64>,
     /// `fixed`, `× load`, `× load²`.
     pub scaling: String,
-    /// What it gives off now, watts.
-    pub heat: f64,
-    /// A load past it has no known current: `load` and `heat` are at least this.
+    /// Its heat loss at its present load, watts.
+    pub heat_loss: f64,
+    /// A load past it has no known current: `load` and `heat_loss` are at least this.
     pub at_least: bool,
-    /// `no loss typed`, `from efficiency`, or empty.
+    /// `no heat loss typed`, `from efficiency`, or empty.
     pub note: String,
 }
 
@@ -118,7 +118,7 @@ pub fn check_word(b: &EnclosureBudget, warn: f64) -> String {
     if b.ua.is_none() {
         return "no heat transfer".into();
     }
-    match b.used() {
+    match b.load() {
         Some(u) if u > 1.0 => return "over".into(),
         Some(u) if u > warn => return format!("above {} %", (warn * 100.0).round()),
         _ => {}
@@ -147,10 +147,10 @@ pub fn row(doc: &Document, b: &EnclosureBudget, warn: f64) -> EnclosureRow {
     EnclosureRow {
         enclosure: enclosure_code(doc, b.enclosure),
         size,
-        heat_in: b.heat_in,
+        heat_loss: b.heat_loss,
         at_least: b.at_least(),
-        can_lose: b.can_lose(),
-        used: b.used().map(|u| u * 100.0),
+        capacity: b.capacity(),
+        load: b.load().map(|u| u * 100.0),
         inside: b.inside(),
         ambient: b.ambient,
         limit: b.limit,
@@ -165,7 +165,7 @@ pub fn row(doc: &Document, b: &EnclosureBudget, warn: f64) -> EnclosureRow {
         heating: b.heating(),
         devices: b.sources.len(),
         not_placed: b.not_placed(),
-        no_loss: b.no_loss(),
+        no_heat_loss: b.no_heat_loss(),
         check: check_word(b, warn),
     }
 }
@@ -179,13 +179,13 @@ pub fn source_row(doc: &Document, s: &crate::panel::heat::HeatSource) -> HeatSou
             Some(ecad_model::objects::panel::Face::Door) => "door".into(),
             None => "not placed".into(),
         },
-        loss: s.loss,
+        rated_heat_loss: s.rated_heat_loss,
         load: s.load.map(|l| l * 100.0),
         scaling: s.scaling.words().into(),
-        heat: s.heat,
+        heat_loss: s.heat_loss,
         at_least: s.at_least,
-        note: if s.no_loss() {
-            "no loss typed".into()
+        note: if s.no_heat_loss() {
+            "no heat loss typed".into()
         } else if s.from_efficiency {
             "from efficiency".into()
         } else {
@@ -216,7 +216,7 @@ impl Generic for Heat {
         let b = all
             .iter()
             .find(|b| enclosure_code(doc, b.enclosure).eq_ignore_ascii_case(want))
-            .ok_or_else(|| CmdError::refused(format!("No enclosure at {want}.")))?;
+            .ok_or_else(|| CmdError::not_found("enclosure", format!("No enclosure at {want}.")))?;
         let tag = |c| crate::devices::tags::tag_words(doc, c);
         let sources = b.sources.iter().map(|s| source_row(doc, s)).collect();
         Ok(Outcome::answer(HeatReply {

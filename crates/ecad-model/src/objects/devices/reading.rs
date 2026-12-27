@@ -95,14 +95,14 @@ pub fn number_unit(lower: &str) -> Option<(f64, &str)> {
     Some((decimal(num)?, unit))
 }
 
-/// Read `text` as the rating of a device of type `t`: its kind kept (a motor's phases, a
+/// Read `text` as the rating of a device of type `t`: its kind kept (a DC motor, a
 /// protective device's kind), its rating fields from the text.
 ///
 /// # Example
 /// ```
 /// use ecad_model::objects::devices::reading::{Reading, read};
-/// use ecad_model::objects::devices::{DeviceType, Motor, Phases};
-/// let m = DeviceType::Motor(Motor::empty(Phases::Three));
+/// use ecad_model::objects::devices::{DeviceType, Motor, MotorKind};
+/// let m = DeviceType::Motor(Motor::empty(MotorKind::ThreePhase));
 /// let Reading::Rating(r) = read(&m, "7,5kW 15.2A DOL") else { panic!() };
 /// assert_eq!(r.rating().as_deref(), Some("7.5 kW, 15.2 A, DOL"));
 /// assert!(matches!(read(&m, "7.5"), Reading::Ask(_)));
@@ -220,8 +220,16 @@ fn span(ps: &[String], i: usize, n: usize) -> String {
 }
 
 /// The pieces with a protective device's curve and current written together split apart: `C16`
-/// is `C` and `16 A`.
+/// is `C` and `16 A`; an electronic circuit protector's currents by channel are one piece (`1: 4 a; 2: 6 a`); a DC motor's
+/// voltage without its `DC`, which says nothing more (`24 V DC`, `24 VDC`).
 fn expand(t: &DeviceType, ps: Vec<String>) -> Vec<String> {
+    if t.as_protection().is_some_and(|p| p.as_electronic().is_some()) {
+        return by_channel(ps);
+    }
+    if matches!(t, DeviceType::Motor(m) if m.kind == super::MotorKind::Dc) {
+        let volts = |p: String| p.strip_suffix("vdc").map(|n| format!("{n}v")).unwrap_or(p);
+        return ps.into_iter().filter(|p| p != "dc").map(volts).collect();
+    }
     if !matches!(t, DeviceType::Protection(_)) {
         return ps;
     }
@@ -236,6 +244,31 @@ fn expand(t: &DeviceType, ps: Vec<String>) -> Vec<String> {
                 out.push(if r.ends_with('a') { r.to_string() } else { format!("{r}a") });
             }
             _ => out.push(p),
+        }
+    }
+    out
+}
+
+/// `ps` with the pieces that give a current by channel (`1:`, `4`, `a`) joined into one, a `;` between two channels.
+fn by_channel(ps: Vec<String>) -> Vec<String> {
+    let mut out: Vec<String> = Vec::with_capacity(ps.len());
+    let mut open = false;
+    for p in ps {
+        let starts = p.split_once(':').is_some_and(|(n, _)| crate::naming::words::is_digits(n));
+        // After `n:` its number, and after a number its unit.
+        let goes_on = open
+            && out.last().is_some_and(|l| match l.rsplit([':', ' ']).next() {
+                Some("") => decimal(&p).is_some() || number_unit(&p).is_some_and(|(_, u)| matches!(u, "a" | "ma")),
+                Some(last) => decimal(last).is_some() && matches!(p.as_str(), "a" | "ma"),
+                None => false,
+            });
+        match out.last_mut() {
+            Some(l) if open && starts => *l = format!("{l}; {p}"),
+            Some(l) if goes_on => *l = format!("{l} {p}"),
+            _ => {
+                open = starts;
+                out.push(p);
+            }
         }
     }
     out
@@ -261,7 +294,8 @@ fn takers<'f>(out: &DeviceType, fields: &'f [RatingField], span: &str) -> Vec<&'
 fn admits(f: &RatingField, span: &str) -> bool {
     match f.marker {
         Marker::Needed(_) => f.marker.starts(span),
-        Marker::None | Marker::Allowed(_) => true,
+        // Two bare numbers may be two voltages (`230/400`): as a frequency they need their unit.
+        Marker::None | Marker::Allowed(_) => f.ty != super::fields::FieldType::Frequency || decimal(span).is_some() || span.ends_with("hz"),
     }
 }
 
@@ -338,9 +372,21 @@ fn asked(t: &DeviceType, out: &DeviceType, fields: &[RatingField], span: &str) -
     if let Some(f) = fields.iter().find(|f| f.source == FieldSource::Datasheet && (f.reads)(span) && (f.set)(&mut out.clone(), Some(span)).is_ok()) {
         return Some(Reading::Refused(format!("the {} comes from the datasheet: set it by itself (rating.{})", named(f.label), f.word)));
     }
+    // A current for a channel the device does not have.
+    if let Some((f, Err(FieldError::Bad(reason)))) = fields
+        .iter()
+        .find(|f| f.ty == super::fields::FieldType::ChannelCurrents && (f.reads)(span))
+        .map(|f| (f, (f.set)(&mut out.clone(), Some(span))))
+    {
+        return Some(Reading::Ask(format!("the {} as {reason}", named(f.label))));
+    }
     // A value this kind of device does not have.
     if let Some(f) = fields.iter().find(|f| admits(f, span) && (f.reads)(span) && (f.set)(&mut out.clone(), Some(span)) == Err(FieldError::NotHere)) {
-        return Some(Reading::Refused(format!("{} is not a rating of a {}", named(f.label), who(t))));
+        return Some(Reading::Refused({
+            let who = who(t);
+            let a = if who.starts_with(['a', 'e', 'i', 'o', 'u']) { "an" } else { "a" };
+            format!("{} is not a rating of {a} {who}", named(f.label))
+        }));
     }
     // A number with a field's unit that its type refuses (a voltage without AC or DC).
     let unit = number_unit(span).map(|(_, u)| u.trim().to_string()).filter(|u| !u.is_empty());
@@ -396,7 +442,7 @@ fn missing(t: &DeviceType) -> Option<&'static str> {
         DeviceType::Protection(Protection::Rcd(r)) => r.residual.is_none().then_some("the residual current, for example 30 mA"),
         DeviceType::Protection(Protection::MotorBreaker(m)) => m.current_range.is_none().then_some(RANGE),
         DeviceType::Protection(Protection::Overload(o)) => o.current_range.is_none().then_some(RANGE),
-        DeviceType::Protection(Protection::FuseBank(_))
+        DeviceType::Protection(Protection::FuseBank(_) | Protection::ElectronicProtector(_))
         | DeviceType::PowerSupply(_)
         | DeviceType::Switching(_)
         | DeviceType::Sensor(_)
@@ -419,7 +465,7 @@ fn who(t: &DeviceType) -> String {
         DeviceType::PowerSupply(super::PowerSupply::Psu(_)) => "power supply".into(),
         DeviceType::PowerSupply(super::PowerSupply::Transformer(_)) => "transformer".into(),
         DeviceType::Switching(s) if s.control().is_none() => "manual switch".into(),
-        DeviceType::Motor(m) => m.phases.label().to_string(),
+        DeviceType::Motor(m) => m.kind.label().to_string(),
         DeviceType::Switching(_)
         | DeviceType::Sensor(_)
         | DeviceType::Load(_)
@@ -437,7 +483,8 @@ fn who(t: &DeviceType) -> String {
 mod tests {
     use super::*;
     use crate::objects::devices::{
-        FuseBank, Indicator, Load, Motor, OperatorKind, Output, Phases, PowerSupply, ProtectionKind as K, Sensing, Sensor, SignalType, Transformer,
+        ElectronicProtector, FuseBank, Indicator, Load, Motor, MotorKind, OperatorKind, Output, PowerSupply, ProtectionKind as K, Sensing, Sensor,
+        SignalType, Transformer,
     };
 
     fn shown(t: &DeviceType, text: &str) -> String {
@@ -451,12 +498,14 @@ mod tests {
 
     fn kind(k: &str) -> DeviceType {
         match k {
-            "motor" => DeviceType::Motor(Motor::empty(Phases::Three)),
+            "motor" => DeviceType::Motor(Motor::empty(MotorKind::ThreePhase)),
+            "dc motor" => DeviceType::Motor(Motor::empty(MotorKind::Dc)),
             "mcb" => DeviceType::Protection(K::Mcb.empty()),
             "rcd" => DeviceType::Protection(K::Rcd.empty()),
             "rcbo" => DeviceType::Protection(K::Rcbo.empty()),
             "mpcb" => DeviceType::Protection(K::MotorBreaker.empty()),
             "overload" => DeviceType::Protection(K::Overload.empty()),
+            "ecp" => DeviceType::Protection(Protection::ElectronicProtector(ElectronicProtector { channels: 4, ..Default::default() })),
             "fuse" => DeviceType::Protection(K::Fuse.empty()),
             "fuse terminal" => DeviceType::Protection(K::FuseTerminalBlock.empty()),
             "psu" => DeviceType::PowerSupply(PowerSupply::default()),
@@ -477,6 +526,8 @@ mod tests {
         for (k, text, want) in [
             ("motor", "7,5kW 15.2A DOL", "7.5 kW, 15.2 A, DOL"),
             ("motor", "370 W", "0.37 kW"),
+            ("dc motor", "250 W 24 VDC 13 A 3000 rpm eff 80 %", "0.25 kW, 24 V, 13 A, 3000 rpm, eff 80 %"),
+            ("dc motor", "24 V DC 13 A", "24 V, 13 A"),
             ("mpcb", "2.5-4 A 50 kA", "2.5–4 A, 50 kA"),
             ("mpcb", "2,5–4A", "2.5–4 A"),
             ("overload", "2.5 A - 4 A class 10", "2.5–4 A, class 10"),
@@ -491,6 +542,13 @@ mod tests {
             ("motor", "1450 1/min", "1450 rpm"),
             ("motor", "Y/Δ", "Y/Δ"),
             ("motor", "IP 55", "IP55"),
+            ("ecp", "2-10 A 24VDC 1P", "2–10 A, 1P, 24 V DC"),
+            ("ecp", "1:4A 2: 6 A, 4: 0,5 A; 1-10 A", "1: 4 A; 2: 6 A; 4: 0.5 A, 1–10 A"),
+            ("motor", "50/60 Hz", "50/60 Hz"),
+            ("motor", "4 kW 60/50Hz 1450 rpm", "4 kW, 50/60 Hz, 1450 rpm"),
+            ("psu", "230 V AC / 24 V DC, 5 A, 47-63 Hz", "230 V AC / 24 V DC, 5 A, 47–63 Hz"),
+            ("psu", "24 V DC 47..63 Hz", "24 V DC, 47–63 Hz"),
+            ("transformer", "400/24 V 250 VA 50/60 Hz", "400 V AC / 24 V AC, 250 VA, 50/60 Hz"),
             (
                 "motor",
                 "7.5 kW 400 V 15.2 A 50 Hz 1460 rpm cos φ 0.85 eff 91 % IE3 Δ S1 class F IP55 star-delta",
@@ -552,12 +610,15 @@ mod tests {
             ("motor", "91 %", "ask: whether 91 % is the efficiency; write eff 91 %"),
             ("motor", "cos φ", "ask: the power factor, for example cos φ"),
             ("motor", "24 VDC", "ask: the rated voltage as"),
+            ("dc motor", "24 V 50 Hz", "refused: "),
             ("motor", "400 V 230 V", "refused: '400 V 230 V' does not read: it gives the rated voltage twice"),
             ("motor", "cos φ 1.2", "ask: the power factor as a number more than 0 and at most 1"),
             ("motor", "20000 A", "refused: Rated current: a rating value of a three-phase motor is out of range"),
             ("motor", "class", "ask: the insulation class"),
             ("mcb", "16 A", "ask: the curve"),
             ("mcb", "C", "ask: the rated current"),
+            ("ecp", "9: 4 A", "ask: the set currents as currents by channel, such as 1: 4 A; 2: 6 A (the channels are 1 to 4)"),
+            ("ecp", "4 A", "refused: rated current is not a rating of an electronic circuit protector"),
             ("mcb", "C16 B", "refused: 'C16 B' does not read: it gives the trip curve twice"),
             ("mcb", "C16 230 V", "ask: the rated voltage as a voltage with AC or DC"),
             ("mcb", "C16 30mA", "refused: residual current is not a rating of a MCB"),
@@ -572,6 +633,9 @@ mod tests {
             ("manual", "24 V DC", "refused: control is not a rating of a manual switch"),
             ("psu", "230 V AC", "ask: the voltages as both sides, or whether 230 v ac is the input or the output"),
             ("pnp", "24", "ask: a unit for 24"),
+            ("motor", "230/400", "note"),
+            ("motor", "63-47 Hz", "note"),
+            ("motor", "50/6000 Hz", "refused: Rated frequency"),
             ("transformer", "400/24 V DC", "ask: the voltages as AC voltages"),
             ("transformer", "400/24 V 4 %", "ask: whether 4 % is the impedance voltage; write uk 4 %"),
             ("transformer", "250 W", "refused: rated power is not a rating of a transformer"),
@@ -632,11 +696,20 @@ mod tests {
             ("psu", "voltages", "24 V DC", Some("24 V DC")),
             ("psu", "voltages", "out 24 V AC", Some("out 24 V AC")),
             ("psu", "voltages", "230 V AC", None),
+            ("psu", "frequency", "50/60", Some("50/60 Hz")),
+            ("transformer", "frequency", "47-63", Some("47–63 Hz")),
+            ("psu", "frequency", "50/50 Hz", None),
             ("transformer", "voltages", "400/24 V", Some("400 V AC / 24 V AC")),
             ("coil", "control", "24 V DC, 3 W", Some("coil 24 V DC, 3 W")),
             ("ssr", "control", "input 24VDC", Some("input 24 V DC")),
             ("coil", "control", "3 W", None),
             ("manual", "control", "24 V DC", None),
+            ("ecp", "channels", "6", Some("6")),
+            ("ecp", "channels", "0", None),
+            ("ecp", "settings", "1: 4 A; 4: 10 A", Some("1: 4 A; 4: 10 A")),
+            ("ecp", "settings", "5: 4 A", None),
+            ("ecp", "settings", "1: 4 A; 1: 6 A", None),
+            ("mcb", "channels", "6", None),
         ] {
             let mut t = kind(k);
             let f = t.group().rating_field(word).unwrap();

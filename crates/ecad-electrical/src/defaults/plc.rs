@@ -51,6 +51,15 @@ ecad_model::word_enum! {
     }
 }
 
+ecad_model::word_enum! {
+    /// The edge of a slot its terminals stand on, on its page.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum PointsEdge {
+        Top,
+        Bottom,
+    }
+}
+
 /// The keys of the entries a node or slot may also hold in a typed field of its own.
 pub const SLOTS_KEY: &str = "plc.slots";
 pub const SLOT_FIRST_KEY: &str = "plc.slot.first";
@@ -462,6 +471,31 @@ pub static ROTATION: Entry = Entry {
     project: ProjectSource::Property,
 };
 
+/// `plc.points.inputs`: the edge the terminals of a slot of inputs stand on when its page is made; a slot of inputs and
+/// outputs goes by it too.
+pub static POINTS_INPUTS: Entry = Entry {
+    key: "plc.points.inputs",
+    label: "Terminals of input slots",
+    group: GROUP,
+
+    kind: Kind::Choice(<PointsEdge as ecad_model::Word>::WORDS),
+    slot: Slot::new(&crate::defaults::data::DATA),
+    levels: SP,
+    project: ProjectSource::Property,
+};
+
+/// `plc.points.outputs`: the same for a slot of outputs alone.
+pub static POINTS_OUTPUTS: Entry = Entry {
+    key: "plc.points.outputs",
+    label: "Terminals of output slots",
+    group: GROUP,
+
+    kind: Kind::Choice(<PointsEdge as ecad_model::Word>::WORDS),
+    slot: Slot::new(&crate::defaults::data::DATA),
+    levels: SP,
+    project: ProjectSource::Property,
+};
+
 pub static REFERENCE_TABLE: Entry = Entry {
     key: "plc.references.table",
     label: "Channel table under a slot body",
@@ -570,6 +604,8 @@ pub static ENTRIES: &[&Entry] = &[
     &NOT_USED_TEXT,
     &ADDRESS_SHOW,
     &ROTATION,
+    &POINTS_INPUTS,
+    &POINTS_OUTPUTS,
     &REFERENCE_TABLE,
     &CHDI,
     &CHDQ,

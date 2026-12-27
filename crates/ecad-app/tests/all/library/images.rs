@@ -419,6 +419,74 @@ fn look_check_library_images() {
     let _ = shot(&h, &deltas, &out.join("look-library-images.png"));
 }
 
+/// The project's logo is chosen in Settings; a title block takes a picture file as a logo of its own; the list says so
+/// of both.
+#[test]
+fn a_picture_becomes_the_projects_logo_and_a_title_blocks_own() {
+    use ecad_app::title_blocks::{self, inspector};
+    use ecad_model::objects::title_block::BlockItem;
+    let tmp = tempfile::Builder::new().prefix("ecad-logo-").tempdir().unwrap();
+    let deltas = Deltas::default();
+    let mut h = images_tab(tmp.path(), &deltas);
+    let file = tmp.path().join("Works logo.png");
+    logo(&file);
+    run(&mut h, "addimage", json!({"path": file}));
+    h.state_mut().open_settings(ecad_app::settings::Section::Project);
+    h.run_steps(4);
+    click(&mut h, "ecad.project.logo");
+    h.get_by_label("Works logo").click();
+    h.run_steps(4);
+    let works = doc(&mut h).settings().logo.expect("set at once");
+    if let Some(out) = shots() {
+        let _ = shot(&h, &deltas, &out.join("logo-settings.png"));
+    }
+
+    click(&mut h, "Cancel");
+
+    // A second one, into the logo box of a title block of the project's own.
+    let customer = tmp.path().join("Customer.png");
+    write(&customer, Format::Png, 200, 200, |x, _| if x < 100 { [180, 40, 40, 255] } else { [40, 40, 40, 255] });
+    h.state_mut().open_title_blocks(None);
+    h.run_steps(4);
+    click(&mut h, &format!("{}.a3", inspector::DUPLICATE));
+    let is_logo = |i: &BlockItem| matches!(i, BlockItem::Logo { .. });
+    let draft = |h: &H| h.state().library.tb.draft.as_ref().unwrap().now.layout.items.clone();
+    let at = draft(&h).iter().position(is_logo).unwrap();
+    h.state_mut().library.tb.draft.as_mut().unwrap().selected = [at].into();
+    let whole = ecad_model::objects::title_block::Rect { x: 1.0, y: 1.0, w: 30.0, h: 15.0 };
+    h.state_mut().library.tb.dxf =
+        Some(title_blocks::DxfAsk { path: customer.display().to_string(), logo_at: Some(whole), ..title_blocks::DxfAsk::default() });
+    h.run_steps(3);
+    click(&mut h, "library.tb.logo.go");
+    assert!(h.state().library.tb.dxf.is_none(), "{:?}", h.state().library.tb.dxf);
+    let items = draft(&h);
+    let BlockItem::Logo { image: Some(own), .. } = &items[at] else { panic!("{:?}", items[at]) };
+    assert_eq!(items.iter().filter(|i| is_logo(i)).count(), 1, "in the picked box");
+    assert_ne!(*own, works);
+    if let Some(out) = shots() {
+        for _ in 0..60 {
+            h.run_steps(1);
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        let _ = shot(&h, &deltas, &out.join("logo-title-block.png"));
+    }
+    h.state_mut().library.tb.draft.as_mut().unwrap().selected.clear();
+    h.run_steps(3);
+    click(&mut h, inspector::SAVE);
+    let d = doc(&mut h);
+    assert_eq!(ecad_electrical::images::title_blocks_with(&d, *own).len(), 1, "{:?}", h.state().library.tb.notice);
+
+    h.state_mut().choose_workspace(Workspace::Library);
+    h.state_mut().shell.state.set_tab(Tab::Images);
+    h.run_steps(4);
+    let row = h.get_all_by_label_contains("Works logo").find(|n| n.accesskit_node().role() == eframe::egui::accesskit::Role::Row).unwrap();
+    assert!(row.accesskit_node().label().unwrap_or_default().contains("Project logo"), "{:?}", row.accesskit_node().label());
+    if let Some(out) = shots() {
+        run(&mut h, "newpage", json!({"generated": "cover", "title": "Cover"}));
+        run(&mut h, "printbook", json!({"path": out.join("logo.pdf"), "colour": "colour"}));
+    }
+}
+
 /// Look check: a page with a logo and a photo among wires, the photo picked; and a device with its nameplate.
 #[test]
 fn look_check_images_on_a_page() {

@@ -7,13 +7,17 @@
 [values]
 "wire.join" = "yes"
 "wiring.tee_form" = "dot"
+"wire.set_spacing" = 10.0
 "wiring.label_rule" = "net"
 "wiring.label_min_length" = 0.0
 "wiring.label_form" = "above"
+"wiring.label_box" = "no"
 "wiring.label_potential" = "yes"
 "wiring.label_size" = "yes"
 "wiring.label_colour" = "yes"
 "wiring.label_ends" = "no"
+"wiring.label_row" = "yes"
+"wiring.label_copy_colour" = "BU"
 "wiring.number_auto" = "no"
 "wiring.number_cores" = "no"
 "wiring.number_order" = "columns"

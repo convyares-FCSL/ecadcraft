@@ -14,13 +14,15 @@
 //!   by different cables, the least is taken.
 //! - **At least**, with what is missing ([`Missing`]), whenever something on the way has no figure or rests on the known loads
 //!   only, or the way itself is not known.
-//! - A return or an earth has no figure: its drop is in its line's.
+//! - A return or an earth has no figure: its drop is in its line's. For a load, the way back is counted as drawn where all of it
+//!   has a figure ([`Dropped::with_own_back`]).
 //!
-//! Excludes: the drop of one wire or cable, and any check.
+//! Excludes: the drop of one wire or cable, and the check on a load ([`super::load_drop`]).
 
 use std::cmp::Ordering;
 use std::collections::{BTreeMap, BTreeSet, BinaryHeap};
 
+use super::paths::Paths;
 use ecad_model::{CableId, ConnectionPointId, DeviceId, Document, LocationId, NetKey, Node as On, WireId};
 
 use super::RatedSubject;
@@ -92,9 +94,35 @@ pub struct Dropped {
     pub cables: usize,
     /// Nothing: the figure is all of it.
     pub missing: Missing,
+    /// The wire or cable that adds the most to it, and how much, in percent.
+    pub most: Option<(RatedSubject, f64)>,
+    /// A drop in it is worked out at the rating of a protective device, for want of a load's current.
+    pub at_rating: bool,
+    /// The ways back counted in it, in percent: each as long as its own wire or cable and of its size.
+    pub back: f64,
+    /// What of [`Dropped::most`] is its way back.
+    pub back_of_most: f64,
+    /// The voltage the percent is of (V).
+    pub of_volts: Option<f64>,
 }
 
 impl Dropped {
+    /// With the way back as it is drawn, `back`: the volts lost in each of its wires, or in the cable it is a core of.
+    pub(super) fn with_own_back(mut self, doc: &Document, back: &[(WireId, f64)]) -> Dropped {
+        let Some(of) = self.of_volts.filter(|v| *v > 0.0) else { return self };
+        let mut by: BTreeMap<RatedSubject, f64> = BTreeMap::new();
+        if let Some((s, percent)) = self.most {
+            by.insert(s, percent - self.back_of_most);
+        }
+        for (w, volts) in back {
+            let s = doc.cables_of(*w).into_iter().next().map_or(RatedSubject::Wire(*w), RatedSubject::Cable);
+            *by.entry(s).or_default() += 100.0 * volts / of;
+        }
+        self.percent += back.iter().map(|(_, volts)| 100.0 * volts / of).sum::<f64>() - self.back;
+        self.most = by.into_iter().max_by(|a, b| a.1.total_cmp(&b.1));
+        self
+    }
+
     pub fn at_least(&self) -> bool {
         self.missing.any()
     }
@@ -124,11 +152,15 @@ impl Dropped {
 /// The own volt drop of a wire or cable, as it adds up.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Own {
-    /// In percent; whether loads are missing from it, and whether it counts the way back too.
+    /// In percent; whether loads are missing from it, whether it is at a protective device's rating, and whether it counts the
+    /// way back too.
     Drop {
         percent: f64,
         known_only: bool,
+        at_rating: bool,
         there_and_back: bool,
+        /// The voltage the percent is of (V).
+        volts: f64,
     },
     /// A return or an earth.
     Back,
@@ -141,12 +173,26 @@ impl Own {
     /// What rating `r` gives.
     pub fn of(r: Option<&Rating>) -> Own {
         match r.map(|r| &r.voltdrop) {
-            Some(Ok(v)) => Own::Drop { percent: v.percent, known_only: v.rests_on == RestsOn::KnownLoads, there_and_back: v.there_and_back },
+            Some(Ok(v)) => Own::Drop {
+                percent: v.percent,
+                known_only: v.rests_on == RestsOn::KnownLoads,
+                at_rating: matches!(v.rests_on, RestsOn::Device(_)),
+                there_and_back: v.there_and_back,
+                volts: 100.0 * v.volts / v.percent,
+            },
             Some(Err(why)) if why.iter().any(|w| matches!(w, NoDrop::Return | NoDrop::Earth)) => Own::Back,
             Some(Err(why)) if why.as_slice() == [NoDrop::Length] => Own::NoLength,
             _ => Own::None,
         }
     }
+}
+
+/// What a cable passed on the way adds.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+struct Part {
+    /// Whether it has a figure.
+    has: bool,
+    percent: f64,
 }
 
 /// A way so far.
@@ -155,8 +201,13 @@ struct Way {
     /// How many of its wires and cables have no figure.
     gaps: u32,
     sum: Dropped,
-    /// The cables it passed, and whether each has a figure.
-    cables: BTreeMap<CableId, bool>,
+    /// The cables it passed.
+    cables: BTreeMap<CableId, Part>,
+    /// The panel wire that adds the most.
+    wire: Option<(WireId, f64)>,
+    /// The ways back counted in the panel wires' figures, and that of `wire`.
+    wires_back: f64,
+    wire_back: f64,
     /// The cables it has gone out by and not come back, in order.
     out: Vec<Pass>,
 }
@@ -212,9 +263,35 @@ impl Way {
         self.gaps += by.gaps;
         self.sum.percent += by.sum.percent;
         self.sum.missing.add(&by.sum.missing);
-        by.cables.iter().for_each(|(k, has)| *self.cables.entry(*k).or_default() |= has);
+        self.sum.at_rating |= by.sum.at_rating;
+        for (k, part) in &by.cables {
+            let p = self.cables.entry(*k).or_default();
+            p.has |= part.has;
+            p.percent += part.percent;
+        }
+        by.wire.iter().for_each(|w| self.wire(*w, by.wire_back));
+        self.wires_back += by.wires_back;
+        self.sum.of_volts = self.sum.of_volts.or(by.sum.of_volts);
         by.out.iter().for_each(|p| self.pass(*p));
         self
+    }
+
+    fn wire(&mut self, w: (WireId, f64), back: f64) {
+        if self.wire.is_none_or(|o| w.1 > o.1) {
+            (self.wire, self.wire_back) = (Some(w), back);
+        }
+    }
+
+    /// The ways back that are in the figure of cable `k`, or of all of them.
+    fn back_in(&self, k: Option<CableId>) -> f64 {
+        self.out.iter().filter(|p| k.is_none_or(|k| p.cable == k)).map(|p| p.back).sum()
+    }
+
+    /// The part that adds the most.
+    fn most(&self) -> Option<(RatedSubject, f64)> {
+        let cables = self.cables.iter().map(|(k, p)| (RatedSubject::Cable(*k), p.percent));
+        let wire = self.wire.map(|(w, percent)| (RatedSubject::Wire(w), percent));
+        cables.chain(wire).filter(|(_, percent)| *percent > 0.0).max_by(|a, b| a.1.total_cmp(&b.1))
     }
 
     /// Gone on by `p`, whose figure is in the sum: where it comes back, the ways back that are not there are taken off.
@@ -222,15 +299,19 @@ impl Way {
         let first = self.out.len().saturating_sub(MOST_BACK);
         let find = |is: &dyn Fn(&Pass) -> bool| self.out.iter().skip(first).rposition(is).map(|i| first + i);
         let (back_by_place, back_by_cable) = (find(&|o| p.returns_to_start_of(o)), find(&|o| o.cable == p.cable));
-        let not_there: f64 = match (back_by_place, back_by_cable) {
-            (Some(i), _) => self.out.drain(i..).map(|o| o.back).sum(),
-            (None, Some(i)) => self.out.remove(i).back,
+        let mut not_there: Vec<Pass> = match (back_by_place, back_by_cable) {
+            (Some(i), _) => self.out.drain(i..).collect(),
+            (None, Some(i)) => vec![self.out.remove(i)],
             (None, None) => {
                 self.out.push(p);
                 return;
             }
         };
-        self.sum.percent -= not_there + p.back;
+        not_there.push(p);
+        self.sum.percent -= not_there.iter().map(|o| o.back).sum::<f64>();
+        for o in not_there {
+            self.cables.entry(o.cable).or_default().percent -= o.back;
+        }
     }
 
     /// The same way gone the other way round.
@@ -279,6 +360,7 @@ pub struct FromSupply {
 impl FromSupply {
     /// To every point on the way to the nets `to`, with the own figure of each wire and cable from `own`.
     pub fn new(doc: &Document, tree: &LoadTree, to: &BTreeSet<NetKey>, own: &mut dyn FnMut(RatedSubject) -> Own) -> FromSupply {
+        let doc = &Paths::new(doc);
         let mut fed: BTreeMap<&SourceKey, Vec<&SourceKey>> = BTreeMap::new();
         for (k, (_, walk)) in &tree.sources {
             walk.branches.iter().for_each(|b| fed.entry(b).or_default().push(k));
@@ -332,7 +414,14 @@ impl FromSupply {
         let mut found = points.into_iter().filter_map(|t| self.at.get(&t));
         let mut worst = found.next()?.clone();
         found.for_each(|w| worst.worst(w));
-        worst.sum.cables = worst.cables.values().filter(|has| **has).count();
+        worst.sum.cables = worst.cables.values().filter(|p| p.has).count();
+        worst.sum.most = worst.most();
+        worst.sum.back = worst.wires_back + worst.back_in(None);
+        worst.sum.back_of_most = match worst.sum.most {
+            Some((RatedSubject::Cable(k), _)) => worst.back_in(Some(k)),
+            Some((RatedSubject::Wire(_), _)) => worst.wire_back,
+            None => 0.0,
+        };
         Some(worst.sum)
     }
 }
@@ -371,9 +460,19 @@ impl Known<'_> {
         let mut way = way.clone();
         let (cable, own) = self.of(doc, w);
         match own {
-            Own::Drop { percent, known_only, .. } => {
+            Own::Drop { percent, known_only, at_rating, there_and_back, volts } => {
                 way.sum.percent += percent;
+                way.sum.of_volts = way.sum.of_volts.or(Some(volts).filter(|v| v.is_finite()));
                 way.sum.missing.loads |= known_only;
+                way.sum.at_rating |= at_rating;
+                match cable {
+                    Some(k) => way.cables.entry(k).or_default().percent += percent,
+                    None => {
+                        let back = if there_and_back { percent / 2.0 } else { 0.0 };
+                        way.wires_back += back;
+                        way.wire((w, percent), back);
+                    }
+                }
             }
             Own::Back => {}
             Own::NoLength | Own::None => {
@@ -386,7 +485,7 @@ impl Known<'_> {
             }
         }
         if let Some(cable) = cable {
-            *way.cables.entry(cable).or_default() |= matches!(own, Own::Drop { .. } | Own::Back);
+            way.cables.entry(cable).or_default().has |= matches!(own, Own::Drop { .. } | Own::Back);
             let back = match own {
                 Own::Drop { percent, there_and_back: true, .. } => percent / 2.0,
                 _ => 0.0,
@@ -402,7 +501,7 @@ impl Known<'_> {
 type Entries = BTreeMap<ConnectionPointId, Way>;
 
 struct Summing<'a, 'o> {
-    doc: &'a Document,
+    doc: &'a Paths<'a>,
     directions: Directions<'a>,
     known: Known<'o>,
     out: FromSupply,

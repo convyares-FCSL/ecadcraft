@@ -35,7 +35,6 @@ pub mod commands;
 pub mod drawing_file;
 pub mod exchange;
 pub mod exchange_names;
-pub mod fill;
 pub mod from_3d;
 pub mod geometry;
 pub mod heat;
@@ -204,6 +203,14 @@ pub(crate) fn way_to_enclosure(doc: &Document, l: LocationId) -> Vec<LocationId>
         at = doc.project().location(x).and_then(|e| e.parent);
     }
     Vec::new()
+}
+
+/// The temperature `inside` gives the enclosure device `d` is in.
+pub(crate) fn inside_at(doc: &Document, inside: &std::collections::BTreeMap<LocationId, f64>, d: DeviceId) -> Option<f64> {
+    if inside.is_empty() {
+        return None;
+    }
+    inside.get(way_to_enclosure(doc, crate::locations::location_id(doc, d)?).last()?).copied()
 }
 
 /// The enclosure device `d` is in: its location's, else the nearest one's above that has an enclosure.

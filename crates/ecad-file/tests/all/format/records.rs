@@ -334,6 +334,7 @@ fn the_fixture_holds_every_device_group_and_kind() {
             ProtectionKind::FuseBank => 5,
             ProtectionKind::MotorBreaker => 6,
             ProtectionKind::Overload => 7,
+            ProtectionKind::ElectronicProtector => 8,
         }
     }
     fn operator(o: &Operator) -> usize {
@@ -357,6 +358,6 @@ fn the_fixture_holds_every_device_group_and_kind() {
         };
     }
     assert_eq!(supplies, (0..2).collect(), "every power-supply kind");
-    assert_eq!(protections, (0..8).collect(), "every protection kind");
+    assert_eq!(protections, (0..9).collect(), "every protection kind");
     assert_eq!(operators, (0..3).collect(), "every switching kind");
 }

@@ -217,6 +217,9 @@ pub fn ops(doc: &Document, entry: &Entry, level: Level, target: Target, value: O
     if !entry.allows(level) {
         return Err(CmdError::refused(level_refused(entry, level)));
     }
+    // Turned off is as if never turned on, unless the standard has it on.
+    let is_box = entry.key == defaults::wires::WIRING_LABEL_BOX.key && doc.standard().is_none();
+    let value = value.filter(|v| !is_box || ecad_model::naming::words::flag(v) != Some(false));
     let property = |object: ObjectRef, props: Option<&ecad_model::Properties>, key: String| -> Result<Vec<Op>, CmdError> {
         let props = props.ok_or(CmdError::NotFound(Noun::Object))?;
         let before = props.get(&key).cloned();
@@ -246,7 +249,7 @@ pub fn ops(doc: &Document, entry: &Entry, level: Level, target: Target, value: O
         (Level::Object, Target::Symbol(rep)) => {
             let c = match doc.representations().get(&rep).map(|r| r.subject) {
                 Some(ecad_model::Subject::Device(c)) => c,
-                _ => return Err(CmdError::refused(format!("No symbol {}.", rep.hex()))),
+                _ => return Err(CmdError::not_found("symbol", format!("No symbol {}.", rep.hex()))),
             };
             property(ObjectRef::Device(c), doc.devices().get(&c).map(|c| &c.properties), ecad_model::registry::symbol_key(entry.key, rep))
         }
@@ -399,8 +402,8 @@ pub(crate) fn plan_family(doc: &Document, key: &str, level: Option<Level>, value
         Field::Prefix => {
             let before = doc.settings().clone();
             let mut after = before.clone();
-            let of =
-                crate::symbols::catalogue::symbol_named(doc, &symbol).ok_or_else(|| CmdError::refused(format!("No symbol is named {symbol}.")))?;
+            let of = crate::symbols::catalogue::symbol_named(doc, &symbol)
+                .ok_or_else(|| CmdError::not_found("symbol", format!("No symbol is named {symbol}.")))?;
             crate::devices::set_symbol_prefix(&mut after, of, value.as_deref());
             if after == before { Vec::new() } else { vec![Op::SetProjectSettings { before, after }] }
         }
@@ -505,7 +508,7 @@ impl Generic for Setdefault {
         let Some(entry) = cx.registry.find(&key) else {
             // A symbol's family entry, `symbol.<key>.<field>`.
             let Some(done) = plan_family(cx.doc, &key, p.level.map(|l| l.0), given, reset)? else {
-                return Err(CmdError::refused(format!("No default \"{key}\".")));
+                return Err(CmdError::not_found("default", format!("No default \"{key}\".")));
             };
             let label = format!("Default {}: {}", done.field.label(), done.symbol);
             let (symbol, field) = (done.symbol, done.field);

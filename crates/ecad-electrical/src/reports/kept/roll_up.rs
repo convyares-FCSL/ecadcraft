@@ -1,4 +1,4 @@
-//! The BOM by location rolled up to a level (`bom.roll_up`): what is in the locations under one of that level is listed as
+//! The BOM by location rolled up to a level (that of the ready-made parts list): what is in the locations under one of that level is listed as
 //! that location's. The kept sets stay by the devices' own locations; they are joined as the BOM is read.
 
 use std::borrow::Cow;
@@ -12,7 +12,7 @@ impl ReportModels {
     /// The location the BOM lists what is at `location` under: the location itself, or the one above it at the level the BOM
     /// is rolled up to.
     pub(super) fn listed_at<'a>(&self, location: Option<&'a str>) -> Option<&'a str> {
-        location.map(|l| self.view.setup.roll_up.place(l))
+        location.map(|l| crate::defaults::bom::place(self.view.setup.roll_up, l))
     }
 
     fn is_rolled_up(&self) -> bool {

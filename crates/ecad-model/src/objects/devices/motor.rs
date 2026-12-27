@@ -1,10 +1,13 @@
-//! A motor's phases and rating: typed fields, never a stored display string.
+//! A motor's kind and rating: typed fields, never a stored display string.
 //!
 //! # Semantics
-//! - [`Phases`] says whether it is a single-phase or a three-phase motor. The symbol declares it.
+//! - [`MotorKind`] says whether it is a single-phase, a three-phase or a DC motor. The symbol declares it.
+//! - A DC motor takes the fields its plate has: the power, voltage, current, speed, efficiency, duty, insulation class and
+//!   degree of protection. The frequency, power factor, efficiency class, winding connection and way of starting are an AC
+//!   motor's ([`MotorKind::is_ac`]).
 //! - Its rating is its nameplate: the rated power (kept in watts, shown in kilowatts: `7.5 kW`),
-//!   the rated voltage (`400 V`: line-to-line on three phases, line-to-neutral on one), the rated
-//!   current (`15.2 A`), the rated frequency (`50 Hz`), the rated speed (`1450 rpm`), the power
+//!   the rated voltage (`400 V`: line-to-line on three phases, line-to-neutral on one, line to return on DC), the rated
+//!   current (`15.2 A`), the rated frequency (`50 Hz`, `50/60 Hz`, `47–63 Hz`), the rated speed (`1450 rpm`), the power
 //!   factor (`cos φ 0.85`), the efficiency (`eff 91 %`) and its class ([`EfficiencyClass`], `IE3`:
 //!   the legal minimum, IEC 60034-30-1), the winding connection ([`WindingConnection`]: `Δ` for
 //!   star-delta starting at the supply voltage), the duty ([`DutyType`], `S1`: an S2 or S3 motor must
@@ -30,9 +33,9 @@ use serde::{Deserialize, Serialize};
 use crate::DeviceType;
 use crate::objects::devices::RatingField;
 
-use crate::geometry::units::{Amps, Hertz, Percent, Rpm, Volts, Watts};
-use crate::objects::devices::IpCode;
+use crate::geometry::units::{Amps, Percent, Rpm, Volts, Watts};
 use crate::objects::devices::switching::motor_power;
+use crate::objects::devices::{IpCode, RatedFrequency};
 
 /// The largest rated power of a motor, in watts (100 MW).
 pub const MAX_POWER_WATTS: f64 = 100_000_000.0;
@@ -40,32 +43,30 @@ pub const MAX_POWER_WATTS: f64 = 100_000_000.0;
 pub const MAX_CURRENT_AMPS: f64 = 10_000.0;
 /// The largest rated voltage of a motor, in volts.
 pub const MAX_VOLTAGE_VOLTS: f64 = 100_000.0;
-/// The largest rated frequency of a motor, in hertz.
-pub const MAX_FREQUENCY_HERTZ: f64 = 1_000.0;
 /// The largest rated speed of a motor, in revolutions per minute.
 pub const MAX_SPEED_RPM: f64 = 100_000.0;
 
-/// A motor: its phases and its nameplate rating.
+/// A motor: its kind and its nameplate rating.
 ///
 /// # Example
 /// ```
-/// use ecad_model::objects::devices::{Motor, Phases, Starting};
+/// use ecad_model::objects::devices::{Motor, MotorKind, Starting};
 /// use ecad_model::geometry::units::{Amps, Watts};
-/// let m = Motor { rated_power: Some(Watts(7500.0)), rated_current: Some(Amps(15.2)), starting: Some(Starting::StarDelta), ..Motor::empty(Phases::Three) };
+/// let m = Motor { rated_power: Some(Watts(7500.0)), rated_current: Some(Amps(15.2)), starting: Some(Starting::StarDelta), ..Motor::empty(MotorKind::ThreePhase) };
 /// assert_eq!(m.to_string(), "7.5 kW, 15.2 A, star-delta");
 /// assert_eq!(
 ///     serde_json::to_string(&m).unwrap(),
-///     r#"{"phases":"three","rated_power":7500.0,"rated_current":15.2,"starting":"star_delta"}"#
+///     r#"{"kind":"three_phase","rated_power":7500.0,"rated_current":15.2,"starting":"star_delta"}"#
 /// );
 /// ```
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Motor {
-    pub phases: Phases,
+    pub kind: MotorKind,
     /// The rated (shaft) power.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rated_power: Option<Watts>,
-    /// The rated voltage: line-to-line on three phases, line-to-neutral on one.
+    /// The rated voltage: line-to-line on three phases, line-to-neutral on one, line to return on DC.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rated_voltage: Option<Volts>,
     /// The rated (full-load) current.
@@ -73,7 +74,7 @@ pub struct Motor {
     pub rated_current: Option<Amps>,
     /// The rated frequency.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub rated_frequency: Option<Hertz>,
+    pub rated_frequency: Option<RatedFrequency>,
     /// The rated speed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rated_speed: Option<Rpm>,
@@ -104,7 +105,18 @@ pub struct Motor {
 }
 
 crate::word_enum! {
-    /// A motor's supply phases.
+    /// What a motor runs on.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
+    pub enum MotorKind {
+        SinglePhase,
+        #[default]
+        ThreePhase,
+        Dc,
+    }
+}
+
+crate::word_enum! {
+    /// The phases of a load or a transformer.
     #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
     pub enum Phases {
         Single,
@@ -252,21 +264,40 @@ impl Phases {
             Phases::Three => "3~",
         }
     }
+}
 
+impl MotorKind {
     /// The motor as a person reads it (`three-phase motor`).
     pub fn label(self) -> &'static str {
         match self {
-            Phases::Single => "single-phase motor",
-            Phases::Three => "three-phase motor",
+            MotorKind::SinglePhase => "single-phase motor",
+            MotorKind::ThreePhase => "three-phase motor",
+            MotorKind::Dc => "DC motor",
+        }
+    }
+
+    /// Whether it runs on alternating current.
+    pub fn is_ac(self) -> bool {
+        match self {
+            MotorKind::SinglePhase | MotorKind::ThreePhase => true,
+            MotorKind::Dc => false,
+        }
+    }
+
+    /// What its voltage times its current is multiplied by for its power: √3 on three phases, else 1.
+    pub fn line_factor(self) -> f64 {
+        match self {
+            MotorKind::ThreePhase => 3f64.sqrt(),
+            MotorKind::SinglePhase | MotorKind::Dc => 1.0,
         }
     }
 }
 
 impl Motor {
-    /// A motor with `phases`, with nothing rated.
-    pub fn empty(phases: Phases) -> Motor {
+    /// A motor of `kind`, with nothing rated.
+    pub fn empty(kind: MotorKind) -> Motor {
         Motor {
-            phases,
+            kind,
             rated_power: None,
             rated_voltage: None,
             rated_current: None,
@@ -285,7 +316,12 @@ impl Motor {
 
     /// The same motor with nothing rated.
     pub fn unrated(&self) -> Motor {
-        Motor::empty(self.phases)
+        Motor::empty(self.kind)
+    }
+
+    /// The power factor its power is worked out with: its own, and 1 for a DC motor, which has none.
+    pub fn working_power_factor(&self) -> Option<f64> {
+        if self.kind.is_ac() { self.power_factor } else { Some(1.0) }
     }
 
     /// Whether no rating field is set.
@@ -293,17 +329,26 @@ impl Motor {
         *self == self.unrated()
     }
 
-    /// Why it is not well formed, if it is not: a value out of range or not a number.
+    /// Why it is not well formed, if it is not: a value out of range or not a number, or a DC motor with an AC motor's field.
     pub fn problem(&self) -> Option<String> {
         let within = |x: f64, max: f64| x.is_finite() && x > 0.0 && x <= max;
         let bad = self.rated_power.is_some_and(|w| !within(w.0, MAX_POWER_WATTS))
             || self.rated_voltage.is_some_and(|v| !within(v.0, MAX_VOLTAGE_VOLTS))
             || self.rated_current.is_some_and(|a| !within(a.0, MAX_CURRENT_AMPS))
-            || self.rated_frequency.is_some_and(|f| !within(f.0, MAX_FREQUENCY_HERTZ))
+            || self.rated_frequency.is_some_and(|f| !f.is_valid())
             || self.rated_speed.is_some_and(|n| !within(n.0, MAX_SPEED_RPM))
             || self.power_factor.is_some_and(|p| !within(p, 1.0))
             || self.efficiency.is_some_and(|e| !within(e.0, 100.0));
-        bad.then(|| format!("a rating value of a {} is out of range", self.phases.label()))
+        if bad {
+            return Some(format!("a rating value of a {} is out of range", self.kind.label()));
+        }
+        let ac_only = self.rated_frequency.is_some()
+            || self.power_factor.is_some()
+            || self.efficiency_class.is_some()
+            || self.connection.is_some()
+            || self.starting.is_some();
+        (ac_only && !self.kind.is_ac())
+            .then(|| "a DC motor has no frequency, power factor, efficiency class, winding connection or way of starting".to_string())
     }
 }
 
@@ -313,12 +358,19 @@ impl fmt::Display for Motor {
     }
 }
 
+/// Matches a device that is an AC motor, bound to the name given.
+macro_rules! ac_motor {
+    ($m:ident) => {
+        DeviceType::Motor($m @ Motor { kind: MotorKind::SinglePhase | MotorKind::ThreePhase, .. })
+    };
+}
+
 /// A motor's rating fields, in the rating line's order.
 pub(super) static FIELDS: &[RatingField] = &[
     rating_field!("power", "Rated power", Plate, Watts, show motor_power, DeviceType::Motor(m) => m.rated_power),
     rating_field!("voltage", "Rated voltage", Plate, Volts, DeviceType::Motor(m) => m.rated_voltage),
     rating_field!("current", "Rated current", Plate, Amps, DeviceType::Motor(m) => m.rated_current),
-    rating_field!("frequency", "Rated frequency", Plate, Hertz, DeviceType::Motor(m) => m.rated_frequency),
+    rating_field!("frequency", "Rated frequency", Plate, RatedFrequency, ac_motor!(m) => m.rated_frequency),
     rating_field!("speed", "Rated speed", Plate, Rpm, DeviceType::Motor(m) => m.rated_speed),
     rating_field!(
         "power_factor",
@@ -327,11 +379,11 @@ pub(super) static FIELDS: &[RatingField] = &[
         f64,
         show |p: f64| format!("cos φ {p}"),
         after super::marks::POWER_FACTOR,
-        DeviceType::Motor(m) => m.power_factor
+        ac_motor!(m) => m.power_factor
     ),
     rating_field!("efficiency", "Efficiency", Plate, Percent, show |e: Percent| format!("eff {e}"), after super::marks::EFFICIENCY, DeviceType::Motor(m) => m.efficiency),
-    rating_field!("efficiency_class", "Efficiency class", Plate, EfficiencyClass, DeviceType::Motor(m) => m.efficiency_class),
-    rating_field!("connection", "Connection", Plate, WindingConnection, DeviceType::Motor(m) => m.connection),
+    rating_field!("efficiency_class", "Efficiency class", Plate, EfficiencyClass, ac_motor!(m) => m.efficiency_class),
+    rating_field!("connection", "Connection", Plate, WindingConnection, ac_motor!(m) => m.connection),
     rating_field!("duty", "Duty", Plate, DutyType, DeviceType::Motor(m) => m.duty),
     rating_field!(
         "insulation_class",
@@ -343,5 +395,5 @@ pub(super) static FIELDS: &[RatingField] = &[
         DeviceType::Motor(m) => m.insulation_class
     ),
     rating_field!("ip_rating", "IP rating", Plate, IpCode, DeviceType::Motor(m) => m.ip_rating),
-    rating_field!("starting", "Starting", Design, Starting, DeviceType::Motor(m) => m.starting),
+    rating_field!("starting", "Starting", Design, Starting, ac_motor!(m) => m.starting),
 ];

@@ -15,7 +15,8 @@
 //! - `nested` or `nested = "…"`: a struct that derives `Merge3` too, merged field by field under the key prefix
 //!   with `"…"` added (`datasheet.`).
 //! - `target`: the target's value, never compared (an id the object keeps).
-//! - `skip`: the field's default; the caller sets it after (texts read from a property bag).
+//!
+//! There is no way to leave a field out: a merge that gives a field no value loses it.
 //!
 //! This crate excludes the merge itself (`ecad_model::merge`) and depends on no workspace crate. It is tested
 //! through `ecad-model`'s merge tests, which run every derived merge.
@@ -31,7 +32,6 @@ enum Mode {
     With(Path),
     Nested(String),
     Target,
-    Skip,
 }
 
 /// The field's mode from its `#[merge(..)]` attributes.
@@ -55,10 +55,8 @@ fn mode(field: &syn::Field, name: &str) -> syn::Result<Mode> {
                 other = Some(Mode::Nested(prefix));
             } else if m.path.is_ident("target") {
                 other = Some(Mode::Target);
-            } else if m.path.is_ident("skip") {
-                other = Some(Mode::Skip);
             } else {
-                return Err(m.error("expected key, label, show, with, nested, target or skip"));
+                return Err(m.error("expected key, label, show, with, nested or target"));
             }
             Ok(())
         })?;
@@ -99,7 +97,6 @@ fn expand(input: &DeriveInput) -> syn::Result<proc_macro2::TokenStream> {
             Mode::With(p) => quote!(#ident: #p(f, &a.#ident, &t.#ident, &s.#ident)),
             Mode::Nested(prefix) => quote!(#ident: f.nested(#prefix, &a.#ident, &t.#ident, &s.#ident)),
             Mode::Target => quote!(#ident: ::core::clone::Clone::clone(&t.#ident)),
-            Mode::Skip => quote!(#ident: ::core::default::Default::default()),
         };
         inits.push(init);
     }

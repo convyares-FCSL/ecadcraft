@@ -2,7 +2,7 @@
 //! classifies what is under the cursor (`ecad_engine::pointer::kind`) and opens that kind's
 //! wheel there; a right-click on a page row in the Pages tab opens the page row's wheel. Choosing
 //! a slot runs its action ([`crate::shell::app::App::run_action`]), the same path the tool strip, the keys and
-//! Ctrl+K use.
+//! Ctrl+Space use.
 //!
 //! While a tool runs, a right-click is Enter (it finishes the step) and opens
 //! no wheel. Over Lists, Library and Publish the page is hidden and does not answer.
@@ -15,9 +15,11 @@ use crate::commands::actions::{self, Action, App, Choices, Context, Enabled, IdO
 use ecad_canvas::Input;
 use ecad_canvas::geom::Vec2;
 use ecad_electrical::devices::kinds::ObjectKind;
+use ecad_electrical::symbols::lock::{Locksymbols, LocksymbolsParams};
 use ecad_electrical::wires::commands::nets::{Net, NetParams, Wiresettings, WiresettingsParams};
 use ecad_engine::cables::commands::{CableviewParams, ViewParam};
 use ecad_engine::pointer::kind::{self, Target};
+use ecad_model::connectivity::wiring::LabelForm;
 use ecad_model::{PageId, Subject};
 use ecad_text_macros::tr;
 use ecad_widgets::wheel::{Event, Row, SlotSpec, Wheel};
@@ -38,6 +40,8 @@ pub struct Open {
     pub specs: [Option<SlotSpec>; 8],
     /// Each slot's list.
     pub lists: [Listed; 8],
+    /// The actions of each slot's list, where its rows are actions of their own ([`actions::ALSO`]).
+    pub also: [Vec<&'static Action>; 8],
     /// How many times the project was read to open it (once; the update map).
     pub reads: u64,
 }
@@ -130,7 +134,7 @@ impl crate::shell::app::App {
         self.shell.tools.was_running = self.cad.session.running.is_some();
     }
 
-    /// A page or action Ctrl+K picked: show the page, or run the action on the selection (or
+    /// A page or action Ctrl+Space picked: show the page, or run the action on the selection (or
     /// start its tool).
     fn search_ran(&mut self) {
         let Some(pick) = self.search.ran.take() else { return };
@@ -163,10 +167,23 @@ impl crate::shell::app::App {
         {
             *slot = actions::find(TAKE_OFF);
         }
+        // A number is offered what it is not, and a hidden text to be shown.
+        let form = slots.iter().flatten().any(|a| a.id == "wire.inline").then(|| self.number_form(Some(&target)));
+        if form.flatten() == Some(LabelForm::Inline) {
+            for slot in slots.iter_mut().filter(|s| s.is_some_and(|a| a.id == "wire.inline")) {
+                *slot = actions::find("wire.above");
+            }
+        }
+        if self.is_text_switched_off(&target) {
+            for slot in slots.iter_mut().filter(|s| s.is_some_and(|a| a.id == "text.hide")) {
+                *slot = actions::find("text.show");
+            }
+        }
         let writable = self.writable();
         let cx = Context { target: Some(&target), writable };
         let mut specs: [Option<SlotSpec>; 8] = Default::default();
         let mut lists: [Listed; 8] = Default::default();
+        let mut also: [Vec<&'static Action>; 8] = Default::default();
         for (i, a) in slots.iter().enumerate() {
             let Some(a) = a else { continue };
             let mut spec = SlotSpec::new(crate::text::label(a.label), a.icon);
@@ -175,12 +192,21 @@ impl crate::shell::app::App {
                 spec.next = next.and_then(actions::find).map(|n| crate::text::label(n.label).to_string());
             } else if a.id == TAKE_OFF {
                 spec.greyed = in_cable.clone().flatten();
-            } else if let Params::Choose(c) | Params::IdOrChoose(_, c) = a.params {
+            } else if a.id == "wire.inline" && form == Some(None) {
+                spec.greyed = Some(tr!("wires.numbers.no_number_here").to_string());
+            } else if let Params::Choose(c) | Params::IdOrChoose(_, c) | Params::SelectedOrChoose(c) = a.params {
                 let list = self.choices(c, &target);
-                spec.quick = matches!(a.params, Params::IdOrChoose(..));
+                spec.quick = matches!(a.params, Params::IdOrChoose(..) | Params::SelectedOrChoose(_));
                 spec.list = (!list.rows.is_empty()).then(|| list.rows.clone());
                 if let Some(l) = lists.get_mut(i) {
                     *l = list;
+                }
+            } else if let Some((_, ids)) = actions::ALSO.iter().find(|(id, _)| *id == a.id) {
+                let rows = self.apply_to(ids, &target);
+                spec.quick = true;
+                spec.list = (!rows.is_empty()).then(|| rows.iter().map(|a| Row::from(crate::text::label(a.label).to_string())).collect());
+                if let Some(x) = also.get_mut(i) {
+                    *x = rows;
                 }
             }
             if let Some(s) = specs.get_mut(i) {
@@ -202,7 +228,48 @@ impl crate::shell::app::App {
             }
             None => at,
         };
-        self.shell.tools.wheel = Some(Open { widget: Wheel::new(at, held), target, slots, specs, lists, reads: 1 });
+        self.shell.tools.wheel = Some(Open { widget: Wheel::new(at, held), target, slots, specs, lists, also, reads: 1 });
+    }
+
+    /// Those of the actions `ids` that can be done to `target`: a main symbol only from an additional one, a pin's name only
+    /// on a connector pin, a strip position only from a fuse terminal of its own.
+    fn apply_to(&mut self, ids: &[&str], target: &Target) -> Vec<&'static Action> {
+        let writable = self.writable();
+        let open = ids.iter().filter_map(|id| actions::find(id)).filter(|a| (a.enabled)(&Context { target: Some(target), writable }) == Enabled::Ok);
+        let own_form = ids.contains(&"wire.formassetting") && self.numbers_have_their_own_form(target);
+        let Some(p) = self.project.clone() else { return Vec::new() };
+        p.read(&mut self.cad.session, |p, _| {
+            let doc = p.ledger.document();
+            let rep = target.representation.and_then(|r| doc.representations().get(&r));
+            open.filter(|a| match a.id {
+                "device.mainsymbol" => rep.is_some_and(|r| r.role.part() == Some(ecad_model::PartRole::Additional)),
+                "component.addpoint" => target.drawn,
+                "device.linksymbols" => rep.is_some_and(|r| r.form == ecad_model::Form::Symbol),
+                "connector.renamepin" => pin_of(doc, target).is_some(),
+                // Whichever its number is not.
+                "wire.fix" | "wire.free" => target.conductor.is_some_and(|w| {
+                    let n = ecad_electrical::wires::commands::wires::numbers(doc, Some(&[w].into()));
+                    if a.id == "wire.fix" { n.fixed == 0 && ecad_model::connectivity::wiring::wire_number(doc, w).is_some() } else { n.fixed > 0 }
+                }),
+                "wire.formassetting" => own_form,
+                // One wire's number has it on its own wheel.
+                "text.aligntool" => target.wires,
+                "wire.copynumberhere" => target.kind == ObjectKind::Wire,
+                "edit.scoot" => !target.free_text && rep.is_none_or(ecad_electrical::wires::scoot::stands_on_wires),
+                "terminal_block.toposition" => {
+                    target.component.is_some_and(|c| ecad_electrical::terminal_strips::fuse_terminal_block_of(doc, c).is_some())
+                }
+                _ => true,
+            })
+            .collect()
+        })
+        .unwrap_or_default()
+    }
+
+    /// Whether `target` is a hidden text, drawn while hidden texts are shown.
+    fn is_text_switched_off(&self, target: &Target) -> bool {
+        let layer = |h| self.cad.session.doc().ok().and_then(|d| d.entity(h)).map(|e| e.common.layer.as_str());
+        target.kind == ObjectKind::Text && target.handles.first().and_then(|h| layer(*h)) == Some(ecad_engine::styles::draw::HIDDEN_LAYER)
     }
 
     /// The page row's wheel (the Pages tab's right-click).
@@ -288,6 +355,20 @@ impl crate::shell::app::App {
                 let vals = anchors.iter().map(|c| Value::String(ecad_model::Word::word(*c).to_string())).collect();
                 (names, vals)
             }
+            Choices::Lock => {
+                // Only what would change: a symbol locked already is unlocked.
+                let symbols = self.symbols_of(target);
+                let (mut names, mut vals) = (Vec::new(), Vec::new());
+                if symbols.iter().any(|(_, locked)| !locked) {
+                    names.push(tr!("shell.wheel.lock_in_place").to_string());
+                    vals.push(Value::Bool(true));
+                }
+                if symbols.iter().any(|(_, locked)| *locked) {
+                    names.push(tr!("shell.wheel.unlock").to_string());
+                    vals.push(Value::Bool(false));
+                }
+                (names, vals)
+            }
             Choices::ArrowHeads => {
                 let p = self.project.clone();
                 let own = p.and_then(|p| {
@@ -321,7 +402,7 @@ impl crate::shell::app::App {
     fn show_wheel(&mut self, ctx: &egui::Context) {
         let Some(open) = self.shell.tools.wheel.as_mut() else { return };
         let ev = ecad_widgets::wheel::show(ctx, &mut open.widget, &open.target.name, &open.specs);
-        let (slots, target, lists) = (open.slots, open.target.clone(), open.lists.clone());
+        let (slots, target, lists, also) = (open.slots, open.target.clone(), open.lists.clone(), open.also.clone());
         let run = |t: &mut crate::shell::app::App, a: Option<&'static Action>, choice: Option<Value>| {
             t.shell.tools.wheel = None;
             if let Some(a) = a
@@ -334,6 +415,7 @@ impl crate::shell::app::App {
             Event::None => {}
             Event::Cancel => self.shell.tools.wheel = None,
             Event::Run(i) => run(self, slots.get(i).copied().flatten(), None),
+            Event::Choose(i, j) if also.get(i).is_some_and(|l| !l.is_empty()) => run(self, also.get(i).and_then(|l| l.get(j)).copied(), None),
             Event::Choose(i, j) => {
                 let v = lists.get(i).and_then(|l| l.values.get(j)).cloned();
                 run(self, slots.get(i).copied().flatten(), v);
@@ -360,7 +442,7 @@ impl crate::shell::app::App {
             Some(Refusal { what: what.to_string(), why, page: target.and_then(|t| t.page), at: target.map(|t| t.at), refused: true });
     }
 
-    /// The object the selection names, for an action run from a key or Ctrl+K: classified at
+    /// The object the selection names, for an action run from a key or Ctrl+Space: classified at
     /// its first handle (as if the wheel opened there).
     pub fn target_from_selection(&mut self) -> Option<Target> {
         let sel = self.cad.session.selection();
@@ -400,6 +482,31 @@ impl crate::shell::app::App {
             .flatten()
     }
 
+    /// The device symbols `target`'s shapes draw on the page shown, and whether each is locked in place.
+    fn symbols_of(&mut self, target: &Target) -> std::collections::BTreeMap<ecad_model::RepresentationId, bool> {
+        let Some(p) = self.project.clone() else { return Default::default() };
+        let handles = &target.handles;
+        p.read(&mut self.cad.session, |p, _| {
+            let doc = p.ledger.document();
+            let map = &p.active_page().and_then(|page| p.pages.get(&page))?.map;
+            let of = |h: &ecad_canvas::doc::Handle| match map.get(*h)? {
+                ecad_engine::project::Mapped::Item(i) => doc.representation_of_item(i),
+                _ => None,
+            };
+            let all = handles.iter().filter_map(of).filter(|(_, r)| ecad_electrical::symbols::lock::can_lock(r));
+            Some(all.map(|(id, r)| (id, r.locked)).collect())
+        })
+        .ok()
+        .flatten()
+        .unwrap_or_default()
+    }
+
+    /// Lock the symbols under `target` in place, or unlock them.
+    fn lock_in_place(&mut self, target: &Target, locked: bool) -> Result<(), AppError> {
+        let symbols = self.symbols_of(target).into_keys().collect();
+        self.call::<Locksymbols>(LocksymbolsParams { symbols, locked }).map(|_| ()).map_err(|e| AppError::refused(e.to_string()))
+    }
+
     /// Select symbol `rep` on the page shown, the view as it is.
     pub(crate) fn select_symbol(&mut self, rep: ecad_model::RepresentationId) {
         let Some(p) = self.project.clone() else { return };
@@ -419,12 +526,15 @@ impl crate::shell::app::App {
     }
 
     /// Run action `a` on `target` (the wheel's object; `None` for a tool, or the selection for a
-    /// key or Ctrl+K). `choice` is a short list's value. What a panel layout draws from its records has a Move and a
+    /// key or Ctrl+Space). `choice` is a short list's value. What a panel layout draws from its records has a Move and a
     /// Rotate of its own, which run instead of the drawing's.
     ///
     /// # Errors
     /// The action is greyed (its reason), it needs an object and has none, or its command refused.
     pub fn run_action(&mut self, a: &'static Action, target: Option<&Target>, choice: Option<Value>) -> Result<(), AppError> {
+        // Delete on an enclosure's outline asks about the enclosure.
+        let outline = a.id == "edit.delete" && target.is_some_and(|t| t.kind == ObjectKind::Enclosure) && !self.labels_are_selected();
+        let a = actions::find("enclosure.delete").filter(|_| outline).unwrap_or(a);
         let a = of_the_panel(a, target.is_some_and(is_on_panel) && !self.labels_are_selected())?;
         let writable = self.writable();
         if let Enabled::Greyed { why, .. } = (a.enabled)(&Context { target, writable }) {
@@ -435,14 +545,31 @@ impl crate::shell::app::App {
             self.cad.session.cancel();
         }
         let need = || tr!("shell.wheel.label_needs_an_object_select_one", label = crate::text::label(a.label).to_string());
+        // A wire's number has one way of moving, by its wheel, by a key and by the ribbon: along its wire.
+        if matches!(a.command, "textplace" | "move") && matches!(a.params, Params::StartAt | Params::Selected) {
+            let handles = target.map(|t| t.handles.clone()).filter(|h| !h.is_empty()).unwrap_or_else(|| self.cad.session.selection());
+            if self.is_wire_number(&handles) {
+                self.cad.session.set_selection(handles);
+                return self.start_command("textplace");
+            }
+        }
         let r = match a.params {
             Params::Start => self.start_command(a.command),
             Params::StartWith(answers) => {
                 self.start_command(a.command)?;
-                answers.iter().try_for_each(|x| self.cad.session.cmdline(x).map_err(|e| AppError::refused(e.to_string())))
+                answers.iter().try_for_each(|x| self.cad.session.cmdline(x).map_err(|e| AppError::refused(e.to_string())))?;
+                match target.filter(|t| t.pointed) {
+                    Some(t) => self.give_object(t).unwrap_or(Ok(())),
+                    None => Ok(()),
+                }
             }
             Params::StartAt => {
                 let t = target.ok_or_else(need).map_err(AppError::refused)?;
+                // The wire itself is given, as its number stands beside its line.
+                if a.command == "wirenumber" && t.conductor.is_some() {
+                    self.cad.session.set_selection(t.handles.clone());
+                    return self.start_command(a.command);
+                }
                 // Show or hide on a tag or label: the symbol it belongs to stays selected after it (the text may go).
                 let symbol = if a.command == "showtext" { self.symbol_of_text(t) } else { None };
                 self.start_command(a.command)?;
@@ -453,7 +580,15 @@ impl crate::shell::app::App {
                 }
                 r
             }
-            Params::Selected | Params::SelectedWith(_) => {
+            Params::SelectedOrChoose(_) if choice.is_some() => {
+                let t = target.ok_or_else(need).map_err(AppError::refused)?;
+                self.lock_in_place(t, choice.and_then(|v| v.as_bool()).unwrap_or(true))
+            }
+            Params::Choose(Choices::Lock) => {
+                let t = target.ok_or_else(need).map_err(AppError::refused)?;
+                self.lock_in_place(t, choice.and_then(|v| v.as_bool()).unwrap_or(true))
+            }
+            Params::Selected | Params::SelectedWith(_) | Params::SelectedOrChoose(_) => {
                 // A label's target is what it names: the edit is of the label itself.
                 let label = target.is_some_and(is_on_panel) && self.labels_are_selected();
                 if let Some(t) = target.filter(|t| !t.handles.is_empty() && !label) {
@@ -527,7 +662,7 @@ impl crate::shell::app::App {
             Params::Choose(Choices::CableViews | Choices::Cables) | Params::CableView(_) => {
                 let t = target.ok_or_else(need).map_err(AppError::refused)?;
                 let cable = self.cable_of(t).ok_or_else(need).map_err(AppError::refused)?;
-                // The wheel's list gives the view chosen; a Ctrl+K item names its own.
+                // The wheel's list gives the view chosen; a Ctrl+Space item names its own.
                 let view = match a.params {
                     Params::CableView(v) => Some(v),
                     _ => choice.and_then(|v| serde_json::from_value::<ViewParam>(v).ok()),
@@ -559,6 +694,16 @@ impl crate::shell::app::App {
             self.cad.session.input(Input::Point(at))
         };
         Some(r.map_err(|e| AppError::refused(e.to_string())))
+    }
+
+    /// Whether `handles` are one wire's number on the page shown.
+    pub(crate) fn is_wire_number(&mut self, handles: &[ecad_canvas::doc::Handle]) -> bool {
+        let (Some(&first), Some(p)) = (handles.first(), self.project.clone()) else { return false };
+        p.read(&mut self.cad.session, |p, _| {
+            let parts = p.active_page().and_then(|page| p.pages.get(&page)).map(|v| v.map.label_parts(first)).unwrap_or_default();
+            !parts.is_empty() && handles.iter().all(|h| parts.contains(h))
+        })
+        .unwrap_or(false)
     }
 
     pub(crate) fn start_command(&mut self, command: &str) -> Result<(), AppError> {
@@ -697,18 +842,11 @@ impl crate::shell::app::App {
             }
             App::EditText => {
                 let t = target.ok_or(AppError::refused("no text"))?;
-                let command = if t.component.is_some() {
-                    "deviceprops"
-                } else if t.conductor.is_some() {
-                    "wirenumber"
-                } else {
-                    "textedit"
-                };
-                if command == "textedit" {
+                if t.component.is_none() {
                     select(self);
-                    self.start_command(command)?;
+                    self.start_command(if t.conductor.is_some() { "wirenumber" } else { "textedit" })?;
                 } else {
-                    self.start_command(command)?;
+                    self.start_command("deviceprops")?;
                     self.give_object(t).ok_or(AppError::refused("no text"))??;
                 }
             }
@@ -752,11 +890,13 @@ impl crate::shell::app::App {
                 self.search.open = true;
                 self.search.focus = true;
             }
+            App::FindText => self.open_find_text(),
             App::Renumber => self.open_renumber(false, false, None),
             App::RenumberWires => self.open_renumber(false, true, None),
-            App::NumberWires(run) => {
-                let _ = self.run_line(&format!("renumberwires {}", run.params()));
-            }
+            App::NumberWires(run) => self.number_wires(run)?,
+            App::FixWires(fixed) => self.fix_wires(fixed, target)?,
+            App::NumberForm(form) => self.form_numbers(form, target)?,
+            App::TakeNumbersOff => self.ask_take_off()?,
             App::Finalise => self.open_renumber(true, false, None),
             // New symbol.
             App::NewSymbol => self.new_symbol(),
@@ -772,9 +912,24 @@ impl crate::shell::app::App {
             App::UpdateStarters => {
                 let _ = self.run_line("starterupdate {}");
             }
+            App::RenamePin => {
+                let p = self.project.clone().ok_or(AppError::refused("no ECAD project is open"))?;
+                let pin = match target {
+                    Some(t) => p.read(&mut self.cad.session, |p, _| pin_of(p.ledger.document(), t))?,
+                    None => None,
+                };
+                let (point, name) = pin.ok_or_else(|| AppError::refused(tr!("shell.wheel.pick_a_connector_pin")))?;
+                self.open_name_box(crate::shell::app::NameBoxKind::Pin(point), name);
+            }
             App::Panels(run) => {
                 self.panels_run_enabled(run).map_err(|why| AppError::refused(why.to_string()))?;
                 self.panels_run(run);
+            }
+            App::DeleteEnclosure => {
+                self.can_delete_enclosure().map_err(|why| AppError::refused(why.to_string()))?;
+                if let Some(e) = self.enclosure_meant() {
+                    self.ask_delete_enclosure(e);
+                }
             }
             App::Background => {
                 if !self.choose_background()? {
@@ -809,12 +964,14 @@ fn view_label(v: ViewParam) -> String {
 fn id_params(of: IdOf, t: &Target) -> Option<Value> {
     Some(match of {
         IdOf::Device => json!({"device": t.component?.hex()}),
+        IdOf::Slot => json!({"slot": t.component?.hex()}),
         IdOf::Wire => json!({"wire": t.conductor?.hex()}),
         IdOf::Cable => json!({"cable": t.cable?.hex()}),
         IdOf::Source => json!({"source": t.representation?.hex()}),
         IdOf::Representation => json!({"representation": t.representation?.hex()}),
         IdOf::Conductors => json!({"wires": [t.conductor?.hex()]}),
         IdOf::End => json!({"route": t.route?.hex(), "end": match t.end? { ecad_model::End::A => "A", ecad_model::End::B => "B" }}),
+        IdOf::CopyNumber => json!({"kind": "wire_label", "route": t.route?.hex(), "at": t.at, "another": true}),
         IdOf::HideJumperBar => json!({"jumper_bar": {"strip": t.component?.hex(), "n": t.jumper_bar?}, "shown": false}),
         IdOf::Electrical => match (t.cable, t.conductor, t.component) {
             (Some(k), _, _) if t.kind == ObjectKind::Cable => json!({"cable": k.hex()}),
@@ -844,17 +1001,28 @@ fn template(a: &Action, target: Option<&Target>, picked: &crate::commands::tools
         ("underlay", _) => return r#"underlay {"path":"<drawing>.dxf"}"#.to_string(),
         _ => {}
     }
-    // A connector pin's new name.
-    if a.command == "pinlabel" {
-        return match target.and_then(|t| t.connection_point) {
-            Some(term) => format!(r#"pinlabel {{"connection_point":"{}","to":"<new pin name>"}}"#, term.hex()),
-            None => r#"pinlabel {"device":"<connector tag>","pin":"<pin name>","to":"<new pin name>"}"#.to_string(),
-        };
-    }
     match target.and_then(|t| t.connection_point) {
         Some(term) => format!(r#"{} {{"connection_point":"{}","position":"<new label>"}}"#, a.command, term.hex()),
         None => format!(r#"{} {{"connection_point":"<terminal id>","position":"<new label>"}}"#, a.command),
     }
+}
+
+/// The connector pin whose symbol is `t` (of a half drawn as one symbol, the pin nearest the point clicked), and its name.
+fn pin_of(doc: &ecad_model::Document, t: &Target) -> Option<(ecad_model::ConnectionPointId, String)> {
+    use ecad_model::PartRole;
+    ecad_electrical::connectors::connector_of(doc, t.component?).filter(|c| c.mating)?;
+    let r = doc.representations().get(&t.representation?)?;
+    let point = match ecad_electrical::symbols::reps::rep_type(doc, r) {
+        PartRole::Pin => *r.connection_points.keys().next()?,
+        PartRole::Half => {
+            let at = ecad_model::Pt::new(t.at[0], t.at[1]);
+            let drawn = ecad_model::connectivity::derive::connection_point_positions(doc, r.page);
+            let own = drawn.into_iter().filter(|(p, _, _)| r.connection_points.contains_key(p));
+            own.min_by(|a, b| a.2.dist(at).total_cmp(&b.2.dist(at)))?.0
+        }
+        _ => return None,
+    };
+    Some((point, doc.connection_points().get(&point)?.label.as_ref()?.to_string()))
 }
 
 /// The strip and connection point of the terminal clicked: the point itself, any point its symbol shows, or the one the

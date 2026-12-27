@@ -1,6 +1,6 @@
 # Quick start
 
-ECAD is an electrical design program: schematic pages, devices with tags, wires, cables, terminal
+ECAD is an electrical design program: drawn pages, devices with tags, wires, cables, terminal
 strips and the reports that come from them. This page gets you from a fresh checkout to a saved
 drawing. The other guides in this folder go into each part; [Where next](#where-next) lists them.
 
@@ -30,23 +30,23 @@ Build options, environments and graphics fall-backs are in [the build guide](../
 
 - `cargo run --release -p ecad-desktop` starts on Home: **New project** asks a name and a
   folder, and makes the project's file there.
-- `cargo run --release -p ecad-desktop -- C:\dev\ecad-projects\demo.ecad` opens an existing one.
+- `cargo run --release -p ecad-desktop -- <path to a .ecad file>` opens an existing one.
 - **Project menu ▸ Open project…** (click the project name at the far left of the top bar) shows the
   system's Open dialog; once you choose a file, the open project closes
   and the chosen one opens.
 
 To try a filled project first, `cargo xtask demo` writes a small motor control panel to
-`C:\dev\ecad-projects\demo.ecad` (`~/ecad-projects/demo.ecad` on Linux). An existing file is
+`demo.ecad` in **ECADCraft in your Documents folder**. An existing file is
 replaced only with `cargo xtask demo --force`.
 
 ## The window
 
 - **Top bar:** the project name (its menu: New, Open, Save As, Close, Settings,
   Standards), the workspaces **Draw / Project / Library /
-  Release** (Ctrl+1 to Ctrl+9), and search (Ctrl+K) for pages, tags, symbols and actions.
+  Release** (Ctrl+1 to Ctrl+9), and search (Ctrl+Space) for pages, tags, symbols and actions.
 - **Tool strip** (left, in Draw): the **Book**, **Devices** and **History** panels, then the
   tool groups, then **Snap**, **Grid** and **Ortho**.
-- **Inspector** (right): **Device**, **Layout** and **Checks**. `]` folds it.
+- **Inspector** (right): **Device**, **Layout** and **Checks**. `]` folds the panels on the right, `[` those on the left.
 - **Bottom bar:** the save state, the page well (page buttons, ‹ ›, **+**), and the sheet view
   (sheet size, sheet colour, Fit and zoom).
 

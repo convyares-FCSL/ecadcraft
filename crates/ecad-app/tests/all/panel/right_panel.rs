@@ -3,7 +3,7 @@
 
 use crate::common::ById;
 use crate::pages::project_panel::{doc, head, new_app};
-use ecad_app::inspector::panel_page::{self, RAIL, TRUNKING};
+use ecad_app::inspector::panel_page::{RAIL, TRUNKING};
 use ecad_app::inspector::section_name;
 use ecad_app::shell::app::App;
 use eframe::egui::{self, Key, vec2};
@@ -119,7 +119,6 @@ fn a_selected_rail_and_trunking_run_show_their_sections() {
     let run_id = run(&mut h, "trunking", json!({"location": "+CP1", "from": [20, 700], "length": 500}))["item"].as_str().unwrap().to_string();
     select_item(&mut h, &run_id);
     assert!(h.query_by_id(&section_name(TRUNKING)).is_some(), "the Trunking section");
-    assert!(h.query_by_id(panel_page::FILL).is_some(), "its fill");
     h.get_by_id("ecad.panel.trunking.type.closed").click();
     h.run_steps(4);
     let d = doc(&mut h);
@@ -143,8 +142,8 @@ fn a_device_shows_its_datasheet_values_as_setprop_takes_them() {
         .filter(|r| r.place == ecad_electrical::properties::DevicePlace::Datasheet)
         .map(|r| (r.key.as_str(), r.value.as_str()))
         .collect();
-    // A coil: its own current is its control power, so no supply current; a load, so a diversity group.
-    assert_eq!(sheet, [("size", "45x90x75"), ("mounting", "rail"), ("cut_out", ""), ("dissipation", ""), ("climate", ""), ("diversity_group", "")]);
+    // A coil: its own current is its control power, so no current drawn; a load, so a diversity group.
+    assert_eq!(sheet, [("size", "45x90x75"), ("mounting", "rail"), ("cut_out", ""), ("heat_loss", ""), ("climate", ""), ("diversity_group", "")]);
 }
 
 /// A power supply's fold shows the power rows that apply to a source (follows "Current" in
@@ -153,7 +152,7 @@ fn a_device_shows_its_datasheet_values_as_setprop_takes_them() {
 fn a_power_supply_shows_its_power_values_in_the_datasheet_fold() {
     let mut h = shell();
     let g = run(&mut h, "place", json!({"symbol": "psu", "at": [100, 100]}));
-    for (k, v) in [("peak_limit", "15 A"), ("derating", "40C 2.5%/K"), ("climate", "fan 100")] {
+    for (k, v) in [("boost", "15 A"), ("derating", "40C 2.5%/K"), ("climate", "fan 100")] {
         run(&mut h, "setprop", json!({"device": g["device"], "key": k, "value": v}));
     }
     let id = ecad_model::DeviceId::parse(g["device"].as_str().unwrap()).unwrap();
@@ -167,10 +166,10 @@ fn a_power_supply_shows_its_power_values_in_the_datasheet_fold() {
             .map(|r| (r.key.clone(), r.value.clone()))
             .collect()
     };
-    let want = [("dissipation", ""), ("peak_current", ""), ("peak_limit", "15"), ("derating", "40C 2.5%/K"), ("climate", "fan 100")];
+    let want = [("heat_loss", ""), ("inrush", ""), ("boost", "15"), ("derating", "40C 2.5%/K"), ("climate", "fan 100")];
     assert_eq!(rows(&mut h), want.map(|(k, v)| (k.to_string(), v.to_string())));
-    run(&mut h, "setprop", json!({"device": g["device"], "key": "dissipation", "value": "12 W"}));
-    assert_eq!(rows(&mut h)[0], ("dissipation".to_string(), "12".to_string()));
+    run(&mut h, "setprop", json!({"device": g["device"], "key": "heat_loss", "value": "12 W"}));
+    assert_eq!(rows(&mut h)[0], ("heat_loss".to_string(), "12".to_string()));
 }
 
 /// A value that is not a number is refused in words and writes nothing; it is never taken as 0.
@@ -230,6 +229,25 @@ fn checks_lists_the_panel_rows_of_placed_devices() {
         assert!(kinds.contains(&k), "{k:?} in {kinds:?}");
     }
     assert!(!kinds.contains(&Kind::LocationUnused), "placed on +CP1's page, they are in +CP1: {kinds:?}");
+}
+
+/// What Checks found on a rail is said in the enclosure's Properties too, on its layout page and at its row in Panels: neither
+/// passes it with `No checks on`.
+#[test]
+fn a_full_rail_is_said_in_the_enclosures_properties() {
+    let reads =
+        |h: &H, words: &str| h.query_all_by(|n| n.label().is_some_and(|l| l.contains(words)) || n.value().is_some_and(|l| l.contains(words))).count();
+    let (mut h, page) = panel_page();
+    h.run_steps(6);
+    assert_eq!(reads(&h, "of 30 mm used"), 0, "there is no rail yet");
+    let rail = run(&mut h, "rail", json!({"location": "+CP1", "from": [20, 600], "length": 30}))["item"].as_str().unwrap().to_string();
+    let device = doc(&mut h).devices().keys().next().unwrap().hex();
+    run(&mut h, "placefootprint", json!({"device": device, "page": page, "at": [30, 600], "rail": rail}));
+    h.state_mut().cad.session.set_selection(vec![]);
+    h.run_steps(8);
+    assert!(h.state().panel.checks.rows().iter().any(|r| r.check.kind == ecad_electrical::checks::Kind::RailFull), "Checks has it");
+    assert_eq!(reads(&h, "No checks on +CP1"), 0, "Properties does not pass a panel that has a check");
+    assert_ne!(reads(&h, "of 30 mm used"), 0, "it says which rail, and by how much");
 }
 
 /// The enclosure's size box has room for its whole value (`600x800x250`), nothing cut off.

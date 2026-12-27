@@ -19,7 +19,7 @@ points are in [Wires](wires.md).
    the page; each further click places another. Press **P**, or **Change** on the chip, to open
    the picker again. Esc, or the picker's **×**, ends the tool.
 
-Ctrl+K finds symbols too. **Place on page N** in the Library places the selected symbol. A new
+Ctrl+Space finds symbols too. **Place on page N** in the Library places the selected symbol. A new
 device takes the next free number of its prefix. Tags and connection point labels are drawn
 beside every symbol. A label sits beside its lead; where it would cross the symbol's own drawing (the bar of a normally
 closed contact), it moves along the lead, or to the lead's other side, until it is clear.
@@ -116,7 +116,7 @@ command line says so.
 - Hovering any of its main symbols says where the others are (**Also drawn on: 110/B3**). A row of **Where it is
   drawn** goes to one, and so does `refgoto {"source": "<symbol id>"}` from a main symbol with no contacts (with them,
   give the `target`).
-- **Make main symbol** (Ctrl+K, or `mainsymbol {"representation": id}`) makes an additional main symbol
+- **Make main symbol** (on the symbol's wheel beside **Edit symbol**, in Properties under **Symbol**, or `mainsymbol {"representation": id}`) makes an additional main symbol
   the main one; the main one it had becomes additional.
 - An additional main symbol never removes a drawing: a PLC CPU placed from the PLC list and then drawn
   again with a symbol of your own is drawn twice. To keep only your symbol, delete the first drawing and
@@ -132,8 +132,8 @@ command line says so.
 Two or more symbols of one device that work together, such as an emergency stop's two contacts drawn side by side,
 can be joined by a **mechanical link**: a dashed line between them, with the tag shown once.
 
-- **Link symbols** (Ctrl+K, or `linksymbols`): click the symbol that keeps the tag, then the others, then Enter. The
-  others' tags are hidden. `linksymbols {"symbols": [id, …]}` does the same, the first ID leading.
+- **Link symbols** (Draw ▸ Schematic ▸ Place, or `linksymbols`): click the symbol that keeps the tag, then the others,
+  then Enter. From a symbol's wheel, beside **Edit symbol**, that symbol keeps the tag. The others' tags are hidden. `linksymbols {"symbols": [id, …]}` does the same, the first ID leading.
 - The line runs from one symbol's edge into the next one as far as its blade, straight across when they sit side by
   side or one above the other, with one bend when they are offset both ways. It is drawn on the `ECAD-LINKS` layer
   and follows the symbols when they move; it is never stored as drawing.
@@ -255,8 +255,12 @@ needed: **Current drawn**, Power, and the loads of wires and cables.
 - No power factor and no efficiency is assumed. With two figures missing nothing is worked out.
 - The voltage need not be typed. It is that of the potentials the motor's wires come from, through terminals, plugs,
   contactors and breakers, and is shown as `400 V (its supply)`. A motor that is not wired up takes the project's incoming
-  supply. Behind a transformer or a drive, name the potential after it and give it a supply, or type the voltage.
+  supply. Behind a transformer, a drive or a soft starter
+  (with a bypass or not), name the potential after it and give it a supply, or type the voltage.
 - Figures that cannot go together (a power factor over 1) give nothing.
+- A **DC motor** (the symbol **Motor, DC**) has no power factor: power, voltage, current and efficiency belong together, and three of
+  them give the fourth: 250 W at 24 V and 80 % is 13 A. It has no frequency, efficiency class, winding connection or way of
+  starting to fill in either.
 
 ### A sensor's signal and range
 
@@ -277,6 +281,28 @@ sensor's rating line is told to show it (Standards ▸ Defaults); the BOM can ha
 Typed: `setprop {"device":"-B01","key":"rating.signal","value":"4..20 mA"}`, with `rating.sensing`, `rating.output`,
 `rating.range` and `rating.safety` the same way.
 
+### Electronic circuit protectors
+
+An electronic circuit protector takes one 24 V feed and gives several channels out, each with an electronic trip set to a
+current of its own. It is one device, `-F01`, and its channels are named as its terminals are: `-F01:3`.
+
+- **Place it** from the Protection symbols, with 2, 4 or 8 channels. For any other number, or to draw each channel on the
+  page where its load is, place its **feed**, then place a **channel** for that device for each one: it takes the next free
+  number. The feed lists its channels and where each is drawn, and a channel shows where its feed is, as a relay and its
+  contacts do. **Channels** is then as many as are drawn; type a higher number for spare ones.
+- **Set currents** is what each channel is set to, written beside it on the page: `1: 4 A; 2: 6 A`. A feed has the row once
+  it has channels. One channel:
+  `setprop {"device": "-F01", "key": "rating.3", "value": "4 A"}`. Everything past a channel is sized for that current, as
+  after a breaker, and [Power](power.md#current) counts the loads of each channel by themselves.
+- **Rating** is what its plate says: the range a channel can be set to, its poles and its voltage (`1–10 A, 1P, 24 V DC`).
+  Typing it leaves the set currents as they are.
+- Its **0 V** is the point `M` and its **reset input** a symbol of its own, `RST`, placed for the same device. A **signal
+  contact** is drawn as any NO, NC or change-over contact of the device, and listed under **Contacts offered**.
+
+A channel with a wire and no current set is not known: what is past it is not judged, and the wire from the supply to the
+protector is sized for all the supply can give
+([Checks](checks/ratings.md#wire-or-cable-rated-below-its-protective-device)).
+
 ### Network connections
 
 A device that is on a network says so in **Network connections**: a drive, a valve block, a panel PC, a PLC slot. It has one
@@ -286,16 +312,28 @@ connection for each network it is on. A PLC node has none of its own: they are i
 - **Name**: which one it is, where the project has several of a type (`Line 1`), or what a custom one is.
 - **Address**: an IP address (`192.168.0.10`) or a number (`4`).
 - **Ports**: the names printed on the device, with a comma between them (`X1 P1, X1 P2`).
+- **The cable at each port**: a line for each port, with the port at the cable's other end. Picking one adds a cable between the
+  two, with the next free tag; picking another moves its far end, and **No cable** takes it off this port.
+
+A network cable is a cable of the project like any other: its cable type, length and tag are set in
+[Cables](cables.md), it is in the cable schedule, and it is on the BOM by its part, premade ones only
+unless [the BOM's **Cables** choice](reports.md) says **All**. It needs no wires on a schematic. The cables
+between the ports are what the [network page](plc.md#the-network-page) is drawn from. A port given another name keeps its
+cable. Two cables at one port is [a row in Checks](checks/devices.md#network-port-with-two-cables), and so is a cable at [a port that is
+gone](checks/devices.md#cable-at-a-network-port-that-is-gone).
 
 **Add a connection** adds one and **Remove** takes it away. Every field may stay blank. Checks says when an address is
-[given twice on one network](checks.md#network-address-given-twice) or is [one that network does not
-have](checks.md#address-its-network-does-not-have). A copy of a device is on the same networks and has no address there yet.
+[given twice on one network](checks/devices.md#network-address-given-twice) or is [one that network does not
+have](checks/devices.md#address-its-network-does-not-have). A copy of a device is on the same networks and has no address there yet.
 The project's connections are listed in [Project ▸ PLC ▸ Network](plc.md#the-plc-workspace).
 
 ```
 networkconnection {"device": "-T01", "network": "profinet", "name": "Line 1", "address": "192.168.0.20", "ports": ["X1 P1"]}
 networkconnection {"device": "-T01", "connection": 1, "address": "192.168.0.21"}
 networkconnection {"device": "-T01", "connection": 1, "remove": true}
+networkcable {"from": {"device": "-N01S00", "port": "X1 P1"}, "to": {"device": "-T01", "port": "X1 P1"}, "length": 15}
+networkcable {"cable": "-W12", "to": {"device": "-T02", "port": "X1 P1"}}
+networkcable {"cable": "-W12", "to": null}
 ```
 
 ### Datasheet and Link
@@ -321,7 +359,7 @@ Only a click opens an address: no command does, so an agent cannot. It can read 
   **Type**, and **Not on a page yet** first. A click goes to the device's first symbol, or places a device that has none
   ([Place a device from the Devices list](#place-a-device-from-the-devices-list)).
 - **Devices ▸ Devices**: one row per device with Tag, Description, Function, Location, Manufacturer, Manufacturer Part
-  number, Parts, Rating, Current drawn, Loss (its heat at rated load), Panel (Placed, To place, or a dash
+  number, Parts, Rating, Current drawn, Heat loss (in W, at rated load), Panel (Placed, To place, or a dash
   when its location has no enclosure), Symbol (those drawn, or the one a device on no page has), On page ("not yet" for a device on no page) and To draw (what **Place** draws next). The chips
   over the table each say how many rows they hold: **All**, **Provisional**, **Not on a page yet**, **No
   part**, **Not in panel**. **Group** in the ribbon groups by the next groupable column in turn. Many
@@ -396,7 +434,7 @@ answers is in `describe_command`.
 
 ## Numbering and renumbering
 
-**Renumber** (Ctrl+K **Renumber**, or **Renumber…** in the Terminal group) opens the Renumber
+**Renumber devices** (Draw ▸ Schematic ▸ Number, or **Renumber…** in the Terminal group) opens the Renumber
 dialog: **What** (Devices, Cables, Wires, Terminal blocks, All), **Which** (All, the selection,
 Provisional, a Prefix, a Folder), **Start**, and a preview of every row, old → new, in
 **drawing order**: page in book order, then column, then row of the sheet grid. **Apply n** writes
@@ -418,7 +456,7 @@ it as one undo step.
 
 **Settings ▸ Tags and numbering ▸ Provisional tags until Finalise** gives new devices
 `-K?1`, cables `-W?1` and new nets `24V-?` until you finalise. Checks lists each provisional tag
-and the provisional wire numbers, each with **Finalise**. **Finalise numbering** (Ctrl+K) numbers
+and the provisional wire numbers, each with **Finalise**. **Finalise numbering** (Ctrl+Space) numbers
 them after the highest number in use, in drawing order. Issuing a revision with provisional items
 asks first: **Finalise numbering now**, **Issue anyway** or **Cancel**.
 
@@ -441,12 +479,13 @@ Enter or **Run**.
 
 1. **Draw a rectangle.** `line 0,0 40,0 40,20 0,20 c` draws four lines.
 2. **Make it a device.** Select the four lines by dragging a box around them, then type
-   `convertcomponent` (or Ctrl+K **Make component**). The reply is
+   `convertcomponent` (or click **Symbol from drawing** in Library ▸ Symbols). The reply is
    `Device <id> created from 4 objects.` Note the ID. The rectangle now selects as one.
 3. **Give it a connection point.**
    `addconnectionpoint {"handle":"<handle of the right-hand line>","at":[40,10]}` puts connection
    point `1` at 40,10 on the right-hand edge. Or type `addconnectionpoint` alone, then `40,10`,
-   Enter, and Enter again to finish; clicking on an edge works too, and `N` names the next point.
+   Enter, and Enter again to finish; clicking on an edge works too, and `N` names the next point. The device's wheel has
+   **Add connection point** beside **Make symbol**.
 4. **Place a coil.** `place {"at":[100,0],"rotation":90}` places the coil turned 90°; its
    connection points land at 95,0 and 105,0.
 5. **Wire them.** `wire {"points":[[40,10],[70,10],[70,0],[95,0]]}`. Both ends land on connection

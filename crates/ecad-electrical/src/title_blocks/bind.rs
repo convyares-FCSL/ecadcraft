@@ -2,7 +2,7 @@
 //!
 //! | Source | Keys | Value |
 //! | --- | --- | --- |
-//! | `project` | `title`, `customer`, `drawing_number`, `status`, `company`, any key | The project property |
+//! | `project` | `title`, `drawing_number`, `project_number`, `customer`, `site`, `company`, `status`, any key | The project property |
 //! | `page` | `title`, `number`, `next`, `total`, `function`, `location`, `user_1` to `user_5` | As in the frame; a user field while it has a name |
 //! | `revision` | `rev` (with the pending marker), `date`, `description`, `drawn`, `checked`, `approved`, their dates (`drawn_date` …), any revision column field | The newest issued revision |
 //! | `print` | `sheet` | The page's sheet |
@@ -19,7 +19,7 @@ use ecad_model::objects::title_block::{Binding, IfEmpty, PageField, PrintField, 
 use crate::pages::frames::FrameInput;
 
 /// The project keys the palette names.
-pub const PROJECT_KEYS: [&str; 5] = ["title", "customer", "drawing_number", "status", "company"];
+pub const PROJECT_KEYS: [&str; 7] = ["title", "drawing_number", "project_number", "customer", "site", "company", "status"];
 /// Longest free project key, in characters (`a-z 0-9 _`, 1–32).
 pub const MAX_KEY_CHARS: usize = ecad_model::objects::title_block::MAX_PROJECT_KEY;
 /// The missing mark (`?`).
@@ -102,7 +102,7 @@ pub fn value(input: &FrameInput, b: &Binding) -> String {
         },
         Binding::Revision(RevisionColumn::Field(RevField::Rev)) => input.rev.clone(),
         Binding::Revision(c) => input.newest.get(c.word()).cloned().unwrap_or_default(),
-        Binding::Print(PrintField::Sheet) => crate::title_blocks::sheet_name(&input.sheet),
+        Binding::Print(PrintField::Sheet) => input.sheet.size_name(),
     }
 }
 
@@ -123,9 +123,11 @@ pub fn shown(value: String, if_empty: &IfEmpty) -> String {
 pub fn name(b: &Binding) -> String {
     let n = match b {
         Binding::Project(k) => match k.as_str() {
-            "title" => "Project name",
+            "title" => "Project title",
             "drawing_number" => "Drawing number",
+            "project_number" => "Project number",
             "customer" => "Customer",
+            "site" => "Site",
             "status" => "Status",
             "company" => "Company",
             _ => return b.text(),

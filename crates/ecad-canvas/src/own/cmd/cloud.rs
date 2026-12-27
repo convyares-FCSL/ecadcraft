@@ -80,6 +80,12 @@ impl Style {
     }
 }
 
+/// A cloud round the closed outline `corners`, its arcs' ends about `arc` apart and one at each corner; none when the outline
+/// has no area.
+pub fn cloud_round(corners: &[Vec2], arc: f64) -> Option<EntityKind> {
+    Style { arc, calligraphy: false }.cloud(corners, true, false)
+}
+
 /// `n` points along the edges, `step` apart.
 fn evenly(edges: &[(Vec2, Vec2)], step: f64, n: usize) -> Vec<Vec2> {
     let mut out = Vec::with_capacity(n);

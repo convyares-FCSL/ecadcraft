@@ -8,7 +8,7 @@
 //! - Deleting an enclosure takes its footprints, its panel items and its page with it, in one transaction;
 //!   the devices and their locations stay.
 
-use ecad_model::objects::panel::{Crop, Face, FacePt, PanelView, Scale, ViewFaces};
+use ecad_model::objects::panel::{Crop, Face, FacePt, PanelItemKind, PanelView, Scale, ViewFaces};
 use ecad_model::objects::styles::StyleRef;
 use ecad_model::{Document, EnclosureId, Form, IdAllocator, Noun, Op, PageId, PageKind, PanelItemId, Subject};
 
@@ -210,9 +210,52 @@ pub fn stamp_panel_page(ops: &mut [Op], kind: PageKind, page_type: &StyleRef) {
 /// What deleting an enclosure does: its ops, the page to show when its page is the one shown, and the echo.
 #[derive(Debug, Clone, PartialEq)]
 pub struct EnclosureDeleted {
+    /// The enclosure's location code (`+CP1`).
+    pub code: String,
     pub ops: Vec<Op>,
     pub show: Option<PageId>,
     pub message: String,
+}
+
+/// How many of each thing go with an enclosure, and how many devices come off its panel and stay in the project.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct GoesWithEnclosure {
+    pub pages: usize,
+    pub devices: usize,
+    pub rails: usize,
+    pub trunking: usize,
+    pub cut_outs: usize,
+    pub dimensions: usize,
+    pub busbars: usize,
+    pub backgrounds: usize,
+    pub images: usize,
+    /// It has a link to 3D, with the pictures that came from there.
+    pub in_3d: bool,
+}
+
+impl EnclosureDeleted {
+    /// What goes, counted from the ops themselves.
+    pub fn goes(&self) -> GoesWithEnclosure {
+        let mut g = GoesWithEnclosure::default();
+        for op in &self.ops {
+            match op {
+                Op::RemovePage { .. } => g.pages += 1,
+                Op::UnlinkRepresentation { .. } => g.devices += 1,
+                Op::DeletePanelItem { item, .. } => match item.kind {
+                    PanelItemKind::Rail { .. } => g.rails += 1,
+                    PanelItemKind::Trunking { .. } => g.trunking += 1,
+                    PanelItemKind::CutOut { .. } => g.cut_outs += 1,
+                    PanelItemKind::Dimension { .. } => g.dimensions += 1,
+                    PanelItemKind::Busbar { .. } => g.busbars += 1,
+                },
+                Op::DeleteUnderlay { .. } => g.backgrounds += 1,
+                Op::DeletePlacedImage { .. } => g.images += 1,
+                Op::DeleteEnclosure { enclosure, .. } => g.in_3d = enclosure.in_3d.is_some(),
+                _ => {}
+            }
+        }
+        g
+    }
 }
 
 /// Deleting the enclosure of the location with code `location`, with `active` the page shown.
@@ -275,5 +318,6 @@ pub fn plan_delete_enclosure(doc: &Document, location: &str, active: PageId) -> 
         1 => " and its panel layout page",
         _ => " and its panel layout pages",
     };
-    Ok(EnclosureDeleted { ops, show, message: format!("Deleted {cp}'s enclosure{with}. Press u to bring it back.") })
+    let message = format!("Deleted {cp}'s enclosure{with}. Press u to bring it back.");
+    Ok(EnclosureDeleted { code: cp, ops, show, message })
 }

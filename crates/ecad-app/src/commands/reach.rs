@@ -33,7 +33,8 @@
 
 use crate::commands::actions::{Action, App, Params};
 use crate::commands::ribbon::{
-    CableRun, CalcRun, ImagesRun, LibraryRun, PanelsRun, PartsRun, PlcRun, PublishRun, RevisionRun, RowRun, Run, ShellRun, StructureRun, TerminalsRun,
+    CableRun, CalcRun, ImagesRun, LibraryRun, PanelsRun, PartsRun, PlcRun, PublishRun, ReportPageRun, RevisionRun, RowRun, Run, ShellRun,
+    StructureRun, TerminalsRun,
 };
 use crate::shell::Tab;
 
@@ -92,6 +93,7 @@ pub const CONFIGURE: &[(&str, &str)] = &[
     ("shell/dialogs.rs", "drops a cancelled merge's kept plan and clears the window's merge question"),
     ("shell/files.rs", "the view settings of a new project and whether the window stays open: the view; this machine's folder for the 3D link"),
     ("shell/intent.rs", "takes the message about a core moved off its cable, to show it at the top of the drawing"),
+    ("shell/wire_set.rs", "the choices Multi-wire draws with, each a parameter of its command: which wires, spacing and turn"),
 ];
 
 /// Why a view needs no command: what it shows comes from read commands an agent runs itself.
@@ -144,11 +146,15 @@ pub const fn of_app(app: App) -> Reach {
         App::PreviewPage => Window("a preview in the window; an agent renders a page with ui.render"),
         App::NewFolder => Command("newfolder"),
         App::FindSymbol => Command("symbols"),
+        App::FindText => Command("replacetext"),
         App::Renumber => Command("renumber"),
-        App::RenumberWires | App::NumberWires(_) => Command("renumberwires"),
+        App::RenumberWires | App::NumberWires(_) | App::TakeNumbersOff => Command("renumberwires"),
+        App::FixWires(_) => Command("fixwirenumbers"),
+        App::NumberForm(_) => Command("wirelabelform"),
         App::Finalise => Command("finalise"),
         App::Background => Command("underlay"),
         // The action names the command its template types: [`of_action`] reads it.
+        App::RenamePin => Command("pinlabel"),
         App::Template => Window("types the action's own command in the command field"),
         App::NewSymbol => Command("symbolnew"),
         App::EditSymbol => Command("symboledit"),
@@ -158,6 +164,7 @@ pub const fn of_app(app: App) -> Reach {
         App::PlcNodes => Command("plcnodes"),
         App::Structure(r) => of_shell(ShellRun::Structure(r)),
         App::Panels(r) => of_shell(ShellRun::Panels(r)),
+        App::DeleteEnclosure => Command("deleteenclosure"),
         App::Continuation => Command("place"),
         App::AgentPanel => Window("the person's view of agent sessions; an agent reads its own with agentsession"),
         App::Coming => Window(NOT_BUILT),
@@ -180,18 +187,29 @@ pub fn of_run(run: Run) -> Vec<Reach> {
 pub const fn of_shell(s: ShellRun) -> Reach {
     use Reach::{Command, Window};
     match s {
-        ShellRun::Panel(_) => Window(VIEW),
+        ShellRun::SidePanels | ShellRun::Panel(_) => Window(VIEW),
         ShellRun::Mode(m) => match m.as_bytes() {
             b"grid" | b"points" => Window("shows the grid or the connection points: a view"),
             b"snap" | b"ortho" => Window("a drafting aid for the pointer; an agent gives exact points"),
             b"wireorder" => Command("showwireorder"),
+            b"hiddentext" => Command("hiddentext"),
             b"teeform" => Command("setdefault"),
             // Any other mode names no command, and the test says so.
             _ => Command(""),
         },
         ShellRun::Properties => Command("deviceprops"),
-        ShellRun::Checks => Command("checks"),
+        ShellRun::Checks | ShellRun::PageChecks => Command("checks"),
+        ShellRun::StepCheck(_) => Window("shows the place of the next check; an agent reads them all with checks"),
         ShellRun::Fit => Window("the zoom; an agent renders a page with ui.render"),
+        ShellRun::ZoomSelection => Window("the zoom; an agent renders a page with ui.render"),
+        ShellRun::Filters => Window("what the person's clicks take; an agent names its objects"),
+        ShellRun::ReportPage(r) => match r {
+            ReportPageRun::List => Window(GO_TO),
+            ReportPageRun::Properties(_) => Command("report"),
+            ReportPageRun::Export(_) => {
+                Window("copies the page's rows to the clipboard, or saves them as Excel; the list's own command answers them")
+            }
+        },
         ShellRun::Split => Window(VIEW),
         ShellRun::Show(_) => Command("showonpage"),
         ShellRun::NewPage => Command("newpage"),
@@ -213,6 +231,7 @@ pub const fn of_shell(s: ShellRun) -> Reach {
         ShellRun::ImportList(_) => Command("importlist"),
         ShellRun::Labels => Command("labels"),
         ShellRun::TableAddPage => Command("newpage"),
+        ShellRun::TableUpdatePage => Command("report"),
         ShellRun::TableColumns | ShellRun::TableGroup => Window(VIEW),
         ShellRun::Plc(p) => match p {
             PlcRun::AddNode => Command("plcadd"),
@@ -223,14 +242,19 @@ pub const fn of_shell(s: ShellRun) -> Reach {
             PlcRun::ImportIo => Command("plcimport"),
             PlcRun::ExportVariables => Command("plcexport"),
             PlcRun::MakeVariables => Command("plcmakevariables"),
+            PlcRun::NotUsed => Command("plcchannel"),
+            PlcRun::AddNetwork | PlcRun::NetworkAddress => Command("networkconnection"),
+            PlcRun::Connect => Command("networkcable"),
         },
         ShellRun::Calc(c) => match c {
             CalcRun::Peak | CalcRun::Diversity => Command("power"),
             CalcRun::AboveWarn => Window("a filter of the shown rows; power answers every row with its level"),
-            CalcRun::GoPage | CalcRun::GoPanel => Window(GO_TO),
+            CalcRun::GoPage | CalcRun::GoPanel | CalcRun::SourceOnPanel => Window(GO_TO),
         },
         ShellRun::Publish(p) => match p {
-            PublishRun::TickAll => Window("ticks the pages to print; printbook and exportdxf take the pages"),
+            PublishRun::NewSet | PublishRun::DuplicateSet | PublishRun::RenameSet => Command("outputset"),
+            PublishRun::DeleteSet => Command("outputsetremove"),
+            PublishRun::TickAll | PublishRun::ChangedOnly => Window("ticks the pages to print; printbook and exportdxf take the pages"),
             PublishRun::Release => Command("release"),
             PublishRun::ExportPdf => Command("printbook"),
             PublishRun::ExportDxf => Command("exportdxf"),
@@ -244,6 +268,7 @@ pub const fn of_shell(s: ShellRun) -> Reach {
             RowRun::Delete => Command("ecaddelete"),
             RowRun::ItsPage | RowRun::OnPanel => Window(GO_TO),
         },
+        ShellRun::NumberWires => Command("renumberwires"),
         ShellRun::RenumberWires => Command("renumber"),
         ShellRun::Cable(c) => match c {
             CableRun::Assign => Command("cableslash"),
@@ -259,15 +284,18 @@ pub const fn of_shell(s: ShellRun) -> Reach {
             TerminalsRun::Accessory => Command("accessory"),
             TerminalsRun::Paste => Command("strippaste"),
             TerminalsRun::PlaceByRule => Command("placebyrule"),
+            TerminalsRun::ToPosition => Command("toposition"),
         },
         ShellRun::Potential(_) => Command("wiresettings"),
         ShellRun::PanelLabel(l) => Command(match l {
             crate::commands::ribbon::LabelRun::Look(..) => "panellabel",
             crate::commands::ribbon::LabelRun::Auto(_) => "panelautoplace",
         }),
+        ShellRun::DeleteEnclosure => Command("deleteenclosure"),
         ShellRun::Panels(p) => match p {
             PanelsRun::Manager | PanelsRun::Drawing | PanelsRun::Layout => Window(VIEW),
             PanelsRun::OnItsPage => Window(GO_TO),
+            PanelsRun::Location => Command("designationadd"),
             PanelsRun::Enclosure => Command("enclosure"),
             PanelsRun::Page => Command("newpage"),
             PanelsRun::Export => Command("panelexport"),
@@ -278,6 +306,7 @@ pub const fn of_shell(s: ShellRun) -> Reach {
         ShellRun::Library(l) => match l {
             LibraryRun::Edit => Command("symboledit"),
             LibraryRun::Place => Command("place"),
+            LibraryRun::FromDrawing => Command("convertcomponent"),
             LibraryRun::Tool(_) | LibraryRun::Sample | LibraryRun::Snap | LibraryRun::Frame => Window(EDITOR),
             LibraryRun::NewBlock => Command("titleblock"),
             LibraryRun::ImportDxf => Command("titleblockimport"),
@@ -295,6 +324,8 @@ pub const fn of_shell(s: ShellRun) -> Reach {
             RevisionRun::Reopen => Command("openrevision"),
             RevisionRun::OpenFolder => Window("opens the release folder in the operating system's file manager"),
             RevisionRun::Tab => Window(VIEW),
+            RevisionRun::Compare => Command("comparerevisions"),
+            RevisionRun::Clouds => Command("cloudchanges"),
         },
         ShellRun::Parts(p) => match p {
             PartsRun::Group | PartsRun::Export(_) => Command("bom"),

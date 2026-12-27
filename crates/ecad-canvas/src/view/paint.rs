@@ -52,12 +52,13 @@ pub(super) fn page(app: &mut CadApp, ui: &egui::Ui, xf: &Xf, at: &At) {
     let mut notes = Vec::new();
     if let Some(c) = app.canvas.cursor {
         notes.extend(app.session.says(c).map(|s| Note { text: s.text, refused: s.refused }));
+        notes.extend(super::measured::words(app).map(Note::new));
         if let Some(hit) = app.canvas.snap {
             draw_snap_mark(p, xf.to_screen(hit.point), &hit);
             notes.push(Note::new(i18n::t(hit.name)));
         }
         let far = xf.world_bounds().height() * 4.0;
-        notes.extend(draw_tracking(p, xf, &app.session.tracker.taken, app.canvas.track.as_ref(), far).map(Note::new));
+        notes.extend(draw_tracking(p, xf, &app.session.tracker.taken, app.canvas.track.as_ref(), (far, app.session.read_in().scale)).map(Note::new));
     }
     if app.session.prompting() || app.cmd.options.is_some() {
         typing::keyboard(app, ui.ctx());
@@ -76,10 +77,16 @@ pub(super) fn page(app: &mut CadApp, ui: &egui::Ui, xf: &Xf, at: &At) {
 
 /// The object under the pointer, or the part of it a click changes, and the selected ones.
 fn highlights(app: &mut CadApp, p: &egui::Painter, xf: &Xf, t: &Tokens) {
-    let selected = app.session.selection();
+    let mut selected = app.session.selection();
+    let leaves = app.session.leaves();
+    selected.retain(|h| !leaves.contains(h));
     let (hover, cursor) = (app.canvas.hover, app.canvas.cursor);
     app.canvas.hover_part.update(&app.session, hover, cursor, xf.scale);
     let CanvasState { list: Some(list), list_gen, index, hover_part, gpu, highlight, .. } = &mut app.canvas else { return };
+    if !leaves.is_empty() {
+        // The sheet's own colour over it.
+        draw_highlight(p, xf, list, &index.marks(*list_gen, list, &leaves), t.canvas.gamma_multiply(0.7), Look::SELECTED);
+    }
     if let Some(part) = &hover_part.list {
         // A wide band as well: the dashed line alone is hard to see on part of an object.
         let all: Vec<usize> = (0..part.marks.len()).collect();

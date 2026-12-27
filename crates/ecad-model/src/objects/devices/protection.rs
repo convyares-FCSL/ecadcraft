@@ -8,7 +8,8 @@
 //! its own, so its fault rating is with the device before it), poles and rated voltage; an RCBO an
 //! MCB's fields and a residual current and type; a fuse bank a fuse per output; a motor circuit breaker its
 //! rated current, current setting range ([`CurrentRange`]), trip class ([`TripClass`]), breaking capacity, poles and rated voltage; an overload relay its current setting range and
-//! trip class ([`TripClass`]).
+//! trip class ([`TripClass`]); an electronic circuit protector its channels, the current each is set to, the range they
+//! are set in, its poles and its rated voltage ([`ElectronicProtector`]).
 //! Every field may be empty (not typed yet); [`Protection::is_unrated`] says when all are.
 //! [`fmt::Display`] writes the set fields in a fixed order (`curve B, 16 A, 6 kA, 2P, 230 V AC`),
 //! which is what the drawing and every command's answer show.
@@ -22,9 +23,9 @@ use std::fmt;
 
 use serde::{Deserialize, Serialize};
 
-use crate::DeviceType;
 use crate::objects::devices::fields::{FieldError, FieldType};
 use crate::objects::devices::{FieldSource, RatingField};
+use crate::{DeviceType, PointRole, Polarity};
 
 use crate::geometry::units::{Amps, KiloAmps, MilliAmps, RatedVoltage};
 
@@ -36,8 +37,8 @@ pub const MAX_RESIDUAL_MA: f64 = 3000.0;
 pub const MAX_BREAKING_KA: f64 = 200.0;
 /// The highest rated voltage of a protective device, in volts (low voltage, DC included).
 pub const MAX_VOLTS: f64 = 1500.0;
-/// The highest fuse output number of a fuse bank.
-pub(crate) const MAX_OUTPUT: u8 = 99;
+/// The highest number of a fuse bank's output and of an electronic circuit protector's channel.
+pub const MAX_OUTPUT: u8 = 99;
 
 /// A protective device and its rating, by kind.
 ///
@@ -68,6 +69,8 @@ pub enum Protection {
     MotorBreaker(MotorBreaker),
     /// A thermal overload relay, set to the motor's current within its range.
     Overload(Overload),
+    /// An electronic circuit protector: one feed, and channels out that each trip at a current of their own.
+    ElectronicProtector(ElectronicProtector),
 }
 
 impl Default for Protection {
@@ -87,6 +90,7 @@ pub enum ProtectionKind {
     FuseBank,
     MotorBreaker,
     Overload,
+    ElectronicProtector,
 }
 
 impl ProtectionKind {
@@ -101,21 +105,13 @@ impl ProtectionKind {
             ProtectionKind::FuseBank => "fuse bank",
             ProtectionKind::MotorBreaker => "motor circuit breaker",
             ProtectionKind::Overload => "overload relay",
+            ProtectionKind::ElectronicProtector => "electronic circuit protector",
         }
     }
 
-    /// Whether the pin labelled `label` is on the load side of an overcurrent protective device of this kind: the
-    /// even-numbered pins of a fuse, a fuse terminal, an MCB, a motor circuit breaker and an RCBO (and an RCBO's `N2`); a
-    /// fuse bank's numbered outputs. An RCD and an overload relay have none: they pass on what feeds them.
-    pub fn load_side(self, label: &str) -> bool {
-        let n = label.parse::<u32>().ok();
-        let even = n.is_some_and(|n| n % 2 == 0 && n > 0);
-        match self {
-            ProtectionKind::FuseBank => n.is_some_and(|n| n >= 1),
-            ProtectionKind::Fuse | ProtectionKind::FuseTerminalBlock | ProtectionKind::Mcb | ProtectionKind::MotorBreaker => even,
-            ProtectionKind::Rcbo => label == "N2" || even,
-            ProtectionKind::Rcd | ProtectionKind::Overload => false,
-        }
+    /// Whether it is one feed with an output for each fuse or channel, each with a rated current of its own.
+    pub fn by_output(self) -> bool {
+        matches!(self, ProtectionKind::FuseBank | ProtectionKind::ElectronicProtector)
     }
 
     /// A device of this kind with nothing rated.
@@ -129,11 +125,56 @@ impl ProtectionKind {
             ProtectionKind::FuseBank => Protection::FuseBank(FuseBank::default()),
             ProtectionKind::MotorBreaker => Protection::MotorBreaker(MotorBreaker::default()),
             ProtectionKind::Overload => Protection::Overload(Overload::default()),
+            ProtectionKind::ElectronicProtector => Protection::ElectronicProtector(ElectronicProtector::default()),
         }
     }
 }
 
 impl Protection {
+    /// Whether a connection point of it with the side `role` and the label `label` is on the load side: an output
+    /// ([`PointRole::Output`]) of an overcurrent device, for an electronic circuit protector that of one of its channels. A
+    /// contact's points have no side. An RCD and an overload relay have none: they pass on what feeds them.
+    pub(crate) fn is_load_side(&self, role: Option<PointRole>, label: Option<&str>) -> bool {
+        let output = role == Some(PointRole::Output);
+        match self {
+            Protection::ElectronicProtector(p) => {
+                let n = label.and_then(|l| l.parse::<u32>().ok());
+                output && n.is_some_and(|n| (1..=u32::from(p.channels)).contains(&n))
+            }
+            Protection::Fuse(_)
+            | Protection::FuseTerminalBlock(_)
+            | Protection::Mcb(_)
+            | Protection::Rcbo(_)
+            | Protection::FuseBank(_)
+            | Protection::MotorBreaker(_) => output,
+            Protection::Rcd(_) | Protection::Overload(_) => false,
+        }
+    }
+
+    /// The side of a pole of it the marking `label` is on: `1`, `3`, `5`, `7`, `L1` to `L3` and `N1` are its line side; `2`,
+    /// `4`, `6`, `8`, `T1` to `T3` and `N2` its load side. A fuse bank's and an electronic circuit protector's numbers are its
+    /// outputs, and it is fed at the bank's other points, or at the protector's +. A minus, any other marking and every point
+    /// of an RCD or an overload relay, which pass on what feeds them, have none.
+    pub fn marked_side(&self, label: &str, polarity: Option<Polarity>) -> Option<PointRole> {
+        use ProtectionKind as P;
+        let number = label.parse::<u32>().ok().filter(|n| *n > 0);
+        match self.kind() {
+            P::FuseBank | P::ElectronicProtector if number.is_some() => Some(PointRole::Output),
+            P::FuseBank => (polarity != Some(Polarity::Minus)).then_some(PointRole::Supply),
+            P::ElectronicProtector => (polarity == Some(Polarity::Plus)).then_some(PointRole::Supply),
+            P::Fuse | P::FuseTerminalBlock | P::Mcb | P::Rcbo | P::MotorBreaker => match (number, label) {
+                (Some(1 | 3 | 5 | 7), _) | (_, "L1" | "L2" | "L3" | "N1") => Some(PointRole::Supply),
+                (Some(2 | 4 | 6 | 8), _) | (_, "T1" | "T2" | "T3" | "N2") => Some(PointRole::Output),
+                _ => None,
+            },
+            P::Rcd | P::Overload => None,
+        }
+    }
+
+    /// An electronic circuit protector's data, when it is one.
+    pub fn as_electronic(&self) -> Option<&ElectronicProtector> {
+        if let Protection::ElectronicProtector(p) = self { Some(p) } else { None }
+    }
     /// A fuse terminal's fuse, when it is a fuse terminal (the `fuse_terminal_block` starter).
     pub fn as_fuse_terminal_block(&self) -> Option<&Fuse> {
         match self {
@@ -144,7 +185,8 @@ impl Protection {
             | Protection::Rcbo(_)
             | Protection::FuseBank(_)
             | Protection::MotorBreaker(_)
-            | Protection::Overload(_) => None,
+            | Protection::Overload(_)
+            | Protection::ElectronicProtector(_) => None,
         }
     }
 
@@ -159,6 +201,7 @@ impl Protection {
             Protection::FuseBank(_) => ProtectionKind::FuseBank,
             Protection::MotorBreaker(_) => ProtectionKind::MotorBreaker,
             Protection::Overload(_) => ProtectionKind::Overload,
+            Protection::ElectronicProtector(_) => ProtectionKind::ElectronicProtector,
         }
     }
 
@@ -168,7 +211,7 @@ impl Protection {
         *self == self.unrated()
     }
 
-    /// The same device with nothing rated: its kind, contacts and a fuse bank's ways kept.
+    /// The same device with nothing rated: its kind, contacts, a fuse bank's ways and a protector's channels kept.
     pub fn unrated(&self) -> Protection {
         let mut out = self.kind().empty();
         if let (Some(c), Some(to)) = (self.contacts(), out.contacts_mut()) {
@@ -179,6 +222,9 @@ impl Protection {
             // What each fuse supplies is no rating.
             o.serves = b.serves.clone();
         }
+        if let (Protection::ElectronicProtector(p), Protection::ElectronicProtector(o)) = (self, &mut out) {
+            o.channels = p.channels;
+        }
         if let (Protection::Fuse(f) | Protection::FuseTerminalBlock(f), Protection::Fuse(o) | Protection::FuseTerminalBlock(o)) = (self, &mut out) {
             o.serves = f.serves.clone();
         }
@@ -186,7 +232,7 @@ impl Protection {
     }
 
     /// Its auxiliary contacts, when its kind has them (a breaker, an RCD, an RCBO, a motor circuit breaker, an overload
-    /// relay).
+    /// relay, an electronic circuit protector).
     pub fn contacts(&self) -> Option<&crate::objects::devices::ContactSet> {
         match self {
             Protection::Mcb(b) => Some(&b.contacts),
@@ -194,6 +240,7 @@ impl Protection {
             Protection::Rcbo(r) => Some(&r.contacts),
             Protection::MotorBreaker(m) => Some(&m.contacts),
             Protection::Overload(o) => Some(&o.contacts),
+            Protection::ElectronicProtector(p) => Some(&p.contacts),
             Protection::Fuse(_) | Protection::FuseTerminalBlock(_) | Protection::FuseBank(_) => None,
         }
     }
@@ -206,15 +253,17 @@ impl Protection {
             Protection::Rcbo(r) => Some(&mut r.contacts),
             Protection::MotorBreaker(m) => Some(&mut m.contacts),
             Protection::Overload(o) => Some(&mut o.contacts),
+            Protection::ElectronicProtector(p) => Some(&mut p.contacts),
             Protection::Fuse(_) | Protection::FuseTerminalBlock(_) | Protection::FuseBank(_) => None,
         }
     }
 
-    /// The rated current of the device, or of a fuse bank's output `output`.
+    /// The rated current of the device, of a fuse bank's output `output`, or what channel `output` is set to.
     pub fn rated_current(&self, output: Option<u8>) -> Option<Amps> {
         match (self, output) {
             (Protection::FuseBank(b), Some(n)) => b.outputs.get(&n).and_then(|f| f.rated_current),
-            (Protection::FuseBank(_), None) => None,
+            (Protection::ElectronicProtector(p), Some(n)) => p.settings.get(&n).copied(),
+            (Protection::FuseBank(_) | Protection::ElectronicProtector(_), None) => None,
             (Protection::Fuse(f) | Protection::FuseTerminalBlock(f), _) => f.rating.rated_current,
             (Protection::Mcb(b), _) => b.rated_current,
             (Protection::Rcd(r), _) => r.rated_current,
@@ -241,6 +290,15 @@ impl Protection {
             Protection::Rcbo(r) => amps(r.rated_current) || ka(r.breaking) || ma(r.residual) || volts(r.rated_voltage),
             Protection::MotorBreaker(m) => amps(m.rated_current) || range(m.current_range) || ka(m.breaking) || volts(m.rated_voltage),
             Protection::Overload(o) => range(o.current_range),
+            Protection::ElectronicProtector(p) => {
+                if p.channels > MAX_OUTPUT {
+                    return Some(format!("an electronic circuit protector has at most {MAX_OUTPUT} channels"));
+                }
+                if p.settings.keys().any(|n| *n == 0 || *n > p.channels) {
+                    return Some(format!("an electronic circuit protector of {} channels sets one past its last", p.channels));
+                }
+                p.settings.values().any(|a| amps(Some(*a))) || range(p.current_range) || volts(p.rated_voltage)
+            }
             Protection::FuseBank(b) => {
                 if b.ways == 0 || b.ways > MAX_OUTPUT || b.outputs.keys().any(|n| *n == 0 || *n > MAX_OUTPUT) {
                     return Some(format!("a fuse bank's outputs are 1 to {MAX_OUTPUT}"));
@@ -538,6 +596,41 @@ pub struct FuseBank {
     pub marks: BTreeMap<u8, FuseMark>,
 }
 
+/// An electronic circuit protector: one feed, and channels out, each an electronic trip set to a current of its own.
+///
+/// # Semantics
+/// - `channels` is how many outputs it has, named `1` and up as its terminals are. A symbol that draws its channels says it;
+///   a channel drawn past the last one raises it.
+/// - `settings`, by channel: the rated current it is set to, which everything after it is sized for. One with none is not
+///   known.
+/// - `current_range`: what a channel can be set to, from the plate.
+///
+/// # Example
+/// ```
+/// use ecad_model::objects::devices::{ElectronicProtector, Protection};
+/// use ecad_model::geometry::units::Amps;
+/// let settings = [(1, Amps(4.0)), (2, Amps(6.0))].into();
+/// let p = Protection::ElectronicProtector(ElectronicProtector { channels: 4, settings, ..Default::default() });
+/// assert_eq!(p.to_string(), "1: 4 A; 2: 6 A");
+/// assert_eq!((p.rated_current(Some(2)), p.rated_current(Some(3))), (Some(Amps(6.0)), None));
+/// ```
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ElectronicProtector {
+    pub channels: u8,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub settings: BTreeMap<u8, Amps>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub current_range: Option<CurrentRange>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub poles: Option<Poles>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rated_voltage: Option<RatedVoltage>,
+    /// Its signal contacts.
+    #[serde(default, skip_serializing_if = "super::ContactSet::is_empty")]
+    pub contacts: crate::objects::devices::ContactSet,
+}
+
 /// The longest designation of a fuse bank output.
 pub const MAX_FUSE_MARK: usize = 16;
 
@@ -747,6 +840,44 @@ impl Poles {
 /// has. A fuse bank's `outputs` (`1: 4 A; 2: 6.3 A, T`; [`FieldType::FuseOutputs`]) are all its fuses;
 /// one fuse is also written by its output (`rating.<n>`).
 pub(super) static FIELDS: &[RatingField] = &[
+    RatingField {
+        word: "channels",
+        label: "Channels",
+        source: FieldSource::Kind,
+        ty: FieldType::Count,
+        marker: crate::objects::devices::Marker::None,
+        get: |t| t.as_protection()?.as_electronic().filter(|p| p.channels > 0).map(|p| p.channels.to_string()),
+        set: |t, v| {
+            let DeviceType::Protection(Protection::ElectronicProtector(p)) = t else { return Err(FieldError::NotHere) };
+            p.channels = read_count(v.unwrap_or_default())?;
+            Ok(())
+        },
+        reads: |v| read_count(v).is_ok(),
+    },
+    RatingField {
+        word: "settings",
+        label: "Set currents",
+        source: FieldSource::Design,
+        ty: FieldType::ChannelCurrents,
+        marker: crate::objects::devices::Marker::None,
+        get: |t| {
+            let p = t.as_protection()?.as_electronic().filter(|p| !p.settings.is_empty())?;
+            Some(p.settings.iter().map(|(n, a)| format!("{n}: {a}")).collect::<Vec<_>>().join("; "))
+        },
+        set: |t, v| {
+            let DeviceType::Protection(Protection::ElectronicProtector(p)) = t else { return Err(FieldError::NotHere) };
+            // A feed drawn by itself has none to set until its channels are drawn or their number is typed.
+            if p.channels == 0 {
+                return Err(FieldError::NotHere);
+            }
+            p.settings = match v.map(str::trim).filter(|s| !s.is_empty()) {
+                Some(text) => read_settings(text, p.channels)?,
+                None => BTreeMap::new(),
+            };
+            Ok(())
+        },
+        reads: |v| read_settings(v, MAX_OUTPUT).is_ok(),
+    },
     rating_field!(
         "curve",
         "Trip curve",
@@ -774,7 +905,8 @@ pub(super) static FIELDS: &[RatingField] = &[
         Plate,
         CurrentRange,
         DeviceType::Protection(Protection::MotorBreaker(x)) => x.current_range,
-        DeviceType::Protection(Protection::Overload(x)) => x.current_range
+        DeviceType::Protection(Protection::Overload(x)) => x.current_range,
+        DeviceType::Protection(Protection::ElectronicProtector(x)) => x.current_range
     ),
     rating_field!(
         "trip_class",
@@ -845,7 +977,8 @@ pub(super) static FIELDS: &[RatingField] = &[
         DeviceType::Protection(Protection::Mcb(x)) => x.poles,
         DeviceType::Protection(Protection::Rcd(x)) => x.poles,
         DeviceType::Protection(Protection::Rcbo(x)) => x.poles,
-        DeviceType::Protection(Protection::MotorBreaker(x)) => x.poles
+        DeviceType::Protection(Protection::MotorBreaker(x)) => x.poles,
+        DeviceType::Protection(Protection::ElectronicProtector(x)) => x.poles
     ),
     rating_field!(
         "voltage",
@@ -856,7 +989,8 @@ pub(super) static FIELDS: &[RatingField] = &[
         DeviceType::Protection(Protection::Mcb(x)) => x.rated_voltage,
         DeviceType::Protection(Protection::Rcd(x)) => x.rated_voltage,
         DeviceType::Protection(Protection::Rcbo(x)) => x.rated_voltage,
-        DeviceType::Protection(Protection::MotorBreaker(x)) => x.rated_voltage
+        DeviceType::Protection(Protection::MotorBreaker(x)) => x.rated_voltage,
+        DeviceType::Protection(Protection::ElectronicProtector(x)) => x.rated_voltage
     ),
     RatingField {
         word: "outputs",
@@ -886,16 +1020,49 @@ pub(super) static FIELDS: &[RatingField] = &[
 fn read_outputs(text: &str, ways: u8) -> Result<BTreeMap<u8, Fuse>, FieldError> {
     let bad = |why: String| FieldError::Bad(format!("fuses by output, such as 1: 4 A; 2: 6.3 A, T ({why})"));
     let mut out = BTreeMap::new();
-    for part in text.split(';').map(str::trim).filter(|p| !p.is_empty()) {
-        let (n, fuse) = part.split_once(':').ok_or_else(|| bad(format!("'{part}' has no output number")))?;
-        let n = crate::naming::words::uint_canonical(n.trim(), u32::from(ways))
-            .and_then(|n| u8::try_from(n).ok())
-            .filter(|n| *n >= 1)
-            .ok_or_else(|| bad(format!("the outputs are 1 to {ways}")))?;
+    for (n, fuse) in by_output(text).map_err(|p| bad(format!("'{p}' has no output number")))? {
+        let n = output_number(n, ways).ok_or_else(|| bad(format!("the outputs are 1 to {ways}")))?;
         let fuse = crate::objects::devices::reading::read_fuse(fuse).map_err(|e| bad(format!("{n}: {e}")))?;
         if out.insert(n, fuse).is_some() {
             return Err(bad(format!("{n} is given twice")));
         }
     }
     Ok(out)
+}
+
+/// A number of channels: 1 to [`MAX_OUTPUT`].
+fn read_count(text: &str) -> Result<u8, FieldError> {
+    output_number(text.trim(), MAX_OUTPUT).ok_or_else(|| FieldError::Bad(format!("a number from 1 to {MAX_OUTPUT}")))
+}
+
+/// The currents `text` sets by channel, `n: current` separated by `;` (`1: 4 A; 2: 6 A`), on a protector of `channels`.
+///
+/// # Errors
+/// [`FieldError::Bad`]: a part with no channel number, a channel it does not have or given twice, or a current that does
+/// not read.
+fn read_settings(text: &str, channels: u8) -> Result<BTreeMap<u8, Amps>, FieldError> {
+    let bad = |why: String| FieldError::Bad(format!("currents by channel, such as 1: 4 A; 2: 6 A ({why})"));
+    let mut out = BTreeMap::new();
+    for (n, amps) in by_output(text).map_err(|p| bad(format!("'{p}' has no channel number")))? {
+        let n = output_number(n, channels).ok_or_else(|| bad(format!("the channels are 1 to {channels}")))?;
+        let amps = <Amps as crate::objects::devices::fields::FieldValue>::parse(amps).map_err(|_| bad(format!("'{amps}' is not a current")))?;
+        if out.insert(n, amps).is_some() {
+            return Err(bad(format!("{n} is given twice")));
+        }
+    }
+    Ok(out)
+}
+
+/// The parts of `text`, `n: value` separated by `;`, each as its number and its value.
+///
+/// # Errors
+/// A part with no number.
+fn by_output(text: &str) -> Result<Vec<(&str, &str)>, &str> {
+    let parts = text.split(';').map(str::trim).filter(|p| !p.is_empty());
+    parts.map(|p| p.split_once(':').map(|(n, v)| (n.trim(), v.trim())).ok_or(p)).collect()
+}
+
+/// `text` as the number of an output, 1 to `last`.
+fn output_number(text: &str, last: u8) -> Option<u8> {
+    crate::naming::words::uint_canonical(text, u32::from(last)).and_then(|n| u8::try_from(n).ok()).filter(|n| *n >= 1)
 }

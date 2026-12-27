@@ -39,10 +39,11 @@ impl Held {
     }
 }
 
-/// The images on `pages` of `doc` and the views of its panels there, each once.
+/// The images on `pages` of `doc`, the logos in their frames and the views of its panels with them, each once.
 fn shown(doc: &Document, pages: &[PageId]) -> BTreeSet<AssetHash> {
     let on = doc.placed_images().values().filter(|p| pages.contains(&p.page));
-    let images = on.filter_map(|p| doc.images().get(&p.image)).map(|i| i.hash);
+    let logos = ecad_electrical::images::logos_on(doc, pages);
+    let images = on.map(|p| p.image).chain(logos).filter_map(|id| doc.images().get(&id)).map(|i| i.hash);
     images.chain(pages.iter().flat_map(|p| crate::panel::views::shown(doc, *p))).collect()
 }
 
@@ -127,7 +128,7 @@ pub(crate) fn edited(doc: &Document, placed: &PlacedImage, e: &Entity) -> Result
         _ => QuarterTurn::R270,
     };
     let layer = doc.layers().iter().find(|(_, l)| l.name.eq_ignore_ascii_case(&e.common.layer)).map(|(id, _)| *id);
-    let layer = layer.ok_or_else(|| CmdError::refused(format!("No layer is called {}.", e.common.layer)))?;
+    let layer = layer.ok_or_else(|| CmdError::not_found("layer", format!("No layer is called {}.", e.common.layer)))?;
     let after = PlacedImage { at: Pt::new(p.center.x, p.center.y), size: [p.size.x, p.size.y], turn, layer, ..placed.clone() };
     match after.problem() {
         Some(why) => Err(CmdError::refused(format!("The image cannot be placed: {why}."))),

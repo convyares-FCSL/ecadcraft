@@ -3,7 +3,7 @@
 //!
 //! # Semantics
 //! - A [`TitleBlockLayout`] is the block's size and its items in drawing order: lines, static
-//!   texts, fields (a box showing one bound value), a revision table and vector logos. Coordinates
+//!   texts, fields (a box showing one bound value), a revision table and logos. Coordinates
 //!   are millimetres from the block's bottom-left corner, whatever the project's length unit.
 //! - A [`Binding`] names what a field shows (`project:drawing_number`, `page:number`,
 //!   `revision:ecr`, `print:sheet`). It is written as that text. Strict: an
@@ -23,6 +23,7 @@ use std::fmt;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 use crate::Primitive;
+use crate::naming::id::ImageId;
 
 /// Most items in one block. Guard: a hostile file cannot make a block unbounded, and it bounds
 /// the cost of drawing a frame and of the editor's frame.
@@ -411,13 +412,17 @@ pub enum BlockItem {
         #[serde(default, skip_serializing_if = "is_default")]
         newest: Newest,
     },
-    /// A vector logo, fitted into `at` keeping its proportions.
+    /// A logo, fitted into `at` keeping its proportions: the image it names, else its own drawing, else the project's
+    /// logo ([`ProjectSettings::logo`](crate::ProjectSettings::logo)).
     Logo {
         at: Rect,
         #[serde(default, skip_serializing_if = "String::is_empty")]
         name: String,
         #[serde(default)]
         prims: Vec<Primitive>,
+        /// An image kept in the project.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        image: Option<ImageId>,
     },
 }
 
@@ -487,7 +492,7 @@ impl BlockItem {
                     None
                 }
             }
-            BlockItem::Logo { at, name, prims } => {
+            BlockItem::Logo { at, name, prims, .. } => {
                 if !at.sane() {
                     Some(box_words())
                 } else if long(name) {
@@ -630,6 +635,11 @@ impl TitleBlockLayout {
             out.push(i);
         }
         (out, skipped)
+    }
+
+    /// The images its logos name.
+    pub fn logos(&self) -> impl Iterator<Item = ImageId> {
+        self.items.iter().take(MAX_ITEMS).filter_map(|i| if let BlockItem::Logo { image, .. } = i { *image } else { None })
     }
 
     /// Every binding a field of the block reads, in item order (with repeats).

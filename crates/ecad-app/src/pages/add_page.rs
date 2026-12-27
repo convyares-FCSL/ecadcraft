@@ -13,7 +13,8 @@
 //! opens and when the kind or the place changes; commits while it is open do not reach it.
 
 use ecad_electrical::reports::bom::Setup;
-use ecad_model::{DeviceId, FolderId, GenKind};
+use ecad_model::objects::report::{CABLE_LIST, Lists, PARTS_LIST, WIRE_LIST};
+use ecad_model::{DeviceId, FolderId, GenKind, ReportId};
 use ecad_text_macros::tr;
 use ecad_widgets::control::{Select, TextEntry};
 use ecad_widgets::dialog::{Dialog, action};
@@ -35,35 +36,34 @@ pub const CANCEL: &str = "ecad.addpage.cancel";
 const FIELD_WIDTH: f32 = 220.0;
 
 /// One kind the dialog offers: its kind and, for the graphic terminal strip pages, its style.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Offer {
     pub kind: GenKind,
     pub graphic: bool,
+    /// The report a report page shows, and its name.
+    pub report: Option<(ReportId, String)>,
 }
 
 impl Offer {
     /// Its name in the list.
-    pub fn label(self) -> &'static str {
-        if self.graphic { ecad_electrical::terminal_strips::pages::TITLE } else { self.kind.title() }
+    pub fn label(&self) -> &str {
+        match &self.report {
+            Some((_, name)) => name,
+            None if self.graphic => ecad_electrical::terminal_strips::pages::TITLE,
+            None => self.kind.title(),
+        }
     }
 }
 
-/// Every kind, in the order the list shows them.
-pub const OFFERS: [Offer; 13] = [
-    Offer { kind: GenKind::PlcNodes, graphic: false },
-    Offer { kind: GenKind::IoList, graphic: false },
-    Offer { kind: GenKind::IoTest, graphic: false },
-    Offer { kind: GenKind::TerminalBlocks, graphic: false },
-    Offer { kind: GenKind::TerminalBlocks, graphic: true },
-    Offer { kind: GenKind::Cables, graphic: false },
-    Offer { kind: GenKind::CableTypes, graphic: false },
-    Offer { kind: GenKind::Wires, graphic: false },
-    Offer { kind: GenKind::WireTypes, graphic: false },
-    Offer { kind: GenKind::BomLocation, graphic: false },
-    Offer { kind: GenKind::Cover, graphic: false },
-    Offer { kind: GenKind::Contents, graphic: false },
-    Offer { kind: GenKind::Revisions, graphic: false },
-];
+/// Every page there is to add, in the order the list shows them, with a page for each of `reports` among the lists.
+pub fn offers(reports: &[(ReportId, String)]) -> Vec<Offer> {
+    let page = |kind| Offer { kind, graphic: false, report: None };
+    let mut out: Vec<Offer> = [GenKind::PlcNodes, GenKind::IoList, GenKind::IoTest, GenKind::Network, GenKind::TerminalBlocks].map(page).into();
+    out.push(Offer { graphic: true, ..page(GenKind::TerminalBlocks) });
+    out.extend(reports.iter().map(|r| Offer { report: Some(r.clone()), ..page(GenKind::Report) }));
+    out.extend([GenKind::Cover, GenKind::Contents, GenKind::Revisions].map(page));
+    out
+}
 
 /// Where the page goes.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -82,17 +82,21 @@ pub struct Book {
     pub folders: Vec<(FolderId, String)>,
     /// The next free hundred above every page number and folder start (`800`).
     pub next_start: String,
+    /// The reports to choose from ([`ecad_electrical::reports::kept::ReportModels::offered`]).
+    pub reports: Vec<(ReportId, String)>,
     /// The terminal strips, by tag.
     pub strips: Vec<(DeviceId, String)>,
     /// How the project's BOM is made.
     pub bom: Setup,
-    /// The levels of its locations.
-    pub places: Vec<String>,
+    /// Which of the reports list parts.
+    pub parts: Vec<ReportId>,
 }
 
 /// The dialog's state.
 #[derive(Debug, Clone, PartialEq)]
 pub struct AddPage {
+    /// What it offers ([`offers`]), and the one chosen.
+    pub offers: Vec<Offer>,
     pub offer: usize,
     pub book: Book,
     /// How the BOM is made, when the page is one.
@@ -123,10 +127,13 @@ pub enum Out {
 }
 
 impl AddPage {
-    /// The dialog for `offer` (an index of [`OFFERS`]), with the Book read.
-    pub fn new(offer: usize, book: Book, read_only: bool) -> Self {
+    /// The dialog opened on the first page of kind `on`, or on that of report `report`, with the Book read.
+    pub fn new((on, report): (GenKind, Option<ReportId>), book: Book, read_only: bool) -> Self {
+        let offers = offers(&book.reports);
+        let offer = offers.iter().position(|o| o.kind == on && (report.is_none() || o.report.as_ref().map(|(id, _)| *id) == report)).unwrap_or(0);
         let folder_start = book.next_start.clone();
         AddPage {
+            offers,
             offer,
             bom: book.bom,
             book,
@@ -143,7 +150,12 @@ impl AddPage {
 
     /// The kind chosen.
     pub fn chosen(&self) -> Offer {
-        OFFERS.get(self.offer).copied().unwrap_or(OFFERS[0])
+        self.offers.get(self.offer).cloned().unwrap_or(Offer { kind: GenKind::PlcNodes, graphic: false, report: None })
+    }
+
+    /// Whether the page chosen lists parts, so is made as the BOM is.
+    fn lists_parts(&self) -> bool {
+        self.chosen().report.is_some_and(|(id, _)| self.book.parts.contains(&id))
     }
 
     /// The one strip the page shows; `None` for every strip, and for a page of another kind.
@@ -202,7 +214,7 @@ impl AddPage {
     /// The fields. Returns whether the kind or the place changed.
     fn body(&mut self, ui: &mut egui::Ui) -> bool {
         let mut changed = false;
-        let kinds: Vec<&str> = OFFERS.iter().map(|o| o.label()).collect();
+        let kinds: Vec<&str> = self.offers.iter().map(|o| o.label()).collect();
         prim::property_row(ui, tr!("cables.detail.page"), |ui| {
             changed |= Select::new(&mut self.offer, &kinds, tr!("cables.detail.page")).author_id(KIND).width(FIELD_WIDTH).show(ui).changed();
         });
@@ -213,8 +225,8 @@ impl AddPage {
                 Select::new(&mut self.strip, &strips, tr!("terminal_strips.detail.strip")).author_id(STRIP).width(FIELD_WIDTH).show(ui);
             });
         }
-        if self.chosen().kind == GenKind::BomLocation {
-            crate::reports::bom_setup::fields(ui, &mut self.bom, &self.book.places);
+        if self.lists_parts() {
+            crate::reports::bom_setup::fields(ui, &mut self.bom);
         }
         let mut places: Vec<String> = vec![tr!("pages.add_page.no_folder").to_string()];
         places.extend(self.book.folders.iter().map(|(_, p)| p.clone()));
@@ -250,6 +262,12 @@ impl AddPage {
     }
 }
 
+/// The reports of `doc` that list parts.
+fn of_parts(doc: &ecad_model::Document) -> Vec<ReportId> {
+    let all = ecad_electrical::reports::commands::report::in_order(doc).into_iter();
+    all.filter(|(_, r)| matches!(r.lists, Lists::Parts(_))).map(|(id, _)| id).collect()
+}
+
 /// The terminal strips of `doc`, by tag in natural order.
 fn strips_of(doc: &ecad_model::Document) -> Vec<(DeviceId, String)> {
     let mut strips: Vec<(DeviceId, String)> = doc
@@ -262,18 +280,18 @@ fn strips_of(doc: &ecad_model::Document) -> Vec<(DeviceId, String)> {
     strips
 }
 
-/// The offer a Project area starts the dialog on.
-pub fn offer_for(tab: crate::shell::ListsView) -> usize {
+/// The kind of page a Project area starts the dialog on, and which report.
+pub fn kind_for(tab: crate::shell::ListsView) -> (GenKind, Option<ReportId>) {
     use crate::shell::ListsView;
     let kind = match tab {
         ListsView::Plc => GenKind::PlcNodes,
         ListsView::TerminalBlocks => GenKind::TerminalBlocks,
-        ListsView::Cables => GenKind::Cables,
-        ListsView::Devices | ListsView::Reports => GenKind::BomLocation,
-        ListsView::Wires => GenKind::Wires,
+        ListsView::Devices | ListsView::Reports => return (GenKind::Report, Some(PARTS_LIST)),
+        ListsView::Wires => return (GenKind::Report, Some(WIRE_LIST)),
+        ListsView::Cables => return (GenKind::Report, Some(CABLE_LIST)),
         ListsView::Power | ListsView::Checks => GenKind::Contents,
     };
-    OFFERS.iter().position(|o| o.kind == kind).unwrap_or(0)
+    (kind, None)
 }
 
 impl crate::shell::app::App {
@@ -285,13 +303,14 @@ impl crate::shell::app::App {
             Book {
                 folders: ecad_electrical::pages::page_types::folder_paths(doc),
                 next_start: ecad_electrical::pages::page_types::next_start(doc),
+                reports: p.derived().reports(doc).offered(doc),
                 strips: strips_of(doc),
                 bom: Setup::of(doc),
-                places: crate::reports::bom_setup::location_levels(doc),
+                parts: of_parts(doc),
             }
         });
         let Ok(book) = book else { return };
-        self.dialogs.add_page = Some(AddPage::new(offer_for(tab), book, !self.project_writable()));
+        self.dialogs.add_page = Some(AddPage::new(kind_for(tab), book, !self.project_writable()));
         self.add_page_number();
     }
 
@@ -347,13 +366,16 @@ impl crate::shell::app::App {
         let Some(d) = self.dialogs.add_page.clone() else { return Ok(String::new()) };
         let offer = d.chosen();
         // How the BOM is made is the project's: its own step, before the page.
-        if offer.kind == GenKind::BomLocation
+        if d.lists_parts()
             && d.bom != d.book.bom
             && let Some(why) = crate::reports::bom_setup::line(d.bom, false).and_then(|line| self.run_line(&line))
         {
             return Err(crate::AppError::from(ecad_electrical::CmdError::refused(why)));
         }
-        let mut v = serde_json::json!({"generated": ecad_model::Word::word(offer.kind)});
+        let mut v = match &offer.report {
+            Some((report, _)) => serde_json::json!({"report": report.hex()}),
+            None => serde_json::json!({"generated": ecad_model::Word::word(offer.kind)}),
+        };
         if offer.graphic {
             v["style"] = serde_json::json!(ecad_electrical::defaults::strip_pages::GRAPHIC);
         }

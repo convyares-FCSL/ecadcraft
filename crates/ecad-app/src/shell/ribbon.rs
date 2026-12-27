@@ -1,5 +1,5 @@
 //! The ribbon under the title bar, as the suite's: the workspace tile at the left, then the tabs with
-//! Search commands (Ctrl+K) at the right, the tools in captioned groups and, in two rows, the groups'
+//! Search commands (Ctrl+Space) at the right, the tools in captioned groups and, in two rows, the groups'
 //! captions under them. Its contents are data ([`crate::commands::ribbon`]).
 //!
 //! - **The tile** shows the workspace and opens the switcher: the nine workspaces under four
@@ -11,7 +11,8 @@
 //! - **Captions** open the rest of the group: every button, and the tools of the tool groups it
 //!   lists, with their keys.
 //! - **Folding:** when the groups do not fit, they fold into their caption button in their data's
-//!   order (in Draw: Wire order first, then Number, then Modify), never cut.
+//!   order (in Draw: Wire order first, then Number, then Modify), never cut; one that fits in the room the
+//!   others leave stays open.
 //! - **One row** (a window under [`crate::shell::layout::TWO_ROW_MIN_H`] tall, or Preferences ▸
 //!   Layout): the label beside the icon and no captions; a group's list opens from its divider.
 
@@ -27,7 +28,6 @@ use crate::shell::{Tab, Workspace, bar};
 /// Accessible labels.
 pub const TILE: &str = "Workspace";
 pub const SEARCH: &str = "Search commands";
-pub const ADD_TAB: &str = "Add a tab";
 
 /// The ribbon's inset from the window's edges and between its cards.
 const INSET: f32 = 4.0;
@@ -52,6 +52,8 @@ const LIST_W: f32 = 14.0;
 
 /// Terminals' button that opens a menu.
 const ACCESSORY: Run = Run::Shell(ShellRun::Terminals(crate::commands::ribbon::TerminalsRun::Accessory));
+const TO_POSITION: Run = Run::Shell(ShellRun::Terminals(crate::commands::ribbon::TerminalsRun::ToPosition));
+const SIDE_PANELS: Run = Run::Shell(ShellRun::SidePanels);
 
 /// What a click in the ribbon asks for, done after the frame's drawing.
 enum Ask {
@@ -72,10 +74,16 @@ pub struct RibbonState {
     pub popout: Option<&'static str>,
     /// Terminals' Accessory menu is open.
     pub accessories: bool,
-    /// The name typed there for an accessory of one's own.
+    /// Terminals' list of fuse terminals to make strip positions of is open.
+    pub fuses: bool,
+    /// View ▸ Panels' list is open.
+    pub panels: bool,
+    /// The name typed in Accessory's menu for one of one's own.
     pub accessory_name: String,
     /// Terminals' Paste was pressed: the window asks the system for the clipboard's text.
     pub paste: bool,
+    /// Rows a button made, as CSV with how many there are: they go on the clipboard at the next frame.
+    pub copy: Option<(String, usize)>,
     /// What a button did or why it could not, for the bottom bar to say at the next frame.
     pub said: Option<String>,
 }
@@ -84,6 +92,9 @@ pub struct RibbonState {
 pub fn show(t: &mut App, ui: &mut egui::Ui, rect: Rect, one_row: bool) {
     if let Some(words) = t.ribbon.said.take() {
         crate::shell::status_bar::say(ui.ctx(), &words);
+    }
+    if let Some((csv, rows)) = t.ribbon.copy.take() {
+        crate::workspace::copy_csv(ui.ctx(), csv, rows);
     }
     if std::mem::take(&mut t.ribbon.paste) {
         ui.ctx().send_viewport_cmd(egui::ViewportCommand::RequestPaste);
@@ -102,6 +113,17 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, rect: Rect, one_row: bool) {
     });
 }
 
+/// The workspace tile's place in the ribbon's `rect`.
+fn tile_in(rect: Rect) -> Rect {
+    Rect::from_min_size(rect.min + vec2(INSET * 2.0, INSET), vec2(size::WORKSPACE_TILE, rect.height() - 2.0 * INSET))
+}
+
+/// The place in `rect` of the card holding the tabs and the tools.
+fn card_in(rect: Rect) -> Rect {
+    let tile = tile_in(rect);
+    Rect::from_min_max(pos2(tile.right() + INSET * 2.0, tile.top()), pos2(rect.right() - INSET * 2.0, tile.bottom()))
+}
+
 /// The ribbon's tile and card, in its floating layer.
 fn floating(t: &mut App, ui: &mut egui::Ui, rect: Rect, one_row: bool) {
     let page = t.page_type();
@@ -112,7 +134,7 @@ fn floating(t: &mut App, ui: &mut egui::Ui, rect: Rect, one_row: bool) {
     // One common background: the backdrop (and on a page the canvas) runs under the ribbon up to the
     // title bar; the ribbon's tile and card float on it.
     // The tile.
-    let tile = Rect::from_min_size(rect.min + vec2(INSET * 2.0, INSET), vec2(size::WORKSPACE_TILE, rect.height() - 2.0 * INSET));
+    let tile = tile_in(rect);
     shadow(ui, tile);
     if tile_button(ui, tile, workspace, t.ribbon.switcher, one_row) {
         t.ribbon.switcher = !t.ribbon.switcher;
@@ -122,7 +144,7 @@ fn floating(t: &mut App, ui: &mut egui::Ui, rect: Rect, one_row: bool) {
     }
 
     // The card holding the tabs and the tools.
-    let card = Rect::from_min_max(pos2(tile.right() + INSET * 2.0, tile.top()), pos2(rect.right() - INSET * 2.0, tile.bottom()));
+    let card = card_in(rect);
     shadow(ui, card);
     ui.allocate_rect(card, egui::Sense::hover());
     card_frame(ui, card);
@@ -137,7 +159,7 @@ fn floating(t: &mut App, ui: &mut egui::Ui, rect: Rect, one_row: bool) {
     let tools_h = if one_row { TOOLS_ONE_ROW_H } else { TOOLS_H };
     let tools = Rect::from_min_size(pos2(card.left(), tabs_row.bottom()), vec2(card.width(), tools_h));
     let captions = (!one_row).then(|| Rect::from_min_max(pos2(card.left(), tools.bottom()), pos2(card.right(), card.bottom())));
-    let groups = ribbon::groups(workspace, tab, page);
+    let groups = groups_now(t);
     groups_row(t, ui, tools, captions, groups, one_row, &mut asks);
 
     for ask in asks {
@@ -297,11 +319,7 @@ fn tabs(ui: &mut egui::Ui, row: Rect, w: Workspace, current: Tab, page: PageType
         }
         x = r.right() + space::XXS;
     }
-    // "+" adds a tab of one's own: not built.
-    let plus = Rect::from_center_size(pos2(x + size::CONTROL_SMALL / 2.0, y), vec2(size::CONTROL_SMALL, size::CONTROL_SMALL));
-    bar::icon_button(ui, plus, Icon::Plus, crate::text::label(ADD_TAB), space::L, false)
-        .on_disabled_hover_text(crate::shell::title_bar::not_in_release(tr!("shell.ribbon.add_tab_why")));
-    plus.right() + space::M
+    x + space::M
 }
 
 /// A tab's name: Draw's first tab is the page type's.
@@ -312,7 +330,7 @@ pub(crate) fn tab_label(tab: Tab, w: Workspace, page: PageType) -> &'static str 
     }
 }
 
-/// Search commands at the right of the tab row (Ctrl+K), when there is room.
+/// Search commands at the right of the tab row (Ctrl+Space), when there is room.
 pub(crate) fn search(t: &mut App, ui: &mut egui::Ui, row: Rect, left: f32) {
     let w = SEARCH_W.min(row.right() - space::S - left);
     if w < SEARCH_W / 2.0 {
@@ -321,17 +339,22 @@ pub(crate) fn search(t: &mut App, ui: &mut egui::Ui, row: Rect, left: f32) {
     let field =
         Rect::from_min_size(pos2(row.right() - space::S - w, row.center().y - size::CONTROL_SMALL / 2.0 + space::XXS), vec2(w, size::CONTROL_SMALL));
     let was = t.search.query.clone();
+    let mut escaped = false;
     crate::shell::in_rect(ui, field, "ecad.ribbon.search", |ui| {
-        ecad_widgets::prim::Field::new(&mut t.search.query, ecad_widgets::prim::FieldKind::Search, crate::text::label(SEARCH))
+        escaped = ecad_widgets::prim::Field::new(&mut t.search.query, ecad_widgets::prim::FieldKind::Search, crate::text::label(SEARCH))
             .placeholder(crate::text::label(SEARCH))
             .width(w)
             .height(size::CONTROL_SMALL)
-            .show(ui);
+            .show(ui)
+            .lost_focus()
+            && crate::shell::keys::escape_pressed(ui.ctx());
     });
     if let Some(k) = crate::shell::keymap::first_words("search") {
         keycap(ui, pos2(field.right() - space::S, field.center().y), &k, true);
     }
-    if t.search.query != was {
+    if escaped {
+        t.search.close();
+    } else if t.search.query != was {
         t.search.open = true;
     }
 }
@@ -359,9 +382,45 @@ fn button_width(ui: &egui::Ui, b: &Button, one_row: bool) -> f32 {
     widget(b, key_text(b).as_deref(), one_row).width(ui)
 }
 
-/// A group's width unfolded.
-fn group_width(ui: &egui::Ui, g: &Group, one_row: bool) -> f32 {
-    let buttons: f32 = g.buttons.iter().map(|b| button_width(ui, b, one_row)).sum();
+/// How much of a group the ribbon shows.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Shown {
+    /// Every button.
+    Whole,
+    /// All but the early buttons up to this one's number ([`Button::early`]), which are in its caption's list.
+    Short(u8),
+    /// Its caption alone.
+    Folded,
+}
+
+/// Whether `b` is on the ribbon with `shown` of its group.
+fn is_on_ribbon(b: &Button, shown: Shown) -> bool {
+    match shown {
+        Shown::Whole => true,
+        Shown::Short(gone) => b.early == 0 || b.early > gone,
+        Shown::Folded => false,
+    }
+}
+
+/// The buttons of `g` on the ribbon.
+fn on_ribbon(g: &Group, shown: Shown) -> impl Iterator<Item = &'static Button> {
+    g.buttons.iter().filter(move |b| is_on_ribbon(b, shown))
+}
+
+/// `g` with all its early buttons in its list: the least of it that is not folded.
+fn shortest(g: &Group) -> Shown {
+    match g.buttons.iter().map(|b| b.early).max() {
+        Some(n) if n > 0 => Shown::Short(n),
+        _ => Shown::Whole,
+    }
+}
+
+/// A group's width with `shown` of it.
+fn group_width(ui: &egui::Ui, g: &Group, shown: Shown, one_row: bool) -> f32 {
+    if shown == Shown::Folded {
+        return folded_width(ui, g);
+    }
+    let buttons: f32 = on_ribbon(g, shown).map(|b| button_width(ui, b, one_row)).sum();
     let caption = bar::text_width(ui, crate::text::label(g.caption), ui_type::CAPTION) + 2.0 * space::M;
     // In one row the list opens from a narrow button at the group's right end.
     let list = if one_row { LIST_W } else { 0.0 };
@@ -373,48 +432,97 @@ fn folded_width(ui: &egui::Ui, g: &Group) -> f32 {
     bar::text_width(ui, crate::text::label(g.caption), ui_type::BODY) + size::TOOL_ICON + size::CHEVRON + 2.0 * FOLDED_PAD
 }
 
-/// Which groups fold so the rest fit in `room`: in their `fold` order, lowest first.
-fn folded(ui: &egui::Ui, groups: &[Group], room: f32, one_row: bool) -> Vec<bool> {
-    let mut folded = vec![false; groups.len()];
-    let width = |f: &[bool]| -> f32 { groups.iter().zip(f).map(|(g, f)| if *f { folded_width(ui, g) } else { group_width(ui, g, one_row) }).sum() };
+/// How much of each group is shown so that they fit in `room`: first the early buttons go into their groups' lists, then
+/// whole groups fold, each in the groups' `fold` order, lowest first. In the room left, the folded groups that fit in it open
+/// again, highest first, then the early buttons that fit come back.
+fn fitted(ui: &egui::Ui, groups: &[Group], room: f32, one_row: bool) -> Vec<Shown> {
+    let mut shown = vec![Shown::Whole; groups.len()];
+    let width = |f: &[Shown]| -> f32 { groups.iter().zip(f).map(|(g, f)| group_width(ui, g, *f, one_row)).sum() };
     let mut order: Vec<usize> = (0..groups.len()).collect();
     order.sort_by_key(|i| (groups.get(*i).map_or(0, |g| g.fold), std::cmp::Reverse(*i)));
-    for i in order {
-        if width(&folded) <= room {
+    let has = |i: usize, early: u8| groups.get(i).is_some_and(|g| g.buttons.iter().any(|b| b.early == early));
+    let last = groups.iter().flat_map(|g| g.buttons).map(|b| b.early).max().unwrap_or(0);
+    let short = (1..=last).flat_map(|n| order.iter().filter(move |i| has(**i, n)).map(move |i| (*i, Shown::Short(n))));
+    let steps = short.chain(order.iter().map(|i| (*i, Shown::Folded)));
+    for (i, to) in steps {
+        if width(&shown) <= room {
             break;
         }
-        if let Some(f) = folded.get_mut(i) {
-            *f = true;
+        if let Some(s) = shown.get_mut(i) {
+            *s = to;
         }
     }
-    folded
+    // A wide group that folded can leave room for narrower ones that folded before it.
+    for i in order.iter().rev() {
+        let (Some(s), Some(g)) = (shown.get_mut(*i).filter(|s| **s == Shown::Folded), groups.get(*i)) else { continue };
+        *s = shortest(g);
+        if width(&shown) > room
+            && let Some(s) = shown.get_mut(*i)
+        {
+            *s = Shown::Folded;
+        }
+    }
+    // The room still left takes the early buttons that fit in it again, the last to go first, but the first to go never
+    // beside a group that folded just before theirs: a whole group is worth more than one of those.
+    for (n, i) in order.iter().enumerate().rev() {
+        let before = n.checked_sub(1).and_then(|n| shown.get(*order.get(n)?));
+        let least = if before == Some(&Shown::Folded) { 1 } else { 0 };
+        while let Some(Shown::Short(gone)) = shown.get(*i).copied().filter(|s| *s != Shown::Short(least)) {
+            let more = if gone > 1 { Shown::Short(gone - 1) } else { Shown::Whole };
+            if let Some(s) = shown.get_mut(*i) {
+                *s = more;
+            }
+            if width(&shown) > room {
+                if let Some(s) = shown.get_mut(*i) {
+                    *s = Shown::Short(gone);
+                }
+                break;
+            }
+        }
+    }
+    shown
 }
 
 /// The groups in the tools row, and their captions under it in two rows.
 fn groups_row(t: &mut App, ui: &mut egui::Ui, tools: Rect, captions: Option<Rect>, groups: &[Group], one_row: bool, asks: &mut Vec<Ask>) {
-    let folded = folded(ui, groups, tools.width() - 2.0 * space::S, one_row);
+    let fitted = fitted(ui, groups, tools.width() - 2.0 * space::S, one_row);
     let mut x = tools.left() + space::S;
-    for (g, fold) in groups.iter().zip(folded) {
-        let w = if fold { folded_width(ui, g) } else { group_width(ui, g, one_row) };
+    for (g, shown) in groups.iter().zip(fitted) {
+        let w = group_width(ui, g, shown, one_row);
         let area = Rect::from_min_size(pos2(x, tools.top()), vec2(w, tools.height()));
         let caption = captions.map(|c| Rect::from_min_size(pos2(x, c.top()), vec2(w, c.height())));
-        if fold {
+        // The list of a button that is not on the ribbon opens under its group.
+        if g.buttons.iter().any(|b| b.run == TO_POSITION && !is_on_ribbon(b, shown)) {
+            t.show_fuse_terminals(ui, area.union(caption.unwrap_or(area)));
+        }
+        if shown == Shown::Folded {
             let r = area.union(caption.unwrap_or(area));
             folded_group(t, ui, r, g, asks);
             if g.buttons.iter().any(|b| b.run == ACCESSORY) {
                 t.accessory_popup(ui, r);
             }
+            if g.buttons.iter().any(|b| b.run == SIDE_PANELS) {
+                t.panels_popup(ui, r);
+            }
         } else {
             let mut bx = area.left() + space::S;
-            for b in g.buttons {
+            for b in on_ribbon(g, shown) {
                 let bw = button_width(ui, b, one_row);
                 let r = Rect::from_min_size(pos2(bx, area.top() + space::XXS), vec2(bw, area.height() - 2.0 * space::XXS));
-                let was_open = t.ribbon.accessories;
+                let was_open = (b.run == ACCESSORY && t.ribbon.accessories)
+                    || (b.run == TO_POSITION && t.ribbon.fuses)
+                    || (b.run == SIDE_PANELS && t.ribbon.panels);
+                if b.run == TO_POSITION {
+                    t.show_fuse_terminals(ui, r);
+                }
                 if b.run == ACCESSORY {
                     t.accessory_popup(ui, r);
                 }
-                // A click on Accessory while its menu is open only closes the menu.
-                if let Some(run) = tool_button(t, ui, r, b, one_row).filter(|run| *run != ACCESSORY || !was_open) {
+                if b.run == SIDE_PANELS {
+                    t.panels_popup(ui, r);
+                }
+                // A click on Accessory or Panels while its menu is open only closes the menu.
+                if let Some(run) = tool_button(t, ui, r, b, one_row).filter(|_| !was_open) {
                     asks.push(Ask::Run(run));
                 }
                 if let Run::Shell(ShellRun::Mode(m)) = b.run
@@ -491,12 +599,15 @@ fn lit(t: &mut App, b: &Button) -> bool {
     match b.run {
         Run::Action(id) => actions::find(id).is_some_and(|a| a.is_tool() && runs(a.command)),
         Run::Group(g) => g.tools().iter().any(|a| a.is_tool() && runs(a.command)),
+        Run::Shell(ShellRun::Filters) => t.shell.filter.is_on(),
         Run::Shell(ShellRun::Mode(m)) => crate::shell::toggles::is_on(&t.cad.session.drafting_settings(), t.toggle_view(), m),
+        Run::Shell(ShellRun::SidePanels) => t.ribbon.panels,
         Run::Shell(ShellRun::Panel(tab)) => t.card_is_open(crate::shell::cards::Card::of_left(tab)),
         Run::Shell(ShellRun::Properties) => {
             t.card_is_open(crate::shell::cards::Card::Device) && t.shell.state.right_tab == crate::shell::RightTab::Device
         }
-        Run::Shell(ShellRun::Checks) => t.checks_shown(),
+        Run::Shell(ShellRun::Checks) => t.checks_shown() && t.panel.checks.page().is_none(),
+        Run::Shell(ShellRun::PageChecks) => t.checks_shown() && t.panel.checks.page().is_some(),
         Run::Shell(ShellRun::Show(w)) => t.shown_now().is_some_and(|x| x.what() == w),
         Run::Shell(ShellRun::Split) => t.shell.state.companion.is_some(),
         Run::Shell(ShellRun::Parts(crate::commands::ribbon::PartsRun::Group)) => t.parts_by_part(),
@@ -506,8 +617,13 @@ fn lit(t: &mut App, b: &Button) -> bool {
             crate::commands::ribbon::CalcRun::Peak => r.power.peak,
             crate::commands::ribbon::CalcRun::Diversity => r.power.diversity,
             crate::commands::ribbon::CalcRun::AboveWarn => r.power.current.above_only,
-            crate::commands::ribbon::CalcRun::GoPage | crate::commands::ribbon::CalcRun::GoPanel => false,
+            crate::commands::ribbon::CalcRun::GoPage
+            | crate::commands::ribbon::CalcRun::GoPanel
+            | crate::commands::ribbon::CalcRun::SourceOnPanel => false,
         }),
+        Run::Shell(ShellRun::Plc(crate::commands::ribbon::PlcRun::NotUsed)) => {
+            t.dialogs.reports.as_ref().and_then(|r| r.io.picked_channel()).is_some_and(|r| r.not_used)
+        }
         _ => false,
     }
 }
@@ -526,6 +642,7 @@ fn tool_button(t: &mut App, ui: &mut egui::Ui, r: Rect, b: &Button, one_row: boo
             let more = if resp.hovered() || resp.has_focus() { t.row_goes_with(b.run) } else { None };
             match more {
                 Some(more) => resp.on_hover_text(format!("{name}\n{more}")),
+                None if b.run.more().is_some() => resp.on_hover_text(format!("{name}\n{}", tr!("shell.ribbon.right_click_for_more"))),
                 None => resp.on_hover_text(&name),
             }
         }
@@ -544,6 +661,18 @@ fn tool_button(t: &mut App, ui: &mut egui::Ui, r: Rect, b: &Button, one_row: boo
             group_list(t, ui, r, &g, &mut asks);
         }
         return asks.into_iter().find_map(|a| if let Ask::Run(r) = a { Some(r) } else { None });
+    }
+    if let Some(g) = b.run.more().map(|m| m.group(t.shell.state.last_export)) {
+        if resp.secondary_clicked() {
+            t.ribbon.open = if t.ribbon.open == Some(g.caption) { None } else { Some(g.caption) };
+        }
+        if t.ribbon.open == Some(g.caption) {
+            let mut asks = Vec::new();
+            group_list(t, ui, r, &g, &mut asks);
+            if let Some(run) = asks.into_iter().find_map(|a| if let Ask::Run(r) = a { Some(r) } else { None }) {
+                return Some(run);
+            }
+        }
     }
     (resp.clicked() && can.is_ok()).then_some(b.run)
 }
@@ -626,7 +755,7 @@ fn folded_group(t: &mut App, ui: &mut egui::Ui, r: Rect, g: &Group, asks: &mut V
     if resp.hovered() || open {
         ui.painter().rect_filled(r, ecad_widgets::style::corner(radius::BUTTON), ecad_widgets::color(if open { s.active } else { s.hover }));
     }
-    let icon = g.buttons.first().map_or(Icon::ChevronDown, |b| b.icon);
+    let icon = on_ribbon(g, shortest(g)).next().map_or(Icon::ChevronDown, |b| b.icon);
     let icon_rect = Rect::from_center_size(pos2(r.left() + FOLDED_PAD + size::TOOL_ICON / 2.0, r.center().y), vec2(size::TOOL_ICON, size::TOOL_ICON));
     ecad_widgets::icons::paint(ui.painter(), icon_rect, icon, ecad_widgets::color(s.text_2));
     let end = bar::text_at(ui, icon_rect.right() + space::S, r.center().y, caption, ui_type::BODY, ecad_widgets::color(s.text));
@@ -649,10 +778,18 @@ pub fn group_name(g: &Group) -> String {
     tr!("shell.ribbon.caption_group", caption = crate::text::label(g.caption).to_string())
 }
 
-/// The list a caption opens under `at`: the group's buttons, then its tool groups' tools.
+/// The list a caption opens under `at`: the group's buttons, each with its own list's rows after it, then its tool groups'
+/// tools.
 fn group_list(t: &mut App, ui: &mut egui::Ui, at: Rect, g: &Group, asks: &mut Vec<Ask>) {
     let s = ecad_widgets::SHELL;
-    let rows: Vec<(Button, Result<(), Greyed>, bool)> = g.buttons.iter().map(|b| (*b, enabled(t, b), lit(t, b))).collect();
+    let last = t.shell.state.last_export;
+    let listed = |b: &Button| {
+        let tool = |a: &actions::Action| b.run == Run::Action(a.id);
+        g.buttons.iter().any(|x| x.run == b.run) || g.tools.iter().any(|tg| tg.tools().into_iter().chain(tg.link()).any(tool))
+    };
+    let more = |b: &Button| b.run.more().map(|m| m.group(last).buttons).unwrap_or_default().iter().copied().filter(|x| !listed(x));
+    let buttons = g.buttons.iter().flat_map(|b| std::iter::once(*b).chain(more(b)));
+    let rows: Vec<(Button, Result<(), Greyed>, bool)> = buttons.map(|b| (b, enabled(t, &b), lit(t, &b))).collect();
     let tools: Vec<(&'static actions::Action, Result<(), Greyed>)> = g
         .tools
         .iter()
@@ -722,7 +859,9 @@ impl App {
             let doc = p.ledger.document();
             match doc.pages().get(&page).map(|x| &x.kind) {
                 Some(ecad_model::PageKind::PanelLayout { .. }) => PageType::Panel,
-                Some(ecad_model::PageKind::Generated(_) | ecad_model::PageKind::TerminalStrip { .. }) => PageType::Report,
+                Some(ecad_model::PageKind::Generated(_) | ecad_model::PageKind::TerminalStrip { .. } | ecad_model::PageKind::Report { .. }) => {
+                    PageType::Report
+                }
                 _ => match ecad_electrical::styles::page::type_of(doc, page) {
                     ecad_model::StyleRef::Builtin(w) if w == "singleline" => PageType::SingleLine,
                     ecad_model::StyleRef::Builtin(w) if w == ecad_electrical::styles::page::REPORT => PageType::Report,
@@ -738,8 +877,21 @@ impl App {
         let open = self.project_open();
         let need = |ok: bool| if ok { Ok(()) } else { Err(Greyed::from(tr!("shell.ribbon.open_a_project").to_string())) };
         match s {
-            ShellRun::Mode(_) | ShellRun::Panel(_) | ShellRun::Properties | ShellRun::Checks | ShellRun::Split => Ok(()),
+            ShellRun::Mode(_) | ShellRun::SidePanels | ShellRun::Panel(_) | ShellRun::Properties | ShellRun::Checks | ShellRun::Split => Ok(()),
+            ShellRun::PageChecks => need(open && self.panel.active.is_some()),
+            ShellRun::StepCheck(_) => need(open).and_then(|()| {
+                if self.panel.checks.can_step() { Ok(()) } else { Err(Greyed::from(tr!("shell.ribbon.no_check_to_go_to").to_string())) }
+            }),
+            ShellRun::ZoomSelection => need(open).and_then(|()| {
+                if self.cad.session.selection().is_empty() {
+                    Err(Greyed::from(tr!("shell.ribbon.select_something_first").to_string()))
+                } else {
+                    Ok(())
+                }
+            }),
+            ShellRun::ReportPage(r) => need(open).and_then(|()| self.report_page_enabled(r)),
             ShellRun::Fit
+            | ShellRun::Filters
             | ShellRun::Show(_)
             | ShellRun::SheetSettings
             | ShellRun::TitleBlocks
@@ -747,6 +899,10 @@ impl App {
             | ShellRun::TableExport(_) => need(open),
             ShellRun::ImportList(_) | ShellRun::Labels => need(open),
             ShellRun::TableAddPage => need(open && self.shell.lists != crate::shell::ListsView::Checks),
+            ShellRun::TableUpdatePage => {
+                need(open)?;
+                if self.project_writable() { Ok(()) } else { Err(Greyed::from(crate::text::label(actions::READ_ONLY))) }
+            }
             ShellRun::TableColumns => need(open),
             ShellRun::TableGroup => need(open).and_then(|()| {
                 if self.shell.lists == crate::shell::ListsView::Devices {
@@ -762,6 +918,11 @@ impl App {
                     Err(Greyed::from(tr!("shell.ribbon.pick_a_source_first").to_string()))
                 }
             }),
+            ShellRun::Calc(crate::commands::ribbon::CalcRun::SourceOnPanel) => need(open).and_then(|()| {
+                let source = self.dialogs.reports.as_ref().and_then(|r| r.power.selected()).map(|l| l.key.device);
+                let source = source.ok_or_else(|| Greyed::from(tr!("shell.ribbon.pick_a_source_first")))?;
+                if self.is_on_panel(source) { Ok(()) } else { Err(Greyed::from(tr!("workspace.rows.not_on_a_panel"))) }
+            }),
             ShellRun::Calc(crate::commands::ribbon::CalcRun::GoPanel) => need(open).and_then(|()| {
                 match self.dialogs.reports.as_ref().map(|r| (r.power.selected_card().is_some(), r.power.picked_page().is_some())) {
                     Some((true, true)) => Ok(()),
@@ -771,6 +932,7 @@ impl App {
             }),
             ShellRun::Calc(_) => need(open),
             ShellRun::Panels(r) => self.panels_run_enabled(r),
+            ShellRun::DeleteEnclosure => need(open).and_then(|()| self.can_delete_enclosure()),
             ShellRun::PanelLabel(r) => self.panel_label_enabled(r),
             ShellRun::Library(r) => self.library_run_enabled(r),
             ShellRun::Revision(r) => self.revision_run_enabled(r),
@@ -804,9 +966,17 @@ impl App {
                 }
             }),
             ShellRun::Row(r) => self.row_run_enabled(r),
+            ShellRun::Publish(crate::commands::ribbon::PublishRun::NewSet | crate::commands::ribbon::PublishRun::DuplicateSet) => {
+                need(open).and_then(|()| self.publish_can_edit_set(false))
+            }
+            ShellRun::Publish(crate::commands::ribbon::PublishRun::RenameSet | crate::commands::ribbon::PublishRun::DeleteSet) => {
+                need(open).and_then(|()| self.publish_can_edit_set(true))
+            }
             ShellRun::Publish(crate::commands::ribbon::PublishRun::TickAll) => need(open).and_then(|()| {
                 if self.publish.excluded.is_empty() { Err(Greyed::from(tr!("shell.ribbon.every_page_is_ticked").to_string())) } else { Ok(()) }
             }),
+            ShellRun::Publish(crate::commands::ribbon::PublishRun::ChangedOnly) => need(open)
+                .and_then(|()| if self.issued_revisions().is_empty() { Err(Greyed::from(tr!("shell.compare.nothing_issued"))) } else { Ok(()) }),
             ShellRun::Publish(crate::commands::ribbon::PublishRun::Release) => need(open),
             ShellRun::Publish(crate::commands::ribbon::PublishRun::ExportPdf) => need(open).and_then(|()| self.publish_can_export(false)),
             ShellRun::Publish(crate::commands::ribbon::PublishRun::ExportDxf) => need(open).and_then(|()| self.publish_can_export(true)),
@@ -814,7 +984,22 @@ impl App {
                 crate::commands::ribbon::PlcRun::ExportVariables => Ok(()),
                 crate::commands::ribbon::PlcRun::GoPage if self.dialogs.reports.as_ref().is_some_and(|r| r.io.selected_slot().is_some()) => Ok(()),
                 crate::commands::ribbon::PlcRun::GoPage => Err(Greyed::from(tr!("shell.ribbon.pick_a_slot_first").to_string())),
+                crate::commands::ribbon::PlcRun::Connect | crate::commands::ribbon::PlcRun::NetworkAddress => {
+                    match self.dialogs.reports.as_ref().and_then(|r| r.io.net_picked()).map(|r| r.on) {
+                        None => Err(Greyed::from(tr!("plc.addresses.pick_a_node_first"))),
+                        Some(Some((_, Some(_)))) => Ok(()),
+                        Some(_) => Err(Greyed::from(tr!("plc.list.add_its_network_first"))),
+                    }
+                }
                 _ if !self.writable() => Err(Greyed::from(crate::text::label(actions::READ_ONLY))),
+                crate::commands::ribbon::PlcRun::NotUsed if self.dialogs.reports.as_ref().is_none_or(|r| r.io.picked_channel().is_none()) => {
+                    Err(Greyed::from(tr!("plc.list.pick_a_channel_first")))
+                }
+                crate::commands::ribbon::PlcRun::AddNetwork => match self.dialogs.reports.as_ref().and_then(|r| r.io.net_picked()).map(|r| r.on) {
+                    None => Err(Greyed::from(tr!("plc.addresses.pick_a_node_first"))),
+                    Some(Some(_)) => Ok(()),
+                    Some(None) => Err(Greyed::from(tr!("plc.list.no_cpu_or_coupler"))),
+                },
                 crate::commands::ribbon::PlcRun::Addresses if self.dialogs.reports.as_ref().is_none_or(|r| r.io.node().is_none()) => {
                     Err(Greyed::from(tr!("plc.addresses.pick_a_node_first").to_string()))
                 }
@@ -826,7 +1011,12 @@ impl App {
                 }
                 _ => Ok(()),
             }),
-            ShellRun::NewPage | ShellRun::NewFolder | ShellRun::RenumberPages | ShellRun::Renumber | ShellRun::RenumberWires => {
+            ShellRun::NewPage
+            | ShellRun::NewFolder
+            | ShellRun::RenumberPages
+            | ShellRun::Renumber
+            | ShellRun::RenumberWires
+            | ShellRun::NumberWires => {
                 need(open).and_then(|()| if self.writable() { Ok(()) } else { Err(Greyed::from(crate::text::label(actions::READ_ONLY))) })
             }
             ShellRun::RenamePage | ShellRun::DuplicatePage | ShellRun::DeletePage | ShellRun::MovePage(_) => {
@@ -873,6 +1063,7 @@ impl App {
                 }
             }
             Run::Shell(s) => match s {
+                ShellRun::SidePanels => self.ribbon.panels = true,
                 ShellRun::Panel(tab) => self.toggle_panel(tab),
                 ShellRun::Mode(m) => {
                     let settings = self.cad.session.drafting_settings();
@@ -881,10 +1072,17 @@ impl App {
                 }
                 ShellRun::Properties => self.toggle_inspector(crate::shell::RightTab::Device),
                 ShellRun::Checks => self.show_checks(),
+                ShellRun::PageChecks => self.show_page_checks(),
+                ShellRun::StepCheck(forward) => self.step_check(forward),
                 ShellRun::Show(what) => self.show_on_page(what),
                 ShellRun::Fit => {
                     self.fit_sheet();
                 }
+                ShellRun::ZoomSelection => {
+                    self.zoom_to_selection();
+                }
+                ShellRun::Filters => self.shell.open_filter = true,
+                ShellRun::ReportPage(r) => self.report_page_run(r),
                 ShellRun::Split => {
                     self.shell.state.companion = match self.shell.state.companion {
                         Some(_) => None,
@@ -923,6 +1121,11 @@ impl App {
                 }
                 ShellRun::RenumberPages => self.panel_action(P::RenumberPages(None)),
                 ShellRun::Renumber => self.panel_action(P::Renumber),
+                ShellRun::NumberWires => {
+                    if let Err(e) = self.number_wires(actions::WireRun::Unnumbered) {
+                        self.ribbon.said = Some(e.to_string());
+                    }
+                }
                 ShellRun::RenumberWires => {
                     let picked = self.dialogs.reports.as_ref().map(|r| r.wires.picked()).unwrap_or_default();
                     self.open_renumber_wires(&picked);
@@ -930,6 +1133,8 @@ impl App {
                 ShellRun::TableExport(to) => self.shell.state.table_export = Some(to),
                 ShellRun::ImportList(kind) => self.open_import_list(kind),
                 ShellRun::Labels => self.open_labels(),
+                ShellRun::TableAddPage if crate::reports::to_page::Whose::of(self.shell.lists).is_some() => self.open_to_page(false),
+                ShellRun::TableUpdatePage => self.open_to_page(true),
                 ShellRun::TableAddPage => self.open_add_page(self.shell.lists),
                 ShellRun::TableColumns => self.open_columns(),
                 ShellRun::TableGroup => {
@@ -943,7 +1148,12 @@ impl App {
                     };
                     d.table.view.set_group(&d.source, next);
                 }
+                ShellRun::Publish(crate::commands::ribbon::PublishRun::NewSet) => self.publish_new_set(false),
+                ShellRun::Publish(crate::commands::ribbon::PublishRun::DuplicateSet) => self.publish_new_set(true),
+                ShellRun::Publish(crate::commands::ribbon::PublishRun::RenameSet) => self.publish.sets.start_rename(),
+                ShellRun::Publish(crate::commands::ribbon::PublishRun::DeleteSet) => self.publish_delete_set(),
                 ShellRun::Publish(crate::commands::ribbon::PublishRun::TickAll) => self.publish.select_all(),
+                ShellRun::Publish(crate::commands::ribbon::PublishRun::ChangedOnly) => self.publish_tick_changed(),
                 ShellRun::Publish(crate::commands::ribbon::PublishRun::Release) => self.open_release(None),
                 ShellRun::Publish(crate::commands::ribbon::PublishRun::ExportPdf) => self.publish_export(false),
                 ShellRun::Publish(crate::commands::ribbon::PublishRun::ExportDxf) => self.publish_export(true),
@@ -968,6 +1178,11 @@ impl App {
                     }
                 }
                 ShellRun::Panels(r) => self.panels_run(r),
+                ShellRun::DeleteEnclosure => {
+                    if let Some(e) = self.enclosure_meant() {
+                        self.ask_delete_enclosure(e);
+                    }
+                }
                 ShellRun::PanelLabel(r) => self.panel_label(r),
                 ShellRun::Library(r) => self.library_run(r),
                 ShellRun::Revision(r) => self.revision_run(r),
@@ -986,7 +1201,7 @@ impl App {
                             CalcRun::Peak => r.power.peak = !r.power.peak,
                             CalcRun::Diversity => r.power.diversity = !r.power.diversity,
                             CalcRun::AboveWarn => r.power.current.above_only = !r.power.current.above_only,
-                            CalcRun::GoPage | CalcRun::GoPanel => {}
+                            CalcRun::GoPage | CalcRun::GoPanel | CalcRun::SourceOnPanel => {}
                         }
                         r.power.invalidate();
                     }
@@ -994,6 +1209,11 @@ impl App {
                         && let Some(page) = self.dialogs.reports.as_ref().and_then(|r| r.power.picked_page())
                     {
                         let _ = self.show_page(page);
+                    }
+                    if c == CalcRun::SourceOnPanel
+                        && let Some(d) = device
+                    {
+                        self.show_on_panel(d);
                     }
                     if c == CalcRun::GoPage {
                         let reps: Vec<_> = device
@@ -1020,6 +1240,12 @@ impl App {
                         PlcRun::ImportIo => ListAction::ImportVariables,
                         PlcRun::ExportVariables => ListAction::ExportVariables,
                         PlcRun::MakeVariables => ListAction::MakeVariables,
+                        PlcRun::NotUsed => {
+                            let a = self.dialogs.reports.as_mut().and_then(|r| r.io.toggle_not_used());
+                            self.list_actions(a.into_iter().collect());
+                            return;
+                        }
+                        PlcRun::AddNetwork | PlcRun::Connect | PlcRun::NetworkAddress => return self.network_run(p),
                     };
                     self.plc_ribbon(a);
                 }
@@ -1037,10 +1263,21 @@ impl App {
     }
 }
 
+/// The groups of the tab shown: a list of wires or cables that a page shows offers Update page.
+fn groups_now(t: &mut App) -> &'static [Group] {
+    let (workspace, tab) = (t.shell.state.workspace, t.shell.state.tab());
+    let reports = t.dialogs.reports.as_ref();
+    match (workspace, tab) {
+        (Workspace::Wiring, Tab::Wires) if reports.is_some_and(|r| r.wires.pages.any()) => ribbon::WIRES_ON_PAGE,
+        (Workspace::Wiring, Tab::Cables) if reports.is_some_and(|r| r.cables.pages.any()) => ribbon::CABLES_ON_PAGE,
+        _ => ribbon::groups(workspace, tab, t.page_type()),
+    }
+}
+
 /// Delete and Duplicate by their keys on the row picked in the list shown, as a click on the tab's button. A key that
 /// can do nothing says why in the bottom bar.
 pub(crate) fn run_row_keys(t: &mut App, ctx: &egui::Context) {
-    let groups = ribbon::groups(t.shell.state.workspace, t.shell.state.tab(), t.page_type());
+    let groups = groups_now(t);
     let on_a_row = |b: &&Button| matches!(b.run, Run::Shell(ShellRun::Row(_) | ShellRun::Structure(_)));
     for b in groups.iter().flat_map(|g| g.buttons.iter()).filter(on_a_row) {
         if b.key.is_some_and(|id| crate::shell::keymap::take(ctx, id)) {
@@ -1054,9 +1291,9 @@ pub(crate) fn run_row_keys(t: &mut App, ctx: &egui::Context) {
 
 /// Run the ribbon button of the tab shown whose key was pressed this frame: the keys that belong to a button
 /// ([`crate::shell::keymap::Entry::ribbon`]), as a click on it would, when it can run now. A plain letter counts
-/// only while the pointer is over the page, as every tool letter does.
+/// only while the pointer is over the page or the title bar, as every tool letter does.
 pub(crate) fn run_keyed(t: &mut App, ctx: &egui::Context, over_main: bool) {
-    let groups = ribbon::groups(t.shell.state.workspace, t.shell.state.tab(), t.page_type());
+    let groups = groups_now(t);
     for b in groups.iter().flat_map(|g| g.buttons.iter()) {
         let Some(id) = b.key.filter(|id| crate::shell::keymap::entry(id).is_some_and(|e| e.ribbon)) else { continue };
         let plain = crate::shell::keymap::first(id).is_some_and(|c| c.typed_letter().is_some());
@@ -1071,5 +1308,47 @@ pub(crate) fn run_keyed(t: &mut App, ctx: &egui::Context, over_main: bool) {
                 t.ribbon_run(b.run);
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::shell::ShellState;
+
+    /// Every tab at the widths people use: a group is folded only where the room left cannot hold it.
+    #[test]
+    fn no_folded_group_fits_in_the_room_left_empty() {
+        let ctx = egui::Context::default();
+        crate::shell::runtime::install_headless(&ctx);
+        let mut wrong = Vec::new();
+        let mut folded = 0;
+        let mut look = |ui: &mut egui::Ui| {
+            for (w, h) in [(1920.0, 1080.0), (1920.0, 1032.0), (1904.0, 1032.0), (1366.0, 768.0)] {
+                let window = Rect::from_min_size(egui::Pos2::ZERO, vec2(w, h));
+                let slots = crate::shell::layout::layout(window, &ShellState::default());
+                let room = card_in(slots.ribbon).width() - 2.0 * space::S;
+                for (workspace, tab) in Workspace::ALL.iter().flat_map(|w| w.tabs().iter().map(move |t| (*w, *t))) {
+                    for page in [PageType::Schematic, PageType::SingleLine, PageType::Report, PageType::Panel] {
+                        let groups = ribbon::groups(workspace, tab, page);
+                        let shown = fitted(ui, groups, room, slots.one_row);
+                        let width = |i: usize, s: Shown| group_width(ui, &groups[i], s, slots.one_row);
+                        let used: f32 = shown.iter().enumerate().map(|(i, s)| width(i, *s)).sum();
+                        for (i, _) in shown.iter().enumerate().filter(|(_, s)| **s == Shown::Folded) {
+                            folded += 1;
+                            if used - width(i, Shown::Folded) + width(i, shortest(&groups[i])) <= room {
+                                wrong.push(format!("{workspace:?} {tab:?} {page:?} at {w} x {h}: {}", groups[i].caption));
+                            }
+                        }
+                    }
+                }
+            }
+        };
+        for _ in 0..2 {
+            // Drawn nowhere: the fonts' textures go with it.
+            ctx.run_ui(egui::RawInput::default(), &mut look).textures_delta.clear();
+        }
+        assert!(folded > 0, "some group folds at 1366");
+        assert!(wrong.is_empty(), "{wrong:#?}");
     }
 }

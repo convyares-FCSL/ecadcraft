@@ -16,10 +16,10 @@
 //!   others through it still has.
 //! - A bar straight across a pole of a device is that device's row ([`super::miswired`]), not one here.
 
+use crate::circuits::paths::Paths;
 use ecad_model::connectivity::supply::Supply;
 use ecad_model::connectivity::wiring::{PotentialDef, PotentialKind};
 use ecad_model::naming::id::PotentialId;
-use ecad_model::objects::devices::ProtectionKind;
 use ecad_model::{DeviceType, connectivity};
 
 use super::miswired::{net_of, on_twice, poles};
@@ -232,18 +232,24 @@ fn lines(
     if one_line || own_contacts { Verdict::ToCheck } else { Verdict::Short }
 }
 
-/// What `potentials` on the wires of net `id` are when it is lines that wires alone join: the worst of them, two by two.
-/// `None` with fewer than two lines, or a potential among them that is no line.
-pub(super) fn lines_by_wire(
+/// What `potentials` on the wires and arrows of net `id` are when it is lines that no strip joins: the worst of them, two by
+/// two. `None` with fewer than two lines, or a potential among them that is no line.
+pub(super) fn lines_off_strips(
     doc: &Document, id: NetKey, net: &NetData, potentials: &BTreeSet<PotentialId>, nets: &mut BTreeSet<NetKey>,
 ) -> Option<Verdict> {
     let w = &doc.settings().wiring;
-    // Each line with the points its wires land on.
+    // Each line with the points its wires land on and its arrows' own.
+    let named = |t: &ConnectionPointId| {
+        let arrow = doc.connection_points().get(t)?.owner.aid()?;
+        Some((*t, w.potential(&crate::continuations::name_of(doc, arrow)?)?.id))
+    };
+    let arrows: Vec<(ConnectionPointId, PotentialId)> = net.connection_points.iter().filter_map(named).collect();
     let mut on: Vec<(&PotentialDef, Vec<ConnectionPointId>)> = Vec::new();
     for p in potentials {
         let p = w.by_id(*p).filter(|p| kind(p) == Some(PotentialKind::Line))?;
         let wires = net.wires.iter().filter_map(|x| doc.wires().get(x)).filter(|x| x.potential == Some(p.id));
-        on.push((p, wires.flat_map(|x| x.ends).collect::<BTreeSet<_>>().into_iter().collect()));
+        let arrows = arrows.iter().filter(|(_, x)| *x == p.id).map(|(t, _)| *t);
+        on.push((p, wires.flat_map(|x| x.ends).chain(arrows).collect::<BTreeSet<_>>().into_iter().collect()));
     }
     let pairs = on.iter().enumerate().flat_map(|(i, a)| on.iter().skip(i + 1).map(move |b| (a, b)));
     pairs.map(|(a, b)| lines(doc, id, net, (a.0, &a.1), (b.0, &b.1), nets)).max()
@@ -262,6 +268,7 @@ struct Upstream {
 /// Trace from `points` of net `id` towards the supply: from the load side of a fuse, breaker or contact to its line side,
 /// and through terminals and plugs.
 fn upstream(doc: &Document, id: NetKey, points: &[ConnectionPointId]) -> Upstream {
+    let doc = &Paths::new(doc);
     let mut up = Upstream::default();
     let mut next = points.to_vec();
     while let Some(t) = next.pop() {
@@ -280,7 +287,7 @@ fn upstream(doc: &Document, id: NetKey, points: &[ConnectionPointId]) -> Upstrea
 
 /// The points that feed point `t` through its device: the line side of its pole, a fuse bank's supply, a terminal's or a
 /// plug's other side. A contact crossed is added to `contacts`.
-fn supply_side(doc: &Document, t: ConnectionPointId, contacts: &mut BTreeSet<DeviceId>) -> Vec<ConnectionPointId> {
+fn supply_side(doc: &Paths<'_>, t: ConnectionPointId, contacts: &mut BTreeSet<DeviceId>) -> Vec<ConnectionPointId> {
     let Some(c) = doc.connection_points().get(&t).and_then(|x| x.device()) else { return Vec::new() };
     match doc.devices().get(&c).map(|d| &d.device_type) {
         Some(DeviceType::TerminalStrip(_)) => match step(doc, t) {
@@ -298,7 +305,7 @@ fn supply_side(doc: &Document, t: ConnectionPointId, contacts: &mut BTreeSet<Dev
             Step::Cross(ts) => ts,
             Step::Found(..) | Step::Stop => Vec::new(),
         },
-        Some(DeviceType::Protection(p)) if p.kind() == ProtectionKind::FuseBank => {
+        Some(DeviceType::Protection(p)) if p.kind().by_output() => {
             // At its own feed, not at its minus, which banks of different supplies share.
             if let Step::Found(c, output) = step(doc, t) { fed_at(doc, t, c, output) } else { Vec::new() }
         }

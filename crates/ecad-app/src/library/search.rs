@@ -50,7 +50,7 @@ pub enum Pick {
     Project(String),
 }
 
-/// Most pages and most actions Ctrl+K lists before the symbols.
+/// Most pages and most actions Ctrl+Space lists before the symbols.
 pub const MAX_PAGES: usize = 3;
 pub(crate) const MAX_ACTIONS: usize = 4;
 
@@ -324,6 +324,12 @@ impl SymbolSearch {
         v
     }
 
+    /// Escape in its box: the search is put away with what was typed.
+    pub(crate) fn close(&mut self) {
+        self.query.clear();
+        self.open = false;
+    }
+
     /// Draw the window: the search and its rows, or, once a row is picked, its second step
     /// ([`choices`]). Returns the choice clicked.
     pub fn show(&mut self, ctx: &egui::Context, rows: &(Vec<Row>, usize, Option<String>), choices: &[Choice]) -> Option<Choice> {
@@ -333,6 +339,7 @@ impl SymbolSearch {
         let mut chosen = None;
         let mut picked = None;
         let mut back = false;
+        let mut left = false;
         let mut open = self.open;
         let window = egui::Window::new(crate::text::label(TITLE))
             .id(egui::Id::unique("ecad.symbolsearch.window"))
@@ -394,9 +401,7 @@ impl SymbolSearch {
                 if keys.1 {
                     self.selected = self.selected.saturating_sub(1);
                 }
-                if keys.2 {
-                    self.query.clear();
-                }
+                left = keys.2;
                 if r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
                     picked = list.get(self.selected).map(|row| row.pick.clone());
                 }
@@ -417,6 +422,9 @@ impl SymbolSearch {
             });
         });
         self.open = open;
+        if left {
+            self.close();
+        }
         // A page or an action runs at once (no second step).
         if let Some(p @ (Pick::Page(_) | Pick::Action(_) | Pick::Project(_))) = picked {
             self.ran = Some(p);

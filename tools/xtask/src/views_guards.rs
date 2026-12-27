@@ -64,6 +64,7 @@ const FRESH_CALLS: &[&str] = &[".detached(", ".report_models(", "Detached::build
 const FRESH_BUILDS: &[(&str, &str)] = &[
     ("crates/ecad-engine/src/dev/checks.rs", "debugger projection check, on a copy, must not trust the kept models"),
     ("crates/ecad-engine/src/checks.rs", "the `checks` command's from-scratch pass, on request"),
+    ("crates/ecad-engine/src/history/compare.rs", "the pages changed since a revision: that revision's state is not kept"),
     ("crates/ecad-engine/src/pages/preview.rs", "previews: a page outside its window, and an issued revision's state"),
     ("crates/ecad-engine/src/project/mod.rs", "live facts: an open page against a fresh projection"),
     ("crates/ecad-engine/src/releases/release.rs", "release: the issued and the finalised states, not kept"),

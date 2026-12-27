@@ -112,7 +112,7 @@ fn a_wire_is_strict_on_reading() {
         colours: Colours::parse("BU"),
         number: Some(WireNumber { text: Text::new("24V-07").unwrap(), kind: ecad_model::objects::wire::NumberKind::Fixed }),
         potential: Some(ecad_model::connectivity::wiring::default_potential_id("24V")),
-        load: Some(Amps(2.0)),
+        current_drawn: Some(Amps(2.0)),
         ..Wire::new(NetId(1), ConductorId(2), ConnectionPointId(4), ConnectionPointId(5))
     };
     let text = serde_json::to_string(&w).unwrap();
@@ -167,6 +167,7 @@ fn page_with_points(l: &mut Ledger, ids: &mut IdAllocator) -> (ecad_model::PageI
         polarity: None,
         protective_earth: false,
         not_used: false,
+        heading: None,
         role: None,
     };
     l.commit(
@@ -566,7 +567,7 @@ fn number_by_switches_every_shown_number_between_net_and_conductor_in_one_edit()
     l.redo(Author::User).unwrap();
     assert_eq!(numbers(&l), per_wire);
     // Renumbering per conductor keeps one number per wire.
-    let ops = wiring::renumber(l.document(), true);
+    let ops = wiring::renumber(l.document(), true, None);
     if !ops.is_empty() {
         edit(&mut l, "renumber", ops);
     }
@@ -601,6 +602,7 @@ fn accepts_is_one_to_sixty_four_and_anything_else_is_a_read_error() {
         polarity: None,
         protective_earth: false,
         not_used: false,
+        heading: None,
         role: None,
     };
     assert!(!serde_json::to_string(&t).unwrap().contains("accepts"), "two is left out");
@@ -618,6 +620,7 @@ fn page_with_bar(l: &mut Ledger, ids: &mut IdAllocator, n: u64, earth: bool) -> 
         polarity: None,
         protective_earth: earth && label == "PE",
         not_used: false,
+        heading: None,
         role: None,
     };
     l.commit(

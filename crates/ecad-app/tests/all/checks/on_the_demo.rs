@@ -102,3 +102,166 @@ fn free_line(h: &mut H, at: ecad_model::Pt) -> ecad_model::RouteId {
     }
     panic!("no free direction from {at:?}");
 }
+
+/// Draw ▸ Check ▸ Next and Previous go through the checks in the order of the Checks list: each shows its place, is the row
+/// picked in the list and is said on the command line. They go round at the ends, follow the list's chips, and go on from the
+/// same place when the check gone to is put right.
+#[test]
+fn next_and_previous_step_through_the_checks() {
+    use crate::shell::on_the_demo::ribbon;
+    use ecad_app::shell::{Tab, Workspace};
+    let (_tmp, mut h) = demo("step");
+    // The width the ribbon shows every group at.
+    h.set_size(eframe::egui::vec2(1920.0, 1080.0));
+    let d = doc(&mut h);
+    let page = d.page_order()[2];
+    h.state_mut().show_page(page).unwrap();
+    // A second free line, so that one can go while there are more.
+    let at = point_on(&d, page, false).unwrap();
+    let line = free_line(&mut h, at);
+    h.state_mut().shell.state.set_tab(Tab::Check);
+    h.run_steps(4);
+    let on_check = |h: &mut H| {
+        h.state_mut().choose_workspace(Workspace::Draw);
+        h.state_mut().shell.state.set_tab(Tab::Check);
+        h.run_steps(3);
+    };
+    let stops: Vec<_> = h.state().panel.checks.rows().iter().map(|r| r.check.clone()).filter(|c| c.page.is_some()).collect();
+    assert!(stops.len() > 3, "{}", stops.len());
+    let went = |h: &H| h.state().panel.checks.selected.map(|i| h.state().panel.checks.rows()[i].check.clone());
+    for want in stops.iter().chain(&stops[..1]) {
+        on_check(&mut h);
+        ribbon(&mut h, "Next");
+        assert_eq!(went(&h).as_ref(), Some(want));
+        assert_eq!(h.state().panel.active, want.page);
+    }
+    let said = format!("Check 1 of {}: ", stops.len());
+    assert!(h.state().cad.session.log_since(0).iter().any(|l| l.contains(&said)), "{said}");
+    on_check(&mut h);
+    ribbon(&mut h, "Previous");
+    assert_eq!(went(&h).as_ref(), stops.last(), "round to the last");
+
+    // The free line's check goes with the line: Next is the one that was after it.
+    let i = stops.iter().position(|c| c.object == Object::Route(line)).expect("its open end");
+    while went(&h).as_ref() != Some(&stops[i]) {
+        on_check(&mut h);
+        ribbon(&mut h, "Next");
+    }
+    ok(&mut h, "u");
+    h.run_steps(4);
+    on_check(&mut h);
+    ribbon(&mut h, "Next");
+    assert_eq!(went(&h).as_ref(), stops.get(i + 1).or(stops.first()));
+
+    // A chip of the list: its rows only.
+    let placed = |h: &H, s: Severity| h.state().panel.checks.rows().iter().filter(|r| r.check.page.is_some() && r.check.severity() == s).count();
+    let all = [(Severity::Error, "Errors"), (Severity::Warning, "Warnings"), (Severity::Note, "Notes")];
+    let (severity, chip) = all.into_iter().filter(|(s, _)| placed(&h, *s) > 0).min_by_key(|(s, _)| placed(&h, *s)).unwrap();
+    assert!(placed(&h, severity) < stops.len() - 1, "the demo has checks of two severities with a place");
+    let rows = h.state().panel.checks.rows().iter().filter(|r| r.check.severity() == severity).count();
+    h.state_mut().show_checks();
+    h.run_steps(4);
+    h.get_by_label(&format!("{chip} {rows}")).click();
+    h.run_steps(4);
+    for _ in 0..3 {
+        on_check(&mut h);
+        ribbon(&mut h, "Next");
+        assert_eq!(went(&h).unwrap().severity(), severity);
+    }
+}
+
+/// Draw ▸ Check ▸ This page lists the checks of the page shown and says so; Project, and the button beside it, list them all.
+#[test]
+fn this_page_lists_the_checks_of_the_page_shown() {
+    use crate::common::ById;
+    use crate::shell::on_the_demo::ribbon;
+    use ecad_app::shell::{ListsView, Tab, Workspace};
+    use ecad_widgets::table::TableSource;
+    let (_tmp, mut h) = demo("this-page");
+    h.set_size(eframe::egui::vec2(1920.0, 1080.0));
+    let page = h.state().panel.checks.rows().iter().find_map(|r| r.check.page).expect("a check on a page");
+    let press = |h: &mut H, label: &str| {
+        h.state_mut().choose_workspace(Workspace::Draw);
+        h.state_mut().show_page(page).unwrap();
+        h.state_mut().shell.state.set_tab(Tab::Check);
+        h.run_steps(4);
+        ribbon(h, label);
+        assert_eq!(h.state().shell.lists, ListsView::Checks);
+    };
+    let listed = |h: &H| h.state().panel.checks.source.keys().len();
+    let all = listed(&h);
+    let here = h.state().panel.checks.source.rows().iter().filter(|r| r.check.page == Some(page)).count();
+    assert!(here > 0 && here < all, "{here} of {all}");
+    press(&mut h, "This page");
+    assert_eq!(listed(&h), here);
+    let says = |n: egui_kittest::Node<'_>| n.accesskit_node().value().is_some_and(|l| l.starts_with("Page "));
+    assert_eq!(h.query_all_by_label_contains(" only").filter(|n| says(*n)).count(), 1);
+    // A check put right leaves the list, and the page stays the one listed.
+    let d = doc(&mut h);
+    if let Some(at) = point_on(&d, page, false) {
+        free_line(&mut h, at);
+        h.run_steps(4);
+        assert!(listed(&h) > here, "a new open end on the page is listed");
+        ok(&mut h, "u");
+        h.run_steps(4);
+        assert_eq!(listed(&h), here);
+    }
+    h.get_by_id(ecad_app::checks::panel::WHOLE_PROJECT).click();
+    h.run_steps(4);
+    assert_eq!(listed(&h), all);
+    press(&mut h, "This page");
+    press(&mut h, "Project");
+    assert_eq!(listed(&h), all);
+}
+
+/// F4 and F3 step through the checks from any workspace: one on a panel's page does not end the walk.
+#[test]
+fn the_check_keys_walk_through_every_workspace() {
+    use ecad_app::shell::{ListsView, Workspace};
+    use eframe::egui::Key;
+    let (_tmp, mut h) = demo("keys");
+    let stops: Vec<_> = h.state().panel.checks.rows().iter().map(|r| r.check.clone()).filter(|c| c.page.is_some()).collect();
+    let went = |h: &H| h.state().panel.checks.selected.map(|i| h.state().panel.checks.rows()[i].check.clone());
+    let mut seen = std::collections::BTreeSet::new();
+    for want in stops.iter().chain(&stops[..1]) {
+        h.key_press(Key::F4);
+        h.run_steps(3);
+        assert_eq!(went(&h).as_ref(), Some(want));
+        assert_eq!(h.state().panel.active, want.page);
+        seen.insert(h.state().shell.state.workspace);
+    }
+    assert!(seen.contains(&Workspace::Panels), "the demo has a check on a panel's page: {seen:?}");
+    // From a list too, and back.
+    h.state_mut().show_list(ListsView::Wires);
+    h.run_steps(4);
+    h.key_press(Key::F3);
+    h.run_steps(3);
+    assert_eq!(went(&h).as_ref(), stops.last());
+}
+
+/// A Checks list longer than its room has pages and a page bar, and shows the page of the check a step went to. With Long
+/// lists on Scroll it is one column.
+#[test]
+fn a_long_checks_list_has_pages_and_shows_the_check_stepped_to() {
+    use crate::shell::on_the_demo::ribbon;
+    use ecad_app::shell::{Tab, Workspace};
+    let (_tmp, mut h) = demo("pages");
+    h.set_size(eframe::egui::vec2(1600.0, 420.0));
+    h.state_mut().show_checks();
+    h.run_steps(4);
+    let rows = h.state().panel.checks.rows().len();
+    assert!(h.query_all_by_label_contains("Page 1 of ").count() == 1, "{rows} rows in {} of room", h.state().panel.checks.rows_drawn);
+    assert!(h.state().panel.checks.rows_drawn < rows);
+    h.state_mut().choose_workspace(Workspace::Draw);
+    h.state_mut().shell.state.set_tab(Tab::Check);
+    h.run_steps(3);
+    ribbon(&mut h, "Previous");
+    let label = ecad_app::checks::panel::row_label(&h.state().panel.checks.rows()[h.state().panel.checks.selected.unwrap()]);
+    h.state_mut().show_checks();
+    h.run_steps(4);
+    assert_eq!(h.query_all_by_label_contains("Page 1 of ").count(), 0, "turned to its page");
+    assert!(h.query_all_by_label(&label).count() >= 1, "{label}");
+    h.state_mut().shell.state.long_lists = ecad_app::shell::state::LongLists::Scroll;
+    h.run_steps(4);
+    assert_eq!(h.query_all_by_label_contains("Page ").filter(|n| n.accesskit_node().label().is_some_and(|l| l.contains(" of "))).count(), 0);
+}

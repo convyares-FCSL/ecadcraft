@@ -43,13 +43,10 @@ pub use wire::WireType;
 /// file from making the catalogue tables and the users index unbounded. Records past it are kept
 /// in the document, ignored by readers and reported by Checks.
 pub const MAX_STYLES_PER_CATALOGUE: usize = 1_000;
-/// The most fields one style record may hold. Guard: it keeps one record bounded. Fields past it
-/// are ignored by readers and reported by Checks.
+/// The most fields one call may set on a style. Guard: it keeps a call bounded.
 pub const MAX_FIELDS_PER_STYLE: usize = 64;
 /// The longest style or standard name, in characters. Guard: names are labels in tables.
 pub const MAX_NAME_CHARS: usize = 64;
-/// The longest stored field value, in characters. Guard: a longer value counts as absent.
-pub const MAX_FIELD_CHARS: usize = 256;
 /// The longest catalogue word or built-in style word, in characters.
 pub(crate) const MAX_WORD_CHARS: usize = 32;
 

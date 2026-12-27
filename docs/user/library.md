@@ -11,7 +11,7 @@ placed, so a project never depends on a library file.
 - **Tabs** in the ribbon: **Symbols**, **Parts**, **Title blocks** and **Images**. Title blocks are described in
   [Pages](pages.md), images in [Images](images.md).
 - **The ribbon** holds the commands: **Symbol** (a new one), **Edit** and **Place** for the picked symbol,
-  **Find symbol**.
+  **Symbol from drawing** (drawn lines on a page become a device with that drawing), **Find symbol**.
 - **Search**, at the left of the filter row: "Find a symbol by name, tag letter or pin". A family word finds a family:
   `protection`, `sensors`, `connectors`, `plc`.
 - **Filters**: **Source** (All, Built-in, Project) works; Poles, Contact, Standard and Manufacturer are
@@ -35,14 +35,15 @@ The built-in set covers a control panel without hand-drawn boxes: coils and cont
 change-over, 1- to 4-pole power contacts), a main isolator (switch-disconnector, 3-pole), MCBs (1-, 2- and
 3-pole), motor circuit breakers and overload relays, RCBOs and RCDs, fuses, a fuse terminal and fuse
 banks, power supplies, push buttons and switches (proximity, float, roller, interlock), lamps,
-motors, a transformer, solenoid valves, a thermocouple and a heater, SSRs, terminal blocks,
+motors (3-phase, single-phase and DC), a transformer, solenoid valves, a thermocouple and a heater, SSRs, terminal blocks,
 connector halves (plain, D-sub, M12) and RJ45 and USB bulkheads, PLC slot bodies and channels, and
 the continuation arrow. The **Built-in** filter shows how many there are.
 
 Symbols are drawn at the size they print on A3, matched to printed reference schematics. A contact, coil, lamp or
 push button is 10 mm from connection point to connection point, with poles 5 mm apart. A breaker (MCB, motor
 circuit breaker) is 15 mm, an RCBO or RCD 20 mm, a motor Ø 12 mm and a terminal Ø 2 mm. Every connection point
-sits on the 5 mm grid. PLC slots and channels and connectors keep their 20 mm and 5 mm pitches.
+sits on the 5 mm grid. Symbols with as many poles have them at the same places, so a breaker, a contactor, an
+overload relay and a motor placed one below the other at the same x are joined by straight wires. PLC slots and channels and connectors keep their 20 mm and 5 mm pitches.
 
 Each symbol brings its own tag prefix (a coil `K`, a fuse bank `F`). Change one in **Settings ▸
 Tags and numbering** or with `tagsettings` ([Devices](devices.md#tag-settings)).
@@ -61,7 +62,7 @@ its current setting range (`2.5–4 A, 50 kA`), and takes a rated current, trip 
 
 - From the page: **Device ▸ Symbol** and its picker ([Devices](devices.md#place-a-device)).
 - From the Library: select a tile and click **Place** in the ribbon; then click on the page.
-- From search: Ctrl+K and a symbol's name.
+- From search: Ctrl+Space and a symbol's name.
 - Typed: `place {"symbol":"<key>","at":[x,y]}`. A project symbol's key places its newest version.
 
 ## Draw a new symbol
@@ -74,9 +75,10 @@ its current setting range (`2.5–4 A, 50 kA`), and takes a rated current, trip 
 3. **Connection point** (C): click where a wire lands, usually a lead's end. A point goes on the
    5 mm grid; a click off it is refused at the cursor. Type a label (`L+`, `PE`) or press Enter
    for none. In Details, each point's row also says how many wires it takes (two unless you change it) and
-   whether it is the + or the - of a DC device, and, for a power supply or a transformer, whether it is on the supply
+   whether it is the + or the - of a DC device, and, for a power supply, a transformer or a protective device, whether it is on the supply
    side or is an output: every copy you place starts with that side (left as **not set**, the point's marking says it,
-   as for the built-in symbols). Switch **Has polarity** on when a device of the symbol works one way round
+   as for the built-in symbols). For a breaker or fuse whose points say neither, the builder asks which are its poles and
+   offers the usual pairs as two buttons, one each way round. Switch **Has polarity** on when a device of the symbol works one way round
    only ([Which points are + and -](wires.md#which-points-are--and--)).
 4. **Text slot** (S): where a device text goes on each placed copy (tag, description, rating,
    manufacturer part number, manufacturer, function, location…). With a slot selected, **R** turns it 90° and **H**
@@ -87,6 +89,17 @@ its current setting range (`2.5–4 A, 50 kA`), and takes a rated current, trip 
 
 The builder's strip has **Select** (V) and the tools above, with Snap, Grid and Ortho at its foot;
 the builder always snaps to its grid. Ctrl+Z and Ctrl+Y undo and redo inside the draft.
+
+**Modify** (M; again for the next tool, or point at the button for the list) changes what is drawn:
+
+- **Move**: click what to move, then where it goes; a drag with Select does the same.
+- **Rotate**, **Mirror X** and **Mirror Y**: click what to turn a quarter, or whose sides change places.
+- **Trim** and **Extend**: click the part to take off, or near the end to bring on to the next line.
+- **Align in a row** and **Align in a column**: click what stays, then each thing that lines up with it. A connection point stays on
+  the 5 mm grid.
+- **Array**: click a shape or a point, click where the next one goes, then type how many in all. Copied points take the next numbers.
+- **Match properties**: click a text, then the texts that take its height.
+- **Fillet** and **Chamfer**: click the two sides of a corner, then type the radius, or how far back to cut.
 
 **Drafts.** The builder keeps the draft while you work, also when you leave the Library or the
 program stops. Drafts show in the browser under **Drafts**, with **Resume** and **Discard**. Save
@@ -127,7 +140,7 @@ by hand on the device stays. Which points are + and - is always the symbol's.
 A project keeps its own copy of every built-in symbol it uses, so a drawing does not change when a newer ECAD draws a
 built-in differently. When the project's copy is older than the library's, the Symbol library shows **Update from
 library (n)** under its filters, with how many built-in symbols are older, and the Checks list has a
-**Built-in symbols older than the library** note with the same button (Ctrl+K: **Update built-in symbols from
+**Built-in symbols older than the library** note with the same button (Ctrl+Space: **Update built-in symbols from
 library**).
 
 The update moves every copy of those symbols to the library's version in one step; undo puts the older drawing back.
@@ -160,5 +173,3 @@ given one; a symbol with no type is listed under Other in the Symbol library.
   made it.
 - There is no part catalogue yet: Parts only lists what the project uses, and **Part** is greyed.
 - Snippets and Makers are not built and are not shown.
-- The builder cannot set which side of a power supply or a transformer a point is on: each copy takes it from the point's
-  marking ([power.md](power.md)), and Properties changes it on the device.

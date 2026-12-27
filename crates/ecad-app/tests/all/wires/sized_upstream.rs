@@ -1,5 +1,5 @@
 //! What a wire is sized for by what is upstream of it, on pages added to the demo, each case worked by hand
-//! (docs/user/checks.md, "Wire or cable rated below what feeds it").
+//! (docs/user/checks/ratings.md, "Wire or cable rated below what feeds it").
 
 use ecad_model::{PageId, WireId};
 use serde_json::{Value, json};
@@ -11,13 +11,13 @@ use super::ways_to_a_load::{clamps, line};
 use crate::cables::worst_line::pin;
 use crate::canvas::mouse::{Deltas, doc};
 
-fn set(h: &mut H, tag: &str, key: &str, value: Value) {
+pub(super) fn set(h: &mut H, tag: &str, key: &str, value: Value) {
     let c = device(h, tag);
     run(h, "setprop", json!({"device": c.hex(), "key": key, "value": value}));
 }
 
 /// A new page with `devices` on it, each a symbol, a tag and a place, all at the location +CP1.
-fn page(h: &mut H, devices: &[(&str, &str, [f64; 2])]) -> PageId {
+pub(super) fn page(h: &mut H, devices: &[(&str, &str, [f64; 2])]) -> PageId {
     let page: PageId = serde_json::from_value(run(h, "newpage", json!({"title": "Upstream"}))["page"].clone()).unwrap();
     run(h, "openpage", json!({"page": page.hex()}));
     for (symbol, tag, at) in devices {
@@ -28,22 +28,22 @@ fn page(h: &mut H, devices: &[(&str, &str, [f64; 2])]) -> PageId {
 }
 
 /// What `ratings` says wire `w` is sized for.
-fn sized(h: &mut H, w: WireId) -> Value {
+pub(super) fn sized(h: &mut H, w: WireId) -> Value {
     run(h, "ratings", json!({"wire": w.hex()}))["ratings"][0]["sized_for"].clone()
 }
 
-fn amps(h: &mut H, w: WireId) -> f64 {
+pub(super) fn amps(h: &mut H, w: WireId) -> f64 {
     let v = sized(h, w);
     v["amps"].as_f64().unwrap_or_else(|| panic!("{v}"))
 }
 
 /// The rows of check `kind` that name `tag`.
-fn of(h: &mut H, kind: &str, tag: &str) -> Vec<String> {
+pub(super) fn of(h: &mut H, kind: &str, tag: &str) -> Vec<String> {
     rows(h, kind).into_iter().filter(|r| r.contains(tag)).collect()
 }
 
 /// The results kept through the edits are those worked out afresh.
-fn same_afresh(h: &mut H) {
+pub(super) fn same_afresh(h: &mut H) {
     let d = doc(h);
     let t = h.state_mut();
     let p = t.project().unwrap().clone();
@@ -267,7 +267,7 @@ fn a_wire_to_a_fuse_bank_is_sized_for_its_outputs_together() {
 fn transformer(h: &mut H) -> (Option<f64>, f64) {
     let v = run(h, "power", json!({"source": "-T95"}));
     let r = v["sources"].as_array().unwrap().iter().find(|r| r["source"] == json!("-T95")).unwrap_or_else(|| panic!("{v}")).clone();
-    (r["capacity"].as_f64(), r["running"].as_f64().unwrap())
+    (r["capacity"].as_f64(), r["current_drawn"].as_f64().unwrap())
 }
 
 /// Power holds a transformer to the secondary current its wires are sized for: worked out, for three phases, or as typed. A

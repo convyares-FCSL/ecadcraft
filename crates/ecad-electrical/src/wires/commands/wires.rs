@@ -118,7 +118,7 @@ pub(crate) fn chosen_net(doc: &Document, choice: &NetChoice) -> Result<NetKey, C
         let n = n.trim();
         let mut nets: Vec<NetKey> = conn.nets_numbered(n).map(|(id, _)| id).collect();
         nets.sort_by_key(|id| conn.net(*id).map(sort_key));
-        return nets.first().copied().ok_or_else(|| CmdError::refused(format!("no net has number {n}")));
+        return nets.first().copied().ok_or_else(|| CmdError::not_found("wire", format!("no net has number {n}")));
     }
     Err(CmdError::input("one of `wire`, `connection_point` or `number` is required"))
 }
@@ -166,7 +166,7 @@ pub(crate) fn nets(doc: &Document, q: &NetsQuery) -> Result<NetsPage, CmdError> 
         if let Some(n) = &q.choice.number { conn.nets_numbered(n.trim()).map(|(id, _)| id).collect() } else { vec![chosen_net(doc, &q.choice)?] }
     } else if let Some(pg) = q.page {
         if !doc.pages().contains_key(&pg) {
-            return Err(CmdError::refused(format!("page {pg} does not exist")));
+            return Err(CmdError::not_found("page", format!("page {pg} does not exist")));
         }
         let mut set = BTreeSet::new();
         for r in doc.routes_on(pg) {
@@ -380,15 +380,18 @@ pub(crate) fn wirenumber(
                 Some(mine) => format!("\"swap\" (that net takes {mine})"),
                 None => format!("\"swap\" (that net takes {next})"),
             };
-            Err(CmdError::refused(format!(
-                "{v} is used by another net ({}). Choose: {swap}, \"another\" ({next}, the next free), or {merge}; give it as `conflict`.",
-                where_words(doc, &other)
-            )))
+            let by = where_words(doc, &other);
+            let said =
+                format!("{v} is used by another net ({by}). Choose: {swap}, \"another\" ({next}, the next free), or {merge}; give it as `conflict`.");
+            Err(CmdError::in_use(by, said))
         }
         Some(Conflict::Another) => Ok(Numbered::Another { ops: wiring::write_ops(doc, &net, &next, true), number: next, conductors }),
         Some(Conflict::Swap) => {
             if others.len() > 1 {
-                return Err(CmdError::refused(format!("{v} is used by {} other nets; choose another number.", others.len())));
+                return Err(CmdError::in_use(
+                    format!("{} other nets", others.len()),
+                    format!("{v} is used by {} other nets; choose another number.", others.len()),
+                ));
             }
             let theirs = wiring::net_number(doc, &net).unwrap_or_else(|| next.clone());
             let mut ops = wiring::write_ops(doc, &net, &v, true);
@@ -728,10 +731,16 @@ pub(crate) fn wire_settings(
     Ok(after)
 }
 
-/// `renumberwires`: the ops renumbering the wires (`all`: also numbered ones; fixed numbers never
-/// change), and how many nets they renumber.
-pub fn renumber(doc: &Document, all: bool) -> (Vec<Op>, usize) {
-    let ops = wiring::renumber(doc, all);
+/// `renumberwires`: the ops renumbering the wires `only` names, or every wire (`all`: also numbered ones; fixed numbers
+/// never change), and how many nets they renumber.
+pub fn renumber(doc: &Document, all: bool, only: Option<&BTreeSet<WireId>>) -> (Vec<Op>, usize) {
+    let ops = wiring::renumber(doc, all, only);
+    let n = nets_changed(doc, &ops);
+    (ops, n)
+}
+
+/// How many nets the wires `ops` change are in.
+fn nets_changed(doc: &Document, ops: &[Op]) -> usize {
     let nets: BTreeSet<NetKey> = ops
         .iter()
         .filter_map(|op| match op {
@@ -739,21 +748,70 @@ pub fn renumber(doc: &Document, all: bool) -> (Vec<Op>, usize) {
             _ => None,
         })
         .collect();
-    (ops, nets.len())
+    nets.len()
+}
+
+/// The wires with an end on page `page`: those a line drawn there meets at a connection point.
+pub fn wires_on(doc: &Document, page: PageId) -> BTreeSet<WireId> {
+    let ends = doc.routes_on(page).filter_map(|r| doc.routes().get(&r)).flat_map(|r| r.ends).filter_map(ecad_model::RouteEnd::point);
+    let points: BTreeSet<_> = ends.collect();
+    points.into_iter().flat_map(|t| doc.ends_at(t)).map(|(w, _)| w).collect()
+}
+
+/// The numbers the wires `only` names show (`None`: every wire's), each group of wires that shows one counted once.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Numbers {
+    /// Automatic ones that can be taken off ([`wiring::can_take_off`]).
+    pub automatic: usize,
+    /// Fixed by hand.
+    pub fixed: usize,
+}
+
+/// See [`Numbers`].
+pub fn numbers(doc: &Document, only: Option<&BTreeSet<WireId>>) -> Numbers {
+    let mut n = Numbers::default();
+    for u in wiring::units_of(doc, only).iter().filter(|u| wiring::can_take_off(doc, u)) {
+        *(if wiring::net_fixed(u) { &mut n.fixed } else { &mut n.automatic }) += 1;
+    }
+    n
+}
+
+/// `renumberwires {take_off}`: the ops taking the numbers off, fixed ones too with `fixed`, and how many nets they change.
+///
+/// # Errors
+/// The project numbers wires as they are drawn: each would take a number again at once.
+pub(crate) fn take_off(doc: &Document, only: Option<&BTreeSet<WireId>>, fixed: bool) -> Result<(Vec<Op>, usize), CmdError> {
+    if numbers_at_once(doc) {
+        return Err(CmdError::refused(msg::NUMBERED_AT_ONCE));
+    }
+    let ops = wiring::take_off(doc, only, fixed);
+    let n = nets_changed(doc, &ops);
+    Ok((ops, n))
+}
+
+/// Whether a wire without a number takes one at once, as it is drawn.
+pub fn numbers_at_once(doc: &Document) -> bool {
+    wiring::Numbering::of(doc).auto && !ecad_model::naming::numbering::provisional_on(doc)
+}
+
+/// `fixwirenumbers`: the ops fixing the numbers the wires `only` show, or freeing them, and how many numbers change. A net
+/// with two fixed numbers is left for the person to settle.
+pub(crate) fn fix_numbers(doc: &Document, only: &BTreeSet<WireId>, fixed: bool) -> (Vec<Op>, usize) {
+    let (mut ops, mut n) = (Vec::new(), 0);
+    for u in wiring::units_of(doc, Some(only)).iter().filter(|u| u.fixed.len() < 2 && (fixed || wiring::net_fixed(u))) {
+        let new = wiring::net_number(doc, u).map(|number| wiring::write_ops(doc, u, &number, fixed)).unwrap_or_default();
+        n += usize::from(!new.is_empty());
+        ops.extend(new);
+    }
+    (ops, n)
 }
 
 /// `renumberwires {clear_fixed}`: every number off, fixed ones too, then every wire numbered; the ops and how many
 /// nets they change.
 pub fn renumber_cleared(doc: &Document) -> (Vec<Op>, usize) {
     let ops = wiring::renumber_cleared(doc);
-    let nets: BTreeSet<NetKey> = ops
-        .iter()
-        .filter_map(|op| match op {
-            Op::ModifyWire { id, .. } => doc.connectivity().net_of_conductor(*id),
-            _ => None,
-        })
-        .collect();
-    (ops, nets.len())
+    let n = nets_changed(doc, &ops);
+    (ops, n)
 }
 
 /// What `joinwires` did.

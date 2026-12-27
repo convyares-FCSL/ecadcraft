@@ -10,6 +10,7 @@
 
 use crate::common::place;
 use crate::common::{H, id, pts};
+use crate::history::branches_and_versions::{TempDir, saved};
 use ecad_canvas::doc::color::Color;
 use ecad_canvas::doc::{Drawing, EntityKind, EntityStore};
 use ecad_canvas::geom::{Bounds2, Mat3, Vec2};
@@ -124,6 +125,51 @@ fn pdf_of(d: &Drawing, sheets: &[Sheet], look: pdf::Look) -> Vec<u8> {
 fn pdf_plain(d: &Drawing, sheets: &[&Sheet]) -> Vec<u8> {
     let sheets: Vec<Sheet> = sheets.iter().map(|s| (*s).clone()).collect();
     pdf_of(d, &sheets, pdf::Look { mono: false, lineweights: true, compress: false })
+}
+
+/// The colours a PDF with plain content streams fills shapes with, each as red, green and blue from 0 to 255.
+fn fill_colours(pdf: &[u8]) -> BTreeSet<[u8; 3]> {
+    let text = String::from_utf8_lossy(pdf);
+    let words: Vec<&str> = text.split_ascii_whitespace().collect();
+    let part = |w: &str| w.parse::<f64>().ok().map(|v| (v * 255.0).round() as u8);
+    words.windows(4).filter(|w| w[3] == "rg").filter_map(|w| Some([part(w[0])?, part(w[1])?, part(w[2])?])).collect()
+}
+
+// ------------------------------------------------------------------------------------ the cover's wire colours
+
+/// The swatches of the cover's wire colours read back from the PDF: each in its wire's colour in a colour print, and in a
+/// black and white one each in the grey of its colour, so that they still differ.
+#[test]
+fn the_covers_wire_colours_print_in_colour_and_as_greys_in_black_and_white() {
+    let mut h = H::new(0x33_36);
+    for (y, potential) in [(80.0, "24V"), (100.0, "L1"), (120.0, "PE")] {
+        h.points_at(&[(100.0, y), (200.0, y)]);
+        h.run("wire", json!({"points": [[100, y], [200, y]], "potential": potential})).unwrap();
+    }
+    let cover: PageId = id(&h.run("newpage", json!({"type": "front", "generated": "cover"})).unwrap(), "page");
+    let doc = h.doc();
+    let sheet = &ecad_model::palette::sheet::PAPER;
+    let wires: BTreeSet<[u8; 3]> = ecad_electrical::pages::front::wire_lines(&doc)
+        .iter()
+        .flat_map(|w| w.colour.as_ref().map(|c| c.list().to_vec()).unwrap_or_default())
+        .map(|c| {
+            let c = ecad_electrical::cables::words::drawn(c, sheet);
+            [c.r, c.g, c.b]
+        })
+        .collect();
+    assert!(wires.len() >= 4, "a blue, a brown, and the green and the yellow of the earth: {wires:?}");
+    let tol = h.p(|p| p.tolerance);
+    let reports = ReportModels::build_with(&doc, &ecad_engine::styles::draw::LOOK);
+    let print = |colour: bool| {
+        let (d, sheets) = printbook::build_in(&doc, &[cover], &BTreeSet::new(), tol, Some(&reports), false, colour).unwrap();
+        fill_colours(&pdf_of(&d, &sheets, pdf::Look { mono: !colour, lineweights: true, compress: false }))
+    };
+    let in_colour = print(true);
+    assert!(wires.is_subset(&in_colour), "wires {wires:?}, printed {in_colour:?}");
+    let in_black = print(false);
+    assert!(in_black.iter().all(|[r, g, b]| r == g && g == b), "only greys: {in_black:?}");
+    let greys: BTreeSet<u8> = wires.iter().map(|c| (ecad_canvas::doc::color::Rgb(c[0], c[1], c[2]).luma() * 255.0).round() as u8).collect();
+    assert!(greys.len() >= 3 && greys.iter().all(|g| in_black.contains(&[*g; 3])), "greys {greys:?}, printed {in_black:?}");
 }
 
 // ------------------------------------------------------------------------------------ page windows and PDF size
@@ -271,7 +317,7 @@ fn a_missing_value_is_boxed_on_screen_and_prints_as_a_black_question_mark() {
     h.run("partset", json!({"device": k.hex(), "manufacturer_part_no": "CT-1"})).unwrap();
     // The project's location only proposes; the coil stores it, so the only `?` is the missing maker.
     h.run("setlocation", json!({"device": k.hex(), "value": "+CP1"})).unwrap();
-    let bom: PageId = id(&h.run("newpage", json!({"generated": "bom-location"})).unwrap(), "page");
+    let bom: PageId = id(&h.run("newpage", json!({"report": "Parts list"})).unwrap(), "page");
     let doc = h.doc();
     let parts = ecad_engine::pages::generated::parts_of(&doc, bom, Some(&ReportModels::build_with(&doc, &ecad_engine::styles::draw::LOOK)));
     let marks: Vec<_> = parts.iter().filter(|p| matches!(&p.kind, EntityKind::Text(t) if t.value == "?")).collect();
@@ -309,7 +355,7 @@ fn a_missing_value_is_boxed_on_screen_and_prints_as_a_black_question_mark() {
         let EntityKind::Text(t) = &e.kind else { unreachable!() };
         assert!(!boxed(&gen_parts, t.insert), "no box round a printed `?`");
     }
-    let published = h.p(|p| ecad_engine::pages::preview::published_drawing(p, bom, false)).unwrap();
+    let published = h.p(|p| ecad_engine::pages::preview::published_drawing(p, bom, false, None)).unwrap();
     let pub_parts: Vec<_> = published.model.iter().filter(|e| e.common.layer == ecad_electrical::pages::generated::LAYER).collect();
     let pub_marks: Vec<_> = pub_parts.iter().filter(|e| matches!(&e.kind, EntityKind::Text(t) if t.value == "?")).collect();
     assert_eq!(pub_marks.len(), marks.len(), "the published page keeps the `?`");
@@ -553,7 +599,7 @@ fn a_page_not_released_carries_the_watermark_under_the_drawing() {
     assert_eq!(first, 0, "everything else is drawn over it");
     let Color::True(c) = colour else { panic!("its own colour in a black print: {colour:?}") };
     assert!(c.0 > 200 && c.1 > 200 && c.2 > 200, "light on paper: {c:?}");
-    let published = h.cfg(|p| ecad_engine::pages::preview::published_drawing(p, page, true).unwrap());
+    let published = h.cfg(|p| ecad_engine::pages::preview::published_drawing(p, page, true, None).unwrap());
     assert_eq!(text_in(&published, "DRAFT"), Some((0, colour)), "Publish shows it as it prints");
     // In the PDF it is text, and light though the print is black.
     let mut alone = d.clone();
@@ -877,7 +923,7 @@ fn bom_with_missing() -> (H, PageId) {
     // A part number and no maker: a missing cell.
     let k = h.run("place", json!({"symbol": "coil", "at": [100, 150]})).unwrap()["device"].clone();
     h.run("partset", json!({"device": k, "manufacturer_part_no": "CT-1"})).unwrap();
-    let bom: PageId = id(&h.run("newpage", json!({"generated": "bom-location"})).unwrap(), "page");
+    let bom: PageId = id(&h.run("newpage", json!({"report": "Parts list"})).unwrap(), "page");
     (h, bom)
 }
 
@@ -920,6 +966,35 @@ fn a_missing_value_prints_black_in_screen_colours() {
         generated.iter().any(|e| matches!(&e.kind, EntityKind::Text(t) if t.value == MISSING) && e.common.color == Color::Index(FLAGGED_PRINT_ACI))
     );
     assert!(generated.iter().all(|e| e.common.color != Color::Index(FLAGGED_ACI)), "no yellow left in print");
+}
+
+/// One book of an ISO, a turned and a US sheet: each page of the PDF is the size of its own paper, in points.
+#[test]
+fn each_page_of_a_mixed_book_is_its_own_size() {
+    let d = TempDir::new("mixed-sizes");
+    let (mut h, _path) = saved(&d, 5301);
+    let first = h.first_page();
+    let mut sheets = vec![(first, "A3", (1190.55, 841.89))];
+    for (sheet, points) in [("A4 portrait", (595.28, 841.89)), ("Letter", (792.0, 612.0)), ("ANSI B portrait", (792.0, 1224.0))] {
+        let page: PageId = id(&h.run("newpage", json!({"title": sheet})).unwrap(), "page");
+        sheets.push((page, sheet, points));
+    }
+    for (page, sheet, _) in &sheets {
+        h.run("pageprops", json!({"page": page.hex(), "sheet": sheet})).unwrap();
+    }
+    let file = d.path("book.pdf");
+    h.run("printbook", json!({"path": file})).unwrap();
+    let pdf = String::from_utf8_lossy(&std::fs::read(&file).unwrap()).into_owned();
+    let sizes: Vec<Vec<f64>> = pdf
+        .split("/MediaBox")
+        .skip(1)
+        .map(|t| t.trim_start().trim_start_matches('[').split(']').next().unwrap().split_whitespace().map(|n| n.parse().unwrap()).collect())
+        .collect();
+    assert_eq!(sizes.len(), sheets.len(), "{sizes:?}");
+    for (_, name, (w, h)) in &sheets {
+        let has = |b: &Vec<f64>| b[0] == 0.0 && b[1] == 0.0 && (b[2] - w).abs() < 0.05 && (b[3] - h).abs() < 0.05;
+        assert_eq!(sizes.iter().filter(|b| has(b)).count(), 1, "{name}: {sizes:?}");
+    }
 }
 
 #[test]

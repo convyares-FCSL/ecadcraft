@@ -70,7 +70,7 @@ fn a_page_is_copied_as_a_paste_would_in_one_step() {
 #[test]
 fn a_report_page_is_viewed_twice_and_a_panel_layout_page_is_refused() {
     let mut h = H::new(0xD0B2);
-    let report: PageId = id(&h.run("newpage", json!({"generated": "bom-location"})).unwrap(), "page");
+    let report: PageId = id(&h.run("newpage", json!({"report": "Parts list"})).unwrap(), "page");
     let v = h.run("duplicatepage", json!({})).unwrap();
     let doc = h.doc();
     let page: PageId = id(&v, "page");

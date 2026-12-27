@@ -176,7 +176,16 @@ type Params = fn(&mut Client, &Fx) -> Value;
 
 /// Wires, nets and cables.
 const WIRES_AND_CABLES: &[(&str, Params)] = &[
+    ("matchproperties", |c, f| {
+        c.exec("setprop", json!({"wire": f.conductor, "key": "size", "value": "2.5"}));
+        let other = s(&c.wire_pp(json!({"points": [[200, 30], [260, 30]]})), "wire");
+        json!({"wire": f.conductor, "wires": [other]})
+    }),
     ("busbar", |_, f| json!({"wires": [f.conductor]})),
+    ("scoot", |c, f| {
+        c.exec("connectpoints", json!({"from": f.coil_points[1], "to": f.strip_points[0]}));
+        json!({"representations": [f.coil_rep], "by": 5})
+    }),
     ("cablecontinue", |c, f| {
         c.exec("cablereference", json!({"cable": f.cable, "at": [330, 65]}));
         c.exec("newpage", json!({"title": "Field"}));
@@ -206,6 +215,20 @@ const WIRES_AND_CABLES: &[(&str, Params)] = &[
     ("rating", |_, f| json!({"wire": f.conductor, "manual": "12 A"})),
     ("renamepotential", |_, _| json!({"from": "24V", "to": "24VDC"})),
     ("ratingtable", |_, _| json!({"name": "Synthetic", "source": "made up for tests", "csv": RATING_CSV})),
+    ("fixwirenumbers", |c, f| {
+        c.exec("renumberwires", json!({}));
+        json!({"wires": [f.conductor], "fixed": true})
+    }),
+    ("aligntags", |c, _| {
+        c.exec("renumberwires", json!({}));
+        let made = [140, 180].map(|x| c.exec("place", json!({"symbol": "coil", "at": [x, 200 + x / 10]})));
+        let [first, other] = made.map(|v| json!({"representation": s(&v, "representation")}));
+        json!({"first": first, "others": [other], "way": "height"})
+    }),
+    ("wirelabelform", |c, f| {
+        c.exec("renumberwires", json!({}));
+        json!({"wires": [f.conductor], "form": "inline"})
+    }),
     ("renumberwires", |c, _| {
         c.exec("wiresettings", json!({"scheme": "page", "digits": 3}));
         json!({"scope": "all"})
@@ -221,9 +244,9 @@ const WIRES_AND_CABLES: &[(&str, Params)] = &[
 /// Devices, their parts and symbols, and numbering.
 const DEVICES: &[(&str, Params)] = &[
     ("ecadduplicate", |_, f| json!({"device": f.coil})),
-    ("article", |c, f| {
+    ("partfield", |c, f| {
         c.exec("partline", json!({"device": f.coil, "add": {"manufacturer_part_no": "AB-1NO"}}));
-        json!({"manufacturer_part_no": "AB-1NO", "supplier_part_no": "A-0110"})
+        json!({"manufacturer_part_no": "AB-1NO", "field": "supplier_part_no", "value": "A-0110"})
     }),
     ("bomitem", |_, _| json!({"description": "DIN rail 35x7.5", "qty": "1.5", "unit": "m"})),
     ("bomorder", |c, _| {
@@ -253,6 +276,7 @@ const DEVICES: &[(&str, Params)] = &[
         let again = c.exec("place", json!({"symbol": "no", "at": [200, 250], "device": f.coil}));
         json!({"symbols": [f.coil_rep, again["representation"]]})
     }),
+    ("locksymbols", |_, f| json!({"symbols": [f.coil_rep], "locked": true})),
     ("mainsymbol", |c, f| {
         let again = c.exec("place", json!({"symbol": "coil", "at": [200, 250], "device": f.coil}));
         json!({"representation": again["representation"]})
@@ -265,8 +289,18 @@ const DEVICES: &[(&str, Params)] = &[
     ("partline", |_, f| json!({"device": f.coil, "add": {"manufacturer_part_no": "AB-1NO", "manufacturer": "Generic"}})),
     ("partset", |_, f| json!({"device": f.coil, "manufacturer": "Generic", "manufacturer_part_no": "CT-9A"})),
     ("networkconnection", |_, f| json!({"device": f.coil, "network": "profinet", "address": "192.168.0.20"})),
+    ("networkcable", |c, f| {
+        c.exec("networkconnection", json!({"device": f.coil, "network": "profinet", "ports": ["X1 P1", "X1 P2"]}));
+        json!({"from": {"device": f.coil, "port": "X1 P1"}, "to": {"device": f.coil, "port": "X1 P2"}})
+    }),
     ("pointrole", |_, f| json!({"device": f.coil, "point": "A1", "role": "supply"})),
+    ("pointheading", |_, f| json!({"device": f.coil, "points": ["A1", "A2"], "heading": "Supply"})),
     ("pointnotused", |_, f| json!({"device": f.coil, "point": "A1"})),
+    // Fed from below: the other way round from how the breaker is made.
+    ("poles", |c, _| {
+        let breaker = s(&c.exec("place", json!({"symbol": "mcb1", "at": [30, 200]})), "device");
+        json!({"device": breaker, "fed_at": ["2"], "feeds": ["1"]})
+    }),
     ("pointwires", |_, f| json!({"device": f.coil, "point": "A1", "wires": 4})),
     ("subpart", |c, f| {
         let plug = s(&c.exec("connector", json!({"halves": "plug", "pins": 2, "layout": "row", "at": [60, 200]})), "device");
@@ -327,6 +361,7 @@ const PLC_AND_STRIPS: &[(&str, Params)] = &[
         json!({"slot": f.slot})
     }),
     ("plcslot", |_, f| json!({"slot": f.slot, "slot_number": 5})),
+    ("plcflip", |_, f| json!({"slot": f.slot})),
     ("plcterminals", |_, f| json!({"slot": f.slot, "rows": "X1.1"})),
     ("stripnew", |_, _| json!({"offer": "4"})),
     ("stripposition", |_, f| json!({"strip": f.strip, "edit": "insert", "at": "1"})),
@@ -349,6 +384,12 @@ const PLC_AND_STRIPS: &[(&str, Params)] = &[
 ];
 
 /// Folders, pages, designations, the project and its styles.
+/// A note on a page.
+fn note(c: &mut Client) -> Value {
+    c.exec("text", json!({"text": "Drain pump", "at": [60, 100]}));
+    c.exec("findtext", json!({"find": "Drain pump"}))["texts"][0]["text"].clone()
+}
+
 const PAGES_AND_STYLES: &[(&str, Params)] = &[
     ("conflicts", |c, f| {
         c.exec("setfunction", json!({"device": f.contact, "value": "=F2"}));
@@ -416,6 +457,13 @@ const PAGES_AND_STYLES: &[(&str, Params)] = &[
         let of = image(c);
         json!({"placed": c.exec("placeimage", json!({"image": of}))["placed"]})
     }),
+    ("projectlogo", |c, _| json!({"image": image(c)})),
+    ("modifyshapes", |c, _| json!({"shapes": [note(c)], "order": "front"})),
+    ("modifytext", |c, _| json!({"text": note(c), "says": "Feed pump"})),
+    ("replacetext", |c, _| {
+        note(c);
+        json!({"find": "drain", "replace": "feed"})
+    }),
     ("deviceimages", |c, f| json!({"device": f.coil, "images": [image(c)]})),
     ("panelnote", |c, _| {
         enclosure(c);
@@ -480,6 +528,23 @@ const PAGES_AND_STYLES: &[(&str, Params)] = &[
         json!({"item": rail["item"]})
     }),
     ("movepage", |_, f| json!({"page": f.page, "folder": f.folder})),
+    ("report", |c, _| {
+        c.exec("projectprops", json!({"location": "+CP1"}));
+        json!({
+            "name": "Thin wires of +CP1", "where": {"location": "+CP1"}, "group": {"field": "from_device"},
+            "filter": [{"field": "cross_section", "test": {"is": "0.75"}}], "sort": [{"field": "from"}],
+            "columns": [{"field": "wire_number"}, {"field": "from"}, {"field": "to", "heading": "Far end"}]
+        })
+    }),
+    ("reportremove", |c, _| {
+        c.exec("report", json!({"name": "Thin wires"}));
+        json!({"report": "Thin wires"})
+    }),
+    ("outputset", |_, _| json!({"name": "Workshop"})),
+    ("outputsetremove", |c, _| {
+        c.exec("outputset", json!({"name": "Workshop"}));
+        json!({"set": "Workshop"})
+    }),
     ("newfolder", |_, _| json!({"name": "Power"})),
     ("pageprops", |_, f| json!({"page": f.page, "sheet": "A2"})),
     ("projectprops", |_, _| json!({"location": "+CP1"})),
@@ -491,6 +556,7 @@ const PAGES_AND_STYLES: &[(&str, Params)] = &[
     ("checkrule", |_, _| json!({"check": "open-end", "on": "no"})),
     ("ignorecheck", |c, _| json!({"finding": c.exec("checks", json!({"limit": 1}))["checks"][0]["finding"], "reason": "As built"})),
     ("fieldrule", |_, _| json!({"field": "part.supplier_part_no", "name": "Article No"})),
+    ("requirenofields", |_, _| json!({})),
     ("applyfielddefaults", |c, _| {
         c.exec("fieldrule", json!({"field": "part.supplier_part_no", "required": "yes"}));
         json!({})

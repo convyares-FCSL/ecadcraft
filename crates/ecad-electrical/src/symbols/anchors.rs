@@ -91,6 +91,8 @@ pub fn anchors(s: &Starter) -> Vec<Anchor> {
                 },
             ]
         }
+        // Its texts are its slot's frame's.
+        K::Chterm => vec![tag],
         // Slot bodies: the tag above, the description inside under the header.
         // And the caption under the body.
         K::Plccpu | K::Plcps | K::Plcdi | K::Plcdq | K::Plcai | K::Plcao | K::Plcrtd | K::Plciol | K::Plcim | K::Plcpm | K::Plccm => vec![
@@ -140,6 +142,12 @@ pub fn anchors(s: &Starter) -> Vec<Anchor> {
         | K::Mcb3
         | K::Mpcb3
         | K::Overload3
+        | K::Ecp2
+        | K::Ecp4
+        | K::Ecp8
+        | K::Ecpfeed
+        | K::Ecpchannel
+        | K::Ecpreset
         | K::Fuse
         | K::Psu
         | K::Pbno
@@ -148,6 +156,7 @@ pub fn anchors(s: &Starter) -> Vec<Anchor> {
         | K::Lamp
         | K::Motor3
         | K::Motor1
+        | K::Motordc
         | K::Trafo
         | K::TerminalBlock
         | K::TerminalBlockPe

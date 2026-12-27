@@ -2,10 +2,11 @@
 //! and resolves values; each click commits the command's JSON form (`showtext`).
 
 use crate::ProjectError;
-use ecad_canvas::doc::Handle;
+use ecad_canvas::doc::{Entity, Handle};
+use ecad_canvas::geom::{Mat3, Vec2};
 use ecad_canvas::{Accept, Input, Interactive, Prompt, Session, Step};
 use ecad_model::Word;
-use ecad_model::{DeviceId, Form, PageId, RepresentationId, Subject};
+use ecad_model::{DeviceId, Form, PageId, RepresentationId, Route, Subject};
 
 use crate::pointer::pick::{can_start, in_range, pick, read};
 use crate::project::Mapped;
@@ -15,7 +16,7 @@ use ecad_electrical::commands::input::OUT_OF_RANGE;
 use ecad_electrical::devices::texts::TextOf;
 use ecad_electrical::styles::commands::text::ShownAt;
 use ecad_electrical::styles::commands::text_places::{PlacedText, Textplace, TextplaceParams};
-use ecad_electrical::wires::labels::Which;
+use ecad_electrical::wires::labels::{Which, WireLabel};
 use ecad_model::look::TextKind;
 
 const PICK_A_TEXT: &str = "Pick a tag, a label or a symbol.";
@@ -47,8 +48,25 @@ struct ShowText {
 /// What a click named: a derived text (its symbol or box, what it is, whether it is shown) or a
 /// symbol.
 enum Picked {
-    Text { rep: RepresentationId, of: TextOf, component: Option<DeviceId>, symbol: bool, shown: bool, page: PageId },
-    Symbol { rep: RepresentationId, component: DeviceId, page: PageId, tag_hidden: bool },
+    Text {
+        rep: RepresentationId,
+        of: TextOf,
+        component: Option<DeviceId>,
+        symbol: bool,
+        shown: bool,
+        page: PageId,
+    },
+    Symbol {
+        rep: RepresentationId,
+        component: DeviceId,
+        page: PageId,
+        tag_hidden: bool,
+    },
+    /// A wire, by its number, which is then hidden, or by its line, whose number is shown again.
+    Wire {
+        wire: ecad_model::WireId,
+        on_number: bool,
+    },
 }
 
 impl ShowText {
@@ -67,8 +85,12 @@ impl ShowText {
                 return Ok(Picked::Text { rep, of, component, symbol: r.form == Form::Symbol, shown, page });
             }
             match map.get(h) {
+                Some(Mapped::Label(wire)) => Ok(Picked::Wire { wire, on_number: true }),
                 Some(Mapped::Item(i)) => match doc.representation_of_item(i) {
                     Some((rep, r)) => match r.subject {
+                        Subject::Route(r) if let Some(wire) = ecad_electrical::wires::routes::wire_of_route(doc, r) => {
+                            Ok(Picked::Wire { wire, on_number: false })
+                        }
                         Subject::Device(c) if r.form == Form::Symbol => {
                             let tag_hidden = texts().iter().any(|t| t.text.rep == rep && t.text.of == TextOf::Tag && !t.shown);
                             Ok(Picked::Symbol { rep, component: c, page, tag_hidden })
@@ -88,8 +110,21 @@ impl ShowText {
         })
     }
 
+    /// Hide wire `wire`'s number, or show it again.
+    fn change_number(s: &mut Session, wire: ecad_model::WireId, hide: bool) -> R<Step> {
+        let show = ecad_model::naming::words::flag_word(!hide);
+        let mut params = ShowtextParams::new(TextKind::WireLabel, <ecad_model::look::Shown as Word>::parse(show));
+        params.wire = Some(wire);
+        let v = crate::commands::call::<Showtext>(s, params).map_err(|e| other(e.to_string()))?;
+        let words = |doc: &_| ecad_electrical::styles::commands::text::showtext_echo(doc, ShownAt::Wire, v.changed, TextKind::WireLabel, show, None);
+        let words = read(s, |p, _| Ok(words(p.ledger.document()))).unwrap_or_default();
+        s.echo(words);
+        Ok(Step::Continue)
+    }
+
     fn change(&self, s: &mut Session, picked: Picked) -> R<Step> {
         let (rep, component, page, kind, show) = match picked {
+            Picked::Wire { wire, on_number } => return Self::change_number(s, wire, on_number),
             Picked::Text { rep, of, component, symbol, shown, page } => {
                 (rep, component, page, ecad_electrical::devices::hover::derived_text_kind(of, symbol), ecad_model::naming::words::flag_word(!shown))
             }
@@ -108,7 +143,8 @@ impl ShowText {
             ShowLevelWord::Symbol => ShownAt::Symbol,
             ShowLevelWord::Device => ShownAt::Device,
             ShowLevelWord::Page => ShownAt::Page(v.target.as_deref().and_then(PageId::parse)),
-            ShowLevelWord::Wire | ShowLevelWord::Cable | ShowLevelWord::Project => ShownAt::Elsewhere,
+            ShowLevelWord::Wire => ShownAt::Wire,
+            ShowLevelWord::Cable | ShowLevelWord::Project => ShownAt::Elsewhere,
         };
         let words =
             read(s, |p, _| Ok(ecad_electrical::styles::commands::text::showtext_echo(p.ledger.document(), at, v.changed, kind, show, component)))
@@ -174,15 +210,22 @@ pub(crate) fn textplace(s: &Session) -> R<Box<dyn Interactive>> {
     Ok(Box::new(Safe(TextPlace::default())))
 }
 
+/// A wire label being moved: it, its line, and what it is drawn as.
+struct Number {
+    label: WireLabel,
+    route: Route,
+    parts: Vec<Handle>,
+}
+
 #[derive(Default)]
-struct TextPlace {
+pub(crate) struct TextPlace {
     /// Reset (keyword before the pick): the next pick removes the stored place.
     reset: bool,
     picked: Option<(RepresentationId, TextOf, String)>,
     /// Another (keyword before the pick): each wire clicked shows its number there too.
     another: bool,
     /// A wire label picked: its line, and which of the line's labels it is.
-    wire_label: Option<(RepresentationId, Which)>,
+    wire_label: Option<Number>,
     /// A cable's length picked.
     length: Option<ecad_model::CableId>,
     /// A justification typed after **Justify**.
@@ -229,16 +272,37 @@ impl TextPlace {
     }
 
     /// The wire label drawn as `h`.
-    fn wire_label_of(s: &Session, h: Handle) -> Option<(RepresentationId, Which)> {
+    fn number_of(s: &Session, h: Handle) -> Option<Number> {
         read(s, |p, page| {
-            let named = p.pages.get(&page).and_then(|v| v.map.label_rep(h));
-            Ok(named.and_then(|(rep, number)| {
-                let labels = crate::wires::draw::labels_on_page(p.ledger.document(), page);
-                labels.into_iter().find(|l| l.rep == rep && l.which.number() == number).map(|l| (rep, l.which))
-            }))
+            let doc = p.ledger.document();
+            let Some(map) = p.pages.get(&page).map(|v| &v.map) else { return Ok(None) };
+            let Some((rep, number)) = map.label_rep(h) else { return Ok(None) };
+            let label = crate::wires::draw::labels_on_page(doc, page).into_iter().find(|l| l.rep == rep && l.which.number() == number);
+            Ok(label.and_then(|label| Some(Number { route: label.route(doc)?.clone(), label, parts: map.label_parts(h) })))
         })
         .ok()
         .flatten()
+    }
+
+    /// The cable whose length is drawn as `h`.
+    fn length_of(s: &Session, h: Handle) -> R<Option<ecad_model::CableId>> {
+        read(s, |p, page| Ok(p.pages.get(&page).and_then(|v| v.map.length_of(h)))).map_err(other)
+    }
+
+    /// Move text with the wire's number drawn as `h` held; `None` when `h` is none.
+    pub(crate) fn holding(s: &Session, h: Handle) -> Option<R<TextPlace>> {
+        let number = Self::number_of(s, h)?;
+        let mut out = TextPlace::default();
+        Some(out.hold(number).map(|_| out))
+    }
+
+    /// Hold the wire label `n`: it follows the pointer until the next click.
+    fn hold(&mut self, n: Number) -> R<Step> {
+        if matches!(n.label.which, Which::End(_)) {
+            return Err(other(ecad_electrical::styles::commands::text_places::END_STAYS));
+        }
+        self.wire_label = Some(n);
+        Ok(Step::Continue)
     }
 
     /// The wire drawn as `h` shows its number at `at` too; the next click may be another.
@@ -309,8 +373,10 @@ impl TextPlace {
             (Input::Point(p), _) if !in_range(p) => Err(other(OUT_OF_RANGE)),
             (Input::Point(p), None) => {
                 let at = ecad_model::Pt::new(p.x, p.y);
-                if let Some((rep, which)) = self.wire_label {
-                    return Self::place_wire_label(s, rep, which, Some(at));
+                if let Some(n) = &self.wire_label {
+                    let on = n.label.slid(&n.route, at).and_then(|(along, _)| n.route.point_at(along)).map(|(_, _, p)| p);
+                    let (rep, which) = (n.label.rep, n.label.which);
+                    return Self::place_wire_label(s, rep, which, Some(on.unwrap_or(at)));
                 }
                 if let Some(cable) = self.length {
                     return Self::place_length(s, cable, Some(at));
@@ -319,15 +385,13 @@ impl TextPlace {
                 if self.another {
                     return Self::number_there_too(s, h, at);
                 }
-                if let Some((rep, which)) = Self::wire_label_of(s, h) {
+                if let Some(n) = Self::number_of(s, h) {
                     if self.reset {
-                        return Self::place_wire_label(s, rep, which, None);
+                        return Self::place_wire_label(s, n.label.rep, n.label.which, None);
                     }
-                    self.wire_label = Some((rep, which));
-                    return Ok(Step::Continue);
+                    return self.hold(n);
                 }
-                let length = read(s, |p, page| Ok(p.pages.get(&page).and_then(|v| v.map.length_of(h)))).map_err(other)?;
-                if let Some(cable) = length {
+                if let Some(cable) = Self::length_of(s, h)? {
                     if self.reset {
                         return Self::place_length(s, cable, None);
                     }
@@ -392,6 +456,10 @@ impl TextPlace {
                     return Ok(Step::Continue);
                 }
                 match (w.as_str(), picked.is_some()) {
+                    ("r" | "reset", _) if let Some(n) = &self.wire_label => {
+                        let (rep, which) = (n.label.rep, n.label.which);
+                        Self::place_wire_label(s, rep, which, None)
+                    }
                     ("r" | "reset", false) => {
                         self.reset = true;
                         Ok(Step::Continue)
@@ -420,7 +488,7 @@ impl Interactive for TextPlace {
     fn prompt(&self, _s: &Session) -> Prompt {
         match (&self.picked, self.asking_justify) {
             (_, true) => Prompt::new("Justify (two letters: L, C or R, then T, M or B)", Accept::TEXT),
-            (None, _) if self.wire_label.is_some() => Prompt::new("Click the place on its wire", Accept::POINT),
+            (None, _) if self.wire_label.is_some() => Prompt::new("Click its new place on the wire", Accept::POINT).kw(&["Reset"]),
             (None, _) if self.length.is_some() => Prompt::new("Click the place on the cable's cores", Accept::POINT),
             (None, _) if self.another => Prompt::new("Click a wire where its number is to show too", Accept::POINT),
             (None, _) if self.reset => Prompt::new("Pick a tag or label to place automatically again", Accept::POINT),
@@ -428,7 +496,38 @@ impl Interactive for TextPlace {
             (Some(_), _) => Prompt::new("Place the text (it snaps beside the symbol; Shift: free)", Accept::POINT).kw(&["Justify"]),
         }
     }
+    /// With one wire's number, or one cable's length, selected, it is the one that moves.
+    fn begin(&mut self, s: &mut Session) -> R<Step> {
+        let selected = s.selection();
+        let Some(&first) = selected.first() else { return Ok(Step::Continue) };
+        if let Some(n) = Self::number_of(s, first).filter(|n| selected.iter().all(|h| n.parts.contains(h))) {
+            return self.hold(n);
+        }
+        if selected.len() == 1 {
+            self.length = Self::length_of(s, first)?;
+        }
+        Ok(Step::Continue)
+    }
     fn input(&mut self, s: &mut Session, i: Input) -> R<Step> {
         safely(s, "textplace", |s| self.step(s, i))
+    }
+    fn title(&self) -> Option<&'static str> {
+        self.wire_label.as_ref().map(|_| "Move wire number")
+    }
+    fn leaves(&self, _s: &Session) -> Vec<Handle> {
+        self.wire_label.as_ref().map(|n| n.parts.clone()).unwrap_or_default()
+    }
+    /// The number where a click would put it.
+    fn preview_objects(&self, s: &Session, cursor: Vec2) -> Vec<Entity> {
+        let to = ecad_model::Pt::new(cursor.x, cursor.y);
+        let slid = self.wire_label.as_ref().and_then(|n| Some((n, n.label.slid(&n.route, to)?.1)));
+        let (Some((n, by)), Ok(d)) = (slid, s.doc()) else { return Vec::new() };
+        let by = Mat3::translate(Vec2::new(by.x, by.y));
+        let moved = |e: &std::sync::Arc<Entity>| {
+            let mut e = Entity::clone(e);
+            e.kind.transform(&by);
+            e
+        };
+        n.parts.iter().filter_map(|h| d.entity(*h)).map(moved).collect()
     }
 }

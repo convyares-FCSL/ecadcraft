@@ -149,7 +149,7 @@ fn the_plans_csv_names_the_cable_and_core_on_each_clamp_and_each_accessorys_part
     let d = doc(&mut h);
     let reports = ReportModels::build_with(&d, &ecad_engine::styles::draw::LOOK);
     let tag = reports.strips.get(s).unwrap().tag.clone();
-    let t = reports.terminal_block_plan_csv();
+    let t = reports.terminal_block_plan_csv(None);
     let at = |n: &str| t.headers.iter().position(|x| *x == n).unwrap_or_else(|| panic!("{n}: {:?}", t.headers));
     let rows: Vec<_> = t.rows.iter().filter(|r| r[0].text == tag).collect();
     let cables: Vec<[&str; 2]> = rows

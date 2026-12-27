@@ -69,7 +69,7 @@ pub(crate) struct Target {
 pub(crate) fn target(
     doc: &Document, rep: RepresentationId, kind: PlacedText, connection_point: Option<ConnectionPointId>,
 ) -> Result<Target, CmdError> {
-    let r = doc.representations().get(&rep).ok_or_else(|| CmdError::refused(format!("No representation {}.", rep.hex())))?;
+    let r = doc.representations().get(&rep).ok_or_else(|| CmdError::not_found("representation", format!("No representation {}.", rep.hex())))?;
     let c = match r.subject {
         Subject::Device(c) if r.form == Form::Symbol => c,
         _ => return Err(CmdError::refused(crate::styles::commands::text::NOT_A_SYMBOL)),
@@ -88,7 +88,7 @@ pub(crate) fn target(
         PlacedText::PointLabel => {
             let t = connection_point.ok_or(CmdError::refused(NEEDS_CONNECTION_POINT))?;
             if doc.connection_points().get(&t).is_none_or(|x| x.device() != Some(c)) {
-                return Err(CmdError::refused(format!("No connection point {} on that symbol.", t.hex())));
+                return Err(CmdError::not_found("connection point", format!("No connection point {} on that symbol.", t.hex())));
             }
             let key = crate::devices::texts::point_key(doc, t).ok_or(CmdError::refused(NO_KEY))?;
             // A terminal's sides share one label, its first side's; a strip level's clamps, its last clamp's.
@@ -230,8 +230,8 @@ pub struct TextplaceParams {
     /// each is placed or reset by its own number; without it the line has one label.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub leg: Option<usize>,
-    /// For wire_label: which of the places its number is shown at on that line, counted from 0 along it, when there are
-    /// several; without it `at` moves the nearest, and `reset` clears them all.
+    /// For wire_label: which of the places its number is shown at on that line, when there are several: 0 is the number
+    /// itself, then its copies in the order they were made; without it `at` moves the nearest, and `reset` clears them all.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub place: Option<usize>,
     /// For wire_label, with `at`: show the number there too, and leave it where it is shown now.
@@ -610,7 +610,8 @@ fn first_side(doc: &Document, c: DeviceId, t: ConnectionPointId) -> Option<(Conn
 /// The refusal of a wire label asked for anything but `at` or `reset`.
 pub(crate) const WIRE_LABEL_ONLY_AT: &str = "A wire label is placed along its wire with at (a page point; it goes to the nearest place on the wire) or put back with reset; anchor, justify, shown and rotation are for a symbol's texts.";
 /// The refusal of a `place` the line's number is not shown at.
-pub(crate) const NO_SUCH_PLACE: &str = "The number is not shown at that many places on the line (places count from 0, along it).";
+pub(crate) const NO_SUCH_PLACE: &str =
+    "The number is not shown at that many places on the line (place 0 is the number itself, then its copies in the order made).";
 /// The refusal of `leg` and `place` together.
 pub(crate) const LEG_OR_PLACE: &str = "Give leg (a cable drawn as text) or place (a number shown at several places), not both.";
 /// The refusal of `another` without a point of its own.
@@ -644,7 +645,7 @@ fn resolve_line(doc: &Document, p: &TextplaceParams) -> Result<RepresentationId,
         (Some(rep), None, None) => Ok(rep),
         (None, Some(r), None) => {
             if !doc.routes().contains_key(&r) {
-                return Err(CmdError::refused("No such line."));
+                return Err(CmdError::not_found("line", "No such line."));
             }
             lines_of(r).first().copied().ok_or(CmdError::refused(NOT_A_LINE))
         }
@@ -765,7 +766,6 @@ fn another_place_op(
     if places.len() > MAX_PLACES {
         return Err(CmdError::refused(format!("A line shows its number at {MAX_PLACES} places at most. Nothing was changed.")));
     }
-    places.sort_by(f64::total_cmp);
     let after = ecad_model::Route { label_at: places, ..route.clone() };
     Ok((after != *route).then(|| Op::ModifyRoute { id: r, before: route.clone(), after }))
 }
@@ -855,9 +855,19 @@ pub fn cable_length_ops(
 pub fn wire_label_op(doc: &Document, rep: RepresentationId, which: Which, at: Option<ecad_model::Pt>) -> Result<Option<Op>, CmdError> {
     let Some(Subject::Route(r)) = doc.representations().get(&rep).map(|x| x.subject) else { return Err(CmdError::refused(NOT_A_LINE)) };
     let route = doc.routes().get(&r).ok_or(CmdError::refused(NOT_A_LINE))?;
+    let label_at = label_places(route, which, at)?;
+    let after = ecad_model::Route { label_at, ..route.clone() };
+    Ok((after != *route).then(|| Op::ModifyRoute { id: r, before: route.clone(), after }))
+}
+
+/// Where `route` keeps its labels once label `which` is at `at` (`None`: placed by the program again).
+///
+/// # Errors
+/// The point is not a finite place, or the line has no such leg or place.
+pub(crate) fn label_places(route: &ecad_model::Route, which: Which, at: Option<ecad_model::Pt>) -> Result<Vec<f64>, CmdError> {
     let along = |p: ecad_model::Pt| route.along(p).map(|x| x.0).ok_or(CmdError::refused(BAD_POINT));
     let others = |l: usize| route.label_at.iter().copied().filter(move |x| route.leg_of(*x) != Some(l)).collect::<Vec<f64>>();
-    let label_at = match (which, at) {
+    Ok(match (which, at) {
         (Which::Only, None) => Vec::new(),
         (Which::Only, Some(p)) => {
             // Of several, the nearest goes there.
@@ -882,10 +892,7 @@ pub fn wire_label_op(doc: &Document, rep: RepresentationId, which: Which, at: Op
                 Some(p) => *place = along(p)?,
                 None => _ = places.remove(n),
             }
-            places.sort_by(f64::total_cmp);
             places
         }
-    };
-    let after = ecad_model::Route { label_at, ..route.clone() };
-    Ok((after != *route).then(|| Op::ModifyRoute { id: r, before: route.clone(), after }))
+    })
 }

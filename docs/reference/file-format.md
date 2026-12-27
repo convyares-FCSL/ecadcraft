@@ -162,7 +162,7 @@ content.
 | Key | Holds |
 | --- | --- |
 | `page:<PageId>` | the page, the items on it and the representations on it |
-| `model:project` | page order, settings, named versions, the display values, folders and folder order; the standard, the project's style records, the device links, the ignored findings and the orders typed on the BOM (each left out while empty) |
+| `model:project` | page order, settings, named versions, the display values, folders and folder order; the standard, the project's style records, the device links, the ignored findings, the orders typed on the BOM, the output sets and the reports a person made or changed (each left out while empty) |
 | `model:<kind>:<b>` | the objects of one kind whose ID falls in bucket `b`; the kinds are `layer`, `device`, `connection_point`, `wire`, `cable`, `definition`, `aid`, `loose_part`, `enclosure`, `panel_item`, `underlay`, `image` and `placed_image` |
 | `model:meta` | `{"tag_high": {<prefix>: <highest number>}}`: the highest number each tag prefix has had up to the snapshot's point, deleted and undone tags included |
 
@@ -286,6 +286,8 @@ Each element of `ops` is a flat object:
 | Locations and functions | `AddDesignation`, `RemoveDesignation`, `ModifyDesignation` |
 | Checks | `SetCheckSwitch`, `SetIgnore` |
 | The BOM's orders | `SetBomOrder` |
+| Output sets | `CreateOutputSet`, `DeleteOutputSet`, `ModifyOutputSet` (its settings), `SetOutputPage` (one page of it) |
+| Reports | `CreateReport`, `DeleteReport`, `ModifyReport` |
 | Versions and revisions | `NameVersion`, `UnnameVersion` |
 
 The list in code is `OP_NAMES` in `ecad-file/src/record.rs`; the fields of each are the `Op` enum in
@@ -466,14 +468,17 @@ breaks a rule here is a read error, naming the field.
   32 of the device's own symbols, the leading one first (it keeps the tag; the line and the hidden tags are drawn from
   the group, never stored). A symbol is in one group, once.
 - `datasheet` (left out while empty): `size` (`width`, `height`, and `depth` only when it is known), `mounting`, `cut_out`,
-  `pitch` (a terminal strip's width per position) and `power`: `dissipation`, `supply_current`, `peak_current`,
-  `peak_limit`, `derating`, `climate` (a fan's airflow or a heater's power) and `diversity_group`.
+  `pitch` (a terminal strip's width per position) and `power`: `heat_loss`, `current_drawn`, `inrush`,
+  `boost`, `derating`, `climate` (a fan's airflow or a heater's power) and `diversity_group`.
 - **Protection.** A fuse or fuse terminal is `{"rating": {…}, "serves": "…"}`: what it supplies in one line of 1 to 64
   characters, its rating left out while nothing is rated. A fuse bank has `serves` and `marks` (each output's own
-  designation, at most 16 characters) by output number. `motor_breaker` has a `rated_current`,
+  designation, at most 16 characters) by output number. `electronic_protector` has a number of `channels`, `settings` (the
+  current each channel is set to, in amperes, by channel number), a `current_range`, `poles`, a `rated_voltage` and signal
+  `contacts`. `motor_breaker` has a `rated_current`,
   a `current_range` (`{low, high}` in amperes), a `trip_class`, a `breaking` capacity, `poles`, a `rated_voltage` and auxiliary `contacts`; `overload` a `current_range`, a `trip_class` (`class10`, `class20`,
   `class30`) and auxiliary `contacts`.
-- **Power supply.** `psu` and `transformer` both have a `rated_frequency` (hertz), of the input.
+- **Rated frequency.** `psu`, `transformer` and `motor` have a `rated_frequency` in hertz, a supply's of its input: a number (`50.0`), a list of
+  two for a device made for both (`[50.0, 60.0]`), or a range (`{"low": 47.0, "high": 63.0}`).
 - **Contacts.** A contact offer entry's `kind` may be `co` (a change-over contact), with `poles` a count or
   `{"changeover": ["11", "12", "14"]}` (common, NC side, NO side). A switching device's `contact_table_descriptions` is
   `shown` or `hidden`, and its `contact_table_rows` `used` or `all`, each left out for the project's default.
@@ -489,9 +494,12 @@ breaks a rule here is a read error, naming the field.
 ### Connection points
 
 - `role` is `supply` or `output`, left out when not known. A symbol definition's connection point may have one: each point
-  made from it starts with it; left out, the point's marking says. `ModifyConnectionPoint` changes only the role, the
-  polarity and `not_used`.
+  made from it starts with it; left out, the point's marking says. A protective device's poles have one and its auxiliary contacts none: what is on an `output` is
+  what it protects. `ModifyConnectionPoint` changes only the role, the
+  polarity, `not_used` and `heading`.
 - `not_used` is `true` on a device's point marked not used, else left out: it is not listed as unconnected while nothing is on it.
+- `heading` is the heading over the group of points a device's point belongs to (one line, 1 to 40 characters), left out when
+  none. Points next to each other on one side of a symbol with the same heading are drawn under one line.
 - `polarity`, also on a symbol definition's connection point, is `plus` or `minus` (left out when it has none): the + or the −
   of a DC device. A point's is copied from its symbol when it is made and when the symbol is updated. A symbol
   definition's `defaults` have `has_polarity` (`true` when a device of it works one way round only, else left out), and a
@@ -501,7 +509,8 @@ breaks a rule here is a read error, naming the field.
   point on one side of a terminal's circle is `.edge.n`, `.edge.e`, `.edge.s` or `.edge.w`. A PLC channel's point is the
   channel and a role (`.3.U+`); besides the plain ones the role may be `U+`, `U-` or `Uv` (a voltage input, its return
   and a sensor supply), or `C`, `RES`, `US` or `M` (an IO-Link port's communication point, reserved point, supply and
-  ground).
+  ground). A terminal of a PLC slot that is no channel's is `.slot.supply_out`, `.slot.common`, `.slot.shield` or
+  `.slot.supply_in`; its text is the point's label.
 
 ### Terminal strips
 
@@ -539,8 +548,8 @@ Each field is left out while empty.
 - A slot's `plc_type` is one value: `{"cpu": {"family"?}}`, a word (`coupler`, `digital_in`, `digital_out`, `analog_in`, `analog_out`, `mixed`, `io_link`,
   `position`, `measurement`, `safety_logic`) or one with data (`{"drive": …}`, `{"communication": "gateway"}`,
   `{"system": "power_feed"}`, `{"custom": "<name>"}`).
-- A slot has its own `supply`, `power`, `backplane_budget` (what it supplies to its node) and `backplane_current` (what it
-  draws), each left out when not said.
+- A slot has its own `supply`, `power`, `backplane_capacity` (what it can give its node, mA) and `backplane_current_drawn` (what it
+  takes, mA), each left out when not said.
 - A slot's `groups` (left out when it has no channels) are each `{"signal", "count", "channels"}`. A `signal` says which
   kind of channel it is and exactly what it carries: `{"digital_in": "dc24v"}`, `{"analog_in": "pt100"}`,
   `{"analog_in": {"custom": "0..50 mV"}}`, `"io_link"`.
@@ -554,8 +563,8 @@ Each field is left out while empty.
 - A channel has its own `signal` when it is not its group's, `not_used` when it is stated so, a `range`
   (`{"min", "max", "unit"}`, each part and the whole left out when not said; a `unit` is a word, `"bar"`, or
   `{"custom": "<name>"}`) and `safety` (`"safety"` or `"standard"`, left out when it is its slot's).
-- A `backplane_current` of 0 is a slot that draws nothing; left out, it is not known. A slot's heat is its datasheet's
-  `dissipation`.
+- A `backplane_current_drawn` of 0 is a slot that draws nothing; left out, it is not known. A slot's heat loss is its datasheet's
+  `heat_loss`.
 
 ### Wires, routes and cables
 
@@ -571,8 +580,10 @@ Each field is left out while empty.
   item's own id, so that it stays the same terminal when it is numbered again.
 - A route's `potential` (left out when none) is chosen for a line with a free end and kept until the wire it becomes takes
   it. Its `label_at` (left out for the automatic places) lists where its wire labels sit, in millimetres along it from
-  its first point: the number is shown at each of them. Its `length_at` (left out for the automatic place) is where the
+  its first point: the number is shown at each of them. Its `label_form` is `above` or
+  `inline`, left out where it follows its wire type and the project. Its `length_at` (left out for the automatic place) is where the
   length of its cable, drawn as text, sits, measured the same way.
+- The project's `display` holds `wiring.label_box`: `yes` for a box round every inline number, left out when off.
 - A wire type's `label_form` is `project`, `above` or `inline`, left out when not set.
 - A **core offer** (a cable's `offer`, a cable type's `cores`) is `{"counted": {n, earth, size}}` (`earth`
   is `with` or `without`, left out when unsaid; `size` left out when none), `{"grouped": {groups, per_group, size}}` or
@@ -581,7 +592,8 @@ Each field is left out while empty.
 - A device's or cable's `properties` hold only how its texts are shown (`text.…`) and a device's own values of the
   defaults registry. A key that nothing reads opens the project read only, naming the key and what holds it.
 - A cable's `from_end` (left out when none) is the device at its From end; every other core's end is placed by what it
-  lands on. `ends` is `{"from"|"to": {"gland", "shield_inside", "shield_earthed", "location", "function"}}`, each left out while empty: a
+  lands on. `ends` is `{"from"|"to": {"gland", "shield_inside", "shield_earthed", "location", "function", "port"}}`, each left out while empty: a
+  `port` is the network port the end is at, `{"device": "<device id>", "port": "X1 P1"}`; a
   `gland` is `{"type": "<gland type id>"}` for one picked or `"none"`, left out when ECAD chooses it; `shield_earthed` says
   which of its shields are earthed at that end (`none`, `overall`, `pairs`, `overall+pairs`), left out while nobody said.
 - A cable slash's representation has the `form` `{"slash": {"cores": ["<core id>"]}}`, the cores it shows; one that is not a
@@ -611,6 +623,10 @@ Each field is left out while empty.
   cores (a twist, a screen): a symbol of the cable whose definition has no connection points, so it never touches a net.
 - A device symbol's `description` (one line, 1 to 40 characters, left out when none) is what that drawn contact switches,
   printed beside its rows in the contact table. No other representation has one.
+- A representation's `locked` is `true` for a symbol locked in place, and left out otherwise. Moving, aligning and copying in rows
+  leave such a symbol where it is; it is wired and edited as any other.
+- A revision cloud is the aid `{"cloud": n}`, `n` the row of the revision table it marks, counted from 1 (the next row while
+  that revision is not in the table yet). Its representation has the role `cloud` and one closed outline.
 - A location box's `label` (left out for the default, inside the top-left corner and upright) is
   `{"anchor": "e", "rotation": 90}`: the side or corner of the box the label sits inside, and its turn.
 - A definition's text slot `text` may be `contact_label.1`, `.2` or `.3` (a contact table row's labels: a change-over's
@@ -620,6 +636,12 @@ Each field is left out while empty.
   vertex n (the closing segment of a closed polyline starts at the last vertex). A bulge is the tangent of a quarter of
   the arc's sweep, positive anticlockwise, finite and not 0. A revision cloud is a closed polyline whose every segment
   bulges.
+- An item's `fill` (left out when none; only a closed polyline or a circle has one) is `{"pattern": …, "color": …}`: the
+  pattern `"solid"`, `{"lines": {"spacing": 2.5}}` (45°) or `{"dots": {"spacing": 2.5}}`, the spacing in mm on the page,
+  0.1 or more.
+- An item's `order` (a whole number, left out at 0) is its place from back to front on its page. At 0 an item is drawn in
+  the order it was made and its fill lies under the whole drawing; above 0 it is in front and its fill covers what is
+  behind it; below 0 it is behind.
 
 ### Panel layout
 
@@ -792,7 +814,7 @@ handle opened for attributes only, so the malware scanner does not re-read the w
 
 **Save As** (and a new project's file) writes a temporary file beside the target: a copy of the current file's
 rows, then the pending transactions. It compacts it (`Database::compact()`, which returns free pages and leaves out
-garbage chunks), renames it over the target and flushes the folder; the previous file's lock is released only
+garbage chunks), flushes it once, renames it over the target and flushes the folder; the previous file's lock is released only
 after that. Nothing compacts on a write or on close.
 
 ### Merges
@@ -806,8 +828,8 @@ after that. Nothing compacts on a write or on close.
 ## Locking
 
 One writer at a time. Open takes the writer lock, `<file>.lock` beside the project file, and redb's own lock.
-If another session holds the lock, the file opens read-only and reads the last committed state; where the system
-allows (not on Windows), the holder is named. A lock left by a session that crashed is reclaimed and reported.
+If another session holds the lock, the file opens read-only and reads the last committed state. A lock left by a session
+that crashed is reclaimed.
 The redb handle runs in single-writer mode.
 
 ## Damage and Verify

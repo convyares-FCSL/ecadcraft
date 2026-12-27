@@ -64,12 +64,14 @@ pub struct Part {
     pub goes: Option<Goes>,
     /// The words across a page that is not released: always light, in a black print too.
     pub watermark: bool,
+    /// The revision cloud whose triangle it is of.
+    pub cloud: Option<ecad_model::ItemId>,
 }
 
 impl Part {
     /// A part that goes nowhere.
     pub(crate) fn new(kind: EntityKind, weight: Option<u16>, aci: Option<u8>, layer: &'static str) -> Part {
-        Part { kind, weight, aci, layer, goes: None, watermark: false }
+        Part { kind, weight, aci, layer, goes: None, watermark: false, cloud: None }
     }
 }
 
@@ -170,6 +172,7 @@ pub fn drawn(input: &frames::FrameInput) -> (Vec<Part>, crate::title_blocks::lay
         ecad_model::objects::styles::frame::BlockAt::BottomRight => layout::block_origin(input, l),
     };
     let d = layout::block(&mut pen, input, l, origin);
+    layout::clouds(&mut pen, input);
     (pen.out, d)
 }
 
@@ -219,7 +222,7 @@ impl FrameInput {
     }
 
     /// [`frames::FrameInput::as_of`].
-    pub fn as_of(self, doc: &Document, when: frames::AsOf) -> FrameInput {
-        FrameInput(self.0.as_of(doc, when))
+    pub fn as_of(self, doc: &Document, page: PageId, when: frames::AsOf) -> FrameInput {
+        FrameInput(self.0.as_of(doc, page, when))
     }
 }

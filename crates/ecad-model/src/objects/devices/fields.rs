@@ -59,6 +59,10 @@ pub enum FieldType {
     Control,
     /// A fuse bank's fuses by output (`1: 4 A; 2: 6.3 A, T`).
     FuseOutputs,
+    /// How many channels a device has (`4`).
+    Count,
+    /// The current each channel of a protector is set to (`1: 4 A; 2: 6 A`).
+    ChannelCurrents,
     /// A current setting range (`2.5–4 A`).
     CurrentRange,
     /// What a sensor senses: one of the listed, or one of the person's own.
@@ -88,6 +92,8 @@ impl FieldType {
             FieldType::SupplyVoltages => "supply_voltages",
             FieldType::Control => "control",
             FieldType::FuseOutputs => "fuse_outputs",
+            FieldType::Count => "count",
+            FieldType::ChannelCurrents => "channel_currents",
             FieldType::CurrentRange => "current_range",
             FieldType::Sensing => "sensing",
             FieldType::Signal => "signal",
@@ -114,6 +120,8 @@ impl FieldType {
             | FieldType::SupplyVoltages
             | FieldType::Control
             | FieldType::FuseOutputs
+            | FieldType::Count
+            | FieldType::ChannelCurrents
             | FieldType::Sensing
             | FieldType::Signal
             | FieldType::MeasuringRange => "",
@@ -140,6 +148,8 @@ impl FieldType {
             FieldType::SupplyVoltages => "230 V AC / 24 V AC",
             FieldType::Control => "coil 24 V DC, 3 W",
             FieldType::FuseOutputs => "1: 4 A; 2: 6.3 A, T",
+            FieldType::Count => "6",
+            FieldType::ChannelCurrents => "1: 4 A",
             FieldType::CurrentRange => "2.5–4 A",
             FieldType::Sensing => "pressure sensor",
             FieldType::Signal => "4..20 mA",
@@ -172,6 +182,8 @@ impl FieldType {
             | FieldType::SupplyVoltages
             | FieldType::Control
             | FieldType::FuseOutputs
+            | FieldType::Count
+            | FieldType::ChannelCurrents
             | FieldType::CurrentRange
             | FieldType::MeasuringRange => &[],
             FieldType::Sensing => Sensing::LABELS,
@@ -294,7 +306,6 @@ quantity_value!(
     "an apparent power, such as 250 VA",
     crate::objects::devices::power_supply::volt_amps
 );
-quantity_value!(Hertz, FieldType::Frequency, ["hz" => 1.0], "a frequency, such as 50 Hz", |v: Hertz| v.to_string());
 quantity_value!(Mm2, FieldType::CrossSection, ["mm²" => 1.0, "mm2" => 1.0], "a cross-section, such as 2.5 mm²", |v: Mm2| v.to_string());
 quantity_value!(Rpm, FieldType::Speed, ["rpm" => 1.0, "1/min" => 1.0], "a speed, such as 1450 rpm", |v: Rpm| v.to_string());
 quantity_value!(Percent, FieldType::Percent, ["%" => 1.0], "a percentage, such as 91 %", |v: Percent| v.to_string());

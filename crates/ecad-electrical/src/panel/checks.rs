@@ -1,5 +1,5 @@
 //! The panel layout's Checks rows, worked out from scratch for every enclosure: rails too full or with
-//! footprints overlapping, trunking fill over its limit or with no data, anything off its face,
+//! footprints overlapping, anything off its face,
 //! footprints overlapping each other or a run, a footprint whose device is in another enclosure or in none, a placed
 //! device with no size, devices still to place, faces too big for the sheet, a mounting plate bigger than its
 //! enclosure, dimensions that lost an end, busbars whose device left their rail, notes a page has no room for,
@@ -121,7 +121,7 @@ impl CheckSource for PanelRows {
 }
 
 /// Whether `effect` may change the panel rows: an enclosure or panel item, a page, a representation, a
-/// device (its size, mounting, location), a wire or connection point (fill), the project's lists, a
+/// device (its size, mounting, location), the project's lists, a
 /// standard or project value, or a loose part (its part number). Nothing else does. A project with no enclosure has no rows, so any of
 /// these costs nothing there.
 pub(crate) fn touches(doc: &Document, effect: &Effect<'_>) -> bool {
@@ -134,8 +134,6 @@ pub(crate) fn touches(doc: &Document, effect: &Effect<'_>) -> bool {
         | Effect::Page { .. }
         | Effect::Rep { .. }
         | Effect::Device { .. }
-        | Effect::Wire { .. }
-        | Effect::ConnectionPoint { .. }
         | Effect::Designation { .. }
         | Effect::Project { .. }
         | Effect::Prop { .. }
@@ -144,9 +142,13 @@ pub(crate) fn touches(doc: &Document, effect: &Effect<'_>) -> bool {
         | Effect::FieldRule { .. }
         | Effect::CheckChoice
         | Effect::BomOrder
+        | Effect::OutputSet
+        | Effect::Report
         | Effect::Style { .. }
         | Effect::LoosePart { .. } => true,
         Effect::Layer { .. }
+        | Effect::Wire { .. }
+        | Effect::ConnectionPoint { .. }
         | Effect::Underlay { .. }
         | Effect::Item { .. }
         | Effect::DeviceDefinition { .. }
@@ -239,9 +241,15 @@ fn enclosure_checks(doc: &Document, e: EnclosureId, enc: &Enclosure, out: &mut V
     }
     // Accepted as typed (a check never refuses), and said here.
     let (plate, size) = (enc.plate, enc.size);
-    if plate.width.0 > size.width.0 + 1e-6 || plate.height.0 > size.height.0 + 1e-6 {
+    let over = (plate.width.0 - size.width.0).max(plate.height.0 - size.height.0);
+    if over > -1e-6 {
         let mm = |v: f64| number_text(v, "");
-        let said = Sentence::new("{code}'s mounting plate {pw} \u{d7} {ph} is bigger than the enclosure {ew} \u{d7} {eh}")
+        let said = if over > 1e-6 {
+            Sentence::new("{code}'s mounting plate {pw} \u{d7} {ph} is bigger than the enclosure {ew} \u{d7} {eh}")
+        } else {
+            Sentence::new("{code}'s mounting plate {pw} \u{d7} {ph} is as large as the enclosure {ew} \u{d7} {eh}")
+        };
+        let said = said
             .with("code", Fill::own(cp.clone()))
             .with("pw", mm(plate.width.0))
             .with("ph", mm(plate.height.0))
@@ -319,39 +327,6 @@ fn enclosure_checks(doc: &Document, e: EnclosureId, enc: &Enclosure, out: &mut V
                 .with("code", Fill::own(cp.clone()))
                 .with("tag", Fill::names(off.map(About::Device), tag));
             row(Kind::BusbarOffRail, None, Object::PanelItem(*id), said);
-        }
-    }
-
-    let mut suggested: Vec<(PanelItemId, (f64, f64))> = Vec::new();
-    for f in crate::panel::fill::fills(doc, e) {
-        let r = items.iter().find(|(i, _)| *i == f.run).and_then(|(_, it)| item_rect(&it.kind).and_then(|r| at(it.face, &r)));
-        if !f.missing.is_empty() {
-            let sizes: Vec<&str> = f.missing.iter().map(String::as_str).collect();
-            row(
-                Kind::TrunkingFillNoData,
-                r,
-                Object::PanelItem(f.run),
-                Sentence::new("{run} on {location}: no outer diameter for {sizes} mm\u{b2}")
-                    .with("run", name(f.run))
-                    .with("location", Fill::own(cp.clone()))
-                    .with("sizes", sizes.join(", ")),
-            );
-        } else if f.is_over()
-            && let Some(p) = f.percent
-        {
-            suggested.extend(f.suggested.map(|wd| (f.run, wd)));
-            let said = match f.suggested {
-                Some((w, d)) => Sentence::new("{run} on {code}: {p} % of {limit} %; use {w} \u{d7} {d}")
-                    .with("w", number_text(w, ""))
-                    .with("d", number_text(d, "")),
-                None => Sentence::new("{run} on {code}: {p} % of {limit} %"),
-            };
-            row(
-                Kind::TrunkingFill,
-                r,
-                Object::PanelItem(f.run),
-                said.with("run", name(f.run)).with("code", Fill::own(cp.clone())).with("p", p).with("limit", number_text(f.limit, "")),
-            );
         }
     }
 
@@ -473,17 +448,16 @@ fn enclosure_checks(doc: &Document, e: EnclosureId, enc: &Enclosure, out: &mut V
         row(Kind::NotInPanel, None, Object::Enclosure(e), said.with("code", Fill::own(cp.clone())));
     }
     for c in out.iter_mut().skip(first) {
-        c.fix = fix_of(doc, c, page, enc, &suggested).map(Fix::Panel);
+        c.fix = fix_of(doc, c, page, enc).map(Fix::Panel);
     }
 }
 
 /// The fix of panel row `c` on enclosure `enc`'s `page`, if it has one.
-fn fix_of(doc: &Document, c: &Check, page: Option<PageId>, enc: &Enclosure, suggested: &[(PanelItemId, (f64, f64))]) -> Option<PanelFix> {
+fn fix_of(doc: &Document, c: &Check, page: Option<PageId>, enc: &Enclosure) -> Option<PanelFix> {
     match (c.kind, c.object) {
         (Kind::PanelTooBig, _) => page.and_then(|p| scale_that_fits(doc, p, enc).map(|s| PanelFix::UseScale(p, s))),
         (Kind::DimensionOrphan, Object::PanelItem(id)) => Some(PanelFix::Delete(id)),
         (Kind::BusbarOffRail, Object::PanelItem(id)) => Some(PanelFix::Delete(id)),
-        (Kind::TrunkingFill, Object::PanelItem(id)) => suggested.iter().find(|(r, _)| *r == id).map(|(_, (w, d))| PanelFix::UseSize(id, *w, *d)),
         (Kind::FootprintLocation, Object::Device(d)) => Some(PanelFix::FootprintLocation(d)),
         (Kind::RailOverlap, Object::Device(d)) => crate::panel::footprint_of(doc, d).and_then(|f| f.place.rail).map(PanelFix::CloseUp),
         _ => None,
@@ -495,8 +469,6 @@ fn fix_of(doc: &Document, c: &Check, page: Option<PageId>, enc: &Enclosure, sugg
 pub enum PanelFix {
     /// **Close up** the footprints on a rail (`closeup`).
     CloseUp(PanelItemId),
-    /// **Use 60 × 100**: the trunking run's suggested size (`trunking size`).
-    UseSize(PanelItemId, f64, f64),
     /// **Use 1:5**: the page's scale that fits (`pageprops scale`).
     UseScale(PageId, Scale),
     /// **Move to this panel** (the enclosure's location: `panelmove` by nothing with `location: move`) or
@@ -511,7 +483,6 @@ impl PanelFix {
     pub fn labels(self) -> Vec<String> {
         match self {
             PanelFix::CloseUp(_) => vec!["Close up".into()],
-            PanelFix::UseSize(_, w, d) => vec![format!("Use {} \u{d7} {}", number_text(w, ""), number_text(d, ""))],
             PanelFix::UseScale(_, s) => vec![format!("Use {}", s.word())],
             PanelFix::FootprintLocation(_) => vec!["Move to this panel".into(), "Remove from panel".into()],
             PanelFix::Delete(_) => vec!["Delete".into()],
@@ -523,7 +494,6 @@ impl PanelFix {
         use serde_json::json;
         Some(match (self, k) {
             (PanelFix::CloseUp(r), 0) => ("closeup", json!({"item": r.hex()})),
-            (PanelFix::UseSize(r, w, d), 0) => ("trunking", json!({"item": r.hex(), "size": format!("{w}x{d}")})),
             (PanelFix::UseScale(p, s), 0) => ("pageprops", json!({"page": p.hex(), "scale": s.word()})),
             (PanelFix::FootprintLocation(d), 0) => ("panelmove", json!({"device": d.hex(), "by": [0, 0], "location": "move"})),
             (PanelFix::FootprintLocation(d), 1) => ("removefootprint", json!({"device": d.hex()})),

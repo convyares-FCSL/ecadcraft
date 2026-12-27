@@ -112,6 +112,8 @@ pub struct Request {
     /// Clear and renumber ([`Kind::Wires`] only): every wire number is taken off first, fixed ones too, then every
     /// wire is numbered, whatever [`Request::scope`] says.
     pub clear_fixed: bool,
+    /// [`Kind::Wires`]: only the numbers these wires show, of those [`Request::scope`] takes; `None`: every wire's.
+    pub only: Option<BTreeSet<WireId>>,
 }
 
 /// What a row does (row marks).
@@ -958,7 +960,8 @@ fn plan_wires(doc: &Document, req: &Request, places: &mut Places<'_>, pages: Opt
                 }
                 Scope::Provisional => unnumbered,
             };
-            if !in_scope {
+            let asked = req.only.as_ref().is_none_or(|only| net.wires.iter().any(|w| only.contains(w)));
+            if !in_scope || !asked {
                 kept.push(net);
                 continue;
             }
@@ -1098,14 +1101,14 @@ mod tests {
             let pg = d.page_order[*page];
             d.items.insert(
                 item,
-                Item {
-                    page: pg,
-                    style: style.clone(),
-                    kind: ItemKind::Symbol(SymbolInstance {
+                Item::new(
+                    pg,
+                    style.clone(),
+                    ItemKind::Symbol(SymbolInstance {
                         definition: DefinitionId(9),
                         placement: Placement { origin: Pt::new(*x, *y), rotation: crate::geometry::units::Radians(0.0), mirror: false, scale: 1.0 },
                     }),
-                },
+                ),
             );
             d.representations.insert(
                 RepresentationId(7000 + id),
@@ -1118,6 +1121,7 @@ mod tests {
                     role: crate::Role::Part(crate::PartRole::Other),
                     items: vec![item],
                     connection_points: BTreeMap::new(),
+                    locked: false,
                 },
             );
         }
@@ -1134,6 +1138,7 @@ mod tests {
             strips: BTreeSet::new(),
             positions: BTreeMap::new(),
             clear_fixed: false,
+            only: None,
         }
     }
 

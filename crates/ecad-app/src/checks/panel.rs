@@ -14,6 +14,9 @@ use std::collections::BTreeSet;
 use eframe::egui::{self, RichText};
 use {ecad_electrical::checks::Check, ecad_electrical::checks::Fix, ecad_electrical::checks::Kind, ecad_electrical::checks::Severity};
 
+use ecad_model::PageId;
+
+use crate::checks::list::CheckKey;
 use crate::pages::project_panel::Action;
 
 /// What the tab says while its first build runs on the background pool.
@@ -56,6 +59,8 @@ pub const PUT_BACK: &str = "Put back";
 pub const REASON: &str = "ecad.checks.ignore.reason";
 /// The button that ignores the row with the reason typed.
 pub const IGNORE_IT: &str = "ecad.checks.ignore.go";
+/// The button that lists the whole project's checks again.
+pub const WHOLE_PROJECT: &str = "ecad.checks.whole_project";
 /// The key that ignores the picked row, or puts it back.
 pub const IGNORE_KEY: egui::KeyboardShortcut = egui::KeyboardShortcut::new(egui::Modifiers::COMMAND, egui::Key::I);
 pub(crate) const NEXT_FREE_CORE: &str = "Next free core";
@@ -81,6 +86,9 @@ pub(crate) const DROP_MISSING_LEVELS: &str = "Drop missing levels";
 pub(crate) const USE_FOR_ALL: &str = "Use for all";
 /// Fix button for a part listed twice; the other says the quantity it makes.
 pub(crate) const REMOVE_REPEAT: &str = "Remove the repeat";
+/// A protective device's poles as its row names them, or with its two sides exchanged.
+pub const MARK_POLES: &str = "Yes, mark them";
+pub(crate) const MARK_POLES_REVERSED: &str = "Other way round";
 pub(crate) const PLACE_THEM: &str = "Place them";
 pub(crate) const MAKE_STRIP_POSITION: &str = "Make strip position";
 /// The PLC rows' buttons.
@@ -124,11 +132,19 @@ pub fn pair(f: Fix) -> Option<[&'static str; 2]> {
         Fix::JumperBarAcrossPartition(..) => Some([crate::text::label(SPLIT_JUMPER_BAR), crate::text::label(REMOVE_PARTITION)]),
         Fix::JumperBarOrphan(..) => Some([crate::text::label(DROP_MISSING), crate::text::label(DELETE_JUMPER_BAR)]),
         Fix::LevelMissing(..) => Some([crate::text::label(DROP_MISSING_LEVELS), crate::text::label(DELETE_JUMPER_BAR)]),
+        Fix::MarkPoles(_) => Some([crate::text::label(MARK_POLES), crate::text::label(MARK_POLES_REVERSED)]),
         Fix::CoreOpen(..) => Some([crate::text::label(MARK_SPARE), crate::text::label(GO_TO_OPEN_END)]),
         Fix::AssignCable(_) | Fix::UseDrawing(..) => crate::cables::manager::pair(f),
         Fix::Plc(_, f) => <[&str; 2]>::try_from(plc_buttons(f)).ok(),
         _ => None,
     }
+}
+
+/// Page `page` as the list says it: its number and title.
+pub(crate) fn page_name(doc: &ecad_model::Document, page: PageId) -> String {
+    let number = ecad_electrical::references::cables::page_number(doc, page);
+    let title = doc.pages().get(&page).map(|p| p.title.to_string()).unwrap_or_default();
+    if title.is_empty() { number } else { format!("{number} {title}") }
 }
 
 /// One copied row, ready to draw.
@@ -182,6 +198,17 @@ fn run_ignore(r: &Row, reason: Option<String>, back: bool) -> Option<Action> {
     ecad_engine::commands::line::<Ignorecheck>(&p).ok().map(Action::RunLine)
 }
 
+/// The check a step goes to.
+#[derive(Debug)]
+pub(crate) struct Step {
+    pub check: Check,
+    /// Its place among the checks stepped through, from 1, and how many they are.
+    pub n: usize,
+    pub count: usize,
+    /// Its row in words ([`row_label`]).
+    pub words: String,
+}
+
 /// The tab's state.
 #[derive(Debug)]
 pub struct ChecksPanel {
@@ -189,11 +216,16 @@ pub struct ChecksPanel {
     /// new language copies it again.
     seen: Option<(u64, u64, BTreeSet<Kind>, &'static str)>,
     /// What the table does not show yet: it is brought up to date when it is drawn.
-    unshown: Option<ecad_widgets::table::Changed<crate::checks::list::CheckKey>>,
+    unshown: Option<ecad_widgets::table::Changed<CheckKey>>,
     /// Kinds unticked in Show (kept for the session).
     pub hidden: BTreeSet<Kind>,
+    /// The one page whose checks are listed, and its name.
+    page: Option<(PageId, String)>,
     /// The row gone to last (highlighted).
     pub selected: Option<usize>,
+    /// The check gone to last, and its place among those [`ChecksPanel::step`] goes through. Its place is where the next
+    /// step goes on when the check itself is gone.
+    at: Option<(CheckKey, usize)>,
     /// After a click in the list, ↑/↓ move between rows and Enter goes to.
     pub armed: bool,
     /// Counts of the shown rows: errors, warnings.
@@ -210,9 +242,9 @@ pub struct ChecksPanel {
     pub(crate) on_screen: bool,
     /// The rows as a table source, and the table.
     pub source: crate::checks::list::ChecksSource,
-    pub table: ecad_widgets::table::Table<crate::checks::list::CheckKey>,
+    pub table: ecad_widgets::table::Table<CheckKey>,
     /// What the last copy did to the table (tests).
-    pub last_change: Option<ecad_widgets::table::Changed<crate::checks::list::CheckKey>>,
+    pub last_change: Option<ecad_widgets::table::Changed<CheckKey>>,
     asking: Option<Asking>,
 }
 
@@ -224,7 +256,9 @@ impl Default for ChecksPanel {
             seen: None,
             unshown: None,
             hidden: BTreeSet::new(),
+            page: None,
             selected: None,
+            at: None,
             armed: false,
             counts: (0, 0),
             copies: 0,
@@ -244,6 +278,20 @@ impl ChecksPanel {
     /// The open rows shown now.
     pub fn rows(&self) -> &[Row] {
         self.source.open_rows()
+    }
+
+    /// The page whose checks alone are listed.
+    pub fn page(&self) -> Option<PageId> {
+        self.page.as_ref().map(|p| p.0)
+    }
+
+    /// List the checks of one page, given with its name, or of the whole project.
+    pub(crate) fn set_page(&mut self, page: Option<(PageId, String)>) {
+        if self.page() != page.as_ref().map(|p| p.0) {
+            self.source.set_page(page.as_ref().map(|p| p.0));
+            self.unshown = Some(ecad_widgets::table::Changed::All);
+        }
+        self.page = page;
     }
 
     /// Errors and warnings among the rows shown (the shell's Checks pill).
@@ -288,6 +336,9 @@ impl ChecksPanel {
         }
         let p: &ecad_engine::Project = p;
         let doc = p.ledger.document();
+        // The page listed may have another number or title now, or be gone.
+        let page = self.page().filter(|id| doc.pages().contains_key(id));
+        self.set_page(page.map(|id| (id, page_name(doc, id))));
         let mut places = ecad_model::naming::numbering::Places::new(doc);
         let mut row = |(check, ignored): ecad_electrical::checks::kept::Shown| Row { locator: check.locator(&mut places), check, ignored };
         let shown = |(c, _): &ecad_electrical::checks::kept::Shown| !self.hidden.contains(&c.kind);
@@ -429,6 +480,7 @@ impl ChecksPanel {
                 | Fix::Plc(..)
                 | Fix::ConnectorNextPin(_)
                 | Fix::SetPins(..)
+                | Fix::MarkPoles(_)
                 | Fix::JumperBarAcrossPartition(..)
                 | Fix::JumperBarOrphan(..)
                 | Fix::PlaceByRule(_)
@@ -459,10 +511,55 @@ impl ChecksPanel {
     }
 
     /// Show row `key` on its page, and mark it picked.
-    fn goto(&mut self, key: crate::checks::list::CheckKey) -> Option<Action> {
+    fn goto(&mut self, key: CheckKey) -> Option<Action> {
+        self.at = self.stops().iter().position(|k| *k == key).map(|i| (key, i));
         let r = self.source.row(key)?;
         self.selected = self.source.place(key).filter(|i| *i < self.source.open_rows().len());
         Some(Action::GotoCheck(Box::new(r.check.clone())))
+    }
+
+    /// Whether there is a check to step to.
+    pub(crate) fn can_step(&self) -> bool {
+        !self.building && self.rows().iter().any(|r| r.check.page.is_some())
+    }
+
+    /// The checks a step goes through: the open rows with a place on a page, in the order the table shows them. All of them
+    /// in book order when what the table shows has none.
+    fn stops(&self) -> Vec<CheckKey> {
+        let stop = |k: &CheckKey| self.source.row(*k).is_some_and(|r| r.ignored.is_none() && r.check.page.is_some());
+        let shown: Vec<CheckKey> = self.table.view.visible_keys().into_iter().filter(stop).collect();
+        if shown.is_empty() { self.source.all_keys().iter().copied().filter(stop).collect() } else { shown }
+    }
+
+    /// The table takes in the rows that changed.
+    fn follow(&mut self) {
+        if let Some(changed) = self.unshown.take() {
+            self.table.update(&self.source, changed);
+        }
+    }
+
+    /// Pick the check after the one gone to last (`forward`), or the one before; the first or the last when none was, and
+    /// round from one end to the other.
+    pub(crate) fn step(&mut self, forward: bool) -> Option<Step> {
+        self.follow();
+        let stops = self.stops();
+        let count = stops.len();
+        let last = count.checked_sub(1)?;
+        let now = self.at.map(|(key, place)| stops.iter().position(|k| *k == key).ok_or(place));
+        let i = match (now, forward) {
+            (None, true) => 0,
+            (None, false) => last,
+            (Some(Ok(i)), true) => (i + 1) % count,
+            // Its place is the next one's now.
+            (Some(Err(i)), true) => i % count,
+            (Some(Ok(i) | Err(i)), false) => i.min(count).checked_sub(1).unwrap_or(last),
+        };
+        let key = *stops.get(i)?;
+        self.at = Some((key, i));
+        self.selected = self.source.place(key);
+        self.table.reveal(&[key]);
+        let r = self.source.row(key)?;
+        Some(Step { check: r.check.clone(), n: i + 1, count, words: row_label(r) })
     }
 
     /// The tab's contents: the Show filter and counts, then the table. Returns the actions asked
@@ -476,6 +573,7 @@ impl ChecksPanel {
             return out;
         }
         let dim = ecad_widgets::color(ecad_widgets::SHELL.text_2);
+        let mut whole = false;
         ui.horizontal(|ui| {
             let label = if self.hidden.is_empty() { tr!("checks.panel.all_kinds") } else { tr!("checks.panel.some_kinds") };
             ui.label(RichText::new(tr!("checks.panel.show")).small());
@@ -493,10 +591,17 @@ impl ChecksPanel {
             });
             let (e, w) = self.counts;
             ui.label(RichText::new(crate::inspector::check_card::count_words(e, w)).small().color(dim));
+            if let Some((_, name)) = &self.page {
+                ui.label(RichText::new(tr!("checks.panel.only_page", page = name)).small().strong());
+                let r = ui.add(ecad_widgets::prim::Button::new(tr!("reports.labels.whole_project")).small());
+                ecad_widgets::prim::author_id(&r, WHOLE_PROJECT);
+                whole = r.clicked();
+            }
         });
-        if let Some(changed) = self.unshown.take() {
-            self.table.update(&self.source, changed);
+        if whole {
+            self.set_page(None);
         }
+        self.follow();
         let fixes = writable && !self.read_only;
         if self.source.fixes != fixes {
             self.source.fixes = fixes;
@@ -517,6 +622,10 @@ impl ChecksPanel {
         }
         let events = self.table.show(ui, &self.source);
         self.rows_drawn = self.table.rows_drawn;
+        // The row's menu has the one item.
+        if let Some((key, _)) = self.table.take_menu() {
+            out.extend(self.source.row(key).map(|r| Action::HelpOn(r.check.kind)));
+        }
         for e in events {
             match e {
                 // One row clicked (or reached with the arrows): show it.
@@ -533,6 +642,9 @@ impl ChecksPanel {
                     if let Some(r) = self.source.row(key).cloned() {
                         out.extend(self.ignore(r));
                     }
+                }
+                TableEvent::Button { key, col: crate::checks::list::HELP, .. } => {
+                    out.extend(self.source.row(key).map(|r| Action::HelpOn(r.check.kind)));
                 }
                 TableEvent::Button { key, index: k, .. } => {
                     if let Some(r) = self.source.row(key)

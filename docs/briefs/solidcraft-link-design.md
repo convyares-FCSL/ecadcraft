@@ -511,7 +511,7 @@ test (the `.ecad` never-a-black-box rule).
    ECAD offers Reload as soon as the drawing is exported, SolidCraft offers to re-import when ECAD's export
    changes. Needs a decision on discovery and trust between two local control channels.
 3. **Cross-probing.** Selecting a device in either app selects it in the other.
-4. **3D wiring and trunking fill from routes** in SolidCraft, wire lengths back to ECAD's wire list.
+4. **3D wiring from routes** in SolidCraft, wire lengths back to ECAD's wire list.
 5. **A chat**, where an agent works both apps in one conversation (section 9.3 is its first form).
 6. **Maker models** matched by part number once ECAD's parts catalogue (0.4.0) carries a model reference.
 

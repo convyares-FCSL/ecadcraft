@@ -3,8 +3,7 @@
 //! rail, a device's part and a loose item; the printed BOM's group, after the devices and before what has no part.
 
 use ecad_app::shell::ListsView;
-use ecad_electrical::defaults::bom::PageGroup;
-use ecad_electrical::pages::generated::{Laid, TRow, kind_of, sheets_of};
+use ecad_electrical::pages::generated::{Laid, TRow, sheets_of};
 use ecad_electrical::reports::BomRow;
 use ecad_electrical::reports::kept::ReportModels;
 use ecad_model::objects::panel::PanelItemKind;
@@ -119,12 +118,19 @@ fn a_devices_part_and_a_loose_item_are_ticked_in_properties() {
     assert!(bought(&mut h, "FERRULE-1")[0].consumable());
 }
 
+/// Group the parts list by `field`; `none` takes its headings off.
+fn grouped(h: &mut H, field: &str) {
+    let by =
+        if field == "none" { json!({"report": "Parts list", "no_group": true}) } else { json!({"report": "Parts list", "group": {"field": field}}) };
+    run(h, "report", by);
+}
+
 /// The laid BOM page and how many sheets it is said to take.
 fn laid(h: &mut H) -> (Vec<TRow>, usize, usize) {
     let d = doc(h);
     let m = ReportModels::build_with(&d, &ecad_engine::styles::draw::LOOK);
-    let page = *d.page_order().iter().find(|x| kind_of(&d, **x) == Some(GenKind::BomLocation)).unwrap();
-    let l = Laid::of(&d, page, GenKind::BomLocation, Some(&m));
+    let page = *d.page_order().iter().find(|x| d.pages()[*x].kind.report() == Some(ecad_model::objects::report::PARTS_LIST)).unwrap();
+    let l = Laid::of(&d, page, GenKind::Report, Some(&m));
     let sheets = l.sheets.len();
     (l.rows, sheets, sheets_of(&d, page, Some(&m)))
 }
@@ -141,9 +147,9 @@ fn the_printed_bom_has_the_consumables_after_the_devices_and_before_what_has_no_
     run(&mut h, "bomitem", json!({"description": "Cable ties", "manufacturer_part_no": "TIE-100", "on_bom": "consumables"}));
     run(&mut h, "partset", json!({"device": "-K01", "manufacturer": "Generic", "manufacturer_part_no": "CT-9"}));
     for form in ["list", "ruled"] {
-        for by in [PageGroup::None, PageGroup::Location, PageGroup::Function, PageGroup::Type] {
-            run(&mut h, "setdefault", json!({"key": "bom.page.form", "value": form}));
-            run(&mut h, "setdefault", json!({"key": "bom.page.group", "value": ecad_model::Word::word(by)}));
+        for by in ["none", "location", "function", "device_type"] {
+            run(&mut h, "report", json!({"report": "Parts list", "form": form}));
+            grouped(&mut h, by);
             let (rows, sheets, counted) = laid(&mut h);
             let has = |r: &TRow, t: &str| r.cells.iter().any(|c| c.contains(t));
             let at = |t: &str| rows.iter().position(|r| has(r, t)).unwrap_or_else(|| panic!("{form} {by:?}: no {t}"));

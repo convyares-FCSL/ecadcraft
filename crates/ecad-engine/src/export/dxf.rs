@@ -12,7 +12,8 @@
 //!   (connection point marks) is left out, in blocks too, with its layers; every layer is on and
 //!   unlocked; a symbol's block is named by its symbol; the sheet font's styles name its font
 //!   files (other families stay as family names); the header says the units and the sheet's
-//!   limits. Images are left out; the export says so in its notes.
+//!   limits. A symbol's tag is an attribute of its block, or the symbols are exploded, and a PLC slot's edge is
+//!   written once ([`super::dxf_symbols`]). Images are left out; the export says so in its notes.
 //! - Before DXF 2007 text is in one code page; the writer keeps a character outside it as a
 //!   `\U+XXXX` escape, which CAD readers show as the character.
 //! - Files are named `<project> <sheet number> <page title>.dxf` ([`file_name`]): the project's
@@ -32,72 +33,16 @@ use std::sync::Arc;
 
 use ecad_canvas::doc::{Drawing, Entity, EntityKind, EntityStore, HVal, PictureFiles, color::Color};
 use ecad_canvas::geom::Vec3;
+use ecad_model::objects::output_set::{DxfVersion, PrintLayer};
 use ecad_model::{CableId, Document, LengthUnit, PageId};
-use schemars::JsonSchema;
-use serde::{Deserialize, Serialize};
 
 use crate::ProjectError;
 use ecad_electrical::pages::frames::AsOf;
 use ecad_electrical::reports::kept::ReportModels;
 use ecad_store::disk;
 
-/// A DXF version the writer offers.
-#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub enum DxfVersion {
-    /// DXF 2000 (AC1015): read by the oldest programs; text in one code page, other characters
-    /// as `\U+` escapes.
-    #[serde(rename = "2000")]
-    V2000,
-    /// DXF 2004 (AC1018); text in one code page, other characters as `\U+` escapes.
-    #[serde(rename = "2004")]
-    V2004,
-    /// DXF 2007 (AC1021): the first with UTF-8 text.
-    #[serde(rename = "2007")]
-    V2007,
-    /// DXF 2010 (AC1024).
-    #[serde(rename = "2010")]
-    V2010,
-    /// DXF 2013 (AC1027).
-    #[serde(rename = "2013")]
-    V2013,
-    /// DXF 2018 (AC1032), the default.
-    #[default]
-    #[serde(rename = "2018")]
-    V2018,
-}
-
-impl DxfVersion {
-    /// Every version, oldest first.
-    pub const ALL: [DxfVersion; 6] =
-        [DxfVersion::V2000, DxfVersion::V2004, DxfVersion::V2007, DxfVersion::V2010, DxfVersion::V2013, DxfVersion::V2018];
-
-    /// The writer's version.
-    pub fn writer(self) -> craft_dxf::Version {
-        match self {
-            DxfVersion::V2000 => craft_dxf::Version::R2000,
-            DxfVersion::V2004 => craft_dxf::Version::R2004,
-            DxfVersion::V2007 => craft_dxf::Version::R2007,
-            DxfVersion::V2010 => craft_dxf::Version::R2010,
-            DxfVersion::V2013 => craft_dxf::Version::R2013,
-            DxfVersion::V2018 => craft_dxf::Version::R2018,
-        }
-    }
-
-    /// The year, as the person says it: `2018`.
-    pub fn words(self) -> &'static str {
-        match self {
-            DxfVersion::V2000 => "2000",
-            DxfVersion::V2004 => "2004",
-            DxfVersion::V2007 => "2007",
-            DxfVersion::V2010 => "2010",
-            DxfVersion::V2013 => "2013",
-            DxfVersion::V2018 => "2018",
-        }
-    }
-}
-
 /// Export options.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Options {
     /// Wire and style colours kept; else everything in ink (colour 7).
     pub colour: bool,
@@ -109,6 +54,24 @@ pub struct Options {
     pub text_weight: crate::styles::draw::TextWeight,
     /// The pages show Wire order, so the files do.
     pub wire_order: bool,
+    /// Symbols as the shapes they draw, with their tags as texts; else blocks, with their tags as attributes.
+    pub explode: bool,
+    /// What the pages are drawn without.
+    pub without: BTreeSet<PrintLayer>,
+}
+
+impl Options {
+    /// The writer's version.
+    pub fn writer(&self) -> craft_dxf::Version {
+        match self.version {
+            DxfVersion::V2000 => craft_dxf::Version::R2000,
+            DxfVersion::V2004 => craft_dxf::Version::R2004,
+            DxfVersion::V2007 => craft_dxf::Version::R2007,
+            DxfVersion::V2010 => craft_dxf::Version::R2010,
+            DxfVersion::V2013 => craft_dxf::Version::R2013,
+            DxfVersion::V2018 => craft_dxf::Version::R2018,
+        }
+    }
 }
 
 /// One DXF file made.
@@ -242,7 +205,7 @@ fn block_name(symbol: &str) -> String {
 }
 
 /// `name`, or `name (2)`, `name (3)`… the first not in `taken` (without case); taken from then on.
-fn unique(name: &str, taken: &mut BTreeSet<String>) -> String {
+pub(super) fn unique(name: &str, taken: &mut BTreeSet<String>) -> String {
     let mut out = name.to_string();
     let mut n = 2;
     while taken.contains(&out.to_lowercase()) {
@@ -342,10 +305,10 @@ fn unique_stem(stem: &str, taken: &mut BTreeSet<String>) -> String {
 /// No page, a page that cannot be projected, the writer's error, or stopped.
 pub fn export(
     doc: &Document, project: &str, pages: &[PageId], files: &PictureFiles, fan: &BTreeSet<CableId>, tol: f64, reports: Option<&ReportModels>,
-    o: Options, progress: &mut dyn FnMut(usize, usize) -> bool,
+    o: &Options, progress: &mut dyn FnMut(usize, usize) -> bool,
 ) -> Result<Vec<DxfFile>, ProjectError> {
     if pages.is_empty() {
-        return Err(ProjectError::refused("No page matches."));
+        return Err(ProjectError::not_found("page", "No page matches."));
     }
     // A headless export names the sheet font as the window does.
     crate::styles::draw::register_sheet_font();
@@ -369,12 +332,19 @@ pub fn export(
             return Err(ProjectError::refused("Export stopped; nothing written."));
         }
         let parts = crate::pages::generated::shown_parts(doc, *page, reports, o.when, *sheet);
-        let (mut d, _) = super::printbook::printed_page(doc, *page, files, fan, tol, &parts, reports, o.colour, o.wire_order)?;
+        let (mut d, map) = super::printbook::printed_page(doc, *page, files, fan, tol, &parts, reports, o.colour, o.wire_order, &o.without)?;
         tidy(&mut d, doc, *page, o.colour);
+        super::dxf_symbols::single_edges(&mut d, doc, &map);
         if o.text_weight == crate::styles::draw::TextWeight::Regular {
             crate::styles::draw::plain_text(&mut d, doc);
         }
-        let bytes = super::dxf_file::write(&d, o.version.writer())?;
+        let tags = if o.explode {
+            super::dxf_symbols::explode(&mut d);
+            Default::default()
+        } else {
+            super::dxf_symbols::attributes(&mut d, doc, &map)
+        };
+        let bytes = super::dxf_file::write(&d, &tags, o.writer())?;
         let title = doc.pages().get(page).map(|p| p.title.to_string()).unwrap_or_default();
         let name = file_name(project, &shown, &title);
         let name = format!("{}.dxf", unique_stem(name.trim_end_matches(".dxf"), &mut taken));

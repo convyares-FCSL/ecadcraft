@@ -37,20 +37,24 @@
 //! This module reads the document and plans ops; it commits nothing itself.
 
 pub mod commands;
+pub mod dropped;
 pub mod end_names;
+pub mod grab;
 pub mod hover;
 pub mod incoming;
 pub mod joining;
 pub mod kept_number;
-pub(crate) mod label_grid;
+pub mod label_grid;
 pub mod label_rule;
 pub mod labels;
 pub mod minimum;
+pub mod multi;
 pub mod order_numbers;
 pub mod placing;
 pub(crate) mod raised;
 pub mod router;
 pub mod routes;
+pub mod scoot;
 pub mod tee_marks;
 pub mod words;
 use self::{joining::*, label_rule::*, placing::*, routes::*};
@@ -92,7 +96,7 @@ pub const ON_WIRE: f64 = 0.5;
 pub const MAX_NAME_CHARS: usize = 16;
 
 /// Why a conductor label alone cannot be edited.
-pub const LABEL_DERIVED: &str = "The wire label is derived; change the number with Fix Wire Number, or the wire's cross-section and colour.";
+pub const LABEL_DERIVED: &str = "The wire label is derived; change the number with Edit Wire Number, or the wire's cross-section and colour.";
 
 /// Why a T's dot alone cannot be edited.
 pub const TEE_DERIVED: &str = "A T's dot is drawn from its lines; move or erase the line instead.";

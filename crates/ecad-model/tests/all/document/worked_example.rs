@@ -24,19 +24,19 @@ fn worked_example_replays_and_undoes() {
         ],
     )
     .unwrap();
-    let line = |a: (f64, f64), b: (f64, f64)| Item {
-        page: p1,
-        style: style(layer),
-        kind: ItemKind::Primitive(Primitive::Line { a: Pt::new(a.0, a.1), b: Pt::new(b.0, b.1) }),
+    let line = |a: (f64, f64), b: (f64, f64)| {
+        Item::new(p1, style(layer), ItemKind::Primitive(Primitive::Line { a: Pt::new(a.0, a.1), b: Pt::new(b.0, b.1) }))
     };
-    let poly = |v: &[(f64, f64)]| Item {
-        page: p1,
-        style: style(layer),
-        kind: ItemKind::Primitive(Primitive::Polyline {
-            vertices: v.iter().map(|p| Pt::new(p.0, p.1)).collect(),
-            closed: false,
-            bulges: ecad_model::Bulges::STRAIGHT,
-        }),
+    let poly = |v: &[(f64, f64)]| {
+        Item::new(
+            p1,
+            style(layer),
+            ItemKind::Primitive(Primitive::Polyline {
+                vertices: v.iter().map(|p| Pt::new(p.0, p.1)).collect(),
+                closed: false,
+                bulges: ecad_model::Bulges::STRAIGHT,
+            }),
+        )
     };
 
     // 1. Raw geometry.
@@ -55,6 +55,7 @@ fn worked_example_replays_and_undoes() {
         role: ecad_model::Role::Part(ecad_model::PartRole::Other),
         items: rect.clone(),
         connection_points: Default::default(),
+        locked: false,
     };
     l.commit(
         Author::User,
@@ -79,6 +80,7 @@ fn worked_example_replays_and_undoes() {
                 polarity: None,
                 protective_earth: false,
                 not_used: false,
+                heading: None,
                 role: None,
             },
         })
@@ -100,6 +102,7 @@ fn worked_example_replays_and_undoes() {
             polarity: None,
             protective_earth: false,
             not_used: false,
+            heading: None,
             role: None,
         },
     }));
@@ -114,6 +117,7 @@ fn worked_example_replays_and_undoes() {
             role: ecad_model::Role::Part(ecad_model::PartRole::Head),
             items: vec![edge],
             connection_points: us.iter().zip([15.0, 10.0, 5.0]).map(|(u, y)| (*u, Pt::new(90.0, y))).collect(),
+            locked: false,
         },
     });
     l.commit(Author::User, "Far ends", ops).unwrap();
@@ -140,6 +144,7 @@ fn worked_example_replays_and_undoes() {
                     role: ecad_model::Role::Route,
                     items: vec![i],
                     connection_points: Default::default(),
+                    locked: false,
                 },
             },
         ];

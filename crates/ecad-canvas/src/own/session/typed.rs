@@ -8,6 +8,8 @@
 //!   alone is the last point. `#` and `*` before a point say "on the page", which it is anyway. A third number is read and
 //!   dropped: a page is flat.
 //! - At a prompt with a base, a distance alone is a point that far from it towards the cursor.
+//! - On a drawing to scale every length typed is the real one, and so are X and Y: they become the drawing's own here, before
+//!   the command gets them.
 //! - A word may help to give a point (point_words).
 //! - A distance alone goes along the tracking path the cursor is on, from where the path starts.
 //! - A space ends an answer, except where the prompt takes free text. `command {…}` runs the command with parameters.
@@ -148,6 +150,16 @@ impl Session {
         self.current_prompt().is_some_and(|p| p.accept.only_text())
     }
 
+    /// Gives a typed point, `at` on the drawing. A command that wants points as typed gets it so.
+    fn point_typed(&mut self, typed: Vec2, at: Vec2) -> Result<()> {
+        if self.point_words.is_empty() && self.owner_typed_from().is_some() {
+            let done = self.input(Input::Point(typed));
+            self.last_point = at;
+            return done;
+        }
+        self.input(Input::Point(at))
+    }
+
     /// One typed answer to the running command.
     fn typed(&mut self, text: &str) -> Result<()> {
         let Some(prompt) = self.current_prompt() else { return Ok(()) };
@@ -172,23 +184,30 @@ impl Session {
             return Ok(());
         }
         if prompt.accept.point {
-            let unit = prompt.unit.unwrap_or(1.0);
-            let from_base = prompt.base.filter(|_| prompt.unit.is_some());
-            if let Some((base, by)) = from_base.zip(parse_point(t.trim_start_matches(['*', '#', '@']), Vec2::ZERO)) {
-                return self.input(Input::Point(base + by * unit));
-            }
-            if let Some(p) = parse_point(t, self.last_point) {
-                return self.input(Input::Point(p));
+            let from = self.typed_from();
+            let own = prompt.unit.is_some();
+            let n = if own { from.scale } else { self.read_typed_in()?.scale };
+            let typed_length = |t: &str| parse_distance(t).map(|d| d / n);
+            // In a unit of the prompt's own a point is how far to go from its base, with `@` or without.
+            let last = if own { Vec2::ZERO } else { from.to_typed(self.last_point) };
+            if let Some(typed) = parse_point(t, last) {
+                return self.point_typed(typed, from.to_drawing(typed));
             }
             let track = self.tracker.last.as_ref().filter(|t| t.point.near(self.cursor, 1e-9) && !prompt.accept.number);
-            if let (Some((from, way)), Some(distance)) = (track.and_then(Track::along), parse_distance(t)) {
-                return self.input(Input::Point(from + way * (distance * unit)));
+            if let (Some((from, way)), Some(distance)) = (track.and_then(Track::along), typed_length(t)) {
+                return self.input(Input::Point(from + way * distance));
             }
-            if let (Some(base), Some(distance), false) = (prompt.base, parse_distance(t), prompt.accept.number) {
+            if let (Some(base), Some(distance), false) = (prompt.base, typed_length(t), prompt.accept.number) {
                 let square = self.settings.orthomode && !prompt.corner;
                 let to = if square { snap::ortho(base, self.cursor) } else { self.cursor };
                 let way = (to - base).normalized();
-                return self.input(Input::Point(base + if way == Vec2::ZERO { Vec2::X } else { way } * (distance * unit)));
+                return self.input(Input::Point(base + if way == Vec2::ZERO { Vec2::X } else { way } * distance));
+            }
+        }
+        if let (Some(sized), Some(v)) = (prompt.sized, parse_distance(t)) {
+            let each = self.read_typed_in()?.each(sized);
+            if each != 1.0 {
+                return self.input(Input::Text((v / each).to_string()));
             }
         }
         self.input(Input::Text(t.to_string()))

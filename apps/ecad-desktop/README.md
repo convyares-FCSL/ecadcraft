@@ -12,7 +12,7 @@ its input and pass hooks run each frame). What a person sees and clicks inside t
 - `args`: `parse_args` and `Invocation`: the command line (`[<project.ecad>]`, `--snapshots <folder>`, `--control PORT`).
 - `window`: window size and place, who draws its frame, and whether a window state was saved.
 - `surface`, `samples`: how frames are presented, and the samples per pixel.
-- `folder`, `host`: the default projects folder, the login name, the file manager, the local clock and the page view's file dialog: everything the app needs from the operating system.
+- `folder`, `host`: the folder for new projects, the login name, the file manager, the local clock and the page view's file dialog: everything the app needs from the operating system.
 - The system's file pickers: `main` installs craft-dialogs' `FileService` as the app's picker and shows the panel it asks for at the end of each frame (`FilePanels::pump`), so the window never blocks.
 - `startup`: start-up timing.
 

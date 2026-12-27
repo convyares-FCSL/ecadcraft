@@ -1,6 +1,6 @@
 //! The shell's keys, each read by its binding id from [`crate::shell::keymap`] (the defaults and the person's own
-//! chords; Settings lists them): the tool group keys (only some groups keep a key), `]` (collapse or expand the
-//! inspector), the workspaces, search, the Commands panel, page stepping, back and forward and fit; and, from the
+//! chords; Settings lists them): the tool group keys (only some groups keep a key), `[` and `]` (fold or
+//! open the panels on that side), the workspaces, search, the Commands panel, page stepping, back and forward, the next and previous check and fit; and, from the
 //! action table ([`crate::commands::actions`]), delete, edit tag, rotate, mirror, copy, paste, duplicate, undo and
 //! redo. Esc is fixed. Undo and redo are keys only. Ctrl+Tab and Ctrl+Shift+Tab are taken and do nothing:
 //! The page view would step its drawings with them, and the page window shows only the page picked.
@@ -21,13 +21,16 @@ const WORKSPACE_KEYS: [&str; 9] =
     ["workspace.1", "workspace.2", "workspace.3", "workspace.4", "workspace.5", "workspace.6", "workspace.7", "workspace.8", "workspace.9"];
 
 use crate::shell::app::App;
+use crate::shell::cards::Column;
 use crate::shell::{Slots, Workspace};
 
 pub(crate) use crate::shell::runtime::{escape_pressed, take_escape};
 
 /// The function keys that work everywhere, Home included, taken before the drawing engine sees them
 /// (it has its own use for each): F12 shows Home or goes back to the project, F10 opens or closes
-/// the Agent panel, F1 opens Help (Home's Learn view, until guides open in ECAD), and Ctrl+S says how the work is kept.
+/// the Agent panel, F1 opens Help (Home's Learn view, until guides open in ECAD), Ctrl+N, Ctrl+O and Ctrl+, are File's New
+/// project and Open project and the gear's Settings, and Ctrl+S says how the work is kept. While Settings or a dialog is
+/// shown, New, Open and Settings wait until it is closed.
 pub(crate) fn function_keys(t: &mut App, ctx: &egui::Context) {
     let take = |id: &str| keymap::take(ctx, id);
     if take("home") && t.project_open() {
@@ -42,10 +45,26 @@ pub(crate) fn function_keys(t: &mut App, ctx: &egui::Context) {
     if take("help") {
         t.open_help();
     }
+    let (new, open, settings) = (take("new_project"), take("open_project"), take("settings"));
+    if !t.shell.settings_open && ctx.memory(|m| m.top_modal_layer().is_none()) {
+        if new {
+            t.ask_new_project();
+        } else if open {
+            t.panel_action(crate::pages::project_panel::Action::OpenProject);
+        } else if settings {
+            t.open_settings_where_chosen();
+        }
+    }
     // A press out of habit is answered; nothing is written.
     if take("saving") {
         t.say_saving(ctx);
     }
+}
+
+/// Whether a plain letter is the page's: the pointer is over the page or over the title bar, where no list reads keys.
+/// A menu of the title bar closed with Escape leaves the pointer there.
+fn over_page(ctx: &egui::Context, slots: &Slots) -> bool {
+    ctx.pointer_hover_pos().is_some_and(|p| slots.main.contains(p) || slots.title_bar.contains(p))
 }
 
 /// Take the shell's keys from this frame's input and act on them.
@@ -61,10 +80,19 @@ pub(crate) fn handle(t: &mut App, ctx: &egui::Context, slots: &Slots) {
     if keymap::take(ctx, "commands_panel") {
         t.toggle_text_panel();
     }
+    // From check to check wherever one shows: a page in Draw, a panel's page, or a list.
+    for (id, forward) in [("check.next", true), ("check.previous", false)] {
+        if keymap::take(ctx, id) && !t.shell.settings_open && ctx.memory(|m| m.top_modal_layer().is_none()) {
+            t.step_check(forward);
+        }
+    }
     if keymap::take(ctx, "search") {
         // Search pages, tags, symbols and actions.
         t.search.open = !t.search.open;
         t.search.focus = t.search.open;
+    }
+    if t.project.is_some() && keymap::take(ctx, "text.find") {
+        t.open_find_text();
     }
     // In a list of locations or functions its own keys come first: Alt+Left and Alt+Right move the picked entry there.
     t.structure_keys(ctx);
@@ -112,8 +140,20 @@ pub(crate) fn handle(t: &mut App, ctx: &egui::Context, slots: &Slots) {
     if draw && keymap::take(ctx, "page_next") {
         t.step_page(true);
     }
-    let over_main = ctx.pointer_hover_pos().is_some_and(|p| slots.main.contains(p));
+    let over_main = over_page(ctx, slots);
     let prompting = t.cad.session.prompting();
+    if draw
+        && !prompting
+        && let Some(c) = keymap::take_chord(ctx, "zoom_selection")
+    {
+        drop_chord(ctx, c);
+        t.zoom_to_selection();
+    }
+    // F turns Multi-wire's corners the other way, at once; it fits the sheet again after.
+    if draw && t.wire_set_running() && !prompt_takes(t, 'F') && take_exact(ctx, Modifiers::NONE, Key::F) {
+        drop_typed(ctx, 'F');
+        t.wire_set_turns();
+    }
     // F fits the whole sheet (frame and title block) wherever the pointer is, unless a running prompt takes the letter.
     if draw
         && !(prompting && keymap::first("fit").and_then(|c| c.typed_letter()).is_some_and(|l| prompt_takes(t, l)))
@@ -156,9 +196,18 @@ pub(crate) fn handle(t: &mut App, ctx: &egui::Context, slots: &Slots) {
                 t.group_key(bind);
             }
         }
-        if let Some(c) = keymap::take_chord(ctx, "properties") {
-            drop_chord(ctx, c);
-            t.toggle_selection_cards();
+        for (id, side) in [("panels_left", Column::Left), ("panels_right", Column::Right)] {
+            if let Some(c) = keymap::take_chord(ctx, id) {
+                drop_chord(ctx, c);
+                t.toggle_side(side);
+            }
+        }
+        // Measuring works from every tab, on every page.
+        for id in ["measure.distance", "measure.area"] {
+            if let Some(c) = keymap::take_chord(ctx, id) {
+                drop_chord(ctx, c);
+                t.ribbon_run(crate::commands::ribbon::Run::Action(id));
+            }
         }
         // Esc while idle: close the wheel or a flyout, clear the selection (the page view's command
         // line hears no idle keys in the shell).

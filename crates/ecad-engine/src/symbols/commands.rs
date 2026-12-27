@@ -199,6 +199,9 @@ pub(crate) fn place_project_key(
         let pl = Placement { origin: at, rotation: Radians::from(degrees), mirror, scale: 1.0 };
         let style = plain_style(p);
         let mut plan = rules::plan_place(&p.ledger, &mut p.ids, &mut p.indexes.tag_high, page, style, id, &def, pl, device, tag)?;
+        let joined = ecad_electrical::wires::dropped::join(&mut p.ledger, &mut p.ids, page, &plan.ops)?;
+        plan.ops.extend(joined);
+        ecad_electrical::pages::erase::merge_route_edits(&mut plan.ops);
         let label = if plan.additional.is_some() {
             format!("Add main symbol to {}", plan.tag)
         } else if device.is_some() {

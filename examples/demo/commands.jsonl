@@ -18,7 +18,7 @@
 {"command":"place","params":{"symbol":"terminal_block","at":[55,260],"tag":"X01"}}
 {"command":"place","params":{"symbol":"terminal_block","at":[60,260],"tag":"X01"}}
 {"command":"place","params":{"symbol":"terminal_block_pe","at":[65,260],"tag":"X01"}}
-{"command":"place","params":{"symbol":"isolator3","at":[45,235],"tag":"Q01"},"as":"q1"}
+{"command":"place","params":{"symbol":"isolator3","at":[50,235],"tag":"Q01"},"as":"q1"}
 {"command":"wire","params":{"points":[[45,260],[45,240]],"potential":"L1"}}
 {"command":"wire","params":{"points":[[50,260],[50,240]],"potential":"L2"}}
 {"command":"wire","params":{"points":[[55,260],[55,240]],"potential":"L3"}}
@@ -57,7 +57,7 @@
 {"command":"place","params":{"symbol":"continuation","at":[45,270],"rotation":180,"name":"L1"}}
 {"command":"place","params":{"symbol":"continuation","at":[50,270],"rotation":180,"name":"L2"}}
 {"command":"place","params":{"symbol":"continuation","at":[55,270],"rotation":180,"name":"L3"}}
-{"command":"place","params":{"symbol":"mpcb3","at":[45,240],"tag":"Q11"},"as":"q11"}
+{"command":"place","params":{"symbol":"mpcb3","at":[50,240],"tag":"Q11"},"as":"q11"}
 {"command":"wire","params":{"points":[[45,270],[45,250]],"potential":"L1"}}
 {"command":"wire","params":{"points":[[50,270],[50,250]],"potential":"L2"}}
 {"command":"wire","params":{"points":[[55,270],[55,250]],"potential":"L3"}}
@@ -65,7 +65,7 @@
 {"command":"wire","params":{"points":[[45,235],[45,210]],"potential":"L1"}}
 {"command":"wire","params":{"points":[[50,235],[50,210]],"potential":"L2"}}
 {"command":"wire","params":{"points":[[55,235],[55,210]],"potential":"L3"}}
-{"command":"place","params":{"symbol":"overload3","at":[45,170],"tag":"F11"},"as":"f11"}
+{"command":"place","params":{"symbol":"overload3","at":[50,170],"tag":"F11"},"as":"f11"}
 {"command":"wire","params":{"points":[[45,200],[45,175]],"potential":"L1"}}
 {"command":"wire","params":{"points":[[50,200],[50,175]],"potential":"L2"}}
 {"command":"wire","params":{"points":[[55,200],[55,175]],"potential":"L3"}}
@@ -202,6 +202,6 @@
 
 // Generated pages close the book (the quick start adds a cover and contents at the front by clicking).
 {"command":"newpage","params":{"generated":"terminal_blocks"}}
-{"command":"newpage","params":{"generated":"cables"}}
+{"command":"newpage","params":{"report":"Cable schedule"}}
 {"command":"newpage","params":{"generated":"revisions"}}
-{"command":"newpage","params":{"generated":"bom-location"}}
+{"command":"newpage","params":{"report":"Parts list"}}

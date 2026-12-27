@@ -9,6 +9,7 @@
 //! - Ortho: 90° only (ortho), 45° steps (polar tracking at 45°), or free.
 //! - Points: the green rings on the connection points shown or hidden.
 //! - Wire order (the ribbon only): each device's place in the order its net is wired in, shown or hidden.
+//! - Show hidden text (the ribbon only): the tags and labels hidden on the pages, drawn dimmed, or not at all.
 //! - Dot / Angle (the ribbon only): how the project draws its T's; on: as angles.
 
 use ecad_canvas::Settings;
@@ -40,6 +41,7 @@ pub struct View {
     pub points: bool,
     /// Wire order: the project's page view has it ([`ecad_engine::project::Extras`]).
     pub wire_order: bool,
+    pub hidden_text: bool,
     /// The project draws its T's as angles, not dots.
     pub tee_angle: bool,
 }
@@ -76,13 +78,14 @@ pub fn ortho(s: &Settings) -> Ortho {
     }
 }
 
-/// Whether toggle `command` (`snap`, `grid`, `ortho`, `points`, `wireorder`, `teeform`) is on.
+/// Whether toggle `command` (`snap`, `grid`, `ortho`, `points`, `wireorder`, `hiddentext`, `teeform`) is on.
 pub fn is_on(s: &Settings, v: View, command: &str) -> bool {
     match command {
         "snap" => s.snapmode,
         "grid" => v.grid,
         "points" => v.points,
         "wireorder" => v.wire_order,
+        "hiddentext" => v.hidden_text,
         "teeform" => v.tee_angle,
         _ => ortho(s) != Ortho::Free,
     }
@@ -106,6 +109,7 @@ pub fn click(s: &Settings, v: View, command: &str) -> Vec<Change> {
         "grid" => vec![Change::Grid(!v.grid)],
         "points" => vec![Change::Points(!v.points)],
         "wireorder" => vec![Change::Cad("showwireorder", json!({"on": !v.wire_order}))],
+        "hiddentext" => vec![Change::Cad("hiddentext", json!({"on": !v.hidden_text}))],
         "teeform" => vec![Change::Cad("setdefault", json!({"key": "wiring.tee_form", "value": if v.tee_angle { "dot" } else { "angle" }}))],
         _ if ortho(s) == Ortho::Free => set_ortho(Ortho::Right),
         _ => set_ortho(Ortho::Free),
@@ -121,7 +125,14 @@ impl crate::shell::app::App {
     /// ECAD's own view switches as the shell keeps them.
     pub fn toggle_view(&self) -> View {
         let st = &self.shell.state;
-        View { grid: st.grid, grid_lines: st.grid_lines, points: st.points, wire_order: self.seen.wire_order, tee_angle: self.seen.tee_angle }
+        View {
+            grid: st.grid,
+            grid_lines: st.grid_lines,
+            points: st.points,
+            wire_order: self.seen.wire_order,
+            hidden_text: self.seen.hidden_text,
+            tee_angle: self.seen.tee_angle,
+        }
     }
 
     /// Make the `changes` of a toggle or popout.
@@ -280,7 +291,7 @@ mod tests {
         s.polarmode = true;
         s.polarang = 45f64.to_radians();
         assert_eq!(ortho(&s), Ortho::Steps45);
-        let v = View { grid: true, grid_lines: false, points: true, wire_order: false, tee_angle: false };
+        let v = View { grid: true, grid_lines: false, points: true, wire_order: false, hidden_text: false, tee_angle: false };
         assert!(is_on(&s, v, "ortho"));
         let cmds: Vec<&str> = click(&s, v, "ortho").iter().filter_map(|c| if let Change::Cad(c, _) = c { Some(*c) } else { None }).collect();
         assert_eq!(cmds, ["ortho", "polar"], "a click from 45° frees the angle");

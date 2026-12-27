@@ -1,12 +1,13 @@
 //! Panels ▸ Panels: every location with what its enclosure holds, as three panels on the backdrop like the
 //! other data workspaces. **Enclosures** is one row a location (its size, what is placed and still to place,
-//! how full its rails and trunking are, its heat, whether it has a drawing from 3D); **Detail** draws the
+//! how full its rails and trunking are, its heat loss against its capacity, whether it has a drawing from 3D); **Detail** draws the
 //! picked enclosure's plate and door as they are laid out; **Contents** lists its rails, trunking, cut-outs
 //! and devices. Its commands are the ribbon's; Properties shows the picked enclosure.
 //!
 //! **Update map:** none. The copy is read from the document again when the project's change count moves or
 //! another enclosure is picked.
 
+pub mod delete_enclosure;
 pub mod labels;
 pub mod questions_from_3d;
 pub mod three_d;
@@ -38,7 +39,6 @@ const TO_PLACE: ColumnId = ColumnId(4);
 const RAILS: ColumnId = ColumnId(5);
 const RAIL_USE: ColumnId = ColumnId(6);
 const TRUNKING: ColumnId = ColumnId(7);
-const TRUNKING_FILL: ColumnId = ColumnId(8);
 const HEAT: ColumnId = ColumnId(9);
 const PAGE: ColumnId = ColumnId(10);
 
@@ -64,9 +64,7 @@ pub(crate) struct Row {
     /// The fullest rail, 1 is full.
     pub(crate) rail_use: Option<f64>,
     pub(crate) trunking: usize,
-    /// The fullest run against its limit, 1 is at the limit.
-    pub(crate) trunking_fill: Option<f64>,
-    /// Heat in over what it can lose, 1 is all of it, and whether it is at least that: a load's current is not known.
+    /// Its heat loss over its capacity, 1 is all of it, and whether it is at least that: a load's current is not known.
     pub(crate) heat: Option<(f64, bool)>,
     pub(crate) page: Option<(PageId, String)>,
     user: ecad_model::UserValues,
@@ -91,8 +89,7 @@ fn columns(names: &Names) -> Vec<Column> {
         read(RAILS, ecad_text_macros::en!("panels.rails"), 70.0),
         read(RAIL_USE, ecad_text_macros::en!("panels.fullest_rail"), 150.0),
         read(TRUNKING, ecad_text_macros::en!("commands.actions.trunking"), 90.0),
-        read(TRUNKING_FILL, ecad_text_macros::en!("panels.fullest_run"), 150.0),
-        read(HEAT, ecad_text_macros::en!("power.list.heat"), 150.0),
+        read(HEAT, ecad_text_macros::en!("panels.heat_load_percent"), 150.0),
         Column::read(PAGE.0, ecad_text_macros::en!("devices.structure.layout_page"), Width::Remainder),
     ];
     let last = cols.pop();
@@ -128,7 +125,6 @@ impl TableSource for Enclosures {
             RAILS => Cell::Number(r.rails as f64, ""),
             RAIL_USE => meter(r.rail_use),
             TRUNKING => Cell::Number(r.trunking as f64, ""),
-            TRUNKING_FILL => meter(r.trunking_fill),
             // The words, as a bar cannot say that it is at least this.
             HEAT => match r.heat {
                 Some((value, true)) => {
@@ -229,10 +225,14 @@ pub struct PanelsView {
     seen: Option<(u64, Option<usize>)>,
     /// The picked row's enclosure, as Properties shows it.
     pub(crate) picked_enclosure: Option<ecad_model::Enclosure>,
+    /// The items on it, for what Checks says of them.
+    pub(crate) picked_items: std::collections::BTreeSet<ecad_model::PanelItemId>,
     /// The enclosure of the layout page shown, when Properties shows it (nothing selected on the page).
     pub(crate) on_page: Option<EnclosureId>,
     pub(crate) three_d: three_d::ThreeD,
     pub(crate) from_3d: update_from_3d::From3d,
+    /// The question whether to delete an enclosure, while it is asked.
+    pub(crate) delete: Option<delete_enclosure::Question>,
 }
 
 impl Default for PanelsView {
@@ -266,8 +266,10 @@ impl Default for PanelsView {
             stack: Stack::new(3),
             seen: None,
             picked_enclosure: None,
+            picked_items: Default::default(),
             on_page: None,
             three_d: three_d::ThreeD::default(),
+            delete: None,
         }
     }
 }
@@ -325,11 +327,6 @@ impl PanelsView {
                         _ => {}
                     }
                 }
-                for f in panel::fill::fills(doc, e) {
-                    if let Some(p) = f.percent.filter(|_| f.limit > 0.0) {
-                        row.trunking_fill = Some(row.trunking_fill.unwrap_or(0.0).max(f64::from(p) / f.limit));
-                    }
-                }
                 row.heat = heat(e);
                 row.page = panel::page_of(doc, e).map(|p| (p, number(p)));
                 row
@@ -346,12 +343,13 @@ impl PanelsView {
         let mut items = Vec::new();
         let mut picture = Picture::default();
         self.picked_enclosure = self.picked().and_then(|r| r.enclosure).and_then(|e| doc.enclosures().get(&e).cloned());
+        self.picked_items.clear();
         if let Some(e) = self.picked().and_then(|r| r.enclosure)
             && let Some(enc) = doc.enclosures().get(&e)
         {
+            self.picked_items = doc.panel_items().iter().filter(|(_, it)| it.enclosure == e).map(|(id, _)| *id).collect();
             picture.plate = (enc.plate.width.0, enc.plate.height.0);
             picture.door = enc.door.map(|d| (d.width.0, d.height.0));
-            let fills = panel::fill::fills(doc, e);
             let names: Vec<(_, String)> =
                 panel::checks::run_names(doc, e).into_iter().map(|(id, n)| (id, crate::text::said(&n.sentence()))).collect();
             let mut cut_outs = 0;
@@ -385,18 +383,13 @@ impl PanelsView {
                     }
                     PanelItemKind::Trunking { length, width, depth, style, .. } => {
                         use ecad_model::Word;
-                        let f = fills.iter().find(|f| f.run == *id);
-                        let over = f.is_some_and(|f| f.percent.is_some_and(|p| f64::from(p) > f.limit));
                         items.push(Item {
                             kind: ecad_text_macros::tr!("commands.actions.trunking"),
                             name: name.clone(),
                             what: format!("{} \u{d7} {} {}", num(width.0), num(depth.0), style.word()),
                             face: face_word(it.face),
                             length: Some(length.0),
-                            fill: f.and_then(|f| f.percent.filter(|_| f.limit > 0.0).map(|p| f64::from(p) / f.limit)),
-                            holds: f.map(|f| format!("{} {}", f.wires.len(), ecad_text_macros::tr!("panels.wires"))).unwrap_or_default(),
-                            state: if over { ecad_text_macros::tr!("panels.over_its_fill_limit").to_string() } else { String::new() },
-                            warn: over,
+                            ..Item::default()
                         });
                         if let Some(rect) = rect {
                             picture.shapes.push(Shape { face: it.face, rect, kind: ShapeKind::Trunking, text: String::new() });
@@ -606,7 +599,7 @@ impl App {
             .dialogs
             .reports
             .as_ref()
-            .map(|r| r.power.cards.iter().filter_map(|(id, row)| row.used.map(|u| (*id, (u / 100.0, row.at_least)))).collect())
+            .map(|r| r.power.cards.iter().filter_map(|(id, row)| row.load.map(|u| (*id, (u / 100.0, row.at_least)))).collect())
             .unwrap_or_default();
         let mut view = std::mem::take(&mut self.shell.panels);
         let _ = p.read(&mut self.cad.session, |p, _| {
@@ -769,6 +762,22 @@ impl App {
     }
 }
 
+/// What Checks says of enclosure `e`: of itself, of what is on its layout page `page` and of its `items`, which have no page
+/// when it has none.
+pub(crate) fn checks_of(
+    t: &App, e: EnclosureId, page: Option<PageId>, items: &std::collections::BTreeSet<ecad_model::PanelItemId>,
+) -> Vec<(String, ecad_widgets::prim::Tone)> {
+    use ecad_electrical::checks::Object;
+    crate::checks::said_of(t, |c| {
+        (page.is_some() && c.page == page)
+            || match c.object {
+                Object::Enclosure(x) => x == e,
+                Object::PanelItem(i) => items.contains(&i),
+                _ => false,
+            }
+    })
+}
+
 /// A panel layout page's scales, as `pageprops` takes them.
 const SCALES: &[(&str, &str)] =
     &[("1:1", "1:1"), ("1:2", "1:2"), ("1:2.5", "1:2.5"), ("1:4", "1:4"), ("1:5", "1:5"), ("1:10", "1:10"), ("1:20", "1:20")];
@@ -843,6 +852,7 @@ pub(crate) fn enclosure_detail(
         .into_iter()
         .chain(door_fields(id, code, &card.typed, &card.door))
         .collect(),
+        asks: vec![(ecad_text_macros::tr!("commands.ribbon.delete_enclosure"), crate::pages::project_panel::Action::AskDeleteEnclosure(id))],
         ..Section::default()
     }];
     sections.push(parts_section(Parts { owner: PartsOwner::Enclosure(id, code.to_string()), lines: vec![card.part.clone()] }));

@@ -19,8 +19,9 @@
 //!   ([`Project::journal_away`]). A journal that moves is deleted at the old place only once it is written at the new.
 //! - **Under the file's lock.** The journal beside a file is made, opened again or deleted only while this session holds
 //!   the file's lock ([`WriterLock::held`]): once a network drive has been away, it may be another session's.
-//! - **Save As.** The journal goes on beside the new file at once ([`Project::journal_follows_file`]). The old file's is
-//!   deleted when the new file is confirmed, and it is said when it cannot be.
+//! - **Save As.** While the new file is made the journal is in the settings folder, where either file finds it
+//!   ([`super::save_as`]). It goes on beside the new file as soon as that is there ([`Project::journal_follows_file`]). The one
+//!   before is deleted when the new file is confirmed, and it is said when it cannot be.
 //! - **Close.** A journal whose work is all in the file is deleted; one that holds more stays for the next open.
 //! - **Open.** A journal of the project is checked against the file and its valid part applied before the
 //!   project is shown ([`bring_back`]); the journal goes on after it. A project opened read-only shows the work too, says
@@ -744,12 +745,10 @@ pub(crate) fn bring_back(file: &ecad_file::binding::Binding, settings: Option<&P
     out.changes = best.kept;
     if best.kept > 0 {
         out.line = Some(match best.kept {
-            1 if !resume => "1 change is not in the file yet. It is shown here, and stays in the recovery journal, which was left as it is.".into(),
-            k if !resume => {
-                format!("{k} changes are not in the file yet. They are shown here, and stay in the recovery journal, which was left as it is.")
-            }
-            1 => "1 change made just before ECAD last stopped was put back.".into(),
-            k => format!("{k} changes made just before ECAD last stopped were put back."),
+            1 if !resume => "1 change is not in the file yet. It is shown here.".into(),
+            k if !resume => format!("{k} changes are not in the file yet. They are shown here."),
+            1 => "ECAD stopped before it had finished saving. Your last change was put back.".into(),
+            k => format!("ECAD stopped before it had finished saving. Your last {k} changes were put back."),
         });
     }
     if resume {
@@ -861,13 +860,17 @@ impl Project {
         }
     }
 
-    /// Save As bound the project to another file: its journal goes on beside that one from here on. The old one's is gone
-    /// when this returns, or said to be there still; it stays while the new file is not confirmed.
-    pub(super) fn journal_follows_file(&mut self, pg: &mut Pages<'_>) {
+    /// Save As bound the project to another file: its journal goes on beside that one from here on. The old one's is
+    /// deleted once this one is written, and stays while the new file is not confirmed.
+    pub(super) fn journal_follows_file(&mut self) {
         (self.storage.journal.away, self.storage.journal.held) = (false, false);
         self.journal_rebase();
-        self.journal_flush();
-        self.say_journal_left(pg);
+    }
+
+    /// The journal comes back beside the file from the settings folder.
+    pub(super) fn journal_back(&mut self) {
+        self.storage.journal.away = false;
+        self.journal_rebase();
     }
 
     /// Say that a journal this one took over from is still there, once.
@@ -887,13 +890,14 @@ impl Project {
         }
     }
 
-    /// Keep the journal in the settings folder until the file is written again.
-    pub(super) fn journal_away(&mut self) {
-        if !self.journal_can_move() {
-            return;
+    /// Keep the journal in the settings folder until the file is written again. Whether it goes there now.
+    pub(super) fn journal_away(&mut self) -> bool {
+        let moves = self.journal_can_move();
+        if moves {
+            self.storage.journal.away = true;
+            self.journal_rebase();
         }
-        self.storage.journal.away = true;
-        self.journal_rebase();
+        moves
     }
 
     /// Whether the journal is beside the file and can go to the settings folder.

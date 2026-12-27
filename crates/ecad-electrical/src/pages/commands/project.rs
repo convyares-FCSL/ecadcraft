@@ -53,11 +53,14 @@ pub struct ProjectPage {
     pub number: String,
     /// Its title.
     pub title: String,
-    /// What it is: a schematic page, a panel layout page (`panel`), or what ECAD draws on it from the project
+    /// What it is: a page a person draws on (`drawn`), a panel layout page (`panel`), or what ECAD draws on it from the project
     /// (nothing can be drawn on those). The other words are `newpage`'s `generated` words.
     pub kind: ProjectPageKind,
     /// The one terminal strip a terminal plan shows (none: a plan of every strip, or another page).
     pub strip: Option<DeviceId>,
+    /// The report it shows, on a page of one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub report: Option<ecad_model::ReportId>,
     /// The folder it is in (none: the top level).
     pub folder: Option<FolderId>,
 }
@@ -67,20 +70,15 @@ pub struct ProjectPage {
 #[serde(rename_all = "snake_case")]
 pub enum ProjectPageKind {
     /// A page a person draws on.
-    Schematic,
+    Drawn,
     /// The cover.
     Cover,
     /// The table of contents.
     Contents,
     /// The revision list.
     Revisions,
-    /// The bill of materials by location.
-    #[serde(rename = "bom-location")]
-    BomLocation,
     /// A terminal plan.
     TerminalBlocks,
-    /// The cable schedule.
-    Cables,
     /// The PLC nodes.
     #[serde(rename = "plcnodes")]
     PlcNodes,
@@ -90,16 +88,10 @@ pub enum ProjectPageKind {
     /// The I/O test sheet.
     #[serde(rename = "iotest")]
     IoTest,
-    /// The cable types used.
-    #[serde(rename = "cable-types")]
-    CableTypes,
-    /// The fuse list.
-    Fuses,
-    /// The wire list.
-    Wires,
-    /// The wire types used.
-    #[serde(rename = "wire-types")]
-    WireTypes,
+    /// The network page.
+    Network,
+    /// A report: `report` names it.
+    Report,
     /// An enclosure's panel layout page (`newpage {location}` makes it).
     #[serde(rename = "panel")]
     PanelLayout,
@@ -109,23 +101,20 @@ impl ProjectPageKind {
     /// The kind of a page of kind `kind`.
     pub fn of(kind: PageKind) -> ProjectPageKind {
         match kind {
-            PageKind::Schematic => ProjectPageKind::Schematic,
+            PageKind::Drawn => ProjectPageKind::Drawn,
             PageKind::TerminalStrip { .. } => ProjectPageKind::TerminalBlocks,
+            PageKind::Report { .. } => ProjectPageKind::Report,
             PageKind::PanelLayout { .. } => ProjectPageKind::PanelLayout,
             PageKind::Generated(what) => match what {
                 GenKind::Cover => ProjectPageKind::Cover,
                 GenKind::Contents => ProjectPageKind::Contents,
                 GenKind::Revisions => ProjectPageKind::Revisions,
-                GenKind::BomLocation => ProjectPageKind::BomLocation,
                 GenKind::TerminalBlocks => ProjectPageKind::TerminalBlocks,
-                GenKind::Cables => ProjectPageKind::Cables,
                 GenKind::PlcNodes => ProjectPageKind::PlcNodes,
                 GenKind::IoList => ProjectPageKind::IoList,
                 GenKind::IoTest => ProjectPageKind::IoTest,
-                GenKind::CableTypes => ProjectPageKind::CableTypes,
-                GenKind::Fuses => ProjectPageKind::Fuses,
-                GenKind::Wires => ProjectPageKind::Wires,
-                GenKind::WireTypes => ProjectPageKind::WireTypes,
+                GenKind::Network => ProjectPageKind::Network,
+                GenKind::Report => ProjectPageKind::Report,
             },
         }
     }
@@ -173,6 +162,7 @@ pub fn overview(doc: &Document, head: u64) -> ProjectOverview {
                 title: pg.title.to_string(),
                 kind: ProjectPageKind::of(pg.kind),
                 strip: pg.kind.strip(),
+                report: pg.kind.report(),
                 folder: pg.folder,
             })
         })

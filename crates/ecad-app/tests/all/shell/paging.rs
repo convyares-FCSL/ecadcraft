@@ -79,7 +79,7 @@ const SCROLLS: &[(&str, usize, &str)] = &[
     ("publish/mod.rs", 2, "a gallery of page tiles; the right panel's form"),
     ("settings/mod.rs", 1, "a settings section: a form"),
     ("settings/pages.rs", 1, "a form"),
-    ("settings/project.rs", 2, "two forms"),
+    ("settings/project.rs", 1, "two forms"),
     ("settings/topic.rs", 1, "a topic page: the project's rows and the topic's defaults, a form"),
     ("shell/help.rs", 1, "a guide's text"),
     ("shell/home.rs", 1, "Home: a page of cards"),

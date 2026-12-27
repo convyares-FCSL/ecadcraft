@@ -23,8 +23,8 @@
 use ecad_model::DeviceType;
 use ecad_model::geometry::units::{Amps, Current, RatedVoltage, Watts};
 use ecad_model::objects::devices::{
-    Breaker, ContactSet, ContactTable, Indicator, IndicatorColour, Motor, MotorBreaker, Output, Overload, Phases, PowerSupply, Protection,
-    ProtectionKind, Rcbo, Rcd, Sensing, Sensor, SignalType, Switching,
+    Breaker, ContactSet, ContactTable, ElectronicProtector, Indicator, IndicatorColour, Motor, MotorBreaker, Output, Overload, PowerSupply,
+    Protection, ProtectionKind, Rcbo, Rcd, Sensing, Sensor, SignalType, Switching,
 };
 
 /// A device that supplies a circuit: a power supply or a transformer.
@@ -138,7 +138,7 @@ macro_rules! contacts_field {
         }
     )*};
 }
-contacts_field!(Breaker, Rcd, Rcbo, MotorBreaker, Overload, Sensor);
+contacts_field!(Breaker, Rcd, Rcbo, MotorBreaker, Overload, ElectronicProtector, Sensor);
 
 impl DeviceKind for DeviceType {
     fn as_supply(&self) -> Option<&dyn Supply> {
@@ -240,6 +240,7 @@ impl DeviceKind for DeviceType {
             DeviceType::Protection(Protection::Rcbo(r)) => Some(r),
             DeviceType::Protection(Protection::MotorBreaker(m)) => Some(m),
             DeviceType::Protection(Protection::Overload(o)) => Some(o),
+            DeviceType::Protection(Protection::ElectronicProtector(p)) => Some(p),
             DeviceType::Protection(Protection::Fuse(_) | Protection::FuseTerminalBlock(_) | Protection::FuseBank(_))
             | DeviceType::PowerSupply(_)
             | DeviceType::Motor(_)
@@ -263,6 +264,7 @@ impl DeviceKind for DeviceType {
             DeviceType::Protection(Protection::Rcbo(r)) => Some(r),
             DeviceType::Protection(Protection::MotorBreaker(m)) => Some(m),
             DeviceType::Protection(Protection::Overload(o)) => Some(o),
+            DeviceType::Protection(Protection::ElectronicProtector(p)) => Some(p),
             DeviceType::Protection(Protection::Fuse(_) | Protection::FuseTerminalBlock(_) | Protection::FuseBank(_))
             | DeviceType::PowerSupply(_)
             | DeviceType::Motor(_)
@@ -336,15 +338,11 @@ impl Load for Switching {
 
 impl Load for Motor {
     /// A motor's current is its rated current, else worked out from its shaft power, power factor
-    /// and efficiency at `at` (√3 for three phases).
+    /// (none for a DC motor) and efficiency at `at` (√3 for three phases).
     fn demand(&self, at: RatedVoltage) -> Option<Demand> {
         let worked = || {
             let input = self.rated_power?.0 / (self.efficiency?.0 / 100.0);
-            let phases = match self.phases {
-                Phases::Single => 1.0,
-                Phases::Three => 3f64.sqrt(),
-            };
-            over(input, phases * at.volts.0 * self.power_factor?).map(Amps)
+            over(input, self.kind.line_factor() * at.volts.0 * self.working_power_factor()?).map(Amps)
         };
         demand(self.rated_power, self.rated_current.or_else(worked), at)
     }
@@ -364,6 +362,7 @@ impl Protects for Protection {
             | ProtectionKind::Mcb
             | ProtectionKind::Rcbo
             | ProtectionKind::FuseBank
+            | ProtectionKind::ElectronicProtector
             | ProtectionKind::MotorBreaker => true,
         }
     }
@@ -397,6 +396,7 @@ impl Signals for Indicator {
 mod tests {
     use super::*;
     use ecad_model::geometry::units::{Percent, VoltAmps, Volts};
+    use ecad_model::objects::devices::MotorKind;
     use ecad_model::objects::devices::{Control, Operator, Psu, Transformer};
 
     fn v(volts: f64, current: Current) -> RatedVoltage {
@@ -444,7 +444,7 @@ mod tests {
             DeviceType::Switching(Switching { operator: Operator::Coil(Control { voltage: Some(dc24), power: None }), ..Switching::default() });
         assert_eq!(coil.as_load().and_then(|l| l.demand(dc24)), None);
         let motor =
-            |pf, eff| Motor { phases: Phases::Three, rated_power: Some(Watts(7500.0)), power_factor: pf, efficiency: eff, ..Motor::default() };
+            |pf, eff| Motor { kind: MotorKind::ThreePhase, rated_power: Some(Watts(7500.0)), power_factor: pf, efficiency: eff, ..Motor::default() };
         let m = DeviceType::Motor(motor(Some(0.85), Some(Percent(90.0))));
         let i = m.as_load().and_then(|l| l.demand(ac400)).and_then(|d| d.current).unwrap();
         assert!((i.0 - 7500.0 / 0.9 / (3f64.sqrt() * 400.0 * 0.85)).abs() < 1e-9, "{i:?}");
@@ -462,6 +462,7 @@ mod tests {
             ProtectionKind::Rcd,
             ProtectionKind::Rcbo,
             ProtectionKind::FuseBank,
+            ProtectionKind::ElectronicProtector,
         ] {
             let t = DeviceType::Protection(kind.empty());
             let p = t.as_protects().unwrap();

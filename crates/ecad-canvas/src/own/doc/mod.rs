@@ -24,8 +24,8 @@ mod wipeout;
 
 pub use bounds::{BlockBoundsCache, MAX_BLOCK_DEPTH, entity_bounds, entity_bounds_cached, extent_bounds, extent_bounds_cached};
 pub use entity::{
-    Arc, Circle, Common, Entity, EntityKind, HAlign, Handle, Insert, LINE_STEP, Line, Lineweight, LwPolyline, Point, Prim, Solid, Text, Transparency,
-    VAlign,
+    Arc, Circle, Common, Entity, EntityKind, HAlign, Handle, Insert, LINE_STEP, Line, Lineweight, LwPolyline, Paragraph, Point, Prim, Solid, Text,
+    Transparency, VAlign,
 };
 pub use fill::{DOT, Fill, FillPattern, MIN_SPACING, fill_dots, fill_lines};
 pub use header::{HVal, Header};

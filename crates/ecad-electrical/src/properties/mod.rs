@@ -17,6 +17,7 @@
 pub mod commands;
 pub(crate) mod view;
 use crate::checks::{Fill, Sentence};
+use crate::circuits::paths::Paths;
 use ecad_model::objects::fields::{FieldId, Object};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -248,6 +249,9 @@ pub fn page_section(doc: &Document, registry: &ecad_model::registry::data::Regis
     let folder = ecad_model::document::book::folder_of(doc, page).filter(|f| doc.folders().contains_key(f));
     let path = crate::releases::revisions::folder_path(doc, folder);
     rows.push(Row::ro("folder", "Folder", if path.is_empty() { TOP_LEVEL.into() } else { path }));
+    rows.push(Row::ro("page_kind", "Page kind", pg.map(|x| x.kind.name().to_string()).unwrap_or_default()));
+    let page_type = crate::styles::page::type_of(doc, page);
+    rows.push(Row::ro("page_type", "Page type", ecad_model::registry::styles::name(doc, &crate::styles::page::CATALOGUE, &page_type)));
     for (key, label) in [(FUNCTION_KEY, "Function"), (LOCATION_KEY, "Location")] {
         // Stored as entry keys, shown as codes (page and project fields).
         let shown = |v: Option<String>| v.map(|v| crate::locations::designations::display(doc, key, &v));
@@ -256,8 +260,14 @@ pub fn page_section(doc: &Document, registry: &ecad_model::registry::data::Regis
         let mut r = match shown(own) {
             Some(v) => Row::rw(key, label, v),
             None => {
-                let inherited = shown(a.and_then(|a| crate::locations::designations::default_key(doc.project(), a)));
-                let mut r = Row::rw(key, label, inherited.as_ref().map(|v| format!("{v} (project)")).unwrap_or_default());
+                let by_kind = a.and_then(|a| pg.and_then(|x| crate::locations::kind_key(doc, x, a)));
+                let from = match by_kind {
+                    None => "project",
+                    Some(_) if pg.is_some_and(|x| x.kind.report().is_some()) => "report",
+                    Some(_) => "enclosure",
+                };
+                let inherited = shown(a.and_then(|a| crate::locations::designations::inherited_key(doc, page, a)));
+                let mut r = Row::rw(key, label, inherited.as_ref().map(|v| format!("{v} ({from})")).unwrap_or_default());
                 r.inherited = inherited.is_some();
                 r
             }
@@ -383,8 +393,8 @@ pub fn box_shows_heat(doc: &Document, b: ecad_model::AidId) -> bool {
     l.is_some_and(|l| doc.enclosures().values().any(|e| e.location == l))
 }
 
-/// The warning when the computed inside temperature `t` is above the panel temperature the ratings use
-/// (the box's own, else the project's).
+/// The warning when the computed inside temperature `t` is above the panel temperature typed (the box's own, else the
+/// project's), so that wires are rated at it.
 fn hotter_note(doc: &Document, values: Option<&ecad_model::LocationBox>, t: f64) -> Option<String> {
     let fmt = crate::devices::ratings::dataset::fmt_num;
     let (used, whose) = match values.and_then(|x| x.panel_temperature) {
@@ -396,9 +406,8 @@ fn hotter_note(doc: &Document, values: Option<&ecad_model::LocationBox>, t: f64)
     };
     (t > used).then(|| {
         format!(
-            "Warning: the enclosure's computed inside temperature, {} \u{b0}C, is above the panel temperature {whose}, {} \u{b0}C. Wire ratings use {} \u{b0}C; type the computed one to rate at it.",
+            "Warning: the enclosure's computed inside temperature, {} \u{b0}C, is above the panel temperature {whose}, {} \u{b0}C. Its panel wires are rated at the computed one.",
             fmt(round1(t)),
-            fmt(used),
             fmt(used)
         )
     })
@@ -467,9 +476,9 @@ fn datasheet_rows(doc: &Document, id: DeviceId, d: &ecad_model::Device) -> Vec<R
     rows.into_iter().map(|r| Row { place: DevicePlace::Datasheet, ..r }).collect()
 }
 
-/// A device's power value rows: Dissipation and Cooling or heating on every device; Supply current only on a
+/// A device's power value rows: Heat loss and Cooling or heating on every device; Current drawn only on a
 /// device that draws from a supply and has no current field of its own (a PLC slot, a general device: a
-/// breaker's, a fuse's or a power supply's current is its rating's Rated, Output or Input current); Peak current on loads, motors and power supplies; Peak limit
+/// breaker's, a fuse's or a power supply's current is its rating's Rated, Output or Input current); Inrush on loads, motors and power supplies; Boost
 /// and Derating on sources; Diversity group (the project's groups offered) on loads.
 fn power_rows(doc: &Document, id: DeviceId, d: &ecad_model::Device) -> Vec<Row> {
     use ecad_model::DeviceType as T;
@@ -477,8 +486,8 @@ fn power_rows(doc: &Document, id: DeviceId, d: &ecad_model::Device) -> Vec<Row> 
     use ecad_model::objects::power::Climate;
     let n = |v: f64| crate::devices::ratings::dataset::fmt_num((v * 1000.0).round() / 1000.0);
     let p = &d.datasheet.power;
-    // A supply current of its own: a device that draws from a supply and has no current in its rating.
-    let supply_current = match &d.device_type {
+    // A current drawn of its own: a device that draws from a supply and has no current in its rating.
+    let current_drawn = match &d.device_type {
         T::PlcSlot(_) | T::General => true,
         T::Switching(s) => !matches!(s.operator, Operator::Coil(_) | Operator::SolidState(_)),
         T::Load(_) | T::Motor(_) | T::Indicator(_) | T::Sensor(_) | T::PlcNode(_) => false,
@@ -487,15 +496,15 @@ fn power_rows(doc: &Document, id: DeviceId, d: &ecad_model::Device) -> Vec<Row> 
     let draws = matches!(d.device_type, T::Load(_) | T::Motor(_) | T::Indicator(_) | T::Sensor(_) | T::PowerSupply(_));
     let source = !crate::circuits::load_tree::device_sources(doc, id).is_empty();
     let load = crate::circuits::load_tree::is_load(doc, id);
-    let mut rows = vec![Row::rw("dissipation", "Dissipation (W)", p.dissipation.map(|w| n(w.0)).unwrap_or_default())];
-    if supply_current {
-        rows.push(Row::rw("supply_current", "Supply current (A)", p.supply_current.map(|a| n(a.0)).unwrap_or_default()));
+    let mut rows = vec![Row::rw("heat_loss", "Heat loss (W)", p.heat_loss.map(|w| n(w.0)).unwrap_or_default())];
+    if current_drawn {
+        rows.push(Row::rw("current_drawn", "Current drawn (A)", p.current_drawn.map(|a| n(a.0)).unwrap_or_default()));
     }
     if draws {
-        rows.push(Row::rw("peak_current", "Peak current (A)", p.peak_current.map(|a| n(a.0)).unwrap_or_default()));
+        rows.push(Row::rw("inrush", "Inrush (A)", p.inrush.map(|a| n(a.0)).unwrap_or_default()));
     }
     if source {
-        rows.push(Row::rw("peak_limit", "Peak limit (A)", p.peak_limit.map(|a| n(a.0)).unwrap_or_default()));
+        rows.push(Row::rw("boost", "Boost (A)", p.boost.map(|a| n(a.0)).unwrap_or_default()));
         let derating = p.derating.map(|x| format!("{}C {}%/K", n(x.from.0), n(x.slope.0))).unwrap_or_default();
         rows.push(Row::rw("derating", "Derating", derating));
     }
@@ -698,7 +707,7 @@ fn rating_rows(doc: &Document, c: DeviceId, rows: &mut Vec<Row>) {
     let mut fields: Vec<_> = d.device_type.rating_fields().collect();
     fields.sort_by_key(|f| f.source == FieldSource::Datasheet);
     // What a motor lacks and the rest of its plate gives.
-    let figures = crate::circuits::motor_figures::of(doc, c);
+    let figures = crate::circuits::motor_figures::of(&Paths::new(doc), c);
     let filled = figures.as_ref().map(|f| ecad_model::DeviceType::Motor(f.motor.clone()));
     for f in fields {
         let key = format!("{RATING_OF_PREFIX}{}", f.word);
@@ -721,8 +730,11 @@ fn rating_rows(doc: &Document, c: DeviceId, rows: &mut Vec<Row>) {
         }
         if group == DeviceGroup::Motor && f.word == "voltage" {
             use crate::devices::supply;
-            r.proposal = supply::motor_of(doc, c)
-                .and_then(|m| supply::fed(doc, c).and_then(|fed| supply::suggested_voltage(m, &fed).map(|v| (v.to_string(), fed.source_words()))));
+            r.proposal = supply::motor_of(doc, c).and_then(|m| {
+                supply::traced(&Paths::new(doc), c)
+                    .fed
+                    .and_then(|fed| supply::suggested_voltage(m, &fed).map(|v| (v.to_string(), fed.source_words())))
+            });
         }
         rows.push(r);
     }

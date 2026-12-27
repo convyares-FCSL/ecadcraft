@@ -6,6 +6,8 @@
 //!   within 10% of wopen.
 //! - **jjoin**: `joinwires` at two open ends that meet (two nets become one). Reported; its old
 //!   baseline, a junction placed there, went with the junction symbol.
+//! - **wmulti**: `multiwire` from the 16 channels of a PLC slot to 16 terminals; **wone**: `wire` from the first of the
+//!   channels to its terminal. A set feels like one wire.
 //! - **lnet** / **leach**: the wire labels of the page with the most routes worked out under the
 //!   `net` and `each` rules. Target: lnet within 10% of leach.
 //! - **ccont**: `cablecontinue` of a 50-core cable on a second page (its reference end, one stub
@@ -40,6 +42,8 @@ pub struct MeasuredWires {
     pub wopen_ms: f64,
     pub wmerge_ms: f64,
     pub jjoin_ms: f64,
+    pub wone_ms: f64,
+    pub wmulti_ms: f64,
     pub lnet_ms: f64,
     pub leach_ms: f64,
     pub ccont_ms: f64,
@@ -125,6 +129,8 @@ pub fn measure(path: &Path, runs: usize, scratch: &Path) -> Result<MeasuredWires
             jjoin.push(timed(&mut s, "joinwires", json!({"at": [X0 + 50.0, 40.0]}))?);
         }
         (out.wopen_ms, out.wmerge_ms, out.jjoin_ms) = (median(&mut wopen), median(&mut wmerge), median(&mut jjoin));
+        (out.wone_ms, out.wmulti_ms) = sets(&mut s, &project, runs)?;
+        run(&mut s, "openpage", json!({"page": page.hex()}))?;
         // A 50-core cable slashed on this page with its reference end, continued on a second page
         // (the cable's reference end).
         let y = |i: usize| 100.0 + 5.0 * i as f64;
@@ -148,6 +154,30 @@ pub fn measure(path: &Path, runs: usize, scratch: &Path) -> Result<MeasuredWires
     crate::measure::release_lock_file(&copy);
     remove(&copy);
     result
+}
+
+/// One wire and 16 in one go, from a PLC slot's channels to a strip above them, on the slot's own page.
+fn sets(s: &mut Session, project: &ProjectHandle, runs: usize) -> Result<(f64, f64), String> {
+    let slot = run(s, "place", json!({"symbol": "plcdi", "at": [X0, 200.0]}))?["device"].clone();
+    let page: PageId = crate_hex(&run(s, "plcpage", json!({"slot": slot}))?, "page")?;
+    run(s, "openpage", json!({"page": page.hex()}))?;
+    let first = project
+        .read(s, |p, _| {
+            let shown = ecad_model::connectivity::derive::connection_point_positions(p.ledger.document(), page);
+            shown.into_iter().map(|(_, _, at)| at).max_by(|a, b| a.y.total_cmp(&b.y).then(b.x.total_cmp(&a.x)))
+        })
+        .map_err(|e| e.to_string())?
+        .ok_or("the slot's page has no connection point")?;
+    let (x, y) = (first.x + 100.0, first.y + 60.0);
+    run(s, "multiwire", json!({"points": [[x, y - 5.0], [x, y + 20.0]], "wires": 16, "spacing": 5.0}))?;
+    run(s, "terminalblocks", json!({"from": [x - 2.0, y], "to": [x + 80.0, y]}))?;
+    let points = json!([[first.x, first.y], [x, y - 5.0]]);
+    let (mut one, mut all) = (Vec::new(), Vec::new());
+    for _ in 0..runs {
+        one.push(timed(s, "wire", json!({"points": [[first.x, first.y], [first.x, y - 10.0], [x, y - 10.0], [x, y - 5.0]]}))?);
+        all.push(timed(s, "multiwire", json!({"points": points, "wires": 16}))?);
+    }
+    Ok((median(&mut one), median(&mut all)))
 }
 
 fn crate_hex<T: From<u128>>(v: &serde_json::Value, key: &str) -> Result<T, String> {

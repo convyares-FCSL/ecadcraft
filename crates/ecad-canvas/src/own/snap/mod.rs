@@ -19,7 +19,7 @@ pub mod tracking;
 
 pub use deferred::{Deferred, LineEnd, SnapCurve, resolve_deferred, tangent_point_in_direction};
 
-use super::doc::{BlockBoundsCache, Drawing, EntityKind, Insert, MAX_BLOCK_DEPTH, Prim, entity_bounds_cached};
+use super::doc::{BlockBoundsCache, Drawing, EntityKind, Insert, MAX_BLOCK_DEPTH, Paragraph, Prim, entity_bounds_cached};
 use super::geom::{Arc, Bounds2, Circle, EPS, Line, Mat3, PI, Polyline, Segment, TAU, Vec2, intersect_segments_ext, norm_angle};
 
 /// The kinds of snap, as bits of the `osmode` setting.
@@ -362,7 +362,9 @@ impl<'a> Found<'a> {
         let at = |p: Vec2| m.map_or(p, |m| m.apply(p));
         match kind {
             // Only a block or text of the page itself is a place to snap to, not one inside a block.
-            EntityKind::Text(t) if m.is_none() && self.look.wants(mode::INS) => self.points.push((mode::INS, t.justify_point())),
+            EntityKind::Text(t) | EntityKind::Paragraph(Paragraph { text: t, .. }) if m.is_none() && self.look.wants(mode::INS) => {
+                self.points.push((mode::INS, t.justify_point()))
+            }
             EntityKind::Insert(i) if m.is_none() && self.look.wants(mode::INS) => self.points.push((mode::INS, i.insert.xy())),
             EntityKind::Solid(s) if self.look.wants(mode::END) => self.points.extend(s.corners.iter().map(|c| (mode::END, at(c.xy())))),
             EntityKind::Point(p) if self.look.wants(mode::NOD) => self.points.push((mode::NOD, at(p.p.xy()))),

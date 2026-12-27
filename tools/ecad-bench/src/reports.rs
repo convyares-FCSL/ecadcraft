@@ -18,6 +18,8 @@
 //!   `SetProperty` per user).
 //! - **bomupd**: a part-number edit with the models built.
 //! - **wireupd**: a wire added between two connection points (then undone).
+//! - **wirelist**: the wire list read with nothing built, read again, and read after one wire's length was typed; and the same
+//!   list opened as a page of the book after another such edit.
 //!
 //! Print Book is timed on the 25-page project only (`crate::release::measure_print`).
 
@@ -49,11 +51,73 @@ pub struct MeasuredReports {
     pub designation_users: usize,
     pub bomupd_ms: f64,
     pub wireupd_ms: f64,
+    pub wirelist: MeasuredWireList,
     pub devices: usize,
     /// Symbols inside the box.
     pub inside: usize,
     /// The BOM rows, with the same models and BOM page.
     pub bom: crate::bom::MeasuredBom,
+}
+
+/// The wire list's timings, in milliseconds.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct MeasuredWireList {
+    pub wires: usize,
+    /// The first read, with nothing built.
+    pub first_ms: f64,
+    /// A read with nothing changed.
+    pub again_ms: f64,
+    /// A read after one wire's length was typed.
+    pub edited_ms: f64,
+    /// The length typed on its own: the list does no work in the edit.
+    pub edit_ms: f64,
+    /// Its page of the book opened after such an edit.
+    pub page_ms: f64,
+    /// The list worked out and laid out in sheets for its page, after one edit: what a page on screen waits for.
+    pub laid_ms: f64,
+}
+
+/// Time the wire list: read first, again, after an edit, and as a page.
+fn wire_list(s: &mut Session, project: &ProjectHandle, runs: usize) -> Result<MeasuredWireList, String> {
+    let read = json!({"limit": 1});
+    let mut out = MeasuredWireList { first_ms: timed(s, "wirelist", read.clone())?, ..Default::default() };
+    let (home, wire) = project
+        .read(s, |p, _| {
+            let doc = p.ledger.document();
+            (doc.page_order().first().copied(), doc.wires().iter().find(|(_, w)| w.busbar.is_none()).map(|(w, _)| *w))
+        })
+        .map_err(|e| e.to_string())?;
+    let (home, wire) = (home.ok_or("the project has no pages")?, wire.ok_or("the project has no wires")?);
+    let (mut again, mut edited, mut edits, mut pages, mut laid) = (Vec::new(), Vec::new(), Vec::new(), Vec::new(), Vec::new());
+    for i in 0..runs {
+        again.push(timed(s, "wirelist", read.clone())?);
+        edits.push(timed(s, "setprop", json!({"wire": wire.hex(), "key": "length", "value": format!("{}", i + 1)}))?);
+        edited.push(timed(s, "wirelist", read.clone())?);
+    }
+    let made = run(s, "newpage", json!({"report": "Wire list"}))?["page"].clone();
+    for i in 0..runs {
+        run(s, "openpage", json!({"page": home.hex()}))?;
+        run(s, "setprop", json!({"wire": wire.hex(), "key": "length", "value": format!("{}.5", i + 1)}))?;
+        pages.push(timed(s, "openpage", json!({"page": made}))?);
+    }
+    let page = made.as_str().and_then(ecad_model::PageId::parse).ok_or("no page made")?;
+    for i in 0..runs {
+        run(s, "setprop", json!({"wire": wire.hex(), "key": "length", "value": format!("{}.7", i + 1)}))?;
+        let t = Instant::now();
+        project
+            .read(s, |p, _| {
+                let doc = p.ledger.document();
+                ecad_electrical::pages::generated::sheets_of(doc, page, Some(p.derived().reports(doc)))
+            })
+            .map_err(|e| e.to_string())?;
+        laid.push(ms(t));
+    }
+    run(s, "deletepage", json!({"page": made}))?;
+    run(s, "openpage", json!({"page": home.hex()}))?;
+    out.wires = project.read(s, |p, _| p.reports().wire_count()).map_err(|e| e.to_string())?;
+    (out.again_ms, out.edited_ms, out.edit_ms, out.page_ms) = (median(&mut again), median(&mut edited), median(&mut edits), median(&mut pages));
+    out.laid_ms = median(&mut laid);
+    Ok(out)
 }
 
 fn ms(t: Instant) -> f64 {
@@ -95,7 +159,7 @@ pub(crate) fn measure(path: &Path, runs: usize, scratch: &Path) -> Result<Measur
         let mut s = Session::empty();
         let (project, _) = ProjectHandle::open_file_in(&mut s, path_text(&copy)?, OPEN_SEED, ecad_engine::cables::views::Settings::none())
             .map_err(|e| e.to_string())?;
-        let mut out = MeasuredReports::default();
+        let mut out = MeasuredReports { wirelist: wire_list(&mut s, &project, runs)?, ..Default::default() };
         // First show of the reports (built whole, every table made).
         let mut first = Vec::new();
         for _ in 0..runs {
@@ -113,7 +177,7 @@ pub(crate) fn measure(path: &Path, runs: usize, scratch: &Path) -> Result<Measur
         out.reportfirst_ms = median(&mut first);
         out.devices = project.read(&mut s, |p, _| p.reports().device_count()).map_err(|e| e.to_string())?;
         // A BOM page, so its sheets and Total follow the models too.
-        let bom_page = run(&mut s, "newpage", json!({"generated": "bom-location"}))?;
+        let bom_page = run(&mut s, "newpage", json!({"report": "Parts list"}))?;
         let bom_page: Option<PageId> = bom_page["page"].as_str().and_then(|t| u128::from_str_radix(t, 16).ok()).map(PageId::from);
         let (page1, devices) = project
             .read(&mut s, |p, _| {

@@ -57,7 +57,7 @@ fn a_symbol_writes_its_type_unless_general() -> Result<(), serde_json::Error> {
     assert!(!serde_json::to_string(&general)?.contains("device_type"));
     let motor = Definition { device_type: DeviceType::of_group(DeviceGroup::Motor), ..general };
     let text = serde_json::to_string(&motor)?;
-    assert!(text.contains(r#""device_type":{"motor":{"phases":"three"}}"#), "{text}");
+    assert!(text.contains(r#""device_type":{"motor":{"kind":"three_phase"}}"#), "{text}");
     assert_eq!(serde_json::from_str::<Definition>(&text)?, motor);
     Ok(())
 }
@@ -488,43 +488,60 @@ fn a_strip_s_fuse_position_ratings_are_typed() {
     l.commit(Author::User, "add", vec![Op::CreateDevice { id: c, device: d }]).unwrap();
 }
 
-/// A motor's phases and nameplate are typed
+/// A DC motor is written as one and offers the fields its plate has, none of an AC motor's.
+#[test]
+fn a_dc_motor_has_its_own_fields() -> Result<(), serde_json::Error> {
+    use ecad_model::geometry::units::{Amps, Volts, Watts};
+    use ecad_model::objects::devices::{Motor, MotorKind};
+    let m =
+        Motor { rated_power: Some(Watts(250.0)), rated_voltage: Some(Volts(24.0)), rated_current: Some(Amps(13.0)), ..Motor::empty(MotorKind::Dc) };
+    let t = DeviceType::Motor(m);
+    let json = serde_json::to_value(&t)?;
+    assert_eq!(json, serde_json::json!({"motor": {"kind": "dc", "rated_power": 250.0, "rated_voltage": 24.0, "rated_current": 13.0}}));
+    assert_eq!(serde_json::from_value::<DeviceType>(json)?, t);
+    let words: Vec<&str> = t.rating_fields().map(|f| f.word).collect();
+    assert_eq!(words, ["power", "voltage", "current", "speed", "efficiency", "duty", "insulation_class", "ip_rating"]);
+    assert_eq!(DeviceType::Motor(Motor::empty(MotorKind::ThreePhase)).rating_fields().count(), 13, "an AC motor has them all");
+    Ok(())
+}
+
+/// A motor's kind and nameplate are typed
 /// fields, shown from them; a motor with none of them set has no rating; a value out of range is
 /// refused.
 #[test]
 fn a_motor_s_rating_is_typed() {
     use ecad_model::geometry::units::{Amps, Hertz, Percent, Volts, Watts};
-    use ecad_model::objects::devices::{Motor, Phases, RatingNote, Starting};
+    use ecad_model::objects::devices::{Motor, MotorKind, RatingNote, Starting};
     let m = Motor {
         rated_power: Some(Watts(7500.0)),
         rated_voltage: Some(Volts(400.0)),
         rated_current: Some(Amps(15.2)),
-        rated_frequency: Some(Hertz(50.0)),
+        rated_frequency: Some(ecad_model::objects::devices::RatedFrequency::One(Hertz(50.0))),
         power_factor: Some(0.85),
         efficiency: Some(Percent(91.0)),
         starting: Some(Starting::StarDelta),
-        ..Motor::empty(Phases::Three)
+        ..Motor::empty(MotorKind::ThreePhase)
     };
     let d = Device { device_type: DeviceType::Motor(m), ..Device::default() };
     let json = serde_json::to_value(&d.device_type).unwrap();
     assert_eq!(
         json,
-        serde_json::json!({"motor": {"phases": "three", "rated_power": 7500.0, "rated_voltage": 400.0, "rated_current": 15.2, "rated_frequency": 50.0, "power_factor": 0.85, "efficiency": 91.0, "starting": "star_delta"}})
+        serde_json::json!({"motor": {"kind": "three_phase", "rated_power": 7500.0, "rated_voltage": 400.0, "rated_current": 15.2, "rated_frequency": 50.0, "power_factor": 0.85, "efficiency": 91.0, "starting": "star_delta"}})
     );
     assert_eq!(serde_json::from_value::<DeviceType>(json).unwrap(), d.device_type, "round-trips");
     assert_eq!(d.value("rating").as_deref(), Some("7.5 kW, 400 V, 15.2 A, 50 Hz, cos φ 0.85, eff 91 %, star-delta"));
     assert!(!d.has_no_rating());
     for bad in [
         serde_json::json!({"motor": {}}),
-        serde_json::json!({"motor": {"phases": "two"}}),
-        serde_json::json!({"motor": {"phases": "three", "starting": "wye"}}),
-        serde_json::json!({"motor": {"phases": "three", "voltage": 400.0}}),
+        serde_json::json!({"motor": {"kind": "two_phase"}}),
+        serde_json::json!({"motor": {"kind": "three_phase", "starting": "wye"}}),
+        serde_json::json!({"motor": {"kind": "three_phase", "voltage": 400.0}}),
     ] {
         assert!(serde_json::from_value::<DeviceType>(bad.clone()).is_err(), "{bad}");
     }
     // An unrated motor has no rating, also with a note.
     let unrated = Device {
-        device_type: DeviceType::Motor(Motor::empty(Phases::Single)),
+        device_type: DeviceType::Motor(Motor::empty(MotorKind::SinglePhase)),
         rating_note: Some(RatingNote::new("IE3").unwrap()),
         ..Device::default()
     };
@@ -534,9 +551,11 @@ fn a_motor_s_rating_is_typed() {
     let mut ids = IdAllocator::seeded(18);
     let mut l = Ledger::new(18);
     for wild in [
-        Motor { power_factor: Some(1.5), ..Motor::empty(Phases::Three) },
-        Motor { rated_power: Some(Watts(f64::NAN)), ..Motor::empty(Phases::Three) },
-        Motor { efficiency: Some(Percent(0.0)), ..Motor::empty(Phases::Single) },
+        Motor { power_factor: Some(1.5), ..Motor::empty(MotorKind::ThreePhase) },
+        Motor { rated_power: Some(Watts(f64::NAN)), ..Motor::empty(MotorKind::ThreePhase) },
+        Motor { rated_frequency: Some(ecad_model::objects::devices::RatedFrequency::One(Hertz(50.0))), ..Motor::empty(MotorKind::Dc) },
+        Motor { starting: Some(Starting::StarDelta), ..Motor::empty(MotorKind::Dc) },
+        Motor { efficiency: Some(Percent(0.0)), ..Motor::empty(MotorKind::SinglePhase) },
     ] {
         let c: DeviceId = ids.fresh();
         let bad = Device { device_type: DeviceType::Motor(wild), ..Device::default() };

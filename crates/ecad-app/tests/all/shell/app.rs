@@ -374,13 +374,12 @@ fn a_second_window_on_the_same_file_is_read_only() {
     edit(&mut first);
     save_via_dialog(&mut first, &path);
     let mut second = App::with_file(None, &path).unwrap();
-    assert!(second.notice().unwrap_or_default().contains("read-only"), "{:?}", second.notice());
+    assert!(second.notice().is_none(), "said in passing: {:?}", second.notice());
     assert!(second.status().unwrap().file.read_only.is_some());
-    second.dismiss_notice();
     edit(&mut second);
     let before = std::fs::read(&path).unwrap();
     let said = second.save_state().sentence();
-    assert!(said.contains("another session is editing it") && said.contains("Save As"), "{said}");
+    assert!(said.contains("another window has this project open") && said.contains("Save As"), "{said}");
     assert_eq!(std::fs::read(&path).unwrap(), before);
     // Closing would lose the change: Save As puts it in another file.
     second.close_project();
@@ -535,13 +534,9 @@ fn the_quick_start_runs_headless() {
     );
     t.show_page(page).unwrap();
     // 7. Save, close and reopen: connectivity, IDs and history survive. The guide's `~/` path,
-    // under a temporary home folder (on Linux the default folder is created by this save; on
-    // Windows the guide's default is `C:\dev\ecad-projects`, so the folder is made first).
-    if cfg!(windows) {
-        std::fs::create_dir_all(home.0.join("ecad-projects")).unwrap();
-    }
-    save_via_dialog(&mut t, "~/ecad-projects/demo");
-    let path = home.0.join("ecad-projects").join("demo.ecad").display().to_string();
+    // under a temporary home folder; this save creates the folder for new projects.
+    save_via_dialog(&mut t, "~/Documents/ECADCraft/demo");
+    let path = home.0.join("Documents").join("ECADCraft").join("demo.ecad").display().to_string();
     assert_eq!(
         ecad_app::shell::app::status_line(&t.status().unwrap()),
         format!("Project \"demo\": 2 pages, file {path}."),

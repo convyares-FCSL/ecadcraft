@@ -61,8 +61,9 @@ fn embeds(ops: &[Op]) -> usize {
 
 /// The symbols beyond the basic starters, with the tag their first placement in a fresh project gets.
 fn new_keys() -> Vec<&'static symbols::Starter> {
-    // PLC channel cells join slots (`plc_contracts`).
-    STARTERS.iter().filter(|s| s.family != SymbolFamily::Basic && ecad_electrical::plc::channels::cell_type(s).is_none()).collect()
+    // PLC channel cells and a slot's terminals join slots (`plc_contracts`).
+    let alone = |s: &&symbols::Starter| ecad_electrical::plc::channels::cell_type(s).is_none() && s.kind != symbols::Kind::SlotTerminal;
+    STARTERS.iter().filter(|s| s.family != SymbolFamily::Basic).filter(alone).collect()
 }
 
 #[test]
@@ -506,14 +507,14 @@ pub(crate) fn catalogue() -> Vec<Sym> {
             "Q",
             "rcd",
             &[
-                ("1", 0.0, 10.0),
-                ("2", 0.0, -10.0),
-                ("3", 5.0, 10.0),
-                ("4", 5.0, -10.0),
-                ("5", 10.0, 10.0),
-                ("6", 10.0, -10.0),
-                ("N1", 15.0, 10.0),
-                ("N2", 15.0, -10.0),
+                ("1", -5.0, 10.0),
+                ("2", -5.0, -10.0),
+                ("3", 0.0, 10.0),
+                ("4", 0.0, -10.0),
+                ("5", 5.0, 10.0),
+                ("6", 5.0, -10.0),
+                ("N1", 10.0, 10.0),
+                ("N2", 10.0, -10.0),
             ],
             Some((21.5, 20.0)),
             &[],
@@ -532,15 +533,26 @@ pub(crate) fn catalogue() -> Vec<Sym> {
         v.push(Sym { key: format!("fusebank{n}"), prefix: "F", word: "fuse bank", points, bx: Some((xn + 10.0, 35.0)), quiet, block: S1 });
     }
     // Power circuit switchgear.
-    const SIX: &[(&str, f64, f64)] = &[("1", 0.0, 5.0), ("2", 0.0, -5.0), ("3", 5.0, 5.0), ("4", 5.0, -5.0), ("5", 10.0, 5.0), ("6", 10.0, -5.0)];
+    const SIX: &[(&str, f64, f64)] = &[("1", -5.0, 5.0), ("2", -5.0, -5.0), ("3", 0.0, 5.0), ("4", 0.0, -5.0), ("5", 5.0, 5.0), ("6", 5.0, -5.0)];
     // A breaker: the line side on the grid line above the origin's, 15 mm to the load side.
     const BREAKER: &[(&str, f64, f64)] =
-        &[("1", 0.0, 10.0), ("2", 0.0, -5.0), ("3", 5.0, 10.0), ("4", 5.0, -5.0), ("5", 10.0, 10.0), ("6", 10.0, -5.0)];
+        &[("1", -5.0, 10.0), ("2", -5.0, -5.0), ("3", 0.0, 10.0), ("4", 0.0, -5.0), ("5", 5.0, 10.0), ("6", 5.0, -5.0)];
     v.extend([
         sym("isolator3", "Q", "switch-disconnector", SIX, Some((13.25, 10.0)), &[], S1),
         sym("mcb3", "Q", "mcb", BREAKER, Some((12.75, 15.0)), &[], S1),
         sym("mpcb3", "Q", "motor circuit breaker", BREAKER, Some((13.5, 15.0)), &[], S1),
         sym("overload3", "F", "overload", SIX, Some((14.0, 10.0)), &[], S1),
+    ]);
+    // Electronic circuit protectors: the feed at the origin, channel i at x = 10i, the outputs 30 mm below the feed.
+    for (key, n, width) in [("ecp2", 2, 32.5), ("ecp4", 4, 52.5), ("ecp8", 8, 92.5), ("ecpfeed", 0, 14.0)] {
+        let mut points = vec![("L+".to_string(), 0.0, 15.0), ("M".to_string(), 0.0, -15.0)];
+        points.extend((1..=n).map(|i| (i.to_string(), 10.0 * f64::from(i), -15.0)));
+        let quiet = points.iter().skip(1).map(|p| p.0.clone()).collect();
+        v.push(Sym { key: key.into(), prefix: "F", word: "electronic circuit protector", points, bx: Some((width, 30.0)), quiet, block: S1 });
+    }
+    v.extend([
+        sym("ecpchannel", "F", "channel", &[("1", 0.0, -15.0)], Some((15.0, 26.0)), &["1"], S1),
+        sym("ecpreset", "F", "reset", &[("RST", 0.0, 5.0)], Some((5.0, 7.5)), &["RST"], S1),
     ]);
     // Stage 2.
     v.extend([
@@ -588,13 +600,13 @@ pub(crate) fn catalogue() -> Vec<Sym> {
         v.push(connector(k.into(), "usb", u));
     }
     // Stage 3b.
-    let supply = [("L+", -5.0, 25.0), ("M", 5.0, 25.0)];
+    let supply = [("L+", -10.0, 25.0), ("M", 10.0, 25.0)];
     v.push(sym("plccpu", "A", "plc", &supply, None, &[], 0x400));
     v.push(sym(
         "plcps",
         "A",
         "plc",
-        &[("L", -10.0, 25.0), ("N", -5.0, 25.0), ("PE", 0.0, 25.0), ("L+", -5.0, -25.0), ("M", 5.0, -25.0)],
+        &[("L", -20.0, 25.0), ("N", 0.0, 25.0), ("PE", 20.0, 25.0), ("L+", -10.0, -25.0), ("M", 10.0, -25.0)],
         None,
         &[],
         0x400,
@@ -606,10 +618,10 @@ pub(crate) fn catalogue() -> Vec<Sym> {
 }
 
 /// The PLC slot and channel starters, which [`catalogue`] does not list.
-pub(crate) const PLC_SLOT_STARTERS: &[&str] = &["plcim", "plcpm", "plccm", "chdi", "chdq", "chai", "chao", "chrtd", "chtc", "chiol"];
+pub(crate) const PLC_SLOT_STARTERS: &[&str] = &["plcim", "plcpm", "plccm", "chdi", "chdq", "chai", "chao", "chrtd", "chtc", "chiol", "chterm"];
 
 /// The basic starters with their definition IDs and prefixes.
-const OLD: [(&str, u128, &str); 21] = [
+const OLD: [(&str, u128, &str); 22] = [
     ("coil", 1, "K"),
     ("no", 2, "K"),
     ("nc", 3, "K"),
@@ -624,6 +636,7 @@ const OLD: [(&str, u128, &str); 21] = [
     ("lamp", 12, "P"),
     ("motor3", 13, "M"),
     ("motor1", 14, "M"),
+    ("motordc", 23, "M"),
     ("trafo", 15, "T"),
     ("terminal_block", 16, "X"),
     ("di", 17, "A"),
@@ -731,7 +744,7 @@ fn slot(i: usize) -> (f64, f64) {
 // ---------------------------------------------------------------------------------------------
 // The catalogue
 
-/// The 21 starters keep their definition IDs and prefixes; IDs are never reused.
+/// The basic starters keep their definition IDs and prefixes; IDs are never reused.
 #[test]
 fn the_21_old_starters_keep_their_ids_and_prefixes() {
     for (key, n, prefix) in OLD {
@@ -746,7 +759,7 @@ fn the_21_old_starters_keep_their_ids_and_prefixes() {
 #[test]
 fn every_new_symbol_is_in_the_catalogue_with_its_prefix_grid_and_hash() {
     let cat = catalogue();
-    assert_eq!(cat.len(), 76, "the test table");
+    assert_eq!(cat.len(), 82, "the test table");
     let mut h = H::new(0x7034_0001);
     for e in &cat {
         let s = symbols::catalogue::by_key(&e.key).unwrap_or_else(|| panic!("{} is not in the catalogue", e.key));
@@ -804,7 +817,7 @@ fn every_new_symbol_is_in_the_catalogue_with_its_prefix_grid_and_hash() {
         .map(|k| k.word())
         .collect();
     assert!(extra.is_empty(), "starter keys in no family or listed group: {extra:?}");
-    assert_eq!(STARTERS.len(), 21 + cat.len() + 31 + 3 + 2 + STARTERS.iter().filter(|s| PLC_SLOT_STARTERS.contains(&s.key.word())).count());
+    assert_eq!(STARTERS.len(), OLD.len() + cat.len() + 31 + 3 + 2 + STARTERS.iter().filter(|s| PLC_SLOT_STARTERS.contains(&s.key.word())).count());
 }
 
 /// Find Symbol finds by family word, prefix and alias.
@@ -1417,7 +1430,7 @@ fn hostile_input_never_panics() {
 }
 
 // ---------------------------------------------------------------------------------------------
-// The 21 starters are unchanged
+// The basic starters are unchanged
 
 /// No content hash of an existing starter changes unless its definition does. The pinned hashes
 /// cover each starter's declared `device_type` in its definition, and `di` and `do` carry their
@@ -1437,8 +1450,9 @@ fn old_starters_keep_their_content_hash() {
         ("pbnc", "7081ab49e54832b867837624165047af62be747810c2ee5697e0da27bc9618e8"),
         ("sel", "3319005d576030a96ba64c2221981413a7d1346e47a9d5dfca3baa30618e1c96"),
         ("lamp", "cae2ab6911336ef944c370383d3821ab5e2ca5fa59421edac24288fe809fe036"),
-        ("motor3", "dae8cab9fcc9c33c8d39c3e263a05f6707b1786a169cd5d5c5409cf3fc86565f"),
-        ("motor1", "6b54222c88fce9682a52a75f3c86ceb9783d17ad3b50c8272638da7870c53620"),
+        ("motor3", "f35a48e75f39a6f680ad307590ce1ea71bc0815af4da2ad8f1c7ed5cee216ed2"),
+        ("motor1", "0c06c988628e2f5742f8e53461a6ea461660a7e1b863c80e50d14a43b5b92646"),
+        ("motordc", "2a2fa65153d86deec967e267052ea282d2f48370e8dc11a3d4c7cf83aa66721e"),
         ("trafo", "95cf22e32b2427d7f08e5d13cb82c914cda652c7f7737df10d80200f85aa86f7"),
         ("terminal_block", "6221936a737f2eb2e90eef4970c939b7a389fe1d81f969fc0353c57178067d8e"),
         ("terminal_block_pe", "e7f61dddc0138b367ab1f4b614403994c9cb5e770a8cf21e2d364d181c27ac05"),
@@ -1447,7 +1461,7 @@ fn old_starters_keep_their_content_hash() {
         ("continuation", "1c80f8710d762b34cb876923bafd024ed78b4c2a0ba36be2c5f35417f463b393"),
         ("continuation_filled", "74e298999fc3dbe073a075f7f9af47104deed36024b811a7a3b2239c0b2c1164"),
     ];
-    assert_eq!(PINNED.len(), 21, "pin every old starter");
+    assert_eq!(PINNED.len(), OLD.len(), "pin every old starter");
     for (key, want) in PINNED {
         let s = symbols::catalogue::by_key(key).unwrap();
         let o = s.definition().unwrap().origin.clone().unwrap();

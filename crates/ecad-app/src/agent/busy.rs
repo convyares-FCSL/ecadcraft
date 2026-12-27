@@ -27,6 +27,7 @@ pub enum Dialog {
     CloseLosingWork,
     Merge,
     Renumber,
+    TakeNumbersOff,
     ImportList,
     Release,
     ProjectProperties,
@@ -35,6 +36,8 @@ pub enum Dialog {
     UndoAgentSession,
     /// The questions of an update from 3D.
     UpdateFrom3d,
+    /// Whether to delete an enclosure.
+    DeleteEnclosure,
 }
 
 impl Dialog {
@@ -46,6 +49,7 @@ impl Dialog {
             Dialog::CloseLosingWork => "Close",
             Dialog::Merge => "Merge",
             Dialog::Renumber => "Renumber",
+            Dialog::TakeNumbersOff => "Take numbers off",
             Dialog::ImportList => "Import a list",
             Dialog::Release => "Release",
             Dialog::ProjectProperties => "Project Properties",
@@ -53,6 +57,7 @@ impl Dialog {
             Dialog::IssueRevision => "Issue revision",
             Dialog::UndoAgentSession => "Undo agent session",
             Dialog::UpdateFrom3d => "Update from 3D",
+            Dialog::DeleteEnclosure => "Delete enclosure",
         }
     }
 }

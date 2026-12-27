@@ -112,9 +112,11 @@ pub(crate) fn count_words(errors: usize, warnings: usize) -> String {
 /// selected symbol), each finding once. The project's checks are the Checks screen (Release ▸ Checks).
 pub(crate) fn selection(ui: &mut egui::Ui, cx: &mut crate::inspector::Cx<'_>, page: Option<ecad_model::PageId>) {
     use crate::inspector::{LEVEL_DEVICE, LEVEL_PAGE, LEVEL_SYMBOL, device};
+    use ecad_electrical::checks::Object;
     let checks = cx.checks;
-    let on_page: Vec<&Row> =
-        checks.iter().filter(|r| r.check.page.is_some() && r.check.page == page && r.check.object == ecad_electrical::checks::Object::None).collect();
+    // A rail, a trunking run or the enclosure of a layout page has no level of its own here: what is found on one is the page's.
+    let of_page = |o| matches!(o, Object::None | Object::PanelItem(_) | Object::Enclosure(_));
+    let on_page: Vec<&Row> = checks.iter().filter(|r| r.check.page.is_some() && r.check.page == page && of_page(r.check.object)).collect();
     let symbol = crate::inspector::symbol::own_checks(cx);
     // A finding listed at the symbol is not listed again at the device.
     let on_device: Vec<&Row> = device::own_checks(cx).into_iter().filter(|r| !symbol.iter().any(|s| std::ptr::eq(*s, *r))).collect();

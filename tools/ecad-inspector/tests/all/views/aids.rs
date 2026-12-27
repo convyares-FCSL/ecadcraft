@@ -66,6 +66,7 @@ fn a_points_owner_is_shown_raw_and_readable() {
         polarity: None,
         protective_earth: false,
         not_used: false,
+        heading: None,
         role: None,
     };
     l.commit(
@@ -128,10 +129,11 @@ fn a_continuation_aid_and_its_rename_are_shown_raw_and_readable() {
                     polarity: None,
                     protective_earth: false,
                     not_used: false,
+                    heading: None,
                     role: None,
                 },
             },
-            Op::AddItem { id: i, item: Item { page, style, kind: ItemKind::Primitive(Primitive::Point { at: Pt::new(10.0, 10.0) }) } },
+            Op::AddItem { id: i, item: Item::new(page, style, ItemKind::Primitive(Primitive::Point { at: Pt::new(10.0, 10.0) })) },
             Op::LinkRepresentation {
                 id: r,
                 rep: Representation {
@@ -143,6 +145,7 @@ fn a_continuation_aid_and_its_rename_are_shown_raw_and_readable() {
                     role: ecad_model::Role::Part(Default::default()),
                     items: vec![i],
                     connection_points: Default::default(),
+                    locked: false,
                 },
             },
         ],
@@ -193,11 +196,11 @@ fn a_location_box_aid_and_its_edit_are_shown_raw_and_readable() {
             Op::CreateAid { id: a, aid: boxed.clone() },
             Op::AddItem {
                 id: i,
-                item: Item {
+                item: Item::new(
                     page,
                     style,
-                    kind: ItemKind::Primitive(Primitive::Polyline { vertices: outline, closed: true, bulges: ecad_model::Bulges::STRAIGHT }),
-                },
+                    ItemKind::Primitive(Primitive::Polyline { vertices: outline, closed: true, bulges: ecad_model::Bulges::STRAIGHT }),
+                ),
             },
             Op::LinkRepresentation {
                 id: r,
@@ -210,6 +213,7 @@ fn a_location_box_aid_and_its_edit_are_shown_raw_and_readable() {
                     role: ecad_model::Role::LocationBox,
                     items: vec![i],
                     connection_points: Default::default(),
+                    locked: false,
                 },
             },
         ],

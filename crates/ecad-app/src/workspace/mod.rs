@@ -109,6 +109,11 @@ pub(crate) fn export(ui: &eframe::egui::Ui, what: ecad_widgets::table::export::E
         ecad_widgets::table::export::Export::Excel(grid) => return crate::lists::excel_dialog::ask(ui.ctx(), grid),
     };
     let rows = csv.lines().count().saturating_sub(1);
-    ui.ctx().copy_text(csv);
-    crate::shell::status_bar::say(ui.ctx(), &ecad_text_macros::tr!("workspace.csv_copied", n = rows as u64));
+    copy_csv(ui.ctx(), csv, rows);
+}
+
+/// Put `csv` with `rows` rows on the clipboard, and say so.
+pub(crate) fn copy_csv(ctx: &eframe::egui::Context, csv: String, rows: usize) {
+    ctx.copy_text(csv);
+    crate::shell::status_bar::say(ctx, &ecad_text_macros::tr!("workspace.csv_copied", n = rows as u64));
 }

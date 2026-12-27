@@ -31,7 +31,9 @@ pub(crate) fn cable_checks_in(places: &mut Places<'_>, k: ecad_model::CableId) -
     // A cable not drawn yet has one Note row and no core rows; its
     // planned ends and glands are not checked until it is drawn.
     let drawn = crate::cables::is_drawn(doc, k);
-    if !drawn && doc.cables().contains_key(&k) {
+    // One that joins two network ports is on the network page.
+    let on_network = |c: &ecad_model::Cable| c.ends.from.port.is_some() && c.ends.to.port.is_some();
+    if !drawn && doc.cables().get(&k).is_some_and(|c| !on_network(c)) {
         let name = crate::cables::cable_title(doc, k);
         out.push(Check {
             kind: Kind::CableNotDrawn,
@@ -42,6 +44,7 @@ pub(crate) fn cable_checks_in(places: &mut Places<'_>, k: ecad_model::CableId) -
             fix: Some(Fix::AssignCable(k)),
         });
     }
+    crate::devices::network::cable_checks(places, k, &mut out);
     out.extend(crate::cables::value_checks(doc, k, drawn));
     core_place_checks(doc, k, &mut out);
     slash_checks(doc, k, &mut out);

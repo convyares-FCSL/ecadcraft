@@ -129,7 +129,7 @@ pub enum ParseError {
     Invalid { what: Parsed, why: std::borrow::Cow<'static, str> },
     /// A sheet spec that does not read as a size and grid (the text as given); a size or grid out
     /// of range is [`ParseError::Invalid`].
-    #[error("Sheet \"{0}\" is not known. Use A3, A2, A1, A0 or WxH, then columns x rows.")]
+    #[error("Sheet \"{0}\" is not known. Use A4 to A0, Letter, Legal, Tabloid, ANSI A to E or WxH, then columns x rows.")]
     UnknownSheet(String),
 }
 

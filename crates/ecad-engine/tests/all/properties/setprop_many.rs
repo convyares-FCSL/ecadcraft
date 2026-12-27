@@ -111,7 +111,7 @@ const PERSISTED_KINDS: &[(&str, &str, Severity)] = &[
     ("terminal-type-unknown", "Strip names a terminal type no library has", Severity::Warning),
     ("fuse-device", "Fuse terminals that are devices of their own", Severity::Note),
     ("no-fuse-rating", "Fuse positions without a rating", Severity::Note),
-    ("unknown-colour", "Colour code not defined (drawn in ink); define it in Standards", Severity::Note),
+    ("unknown-colour", "Wire colour of more than two colours (drawn in ink)", Severity::Note),
     ("dashes-left-out", "Two-colour wires drawn in one colour (too many dashes on the page)", Severity::Warning),
     ("slot-twice", "Slot number given twice in one node", Severity::Error),
     ("node-missing", "Slot names a node that is not in the project", Severity::Warning),
@@ -125,7 +125,8 @@ const PERSISTED_KINDS: &[(&str, &str, Severity)] = &[
     ("address-overflow", "Address block past byte 65535", Severity::Warning),
     ("no-address", "Used channels with no address", Severity::Note),
     ("wire-through-slot", "Wire runs through a PLC slot", Severity::Warning),
-    ("plc-text-wide", "PLC texts wider than their cells", Severity::Note),
+    ("plc-text-wide", "PLC texts too large for their cells", Severity::Note),
+    ("no-label-room", "No room for a wire's number at a PLC slot", Severity::Note),
     ("connector-pin-twice", "Connector pin drawn twice on one half", Severity::Error),
     ("connector-pin-two-wires", "Connector pin drawn on two pages with different wires", Severity::Error),
     ("connector-family", "Connector halves of two families", Severity::Warning),
@@ -147,7 +148,7 @@ const PERSISTED_KINDS: &[(&str, &str, Severity)] = &[
     ("cover-notes-cut", "The cover's notes are past 40 notes of 400 characters; the rest are not shown", Severity::Warning),
     ("rating-under", "Wire or cable rated below its protective device", Severity::Error),
     ("rating-too-hot", "Conductor at or above its maximum temperature", Severity::Error),
-    ("rating-load-over", "Load above the protective device's rating", Severity::Warning),
+    ("rating-load-over", "Current drawn above the protective device's rating", Severity::Warning),
     ("voltdrop-over", "Volt drop over its limit", Severity::Warning),
     ("rating-bundling-unset", "Panel wires with no bundling factor", Severity::Warning),
     ("rating-device-missing", "Protected by names no device", Severity::Warning),
@@ -160,7 +161,7 @@ const PERSISTED_KINDS: &[(&str, &str, Severity)] = &[
     ("rating-table-bad-row", "Rating table rows not read", Severity::Note),
     ("rating-table-odd", "Rating table values out of order", Severity::Note),
     ("rating-assumed", "Cables with no cable type (values assumed)", Severity::Note),
-    ("rating-no-current", "Cables with no load and no device (no volt drop)", Severity::Note),
+    ("rating-no-current", "Cables with no known current and no device (no volt drop)", Severity::Note),
     ("rating-bad-value", "Rating value ECAD does not read", Severity::Note),
     ("core-open", "Cable core not assigned (slash or add a wire, or mark it spare)", Severity::Warning),
     ("title-value-cut", "A value is cut in the title block", Severity::Note),
@@ -195,7 +196,7 @@ fn every_check_kind_is_in_the_table_once_and_keeps_its_words() {
         assert_eq!((k.words(), k.severity()), (*words, *severity), "{name}");
     }
     // The table's length, so a row removed by mistake fails here.
-    assert_eq!(PERSISTED_KINDS.len(), 106);
+    assert_eq!(PERSISTED_KINDS.len(), 107);
 }
 
 /// Each whole-project check source keeps its rows under a key of its own.

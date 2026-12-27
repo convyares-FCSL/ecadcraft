@@ -3,7 +3,6 @@
 
 use super::*;
 use crate::checks::{About, Fill, Sentence};
-use crate::defaults::bom::PageGroup;
 
 impl ReportModels {
     /// Copy the orders, and the ids their groups are stored as, from `doc`.
@@ -41,7 +40,7 @@ impl ReportModels {
 
     /// The row of the BOM that `id` names, as the BOM grouped its way has it now.
     pub fn bom_row(&self, doc: &Document, id: &BomRowId) -> Option<BomRow> {
-        self.bom_page(doc, grouping(&id.group)).into_iter().map(|(_, r)| r).find(|r| r.id.as_ref() == Some(id))
+        self.parts_by(doc, grouping(&id.group)).into_iter().map(|(_, r)| r).find(|r| r.id.as_ref() == Some(id))
     }
 
     /// Where the BOM lists the row `id` was ordered on now that it is rolled up to a level above its location: the
@@ -59,14 +58,14 @@ impl ReportModels {
     /// A wire's or a cable's row left out by the BOM's setup is no change of the design, so it says nothing.
     pub(super) fn order_rows(&self, doc: &Document) -> Vec<Check> {
         let mut out = Vec::new();
-        for group in [PageGroup::None, PageGroup::Location, PageGroup::Function, PageGroup::Type] {
+        for group in [Split::None, Split::Location, Split::Function, Split::DeviceType, Split::Supplier] {
             let of_group = self.orders.iter().filter(|(id, _)| grouping(&id.group) == group);
             let mut kept =
                 of_group.map(|(id, o)| (id, o, self.rolled_away(id))).filter(|(_, o, away)| away.is_some() || o.typed().is_some()).peekable();
             if kept.peek().is_none() {
                 continue;
             }
-            let rows = self.bom_page(doc, group);
+            let rows = self.parts_by(doc, group);
             for (id, order, away) in kept {
                 let find = |id: &BomRowId| rows.iter().map(|(_, r)| r).find(|r| r.id.as_ref() == Some(id));
                 if let Some((own, Some(now))) = away.map(|(own, now)| (own, find(&now))) {
@@ -121,11 +120,12 @@ fn at_code(id: &BomRowId) -> Option<About> {
 }
 
 /// How the BOM is grouped that lists a row under `g`.
-fn grouping(g: &BomGroup) -> PageGroup {
+fn grouping(g: &BomGroup) -> Split {
     match g {
-        BomGroup::Project => PageGroup::None,
-        BomGroup::Location(_) => PageGroup::Location,
-        BomGroup::Function(_) => PageGroup::Function,
-        BomGroup::DeviceType(_) => PageGroup::Type,
+        BomGroup::Project => Split::None,
+        BomGroup::Location(_) => Split::Location,
+        BomGroup::Function(_) => Split::Function,
+        BomGroup::DeviceType(_) => Split::DeviceType,
+        BomGroup::Supplier(_) => Split::Supplier,
     }
 }

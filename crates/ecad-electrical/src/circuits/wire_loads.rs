@@ -23,6 +23,7 @@
 //! Excludes: what a load draws and what a net carries ([`super::load`]).
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::ops::Range;
 use std::rc::Rc;
 
 use ecad_model::objects::route::RouteEnd;
@@ -36,11 +37,20 @@ use super::ways::{Around, Exit, Place, Reached, Ways};
 const MOST_ROUND: usize = 512;
 
 /// What each wire of a net carries. A wire that is not there may carry all the net does.
-#[derive(Default)]
 pub(super) struct Carried<'a> {
+    /// Each wire with the number of what is past it.
     pub(super) wires: BTreeMap<WireId, usize>,
-    /// What several wires carry is there once.
-    pub(super) reached: Vec<Reached<'a>>,
+    pub(super) past: PastWires<'a>,
+}
+
+/// What is past the wires of a net; what several of them have past them is there once.
+pub(super) enum PastWires<'a> {
+    /// All that leaves the net, and the part of it that is past each wire. Of two parts one is in the other, or they are apart.
+    Nested {
+        leaves: Vec<Reached<'a>>,
+        parts: Vec<Range<usize>>,
+    },
+    Each(Vec<Reached<'a>>),
 }
 
 /// The points of a net and what joins them, and its wires, each with its join and whether it lies on no ring of the net.
@@ -84,10 +94,9 @@ impl<'a> Directions<'a> {
         let at = walk.at.get(&n)?;
         let outputs: Vec<ConnectionPointId> = at.iter().filter(|(_, to)| matches!(to, To::Output)).map(|(t, _)| *t).collect();
         let (inside, wires) = self.inside(n, at, &outputs)?;
-        let mut on: BTreeMap<WireId, Vec<usize>> = BTreeMap::new();
-        let mut reached: Vec<Reached<'a>> = Vec::new();
-        let around = ways.around(n);
-        for a in &around {
+        // By the ways from each output: what leaves the net, the parts of it, and the part past each wire.
+        let mut by_output: Vec<(Vec<Reached<'a>>, Vec<Range<usize>>, BTreeMap<WireId, usize>)> = Vec::new();
+        for a in &ways.around(n) {
             if a.ring.len() > MOST_ROUND {
                 return None;
             }
@@ -98,37 +107,45 @@ impl<'a> Directions<'a> {
             let number = |p: Node| found.number(graph.get(p)?);
             let mut out: Vec<(usize, &Leaves<'_, '_, '_>)> = exits.iter().map(|(p, to)| Some((number(*p)?, to))).collect::<Option<_>>()?;
             out.sort_by_key(|(at, _)| *at);
+            let mut parts: Vec<Range<usize>> = Vec::new();
             // Wires one after the other often have the same past them.
             let mut known: BTreeMap<(usize, usize), usize> = BTreeMap::new();
+            let mut on: BTreeMap<WireId, usize> = BTreeMap::new();
             for (w, join, _) in wires.iter().filter(|(.., alone)| *alone) {
                 let past = found.over(*join)?.past;
                 let upto = |end: usize| out.partition_point(|(at, _)| *at < end);
-                let part = (upto(past.start), upto(past.end));
-                let i = *known.entry(part).or_insert_with(|| {
-                    let r = gather(ways, a.of, out.get(part.0..part.1).unwrap_or_default());
-                    reached.push(r);
-                    reached.len() - 1
+                let part = upto(past.start)..upto(past.end);
+                let i = *known.entry((part.start, part.end)).or_insert_with(|| {
+                    parts.push(part);
+                    parts.len() - 1
                 });
-                on.entry(*w).or_default().push(i);
+                on.insert(*w, i);
             }
+            let leaves = out.iter().map(|leaf| gather(ways, a.of, std::slice::from_ref(leaf))).collect();
+            by_output.push((leaves, parts, on));
         }
-        if around.len() < 2 {
-            let wires = on.into_iter().filter_map(|(w, i)| Some((w, *i.first()?))).collect();
-            return Some(Carried { wires, reached });
+        if by_output.len() < 2 {
+            let (leaves, parts, wires) = by_output.pop().unwrap_or_default();
+            return Some(Carried { wires, past: PastWires::Nested { leaves, parts } });
         }
         // By the ways from each output, together.
-        let mut out = Carried::default();
-        let mut known: BTreeMap<Vec<usize>, usize> = BTreeMap::new();
-        for (w, by) in on {
+        let mut out: BTreeMap<WireId, usize> = BTreeMap::new();
+        let mut reached: Vec<Reached<'a>> = Vec::new();
+        let mut known: BTreeMap<Vec<Option<usize>>, usize> = BTreeMap::new();
+        for (w, ..) in wires.iter().filter(|(.., alone)| *alone) {
+            let by: Vec<Option<usize>> = by_output.iter().map(|(.., on)| on.get(w).copied()).collect();
             let i = *known.entry(by).or_insert_with_key(|by| {
                 let mut all = Reached::default();
-                by.iter().filter_map(|i| reached.get(*i)).for_each(|r| all.add(r));
-                out.reached.push(all);
-                out.reached.len() - 1
+                for ((leaves, parts, _), i) in by_output.iter().zip(by) {
+                    let part = i.and_then(|i| parts.get(i)).cloned().unwrap_or_default();
+                    leaves.get(part).unwrap_or_default().iter().for_each(|r| all.add(r));
+                }
+                reached.push(all);
+                reached.len() - 1
             });
-            out.wires.insert(w, i);
+            out.insert(*w, i);
         }
-        Some(out)
+        Some(Carried { wires: out, past: PastWires::Each(reached) })
     }
 
     /// The most that can flow in each wire on a second way beside a net's own wires, by the wires that share it: contacts in

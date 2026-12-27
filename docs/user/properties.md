@@ -7,7 +7,7 @@ agent or a script uses (`setprop`, `pageprops`, `projectprops`).
 
 ## Opening it
 
-Click the card's header, use View ▸ Panels ▸ Properties, or press `]`; the same closes it. The card holds three
+Click the card's header; the same closes it. If the panel is turned off, tick it in **View ▸ Panels**. The card holds three
 levels, top to bottom: **Page**, **Device** and **Symbol**. Each level's band names what it is about
 (`03 · Control`, `-K01 · Pump contactor`, `coil A1–A2 · 3/C1`) and folds with a click; its pin keeps it open.
 A level with nothing selected says so in one line, such as `No device selected`.
@@ -48,7 +48,10 @@ or for anything else the symbol's name (`Power supply L, N, PE, +, -`):
   each labelled point has its own On box and Position. **Reset to standard** clears what is set here;
 - **Connections**: each connection point of this symbol, its wire and what else is on that wire;
 - **Connection points** (folded): how many wires each point **Takes** ([wires.md](wires.md)) and, on a power supply or a
-  transformer, its **Side**: Supply side, Output or Not set ([power.md](power.md));
+  transformer, its **Side**: Supply side, Output or Not set ([power.md](power.md)).
+  Its **Headings** put words over a group of points, such as **Encoder** over 1 to 5: type the words, choose the first and
+  the last point, then **Add**. They are drawn inside the box beside those points, with a line across the group, and
+  move with it. Change the words in the heading's row; empty them to take it off;
 - the **Contact table** of a coil, or of another device with contacts drawn or offered (Below, Right, Hidden;
   [references.md](references.md));
 - **Line and colour** (folded), from the symbol;
@@ -88,9 +91,9 @@ symbol. A cable shows the same editor as Wiring ▸ Cables.
 Project values are not in the panel: they are in **Settings** (project menu, the project name at the
 top left):
 
-- **Project info** (Settings ▸ **Project info**): Name, Title, Drawing no., Customer, Status, the
+- **Project info** (Settings ▸ **Project info**): Name, Project title, Project number, Drawing number, Customer, Site, Company, Status, the
   functions and locations list, the defaults for new pages, and **Other properties** (free name and
-  value pairs), with a preview of the title block. **Save** writes, **Cancel** writes nothing.
+  value pairs), with a picture of the title block. **Save** writes, **Cancel** writes nothing.
 - **Topic pages** (Settings ▸ **Sheet and frame**, **Tags and numbering**, **References and contacts**, **Wires and
   cables**, **Revisions** and the rest): the sheet, tags, references, wires and revisions, each with its defaults (see
   [projects.md](projects.md#project-info-and-project-settings)).
@@ -141,8 +144,8 @@ reversing pair) or `auxiliary_block`. `unlinkdevices {"link":"<id>"}` removes it
   rectangle) and, on a terminal strip only, `pitch` (`5.2`). An empty value clears it. The
   [panel layout](panel-layout.md) draws a device's footprint from them. The Device tab's **Datasheet values**
   fold edits them.
-- Its [power](power.md) values are keys of the same kind: `dissipation` (`12`, W), `supply_current`,
-  `peak_current` and `peak_limit` (`1.1`, A), `derating` (`40C 2.5%/K`), `climate` (`fan 100` in m³/h or
+- Its [power](power.md) values are keys of the same kind: `heat_loss` (`12`, W), `current_drawn`,
+  `inrush` and `boost` (`1.1`, A), `derating` (`40C 2.5%/K`), `climate` (`fan 100` in m³/h or
   `heater 150` in W) and `diversity_group` (a group's name). A value out of its range is refused in words.
 - `pageprops {"page":"<id>"}` reads a page's properties; add fields to set them.
 - `projectprops {}` reads the project's; add fields to set them.
@@ -154,5 +157,5 @@ at most 255.
 
 ## Limits
 
-- **From catalogue** under Parts, and **Variant** and **Lock** under Placement are shown but do nothing yet.
+- **From catalogue** under Parts and **Variant** under Placement are shown but do nothing yet.
 - A contact not drawn yet shows as "not used yet", with no button to place it.

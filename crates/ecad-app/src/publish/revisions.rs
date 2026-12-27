@@ -187,6 +187,10 @@ impl App {
         let issued = || Err(Greyed::from(ecad_text_macros::tr!("publish.revisions.pick_an_issued_revision_first").to_string()));
         match run {
             RevisionRun::Issue | RevisionRun::Tab => Ok(()),
+            RevisionRun::Compare | RevisionRun::Clouds if v.rows.issued.is_empty() => {
+                Err(Greyed::from(ecad_text_macros::tr!("shell.compare.nothing_issued").to_string()))
+            }
+            RevisionRun::Compare | RevisionRun::Clouds => Ok(()),
             RevisionRun::Reopen => v.picked_issued().map_or_else(issued, |_| Ok(())),
             RevisionRun::OpenFolder => match v.picked_issued() {
                 None => issued(),
@@ -204,6 +208,11 @@ impl App {
             // Issuing without a release has its own question and rules: the Revisions window asks them.
             RevisionRun::Issue => self.open_revisions(),
             RevisionRun::Tab => self.open_revisions_tab(),
+            RevisionRun::Compare => match v.picked_issued().and_then(|r| r.fields.first().cloned()) {
+                Some(rev) => self.compare(Some(rev), None),
+                None => self.open_compare(),
+            },
+            RevisionRun::Clouds => self.shell.revisions.error = self.cloud_changes(None),
             RevisionRun::Reopen => {
                 if let Some(rev) = v.picked_issued().and_then(|r| r.fields.first().cloned()) {
                     let refused = self.run_typed::<ecad_engine::pages::commands::sheets::Openrevision>(

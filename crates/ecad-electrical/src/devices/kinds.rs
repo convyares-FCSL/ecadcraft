@@ -33,10 +33,12 @@ pub enum ObjectKind {
     Footprint,
     /// A rail, trunking run, cut-out or dimension on a panel layout page.
     PanelItem,
+    /// An enclosure: the outline, caption or overall size of its plate or door on a panel layout page.
+    Enclosure,
 }
 
 impl ObjectKind {
-    pub const ALL: [ObjectKind; 14] = [
+    pub const ALL: [ObjectKind; 15] = [
         ObjectKind::Device,
         ObjectKind::Aid,
         ObjectKind::SymbolLink,
@@ -51,6 +53,7 @@ impl ObjectKind {
         ObjectKind::Mixed,
         ObjectKind::Footprint,
         ObjectKind::PanelItem,
+        ObjectKind::Enclosure,
     ];
 
     /// Its name in words.
@@ -70,6 +73,7 @@ impl ObjectKind {
             ObjectKind::Mixed => "selection",
             ObjectKind::Footprint => "footprint",
             ObjectKind::PanelItem => "panel item",
+            ObjectKind::Enclosure => "enclosure",
         }
     }
 }

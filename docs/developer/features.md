@@ -44,7 +44,7 @@ Every user-visible behaviour is a command. A new command is generic unless it ne
 struct lives in the electrical feature folder and it is one `Entry` line in the engine's `GENERIC` list. A
 session command lives in the engine feature's `commands` module. How to add each, and its agent access, is in
 [`commands.md`](commands.md). Every command is either in an action of `ecad-app/src/commands/actions.rs` (a tool
-group, a wheel slot, a key, Ctrl+K words) or in `PROGRAMMATIC_ONLY` with a reason.
+group, a wheel slot, a key, Ctrl+Space words) or in `PROGRAMMATIC_ONLY` with a reason.
 
 ## Agent access
 

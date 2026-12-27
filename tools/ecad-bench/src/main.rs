@@ -55,7 +55,7 @@ fn main() -> ExitCode {
             }
         };
     }
-    // `--part <measure|container|history|reports|strips|text|wires|plc|panel|underlay|release|print|calls|window> <file>`:
+    // `--part <measure|container|compare|history|reports|strips|text|wires|plc|panel|underlay|release|print|calls|window> <file>`:
     // one group of rows on a written project, printed as it is measured; the full table needs a tier run.
     if let [flag, part, file] = args.as_slice()
         && flag == "--part"
@@ -80,6 +80,26 @@ fn main() -> ExitCode {
                 for r in rows {
                     println!("{:<32} {:>9.2} ms", r.view, r.ms);
                 }
+                ExitCode::SUCCESS
+            }
+            Err(e) => {
+                eprintln!("{e}");
+                ExitCode::FAILURE
+            }
+        };
+    }
+    // `--save-as <file>`: Save As, the whole of it and how long it keeps the window's thread.
+    if let [flag, file] = args.as_slice()
+        && flag == "--save-as"
+    {
+        let scratch = std::env::temp_dir().join(format!("ecad-bench-save-as-{}", std::process::id()));
+        let r = std::fs::create_dir_all(&scratch)
+            .map_err(|e| e.to_string())
+            .and_then(|()| ecad_bench::save_as::measure(std::path::Path::new(file), ecad_bench::measure::RUNS, &scratch));
+        let _ = std::fs::remove_dir_all(&scratch);
+        return match r {
+            Ok(t) => {
+                println!("Save As {:.1} ms, of it the window's thread {:.1} ms at the longest", t.whole_ms, t.window_ms);
                 ExitCode::SUCCESS
             }
             Err(e) => {
@@ -170,7 +190,7 @@ fn main() -> ExitCode {
         return match r {
             Ok(t) => {
                 println!(
-                    "sources {}, loads {}, tree {:.2} ms, budget {:.2} ms, heat {:.2} ms, rows {:.2} ms, setprop dissipation {:.2} ms, \
+                    "sources {}, loads {}, tree {:.2} ms, budget {:.2} ms, heat {:.2} ms, rows {:.2} ms, setprop heat loss {:.2} ms, \
                      pointrole on a source {:.2} ms, setprop location {:.2} ms",
                     t.sources, t.loads, t.tree_ms, t.budget_ms, t.heat_ms, t.rows_ms, t.load_current_ms, t.net_ms, t.location_ms
                 );
@@ -396,6 +416,21 @@ fn main() -> ExitCode {
                 ExitCode::FAILURE
             }
         };
+    }
+    // `--drag <file>`: one step of a drag and its drop, with Move and with Grab.
+    if let [flag, file] = args.as_slice()
+        && flag == "--drag"
+    {
+        for command in ["move", "grab"] {
+            match ecad_bench::measure::dragged(std::path::Path::new(file), ecad_bench::measure::RUNS, command) {
+                Ok((step, drop)) => println!("{command}: {step:.2} ms a step, {drop:.2} ms the drop"),
+                Err(e) => {
+                    eprintln!("{command}: {e}");
+                    return ExitCode::FAILURE;
+                }
+            }
+        }
+        return ExitCode::SUCCESS;
     }
     // `--journal <file> <counts>`: the per-edit rows with the recovery journal off, then on, side by side.
     if let [flag, file, counts] = args.as_slice()

@@ -239,16 +239,16 @@ fn dragging_k01s_tag_by_its_grip_moves_it_to_an_anchor() {
     assert_eq!(tag_row(&h).anchor, Some(ecad_model::Compass8::Ne), "its position reads NE");
 }
 
-/// The wheel's Show or hide on -K01's picked tag hides it, and -K01's symbol is selected after it: Properties still
+/// The wheel's Hide on -K01's picked tag hides it, and -K01's symbol is selected after it: Properties still
 /// shows -K01.
 #[test]
-fn the_wheels_show_or_hide_on_a_tag_keeps_its_device_selected() {
+fn the_wheels_hide_on_a_tag_keeps_its_device_selected() {
     let (_tmp, mut h, _rep) = on_k01_contacts("wheel-hide");
     let (grip, height) = k01_tag(&h);
     let on_text = screen(&h, grip.x - height, grip.y + height / 2.0);
     crate::common::click(&mut h, on_text);
     let target = h.state_mut().target_from_selection().expect("the picked tag");
-    let a = ecad_app::commands::actions::find("text.showhide").expect("the wheel's Show or hide");
+    let a = ecad_app::commands::actions::find("text.hide").expect("the wheel's Hide");
     h.state_mut().run_action(a, Some(&target), None).unwrap();
     h.run_steps(5);
     let k01 = doc(&mut h).components_tagged("-K01")[0];

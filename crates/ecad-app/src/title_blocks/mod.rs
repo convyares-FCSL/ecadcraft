@@ -21,6 +21,7 @@ pub mod draft;
 pub(crate) mod frame_popover;
 pub mod inspector;
 pub mod list;
+pub(crate) mod picture;
 
 use ecad_text_macros::tr;
 use std::collections::BTreeMap;
@@ -31,6 +32,7 @@ use ecad_drawing_style::title_blocks::commands::{layout_of, pages_using};
 use ecad_electrical::commands::input::{Said, TextOrNumber};
 use ecad_electrical::styles::commands::defaults::{Setdefault, SetdefaultParams};
 use ecad_electrical::styles::commands::styles::{Deletestyle, DeletestyleParams, FieldParam, Promote, PromoteParams};
+use ecad_engine::images::commands::{Addimage, AddimageParams};
 use ecad_engine::pages::frame::{FrameInput, FrameText};
 use ecad_engine::title_blocks::commands::{Titleblockimport, TitleblockimportParams, TitleblockimportReply};
 use ecad_model::StyleCatalogue;
@@ -38,11 +40,12 @@ use ecad_model::document::book::Book;
 use ecad_model::document::sheet;
 use ecad_model::objects::title_block::{Binding, BlockItem, TitleBlockLayout};
 use ecad_model::registry::styles::Layer;
-use ecad_model::{PageId, StyleRef};
+use ecad_model::{ImageId, PageId, StyleRef};
 use eframe::egui::{self, Rect};
 
 pub use draft::{Draft, Drafts, State};
 
+use crate::error::AppError;
 use crate::shell::app::App;
 
 /// Stable ids (author ids) that tests and the control channel find controls by.
@@ -148,6 +151,27 @@ pub struct DxfAsk {
     pub error: Option<String>,
 }
 
+/// The images the draft's logos show.
+#[derive(Debug, Default)]
+pub(crate) struct Logos {
+    /// Each with its name, and its picture once it is read.
+    images: BTreeMap<ImageId, (String, Option<ecad_widgets::table::Picture>)>,
+    project: Option<ImageId>,
+}
+
+impl Logos {
+    /// What a logo naming `image`, with its own drawing `prims`, shows of the project's images.
+    pub(crate) fn of(&self, image: Option<ImageId>, prims: &[ecad_model::Primitive]) -> Option<&(String, Option<ecad_widgets::table::Picture>)> {
+        self.images.get(&image.or(self.project.filter(|_| prims.is_empty()))?)
+    }
+}
+
+/// What a logo is made from.
+enum LogoFrom {
+    Image(ImageId),
+    Drawing(Vec<ecad_model::Primitive>),
+}
+
 /// The editor's state.
 #[derive(Debug)]
 pub struct Editor {
@@ -163,6 +187,7 @@ pub struct Editor {
     /// The head and page count the rows were read at.
     rows_head: Option<(u64, usize)>,
     pub sample_data: Option<Sample>,
+    pub(crate) logos: Logos,
     pub frame: Option<frame_popover::FrameEdit>,
     pub canvas: canvas::CanvasState,
     /// A word for the person (a refusal).
@@ -193,6 +218,7 @@ impl Default for Editor {
             rows: Vec::new(),
             rows_head: None,
             sample_data: None,
+            logos: Logos::default(),
             frame: None,
             canvas: canvas::CanvasState::default(),
             notice: None,
@@ -258,7 +284,7 @@ pub fn read_rows(doc: &ecad_model::Document) -> Vec<Row> {
             let layout = layout_of(doc, &r.id, &shown, &text);
             let pages = pages_using(doc, &r.id).len();
             let sheet_text = match spec {
-                Some(s) => tr!("title_blocks.sheet_landscape", sheet = ecad_electrical::title_blocks::sheet_name(&s).to_string()),
+                Some(s) => crate::settings::pages::sheet_words(&s),
                 None => tr!("title_blocks.any_sheet").to_string(),
             };
             let state = State { name: r.name.clone(), fields: fields_of(doc, &r.id), layout: layout.clone() };
@@ -267,12 +293,20 @@ pub fn read_rows(doc: &ecad_model::Document) -> Vec<Row> {
         .collect()
 }
 
-/// The sample page: the page open in Draw, else the first page.
-fn sample_of(doc: &ecad_model::Document, active: Option<PageId>, layout: &TitleBlockLayout) -> Option<Sample> {
+/// The sample page: the page open in Draw, else the first page, with `layout` for its block or its own.
+fn sample_of(p: &ecad_engine::project::Project, active: Option<PageId>, layout: Option<&TitleBlockLayout>) -> Option<Sample> {
+    let doc = p.ledger.document();
     let page = active.filter(|p| doc.pages().contains_key(p)).or_else(|| doc.page_order().first().copied())?;
     let book = Book::of(doc);
-    let mut input = FrameInput::of(doc, page, &book);
-    input.block.layout = Arc::new(layout.clone());
+    let mut input = ecad_engine::pages::generated::input_of(doc, page, p.last_reports()).0;
+    if let Some(l) = layout {
+        input.block.layout = Arc::new(l.clone());
+    }
+    let mut props = doc.display().clone();
+    props.extend(<ecad_model::InfoField as ecad_model::Word>::ALL.iter().filter_map(|f| {
+        let v = doc.project().info.get(*f)?;
+        Some((ecad_model::Word::word(*f).to_string(), v.to_string()))
+    }));
     let issued = ecad_electrical::releases::revisions::issued(doc).into_iter().next();
     let newest = ecad_electrical::releases::revisions::FIELDS
         .iter()
@@ -283,7 +317,7 @@ fn sample_of(doc: &ecad_model::Document, active: Option<PageId>, layout: &TitleB
             (f, v)
         })
         .collect();
-    Some(Sample { page: tr!("title_blocks.on_page_page", page = book.number(doc, page).to_string()), props: doc.display().clone(), newest, input })
+    Some(Sample { page: tr!("title_blocks.on_page_page", page = book.number(doc, page).to_string()), props, newest, input })
 }
 
 impl App {
@@ -319,7 +353,7 @@ impl App {
         let layout = self.library.tb.draft.as_ref().map(|d| d.now.layout.clone());
         let read = p.read(&mut self.cad.session, |p, _| {
             let doc = p.ledger.document();
-            (read_rows(doc), layout.as_ref().and_then(|l| sample_of(doc, active, l)))
+            (read_rows(doc), layout.as_ref().and_then(|l| sample_of(p, active, Some(l))))
         });
         let Ok((rows, sample)) = read else { return };
         let ed = &mut self.library.tb;
@@ -354,7 +388,7 @@ impl App {
         let Some(layout) = self.library.tb.draft.as_ref().map(|d| d.now.layout.clone()) else { return };
         let active = self.panel.active;
         if let Some(p) = self.project.clone().filter(|p| p.is_attached(&self.cad.session)) {
-            self.library.tb.sample_data = p.read(&mut self.cad.session, |p, _| sample_of(p.ledger.document(), active, &layout)).ok().flatten();
+            self.library.tb.sample_data = p.read(&mut self.cad.session, |p, _| sample_of(p, active, Some(&layout))).ok().flatten();
         }
     }
 
@@ -519,6 +553,7 @@ impl App {
             // Frame… opens under the ribbon, at the view's top right.
             self.library.tb.canvas.frame_button = Some(Rect::from_min_size(egui::pos2(main.right() - 8.0, main.top()), egui::vec2(0.0, 0.0)));
             let mut acts = list::show(ui, main, &mut self.library.tb, &key, writable);
+            self.tb_logos(ui.ctx());
             acts.extend(canvas::show(ui, main, &mut self.library.tb, sheet, writable));
             frame_popover::show(ui.ctx(), &mut self.library.tb);
             acts
@@ -547,37 +582,67 @@ impl App {
         }
     }
 
-    /// The Logo tool: a DXF into the selected logo, or a new logo at `at`;
-    /// the draft only (Save writes it).
-    fn tb_logo(&mut self, at: Option<ecad_model::objects::title_block::Rect>, path: &str) {
-        let read =
-            self.resolve(path).map_err(|e| e.to_string()).and_then(|p| ecad_engine::title_blocks::dxf::logo_from_file(&p).map_err(|e| e.to_string()));
-        let (name, r) = match read {
-            Ok((name, p)) => (name, Ok(p)),
-            Err(e) => (String::new(), Err(e)),
+    /// The images the draft's logos show, read when they are first shown.
+    fn tb_logos(&mut self, ctx: &egui::Context) {
+        let Some(layout) = self.library.tb.draft.as_ref().map(|d| d.now.layout.clone()) else { return };
+        self.library.tb.logos = self.logos_of(ctx, &layout);
+    }
+
+    /// The images the logos of `layout` show.
+    fn logos_of(&mut self, ctx: &egui::Context, layout: &TitleBlockLayout) -> Logos {
+        let empty = |i: &BlockItem| matches!(i, BlockItem::Logo { image: None, prims, .. } if prims.is_empty());
+        let shows_project = layout.items.iter().any(empty);
+        let mut wanted: Vec<ImageId> = layout.logos().collect();
+        let project = self.read_doc(|d| d.settings().logo).flatten().filter(|_| shows_project);
+        wanted.extend(project);
+        let images = if wanted.is_empty() {
+            BTreeMap::new()
+        } else {
+            self.image_previews(ctx, &wanted).into_iter().map(|p| (p.image, (p.name, p.picture))).collect()
         };
+        Logos { images, project }
+    }
+
+    /// The file of a logo: a PNG or JPEG is added to the project's images, a DXF is read as a drawing.
+    fn tb_logo_from(&mut self, path: &str) -> Result<(String, LogoFrom), AppError> {
+        let end = std::path::Path::new(path).extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
+        if crate::shell::pick::PICTURE_TYPES.contains(&end.as_str()) {
+            let added = self.call::<Addimage>(AddimageParams { path: Some(path.to_string()), ..AddimageParams::default() });
+            return Ok(added.map(|r| (r.name, LogoFrom::Image(r.image)))?);
+        }
+        let file = self.resolve(path).map_err(|e| AppError::refused(e.to_string()))?;
+        let read = ecad_engine::title_blocks::dxf::logo_from_file(&file).map_err(|e| AppError::refused(e.to_string()))?;
+        Ok((read.0, LogoFrom::Drawing(read.1)))
+    }
+
+    /// The Logo tool: a file into the selected logo, or a new logo at `at`; the draft only (Save writes it).
+    fn tb_logo(&mut self, at: Option<ecad_model::objects::title_block::Rect>, path: &str) {
+        let read = self.tb_logo_from(path);
         let ed = &mut self.library.tb;
-        let prims = match r {
-            Ok(p) => p,
+        let (new_name, from) = match read {
+            Ok(r) => r,
             Err(e) => {
                 if let Some(x) = ed.dxf.as_mut() {
-                    x.error = Some(e);
+                    x.error = Some(e.to_string());
                 }
                 return;
             }
+        };
+        let (new_image, new_prims) = match from {
+            LogoFrom::Image(id) => (Some(id), Vec::new()),
+            LogoFrom::Drawing(prims) => (None, prims),
         };
         let Some(d) = ed.draft.as_mut() else { return };
         let replace = d.selected.iter().next().copied().filter(|i| matches!(d.now.layout.items.get(*i), Some(BlockItem::Logo { .. })));
         match (replace, at) {
             (Some(i), _) => {
                 d.step();
-                if let Some(BlockItem::Logo { prims: p, name: n, .. }) = d.now.layout.items.get_mut(i) {
-                    *p = prims;
-                    *n = name;
+                if let Some(BlockItem::Logo { name, prims, image, .. }) = d.now.layout.items.get_mut(i) {
+                    (*name, *prims, *image) = (new_name, new_prims, new_image);
                 }
             }
             (None, Some(at)) => {
-                d.add(BlockItem::Logo { at, name, prims });
+                d.add(BlockItem::Logo { at, name: new_name, prims: new_prims, image: new_image });
             }
             (None, None) => {}
         }
@@ -596,7 +661,7 @@ pub enum Act {
     Resample,
     /// A writing command.
     Run(TbWrite),
-    /// A DXF logo into the selected logo, or a new one at `at`.
+    /// A logo's file into the selected logo, or a new one at `at`.
     Logo {
         at: Option<ecad_model::objects::title_block::Rect>,
         path: String,

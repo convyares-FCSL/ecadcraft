@@ -17,7 +17,13 @@ pub(super) const fn st(key: StarterKey, name: &'static str, aliases: &'static [&
         Kind::Contact { make: true } => &[(PoleKind::No, false)],
         Kind::Contact { make: false } => &[(PoleKind::Nc, false)],
         Kind::ChangeOver => &[(PoleKind::Co, false)],
-        Kind::TerminalBlock | Kind::Channel(_) | Kind::Fixed { .. } | Kind::Tagless | Kind::ConnectorHalf { .. } | Kind::CableMark => &[],
+        Kind::TerminalBlock
+        | Kind::Channel(_)
+        | Kind::SlotTerminal
+        | Kind::Fixed { .. }
+        | Kind::Tagless
+        | Kind::ConnectorHalf { .. }
+        | Kind::CableMark => &[],
     };
     Starter { key, name, aliases, kind, id, family: SymbolFamily::Basic, quiet: Quiet::None, poles, either_way: false }
 }
@@ -56,6 +62,8 @@ const PART: Kind = Kind::Fixed { exclusive: false };
 
 // Aliases, shared by several entries.
 const FUSE_BANK: &[&str] = &["fuse bank", "fuse block", "distribution", "protection"];
+const PROTECTOR: &[&str] =
+    &["ecp", "electronic circuit protector", "electronic fuse", "electronic circuit breaker", "24 V distribution", "protection"];
 const ISOLATOR: &[&str] = &[
     "isolator",
     "main isolator",
@@ -146,6 +154,7 @@ pub const STARTERS: &[Starter] = &[
     st(K::Lamp, "Indicator lamp", &["lamp", "light", "pilot"], HEAD, def_id(12)).either_way(),
     st(K::Motor3, "Motor, 3-phase", &["motor"], HEAD, def_id(13)),
     st(K::Motor1, "Motor, single-phase", &["motor"], HEAD, def_id(14)),
+    st(K::Motordc, "Motor, DC", &["motor", "dc motor"], HEAD, def_id(23)),
     st(K::Trafo, "Transformer", &["control transformer"], HEAD, def_id(15)),
     st(K::TerminalBlock, "Terminal", &["terminal", "clamp"], Kind::TerminalBlock, def_id(16)),
     // A protective-earth terminal; it joins a strip like `connection_point`.
@@ -179,6 +188,13 @@ pub const STARTERS: &[Starter] = &[
     st(K::Mcb3, "MCB 3-pole", &["mcb", "breaker", "circuit breaker", "3-pole", "protection"], HEAD, cp(16)).of(SymbolFamily::Protection),
     st(K::Mpcb3, "Motor circuit breaker, 3-pole", MPCB, HEAD, cp(17)).of(SymbolFamily::Protection),
     st(K::Overload3, "Overload relay, 3-pole", OVERLOAD, HEAD, cp(18)).of(SymbolFamily::Protection),
+    // ---- Electronic circuit protectors: whole, or the feed with each channel where its load is.
+    st(K::Ecp2, "Electronic circuit protector, 2 channels", PROTECTOR, HEAD, cp(21)).of(SymbolFamily::Protection).quiet_at(Quiet::AllBut(&["L+"])),
+    st(K::Ecp4, "Electronic circuit protector, 4 channels", PROTECTOR, HEAD, cp(22)).of(SymbolFamily::Protection).quiet_at(Quiet::AllBut(&["L+"])),
+    st(K::Ecp8, "Electronic circuit protector, 8 channels", PROTECTOR, HEAD, cp(23)).of(SymbolFamily::Protection).quiet_at(Quiet::AllBut(&["L+"])),
+    st(K::Ecpfeed, "Electronic circuit protector, feed", PROTECTOR, HEAD, cp(24)).of(SymbolFamily::Protection).quiet_at(Quiet::AllBut(&["L+"])),
+    st(K::Ecpchannel, "Electronic circuit protector, channel", PROTECTOR, PART, cp(25)).of(SymbolFamily::Protection).quiet_at(Quiet::All),
+    st(K::Ecpreset, "Electronic circuit protector, reset input", PROTECTOR, PART, cp(26)).of(SymbolFamily::Protection).quiet_at(Quiet::All),
     // ---- Sensors and field devices.
     st(K::Prox3, "Proximity switch, 3-wire PNP", &["proximity", "prox", "inductive", "sensor"], HEAD, sa(1)).of(SymbolFamily::Sensors),
     st(K::Floatno, "Float switch, NO", &["float", "level", "sensor"], Kind::Contact { make: true }, sa(2)).of(SymbolFamily::Sensors),
@@ -297,6 +313,10 @@ pub const STARTERS: &[Starter] = &[
     cell(K::Chrtd, "PLC RTD channel", &["plc", "rtd", "temperature", "channel"], Wiring::Rtd, pc(16)),
     cell(K::Chtc, "PLC thermocouple channel", &["plc", "thermocouple", "temperature", "channel"], Wiring::Thermocouple, pc(18)),
     cell(K::Chiol, "PLC IO-Link port", &["plc", "io-link", "iol", "port", "channel"], Wiring::Iol, pc(17)),
+    // ---- A supply, a common or a shield of a slot, beside its channels.
+    st(K::Chterm, "PLC slot terminal", &["plc", "slot", "terminal", "common", "supply", "shield"], Kind::SlotTerminal, pc(19))
+        .of(SymbolFamily::Plc)
+        .quiet_at(Quiet::All),
 ];
 
 const TWO: &[&str] = &["two-level", "double-deck", "stacked", "terminal"];
@@ -368,6 +388,13 @@ pub fn of_definition(d: &Definition) -> Option<&'static Starter> {
     STARTERS.iter().find(|s| s.id == o.definition)
 }
 
+/// The part of definition `d`'s graphics its symbol draws on a page: all of it, but of a PLC channel cell or a slot's
+/// terminal its edge alone, the first of them: its slot draws the rest ([`crate::plc::draw`]).
+pub fn on_page(d: &Definition) -> &[ecad_model::Primitive] {
+    let is_cell = of_definition(d).is_some_and(|s| s.kind == Kind::SlotTerminal || super::cells::cell_shape(s.key).is_some());
+    d.graphics.get(..1).filter(|_| is_cell).unwrap_or(&d.graphics)
+}
+
 /// The project's embedded copy of `s` as this catalogue builds it, found by origin: library,
 /// definition **and content hash**, so a project holding an older version of a
 /// starter embeds the current one beside it for new placements.
@@ -400,6 +427,7 @@ pub fn kind_of_definition(d: &Definition) -> Option<Kind> {
         k @ (Kind::Contact { .. }
         | Kind::TerminalBlock
         | Kind::Channel(_)
+        | Kind::SlotTerminal
         | Kind::ChangeOver
         | Kind::Fixed { .. }
         | Kind::Tagless

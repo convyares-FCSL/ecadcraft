@@ -248,7 +248,7 @@ impl Touched {
             }
             Effect::Style { .. } | Effect::Standard { .. } => self.styles = true,
             // A rule is read by checks and reports only; no stored object refers to it.
-            Effect::FieldRule { .. } | Effect::CheckChoice | Effect::BomOrder => {}
+            Effect::FieldRule { .. } | Effect::CheckChoice | Effect::BomOrder | Effect::OutputSet | Effect::Report => {}
             Effect::Designation { .. } | Effect::Project { .. } => {
                 self.project = true;
                 // An enclosure's location entry may be gone (I27).
@@ -786,6 +786,9 @@ impl Document {
         }
         if !self.layers.contains_key(&item.style.layer) {
             return bad(format!("item {id} uses a missing layer"));
+        }
+        if !item.fill_fits() {
+            return bad(format!("item {id} has a fill it cannot have"));
         }
         match &item.kind {
             ItemKind::Primitive(p) if !p.is_finite() => bad(format!("item {id} has non-finite geometry")),

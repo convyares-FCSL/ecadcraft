@@ -6,8 +6,8 @@
 //! - **bomline**: `partline add` on one device (then the line removed, untimed).
 //! - **bomkit**: the same aux-block line on 50 devices in one transaction (then undone).
 //! - **bomitem**: an item added (then undone).
-//! - **bomart**: `article` on a part used by 200 entries.
-//! - **bomcols**: `bom.column.supplier_part_no` toggled with the BOM page on screen.
+//! - **bomart**: `partfield` on a part used by 200 entries.
+//! - **bomcols**: the parts list's Supplier Part No column toggled with its page on screen.
 
 use std::time::Instant;
 
@@ -26,7 +26,7 @@ pub struct MeasuredBom {
     pub bomitem_ms: f64,
     pub bomart_ms: f64,
     pub bomcols_ms: f64,
-    /// Entries `article` set, and the BOM page's sheets.
+    /// Entries `partfield` set, and the BOM page's sheets.
     pub art_entries: usize,
     pub sheets: usize,
 }
@@ -69,7 +69,7 @@ pub(crate) fn measure(s: &mut Session, project: &ProjectHandle, devices: &[Devic
         run(s, "undo", json!({}))?;
     }
     out.bomitem_ms = median(&mut v);
-    // A part used by 200 entries: the line on 200 devices (in batches), then `article`.
+    // A part used by 200 entries: the line on 200 devices (in batches), then `partfield`.
     for chunk in devices.iter().take(200).collect::<Vec<_>>().chunks(50) {
         let cs: Vec<String> = chunk.iter().map(|c| c.hex()).collect();
         run(s, "partline", json!({"devices": cs, "add": line}))?;
@@ -77,7 +77,7 @@ pub(crate) fn measure(s: &mut Session, project: &ProjectHandle, devices: &[Devic
     let mut v = Vec::new();
     for i in 0..runs {
         let t = Instant::now();
-        let r = run(s, "article", json!({"manufacturer_part_no": "AB-1NO", "supplier_part_no": format!("A-{i:04}")}))?;
+        let r = run(s, "partfield", json!({"manufacturer_part_no": "AB-1NO", "field": "supplier_part_no", "value": format!("A-{i:04}")}))?;
         v.push(t.elapsed().as_secs_f64() * 1000.0);
         out.art_entries = usize::try_from(r["parts"].as_u64().unwrap_or(0)).unwrap_or(0);
     }
@@ -88,8 +88,10 @@ pub(crate) fn measure(s: &mut Session, project: &ProjectHandle, devices: &[Devic
         .map_err(|e| e.to_string())?;
     let mut v = Vec::new();
     for i in 0..runs {
-        let value = ecad_model::naming::words::flag_word(i % 2 == 0);
-        v.push(timed(s, "setdefault", json!({"key": "bom.column.supplier_part_no", "level": "project", "value": value}))?);
+        let mut columns = vec!["item", "tags", "description", "qty", "order_qty", "manufacturer", "manufacturer_part_no"];
+        columns.extend((i % 2 == 0).then_some("supplier_part_no"));
+        let columns: Vec<_> = columns.into_iter().map(|c| json!({"field": c})).collect();
+        v.push(timed(s, "report", json!({"report": "Parts list", "columns": columns}))?);
     }
     out.bomcols_ms = median(&mut v);
     Ok(out)

@@ -32,6 +32,9 @@ pub(crate) static TABLE: Entry = entry("rating.table", "Rating table", Kind::Sty
 pub(crate) static BUNDLING: Entry = entry("rating.bundling", "Bundling", Kind::Parsed { max_chars: 32, parse: bundling_or_none });
 pub(crate) static METHOD: Entry = entry("rating.method", "Installation method", Kind::Choice(&crate::devices::ratings::dataset::METHODS));
 pub(crate) static VD_LIMIT: Entry = entry("rating.vd_limit", "Volt-drop limit (%)", Kind::Number { min: 0.5, max: 20.0 });
+/// Of the way from the supply to a load, all of it together ([`crate::circuits::load_drop`]).
+pub(crate) static LOAD_VD_LIMIT: Entry =
+    entry("rating.load_vd_limit", "Volt-drop limit from supply to load (%)", Kind::Number { min: 0.5, max: 20.0 });
 /// How far a motor's rated voltage may be from its supply's before Checks flags it.
 pub(crate) static SUPPLY_TOLERANCE: Entry = entry("rating.supply_tolerance", "Motor voltage tolerance (%)", Kind::Number { min: 0.0, max: 50.0 });
 
@@ -90,4 +93,4 @@ pub(crate) fn template_entry(group: DeviceGroup) -> Option<&'static Entry> {
 
 /// Every entry of this file, in the order Standards ▸ Defaults lists them.
 pub(crate) static ENTRIES: &[&Entry] =
-    &[&WIRE_BASIS, &CABLE_BASIS, &PANEL_TEMPERATURE, &AMBIENT, &TABLE, &BUNDLING, &METHOD, &VD_LIMIT, &SUPPLY_TOLERANCE];
+    &[&WIRE_BASIS, &CABLE_BASIS, &PANEL_TEMPERATURE, &AMBIENT, &TABLE, &BUNDLING, &METHOD, &VD_LIMIT, &LOAD_VD_LIMIT, &SUPPLY_TOLERANCE];

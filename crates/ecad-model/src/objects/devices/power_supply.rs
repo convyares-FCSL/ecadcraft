@@ -8,7 +8,8 @@
 //!   and an output power. A transformer has an input and an output voltage (always AC), a rated
 //!   apparent power in [`VoltAmps`], its phases and, when its nameplate gives one, a rated secondary current. Its ratio is
 //!   worked out from its two voltages ([`Transformer::ratio`]), never stored.
-//! - Each has the rated frequency of its input (`50 Hz`: a transformer made for 50 Hz is wrong on 60 Hz, and the reverse).
+//! - Each has the rated frequency of its input (`50 Hz`: a transformer made for 50 Hz is wrong on 60 Hz, and the reverse;
+//!   `50/60 Hz` is made for both, `47–63 Hz` for all between).
 //! - A transformer's nameplate also gives its impedance voltage `uk` in percent (`uk 4 %`: what
 //!   sets the prospective fault current on its secondary).
 //! - From a power supply's datasheet: its input current (what sizes the protection and cable
@@ -30,9 +31,9 @@ use serde::{Deserialize, Serialize};
 
 use crate::DeviceType;
 use crate::objects::devices::fields::{FieldError, FieldType};
-use crate::objects::devices::{FieldSource, Phases, RatingField};
+use crate::objects::devices::{FieldSource, Phases, RatedFrequency, RatingField};
 
-use crate::geometry::units::{Amps, Current, Hertz, Percent, RatedVoltage, VoltAmps, Volts, Watts};
+use crate::geometry::units::{Amps, Current, Percent, RatedVoltage, VoltAmps, Volts, Watts};
 
 /// The largest input or output voltage, in volts (low voltage).
 pub const MAX_VOLTS: f64 = 1000.0;
@@ -44,8 +45,6 @@ pub const MAX_POWER_WATTS: f64 = 100_000.0;
 pub const MAX_SECONDARY_AMPS: f64 = 100_000.0;
 /// The largest rated power of a transformer, in volt-amperes.
 pub const MAX_VOLT_AMPS: f64 = 10_000_000.0;
-/// The largest rated input frequency, in hertz.
-pub const MAX_FREQUENCY_HERTZ: f64 = 1_000.0;
 
 /// A power supply or a transformer, each with its own fields. Batteries
 /// come later.
@@ -96,7 +95,7 @@ pub struct Psu {
     pub output_power: Option<Watts>,
     /// The rated frequency of its input.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub rated_frequency: Option<Hertz>,
+    pub rated_frequency: Option<RatedFrequency>,
     /// Its rated input current, from its datasheet.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub input_current: Option<Amps>,
@@ -127,7 +126,7 @@ pub struct Transformer {
     pub phases: Option<Phases>,
     /// The rated frequency of its input.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub rated_frequency: Option<Hertz>,
+    pub rated_frequency: Option<RatedFrequency>,
     /// Its impedance voltage (uk), in percent of its rated voltage.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub impedance_voltage: Option<Percent>,
@@ -195,7 +194,7 @@ impl PowerSupply {
                     || volts_bad(p.output)
                     || p.output_current.is_some_and(|a| !within(a.0, MAX_AMPS))
                     || p.output_power.is_some_and(|w| !within(w.0, MAX_POWER_WATTS))
-                    || p.rated_frequency.is_some_and(|f| !within(f.0, MAX_FREQUENCY_HERTZ))
+                    || p.rated_frequency.is_some_and(|f| !f.is_valid())
                     || p.input_current.is_some_and(|a| !within(a.0, MAX_AMPS))
                     || p.efficiency.is_some_and(|e| !within(e.0, 100.0));
                 bad.then(|| "a rating value of a power supply is out of range".to_string())
@@ -208,7 +207,7 @@ impl PowerSupply {
                     || volts_bad(t.output)
                     || t.rated_power.is_some_and(|va| !within(va.0, MAX_VOLT_AMPS))
                     || t.output_current.is_some_and(|a| !within(a.0, MAX_SECONDARY_AMPS))
-                    || t.rated_frequency.is_some_and(|f| !within(f.0, MAX_FREQUENCY_HERTZ))
+                    || t.rated_frequency.is_some_and(|f| !f.is_valid())
                     || t.impedance_voltage.is_some_and(|u| !within(u.0, 100.0));
                 bad.then(|| "a rating value of a transformer is out of range".to_string())
             }
@@ -343,7 +342,7 @@ pub(super) static FIELDS: &[RatingField] = &[
         "frequency",
         "Rated frequency",
         Plate,
-        Hertz,
+        RatedFrequency,
         DeviceType::PowerSupply(PowerSupply::Psu(p)) => p.rated_frequency,
         DeviceType::PowerSupply(PowerSupply::Transformer(x)) => x.rated_frequency
     ),

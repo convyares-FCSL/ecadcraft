@@ -99,6 +99,7 @@ impl P {
                     polarity: None,
                     protective_earth: false,
                     not_used: false,
+                    heading: None,
                     role: None,
                 },
             });
@@ -121,6 +122,7 @@ impl P {
             polarity: None,
             protective_earth: false,
             not_used: false,
+            heading: None,
             role: None,
         };
         self.commit(vec![Op::CreateAid { id: a, aid }, Op::AddConnectionPoint { id: t, connection_point }]);
@@ -515,7 +517,7 @@ fn settings_changes_never_renumber_until_renumber_wires() {
     let b = p.free_props(&[("potential", "24V")]);
     // No route: page 1 column 1.
     assert_eq!(p.number(b).as_deref(), Some("24V-1.001"));
-    let ops = wiring::renumber(p.doc(), true);
+    let ops = wiring::renumber(p.doc(), true, None);
     p.commit(ops);
     let mut got: Vec<String> = [a, b].iter().filter_map(|w| p.number(*w)).collect();
     got.sort();
@@ -534,7 +536,7 @@ fn renumber_unnumbered_numbers_only_nets_without_a_number() {
     assert_eq!(wiring::unnumbered_nets(p.doc()), 1);
     let numbered = p.free_props(&[]);
     assert_eq!(p.number(numbered).as_deref(), Some("01"));
-    let ops = wiring::renumber(p.doc(), false);
+    let ops = wiring::renumber(p.doc(), false, None);
     p.commit(ops);
     assert_eq!(p.number(w).as_deref(), Some("02"));
     assert_eq!(p.number(numbered).as_deref(), Some("01"));
@@ -550,7 +552,7 @@ fn with_automatic_numbering_off_only_a_numbering_run_gives_numbers() {
     let a = p.wire(k[0], k[1]);
     assert_eq!(p.number(a), None);
     assert_eq!(wiring::unnumbered_nets(p.doc()), 1);
-    let ops = wiring::renumber(p.doc(), false);
+    let ops = wiring::renumber(p.doc(), false, None);
     p.commit(ops);
     let given = p.number(a);
     assert!(given.is_some());
@@ -579,7 +581,7 @@ fn cable_cores_carry_no_number_unless_cores_are_numbered() {
     assert!(p.same_net(core, field));
     assert_eq!(p.number(core), None);
     assert!(p.number(field).is_some());
-    let ops = wiring::renumber(p.doc(), true);
+    let ops = wiring::renumber(p.doc(), true, None);
     p.commit(ops);
     assert_eq!(p.number(core), None);
     assert!(p.number(field).is_some());
@@ -593,7 +595,7 @@ fn clear_and_renumber_takes_typed_numbers_off_too() {
     let a = p.wire(k[0], k[1]);
     let b = p.wire(k[2], k[3]);
     p.fix(a, "50");
-    let ops = wiring::renumber(p.doc(), true);
+    let ops = wiring::renumber(p.doc(), true, None);
     p.commit(ops);
     assert_eq!(p.number(a).as_deref(), Some("50"));
     assert!(p.fixed(a));

@@ -188,6 +188,8 @@ pub struct ToolStrip {
     pub was_running: bool,
     /// The intent line's state, and its text last frame (tests read it).
     pub intent: crate::shell::intent::Intent,
+    /// Multi-wire's boxes on the intent line.
+    pub(crate) wire_set: crate::shell::wire_set::Boxes,
     pub intent_text: String,
     /// The symbol picker while placing, and the folded chip's text last frame (tests).
     pub placing: crate::shell::placing::State,
@@ -221,8 +223,9 @@ impl App {
         // One that starts a tool or takes the selection itself needs no object named.
         let own = matches!(a.params, Params::Start | Params::StartWith(_) | Params::Selected);
         let target = if own { None } else { self.target_from_selection() };
-        // Nothing selected: a tool that acts on an object asks for it.
-        let r = if matches!(a.params, Params::StartAt) && target.is_none() && self.writable() {
+        // Nothing selected, or no wire where one is numbered: a tool that acts on an object asks for it.
+        let given = target.as_ref().is_some_and(|t| a.command != "wirenumber" || t.conductor.is_some());
+        let r = if matches!(a.params, Params::StartAt) && !given && self.writable() {
             self.shell.tools.intent.refusal = None;
             self.cad.session.cancel();
             self.start_command(a.command)

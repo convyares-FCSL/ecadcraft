@@ -643,13 +643,14 @@ pub fn symbol_ops(
                 polarity: td.polarity,
                 protective_earth: false,
                 not_used: false,
+                heading: None,
                 role: None,
             },
         });
         cps.insert(t, td.at);
         shown.push(Shown { side, name: name.clone(), connection_point: t, local: td.at });
     }
-    ops.push(Op::AddItem { id: item, item: Item { page, style, kind: ItemKind::Symbol(SymbolInstance { definition: def, placement }) } });
+    ops.push(Op::AddItem { id: item, item: Item::new(page, style, ItemKind::Symbol(SymbolInstance { definition: def, placement })) });
     ops.push(Op::LinkRepresentation {
         id: rep,
         rep: Representation {
@@ -661,6 +662,7 @@ pub fn symbol_ops(
             role: ecad_model::Role::Part(starter.part_role()),
             items: vec![item],
             connection_points: cps,
+            locked: false,
         },
     });
     Ok((rep, item, shown))

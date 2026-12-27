@@ -6,6 +6,8 @@
 //! Before the commit, for the ops given to `begin`, each looked up on the document before them:
 //! - An item, a representation or a route added, removed or changed: its pages, before and after
 //!   (also the pages the ops name).
+//! - A symbol of a PLC slot drawn, moved or removed: every page the slot is on, as each says where the rest is, and those
+//!   of the slots its node's rail may feed from it.
 //! - A page changed in place: that page, and when its number changed the page before it in book
 //!   order (its Next box); its folder changed: every page (the book order).
 //! - A property of a page: that page.
@@ -227,13 +229,20 @@ fn before(doc: &Document, registry: &ecad_model::registry::data::Registry, effec
     match effect {
         // A device link is a relationship, drawn on no page.
         Effect::DeviceLink { .. } => {}
-        Effect::Item { before, after, .. } => {
+        Effect::Item { id, before, after } => {
             for p in before.iter().chain(after.iter()).map(|i| i.page) {
                 out.insert(p);
                 scope.named.insert(p);
             }
+            // Moved: its place is said on the slot's other pages.
+            if let Some((_, r)) = doc.representation_of_item(*id) {
+                extend(out, crate::plc::terminals::pages_naming(doc, r));
+            }
         }
         Effect::Rep { before, after, .. } => {
+            for r in before.iter().chain(after.iter()) {
+                extend(out, crate::plc::terminals::pages_naming(doc, r));
+            }
             for p in before.iter().chain(after.iter()).map(|r| r.page) {
                 out.insert(p);
                 scope.named.insert(p);
@@ -256,6 +265,8 @@ fn before(doc: &Document, registry: &ecad_model::registry::data::Registry, effec
         }
         // An underlay is drawn on its own page.
         Effect::Underlay { before, after, .. } => extend(out, before.iter().chain(after.iter()).map(|u| u.page)),
+        // A logo is on every page of its frames.
+        Effect::Image { id, .. } if doc.settings().logo == Some(*id) || !crate::images::title_blocks_with(doc, *id).is_empty() => *out = PageSet::All,
         // Its copies on pages, wherever its picture changed.
         Effect::Image { id, .. } => extend(out, doc.placed_images().values().filter(|p| p.image == *id).map(|p| p.page)),
         Effect::PlacedImage { before, after, .. } => extend(out, before.iter().chain(after.iter()).map(|p| p.page)),
@@ -291,6 +302,10 @@ fn before(doc: &Document, registry: &ecad_model::registry::data::Registry, effec
                 let book = ecad_model::document::book::Book::of(doc);
                 if let Some(prev) = book.position(*p).and_then(|i| i.checked_sub(2)).and_then(|i| book.order.get(i)) {
                     out.insert(*prev);
+                }
+                // A slot's cells on other pages say its number for a terminal drawn on it.
+                for (_, r) in doc.representations_on(*p) {
+                    extend(out, crate::plc::terminals::pages_naming(doc, r));
                 }
             }
         }
@@ -360,7 +375,8 @@ fn before(doc: &Document, registry: &ecad_model::registry::data::Registry, effec
         Effect::FieldRule { field, .. } if field.object() == ecad_model::objects::fields::Object::Page && field.user_no().is_some() => {
             *out = PageSet::All;
         }
-        Effect::Standard { .. } | Effect::FieldRule { .. } | Effect::CheckChoice | Effect::BomOrder => {}
+        Effect::Standard { .. } | Effect::FieldRule { .. } | Effect::CheckChoice | Effect::BomOrder | Effect::OutputSet => {}
+        Effect::Report => extend(out, doc.pages().iter().filter(|(_, p)| p.kind.report().is_some()).map(|(id, _)| *id)),
         Effect::Page { .. }
         | Effect::Layer { .. }
         | Effect::Device { .. }
@@ -406,6 +422,8 @@ fn extension(doc: &Document, effect: &Effect<'_>, out: &mut PageSet) {
         | Effect::FieldRule { .. }
         | Effect::CheckChoice
         | Effect::BomOrder
+        | Effect::OutputSet
+        | Effect::Report
         | Effect::Designation { .. }
         | Effect::Project { .. }
         | Effect::Aid { .. }

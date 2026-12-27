@@ -1,18 +1,25 @@
 //! Wiring ▸ Wires: every wire, grouped by potential (or page, cable, none), as the one table over
-//! the wire report (`ReportModels::wire_table`). Number, potential, from, to, colour (with its bar),
+//! the wire report (`ReportModels::wire_table_of`). Number, potential, from, to, colour (with its bar),
 //! size, wire type, page and status (a tick when fine) are read from the drawing, and Rating from
 //! the kept rating results. Length is typed here (`setprop`), as in Properties. Ferrules is the ferrule the wire's
 //! type names, read here and typed on the type; a dash without one. A provisional wire number is marked. The rest is changed on the wire's page.
 //!
+//! What is chosen here (the search, the sort, the group and the columns) is the person's own: it is in no project file and
+//! changes no page. **Add to project** and **Update page** put it on a report page ([`crate::reports::to_page`]). The rows are
+//! searched, sorted and grouped by the same values as a report's, so what is on screen is what the page then shows.
+//!
 //! **Update map:** see [`crate::reports::report`]: the copy is taken again only when the report models'
 //! revision changed, and only while the tab is shown.
 
-use ecad_electrical::reports::kept::{ReportModels, WireColumn};
+use ecad_electrical::reports::kept::{self, ReportModels, WireColumn};
+use ecad_model::naming::order::Rank;
+use ecad_model::objects::report::SortLine;
 use ecad_text_macros::{en, tr};
 use ecad_widgets::prim::Tone;
 use ecad_widgets::table::{Cell, Changed, Column, ColumnId, Table, TableEvent, TableSource, Width};
 
 use crate::reports::report::{From, ReportColumns, ReportRows};
+use crate::reports::to_page::{Aspect, ListPage, OnScreen, Pages};
 
 /// A copy of the kept rating results (`Checks::rating`), patched by subject: at the
 /// next epoch only the subjects the update re-checked are copied again.
@@ -88,12 +95,15 @@ pub const PAGE: ColumnId = ColumnId(8);
 pub const STATUS: ColumnId = ColumnId(9);
 pub(crate) const RATING: ColumnId = ColumnId(10);
 pub const POTENTIAL: ColumnId = ColumnId(20);
-/// Group columns, not shown.
+/// Group columns, not shown. A page's is its number alone, as a report's heading is.
 pub const CABLE: ColumnId = ColumnId(21);
 pub(crate) const ON_PAGE: ColumnId = ColumnId(22);
 
 /// The grouping switch (Potential, Page, Cable, None).
 pub const GROUPS: [&str; 4] = ["Potential", "Page", "Cable", "None"];
+/// What each of [`GROUPS`] groups by: the table's column, and a report's.
+const GROUPED: [Option<(ColumnId, WireColumn)>; 4] =
+    [Some((POTENTIAL, WireColumn::Potential)), Some((ON_PAGE, WireColumn::Page)), Some((CABLE, WireColumn::Cable)), None];
 
 /// The status words.
 pub const OK: &str = "ok";
@@ -135,6 +145,18 @@ impl Shows {
         }
     }
 
+    /// The report column it is; `None` for what only the screen shows.
+    fn column(self) -> Option<WireColumn> {
+        match self {
+            Shows::Report(c) | Shows::Marked(c) => Some(c),
+            Shows::Ferrules => Some(WireColumn::Ferrule),
+            Shows::Colour => Some(WireColumn::Colour),
+            Shows::Size => Some(WireColumn::CrossSection),
+            Shows::Length => Some(WireColumn::Length),
+            Shows::Status | Shows::Rating => None,
+        }
+    }
+
     /// Where its cells come from.
     fn from(self) -> From {
         match self {
@@ -166,6 +188,27 @@ const FIELDS: [(ColumnId, ecad_model::objects::fields::FieldId); 4] = {
     [(WIRE, F::WireNumber), (POTENTIAL, F::WirePotential), (COLOUR, F::WireColours), (SIZE, F::WireSize)]
 };
 
+/// The report's columns the tab, its right panel and Potentials read.
+const READ: [WireColumn; 12] = [
+    WireColumn::WireNumber,
+    WireColumn::Potential,
+    WireColumn::From,
+    WireColumn::To,
+    WireColumn::Colour,
+    WireColumn::CrossSection,
+    WireColumn::WireType,
+    WireColumn::Page,
+    WireColumn::Cable,
+    WireColumn::Core,
+    WireColumn::Length,
+    WireColumn::Ferrule,
+];
+
+/// The report column that table column `id` shows, if a report has it.
+fn report_column(id: ColumnId) -> Option<WireColumn> {
+    SHOWN.iter().find(|(c, ..)| *c == id).and_then(|(_, shows, ..)| shows.column())
+}
+
 /// The columns the grouping reads, not shown.
 const HIDDEN: [(ColumnId, Shows); 1] = [(CABLE, Shows::Report(WireColumn::Cable))];
 
@@ -186,8 +229,10 @@ pub struct WiresSource {
     pub ids: Vec<ecad_model::WireId>,
     /// Each row's page (its number as shown), from the row's place; empty without one.
     pub pages: Vec<String>,
-    /// Each row's run length in metres; the outer `None`: a busbar's run, which has no length to cut.
-    pub lengths: Vec<Option<Option<f64>>>,
+    /// Whether each row is a wire to cut, with a length to type; a busbar's run has none.
+    pub cut: Vec<bool>,
+    /// Each row's words for the search ([`ReportModels::wire_words`]); read while there is a search, else empty.
+    words: Vec<String>,
     /// The ferrule each row's wire type names.
     pub ferrules: Vec<Option<String>>,
     /// The project can be changed here: a length is a field, else read text.
@@ -202,7 +247,8 @@ impl Default for WiresSource {
             rows: ReportRows::default(),
             ids: Vec::new(),
             pages: Vec::new(),
-            lengths: Vec::new(),
+            cut: Vec::new(),
+            words: Vec::new(),
             ferrules: Vec::new(),
             writable: false,
             rating: RatingCopy::default(),
@@ -219,6 +265,14 @@ impl WiresSource {
     /// Row `k`'s rating result.
     pub fn rating(&self, k: usize) -> Option<&ecad_electrical::circuits::circuit::Rating> {
         self.ids.get(k).and_then(|c| self.rating.results.get(&ecad_electrical::circuits::RatedSubject::Wire(*c)))
+    }
+}
+
+impl WiresSource {
+    /// What row `k` says that no report does: its rating and status, in lower case.
+    fn words_on_screen(&self, k: usize) -> String {
+        let words = ecad_widgets::table::Words::default();
+        [RATING, STATUS].map(|c| self.derived(k, c).text(&words).to_lowercase()).join("\u{1f}")
     }
 }
 
@@ -265,13 +319,17 @@ impl ReportColumns for WiresSource {
                 Some(part) => Cell::Text(part),
                 None => Cell::read(crate::reports::report::DASH),
             },
-            LENGTH => match self.lengths.get(k).copied().flatten() {
-                Some(m) if self.writable => {
-                    Cell::Input(m.map(|m| format!("{} m", ecad_model::geometry::units::number_text(m, ""))).unwrap_or_default())
+            // Its own, else its cable's, as on a report.
+            LENGTH => {
+                let m = self.rows.text(k, WireColumn::Length.header()).trim().parse::<f64>().ok();
+                match (self.cut.get(k) == Some(&true), m) {
+                    (true, m) if self.writable => {
+                        Cell::Input(m.map(|m| format!("{} m", ecad_model::geometry::units::number_text(m, ""))).unwrap_or_default())
+                    }
+                    (true, Some(m)) => Cell::Number(m, "m"),
+                    _ => Cell::Empty,
                 }
-                Some(Some(m)) => Cell::Number(m, "m"),
-                _ => Cell::Empty,
-            },
+            }
             // The worst rating row in words.
             STATUS if let Some((w, fails)) = self.rating(k).and_then(|r| r.status().map(|w| (w, r.fails()))) => {
                 Cell::Badge(w, if fails { Tone::Error } else { Tone::Warning })
@@ -299,6 +357,20 @@ impl TableSource for WiresSource {
     fn cell(&self, key: usize, col: ColumnId) -> Cell {
         crate::reports::report::cell(self, key, col)
     }
+    fn own_words(&self) -> bool {
+        true
+    }
+    /// The wire's words as a report's search reads them, then what only the screen shows.
+    fn words(&self, key: usize) -> String {
+        let mut words = self.words.get(key).cloned().unwrap_or_default();
+        words.push_str(&self.words_on_screen(key));
+        words
+    }
+    /// By the value a report sorts by.
+    fn rank(&self, key: usize, col: ColumnId) -> Option<Rank> {
+        let c = report_column(col)?;
+        Some(self.rows.get(key, c.header()).map_or(Rank::Text(String::new()), |cell| kept::wire_rank(c, cell)))
+    }
 }
 
 /// A run length typed in the table, not yet written.
@@ -316,6 +388,8 @@ pub struct WiresView {
     pub table: Table<usize>,
     /// The grouping (index into [`GROUPS`]).
     pub group: usize,
+    /// Whether the person picked the grouping, or it is the one the list opens with.
+    group_picked: bool,
     /// Where each row's wire is drawn (its go-to).
     pub gos: Vec<Option<(ecad_model::PageId, ecad_model::Pt)>>,
     /// Whether each row's colour and cross-section are its own, overriding its wire type's (the
@@ -324,6 +398,8 @@ pub struct WiresView {
     seen: Option<(u64, u64)>,
     /// How many times the copy was taken (tests: the update map).
     pub copies: u64,
+    /// The pages that show a wire list, and what each shows.
+    pub pages: Pages<WireColumn>,
 }
 
 impl Default for WiresView {
@@ -331,13 +407,23 @@ impl Default for WiresView {
         let mut table = Table::new("ecad.lists.wires", "wires");
         table.toolbar = false;
         table.empty = tr!("reports.panel.no_wires_yet");
-        Self { source: WiresSource::default(), table, group: 0, gos: Vec::new(), own: Vec::new(), seen: None, copies: 0 }
+        Self {
+            source: WiresSource::default(),
+            table,
+            group: 0,
+            group_picked: false,
+            gos: Vec::new(),
+            own: Vec::new(),
+            seen: None,
+            copies: 0,
+            pages: Default::default(),
+        }
     }
 }
 
 impl WiresView {
     /// Bring the copy up to date (only when the models were worked out again).
-    pub fn sync(&mut self, serial: u64, o: &ReportModels, writable: bool) {
+    pub fn sync(&mut self, serial: u64, doc: &ecad_model::Document, o: &ReportModels, writable: bool) {
         if self.source.writable != writable {
             self.source.writable = writable;
             self.table.update(&self.source, Changed::All);
@@ -347,22 +433,88 @@ impl WiresView {
             return;
         }
         self.seen = Some(key);
-        self.source.rows.take(o.wire_table());
+        self.source.rows.take(o.wire_table_of(&READ));
+        // The wires in number order, sorted once.
+        let wires = o.wires();
         self.source.cols = crate::reports::report::named_columns(columns(), &FIELDS, o.field_names());
-        self.gos = o.wires().iter().map(|w| w.go).collect();
+        self.gos = wires.iter().map(|w| w.go).collect();
         // The rows are in number order, so a new number moves them: the same wires stay selected.
-        let was = std::mem::replace(&mut self.source.ids, o.wires().iter().map(|w| w.conductor).collect());
+        let was = std::mem::replace(&mut self.source.ids, wires.iter().map(|w| w.conductor).collect());
         if was != self.source.ids && !self.table.selection.is_empty() {
             let now: std::collections::BTreeMap<_, _> = self.source.ids.iter().enumerate().map(|(k, w)| (*w, k)).collect();
             self.table.selection.remap(|k| was.get(k).and_then(|w| now.get(w)).copied());
         }
-        self.source.pages = o.wires().iter().map(|w| w.page.as_ref().map(|p| p.page.clone()).unwrap_or_default()).collect();
-        self.source.lengths = o.wires().iter().map(|w| w.busbar.is_none().then(|| w.length.map(|q| q.0 as f64 / 1000.0))).collect();
-        self.source.ferrules = o.wires().iter().map(|w| w.ferrule.clone()).collect();
-        self.own = o.wires().iter().map(|w| (w.colour_own, w.cross_section_own)).collect();
+        self.source.words.clear();
+        self.read_words(doc, o);
+        self.source.pages = wires.iter().map(|w| w.page.as_ref().map(|p| p.page.clone()).unwrap_or_default()).collect();
+        self.source.cut = wires.iter().map(|w| w.busbar.is_none()).collect();
+        self.source.ferrules = wires.iter().map(|w| w.ferrule.clone()).collect();
+        self.own = wires.iter().map(|w| (w.colour_own, w.cross_section_own)).collect();
         self.copies += 1;
         self.table.update(&self.source, Changed::All);
         self.apply_group();
+    }
+
+    /// Read the words the search looks in, while there is a search and the copy is of `o`.
+    fn read_words(&mut self, doc: &ecad_model::Document, o: &ReportModels) {
+        let of_o = self.seen.is_some_and(|(_, build)| build == o.build_id);
+        if of_o && self.wants_words() {
+            self.source.words = o.wires().into_iter().map(|w| o.wire_words(doc, w)).collect();
+        }
+    }
+
+    /// Whether there is a search whose words are not read yet.
+    pub(crate) fn wants_words(&self) -> bool {
+        !self.table.query.trim().is_empty() && self.source.words.len() != self.source.ids.len()
+    }
+
+    /// Read the words for a search that was typed now ([`WiresView::wants_words`]).
+    pub(crate) fn search(&mut self, doc: &ecad_model::Document, o: &ReportModels) {
+        self.read_words(doc, o);
+    }
+
+    /// What is chosen on the list now, as a report has it.
+    pub fn chosen(&self) -> OnScreen<WireColumn> {
+        let sort = self
+            .table
+            .view
+            .sort()
+            .and_then(|(col, dir)| Some(SortLine { field: report_column(col)?, descending: dir == ecad_widgets::table::Dir::Desc }));
+        // Every column shown is no choice: the page then has the wire list's own.
+        let shown = self.table.columns_shown(&self.source);
+        let hides = SHOWN.iter().any(|(id, shows, ..)| shows.column().is_some() && !shown.contains(id));
+        let columns: Vec<WireColumn> = if hides { shown.iter().filter_map(|id| report_column(*id)).collect() } else { Vec::new() };
+        OnScreen {
+            search: self.table.query.trim().to_string(),
+            filter: Vec::new(),
+            sort,
+            group: GROUPED.get(self.group).copied().flatten().map(|(_, c)| Some(c)),
+            columns: Some(columns).filter(|c| !c.is_empty()),
+        }
+    }
+
+    /// What of the choices no page can show, since only the screen has it: the search finds a wire by its rating or status, or
+    /// the list is sorted by one. In words. One pass over the rows shown.
+    pub(crate) fn left_out(&self) -> Vec<String> {
+        let mut out = Vec::new();
+        let low = self.table.query.trim().to_lowercase();
+        let only_here = |k: &usize| !self.source.words.get(*k).is_some_and(|w| w.contains(&low));
+        if !low.is_empty() && self.table.view.visible_keys().iter().any(only_here) {
+            out.push(tr!("reports.to_page.found_by_rating_or_status").to_string());
+        }
+        if let Some((_, shows, ..)) =
+            self.table.view.sort().and_then(|(col, _)| SHOWN.iter().find(|(c, ..)| *c == col && report_column(col).is_none()))
+        {
+            out.push(tr!("reports.to_page.sorted_by_screen_only", column = crate::text::label(shows.title()).to_string()));
+        }
+        out
+    }
+
+    /// The page whose choices are nearest to the list's, and how they differ; `None` when a page shows the list as it is, or
+    /// no page does. The grouping the list opens with is no choice of the person's, so it alone is no difference.
+    pub fn differs(&self) -> Option<(&ListPage<WireColumn>, Vec<Aspect>)> {
+        let (page, how) = self.pages.nearest(&self.chosen(), |a| self.group_picked || *a != Aspect::Group)?;
+        (!how.is_empty()).then_some((page, how))
     }
 
     /// Bring the rating copy up to date and patch the Status cells of the re-checked
@@ -396,16 +548,12 @@ impl WiresView {
     /// Group by [`GROUPS`]`[i]`.
     pub fn set_group(&mut self, i: usize) {
         self.group = i.min(GROUPS.len() - 1);
+        self.group_picked = true;
         self.apply_group();
     }
 
     fn apply_group(&mut self) {
-        let by = match self.group {
-            0 => Some(POTENTIAL),
-            1 => Some(ON_PAGE),
-            2 => Some(CABLE),
-            _ => None,
-        };
+        let by = GROUPED.get(self.group).copied().flatten().map(|(col, _)| col);
         self.table.view.set_group(&self.source, by);
     }
 

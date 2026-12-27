@@ -5,6 +5,7 @@ use super::replies::{BranchChanged, BranchListRow, BranchReply, BranchesReply, S
 use super::*;
 use crate::ProjectError;
 use crate::file::ProjectFileError;
+use ecad_electrical::ErrorKind;
 
 /// The branch list. Read only.
 #[derive(Serialize, Deserialize, JsonSchema, Default)]
@@ -52,7 +53,7 @@ pub(crate) fn branch_file(p: &Project) -> Result<(), ProjectError> {
     match p.storage.file.project() {
         None => Err(ProjectError::refused(NEEDS_FILE)),
         Some(v) => match v.read_only() {
-            Some(r) => Err(ProjectError::refused(format!("The project is read-only ({r}); branches cannot be changed."))),
+            Some(r) => Err(ProjectError::of(ErrorKind::ReadOnly, format!("The project is read-only ({r}); branches cannot be changed."))),
             None => Ok(()),
         },
     }
@@ -234,7 +235,7 @@ fn switch_branch(p: &mut Project, pg: &mut Pages<'_>, which: &str) -> Result<Swi
     let read_only = p.storage.file.project().and_then(|v| v.read_only()).is_some();
     if p.unsaved() && read_only {
         // Never a silent loss: the edits can only be kept by Save As.
-        return Err(CmdError::refused(read_only_refusal(p)));
+        return Err(CmdError::Of { kind: ErrorKind::ReadOnly, said: read_only_refusal(p).into() });
     }
     p.save_pending(pg).map_err(|e| CmdError::refused(e.to_string()))?;
     switch_to(p, pg, id).map_err(|e| CmdError::refused(e.to_string()))?;
@@ -365,12 +366,13 @@ fn reopen_branch(p: &mut Project, pg: &mut Pages<'_>, which: &str, name: Option<
     let rec2 = match reopened {
         Ok(r) => r,
         Err(ecad_file::BranchError::NameTaken(other)) => {
-            return Err(CmdError::refused(format!(
+            let said = format!(
                 "Another open branch is called \"{other}\"; reopen this one under a new name, for example {{\"branch\": \"{}\", \"name\": \"{free}\"}}.",
                 id.hex()
-            )));
+            );
+            return Err(CmdError::in_use(other, said));
         }
-        Err(e) => return Err(CmdError::refused(e.to_string())),
+        Err(e) => return Err(ProjectError::from(ProjectFileError::from(e)).into()),
     };
     p.note_branch_change();
     let line = if rec2.name == rec.name {

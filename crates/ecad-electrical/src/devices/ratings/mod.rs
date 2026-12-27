@@ -42,6 +42,13 @@ pub mod parse;
 /// (its ratings are per fuse).
 pub fn rated(t: &DeviceType, who: &str, text: Option<&str>) -> Result<(DeviceType, Option<RatingNote>), CmdError> {
     let (mut new, note) = read_rated(t, who, text)?;
+    // What a protector's channels are set to is kept when the text gives none.
+    if let (DeviceType::Protection(Protection::ElectronicProtector(old)), DeviceType::Protection(Protection::ElectronicProtector(p))) = (t, &mut new)
+        && text.is_some_and(|x| !x.trim().is_empty())
+        && p.settings.is_empty()
+    {
+        p.settings = old.settings.clone();
+    }
     for f in t.group().rating_fields().iter().filter(|f| f.source == FieldSource::Datasheet) {
         // The same group's own field: it is either written or not on this kind.
         let _ = (f.set)(&mut new, (f.get)(t).as_deref());
@@ -111,15 +118,36 @@ pub(crate) fn with_rating(d: &Device, who: &str, text: Option<&str>) -> Result<D
     Ok(Device { device_type, rating_note, ..d.clone() })
 }
 
-/// Fuse bank `d` with output `n`'s rating set from `text` (`None` clears it); `outputs` are the
-/// bank's output labels.
+/// Fuse bank `d` with output `n`'s rating set from `text`, or an electronic circuit protector with what channel `n` is
+/// set to (`None` clears it); `outputs` are the device's output labels.
 ///
 /// # Errors
-/// Not a fuse bank, no such output, or text that does not read as a fuse's rating.
+/// Neither of the two, no such output, or text that does not read as a fuse's rating or a current.
 pub(crate) fn with_output_rating(
     d: &Device, who: &str, outputs: &std::collections::BTreeSet<String>, n: &str, text: Option<&str>,
 ) -> Result<Device, CmdError> {
     let shown: String = n.chars().take(12).collect();
+    if let DeviceType::Protection(Protection::ElectronicProtector(p)) = &d.device_type {
+        let mut p = p.clone();
+        let text = text.map(str::trim).filter(|s| !s.is_empty());
+        let channel = n.parse::<u8>().ok().filter(|_| outputs.contains(n));
+        match (channel, text) {
+            (Some(c), Some(t)) => {
+                let mut amps = None;
+                if ecad_model::objects::devices::fields::put::<ecad_model::geometry::units::Amps>(&mut amps, Some(t)).is_err() {
+                    return Err(CmdError::refused(format!("{who}:{c} is set to a current, such as 4 A, not '{t}'.")));
+                }
+                p.settings.extend(amps.map(|a| (c, a)));
+            }
+            (None, Some(_)) => return Err(CmdError::refused(format!("{who} has no channel {shown}."))),
+            (_, None) => p.settings.retain(|c, _| c.to_string() != n),
+        }
+        let device_type = DeviceType::Protection(Protection::ElectronicProtector(p));
+        return match device_type.problem().filter(|_| d.device_type.problem().is_none()) {
+            Some(p) => Err(CmdError::refused(format!("{who}:{shown}: {p}."))),
+            None => Ok(Device { device_type, ..d.clone() }),
+        };
+    }
     let DeviceType::Protection(Protection::FuseBank(bank)) = &d.device_type else {
         return Err(CmdError::refused(format!("rating.{shown} is for a fuse bank's fuses; {who} is not a fuse bank.")));
     };
@@ -206,7 +234,7 @@ pub struct RatedAt {
 }
 
 /// What device `c`, a protective device, a switching device or a supply, is rated or set at: one [`RatedAt`], or for a fuse bank one
-/// for each different fuse rating. A contactor says its AC-3 current, else its thermal one; a power supply its output
+/// for each different fuse rating and for a protector one for each current its channels are set to. A contactor says its AC-3 current, else its thermal one; a power supply its output
 /// current, else its power; a transformer its power, and sorts by its output current. Empty for any other device, and
 /// when none of these is set.
 pub fn rated_at(doc: &ecad_model::Document, c: ecad_model::DeviceId) -> Vec<RatedAt> {
@@ -226,6 +254,14 @@ fn rated_by_type(t: &DeviceType) -> Vec<RatedAt> {
     };
     let bank = match t {
         DeviceType::Protection(Protection::FuseBank(bank)) => bank,
+        // Each current its channels are set to, once.
+        DeviceType::Protection(Protection::ElectronicProtector(p)) => {
+            let mut set: Vec<f64> = p.settings.values().map(|a| a.0).collect();
+            set.sort_by(f64::total_cmp);
+            set.dedup();
+            let at = |a: f64| RatedAt { parts: vec![("current", ecad_model::geometry::units::Amps(a).to_string())], amps: Some(a) };
+            return set.into_iter().map(at).collect();
+        }
         // With a setting range typed, that says what it is set at.
         DeviceType::Protection(Protection::MotorBreaker(m)) if m.current_range.is_some() => {
             return one(&["current_range", "trip_class"], m.current_range.map(|r| r.high.0));

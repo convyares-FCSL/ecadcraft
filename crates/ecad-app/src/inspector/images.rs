@@ -73,7 +73,7 @@ pub fn picked(t: &mut App) -> Option<Picked> {
 }
 
 /// `v` as a length is typed: up to two decimals.
-fn mm(v: f64) -> String {
+pub(crate) fn mm(v: f64) -> String {
     let s = format!("{v:.2}");
     s.trim_end_matches('0').trim_end_matches('.').to_string()
 }

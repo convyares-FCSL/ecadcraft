@@ -40,6 +40,8 @@ pub struct PointRow {
     pub polarity: Option<ecad_model::Polarity>,
     /// Marked not used.
     pub not_used: bool,
+    /// The heading over the group it belongs to.
+    pub heading: Option<String>,
     /// Whether a line ends on it: a wired point is not marked.
     pub wired: bool,
 }
@@ -89,7 +91,7 @@ pub struct DeviceDetails {
     pub links: Vec<LinkRow>,
     /// The points drawn on the selected symbol, each once.
     pub points: Vec<PointRow>,
-    /// It passes power from a supply side to its outputs (a power supply, a transformer), so its points have a side.
+    /// It passes power from a supply side to its outputs (a power supply, a transformer, a breaker), so its points have a side.
     pub has_sides: bool,
     pub placed: Option<Placed>,
     /// The device's connection points (its own checks are about these or the device).
@@ -100,6 +102,10 @@ pub struct DeviceDetails {
     pub sizes: Vec<(TextKind, String)>,
     /// The selected symbol's own description (a contact: what it switches), empty when none.
     pub symbol_description: String,
+    /// The selected symbol is locked in place.
+    pub locked: bool,
+    /// The selected symbol is an additional main symbol: it can be made the main one.
+    pub additional: bool,
     /// Its device's contact table's stored offset from the head (mm), when it was moved there.
     pub table_offset: Option<(f64, f64)>,
 }
@@ -156,7 +162,9 @@ pub(crate) fn build(doc: &Document, c: DeviceId, rep: RepresentationId, kinds: &
         };
         d.symbol_words = if labels.is_empty() { role } else { format!("{role} {points}") };
         d.place = place_of(&mut places, r);
+        d.additional = r.role.part() == Some(ecad_model::PartRole::Additional);
         d.symbol_description = r.description.as_ref().map(ToString::to_string).unwrap_or_default();
+        d.locked = r.locked;
         d.table_offset = match doc.devices().get(&c).map(|x| &x.device_type) {
             Some(ecad_model::DeviceType::Switching(s)) => match s.contact_table {
                 Some(ecad_model::objects::devices::ContactTable::At { dx, dy }) => Some((dx, dy)),
@@ -180,7 +188,8 @@ pub(crate) fn build(doc: &Document, c: DeviceId, rep: RepresentationId, kinds: &
     d.drawn = drawn;
     d.drawn_count = drawn_count;
     d.links = links(doc, c, deps);
-    d.has_sides = doc.devices().get(&c).is_some_and(|x| matches!(x.device_type, ecad_model::DeviceType::PowerSupply(_)));
+    d.has_sides = doc.devices().get(&c).is_some_and(|x| matches!(x.device_type, ecad_model::DeviceType::PowerSupply(_)))
+        || ecad_electrical::circuits::trace::is_protective_component(doc, c);
     // Connections: each connection point, its net's wire number and the other points on it, and whether it is
     // drawn on the selected symbol.
     let conn = doc.connectivity();
@@ -207,7 +216,15 @@ pub(crate) fn build(doc: &Document, c: DeviceId, rep: RepresentationId, kinds: &
             if let Some(x) = doc.connection_points().get(&t).filter(|_| !d.points.iter().any(|p| p.name == name)) {
                 let wired = ecad_electrical::devices::commands::point_not_used::wired;
                 let wired = doc.connection_points_of(c).any(|(o, _)| wired(doc, o) && ecad_electrical::devices::merge::label_of(doc, o) == name);
-                d.points.push(PointRow { name, takes: x.accepts.get(), role: x.role, polarity: x.polarity, not_used: x.not_used, wired });
+                d.points.push(PointRow {
+                    name,
+                    takes: x.accepts.get(),
+                    role: doc.point_role(t),
+                    polarity: x.polarity,
+                    not_used: x.not_used,
+                    heading: x.heading.as_ref().map(ToString::to_string),
+                    wired,
+                });
             }
         }
         let Some(net) = net else {

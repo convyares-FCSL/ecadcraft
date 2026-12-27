@@ -65,7 +65,7 @@ fn strip_writes_by_the_agent_then_refused_with_writes_off_on_the_saved_project()
         // An over core (4 members, 3 offered) is a Checks row, not a refusal.
         let ck = c.exec("checks", json!({"kinds": ["too-many-cores"]}));
         assert_eq!(ck["checks"].as_array().map(Vec::len), Some(1), "{ck}");
-        c.exec("newpage", json!({"generated": "cables"}));
+        c.exec("newpage", json!({"report": "Cable schedule"}));
         assert_eq!(by_agent(&mut c).0, "New page");
         // `u` through MCP takes back the agent's page; redo puts it back.
         let n = c.log().len();
@@ -94,7 +94,7 @@ fn strip_writes_by_the_agent_then_refused_with_writes_off_on_the_saved_project()
         ("setprop", json!({"cable": cable, "key": "cores", "value": "7G"})),
         ("cablecore", json!({"cable": cable, "cores": ["1", "2", "3", "GNYE"]})),
         ("newpage", json!({"generated": "terminal_blocks", "strip": strip})),
-        ("newpage", json!({"generated": "cables"})),
+        ("newpage", json!({"report": "Cable schedule"})),
     ] {
         let m = c.refused("execute", json!({"command": cmd, "params": params}));
         assert_eq!(m, policy::WRITES_OFF, "{cmd} {params}");

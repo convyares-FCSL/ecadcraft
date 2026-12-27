@@ -61,17 +61,19 @@ prompts; Enter finishes, Esc cancels).",
 newpage, openpage, ecadinspect. Drawing commands work as usual.",
 ];
 
-/// What the page name box does on OK.
+/// What the name box does on OK.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum NameBoxKind {
     /// `newpage` with the typed title; the new page is shown.
     New,
     /// `renamepage` of this page with the typed title.
     Rename(PageId),
+    /// `pinlabel` of this connector pin with the typed name.
+    Pin(ecad_model::ConnectionPointId),
 }
 
-/// The small page name box opened by the New Page tool and Rename Page and the Project
-/// panel's **+**: prefilled, OK or Enter runs one command (one transaction,
+/// The small name box opened by the New Page tool, Rename Page, the Project
+/// panel's **+** and Rename pin: prefilled, OK or Enter runs one command (one transaction,
 /// one `u`), Cancel or Esc does nothing.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct NameBox {
@@ -214,8 +216,8 @@ pub struct App {
     pub(crate) branch: BranchView,
     /// What each copy the app keeps was built for.
     pub seen: Seen,
-    /// The open dialogs and what they wait on.
-    pub dialogs: Dialogs,
+    /// The open dialogs and what they wait on. Boxed: a third of the app's own size, which is moved whole as it starts.
+    pub dialogs: Box<Dialogs>,
 }
 
 /// The project's files: snapshots, the file dialog, Save As and closing.
@@ -241,6 +243,12 @@ pub struct Files {
     pub open_web: fn(&ecad_model::naming::web::WebAddress) -> std::io::Result<()>,
     /// A close or quit that waits until the file has everything; the window says that it is saving.
     pub(crate) leaving: Option<Leaving>,
+    /// The window's own Save As is under way beside the drawing ([`App::follow_copy`]).
+    pub(crate) copying: bool,
+    /// What waits until it has ended; the window says so.
+    pub(crate) after_copy: Option<AfterCopy>,
+    /// What the bottom bar is to say next.
+    pub(crate) say: Option<String>,
     /// What New or Open asked for while a project was open: done once the project has closed,
     /// dropped when that close is cancelled.
     pub(crate) after_close: Option<AfterClose>,
@@ -262,6 +270,12 @@ pub struct Files {
     /// The read of [`Files::opening`], and which request it answers.
     pub(crate) open_job: ecad_engine::background::Jobs<Result<ecad_engine::project::Opening, ecad_engine::ProjectFileError>>,
     pub(crate) open_serial: u64,
+    /// A project was opened whose day's copy is still to be asked for.
+    pub(crate) copy_due: bool,
+    /// A file that could not be read whole: its copies are looked for.
+    pub(crate) unread: Option<crate::shell::copies::Unread>,
+    /// The copies offered in its place.
+    pub(crate) offer: Option<crate::shell::copies::Offer>,
 }
 
 /// What is done once the file has everything ([`App::leave`]).
@@ -273,6 +287,14 @@ pub(crate) enum Leaving {
     Window,
     /// The wait is over and the window is on its way out.
     Ready,
+}
+
+/// What waits for a Save As under way.
+pub(crate) enum AfterCopy {
+    /// The close that asked for it goes on.
+    Close(Closing),
+    /// Another Save As is asked for, with the close that waits for that one.
+    SaveAs(Option<Closing>),
 }
 
 /// What follows the close that New or Open started.
@@ -357,6 +379,8 @@ pub struct Seen {
     pub(crate) book_pages: Option<((u64, u64, Option<u64>), usize)>,
     /// The pages show Wire order (the open project's view, read each frame).
     pub(crate) wire_order: bool,
+    /// The pages show hidden text (the open project's view, read each frame).
+    pub(crate) hidden_text: bool,
     /// The open project draws its T's as angles (its setting, read each frame).
     pub(crate) tee_angle: bool,
     /// The Labels card showed a device's BOM number in the last frame.
@@ -385,8 +409,14 @@ pub struct Dialogs {
     pub merge: Option<crate::history::merge_dialog::MergeDialog>,
     /// Add to project (a generated page), when open.
     pub add_page: Option<crate::pages::add_page::AddPage>,
+    /// Add to project or Update page from a list whose choices a report page takes, when open.
+    pub to_page: Option<crate::reports::to_page::ToPage>,
     /// The Renumber dialog, also Finalise numbering, when open.
     pub renumber: Option<crate::devices::renumber_dialog::RenumberDialog>,
+    /// Take numbers off, when open.
+    pub take_off: Option<crate::wires::numbers::TakeOff>,
+    /// Find and replace, when open.
+    pub find_text: Option<crate::pages::find_text::FindText>,
     /// The Labels dialog, when open.
     pub labels: Option<crate::reports::labels::LabelsDialog>,
     /// The Save as Excel dialog, when open.
@@ -513,6 +543,9 @@ impl App {
                 list_projects: crate::shell::host::host().list_projects,
                 open_web: crate::shell::host::host().open_web,
                 leaving: None,
+                copying: false,
+                after_copy: None,
+                say: None,
                 after_close: None,
                 pending_new: None,
                 pending_open: None,
@@ -523,6 +556,9 @@ impl App {
                 opening: None,
                 open_job: Default::default(),
                 open_serial: 0,
+                copy_due: false,
+                unread: None,
+                offer: None,
             },
             command: CommandField { text: String::new(), hint: None, focus: false, focus_drawing: false },
             hover: Hover { under: None, lines: None, delay: HOVER_DELAY, other: None },
@@ -538,13 +574,14 @@ impl App {
                 followed: None,
                 book_pages: None,
                 wire_order: false,
+                hidden_text: false,
                 tee_angle: false,
                 bom_number_shown: false,
                 props_seen: None,
                 props_rebuilds: 0,
                 frame_checked: Vec::new(),
             },
-            dialogs: Dialogs {
+            dialogs: Box::new(Dialogs {
                 notice: None,
                 preview: None,
                 name_box: None,
@@ -555,14 +592,17 @@ impl App {
                 revisions: None,
                 merge: None,
                 renumber: None,
+                take_off: None,
+                find_text: None,
                 labels: None,
                 excel: None,
                 import_list: None,
                 add_page: None,
+                to_page: None,
                 issue_prompt: None,
                 issue_after_finalise: None,
                 new_page_folder: None,
-            },
+            }),
         }
     }
 
@@ -705,8 +745,13 @@ impl App {
         }
         self.poll_from_3d(ctx);
         self.after_logic();
+        self.tend_copies();
         self.autosave(ctx);
+        self.follow_copy();
         self.go_on_leaving(ctx);
+        if let Some(words) = self.files.say.take() {
+            crate::shell::status_bar::say(ctx, &words);
+        }
         if std::mem::take(&mut self.cad.quit_requested) {
             ctx.send_viewport_cmd(egui::ViewportCommand::Close);
         }
@@ -716,12 +761,24 @@ impl App {
     }
 
     /// Files dropped on the window are taken before the page view's frame, which would open a drawing in place of the
-    /// page shown; the command line says they were not opened.
+    /// page shown. The first project file among them opens in place of the open project, unless it is that one; with none
+    /// the command line says that nothing was opened.
     fn take_drops(&mut self, ctx: &egui::Context) {
         let dropped = ctx.input_mut(|i| std::mem::take(&mut i.raw.dropped_files));
-        if !dropped.is_empty() {
-            self.cad.session.echo(tr!("shell.app.files_dropped_on_the_window_are"));
+        if dropped.is_empty() {
+            return;
         }
+        let is_project = |p: &std::path::Path| p.extension().is_some_and(|e| e.eq_ignore_ascii_case("ecad"));
+        let Some(path) = dropped.iter().map(|f| f.path()).find(|p| is_project(p)).map(std::path::Path::to_path_buf) else {
+            self.cad.session.echo(tr!("shell.app.no_project_file_dropped"));
+            return;
+        };
+        let own = self.status().and_then(|s| s.file.path);
+        if own.is_some_and(|own| ecad_store::disk::same_path(&path, std::path::Path::new(&own))) {
+            self.set_home(false);
+            return;
+        }
+        self.open_in_place(path.to_string_lossy().into_owned());
     }
 
     /// Lay out the app's dialogs, the debugger (when open), the shell with
@@ -756,11 +813,15 @@ impl App {
         self.report_windows(ui.ctx());
         self.merge_windows(ui.ctx());
         self.renumber_window(ui.ctx());
+        self.take_off_window(ui.ctx());
+        self.find_text_window(ui.ctx());
         self.window_from_3d(ui.ctx());
+        self.delete_enclosure_window(ui.ctx());
         self.import_list_window(ui.ctx());
         self.labels_window(ui.ctx());
         self.excel_window(ui.ctx());
         self.add_page_window(ui.ctx());
+        self.show_to_page(ui.ctx());
         self.issue_prompt_window(ui.ctx());
         self.preview_window(ui.ctx());
         self.symbol_search(ui.ctx());
@@ -869,11 +930,11 @@ impl App {
             // Update map: the tree is re-read only when its version moved (pages added, removed,
             // renamed or moved, page properties, folder ops, a page becoming (un)available).
             panel.sync(serial, p.page_list_version(), || Some(p.tree_rows()));
-            // Folder start numbers and the pages Delete takes, when anything changed.
+            // Folder start numbers and the panel layout pages, when anything changed.
             if panel.starts_at != Some(p.change_count()) {
                 let doc = p.ledger.document();
                 panel.starts = ecad_electrical::pages::page_types::starts(doc);
-                panel.deletable = doc.page_order().iter().copied().filter(|pg| ecad_electrical::pages::page_types::deletable(doc, *pg)).collect();
+                panel.layouts = doc.pages().iter().filter_map(|(pg, x)| Some((*pg, x.kind.enclosure()?))).collect();
                 panel.starts_at = Some(p.change_count());
             }
             // Every report's sheets (each a row of the Book) and the one shown, when the project, the page list, the shown

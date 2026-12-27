@@ -66,27 +66,29 @@
   undo + ["Polyline"]
 > di 1000,0 1010,5
   said: Command: DIST
-  said: Distance = 11.1803,  Angle = 27
-  said: Delta X = 10.0000,  Delta Y = 5.0000
+  prompt: "Specify first point:"
+  band: [line #0 a 1000,0 b 1010,5]
   last point: 1010,5
+> 
+  prompt: null
+  band: []
 > di 1000,0 m 1010,0
   said: Command: DIST
-  said: Distance = 10.0000
   prompt: "Specify next point or [Undo/Total] <Total>:"
   band: [line #0 a 1000,0 b 1010,0; line #0 a 1010,0 b 0,0]
   last point: 1010,0
 > 1010,10
-  said: Distance = 20.0000
   band: [line #0 a 1000,0 b 1010,0; line #0 a 1010,0 b 1010,10; line #0 a 1010,10 b 0,0]
   last point: 1010,10
 > u
   band: [line #0 a 1000,0 b 1010,0; line #0 a 1010,0 b 0,0]
 > 1020,0
-  said: Distance = 20.0000
   band: [line #0 a 1000,0 b 1010,0; line #0 a 1010,0 b 1020,0; line #0 a 1020,0 b 0,0]
   last point: 1020,0
 > t
-  said: Distance = 20.0000
+  prompt: "Specify first point:"
+  band: [line #0 a 1000,0 b 1010,0; line #0 a 1010,0 b 1020,0]
+> 
   prompt: null
   band: []
 > line 0,0
@@ -96,10 +98,13 @@
   last point: 0,0
 > 'di 1,1 4,5
   said: >>DIST
-  said: Distance = 5.0000,  Angle = 53
-  said: Delta X = 3.0000,  Delta Y = 4.0000
-  said: Resuming LINE command.
+  prompt: "Specify first point:"
+  band: [line #0 a 1,1 b 4,5]
   last point: 4,5
+> 
+  said: Resuming LINE command.
+  prompt: "Specify next point or [Undo]:"
+  band: [line #0 a 0,0 b 0,0]
 > 9,9
   band: [line #0 a 9,9 b 0,0]
   last point: 9,9
@@ -119,7 +124,9 @@
   band: [lwPolyline #0 closed true vertices [{p 1000,0}; {p 1010,0}; {p 1020,20}; {p 0,0}]]
   last point: 1020,20
 > 
-  said: Area = 100.0000, Perimeter = 60.6450
+  prompt: "Specify first corner point or [Object/Add area/Subtract area]:"
+  band: [lwPolyline #0 closed true vertices [{p 1000,0}; {p 1010,0}; {p 1020,20}]]
+> 
   prompt: null
   band: []
 > aa
@@ -128,7 +135,7 @@
 > 
   prompt: "Select objects:"
 > 1130,20
-  said: Area = 1256.6371, Perimeter = 125.6637
+> 
   prompt: null
 > aa a 1000,0 1010,0 1010,10
   said: Command: AREA
@@ -136,13 +143,9 @@
   band: [lwPolyline #0 closed true vertices [{p 1000,0}; {p 1010,0}; {p 1010,10}; {p 0,0}]]
   last point: 1010,10
 > 
-  said: Area = 50.0000, Perimeter = 34.1421
-  said: Total area = 50.0000
   prompt: "(ADD mode) Specify first corner point or [Object/Subtract area]:"
   band: []
 > s o 1130,20
-  said: Area = 1256.6371, Perimeter = 125.6637
-  said: Total area = -1206.6371
   prompt: "(SUBTRACT mode) Select objects:"
 > 
   prompt: "(SUBTRACT mode) Specify first corner point or [Object/Add area]:"
@@ -154,9 +157,9 @@
   prompt: "(SUBTRACT mode) Specify first corner point or [Object/Add area]:"
   band: []
 > :run dist {"p1": [1,2], "p2": [4,6]}
-  answer: {angle 53.130102 distance 5 dx 3 dy 4 message "Distance = 5.0000,  Angle = 53\nDelta X = 3.0000,  Delta Y = 4.0000"}
+  answer: {distance 5 horizontal 3 unit "mm" vertical 4}
 > :run area {"points": [[0,0],[10,0],[10,5]]}
-  answer: {area 25 message "Area = 25.0000, Perimeter = 26.1803" perimeter 26.18034}
+  answer: {area 25 perimeter 26.18034 unit "mm"}
 > :run dist {"p1": [0,0]}
   answer: {error "invalid parameters for `dist`: `p2` ([x, y]) is required"}
 > line 1500,0 1510,0

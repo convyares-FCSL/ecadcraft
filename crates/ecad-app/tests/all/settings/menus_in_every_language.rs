@@ -7,7 +7,6 @@ use ecad_app::shell::Workspace;
 use ecad_app::shell::state::Companion;
 use ecad_model::DeviceId;
 use egui_kittest::kittest::Queryable;
-use serde_json::json;
 
 type H = egui_kittest::Harness<'static, ecad_app::shell::app::App>;
 
@@ -70,7 +69,7 @@ fn the_parts_lists_last_rating_column_turns_off_in_every_language() {
         let columns = |h: &H| h.state().dialogs.reports.as_ref().unwrap().shown_table().headers.len();
         let without = columns(&h);
         let word = ecad_electrical::reports::bom::rating_column_choices()[0].0;
-        h.state_mut().cad.run("setdefault", json!({"level": "project", "key": "bom.column.rating", "value": word})).unwrap();
+        h.state_mut().cad.run("report", crate::common::parts_list_with(&[&format!("rating_{word}")])).unwrap();
         h.run_steps(4);
         assert!(columns(&h) > without, "{language}: the column is on");
         click(&mut h, language, "Columns \u{25be}");

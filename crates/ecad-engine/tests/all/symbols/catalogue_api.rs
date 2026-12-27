@@ -25,7 +25,7 @@ fn one<'a>(v: &'a [Anchor], f: impl Fn(&TextRole) -> bool, what: &str, key: &str
     m[0]
 }
 
-/// Every entry has a family; the 21 starters are `Basic`; the other keys are in their families.
+/// Every entry has a family; the 22 starters are `Basic`; the other keys are in their families.
 #[test]
 fn families() {
     let old = [
@@ -43,6 +43,7 @@ fn families() {
         "lamp",
         "motor3",
         "motor1",
+        "motordc",
         "trafo",
         "terminal_block",
         "di",
@@ -71,6 +72,12 @@ fn families() {
         "mcb3",
         "mpcb3",
         "overload3",
+        "ecp2",
+        "ecp4",
+        "ecp8",
+        "ecpfeed",
+        "ecpchannel",
+        "ecpreset",
     ] {
         assert!(matches!(s(k).family, SymbolFamily::Protection), "{k}");
     }
@@ -113,7 +120,7 @@ fn kinds() {
     for k in ["co", "swco"] {
         assert_eq!(s(k).kind, Kind::ChangeOver, "{k}");
     }
-    for k in ["power1", "power2", "power4", "ssrout"] {
+    for k in ["power1", "power2", "power4", "ssrout", "ecpchannel", "ecpreset"] {
         assert_eq!(s(k).kind, Kind::Fixed { exclusive: false }, "{k}");
     }
     for k in ["floatno", "rollerno", "interlockno", "pressureno", "flowno"] {
@@ -129,7 +136,7 @@ fn kinds() {
             continue;
         }
         let contacts = ["floatno", "rollerno", "interlockno", "floatnc", "rollernc", "interlocknc", "pressureno", "pressurenc", "flowno", "flownc"];
-        if !["co", "swco", "power1", "power2", "power4", "ssrout"].iter().chain(&contacts).any(|k| *k == e.key) {
+        if !["co", "swco", "power1", "power2", "power4", "ssrout", "ecpchannel", "ecpreset"].iter().chain(&contacts).any(|k| *k == e.key) {
             assert_eq!(s(&e.key).kind, Kind::Fixed { exclusive: true }, "{}", e.key);
         }
     }

@@ -51,8 +51,6 @@ pub const NOW: &str = "Now";
 pub const NO_AGENT: &str = "No agent";
 /// What an agent may do: the choice's stable id (each segment's author id starts with it).
 pub const MAY: &str = "agent.access.may";
-/// Why Review and Merge into main are greyed.
-pub const BRANCH_LATER: &str = "An agent changes the project itself today, and undo is the way back. Working on its own branch comes later.";
 pub const CHANGES: &str = "Changes";
 /// The Now line with no agent connected, by whether access is on.
 pub const NO_AGENT_ON: &str = "No agent connected. Start ecad-mcp --connect with this port in your agent's MCP settings.";
@@ -405,11 +403,6 @@ fn changes(ui: &mut egui::Ui, v: &AgentView, undo: Option<&(String, Option<&'sta
             acts.push(Act::Session(SessionDo::Undo, None));
         }
     }
-    // An agent on its own branch, reviewed and merged, is placed and not built: it changes the project itself.
-    ui.horizontal_wrapped(|ui| {
-        ui.add(prim::Button::new(tr!("agent.panel.review")).small().disabled(crate::text::label(BRANCH_LATER)));
-        ui.add(prim::Button::new(tr!("agent.panel.merge_into_main")).small().disabled(crate::text::label(BRANCH_LATER)));
-    });
 }
 
 /// Whether `line` is the `ui.agentpanel` command.

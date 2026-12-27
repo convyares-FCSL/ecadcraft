@@ -9,7 +9,7 @@ use ecad_app::shell::app::App;
 use ecad_app::shell::cards::Card;
 use ecad_app::shell::state::{LeftTab, RightTab, ShellState, Workspace};
 use ecad_app::shell::{layout, ribbon, status_bar, title_bar, tool_strip};
-use eframe::egui::{Rect, pos2, vec2};
+use eframe::egui::{Key, Rect, pos2, vec2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 
@@ -131,22 +131,17 @@ fn the_frame_shows_its_buttons_and_they_open_what_they_name() {
     assert!(h.query_by_label("Rail (I)").is_none(), "a panel layout's tools are in Panels");
     // No revision pill in the title bar; Checks is in the bottom bar.
     assert!(h.query_by_label_contains(title_bar::CHECKS_PILL).is_some());
-    // View ▸ Panels ▸ Browser opens the Book; pressed again it closes.
-    {
-        use egui_kittest::kittest::NodeT;
-        let heads: Vec<_> = h.query_all_by_label("Browser").map(|n| n.accesskit_node().id()).collect();
-        h.get_by_label("View").click();
-        h.run_steps(3);
-        let button = |h: &Harness<'static, App>| {
-            h.query_all_by_label("Browser").find(|n| !heads.contains(&n.accesskit_node().id())).expect("View ▸ Panels ▸ Browser").rect().center()
-        };
-        let at = button(&h);
-        crate::common::click(&mut h, at);
-        assert!(h.state().card_is_open(Card::Browser) && h.state().shell.slots.and_then(|s| s.bodies[Card::Browser.index()]).is_some());
-        let at = button(&h);
-        crate::common::click(&mut h, at);
+    // View ▸ Panels lists the panels; Browser unticked is gone from the page, ticked it is back.
+    h.get_by_label("View").click();
+    h.run_steps(3);
+    crate::shell::on_the_demo::ribbon(&mut h, "Panels");
+    let browser_shown = |h: &Harness<'static, App>| h.state().shell.slots.is_some_and(|s| s.card_heads[Card::Browser.index()].is_positive());
+    for on in [false, true] {
+        crate::shell::side_panels::tick(&mut h, Card::Browser);
+        assert_eq!(browser_shown(&h), on);
     }
-    assert!(!h.state().card_is_open(Card::Browser));
+    h.key_press(Key::Escape);
+    h.run_steps(3);
     // The Device card starts closed; its header opens it, pressed again it closes.
     let head =
         |h: &Harness<'static, App>| h.state().shell.slots.map(|s| s.card_heads[Card::Device.index()].center()).expect("the Device card's header");

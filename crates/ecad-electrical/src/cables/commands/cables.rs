@@ -454,7 +454,9 @@ fn take_fields(mut cable: ecad_model::Cable, state: ecad_model::naming::tag::Tag
         .and_then(|d| Some(d.trim().to_string()).filter(|d| !d.is_empty()))
         .and_then(|d| ecad_model::objects::devices::Description::new(&d).ok());
     // The planned ends: their fields (the inputs are checked before).
+    let ports = [cable.ends.from.port.take(), cable.ends.to.port.take()];
     cable.ends = Box::default();
+    [cable.ends.from.port, cable.ends.to.port] = ports;
     let moved: Vec<(String, String)> =
         cable.properties.iter().filter(|(k, _)| k.starts_with("gland.") || k.starts_with("end.")).map(|(k, v)| (k.clone(), v.clone())).collect();
     for (k, v) in moved {
@@ -667,6 +669,7 @@ pub(crate) fn edit_ops(
         let ends = crate::cables::ends(doc, k);
         let to = ends.devices(crate::cables::Side::To).min_by_key(|d| (crate::devices::tags::tag_shown_of(doc, *d).unwrap_or_default(), *d));
         cable.from_end = to.or(cab.from_end);
+        std::mem::swap(&mut cable.ends.from.port, &mut cable.ends.to.port);
     }
     crate::styles::cable::sync_offered_cores(doc, cab, &mut cable);
     ops.extend(Op::modify_cable(k, cab, cable));

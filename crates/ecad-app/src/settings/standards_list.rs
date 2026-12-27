@@ -1,5 +1,5 @@
 //! Settings ▸ Standards as column sets on the shared table: every default of the
-//! registry with its value and an origin badge. The style catalogues (text styles
+//! registry with its value and an origin badge, but for those Publish sets ([`entries`]). The style catalogues (text styles
 //! among them, one row per style, not per kind) are [`crate::settings::style_catalogues`].
 //!
 //! **Update map.** The rows show the project's values (resolved at project scope), so only a
@@ -79,6 +79,12 @@ impl PartialEq for Row {
     }
 }
 
+/// The defaults Settings shows: the registry's, but for what is set in Publish.
+pub(crate) fn entries() -> impl Iterator<Item = &'static Entry> {
+    let in_publish = |e: &Entry| ecad_electrical::defaults::print::IN_PUBLISH.iter().any(|p| p.key == e.key);
+    ecad_drawing_style::REGISTRY.entries().filter(move |e| !in_publish(e))
+}
+
 fn row(doc: &Document, entry: &'static Entry) -> Row {
     let r = ecad_model::registry::resolve(doc, entry, ecad_model::registry::Scope::project());
     Row { entry, value: value_text(entry, &r), from: r.from }
@@ -133,14 +139,14 @@ impl Default for DefaultsSource {
 impl DefaultsSource {
     /// Every row from `doc` (first show, new project).
     pub fn build(&mut self, doc: &Document) {
-        self.rows = ecad_drawing_style::REGISTRY.entries().map(|e| row(doc, e)).collect();
+        self.rows = entries().map(|e| row(doc, e)).collect();
         self.keys = (0..self.rows.len()).filter_map(|i| u16::try_from(i).ok()).collect();
     }
 
     /// Resolve every entry again and return the rows whose value or source changed.
     pub fn patch(&mut self, doc: &Document) -> Changed<u16> {
         let mut touched = Vec::new();
-        for (i, e) in ecad_drawing_style::REGISTRY.entries().enumerate() {
+        for (i, e) in entries().enumerate() {
             let fresh = row(doc, e);
             match self.rows.get_mut(i) {
                 Some(r) if *r == fresh => {}

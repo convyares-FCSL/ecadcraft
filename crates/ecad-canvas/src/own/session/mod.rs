@@ -30,9 +30,10 @@ pub use command::{
     set_extension_commands,
 };
 pub use owner::{
-    ClipboardCopy, Commit, DocumentOwner, Extensions, MAX_MARK_SIZE, MAX_MARKS, Mark, MarkShape, OwnerRef, Provenance, Source, Start, Verdict,
+    ClipboardCopy, Commit, DocumentOwner, Extensions, MAX_MARK_SIZE, MAX_MARKS, Mark, MarkShape, OwnerRef, Provenance, Source, Standing, Start,
+    Verdict,
 };
-pub use prompt::{Accept, Drag, Input, Interactive, Prompt, Says, Step};
+pub use prompt::{Accept, Drag, Input, Interactive, Measured, Prompt, ReadIn, Says, Sized, Step, TypedFrom};
 pub use run::Running;
 pub use select::{Area, PendingWindow, SelectKind, SelectMode};
 pub use settings::Settings;
@@ -97,6 +98,8 @@ pub struct Session {
     pub last_point: Vec2,
     /// Where the cursor is on the page, after snaps.
     pub cursor: Vec2,
+    /// Where the pointer was and where the grid put the cursor for it ([`Session::pointed_at`]).
+    pointed: Option<(Vec2, Vec2)>,
     /// The tangent or perpendicular snap under the cursor, when the running command can use one.
     pub cursor_deferred: Option<Deferred>,
     /// The points the cursor rested on, and the paths from them.
@@ -126,6 +129,8 @@ pub struct Session {
     pub(in crate::own) selected_area: Option<Area>,
     /// A shape named for the point it is picked at ([`Session::input_object`]).
     pick_hint: Option<(Handle, Vec2)>,
+    /// The shapes no click, window or "all" selects.
+    pub left_out: std::collections::HashSet<Handle>,
     /// What was said to the user, last line last.
     pub log: Vec<String>,
     echoed: u64,

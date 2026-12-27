@@ -49,7 +49,7 @@ fn cable(h: &mut H, x: f64, potentials: &[&str], tag: &str) -> CableId {
     for (key, v) in [("cores", "4G1.5"), ("length", "12 m")] {
         h.run("setprop", json!({"cable": k.hex(), "key": key, "value": v})).unwrap();
     }
-    h.run("rating", json!({"cable": k.hex(), "load": "5"})).unwrap();
+    h.run("rating", json!({"cable": k.hex(), "current_drawn": "5"})).unwrap();
     k
 }
 
@@ -135,7 +135,7 @@ fn slashed(h: &mut H, from: [f64; 2], to: [f64; 2], tag: &str) -> CableId {
     for (key, v) in [("cores", "3G1.5"), ("length", "12 m")] {
         h.run("setprop", json!({"cable": k.hex(), "key": key, "value": v})).unwrap();
     }
-    h.run("rating", json!({"cable": k.hex(), "load": "5"})).unwrap();
+    h.run("rating", json!({"cable": k.hex(), "current_drawn": "5"})).unwrap();
     k
 }
 
@@ -274,4 +274,29 @@ fn a_cable_rated_below_the_supply_it_is_fed_from_is_a_warning() {
     assert_eq!(said(&mut h, "typed on it"), ["-W01 is rated 300/750 V, below its supply of 1000 V"]);
     let e = h.run("setstyle", json!({"catalogue": "cable", "id": ty, "fields": {"rated_voltage": "500/300 V"}})).unwrap_err();
     assert!(e.contains("300/500 V"), "{e}");
+}
+
+/// A core with no potential that lands on a PLC slot's common is the return of the supply beside it.
+#[test]
+fn a_slots_common_is_the_return_of_a_cable_that_lands_on_it() {
+    let mut h = H::new(0x0255_0613);
+    let t = h.run("ratingtable", json!({"name": "Test (synthetic)", "csv": SYNTHETIC})).unwrap();
+    h.run("setdefault", json!({"key": "rating.table", "level": "project", "value": t["id"]})).unwrap();
+    supplies(&mut h, &[("24V", "24 V DC")]);
+    h.run("place", json!({"symbol": "plccpu", "at": [50, 400]})).unwrap();
+    let di = ecad_model::DeviceId(id(&h.run("place", json!({"symbol": "plcdi", "at": [100, 400]})).unwrap(), "device"));
+    h.run("plcterminals", json!({"slot": di.hex(), "rows": "1;signal;0\n2;signal;1\n9;common;0-1"})).unwrap();
+    h.run("plcterminals", json!({"slot": di.hex(), "draw": ["9"], "at": [300, 10]})).unwrap();
+    for at in [[180, 0], [260, 0], [180, 10]] {
+        h.run("place", json!({"symbol": "terminal_block", "at": at})).unwrap();
+    }
+    h.run("wire", json!({"points": [[180, 0], [260, 0]], "potential": "24V"})).unwrap();
+    h.run("wire", json!({"points": [[180, 10], [300, 10]]})).unwrap();
+    let k: CableId = id(&h.run("cableslash", json!({"from": [220, -5], "to": [220, 15], "tag": "-W01"})).unwrap(), "cable");
+    for (key, v) in [("cores", "2x1.5"), ("length", "12 m")] {
+        h.run("setprop", json!({"cable": k.hex(), "key": key, "value": v})).unwrap();
+    }
+    h.run("rating", json!({"cable": k.hex(), "current_drawn": "5"})).unwrap();
+    let v = voltdrop(&mut h, k);
+    assert_eq!((v["supply"].as_str(), v["supply_from"].as_str()), (Some("24 V DC"), Some("from 24V")), "{v}");
 }

@@ -75,6 +75,42 @@ fn a_view_stays_good_while_another_thread_writes() {
     });
 }
 
+/// Readers that never pause: between them a view is always open. A save is not refused, as a new reader goes after it.
+#[test]
+fn a_save_gets_its_turn_among_readers_that_never_pause() {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::time::Duration;
+    let (_dir, path) = temp("turns");
+    put(&Database::create(&path).unwrap(), "a", "1");
+    let db = Database::open(&path, true).unwrap();
+    let done = AtomicBool::new(false);
+    let saved = std::thread::scope(|s| {
+        for _ in 0..8 {
+            s.spawn(|| {
+                while !done.load(Ordering::Relaxed) {
+                    let r = db.read().unwrap();
+                    std::thread::sleep(Duration::from_millis(2));
+                    let again = db.read().unwrap();
+                    for v in [&r, &again] {
+                        assert!(v.open_table(T).unwrap().get("a").unwrap().is_some());
+                    }
+                }
+            });
+        }
+        // Caught, so that the readers stop when a save is refused.
+        let saved = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            for _ in 0..5 {
+                std::thread::sleep(Duration::from_millis(20));
+                put(&db, "b", "2");
+                db.settle();
+            }
+        }));
+        done.store(true, Ordering::Relaxed);
+        saved
+    });
+    assert!(saved.is_ok(), "a save was refused");
+}
+
 /// A read that failed makes the engine refuse the handle, and the file is opened again. Reading it does not write it
 /// then either: it may be a damaged file, which is kept as it is.
 #[cfg(unix)]

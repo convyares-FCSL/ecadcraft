@@ -12,10 +12,14 @@ use super::{Change, MemoryStore, Persistence};
 
 /// The project's file side: where it is saved and what opening reported.
 pub struct Storage {
-    /// The writes that put the work in the file by themselves. First, so that it is dropped before the file's lock.
+    /// The Save As under way; before the file for the same reason as the writes.
+    pub(super) save_as: super::save_as::SaveAs,
+    /// The writes that put the work in the file by themselves. Before it, so that it is dropped before the file's lock.
     pub(super) autosave: super::autosave::Autosave,
     /// The check of the file's history beside the open project; before the file for the same reason.
     pub(super) history_check: super::history_check::Running,
+    /// The day's copy of the file; before the file for the same reason.
+    pub(super) daily_copy: super::daily_copy::Copying,
     /// The test-only project file in memory (`Persistence::TestStore`).
     pub store: MemoryStore,
     /// The recovery journal's writer thread. Before the file: it writes what it was sent while the file's lock is held.
@@ -39,7 +43,8 @@ pub struct Storage {
     pub exchange_folder: Option<crate::underlay::exchange_folder::Folder>,
     /// What the window and the command that updates a panel from 3D pass each other.
     pub from_3d: crate::from_3d::Handover,
-    /// Whether opening found nothing to tell a person beyond changes put back from the journal.
+    /// Whether what opening found can be said in passing: changes put back from the journal, or another window that has
+    /// the project open.
     pub open_plain: bool,
     /// The step each branch was at when this session first showed it.
     pub(super) started: std::collections::BTreeMap<ecad_file::schema::BranchId, u64>,
@@ -88,6 +93,8 @@ pub struct Display {
     pub shown: Option<crate::pointer::shown::Shown>,
     /// The revision opened read-only.
     pub revision_view: Option<crate::pages::commands::sheets::RevisionView>,
+    /// The revisions Compare holds, while it is open.
+    pub comparison: Option<crate::history::compare::Comparison>,
     /// Closing the page window leaves the project open with no active page instead of closing the
     /// project. Off by default (tests, MCP); the desktop app turns it on and off again while it
     /// closes the project or quits, so work that closing would lose is always asked about.
@@ -166,6 +173,12 @@ pub struct Defaults {
     pub(crate) last_caption: Option<String>,
     /// The Wire tool's potential for new wires; `None` is `auto`.
     pub wire_potential: Option<String>,
+    /// What Multi-wire draws next.
+    pub multi: crate::wires::multi::Choice,
+    /// The potential chosen for a part of a set, where the project has several.
+    pub multi_chosen: ecad_electrical::wires::multi::Chosen,
+    /// The spacing the set begun takes from what it starts on.
+    pub multi_taken: Option<f64>,
     /// The Location Box and Function Box tools draw a closed polyline (`true`) or a rectangle
     /// (`false`, the default): the drawing mode last chosen.
     pub(crate) box_polyline: bool,

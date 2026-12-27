@@ -92,7 +92,7 @@ pub(super) fn change_detail(a: &Document, s: &Document, obj: Obj) -> String {
                 let mut p = x.properties.clone();
                 p.extend(x.cable_type.as_ref().map(|t| (crate::document::doc::cable::CABLE_TYPE_KEY.to_string(), t.text())));
                 p.extend(x.length.map(|q| ("length".to_string(), format!("{q} m"))));
-                p.extend(x.load.map(|a| ("load".to_string(), a.to_string())));
+                p.extend(x.current_drawn.map(|a| ("current_drawn".to_string(), a.to_string())));
                 p.extend(x.protected_by.map(|d| ("protected_by".to_string(), d.device.hex())));
                 p
             }),
@@ -191,8 +191,7 @@ pub fn plan(inp: &Inputs<'_>, choices: &BTreeMap<String, Choice>) -> Plan {
     let one = one_place::of(inp);
     let real = inp.target;
     let inp = &Inputs { target: one.target.as_ref().unwrap_or(inp.target), source: one.source.as_ref().unwrap_or(inp.source), ..*inp };
-    let mut ctx =
-        Ctx { inp, choices, conflicts: Vec::new(), seen: BTreeSet::new(), problems: one.problems, unavailable: BTreeMap::new(), provisional: 0 };
+    let mut ctx = Ctx { problems: one.problems, ..Ctx::new(inp, choices) };
     let mut m = inp.target.clone();
     merge_objects(&mut ctx, &mut m, &objects);
     let kept_devices = keep_devices(&mut ctx, &mut m);

@@ -95,10 +95,8 @@ fn replacing_or_unsupported_edits_are_refused() {
     let page = h.first_page();
     let sym_item = h.symbol_item(c2);
     let sym_handle = h.handle_of(page, sym_item);
-    let cases: Vec<(&str, Value)> = vec![
-        ("explode", json!({"handles": [sym_handle.hex()]})),
-        ("break", json!({"handle": h.route_handle(page, w).hex(), "p1": [60, 10], "p2": [70, 10]})),
-    ];
+    let cases: Vec<(&str, Value)> =
+        vec![("explode", json!({"handles": [sym_handle.hex()]})), ("explode", json!({"handles": [h.route_handle(page, w).hex()]}))];
     for (cmd, params) in cases {
         let b = before(&mut h);
         let r = h.run(cmd, params);

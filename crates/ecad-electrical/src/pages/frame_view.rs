@@ -9,6 +9,7 @@
 //!   settings, the text and frame style choices, a frame, text or page style record, the standard,
 //!   the project's info, issue or a code it shows, a bound project key or a revision setting, a
 //!   property of `p`, `p` changed or moved, a page or folder added, removed or moved, a version.
+//! - A revision cloud added, removed or changed in place: its triangle ([`crate::releases::clouds::touched_by`]).
 //! - Every other effect, and every effect while no frame is shown, changes nothing.
 //!
 //! Before the commit it notes nothing, so a refused commit leaves the flag as it was. Open,
@@ -72,7 +73,7 @@ impl<'i> DerivedView<Inputs<'i>> for FrameView {
             return;
         }
         let Some((page, input)) = &self.shown else { return };
-        scope.0 = crate::pages::frames::touched_by(effect, *page, input);
+        scope.0 = crate::pages::frames::touched_by(effect, *page, input) || crate::releases::clouds::touched_by(cx.doc, effect);
     }
 
     fn update(&mut self, _doc: &Document, scope: FrameScope, _cx: &Inputs<'i>) -> Outcome {

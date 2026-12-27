@@ -26,7 +26,15 @@ fn circle(c: (f64, f64), radius: f64) -> Primitive {
 }
 
 pub(super) fn text(at: (f64, f64), height: f64, value: &str) -> Primitive {
-    Primitive::Text { at: p(at.0, at.1), height, rotation: Radians(0.0), value: value.into(), halign: Default::default(), valign: Default::default() }
+    Primitive::Text {
+        at: p(at.0, at.1),
+        height,
+        rotation: Radians(0.0),
+        value: value.into(),
+        halign: Default::default(),
+        valign: Default::default(),
+        width: None,
+    }
 }
 
 fn shifted(prims: Vec<Primitive>, dx: f64) -> Vec<Primitive> {
@@ -206,6 +214,12 @@ impl Connector {
             | K::Mcb3
             | K::Mpcb3
             | K::Overload3
+            | K::Ecp2
+            | K::Ecp4
+            | K::Ecp8
+            | K::Ecpfeed
+            | K::Ecpchannel
+            | K::Ecpreset
             | K::Fuse
             | K::Psu
             | K::Pbno
@@ -214,6 +228,7 @@ impl Connector {
             | K::Lamp
             | K::Motor3
             | K::Motor1
+            | K::Motordc
             | K::Trafo
             | K::TerminalBlock
             | K::TerminalBlockPe
@@ -311,7 +326,8 @@ impl Connector {
             | K::Chao
             | K::Chrtd
             | K::Chtc
-            | K::Chiol => return None,
+            | K::Chiol
+            | K::Chterm => return None,
         })
     }
 
@@ -384,10 +400,12 @@ impl Connector {
     }
 }
 
-/// A PLC slot body as the slot's power end: on each side that has
-/// points, an edge through them and dividers between neighbouring points and at both ends, down
-/// (or up) the header band; width the points' span plus 10, at least 20. The type word is the
-/// frame's type text now, not graphics.
+/// The grid of a PLC slot's terminals, and half a step of it, mm.
+const STEP: f64 = crate::plc::points::POINT_PITCH;
+const HALF: f64 = STEP / 2.0;
+
+/// A PLC slot body as the slot's power end: on each side that has points, an edge through them, half a step of the grid
+/// past the first and the last, and a line at each end of it down (or up) the header band. Its type is the frame's text.
 fn slot_body(points: &[(f64, f64)]) -> Vec<Primitive> {
     let mut g = Vec::new();
     for side in [1.0_f64, -1.0] {
@@ -397,14 +415,11 @@ fn slot_body(points: &[(f64, f64)]) -> Vec<Primitive> {
         }
         xs.sort_by(f64::total_cmp);
         let (lo, hi) = (xs.first().copied().unwrap_or(0.0), xs.last().copied().unwrap_or(0.0));
-        let pad = ((20.0 - (hi - lo)) / 2.0).max(5.0);
-        let (l, r) = (lo - pad, hi + pad);
+        let (l, r) = (lo - HALF, hi + HALF);
         let y = 25.0 * side;
         let d = y - HEADER_BAND * side;
         g.push(line((l, y), (r, y)));
-        let mut cuts = vec![l, r];
-        cuts.extend(xs.windows(2).filter_map(|w| Some((w.first()? + w.get(1)?) / 2.0)));
-        g.extend(cuts.into_iter().map(|x| line((x, y), (x, d))));
+        g.extend([l, r].into_iter().map(|x| line((x, y), (x, d))));
     }
     g
 }
@@ -432,10 +447,64 @@ fn fuse_bank(n: usize) -> Vec<Primitive> {
     g
 }
 
-/// Graphics of the sized keys (fuse banks, connectors).
+/// The distance between two channels of an electronic circuit protector: room for the current each is set to.
+const CHANNEL_PITCH: f64 = 10.0;
+/// The common line of a protector, inside its frame, that its feed gives to every channel.
+const FEED_LINE: f64 = 8.0;
+
+/// Whether symbol `key` of an electronic circuit protector draws its feed.
+fn has_feed(key: StarterKey) -> bool {
+    matches!(key, K::Ecp2 | K::Ecp4 | K::Ecp8 | K::Ecpfeed)
+}
+
+/// One channel of an electronic circuit protector at `x`, from the common line to its output: a circuit-breaker contact,
+/// and the electronic trip that measures its current.
+fn protector_channel(x: f64) -> Vec<Primitive> {
+    vec![
+        line((x, FEED_LINE), (x, 5.0)),
+        line((x - 0.75, 4.25), (x + 0.75, 5.75)),
+        line((x - 0.75, 5.75), (x + 0.75, 4.25)),
+        line((x, 0.0), (x - 2.0, 4.5)),
+        line((x, 0.0), (x, -2.0)),
+        rect((x - 2.5, -6.0), (x + 2.5, -2.0)),
+        text((x - 1.7, -4.9), 2.0, "I>"),
+        line((x, -6.0), (x, -15.0)),
+    ]
+}
+
+/// A symbol of an electronic circuit protector, drawn at its printed size: a frame, the feed to a common line, and its
+/// channels. Where a part of the device is drawn apart the common line leaves the frame dashed.
+fn protector(key: StarterKey) -> Vec<Primitive> {
+    if key == K::Ecpreset {
+        return vec![rect((-2.5, -2.5), (2.5, 2.5)), text((-0.8, -1.0), 2.0, "R"), line((0.0, 2.5), (0.0, 5.0))];
+    }
+    let channels = key.protector_channels().unwrap_or_default();
+    let first = if has_feed(key) { CHANNEL_PITCH } else { 0.0 };
+    let last = first + f64::from(channels.max(1) - 1) * CHANNEL_PITCH;
+    let mut g = Vec::new();
+    if has_feed(key) {
+        // The feed, and the 0 V its electronics take.
+        g.extend([line((0.0, 15.0), (0.0, FEED_LINE)), line((0.0, -15.0), (0.0, -7.0)), line((-1.5, -7.0), (1.5, -7.0))]);
+    }
+    if channels > 0 && has_feed(key) {
+        g.push(rect((-5.0, -10.0), (last + 7.5, 11.0)));
+        g.push(line((0.0, FEED_LINE), (last, FEED_LINE)));
+    } else {
+        g.push(rect((-5.0, -10.0), (7.5, 11.0)));
+        let (from, to) = if has_feed(key) { (0.0, 10.0) } else { (-7.5, 0.0) };
+        g.extend(dashed(from, to, FEED_LINE));
+    }
+    g.extend((0..channels).flat_map(|i| protector_channel(first + f64::from(i) * CHANNEL_PITCH)));
+    g
+}
+
+/// Graphics of the sized keys (fuse banks, electronic circuit protectors, connectors).
 fn sized_graphics(key: StarterKey) -> Vec<Primitive> {
     if let Some(n) = key.fuse_bank_ways() {
         return fuse_bank(n);
+    }
+    if key.protector_channels().is_some() {
+        return protector(key);
     }
     Connector::of(key).map(Connector::graphics).unwrap_or_default()
 }
@@ -446,6 +515,19 @@ fn sized_connection_points(key: StarterKey, t: &dyn Fn(&str, f64, f64) -> Connec
         let on = |polarity, d| ConnectionPointDef { polarity: Some(polarity), ..d };
         let mut v = vec![on(Polarity::Plus, t("L+", -10.0, 20.0)), on(Polarity::Minus, t("M", -10.0, -15.0))];
         v.extend((1..=n).map(|i| t(&i.to_string(), pin_x(i, 10.0), -15.0)));
+        return v;
+    }
+    if let Some(n) = key.protector_channels() {
+        let on = |polarity, d| ConnectionPointDef { polarity: Some(polarity), ..d };
+        let first = if has_feed(key) { CHANNEL_PITCH } else { 0.0 };
+        let mut v = Vec::new();
+        if has_feed(key) {
+            v.extend([on(Polarity::Plus, t("L+", 0.0, 15.0)), on(Polarity::Minus, t("M", 0.0, -15.0))]);
+        }
+        if key == K::Ecpreset {
+            v.push(t("RST", 0.0, 5.0));
+        }
+        v.extend((0..n).map(|i| t(&(i + 1).to_string(), first + f64::from(i) * CHANNEL_PITCH, -15.0)));
         return v;
     }
     Connector::of(key).map(|c| c.connection_points(t)).unwrap_or_default()
@@ -485,15 +567,15 @@ fn contact_nc() -> Vec<Primitive> {
     vec![line((0.0, 10.0), (0.0, 4.0)), line((0.0, -10.0), (0.0, -4.0)), line((0.0, 4.0), (3.0, 4.0)), line((0.0, -4.0), (4.0, 5.5))]
 }
 
-/// Three poles of `pole` at x = 0, 10 and 20.
+/// Three poles of `pole` at x = -10, 0 and 10, where every three-pole symbol has them.
 fn three_poles(pole: fn() -> Vec<Primitive>) -> Vec<Primitive> {
-    [0.0, 10.0, 20.0].into_iter().flat_map(|x| shifted(pole(), x)).collect()
+    [-10.0, 0.0, 10.0].into_iter().flat_map(|x| shifted(pole(), x)).collect()
 }
 
 /// Three poles of `pole` worked together: joined by a dashed link.
 fn three_pole(pole: fn() -> Vec<Primitive>) -> Vec<Primitive> {
     let mut g = three_poles(pole);
-    g.extend(dashed(-2.0, 18.0, 0.5));
+    g.extend(dashed(-12.0, 8.0, 0.5));
     g
 }
 
@@ -552,14 +634,7 @@ pub(super) fn graphics(key: StarterKey) -> Vec<Primitive> {
         K::Coil => vec![rect((-6.0, -3.0), (6.0, 3.0)), line((0.0, 3.0), (0.0, 10.0)), line((0.0, -3.0), (0.0, -10.0))],
         K::No => contact_no(),
         K::Nc => contact_nc(),
-        K::Power3 => {
-            let mut g = Vec::new();
-            for x in [-10.0, 0.0, 10.0] {
-                g.extend(shifted(contact_no(), x));
-            }
-            g.extend(dashed(-12.0, 8.0, 0.5));
-            g
-        }
+        K::Power3 => three_pole(contact_no),
         K::Mcb1 => mcb(),
         K::Mcb2 => {
             let mut g = mcb();
@@ -570,19 +645,19 @@ pub(super) fn graphics(key: StarterKey) -> Vec<Primitive> {
         K::Fuse => vec![rect((-2.0, -5.0), (2.0, 5.0)), line((0.0, 10.0), (0.0, -10.0))],
         K::Isolator3 => {
             let mut g = three_pole(isolator_pole);
-            g.extend(hand(-2.0));
+            g.extend(hand(-12.0));
             g
         }
         K::Mcb3 => three_pole(mcb),
         K::Mpcb3 => {
             let mut g = three_pole(mpcb_pole);
-            g.extend(hand(-2.0));
+            g.extend(hand(-12.0));
             g
         }
         // The thermal elements in one box, the relay's housing.
         K::Overload3 => {
             let mut g = three_poles(overload_pole);
-            g.push(rect((-4.0, -4.0), (24.0, 4.0)));
+            g.push(rect((-14.0, -4.0), (14.0, 4.0)));
             g
         }
         K::Psu => {
@@ -627,6 +702,7 @@ pub(super) fn graphics(key: StarterKey) -> Vec<Primitive> {
         ],
         K::Motor3 => motor("3~", &[((-10.0, 15.0), (-5.0, 8.66)), ((0.0, 15.0), (0.0, 10.0)), ((10.0, 15.0), (5.0, 8.66))]),
         K::Motor1 => motor("1~", &[((-5.0, 15.0), (-5.0, 8.66)), ((5.0, 15.0), (5.0, 8.66))]),
+        K::Motordc => motor("=", &[((-5.0, 15.0), (-5.0, 8.66)), ((5.0, 15.0), (5.0, 8.66))]),
         K::Trafo => {
             // Where x = ±5 meets each circle of radius 6 around (0, ±4.5).
             let y = 4.5 + (36.0_f64 - 25.0).sqrt();
@@ -681,11 +757,11 @@ pub(super) fn graphics(key: StarterKey) -> Vec<Primitive> {
         }
         K::Rcd4 => {
             let mut g = Vec::new();
-            for x in [0.0, 10.0, 20.0, 30.0] {
+            for x in [-10.0, 0.0, 10.0, 20.0] {
                 g.extend(shifted(contact_no(), x));
             }
-            g.extend(dashed(-2.0, 28.0, 0.5));
-            g.extend(rcd_release(15.0, 18.0, 20.0, 28.0));
+            g.extend(dashed(-12.0, 18.0, 0.5));
+            g.extend(rcd_release(5.0, 18.0, 10.0, 18.0));
             g
         }
         K::Ssrin => vec![
@@ -799,12 +875,12 @@ pub(super) fn graphics(key: StarterKey) -> Vec<Primitive> {
             line((0.0, -6.0), (0.0, -10.0)),
         ],
         // ---- PLC slot bodies.
-        K::Plcps => slot_body(&[(-10.0, 25.0), (-5.0, 25.0), (0.0, 25.0), (-5.0, -25.0), (5.0, -25.0)]),
-        K::Plccm => slot_body(&[(-5.0, -25.0), (5.0, -25.0)]),
+        K::Plcps => slot_body(&[(-STEP, 25.0), (0.0, 25.0), (STEP, 25.0), (-HALF, -25.0), (HALF, -25.0)]),
+        K::Plccm => slot_body(&[(-HALF, -25.0), (HALF, -25.0)]),
         K::Plccpu | K::Plcdi | K::Plcdq | K::Plcai | K::Plcao | K::Plcrtd | K::Plciol | K::Plcim | K::Plcpm => {
-            slot_body(&[(-5.0, 25.0), (5.0, 25.0)])
+            slot_body(&[(-HALF, 25.0), (HALF, 25.0)])
         }
-        k @ (K::Chdi | K::Chdq | K::Chai | K::Chao | K::Chrtd | K::Chtc | K::Chiol) => cell_graphics(k),
+        k @ (K::Chdi | K::Chdq | K::Chai | K::Chao | K::Chrtd | K::Chtc | K::Chiol | K::Chterm) => cell_graphics(k),
         // ---- Connector pins: a cup and a pin, no body.
         K::Pinpair => {
             let mut g = socket_pin();
@@ -815,7 +891,13 @@ pub(super) fn graphics(key: StarterKey) -> Vec<Primitive> {
         K::Pinp => plug_pin(),
         K::Twist => twist(),
         K::Screen => screen(),
-        K::Fusebank4
+        K::Ecp2
+        | K::Ecp4
+        | K::Ecp8
+        | K::Ecpfeed
+        | K::Ecpchannel
+        | K::Ecpreset
+        | K::Fusebank4
         | K::Fusebank6
         | K::Fusebank8
         | K::Fusebank10
@@ -906,11 +988,10 @@ pub(super) fn connection_points(key: StarterKey) -> Vec<ConnectionPointDef> {
             vec![t("13", 0.0, 10.0), t("14", 0.0, -10.0)]
         }
         K::Nc | K::Pbnc | K::Floatnc | K::Rollernc | K::Interlocknc | K::Pressurenc | K::Flownc => vec![t("11", 0.0, 10.0), t("12", 0.0, -10.0)],
-        K::Power3 => vec![t("1", -10.0, 10.0), t("2", -10.0, -10.0), t("3", 0.0, 10.0), t("4", 0.0, -10.0), t("5", 10.0, 10.0), t("6", 10.0, -10.0)],
         K::Power1 | K::Mcb1 | K::Fuse => vec![t("1", 0.0, 10.0), t("2", 0.0, -10.0)],
         K::Power2 | K::Mcb2 => vec![t("1", 0.0, 10.0), t("2", 0.0, -10.0), t("3", 10.0, 10.0), t("4", 10.0, -10.0)],
-        K::Isolator3 | K::Mcb3 | K::Mpcb3 | K::Overload3 => {
-            vec![t("1", 0.0, 10.0), t("2", 0.0, -10.0), t("3", 10.0, 10.0), t("4", 10.0, -10.0), t("5", 20.0, 10.0), t("6", 20.0, -10.0)]
+        K::Power3 | K::Isolator3 | K::Mcb3 | K::Mpcb3 | K::Overload3 => {
+            vec![t("1", -10.0, 10.0), t("2", -10.0, -10.0), t("3", 0.0, 10.0), t("4", 0.0, -10.0), t("5", 10.0, 10.0), t("6", 10.0, -10.0)]
         }
         K::Psu => {
             vec![t("L", -10.0, 15.0), t("N", 0.0, 15.0), t("PE", 10.0, 15.0), plus("+", -5.0, -15.0), minus("-", 5.0, -15.0)]
@@ -918,6 +999,7 @@ pub(super) fn connection_points(key: StarterKey) -> Vec<ConnectionPointDef> {
         K::Lamp => vec![plus("X1", 0.0, 10.0), minus("X2", 0.0, -10.0)],
         K::Motor3 => vec![t("U1", -10.0, 15.0), t("V1", 0.0, 15.0), t("W1", 10.0, 15.0), t("PE", 20.0, 15.0)],
         K::Motor1 => vec![t("U1", -5.0, 15.0), t("U2", 5.0, 15.0), t("PE", 20.0, 15.0)],
+        K::Motordc => vec![t("A1", -5.0, 15.0), t("A2", 5.0, 15.0), t("PE", 20.0, 15.0)],
         K::Trafo => vec![t("1U1", -5.0, 15.0), t("1U2", 5.0, 15.0), t("2U1", -5.0, -15.0), t("2U2", 5.0, -15.0)],
         K::TerminalBlock | K::TerminalBlockPe => vec![t("1", 0.0, 0.0)],
         // No label: a continuation shows no connection point name. Its tail and its tip are two places to land one point:
@@ -957,14 +1039,14 @@ pub(super) fn connection_points(key: StarterKey) -> Vec<ConnectionPointDef> {
         ],
         K::Rcbo2 | K::Rcd2 => vec![t("1", 0.0, 10.0), t("2", 0.0, -10.0), t("N1", 10.0, 10.0), t("N2", 10.0, -10.0)],
         K::Rcd4 => vec![
-            t("1", 0.0, 10.0),
-            t("2", 0.0, -10.0),
-            t("3", 10.0, 10.0),
-            t("4", 10.0, -10.0),
-            t("5", 20.0, 10.0),
-            t("6", 20.0, -10.0),
-            t("N1", 30.0, 10.0),
-            t("N2", 30.0, -10.0),
+            t("1", -10.0, 10.0),
+            t("2", -10.0, -10.0),
+            t("3", 0.0, 10.0),
+            t("4", 0.0, -10.0),
+            t("5", 10.0, 10.0),
+            t("6", 10.0, -10.0),
+            t("N1", 20.0, 10.0),
+            t("N2", 20.0, -10.0),
         ],
         // Drawn as a diode from A1 to A2.
         K::Ssrin => vec![plus("A1", 0.0, 10.0), minus("A2", 0.0, -10.0)],
@@ -979,11 +1061,13 @@ pub(super) fn connection_points(key: StarterKey) -> Vec<ConnectionPointDef> {
         // The signs of a signal, not of a supply.
         K::Tc => vec![t("+", -5.0, 10.0), t("-", 5.0, 10.0)],
         // ---- PLC slot bodies.
-        K::Plcps => vec![t("L", -10.0, 25.0), t("N", -5.0, 25.0), t("PE", 0.0, 25.0), plus("L+", -5.0, -25.0), minus("M", 5.0, -25.0)],
-        K::Plccpu | K::Plcdi | K::Plcdq | K::Plcai | K::Plcao | K::Plcrtd | K::Plciol => vec![plus("L+", -5.0, 25.0), minus("M", 5.0, 25.0)],
+        K::Plcps => vec![t("L", -STEP, 25.0), t("N", 0.0, 25.0), t("PE", STEP, 25.0), plus("L+", -HALF, -25.0), minus("M", HALF, -25.0)],
+        K::Plccpu | K::Plcdi | K::Plcdq | K::Plcai | K::Plcao | K::Plcrtd | K::Plciol => {
+            vec![plus("L+", -HALF, 25.0), minus("M", HALF, 25.0)]
+        }
         // ---- PLC head, power and communication modules.
-        K::Plcim | K::Plcpm => vec![plus("L+", -5.0, 25.0), minus("M", 5.0, 25.0)],
-        K::Plccm => vec![t("P1", -5.0, -25.0), t("P2", 5.0, -25.0)],
+        K::Plcim | K::Plcpm => vec![plus("L+", -HALF, 25.0), minus("M", HALF, 25.0)],
+        K::Plccm => vec![t("P1", -HALF, -25.0), t("P2", HALF, -25.0)],
         // A cell's points are keyed by role; the pin is the
         // label given when it joins a slot.
         k @ (K::Chdi | K::Chdq | K::Chai | K::Chao | K::Chrtd | K::Chtc | K::Chiol) => cell_shape(k)
@@ -1000,13 +1084,21 @@ pub(super) fn connection_points(key: StarterKey) -> Vec<ConnectionPointDef> {
                     .collect()
             })
             .unwrap_or_default(),
+        // Its label is the terminal's printed text, given when it joins a slot.
+        K::Chterm => vec![t("1", 0.0, 5.0)],
         // ---- A pin's definition keys are its side keys.
         K::Pinpair => vec![side(SOCKET_KEY, 0.0, PIN_REACH), side(PLUG_KEY, 0.0, -PIN_REACH)],
         K::Pins => vec![side(SOCKET_KEY, 0.0, PIN_REACH)],
         K::Pinp => vec![side(PLUG_KEY, 0.0, -PIN_REACH)],
         // A cable mark has no connection points: it never touches a net.
         K::Twist | K::Screen => Vec::new(),
-        K::Fusebank4
+        K::Ecp2
+        | K::Ecp4
+        | K::Ecp8
+        | K::Ecpfeed
+        | K::Ecpchannel
+        | K::Ecpreset
+        | K::Fusebank4
         | K::Fusebank6
         | K::Fusebank8
         | K::Fusebank10

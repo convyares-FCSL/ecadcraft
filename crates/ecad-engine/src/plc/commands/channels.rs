@@ -35,6 +35,7 @@ pub(crate) fn place_channel(
     let modes = params.modes()?;
     let placed = in_project(s, |p, pg, page| {
         let style = plain_style(p);
+        let plain = style.clone();
         let doc = p.ledger.document();
         let device = params.device_id(doc)?;
         let (slot, new_tag) = ecad_electrical::devices::commands::place::slot_target(doc, device, tag.as_deref())?;
@@ -96,6 +97,10 @@ pub(crate) fn place_channel(
             wire = Some(land.route);
             ops.extend(land.ops);
         }
+        // Its supply and shield stand after it, and the terminals it shares after those.
+        if !new {
+            rules::draw_beside(doc, &mut p.ids, page, &plain, slot, (j.index, starter, &pl), &mut ops)?;
+        }
         // The place proposes for the slot.
         let proposed = crate::symbols::draw::plan_place(p, &ops, modes, slot, page, pl.origin, None).map_err(CmdError::from)?;
         ops.extend(proposed.ops.iter().cloned());
@@ -140,33 +145,34 @@ pub(crate) fn place_channel(
 }
 
 /// A cell or slot body placed near the line of its slot's cells on `page` goes onto that line, so the slot keeps one
-/// frame; with no rotation given (`turn`) it also takes the rotation of that line's pieces.
+/// frame; with no rotation given (`turn`) it also stands as that line's pieces do.
 pub(crate) fn snap_to_slot_line(
     doc: &ecad_model::Document, slot: DeviceId, page: ecad_model::PageId, starter: &Starter, pl: &mut Placement, turn: bool,
 ) {
+    use ecad_electrical::plc::draw::Stand;
     let runs = ecad_electrical::plc::draw::runs_of_slot(doc, slot, page);
-    let degrees = Degrees::from(pl.rotation);
-    let tries: Vec<Degrees> = if turn { vec![degrees, Degrees(degrees.0 + 180.0)] } else { vec![degrees] };
-    let mut best: Option<(f64, Radians, f64, Pt)> = None;
-    for deg in tries {
-        let trial = Placement { rotation: Radians::from(deg), ..*pl };
+    let tries: Vec<Stand> = if turn { vec![Stand::of(pl), Stand::BOTTOM] } else { vec![Stand::of(pl)] };
+    let mut best: Option<(f64, Stand, f64, Pt)> = None;
+    for stand in tries {
+        let trial = Placement { rotation: stand.rotation, mirror: stand.mirror, ..*pl };
         let Some(q) = first_point(starter, &trial) else { continue };
-        let dir = if (deg.0.rem_euclid(360.0) - 180.0).abs() < 0.5 { 1.0 } else { -1.0 };
+        let dir = if (Degrees::from(stand.rotation).0.rem_euclid(360.0) - 180.0).abs() < 0.5 { 1.0 } else { -1.0 };
         for r in runs.iter().filter(|r| r.dir == dir && r.top.is_finite() && (r.top - q.y).abs() <= SNAP_TO_LINE) {
             let d = (r.top - q.y).abs();
             if best.is_none_or(|b| d < b.0) {
-                best = Some((d, trial.rotation, r.top, q));
+                best = Some((d, stand, r.top, q));
             }
         }
     }
-    if let Some((_, rotation, y, q)) = best {
-        pl.rotation = rotation;
+    if let Some((_, stand, y, q)) = best {
+        (pl.rotation, pl.mirror) = (stand.rotation, stand.mirror);
         pl.origin.y += y - q.y;
     }
 }
+
 /// Draws PLC channel cells, in one transaction: one cell on each wire the line from `from` to `to` crosses, in
 /// order (at most 256; a cell with several points spans its own wires when they are spaced as its points; turned
-/// 180° where the wires run down), or with `{slot, rest: true, at?, pitch?}` every channel not drawn yet as cells in a
+/// over where the wires run down), or with `{slot, rest: true, at?, pitch?}` every channel not drawn yet as cells in a
 /// row, without wires.
 #[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
@@ -199,7 +205,7 @@ pub struct PlcchannelsParams {
     /// With `rest`: the first cell's place.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub at: Option<Point>,
-    /// With `rest`: from one cell's centre to the next, mm (absent: as the slot's last two cells on the line, else
+    /// With `rest`: from one cell's centre to the next (absent: as the slot's last two cells on the line, else
     /// the cell's own width).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pitch: Option<f64>,

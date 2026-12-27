@@ -3,7 +3,7 @@
 //! - the title bar: ECAD, Home, File, save, undo, redo, `project › page`, the agent icon, Settings,
 //!   help, Report a bug, the version and the window's buttons ([`title_bar`]);
 //! - the ribbon under it: the workspace tile and its switcher (nine workspaces, Ctrl+1 to Ctrl+9),
-//!   the workspace's tabs with Search commands (Ctrl+K) at the right, and the tools in captioned
+//!   the workspace's tabs with Search commands (Ctrl+Space) at the right, and the tools in captioned
 //!   groups ([`ribbon`]); the tool groups' state (last-used tools, the wheel, the intent line) is
 //!   kept in [`tool_strip`];
 //! - the panel slot at the left while a panel is open on a page: Book, Devices or History,
@@ -13,8 +13,8 @@
 //!   tables, symbol search and Release / Print Book; it splits for a companion view ([`mod@layout`]).
 //!   The page decides the workspace: a panel layout page shows in Panels ▸ Layout, any other page in
 //!   Draw;
-//! - the four floating cards ([`cards`]): Browser, Devices and History, and Properties ([`crate::inspector`]),
-//!   with the Text panel over Properties (Ctrl+/; [`text_panel`]); the Agent panel ([`crate::agent::panel`])
+//! - the eight floating cards ([`cards`]): Browser, Devices, Symbol library and History, and the four about what is
+//!   selected ([`crate::inspector`]), with the Text panel over Device (Ctrl+/; [`text_panel`]); the Agent panel ([`crate::agent::panel`])
 //!   opens in the Properties card while agent access is on or a finished session's record is kept, drawn
 //!   over Library's and Publish's right column there;
 //! - the bottom bar: status, the page well and the view ([`status_bar`]);
@@ -32,10 +32,12 @@ pub(crate) mod clicks;
 pub mod compare;
 pub(crate) mod conflicts;
 pub mod connector;
+pub mod copies;
 pub(crate) mod dialogs;
 pub(crate) mod drawer;
 pub(crate) mod empty;
 pub(crate) mod files;
+pub mod filter;
 pub(crate) mod glyphs;
 pub(crate) mod help;
 pub mod home;
@@ -63,6 +65,7 @@ pub mod tool_strip;
 pub mod web;
 pub mod whats_new;
 pub(crate) mod wheel;
+pub(crate) mod wire_set;
 
 use ecad_text_macros::tr;
 use std::collections::BTreeSet;
@@ -229,6 +232,14 @@ pub struct Shell {
     pub restore_view: bool,
     /// A selected tag or label held by its grip: its text, the grip and where the button went down.
     pub(crate) grip_drag: Option<(ecad_canvas::doc::Handle, usize, egui::Pos2)>,
+    /// The wire's number a press went down on, until the button comes up.
+    pub(crate) number_drag: Option<clicks::NumberDrag>,
+    /// What clicks and selection windows take.
+    pub filter: ecad_engine::pointer::filter::Filter,
+    /// The bottom bar's filter menu is to open.
+    pub(crate) open_filter: bool,
+    /// The drawing, its revision and the filter that the objects left out were found for.
+    pub(crate) filtered: Option<(u64, u64, ecad_engine::pointer::filter::Filter)>,
     /// The last press on the page, until what the page view picked there is read.
     pub(crate) page_press: Option<clicks::PagePress>,
     /// The zoom % being typed in the bottom bar, while its box is open.
@@ -261,8 +272,12 @@ pub struct Shell {
     pub panels: crate::panels::PanelsView,
     /// Devices ▸ Structure's two lists.
     pub structure: crate::devices::structure::StructureView,
+    /// The field PLC ▸ Network's buttons go to in Properties, until it is drawn.
+    pub(crate) network_wanted: Option<crate::devices::network::Wanted>,
     /// Release ▸ Revisions' table.
     pub revisions: crate::publish::revisions::RevisionsView,
+    /// Compare revisions, while it is open.
+    pub compare: compare::CompareView,
     /// Library ▸ Parts' table.
     pub lib_parts: crate::library::parts::PartsView,
     pub lib_images: crate::library::images::ImagesView,
@@ -301,6 +316,10 @@ impl Shell {
             page_rect: None,
             restore_view: false,
             grip_drag: None,
+            number_drag: None,
+            filter: Default::default(),
+            open_filter: false,
+            filtered: None,
             page_press: None,
             zoom_edit: None,
             search_from_library: false,
@@ -318,7 +337,9 @@ impl Shell {
             panels: crate::panels::PanelsView::default(),
             lib_parts: crate::library::parts::PartsView::default(),
             lib_images: crate::library::images::ImagesView::default(),
+            network_wanted: None,
             revisions: crate::publish::revisions::RevisionsView::default(),
+            compare: compare::CompareView::default(),
             structure: crate::devices::structure::StructureView::default(),
         }
     }
@@ -336,6 +357,11 @@ impl Shell {
         self.state.right_tab = RightTab::Device;
         self.state.card_open.start();
         self.state.text_panel = false;
+        // Settings stored by another release: ECAD was updated since. With none stored it is new here.
+        self.home.updated = shell.is_some() && self.state.news_seen != whats_new::release();
+        if !self.home.updated {
+            self.state.news_seen = whats_new::release().to_string();
+        }
         self.views = views;
         self.notes.extend(a.into_iter().chain(b));
         self.stored = (self.state.to_stored(), self.views.to_stored());
@@ -399,7 +425,7 @@ impl App {
         if self.shell.state.workspace == w {
             return;
         }
-        self.shell.state.workspace = w;
+        self.shell.state.set_workspace(w);
         self.end_command_off_the_page();
         self.enter_workspace();
     }
@@ -475,11 +501,11 @@ impl App {
         }
         match self.shell.state.workspace {
             Workspace::Draw if panel => {
-                self.shell.state.workspace = Workspace::Panels;
+                self.shell.state.set_workspace(Workspace::Panels);
                 self.shell.state.set_tab(Tab::Layout);
             }
             Workspace::Panels if !panel && page_changed && self.shell.state.workspace.shows_page(self.shell.state.tab()) => {
-                self.shell.state.workspace = Workspace::Draw;
+                self.shell.state.set_workspace(Workspace::Draw);
             }
             _ => {}
         }
@@ -529,6 +555,7 @@ impl App {
             (Workspace::Release, Tab::Revisions) => self.shell.release = ReleaseTab::Revisions,
             _ => {}
         }
+        left::sync_least(self, ui);
         let slots = layout::layout_with(ui.max_rect(), &self.shell.state, crate::shell::tool_strip::bar_width(ui));
         self.shell.slots = Some(slots);
         // Settings, over everything; it takes Esc before the shell's keys.
@@ -582,6 +609,7 @@ impl App {
             Workspace::Release if own_right && !self.shell.state.text_panel => self.publish_right(ui, slots.right),
             _ => crate::inspector::show(self, ui, &slots),
         }
+        left::side_edges(self, ui, &slots);
         drawer::show(self, ui, &slots);
         compare::show(self, ui, &slots);
         if let Some(r) = slots.tool_strip
@@ -627,6 +655,7 @@ impl App {
             None
         };
         self.shell.page_rect = page_rect;
+        self.leave_out_filtered();
         // Read before the page view's drawing takes the keys: Esc, or a click on the page shown.
         // A click on a bar or panel floating over the page is not a click on the page.
         let ctx = ui.ctx().clone();
@@ -677,7 +706,6 @@ impl App {
             Workspace::Panels if tab == Tab::PanelsManager && self.project_open() => self.panels_view(ui, slots.main),
             Workspace::Devices if tab == Tab::Structure && self.project_open() => self.structure_view(ui, slots.main),
             Workspace::Panels if tab == Tab::ThreeD && self.project_open() => self.three_d_card(ui, slots.main),
-            w if !w.shows_page(tab) => crate::shell::empty::not_built(ui, slots.main, w, tab),
             Workspace::Panels if self.shell.no_panel_page => crate::shell::empty::no_panel_page(ui, slots.main),
             _ => {}
         }
@@ -700,6 +728,15 @@ impl App {
 
     /// Open the Checks screen: every check in the project (the bottom bar's counter, Home's Fix checks).
     pub fn show_checks(&mut self) {
+        self.panel.checks.set_page(None);
+        self.show_project_tab(ListsView::Checks);
+    }
+
+    /// Open the Checks screen on the checks of the page shown.
+    pub(crate) fn show_page_checks(&mut self) {
+        let page = self.panel.active;
+        let named = page.and_then(|p| self.read_doc(|doc| (p, crate::checks::panel::page_name(doc, p))));
+        self.panel.checks.set_page(named);
         self.show_project_tab(ListsView::Checks);
     }
 
@@ -793,7 +830,7 @@ impl App {
             r.hidden = reports.is_none();
             r.preview = preview;
         }
-        // The Library shows its own browser; the search (Ctrl+K) floats everywhere.
+        // The Library shows its own browser; the search (Ctrl+Space) floats everywhere.
         self.search.host = None;
         if w != Workspace::Library && std::mem::take(&mut self.shell.search_from_library) {
             self.search.open = false;
@@ -873,7 +910,7 @@ impl App {
         }
         // The visit we go to is not pushed again.
         self.shell.last_visit = Some(v);
-        self.shell.state.workspace = v.workspace;
+        self.shell.state.set_workspace(v.workspace);
         self.enter_workspace();
         if let Some(pg) = v.page
             && self.panel.active != Some(pg)
@@ -956,7 +993,7 @@ impl App {
     }
 
     /// The open project's stable ID, as the views key.
-    fn project_key(&mut self) -> Option<String> {
+    pub(crate) fn project_key(&mut self) -> Option<String> {
         let p = self.project.clone().filter(|p| p.is_attached(&self.cad.session))?;
         p.read(&mut self.cad.session, |p, _| p.id.hex()).ok()
     }

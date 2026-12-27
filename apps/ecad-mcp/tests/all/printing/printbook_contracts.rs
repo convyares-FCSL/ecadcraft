@@ -66,7 +66,7 @@ fn printbook_of_twelve_pages_returns_one_base64_pdf() {
     c.exec("projectprops", json!({"title": "Twelve", "location": "+CP1"}));
     c.exec("newpage", json!({"generated": "cover"}));
     c.exec("newpage", json!({"generated": "contents"}));
-    c.exec("newpage", json!({"generated": "bom-location"}));
+    c.exec("newpage", json!({"report": "Parts list"}));
     for i in 0..9 {
         c.exec("newpage", json!({"title": format!("P{i}")}));
         let d = c.exec("place", json!({"symbol": "coil", "at": [100, 100]}));

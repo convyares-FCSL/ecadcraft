@@ -54,11 +54,12 @@ pub fn plan_tagless(
                 polarity: None,
                 protective_earth: false,
                 not_used: false,
+                heading: None,
                 role: None,
             },
         });
     }
-    ops.push(Op::AddItem { id: item, item: Item { page, style, kind: ItemKind::Symbol(SymbolInstance { definition, placement }) } });
+    ops.push(Op::AddItem { id: item, item: Item::new(page, style, ItemKind::Symbol(SymbolInstance { definition, placement })) });
     ops.push(Op::LinkRepresentation {
         id: representation,
         rep: Representation {
@@ -70,6 +71,7 @@ pub fn plan_tagless(
             role: ecad_model::Role::Part(s.part_role()),
             items: vec![item],
             connection_points: BTreeMap::new(),
+            locked: false,
         },
     });
     let tip_local = arrow_tip_local(doc, symbol)?;
@@ -289,7 +291,11 @@ pub(crate) fn plan_split_in(
     keep.push(first.1);
     rest.insert(0, second.1);
     let style = route_item(doc, r).map(|(_, _, i)| i.style.clone()).ok_or(CmdError::refused("The wire has no drawing on this page."))?;
-    let (new, new_item, ops) = add_route(ids, route.page, style, rest, [second.0, route.ends[1]]);
+    let (new, new_item, mut ops) = add_route(ids, route.page, style, rest, [second.0, route.ends[1]]);
+    // Its number is drawn as it was on both parts.
+    if let Some(Op::AddRoute { route: part, .. }) = ops.first_mut() {
+        part.label_form = route.label_form;
+    }
     let split_at = route.along(on.at).map_or(0.0, |(s, _)| s);
     // The routes landing on the second part land on the new route.
     for t in doc.tees_of(r).collect::<Vec<_>>() {

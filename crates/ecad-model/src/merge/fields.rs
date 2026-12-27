@@ -8,6 +8,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::state::{Ctx, Obj};
+use crate::objects::devices::{DESCRIPTION_KEY, Description};
 use crate::objects::panel_labels::{LabelKey, LabelLook, LabelPlace, LabelShows, Labelled, OwnLabel, PanelLabels};
 use crate::{Document, Word};
 
@@ -44,6 +45,13 @@ impl<'f, 'a, 'b> Fields<'f, 'a, 'b> {
         let v = T::merge3(self, a, t, s);
         self.prefix = outer;
         v
+    }
+
+    /// A part of the object with a name of its own (an accessory), merged field by field: its keys under this prefix with
+    /// `prefix` added, its words after the object's.
+    pub(super) fn named<T: Merge3>(&mut self, prefix: &str, words: &str, a: &T, t: &T, s: &T) -> T {
+        let what = format!("{} \u{b7} {words}", self.what);
+        T::merge3(&mut Fields { ctx: self.ctx, obj: self.obj, what: &what, prefix: format!("{}{prefix}", self.prefix), docs: self.docs }, a, t, s)
     }
 
     /// The context, for a field merged by hand (`with`).
@@ -129,9 +137,23 @@ pub(crate) fn panel_labels(f: &mut Fields<'_, '_, '_>, a: &PanelLabels, t: &Pane
     PanelLabels { tag, bom_ref, own }
 }
 
+/// A device's description (`with`): merged as a property is, so a conflict offers a value typed in place of both.
+pub(crate) fn description(
+    f: &mut Fields<'_, '_, '_>, a: &Option<Description>, t: &Option<Description>, s: &Option<Description>,
+) -> Option<Description> {
+    let bag = |d: &Option<Description>| -> crate::Properties { d.iter().map(|d| (DESCRIPTION_KEY.to_string(), d.to_string())).collect() };
+    let merged = props(f, &bag(a), &bag(t), &bag(s));
+    let text = merged.get(DESCRIPTION_KEY).map(|v| v.trim()).filter(|v| !v.is_empty());
+    text.map(Description::new).transpose().unwrap_or_else(|e| {
+        let what = format!("{} · {}: {e}", f.what(), super::state::key_words(DESCRIPTION_KEY));
+        f.ctx().problems.push(what);
+        t.clone()
+    })
+}
+
 /// A cable's cores (`with`): kept, added and removed by their position.
-pub(crate) fn cores(_: &mut Fields<'_, '_, '_>, a: &[crate::Core], t: &[crate::Core], s: &[crate::Core]) -> Vec<crate::Core> {
-    super::conflicts::merge_members(a, t, s)
+pub(crate) fn cores(f: &mut Fields<'_, '_, '_>, a: &[crate::Core], t: &[crate::Core], s: &[crate::Core]) -> Vec<crate::Core> {
+    super::conflicts::merge_members(f, a, t, s)
 }
 
 /// A device's type (`with`): its kind, and each value of its kind on its own.

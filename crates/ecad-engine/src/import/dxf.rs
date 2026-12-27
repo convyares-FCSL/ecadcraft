@@ -12,6 +12,7 @@
 //!   (kept or skipped, block references included), so a small file whose blocks fan out stops early; a shape with
 //!   a coordinate that is not finite or beyond [`Caps::max_coord`] is skipped and counted; texts are cut to
 //!   [`Caps::max_text`] characters.
+//! - The attributes of a block reference are texts, as they stand in the drawing.
 //! - Nothing the DXF names outside itself (xrefs, images, fonts) is opened.
 //!
 //! Excludes: what each caller does with the shapes (title-block items, a logo, an underlay's drawing).
@@ -144,10 +145,11 @@ pub fn read(bytes: &[u8], caps: &Caps) -> Result<Read, ProjectError> {
     let mut blocks = HashMap::new();
     for b in &doc.blocks {
         // Names are the same in any case; the last block of a name counts.
-        let block = Block { base: Vec2::new(b.base()[0], b.base()[1]), xref: b.is_xref(), objects: b.entities.iter().map(Object::read).collect() };
+        let block =
+            Block { base: Vec2::new(b.base()[0], b.base()[1]), xref: b.is_xref(), objects: b.entities.iter().flat_map(Object::read).collect() };
         blocks.insert(b.name.to_uppercase(), block);
     }
-    let model: Vec<Object> = doc.entities.iter().filter(|e| !e.paper_space()).map(Object::read).collect();
+    let model: Vec<Object> = doc.entities.iter().filter(|e| !e.paper_space()).flat_map(Object::read).collect();
     let mut w = Walk { blocks: &blocks, caps, out: Read::default(), names: BTreeMap::new(), points: 0, visits: 0 };
     w.walk(&model, Mat3::translate(Vec2::new(0.0, 0.0)), 0, None);
     Ok(w.out)
@@ -160,9 +162,14 @@ struct Object {
 }
 
 impl Object {
-    fn read(e: &craft_dxf::model::EntityRecord<'_>) -> Object {
+    /// The object, then the attributes it shows. The definition of an attribute is no shape.
+    fn read(e: &craft_dxf::model::EntityRecord<'_>) -> Vec<Object> {
+        if dxf_file::is_definition(e) {
+            return Vec::new();
+        }
         let e = craft_dxf::model::Entity::read(e);
-        Object { shape: dxf_file::shape(&e), layer: e.common.layer }
+        let texts = dxf_file::attributes(&e).into_iter().map(|(c, kind)| Object { layer: c.layer, shape: Ok(Shape::Drawn(kind)) });
+        std::iter::once(Object { shape: dxf_file::shape(&e), layer: e.common.layer.clone() }).chain(texts).collect()
     }
 }
 
@@ -222,8 +229,8 @@ impl Walk<'_> {
             return;
         }
         let p = match p {
-            Primitive::Text { at, height, rotation, value, halign, valign } => {
-                Primitive::Text { at, height, rotation, value: value.chars().take(self.caps.max_text).collect(), halign, valign }
+            Primitive::Text { at, height, rotation, value, halign, valign, width } => {
+                Primitive::Text { at, height, rotation, value: value.chars().take(self.caps.max_text).collect(), halign, valign, width }
             }
             p => p,
         };
@@ -316,17 +323,19 @@ impl Walk<'_> {
         let mut at = m.apply(t.at);
         for value in mtext_lines(&t.contents) {
             let (halign, valign) = (TextHAlign::Left, TextVAlign::Top);
-            self.push(Primitive::Text { at: Pt::new(at.x, at.y), height, rotation: Radians(rotation), value, halign, valign }, layer);
+            self.push(Primitive::Text { at: Pt::new(at.x, at.y), height, rotation: Radians(rotation), value, halign, valign, width: None }, layer);
             at += down;
         }
     }
 
     fn entity(&mut self, kind: &EntityKind, layer: &str) {
         match kind {
-            EntityKind::Line(_) | EntityKind::Arc(_) | EntityKind::Circle(_) | EntityKind::Text(_) => match crate::convert::primitive_from(kind) {
-                Some(p) => self.push(p, layer),
-                None => self.skip("texts with an alignment not kept"),
-            },
+            EntityKind::Line(_) | EntityKind::Arc(_) | EntityKind::Circle(_) | EntityKind::Text(_) | EntityKind::Paragraph(_) => {
+                match crate::convert::primitive_from(kind) {
+                    Some(p) => self.push(p, layer),
+                    None => self.skip("texts with an alignment not kept"),
+                }
+            }
             EntityKind::LwPolyline(p) if p.vertices.iter().all(|v| v.bulge == 0.0) => {
                 self.push(
                     Primitive::Polyline {
@@ -360,7 +369,7 @@ impl Walk<'_> {
             Primitive::Polyline { vertices, .. } => !vertices.is_empty() && vertices.iter().all(pt),
             Primitive::Arc { center, radius, start, end } => pt(center) && ok(*radius) && start.is_finite() && end.is_finite(),
             Primitive::Circle { center, radius } => pt(center) && ok(*radius),
-            Primitive::Text { at, height, rotation, .. } => pt(at) && ok(*height) && rotation.0.is_finite(),
+            Primitive::Text { at, height, rotation, width, .. } => pt(at) && ok(*height) && rotation.0.is_finite() && width.is_none_or(ok),
             Primitive::Point { at } => pt(at),
         }
     }

@@ -42,6 +42,7 @@ struct Inner {
     went: u64,
     no_folder_flush: bool,
     folder_flush_fails: bool,
+    full: bool,
     read_takes: Duration,
     /// These places read as zeros.
     damaged: Vec<(PathBuf, std::ops::Range<u64>)>,
@@ -72,6 +73,8 @@ pub enum Held {
     JournalFlushes,
     /// Writes to them.
     JournalWrites,
+    /// The flush of a new file that is whole, before it takes its name.
+    NewFiles,
 }
 
 /// Wait while `what` is held on `d`.
@@ -144,6 +147,11 @@ impl Drive {
         held(&self.0.inner).folder_flush_fails = fails;
     }
 
+    /// Whether there is no room left for a new file.
+    pub fn is_full(&self, full: bool) {
+        held(&self.0.inner).full = full;
+    }
+
     /// `what` waits, as on a busy disk, until the hold is dropped. Take it after opening the project: a test that
     /// panics then lets go first, and closing the project does not wait for ever.
     pub fn hold(&self, what: Held) -> Hold {
@@ -198,6 +206,14 @@ pub(crate) fn folder_flush(dir: &Path) -> io::Result<()> {
         return Err(if cfg!(windows) { io::Error::from_raw_os_error(1) } else { io::ErrorKind::Unsupported.into() });
     }
     if i.folder_flush_fails { Err(io::Error::other("the folder could not be flushed")) } else { Ok(()) }
+}
+
+/// The new file at `path` is about to be flushed: how that fails, if it does.
+pub(crate) fn file_flush(path: &Path) -> io::Result<()> {
+    let Some(d) = of(path) else { return Ok(()) };
+    wait_while_held(&d, Held::NewFiles);
+    reach(path)?;
+    if held(&d.inner).full { Err(io::ErrorKind::StorageFull.into()) } else { Ok(()) }
 }
 
 /// A handle opened on a path: alive until its drive goes.

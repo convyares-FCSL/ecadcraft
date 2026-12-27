@@ -28,19 +28,19 @@ pub(crate) fn demo_drawn(deltas: &Deltas) -> (tempfile::TempDir, H) {
 }
 
 /// The frame as `name` in the folder `ECAD_TESTER_SHOTS` names, if it is set.
-fn picture(h: &H, deltas: &Deltas, name: &str) {
+pub(crate) fn picture(h: &H, deltas: &Deltas, name: &str) {
     if let Some(dir) = std::env::var_os("ECAD_TESTER_SHOTS") {
         shot(h, deltas, &std::path::Path::new(&dir).join(name));
     }
 }
 
-fn run(h: &mut H, id: &str, params: Value) -> Value {
+pub(crate) fn run(h: &mut H, id: &str, params: Value) -> Value {
     let r = h.state_mut().cad.run(id, params).unwrap_or_else(|e| panic!("{id}: {e}"));
     h.run_steps(4);
     r
 }
 
-fn click(h: &mut H, id: &str) {
+pub(crate) fn click(h: &mut H, id: &str) {
     get_by_key(h, id).click();
     h.run_steps(6);
 }

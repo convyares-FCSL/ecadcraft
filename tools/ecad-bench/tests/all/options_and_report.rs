@@ -108,3 +108,22 @@ fn compare_says_whether_both_runs_measured_the_same_project() {
     let unknown = compare(&[with("aa", 100)], &json(&[row("lean", 10.0)], 5, "abc1234", "2026-11-07T00:00:00Z", None)).unwrap();
     assert!(unknown.contains("the projects may differ"), "{unknown}");
 }
+
+/// The checkout is the one cargo runs the program from, then the one around the current folder; outside both it is said.
+#[test]
+fn the_checkout_is_found_when_the_program_runs() {
+    let base = std::env::temp_dir().join(format!("ecad-bench-root-{}", std::process::id()));
+    let checkout = |name: &str| {
+        let root = base.join(name);
+        let package = root.join("tools").join("ecad-bench");
+        std::fs::create_dir_all(&package).unwrap();
+        std::fs::write(root.join("Cargo.toml"), "[workspace]\n").unwrap();
+        std::fs::write(package.join("Cargo.toml"), "[package]\n").unwrap();
+        (root, package)
+    };
+    let ((one, one_package), (two, two_package)) = (checkout("one"), checkout("two"));
+    assert_eq!(ecad_bench::ecad_root(Some(&one_package), &two), Ok(one));
+    assert_eq!(ecad_bench::ecad_root(None, &two_package), Ok(two));
+    assert!(ecad_bench::ecad_root(None, &base).unwrap_err().contains("no ECAD checkout found"));
+    std::fs::remove_dir_all(&base).unwrap();
+}

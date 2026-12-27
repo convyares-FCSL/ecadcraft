@@ -7,7 +7,7 @@ use serde_json::{Value, json};
 
 use super::params::{bad, bool_or, str_param, targets};
 use super::select::is_locked;
-use crate::own::doc::{EntityKind, Handle};
+use crate::own::doc::Handle;
 use crate::own::session::{CommandSpec, Result, Session};
 
 pub(super) fn specs() -> Vec<CommandSpec> {
@@ -73,7 +73,7 @@ fn run(s: &mut Session, p: &Value) -> Result<Value> {
     let (mut matches, mut changes, mut total) = (Vec::new(), Vec::new(), 0);
     for h in shapes.into_iter().filter(|h| with.is_none() || !is_locked(d, *h)) {
         let Some(e) = d.entity(h) else { continue };
-        let EntityKind::Text(t) = &e.kind else { continue };
+        let Some(t) = e.kind.text() else { continue };
         let found = words.all(&t.value);
         let Some(first) = found.first() else { continue };
         let letters = |r: Range<usize>| t.value.get(r).unwrap_or_default().chars().count();
@@ -95,7 +95,7 @@ fn run(s: &mut Session, p: &Value) -> Result<Value> {
     for (h, value) in changes {
         let Some(value) = value else { continue };
         s.doc_mut()?.modify_entity(h, |e| {
-            if let EntityKind::Text(t) = &mut e.kind {
+            if let Some(t) = e.kind.text_mut() {
                 t.value = value;
             }
         })?;

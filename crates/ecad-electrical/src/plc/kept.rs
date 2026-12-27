@@ -74,6 +74,8 @@ fn touches(doc: &Document, effect: &Effect<'_>, clear: &std::cell::RefCell<BTree
         | Effect::FieldRule { .. }
         | Effect::CheckChoice
         | Effect::BomOrder
+        | Effect::OutputSet
+        | Effect::Report
         | Effect::LoosePart { .. }
         | Effect::Enclosure { .. }
         | Effect::PanelItem { .. }
@@ -103,8 +105,41 @@ pub struct Plc {
     no_address: BTreeMap<Group, usize>,
     /// How many lines each I/O row prints on, by slot: the I/O page's sheets are counted from these, with no row made.
     pub(crate) lines: BTreeMap<DeviceId, Vec<usize>>,
-    /// The I/O test sheet's slots and rows, made when first asked for.
-    tests: std::sync::OnceLock<Vec<testsheet::Group>>,
+    /// The I/O list's columns and line counts on a sheet narrower than A3.
+    narrow: PerWidth<BTreeMap<DeviceId, iolist::Fitted>>,
+    /// The I/O test sheet's slots and rows.
+    tests: PerWidth<Vec<testsheet::Group>>,
+}
+
+/// What is laid out for a drawing area of one width, made when first asked for and kept with the model.
+#[derive(Debug)]
+struct PerWidth<T>(std::sync::Mutex<BTreeMap<u32, std::sync::Arc<T>>>);
+
+impl<T> Default for PerWidth<T> {
+    fn default() -> Self {
+        PerWidth(std::sync::Mutex::default())
+    }
+}
+
+impl<T> Clone for PerWidth<T> {
+    /// Empty: the copy makes its own.
+    fn clone(&self) -> Self {
+        PerWidth::default()
+    }
+}
+
+impl<T> PerWidth<T> {
+    /// What `make` makes for an area `scale` as wide as A3's.
+    fn get(&self, scale: f64, make: impl FnOnce() -> T) -> std::sync::Arc<T> {
+        let key = (scale * 10_000.0).round() as u32;
+        let kept = || self.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        if let Some(made) = kept().get(&key) {
+            return made.clone();
+        }
+        let made = std::sync::Arc::new(make());
+        kept().insert(key, made.clone());
+        made
+    }
 }
 
 impl PartialEq for Plc {
@@ -173,6 +208,7 @@ impl Plc {
                     location: crate::locations::resolve(doc, c).value,
                     network: network::line(network::of_node(doc, c).map(|(_, x)| x), |x| x.network_words()),
                     address: network::line(network::of_node(doc, c).map(|(_, x)| x), network::address_words),
+                    supplies: rail::supplies(doc, c),
                 },
             );
             return;
@@ -239,7 +275,7 @@ impl Plc {
     /// Work out group `g`'s Checks rows.
     fn set_checks(&mut self, doc: &Document, g: Group, m: &dyn Look) {
         if self.nodes.contains_key(&g) {
-            let n = self.no_address_of(g);
+            let n = self.no_address_of(doc, g);
             if n > 0 {
                 self.no_address.insert(g, n);
             }
@@ -269,10 +305,11 @@ impl Plc {
         address::automatic(style, b, slot_number, if output { out } else { input }?, i.saturating_add(slot.first), output)
     }
 
-    /// Used channels of node `r`'s slots with no address.
-    fn no_address_of(&self, r: DeviceId) -> usize {
+    /// Used channels of node `r`'s slots with no address, but in the slots that give none as the project gives none.
+    fn no_address_of(&self, doc: &Document, r: DeviceId) -> usize {
+        let on_purpose = address::Style::of_project(doc) == address::Style::None;
         let mut n = 0;
-        for slot in self.slots_of(r) {
+        for slot in self.slots_of(r).into_iter().filter(|s| !(on_purpose && s.style == Some(address::Style::None))) {
             for (i, ch) in &slot.chans {
                 if ch.used && !ch.not_used && self.address_of(slot.id, *i).0.is_none() {
                     n += 1;
@@ -310,6 +347,7 @@ impl Plc {
         let mut out = Vec::new();
         if let Some(slot) = self.slots.get(&g) {
             self.channel_checks(doc, slot, &mut out);
+            Self::common_checks(doc, slot, &mut out);
             // The slot on its pages.
             draw::through_checks(doc, slot.id, &slot.tag, m, &mut out);
             draw::wide_checks(doc, slot.id, &slot.tag, |i| if slot.is_not_used(i) { None } else { self.address_of(slot.id, i).0 }, m, &mut out);
@@ -382,6 +420,42 @@ impl Plc {
             }
         }
         out
+    }
+
+    /// Rows of one slot: a common with no wire, drawn or not, though a channel it serves is used.
+    fn common_checks(doc: &Document, slot: &SlotData, out: &mut Vec<Check>) {
+        use ecad_model::objects::slot_terminals::TerminalRole;
+        let commons: Vec<_> = terminals::own(doc, slot.id).into_iter().filter(|(x, _)| x.role == TerminalRole::Common).collect();
+        if commons.is_empty() {
+            return;
+        }
+        let conn = doc.connectivity();
+        let points: BTreeMap<&str, ecad_model::ConnectionPointId> =
+            doc.connection_points_of(slot.id).filter_map(|(t, x)| Some((x.label.as_deref()?, t))).collect();
+        for (x, served) in commons {
+            let used: Vec<u16> =
+                served.iter().copied().filter(|i| slot.chans.get(&u32::from(*i)).is_some_and(|ch| ch.used && !ch.not_used)).collect();
+            let point = points.get(x.name.as_str()).copied();
+            if used.is_empty() || point.is_some_and(|t| is_wired(conn, t)) {
+                continue;
+            }
+            let shown = point.and_then(|t| doc.representations_showing(t).next());
+            out.push(Check {
+                kind: Kind::CommonUnwired,
+                page: shown.map(|(_, r)| r.page).or(slot.page),
+                at: shown.and_then(|(_, r)| crate::devices::tags::rep_definition(doc, r)).map(|(_, pl)| pl.origin),
+                object: Object::Device(slot.id),
+                said: match used.as_slice() {
+                    [one] => Sentence::new("{slot} common {terminal} has no wire; its channel {channel} is used")
+                        .with("channel", u32::from(*one).saturating_add(slot.first)),
+                    _ => Sentence::new("{slot} common {terminal} has no wire; its channels {channels} are used")
+                        .with("channels", Fill::own(terminals::served_words(doc, slot.id, &used))),
+                }
+                .with("slot", Fill::own(slot.tag.clone()))
+                .with("terminal", Fill::own(x.name.to_string())),
+                fix: None,
+            });
+        }
     }
 
     /// Rows of one slot: a channel drawn twice, beyond the count, or by a
@@ -741,12 +815,19 @@ impl Plc {
     /// How many sheets the I/O page needs at `per` lines a sheet, from the kept row counts (no rows
     /// made): the packing, [`sheets::io_pack`].
     pub fn iolist_sheets(&self, per: usize) -> usize {
-        sheets::io_pack(self, per).len().max(1)
+        sheets::io_pack(self, per, None).len().max(1)
     }
 
-    /// The I/O test sheet's slots and rows.
-    pub fn test_groups(&self, doc: &Document) -> &[testsheet::Group] {
-        self.tests.get_or_init(|| testsheet::groups(doc, self))
+    /// Each slot's I/O columns and line counts on a drawing area `scale` as wide as A3's; `None` where that is not
+    /// narrower, and the columns are A3's.
+    pub fn io_fitted(&self, doc: &Document, scale: f64) -> Option<std::sync::Arc<BTreeMap<DeviceId, iolist::Fitted>>> {
+        (scale < 1.0).then(|| self.narrow.get(scale, || self.slots.values().map(|s| (s.id, iolist::Fitted::of(doc, self, s, scale))).collect()))
+    }
+
+    /// The I/O test sheet's slots and rows on a drawing area `scale` as wide as A3's.
+    pub fn test_groups(&self, doc: &Document, scale: f64) -> std::sync::Arc<Vec<testsheet::Group>> {
+        let scale = scale.min(1.0);
+        self.tests.get(scale, || testsheet::groups(doc, self, scale))
     }
 
     /// The Checks rows about device `c` (a slot or a node), from its own group, its node's (slot rows sit there) and its

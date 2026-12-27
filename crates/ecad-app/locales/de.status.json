@@ -848,7 +848,7 @@
     "status": "draft"
   },
   "cmd.checkpoint": {
-    "en": "New Version",
+    "en": "New Checkpoint",
     "status": "draft"
   },
   "cmd.closepoint": {
@@ -1315,10 +1315,6 @@
     "en": "Continue cable",
     "status": "draft"
   },
-  "commands.actions.convert_to_component": {
-    "en": "convert to component",
-    "status": "draft"
-  },
   "commands.actions.copy": {
     "en": "Copy",
     "status": "draft"
@@ -1479,10 +1475,6 @@
     "en": "Fix number",
     "status": "draft"
   },
-  "commands.actions.fix_wire_number": {
-    "en": "Fix wire number",
-    "status": "draft"
-  },
   "commands.actions.free_text": {
     "en": "free text",
     "status": "draft"
@@ -1565,10 +1557,6 @@
   },
   "commands.actions.location_box": {
     "en": "Location box",
-    "status": "draft"
-  },
-  "commands.actions.make_component": {
-    "en": "Make component",
     "status": "draft"
   },
   "commands.actions.make_symbol": {
@@ -1791,10 +1779,6 @@
     "en": "renumber terminals",
     "status": "draft"
   },
-  "commands.actions.renumber_wires": {
-    "en": "Renumber wires",
-    "status": "draft"
-  },
   "commands.actions.reorder_the_strip": {
     "en": "Reorder the strip…",
     "status": "draft"
@@ -1889,10 +1873,6 @@
   },
   "commands.actions.show_net": {
     "en": "Show net",
-    "status": "draft"
-  },
-  "commands.actions.show_or_hide": {
-    "en": "Show or hide",
     "status": "draft"
   },
   "commands.actions.show_or_hide_text": {
@@ -2311,10 +2291,6 @@
     "en": "Find Symbol",
     "status": "draft"
   },
-  "commands.tools.fix_wire_number": {
-    "en": "Fix Wire Number",
-    "status": "draft"
-  },
   "commands.tools.give_the_provisional_tags_and_wire": {
     "en": "Give the provisional tags and wire numbers real numbers, in drawing order",
     "status": "draft"
@@ -2724,7 +2700,7 @@
     "status": "draft"
   },
   "developer.debugger.pending_pending_in_memory_only": {
-    "en": "; {pending} pending (in memory only).",
+    "en": "; {pending} not in the file yet.",
     "status": "draft"
   },
   "developer.debugger.persistence": {
@@ -3335,10 +3311,6 @@
     "en": "Schematic sheet",
     "status": "draft"
   },
-  "generated.bom_by_location": {
-    "en": "BOM by location",
-    "status": "draft"
-  },
   "generated.cable_schedule": {
     "en": "Cable schedule",
     "status": "draft"
@@ -3525,10 +3497,6 @@
   },
   "history.panel.compare": {
     "en": "Compare",
-    "status": "draft"
-  },
-  "history.panel.compare_is_not_available_yet": {
-    "en": "Compare is not available yet",
     "status": "draft"
   },
   "history.panel.compare_label": {
@@ -3947,10 +3915,6 @@
     "en": "none yet",
     "status": "draft"
   },
-  "inspector.device.not_available_yet": {
-    "en": "Not available yet",
-    "status": "draft"
-  },
   "inspector.device.notes_and_attributes": {
     "en": "Notes and attributes",
     "status": "draft"
@@ -4033,10 +3997,6 @@
   },
   "inspector.layout_tab.below": {
     "en": "Below",
-    "status": "draft"
-  },
-  "inspector.layout_tab.can_be_moved_and_joined": {
-    "en": "can be moved and joined",
     "status": "draft"
   },
   "inspector.layout_tab.contact_table": {
@@ -5448,7 +5408,7 @@
     "status": "draft"
   },
   "pages.project_panel.new_page_of_a_kind_page": {
-    "en": "New page of a kind: page, cover, contents, revision list, BOM by location",
+    "en": "New page of a kind: page, cover, contents, revision list, parts list",
     "status": "draft"
   },
   "pages.project_panel.new_sub_folder": {
@@ -5748,7 +5708,7 @@
     "status": "draft"
   },
   "plc.list.tag_ty_slot": {
-    "en": "{tag} · {ty}{slot}",
+    "en": "{tag} · {ty}{slot_number}",
     "status": "draft"
   },
   "plc.list.this_slot": {
@@ -6095,20 +6055,8 @@
     "en": "Click any page in the grid to preview it here.",
     "status": "draft"
   },
-  "publish.click_to_preview_it_at_the": {
-    "en": "Click to preview it at the right. Pages print in book order: reordering comes with output sets.",
-    "status": "draft"
-  },
-  "publish.comes_later": {
-    "en": "Comes later",
-    "status": "draft"
-  },
   "publish.comes_with_output_sets": {
     "en": "Comes with output sets",
-    "status": "draft"
-  },
-  "publish.customer_approval": {
-    "en": "Customer approval",
     "status": "draft"
   },
   "publish.dxf_export_comes_later": {
@@ -6119,20 +6067,12 @@
     "en": "Export PDF…",
     "status": "draft"
   },
-  "publish.field_pages_and_cable_list": {
-    "en": "field pages and cable list",
-    "status": "draft"
-  },
   "publish.flagged_values": {
     "en": "{flagged} values",
     "status": "draft"
   },
   "publish.full_booklet": {
     "en": "Full booklet",
-    "status": "draft"
-  },
-  "publish.included_of_total_pages_pdf": {
-    "en": "{included} of {total} pages · PDF",
     "status": "draft"
   },
   "publish.included_pages_in_book_order_untick": {
@@ -6179,24 +6119,12 @@
     "en": "Output sets",
     "status": "draft"
   },
-  "publish.output_sets_come_later": {
-    "en": "Output sets come later",
-    "status": "draft"
-  },
-  "publish.output_sets_come_later_each_remembers": {
-    "en": "Output sets come later: each remembers its pages, order and settings.",
-    "status": "draft"
-  },
   "publish.page_number": {
     "en": "page {number}",
     "status": "draft"
   },
   "publish.pages_print_in_book_order": {
     "en": "Pages print in book order",
-    "status": "draft"
-  },
-  "publish.panel_builder_pack": {
-    "en": "Panel builder pack",
     "status": "draft"
   },
   "publish.paper": {
@@ -6235,20 +6163,8 @@
     "en": "Revision",
     "status": "draft"
   },
-  "publish.revision_clouds_since_the_last_release": {
-    "en": "Revision clouds since the last release",
-    "status": "draft"
-  },
   "publish.scale": {
     "en": "Scale",
-    "status": "draft"
-  },
-  "publish.schematics_only_draft_watermark": {
-    "en": "schematics only, DRAFT watermark",
-    "status": "draft"
-  },
-  "publish.schematics_terminal_plans_parts": {
-    "en": "schematics, terminal plans, parts",
     "status": "draft"
   },
   "publish.select_all": {
@@ -6257,10 +6173,6 @@
   },
   "publish.settings": {
     "en": "Settings",
-    "status": "draft"
-  },
-  "publish.site_wiring": {
-    "en": "Site wiring",
     "status": "draft"
   },
   "publish.the_pdf": {
@@ -6820,7 +6732,7 @@
     "status": "draft"
   },
   "settings.how_ecadcraft_looks_on_this_computer": {
-    "en": "How ECADCraft looks on this computer.",
+    "en": "How ECAD looks on this computer.",
     "status": "draft"
   },
   "settings.iec_built_in": {
@@ -6975,10 +6887,6 @@
     "en": "{n} landscape",
     "status": "draft"
   },
-  "settings.pages.name_landscape": {
-    "en": "{name} landscape",
-    "status": "draft"
-  },
   "settings.pages.off_pages_of_this_type_get": {
     "en": "Off: pages of this type get no electrical checks, no cross-references and no device or wire numbering. Plain uses it for imported drawings and notes.",
     "status": "draft"
@@ -7043,20 +6951,12 @@
     "en": "Type a size in the right panel",
     "status": "draft"
   },
-  "settings.pages.width_height_landscape": {
-    "en": "{width}×{height} landscape",
-    "status": "draft"
-  },
   "settings.pages.zones": {
     "en": "Zones",
     "status": "draft"
   },
   "settings.pages_and_sheets": {
     "en": "Pages and sheets",
-    "status": "draft"
-  },
-  "settings.project.comes_with_project_details": {
-    "en": "Comes with project details",
     "status": "draft"
   },
   "settings.project.current": {
@@ -7071,24 +6971,12 @@
     "en": "Customer",
     "status": "draft"
   },
-  "settings.project.customer_logo": {
-    "en": "Customer logo",
-    "status": "draft"
-  },
-  "settings.project.customer_reference": {
-    "en": "Customer reference",
-    "status": "draft"
-  },
   "settings.project.defaults_for_this_project": {
     "en": "Defaults for this project",
     "status": "draft"
   },
   "settings.project.drawing_no": {
     "en": "Drawing no.",
-    "status": "draft"
-  },
-  "settings.project.drop_an_image_comes_later": {
-    "en": "Drop an image: comes later",
     "status": "draft"
   },
   "settings.project.each_kind_of_text_its_height": {
@@ -7113,10 +7001,6 @@
   },
   "settings.project.n_of_pages": {
     "en": "{n}  of {pages}",
-    "status": "draft"
-  },
-  "settings.project.optional_prints_on_the_cover_sheet": {
-    "en": "Optional, prints on the cover sheet",
     "status": "draft"
   },
   "settings.project.other_properties": {
@@ -7149,14 +7033,6 @@
   },
   "settings.project.title": {
     "en": "Title",
-    "status": "draft"
-  },
-  "settings.project.units": {
-    "en": "Units",
-    "status": "draft"
-  },
-  "settings.project.where_each_field_comes_from_comes": {
-    "en": "Where each field comes from: comes later",
     "status": "draft"
   },
   "settings.project_info": {
@@ -7397,10 +7273,6 @@
   },
   "settings.sheets.value": {
     "en": "Value",
-    "status": "draft"
-  },
-  "settings.sheets.width_420_to_2400_mm_height": {
-    "en": "Width 420 to 2400 mm, height 250 to 2400 mm, 1 to 26 columns and rows.",
     "status": "draft"
   },
   "settings.sheets.wire_numbers": {
@@ -7804,11 +7676,11 @@
     "status": "draft"
   },
   "shell.app.ecadcraft_keep_ecad_files_in_a": {
-    "en": "ECADCraft: keep .ecad files in a local folder.",
+    "en": "ECAD: keep .ecad files in a local folder.",
     "status": "draft"
   },
   "shell.app.ecadcraft_the_project_panel_on_the": {
-    "en": "ECADCraft: the PROJECT panel on the left lists the pages (click one to show it) and has New, Open, Save and Save As.",
+    "en": "ECAD: the PROJECT panel on the left lists the pages (click one to show it) and has New, Open and Save As. Your work goes into the project's file by itself.",
     "status": "draft"
   },
   "shell.app.file_p": {
@@ -7843,28 +7715,12 @@
     "en": "Check list",
     "status": "draft"
   },
-  "shell.compare.by": {
-    "en": "By",
-    "status": "draft"
-  },
-  "shell.compare.change_since": {
-    "en": "Change since",
-    "status": "draft"
-  },
   "shell.compare.close_compare": {
     "en": "Close compare",
     "status": "draft"
   },
-  "shell.compare.cloud": {
-    "en": "Cloud",
-    "status": "draft"
-  },
   "shell.compare.now": {
     "en": "Now",
-    "status": "draft"
-  },
-  "shell.compare.now_pending_star": {
-    "en": "Now, {pending}{star}",
     "status": "draft"
   },
   "shell.compare.rev": {
@@ -7873,22 +7729,6 @@
   },
   "shell.compare.rev_last": {
     "en": "Rev {last}",
-    "status": "draft"
-  },
-  "shell.compare.the_changes_are_listed_once_compare": {
-    "en": "  ·  the changes are listed once Compare comes",
-    "status": "draft"
-  },
-  "shell.compare.the_changes_since_the_last_revision": {
-    "en": "The changes since the last revision, with their clouds on the page, will list here when Compare comes.",
-    "status": "draft"
-  },
-  "shell.compare.the_start": {
-    "en": "the start",
-    "status": "draft"
-  },
-  "shell.compare.zone": {
-    "en": "Zone",
     "status": "draft"
   },
   "shell.conflicts.half": {
@@ -8711,10 +8551,6 @@
     "en": "Built-in. Duplicate it to make your own.",
     "status": "draft"
   },
-  "title_blocks.canvas.a_dxf_drawing_for_the_logo": {
-    "en": "A DXF drawing for the logo",
-    "status": "draft"
-  },
   "title_blocks.canvas.insert": {
     "en": "Insert",
     "status": "draft"
@@ -9059,10 +8895,6 @@
     "en": "on page {page}",
     "status": "draft"
   },
-  "title_blocks.sheet_landscape": {
-    "en": "{sheet} landscape",
-    "status": "draft"
-  },
   "title_blocks.sheet_text_zones_used": {
     "en": "{sheet_text} · zones · {used}",
     "status": "draft"
@@ -9347,10 +9179,6 @@
     "en": "{input} · computed",
     "status": "draft"
   },
-  "wires.rating.load": {
-    "en": "Load",
-    "status": "draft"
-  },
   "wires.rating.manual": {
     "en": "Manual",
     "status": "draft"
@@ -9433,10 +9261,6 @@
   },
   "workspace.detail.checks_count": {
     "en": "Checks ● {count}",
-    "status": "draft"
-  },
-  "workspace.detail.comes_with_the_cable_manager": {
-    "en": "Comes with the cable manager.",
     "status": "draft"
   },
   "workspace.detail.no_checks_on_title": {

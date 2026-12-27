@@ -244,10 +244,15 @@ pub fn rep_definition<'a>(doc: &'a Document, r: &Representation) -> Option<(&'a 
 
 /// A device's description: its `description`, else its symbol's name ([`symbol_name`]), else `no description`.
 pub fn description(doc: &Document, c: DeviceId) -> String {
+    description_words(doc, c).english()
+}
+
+/// [`description`] as words: a built-in symbol's name reads in the language it is shown in, what a person typed as typed.
+pub(crate) fn description_words(doc: &Document, c: DeviceId) -> Sentence {
     if let Some(d) = doc.devices().get(&c).and_then(|x| x.description.as_ref()) {
-        return d.to_string();
+        return Sentence::subject(d.to_string());
     }
-    symbol_name(doc, c).unwrap_or_else(|| "no description".into())
+    symbol_words(doc, c).unwrap_or_else(|| Sentence::new("no description"))
 }
 
 /// The name of `c`'s own symbol (the definition it was made from; a built-in symbol by its catalogue name), else of
@@ -367,7 +372,10 @@ pub fn new_cable_tag(ledger: &Ledger, high: &mut TagHigh, typed: Option<&str>) -
             if let Some(h) = variable_holder(doc, &given.key(), None) {
                 let next = tag::prefix_of(&given.text).and_then(|p| high.peek(doc, &p).ok());
                 let way = next.map_or_else(|| "Choose another tag.".to_string(), |n| format!("Choose another tag (the next free one is {n})."));
-                return Err(CmdError::refused(format!("Tag {} is already used by {}. {way}", given.shown(), holder_words_of(doc, h))));
+                return Err(CmdError::in_use(
+                    holder_words_of(doc, h),
+                    format!("Tag {} is already used by {}. {way}", given.shown(), holder_words_of(doc, h)),
+                ));
             }
             Ok(given.placed())
         }
@@ -388,7 +396,7 @@ pub(super) fn noun(s: &Starter) -> &'static str {
         K::Fuse => "fuse",
         K::Psu => "power supply",
         K::Lamp => "lamp",
-        K::Motor3 | K::Motor1 => "motor",
+        K::Motor3 | K::Motor1 | K::Motordc => "motor",
         K::Trafo => "transformer",
         _ => "head symbol",
     }
@@ -402,7 +410,7 @@ pub(super) fn noun_plural(s: &Starter) -> &'static str {
         K::Fuse => "fuses",
         K::Psu => "power supplies",
         K::Lamp => "lamps",
-        K::Motor3 | K::Motor1 => "motors",
+        K::Motor3 | K::Motor1 | K::Motordc => "motors",
         K::Trafo => "transformers",
         _ => "head symbols",
     }
@@ -462,7 +470,7 @@ pub fn device_or_half_named(doc: &Document, t: &str) -> Result<DeviceOrHalf, Cmd
             }
         }
     }
-    Err(CmdError::refused(format!("No device {}.", tag::normalise(t, style).unwrap_or_else(|_| t.to_string()))))
+    Err(CmdError::not_found("device", format!("No device {}.", tag::normalise(t, style).unwrap_or_else(|_| t.to_string()))))
 }
 
 /// The device with tag, printed name or connector half `t`, no place in front.
@@ -516,7 +524,7 @@ pub fn point_named(doc: &Document, t: &str) -> Result<ConnectionPointId, CmdErro
         return Ok(p);
     }
     let Some((device, name)) = t.split_once(':') else {
-        return Err(CmdError::refused(format!("No connection point {t}: name one by its device and point, such as -K01:A1.")));
+        return Err(CmdError::not_found("connection point", format!("No connection point {t}: name one by its device and point, such as -K01:A1.")));
     };
     let (c, name) = (device_named(doc, device)?, name.trim());
     let printed = |p: ConnectionPointId| crate::terminal_strips::terminal_blocks::connection_point_name(doc, p);

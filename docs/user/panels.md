@@ -2,7 +2,7 @@
 
 ## Find on one side, describe on the other
 
-**Browser**, **Devices** and **History** take you places; they start on the left. **Page**, **Device**,
+**Browser**, **Devices**, **Symbol library** and **History** take you places; they start on the left. **Page**, **Device**,
 **Symbol** and **Checks** tell you about what you have selected, and only that; they start on the right, in
 that order. The right ones start closed, showing their headers (click one to open it), but for the ones you
 have pinned; the left ones start as you left them. Drag any panel by the grip in its header to the other side
@@ -28,7 +28,36 @@ Four panels, each with its own header, pin and fold:
 When nothing is selected for a panel it says so in one line, such as `No device selected`. Each value appears
 in one place only. While something is selected, an open Page folds itself to its header, and opens again when
 nothing is; selecting something on a page never opens a panel you have closed. Every field is described in
-[Properties](properties.md). `]` closes the four panels, or opens them again.
+[Properties](properties.md).
+
+## Make a side wider
+
+Drag the inner edge of any panel, the edge towards the page, and every panel on that side takes the width: one width for the
+left and one for the right, in every workspace. The pointer turns to the resize arrows over the edge. Until you drag it, each
+workspace has its own width; a double-click on the edge gives that back. A side is never narrower than its headers and rows need nor
+wider than a third of the window, and Publish and the symbol builder keep at least the width their settings need. Long
+names in the lists use the new room. The drawing stays where it is while you drag; **Fit**, and a page opened for the first
+time, put the sheet between the panels as they stand. The width is kept on this computer, not in the project.
+
+**View ▸ Panels ▸ Reset layout** puts back where the panels and the bottom bar stand and how wide and tall they are. Which panels
+are on, open and pinned stays.
+
+## Turn panels off and on
+
+**View ▸ Panels** (the ribbon's View tab, in every workspace) opens a list of all eight panels in the order they stand, the left
+ones first, each with a tick. Untick a panel and it leaves the screen, header too, and the others take its room.
+Tick it and it is back in the place, side and state it had. The list stays open while you tick; **Show all** under it
+turns every panel on. A panel's own "…" menu has **Turn off**.
+
+All panels are on to start with. What you turn off is kept for you on this computer, not in the project. A panel you turned off
+comes back when something asks for it by name: **Properties** on a symbol, **Edit** on the ribbon, a link that opens
+History. Selecting something on a page, or picking a row in a list, never brings one back.
+
+## Fold a whole side
+
+`]` folds every open panel that stands on the right, `[` every one on the left, whichever panels you have put there.
+Press the key again and the ones that were open come back; if none has been folded this way, all of that side open. A panel
+floating over the page belongs to neither side, and one that is off stays off. The keys count while the pointer is over the page.
 
 ## Open one, fold the others
 

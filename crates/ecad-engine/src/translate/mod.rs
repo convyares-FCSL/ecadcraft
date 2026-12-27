@@ -12,7 +12,9 @@
 //! policy goes only through the conductors the ops could have moved ([`Scope`]). Apart from the
 //! per-page drawing comparison, a translation costs in proportion to what the edit touched.
 
+mod locked;
 pub(crate) mod oops;
+mod pieces;
 use crate::ProjectError;
 use ecad_electrical::pages::erase::{erase_routes, merge_route_edits, set_route};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
@@ -41,6 +43,8 @@ use {
 pub(crate) struct Ctx<'a> {
     pub ledger: &'a mut Ledger,
     pub page: PageId,
+    /// The wires of what moved are drawn again to fit ([`ecad_electrical::wires::grab`]), not only taken along at their ends.
+    pub grab: bool,
     /// The ops the transaction starts with, such as the one that makes `page`.
     pub before: Vec<Op>,
     pub map: &'a HandleMap,
@@ -50,9 +54,14 @@ pub(crate) struct Ctx<'a> {
     pub clips: &'a BTreeMap<u64, ClipSnapshot>,
     pub ids: &'a mut IdAllocator,
     pub tol: f64,
+    /// The command that drew this.
+    pub command: &'a str,
     /// Tag numbers for copied devices, caught up with the ledger before the edit.
     pub tags: &'a mut ecad_electrical::devices::tags::TagHigh,
 }
+
+/// The command that draws a revision cloud.
+const REVISION_CLOUD: &str = "revcloud";
 
 /// The History label of a symbol's tag or label moved on its own.
 pub(crate) const MOVE_TEXT: &str = "Move text";
@@ -461,7 +470,7 @@ pub(crate) fn translate(cx: &mut Ctx<'_>) -> Result<Translation, ProjectError> {
         t.amended.extend(changed_handles.iter().copied());
         return Ok(t);
     }
-    // A wire label dragged on its own: it goes to the nearest place on its wire (`textplace`), stays on it, and keeps
+    // A wire label dragged on its own: it goes to the nearest place on its straight (`textplace`), stays on it, and keeps
     // that place while the wire is drawn again.
     if removed.is_empty()
         && added_handles.is_empty()
@@ -473,6 +482,8 @@ pub(crate) fn translate(cx: &mut Ctx<'_>) -> Result<Translation, ProjectError> {
             .find(|l| l.rep == rid && l.which.number() == number)
             .ok_or(ProjectError::refused("That wire label is not drawn."))?;
         let to = Pt::new(label.at.x + by.x, label.at.y + by.y);
+        let on = |r: &ecad_model::Route| r.point_at(label.slid(r, to)?.0).map(|(_, _, p)| p);
+        let to = label.route(doc).and_then(on).unwrap_or(to);
         if let Some(op) = ecad_electrical::styles::commands::text_places::wire_label_op(doc, rid, label.which, Some(to))
             .map_err(|e| ProjectError::refused(e.to_string()))?
         {
@@ -533,6 +544,16 @@ pub(crate) fn translate(cx: &mut Ctx<'_>) -> Result<Translation, ProjectError> {
         .chain(added_handles.iter().copied().filter(|h| copied_source(h, &frame)))
         .collect();
     let touched = removed.len() + changed_handles.len() + added_handles.len();
+    let stay = locked::stay(cx, changed_handles.iter().filter_map(|h| after.get(h).map(|e| (*h, &***e))));
+    if !stay.symbols.is_empty() {
+        let alone = framed.iter().chain(&skipped).chain(&stay.shapes).collect::<BTreeSet<_>>().len() >= touched;
+        let says = ecad_electrical::symbols::lock::stayed(cx.ledger.document(), &stay.symbols, alone);
+        if alone {
+            return Err(ProjectError::refused(says));
+        }
+        t.notes.push(says);
+        t.amended.extend(stay.shapes.iter().copied());
+    }
     if !framed.is_empty() && framed.len() + skipped.len() >= touched {
         return Err(ProjectError::refused(ecad_electrical::pages::frames::DERIVED));
     }
@@ -593,8 +614,8 @@ pub(crate) fn translate(cx: &mut Ctx<'_>) -> Result<Translation, ProjectError> {
         match cx.map.get(*h) {
             Some(Mapped::Item(id)) => {
                 let item = cx.ledger.document().items().get(&id).cloned().ok_or(ProjectError::refused("mapped item missing"))?;
-                if let Some((rid, _)) = cx.ledger.document().representation_of_item(id) {
-                    linked_removed = true;
+                if let Some((rid, r)) = cx.ledger.document().representation_of_item(id) {
+                    linked_removed |= r.role != ecad_model::Role::RevisionCloud;
                     rep(&mut reps, rid, cx.ledger.document())?;
                     if let Some(r) = reps.get_mut(&rid) {
                         r.items.retain(|i| *i != id);
@@ -693,11 +714,17 @@ pub(crate) fn translate(cx: &mut Ctx<'_>) -> Result<Translation, ProjectError> {
     let mut changed: Vec<(Handle, &Arc<Entity>)> =
         before.iter().filter_map(|(h, old)| after.get(h).filter(|new| !Arc::ptr_eq(old, new) && **old != ***new).map(|new| (*h, *new))).collect();
     changed.sort_by_key(|(h, _)| *h);
+    changed.retain(|(h, _)| !stay.shapes.contains(h));
+    let cut = pieces::cut_routes(cx, changed.iter().map(|(h, _)| *h));
     for (h, new) in &changed {
         match cx.map.get(*h) {
             Some(Mapped::Item(id)) => {
-                let item = item_from(cx.ledger.document(), cx.page, new)?;
                 let old = cx.ledger.document().items().get(&id).cloned().ok_or(ProjectError::refused("mapped item missing"))?;
+                let item = item_from(cx.ledger.document(), cx.page, new, old.order)?;
+                if item.fill != old.fill {
+                    // Whether a fill covers what is behind it goes by the item's order.
+                    t.amended.insert(*h);
+                }
                 if std::mem::discriminant(&item.kind) != std::mem::discriminant(&old.kind) {
                     return Err(ProjectError::refused("an object changed kind; this is not supported on ECAD pages yet"));
                 }
@@ -706,7 +733,7 @@ pub(crate) fn translate(cx: &mut Ctx<'_>) -> Result<Translation, ProjectError> {
                     if let Some(m) = ecad_electrical::locations::reshape_refusal(cx.ledger.document(), id, &item) {
                         return Err(ProjectError::refused(m));
                     }
-                    linked_changed |= cx.ledger.document().representation_of_item(id).is_some();
+                    linked_changed |= cx.ledger.document().representation_of_item(id).is_some_and(|(_, r)| r.role != ecad_model::Role::RevisionCloud);
                     if let Some((rid, points)) = reference_points_follow(cx.ledger.document(), id, &old, &item) {
                         rep(&mut reps, rid, cx.ledger.document())?;
                         if let Some(r) = reps.get_mut(&rid) {
@@ -805,10 +832,23 @@ pub(crate) fn translate(cx: &mut Ctx<'_>) -> Result<Translation, ProjectError> {
     let added: Vec<Handle> = added_handles.into_iter().filter(|h| !skipped.contains(h)).collect();
     let mut batches: BTreeMap<u32, Vec<(Handle, Source)>> = BTreeMap::new();
     let mut fresh_route_ends: Vec<(RouteId, End)> = Vec::new();
+    // The other pieces of a wire's line cut in two.
+    let mut others = Vec::new();
+    for h in added {
+        let piece = match after.get(&h).filter(|_| !prov.contains_key(&h)) {
+            Some(e) => pieces::add_piece(cx, &cut, h, e, &mut t, &mut fresh_route_ends)?,
+            None => false,
+        };
+        if piece {
+            counts[0] += 1;
+        } else {
+            others.push(h);
+        }
+    }
+    let added = others;
     // Removing a meaningful object while creating new ones without provenance is a replacement
-    // (BREAK, JOIN, EXPLODE, TRIM that re-creates…): what the new objects mean is undecided.
-    // Changing one in place while creating new ones is the same split (BREAK and TRIM keep the
-    // object's handle for one of the pieces).
+    // (JOIN, EXPLODE…): what the new objects mean is undecided. Changing one in place while creating new ones that are no
+    // pieces of a wire is the same.
     if (linked_removed || linked_changed) && added.iter().any(|h| !prov.contains_key(h)) {
         return Err(ProjectError::refused("this command replaces objects that have an electrical meaning; that is not supported on ECAD pages yet"));
     }
@@ -820,12 +860,15 @@ pub(crate) fn translate(cx: &mut Ctx<'_>) -> Result<Translation, ProjectError> {
                 if e.common.layer == MARKER_LAYER {
                     return Err(ProjectError::refused(format!("the {MARKER_LAYER} layer is reserved for connection point markers")));
                 }
-                let item = item_from(cx.ledger.document(), cx.page, e)?;
+                let item = item_from(cx.ledger.document(), cx.page, e, 0)?;
                 if matches!(item.kind, ItemKind::Symbol(_)) {
                     return Err(ProjectError::refused("symbols are placed with PLACE, not inserted as blocks"));
                 }
                 let id: ItemId = cx.ids.fresh();
                 t.ops.push(Op::AddItem { id, item });
+                if cx.command == REVISION_CLOUD {
+                    t.ops.extend(ecad_electrical::releases::clouds::cloud_ops(cx.ledger.document(), cx.ids, cx.page, id));
+                }
                 t.new_items.push((id, *h));
                 counts[0] += 1;
             }
@@ -866,7 +909,14 @@ pub(crate) fn translate(cx: &mut Ctx<'_>) -> Result<Translation, ProjectError> {
         return Err(ProjectError::refused(crate::cables::views::DRAWN_REFUSED));
     }
 
-    movement(cx, &mut t, &fresh_route_ends)?;
+    movement(cx, &mut t, &fresh_route_ends, &stay.points)?;
+    // A symbol put on a line's end, T or corner is joined there.
+    let joined = ecad_electrical::wires::dropped::join(cx.ledger, cx.ids, cx.page, &t.ops).map_err(|e| ProjectError::refused(e.to_string()))?;
+    if !joined.is_empty() {
+        t.amended.extend(joined.iter().filter_map(|op| if let Op::ModifyItem { id, .. } = op { cx.map.item(*id) } else { None }));
+        t.ops.extend(joined);
+        merge_route_edits(&mut t.ops);
+    }
     preview(cx.ledger, &t.ops, |_| ())?;
     t.summary = format!("{} added, {} modified, {} removed, {} components copied", counts[0], counts[1], counts[2], counts[3]);
     Ok(t)
@@ -936,12 +986,18 @@ pub(crate) struct ClipPage {
     definitions: BTreeMap<DefinitionId, Definition>,
     routes: BTreeMap<RouteId, Route>,
     images: BTreeMap<PlacedImageId, PlacedImage>,
+    /// The items that are in front of the drawing or behind it ([`Item::order`]).
+    orders: BTreeMap<ItemId, i32>,
 }
 
 impl ClipPage {
     /// The objects of `page` in `doc` a paste reads.
     pub(crate) fn of(doc: &Document, page: PageId) -> ClipPage {
-        let mut c = ClipPage { images: ecad_electrical::images::on_page(doc, page).map(|(id, p)| (id, p.clone())).collect(), ..ClipPage::default() };
+        let mut c = ClipPage {
+            images: ecad_electrical::images::on_page(doc, page).map(|(id, p)| (id, p.clone())).collect(),
+            orders: doc.items_on(page).filter(|(_, i)| i.order != 0).map(|(id, i)| (id, i.order)).collect(),
+            ..ClipPage::default()
+        };
         for (id, r) in doc.representations_on(page) {
             match r.subject {
                 Subject::Device(d) => {
@@ -1017,6 +1073,14 @@ impl<'a> CopyFrom<'a> {
         match self {
             CopyFrom::Live(d) => d.routes().get(&id),
             CopyFrom::Clip(c) => c.routes.get(&id),
+        }
+    }
+
+    /// Where an item lies from back to front: its copy lies there too.
+    fn order(self, id: ItemId) -> i32 {
+        match self {
+            CopyFrom::Live(d) => d.items().get(&id).map_or(0, |i| i.order),
+            CopyFrom::Clip(c) => c.orders.get(&id).copied().unwrap_or_default(),
         }
     }
 }
@@ -1110,10 +1174,9 @@ fn copy_batch(
         let new_rep: RepresentationId = cx.ids.fresh();
         let mut items = Vec::new();
         for (src_item, sh) in r.items.iter().zip(&item_handles) {
-            let _ = src_item;
             let nh = by_source.get(sh).copied().ok_or(ProjectError::refused("copy missing"))?;
             let e = after.get(&nh).ok_or(ProjectError::refused("copied entity missing"))?;
-            let item = item_from(cx.ledger.document(), cx.page, e)?;
+            let item = item_from(cx.ledger.document(), cx.page, e, sdoc.order(*src_item))?;
             let id: ItemId = cx.ids.fresh();
             t.ops.push(Op::AddItem { id, item });
             t.new_items.push((id, nh));
@@ -1152,6 +1215,7 @@ fn copy_batch(
                 role: r.role,
                 items,
                 connection_points: cps,
+                locked: false,
             },
         });
         counts[3] += 1;
@@ -1183,7 +1247,7 @@ fn copy_batch(
         for sh in &handles {
             let nh = by_source.get(sh).copied().ok_or(ProjectError::refused("copy missing"))?;
             let e = after.get(&nh).ok_or(ProjectError::refused("copied entity missing"))?;
-            let item = item_from(cx.ledger.document(), cx.page, e)?;
+            let item = item_from(cx.ledger.document(), cx.page, e, 0)?;
             if points.is_none() {
                 points = Some(match &item.kind {
                     ItemKind::Primitive(p) => path_vertices(p).ok_or(ProjectError::refused(ROUTE_SHAPE))?,
@@ -1204,7 +1268,7 @@ fn copy_batch(
                 None => fresh_ends.push((new_r, end)),
             }
         }
-        t.ops.push(Op::AddRoute { id: new_r, route: Route::new(cx.page, points, ends) });
+        t.ops.push(Op::AddRoute { id: new_r, route: Route { label_form: src.label_form, ..Route::new(cx.page, points, ends) } });
         t.ops.extend(added);
         t.ops.push(Op::LinkRepresentation {
             id: new_rep,
@@ -1217,10 +1281,18 @@ fn copy_batch(
                 role: r.role,
                 items,
                 connection_points: BTreeMap::new(),
+                locked: false,
             },
         });
     }
 
+    // A copy of a revision cloud is one too.
+    let clouds: BTreeSet<Handle> = sdoc
+        .representations_on(src_page)
+        .into_iter()
+        .filter(|(_, r)| r.role == ecad_model::Role::RevisionCloud)
+        .flat_map(|(_, r)| r.items.iter().filter_map(|i| smap.item(*i)))
+        .collect();
     // Everything else in the batch: plain copies of plain or partly copied items.
     for (new, src) in batch {
         if consumed.contains(new) {
@@ -1245,12 +1317,16 @@ fn copy_batch(
             counts[0] += 1;
             continue;
         }
-        let item = item_from(cx.ledger.document(), cx.page, e)?;
+        let order = if let Some(Mapped::Item(id)) = smap.get(sh) { sdoc.order(id) } else { 0 };
+        let item = item_from(cx.ledger.document(), cx.page, e, order)?;
         if matches!(item.kind, ItemKind::Symbol(_)) {
             return Err(ProjectError::refused("a symbol copied without its component; this is not supported yet"));
         }
         let id: ItemId = cx.ids.fresh();
         t.ops.push(Op::AddItem { id, item });
+        if clouds.contains(&sh) {
+            t.ops.extend(ecad_electrical::releases::clouds::cloud_ops(cx.ledger.document(), cx.ids, cx.page, id));
+        }
         t.new_items.push((id, *new));
     }
     Ok(())
@@ -1266,7 +1342,7 @@ fn copy_batch(
 /// policy gives it nothing to do. Positions are worked out per point, only for the scope's
 /// points; the page's point positions, which a moved route end is matched against, are
 /// listed at most once per edit.
-fn movement(cx: &mut Ctx<'_>, t: &mut Translation, fresh_ends: &[(RouteId, End)]) -> Result<(), ProjectError> {
+fn movement(cx: &mut Ctx<'_>, t: &mut Translation, fresh_ends: &[(RouteId, End)], stay: &BTreeSet<ConnectionPointId>) -> Result<(), ProjectError> {
     let (page, tol) = (cx.page, cx.tol);
     // Before the ops: what they could move, and where it is now.
     let doc = cx.ledger.document();
@@ -1275,8 +1351,38 @@ fn movement(cx: &mut Ctx<'_>, t: &mut Translation, fresh_ends: &[(RouteId, End)]
         positions: scope.connection_points.iter().map(|term| (*term, connection_point_position(doc, page, *term))).collect(),
         routes: scope.routes.iter().map(|r| (*r, doc.routes().get(r).and_then(Route::end_points))).collect(),
     };
+    if cx.grab {
+        let points: Vec<ConnectionPointId> = scope.connection_points.iter().copied().collect();
+        let after = preview(cx.ledger, &t.ops, |proposed| {
+            points.iter().map(|x| (*x, connection_point_position(proposed, page, *x))).collect::<BTreeMap<_, _>>()
+        })?;
+        let doc = cx.ledger.document();
+        let mut carried = ecad_electrical::wires::grab::Carried::default();
+        for (x, was) in &earlier.positions {
+            if let (Some(a), Some(Some(b))) = (was, after.get(x)) {
+                carried.points.insert(*x, Pt::new(b.x - a.x, b.y - a.y));
+            }
+        }
+        for op in &t.ops {
+            if let Op::ModifyItem { id, before, after } = op
+                && let (ItemKind::Symbol(a), ItemKind::Symbol(b)) = (&before.kind, &after.kind)
+                && let Some((rep, _)) = doc.representation_of_item(*id)
+            {
+                let (a, b) = (a.placement.origin, b.placement.origin);
+                carried.symbols.insert(rep, Pt::new(b.x - a.x, b.y - a.y));
+            }
+        }
+        let mut moves: Moves = Default::default();
+        for (r, route) in ecad_electrical::wires::grab::plan(doc, page, &carried) {
+            if let Some(before) = doc.routes().get(&r) {
+                record(doc, r, before, route, &mut moves);
+            }
+        }
+        apply_moves(cx.map, t, moves);
+        return Ok(());
+    }
     // After the ops, on the live document, rolled back afterwards.
-    let moves = preview(cx.ledger, &t.ops, |proposed| moved(proposed, page, tol, &scope, &earlier, fresh_ends))?;
+    let moves = preview(cx.ledger, &t.ops, |proposed| moved(proposed, page, tol, &scope, &earlier, fresh_ends, stay))?;
     apply_moves(cx.map, t, moves);
     Ok(())
 }
@@ -1317,7 +1423,9 @@ pub(crate) fn apply_moves(map: &HandleMap, t: &mut Translation, (amend, routes):
 pub(crate) type Moves = (BTreeMap<ItemId, (Item, Item)>, BTreeMap<RouteId, (Route, Route)>);
 
 /// The movement policy on the proposed document, for the routes `scope` names.
-fn moved(proposed: &Document, page: PageId, tol: f64, scope: &Scope, earlier: &Earlier, fresh_ends: &[(RouteId, End)]) -> Moves {
+fn moved(
+    proposed: &Document, page: PageId, tol: f64, scope: &Scope, earlier: &Earlier, fresh_ends: &[(RouteId, End)], stay: &BTreeSet<ConnectionPointId>,
+) -> Moves {
     let mut candidates: BTreeSet<RouteId> = scope.routes.clone();
     candidates.extend(fresh_ends.iter().map(|(r, _)| *r));
     for term in &scope.connection_points {
@@ -1337,21 +1445,22 @@ fn moved(proposed: &Document, page: PageId, tol: f64, scope: &Scope, earlier: &E
             None => route.end_points(),
         };
         // A connection point outside the scope is where it was.
-        let position = |term: ConnectionPointId| match earlier.positions.get(&term) {
-            Some(op) => (*op, connection_point_position(proposed, page, term)),
-            None => (None, None),
+        let takes_to = |term: ConnectionPointId| match earlier.positions.get(&term) {
+            Some(was) => was.zip(connection_point_position(proposed, page, term)).filter(|(a, b)| !a.near(*b, 1e-9)).map(|(_, b)| b),
+            None if stay.contains(&term) => connection_point_position(proposed, page, term),
+            None => None,
         };
-        let after = route_moved(proposed, page, *r, route, old_ends, fresh_ends, position, &mut found);
+        let after = route_moved(proposed, page, *r, route, old_ends, fresh_ends, takes_to, &mut found);
         record(proposed, *r, route, after, &mut out);
     }
     out
 }
 
 /// One route under the movement policy: `old_ends` are its end points
-/// before the ops (`None` for a route the ops made), `position` gives a connection point's
-/// position before and after them, and `found` the connection point shown at a place.
+/// before the ops (`None` for a route the ops made), `takes_to` gives where a connection point that takes its lines' ends
+/// along is after them, and `found` the connection point shown at a place.
 ///
-/// - M2: an end on a connection point that moved follows it.
+/// - M2: an end on a connection point that moved follows it; one on a symbol locked in place stays there.
 /// - M3: an end that moved (or is fresh) lands on what is there now ([`landing`]): a connection
 ///   point, another route's interior, or nothing. `found` gives the connection point an end at a place lands on, from
 ///   the direction of its line's next point, and where that point is: the end is moved onto it (a terminal's
@@ -1360,7 +1469,7 @@ fn moved(proposed: &Document, page: PageId, tol: f64, scope: &Scope, earlier: &E
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn route_moved(
     proposed: &Document, page: PageId, r: RouteId, route: &Route, old_ends: Option<[Pt; 2]>, fresh_ends: &[(RouteId, End)],
-    position: impl Fn(ConnectionPointId) -> (Option<Pt>, Option<Pt>), found: &mut dyn FnMut(Pt, Pt) -> Option<(ConnectionPointId, Pt)>,
+    takes_to: impl Fn(ConnectionPointId) -> Option<Pt>, found: &mut dyn FnMut(Pt, Pt) -> Option<(ConnectionPointId, Pt)>,
 ) -> Route {
     let eps = 1e-9;
     let mut after = route.clone();
@@ -1385,8 +1494,8 @@ pub(crate) fn route_moved(
         };
         let end_moved = fresh || old_ends.and_then(|o| o.get(i).copied()).is_some_and(|o| !o.near(new_end, eps));
         let snapped = match landed {
-            RouteEnd::Point(term) => match position(term) {
-                (Some(a), Some(np)) if !a.near(np, eps) => {
+            RouteEnd::Point(term) => match takes_to(term) {
+                Some(np) => {
                     // M2: the end follows its connection point.
                     if !new_end.near(np, eps) {
                         let slot = if end == End::A { after.points.first_mut() } else { after.points.last_mut() };

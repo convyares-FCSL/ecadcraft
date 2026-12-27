@@ -47,7 +47,9 @@ pub(crate) fn bom(h: &mut H, g: Group) -> Vec<BomRow> {
         }
         assert_eq!(kept.bom_count(g), kept.bom_with(g, false).len(), "{g:?}: the count is the rows listed");
     }
-    assert_eq!(kept.bom_sheets(44), built.bom_sheets(44));
+    let doc = h.doc();
+    let listed = |o: &ReportModels| o.listed(&doc, ecad_model::objects::report::PARTS_LIST).unwrap();
+    assert_eq!(listed(&kept).table, listed(&built).table);
     h.checks_as_built("consumables");
     kept.bom_with(g, false)
 }

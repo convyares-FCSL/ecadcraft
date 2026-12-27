@@ -1,4 +1,4 @@
-//! Drawing aids: continuations and location boxes.
+//! Drawing aids: continuations, location boxes and revision clouds.
 //!
 //! # Semantics
 //! - An [`Aid`] is drawn but is not a device: it has no tag, no part and no rating. A
@@ -8,6 +8,8 @@
 //!   beside a run of arrows.
 //! - A [`Aid::Box`] marks a location (and function) on a page; the devices inside it take its
 //!   values unless their own are fixed. No box id is stored on a device.
+//! - A [`Aid::Cloud`] goes round what a revision changed. It names its row of the revision table, not the rev it shows, so
+//!   a revision given another rev renames its clouds.
 //!
 //! This module excludes how aids are drawn and edited (ecad-electrical, ecad-engine) and the
 //! nets continuations join (connectivity).
@@ -28,6 +30,12 @@ pub(crate) const MAX_CAPTION: usize = 80;
 pub type ContinuationName = Text<MAX_NAME>;
 /// A continuation's caption beside its run of arrows: lines (`\n`) as typed.
 pub type Caption = LongText<MAX_CAPTION>;
+
+/// A row of the project's revision table, counted from 1: the revision a cloud marks. The row of the next issue may not be
+/// in the table yet.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(transparent)]
+pub struct RevisionRow(pub u32);
 
 /// Something drawn to help read a page, not a device (stored intent).
 ///
@@ -52,6 +60,8 @@ pub enum Aid {
     },
     /// A location box.
     Box(LocationBox),
+    /// A revision cloud, and the revision it marks.
+    Cloud(RevisionRow),
 }
 
 /// A location box's values.
@@ -90,6 +100,7 @@ pub struct BoxLabel {
 pub enum AidKind {
     Continuation,
     Box,
+    Cloud,
 }
 
 impl Aid {
@@ -98,6 +109,7 @@ impl Aid {
         match self {
             Aid::Continuation { .. } => AidKind::Continuation,
             Aid::Box(_) => AidKind::Box,
+            Aid::Cloud(_) => AidKind::Cloud,
         }
     }
 
@@ -105,7 +117,7 @@ impl Aid {
     pub fn continuation_name(&self) -> Option<&ContinuationName> {
         match self {
             Aid::Continuation { name, .. } => name.as_ref(),
-            Aid::Box(_) => None,
+            Aid::Box(_) | Aid::Cloud(_) => None,
         }
     }
 
@@ -113,7 +125,7 @@ impl Aid {
     pub fn continuation_caption(&self) -> Option<&Caption> {
         match self {
             Aid::Continuation { caption, .. } => caption.as_ref(),
-            Aid::Box(_) => None,
+            Aid::Box(_) | Aid::Cloud(_) => None,
         }
     }
 
@@ -121,14 +133,23 @@ impl Aid {
     pub fn as_box(&self) -> Option<&LocationBox> {
         match self {
             Aid::Box(b) => Some(b),
-            Aid::Continuation { .. } => None,
+            Aid::Continuation { .. } | Aid::Cloud(_) => None,
         }
     }
 
-    /// Why it is not well formed, if it is not: a panel temperature that is not a number.
+    /// The revision it marks, when it is a revision cloud.
+    pub fn as_cloud(&self) -> Option<RevisionRow> {
+        match self {
+            Aid::Cloud(row) => Some(*row),
+            Aid::Continuation { .. } | Aid::Box(_) => None,
+        }
+    }
+
+    /// Why it is not well formed, if it is not: a panel temperature that is not a number, or no revision.
     pub fn problem(&self) -> Option<String> {
         match self {
             Aid::Continuation { .. } => None,
+            Aid::Cloud(row) => (row.0 == 0).then(|| "a cloud marks no row of the revision table".into()),
             Aid::Box(b) => b.panel_temperature.filter(|t| !t.0.is_finite()).map(|_| "the panel temperature is not a number".into()),
         }
     }

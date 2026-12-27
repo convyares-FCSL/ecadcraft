@@ -303,16 +303,16 @@ fn a_strip_terminal_numbering_is_shown_raw_and_readable() {
     let after = Device { device_type: DeviceType::TerminalStrip(s), ..before.clone() };
     shown_raw_and_readable("strip-numbering", 81, before, after, &["numbering", "new_number", "terminal_block", "pass_through"], "numbering");
 }
-/// A motor's phases and typed nameplate show in the readable log and the
+/// A motor's kind and typed nameplate show in the readable log and the
 /// Readable row view, and the Raw view is the stored bytes.
 #[test]
 fn a_motor_rating_is_shown_raw_and_readable() {
     use ecad_model::geometry::units::Watts;
-    use ecad_model::objects::devices::{Motor, Phases, Starting};
-    let before = Device { device_type: DeviceType::Motor(Motor::empty(Phases::Three)), ..Device::default() };
-    let m = Motor { rated_power: Some(Watts(7500.0)), starting: Some(Starting::StarDelta), ..Motor::empty(Phases::Three) };
+    use ecad_model::objects::devices::{Motor, MotorKind, Starting};
+    let before = Device { device_type: DeviceType::Motor(Motor::empty(MotorKind::ThreePhase)), ..Device::default() };
+    let m = Motor { rated_power: Some(Watts(7500.0)), starting: Some(Starting::StarDelta), ..Motor::empty(MotorKind::ThreePhase) };
     let after = Device { device_type: DeviceType::Motor(m), ..before.clone() };
-    shown_raw_and_readable("072b-motor", 79, before, after, &["motor", "phases", "three", "rated_power", "star_delta"], "rated_power");
+    shown_raw_and_readable("072b-motor", 79, before, after, &["motor", "kind", "three_phase", "rated_power", "star_delta"], "rated_power");
 }
 
 /// A load's typed power shows in the readable log and the Readable row view,
@@ -418,6 +418,7 @@ fn a_symbol_s_part_and_a_representation_s_role_are_shown_raw_and_readable() {
         role: Role::Part(PartRole::Contact),
         items: Vec::new(),
         connection_points: Default::default(),
+        locked: false,
     };
     shown(
         "072b-roles",

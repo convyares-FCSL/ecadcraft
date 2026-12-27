@@ -14,6 +14,8 @@ pub(crate) fn wire(t: &App, k: usize) -> Option<Detail> {
     let number = rows.text(k, WireColumn::WireNumber.header());
     let (from, to, page) = (rows.text(k, WireColumn::From.header()), rows.text(k, WireColumn::To.header()), rows.text(k, WireColumn::Page.header()));
     let checks = rows.rows.get(k).map(|r| r.iter().filter_map(|c| c.flag.clone()).map(|f| (f, Tone::Warning)).collect()).unwrap_or_default();
+    let (cable, core) = (rows.text(k, WireColumn::Cable.header()), rows.text(k, WireColumn::Core.header()));
+    let cable = if core.is_empty() { cable } else { format!("{cable} core {core}") };
     // The hints: a number is given by the numbering ("auto") unless it is provisional; a
     // colour or size is the wire type's ("from wire type") unless the wire sets its own ("set
     // here"), as the wire report records it.
@@ -68,17 +70,14 @@ pub(crate) fn wire(t: &App, k: usize) -> Option<Detail> {
                         source(size_own, &rows.text(k, WireColumn::CrossSection.header())),
                     )
                     .unit(MM2),
-                    read(tr!("cables.list.cable"), nonempty(&rows.text(k, WireColumn::Cable.header()))),
+                    read(tr!("cables.list.cable"), nonempty(&cable)),
                 ],
                 ..Section::default()
             },
             rating_section(v.source.rating(k), &v.source.rating),
             Section {
                 title: tr!("cables.editor.ends"),
-                props: vec![
-                    read(tr!("wires.detail.ferrules"), nonempty(v.source.ferrules.get(k).and_then(Option::as_deref).unwrap_or_default())),
-                    later(tr!("wires.detail.marker"), crate::text::label(CABLE_MANAGER_COMES)),
-                ],
+                props: vec![read(tr!("wires.detail.ferrules"), nonempty(v.source.ferrules.get(k).and_then(Option::as_deref).unwrap_or_default()))],
                 ..Section::default()
             },
         ],

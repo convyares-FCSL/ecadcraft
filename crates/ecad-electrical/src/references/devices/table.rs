@@ -103,7 +103,7 @@ fn matched(dev: &Device, offer: &[OfferedPole]) -> Vec<Option<usize>> {
     for rule in rules {
         for (i, o) in offer.iter().enumerate() {
             if let Some(free) = free.get_mut(i).filter(|f| **f)
-                && let Some((_, slot)) = dev.poles.iter().zip(of.iter_mut()).find(|(p, slot)| slot.is_none() && rule(p, o))
+                && let Some((_, slot)) = dev.poles.iter().zip(of.iter_mut()).find(|(p, slot)| slot.is_none() && !p.channel && rule(p, o))
             {
                 *slot = Some(i);
                 *free = false;
@@ -135,7 +135,7 @@ pub fn rows(places: &mut Places<'_>, dev: &Device, offer: Option<&[OfferedPole]>
         Some(offer) => {
             let of = matched(dev, offer);
             for (p, o) in dev.poles.iter().zip(&of) {
-                let mut row = drawn_row(places, p, if o.is_some() { State::Drawn } else { State::Over });
+                let mut row = drawn_row(places, p, if o.is_some() || p.channel { State::Drawn } else { State::Over });
                 if let Some(o) = o.and_then(|i| offer.get(i)).filter(|o| o.kind != p.kind) {
                     (row.kind, row.labels) = (o.kind, o.labels.clone());
                 }
@@ -188,7 +188,7 @@ pub fn listed_rows(doc: &Document, places: &mut Places<'_>, dev: &Device) -> Vec
 /// contact counts as that contact ([`matched`]).
 pub fn counts(dev: &Device, offer: &[OfferedPole]) -> BTreeMap<(bool, PoleKind), (usize, usize)> {
     let mut m: BTreeMap<(bool, PoleKind), (usize, usize)> = BTreeMap::new();
-    for (p, o) in dev.poles.iter().zip(matched(dev, offer)) {
+    for (p, o) in dev.poles.iter().zip(matched(dev, offer)).filter(|(p, _)| !p.channel) {
         let kind = o.and_then(|i| offer.get(i)).map_or(p.kind, |o| o.kind);
         m.entry((p.power, kind)).or_default().0 += 1;
     }
@@ -353,6 +353,9 @@ pub fn contact_text(doc: &Document, places: &mut Places<'_>, dev: &Device, rep: 
     let (at, halign) = if vertical {
         let x = pts.iter().map(|(_, p)| p.x).fold(f64::NEG_INFINITY, f64::max);
         let y = pts.iter().map(|(_, p)| p.y).fold(f64::INFINITY, f64::min);
+        // A symbol with its one point at the top (a reset input) ends under its box.
+        let low = crate::devices::tags::rep_definition(doc, r).filter(|_| r.form == Form::Symbol && pts.len() == 1);
+        let y = low.and_then(|(def, pl)| crate::devices::texts::placed_box(def, &pl)).map_or(y, |(lo, _)| y.min(lo.y));
         // Beside and below the last connection point, clear of its ring and the wire leaving it.
         (Pt::new(x + 1.5 * k, y - 1.5 * k), HAlign::Left)
     } else {

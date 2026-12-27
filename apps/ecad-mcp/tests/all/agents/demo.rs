@@ -25,7 +25,7 @@ fn the_demo_command_list_builds_the_control_panel() {
             "Terminal plan",
             "Cable schedule",
             "Revision history",
-            "BOM by location"
+            "Parts list"
         ]
     );
     // Every transaction after the project's creation is the demo's, as an agent.
@@ -182,8 +182,8 @@ fn the_demo_nets_and_wire_numbers() {
             "NoRating 4/B3 -H02 has no rating",
             "NoRating 4/C1 -M01 has no rating",
             // The power supply and the motor breaker feed loads with no current typed: one note for each.
-            "PowerLoadMissing 1/D5 -G01 has no load whose current is known; not checked against the 5 A it gives",
-            "PowerLoadMissing 2/B1 -Q11 has no load whose current is known; not checked against the 4 A it gives",
+            "PowerLoadMissing 1/D5 -G01 has no load whose current is known; not checked against its capacity of 5 A",
+            "PowerLoadMissing 2/B1 -Q11 has no load whose current is known; not checked against its capacity of 4 A",
             // The demo buys parts for its supply, motor and starter only; the rest have none, so no BOM row.
             "NoPart 2/C1 -F11",
             // The built-in gland types have no diameters, so none is chosen for -W01. A typed cable is rated, and the demo has chosen no rating table.
@@ -204,14 +204,12 @@ fn the_demo_nets_and_wire_numbers() {
             "NoPart 4/B3 -H02",
             "NoPart 4/C5 -B01 X01",
             "Unconnected 4/C2 -M01:PE",
-            // The panel's trunking: the demo's wires have no outer diameter.
-            "TrunkingFillNoData 5/B3 Trunking 1 on +CP1: no outer diameter for 0.5, 2.5, none mm²",
             // The panel's enclosure, rail and trunking have no part either: no BOM rows.
             "NoPart 5 +CP1's enclosure",
             "NoPart 5 trunking 1 on +CP1",
             "NoPart 5 rail 1 on +CP1",
             // Counts: required fields left blank (one row per field), wires and cables with no rating data,
-            // loads with no current data, potentials with no supply typed.
+            // loads with no current data, potentials with no supply typed (24V has the one its name says).
             "RequiredBlank  1 device has no Description",
             "RequiredBlank  15 devices have no Function",
             "RequiredBlank  10 parts have no Manufacturer",
@@ -232,11 +230,10 @@ fn the_demo_nets_and_wire_numbers() {
             // -W01 is rated by its cable type, and its volt drop says what it lacks.
             "VoltdropMissing  Cables with no volt drop, no length: 1",
             "VoltdropMissing  Cables with no volt drop, no supply typed for the potential: 1",
-            "PowerNoLoadData  5 loads under sources have no current, power or supply current",
+            "PowerNoLoadData  5 loads under sources have no current and no power",
             "PowerNoSupply  L1 has no supply typed; power on its nets gives no current",
             "PowerNoSupply  L2 has no supply typed; power on its nets gives no current",
             "PowerNoSupply  L3 has no supply typed; power on its nets gives no current",
-            "PowerNoSupply  24V has no supply typed; power on its nets gives no current",
         ],
         "{checks:#?}"
     );
@@ -311,6 +308,6 @@ fn the_demo_locations_reports_and_generated_pages() {
     let kinds: Vec<_> = doc.page_order().iter().filter_map(|p| ecad_electrical::pages::generated::kind_of(&doc, *p)).collect();
     assert_eq!(
         kinds,
-        [ecad_model::GenKind::TerminalBlocks, ecad_model::GenKind::Cables, ecad_model::GenKind::Revisions, ecad_model::GenKind::BomLocation]
+        [ecad_model::GenKind::TerminalBlocks, ecad_model::GenKind::Report, ecad_model::GenKind::Revisions, ecad_model::GenKind::Report]
     );
 }

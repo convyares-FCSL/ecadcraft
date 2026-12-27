@@ -207,7 +207,7 @@ impl DeviceGroup {
 pub enum DeviceType {
     /// G and T: power supplies, batteries, transformers.
     PowerSupply(PowerSupply),
-    /// F, and Q's protective switches: fuses, MCBs, RCDs, RCBOs, fuse banks.
+    /// F, and Q's protective switches: fuses, MCBs, RCDs, RCBOs, fuse banks, electronic circuit protectors.
     Protection(Protection),
     /// K and S: relays, contactors, SSRs, timers, push buttons, selectors, switch-disconnectors.
     Switching(Switching),
@@ -467,6 +467,7 @@ macro_rules! rating_field {
 pub mod busbar;
 pub mod contacts;
 pub mod fields;
+pub(crate) mod frequency;
 pub mod indicator;
 pub(crate) mod ip_code;
 pub mod load;
@@ -483,15 +484,15 @@ pub use contacts::{ContactEntry, ContactLabel, ContactPoles, ContactSet, Contact
 pub use power_supply::{PowerSupply, Psu, Transformer};
 
 pub use protection::{
-    Breaker, CurrentRange, Fuse, FuseBank, FuseClass, FuseSize, MotorBreaker, Overload, Poles, Protection, ProtectionKind, Rcbo, Rcd, ResidualType,
-    SingleFuse, TripClass, TripCurve,
+    Breaker, CurrentRange, ElectronicProtector, Fuse, FuseBank, FuseClass, FuseSize, MotorBreaker, Overload, Poles, Protection, ProtectionKind, Rcbo,
+    Rcd, ResidualType, SingleFuse, TripClass, TripCurve,
 };
 
 pub use switching::{Control, Operator, OperatorKind, Switching};
 
 pub use sensor::{Output, Sensing, Sensor};
 
-pub use motor::{DutyType, EfficiencyClass, InsulationClass, Motor, Phases, Starting, WindingConnection};
+pub use motor::{DutyType, EfficiencyClass, InsulationClass, Motor, MotorKind, Phases, Starting, WindingConnection};
 
 pub use load::Load;
 
@@ -500,6 +501,8 @@ pub use busbar::Busbar;
 pub use indicator::{Indicator, IndicatorColour, SignalType};
 
 pub use ip_code::IpCode;
+
+pub use frequency::{FrequencyRange, RatedFrequency};
 
 pub use terminal_strip::{
     Accessory, AccessoryName, BAR_LENGTHS, BlockFunction, CARD_SIZES, GapItem, LevelLabel, MAX_LEVEL_LABEL, MAX_OFFER, MAX_PLACE_ITEMS,
@@ -640,22 +643,22 @@ static PLC_SLOT_FIELDS: &[RatingField] = &[
     rating_field!("supply", "Supply", Datasheet, crate::geometry::units::RatedVoltage, DeviceType::PlcSlot(m) => m.supply),
     rating_field!("power", "Power", Datasheet, crate::geometry::units::Watts, DeviceType::PlcSlot(m) => m.power),
     rating_field!(
-        "backplane_budget",
-        "Backplane current supplied",
+        "backplane_capacity",
+        "Backplane capacity",
         Datasheet,
         crate::geometry::units::MilliAmps,
-        DeviceType::PlcSlot(m) => m.backplane_budget
+        DeviceType::PlcSlot(m) => m.backplane_capacity
     ),
     RatingField {
-        word: "backplane_current",
-        label: "Backplane current",
+        word: "backplane_current_drawn",
+        label: "Backplane current drawn",
         source: FieldSource::Datasheet,
         ty: fields::FieldType::SmallCurrent,
         marker: Marker::None,
-        get: |t| if let DeviceType::PlcSlot(m) = t { fields::shown(m.backplane_current) } else { None },
+        get: |t| if let DeviceType::PlcSlot(m) = t { fields::shown(m.backplane_current_drawn) } else { None },
         set: |t, v| {
             let DeviceType::PlcSlot(m) = t else { return Err(fields::FieldError::NotHere) };
-            fields::put_draw(&mut m.backplane_current, v)
+            fields::put_draw(&mut m.backplane_current_drawn, v)
         },
         reads: |v| fields::put_draw(&mut None, Some(v)).is_ok(),
     },

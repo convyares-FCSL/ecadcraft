@@ -18,8 +18,8 @@ use ecad_model::geometry::units::Amps;
 use ecad_model::objects::devices::{Breaker, Load, Operator, Protection, Switching, TerminalStrip};
 use ecad_model::{
     Aid, AidId, Color, ConductorId, ConnectionPoint, ConnectionPointId, DefinitionId, Device, DeviceId, DeviceType, Document, Form, Item, ItemId,
-    ItemKind, LayerId, NetId, PageId, PartRole, Pt, Representation, RepresentationId, Role, Route, RouteEnd, RouteId, Style, Subject, SymbolInstance,
-    Wire, WireId,
+    ItemKind, LayerId, NetId, PageId, PartRole, PointRole, Pt, Representation, RepresentationId, Role, Route, RouteEnd, RouteId, Style, Subject,
+    SymbolInstance, Wire, WireId,
 };
 
 use super::wire_loads::Rng;
@@ -279,7 +279,7 @@ impl Circuit {
         let (strip, page) = (DeviceId(1), PageId(1));
         let style = Style { layer: LayerId(1), color: Color::ByLayer, linetype: "ByLayer".parse().unwrap(), lineweight: -1 };
         doc.edit_parts(|d| {
-            let mut add = |t: usize, owner: DeviceId, label: String, key: Option<&str>| {
+            let mut add = |t: usize, owner: DeviceId, label: String, key: Option<&str>, role: Option<PointRole>| {
                 let p = ConnectionPoint {
                     owner: owner.into(),
                     label: Some(label.parse().unwrap()),
@@ -288,7 +288,8 @@ impl Circuit {
                     polarity: None,
                     protective_earth: false,
                     not_used: false,
-                    role: None,
+                    heading: None,
+                    role,
                 };
                 d.connection_points.insert(point(t), p);
             };
@@ -301,12 +302,12 @@ impl Circuit {
                 match is {
                     Is::Source => {
                         d.devices.insert(id, device(DeviceType::Protection(Protection::Mcb(Breaker::default()))));
-                        add(t, id, "2".into(), None);
+                        add(t, id, "2".into(), None, Some(PointRole::Output));
                     }
                     Is::Load(amps) => {
                         let load = Load { rated_current: Some(Amps(*amps)), ..Load::default() };
                         d.devices.insert(id, device(if *amps > 0.0 { DeviceType::Load(load) } else { DeviceType::General }));
-                        add(t, id, "X".into(), None);
+                        add(t, id, "X".into(), None, None);
                     }
                     Is::Side(_) => {}
                 }
@@ -316,26 +317,26 @@ impl Circuit {
                     Kind::Contact => {
                         let id = DeviceId(10_000 + i as u128);
                         d.devices.insert(id, device(DeviceType::Switching(Switching { operator: Operator::Manual, ..Switching::default() })));
-                        add(*a, id, "13".into(), None);
-                        add(*b, id, "14".into(), None);
+                        add(*a, id, "13".into(), None, None);
+                        add(*b, id, "14".into(), None, None);
                         continue;
                     }
                     Kind::Pole(q) => {
                         // 3 and 4, 5 and 6, 7 and 8, 13 and 14: 1 and 2 are the source's own.
                         let supply = [3, 5, 7][i % 3] + 10 * (i / 3);
-                        add(*a, breakers[*q], supply.to_string(), None);
-                        add(*b, breakers[*q], (supply + 1).to_string(), None);
+                        add(*a, breakers[*q], supply.to_string(), None, Some(PointRole::Supply));
+                        add(*b, breakers[*q], (supply + 1).to_string(), None, Some(PointRole::Output));
                         continue;
                     }
                     Kind::Disconnect => StarterKey::TerminalBlockDisconnect,
                     Kind::Fuse => StarterKey::TerminalBlockFuse,
                 };
-                add(*a, strip, (i + 1).to_string(), Some(".1.1"));
-                add(*b, strip, (i + 1).to_string(), Some(".1.2"));
+                add(*a, strip, (i + 1).to_string(), Some(".1.1"), None);
+                add(*b, strip, (i + 1).to_string(), Some(".1.2"), None);
                 let (n, definition) = (1 + i as u128, DefinitionId(1 + u128::from(*kind == Kind::Fuse)));
                 d.definitions.insert(definition, starter(key).definition().unwrap().clone());
                 let kind = ItemKind::Symbol(SymbolInstance { definition, placement: Default::default() });
-                d.items.insert(ItemId(n), Item { page, style: style.clone(), kind });
+                d.items.insert(ItemId(n), Item::new(page, style.clone(), kind));
                 let shows = [*a, *b].map(|t| (point(t), Default::default()));
                 let r = Representation {
                     subject: Subject::Device(strip),
@@ -346,6 +347,7 @@ impl Circuit {
                     connection_points: shows.into(),
                     texts: Default::default(),
                     description: None,
+                    locked: false,
                 };
                 d.representations.insert(RepresentationId(n), r);
             }
@@ -360,6 +362,7 @@ impl Circuit {
                     polarity: None,
                     protective_earth: false,
                     not_used: false,
+                    heading: None,
                     role: None,
                 };
                 d.connection_points.insert(point(self.points.len() + k), p);
@@ -371,7 +374,15 @@ impl Circuit {
                     Goes::On(v, _) => RouteEnd::On { route: RouteId(1 + *v as u128), at: last },
                 };
                 let points = vec![Self::place(*a), last];
-                let route = Route { page, points, ends: [RouteEnd::Point(point(*a)), end], potential: None, label_at: Vec::new(), length_at: None };
+                let route = Route {
+                    page,
+                    points,
+                    ends: [RouteEnd::Point(point(*a)), end],
+                    potential: None,
+                    label_at: Vec::new(),
+                    label_form: None,
+                    length_at: None,
+                };
                 d.routes.insert(RouteId(1 + i as u128), route);
             }
             for (w, (a, b)) in self.wires.iter().enumerate() {
@@ -772,15 +783,15 @@ fn no_wire_reads_less_than_any_way_to_a_load_needs() {
         let all: BTreeSet<usize> = (0..c.points.len()).filter(|t| matches!(c.points[*t].1, Is::Load(a) if a > 0.0)).collect();
         let all = c.sum(&all);
         if b.loops.is_empty() && !itself {
-            assert!((runs.running - all).abs() < 1e-9, "case {case}: the breaker runs {}, not {all}: {c:#?}", runs.running);
+            assert!((runs.current_drawn - all).abs() < 1e-9, "case {case}: the breaker runs {}, not {all}: {c:#?}", runs.current_drawn);
             let nets = c.nets;
             let double = (0..nets).any(|n| feeds.iter().filter(|on| on.contains(&n)).count() > 1);
             count(if double { "a breaker above two fuses side by side" } else { "a breaker read exactly" });
         } else {
             assert!(
-                runs.partial || runs.running >= all - 1e-9,
+                runs.partial || runs.current_drawn >= all - 1e-9,
                 "case {case}: the breaker runs {} of {all}, and does not say so: {c:#?}",
-                runs.running
+                runs.current_drawn
             );
         }
     }
@@ -807,7 +818,7 @@ fn no_wire_reads_less_than_any_way_to_a_load_needs() {
 /// The drop from the supply to every point, when each wire drops 1 %.
 fn one_percent_each(doc: &Document, tree: &LoadTree) -> FromSupply {
     let all = tree.sources.values().flat_map(|(_, w)| w.nets.iter().copied()).collect();
-    FromSupply::new(doc, tree, &all, &mut |_| Own::Drop { percent: 1.0, known_only: false, there_and_back: true })
+    FromSupply::new(doc, tree, &all, &mut |_| Own::Drop { percent: 1.0, known_only: false, at_rating: false, there_and_back: true, volts: 230.0 })
 }
 
 /// Contacts one after the other, two side by side each time: twice as many are twice the work.

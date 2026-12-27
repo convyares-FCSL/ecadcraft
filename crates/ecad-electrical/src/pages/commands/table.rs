@@ -140,7 +140,7 @@ impl Generic for Drawtable {
         let mut ops = Vec::new();
         let line = |ops: &mut Vec<Op>, ids: &mut ecad_model::IdAllocator, a: Pt, b: Pt| -> ItemId {
             let id: ItemId = ids.fresh();
-            ops.push(Op::AddItem { id, item: Item { page, style: cx.plain.clone(), kind: ItemKind::Primitive(Primitive::Line { a, b }) } });
+            ops.push(Op::AddItem { id, item: Item::new(page, cx.plain.clone(), ItemKind::Primitive(Primitive::Line { a, b })) });
             id
         };
         let mut lines = Vec::new();
@@ -177,8 +177,9 @@ impl Generic for Drawtable {
                     value: value.clone(),
                     halign: TextHAlign::Left,
                     valign: TextVAlign::Middle,
+                    width: None,
                 };
-                ops.push(Op::AddItem { id, item: Item { page, style: cx.plain.clone(), kind: ItemKind::Primitive(text) } });
+                ops.push(Op::AddItem { id, item: Item::new(page, cx.plain.clone(), ItemKind::Primitive(text)) });
                 texts.push(id);
             }
         }

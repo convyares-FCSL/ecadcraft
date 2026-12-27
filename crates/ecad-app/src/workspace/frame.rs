@@ -338,7 +338,7 @@ impl App {
         }
         // Selecting a row opens the right panel on it.
         if self.project_selection_changed() {
-            self.open_card(crate::shell::cards::Card::Device);
+            self.open_device_for_pick();
         }
     }
 
@@ -378,7 +378,7 @@ impl App {
             self.goto_place(pg, at);
         }
         if self.project_selection_changed() {
-            self.open_card(crate::shell::cards::Card::Device);
+            self.open_device_for_pick();
         }
     }
 
@@ -521,7 +521,11 @@ impl App {
         // actions stay here.
         match tab {
             // Renumber is in the ribbon.
-            ListsView::Wires => {}
+            ListsView::Wires => {
+                if let Some(click) = self.page_head(crate::reports::to_page::Whose::Wires).and_then(|h| h.show(ui)) {
+                    self.page_head_clicked(click);
+                }
+            }
             ListsView::Devices => {}
             _ => {}
         }
@@ -531,6 +535,7 @@ impl App {
     /// The head's left: the filter bound to the tab's table, and its chips.
     fn head_filters(&mut self, ui: &mut egui::Ui, tab: ListsView) {
         let out: Vec<HeadAction> = Vec::new();
+        let mut wants_words = false;
         // The filter, bound to the tab's table.
         let (placeholder_text, w) = match tab {
             ListsView::Devices => (tr!("workspace.frame.filter_devices"), 200.0),
@@ -568,6 +573,7 @@ impl App {
                             if g != r.wires.group {
                                 r.wires.set_group(g);
                             }
+                            wants_words = r.wires.wants_words();
                         }
                         ListsView::Power => {
                             let p = &mut r.power;
@@ -585,6 +591,13 @@ impl App {
                     }
                 }
             }
+        }
+        // A search that was typed now reads the wires' words before the list is drawn.
+        if wants_words
+            && let Some(p) = self.project.clone()
+            && let Some(r) = self.dialogs.reports.as_mut()
+        {
+            let _ = p.read(&mut self.cad.session, |p, _| p.last_reports().map(|o| r.wires.search(p.ledger.document(), o)));
         }
         for a in out {
             self.head_action(ui.ctx(), a);
@@ -650,7 +663,7 @@ impl App {
     }
 
     /// What a list view asks for (Terminals and PLC).
-    fn list_actions(&mut self, acts: Vec<crate::workspace::ListAction>) {
+    pub(crate) fn list_actions(&mut self, acts: Vec<crate::workspace::ListAction>) {
         for a in acts {
             match a {
                 crate::workspace::ListAction::Panel(a) => self.panel_action(a),
@@ -751,7 +764,15 @@ impl App {
             }
             ListsView::Wires => {
                 let (n, prov, flagged) = r.map_or((0, 0, 0), |r| r.wires.counts());
-                let mut v = vec![(tr!("shell.wheel.n_wire", n = n as u64), Tone::Neutral)];
+                let all = tr!("shell.wheel.n_wire", n = n as u64);
+                // While a search is on, how many of them it shows.
+                let words = match r.map(|r| &r.wires.table.view) {
+                    Some(view) if !view.query().is_empty() && view.row_count() == n && view.item_count() < n => {
+                        tr!("workspace.frame.shown_of_all", shown = view.item_count().to_string(), all = all)
+                    }
+                    _ => all,
+                };
+                let mut v = vec![(words, Tone::Neutral)];
                 if prov > 0 {
                     v.push((tr!("workspace.frame.n_provisional_number", n = prov as u64), Tone::Provisional));
                 }

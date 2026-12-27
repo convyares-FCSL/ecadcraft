@@ -121,6 +121,7 @@ fn pasted(p: &mut Project, of: PageId, page: PageId, add: Vec<Op>) -> Result<Vec
     drawn.into_iter().for_each(|e| now.model.push(e));
     p.indexes.tag_high.catch_up(&p.ledger);
     let t = translate(&mut Ctx {
+        grab: false,
         ledger: &mut p.ledger,
         page,
         before: add,
@@ -131,6 +132,7 @@ fn pasted(p: &mut Project, of: PageId, page: PageId, add: Vec<Op>) -> Result<Vec
         clips: &clips,
         ids: &mut p.ids,
         tol: p.tolerance,
+        command: "duplicatepage",
         tags: &mut p.indexes.tag_high,
     })?;
     // A device with no location or function of its own takes the page's, as one pasted there does, in the same step.

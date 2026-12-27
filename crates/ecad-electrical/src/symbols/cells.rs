@@ -9,6 +9,9 @@ pub(super) const fn cell(key: StarterKey, name: &'static str, aliases: &'static 
     st(key, name, aliases, Kind::Channel(w), id).of(ecad_model::SymbolFamily::Plc).quiet_at(Quiet::All)
 }
 
+/// The width of a slot terminal's symbol: one step of a cell's points, mm.
+pub(crate) const TERMINAL_WIDTH: f64 = crate::plc::points::POINT_PITCH;
+
 /// A cell's width and its points (role, x): its wiring's data ([`crate::plc::points::cell_shape`]).
 pub(crate) fn cell_shape(key: StarterKey) -> Option<(f64, Vec<(ecad_model::ChannelRole, f64)>)> {
     crate::plc::points::cell_shape(key)
@@ -27,21 +30,32 @@ pub(crate) const OUTSIDE_GAP: f64 = 2.0;
 /// The frame's depth under the top edge at the built-in text styles: header, mark and name bands.
 pub(crate) const FRAME_DEPTH: f64 = HEADER_BAND + MARK_BAND + NAME_BAND;
 /// The height of a role name drawn under its pin, mm (`point_label`'s built-in).
-const ROLE_H: f64 = 1.5;
+pub(crate) const ROLE_H: f64 = 1.5;
+/// Where a role name starts: right of its point and under the edge, below the pin label, mm.
+pub(crate) const ROLE_AT: (f64, f64) = (1.0, 6.5);
 
-/// A cell's graphics: the role names under the pins of a multi-point cell and its mark at the centre of the mark
-/// band. The top edge through its points and the dividers are its slot's frame's ([`crate::plc::draw`]), drawn as one
-/// line end to end in the frame's weight whatever the cells' pitch; a cell outside any frame draws its own share as
-/// derived parts. Its box is still its cell width ([`super::Starter::size`]).
+/// A cell's graphics, as a list or the pointer shows it alone: its share of the slot's edge first, then the role names
+/// under the pins of a multi-point cell and its mark at the centre of the mark band. On a page only the edge is the
+/// symbol's ([`super::catalogue::on_page`]): the rest is drawn with its slot ([`crate::plc::draw`]), which knows the other terminals of
+/// the channel. Its box is its cell width ([`super::Starter::size`]).
 pub(super) fn cell_graphics(key: StarterKey) -> Vec<Primitive> {
-    let Some((_, points)) = cell_shape(key) else { return Vec::new() };
-    let mut g = Vec::new();
-    if points.len() > 1 {
-        for (role, x) in points {
-            // Under the pin label, which sits right of the point, 2.5 under the edge.
-            g.push(text((x + 1.0, CELL_TOP - 6.5), ROLE_H, role.word()));
-        }
+    if key == K::Chterm {
+        // Its share of the edge, and a lead into the slot, the side its text goes.
+        let edge = line((-TERMINAL_WIDTH / 2.0, CELL_TOP), (TERMINAL_WIDTH / 2.0, CELL_TOP));
+        return vec![edge, line((0.0, CELL_TOP), (0.0, CELL_TOP - 1.5))];
     }
+    let Some((w, points)) = cell_shape(key) else { return Vec::new() };
+    let mut g = vec![line((-w / 2.0, CELL_TOP), (w / 2.0, CELL_TOP))];
+    if points.len() > 1 {
+        g.extend(points.iter().map(|(role, x)| text((x + ROLE_AT.0, CELL_TOP - ROLE_AT.1), ROLE_H, role.word())));
+    }
+    g.extend(mark(key));
+    g
+}
+
+/// The mark of cell `key`, about x 0, at the centre of the mark band.
+pub(crate) fn mark(key: StarterKey) -> Vec<Primitive> {
+    let mut g = Vec::new();
     // The marks: new drawings for ECAD (rules: mm, no arcs).
     let c = CELL_TOP - HEADER_BAND - MARK_BAND / 2.0;
     let into = |dy: f64| poly(&[(-1.5, c + 1.5 + dy), (0.0, c - 1.5 + dy), (1.5, c + 1.5 + dy)], false);
@@ -68,6 +82,12 @@ pub(super) fn cell_graphics(key: StarterKey) -> Vec<Primitive> {
         | K::Mcb3
         | K::Mpcb3
         | K::Overload3
+        | K::Ecp2
+        | K::Ecp4
+        | K::Ecp8
+        | K::Ecpfeed
+        | K::Ecpchannel
+        | K::Ecpreset
         | K::Fuse
         | K::Psu
         | K::Pbno
@@ -76,6 +96,7 @@ pub(super) fn cell_graphics(key: StarterKey) -> Vec<Primitive> {
         | K::Lamp
         | K::Motor3
         | K::Motor1
+        | K::Motordc
         | K::Trafo
         | K::TerminalBlock
         | K::TerminalBlockPe
@@ -193,7 +214,8 @@ pub(super) fn cell_graphics(key: StarterKey) -> Vec<Primitive> {
         | K::TerminalBlockFuse
         | K::Plcim
         | K::Plcpm
-        | K::Plccm => {}
+        | K::Plccm
+        | K::Chterm => {}
     }
     g
 }

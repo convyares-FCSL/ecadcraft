@@ -315,6 +315,20 @@ fn a_column_off_until_ticked_shows_once_it_is_ticked() {
     assert_eq!(last(&h.state().2), "Tag,Description,Page,Kind");
 }
 
+/// A column hidden in the chooser is in neither the CSV nor the workbook: they hold what the table shows.
+#[test]
+fn a_column_hidden_on_screen_is_in_no_export() {
+    let mut h = widget(demo());
+    h.state_mut().0.columns_open = true;
+    h.run();
+    h.get_by_role_and_label(egui::accesskit::Role::CheckBox, "Description").click();
+    h.run();
+    let (t, src, _) = h.state();
+    let csv = t.csv(src);
+    assert_eq!(csv.lines().next(), Some("Tag,Page,Kind"));
+    assert_eq!(t.grid(src).headings, ["Tag", "Page", "Kind"]);
+}
+
 /// A synthetic source of `n` rows.
 fn big(n: u32) -> Demo {
     let rows: Vec<(u32, String, String, String, String)> = (0..n)
@@ -871,4 +885,53 @@ fn scroll_shows_no_page_bar_and_a_short_list_needs_none() {
     assert!(h.query_by_label_contains("Page 1 of").is_none());
     let h = paged(LongLists::Pages, demo());
     assert!(h.query_by_label_contains("Page 1 of").is_none());
+}
+
+/// A source whose search looks in words of its own, and whose Size sorts by a number it does not show.
+struct Own {
+    cols: Vec<Column>,
+    keys: Vec<u32>,
+}
+
+const SIZES: [(&str, Option<f64>); 4] = [("ten", Some(10.0)), ("", None), ("two", Some(2.0)), ("half", Some(0.5))];
+
+impl TableSource for Own {
+    type Key = u32;
+    fn columns(&self) -> &[Column] {
+        &self.cols
+    }
+    fn keys(&self) -> &[u32] {
+        &self.keys
+    }
+    fn cell(&self, key: u32, _: ColumnId) -> Cell {
+        Cell::read(SIZES[key as usize].0)
+    }
+    fn row_label(&self, key: u32, _: &Words) -> String {
+        format!("Row {key}")
+    }
+    fn own_words(&self) -> bool {
+        true
+    }
+    fn words(&self, key: u32) -> String {
+        if key == 3 { "-w01 half".into() } else { SIZES[key as usize].0.into() }
+    }
+    fn rank(&self, key: u32, _: ColumnId) -> Option<ecad_model::naming::order::Rank> {
+        use ecad_model::naming::order::Rank;
+        Some(SIZES[key as usize].1.map_or_else(|| Rank::Text(String::new()), Rank::Number))
+    }
+}
+
+#[test]
+fn a_source_searches_its_own_words_and_sorts_by_its_own_rank_with_blanks_last() {
+    let src = Own { cols: vec![Column::read(0, "Size", Width::Remainder)], keys: vec![0, 1, 2, 3] };
+    let mut v = ViewModel::<u32>::default();
+    v.rebuild(&src);
+    v.set_sort(&src, Some((ColumnId(0), Dir::Asc)));
+    assert_eq!(v.visible_keys(), [3, 2, 0, 1]);
+    v.set_sort(&src, Some((ColumnId(0), Dir::Desc)));
+    assert_eq!(v.visible_keys(), [0, 2, 3, 1]);
+    v.set_query(&src, "W01");
+    assert_eq!(v.visible_keys(), [3], "found by a word no column shows");
+    v.set_query(&src, "");
+    assert_eq!(v.visible_keys().len(), 4);
 }

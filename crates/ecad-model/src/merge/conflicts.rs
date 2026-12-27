@@ -10,7 +10,7 @@ use crate::objects::panel::{PanelItem, PanelPlacement};
 use crate::objects::styles::{Standard, StyleCatalogues, StyleLayer, StyleRecord, StyleRef};
 use crate::{ConnectionPoint, Core, CoreId, CorePosition, Device, Document, Form, Item, Properties, Representation, Subject};
 
-use super::fields::{Fields, Merge3};
+use super::fields::{Fields, Merge3, Shown};
 use super::state::*;
 
 /// Merge property maps: per key.
@@ -23,7 +23,7 @@ pub(super) fn merge_props(
         if !keep(k) {
             continue;
         }
-        let v = match pick(a.get(k), t.get(k), s.get(k)) {
+        let v = match ctx.pick(a.get(k), t.get(k), s.get(k)) {
             Some(v) => v,
             None => {
                 let c = Conflict {
@@ -66,19 +66,29 @@ pub(super) fn tag_text(v: &tag::TagSlot) -> String {
     v.shown().unwrap_or_else(|| "(none)".into())
 }
 
-/// A location or function as shown in a conflict: its short id, with `(proposed)` when it was.
-pub(super) fn place_text<I: Copy>(v: &crate::document::book::Place<I>, short: fn(I) -> String) -> String {
+/// A location or function as shown in a conflict: its full designation, with `(proposed)` when it was.
+pub(super) fn place_text<I: Copy>(v: &crate::document::book::Place<I>, text: impl Fn(I) -> String) -> String {
     match v {
         crate::document::book::Place::Unset => "(none)".to_string(),
-        crate::document::book::Place::Manual(i) => short(*i),
-        crate::document::book::Place::Proposed(i) => format!("{} (proposed)", short(*i)),
+        crate::document::book::Place::Manual(i) => text(*i),
+        crate::document::book::Place::Proposed(i) => format!("{} (proposed)", text(*i)),
     }
+}
+
+/// The full designation of location `l`, from whichever state holds it.
+pub(super) fn location_text(docs: &[&Document], l: crate::naming::id::LocationId) -> String {
+    docs.iter().find_map(|d| crate::document::project::designation(&d.project.locations, l)).unwrap_or_else(|| "?".into())
+}
+
+/// The full designation of function `f`, from whichever state holds it.
+pub(super) fn function_text(docs: &[&Document], f: crate::naming::id::FunctionId) -> String {
+    docs.iter().find_map(|d| crate::document::project::designation(&d.project.functions, f)).unwrap_or_else(|| "?".into())
 }
 
 pub(super) fn field<T: PartialEq + Clone>(
     ctx: &mut Ctx<'_, '_>, obj: Obj, name: &str, what: String, a: &T, t: &T, s: &T, show: &dyn Fn(&T) -> String,
 ) -> T {
-    match pick(Some(a), Some(t), Some(s)) {
+    match ctx.pick(Some(a), Some(t), Some(s)) {
         Some(Some(v)) => v,
         _ => {
             let c = Conflict {
@@ -300,27 +310,27 @@ pub(super) fn merge_device_type(
                 supply: field(ctx, obj, "plc.supply", format!("{what} · supply"), &a.supply, &t.supply, &s.supply, &|x| {
                     words(&|| x.map(|v| v.to_string()))
                 }),
-                backplane_budget: field(
+                backplane_capacity: field(
                     ctx,
                     obj,
-                    "plc.backplane_budget",
-                    format!("{what} · backplane current supplied"),
-                    &a.backplane_budget,
-                    &t.backplane_budget,
-                    &s.backplane_budget,
+                    "plc.backplane_capacity",
+                    format!("{what} · backplane capacity"),
+                    &a.backplane_capacity,
+                    &t.backplane_capacity,
+                    &s.backplane_capacity,
                     &|x| words(&|| x.map(|v| v.to_string())),
                 ),
                 power: field(ctx, obj, "plc.power", format!("{what} · power"), &a.power, &t.power, &s.power, &|x| {
                     words(&|| x.map(|v| v.to_string()))
                 }),
-                backplane_current: field(
+                backplane_current_drawn: field(
                     ctx,
                     obj,
-                    "plc.backplane_current",
-                    format!("{what} · backplane current"),
-                    &a.backplane_current,
-                    &t.backplane_current,
-                    &s.backplane_current,
+                    "plc.backplane_current_drawn",
+                    format!("{what} · backplane current drawn"),
+                    &a.backplane_current_drawn,
+                    &t.backplane_current_drawn,
+                    &s.backplane_current_drawn,
                     &|x| words(&|| x.map(|v| v.to_string())),
                 ),
                 first_channel: field(
@@ -362,7 +372,9 @@ pub(super) fn merge_device_type(
             })
         }
         (T::PlcNode(a), T::PlcNode(t), T::PlcNode(s)) => T::PlcNode(crate::objects::plc::PlcNode {
-            cpu: field(ctx, obj, "plc.cpu", format!("{what} · CPU"), &a.cpu, &t.cpu, &s.cpu, &|x| words(&|| x.map(|d| d.hex()))),
+            cpu: field(ctx, obj, "plc.cpu", format!("{what} · CPU"), &a.cpu, &t.cpu, &s.cpu, &|x| {
+                words(&|| x.map(|d| name_of(docs, Obj::Device(d))))
+            }),
             address_style: field(
                 ctx,
                 obj,
@@ -395,7 +407,7 @@ fn starts_words(x: &crate::objects::plc::IoStart) -> String {
 pub(super) fn object<T: PartialEq + Clone>(
     ctx: &mut Ctx<'_, '_>, obj: Obj, what: &str, a: Option<&T>, t: Option<&T>, s: Option<&T>, fields: impl FnOnce(&mut Ctx<'_, '_>, &T, &T, &T) -> T,
 ) -> Option<T> {
-    if let Some(v) = pick(a, t, s) {
+    if let Some(v) = ctx.pick(a, t, s) {
         return v;
     }
     match (t, s) {
@@ -438,37 +450,26 @@ pub(super) fn object<T: PartialEq + Clone>(
     }
 }
 
-/// A device's text fields as a bag keyed by their `setprop` keys, so they merge as its properties
-/// do (one conflict per key, `<id>/prop.<key>`, with an edited value offered).
+/// A device's text fields as a bag keyed by their `setprop` keys, for the list of what changed.
 pub(super) fn text_bag(d: &Device) -> Properties {
     crate::TextField::ALL.into_iter().filter_map(|f| d.text(f).map(|v| (f.key().to_string(), v.to_string()))).collect()
-}
-
-/// `d` with the text fields of the merged bag `texts`; a value the field can't hold keeps the
-/// target's and is a problem.
-pub(super) fn with_texts(ctx: &mut Ctx<'_, '_>, what: &str, mut d: Device, t: &Device, texts: &Properties) -> Device {
-    for f in crate::TextField::ALL {
-        if let Err(e) = d.set_text(f, texts.get(f.key()).map(String::as_str)) {
-            ctx.problems.push(format!("{what} · {}: {e}", key_words(f.key())));
-            let _ = d.set_text(f, t.text(f));
-        }
-    }
-    d
 }
 
 /// Merge every object of the scope into `m` (a copy of the target).
 pub(super) fn merge_objects(ctx: &mut Ctx<'_, '_>, m: &mut Document, objects: &[Obj]) {
     let (a, t, s) = (ctx.inp.ancestor, ctx.inp.target, ctx.inp.source);
     let docs = [t, s, a];
-    let all = |_: &str| true;
     for &obj in objects {
         let what = name_of(&docs, obj);
         match obj {
             Obj::Device(id) => {
                 let v = object(ctx, obj, &what, a.devices.get(&id), t.devices.get(&id), s.devices.get(&id), |ctx, a, t, s| {
-                    let texts = merge_props(ctx, obj, &what, &text_bag(a), &text_bag(t), &text_bag(s), &all);
-                    let d = Merge3::merge3(&mut Fields::new(ctx, obj, &what, ""), a, t, s);
-                    with_texts(ctx, &what, d, t, &texts)
+                    let d = Device::merge3(&mut Fields::new(ctx, obj, &what, ""), a, t, s);
+                    // Each side's contacts fit one list; together they may not.
+                    if let Err(why) = d.part_contacts() {
+                        ctx.problems.push(format!("{what}: {why}. Take accessories off on one branch first."));
+                    }
+                    d
                 });
                 set(&mut m.devices, id, v);
             }
@@ -595,7 +596,9 @@ pub(super) fn merge_objects(ctx: &mut Ctx<'_, '_>, m: &mut Document, objects: &[
                                 .map(ToString::to_string)
                                 .or_else(|| x.key.as_ref().map(ToString::to_string))
                                 .unwrap_or_else(|| "(no label)".into());
-                            let said: Vec<&str> = x.role.map(crate::Word::word).into_iter().chain(x.not_used.then_some("not used")).collect();
+                            let heading = x.heading.as_ref().map(|h| h.as_str());
+                            let said: Vec<&str> =
+                                x.role.map(crate::Word::word).into_iter().chain(x.not_used.then_some("not used")).chain(heading).collect();
                             if said.is_empty() { name } else { format!("{name} ({})", said.join(", ")) }
                         };
                         field(ctx, obj, "record", format!("{what} · changed on both"), a, t, s, &show)
@@ -625,6 +628,8 @@ pub(super) fn merge_objects(ctx: &mut Ctx<'_, '_>, m: &mut Document, objects: &[
                     });
                 m.ignored = merge_ignored([&a.ignored, &t.ignored, &s.ignored]);
                 m.bom_orders = merge_orders(ctx, obj, [&a.bom_orders, &t.bom_orders, &s.bom_orders]);
+                m.output_sets = super::output_set::merge(ctx, obj, [&a.output_sets, &t.output_sets, &s.output_sets]);
+                m.reports = super::report::merge(ctx, obj, [&a.reports, &t.reports, &s.reports]);
                 m.settings = merge_settings(ctx, obj, &a.settings, &t.settings, &s.settings);
                 merge_standard(ctx, m, obj);
             }
@@ -684,10 +689,10 @@ pub(super) fn merge_project(
         locations: merge_list(ctx, obj, "location", &a.locations, &t.locations, &s.locations),
         functions: merge_list(ctx, obj, "function", &a.functions, &t.functions, &s.functions),
         location: field(ctx, obj, "location", "Project · location".into(), &a.location, &t.location, &s.location, &|x| {
-            x.map_or_else(|| "(none)".to_string(), crate::naming::id::LocationId::short)
+            x.map_or_else(|| "(none)".to_string(), |x| location_text(&[ctx.inp.target, ctx.inp.source, ctx.inp.ancestor], x))
         }),
         function: field(ctx, obj, "function", "Project · function".into(), &a.function, &t.function, &s.function, &|x| {
-            x.map_or_else(|| "(none)".to_string(), crate::naming::id::FunctionId::short)
+            x.map_or_else(|| "(none)".to_string(), |x| function_text(&[ctx.inp.target, ctx.inp.source, ctx.inp.ancestor], x))
         }),
         rev_scheme: field(ctx, obj, "rev_scheme", "Project · revision scheme".into(), &a.rev_scheme, &t.rev_scheme, &s.rev_scheme, &|x| x.example()),
         // Revision rows are merged only where the filter allows (never into the release line; an
@@ -854,7 +859,7 @@ pub(super) fn merge_style_layer(
         let ids: BTreeSet<&StyleRef> = ra.keys().chain(rt.keys()).chain(rs.keys()).collect();
         for id in ids {
             let (x, y, z) = (ra.get(id), rt.get(id), rs.get(id));
-            let v = match pick(x, y, z) {
+            let v = match ctx.pick(x, y, z) {
                 Some(v) => v,
                 None => {
                     let what = style_words(cat, id, y.or(z).or(x));
@@ -1007,13 +1012,22 @@ pub(super) fn same_place(a: &Core, b: &Core) -> bool {
 
 /// Cable cores: adds and removes from both sides combine. A core is the same core
 /// on both sides when it has the same id, or is at the same place ([`same_place`]). Each of its fields
-/// is the side that changed it (the target's when both did). Of two cores the sides put on one line, the first stays.
-pub(super) fn merge_members(a: &[Core], t: &[Core], s: &[Core]) -> Vec<Core> {
+/// is the side that changed it. Where both did, what a person sets (its label, colours, purpose, size and group) is a
+/// question; where it runs follows the lines drawn, which merge on their own, so it is the target's. Of two cores the sides put on one line, the first stays.
+pub(super) fn merge_members(f: &mut Fields<'_, '_, '_>, a: &[Core], t: &[Core], s: &[Core]) -> Vec<Core> {
     fn has<'a>(l: &'a [Core], c: &Core) -> Option<&'a Core> {
         l.iter().find(|m| m.id == c.id).or_else(|| l.iter().find(|m| same_place(m, c)))
     }
     fn field<T: PartialEq + Clone>(am: Option<&Core>, m: &Core, sm: Option<&Core>, f: fn(&Core) -> &T) -> T {
         pick(am.map(f), Some(f(m)), sm.map(f)).flatten().unwrap_or_else(|| f(m).clone())
+    }
+    /// What a person sets. A comparison lists the cores itself.
+    fn set<T: PartialEq + Clone + Default + Shown>(
+        f: &mut Fields<'_, '_, '_>, key: &str, am: Option<&Core>, m: &Core, sm: Option<&Core>, of: fn(&Core) -> &T,
+    ) -> T {
+        let Some(sm) = sm.filter(|_| !f.ctx().comparing) else { return field(am, m, sm, of) };
+        let name = m.label.as_ref().map(|l| format!("core {l} · {key}")).unwrap_or_else(|| format!("core · {key}"));
+        f.value(&format!("core.{}.{key}", m.id.hex()), &name, &am.map(of).cloned().unwrap_or_default(), of(m), of(sm), Shown::shown)
     }
     let mut out: Vec<Core> = Vec::new();
     for m in t {
@@ -1023,13 +1037,13 @@ pub(super) fn merge_members(a: &[Core], t: &[Core], s: &[Core]) -> Vec<Core> {
         }
         out.push(Core {
             id: m.id,
-            label: field(am, m, sm, |x| &x.label),
-            colours: field(am, m, sm, |x| &x.colours),
-            purpose: field(am, m, sm, |x| &x.purpose),
+            label: set(f, "label", am, m, sm, |x| &x.label),
+            colours: set(f, "colours", am, m, sm, |x| &x.colours),
+            purpose: set(f, "purpose", am, m, sm, |x| &x.purpose),
             position: field(am, m, sm, |x| &x.position),
             through: field(am, m, sm, |x| &x.through),
-            size: field(am, m, sm, |x| &x.size),
-            group: field(am, m, sm, |x| &x.group),
+            size: set(f, "size", am, m, sm, |x| &x.size),
+            group: set(f, "group", am, m, sm, |x| &x.group),
         });
     }
     for m in s {
@@ -1092,7 +1106,7 @@ pub(super) fn merge_order<T: Copy + Ord>(ctx: &mut Ctx<'_, '_>, id: &str, what: 
         (a.iter().copied().collect(), t.iter().copied().collect(), s.iter().copied().collect());
     let common = |l: &[T]| -> Vec<T> { l.iter().copied().filter(|x| sa.contains(x) && st.contains(x) && ss.contains(x)).collect() };
     let (fa, ft, fs) = (common(a), common(t), common(s));
-    let base: &[T] = if ft == fa {
+    let base: &[T] = if ft == fa && (fs == fa || !ctx.comparing) {
         s
     } else if fs == fa || fs == ft {
         t

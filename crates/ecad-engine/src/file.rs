@@ -10,6 +10,24 @@ pub fn home() -> Option<std::path::PathBuf> {
     std::env::home_dir().filter(|h| !h.as_os_str().is_empty())
 }
 
+/// The folder new projects go in, inside the person's Documents.
+pub const PROJECTS_FOLDER: &str = "ECADCraft";
+/// [`projects_folder`] as typed, where the system names no other Documents folder.
+pub const PROJECTS_TYPED: &str = "~/Documents/ECADCraft";
+
+/// Where new projects go unless the person chose another folder: [`PROJECTS_FOLDER`] in the Documents folder the system
+/// names, or in `Documents` of the home folder where it names none; `None` when the home folder is not known either.
+#[must_use]
+pub fn projects_folder() -> Option<std::path::PathBuf> {
+    ecad_store::disk::documents_folder().or_else(|| Some(home()?.join("Documents"))).map(|d| d.join(PROJECTS_FOLDER))
+}
+
+/// Whether there is a folder at `path`.
+#[must_use]
+pub fn is_folder(path: &std::path::Path) -> bool {
+    ecad_store::disk::is_folder(path)
+}
+
 /// A `.ecad` path from what the user typed: surrounding spaces trimmed, a leading `~` expanded
 /// to the home folder ([`home`]), and `.ecad` added when there is no extension.
 ///
@@ -203,14 +221,24 @@ impl std::fmt::Display for SaveAsError {
 pub fn save_project_as(
     session: &mut ecad_canvas::Session, target: &std::path::Path, own: Option<&std::path::Path>, replace: bool,
 ) -> Result<serde_json::Value, SaveAsError> {
-    let is_own = own.is_some_and(|o| same_path(target, o));
-    if !replace && !is_own && ecad_store::disk::exists(target) {
-        return Err(SaveAsError::Refused(SaveAsRefused::Exists(target.to_path_buf())));
+    if !replace {
+        replaces_nothing(target, own)?;
     }
     session.execute("saveas", &serde_json::json!({ "path": target.to_string_lossy() })).map_err(|e| SaveAsError::Failed(e.to_string()))
 }
 
-/// Make the default projects folder when `target`'s folder is it and it does not exist yet; no other folder
+/// Whether a Save As `target` replaces no other file than the project's `own`.
+///
+/// # Errors
+/// [`SaveAsRefused::Exists`].
+pub fn replaces_nothing(target: &std::path::Path, own: Option<&std::path::Path>) -> Result<(), SaveAsError> {
+    if !own.is_some_and(|o| same_path(target, o)) && ecad_store::disk::exists(target) {
+        return Err(SaveAsError::Refused(SaveAsRefused::Exists(target.to_path_buf())));
+    }
+    Ok(())
+}
+
+/// Make the folder for new projects when `target`'s folder is it and it does not exist yet; no other folder
 /// is made. Both are resolved paths.
 ///
 /// # Errors

@@ -1,4 +1,5 @@
 pub(crate) mod clipboard;
+pub(crate) mod daily_copies;
 pub(crate) mod damaged_history;
 pub(crate) mod experiment;
 pub(crate) mod files;
@@ -8,4 +9,5 @@ pub(crate) mod pack_rerun_fixes;
 pub(crate) mod pages;
 pub(crate) mod performance;
 pub(crate) mod recovery;
+mod save_as;
 pub(crate) mod saving;

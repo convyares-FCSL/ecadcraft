@@ -86,8 +86,8 @@ fn a_tee_end_is_joined_not_open() {
     let number = h.doc().wires()[&w].number_text().map(str::to_string).unwrap_or_default();
     assert!(lines.iter().any(|l| *l == format!("End B joins wire {number} (a T).")), "{lines:?}");
     assert!(!lines.iter().any(|l| l.contains("Open end")), "{lines:?}");
-    // The ID line is shown quiet, the wire's own line is not.
-    assert!(lines.iter().any(|l| l.quiet && l.starts_with("id ")) && !lines[0].quiet, "{lines:?}");
+    // An end on a point with no name says so; no line shows an internal number.
+    assert!(!lines[0].quiet && lines.iter().any(|l| *l == "End A: a connection point of (no tag)"), "{lines:?}");
 
     let dot = dots(&mut h, page)[0].0;
     assert_eq!(h.p(|p| hover_lines(p, uid, dot)), Some(lines), "the dot hovers as its line");

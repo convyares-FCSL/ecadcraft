@@ -31,7 +31,8 @@ fn home() -> H {
 #[test]
 fn a_greyed_row_on_home_says_why_on_hover() {
     let mut h = home();
-    for (row, why) in [("Import…", "DWG import is not built yet."), ("Report a bug", "there is no place to send a report to yet.")] {
+    assert!(h.query_by_label_contains("Import").is_none(), "Home offers no import");
+    for (row, why) in [("Templates, 0", "Templates are not built yet"), ("Report a bug", "there is no place to send a report to yet.")] {
         // Home's row, not the title bar's chip of the same name: the lowest on the screen.
         let at = h.query_all_by_label(row).map(|n| n.rect().center()).max_by(|a, b| a.y.total_cmp(&b.y)).expect("the row");
         h.event(eframe::egui::Event::PointerMoved(at));
@@ -128,6 +129,19 @@ fn help_search_finds_a_word_in_the_guide_text() {
     assert!(h.query_by_id("ecad.help.guide.quick-start").is_none(), "a guide without the word is left out");
 }
 
+/// The checks are in Help by their groups, and its search finds one by its words and by its kind's word.
+#[test]
+fn help_search_finds_a_check_by_its_name_and_its_kind() {
+    let mut h = home();
+    h.state_mut().shell.home.view = ecad_app::shell::home::View::Learn;
+    for (typed, there) in [("volt drop over", "ecad.help.check.voltdrop-over"), ("rating-under", "ecad.help.check.rating-under")] {
+        h.state_mut().shell.home.guides = typed.into();
+        h.run_steps(4);
+        assert!(h.query_by_id(there).is_some(), "{typed}");
+        assert!(h.query_by_id("ecad.help.check.open-end").is_none(), "{typed}: another check is left out");
+    }
+}
+
 /// What's new reads areas and their changes from the release's files, as plain sentences; every build has at least
 /// one change listed while a release is being built.
 #[test]
@@ -213,5 +227,36 @@ fn each_next_step_row_goes_where_it_says() {
         if let Some(tab) = tab {
             assert_eq!(h.state().shell.state.tab(), tab, "{row}: tab");
         }
+    }
+}
+
+/// After an update Home says which release ECAD is now, until its What's new is read or the banner is closed; a first
+/// install and a second start of the same release say nothing.
+#[test]
+fn an_update_is_said_on_home_until_it_is_read_or_closed() {
+    use ecad_app::shell::ShellState;
+    use ecad_app::shell::home::{UPDATED_CLOSE, UPDATED_READ, View};
+    let mut h = crate::canvas::mouse::harness_with(None);
+    // What is stored after a start with `stored`, and whether that start says ECAD was updated.
+    let mut start = |stored: Option<&str>| {
+        let shell = &mut h.state_mut().shell;
+        shell.load(stored, None);
+        (shell.home.updated, shell.state.to_stored())
+    };
+    let (said, same) = start(None);
+    assert!(!said, "a first install");
+    assert!(!start(Some(&same)).0, "the same release again");
+    let old = ShellState { news_seen: "0.0.1".into(), ..ShellState::default() }.to_stored();
+    assert!(start(Some(&old)).0 && start(Some(&old)).0, "at each start until it is pressed");
+    for (button, view) in [(UPDATED_READ, View::WhatsNew), (UPDATED_CLOSE, View::Recent)] {
+        h.state_mut().shell.load(Some(&old), None);
+        h.state_mut().open_home_at(View::Recent);
+        h.run_steps(3);
+        crate::common::ById::get_by_id(&h, button).click();
+        h.run_steps(3);
+        assert_eq!((h.state().shell.home.updated, h.state().shell.home.view), (false, view));
+        let kept = h.state().shell.state.to_stored();
+        h.state_mut().shell.load(Some(&kept), None);
+        assert!(!h.state().shell.home.updated, "gone for good");
     }
 }

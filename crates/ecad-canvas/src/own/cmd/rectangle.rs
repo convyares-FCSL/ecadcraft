@@ -94,12 +94,12 @@ impl Rectangles {
         Some(size(area + self.corners.area())).filter(|s| self.corners.fit(*s)).unwrap_or(size(area))
     }
 
-    /// The ones that are set, in words.
-    fn words(&self) -> Option<String> {
+    /// The ones that are set, in words, with lengths `real` times what they are on the drawing.
+    fn words(&self, real: f64) -> Option<String> {
         let mut words = Vec::new();
         match self.corners {
-            Corners::Cut(a, b) if a > 0.0 || b > 0.0 => words.push(format!("Chamfer={a:.4} x {b:.4}")),
-            Corners::Round(r) if r > 0.0 => words.push(format!("Fillet={r:.4}")),
+            Corners::Cut(a, b) if a > 0.0 || b > 0.0 => words.push(format!("Chamfer={:.4} x {:.4}", a * real, b * real)),
+            Corners::Round(r) if r > 0.0 => words.push(format!("Fillet={:.4}", r * real)),
             _ => {}
         }
         if self.width > 0.0 {
@@ -304,16 +304,16 @@ impl RectangleM {
     fn ask(&self, ask: Ask) -> Prompt {
         let number = |m: &str| Prompt::new(m, Accept::NUMBER).default(format!("{:.4}", self.offered(ask)));
         match ask {
-            Ask::CutInto => number("Specify first chamfer distance for rectangles"),
-            Ask::CutOut(_) => number("Specify second chamfer distance for rectangles"),
-            Ask::Round => number("Specify fillet radius for rectangles"),
+            Ask::CutInto => number("Specify first chamfer distance for rectangles").length(),
+            Ask::CutOut(_) => number("Specify second chamfer distance for rectangles").length(),
+            Ask::Round => number("Specify fillet radius for rectangles").length(),
             Ask::Width => number("Specify line width for rectangles"),
-            Ask::Area => number("Enter area of rectangle in current units"),
+            Ask::Area => number("Enter area of rectangle in current units").area(),
             Ask::AreaBy(_) => Prompt::new("Calculate rectangle dimensions based on", Accept::KEYWORD).kw(&["Length", "Width"]).default("Length"),
-            Ask::AreaSide { breadth: false, .. } => number("Enter rectangle length"),
-            Ask::AreaSide { .. } => number("Enter rectangle width"),
-            Ask::Length => number("Specify length for rectangles"),
-            Ask::Breadth(_) => number("Specify width for rectangles"),
+            Ask::AreaSide { breadth: false, .. } => number("Enter rectangle length").length(),
+            Ask::AreaSide { .. } => number("Enter rectangle width").length(),
+            Ask::Length => number("Specify length for rectangles").length(),
+            Ask::Breadth(_) => number("Specify width for rectangles").length(),
             Ask::Rotation => {
                 let ask = Prompt::new("Specify rotation angle", Accept::POINT_OR_NUMBER).kw(&["Pick points"]);
                 ask.default(self.how.turned()).base_opt(self.first)
@@ -330,7 +330,7 @@ impl Interactive for RectangleM {
     }
     fn begin(&mut self, s: &mut Session) -> Result<Step> {
         self.how = s.rectangles;
-        if let Some(words) = self.how.words() {
+        if let Some(words) = self.how.words(s.read_in().scale) {
             s.echo(words);
         }
         Ok(Step::Continue)

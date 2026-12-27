@@ -1,0 +1,632 @@
+//! A report worked out ([`ecad_model::objects::report`]): its columns, its rows in order and what it covers. The page, the
+//! file its page is exported to, the file a release writes and `wirelist` all read this.
+//!
+//! # Semantics
+//! - Each list says what its rows are, what a column shows of them and how its page is drawn ([`ListRows`]); the filter, the
+//!   order, the headings and the counts are worked out alike for all.
+//! - On a wire list a value that is not known is blank and an end that lands nowhere is a loose end. Another list keeps its `?`,
+//!   which a filter and a sort take as blank.
+//! - A filter compares text without case, and two numbers as numbers. A blank is only `is_blank`, and is not anything else.
+//!   A line of any column looks in every column of the list.
+//! - Rows are put in order as every list is ([`ecad_model::naming::order`]), blanks last, then as the list has them (wires by
+//!   number). Under headings by page, a heading is the page's number.
+//! - The list on screen reads the same: its search looks in the same words, and it is sorted by the same values ([`wire_rank`]).
+//! - A wire is in a place when both its ends are, a cable when one is, a fuse by its own location. A wire between cabinets has each end in a cabinet, not the same one, and is
+//!   no core of a cable; an end in no cabinet is not judged ([`crate::panel::enclosure_of`]).
+//!
+//! One pass over the list's rows, and one sort of those listed. Kept until the models are worked out again.
+
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex, PoisonError};
+
+use ecad_model::naming::order::{self, Rank, RowRank};
+use ecad_model::objects::report::{
+    self, CableColumn, Choices, FilterLine, Form, ListColumn, Lists, PartColumn, Place, Report, RollUp, Test, WireColumn, WireTypeColumn,
+};
+use ecad_model::{DeviceId, EnclosureId, ReportId};
+
+use super::columns::wire_cell;
+use super::*;
+use crate::language::{Language, Prints as _};
+use crate::locations::designations::{self, Aspect};
+use crate::reports::{NO_TYPE, ReportColumn, Table};
+
+/// The heading of the rows whose group value is blank.
+const BLANK: &str = "(blank)";
+
+/// A report's rows.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Listed {
+    /// Its columns and their cells.
+    pub table: Table,
+    /// Which list it is of, and what each row is.
+    pub of: RowsOf,
+    /// The headings: the row each stands over, and its words. None without a group.
+    pub headings: Vec<(usize, Cell)>,
+    /// The column it is grouped by, when it is not one of its columns.
+    pub grouped: Option<Grouped>,
+    /// Each heading starts a sheet of its own.
+    pub new_sheets: bool,
+    /// What it covers, for under the title of its page: the place, each line of the filter and how many of the project's rows.
+    pub covers: Vec<Sentence>,
+    /// How its page draws it.
+    pub(crate) drawn: Drawn,
+}
+
+impl Listed {
+    /// The table for a file, which has no headings: what its rows are grouped by is its first column, where none shows it.
+    pub fn file_table(&self) -> Table {
+        let mut t = self.table.clone();
+        let Some(Grouped { name, header, cells }) = &self.grouped else { return t };
+        let named = t.names.iter().any(Option::is_some) || name.is_some();
+        t.headers.insert(0, *header);
+        if named {
+            t.names.resize(t.headers.len() - 1, None);
+            t.names.insert(0, name.clone());
+        }
+        t.units.resize(t.headers.len() - 1, None);
+        t.units.insert(0, None);
+        for (row, cell) in t.rows.iter_mut().zip(cells) {
+            row.insert(0, cell.clone());
+        }
+        t
+    }
+}
+
+/// The column a report is grouped by that is not one of its columns.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Grouped {
+    /// The project's name for it.
+    name: Option<String>,
+    header: &'static str,
+    /// Its cell of each row.
+    cells: Vec<Cell>,
+}
+
+/// The columns of a report and what each of its rows is, by the list it is of.
+#[derive(Debug, Clone, PartialEq)]
+pub enum RowsOf {
+    Wires(Vec<WireColumn>, Vec<WireId>),
+    CableTypes,
+    /// The wires of each row's type.
+    WireTypes(Vec<WireTypeColumn>, Vec<Vec<WireId>>),
+    Fuses,
+    Cables(Vec<CableColumn>, Vec<ecad_model::CableId>),
+    Parts(Vec<PartColumn>, Vec<BomRow>),
+}
+
+/// How a report's page draws its table.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct Drawn {
+    /// Each column's width on A3 in millimetres; `None` takes what the others leave.
+    pub widths: Vec<Option<f64>>,
+    /// Whether each column's text goes on in more lines when it is too long.
+    pub wraps: Vec<bool>,
+    /// Boxed by column rules, with a header row under each heading.
+    pub ruled: bool,
+    /// Whether each column's text is broken at its commas.
+    pub lists: Vec<bool>,
+    /// The columns drawn at their right edge in a list that is not ruled.
+    pub right: Vec<usize>,
+    /// Its headings are ruled off with the frame's line.
+    pub strong_headings: bool,
+    /// What a row says under itself: the row, the column it goes on in, and the words, broken at their commas.
+    pub more: Vec<(usize, usize, String)>,
+    /// Where a cell goes when it is clicked in a PDF: the row and the column.
+    pub web: Vec<(usize, usize, ecad_model::naming::web::WebAddress)>,
+    /// Rows for the page alone, last, under a heading of their own.
+    pub after: Option<(Cell, Vec<Vec<Cell>>)>,
+    /// What the page says when there are no rows.
+    pub none: &'static str,
+}
+
+/// Which heading a row is under.
+pub(crate) struct Under {
+    /// Which part of the list, in order: all of one part is before the next.
+    pub part: u8,
+    /// The heading; `None`: the row is under none.
+    pub words: Option<Cell>,
+}
+
+/// What a column's cell is read from.
+pub(crate) struct Read<'a> {
+    pub m: &'a ReportModels,
+    pub doc: &'a Document,
+    /// The level the report's locations are rolled up to.
+    pub level: RollUp,
+    pub form: Form,
+    /// It has no filter and no order of its own.
+    pub plain: bool,
+    /// A column of it shows the unit.
+    pub shows_unit: bool,
+}
+
+impl<'a> Read<'a> {
+    /// For the list as the project has it, with no report's choices.
+    pub(crate) fn whole(m: &'a ReportModels, doc: &'a Document) -> Read<'a> {
+        Read { m, doc, level: RollUp::All, form: Form::List, plain: true, shows_unit: false }
+    }
+}
+
+/// A list a report can be of: its rows, what each column shows of them, and how its page is drawn.
+pub(crate) trait ListRows: ListColumn + ReportColumn {
+    /// One row, as the list reads it.
+    type Row<'a>;
+    /// How many rows, in words: `{n} wires`, and `{n} of {total} wires`.
+    const COUNT: [&'static str; 2];
+    /// What the page says when the project has none to list, and when the report leaves every one out.
+    const NONE: [&'static str; 2];
+
+    /// The rows of the place `judge` is of, in the list's own order, and how many the whole project has; grouped by `by`.
+    fn rows<'a>(x: &Read<'a>, judge: &mut Judge<'a>, by: Option<Self>) -> (Vec<Self::Row<'a>>, usize);
+    /// The cell of row `r`.
+    fn cell(self, x: &Read<'_>, r: &Self::Row<'_>) -> Cell;
+    /// Whether it shows the row's number in the list, once the rows are in order.
+    fn is_item(self) -> bool {
+        false
+    }
+    /// The heading row `r` is under in a report grouped by this column.
+    fn heading(self, x: &Read<'_>, r: &Self::Row<'_>) -> Cell {
+        self.cell(x, r)
+    }
+    /// The heading row `r` is under in a report grouped by `by`.
+    fn under(by: Option<Self>, x: &Read<'_>, r: &Self::Row<'_>) -> Under {
+        Under { part: 0, words: by.map(|c| c.heading(x, r)) }
+    }
+    /// Rows for the page alone, last, under a heading of their own, when it is of the whole project and has no filter: the cells they have.
+    fn after(_: &Read<'_>, _columns: &[Self]) -> Option<(Cell, Vec<Vec<(Self, Cell)>>)> {
+        None
+    }
+    /// What the column says under row `r`, on lines of its own on the page.
+    fn more(self, _: &Self::Row<'_>) -> Option<String> {
+        None
+    }
+    /// The web address its cell of row `r` goes to.
+    fn web(self, _: &Self::Row<'_>) -> Option<ecad_model::naming::web::WebAddress> {
+        None
+    }
+    /// Whether it is drawn at its right edge.
+    fn to_the_right(self) -> bool {
+        false
+    }
+    /// Whether its text is broken at its commas.
+    fn is_list(self) -> bool {
+        false
+    }
+    /// What rows that are otherwise alike are sorted by; empty: the list's own order.
+    fn last(_: &Self::Row<'_>) -> String {
+        String::new()
+    }
+    fn rows_of(columns: Vec<Self>, rows: Vec<Self::Row<'_>>) -> RowsOf;
+    /// Its width on A3 in millimetres; `None` takes what the others leave.
+    fn width(self) -> Option<f64>;
+    /// Whether its text goes on in more lines when it is wider than the column.
+    fn wraps(self) -> bool {
+        true
+    }
+}
+
+/// The reports worked out so far, and the pages laid out from them.
+#[derive(Debug, Default)]
+pub(crate) struct Kept {
+    listed: Mutex<HashMap<ReportId, Option<Arc<Listed>>>>,
+    laid: Mutex<HashMap<PageId, Arc<crate::pages::generated::Laid>>>,
+}
+
+/// `kept`'s value of `key`, worked out by `make` the first time.
+fn once<K: std::hash::Hash + Eq, V: Clone>(kept: &Mutex<HashMap<K, V>>, key: K, make: impl FnOnce() -> V) -> V {
+    let read = |kept: &HashMap<K, V>| kept.get(&key).cloned();
+    if let Some(v) = read(&kept.lock().unwrap_or_else(PoisonError::into_inner)) {
+        return v;
+    }
+    let v = make();
+    kept.lock().unwrap_or_else(PoisonError::into_inner).insert(key, v.clone());
+    v
+}
+
+/// Whether text `shown` passes `test`.
+fn passes(test: &Test, shown: &str) -> bool {
+    let shown = shown.trim();
+    let is = |v: &str| {
+        let number = |t: &str| t.parse::<f64>().ok();
+        shown.to_lowercase() == v.trim().to_lowercase() || number(shown).is_some_and(|a| number(v.trim()) == Some(a))
+    };
+    match test {
+        Test::Is(v) => is(v.as_str()),
+        Test::IsNot(v) => !is(v.as_str()),
+        Test::Contains(v) => shown.to_lowercase().contains(&v.trim().to_lowercase()),
+        Test::IsBlank => shown.is_empty(),
+        Test::IsNotBlank => !shown.is_empty(),
+    }
+}
+
+/// The text of `cell` a report compares, sorts and groups by: blank where the value is not known, or there is no type.
+fn value(cell: &Cell) -> &str {
+    if cell.flag.is_some() || cell.text == NO_TYPE { "" } else { &cell.text }
+}
+
+/// What `cell` of a column is sorted by: a size and a length as numbers.
+fn rank_of<C: ReportColumn>(c: C, cell: &Cell) -> Rank {
+    let text = value(cell);
+    let number = c.sorts_as_number().then(|| text.trim().parse().ok()).flatten();
+    number.map_or_else(|| Rank::Text(text.to_string()), Rank::Number)
+}
+
+/// What `cell` of the wire list's column `c` is sorted by, on screen and in a report.
+pub fn wire_rank(c: WireColumn, cell: &Cell) -> Rank {
+    rank_of(c, &known(c, cell.clone()))
+}
+
+/// `cell` of column `c` as a report has it: a value that is not known is blank, and an end that lands nowhere a loose end.
+fn known(c: WireColumn, cell: Cell) -> Cell {
+    match c {
+        WireColumn::From | WireColumn::To if cell.flag.is_some() => Cell::said(Sentence::new("loose end")),
+        _ if cell.flag.is_some() => Cell::default(),
+        _ => cell,
+    }
+}
+
+impl ListRows for WireColumn {
+    type Row<'a> = &'a WireRow;
+    const COUNT: [&'static str; 2] = ["{n} wires", "{n} of {total} wires"];
+    const NONE: [&'static str; 2] = ["No wires to list.", "No wires to list."];
+
+    /// A busbar's runs are no wires to connect. A wire is in a place when both its ends are.
+    fn rows<'a>(x: &Read<'a>, judge: &mut Judge<'a>, _: Option<Self>) -> (Vec<&'a WireRow>, usize) {
+        let all = || x.m.wires.values().filter(|r| r.busbar.is_none());
+        (all().filter(|r| judge.wire(r)).collect(), all().count())
+    }
+
+    fn cell(self, x: &Read<'_>, r: &&WireRow) -> Cell {
+        let cell = known(self, wire_cell(self, x.m, r));
+        match self {
+            WireColumn::FromLocation | WireColumn::ToLocation if !x.level.is_all() => Cell::ok(crate::defaults::bom::place(x.level, &cell.text)),
+            _ => cell,
+        }
+    }
+
+    /// For the page, its number alone.
+    fn heading(self, x: &Read<'_>, r: &&WireRow) -> Cell {
+        match self {
+            WireColumn::Page => Cell::ok(r.page.as_ref().map(|p| p.page.clone()).unwrap_or_default()),
+            _ => self.cell(x, r),
+        }
+    }
+
+    fn last(r: &&WireRow) -> String {
+        r.wire_number.clone().unwrap_or_default()
+    }
+
+    fn rows_of(columns: Vec<Self>, rows: Vec<&WireRow>) -> RowsOf {
+        RowsOf::Wires(columns, rows.into_iter().map(|r| r.conductor).collect())
+    }
+
+    /// Those of the ready-made wire list fill the page.
+    fn width(self) -> Option<f64> {
+        Some(match self {
+            WireColumn::WireNumber => 26.0,
+            WireColumn::Potential => 24.0,
+            WireColumn::From | WireColumn::To => 40.0,
+            WireColumn::FromLocation | WireColumn::ToLocation => 28.0,
+            WireColumn::FromDevice | WireColumn::ToDevice => 34.0,
+            WireColumn::CrossSection => 14.0,
+            WireColumn::Colour => 20.0,
+            WireColumn::WireType => 36.0,
+            WireColumn::Length => 26.0,
+            WireColumn::Cable => 24.0,
+            WireColumn::Core => 14.0,
+            WireColumn::Ferrule => 44.0,
+            WireColumn::Page => 22.0,
+        })
+    }
+}
+
+/// What a filter line of no field is of.
+pub const ANY_COLUMN: &str = "Any column";
+
+/// A line of a filter in words: `Size is 0.75`, its column as `name` says it (none: [`ANY_COLUMN`]).
+pub fn filter_words<C>(l: &FilterLine<C>, name: impl Fn(Option<&C>) -> String) -> Sentence {
+    let field = name(l.field.as_ref());
+    let (words, value) = match &l.test {
+        Test::Is(v) => ("{field} is {value}", v.as_str()),
+        Test::IsNot(v) => ("{field} is not {value}", v.as_str()),
+        Test::Contains(v) => ("{field} contains {value}", v.as_str()),
+        Test::IsBlank => ("{field} is blank", ""),
+        Test::IsNotBlank => ("{field} is not blank", ""),
+    };
+    let said = Sentence::new(words).with("field", field);
+    if value.is_empty() { said } else { said.with("value", value) }
+}
+
+/// What is in a place.
+enum Within {
+    All,
+    /// In the location of this full designation, or in one under it; none where the location is gone.
+    Location(Option<String>),
+    BetweenCabinets,
+}
+
+/// What is in one place, each location and device looked up once.
+pub(crate) struct Judge<'d> {
+    doc: &'d Document,
+    within: Within,
+    locations: HashMap<&'d str, bool>,
+    cabinets: HashMap<DeviceId, Option<EnclosureId>>,
+}
+
+/// Whether location `l` is `top` or under it; none is under a location that is gone.
+fn under(top: Option<&str>, l: &str) -> bool {
+    top.is_some_and(|top| designations::levels(l).contains(&top))
+}
+
+impl<'d> Judge<'d> {
+    fn of(doc: &'d Document, place: Place) -> Judge<'d> {
+        let within = match place {
+            Place::Project => Within::All,
+            Place::Location(l) => Within::Location(designations::code_of(doc, Aspect::Location, &l.hex())),
+            Place::BetweenCabinets => Within::BetweenCabinets,
+        };
+        Judge { doc, within, locations: HashMap::new(), cabinets: HashMap::new() }
+    }
+
+    /// Whether it is the whole project.
+    pub(crate) fn is_all(&self) -> bool {
+        matches!(self.within, Within::All)
+    }
+
+    /// Whether location `l` is the place's or one under it.
+    fn location(&mut self, l: &'d str) -> bool {
+        match &self.within {
+            Within::All => true,
+            Within::Location(top) => *self.locations.entry(l).or_insert_with(|| under(top.as_deref(), l)),
+            Within::BetweenCabinets => false,
+        }
+    }
+
+    /// [`Judge::location`] of an `l` that is not kept, looked up each time.
+    pub(crate) fn location_once(&self, l: &str) -> bool {
+        match &self.within {
+            Within::All => true,
+            Within::Location(top) => under(top.as_deref(), l),
+            Within::BetweenCabinets => false,
+        }
+    }
+
+    /// Whether cable `r` is in the place: one of its ends is, where it is drawn, else where it is planned.
+    pub(crate) fn cable(&mut self, r: &'d CableRow) -> bool {
+        // An end may name several locations, a planned one a function too.
+        let words = |ends: [&'d Option<String>; 2]| ends.into_iter().flatten().flat_map(|e| e.split([',', ' '])).filter(|w| !w.is_empty());
+        match (&self.within, r.is_planned()) {
+            (Within::All, _) => true,
+            (_, true) => words(r.planned.each_ref()).any(|l| self.location(l)),
+            (_, false) => words([&r.from_location, &r.to_location]).any(|l| self.location(l)),
+        }
+    }
+
+    /// Whether wire `r` is in the place: both its ends are.
+    pub(crate) fn wire(&mut self, r: &'d WireRow) -> bool {
+        match &self.within {
+            Within::All => true,
+            Within::Location(_) => [&r.from, &r.to].into_iter().all(|e| e.location.as_deref().is_some_and(|l| self.location(l))),
+            Within::BetweenCabinets => {
+                if !self.doc.cables_of(r.conductor).is_empty() {
+                    return false;
+                }
+                let mut cabinet = |e: &crate::reports::EndCell| {
+                    let d = e.device?;
+                    *self.cabinets.entry(d).or_insert_with(|| crate::panel::enclosure_of(self.doc, d))
+                };
+                matches!((cabinet(&r.from), cabinet(&r.to)), (Some(a), Some(b)) if a != b)
+            }
+        }
+    }
+}
+
+impl ReportModels {
+    /// Report `id` of `doc`, the document these models are of: `None` when there is no such report.
+    pub fn listed(&self, doc: &Document, id: ReportId) -> Option<Arc<Listed>> {
+        once(&self.kept_reports.listed, id, || report::report(doc, id).map(|r| Arc::new(self.list(doc, &r))))
+    }
+
+    /// The parts list `id` as it is shown on screen: every part of the project in the report's columns, under the headings of
+    /// `by` (`None`: the report's own). An Item number is the one the ready-made parts list has.
+    pub fn parts_on_screen(&self, doc: &Document, id: ReportId, by: Option<Option<PartColumn>>) -> Option<Listed> {
+        let mut r = report::report(doc, id)?.into_owned();
+        let Lists::Parts(c) = &mut r.lists else { return None };
+        c.filter.clear();
+        c.sort.clear();
+        if let Some(by) = by {
+            c.group = by.map(|field| report::GroupLine { field, new_sheet: false });
+        }
+        r.place = Place::Project;
+        let mut l = self.list(doc, &r);
+        if let (report::PARTS_LIST, RowsOf::Parts(columns, rows)) = (id, &mut l.of)
+            && let Some(item) = columns.iter().position(|c| *c == PartColumn::Item)
+        {
+            self.number(doc, rows);
+            for (cells, row) in l.table.rows.iter_mut().zip(rows) {
+                if let Some(cell) = cells.get_mut(item) {
+                    *cell = self.bom_cell(BomColumn::Field(BomField::Item), row);
+                }
+            }
+        }
+        Some(l)
+    }
+
+    /// Page `page` as laid out, worked out by `make` the first time.
+    pub(crate) fn laid_page(&self, page: PageId, make: impl FnOnce() -> crate::pages::generated::Laid) -> Arc<crate::pages::generated::Laid> {
+        once(&self.kept_reports.laid, page, || Arc::new(make()))
+    }
+
+    /// The reports to choose from: every one there is, but the wires between cabinets only while there are any.
+    pub fn offered(&self, doc: &Document) -> Vec<(ReportId, String)> {
+        let has_rows = |id| self.listed(doc, id).is_some_and(|l| !l.table.rows.is_empty());
+        let all = crate::reports::commands::report::in_order(doc).into_iter();
+        all.filter(|(id, _)| *id != report::BETWEEN_CABINETS || has_rows(*id)).map(|(id, r)| (id, r.name.to_string())).collect()
+    }
+
+    /// The words of wire row `r` a search looks in: every column's, in lower case.
+    pub fn wire_words(&self, doc: &Document, r: &WireRow) -> String {
+        words::<WireColumn>(&Read::whole(self, doc), &r)
+    }
+
+    /// The words of cable row `r` a search looks in: every column's, in lower case.
+    pub fn cable_words(&self, doc: &Document, r: &CableRow) -> String {
+        words::<CableColumn>(&Read::whole(self, doc), &r)
+    }
+
+    /// The rows of `report`, worked out.
+    fn list(&self, doc: &Document, report: &Report) -> Listed {
+        match &report.lists {
+            Lists::Wires(c) => self.list_of(doc, report, c),
+            Lists::CableTypes(c) => self.list_of(doc, report, c),
+            Lists::WireTypes(c) => self.list_of(doc, report, c),
+            Lists::Fuses(c) => self.list_of(doc, report, c),
+            Lists::Cables(c) => self.list_of(doc, report, c),
+            Lists::Parts(c) => self.list_of(doc, report, c),
+        }
+    }
+
+    /// The rows of `report`, whose choices are `choices`.
+    fn list_of<C: ListRows>(&self, doc: &Document, report: &Report, choices: &Choices<C>) -> Listed {
+        let x = Read {
+            m: self,
+            doc,
+            level: report.roll_up,
+            form: report.form,
+            plain: choices.filter.is_empty() && choices.sort.is_empty(),
+            shows_unit: choices.columns.iter().any(|c| c.field.word() == ecad_model::Word::word(PartColumn::Unit)),
+        };
+        let by = choices.group.as_ref().map(|g| g.field);
+        let (of_place, total) = C::rows(&x, &mut Judge::of(x.doc, report.place), by);
+        let mut rows: Vec<(C::Row<'_>, (u8, Vec<String>), Vec<Rank>)> = Vec::new();
+        for r in of_place {
+            if !choices.filter.iter().all(|l| holds(&x, l, &r)) {
+                continue;
+            }
+            let under = C::under(by, &x, &r);
+            let headings = (under.part, under.words.iter().map(|w| value(w).to_string()).collect());
+            let mut sorts: Vec<Rank> = choices.sort.iter().map(|s| rank_of(s.field, &s.field.cell(&x, &r))).collect();
+            sorts.push(Rank::Text(C::last(&r)));
+            rows.push((r, headings, sorts));
+        }
+        let descending: Vec<bool> = choices.sort.iter().map(|s| s.descending).chain([false]).collect();
+        // Rows alike in all of it keep the list's own order.
+        rows.sort_by(|(_, ha, sa), (_, hb, sb)| {
+            let rank = |headings, sorts| RowRank { headings, sorts, at: 0 };
+            ha.0.cmp(&hb.0).then_with(|| order::rows(rank(&ha.1, sa), rank(&hb.1, sb), &descending))
+        });
+        // A user field is shown by the name the project gives it, and not at all while it has none.
+        let named = |c: C| c.field().is_none_or(|f| f.user_no().is_none() || self.field_names.contains_key(&f));
+        let shown = || choices.columns.iter().filter(|c| named(c.field));
+        let columns: Vec<C> = shown().map(|c| c.field).collect();
+        let mut headings: Vec<(usize, Cell)> = Vec::new();
+        let mut last = None;
+        for (i, (r, heading, _)) in rows.iter().enumerate().filter(|(_, (_, h, _))| !h.1.is_empty()) {
+            if last != Some(heading) {
+                let words = C::under(by, &x, r).words.unwrap_or_default();
+                headings.push((i, if words.flag.is_some() || words.text.is_empty() { Cell::said(Sentence::new(BLANK)) } else { words }));
+                last = Some(heading);
+            }
+        }
+        let mut table = Table::of_columns(
+            &columns,
+            rows.iter().enumerate(),
+            |c, (i, (r, ..))| {
+                if c.is_item() { Cell::ok((i + 1).to_string()) } else { c.cell(&x, r) }
+            },
+        )
+        .with_names(&columns, &self.field_names);
+        let own: Vec<_> = shown().map(|c| c.heading.as_ref().map(ToString::to_string)).collect();
+        if own.iter().any(Option::is_some) {
+            table.names.resize(own.len(), None);
+            for (name, own) in table.names.iter_mut().zip(own).filter(|(_, own)| own.is_some()) {
+                *name = own;
+            }
+        }
+        let [no_rows, none_left] = C::NONE;
+        // For each row and column with something of the kind.
+        fn some<C: ListRows, T>(
+            columns: &[C], rows: &[(C::Row<'_>, (u8, Vec<String>), Vec<Rank>)], of: impl Fn(C, &C::Row<'_>) -> Option<T>,
+        ) -> Vec<(usize, usize, T)> {
+            let mut out = Vec::new();
+            for (i, (r, ..)) in rows.iter().enumerate() {
+                out.extend(columns.iter().enumerate().filter_map(|(c, column)| Some((i, c, of(*column, r)?))));
+            }
+            out
+        }
+        let whole = choices.filter.is_empty() && report.place == Place::Project;
+        let after = whole.then(|| C::after(&x, &columns)).flatten();
+        let after = after.map(|(heading, rows)| {
+            let cell = |row: &Vec<(C, Cell)>, c: &C| row.iter().find(|(of, _)| of == c).map(|(_, cell)| cell.clone()).unwrap_or_default();
+            (heading, rows.iter().map(|row| columns.iter().map(|c| cell(row, c)).collect()).collect())
+        });
+        let grouped = by.filter(|g| !columns.contains(g)).map(|g| Grouped {
+            name: g.field().and_then(|f| self.field_names.get(&f).cloned()),
+            header: g.header(),
+            cells: rows.iter().map(|(r, ..)| g.cell(&x, r)).collect(),
+        });
+        Listed {
+            headings,
+            grouped,
+            new_sheets: choices.group.as_ref().is_some_and(|g| g.new_sheet),
+            covers: self.covers(doc, report, &choices.filter, (rows.len(), total)),
+            drawn: Drawn {
+                widths: columns.iter().map(|c| c.width()).collect(),
+                wraps: columns.iter().map(|c| c.wraps()).collect(),
+                ruled: report.form == Form::Ruled,
+                lists: columns.iter().map(|c| c.is_list()).collect(),
+                right: columns.iter().enumerate().filter(|(_, c)| c.to_the_right()).map(|(i, _)| i).collect(),
+                strong_headings: matches!(report.lists, Lists::Parts(_)),
+                more: some(&columns, &rows, C::more),
+                web: some(&columns, &rows, C::web),
+                after,
+                none: if total == 0 { no_rows } else { none_left },
+            },
+            of: C::rows_of(columns, rows.into_iter().map(|(r, ..)| r).collect()),
+            table,
+        }
+    }
+
+    /// What `report` covers, `n` of `total` wires: `+CP1 and all in it`, `Size is 0.75`, `64 of 212 wires`.
+    fn covers<C: ListRows>(&self, doc: &Document, report: &Report, filter: &[FilterLine<C>], (n, total): (usize, usize)) -> Vec<Sentence> {
+        let place = match report.place {
+            Place::Project => Sentence::new("The whole project"),
+            Place::BetweenCabinets => Sentence::new("From one cabinet to another, in no cable"),
+            Place::Location(l) => match designations::code_of(doc, Aspect::Location, &l.hex()) {
+                Some(code) => Sentence::new("{location} and all in it").with("location", code),
+                None => Sentence::new("The location it is of is no longer in the project"),
+            },
+        };
+        let lang = Language::of(doc);
+        let name = |c: Option<&C>| match c {
+            Some(c) => c.field().and_then(|f| self.field_names.get(&f).cloned()).unwrap_or_else(|| lang.say(c.header()).to_string()),
+            None => lang.say(ANY_COLUMN).to_string(),
+        };
+        let line = |l: &FilterLine<C>| filter_words(l, name);
+        let [all, some] = C::COUNT;
+        let count = if n == total { Sentence::new(all).with("n", n) } else { Sentence::new(some).with("n", n).with("total", total) };
+        std::iter::once(place).chain(filter.iter().map(line)).chain([count]).collect()
+    }
+}
+
+/// The words of row `r` a search looks in: every column's, in lower case.
+fn words<C: ListRows>(x: &Read<'_>, r: &C::Row<'_>) -> String {
+    let mut words = String::new();
+    for c in C::ALL {
+        words.push_str(&value(&c.cell(x, r)).to_lowercase());
+        words.push('\u{1f}');
+    }
+    words
+}
+
+/// Whether row `r` passes `line`.
+fn holds<C: ListRows>(x: &Read<'_>, line: &FilterLine<C>, r: &C::Row<'_>) -> bool {
+    let cell = |c: C| passes(&line.test, value(&c.cell(x, r)));
+    match (line.field, &line.test) {
+        (Some(c), _) => cell(c),
+        (None, Test::Contains(v)) => words::<C>(x, r).contains(&v.trim().to_lowercase()),
+        (None, Test::IsNot(_)) => C::ALL.iter().all(|c| cell(*c)),
+        (None, _) => C::ALL.iter().any(|c| cell(*c)),
+    }
+}

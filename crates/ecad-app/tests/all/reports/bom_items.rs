@@ -1,7 +1,7 @@
 //! The BOM page's Item column on the demo (docs/user/reports.md, "Item numbers"): its rows are numbered 1, 2, 3… in the
 //! order it prints them, through every group, in either form and grouping; what is not a row of its own has no number.
 
-use ecad_electrical::pages::generated::{Laid, TRow, kind_of};
+use ecad_electrical::pages::generated::{Laid, TRow};
 use serde_json::{Value, json};
 
 use crate::shell::on_the_demo::{H, demo};
@@ -17,11 +17,18 @@ fn laid(h: &mut H) -> (Vec<String>, Vec<TRow>) {
     let p = t.project().unwrap().clone();
     p.read(&mut t.cad.session, |p, _| {
         let d = p.ledger.document();
-        let page = *d.page_order().iter().find(|x| kind_of(d, **x) == Some(ecad_model::GenKind::BomLocation)).unwrap();
-        let l = Laid::of(d, page, ecad_model::GenKind::BomLocation, Some(p.reports()));
+        let page = *d.page_order().iter().find(|x| d.pages()[*x].kind.report() == Some(ecad_model::objects::report::PARTS_LIST)).unwrap();
+        let l = Laid::of(d, page, ecad_model::GenKind::Report, Some(p.reports()));
         (l.cols.iter().map(|(n, _)| n.clone()).collect(), l.rows)
     })
     .unwrap()
+}
+
+/// Group the parts list by `field`; `none` takes its headings off.
+fn grouped(h: &mut H, field: &str) {
+    let by =
+        if field == "none" { json!({"report": "Parts list", "no_group": true}) } else { json!({"report": "Parts list", "group": {"field": field}}) };
+    run(h, "report", by);
 }
 
 /// The page's item numbers read from 1 with none left out, only on rows with a quantity or a part; how many there are.
@@ -53,9 +60,9 @@ fn the_bom_pages_rows_are_numbered_in_the_order_it_prints_them() {
     let list = numbered(&mut h, "list");
     assert!(list > 3, "{list}");
     run(&mut h, "partset", json!({"device": "-K01", "manufacturer": "Generic", "manufacturer_part_no": "ONE-OF-A-KIND"}));
-    run(&mut h, "setdefault", json!({"key": "bom.page.form", "value": "ruled"}));
-    for group in ["location", "function", "type", "none"] {
-        run(&mut h, "setdefault", json!({"key": "bom.page.group", "value": group}));
+    run(&mut h, "report", json!({"report": "Parts list", "form": "ruled"}));
+    for group in ["location", "function", "device_type", "none"] {
+        grouped(&mut h, group);
         assert!(numbered(&mut h, group) > 3, "{group}");
     }
 }

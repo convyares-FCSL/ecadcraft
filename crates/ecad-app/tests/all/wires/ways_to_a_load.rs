@@ -23,7 +23,7 @@ pub(crate) fn line(h: &mut H, points: &[[f64; 2]], potential: Option<&str>) -> O
 
 /// The load of wire `w` as `ratings` answers it.
 pub(crate) fn load(h: &mut H, w: WireId) -> Value {
-    run(h, "ratings", json!({"wire": w.hex()}))["ratings"][0]["load"].clone()
+    run(h, "ratings", json!({"wire": w.hex()}))["ratings"][0]["current_drawn"].clone()
 }
 
 /// The current of wire `w`, all of it its own.
@@ -105,8 +105,8 @@ fn a_fuse_terminal_counts_what_is_past_the_other_terminals_of_its_strip() {
     }
     let row = |h: &mut H, p: &str| source(h, &format!("-X92:{p}"));
     let (first, second) = (row(&mut h, &one), row(&mut h, &two));
-    assert_eq!((first["running"].as_f64(), first["check"].as_str()), (Some(5.0), Some("over")), "5 A through its 4 A: {first}");
-    assert_eq!((second["running"].as_f64(), second["check"].as_str()), (Some(2.0), Some("ok")), "{second}");
+    assert_eq!((first["current_drawn"].as_f64(), first["check"].as_str()), (Some(5.0), Some("over")), "5 A through its 4 A: {first}");
+    assert_eq!((second["current_drawn"].as_f64(), second["check"].as_str()), (Some(2.0), Some("ok")), "{second}");
 }
 
 /// A normally open contact at `at`: its upper and its lower point.
@@ -156,7 +156,7 @@ fn each_of_two_ways_to_a_load_carries_all_of_it() {
     for (i, (w, want)) in parallel(&mut h).into_iter().enumerate() {
         assert_eq!(amps(&mut h, w), want, "wire {i}");
     }
-    assert_eq!(source(&mut h, "-Q92")["running"], json!(5.0));
+    assert_eq!(source(&mut h, "-Q92")["current_drawn"], json!(5.0));
 }
 
 /// As [`parallel`], in which -K91 and -K92 leave the feed at two terminals: with all three contacts closed they are a second
@@ -316,6 +316,6 @@ fn a_load_of_two_breakers_side_by_side_counts_once_above_them() {
     assert_eq!((amps(&mut h, feed), amps(&mut h, on)), (4.0, 4.0));
     for tag in ["-Q92", "-Q94", "-Q95"] {
         let q = source(&mut h, tag);
-        assert_eq!((q["running"].as_f64(), q["check"].as_str()), (Some(4.0), Some("ok")), "{q}");
+        assert_eq!((q["current_drawn"].as_f64(), q["check"].as_str()), (Some(4.0), Some("ok")), "{q}");
     }
 }

@@ -19,8 +19,8 @@ use crate::{Document, End, Form, ItemKind, Primitive, ReferenceStyle, Representa
 /// representations on the same page appears once per representation.
 pub fn connection_point_positions(doc: &Document, page: PageId) -> Vec<(ConnectionPointId, RepresentationId, Pt)> {
     let mut out = Vec::new();
-    for (rid, r) in doc.representations.iter().filter(|(_, r)| r.page == page) {
-        out.extend(shown_by(doc, r).into_iter().map(|(t, p)| (t, *rid, p)));
+    for (rid, r) in doc.representations_on(page) {
+        out.extend(shown_by(doc, r).into_iter().map(|(t, p)| (t, rid, p)));
     }
     out
 }
@@ -44,7 +44,7 @@ pub fn connection_point_position(doc: &Document, page: PageId, connection_point:
 
 /// The terminals a component representation shows, with their positions, in the order
 /// [`connection_point_positions`] lists them.
-fn shown_by(doc: &Document, r: &Representation) -> Vec<(ConnectionPointId, Pt)> {
+pub fn shown_by(doc: &Document, r: &Representation) -> Vec<(ConnectionPointId, Pt)> {
     // A cable reference shows its cores' named points.
     if let Subject::Cable(_) = r.subject {
         return r.connection_points.iter().map(|(t, p)| (*t, *p)).collect();

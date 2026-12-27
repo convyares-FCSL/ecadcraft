@@ -35,6 +35,7 @@ use crate::ProjectError;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 
+use ecad_model::objects::output_set::OutputFormat;
 use ecad_model::{Document, Op, PageId};
 use ecad_store::disk::{self, lexical, same_or_below, same_path};
 use serde_json::{Map, Value, json};
@@ -346,6 +347,49 @@ fn put(dir: &Path, slot: &str, name: String, bytes: &[u8], out: &mut Vec<Written
     Ok(())
 }
 
+/// Write the volumes of a printed book: `base.pdf`, `base-2.pdf`, …
+fn put_pdf(dir: &Path, slot: &str, base: &str, done: &printbook::Printed, out: &mut Vec<Written>) -> Result<(), ProjectError> {
+    for (i, (_, sheets, _, data)) in done.files.iter().enumerate() {
+        let name = if i == 0 { format!("{base}.pdf") } else { format!("{base}-{}.pdf", i + 1) };
+        put(dir, slot, name, data.as_deref().unwrap_or_default(), out)?;
+        if let Some(w) = out.last_mut() {
+            w.sheets = Some(*sheets);
+        }
+    }
+    Ok(())
+}
+
+/// The slot of the output sets a release writes.
+const OUTPUT_SET: &str = "output-set";
+
+/// Write the output sets a release writes, as Publish would. One with no page is said to be left out.
+fn put_sets(b: &Build<'_>, dir: &Path, base: &str, st: &mut Staged) -> Result<(), ProjectError> {
+    for (id, set) in ecad_electrical::releases::output_sets::released(b.doc) {
+        let name = ecad_electrical::releases::output_sets::file_stem(base, set);
+        let r = printbook::resolve_with(b.doc, &printbook::Scope::Set(id), Some(b.reports))?;
+        if r.pages.is_empty() {
+            st.not_included.push((OUTPUT_SET.into(), format!("{} has no page.", set.name)));
+            continue;
+        }
+        let when = AsOf { marks: Some(ecad_electrical::defaults::print::Marks::of_set(set)), ..b.options.when };
+        match set.format {
+            OutputFormat::Pdf => {
+                let o = Options { when, ..Options::of_set(set) };
+                let done = printbook::print(b.doc, &r.pages, &r.only, &b.images, b.fan, b.tol, Some(b.reports), o, None, &mut |_, _| true)?;
+                put_pdf(dir, OUTPUT_SET, &name, &done, &mut st.files)?;
+            }
+            OutputFormat::Dxf => {
+                let o = crate::export::dxf::Options { when, ..crate::export::commands::dxf_options(set) };
+                let files = crate::export::dxf::export(b.doc, &name, &r.pages, &b.images, b.fan, b.tol, Some(b.reports), &o, &mut |_, _| true)?;
+                for f in files.iter().filter(|f| r.prints(f.page, f.sheet.saturating_sub(1))) {
+                    put(dir, OUTPUT_SET, f.name.clone(), &f.bytes, &mut st.files)?;
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
 /// What a release writes, before the manifest.
 #[derive(Debug, Default)]
 pub struct Staged {
@@ -391,15 +435,10 @@ pub(crate) fn stage(b: &Build<'_>, dir: &Path, progress: &mut dyn FnMut(usize, u
     let base = format!("{} Rev {}", b.stem, b.rev);
     // The book: every page, generated ones included (Print Book).
     let pages = printbook::resolve(b.doc, &printbook::Scope::All)?.pages;
-    let done = printbook::print(b.doc, &pages, &Default::default(), &b.images, b.fan, b.tol, Some(b.reports), b.options, None, progress)?;
+    let done = printbook::print(b.doc, &pages, &Default::default(), &b.images, b.fan, b.tol, Some(b.reports), b.options.clone(), None, progress)?;
     st.sheets = done.sheets;
-    for (i, (_, sheets, _, data)) in done.files.iter().enumerate() {
-        let name = if i == 0 { format!("{base}.pdf") } else { format!("{base}-{}.pdf", i + 1) };
-        put(dir, "book", name, data.as_deref().unwrap_or_default(), &mut st.files)?;
-        if let Some(w) = st.files.last_mut() {
-            w.sheets = Some(*sheets);
-        }
-    }
+    put_pdf(dir, "book", &base, &done, &mut st.files)?;
+    put_sets(b, dir, &base, &mut st)?;
     let lang = ecad_electrical::language::Language::of(b.doc);
     let not_chosen = |id: &str| b.chosen.as_ref().is_some_and(|c| !c.contains(id));
     let mut sheets = Vec::new();
@@ -927,6 +966,11 @@ pub fn prepare(p: &mut Project, rev: Option<&str>, accept: bool, limit: usize) -
     let base = format!("{} Rev {}", stem(p), v.rev);
     v.writes.push(("book".into(), format!("{base}.pdf")));
     let doc = p.ledger.document();
+    for (_, set) in ecad_electrical::releases::output_sets::released(then.as_ref().unwrap_or(doc)) {
+        let name = ecad_electrical::releases::output_sets::file_stem(&base, set);
+        let files = if set.format == OutputFormat::Pdf { ".pdf" } else { " *.dxf" };
+        v.writes.push((OUTPUT_SET.into(), format!("{name}{files}")));
+    }
     for s in &LISTS {
         if slot_gives(s, doc) {
             v.writes.push((s.id.into(), format!("{base}{}", s.suffix)));
@@ -1074,7 +1118,7 @@ fn issued_row(p: &Project, rev: &str) -> Result<revisions::Revision, ProjectErro
 fn options(doc: &ecad_model::Document, params: &ReleaseParams) -> Options {
     // No `colour` given prints as the project's `print.colour` says (mono by default).
     let mono = ecad_electrical::defaults::print::mono_of(doc, params.colour.map(|c| c.0));
-    let when = AsOf { pending: false, date: crate::pages::commands::sheets::today_date() };
+    let when = AsOf { pending: false, date: crate::pages::commands::sheets::today_date(), marks: None };
     Options { mono, lineweights: params.lineweights.unwrap_or(true), when, ..Options::default() }
 }
 

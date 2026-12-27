@@ -55,9 +55,14 @@ const SAID_CLEAR: f32 = 220.0;
 /// Say `words` in the bottom bar for a few seconds, and to a screen reader: a result that has no place of its
 /// own on screen (a table copied as CSV).
 pub(crate) fn say(ctx: &egui::Context, words: &str) {
+    read_out(ctx, words);
+    ecad_widgets::live::announce(ctx, words);
+}
+
+/// Show `words` there without announcing them: a value that changes with the pointer.
+pub(crate) fn read_out(ctx: &egui::Context, words: &str) {
     let now = ctx.input(|i| i.time);
     ctx.data_mut(|d| d.insert_temp(egui::Id::unique(SAID), (words.to_string(), now)));
-    ecad_widgets::live::announce(ctx, words);
 }
 
 /// The issued revision open read-only (its words are its name), beside Back to current.
@@ -125,7 +130,8 @@ pub struct WellGroup {
 /// opened with › in this session.
 #[derive(Debug, Clone, Default)]
 pub struct Well {
-    built_at: Option<u64>,
+    /// The project and its rebuild of the page rows that the groups are of.
+    built_at: Option<(u64, u64)>,
     pub groups: Vec<WellGroup>,
     pub opened: BTreeSet<Option<FolderId>>,
     /// The revision and sheet text, and what they were read at (serial, change count, page).
@@ -142,8 +148,11 @@ pub struct Well {
 impl App {
     /// Keep the well's groups and facts up to date (see the update map above).
     fn sync_well(&mut self) {
-        let built = self.panel.rebuilds;
+        let built = (self.seen.project_serial, self.panel.rebuilds);
         if self.shell.well.built_at != Some(built) {
+            if self.shell.well.built_at.is_some_and(|(project, _)| project != built.0) {
+                self.shell.well.opened.clear();
+            }
             let mut names = std::collections::BTreeMap::new();
             for r in self.panel.tree() {
                 if let ecad_engine::TreeRow::Folder { id, name, .. } = r {
@@ -187,7 +196,7 @@ impl App {
             let pending = ecad_electrical::releases::revisions::pending_rev(doc);
             let dirty = ecad_electrical::releases::revisions::is_pending(&p.ledger);
             let sheet = page.map(|pg| ecad_model::document::sheet::sheet_of(doc, pg)).unwrap_or_else(|| doc.settings().sheet());
-            let sheet = sheet.preset_name().map_or_else(|| format!("{}×{}", sheet.width, sheet.height), str::to_string);
+            let sheet = sheet.preset_name().map_or_else(|| sheet.size_name(), crate::settings::sheets::size_words);
             ((last, pending, dirty), sheet, doc.devices().len())
         });
         if let Ok((rev, sheet, devices)) = facts {
@@ -272,6 +281,8 @@ pub enum SaveState {
     NoFile,
     /// Changes are on their way to the file.
     Saving,
+    /// A Save As is making the file of this name.
+    Copying(String),
     /// The file could not be written (why); the changes are in the journal and it is tried again.
     NotWritten(String),
     /// Everything is in the file.
@@ -293,6 +304,7 @@ impl SaveState {
             SaveState::ReadOnly(_) => tr!("settings.sheets.read_only"),
             SaveState::NoFile => tr!("shell.home.no_file_yet"),
             SaveState::Saving => tr!("shell.status_bar.saving"),
+            SaveState::Copying(name) => return tr!("shell.status_bar.copying_to_name", name = name.clone()),
             SaveState::NotWritten(_) => tr!("shell.status_bar.not_in_the_file_yet"),
             SaveState::Saved => tr!("developer.debugger.saved"),
         }
@@ -306,6 +318,7 @@ impl SaveState {
             SaveState::Saved | SaveState::Saving => tr!("shell.status_bar.all_changes_are_saved").into(),
             SaveState::ReadOnly(why) => tr!("shell.status_bar.read_only_why", why = why.clone()),
             SaveState::NoFile => tr!("shell.status_bar.no_file_yet_kept").into(),
+            SaveState::Copying(name) => tr!("shell.status_bar.copying_to_name_go_on", name = name.clone()),
             SaveState::NotWritten(why) => tr!("shell.status_bar.not_in_the_file_yet_why", why = why.clone()),
         }
     }
@@ -314,6 +327,11 @@ impl SaveState {
     pub fn offers_save_as(&self) -> bool {
         matches!(self, SaveState::ReadOnly(_) | SaveState::NoFile | SaveState::NotWritten(_))
     }
+}
+
+/// A project's name as its file at `path` gives it.
+pub(crate) fn name_of(path: &str) -> String {
+    std::path::Path::new(path).file_stem().map_or_else(|| path.to_string(), |n| n.to_string_lossy().into_owned())
 }
 
 /// Draw the bottom bar in `rect`: one rounded line floating over the backdrop (on a page, over the
@@ -443,7 +461,7 @@ fn show_in(t: &mut App, ui: &mut egui::Ui, rect: Rect) {
     };
     // Saving is the ordinary state of a moment ago: same dot, same width, so nothing moves while a person works.
     let dot = match save {
-        SaveState::Saved | SaveState::Saving => Some(s.ok),
+        SaveState::Saved | SaveState::Saving | SaveState::Copying(_) => Some(s.ok),
         SaveState::NoProject => None,
         SaveState::ReadOnly(_) => Some(s.error),
         SaveState::NotWritten(_) | SaveState::NoFile => Some(s.warning),
@@ -551,9 +569,11 @@ fn show_in(t: &mut App, ui: &mut egui::Ui, rect: Rect) {
     // A result said for a moment.
     let now = ui.input(|i| i.time);
     if let Some((words, at)) = ui.ctx().data(|d| d.get_temp::<(String, f64)>(egui::Id::unique(SAID))).filter(|(_, at)| now - at < SAID_FOR) {
-        // Long words are cut (the whole is in the tooltip) so the page shown, at the bar's centre, stays clear.
+        // Long words are cut (the whole is in the tooltip) so the page shown, at the bar's centre, stays clear; with no
+        // page in the bar they have the rest of it.
         let x = status_right + space::M;
-        let room = (rect.center().x - SAID_CLEAR - x).max(0.0);
+        let end = if draw { rect.center().x - SAID_CLEAR } else { rect.right() - space::M };
+        let room = (end - x).max(0.0);
         let line = ecad_widgets::table::cells::fitted(ui, &words, ui_type::SMALL, ecad_widgets::color(s.text_2), room);
         let end = x + line.size().x;
         let top = y - line.size().y / 2.0;
@@ -692,9 +712,15 @@ fn show_in(t: &mut App, ui: &mut egui::Ui, rect: Rect) {
         ecad_widgets::icons::paint(ui.painter(), Rect::from_center_size(r.center(), egui::Vec2::splat(GLYPH)), icon, ecad_widgets::color(tone));
     }
 
-    // ---- The page well, centred, between the status and the toggles.
-    let ww = size::PAGE_WELL.min((tp.left() - space::M) - (status_right + space::M)).max(0.0);
-    let cx = rect.center().x.clamp(status_right + space::M + ww / 2.0, (tp.left() - space::M - ww / 2.0).max(status_right + space::M + ww / 2.0));
+    // ---- What clicks and windows take, left of the toggles.
+    let fw = crate::shell::filter::width(ui, t.shell.filter, BTN) + 2.0 * space::XS;
+    let fp = pill_at(tp.left() - space::M - fw, fw);
+    bar::pill(ui, fp);
+    crate::shell::filter::show(t, ui, Rect::from_center_size(fp.center(), vec2(fw - 2.0 * space::XS, BTN)));
+
+    // ---- The page well, centred, between the status and the filter.
+    let ww = size::PAGE_WELL.min((fp.left() - space::M) - (status_right + space::M)).max(0.0);
+    let cx = rect.center().x.clamp(status_right + space::M + ww / 2.0, (fp.left() - space::M - ww / 2.0).max(status_right + space::M + ww / 2.0));
     let well = Rect::from_center_size(pos2(cx, y), vec2(ww, PILL_H));
     page_well(t, ui, well);
 
@@ -1063,6 +1089,7 @@ impl App {
             Some(st) => match st.saving {
                 S::Saved => SaveState::Saved,
                 S::Writing => SaveState::Saving,
+                S::Copying(path) => SaveState::Copying(name_of(&path)),
                 S::NotWritten(why) => SaveState::NotWritten(why),
                 S::ReadOnly => SaveState::ReadOnly(st.file.read_only.unwrap_or_default()),
                 S::NoFile => SaveState::NoFile,
@@ -1102,6 +1129,8 @@ impl App {
         self.shell.state.text_panel = !self.shell.state.text_panel;
         self.developer.open = self.shell.state.text_panel;
         if self.shell.state.text_panel {
+            // It opens over the Device card.
+            self.set_card_on(crate::shell::cards::Card::Device, true);
             self.command.focus = true;
         }
     }

@@ -54,14 +54,15 @@ The layout is pure arithmetic from the window's size and the shell state to a re
 | Slot | Size | Holds |
 | --- | --- | --- |
 | Title bar | 34 px | ECAD, Home, File, undo, redo, `project › page`, the agent icon, Preferences, Help, Report a bug, the version, the window's buttons |
-| Ribbon | 100 px in two rows, 64 px in one row (a window under 1080 px tall, or Preferences ▸ Layout) | The workspace tile (its switcher, Ctrl+1 to Ctrl+9), the tabs with Search commands (Ctrl+K) at the right, the tools in captioned groups; floats over the backdrop |
+| Ribbon | 100 px in two rows, 64 px in one row (a window under 1080 px tall, or Preferences ▸ Layout) | The workspace tile (its switcher, Ctrl+1 to Ctrl+9), the tabs with Search commands (Ctrl+Space) at the right, the tools in captioned groups; floats over the backdrop |
 | Left cards | one card wide | Browser, Devices, Symbol library and History: one open at a time, at the left, on a page |
 | Canvas | the rest; on a page from the title bar down, under the ribbon | The sheet, fitted with frame and title block clear of the ribbon |
 | Right panel | 320 px on a page, wider in the table workspaces; a 56 px rail when closed | The selection; the Agent panel while agent access is on |
 | Bottom bar | 32 px | Status at the left, the page well in the centre, the view at the right |
 
 - **Cards float and stay open.** The left cards float over the drawing with a shadow; the drawing never moves for
-  them. A card stays open while you draw until you close it (its header, View ▸ Panels or its "…" menu).
+  them. A card stays open while you draw until you close it (its header or its "…" menu). **View ▸ Panels** turns any
+  panel off and on; an off panel keeps its place and state, and only something that asks for it by name brings it back.
 - **The right panel starts closed.** At the start only its pinned cards are open, however it was left, and no page
   shown or symbol picked opens it; a pin, a card's or a section's, outlasts a restart.
 - **The right panel is details only, never navigation.** Its rail has one labelled button per tab (Device,
@@ -103,11 +104,11 @@ Fixed positions let the hand learn the wheel.
 ## One command registry, many ways in
 
 A command (in the engine's registry) says **what** happens; an **action** says where a person finds it: in a
-tool group's flyout, in a wheel slot, on a key, and under which words Ctrl+K finds it. The action table is data
+tool group's flyout, in a wheel slot, on a key, and under which words Ctrl+Space finds it. The action table is data
 (`ecad-app` `commands/actions.rs`). A test checks that every action names a registered command, and that every
 command a person can reach appears in an action or in an explicit list of commands that are for programs only.
 
-The ribbon, the wheel, keys, Ctrl+K, the command line, MCP and the control channel all run the same
+The ribbon, the wheel, keys, Ctrl+Space, the command line, MCP and the control channel all run the same
 commands, so a person and an agent get the same result and the same refusal. MCP exposes commands, not
 actions. See [`interaction.md`](interaction.md) for how an interactive tool commits.
 

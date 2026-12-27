@@ -5,13 +5,15 @@
 //! # Semantics
 //! - **One write at a time.** [`Project::autosave`] is called often (each frame; without a window, after each request
 //!   and when it asked to be). When a write is due it is made here and handed to a thread; a later call takes the
-//!   outcome. What is changed meanwhile goes in the next. Only what must have the file (a close, Save As, a release, a
+//!   outcome. What is changed meanwhile goes in the next. Only what must have the file (a close, a release, a
 //!   branch, the bytes of a picture or a background drawing) waits for the write under way ([`Project::settle_write`]).
+//!   While a Save As makes the new file ([`super::save_as`]) none is made: the changes go in that one.
 //! - **The thread never touches the project**: it holds only the rows and the store.
 //! - **A file being checked is not written to.** While its history is checked beside the project
 //!   ([`super::history_check`]) a write that falls due waits for the answer, at most [`CHECK_HOLDS`]; the journal has the
 //!   changes. Then the check is stopped, and starts again once the file has everything and nothing was changed for
 //!   [`CHECK_AGAIN`]. What must be in the file at once (a close, Save As, a release, a branch) does not wait.
+//!   The day's copy of the file ([`super::daily_copy`]) reads it too, and makes way in the same way.
 //! - **A fault is said soon.** When the journal beside the file cannot be written the file is tried at once, however
 //!   lately something was changed and whatever is being checked: its drive may be away.
 //! - **Nothing is given up.** A write that fails leaves the changes in the journal and is tried again after
@@ -53,6 +55,8 @@ pub enum Saving {
     Saved,
     /// Changes are on their way into the file; the journal has them.
     Writing,
+    /// A Save As is making this file; the project goes on in it once it is whole.
+    Copying(String),
     /// The file cannot be written now, and why.
     NotWritten(String),
     /// The project was opened read-only: changes stay in memory.
@@ -165,8 +169,14 @@ impl Project {
     /// `None` when nothing waits.
     pub(crate) fn autosave(&mut self, pg: &mut Pages<'_>, now: Instant) -> Option<Duration> {
         self.take_history_check(pg);
+        self.take_daily_copy(pg);
         self.notice_damage(pg);
-        let checking = self.storage.history_check.running().then_some(LOOK_AGAIN);
+        if self.copying_to().is_some() {
+            self.tend_save_as(pg);
+            self.journal_tend();
+            return Some(LOOK_AGAIN);
+        }
+        let checking = (self.storage.history_check.running() || self.storage.daily_copy.running()).then_some(LOOK_AGAIN);
         if !self.writes_itself() {
             return checking;
         }
@@ -192,15 +202,19 @@ impl Project {
         if !waits {
             a.first = None;
             a.held = None;
-            if !a.check_again {
+            if !a.check_again && !self.storage.daily_copy.waits() {
                 return checking;
             }
             let quiet = a.changed.unwrap_or(now) + CHECK_AGAIN;
             if now < quiet {
                 return Some(quiet.saturating_duration_since(now));
             }
-            a.check_again = false;
-            self.start_history_check();
+            if std::mem::take(&mut a.check_again) {
+                self.start_history_check();
+            }
+            if self.storage.daily_copy.waits() {
+                self.start_daily_copy();
+            }
             return Some(LOOK_AGAIN);
         }
         if self.storage.file.taken() {
@@ -223,11 +237,11 @@ impl Project {
         Some(LOOK_AGAIN)
     }
 
-    /// Whether a write that is due need not wait for the check of the file's history: there is none under way, or it had
-    /// its time and makes way.
+    /// Whether a write that is due need not wait for the check of the file's history or the day's copy: neither reads the
+    /// file, or it had its time and makes way.
     fn past_check(&mut self, now: Instant) -> bool {
         let a = &mut self.storage.autosave;
-        if self.storage.history_check.running() {
+        if self.storage.history_check.running() || self.storage.daily_copy.reads_file() {
             if !a.at_once && now < *a.held.get_or_insert(now) + CHECK_HOLDS {
                 return false;
             }
@@ -250,7 +264,7 @@ impl Project {
     /// a write that failed the file is opened again first, and written by the call after that.
     pub(crate) fn start_write(&mut self, pg: &mut Pages<'_>, now: Instant) {
         self.notice_damage(pg);
-        if self.storage.autosave.job.is_some() || !self.writes_itself() || !self.waits_for_file() {
+        if self.copying_to().is_some() || self.storage.autosave.job.is_some() || !self.writes_itself() || !self.waits_for_file() {
             return;
         }
         self.storage.autosave.at_once = false;
@@ -276,9 +290,22 @@ impl Project {
         }
     }
 
-    /// Wait for the write under way, if any, and take its outcome: whatever changes the file next starts from
-    /// what is in it.
+    /// Wait for the write or the Save As under way, if any, and take its outcome: whatever changes the file next starts
+    /// from what is in it.
     pub(crate) fn settle_write(&mut self, pg: &mut Pages<'_>) {
+        self.settle_own_write(pg);
+        self.finish_save_as(pg);
+    }
+
+    /// Whether no write of the project's own file is under way; the outcome of one that has ended is taken.
+    pub(super) fn write_ended(&mut self, pg: &mut Pages<'_>) -> bool {
+        if let Some(j) = self.storage.autosave.job.take_if(|j| j.is_finished()) {
+            self.take_job(pg, j, Instant::now());
+        }
+        self.storage.autosave.job.is_none()
+    }
+
+    pub(super) fn settle_own_write(&mut self, pg: &mut Pages<'_>) {
         if let Some(j) = self.storage.autosave.job.take() {
             self.take_job(pg, j, Instant::now());
         }
@@ -358,6 +385,9 @@ impl Project {
 
     /// How the project's work is kept now.
     pub fn saving(&self) -> Saving {
+        if let Some(path) = self.copying_to() {
+            return Saving::Copying(path.to_string());
+        }
         if self.storage.persistence == Persistence::File && !self.storage.file.bound() {
             return Saving::NoFile;
         }
@@ -374,7 +404,7 @@ impl Project {
     /// QSAVE (Ctrl+S): how the work is kept, in words. It writes nothing: the file is written by itself.
     pub(super) fn say_saving(&self) -> ecad_canvas::Result<Value> {
         let why = match self.saving() {
-            Saving::Saved | Saving::Writing => return Ok(json!({"saved": true, "message": ALL_SAVED})),
+            Saving::Saved | Saving::Writing | Saving::Copying(_) => return Ok(json!({"saved": true, "message": ALL_SAVED})),
             Saving::NotWritten(why) => format!("{why}. Your changes are kept, and ECAD tries again; Save As makes a new file."),
             Saving::ReadOnly => {
                 let why = self.storage.file.status().read_only.unwrap_or_default();
@@ -408,10 +438,11 @@ impl Project {
     /// when the file cannot be written, the flush of the journal. Waits at most `wait` for it.
     pub(crate) fn still_writing(&mut self, pg: &mut Pages<'_>, wait: Duration) -> bool {
         let until = Instant::now() + wait;
+        if self.still_copying(pg, wait) {
+            return true;
+        }
         loop {
-            if let Some(j) = self.storage.autosave.job.take_if(|j| j.is_finished()) {
-                self.take_job(pg, j, Instant::now());
-            }
+            self.write_ended(pg);
             if self.storage.autosave.trouble.as_ref().is_none_or(|t| t.opened) {
                 self.start_write(pg, Instant::now());
             }
@@ -437,12 +468,13 @@ impl Project {
         }
     }
 
-    /// A write that waits for nothing: a check of the file's history lets go of the file, and starts again later.
+    /// A write that waits for nothing: a check of the file's history and the day's copy let go of the file, and start again later.
     pub(super) fn make_way_for_write(&mut self) {
         if self.storage.history_check.running() {
             self.storage.autosave.check_again = true;
             self.storage.history_check.make_way();
         }
+        self.storage.daily_copy.make_way();
     }
 
     /// Write the step just made and the bytes it brought (a picture, a background drawing) now: the journal holds steps and no

@@ -7,7 +7,7 @@ save, also when you close. This guide says how your work is kept and how to get 
 
 - Every change is kept on the disk at once, in a **recovery journal** beside the file. If ECAD or the computer
   stops, the next open puts it back ([Recovery](recovery.md)).
-- No command waits for the file. Only closing, Save As, a release, a branch, and adding a picture, a background or an update from 3D do.
+- No command waits for the file. Only closing, a release, a branch, and adding a picture, a background or an update from 3D do.
 - The changes go into the `.ecad` file about **2 seconds after your last change**, and at least every
   **30 seconds** while you keep working. Copy the file a moment after you stop and the copy has everything.
 - Closing the project or the window writes what is left first. When the disk is busy the window says **Saving** and the
@@ -23,6 +23,7 @@ It is at the left of the bottom bar. Rest the pointer on it for the whole senten
 | **Opened hh:mm** | nothing has changed since you opened the project |
 | **Saving…** | your last changes are on their way into the file |
 | **Saved hh:mm** | the file has everything since that time |
+| **Copying to** *name*… | **Save As…** is making the new file; go on working |
 | **Not in the file yet** | the file cannot be written just now; the reason is in its text |
 | **No file yet** | the project's file could not be made; your changes are kept in ECAD's settings folder |
 | **Read-only** | the file cannot be changed from here ([Projects](projects.md), "Read-only projects") |
@@ -66,3 +67,12 @@ or the drive is back, the bar says **Saved** again. Click **Not in the file yet*
 
 **File ▸ Save As…** writes the project under a new name, with its full history, and you go on in the new file. The
 old one stays as it was.
+
+The new file is made while you go on drawing, and has its name only when it is complete.
+
+- **What you draw meanwhile** goes into the new file, not into the old one. Should the computer stop before the new file is
+  there, your changes come back when you open the old one.
+- **If it cannot be made** (the disk is full, the folder is gone or may not be written to), ECAD says why. You are still in the
+  old file, with every change, and nothing half made is left.
+- **Closing, opening another project or a second Save As** waits until the copy is made. The window says so; **Cancel** goes
+  back to the drawing, and the copy goes on.

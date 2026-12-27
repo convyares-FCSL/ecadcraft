@@ -6,9 +6,9 @@ use std::collections::BTreeMap;
 
 use ecad_model::document::book::Book;
 use ecad_model::document::sheet::SheetSpec;
-use ecad_model::{Document, LengthUnit, ObjectRef, Op, PageId};
+use ecad_model::{Document, Image, LengthUnit, ObjectRef, Op, PageId};
 
-use ecad_model::objects::title_block::{Binding, BlockItem, PrintField};
+use ecad_model::objects::title_block::{Binding, BlockItem, PrintField, TitleBlockLayout};
 
 use crate::defaults::print;
 use crate::language::{Language, Prints};
@@ -37,7 +37,7 @@ pub const TABLE_ROWS: usize = 7;
 pub const TITLE: &str = "title";
 
 /// The text project property `key` holds: a field of the project's info:
-/// `title`, `drawing_number`, `customer`, `site`, `status`, `cover.notes`), else the free
+/// (`title`, `drawing_number`, `project_number`, `customer`, `site`, `company`, `status`, `cover.notes`), else the free
 /// property. The one reader of both.
 pub fn project_text(doc: &Document, key: &str) -> Option<String> {
     match <ecad_model::InfoField as ecad_model::Word>::parse(key) {
@@ -63,15 +63,24 @@ pub const DRAWING_NUMBER: &str = "drawing_number";
 
 pub const STATUS: &str = "status";
 
+pub const PROJECT_NUMBER: &str = "project_number";
+
+pub const SITE: &str = "site";
+
+pub const COMPANY: &str = "company";
+
 /// Words offered for the project's status; any text is allowed.
 pub const STATUS_SUGGESTIONS: [&str; 4] = ["Draft", "For review", "For construction", "As built"];
 
-/// When pages are drawn: whether the drawing has changed since the newest issued revision, and the day.
+/// When pages are drawn, and for whom: whether the drawing has changed since the newest issued revision, the day, and
+/// what an output set has its pages carry.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct AsOf {
     pub pending: bool,
     /// The day a print says it was made; none: it says no day.
     pub date: Option<chrono::NaiveDate>,
+    /// Whether pages carry the watermark and the print date; none: as the project says.
+    pub marks: Option<print::Marks>,
 }
 
 /// Everything one page's frame shows.
@@ -103,6 +112,8 @@ pub struct FrameInput {
     pub watermark: Option<String>,
     /// The day it is printed, in the words of its foot ([`FrameInput::as_of`]).
     pub printed: Option<String>,
+    /// The triangles of the revision clouds it shows ([`FrameInput::as_of`]).
+    pub clouds: Vec<crate::releases::clouds::Triangle>,
     /// The frame's text styles, from the look.
     pub text: FrameText,
     /// The page's frame style (line weights, colour, grid labels).
@@ -114,6 +125,8 @@ pub struct FrameInput {
     pub project: BTreeMap<String, String>,
     /// The newest issued revision's fields the block's fields read (besides `rev`).
     pub newest: BTreeMap<String, String>,
+    /// The image each of the block's logos shows, by the item's index: its own, or the project's for one with no drawing.
+    pub logos: BTreeMap<usize, Image>,
     /// The page's user fields the block's fields read, those with a name.
     pub user: BTreeMap<ecad_model::UserFieldNo, String>,
 }
@@ -138,6 +151,7 @@ impl FrameInput {
         let block = captioned(look.title_block(doc, &id, &sheet, &draw.margins, &text), lang);
         let (project, newest) = crate::title_blocks::bind::read(doc, &block.layout);
         let user = crate::title_blocks::bind::user(doc, page, &block.layout);
+        let logos = logos(doc, &block.layout);
         // The rows the block's tables can show.
         let rows = block
             .layout
@@ -180,14 +194,32 @@ impl FrameInput {
             pending: false,
             watermark: None,
             printed: None,
+            clouds: Vec::new(),
             text,
             draw,
             block,
             project,
             newest,
+            logos,
             user,
         }
     }
+}
+
+/// The image each logo of `layout` shows, by the item's index: the one it names, or the project's when it has no drawing of
+/// its own.
+fn logos(doc: &Document, layout: &TitleBlockLayout) -> BTreeMap<usize, Image> {
+    let shown = |item: &BlockItem| match item {
+        BlockItem::Logo { image: Some(id), .. } => doc.images().get(id),
+        BlockItem::Logo { image: None, prims, .. } if prims.is_empty() => project_logo(doc),
+        _ => None,
+    };
+    layout.items.iter().enumerate().filter_map(|(i, item)| Some((i, shown(item)?.clone()))).collect()
+}
+
+/// The project's logo.
+pub fn project_logo(doc: &Document) -> Option<&Image> {
+    doc.images().get(&doc.settings().logo?)
 }
 
 /// `block` with its captions in `lang`, when it is the built-in one: those of a block a person made are their words.
@@ -206,14 +238,16 @@ fn captioned(mut block: FrameBlock, lang: Language) -> FrameBlock {
 }
 
 impl FrameInput {
-    /// This input as of `when`: the Rev box marked as the project's `revisions.pending` says, the watermark while the
-    /// drawing is not what its newest issued revision holds, and the day when the project prints it.
-    pub fn as_of(mut self, doc: &Document, when: AsOf) -> FrameInput {
+    /// This input, `page`'s, as of `when`: the Rev box marked as the project's `revisions.pending` says, the watermark while
+    /// the drawing is not what its newest issued revision holds, the day when the pages say it, and the clouds shown.
+    pub fn as_of(mut self, doc: &Document, page: PageId, when: AsOf) -> FrameInput {
         self.pending = when.pending;
+        self.clouds = crate::releases::clouds::triangles(doc, page, when.pending, self.text.value.mm);
         self.rev = crate::releases::revisions::rev_box(doc, when.pending);
         let released = !when.pending && doc.project().revisions.iter().any(|r| r.issued);
-        self.watermark = if released { None } else { print::draft_text(doc) };
-        let day = when.date.filter(|_| print::print_date(doc));
+        let marks = when.marks.unwrap_or_else(|| print::Marks::of_project(doc));
+        self.watermark = (marks.watermark && !released).then(|| print::draft_text(doc));
+        let day = when.date.filter(|_| marks.print_date);
         self.printed = day.map(|d| {
             let shown = print::date_text(doc, &d.format("%Y-%m-%d").to_string());
             Language::of(doc).said(&crate::checks::Sentence::new("Printed {date}").with("date", shown))
@@ -244,16 +278,20 @@ pub fn touched_by(effect: &ecad_model::document::effect::Effect<'_>, page: PageI
     use ecad_model::document::effect::Effect;
     match effect {
         Effect::DeviceLink { .. } => false,
-        Effect::Settings { before, after } => before.sheet != after.sheet || before.length_unit != after.length_unit,
+        Effect::Settings { before, after } => before.sheet != after.sheet || before.length_unit != after.length_unit || before.logo != after.logo,
+        // The picture of a logo it shows.
+        Effect::Image { before, .. } => before.is_some_and(|i| shown.logos.values().any(|l| l == i)),
         // Only what the title block shows: its fields, the defaults pages inherit, and issuing.
         // A text size or the font (the `text.` keys).
         Effect::Prop { object: ObjectRef::Project | ObjectRef::Standard, key, .. } if ecad_model::look::is_reserved_key(key.raw) => true,
         // The frame style choice, and any frame or text style record (the frame's
         // look and its texts' styles).
         Effect::Prop { object: ObjectRef::Project | ObjectRef::Standard, key, .. } if key.raw == ecad_model::document::sheet::FRAME_STYLE_KEY => true,
-        // The watermark, the print date and how dates read.
+        // The watermark, the print date, how dates read and which clouds are shown.
         Effect::Prop { object: ObjectRef::Project | ObjectRef::Standard, key, .. }
-            if [&print::DRAFT, &print::DRAFT_TEXT, &print::PRINT_DATE, &print::DATE_FORMAT].iter().any(|e| e.key == key.raw) =>
+            if [&print::DRAFT, &print::DRAFT_TEXT, &print::PRINT_DATE, &print::DATE_FORMAT, &print::CURRENT_CLOUDS]
+                .iter()
+                .any(|e| e.key == key.raw) =>
         {
             true
         }
@@ -270,7 +308,9 @@ pub fn touched_by(effect: &ecad_model::document::effect::Effect<'_>, page: PageI
         Effect::FieldRule { field, .. } if field.object() == ecad_model::objects::fields::Object::Page => {
             shown.block.layout.bindings().filter_map(crate::title_blocks::bind::user_no).any(|n| Some(n) == field.user_no())
         }
-        Effect::FieldRule { .. } | Effect::CheckChoice | Effect::BomOrder => false,
+        Effect::FieldRule { .. } | Effect::CheckChoice | Effect::BomOrder | Effect::OutputSet => false,
+        // The location of a report's page is its report's.
+        Effect::Report => true,
         // An issue (the Rev box and the table), the project's info, the project's
         // default, or a code the block shows renamed
         Effect::Project { before, after } if crate::releases::revisions::issue_changed(before, after) || before.info != after.info => true,
@@ -318,7 +358,6 @@ pub fn touched_by(effect: &ecad_model::document::effect::Effect<'_>, page: PageI
         | Effect::Enclosure { .. }
         | Effect::PanelItem { .. }
         | Effect::Underlay { .. }
-        | Effect::Image { .. }
         | Effect::PlacedImage { .. }
         | Effect::Definition { .. } => false,
     }

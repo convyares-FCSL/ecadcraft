@@ -46,10 +46,10 @@ fn power_values_are_shown_raw_and_readable() {
         heater: Some(HeaterNeed { min_ambient: Celsius(-10.0), min_inside: Celsius(5.0) }),
     });
     let power = PowerValues {
-        dissipation: Some(Watts(12.0)),
-        supply_current: Some(Amps(1.1)),
-        peak_current: Some(Amps(1.2)),
-        peak_limit: Some(Amps(15.0)),
+        heat_loss: Some(Watts(12.0)),
+        current_drawn: Some(Amps(1.1)),
+        inrush: Some(Amps(1.2)),
+        boost: Some(Amps(15.0)),
         derating: Some(Derating { from: Celsius(40.0), slope: Percent(2.5) }),
         climate: Some(Climate::Fan { airflow: 100.0 }),
         diversity_group: Some(Text::new("Valves").unwrap()),
@@ -62,6 +62,7 @@ fn power_values_are_shown_raw_and_readable() {
         polarity: None,
         protective_earth: false,
         not_used: false,
+        heading: None,
         role: Some(PointRole::Supply),
     };
     l.commit(
@@ -114,10 +115,10 @@ fn power_values_are_shown_raw_and_readable() {
         "\"kind\":\"line\"",
         &format!("\"fed_by\":\"{}\"", g.hex()),
         "\"groups\":[{\"name\":\"Valves\",\"on\":{\"count\":4}}]",
-        "\"dissipation\":12",
-        "\"supply_current\":1.1",
-        "\"peak_current\":1.2",
-        "\"peak_limit\":15",
+        "\"heat_loss\":12",
+        "\"current_drawn\":1.1",
+        "\"inrush\":1.2",
+        "\"boost\":15",
         "\"derating\":{\"from\":40",
         "\"climate\":{\"fan\":{\"airflow\":100",
         "\"diversity_group\":\"Valves\"",

@@ -81,11 +81,15 @@ fn ask(app: &CadApp, p: &egui::Painter, fields: bool) -> Option<Asked> {
         lay_boxes(p, message, relative, &boxes)
     } else if show_prompt {
         let typed = format!("{}{}", app.cmd.buffer, app.cmd.unfinished);
+        let real = |v: f64| distance(v * app.session.read_in().scale);
         let text = match (prompt.base, app.canvas.cursor) {
             _ if fields => message.to_string(),
             _ if !typed.is_empty() => format!("{message}: {typed}"),
-            (Some(base), Some(c)) => format!("{message}   {}  <  {}", distance(base.dist(c)), degrees(base.angle_to(c))),
-            (None, Some(c)) => format!("{message}   {}, {}", distance(c.x), distance(c.y)),
+            (Some(base), Some(c)) => format!("{message}   {}  <  {}", real(base.dist(c)), degrees(base.angle_to(c))),
+            (None, Some(c)) => {
+                let at = app.session.typed_from().to_typed(c);
+                format!("{message}   {}, {}", distance(at.x), distance(at.y))
+            }
             (_, None) => message.to_string(),
         };
         Content::Words(p.layout_no_wrap(text, theme::small(), Tokens::get().text))

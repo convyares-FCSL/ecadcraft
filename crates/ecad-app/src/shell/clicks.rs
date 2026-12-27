@@ -14,6 +14,7 @@
 //! - A selected tag or label dragged by its grip moves there (and lands on its symbol's nearest anchor when dropped
 //!   near one); the symbol is selected after it, so its device stays
 //!   in reach. The page view itself moves a grip by click and click only.
+//! - A wire's number dragged slides along its wire, seen as it is dragged.
 //!
 //! The page view opens a window on a press over nothing and closes it on a slow drag's release. Here an
 //! idle window still open after the button came up is closed where the pointer is when it was
@@ -29,6 +30,15 @@ use crate::shell::app::App;
 /// How far (screen points) the pointer must move between press and release for a click to be a
 /// drag that draws a window.
 const DRAG_POINTS: f32 = 6.0;
+
+/// A press on a wire's number, held.
+#[derive(Debug, Clone)]
+pub(crate) struct NumberDrag {
+    number: Handle,
+    from: egui::Pos2,
+    /// The number follows the pointer.
+    moving: bool,
+}
 
 /// A press on the page.
 #[derive(Debug, Clone)]
@@ -59,6 +69,7 @@ impl App {
             self.shell.page_press = Some(PagePress { at, shift, selected: self.cad.session.selection() });
         }
         self.grip_drag(ctx, shift);
+        self.number_drag(ctx);
         if let Some(at) = press {
             self.symbol_over_image(ctx, at, shift);
         }
@@ -192,6 +203,54 @@ impl App {
         }
     }
 
+    /// A wire's number dragged: once the pointer is a drag away from the press on it, the number follows along its wire
+    /// as Move does, and stays where the button comes up. Esc leaves it.
+    fn number_drag(&mut self, ctx: &egui::Context) {
+        let (pressed, released, at) = ctx.input(|i| (i.pointer.primary_pressed(), i.pointer.primary_released(), i.pointer.interact_pos()));
+        let Some(xf) = self.cad.canvas.xf else { return };
+        if pressed {
+            let idle = self.cad.session.running.is_none();
+            self.shell.number_drag = at.filter(|at| idle && self.on_page(ctx, *at)).and_then(|at| {
+                let h = self.cad.session.pick_candidates(xf.to_world(at)).first().copied().filter(|h| self.is_wire_number(&[*h]))?;
+                Some(NumberDrag { number: h, from: at, moving: false })
+            });
+        }
+        let Some(drag) = self.shell.number_drag.clone() else { return };
+        if drag.moving && self.cad.session.running.is_none() {
+            self.shell.number_drag = None;
+            return;
+        }
+        if !drag.moving && !released && at.is_some_and(|to| to.distance(drag.from) >= DRAG_POINTS) {
+            // What the press started gives way.
+            if self.cad.session.running.is_some() {
+                self.cad.session.cancel();
+            }
+            self.cad.canvas.hot_grips.clear();
+            self.cad.session.pending_window = None;
+            self.cad.session.set_selection(vec![drag.number]);
+            let started = self.start_command("textplace").is_ok();
+            self.shell.number_drag = started.then_some(NumberDrag { moving: true, ..drag });
+            return;
+        }
+        if released {
+            self.shell.number_drag = None;
+            if drag.moving {
+                let to = self.cad.canvas.cursor.or_else(|| at.map(|at| xf.to_world(at)));
+                if let Some(Err(e)) = to.map(|to| self.cad.session.input(ecad_canvas::Input::Point(to))) {
+                    self.cad.session.cancel();
+                    self.cad.session.echo(e.to_string());
+                }
+                self.after_logic();
+            }
+        }
+    }
+
+    /// Whether screen point `at` is on the page, under no card or dialog.
+    fn on_page(&self, ctx: &egui::Context, at: egui::Pos2) -> bool {
+        let covered = ctx.layer_id_at(at).is_some_and(|l| l.order != egui::Order::Background);
+        !covered && self.cad.canvas.xf.is_some_and(|xf| xf.rect.contains(at))
+    }
+
     /// The grip of a selected image under screen point `at`.
     fn image_grip_at(&self, xf: &ecad_canvas::view::canvas::Xf, at: egui::Pos2) -> Option<(Handle, usize)> {
         self.cad.session.selection().into_iter().filter(|h| self.is_image(*h)).find_map(|h| {
@@ -208,7 +267,7 @@ impl App {
             let d = self.cad.session.doc().ok()?;
             d.model
                 .iter()
-                .filter(|e| matches!(e.kind, ecad_canvas::doc::EntityKind::Text(_)) && on(&e.common.layer))
+                .filter(|e| e.kind.text().is_some() && on(&e.common.layer))
                 .filter_map(|e| {
                     let grips = self.cad.session.grips_of(e.handle).ok()?;
                     grips.iter().position(|g| xf.to_screen(*g).distance(at) <= DRAG_POINTS).map(|i| (e.handle, i))
@@ -262,6 +321,7 @@ impl App {
                 b.contains(at).then(|| (b.width() * b.height(), e.handle))
             })
             .collect();
+        under.retain(|(_, h)| !self.cad.session.left_out.contains(h));
         under.sort_by(|a, b| a.0.total_cmp(&b.0));
         let under: Vec<Handle> = under.into_iter().map(|(_, h)| h).collect();
         let p = self.project.clone()?;

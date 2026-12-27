@@ -397,10 +397,10 @@ fn terminal_block_plan_and_cable_schedule_pages() {
     assert_eq!(ecad_electrical::pages::generated::sheets_of(&doc, plan_page, Some(&o)), 1);
     let parts = ecad_engine::pages::generated::parts_of(&doc, plan_page, Some(&o));
     assert!(parts.len() > 20, "the plan draws its table");
-    let c = t.h.run("newpage", json!({"generated": "cables"})).unwrap();
+    let c = t.h.run("newpage", json!({"report": "Cable schedule"})).unwrap();
     let cables_page: PageId = id(&c, "page");
     assert_eq!(ecad_electrical::pages::generated::sheets_of(&t.h.doc(), cables_page, Some(&o)), 1);
-    let e = t.h.run("newpage", json!({"generated": "cables", "strip": x1.hex()})).unwrap_err();
+    let e = t.h.run("newpage", json!({"report": "Cable schedule", "strip": x1.hex()})).unwrap_err();
     assert!(e.contains("terminal plan page"), "{e}");
     // Nothing is drawn on it.
     let e = t.h.run("wire", json!({"points": pts(&[(10.0, 10.0), (20.0, 10.0)])})).unwrap_err();
@@ -709,7 +709,7 @@ fn save_reopen_and_replay_keep_every_new_property() {
     t.h.run("setprop", json!({"cable": t.cable.hex(), "key": "cores", "value": "BN,BK,GY,BU,GNYE"})).unwrap();
     t.h.run("renumber", json!({"kind": "terminal_blocks", "start": 3})).unwrap();
     let plan_page: PageId = id(&t.h.run("newpage", json!({"generated": "terminal_blocks", "strip": x1.hex()})).unwrap(), "page");
-    let cables_page: PageId = id(&t.h.run("newpage", json!({"generated": "cables"})).unwrap(), "page");
+    let cables_page: PageId = id(&t.h.run("newpage", json!({"report": "Cable schedule"})).unwrap(), "page");
     t.h.check();
     let before_reads = reads(&mut t.h, t.cable);
     let before_doc = t.h.doc();
@@ -737,7 +737,7 @@ fn save_reopen_and_replay_keep_every_new_property() {
     let after_doc = h2.doc();
     assert_eq!(model_parts(&after_doc), model_parts(&before_doc));
     assert_eq!(ecad_electrical::pages::generated::strip_of(&after_doc, plan_page), Some(x1));
-    assert_eq!(ecad_electrical::pages::generated::kind_of(&after_doc, cables_page), Some(ecad_model::GenKind::Cables));
+    assert_eq!(ecad_electrical::pages::generated::kind_of(&after_doc, cables_page), Some(ecad_model::GenKind::Report));
     let after_reads = reads(&mut h2, t.cable);
     assert_eq!(after_reads, before_reads, "reads after reopen");
     same_as_built_strips(&mut h2);
@@ -773,7 +773,7 @@ fn undo_and_redo_of_every_strip_write_are_exact() {
         ("setprop", json!({"cable": t.cable.hex(), "key": "cores", "value": "5X"})),
         ("renumber", json!({"kind": "terminal_blocks", "start": 7})),
         ("newpage", json!({"generated": "terminal_blocks"})),
-        ("newpage", json!({"generated": "cables"})),
+        ("newpage", json!({"report": "Cable schedule"})),
         ("setprop", json!({"cable": t.cable.hex(), "key": "cores", "value": null})),
         ("strip", json!({"strip": x1.hex(), "offer": null})),
     ];
@@ -973,7 +973,7 @@ fn the_cable_schedule_page_follows_only_cable_edits() {
     t.h.cfg(|p| {
         p.checks();
     });
-    let page: PageId = id(&t.h.run("newpage", json!({"generated": "cables"})).unwrap(), "page");
+    let page: PageId = id(&t.h.run("newpage", json!({"report": "Cable schedule"})).unwrap(), "page");
     t.h.activate(page);
     let builds = t.h.p(|p| p.counts.frame_builds);
     t.h.activate(page);

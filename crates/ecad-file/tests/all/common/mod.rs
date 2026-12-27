@@ -94,6 +94,7 @@ impl Fixture {
                     polarity: None,
                     protective_earth: false,
                     not_used: false,
+                    heading: None,
                     role: None,
                 },
             },
@@ -107,19 +108,20 @@ impl Fixture {
                     polarity: None,
                     protective_earth: false,
                     not_used: false,
+                    heading: None,
                     role: None,
                 },
             },
             Op::AddItem {
                 id: item,
-                item: Item {
-                    page: self.page,
-                    style: style(self.layer),
-                    kind: ItemKind::Symbol(SymbolInstance {
+                item: Item::new(
+                    self.page,
+                    style(self.layer),
+                    ItemKind::Symbol(SymbolInstance {
                         definition: def,
                         placement: Placement { origin: at, rotation: ecad_model::geometry::units::Radians(rotation), mirror: false, scale: 1.0 },
                     }),
-                },
+                ),
             },
             Op::LinkRepresentation {
                 id: rep,
@@ -132,6 +134,7 @@ impl Fixture {
                     role: ecad_model::Role::Part(ecad_model::PartRole::Other),
                     items: vec![item],
                     connection_points: Default::default(),
+                    locked: false,
                 },
             },
         ];
@@ -184,11 +187,11 @@ pub(crate) fn fixture() -> Fixture {
         "LINE",
         vec![Op::AddItem {
             id: line,
-            item: Item {
+            item: Item::new(
                 page,
-                style: Style { color: Color::Rgb(0xFF8800), lineweight: 25, ..style(layer) },
-                kind: ItemKind::Primitive(Primitive::Line { a: Pt::new(0.1, -0.0), b: Pt::new(1e-7, 123456.789) }),
-            },
+                Style { color: Color::Rgb(0xFF8800), lineweight: 25, ..style(layer) },
+                ItemKind::Primitive(Primitive::Line { a: Pt::new(0.1, -0.0), b: Pt::new(1e-7, 123456.789) }),
+            ),
         }],
     );
     let text: ItemId = f.ids.fresh();
@@ -196,18 +199,19 @@ pub(crate) fn fixture() -> Fixture {
         "TEXT",
         vec![Op::AddItem {
             id: text,
-            item: Item {
+            item: Item::new(
                 page,
-                style: Style { color: Color::Index(3), ..style(layer) },
-                kind: ItemKind::Primitive(Primitive::Text {
+                Style { color: Color::Index(3), ..style(layer) },
+                ItemKind::Primitive(Primitive::Text {
                     at: Pt::new(-2.5, 1e21),
                     height: 2.5,
                     rotation: ecad_model::geometry::units::Radians(std::f64::consts::FRAC_PI_2),
                     value: "K1 \"quoted\" \\ tab\t ünï 😀".into(),
                     halign: Default::default(),
                     valign: Default::default(),
+                    width: None,
                 }),
-            },
+            ),
         }],
     );
     let embedded = from_library(coil(3.0), DefinitionId(0x77), 7);
@@ -236,17 +240,18 @@ pub(crate) fn fixture() -> Fixture {
                 id: route,
                 route: Route {
                     label_at: vec![20.0],
+                    label_form: Some(ecad_model::connectivity::wiring::LabelForm::Inline),
                     length_at: Some(30.0),
                     ..Route::new(page, points.clone(), [RouteEnd::Point(t1[0]), RouteEnd::Point(t2[0])])
                 },
             },
             Op::AddItem {
                 id: item,
-                item: Item {
+                item: Item::new(
                     page,
-                    style: style(layer),
-                    kind: ItemKind::Primitive(Primitive::Polyline { vertices: points, closed: false, bulges: ecad_model::Bulges::STRAIGHT }),
-                },
+                    style(layer),
+                    ItemKind::Primitive(Primitive::Polyline { vertices: points, closed: false, bulges: ecad_model::Bulges::STRAIGHT }),
+                ),
             },
             Op::LinkRepresentation {
                 id: rep,
@@ -259,6 +264,7 @@ pub(crate) fn fixture() -> Fixture {
                     role: ecad_model::Role::Route,
                     items: vec![item],
                     connection_points: Default::default(),
+                    locked: false,
                 },
             },
             // Its run length: a typed field (12.5 m).
@@ -319,11 +325,7 @@ pub(crate) fn fixture() -> Fixture {
             },
             Op::AddItem {
                 id: slash,
-                item: Item {
-                    page,
-                    style: style(layer),
-                    kind: ItemKind::Primitive(Primitive::Line { a: Pt::new(104.0, -3.0), b: Pt::new(106.0, 3.0) }),
-                },
+                item: Item::new(page, style(layer), ItemKind::Primitive(Primitive::Line { a: Pt::new(104.0, -3.0), b: Pt::new(106.0, 3.0) })),
             },
             Op::LinkRepresentation {
                 id: slash_rep,
@@ -336,6 +338,7 @@ pub(crate) fn fixture() -> Fixture {
                     role: ecad_model::Role::Slash,
                     items: vec![slash],
                     connection_points: Default::default(),
+                    locked: false,
                 },
             },
         ],
@@ -362,6 +365,7 @@ pub(crate) fn fixture() -> Fixture {
                 polarity: None,
                 protective_earth: false,
                 not_used: false,
+                heading: None,
                 role: None,
             },
         }],
@@ -614,7 +618,7 @@ pub(crate) fn fixture() -> Fixture {
         "REVCLOUD",
         vec![Op::AddItem {
             id: cloud,
-            item: Item { page, style: style(layer), kind: ItemKind::Primitive(Primitive::Polyline { vertices: outline, closed: true, bulges }) },
+            item: Item::new(page, style(layer), ItemKind::Primitive(Primitive::Polyline { vertices: outline, closed: true, bulges })),
         }],
     );
     // An analogue input slot's channel 0, with the voltage input, its return and the sensor supply.
@@ -643,6 +647,7 @@ pub(crate) fn fixture() -> Fixture {
                 polarity: None,
                 protective_earth: false,
                 not_used: false,
+                heading: None,
                 role: None,
             },
         });
@@ -736,6 +741,91 @@ pub(crate) fn fixture() -> Fixture {
             ],
         );
     }
+    // Output sets: one made, its settings changed and a page and a report's sheets taken out, and one made and removed.
+    {
+        use ecad_model::objects::output_set::*;
+        let pages = f.ledger.document().page_order();
+        let set = |name: &str| OutputSet {
+            settings: OutputSettings {
+                name: name.parse().unwrap(),
+                format: OutputFormat::Pdf,
+                dxf_version: DxfVersion::V2018,
+                explode: false,
+                black: true,
+                line_weights: true,
+                regular_text: false,
+                watermark: false,
+                print_date: true,
+                without: Default::default(),
+                release: false,
+            },
+            left_out: Default::default(),
+        };
+        let (id, gone): (OutputSetId, OutputSetId) = (f.ids.fresh(), f.ids.fresh());
+        let (customer, site) = (set("Customer"), set("Site"));
+        let before = customer.settings.clone();
+        let after = OutputSettings {
+            format: OutputFormat::Dxf,
+            dxf_version: DxfVersion::V2013,
+            explode: true,
+            without: PrintLayer::ALL.iter().copied().collect(),
+            release: true,
+            ..before.clone()
+        };
+        let out = |page, what| Op::SetOutputPage { id, page, before: None, after: Some(what) };
+        f.commit(
+            "Output sets",
+            vec![
+                Op::CreateOutputSet { id, set: customer },
+                Op::CreateOutputSet { id: gone, set: site.clone() },
+                Op::ModifyOutputSet { id, before, after },
+                out(pages[0], LeftOut::Page),
+                out(pages[1], LeftOut::Sheets([1, 2].into())),
+                Op::DeleteOutputSet { id: gone, set: site },
+            ],
+        );
+    }
+    // Reports: the ready-made wire list changed, one with every choice made, and one made and removed.
+    {
+        use ecad_model::objects::report::*;
+        let shipped = ready_made(WIRE_LIST).unwrap();
+        let line = |field, test| FilterLine { field: Some(field), test };
+        let value = |v: &str| FilterValue::new(v).unwrap();
+        let every = Report {
+            name: "Panel wires".parse().unwrap(),
+            lists: Lists::Wires(Choices {
+                columns: vec![
+                    ReportColumn { field: WireColumn::WireNumber, heading: None },
+                    ReportColumn { field: WireColumn::From, heading: Some("Start".parse().unwrap()) },
+                ],
+                filter: vec![
+                    line(WireColumn::CrossSection, Test::Is(value("0.75"))),
+                    line(WireColumn::Colour, Test::IsNot(value("BU"))),
+                    line(WireColumn::To, Test::Contains(value("-X"))),
+                    line(WireColumn::Cable, Test::IsBlank),
+                    line(WireColumn::WireNumber, Test::IsNotBlank),
+                    FilterLine { field: None, test: Test::Contains(value("K1")) },
+                ],
+                sort: vec![SortLine { field: WireColumn::From, descending: true }],
+                group: Some(GroupLine { field: WireColumn::FromDevice, new_sheet: true }),
+            }),
+            place: Place::Location(LocationId(77)),
+            roll_up: RollUp::Two,
+            form: ecad_model::objects::report::Form::Ruled,
+        };
+        let between = Report { place: Place::BetweenCabinets, ..every.clone() };
+        let (id, gone): (ReportId, ReportId) = (f.ids.fresh(), f.ids.fresh());
+        f.commit(
+            "Reports",
+            vec![
+                Op::CreateReport { id: WIRE_LIST, report: Report { roll_up: RollUp::One, ..shipped } },
+                Op::CreateReport { id, report: between.clone() },
+                Op::ModifyReport { id, before: between.clone(), after: every },
+                Op::CreateReport { id: gone, report: between.clone() },
+                Op::DeleteReport { id: gone, report: between },
+            ],
+        );
+    }
     // A symbol link: c1 drawn a second time beside its symbol, the two joined, the first leading.
     {
         let doc = f.ledger.document();
@@ -771,7 +861,7 @@ pub(crate) fn fixture() -> Fixture {
             "Cable mark",
             vec![
                 Op::EmbedDefinition { id: def, definition: twist },
-                Op::AddItem { id: item, item: Item { page: r.page, style, kind: ItemKind::Symbol(SymbolInstance { definition: def, placement }) } },
+                Op::AddItem { id: item, item: Item::new(r.page, style, ItemKind::Symbol(SymbolInstance { definition: def, placement })) },
                 Op::LinkRepresentation {
                     id: rep,
                     rep: Representation {
@@ -783,6 +873,7 @@ pub(crate) fn fixture() -> Fixture {
                         role: Role::CableMark,
                         items: vec![item],
                         connection_points: Default::default(),
+                        locked: false,
                     },
                 },
             ],
@@ -811,6 +902,7 @@ pub(crate) fn fixture() -> Fixture {
                     polarity: None,
                     protective_earth: false,
                     not_used: false,
+                    heading: None,
                     role: None,
                 },
             });
@@ -947,8 +1039,8 @@ fn device_types(f: &mut Fixture) -> Vec<Op> {
                 address: AddressPin { start: ecad_model::objects::plc::IoStart { input: Some(4), output: Some(16) }, size: Some(8) },
                 supply: v(24.0, Current::Dc),
                 power: Some(Watts(12.0)),
-                backplane_budget: Some(MilliAmps(1500.0)),
-                backplane_current: None,
+                backplane_capacity: Some(MilliAmps(1500.0)),
+                backplane_current_drawn: None,
                 first_channel: Some(ecad_model::objects::plc::FirstNumber::One),
                 pins: Some(ecad_model::objects::plc::PinLayout::Channel),
                 channel_bytes: Some(4),
@@ -970,7 +1062,7 @@ fn device_types(f: &mut Fixture) -> Vec<Op> {
                 PlcType::Mixed,
                 vec![ChannelGroup::new(Signal::DigitalIn(DigitalSignal::Dc24v), 2), ChannelGroup::new(Signal::DigitalOut(DigitalSignal::Relay), 1)],
             );
-            m.backplane_current = Some(MilliAmps(0.0));
+            m.backplane_current_drawn = Some(MilliAmps(0.0));
             m.edit_channel(1, |c| {
                 c.signal = Some(Signal::AnalogIn(AnalogSignal::ThermocoupleK));
                 c.range = SignalRange::parse("-50..1200 °C").ok();
@@ -1080,6 +1172,17 @@ fn device_types(f: &mut Fixture) -> Vec<Op> {
         ),
         (
             f.ids.fresh(),
+            DeviceType::Protection(Protection::ElectronicProtector(ElectronicProtector {
+                channels: 4,
+                settings: [(1, Amps(4.0)), (2, Amps(6.0))].into(),
+                current_range: Some(CurrentRange { low: Amps(1.0), high: Amps(10.0) }),
+                poles: None,
+                rated_voltage: None,
+                contacts: contacts(),
+            })),
+        ),
+        (
+            f.ids.fresh(),
             DeviceType::Switching(Switching {
                 operator: Operator::Coil(Control { voltage: v(24.0, Current::Dc), power: Some(Watts(3.5)) }),
                 ac3_current: Some(Amps(12.0)),
@@ -1141,11 +1244,11 @@ fn device_types(f: &mut Fixture) -> Vec<Op> {
         (
             f.ids.fresh(),
             DeviceType::Motor(Motor {
-                phases: Phases::Three,
+                kind: ecad_model::objects::devices::MotorKind::ThreePhase,
                 rated_power: Some(Watts(7500.0)),
                 rated_voltage: Some(ecad_model::geometry::units::Volts(400.0)),
                 rated_current: Some(Amps(15.2)),
-                rated_frequency: Some(ecad_model::geometry::units::Hertz(50.0)),
+                rated_frequency: Some(ecad_model::objects::devices::RatedFrequency::One(ecad_model::geometry::units::Hertz(50.0))),
                 rated_speed: None,
                 power_factor: Some(0.85),
                 efficiency: Some(Percent(91.0)),
@@ -1411,8 +1514,8 @@ fn panel(f: &mut Fixture) -> Vec<Op> {
             cut_out: Some(CutOutShape::Rect { width: Mm(92.0), height: Mm(92.0) }),
             pitch: None,
             power: ecad_model::objects::power::PowerValues {
-                dissipation: Some(Watts(12.0)),
-                peak_current: Some(Amps(1.2)),
+                heat_loss: Some(Watts(12.0)),
+                inrush: Some(Amps(1.2)),
                 derating: Some(ecad_model::objects::power::Derating { from: Celsius(40.0), slope: Percent(2.5) }),
                 climate: Some(ecad_model::objects::power::Climate::Fan { airflow: 100.0 }),
                 diversity_group: Some("Valves".parse().unwrap()),
@@ -1421,7 +1524,7 @@ fn panel(f: &mut Fixture) -> Vec<Op> {
         }),
         ..device.clone()
     };
-    // A second device with a heater, a supply current and a peak limit; a group counted by a factor; a
+    // A second device with a heater, a current drawn and a boost; a group counted by a factor; a
     // heat-transfer entry the enclosure then uses, with its inside limit and a free-standing installation:
     // the power shapes the first ops leave out.
     let other = doc.devices().keys().copied().find(|d| *d != f.c1 && *d != f.c2 && *d != placed).expect("a second device");
@@ -1430,8 +1533,8 @@ fn panel(f: &mut Fixture) -> Vec<Op> {
     // A part of it set apart at +CP1.
     other_after.part_locations.insert(ecad_model::PartPlace::Role(ecad_model::PartRole::Contact), loc);
     other_after.datasheet.power = ecad_model::objects::power::PowerValues {
-        supply_current: Some(Amps(0.2)),
-        peak_limit: Some(Amps(3.0)),
+        current_drawn: Some(Amps(0.2)),
+        boost: Some(Amps(3.0)),
         climate: Some(ecad_model::objects::power::Climate::Heater { power: Watts(150.0) }),
         ..Default::default()
     };
@@ -1515,10 +1618,14 @@ fn panel(f: &mut Fixture) -> Vec<Op> {
         // The cable-type list and the fuse list.
         Op::AddPage {
             id: cable_types,
-            page: Page { kind: PageKind::Generated(GenKind::CableTypes), ..Page::titled("Cable types").unwrap() },
+            page: Page { kind: PageKind::Report { report: ecad_model::objects::report::CABLE_TYPES }, ..Page::titled("Cable types").unwrap() },
             index: index + 1,
         },
-        Op::AddPage { id: fuses, page: Page { kind: PageKind::Generated(GenKind::Fuses), ..Page::titled("Fuses").unwrap() }, index: index + 2 },
+        Op::AddPage {
+            id: fuses,
+            page: Page { kind: PageKind::Report { report: ecad_model::objects::report::FUSES }, ..Page::titled("Fuses").unwrap() },
+            index: index + 2,
+        },
         Op::CreatePanelItem {
             id: rail,
             item: PanelItem {
@@ -1577,7 +1684,6 @@ fn panel(f: &mut Fixture) -> Vec<Op> {
                     width: Mm(60.0),
                     depth: Mm(80.0),
                     style: TrunkingStyle::Closed,
-                    fill_limit: Some(Percent(50.0)),
                     part: part(),
                 })
             },
@@ -1633,6 +1739,7 @@ fn panel(f: &mut Fixture) -> Vec<Op> {
                 role: Role::Footprint,
                 items: Vec::new(),
                 connection_points: Default::default(),
+                locked: false,
             },
         },
     ]);

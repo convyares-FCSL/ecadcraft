@@ -1,7 +1,8 @@
 //! Calculations on the demo project, as the hand test saw it: Heat with no enclosure sums to 0 W (never `-0 W`), and
-//! a source's Feeds name each load by its device tag, with no empty part in its summary.
+//! a source's Load section names each load by its device tag, with no empty part in its summary.
 
 use ecad_app::shell::ListsView;
+use ecad_app::shell::cards::Card;
 use egui_kittest::kittest::{NodeT, Queryable};
 
 use crate::canvas::mouse::Deltas;
@@ -58,7 +59,7 @@ fn feeds_name_each_load_by_its_tag() {
     h.state_mut().panel.devices = ecad_app::devices::panel::DevicesPanel::default();
     show(&mut h, ListsView::Power);
     let d = crate::pages::project_panel::doc(&mut h);
-    // Every source that feeds a load: each load's tag is in its Feeds, and the Load summary has no empty part.
+    // Every source that feeds a load: each load's tag is in its panel, and the Load summary has no empty part.
     let fed: Vec<(usize, Vec<String>)> = {
         let p = &h.state().dialogs.reports.as_ref().unwrap().power;
         p.current
@@ -76,11 +77,10 @@ fn feeds_name_each_load_by_its_tag() {
     for (k, tags) in fed {
         h.state_mut().dialogs.reports.as_mut().unwrap().power.table.selection.set([k]);
         h.run_steps(4);
-        // The right panel: right of the Load section's Feeds (the ribbon has a Feeds switch too, further left).
-        let panel = h.query_all_by_label("Feeds").map(|n| n.rect().left()).fold(f32::MIN, f32::max);
-        let shown = painted_right_of(&h, panel - 4.0);
+        let panel = h.state().shell.slots.unwrap().bodies[Card::Device.index()].expect("the source's panel is open").left();
+        let shown = painted_right_of(&h, panel);
         for t in &tags {
-            assert!(shown.contains(t), "{t} in Feeds: {shown:?}");
+            assert!(shown.contains(t), "{t} in the Load section: {shown:?}");
         }
         assert!(!shown.iter().any(|s| s.contains("\u{b7}  \u{b7}")), "an empty part in a summary: {shown:?}");
     }

@@ -18,7 +18,7 @@ use ecad_model::{
 use crate::defaults::strip_pages;
 use crate::error::{CmdError, msg};
 use crate::locations::designations::{self, Aspect, Pending};
-use crate::pages::frames::{CUSTOMER, DRAWING_NUMBER, STATUS, TITLE};
+use crate::pages::frames::{COMPANY, CUSTOMER, DRAWING_NUMBER, PROJECT_NUMBER, SITE, STATUS, TITLE};
 use crate::pages::page_types::MAX_NUMBER_CHARS;
 use crate::releases::revisions::{self, FIELDS, Revision};
 use crate::reports::kept::ReportModels;
@@ -28,7 +28,7 @@ use ecad_model::GenKind;
 /// Most characters in a page title.
 pub const MAX_PAGE_TITLE: usize = ecad_model::document::page::MAX_PAGE_TITLE;
 /// The project property keys the dialog and the title block use, in order.
-pub const PROJECT_KEYS: [&str; 6] = [TITLE, DRAWING_NUMBER, CUSTOMER, STATUS, FUNCTION_KEY, LOCATION_KEY];
+pub const PROJECT_KEYS: [&str; 9] = [TITLE, DRAWING_NUMBER, PROJECT_NUMBER, CUSTOMER, SITE, COMPANY, STATUS, FUNCTION_KEY, LOCATION_KEY];
 /// Most characters of a free property key.
 pub const MAX_KEY_CHARS: usize = 40;
 /// The page-number step's range.
@@ -267,7 +267,7 @@ pub fn check_number(doc: &Document, book: &Book, page: Option<PageId>, number: &
     for p in &book.order {
         if Some(*p) != page && book.number(doc, *p).eq_ignore_ascii_case(number) {
             let title = doc.pages().get(p).map(|x| x.title.as_str()).unwrap_or_default();
-            return Err(CmdError::refused(format!("Page {number} already exists (\"{title}\").")));
+            return Err(CmdError::in_use(title.to_string(), format!("Page {number} already exists (\"{title}\").")));
         }
     }
     if let Some((owner, i)) = crate::pages::generated::continuation_of(doc, book, number, reports)
@@ -319,16 +319,18 @@ pub struct NewPageKind {
     pub style: Option<strip_pages::StripPageForm>,
     /// The one strip a terminal plan shows.
     pub strip: Option<DeviceId>,
+    /// The report a report page shows.
+    pub report: Option<ecad_model::ReportId>,
 }
 
-/// `newpage`'s `generated`, `style` and `strip` read together. A terminal plan page's style is
+/// `newpage`'s `generated`, `style`, `strip` and `report` read together. A terminal plan page's style is
 /// stored as its page-level `terminal_block.plan.style` in the AddPage, so the page is one
 /// transaction.
 ///
 /// # Errors
-/// A style or strip for a page that is not a terminal plan.
+/// A style or strip for a page that is not a terminal plan; a report beside another kind, or a report page that names none.
 pub fn new_page_kind(
-    generated: Option<GenKind>, style: Option<strip_pages::StripPageForm>, strip: Option<DeviceId>,
+    generated: Option<GenKind>, style: Option<strip_pages::StripPageForm>, strip: Option<DeviceId>, report: Option<ecad_model::ReportId>,
 ) -> Result<NewPageKind, CmdError> {
     if style.is_some() && generated != Some(GenKind::TerminalBlocks) {
         return Err(CmdError::input("`style` is for a terminal plan page (`generated: \"terminal_blocks\"`)"));
@@ -337,7 +339,13 @@ pub fn new_page_kind(
     if strip.is_some() && generated != Some(GenKind::TerminalBlocks) {
         return Err(CmdError::input("`strip` is for a terminal plan page (`generated: \"terminal_blocks\"`)"));
     }
-    Ok(NewPageKind { generated, style, strip })
+    let generated = match (generated, report) {
+        (Some(GenKind::Report), None) => return Err(CmdError::input("give the report a report page shows: `report`, by its id or name")),
+        (None | Some(GenKind::Report), Some(_)) => Some(GenKind::Report),
+        (Some(_), Some(_)) => return Err(CmdError::input("`report` is a page of its own kind; leave out `generated`")),
+        (kind, None) => kind,
+    };
+    Ok(NewPageKind { generated, style, strip, report })
 }
 
 /// The type a new page of `kind` gets (`ty`, a page type's ID or name), and its
@@ -375,9 +383,10 @@ pub fn stamp_new_page(ops: &mut [Op], kind: &NewPageKind, page_type: Option<&Sty
                 page.page_type = Some(t.clone());
             }
             if let Some(what) = kind.generated {
-                page.kind = match kind.strip {
-                    Some(strip) => PageKind::TerminalStrip { strip },
-                    None => PageKind::Generated(what),
+                page.kind = match (kind.strip, kind.report) {
+                    (Some(strip), _) => PageKind::TerminalStrip { strip },
+                    (None, Some(report)) => PageKind::Report { report },
+                    (None, None) => PageKind::Generated(what),
                 };
                 if let Some(v) = kind.style {
                     page.display.insert(strip_pages::STYLE.key.into(), ecad_model::Word::word(v).to_string());
@@ -799,7 +808,7 @@ pub fn project_props(doc: &Document, ids: &mut IdAllocator, change: &ProjectChan
             (None, _) => value(doc, k, v.as_deref())?,
         };
         let Some(a) = aspect else {
-            // The title, drawing number, customer and status are the project's info.
+            // The rest are the project's info.
             let f =
                 <ecad_model::InfoField as ecad_model::Word>::parse(k).ok_or_else(|| CmdError::refused(format!("\"{k}\" is not a project field.")))?;
             let before = pending.project(doc).clone();
@@ -829,7 +838,7 @@ pub fn project_props(doc: &Document, ids: &mut IdAllocator, change: &ProjectChan
     for (k, v) in &change.props {
         check_free_key(doc, k)?;
         let v = free_value(doc, k, v.as_deref())?;
-        // The site and the cover's notes are the project's info.
+        // The cover's notes are the project's info.
         if let Some(f) = <ecad_model::InfoField as ecad_model::Word>::parse(k) {
             let before = pending.project(doc).clone();
             let now = crate::pages::frames::with_info(&before, f, v.as_deref())?;
@@ -963,7 +972,7 @@ pub(crate) fn revision_ops(doc: &Document, f: &RevisionFields) -> Result<Vec<Op>
         if m != n {
             return Err(match revisions::list(doc).into_iter().find(|r| r.n == m) {
                 Some(r) if r.issued => issued_row(&r),
-                _ => CmdError::refused(format!("There is no pending revision row {m}.")),
+                _ => CmdError::not_found("revision", format!("There is no pending revision row {m}.")),
             });
         }
     }
@@ -1140,17 +1149,26 @@ pub fn undone_issue(undo: &[Op]) -> Result<ecad_model::Rev, CmdError> {
 
 /// The number a new page gets after the page shown as `before`: its leading
 /// digits plus the project's step, skipping numbers in use; with no digits or no page before, its
-/// book position `position`.
-pub fn default_number(doc: &Document, book: &Book, before: Option<PageId>, position: usize, reports: Option<&ReportModels>) -> String {
-    default_number_from(doc, book, before, position, reports, None)
+/// book position `position`. `count` of them, for pages added one after another.
+pub fn default_numbers(
+    doc: &Document, book: &Book, before: Option<PageId>, position: usize, reports: Option<&ReportModels>, count: usize,
+) -> Vec<String> {
+    free_numbers(doc, book, before, position, reports, None, count)
 }
 
-/// [`default_number`], or for the first page of a folder with a start number,
+/// [`default_numbers`] for one page, or for the first page of a folder with a start number,
 /// that start when it is free, else the next free after it. Leading zeros keep their
 /// width (`01` gives `01`, `02`), from the start or from the page before.
 pub(crate) fn default_number_from(
     doc: &Document, book: &Book, before: Option<PageId>, position: usize, reports: Option<&ReportModels>, start: Option<&str>,
 ) -> String {
+    free_numbers(doc, book, before, position, reports, start, 1).pop().unwrap_or_default()
+}
+
+/// The next `count` numbers free after `before`, or from `start` ([`default_number_from`]).
+fn free_numbers(
+    doc: &Document, book: &Book, before: Option<PageId>, position: usize, reports: Option<&ReportModels>, start: Option<&str>, count: usize,
+) -> Vec<String> {
     // Every sheet's number, continuation sheets included, is in use.
     let used: BTreeSet<String> =
         book.order.iter().flat_map(|p| crate::pages::generated::sheet_numbers(doc, book, *p, reports)).map(|n| n.to_ascii_lowercase()).collect();
@@ -1162,14 +1180,22 @@ pub(crate) fn default_number_from(
         (None, Some((s, d))) => (s.saturating_add(step), step, if d.len() > 1 && d.starts_with('0') { d.len() } else { 0 }),
         (None, None) => (position as u64, 1, 0),
     };
+    let mut out = Vec::new();
     for _ in 0..100_000 {
+        if out.len() >= count {
+            break;
+        }
         let t = format!("{n:0width$}");
         if !used.contains(&t) && t.len() <= MAX_NUMBER_CHARS {
-            return t;
+            out.push(t);
         }
         n = n.saturating_add(step);
     }
-    n.to_string()
+    while out.len() < count {
+        out.push(n.to_string());
+        n = n.saturating_add(step);
+    }
+    out
 }
 
 /// Where a new page in `folder` goes in book order: the page before it, and its position.
@@ -1245,7 +1271,8 @@ pub struct PageReply {
     pub location_key: Option<String>,
     /// The function it shows: its own, else the project's.
     pub function_shown: Option<String>,
-    /// The location it shows: its own, else the project's.
+    /// The location it shows: its own, else its enclosure's or its report's, else the project's. None on a page of a report over
+    /// more than one location.
     pub location_shown: Option<String>,
     /// Its own sheet (none: the project's).
     pub sheet: Option<String>,
@@ -1285,9 +1312,9 @@ impl crate::commands::request::Reply for PageReply {}
 /// The page's properties as `pageprops` reports them.
 pub(crate) fn page_reply(doc: &Document, book: &Book, page: PageId, reports: Option<&ReportModels>) -> PageReply {
     let pg = doc.pages().get(&page);
-    use crate::locations::designations::{Aspect, default_key, page_key};
+    use crate::locations::designations::{Aspect, inherited_key, page_key};
     let prop = |k: &str| Aspect::of_property(k).and_then(|a| pg.and_then(|x| page_key(x, a)));
-    let project = |k: &str| Aspect::of_property(k).and_then(|a| default_key(doc.project(), a));
+    let inherited = |k: &str| Aspect::of_property(k).and_then(|a| inherited_key(doc, page, a));
     let shown = |k: &str, v: Option<String>| v.map(|v| crate::locations::designations::display(doc, k, &v));
     let folder = book::folder_of(doc, page).filter(|f| doc.folders().contains_key(f));
     PageReply {
@@ -1301,8 +1328,8 @@ pub(crate) fn page_reply(doc: &Document, book: &Book, page: PageId, reports: Opt
         location: shown(LOCATION_KEY, prop(LOCATION_KEY)),
         function_key: prop(FUNCTION_KEY),
         location_key: prop(LOCATION_KEY),
-        function_shown: shown(FUNCTION_KEY, prop(FUNCTION_KEY).or_else(|| project(FUNCTION_KEY))),
-        location_shown: shown(LOCATION_KEY, prop(LOCATION_KEY).or_else(|| project(LOCATION_KEY))),
+        function_shown: shown(FUNCTION_KEY, inherited(FUNCTION_KEY)),
+        location_shown: shown(LOCATION_KEY, inherited(LOCATION_KEY)),
         sheet: pg.and_then(|x| x.sheet).map(|s| s.text()),
         sheet_shown: ecad_model::document::sheet::sheet_of(doc, page).summary(),
         folder,
@@ -1459,7 +1486,10 @@ impl ProjectReply {
         match name {
             TITLE => self.title.as_deref(),
             DRAWING_NUMBER => self.drawing_number.as_deref(),
+            PROJECT_NUMBER => self.project_number.as_deref(),
             CUSTOMER => self.customer.as_deref(),
+            SITE => self.site.as_deref(),
+            COMPANY => self.company.as_deref(),
             STATUS => self.status.as_deref(),
             FUNCTION_KEY => self.function.as_deref(),
             LOCATION_KEY => self.location.as_deref(),
@@ -1475,15 +1505,21 @@ pub struct ProjectReply {
     pub title: Option<String>,
     /// The drawing number.
     pub drawing_number: Option<String>,
+    /// The project number.
+    pub project_number: Option<String>,
     /// The customer.
     pub customer: Option<String>,
+    /// The site.
+    pub site: Option<String>,
+    /// The company that makes the drawing.
+    pub company: Option<String>,
     /// The status.
     pub status: Option<String>,
     /// The project's function, as a code.
     pub function: Option<String>,
     /// The project's location, as a code.
     pub location: Option<String>,
-    /// Free properties (the site and the cover's notes among them), by key.
+    /// Free properties (the cover's notes among them), by key.
     pub props: BTreeMap<String, String>,
     /// The sheet.
     pub sheet: String,
@@ -1542,10 +1578,9 @@ pub(crate) fn project_reply(doc: &Document, registry: &ecad_model::registry::dat
         Some(a) => crate::locations::designations::default_key(doc.project(), a).map(|v| crate::locations::designations::display(doc, k, &v)),
         None => crate::pages::frames::project_text(doc, k),
     };
-    // The site and the cover's notes are written as free properties and stored as the project's
-    // info: reported with the free ones.
-    let written_free = [ecad_model::InfoField::Site, ecad_model::InfoField::Notes];
-    let info = written_free.into_iter().filter_map(|f| doc.project().info.get(f).map(|v| (ecad_model::Word::word(f).to_string(), v.to_string())));
+    // The cover's notes are written as a free property and stored as the project's info: reported with the free ones.
+    let notes = ecad_model::InfoField::Notes;
+    let info = doc.project().info.get(notes).map(|v| (ecad_model::Word::word(notes).to_string(), v.to_string()));
     let props = doc
         .display()
         .iter()
@@ -1564,7 +1599,10 @@ pub(crate) fn project_reply(doc: &Document, registry: &ecad_model::registry::dat
     ProjectReply {
         title: field(TITLE),
         drawing_number: field(DRAWING_NUMBER),
+        project_number: field(PROJECT_NUMBER),
         customer: field(CUSTOMER),
+        site: field(SITE),
+        company: field(COMPANY),
         status: field(STATUS),
         function: field(FUNCTION_KEY),
         location: field(LOCATION_KEY),

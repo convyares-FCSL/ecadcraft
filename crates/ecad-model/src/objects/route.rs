@@ -39,12 +39,18 @@ pub struct Route {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[merge(show = crate::merge::shown::potential)]
     pub potential: Option<crate::naming::id::PotentialId>,
-    /// Where its wire labels sit: millimetres along the route from its first point, one for each leg a person moved a
-    /// label on (`textplace`, a drag); a place belongs to the leg it lies on. Left out for the automatic places; a place
-    /// no longer on the route is ignored.
+    /// Where its wire labels sit: millimetres along the route from its first point. The first is its number's own place
+    /// (`textplace`, a drag), the others are copies of the number in the order they were made; for a cable drawn as text
+    /// there is one for each leg a person moved a label on, a place belonging to the leg it lies on. Left out for the
+    /// automatic places; a place no longer on the route is ignored.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     #[merge(label = "label place")]
     pub label_at: Vec<f64>,
+    /// How its wire number is drawn, chosen for this line: above it or inline. Left out where it follows its wire's type
+    /// and the project's setting.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[merge(label = "label form")]
+    pub label_form: Option<crate::connectivity::wiring::LabelForm>,
     /// Where the length of the cable drawn as text along it sits (`LEN = 5m`): millimetres along the route from its first
     /// point. Left out for the automatic place; a place no longer on the route is ignored.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -100,7 +106,7 @@ pub enum RouteError {
 impl Route {
     /// A route on `page` through `points`, with its ends.
     pub fn new(page: PageId, points: Vec<Pt>, ends: [RouteEnd; 2]) -> Self {
-        Route { page, points, ends, potential: None, label_at: Vec::new(), length_at: None }
+        Route { page, points, ends, potential: None, label_at: Vec::new(), label_form: None, length_at: None }
     }
 
     /// Its first and its last point.
@@ -185,11 +191,9 @@ impl Route {
         self.label_at.iter().copied().find(|s| self.leg_of(*s) == Some(leg))
     }
 
-    /// The stored places still on the route, in the order they lie along it.
+    /// The stored places still on the route: the number's own first, then its copies.
     pub fn label_places(&self) -> Vec<f64> {
-        let mut v: Vec<f64> = self.label_at.iter().copied().filter(|s| self.leg_of(*s).is_some()).collect();
-        v.sort_by(f64::total_cmp);
-        v
+        self.label_at.iter().copied().filter(|s| self.leg_of(*s).is_some()).collect()
     }
 
     /// How far along the route the point of leg `leg` nearest `at` lies; `None` for no such leg.
@@ -231,6 +235,9 @@ impl Route {
         if !self.label_at.is_empty() {
             let s: Vec<String> = self.label_at.iter().map(|s| format!("{s:.1}")).collect();
             v.push(("label at", format!("{} mm along", s.join(", "))));
+        }
+        if let Some(f) = self.label_form {
+            v.push(("label form", crate::naming::words::Word::word(f).to_string()));
         }
         if let Some(s) = self.length_at {
             v.push(("cable length at", format!("{s:.1} mm along")));

@@ -14,6 +14,7 @@ use ecad_model::{LengthUnit, Primitive, Pt};
 
 use crate::convert::kind_for_primitive;
 use crate::pages::frame::Part;
+use ecad_electrical::pages::frames::FRAME_ACI;
 use ecad_electrical::pages::frames::FrameInput;
 use ecad_electrical::pages::frames::LABEL_ACI;
 use ecad_electrical::pages::frames::LAYER;
@@ -25,7 +26,7 @@ pub const RED_ACI: u8 = 1;
 pub(crate) const TICK_MM: f64 = 3.0;
 use ecad_electrical::title_blocks::INSET_MM;
 /// Gap under a caption before the value area, mm.
-pub(crate) const CAPTION_GAP_MM: f64 = 1.5;
+pub const CAPTION_GAP_MM: f64 = 1.5;
 /// The most of a revision row its text may fill: a fit bound (it keeps a large `TitleValue` style
 /// inside the row), not a text size.
 pub(crate) const ROW_FILL: f64 = 0.7;
@@ -85,6 +86,15 @@ impl Pen {
         });
         self.out.push(Part::new(kind, draw.weight, aci, LAYER));
         cut
+    }
+
+    /// `image` in the middle of the block's box `r`, as large as fits with its shape kept. Its file is read when it is drawn.
+    fn picture(&mut self, image: &ecad_model::Image, r: Rect, origin: (f64, f64)) {
+        let [w, h] = ecad_electrical::images::fitted(image, r.w, r.h);
+        let at = self.p(origin.0 + r.x + r.w / 2.0, origin.1 + r.y + r.h / 2.0);
+        let upright = ecad_model::objects::panel::QuarterTurn::R0;
+        let picture = crate::images::draw::picture(image, None, at, [w * self.k, h * self.k], upright);
+        self.out.push(Part::new(EntityKind::Picture(picture), None, None, LAYER));
     }
 
     /// A primitive already in drawing units.
@@ -182,6 +192,25 @@ pub(crate) fn watermark(pen: &mut Pen, input: &FrameInput) {
     }
 }
 
+/// The weight of a cloud's triangle, hundredths of a millimetre.
+const TRIANGLE_WEIGHT: u16 = 25;
+
+/// The triangle of each revision cloud, its rev in it.
+pub(crate) fn clouds(pen: &mut Pen, input: &FrameInput) {
+    let k = pen.k;
+    for t in &input.clouds {
+        let from = pen.out.len();
+        let [a, b, c] = t.corners.map(|p| (p.x / k, p.y / k));
+        for (p, q) in [(a, b), (b, c), (c, a)] {
+            pen.line(p, q, TRIANGLE_WEIGHT, Some(FRAME_ACI));
+        }
+        pen.text((t.at.x / k, t.at.y / k), input.text.value, &t.rev, (HAlign::Center, VAlign::Middle), None, None);
+        for p in pen.out.iter_mut().skip(from) {
+            p.cloud = Some(t.item);
+        }
+    }
+}
+
 /// The height of the print date, mm, where the margin holds it.
 const PRINTED_MM: f64 = 2.0;
 
@@ -250,7 +279,10 @@ pub fn block(pen: &mut Pen, input: &FrameInput, layout: &TitleBlockLayout, origi
                 }
             }
             BlockItem::RevTable { at: r, rows, header, newest } => rev_table(pen, input, *r, origin, *rows, *header, *newest),
-            BlockItem::Logo { at: r, prims, .. } => logo(pen, input, *r, origin, prims),
+            BlockItem::Logo { at: r, prims, .. } => match input.logos.get(&i) {
+                Some(image) => pen.picture(image, *r, origin),
+                None => logo(pen, input, *r, origin, prims),
+            },
         }
     }
     drawn

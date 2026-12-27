@@ -23,6 +23,8 @@ use {crate::styles::draw::DrawStyles, ecad_model::look::TextKind};
 
 /// The space between two bridges' lines in the terminal plan's bridge column.
 const BRIDGE_LANE_MM: f64 = 2.0;
+/// The room `Sheet 12 of 340` takes over a table, in millimetres.
+const SHEET_MARK_MM: f64 = 45.0;
 
 /// Draws in paper millimetres, sheet origin at `x0`.
 pub struct Draw {
@@ -44,13 +46,10 @@ impl Draw {
         let kind = kind_for_primitive(&Primitive::Line { a: self.p(a.0, a.1), b: self.p(b.0, b.1) });
         self.out.push(Part::new(kind, Some(weight), None, LAYER));
     }
-    /// A filled dot of `radius` millimetres (concentric circles, like the junction glyph).
+    /// A filled dot of `radius` millimetres, as at a T.
     pub fn dot(&mut self, at: (f64, f64), radius: f64) {
-        let center = self.p(at.0, at.1);
-        for k in [1.0, 0.66, 0.33] {
-            let kind = kind_for_primitive(&Primitive::Circle { center, radius: radius * k * self.k });
-            self.out.push(Part::new(kind, Some(THIN_WEIGHT), None, LAYER));
-        }
+        let kind = crate::project::dot_kind(self.p(at.0, at.1), radius * self.k);
+        self.out.push(Part::new(kind, Some(THIN_WEIGHT), None, LAYER));
     }
     /// A closed rectangle from `a` to `b` (paper millimetres), weight `weight`, colour `aci`.
     pub fn rect(&mut self, a: (f64, f64), b: (f64, f64), weight: u16, aci: Option<u8>) {
@@ -111,7 +110,7 @@ pub fn missing_mark(doc: &Document, lo: Pt, hi: Pt, k: f64, draw: TextDraw) -> V
 #[allow(clippy::too_many_arguments)]
 fn content(
     doc: &Document, page: PageId, kind: GenKind, input: &FrameInput, i: usize, x0: f64, reports: Option<&ReportModels>, _total: usize,
-    laid: &mut Option<Laid>,
+    laid: &mut Option<std::sync::Arc<Laid>>,
 ) -> Vec<Part> {
     let (l, b, r, t) = area(input);
     let mut d = Draw { k: unit_scale(input.unit), x0, out: Vec::new() };
@@ -140,9 +139,15 @@ fn content(
         }
         return d.out;
     }
+    // The network page as boxes and the cables between them.
+    if kind == GenKind::Network {
+        let a = ecad_electrical::plc::sheets::Area { l, b, r, t, scale: (r - l) / A3_AREA };
+        crate::devices::network_page::sheet(doc, &mut d, &draws, input.unit, a, i);
+        return d.out;
+    }
     let lang = Language::of(doc);
     // The table and its sheets are laid out once per page, not once per sheet.
-    let Laid { cols, rows, sheets } = laid.get_or_insert_with(|| Laid::of(doc, page, kind, reports));
+    let Laid { cols, rows, sheets, right, strong_headings } = &**laid.get_or_insert_with(|| Laid::shared(doc, page, kind, reports));
     let scale = (r - l) / A3_AREA;
     let widths: Vec<f64> = cols.iter().map(|(_, w)| w * scale).collect();
     let mut y = t;
@@ -151,12 +156,13 @@ fn content(
         let mark = lang.said(&Sentence::new("Sheet {n} of {all}").with("n", i + 1).with("all", sheets.len()));
         d.text((r, t + 2.5), header, &mark, HAlign::Right, None, Some(r - l));
     }
-    // The BOM's Qty column is right aligned, and each location heading is
-    // ruled off with the frame's weight.
-    let bom = kind == GenKind::BomLocation;
-    // A ruled table (the ruled BOM page) carries its header rows itself, one per group.
+    // What a report covers, at the left of it.
+    if let Some(covers) = ecad_electrical::pages::generated::covers(doc, page, reports) {
+        d.text((l + 1.0, t + 2.5), cell_draw, &covers, HAlign::Left, None, Some(r - l - SHEET_MARK_MM));
+    }
+    // A ruled table (the cable schedule) carries its header rows itself, one per group.
     let ruled = rows.iter().any(|row| row.marks.ruled);
-    let right = |c: usize| bom && !ruled && c == BOM_QTY_COLUMN;
+    let right = |c: usize| right.contains(&c);
     // The Order qty beside it starts with a number too: a gap keeps the two apart (`14`, `1 pack of 5`).
     let gap = 5.0;
     // Header.
@@ -259,10 +265,10 @@ fn content(
         if y < b {
             break;
         }
-        // A ruled table draws its own rules; a list rules off each row (a BOM location heading with the frame's weight),
+        // A ruled table draws its own rules; a list rules off each row (a parts list's heading with the frame's weight),
         // but not inside a row whose text wraps onto the next.
         if !ruled && !row.marks.continues {
-            if bom && row.heading {
+            if *strong_headings && row.heading {
                 d.rule((l, y), (r, y), input.draw.border);
             } else {
                 d.line((l, y), (r, y));
@@ -378,7 +384,7 @@ fn input_in(doc: &Document, page: PageId, book: &Book, total: usize) -> FrameInp
 
 /// [`parts_as_of`] for one of many pages of `book`, which has `total` sheets: neither is worked out again for each.
 pub(crate) fn printed_parts(doc: &Document, page: PageId, book: &Book, total: usize, reports: Option<&ReportModels>, when: AsOf) -> Vec<Part> {
-    let input = input_in(doc, page, book, total).as_of(doc, when);
+    let input = input_in(doc, page, book, total).as_of(doc, page, when);
     page_parts(doc, page, &input, reports, total)
 }
 
@@ -394,7 +400,7 @@ pub fn parts_of(doc: &Document, page: PageId, reports: Option<&ReportModels>) ->
 /// issue, and the foot which day it is.
 pub fn parts_as_of(doc: &Document, page: PageId, reports: Option<&ReportModels>, when: AsOf) -> Vec<Part> {
     let (input, total) = input_of(doc, page, reports);
-    let input = input.as_of(doc, when);
+    let input = input.as_of(doc, page, when);
     page_parts(doc, page, &input, reports, total)
 }
 
@@ -402,6 +408,6 @@ pub fn parts_as_of(doc: &Document, page: PageId, reports: Option<&ReportModels>,
 /// page window shows it.
 pub(crate) fn shown_parts(doc: &Document, page: PageId, reports: Option<&ReportModels>, when: AsOf, sheet: usize) -> Vec<Part> {
     let (input, total) = input_of(doc, page, reports);
-    let input = input.as_of(doc, when);
+    let input = input.as_of(doc, page, when);
     sheet_parts(doc, page, &input, reports, total, sheet)
 }

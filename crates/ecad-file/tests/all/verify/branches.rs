@@ -35,10 +35,7 @@ struct Fx {
 
 fn line(ids: &mut IdAllocator, page: PageId, layer: LayerId, x: f64) -> Op {
     let id: ItemId = ids.fresh();
-    Op::AddItem {
-        id,
-        item: Item { page, style: style(layer), kind: ItemKind::Primitive(Primitive::Line { a: Pt::new(x, 0.0), b: Pt::new(x, 9.0) }) },
-    }
+    Op::AddItem { id, item: Item::new(page, style(layer), ItemKind::Primitive(Primitive::Line { a: Pt::new(x, 0.0), b: Pt::new(x, 9.0) })) }
 }
 
 /// Main: 40 lines with saves (automatic snapshots every 16) and a named version; a branch

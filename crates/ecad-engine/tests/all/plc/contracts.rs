@@ -115,7 +115,7 @@ pub(crate) fn by_tag(d: &Document, t: &str) -> DeviceId {
 pub(crate) fn channel_points(d: &Document, slot: DeviceId) -> BTreeMap<String, (String, ConnectionPointId)> {
     d.connection_points()
         .iter()
-        .filter(|(_, t)| t.device() == Some(slot) && t.key.as_ref().map(ToString::to_string).as_deref().is_some_and(|k| k.starts_with('.')))
+        .filter(|(_, t)| t.device() == Some(slot) && t.key.as_ref().is_some_and(|k| k.channel().is_some()))
         .map(|(id, t)| {
             (t.key.as_ref().map(ToString::to_string).unwrap_or_default(), (t.label.as_ref().map(ToString::to_string).unwrap_or_default(), *id))
         })

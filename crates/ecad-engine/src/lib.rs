@@ -39,6 +39,7 @@ pub mod commands;
 pub mod connectors;
 pub mod continuations;
 pub mod convert;
+pub mod copies;
 pub mod dev;
 pub mod devices;
 mod error;

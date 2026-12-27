@@ -218,7 +218,7 @@ fn free_name(doc: &Document, cat: &ecad_model::registry::styles::Catalogue, name
         return Err(CmdError::refused(RESERVED));
     }
     if !ecad_model::registry::styles::called(doc, cat, name).is_empty() {
-        return Err(CmdError::refused(format!("A {} is already called {name:?}; choose another name.", cat.one.to_lowercase())));
+        return Err(CmdError::in_use(name.to_string(), format!("A {} is already called {name:?}; choose another name.", cat.one.to_lowercase())));
     }
     Ok(())
 }

@@ -7,5 +7,6 @@ mod busbar;
 mod draw;
 mod edits;
 mod forms;
+mod many_devices;
 mod pictures;
 mod scene;

@@ -25,7 +25,21 @@ macro_rules! as_written {
         })*
     };
 }
-as_written!(NetId, u16, f64, WireSize, Colours, Amps, Mm2, Watts, Mm, Celsius, crate::connectivity::supply::Supply, crate::objects::loose_part::Qty);
+as_written!(
+    crate::naming::web::WebAddress,
+    NetId,
+    u16,
+    f64,
+    WireSize,
+    Colours,
+    Amps,
+    Mm2,
+    Watts,
+    Mm,
+    Celsius,
+    crate::connectivity::supply::Supply,
+    crate::objects::loose_part::Qty
+);
 
 impl<const N: usize> Shown for Text<N> {
     fn shown(&self, _: &[&Document]) -> String {
@@ -44,16 +58,68 @@ macro_rules! by_word {
     };
 }
 by_word!(
+    crate::connectivity::wiring::LabelForm,
     crate::objects::styles::cable::Shield,
     crate::objects::styles::cable::Supplied,
     crate::CableForm,
     Mounting,
-    crate::connectivity::wiring::PotentialKind
+    crate::connectivity::wiring::PotentialKind,
+    crate::objects::loose_part::ItemUnit,
+    crate::objects::parts::Half,
+    crate::objects::parts::OnBom
 );
 
 impl Shown for bool {
     fn shown(&self, _: &[&Document]) -> String {
         if *self { "yes" } else { "no" }.into()
+    }
+}
+
+impl Shown for crate::document::doc::cable::Purpose {
+    fn shown(&self, _: &[&Document]) -> String {
+        match self {
+            Self::InUse => "in use",
+            Self::Spare => "spare",
+            Self::Drain => "drain",
+        }
+        .into()
+    }
+}
+
+impl Shown for crate::objects::bom::PackSizes {
+    /// The sizes, or `(none)`.
+    fn shown(&self, _: &[&Document]) -> String {
+        if self.is_empty() { "(none)".into() } else { self.to_string() }
+    }
+}
+
+impl Shown for crate::objects::devices::ContactSet {
+    /// The contacts as typed (`3P+1NO`), or `(none)`.
+    fn shown(&self, _: &[&Document]) -> String {
+        if self.is_empty() { "(none)".into() } else { self.to_string() }
+    }
+}
+
+impl Shown for crate::objects::parts::PartType {
+    /// Its name: a type on the project's list by the list's.
+    fn shown(&self, docs: &[&Document]) -> String {
+        use crate::objects::parts::PartType;
+        let listed = |id: &StyleRef| {
+            let of = |d: &&Document| d.styles.get(&crate::objects::styles::StyleCatalogue::PartType)?.get(id)?.name.as_ref().map(ToString::to_string);
+            docs.iter().find_map(of).unwrap_or_else(|| id.text())
+        };
+        match self {
+            PartType::Listed(id) => listed(id),
+            PartType::Custom(name) => name.to_string(),
+            built_in => built_in.label().unwrap_or_default().to_string(),
+        }
+    }
+}
+
+impl Shown for Vec<crate::objects::parts::SubName> {
+    /// The sub-items an accessory is bought for: `1, 3`, or `(none)`.
+    fn shown(&self, _: &[&Document]) -> String {
+        if self.is_empty() { "(none)".into() } else { self.iter().map(ToString::to_string).collect::<Vec<_>>().join(", ") }
     }
 }
 
@@ -65,14 +131,14 @@ impl Shown for crate::naming::tag::TagSlot {
 }
 
 impl Shown for crate::document::book::Place<LocationId> {
-    fn shown(&self, _: &[&Document]) -> String {
-        super::conflicts::place_text(self, LocationId::short)
+    fn shown(&self, docs: &[&Document]) -> String {
+        super::conflicts::place_text(self, |l| super::conflicts::location_text(docs, l))
     }
 }
 
 impl Shown for crate::document::book::Place<FunctionId> {
-    fn shown(&self, _: &[&Document]) -> String {
-        super::conflicts::place_text(self, FunctionId::short)
+    fn shown(&self, docs: &[&Document]) -> String {
+        super::conflicts::place_text(self, |f| super::conflicts::function_text(docs, f))
     }
 }
 
@@ -169,9 +235,9 @@ impl Shown for [RouteEnd; 2] {
 }
 
 impl Shown for crate::PageKind {
-    /// The generated page's kind, or `schematic`.
+    /// Its name.
     fn shown(&self, _: &[&Document]) -> String {
-        self.generated_kind().map_or("schematic", Word::word).to_string()
+        self.name().to_string()
     }
 }
 
@@ -249,9 +315,9 @@ pub(crate) fn quoted_name<T: std::fmt::Display>(v: &T, _: &[&Document]) -> Strin
     format!("\"{v}\"")
 }
 
-/// A page's folder: its short id, or `(top level)`.
-pub(crate) fn page_folder(v: &Option<FolderId>, _: &[&Document]) -> String {
-    v.map_or_else(|| "(top level)".to_string(), FolderId::short)
+/// A page's folder: its name, or `(top level)`.
+pub(crate) fn page_folder(v: &Option<FolderId>, docs: &[&Document]) -> String {
+    v.map_or_else(|| "(top level)".to_string(), |f| name_of(docs, Obj::Folder(f)))
 }
 
 /// A folder's parent: its name, or `the top level`.
@@ -264,17 +330,17 @@ pub(crate) fn page_sheet(v: &Option<crate::SheetSpec>, _: &[&Document]) -> Strin
     v.map_or_else(|| "(project's)".to_string(), |s| s.text())
 }
 
-/// A page's location: its short id, or `(project's)`.
-pub(crate) fn page_location(v: &Option<LocationId>, _: &[&Document]) -> String {
-    v.map_or_else(|| "(project's)".to_string(), LocationId::short)
+/// A page's location: its full designation, or `(project's)`.
+pub(crate) fn page_location(v: &Option<LocationId>, docs: &[&Document]) -> String {
+    v.map_or_else(|| "(project's)".to_string(), |x| super::conflicts::location_text(docs, x))
 }
 
-/// A page's function: its short id, or `(project's)`.
-pub(crate) fn page_function(v: &Option<FunctionId>, _: &[&Document]) -> String {
-    v.map_or_else(|| "(project's)".to_string(), FunctionId::short)
+/// A page's function: its full designation, or `(project's)`.
+pub(crate) fn page_function(v: &Option<FunctionId>, docs: &[&Document]) -> String {
+    v.map_or_else(|| "(project's)".to_string(), |x| super::conflicts::function_text(docs, x))
 }
 
-/// A wire's length with its unit (`"12.5 m"`), else `(none)`.
+/// A wire's or cable's length with its unit (`"12.5 m"`), else `(none)`.
 pub(crate) fn metres(v: &Option<crate::objects::loose_part::Qty>, _: &[&Document]) -> String {
     v.map_or_else(|| "(none)".into(), |q| format!("\"{q} m\""))
 }

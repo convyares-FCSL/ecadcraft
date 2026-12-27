@@ -189,7 +189,7 @@ fn rename(d: &mut Document, other: &Document, locations: &Ids<LocationId>, funct
                 become_one(&mut f, functions);
                 BomGroup::Function(f)
             }
-            g @ (BomGroup::Project | BomGroup::DeviceType(_)) => g,
+            g @ (BomGroup::Project | BomGroup::DeviceType(_) | BomGroup::Supplier(_)) => g,
         };
         BomRowId { group, ..r }
     };

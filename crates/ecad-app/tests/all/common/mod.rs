@@ -244,6 +244,7 @@ pub(crate) fn points_at(t: &mut App, at: &[(f64, f64)]) -> Vec<ecad_model::Conne
                     polarity: None,
                     protective_earth: false,
                     not_used: false,
+                    heading: None,
                     role: None,
                 },
             });
@@ -262,6 +263,7 @@ pub(crate) fn points_at(t: &mut App, at: &[(f64, f64)]) -> Vec<ecad_model::Conne
                 role: ecad_model::Role::Part(ecad_model::PartRole::Head),
                 items: Vec::new(),
                 connection_points: cps,
+                locked: false,
             },
         });
         p.ledger.commit(Author::User, "points", ops).unwrap();
@@ -315,7 +317,7 @@ pub(crate) fn reference_end(t: &mut App, cable: ecad_model::CableId, page: ecad_
         })
         .unwrap();
     let ops = vec![
-        Op::AddItem { id: item, item: Item { page, style, kind: ItemKind::Primitive(Primitive::Point { at: Pt::new(at.0, at.1) }) } },
+        Op::AddItem { id: item, item: Item::new(page, style, ItemKind::Primitive(Primitive::Point { at: Pt::new(at.0, at.1) })) },
         Op::LinkRepresentation {
             id: rep,
             rep: Representation {
@@ -327,6 +329,7 @@ pub(crate) fn reference_end(t: &mut App, cable: ecad_model::CableId, page: ecad_
                 role: ecad_model::Role::Reference,
                 items: vec![item],
                 connection_points: Default::default(),
+                locked: false,
             },
         },
     ];
@@ -460,4 +463,11 @@ pub(crate) fn thickness(img: &egui::ColorImage, at: Pos2, r: i32, want: egui::Co
         |a: egui::Color32, b: egui::Color32| u32::from(a.r().abs_diff(b.r())) + u32::from(a.g().abs_diff(b.g())) + u32::from(a.b().abs_diff(b.b()));
     let (x, y) = (at.x.round() as i32, at.y.round() as i32);
     (-r..=r).filter_map(|dy| pixel(img, x, y + dy)).filter(|c| far(*c, want) < far(*c, sheet)).count()
+}
+
+/// `report` that gives the parts list its shipped columns with `more` after them.
+pub(crate) fn parts_list_with(more: &[&str]) -> serde_json::Value {
+    let shipped = ["item", "tags", "description", "qty", "order_qty", "manufacturer", "manufacturer_part_no"];
+    let columns: Vec<_> = shipped.iter().chain(more).map(|c| serde_json::json!({"field": c})).collect();
+    serde_json::json!({"report": "Parts list", "columns": columns})
 }

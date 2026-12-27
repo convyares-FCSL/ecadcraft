@@ -226,6 +226,13 @@ impl App {
         let row = self.shell.panels.picked().cloned();
         match run {
             PanelsRun::Manager => Ok(()),
+            PanelsRun::Location => {
+                if self.writable() {
+                    Ok(())
+                } else {
+                    read_only()
+                }
+            }
             PanelsRun::Enclosure => match row {
                 _ if !self.writable() => read_only(),
                 None => Err(Greyed::from(tr!("panels.three_d.pick_a_location_first").to_string())),
@@ -275,6 +282,10 @@ impl App {
         let todo = match run {
             PanelsRun::Manager => {
                 self.shell.state.set_tab(Tab::PanelsManager);
+                None
+            }
+            PanelsRun::Location => {
+                self.open_structure(Some(ecad_electrical::locations::designations::Aspect::Location));
                 None
             }
             PanelsRun::Drawing => {

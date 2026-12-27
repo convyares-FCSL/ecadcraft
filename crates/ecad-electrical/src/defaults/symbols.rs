@@ -77,6 +77,7 @@ prefixes! {
     LAMP = Lamp "lamp", "Indicator lamp";
     MOTOR3 = Motor3 "motor3", "Motor, 3-phase";
     MOTOR1 = Motor1 "motor1", "Motor, single-phase";
+    MOTORDC = Motordc "motordc", "Motor, DC";
     TRAFO = Trafo "trafo", "Transformer";
     TERMINAL_BLOCK = TerminalBlock "terminal_block", "Terminal";
     TERMINAL_BLOCK_PE = TerminalBlockPe "terminal_block_pe", "PE terminal";
@@ -102,6 +103,12 @@ prefixes! {
     MCB3 = Mcb3 "mcb3", "MCB 3-pole";
     MPCB3 = Mpcb3 "mpcb3", "Motor circuit breaker, 3-pole";
     OVERLOAD3 = Overload3 "overload3", "Overload relay, 3-pole";
+    ECP2 = Ecp2 "ecp2", "Electronic circuit protector, 2 channels";
+    ECP4 = Ecp4 "ecp4", "Electronic circuit protector, 4 channels";
+    ECP8 = Ecp8 "ecp8", "Electronic circuit protector, 8 channels";
+    ECPFEED = Ecpfeed "ecpfeed", "Electronic circuit protector, feed";
+    ECPCHANNEL = Ecpchannel "ecpchannel", "Electronic circuit protector, channel";
+    ECPRESET = Ecpreset "ecpreset", "Electronic circuit protector, reset input";
     PROX3 = Prox3 "prox3", "Proximity switch, 3-wire PNP";
     FLOATNO = Floatno "floatno", "Float switch, NO";
     FLOATNC = Floatnc "floatnc", "Float switch, NC";
@@ -409,7 +416,7 @@ mod tests {
     fn every_tagged_symbol_has_one_prefix_entry_and_no_other() {
         for s in STARTERS {
             let e = prefix_entry(s.key);
-            assert_eq!(e.is_some(), !matches!(s.kind, SymbolKind::Tagless | SymbolKind::CableMark), "{}", s.key);
+            assert_eq!(e.is_some(), !matches!(s.kind, SymbolKind::Tagless | SymbolKind::CableMark | SymbolKind::SlotTerminal), "{}", s.key);
             // Its starters' prefixes are in the `connection_point` area.
             // Its new starters' prefixes are in the `plc` area.
             let plc = crate::defaults::plc::prefix_entry(s.key).is_some();
@@ -434,7 +441,7 @@ mod tests {
             ENTRIES.len(),
             STARTERS
                 .iter()
-                .filter(|s| !matches!(s.kind, SymbolKind::Tagless | SymbolKind::CableMark)
+                .filter(|s| !matches!(s.kind, SymbolKind::Tagless | SymbolKind::CableMark | SymbolKind::SlotTerminal)
                     && !crate::terminal_strips::terminal_blocks::is_level_starter(s.key)
                     && crate::defaults::plc::prefix_entry(s.key).is_none())
                 .count()

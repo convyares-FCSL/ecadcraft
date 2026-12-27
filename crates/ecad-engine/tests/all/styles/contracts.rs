@@ -1657,3 +1657,23 @@ fn a_conductors_own_wire_label_style_draws() {
     let l = ecad_engine::wires::draw::labels_on_page(&h.doc(), page).into_iter().find(|l| l.conductor == w).expect("labelled");
     assert!(near(l.height, 3.0), "the conductor's own label style draws: {}", l.height);
 }
+
+/// 1002 wire types are two past the limit: the row says so, and names only the limits that count, not how many fields or how
+/// long a value a style may have.
+#[test]
+fn styles_past_the_limits_are_a_row_that_names_the_limits_that_count() {
+    use ecad_model::objects::styles::{StyleBody, StyleCatalogue, StyleLayer, StyleRecord, StyleRef};
+    let mut doc = H::new(0x5719).doc();
+    let had = doc.styles().get(&StyleCatalogue::HeatTransfer).map_or(0, |m| m.len());
+    for i in had..1002 {
+        let id = StyleRef::builtin(&format!("made_up_{i}")).unwrap();
+        let after = Some(StyleRecord::new(format!("Made up {i}"), StyleBody::HeatTransfer(Default::default())));
+        ecad_model::Op::SetStyle { layer: StyleLayer::Project, catalogue: StyleCatalogue::HeatTransfer, id, before: None, after }
+            .apply(&mut doc)
+            .unwrap();
+    }
+    let mut views = ecad_engine::project::engine_views();
+    let rows = views.checks(&doc, 0.0);
+    let said: Vec<String> = rows.sorted(&doc).iter().filter(|r| r.kind.name() == "style-limits").map(|r| r.which()).collect();
+    assert_eq!(said, ["2 style records past the limits ignored (heattransfer): at most 1000 styles per catalogue, names of 1 to 64 characters"]);
+}

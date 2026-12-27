@@ -6,5 +6,7 @@ pub(crate) mod contracts;
 mod held_parts;
 mod orders;
 mod part_types;
+mod parts_lists;
+mod report_pages;
 mod web_addresses;
 mod whole_parts;

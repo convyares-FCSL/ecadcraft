@@ -454,13 +454,17 @@ pub fn show(ui: &mut egui::Ui, ed: &mut Editor, writable: bool) -> Vec<Act> {
                         }
                     }
                 }
-                if let BlockItem::Logo { prims, .. } = other {
+                if let BlockItem::Logo { prims, image, .. } = other {
                     let rp = ui.small_button(tr!("title_blocks.inspector.replace"));
                     with_id(rp.clone(), "library.tb.inspector.logo.replace");
                     if rp.clicked() {
                         ed.dxf = Some(crate::title_blocks::DxfAsk { logo_at: Some(r), ..crate::title_blocks::DxfAsk::default() });
                     }
-                    grey(ui, &tr!("title_blocks.inspector.count_shapes", count = prims.len().to_string()));
+                    match (ed.logos.of(*image, prims), prims.len()) {
+                        (Some((name, _)), _) if image.is_some() => grey(ui, name),
+                        (_, 0) => grey(ui, tr!("title_blocks.inspector.shows_the_project_logo")),
+                        (_, n) => grey(ui, &tr!("title_blocks.inspector.count_shapes", count = n.to_string())),
+                    }
                 }
             }
         });
@@ -559,16 +563,10 @@ fn block_panel(
         egui::Frame::new().fill(c32(s.accent_soft)).inner_margin(space::S).corner_radius(4.0).show(ui, |ui| {
             ui.label(RichText::new(crate::text::label(crate::title_blocks::BUILTIN_NOTE)).small());
         });
-        ui.horizontal_wrapped(|ui| {
-            ui.label(RichText::new(tr!("title_blocks.inspector.duplicate_for")).small());
-            for size in ["A3", "A2", "A1", "A0"] {
-                let b = ui.add_enabled(writable, egui::Button::new(size).small());
-                ecad_widgets::prim::author_id(&b, &format!("{DUPLICATE}.{}", size.to_lowercase()));
-                if b.clicked() {
-                    acts.push(Act::Run(TbWrite::New { from: d.id.clone(), sheet: Some(size.into()) }));
-                }
-            }
-        });
+        ui.label(RichText::new(tr!("title_blocks.inspector.duplicate_for")).small());
+        if let Some(size) = crate::settings::sheets::size_buttons(ui, writable, DUPLICATE, None) {
+            acts.push(Act::Run(TbWrite::New { from: d.id.clone(), sheet: Some(size.into()) }));
+        }
         return;
     }
     // Save first: the consequence line, then the buttons.
@@ -658,16 +656,10 @@ fn block_panel(
     });
     grey(ui, &tr!("title_blocks.inspector.used_by_pages", pages = tr!("library.review.n_page", n = pages as u64)));
     ui.add_space(space::M);
-    ui.horizontal_wrapped(|ui| {
-        ui.label(RichText::new(tr!("title_blocks.inspector.duplicate_for")).small());
-        for size in ["A3", "A2", "A1", "A0"] {
-            let b = ui.add_enabled(writable, egui::Button::new(size).small());
-            ecad_widgets::prim::author_id(&b, &format!("{DUPLICATE}.{}", size.to_lowercase()));
-            if b.clicked() {
-                acts.push(Act::Run(TbWrite::New { from: d.id.clone(), sheet: Some(size.into()) }));
-            }
-        }
-    });
+    ui.label(RichText::new(tr!("title_blocks.inspector.duplicate_for")).small());
+    if let Some(size) = crate::settings::sheets::size_buttons(ui, writable, DUPLICATE, None) {
+        acts.push(Act::Run(TbWrite::New { from: d.id.clone(), sheet: Some(size.into()) }));
+    }
     let del = ui.add_enabled(writable, egui::Button::new(tr!("title_blocks.inspector.delete_its_pages_go_back_to")).small());
     ecad_widgets::prim::author_id(&del, DELETE);
     if del.clicked() {

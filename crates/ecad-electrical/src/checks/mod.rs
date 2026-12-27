@@ -33,6 +33,9 @@
 //! | `RemovePage` | the cables with a reference end on it (orphan) |
 //! | `CreateImage` / `ModifyImage` / `DeleteImage` and the ops of a placed image | the rows of lost pictures |
 //! | any op on an object holding stored values, or on what they are read against | its stored values ([`stored`]) |
+//! | a device's location, an enclosure, the tree of locations | the wires at the devices that are in another enclosure for it ([`between_enclosures`]) |
+//! | the wire label settings, a text style, a wire type | every page's own rows |
+//! | a wire's number | the pages its net is on |
 //! | pages, layers, versions | nothing (page texts are worked out when shown) |
 //!
 //! This module reads the document; it changes nothing.
@@ -52,6 +55,7 @@ use crate::commands::input::Point;
 use crate::wires::{self, ON_WIRE};
 use ecad_model::look::Look;
 
+mod between_enclosures;
 pub(crate) mod bought;
 pub mod cables;
 pub mod choice;
@@ -114,12 +118,14 @@ pub enum Fix {
     UseContext(DeviceId, crate::locations::designations::Aspect),
     /// **Set location** / **Set function**: the inspector's row of that device or box.
     SetDesignation(DeviceId, crate::locations::designations::Aspect),
-    /// **Show in Settings**: Settings ▸ Project info ▸ Functions and locations.
+    /// **Show in Settings**: Settings ▸ Project info: the project's details, its functions and locations.
     ShowDesignations,
     /// Open Reports on the BOM tab with Only ? on.
     ShowReports,
     /// **Update from library**: `starterupdate`, every out-of-date built-in symbol.
     UpdateStarters,
+    /// The poles the row names, or the same ones the other way round (`poles`).
+    MarkPoles(DeviceId),
     /// Offer the drawn count (`setprop terminal_blocks`, PE kept): Offer 14.
     OfferDrawn(DeviceId),
     /// Renumber the strip's terminal blocks (`renumber {kind: "terminal_blocks"}`).
@@ -165,7 +171,7 @@ pub enum Fix {
     /// the lone pins lack.
     PlaceMates(DeviceId, crate::symbols::Side),
     /// **Use A-0110 for all**: the most common supplier part number of the part of line
-    /// `n` of the device, or of the item (`article`).
+    /// `n` of the device, or of the item (`partfield`).
     UseArticle(crate::reports::Owner, u8),
     /// **Remove 9**: drop the names line `n`'s `for` lists that the device lacks
     /// (`partline set for`).
@@ -316,6 +322,7 @@ impl Check {
             | Kind::FrameSheetDiffers
             | Kind::CableEndOffPlan
             | Kind::CableEndPlaces
+            | Kind::WireBetweenEnclosures
             | Kind::NoGland
             | Kind::GlandUnsuited
             | Kind::CableBadValue
@@ -325,8 +332,6 @@ impl Check {
             | Kind::ValueUnread
             | Kind::RailFull
             | Kind::RailOverlap
-            | Kind::TrunkingFill
-            | Kind::TrunkingFillNoData
             | Kind::OffFace
             | Kind::FootprintOverlap
             | Kind::FootprintLocation
@@ -368,6 +373,7 @@ impl Check {
             | Kind::SupplyDeadEnd
             | Kind::SupplyShorted
             | Kind::Reversed
+            | Kind::NoPoles
             | Kind::StripNotJoined
             | Kind::StripRuleNotFollowed
             | Kind::ContactBypassed
@@ -527,6 +533,10 @@ pub enum Key {
     DeadEnd(DeviceId),
     /// A DC device connected the wrong way round ([`reversed`]).
     Reversed(DeviceId),
+    /// A protective device whose poles are not marked ([`crate::symbols::poles`]).
+    Poles(DeviceId),
+    /// A motor whose rating does not suit its supply ([`crate::devices::supply`]).
+    MotorSupply(DeviceId),
     /// A strip's terminals of one potential that are not linked ([`miswired`]).
     StripLinks(DeviceId),
     /// A continuation's rows (no partner).
@@ -544,11 +554,13 @@ pub enum Key {
     ReportPages,
     /// A rated subject's own rows.
     Rating(crate::circuits::RatedSubject),
+    /// A load's volt drop from the supply ([`crate::circuits::load_drop`]).
+    LoadDrop(DeviceId),
     /// The count rows, unread devices and the rating table's own rows.
     RatingSummary,
     /// The title block rows (cut values, unknown fields, sheets that differ).
     TitleBlocks,
-    /// The panel layout rows (rails, trunking fill, footprints, devices still to place).
+    /// The panel layout rows (rails, trunking, footprints, devices still to place).
     Panel,
     /// The Power and Heat rows (supplies, potentials, enclosures' heat), from the kept load tree.
     Power,
@@ -631,6 +643,16 @@ pub const PROJECT_SOURCES: [&dyn CheckSource; 4] = [
     &crate::panel::from_3d::rows::From3dRows,
 ];
 
+/// Whether `effect` can change how every wire label of the project reads or how large it is: a setting, a text style or a
+/// wire type, not a wire's own.
+fn changes_every_label(effect: &Effect<'_>) -> bool {
+    use ecad_model::naming::keys::Area;
+    matches!(effect, Effect::Prop { object: ObjectRef::Project | ObjectRef::Standard, key, .. } if matches!(key.area, Area::Wiring | Area::Text))
+        || matches!(effect, Effect::Settings { before, after } if before.wiring != after.wiring)
+        || matches!(effect, Effect::Style { catalogue: ecad_model::StyleCatalogue::Wire | ecad_model::StyleCatalogue::Text, .. })
+        || matches!(effect, Effect::Standard { .. })
+}
+
 /// The subjects a transaction could change (see the module's update map).
 #[derive(Debug, Clone, Default)]
 pub struct Scope {
@@ -654,6 +676,10 @@ pub struct Scope {
     cables: BTreeSet<ecad_model::CableId>,
     /// Pages with a line changed, their slashes' cables already in `cables`.
     slash_pages: BTreeSet<PageId>,
+    /// What every wire label of the project looks like: the pages' own rows measure them.
+    labels: bool,
+    /// Wires with another number, which the whole of their nets shows.
+    renumbered: BTreeSet<WireId>,
     /// The style rows (`crate::styles::checks::touches`).
     pub(crate) styles: bool,
     /// The title block rows (`crate::title_blocks::checks::touches`).
@@ -664,6 +690,8 @@ pub struct Scope {
     pub(crate) power: bool,
     /// The rows of lost pictures ([`images`]).
     pub(crate) images: bool,
+    /// An enclosure, or the tree of locations: a location may be in another enclosure than before.
+    enclosures: bool,
     /// The holders of stored values to check again.
     stored: stored::Touched,
     /// What the project buys, its strips, its cores and its PLC nodes and slots.
@@ -695,11 +723,14 @@ impl Scope {
         self.cable_references.extend(other.cable_references);
         self.cables.extend(other.cables);
         self.slash_pages.extend(other.slash_pages);
+        self.labels |= other.labels;
+        self.renumbered.extend(other.renumbered);
         self.styles |= other.styles;
         self.title_blocks |= other.title_blocks;
         self.panel |= other.panel;
         self.power |= other.power;
         self.images |= other.images;
+        self.enclosures |= other.enclosures;
         self.stored.all |= other.stored.all;
         self.stored.holders.extend(other.stored.holders);
         self.bought.extend(other.bought);
@@ -713,7 +744,7 @@ impl Scope {
             Key::Wire(w) => _ = self.wires.insert(w),
             Key::Route(r) => _ = self.routes.insert(r),
             Key::ConnectionPoint(t) => _ = self.connection_points.insert(t),
-            Key::Device(c) => _ = self.devices.insert(c),
+            Key::Device(c) | Key::LoadDrop(c) => _ = self.devices.insert(c),
             Key::Aid(a) => _ = self.aids.insert(a),
             Key::CableReferences(k) => _ = self.cable_references.insert(k),
             Key::Cable(k) => _ = self.cables.insert(k),
@@ -733,6 +764,8 @@ impl Scope {
             Key::Miswired(_)
             | Key::DeadEnd(_)
             | Key::Reversed(_)
+            | Key::Poles(_)
+            | Key::MotorSupply(_)
             | Key::StripLinks(_)
             | Key::Rating(_)
             | Key::RatingSummary
@@ -758,6 +791,7 @@ impl Scope {
                 self.cables.extend(doc.routes_at(t).flat_map(|r| doc.cables_on_route(r)));
                 self.old_nets.extend(conn.net_of_connection_point(t));
                 self.nodes.insert(ecad_model::Node::ConnectionPoint(t));
+                self.wires.extend(doc.ends_at(t).into_iter().map(|(w, _)| w));
             }
         }
     }
@@ -773,6 +807,7 @@ impl Scope {
     pub fn note(&mut self, doc: &Document, effect: &Effect<'_>) {
         use ecad_model::Node;
         self.styles |= crate::styles::checks::touches(effect);
+        self.labels |= changes_every_label(effect);
         self.title_blocks |= crate::title_blocks::checks::touches(effect);
         self.panel |= crate::panel::checks::touches(doc, effect);
         self.power |= crate::circuits::power_checks::touches(doc, effect);
@@ -788,6 +823,9 @@ impl Scope {
                 // A busbar's "not drawn" row follows its runs.
                 self.devices.extend([before.busbar, after.busbar].into_iter().flatten());
                 self.numbers.extend([before, after].into_iter().filter_map(|w| w.number_text().map(str::to_string)));
+                if before.number_text() != after.number_text() {
+                    self.renumbered.insert(*id);
+                }
             }
             // Made or deleted.
             Effect::Wire { id, before, after } => {
@@ -807,6 +845,7 @@ impl Scope {
                 self.connection_points.insert(*id);
                 self.devices.extend(before.iter().chain(after.iter()).filter_map(|t| t.device()));
                 self.node(doc, Node::ConnectionPoint(*id));
+                self.wires.extend(doc.ends_at(*id).into_iter().map(|(w, _)| w));
             }
             // Another definition may bridge other points.
             Effect::DeviceDefinition { id, .. } => {
@@ -827,6 +866,8 @@ impl Scope {
                         }
                     }
                 }
+                // The cables at its ports, which may name one it has no more.
+                self.cables.extend(doc.cables_at_ports_of(*id));
                 // A sub-part's rows read its device and its siblings' names; a device gone or made a
                 // sub-part, the rows of every sub-part below it.
                 for p in before.iter().chain(after.iter()).filter_map(|d| d.part_of.as_ref()) {
@@ -836,6 +877,11 @@ impl Scope {
                 // A device given another place: its sub-parts with none of their own go with it.
                 if before.map(crate::locations::sub_parts_read) != after.map(crate::locations::sub_parts_read) {
                     self.devices.extend(doc.all_sub_parts_of(*id));
+                }
+                // Where it is says which enclosure its wires end in, and those of its sub-parts.
+                if before.map(|d| (&d.location, &d.part_locations, &d.part_of)) != after.map(|d| (&d.location, &d.part_locations, &d.part_of)) {
+                    let placed = std::iter::once(*id).chain(doc.all_sub_parts_of(*id));
+                    self.wires.extend(placed.flat_map(|c| between_enclosures::wires_at(doc, c)));
                 }
                 self.component(doc, *id);
                 for (t, _) in doc.connection_points_of(*id) {
@@ -873,6 +919,8 @@ impl Scope {
                 // A device's location or function is where the
                 // cables at its points are drawn (`cable-end-off-plan`).
                 if crate::locations::designations::Aspect::of_property(key).is_some() {
+                    let placed = std::iter::once(*c).chain(doc.all_sub_parts_of(*c));
+                    self.wires.extend(placed.flat_map(|c| between_enclosures::wires_at(doc, c)));
                     for (t, _) in doc.connection_points_of(*c) {
                         for (w, _) in doc.ends_at(t) {
                             self.cables.extend(doc.cables_of(w));
@@ -895,6 +943,9 @@ impl Scope {
                 self.cable_references.insert(*k);
                 // The cable's own rows, and every holder of the tags it had or has.
                 self.cables.insert(*k);
+                // The devices at whose network ports it is or was.
+                let ports = before.iter().chain(after.iter()).flat_map(|c| [&c.ends.from.port, &c.ends.to.port]);
+                self.devices.extend(ports.flatten().map(|p| p.device));
                 self.tag_holders(doc, before.iter().chain(after.iter()).filter_map(|c| c.tag_key()));
                 // A cable's tag and cores are part of its members' words.
                 if let Some(cable) = doc.cables().get(k) {
@@ -1057,7 +1108,8 @@ impl Scope {
             // What it buys (`bought` above).
             Effect::LoosePart { .. } => {}
             // The panel rows are their own source (`panel` above).
-            Effect::Enclosure { .. } | Effect::PanelItem { .. } | Effect::Underlay { .. } => {}
+            Effect::Enclosure { .. } => self.enclosures = true,
+            Effect::PanelItem { .. } | Effect::Underlay { .. } => {}
             // The rows of lost pictures say what the images are called and where they are.
             Effect::Image { .. } | Effect::PlacedImage { .. } => self.images = true,
             // The project's default context for every device (rare).
@@ -1071,6 +1123,7 @@ impl Scope {
             // The objects storing an entry that reads otherwise, with their boxes.
             Effect::Designation { before, after } => {
                 use crate::locations::designations::{Aspect, changed_entries};
+                self.enclosures = true;
                 if let Some(b) = before.filter(|b| !after.is_some_and(|a| b.reads_as(a))) {
                     self.renamed.insert(b.code().as_str().trim_start_matches(['+', '=']).to_string());
                 }
@@ -1113,7 +1166,13 @@ impl Scope {
                 }
             }
             // Style records and the standard reach only the style rows (above).
-            Effect::Style { .. } | Effect::Standard { .. } | Effect::FieldRule { .. } | Effect::CheckChoice | Effect::BomOrder => {}
+            Effect::Style { .. }
+            | Effect::Standard { .. }
+            | Effect::FieldRule { .. }
+            | Effect::CheckChoice
+            | Effect::BomOrder
+            | Effect::OutputSet
+            | Effect::Report => {}
         }
     }
 
