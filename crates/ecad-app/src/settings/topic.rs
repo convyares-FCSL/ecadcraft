@@ -30,12 +30,12 @@ use eframe::egui;
 
 use crate::settings::Section;
 use crate::settings::sheets::{Part, Popout};
-use crate::settings::standards_list::{source_tone, source_word};
+use crate::settings::standards_list::{source_tone, source_word, typed_value};
 use crate::shell::app::App;
 
 /// Each topic page's registry groups: the defaults it shows. A group named by no topic stays in Standards alone.
 pub const TOPICS: &[(Section, &[&str])] = &[
-    (Section::Sheet, &["Cover", "Print"]),
+    (Section::Sheet, &["Cover", "Title block", "Report tables", "Print"]),
     (Section::TextStyles, &["Text"]),
     (Section::Tags, &["Tags"]),
     (Section::References, &["Continuations"]),
@@ -349,11 +349,12 @@ pub(crate) fn default_rows(t: &mut App, ui: &mut egui::Ui, id: &str, of: impl Fn
     match todo {
         Some(Do::Chain(key)) => t.open_standards(Some(key)),
         Some(Do::Apply(e, typed)) => {
-            let call = ecad_electrical::styles::commands::defaults::json_stored_text(e, &serde_json::Value::String(typed))
+            let call = typed_value(e, &typed, t.settings.standards.defaults.unit)
+                .and_then(|v| default_cmds::json_stored_text(e, &serde_json::Value::String(v)))
                 .map(|s| default_cmds::call(e.key, Level::Project, Target::Project, Some(&s)));
             let refusal = match call {
                 Ok(c) => t.run_typed::<default_cmds::Setdefault>(&c),
-                Err(err) => Some(err.to_string()),
+                Err(why) => Some(why.to_string()),
             };
             settle(t, e, refusal);
         }

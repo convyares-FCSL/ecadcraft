@@ -98,7 +98,7 @@ fn a_tee_is_a_filled_dot_or_an_angle_in_a_dxf() {
         for e in d.model.iter() {
             match &e.kind {
                 EntityKind::LwPolyline(p) if p.closed && p.vertices.len() == 2 && p.vertices.iter().all(|v| v.bulge == 1.0) => {
-                    assert!((p.const_width - ecad_electrical::wires::TEE_DOT_RADIUS).abs() < 1e-9 && e.common.color == Color::Index(7), "{e:?}");
+                    assert!((p.const_width - 0.5).abs() < 1e-9 && e.common.color == Color::Index(7), "{e:?}");
                     dots += 1;
                 }
                 EntityKind::Line(l) => {

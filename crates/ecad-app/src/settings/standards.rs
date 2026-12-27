@@ -22,7 +22,7 @@ use ecad_widgets::control::TextEntry;
 use ecad_widgets::table::{Changed, Table, TableEvent};
 use eframe::egui::{self, RichText};
 
-use crate::settings::standards_list::{DefaultsSource, source_tone, source_word, value_text};
+use crate::settings::standards_list::{DefaultsSource, source_tone, source_word, typed_value, value_text};
 use crate::settings::style_catalogues::{self as sc, CatalogueSource, DetailState};
 use crate::shell::app::App;
 use crate::shell::bar;
@@ -292,12 +292,13 @@ fn detail(t: &mut App, entry: &'static Entry) -> Option<Detail> {
     let p = t.project.clone()?;
     p.read(&mut t.cad.session, |p, _| {
         let doc = p.ledger.document();
+        let unit = doc.settings().length_unit;
         let r = ecad_model::registry::resolve(doc, entry, Scope::project());
         let chain = ecad_model::registry::chain(doc, entry, Scope::project())
             .into_iter()
-            .map(|(s, v)| (s, v.map(|v| value_text(entry, &ecad_model::registry::Resolved { value: v, from: s }))))
+            .map(|(s, v)| (s, v.map(|v| value_text(entry, &ecad_model::registry::Resolved { value: v, from: s }, unit))))
             .collect();
-        Detail { chain, from: r.from, current: value_text(entry, &r) }
+        Detail { chain, from: r.from, current: value_text(entry, &r, unit) }
     })
     .ok()
 }
@@ -626,11 +627,14 @@ fn detail_ui(t: &mut App, ui: &mut egui::Ui, writable: bool) {
         ui.label(RichText::new(tr!("inspector.checks_tab.the_project_is_read_only")).small().weak());
     }
     let typed = v.edit.trim().to_string();
-    let parsed = ecad_electrical::styles::commands::defaults::json_stored_text(entry, &serde_json::Value::String(typed.clone()));
+    let unit = t.settings.standards.defaults.unit;
+    let parsed = typed_value(entry, &typed, unit)
+        .and_then(|v| ecad_electrical::styles::commands::defaults::json_stored_text(entry, &serde_json::Value::String(v)));
     let changes = match &parsed {
-        Ok(s) => {
-            entry.parse(s).map(|x| value_text(entry, &ecad_model::registry::Resolved { value: x, from: Source::Project })).filter(|n| *n != d.current)
-        }
+        Ok(s) => entry
+            .parse(s)
+            .map(|x| value_text(entry, &ecad_model::registry::Resolved { value: x, from: Source::Project }, unit))
+            .filter(|n| *n != d.current),
         Err(_) => None,
     };
     if let (Err(e), false) = (&parsed, typed.is_empty() || typed == d.current) {

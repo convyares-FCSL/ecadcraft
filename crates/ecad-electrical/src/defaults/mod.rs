@@ -34,6 +34,14 @@ pub fn find(key: &str) -> Option<&'static Entry> {
     data::DATA.entries().find(|e| e.key == key)
 }
 
+/// A line's weight, in millimetres.
+pub(crate) const LINE_WEIGHT: Kind = Kind::Length { min: 0.13, max: 1.0 };
+
+/// The line weight `entry` gives `doc`, in hundredths of a millimetre as the page draws it.
+pub fn line_weight(doc: &Document, entry: &Entry) -> u16 {
+    (resolve(doc, entry, Scope::project()).number() * 100.0).round() as u16
+}
+
 /// What [`users`] counts for `entry`: `"devices"`, `"wires"` or `"pages"`.
 pub fn users_noun(entry: &Entry) -> &'static str {
     let area = entry.key.split('.').next().unwrap_or_default();

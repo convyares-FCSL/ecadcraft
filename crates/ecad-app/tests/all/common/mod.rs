@@ -181,6 +181,20 @@ impl Drop for Tmp {
     }
 }
 
+/// Frames until the project that closes is in its file and the other one is read: on a slow disk the window says `Saving`
+/// first, then what it opens. Whether a project is open.
+pub(crate) fn saved_and_opened(h: &mut Harness<'static, App>) -> bool {
+    let start = std::time::Instant::now();
+    h.run_steps(4);
+    while h.query_by_id("ecad.saving.cancel").is_some() || h.state().files.opening.is_some() {
+        assert!(start.elapsed() < std::time::Duration::from_secs(300), "it says {:?} for ever", h.state().files.opening);
+        let _ = h.state_mut().wait_opened(std::time::Duration::from_millis(5));
+        h.run_steps(1);
+    }
+    h.run_steps(4);
+    h.state_mut().status().is_some_and(|s| s.file.path.is_some())
+}
+
 /// Start the tool labelled `label` ([`ecad_app::commands::tools::TOOLS`]) on the selection.
 pub(crate) fn press(h: &mut Harness<'static, App>, label: &str) {
     let tool = ecad_app::commands::tools::TOOLS.iter().find(|t| t.label == label).unwrap_or_else(|| panic!("no tool {label}"));

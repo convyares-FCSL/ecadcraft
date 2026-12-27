@@ -109,9 +109,6 @@ pub const END_NAME_DERIVED: &str = "The name at an open end is drawn from the po
 pub const ORDER_DERIVED: &str =
     "The number shows the order the net is wired in. Change the order in the wire's Properties, or hide it with Wire order.";
 
-/// The radius (mm) of a T's dot, and of a jumper bar's.
-pub const TEE_DOT_RADIUS: f64 = 0.5;
-
 /// The continuation name rule, in words.
 pub(crate) const NAME_RULE: &str = "A continuation name is 1 to 16 letters, digits or + - / . _";
 

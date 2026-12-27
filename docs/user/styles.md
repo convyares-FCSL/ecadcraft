@@ -259,6 +259,25 @@ Turning off **Leading - on tags** rewrites every device and cable tag in one und
 Typed: `projectprops {"tag_dash":false}`, `projectprops {"tag_case":"typed"}`,
 `tagsettings {}` (tag padding and each symbol's prefix).
 
+### What a printed page looks like
+
+The sizes ECAD prints with are defaults too: for one project here, or for the company in its standard. Leave them alone and
+every page prints as it always has.
+
+| Page of Settings | What you set |
+| --- | --- |
+| **Sheet and frame** | The built-in title block's rows and columns, its Rev box and how many revisions it lists; the cover's lines, symbols, logo and text sizes; the rows, heading and line weight of report tables |
+| **Terminals and connectors** | A strip page's column width, body, leads and margins, the space between jumper bars and between cable bars, and the box of a cable |
+| **Wires and cables** | The line weight of a whole cable and of a busbar, and the diameter of a junction's dot |
+
+- The built-in title block stays 40 mm high, so the drawing above it keeps its room: its bottom row takes what the two above
+  it leave. A block of your own is drawn as you made it.
+- The cover's sizes are for A3 and follow the sheet. A legend with too many symbols for the page draws them smaller, and
+  says how many more there are.
+- Taller table rows put fewer on a sheet, so a report may take more sheets, and the numbers of the pages after it may need another look.
+- A length is in the project's unit; type another with it (`0.5 in`, `12.5 mm`). Line weights are always in millimetres. A
+  size outside its range is refused, and the range is said.
+
 ## Limits
 
 - A device's own text style changes the height, weight and colour of its texts; the font stays the

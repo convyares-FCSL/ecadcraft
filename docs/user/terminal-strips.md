@@ -397,7 +397,8 @@ say, or of the next machine. The row then says **New sheet**, the choice stays w
 **No new sheet of the plan here** takes it back.
 
 A terminal plan page's style is `table` or `graphic`: Settings ▸ Standards ▸ **Terminal strip pages ▸
-Terminal plan style**, for the project or one page. The same group holds the layout lengths. On A4 and
+Terminal plan style**, for the project or one page. The same group holds the layout lengths, the space between bars and a cable's box;
+a company's standard may set them all. On A4 and
 Letter landscape a graphic page has no room for the text of a cable's far end; the cable's box and each lead's target
 stay. Text sizes follow the text styles (a terminal's number is the connection point label's, 1.8 mm). Everything prints in ink but
 a PE level's green and yellow; printed black, a PE level's green stripes are an ink hatch and the yellow ones are

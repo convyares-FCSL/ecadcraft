@@ -614,7 +614,7 @@ The app looks and feels finished to someone who opens it for the first time.
 | SET-4 W | Project details that print: title, site, company, customer and project number, each with one name, one box and a place in the title block, where you see and choose what fills each field | Built: a picture of the title block in **Settings ▸ Project info** with each field lit where it prints | Design |
 | SET-11 ✓ | User fields: up to five for each type of object (device, cable, enclosure, loose item, page), named in Settings for the company or the project, and filled in on each object | Built. Wires and locations have none | Owner |
 | SET-6 W | Which fields are required, set in Settings, Checks | Built, the project's own details too; **Require none** turns them all off | Design |
-| SET-7 | Every built-in look editable as a default: title block rows, cover sizes, strip look, line weights | Partly | Owner |
+| SET-7 W | Every built-in look editable as a default: title block rows, cover sizes, strip look, line weights | Built: the title block's rows and columns, the cover, report tables, strip pages, and the lines of cables, busbars and junction dots, for the project or the company. The boxes of the network and PLC node pages and the lines on panel pages are still fixed | Owner |
 | FIL-36 W | ECAD keeps a copy of each project, one a day, for the last seven days it was opened, in its own folder on this computer; a file that cannot be read offers them, with their dates, and opens one as a new file | Built | Owner |
 
 **Agents**

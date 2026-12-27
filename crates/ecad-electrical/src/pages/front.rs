@@ -18,6 +18,7 @@ use ecad_model::{DefinitionId, Document, StyleRef};
 
 use crate::CmdError;
 use crate::checks::Sentence;
+use crate::defaults::pages as look;
 use crate::language::{Language, Prints};
 use crate::pages::frames::FrameInput;
 use ecad_model::look::TextKind;
@@ -30,16 +31,10 @@ pub const MAX_NOTE_CHARS: usize = 400;
 pub const NOTES_TOO_LONG: &str = "The cover takes up to 40 notes of 400 characters.";
 /// The A3 drawing area's width the layout is measured on.
 const A3_W: f64 = 390.0;
-/// The cover's sizes, millimetres on A3: a line of text; a block's title band; the gap between
-/// blocks; a legend cell and its row.
-const LINE_MM: f64 = 7.0;
+/// A block's title band, and the space under a legend cell, millimetres on A3.
 const HEAD_MM: f64 = 16.0;
-const BLOCK_GAP_MM: f64 = 8.0;
-const CELL_W_MM: f64 = 18.0;
-const CELL_H_MM: f64 = 13.0;
-const CELL_ROW_MM: f64 = 17.0;
-/// The width of the logo's box, and the space above and below it.
-const LOGO_W_MM: f64 = 65.0;
+const CELL_GAP_MM: f64 = 4.0;
+/// The space above and below the logo.
 const LOGO_GAP_MM: f64 = 5.0;
 /// Most legend columns; the cells spread evenly over the rows they need (8 cells: two rows of 4),
 /// so no row is left half empty.
@@ -470,10 +465,11 @@ pub fn layout(doc: &Document, input: &FrameInput, cover_mm: f64) -> Layout {
     let customer_y = heading_y - (cover_mm / 2.0 + 6.0 * s);
     let y = customer_y - 10.0 * s;
 
-    let gap = BLOCK_GAP_MM * s;
+    let mm = |e: &ecad_model::registry::Entry| ecad_model::registry::resolve(doc, e, ecad_model::registry::Scope::project()).number() * s;
+    let gap = mm(&look::COVER_GAP);
     let (bl, br) = (l + 10.0 * s, r - 10.0 * s);
     let half = (br - bl - gap) / 2.0;
-    let line_h = LINE_MM * s;
+    let line_h = mm(&look::COVER_LINE);
     let head_h = HEAD_MM * s;
     let pad = 5.0 * s;
 
@@ -493,7 +489,9 @@ pub fn layout(doc: &Document, input: &FrameInput, cover_mm: f64) -> Layout {
     let legend: Vec<(Cell, EditedRow)> =
         if on(Block::SymbolLegend) { legend_rows(doc).into_iter().filter(|(_, r)| r.shown).collect() } else { Vec::new() };
     let cells: Vec<Cell> = legend.iter().map(|(c, _)| c.clone()).collect();
-    let (big, small_cell) = ((CELL_W_MM * s, CELL_H_MM * s, CELL_ROW_MM * s), (10.0 * s, 7.0 * s, 10.0 * s));
+    let (width, height) = (mm(&look::COVER_SYMBOL_WIDTH), mm(&look::COVER_SYMBOL_HEIGHT));
+    let big = (width, height, height + CELL_GAP_MM * s);
+    let small_cell = (width.min(10.0 * s), height.min(7.0 * s), 10.0 * s);
     let legend_room = (y - b) - row1 - row3 - gap * [row1, row3].iter().filter(|h| **h > 0.0).count() as f64;
     let rows_needed = cells.len().div_ceil(LEGEND_COLUMNS).max(1);
     let columns = cells.len().div_ceil(rows_needed).clamp(3, LEGEND_COLUMNS);
@@ -512,7 +510,7 @@ pub fn layout(doc: &Document, input: &FrameInput, cover_mm: f64) -> Layout {
     let fit = LegendFit { shown: if on(Block::SymbolLegend) { take } else { 0 }, all: cells.len() };
     Layout {
         area: (l, b, r, t),
-        logo: (bl, y + LOGO_GAP_MM * s, bl + LOGO_W_MM * s, t - LOGO_GAP_MM * s),
+        logo: (bl, y + LOGO_GAP_MM * s, bl + mm(&look::COVER_LOGO_WIDTH), t - LOGO_GAP_MM * s),
         s,
         heading_y,
         customer_y,
