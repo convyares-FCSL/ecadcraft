@@ -491,7 +491,7 @@ fn put(line: &mut ecad_model::objects::parts::PartLine, field: PartField, value:
 pub(crate) fn plan_partfield(
     keyed: &crate::reports::accessories::Keyed<'_>, manufacturer_part_no: &str, manufacturer: Option<&str>, field: PartField, value: Option<&str>,
 ) -> Result<PartFieldPlan, CmdError> {
-    use crate::terminal_strips::parts::{Owner as StripOwner, Slot, own, set_ops};
+    use crate::terminal_strips::parts::{Owner as StripOwner, Slot, own, put_all, set_ops};
     use ecad_model::objects::parts::PartLine;
     let doc = keyed.doc;
     let pn = Some(manufacturer_part_no.trim()).filter(|t| !t.is_empty()).ok_or(CmdError::input("`manufacturer_part_no` is required"))?;
@@ -506,9 +506,9 @@ pub(crate) fn plan_partfield(
     }
     let mut counts: Vec<([&str; 2], usize)> = Vec::new();
     let mut ops = Vec::new();
-    // A strip's slots (and the project's) change in one op per owner; a device's own part and a connector's halves in one per
-    // device.
-    let mut slots: Vec<(StripOwner, Vec<(Slot<'_>, PartLine)>)> = Vec::new();
+    // The project's defaults change in one op; a device's own part, a connector's halves and a strip's slots in one per
+    // device, planned on the device as `keyed` has it, so its part lines stay.
+    let mut defaults: Vec<(Slot<'_>, PartLine)> = Vec::new();
     let mut devices: BTreeMap<DeviceId, ecad_model::Device> = BTreeMap::new();
     for t in &places {
         match counts.iter_mut().find(|(what, _)| *what == t.what()) {
@@ -539,9 +539,12 @@ pub(crate) fn plan_partfield(
             PartPlace::Strip(owner, slot) => {
                 let mut line = own(doc, *owner, slot);
                 put(&mut line, field, value)?;
-                match slots.iter_mut().find(|(o, _)| o == owner) {
-                    Some((_, v)) => v.push((slot.clone(), line)),
-                    None => slots.push((*owner, vec![(slot.clone(), line)])),
+                match owner {
+                    StripOwner::Project => defaults.push((slot.clone(), line)),
+                    StripOwner::Strip(c) => {
+                        let Some(d) = keyed.device(*c) else { continue };
+                        put_all(doc, *c, devices.entry(*c).or_insert_with(|| d.clone()), vec![(slot.clone(), line)])?;
+                    }
                 }
             }
             PartPlace::Item(id) => {
@@ -571,9 +574,7 @@ pub(crate) fn plan_partfield(
         Some(Op::ModifyDevice { id, before, after })
     });
     ops.splice(0..0, changed);
-    for (owner, edits) in slots {
-        ops.extend(set_ops(doc, owner, edits)?);
-    }
+    ops.extend(set_ops(doc, StripOwner::Project, defaults)?);
     let used = |([one, many], n): &([&str; 2], usize)| format!("{n} {}", if *n == 1 { one } else { many });
     let used = counts.iter().map(used).collect::<Vec<_>>().join(", ");
     let (n, name) = (places.len(), field.label());
