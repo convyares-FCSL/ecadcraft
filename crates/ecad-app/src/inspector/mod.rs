@@ -764,7 +764,7 @@ pub struct Inspector {
 const SYMBOL_KINDS: [TextKind; 4] = [TextKind::Tag, TextKind::PointLabel, TextKind::Description, TextKind::ManufacturerPartNo];
 
 /// A value as the inspector shows it: a show word in words, else as the Standards table.
-fn shown(e: &Entry, r: &ecad_model::registry::Resolved<'_>) -> String {
+fn shown(doc: &ecad_model::Document, e: &Entry, r: &ecad_model::registry::Resolved<'_>) -> String {
     if e.key.ends_with(".show") {
         use ecad_model::look::Shown;
         return match <Shown as ecad_model::Word>::parse(r.word()).unwrap_or_default() {
@@ -773,7 +773,7 @@ fn shown(e: &Entry, r: &ecad_model::registry::Resolved<'_>) -> String {
             Shown::On => tr!("inspector.shown_on_the_page").into(),
         };
     }
-    crate::settings::standards_list::value_shown(e, &crate::settings::standards_list::value_text(e, r))
+    crate::settings::standards_list::value_shown(e, &crate::settings::standards_list::value_text(e, r, doc.settings().length_unit))
 }
 
 /// A style choice's row: the chosen style's name, the catalogue's styles, and the
@@ -952,7 +952,7 @@ fn rows_for(doc: &ecad_model::Document, what: What) -> Built {
             };
             let (value, styles, dangling) = match e.kind {
                 Kind::Style(cat) => style_row(doc, e, cat, scope, &r),
-                _ => (shown(e, &r), Vec::new(), None),
+                _ => (shown(doc, e, &r), Vec::new(), None),
             };
             Row {
                 key: e.key,

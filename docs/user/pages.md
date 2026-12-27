@@ -106,7 +106,8 @@ The frame and title block are derived: a click on a frame line selects nothing a
 The built-in frame's title block shows the project's and the page's facts: a revision table (newest at
 the top), a logo box with the Company under it, Site, Project number, Project title, Customer, Status, Title, Drawing no.,
 Rev, Function, Location, Size, and the Page, Next and Of counters. The values come from **Settings ▸ Project info** and the
-page's properties; nothing is drawn by hand, and a value left blank prints blank.
+page's properties; nothing is drawn by hand, and a value left blank prints blank. Its rows, columns and number of revisions
+are set in **Settings ▸ Sheet and frame** ([styles](styles.md#what-a-printed-page-looks-like)).
 
 **Settings ▸ Project info** shows a picture of the title block of the page shown, with what it prints now, also while you
 type. Each of the project's own fields is lit where it prints: click one to go to its box. A field that no title block of

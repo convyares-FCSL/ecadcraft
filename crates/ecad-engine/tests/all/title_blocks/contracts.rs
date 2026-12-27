@@ -7,6 +7,7 @@ use ecad_engine::pages::frame::{self, FrameInput};
 use ecad_model::document::book::Book;
 use ecad_model::document::sheet::{self, SheetSpec};
 use ecad_model::objects::title_block::{Binding, BlockItem, IfEmpty, Rect, TextDraw, TitleBlockLayout};
+use ecad_model::registry::Kind;
 use ecad_model::{PageId, Primitive, Pt};
 use serde_json::{Value, json};
 use {ecad_drawing_style::title_blocks::house, ecad_engine::title_blocks::dxf};
@@ -101,16 +102,16 @@ fn the_house_block_prints_every_project_field() {
 #[test]
 fn the_house_block_fits_every_preset() {
     let doc = ecad_model::Document::default();
-    let text = frame::FrameText::of(&doc);
+    let (text, sizes) = (frame::FrameText::of(&doc), house::Sizes::of(&doc));
     let mut last = (0.0, 0.0);
     let mut presets = sheet::PRESETS;
     presets.sort_by_key(|p| p.1);
-    let whole = house::house(400.0, &text).items.len();
+    let whole = house::house(400.0, &text, &sizes).items.len();
     let mut without = Vec::new();
     for (name, ..) in presets {
         let spec = SheetSpec::preset(name).unwrap();
         let w = sheet::frame_width(&spec, &sheet::Margins::default());
-        let l = house::house(w, &text);
+        let l = house::house(w, &text, &sizes);
         l.check().unwrap_or_else(|e| panic!("{name}: {e}"));
         assert_eq!(l.size, (w, 40.0), "{name}");
         match l.items.iter().find_map(|i| if let BlockItem::RevTable { at, .. } = i { Some(at.w) } else { None }) {
@@ -133,6 +134,39 @@ fn the_house_block_fits_every_preset() {
     assert_eq!(without, ["A4 portrait", "Legal portrait", "Letter portrait"]);
 }
 
+/// The smallest and largest rows, columns and Rev box, in every mix that squeezes something, still make a block that keeps
+/// its bounds with no box turned inside out; and the page open in the window follows each one.
+#[test]
+fn the_house_block_holds_together_at_the_ends_of_every_range() {
+    use ecad_electrical::defaults::pages::TITLE_BLOCK_ENTRIES;
+    let mut h = H::new(0x0553);
+    for mix in 0..1u32 << TITLE_BLOCK_ENTRIES.len() {
+        // All of the small and large mixes would be many commands: those where neighbours pull against each other.
+        if ![0, 0b111_1111, 0b010_0011, 0b010_0000, 0b101_1100].contains(&mix) {
+            continue;
+        }
+        for (i, e) in TITLE_BLOCK_ENTRIES.iter().enumerate() {
+            let (Kind::Length { min, max } | Kind::Number { min, max }) = e.kind else { panic!("{}", e.key) };
+            h.run("setdefault", json!({"key": e.key, "value": if mix >> i & 1 == 1 { max } else { min }})).unwrap();
+            h.check();
+        }
+        let doc = h.doc();
+        let (text, sizes) = (frame::FrameText::of(&doc), house::Sizes::of(&doc));
+        for (name, ..) in sheet::PRESETS {
+            let w = sheet::frame_width(&SheetSpec::preset(name).unwrap(), &sheet::Margins::default());
+            let l = house::house(w, &text, &sizes);
+            l.check().unwrap_or_else(|e| panic!("{name} {mix:b}: {e}"));
+            for i in &l.items {
+                let b = i.bounds().unwrap();
+                assert!(b.x >= -1e-9 && b.right() <= w + 1e-9 && b.y >= -1e-9 && b.top() <= 40.0 + 1e-9, "{name} {mix:b}: {i:?}");
+                if !matches!(i, BlockItem::Line { .. }) {
+                    assert!(b.w > 5.0 && b.h > 2.5, "{name} {mix:b}: {i:?}");
+                }
+            }
+        }
+    }
+}
+
 /// Rows B and C: a frame made from the built-in returns the house items, draws the same, and a
 /// field moved and saved moves on the page; one undo puts it back.
 #[test]
@@ -144,7 +178,7 @@ fn a_frame_from_the_built_in_draws_the_same_and_follows_its_body() {
     let id = new_frame(&mut h, "A3");
     let body = body_of(&mut h, &id);
     let doc = h.doc();
-    let want = house::house(400.0, &frame::FrameText::of(&doc));
+    let want = house::house(400.0, &frame::FrameText::of(&doc), &house::Sizes::of(&doc));
     assert_eq!(body["items"].as_array().unwrap().len(), want.items.len());
     h.run("setdefault", json!({"key": "print.frame.style", "level": "project", "value": id})).unwrap();
     assert_eq!(frame_parts(&mut h, page), before, "choosing the copy changes nothing visible");

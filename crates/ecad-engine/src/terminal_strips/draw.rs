@@ -41,23 +41,20 @@ pub(crate) const MAX_FAR_DEVICES: usize = 3;
 /// The first jumper bar's height above the band's centre line, clear of the terminals' numbers.
 const JUMPER_BAR_FIRST_MM: f64 = 3.0;
 /// On a strip with a bar past a fuse or disconnect terminal: the first bar's distance inside the band's edge, the
-/// spacing of the next ones inwards, and the least half height left between the two sides for the fuse and the number.
+/// spacing of the next ones inwards as a part of the space between jumper bars, and the least half height left between the two sides for the fuse and the number.
 const CLAMP_BAR_EDGE_MM: f64 = 1.75;
-const CLAMP_BAR_LANE_MM: f64 = 1.5;
+const CLAMP_BAR_LANE: f64 = 0.75;
 const BREAK_HALF_MM: f64 = 4.2;
 /// The number and the place beside a fuse: their distance from the column's centre.
 const BESIDE_BREAK_MM: f64 = 3.0;
 /// A potential's name's distance from the band.
 const POTENTIAL_GAP_MM: f64 = 1.6;
-/// Lane spacing (`ecad.strip.lane-gap`): cable bars.
-const CABLE_LANE_MM: f64 = 2.5;
 /// `ecad.jumper bar-stub`: a jumper bar's continuation past the sheet's first or last column.
 const JUMPER_BAR_STUB_MM: f64 = 4.0;
 /// Two leads on one side sit this far either side of the column centre.
 const LEAD_OFFSET_MM: f64 = 1.5;
-/// Cable box: width and height.
-const BOX_W_MM: f64 = 8.0;
-const BOX_H_MM: f64 = 24.0;
+/// The line that joins the levels of a terminal bridged inside it, hundredths of a millimetre.
+const BRIDGE_WEIGHT: u16 = 70;
 /// The spacing of the lines under a cable's arrow (each far device's tag, description and location).
 const FAR_LINE_MM: f64 = 2.4;
 /// An end device's box: its height beyond the targets.
@@ -229,6 +226,8 @@ struct Draws {
     wire: TextDraw,
     cable: TextDraw,
     description: TextDraw,
+    /// A cable's line; its bar is twice as heavy.
+    cable_weight: u16,
 }
 
 /// The content of sheet `i` of graphic `connection_points` page `page` (paper millimetres, sheet origin at
@@ -250,6 +249,7 @@ pub(crate) fn content(doc: &Document, page: PageId, input: &FrameInput, i: usize
         wire: draw(TextKind::WireLabel),
         cable: draw(TextKind::CableText),
         description: draw(TextKind::Description),
+        cable_weight: draws.cable_weight,
     };
     // A short area scales the leads (texts keep their heights), and has its band in the middle: cables are on both sides.
     let short = t - b < SCALE_BELOW_MM;
@@ -573,7 +573,7 @@ fn level_boxes(pen: &mut Pen, placed: &[Placed<'_>], g: &Geometry, yc: f64) {
                     && xs.len() > 1
                 {
                     let y = yc - half + 1.5 + k as f64 * 1.0;
-                    pen.line_w((*a, y), (*z, y), ecad_electrical::cables::layout::CABLE_WEIGHT);
+                    pen.line_w((*a, y), (*z, y), BRIDGE_WEIGHT);
                 }
             }
         }
@@ -617,12 +617,12 @@ impl BarLanes {
         if !s.acc.jumper_bars.iter().any(|l| breaks(l.rows())) && !bridge_lines.iter().any(|b| breaks(bridge_rows(b))) {
             let lanes = s.acc.jumper_bars.iter().map(|l| l.lane).max().unwrap_or(0);
             let one =
-                || Lanes { first: yc + JUMPER_BAR_FIRST_MM, pitch: pitch(lanes, JUMPER_BAR_LANE_MM, (half - 1.0 - JUMPER_BAR_FIRST_MM).max(1.0)) };
+                || Lanes { first: yc + JUMPER_BAR_FIRST_MM, pitch: pitch(lanes, g.jumper_bar_gap, (half - 1.0 - JUMPER_BAR_FIRST_MM).max(1.0)) };
             return BarLanes {
                 clamp_1: one(),
                 clamp_2: one(),
                 between: None,
-                bridges: BridgeLanes::Lower(Lanes { first: yc - JUMPER_BAR_FIRST_MM, pitch: -JUMPER_BAR_LANE_MM }),
+                bridges: BridgeLanes::Lower(Lanes { first: yc - JUMPER_BAR_FIRST_MM, pitch: -g.jumper_bar_gap }),
             };
         }
         // How many lanes each side's bars use, and its bridges.
@@ -636,7 +636,7 @@ impl BarLanes {
             let room = ((first - yc).abs() - BREAK_HALF_MM).max(0.5);
             let (bars, bridges) = (bars(side), bridges(side));
             let last = (bars + bridges).checked_sub(1);
-            let pitch = pitch(last.unwrap_or(0), CLAMP_BAR_LANE_MM, room) * inwards;
+            let pitch = pitch(last.unwrap_or(0), CLAMP_BAR_LANE * g.jumper_bar_gap, room) * inwards;
             let inner = last.map_or(first - inwards * (CLAMP_BAR_EDGE_MM - 1.0), |n| first + n as f64 * pitch + inwards * (DOT_MM + 0.3));
             (Lanes { first, pitch }, Lanes { first: first + bars as f64 * pitch, pitch }, inner)
         };
@@ -867,8 +867,8 @@ fn cables(
     let used = lane_end.len().max(1);
     // The box past the last lane, kept inside the area with the largest registry values.
     let keep = |y: f64, margin: f64| if up { y.min(fr.t - margin) } else { y.max(fr.b + margin) };
-    let near = keep(bar0 + d * ((used - 1) as f64 * CABLE_LANE_MM + 3.0), 8.0);
-    let far_edge = keep(near + d * BOX_H_MM, 4.0);
+    let near = keep(bar0 + d * ((used - 1) as f64 * g.cable_gap + 3.0), 8.0);
+    let far_edge = keep(near + d * g.cable_box.1, 4.0);
     let (box_lo, box_hi) = (near.min(far_edge), near.max(far_edge));
     // A cable already on an earlier sheet of this strip, on this side, says `(cont.)`.
     let clamp = if up { 1 } else { 2 };
@@ -880,14 +880,14 @@ fn cables(
         .flat_map(|r| r.side(clamp).into_iter().filter_map(|c| c.cable.as_ref().map(|(k, _)| *k)))
         .collect();
     for ((k, a, b, tag, far), lane) in order.iter().zip(&lanes) {
-        let y = bar0 + d * *lane as f64 * CABLE_LANE_MM;
+        let y = bar0 + d * *lane as f64 * g.cable_gap;
         // Each core's lead runs on past its target to the bar.
         for (x, _) in leads.iter().filter(|(_, c)| c.cable.as_ref().is_some_and(|(ck, _)| ck == k)) {
             pen.line((*x, leads_end), (*x, y));
         }
-        pen.line_w((*a - 1.0, y), (*b + 1.0, y), ecad_electrical::cables::layout::CABLE_WEIGHT.saturating_mul(2));
+        pen.line_w((*a - 1.0, y), (*b + 1.0, y), lk.cable_weight.saturating_mul(2));
         // The box past the bar's first lead, joined to the bar.
-        let (bx0, bx1) = (a - BOX_W_MM / 2.0, a + BOX_W_MM / 2.0);
+        let (bx0, bx1) = (a - g.cable_box.0 / 2.0, a + g.cable_box.0 / 2.0);
         pen.line((*a, y), (*a, near));
         pen.rect((bx0, box_lo), (bx1, box_hi));
         let room = Some(box_hi - box_lo - 2.0);

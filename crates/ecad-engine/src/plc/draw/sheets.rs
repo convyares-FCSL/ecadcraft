@@ -9,7 +9,6 @@ use ecad_model::{Document, LengthUnit, PageId};
 use ecad_electrical::checks::Sentence;
 use ecad_electrical::language::{Language, Prints};
 use ecad_electrical::pages::frames::LABEL_ACI;
-use ecad_electrical::pages::frames::THIN_WEIGHT;
 use ecad_electrical::pages::generated::Goes;
 use ecad_electrical::plc::ChannelState;
 use ecad_electrical::plc::iolist::{self, IoColumn};
@@ -35,13 +34,13 @@ pub(crate) fn io_sheet(doc: &Document, page: PageId, plc: Option<&Plc>, d: &mut 
     let (heading, header, cell) = (draw(TextKind::TableHeading), draw(TextKind::TableHeader), draw(TextKind::Table));
     let slots = plc.map(iolist::slots_in_order).unwrap_or_default();
     let Some(plc) = plc.filter(|_| !slots.is_empty()) else {
-        d.text((a.l + 1.0, a.t - row_mm() / 2.0), cell, lang.say(iolist::NO_SLOTS), HAlign::Left, None, Some(a.r - a.l - 2.0));
+        d.text((a.l + 1.0, a.t - row_mm(doc) / 2.0), cell, lang.say(iolist::NO_SLOTS), HAlign::Left, None, Some(a.r - a.l - 2.0));
         return;
     };
     let fitted = plc.io_fitted(doc, narrow(doc, page));
     let sheets = io_pack(plc, ecad_electrical::pages::generated::rows_per_sheet(doc, page), fitted.as_deref());
     let Some(segs) = sheets.get(i) else { return };
-    let line = row_mm();
+    let line = row_mm(doc);
     let mut y = a.t;
     for (k, seg) in segs.iter().enumerate() {
         let Some(slot) = slots.get(seg.group) else { continue };
@@ -119,7 +118,7 @@ pub(crate) fn test_sheet(doc: &Document, page: PageId, plc: Option<&Plc>, d: &mu
     let draw = |k| ecad_drawing_style::text::fonts::text_draw_of(draws, k, unit);
     let lang = Language::of(doc);
     let (heading, header, cell) = (draw(TextKind::TableHeading), draw(TextKind::TableHeader), draw(TextKind::Table));
-    let line = row_mm();
+    let line = row_mm(doc);
     let made = plc.map(|p| p.test_groups(doc, narrow(doc, page))).unwrap_or_default();
     let groups = made.as_slice();
     let Some(plc) = plc.filter(|_| !groups.is_empty()) else {
@@ -137,7 +136,7 @@ pub(crate) fn test_sheet(doc: &Document, page: PageId, plc: Option<&Plc>, d: &mu
             y -= line;
         }
         let (Some(group), Some(slot)) = (groups.get(seg.group), slots.get(seg.group)) else {
-            signatures(d, a, y, lang, (heading, header, cell));
+            signatures(doc, d, a, y, lang, (heading, header, cell));
             continue;
         };
         let said = |words: String, again: bool| if again { lang.said(&carried_on(words)) } else { words };
@@ -167,7 +166,7 @@ pub(crate) fn test_sheet(doc: &Document, page: PageId, plc: Option<&Plc>, d: &mu
                 }
                 if *c == TestColumn::Tested {
                     let (cx, cy) = (x + w / 2.0, y - high / 2.0);
-                    d.rect((cx - TICK / 2.0, cy - TICK / 2.0), (cx + TICK / 2.0, cy + TICK / 2.0), THIN_WEIGHT, None);
+                    d.rect((cx - TICK / 2.0, cy - TICK / 2.0), (cx + TICK / 2.0, cy + TICK / 2.0), d.rule_weight, None);
                 }
                 x += w;
             }
@@ -178,8 +177,8 @@ pub(crate) fn test_sheet(doc: &Document, page: PageId, plc: Option<&Plc>, d: &mu
 }
 
 /// The signatures at the end of the test sheet, from `y` down: who, their name, signature and date.
-fn signatures(d: &mut Draw, a: Area, mut y: f64, lang: Language, (heading, header, cell): (TextDraw, TextDraw, TextDraw)) {
-    let line = row_mm();
+fn signatures(doc: &Document, d: &mut Draw, a: Area, mut y: f64, lang: Language, (heading, header, cell): (TextDraw, TextDraw, TextDraw)) {
+    let line = row_mm(doc);
     let widths: Vec<f64> = testsheet::SIGN_COLUMNS.iter().map(|(_, w)| w * a.scale).collect();
     let total: f64 = widths.iter().sum();
     d.text((a.l, y - line / 2.0), heading, lang.say(testsheet::SIGNATURES), HAlign::Left, None, Some(total));
@@ -231,7 +230,7 @@ fn dashed_rect(d: &mut Draw, (x0, y0): (f64, f64), (x1, y1): (f64, f64)) {
 /// One square in ink at (x, y) its lower left: used filled (hatched), spare open, reserved half
 /// filled on the diagonal.
 fn square(d: &mut Draw, x: f64, y: f64, s: ChannelState) {
-    d.rect((x, y), (x + SQUARE, y + SQUARE), THIN_WEIGHT, None);
+    d.rect((x, y), (x + SQUARE, y + SQUARE), d.rule_weight, None);
     let step = SQUARE / 6.0;
     match s {
         ChannelState::Used => {
@@ -269,7 +268,7 @@ fn tile(doc: &Document, d: &mut Draw, draws: &DrawStyles, unit: LengthUnit, t: &
         d.text(at(10.0), draw(TextKind::Tag), &t.tag, HAlign::Left, None, room);
         return;
     }
-    d.rect((x, foot_y), (x + TILE_W, y), THIN_WEIGHT, None);
+    d.rect((x, foot_y), (x + TILE_W, y), d.rule_weight, None);
     d.text((x + TILE_W / 2.0, foot_y - TILE_TAG / 2.0), draw(TextKind::Tag), &t.tag, HAlign::Center, None, Some(TILE_W));
     // `Slot 2` and the kind words, the description (else the
     // type name), the squares, the range, then `9 of 16 used` and the place of the first run.
@@ -311,7 +310,7 @@ pub(crate) fn node_sheet(doc: &Document, plc: Option<&Plc>, d: &mut Draw, draws:
     let draw = |k| ecad_drawing_style::text::fonts::text_draw_of(draws, k, unit);
     let lang = Language::of(doc);
     let Some(plc) = plc.filter(|p| !p.nodes.is_empty() || !p.slots.is_empty()) else {
-        d.text((a.l + 1.0, a.t - row_mm() / 2.0), draw(TextKind::Table), lang.say(NO_NODES), HAlign::Left, None, Some(a.r - a.l - 2.0));
+        d.text((a.l + 1.0, a.t - row_mm(doc) / 2.0), draw(TextKind::Table), lang.say(NO_NODES), HAlign::Left, None, Some(a.r - a.l - 2.0));
         return;
     };
     let (groups, sheets, per) = node_pack(plc, a.r - a.l, a.t - a.b);

@@ -52,6 +52,13 @@ fn the_projects_logo_is_on_every_page_and_the_cover_and_in_the_pdf_once() {
     let big = if a.size.x > b.size.x { a } else { b };
     assert!(big.size.x > 1.5 * at.size.x && big.center.y > 200.0, "{big:?}");
 
+    // Its width there is the project's.
+    let width = big.size.x;
+    h.run("setdefault", json!({"key": "front.cover.logo_width", "value": width * 0.8})).unwrap();
+    let largest = pictures(&mut h, cover).iter().map(|p| p.size.x).fold(0.0, f64::max);
+    assert!((largest - width * 0.8).abs() < 1e-6, "{largest}");
+    h.run("setdefault", json!({"key": "front.cover.logo_width", "reset": true})).unwrap();
+
     for n in 0..5 {
         h.run("newpage", json!({"title": format!("P{n}")})).unwrap();
     }

@@ -23,5 +23,5 @@ pub static LISTS: &[&[&Entry]] = &[
 
 /// The look's data set: [`FILES`] for the entries of [`LISTS`], the wire label height (the
 /// project field of the `wire_label` text style, not listed in the registry) and the look's style
-/// catalogues. It has no layout values.
-pub static DATA: DataSet = DataSet::new(FILES, LISTS, &[&text::WIRE_LABEL_HEIGHT], crate::catalogues::CATALOGUES, &[], "text.toml", "styles.toml");
+/// catalogues.
+pub static DATA: DataSet = DataSet::new(FILES, LISTS, &[&text::WIRE_LABEL_HEIGHT], crate::catalogues::CATALOGUES, "styles.toml");

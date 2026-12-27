@@ -15,7 +15,6 @@ use ecad_electrical::checks::Sentence;
 use ecad_electrical::language::{Language, Prints};
 use ecad_electrical::pages::frames::AsOf;
 use ecad_electrical::pages::frames::LABEL_ACI;
-use ecad_electrical::pages::frames::THIN_WEIGHT;
 use ecad_electrical::pages::generated::*;
 use ecad_electrical::reports::kept::ReportModels;
 use ecad_model::look::TextDraw;
@@ -30,16 +29,23 @@ const SHEET_MARK_MM: f64 = 45.0;
 pub struct Draw {
     pub k: f64,
     pub x0: f64,
+    /// The weight of a table's rules.
+    pub rule_weight: u16,
     pub out: Vec<Part>,
 }
 
 impl Draw {
+    /// Nothing drawn yet, in `doc`'s table line weight.
+    pub fn new(doc: &Document, k: f64, x0: f64) -> Draw {
+        Draw { k, x0, rule_weight: ecad_electrical::defaults::line_weight(doc, &ecad_electrical::defaults::pages::TABLE_LINE), out: Vec::new() }
+    }
+
     pub fn p(&self, x: f64, y: f64) -> Pt {
         Pt::new((x + self.x0) * self.k, y * self.k)
     }
     pub fn line(&mut self, a: (f64, f64), b: (f64, f64)) {
         let kind = kind_for_primitive(&Primitive::Line { a: self.p(a.0, a.1), b: self.p(b.0, b.1) });
-        self.out.push(Part::new(kind, Some(THIN_WEIGHT), None, LAYER));
+        self.out.push(Part::new(kind, Some(self.rule_weight), None, LAYER));
     }
     /// A line of weight `weight` (a heading's rule).
     pub fn rule(&mut self, a: (f64, f64), b: (f64, f64), weight: u16) {
@@ -49,7 +55,7 @@ impl Draw {
     /// A filled dot of `radius` millimetres, as at a T.
     pub fn dot(&mut self, at: (f64, f64), radius: f64) {
         let kind = crate::project::dot_kind(self.p(at.0, at.1), radius * self.k);
-        self.out.push(Part::new(kind, Some(THIN_WEIGHT), None, LAYER));
+        self.out.push(Part::new(kind, Some(self.rule_weight), None, LAYER));
     }
     /// A closed rectangle from `a` to `b` (paper millimetres), weight `weight`, colour `aci`.
     pub fn rect(&mut self, a: (f64, f64), b: (f64, f64), weight: u16, aci: Option<u8>) {
@@ -97,7 +103,7 @@ pub fn missing_mark(doc: &Document, lo: Pt, hi: Pt, k: f64, draw: TextDraw) -> V
     }
     let inset_mm =
         ecad_model::registry::resolve(doc, &ecad_electrical::defaults::print::MISSING_BOX_INSET, ecad_model::registry::Scope::project()).number();
-    let mut d = Draw { k, x0: 0.0, out: Vec::new() };
+    let mut d = Draw::new(doc, k, 0.0);
     let (x0, y0, x1, y1) = (lo.x.min(hi.x) / k, lo.y.min(hi.y) / k, lo.x.max(hi.x) / k, lo.y.max(hi.y) / k);
     let inset = inset_mm.max(0.0).min((x1 - x0) / 4.0).min((y1 - y0) / 4.0);
     d.rect((x0 + inset, y0 + inset), (x1 - inset, y1 - inset), ecad_electrical::cables::words::WIRE_WEIGHT, Some(FLAGGED_ACI));
@@ -113,7 +119,7 @@ fn content(
     laid: &mut Option<std::sync::Arc<Laid>>,
 ) -> Vec<Part> {
     let (l, b, r, t) = area(input);
-    let mut d = Draw { k: unit_scale(input.unit), x0, out: Vec::new() };
+    let mut d = Draw::new(doc, unit_scale(input.unit), x0);
     // Sizes and fonts only: the parts take their colours from the frame.
     let draws = DrawStyles::new(doc, &ecad_model::palette::sheet::PAPER);
     let draw = |kind| ecad_drawing_style::text::fonts::text_draw_of(&draws, kind, input.unit);
@@ -165,6 +171,7 @@ fn content(
     let right = |c: usize| right.contains(&c);
     // The Order qty beside it starts with a number too: a gap keeps the two apart (`14`, `1 pack of 5`).
     let gap = 5.0;
+    let (row_h, header_h) = (row_mm(doc), header_mm(doc));
     // Header.
     let mut x = l;
     for (c, ((name, _), w)) in cols.iter().zip(&widths).enumerate() {
@@ -172,14 +179,14 @@ fn content(
             break;
         }
         if right(c) {
-            d.text((x + w - gap, y - header_mm() / 2.0), header, name, HAlign::Right, Some(LABEL_ACI), Some(w - gap - 1.0));
+            d.text((x + w - gap, y - header_h / 2.0), header, name, HAlign::Right, Some(LABEL_ACI), Some(w - gap - 1.0));
         } else {
-            d.text((x + 1.0, y - header_mm() / 2.0), header, name, HAlign::Left, Some(LABEL_ACI), Some(w - 2.0));
+            d.text((x + 1.0, y - header_h / 2.0), header, name, HAlign::Left, Some(LABEL_ACI), Some(w - 2.0));
         }
         x += w;
     }
     if !ruled {
-        y -= header_mm();
+        y -= header_h;
         d.line((l, y), (r, y));
     }
     // The sheets as the sheet count makes them; a sheet starting inside a location block repeats it
@@ -187,8 +194,8 @@ fn content(
     let (start, end, prev_heading) = sheets.get(i).cloned().unwrap_or((0, 0, None));
     let page_rows: Vec<&TRow> = rows.get(start..end).unwrap_or_default().iter().collect();
     if let Some(h) = prev_heading {
-        d.text((l + 1.0, y - row_mm() / 2.0), heading, &lang.said(&continued(h)), HAlign::Left, None, Some(r - l - 2.0));
-        y -= row_mm();
+        d.text((l + 1.0, y - row_h / 2.0), heading, &lang.said(&continued(h)), HAlign::Left, None, Some(r - l - 2.0));
+        y -= row_h;
         if !ruled {
             d.line((l, y), (r, y));
         }
@@ -201,7 +208,7 @@ fn content(
             marks: Marks { ruled: true, header: true, ..Marks::default() },
         };
         ruled_row(doc, &mut d, l, y, &widths, &head, cell_draw, header);
-        y -= row_mm();
+        y -= row_h;
     }
     let left_of = |c: usize| l + widths.iter().take(c).sum::<f64>();
     // Where each bridge's last dot is, by group.
@@ -213,21 +220,21 @@ fn content(
                 // Devices with no location head a `?` group,
                 // flagged like a missing cell: the mark in the first column's width.
                 let w = widths.first().copied().unwrap_or(r - l).min(r - l);
-                d.out.extend(missing_mark(doc, d.p(l, y - row_mm()), d.p(l + w, y), d.k, heading));
+                d.out.extend(missing_mark(doc, d.p(l, y - row_h), d.p(l + w, y), d.k, heading));
             } else {
-                d.text((l + 1.0, y - row_mm() / 2.0), heading, text, HAlign::Left, None, Some(r - l - 2.0));
+                d.text((l + 1.0, y - row_h / 2.0), heading, text, HAlign::Left, None, Some(r - l - 2.0));
             }
             last_dots.clear();
         } else if row.marks.ruled {
             ruled_row(doc, &mut d, l, y, &widths, row, cell_draw, header);
         } else {
             let mut x = l;
-            let mid = y - row_mm() / 2.0;
+            let mid = y - row_h / 2.0;
             for (c, (cell, w)) in row.cells.iter().zip(&widths).enumerate() {
                 let aci = (cell == MISSING).then_some(FLAGGED_ACI);
                 let from = d.out.len();
                 if cell == MISSING && row.marks.terminal_block_box != Some(c) {
-                    d.out.extend(missing_mark(doc, d.p(x, y - row_mm()), d.p(x + w, y), d.k, cell_draw));
+                    d.out.extend(missing_mark(doc, d.p(x, y - row_h), d.p(x + w, y), d.k, cell_draw));
                 } else if row.marks.terminal_block_box == Some(c) {
                     let cx = x + w / 2.0;
                     d.line((cx - 3.0, mid - 2.0), (cx + 3.0, mid - 2.0));
@@ -258,10 +265,10 @@ fn content(
             for (c, starts) in row.marks.cables.iter().copied() {
                 let x0 = left_of(c) + 0.5;
                 let top = if starts { mid } else { y };
-                d.line((x0, top), (x0, y - row_mm()));
+                d.line((x0, top), (x0, y - row_h));
             }
         }
-        y -= row_mm();
+        y -= row_h;
         if y < b {
             break;
         }
@@ -283,7 +290,8 @@ fn content(
 /// under it unless the next row carries it on.
 #[allow(clippy::too_many_arguments)]
 fn ruled_row(doc: &Document, d: &mut Draw, l: f64, y: f64, widths: &[f64], row: &TRow, draw: TextDraw, header: TextDraw) {
-    let (bottom, mid) = (y - row_mm(), y - row_mm() / 2.0);
+    let row_h = row_mm(doc);
+    let (bottom, mid) = (y - row_h, y - row_h / 2.0);
     let right = l + widths.iter().sum::<f64>();
     let style = if row.marks.header { header } else { draw };
     let mut x = l;

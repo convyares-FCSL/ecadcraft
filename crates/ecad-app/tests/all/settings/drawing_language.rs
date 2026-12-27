@@ -49,7 +49,7 @@ fn bom_page(d: &Document) -> PageId {
 }
 
 /// The demo with PLC nodes, fuses, a strip's accessories, consumables, a revision, and a page of every kind ECAD makes.
-fn every_kind(deltas: &Deltas) -> (tempfile::TempDir, H) {
+pub(crate) fn every_kind(deltas: &Deltas) -> (tempfile::TempDir, H) {
     let (tmp, mut h) = demo(deltas.clone());
     nodes(&mut h);
     run(&mut h, "place", json!({"symbol": "fusebank4", "at": [100, 200], "tag": "F20"}));

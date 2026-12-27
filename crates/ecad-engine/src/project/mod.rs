@@ -206,7 +206,7 @@ pub(crate) fn part_entity(draw: &crate::styles::draw::DrawStyles, part: &ecad_el
         }),
     };
     let lineweight = match part.weight {
-        Weight::Cable => Lineweight::Mm100(ecad_electrical::cables::layout::CABLE_WEIGHT),
+        Weight::Cable => Lineweight::Mm100(draw.cable_weight),
         Weight::Wire => Lineweight::Mm100(ecad_electrical::cables::words::WIRE_WEIGHT),
         Weight::Text => Lineweight::ByLayer,
     };
@@ -729,6 +729,7 @@ pub(crate) fn project_page_kept(
     // What is drawn just above one other entity, which it hides: an inline label's parts, the cover of a T.
     let mut above: Vec<(Handle, Vec<Handle>)> = Vec::new();
     let strokes = ecad_electrical::wires::tee_marks::strokes_on_page(doc, page);
+    let dot = ecad_electrical::defaults::wires::dot_radius(doc);
     for (r, end, at) in ecad_electrical::wires::routes::tees_on_page(doc, page) {
         let Some((_, item, _)) = ecad_electrical::wires::routes::route_item(doc, r) else { continue };
         if hidden.contains(&item) {
@@ -758,7 +759,7 @@ pub(crate) fn project_page_kept(
         }
         if turns.is_empty() {
             let h = prev.tee(r, end, TEE_DOT).unwrap_or_else(|| d.new_handle());
-            ents.push(Entity { handle: h, common: common.clone(), kind: dot_kind(at, ecad_electrical::wires::TEE_DOT_RADIUS) });
+            ents.push(Entity { handle: h, common: common.clone(), kind: dot_kind(at, dot) });
             map.insert_tee(r, end, TEE_DOT, h);
         }
         for s in turns {
