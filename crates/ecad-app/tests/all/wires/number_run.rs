@@ -48,6 +48,7 @@ pub(super) fn click(h: &mut H, at: Pos2, button: PointerButton) {
 fn wheel(h: &mut H, at: Pos2) {
     click(h, at, PointerButton::Secondary);
     let c = h.state().shell.tools.wheel.as_ref().map(|w| w.widget.center).expect("a wheel");
+    assert!(h.query_by_label("Edit number").is_some(), "no Edit number on {:?}", h.state().wheel_target());
     let slot = h.get_all_by_label("Edit number").map(|n| n.rect().center()).find(|p| (*p - c).length() < 200.0).expect("Edit number");
     h.event(Event::PointerMoved(slot));
     h.run_steps(3);
@@ -243,12 +244,12 @@ fn pictures_of_a_numbering_run() {
     h.run_steps(3);
     let Some(ecad_model::Subject::Route(r)) = d.representations().get(&l.rep).map(|r| r.subject) else { panic!("a line") };
     let leg = d.routes()[&r].points.clone();
-    // On the straight its number stands on, clear of the number.
+    // On the straight its number stands on, halfway from the number to the farther end.
     let on = |p: ecad_model::Pt, q: ecad_model::Pt| {
         let k = ((l.at.x - p.x) * (q.x - p.x) + (l.at.y - p.y) * (q.y - p.y)) / p.dist(q).powi(2);
         let near = |k: f64| ecad_model::Pt::new(p.x + (q.x - p.x) * k, p.y + (q.y - p.y) * k);
         let k = k.clamp(0.0, 1.0);
-        (near(k).dist(l.at), near((k + 25.0 / p.dist(q)).min(1.0)))
+        (near(k).dist(l.at), near(if k < 0.5 { (k + 1.0) / 2.0 } else { k / 2.0 }))
     };
     let (_, wire) = leg.windows(2).map(|s| on(s[0], s[1])).min_by(|a, b| a.0.total_cmp(&b.0)).unwrap();
     let at = screen(&h, wire.x, wire.y);
