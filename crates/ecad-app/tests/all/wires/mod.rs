@@ -16,6 +16,7 @@ mod looped_feed;
 mod minimum_size;
 mod motor_supply;
 mod multi;
+mod number_clear;
 mod number_form;
 mod number_places;
 mod number_run;

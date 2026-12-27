@@ -44,6 +44,7 @@ pub mod bom;
 pub mod cable_list;
 pub mod cable_types;
 pub mod commands;
+pub mod connector_plan;
 pub mod cuts;
 pub mod fuses;
 pub mod kept;

@@ -628,7 +628,7 @@ pub fn all_texts_measured(doc: &Document, page: PageId, plc: Option<&crate::plc:
 /// location box outlines and labels, continuation arrows, drafted texts and the texts placed so far (`texts`).
 fn page_marks(doc: &Document, page: PageId, jumper_lines: &[(Pt, Pt)], texts: &[PageText], m: &dyn Look) -> Vec<(Pt, Pt)> {
     use crate::devices::text_place::turned_box;
-    use ecad_model::look::{TextKind, TextStyle};
+    use ecad_model::look::TextStyle;
     let clear = ecad_model::registry::resolve(doc, &crate::defaults::text::WIRE_CLEARANCE, ecad_model::registry::Scope::project()).length(doc);
     let line = |a: Pt, b: Pt| (Pt::new(a.x.min(b.x) - clear, a.y.min(b.y) - clear), Pt::new(a.x.max(b.x) + clear, a.y.max(b.y) + clear));
     let mut out: Vec<(Pt, Pt)> = jumper_lines.iter().map(|(a, b)| line(*a, *b)).collect();
@@ -644,11 +644,8 @@ fn page_marks(doc: &Document, page: PageId, jumper_lines: &[(Pt, Pt)], texts: &[
     }
     for b in crate::locations::boxes_on(doc, page) {
         out.extend(b.vertices.iter().zip(b.vertices.iter().cycle().skip(1)).map(|(p, q)| line(*p, *q)));
-        let l = crate::locations::drawn_label(&b);
-        let style = m.text_style(doc, TextKind::LocationLabel);
-        out.push(turned_box(m.width(doc, TextKind::LocationLabel, style, &l.text), style.height, l.at, l.halign, l.valign, l.rotation));
     }
-    out.extend(crate::panel::notes::drafted_texts(doc, page));
+    out.extend(crate::wires::label_places::written_on(doc, page, m));
     out.extend(texts.iter().filter(|t| t.shown).map(|t| {
         let d = &t.text;
         let w = m.width(doc, d.kind, TextStyle { height: d.height, ..m.text_style(doc, d.kind) }, &d.value);

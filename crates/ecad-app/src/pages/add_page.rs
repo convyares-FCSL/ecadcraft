@@ -13,7 +13,7 @@
 //! opens and when the kind or the place changes; commits while it is open do not reach it.
 
 use ecad_electrical::reports::bom::Setup;
-use ecad_model::objects::report::{CABLE_LIST, Lists, PARTS_LIST, WIRE_LIST};
+use ecad_model::objects::report::{CABLE_LIST, CONNECTOR_PLAN, Lists, PARTS_LIST, WIRE_LIST};
 use ecad_model::{DeviceId, FolderId, GenKind, ReportId};
 use ecad_text_macros::tr;
 use ecad_widgets::control::{Select, TextEntry};
@@ -289,6 +289,7 @@ pub fn kind_for(tab: crate::shell::ListsView) -> (GenKind, Option<ReportId>) {
         ListsView::Devices | ListsView::Reports => return (GenKind::Report, Some(PARTS_LIST)),
         ListsView::Wires => return (GenKind::Report, Some(WIRE_LIST)),
         ListsView::Cables => return (GenKind::Report, Some(CABLE_LIST)),
+        ListsView::Connectors => return (GenKind::Report, Some(CONNECTOR_PLAN)),
         ListsView::Power | ListsView::Checks => GenKind::Contents,
     };
     (kind, None)

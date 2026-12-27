@@ -98,8 +98,11 @@ fn a_german_project_prints_in_german_under_an_app_in_english() {
     pictures(&mut h, &deltas, &d);
     // ECAD's English, with a German of its own.
     let own: HashMap<&str, &str> = text::messages("de").into_iter().collect();
-    let english: BTreeSet<&str> =
+    let mut english: BTreeSet<&str> =
         text::messages("en").into_iter().filter(|(id, en)| own.get(id).is_some_and(|g| g != en)).map(|(_, en)| en).collect();
+    // A connector's pin is "Pin" in German too; the word that differs is the button that pins a card open.
+    assert_eq!(own.get("inspector.pin"), Some(&"Pin"));
+    english.remove("Pin");
     // What the demo's engineer typed that ECAD has a word for too.
     let typed = ["Start", "Stop", "Control", "Field", "Generic"];
     let mut left = Vec::new();

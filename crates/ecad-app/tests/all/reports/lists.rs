@@ -319,7 +319,7 @@ fn a_cable_type_names_its_supplier_for_the_lists() {
     let w01 = d.cables_tagged("-W01")[0];
     assert_eq!(ecad_electrical::cables::supplier_of(&d, w01), ("Cable Shop".into(), "CS-4G15".into()));
     let rows = ecad_electrical::reports::cable_types::rows(&d, d.cables().keys().copied());
-    assert!(rows.iter().any(|r| r.supplier == "Cable Shop" && r.supplier_part == "CS-4G15"), "{rows:?}");
+    assert!(rows.iter().any(|r| r.supplier.0 == ["Cable Shop"] && r.supplier_part.0 == ["CS-4G15"]), "{rows:?}");
     run(&mut h, "cableedit", json!({"cable": "-W01", "set": {"supplier": "Local Wholesale"}})).unwrap();
     assert_eq!(ecad_electrical::cables::supplier_of(&doc(&mut h), w01).0, "Local Wholesale");
 }

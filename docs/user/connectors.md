@@ -98,6 +98,11 @@ time itself; two branches that each drew it give one when they are merged.
 A family or size row that is meant (an adapter between them) can be ignored like any other
 ([Checks](checks.md#ignoring-a-row)).
 
+## The connector plan
+
+**Terminals ▸ Connectors** lists every pin with what lands on its socket and on its plug, spare pins too, and puts the list on a page
+of the book: see [Connector plan](reports.md#connector-plan).
+
 ## Command window
 
 ```
@@ -123,4 +128,5 @@ pieces. Each call is one transaction.
 - The maker offers more types (M8, heavy-duty, coded M12 variants, USB-C and others), hoods and
   housings, and saving a type; these are greyed: not in the connector library yet.
 - Pin descriptions are not set in the maker; names are.
-- There is no connector plan report and no cordsets.
+- There are no cordsets.
+- A bulkhead is not on the [connector plan](reports.md#connector-plan), which has a socket side and a plug side.

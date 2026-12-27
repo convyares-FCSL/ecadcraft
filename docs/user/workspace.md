@@ -113,7 +113,7 @@ The project's checks are on Release ▸ **Checks**; the bottom bar's checks coun
 ## The Project workspace
 
 **Project** (Ctrl+2) shows the whole project as lists. Its tabs, each with a count: **Devices**,
-**Terminals**, **PLC** | **Wires**, **Cables**, **Power** | **Reports**.
+**Terminals**, **Connectors**, **PLC** | **Wires**, **Cables**, **Power** | **Reports**.
 
 - The head has the filter, **Import**, **Copy as CSV** (copies the rows shown to the clipboard; the bottom bar says
   how many) and **Open beside the page** (the page opens beside the table; press again to close it). When they do not fit beside
@@ -126,7 +126,7 @@ The project's checks are on Release ▸ **Checks**; the bottom bar's checks coun
   checks and its sections. Devices keeps the property editor (Tag, Description, Manufacturer, Manufacturer Part
   number…), which runs the same commands as editing on the page.
 
-The ribbon's **Rows** and **Go to** act on what is picked, the same in Devices, Terminals, Wires, Cables and Checks.
+The ribbon's **Rows** and **Go to** act on what is picked, the same in Devices, Terminals, Connectors, Wires, Cables and Checks.
 **Duplicate** and **Delete** take every row picked, in one undo step; the others take one row:
 
 - **Add** makes a row: a device by placing its symbol, a cable or a terminal strip (**New strip**) before it is drawn.

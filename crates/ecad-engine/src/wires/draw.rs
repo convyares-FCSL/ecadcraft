@@ -14,13 +14,13 @@ use {
 
 /// [`labels_on_page`] without the routes whose items are `hidden` (a cable drawn as a fan: its
 /// members' routes and their labels are not shown), measured with
-/// the canvas's fonts ([`ecad_electrical::wires::labels::labels_measured`]); `lines`, `texts` and `draws`: the wires
-/// of the page's lines, its device texts and the project's wire types, read once for the page.
+/// the canvas's fonts ([`ecad_electrical::wires::labels::labels_measured`]); `lines`, `drawn` and `draws`: the wires
+/// of the page's lines, its other texts and the project's wire types, read once for the page.
 pub fn labels_on_page_with(
     doc: &Document, lines: &LineWires<'_>, page: PageId, hidden: &std::collections::BTreeSet<ItemId>,
-    texts: Option<&[ecad_electrical::devices::texts::PageText]>, draws: &ecad_electrical::styles::wire::WireDraws,
+    drawn: ecad_electrical::wires::labels::Drawn<'_>, draws: &ecad_electrical::styles::wire::WireDraws,
 ) -> Vec<WireLabel> {
-    ecad_electrical::wires::labels::labels_clear_of(doc, lines, page, hidden, texts, &LOOK, draws)
+    ecad_electrical::wires::labels::labels_clear_of(doc, lines, page, hidden, drawn, &LOOK, draws)
 }
 
 /// Draw the page's wires and cores in their colour codes: the route entity
@@ -125,7 +125,7 @@ pub fn labels_on_page(doc: &Document, page: PageId) -> Vec<WireLabel> {
         &LineWires::new(doc),
         page,
         &std::collections::BTreeSet::new(),
-        None,
+        ecad_electrical::wires::labels::Drawn::default(),
         &ecad_electrical::styles::wire::WireDraws::new(doc),
     )
 }

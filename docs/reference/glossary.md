@@ -107,7 +107,7 @@ identity, kept when its wire is rewritten (its `WireId` changes), and `NumberBy:
 | **level** (of a designation) | One location or function of the tree, named by its own code (`+CP1`). At most 8 levels deep. A terminal block's level is another thing (below). |
 | **revision cloud** | A closed outline of arcs round a change, with a triangle that names the revision it marks. |
 | **location box** | A dashed rectangle or closed polyline labelled `+…` (a function box: dash-dot, `=…`) on a page. It proposes its location or function for the symbols placed or moved into it; it never changes a device by itself. Innermost wins. |
-| **report** | A table derived from the project (BOM, wire list, cable schedule). Its rows are never stored. What a list of wires, cables, cable types, wire types or fuses shows (`Report`: columns, filter, sort, group and place) is stored once it is changed from the ready-made one. What is chosen on the list on screen is the person's own and changes a report only by **Add to project** or **Update page**. |
+| **report** | A table derived from the project (BOM, wire list, cable schedule). Its rows are never stored. What a list of wires, cables, cable types, wire types, connector pins, parts or fuses shows (`Report`: columns, filter, sort, group and place) is stored once it is changed from the ready-made one. What is chosen on the list on screen is the person's own and changes a report only by **Add to project** or **Update page**. |
 | **Print Book** | One PDF of every page (or a folder, or a page list) in book order, generated pages included. |
 
 ## Terminal strips and cables
@@ -120,6 +120,7 @@ identity, kept when its wire is rewritten (its `WireId` changes), and `NumberBy:
 | **core offer** | The cores a cable has: its **Cores** (`7`, `7G`, `5X`, `BN,BK,GY,BU,GNYE`), else read from its type (`7G1.5` → `7G`: cores 1–6 and green-yellow). |
 | **used / spare / over core** | A core a wire of the cable takes / offered and not taken / a wire beyond the offer. A new wire added to a cable takes the next spare core. |
 | **terminal plan** | Per strip, one row per position (drawn and spare): each clamp's targets, wire numbers, cables and cores, jumper bars, bridges and place. Derived, shown in Reports ▸ Terminals and on a generated **Terminal plan** page. |
+| **connector plan** | The report with a row for each pin of a connector: what lands on its socket at the left, on its plug at the right. |
 | **cable schedule** | The report that lists every cable with its type, part, cores, used and spare, its two ends and its length. Each cable's cores are a file of their own. |
 
 ## Panel layout
