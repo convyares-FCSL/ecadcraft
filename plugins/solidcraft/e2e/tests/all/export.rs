@@ -88,8 +88,8 @@ fn ecad_reads_what_export_writes_and_an_unchanged_part_keeps_its_view() {
         exec(&mut ecad, "placefootprint", json!({"device": k, "page": page["page"], "at": [x, 600]}));
     }
     exec(&mut ecad, "placefootprint", json!({"device": bare, "page": page["page"], "at": [300, 300]}));
-    exec(&mut ecad, "placefootprint", json!({"device": s1, "page": page["page"], "face": "door", "at": [120, 500]}));
-    exec(&mut ecad, "cutout", json!({"location": "+CP1", "face": "door", "at": [300, 300], "size": "92x45"}));
+    exec(&mut ecad, "placefootprint", json!({"device": s1, "page": page["page"], "face": "door-outside", "at": [120, 500]}));
+    exec(&mut ecad, "cutout", json!({"location": "+CP1", "face": "door-outside", "at": [300, 300], "size": "92x45"}));
     let export = exec(&mut ecad, "panelexport", json!({"location": "+CP1"}));
     let panel = format!("{sub}/+CP1.panel.json");
     std::fs::write(dir.join(&panel), format!("{}\n", export["exchange"])).unwrap();

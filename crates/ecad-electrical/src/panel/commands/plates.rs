@@ -52,12 +52,12 @@ fn is_over(doc: &Document, plate: PanelItemId, face: Face, at: FacePt) -> bool {
 
 /// The plate a thing on `plate` is on after its middle went from `was` to `now`: the same one, unless the move takes it off.
 /// One that hung over the edge before stays, whichever way it goes on the same face.
-pub(super) fn plate_after(doc: &Document, plate: Option<PanelItemId>, was: (Face, FacePt), now: (Face, FacePt)) -> Option<PanelItemId> {
+pub(crate) fn plate_after(doc: &Document, plate: Option<PanelItemId>, was: (Face, FacePt), now: (Face, FacePt)) -> Option<PanelItemId> {
     plate.filter(|p| was == now || is_over(doc, *p, now.0, now.1) || (was.0 == now.0 && !is_over(doc, *p, was.0, was.1)))
 }
 
 /// The middle of what `kind` covers.
-pub(super) fn middle(kind: &PanelItemKind) -> FacePt {
+pub(crate) fn middle(kind: &PanelItemKind) -> FacePt {
     item_rect(kind).map_or_else(FacePt::default, |r| r.centre())
 }
 

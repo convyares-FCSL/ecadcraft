@@ -6,6 +6,7 @@
 //! - `in_3d` becomes what this drawing says, whatever was answered: so an answer is not asked for again.
 //! - A run that takes the place of ECAD's own takes its note, its part where 3D has none, and what refers to it: the
 //!   footprints and busbars on it, dimensions measured from it and the detail pages of it.
+//! - A thing that stands on a fitted plate stays on it by the rule of a move by hand: while its middle is over it.
 //! - A footprint 3D does not have goes with its rail when 3D moved the rail.
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -28,7 +29,7 @@ use crate::checks::Sentence;
 use crate::devices::tags::tag_words;
 use crate::error::CmdError;
 use crate::panel::checks::code;
-use crate::panel::commands::{PanelPage, plan_panel_page, stamp_panel_page};
+use crate::panel::commands::{PanelPage, middle, plan_panel_page, plate_after, stamp_panel_page};
 use crate::panel::drawing_file::{DrawingFile, DrawnCutOut, DrawnDevice, DrawnPart, DrawnRun, DrawnRunKind, DrawnShape, Stands};
 use crate::panel::{Footprint, footprint_of, footprint_size, footprints, page_of};
 use crate::reports::kept::ReportModels;
@@ -234,11 +235,13 @@ impl Draft<'_> {
             if own == *id {
                 self.count(Thing::Item(*id), &kind);
                 run_becomes(&mut after, r, *face, |what| self.takes(Thing::Item(*id), what));
+                after.plate = self.plate_of(before, &after);
                 self.items.insert(*id, Some(after));
             } else if self.takes(Thing::Item(own), What::Replacement) {
                 self.count(Thing::Item(own), &kind);
                 let part = crate::panel::run_part(&before.kind).is_none_or(|p| p.manufacturer_part_no.is_none());
                 run_becomes(&mut after, r, *face, |what| what != What::Part || part);
+                after.plate = self.plate_of(before, &after);
                 self.items.insert(*id, Some(after));
                 self.items.insert(own, None);
                 self.renamed.insert(own, *id);
@@ -246,6 +249,11 @@ impl Draft<'_> {
                 self.items.insert(own, Some(after));
             }
         }
+    }
+
+    /// The fitted plate that item `before` is on once it is `after`.
+    fn plate_of(&self, before: &PanelItem, after: &PanelItem) -> Option<PanelItemId> {
+        plate_after(self.doc, before.plate, (before.face, middle(&before.kind)), (after.face, middle(&after.kind)))
     }
 
     fn new_item(&mut self, id: PanelItemId, face: Face, kind: Option<PanelItemKind>, said: ItemIn3d) {
@@ -269,13 +277,13 @@ impl Draft<'_> {
             let mut after = PanelItem { in_3d: Some(said), ..before.clone() };
             if let PanelItemKind::CutOut { at, shape: own } = &mut after.kind {
                 if self.takes(of, What::Place) {
-                    after.plate = after.plate.filter(|_| after.face == *face);
                     (after.face, *at) = (*face, place.at);
                 }
                 if self.takes(of, What::Shape) {
                     *own = *shape;
                 }
             }
+            after.plate = self.plate_of(before, &after);
             self.count(of, &Kind::CutOut);
             self.items.insert(*id, Some(after));
         }
@@ -404,9 +412,9 @@ impl Draft<'_> {
                 }
                 _ => PanelPlacement { face: *face, at: s.place.at, turn: s.place.turn, rail: self.rail(s.rail, *face), plate: None, in_3d: None },
             };
-            // The files have no word for a fitted plate: a device stays on its own while it stays on that face, on no rail.
-            let plate = here.filter(|f| f.place.face == place.face && place.rail.is_none()).and_then(|f| f.place.plate);
-            place.plate = plate;
+            // One on a rail names the rail alone.
+            let was = here.map(|f| &f.place).filter(|_| place.rail.is_none());
+            place.plate = was.and_then(|p| plate_after(self.doc, p.plate, (p.face, p.at), (place.face, place.at)));
             let view = in_3d.shape.map(|m| m.picture.view);
             place.in_3d = Some(Box::new(in_3d));
             self.views.extend(view);
@@ -555,8 +563,6 @@ impl Draft<'_> {
 /// What of panel item `it` becomes as run `r` on `face` is, where `takes` says so.
 fn run_becomes(it: &mut PanelItem, r: &DrawnRun, face: Face, takes: impl Fn(What) -> bool) {
     if takes(What::Place) {
-        // Its fitted plate is on the face it leaves.
-        it.plate = it.plate.filter(|_| it.face == face);
         it.face = face;
     }
     match &mut it.kind {

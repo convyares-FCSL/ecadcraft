@@ -71,3 +71,58 @@ fn an_update_leaves_what_stands_on_a_wall_alone() {
         assert_eq!((ecad.place(S01), ecad.doc().panel_items()[&DUCT].clone()), before, "removed {removed}");
     }
 }
+
+const GLAND: PanelItemId = PanelItemId(0x70);
+const HOLE: PanelItemId = PanelItemId(0x90);
+
+/// A fitted plate in the door, 200 × 200 round 300, 500, with -S01 and a cut-out on it, and one on the mounting plate under the trunking.
+fn on_plates() -> (Ecad, Design) {
+    let mut doc = project();
+    doc.edit_parts(|p| {
+        let duct = p.panel_items[&DUCT].clone();
+        let plate = |face, x, y, w, h| {
+            let (at, size) = (FacePt::new(x, y), ecad_model::objects::panel::Size2::new(w, h));
+            PanelItem { face, kind: PanelItemKind::FittedPlate { usage: Default::default(), at, size, part: Default::default() }, ..duct.clone() }
+        };
+        p.panel_items.insert(GLAND, plate(Face::DoorOutside, 300.0, 500.0, 200.0, 200.0));
+        p.panel_items.insert(PanelItemId(0x71), plate(Face::Plate, 265.0, 660.0, 500.0, 100.0));
+        p.panel_items.get_mut(&DUCT).unwrap().plate = Some(PanelItemId(0x71));
+        let shape = ecad_model::objects::panel::CutOutShape::Round { diameter: Mm(22.5) };
+        let kind = PanelItemKind::CutOut { at: FacePt::new(250.0, 500.0), shape };
+        p.panel_items.insert(HOLE, PanelItem { face: Face::DoorOutside, kind, plate: Some(GLAND), ..duct });
+        let on = p.representations.values_mut().find(|r| r.subject == ecad_model::Subject::Device(S01)).unwrap();
+        let Form::Footprint(place) = &mut on.form else { panic!("a footprint") };
+        place.plate = Some(GLAND);
+    });
+    let ecad = Ecad::new(doc);
+    let mut design = Design::import(ecad.doc());
+    let e = design.0["enclosure"]["id"].clone();
+    design.0["cut_outs"] = json!([{"id": exchange::item_text(HOLE), "enclosure": e, "face": "door", "at": [250.0, 500.0], "shape": {"round": 22.5},
+        "agreed": {"face": "door", "at": [250.0, 500.0]}}]);
+    (ecad, design)
+}
+
+fn plates(e: &Ecad) -> [Option<PanelItemId>; 3] {
+    let item = |id| e.doc().panel_items()[&id].plate;
+    [e.place(S01).unwrap().plate, item(HOLE), item(DUCT)]
+}
+
+/// What 3D moves stays on its fitted plate while its middle is over it, as when it is moved by hand.
+#[test]
+fn what_3d_moves_off_its_fitted_plate_is_on_it_no_more() {
+    let all = [Some(GLAND), Some(GLAND), Some(PanelItemId(0x71))];
+    for (by, want) in [(0.0, all), (40.0, all), (150.0, [None; 3])] {
+        let (mut ecad, mut design) = on_plates();
+        design.move_to(S01, 300.0, 500.0 - by);
+        design.0["cut_outs"][0]["at"] = json!([250.0, 500.0 - by]);
+        design.run(DUCT)["from"] = json!([40.0, 660.0 - by]);
+        let s = ecad.update(&design.send(), &[]);
+        assert_eq!(plates(&ecad), want, "by {by}: {}", s.said.english());
+    }
+    // To another face, and onto a rail.
+    let (mut ecad, mut design) = on_plates();
+    design.device(S01)["placement"] = json!({"face": "plate", "at": [300.0, 600.0], "turn": 0, "rail": exchange::item_text(RAIL)});
+    design.0["cut_outs"][0]["face"] = json!("plate");
+    ecad.update(&design.send(), &[]);
+    assert_eq!((plates(&ecad)[..2].to_vec(), ecad.place(S01).unwrap().rail), (vec![None; 2], Some(RAIL)));
+}

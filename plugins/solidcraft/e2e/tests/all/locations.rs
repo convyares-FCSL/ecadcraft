@@ -39,7 +39,7 @@ fn a_cabinet_with_rails_and_trunking_in_parts_is_located_shown_by_halves_and_exp
     exec(&mut ecad, "rail", json!({"location": "+CP1", "from": [40, 600], "length": 450}));
     exec(&mut ecad, "trunking", json!({"location": "+CP1", "from": [40, 700], "length": 450, "size": "40x60"}));
     exec(&mut ecad, "placefootprint", json!({"device": k1, "page": page, "at": [80, 600]}));
-    exec(&mut ecad, "placefootprint", json!({"device": s1, "page": page, "face": "door", "at": [120, 500]}));
+    exec(&mut ecad, "placefootprint", json!({"device": s1, "page": page, "face": "door-outside", "at": [120, 500]}));
     let x = exec(&mut ecad, "panelexport", json!({"location": "+CP1"}))["exchange"].clone();
     let panel = format!("{sub}/+CP1.panel.json");
     std::fs::write(dir.join(&panel), format!("{x}\n")).unwrap();

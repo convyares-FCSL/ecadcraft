@@ -67,7 +67,7 @@ fn devices_are_put_on_rails_slide_along_them_and_are_exported_there() {
     for (k, x) in [(&k1, 80), (&k2, 180)] {
         exec(&mut ecad, "placefootprint", json!({"device": k, "page": page, "at": [x, 600]}));
     }
-    exec(&mut ecad, "placefootprint", json!({"device": on_door, "page": page, "face": "door", "at": [220, 500]}));
+    exec(&mut ecad, "placefootprint", json!({"device": on_door, "page": page, "face": "door-outside", "at": [220, 500]}));
     let x = exec(&mut ecad, "panelexport", json!({"location": "+CP1"}))["exchange"].clone();
     let panel = format!("{sub}/+CP1.panel.json");
     std::fs::write(dir.join(&panel), format!("{x}\n")).unwrap();

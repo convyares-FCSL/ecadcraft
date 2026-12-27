@@ -177,8 +177,8 @@ fn small_panel(ecad: &mut Mcp) -> ([String; 5], Value) {
     for (k, at) in [(&k1, [80, 600]), (&k2, [180, 600]), (&k3, [240, 600]), (&k4, [300, 300])] {
         exec(ecad, "placefootprint", json!({"device": k, "page": page, "at": at}));
     }
-    exec(ecad, "placefootprint", json!({"device": k5, "page": page, "face": "door", "at": [120, 500]}));
-    exec(ecad, "cutout", json!({"location": "+CP1", "face": "door", "at": [300, 300], "size": "92x45"}));
+    exec(ecad, "placefootprint", json!({"device": k5, "page": page, "face": "door-outside", "at": [120, 500]}));
+    exec(ecad, "cutout", json!({"location": "+CP1", "face": "door-outside", "at": [300, 300], "size": "92x45"}));
     ([k1, k2, k3, k4, k5], page)
 }
 
@@ -284,7 +284,7 @@ fn a_panel_goes_there_and_back() {
     for (k, tag) in [(&k2, "-K12"), (&k1, "-K02")] {
         exec(&mut ecad, "setprop", json!({"device": k, "key": "tag", "value": tag}));
     }
-    exec(&mut ecad, "cutout", json!({"location": "+CP1", "face": "door", "at": [200, 200], "size": "22.5"}));
+    exec(&mut ecad, "cutout", json!({"location": "+CP1", "face": "door-outside", "at": [200, 200], "size": "22.5"}));
     let exported = trip.export(&mut ecad).1;
     let rail = exported["runs"].as_array().unwrap().iter().find(|r| r["kind"] == "rail").unwrap()["id"].clone();
     exec(&mut ecad, "rail", json!({"item": rail.as_str().unwrap().trim_start_matches("pni-"), "length": 470}));
