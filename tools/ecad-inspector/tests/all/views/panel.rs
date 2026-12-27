@@ -55,6 +55,7 @@ fn panel_records_are_shown_raw_and_readable() {
                             link: LinkTo3d::Detached,
                             taken: DrawingFingerprint(AssetHash([0x3D; 32])),
                             size: Size3::new(600.0, 800.0, 260.0),
+                            room: Some(Mm(180.0)),
                             plate: SheetIn3d { size: Size2::new(530.0, 730.0), view },
                             door: None,
                             left_out: vec![LeftOut { name: "Earth bar".parse().unwrap(), why: WhyLeftOut::NoDevice }],
