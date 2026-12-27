@@ -9,7 +9,7 @@ use ecad_model::{Document, LengthUnit, PageId};
 use ecad_electrical::checks::Sentence;
 use ecad_electrical::language::{Language, Prints};
 use ecad_electrical::pages::frames::LABEL_ACI;
-use ecad_electrical::pages::generated::Goes;
+use ecad_electrical::pages::generated::{Goes, LineOf};
 use ecad_electrical::plc::ChannelState;
 use ecad_electrical::plc::iolist;
 use ecad_electrical::plc::kept::Plc;
@@ -100,6 +100,8 @@ pub(crate) fn test_sheet(doc: &Document, page: PageId, plc: Option<&Plc>, d: &mu
                 }
                 x += w;
             }
+            let of = group.rows.get(at).map(|r| LineOf::Channel { slot: group.slot, index: r.index });
+            d.line_of(of, (a.l, y - high), (a.l + total, y));
             y -= high;
         }
         ruled(d, a.l, top, y, columns.iter().map(|(_, w)| *w));
@@ -265,7 +267,11 @@ pub(crate) fn node_sheet(doc: &Document, plc: Option<&Plc>, d: &mut Draw, draws:
         }
         for row in seg.start..seg.end {
             for (c, t) in tiles.iter().skip(row * per).take(per).enumerate() {
-                tile(doc, d, draws, unit, &t.clone().printed(plc, lang), (a.l + c as f64 * (TILE_W + TILE_GAP), y));
+                let x = a.l + c as f64 * (TILE_W + TILE_GAP);
+                if let TileKind::Slot(slot) = t.kind {
+                    d.line_of(Some(LineOf::Slot(slot)), (x, y - TILE_H), (x + TILE_W, y));
+                }
+                tile(doc, d, draws, unit, &t.clone().printed(plc, lang), (x, y));
             }
             y -= TILE_H + TILE_ROW_GAP;
         }

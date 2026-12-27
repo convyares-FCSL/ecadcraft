@@ -358,6 +358,8 @@ pub enum App {
     PageProperties,
     /// The Pages tab with the page's row.
     PageRow,
+    /// The list a report page is made from, at the row of the line picked.
+    LineRow,
     /// The Print window, on the page shown.
     Print,
     /// Show the page.
@@ -1358,6 +1360,7 @@ pub const ACTIONS: &[Action] = &[
         ok,
     ),
     slot("page.row", "", Params::App(App::PageRow), "Show page in Pages", Icon::ShowRow, &[(K::EmptyPage, S::BottomRight)], ok),
+    slot("page.linerow", "", Params::App(App::LineRow), "Row of this line", Icon::GoTo, &[(K::EmptyPage, S::Right)], ok),
     slot("page.print", "print", Params::App(App::Print), "Print…", Icon::WorkspaceRelease, &[(K::EmptyPage, S::TopLeft)], ok),
     slot(
         "page.new",

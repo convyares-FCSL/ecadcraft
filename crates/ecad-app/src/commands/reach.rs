@@ -104,7 +104,6 @@ pub const CONFIGURE: &[(&str, &str)] = &[
 const VIEW: &str = "a view of the window: an agent reads the same rows from the list's own command";
 /// Why a go-to needs no command: an agent names the page or object in the command it runs.
 const GO_TO: &str = "a go-to in the window: the reply of the list's command names the page";
-/// Why a greyed item needs no command: the window cannot do it either.
 /// Why an editor's state needs no command: only what it saves is a change, and that is a command.
 const EDITOR: &str = "the editor's own state: what it saves runs its command";
 
@@ -158,6 +157,7 @@ pub const fn of_app(app: App) -> Reach {
         App::PageProperties => Command("pageprops"),
         App::Print => Command("print"),
         App::PageRow => Window("selects the page's row in the Pages card; `project` lists the pages"),
+        App::LineRow => Window(GO_TO),
         App::OpenPage => Command("openpage"),
         App::NewPage => Command("newpage"),
         App::RenamePage => Command("renamepage"),
@@ -221,7 +221,7 @@ pub const fn of_shell(s: ShellRun) -> Reach {
         ShellRun::ZoomSelection => Window("the zoom; an agent renders a page with ui.render"),
         ShellRun::Filters => Window("what the person's clicks take; an agent names its objects"),
         ShellRun::ReportPage(r) => match r {
-            ReportPageRun::List => Window(GO_TO),
+            ReportPageRun::List | ReportPageRun::Row => Window(GO_TO),
             ReportPageRun::Properties(_) => Command("report"),
             ReportPageRun::Export(_) => {
                 Window("copies the page's rows to the clipboard, or saves them as Excel; the list's own command answers them")

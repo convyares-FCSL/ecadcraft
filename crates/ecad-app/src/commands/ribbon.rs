@@ -298,6 +298,8 @@ pub enum TableExport {
 pub enum ReportPageRun {
     /// Open the list the page is made from.
     List,
+    /// Open that list at the row of the line picked on the page.
+    Row,
     /// The page's rows, as CSV or Excel.
     Export(TableExport),
     /// Its columns, group or filter: the page's Properties, at that line.
@@ -717,7 +719,15 @@ const SINGLE_LINE: &[Group] = &[
 
 /// Draw ▸ Report: a generated page; nothing draws.
 const REPORT: &[Group] = &[
-    g("Manager", 2, &[b("Its manager", Icon::Table, None, Run::Shell(ShellRun::ReportPage(ReportPageRun::List)))], &[]),
+    g(
+        "Manager",
+        2,
+        &[
+            b("Its manager", Icon::Table, None, Run::Shell(ShellRun::ReportPage(ReportPageRun::List))),
+            b("Row of this line", Icon::GoTo, None, Run::Shell(ShellRun::ReportPage(ReportPageRun::Row))),
+        ],
+        &[],
+    ),
     g(
         "Show",
         0,

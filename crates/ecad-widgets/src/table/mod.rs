@@ -375,6 +375,18 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> Table<K> {
         self.scroll_to = shown.first().copied();
     }
 
+    /// Go to the rows `keys`: they are picked and the first of them scrolled to, picked before or not. When the search, a
+    /// chip or a folded group hides one, all rows are shown.
+    pub fn go_to<S: TableSource<Key = K>>(&mut self, src: &S, keys: &[K]) {
+        let there: Vec<K> = keys.iter().copied().filter(|k| self.view.has(*k)).collect();
+        if there.iter().any(|k| self.view.row_of(*k).is_none()) {
+            self.query.clear();
+            self.view.uncover(src, &there);
+        }
+        self.scroll_to = there.iter().copied().min_by_key(|k| self.view.row_of(*k));
+        self.selection.set(there);
+    }
+
     /// The owner refused a commit: show `message` under the cell; the cell shows the source's
     /// value again.
     pub fn refuse(&mut self, key: K, col: ColumnId, message: impl Into<String>) {

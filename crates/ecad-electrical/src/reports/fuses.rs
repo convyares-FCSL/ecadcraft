@@ -347,8 +347,8 @@ impl ListRows for FuseColumn {
         })
     }
 
-    fn rows_of(_: Vec<Self>, _: Vec<FuseRow>) -> RowsOf {
-        RowsOf::Fuses
+    fn rows_of(_: Vec<Self>, rows: Vec<FuseRow>) -> RowsOf {
+        RowsOf::Fuses(rows.into_iter().map(|r| r.device).collect())
     }
 
     fn width(self) -> Option<f64> {

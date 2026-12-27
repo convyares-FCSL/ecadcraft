@@ -226,6 +226,8 @@ pub struct App {
     pub command: CommandField,
     /// The hover description.
     pub hover: Hover,
+    /// The lines of the report page shown.
+    pub page_lines: crate::reports::page_lines::PageLines,
     /// The branch facts and the revision shown.
     pub(crate) branch: BranchView,
     /// What each copy the app keeps was built for.
@@ -584,6 +586,7 @@ impl App {
             },
             command: CommandField { text: String::new(), hint: None, focus: false, focus_drawing: false },
             hover: Hover { under: None, lines: None, delay: HOVER_DELAY, other: None },
+            page_lines: Default::default(),
             branch: BranchView { info: None, seen: None, rev: 0, panel_revision: None, revisions_seen: 0 },
             seen: Seen {
                 events: 0,

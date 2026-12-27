@@ -155,7 +155,7 @@ table the list is in brackets.
 | Wire end | Connect | Disconnect | Show net | Show row | Properties | Delete | – | – |
 | Several objects | – | Rotate (Mirror X, Mirror Y, Lock in place or Unlock) | Make symbol | – | Properties | Delete | Move (Scoot, Grab) | Duplicate |
 | Several wires | – | – | – | – | Properties | Delete | Inline or Above (Align) | Make busbar |
-| Empty page | Rename | New page | – | Show page in Pages | Page properties | – | – | Paste |
+| Empty page | Rename | New page | Row of this line, on a line of a report page | Show page in Pages | Page properties | – | – | Paste |
 | Outline of a plate or door on a panel layout page | – | – | – | – | Page properties | Delete enclosure | – | – |
 
 A hidden tag or number comes back with **View ▸ Show hidden text**, whose texts have **Show** where the others have **Hide**, and

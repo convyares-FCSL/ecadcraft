@@ -159,6 +159,7 @@ pub fn paint(t: &mut App, ui: &mut egui::Ui, page_rect: Option<Rect>) {
         sheet::Grid { pitch, lines: t.shell.state.grid_lines, major: d.gridmajor }
     });
     sheet::paint(&painter, &xf, sheet, &st.page.frames, rect, grid, t.cad.canvas.ground);
+    t.page_lines.paint(&painter, &xf, sheet);
     markers::paint(&painter, &xf, sheet, t, &st.page);
     if leader::paint(&painter, sheet, &mut st.leader, now) {
         ctx.request_repaint();

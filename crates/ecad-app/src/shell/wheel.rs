@@ -127,6 +127,7 @@ impl crate::shell::app::App {
             && self.over_shown_page(&ctx, at)
         {
             let cursor = self.cad.canvas.xf.map_or(self.cad.session.cursor, |xf| xf.to_world(at));
+            self.pick_line(at);
             match kind::under_cursor(&self.cad.session, cursor) {
                 Ok(target) => self.open_wheel(at, target, true),
                 Err(why) => self.refuse("Wheel", why.to_string(), None),
@@ -172,6 +173,10 @@ impl crate::shell::app::App {
             && let Some(slot) = slots.iter_mut().find(|s| s.as_ref().is_some_and(to_cable))
         {
             *slot = actions::find(TAKE_OFF);
+        }
+        // Only a line of a report page has a row to go to.
+        if self.page_lines.picked().is_none() {
+            slots.iter_mut().filter(|s| s.is_some_and(|a| a.id == "page.linerow")).for_each(|s| *s = None);
         }
         // A number is offered what it is not, and a hidden text to be shown.
         let form = slots.iter().flatten().any(|a| a.id == "wire.inline").then(|| self.number_form(Some(&target)));
@@ -993,6 +998,8 @@ impl crate::shell::app::App {
                     self.panel.reveal(pg);
                 }
             }
+            App::LineRow if self.page_lines.picked().is_none() => return Err(AppError::refused(tr!("reports.page.click_a_line_first"))),
+            App::LineRow => self.show_picked_row(),
             App::Print => self.open_print_here(),
             App::OpenPage => self.show_page(page.ok_or(AppError::refused("no page"))?)?,
             App::NewPage => {

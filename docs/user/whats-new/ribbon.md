@@ -1,6 +1,7 @@
 ## The ribbon
 
 - A report page's ribbon opens the list the page is made from (**Its manager**) and gives its rows as CSV or Excel.
+- A line of a report page can be picked: click it, then **Row of this line** (or double-click it) opens the list at that very row. It is on the right-click wheel too.
 - **View ▸ Zoom to selection** fits what is selected on the page.
 - Calculations ▸ Power ▸ **In Panels** shows the picked source on its panel page.
 - PLC ▸ **Not used** marks the picked channels as not used, or takes the mark off.

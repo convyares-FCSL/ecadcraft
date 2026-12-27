@@ -624,6 +624,11 @@ With a report page shown, Draw's first ribbon tab is about that page:
 
 - **Its manager** opens the list the page is made from: the parts list for a BOM, the strip for a terminal plan, Cables,
   Wires, PLC or its **Network** tab, Devices for the fuses, Release ▸ Revisions, and the Pages panel for the contents.
+- **Row of this line** opens that list at one line of the page. Point at a line and it lights; click it and it is picked. Then
+  **Row of this line**, on the ribbon or on the right-click wheel, opens the list with that row picked and in view. A
+  double-click on the line does the same. A line that counts several things, as a wire type or a cable type does, picks all of
+  its wires or cables. On a terminal plan drawn as a strip, a line is a terminal with its leads; on the node overview it is a
+  slot, and on the network page a device. A heading, a row that only the page has at its end, and a cover have no row.
 - **Export CSV** puts the page's rows on the clipboard, and **Export Excel** saves them as a workbook, under the names the
   project gives its fields. They are the rows of the release's list of that kind; a page of one strip gives that strip's.
   A cover and a network page have no rows.
@@ -632,6 +637,5 @@ With a report page shown, Draw's first ribbon tab is about that page:
 
 ## Limits
 
-- **Row of this line** is greyed: a line of a report page cannot be picked yet.
 - The terminal plans and the PLC lists cannot be changed as [a report](#change-what-a-report-lists): each has one built-in table layout.
 - The parts catalogue comes later.
