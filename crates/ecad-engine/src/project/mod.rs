@@ -861,9 +861,17 @@ pub(crate) fn project_page_kept(
         }
         store.push(e);
     }
+    // The last of the dashes that lie over a two-colour wire: what hides the wire hides them too.
+    let mut dashed: std::collections::HashMap<Handle, Handle> = std::collections::HashMap::new();
+    for dash in map.dash_handles() {
+        if let Some(line) = map.route_of_dash(dash).filter(|line| order.get(line).copied().unwrap_or_default() <= 0) {
+            dashed.entry(line).and_modify(|last| *last = dash.max(*last)).or_insert(dash);
+        }
+    }
     // An inline label and a T's cover just above their own wire (the order of what is drawn, not of what was made): they
     // hide the wire under them, and the model's last entity stays the last one made.
-    for (mut under, parts) in above {
+    for (line, parts) in above {
+        let mut under = dashed.get(&line).copied().unwrap_or(line);
         for h in parts {
             if store.move_next_to(h, under, true) {
                 under = h;

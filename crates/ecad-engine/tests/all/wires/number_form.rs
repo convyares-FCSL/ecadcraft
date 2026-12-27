@@ -49,6 +49,26 @@ fn a_lines_own_word_wins_and_only_a_difference_is_kept() {
     h.check();
 }
 
+/// The gap of an inline number lies over the wire and over the second colour's dashes, so neither runs through the number, also
+/// when the colour comes after the number.
+#[test]
+fn an_inline_numbers_gap_covers_both_colours_of_its_wire() {
+    use ecad_canvas::doc::EntityKind;
+    let mut h = H::new(0x1F04);
+    let page = h.first_page();
+    let (w, _) = wired(&mut h);
+    h.run("wirelabelform", json!({"wires": [w.hex()], "form": "inline"})).unwrap();
+    for colour in ["GNYE", "BUWH"] {
+        h.run("setprop", json!({"wire": w.hex(), "key": "colour", "value": colour})).unwrap();
+        let shown = h.pv(|p, pg| pg.entities_of(p, page));
+        let gap = shown.iter().position(|e| matches!(e.kind, EntityKind::Wipeout(_))).expect("the number has its gap");
+        let dashes = shown.iter().enumerate().filter(|(_, e)| e.common.layer == ecad_electrical::wires::DASH_LAYER);
+        let last = dashes.map(|(i, _)| i).max().expect("the wire has its second colour");
+        assert!(gap > last, "{colour}: the gap at {gap}, a dash at {last}");
+    }
+    h.check();
+}
+
 #[test]
 fn a_copy_and_both_parts_of_a_split_line_keep_it() {
     let mut h = H::new(0x1F02);
