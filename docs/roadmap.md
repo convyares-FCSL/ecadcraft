@@ -695,6 +695,13 @@ A real job from the first page to an issued book and a tested panel, with no hal
 | FIL-48 ✓ | Undoing and redoing over a thousand steps after a power cut is as quick as it was | Built: each undo and redo searched the history again for the edit it is about, to tell a Restore or a merge from an edit; now each older step is read once. On the large project, reopened after 5,000 undos, a redo and the undo after it took 0.4 s each; now only the first step does, and those after it about 0.05 ms, 62 ms at worst. That first one took 0.2 ms before a Restore had a kind of its own | Found building FIL-42 |
 | FIL-6 | Snapshots kept apart from the program's own types | Not built | Design |
 
+**Wiring and reports**
+
+| # | What you get | Today | From |
+| --- | --- | --- | --- |
+| REP-32 W | Changing a field of a part, such as its supplier, leaves everything else on the strip that uses it: its end plates, brackets and other part lines stay on the BOM | Built: a field set on the part of a terminal, a terminal type or an accessory took the strip's own part lines off, and said nothing | Use |
+| WIR-92 W | Where several cables' screens or cores join at one shell or pin, the wire list and every other list give each the two ends its own cable has | Built: they were paired in an order of their own, so a screen could be listed to a connector its cable does not go to. Two cables' screens between the same two shells, and cables in a ring, are still one short, as a net has one wire fewer than its points | Use |
+
 ## Release 0.4.0: libraries, parts and standards
 
 What you draw with comes from libraries anyone can write and share. `.ecadlib` is readable text (a folder of small TOML files, CSV for

@@ -93,11 +93,16 @@ offer. The core table, the cable list and `cablecores` list it as **drain**, aft
 core must land at both ends like an in-use core. A cable with a drain core and no screen is a check row, **Drain
 core on a cable with no screen**, with **Show** on its Shield field.
 
-A drain drawn onto another line (a T, also through a pair of arrows), as where two cables' screens meet at one
-connector, runs between its own cable's two ends: the wire list, the core table and the cable list give the
-connector the cable's other cores go to, wherever along the line the T is, and its line prints its own number. A
-wire that is no drain goes where the [order of its net](wires.md#draw-a-wire) takes it. With arrows, any of the lines takes the
-slash, also the one between the arrow and the T.
+A core drawn onto another line (a T, also through a pair of arrows), as where several cables' drains meet at one
+connector's shell or their 0 V cores at one pin, runs between its own cable's two ends: the wire list, the core table, the cable list
+and the connector and terminal reports give the connector the cable's other cores go to, wherever along the line the T is and
+whichever cable was slashed first, and its line prints its own number. Slash each cable where its own core is drawn. A drain goes
+by all the other cores. Any other core goes by those whose lines leave no choice: a line from one point straight to another, which
+joins those two, or a net of two points. A core with none to go by goes where the [order of its net](wires.md#draw-a-wire) takes it,
+as a wire of no cable does. With arrows, any of the lines takes the slash, also the one between the arrow and the T.
+
+**What it cannot list:** a net has one wire fewer than its points. Where two cables' cores both run between the same two of its
+points, or cables join its points in a ring, one of the cores is listed to another point of the net, or its cable is refused there.
 
 Moving the end of a core's line onto another connection point keeps the core on that line, also where a drain lands on
 it.
