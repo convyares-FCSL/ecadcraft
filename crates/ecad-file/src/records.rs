@@ -2212,7 +2212,7 @@ impl Op {
     /// # Errors
     /// A value the model cannot hold.
     pub fn recorded(self) -> Result<m::RecordedOp, String> {
-        Ok(m::RecordedOp::Whole(match self {
+        Ok(m::RecordedOp::Whole(Box::new(match self {
             Op::AddPage { id, page, index: i } => m::Op::AddPage { id, page: page.into(), index: index(i)? },
             Op::RemovePage { id, page, index: i } => m::Op::RemovePage { id, page: page.into(), index: index(i)? },
             Op::AddLayer { id, layer } => m::Op::AddLayer { id, layer: m::Layer { name: layer.name } },
@@ -2289,7 +2289,7 @@ impl Op {
             | Op::ModifyUnderlay { .. }
             | Op::ModifyImage { .. }
             | Op::ModifyPlacedImage { .. }) => return Ok(m::RecordedOp::Change(std::sync::Arc::new(ChangeOp(change)))),
-        }))
+        })))
     }
 }
 

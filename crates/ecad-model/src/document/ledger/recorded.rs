@@ -38,7 +38,7 @@ pub trait RecordedChange: std::fmt::Debug + Send + Sync + std::any::Any {
 #[derive(Debug, Clone)]
 pub enum RecordedOp {
     /// An op that says all of itself: an object made or removed, or one value.
-    Whole(Op),
+    Whole(Box<Op>),
     /// A change of an object.
     Change(Arc<dyn RecordedChange>),
 }
@@ -60,7 +60,7 @@ impl RecordedOp {
     /// As [`RecordedChange::op`].
     pub fn into_op(self, doc: &Document, side: OpSide) -> Result<Op> {
         match self {
-            RecordedOp::Whole(op) => Ok(op),
+            RecordedOp::Whole(op) => Ok(*op),
             RecordedOp::Change(c) => c.op(doc, side),
         }
     }
@@ -81,7 +81,7 @@ pub struct RecordedTx {
 impl From<Transaction> for RecordedTx {
     fn from(t: Transaction) -> Self {
         let Transaction { id, seq, author, label, kind, time_ms, ops } = t;
-        RecordedTx { id, seq, author, label, kind, time_ms, ops: ops.into_iter().map(RecordedOp::Whole).collect() }
+        RecordedTx { id, seq, author, label, kind, time_ms, ops: ops.into_iter().map(|op| RecordedOp::Whole(Box::new(op))).collect() }
     }
 }
 
