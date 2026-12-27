@@ -12,8 +12,9 @@
 //! [`Project::apply_edit`]: crate::project::Project::apply_edit
 
 use ecad_electrical::commands::input::Said;
-use ecad_electrical::defaults::connectors::{ConnectorSide, MakerLayout};
+use ecad_electrical::defaults::connectors::{BuilderLayout, ConnectorPiece, ConnectorSide};
 use ecad_model::geometry::units::{Degrees, Radians};
+use ecad_model::objects::parts::Half;
 use std::collections::BTreeSet;
 
 use ecad_canvas::{CommandSpec, Session};
@@ -45,18 +46,47 @@ pub(crate) fn specs() -> Vec<CommandSpec> {
 
 // ---------------------------------------------------------------- connector
 
-/// Pin names: numbers, letters, the names as text, or a list.
+/// Pin names: usual, numbers, letters, the names as text, or a list.
 #[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq)]
 #[serde(untagged)]
 pub enum NamesParam {
     /// The pin names in order.
     List(Vec<String>),
-    /// `numbers`, `letters`, or the names as text (`L,N,PE`).
+    /// `usual`, `numbers`, `letters`, or the names as text (`L,N,PE`).
     Word(String),
 }
 
+/// The pieces to buy with each half of a connector.
+#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, Default, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct PiecesParam {
+    /// Those of the socket half.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub socket: Vec<ConnectorPiece>,
+    /// Those of the plug half.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub plug: Vec<ConnectorPiece>,
+}
+
+impl PiecesParam {
+    /// Each piece with its half.
+    fn list(self) -> Vec<(Half, ConnectorPiece)> {
+        self.socket.into_iter().map(|p| (Half::Socket, p)).chain(self.plug.into_iter().map(|p| (Half::Plug, p))).collect()
+    }
+
+    /// Those of `parts` of the halves `halves` draws; `None` for none.
+    pub(crate) fn of(parts: &std::collections::BTreeSet<(Half, ConnectorPiece)>, halves: ConnectorSide) -> Option<PiecesParam> {
+        let of = |half| parts.iter().filter(|(h, _)| *h == half).map(|(_, p)| *p).collect::<Vec<_>>();
+        let out = PiecesParam {
+            socket: if halves == ConnectorSide::Plug { Vec::new() } else { of(Half::Socket) },
+            plug: if halves == ConnectorSide::Socket { Vec::new() } else { of(Half::Plug) },
+        };
+        (out != PiecesParam::default()).then_some(out)
+    }
+}
+
 /// A connector: a row of whole halves, pins on the wires a line crosses (`line`) or on one wire (`wire`), or a
-/// bulkhead. Absent fields take the registry's `connector.manufacturer.*` answers. One transaction.
+/// bulkhead. Absent fields take the registry's `connector.builder.*` answers. One transaction.
 #[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, Default, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct ConnectorParams {
@@ -66,18 +96,26 @@ pub struct ConnectorParams {
     /// Socket, plug or both (also `s`, `p` or `b`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub halves: Option<Said<ConnectorSide>>,
-    /// The family (also `d-sub`, `sub-d` or `usb-a`).
+    /// The connector type: a listed one by its word or name (`plain`, `m8`, `m12a`, `m23`, `heavy_duty`, `terminal_plug`, `iec_60309`,
+    /// `dsub`, `rj45`; a word that is not listed is refused with the whole list), or `custom:` and a name of your own.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub family: Option<Said<ecad_model::objects::devices::ConnectorFamily>>,
+    pub family: Option<String>,
     /// The pin count, 1 to 64.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pins: Option<u64>,
-    /// numbers, letters, or the pin names ["L", "N", "PE"].
+    /// usual (the type's own names, else numbers), numbers, letters, or the pin names ["L", "N", "PE"].
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub names: Option<NamesParam>,
+    /// What the pins carry, by pin name: {"3": "CAN H"}.
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub descriptions: std::collections::BTreeMap<String, String>,
+    /// The pieces to buy with each half, added as lines under its Parts to give a part number:
+    /// {"socket": ["hood", "crimp_contacts"], "plug": ["housing", "coding_pin", "dust_cap"]}.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub parts: Option<PiecesParam>,
     /// Row (whole halves) or pins (one pin on each wire).
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub layout: Option<MakerLayout>,
+    pub layout: Option<BuilderLayout>,
     /// Where a row (or a bulkhead) goes.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub at: Option<Point>,
@@ -133,9 +171,11 @@ impl Command for Connector {
             page: params.page,
             device: params.device,
             halves: params.halves.map(|h| h.0),
-            family: params.family.map(|f| f.0),
+            family: params.family,
             pins: params.pins,
             names,
+            descriptions: params.descriptions.into_iter().collect(),
+            parts: params.parts.map(PiecesParam::list).unwrap_or_default(),
             layout: params.layout,
             at,
             line,
@@ -151,6 +191,7 @@ impl Command for Connector {
             // One transaction.
             p.apply_edit(pg, Connector::ID, &done.label, done.made.ops.clone())?;
             p.defaults.last_placed = Some(ecad_electrical::commands::run::LastPlaced { starter: None, device: done.made.component });
+            p.defaults.connector = Default::default();
             let doc = p.ledger.document();
             let message = rules::echo(doc, &done);
             Ok(ConnectorReply::of(doc, &done.made, &message))
@@ -203,8 +244,8 @@ pub(crate) fn place_half(
         let (c, tag_text, new) = match device {
             Some(c) => (c, ecad_electrical::devices::tags::tag_words(doc, c), false),
             None => {
-                let pins = cn::size_of(starter);
-                let (c, t) = cn::create_ops(&p.ledger, &mut p.ids, &mut p.indexes.tag_high, starter, def, new_tag, pins, None, &mut ops)?;
+                let new = cn::NewConnector { pins: cn::size_of(starter), ..Default::default() };
+                let (c, t) = cn::create_ops(&p.ledger, &mut p.ids, &mut p.indexes.tag_high, starter, def, new_tag, &new, &mut ops)?;
                 (c, t, true)
             }
         };

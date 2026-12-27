@@ -494,7 +494,7 @@ Every drawing tool a page, a symbol or a title block needs, the same in all thre
 
 | # | What you get | Today | From |
 | --- | --- | --- | --- |
-| SYM-3 | Connector builder, called that: more families, hoods and housings, pin descriptions, saving a type | Greyed | Design |
+| SYM-3 | Connector builder, called that: more families, hoods and housings, pin descriptions, saving a type | Built but for saving a type: a connector built once cannot be picked again by a name of its own | Design |
 
 ## Release 0.2.12: panel, power and 3D
 

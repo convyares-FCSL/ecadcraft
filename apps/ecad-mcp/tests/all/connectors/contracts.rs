@@ -61,8 +61,8 @@ fn pinlabel_by_the_agent_and_refusals_record_nothing() {
     let n = c.log().len();
     let m = c.refused("execute", json!({"command": "connector", "params": {"halves": "socket", "device": x.hex(), "layout": "row", "at": [0, 0]}}));
     assert!(m.contains("already has a socket half"), "{m}");
-    let m = c.refused("execute", json!({"command": "connector", "params": {"family": "dsub", "pins": 4, "layout": "row", "at": [0, 0]}}));
-    assert!(m.contains("A D-sub has 9, 15 or 25 pins"), "{m}");
+    let m = c.refused("execute", json!({"command": "connector", "params": {"family": "round", "pins": 4, "layout": "row", "at": [0, 0]}}));
+    assert!(m.contains("No connector type \"round\""), "{m}");
     let m = c.refused("execute", json!({"command": "pinlabel", "params": {"device": x.hex(), "pin": "1", "to": "PE"}}));
     assert!(m.contains("already has a pin PE"), "{m}");
     assert_eq!(c.log().len(), n, "refusals record nothing");

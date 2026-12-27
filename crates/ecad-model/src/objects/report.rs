@@ -530,6 +530,8 @@ crate::word_enum! {
         SocketWireNumber,
         /// The pin, by the connector's tag and its name (`-X10:1`).
         Pin,
+        /// What the pin carries.
+        PinDescription,
         PlugWireNumber,
         PlugColour,
         PlugSize,
@@ -551,6 +553,7 @@ impl ConnectorColumn {
         match self {
             ConnectorColumn::Connector => "Connector",
             ConnectorColumn::Pin => "Pin",
+            ConnectorColumn::PinDescription => "Description",
             ConnectorColumn::SocketFrom => "Socket: from",
             ConnectorColumn::SocketWireNumber => "Socket wire",
             ConnectorColumn::SocketSize => "Socket size",
@@ -1121,7 +1124,7 @@ pub fn ready_made(id: ReportId) -> Option<Report> {
             // Mirrored about the pin, so a wire is traced straight across.
             let socket = [C::SocketFrom, C::SocketCable, C::SocketCore, C::SocketSize, C::SocketColour, C::SocketWireNumber];
             let plug = [C::PlugWireNumber, C::PlugColour, C::PlugSize, C::PlugCore, C::PlugCable, C::PlugTo];
-            let columns = [&socket[..], &[C::Pin], &plug].concat();
+            let columns = [&socket[..], &[C::Pin, C::PinDescription], &plug].concat();
             let group = Some(GroupLine { field: C::Connector, new_sheet: false });
             (Place::Project, Lists::ConnectorPins(Choices { group, ..plain(&columns, &[]) }))
         }

@@ -31,6 +31,8 @@ pub struct ConnectorPin {
     /// The connector's tag, and the pin's full name (`-X10:1`).
     pub connector: String,
     pub pin: String,
+    /// What the pin carries, when somebody said.
+    pub description: String,
     /// What it is drawn as on the socket and on the plug; none on a half where it is not drawn.
     pub points: [Vec<ConnectionPointId>; 2],
     /// Each half's location.
@@ -55,7 +57,9 @@ pub fn pins(doc: &Document) -> Vec<ConnectorPin> {
         for name in crate::connectors::pins_of(doc, c, &drawn) {
             let points = [&drawn.socket, &drawn.plug].map(|half| half.get(&name).cloned().unwrap_or_default());
             let go = drawings(doc, &points).next();
-            out.push(ConnectorPin { device: c, connector: tag.clone(), pin: format!("{tag}:{name}"), points, locations: locations.clone(), go });
+            let description = crate::connectors::connector_of(doc, c).and_then(|x| x.pin_description(&name)).unwrap_or_default().to_string();
+            let pin = format!("{tag}:{name}");
+            out.push(ConnectorPin { device: c, connector: tag.clone(), pin, description, points, locations: locations.clone(), go });
         }
     }
     out
@@ -77,7 +81,7 @@ fn of_half(c: ConnectorColumn) -> Option<(usize, Option<WireColumn>)> {
         C::PlugColour => (1, Some(WireColumn::Colour)),
         C::PlugCable => (1, Some(WireColumn::Cable)),
         C::PlugCore => (1, Some(WireColumn::Core)),
-        C::Connector | C::Pin | C::SocketLocation | C::PlugLocation | C::Potential | C::Page => return None,
+        C::Connector | C::Pin | C::PinDescription | C::SocketLocation | C::PlugLocation | C::Potential | C::Page => return None,
     })
 }
 
@@ -161,6 +165,7 @@ impl ListRows for ConnectorColumn {
         Cell::ok(match self {
             ConnectorColumn::Connector => r.connector.clone(),
             ConnectorColumn::Pin => r.pin.clone(),
+            ConnectorColumn::PinDescription => r.description.clone(),
             ConnectorColumn::SocketLocation => location(0),
             ConnectorColumn::PlugLocation => location(1),
             ConnectorColumn::Potential => r.points.iter().flatten().find_map(|t| potential_at(x.doc, *t)).unwrap_or_default(),
@@ -179,7 +184,8 @@ impl ListRows for ConnectorColumn {
         Some(match self {
             C::Connector => 30.0,
             C::Pin => 34.0,
-            C::SocketFrom | C::PlugTo => 58.0,
+            C::PinDescription => 30.0,
+            C::SocketFrom | C::PlugTo => 43.0,
             C::SocketWireNumber | C::PlugWireNumber => 26.0,
             C::SocketSize | C::PlugSize => 22.0,
             C::SocketColour | C::PlugColour => 26.0,

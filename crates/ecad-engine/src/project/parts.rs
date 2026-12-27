@@ -161,6 +161,15 @@ pub(crate) struct Indexes {
     pub(crate) designation_uses: ecad_electrical::locations::designations::Uses,
 }
 
+/// What a connector being built is given besides the answers to the prompts.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct ConnectorChoice {
+    /// What its pins carry, by pin name.
+    pub descriptions: std::collections::BTreeMap<String, String>,
+    /// The pieces to buy with each half.
+    pub parts: std::collections::BTreeSet<(ecad_model::objects::parts::Half, ecad_electrical::defaults::connectors::ConnectorPiece)>,
+}
+
 /// What this session's prompts offer as their defaults, per project (a window and an agent
 /// session in one process keep their own).
 #[derive(Default)]
@@ -179,6 +188,8 @@ pub struct Defaults {
     pub multi_chosen: ecad_electrical::wires::multi::Chosen,
     /// The spacing the set begun takes from what it starts on.
     pub multi_taken: Option<f64>,
+    /// What the connector builder's table and ticks say of the connector being placed; taken by the first placement.
+    pub connector: ConnectorChoice,
     /// The Location Box tool draws a closed polyline (`true`) or a rectangle
     /// (`false`, the default): the drawing mode last chosen.
     pub(crate) box_polyline: bool,
