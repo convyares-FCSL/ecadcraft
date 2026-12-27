@@ -192,7 +192,7 @@ pub fn show(ui: &mut egui::Ui, main: Rect, ed: &mut Editor, drafts_key: &str, wr
                     resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, on, &r.name));
                     ecad_widgets::prim::author_id(&resp, &format!("library.tb.list.row.{}", r.id));
                     if on {
-                        ui.painter().rect_filled(rect, 4.0, c32(s.accent_soft));
+                        ecad_widgets::prim::picked(ui.painter(), rect, ecad_widgets::tokens::radius::ROW);
                     } else if resp.hovered() {
                         ui.painter().rect_filled(rect, 4.0, c32(s.hover));
                     }

@@ -115,7 +115,7 @@ pub(super) fn draw(held: &mut Pictures, p: &egui::Painter, xf: &Xf, pictures: &[
                 p.add(Shape::mesh(mesh));
             }
             None => {
-                p.add(Shape::closed_line(corners.to_vec(), Stroke::new(1.0, super::theme::Tokens::get().text_faint)));
+                p.add(Shape::closed_line(corners.to_vec(), Stroke::new(1.0, super::theme::Colours::get().text_3)));
             }
         }
     }

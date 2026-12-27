@@ -11,7 +11,7 @@ use super::list::{ListKey, preview_options};
 use super::pictures;
 use super::state::CanvasState;
 use super::xf::Xf;
-use crate::own::doc::color::{Rgb, aci_rgb};
+use crate::own::doc::color::Rgb;
 use crate::own::doc::{Drawing, Handle};
 use crate::own::geom::{Bounds2, Mat3, Vec2};
 use crate::own::render::{DisplayList, Kind, Mark, Options};
@@ -336,12 +336,7 @@ pub(super) fn draw_highlight(p: &egui::Painter, xf: &Xf, list: &DisplayList, mar
 }
 
 /// How strong a selection window's ground is.
-const AREA: f32 = 0.25;
-
-/// The colour a selection window is filled with; `crossing`: one that also takes what it only touches.
-pub(super) fn selection_area_fill(crossing: bool) -> Color32 {
-    color32(aci_rgb(if crossing { 100 } else { 150 })).gamma_multiply(AREA)
-}
+pub(super) const AREA: f32 = 0.25;
 
 #[cfg(test)]
 mod highlight_stability_tests {
@@ -383,7 +378,7 @@ mod highlight_stability_tests {
         list.marks.push(Mark {
             handle: Handle(256),
             color: Rgb(255, 255, 255),
-            aci7: true,
+            ground: crate::own::doc::color::Ground::Ink,
             lw: 0.0,
             transparency: 0,
             kind: Kind::Tris,
@@ -422,7 +417,7 @@ mod zoomed_highlight_tests {
         list.marks.push(Mark {
             handle: Handle(256),
             color: Rgb(255, 255, 255),
-            aci7: true,
+            ground: crate::own::doc::color::Ground::Ink,
             lw: 0.0,
             transparency: 0,
             kind: Kind::Polyline,

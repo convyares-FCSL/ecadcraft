@@ -43,8 +43,8 @@ fn the_page_is_white_without_the_canvas_grid_and_dark_is_one_command_away() {
     let paper = ecad_widgets::color(ecad_model::palette::sheet::PAPER.sheet);
     {
         let t = h.state();
-        assert_eq!(t.cad.options.background, Some(paper), "white");
-        assert_eq!(t.cad.options.selection_color, Some(ecad_widgets::color(ecad_model::palette::sheet::PAPER.selection)));
+        assert_eq!(t.cad.options.colours.sheet, paper, "white");
+        assert_eq!(t.cad.options.colours.selection, ecad_widgets::color(ecad_model::palette::sheet::PAPER.selection));
         assert!(!t.cad.session.settings.gridmode, "the canvas's own grid is off: ECAD paints the dots");
     }
     // `ui.theme full-dark` in the Text panel's Commands tab: its dark page, no restart, remembered.
@@ -56,7 +56,7 @@ fn the_page_is_white_without_the_canvas_grid_and_dark_is_one_command_away() {
     h.run_steps(2);
     let full_dark = Choice::parse("full-dark").expect("a theme");
     assert_eq!(h.state().shell_state().theme, full_dark);
-    assert_eq!(h.state().cad.options.background, Some(ecad_widgets::color(ecad_model::palette::sheet::DARK.sheet)));
+    assert_eq!(h.state().cad.options.colours.sheet, ecad_widgets::color(ecad_model::palette::sheet::DARK.sheet));
     let stored = h.state().shell_state().to_stored();
     assert_eq!(ShellState::from_stored(Some(&stored)).0.theme, full_dark, "kept with the shell state");
 }

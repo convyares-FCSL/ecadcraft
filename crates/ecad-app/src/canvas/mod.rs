@@ -119,12 +119,35 @@ pub fn paint(t: &mut App, ui: &mut egui::Ui, page_rect: Option<Rect>) {
     }
 }
 
-/// The sheet's colours, the selection colour and the connection points' rings, every frame (cheap assignments). ECAD
-/// draws the sheet's grid itself, so the canvas's own stays off.
+/// The page view's colours, from the theme: the marks on the sheet are the sheet's, the boxes by the pointer the shell's.
+fn colours() -> ecad_canvas::view::theme::Colours {
+    let (s, page) = (ecad_widgets::SHELL, ecad_widgets::SHELL.page);
+    let c = ecad_widgets::color;
+    ecad_canvas::view::theme::Colours {
+        dark: s.dark,
+        sheet: c(page.sheet),
+        ink: c(page.ink),
+        selection: c(page.selection),
+        held: c(page.error),
+        near: c(page.warning),
+        attached: c(page.wire_end_attached),
+        ground: c(s.panel),
+        edge: c(s.line_strong),
+        field: c(s.raised),
+        chosen: c(s.accent_soft.over(s.panel)),
+        text: c(s.text),
+        text_2: c(s.text_2),
+        text_3: c(s.text_3),
+        accent: c(s.accent_text),
+        refused: c(s.error),
+    }
+}
+
+/// The page view's colours, every frame (cheap assignments). ECAD draws the sheet's grid itself, so the canvas's own
+/// stays off.
 fn apply_preferences(t: &mut App) {
     let tokens = ecad_widgets::SHELL.page;
-    t.cad.options.background = Some(ecad_widgets::color(tokens.sheet));
-    t.cad.options.selection_color = Some(ecad_widgets::color(tokens.selection));
+    t.cad.options.colours = colours();
     // The project is projected in the colours of the sheet it is shown on: tell it, and redraw,
     // on a change. With no page window open there is nothing to redraw; the sheet is kept for the
     // next page shown.

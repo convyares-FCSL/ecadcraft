@@ -268,7 +268,11 @@ fn switcher(ui: &mut egui::Ui, tile: Rect, current: Workspace, open: &mut bool, 
                     ui.painter().rect_filled(r, ecad_widgets::style::corner(radius::ROW), col(f));
                 }
                 if on {
-                    ui.painter().vline(r.left() + line::CURRENT_BAR_PX / 2.0, r.y_range(), egui::Stroke::new(line::CURRENT_BAR_PX, col(s.accent)));
+                    ui.painter().vline(
+                        r.left() + line::CURRENT_BAR_PX / 2.0,
+                        r.y_range(),
+                        egui::Stroke::new(line::CURRENT_BAR_PX, col(s.accent_text)),
+                    );
                 }
                 // The icon in its own small tile.
                 let boxed = Rect::from_center_size(pos2(r.left() + space::L + SWITCHER_ICON / 2.0, r.center().y), vec2(SWITCHER_ICON, SWITCHER_ICON));

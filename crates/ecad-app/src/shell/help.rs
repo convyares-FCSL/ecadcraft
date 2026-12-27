@@ -360,7 +360,7 @@ fn list_row(ui: &mut egui::Ui, line: Line, on: bool) -> bool {
     resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Tab, true, on, &words));
     ecad_widgets::prim::author_id(&resp, &id);
     if on {
-        ui.painter().rect_filled(r, ecad_widgets::style::corner(4.0), col(s.accent_soft));
+        ecad_widgets::prim::picked(ui.painter(), r, ecad_widgets::tokens::radius::ROW);
     } else if resp.hovered() {
         ui.painter().rect_filled(r, ecad_widgets::style::corner(4.0), col(s.hover));
     }

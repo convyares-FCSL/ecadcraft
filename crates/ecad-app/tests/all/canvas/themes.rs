@@ -19,8 +19,8 @@ fn harness() -> Harness<'static, App> {
     common::harness(Opts::new().size(1920.0, 1080.0).app(new_app()))
 }
 
-fn background(h: &Harness<'static, App>) -> Option<eframe::egui::Color32> {
-    h.state().cad.options.background
+fn background(h: &Harness<'static, App>) -> eframe::egui::Color32 {
+    h.state().cad.options.colours.sheet
 }
 
 fn named(word: &str) -> Theme {
@@ -33,7 +33,7 @@ fn assert_shown(h: &Harness<'static, App>, theme: Theme) {
     assert_eq!(ecad_widgets::theme(), theme);
     let v = h.ctx.style_of(eframe::egui::Theme::Dark).visuals.clone();
     assert_eq!((v.dark_mode, v.panel_fill), (s.dark, ecad_widgets::color(s.panel)), "egui's own widgets follow {theme:?}");
-    assert_eq!(background(h), Some(ecad_widgets::color(s.page.sheet)), "{theme:?} has its own page");
+    assert_eq!(background(h), ecad_widgets::color(s.page.sheet), "{theme:?} has its own page");
 }
 
 #[test]
@@ -283,4 +283,35 @@ fn compare_lays_out_a_header_over_the_canvas_and_a_list_under_it_and_closes() {
     h.run_steps(3);
     assert!(!h.state().shell_state().compare);
     assert_eq!(h.state().shell.slots.expect("slots").main, before);
+}
+
+/// Every file in `dir`, by its name, with its bytes.
+fn files(dir: &std::path::Path) -> std::collections::BTreeMap<String, Vec<u8>> {
+    let read = std::fs::read_dir(dir).expect("the folder");
+    read.map(|f| f.expect("a file").path()).map(|p| (p.file_name().unwrap().to_string_lossy().into_owned(), std::fs::read(&p).unwrap())).collect()
+}
+
+#[test]
+fn prints_pdfs_and_dxf_are_the_same_under_every_theme() {
+    let (_tmp, mut h) = crate::wires::volt_drop::demo(crate::canvas::mouse::Deltas::default());
+    let mut first = None;
+    for theme in Theme::all() {
+        h.state_mut().theme_command(&format!("ui.theme {}", theme.word()));
+        h.run_steps(4);
+        assert_shown(&h, theme);
+        let dir = common::Tmp::new("theme-output");
+        for colour in ["mono", "colour"] {
+            let session = &mut h.state_mut().cad.session;
+            let file = dir.0.join(format!("{colour}.pdf"));
+            session.execute("printbook", &serde_json::json!({"path": file, "colour": colour})).unwrap();
+        }
+        h.state_mut().cad.session.execute("exportdxf", &serde_json::json!({"folder": dir.0, "colour": "colour"})).unwrap();
+        let written = files(&dir.0);
+        assert!(written.len() > 2 && written.values().all(|bytes| !bytes.is_empty()), "{:?}", written.keys());
+        let first = first.get_or_insert_with(|| written.clone());
+        assert!(first.keys().eq(written.keys()), "{theme:?}");
+        for (name, bytes) in &written {
+            assert!(first[name] == *bytes, "{name} differs under {theme:?}");
+        }
+    }
 }

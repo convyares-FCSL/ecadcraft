@@ -134,10 +134,10 @@ fn needs_outline(fg: Color32, bg: Color32) -> bool {
 }
 
 /// A line of `points` in `solid`, with `dashes` laid over it; a core too close to the ground
-/// colour gets an outline in the strong line colour first.
+/// colour gets an outline in the faint text's colour first.
 fn core_line(p: &egui::Painter, points: &[Pos2], solid: Color32, dashes: Option<Color32>, width: f32, ground: Color32) {
     if needs_outline(solid, ground) {
-        p.add(egui::Shape::line(points.to_vec(), Stroke::new(width + 2.0, ecad_widgets::color(ecad_widgets::SHELL.line_strong))));
+        p.add(egui::Shape::line(points.to_vec(), Stroke::new(width + 2.0, ecad_widgets::color(ecad_widgets::SHELL.text_3))));
     }
     p.add(egui::Shape::line(points.to_vec(), Stroke::new(width, solid)));
     if let Some(d) = dashes {

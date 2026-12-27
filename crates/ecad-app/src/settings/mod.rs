@@ -456,7 +456,7 @@ pub fn show(t: &mut App, ui: &mut egui::Ui) {
             rect,
             round,
             ecad_widgets::color(s.bg),
-            egui::Stroke::new(ecad_widgets::tokens::line::HAIRLINE_PX, ecad_widgets::color(s.line)),
+            egui::Stroke::new(ecad_widgets::tokens::line::HAIRLINE_PX, ecad_widgets::color(s.line_strong)),
             egui::StrokeKind::Inside,
         );
         ui.interact(rect, egui::Id::unique("ecad.settings.panel"), egui::Sense::hover())
@@ -766,7 +766,7 @@ fn item_row(ui: &mut egui::Ui, r: Rect, indent: f32, sec: Section, on: bool, cou
     resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Tab, true, on, sec.label()));
     ecad_widgets::prim::author_id(&resp, sec.name());
     if on {
-        ui.painter().rect_filled(r, 0.0, ecad_widgets::color(s.accent_soft));
+        ecad_widgets::prim::picked(ui.painter(), r, 0.0);
     } else if resp.hovered() {
         ui.painter().rect_filled(r, 0.0, ecad_widgets::color(s.hover));
     }

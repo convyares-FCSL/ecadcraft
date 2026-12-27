@@ -99,7 +99,7 @@ impl<'a> Dialog<'a> {
         let s = SHELL;
         let frame = Frame::new()
             .fill(color(s.panel))
-            .stroke(Stroke::new(line::HAIRLINE_PX, color(s.line)))
+            .stroke(Stroke::new(line::HAIRLINE_PX, color(s.line_strong)))
             .corner_radius(corner(radius::POPOVER))
             .shadow(shadow())
             .inner_margin(Margin::same(space::L.round().clamp(0.0, 127.0) as i8));

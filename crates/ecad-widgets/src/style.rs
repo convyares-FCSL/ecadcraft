@@ -51,7 +51,8 @@ pub fn visuals() -> Visuals {
     let mut v = if s.dark { Visuals::dark() } else { Visuals::light() };
     v.override_text_color = None;
     v.widgets.noninteractive = widget(s.panel, hair(s.line), s.text_2);
-    v.widgets.inactive = widget(s.raised, Stroke::NONE, s.text);
+    // As a secondary button of ours.
+    v.widgets.inactive = widget(s.raised, hair(s.line), s.text);
     v.widgets.hovered = widget(s.hover, hair(s.line_strong), s.text);
     v.widgets.active = widget(s.active, hair(s.line_strong), s.text);
     v.widgets.open = widget(s.active, hair(s.line_strong), s.text);

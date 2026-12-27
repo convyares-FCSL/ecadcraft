@@ -13,8 +13,8 @@ both ways: a row without a constant, a constant without a row, or a different va
 palette). Change the constant and the row together. The canvas tokens (`ecad.*`) after them are not checked.
 
 Design notes refer to a token by its name here (`shell.text_2`, `sheet.connection_point`, `size.control`).
-The page view's own colours (`view/theme.rs` in `ecad-canvas`) are referred to as `cad.<token>` where a note draws
-over the page.
+The page view (`ecad-canvas`) has no colours of its own: the app gives it the marks on the page from the sheet's row and
+the boxes by the pointer from the shell's (`view::theme::Colours`).
 
 # Tokens
 
@@ -183,7 +183,7 @@ canvas line is drawn on screen.
 | `line.focus_ring` | `2 px` | Focus ring, `shell.accent_text` |
 | `line.selected` | `1.5 px` | Outline of a chosen card, chip or row, `shell.accent` |
 | `line.emphasis` | `2 px` | A line drawn to stand out: a branch lane, a drop marker, a selection on a preview |
-| `line.current_bar` | `3 px` | The bar beside the current item of a list, `shell.accent` |
+| `line.current_bar` | `3 px` | The bar at the left of a picked row, and beside the current item of a list, `shell.accent_text` |
 | `line.screen_floor` | `1 px` | Thinnest canvas line on screen |
 
 ## Wheel and shadow
@@ -390,7 +390,8 @@ style" are the checked set. A row stays here only while code names its token.
 ## Canvas colours
 
 Colours on the drawing are ACI colours so that they read as CAD and survive the canvas's own colour handling.
-Values are for the dark canvas.
+Colour 7 is black on a white page and white on a dark one, and the dark grey 8 is as light on a dark page as it is dark on
+a white one; the others are the same on both.
 
 | Token | ACI | RGB | Used for |
 | --- | --- | --- | --- |
@@ -404,7 +405,7 @@ Values are for the dark canvas.
 | `ecad.check-warning` | 2 (yellow) | `#FFFF00` | Checks warning ring; the ring on a symbol inside a location box that holds another value |
 | `ecad.provisional` | 30 (orange) | `#FF7F00` | Provisional tags on the sheet, provisional wire labels (`24V-?`), provisional text in lists, fields and the Renumber preview |
 | `ecad.references` | 7, ByLayer on `ECAD-TAGS` | `#FFFFFF` | Device references: contact texts, contact mirror table labels and places. Its text is reference text (the `Reference` text style), never a size of its own |
-| `ecad.xref-spare` | 8 | `#808080` | Spare rows of a contact mirror table |
+| `ecad.xref-spare` | 8 | `#414141` | Spare rows of a contact mirror table |
 | `ecad.title-red` | 1 (red) | `#FF0000` | A title block field set to Red (house style: the status) |
 
 Drawn geometry (rectangles, wires, symbol graphics, cable slashes) keeps its own layer colour: ECAD does not

@@ -424,7 +424,7 @@ fn table(t: &mut App, ui: &mut egui::Ui, snap: &Snapshot, writable: bool, todo: 
         resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Row, true, on, crate::text::label(&row.name)));
         ecad_widgets::prim::author_id(&resp, &format!("ecad.settings.pages.row.{}", row.id.text()));
         if on {
-            p.rect_filled(r, 0.0, ecad_widgets::color(s.accent_soft));
+            ecad_widgets::prim::picked(&p, r, 0.0);
         } else if resp.hovered() {
             p.rect_filled(r, 0.0, ecad_widgets::color(s.hover));
         }

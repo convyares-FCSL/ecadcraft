@@ -1148,8 +1148,7 @@ impl ProjectPanel {
         let full = Rect::from_min_max(pos2(ui.max_rect().left(), rect.top()), rect.max);
         let p = ui.painter_at(full);
         if shown {
-            p.rect_filled(full, 0.0, ecad_widgets::color(s.accent_soft));
-            p.rect_filled(Rect::from_min_size(full.min, vec2(ecad_widgets::tokens::line::CURRENT_BAR_PX, full.height())), 0.0, t.accent);
+            ecad_widgets::prim::picked(&p, full, 0.0);
         } else if resp.hovered() {
             p.rect_filled(full, 0.0, t.chrome);
         }
@@ -1204,8 +1203,7 @@ impl ProjectPanel {
         let p = ui.painter_at(full);
         let dragging = self.drag.is_some_and(|d| d.page == row.id);
         if active {
-            p.rect_filled(full, 0.0, ecad_widgets::color(s.accent_soft));
-            p.rect_filled(Rect::from_min_size(full.min, vec2(ecad_widgets::tokens::line::CURRENT_BAR_PX, full.height())), 0.0, t.accent);
+            ecad_widgets::prim::picked(&p, full, 0.0);
         } else if picked {
             p.rect_filled(full, 0.0, ecad_widgets::color(if resp.hovered() { s.hover } else { s.raised }));
         } else if resp.hovered() {

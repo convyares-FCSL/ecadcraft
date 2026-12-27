@@ -5,7 +5,7 @@
 use super::*;
 
 /// Styling written in place, which ECAD UI code may no longer use: colours, sizes and fonts come from the tokens of `ecad-widgets`.
-/// `Tokens::get` reads the canvas's theme colours directly; the `from_rgba` entries cover every RGBA
+/// `Colours::get` reads the page view's colours directly; the `from_rgba` entries cover every RGBA
 /// colour constructor (`Color32::from_rgba_unmultiplied`, `Rgba::from_rgba_premultiplied`, …), not an
 /// image's pixels. A plain ban: no file may style locally.
 pub(crate) const LOCAL_STYLE: &[&str] = &[
@@ -18,7 +18,7 @@ pub(crate) const LOCAL_STYLE: &[&str] = &[
     "FontId::monospace",
     "CornerRadius",
     "Rounding::",
-    "Tokens::get",
+    "Colours::get",
     // egui's named colours are local styling too.
     "Color32::WHITE",
     "Color32::GRAY",
@@ -83,7 +83,7 @@ fn names_a_colour(line: &str) -> bool {
 /// toggle, value box, search field, in-place field, code view) instead. It prevents a panel drawing its own
 /// input, which would look unlike the others and break the rule that anything the person can change looks
 /// editable and a read value never looks like an input. A missing control is added to `ecad-widgets`.
-pub(crate) const RAW_CONTROL: &[&str] = &["TextEdit::", "ComboBox::"];
+pub(crate) const RAW_CONTROL: &[&str] = &["TextEdit::", "ComboBox::", "Checkbox::without_text", "egui::Checkbox", ".checkbox("];
 
 /// The places in one ECAD UI source file (`rel`, `/` separated) that style locally
 /// ([`LOCAL_STYLE`]), as `rel:line: text`; comment lines and `//` comments are skipped.

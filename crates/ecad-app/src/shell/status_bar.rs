@@ -712,7 +712,7 @@ fn show_in(t: &mut App, ui: &mut egui::Ui, rect: Rect) {
         if bar::hit_with(ui, r, egui::Id::unique(("ecad.status.toggle", command)), name, on, false, true).on_hover_text(name).clicked() {
             toggled = Some(command);
         }
-        let tone = if on { s.accent } else { s.text_2 };
+        let tone = if on { s.accent_text } else { s.text_2 };
         ecad_widgets::icons::paint(ui.painter(), Rect::from_center_size(r.center(), egui::Vec2::splat(GLYPH)), icon, ecad_widgets::color(tone));
     }
 

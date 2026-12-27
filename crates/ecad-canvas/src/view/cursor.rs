@@ -4,7 +4,7 @@
 
 use egui::{Color32, Pos2, Rect, Shape, Stroke, pos2, vec2};
 
-use super::theme::Tokens;
+use super::theme::Colours;
 use super::xf::Xf;
 use super::{CadApp, grip_values, i18n, typing};
 use crate::own::geom::Vec2;
@@ -24,9 +24,9 @@ pub(super) struct SnapCycle {
 }
 
 pub(super) fn draw_snap_mark(p: &egui::Painter, at: Pos2, hit: &SnapHit) {
-    let t = Tokens::get();
+    let t = Colours::get();
     let s = MARK;
-    let st = Stroke::new(2.0, t.snap);
+    let st = Stroke::new(2.0, t.attached);
     let line = |pts: &[(f32, f32)]| {
         p.line(pts.iter().map(|(x, y)| at + vec2(*x, *y) * s).collect(), st);
     };
@@ -86,8 +86,8 @@ pub(super) fn degrees(angle: f64) -> String {
 /// Draws the points taken for tracking and the dotted paths the cursor is on, and says what they are ("Endpoint: 5 < 90°").
 /// `far` is how far a path is drawn each way, on the page; lengths are said `scale` times what they are there.
 pub(super) fn draw_tracking(p: &egui::Painter, xf: &Xf, taken: &[Taken], track: Option<&Track>, (far, scale): (f64, f64)) -> Option<String> {
-    let t = Tokens::get();
-    let st = Stroke::new(1.0, t.snap);
+    let t = Colours::get();
+    let st = Stroke::new(1.0, t.attached);
     for a in taken {
         let c = xf.to_screen(a.at());
         if let Taken::Parallel { .. } = a {
@@ -113,7 +113,7 @@ pub(super) fn draw_tracking(p: &egui::Painter, xf: &Xf, taken: &[Taken], track: 
                 (0..=96).map(|i| xf.to_screen(Vec2::polar(center, radius, middle - span + span * f64::from(i) / 48.0))).collect()
             }
         };
-        p.extend(Shape::dotted_line(&pts, t.snap, 6.0, 1.0));
+        p.extend(Shape::dotted_line(&pts, t.attached, 6.0, 1.0));
         let (length, angle) = (distance(path.from.dist(track.point) * scale), whole_degrees(path.from, track.point).to_string());
         words.push(i18n::fill("{name}: {distance} < {angle}°", &[("name", i18n::t(path.name)), ("distance", &length), ("angle", &angle)]));
     }

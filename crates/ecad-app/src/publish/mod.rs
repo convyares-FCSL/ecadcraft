@@ -440,12 +440,7 @@ impl App {
                 resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, on, name));
                 ecad_widgets::prim::author_id(&resp, author);
                 if on {
-                    ui.painter().rect_filled(r, ecad_widgets::style::corner(6.0), c32(s.accent_soft));
-                    ui.painter().vline(
-                        r.left() + ecad_widgets::tokens::line::CURRENT_BAR_PX / 2.0,
-                        r.y_range(),
-                        Stroke::new(ecad_widgets::tokens::line::CURRENT_BAR_PX, c32(s.accent)),
-                    );
+                    ecad_widgets::prim::picked(ui.painter(), r, ecad_widgets::tokens::radius::BUTTON);
                 }
                 let ink = c32(if on { s.text } else { s.text_2 });
                 bar::text_at(ui, r.left() + space::M + 2.0, r.top() + 16.0, name, ui_type::BODY_EMPHASIS, ink);

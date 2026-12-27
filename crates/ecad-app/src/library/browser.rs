@@ -407,7 +407,7 @@ pub fn show(ui: &mut egui::Ui, main: Rect, b: &mut Browser, list: &Listing, shee
             resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, on, label));
             ecad_widgets::prim::author_id(&resp, &format!("library.category.{}", label.to_lowercase()));
             if on {
-                ui.painter().rect_filled(r, 0.0, c32(s.accent_soft));
+                ecad_widgets::prim::picked(ui.painter(), r, 0.0);
             } else if resp.hovered() {
                 ui.painter().rect_filled(r, 0.0, c32(s.hover));
             }

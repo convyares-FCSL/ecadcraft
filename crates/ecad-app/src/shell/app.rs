@@ -185,7 +185,7 @@ pub fn window_title(project: Option<&str>, info: Option<&BranchInfo>) -> String 
 }
 
 /// What ECAD's style depends on: it is installed again when one changes.
-type EcadStyleKey = (&'static str, ecad_canvas::view::theme::ThemePref, Option<egui::Theme>, ecad_widgets::Theme);
+type EcadStyleKey = (&'static str, Option<egui::Theme>, ecad_widgets::Theme);
 
 /// The app's state around the page view's [`CadApp`].
 pub struct App {
@@ -877,7 +877,7 @@ impl App {
         let theme = self.shell.state.theme_shown(self.computer_dark);
         ecad_widgets::set_theme(theme);
         self.shell.state.long_lists.widget().install(ctx);
-        let key = (self.cad.language(), self.cad.ui.theme, ctx.system_theme(), theme);
+        let key = (self.cad.language(), ctx.system_theme(), theme);
         if self.seen.ecad_style != Some(key) {
             ecad_widgets::fonts::install_with(ctx, ecad_canvas::view::theme::font_definitions(), ecad_canvas::view::theme::load_fonts);
             // The widgets' words (their own, and the column titles the app hands them) through ECAD's

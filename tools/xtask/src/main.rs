@@ -862,7 +862,7 @@ let f = FontId::new(12.0, FontFamily::Proportional);",
             ("let f = egui::FontId::proportional(12.0);", 1),
             ("let f = egui::FontId::monospace(12.0);", 1),
             ("let r = egui::Rounding::same(2.0);", 1),
-            ("let c = theme::Tokens::get().text;", 1),
+            ("let c = theme::Colours::get().text;", 1),
             (
                 "// Color32::from_rgb(1, 2, 3) in a comment
 let c = ecad_widgets::color(SHELL.text);",
@@ -1321,7 +1321,7 @@ ui.add_space(4.0);"
         assert_eq!(list.written(&text), text);
     }
 
-    /// Any UI file that uses `egui::TextEdit` or a `ComboBox` fails `layers`: no file is exempt.
+    /// Any UI file that uses `egui::TextEdit`, a `ComboBox` or egui's own tick box fails `layers`: no file is exempt.
     #[test]
     fn a_new_ui_file_with_a_raw_text_edit_fails_layers() {
         let tmp = tempfile::Builder::new().prefix("ecad-xtask-raw-").tempdir().unwrap();
@@ -1349,6 +1349,8 @@ ui.add_space(4.0);"
             raw_control_places("x.rs", "// egui::ComboBox::from_id_salt(1)\nlet c = ecad_widgets::control::Select::new(&mut i, &o, \"n\");").len(),
             0
         );
+        let ticks = "fn f(ui: &mut egui::Ui) {\nui.checkbox(&mut a, \"A\");\nui.add(egui::Checkbox::new(&mut a, \"A\"));\necad_widgets::prim::Checkbox::new(&mut a, \"A\").show(ui);\n}";
+        assert_eq!(raw_control_places("x.rs", ticks).len(), 2, "egui's own tick boxes, not ours");
     }
 
     /// Core and Engine crates may not depend on ECAD's UI kit or the egui family.

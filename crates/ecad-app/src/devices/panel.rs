@@ -595,12 +595,7 @@ impl DevicesPanel {
                             let Some(e) = self.list.entries.get(*at) else { continue };
                             let picked = self.selected == Some(e.id);
                             if picked {
-                                p.rect_filled(rect, 0.0, c(s.accent_soft));
-                                p.rect_filled(
-                                    Rect::from_min_size(rect.min, vec2(ecad_widgets::tokens::line::CURRENT_BAR_PX, rect.height())),
-                                    0.0,
-                                    c(s.accent),
-                                );
+                                ecad_widgets::prim::picked(&p, rect, 0.0);
                             } else if resp.hovered() {
                                 p.rect_filled(rect, 0.0, c(s.hover));
                             }
@@ -670,7 +665,7 @@ impl DevicesPanel {
                             let Some(e) = self.list.entries.get(*at) else { continue };
                             let picked = self.selected == Some(e.id);
                             if picked {
-                                p.rect_filled(rect, 0.0, c(s.accent_soft));
+                                ecad_widgets::prim::picked(&p, rect, 0.0);
                             } else if resp.hovered() {
                                 p.rect_filled(rect, 0.0, c(s.hover));
                             }
@@ -1075,7 +1070,7 @@ impl DevicesPanel {
         let provisional = e.tag_state.is_provisional();
         let mut fixed = e.tag_state == ecad_model::naming::tag::TagState::Fixed;
         let can = writable && e.tag.is_some() && !provisional;
-        let r = ui.add_enabled(can, egui::Checkbox::new(&mut fixed, RichText::new(tr!("devices.list.fixed")).small()));
+        let r = ui.add_enabled_ui(can, |ui| ecad_widgets::prim::Checkbox::new(&mut fixed, tr!("devices.list.fixed")).show(ui)).inner;
         ecad_widgets::prim::author_id(&r, "ecad.props.tagfixed");
         let r = if provisional { r.on_disabled_hover_text(tr!("devices.panel.a_provisional_tag_can_t_be")) } else { r };
         if r.changed() {
