@@ -3,12 +3,12 @@
 
 use std::collections::BTreeMap;
 
-use ecad_solidcraft_plugin::list::Row;
+use ecad_solidcraft_plugin::list::Lists;
 use ecad_solidcraft_plugin::panels::Shown;
 use ecad_solidcraft_plugin::{Error, Host, execute};
 use serde_json::{Value, json};
 
-use crate::built::{assigned, build, door_offset};
+use crate::built::{RAILS, TRUNKING, assigned, build, door_offset, hold};
 use crate::common::{door_device, door_location, example_value, index_of, of_project, plate_device, sealed, with_devices};
 use crate::entries::{Component, Corners, FOLDER, ONE, Stand, TWO, press};
 
@@ -344,8 +344,8 @@ impl Host for Cabinet {
     fn say(&mut self, message: &str) {
         self.stand.say(message);
     }
-    fn show(&mut self, status: &str, rows: &[Row]) {
-        self.stand.show(status, rows);
+    fn show(&mut self, lists: &Lists) {
+        self.stand.show(lists);
     }
     fn show_panel(&mut self, panel: &str, is_shown: bool) -> Result<(), Error> {
         self.stand.show_panel(panel, is_shown)
@@ -364,6 +364,12 @@ impl Host for Cabinet {
     }
     fn remembered(&mut self) -> Result<Option<Value>, Error> {
         self.stand.remembered()
+    }
+    fn keep_seats(&mut self, seats: &Value) -> Result<(), Error> {
+        self.stand.keep_seats(seats)
+    }
+    fn seats(&mut self) -> Result<Option<Value>, Error> {
+        self.stand.seats()
     }
     fn note(&mut self, cause: &str) {
         self.stand.note(cause);
@@ -476,10 +482,10 @@ fn an_unchanged_design_exports_the_same_bytes_and_draws_nothing() {
 #[test]
 fn the_tags_in_3d_are_not_in_what_goes_to_ecad() {
     let mut c = cabinet();
-    execute(&mut c.stand, "panels", &json!({"tags": false}).to_string()).unwrap();
+    execute(&mut c.stand, "show-or-hide", &json!({"tags": false}).to_string()).unwrap();
     c.export();
     let first = c.text();
-    execute(&mut c.stand, "panels", &json!({"tags": true}).to_string()).unwrap();
+    execute(&mut c.stand, "show-or-hide", &json!({"tags": true}).to_string()).unwrap();
     assert!(!c.stand.notes.is_empty());
     let sent = c.export();
     assert_eq!((c.text(), &sent["views_drawn_now"]), (first, &json!(0)));
@@ -544,7 +550,7 @@ fn a_part_with_too_many_lines_to_read_is_its_outline_until_the_folder_is_named()
     // The list says what is exported and not what was chosen, and Detail/Outline has nothing to swap.
     assert!(row(&c).starts_with("● ⬡ -K1"), "{}", row(&c));
     let r: Value = serde_json::from_str(&press(&mut c, "detail-outline", "-K1").unwrap().to_string()).unwrap();
-    assert_eq!((&r["changed"], c.stand.status()), (&json!(false), "Too many lines"));
+    assert_eq!(&r["changed"], &json!(false));
     assert!(r["message"].as_str().unwrap().contains("its lines were too many to read"), "{r}");
     c.export_with(json!({"folder": "C:/anywhere"})).unwrap();
     let f = c.file();
@@ -662,9 +668,9 @@ fn the_person_chooses_what_is_drawn_in_detail() {
 #[test]
 fn each_run_and_a_copy_of_one_has_an_id_of_its_own_for_good() {
     let mut c = cabinet();
-    c.copy("Rail 2", [0.0, 0.0, -200.0]);
+    c.copy(RAILS, [0.0, 0.0, -200.0]);
     let (lo, _) = c.stand.corners("Mounting plate");
-    c.stand.insert_model("Rails and trunking", "My trunking", ([lo[0] + 500.0, lo[1] - 40.0, lo[2] + 100.0], [lo[0] + 525.0, lo[1], lo[2] + 600.0]));
+    c.stand.insert_model(TRUNKING, "My trunking", ([lo[0] + 500.0, lo[1] - 40.0, lo[2] + 100.0], [lo[0] + 525.0, lo[1], lo[2] + 600.0]));
     c.export();
     let first = c.file();
     let runs: BTreeMap<String, Value> =
@@ -684,32 +690,35 @@ fn each_run_and_a_copy_of_one_has_an_id_of_its_own_for_good() {
     assert_eq!(ids(&c.file()), ids(&first));
 }
 
-/// Rails and trunking are known by the component they lie in alone, so none found is worth a word.
+/// Rails and trunking are known by what they are assigned as alone, whatever they are called.
 #[test]
-fn an_export_that_finds_no_rails_says_how_to_say_what_they_are() {
+fn an_export_with_no_rails_assigned_says_how_to_assign_them() {
     let mut c = cabinet();
-    let at = c.stand.at("Rails and trunking");
-    c.stand.components[at].name = "Rails".into();
+    for (name, called) in [(RAILS, "Rails and trunking"), (TRUNKING, "Trunking")] {
+        let at = c.stand.at(name);
+        (c.stand.components[at].name, c.stand.components[at].properties) = (called.into(), json!({}));
+    }
     let words = c.export()["message"].as_str().unwrap().to_string();
-    assert!(words.contains("no rails or trunking were found") && words.contains("one component named `Rails and trunking`"), "{words}");
+    assert!(words.contains("no rails or trunking are assigned") && words.contains("click Rails or Trunking in Devices"), "{words}");
     let f = c.file();
     assert_eq!(f["runs"], json!([]));
-    assert!(left_out(&f).contains(&["Rails", "no_device"]), "one name for all that is in it: {}", f["left_out"]);
-    c.stand.components[at].name = "rails and trunking:1".into();
+    assert!(left_out(&f).contains(&["Trunking", "no_device"]), "{}", f["left_out"]);
+    hold(&mut c.stand, "Trunking", "trunking");
     assert!(!c.export()["message"].as_str().unwrap().contains("no rails"));
 }
 
 #[test]
-fn what_is_no_device_or_stands_nowhere_or_twice_is_left_out_by_name() {
+fn what_is_no_device_or_has_no_face_or_is_there_twice_is_left_out_by_name() {
     let mut c = cabinet();
     let (lo, hi) = c.stand.corners("-K3");
     c.stand.insert_model("Mounting plate", "Earth bar", ([lo[0], lo[1], lo[2] - 100.0], [hi[0], hi[1], lo[2] - 80.0]));
     let at = c.stand.at("Earth bar");
     c.stand.components[at].parent = 0;
     c.copy("-K3", [60.0, 0.0, 0.0]);
-    c.stand.bodies.get_mut("-K2 model").unwrap().0[0] += 5000.0;
-    c.stand.bodies.get_mut("-K2 model").unwrap().1[0] += 5000.0;
-    c.export();
+    c.stand.delete_bodies("Enclosure");
+    locate(&mut c.stand, "-K2", "top");
+    let words = c.export()["message"].as_str().unwrap().to_string();
+    assert!(words.contains("-K2 (is located on a wall and no enclosure is assigned)"), "{words}");
     let f = c.file();
     let mut left: Vec<[String; 2]> =
         f["left_out"].as_array().unwrap().iter().map(|l| ["name", "why"].map(|k| l[k].as_str().unwrap().into())).collect();
@@ -729,7 +738,7 @@ fn a_panel_imported_as_text_or_with_no_plate_assigned_is_refused_in_words() {
     let mut c = cabinet();
     press(&mut c, "unassign", "plate").unwrap();
     let r = c.export_with(json!({}));
-    assert!(matches!(&r, Err(Error::Unsupported(s)) if s.contains("click Mounting plate in the list and press Assign/Unassign")), "{r:?}");
+    assert!(matches!(&r, Err(Error::Unsupported(s)) if s.contains("click Mounting plate in Devices and press Assign/Unassign")), "{r:?}");
 }
 
 /// A cut-out of ECAD's is written as one, and any other hole belongs to the face's own view.
@@ -771,18 +780,21 @@ fn a_cut_out_is_followed_where_it_is_moved_and_one_that_is_gone_is_said() {
     assert!(message.contains("1 cut-out of the door cannot be found in 3D"), "{message}");
 }
 
-/// A part beside the enclosure is on no wall there, and on one once it is put against it.
+/// Have the device `tag` located at `side` by hand.
+pub(crate) fn locate(h: &mut Stand, tag: &str, side: &str) {
+    execute(h, "goto", &json!({"device": tag}).to_string()).unwrap();
+    execute(h, "location", &json!({"location": side}).to_string()).unwrap();
+}
+
+/// A part beside the enclosure is on the wall it is located at when it is put against it.
 #[test]
-fn a_device_is_on_a_wall_of_the_enclosure_only_when_it_touches_it() {
-    let mut waiting = plate_device(1, [100.0, 600.0], SIZE, 0, false);
-    waiting["placement"] = Value::Null;
-    let mut c = Cabinet::of(with_devices(vec![waiting]));
-    c.export();
-    let f = c.file();
-    assert_eq!((&device(&f, "-K1")["placement"], &f["left_out"][0]["why"]), (&Value::Null, &json!("off_face")));
+fn a_device_located_on_a_wall_is_exported_as_seen_from_outside() {
+    let mut c = Cabinet::of(with_devices(vec![unplaced(plate_device(1, [100.0, 600.0], SIZE, 0, false))]));
+    locate(&mut c.stand, "-K1", "right");
     // The side is 250 mm deep and the device's height is up it: 60 mm from front to back, 40 mm out of the wall.
     c.stand.shift("-K1", [-20.0, 0.0, 300.0]);
-    c.export();
+    let words = c.export()["message"].as_str().unwrap().to_string();
+    assert!(!words.contains("well off"), "{words}");
     let f = c.file();
     let k1 = device(&f, "-K1");
     assert_eq!((&k1["placement"]["face"], &k1["front"], &k1["size"]), (&json!("right"), &json!(40.0), &json!([60.0, 80.0, 40.0])));
@@ -813,27 +825,34 @@ fn left_out(file: &Value) -> Vec<[&str; 2]> {
     file["left_out"].as_array().unwrap().iter().map(|l| ["name", "why"].map(|k| l[k].as_str().unwrap())).collect()
 }
 
-/// Three devices ECAD never placed: moved onto the plate, moved through the door and left beside the enclosure.
+/// Three devices ECAD never placed: moved onto the plate, moved through the door and left beside the enclosure. The face in the file is the
+/// location kept, and what stands well off it is named.
 #[test]
-fn a_device_laid_out_only_in_3d_is_on_the_face_it_stands_on() {
+fn the_face_of_a_device_is_its_location_and_one_that_stands_well_off_it_is_named() {
     let mut c = Cabinet::of(with_devices((1..=3).map(|n| unplaced(plate_device(n, [0.0, 0.0], SIZE, 0, false))).collect()));
-    c.export();
-    assert_eq!(left_out(&c.file()), ["-K1", "-K2", "-K3"].map(|k| [k, "off_face"]));
     // A little into the plate, as real models are, and half in front of the door.
     let (front, door) = (c.stand.corners("Mounting plate").0[1], c.stand.corners("Door").1[1]);
     c.stand.stand_at("-K1", 100.0, 300.0, front + 1.5);
     c.stand.stand_at("-K2", 300.0, 400.0, door + 30.0);
-    c.export();
+    let words = c.export()["message"].as_str().unwrap().to_string();
     let f = c.file();
-    let face = |tag: &str| device(&f, tag)["placement"]["face"].clone();
-    assert_eq!((face("-K1"), face("-K2"), left_out(&f)), (json!("plate"), json!("door"), vec![["-K3", "off_face"]]));
+    let face = |f: &Value, tag: &str| device(f, tag)["placement"]["face"].clone();
+    assert!(["-K1", "-K2", "-K3"].iter().all(|k| face(&f, k) == "plate") && left_out(&f).is_empty(), "{}", f["left_out"]);
+    assert!(words.contains("stands well off that: -K2 (Inside), -K3 (Inside). Move it, or set its Location"), "{words}");
+    locate(&mut c.stand, "-K2", "door");
+    let words = c.export()["message"].as_str().unwrap().to_string();
+    let f = c.file();
+    assert_eq!((face(&f, "-K1"), face(&f, "-K2")), (json!("plate"), json!("door")));
+    assert!(words.contains("well off that: -K3 (Inside)."), "{words}");
 }
 
+/// ECAD's rail is no rail of the door.
 #[test]
-fn a_device_moved_from_the_plate_to_the_door_is_exported_on_the_door() {
+fn a_device_moved_from_the_plate_to_the_door_is_exported_on_the_door_once_it_is_located_there() {
     let mut c = Cabinet::of(with_devices(vec![plate_device(1, [200.0, 300.0], SIZE, 0, true)]));
     let door = c.stand.corners("Door").1[1];
     c.stand.stand_at("-K1", 200.0, 300.0, door + 30.0);
+    locate(&mut c.stand, "-K1", "door");
     c.export();
     let k1 = device(&c.file(), "-K1").clone();
     assert_eq!((&k1["placement"]["face"], &k1["placement"]["rail"]), (&json!("door"), &Value::Null));

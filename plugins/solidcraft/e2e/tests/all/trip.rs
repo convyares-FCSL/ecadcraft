@@ -14,7 +14,7 @@ use std::path::PathBuf;
 use ecad_solidcraft_e2e::{Mcp, SolidCraft, build_package, e2e_dir};
 use serde_json::{Value, json};
 
-use crate::common::{draw, draw_cabinet, exec, import_and_assign, place_device, programs};
+use crate::common::{RAILS, TRUNKING, assign_runs, draw, draw_cabinet, exec, import_and_assign, place_device, programs};
 use crate::export::{component, corners, ok, steps};
 
 /// The folder both programs work in, with ECAD's project in it and SolidCraft's design.
@@ -199,6 +199,9 @@ fn a_panel_goes_there_and_back() {
     let named = ok(sc.plugin("auto-assign", json!({})));
     assert_eq!((named["assigned"].as_array().unwrap().len(), &named["no_component"], &named["several"]), (8, &json!([]), &json!([])));
     assert_eq!((boxes(&mut sc), steps(&mut sc)), (drawn, undo + 2));
+    for (row, name) in [("rails", RAILS), ("trunking", TRUNKING)] {
+        assign_runs(&mut sc, row, &[name]);
+    }
     swap(&mut sc, "-K01", "CON-45-B");
     let [lo, _] = corners(&mut sc, "-K03");
     let gone = component(&mut sc, "-K03")["id"].clone();
@@ -309,18 +312,22 @@ fn a_panel_goes_there_and_back() {
     assert_eq!([0, 2].map(|k| (lo[k] + hi[k]) / 2.0), [400.0, 600.0]);
     assert_eq!([0, 1, 2].map(|k| hi[k] - lo[k]), [36.0, 70.0, 90.0]);
 
-    // And back: -K07 is not on the panel yet, what ECAD changed stays as it is there, and nothing is asked.
-    ok(sc.plugin("export", json!({})));
+    // And back: -K07 comes in where it stands, off the plate, which the export says. What ECAD changed stays as it is there, and nothing is asked.
+    let sent = ok(sc.plugin("export", json!({})));
+    assert!(sent["message"].as_str().unwrap().contains("stands well off that: -K07"), "{sent}");
     let info = exec(&mut ecad, "panelfrom3dinfo", json!({"location": "+CP1"}));
-    assert_eq!((&info["changes"], &info["questions"]), (&json!([]), &json!([])), "{info}");
+    let changes: Vec<&str> = info["changes"].as_array().unwrap().iter().map(|c| c["said"].as_str().unwrap()).collect();
+    assert!(changes.len() == 1 && changes[0].starts_with("-K07: added, the plate") && info["questions"] == json!([]), "{info}");
     let stays: Vec<&str> = info["stays"].as_array().unwrap().iter().map(|s| s["said"].as_str().unwrap()).collect();
     assert_eq!(
         (stays, names(&info["left_out"])),
-        (vec!["-K03 stays at rail 1, x 260, y 600 mm; in 3D rail 1, x 240, y 600 mm"], vec!["-K05", "-K07", "Earth bar"])
+        (vec!["-K03 stays at rail 1, x 260, y 600 mm; in 3D rail 1, x 240, y 600 mm"], vec!["-K05", "Earth bar"])
     );
     let before = places(&trip.export(&mut ecad).1);
     update(&mut ecad, |_| "in3d");
-    assert_eq!(places(&trip.export(&mut ecad).1), before);
+    let after = places(&trip.export(&mut ecad).1);
+    let moved: Vec<&String> = after.keys().filter(|k| after[*k] != before[*k]).collect();
+    assert!(moved.len() == 1 && before[moved[0]].is_null(), "only -K07 has another place: {before:?} and {after:?}");
 }
 
 #[test]

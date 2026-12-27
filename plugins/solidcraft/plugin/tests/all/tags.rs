@@ -1,7 +1,7 @@
 //! The tags in the 3D view against the stand-in SolidCraft: which device has one and where, what puts them right, and that no other note
 //! is touched and nothing is written for nothing.
 
-use ecad_solidcraft_plugin::{execute, fields};
+use ecad_solidcraft_plugin::execute;
 use serde_json::{Value, json};
 
 use crate::built::{assigned, imported};
@@ -33,7 +33,7 @@ fn writes(h: &mut Stand, entry: &str, params: Value) -> Vec<String> {
 }
 
 fn turn(h: &mut Stand, on: bool) -> Vec<String> {
-    writes(h, "panels", json!({"tags": on}))
+    writes(h, "show-or-hide", json!({"tags": on}))
 }
 
 /// The panel with its devices assigned, which has its tags without being asked.
@@ -48,9 +48,9 @@ fn untagged() -> Stand {
     h
 }
 
-/// The tick **Tags in 3D** as the form opens with it.
-fn tick(h: &mut Stand) -> bool {
-    serde_json::from_str::<Value>(&fields(h, "panels").unwrap()).unwrap()["tags"]["default"].as_bool().unwrap()
+/// Whether they are on, as an agent is told that changes nothing.
+fn are_on(h: &mut Stand) -> bool {
+    run(h, "show-or-hide", json!({}))["tags"].as_bool().unwrap()
 }
 
 /// What each note says, in order.
@@ -87,30 +87,40 @@ fn each_assigned_device_has_its_tag_at_the_middle_of_its_front_and_the_cabinet_n
     }
 }
 
-/// Off is a choice kept in the design, so no button brings them back, and the tick says how it is in the design that is open.
+/// SolidCraft cannot draw the button as pressed, so what became of them is said.
 #[test]
-fn turned_off_they_stay_off_and_the_tick_says_how_it_is() {
+fn the_button_turns_them_off_and_on_and_says_which() {
     let mut h = tagged();
-    assert_eq!((tick(&mut h), run(&mut h, "panels", json!({}))["tags"].clone()), (true, json!(true)));
+    for (is_on, said) in [(false, "Tags off"), (true, "Tags on"), (false, "Tags off")] {
+        assert_eq!(run(&mut h, "tags", json!({}))["tags"], is_on);
+        assert_eq!((h.notes.len(), are_on(&mut h)), (if is_on { 3 } else { 0 }, is_on));
+        assert_eq!(*h.said.last().unwrap(), format!("{said}."));
+    }
+}
+
+/// Off is a choice kept in the design, so no other button brings them back.
+#[test]
+fn turned_off_they_stay_off() {
+    let mut h = tagged();
+    assert!(are_on(&mut h));
     turn(&mut h, false);
     let off = h.stored.clone();
-    assert!(h.notes.is_empty());
-    assert_eq!((tick(&mut h), run(&mut h, "panels", json!({}))["tags"].clone()), (false, json!(false)));
+    assert!(h.notes.is_empty() && !are_on(&mut h));
     for entry in ["import-refresh", "auto-assign", "refresh"] {
         run(&mut h, entry, json!({}));
     }
     h.import(&panel());
-    assert_eq!((turn(&mut h, false), tick(&mut h)), (vec![], false));
+    assert_eq!((turn(&mut h, false), are_on(&mut h)), (vec![], false));
     assert!(h.notes.is_empty() && h.stored == off);
     turn(&mut h, true);
-    assert_eq!((tick(&mut h), texts(&h)), (true, vec!["-K1", "-K2", "-K3"]));
+    assert_eq!((are_on(&mut h), texts(&h)), (true, vec!["-K1", "-K2", "-K3"]));
 }
 
 /// A design in which nobody set the tick: nothing is written of the tags until a device has a part, and one assigned by a plugin without them gets them.
 #[test]
 fn a_design_in_which_nobody_chose_gets_them_at_the_first_refresh() {
     let mut empty = imported(&panel());
-    assert!(tick(&mut empty));
+    assert!(are_on(&mut empty));
     let before = empty.stored.clone();
     assert_eq!((turn(&mut empty, true), writes(&mut empty, "import-refresh", json!({}))), (vec![], vec![]));
     assert!(empty.stored == before && before.unwrap()["tags"].is_null());
@@ -118,7 +128,7 @@ fn a_design_in_which_nobody_chose_gets_them_at_the_first_refresh() {
     let mut h = tagged();
     h.notes.clear();
     h.stored.as_mut().unwrap().as_object_mut().unwrap().remove("tags");
-    assert!(tick(&mut h));
+    assert!(are_on(&mut h));
     assert_eq!(writes(&mut h, "import-refresh", json!({})), ["note.add", "note.add", "note.add", "storage.set"]);
     assert_eq!(texts(&h), ["-K1", "-K2", "-K3"]);
     assert_eq!(writes(&mut h, "import-refresh", json!({})), Vec::<String>::new());
@@ -229,6 +239,28 @@ fn a_tag_is_hidden_with_its_part_and_shown_with_it() {
     h.hidden = vec![json!([h.components[h.at("-K2")].placements[0].0])];
     run(&mut h, "import-refresh", json!({}));
     assert_eq!(hidden(&h), [true; 3]);
+}
+
+/// A drag with the mouse runs nothing of the plugin, so the next click on a row brings the tags along.
+#[test]
+fn a_click_on_a_row_puts_every_tag_right_and_writes_nothing_when_nothing_moved() {
+    let mut h = tagged();
+    click(&mut h, "-K1");
+    h.shift("-K3", [75.0, 0.0, 20.0]);
+    assert_eq!(writes(&mut h, "goto", json!({"device": "-K1"})), ["note.update"]);
+    assert_eq!(note(&h, "-K3")["anchor"], front_of(&h, "-K3"));
+    assert_eq!(writes(&mut h, "goto", json!({"device": "-K1"})), Vec::<String>::new());
+    // Also one that goes nowhere, as the part selected is for the row; but not one that opens a group.
+    h.shift("-K3", [5.0, 0.0, 0.0]);
+    let group = h.rows()[1].id();
+    assert_eq!(writes(&mut h, "goto", json!({"row": group, "event": "select"})), Vec::<String>::new());
+    h.insert_at_top("a relay", ([900.0, 0.0, 0.0], [940.0, 60.0, 80.0]));
+    h.selection = vec![json!({"kind": "occurrence", "component": {"id": h.components[h.at("a relay")].id}})];
+    assert_eq!(writes(&mut h, "goto", json!({"row": "-K1", "event": "select"})), ["note.update"]);
+    // Off, they stay off.
+    turn(&mut h, false);
+    h.shift("-K3", [5.0, 0.0, 0.0]);
+    assert_eq!(writes(&mut h, "goto", json!({"device": "-K1"})), Vec::<String>::new());
 }
 
 /// SolidCraft draws a note over everything, so on a shut door the tag of a part behind it would look like one of the door's.

@@ -6,7 +6,7 @@ use std::path::PathBuf;
 use ecad_solidcraft_e2e::{Mcp, SolidCraft, ecad_mcp, solidcraft_cli};
 use serde_json::{Value, json};
 
-use crate::export::ok;
+use crate::export::{component, ok};
 
 pub(crate) fn exec(ecad: &mut Mcp, command: &str, params: Value) -> Value {
     ecad.tool("execute", json!({"command": command, "params": params})).unwrap_or_else(|e| panic!("{e}"))
@@ -46,16 +46,34 @@ fn number(v: &Value) -> f64 {
 
 /// Draw a part of one's own in the component `parent`: a component with one box, and its id.
 pub(crate) fn draw(sc: &mut SolidCraft, parent: &Value, name: &str, [lo, hi]: [[f64; 3]; 2]) -> Value {
-    let made = ok(sc.command("component.create", json!({"name": name, "parent": parent, "activate": true})));
+    let made = ok(sc.command("component.create", json!({"name": name, "parent": parent, "activate": false})))["component"].clone();
+    draw_body(sc, &made, name, [lo, hi]);
+    made
+}
+
+/// Draw one more body, a box, in the component `within`.
+pub(crate) fn draw_body(sc: &mut SolidCraft, within: &Value, name: &str, [lo, hi]: [[f64; 3]; 2]) {
+    ok(sc.command("component.activate", json!({"component": within})));
     let [w, d, h] = [0, 1, 2].map(|k| hi[k] - lo[k]);
     let shape = json!({"operation": "new_body", "body_name": name, "corner": lo, "length": w, "width": d, "height": h});
     ok(sc.command("solid.box", shape));
     ok(sc.command("component.activate", json!({"component": 0})));
-    made["component"].clone()
+}
+
+/// What the person called the component with the rails of the plate in it, and that with its trunking.
+pub(crate) const RAILS: &str = "DIN rail 35";
+pub(crate) const TRUNKING: &str = "Wire duct";
+
+/// Assign the components called `names` as the row `row`, `rails` or `trunking`, in one press.
+pub(crate) fn assign_runs(sc: &mut SolidCraft, row: &str, names: &[&str]) -> Value {
+    ok(sc.plugin("goto", json!({"device": row})));
+    let items: Vec<Value> = names.iter().map(|n| json!({"type": "occurrence", "path": [component(sc, n)["occurrences"][0]["id"]]})).collect();
+    ok(sc.command("select.set", json!({"items": items})));
+    ok(sc.plugin("assign", json!({})))
 }
 
 /// The finished cabinet a person has in 3D before anything is imported: the plate, the door with its cut-outs, an enclosure, the rails
-/// and trunking in the component of that name, and a part for each device, all where the export `x` has them. The parts are called as
+/// in one component and the trunking in another, and a part for each device, all where the export `x` has them. The devices' parts are called as
 /// ECAD calls them and say nothing else of it. The plate's lower left corner is the design's zero, and 2 mm of its back are the enclosure's.
 pub(crate) fn draw_cabinet(sc: &mut SolidCraft, x: &Value) {
     let root = json!(0);
@@ -85,16 +103,18 @@ pub(crate) fn draw_cabinet(sc: &mut SolidCraft, x: &Value) {
         ok(sc.command("solid.box", cut));
     }
     ok(sc.command("component.activate", json!({"component": 0})));
-    let runs = x["runs"].as_array().unwrap();
-    if !runs.is_empty() {
-        let holder = ok(sc.command("component.create", json!({"name": "Rails and trunking", "parent": 0, "activate": false})))["component"].clone();
-        for (n, r) in runs.iter().enumerate() {
-            let (word, across, depth) =
-                if r["kind"] == "rail" { ("Rail", 35.0, 7.5) } else { ("Trunking", number(&r["width"]), number(&r["depth"])) };
+    for (kind, holder) in [("rail", RAILS), ("trunking", TRUNKING)] {
+        let runs: Vec<&Value> = x["runs"].as_array().unwrap().iter().filter(|r| r["kind"] == kind).collect();
+        if runs.is_empty() {
+            continue;
+        }
+        let holder = ok(sc.command("component.create", json!({"name": holder, "parent": 0, "activate": false})))["component"].clone();
+        for (n, r) in runs.into_iter().enumerate() {
+            let (across, depth) = if kind == "rail" { (35.0, 7.5) } else { (number(&r["width"]), number(&r["depth"])) };
             assert_eq!(r["axis"], "horizontal", "the panels here have no other");
             let from = pair(&r["from"]);
             let block = [[from[0], -depth, from[1] - across / 2.0], [from[0] + number(&r["length"]), 0.0, from[1] + across / 2.0]];
-            draw(sc, &holder, &format!("{word} {}", n + 1), block);
+            draw_body(sc, &holder, &format!("{kind} {}", n + 1), block);
         }
     }
     let mut beside = door[0] + 100.0;
@@ -118,8 +138,15 @@ pub(crate) fn draw_cabinet(sc: &mut SolidCraft, x: &Value) {
     }
 }
 
-/// Import the panel in `file` into the design open, which has the parts already, and assign them by name; what that did.
+/// Import the panel in `file` into the design open, which has the parts already, and assign the rails and trunking, and the rest by name;
+/// what that last did.
 pub(crate) fn import_and_assign(sc: &mut SolidCraft, file: &str) -> Value {
     ok(sc.plugin("import", json!({"file": file})));
+    let all = ok(sc.command("component.list", json!({})));
+    for (row, name) in [("rails", RAILS), ("trunking", TRUNKING)] {
+        if all["components"].as_array().unwrap().iter().any(|c| c["name"] == name) {
+            assign_runs(sc, row, &[name]);
+        }
+    }
     ok(sc.plugin("auto-assign", json!({})))
 }
