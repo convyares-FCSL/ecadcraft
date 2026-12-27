@@ -413,8 +413,6 @@ pub enum App {
     PlcSlot,
     /// Open the Agent panel (`ui.agentpanel on`).
     AgentPanel,
-    /// What is not built yet. It never runs: it is greyed, and its hover says so ([`COMING`]).
-    Coming,
 }
 
 /// Which wires [`App::NumberWires`] numbers.
@@ -618,9 +616,6 @@ fn has_reference(c: &Context) -> Enabled {
         _ => Enabled::Ok,
     }
 }
-
-/// Why what is not built yet ([`App::Coming`]) is greyed.
-pub(crate) const COMING: &str = "Not available yet: this tool comes later.";
 
 const fn tool(
     id: &'static str, command: &'static str, label: &'static str, icon: Icon, group: ToolGroup, order: u8, search: &'static [&'static str],

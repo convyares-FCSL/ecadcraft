@@ -1619,10 +1619,6 @@
     "en": "None yet: commands and agents set user fields",
     "status": "draft"
   },
-  "commands.actions.not_available_yet_this_tool_comes": {
-    "en": "Not available yet: this tool comes later.",
-    "status": "draft"
-  },
   "commands.actions.note": {
     "en": "Note",
     "status": "draft"
@@ -3463,10 +3459,6 @@
     "en": "Changes",
     "status": "draft"
   },
-  "history.panel.changes_name": {
-    "en": "Changes: {name}",
-    "status": "draft"
-  },
   "history.panel.checks_run_at_release": {
     "en": "Checks run at release",
     "status": "draft"
@@ -3489,10 +3481,6 @@
   },
   "history.panel.disconnect_the_agent": {
     "en": "Disconnect the agent",
-    "status": "draft"
-  },
-  "history.panel.filtering_the_changes_is_not_available": {
-    "en": "Filtering the changes is not available yet",
     "status": "draft"
   },
   "history.panel.is_paused": {
@@ -6281,10 +6269,6 @@
   },
   "reports.list.on_demand": {
     "en": "on demand",
-    "status": "draft"
-  },
-  "reports.list.on_the_sheet": {
-    "en": "On the sheet",
     "status": "draft"
   },
   "reports.list.open_its_page": {
@@ -9177,10 +9161,6 @@
   },
   "workspace.frame.import_an_i_o_list": {
     "en": "Import an I/O list",
-    "status": "draft"
-  },
-  "workspace.frame.importing_a_list_comes_later": {
-    "en": "Importing a list comes later.",
     "status": "draft"
   },
   "workspace.frame.input_badge": {

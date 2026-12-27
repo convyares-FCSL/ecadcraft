@@ -105,7 +105,6 @@ const VIEW: &str = "a view of the window: an agent reads the same rows from the 
 /// Why a go-to needs no command: an agent names the page or object in the command it runs.
 const GO_TO: &str = "a go-to in the window: the reply of the list's command names the page";
 /// Why a greyed item needs no command: the window cannot do it either.
-const NOT_BUILT: &str = "not built: greyed in the window too";
 /// Why an editor's state needs no command: only what it saves is a change, and that is a command.
 const EDITOR: &str = "the editor's own state: what it saves runs its command";
 
@@ -187,7 +186,6 @@ pub const fn of_app(app: App) -> Reach {
         App::DeleteEnclosure => Command("deleteenclosure"),
         App::Continuation | App::PlcSlot => Command("place"),
         App::AgentPanel => Window("the person's view of agent sessions; an agent reads its own with agentsession"),
-        App::Coming => Window(NOT_BUILT),
     }
 }
 
@@ -198,8 +196,6 @@ pub fn of_run(run: Run) -> Vec<Reach> {
         Run::Group(g) => g.tools().into_iter().map(of_action).collect(),
         Run::Shell(s) => vec![of_shell(s)],
         Run::Menu(m) => m.group(Default::default()).buttons.iter().flat_map(|b| of_run(b.run)).collect(),
-        // Greyed in place, as a flyout item not built yet is.
-        Run::Off(_) => vec![of_app(App::Coming)],
     }
 }
 

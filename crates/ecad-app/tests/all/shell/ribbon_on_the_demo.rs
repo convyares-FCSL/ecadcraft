@@ -276,17 +276,16 @@ fn publish_ticks_only_the_pages_changed_since_the_last_revision() {
     assert_eq!(ticked(&mut h), all);
 }
 
-/// Every button of a single-line page and of Power works, and no tab offers a layout, a second way to add a report to
-/// the book, or a comparison with a PLC project.
+/// No tab offers a button that waits for something not built, a second way to add a report to the book, or a comparison
+/// with a PLC project.
 #[test]
 fn a_ribbon_offers_no_button_that_was_taken_out() {
-    use ecad_app::commands::ribbon::{PageType, Run, groups};
+    use ecad_app::commands::ribbon::{PageType, all, groups};
     let buttons = |w, tab, page| groups(w, tab, page).iter().flat_map(|g| g.buttons.iter()).collect::<Vec<_>>();
-    // Detach and New window stand greyed on every tab that has editors.
-    let works = |w, tab, page| buttons(w, tab, page).iter().all(|b| !matches!(b.run, Run::Off(_)) || ["Detach", "New window"].contains(&b.label));
-    assert!(works(Workspace::Draw, Tab::Page, PageType::SingleLine));
-    assert!(works(Workspace::Calculations, Tab::Power, PageType::default()));
-    assert!(works(Workspace::Draw, Tab::View, PageType::default()));
+    let gone = ["Detach", "New window", "On the sheet", "Send", "Open 3D", "Open .ecadlib", "Part"];
+    let there: Vec<&str> = all().flat_map(|g| g.buttons).map(|b| b.label).filter(|l| gone.contains(l)).collect();
+    assert!(there.is_empty(), "{there:?}");
+    assert!(buttons(Workspace::Terminals, Tab::Strips, PageType::default()).iter().all(|b| b.label != "Import"));
     assert!(buttons(Workspace::Draw, Tab::Page, PageType::Report).iter().all(|b| b.label != "Insert in book"));
     assert!(buttons(Workspace::Plc, Tab::Cards, PageType::default()).iter().all(|b| b.label != "Compare"));
 }

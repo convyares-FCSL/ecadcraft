@@ -30,8 +30,7 @@ device's Properties, under Rating); **Part type** shows what each part is on its
 column for each name, filled by every device, item, enclosure and cable with a field of that name (values that differ in a row are
 listed, `C100, C200`). A cable's own are columns of the [cable schedule](#change-what-a-report-lists) you can add. The
 ribbon has **Item** (an item on no page), **By part** (group by part and not by location), **Export**
-(CSV or Excel; it asks where to save the file) and **Add to project** (its page in the book). **On the sheet** is shown
-greyed.
+(CSV or Excel; it asks where to save the file) and **Add to project** (its page in the book).
 
 ## Missing values
 
@@ -636,4 +635,3 @@ With a report page shown, Draw's first ribbon tab is about that page:
 - **Row of this line** is greyed: a line of a report page cannot be picked yet.
 - The terminal plans and the PLC lists cannot be changed as [a report](#change-what-a-report-lists): each has one built-in table layout.
 - The parts catalogue comes later.
-- Import in the Project workspace is greyed: there is no importer yet.

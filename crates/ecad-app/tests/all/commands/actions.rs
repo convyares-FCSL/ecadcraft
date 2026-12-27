@@ -418,7 +418,6 @@ fn tool_groups_list_tools_and_window_actions_and_none_is_greyed() {
             // The edit tools of Modify begin on what is selected.
             let on_selection = g == ToolGroup::Modify && matches!(a.params, Params::Selected | Params::SelectedWith(_));
             assert!(a.is_tool() || on_selection || matches!(a.params, Params::App(_)), "{} in {g:?} is neither a tool nor a window action", a.id);
-            assert_ne!(a.params, Params::App(actions::App::Coming), "{}", a.id);
             assert!(!matches!((a.enabled)(&cx), actions::Enabled::Greyed { .. }), "{} is greyed", a.id);
         }
     }

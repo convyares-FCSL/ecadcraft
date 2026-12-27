@@ -14,7 +14,7 @@ The strip at the left edge of the **Draw** workspace holds, top to bottom:
 - the **Snap**, **Grid** and **Ortho** toggles.
 
 Hover a group to open its flyout: the group's tools, the last-used one lit. A click on the group
-starts its last-used tool. A greyed item is a tool that does not exist yet; its tooltip says so.
+starts its last-used tool.
 
 | Group | Key | Tools |
 | --- | --- | --- |

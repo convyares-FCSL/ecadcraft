@@ -89,8 +89,8 @@ is named after the open page's type (Schematic, Single-line, Report) and holds i
 follow. A button shows its icon, its label and its key; a button bound to a tool group starts that group's
 last-used tool, and the group's caption opens the rest of it, every tool the old flyouts listed. Snap, Grid
 and Ortho are on View, with their popouts on hover. When the groups do not fit they fold into their caption
-button, in a set order, and nothing is cut. A tool that has no command yet stays in place, greyed, with its
-hover saying why; one the design shows that is not built says "Not in this release" and why.
+button, in a set order, and nothing is cut. What is not built is
+not shown; its roadmap row brings it. A button that does not apply just now stays in place, greyed, with its hover saying why.
 
 Everything done to an existing object is on its **wheel**: a right-click on the page while no tool runs opens
 the wheel for the kind of thing under the cursor. Slots mean the same on every wheel: bottom deletes, right goes

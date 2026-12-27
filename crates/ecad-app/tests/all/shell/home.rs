@@ -29,14 +29,10 @@ fn home() -> H {
 }
 
 #[test]
-fn a_greyed_row_on_home_says_why_on_hover() {
+fn home_offers_only_what_is_built() {
     let mut h = home();
     assert!(h.query_by_label_contains("Import").is_none(), "Home offers no import");
-    let at = h.get_by_label("Templates, 0").rect().center();
-    h.event(eframe::egui::Event::PointerMoved(at));
-    h.run_steps(40);
-    assert!(h.query_all_by_label_contains("Templates are not built yet").next().is_some(), "its reason on hover");
-    // Report a problem is not greyed: it opens its window.
+    assert!(h.query_by_label_contains("Templates").is_none(), "nor templates");
     h.get_by_label("Report a problem…").click();
     h.run_steps(4);
     assert!(h.state().dialogs.report.is_some() && h.query_by_label("Open on GitHub").is_some());

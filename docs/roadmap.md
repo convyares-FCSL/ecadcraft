@@ -665,7 +665,7 @@ Not part of a wave: the drawing on one screen, and Devices, Terminals or any oth
 
 | # | What you get | Today | From |
 | --- | --- | --- | --- |
-| UI-4 | An editor in its own window, for a second screen | Greyed | Owner |
+| UI-4 | An editor in its own window, for a second screen | Not built | Owner |
 
 ## Release 0.3.0: the app mostly complete
 
@@ -762,7 +762,7 @@ It also holds what is wanted later and has no release yet: such a row says so, a
 | UI-16 | French and German checked by people who speak them, guides included, with no English left on the screens | Drafts | Owner |
 | TOOL-17 | Three outside people draw a page before the first public release | Not done | Owner |
 | TOOL-20 | After the first public release, plugins: others can add to the app without its code being changed. A design agreed with the owner comes before any building: what a plugin may reach (only the app's own commands, the folders a person approves, no network), what the person is shown when it is installed, forms and panels drawn by the app, one undo for each run, limits on memory and time | Not designed. The lessons of building one for SolidCraft are the start | Owner |
-| UI-25 | A ribbon tab of one's own, with the buttons a person picks; looked into with the plugins (TOOL-20), after the first public release | Not built; the greyed **+** at the end of the tabs goes with UI-2 | Owner |
+| UI-25 | A ribbon tab of one's own, with the buttons a person picks; looked into with the plugins (TOOL-20), after the first public release | Not built | Owner |
 | FIL-45 | A review of import and export with other CAD systems: which formats, what each brings over and what is lost. First to try: an agent given a PDF of the old drawings draws them again in ECADCraft, so that no format need be read | A title block is read from a DXF, and lists from CSV or Excel; pages go out as PDF and DXF | Owner |
 
 **Routing**
@@ -792,7 +792,7 @@ One after the other. It needs more of the panel layout than there is today, so n
 | REP-27 | An easy way to email or share a project or its PDF; how is agreed first | Not built | Owner |
 | REP-30 | A stamp, as a rubber stamp marks a print: **Released for manufacture**, **For review**, **Void** or your own words, with the name and date, on one page or on every page of an issue, chosen in Release ▸ Publish | Not built. The watermark says only that a page is not released | Owner |
 | DRW-24 | Single-line drawings: a page where a device already in the schematic stands as its single-line symbol, one device with two pictures. **From schematic** places it, **Busbar** draws one, **To schematic** and **Its row** go to the device on its page and in Devices | A Single-line page can be made and drawn on with the ordinary tools; nothing joins it to the schematic | Owner |
-| TER-43 | A terminal list brought in from CSV or Excel, as device, cable, wire and I/O lists are | Greyed: **Terminals ▸ Import** | Owner |
+| TER-43 | A terminal list brought in from CSV or Excel, as device, cable, wire and I/O lists are | Not built | Owner |
 
 **Checks**
 

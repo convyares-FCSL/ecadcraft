@@ -905,7 +905,6 @@ impl crate::shell::app::App {
                 let (strip, point) = found.ok_or_else(|| AppError::refused(tr!("commands.actions.select_a_terminal_first")))?;
                 self.swap_terminal(strip, point)?;
             }
-            App::Coming => return Err(AppError::refused(actions::COMING)),
             App::AgentPanel => self.set_agent_panel(true),
             App::MakeBusbar => {
                 // Every selected line's wire, as the wheel classifies each.
