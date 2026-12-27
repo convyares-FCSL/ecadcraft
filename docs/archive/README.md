@@ -99,6 +99,7 @@ before them are here too.
 | 072 | 2026-11-16 | [Typed object model](briefs/072-typed-object-model.md) | Lanes A-G: every stored object typed, no property bags | facts now in [design/object-model.md](../design/object-model.md) |
 | 073 | | Renames (ecad-engine, dev/xtask) | no brief file; done in commits; no brief file | |
 | 074 | 2026-11-17 | [Engine thinning](briefs/074-engine-thinning.md) | ecad-engine is only the CADCraft adapter; rules to ecad-electrical/model | facts now in [developer/architecture.md](../developer/architecture.md) |
+|  | 2026-12-03 | [Panel layout: the parts still to build](briefs/panel-layout-remaining.md) | What the panel layout page of 0.2.5 left out: trunking fill, deleting an enclosure, the Devices list's Size and Mounting columns | facts now in [user/panel-layout.md](../user/panel-layout.md), [user/devices.md](../user/devices.md) |
 
 ## Quick starts
 

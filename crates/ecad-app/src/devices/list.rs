@@ -23,6 +23,7 @@ use ecad_electrical::circuits::load::NetLoads;
 use ecad_electrical::devices::device_list::DeviceEntry;
 use ecad_electrical::devices::ratings::{RatedAt, rated_at};
 use ecad_electrical::locations::designations::{self, Aspect};
+use ecad_model::objects::panel::Mounting;
 use ecad_model::objects::report::DeviceColumn;
 use ecad_model::{DeviceId, Word};
 use ecad_widgets::prim::Tone;
@@ -56,6 +57,13 @@ pub const RATING: ColumnId = ColumnId(15);
 pub const DATASHEET: ColumnId = ColumnId(16);
 pub const LINK: ColumnId = ColumnId(17);
 
+/// What the panel layout draws the device by: its size, and how it mounts.
+pub const SIZE: ColumnId = ColumnId(18);
+pub const MOUNTING: ColumnId = ColumnId(19);
+
+/// What Mounting is picked from: the words of [`Mounting`], after none.
+pub const MOUNTINGS: &[&str] = &["", "rail", "plate", "door", "wall", "elsewhere"];
+
 /// The chips.
 pub(crate) const PROVISIONAL: &str = "Provisional";
 pub(crate) const NOT_PLACED: &str = "Not on a page yet";
@@ -73,7 +81,7 @@ pub enum InPanel {
 }
 
 /// The column a page of the device list has for column `col`; none where only the screen has it: what a device draws, whether
-/// it is in its panel and what is still to draw are work to do, and not on a page.
+/// it is in its panel and what is still to draw are work to do, and not on a page. Nor has a page its size and mounting yet.
 pub(crate) fn report_column(col: ColumnId) -> Option<DeviceColumn> {
     Some(match col {
         TAG => DeviceColumn::Tag,
@@ -102,6 +110,8 @@ pub fn property(col: ColumnId) -> Option<&'static str> {
     match col {
         TAG => Some("tag"),
         DESCRIPTION => Some("description"),
+        SIZE => Some("size"),
+        MOUNTING => Some("mounting"),
         _ => user_field(col).map(ecad_electrical::user_fields::key),
     }
 }
@@ -111,6 +121,8 @@ pub fn column_of(key: &str) -> Option<ColumnId> {
     match key {
         "tag" => Some(TAG),
         "description" => Some(DESCRIPTION),
+        "size" => Some(SIZE),
+        "mounting" => Some(MOUNTING),
         _ => None,
     }
 }
@@ -126,6 +138,8 @@ pub fn columns(names: &crate::reports::report::Names) -> Vec<Column> {
         Column::read(LOCATION.0, en!("cables.editor.location"), Width::Initial(110.0)).groupable(),
         Column::read(MANUFACTURER.0, FieldId::PartMaker.label(), Width::Initial(110.0)).groupable(),
         Column::read(PART.0, FieldId::ManufacturerPartNo.label(), Width::Initial(150.0)).groupable(),
+        Column::set(SIZE.0, en!("inspector.datasheet.size"), Width::Initial(150.0)).off_until_ticked(),
+        Column::choice(MOUNTING.0, en!("power.detail.mounting"), Width::Initial(100.0), MOUNTINGS).groupable().off_until_ticked(),
         Column::read(PARTS.0, en!("devices.detail.parts"), Width::Initial(56.0)).align(ecad_widgets::table::Align::Right),
         Column::read(RATING.0, en!("devices.rating"), Width::Initial(120.0)).align(ecad_widgets::table::Align::Right),
         Column::read(DRAWN.0, en!("devices.list.current_drawn"), Width::Initial(150.0)).align(ecad_widgets::table::Align::Right),
@@ -184,6 +198,9 @@ pub struct DeviceRow {
     /// The web addresses of its main part.
     pub web: crate::shell::web::Addresses,
     pub panel: InPanel,
+    /// Its own size as it is typed (`45x90x75`); empty when it has none.
+    pub size: String,
+    pub mounting: Option<Mounting>,
 }
 
 impl DeviceRow {
@@ -253,6 +270,8 @@ fn row(doc: &ecad_model::Document, loads: Option<&NetLoads>, e: &DeviceEntry, ca
         rated: rated_at(doc, e.id),
         web: ecad_electrical::reports::bom::web_addresses(doc, e.id),
         panel,
+        size: doc.devices().get(&e.id).and_then(|d| d.datasheet.size).map(|z| z.typed()).unwrap_or_default(),
+        mounting: doc.devices().get(&e.id).and_then(|d| d.datasheet.mounting),
     }
 }
 
@@ -407,6 +426,8 @@ impl TableSource for DevicesSource {
             PARTS => Cell::Number(r.parts as f64, ""),
             DATASHEET | LINK => Cell::read(r.web[usize::from(col == LINK)].as_ref().map(ToString::to_string).unwrap_or_default()),
             HEAT_LOSS => r.heat_loss.map_or_else(|| Cell::read(crate::reports::report::DASH), |w| Cell::Number(w, "W")),
+            SIZE => Cell::Input(r.size.clone()),
+            MOUNTING => Cell::Input(r.mounting.map(|m| m.word().to_string()).unwrap_or_default()),
             RATING if r.rated.is_empty() => Cell::read(crate::reports::report::DASH),
             RATING => match r.rated.iter().filter_map(|x| x.amps).max_by(f64::total_cmp) {
                 Some(value) => Cell::Quantity { value, text: rated_text(&r.rated) },

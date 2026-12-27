@@ -365,6 +365,9 @@ fn a_note_with_no_room_is_named_in_the_answer_and_in_checks() {
     let (_tmp, mut h, overview, _) = demo("note-room");
     let long = "Cable access cut-out for the field cables coming in from the left hand side of the machine";
     let mut last = Value::Null;
+    // Every view on one page leaves little room beside each.
+    let every = <ecad_model::Face as ecad_model::Word>::WORDS;
+    run(&mut h, "pageprops", json!({"page": overview.hex(), "views": every}));
     for i in 0..8 {
         last = run(&mut h, "cutout", json!({"location": "+CP1", "at": [60 + 40 * i, 30], "size": "20", "note": &long[..long.len().min(80)]}));
     }

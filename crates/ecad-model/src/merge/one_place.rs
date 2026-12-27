@@ -9,7 +9,7 @@ use std::collections::BTreeMap;
 
 use crate::document::book::Place;
 use crate::document::project::designation;
-use crate::naming::id::{EnclosureId, FunctionId, LocationId};
+use crate::naming::id::{FunctionId, LocationId};
 use crate::objects::bom::{BomGroup, BomRowId};
 use crate::objects::checks::About;
 use crate::{Document, ListEntry};
@@ -23,8 +23,6 @@ pub(super) struct OnePlace {
     pub(super) source: Option<Document>,
     /// The entries made one, by their full designations.
     pub(super) joined: Vec<String>,
-    /// Entries that cannot be one, in words.
-    pub(super) problems: Vec<String>,
 }
 
 /// The ids that go and the ids they become.
@@ -43,17 +41,10 @@ pub(super) fn of(inp: &Inputs<'_>) -> OnePlace {
     for (i, (own, other)) in [(s, t), (t, s)].into_iter().enumerate() {
         let [first, second] = &mut locations;
         let (ids, gone) = if i == 0 { (first, &Ids::new()) } else { (second, &*first) };
-        let housed = |d: &Document, id: LocationId| enclosure_at(d, id).is_some();
-        let twice = |mine: LocationId, theirs: LocationId| housed(own, mine) && housed(other, theirs);
-        for id in pair(&a.project.locations, &own.project.locations, &other.project.locations, gone, twice, ids) {
-            let code = designation(&own.project.locations, id).unwrap_or_default();
-            out.problems.push(format!(
-                "{code} is on both branches, each with an enclosure of its own, and a location has one: delete one of them on its branch first."
-            ));
-        }
+        pair(&a.project.locations, &own.project.locations, &other.project.locations, gone, ids);
         let [first, second] = &mut functions;
         let (ids, gone) = if i == 0 { (first, &Ids::new()) } else { (second, &*first) };
-        pair(&a.project.functions, &own.project.functions, &other.project.functions, gone, |_, _| false, ids);
+        pair(&a.project.functions, &own.project.functions, &other.project.functions, gone, ids);
         let (ids, functions) = (&locations[i], &functions[i]);
         out.joined.extend(tops(&own.project.locations, ids));
         out.joined.extend(tops(&own.project.functions, functions));
@@ -66,23 +57,15 @@ pub(super) fn of(inp: &Inputs<'_>) -> OnePlace {
     out
 }
 
-fn enclosure_at(d: &Document, at: LocationId) -> Option<EnclosureId> {
-    d.enclosures.iter().find(|(_, e)| e.location == at).map(|(id, _)| *id)
-}
-
 fn same_code<I>(x: &ListEntry<I>, y: &ListEntry<I>) -> bool {
     x.code.as_str().to_uppercase() == y.code.as_str().to_uppercase()
 }
 
 /// Note in `ids` each entry that `own` added since `a` and the entry of `other` it is: the same code under the same
-/// parent. Not one of `gone`, which became another already, nor one `own` changed too. Answers those that `twice` keeps
-/// apart.
-fn pair<I: Copy + Ord>(
-    a: &[ListEntry<I>], own: &[ListEntry<I>], other: &[ListEntry<I>], gone: &Ids<I>, twice: impl Fn(I, I) -> bool, ids: &mut Ids<I>,
-) -> Vec<I> {
+/// parent. Not one of `gone`, which became another already, nor one `own` changed too.
+fn pair<I: Copy + Ord>(a: &[ListEntry<I>], own: &[ListEntry<I>], other: &[ListEntry<I>], gone: &Ids<I>, ids: &mut Ids<I>) {
     let find = |l: &[ListEntry<I>], id: I| l.iter().position(|e| e.id == id);
     let at = |l: &[ListEntry<I>], id: I| find(l, id).and_then(|i| l.get(i)).map(|e| (e.parent, e.code.clone()));
-    let mut apart = Vec::new();
     // From the top down: what is under an entry made one is looked for under the one it became.
     let mut above: Vec<Option<I>> = vec![None];
     while let Some(parent) = above.pop() {
@@ -96,14 +79,9 @@ fn pair<I: Copy + Ord>(
             if at(own, is.id) != at(a, is.id) {
                 continue;
             }
-            if twice(e.id, is.id) {
-                apart.push(e.id);
-            } else {
-                ids.insert(e.id, is.id);
-            }
+            ids.insert(e.id, is.id);
         }
     }
-    apart
 }
 
 /// The entries `ids` renames, by their full designations, but those under another it renames.

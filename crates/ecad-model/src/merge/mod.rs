@@ -34,6 +34,7 @@
 //! - A location or function that one side added where the other has one of the same code under the same parent is the same
 //!   place: the two are one entry, whichever ids they have ([`state::Plan::joined`]). Two entries that were there before
 //!   and got one code are two places: a conflict asks whose code stays.
+//! - Two enclosures the sides gave one location, and two devices they put in one place on a panel, are conflicts (`panels`).
 //!
 //! Excluded: "combine" for sibling folders (the rename choice covers it); an inline editor for
 //! anything but property values.
@@ -46,6 +47,7 @@ mod every_field;
 pub(crate) mod fields;
 mod one_place;
 pub(crate) mod output_set;
+mod panels;
 pub(crate) mod part;
 pub(crate) mod report;
 mod rules;

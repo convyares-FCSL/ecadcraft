@@ -350,7 +350,7 @@ pub(crate) fn plan(p: &mut Project, prep: &Prepared, choices: &BTreeMap<String, 
             edit_rule: &rule,
             join: &join,
         };
-        let mut plan = apply::plan(&inp, choices);
+        let mut plan = apply::plan_with_places(&inp, &ecad_electrical::merge::in_one_place, choices);
         // A built-in style's conflict is worded by its name, which
         // only the app knows (`Text style "Tag"`, not the ID `tag`).
         for c in &mut plan.conflicts {

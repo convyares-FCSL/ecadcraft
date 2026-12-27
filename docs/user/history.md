@@ -134,8 +134,18 @@ A project never has two locations, or two functions, with one code under the sam
   both sides in one language, and not alike, is a conflict; in two languages both are kept.
 - **Each branch renamed or moved another entry to `+CP1`:** these are two places, so it is a conflict. The side you keep has the
   code; the other entry gets its old one back. To make them one after all, use **Merge into…** in Devices ▸ Structure.
-- **Both gave their new `+CP1` an enclosure:** a location has one, so the merge waits and says so. Delete one enclosure on its
-  branch, then merge.
+
+### One panel on both branches
+
+- **Each branch gave `+CP1` its own enclosure:** a location has one, so the conflict asks whose stays. Each side says its size,
+  its rails and how many devices are on it. The other goes with its layout, and its devices stay in the project, to be placed.
+  Where each branch added the panel layout page of an enclosure that was there, the conflict asks in the same way.
+- **Each branch placed or moved one device:** `-K05 placed differently on both`. The side you keep has the place.
+- **Each branch put a device of its own in the same place:** the conflict names both, the panel and the face, as in
+  `-K05 and -K07 are in the same place on +CP1, plate`. The one you keep stays. The other goes back to where it was before the
+  branches parted. If it was not on the panel then, or its old place is taken, it comes off the panel, to be placed.
+
+Two devices that one branch alone put in one place are not asked about: Checks lists them, as it does without a merge.
 
 ## Update a branch from main
 

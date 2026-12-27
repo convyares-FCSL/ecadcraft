@@ -379,3 +379,71 @@ fn menu_item<'h>(h: &'h H, label: &'h str) -> Option<egui_kittest::Node<'h>> {
     use egui_kittest::kittest::NodeT;
     h.query_all_by_label(label).find(|n| !n.accesskit_node().author_id().is_some_and(|a| a.starts_with("ecad.project.branch")))
 }
+
+/// The two branches gave one location an enclosure each, and put a device each in one place on a panel: the window asks both,
+/// naming the panel and the devices, a click settles each, and the merge does as it was told.
+#[test]
+fn one_panel_on_both_branches_is_settled_in_the_window() {
+    let tmp = tempfile::Builder::new().prefix("ecad-merge-panels-").tempdir().unwrap();
+    let path = demo_file(tmp.path());
+    let deltas: Deltas = Arc::default();
+    let mut h = crate::common::harness(crate::common::Opts::new().panels().size(1920.0, 1080.0).deltas(Some(deltas.clone())));
+    h.state_mut().close_project();
+    h.run_steps(2);
+    h.state_mut().open_project(&path).unwrap();
+    h.run_steps(3);
+    click(&mut h, panel::HISTORY_TAB);
+    run(&mut h, "newpage", json!({"location": "+CP1"}));
+    run(&mut h, "designationadd", json!({"aspect": "location", "code": "+CP9"}));
+    // Two devices of +CP1's panel.
+    let d = doc(&mut h);
+    let k1 = d.components_tagged("-K01")[0];
+    let panel_of = |x| ecad_electrical::panel::footprint_of(&d, x).and_then(|f| d.pages()[&d.representations()[&f.rep].page].kind.enclosure());
+    let e = panel_of(k1).expect("-K01 is on a panel");
+    let others = ecad_electrical::panel::footprints(&d, e).into_iter().map(|f| f.device).filter(|x| *x != k1);
+    let (k2_tag, k2) = others.filter_map(|x| Some((d.devices()[&x].tag()?.to_string(), x))).min().expect("another device there");
+    let stands = |h: &mut H, d| ecad_electrical::panel::footprint_of(&doc(h), d).map(|f| f.place).expect("on the panel");
+    let (k1_was, k2_was) = (stands(&mut h, k1), stands(&mut h, k2));
+    // On the side wall, where nothing stands.
+    let put = |h: &mut H, d: ecad_model::DeviceId| {
+        let at = stands(h, d).at;
+        run(h, "panelmove", json!({"device": d.hex(), "face": "left-inside", "by": [100.0 - at.x.0, 300.0 - at.y.0], "location": "keep"}));
+    };
+    let house = |h: &mut H, size: &str| {
+        run(h, "newpage", json!({"location": "+CP9"}));
+        run(h, "enclosure", json!({"location": "+CP9", "size": size}));
+    };
+    run(&mut h, "branch", json!({"name": "Option B"}));
+    put(&mut h, k2);
+    house(&mut h, "800x800x300");
+    run(&mut h, "switchbranch", json!({"branch": "main"}));
+    put(&mut h, k1);
+    house(&mut h, "600x600x210");
+    run(&mut h, "switchbranch", json!({"branch": "Option B"}));
+
+    click(&mut h, "ecad.project.branch.merge");
+    let conflicts = h.state().dialogs.merge.as_ref().expect("the merge window is open").preview.conflicts.clone();
+    let asked = |part: &str| conflicts.iter().find(|c| c.id.contains(part)).unwrap_or_else(|| panic!("{part}: {conflicts:?}"));
+    let (place, house) = (asked("rule/place/"), asked("/enclosure"));
+    for word in ["-K01", k2_tag.as_str(), "+CP1", "left side (inside)"] {
+        assert!(place.text.contains(word), "{word}: {}", place.text);
+    }
+    assert!(house.text.contains("+CP9") && house.main.contains("600") && house.branch.contains("800"), "{house:?}");
+    save_shot(&h, &deltas, "1-asked.png");
+    click(&mut h, &format!("ecad.merge.conflict.{}.branch", place.id));
+    click(&mut h, &format!("ecad.merge.conflict.{}.branch", house.id));
+    // Whatever else the two new pages raised, such as their number, is settled by main.
+    if exists(&h, "ecad.merge.allmain") {
+        click(&mut h, "ecad.merge.allmain");
+    }
+    save_shot(&h, &deltas, "2-settled.png");
+    click(&mut h, "ecad.merge.ok");
+    assert!(h.state().dialogs.merge.is_none(), "{:?}", h.state().dialogs.merge.as_ref().map(|d| (d.error.clone(), d.preview.clone())));
+    assert_eq!(branch(&mut h), "main");
+    assert_eq!(stands(&mut h, k1), k1_was, "main's device is back where it was");
+    assert_ne!(stands(&mut h, k2), k2_was, "the branch's stays where it was put");
+    let d = doc(&mut h);
+    let cp9 = d.project().locations.iter().find(|l| l.code.as_str() == "+CP9").expect("+CP9 is listed").id;
+    let widths: Vec<f64> = d.enclosures().values().filter(|e| e.location == cp9).map(|e| e.size.width.0).collect();
+    assert_eq!(widths, [800.0], "+CP9 has the branch's enclosure alone");
+}
