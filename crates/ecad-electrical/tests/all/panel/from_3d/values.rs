@@ -119,7 +119,7 @@ fn a_device_with_no_size_gets_3ds_preset() {
     let p = ecad.plan(&design.send());
     assert_eq!(
         said(&asked(&p)),
-        ["-S01: no size \u{2192} 30 \u{d7} 30 \u{d7} 12", "-S01: depth behind not typed \u{2192} 48 mm"],
+        ["-S01: no size \u{2192} 30 \u{d7} 30 \u{d7} 12, and 48 behind the door"],
         "its depth in two, what is before the door and what is behind"
     );
     assert!(p.questions.iter().all(|q| q.preset == Answer::In3d));

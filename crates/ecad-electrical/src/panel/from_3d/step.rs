@@ -475,8 +475,8 @@ impl Draft<'_> {
             let kind = Kind::Device(tag_words(self.doc, *id));
             let had = footprint_of(self.doc, *id);
             let here = had.as_ref().filter(|f| self.doc.representations().get(&f.rep).is_some_and(|r| r.page == self.page));
-            let (size, behind) = self.device(*id, d, s);
             let taken = self.takes(of, What::Place);
+            let (size, behind) = self.device(*id, d, s, here.filter(|_| !taken).map(|f| &f.place));
             if here.is_none() && !taken {
                 continue;
             }
@@ -547,15 +547,20 @@ impl Draft<'_> {
         self.reps.push(Op::LinkRepresentation { id: rep_id, rep });
     }
 
-    /// Device `id`'s size and part as settled; its size and its depth behind then.
-    fn device(&mut self, id: DeviceId, d: &DrawnDevice, s: &Stands) -> (Option<DeviceSize>, Option<Mm>) {
+    /// Device `id`'s size and part as settled; its size and its depth behind then. `kept` is its place when that stays as ECAD has it.
+    fn device(&mut self, id: DeviceId, d: &DrawnDevice, s: &Stands, kept: Option<&PanelPlacement>) -> (Option<DeviceSize>, Option<Mm>) {
         let of = Thing::Device(id);
         let sheet = self.doc.devices().get(&id).map(|x| &x.datasheet);
         let (own, own_behind) = (sheet.and_then(|x| x.size), sheet.and_then(|x| x.behind));
         let on = (s.place.face, s.rail.is_some());
-        let theirs = s.shape.map(|m| shape_to_take(self.doc, id, m.size.into(), m.front, on, own));
-        let size = theirs.filter(|_| self.takes(of, What::Size)).map(|t| t.0).or(own);
-        let behind = theirs.and_then(|t| t.1).filter(|_| self.takes(of, What::Behind)).or(own_behind);
+        let taken = s.shape.filter(|_| self.takes(of, What::Size)).map(|m| shape_to_take(self.doc, id, m.size.into(), m.front, on, own));
+        let size = taken.map(|t| t.0).or(own);
+        // Where it does not go through, 3D's depth is all of it, and nothing is left to be behind.
+        let behind = taken.map_or(own_behind, |t| t.1);
+        let (size, behind) = match (s.shape, kept) {
+            (Some(m), Some(p)) if self.takes(of, What::Size) => self.where_kept(id, m.size.into(), p, (size, behind)),
+            _ => (size, behind),
+        };
         let part = self.takes(of, What::Part);
         crate::devices::edit_planned(self.doc, &mut self.devices, id, |x| {
             x.datasheet.size = size;
@@ -565,6 +570,24 @@ impl Draft<'_> {
             }
         });
         (size, behind)
+    }
+
+    /// `taken`, the size and the depth behind of 3D for device `id`, as they are at `kept`, where ECAD keeps it. When it goes through its face in
+    /// one program alone, 3D's parts are not those of this place: ECAD's stay when they add up to the depth in 3D, `in_3d`; else it is not split.
+    fn where_kept(
+        &self, id: DeviceId, in_3d: DeviceSize, kept: &PanelPlacement, taken: (Option<DeviceSize>, Option<Mm>),
+    ) -> (Option<DeviceSize>, Option<Mm>) {
+        let sheet = self.doc.devices().get(&id).map(|x| &x.datasheet);
+        let is_through = |face, on_rail| goes_through(sheet.and_then(|x| x.mounting), face, on_rail);
+        let here = is_through(kept.face, kept.rail.is_some());
+        let there = self.file.devices.get(&id).and_then(|d| d.stands.as_ref()).is_some_and(|s| is_through(s.place.face, s.rail.is_some()));
+        if here == there {
+            return taken;
+        }
+        let own = sheet.and_then(|x| Some((x.size?.depth?, x.behind?)));
+        let split = own.filter(|(front, behind)| here && in_3d.depth.is_some_and(|d| super::same(Mm(front.0 + behind.0), d)));
+        let depth = split.map(|(front, _)| front).or(in_3d.depth);
+        (taken.0.map(|z| DeviceSize { depth, ..z }), split.map(|(_, behind)| behind))
     }
 
     /// ECAD's front of device `id` that its picture belongs to: a strip's is that of the export its part was made from, since positions may
@@ -596,7 +619,7 @@ impl Draft<'_> {
         &self, id: DeviceId, m: &DrawnShape, (turn, front): (QuarterTurn, Size2), deep: Option<Mm>, last: Option<&DeviceIn3d>,
     ) -> Option<Picture> {
         let view = m.from_left?;
-        let is_settled = [What::Size, What::Behind].iter().any(|w| self.takes(Thing::Device(id), *w));
+        let is_settled = self.takes(Thing::Device(id), What::Size);
         let was = last.and_then(|l| l.shape).filter(|l| !is_settled && same_size(&l.size, &m.size.into())).and_then(|l| l.from_left);
         if let Some(same) = was.filter(|p| p.view == view) {
             return Some(same);

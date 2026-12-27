@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 
 use ecad_model::geometry::units::{Mm, number_text};
 use ecad_model::objects::devices::PartText;
-use ecad_model::objects::panel::{Axis, CutOutShape, DeviceSize, FacePt, QuarterTurn, Size2, Size3};
+use ecad_model::objects::panel::{Axis, CutOutShape, DeviceSize, Face, FacePt, QuarterTurn, Size2, Size3};
 use ecad_model::objects::parts::PartLine;
 
 use super::What;
@@ -63,13 +63,30 @@ pub(super) fn box_size(s: &Size3) -> Fill {
     times(&[s.width, s.height, s.depth])
 }
 
+/// Whether two devices have the same depth, which neither has blank.
+pub(super) fn is_as_deep(a: &DeviceSize, b: &DeviceSize) -> bool {
+    a.depth.zip(b.depth).is_some_and(|(a, b)| super::same(a, b))
+}
+
 /// A device's size beside `other`: its depth only where that is what differs.
 pub(super) fn size(s: Option<DeviceSize>, other: &DeviceSize) -> Fill {
-    let Some(s) = s else { return Fill::Word("no size") };
-    if s.depth.zip(other.depth).is_some_and(|(a, b)| super::same(a, b)) {
-        return front(&s.front());
+    match s {
+        Some(s) if is_as_deep(&s, other) => front(&s.front()),
+        s => whole(s),
     }
+}
+
+fn whole(s: Option<DeviceSize>) -> Fill {
+    let Some(s) = s else { return Fill::Word("no size") };
     s.whole().map_or_else(|| Fill::Text(format!("{} \u{d7} \u{2014}", front(&s.front()).as_text().unwrap_or_default())), |w| box_size(&w))
+}
+
+/// `60 × 60 × 45, and 65 behind the door`: a device that goes through `face`. While its depth behind is blank, its size alone.
+pub(super) fn through(size: Option<DeviceSize>, behind: Option<Mm>, face: Face) -> Fill {
+    let Some(behind) = behind else { return whole(size) };
+    let said =
+        if face.is_door() { Sentence::new("{size}, and {behind} behind the door") } else { Sentence::new("{size}, and {behind} behind the wall") };
+    said.with("size", whole(size)).with("behind", mm(behind)).into()
 }
 
 pub(super) fn shape(s: &CutOutShape) -> Fill {
@@ -86,15 +103,6 @@ pub(super) fn values(who: Fill, ours: Fill, theirs: Fill, from: Origin) -> Sente
         Origin::WorkedOut => Sentence::new("{who}: {ours} \u{2192} {theirs}, worked out in 3D"),
     };
     said.with("who", who).with("ours", ours).with("theirs", theirs)
-}
-
-/// `-P01: depth behind 48 mm → 52 mm`.
-pub(super) fn behind(who: &Fill, ours: Option<Mm>, theirs: Mm, from: Origin) -> Sentence {
-    let said = match from {
-        Origin::Measured => Sentence::new("{who}: depth behind {ours} \u{2192} {theirs}"),
-        Origin::WorkedOut => Sentence::new("{who}: depth behind {ours} \u{2192} {theirs}, worked out in 3D"),
-    };
-    said.with("who", who.clone()).with("ours", length_or_none(ours)).with("theirs", length(theirs))
 }
 
 pub(super) fn parts(who: &Fill, ours: Option<&PartText>, theirs: &PartText) -> Sentence {
@@ -259,7 +267,6 @@ pub(super) fn deed(what: What) -> Deed {
         What::Removal => Deed::TakenOff,
         What::Replacement
         | What::Size
-        | What::Behind
         | What::Part
         | What::Length
         | What::Profile

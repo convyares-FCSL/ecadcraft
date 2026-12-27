@@ -16,7 +16,8 @@
 //!   line of its own, so that an update which only brings pictures does not look like nothing. A device's outline from the side is a picture too,
 //!   named only when the one from the front is not new.
 //! - **The depth of a device that goes through its face** is given whole by 3D. What stands in front of the face is compared with ECAD's depth,
-//!   and the rest with its depth behind ([`shape_to_take`]).
+//!   and the rest with its depth behind ([`shape_to_take`]). Both are one question with the size: taken from both programs, the parts would not add
+//!   up to a device. 3D's is preset too when ECAD has 3D's whole depth and no depth behind, which is the same device, not split.
 //! - A device ECAD holds is matched by its id. It is never made or deleted here, and its tag and location are ECAD's.
 //! - A drawing taken already changes nothing by itself: the places ECAD keeps are offered again.
 //! - The ids of a footprint and a page the step makes are worked out from what they are of, so the same drawing taken on two
@@ -75,10 +76,8 @@ pub enum What {
     Removal,
     /// Whether the run 3D has at the same place takes this one's.
     Replacement,
-    /// A device's or a fitted plate's size, or the enclosure's outer size.
+    /// A device's or a fitted plate's size, or the enclosure's outer size. Of a device that goes through its face its depth behind too.
     Size,
-    /// How far a device reaches behind the face it goes through.
-    Behind,
     /// The maker's part number.
     Part,
     Length,
@@ -890,18 +889,24 @@ impl Comparison<'_> {
         let (own, own_behind) = (sheet.and_then(|d| d.size), sheet.and_then(|d| d.behind));
         let (theirs, behind) = shape_to_take(self.doc, id, s.size.into(), s.front, on, own);
         let (was, was_behind) = last.map(|(l, on)| shape_to_take(self.doc, id, l.size, l.front, on, own)).unzip();
-        if !own.is_some_and(|o| same_size(&o, &theirs)) && !was.is_some_and(|w| same_size(&w, &theirs)) {
-            // A size with no depth lacks a value, when that is all that differs.
-            let none = own.is_none_or(|o| o.depth.is_none() && same_front(&o.front(), &theirs.front()));
-            let preset = Preset { from_3d: own.zip(was).is_some_and(|(o, w)| same_size(&o, &w)), none };
-            let (ours, new) = (words::size(own, &theirs), words::size(Some(theirs), &own.unwrap_or(DeviceSize { depth: None, ..theirs })));
-            self.ask_value(of, What::Size, &preset, words::values(who.clone(), ours, new, s.size_from));
-        }
-        let alike = |a: Option<Mm>, b: Mm| a.is_some_and(|a| same(a, b));
         let was_behind = was_behind.flatten();
-        if let Some(behind) = behind.filter(|b| !alike(own_behind, *b) && !alike(was_behind, *b)) {
-            let preset = Preset { from_3d: own_behind.is_some_and(|o| alike(was_behind, o)), none: own_behind.is_none() };
-            self.ask_value(of, What::Behind, &preset, words::behind(&who, own_behind, behind, s.size_from));
+        // What ECAD has behind says nothing of a device that does not go through its face in 3D.
+        let same_behind = |a: Option<Mm>, b: Option<Mm>| behind.is_none() || a.zip(b).map_or(a == b, |(a, b)| same(a, b));
+        let is_theirs = |size: Option<DeviceSize>, b: Option<Mm>| size.is_some_and(|o| same_size(&o, &theirs)) && same_behind(b, behind);
+        if !is_theirs(own, own_behind) && !is_theirs(was, was_behind) {
+            let is_unsplit = own_behind.is_none() && behind.is_some() && own.and_then(|o| o.depth).is_some_and(|d| same(d, s.size.depth));
+            // Whether all that differs is blank in ECAD.
+            let is_blank = (own_behind.is_none() || same_behind(own_behind, behind))
+                && own.is_none_or(|o| same_front(&o.front(), &theirs.front()) && (o.depth.is_none() || same_size(&o, &theirs)));
+            let from_3d = own.zip(was).is_some_and(|(o, w)| same_size(&o, &w)) && same_behind(own_behind, was_behind);
+            let preset = Preset { from_3d, none: is_blank || is_unsplit };
+            let (ours, new) = match behind {
+                Some(b) if own.is_none_or(|o| !words::is_as_deep(&o, &theirs)) || !same_behind(own_behind, behind) => {
+                    (words::through(own, own_behind, on.0), words::through(Some(theirs), Some(b), on.0))
+                }
+                _ => (words::size(own, &theirs), words::size(Some(theirs), &own.unwrap_or(DeviceSize { depth: None, ..theirs }))),
+            };
+            self.ask_value(of, What::Size, &preset, words::values(who.clone(), ours, new, s.size_from));
         }
         if let Some((n, pitch)) = strip(self.doc, id)
             && (s.size.width.0 - n as f64 * pitch.0).abs() >= pitch.0 - SAME_MM
@@ -997,7 +1002,7 @@ impl Comparison<'_> {
         self.plan.questions.sort_by(|a, b| a.group.cmp(&b.group).then_with(|| by_name(&a.id.of, &b.id.of)).then(a.id.what.cmp(&b.id.what)));
         let mut out: Vec<Question> = Vec::new();
         for q in std::mem::take(&mut self.plan.questions) {
-            let value = matches!(q.id.what, What::Size | What::Behind | What::Part);
+            let value = matches!(q.id.what, What::Size | What::Part);
             let part = part_of(&q.id.of).filter(|_| value);
             let same = part.and_then(|p| {
                 let number = |x: &Question| part_of(&x.id.of).map(|m| (m.manufacturer(), m.manufacturer_part_no()));

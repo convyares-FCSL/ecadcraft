@@ -72,15 +72,131 @@ fn a_through_devices_depth_is_compared_in_two() {
     // Deeper behind only.
     design.resize_through(S01, [30.0, 30.0, 64.0], 12.0);
     let p = ecad.plan(&design.send());
-    assert_eq!(said(&asked(&p)), ["-S01: depth behind 48 mm \u{2192} 52 mm"]);
+    assert_eq!(said(&asked(&p)), ["-S01: 30 \u{d7} 30 \u{d7} 12, and 48 behind the door \u{2192} 30 \u{d7} 30 \u{d7} 12, and 52 behind the door"]);
     assert_eq!(p.questions[0].preset, Answer::In3d, "only 3D changed it");
-    ecad.update(&design.send(), &[(Thing::Device(S01), What::Behind, Answer::Ecad)]);
+    ecad.update(&design.send(), &[(Thing::Device(S01), What::Size, Answer::Ecad)]);
     assert_eq!(sheet(&ecad), (Some(Mm(12.0)), Some(Mm(48.0))));
     assert!(asked(&ecad.plan(&design.send())).is_empty(), "answered once");
     // On the plate nothing of it is behind, and its depth there is the whole one.
     design.device(S01)["placement"] = json!({"face": "plate", "at": [300.0, 300.0], "turn": 0, "rail": null});
     design.device(S01)["front"] = json!(64.0);
     assert_eq!(said(&asked(&ecad.plan(&design.send()))), ["-S01: 30 \u{d7} 30 \u{d7} 12 \u{2192} 30 \u{d7} 30 \u{d7} 64"]);
+}
+
+/// A device with ECAD's size (own) and depth behind in the door, whose model there is 30 × 30 × 60 with 12 before the door.
+fn through(own: Option<[f64; 3]>, behind: Option<f64>) -> (Ecad, Design) {
+    let mut ecad = Ecad::new(project());
+    let mut design = Design::import(ecad.doc());
+    ecad.device(S01, |d| {
+        d.datasheet.size = own.map(|[w, h, deep]| DeviceSize::new(w, h, Some(deep)));
+        d.datasheet.behind = behind.map(Mm);
+    });
+    design.resize_through(S01, [30.0, 30.0, 60.0], 12.0);
+    (ecad, design)
+}
+
+/// A datasheet gives the whole depth, so ECAD's size may be that of the whole device with nothing said to be behind the door. What is preset
+/// then splits it, and never counts what is behind twice.
+#[test]
+fn a_through_devices_presets_add_up_to_its_whole_depth() {
+    let (mut ecad, design) = through(Some([30.0, 30.0, 60.0]), None);
+    let p = ecad.plan(&design.send());
+    assert_eq!(said(&asked(&p)), ["-S01: 30 \u{d7} 30 \u{d7} 60 \u{2192} 30 \u{d7} 30 \u{d7} 12, and 48 behind the door"]);
+    assert_eq!(p.questions[0].preset, Answer::In3d);
+    ecad.update(&design.send(), &[]);
+    let sheet = &ecad.doc().devices()[&S01].datasheet;
+    assert_eq!((sheet.size, sheet.behind), (Some(DeviceSize::new(30.0, 30.0, Some(12.0))), Some(Mm(48.0))));
+}
+
+/// Its size and its depth behind are kept or taken together, whatever is answered.
+#[test]
+fn a_through_devices_size_and_depth_behind_have_one_answer() {
+    let cases = [
+        // Another device by its depth, whole or in two: ECAD's stays, and a blank stays blank.
+        (Some([30.0, 30.0, 80.0]), None, Answer::Ecad),
+        (Some([30.0, 30.0, 20.0]), Some(48.0), Answer::Ecad),
+        (Some([30.0, 30.0, 12.0]), Some(40.0), Answer::Ecad),
+        // Nothing typed is other than in 3D: only the blank is filled.
+        (Some([30.0, 30.0, 12.0]), None, Answer::In3d),
+        (None, None, Answer::In3d),
+    ];
+    for (own, behind, preset) in cases {
+        let (ecad, design) = through(own, behind);
+        let p = ecad.plan(&design.send());
+        assert_eq!(asked(&p).len(), 1, "{own:?} {behind:?}");
+        assert_eq!(p.questions[0].preset, preset, "{own:?} {behind:?}");
+        for answer in [Answer::Ecad, Answer::In3d] {
+            let (mut ecad, design) = through(own, behind);
+            let before = ecad.doc().devices()[&S01].datasheet.clone();
+            ecad.update(&design.send(), &[(Thing::Device(S01), What::Size, answer)]);
+            let sheet = &ecad.doc().devices()[&S01].datasheet;
+            match answer {
+                Answer::Ecad => assert_eq!(*sheet, before, "{own:?} {behind:?}"),
+                Answer::In3d => assert_eq!((sheet.size.and_then(|s| s.depth), sheet.behind), (Some(Mm(12.0)), Some(Mm(48.0))), "{own:?} {behind:?}"),
+            }
+            assert!(asked(&ecad.plan(&design.send())).is_empty(), "answered once");
+        }
+    }
+}
+
+/// Moved in both programs, in the door in one and on the plate in the other: its size as in 3D is the whole device wherever it ends up.
+#[test]
+fn a_device_kept_on_another_face_than_in_3d_takes_its_whole_depth() {
+    let on_plate = json!({"face": "plate", "at": [300.0, 300.0], "turn": 0, "rail": null});
+    let in_door = json!({"face": "door-outside", "at": [300.0, 300.0], "turn": 0, "rail": null});
+    let sheet = |e: &Ecad| {
+        let d = &e.doc().devices()[&S01].datasheet;
+        (d.size.and_then(|s| s.depth), d.behind)
+    };
+    // In ECAD in the door and in two. The same depth stays in two; another is not split, as 3D does not say where.
+    for (deep, then) in [(60.0, (Some(Mm(12.0)), Some(Mm(48.0)))), (70.0, (Some(Mm(70.0)), None))] {
+        let mut ecad = Ecad::new(project());
+        ecad.device(S01, |d| (d.datasheet.size, d.datasheet.behind) = (Some(DeviceSize::new(30.0, 30.0, Some(12.0))), Some(Mm(48.0))));
+        let mut design = Design::import(ecad.doc());
+        ecad.update(&design.send(), &[]);
+        let x = ecad.at(S01).unwrap()[0];
+        ecad.hand_move(S01, x + 20.0);
+        design.resize_through(S01, [30.0, 30.0, deep], deep);
+        design.device(S01)["placement"] = on_plate.clone();
+        let answers = [(Thing::Device(S01), What::Place, Answer::Ecad), (Thing::Device(S01), What::Size, Answer::In3d)];
+        ecad.update(&design.send(), &answers);
+        assert_eq!((ecad.place(S01).unwrap().face, sheet(&ecad)), (Face::DoorOutside, then), "{deep}");
+        assert!(asked(&ecad.plan(&design.send())).iter().all(|q| q.id.what != What::Size), "answered once");
+    }
+    // In ECAD on the plate: all of it is in front.
+    let mut ecad = Ecad::new(project());
+    ecad.device(K01, |d| d.datasheet.mounting = None);
+    let mut design = Design::import(ecad.doc());
+    ecad.update(&design.send(), &[]);
+    let x = ecad.at(K01).unwrap()[0];
+    ecad.hand_move(K01, x + 20.0);
+    design.resize_through(K01, [45.0, 90.0, 80.0], 30.0);
+    design.device(K01)["placement"] = in_door;
+    ecad.update(&design.send(), &[(Thing::Device(K01), What::Place, Answer::Ecad), (Thing::Device(K01), What::Size, Answer::In3d)]);
+    let d = &ecad.doc().devices()[&K01].datasheet;
+    assert_eq!((ecad.place(K01).unwrap().face, d.size.and_then(|s| s.depth), d.behind), (Face::Plate, Some(Mm(80.0)), None));
+}
+
+/// On the plate all of a device is in front, so what was behind the door does not stay to be counted again when it goes back there.
+#[test]
+fn a_device_moved_from_the_door_to_the_plate_has_no_depth_behind() {
+    let mut ecad = Ecad::new(project());
+    ecad.device(S01, |d| (d.datasheet.size, d.datasheet.behind) = (Some(DeviceSize::new(30.0, 30.0, Some(12.0))), Some(Mm(48.0))));
+    let mut design = Design::import(ecad.doc());
+    ecad.update(&design.send(), &[]);
+    design.resize_through(S01, [30.0, 30.0, 60.0], 60.0);
+    design.device(S01)["placement"] = json!({"face": "plate", "at": [300.0, 300.0], "turn": 0, "rail": null});
+    ecad.update(&design.send(), &[]);
+    let d = &ecad.doc().devices()[&S01].datasheet;
+    assert_eq!((ecad.place(S01).unwrap().face, d.size.and_then(|s| s.depth), d.behind), (Face::Plate, Some(Mm(60.0)), None));
+    assert!(ecad.plan(&design.send()).questions.is_empty());
+}
+
+#[test]
+fn a_device_through_a_wall_says_the_wall() {
+    let (ecad, mut design) = through(None, None);
+    design.device(S01)["placement"] = json!({"face": "left-outside", "at": [100.0, 120.0], "turn": 0, "rail": null});
+    assert_eq!(said(&asked(&ecad.plan(&design.send()))), ["-S01: no size \u{2192} 30 \u{d7} 30 \u{d7} 12, and 48 behind the wall"]);
 }
 
 #[test]

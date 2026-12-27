@@ -88,7 +88,7 @@ fn a_device_through_the_door_has_all_its_depth_in_it() {
     let (mut ecad, mut design) = linked();
     ecad.device(S01, |d| d.datasheet.mounting = Some(Mounting::Door));
     design.resize_through(S01, [30.0, 30.0, 58.0], 10.0);
-    ecad.update(&design.send(), &[(Thing::Device(S01), What::Size, Answer::In3d), (Thing::Device(S01), What::Behind, Answer::In3d)]);
+    ecad.update(&design.send(), &[(Thing::Device(S01), What::Size, Answer::In3d)]);
     let sheet = ecad.doc().devices()[&S01].datasheet.clone();
     assert_eq!((sheet.size.and_then(|s| s.depth), sheet.behind), (Some(Mm(10.0)), Some(Mm(48.0))));
     assert_eq!(fits(&ecad, S01), Size2::new(58.0, 30.0));

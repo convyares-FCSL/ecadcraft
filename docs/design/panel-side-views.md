@@ -134,6 +134,11 @@ What an update from 3D holds to:
 - **Fitted plates are compared, asked about and moved as rails are**, and take along what stands on them. Which plate a thing is on stays ECAD's: 3D does not say.
 - **It splits a through device's depth.** 3D gives the whole depth, and `front` says how much of it is before the door. The two parts are compared with the
   depth and the depth behind; taken whole, an accepted size would stand the device out of the door by all of its depth. An export adds the two up again.
+- **Size and depth behind are one question.** Answered apart, the whole depth of the datasheet could stay in front while 3D's part behind the door is added to it, and
+  the device would count twice. As in 3D is preset when ECAD has the whole depth and no depth behind, as that is the same device, not split; also when all that
+  differs is blank in ECAD, or changed in 3D alone. Else As in ECAD is: a blank depth behind then stays blank, and the depth view says it is not checked.
+- **The parts follow the face the device ends on.** One taken to the plate has no depth behind any more. One that ECAD keeps in the door while 3D has it on the plate,
+  or the other way round, takes the whole depth: ECAD's two parts stay when they add up to it, else it is not split.
 
 ## Left out
 

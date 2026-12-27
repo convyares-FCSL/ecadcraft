@@ -349,7 +349,9 @@ itself, and it is one undo step.
 The button is on the card and in the ribbon of **Panels ▸ 3D**, in Properties of the layout page once a drawing waits
 (**3D design**), and on the [Checks](checks/panel.md#panel-not-as-in-3d) rows it puts right. Ctrl+Space finds it as `update from 3d`.
 
-A device in the door or a wall has its depth from 3D in two: what stands out of it, and the rest as its **Depth behind**. A fitted plate that moved in 3D takes along what stands on it in ECAD.
+A device in the door or a wall has its depth from 3D in two: what stands out of it, and the rest as its **Depth behind**. Both are one question with its size,
+`-S1: 40 × 46.2 × 81.5 → 40 × 46.2 × 42.2, and 39.3 behind the door`, so an answer never mixes the two programs. **As in 3D** is chosen already when your size has the whole depth and
+Depth behind is blank. A fitted plate that moved in 3D takes along what stands on it in ECAD.
 
 - **Nothing to decide:** the panel is updated, its layout page is shown, and one line says what changed, what stayed as ECAD has it and how
   many things in 3D were not placed: `+CP1 updated from 3D: 12 devices moved, 2 rails added, 1 in 3D not placed`.
@@ -358,7 +360,7 @@ A device in the door or a wall has its depth from 3D in two: what stands out of 
 
 | The dialog asks about | What the answer does |
 | --- | --- |
-| **Values to accept**: a size, a depth behind, a part, a length | **As in 3D** changes the device itself, and so the parts list (BOM). **As in ECAD** keeps yours |
+| **Values to accept**: a size (with the depth behind, of a device through a door or a wall), a part, a length | **As in 3D** changes the device itself, and so the parts list (BOM). **As in ECAD** keeps yours |
 | **Moved on both sides** | You moved it here and in 3D: choose the place that is right |
 | **No longer on the panel in 3D** | **Take off** removes it from the page. A device stays in the project and on the BOM. **Keep** leaves it where it is |
 
