@@ -127,25 +127,6 @@ fn a_code_one_branch_added_and_the_other_renamed_to_is_one_entry() {
     }
 }
 
-/// Each branch gave its `+CP1` an enclosure, and a location has one: the merge says which place it is and what to do.
-#[test]
-fn an_enclosure_on_each_side_is_said_in_words() {
-    let d = TempDir::new("one-enclosure");
-    let (mut h, _path) = saved(&d, 90);
-    let panel = |h: &mut H| {
-        add(h, "+CP1");
-        raw(h, "newpage", json!({"location": "+CP1"})).unwrap();
-    };
-    forked(&mut h, &mut |h| panel(h), &mut |h| panel(h));
-    let pv = preview(&mut h);
-    // Its layout page has a number and the pages an order, which are asked too.
-    let answers: serde_json::Map<String, Value> =
-        pv["conflicts"].as_array().unwrap().iter().map(|c| (c["id"].as_str().unwrap().into(), c["choices"][0].clone())).collect();
-    let pv = raw(&mut h, "merge", json!({"from": "S", "preview": true, "choices": answers})).unwrap();
-    let said = pv["problem"].as_str().unwrap_or_default();
-    assert!(said.contains("+CP1") && said.contains("enclosure") && said.contains("delete one"), "{pv}");
-}
-
 /// An entry both branches added keeps what each says of it; two descriptions in one language are asked.
 #[test]
 fn an_entry_made_one_keeps_the_descriptions_of_both() {

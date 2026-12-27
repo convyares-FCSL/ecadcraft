@@ -302,7 +302,13 @@ pub struct Inputs<'a> {
     /// The ops making device `from` part of device `into` in a state (the device merge), or why
     /// they cannot be one (Make them one). The state's index is current.
     pub join: &'a dyn Fn(&Document, DeviceId, DeviceId) -> Result<Vec<Op>, RuleError>,
+    /// The pairs of a footprint of the first list and one of the second that stand in one place on a panel in a state. The
+    /// state's index is current.
+    pub meets: &'a Meets<'a>,
 }
+
+/// See [`Inputs::meets`].
+pub type Meets<'a> = dyn Fn(&Document, &[RepresentationId], &[RepresentationId]) -> Vec<(RepresentationId, RepresentationId)> + 'a;
 
 /// Why a rule the caller supplies ([`Inputs::edit_rule`], [`Inputs::join`]) refuses: the caller's own
 /// error (the electrical rules' refusal), kept as an error; the plan shows its words.
@@ -484,7 +490,10 @@ pub fn name_of(docs: &[&Document], obj: Obj) -> String {
             Some(p) => p.description().map_or_else(|| "Loose part".to_string(), |d| format!("Loose part \"{d}\"")),
             None => format!("Loose part {}", x.short()),
         },
-        Obj::Enclosure(x) => format!("Enclosure {}", x.short()),
+        Obj::Enclosure(x) => {
+            let code = |d: &&Document| crate::document::project::designation(&d.project.locations, d.enclosures.get(&x)?.location);
+            format!("Enclosure {}", docs.iter().find_map(code).unwrap_or_else(|| x.short()))
+        }
         Obj::PanelItem(x) => match docs.iter().find_map(|d| d.panel_items.get(&x)).map(|i| &i.kind) {
             Some(crate::objects::panel::PanelItemKind::Rail { .. }) => format!("Rail {}", x.short()),
             Some(crate::objects::panel::PanelItemKind::Trunking { .. }) => format!("Trunking {}", x.short()),

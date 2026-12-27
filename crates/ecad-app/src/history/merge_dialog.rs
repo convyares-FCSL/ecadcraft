@@ -211,11 +211,14 @@ impl MergeDialog {
                 let n = prim::note(ui, &format!("\u{25b2} {}", c.text), Tone::Warning);
                 prim::author_id(&n, &format!("ecad.merge.conflict.{id}"));
                 if matches!(c.kind, ConflictKind::Value | ConflictKind::Removed | ConflictKind::Order) {
-                    ui.horizontal(|ui| {
-                        ui.add_space(space::L);
-                        prim::body(ui, &format!("{main_word}: {}", c.main), true);
-                        ui.add_space(space::XL);
-                        prim::body(ui, &format!("{branch_word}: {}", c.branch), true);
+                    // Half the width each, so that a long value leaves room for the other.
+                    ui.columns(2, |sides| {
+                        for (ui, (word, value)) in sides.iter_mut().zip([(main_word.as_str(), &c.main), (&branch_word, &c.branch)]) {
+                            ui.horizontal_top(|ui| {
+                                ui.add_space(space::L);
+                                prim::body(ui, &format!("{word}: {value}"), true);
+                            });
+                        }
                     });
                 }
                 let chosen = self.choices.get(&id).cloned();

@@ -81,6 +81,7 @@ fn merge_self(ancestor: &Document, doc: &Document, ops: &[Op]) -> ecad_model::me
         high: &high,
         edit_rule: &rule,
         join: &join,
+        meets: &|_, _, _| Vec::new(),
     };
     plan(&inp, &BTreeMap::new())
 }

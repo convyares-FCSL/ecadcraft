@@ -155,6 +155,7 @@ fn merge(t: impl Fn(&Document) -> Vec<Op>, s: impl Fn(&Document) -> Vec<Op>) -> 
         high: &high,
         edit_rule: &|_, _, v| Ok(v.to_string()),
         join: &|_, _, _| Err("no".into()),
+        meets: &|_, _, _| Vec::new(),
     };
     (apply::plan(&inp, &BTreeMap::new()), target)
 }

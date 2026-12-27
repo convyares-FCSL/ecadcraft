@@ -50,6 +50,7 @@ fn run(a: &Document, t: &Document, s: &Document, scope: &Scope, choices: &BTreeM
         high: &high,
         edit_rule: &rule,
         join: &join,
+        meets: &|_, _, _| Vec::new(),
     };
     plan(&inp, choices)
 }

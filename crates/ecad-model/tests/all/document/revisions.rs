@@ -301,6 +301,7 @@ mod merging {
             high: &high,
             edit_rule: &|_, _, v| Ok(v.to_string()),
             join: &|_, _, _| Err("no".into()),
+            meets: &|_, _, _| Vec::new(),
         };
         apply::plan(&inp, choices)
     }

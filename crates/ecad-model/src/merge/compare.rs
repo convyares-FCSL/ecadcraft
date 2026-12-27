@@ -47,6 +47,7 @@ pub fn fields_between(from: &Document, to: &Document, objects: &[Obj]) -> Vec<Fi
         high: &high,
         edit_rule: &|_, _, _| Err(refused()),
         join: &|_, _, _| Err(refused()),
+        meets: &|_, _, _| Vec::new(),
     };
     let mut ctx = Ctx::new(&inp, &none);
     ctx.comparing = true;

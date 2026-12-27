@@ -338,6 +338,9 @@ pub(crate) fn plan(p: &mut Project, prep: &Prepared, choices: &BTreeMap<String, 
             let mut ids = ids.borrow_mut();
             ecad_electrical::devices::merge::plan_merge(d, &mut ids, from, into).map(|m| m.ops).map_err(state::RuleError::from)
         };
+        let meets = |d: &Document, ours: &[ecad_model::RepresentationId], theirs: &[ecad_model::RepresentationId]| {
+            ecad_electrical::merge::in_one_place(d, ours, theirs)
+        };
         let inp = Inputs {
             ancestor: &prep.ancestor_doc,
             target,
@@ -349,6 +352,7 @@ pub(crate) fn plan(p: &mut Project, prep: &Prepared, choices: &BTreeMap<String, 
             high: &prep.high,
             edit_rule: &rule,
             join: &join,
+            meets: &meets,
         };
         let mut plan = apply::plan(&inp, choices);
         // A built-in style's conflict is worded by its name, which
