@@ -125,16 +125,22 @@ fn ecad_reads_what_export_writes_and_an_unchanged_part_keeps_its_view() {
     import_and_assign(&mut sc, &panel);
 
     let before = steps(&mut sc);
-    let sent = ok(sc.plugin("export", json!({})));
+    let (sent, usage) = ok(sc.measured("export", json!({})));
+    println!("the small cabinet, all drawn: {usage}");
     let path = dir.join(sub).join("+CP1.panel-drawing.json");
     let first = std::fs::read(&path).unwrap();
-    assert_eq!(read_by_ecad(&reader, &path), "5 devices of which 5 stand in 3D, 0 without a size, 1 runs, 1 cut-outs, 0 left out, 6 views");
+    assert_eq!(read_by_ecad(&reader, &path), "5 devices of which 5 stand in 3D, 0 without a size, 1 runs, 1 cut-outs, 0 left out, 8 views");
     // The contactor, the button and the door with its hole; a plain box needs no drawing of its own.
     assert_eq!((&sent["views_drawn_now"], steps(&mut sc)), (&json!(3), before + 1), "{sent}");
+    // The two contactors have one outline from the left and the button its own; that of a plain box is a rectangle.
+    assert_eq!(sent["outlines_drawn_now"], 2, "{sent}");
     let file: Value = serde_json::from_slice(&first).unwrap();
     assert_eq!(file["built_from"], export["exchange"]["fingerprint"]);
     let (c1, c2, button) = (device(&file, &k1), device(&file, &k2), device(&file, &s1));
     assert_eq!((&c1["placement"]["at"], &c2["placement"]["at"], &c1["view"]), (&json!([80.0, 600.0]), &json!([180.0, 600.0]), &c2["view"]));
+    assert_eq!(c1["from_left"], c2["from_left"]);
+    let outlines = [c1, button].map(|d| file["views"][d["from_left"].as_str().unwrap()]["size"].clone());
+    assert_eq!(outlines, [json!([7500, 9000]), json!([6400, 6000])], "all of the button, also behind the door");
     assert_eq!(c1["placement"]["rail"], file["runs"][0]["id"]);
     let hole = &file["cut_outs"][0];
     assert_eq!((&hole["at"], &hole["shape"]), (&json!([300.0, 300.0]), &json!({"rect": [92.0, 45.0]})));
@@ -152,14 +158,16 @@ fn ecad_reads_what_export_writes_and_an_unchanged_part_keeps_its_view() {
     assert_eq!((&bare["placement"]["at"], &bare["size"]), (&json!([300.0, 300.0]), &json!([50.0, 50.0, 50.0])));
     assert!(bare["view"].is_string());
 
-    let again = ok(sc.plugin("export", json!({})));
-    assert_eq!((&again["views_drawn_now"], steps(&mut sc)), (&json!(0), before + 1), "{again}");
+    let (again, usage) = ok(sc.measured("export", json!({})));
+    println!("the small cabinet, nothing drawn: {usage}");
+    assert_eq!((&again["views_drawn_now"], &again["outlines_drawn_now"], steps(&mut sc)), (&json!(0), &json!(0), before + 1), "{again}");
     assert!(std::fs::read(&path).unwrap() == first, "an unchanged design sends the same bytes");
     assert_eq!(std::fs::metadata(dir.join(sub).join("part-view.svg")).unwrap().len(), 0);
 
     let moved = component(&mut sc, &tag(&k2))["occurrences"][0]["id"].clone();
     ok(sc.command("occurrence.move", json!({"occurrence": moved, "translate": [70, 0, 0]})));
-    assert_eq!(ok(sc.plugin("export", json!({})))["views_drawn_now"], 0);
+    let sent = ok(sc.plugin("export", json!({})));
+    assert_eq!((&sent["views_drawn_now"], &sent["outlines_drawn_now"]), (&json!(0), &json!(0)), "{sent}");
     read_by_ecad(&reader, &path);
     let mut now: Value = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
     assert_eq!(device(&now, &k2)["placement"]["at"], json!([250.0, 600.0]));

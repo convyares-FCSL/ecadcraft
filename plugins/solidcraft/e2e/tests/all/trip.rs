@@ -18,8 +18,8 @@ use crate::common::{RAILS, TRUNKING, assign_runs, draw, draw_cabinet, exec, impo
 use crate::export::{component, corners, ok, steps};
 
 /// The folder both programs work in, with ECAD's project in it and SolidCraft's design.
-struct Trip {
-    dir: PathBuf,
+pub(crate) struct Trip {
+    pub(crate) dir: PathBuf,
     solidcraft: PathBuf,
     ecad: PathBuf,
     zip: PathBuf,
@@ -27,7 +27,7 @@ struct Trip {
 
 impl Trip {
     /// An empty folder `name`, or `None` when a program is not there.
-    fn new(name: &str) -> Option<Trip> {
+    pub(crate) fn new(name: &str) -> Option<Trip> {
         let (solidcraft, ecad) = programs()?;
         let dir = e2e_dir().join(name);
         let _ = std::fs::remove_dir_all(&dir);
@@ -45,7 +45,7 @@ impl Trip {
     }
 
     /// ECAD with the project open, made when it is not there.
-    fn ecad(&self) -> Mcp {
+    pub(crate) fn ecad(&self) -> Mcp {
         let (project, root) = (self.project(), self.dir.to_str().unwrap());
         let mut args = vec!["--automation-read-root", root, "--automation-write-root", root, "--write"];
         if !project.exists() {
@@ -56,7 +56,7 @@ impl Trip {
     }
 
     /// SolidCraft with the saved design open, or with a new one.
-    fn solidcraft(&self) -> SolidCraft {
+    pub(crate) fn solidcraft(&self) -> SolidCraft {
         let design = self.design();
         ok(if design.exists() {
             SolidCraft::open(&self.solidcraft, &self.dir, &self.zip, &["file"], &design)
@@ -70,7 +70,7 @@ impl Trip {
     }
 
     /// **Export for 3D**: the export in the project's folder, named from the approved folder. Gives also what was exported.
-    fn export(&self, ecad: &mut Mcp) -> (String, Value) {
+    pub(crate) fn export(&self, ecad: &mut Mcp) -> (String, Value) {
         let of = exec(ecad, "panelexport", json!({"location": "+CP1"}));
         let project = of["exchange"]["project"]["id"].as_str().unwrap();
         let sub = format!("Trip {}", &project[4..16]);
@@ -88,7 +88,7 @@ impl Trip {
 }
 
 /// **Update from 3D**, every question answered by `answer` from what it says; the questions, and the reply.
-fn update(ecad: &mut Mcp, answer: impl Fn(&Value) -> &'static str) -> (Vec<Value>, Value) {
+pub(crate) fn update(ecad: &mut Mcp, answer: impl Fn(&Value) -> &'static str) -> (Vec<Value>, Value) {
     let asked = exec(ecad, "panelfrom3d", json!({"location": "+CP1"}));
     let questions = asked["questions"].as_array().unwrap().clone();
     if questions.is_empty() {
@@ -101,7 +101,7 @@ fn update(ecad: &mut Mcp, answer: impl Fn(&Value) -> &'static str) -> (Vec<Value
 }
 
 /// Move the part `name` in 3D.
-fn shift(sc: &mut SolidCraft, name: &str, by: [f64; 3]) {
+pub(crate) fn shift(sc: &mut SolidCraft, name: &str, by: [f64; 3]) {
     let occurrence = component(sc, name)["occurrences"][0]["id"].clone();
     ok(sc.command("occurrence.move", json!({"occurrence": occurrence, "translate": by})));
 }

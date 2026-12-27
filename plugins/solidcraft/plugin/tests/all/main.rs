@@ -9,6 +9,7 @@ mod export;
 mod go;
 mod links;
 mod location;
+mod outlines;
 mod panel_drawing;
 mod put_on_rail;
 mod rails;

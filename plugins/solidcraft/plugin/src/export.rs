@@ -9,6 +9,8 @@
 //! - A device that is a plain box is its rectangle. Any other part is drawn once and kept (`kept`): its view is exported again until its
 //!   faces and edges have changed. Where that cannot be told, nothing is written and the form of `export-with` opens, which names the parts
 //!   and asks.
+//! - A device on the plate or the door has an outline from the cabinet's left as well, of all of it as it stands. It is traced from its silhouette alone, with no
+//!   drawing, and kept by the same rule; a plain box is its rectangle.
 //! - On the outside of the door or a wall only what stands in front of that face is drawn. A body behind it is left out and one that passes
 //!   through is cut there.
 //! - A cut-out of ECAD is looked for in the fitted plate it is in, when that is assigned, and else in the mounting plate, the door or the wall. Of
@@ -34,7 +36,7 @@ use crate::door::{self, Open};
 use crate::entries::{GRANT, MADE_BY, count, granted};
 
 use crate::facing::{self, Flat, NOT_TURNED, Pose, Rotation, Side};
-use crate::kept::{Found, Kept};
+use crate::kept::{Found, Kept, Seen};
 use crate::location::{self, Locations};
 use crate::panel_drawing::{self, lengths, rounded, text};
 use crate::part_view::{Hole, Line, Mm, PartView, Region};
@@ -45,7 +47,7 @@ use crate::shape::{Counted, Same, Shape};
 use crate::sheet::{Sheet, Sheets, around_large};
 use crate::standing;
 use crate::stood::{self, Stood, left_off};
-use crate::studio::{Studio, Subject, Swing};
+use crate::studio::{self, Studio, Subject, Swing};
 use crate::waiting::Place;
 use crate::{Error, Host};
 
@@ -113,6 +115,20 @@ struct Part {
     /// The bodies drawn, by their place in the component's list.
     bodies: Vec<usize>,
     detailed: bool,
+}
+
+impl Part {
+    /// Whether it has an outline from the cabinet's left: a device on the plate or the door.
+    fn has_side(&self) -> bool {
+        self.holes_of.is_none() && (self.pose.side == Side::Plate || self.pose.side.is_door())
+    }
+}
+
+/// The view of a plain box.
+fn rectangle([w, h]: Mm) -> PartView {
+    let corners = [[0.0, 0.0], [w, 0.0], [w, h], [0.0, h]];
+    let outline = Region { outer: Line::Path(corners.map(|c| (c, None)).to_vec()), holes: Vec::new() };
+    PartView::of([w, h], &[outline], &[]).0
 }
 
 /// Why a component is not placed, as the file says it.
@@ -202,6 +218,7 @@ pub(crate) fn export(host: &mut dyn Host, params: &Value) -> Result<Value, Error
         "devices_placed": found.devices.len(),
         "views": file["views"].as_object().map_or(0, serde_json::Map::len),
         "views_drawn_now": views.drawn_now,
+        "outlines_drawn_now": views.outlined_now,
         "left_out": file["left_out"],
         "message": words,
     }))
@@ -297,6 +314,62 @@ struct Drawn {
     /// By the part's place in the list: the view and what it is.
     of: Vec<(PartView, &'static str)>,
     drawn_now: usize,
+    /// The outline from the left of each device that has one, by the part's place in the list.
+    from_left: BTreeMap<usize, PartView>,
+    outlined_now: usize,
+}
+
+/// One view of each part: kept already, or to draw.
+struct Wanted {
+    seen: Seen,
+    /// The key of each part's, by the part's place in the list.
+    keys: BTreeMap<usize, String>,
+    /// The parts to draw with their shapes, and each part of a shape that is there already with the one that has it.
+    todo: Vec<(usize, Shape)>,
+    alike: Vec<(usize, usize)>,
+}
+
+impl Wanted {
+    fn new(seen: Seen) -> Wanted {
+        Wanted { seen, keys: BTreeMap::new(), todo: Vec::new(), alike: Vec::new() }
+    }
+
+    /// Look for the view of part `i`, `part` by its key, which is of `shape`. The bodies that cannot be compared, when that has to be asked.
+    fn look(&mut self, host: &mut dyn Host, kept: &mut Kept, (i, part): (usize, &str), shape: Shape, not_sure: NotSure) -> Option<Vec<String>> {
+        let mut asked = None;
+        let key = match kept.find(host, self.seen, part, &shape) {
+            Found::Same(key) => Some(key),
+            Found::NotSure(key, _) if not_sure == NotSure::Keep => Some(key),
+            Found::NotSure(_, _) if not_sure == NotSure::Draw => None,
+            Found::NotSure(_, bodies) => {
+                asked = Some(bodies);
+                None
+            }
+            Found::Nothing => None,
+        };
+        if let Some(key) = key {
+            self.uses(kept, i, part, key);
+        } else if let Some((of, _)) = self.todo.iter().find(|(_, s)| shape.compare(s) == Same::Yes) {
+            self.alike.push((i, *of));
+        } else {
+            self.todo.push((i, shape));
+        }
+        asked
+    }
+
+    fn uses(&mut self, kept: &mut Kept, i: usize, part: &str, key: String) {
+        kept.uses(self.seen, part, &key);
+        self.keys.insert(i, key);
+    }
+
+    /// Give the parts alike the view of the one that was drawn.
+    fn share(&mut self, kept: &mut Kept, parts: &[Part]) {
+        for (i, of) in std::mem::take(&mut self.alike) {
+            if let (Some(p), Some(key)) = (parts.get(i), self.keys.get(&of).cloned()) {
+                self.uses(kept, i, &p.key, key);
+            }
+        }
+    }
 }
 
 enum Views {
@@ -577,10 +650,7 @@ impl Exporting<'_> {
     /// Each part's view: kept, or drawn now.
     fn views(&mut self, host: &mut dyn Host, found: &Placed, not_sure: NotSure, desk: &mut Desk) -> Result<Views, Error> {
         // First what each part has, so that a question comes before any drawing.
-        let mut keys: Vec<Option<String>> = Vec::new();
-        // The parts to draw with their shapes, and each part of a shape that is there already with the one that has it.
-        let mut todo: Vec<(usize, Shape)> = Vec::new();
-        let mut alike: Vec<(usize, usize)> = Vec::new();
+        let (mut fronts, mut sides) = (Wanted::new(Seen::Front), Wanted::new(Seen::FromLeft));
         let mut unsure: Vec<(String, String)> = Vec::new();
         let all = found.parts.len().max(1) as f32;
         for (i, p) in found.parts.iter().enumerate() {
@@ -593,51 +663,35 @@ impl Exporting<'_> {
                 && one.is_block()
                 && !self.is_cut_away(p)
             {
-                keys.push(None);
                 continue;
             }
             let counted: Vec<Counted> = bodies.iter().map(|b| b.counted.clone()).collect();
             let cut = p.cut.filter(|f| bodies.iter().any(|b| p.pose.side.flat_box(&b.block).min[2] < *f)).map(|f| p.pose.flat.max[2] - f);
             let shape = Shape::read(host, &counted, p.pose.size(), cut, &|v| p.pose.local(v))?;
-            let key = match self.kept.find(host, &p.key, &shape) {
-                Found::Same(key) => Some(key),
-                Found::NotSure(key, _) if not_sure == NotSure::Keep => Some(key),
-                Found::NotSure(_, _) if not_sure == NotSure::Draw => None,
-                Found::NotSure(_, bodies) => {
-                    unsure.push((p.name.clone(), format!("too many faces to read in {}", bodies.join(", "))));
-                    None
-                }
-                Found::Nothing => None,
-            };
-            if let Some(key) = &key {
-                self.kept.uses(&p.key, key);
-            } else if let Some((of, _)) = todo.iter().find(|(_, s)| shape.compare(s) == Same::Yes) {
-                alike.push((i, *of));
-            } else {
-                todo.push((i, shape));
+            let side = if p.has_side() { Some(self.shape_from_left(host, p, &shape)?) } else { None };
+            let mut asked = fronts.look(host, &mut self.kept, (i, &p.key), shape, not_sure);
+            if let Some(side) = side {
+                let of_side = sides.look(host, &mut self.kept, (i, &p.key), side, not_sure);
+                asked = asked.or(of_side);
             }
-            keys.push(key);
+            if let Some(bodies) = asked {
+                unsure.push((p.name.clone(), format!("too many faces to read in {}", bodies.join(", "))));
+            }
         }
         if !unsure.is_empty() {
             return Ok(Views::Ask(unsure));
         }
-        let drawn_now = todo.len();
-        self.draw(host, found, &mut keys, todo, desk)?;
-        for (i, of) in alike {
-            let key = keys.get(of).cloned().flatten();
-            if let (Some(p), Some(key), Some(k)) = (found.parts.get(i), key, keys.get_mut(i)) {
-                self.kept.uses(&p.key, &key);
-                *k = Some(key);
-            }
-        }
+        let drawn_now = fronts.todo.len();
+        self.draw(host, found, &mut fronts, desk)?;
+        fronts.share(&mut self.kept, &found.parts);
+        let outlined_now = self.outline(host, found, &mut sides)?;
+        sides.share(&mut self.kept, &found.parts);
         let mut of = Vec::new();
-        for (p, key) in found.parts.iter().zip(&keys) {
-            let (view, heavy) = match key {
+        for (i, p) in found.parts.iter().enumerate() {
+            let (view, heavy) = match fronts.keys.get(&i) {
                 None => {
                     let [w, h, _] = p.pose.size();
-                    let corners = [[0.0, 0.0], [w, 0.0], [w, h], [0.0, h]];
-                    let outline = Region { outer: Line::Path(corners.map(|c| (c, None)).to_vec()), holes: Vec::new() };
-                    (PartView::of([w, h], &[outline], &[]).0, false)
+                    (rectangle([w, h]), false)
                 }
                 Some(key) => {
                     let heavy = self.kept.is_heavy(key);
@@ -656,7 +710,7 @@ impl Exporting<'_> {
                 },
             ));
         }
-        let names: BTreeSet<String> = of.iter().map(|(v, _)| v.name()).collect();
+        let mut names: BTreeSet<String> = of.iter().map(|(v, _)| v.name()).collect();
         if names.len() > panel_drawing::MAX_VIEWS {
             return Err(Error::Limit(format!(
                 "this panel has {} different parts to draw and ECADCraft reads {} at most",
@@ -664,7 +718,60 @@ impl Exporting<'_> {
                 panel_drawing::MAX_VIEWS
             )));
         }
-        Ok(Views::Drawn(Drawn { of, drawn_now }))
+        let mut from_left = BTreeMap::new();
+        for (i, p) in found.parts.iter().enumerate().filter(|(_, p)| p.has_side()) {
+            let view = match sides.keys.get(&i) {
+                Some(key) => self.kept.view(host, key).cloned(),
+                // A plain box of its own; else SolidCraft could not say what it covers.
+                None if !fronts.keys.contains_key(&i) => {
+                    let [d, h, _] = p.pose.from_left().size();
+                    Some(rectangle([d, h]))
+                }
+                None => None,
+            };
+            from_left.extend(view.map(|v| (i, v)));
+        }
+        names.extend(from_left.values().map(PartView::name));
+        if names.len() > panel_drawing::MAX_VIEWS {
+            self.notes.push("this panel has too many different parts for outlines from the side too, so none is exported".into());
+            from_left.clear();
+        }
+        Ok(Views::Drawn(Drawn { of, drawn_now, from_left, outlined_now }))
+    }
+
+    /// The shape of all of `p` as it stands, seen from the left, given that of what is drawn of it from the front.
+    fn shape_from_left(&self, host: &mut dyn Host, p: &Part, front: &Shape) -> Result<Shape, Error> {
+        let (shape, side) = (front.clone().from_left(&p.pose), p.pose.from_left());
+        let all = self.design.built.get(p.built).into_iter().flat_map(|c| c.bodies.iter().enumerate());
+        let others: Vec<Counted> = all.filter(|(i, _)| !p.bodies.contains(i)).map(|(_, b)| b.counted.clone()).collect();
+        if others.is_empty() {
+            return Ok(shape);
+        }
+        Ok(shape.with(Shape::read(host, &others, side.size(), None, &|v| side.local(v))?))
+    }
+
+    /// Trace the outlines `sides` still needs, and how many that were.
+    fn outline(&mut self, host: &mut dyn Host, found: &Placed, sides: &mut Wanted) -> Result<usize, Error> {
+        let mut traced = 0;
+        for (i, shape) in std::mem::take(&mut sides.todo) {
+            if host.cancelled() {
+                return Err(Error::Cancelled);
+            }
+            let Some(p) = found.parts.get(i) else { continue };
+            host.progress(0.96, &format!("Drawing {} from the side", p.name));
+            let bodies: Vec<String> = self.design.built.get(p.built).into_iter().flat_map(|c| &c.bodies).map(|b| b.counted.name.clone()).collect();
+            let side = p.pose.from_left();
+            let outline = studio::outline(host, &bodies, &side, &side.flat, &[])?;
+            if outline.is_empty() {
+                self.notes.push(format!("SolidCraft could not give the outline of {} from the side, so ECADCraft shows its box there", p.name));
+                continue;
+            }
+            let [d, h, _] = side.size();
+            let key = self.kept.add(Seen::FromLeft, shape, PartView::of([d, h], &outline, &[]).0, false);
+            sides.uses(&mut self.kept, i, &p.key, key);
+            traced += 1;
+        }
+        Ok(traced)
     }
 
     fn bodies(&self, p: &Part) -> Vec<&Body> {
@@ -676,10 +783,9 @@ impl Exporting<'_> {
         self.design.built.get(p.built).is_none_or(|c| c.bodies.len() != p.bodies.len())
     }
 
-    /// Draw the parts `todo`, each with its shape, and give each its key.
-    fn draw(
-        &mut self, host: &mut dyn Host, found: &Placed, keys: &mut [Option<String>], todo: Vec<(usize, Shape)>, desk: &mut Desk,
-    ) -> Result<(), Error> {
+    /// Draw the parts `fronts` still needs.
+    fn draw(&mut self, host: &mut dyn Host, found: &Placed, fronts: &mut Wanted, desk: &mut Desk) -> Result<(), Error> {
+        let todo = std::mem::take(&mut fronts.todo);
         if todo.is_empty() {
             return Ok(());
         }
@@ -704,11 +810,8 @@ impl Exporting<'_> {
             }
             let [w, h, _] = p.pose.size();
             let (view, over) = PartView::of([w, h], &drawn.outline, drawn.lines.as_deref().unwrap_or_default());
-            let key = self.kept.add(shape, view, over || drawn.lines.is_none());
-            self.kept.uses(&p.key, &key);
-            if let Some(k) = keys.get_mut(i) {
-                *k = Some(key);
-            }
+            let key = self.kept.add(Seen::Front, shape, view, over || drawn.lines.is_none());
+            fronts.uses(&mut self.kept, i, &p.key, key);
         }
         Ok(())
     }
@@ -799,12 +902,12 @@ impl Exporting<'_> {
                 "enclosure": enclosure,
                 "location": d["location"],
                 "tag": d["tag"].as_str().and_then(text),
-                "placement": null, "front": null, "size": null, "size_from": null, "drawn": null, "view": null,
+                "placement": null, "front": null, "size": null, "size_from": null, "drawn": null, "view": null, "from_left": null,
                 "exported_size": sizes::<3>(&d["exported"]["size"]).map(|s| lengths(&s)),
                 "part": self.part(d, id),
                 "agreed": agreed(d),
             });
-            if let Some((_, p, (view, word))) = placed
+            if let Some((i, p, (view, word))) = placed
                 && let (Some(face), Some(c)) = (self.sheets.face(p.pose.side), self.design.built.get(p.built))
             {
                 let centre = p.pose.flat.centre();
@@ -817,6 +920,7 @@ impl Exporting<'_> {
                 out["size_from"] = json!(if is_square(&c.rotation) { "measured" } else { "worked_out" });
                 out["drawn"] = json!(word);
                 out["view"] = json!(name_of(view));
+                out["from_left"] = json!(drawn.from_left.get(&i).map(&mut name_of));
             }
             devices.push(out);
         }
@@ -945,9 +1049,12 @@ impl Exporting<'_> {
             if fitted == 0 { String::new() } else { format!(", {}", count(fitted, "fitted plate", "fitted plates")) },
             count(cut_outs, "cut-out", "cut-outs")
         );
-        words.push_str(&match drawn.drawn_now {
-            0 => "; every view is the one exported before, as no shape changed".to_string(),
-            n => format!("; {} drawn now", count(n, "view", "views")),
+        let outlines = count(drawn.outlined_now, "outline from the side", "outlines from the side");
+        words.push_str(&match (drawn.drawn_now, drawn.outlined_now) {
+            (0, 0) => "; every view is the one exported before, as no shape changed".to_string(),
+            (n, 0) => format!("; {} drawn now", count(n, "view", "views")),
+            (0, _) => format!("; {outlines} drawn now, and every other view is the one exported before"),
+            (n, _) => format!("; {} and {outlines} drawn now", count(n, "view", "views")),
         });
         let why = |w: &str| match w {
             "no_device" => "has no device of this panel assigned",

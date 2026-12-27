@@ -45,7 +45,7 @@ for every project. The steps a person follows are in the user guide
 | `put-on-rail` | edit | The ribbon's **Put on rail**, a form: [seats a device on a rail](#put-on-rail) with a joint along it. `seat`, `top`, `bottom` and `rail` are lists of one pick of SolidCraft's (`{"type": "face", "body", "index", "point"}`), `height` and `depth` millimetres; all may be left out. `keep_open` opens the form again and is for a person only. Returns `device`, `rail`, `joint` and `moved`. One undo step. |
 | `detail-outline` | edit | The ribbon's **Detail/Outline**: swaps how `export` draws what the row clicked is, a device, the door or the plate, in detail or as an outline. One undo step. A part exported as an outline because its lines were too many stays so, and the message says how to have them. |
 | `draw-as` | edit | For agents, and in no menu: the same with the state given, `as`: `detailed` or `outline`. |
-| `export` | edit | **Export**: writes the panel drawing file ([below](#the-panel-drawing-file)). Returns `files`, `fingerprint`, `devices_placed`, `views`, `views_drawn_now` and `left_out`. |
+| `export` | edit | **Export**: writes the panel drawing file ([below](#the-panel-drawing-file)). Returns `files`, `fingerprint`, `devices_placed`, `views`, `views_drawn_now`, `outlines_drawn_now` (those from the side) and `left_out`. |
 | `export-with` | edit | As `export`, with `not_sure` (`draw` or `keep`: what to do with a part that may have changed) and `folder` (the exchange folder, to read a view of more than 1 MiB). Its form opens by itself when `export` has to ask; without a window that run ends instead, naming the parts and this entry. |
 
 ### The panel drawing file
@@ -56,6 +56,10 @@ for every project. The steps a person follows are in the user guide
   writes it as an SVG; `inspect.silhouette` gives what the part covers, and the outline is that edge laid on the lines drawn. So the design, the
   person's drawings and the undo list are as before, also after a run that failed or was stopped. A plain box is its rectangle and is not
   drawn.
+- **The outline from the left** of a device on the plate or the door is of all of it as it stands, also of what is behind the door. One `inspect.silhouette` gives it,
+  of 1024 rows at most, so a step in it is right to a thousandth of the device's height. Nothing is drawn or cut for it, so no part is too heavy for it. A part SolidCraft gives no silhouette of
+  goes without, and the message names it. It is kept as the views are, with the faces and edges of the part as it stands: turned, a part has another, and moved the same. The faces read for
+  the view from in front are used for it, so only bodies that view leaves out are read besides.
 - **The file the views go through** is `part-view.svg` in the project's subfolder. A plugin cannot delete a file, so it is one name for all and
   is emptied at the end. After a run SolidCraft ended by itself it holds the last part until the next.
 - **A view of more than 1 MiB** cannot be read by `files.read-file`, and a reply so long would end the run. The part becomes its outline, `too_heavy`.
@@ -81,8 +85,8 @@ for every project. The steps a person follows are in the user guide
   is; with several, none. Every other hole is in the face's own view.
 - **Turn.** It is counted from how the part stood when it was assigned, which is taken for the turn ECAD has. When its box then is nearer the device's
   exported size the other way round, it is taken a quarter turn from that, so a part lying on its side is the device turned and not one of another size.
-- **Limits.** 150 devices of 40 shapes, of 246 faces each, take about a sixth of the instructions and a fifth of the memory SolidCraft allows a run,
-  and a real cabinet of 12 makers' models, 23,000 faces in all, a tenth of the instructions. SolidCraft ends a run past them, with nothing changed.
+- **Limits.** 150 devices of 40 shapes, of 246 faces each, take about an eighth of the instructions and a tenth of the memory SolidCraft allows a run,
+  and a real cabinet of 12 makers' models, 23,000 faces in all, a tenth of the instructions without the outlines from the left. SolidCraft ends a run past them, with nothing changed.
 
 ### What the design keeps
 
@@ -420,6 +424,8 @@ folder, so `export` refuses it: import it from the file to export it back.
 - **Export**, end to end, in the same set: a panel with a recess in two contactors, a button through the door and a cut-out is exported and read
   by ECAD's own reader, exported again with the same bytes, and exported with one contactor moved. A second assigns a device to a part drawn by hand and lying on its side, exports it, moves it and exports it again. Another exports 150 devices of 40 sizes with 48 holes each
   and holds the run to half of what SolidCraft allows.
+- **The depth view**, end to end, in the same set: a contactor, a pushbutton through the door and a relay on its inside come back with outlines that have steps, and are drawn from the left and mirrored from the right
+  as far apart as their sizes say. A change behind the door brings a new outline alone.
 - All of these skip, saying why, when SolidCraft (`SOLIDCRAFT_CLI`) or a built `ecad-mcp` (`ECAD_MCP`, or
   `cargo build -p ecad-mcp`, debug or release) is missing, and **Locations** and two of **Export** without ECAD's reader (`ECAD_PANEL_DRAWING_READER`, or
   `cargo build -p ecad-electrical --example check_panel_drawing`). **A skipped run still shows as `ok`**: run

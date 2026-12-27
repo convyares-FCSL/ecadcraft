@@ -69,6 +69,21 @@ fn each_face_is_looked_at_from_in_front_with_right_up_and_out_square_to_one_anot
     assert_eq!(out, [[0.0, -1.0, 0.0], [-1.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 0.0, 1.0]]);
 }
 
+/// The faces read of a part are used for its view from the left too, so each has to come out where it would be read from there.
+#[test]
+fn a_place_on_a_part_is_found_again_as_it_stands_seen_from_the_left() {
+    let b = Block { name: "part".into(), min: [100.0, -80.0, 300.0], max: [140.0, -5.0, 390.0] };
+    let p = [111.0, -70.0, 317.0];
+    for side in [Side::Plate, Side::DoorOutside, Side::DoorInside] {
+        for turn in [0, 90, 180, 270] {
+            let pose = Pose { side, turn, flat: side.flat_box(&b) };
+            let left = pose.from_left();
+            assert_eq!((left.size(), left.local(b.min).map(|v| v + 0.0)), ([75.0, 90.0, 40.0], [75.0, 0.0, 0.0]), "right is towards the door");
+            assert_eq!(pose.stood(pose.local(p)), left.local(p), "{side:?} {turn}");
+        }
+    }
+}
+
 /// ECAD's rule: the inside is what one sees after walking round the wall, so right is left there; on the top and the bottom up turns instead.
 #[test]
 fn the_inside_of_a_wall_is_its_outside_mirrored() {

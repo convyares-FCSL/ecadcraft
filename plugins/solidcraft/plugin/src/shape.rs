@@ -13,6 +13,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use crate::entries::MAX_REPLY_BYTES;
+use crate::facing::Pose;
 use crate::scan::Scan;
 use crate::{Error, Host};
 
@@ -155,6 +156,33 @@ impl Shape {
             .ok_or_else(|| unlike("model.edges"))?;
         }
         Ok(shape)
+    }
+
+    /// This shape of a part in `pose`, before its turn, as the part stands seen from the cabinet's left: in the box that [`Pose::from_left`] has.
+    pub fn from_left(mut self, pose: &Pose) -> Shape {
+        let stood = |[x, y, z]: [i64; 3]| pose.stood([x, y, z].map(|v| v as f64 / UNITS)).map(units);
+        self.size = pose.from_left().size().map(units);
+        self.cut = None;
+        for [_, _, x, y, z, _] in &mut self.faces {
+            [*x, *y, *z] = stood([*x, *y, *z]);
+        }
+        for [_, x, y, z, a, b, c] in &mut self.edges {
+            [*x, *y, *z] = stood([*x, *y, *z]);
+            [*a, *b, *c] = stood([*a, *b, *c]);
+        }
+        for u in &mut self.unread {
+            u.centre = stood(u.centre);
+        }
+        self
+    }
+
+    /// The shape of what this and `other` are of, in the box of this one.
+    pub fn with(mut self, other: Shape) -> Shape {
+        self.bodies += other.bodies;
+        self.faces.extend(other.faces);
+        self.edges.extend(other.edges);
+        self.unread.extend(other.unread);
+        self
     }
 
     /// How many faces, edges and bodies it has and the sides of its box: shapes that differ in these are not the same.

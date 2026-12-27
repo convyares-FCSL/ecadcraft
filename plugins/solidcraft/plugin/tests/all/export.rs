@@ -43,6 +43,8 @@ pub(crate) struct Cabinet {
     fails_at: Option<usize>,
     stops_at: Option<usize>,
     cannot_cut: bool,
+    /// Whether SolidCraft can say what a part covers from the left.
+    pub(crate) no_side: bool,
     /// Every command asked for.
     asked: Vec<String>,
 }
@@ -123,7 +125,7 @@ impl Cabinet {
     }
 
     /// Put a model with a lens in its middle in place of the box of the device `tag`.
-    fn model(&mut self, tag: &str) {
+    pub(crate) fn model(&mut self, tag: &str) {
         let block = self.stand.corners(tag);
         self.stand.delete_bodies(tag);
         self.stand.insert_model(tag, &format!("{tag} model"), block);
@@ -313,6 +315,9 @@ impl Host for Cabinet {
                 json!({"bytes": bytes})
             }
             "inspect.silhouette" => {
+                if self.no_side && args["view"] == "left" {
+                    return Err(refused(command));
+                }
                 // SolidCraft's own views, by their names.
                 let looks = match args["view"].as_str().unwrap() {
                     "front" => [[1.0, 0.0, 0.0], [0.0, 0.0, 1.0]],
@@ -441,7 +446,7 @@ impl Host for Cabinet {
     }
 }
 
-fn device<'a>(file: &'a Value, tag: &str) -> &'a Value {
+pub(crate) fn device<'a>(file: &'a Value, tag: &str) -> &'a Value {
     file["devices"].as_array().unwrap().iter().find(|d| d["tag"] == tag).unwrap_or_else(|| panic!("no {tag}"))
 }
 
@@ -701,7 +706,7 @@ fn an_open_door_is_shut_for_the_drawing_with_what_is_on_it() {
     c.export();
     assert_eq!(c.stand.world(), opened, "it stands open still");
     let f = c.file();
-    for key in ["placement", "front", "size", "view"] {
+    for key in ["placement", "front", "size", "view", "from_left"] {
         assert_eq!(device(&f, "-K1")[key], device(&shut, "-K1")[key], "{key}");
     }
     // Where the plugin shuts it is good for a view and not for a measure.

@@ -239,6 +239,26 @@ impl Pose {
         [q[0] - a[0].min(b[0]), q[1] - a[1].min(b[1])]
     }
 
+    /// The part as it stands, seen from the cabinet's left: right is towards the door.
+    pub fn from_left(&self) -> Pose {
+        let (p, q) = (self.side.in_design(self.flat.min), self.side.in_design(self.flat.max));
+        let block = Block { name: String::new(), min: [0, 1, 2].map(|k| p[k].min(q[k])), max: [0, 1, 2].map(|k| p[k].max(q[k])) };
+        Pose { side: Side::LeftOutside, turn: 0, flat: Side::LeftOutside.flat_box(&block) }
+    }
+
+    /// The place `p` in the part's box before its turn ([`Pose::local`]), in the box of [`Pose::from_left`].
+    pub fn stood(&self, [x, y, behind]: [f64; 3]) -> [f64; 3] {
+        let [w, h, _] = self.size();
+        let [right, up] = match self.turn {
+            90 => [h - y, x],
+            180 => [w - x, h - y],
+            270 => [y, w - x],
+            _ => [x, y],
+        };
+        let place = [self.flat.min[0] + right, self.flat.min[1] + up, self.flat.max[2] - behind];
+        self.from_left().local(self.side.in_design(place))
+    }
+
     /// A place in the design in the part's box before its turn.
     pub fn local(&self, p: [f64; 3]) -> [f64; 3] {
         let [right, up, out] = self.side.flat(p);
