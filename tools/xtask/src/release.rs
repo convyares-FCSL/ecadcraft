@@ -12,7 +12,7 @@ use std::process::Command;
 use crate::{ecad_root, exe, release_dir, run};
 
 /// The programs a person installs.
-const PROGRAMS: [&str; 2] = ["ecad-desktop", "ecad-mcp"];
+pub(crate) const PROGRAMS: [&str; 2] = ["ecad-desktop", "ecad-mcp"];
 /// How cargo separates the compiler flags in `CARGO_ENCODED_RUSTFLAGS`, so a path with a space stays one flag.
 const FLAG_SEPARATOR: &str = "\u{1f}";
 

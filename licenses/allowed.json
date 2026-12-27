@@ -1,0 +1,32 @@
+{
+  "allowed": [
+    "MIT",
+    "Apache-2.0",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "BSL-1.0",
+    "ISC",
+    "Unicode-3.0",
+    "Zlib"
+  ],
+  "exceptions": [
+    {
+      "package": "option-ext",
+      "licences": ["MPL-2.0"],
+      "owner": "waiting",
+      "reason": "A small helper of the library that finds the user's folders (dirs). It is used unmodified. MPL-2.0 covers only its own files: whoever gets the programs is told where their source is, and a change to them is published under the same licence."
+    },
+    {
+      "package": "epaint_default_fonts",
+      "licences": ["OFL-1.1", "Ubuntu-font-1.0"],
+      "owner": "waiting",
+      "reason": "The fonts egui builds into the programs, unmodified. These are font licences: the fonts may be shipped inside a program, with their notices (NOTICE, licenses/egui-fonts)."
+    },
+    {
+      "package": "jpeg-encoder",
+      "licences": ["IJG"],
+      "owner": "waiting",
+      "reason": "Writes JPEG pictures. Permissive; it asks that the Independent JPEG Group is named, which NOTICE and licenses/jpeg-encoder-0.7.1 do."
+    }
+  ]
+}

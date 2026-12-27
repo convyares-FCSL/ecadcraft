@@ -73,8 +73,10 @@ rule changes, change it here, in the same commit as the change of practice.
 
 - **Demo first:** every fault starts with a headless test that opens the project `ecad-demo` writes, follows the
   reported steps, and fails before the fix. Tests on a worker's own fixtures have passed while hand checks failed.
-- **Checks for each item:** `cargo fmt --all -- --check`, `cargo xtask layers`, its own tests, and clippy for the crates it changed.
-- **Checks once for the wave,** on the combined branch before it is pushed: `cargo fmt --all -- --check`, `cargo xtask layers`, `cargo xtask test-changed`
+- **Checks for each item:** `cargo fmt --all -- --check`, `cargo xtask layers`, its own tests, and clippy for the crates it changed. `cargo xtask licences` too when
+  `Cargo.lock` or `ATTRIBUTION.md` changed.
+- **Checks once for the wave,** on the combined branch before it is pushed: `cargo fmt --all -- --check`, `cargo xtask layers`, `cargo xtask licences`,
+  `cargo xtask test-changed`
   (including `-p ecad-mcp` when commands change), and clippy with `-D warnings`. CI runs the dependents. The slow set
   and the full suite run when the owner calls for them, as long as the roadmap is built in waves; the pull request says they were not run.
   Once that is done, they run for each release (every x.y.z).
@@ -314,6 +316,8 @@ cargo clippy --workspace --all-targets --all-features -- -D warnings   # before 
   No refresh buttons: views stay live.
 - Before writing or copying anything reusable, look in `craft-libs` first. Its crates are held to one commit; moving it is a
   change of its own. Code copied from another project keeps its notice, and gets a row in `ATTRIBUTION.md`.
+- **Licences of dependencies.** `cargo xtask licences` checks every package against `licenses/allowed.json`. A licence not on it is an
+  exception for one package, with its reason, and says `waiting` until the owner says yes. GPL, LGPL and AGPL are never accepted.
 - Rust only for product code. **Exception (owner decisions, 2026-10-12 and 2026-11-12):** developer
   tools under `tools/` may be written in HTML, CSS and JavaScript (for example the read-only
   inspector page, `tools/ecad-inspector/page/index.html`). They ship with no product, run no server by default, never

@@ -225,6 +225,27 @@ ECAD's workspace. ECAD's own workspace forbids `unsafe_code` as well, so the com
 
 The word rules are written out in one file, `ecad-model/src/naming/words.rs`.
 
+## Licences
+
+`licences.rs`, run by itself with `cargo xtask licences`, and by `lint` and `ci`; not by `layers`. The list is
+`licenses/allowed.json`. It prevents:
+
+- **A package under a licence we have not accepted.** Every package resolved for Linux (x86-64 and Arm) and Windows is
+  checked: those in `ecad-desktop` and `ecad-mcp`, and, listed apart, those that only build or test. `A OR B` needs
+  one allowed licence, `A AND B` both, and `A WITH B` stands on the list under that whole name. A package that
+  declares no licence, or one that is not on the list, fails, with the shortest way it is brought in.
+- **GPL, LGPL or AGPL.** Never accepted, also not by a line in the list; `MIT OR GPL-3.0-only` is fine, as MIT is the choice.
+- **An exception nobody decided.** An exception is for one package and its named licences, with the reason and
+  whether the owner agreed: `waiting` or `yes`. One that waits does not fail the check; each run prints it.
+- **A list longer than it needs to be.** A licence or an exception that no package needs fails.
+- **A copied thing without its notice.** Each row of `ATTRIBUTION.md` for another author's work names its licence text or
+  notice, and that file is there. CC0 asks for none.
+
+It works without the network and stops when a package of another platform is not on the machine: `cargo fetch
+--locked` brings them, and `lint` runs that first. Features are taken together for the whole workspace, so a package
+that only a tool's features turn on can be counted in the programs. The SolidCraft plugin is a workspace of its own
+(`plugins/solidcraft`), and its packages are not checked.
+
 ## What the compiler and clippy enforce
 
 - **Visibility.** `[workspace.lints.rust]` denies `unreachable_pub`, `private_interfaces` and `private_bounds`.
