@@ -48,6 +48,11 @@ The above copyright notice and this permission notice shall be included in all c
 
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
+Dependency of the library that finds the user's folders: option-ext 0.2.0
+
+By Simon Ochsenreither, under the Mozilla Public License 2.0 (licenses/option-ext-0.2.0/LICENSE.txt). The programs hold it
+unmodified. Its source code is at https://crates.io/crates/option-ext/0.2.0 and https://github.com/soc/option-ext, free of charge.
+
 JPEG encoding dependency: jpeg-encoder 0.7.1
 
 Source: https://crates.io/crates/jpeg-encoder/0.7.1
