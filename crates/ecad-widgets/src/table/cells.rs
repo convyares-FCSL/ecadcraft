@@ -251,9 +251,11 @@ pub(crate) fn draw_with_id(ui: &mut Ui, rect: Rect, cell: &Cell, align: Align, f
             let room = rect.with_max_x(mark.left() - space::XS);
             let mut child = ui.new_child(egui::UiBuilder::new().max_rect(room.shrink2(vec2(space::M, 0.0))).layout(layout(align)));
             child.set_clip_rect(room.intersect(ui.clip_rect()));
-            let hit = prim::read_value(&mut child, t).clicked();
-            crate::icons::paint(ui.painter(), mark, crate::tokens::Icon::GoTo, color(s.text_3));
-            return hit.then_some(Hit::Go);
+            let value = prim::read_value(&mut child, t).clicked();
+            // The mark is the same link; the value is the one a screen reader is told of.
+            let go = ui.interact(mark, id.with("go"), egui::Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand);
+            crate::icons::paint(ui.painter(), mark, crate::tokens::Icon::GoTo, color(if go.hovered() { s.text } else { s.text_3 }));
+            return (value || go.clicked()).then_some(Hit::Go);
         }
         Cell::Provisional(t) => {
             let mut child = ui.new_child(egui::UiBuilder::new().max_rect(rect.shrink2(vec2(space::M, 0.0))).layout(layout(align)));

@@ -20,7 +20,7 @@ on the drawing, never a block on your work. Every check is worked out from the p
 - **Properties** shows only the checks about what is selected, each once, at the end of its level: the
   page's under Page (on a panel layout page also those of the enclosure, its rails and its trunking), the device's under Device, and the selected symbol's connection points' under Symbol.
 
-Selecting a check marks it on the page and leaves you in the list. **Go to**, the page's number or a double-click on the row takes you
+Selecting a check marks it on the page and leaves you in the list. The page's number, the mark beside it, **Go to** or a double-click on the row takes you
 to its page, in Draw or Panels, with the place ringed. On a
 report page of several sheets the right sheet is shown.
 

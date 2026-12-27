@@ -995,7 +995,7 @@ impl DevicesPanel {
                     self.selected = Some(key);
                     let reps = symbols(&self.source, key);
                     if !reps.is_empty() {
-                        out.push(Action::GotoSymbols(reps));
+                        out.push(Action::OpenSymbols(reps));
                     }
                 }
                 TableEvent::Commit { key, col, value } => {

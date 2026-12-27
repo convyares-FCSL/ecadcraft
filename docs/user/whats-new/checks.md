@@ -17,4 +17,3 @@
 - A wire between two enclosures that is in no cable has a row: what runs between enclosures is a cable. A door or a mounting plate counts as its enclosure, and an end in no known enclosure is not judged.
 - A DC motor is a motor of its own: the symbol **Motor, DC**, with the rated power, voltage, current, speed and efficiency of its plate. Its current is worked out with no power factor, and it has no row for being on DC. An AC motor on DC still has one, and a DC motor on AC has one too.
 - A new potential takes its kind and its DC voltage from its name: `24V`, `-10V`, `0V`, `L1`, `PE`. Change or clear them as you like. A device with its + on a lower voltage than its - is reversed, also between two lines, such as + on 24V and - on 48V.
-- In the Checks screen the page's link, **Go to** and a double-click on a row take you to the page in Draw or Panels; a single click picks the row and stays in the list.

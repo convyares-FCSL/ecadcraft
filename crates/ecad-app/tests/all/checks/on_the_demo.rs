@@ -1,4 +1,4 @@
-//! Checks that cry wolf, on the demo project, as the review saw them: a supply's line that ends free is where the
+//! Checks that cry wolf, omap(|n| (l.clone(), n.rect().center(), p.unwrap())) the demo project, as the review saw them: a supply's line that ends free is where the
 //! supply goes on (no "Open end"), a spare cable core is a warning that does not block a release, and a check card
 //! ends with one full stop.
 
@@ -280,10 +280,10 @@ fn a_checks_page_link_leaves_the_list_for_the_page() {
     assert!(!screen.shows_page(h.state().shell.state.tab()), "{screen:?}");
     let rows: Vec<_> = h.state().panel.checks.rows().iter().map(|r| (r.locator.clone(), r.check.page)).collect();
     // The first row drawn whose page is another one, and where its page's cell is.
-    let (at, page) = rows
+    let (place, at, page) = rows
         .iter()
         .filter(|(_, p)| p.is_some_and(|p| p != first))
-        .find_map(|(l, p)| h.query_all_by_label(l).next().map(|n| (n.rect().center(), p.unwrap())))
+        .find_map(|(l, p)| h.query_all_by_label(l).next().map(|n| (l.clone(), n.rect().center(), p.unwrap())))
         .expect("a check on another page is on the screen");
     let click = |h: &mut H, at: eframe::egui::Pos2| {
         h.hover_at(at);
@@ -304,4 +304,17 @@ fn a_checks_page_link_leaves_the_list_for_the_page() {
     assert_eq!(h.state().panel.active, Some(page), "its page is shown");
     let s = &h.state().shell.state;
     assert!(s.workspace.shows_page(s.tab()) && s.workspace != Workspace::Release, "{:?}", s.workspace);
+    // The mark at the end of the page's cell is the same link.
+    h.state_mut().show_page(first).unwrap();
+    h.state_mut().show_checks();
+    h.run_steps(6);
+    let label = h.query_all_by_label(&place).next().expect("the page's cell").rect();
+    let mut x = label.right() + 2.0;
+    while !h.state().shell.state.workspace.shows_page(h.state().shell.state.tab()) && x < label.left() + 120.0 {
+        click(&mut h, eframe::egui::pos2(x, at.y));
+        x += 6.0;
+    }
+    assert_eq!(h.state().panel.active, Some(page), "the mark goes there too");
+    let s = &h.state().shell.state;
+    assert!(s.workspace.shows_page(s.tab()), "{:?}", s.workspace);
 }

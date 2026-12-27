@@ -122,6 +122,8 @@ pub enum Action {
     /// Devices tab: show the first symbol's page and select every one of these symbols on it (a
     /// device's symbols, in the list's order).
     GotoSymbols(Vec<ecad_model::RepresentationId>),
+    /// The same, and leave a list that has no page beside it for the workspace the page is shown in.
+    OpenSymbols(Vec<ecad_model::RepresentationId>),
     /// Devices tab: start placing what this device has still to draw; `dragged`, the pointer is down and lets go where
     /// it goes.
     PlaceDevice {
