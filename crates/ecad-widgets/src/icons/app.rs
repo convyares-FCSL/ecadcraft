@@ -40,7 +40,7 @@ pub(crate) fn gear(p: &mut Pen) {
     }
 }
 
-/// Report a bug: a beetle, its body split down the middle, with six legs.
+/// Report a problem: a beetle, its body split down the middle, with six legs.
 pub(crate) fn bug(p: &mut Pen) {
     p.rect(5.0, 5.0, 11.0, 14.0);
     p.line((8.0, 7.0), (8.0, 14.0));

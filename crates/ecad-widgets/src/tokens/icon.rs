@@ -168,7 +168,7 @@ pub enum Icon {
     Redo,
     /// Settings: a gear (the title bar's Preferences).
     Gear,
-    /// Report a bug: a beetle with six legs (the title bar).
+    /// Report a problem: a beetle with six legs (Home).
     Bug,
     /// Calculations: the power symbol (the Calculations workspace).
     Power,
@@ -366,7 +366,7 @@ impl Icon {
             Icon::Undo => "Undo",
             Icon::Redo => "Redo",
             Icon::Gear => "Settings",
-            Icon::Bug => "Report a bug",
+            Icon::Bug => "Report a problem",
             Icon::Power => "Calculations",
             Icon::Minimize => "Minimize",
             Icon::Maximize => "Maximize",
