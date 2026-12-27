@@ -216,7 +216,10 @@ pub fn panel_thing_at(p: &Project, uid: u64, drawing: &Drawing, at: Vec2, taken:
         let enclosure = doc.enclosures().get(&id)?;
         let (face, at) = ecad_electrical::panel::layout::layout(doc, page, enclosure)?.from_page(enclosure, pt(at))?;
         let Some(PanelHit::Item(item)) = object_at(doc, id, face, at, 0.0) else { return None };
-        let hollow = matches!(doc.panel_items().get(&item)?.kind, PanelItemKind::Rail { .. } | PanelItemKind::CutOut { .. });
+        let hollow = matches!(
+            doc.panel_items().get(&item)?.kind,
+            PanelItemKind::Rail { .. } | PanelItemKind::CutOut { .. } | PanelItemKind::FittedPlate { .. }
+        );
         hollow.then_some(PanelObject::Item(item))
     })?;
     (labelled.is_none() || labelled == Some(thing)).then(|| map.panel_handles(thing))

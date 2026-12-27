@@ -3,7 +3,7 @@
 
 use crate::common::ById;
 use crate::pages::project_panel::{doc, head, new_app};
-use ecad_app::inspector::panel_page::{RAIL, TRUNKING};
+use ecad_app::inspector::panel_page::{ON, RAIL, TRUNKING};
 use ecad_app::inspector::section_name;
 use ecad_app::shell::app::App;
 use eframe::egui::{self, Key, vec2};
@@ -364,4 +364,71 @@ fn a_selected_dimension_is_edited_in_its_section() {
     h.get_by_label("Plate").click();
     h.run_steps(4);
     assert!(matches!(kind(&mut h).1, Anchor::Face { face: Face::Plate, point: ItemPoint::Centre }), "a face has no ends");
+}
+
+/// Layout ▸ Mount has the Fitted plate button, which starts the form.
+#[test]
+fn the_ribbon_draws_a_fitted_plate() {
+    use ecad_app::commands::{actions, ribbon};
+    let (mut h, _) = panel_page();
+    let mount: Vec<_> = ribbon::all().filter(|g| g.caption == "Mount").flat_map(|g| g.buttons).map(|b| b.label).collect();
+    assert_eq!(mount, ["Rail", "Trunking", "Cut-out", "Fitted plate"]);
+    h.state_mut().start_tool(actions::find("panel.fitted_plate").unwrap());
+    h.run_steps(3);
+    let prompt = h.state().cad.session.current_prompt().map(|p| p.display()).unwrap_or_default();
+    assert!(prompt.starts_with("Gland plate 200x100: centre"), "{prompt}");
+}
+
+/// A fitted plate's section edits it, carrying what is on it; **On** puts a hole or a device on it and takes it off, each one step.
+#[test]
+fn a_fitted_plate_has_its_section_and_what_is_on_it_says_so() {
+    use ecad_model::objects::panel::{PanelItemKind, PlateUse};
+    use ecad_model::objects::parts::OnBom;
+    let (mut h, page) = panel_page();
+    let at = |x: i32| json!({"location": "+CP1", "face": "plate", "at": [x, 300], "size": "20"});
+    let hole = run(&mut h, "cutout", at(150))["item"].as_str().unwrap().to_string();
+    select_item(&mut h, &hole);
+    assert!(h.query_by_id(ON).is_none(), "nothing to choose with no plate");
+    let new = json!({"location": "+CP1", "face": "plate", "at": [200, 300], "size": "200x100", "use": "gland"});
+    let plate = run(&mut h, "fittedplate", new)["item"].as_str().unwrap().to_string();
+    let id = |hex: &str| ecad_model::PanelItemId::parse(hex).unwrap();
+    let choose = |h: &mut H, field: &str, word: &str| {
+        let before = head(h);
+        h.get_by_id(field).click();
+        h.run_steps(3);
+        h.get_by_label(word).click();
+        h.run_steps(4);
+        assert_eq!(head(h), before + 1, "{word}: one transaction");
+    };
+
+    select_item(&mut h, &hole);
+    choose(&mut h, ON, "Gland plate 1");
+    assert_eq!(doc(&mut h).panel_items()[&id(&hole)].plate, Some(id(&plate)));
+
+    select_item(&mut h, &plate);
+    assert!(h.query_by_label("Stock length").is_none(), "it is one piece");
+    type_into(&mut h, "ecad.panel.fittedplate.at.0", "230");
+    choose(&mut h, "ecad.panel.fittedplate.use", "Connector plate");
+    let d = doc(&mut h);
+    let PanelItemKind::FittedPlate { usage, at, ref part, .. } = d.panel_items()[&id(&plate)].kind else { panic!("a plate") };
+    assert_eq!((usage, at.x.0, part.on_bom), (PlateUse::Connector, 230.0, None::<OnBom>));
+    assert!(matches!(d.panel_items()[&id(&hole)].kind, PanelItemKind::CutOut { at, .. } if at.x.0 == 180.0), "it went along");
+    select_item(&mut h, &hole);
+    choose(&mut h, ON, "Plate");
+    assert_eq!(doc(&mut h).panel_items()[&id(&hole)].plate, None);
+
+    let device = *doc(&mut h).devices().keys().next().unwrap();
+    run(&mut h, "placefootprint", json!({"device": device.hex(), "page": page, "face": "plate", "at": [260, 300]}));
+    let p = h.state().project().unwrap().clone();
+    let rep = ecad_electrical::panel::footprint_of(&doc(&mut h), device).unwrap().rep;
+    let t = h.state_mut();
+    let handles = p
+        .read(&mut t.cad.session, |p, _| p.pages[&p.active_page().unwrap()].map.panel_handles(ecad_engine::panel::draw::PanelObject::Footprint(rep)))
+        .unwrap();
+    t.cad.session.set_selection(handles);
+    t.shell.state.card_open.open[ecad_app::shell::cards::Card::Device.index()] = true;
+    h.run_steps(5);
+    choose(&mut h, ON, "Connector plate 1");
+    let place = ecad_electrical::panel::footprint_of(&doc(&mut h), device).unwrap().place;
+    assert_eq!((place.plate, place.at.x.0), (Some(id(&plate)), 260.0), "where it was");
 }

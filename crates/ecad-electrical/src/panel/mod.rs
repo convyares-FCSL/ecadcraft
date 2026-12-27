@@ -50,7 +50,7 @@ pub mod underlay;
 use ecad_model::Word;
 use ecad_model::geometry::units::number_text;
 use ecad_model::objects::devices::DeviceType;
-use ecad_model::objects::panel::{Axis, CutOutShape, Face, Mounting, PanelItemKind, PanelPlacement, RailProfile, Size2};
+use ecad_model::objects::panel::{Axis, CutOutShape, Face, Mounting, PanelItemKind, PanelPlacement, PlateUse, RailProfile, Size2};
 use ecad_model::{
     DeviceId, Document, Enclosure, EnclosureId, Form, LocationId, PageId, PageKind, PanelItem, PanelItemId, Pt, RepresentationId, Role, Subject,
 };
@@ -74,8 +74,8 @@ pub fn with_item(lang: Language, name: &str, inline: Option<&str>) -> String {
     inline.map_or_else(|| name.to_string(), |n| lang.said(&Sentence::new("{name} \u{b7} item {number}").with("name", name).with("number", n)))
 }
 
-/// What a rail, trunking run or busbar is, in words: `DIN rail TS35 × 7.5`, `Trunking 60 × 80 slotted`, `Busbar`;
-/// `None` for cut-outs and dimensions.
+/// What a rail, trunking run, busbar or fitted plate is, in words: `DIN rail TS35 × 7.5`, `Trunking 60 × 80 slotted`,
+/// `Busbar`, `Gland plate 200 × 100`; `None` for cut-outs and dimensions.
 pub fn bom_description(kind: &PanelItemKind) -> Option<Sentence> {
     match kind {
         PanelItemKind::Rail { profile, .. } => Some(Sentence::new("DIN rail {profile}").with("profile", profile_text(*profile))),
@@ -84,24 +84,36 @@ pub fn bom_description(kind: &PanelItemKind) -> Option<Sentence> {
             Some(Sentence::new("Trunking {size} {style}").with("size", size).with("style", Fill::Word(style.word())))
         }
         PanelItemKind::Busbar { .. } => Some(Sentence::new("Busbar")),
+        PanelItemKind::FittedPlate { usage, size, .. } => {
+            let size = format!("{} \u{d7} {}", number_text(size.width.0, ""), number_text(size.height.0, ""));
+            let said = match usage {
+                PlateUse::Gland => "Gland plate {size}",
+                PlateUse::Connector => "Connector plate {size}",
+                PlateUse::Mounting => "Side mounting plate {size}",
+            };
+            Some(Sentence::new(said).with("size", size))
+        }
         PanelItemKind::CutOut { .. } | PanelItemKind::Dimension { .. } => None,
     }
 }
 
-/// A run's cut length in mm, as drawn, or a busbar's span; `None` for cut-outs, dimensions and a busbar with an end
-/// device off its rail (it is not drawn, so it is not bought).
+/// A run's cut length in mm, as drawn, or a busbar's span; `None` for cut-outs, dimensions, fitted plates (bought whole) and a
+/// busbar with an end device off its rail (it is not drawn, so it is not bought).
 pub fn cut_length(doc: &Document, item: &PanelItem) -> Option<f64> {
     match &item.kind {
         PanelItemKind::Rail { length, .. } | PanelItemKind::Trunking { length, .. } => Some(length.0),
         PanelItemKind::Busbar { .. } => busbar_span(doc, item).map(|s| s.length),
-        PanelItemKind::CutOut { .. } | PanelItemKind::Dimension { .. } => None,
+        PanelItemKind::CutOut { .. } | PanelItemKind::FittedPlate { .. } | PanelItemKind::Dimension { .. } => None,
     }
 }
 
-/// A run's or busbar's part fields; `None` for cut-outs and dimensions.
+/// A run's, busbar's or fitted plate's part fields; `None` for cut-outs and dimensions.
 pub fn run_part(kind: &PanelItemKind) -> Option<&ecad_model::objects::parts::PartLine> {
     match kind {
-        PanelItemKind::Rail { part, .. } | PanelItemKind::Trunking { part, .. } | PanelItemKind::Busbar { part, .. } => Some(part),
+        PanelItemKind::Rail { part, .. }
+        | PanelItemKind::Trunking { part, .. }
+        | PanelItemKind::Busbar { part, .. }
+        | PanelItemKind::FittedPlate { part, .. } => Some(part),
         PanelItemKind::CutOut { .. } | PanelItemKind::Dimension { .. } => None,
     }
 }

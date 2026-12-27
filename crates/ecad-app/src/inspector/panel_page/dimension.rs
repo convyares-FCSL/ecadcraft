@@ -63,14 +63,15 @@ pub struct DimensionView {
 }
 
 impl DimensionView {
-    /// What the section of dimension `it` on enclosure `e` reads; `names` are the names of its rails and runs.
+    /// What the section of dimension `it` on enclosure `e` reads; `names` are the names of its rails, runs and fitted plates.
     pub(super) fn of(doc: &Document, e: EnclosureId, it: &PanelItem, names: &[(PanelItemId, String)]) -> Self {
         use ecad_electrical::panel;
         let mut things = vec![(Held::Face(it.face), crate::panels::views::face_word(it.face).to_string(), false)];
         let on_face = |i: &PanelItem| i.enclosure == e && i.face == it.face;
         for (id, name) in names {
             if doc.panel_items().get(id).is_some_and(on_face) {
-                things.push((Held::Item(*id), name.clone(), true));
+                let run = !doc.panel_items().get(id).is_some_and(PanelItem::is_fitted_plate);
+                things.push((Held::Item(*id), name.clone(), run));
             }
         }
         for (id, i) in doc.panel_items().iter().filter(|(_, i)| on_face(i)) {

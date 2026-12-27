@@ -364,7 +364,8 @@ impl Ground {
         }
         for it in doc.panel_items().values().filter(|it| it.enclosure == e) {
             match &it.kind {
-                PanelItemKind::CutOut { .. } => {}
+                // A note may stand on the bare metal of a fitted plate.
+                PanelItemKind::CutOut { .. } | PanelItemKind::FittedPlate { .. } => {}
                 PanelItemKind::Dimension { .. } => dimension_box(doc, enc, l, &it.kind, height).into_iter().for_each(|b| g.written.insert(b, b)),
                 PanelItemKind::Busbar { .. } => {
                     let over = crate::panel::busbar_span(doc, it).and_then(|s| l.box_on_page(it.face, &s.over));

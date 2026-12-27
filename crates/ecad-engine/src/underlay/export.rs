@@ -64,6 +64,8 @@ pub struct PanelexportReply {
     pub on_other_faces: usize,
     /// How many rails, trunking runs and cut-outs on such faces the file leaves out.
     pub items_on_other_faces: usize,
+    /// How many fitted plates the file leaves out: it has no word for one yet. What is cut in one is in it as a hole of the face.
+    pub fitted_plates: usize,
     /// How many rails.
     pub rails: usize,
     /// How many trunking runs.
@@ -138,6 +140,10 @@ pub(crate) fn finish(p: &crate::project::Project, e: EnclosureId, x: &PanelExcha
     if items_on_other_faces > 0 {
         notes.push(format!("{} left out, on faces 3D does not have", plural(items_on_other_faces, "item", "items")));
     }
+    let fitted_plates = doc.panel_items().values().filter(|it| it.enclosure == e && it.is_fitted_plate()).count();
+    if fitted_plates > 0 {
+        notes.push(format!("{} left out, 3D does not take one yet", plural(fitted_plates, "fitted plate", "fitted plates")));
+    }
     let notes = if notes.is_empty() { String::new() } else { format!(" ({})", notes.join(", ")) };
     let to = path.map_or_else(|| "as data".to_string(), str::to_string);
     let message = format!("Wrote {} for 3D: {}{notes}, {to}.", x.enclosure.location.designation, what.join(", "));
@@ -157,6 +163,7 @@ pub(crate) fn finish(p: &crate::project::Project, e: EnclosureId, x: &PanelExcha
         not_in_panel,
         on_other_faces,
         items_on_other_faces,
+        fitted_plates,
         rails: c.rails,
         trunking: c.trunking,
         cut_outs: c.cut_outs,

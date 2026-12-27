@@ -49,6 +49,29 @@ fn texts(parts: &[PanelPart]) -> Vec<(&PanelPart, &ecad_canvas::doc::Text)> {
     out
 }
 
+/// Each text of `parts` with the box it fills.
+pub(super) fn boxes(doc: &Document, parts: &[PanelPart]) -> Vec<(String, (Pt, Pt))> {
+    texts(parts)
+        .into_iter()
+        .map(|(p, x)| {
+            let (w, h) = (text_width(doc, p.text.unwrap(), &x.value), x.height);
+            let at = x.align_pt.unwrap();
+            let from = match x.halign {
+                HAlign::Right => -w,
+                HAlign::Left => 0.0,
+                _ => -w / 2.0,
+            };
+            let up = match x.valign {
+                ecad_canvas::doc::VAlign::Top => -h,
+                ecad_canvas::doc::VAlign::Bottom => 0.0,
+                _ => -h / 2.0,
+            };
+            let (lo, hi) = if x.rotation == 0.0 { ((from, up), (from + w, up + h)) } else { ((up, from), (up + h, from + w)) };
+            (x.value.clone(), (Pt::new(at.x + lo.0, at.y + lo.1), Pt::new(at.x + hi.0, at.y + hi.1)))
+        })
+        .collect()
+}
+
 /// The figures of the page's running dimensions along x or y: each with where its line meets the edge line.
 fn figures(parts: &[PanelPart], upright: bool) -> Vec<(f64, Pt)> {
     let face = texts(parts).into_iter().filter(|(p, _)| matches!(p.of, PanelObject::Face(..)));
@@ -102,25 +125,7 @@ fn nothing_on_a_crowded_drilling_drawing_is_written_over_anything_else() {
     assert_eq!(v["scale"], json!("1:5"));
     let doc = t.h.doc();
     let parts = parts(&doc, &t);
-    let boxes: Vec<(String, (Pt, Pt))> = texts(&parts)
-        .into_iter()
-        .map(|(p, x)| {
-            let (w, h) = (text_width(&doc, p.text.unwrap(), &x.value), x.height);
-            let at = x.align_pt.unwrap();
-            let from = match x.halign {
-                HAlign::Right => -w,
-                HAlign::Left => 0.0,
-                _ => -w / 2.0,
-            };
-            let up = match x.valign {
-                ecad_canvas::doc::VAlign::Top => -h,
-                ecad_canvas::doc::VAlign::Bottom => 0.0,
-                _ => -h / 2.0,
-            };
-            let (lo, hi) = if x.rotation == 0.0 { ((from, up), (from + w, up + h)) } else { ((up, from), (up + h, from + w)) };
-            (x.value.clone(), (Pt::new(at.x + lo.0, at.y + lo.1), Pt::new(at.x + hi.0, at.y + hi.1)))
-        })
-        .collect();
+    let boxes = boxes(&doc, &parts);
     for (i, (a, one)) in boxes.iter().enumerate() {
         for (b, other) in boxes.iter().skip(i + 1) {
             assert!(apart(*one, *other), "{a} at {one:?} and {b} at {other:?}");

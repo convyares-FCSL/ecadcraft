@@ -7,7 +7,9 @@
 //!   another location is a conflict, listed and left unless `location` is `move` (or a code, which sets that).
 //! - A rail device placed with no `rail` goes on the rail under its centre, its centre on the rail's centre
 //!   line. A footprint moved off its rail is no longer on it (or is on the rail it is moved onto).
-//! - A rail moved or turned carries the footprints on it, in the same transaction.
+//! - A rail moved or turned carries the footprints on it, in the same transaction; a fitted plate moved carries all that is on
+//!   it ([`super::plates`]).
+//! - `panelmove` by nothing with a `plate` puts a thing on that fitted plate where it is, or with null takes it off.
 
 use ecad_model::objects::panel::{Axis, Face, FacePt, Mounting, QuarterTurn};
 use ecad_model::{
@@ -17,6 +19,8 @@ use ecad_model::{
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
+use super::plates::{OnPlate, OnThePlate, carried_by, change_words, middle, plate_after, plate_name, plate_there, shift};
+use crate::commands::input::nullable;
 use crate::commands::request::{Reply, Request};
 use crate::commands::run::{Cx, Generic, Outcome};
 use crate::error::CmdError;
@@ -28,6 +32,9 @@ use crate::symbols::proposals::{self, Conflict, Mode, Planned, ProposalReply, Sp
 
 /// The refusal of a footprint on a page that is not a panel layout.
 pub const NOT_A_PANEL_PAGE: &str = "Panel footprints go on a panel layout page.";
+
+/// The refusal of a fitted plate for what does not stand on one.
+pub(super) const NOT_ON_PLATES: &str = "Only a rail, a trunking run, a cut-out and a device stand on a fitted plate.";
 
 /// What the footprint commands answer.
 #[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq)]
@@ -204,7 +211,25 @@ pub fn landing(doc: &Document, e: EnclosureId, f: &Footprint, by: [f64; 2], face
             place.at = on_centre_line(r, place.at);
         }
     }
+    // A device on a rail is where its rail is.
+    let stays = |p: &PanelPlacement| plate_after(doc, p.plate, (f.place.face, f.place.at), (p.face, p.at));
+    place.plate = if place.rail.is_some() { None } else { stays(&place) };
     place
+}
+
+/// `place` on the fitted plate a call names, or as it was with none named.
+///
+/// # Errors
+/// A plate that is not on its face; a device on a rail, which is on the plate its rail is on.
+pub(super) fn on_named_plate(doc: &Document, e: EnclosureId, d: DeviceId, place: PanelPlacement, plate: OnPlate) -> Result<PanelPlacement, CmdError> {
+    let Some(plate) = plate else { return Ok(place) };
+    if let (Some(rail), Some(plate)) = (place.rail, plate) {
+        let rail = doc.panel_items().get(&rail).map_or_else(|| "a rail".to_string(), |it| super::items::item_name(doc, rail, it));
+        let plate = plate_name(doc, plate);
+        return Err(CmdError::refused(format!("{} is on {rail}: put {rail} on {plate}, and the devices on it go with it.", tag(doc, d))));
+    }
+    let plate = plate.map(|p| plate_there(doc, e, place.face, p)).transpose()?;
+    Ok(PanelPlacement { plate, ..place })
 }
 
 /// Places a device's footprint on a panel layout page (`{device, page?, face?, at, turn?, rail?, location?}`).
@@ -235,6 +260,9 @@ pub struct PlaceFootprintParams {
     /// The rail it sits on.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rail: Option<PanelItemId>,
+    /// The fitted plate it sits on, when it is on no rail.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub plate: Option<PanelItemId>,
     /// What happens to the device's location: `propose`, `move`, `keep` or a code.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub location: Option<String>,
@@ -290,7 +318,10 @@ impl Generic for PlaceFootprintCmd {
             }),
             None => None,
         };
-        let place = PanelPlacement { face, at, turn: p.turn.unwrap_or_default(), rail, in_3d: None };
+        let place = PanelPlacement { face, at, turn: p.turn.unwrap_or_default(), rail, plate: None, in_3d: None };
+        // A device that goes on a rail is on the plate its rail is on, so a plate given with it says nothing more.
+        let place = if rail.is_some() && p.rail.is_none() { place } else { on_named_plate(doc, e, d, place, p.plate.map(Some))? };
+        let on = place.plate.map_or_else(String::new, |x| format!(", on {}", plate_name(doc, x)));
         if !place.is_valid() {
             return Err(CmdError::refused("A footprint's centre must be within 100 m."));
         }
@@ -309,7 +340,7 @@ impl Generic for PlaceFootprintCmd {
         let mut ops = vec![Op::LinkRepresentation { id: rep_id, rep }];
         let planned = propose(doc, &ops, cx.ids, d, page, enc, &mode)?;
         ops.extend(planned.ops.iter().cloned());
-        let head = format!("Placed {} on {} {}.", tag(doc, d), code(doc, enc), face.name());
+        let head = format!("Placed {} on {} {}{on}.", tag(doc, d), code(doc, enc), face.name());
         let message = with_proposal(doc, head, d, enc, &planned);
         let label = format!("Place {} on {} {}", tag(doc, d), code(doc, enc), face.name());
         let reply = FootprintReply { device: d, footprint: Some(rep_id), changed: true, message, proposed: proposals::reply(doc, &planned) };
@@ -365,7 +396,9 @@ fn shifted(p: FacePt, by: [f64; 2]) -> FacePt {
 ///
 /// `by` is `[dx, dy]` in mm on the face; `face` moves it to that face as well. A footprint stays on its
 /// rail, and as far off its centre line as it was, while the move does not take it off. A rail carries its footprints. A footprint moved proposes its enclosure's
-/// location as `placefootprint` does (`location`). A dimension follows its anchors and is not moved.
+/// location as `placefootprint` does (`location`). A dimension follows its anchors and is not moved. A fitted plate carries all
+/// that is on it. What stands on one stays on it while its middle is over it; `plate` puts it on one where it ends, and null
+/// takes it off.
 #[derive(Serialize, Deserialize, JsonSchema, Default)]
 #[serde(deny_unknown_fields)]
 pub struct PanelMoveParams {
@@ -380,6 +413,9 @@ pub struct PanelMoveParams {
     /// The face it ends on.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub face: Option<Face>,
+    /// The fitted plate it ends on, one on the face it ends on (null: none).
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+    pub plate: Option<Option<PanelItemId>>,
     /// What happens to a moved device's location: `propose`, `move`, `keep` or a code.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub location: Option<String>,
@@ -400,13 +436,13 @@ struct Moved {
     message: String,
 }
 
-fn move_item(doc: &Document, id: PanelItemId, before: PanelItem, by: [f64; 2], face: Option<Face>) -> Result<Moved, CmdError> {
+fn move_item(doc: &Document, id: PanelItemId, before: PanelItem, by: [f64; 2], face: Option<Face>, plate: OnPlate) -> Result<Moved, CmdError> {
     let mut after = before.clone();
     after.face = face.unwrap_or(before.face);
     super::has_face(doc, before.enclosure, after.face)?;
+    shift(&mut after.kind, by);
     match &mut after.kind {
-        PanelItemKind::Rail { from, .. } | PanelItemKind::Trunking { from, .. } => *from = shifted(*from, by),
-        PanelItemKind::CutOut { at, .. } => *at = shifted(*at, by),
+        PanelItemKind::Rail { .. } | PanelItemKind::Trunking { .. } | PanelItemKind::CutOut { .. } | PanelItemKind::FittedPlate { .. } => {}
         PanelItemKind::Dimension { .. } => {
             return Err(CmdError::refused("A dimension follows what it measures; change its offset with `dimension`."));
         }
@@ -414,7 +450,13 @@ fn move_item(doc: &Document, id: PanelItemId, before: PanelItem, by: [f64; 2], f
             return Err(CmdError::refused("A busbar follows its devices; move them, or change its ends with `panelbusbar`."));
         }
     }
-    let mut ops = Vec::new();
+    after.plate = match plate {
+        None => plate_after(doc, before.plate, (before.face, middle(&before.kind)), (after.face, middle(&after.kind))),
+        Some(None) => None,
+        Some(Some(_)) if !before.stands_on_plates() => return Err(CmdError::refused(NOT_ON_PLATES)),
+        Some(Some(p)) => Some(plate_there(doc, before.enclosure, after.face, p)?),
+    };
+    let mut ops = if before.is_fitted_plate() { carried_by(doc, id, by, after.face) } else { Vec::new() };
     if before.is_rail() {
         for f in on_rail(doc, id) {
             let place = PanelPlacement { face: after.face, at: shifted(f.place.at, by), ..f.place.clone() };
@@ -424,9 +466,19 @@ fn move_item(doc: &Document, id: PanelItemId, before: PanelItem, by: [f64; 2], f
     let cp = doc.enclosures().get(&before.enclosure).map_or_else(String::new, |e| code(doc, e));
     let name = super::items::item_name(doc, id, &before);
     let carried = ops.len();
+    let stayed = by == [0.0, 0.0] && before.face == after.face;
+    let now = change_words(doc, before.plate, after.plate);
+    let with = match OnThePlate::of(doc, id).words(doc) {
+        Some(w) => format!(" with {w}"),
+        None if carried > 0 => format!(" with {carried} device{}", if carried == 1 { "" } else { "s" }),
+        None => String::new(),
+    };
     ops.push(Op::ModifyPanelItem { id, before, after });
-    let with = if carried > 0 { format!(" with {carried} device{}", if carried == 1 { "" } else { "s" }) } else { String::new() };
-    Ok(Moved { label: format!("Move {name} on {cp}"), ops, message: format!("Moved the {name} on {cp}{with}.") })
+    if stayed && !now.is_empty() {
+        let message = format!("The {name} on {cp} is{}.", now.trim_start_matches(','));
+        return Ok(Moved { label: format!("Fitted plate of {name} on {cp}"), ops, message });
+    }
+    Ok(Moved { label: format!("Move {name} on {cp}"), ops, message: format!("Moved the {name} on {cp}{with}{now}.") })
 }
 
 impl Generic for PanelMoveCmd {
@@ -438,21 +490,26 @@ impl Generic for PanelMoveCmd {
         match subject(doc, p.device.as_deref(), p.item)? {
             Subjected::Item(id, before) => {
                 let before = *before;
-                let m = move_item(doc, id, before, p.by, p.face)?;
+                let m = move_item(doc, id, before, p.by, p.face, p.plate)?;
                 let reply = item_reply(id, m.message);
                 Ok(Outcome::edit(m.label, m.ops, reply).echo_message())
             }
             Subjected::Footprint(f, e) => {
                 let enc = doc.enclosures().get(&e).ok_or(CmdError::NotFound(Noun::Object))?;
                 super::has_face(doc, e, p.face.unwrap_or(f.place.face))?;
-                let place = landing(doc, e, &f, p.by, p.face);
+                let place = on_named_plate(doc, e, f.device, landing(doc, e, &f, p.by, p.face), p.plate)?;
+                let now = change_words(doc, f.place.plate, place.plate);
                 let page = doc.representations().get(&f.rep).map(|r| r.page).ok_or(CmdError::NotFound(Noun::Object))?;
                 let face = place.face;
                 let mut ops: Vec<Op> = place_op(doc, &f, place).into_iter().collect();
                 let planned = propose(doc, &ops, cx.ids, f.device, page, enc, &mode)?;
                 ops.extend(planned.ops.iter().cloned());
                 let t = tag(doc, f.device);
-                let head = format!("Moved {t} on {} {}.", code(doc, enc), face.name());
+                let head = if p.by == [0.0, 0.0] && face == f.place.face && !now.is_empty() {
+                    format!("{t} is{}.", now.trim_start_matches(','))
+                } else {
+                    format!("Moved {t} on {} {}{now}.", code(doc, enc), face.name())
+                };
                 let message = with_proposal(doc, head, f.device, enc, &planned);
                 let proposed = Some(proposals::reply(doc, &planned));
                 if ops.is_empty() {
@@ -532,6 +589,7 @@ impl Generic for PanelRotateCmd {
                     }
                     _ => return Err(CmdError::refused("Only a rail or a trunking run turns.")),
                 };
+                after.plate = plate_after(doc, before.plate, (before.face, middle(&before.kind)), (after.face, middle(&after.kind)));
                 let mut ops = Vec::new();
                 if before.is_rail() {
                     for f in on_rail(doc, id) {
@@ -541,8 +599,9 @@ impl Generic for PanelRotateCmd {
                 }
                 let cp = doc.enclosures().get(&before.enclosure).map_or_else(String::new, |x| code(doc, x));
                 let name = super::items::item_name(doc, id, &before);
+                let now = change_words(doc, before.plate, after.plate);
                 ops.push(Op::ModifyPanelItem { id, before, after });
-                let reply = item_reply(id, format!("Turned the {name} on {cp}."));
+                let reply = item_reply(id, format!("Turned the {name} on {cp}{now}."));
                 Ok(Outcome::edit(format!("Turn {name} on {cp}"), ops, reply).echo_message())
             }
         }

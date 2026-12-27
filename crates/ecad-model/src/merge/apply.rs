@@ -231,6 +231,7 @@ pub fn plan_with_places(inp: &Inputs<'_>, meets: &Meets<'_>, choices: &BTreeMap<
     let needed = resolve_needed(&mut ctx, &mut m, all.clone());
     all.extend(needed);
     panels::resolve_places(&mut ctx, &mut m, meets);
+    panels::settle_plates(inp, &mut m);
     let renamed = resolve_tags(&mut ctx, &mut m, &all);
     all.extend(renamed);
     let renumbered = resolve_page_numbers(&mut ctx, &mut m, &all);

@@ -7,7 +7,7 @@
 //! width and height swapped when it is turned a quarter turn sideways.
 
 use ecad_model::Pt;
-use ecad_model::objects::panel::{Axis, FacePt, ItemPoint, PanelItemKind, PanelPlacement, Size2};
+use ecad_model::objects::panel::{Axis, Enclosure, Face, FacePt, ItemPoint, PanelItem, PanelItemKind, PanelPlacement, Size2};
 
 /// An axis-aligned rectangle on a face, in face millimetres.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -109,6 +109,7 @@ pub fn item_rect(kind: &PanelItemKind) -> Option<Rect> {
         PanelItemKind::Rail { from, length, axis, profile, .. } => Some(run(*from, length.0, *axis, profile.width().0)),
         PanelItemKind::Trunking { from, length, axis, width, .. } => Some(run(*from, length.0, *axis, width.0)),
         PanelItemKind::CutOut { at, shape, .. } => Some(Rect::centred(*at, shape.extent())),
+        PanelItemKind::FittedPlate { at, size, .. } => Some(Rect::centred(*at, *size)),
         // A busbar lies over its devices: [`crate::panel::busbar_span`] reads it from them.
         PanelItemKind::Dimension { .. } | PanelItemKind::Busbar { .. } => None,
     }
@@ -131,7 +132,7 @@ pub fn item_point(kind: &PanelItemKind, p: ItemPoint) -> Option<FacePt> {
     };
     let end = match kind {
         PanelItemKind::Rail { from, length, axis, .. } | PanelItemKind::Trunking { from, length, axis, .. } => ends(*from, length.0, *axis),
-        PanelItemKind::CutOut { .. } | PanelItemKind::Dimension { .. } | PanelItemKind::Busbar { .. } => None,
+        PanelItemKind::CutOut { .. } | PanelItemKind::FittedPlate { .. } | PanelItemKind::Dimension { .. } | PanelItemKind::Busbar { .. } => None,
     };
     end.or_else(|| item_rect(kind).map(|r| r.point(p)))
 }
@@ -148,6 +149,13 @@ pub fn paths_inside(points: &[Pt], lo: Pt, hi: Pt) -> Vec<Vec<Pt>> {
         }
     }
     out
+}
+
+/// Where fitted plate `it` is on the views: on its own face, and mirrored on the other side of it.
+pub fn plate_views(enc: &Enclosure, it: &PanelItem) -> Vec<(Face, Rect)> {
+    let PanelItemKind::FittedPlate { at, size, .. } = &it.kind else { return Vec::new() };
+    let behind = it.face.other_side().zip(enc.face(it.face)).map(|(other, s)| (other, Rect::centred(it.face.mirrored(*at, s), *size)));
+    std::iter::once((it.face, Rect::centred(*at, *size))).chain(behind).collect()
 }
 
 /// The part of the line from `a` to `b` inside the rectangle (Liang–Barsky).

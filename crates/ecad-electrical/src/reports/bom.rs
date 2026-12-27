@@ -1291,7 +1291,7 @@ pub(crate) enum PartPlace<'a> {
     /// A connector's half, `true` its plug.
     Half(DeviceId, bool),
     Enclosure(ecad_model::EnclosureId),
-    /// A rail, trunking run or busbar.
+    /// A rail, trunking run, busbar or fitted plate.
     PanelItem(ecad_model::PanelItemId),
 }
 
@@ -1307,15 +1307,6 @@ impl PartPlace<'_> {
             PartPlace::Enclosure(_) => ["enclosure", "enclosures"],
             PartPlace::PanelItem(_) => ["panel item", "panel items"],
         }
-    }
-}
-
-/// The part of what is on a face, when it is bought.
-fn panel_part(kind: &ecad_model::objects::panel::PanelItemKind) -> Option<&ecad_model::objects::parts::PartLine> {
-    use ecad_model::objects::panel::PanelItemKind as K;
-    match kind {
-        K::Rail { part, .. } | K::Trunking { part, .. } | K::Busbar { part, .. } => Some(part),
-        K::CutOut { .. } | K::Dimension { .. } => None,
     }
 }
 
@@ -1359,7 +1350,7 @@ pub(crate) fn part_places<'a>(keyed: &crate::reports::accessories::Keyed<'a>, pn
     }
     out.extend(doc.loose_parts().iter().filter(|(_, p)| is(&p.part)).map(|(id, _)| PartPlace::Item(*id)));
     out.extend(doc.enclosures().iter().filter(|(_, e)| is(&e.part)).map(|(id, _)| PartPlace::Enclosure(*id)));
-    out.extend(doc.panel_items().iter().filter(|(_, i)| panel_part(&i.kind).is_some_and(is)).map(|(id, _)| PartPlace::PanelItem(*id)));
+    out.extend(doc.panel_items().iter().filter(|(_, i)| crate::panel::run_part(&i.kind).is_some_and(is)).map(|(id, _)| PartPlace::PanelItem(*id)));
     // The project's strip part defaults.
     for slot in crate::terminal_strips::parts::project_slots(doc) {
         let owner = crate::terminal_strips::parts::Owner::Project;

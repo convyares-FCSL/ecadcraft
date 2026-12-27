@@ -1518,6 +1518,10 @@ pub const ACTIONS: &[Action] = &[
     with("panel.trunking.tray", "trunking", &["Type", "tray"], "Tray", Icon::Rectangle, ToolGroup::Trunking, 2, &["trunking", "duct", "tray"]),
     with("panel.cutout.rect", "cutout", &["Rectangle"], "Rectangle", Icon::Rectangle, ToolGroup::CutOut, 0, &["cut-out", "hole", "fan"]),
     with("panel.cutout.round", "cutout", &["ROund"], "Round", Icon::Circle, ToolGroup::CutOut, 1, &["cut-out", "hole", "push button"]),
+    Action {
+        search: &["fitted plate", "gland plate", "connector plate", "mounting plate"],
+        ..slot("panel.fitted_plate", "fittedplate", Params::Start, "Fitted plate", Icon::Rectangle, &[], write)
+    },
     with("panel.dimension.h", "dimension", &["Horizontal"], "Horizontal", Icon::Polyline, ToolGroup::Dimension, 0, &["dimension", "measure"]),
     with("panel.dimension.v", "dimension", &["Vertical"], "Vertical", Icon::Polyline, ToolGroup::Dimension, 1, &["dimension", "measure"]),
     slot("panel.move", "panelmove", Params::StartAt, "Move", Icon::Move, &[(K::Footprint, S::Left), (K::PanelItem, S::Left)], write),

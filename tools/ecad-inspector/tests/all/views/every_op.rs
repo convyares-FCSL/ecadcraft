@@ -278,6 +278,7 @@ fn every_op_ledger() -> Ledger {
             profile: RailProfile::Ts35x7_5,
             part: Default::default(),
         },
+        plate: None,
         in_3d: None,
     };
     // A drawing from 3D on the first page, its DXF kept so the file holds it.

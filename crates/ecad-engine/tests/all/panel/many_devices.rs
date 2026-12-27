@@ -40,8 +40,10 @@ fn panel(rows: u32, scale: Scale) -> (Document, PictureFiles) {
         for row in 0..rows {
             let level = 125.0 + f64::from(row) * 170.0;
             let mut item = |id: u32, kind| {
-                p.panel_items
-                    .insert(PanelItemId(0x3d_8000 + u128::from(id)), PanelItem { enclosure: ENC, face: Face::Plate, kind, note: None, in_3d: None })
+                p.panel_items.insert(
+                    PanelItemId(0x3d_8000 + u128::from(id)),
+                    PanelItem { enclosure: ENC, face: Face::Plate, kind, note: None, plate: None, in_3d: None },
+                )
             };
             let (length, axis) = (Mm(wide - 40.0), Axis::Horizontal);
             let from = FacePt::new(20.0, level);
@@ -69,7 +71,7 @@ fn panel(rows: u32, scale: Scale) -> (Document, PictureFiles) {
                     description: None,
                     subject: Subject::Device(device(n)),
                     page: PAGE,
-                    form: Form::Footprint(PanelPlacement { face: Face::Plate, at, turn: QuarterTurn::R0, rail: None, in_3d }),
+                    form: Form::Footprint(PanelPlacement { face: Face::Plate, at, turn: QuarterTurn::R0, rail: None, plate: None, in_3d }),
                     role: Role::Footprint,
                     items: Vec::new(),
                     connection_points: Default::default(),
