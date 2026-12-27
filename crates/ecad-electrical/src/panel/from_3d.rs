@@ -14,6 +14,8 @@
 //!   last said, so that only 3D changed it. A run is laid out in 3D, so 3D's is preset unless it was changed in ECAD since.
 //! - **A picture is taken without a question**, whatever is answered of its device. One that is new on something that no change names is a
 //!   line of its own, so that an update which only brings pictures does not look like nothing.
+//! - **The depth of a device that goes through its face** is given whole by 3D. What stands in front of the face is compared with ECAD's depth,
+//!   and the rest with its depth behind ([`shape_to_take`]).
 //! - A device ECAD holds is matched by its id. It is never made or deleted here, and its tag and location are ECAD's.
 //! - A drawing taken already changes nothing by itself: the places ECAD keeps are offered again.
 //! - The ids of a footprint and a page the step makes are worked out from what they are of, so the same drawing taken on two
@@ -30,8 +32,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use ecad_model::geometry::units::Mm;
 use ecad_model::objects::devices::{DeviceType, PartText};
-use ecad_model::objects::panel::in_3d::{DeviceIn3d, DrawingFingerprint, ItemIn3d, LeftOut, LinkTo3d, NameIn3d, OtherFace, WhyLeftOut};
-use ecad_model::objects::panel::{CutOutShape, DeviceSize, Face, FacePt, PanelItemKind, PanelPlacement, Size2, TrunkingStyle};
+use ecad_model::objects::panel::in_3d::{DeviceIn3d, DrawingFingerprint, ItemIn3d, LeftOut, LinkTo3d, NameIn3d, ShapeIn3d, WhyLeftOut};
+use ecad_model::objects::panel::{CutOutShape, DeviceSize, Face, FacePt, PanelItemKind, PanelPlacement, PlateUse, Size2, TrunkingStyle};
 use ecad_model::objects::underlay::AssetHash;
 use ecad_model::{DeviceId, Document, Enclosure, EnclosureId, PanelItem, PanelItemId, ProjectId};
 use schemars::JsonSchema;
@@ -40,11 +42,12 @@ use serde::{Deserialize, Serialize};
 pub use rows::{picture_fits, reason, views};
 pub use step::{Answers, Step, step};
 
-use super::checks::{RunName, code, run_names};
+use super::checks::{RunName, code, face_word, run_names};
+use super::depth::goes_through;
 use super::drawing_file::{
-    CutOutPlace, DevicePlace, DrawingFile, DrawingText, Drawn, DrawnDevice, DrawnRun, DrawnRunKind, DrawnShape, LeftOutWhy, Origin, RunPlace, Stands,
+    CentrePlace, DevicePlace, DrawingFile, DrawingText, Drawn, DrawnDevice, DrawnPlate, DrawnRun, DrawnRunKind, DrawnShape, LeftOutWhy, Origin,
+    RunPlace, Stands,
 };
-use super::exchange::EnclosureFace;
 use super::geometry::{SAME_MM, item_rect};
 use crate::checks::{Fill, Sentence};
 use crate::devices::tags::tag_words;
@@ -56,7 +59,7 @@ use crate::error::CmdError;
 pub enum Thing {
     Enclosure,
     Device(DeviceId),
-    /// A rail, a trunking run or a cut-out.
+    /// A rail, a trunking run, a cut-out or a fitted plate.
     Item(PanelItemId),
 }
 
@@ -70,8 +73,10 @@ pub enum What {
     Removal,
     /// Whether the run 3D has at the same place takes this one's.
     Replacement,
-    /// A device's size, or the enclosure's outer size.
+    /// A device's or a fitted plate's size, or the enclosure's outer size.
     Size,
+    /// How far a device reaches behind the face it goes through.
+    Behind,
     /// The maker's part number.
     Part,
     Length,
@@ -83,6 +88,8 @@ pub enum What {
     Shape,
     Plate,
     Door,
+    /// From the plate to the shut door.
+    Room,
 }
 
 /// Which question an answer is for: what it is about, by the first of the things it covers.
@@ -158,7 +165,7 @@ pub struct Plan {
     pub left_out: Vec<LeftOut>,
     /// What was decided of each difference; the step reads these.
     decided: BTreeMap<QuestionId, Decision>,
-    /// What stands on the panel's two faces in 3D.
+    /// What stands on the panel's faces in 3D.
     found: Found,
 }
 
@@ -180,9 +187,10 @@ enum Decision {
 /// What of the file goes on the panel.
 #[derive(Debug, Clone, Default, PartialEq)]
 struct Found {
-    devices: BTreeMap<DeviceId, Face>,
-    runs: BTreeMap<PanelItemId, Face>,
-    cut_outs: BTreeMap<PanelItemId, Face>,
+    devices: BTreeSet<DeviceId>,
+    runs: BTreeSet<PanelItemId>,
+    cut_outs: BTreeSet<PanelItemId>,
+    fitted_plates: BTreeSet<PanelItemId>,
     /// ECAD's run at the place of one that ECAD does not know, by the id 3D gives that one.
     twins: BTreeMap<PanelItemId, PanelItemId>,
 }
@@ -227,7 +235,7 @@ impl Placed for RunPlace {
     }
 }
 
-impl Placed for CutOutPlace {
+impl Placed for CentrePlace {
     fn same(&self, o: &Self) -> bool {
         self.face == o.face && same_pt(&self.at, &o.at)
     }
@@ -254,13 +262,12 @@ fn compared<P: Placed>(ecad: P, in_3d: P, agreed: Option<P>) -> Compared {
     }
 }
 
-/// `None` on a face the files have no word for ([`EnclosureFace::of`]).
-fn device_place(p: &PanelPlacement) -> Option<DevicePlace> {
-    Some(DevicePlace { face: EnclosureFace::of(p.face)?, at: p.at, turn: p.turn })
+fn device_place(p: &PanelPlacement) -> DevicePlace {
+    DevicePlace { face: p.face, at: p.at, turn: p.turn }
 }
 
-fn place_in_3d(d: &DeviceIn3d) -> Option<DevicePlace> {
-    Some(DevicePlace { face: EnclosureFace::of(d.face)?, at: d.at, turn: d.turn })
+fn place_in_3d(d: &DeviceIn3d) -> DevicePlace {
+    DevicePlace { face: d.face, at: d.at, turn: d.turn }
 }
 
 /// A run's place, its length and what it is made of, as ECAD has it.
@@ -273,7 +280,7 @@ struct EcadRun<'a> {
 fn ecad_run(it: &PanelItem) -> Option<EcadRun<'_>> {
     match &it.kind {
         PanelItemKind::Rail { from, length, axis, part, .. } | PanelItemKind::Trunking { from, length, axis, part, .. } => Some(EcadRun {
-            place: RunPlace { face: EnclosureFace::of(it.face)?, from: *from, axis: *axis },
+            place: RunPlace { face: it.face, from: *from, axis: *axis },
             length: *length,
             part_no: part.manufacturer_part_no.as_ref(),
         }),
@@ -285,9 +292,9 @@ fn ecad_run(it: &PanelItem) -> Option<EcadRun<'_>> {
 fn run_in_3d(i: &ItemIn3d) -> Option<(RunPlace, Mm, Option<&PartText>)> {
     match i {
         ItemIn3d::Rail { face, from, axis, length, part_no, .. } | ItemIn3d::Trunking { face, from, axis, length, part_no, .. } => {
-            Some((RunPlace { face: EnclosureFace::of(*face)?, from: *from, axis: *axis }, *length, part_no.as_ref()))
+            Some((RunPlace { face: *face, from: *from, axis: *axis }, *length, part_no.as_ref()))
         }
-        ItemIn3d::CutOut { .. } => None,
+        ItemIn3d::CutOut { .. } | ItemIn3d::FittedPlate { .. } => None,
     }
 }
 
@@ -296,10 +303,10 @@ fn part_text(t: &Option<DrawingText>) -> Option<PartText> {
     t.as_ref().and_then(|t| t.as_str().parse().ok())
 }
 
-/// The run of the file as an item's record of what 3D last said, on `face`. `style` stands in for one 3D does not know. `None` for a
+/// The run of the file as an item's record of what 3D last said. `style` stands in for one 3D does not know. `None` for a
 /// profile ECAD does not have.
-fn run_said(r: &DrawnRun, face: Face, style: TrunkingStyle) -> Option<ItemIn3d> {
-    let RunPlace { from, axis, .. } = r.place;
+fn run_said(r: &DrawnRun, style: TrunkingStyle) -> Option<ItemIn3d> {
+    let RunPlace { face, from, axis } = r.place;
     let (length, part_no) = (r.length, part_text(&r.part.manufacturer_part_no));
     Some(match r.kind {
         DrawnRunKind::Rail(profile) => ItemIn3d::Rail { face, from, axis, length, profile: profile?, part_no },
@@ -317,14 +324,9 @@ fn style_of(it: Option<&PanelItem>) -> TrunkingStyle {
     }
 }
 
-fn other_face(f: EnclosureFace) -> Option<OtherFace> {
-    match f {
-        EnclosureFace::Plate | EnclosureFace::Door => None,
-        EnclosureFace::Left => Some(OtherFace::Left),
-        EnclosureFace::Right => Some(OtherFace::Right),
-        EnclosureFace::Top => Some(OtherFace::Top),
-        EnclosureFace::Bottom => Some(OtherFace::Bottom),
-    }
+/// The fitted plate of the file as an item's record of what 3D last said.
+fn plate_said(p: &DrawnPlate) -> ItemIn3d {
+    ItemIn3d::FittedPlate { face: p.place.face, at: p.place.at, size: p.size, part_no: part_text(&p.part.manufacturer_part_no) }
 }
 
 /// The positions and the pitch of a terminal strip whose width they give.
@@ -340,11 +342,27 @@ fn size_to_take(doc: &Document, d: DeviceId, in_3d: DeviceSize, own: Option<Devi
     DeviceSize { width, ..in_3d }
 }
 
+/// The least depth a device has in front of a face it goes through: ECAD holds no size of nothing.
+const LEAST_DEPTH: f64 = 0.1;
+
+/// Size `in_3d` of device `d` as ECAD would take it ([`size_to_take`]) where it stands on `face` with its foremost point `front` before it, and
+/// how far it reaches behind that face; `None` when it does not go through it, so that all of its depth is in front.
+fn shape_to_take(
+    doc: &Document, d: DeviceId, in_3d: DeviceSize, front: Mm, (face, is_on_rail): (Face, bool), own: Option<DeviceSize>,
+) -> (DeviceSize, Option<Mm>) {
+    let size = size_to_take(doc, d, in_3d, own);
+    let mounting = doc.devices().get(&d).and_then(|x| x.datasheet.mounting);
+    let Some(whole) = size.depth.filter(|_| goes_through(mounting, face, is_on_rail)) else { return (size, None) };
+    let before = front.0.max(LEAST_DEPTH).min(whole.0);
+    let behind = ((whole.0 - before) * 1000.0).round() / 1000.0;
+    (DeviceSize { depth: Some(Mm(before)), ..size }, Some(Mm(behind)))
+}
+
 /// What an update of enclosure `enclosure` of project `project` from `file` would do.
 ///
 /// # Errors
-/// No such enclosure; one detached from 3D; a file for another project or enclosure, or whose rail, trunking run or cut-out is something
-/// else in ECAD.
+/// No such enclosure; one detached from 3D; a file for another project or enclosure, or whose rail, trunking run, cut-out or
+/// fitted plate is something else in ECAD.
 pub fn plan(doc: &Document, project: ProjectId, enclosure: EnclosureId, file: &DrawingFile) -> Result<Plan, CmdError> {
     let enc = doc.enclosures().get(&enclosure).ok_or(CmdError::refused("No such enclosure."))?;
     if enc.in_3d.as_ref().is_some_and(|d| d.link == LinkTo3d::Detached) {
@@ -379,6 +397,7 @@ pub fn plan(doc: &Document, project: ProjectId, enclosure: EnclosureId, file: &D
     };
     c.enclosure();
     c.file_left_out();
+    c.fitted_plates();
     c.runs();
     c.cut_outs();
     c.devices();
@@ -437,14 +456,9 @@ impl Comparison<'_> {
         }
     }
 
-    /// The face of the panel that `face` is, or why nothing is placed there.
-    fn on_panel(&self, face: EnclosureFace) -> Result<Face, WhyLeftOut> {
-        match (face.placed_on(), other_face(face)) {
-            (Some(Face::DoorOutside), _) if !self.has_door => Err(WhyLeftOut::OffFace),
-            (Some(f), _) => Ok(f),
-            (None, Some(o)) => Err(WhyLeftOut::OnFace(o)),
-            (None, None) => Err(WhyLeftOut::OffFace),
-        }
+    /// Whether the panel has `face`: one with no door has neither side of it.
+    fn has(&self, face: Face) -> bool {
+        self.has_door || !face.is_door()
     }
 
     /// What comes of a place 3D gives, with ECAD's where it has one and where they last agreed.
@@ -471,7 +485,7 @@ impl Comparison<'_> {
         }
     }
 
-    /// The outer size, the plate and the door.
+    /// The outer size, the plate, the door and the room between those two.
     fn enclosure(&mut self) {
         let (now, said) = (&self.file.enclosure, self.enc.in_3d.as_deref());
         let of = Thing::Enclosure;
@@ -490,8 +504,19 @@ impl Comparison<'_> {
             let text = words::values(Fill::Word("the plate"), words::front(&ours), words::front(&theirs), Origin::Measured);
             self.ask_value(of, What::Plate, &preset, text);
         }
-        let Some(theirs) = now.door.map(|d| d.size) else { return };
-        let was = said.and_then(|s| s.door).map(|d| d.size);
+        self.door();
+        let was = said.and_then(|s| s.room);
+        let alike = |a: Option<Mm>, b: Mm| a.is_some_and(|a| same(a, b));
+        let Some(theirs) = now.room.filter(|r| self.has_door && !alike(self.enc.room, *r) && !alike(was, *r)) else { return };
+        let preset = Preset { from_3d: self.enc.room.is_some_and(|o| alike(was, o)), none: self.enc.room.is_none() };
+        let text = words::values(Fill::Word("plate to door"), words::length_or_none(self.enc.room), words::length(theirs), Origin::Measured);
+        self.ask_value(of, What::Room, &preset, text);
+    }
+
+    fn door(&mut self) {
+        let of = Thing::Enclosure;
+        let Some(theirs) = self.file.enclosure.door.map(|d| d.size) else { return };
+        let was = self.enc.in_3d.as_ref().and_then(|s| s.door).map(|d| d.size);
         match self.enc.door {
             // Taken off in ECAD since 3D gave it: it stays off.
             None if was.is_some() => {}
@@ -521,27 +546,26 @@ impl Comparison<'_> {
         }
     }
 
-    /// Whether ECAD has item `id` on a face the files have no word for: an update leaves it alone.
-    fn is_elsewhere(&self, id: PanelItemId) -> bool {
-        self.item(id).is_some_and(|it| EnclosureFace::of(it.face).is_none())
-    }
-
     fn item(&self, id: PanelItemId) -> Option<&PanelItem> {
         self.doc.panel_items().get(&id)
     }
 
+    /// Rail, trunking run or fitted plate `id` by its number.
+    fn numbered(&self, id: PanelItemId) -> Option<Fill> {
+        self.names.iter().find(|(r, _)| *r == id).map(|(_, n)| n.lower().into())
+    }
+
     /// Rail or trunking run `id` by its number; a run ECAD does not have by what it is.
     fn run_who(&self, id: PanelItemId, kind: DrawnRunKind) -> Fill {
-        match (self.names.iter().find(|(r, _)| *r == id), kind) {
-            (Some((_, n)), _) => n.lower().into(),
-            (None, DrawnRunKind::Rail(_)) => Fill::Word("a rail"),
-            (None, DrawnRunKind::Trunking(_)) => Fill::Word("a trunking run"),
-        }
+        self.numbered(id).unwrap_or(match kind {
+            DrawnRunKind::Rail(_) => Fill::Word("a rail"),
+            DrawnRunKind::Trunking(_) => Fill::Word("a trunking run"),
+        })
     }
 
     /// ECAD's run lying where 3D has run `r`, which ECAD does not know by its id: of the same kind and direction, not in the file by its
     /// own, and covering at least half of the shorter of the two.
-    fn twin(&self, r: &DrawnRun, face: Face) -> Option<PanelItemId> {
+    fn twin(&self, r: &DrawnRun) -> Option<PanelItemId> {
         let known = |id: &PanelItemId| self.file.runs.contains_key(id) || self.plan.found.twins.values().any(|t| t == id);
         let there = item_rect(&step::run_kind(r, TrunkingStyle::Slotted)?)?;
         let area = |r: &super::geometry::Rect| r.width() * r.height();
@@ -550,7 +574,7 @@ impl Comparison<'_> {
                 (&it.kind, r.kind),
                 (PanelItemKind::Rail { .. }, DrawnRunKind::Rail(_)) | (PanelItemKind::Trunking { .. }, DrawnRunKind::Trunking(_))
             );
-            if it.enclosure != self.plan.enclosure || it.face != face || !alike || known(id) || ecad_run(it)?.place.axis != r.place.axis {
+            if it.enclosure != self.plan.enclosure || it.face != r.place.face || !alike || known(id) || ecad_run(it)?.place.axis != r.place.axis {
                 return None;
             }
             let here = item_rect(&it.kind)?;
@@ -561,29 +585,20 @@ impl Comparison<'_> {
 
     fn runs(&mut self) {
         for (id, r) in &self.file.runs {
-            if self.is_elsewhere(*id) {
-                continue;
-            }
             let (who, known) = (self.run_who(*id, r.kind), self.item(*id).is_some());
             let name = words::run_left_out(&who, known, r);
-            let face = match self.on_panel(r.place.face) {
-                Ok(f) => f,
-                Err(why) => {
-                    self.leave_out(&name, why);
-                    if known {
-                        self.gone(Thing::Item(*id), &who, self.item(*id).is_some_and(|i| i.in_3d.is_some()));
-                    }
-                    continue;
-                }
-            };
-            let Some(said) = run_said(r, face, style_of(self.item(*id))) else {
+            if !self.has(r.place.face) {
+                self.item_off_face(*id, &name, &who);
+                continue;
+            }
+            let Some(said) = run_said(r, style_of(self.item(*id))) else {
                 self.leave_out(&name, WhyLeftOut::UnknownProfile);
                 continue;
             };
-            self.plan.found.runs.insert(*id, face);
+            self.plan.found.runs.insert(*id);
             let of = Thing::Item(*id);
             let Some(it) = self.doc.panel_items().get(id) else {
-                if let Some(old) = self.twin(r, face) {
+                if let Some(old) = self.twin(r) {
                     self.same_place(*id, old, r, &said);
                 } else {
                     self.place(of, &who, None, r.place, None, Self::run_place);
@@ -677,35 +692,66 @@ impl Comparison<'_> {
         in_file.filter(|_| self.after_last_update).or(last)
     }
 
-    fn cut_outs(&mut self) {
-        for (id, c) in &self.file.cut_outs {
-            if self.is_elsewhere(*id) {
+    /// Item `id`, on the door of a panel that has none.
+    fn item_off_face(&mut self, id: PanelItemId, name: &str, who: &Fill) {
+        self.leave_out(name, WhyLeftOut::OffFace);
+        if let Some(held) = self.item(id).map(|i| i.in_3d.is_some()) {
+            self.gone(Thing::Item(id), who, held);
+        }
+    }
+
+    fn fitted_plates(&mut self) {
+        for (id, p) in &self.file.fitted_plates {
+            let of = Thing::Item(*id);
+            let who = self.numbered(*id).unwrap_or(Fill::Word(match p.usage {
+                PlateUse::Gland => "a gland plate",
+                PlateUse::Connector => "a connector plate",
+                PlateUse::Mounting => "a side mounting plate",
+            }));
+            if !self.has(p.place.face) {
+                self.item_off_face(*id, p.usage.name(), &who);
                 continue;
             }
-            let (of, who) = (Thing::Item(*id), Fill::Word("a cut-out"));
+            self.plan.found.fitted_plates.insert(*id);
             let ecad = self.doc.panel_items().get(id);
-            let face = match self.on_panel(c.place.face) {
-                Ok(f) => f,
-                Err(why) => {
-                    self.leave_out(&format!("cut-out {}", super::cut_out_text(&c.shape)), why);
-                    if let Some(it) = ecad {
-                        self.gone(of, &who, it.in_3d.is_some());
-                    }
-                    continue;
-                }
-            };
-            self.plan.found.cut_outs.insert(*id, face);
-            let Some((it, PanelItemKind::CutOut { at, shape })) = ecad.map(|it| (it, &it.kind)) else {
-                self.place(of, &who, None, c.place, None, Self::cut_out_place);
+            let Some((it, PanelItemKind::FittedPlate { at, size, part, .. })) = ecad.map(|it| (it, &it.kind)) else {
+                self.place(of, &who, None, p.place, None, Self::centre_place);
                 continue;
             };
             let last = it.in_3d.as_ref().and_then(|l| match l {
-                ItemIn3d::CutOut { face, at, shape } => Some((CutOutPlace { face: EnclosureFace::of(*face)?, at: *at }, *shape)),
+                ItemIn3d::FittedPlate { face, at, size, part_no } => Some((CentrePlace { face: *face, at: *at }, *size, part_no.as_ref())),
+                _ => None,
+            });
+            let agreed = self.agreed(p.agreed, last.map(|l| l.0));
+            self.place(of, &who, Some(CentrePlace { face: it.face, at: *at }), p.place, agreed, Self::centre_place);
+            if !same_front(size, &p.size) && !last.is_some_and(|l| same_front(&l.1, &p.size)) {
+                let preset = Preset { from_3d: last.is_none_or(|l| same_front(&l.1, size)), none: false };
+                self.ask_value(of, What::Size, &preset, words::values(who.clone(), words::front(size), words::front(&p.size), Origin::Measured));
+            }
+            let theirs = part_text(&p.part.manufacturer_part_no);
+            self.part(of, &who, part.manufacturer_part_no.as_ref(), theirs.as_ref(), last.and_then(|l| l.2));
+        }
+    }
+
+    fn cut_outs(&mut self) {
+        for (id, c) in &self.file.cut_outs {
+            let (of, who) = (Thing::Item(*id), Fill::Word("a cut-out"));
+            let ecad = self.doc.panel_items().get(id);
+            if !self.has(c.place.face) {
+                self.item_off_face(*id, &format!("cut-out {}", super::cut_out_text(&c.shape)), &who);
+                continue;
+            }
+            self.plan.found.cut_outs.insert(*id);
+            let Some((it, PanelItemKind::CutOut { at, shape })) = ecad.map(|it| (it, &it.kind)) else {
+                self.place(of, &who, None, c.place, None, Self::centre_place);
+                continue;
+            };
+            let last = it.in_3d.as_ref().and_then(|l| match l {
+                ItemIn3d::CutOut { face, at, shape } => Some((CentrePlace { face: *face, at: *at }, *shape)),
                 _ => None,
             });
             let agreed = self.agreed(c.agreed, last.map(|l| l.0));
-            let ecad = EnclosureFace::of(it.face).map(|face| CutOutPlace { face, at: *at });
-            self.place(of, &who, ecad, c.place, agreed, Self::cut_out_place);
+            self.place(of, &who, Some(CentrePlace { face: it.face, at: *at }), c.place, agreed, Self::centre_place);
             if !same_shape(shape, &c.shape) && !last.is_some_and(|l| same_shape(&l.1, &c.shape)) {
                 let preset = Preset { from_3d: last.is_none_or(|l| same_shape(&l.1, shape)), none: false };
                 self.ask_value(of, What::Shape, &preset, words::values(who, words::shape(shape), words::shape(&c.shape), Origin::Measured));
@@ -714,7 +760,7 @@ impl Comparison<'_> {
     }
 
     fn devices(&mut self) {
-        // One on two parts, or hidden behind the door it is on, is in the 3D design: its footprint stays as it is.
+        // One on two parts, or hidden behind the door or the wall it is on, is in the 3D design: its footprint stays as it is.
         let kept: BTreeSet<DeviceId> = (self.file.left_out.iter())
             .filter_map(|l| match l.why {
                 LeftOutWhy::UsedTwice(d) | LeftOutWhy::BehindDoor(d) => Some(d),
@@ -737,18 +783,13 @@ impl Comparison<'_> {
                 continue;
             }
             let ecad = self.on_page(id);
-            // On a face the files have no word for: ECAD's alone, whatever 3D has.
-            if ecad.as_ref().is_some_and(|p| device_place(p).is_none()) {
-                continue;
-            }
-            let face = d.stands.as_ref().map(|s| (s, self.on_panel(s.place.face)));
-            match face {
-                Some((s, Ok(face))) => {
-                    self.plan.found.devices.insert(id, face);
+            match &d.stands {
+                Some(s) if self.has(s.place.face) => {
+                    self.plan.found.devices.insert(id);
                     self.device(id, &tag, d, s, ecad.as_ref());
                 }
-                Some((_, Err(why))) => {
-                    self.leave_out(&tag, why);
+                Some(_) => {
+                    self.leave_out(&tag, WhyLeftOut::OffFace);
                     self.device_gone(id, tag, ecad.as_ref());
                 }
                 None if kept.contains(&id) => {}
@@ -764,7 +805,7 @@ impl Comparison<'_> {
         // A hole that is new or moved is said by its cut-out.
         let is_said = self.plan.changes.iter().any(|c| match c.of {
             Thing::Enclosure => true,
-            Thing::Item(i) => self.plan.found.cut_outs.contains_key(&i),
+            Thing::Item(i) => self.plan.found.cut_outs.contains(&i),
             Thing::Device(_) => false,
         });
         let door = now.door.as_ref().filter(|_| self.enc.door.is_some()).map(|d| (d.view, was.and_then(|w| w.door).map(|d| d.view)));
@@ -772,7 +813,7 @@ impl Comparison<'_> {
         for (name, _) in sheets.into_iter().filter(|(_, v)| !is_said && v.is_some_and(|(now, was)| Some(now) != was)) {
             found.push((Thing::Enclosure, Fill::Word(name)));
         }
-        for id in self.plan.found.devices.keys() {
+        for id in &self.plan.found.devices {
             let of = Thing::Device(*id);
             let Some(ecad) = self.on_page(*id) else { continue };
             let now = self.file.devices.get(id).and_then(|d| d.stands.as_ref()?.shape).map(|s| s.view);
@@ -809,35 +850,45 @@ impl Comparison<'_> {
     fn device(&mut self, id: DeviceId, tag: &str, d: &DrawnDevice, s: &Stands, ecad: Option<&PanelPlacement>) {
         let (of, who) = (Thing::Device(id), Fill::from(tag));
         let last = ecad.and_then(|p| p.in_3d.as_deref());
-        let agreed = self.agreed(d.agreed, last.and_then(place_in_3d));
+        let agreed = self.agreed(d.agreed, last.map(place_in_3d));
         // The rail is said for the one place it belongs to.
-        let rails = [ecad.and_then(|p| Some((device_place(p)?, p.rail))), Some((s.place, s.rail))];
-        self.place(of, &who, ecad.and_then(device_place), s.place, agreed, |c, p| {
+        let rails = [ecad.map(|p| (device_place(p), p.rail)), Some((s.place, s.rail))];
+        self.place(of, &who, ecad.map(device_place), s.place, agreed, |c, p| {
             let rail = rails.iter().flatten().find(|(q, _)| q == p).and_then(|(_, r)| *r);
             c.device_place(p, rail)
         });
         if let Some(shape) = &s.shape {
-            self.shape(id, tag, shape, last);
+            // Whether 3D last had it on a rail is not kept: it is taken to be on the one ECAD has it on.
+            let was = last.and_then(|l| Some((l.shape?, (l.face, ecad.is_some_and(|p| p.rail.is_some())))));
+            self.shape(id, tag, shape, (s.place.face, s.rail.is_some()), was);
         }
         let ours = self.doc.devices().get(&id).and_then(|d| d.main.as_ref()).and_then(|m| m.manufacturer_part_no.as_ref());
         self.part(of, &who, ours, part_text(&d.part.manufacturer_part_no).as_ref(), last.and_then(|l| l.part_no.as_ref()));
     }
 
     /// What 3D says of a device by its model. A stand-in says none of it.
-    fn shape(&mut self, id: DeviceId, tag: &str, s: &DrawnShape, last: Option<&DeviceIn3d>) {
+    /// `on` is the face it stands on there and whether it is on a rail, and `last` what 3D said before with the same of it.
+    fn shape(&mut self, id: DeviceId, tag: &str, s: &DrawnShape, on: (Face, bool), last: Option<(ShapeIn3d, (Face, bool))>) {
         let (of, who) = (Thing::Device(id), Fill::from(tag));
         if s.drawn == Drawn::TooHeavy {
             self.leave_out(tag, WhyLeftOut::TooHeavy);
         }
-        let own = self.doc.devices().get(&id).and_then(|d| d.datasheet.size);
-        let theirs = size_to_take(self.doc, id, s.size.into(), own);
-        let was = last.and_then(|l| l.shape).map(|l| size_to_take(self.doc, id, l.size, own));
+        let sheet = self.doc.devices().get(&id).map(|d| &d.datasheet);
+        let (own, own_behind) = (sheet.and_then(|d| d.size), sheet.and_then(|d| d.behind));
+        let (theirs, behind) = shape_to_take(self.doc, id, s.size.into(), s.front, on, own);
+        let (was, was_behind) = last.map(|(l, on)| shape_to_take(self.doc, id, l.size, l.front, on, own)).unzip();
         if !own.is_some_and(|o| same_size(&o, &theirs)) && !was.is_some_and(|w| same_size(&w, &theirs)) {
             // A size with no depth lacks a value, when that is all that differs.
             let none = own.is_none_or(|o| o.depth.is_none() && same_front(&o.front(), &theirs.front()));
             let preset = Preset { from_3d: own.zip(was).is_some_and(|(o, w)| same_size(&o, &w)), none };
             let (ours, new) = (words::size(own, &theirs), words::size(Some(theirs), &own.unwrap_or(DeviceSize { depth: None, ..theirs })));
             self.ask_value(of, What::Size, &preset, words::values(who.clone(), ours, new, s.size_from));
+        }
+        let alike = |a: Option<Mm>, b: Mm| a.is_some_and(|a| same(a, b));
+        let was_behind = was_behind.flatten();
+        if let Some(behind) = behind.filter(|b| !alike(own_behind, *b) && !alike(was_behind, *b)) {
+            let preset = Preset { from_3d: own_behind.is_some_and(|o| alike(was_behind, o)), none: own_behind.is_none() };
+            self.ask_value(of, What::Behind, &preset, words::behind(&who, own_behind, behind, s.size_from));
         }
         if let Some((n, pitch)) = strip(self.doc, id)
             && (s.size.width.0 - n as f64 * pitch.0).abs() >= pitch.0 - SAME_MM
@@ -852,11 +903,12 @@ impl Comparison<'_> {
     fn gone_items(&mut self) {
         let (doc, here) = (self.doc, self.plan.enclosure);
         for (id, _) in doc.panel_items().iter().filter(|(_, it)| it.enclosure == here && it.in_3d.is_some()) {
-            let in_file = self.file.runs.contains_key(id) || self.file.cut_outs.contains_key(id);
-            if in_file || self.is_elsewhere(*id) || self.plan.found.twins.values().any(|t| t == id) {
+            let f = self.file;
+            let in_file = f.runs.contains_key(id) || f.cut_outs.contains_key(id) || f.fitted_plates.contains_key(id);
+            if in_file || self.plan.found.twins.values().any(|t| t == id) {
                 continue;
             }
-            let who = self.names.iter().find(|(r, _)| r == id).map_or(Fill::Word("a cut-out"), |(_, n)| n.lower().into());
+            let who = self.numbered(*id).unwrap_or(Fill::Word("a cut-out"));
             self.gone(Thing::Item(*id), &who, true);
         }
     }
@@ -865,7 +917,7 @@ impl Comparison<'_> {
     fn locations(&mut self) {
         let mut renamed: Vec<(&str, String)> = Vec::new();
         let here = std::iter::once((Thing::Enclosure, &self.file.enclosure.location, Some(self.enc.location)));
-        let of_devices = self.file.devices.iter().filter(|(id, _)| self.plan.found.devices.contains_key(id));
+        let of_devices = self.file.devices.iter().filter(|(id, _)| self.plan.found.devices.contains(id));
         let of_devices = of_devices.map(|(id, d)| (Thing::Device(*id), &d.location, crate::locations::location_id(self.doc, *id)));
         for (of, was, now) in here.chain(of_devices) {
             let Some(now) = now else { continue };
@@ -891,10 +943,10 @@ impl Comparison<'_> {
         }
     }
 
-    fn face_or_rail(&self, face: EnclosureFace, rail: Option<PanelItemId>) -> Fill {
+    fn face_or_rail(&self, face: Face, rail: Option<PanelItemId>) -> Fill {
         match rail {
             Some(r) => self.run_who(r, DrawnRunKind::Rail(None)),
-            None => words::face(face),
+            None => face_word(face),
         }
     }
 
@@ -903,11 +955,11 @@ impl Comparison<'_> {
     }
 
     fn run_place(&self, p: &RunPlace) -> Sentence {
-        words::run_at(words::face(p.face), &p.from, p.axis)
+        words::run_at(face_word(p.face), &p.from, p.axis)
     }
 
-    fn cut_out_place(&self, p: &CutOutPlace) -> Sentence {
-        words::at(words::face(p.face), &p.at)
+    fn centre_place(&self, p: &CentrePlace) -> Sentence {
+        words::at(face_word(p.face), &p.at)
     }
 
     /// The plan, in the order a person reads: the same change on the same part number as one question.
@@ -932,7 +984,7 @@ impl Comparison<'_> {
         self.plan.questions.sort_by(|a, b| a.group.cmp(&b.group).then_with(|| by_name(&a.id.of, &b.id.of)).then(a.id.what.cmp(&b.id.what)));
         let mut out: Vec<Question> = Vec::new();
         for q in std::mem::take(&mut self.plan.questions) {
-            let value = matches!(q.id.what, What::Size | What::Part);
+            let value = matches!(q.id.what, What::Size | What::Behind | What::Part);
             let part = part_of(&q.id.of).filter(|_| value);
             let same = part.and_then(|p| {
                 let number = |x: &Question| part_of(&x.id.of).map(|m| (m.manufacturer(), m.manufacturer_part_no()));

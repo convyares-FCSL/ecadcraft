@@ -1,7 +1,7 @@
 # Panel drawing file
 
-The file a 3D program writes to say how one enclosure stands in 3D: where each device is, the rails, trunking, plate, door
-and cut-outs as what they are, and one view for each different part. It answers the [panel exchange file](panel-exchange.md).
+The file a 3D program writes to say how one enclosure stands in 3D: where each device is, the rails, trunking, plate, door,
+cut-outs and fitted plates as what they are, and one view for each different part. It answers the [panel exchange file](panel-exchange.md).
 
 **The SolidCraft plugin writes this file, and Update from 3D, or the command `panelfrom3d`, takes it**
 ([what an update does](../design/panel-from-3d.md#what-an-update-compares)).
@@ -16,7 +16,7 @@ It is `<code>.panel-drawing.json`, in the folder the panel's export lies in. A p
 after every 1,048,576 and goes on in `<code>.panel-drawing.2.json`, `.3.json` and so on. A part of exactly that length has a next one, empty
 if need be; the first of any other length is the last. The fingerprint is of the whole.
 
-## The file (`ecad.panel-drawing`, version 4)
+## The file (`ecad.panel-drawing`, version 5)
 
 - One file for each enclosure, `<code>.panel-drawing.json`, beside its panel exchange file in the exchange folder. It must appear whole:
   written under another name, then renamed, where the 3D program can.
@@ -28,7 +28,7 @@ if need be; the first of any other length is the last. The fingerprint is of the
   `null`. An unknown key is refused.
 - Lengths are millimetres, finite and within ±100,000, except inside a view.
 - Ids, faces, axes, rail profiles, trunking styles and shapes are written as in the panel exchange file, and so are positions: from the
-  face's bottom-left corner, the door as seen from outside.
+  face's bottom-left corner, each face as whoever looks at it sees it.
 - **Canonical form:** keys sorted, no space outside text, one newline at the end, lengths with a decimal point (`45.0`) and as few digits as
   give the number back, whole numbers without a point.
 - A writer rounds every length to 0.001 mm and writes no `-0.0`. A 3D program's own numbers carry noise in their last digits
@@ -39,14 +39,14 @@ if need be; the first of any other length is the last. The fingerprint is of the
 
 | Key | Type | Holds |
 | --- | --- | --- |
-| `format`, `version` | text, number | `ecad.panel-drawing` and `4`. |
+| `format`, `version` | text, number | `ecad.panel-drawing` and `5`. |
 | `fingerprint` | 64 hex digits | The SHA-256 of the file's canonical form without `fingerprint` and `made_by`. Unlike that of the panel exchange file, it is worked out with the newline at the end. |
 | `made_by` | text or `null` | The program and its version, for messages. |
 | `project` | `prj-…` | The project's id, copied from the export. |
 | `built_from` | 64 hex digits | The `fingerprint` of the export last imported. |
 | `drawing_taken` | 64 hex digits or `null` | Copied from that export: the `fingerprint` of the drawing ECAD had last taken; `null` when it had taken none. |
 | `enclosure` | object | Below. |
-| `runs`, `cut_outs`, `devices` | lists | Below. |
+| `runs`, `cut_outs`, `fitted_plates`, `devices` | lists | Below. |
 | `left_out` | list | Below. |
 | `views` | object | Each view under its name. |
 
@@ -57,6 +57,7 @@ if need be; the first of any other length is the last. The fingerprint is of the
 | `id`, `location` | as exported | The enclosure and its location (`id`, `designation`). |
 | `size` | [width, height, depth] | Outer size. |
 | `size_from` | word | `measured` or `worked_out` (below). |
+| `room` | mm or `null` | From the front of the plate to the outer front face of the shut door, measured in the 3D design. `null` when the design has no plate or no flat door, or it cannot be measured; ECAD then keeps what it has. |
 | `plate`, `door` | object; `door` may be `null` | `size` [width, height] and `view`, the name of its outline. The view's corner is the face's origin. Its holes are all those not in `cut_outs`: fixings, hinges, corners cut away. |
 
 **`runs`**: rails and trunking
@@ -78,6 +79,10 @@ if need be; the first of any other length is the last. The fingerprint is of the
 (`face`, `at`). Only round and upright rectangular holes that are something by themselves, such as one drawn in ECAD.
 A hole is written once: here, or in the plate's or door's view.
 
+**`fitted_plates`**: gland plates, connector plates and side mounting plates: `id`, `enclosure`, `use` (`gland`, `connector`, `mounting`), `face`, `at`
+(the centre), `size` ([width, height]), `part` (as a run's) and `agreed` (`face`, `at`). Which plate a thing stands on is not written: ECAD keeps a
+thing on its plate while its middle is over it.
+
 **`devices`**: every device of the export last imported, once
 
 | Key | Type | Holds |
@@ -85,8 +90,8 @@ A hole is written once: here, or in the plate's or door's view.
 | `id` | `cmp-…` | The device. |
 | `enclosure`, `location`, `tag` | as exported | For matching and messages only. ECAD changes no location or tag from them. |
 | `placement` | object or `null` | `face`, `at` (the centre of `size`'s front), `turn` (0, 90, 180, 270, anticlockwise), `rail` (`pni-…` or `null`). `null`: not in the 3D design, or not on a face. |
-| `front` | mm or `null` | `null` for a stand-in, as are the four that go with it (below). How far its foremost point stands from its face, outwards. |
-| `size` | [width, height, depth] or `null` | Its box before the turn. |
+| `front` | mm or `null` | `null` for a stand-in, as are the four that go with it (below). How far its foremost point stands from its face, towards whoever looks at the face. |
+| `size` | [width, height, depth] or `null` | Its box before the turn, the whole of it. Of a device that goes through its face ([which](panel-exchange.md)) ECAD takes `front` as its depth and what is left of the depth as its depth behind. |
 | `size_from` | word or `null` | `measured` or `worked_out`. |
 | `exported_size` | [w, h, d] or `null` | The size in the export the 3D part was made from. |
 | `part` | object | As a run's. |
@@ -101,13 +106,12 @@ A hole is written once: here, or in the plate's or door's view.
 size and draws its footprint as it does for any device without one. A part that has the device's real shape is written with all six.
 
 **`left_out`**: `name` (the component's), `why` and `device` (`cmp-…` or `null`). `why` is `no_device` (no ECAD device is
-assigned, so `device` is `null`), `off_face` (it stands on none of the six faces), `used_twice` (one device on two parts: neither
-is placed) or `behind_door` (a part on the door with nothing in front of it, so there is nothing to draw). The last two name their
-device. A device named here has no `placement`. A device on `left`, `right`, `top` or `bottom` is written under `devices` like any
-other; ECAD says when it has no such face yet.
+assigned, so `device` is `null`), `off_face` (it stands on none of the twelve faces), `used_twice` (one device on two parts: neither
+is placed) or `behind_door` (a part on the outside of the door or a wall with nothing in front of it, so there is nothing to draw). The last two name their
+device. A device named here has no `placement`.
 
 **Agreed.** The place in the export last imported, when the 3D design took it from there: a part made at that place. `null` for a part a person
-put where it is, and for a rail, trunking or cut-out drawn in 3D. When an import left the part where it was, the place agreed on
+put where it is, and for a rail, trunking, cut-out or fitted plate drawn in 3D. When an import left the part where it was, the place agreed on
 before, as long as `drawing_taken` is the same as in the export imported before, and `null` once it is
 another: ECAD then holds a later one itself. ECAD needs it to tell which side moved something. It must never be ECAD's new place for a part that
 the import did not move there.
@@ -118,11 +122,11 @@ its positions and pitch, or a box round a part at an angle. ECAD says which when
 ## Views
 
 A view is what is seen of one part from in front of its face, with lines hidden by the part itself left out. Of a part on the
-door one sees what stands in front of the door's front face, as with the door shut: a body that does not reach more than 1 mm in front of it is
+outside of the door or a wall one sees what stands in front of that face, as with the door shut: a body that does not reach more than 1 mm in front of it is
 left out, and one that passes through is cut there, so a back wider than the front does not show. Where the 3D program cannot cut a body it is
-drawn whole, and the program says so. The door may stand open in the 3D design: the view and every place are as with it shut. A side is seen
-from outside with up upwards, the top from above with the enclosure's back upwards, and the bottom from below with its front upwards; a
-position there is from the bottom-left corner of what is seen. A part at any angle other than a quarter turn is seen as it stands, with
+drawn whole, and the program says so. The door may stand open in the 3D design: the view and every place are as with it shut. Which way is
+up on each face is in the [exchange file's frames](panel-exchange.md#the-file-ecadpanel-exchange-version-5); a position is from the bottom-left corner of
+what is seen. A part at any angle other than a quarter turn is seen as it stands, with
 `turn` 0.
 
 - **Origin and unit:** the bottom-left corner of the part's own box, x right, y up, before the turn. Every number is a **whole number of
@@ -180,7 +184,7 @@ The whole file is refused in one sentence, and nothing changes, for:
 - an unknown `format`, key or word, a key missing or given twice, or any other `version` (for an older one: draw the panel again in 3D);
 - a `fingerprint` or a view's name that does not match the content;
 - another project's or enclosure's id, here or on an entry;
-- the same id twice, or a run's or cut-out's id that ECAD already uses for something else or in another enclosure;
+- the same id twice, or a run's, cut-out's or fitted plate's id that ECAD already uses for something else or in another enclosure;
 - a `rail` that is not a rail of this file on the same face;
 - a view that is named and not there, or there and not named; one that is not of its part's size; a point outside a view's box; a
   boundary with no area; no outline;
@@ -192,12 +196,12 @@ The whole file is refused in one sentence, and nothing changes, for:
 | Limit | Most |
 | --- | --- |
 | The file | 64 MiB |
-| Devices; runs; cut-outs; left out | 10,000 each |
+| Devices; runs; cut-outs; fitted plates; left out | 10,000 each |
 | Views | 2,000 |
 | One view | 2 MiB, 20,000 shapes, 200,000 points |
 | A text | 256 characters |
 
-A device ECAD no longer has, one in another enclosure now, one on a face ECAD does not have, and a rail of an unknown profile are
+A device ECAD no longer has, one in another enclosure now, one on the door of an enclosure without one, and a rail of an unknown profile are
 **not** reasons to refuse, and neither is a drawing made from an older export: the rest is taken, and each is named.
 
 ## Example
@@ -263,10 +267,12 @@ transformer with no size, a new trunking run and an earth bar with no device. Sh
     "id": "enc-00000000000000000000000000000020",
     "location": { "designation": "+CP1", "id": "loc-00000000000000000000000000000010" },
     "plate": { "size": [530.0, 730.0], "view": "e4230d34afb1043b8fa73373de4042a4a433432ae7d6e947bf0844d608691a37" },
+    "room": 180.0,
     "size": [600.0, 800.0, 250.0],
     "size_from": "measured"
   },
-  "fingerprint": "d85ff3cab04432c26f696c7c6f59c7021f3c6d07a209688c64ae0a79e8832caf",
+  "fingerprint": "db33d12696550e576dac93e145277b73b244eb78cd0a7effd7540bb558d5f27e",
+  "fitted_plates": [],
   "format": "ecad.panel-drawing",
   "left_out": [{ "device": null, "name": "Earth bar", "why": "no_device" }],
   "made_by": "A 3D program 1.0",
@@ -303,7 +309,7 @@ transformer with no size, a new trunking run and an earth bar with no device. Sh
       "width": 60.0
     }
   ],
-  "version": 4,
+  "version": 5,
   "views": {
     "6a0e98785ecc5a7deb10640836d84168fc582daf8ab2896af3060dbd6bcfbff7": {
       "lines": [],

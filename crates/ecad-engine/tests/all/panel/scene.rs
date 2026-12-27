@@ -122,6 +122,7 @@ pub(crate) fn scene(scale: Scale) -> (Document, BTreeMap<AssetHash, Asset>) {
             size: Size3::new(600.0, 800.0, 250.0),
             plate: SheetIn3d { size: Size2::new(530.0, 730.0), view: plate },
             door: Some(SheetIn3d { size: Size2::new(600.0, 800.0), view: door }),
+            room: None,
             left_out: Vec::new(),
         }));
         p.enclosures.insert(ENC, enc);

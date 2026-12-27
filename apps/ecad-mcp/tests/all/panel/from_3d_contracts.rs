@@ -24,7 +24,13 @@ fn drawing(x: &Value, width: f64) -> Vec<u8> {
     let size = json!([width, d["size"][1], d["size"][2]]);
     let mut sheet = |size: &Value| if size.is_null() { Value::Null } else { json!({"size": size, "view": view(size)}) };
     let (plate, door) = (sheet(&e["plate"]), sheet(&e["door"]));
-    let mut run = r.clone();
+    // The drawing file does not say which fitted plate a thing is on.
+    let without_plate = |v: &Value| {
+        let mut out = v.clone();
+        out.as_object_mut().unwrap().remove("plate");
+        out
+    };
+    let mut run = without_plate(r);
     for (key, value) in [
         ("part", part(&r["part"])),
         ("length_from", json!("measured")),
@@ -37,13 +43,14 @@ fn drawing(x: &Value, width: f64) -> Vec<u8> {
     let on = &d["placement"];
     let device = json!({
         "id": d["id"], "enclosure": d["enclosure"], "location": d["location"], "tag": d["tag"], "exported_size": d["size"],
-        "part": part(&d["part"]), "placement": on, "front": 80.0, "size": size, "size_from": "measured", "drawn": "detailed",
+        "part": part(&d["part"]), "placement": without_plate(on), "front": 80.0, "size": size, "size_from": "measured", "drawn": "detailed",
         "view": view(&size), "agreed": {"face": on["face"], "at": on["at"], "turn": on["turn"]}
     });
     let mut v = json!({
-        "format": "ecad.panel-drawing", "version": 4, "fingerprint": "0".repeat(64), "made_by": null, "project": x["project"]["id"],
-        "built_from": x["fingerprint"], "drawing_taken": x["drawing_taken"], "cut_outs": [], "left_out": [], "devices": [device], "runs": [run],
-        "enclosure": {"id": e["id"], "location": e["location"], "size": e["size"], "size_from": "measured", "plate": plate, "door": door}
+        "format": "ecad.panel-drawing", "version": 5, "fingerprint": "0".repeat(64), "made_by": null, "project": x["project"]["id"],
+        "built_from": x["fingerprint"], "drawing_taken": x["drawing_taken"], "cut_outs": [], "fitted_plates": [], "left_out": [], "devices": [device], "runs": [run],
+        "enclosure": {"id": e["id"], "location": e["location"], "size": e["size"], "size_from": "measured", "plate": plate, "door": door,
+            "room": e["room"]}
     });
     v["views"] = Value::Object(views);
     v["fingerprint"] = json!(drawing_file::fingerprint(v.to_string().as_bytes()).unwrap().0);

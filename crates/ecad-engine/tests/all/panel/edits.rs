@@ -317,6 +317,7 @@ fn an_edit_by_hand_keeps_what_3d_last_said() {
         size: Size3::new(600.0, 800.0, 250.0),
         plate: SheetIn3d { size: Size2::new(530.0, 730.0), view: view(9) },
         door: None,
+        room: None,
         left_out: vec![LeftOut { name: "Earth bar".parse().unwrap(), why: WhyLeftOut::NoDevice }],
     };
     let f = footprint_of(&doc, k[0]).unwrap();

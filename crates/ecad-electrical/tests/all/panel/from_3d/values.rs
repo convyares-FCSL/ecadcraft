@@ -115,11 +115,19 @@ fn a_stand_in_leaves_ecads_size_as_it_is() {
 fn a_device_with_no_size_gets_3ds_preset() {
     let mut ecad = Ecad::new(project());
     let mut design = Design::import(ecad.doc());
-    design.resize(S01, [30.0, 30.0, 60.0]);
+    design.resize_through(S01, [30.0, 30.0, 60.0], 12.0);
     let p = ecad.plan(&design.send());
-    assert_eq!((p.questions[0].said.english().as_str(), p.questions[0].preset), ("-S01: no size \u{2192} 30 \u{d7} 30 \u{d7} 60", Answer::In3d));
+    assert_eq!(
+        said(&asked(&p)),
+        ["-S01: no size \u{2192} 30 \u{d7} 30 \u{d7} 12", "-S01: depth behind not typed \u{2192} 48 mm"],
+        "its depth in two, what is before the door and what is behind"
+    );
+    assert!(p.questions.iter().all(|q| q.preset == Answer::In3d));
     ecad.update(&design.send(), &[]);
-    assert_eq!(size(&ecad, S01), Some(DeviceSize::new(30.0, 30.0, Some(60.0))));
+    assert_eq!(size(&ecad, S01), Some(DeviceSize::new(30.0, 30.0, Some(12.0))));
+    assert_eq!(ecad.doc().devices()[&S01].datasheet.behind, Some(Mm(48.0)));
+    design.import_again(ecad.doc());
+    assert!(asked(&ecad.plan(&design.send())).is_empty(), "the export adds the two up again");
 }
 
 #[test]

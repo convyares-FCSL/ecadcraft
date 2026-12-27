@@ -1,5 +1,5 @@
-//! What a 3D program last said of a panel: where each device, rail, trunking run and cut-out stands there, and what the
-//! plate and the door look like.
+//! What a 3D program last said of a panel: where each device, rail, trunking run, cut-out and fitted plate stands there, and what
+//! the plate and the door look like.
 //!
 //! # Semantics
 //! - The `in_3d` of a [`PanelPlacement`](super::PanelPlacement), a [`PanelItem`](super::PanelItem) and an
@@ -138,7 +138,7 @@ impl DeviceIn3d {
     }
 }
 
-/// A rail, trunking run or cut-out as 3D last said it: the same kind as the panel item it belongs to.
+/// A rail, trunking run, cut-out or fitted plate as 3D last said it: the same kind as the panel item it belongs to.
 ///
 /// # Semantics
 /// It holds all that ECAD asks about when the two differ, so that an answer given is not asked for again.
@@ -170,6 +170,14 @@ pub enum ItemIn3d {
         at: FacePt,
         shape: CutOutShape,
     },
+    FittedPlate {
+        face: Face,
+        /// Its centre.
+        at: FacePt,
+        size: Size2,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        part_no: Option<PartText>,
+    },
 }
 
 impl ItemIn3d {
@@ -182,6 +190,7 @@ impl ItemIn3d {
                 (matches!(kind, PanelItemKind::Trunking { .. }), from.ok() && [*length, *width, *depth].into_iter().all(size_ok))
             }
             ItemIn3d::CutOut { at, shape, .. } => (matches!(kind, PanelItemKind::CutOut { .. }), at.ok() && shape.ok()),
+            ItemIn3d::FittedPlate { at, size, .. } => (matches!(kind, PanelItemKind::FittedPlate { .. }), at.ok() && size.ok()),
         };
         if !same {
             return Some("in 3D it is another kind of item".into());
@@ -207,6 +216,9 @@ impl ItemIn3d {
                     CutOutShape::Rect { width, height } => front_words(&Size2 { width: *width, height: *height }),
                 };
                 format!("cut-out {size} on the {} at {}", face.word(), at_words(at))
+            }
+            ItemIn3d::FittedPlate { face, at, size, part_no } => {
+                format!("fitted plate {} on the {} at {}{}", front_words(size), face.word(), at_words(at), part_words(part_no.as_ref()))
             }
         }
     }
@@ -305,6 +317,9 @@ pub struct EnclosureIn3d {
     pub taken: DrawingFingerprint,
     /// Its outer size.
     pub size: Size3,
+    /// From the front of its plate to the shut door; left out when 3D could not measure it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub room: Option<Mm>,
     pub plate: SheetIn3d,
     /// Its door; left out when it has none in 3D.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -322,11 +337,11 @@ impl EnclosureIn3d {
 
     /// Why it is not well formed, if it is not: a size that is not a usable number.
     pub fn problem(&self) -> Option<String> {
-        let ok = self.size.ok() && self.plate.size.ok() && self.door.is_none_or(|d| d.size.ok());
+        let ok = self.size.ok() && self.plate.size.ok() && self.door.is_none_or(|d| d.size.ok()) && self.room.is_none_or(size_ok);
         (!ok).then(|| "its sizes in 3D must be more than 0 and at most 100000 mm each way".into())
     }
 
-    /// `follows 3D, drawing 9f2c11d0…, 600 × 800 × 250, plate 530 × 730, no door, left out: Earth bar (no device assigned)`.
+    /// `follows 3D, drawing 9f2c11d0…, 600 × 800 × 250, plate 530 × 730, door 600 × 800, plate to door 180 mm, left out: Earth bar (no device assigned)`.
     pub fn words(&self) -> String {
         let link = match self.link {
             LinkTo3d::Follows => "follows 3D",
@@ -340,6 +355,9 @@ impl EnclosureIn3d {
             mm(self.size.depth),
             front_words(&self.plate.size)
         );
+        if let Some(room) = self.room {
+            out.push_str(&format!(", plate to door {} mm", mm(room)));
+        }
         if !self.left_out.is_empty() {
             let named: Vec<String> = self.left_out.iter().map(|l| format!("{} ({})", l.name, l.why.words())).collect();
             out.push_str(&format!(", left out: {}", named.join(", ")));

@@ -41,6 +41,7 @@ fn enclosure_in_3d(drawing: u8, name: &str) -> EnclosureIn3d {
         size: Size3::new(600.0, 800.0, 250.0),
         plate: SheetIn3d { size: Size2::new(530.0, 730.0), view: AssetHash([0xA0; 32]) },
         door: Some(SheetIn3d { size: Size2::new(598.0, 798.0), view: AssetHash([0xA1; 32]) }),
+        room: Some(Mm(180.0)),
         left_out: vec![LeftOut { name: name.parse().unwrap(), why: WhyLeftOut::OnFace(OtherFace::Left) }],
     }
 }
@@ -291,9 +292,9 @@ fn the_records_read_only_as_they_are_written() {
     assert!(text.contains(r#""left_out":[{"name":"Fan","why":{"on_face":"left"}}]"#), "{text}");
     assert_eq!(serde_json::from_str::<EnclosureIn3d>(&text).unwrap(), e);
     assert!(serde_json::from_str::<EnclosureIn3d>(&text.replace("\"left\"", "\"door\"")).is_err());
-    let detached = EnclosureIn3d { link: LinkTo3d::Detached, door: None, left_out: Vec::new(), ..e };
+    let detached = EnclosureIn3d { link: LinkTo3d::Detached, door: None, room: None, left_out: Vec::new(), ..e };
     let text = serde_json::to_string(&detached).unwrap();
-    assert!(text.contains(r#""link":"detached""#) && !text.contains("door") && !text.contains("left_out"), "{text}");
+    assert!(text.contains(r#""link":"detached""#) && !text.contains("door") && !text.contains("room") && !text.contains("left_out"), "{text}");
 
     let text = serde_json::to_string(&rail_in_3d(450.0)).unwrap();
     assert_eq!(text, r#"{"rail":{"face":"plate","from":{"x":20.0,"y":600.0},"axis":"horizontal","length":450.0,"profile":"ts35x7.5"}}"#);

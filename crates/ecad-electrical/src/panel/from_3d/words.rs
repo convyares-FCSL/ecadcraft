@@ -6,25 +6,17 @@ use std::collections::BTreeMap;
 
 use ecad_model::geometry::units::{Mm, number_text};
 use ecad_model::objects::devices::PartText;
-use ecad_model::objects::panel::{Axis, CutOutShape, DeviceSize, Face, FacePt, QuarterTurn, Size2, Size3};
+use ecad_model::objects::panel::{Axis, CutOutShape, DeviceSize, FacePt, QuarterTurn, Size2, Size3};
 use ecad_model::objects::parts::PartLine;
 
 use super::What;
 use crate::checks::{Fill, Sentence};
 use crate::panel::drawing_file::{DrawnRun, DrawnRunKind, Origin};
-use crate::panel::exchange::EnclosureFace;
 
 /// A length as a line shows it: two decimals at most, and never `-0`.
 fn mm(v: Mm) -> Fill {
     let v = (v.0 * 100.0).round() / 100.0;
     Fill::rounded(if v == 0.0 { 0.0 } else { v })
-}
-
-pub(super) fn face(f: EnclosureFace) -> Fill {
-    match f.placed_on() {
-        Some(Face::DoorOutside) => Fill::Word("the door"),
-        _ => Fill::Word("the plate"),
-    }
 }
 
 /// `the plate, x 100, y 600 mm`.
@@ -52,6 +44,10 @@ pub(super) fn run_at(on: Fill, p: &FacePt, axis: Axis) -> Sentence {
 
 pub(super) fn length(l: Mm) -> Fill {
     Sentence::new("{length} mm").with("length", mm(l)).into()
+}
+
+pub(super) fn length_or_none(l: Option<Mm>) -> Fill {
+    l.map_or(Fill::Word("not typed"), length)
 }
 
 fn times(sides: &[Mm]) -> Fill {
@@ -90,6 +86,15 @@ pub(super) fn values(who: Fill, ours: Fill, theirs: Fill, from: Origin) -> Sente
         Origin::WorkedOut => Sentence::new("{who}: {ours} \u{2192} {theirs}, worked out in 3D"),
     };
     said.with("who", who).with("ours", ours).with("theirs", theirs)
+}
+
+/// `-P01: depth behind 48 mm → 52 mm`.
+pub(super) fn behind(who: &Fill, ours: Option<Mm>, theirs: Mm, from: Origin) -> Sentence {
+    let said = match from {
+        Origin::Measured => Sentence::new("{who}: depth behind {ours} \u{2192} {theirs}"),
+        Origin::WorkedOut => Sentence::new("{who}: depth behind {ours} \u{2192} {theirs}, worked out in 3D"),
+    };
+    said.with("who", who.clone()).with("ours", length_or_none(ours)).with("theirs", length(theirs))
 }
 
 pub(super) fn parts(who: &Fill, ours: Option<&PartText>, theirs: &PartText) -> Sentence {
@@ -136,7 +141,7 @@ pub(super) fn pictured(what: Fill) -> Sentence {
 }
 
 pub(super) fn gone(who: &Fill) -> Sentence {
-    Sentence::new("{who}: on the panel, and not on the plate or the door in 3D").with("who", who.clone())
+    Sentence::new("{who}: on the panel, and on none of its faces in 3D").with("who", who.clone())
 }
 
 pub(super) fn replaced(who: &Fill, by: Mm) -> Sentence {
@@ -176,6 +181,7 @@ pub(super) enum Kind {
     Rail,
     Trunking,
     CutOut,
+    FittedPlate,
     Enclosure,
 }
 
@@ -219,6 +225,7 @@ fn phrases(deed: Deed, kinds: &[Kind]) -> Vec<Sentence> {
     what.extend(several(count(&Kind::Rail), "a rail", Sentence::new("{n} rails")));
     what.extend(several(count(&Kind::Trunking), "a trunking run", Sentence::new("{n} trunking runs")));
     what.extend(several(count(&Kind::CutOut), "a cut-out", Sentence::new("{n} cut-outs")));
+    what.extend(several(count(&Kind::FittedPlate), "a fitted plate", Sentence::new("{n} fitted plates")));
     if count(&Kind::Enclosure) > 0 {
         what.push((false, Fill::Word("the enclosure")));
     }
@@ -245,6 +252,7 @@ pub(super) fn deed(what: What) -> Deed {
         What::Removal => Deed::TakenOff,
         What::Replacement
         | What::Size
+        | What::Behind
         | What::Part
         | What::Length
         | What::Profile
@@ -252,6 +260,7 @@ pub(super) fn deed(what: What) -> Deed {
         | What::Style
         | What::Shape
         | What::Plate
-        | What::Door => Deed::Changed,
+        | What::Door
+        | What::Room => Deed::Changed,
     }
 }

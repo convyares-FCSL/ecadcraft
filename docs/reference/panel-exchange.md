@@ -1,51 +1,57 @@
 # Panel exchange file
 
-The file ECAD writes for a 3D program: one enclosure, its faces, rails, trunking and cut-outs, and every device
+The file ECAD writes for a 3D program: one enclosure, its faces, rails, trunking, cut-outs and fitted plates, and every device
 of its location with its stable id. A 3D program builds the panel from it and names the devices back by id in
 its [panel drawing file](panel-drawing.md). ECAD writes it with **Export for 3D** or the `panelexport` command; the steps are in the user
 guide [Panel layout in 3D](../user/panel-3d.md).
 
-## The file (`ecad.panel-exchange`, version 4)
+## The file (`ecad.panel-exchange`, version 5)
 
 - JSON, UTF-8, written in canonical form: keys sorted, no space outside text, one newline at the end. Exporting
   the same enclosure twice with nothing changed gives the same bytes.
 - Lengths are millimetres, as numbers, finite and within ±100,000.
-- Ids are a prefix and all 32 hex digits: `prj-…` (the project), `enc-…` (the enclosure), `pni-…` (a rail, trunking run or cut-out),
+- Ids are a prefix and all 32 hex digits: `prj-…` (the project), `enc-…` (the enclosure), `pni-…` (a rail, trunking run, cut-out or fitted plate),
   `cmp-…` (a device), `loc-…` (a location). They never change; a device's `tag` and a location's designation can.
-- A face is one word of a closed list: `plate`, `door`, `left`, `right`, `top`, `bottom`, left and right as seen from the
-  front. ECAD writes `plate`, and `door` for the outside of the door. A device on another of ECAD's faces is in the file with `placement`
-  `null`, a rail, trunking run or cut-out there is left out, and the export says how many. The mounting `wall` is written as `null`.
+- A face is one word of a closed list, ECAD's own: `plate`; `door-outside` and `door-inside`; `left-outside`, `left-inside`,
+  `right-outside`, `right-inside`, `top-outside`, `top-inside`, `bottom-outside`, `bottom-inside`, left and right as seen from the
+  front; and `back-outside`. The inside of the back is the plate's.
 - Other words are ECAD's own: axes `horizontal` and `vertical`; rail profiles `ts35x7.5`,
-  `ts35x15`, `ts15`; trunking styles `slotted`, `closed`, `tray`; mountings `rail`, `plate`, `door`.
+  `ts35x15`, `ts15`; trunking styles `slotted`, `closed`, `tray`; mountings `rail`, `plate`, `door`, `wall`; uses of a fitted plate `gland`, `connector`, `mounting`.
 - Every key is always written; a value that is not set is `null`.
 
 | Key | Holds |
 | --- | --- |
-| `format`, `version` | `ecad.panel-exchange` and `4`. |
+| `format`, `version` | `ecad.panel-exchange` and `5`. |
 | `fingerprint` | The SHA-256, as 64 lower-case hex digits, of the file's canonical JSON with `fingerprint`, `drawing_taken`, `project`, the enclosure's `description` and each device's `description` left out: it covers only what a drawing from 3D depends on, so renaming the project or describing a device does not make a drawing out of date. ECAD writes it, and a 3D program copies it into its drawing map as it is; a reader may compute it by this rule to refuse a file changed by hand (the SolidCraft plugin does). |
 | `project` | `id` (`prj-…`), which stays when the project is renamed or saved under another name, and `name`, the project's title. |
-| `enclosure` | `id`; `location` and `description` (the location's description 1); `size` (width, height, depth); `plate` and `door` (width, height; `door` is `null` for an enclosure without one); `part`. |
+| `enclosure` | `id`; `location` and `description` (the location's description 1); `size` (width, height, depth); `plate` and `door` (width, height; `door` is `null` for an enclosure without one); `room`, from the front of the plate to the shut door, `null` while nobody typed it; `part`. |
 | `frame` | The plate frame in words (below). |
 | `drawing_taken` | The `fingerprint` of the [panel drawing file](panel-drawing.md) this enclosure last took, or `null` when it has taken none. A 3D program copies it into the next one it writes, which tells ECAD that the drawing was made after that update. It is not in this file's fingerprint: taking a drawing does not make one out of date. |
-| `runs` | Rails (`kind: "rail"`, `profile`) and trunking runs (`kind: "trunking"`, `width`, `depth`, `style`), in the order of their numbers: the plate's before the door's, then top to bottom, then left to right. The nth rail is ECAD's `Rail n` and the nth trunking run its `Trunking n`. Of each: `id`, `enclosure`, `face`, `from` (the run's left or bottom end, on its centre line), `length`, `axis`, `part`. |
-| `cut_outs` | Holes drawn on a face: `id`, `enclosure`, `face`, `at` (the centre), `shape`, `note`. |
-| `devices` | `id`, `enclosure`, `location`, `tag`, `description`, `part`, `size` (width, height, depth, a terminal strip as wide as its positions times its pitch, as on the panel layout page; `null` when the device has no size or its size has no depth), `mounting`, `cut_out`, `pitch` (a terminal strip's width per position), `placement`. |
+| `runs` | Rails (`kind: "rail"`, `profile`) and trunking runs (`kind: "trunking"`, `width`, `depth`, `style`), in the order of their numbers: face by face, the plate's first, then top to bottom, then left to right. The nth rail is ECAD's `Rail n` and the nth trunking run its `Trunking n`. Of each: `id`, `enclosure`, `face`, `plate`, `from` (the run's left or bottom end, on its centre line), `length`, `axis`, `part`. |
+| `cut_outs` | Holes drawn on a face: `id`, `enclosure`, `face`, `plate`, `at` (the centre), `shape`, `note`. |
+| `fitted_plates` | Gland plates, connector plates and side mounting plates, in the order of their numbers: the nth of one `use` is ECAD's `Gland plate n`, `Connector plate n` or `Side mounting plate n`. Of each: `id`, `enclosure`, `face`, `use`, `at` (the centre), `size` (width, height), `part`. |
+| `plate`, on an entry | The `pni-…` id of the fitted plate the thing is on, or `null`. A device on a rail names the rail alone. |
+| `devices` | `id`, `enclosure`, `location`, `tag`, `description`, `part`, `size` (width, height, depth, a terminal strip as wide as its positions times its pitch, as on the panel layout page; `null` when the device has no size or its size has no depth), `behind`, `mounting`, `cut_out`, `pitch` (a terminal strip's width per position), `placement`. |
 | `enclosure`, on an entry | The `enc-…` id of the enclosure the run, cut-out or device is in: the file's `enclosure.id`, as a file holds one. |
 | `location` | `id` (`loc-…`) and `designation`, the full one (`+CP1+DOOR`). A device's is its own: the enclosure's or one under it. |
 | `part` | `manufacturer_part_no`, `manufacturer`, `supplier_part_no`. |
 | `shape`, `cut_out` | `{"round": diameter}` or `{"rect": [width, height]}`. |
-| `placement` | `face`, `at` (the footprint's centre), `turn` (0, 90, 180 or 270 degrees anticlockwise), `rail` (the rail's `pni-…` id, or `null`). |
+| `placement` | `face`, `at` (the footprint's centre), `turn` (0, 90, 180 or 270 degrees anticlockwise), `rail` (the rail's `pni-…` id, or `null`), `plate`. |
 
 **Which devices.** Every device whose location is the enclosure's, or one under it with no enclosure of its own between,
 except those mounted `elsewhere`, in natural
 tag order (`-K2` before `-K10`), untagged devices last by id. `placement: null` is a device not in panel yet; a
 3D program says so. `size: null` is a device with no datasheet size, of which a 3D program can make no box.
 
+**The depth of a device that goes through its face.** One on the door or a wall that is neither on a rail nor made to be mounted on a rail or a
+plate goes through it. Its `size` has the whole depth, and `behind` says how much of that lies behind the face; the rest is in front. `behind` is
+`null` while nobody typed it, and for a device that goes through nothing, whose depth is all in front.
+
 **Locations.** An enclosure's location may be at the top level (`+CP1`) or under another (`+CP1+A`). A designation is for
 people to read: a reader takes nothing from its parts. That `+CP1+A` and `+CP1+B` start alike does not say that the two
 cabinets stand together. Locations are made and renamed in ECAD only.
 
-**The frame and the door.** Positions are face millimetres from the face's bottom-left corner, as on ECAD's panel
+**The faces' frames.** Positions are face millimetres from the face's bottom-left corner, as on ECAD's panel
 layout page. On the plate: x right, y up, z out of the plate towards the door, origin the plate's bottom-left
 corner. The door is given as seen from outside, as the operator sees it: x right and y up seen from in front of
 the enclosure, so its directions are the plate's. With the plate and door centred on the enclosure's front, a
@@ -53,7 +59,23 @@ door point (x, y) is at plate x = x − (door width − plate width) / 2 and pla
 at the door. Seen from inside the door (its back, where a door device's body is), x mirrors: x from the
 back's bottom-left = door width − x.
 
-**Limits.** At most 10,000 devices, 10,000 runs and 10,000 cut-outs; an enclosure with more is refused in words
+A wall's face is as large as the enclosure is there: depth by height for the left and the right, width by depth for the top and the bottom, width by
+height for the back. Each is given as whoever looks at that face sees it, so the inside of a wall is its outside mirrored: of the left, the right and the
+door x becomes the face's width − x, of the top and the bottom y becomes the face's height − y.
+
+| Face | x runs | y runs |
+| --- | --- | --- |
+| `door-outside`, `plate` | left to right | up |
+| `door-inside` | right to left | up |
+| `left-outside`, `right-inside` | back to front | up |
+| `left-inside`, `right-outside` | front to back | up |
+| `back-outside` | right to left | up |
+| `top-outside`, `bottom-inside` | left to right | front to back |
+| `top-inside`, `bottom-outside` | left to right | back to front |
+
+Left and right are the cabinet's, as seen from its front.
+
+**Limits.** At most 10,000 devices, 10,000 runs, 10,000 cut-outs and 10,000 fitted plates; an enclosure with more is refused in words
 and no partial file is written. A reader of the file refuses an unknown `format`, any other `version`, an unknown
 key or face word, an entry of another enclosure, a location that is not an id and a designation, a length that is not a
 finite number within ±100,000 mm, a `drawing_taken` that is not 64 hex digits, and a fingerprint that does not match the content. Any change of shape is a new version;
@@ -72,6 +94,7 @@ stays exact.
   "cut_outs": [],
   "devices": [
     {
+      "behind": null,
       "cut_out": null,
       "description": null,
       "enclosure": "enc-00000000000000000000000000000020",
@@ -92,6 +115,7 @@ stays exact.
       "tag": "-F01"
     },
     {
+      "behind": null,
       "cut_out": null,
       "description": null,
       "enclosure": "enc-00000000000000000000000000000020",
@@ -113,6 +137,7 @@ stays exact.
           600.0
         ],
         "face": "plate",
+        "plate": null,
         "rail": "pni-00000000000000000000000000000040",
         "turn": 0
       },
@@ -124,6 +149,7 @@ stays exact.
       "tag": "-K01"
     },
     {
+      "behind": null,
       "cut_out": {
         "round": 22.5
       },
@@ -146,7 +172,8 @@ stays exact.
           300.0,
           500.0
         ],
-        "face": "door",
+        "face": "door-outside",
+        "plate": null,
         "rail": null,
         "turn": 0
       },
@@ -175,13 +202,15 @@ stays exact.
       530.0,
       730.0
     ],
+    "room": null,
     "size": [
       600.0,
       800.0,
       250.0
     ]
   },
-  "fingerprint": "14f4049ed710f2d06ff0aed19b18191ecf502f6e8fb080cf6e7755754c391829",
+  "fingerprint": "7146a74a69091a142a233f19397326c66bee59f97848b9b294e9d295ed3b786c",
+  "fitted_plates": [],
   "format": "ecad.panel-exchange",
   "frame": "x right, y up, z out of the plate towards the door; origin: the plate's bottom-left corner",
   "project": {
@@ -206,6 +235,7 @@ stays exact.
         "manufacturer_part_no": null,
         "supplier_part_no": null
       },
+      "plate": null,
       "style": "slotted",
       "width": 60.0
     },
@@ -225,10 +255,11 @@ stays exact.
         "manufacturer_part_no": null,
         "supplier_part_no": null
       },
+      "plate": null,
       "profile": "ts35x7.5"
     }
   ],
-  "version": 4
+  "version": 5
 }
 ```
 

@@ -45,15 +45,23 @@ pub(super) fn plate_there(doc: &Document, e: EnclosureId, face: Face, id: PanelI
 }
 
 /// Whether `at` on `face` is over fitted plate `plate`.
-fn is_over(doc: &Document, plate: PanelItemId, face: Face, at: FacePt) -> bool {
+fn is_over(plate: &PanelItem, face: Face, at: FacePt) -> bool {
     let holds = |r: crate::panel::geometry::Rect| at.x.0 >= r.x0 && at.x.0 <= r.x1 && at.y.0 >= r.y0 && at.y.0 <= r.y1;
-    doc.panel_items().get(&plate).is_some_and(|it| it.face == face && item_rect(&it.kind).is_some_and(holds))
+    plate.face == face && item_rect(&plate.kind).is_some_and(holds)
 }
 
-/// The plate a thing on `plate` is on after its middle went from `was` to `now`: the same one, unless the move takes it off.
-/// One that hung over the edge before stays, whichever way it goes on the same face.
-pub(crate) fn plate_after(doc: &Document, plate: Option<PanelItemId>, was: (Face, FacePt), now: (Face, FacePt)) -> Option<PanelItemId> {
-    plate.filter(|p| was == now || is_over(doc, *p, now.0, now.1) || (was.0 == now.0 && !is_over(doc, *p, was.0, was.1)))
+/// Whether a thing on a plate stays on it when its middle goes from `was` to `now` and the plate itself from `before` to `after`: unless
+/// that takes the one off the other. One that hung over the edge before stays, whichever way it goes on the same face.
+pub(crate) fn stays_on(before: &PanelItem, after: &PanelItem, was: (Face, FacePt), now: (Face, FacePt)) -> bool {
+    let is_still = was == now && (before.face, &before.kind) == (after.face, &after.kind);
+    let hung = was.0 == now.0 && after.face == now.0 && !is_over(before, was.0, was.1);
+    is_still || is_over(after, now.0, now.1) || hung
+}
+
+/// The plate a thing on `plate` is on after its middle went from `was` to `now`: the same one, unless the move takes it off
+/// ([`stays_on`]).
+pub(super) fn plate_after(doc: &Document, plate: Option<PanelItemId>, was: (Face, FacePt), now: (Face, FacePt)) -> Option<PanelItemId> {
+    plate.filter(|p| doc.panel_items().get(p).is_some_and(|it| stays_on(it, it, was, now)))
 }
 
 /// The middle of what `kind` covers.
@@ -123,7 +131,7 @@ impl OnThePlate {
 }
 
 /// `kind` moved by `by` millimetres on its face; a dimension and a busbar follow what they are between.
-pub(super) fn shift(kind: &mut PanelItemKind, by: [f64; 2]) {
+pub(crate) fn shift(kind: &mut PanelItemKind, by: [f64; 2]) {
     let to = |p: &mut FacePt| *p = FacePt::new(p.x.0 + by[0], p.y.0 + by[1]);
     match kind {
         PanelItemKind::Rail { from, .. } | PanelItemKind::Trunking { from, .. } => to(from),
@@ -166,7 +174,7 @@ pub fn plate_under(doc: &Document, e: EnclosureId, face: Face, at: FacePt) -> Op
     let area = |it: &PanelItem| item_rect(&it.kind).map_or(0.0, |r| r.width() * r.height());
     doc.panel_items()
         .iter()
-        .filter(|(id, it)| it.enclosure == e && it.is_fitted_plate() && is_over(doc, **id, face, at))
+        .filter(|(_, it)| it.enclosure == e && it.is_fitted_plate() && is_over(it, face, at))
         .min_by(|a, b| area(a.1).total_cmp(&area(b.1)))
         .map(|(id, _)| *id)
 }

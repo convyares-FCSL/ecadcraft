@@ -10,20 +10,26 @@ use serde_json::{Value, json};
 /// The JSON of the drawing file a design made from the export `x` sends, its views and fingerprint still to come.
 pub(crate) fn design(x: &Value) -> Value {
     let part = |p: &Value| json!({"manufacturer": p["manufacturer"], "manufacturer_part_no": p["manufacturer_part_no"]});
+    // The drawing file does not say which fitted plate a thing is on.
+    let without_plate = |v: &Value| {
+        let mut out = v.clone();
+        out.as_object_mut().and_then(|o| o.remove("plate"));
+        out
+    };
     let devices: Vec<Value> = (x["devices"].as_array().unwrap().iter())
         .map(|e| {
             let on = &e["placement"];
             let agreed = json!({"face": on["face"], "at": on["at"], "turn": on["turn"]});
             json!({
                 "id": e["id"], "enclosure": e["enclosure"], "location": e["location"], "tag": e["tag"], "exported_size": e["size"],
-                "part": part(&e["part"]), "placement": on, "front": 80.0, "size": e["size"], "size_from": "measured", "drawn": "detailed",
+                "part": part(&e["part"]), "placement": without_plate(on), "front": 80.0, "size": e["size"], "size_from": "measured", "drawn": "detailed",
                 "view": "", "agreed": agreed
             })
         })
         .collect();
     let runs: Vec<Value> = (x["runs"].as_array().unwrap().iter())
         .map(|r| {
-            let mut out = r.clone();
+            let mut out = without_plate(r);
             out["part"] = part(&r["part"]);
             out["length_from"] = json!("measured");
             out["agreed"] = json!({"face": r["face"], "from": r["from"], "axis": r["axis"]});
@@ -35,11 +41,11 @@ pub(crate) fn design(x: &Value) -> Value {
     let e = &x["enclosure"];
     let sheet = |size: &Value| if size.is_null() { Value::Null } else { json!({"size": size, "view": ""}) };
     json!({
-        "format": "ecad.panel-drawing", "version": 4, "fingerprint": "", "made_by": null, "project": x["project"]["id"],
-        "built_from": x["fingerprint"], "drawing_taken": x["drawing_taken"], "cut_outs": [], "left_out": [], "views": {},
+        "format": "ecad.panel-drawing", "version": 5, "fingerprint": "", "made_by": null, "project": x["project"]["id"],
+        "built_from": x["fingerprint"], "drawing_taken": x["drawing_taken"], "cut_outs": [], "fitted_plates": [], "left_out": [], "views": {},
         "devices": devices, "runs": runs,
         "enclosure": {"id": e["id"], "location": e["location"], "size": e["size"], "size_from": "measured", "plate": sheet(&e["plate"]),
-            "door": sheet(&e["door"])}
+            "door": sheet(&e["door"]), "room": e["room"]}
     })
 }
 
