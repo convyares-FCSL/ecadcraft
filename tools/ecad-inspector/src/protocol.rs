@@ -23,7 +23,8 @@ use ecad_file::verify::VerifyReport;
 use ecad_model::{ConnectionPointId, DeviceId, Document, Subject, WireId};
 use serde_json::{Map, Value, json};
 
-use crate::source::{Opened, Problem, Source, VerifyState, size_text};
+use crate::sizes;
+use crate::source::{Opened, Problem, SizesState, Source, VerifyState, size_text};
 use crate::text;
 
 /// The protocol version this server speaks.
@@ -34,7 +35,7 @@ pub const SERVER: &str = concat!("ecadinspect ", env!("CARGO_PKG_VERSION"));
 
 /// Every op version 1 answers (`open` and `reload` are handled by the transport, which owns the
 /// source).
-pub const OPS: [&str; 19] = [
+pub const OPS: [&str; 20] = [
     "hello",
     "summary",
     "project",
@@ -47,6 +48,7 @@ pub const OPS: [&str; 19] = [
     "log",
     "versions",
     "tables",
+    "sizes",
     "rows",
     "row",
     "check_chain",
@@ -233,7 +235,10 @@ fn op(s: &dyn Source, req: &Request) -> Result<Value, Problem> {
         "branches" => store(s).and_then(|st| branches(st).map(|rows| json!({"total": rows.len(), "rows": rows}))),
         "log" => store(s).and_then(|st| log(st, s, req)),
         "versions" => store(s).and_then(versions).map(|rows| json!({"total": rows.len(), "rows": rows})),
-        "tables" => store(s).and_then(tables),
+        "tables" => store(s).and_then(|st| tables(st, s)),
+        "sizes" => store(s).and_then(|_| sizes_json(&s.sizes())),
+        "rows" if req.str("table") == Some(JOURNAL) => journal_rows(s, req),
+        "row" if req.str("table") == Some(JOURNAL) => journal_row(s, req),
         "rows" => store(s).and_then(|st| rows(st, req)),
         "row" => store(s).and_then(|st| row(st, req)),
         "check_chain" => match s.chain() {
@@ -864,6 +869,12 @@ fn log(st: &Store, s: &dyn Source, req: &Request) -> Result<Value, Problem> {
                 "decodes": value.is_some(),
             });
             if req.bool("detail") {
+                row["size"] = json!(step.place.block.map_or(step.place.bytes as u64, |(first, last)| {
+                    let block = r.stored_steps(id, first..=last).unwrap_or_default();
+                    let all = block.iter().flatten().map(|s| s.record.len()).sum();
+                    sizes::step_share(step.place.bytes, step.record.len(), all)
+                }));
+                row["json_size"] = json!(sizes::json_size(&v));
                 row["record"] = v;
             }
             rows.push(row);
@@ -904,7 +915,7 @@ fn versions(st: &Store) -> Result<Vec<Value>, Problem> {
     Ok(out)
 }
 
-fn tables(st: &Store) -> Result<Value, Problem> {
+fn tables(st: &Store, s: &dyn Source) -> Result<Value, Problem> {
     let r = st.reader().map_err(engine)?;
     let rows: Vec<Value> = r
         .stats()
@@ -918,7 +929,78 @@ fn tables(st: &Store) -> Result<Value, Problem> {
         .into_iter()
         .map(|(k, v)| (k, serde_json::from_slice::<Value>(&v).unwrap_or_else(|_| json!(String::from_utf8_lossy(&v)))))
         .collect();
-    Ok(json!({"tables": rows, "meta": meta}))
+    let journal = match s.journal() {
+        Ok(None) => Value::Null,
+        Ok(Some((steps, stored, _))) => json!({"rows": steps.len(), "stored": stored}),
+        Err(e) => json!({"error": e}),
+    };
+    Ok(json!({"tables": rows, "meta": meta, "journal": journal}))
+}
+
+/// What the file is made of, or how far that is.
+fn sizes_json(s: &SizesState) -> Result<Value, Problem> {
+    Ok(match s {
+        SizesState::NotRun => json!({"state": "not-run"}),
+        SizesState::Running { elapsed_ms } => json!({"state": "running", "elapsed_ms": elapsed_ms}),
+        SizesState::Failed(e) => return Err(engine(e)),
+        SizesState::Done { elapsed_ms, sizes } => {
+            let kinds: Vec<Value> =
+                sizes.kinds.iter().map(|k| json!({"name": k.name, "count": k.count, "stored": k.stored, "json": k.json})).collect();
+            json!({
+                "state": "done",
+                "elapsed_ms": elapsed_ms,
+                "file": sizes.file,
+                "json": sizes.json,
+                "kinds": kinds,
+                "journal": sizes.journal.as_ref().map(|j| json!({"steps": j.steps, "stored": j.stored, "json": j.json})),
+                "not_read": sizes.not_read,
+            })
+        }
+    })
+}
+
+/// The recovery journal as `rows` and `row` name it, beside the file's tables.
+const JOURNAL: &str = "journal";
+
+/// The steps of the recovery journal, none when there is no journal.
+fn journal_steps(s: &dyn Source) -> Result<Vec<ecad_file::journal::Listed>, Problem> {
+    let read =
+        s.journal().map_err(|e| Problem::new("unreadable", format!("The recovery journal could not be read: {e}."), "Look at the file itself."))?;
+    Ok(read.map_or(Vec::new(), |(steps, ..)| steps))
+}
+
+fn journal_rows(s: &dyn Source, req: &Request) -> Result<Value, Problem> {
+    let rows = journal_steps(s)?
+        .iter()
+        .map(|f| json!({"key": f.seq.to_string(), "key_text": format!("#{}", f.seq), "size": f.frame.len(), "compression": "raw"}))
+        .collect();
+    let mut out = paged(req, rows);
+    out["table"] = json!(JOURNAL);
+    Ok(out)
+}
+
+fn journal_row(s: &dyn Source, req: &Request) -> Result<Value, Problem> {
+    let want = req.str("key").unwrap_or_default();
+    let step = journal_steps(s)?.into_iter().find(|f| f.seq.to_string() == want);
+    let f = step.ok_or_else(|| Problem::new("not-found", format!("The journal has no step {want}."), "List the keys with the `rows` op."))?;
+    let mut v = json!({
+        "table": JOURNAL, "key": want, "key_text": format!("#{want}"), "size": f.frame.len(), "compression": "raw",
+        "json_size": sizes::json_size(&f.record),
+    });
+    if req.str("form") == Some("raw") {
+        put_raw(&mut v, &f.frame);
+    } else {
+        v["form"] = json!("readable");
+        v["decoded"] = json!({"chain": ecad_file::chain::hex(&f.chain), "record": f.record});
+    }
+    Ok(v)
+}
+
+/// The Raw view of `value`, as far as a reply holds it.
+fn put_raw(v: &mut Value, value: &[u8]) {
+    v["form"] = json!("raw");
+    v["hex"] = json!(text::hex(value.get(..MAX_RAW.min(value.len())).unwrap_or_default()));
+    v["truncated"] = json!(value.len() > MAX_RAW);
 }
 
 /// The key of the row `value` in words, by table.
@@ -1002,14 +1084,13 @@ fn row(st: &Store, req: &Request) -> Result<Value, Problem> {
             return Ok(());
         }
         let mut v = json!({"table": t, "key": want, "key_text": key_text(t, key, value), "size": value.len(), "compression": stored_flag(t, value)});
+        let names = text::names_of(&r, t, key);
+        v["json_size"] = json!(sizes::row_json(t, key, value, &names));
         if raw {
-            let cut = value.get(..MAX_RAW.min(value.len())).unwrap_or_default();
-            v["form"] = json!("raw");
-            v["hex"] = json!(text::hex(cut));
-            v["truncated"] = json!(value.len() > MAX_RAW);
+            put_raw(&mut v, value);
         } else {
             v["form"] = json!("readable");
-            match text::decode_raw(t, key, value, &text::names_of(&r, t, key)) {
+            match text::decode_raw(t, key, value, &names) {
                 Ok((_, decoded)) => v["decoded"] = decoded,
                 Err(e) => v["decode_error"] = json!(e),
             }

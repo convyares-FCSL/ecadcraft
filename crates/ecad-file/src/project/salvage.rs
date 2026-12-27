@@ -78,8 +78,8 @@ impl Source<'_> {
     }
 
     /// Every row of `table` that can be reached: from the front to the first place that does not read, from the back to
-    /// the last one, then from the middle of what is missing, again and again.
-    fn table(&mut self, table: &str, each: &mut dyn FnMut(&[u8], &[u8])) {
+    /// the last one, then from the middle of what is missing, again and again. Says whether that was all of it.
+    fn table(&mut self, table: &str, each: &mut dyn FnMut(&[u8], &[u8])) -> bool {
         let (lo, hi) = match table {
             "branches" | "names" => (vec![0; 16], vec![0xFF; 16]),
             "transactions" => (vec![0; 24], vec![0xFF; 24]),
@@ -88,11 +88,11 @@ impl Source<'_> {
         };
         let (first, whole) = self.sweep(table, (&lo, &hi), false, each);
         if whole {
-            return;
+            return true;
         }
         let (last, whole) = self.sweep(table, (&lo, &hi), true, each);
         if whole {
-            return;
+            return true;
         }
         if table == "meta" {
             for name in META_NAMES {
@@ -100,7 +100,7 @@ impl Source<'_> {
                     each(name.as_bytes(), &v);
                 }
             }
-            return;
+            return false;
         }
         let mut stops = 2;
         let mut missing = VecDeque::from([(first.unwrap_or(lo), last.unwrap_or(hi))]);
@@ -117,7 +117,15 @@ impl Source<'_> {
                 missing.push_back((a, down.unwrap_or(mid)));
             }
         }
+        false
     }
+}
+
+/// Every row that can be reached, as (table, key, stored value), table by table in the order of [`TABLES`], sound or not. Returns
+/// the tables of which some rows may be missing. It reads through `view` as long as that reads, then through what `again` opens.
+pub fn reachable_rows(view: Option<(Reader, Arc<Store>)>, again: Again<'_>, each: &mut dyn FnMut(&'static str, &[u8], &[u8])) -> Vec<&'static str> {
+    let mut source = Source { open: view, again };
+    TABLES.into_iter().filter(|table| !source.table(table, &mut |k, v| each(table, k, v))).collect()
 }
 
 /// The key half way between `a` and `b`; `None` when there is none between them.

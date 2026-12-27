@@ -36,7 +36,6 @@ pub(crate) mod reports;
 pub mod rich;
 pub mod save_as;
 pub mod saves;
-pub mod sizes;
 pub(crate) mod strips;
 pub mod styles;
 pub mod symbols;
@@ -277,7 +276,14 @@ pub fn measure_part(part: &str, path: &Path) -> Result<String, String> {
         "underlay" => underlay::measure(path, runs, &scratch).map(|m| format!("{m:#?}")),
         "release" => release::measure(path, runs, &scratch).map(|m| format!("{m:#?}")),
         "print" => release::whole_book(path, &scratch),
-        "sizes" => sizes::table(path),
+        "sizes" => {
+            let started = std::time::Instant::now();
+            let sizes = ecad_inspector::sizes::of_file(path, false, &|| false).map_err(|e| e.to_string());
+            let took = started.elapsed().as_millis();
+            sizes?;
+            let sizes = ecad_inspector::sizes::of_file(path, true, &|| false).map_err(|e| e.to_string())?.unwrap_or_default();
+            Ok(format!("{}\nThe first table took {took} ms.", ecad_inspector::sizes::text(&sizes)))
+        }
         "calls" => calls::measure(path, &scratch).map(|m| format!("{m:#?}")),
         "window" => window::measure(path, &scratch).map(|m| format!("{m:#?}")),
         other => Err(format!("unknown part {other}")),

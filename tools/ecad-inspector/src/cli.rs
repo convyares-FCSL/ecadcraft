@@ -14,6 +14,8 @@ pub const USAGE: &str = "usage:
                              without a file, drop one on the page)
   ecadinspect <file.ecad> <view>, where <view> is one of:
   tables                     row counts and sizes of every table, and meta
+  sizes                      what the file is made of: how many of each kind, their size in the
+                             file and as JSON
   branches                   branches, fork points and heads
   log <branch> [--last N]    the last N transactions (default 20), decompressed
   versions                   named versions, revisions and automatic snapshots
@@ -77,6 +79,10 @@ pub fn views(args: &[String], out: &mut dyn Write) -> Result<(), String> {
         ("tables", None) => {
             let len = std::fs::metadata(path).map(|m| m.len()).unwrap_or(0);
             format!("{file}: {len} bytes\n\n{}", p(text::tables(&store))?)
+        }
+        ("sizes", None) => {
+            let sizes = crate::sizes::of_file(path, false, &|| false).map_err(|e| e.to_string())?.unwrap_or_default();
+            crate::sizes::text(&sizes)
         }
         ("branches", None) => p(text::branches(&store))?,
         ("log", Some(branch)) => {

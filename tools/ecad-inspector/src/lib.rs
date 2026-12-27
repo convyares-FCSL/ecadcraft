@@ -8,6 +8,7 @@
 //! - [`source`]: a `.ecad` file opened read-only, by path or from dropped bytes, with the chain
 //!   check on load and Verify on a background thread.
 //! - [`serve`]: `ecadinspect serve`, the page and the protocol over a WebSocket on 127.0.0.1.
+//! - [`sizes`]: what a file is made of, by kind of record, in the file and as JSON.
 //! - [`text`] and [`cli`]: `ecadinspect <file> <view>`, the text views.
 //!
 //! Excluded: anything that writes a project file; the drawing Checks and derived locations
@@ -17,5 +18,6 @@
 pub mod cli;
 pub mod protocol;
 pub mod serve;
+pub mod sizes;
 pub mod source;
 pub mod text;

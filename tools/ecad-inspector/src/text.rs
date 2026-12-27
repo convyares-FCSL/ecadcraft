@@ -112,13 +112,15 @@ pub fn log(store: &Store, name: &str, last: u64) -> Result<String, StoreError> {
     let names = r.names(id).unwrap_or_default();
     for step in r.stored_steps(id, from..=head)? {
         let step = step.map_err(|u| StoreError::Damaged(u.error.to_string()))?;
+        let record = record_json(&step.record, &names);
         s.push_str(&format!(
-            "# {}: {}, {} bytes of record, chain {}\n{}\n",
+            "# {}: {}, {} bytes of record, {} as JSON, chain {}\n{}\n",
             step.seq,
             place_text(&step.place),
             step.record.len(),
+            crate::sizes::json_size(&record),
             chain::hex(&step.chain),
-            record_json(&step.record, &names)
+            record
         ));
     }
     Ok(s)
@@ -164,8 +166,10 @@ pub fn chunk(store: &Store, hash: &str) -> Result<String, StoreError> {
     let r = store.reader()?;
     let (flag, stored) = r.chunk(&h)?.ok_or_else(|| StoreError::Damaged(format!("no chunk {hash}")))?;
     let body = r.chunk_body(&h)?;
-    let pretty = serde_json::to_string_pretty(&record_json(&body, &Names::default())).unwrap_or_default();
-    Ok(format!("chunk {hash}: {} stored bytes ({}), {} bytes uncompressed, hash verified\n{pretty}\n", stored.len() + 1, flag_name(flag), body.len()))
+    let value = record_json(&body, &Names::default());
+    let (json, pretty) = (crate::sizes::json_size(&value), serde_json::to_string_pretty(&value).unwrap_or_default());
+    let (stored, flag, plain) = (stored.len() + 1, flag_name(flag), body.len());
+    Ok(format!("chunk {hash}: {stored} stored bytes ({flag}), {plain} bytes uncompressed, {json} as JSON, hash verified\n{pretty}\n"))
 }
 
 /// How much of a text asset the readable form shows.

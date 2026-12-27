@@ -140,6 +140,9 @@ fn every_op_answers_in_shape_on_the_rich_fixture() {
             assert_eq!(names, ["meta", "branches", "names", "transactions", "versions", "chunks", "assets"]);
             assert_eq!(o["meta"]["format"], "ecad-project");
         }),
+        (json!({"op": "sizes"}), |o| {
+            assert!(o["state"] == "running" || o["state"] == "done", "{o}");
+        }),
         (json!({"op": "rows", "table": "transactions", "count": 2}), |o| {
             assert!(o["total"].as_u64().unwrap() > 20);
             assert_eq!(o["rows"].as_array().unwrap().len(), 2);

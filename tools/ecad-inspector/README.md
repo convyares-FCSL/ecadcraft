@@ -9,6 +9,7 @@ line, and a web page served on this machine. It never ships, and no product crat
 ## Contents
 - `protocol`: a versioned JSON protocol (`PROTOCOL_VERSION`), handled by `handle`, which does no I/O.
 - `source`: a file opened read-only (`FileSource`, behind the `Source` trait), chain check on load, Verify on a background thread.
+- `sizes`: what a file is made of, by kind of record, in the file and as JSON; the page, the text view and `ecad-bench` use it.
 - `serve`: `ecadinspect serve`, the page and the protocol over a WebSocket on 127.0.0.1.
 - `text`, `cli`: `ecadinspect <file> <view>`, the text views.
 - `page/index.html`: the inspector page (HTML and JavaScript, allowed for developer tools; it escapes every value it shows).
