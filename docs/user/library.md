@@ -14,8 +14,7 @@ placed, so a project never depends on a library file.
   **Symbol from drawing** (drawn lines on a page become a device with that drawing), **Find symbol**.
 - **Search**, at the left of the filter row: "Find a symbol by name, tag letter or pin". A family word finds a family:
   `protection`, `sensors`, `connectors`, `plc`.
-- **Filters**: **Source** (All, Built-in, Project) works; Poles, Contact, Standard and Manufacturer are
-  greyed with their reason.
+- **Source**, beside the search, shows All, the Built-in symbols or the Project's own.
 - **The category tree** at the left, with the sources and their counts at its foot (**IEC
   built-in**, read-only, and **This project**). Tiles are grouped under their category; hover a
   tile for its connection points and text slots.
@@ -25,8 +24,8 @@ placed, so a project never depends on a library file.
   the Library on its symbols.
 
 **Parts** lists the parts this project uses, read from its devices and enclosures: manufacturer, part
-number, description, how many use it, its size and which tags use it. It is not a catalogue yet and says
-so: a part is typed on its device, in Properties under Parts (BOM), and nothing is made or changed here.
+number, description, how many use it, its size and which tags use it. It is not a
+catalogue: a part is typed on its device, in Properties under Parts (BOM), and nothing is made or changed here.
 A device with no manufacturer part number is not listed; the panel's head counts them.
 
 ## Built-in symbols
@@ -178,5 +177,4 @@ given one; a symbol with no type is listed under Other in the Symbol library.
 
 - No shared library files: a symbol lives in the project that
   made it.
-- There is no part catalogue yet: Parts only lists what the project uses.
-- Snippets and Makers are not built and are not shown.
+- There is no parts catalogue: Parts only lists what the project uses.

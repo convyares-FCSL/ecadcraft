@@ -29,8 +29,6 @@ pub const DRAWN_ROW: &str = "ecad.inspector.drawn.row";
 pub const LINK_ROW: &str = "ecad.inspector.link.row";
 pub const LINK_TO: &str = "ecad.inspector.link.to";
 pub(crate) const CONNECTION_ROW: &str = "ecad.inspector.connection.row";
-/// What a button that has nothing behind it yet says.
-pub(crate) const NOT_YET: &str = "Not available yet";
 
 /// A row a section other than Notes draws: the contact table's place and the texts' shown settings.
 pub(crate) fn on_layout_tab(row: &Row) -> bool {

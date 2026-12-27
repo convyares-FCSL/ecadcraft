@@ -1919,16 +1919,8 @@
     "en": "the builder's Save (Make symbol)",
     "status": "draft"
   },
-  "commands.actions.the_command_line_and_checks_use": {
-    "en": "the command line and Checks' Use … for all until 2.3's catalogue",
-    "status": "draft"
-  },
   "commands.actions.the_command_line_and_the_inspector": {
     "en": "the command line and the inspector's Caption row",
-    "status": "draft"
-  },
-  "commands.actions.the_command_line_until_2_3": {
-    "en": "the command line until 2.3's part-set editor; the inspector's Parts section shows them",
     "status": "draft"
   },
   "commands.actions.the_history_tab": {
@@ -2927,10 +2919,6 @@
     "en": "{description} · not on a page yet",
     "status": "draft"
   },
-  "devices.detail.from_catalogue": {
-    "en": "From catalogue",
-    "status": "draft"
-  },
   "devices.detail.listed_in_project_reports_parts_list": {
     "en": "listed in Project ▸ Reports ▸ Parts list",
     "status": "draft"
@@ -3077,10 +3065,6 @@
   },
   "devices.panel.no_tag": {
     "en": "(no tag)",
-    "status": "draft"
-  },
-  "devices.panel.placing_from_this_list_is_not": {
-    "en": "Placing from this list is not available yet.",
     "status": "draft"
   },
   "devices.panel.project": {
@@ -3995,10 +3979,6 @@
     "en": "On",
     "status": "draft"
   },
-  "inspector.layout_tab.other_variants_not_available_yet": {
-    "en": "Other variants: not available yet",
-    "status": "draft"
-  },
   "inspector.layout_tab.pin_labels": {
     "en": "Pin labels",
     "status": "draft"
@@ -4351,10 +4331,6 @@
     "en": "All symbols",
     "status": "draft"
   },
-  "library.browser.any": {
-    "en": "Any",
-    "status": "draft"
-  },
   "library.browser.basic": {
     "en": "Basic",
     "status": "draft"
@@ -4365,10 +4341,6 @@
   },
   "library.browser.category": {
     "en": "Category",
-    "status": "draft"
-  },
-  "library.browser.change_over": {
-    "en": "Change-over",
     "status": "draft"
   },
   "library.browser.connectors": {
@@ -4411,10 +4383,6 @@
     "en": "Edit a copy",
     "status": "draft"
   },
-  "library.browser.every_symbol_is_iec_today": {
-    "en": "Every symbol is IEC today",
-    "status": "draft"
-  },
   "library.browser.find_a_symbol_by_name_tag": {
     "en": "Find a symbol by name, tag letter or pin",
     "status": "draft"
@@ -4439,22 +4407,6 @@
     "en": "{list} · read-only",
     "status": "draft"
   },
-  "library.browser.maker_any": {
-    "en": "Manufacturer: any",
-    "status": "draft"
-  },
-  "library.browser.builders": {
-    "en": "Builders",
-    "status": "draft"
-  },
-  "library.browser.builders_make_a_device_from_a": {
-    "en": "Builders make a device from a few answers, like the connector builder. They come later.",
-    "status": "draft"
-  },
-  "library.browser.builders_come_with_parts": {
-    "en": "Builders come with parts",
-    "status": "draft"
-  },
   "library.browser.n_connection_point": {
     "en": "{n} connection point|{n} connection points",
     "status": "draft"
@@ -4465,10 +4417,6 @@
   },
   "library.browser.n_text_slot": {
     "en": "{n} text slot|{n} text slots",
-    "status": "draft"
-  },
-  "library.browser.needs_data_the_symbols_do_not": {
-    "en": "Needs data the symbols do not carry yet",
     "status": "draft"
   },
   "library.browser.new_symbol": {
@@ -4487,16 +4435,8 @@
     "en": "Nothing matches \"{query}\".",
     "status": "draft"
   },
-  "library.browser.open_an_ecadlib": {
-    "en": "Open an .ecadlib",
-    "status": "draft"
-  },
   "library.browser.other": {
     "en": "Other",
-    "status": "draft"
-  },
-  "library.browser.parts_hold_manufacturer_data_part_numbers": {
-    "en": "Parts hold manufacturer data: manufacturer part numbers, ratings and the symbols each part is drawn with. They come later.",
     "status": "draft"
   },
   "library.browser.place": {
@@ -4551,18 +4491,6 @@
     "en": "Sensors",
     "status": "draft"
   },
-  "library.browser.shared_libraries_come_later": {
-    "en": "Shared libraries come later",
-    "status": "draft"
-  },
-  "library.browser.snippets": {
-    "en": "Snippets",
-    "status": "draft"
-  },
-  "library.browser.snippets_are_small_circuits_you_reuse": {
-    "en": "Snippets are small circuits you reuse: a motor starter, a safety relay with its contacts. They come later.",
-    "status": "draft"
-  },
   "library.browser.source": {
     "en": "Source",
     "status": "draft"
@@ -4597,14 +4525,6 @@
   },
   "library.browser.title_blocks": {
     "en": "Title blocks",
-    "status": "draft"
-  },
-  "library.browser.title_blocks_and_frames_you_can": {
-    "en": "Title blocks and frames you can choose for a project's sheets. They come later.",
-    "status": "draft"
-  },
-  "library.browser.us_symbols_come_with_the_us": {
-    "en": "US symbols come with the US standard",
     "status": "draft"
   },
   "library.browser.used_n_time_in_this_project": {
@@ -5427,10 +5347,6 @@
     "en": "Rule",
     "status": "draft"
   },
-  "plc.slot_editor.the_part_catalogue_comes_later": {
-    "en": "The part catalogue comes later.",
-    "status": "draft"
-  },
   "plc.slot_editor.what_the_slot_is_for": {
     "en": "What the slot is for",
     "status": "draft"
@@ -5939,14 +5855,6 @@
     "en": "Click any page in the grid to preview it here.",
     "status": "draft"
   },
-  "publish.comes_with_output_sets": {
-    "en": "Comes with output sets",
-    "status": "draft"
-  },
-  "publish.dxf_export_comes_later": {
-    "en": "DXF export comes later",
-    "status": "draft"
-  },
   "publish.export_pdf": {
     "en": "Export PDF…",
     "status": "draft"
@@ -6101,10 +6009,6 @@
   },
   "reports.detail.contents": {
     "en": "Contents",
-    "status": "draft"
-  },
-  "reports.detail.export_csv_from_the_preview": {
-    "en": "Export CSV from the preview.",
     "status": "draft"
   },
   "reports.detail.flagged_marked": {
@@ -6607,10 +6511,6 @@
     "en": "Cancel, or leave Settings",
     "status": "draft"
   },
-  "settings.later.changing_a_key_comes_later": {
-    "en": "Changing a key comes later",
-    "status": "draft"
-  },
   "settings.later.collapse_or_expand_the_inspector": {
     "en": "Collapse or expand the inspector",
     "status": "draft"
@@ -6665,18 +6565,6 @@
   },
   "settings.later.n_symbols": {
     "en": "{n} symbols",
-    "status": "draft"
-  },
-  "settings.later.named_versions_and_automatic_backups_come": {
-    "en": "Named versions and automatic backups come later",
-    "status": "draft"
-  },
-  "settings.later.named_versions_and_backups": {
-    "en": "Named versions and backups",
-    "status": "draft"
-  },
-  "settings.later.open_an_ecadlib_comes_with_shared": {
-    "en": "Open an .ecadlib: comes with shared libraries",
     "status": "draft"
   },
   "settings.later.previous_and_next_page": {
@@ -7159,10 +7047,6 @@
     "en": "All defaults",
     "status": "draft"
   },
-  "settings.standards.another_standard": {
-    "en": "Another standard",
-    "status": "draft"
-  },
   "settings.standards.apply": {
     "en": "Apply",
     "status": "draft"
@@ -7211,16 +7095,8 @@
     "en": "{n} · based on IEC · {values} values · {styles} styles",
     "status": "draft"
   },
-  "settings.standards.named_standards_come_later": {
-    "en": "Named standards come later",
-    "status": "draft"
-  },
   "settings.standards.no_value_of_its_own": {
     "en": "no value of its own",
-    "status": "draft"
-  },
-  "settings.standards.open_a_standard_from_an_ecadlib": {
-    "en": "Open a standard from an .ecadlib file, or save this project's values as your own house standard (Make a standard…).",
     "status": "draft"
   },
   "settings.standards.page_uses": {
@@ -7265,10 +7141,6 @@
   },
   "settings.standards.standard_name_2": {
     "en": "Standard: {name}",
-    "status": "draft"
-  },
-  "settings.standards.tags_cr1_m1_tb1_nfpa_79": {
-    "en": "Tags CR1, M1, TB1. NFPA 79 wire colours, NEMA and JIC symbols, AWG sizes, ANSI sheets. Comes later.",
     "status": "draft"
   },
   "settings.standards.tags_k01_cab1_pump_connection_points": {
@@ -7799,10 +7671,6 @@
     "en": "in the Book · {in_book}",
     "status": "draft"
   },
-  "shell.new_page.panel_layout_pages_come_with_the": {
-    "en": "Panel layout pages come with the panel layout page.",
-    "status": "draft"
-  },
   "shell.placing.as_t_iec_built_in": {
     "en": "as {t} · IEC built-in",
     "status": "draft"
@@ -8071,10 +7939,6 @@
     "en": "90° only",
     "status": "draft"
   },
-  "shell.toggles.one_grid_style_for_now_dots": {
-    "en": "One grid style for now: dots.",
-    "status": "draft"
-  },
   "shell.toggles.ortho_settings": {
     "en": "Ortho settings",
     "status": "draft"
@@ -8139,10 +8003,6 @@
     "en": "Account",
     "status": "draft"
   },
-  "shell.top_bar.accounts_come_later": {
-    "en": "Accounts come later",
-    "status": "draft"
-  },
   "shell.top_bar.agent_off": {
     "en": "Agent off",
     "status": "draft"
@@ -8175,10 +8035,6 @@
     "en": "Help",
     "status": "draft"
   },
-  "shell.top_bar.help_comes_later": {
-    "en": "Help comes later",
-    "status": "draft"
-  },
   "shell.top_bar.hide_the_agent_banner": {
     "en": "Hide the agent banner",
     "status": "draft"
@@ -8209,10 +8065,6 @@
   },
   "shell.top_bar.share": {
     "en": "Share",
-    "status": "draft"
-  },
-  "shell.top_bar.share_coming": {
-    "en": "Share (coming)",
     "status": "draft"
   },
   "shell.top_bar.show_the_agent_banner": {
@@ -9169,14 +9021,6 @@
   },
   "workspace.frame.regenerate_all": {
     "en": "Regenerate all",
-    "status": "draft"
-  },
-  "workspace.frame.renumbering_wires_comes_later_renumber_on": {
-    "en": "Renumbering wires comes later; renumber on the page.",
-    "status": "draft"
-  },
-  "workspace.frame.the_report_generator_comes_later": {
-    "en": "The report generator comes later.",
     "status": "draft"
   },
   "workspace.frame.undrawn_not_drawn": {

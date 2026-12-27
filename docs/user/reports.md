@@ -638,4 +638,4 @@ With a report page shown, Draw's first ribbon tab is about that page:
 ## Limits
 
 - The terminal plans and the PLC lists cannot be changed as [a report](#change-what-a-report-lists): each has one built-in table layout.
-- The parts catalogue comes later.
+- There is no parts catalogue: a part is typed on its device.

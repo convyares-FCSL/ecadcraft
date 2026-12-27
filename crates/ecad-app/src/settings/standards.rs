@@ -28,10 +28,6 @@ use crate::shell::app::App;
 use crate::shell::bar;
 use ecad_widgets::tokens::{space, ui_type};
 
-/// A standard's card, and the tag in its corner.
-const CARD_H: f32 = 84.0;
-const TAG: egui::Vec2 = egui::vec2(52.0, 20.0);
-
 /// Entry widths: a value, a standard's name, a project's path.
 const VALUE_WIDTH: f32 = 160.0;
 const NAME_WIDTH: f32 = 200.0;
@@ -56,8 +52,6 @@ pub(crate) const CATALOGUE_LIST_W: f32 = 232.0;
 pub(crate) const DETAIL_W: f32 = 420.0;
 /// The detail's width in a short window.
 const DETAIL_MIN_W: f32 = 300.0;
-/// The standards cards: IEC in use; US and another standard come later.
-pub(crate) const CARD_IEC: &str = "ecad.standards.card.iec";
 /// The standard header and its parts.
 pub const HEADER: &str = "ecad.standards.header";
 pub const MAKE: &str = "ecad.standards.header.make";
@@ -356,15 +350,12 @@ fn level_words(s: Source) -> String {
 pub fn show(t: &mut App, ui: &mut egui::Ui) {
     sync(t);
     let writable = t.project_open() && !t.header().read_only;
-    // The standards as cards across the top, the standard header's actions
-    // under them, then the catalogues as a list at the left, the table, and the detail at the
+    // The standard in use and its actions across the top, then the catalogues as a list at the left, the table, and the detail at the
     // right.
     let full = ui.max_rect();
     let pad = space::XL + space::S;
     let top = egui::Rect::from_min_max(egui::pos2(full.left() + pad, full.top() + space::L), egui::pos2(full.right() - pad, full.bottom()));
     let used = crate::settings::in_rect(ui, top, "ecad.standards.top", |ui| {
-        standard_cards(ui);
-        ui.add_space(space::S);
         header_ui(t, ui, writable);
         ui.add_space(space::M);
         ui.min_rect().bottom()
@@ -472,81 +463,6 @@ pub fn show(t: &mut App, ui: &mut egui::Ui) {
 pub(crate) fn name_in_use(t: &mut App) -> String {
     let own = t.read_doc(|d| d.standard().map(|s| s.header.name.to_string())).flatten();
     own.unwrap_or_else(|| crate::text::label(crate::settings::STANDARD).to_string())
-}
-
-/// The standards as three cards: IEC, in use; US and another standard, which come
-/// with named standards.
-fn standard_cards(ui: &mut egui::Ui) {
-    let s = ecad_widgets::SHELL;
-    let gap = space::L;
-    let w = ((ui.available_width() - 2.0 * gap) / 3.0).max(120.0);
-    let cards = [
-        ("IEC", tr!("settings.standards.tags_k01_cab1_pump_connection_points")),
-        ("US", tr!("settings.standards.tags_cr1_m1_tb1_nfpa_79")),
-        (tr!("settings.standards.another_standard"), tr!("settings.standards.open_a_standard_from_an_ecadlib")),
-    ];
-    // A longer description (another language) makes every card taller, so the words stay inside the frame.
-    let tall = cards
-        .iter()
-        .map(|(_, body)| ui.painter().layout(body.to_string(), bar::font(ui, ui_type::SMALL), ecad_widgets::color(s.text_2), w - 32.0).size().y)
-        .fold(0.0_f32, f32::max);
-    let card_h = CARD_H.max(40.0 + tall + space::M);
-    ui.horizontal(|ui| {
-        ui.spacing_mut().item_spacing.x = gap;
-        for (i, (title, body)) in cards.iter().enumerate() {
-            let on = i == 0;
-            let (r, resp) = ui.allocate_exact_size(egui::vec2(w, card_h), egui::Sense::hover());
-            if on {
-                resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::RadioButton, true, true, *title));
-                ecad_widgets::prim::author_id(&resp, CARD_IEC);
-            } else {
-                resp.on_hover_text(tr!("settings.standards.named_standards_come_later"));
-            }
-            let p = ui.painter();
-            let corner = ecad_widgets::style::corner(8.0);
-            p.rect_filled(r, corner, ecad_widgets::color(if on { s.accent_soft } else { s.panel }));
-            let edge = egui::Stroke::new(if on { 1.5 } else { 1.0 }, ecad_widgets::color(if on { s.accent } else { s.line }));
-            p.rect_stroke(r, corner, edge, egui::StrokeKind::Inside);
-            let dot = egui::pos2(r.left() + 20.0, r.top() + 22.0);
-            p.circle_stroke(
-                dot,
-                7.0,
-                egui::Stroke::new(ecad_widgets::tokens::line::SELECTED_PX, ecad_widgets::color(if on { s.accent } else { s.text_3 })),
-            );
-            if on {
-                p.circle_filled(dot, 3.5, ecad_widgets::color(s.accent));
-            }
-            let ink = ecad_widgets::color(if on { s.text } else { s.text_2 });
-            p.text(
-                egui::pos2(dot.x + 14.0, dot.y),
-                egui::Align2::LEFT_CENTER,
-                *title,
-                ecad_widgets::style::ui_font(ecad_widgets::tokens::ui_type::TITLE.size),
-                ink,
-            );
-            if on {
-                let tag = egui::Rect::from_min_size(
-                    egui::pos2(r.right() - TAG.x - ecad_widgets::tokens::space::L, r.top() + ecad_widgets::tokens::space::L),
-                    TAG,
-                );
-                p.rect_stroke(
-                    tag,
-                    ecad_widgets::style::corner(4.0),
-                    egui::Stroke::new(ecad_widgets::tokens::line::HAIRLINE_PX, ecad_widgets::color(s.accent)),
-                    egui::StrokeKind::Inside,
-                );
-                p.text(
-                    tag.center(),
-                    egui::Align2::CENTER_CENTER,
-                    tr!("plc.list.in_use"),
-                    bar::font(ui, ui_type::SMALL),
-                    ecad_widgets::color(s.accent_text),
-                );
-            }
-            let g = p.layout(body.to_string(), bar::font(ui, ui_type::SMALL), ecad_widgets::color(s.text_2), r.width() - 32.0);
-            p.with_clip_rect(r.shrink(2.0)).galley(egui::pos2(r.left() + 16.0, r.top() + 40.0), g, ecad_widgets::color(s.text_2));
-        }
-    });
 }
 
 fn detail_ui(t: &mut App, ui: &mut egui::Ui, writable: bool) {
@@ -702,6 +618,7 @@ fn header_ui(t: &mut App, ui: &mut egui::Ui, writable: bool) {
         .ok()
     });
     let Some((name, values, styles)) = read else { return };
+    let built_in = name.is_none();
     let mut line: Option<StandardParams> = None;
     let mode = t.settings.standards.header.clone();
     let esc = crate::shell::keys::escape_pressed(ui.ctx());
@@ -739,6 +656,14 @@ fn header_ui(t: &mut App, ui: &mut egui::Ui, writable: bool) {
             }
         });
     });
+    // What the built-in standard is; a standard of the project's own says what it holds in its line.
+    if built_in {
+        ui.label(
+            RichText::new(tr!("settings.standards.tags_k01_cab1_pump_connection_points"))
+                .font(bar::font(ui, ui_type::SMALL))
+                .color(ecad_widgets::color(ecad_widgets::SHELL.text_2)),
+        );
+    }
     if !writable {
         if mode != HeaderMode::Idle {
             t.settings.standards.header = HeaderMode::Idle;
