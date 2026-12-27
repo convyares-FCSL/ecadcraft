@@ -249,7 +249,7 @@ pub(crate) fn plan_save(
     }
     // One the standard has is replaced for this project alone, by a record over it.
     let id = there.map_or_else(|| StyleRef::Own(ids.fresh::<u128>()), |(id, _)| id);
-    let after = StyleRecord::new(name, StyleBody::Connector(pattern));
+    let after = StyleRecord::new(name, StyleBody::Connector(Box::new(pattern)));
     crate::styles::check_record(doc, &CATALOGUE, &id, StyleLayer::Project, &after)?;
     let before = record(doc, StyleLayer::Project, StyleCatalogue::Connector, &id).cloned();
     if before.as_ref() == Some(&after) {

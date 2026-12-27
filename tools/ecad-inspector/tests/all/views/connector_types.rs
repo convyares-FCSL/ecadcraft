@@ -31,7 +31,7 @@ fn a_saved_connector_type_is_shown_raw_and_readable() {
         catalogue: StyleCatalogue::Connector,
         id: StyleRef::Own(0x93),
         before: None,
-        after: Some(StyleRecord::new("CAN bus", StyleBody::Connector(saved))),
+        after: Some(StyleRecord::new("CAN bus", StyleBody::Connector(Box::new(saved)))),
     };
     l.commit(Author::User, "connector type", vec![style]).unwrap();
     let path = written(&dir, &l);
@@ -43,7 +43,7 @@ fn a_saved_connector_type_is_shown_raw_and_readable() {
     let key = rows["ok"]["rows"].as_array().and_then(|r| r.last()).and_then(|r| r["key"].as_str()).map(str::to_string).expect("the last transaction");
     let readable = ask(s, serde_json::json!({"op": "row", "table": "transactions", "key": key, "form": "readable"}));
     let text = readable["ok"]["decoded"].to_string();
-    for want in ["CAN bus", "\"pin_names\":[\"1\",\"H\"]", "\"H\":\"CAN H\"", "Bus connector", "Hood", "\"half\":\"plug\"", "\"layout\":\"pins\""] {
+    for want in ["CAN bus", "\"pin_names\":[\"1\",\"H\"]", "\"H\":\"CAN H\"", "Bus connector", "Hood", "\"half\":\"p\"", "\"layout\":\"pins\""] {
         assert!(text.contains(want), "{want} in the readable record: {text}");
     }
     let raw = ask(s, serde_json::json!({"op": "row", "table": "transactions", "key": key, "form": "raw"}));

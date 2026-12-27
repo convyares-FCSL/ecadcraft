@@ -304,7 +304,7 @@ impl StyleRecord {
 pub enum StyleBody {
     Cable(CableType),
     /// A connector saved to make others from.
-    Connector(SavedConnector),
+    Connector(Box<SavedConnector>),
     Frame(FrameStyle),
     Gland(GlandType),
     #[serde(rename = "heattransfer")]
@@ -327,7 +327,7 @@ impl StyleBody {
     pub fn empty(catalogue: StyleCatalogue) -> StyleBody {
         match catalogue {
             StyleCatalogue::Cable => StyleBody::Cable(CableType::default()),
-            StyleCatalogue::Connector => StyleBody::Connector(SavedConnector::default()),
+            StyleCatalogue::Connector => StyleBody::Connector(Box::default()),
             StyleCatalogue::Frame => StyleBody::Frame(FrameStyle::default()),
             StyleCatalogue::Gland => StyleBody::Gland(GlandType::default()),
             StyleCatalogue::Location => StyleBody::Location(LocationStyle::default()),
@@ -381,7 +381,7 @@ impl StyleBody {
     pub fn is_empty(&self) -> bool {
         match self {
             StyleBody::Cable(c) => *c == CableType::default(),
-            StyleBody::Connector(c) => *c == SavedConnector::default(),
+            StyleBody::Connector(c) => **c == SavedConnector::default(),
             StyleBody::Gland(g) => *g == GlandType::default(),
             StyleBody::Page(p) => *p == PageType::default(),
             StyleBody::PartType(ListedPartType {}) => true,

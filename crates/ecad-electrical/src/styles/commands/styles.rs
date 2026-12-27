@@ -594,7 +594,8 @@ pub(crate) fn plan_style(doc: &Document, ids: &mut IdAllocator, cat: &Catalogue,
             .as_ref()
             .and_then(|from| crate::connectors::saved::get(doc, from))
             .filter(|_| cat.catalogue == ecad_model::StyleCatalogue::Connector);
-        let whole = whole.map(|c| ecad_model::objects::styles::StyleRecord::new(&name, ecad_model::objects::styles::StyleBody::Connector(c.clone())));
+        let whole = whole
+            .map(|c| ecad_model::objects::styles::StyleRecord::new(&name, ecad_model::objects::styles::StyleBody::Connector(Box::new(c.clone()))));
         let rec = styles::with_fields(cat, whole.as_ref(), Some(&name), &copied)?;
         styles::check_record(doc, cat, &id, layer, &rec)?;
         let op = Op::SetStyle { layer, catalogue: cat.catalogue, id: id.clone(), before: None, after: Some(rec) };

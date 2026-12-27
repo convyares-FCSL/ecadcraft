@@ -730,7 +730,7 @@ impl<'a> Select<'a> {
                 list(ui, false);
             } else {
                 // Opened at the option chosen; from there it scrolls as the person scrolls it.
-                let seen = ui.id().with("opened");
+                let seen = ui.scope_id().with("opened");
                 let now = ui.ctx().cumulative_frame_nr();
                 let last = ui.data_mut(|d| d.get_temp::<u64>(seen));
                 ui.data_mut(|d| d.insert_temp(seen, now));

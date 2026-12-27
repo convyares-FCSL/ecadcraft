@@ -226,6 +226,7 @@ pub(crate) fn save_as(ui: &mut egui::Ui, id: &str, state: &mut SaveAs, own: &[St
                 .char_limit(ecad_model::objects::styles::MAX_NAME_CHARS)
                 .width(NAME_W)
                 .show(ui);
+            ui.add_space(space::S);
             let words = if taken { tr!("settings.connector_types.replace") } else { tr!("settings.connector_types.save") };
             let ok = ui.add(prim::Button::new(words).small());
             author_id(&ok, &format!("{id}.save_type"));

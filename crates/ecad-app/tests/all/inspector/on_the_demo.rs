@@ -218,7 +218,7 @@ fn a_connectors_pin_descriptions_are_typed_and_hovered_and_it_is_saved_as_a_type
             .into_iter()
             .find(|(t, ..)| {
                 let point = &d.connection_points()[t];
-                point.device() == Some(device) && point.label.as_ref().is_some_and(|l| l.to_string() == pin)
+                point.device() == Some(device) && point.label.as_deref() == Some(pin)
             })
             .unwrap();
         screen(h, p.x, p.y)

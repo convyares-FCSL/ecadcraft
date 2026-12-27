@@ -525,7 +525,7 @@ pub(crate) fn fixture() -> Fixture {
                 before: None,
                 after: Some(ecad_model::objects::styles::StyleRecord::new(
                     "CAN bus",
-                    ecad_model::objects::styles::StyleBody::Connector(ecad_model::objects::styles::SavedConnector {
+                    ecad_model::objects::styles::StyleBody::Connector(Box::new(ecad_model::objects::styles::SavedConnector {
                         connector: ecad_model::objects::devices::Connector {
                             pin_names: ["1", "H", "L"].into_iter().map(|n| n.parse().unwrap()).collect(),
                             pin_descriptions: [("H", "CAN H"), ("L", "CAN L")]
@@ -549,7 +549,7 @@ pub(crate) fn fixture() -> Fixture {
                             })
                         }],
                         layout: Some(ecad_model::objects::styles::ConnectorLayout::Row),
-                    }),
+                    })),
                 )),
             },
             // With it, a gland type with every field.
