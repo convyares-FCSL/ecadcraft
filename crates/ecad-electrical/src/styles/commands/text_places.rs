@@ -662,7 +662,8 @@ fn resolve_line(doc: &Document, p: &TextplaceParams) -> Result<RepresentationId,
                 return Err(CmdError::NotFound(ecad_model::Noun::Wire));
             }
             // Its own lines: another wire on one of its connection points has a line there too.
-            let own = |r: &ecad_model::RouteId| crate::wires::routes::wire_of_route(doc, *r) == Some(w);
+            let on = crate::wires::routes::LineWires::new(doc);
+            let own = |r: &ecad_model::RouteId| on.drawn(*r).contains(&w);
             let lines: Vec<RepresentationId> = crate::wires::routes::routes_of_wire(doc, w).into_iter().filter(own).flat_map(lines_of).collect();
             match lines.as_slice() {
                 [one] => Ok(*one),
@@ -712,6 +713,14 @@ fn place_wire_label(p: &TextplaceParams, cx: &mut Cx<'_>) -> Result<Outcome<Text
     if let Some(why) = to.and_then(|s| crate::wires::labels::not_shown_at(doc, r, s, cx.look)) {
         return Err(CmdError::refused(format!("{why}. Nothing was changed.")));
     }
+    // On a line several wires have a stretch of: the label named by its number, else the one of the stretch it goes to.
+    let on = crate::wires::labels::on_stretches(doc, r, cx.look);
+    let named = on.iter().find(|x| match (p.place, to) {
+        (Some(n), _) => x.n == n,
+        (None, Some(s)) => x.from <= s && s <= x.to,
+        (None, None) => false,
+    });
+    let which = named.map_or(which, |x| Which::Stretch(*x));
     let op = match (another, to) {
         (true, Some(to)) => another_place_op(doc, rep, r, to, cx.look)?,
         _ => wire_label_op(doc, rep, which, p.at.map(|a| a.0))?,
@@ -892,6 +901,16 @@ pub(crate) fn label_places(route: &ecad_model::Route, which: Which, at: Option<e
             v
         }
         (Which::Leg(l), None) => others(l),
+        (Which::Stretch(x), at) => {
+            let mut places = route.label_places();
+            let to = at.map(along).transpose()?;
+            match (x.stored.and_then(|s| places.iter().position(|p| *p == s)), to) {
+                (Some(i), Some(to)) => places.splice(i..=i, [to]).for_each(drop),
+                (Some(i), None) => _ = places.remove(i),
+                (None, to) => places.extend(to),
+            }
+            places
+        }
         (Which::End(_), _) => return Err(CmdError::refused(END_STAYS)),
         (Which::Place(n), at) => {
             let mut places = route.label_places();

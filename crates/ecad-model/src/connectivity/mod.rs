@@ -40,6 +40,7 @@
 
 pub mod derive;
 pub mod jumper_bars;
+pub mod line_runs;
 pub mod number_pattern;
 pub mod potential_names;
 pub mod source;

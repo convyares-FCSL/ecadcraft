@@ -244,8 +244,14 @@ pub fn crossings(doc: &Document, page: PageId, from: Pt, to: Pt, tol: f64) -> Cr
             }
         }
     }
+    let lines = crate::wires::routes::LineWires::new(doc);
     for ((r, c), m) in meets {
         match m.first {
+            // The wire that runs along the line there; where several do, the one the line stands for.
+            Some((along, at)) if c.wire().is_some() => {
+                let there = doc.routes().get(&r).and_then(|x| x.along(at)).and_then(|(s, _)| lines.alone_at(r, s));
+                out.members.push(Crossing { route: r, position: there.map_or(c, CorePosition::Wire), at, along });
+            }
             Some((along, at)) => out.members.push(Crossing { route: r, position: c, at, along }),
             None if m.touched => out.touched.extend(c.wire()),
             None => {}

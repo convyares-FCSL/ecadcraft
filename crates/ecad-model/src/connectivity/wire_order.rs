@@ -319,7 +319,8 @@ pub fn cores(doc: &Document, ops: &[Op]) -> Vec<Op> {
 /// The screens pass, run in the same transaction after [`cores`]: a cable's core whose line lands on another line (a T,
 /// also beyond an arrow), as where several cables' screens join at one shell, runs between the cable's own two ends. Its
 /// wire keeps the end its line lands on and takes, for the other, a point the line leads to on a device the cable's other
-/// cores go to from there. `ops` are the transaction's, those of the earlier passes included.
+/// cores go to from there; where neither end is the cable's, both are points the line leads to. `ops` are the
+/// transaction's, those of the earlier passes included.
 ///
 /// # Semantics
 /// - Only cores of the cables `ops` make or change move to other ends; a net whose order a person fixed stays as it is.
@@ -613,14 +614,14 @@ impl Screens {
 
 /// What the walk of a net goes through: a line, or a name that joins lines (its lowest point).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-enum Along {
+pub(super) enum Along {
     Line(RouteId),
     Name(ConnectionPointId),
 }
 
 /// One line or name of a net.
 #[derive(Default)]
-struct NetPlace {
+pub(super) struct NetPlace {
     /// The device point at each end of a line.
     points: [Option<ConnectionPointId>; 2],
     /// The line or name at each end of a line.
@@ -637,7 +638,7 @@ impl NetPlace {
 }
 
 /// The lines and names joined to line `start`, itself included.
-fn joined_lines(doc: &Document, start: RouteId) -> BTreeMap<Along, NetPlace> {
+pub(super) fn joined_lines(doc: &Document, start: RouteId) -> BTreeMap<Along, NetPlace> {
     let mut names: BTreeMap<ConnectionPointId, (ConnectionPointId, Vec<ConnectionPointId>)> = BTreeMap::new();
     let mut out = BTreeMap::new();
     let mut open = vec![Along::Line(start)];
@@ -1699,7 +1700,7 @@ impl<'a> Rewrite<'a> {
     /// The ends `core`, on `wire`, has by the cable's other cores ([`screens`]), when they are not those of the wire.
     fn own_ends(&self, far: &FarDevices, core: &Core, wire: &Wire) -> Option<[ConnectionPointId; 2]> {
         let doc = self.doc;
-        [0, 1].into_iter().find_map(|i| {
+        let one = [0, 1].into_iter().find_map(|i| {
             let (here, there) = (wire.ends[i], wire.ends[1 - i]);
             let own = self.device(here)?;
             let to = doc.routes_at(here).find_map(|line| {
@@ -1713,6 +1714,15 @@ impl<'a> Rewrite<'a> {
             let mut ends = wire.ends;
             ends[1 - i] = to;
             Some(ends)
+        });
+        // On a line drawn past several joints the wire found may have neither of the cable's two ends.
+        one.or_else(|| {
+            let [a, b] = wire.ends;
+            let line = doc.routes_at(a).chain(doc.routes_at(b)).find(|r| wire_of_route(doc, *r) == core.wire())?;
+            let points = points_of_line(doc, line);
+            let nearest = |d: DeviceId| points.iter().copied().filter(|t| self.device(*t) == Some(d)).min_by_key(|t| self.point_order(*t));
+            let ways = if core.is_drain() { &far.all } else { &far.fixed };
+            ways.keys().filter(|[a, b]| a < b).filter_map(|w| Some([nearest(w[0])?, nearest(w[1])?])).min_by_key(|w| w.map(|t| self.point_order(t)))
         })
     }
 }

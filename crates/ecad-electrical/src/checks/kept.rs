@@ -142,9 +142,10 @@ impl Checks {
         for a in doc.aids().keys() {
             ch.set(Key::Aid(*a), aid_checks(doc, *a));
         }
+        let of = crate::wires::routes::LineWires::new(doc);
         for k in doc.cables().keys() {
             ch.set(Key::CableReferences(*k), reference_checks(doc, *k));
-            ch.set(Key::Cable(*k), cable_checks_in(&mut places, *k));
+            ch.set(Key::Cable(*k), cable_checks_in(&mut places, &of, *k));
         }
         for page in doc.pages().keys() {
             ch.set(Key::Page(*page), page_checks(doc, *page, m));
@@ -600,8 +601,9 @@ impl Checks {
         for k in &scope.cable_references {
             self.set(Key::CableReferences(*k), reference_checks(doc, *k));
         }
+        let of = crate::wires::routes::LineWires::new(doc);
         for k in &scope.cables {
-            self.set(Key::Cable(*k), cable_checks_in(&mut places, *k));
+            self.set(Key::Cable(*k), cable_checks_in(&mut places, &of, *k));
         }
         // The own rows of the pages the re-checked wires are on, and of the pages
         // that had a row (a wire removed or recoloured there).

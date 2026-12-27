@@ -21,11 +21,11 @@ pub fn reference_checks(doc: &Document, k: CableId) -> Vec<Check> {
 
 /// The checks of cable `k`: a provisional tag; a tag another cable or a device holds.
 pub fn cable_checks(doc: &Document, k: ecad_model::CableId) -> Vec<Check> {
-    cable_checks_in(&mut Places::new(doc), k)
+    cable_checks_in(&mut Places::new(doc), &wires::routes::LineWires::new(doc), k)
 }
 
-/// As [`cable_checks`], reading the book and grids through `places`.
-pub(crate) fn cable_checks_in(places: &mut Places<'_>, k: ecad_model::CableId) -> Vec<Check> {
+/// As [`cable_checks`], reading the book and grids through `places` and the wires of lines through `of`.
+pub(crate) fn cable_checks_in(places: &mut Places<'_>, of: &wires::routes::LineWires<'_>, k: ecad_model::CableId) -> Vec<Check> {
     let doc = places.doc();
     let mut out = Vec::new();
     // A cable not drawn yet has one Note row and no core rows; its
@@ -46,7 +46,7 @@ pub(crate) fn cable_checks_in(places: &mut Places<'_>, k: ecad_model::CableId) -
     }
     crate::devices::network::cable_checks(places, k, &mut out);
     out.extend(crate::cables::value_checks(doc, k, drawn));
-    core_place_checks(doc, k, &mut out);
+    core_place_checks(doc, of, k, &mut out);
     slash_checks(doc, k, &mut out);
     // Every core is connected at both ends or marked spare.
     let open = if drawn { crate::styles::cable::open_cores(doc, k) } else { Vec::new() };
@@ -136,13 +136,13 @@ fn slash_checks(doc: &Document, k: ecad_model::CableId, out: &mut Vec<Check>) {
 /// The rows of cable `k`'s cores on lines: a core whose line has one end
 /// landed, and a core whose stored place is not the one its line now gives
 /// ([`ecad_model::connectivity::wire_order::core_position`]). Reads only the cable's own cores and their lines.
-pub(super) fn core_place_checks(doc: &Document, k: ecad_model::CableId, out: &mut Vec<Check>) {
+pub(super) fn core_place_checks(doc: &Document, of: &wires::routes::LineWires<'_>, k: ecad_model::CableId, out: &mut Vec<Check>) {
     let Some(cable) = doc.cables().get(&k) else { return };
     let name = crate::cables::cable_title(doc, k);
     for (i, m) in cable.cores.iter().enumerate() {
         let core = m.label_str().map(str::to_string).unwrap_or_else(|| (i + 1).to_string());
         if let ecad_model::CorePosition::Wire(w) = m.position {
-            if let Some(now) = wire_core_stale(doc, w) {
+            if let Some(now) = wire_core_stale(doc, of, w) {
                 let (page, at) = if doc.wires().contains_key(&w) { conductor_place(doc, w, None) } else { (None, None) };
                 let said = Sentence::new("{name} core {core}: stored on a wire, but {now}.")
                     .with("name", Fill::own(name.clone()))
@@ -183,11 +183,11 @@ pub(super) fn core_place_checks(doc: &Document, k: ecad_model::CableId, out: &mu
 /// Why a core stored on wire `w` is stale, in words: the wire is gone, or lines land at its ends
 /// but none of them carries it. `None` when it holds (a wire with no line at its ends, made by a
 /// command that draws none, is not judged).
-pub(super) fn wire_core_stale(doc: &Document, w: WireId) -> Option<&'static str> {
+pub(super) fn wire_core_stale(doc: &Document, of: &wires::routes::LineWires<'_>, w: WireId) -> Option<&'static str> {
     let Some(wire) = doc.wires().get(&w) else { return Some("its wire is gone") };
     let mut lines = wire.ends.iter().flat_map(|t| doc.routes_at(*t)).peekable();
     lines.peek()?;
-    let carried = lines.any(|r| ecad_model::connectivity::wire_order::wire_of_route(doc, r) == Some(w));
+    let carried = lines.any(|r| ecad_model::connectivity::wire_order::wire_of_route(doc, r) == Some(w) || of.drawn(r).contains(&w));
     (!carried).then_some("no line carries that wire now")
 }
 

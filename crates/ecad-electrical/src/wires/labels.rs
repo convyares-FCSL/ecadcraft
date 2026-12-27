@@ -39,7 +39,7 @@ pub struct WireLabel {
 }
 
 /// Which label of a line one is, where a line may show several.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
 pub enum Which {
     /// The line's one label.
     #[default]
@@ -49,8 +49,24 @@ pub enum Which {
     /// The number shown at several places: the number itself is 0, its copies follow in the order they were made
     /// ([`ecad_model::Route::label_places`]).
     Place(usize),
+    /// A label of a line that goes on past a joint, where several wires each have a stretch of it to themselves.
+    Stretch(OnStretch),
     /// Where the wire goes, at the first (0) or the last (1) point of its line.
     End(usize),
+}
+
+/// One label of a line whose stretches belong to different wires.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct OnStretch {
+    /// Its place among the line's labels.
+    pub n: usize,
+    /// The part of the line it may stand on, in millimetres along it.
+    pub from: f64,
+    pub to: f64,
+    /// Where a person placed it ([`ecad_model::Route::label_places`]).
+    pub stored: Option<f64>,
+    /// Whether its stretch shows the number before it as well.
+    pub copy: bool,
 }
 
 /// The number an end's label has among its line's ([`Which::number`]), past every leg and place.
@@ -62,6 +78,7 @@ impl Which {
         match self {
             Which::Only => None,
             Which::Leg(n) | Which::Place(n) => Some(n),
+            Which::Stretch(x) => Some(x.n),
             Which::End(n) => Some(END_NUMBERS + n),
         }
     }
@@ -89,7 +106,9 @@ pub fn numbers_shown(doc: &Document, page: PageId, m: &dyn Look) -> Vec<(ecad_mo
     let one = |(i, _, form, which): &(usize, _, _, Which)| {
         let (rep, w, _) = on.routes.get(*i)?;
         let Subject::Route(r) = doc.representations().get(rep)?.subject else { return None };
-        let number = matches!(which, Which::Only | Which::Place(_)) && doc.wires().get(w)?.busbar.is_none() && text_cable(doc, *w).is_none();
+        let number = matches!(which, Which::Only | Which::Place(_) | Which::Stretch(_))
+            && doc.wires().get(w)?.busbar.is_none()
+            && text_cable(doc, *w).is_none();
         number.then_some((r, *w, *form))
     };
     let mut out: Vec<_> = on.chosen.iter().filter_map(one).collect();
@@ -130,7 +149,8 @@ fn shows(
 pub fn not_shown_at(doc: &Document, r: ecad_model::RouteId, s: f64, m: &dyn Look) -> Option<&'static str> {
     let route = doc.routes().get(&r)?;
     let lines = LineWires::new(doc);
-    let Some(c) = lines.wire(r) else { return Some("That line has no wire yet, so it has no number to show") };
+    let on = lines.stretches(r).into_iter().find(|x| s <= x.to).map(|x| x.wire);
+    let Some(c) = on.or_else(|| lines.wire(r)) else { return Some("That line has no wire yet, so it has no number to show") };
     match shows(doc, &lines, route.page, c, m, &crate::styles::wire::WireDraws::new(doc)) {
         Err(why) => Some(why),
         Ok(Shows::Busbar(_)) => Some("A busbar shows its tag once a page, above its first run"),
@@ -195,6 +215,15 @@ impl WireLabel {
         let (was, _) = off(&(a, b, start), self.at);
         let (s, _) = off(&(a, b, start), to);
         let s = s.clamp(room, len - room);
+        // One of several wires' labels on a line stays on its own wire's stretch.
+        let s = match self.which {
+            Which::Stretch(x) => {
+                let (low, high) = ((x.from - start).max(0.0), (x.to - start).min(len));
+                let room = room.min((high - low).max(0.0) / 2.0);
+                s.clamp(low + room, (high - room).max(low + room))
+            }
+            _ => s,
+        };
         let by = (s - was) / len;
         Some((start + s, Pt::new((b.x - a.x) * by, (b.y - a.y) * by)))
     }
@@ -421,6 +450,9 @@ fn busbar_first_runs(doc: &Document, routes: &[(RepresentationId, WireId, Vec<Pt
 /// their labels are not shown). `m` measures the labels; `lines`: the wires of the page's lines, read once for the page.
 ///
 /// # Semantics
+/// - A line that goes on past a joint, with a stretch that is one cable's core and another that is another wire's, has a
+///   label for each stretch.
+///
 /// Labels are placed in route order, texts beside their wires before inline numbers. Where each may stand is told in
 /// [`super::label_places`].
 pub fn labels_measured(
@@ -547,6 +579,8 @@ fn chosen_on(
     // Where a person placed each route's label: the segment and the point on it, while that point is still on the route.
     let mut anchors: Vec<Vec<f64>> = Vec::new();
     let mut legs_of: Vec<Vec<(Pt, Pt, f64)>> = Vec::new();
+    // The stretch each is of a line that several wires have a stretch of; none for a whole line.
+    let mut stretches: Vec<Option<Stretch>> = Vec::new();
     let mut drawn: Vec<ecad_model::RouteId> = Vec::new();
     let mut landings: Vec<Option<(Pt, Pt)>> = Vec::new();
     for r in doc.routes_on(page) {
@@ -554,7 +588,22 @@ fn chosen_on(
         if hidden.contains(&item) {
             continue;
         }
+        // A line that goes on past a joint has a label for the wire of each stretch.
+        let own = lines.stretches(r);
+        if own.iter().any(|x| own.first().is_some_and(|y| y.wire != x.wire)) {
+            for x in own {
+                let legs = clipped(&route.legs(), x.from, x.to);
+                routes.push((rid, x.wire, legs.first().map(|l| l.0).into_iter().chain(legs.iter().map(|l| l.1)).collect()));
+                anchors.push(route.label_places().into_iter().filter(|s| x.from <= *s && (*s < x.to || x.to >= length(route))).collect());
+                legs_of.push(legs);
+                stretches.push(Some(x));
+                landings.push(None);
+                drawn.push(r);
+            }
+            continue;
+        }
         if let Some(c) = lines.wire(r) {
+            stretches.push(None);
             routes.push((rid, c, route.points.clone()));
             anchors.push(route.label_places());
             legs_of.push(route.legs());
@@ -662,6 +711,7 @@ fn chosen_on(
             _ => chosen.push((*i, label.clone(), *form, *which)),
         }
     }
+    on_their_stretches(&mut chosen, &stretches, &anchors, &legs_of, &drawn);
     // Where each wire goes, at its ends: placed after the numbers, which they move aside for.
     if draws.label_shows.ends {
         for (i, (_, c, v)) in routes.iter().enumerate() {
@@ -670,12 +720,63 @@ fn chosen_on(
             if !room_for_both(v, h, to.iter().map(|(_, text)| m.family_width(doc, None, style, text))) {
                 continue;
             }
+            // Of a line's stretches, the first has its first end and the last its last.
+            let whole = |at: usize| drawn.get(at) != line.as_ref();
             for (e, text) in to {
+                if stretches.get(i).copied().flatten().is_some() && !if e == 0 { i == 0 || whole(i - 1) } else { whole(i + 1) } {
+                    continue;
+                }
                 chosen.push((i, plain(&text), ecad_model::connectivity::wiring::LabelForm::Above, Which::End(e)));
             }
         }
     }
     OnPage { routes, anchors, legs_of, landings, copies, chosen }
+}
+
+/// How long line `route` is.
+fn length(route: &ecad_model::Route) -> f64 {
+    route.legs().last().map_or(0.0, |(a, b, start)| start + a.dist(*b))
+}
+
+/// The parts of `legs` between `from` and `to` along the line, each still with where it starts on the whole line.
+fn clipped(legs: &[(Pt, Pt, f64)], from: f64, to: f64) -> Vec<(Pt, Pt, f64)> {
+    let part = |(a, b, start): &(Pt, Pt, f64)| {
+        let len = a.dist(*b);
+        let (s, e) = ((from - start).max(0.0), (to - start).min(len));
+        let at = |t: f64| Pt::new(a.x + (b.x - a.x) * t / len, a.y + (b.y - a.y) * t / len);
+        (e - s > 1e-6).then(|| (if s > 0.0 { at(s) } else { *a }, if e < len { at(e) } else { *b }, start + s))
+    };
+    legs.iter().filter_map(part).collect()
+}
+
+/// Names each of the `chosen` labels on a stretch by its number on the whole line, with the part of it it may stand on.
+fn on_their_stretches(
+    chosen: &mut [(usize, ecad_model::connectivity::wiring::Label, ecad_model::connectivity::wiring::LabelForm, Which)],
+    stretches: &[Option<Stretch>], anchors: &[Vec<f64>], legs_of: &[Vec<(Pt, Pt, f64)>], drawn: &[ecad_model::RouteId],
+) {
+    let mut numbers: BTreeMap<ecad_model::RouteId, usize> = BTreeMap::new();
+    for (i, _, _, which) in chosen {
+        let (Some(on), Some(r)) = (stretches.get(*i).copied().flatten(), drawn.get(*i)) else { continue };
+        let places = anchors.get(*i).map(Vec::as_slice).unwrap_or_default();
+        let leg = if let Which::Leg(k) = which { legs_of.get(*i).and_then(|l| l.get(*k)) } else { None };
+        let (from, to) = leg.map_or((on.from, on.to), |(a, b, start)| (*start, start + a.dist(*b)));
+        let (stored, copy) = match which {
+            Which::Place(p) => (places.get(*p).copied(), *p > 0),
+            _ => (places.iter().copied().find(|s| from <= *s && *s <= to), false),
+        };
+        let n = numbers.entry(*r).or_default();
+        *which = Which::Stretch(OnStretch { n: *n, from, to, stored, copy });
+        *n += 1;
+    }
+}
+
+/// The labels line `r` shows, each as the label of one stretch of it; none for a line that is one wire's.
+pub(crate) fn on_stretches(doc: &Document, r: ecad_model::RouteId, m: &dyn Look) -> Vec<OnStretch> {
+    let lines = LineWires::new(doc);
+    let Some(route) = doc.routes().get(&r).filter(|_| lines.stretches(r).len() > 1) else { return Vec::new() };
+    let on = chosen_on(doc, &lines, route.page, &std::collections::BTreeSet::new(), m, &crate::styles::wire::WireDraws::new(doc));
+    let of = |i: &usize| on.routes.get(*i).and_then(|(rep, _, _)| doc.representations().get(rep)).is_some_and(|x| x.subject == Subject::Route(r));
+    on.chosen.iter().filter(|(i, ..)| of(i)).filter_map(|(_, _, _, w)| if let Which::Stretch(x) = w { Some(*x) } else { None }).collect()
 }
 
 /// [`labels_measured`] by a caller that has some of the page's other texts, `drawn`, which the labels keep clear of: they are not
@@ -709,6 +810,10 @@ pub fn labels_clear_of(
             Which::End(e) => end_segment(v, e),
             Which::Leg(k) => legs.get(k).map(|(p, q, _)| (*p, *q)).or_else(|| longest_segment(v)),
             Which::Only | Which::Place(_) => longest_segment(v),
+            Which::Stretch(x) => {
+                let on: Vec<Pt> = clipped(legs, x.from, x.to).iter().flat_map(|(p, q, _)| [*p, *q]).collect();
+                longest_segment(&on)
+            }
         };
         let Some(line) = line.filter(|(a, b)| reading_angle(*a, *b).is_finite()) else { continue };
         // A place the person gave (the label moved along its wire) is used as it is, read along the segment it lies on.
@@ -717,6 +822,7 @@ pub fn labels_clear_of(
             Which::Leg(k) => v.iter().copied().find(|s| leg_at(legs, *s) == Some(k)),
             Which::Place(n) => v.get(n).copied(),
             Which::Only => v.first().copied(),
+            Which::Stretch(x) => x.stored,
             Which::End(_) => None,
         });
         let given = stored.and_then(|s| point_on(legs, s)).filter(|(sa, sb, p)| p.is_finite() && sa.dist(*sb) > 0.0);
@@ -730,15 +836,20 @@ pub fn labels_clear_of(
             (None, Which::End(_)) => (size.at_end(on), Vec::new()),
             (None, _) if is_bar => (size.busbar(on), vec![on]),
             (None, Which::Leg(_)) => (size.usual(on), vec![on]),
-            (None, Which::Only | Which::Place(_)) => {
-                let mut others: Vec<(Pt, Pt)> = legs.iter().map(|(a, b, _)| (*a, *b)).filter(|s| *s != on && s.0.dist(s.1) > 0.0).collect();
+            (None, Which::Only | Which::Place(_) | Which::Stretch(_)) => {
+                let mut others: Vec<(Pt, Pt)> = if let Which::Stretch(x) = which { clipped(legs, x.from, x.to) } else { legs.clone() }
+                    .iter()
+                    .map(|(a, b, _)| (*a, *b))
+                    .filter(|s| *s != on && s.0.dist(s.1) > 0.0)
+                    .collect();
                 others.sort_by(|x, y| y.0.dist(y.1).total_cmp(&x.0.dist(x.1)));
                 (in_row.iter().copied().chain(size.usual(on)).collect(), std::iter::once(on).chain(others).collect())
             }
         };
         let first = first.into_iter().filter(|s| s.at.is_finite()).collect();
         let wanted = Wanted { rep: *rid, size, first, straights, off_symbols: !matches!(which, Which::End(_)) };
-        let may_move = |s: &Spot| given.is_none() && !is_bar && which == Which::Only && !in_row.iter().any(|r| r.at == s.at);
+        let may_move =
+            |s: &Spot| given.is_none() && !is_bar && matches!(which, Which::Only | Which::Stretch(_)) && !in_row.iter().any(|r| r.at == s.at);
         let Some((spot, moved)) = placed.place(&wanted, may_move, &near) else { continue };
         for (k, at) in moved {
             if let Some((_, l)) = out.get_mut(k) {
@@ -765,6 +876,7 @@ pub fn labels_clear_of(
                 copy: match which {
                     Which::Place(n) => n > 0 || copies.contains(&i),
                     Which::Only => copies.contains(&i),
+                    Which::Stretch(x) => x.copy || copies.contains(&i),
                     Which::Leg(_) | Which::End(_) => false,
                 },
             },
