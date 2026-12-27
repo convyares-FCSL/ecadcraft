@@ -15,6 +15,7 @@ pub(crate) mod pages;
 pub(crate) mod part_lines;
 mod part_types;
 mod pdf_links;
+mod plain_lists;
 pub(crate) mod printed;
 mod purchase_list;
 mod to_page;

@@ -23,7 +23,7 @@ use eframe::egui::{self, Rect, pos2, vec2};
 use crate::commands::actions::{self, Enabled};
 use crate::commands::ribbon::{self, Button, Group, PageType, Run, STAYS, ShellRun, Stand};
 use crate::shell::app::App;
-use crate::shell::{Tab, Workspace, bar};
+use crate::shell::{ListsView, Tab, Workspace, bar};
 
 /// Accessible labels.
 pub const TILE: &str = "Workspace";
@@ -1324,7 +1324,8 @@ fn groups_now(t: &mut App) -> &'static [Group] {
     match (workspace, tab) {
         (Workspace::Wiring, Tab::Wires) if reports.is_some_and(|r| r.wires.pages.any()) => ribbon::WIRES_ON_PAGE,
         (Workspace::Wiring, Tab::Cables) if reports.is_some_and(|r| r.cables.pages.any()) => ribbon::CABLES_ON_PAGE,
-        (Workspace::Terminals, Tab::Connectors) if reports.is_some_and(|r| r.connectors.pages.any()) => ribbon::CONNECTORS_ON_PAGE,
+        (Workspace::Devices, Tab::Devices) if t.panel.devices.pages.any() => ribbon::DEVICES_ON_PAGE,
+        _ if ListsView::of(workspace, tab).is_some_and(|v| reports.and_then(|r| r.plain(v)).is_some_and(|l| l.has_page())) => ribbon::PLAIN_ON_PAGE,
         _ => ribbon::groups(workspace, tab, t.page_type()),
     }
 }

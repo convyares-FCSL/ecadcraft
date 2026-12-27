@@ -407,7 +407,7 @@ impl PartsTable {
     fn shown(&self) -> Vec<PartColumn> {
         let Some(l) = &self.listed else { return Vec::new() };
         let RowsOf::Parts(columns, _) = &l.of else { return Vec::new() };
-        self.grouped().filter(|_| l.grouped.is_some()).into_iter().chain(columns.iter().copied()).collect()
+        self.grouped().filter(|_| !l.grouped.headers.is_empty()).into_iter().chain(columns.iter().copied()).collect()
     }
 
     /// The command that gives its report `columns`.

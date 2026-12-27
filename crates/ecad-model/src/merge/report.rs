@@ -40,6 +40,9 @@ pub(crate) fn lists(f: &mut Fields<'_, '_, '_>, a: &Lists, t: &Lists, s: &Lists)
         (Lists::Cables(a), Lists::Cables(t), Lists::Cables(s)) => Lists::Cables(choices(f, a, t, s)),
         (Lists::Parts(a), Lists::Parts(t), Lists::Parts(s)) => Lists::Parts(choices(f, a, t, s)),
         (Lists::ConnectorPins(a), Lists::ConnectorPins(t), Lists::ConnectorPins(s)) => Lists::ConnectorPins(choices(f, a, t, s)),
+        (Lists::Devices(a), Lists::Devices(t), Lists::Devices(s)) => Lists::Devices(choices(f, a, t, s)),
+        (Lists::Terminals(a), Lists::Terminals(t), Lists::Terminals(s)) => Lists::Terminals(choices(f, a, t, s)),
+        (Lists::PlcChannels(a), Lists::PlcChannels(t), Lists::PlcChannels(s)) => Lists::PlcChannels(choices(f, a, t, s)),
         _ => f.value("lists", "list", a, t, s, Shown::shown),
     }
 }
@@ -107,6 +110,9 @@ impl Shown for Lists {
             Lists::Cables(_) => "cables",
             Lists::Parts(_) => "parts",
             Lists::ConnectorPins(_) => "connector pins",
+            Lists::Devices(_) => "devices",
+            Lists::Terminals(_) => "terminals",
+            Lists::PlcChannels(_) => "PLC channels",
         }
         .into()
     }

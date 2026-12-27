@@ -250,8 +250,9 @@ fn screenshots_of_the_io_and_node_sheets() {
     fixture(&mut h);
     let di = tagged(&mut h, "-N01S01").hex();
     ok(&mut h, &format!(r#"partset {{"device":"{di}","manufacturer":"Maker","manufacturer_part_no":"DI-16-24V"}}"#));
-    for (name, kind) in [("051-node-sheet.png", "plcnodes"), ("051-iolist-sheet.png", "iolist")] {
-        ok(&mut h, &format!(r#"newpage {{"generated":"{kind}"}}"#));
+    for (name, kind) in [("051-node-sheet.png", "plcnodes"), ("051-iolist-sheet.png", "I/O list")] {
+        let what = if kind == "I/O list" { "report" } else { "generated" };
+        ok(&mut h, &format!(r#"newpage {{"{what}":"{kind}"}}"#));
         h.state_mut().set_workspace(Workspace::Draw);
         h.state_mut().zoom_to_drawing();
         h.run_steps(6);

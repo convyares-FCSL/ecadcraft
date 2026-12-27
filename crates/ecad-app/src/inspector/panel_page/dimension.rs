@@ -104,7 +104,7 @@ fn point_word(p: ItemPoint) -> &'static str {
     match p {
         ItemPoint::Start => tr!("inspector.dimension.start"),
         ItemPoint::End => tr!("inspector.dimension.end"),
-        ItemPoint::Centre => tr!("inspector.dimension.centre"),
+        ItemPoint::Centre => tr!("title_blocks.inspector.centre"),
         ItemPoint::Left => tr!("inspector.dimension.left"),
         ItemPoint::Right => tr!("inspector.dimension.right"),
         ItemPoint::Bottom => tr!("inspector.dimension.bottom"),
@@ -139,7 +139,7 @@ fn end(ui: &mut egui::Ui, v: &DimensionView, a: &Anchor, label: &str, id: &str, 
         ItemPoint::ALL.iter().copied().filter(|p| run || *p == point || !matches!(p, ItemPoint::Start | ItemPoint::End)).collect();
     let words: Vec<&str> = points.iter().map(|p| point_word(*p)).collect();
     let mut k = points.iter().position(|p| *p == point).unwrap_or(0);
-    let label = tr!("inspector.dimension.point");
+    let label = tr!("library.builder.point");
     let picked = w::row(ui, label, |ui| {
         Select::new(&mut k, &words, label).author_id(&format!("{id}.point")).read_only(!writable || at.is_none()).show(ui).changed()
     });
@@ -163,7 +163,7 @@ pub(super) fn rows(ui: &mut egui::Ui, ed: &mut Ed<'_>, it: &PanelItem, v: &Dimen
     {
         todo.push(("dimension", with("axis", json!(x.word()))));
     }
-    let label = tr!("inspector.dimension.offset");
+    let label = tr!("inspector.layout_tab.offset");
     if let Some(t) = w::row(ui, label, |ui| {
         ed.entry(ui, label, &format!("ecad.{DIMENSION}.offset"), &millimetres(offset.0), Some(tr!("inspector.panel_page.mm")), ui.available_width())
     }) && let Some(mm) = ed.mm(label, &t)

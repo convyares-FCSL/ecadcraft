@@ -86,7 +86,7 @@ fn wired_through_a_strip(seed: u64) -> (H, DeviceId, DeviceId, PageId) {
     let v = h.run("terminalblocks", json!({"from": [95.0, 230.0], "to": [105.0, 230.0]})).unwrap();
     let strip: DeviceId = id(&v, "strip");
     h.run("plcchannels", json!({"slot": di.hex(), "from": [95.0, 200.0], "to": [115.0, 200.0]})).unwrap();
-    let page: PageId = id(&h.run("newpage", json!({"generated": "iolist"})).unwrap(), "page");
+    let page: PageId = id(&h.run("newpage", json!({"report": "I/O list"})).unwrap(), "page");
     (h, di, strip, page)
 }
 
@@ -123,7 +123,7 @@ fn review_2_renaming_a_continuation_shows_on_the_slots_io_rows() {
     let b: ecad_model::AidId = id(&b, "aid");
     placed(&mut h, "lamp", 300.0, 160.0);
     h.wire_pp(&[(300.0, 250.0), (300.0, 165.0)]).unwrap();
-    h.run("newpage", json!({"generated": "iolist"})).unwrap();
+    h.run("newpage", json!({"report": "I/O list"})).unwrap();
     assert!(!targets(&mut h).iter().any(|t| t.ends_with(":X1")), "{:?}", targets(&mut h));
     h.run("setprop", json!({"aids": [b.hex()], "key": "name", "value": "A"})).unwrap();
     assert!(targets(&mut h).iter().any(|t| t.ends_with(":X1")), "the lamp is a target now: {:?}", targets(&mut h));
@@ -168,15 +168,15 @@ fn review_3_the_io_sheet_count_comes_from_kept_row_counts() {
         placed(&mut h, key, 100.0 + 40.0 * i as f64, 400.0);
     }
     let di = by_tag(&h.doc(), "-N01S01");
+    let page: PageId = id(&h.run("newpage", json!({"report": "I/O list"})).unwrap(), "page");
     for n in ["16", "64", "120"] {
         h.run("setprop", json!({"device": di.hex(), "key": "plc.channels", "value": n})).unwrap();
         let (kept, laid) = h.cfg(|p| {
-            let o = p.reports();
+            let d = p.ledger.document().clone();
             // The packing of the rows as made from scratch.
-            let d = p.ledger.document();
-            let made = ecad_electrical::plc::kept::Plc::build_with(d, &ecad_engine::styles::draw::LOOK);
-            let per = ecad_electrical::pages::generated::rows_per_sheet(d, d.page_order()[0]);
-            (o.plc.iolist_sheets(per), made.iolist_sheets(per))
+            let made = ecad_electrical::reports::kept::ReportModels::build_with(&d, &ecad_engine::styles::draw::LOOK);
+            let count = |o| ecad_electrical::pages::generated::sheets_of(&d, page, Some(o));
+            (count(p.reports()), count(&made))
         });
         assert_eq!(kept, laid, "{n} channels");
     }

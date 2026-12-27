@@ -118,6 +118,9 @@ over, for this terminal alone (the strip's own setting is in its Properties). Th
 
 ## Project ▸ Terminals (the terminal manager)
 
+Every strip's terminals in one read-only list, for a page, CSV or Excel, are on **Terminals ▸ Terminal list**: see
+[Reports](reports.md#device-list-terminal-list-and-io-list).
+
 The Project workspace's **Terminals** tab lists every position, drawn and spare, laid out as a terminal
 plan: clamp 1's columns (**From**, **Cable**, **Core**, **Wire**) towards the strip, the strip in the middle
 (**Terminal**, **Label**, **Level**, **Terminal type**, **Manufacturer Part No**, **Rating**, **Jumper bars, bridges**), clamp 2's columns (**Wire**,

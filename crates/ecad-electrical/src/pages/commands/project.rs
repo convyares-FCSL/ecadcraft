@@ -82,9 +82,6 @@ pub enum ProjectPageKind {
     /// The PLC nodes.
     #[serde(rename = "plcnodes")]
     PlcNodes,
-    /// The I/O list.
-    #[serde(rename = "iolist")]
-    IoList,
     /// The I/O test sheet.
     #[serde(rename = "iotest")]
     IoTest,
@@ -111,7 +108,6 @@ impl ProjectPageKind {
                 GenKind::Revisions => ProjectPageKind::Revisions,
                 GenKind::TerminalBlocks => ProjectPageKind::TerminalBlocks,
                 GenKind::PlcNodes => ProjectPageKind::PlcNodes,
-                GenKind::IoList => ProjectPageKind::IoList,
                 GenKind::IoTest => ProjectPageKind::IoTest,
                 GenKind::Network => ProjectPageKind::Network,
                 GenKind::Report => ProjectPageKind::Report,

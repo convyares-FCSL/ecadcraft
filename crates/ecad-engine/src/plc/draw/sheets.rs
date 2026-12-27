@@ -1,4 +1,4 @@
-//! Drawing the PLC sheets: the I/O tables and the node overview as the
+//! Drawing the PLC sheets: the I/O test sheet and the node overview as the
 //! generated page's parts ([`crate::pages::generated::Draw`]), in paper millimetres. Packing and the
 //! sheet counts are [`ecad_electrical::plc::sheets`].
 
@@ -12,7 +12,7 @@ use ecad_electrical::pages::frames::LABEL_ACI;
 use ecad_electrical::pages::frames::THIN_WEIGHT;
 use ecad_electrical::pages::generated::Goes;
 use ecad_electrical::plc::ChannelState;
-use ecad_electrical::plc::iolist::{self, IoColumn};
+use ecad_electrical::plc::iolist;
 use ecad_electrical::plc::kept::Plc;
 use ecad_electrical::plc::overview::{self, Tile, TileKind};
 use ecad_electrical::plc::sheets::*;
@@ -26,76 +26,6 @@ use {crate::styles::draw::DrawStyles, ecad_model::look::TextKind};
 /// A heading said again on the sheet its rows go on to.
 fn carried_on(what: String) -> Sentence {
     Sentence::new("{what} (continued)").with("what", what)
-}
-
-/// Sheet `i` of the I/O list page.
-pub(crate) fn io_sheet(doc: &Document, page: PageId, plc: Option<&Plc>, d: &mut Draw, draws: &DrawStyles, unit: LengthUnit, a: Area, i: usize) {
-    let draw = |k| ecad_drawing_style::text::fonts::text_draw_of(draws, k, unit);
-    let lang = Language::of(doc);
-    let (heading, header, cell) = (draw(TextKind::TableHeading), draw(TextKind::TableHeader), draw(TextKind::Table));
-    let slots = plc.map(iolist::slots_in_order).unwrap_or_default();
-    let Some(plc) = plc.filter(|_| !slots.is_empty()) else {
-        d.text((a.l + 1.0, a.t - row_mm() / 2.0), cell, lang.say(iolist::NO_SLOTS), HAlign::Left, None, Some(a.r - a.l - 2.0));
-        return;
-    };
-    let fitted = plc.io_fitted(doc, narrow(doc, page));
-    let sheets = io_pack(plc, ecad_electrical::pages::generated::rows_per_sheet(doc, page), fitted.as_deref());
-    let Some(segs) = sheets.get(i) else { return };
-    let line = row_mm();
-    let mut y = a.t;
-    for (k, seg) in segs.iter().enumerate() {
-        let Some(slot) = slots.get(seg.group) else { continue };
-        if k > 0 {
-            y -= line;
-        }
-        let own = fitted.as_ref().and_then(|f| f.get(&slot.id)).map_or_else(|| IoColumn::of(slot), |f| f.columns.clone());
-        // Folded at the widths on the sheet, but on one wider than A3, where a line holds what it holds on A3.
-        let folds: Vec<(IoColumn, f64)> = own.iter().map(|(c, w)| (*c, w * a.scale.min(1.0))).collect();
-        let columns: Vec<(IoColumn, f64)> = own.iter().map(|(c, w)| (*c, w * a.scale)).collect();
-        let total: f64 = columns.iter().map(|(_, w)| w).sum();
-        let said = |words: String, again: bool| if again { lang.said(&carried_on(words)) } else { words };
-        if heads_node(&slots, seg.group, k == 0) {
-            // Said again at the top of a sheet its node began before.
-            let again = seg.continued || !heads_node(&slots, seg.group, false);
-            d.text((a.l, y - line / 2.0), heading, &said(node_heading(lang, plc.node_of(slot)), again), HAlign::Left, None, Some(a.r - a.l));
-            y -= line;
-        }
-        d.text((a.l, y - line / 2.0), heading, &said(slot_heading(lang, plc, slot), seg.continued), HAlign::Left, None, Some(a.r - a.l));
-        y -= line;
-        let top = y;
-        let mut x = a.l;
-        for (c, w) in &columns {
-            d.text((x + 1.0, y - line / 2.0), header, &c.shown(doc), HAlign::Left, Some(LABEL_ACI), Some(w - 2.0));
-            x += w;
-        }
-        y -= line;
-        d.line((a.l, y), (a.l + total, y));
-        for r in iolist::rows_of(doc, plc, slot).get(seg.start..seg.end).unwrap_or_default() {
-            let mut x = a.l;
-            let mut high = 1;
-            for ((c, w), lines) in columns.iter().zip(iolist::printed(r, &folds, lang)) {
-                let from = d.out.len();
-                for (i, v) in (0u32..).zip(&lines).filter(|(_, v)| !v.is_empty()) {
-                    d.text((x + 1.0, y - line * (f64::from(i) * iolist::LINE_PITCH + 0.5)), cell, v, HAlign::Left, None, Some(w - 2.0));
-                }
-                if *c == IoColumn::Page {
-                    d.go(from, r.page.map(|page| Goes::Page { page, sheet: 0, at: r.at }).as_ref());
-                }
-                high = high.max(lines.len());
-                x += w;
-            }
-            y -= line * iolist::row_height(high);
-            d.line((a.l, y), (a.l + total, y));
-        }
-        // The box: its top, and every column line from top to bottom.
-        d.line((a.l, top), (a.l + total, top));
-        let mut x = a.l;
-        d.line((x, top), (x, y));
-        for (_, w) in &columns {
-            x += w;
-            d.line((x, top), (x, y));
-        }
-    }
 }
 
 /// The side of a box to tick, mm.
