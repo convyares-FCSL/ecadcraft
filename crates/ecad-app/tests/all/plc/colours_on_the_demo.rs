@@ -43,10 +43,10 @@ fn a_slot_has_the_colour_of_its_plc_type_beside_its_words() {
     show_slot(&mut h, n, dq);
     take(&h, &deltas, "colours.png");
     h.state_mut().dialogs.reports.as_mut().unwrap().io.adding = Some(ecad_app::plc::list::Adding::Slot(6));
-    h.state_mut().shell.state.theme = ecad_app::shell::state::Theme::Light;
+    h.state_mut().shell.state.theme = ecad_app::shell::theme::Choice::One(ecad_widgets::Theme::LIGHT);
     h.run_steps(4);
     take(&h, &deltas, "colours-light.png");
-    h.state_mut().shell.state.theme = ecad_app::shell::state::Theme::Dark;
+    h.state_mut().shell.state.theme = ecad_app::shell::theme::Choice::One(ecad_widgets::Theme::DARK);
     h.run_steps(2);
     let hues: Vec<Hue> = [di, dq, ai].map(|c| tile(&h, c).0.expect("a colour of its own")).to_vec();
     assert!(hues[0] != hues[1] && hues[1] != hues[2] && hues[0] != hues[2], "{hues:?}");

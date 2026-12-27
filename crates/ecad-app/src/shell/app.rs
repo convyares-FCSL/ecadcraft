@@ -198,6 +198,8 @@ pub struct App {
     pub debugger: Debugger,
     /// Lists are built on the calling thread, not on the background pool (headless runs).
     pub builds_inline: bool,
+    /// Whether the computer is set to dark, as the program reads it each frame; `None` where the computer does not say.
+    pub computer_dark: Option<bool>,
     /// The Release dialog's view, built on the background pool (its rev, `None` for the pending
     /// one, and tick), and the rev, tick and state it was asked for.
     pub release_build: ecad_engine::background::Jobs<(Option<String>, bool, ecad_engine::releases::release::View)>,
@@ -542,6 +544,7 @@ impl App {
             developer: developer::Developer::default(),
             debugger: Debugger::default(),
             builds_inline: false,
+            computer_dark: None,
             release_build: Default::default(),
             release_asked: None,
             panel: ProjectPanel::default(),
@@ -870,9 +873,8 @@ impl App {
     /// sheet) on top of the shared font set, the widgets' translator, and ECAD's style from the tokens. The style
     /// is applied again in the next pass, once ECAD's font families exist.
     pub(crate) fn ecad_style(&mut self, ctx: &egui::Context) {
-        // The person's light or dark interface, read by every
-        // `ecad_widgets::SHELL` colour drawn on this thread from here on.
-        let theme = self.shell.state.theme.ui();
+        // The theme in use, read by every `ecad_widgets::SHELL` colour drawn on this thread from here on, the page's among them.
+        let theme = self.shell.state.theme_shown(self.computer_dark);
         ecad_widgets::set_theme(theme);
         self.shell.state.long_lists.widget().install(ctx);
         let key = (self.cad.language(), self.cad.ui.theme, ctx.system_theme(), theme);

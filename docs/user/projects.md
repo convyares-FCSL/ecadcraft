@@ -238,7 +238,7 @@ the revisions are in **Release ▸ Revisions** and in History.
 ## What is kept outside the project
 
 Kept per person on this computer, never in the `.ecad` file: the window's size and place, the
-panels and each page's zoom, the interface theme, language, scale and sheet colour, symbol drafts, and which
+panels and each page's zoom, the theme with your default light and dark ones, language and scale, symbol drafts, and which
 cables are shown as fans ([Cables](cables.md#remembered-views)).
 
 ## Limits

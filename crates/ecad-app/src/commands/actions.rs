@@ -1817,7 +1817,7 @@ pub const PROGRAMMATIC_ONLY: &[(&str, &str)] = &[
     ("titleblock", "Library ▸ Title blocks: + Title block and the editor's Save"),
     ("titleblockimport", "Library ▸ Title blocks: Import DXF and the Logo tool"),
     ("wiretype", "the wire inspector's Wire type row"),
-    ("canvassheet", "the person's paper or dark sheet choice, display only"),
+    ("canvassheet", "the page of the theme in use, display only"),
     ("agentaccess", "Settings ▸ Agent access"),
     ("agentsession", "the Agent panel"),
     ("cablereferences", "a read for agents and tests; the cable wheel's go-to uses the references"),

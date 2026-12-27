@@ -63,7 +63,7 @@ pub(crate) fn show(t: &mut App, ui: &mut egui::Ui, rect: Rect) {
     for a in actions {
         match a {
             developer::Action::Run(line) if crate::agent::panel::is_agent_panel(&line) => t.agent_panel_command(&line),
-            developer::Action::Run(line) if crate::canvas::is_sheet_command(&line) => t.sheet_command(&line),
+            developer::Action::Run(line) if crate::shell::theme::is_command(&line) => t.theme_command(&line),
             developer::Action::Run(line) if crate::settings::display::is_language_command(&line) => t.language_command(&line),
             developer::Action::Run(line) if crate::settings::display::is_settings_opens_command(&line) => t.settings_opens_command(&line),
             developer::Action::Run(line) if crate::settings::display::is_long_lists_command(&line) => t.long_lists_command(&line),

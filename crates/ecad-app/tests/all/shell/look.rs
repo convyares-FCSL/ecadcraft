@@ -7,7 +7,8 @@ use crate::canvas::mouse::{Collect, Deltas, shot};
 use crate::common::ById;
 use crate::pages::project_panel::{doc, rev3_app as new_app};
 use ecad_app::shell::app::App;
-use ecad_app::shell::state::Theme;
+use ecad_app::shell::theme::Choice;
+use ecad_widgets::Theme;
 use eframe::egui::{self, vec2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
@@ -40,10 +41,10 @@ fn look_check_title_bar_tile_and_ribbon() {
     ecad_app::canvas::register_sheet_faces();
     let path = crate::checks::ui::demo_file(&dir);
     for (w, hgt) in [(1920.0, 1080.0), (1920.0, 1000.0), (1536.0, 864.0), (1366.0, 768.0)] {
-        for (theme, name) in [(Theme::Dark, "dark"), (Theme::Light, "light")] {
+        for (theme, name) in [(Theme::DARK, "dark"), (Theme::LIGHT, "light")] {
             let deltas: Deltas = std::sync::Arc::default();
             let mut h = window(w, hgt, deltas.clone());
-            h.state_mut().shell.state.theme = theme;
+            h.state_mut().shell.state.theme = Choice::One(theme);
             h.state_mut().close_project();
             h.run_steps(2);
             h.state_mut().open_project(&path).unwrap();
@@ -62,7 +63,7 @@ fn look_check_title_bar_tile_and_ribbon() {
             let _ = shot(&h, &deltas, &out.join(format!("look1-switcher-{name}-{size}.png")));
             h.key_press(egui::Key::Escape);
             h.run_steps(3);
-            if theme == Theme::Dark && w > 1600.0 {
+            if theme == Theme::DARK && w > 1600.0 {
                 h.state_mut().shell.state.language = ecad_app::languages::Language::German;
                 h.run_steps(6);
                 let _ = shot(&h, &deltas, &out.join(format!("look1-page-{name}-{size}-de.png")));
@@ -843,7 +844,7 @@ fn look_check_turned_texts_and_strip_line() {
     let path = crate::checks::ui::demo_file(&dir);
     let deltas: Deltas = std::sync::Arc::default();
     let mut h = window(1536.0, 864.0, deltas.clone());
-    h.state_mut().shell.state.theme = Theme::Light;
+    h.state_mut().shell.state.theme = Choice::One(Theme::LIGHT);
     h.state_mut().close_project();
     h.run_steps(2);
     h.state_mut().open_project(&path).unwrap();

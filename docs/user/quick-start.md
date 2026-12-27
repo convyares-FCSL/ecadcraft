@@ -27,7 +27,7 @@ To look round a filled project first, open the demo, a small motor control panel
 - **Right of the page:** the **Page**, **Device**, **Symbol** and **Checks** panels, about what is selected. A click on a
   panel's header opens or closes it. `]` folds the panels on the right, `[` those on the left.
 - **Bottom bar:** the save state, the revision and the checks, the pages (‹ ›, **+**), the **Filters**, **Grid**, **Snap**,
-  **Ortho** and **Points** switches, and the sheet view (standard, sheet size, sheet colour, Fit and zoom).
+  **Ortho** and **Points** switches, and the sheet view (standard, sheet size, theme, Fit and zoom).
 
 [Workspace](workspace.md) describes each part; [Drawing](drawing.md) the tools, keys and the wheel.
 

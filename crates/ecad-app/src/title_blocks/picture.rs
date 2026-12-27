@@ -83,7 +83,7 @@ impl Picture {
             tr!("title_blocks.picture.said", block = tr!("inspector.page.title_block"), page = b.sample.page.clone(), total = total.to_string());
         all.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Image, true, &said));
         ecad_widgets::prim::author_id(&all, PICTURE);
-        let sheet = crate::canvas::Sheet::Paper.tokens();
+        let sheet = &ecad_model::palette::sheet::PAPER;
         let view = canvas::View { o: pos2(rect.left() - left as f32 * k, rect.bottom()), k };
         let accent = ecad_widgets::color(ecad_widgets::SHELL.accent);
         ui.scope(|ui| {

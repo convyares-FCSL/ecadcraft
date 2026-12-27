@@ -338,7 +338,7 @@ impl App {
             }
         }
         self.publish.thumbs_at = Some((serial, count));
-        let sheet = crate::canvas::Sheet::Paper.tokens().sheet;
+        let sheet = ecad_model::palette::sheet::PAPER.sheet;
         let bg = [sheet.r, sheet.g, sheet.b];
         let (w, h) = (THUMB_W as u32 * 2, THUMB_H as u32 * 2);
         let mut drawn = 0;
@@ -524,7 +524,7 @@ impl App {
         });
         let mut chosen = None;
         let mut visible = Vec::new();
-        let sheet = crate::canvas::Sheet::Paper.tokens();
+        let sheet = &ecad_model::palette::sheet::PAPER;
         let thumbs = &self.publish.thumbs;
         let preview = self.publish.preview;
         let excluded = &self.publish.excluded;
@@ -1080,7 +1080,7 @@ impl App {
                                 ui.painter().image(t, r, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), ecad_widgets::style::NO_TINT);
                             }
                             None => {
-                                ui.painter().rect_filled(r, 0.0, c32(crate::canvas::Sheet::Paper.tokens().sheet));
+                                ui.painter().rect_filled(r, 0.0, c32(ecad_model::palette::sheet::PAPER.sheet));
                             }
                         }
                         ui.label(egui::RichText::new(tr!("publish.click_any_page_in_the_grid")).small().color(c32(s.text_3)));

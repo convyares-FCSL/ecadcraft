@@ -1,6 +1,7 @@
 //! Links and pictures of the guides in Help (docs/user/projects.md, "Home").
 
-use ecad_app::shell::state::Theme;
+use ecad_app::shell::theme::Choice;
+use ecad_widgets::Theme;
 use eframe::egui::accesskit::Role;
 use eframe::egui::vec2;
 use egui_kittest::kittest::Queryable;
@@ -98,8 +99,8 @@ fn a_guide_shows_its_pictures() {
     let deltas = Deltas::default();
     let mut h = build(new_app(), Some(deltas.clone()));
     h.set_size(vec2(1920.0, 1080.0));
-    for (theme, name) in [(Theme::Light, "light"), (Theme::Dark, "dark")] {
-        h.state_mut().shell.state.theme = theme;
+    for (theme, name) in [(Theme::LIGHT, "light"), (Theme::DARK, "dark")] {
+        h.state_mut().shell.state.theme = Choice::One(theme);
         for (file, title, words) in [
             ("drawing", "Drawing", "The wheel of a coil"),
             ("quick-start", "Quick start", "The symbol picker with coil typed in it"),

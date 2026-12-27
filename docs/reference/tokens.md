@@ -466,12 +466,6 @@ Entity lineweights, always carried to plots and exports. Thick is the cable sect
 | --- | --- |
 | `ecad.preview-text` | `ecad.attach-preview`, monospace, 12 px screen height |
 
-## Light theme
-
-The shell has a light set (Shell colours above). The sheet's colour is chosen apart from it (Paper, Follow,
-Dark: the bottom bar's sheet colour menu), so the canvas tokens are unchanged. The canvas's ACI colours are not
-themed: on a light interface ACI cyan and green keep their poor contrast, a known limitation.
-
 ## History graph
 
 | Token | Value | Used for |

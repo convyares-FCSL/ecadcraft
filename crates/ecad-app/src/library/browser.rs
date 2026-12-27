@@ -608,7 +608,7 @@ pub fn details(ui: &mut egui::Ui, b: &Browser, list: &Listing) -> Vec<Act> {
     };
     if let Some(d) = &e.def {
         let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), PREVIEW_H), Sense::hover());
-        let sheet = crate::canvas::Sheet::Paper.tokens();
+        let sheet = &ecad_model::palette::sheet::PAPER;
         ui.painter().rect_filled(r, 4.0, c32(sheet.sheet));
         paint_symbol(ui.painter(), r.shrink(24.0), d, c32(sheet.ink), Some((c32(sheet.connection_point), c32(sheet.placement_preview))));
     }

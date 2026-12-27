@@ -756,7 +756,7 @@ fn panel(t: &mut App, ui: &mut egui::Ui, snap: &Snapshot, row: &TypeRow, writabl
 /// The selected type's sheet in miniature: paper, frame, zone ticks when on, the title block at
 /// the bottom right; a panel layout shows its plate and door.
 fn preview(p: &egui::Painter, r: Rect, row: &TypeRow) {
-    let sheet = crate::canvas::Sheet::Paper.tokens();
+    let sheet = &ecad_model::palette::sheet::PAPER;
     let (paper, ink, dim) = (ecad_widgets::color(sheet.sheet), ecad_widgets::color(sheet.ink), ecad_widgets::color(sheet.ink_2));
     p.rect_filled(r, 2.0, paper);
     let k = r.width() / row.shown.width.max(1) as f32;
