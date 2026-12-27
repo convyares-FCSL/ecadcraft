@@ -57,6 +57,8 @@ pub struct Target {
     pub jumper_bar: Option<u32>,
     /// The continuation whose arrow, or an arrow's reference, was clicked.
     pub arrow: Option<ecad_model::AidId>,
+    /// The rail, trunking, cut-out, dimension or busbar of a panel clicked.
+    pub panel_item: Option<ecad_model::PanelItemId>,
     /// Several objects are selected and every one is a wire's (its line, its number, its dots).
     pub wires: bool,
 }
@@ -84,6 +86,7 @@ impl Target {
             plc_slot: false,
             arrow: None,
             jumper_bar: None,
+            panel_item: None,
             wires: false,
         }
     }
@@ -219,6 +222,7 @@ pub fn classify(p: &Project, uid: u64, cursor: Vec2, aperture: f64, picked: Opti
         Some(Mapped::Panel(crate::panel::draw::PanelObject::Item(i))) => {
             if let Some(it) = doc.panel_items().get(&i) {
                 t.kind = ObjectKind::PanelItem;
+                t.panel_item = Some(i);
                 let run = ecad_electrical::panel::checks::run_numbers(doc, it.enclosure).into_iter().find(|(r, _)| *r == i).map(|(_, n)| n);
                 t.name = run.unwrap_or_else(|| {
                     match it.kind {

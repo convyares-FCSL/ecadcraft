@@ -21,6 +21,8 @@ use ecad_engine::cables::commands::{CableviewParams, ViewParam};
 use ecad_engine::pointer::kind::{self, Target};
 use ecad_model::connectivity::wiring::LabelForm;
 use ecad_model::objects::devices::TerminalNumbering;
+use ecad_model::objects::panel::PanelItemKind;
+use ecad_model::objects::panel_labels::{LabelKey, LabelShows, Labelled};
 use ecad_model::{PageId, Subject};
 use ecad_text_macros::tr;
 use ecad_widgets::wheel::{Event, Row, SlotSpec, Wheel};
@@ -186,6 +188,17 @@ impl crate::shell::app::App {
                 None => None,
             };
         }
+        // What a panel item has of a length, a size and a part.
+        if let Some(kind) = self.panel_item(&target) {
+            for slot in &mut slots {
+                *slot = match (slot.map(|a| a.id), &kind) {
+                    (Some("panelitem.editlength"), PanelItemKind::CutOut { .. }) => actions::find("panelitem.editsize"),
+                    (Some("panelitem.editlength"), PanelItemKind::Dimension { .. } | PanelItemKind::Busbar { .. }) => None,
+                    (Some("panelitem.row"), PanelItemKind::CutOut { .. } | PanelItemKind::Dimension { .. }) => None,
+                    _ => *slot,
+                };
+            }
+        }
         if self.is_text_switched_off(&target) {
             for slot in slots.iter_mut().filter(|s| s.is_some_and(|a| a.id == "text.hide")) {
                 *slot = actions::find("text.show");
@@ -204,6 +217,8 @@ impl crate::shell::app::App {
                 spec.next = next.and_then(actions::find).map(|n| crate::text::label(n.label).to_string());
             } else if a.id == TAKE_OFF {
                 spec.greyed = in_cable.clone().flatten();
+            } else if a.id == "footprint.closeup" && self.rail_under(&target).is_none() {
+                spec.greyed = Some(tr!("shell.wheel.on_no_rail", name = target.name.to_string()));
             } else if a.id == "wire.inline" && form == Some(None) {
                 spec.greyed = Some(tr!("wires.numbers.no_number_here").to_string());
             } else if let Params::Choose(c) | Params::IdOrChoose(_, c) = a.params {
@@ -254,6 +269,10 @@ impl crate::shell::app::App {
         p.read(&mut self.cad.session, |p, _| {
             let doc = p.ledger.document();
             let rep = target.representation.and_then(|r| doc.representations().get(&r));
+            let labelled = |shows| {
+                let of = target.representation.map(Labelled::Footprint).zip(target.page.and_then(|page| doc.pages().get(&page)));
+                of.is_some_and(|(of, page)| page.panel_labels.shown(LabelKey { of, shows }).is_some())
+            };
             open.filter(|a| match a.id {
                 "device.mainsymbol" => rep.is_some_and(|r| r.role.part() == Some(ecad_model::PartRole::Additional)),
                 "component.addpoint" => target.drawn,
@@ -268,6 +287,11 @@ impl crate::shell::app::App {
                 // Only what would change: a symbol locked already is unlocked.
                 "symbol.lock" => locked.contains(&false),
                 "symbol.unlock" => locked.contains(&true),
+                // Whichever is not so now.
+                "footprint.showtag" => !labelled(LabelShows::Tag),
+                "footprint.hidetag" => labelled(LabelShows::Tag),
+                "footprint.showbomref" => !labelled(LabelShows::BomRef),
+                "footprint.hidebomref" => labelled(LabelShows::BomRef),
                 // Several objects have it on a slot of its own.
                 "edit.duplicate" => target.kind == ObjectKind::Device,
                 // A wire's number has it on a slot of its own.
@@ -287,6 +311,22 @@ impl crate::shell::app::App {
             .collect()
         })
         .unwrap_or_default()
+    }
+
+    /// The panel item of `target`.
+    fn panel_item(&mut self, target: &Target) -> Option<PanelItemKind> {
+        let (item, p) = target.panel_item.zip(self.project.clone())?;
+        p.read(&mut self.cad.session, |p, _| p.ledger.document().panel_items().get(&item).map(|i| i.kind.clone())).ok().flatten()
+    }
+
+    /// The rail the device of `target` stands on.
+    fn rail_under(&mut self, target: &Target) -> Option<ecad_model::PanelItemId> {
+        let (rep, p) = target.representation.zip(self.project.clone())?;
+        let rail = p.read(&mut self.cad.session, |p, _| match &p.ledger.document().representations().get(&rep)?.form {
+            ecad_model::Form::Footprint(place) => place.rail,
+            _ => None,
+        });
+        rail.ok().flatten()
     }
 
     /// The strip and the label of the terminal of `target`, and how it numbers the wires through it.
@@ -794,6 +834,26 @@ impl crate::shell::app::App {
                     <TerminalNumbering as ecad_model::Word>::word(if new { TerminalNumbering::NewNumber } else { TerminalNumbering::PassThrough });
                 let key = format!("{}{label}", ecad_electrical::terminal_strips::numbering::NUMBERING_PREFIX);
                 self.cad.run("setprop", json!({"device": strip.hex(), "key": key, "value": value})).map_err(AppError::from)?;
+            }
+            App::CloseUp => {
+                let none = || AppError::refused(tr!("shell.wheel.pick_a_device_on_a_rail"));
+                let rail = target.and_then(|t| t.panel_item.filter(|_| t.kind == ObjectKind::PanelItem).or_else(|| self.rail_under(t)));
+                self.cad.run(a.command, json!({"item": rail.ok_or_else(none)?.hex()})).map_err(AppError::from)?;
+            }
+            App::PartRow => {
+                let part = match target.and_then(|t| self.panel_item(t)) {
+                    Some(PanelItemKind::Rail { part, .. } | PanelItemKind::Trunking { part, .. } | PanelItemKind::Busbar { part, .. }) => Some(part),
+                    _ => None,
+                };
+                let number = |p: ecad_model::objects::parts::PartLine| {
+                    Some((p.manufacturer_part_no?.to_string(), p.manufacturer.map(|m| m.to_string()).unwrap_or_default()))
+                };
+                let part = part.and_then(number).ok_or_else(|| AppError::refused(tr!("shell.wheel.no_part_on_it")))?;
+                self.show_part_row(part);
+            }
+            App::PanelLabel(run) => {
+                select(self);
+                self.panel_label(run);
             }
             App::ReferenceRow => {
                 let t = target.ok_or_else(|| AppError::refused(tr!("shell.name_box.pick_the_object_first")))?;

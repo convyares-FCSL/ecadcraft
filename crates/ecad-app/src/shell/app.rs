@@ -74,6 +74,12 @@ pub enum NameBoxKind {
     CableTag(ecad_model::CableId),
     /// `terminalblocklabel` of this terminal with the typed label.
     TerminalLabel(ecad_model::ConnectionPointId),
+    /// `setprop` of this device with the typed tag.
+    DeviceTag(ecad_model::DeviceId),
+    /// `rail` or `trunking` of this item with the typed length.
+    PanelLength(ecad_model::PanelItemId, &'static str),
+    /// `cutout` of this item with the typed size.
+    PanelSize(ecad_model::PanelItemId),
     /// `setprop` of this reference with the typed name.
     ReferenceName(ecad_model::AidId),
 }

@@ -250,6 +250,16 @@ impl App {
         }
     }
 
+    /// The Parts list with the row of `part` picked: its Manufacturer Part No and its manufacturer.
+    pub(crate) fn show_part_row(&mut self, part: (String, String)) {
+        self.open_reports();
+        self.show_list(shell::ListsView::Reports);
+        if let Some(r) = &mut self.dialogs.reports {
+            r.list.parts.purchase = false;
+            r.list.parts.wanted = Some(part);
+        }
+    }
+
     /// Go to a Reports row: a BOM row's first device's main symbol, a wire's first route, a
     /// cable's label box, a terminal. Nothing is recorded.
     pub fn goto_report_row(&mut self, tab: crate::reports::panel::Tab, i: usize) {

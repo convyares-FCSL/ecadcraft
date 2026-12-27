@@ -25,6 +25,8 @@
 //!
 //! This module is data and pure functions: no UI toolkit, no project reads.
 
+use ecad_electrical::panel::commands::LookOrNone;
+use ecad_model::objects::panel_labels::LabelShows;
 use ecad_text_macros::tr;
 use ecad_widgets::Icon;
 
@@ -290,6 +292,12 @@ pub enum BoxOf {
     CableTag,
     /// The label of the terminal (`terminalblocklabel`).
     TerminalLabel,
+    /// The tag of the device (`setprop`).
+    DeviceTag,
+    /// The length of the rail, or of the run of trunking (`rail`, `trunking`).
+    PanelLength,
+    /// The size of the cut-out (`cutout`).
+    PanelSize,
     /// The name of the reference, which it has in common with its other ends (`setprop`).
     ReferenceName,
 }
@@ -323,6 +331,12 @@ pub enum App {
     TerminalStripRow,
     /// Whether this terminal gives the wires after it a new number, or one number goes through it.
     NewNumberAfter(bool),
+    /// Close up the devices on the rail the device stands on (`closeup {item}`).
+    CloseUp,
+    /// The Parts list, with the row of the part of the rail, the trunking or the busbar.
+    PartRow,
+    /// Show the device's tag or BOM ref on the panel, or take it off (`panellabel`).
+    PanelLabel(crate::commands::ribbon::LabelRun),
     /// The row of what a reference is of: its cable, its potential, or the device it is beside.
     ReferenceRow,
     /// Swap which clamps the wires of the terminal clicked land on.
@@ -669,6 +683,12 @@ const fn slot(
     enabled: fn(&Context) -> Enabled,
 ) -> Action {
     Action { id, command, params, label, icon, group: None, wheel, key: None, search: &[], searchable: true, enabled }
+}
+
+/// Show a device's tag or BOM ref on a panel, or take it off.
+const fn panel_label(id: &'static str, label: &'static str, shows: LabelShows, look: LookOrNone) -> Action {
+    let run = App::PanelLabel(crate::commands::ribbon::LabelRun::Look(shows, look));
+    Action { searchable: false, ..slot(id, "panellabel", Params::App(run), label, Icon::TextSlot, &[], write) }
 }
 
 use ObjectKind as K;
@@ -1609,9 +1629,31 @@ pub const ACTIONS: &[Action] = &[
     with("panel.cutout.round", "cutout", &["ROund"], "Round", Icon::Circle, ToolGroup::CutOut, 1, &["cut-out", "hole", "push button"]),
     with("panel.dimension.h", "dimension", &["Horizontal"], "Horizontal", Icon::Polyline, ToolGroup::Dimension, 0, &["dimension", "measure"]),
     with("panel.dimension.v", "dimension", &["Vertical"], "Vertical", Icon::Polyline, ToolGroup::Dimension, 1, &["dimension", "measure"]),
+    Action {
+        searchable: false,
+        ..slot("footprint.edittag", "setprop", Params::App(App::EditBox(BoxOf::DeviceTag)), "Edit tag", Icon::Edit, &[(K::Footprint, S::Top)], write)
+    },
+    panel_label("footprint.showtag", "Show tag", LabelShows::Tag, LookOrNone::Inline),
+    panel_label("footprint.hidetag", "Hide tag", LabelShows::Tag, LookOrNone::None),
+    panel_label("footprint.showbomref", "Show BOM ref", LabelShows::BomRef, LookOrNone::Balloon),
+    panel_label("footprint.hidebomref", "Hide BOM ref", LabelShows::BomRef, LookOrNone::None),
+    Action {
+        search: &["butt", "gaps", "rail"],
+        ..slot("footprint.closeup", "closeup", Params::App(App::CloseUp), "Close up", Icon::Collapse, &[(K::Footprint, S::TopLeft)], write)
+    },
+    // The wheel has the one that fits the item.
+    Action {
+        searchable: false,
+        ..slot("panelitem.editlength", "", Params::App(App::EditBox(BoxOf::PanelLength)), "Edit length", Icon::Edit, &[(K::PanelItem, S::Top)], write)
+    },
+    Action { searchable: false, ..slot("panelitem.editsize", "", Params::App(App::EditBox(BoxOf::PanelSize)), "Edit size", Icon::Edit, &[], write) },
+    Action {
+        searchable: false,
+        ..slot("panelitem.row", "", Params::App(App::PartRow), "Show row", Icon::ShowRow, &[(K::PanelItem, S::BottomRight)], ok)
+    },
     slot("panel.move", "panelmove", Params::StartAt, "Move", Icon::Move, &[(K::Footprint, S::Left), (K::PanelItem, S::Left)], write),
     slot("panel.rotate", "panelrotate", Params::StartAt, "Rotate", Icon::Rotate, &[(K::Footprint, S::TopRight), (K::PanelItem, S::TopRight)], write),
-    slot("footprint.goto", "contacts", Params::App(App::GotoOther), "Other view", Icon::GoTo, &[(K::Footprint, S::Right)], has_other),
+    slot("footprint.goto", "contacts", Params::App(App::GotoOther), "Go to drawing", Icon::GoTo, &[(K::Footprint, S::Right)], has_other),
     slot("footprint.remove", "removefootprint", Params::StartAt, "Remove from panel", Icon::Delete, &[(K::Footprint, S::BottomLeft)], write),
     slot("panelitem.delete", "deletepanelitem", Params::StartAt, "Delete", Icon::Delete, &[(K::PanelItem, S::BottomLeft)], write),
     Action {
@@ -1702,9 +1744,7 @@ pub const PROGRAMMATIC_ONLY: &[(&str, &str)] = &[
     ("enclosure", "+ Page \u{25b8} Panel layout makes one; the right panel's Enclosure section changes it"),
     ("panelnote", "None yet: commands and agents set a panel item's note; a cut-out's Note field sets a cut-out's"),
     ("panelbusbar", "None yet: commands and agents lay a busbar across devices on a rail"),
-    ("panellabel", "Layout \u{25b8} Tag and BOM ref, and the Device card's Labels on this page"),
     ("panelautoplace", "Layout \u{25b8} Auto place"),
-    ("closeup", "The Checks row's Close up runs it; commands and agents too"),
     ("modifyunderlay", "the Page card's Background section sets the scale"),
     ("deleteunderlay", "the Page card's Background section, Delete"),
     ("underlayinfo", "a read; the Page card's Background section shows it"),
@@ -1886,6 +1926,7 @@ pub const ALSO: &[(&str, &[&str])] = &[
     ("terminal_block.jumper", &["terminal_block.accessory"]),
     ("cable.reference", &["cable.join"]),
     ("page.open", &["page.preview"]),
+    ("footprint.edittag", &["footprint.showtag", "footprint.hidetag", "footprint.showbomref", "footprint.hidebomref"]),
     ("symbol.edit", ON_SYMBOL),
     ("symbol.make", ON_DRAWN),
 ];

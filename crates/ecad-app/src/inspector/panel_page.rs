@@ -134,7 +134,12 @@ fn read(p: &ecad_engine::Project, page: PageId, at: u64, selection: &[Handle]) -
                 _ => tr!("commands.actions.cut_out").to_string(),
             });
             let used = panel::rail_use(doc, id).map(|u| {
-                tr!("inspector.panel_page.used_of_length_mm_n_devices", used = num(u.used), length = num(u.length), n = u.devices.to_string())
+                tr!(
+                    "inspector.panel_page.used_of_length_mm_n_devices",
+                    used = millimetres(u.used),
+                    length = millimetres(u.length),
+                    n = u.devices.to_string()
+                )
             });
             let sizes = if matches!(it.kind, PanelItemKind::Trunking { .. }) { ecad_electrical::defaults::panel::sizes(doc) } else { Vec::new() };
             Some(ItemView { id, item: it, name, used, sizes })
@@ -161,10 +166,18 @@ fn close(a: (f64, f64), b: (f64, f64)) -> bool {
 }
 
 /// A length as the panel shows it: `500`, `22.5`; never `-0`.
-fn num(v: f64) -> String {
+pub(crate) fn millimetres(v: f64) -> String {
     // Adding zero turns a negative zero (an empty sum, a rounded -0.04) into zero.
     let r = (v * 10.0).round() / 10.0 + 0.0;
     if r.fract() == 0.0 { format!("{r:.0}") } else { format!("{r}") }
+}
+
+/// A cut-out's size as it is typed: a diameter, or width x height.
+pub(crate) fn cut_out_size(shape: &CutOutShape) -> String {
+    match shape {
+        CutOutShape::Rect { width, height } => format!("{}x{}", millimetres(width.0), millimetres(height.0)),
+        CutOutShape::Round { diameter } => millimetres(diameter.0),
+    }
 }
 
 /// What the tab asked for: a command and its JSON form.
@@ -208,7 +221,7 @@ impl Ed<'_> {
     /// Several entries in one row, committed together: `Some(texts)` when any of them was. An entry left as shown
     /// gives its exact value, not the rounded one it shows. Each is named `label`, with the stable id `<name>.<k>`.
     fn entries(&mut self, ui: &mut egui::Ui, label: &str, name: &str, current: &[f64], unit: &str) -> Option<Vec<String>> {
-        let shown: Vec<String> = current.iter().map(|v| num(*v)).collect();
+        let shown: Vec<String> = current.iter().map(|v| millimetres(*v)).collect();
         // The unit once, after the last box (`600  800  250 mm`), which is wider by it: in every box it would
         // leave too little room for the value.
         let font = ecad_widgets::fonts::font(ui.ctx(), ecad_widgets::tokens::ui_type::BODY);
@@ -363,7 +376,7 @@ fn item(ui: &mut egui::Ui, ed: &mut Ed<'_>, folded: &mut w::Folds, full: egui::R
                 if !sizes.iter().any(|s| close(*s, own)) {
                     sizes.insert(0, own);
                 }
-                let words: Vec<String> = sizes.iter().map(|(w, d)| format!("{} \u{d7} {}", num(*w), num(*d))).collect();
+                let words: Vec<String> = sizes.iter().map(|(w, d)| format!("{} \u{d7} {}", millimetres(*w), millimetres(*d))).collect();
                 let opts: Vec<&str> = words.iter().map(String::as_str).collect();
                 let mut k = sizes.iter().position(|s| close(*s, own)).unwrap_or(0);
                 let before = k;
@@ -385,17 +398,14 @@ fn item(ui: &mut egui::Ui, ed: &mut Ed<'_>, folded: &mut w::Folds, full: egui::R
                     todo.push(("trunking", with("style", json!(s))));
                 }
                 run_rows(ui, ed, &format!("ecad.{TRUNKING}"), "trunking", from, *length, *axis, &axis_words, axis_index, axis_of, &with, todo);
-                w::read(ui, tr!("inspector.panel_page.cut_length"), &format!("{} mm", num(length.0)), &format!("ecad.{TRUNKING}.cut"));
+                w::read(ui, tr!("inspector.panel_page.cut_length"), &format!("{} mm", millimetres(length.0)), &format!("ecad.{TRUNKING}.cut"));
                 if let Some((field, t)) = ed.part(ui, &format!("ecad.{TRUNKING}.part"), part, &described) {
                     todo.push(("trunking", with(field, t)));
                 }
             });
         }
         PanelItemKind::CutOut { at, shape } => {
-            let size = match shape {
-                CutOutShape::Rect { width, height } => format!("{}x{}", num(width.0), num(height.0)),
-                CutOutShape::Round { diameter } => num(diameter.0),
-            };
+            let size = cut_out_size(shape);
             w::section(ui, folded, full, CUTOUT, &i.name, &size, false, |ui| {
                 let label = tr!("cables.list.size");
                 if let Some(t) = w::row(ui, label, |ui| ed.entry(ui, label, &format!("ecad.{CUTOUT}.size"), &size, None, ui.available_width())) {
@@ -435,7 +445,7 @@ fn run_rows(
     axis_of: impl Fn(usize) -> &'static str, with: &dyn Fn(&str, Value) -> Value, todo: &mut Vec<Do>,
 ) {
     let label = tr!("cables.editor.length");
-    if let Some(t) = w::row(ui, label, |ui| ed.entry(ui, label, &format!("{name}.length"), &num(length.0), Some("mm"), ui.available_width()))
+    if let Some(t) = w::row(ui, label, |ui| ed.entry(ui, label, &format!("{name}.length"), &millimetres(length.0), Some("mm"), ui.available_width()))
         && let Some(v) = ed.mm(label, &t)
     {
         todo.push((cmd, with("length", json!(v))));

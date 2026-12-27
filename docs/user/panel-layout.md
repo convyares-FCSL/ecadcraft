@@ -182,8 +182,17 @@ It is in five places:
 On a panel layout page the tool strip has **Select**, **Draw** and **Text**, then **Device** (Place from list,
 Place by tag…), **Rail** (TS35 × 7.5, TS35 × 15, TS15), **Trunking** (Slotted, Closed, Tray), **Cut-out**
 (Rectangle, Round) and **Dimension** (Horizontal, Vertical); each item starts its form with that choice. The
-wheel of a footprint has Move, Rotate, Other view, Show row and Remove from panel; the wheel of a rail,
-trunking run, cut-out or dimension has Move, Rotate and Delete.
+wheel has:
+
+| On | Top | Top right | Right | Bottom right | Bottom | Bottom left | Left | Top left |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| A device | Edit tag (Show tag or Hide tag, Show BOM ref or Hide BOM ref) | Rotate | Go to drawing | Show row | Properties | Remove from panel | Move | Close up |
+| A rail, trunking or busbar | Edit length (not a busbar) | Rotate | – | Show row, in the Parts list | Properties | Delete | Move | – |
+| A cut-out or dimension | Edit size (a cut-out) | Rotate | – | – | Properties | Delete | Move | – |
+
+**Edit length** and **Edit size** ask in a small box, in millimetres. **Close up** slides the devices on that device's rail together
+from the rail's start, with no gaps; it is also in the panel of the Layout ribbon's **Modify**. Not on the wheel yet: showing the
+wires in a trunking, and copying what is on a panel.
 
 Typing a command's name with no parameters (`rail`, `trunking`, `cutout`, `dimension`, `placefootprint`, `panelmove`,
 `panelrotate`, `removefootprint`, `deletepanelitem`) starts its click-based form. A click is read on the face under

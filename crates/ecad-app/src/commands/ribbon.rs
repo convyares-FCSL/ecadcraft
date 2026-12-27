@@ -803,6 +803,7 @@ const LAYOUT: &[Group] = &[
             b("Mirror X", Icon::Mirror, Some("action.mirror"), Run::Action("edit.mirror")),
             b("Mirror Y", Icon::Mirror, None, Run::Action("edit.mirror_y")),
             b("Edit", Icon::Edit, Some("edit.properties"), Run::Shell(ShellRun::Properties)),
+            more("Close up", Icon::Collapse, Run::Action("footprint.closeup")),
         ],
         &[ToolGroup::Modify],
     ),

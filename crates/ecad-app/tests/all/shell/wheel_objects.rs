@@ -333,3 +333,72 @@ fn an_arrow_to_another_page() {
     act(&mut h, "reference.goto", &t);
     assert_ne!(h.state().panel.active, Some(here));
 }
+
+#[test]
+fn a_device_and_the_items_of_a_panel() {
+    use ecad_model::objects::panel::PanelItemKind;
+    let (_tmp, mut h, _) = demo("wheel-panel");
+    let d = doc(&mut h);
+    let (rep, device, page) = d
+        .representations()
+        .iter()
+        .find_map(|(rep, r)| match (&r.form, r.subject) {
+            (ecad_model::Form::Footprint(place), ecad_model::Subject::Device(c)) if place.rail.is_some() => Some((*rep, c, r.page)),
+            _ => None,
+        })
+        .expect("the demo has a device on a rail");
+    h.state_mut().show_page(page).unwrap();
+    h.run_steps(4);
+    // What is drawn of it, and the wheel in the middle of that.
+    let mut found: Vec<Target> = Vec::new();
+    let middles: Vec<(f64, f64)> = {
+        let doc = h.state().cad.session.doc().unwrap();
+        doc.model.iter().map(|e| ecad_canvas::doc::entity_bounds(doc, e, 0)).map(|b| ((b.min.x + b.max.x) / 2.0, (b.min.y + b.max.y) / 2.0)).collect()
+    };
+    for (x, y) in middles {
+        let t = ecad_engine::pointer::kind::under_cursor(&h.state().cad.session, ecad_canvas::geom::Vec2::new(x, y)).unwrap();
+        if matches!(t.kind, ObjectKind::Footprint | ObjectKind::PanelItem) && !found.iter().any(|f| f.handles == t.handles) {
+            found.push(t);
+        }
+    }
+    let on_panel = found.iter().find(|t| t.representation == Some(rep)).expect("it is under a click").clone();
+    let s = slots(&mut h, &on_panel);
+    let names: Vec<&str> = s.iter().map(|x| x.0).collect();
+    assert_eq!(names, ["Edit tag", "Rotate", "Go to drawing", "Show row", "Properties", "Remove from panel", "Move", "Close up"]);
+    assert_eq!(s[0].1.len(), 2, "show or hide, for the tag and for the BOM ref: {:?}", s[0].1);
+    let shown = |h: &mut H| {
+        let key = ecad_model::objects::panel_labels::LabelKey {
+            of: ecad_model::objects::panel_labels::Labelled::Footprint(rep),
+            shows: ecad_model::objects::panel_labels::LabelShows::Tag,
+        };
+        doc(h).pages()[&page].panel_labels.shown(key).is_some()
+    };
+    let was = shown(&mut h);
+    act(&mut h, if was { "footprint.hidetag" } else { "footprint.showtag" }, &on_panel);
+    assert_ne!(shown(&mut h), was);
+    act(&mut h, "footprint.closeup", &on_panel);
+    act(&mut h, "footprint.edittag", &on_panel);
+    type_in_the_box(&mut h, "K77");
+    assert!(ecad_electrical::devices::tags::tag_words(&doc(&mut h), device).ends_with("K77"));
+
+    let kind = |h: &mut H, t: &Target| doc(h).panel_items()[&t.panel_item.unwrap()].kind.clone();
+    let rail = found.iter().find(|t| t.panel_item.is_some() && matches!(kind(&mut h, t), PanelItemKind::Rail { .. })).expect("a rail").clone();
+    let names: Vec<&str> = slots(&mut h, &rail).iter().map(|x| x.0).collect();
+    assert_eq!(names, ["Edit length", "Rotate", "", "Show row", "Properties", "Delete", "Move", ""]);
+    let PanelItemKind::Rail { length, .. } = kind(&mut h, &rail) else { unreachable!() };
+    act(&mut h, "panelitem.editlength", &rail);
+    type_in_the_box(&mut h, &format!("{} mm", length.0 + 10.0));
+    let PanelItemKind::Rail { length: now, .. } = kind(&mut h, &rail) else { unreachable!() };
+    assert_eq!(now.0, length.0 + 10.0);
+    properties_opens(&mut h, &rail);
+    for t in found.iter().filter(|t| t.panel_item.is_some()) {
+        let names: Vec<&str> = slots(&mut h, t).iter().map(|x| x.0).collect();
+        let (top, row) = match kind(&mut h, t) {
+            PanelItemKind::Rail { .. } | PanelItemKind::Trunking { .. } => ("Edit length", "Show row"),
+            PanelItemKind::Busbar { .. } => ("", "Show row"),
+            PanelItemKind::CutOut { .. } => ("Edit size", ""),
+            PanelItemKind::Dimension { .. } => ("", ""),
+        };
+        assert_eq!((names[0], names[3]), (top, row), "{}", t.name);
+    }
+}

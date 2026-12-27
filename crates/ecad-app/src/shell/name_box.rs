@@ -1,8 +1,10 @@
 //! The name box: New Page, Rename Page, and the one text the wheel's Top edits on an object (a pin's name, a cable's
-//! tag, a terminal's label, a reference's name).
+//! tag, a terminal's label, a reference's name, a
+//! rail's length).
 
 use crate::AppError;
 use crate::commands::actions::BoxOf;
+use crate::inspector::panel_page::{cut_out_size, millimetres};
 use crate::shell::app::*;
 use ecad_electrical::cables::commands::cables::{Cableedit, CableeditParams, CablenewParams};
 use ecad_electrical::commands::input::TextOrNumber;
@@ -11,6 +13,7 @@ use ecad_engine::connectors::commands::{Pinlabel, PinlabelParams};
 use ecad_engine::pages::commands::pages::{Newpage, NewpageParams};
 use ecad_engine::pointer::kind::Target;
 use ecad_model::PageId;
+use ecad_model::objects::panel::PanelItemKind;
 use ecad_text_macros::tr;
 use eframe::egui::{self};
 use serde_json::json;
@@ -61,6 +64,19 @@ impl App {
                     let (_, point) = crate::shell::wheel::terminal_clicked(doc, t)?;
                     Some((NameBoxKind::TerminalLabel(point), ecad_electrical::terminal_strips::terminal_blocks::position_label(doc, point)))
                 }
+                BoxOf::DeviceTag => {
+                    let device = t.component?;
+                    Some((NameBoxKind::DeviceTag(device), ecad_electrical::devices::tags::tag_of(doc, device).unwrap_or_default().to_string()))
+                }
+                BoxOf::PanelLength | BoxOf::PanelSize => {
+                    let item = t.panel_item?;
+                    Some(match &doc.panel_items().get(&item)?.kind {
+                        PanelItemKind::Rail { length, .. } => (NameBoxKind::PanelLength(item, "rail"), millimetres(length.0)),
+                        PanelItemKind::Trunking { length, .. } => (NameBoxKind::PanelLength(item, "trunking"), millimetres(length.0)),
+                        PanelItemKind::CutOut { shape, .. } => (NameBoxKind::PanelSize(item), cut_out_size(shape)),
+                        PanelItemKind::Dimension { .. } | PanelItemKind::Busbar { .. } => return None,
+                    })
+                }
                 BoxOf::ReferenceName => {
                     let arrow = t.arrow?;
                     Some((NameBoxKind::ReferenceName(arrow), ecad_electrical::continuations::name_of(doc, arrow).unwrap_or_default()))
@@ -100,6 +116,12 @@ impl App {
             NameBoxKind::TerminalLabel(point) => {
                 self.run_line(&format!("terminalblocklabel {}", json!({"connection_point": point.hex(), "position": b.text})))
             }
+            NameBoxKind::DeviceTag(device) => self.run_line(&format!("setprop {}", json!({"device": device.hex(), "key": "tag", "value": b.text}))),
+            NameBoxKind::PanelLength(item, command) => match b.text.trim().trim_end_matches("mm").trim().replace(',', ".").parse::<f64>() {
+                Ok(length) => self.run_line(&format!("{command} {}", json!({"item": item.hex(), "length": length}))),
+                Err(_) => Some(tr!("shell.name_box.type_a_length").to_string()),
+            },
+            NameBoxKind::PanelSize(item) => self.run_line(&format!("cutout {}", json!({"item": item.hex(), "size": b.text}))),
             NameBoxKind::ReferenceName(arrow) => {
                 self.run_line(&format!("setprop {}", json!({"aids": [arrow.hex()], "key": "name", "value": b.text})))
             }
@@ -134,6 +156,9 @@ impl App {
             NameBoxKind::Pin(_) => (tr!("commands.actions.rename_pin"), tr!("shell.name_box.pin_name")),
             NameBoxKind::CableTag(_) => (tr!("commands.actions.edit_tag"), tr!("cables.editor.tag")),
             NameBoxKind::TerminalLabel(_) => (tr!("commands.actions.edit_label"), tr!("terminal_strips.plan.label")),
+            NameBoxKind::DeviceTag(_) => (tr!("commands.actions.edit_tag"), tr!("cables.editor.tag")),
+            NameBoxKind::PanelLength(..) => (tr!("commands.actions.edit_length"), tr!("shell.name_box.length_mm")),
+            NameBoxKind::PanelSize(_) => (tr!("commands.actions.edit_size"), tr!("shell.name_box.cut_out_size_mm")),
             NameBoxKind::ReferenceName(_) => (tr!("commands.actions.edit_name"), tr!("history.panel.name")),
         };
         let mut enter = false;
