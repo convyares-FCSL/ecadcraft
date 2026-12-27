@@ -186,7 +186,10 @@ const WIRES_AND_CABLES: &[(&str, Params)] = &[
         c.exec("connectpoints", json!({"from": f.coil_points[1], "to": f.strip_points[0]}));
         json!({"representations": [f.coil_rep], "by": 5})
     }),
-    ("tidywires", |_, f| json!({"routes": [f.route]})),
+    ("tidywires", |c, _| {
+        let round = json!([[300, 200], [300, 190], [320, 190], [320, 170], [300, 170], [300, 160]]);
+        json!({"routes": [s(&c.exec("wire", json!({"points": round})), "route")]})
+    }),
     ("cablecontinue", |c, f| {
         c.exec("cablereference", json!({"cable": f.cable, "at": [330, 65]}));
         c.exec("newpage", json!({"title": "Field"}));

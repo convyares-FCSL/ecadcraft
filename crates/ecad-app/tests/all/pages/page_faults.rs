@@ -308,7 +308,7 @@ fn the_modify_list_tidies_the_selected_wires() {
     h.run_steps(4);
     let _ = crate::pages::project_panel::take(&h, &deltas, "tidy-2-done.png");
     assert_eq!(crate::pages::project_panel::head(&mut h), before + 1, "one step");
-    let log = &h.state().cad.session.log;
-    assert!(log.iter().any(|l| l.starts_with("Tidied 5 wires;")), "{:?}", log.last());
+    let said = &h.state().shell.tools.intent.note;
+    assert!(said.as_ref().is_some_and(|l| l.starts_with("Tidied 5 wires;")), "the line over the page says it: {said:?}");
     assert!(h.state().cad.session.running.is_none(), "with wires selected it asks nothing");
 }

@@ -596,6 +596,10 @@ impl crate::shell::app::App {
                     self.cad.session.set_selection(t.handles.clone());
                 }
                 self.start_command(a.command)?;
+                // With wires selected it is done at once: no tool is left running whose line would say what it did.
+                if a.command == "tidywires" && self.cad.session.running.is_none() {
+                    self.say_in_passing(self.cad.session.log.last().cloned().unwrap_or_default());
+                }
                 match a.params {
                     Params::SelectedWith(word) => {
                         self.cad.session.input(ecad_canvas::Input::Keyword(word.into())).map(drop).map_err(|e| AppError::refused(e.to_string()))
