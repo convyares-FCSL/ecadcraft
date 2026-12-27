@@ -6,7 +6,7 @@
 //!
 //! # Semantics
 //! - Positions come from [`ecad_electrical::panel::layout`] (face millimetres to the page) and the outlines
-//!   from [`ecad_electrical::panel::geometry`]; a footprint's outline is its device's datasheet size, read
+//!   from [`ecad_electrical::panel::geometry`]; a footprint's outline is its device's datasheet size and shape, read
 //!   when the page is drawn, so typing a size redraws it with no other op.
 //! - What stands further out covers what is behind it: the faces come first, then rails, then trunking runs, each a blank area with its hatch on it, then the
 //!   devices, the one furthest back first, each a blank area in its outline with its lines on it. How far out a device stands is what
@@ -14,7 +14,7 @@
 //!   devices, so that their dashes say what lies under one; dimensions, busbars, labels and notes after them, so nothing covers those.
 //! - A hole in a door or wall is drawn on the other side too, mirrored, with the tag of the device in it. Nothing else shows through.
 //! - A device or face with a picture from 3D ([`super::views`]) is drawn with it, at its true size, and one without as a
-//!   rectangle of its size. The page's Device detail says whether a picture's inner lines are drawn: Automatic draws them down to 1:5.
+//!   rectangle of its size, or, for a device with a shape, as that ([`ecad_electrical::panel::shape`]). The page's Device detail says whether a picture's inner lines are drawn: Automatic draws them down to 1:5.
 //! - A trunking run or a cut-out the page fills ([`ecad_model::PanelLooks`]) has the fill at its own place in the drawing, so it covers what
 //!   came before it and nothing that comes after. A cut-out's fill comes right after the faces, under the rails, trunking and devices. What
 //!   the page puts in front comes after the devices, what it puts behind right after the faces. Each text over a fill stands on a
@@ -30,6 +30,7 @@
 //!
 //! The tokens are the Panel layout section of `docs/reference/tokens.md`.
 
+use std::borrow::Cow;
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
@@ -182,7 +183,12 @@ impl Pen<'_> {
 
     pub(super) fn rect(&mut self, r: &Rect, weight: u16, linetype: &'static str, tone: Tone) {
         let corners = [FacePt::new(r.x0, r.y0), FacePt::new(r.x1, r.y0), FacePt::new(r.x1, r.y1), FacePt::new(r.x0, r.y1)];
-        let Some(vertices) = corners.into_iter().map(|c| self.pt(c)).collect::<Option<Vec<Pt>>>() else { return };
+        self.closed(corners.into_iter(), weight, linetype, tone);
+    }
+
+    /// The closed path through `corners`.
+    pub(super) fn closed(&mut self, corners: impl Iterator<Item = FacePt>, weight: u16, linetype: &'static str, tone: Tone) {
+        let Some(vertices) = corners.map(|c| self.pt(c)).collect::<Option<Vec<Pt>>>() else { return };
         self.push(
             kind_for_primitive(&Primitive::Polyline { vertices, closed: true, bulges: ecad_model::Bulges::STRAIGHT }),
             weight,
@@ -425,8 +431,10 @@ struct Stood<'a> {
     area: Rect,
     /// It has no size yet, so `area` is the standard's.
     placeholder: bool,
-    /// Its picture from 3D, unless a rectangle stands in for it.
-    picture: Option<&'a PartView>,
+    /// Its picture: the one from 3D, unless that has a stand-in, else the one of its shape.
+    picture: Option<Cow<'a, PartView>>,
+    /// The picture is one from 3D.
+    from_3d: bool,
     /// The box it is drawn in: the picture's, else `area`.
     drawn: Rect,
     /// How far its foremost point stands from its face, where that is known.
@@ -437,8 +445,13 @@ impl<'a> Stood<'a> {
     fn new(doc: &Document, f: Footprint, views: &'a Views) -> Stood<'a> {
         let size = footprint_size(doc, f.device);
         let area = footprint_area(doc, &f);
-        let picture = views.of_device(doc, &f).ok().flatten();
-        let drawn = picture.map_or(area, |v| {
+        let from_3d = views.of_device(doc, &f).ok().flatten();
+        let shaped = || {
+            let sheet = &doc.devices().get(&f.device)?.datasheet;
+            ecad_electrical::panel::shape::view(&sheet.size?, sheet.shape.as_ref())
+        };
+        let picture = from_3d.map(Cow::Borrowed).or_else(|| shaped().map(Cow::Owned));
+        let drawn = picture.as_ref().map_or(area, |v| {
             let [w, h] = v.size().map(|n| f64::from(n) / 100.0);
             Rect::centred(f.place.at, if f.place.turn.is_sideways() { Size2::new(h, w) } else { Size2::new(w, h) })
         });
@@ -446,7 +459,7 @@ impl<'a> Stood<'a> {
         let in_3d = f.place.in_3d.as_ref().filter(|d| d.face == f.place.face).and_then(|d| Some(d.shape?.front.0));
         let depth = || Some(doc.devices().get(&f.device)?.datasheet.size?.depth?.0);
         let front = in_3d.or_else(depth);
-        Stood { area, placeholder: size.placeholder, picture, drawn, front, f }
+        Stood { area, placeholder: size.placeholder, from_3d: from_3d.is_some(), picture, drawn, front, f }
     }
 }
 
@@ -529,7 +542,7 @@ pub(crate) fn drawn_on_page(
         }
     }
     items(&runs, &mut out);
-    out.reserve(if detail { stood.iter().filter_map(|d| d.picture).map(|v| v.lines().count() + 4).sum() } else { 0 });
+    out.reserve(if detail { stood.iter().filter_map(|d| d.picture.as_ref()).map(|v| v.lines().count() + 4).sum() } else { 0 });
     // What is seen on each device, in drawing order, read as it is drawn: a device has hundreds of lines. And which of these is whose.
     let mut seen: Vec<Seen> = Vec::with_capacity(stood.len());
     let mut whose: Vec<usize> = vec![0; stood.len()];
@@ -537,7 +550,7 @@ pub(crate) fn drawn_on_page(
         let f = &d.f;
         let first = out.len();
         let mut pen = Pen { l: &l, draw, on: View::Face(f.place.face), of: PanelObject::Footprint(f.rep), out: &mut out };
-        match d.picture {
+        match &d.picture {
             Some(view) => pen.picture(view, f.place.at, f.place.turn, FOOTPRINT_WEIGHT, true, detail),
             None => {
                 let (linetype, tone) = if d.placeholder { (DASHED, Tone::Missing) } else { (CONTINUOUS, Tone::Ink) };
@@ -552,7 +565,7 @@ pub(crate) fn drawn_on_page(
         // A detail view: the device's front, generated from its size and connection points; on a picture, only a strip's numbers.
         if l.window.is_some_and(|w| w.face == f.place.face) && !d.placeholder {
             let start = pen.out.len();
-            device_front(doc, f, d.picture.is_some(), &mut pen);
+            device_front(doc, f, d.from_3d, &mut pen);
             let over = over(i);
             if !over.is_empty() {
                 let over = labels::boxes_at(&over);
@@ -1548,7 +1561,7 @@ fn cable_entry(
     }
 }
 
-/// A device front drawn from its size and its connection points: along each edge its terminals ([`terminals`]), each with its label,
+/// A device front drawn from its size, its shape and its connection points: along each edge its terminals ([`terminals`]), each with its label,
 /// and further rows inwards from the edge. The front turns with the device; its labels stay level. Typed lines on two edges across from
 /// each other have their places in line, as far apart as the longer one's; an Auto line is spread along its edge. A further row with no room before the middle
 /// of the front is not drawn. A terminal strip's front is its positions in strip order (1, 2, 3 …) along both edges, however the
@@ -1562,6 +1575,12 @@ fn device_front(doc: &Document, f: &Footprint, picture: bool, pen: &mut Pen<'_>)
     if picture {
         return;
     }
+    let sheet = doc.devices().get(&f.device).map(|d| &d.datasheet);
+    // The edge of what is drawn there: a shape does not reach the edge of its size everywhere.
+    let inset = |edge, along| {
+        let shaped = sheet.and_then(|s| Some((s.size?, s.shape.as_ref()?)));
+        shaped.map_or(0.0, |(size, shape)| ecad_electrical::panel::shape::inset(&size, Some(shape), edge, along))
+    };
     let lines = terminals::lines(doc, f.device);
     let places = |edges: [DeviceEdge; 2]| {
         let typed = lines.iter().zip(terminals::EDGES).filter(|(l, (e, _))| !l.auto && edges.contains(e));
@@ -1603,6 +1622,7 @@ fn device_front(doc: &Document, f: &Footprint, picture: bool, pen: &mut Pen<'_>)
             }
             for (n, label) in row {
                 let along = step * (f64::from(*n) + 0.5);
+                let inwards = inwards + inset(edge, along);
                 pen.circle(at(along, inwards), d, THIN_WEIGHT, CONTINUOUS, Tone::Ink);
                 let (h, v, room) = match () {
                     () if dx > 0.5 => (HAlign::Left, VAlign::Middle, across / 2.0 - inwards - d),

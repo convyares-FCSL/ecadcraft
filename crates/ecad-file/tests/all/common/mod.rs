@@ -1611,6 +1611,9 @@ fn panel(f: &mut Fixture) -> Vec<Op> {
     let sized = Device {
         datasheet: Box::new(Datasheet {
             size: Some(ecad_model::objects::panel::DeviceSize::new(45.0, 90.0, None)),
+            shape: Some(DeviceShape::Custom {
+                blocks: vec![ShapeBlock::read("45x90 depth 44").unwrap(), ShapeBlock::read("45x45 at 0,22.5").unwrap()],
+            }),
             mounting: Some(Mounting::Rail),
             cut_out: Some(CutOutShape::Rect { width: Mm(92.0), height: Mm(92.0) }),
             behind: Some(Mm(48.0)),

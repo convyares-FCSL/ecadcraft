@@ -81,17 +81,18 @@ keep the scale, make [a second page](../panel-layout.md#sides) with that side. O
 **What it means.** Two things on different sides of the enclosure need the same space once its door is shut: a device in the door and one on the
 mounting plate behind it, for example. The door does not shut, or something breaks.
 
-**The rule.** Every device, rail and trunking run is a box in the enclosure, by its size and its place. The plate stands **Plate to door** behind the shut
+**The rule.** Every device, rail and trunking run is a box in the enclosure, by its size and its place; a device with a [shape](../panel-layout.md#shape) is a
+box for each of its steps, so a device in the door over a breaker's terminals clears it where the breaker is shallow. The plate stands **Plate to door** behind the shut
 door. A device starts at the front of its rail, else at its face, and reaches out by its depth; one that goes through a door or a wall reaches
 **Depth behind** the other way too. Two boxes on different sides that share more than 1 mm in width, height and depth are a row, with how far they would have to come
 apart. So is a box on the plate that reaches more than 1 mm through the shut door.
 
 **Exceptions.** Nothing is guessed from a blank. With no Plate to door nothing on the plate is judged, and a device with no depth, or
-one in a door or a wall with no Depth behind, is not judged. None of these is a row: the
+one in a door or a wall with no Depth behind, is not judged. A device with a step whose depth is blank is judged as the box its size gives. None of these is a row: the
 [depth view](../panel-layout.md#depth-does-the-door-shut) names them as not checked.
 
 **What it leaves out.** A gap that is small: the depth view prints the smallest one. A device in the door that reaches the bare mounting plate: the depth view says
-so. The swing of the door, room for wires to bend and clearance for heat. A device's true shape: its box can meet where the device itself clears.
+so. The swing of the door, room for wires to bend and clearance for heat. A device's true shape beyond the one you gave it: a box can meet where the device itself clears, and a round one is judged as the square round it.
 
 **Fine.** Plate to door is 180 mm. -G01 is 120 mm deep on the plate, and -P01 in the door before it reaches 48 mm behind: 180 − 120 − 48 leaves 12 mm.
 **Not fine.** -G01 is 140 mm deep: `-G01 on the plate and -P01 in the door meet by 8 mm with the door shut`.

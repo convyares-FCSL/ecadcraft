@@ -94,7 +94,7 @@ Two lengths make it work, both from a datasheet:
 - **Depth behind (mm)** in the **Datasheet values** of a device in a door or a wall: how far it reaches behind, which datasheets call the installation
   depth. Type 0 for a device with nothing behind. The depth in its size is then what stands in front.
 
-Each device is a box of its size, on its rail or on its face, and the nearest one covers the rest. Under the view stands **the smallest gap** between the plate's
+Each device is a box of its size, or the steps of its [shape](#shape), on its rail or on its face, and the nearest one covers the rest. Under the view stands **the smallest gap** between the plate's
 side and the door's, for you to judge (`Smallest gap 10.5: -G01 to -P01`), or what meets (`-G01 and -P01 meet by 8`). Only those devices have their tag here.
 
 What is not known is dashed and marked `depth?`, and the caption names what is missing (`Not checked: no depth for -K04`). The gap is then the
@@ -271,7 +271,7 @@ keeps its rectangle.
   note, else the top of the drawing area, left of the view, so on a rail's detail page it never runs down the rest
   of the page. A list too tall for one column goes on in further columns to the left; when the box is full, its
   last line counts the rest and names the cable schedule's page (`and 12 more: Cable schedule, page 8`).
-- **Device detail.** On a panel that came from 3D, whether its devices are drawn with their lines or as outlines
+- **Device detail.** Whether devices with a picture from 3D or a [shape](#shape) are drawn with their lines or as outlines
   ([Panel layout in 3D](panel-3d.md#device-detail)).
 
 Deleting an enclosure deletes its overview and its detail pages. A detail page whose rail is deleted shows its face
@@ -279,7 +279,7 @@ whole.
 
 ## Datasheet values
 
-A device's footprint comes from its datasheet values, typed in its Properties, its size and mounting also in
+A device's footprint comes from its datasheet values, typed in its Properties, among them its [shape](#shape), its size and mounting also in
 [the Devices list](devices.md#find-and-list-devices); a command (see [Properties](properties.md#typed-forms)) names them `size` (`45x90x75`, or `45x90` from a front view: the layout needs only the front), `mounting` (`rail`, `plate`, `door`, `wall` or
 `elsewhere`, which is not on this enclosure), `cut_out` (`22.5` or `92x92`), `behind` (`48`, on a device in a door or a wall: [how far it reaches behind](#depth-does-the-door-shut)) and, on a terminal strip, `pitch` (a strip whose symbol is changed to
 another type loses it). A strip with a pitch is as wide as its positions times the pitch; one that came from 3D takes the width of its model
@@ -454,6 +454,23 @@ A device's **Datasheet values** fold on the Device tab holds its Size W × H × 
 on a device in a door or a wall Depth behind (mm), and, on a terminal strip, Pitch (mm). Its rating rows say their units too
 (**Rated current (A)**, **Rated power (W)**).
 
+### Shape
+
+Under its size a device has a **Shape**: **Plain box**, **Round**, **Stepped** or **Custom**. The size stays the size: the room on the rail and
+butting go by it alone, and with no size there is no shape to choose.
+
+- **Round** is a circle as wide as the size: a pilot light, a button, a socket.
+- **Stepped** is for breakers and other modular devices, whose middle stands out. Two figures from the datasheet's drawing: **Raised middle, height**
+  (`45` on most breakers) and **Depth at the terminals** (`44`). The middle is as deep as the size.
+- **Custom** is 1 to 8 blocks, each its size, where its bottom-left corner is from the device's, and its depth:
+  `45x90 at 0,0 depth 44; 45x45 at 0,22.5 depth 68`. It starts as the parts the device had. Where blocks lie over each other the deepest counts, and a
+  block that reaches past the size is refused.
+
+Several equal devices picked together take one choice and one typing. The panel shows the outline, and a line at each step where the page draws
+[device detail](panel-3d.md#device-detail); the terminals stand along the outline. A [depth view](#depth-does-the-door-shut) shows the steps, and its check goes by them. A
+length left blank is no error: while a depth is blank the device is judged as the box its size gives. A device with a [picture from 3D](panel-3d.md)
+is drawn with that instead. The BOM and a drilling drawing do not change.
+
 ### Terminals as printed
 
 Under the size, a device has a line for each edge of its front: **Terminals, top**, **bottom**, **left** and **right**. Each starts as
@@ -576,6 +593,8 @@ with the door taken away, `face: "door-outside"` is refused (`+CP1 has no door.`
 - `newpage {"location":"+CP1"}` makes or opens the enclosure's page; with `"rail":"<id>"` a rail's detail page, with `"rails":["<id>","<id>"]` a page
   of several, and with `"area":{"lo":{"x":0,"y":100},"hi":{"x":530,"y":400}}` a rectangle of the plate, in millimetres from its
   bottom-left corner (one that runs off the plate is refused).
+- `setprop {"device":"<id>","key":"shape","value":"stepped"}` gives a device its shape: `box`, `round`, `stepped` or `custom`. Then `nose` (the height of the
+  raised middle) and `shoulder` (the depth at the terminals) of a stepped one, or `blocks` (`"45x90 at 0,0 depth 44; 45x45 at 0,22.5 depth 68"`) of a custom one.
 - `setprop {"device":"<id>","key":"terminals_top","value":"1/L1 3/L2 5/L3 | A1 - A2"}` types the terminals along an edge of a device's front;
   `terminals_bottom`, `terminals_left` and `terminals_right` the others, and an empty value is Auto. `"devices":[…]` sets several.
 - `panelnote {"item":"<id>","note":"Motor starters and incoming"}` gives a rail, run, cut-out or busbar its note; an empty one clears it.

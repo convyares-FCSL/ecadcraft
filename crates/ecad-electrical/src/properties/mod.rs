@@ -496,7 +496,7 @@ fn box_style_row(doc: &Document, registry: &ecad_model::registry::data::Registry
 }
 
 /// A device's datasheet value rows, as `setprop` takes them: `size` (`45x90x75`), `mounting` (one of its words),
-/// the line of terminals along each edge of its front, `cut_out` (`22.5` round, `92x92`), `behind` on a device that goes through a door or a wall and, on a terminal strip, `pitch`; then its power values, those that
+/// its shape and the line of terminals along each edge of its front, `cut_out` (`22.5` round, `92x92`), `behind` on a device that goes through a door or a wall and, on a terminal strip, `pitch`; then its power values, those that
 /// apply to its group ([`power_rows`]).
 fn datasheet_rows(doc: &Document, id: DeviceId, d: &ecad_model::Device) -> Vec<Row> {
     use ecad_model::Word;
@@ -517,7 +517,7 @@ fn datasheet_rows(doc: &Document, id: DeviceId, d: &ecad_model::Device) -> Vec<R
     let mut mounting = Row::rw("mounting", "Mounting", s.mounting.map(|m| m.word().to_string()).unwrap_or_default());
     mounting.choices = Mounting::WORDS.iter().map(ToString::to_string).collect();
     let mut rows = vec![Row::rw("size", "Size W \u{d7} H \u{d7} D (mm)", size)];
-    rows.extend(terminal_rows(doc, &BTreeSet::from([id])));
+    rows.extend(front_rows(doc, &BTreeSet::from([id])));
     rows.extend([mounting, Row::rw("cut_out", "Cut-out (mm)", cut)]);
     let through = || {
         let place = crate::panel::footprint_of(doc, id).map(|f| f.place);
@@ -532,6 +532,55 @@ fn datasheet_rows(doc: &Document, id: DeviceId, d: &ecad_model::Device) -> Vec<R
     }
     rows.extend(power_rows(doc, id, d));
     rows.into_iter().map(|r| Row { place: DevicePlace::Datasheet, ..r }).collect()
+}
+
+/// What the front of `devices` is like: their shape, while each has a size, and the terminals along its edges.
+fn front_rows(doc: &Document, devices: &BTreeSet<DeviceId>) -> Vec<Row> {
+    let mut rows = shape_rows(doc, devices);
+    rows.extend(terminal_rows(doc, devices));
+    rows
+}
+
+/// The shape of `devices` and what is typed of it. None with a terminal strip among them or a device with no size, which has no shape.
+fn shape_rows(doc: &Document, devices: &BTreeSet<DeviceId>) -> Vec<Row> {
+    use ecad_model::{DeviceShape, ShapeKind, Word as _};
+    let of = |c: &DeviceId| {
+        let sheet = &doc.devices().get(c)?.datasheet;
+        sheet.size.filter(|_| crate::terminal_strips::strip_of(doc, *c).is_none())?;
+        Some(sheet.shape.as_ref())
+    };
+    let Some(all) = devices.iter().map(of).collect::<Option<Vec<_>>>() else { return Vec::new() };
+    let kind = |s: &Option<&DeviceShape>| s.map_or(ShapeKind::Box, DeviceShape::kind);
+    let row = |key: &str, label: &str, value: &dyn Fn(&Option<&DeviceShape>) -> String| {
+        let mut each = all.iter().map(value);
+        let first = each.next().unwrap_or_default();
+        let varies = each.any(|v| v != first);
+        Row { varies, place: DevicePlace::Datasheet, ..Row::rw(key, label, if varies { "*varies*".into() } else { first }) }
+    };
+    let mut shape = row("shape", "Shape", &|s| kind(s).label().to_string());
+    shape.choices = ShapeKind::ALL.iter().map(|k| k.label().to_string()).collect();
+    let mut rows = vec![shape];
+    let first = all.first().map(kind);
+    if !all.iter().all(|s| Some(kind(s)) == first) {
+        return rows;
+    }
+    let mm = |v: Option<ecad_model::geometry::units::Mm>| v.map(|v| ecad_model::geometry::units::number_text(v.0, "")).unwrap_or_default();
+    match first {
+        Some(ShapeKind::Stepped) => {
+            let length = |s: &Option<&DeviceShape>, raised: bool| match s {
+                Some(DeviceShape::Stepped { nose, shoulder }) => mm(if raised { *nose } else { *shoulder }),
+                _ => String::new(),
+            };
+            rows.push(row("nose", "Raised middle, height (mm)", &|s| length(s, true)));
+            rows.push(row("shoulder", "Depth at the terminals (mm)", &|s| length(s, false)));
+        }
+        Some(ShapeKind::Custom) => rows.push(row("blocks", "Blocks (mm)", &|s| match s {
+            Some(DeviceShape::Custom { blocks }) => crate::panel::shape::blocks_typed(blocks),
+            _ => String::new(),
+        })),
+        _ => {}
+    }
+    rows
 }
 
 /// The words before each edge's line, in the order of [`crate::panel::terminals::EDGES`].
@@ -719,7 +768,7 @@ pub fn device_section(
     if one && let Some((id, c)) = devices.iter().next().and_then(|c| Some((*c, doc.devices().get(c)?))) {
         rows.extend(datasheet_rows(doc, id, c));
     } else if !one {
-        rows.extend(terminal_rows(doc, devices));
+        rows.extend(front_rows(doc, devices));
     }
     rows.extend(user_rows(doc, Object::Device, &devices.iter().filter_map(|c| doc.devices().get(c)).map(|d| &d.user).collect::<Vec<_>>()));
     let title = if one {

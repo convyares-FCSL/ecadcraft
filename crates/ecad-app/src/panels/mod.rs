@@ -918,7 +918,8 @@ impl LocationWords {
 pub(crate) struct OnPage<'a> {
     pub(crate) page: PageId,
     pub(crate) scale: ecad_model::objects::panel::Scale,
-    pub(crate) device_detail: ecad_model::objects::panel::DeviceDetail,
+    /// `None` while no device has lines to draw or leave out.
+    pub(crate) device_detail: Option<ecad_model::objects::panel::DeviceDetail>,
     /// The views it can show; `None` for a page of a part of one face.
     pub(crate) views: Option<views::Views>,
     /// Views was just asked for: its section opens.
@@ -982,10 +983,9 @@ pub(crate) fn enclosure_detail(
             placeholder: String::new(),
         };
         let mut fields = vec![field(ecad_text_macros::tr!("publish.scale"), "scale", on.scale.word().to_string(), SCALES)];
-        // Only a panel that came from 3D has pictures to draw in detail.
-        if enc.in_3d.is_some() {
+        if let Some(now) = on.device_detail {
             let detail = ecad_text_macros::tr!("panels.update_3d.device_detail");
-            fields.push(field(detail, "device_detail", on.device_detail.word().to_string(), DEVICE_DETAILS));
+            fields.push(field(detail, "device_detail", now.word().to_string(), DEVICE_DETAILS));
         }
         sections.push(Section { title: ecad_text_macros::tr!("cables.detail.page"), fields, ..Section::default() });
     }

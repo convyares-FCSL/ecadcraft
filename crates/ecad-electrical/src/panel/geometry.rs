@@ -139,6 +139,12 @@ pub fn on_device(size: Size2, place: &PanelPlacement, x: f64, y: f64) -> FacePt 
     FacePt::new(place.at.x.0 + dx, place.at.y.0 + dy)
 }
 
+/// The rectangle that part `r` of a device's front covers, as [`on_device`] has its corners.
+pub fn rect_on_device(size: Size2, place: &PanelPlacement, r: &Rect) -> Rect {
+    let (a, b) = (on_device(size, place, r.x0, r.y0), on_device(size, place, r.x1, r.y1));
+    Rect { x0: a.x.0.min(b.x.0), y0: a.y.0.min(b.y.0), x1: a.x.0.max(b.x.0), y1: a.y.0.max(b.y.0) }
+}
+
 /// A named point of a panel item: a run's `Start` and `End` are the ends of its centre line, every other
 /// point is its rectangle's. `None` for a dimension.
 pub fn item_point(kind: &PanelItemKind, p: ItemPoint) -> Option<FacePt> {

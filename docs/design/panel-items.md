@@ -1,8 +1,7 @@
 # Busbars, device shapes and types on a panel
 
-The design of PAN-6, PAN-10 and PAN-24 on the [roadmap](../roadmap.md). **Types (PAN-24), busbars (PAN-6) and terminals
-(PAN-10) are built**, but for the exchange files, which still say `style`, have no word for a name of one's own and carry neither a busbar nor the
-terminals; shapes are not built.
+The design of PAN-6, PAN-10 and PAN-24 on the [roadmap](../roadmap.md). All three are **built**, but for
+the exchange files, which still say `style`, have no word for a name of one's own and carry no busbar, shape or terminals.
 
 ![A busbar across three breakers; a box, a round, a stepped and a custom shape; terminals in their printed order](../images/panel-items.svg)
 
@@ -43,7 +42,7 @@ and Show row. An N or PE bar screwed down by itself is placed as any device is.
 
 ## Shape and terminals (PAN-10)
 
-**What a person does.** On a device's Properties, under its size: **Shape** is Box, Round, Stepped or Custom. Stepped, for breakers and other modular
+**What a person does.** On a device's Properties, under its size: **Shape** is Plain box, Round, Stepped or Custom. Stepped, for breakers and other modular
 devices, asks for two figures of the datasheet's drawing. Custom takes blocks typed as `45x45 at 0,22.5 depth 68`. **Terminals** has a line for each
 edge, starting as **Auto** with what it chose shown. To set it, type the labels as printed on the device: `1/L1 3/L2 5/L3 13NO | A1 - - A2`, `|` for
 the next row inwards and `-` for a gap. Several equal devices picked together take one typing.

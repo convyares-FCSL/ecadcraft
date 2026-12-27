@@ -10,6 +10,8 @@
 //! - A device's footprint size is its datasheet front size; a terminal strip's is its positions × pitch
 //!   wide and its size's height high. A device with no size is placed at the standard's placeholder size
 //!   (`panel.placeholder`) and [`FootprintSize::placeholder`] says so.
+//! - A device is a box of its size or has a [`shape`] within it, and its [`terminals`] stand along the edges of its front. Neither changes
+//!   the room it takes.
 //! - On the BOM an enclosure is `Enclosure 600 × 800 × 250` (one piece) and a run `DIN rail TS35 × 7.5` or
 //!   `Trunking 60 × 80 slotted`, in metres of its cut length ([`bom_description`], [`cut_length`]). A busbar
 //!   is a device, bought as one: its place on a panel only says how long it is ([`busbar_span`]).
@@ -47,6 +49,7 @@ pub mod notes;
 pub mod part_view;
 pub mod patch;
 pub mod pick;
+pub mod shape;
 pub mod terminals;
 pub mod underlay;
 

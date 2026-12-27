@@ -171,6 +171,7 @@ Stored as `Datasheet`.
 | Field | Stored as | Kind | Required |
 | --- | --- | --- | --- |
 | Size (width, height, depth) | `size` | typed | no |
+| Shape within its size: round (as wide as the size), stepped, or custom from blocks | `shape` | chosen, its lengths typed (blank: a plain box) | no |
 | Mounting | `mounting` | typed | no |
 | Cut-out: the hole it needs in a door | `cut_out` | typed | no |
 | Depth behind, in mm: how far it reaches behind a door or a wall | `behind` | typed | no |
@@ -1001,6 +1002,9 @@ What a field above holds, where that is more than one word or number.
 | A rectangular cut-out | `CutOutShape::rect` | `width`, `height` |
 | A round cut-out | `CutOutShape::round` | `diameter` |
 | The two devices a busbar on a panel lies between, when they were picked | `BusbarEnds::between` | `from`, `to` |
+| A stepped device | `DeviceShape::stepped` | `nose` (the height of its raised middle), `shoulder` (the depth at its terminals) |
+| A device of blocks | `DeviceShape::custom` | `blocks` |
+| A block of a device's shape | `ShapeBlock` | `at` (from the device's bottom-left corner), `size`, `depth` |
 | Where a terminal is on its device's front | `Seat` | `edge` (Top, Bottom, Left or Right), `row` (inwards from the edge), `place` (from the left, or from the top) |
 | Where a symbol stands | `Placement` | `origin`, `rotation`, `mirror`, `scale` |
 | A drawn symbol | `SymbolInstance` | `definition`, `placement` |

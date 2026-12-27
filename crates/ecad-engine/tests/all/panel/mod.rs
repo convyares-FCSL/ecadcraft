@@ -16,5 +16,6 @@ mod pictures;
 mod plate_page;
 mod plates;
 mod scene;
+mod shapes;
 mod sides;
 mod terminals;

@@ -319,6 +319,60 @@ fn the_caption_says_what_meets_and_what_is_not_checked() {
     assert!(texts(&parts).iter().all(|(t, _)| t != "depth?"), "the depths are typed");
 }
 
+/// A door device over the shoulder of a stepped one clears it; before its raised middle it does not. Two parts that meet are one row, and
+/// with the shoulder blank the device is the box its size gives.
+#[test]
+fn a_stepped_device_is_judged_by_its_steps() {
+    let mut t = before_each_other();
+    // The door device is 48 deep and 96 high, 422 to 518 up the door; -G01 reaches from 390 to 510.
+    set(&mut t, 0, "size", "60x120x140");
+    assert_eq!(rows(&mut t).len(), 1, "as a box");
+    set(&mut t, 0, "shape", "stepped");
+    assert_eq!(rows(&mut t).len(), 1, "both of its lengths blank");
+    set(&mut t, 0, "nose", "60");
+    assert_eq!(rows(&mut t).len(), 1, "the shoulder blank");
+    set(&mut t, 0, "shoulder", "100");
+    assert_eq!(says(&mut t), ["-G01 on the plate and -P01 in the door meet by 8 mm with the door shut"], "its raised middle does");
+    let p = t.k[1].hex();
+    t.h.run("panelmove", json!({"device": p, "by": [0, 62]})).unwrap();
+    assert!(rows(&mut t).is_empty(), "over the shoulder, 484 to 510, there is room");
+    let said = captions(&show(&mut t, &["depth-left"]));
+    assert!(said.contains("Smallest gap") && !said.contains("meet"), "{said}");
+    set(&mut t, 0, "shoulder", "138");
+    assert_eq!(says(&mut t), ["-G01 on the plate and -P01 in the door meet by 6 mm with the door shut"]);
+    set(&mut t, 0, "shoulder", "");
+    assert_eq!(says(&mut t), ["-G01 on the plate and -P01 in the door meet by 8 mm with the door shut"], "blank, it is a box");
+    t.h.run("undo", json!({})).unwrap();
+    t.h.run("panelmove", json!({"device": p, "by": [0, -62]})).unwrap();
+    assert_eq!(says(&mut t).len(), 1, "both parts meet it, and that is one row");
+    let doc = t.h.doc();
+    let e = *doc.enclosures().keys().next().unwrap();
+    let found = ecad_electrical::panel::depth::depth(&doc, e, &doc.enclosures()[&e]);
+    assert_eq!((found.solids.len(), found.clashes.len()), (3, 1));
+}
+
+/// A stepped device is one outline there, with its tag on it.
+#[test]
+fn a_depth_view_shows_the_steps() {
+    let mut t = before_each_other();
+    for (key, value) in [("shape", "stepped"), ("nose", "60"), ("shoulder", "80")] {
+        set(&mut t, 0, key, value);
+    }
+    let parts = show(&mut t, &["depth-left"]);
+    let doc = t.h.doc();
+    let rep = ecad_electrical::panel::footprint_of(&doc, t.k[0]).unwrap().rep;
+    let mine: Vec<&PanelPart> = parts.iter().filter(|p| p.of == PanelObject::Footprint(rep)).collect();
+    let corners: Vec<usize> = mine
+        .iter()
+        .filter_map(|p| match &p.kind {
+            EntityKind::LwPolyline(o) => Some(o.vertices.len()),
+            _ => None,
+        })
+        .collect();
+    assert!(!corners.is_empty() && corners.iter().all(|n| *n == 8), "two shoulders: {corners:?}");
+    assert!(texts(&parts).iter().any(|(t, _)| t == "-G01"));
+}
+
 /// The other devices of a full panel have no tag there: six views on a page are small.
 #[test]
 fn only_the_two_with_the_smallest_gap_are_named() {

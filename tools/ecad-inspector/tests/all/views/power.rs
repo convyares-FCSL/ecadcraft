@@ -7,7 +7,7 @@ use std::time::Duration;
 
 use ecad_inspector::source::{FileSource, Source, VerifyState};
 use ecad_model::connectivity::wiring::PotentialKind;
-use ecad_model::geometry::units::{Amps, Celsius, Percent, Watts};
+use ecad_model::geometry::units::{Amps, Celsius, Mm, Percent, Watts};
 use ecad_model::naming::text::Text;
 use ecad_model::objects::panel::{Datasheet, Enclosure, Size2, Size3};
 use ecad_model::objects::power::{
@@ -15,8 +15,8 @@ use ecad_model::objects::power::{
 };
 use ecad_model::objects::styles::{HeatTransferEntry, StyleBody};
 use ecad_model::{
-    Author, ConnectionPoint, ConnectionPointId, Device, DeviceEdge, DeviceId, EnclosureId, IdAllocator, ListTag, Location, LocationId, Op, PointRole,
-    Polarity, Seat, StyleCatalogue, StyleLayer, StyleRecord, StyleRef,
+    Author, ConnectionPoint, ConnectionPointId, Device, DeviceEdge, DeviceId, DeviceShape, EnclosureId, IdAllocator, ListTag, Location, LocationId,
+    Op, PointRole, Polarity, Seat, StyleCatalogue, StyleLayer, StyleRecord, StyleRef,
 };
 
 use crate::common::*;
@@ -76,7 +76,11 @@ fn power_values_are_shown_raw_and_readable() {
                 Op::CreateDevice {
                     id: g,
                     device: Device {
-                        datasheet: Box::new(Datasheet { power, ..Datasheet::default() }),
+                        datasheet: Box::new(Datasheet {
+                            power,
+                            shape: Some(DeviceShape::Stepped { nose: Some(Mm(45.0)), shoulder: Some(Mm(44.0)) }),
+                            ..Datasheet::default()
+                        }),
                         has_polarity: Some(false),
                         ..Device::default()
                     },
@@ -126,6 +130,7 @@ fn power_values_are_shown_raw_and_readable() {
         "\"current_drawn\":1.1",
         "\"inrush\":1.2",
         "\"boost\":15",
+        "\"shape\":{\"stepped\":{\"nose\":45,\"shoulder\":44}}",
         "\"field\":[\"seat\"],\"to\":{\"edge\":\"top\",\"place\":3,\"row\":2}",
         "\"derating\":{\"from\":40",
         "\"climate\":{\"fan\":{\"airflow\":100",

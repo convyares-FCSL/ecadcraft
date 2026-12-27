@@ -264,6 +264,18 @@ impl Shown for CutOutShape {
     }
 }
 
+impl Shown for crate::objects::device_front::DeviceShape {
+    fn shown(&self, _: &[&Document]) -> String {
+        use crate::objects::device_front::DeviceShape;
+        let n = |v: &Option<crate::geometry::units::Mm>| v.map_or_else(|| "\u{2014}".to_string(), |v| v.to_string());
+        match self {
+            DeviceShape::Round => self.kind().label().to_string(),
+            DeviceShape::Stepped { nose, shoulder } => format!("{}: {} / {}", self.kind().label(), n(nose), n(shoulder)),
+            DeviceShape::Custom { blocks } => blocks.iter().map(|b| b.typed()).collect::<Vec<_>>().join("; "),
+        }
+    }
+}
+
 impl Shown for Derating {
     fn shown(&self, _: &[&Document]) -> String {
         format!("{} {}/K", self.from, self.slope)
