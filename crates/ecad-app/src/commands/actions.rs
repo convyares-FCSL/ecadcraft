@@ -1609,7 +1609,10 @@ pub const PROGRAMMATIC_ONLY: &[(&str, &str)] = &[
     ("linkdevices", "the Device panel's Linked devices, Link to"),
     ("unlinkdevices", "the Device panel's Linked devices, the cross on a row"),
     ("enclosure", "+ Page \u{25b8} Panel layout makes one; the right panel's Enclosure section changes it"),
-    ("panelnote", "None yet: commands and agents set a panel item's note; a cut-out's Note field sets a cut-out's"),
+    (
+        "panelnote",
+        "None yet: commands and agents set a panel item's note; a cut-out's Note field sets a cut-out's, and a dimension's Text field a dimension's",
+    ),
     ("panelbusbar", "None yet: commands and agents lay a busbar across devices on a rail"),
     ("panellabel", "Layout \u{25b8} Tag and BOM ref, and the Device card's Labels on this page"),
     ("panelautoplace", "Layout \u{25b8} Auto place"),

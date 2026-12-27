@@ -41,7 +41,9 @@ use ecad_electrical::panel::notes::NOTE_LINE;
 use ecad_electrical::panel::part_view::PartView;
 use ecad_electrical::panel::patch::{Block, Front, turned_back};
 use ecad_electrical::panel::with_item;
-use ecad_electrical::panel::{Footprint, anchor_point, face_title, footprint_area, footprint_size, footprints, hole, leader_box, run_front};
+use ecad_electrical::panel::{
+    Footprint, anchor_point, dimension_text, face_title, footprint_area, footprint_size, footprints, hole, leader_box, run_front,
+};
 use ecad_model::geometry::units::number_text;
 use ecad_model::look::TextKind;
 use ecad_model::objects::panel::{Axis, CutOutShape, Face, FacePt, ItemPoint, PanelItemKind, QuarterTurn, Size2};
@@ -254,7 +256,7 @@ impl Pen<'_> {
     }
 
     /// A dimension from `a` to `b` along `axis`, its line `offset` face millimetres from `a`.
-    fn dimension(&mut self, a: FacePt, b: FacePt, axis: Axis, offset: f64, tone: Tone) {
+    fn dimension(&mut self, a: FacePt, b: FacePt, axis: Axis, offset: f64, text: Option<&str>, tone: Tone) {
         let tick = self.on_face(TICK);
         let sign = if offset < 0.0 { -1.0 } else { 1.0 };
         match axis {
@@ -265,7 +267,7 @@ impl Pen<'_> {
                     self.line(FacePt::new(p.x.0 - tick, y - tick), FacePt::new(p.x.0 + tick, y + tick), THIN_WEIGHT, CONTINUOUS, tone);
                 }
                 self.line(FacePt::new(a.x.0, y), FacePt::new(b.x.0, y), THIN_WEIGHT, CONTINUOUS, tone);
-                let text = number_text((b.x.0 - a.x.0).abs().round(), "");
+                let text = text.map_or_else(|| dimension_text((b.x.0 - a.x.0).abs()), str::to_string);
                 let mid = FacePt::new((a.x.0 + b.x.0) / 2.0, y + self.on_face(0.8));
                 self.text(mid, &text, TextKind::Description, HAlign::Center, VAlign::Bottom, 0.0, tone, None);
             }
@@ -276,7 +278,7 @@ impl Pen<'_> {
                     self.line(FacePt::new(x - tick, p.y.0 - tick), FacePt::new(x + tick, p.y.0 + tick), THIN_WEIGHT, CONTINUOUS, tone);
                 }
                 self.line(FacePt::new(x, a.y.0), FacePt::new(x, b.y.0), THIN_WEIGHT, CONTINUOUS, tone);
-                let text = number_text((b.y.0 - a.y.0).abs().round(), "");
+                let text = text.map_or_else(|| dimension_text((b.y.0 - a.y.0).abs()), str::to_string);
                 let mid = FacePt::new(x - self.on_face(0.8), (a.y.0 + b.y.0) / 2.0);
                 self.text(mid, &text, TextKind::Description, HAlign::Center, VAlign::Bottom, UPWARDS, tone, None);
             }
@@ -750,10 +752,10 @@ pub(super) fn faces(
             continue;
         }
         let off = pen.on_face(OVERALL_OFFSET);
-        pen.dimension(FacePt::new(0.0, 0.0), FacePt::new(w, 0.0), Axis::Horizontal, -off, Tone::Ink2);
+        pen.dimension(FacePt::new(0.0, 0.0), FacePt::new(w, 0.0), Axis::Horizontal, -off, None, Tone::Ink2);
         match l.height_at(face) {
-            Some(HeightAt::Left) => pen.dimension(FacePt::new(0.0, 0.0), FacePt::new(0.0, h), Axis::Vertical, -off, Tone::Ink2),
-            Some(HeightAt::Right) => pen.dimension(FacePt::new(w, 0.0), FacePt::new(w, h), Axis::Vertical, off, Tone::Ink2),
+            Some(HeightAt::Left) => pen.dimension(FacePt::new(0.0, 0.0), FacePt::new(0.0, h), Axis::Vertical, -off, None, Tone::Ink2),
+            Some(HeightAt::Right) => pen.dimension(FacePt::new(w, 0.0), FacePt::new(w, h), Axis::Vertical, off, None, Tone::Ink2),
             None => {}
         }
         let main = l.main_face() == Some(face);
@@ -1130,7 +1132,7 @@ pub(super) fn item(doc: &Document, enc: &Enclosure, it: &ecad_model::PanelItem, 
             match (pa, pb) {
                 (Some((fa, pa)), Some((fb, pb))) if fa == fb => {
                     pen.face = fa;
-                    pen.dimension(pa, pb, *axis, offset.0, Tone::Ink2);
+                    pen.dimension(pa, pb, *axis, offset.0, it.note.as_ref().map(|n| n.as_str()), Tone::Ink2);
                 }
                 // An end is gone: `?` where the other one still is.
                 (Some((f, p)), _) | (None, Some((f, p))) => {

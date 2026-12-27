@@ -1,8 +1,8 @@
-//! The right panel on a panel layout page with a rail, a trunking run or a cut-out selected: that item's
+//! The right panel on a panel layout page with a rail, a trunking run, a cut-out, a busbar or a dimension selected: that item's
 //! section. (With nothing selected the enclosure is Properties' standard form, `panels::enclosure_detail`,
 //! whichever card is open; export for 3D is Panels ▸ 3D's.) A rail's
 //! profile, length, start, axis, what it holds and its part; a run's size, type, cut length and
-//! its part; a cut-out's size, centre and note.
+//! its part; a cut-out's size, centre and note; a dimension's ends, direction, offset and text ([`dimension`]).
 //!
 //! Each committed edit is one command, one transaction: `rail {item, …}`, `trunking {item, …}` or `cutout {item, …}`. A refusal shows under the section in the
 //! command's words.
@@ -11,7 +11,9 @@
 //! The tab's copy ([`PanelView`]) is read again only when the project's change count moves, another page is
 //! shown or the selection changes; the values being typed are dropped then.
 //!
-//! Excluded: dimensions and footprints (a footprint shows its device, a dimension has no section).
+//! Excluded: footprints (a footprint shows its device).
+
+pub mod dimension;
 
 use ecad_model::objects::parts::OnBom;
 use ecad_text_macros::tr;
@@ -49,6 +51,8 @@ pub struct ItemView {
     pub used: Option<String>,
     /// The standard's trunking sizes, width x depth in mm (a trunking run's Size choices).
     pub sizes: Vec<(f64, f64)>,
+    /// A dimension: what its ends can hold on to and what it measures.
+    pub dimension: Option<dimension::DimensionView>,
 }
 
 /// What the tab shows, and what it was read from.
@@ -127,11 +131,11 @@ fn read(p: &ecad_engine::Project, page: PageId, at: u64, selection: &[Handle]) -
         1 => {
             let id = items.into_iter().next()?;
             let it = doc.panel_items().get(&id)?.clone();
-            if matches!(it.kind, PanelItemKind::Dimension { .. }) {
-                return None;
-            }
-            let name = panel::checks::run_names(doc, eid).into_iter().find(|(i, _)| *i == id).map(|(_, n)| crate::text::said(&n.sentence()));
+            let names: Vec<(PanelItemId, String)> =
+                panel::checks::run_names(doc, eid).into_iter().map(|(i, n)| (i, crate::text::said(&n.sentence()))).collect();
+            let name = names.iter().find(|(i, _)| *i == id).map(|(_, n)| n.clone());
             let name = name.unwrap_or_else(|| match it.kind {
+                PanelItemKind::Dimension { .. } => tr!("inspector.dimension.title").to_string(),
                 PanelItemKind::Busbar { .. } => tr!("shell.ribbon.busbar").to_string(),
                 _ => tr!("commands.actions.cut_out").to_string(),
             });
@@ -139,7 +143,8 @@ fn read(p: &ecad_engine::Project, page: PageId, at: u64, selection: &[Handle]) -
                 tr!("inspector.panel_page.used_of_length_mm_n_devices", used = num(u.used), length = num(u.length), n = u.devices.to_string())
             });
             let sizes = if matches!(it.kind, PanelItemKind::Trunking { .. }) { ecad_electrical::defaults::panel::sizes(doc) } else { Vec::new() };
-            Some(ItemView { id, item: it, name, used, sizes })
+            let dimension = matches!(it.kind, PanelItemKind::Dimension { .. }).then(|| dimension::DimensionView::of(doc, eid, &it, &names));
+            Some(ItemView { id, item: it, name, used, sizes, dimension })
         }
         _ => return None,
     };
@@ -427,7 +432,11 @@ fn item(ui: &mut egui::Ui, ed: &mut Ed<'_>, folded: &mut w::Folds, full: egui::R
                 }
             });
         }
-        PanelItemKind::Dimension { .. } => {}
+        PanelItemKind::Dimension { .. } => {
+            let Some(v) = &i.dimension else { return };
+            let summary = v.length.map(|l| format!("{} mm", ecad_electrical::panel::dimension_text(l))).unwrap_or_default();
+            w::section(ui, folded, full, dimension::DIMENSION, &i.name, &summary, false, |ui| dimension::rows(ui, ed, &i.item, v, &with, todo));
+        }
     }
 }
 

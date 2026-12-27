@@ -245,7 +245,7 @@ fn id_of(doc: &Document, enc: &Enclosure) -> Option<ecad_model::EnclosureId> {
 /// several faces the left column is kept for any note of the enclosure, so ticking a view does not move the others.
 fn note_room(doc: &Document, enc: &Enclosure, view: PanelView) -> (f64, f64) {
     let id = id_of(doc, enc);
-    let noted = || doc.panel_items().values().filter(|it| Some(it.enclosure) == id && it.note.is_some());
+    let noted = || doc.panel_items().values().filter(|it| Some(it.enclosure) == id && it.note.is_some() && !it.is_dimension());
     let at_right = noted().any(|it| view.shows_face(it.face) && crate::panel::notes::is_at_right(it.face));
     let at_left = noted().any(|it| !crate::panel::notes::is_at_right(it.face)) || lists(doc, view);
     let room = |has: bool| if has { NOTE_ROOM } else { 0.0 };

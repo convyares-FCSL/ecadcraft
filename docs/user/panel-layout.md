@@ -106,6 +106,20 @@ alone: the devices, rails, trunking, labels and notes are left out, and the dime
 `pageprops {"page":"<id>","views":["door-outside"],"holes_from":"bottom-left","scale":"1:2"}` does it in one step; `"holes_from":null` ends it.
 Holes that ECAD does not hold are not on it, such as the fixing screws of a rail or of a device screwed to the plate: draw each as a cut-out.
 
+## Dimensions
+
+A dimension selected has its section in the right panel, each row one undo step:
+
+- **From** and **To**: what each end holds on to (the side itself, a rail or a trunking run, a cut-out, a device), with the **Point** of it. The end
+  moves with that thing. An end whose thing is deleted says **Gone: pick another**.
+- **Direction**: Horizontal or Vertical, the way it measures.
+- **Offset**: how far its line stands from the first point, in mm; a minus sign puts it on the other side.
+- **Text**: grey while it is the measured length. Type over it (one line, up to 80 characters) and that is printed instead. The section then says it is
+  typed over and what it measures, since such a text does not follow the panel. **Use the measured length** brings the length back, as an empty
+  Text does.
+
+`dimension {"item":"<id>","offset":25}` changes one from a command, with `a`, `b`, `axis` or `text`.
+
 ## Labels
 
 The **Layout** tab's **Labels** group says how things on the page are labelled. Each label looks one of three ways:
@@ -160,7 +174,7 @@ keeps its rectangle.
   each with its label. They are generated from the device's size and its connection points: a point above the
   middle of its symbol goes on top, one below at the bottom. A terminal strip's front numbers its positions in strip order
   (1, 2, 3 …) along both edges, however the schematics draw them, while its screws keep apart at the page's scale. Nothing is stored.
-- **Notes.** A rail, trunking run, cut-out, dimension or busbar can have a note (one line, up to 80 characters):
+- **Notes.** A rail, trunking run, cut-out or busbar can have a note (one line, up to 80 characters):
   `panelnote {"item":"<id>","note":"Motor starters and incoming"}`, or an empty note to clear it. A cut-out's
   `note` sets the same note. Every view that shows any of the item prints its note beside it, level with the item and
   wrapped to fit, with a leader line to the item's nearer end: on a page of one face, in the margin nearer the item
@@ -255,6 +269,7 @@ On another page the forms refuse to start: `Panel items go on a panel layout pag
 - **Cut-out:** its centre; **Rectangle** or **Round** asks for its size (`120x120`, or a diameter `22.5`).
 - **Dimension:** click the first point (a face's corner, edge midpoint or centre, an item's end or point, a
   footprint's point; the one the click would take is ringed), the second, then where the dimension line goes.
+  Select it to change it in the right panel ([Dimensions](#dimensions)).
   **Horizontal** or **Vertical** sets what it measures.
 - **Place a footprint:** `Place -K01 (45 × 90 mm): click on a view.` The outline follows the cursor
   at real size; over a rail a rail device sits on its centre line and butts against the devices already on it
@@ -393,4 +408,3 @@ To lay the panel out in a 3D program, export it: see [Panel layout in 3D](panel-
 - Project ▸ Devices has no Size or Mounting column: set them on the Device tab's Datasheet values or with
   `setprop`.
 - ECAD does not route wires, so it does not know which wires lie in a trunking run or how full it is.
-- A dimension has no right panel section.

@@ -972,7 +972,8 @@ pub struct PanelItem {
     /// The face it is on.
     pub face: Face,
     pub kind: PanelItemKind,
-    /// Its note (`Rail 1 - motor starters`), printed beside a view of it with a leader.
+    /// Its note (`Rail 1 - motor starters`), printed beside a view of it with a leader. A dimension's is printed on its line in
+    /// place of the length it measures.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub note: Option<ItemNote>,
     /// What 3D last said of it; left out for one 3D never held.
@@ -984,6 +985,11 @@ impl PanelItem {
     /// Whether it is a rail.
     pub fn is_rail(&self) -> bool {
         matches!(self.kind, PanelItemKind::Rail { .. })
+    }
+
+    /// Whether it is a dimension.
+    pub fn is_dimension(&self) -> bool {
+        matches!(self.kind, PanelItemKind::Dimension { .. })
     }
 
     /// Why it is not well formed, if it is not: a position or size that is not a usable number.

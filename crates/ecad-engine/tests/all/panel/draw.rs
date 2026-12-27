@@ -183,6 +183,27 @@ fn the_page_draws_faces_runs_cut_outs_dimensions_and_footprints() {
     assert!(p.iter().all(|x| x.tone != Tone::Orphan));
 }
 
+/// Words typed over a dimension are printed on its line in place of the length, take no margin, and cleared give it back.
+#[test]
+fn a_dimension_prints_the_words_typed_over_it() {
+    let mut doc = project();
+    let box_of = |doc: &Document| width_of(&parts(doc), PanelObject::Face(ENC, Face::Plate));
+    let drawn = |doc: &Document| -> Vec<String> {
+        let p: Vec<_> = parts(doc).into_iter().filter(|x| x.of == PanelObject::Item(DIM)).collect();
+        texts(&p)
+    };
+    assert_eq!(drawn(&doc), ["100"]);
+    let (before, all) = (box_of(&doc), texts(&parts(&doc)).len());
+    doc.edit_parts(|p| {
+        if let Some(d) = p.panel_items.get_mut(&DIM) {
+            d.note = "100 to the hinge".parse().ok();
+        }
+    });
+    assert_eq!(drawn(&doc), ["100 to the hinge"]);
+    assert_eq!(box_of(&doc), before);
+    assert_eq!(texts(&parts(&doc)).len(), all, "printed once, on the line: no note beside the view");
+}
+
 #[test]
 fn a_typed_size_and_a_new_scale_redraw_and_a_lost_anchor_shows_a_question_mark() {
     let mut doc = project();

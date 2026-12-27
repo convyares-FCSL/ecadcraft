@@ -486,8 +486,8 @@ fn read_note(v: &str) -> Result<Option<ItemNote>, CmdError> {
     }
 }
 
-/// Sets the note of a rail, trunking run, cut-out or dimension (`{item, note}`): one line, printed beside every view
-/// of it with a leader. An empty note clears it. One transaction.
+/// Sets the note of a rail, trunking run, busbar, cut-out or dimension (`{item, note}`): one line, printed beside every view
+/// of it with a leader. A dimension's is its `text`, printed in place of the length it measures. An empty note clears it. One transaction.
 #[derive(Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct PanelnoteParams {
@@ -516,12 +516,12 @@ impl Generic for PanelnoteCmd {
     }
 }
 
-/// Draws a dimension between two anchors, or changes one (`{location, face?, a, b, axis?, offset?}` or
+/// Draws a dimension between two anchors, or changes one (`{location, face?, a, b, axis?, offset?, text?}` or
 /// `{item, …}`). One transaction.
 ///
 /// An anchor is `{"face": {"face": "plate", "point": "bottom-left"}}`, `{"item": {"item": "<id>", "point":
 /// "end"}}` or `{"footprint": {"rep": "<id>", "point": "centre"}}`. The line sits `offset` mm (10 unless
-/// given) from the measured points; `axis` is `horizontal` unless given.
+/// given) from the measured points; `axis` is `horizontal` unless given. It prints the length it measures, or `text`.
 #[derive(Serialize, Deserialize, JsonSchema, Default)]
 #[serde(deny_unknown_fields)]
 pub struct DimensionParams {
@@ -546,6 +546,9 @@ pub struct DimensionParams {
     /// The line's distance from the measured points, in mm.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub offset: Option<f64>,
+    /// Words printed in place of the measured length, one line; empty prints the measured length again.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub text: Option<String>,
 }
 
 /// `dimension`: a dimension between two anchors.
@@ -594,7 +597,11 @@ impl Generic for DimensionCmd {
         let a = p.a.or(a0).ok_or_else(|| needs("dimension", "`a` and `b`"))?;
         let b = p.b.or(b0).ok_or_else(|| needs("dimension", "`a` and `b`"))?;
         let kind = PanelItemKind::Dimension { a, b, axis: p.axis.unwrap_or(axis0), offset: p.offset.map(Mm).unwrap_or(offset0) };
-        finish(cx.doc, cx.look, t, kind)
+        let text = match &p.text {
+            Some(typed) => read_note(typed)?,
+            None => t.before.as_ref().and_then(|b| b.note.clone()),
+        };
+        finish_noted(cx.doc, cx.look, t, kind, text)
     }
 }
 
