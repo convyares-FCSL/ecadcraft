@@ -346,15 +346,16 @@ impl Project {
     /// # Errors
     /// Validation failure; nothing changes.
     pub(crate) fn apply_edit(&mut self, pg: &mut Pages<'_>, command: &str, label: &str, ops: Vec<Op>) -> Result<ecad_model::TxId, CmdError> {
-        self.apply_edit_with(pg, command, label, ops, true)
+        self.apply_tx(pg, command, label, ops, ecad_model::TxKind::Edit).map_err(CmdError::from)
     }
 
-    /// [`Project::apply_edit`], with the numbering pass only when `numbering`: a
-    /// Restore records exactly the state it returns to, wire numbers included.
-    pub(crate) fn apply_edit_with(
-        &mut self, pg: &mut Pages<'_>, command: &str, label: &str, ops: Vec<Op>, numbering: bool,
-    ) -> Result<ecad_model::TxId, CmdError> {
-        self.apply_tx(pg, command, label, ops, numbering, None).map_err(CmdError::from)
+    /// Commit a Restore: `ops` as one transaction of its own kind. It records exactly the state it returns to, wire
+    /// numbers included.
+    ///
+    /// # Errors
+    /// As [`Project::apply_edit`].
+    pub(crate) fn apply_restore(&mut self, pg: &mut Pages<'_>, label: &str, ops: Vec<Op>) -> Result<ecad_model::TxId, CmdError> {
+        self.apply_tx(pg, "restore", label, ops, ecad_model::TxKind::Restore).map_err(CmdError::from)
     }
 
     /// Commit a merge: `ops` as one transaction of `kind` (a merge), updated in the
@@ -365,7 +366,7 @@ impl Project {
     pub(crate) fn apply_merge(
         &mut self, pg: &mut Pages<'_>, label: &str, kind: ecad_model::TxKind, ops: Vec<Op>,
     ) -> Result<ecad_model::TxId, ProjectError> {
-        self.apply_tx(pg, "merge", label, ops, false, Some(kind))
+        self.apply_tx(pg, "merge", label, ops, kind)
     }
 
     /// What extends a transaction on the project as it is: the wire numbers of the nets it touched, and the titles of strip
@@ -442,7 +443,7 @@ impl Project {
     }
 
     fn apply_tx(
-        &mut self, pg: &mut Pages<'_>, command: &str, label: &str, ops: Vec<Op>, numbering: bool, kind: Option<ecad_model::TxKind>,
+        &mut self, pg: &mut Pages<'_>, command: &str, label: &str, ops: Vec<Op>, kind: ecad_model::TxKind,
     ) -> Result<ecad_model::TxId, ProjectError> {
         if pg.command_running() {
             return Err(ProjectError::refused("finish or cancel the current command first"));
@@ -458,14 +459,16 @@ impl Project {
             crate::fault_panic();
         }
         // The passes extend the same transaction.
-        let last = self.extending(numbering);
+        let last = self.extending(kind == ecad_model::TxKind::Edit);
         let passes = ecad_electrical::commands::run::passes(&last);
         let pending = self.note_views(&ops);
         let numbers = ecad_electrical::wires::kept_number::NumbersBefore::of(self.ledger.document(), &ops);
         let renewed = self.ledger.nets_renewed();
+        let author = self.caller.author.clone();
         let committed = match kind {
-            Some(k) => self.ledger.commit_merge(self.caller.author.clone(), label, k, ops, now_ms(), passes),
-            None => self.ledger.commit_extended(self.caller.author.clone(), label, ops, now_ms(), passes),
+            ecad_model::TxKind::Edit => self.ledger.commit_extended(author, label, ops, now_ms(), passes),
+            ecad_model::TxKind::Restore => self.ledger.commit_restore(author, label, ops, now_ms(), passes),
+            merge => self.ledger.commit_merge(author, label, merge, ops, now_ms(), passes),
         };
         let tx = committed
             .map_err(|e| {
@@ -474,10 +477,6 @@ impl Project {
             })
             .map_err(ProjectError::refused)?;
         self.events.record(EventKind::Accepted, Some(command), self.ledger.head(), None, label);
-        // A Restore, as a merge does itself.
-        if writes_a_difference(label) && kind.is_none() {
-            self.ledger.renew_nets(label);
-        }
         let changes = self.finish_derived(pending, renewed);
         self.apply_changes(pg, command, changes, Path::Command);
         if let Some(kept) = numbers.kept(self.ledger.document()) {
@@ -610,11 +609,4 @@ fn fidelity_mismatches(committed: &Drawing, projected: &Drawing, amended: impl F
     out.extend(b.keys().filter(|h| !a.contains_key(h)));
     out.sort();
     out
-}
-
-/// Whether the step labelled `label` writes the difference of two states (a merge, an update from a branch, a Restore),
-/// or undoes or redoes one (they carry its label): its ops come in no order a person's edit has, so the nets are compared
-/// with a fresh build after it.
-pub(super) fn writes_a_difference(label: &str) -> bool {
-    label.starts_with(crate::history::points::RESTORE_LABEL) || crate::history::merging::merge_label(label)
 }

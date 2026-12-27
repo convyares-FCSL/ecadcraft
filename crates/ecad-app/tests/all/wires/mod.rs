@@ -22,6 +22,7 @@ mod number_places;
 mod number_run;
 pub(crate) mod on_the_demo;
 pub(crate) mod order;
+mod point_label_clear;
 mod poles;
 pub(crate) mod power_lines;
 mod protected_incoming;

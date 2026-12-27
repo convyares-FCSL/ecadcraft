@@ -18,6 +18,7 @@ mod rev_scheme;
 mod revision_cloud;
 mod shape_fill;
 mod slot_terminals;
+mod step_kinds;
 mod symbol_family;
 mod terminal_sides;
 mod terminal_strip;

@@ -1003,6 +1003,7 @@ pub enum Author {
 #[serde(rename_all = "snake_case", deny_unknown_fields)]
 pub enum TxKind {
     Edit,
+    Restore,
     Undo(TxId),
     Redo(TxId),
     /// A merge: `{"merge": {"source": hex, "source_head": {seq, chain},
@@ -1922,6 +1923,7 @@ impl From<&m::TxKind> for TxKind {
     fn from(k: &m::TxKind) -> Self {
         match *k {
             m::TxKind::Edit => TxKind::Edit,
+            m::TxKind::Restore => TxKind::Restore,
             m::TxKind::Undo { of } => TxKind::Undo(of),
             m::TxKind::Redo { of } => TxKind::Redo(of),
             m::TxKind::Merge { source, source_head, ancestor } => TxKind::Merge(MergeKind {
@@ -2288,6 +2290,7 @@ impl From<TxKind> for m::TxKind {
     fn from(k: TxKind) -> Self {
         match k {
             TxKind::Edit => m::TxKind::Edit,
+            TxKind::Restore => m::TxKind::Restore,
             TxKind::Undo(of) => m::TxKind::Undo { of },
             TxKind::Redo(of) => m::TxKind::Redo { of },
             TxKind::Merge(k) => m::TxKind::Merge {

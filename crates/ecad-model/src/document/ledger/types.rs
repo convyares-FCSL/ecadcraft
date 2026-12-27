@@ -22,7 +22,10 @@ pub enum Author {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum TxKind {
     Edit,
-    /// Inverts transaction `of` (an edit or a redo).
+    /// The project put back as it was at an earlier point: the difference of the two states, as ordinary ops. On the undo
+    /// stack it is an edit.
+    Restore,
+    /// Inverts transaction `of` (the top of the undo stack).
     Undo {
         of: TxId,
     },
@@ -43,9 +46,9 @@ pub enum TxKind {
 }
 
 impl TxKind {
-    /// Whether the step is a new change on the undo stack (an edit or a merge).
+    /// Whether the step is a new change on the undo stack (an edit, a Restore or a merge).
     pub fn is_edit(self) -> bool {
-        matches!(self, TxKind::Edit | TxKind::Merge { .. })
+        matches!(self, TxKind::Edit | TxKind::Restore | TxKind::Merge { .. })
     }
 }
 

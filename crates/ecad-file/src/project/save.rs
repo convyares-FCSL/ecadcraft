@@ -331,7 +331,7 @@ impl Project {
                         }
                     }
                 }
-                TxKind::Edit => {}
+                TxKind::Edit | TxKind::Restore => {}
             }
             if !stacks.advance(std::slice::from_ref(tx)) {
                 stacks = self.stacks_at_ro(ledger, tx.seq)?;
@@ -362,7 +362,7 @@ impl Project {
                 TxKind::Merge { .. } => return MergeRow::of(&tx.kind),
                 // A redo: the undo it redid is the redo stack's top just before it.
                 TxKind::Redo { .. } => at = self.stacks_at_ro(ledger, x.checked_sub(1)?).ok()?.redo.last()?.0,
-                TxKind::Edit | TxKind::Undo { .. } => return None,
+                TxKind::Edit | TxKind::Restore | TxKind::Undo { .. } => return None,
             }
         }
         None

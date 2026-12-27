@@ -11,7 +11,7 @@ use std::path::PathBuf;
 use crate::common::close_all;
 use ecad_canvas::Session;
 use ecad_engine::{Persistence, ProjectHandle};
-use ecad_model::Document;
+use ecad_model::{Document, TxKind};
 use serde_json::{Value, json};
 
 pub(crate) struct TempDir(PathBuf);
@@ -261,7 +261,11 @@ fn restore_is_one_undoable_step_that_keeps_versions_and_revision_fields() {
     assert_eq!(after.versions(), live.versions(), "version names untouched (Before and Rev 1)");
     assert_eq!(after.project().revisions, rev_keys, "revision rows untouched");
     assert_eq!(h.p(|p| p.ledger.full_log().unwrap().len()), log_len + 1, "one transaction, history intact");
+    let kinds = |h: &mut H| h.p(|p| p.ledger.log().last().map(|t| (t.kind, p.ledger.first_kind(t).unwrap())).unwrap());
+    assert_eq!(kinds(&mut h), (TxKind::Restore, TxKind::Restore));
+    assert_eq!(h.run("steps", json!({"limit": 1})).unwrap()["steps"][0]["kind"], "restore", "the history says what it is");
     h.run("u", Value::Null).unwrap();
+    assert_eq!(kinds(&mut h).1, TxKind::Restore, "the undo of a Restore");
     assert_eq!(h.doc(), live, "undo brings everything back");
     h.run("redo", Value::Null).unwrap();
     assert_eq!(h.doc(), after);
@@ -280,6 +284,8 @@ fn restore_is_one_undoable_step_that_keeps_versions_and_revision_fields() {
     assert_eq!(h2.doc(), saved_doc);
     h2.run("u", Value::Null).unwrap();
     assert_eq!(h2.doc(), after, "undo of a restore survives reopening");
+    // The Restore undone lies before what was read on opening.
+    assert_eq!(h2.p(|p| p.ledger.first_kind(p.ledger.log().last().unwrap()).unwrap()), TxKind::Restore);
     close_all(&mut h2.s);
     drop(h2);
     verify(&path);

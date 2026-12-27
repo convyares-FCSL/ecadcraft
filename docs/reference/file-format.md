@@ -227,7 +227,7 @@ Each transaction is one JSON object. Every field is required and unknown fields 
 | `type` | string | `"tx"` |
 | `seq` | integer | position in the branch's history, from 1; at most 2^53 − 1 |
 | `id` | string, 32 hex | the transaction's ID |
-| `kind` | see below | edit, undo, redo or merge |
+| `kind` | see below | edit, Restore, undo, redo or merge |
 | `author` | see below | who made it |
 | `time_ms` | integer or `null` | wall-clock milliseconds since 1970 UTC; informational, never used by replay; at most 2^53 − 1 |
 | `label` | string | the short description the History tab shows (for undo and redo, the label of the step undone or redone) |
@@ -239,6 +239,7 @@ Each transaction is one JSON object. Every field is required and unknown fields 
 | Value | Meaning |
 | --- | --- |
 | `"edit"` | an ordinary change |
+| `"restore"` | the project put back as it was at an earlier point: the difference of the two states. On the undo stack it is an edit |
 | `{"undo": "<tx id>"}` | inverts that transaction, which must be on top of the undo stack |
 | `{"redo": "<tx id>"}` | inverts that undo, which must be on top of the redo stack |
 | `{"merge": {"source": <branch ID>, "source_head": {"seq", "chain"}, "ancestor": {"branch", "seq", "chain"}}}` | a merge into this branch |
