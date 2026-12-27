@@ -1,5 +1,5 @@
 //! Registry entries: a page's type (page level only)
-//! and the cover's block toggles (standard and project).
+//! and what the cover, the built-in title block and the report tables look like (standard and project).
 
 use ecad_model::registry::data::Slot;
 use ecad_model::registry::{Entry, Kind, Level, ProjectSource};
@@ -50,5 +50,79 @@ pub static PAGE_TYPE: Entry = Entry {
     project: ProjectSource::Property,
 };
 
+const fn look(key: &'static str, label: &'static str, group: &'static str, kind: Kind) -> Entry {
+    Entry { key, label, group, kind, slot: Slot::new(&crate::defaults::data::DATA), levels: SP, project: ProjectSource::Property }
+}
+
+const fn mm(min: f64, max: f64) -> Kind {
+    Kind::Length { min, max }
+}
+
+/// A size as a multiple of the `Cover` text style's height.
+const TIMES: Kind = Kind::Number { min: 0.05, max: 1.0 };
+
+/// The cover's sizes, on A3: they grow and shrink with the sheet.
+pub static COVER_LINE: Entry = look("front.cover.line_height", "Cover line height", "Cover", mm(5.0, 10.0));
+pub static COVER_GAP: Entry = look("front.cover.block_gap", "Space between cover blocks", "Cover", mm(0.0, 20.0));
+pub static COVER_SYMBOL_WIDTH: Entry = look("front.cover.symbol_width", "Cover symbol width", "Cover", mm(5.0, 40.0));
+pub static COVER_SYMBOL_HEIGHT: Entry = look("front.cover.symbol_height", "Cover symbol height", "Cover", mm(5.0, 40.0));
+pub static COVER_LOGO_WIDTH: Entry = look("front.cover.logo_width", "Cover logo width", "Cover", mm(10.0, 120.0));
+pub static COVER_BLOCK_TITLE: Entry = look("front.cover.block_title", "Cover block title size (× cover text)", "Cover", TIMES);
+pub static COVER_BODY: Entry = look("front.cover.body", "Cover text size in blocks (× cover text)", "Cover", TIMES);
+pub static COVER_COLUMN_HEAD: Entry = look("front.cover.column_head", "Cover column heading size (× cover text)", "Cover", TIMES);
+pub static COVER_CUSTOMER: Entry = look("front.cover.customer", "Cover customer line size (× cover text)", "Cover", TIMES);
+
+const TITLE_BLOCK: &str = "Title block";
+
+/// The built-in title block's rows and columns. The block's own height is fixed, so the bottom row takes what the two
+/// above it leave; every value in range leaves it room.
+pub static TITLE_TOP_ROW: Entry = look("page.title_block.top_row", "Title block top row height", TITLE_BLOCK, mm(12.5, 17.5));
+pub static TITLE_MIDDLE_ROW: Entry = look("page.title_block.middle_row", "Title block middle row height", TITLE_BLOCK, mm(7.5, 15.0));
+pub static TITLE_PAGE_COLUMN: Entry = look("page.title_block.page_column", "Page number column width", TITLE_BLOCK, mm(20.0, 50.0));
+pub static TITLE_DRAWING_COLUMN: Entry = look("page.title_block.drawing_column", "Drawing number column width", TITLE_BLOCK, mm(75.0, 150.0));
+pub static TITLE_PROJECT_COLUMN: Entry = look("page.title_block.project_column", "Project column width", TITLE_BLOCK, mm(60.0, 150.0));
+pub static TITLE_REV_BOX: Entry = look("page.title_block.rev_box", "Rev box width", TITLE_BLOCK, mm(15.0, 40.0));
+pub static TITLE_REVISION_ROWS: Entry =
+    look("page.title_block.revision_rows", "Revision rows in the title block", TITLE_BLOCK, Kind::Number { min: 3.0, max: 12.0 });
+
+/// The built-in title block's entries.
+pub static TITLE_BLOCK_ENTRIES: &[&Entry] =
+    &[&TITLE_TOP_ROW, &TITLE_MIDDLE_ROW, &TITLE_PAGE_COLUMN, &TITLE_DRAWING_COLUMN, &TITLE_PROJECT_COLUMN, &TITLE_REV_BOX, &TITLE_REVISION_ROWS];
+
+const TABLES: &str = "Report tables";
+
+/// The rows of a report's table, and the weight of its rules (the cover's too).
+pub static TABLE_ROW: Entry = look("page.report.row_height", "Table row height", TABLES, mm(3.0, 20.0));
+pub static TABLE_HEADER: Entry = look("page.report.header_height", "Table heading height", TABLES, mm(3.0, 30.0));
+pub static TABLE_LINE: Entry = look("page.report.line_weight", "Table line weight", TABLES, super::LINE_WEIGHT);
+
 /// Every entry of this file.
-pub static ENTRIES: &[&Entry] = &[&PAGE_TYPE, &NOTES, &WIRE_COLOURS, &SYMBOL_LEGEND, &REVISIONS, &STRUCTURE_CODES, &CUSTOMER_SITE, &HEADING];
+pub static ENTRIES: &[&Entry] = &[
+    &PAGE_TYPE,
+    &NOTES,
+    &WIRE_COLOURS,
+    &SYMBOL_LEGEND,
+    &REVISIONS,
+    &STRUCTURE_CODES,
+    &CUSTOMER_SITE,
+    &HEADING,
+    &COVER_LINE,
+    &COVER_GAP,
+    &COVER_SYMBOL_WIDTH,
+    &COVER_SYMBOL_HEIGHT,
+    &COVER_LOGO_WIDTH,
+    &COVER_BLOCK_TITLE,
+    &COVER_BODY,
+    &COVER_COLUMN_HEAD,
+    &COVER_CUSTOMER,
+    &TITLE_TOP_ROW,
+    &TITLE_MIDDLE_ROW,
+    &TITLE_PAGE_COLUMN,
+    &TITLE_DRAWING_COLUMN,
+    &TITLE_PROJECT_COLUMN,
+    &TITLE_REV_BOX,
+    &TITLE_REVISION_ROWS,
+    &TABLE_ROW,
+    &TABLE_HEADER,
+    &TABLE_LINE,
+];

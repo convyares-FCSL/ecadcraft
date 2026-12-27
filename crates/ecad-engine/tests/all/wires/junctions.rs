@@ -45,7 +45,7 @@ fn a_tee_draws_a_dot_that_follows_its_line() {
     let d = dots(&mut h, page);
     assert_eq!(d.len(), 1, "one dot, filled: {d:?}");
     assert!(d.iter().all(|(_, m, at, _, _)| *m == Some(Mapped::Tee(tee)) && at.near(mid, 1e-6)), "{d:?}");
-    assert!((d[0].3 - ecad_electrical::wires::TEE_DOT_RADIUS).abs() < 1e-9, "{d:?}");
+    assert!((d[0].3 - 0.5).abs() < 1e-9, "{d:?}");
     // On the T line's own layer, which plots: the dot prints with the drawing.
     let line = h.line_handle(page, tee);
     let ents = h.pv(|p, pg| pg.entities_of(p, page));

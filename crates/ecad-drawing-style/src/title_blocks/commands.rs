@@ -223,7 +223,7 @@ fn margins(doc: &Document, id: &StyleRef) -> Margins {
 pub fn layout_of(doc: &Document, id: &StyleRef, spec: &SheetSpec, text: &FrameText) -> TitleBlockLayout {
     match sheet::frame_block(doc, id) {
         Some(l) => l.clone(),
-        None => house::house(ecad_model::document::sheet::frame_width(spec, &margins(doc, id)), text),
+        None => house::house(ecad_model::document::sheet::frame_width(spec, &margins(doc, id)), text, &house::Sizes::of(doc)),
     }
 }
 

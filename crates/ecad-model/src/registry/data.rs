@@ -68,8 +68,7 @@ pub enum DefaultsError {
     Missing { file: String, key: String },
 }
 
-/// One crate's built-in data: its files, and the entries, catalogues and layout values whose
-/// built-ins they hold.
+/// One crate's built-in data: its files, and the entries and catalogues whose built-ins they hold.
 pub struct DataSet {
     /// The files, as `(name, text)`: one per area.
     pub files: &'static [(&'static str, &'static str)],
@@ -80,11 +79,6 @@ pub struct DataSet {
     pub unlisted: &'static [&'static Entry],
     /// The crate's style catalogues.
     pub catalogues: &'static [&'static Catalogue],
-    /// Built-in layout values no level overrides: `[layout]` keys of the files, with the check
-    /// each value must pass.
-    pub layout: &'static [(&'static str, Kind)],
-    /// The file a missing `[layout]` value belongs in, for the message.
-    pub layout_file: &'static str,
     /// The file a missing style field belongs in, for the message.
     pub fields_file: &'static str,
     loaded: OnceLock<Vec<Loaded<'static>>>,
@@ -101,9 +95,9 @@ impl DataSet {
     /// A data set; its files are parsed on first use.
     pub const fn new(
         files: &'static [(&'static str, &'static str)], lists: &'static [&'static [&'static Entry]], unlisted: &'static [&'static Entry],
-        catalogues: &'static [&'static Catalogue], layout: &'static [(&'static str, Kind)], layout_file: &'static str, fields_file: &'static str,
+        catalogues: &'static [&'static Catalogue], fields_file: &'static str,
     ) -> Self {
-        DataSet { files, lists, unlisted, catalogues, layout, layout_file, fields_file, loaded: OnceLock::new(), problems: OnceLock::new() }
+        DataSet { files, lists, unlisted, catalogues, fields_file, loaded: OnceLock::new(), problems: OnceLock::new() }
     }
 
     /// The registry entries of this set, in list order.
@@ -133,16 +127,6 @@ impl DataSet {
     pub fn builtin_value(&'static self, entry: &Entry) -> Value<'static> {
         let found = if in_model(entry.key) { model_value(entry) } else { self.loaded().iter().find_map(|f| f.value(entry)) };
         found.unwrap_or_else(|| safe_value(entry.kind))
-    }
-
-    /// A `[layout]` value (millimetres for a length), or its kind's safe value when missing or damaged.
-    pub fn layout(&'static self, key: &str) -> f64 {
-        let kind = self.layout.iter().find(|(l, _)| *l == key).map(|(_, k)| *k);
-        let v = self.loaded().iter().find_map(|f| f.layout(self, key)).or_else(|| kind.map(safe_value));
-        match v {
-            Some(Value::Length(x) | Value::Number(x)) => x,
-            _ => 0.0,
-        }
     }
 
     /// The catalogue of this set that declares `f`.
@@ -190,11 +174,6 @@ impl DataSet {
                 if !found {
                     let file = if in_model(e.key) { crate::naming::builtins::FILE } else { self.area_file(e.key) };
                     out.push(DefaultsError::Missing { file: file.to_string(), key: e.key.to_string() });
-                }
-            }
-            for (key, _) in self.layout {
-                if !files.iter().any(|f| f.layout(self, key).is_some()) {
-                    out.push(DefaultsError::Missing { file: self.layout_file.to_string(), key: format!("layout.{key}") });
                 }
             }
             // A typed catalogue's missing default is a field its struct leaves `None`, which the
@@ -319,17 +298,6 @@ impl<'i> Loaded<'i> {
         convert(entry.kind, v.get_ref(), false).ok()
     }
 
-    /// The file's valid `[layout]` value of `key` in `set`, if it sets one.
-    pub fn layout<'a>(&'a self, set: &DataSet, key: &str) -> Option<Value<'a>> {
-        let (_, kind) = set.layout.iter().find(|(l, _)| *l == key)?;
-        convert(*kind, self.section("layout")?.get(key)?.get_ref(), false).ok()
-    }
-
-    /// Whether the file names `key` under `[values]` or `[layout]` (a guard test reads it).
-    pub fn names(&self, key: &str) -> bool {
-        self.has(key) || self.section("layout").is_some_and(|t| t.get(key).is_some())
-    }
-
     /// The file's valid value of field `key` of catalogue `cat`'s built-in style `id`, or, with
     /// `id` `None`, of the field's own built-in.
     pub fn field_value<'a>(&'a self, cat: &Catalogue, id: Option<&str>, key: &str) -> Option<Value<'a>> {
@@ -342,7 +310,7 @@ impl<'i> Loaded<'i> {
     }
 
     /// Whether the file names `key` under `[values]`, valid or not.
-    fn has(&self, key: &str) -> bool {
+    pub fn has(&self, key: &str) -> bool {
         self.section("values").is_some_and(|t| t.get(key).is_some())
     }
 
@@ -362,8 +330,7 @@ fn sub<'t, 'i>(t: &'t DeTable<'i>, key: &str) -> Option<&'t DeTable<'i>> {
     }
 }
 
-/// Read one defaults file named `file`, checked against the entries, catalogues and layout values
-/// of `set`. Never fails and never panics; see [`Loaded::problems`].
+/// Read one defaults file named `file`, checked against the entries and catalogues of `set`. Never fails and never panics; see [`Loaded::problems`].
 pub fn load_in<'i>(set: &DataSet, file: &str, text: &'i str) -> Loaded<'i> {
     let mut out = Loaded { file: file.to_string(), table: None, problems: Vec::new() };
     if text.len() > MAX_BYTES {
@@ -420,15 +387,6 @@ fn check(set: &DataSet, file: &str, t: &DeTable<'_>) -> Vec<DefaultsError> {
                     match set.find(key).filter(|e| !in_model(e.key)) {
                         Some(e) => bad(&mut problems, key.to_string(), e.kind, v, false),
                         None => unknown_key(&mut problems, key.to_string(), k.span()),
-                    }
-                }
-            }
-            "layout" => {
-                for (k, v) in body.iter() {
-                    let key = k.get_ref().as_ref();
-                    match set.layout.iter().find(|(l, _)| *l == key) {
-                        Some((_, kind)) => bad(&mut problems, format!("layout.{key}"), *kind, v, false),
-                        None => unknown_key(&mut problems, format!("layout.{key}"), k.span()),
                     }
                 }
             }

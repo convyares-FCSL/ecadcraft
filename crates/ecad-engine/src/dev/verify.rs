@@ -402,7 +402,8 @@ pub fn verify_page_pending(
         .into_iter()
         .filter(|(r, _, _)| ecad_electrical::wires::routes::route_item(doc, *r).is_some_and(|(_, i, _)| !hidden.contains(&i)))
         .partition(|(r, end, _)| strokes.iter().any(|s| (s.route, s.end) == (*r, *end)));
-    let dots: Vec<_> = dots.iter().map(|(r, _, at)| (*r, crate::project::dot_kind(*at, ecad_electrical::wires::TEE_DOT_RADIUS))).collect();
+    let radius = ecad_electrical::defaults::wires::dot_radius(doc);
+    let dots: Vec<_> = dots.iter().map(|(r, _, at)| (*r, crate::project::dot_kind(*at, radius))).collect();
     if dots_shown.len() != dots.len() || !dots_shown.iter().all(|d| dots.contains(d)) {
         problems.push("the T dots drawn differ from the T's of the document".into());
     }

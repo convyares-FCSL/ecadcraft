@@ -176,12 +176,13 @@ keeps its rectangle.
   (1, 2, 3 …) along both edges, however the schematics draw them, while its screws keep apart at the page's scale. Nothing is stored.
 - **Notes.** A rail, trunking run, cut-out or busbar can have a note (one line, up to 80 characters):
   `panelnote {"item":"<id>","note":"Motor starters and incoming"}`, or an empty note to clear it. A cut-out's
-  `note` sets the same note. Every view that shows any of the item prints its note beside it, level with the item and
-  wrapped to fit, with a leader line to the item's nearer end: on a page of one face, in the margin nearer the item
-  (left of the view or right of it), on a page of several sides in the column at the left of them, or at the right for what is on the
-  outside of the right side or the back. Notes in one column
-  never overlap; a note pushed down so its leader would run through a device leads to the item's edge level with it
-  instead. A trunking run's note also prints on each page that shows another run of the same size with no note of
+  `note` sets the same note. Every view that shows any of the item prints its note. A cut-out's short note stands by the
+  cut-out where nothing is in its way (`M5` beside its hole). Any other stands beside the view, level with the item where it
+  can be and wrapped to fit, with a leader line to the item's nearer end: on a page of one side, in the margin nearer the
+  item; on a page of several, beside the item's own view, the plate's at its left where there is room. A leader never crosses
+  another view or runs through the figures of an overall height, and a note never stands on a text, a dimension, a device or a hole.
+  A leader that would run through a device leads to the item's edge level with the note instead.
+  A trunking run's note also prints on each page that shows another run of the same size with no note of
   its own, leading to that run, so `ALL TRUNKING 50x75 SLOTTED` prints on every page with trunking. On a page too
   narrow for both columns at full width, each column narrows and its notes wrap to it. Notes come first
   in the left column. A note that would run below the drawing area is not printed, and never without a word:
@@ -202,8 +203,8 @@ whole.
 
 ## Datasheet values
 
-A device's footprint comes from its datasheet values, set with `setprop` (see
-[Properties](properties.md#typed-forms)): `size` (`45x90x75`, or `45x90` from a front view: the layout needs only the front), `mounting` (`rail`, `plate`, `door`, `wall` or
+A device's footprint comes from its datasheet values, typed in its Properties, its size and mounting also in
+[the Devices list](devices.md#find-and-list-devices), or set with `setprop` (see [Properties](properties.md#typed-forms)): `size` (`45x90x75`, or `45x90` from a front view: the layout needs only the front), `mounting` (`rail`, `plate`, `door`, `wall` or
 `elsewhere`, which is not on this enclosure), `cut_out` (`22.5` or `92x92`) and, on a terminal strip, `pitch` (a strip whose symbol is changed to
 another type loses it). A strip with a pitch is as wide as its positions times the pitch; one that came from 3D takes the width of its model
 there, end brackets included, while its positions stay the same, and its numbers stand in the middle of it.

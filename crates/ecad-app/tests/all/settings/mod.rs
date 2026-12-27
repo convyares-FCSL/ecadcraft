@@ -11,6 +11,7 @@ pub(crate) mod no_ids_on_screen;
 pub(crate) mod opens_at;
 pub(crate) mod pages;
 pub(crate) mod potentials;
+mod printed_look;
 mod project_info;
 pub(crate) mod rev_scheme;
 pub(crate) mod sentences;

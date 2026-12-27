@@ -9,6 +9,7 @@ mod drilling;
 mod edits;
 mod forms;
 mod many_devices;
+mod notes;
 mod pictures;
 mod scene;
 mod sides;

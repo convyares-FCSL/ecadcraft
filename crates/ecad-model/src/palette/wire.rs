@@ -40,8 +40,6 @@ pub const DASH_ON_MM: f32 = 2.0;
 /// A two-colour wire or core: the gap between the second colour's dashes, in mm.
 pub const DASH_OFF_MM: f32 = 2.0;
 
-/// A busbar run's line weight, in hundredths of a millimetre (0.7 mm): heavier than a wire.
-pub const BUSBAR_WEIGHT: u16 = 70;
 /// A busbar run's dashes, on, in mm: short enough to show between breakers 5 mm apart.
 pub const BUSBAR_DASH_ON_MM: f64 = 3.0;
 /// The gap between a busbar run's dashes, in mm.

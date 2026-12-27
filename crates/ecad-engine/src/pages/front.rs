@@ -8,20 +8,17 @@ use ecad_model::{DefinitionId, Document, Primitive, Pt};
 use crate::convert::kind_for_primitive;
 use crate::pages::frame::{FrameInput, Part};
 use ecad_electrical::checks::Sentence;
+use ecad_electrical::defaults::pages as look;
 use ecad_electrical::language::{Language, Prints};
 use ecad_electrical::pages::frames::LABEL_ACI;
 use ecad_electrical::pages::front::*;
 use ecad_model::look::TextDraw;
+use ecad_model::registry::{Entry, Scope, resolve};
 use {crate::pages::generated::Draw, ecad_electrical::pages::generated::LAYER};
 use {crate::styles::draw::DrawStyles, ecad_model::look::TextKind};
 
 /// The layer the screen-only outlines are drawn on (not printed).
 const OVERLAY: &str = crate::convert::MARKER_LAYER;
-/// The cover's lines as fractions of the `Cover` text style's height: block titles, body text, column
-/// heads, the customer line. The factors are `[layout]` data in `pages.toml`.
-fn cover_factor(key: &str) -> f64 {
-    ecad_electrical::defaults::data::DATA.layout(key)
-}
 /// `ecad.front.derived` and `ecad.front.typed` in ACI (blue, orange).
 const DERIVED_ACI: u8 = 5;
 const TYPED_ACI: u8 = 30;
@@ -166,7 +163,7 @@ fn mark(d: &mut Draw, cell: &Cell, r: R) {
 /// the legend fitted.
 pub(crate) fn cover(doc: &Document, input: &FrameInput, x0: f64) -> (Vec<Part>, LegendFit) {
     let k = ecad_model::document::sheet::unit_scale(input.unit);
-    let mut d = Draw { k, x0, out: Vec::new() };
+    let mut d = Draw::new(doc, k, x0);
     // Sizes and fonts only: the parts take their colours from the frame.
     let draws = DrawStyles::new(doc, &ecad_model::palette::sheet::PAPER);
     let draw = |kind| ecad_drawing_style::text::fonts::text_draw_of(&draws, kind, input.unit);
@@ -198,10 +195,11 @@ pub(crate) fn cover(doc: &Document, input: &FrameInput, x0: f64) -> (Vec<Part>, 
         fit,
     } = layout(doc, input, cover_draw.mm);
     let cover = draw(TextKind::Cover);
-    let sized = |key: &str| TextDraw { mm: cover.mm * cover_factor(key) * s, ..cover };
-    let heading_draw = sized("front.cover.block_title");
-    let small = sized("front.cover.body");
-    let caption = sized("front.cover.column_head");
+    // Block titles, body text, column heads and the customer line, as multiples of the cover's text.
+    let sized = |e: &Entry| TextDraw { mm: cover.mm * resolve(doc, e, Scope::project()).number() * s, ..cover };
+    let heading_draw = sized(&look::COVER_BLOCK_TITLE);
+    let small = sized(&look::COVER_BODY);
+    let caption = sized(&look::COVER_COLUMN_HEAD);
     let on = |b: Block| b.on(doc);
     let lang = Language::of(doc);
     let prop = |k: &str| ecad_electrical::pages::frames::project_text(doc, k).map(|v| v.trim().to_string()).filter(|v| !v.is_empty());
@@ -232,7 +230,7 @@ pub(crate) fn cover(doc: &Document, input: &FrameInput, x0: f64) -> (Vec<Part>, 
         let cs: Vec<String> =
             [prop(ecad_electrical::pages::frames::CUSTOMER), prop(ecad_electrical::pages::frames::SITE)].into_iter().flatten().collect();
         if !cs.is_empty() {
-            d.text((mid, customer_y), sized("front.cover.customer"), &cs.join(" · "), HAlign::Center, Some(LABEL_ACI), Some(heading_room));
+            d.text((mid, customer_y), sized(&look::COVER_CUSTOMER), &cs.join(" · "), HAlign::Center, Some(LABEL_ACI), Some(heading_room));
         }
     }
     let mut y = blocks_y;

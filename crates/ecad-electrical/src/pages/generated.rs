@@ -43,15 +43,14 @@ pub const SHEET_GAP: f64 = 50.0;
 /// The column widths are for an A3 drawing area this wide.
 pub const A3_AREA: f64 = 390.0;
 
-/// `ecad.table-row`: a report table's row height, millimetres (the `[layout]` value
-/// `page.report.row_height` in `pages.toml`).
-pub fn row_mm() -> f64 {
-    crate::defaults::data::DATA.layout("page.report.row_height")
+/// `ecad.table-row`: a report table's row height in `doc`, millimetres.
+pub fn row_mm(doc: &Document) -> f64 {
+    ecad_model::registry::resolve(doc, &crate::defaults::pages::TABLE_ROW, ecad_model::registry::Scope::project()).number()
 }
 
-/// `ecad.table-header`: a report table's header height, millimetres (`page.report.header_height`).
-pub fn header_mm() -> f64 {
-    crate::defaults::data::DATA.layout("page.report.header_height")
+/// `ecad.table-header`: a report table's header height in `doc`, millimetres.
+pub fn header_mm(doc: &Document) -> f64 {
+    ecad_model::registry::resolve(doc, &crate::defaults::pages::TABLE_HEADER, ecad_model::registry::Scope::project()).number()
 }
 
 /// Rows a sheet of `page` holds under a report table's header: as many as fit in its drawing area ([`area`]),
@@ -61,7 +60,7 @@ pub fn rows_per_sheet(doc: &Document, page: PageId) -> usize {
     let m = sheet::margins_of(doc, page);
     let top = f64::from(sheet::sheet_of(doc, page).height) - m.top - 5.0;
     let bottom = m.bottom + sheet::keep_out(doc, page) + 5.0;
-    let n = ((top - bottom - header_mm()) / row_mm()).floor();
+    let n = ((top - bottom - header_mm(doc)) / row_mm(doc)).floor();
     // A sheet holds a few hundred rows at most: the cap keeps a hostile sheet size from a huge count.
     if n.is_finite() && n >= 2.0 { (n as usize).min(MAX_ROWS) } else { 2 }
 }

@@ -90,23 +90,26 @@ pub(super) fn field<T: PartialEq + Clone>(
 ) -> T {
     match ctx.pick(Some(a), Some(t), Some(s)) {
         Some(Some(v)) => v,
-        _ => {
-            let c = Conflict {
-                id: format!("{}/{name}", obj.hex()),
-                kind: ConflictKind::Value,
-                drop_unconnects: false,
-                object: obj,
-                what,
-                target: show(t),
-                source: show(s),
-                choices: vec![Choice::Target, Choice::Source],
-                chosen: None,
-            };
-            match ctx.ask(c) {
-                Some(Choice::Source) => s.clone(),
-                _ => t.clone(),
-            }
-        }
+        _ => ask_value(ctx, obj, name, what, t, s, show),
+    }
+}
+
+/// Asks which of two values stays: the target's until it is answered.
+fn ask_value<T: Clone>(ctx: &mut Ctx<'_, '_>, obj: Obj, name: &str, what: String, t: &T, s: &T, show: &dyn Fn(&T) -> String) -> T {
+    let c = Conflict {
+        id: format!("{}/{name}", obj.hex()),
+        kind: ConflictKind::Value,
+        drop_unconnects: false,
+        object: obj,
+        what,
+        target: show(t),
+        source: show(s),
+        choices: vec![Choice::Target, Choice::Source],
+        chosen: None,
+    };
+    match ctx.ask(c) {
+        Some(Choice::Source) => s.clone(),
+        _ => t.clone(),
     }
 }
 
@@ -558,19 +561,25 @@ pub(super) fn merge_objects(ctx: &mut Ctx<'_, '_>, m: &mut Document, objects: &[
                 set(&mut m.folders, id, v);
             }
             Obj::Representation(id) => {
+                let added = !a.representations.contains_key(&id);
                 let v =
                     object(ctx, obj, &what, a.representations.get(&id), t.representations.get(&id), s.representations.get(&id), |ctx, a, t, s| {
                         let show = |r: &Representation| {
                             let on = format!("on {}", name_of(&docs, Obj::Page(r.page)).to_lowercase());
                             r.form.footprint().map_or(on.clone(), |p| format!("{on}, {}", p.words()))
                         };
+                        let what = format!("{what} · placed differently on both");
+                        // A device each side placed: neither place is the earlier one.
+                        if added {
+                            return ask_value(ctx, obj, "placement", what, t, s, &show);
+                        }
                         // The cores a slash shows are never a question: both sides' changes combine. Nor is a device moved
                         // on one side and updated from 3D on the other.
                         let with = |r: &Representation| match merge_shown(a, t, s).or_else(|| with_in_3d(r, a, t, s)) {
                             Some(form) => Representation { form, ..r.clone() },
                             None => r.clone(),
                         };
-                        field(ctx, obj, "placement", format!("{what} · placed differently on both"), &with(a), &with(t), &with(s), &show)
+                        field(ctx, obj, "placement", what, &with(a), &with(t), &with(s), &show)
                     });
                 set(&mut m.representations, id, v);
             }

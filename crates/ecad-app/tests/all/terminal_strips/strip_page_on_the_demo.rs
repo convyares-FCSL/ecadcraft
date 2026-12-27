@@ -70,7 +70,7 @@ pub(super) fn dot(e: &EntityKind) -> Option<(f64, f64)> {
     let ring = (a.p.x - b.p.x).hypot(a.p.y - b.p.y) / 2.0;
     let filled = p.const_width / 2.0 >= ring - 1e-9;
     let radius = ring + p.const_width / 2.0;
-    (round && filled && (radius - ecad_electrical::wires::TEE_DOT_RADIUS).abs() < 1e-6).then_some(((a.p.x + b.p.x) / 2.0, (a.p.y + b.p.y) / 2.0))
+    (round && filled && (radius - 0.5).abs() < 1e-6).then_some(((a.p.x + b.p.x) / 2.0, (a.p.y + b.p.y) / 2.0))
 }
 
 /// The page's jumper bars: per drawn line, the terminals with a dot on it.
