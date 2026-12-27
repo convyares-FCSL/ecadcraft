@@ -121,6 +121,7 @@ fn view(
     let part_of = |p: &Piece| {
         Some(match depth.solids.get(p.of)?.of {
             Thing::Device(_, rep) => (PanelObject::Footprint(rep), FOOTPRINT_WEIGHT, Tone::Ink),
+            Thing::Busbar(_, id) => (PanelObject::Item(id), FOOTPRINT_WEIGHT, Tone::Ink),
             Thing::Run(id) => (PanelObject::Item(id), THIN_WEIGHT, Tone::Ink2),
         })
     };
@@ -252,7 +253,8 @@ impl Names<'_> {
         let says = Language::of(doc).say("depth?").to_string();
         for (i, at) in boxes.iter().rev() {
             let Some(p) = pieces.get(*i).filter(|p| p.blank) else { continue };
-            let Some((of @ PanelObject::Footprint(_), ..)) = part_of(p) else { continue };
+            // A rail and a trunking run have their depth; a device or a busbar may be waiting for it.
+            let Some((of, ..)) = part_of(p) else { continue };
             self.on_box(*i, *at, &says, TextKind::ManufacturerPartNo, Tone::Missing, of, out);
         }
     }

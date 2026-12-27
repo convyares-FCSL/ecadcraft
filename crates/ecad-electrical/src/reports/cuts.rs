@@ -24,6 +24,8 @@ pub struct Stock {
 
 impl Stock {
     pub fn new(length: Qty, saw: u32, mut cuts: Vec<Qty>) -> Stock {
+        // A length not known yet (a busbar that lies on no panel) is no cut to make.
+        cuts.retain(|c| c.0 > 0);
         cuts.sort_by(|a, b| b.cmp(a));
         Stock { length, saw, cuts }
     }

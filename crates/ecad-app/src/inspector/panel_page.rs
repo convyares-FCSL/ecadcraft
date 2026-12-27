@@ -1,4 +1,4 @@
-//! The right panel on a panel layout page with a rail, a trunking run, a cut-out, a fitted plate, a busbar or a dimension
+//! The right panel on a panel layout page with a rail, a trunking run, a cut-out, a fitted plate or a dimension
 //! selected: that item's section. (With nothing selected the enclosure is Properties' standard form, `panels::enclosure_detail`,
 //! whichever card is open; export for 3D is Panels ▸ 3D's.) A rail's
 //! profile, length, start, axis, what it holds and its part; a run's size, type, cut length and
@@ -13,7 +13,7 @@
 //! The tab's copy ([`PanelView`]) is read again only when the project's change count moves, another page is
 //! shown or the selection changes; the values being typed are dropped then.
 //!
-//! Excluded: footprints (a footprint shows its device).
+//! Excluded: footprints and laid busbars (each shows its device).
 
 pub mod dimension;
 
@@ -40,7 +40,6 @@ pub const RAIL: &str = "panel.rail";
 pub const TRUNKING: &str = "panel.trunking";
 pub const CUTOUT: &str = "panel.cutout";
 pub const FITTED_PLATE: &str = "panel.fittedplate";
-pub const BUSBAR: &str = "panel.busbar";
 /// The section of several trunking runs and cut-outs: their fill.
 pub const SEVERAL: &str = "panel.several";
 /// The stable id of the choice of what a thing on a panel stands on.
@@ -149,13 +148,12 @@ fn read(p: &ecad_engine::Project, page: PageId, at: u64, selection: &[Handle]) -
         1 => {
             let fill = crate::inspector::shapes::Picked::on_panel(doc, page, &items);
             let id = *items.first()?;
-            let it = doc.panel_items().get(&id)?.clone();
+            let it = doc.panel_items().get(&id).filter(|it| it.busbar().is_none())?.clone();
             let names: Vec<(PanelItemId, String)> =
                 panel::checks::run_names(doc, eid).into_iter().map(|(i, n)| (i, crate::text::said(&n.sentence()))).collect();
             let name = names.iter().find(|(i, _)| *i == id).map(|(_, n)| n.clone());
             let name = name.unwrap_or_else(|| match it.kind {
                 PanelItemKind::Dimension { .. } => tr!("inspector.dimension.title").to_string(),
-                PanelItemKind::Busbar { .. } => tr!("shell.ribbon.busbar").to_string(),
                 _ => tr!("commands.actions.cut_out").to_string(),
             });
             let used = panel::rail_use(doc, id).map(|u| {
@@ -545,14 +543,8 @@ fn item(
                 }
             });
         }
-        // Its part; its ends are the devices it lies across (`panelbusbar`).
-        PanelItemKind::Busbar { part, .. } => {
-            w::section(ui, folded, full, BUSBAR, &i.name, "", false, |ui| {
-                if let Some((field, t)) = ed.part(ui, &format!("ecad.{BUSBAR}.part"), part, &described, false) {
-                    todo.push(("panelbusbar", with(field, t)));
-                }
-            });
-        }
+        // It is a device, and the Device card shows it ([`crate::panels::busbar`]).
+        PanelItemKind::Busbar { .. } => {}
         PanelItemKind::Dimension { .. } => {
             let Some(v) = &i.dimension else { return };
             let summary = v.length.map(|l| format!("{} mm", ecad_electrical::panel::dimension_text(l))).unwrap_or_default();

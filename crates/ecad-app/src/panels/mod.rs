@@ -7,6 +7,7 @@
 //! **Update map:** none. The copy is read from the document again when the project's change count moves or
 //! another enclosure is picked.
 
+pub mod busbar;
 pub mod delete_enclosure;
 pub mod labels;
 pub mod questions_from_3d;

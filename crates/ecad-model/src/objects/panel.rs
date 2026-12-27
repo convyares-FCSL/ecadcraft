@@ -26,10 +26,10 @@
 //!   centre, the quarter turn and the rail or the fitted plate it sits on. Its outline comes from the device's [`Datasheet`].
 //! - A dimension measures between two [`Anchor`]s and follows them; an anchor whose object is gone leaves
 //!   the dimension in place (an orphan, which Checks lists).
-//! - A busbar is a bar laid across devices side by side on one rail (a comb busbar cut to length): it names its
-//!   rail and the devices at its two ends. Its length runs from one end device's footprint to the other's, read
-//!   where they are now, so it moves and stretches with them. An end device not on the rail draws no bar (Checks
-//!   lists it).
+//! - A busbar on a panel is where a busbar device lies: across devices side by side on one rail (a comb busbar cut to length). It
+//!   names the device, the rail, what it lies across ([`BusbarEnds`]) and the edge of the devices it lies on. Its tag, size and
+//!   part are the device's; its length runs from one end device's footprint to the other's, read where they are now, so it moves
+//!   and stretches with them. An end device not on the rail draws no bar (Checks lists it).
 //! - What a 3D program last said of a footprint, a panel item or an enclosure is kept beside ECAD's own values, in its
 //!   `in_3d` ([`in_3d`]).
 //! - [`Datasheet`] holds the typed values from a device's datasheet that the drawing needs: its size, how it
@@ -1173,14 +1173,15 @@ pub enum PanelItemKind {
     CutOut { at: FacePt, shape: CutOutShape },
     /// A dimension between two anchors, its line `offset` from the measured points.
     Dimension { a: Anchor, b: Anchor, axis: Axis, offset: Mm },
-    /// A busbar across the devices on rail `rail` from device `from` to device `to` (either order); its length is
-    /// theirs, read from their footprints.
+    /// Where busbar device `device` lies: across devices on rail `rail`, on `edge` of them; its length is theirs, read from
+    /// their footprints.
     Busbar {
+        device: DeviceId,
         rail: PanelItemId,
-        from: DeviceId,
-        to: DeviceId,
-        #[serde(default, skip_serializing_if = "PartLine::is_blank")]
-        part: PartLine,
+        #[serde(default, skip_serializing_if = "is_default")]
+        ends: BusbarEnds,
+        #[serde(default, skip_serializing_if = "is_default")]
+        edge: BusbarEdge,
     },
     /// A loose plate fitted to the face, by its centre, its size as seen on the face.
     FittedPlate {
@@ -1191,6 +1192,37 @@ pub enum PanelItemKind {
         #[serde(default, skip_serializing_if = "PartLine::is_blank")]
         part: PartLine,
     },
+}
+
+/// What a busbar on a panel lies across.
+///
+/// # Example
+/// ```
+/// use ecad_model::DeviceId;
+/// use ecad_model::objects::panel::BusbarEnds;
+/// assert_eq!(serde_json::to_string(&BusbarEnds::Auto).unwrap(), r#""auto""#);
+/// let picked = BusbarEnds::Between { from: DeviceId(1), to: DeviceId(2) };
+/// assert!(serde_json::to_string(&picked).unwrap().starts_with(r#"{"between":{"from":"#));
+/// ```
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case", deny_unknown_fields)]
+pub enum BusbarEnds {
+    /// From the first to the last device on its rail that its runs join.
+    #[default]
+    Auto,
+    /// From one picked device to another, in either order.
+    Between { from: DeviceId, to: DeviceId },
+}
+
+crate::word_enum! {
+    /// The edge of the devices a busbar lies on. On an upright rail the top is their right edge and the bottom their left one,
+    /// as they lie turned a quarter.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
+    pub enum BusbarEdge {
+        #[default]
+        Top,
+        Bottom,
+    }
 }
 
 /// Something drawn on a face that is not a device (stored intent).
@@ -1246,6 +1278,14 @@ impl PanelItem {
     /// Whether it can stand on a fitted plate: a rail, a trunking run or a cut-out.
     pub fn stands_on_plates(&self) -> bool {
         matches!(self.kind, PanelItemKind::Rail { .. } | PanelItemKind::Trunking { .. } | PanelItemKind::CutOut { .. })
+    }
+
+    /// The busbar device it is the place of, if it is one's.
+    pub fn busbar(&self) -> Option<DeviceId> {
+        match self.kind {
+            PanelItemKind::Busbar { device, .. } => Some(device),
+            _ => None,
+        }
     }
 
     /// Whether it is a dimension.

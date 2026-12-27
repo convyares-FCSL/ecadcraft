@@ -416,7 +416,7 @@ fn a_device_and_the_items_of_a_panel() {
         let names: Vec<&str> = slots(&mut h, t).iter().map(|x| x.0).collect();
         let (top, row) = match kind(&mut h, t) {
             PanelItemKind::Rail { .. } | PanelItemKind::Trunking { .. } => ("Edit length", "Show row"),
-            PanelItemKind::Busbar { .. } => ("", "Show row"),
+            PanelItemKind::Busbar { .. } => ("Edit tag", "Show row"),
             PanelItemKind::CutOut { .. } => ("Edit size", ""),
             PanelItemKind::FittedPlate { .. } => ("Edit size", "Show row"),
             PanelItemKind::Dimension { .. } => ("", ""),
@@ -439,15 +439,14 @@ fn show_row_of_a_panel_item_picks_its_part() {
     let d = doc(&mut h);
     let rail = *d.panel_items().iter().find(|(_, i)| i.is_rail()).expect("the demo has a rail").0;
     let mut on_it = d.representations().values().filter_map(|r| match (&r.form, r.subject) {
-        (ecad_model::Form::Footprint(place), ecad_model::Subject::Device(c)) if place.rail == Some(rail) => Some((r.page, c)),
+        (ecad_model::Form::Footprint(place), ecad_model::Subject::Device(_)) if place.rail == Some(rail) => Some(r.page),
         _ => None,
     });
-    let (page, device) = on_it.next().expect("the demo has a device on its rail");
+    let page = on_it.next().expect("the demo has a device on its rail");
     h.state_mut().show_page(page).unwrap();
     h.run_steps(4);
     run(&mut h, "fittedplate", json!({"location": "+CP1", "face": "door-outside", "at": [250, 250], "size": "200x100"}));
     run(&mut h, "trunking", json!({"location": "+CP1", "from": [20, 60], "length": 300, "size": "40x60"}));
-    run(&mut h, "panelbusbar", json!({"from": device.hex(), "to": device.hex()}));
     run(&mut h, "cutout", json!({"location": "+CP1", "at": [250, 450], "size": "60x40"}));
     let ids: Vec<_> = doc(&mut h).panel_items().keys().copied().collect();
     let on_the_page = at(&mut h, 0.0, 0.0);
@@ -463,7 +462,6 @@ fn show_row_of_a_panel_item_picks_its_part() {
             }
             PanelItemKind::Rail { .. } => "rail",
             PanelItemKind::Trunking { .. } => "trunking",
-            PanelItemKind::Busbar { .. } => "panelbusbar",
             PanelItemKind::FittedPlate { .. } => "fittedplate",
             other => panic!("{other:?} has a part: name the command that types it"),
         };
@@ -477,7 +475,7 @@ fn show_row_of_a_panel_item_picks_its_part() {
         assert_eq!(picked, [true], "{command}: its row alone is picked");
         kinds.insert(command);
     }
-    assert_eq!(kinds.len(), 4, "one of each kind that is bought: {kinds:?}");
+    assert_eq!(kinds.len(), 3, "one of each kind that is bought: {kinds:?}");
 }
 
 /// The ribbon's Add to cable with wires picked asks for the cable's tag: one there is, or a new one.

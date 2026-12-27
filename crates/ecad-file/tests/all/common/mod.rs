@@ -950,7 +950,7 @@ pub(crate) fn fixture() -> Fixture {
         }
         f.commit("IO-Link port points", ops);
     }
-    // A busbar across the device on the rail (one device: at both ends), with its part and a note.
+    // The busbar laid across the device on the rail (one device: at both ends), with a note.
     {
         let doc = f.ledger.document();
         let (rail, enclosure) = doc.panel_items().iter().find(|(_, it)| it.is_rail()).map(|(id, it)| (*id, it.enclosure)).unwrap();
@@ -962,12 +962,15 @@ pub(crate) fn fixture() -> Fixture {
                 _ => None,
             })
             .unwrap();
-        let part =
-            ecad_model::objects::parts::PartLine { manufacturer: None, manufacturer_part_no: Some("BB-1".parse().unwrap()), ..Default::default() };
         let item = PanelItem {
             enclosure,
             face: ecad_model::objects::panel::Face::Plate,
-            kind: ecad_model::objects::panel::PanelItemKind::Busbar { rail, from: device, to: device, part },
+            kind: ecad_model::objects::panel::PanelItemKind::Busbar {
+                device: bar,
+                rail,
+                ends: ecad_model::objects::panel::BusbarEnds::Between { from: device, to: device },
+                edge: ecad_model::objects::panel::BusbarEdge::Bottom,
+            },
             note: Some("Busbar".parse().unwrap()),
             plate: None,
             in_3d: None,

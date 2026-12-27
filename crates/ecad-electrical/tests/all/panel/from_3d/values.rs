@@ -9,7 +9,7 @@ fn size(e: &Ecad, d: DeviceId) -> Option<DeviceSize> {
 }
 
 fn length(e: &Ecad, i: PanelItemId) -> f64 {
-    ecad_electrical::panel::cut_length(e.doc(), &e.doc().panel_items()[&i]).unwrap()
+    ecad_electrical::panel::cut_length(&e.doc().panel_items()[&i].kind).unwrap()
 }
 
 #[test]

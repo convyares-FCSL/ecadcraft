@@ -1,7 +1,7 @@
 # Busbars, device shapes and types on a panel
 
-The design of PAN-6, PAN-10 and PAN-24 on the [roadmap](../roadmap.md). **Types (PAN-24) are built**, but for the two exchange files, which still say
-`style` and have no word for a name of one's own; busbars and shapes are not built.
+The design of PAN-6, PAN-10 and PAN-24 on the [roadmap](../roadmap.md). **Types (PAN-24) and busbars (PAN-6) are built**, but for the exchange files,
+which still say `style`, have no word for a name of one's own and do not carry a busbar; shapes are not built.
 
 ![A busbar across three breakers; a box, a round, a stepped and a custom shape; terminals in their printed order](../images/panel-items.svg)
 
@@ -15,8 +15,7 @@ Enclosure            + ip_rating                                                
 
 ## A busbar is one device (PAN-6)
 
-Today the device `-WB1` in the circuit and the bar on the panel each have a part: two rows to order. The device keeps its part, and the panel item
-only says where it lies.
+The device `-WB1` has the part, and the panel item only says where it lies, so there is one row to order.
 
 **What a person does.** Layout ▸ Mount ▸ **Busbar**. The prompt offers the busbars of this enclosure not in panel yet, and **New** (`-WB2`); the
 person picks. They click the rail, then **Auto** or the first and the last device. From then on it is a device: its wheel has Edit tag, Go to drawing

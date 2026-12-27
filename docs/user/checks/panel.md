@@ -212,16 +212,19 @@ the enclosure 600 × 800`.
 
 ## Busbar not drawn: a device left its rail
 
-**What it means.** The busbar lies across the devices between two ends on one rail. One of those is not there any more, so its length is not
-known and it is not on the drawing.
+**What it means.** The busbar lies across devices on one rail, and what it is to lie across is not there, so its length is not known and it is
+not on the drawing. It is bought all the same; in metres it has no quantity.
 
-**The rule.** The first or the last device of the busbar is not on the busbar's rail.
+**The rule.** One of the two devices picked for its ends is not on the busbar's rail. With **Auto** ends: none of the busbar's runs is on a device on
+that rail.
 
-**What it leaves out.** The devices between the two: they can change.
+**What it leaves out.** The devices between the two: they can change. A busbar on no panel, which is in [Devices not in the panel yet](#devices-not-in-the-panel-yet).
 
-**Fine.** A comb busbar from -Q01 to -Q06, all on rail 2. **Not fine.** -Q06 is moved to rail 3: `A busbar on +CP1 is not drawn: -Q06 is not on its rail`.
+**Fine.** Comb busbar -WB1 from -Q01 to -Q06, all on rail 2. **Not fine.** -Q06 is moved to rail 3: `-WB1 on +CP1 is not drawn: -Q06 is not on its
+rail`. Its runs are deleted and its ends are Auto: `-WB1 on +CP1 is not drawn: none of its runs is on a device on its rail`.
 
-**To put it right.** Put the device back on the rail, or **Delete** the busbar and draw it between the devices that are there.
+**To put it right.** Put the device back on the rail, pick other ends in the busbar's Properties, or lay it on the other rail (**Layout ▸ Mount ▸
+Busbar**). **Delete** takes it off the panel; the device stays.
 
 **Settings.** None of its own.
 

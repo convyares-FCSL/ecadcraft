@@ -201,7 +201,12 @@ impl crate::shell::app::App {
                     (Some("panelitem.editlength"), PanelItemKind::CutOut { .. } | PanelItemKind::FittedPlate { .. }) => {
                         actions::find("panelitem.editsize")
                     }
-                    (Some("panelitem.editlength"), PanelItemKind::Dimension { .. } | PanelItemKind::Busbar { .. }) => None,
+                    // A busbar is a device, where the devices it lies across are.
+                    (Some("panelitem.editlength"), PanelItemKind::Busbar { .. }) => actions::find("footprint.edittag"),
+                    (Some("panelitem.drilling"), PanelItemKind::Busbar { .. }) => actions::find("footprint.goto"),
+                    (Some("panelitem.row"), PanelItemKind::Busbar { .. }) => actions::find("device.row"),
+                    (Some("panel.move" | "panel.rotate"), PanelItemKind::Busbar { .. }) => None,
+                    (Some("panelitem.editlength"), PanelItemKind::Dimension { .. }) => None,
                     // These two are not copied: a busbar goes with its devices, a dimension with what it measures.
                     (Some("panel.copy"), PanelItemKind::Dimension { .. } | PanelItemKind::Busbar { .. }) => None,
                     (Some("panelitem.row"), k) if run_part(k).is_none() => None,

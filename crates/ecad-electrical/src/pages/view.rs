@@ -109,7 +109,19 @@ fn extend(set: &mut PageSet, pages: impl IntoIterator<Item = PageId>) {
 fn subject_pages(doc: &Document, s: Subject) -> impl Iterator<Item = PageId> + '_ {
     let outlines = if let Subject::Device(c) = s { doc.outlines_of(c) } else { Vec::new() };
     let drawn = outlines.into_iter().flat_map(|a| doc.representations_of(Subject::Aid(a)));
-    doc.representations_of(s).chain(drawn).map(|(_, r)| r.page)
+    let laid = if let Subject::Device(c) = s { laid_page(doc, c) } else { None };
+    doc.representations_of(s).chain(drawn).map(|(_, r)| r.page).chain(laid)
+}
+
+/// The panel layout page busbar `c` is laid on.
+fn laid_page(doc: &Document, c: ecad_model::DeviceId) -> Option<PageId> {
+    crate::panel::busbar_place(doc, c).and_then(|(_, it)| crate::panel::page_of(doc, it.enclosure))
+}
+
+/// The panel layout pages of the busbars a wire, changing from `before` to `after`, is or was a run of: with Auto ends they lie across
+/// the devices their runs join.
+fn run_pages(doc: &Document, before: Option<&ecad_model::Wire>, after: Option<&ecad_model::Wire>, out: &mut PageSet) {
+    extend(out, before.into_iter().chain(after).filter_map(|w| w.busbar).filter_map(|b| laid_page(doc, b)));
 }
 
 /// The pages where the routes landing on connection points `points` are drawn (a wire's labels),
@@ -228,6 +240,9 @@ fn sub_part_pages(doc: &Document, c: ecad_model::DeviceId, out: &mut PageSet) {
 /// The Before phase: what `effect` could redraw, read in `doc` before the ops.
 fn before(doc: &Document, registry: &ecad_model::registry::data::Registry, effects: &Effects<'_>, effect: &Effect<'_>, scope: &mut PagesScope) {
     let out = &mut scope.pages;
+    if let Effect::Wire { before, after, .. } = effect {
+        run_pages(doc, *before, *after, out);
+    }
     match effect {
         // A device link is a relationship, drawn on no page.
         Effect::DeviceLink { .. } => {}
@@ -392,9 +407,12 @@ fn before(doc: &Document, registry: &ecad_model::registry::data::Registry, effec
     }
 }
 
-/// The After phase, for an effect of the transaction's extension: the wire labels it moves, read
-/// in `doc` after the commit.
+/// The After phase, for an effect of the transaction's extension: the wire labels it moves and the
+/// busbars whose runs it changes, read in `doc` after the commit.
 fn extension(doc: &Document, effect: &Effect<'_>, out: &mut PageSet) {
+    if let Effect::Wire { before, after, .. } = effect {
+        run_pages(doc, *before, *after, out);
+    }
     match effect {
         Effect::DeviceLink { .. } => {}
         Effect::Prop { object: ObjectRef::Wire(c), .. } | Effect::Wire { id: c, before: Some(_), after: Some(_) } => {

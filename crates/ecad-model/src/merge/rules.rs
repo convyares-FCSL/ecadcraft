@@ -88,6 +88,8 @@ pub(super) fn references(m: &Document, obj: Obj) -> Vec<(Obj, Use)> {
             if let Some(it) = m.panel_items.get(&i) {
                 out.push((Obj::Enclosure(it.enclosure), Use::Whole));
                 out.extend(it.plate.map(|p| (Obj::PanelItem(p), Use::OnPlate)));
+                // A busbar's place goes with the busbar.
+                out.extend(it.busbar().map(|d| (Obj::Device(d), Use::Whole)));
             }
         }
         Obj::Underlay(u) => {
@@ -145,6 +147,7 @@ pub(super) fn users_of(m: &Document, y: Obj) -> Vec<Obj> {
         Obj::Device(c) => {
             all.extend(m.connection_points.iter().filter(|(_, t)| t.device() == Some(c)).map(|(k, _)| Obj::ConnectionPoint(*k)));
             all.extend(m.representations.iter().filter(|(_, r)| r.subject == Subject::Device(c)).map(|(k, _)| Obj::Representation(*k)));
+            all.extend(m.panel_items.iter().filter(|(_, x)| x.busbar() == Some(c)).map(|(k, _)| Obj::PanelItem(*k)));
         }
         Obj::Wire(c) => {
             all.extend(m.cables.iter().filter(|(_, x)| x.cores.iter().any(|mm| mm.wire() == Some(c))).map(|(k, _)| Obj::Cable(*k)));

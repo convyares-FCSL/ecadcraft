@@ -65,11 +65,8 @@ pub fn hover_lines(p: &Project, uid: u64, h: Handle) -> Option<Vec<HoverLine>> {
         Mapped::Tee(r) | Mapped::EndName(r) | Mapped::WireOrder(r) => {
             ecad_electrical::wires::hover::wire_lines(doc, ecad_electrical::wires::routes::wire_of_route(doc, r), Some(r), page)
         }
-        // A footprint or its label: its device by its tag; a face or panel item: none.
-        Mapped::Panel(of) => match doc.representations().get(&of.footprint()?)?.subject {
-            Subject::Device(c) => ecad_electrical::devices::hover::device_lines(doc, c),
-            _ => return None,
-        },
+        // A footprint, a laid busbar or its label: its device by its tag; a face or any other panel item: none.
+        Mapped::Panel(of) => ecad_electrical::devices::hover::device_lines(doc, of.device(doc)?),
         // A symbol link's line: whose it is, and how it goes.
         Mapped::SymbolLink(c, _) => vec![ecad_electrical::devices::commands::symbol_links::hover(doc, c).into()],
         // An image: its name.

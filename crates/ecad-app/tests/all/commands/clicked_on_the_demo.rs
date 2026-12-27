@@ -163,9 +163,6 @@ fn every_action_has_a_place_to_click() {
     }
 }
 
-/// The commands a person has no place for yet, each with the row of the roadmap that gives it one.
-const NO_PLACE_YET: &[(&str, &str)] = &[("panelnote", "PAN-6"), ("panelbusbar", "PAN-6")];
-
 /// What is only on a wheel, as it is of the object clicked.
 const ON_ITS_OBJECT: &[&str] = &[
     // Its row in a list, where it goes on, and its fields.
@@ -195,13 +192,12 @@ const ON_ITS_OBJECT: &[&str] = &[
     "device.mainsymbol",
 ];
 
-/// A command with nowhere to click is named in [`NO_PLACE_YET`], and what is on a wheel is on a ribbon too, or is of the object
-/// clicked alone ([`ON_ITS_OBJECT`]).
+/// Every command has somewhere to click, and what is on a wheel is on a ribbon too, or is of the object clicked alone
+/// ([`ON_ITS_OBJECT`]).
 #[test]
 fn nothing_is_left_with_no_place_or_a_wheel_alone() {
     let none: Vec<&str> = actions::PROGRAMMATIC_ONLY.iter().filter(|(_, why)| why.starts_with("None yet")).map(|(c, _)| *c).collect();
-    let named: Vec<&str> = NO_PLACE_YET.iter().map(|(c, _)| *c).collect();
-    assert_eq!(none, named, "a command with no place to click: give it one, or name the row it waits for");
+    assert!(none.is_empty(), "commands with no place to click: give each one: {none:?}");
 
     let mut on_ribbon: Vec<_> = Vec::new();
     for g in ribbon::all() {

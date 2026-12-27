@@ -327,7 +327,7 @@ A run's part has the fields of an enclosure's, with a stock length and no pack s
 | Trunking run | `PanelItemKind::trunking` | `from`, `axis`, `length`, `width`, `depth`, `type` (Slotted, Closed, Tray, or Custom with a name), `part` |
 | Cut-out | `PanelItemKind::cut_out` | `at`, `shape` |
 | Dimension | `PanelItemKind::dimension` | `a`, `b` (the two places it measures between), `axis`, `offset` |
-| Busbar | `PanelItemKind::busbar` | `rail`, `from`, `to` (its two end devices), `part` |
+| Busbar | `PanelItemKind::busbar` | `device` (the busbar), `rail`, `ends` (Auto, or between two devices), `edge` (Top or Bottom); its tag, size and part are the device's |
 | Fitted plate | `PanelItemKind::fitted_plate` | `use`, `at`, `size`, `part` |
 
 ## Device in a panel
@@ -999,6 +999,7 @@ What a field above holds, where that is more than one word or number.
 | A device's size | `DeviceSize` | `width`, `height`, `depth` |
 | A rectangular cut-out | `CutOutShape::rect` | `width`, `height` |
 | A round cut-out | `CutOutShape::round` | `diameter` |
+| The two devices a busbar on a panel lies between, when they were picked | `BusbarEnds::between` | `from`, `to` |
 | Where a symbol stands | `Placement` | `origin`, `rotation`, `mirror`, `scale` |
 | A drawn symbol | `SymbolInstance` | `definition`, `placement` |
 | A line | `Primitive::Line` | `a`, `b` |

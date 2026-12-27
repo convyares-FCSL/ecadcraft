@@ -185,7 +185,7 @@ impl PanelGroups {
             .filter(|(id, d)| {
                 matches!(d.location, ecad_model::document::book::Place::Unset)
                     && d.datasheet.mounting != Some(ecad_model::objects::panel::Mounting::Elsewhere)
-                    && panel::footprint_of(doc, **id).is_none()
+                    && !panel::is_placed(doc, **id)
             })
             .map(|(id, _)| *id)
             .collect();

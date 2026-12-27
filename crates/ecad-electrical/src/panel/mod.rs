@@ -11,8 +11,8 @@
 //!   wide and its size's height high. A device with no size is placed at the standard's placeholder size
 //!   (`panel.placeholder`) and [`FootprintSize::placeholder`] says so.
 //! - On the BOM an enclosure is `Enclosure 600 × 800 × 250` (one piece) and a run `DIN rail TS35 × 7.5` or
-//!   `Trunking 60 × 80 slotted`, in metres of its cut length ([`bom_description`], [`cut_length`]); a busbar is
-//!   `Busbar`, in metres of the length its devices span ([`busbar_span`]).
+//!   `Trunking 60 × 80 slotted`, in metres of its cut length ([`bom_description`], [`cut_length`]). A busbar
+//!   is a device, bought as one: its place on a panel only says how long it is ([`busbar_span`]).
 //! - Rail use is the footprints on the rail measured along it, from the rail's start: the furthest end
 //!   reached and the sum of their widths.
 //!
@@ -51,7 +51,9 @@ pub mod underlay;
 
 use ecad_model::geometry::units::number_text;
 use ecad_model::objects::devices::DeviceType;
-use ecad_model::objects::panel::{Axis, CutOutShape, Face, Mounting, PanelItemKind, PanelPlacement, PlateUse, RailProfile, Size2, TrunkingType};
+use ecad_model::objects::panel::{
+    Axis, BusbarEdge, BusbarEnds, CutOutShape, Face, Mounting, PanelItemKind, PanelPlacement, PlateUse, RailProfile, Size2, TrunkingType,
+};
 use ecad_model::{
     DeviceId, Document, Enclosure, EnclosureId, Form, LocationId, PageId, PageKind, PanelItem, PanelItemId, Pt, RepresentationId, Role, Subject,
 };
@@ -80,8 +82,8 @@ pub fn with_item(lang: Language, name: &str, inline: Option<&str>) -> String {
     inline.map_or_else(|| name.to_string(), |n| lang.said(&Sentence::new("{name} \u{b7} item {number}").with("name", name).with("number", n)))
 }
 
-/// What a rail, trunking run, busbar or fitted plate is, in words: `DIN rail TS35 × 7.5`, `Trunking 60 × 80 slotted`,
-/// `Busbar`, `Gland plate 200 × 100`; `None` for cut-outs and dimensions.
+/// What a rail, trunking run or fitted plate is, in words: `DIN rail TS35 × 7.5`, `Trunking 60 × 80 slotted`,
+/// `Gland plate 200 × 100`; `None` for cut-outs, dimensions and a busbar, whose words are its device's.
 pub fn bom_description(kind: &PanelItemKind) -> Option<Sentence> {
     match kind {
         PanelItemKind::Rail { profile, .. } => Some(Sentence::new("DIN rail {profile}").with("profile", profile_text(*profile))),
@@ -89,7 +91,6 @@ pub fn bom_description(kind: &PanelItemKind) -> Option<Sentence> {
             let size = format!("{} \u{d7} {}", number_text(width.0, ""), number_text(depth.0, ""));
             Some(Sentence::new("Trunking {size} {type}").with("size", size).with("type", type_fill(trunking_type)))
         }
-        PanelItemKind::Busbar { .. } => Some(Sentence::new("Busbar")),
         PanelItemKind::FittedPlate { usage, size, .. } => {
             let size = format!("{} \u{d7} {}", number_text(size.width.0, ""), number_text(size.height.0, ""));
             let said = match usage {
@@ -99,28 +100,24 @@ pub fn bom_description(kind: &PanelItemKind) -> Option<Sentence> {
             };
             Some(Sentence::new(said).with("size", size))
         }
-        PanelItemKind::CutOut { .. } | PanelItemKind::Dimension { .. } => None,
+        PanelItemKind::CutOut { .. } | PanelItemKind::Dimension { .. } | PanelItemKind::Busbar { .. } => None,
     }
 }
 
-/// A run's cut length in mm, as drawn, or a busbar's span; `None` for cut-outs, dimensions, fitted plates (bought whole) and a
-/// busbar with an end device off its rail (it is not drawn, so it is not bought).
-pub fn cut_length(doc: &Document, item: &PanelItem) -> Option<f64> {
-    match &item.kind {
+/// A run's cut length in mm, as drawn; `None` for cut-outs, dimensions, fitted plates (bought whole) and a busbar, whose length is
+/// [`busbar_span`]'s.
+pub fn cut_length(kind: &PanelItemKind) -> Option<f64> {
+    match kind {
         PanelItemKind::Rail { length, .. } | PanelItemKind::Trunking { length, .. } => Some(length.0),
-        PanelItemKind::Busbar { .. } => busbar_span(doc, item).map(|s| s.length),
-        PanelItemKind::CutOut { .. } | PanelItemKind::FittedPlate { .. } | PanelItemKind::Dimension { .. } => None,
+        PanelItemKind::CutOut { .. } | PanelItemKind::FittedPlate { .. } | PanelItemKind::Dimension { .. } | PanelItemKind::Busbar { .. } => None,
     }
 }
 
-/// A run's, busbar's or fitted plate's part fields; `None` for cut-outs and dimensions.
+/// A run's or fitted plate's part fields; `None` for cut-outs, dimensions and a busbar, whose part is its device's.
 pub fn run_part(kind: &PanelItemKind) -> Option<&ecad_model::objects::parts::PartLine> {
     match kind {
-        PanelItemKind::Rail { part, .. }
-        | PanelItemKind::Trunking { part, .. }
-        | PanelItemKind::Busbar { part, .. }
-        | PanelItemKind::FittedPlate { part, .. } => Some(part),
-        PanelItemKind::CutOut { .. } | PanelItemKind::Dimension { .. } => None,
+        PanelItemKind::Rail { part, .. } | PanelItemKind::Trunking { part, .. } | PanelItemKind::FittedPlate { part, .. } => Some(part),
+        PanelItemKind::CutOut { .. } | PanelItemKind::Dimension { .. } | PanelItemKind::Busbar { .. } => None,
     }
 }
 
@@ -129,37 +126,77 @@ pub fn run_part(kind: &PanelItemKind) -> Option<&ecad_model::objects::parts::Par
 pub struct BusbarSpan {
     /// Its two end devices' footprints and everything between them, as one rectangle.
     pub over: Rect,
+    /// The bar: as long as its devices span, against the edge of them it lies on.
+    pub bar: Rect,
+    /// Its device has no size yet, so the bar is drawn [`UNSIZED_BAR`] across.
+    pub unsized_bar: bool,
     /// Its rail's direction.
     pub axis: Axis,
     /// Its length along the rail, mm: from one end device's outer edge to the other's.
     pub length: f64,
 }
 
-/// A busbar's box, across the bar, in text heights: two lines and the room round them.
-const BUSBAR_DEPTH: f64 = 3.2;
+/// A busbar with no size is drawn this far across, in mm: a usual comb busbar.
+const UNSIZED_BAR: f64 = 16.0;
 
-impl BusbarSpan {
-    /// The box a panel layout page draws for the bar, its texts `text` high: as long as its devices span, against their
-    /// top edge (their right edge on an upright rail).
-    pub fn drawn(&self, text: f64) -> Rect {
-        let (r, deep) = (self.over, BUSBAR_DEPTH * text);
-        match self.axis {
-            Axis::Horizontal => Rect { x0: r.x0, y0: r.y1, x1: r.x1, y1: r.y1 + deep },
-            Axis::Vertical => Rect { x0: r.x1, y0: r.y0, x1: r.x1 + deep, y1: r.y1 },
+/// The two devices busbar `item` lies across from the first to the last: the two picked, or with Auto the first and the last along its rail
+/// that its runs join, one twice when they join no other. `None` when it is not a busbar, and with Auto when none of its
+/// runs is on a device on its rail.
+pub fn busbar_ends(doc: &Document, item: &PanelItem) -> Option<(DeviceId, DeviceId)> {
+    let PanelItemKind::Busbar { device, rail, ends, .. } = &item.kind else { return None };
+    match ends {
+        BusbarEnds::Between { from, to } => Some((*from, *to)),
+        BusbarEnds::Auto => {
+            let PanelItemKind::Rail { axis, .. } = doc.panel_items().get(rail)?.kind else { return None };
+            let points = doc.runs_of(*device).filter_map(|w| doc.wires().get(&w)).flat_map(|w| w.ends);
+            let joined: std::collections::BTreeSet<DeviceId> =
+                points.filter_map(|p| stands_on(doc, doc.connection_points().get(&p)?.device()?, *rail)).map(|f| f.device).collect();
+            let start = |d: DeviceId| Some(footprint_area(doc, &footprint_of(doc, d)?).along(axis).0);
+            let mut along: Vec<(f64, DeviceId)> = joined.into_iter().filter_map(|d| Some((start(d)?, d))).collect();
+            along.sort_by(|a, b| a.0.total_cmp(&b.0));
+            Some((along.first()?.1, along.last()?.1))
         }
     }
 }
 
-/// Where busbar `item` lies, read from its end devices' footprints; `None` when it is not a busbar, its rail is gone or
-/// an end device has no footprint on that rail.
+/// The footprint device `d` has on `rail`: its own, or that of the device it is a sub-part of.
+fn stands_on(doc: &Document, d: DeviceId, rail: PanelItemId) -> Option<Footprint> {
+    let whole = std::iter::once(d).chain(doc.belongs_to(d));
+    whole.into_iter().find_map(|d| footprint_of(doc, d)).filter(|f| f.place.rail == Some(rail))
+}
+
+/// Where busbar `item` lies, read from its end devices' footprints; `None` when it is not a busbar, its rail is gone, an end
+/// device has no footprint on that rail, or none of its runs says what it lies across.
 pub fn busbar_span(doc: &Document, item: &PanelItem) -> Option<BusbarSpan> {
-    let PanelItemKind::Busbar { rail, from, to, .. } = &item.kind else { return None };
+    let PanelItemKind::Busbar { device, rail, edge, .. } = &item.kind else { return None };
     let PanelItemKind::Rail { axis, .. } = doc.panel_items().get(rail)?.kind else { return None };
-    let on = |d: &DeviceId| footprint_of(doc, *d).filter(|f| f.place.rail == Some(*rail)).map(|f| footprint_area(doc, &f));
+    let (from, to) = busbar_ends(doc, item)?;
+    let on = |d: DeviceId| footprint_of(doc, d).filter(|f| f.place.rail == Some(*rail)).map(|f| footprint_area(doc, &f));
     let (a, b) = (on(from)?, on(to)?);
     let over = Rect { x0: a.x0.min(b.x0), y0: a.y0.min(b.y0), x1: a.x1.max(b.x1), y1: a.y1.max(b.y1) };
+    let size = doc.devices().get(device).and_then(|d| d.datasheet.size);
+    let across = size.map_or(UNSIZED_BAR, |s| s.height.0);
+    let bar = match (axis, edge) {
+        (Axis::Horizontal, BusbarEdge::Top) => Rect { y0: over.y1, y1: over.y1 + across, ..over },
+        (Axis::Horizontal, BusbarEdge::Bottom) => Rect { y0: over.y0 - across, y1: over.y0, ..over },
+        (Axis::Vertical, BusbarEdge::Top) => Rect { x0: over.x1, x1: over.x1 + across, ..over },
+        (Axis::Vertical, BusbarEdge::Bottom) => Rect { x0: over.x0 - across, x1: over.x0, ..over },
+    };
     let (s, e) = over.along(axis);
-    Some(BusbarSpan { over, axis, length: e - s })
+    Some(BusbarSpan { over, bar, unsized_bar: size.is_none(), axis, length: e - s })
+}
+
+/// The panel item that says where busbar device `d` lies; `None` for any other device and for a busbar on no panel or screwed
+/// down by itself.
+pub fn busbar_place(doc: &Document, d: DeviceId) -> Option<(PanelItemId, &PanelItem)> {
+    // Only a busbar has one, so asking this of every device reads no panel item for the rest.
+    doc.devices().get(&d).filter(|x| matches!(x.device_type, DeviceType::Busbar(_)))?;
+    doc.panel_items().iter().find(|(_, it)| it.busbar() == Some(d)).map(|(id, it)| (*id, it))
+}
+
+/// The BOM row a label of panel item `id` says the number of: its own, a busbar's its device's.
+pub fn bom_owner(id: PanelItemId, it: &PanelItem) -> crate::reports::Owner {
+    it.busbar().map_or(crate::reports::Owner::PanelItem(id), crate::reports::Owner::Device)
 }
 
 /// The devices busbar `item` spans, in order along its rail: those on its rail whose footprint's middle lies within its
@@ -167,29 +204,30 @@ pub fn busbar_span(doc: &Document, item: &PanelItem) -> Option<BusbarSpan> {
 pub fn busbar_devices(doc: &Document, item: &PanelItem) -> Vec<DeviceId> {
     let (PanelItemKind::Busbar { rail, .. }, Some(span)) = (&item.kind, busbar_span(doc, item)) else { return Vec::new() };
     let (s, e) = span.over.along(span.axis);
-    let mut on: Vec<(f64, DeviceId)> = footprints(doc, item.enclosure)
+    devices_along(doc, item.enclosure, *rail).into_iter().filter(|(mid, _)| (s..=e).contains(mid)).map(|(_, d)| d).collect()
+}
+
+/// The devices on `rail` of enclosure `e`, each once, in order along it, with where the middle of its footprint is on it.
+pub fn devices_along(doc: &Document, e: EnclosureId, rail: PanelItemId) -> Vec<(f64, DeviceId)> {
+    let Some(PanelItemKind::Rail { axis, .. }) = doc.panel_items().get(&rail).map(|r| &r.kind) else { return Vec::new() };
+    let mut on: Vec<(f64, DeviceId)> = footprints(doc, e)
         .into_iter()
-        .filter(|f| f.place.rail == Some(*rail))
-        .filter_map(|f| {
-            let (a, b) = footprint_area(doc, &f).along(span.axis);
-            let mid = (a + b) / 2.0;
-            (s..=e).contains(&mid).then_some((mid, f.device))
+        .filter(|f| f.place.rail == Some(rail))
+        .map(|f| {
+            let (a, b) = footprint_area(doc, &f).along(*axis);
+            ((a + b) / 2.0, f.device)
         })
         .collect();
     on.sort_by(|x, y| x.0.total_cmp(&y.0));
-    let mut out: Vec<DeviceId> = Vec::new();
-    for (_, d) in on {
-        if !out.contains(&d) {
-            out.push(d);
-        }
-    }
-    out
+    let mut seen = std::collections::BTreeSet::new();
+    on.retain(|(_, d)| seen.insert(*d));
+    on
 }
 
-/// Every busbar. Its length and the devices it spans follow any device on its rail, so a device change reaches them
+/// The device of every busbar laid on a panel. Its length follows any device on its rail, so a device change reaches them
 /// all (a panel has few).
-pub fn busbars(doc: &Document) -> Vec<PanelItemId> {
-    doc.panel_items().iter().filter(|(_, it)| matches!(it.kind, PanelItemKind::Busbar { .. })).map(|(id, _)| *id).collect()
+pub fn laid_busbars(doc: &Document) -> impl Iterator<Item = DeviceId> + '_ {
+    doc.panel_items().values().filter_map(PanelItem::busbar)
 }
 
 /// An enclosure in words: `Enclosure 600 × 800 × 250`, with its IP rating when it has one (`Enclosure 600 × 800 × 250 IP65`).
@@ -326,22 +364,28 @@ pub fn footprint_of(doc: &Document, d: DeviceId) -> Option<Footprint> {
     })
 }
 
-/// The devices with a footprint in enclosure `e`, and on which face.
+/// The devices on the panel in enclosure `e`, its laid busbars among them, and on which face.
 pub fn placed(doc: &Document, e: EnclosureId) -> Vec<(DeviceId, Face)> {
-    footprints(doc, e).into_iter().map(|f| (f.device, f.place.face)).collect()
+    let laid = doc.panel_items().values().filter(|it| it.enclosure == e).filter_map(|it| Some((it.busbar()?, it.face)));
+    footprints(doc, e).into_iter().map(|f| (f.device, f.place.face)).chain(laid).collect()
 }
 
-/// The devices in enclosure `e` that have no footprint, in ID order (devices mounted elsewhere included;
+/// Whether device `d` is on a panel: it has a footprint, or is a busbar laid across devices.
+pub fn is_placed(doc: &Document, d: DeviceId) -> bool {
+    footprint_of(doc, d).is_some() || busbar_place(doc, d).is_some()
+}
+
+/// The devices in enclosure `e` that are not on the panel, in ID order (devices mounted elsewhere included;
 /// [`to_place`] leaves them out).
 pub fn unplaced(doc: &Document, e: EnclosureId) -> Vec<DeviceId> {
-    devices_of(doc, e).into_iter().filter(|id| footprint_of(doc, *id).is_none()).collect()
+    devices_of(doc, e).into_iter().filter(|id| !is_placed(doc, *id)).collect()
 }
 
-/// Whether device `d` still has a place to be given in its enclosure: it is in one, has no footprint and is not mounted
+/// Whether device `d` still has a place to be given in its enclosure: it is in one, is not on the panel and is not mounted
 /// elsewhere.
 pub fn is_to_place(doc: &Document, d: DeviceId) -> bool {
     doc.devices().get(&d).is_some_and(|x| !x.device_type.is_collection())
-        && footprint_of(doc, d).is_none()
+        && !is_placed(doc, d)
         && !mounts_elsewhere(doc, d)
         && enclosure_of(doc, d).is_some()
 }

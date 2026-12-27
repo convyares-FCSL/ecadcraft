@@ -334,7 +334,7 @@ pub enum App {
     NewNumberAfter(bool),
     /// Close up the devices on the rail the device stands on (`closeup {item}`).
     CloseUp,
-    /// The Parts list, with the row of the part of the rail, the trunking or the busbar.
+    /// The Parts list, with the row of the part of the rail, the trunking or the fitted plate.
     PartRow,
     /// The page that is the fitted plate's drilling drawing, made first when it has none.
     DrillingDrawing,
@@ -1641,6 +1641,11 @@ pub const ACTIONS: &[Action] = &[
         search: &["fitted plate", "gland plate", "connector plate", "mounting plate"],
         ..slot("panel.fitted_plate", "fittedplate", Params::Start, "Fitted plate", Icon::Rectangle, &[], write)
     },
+    Action {
+        search: &["busbar", "comb busbar", "lay busbar"],
+        ..slot("panel.busbar", "panelbusbar", Params::Start, "Busbar", Icon::Connect, &[], write)
+    },
+    Action { search: &["note", "panel note", "rail note"], ..slot("panel.note", "panelnote", Params::Start, "Note", Icon::Edit, &[], write) },
     with("panel.dimension.h", "dimension", &["Horizontal"], "Horizontal", Icon::Polyline, ToolGroup::Dimension, 0, &["dimension", "measure"]),
     with("panel.dimension.v", "dimension", &["Vertical"], "Vertical", Icon::Polyline, ToolGroup::Dimension, 1, &["dimension", "measure"]),
     Action {
@@ -1762,11 +1767,6 @@ pub const PROGRAMMATIC_ONLY: &[(&str, &str)] = &[
     ("linkdevices", "the Device panel's Linked devices, Link to"),
     ("unlinkdevices", "the Device panel's Linked devices, the cross on a row"),
     ("enclosure", "+ Page \u{25b8} Panel layout makes one; its Properties change it, its Heat section what is typed of its heat"),
-    (
-        "panelnote",
-        "None yet: commands and agents set a panel item's note; a cut-out's Note field sets a cut-out's, and a dimension's Text field a dimension's",
-    ),
-    ("panelbusbar", "None yet: commands and agents lay a busbar across devices on a rail"),
     ("panelautoplace", "Layout \u{25b8} Auto place"),
     ("modifyunderlay", "the Page card's Background section sets the scale"),
     ("deleteunderlay", "the Page card's Background section, Delete"),

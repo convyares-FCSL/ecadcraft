@@ -32,11 +32,11 @@ pub fn handles_of(p: &crate::Project, page: PageId, object: Object) -> Vec<ecad_
                 .collect();
         }
         Object::Route(r) => Subject::Route(r),
-        // A device's footprint on a panel layout page is computed: its outline's handles.
+        // A device's footprint on a panel layout page is computed, and so is a laid busbar: the handles of its outline.
         Object::Device(c) if matches!(doc.pages().get(&page).map(|x| x.kind), Some(ecad_model::PageKind::PanelLayout { .. })) => {
-            return ecad_electrical::panel::footprint_of(doc, c)
-                .map(|f| map.panel_handles(crate::panel::draw::PanelObject::Footprint(f.rep)))
-                .unwrap_or_default();
+            let footprint = ecad_electrical::panel::footprint_of(doc, c).map(|f| crate::panel::draw::PanelObject::Footprint(f.rep));
+            let of = footprint.or_else(|| ecad_electrical::panel::busbar_place(doc, c).map(|(i, _)| crate::panel::draw::PanelObject::Item(i)));
+            return of.map(|of| map.panel_handles(of)).unwrap_or_default();
         }
         Object::Device(c) => Subject::Device(c),
         Object::Aid(a) => Subject::Aid(a),

@@ -93,8 +93,10 @@ fn says(h: &H, words: &str) -> bool {
     h.query_all_by_label_contains(words).next().is_some()
 }
 
-/// The ribbon's Delete enclosure: the highest of that name.
+/// The ribbon's Delete enclosure, in its group's list where the row has no room for it: the highest of that name.
 fn press_ribbon(h: &mut H) {
+    h.state_mut().ribbon.open = Some("This panel");
+    h.run_steps(3);
     let at = named(h).first().copied().expect("the ribbon's button");
     crate::common::click(h, at);
     h.run_steps(3);

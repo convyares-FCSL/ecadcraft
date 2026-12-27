@@ -259,6 +259,7 @@ keeps its rectangle.
   middle of its symbol goes on top, one below at the bottom. A terminal strip's front numbers its positions in strip order
   (1, 2, 3 …) along both edges, however the schematics draw them, while its screws keep apart at the page's scale. Nothing is stored.
 - **Notes.** A rail, trunking run, cut-out or busbar can have a note (one line, up to 80 characters):
+  **Layout ▸ Annotate ▸ Note**, click the thing and type (**Clear** takes the note away), or
   `panelnote {"item":"<id>","note":"Motor starters and incoming"}`, or an empty note to clear it. A cut-out's
   `note` sets the same note. Every view that shows any of the item prints its note. A cut-out's short note stands by the
   cut-out where nothing is in its way (`M5` beside its hole). Any other stands beside the view, level with the item where it
@@ -339,7 +340,8 @@ wheel has:
 | On | Top | Top right | Right | Bottom right | Bottom | Bottom left | Left | Top left |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | A device | Edit tag (Show tag or Hide tag, Show BOM ref or Hide BOM ref) | Rotate | Go to drawing | Show row | Properties | Remove from panel | Move | Close up |
-| A rail, trunking or busbar | Edit length (not a busbar) | Rotate | – | Show row, in the Parts list | Properties | Delete | Move | Copy (not a busbar) |
+| A rail or trunking | Edit length | Rotate | – | Show row, in the Parts list | Properties | Delete | Move | Copy |
+| A busbar | Edit tag | – | Go to drawing | Show row | Properties | Delete, from the panel only | – | – |
 | A fitted plate | Edit size | Rotate | Drilling drawing | Show row, in the Parts list | Properties | Delete | Move | Copy |
 | A cut-out or dimension | Edit size (a cut-out) | Rotate | – | – | Properties | Delete | Move | Copy (a cut-out) |
 
@@ -426,22 +428,41 @@ with the door taken away, `face: "door-outside"` is refused (`+CP1 has no door.`
   or a footprint's (`{"footprint":{"rep":"<id>","point":"centre"}}`). Points are `start`, `end`, `centre`,
   `left`, `right`, `bottom`, `top` and the corners (`bottom-left`…). Both ends are on the dimension's own face
   of its enclosure: an end on another face, or naming an item that is not there, is refused.
-- `panelbusbar {"from":"-Q1","to":"-Q3","manufacturer_part_no":"BB-3P"}` lays a busbar across the devices side by side
-  on one rail, from one end device to the other (by tag or ID; both on the panel, on the same rail). It has no
-  position or length of its own: it is drawn over its devices as long as they span, as a box against their tops
-  (their right edges on an upright rail) holding `BUSBAR` over `CUT TO LENGTH`, and it moves and
-  stretches with them. On the BOM it is its part in metres of that span, tagged with every device it spans (in rail
-  order: `-Q01, -Q02, -Q03`, or `-Q01…-Q03` with **BOM page tags** `runs`) and named by its `description` (`"description":"Comb busbar 3-pole"`), or
-  `Busbar` without one. `{"item":"<id>", …}` changes its ends or part. An end device taken off the rail draws no bar and puts nothing on the BOM; Checks says so
-  (`busbar-off-rail`, **Delete**). Deleting the rail deletes its busbars.
+- `panelbusbar {"device":"-WB1","rail":"<id>"}` lays a [busbar](#busbars) on a rail with Auto ends. `{"device":"-WB1","from":"-Q1","to":"-Q3"}`
+  lays it from one device to another (by tag or ID; both on the panel, on the same rail). With no `device` it makes a new busbar, tagged
+  `tag` or the next free one. `edge` is `top` or `bottom` of the devices (their right or left edge on an upright rail).
+  `{"item":"<id>", …}` changes how a laid one lies; `"from":null,"to":null` is Auto again.
 - `panellabel {"page":"<id>","shows":"bom-ref","look":"balloon"}` sets how a page's labels look: `shows` is `tag` or
-  `bom-ref`, `look` is `inline`, `leader`, `balloon` or `none`. `devices` (tags or IDs), `items` (IDs of busbars, rails and
+  `bom-ref`, `look` is `inline`, `leader`, `balloon` or `none`. `devices` (tags or IDs), `items` (IDs of rails and
   trunking runs) or `"enclosure":true` make it theirs alone, and then `"place":{"by_hand":{"x":12,"y":20}}` puts the label
   that many paper millimetres from the middle of what it labels; `"place":"auto"` lets it go again (for every such label of
   the page when none is named).
 - `panelautoplace {"page":"<id>","labels":"both"}` labels everything on the page with `tags`, `bom-refs` or `both`.
 - `deletepanelitem {"item":"<id>"}` deletes an item. The footprints on a deleted rail stay where they are, and its
-  busbars go with it.
+  busbars come off the panel; the devices stay.
+
+## Busbars
+
+A [busbar](wires.md#busbars) is the same device in the circuit and on the panel: one tag, one size, one part, one row on the BOM.
+**Layout ▸ Mount ▸ Busbar** lays it across devices on a rail:
+
+1. Pick the busbar: those of this enclosure not in the panel yet, and those with no location, are offered. **New** makes the next one (`-WB02`); with
+   none to offer it starts with that.
+2. Click the rail, or a device on it.
+3. Press Enter for **Auto**, or click the first and the last device.
+
+**Auto** lies from the first to the last device on that rail that the busbar's runs join, and follows them: join another breaker, and the bar
+reaches it. The prompt and Properties say which two devices it finds. Two devices you click stay, whatever the runs do.
+
+- It is drawn on the tops of its devices, or on their bottoms (**Edge** in Properties), with its tag, and moves and stretches with them.
+  How far it stands out from the devices is the **H** of its size and how deep it is the **D**; its width is worked out. With no size it is drawn 16 mm high and dashed, and says `size?`.
+- On the BOM it is one piece. Counted in metres (**Unit** `m`), it is as long as the devices it lies across, and has no quantity while it is on no panel.
+- One busbar lies in one place. Lay it again to move it (**Tag** in the prompt offers those laid already); a second bar is a second tag.
+- **Delete** on the panel takes it off the panel, and the device is still to place. Deleting the device takes both.
+- When a picked end is not on the rail any more, or Auto finds none of its devices there, it is not drawn, and
+  [Checks](checks/panel.md#busbar-not-drawn-a-device-left-its-rail) says so.
+
+An N or PE bar screwed down by itself is not across any devices: place it as any device is.
 
 ## Place devices
 
@@ -498,11 +519,12 @@ page's **Scale**).
   (`Enclosure 600 × 800 × 250 IP65`) unless its part has a description of its own. No check goes by it.
 - **Description** is what the cabinet is for, and is its location's own description: change it here or in Devices ▸ Structure, it is the same text.
 
-Select a rail, trunking run, busbar, cut-out or fitted plate to see its section:
+Select a rail, trunking run, cut-out or fitted plate to see its section:
 
 - **Rail:** Profile, Length, Start X, Y, Axis, **Used** (`412 of 500 mm · 9 devices`) and its part.
 - **Trunking:** Size W × D (one of the standard's sizes; a run's own size not among them shows first), Type (Slotted, Closed, Tray, or **Custom** and a Type name of your own, which the BOM then says: `Trunking 60 × 80 Halogen-free`; no drawing or check goes by a type), [Fill](#fills-of-trunking-and-cut-outs), Length, Start, Axis, Cut length and its part.
-- **Busbar:** its part. Its ends are the devices it lies across (`panelbusbar`).
+- **Busbar:** it is a device, so the **Device** card shows it: what every device has, and how it lies here: **From** and **To** (**Auto**, with
+  the devices it finds, or two devices on the rail), **Edge**, and its **Length** with how many devices it lies across, worked out and never typed.
 - **A run's part:** Manufacturer, Manufacturer Part No, Description, Supplier, Supplier Part No, [Datasheet and Link](devices.md#datasheet-and-link), **Stock length** (the length one piece is
   sold in: the BOM then buys whole pieces and lists the cuts) and the tick **Consumable**, on until it is cleared (see
   [Consumables](reports.md#consumables)). The BOM counts a run in metres or in pieces of its stock length, so it has no Pack size. **Include in BOM**, beside it, takes a run off the BOM.
@@ -511,7 +533,7 @@ Select a rail, trunking run, busbar, cut-out or fitted plate to see its section:
   BOM with the other parts until **Consumable** is ticked.
 - **On:** what a rail, a run, a cut-out or a device stands on, where its side has a [fitted plate](#fitted-plates).
 
-Each committed edit is one transaction (`enclosure`, `pageprops`, `rail`, `trunking`, `panelbusbar`, `cutout` or `fittedplate` with `item`); a
+Each committed edit is one transaction (`enclosure`, `pageprops`, `rail`, `trunking`, `cutout` or `fittedplate` with `item`); a
 value that does not read is refused under the section in the command's words (`Start X, Y is a number in mm.`)
 and writes nothing. An emptied part field is cleared, on the BOM too; an empty Description shows what the BOM says instead
 (`Enclosure 600 × 800 × 250`).

@@ -536,7 +536,13 @@ impl Scope {
                     self.subject(doc, r.subject, r.page);
                 }
             }
-            Effect::Wire { id, .. } | Effect::Prop { object: ObjectRef::Wire(id), .. } => {
+            Effect::Wire { id, before, after } => {
+                self.wires.insert(*id);
+                self.cables.extend(doc.cables_of(*id));
+                // The runs of a busbar say how long it is.
+                self.devices.extend(before.iter().chain(after.iter()).filter_map(|w| w.busbar));
+            }
+            Effect::Prop { object: ObjectRef::Wire(id), .. } => {
                 self.wires.insert(*id);
                 self.cables.extend(doc.cables_of(*id));
             }
@@ -551,7 +557,12 @@ impl Scope {
             Effect::Enclosure { id, .. } => {
                 self.enclosures.insert(*id);
             }
-            Effect::PanelItem { before, after, .. } => self.enclosures.extend(before.iter().chain(after.iter()).map(|i| i.enclosure)),
+            Effect::PanelItem { before, after, .. } => {
+                for it in before.iter().chain(after.iter()) {
+                    self.enclosures.insert(it.enclosure);
+                    self.devices.extend(it.busbar());
+                }
+            }
             Effect::Aid { id, before, after } => {
                 if before.iter().chain(after.iter()).any(|a| a.as_box().is_some()) {
                     self.boxes.extend(doc.representations_of(Subject::Aid(*id)).map(|(_, r)| r.page));
@@ -768,6 +779,10 @@ impl super::kept::Checks {
         if s.all_devices {
             s.devices.extend(doc.devices().keys().copied());
         }
+        // A busbar bought in metres is as long as the devices it lies across, and the rail they are on, say.
+        if !s.devices.is_empty() || !s.enclosures.is_empty() {
+            s.devices.extend(crate::panel::laid_busbars(doc));
+        }
         let mut parts = BTreeSet::new();
         let mut strips: BTreeSet<DeviceId> = BTreeSet::new();
         let mut cache = crate::locations::BoxCache::default();
@@ -801,15 +816,6 @@ impl super::kept::Checks {
                 state.blanks.set(Key::Item(*id), doc.loose_parts().get(id).map(blanks::of_item).unwrap_or_default());
             }
             self.set(Key::Item(*id), item_rows(&entries, None));
-        }
-        // A busbar cut from a stock length is as long as the devices it spans say.
-        if !s.devices.is_empty() {
-            let cut = |id: &ecad_model::PanelItemId| {
-                let it = doc.panel_items().get(id)?;
-                crate::panel::run_part(&it.kind)?.stock_length?;
-                Some(it.enclosure)
-            };
-            s.enclosures.extend(crate::panel::busbars(doc).iter().filter_map(cut));
         }
         if !s.enclosures.is_empty() {
             let runs = read::runs_by_enclosure(doc);
