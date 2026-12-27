@@ -3,7 +3,8 @@
 //! whichever card is open; export for 3D is Panels ▸ 3D's.) A rail's
 //! profile, length, start, axis, what it holds and its part; a run's size, type, cut length and
 //! its part; a cut-out's size, centre and note; a fitted plate's use, size, centre, note and part; what a rail, a run and a cut-out
-//! stand on ([`on_row`], shown where the side has a fitted plate); a dimension's ends, direction, offset and text ([`dimension`]).
+//! stand on ([`on_row`], shown where the side has a fitted plate); a run's and a cut-out's fill on the page and what lies on top
+//! ([`crate::inspector::shapes::rows`]), also for several of them picked at once ([`SEVERAL`]); a dimension's ends, direction, offset and text ([`dimension`]).
 //!
 //! Each committed edit is one command, one transaction: `rail {item, …}`, `trunking {item, …}`, `cutout {item, …}` or `fittedplate {item, …}`. A refusal shows under the section in the
 //! command's words.
@@ -39,6 +40,8 @@ pub const TRUNKING: &str = "panel.trunking";
 pub const CUTOUT: &str = "panel.cutout";
 pub const FITTED_PLATE: &str = "panel.fittedplate";
 pub const BUSBAR: &str = "panel.busbar";
+/// The section of several trunking runs and cut-outs: their fill.
+pub const SEVERAL: &str = "panel.several";
 /// The stable id of the choice of what a thing on a panel stands on.
 pub const ON: &str = "ecad.panel.on";
 /// The stable id of the refusal under a section.
@@ -59,6 +62,8 @@ pub struct ItemView {
     pub sizes: Vec<(f64, f64)>,
     /// A dimension: what its ends can hold on to and what it measures.
     pub dimension: Option<dimension::DimensionView>,
+    /// A trunking run or a cut-out: its fill on the page.
+    pub fill: Option<crate::inspector::shapes::Picked>,
 }
 
 /// What the tab shows, and what it was read from.
@@ -78,6 +83,8 @@ pub struct PanelView {
     pub views: Option<crate::panels::views::Views>,
     /// The rail, trunking run or cut-out selected; `None` with nothing selected.
     pub item: Option<ItemView>,
+    /// Several trunking runs and cut-outs selected.
+    pub several: Option<crate::inspector::shapes::Picked>,
     /// The fields the project renamed (Settings ▸ Checks).
     pub names: crate::reports::report::Names,
 }
@@ -135,7 +142,8 @@ fn read(p: &ecad_engine::Project, page: PageId, at: u64, selection: &[Handle]) -
     let item = match items.len() {
         0 => None,
         1 => {
-            let id = items.into_iter().next()?;
+            let fill = crate::inspector::shapes::Picked::on_panel(doc, page, &items);
+            let id = *items.first()?;
             let it = doc.panel_items().get(&id)?.clone();
             let names: Vec<(PanelItemId, String)> =
                 panel::checks::run_names(doc, eid).into_iter().map(|(i, n)| (i, crate::text::said(&n.sentence()))).collect();
@@ -151,11 +159,12 @@ fn read(p: &ecad_engine::Project, page: PageId, at: u64, selection: &[Handle]) -
             let sizes = if matches!(it.kind, PanelItemKind::Trunking { .. }) { ecad_electrical::defaults::panel::sizes(doc) } else { Vec::new() };
             let dimension = matches!(it.kind, PanelItemKind::Dimension { .. }).then(|| dimension::DimensionView::of(doc, eid, &it, &names));
             let plates = if it.stands_on_plates() { plates_on(doc, eid, it.face) } else { Vec::new() };
-            Some(ItemView { id, item: it, name, used, plates, sizes, dimension })
+            Some(ItemView { id, item: it, name, used, plates, sizes, dimension, fill })
         }
-        _ => return None,
+        _ => None,
     };
-    let views = view.views().filter(|_| item.is_none()).map(|v| crate::panels::views::Views::of(doc, page, eid, &enclosure, v, view.holes_from));
+    let several = if items.len() > 1 { Some(crate::inspector::shapes::Picked::on_panel(doc, page, &items)?) } else { None };
+    let views = view.views().filter(|_| items.is_empty()).map(|v| crate::panels::views::Views::of(doc, page, eid, &enclosure, v, view.holes_from));
     Some(PanelView {
         page,
         views,
@@ -167,6 +176,7 @@ fn read(p: &ecad_engine::Project, page: PageId, at: u64, selection: &[Handle]) -
         enclosure,
         scale,
         item,
+        several,
         names: ecad_electrical::required_fields::renamed(doc),
     })
 }
@@ -340,7 +350,13 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, v: &PanelView, writable: bool, full:
     let mut ed = Ed { edits: &mut tab.edits, names: &v.names, writable, bad: None };
     // With nothing selected the enclosure is Properties' standard form (`panels::enclosure_detail`).
     if let Some(i) = &v.item {
-        item(ui, &mut ed, &mut folded, full, i, &mut todo);
+        item(ui, &mut ed, &mut t.settings.shape_tab, &mut folded, full, i, &mut todo);
+    }
+    if let Some(v) = &v.several {
+        let count = v.items.len().to_string();
+        w::section(ui, &mut folded, full, SEVERAL, tr!("inspector.panel_page.fill"), &count, false, |ui| {
+            fill_rows(ui, &mut t.settings.shape_tab, v, writable, &mut todo);
+        });
     }
     if let Some(bad) = ed.bad.take() {
         let tab = &mut t.settings.panel_tab;
@@ -362,7 +378,10 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, v: &PanelView, writable: bool, full:
     }
 }
 
-fn item(ui: &mut egui::Ui, ed: &mut Ed<'_>, folded: &mut w::Folds, full: egui::Rangef, i: &ItemView, todo: &mut Vec<Do>) {
+fn item(
+    ui: &mut egui::Ui, ed: &mut Ed<'_>, shape_tab: &mut crate::inspector::shapes::ShapeTab, folded: &mut w::Folds, full: egui::Rangef, i: &ItemView,
+    todo: &mut Vec<Do>,
+) {
     let id = i.id.hex();
     let with = |key: &str, value: Value| {
         let mut j = json!({"item": id});
@@ -375,6 +394,11 @@ fn item(ui: &mut egui::Ui, ed: &mut Ed<'_>, folded: &mut w::Folds, full: egui::R
     let on = |ui: &mut egui::Ui, ed: &Ed<'_>, cmd: &'static str, todo: &mut Vec<Do>| {
         if let Some(plate) = on_row(ui, i.item.face, &i.plates, i.item.plate, ed.writable) {
             todo.push((cmd, with("plate", plate.map_or(Value::Null, |p| json!(p.hex())))));
+        }
+    };
+    let mut fill = |ui: &mut egui::Ui, ed: &Ed<'_>, todo: &mut Vec<Do>| {
+        if let Some(v) = &i.fill {
+            fill_rows(ui, shape_tab, v, ed.writable, todo);
         }
     };
     let described = ecad_electrical::panel::bom_description(&i.item.kind).map(|d| crate::text::said(&d)).unwrap_or_default();
@@ -429,6 +453,7 @@ fn item(ui: &mut egui::Ui, ed: &mut Ed<'_>, folded: &mut w::Folds, full: egui::R
                 {
                     todo.push(("trunking", with("style", json!(s))));
                 }
+                fill(ui, ed, todo);
                 run_rows(ui, ed, &format!("ecad.{TRUNKING}"), "trunking", from, *length, *axis, &axis_words, axis_index, axis_of, &with, todo);
                 on(ui, ed, "trunking", todo);
                 w::read(ui, tr!("inspector.panel_page.cut_length"), &format!("{} mm", num(length.0)), &format!("ecad.{TRUNKING}.cut"));
@@ -454,6 +479,7 @@ fn item(ui: &mut egui::Ui, ed: &mut Ed<'_>, folded: &mut w::Folds, full: egui::R
                 {
                     todo.push(("cutout", with("at", json!(xy))));
                 }
+                fill(ui, ed, todo);
                 on(ui, ed, "cutout", todo);
                 let n = i.item.note.as_ref().map(|x| x.as_str().to_string()).unwrap_or_default();
                 let label = tr!("commands.actions.note");
@@ -510,6 +536,15 @@ fn item(ui: &mut egui::Ui, ed: &mut Ed<'_>, folded: &mut w::Folds, full: egui::R
             let summary = v.length.map(|l| format!("{} mm", ecad_electrical::panel::dimension_text(l))).unwrap_or_default();
             w::section(ui, folded, full, dimension::DIMENSION, &i.name, &summary, false, |ui| dimension::rows(ui, ed, &i.item, v, &with, todo));
         }
+    }
+}
+
+/// The fill of trunking runs and cut-outs, and what lies on top.
+fn fill_rows(
+    ui: &mut egui::Ui, tab: &mut crate::inspector::shapes::ShapeTab, v: &crate::inspector::shapes::Picked, writable: bool, todo: &mut Vec<Do>,
+) {
+    if let Some(p) = crate::inspector::shapes::rows(tab, ui, v, writable).and_then(|p| serde_json::to_value(p).ok()) {
+        todo.push(("modifyshapes", p));
     }
 }
 

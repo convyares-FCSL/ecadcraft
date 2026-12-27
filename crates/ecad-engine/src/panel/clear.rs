@@ -76,10 +76,14 @@ impl Area {
         Pt::new(self.at.x + p.x * self.cos - p.y * self.sin, self.at.y + p.x * self.sin + p.y * self.cos)
     }
 
+    /// Its corners on the page, in turn.
+    fn corners(&self) -> [Pt; 4] {
+        [self.lo, Pt::new(self.hi.x, self.lo.y), self.hi, Pt::new(self.lo.x, self.hi.y)].map(|p| self.on_page(p))
+    }
+
     /// The upright box round it.
     pub(super) fn around(&self) -> (Pt, Pt) {
-        let corners = [self.lo, Pt::new(self.hi.x, self.lo.y), self.hi, Pt::new(self.lo.x, self.hi.y)].map(|p| self.on_page(p));
-        around(&corners)
+        around(&self.corners())
     }
 
     /// The pieces of the path `points` outside it; `None` when it does not enter.
@@ -321,7 +325,8 @@ fn cuts(parts: &[PanelPart], areas: &[(Area, Option<PanelObject>)], devices: &[S
             continue;
         }
         for (i, part) in run.iter().enumerate() {
-            let Some(e) = extent(part) else { continue };
+            // A filled shape stays whole: a patch on it clears the text ([`patch_fills`]).
+            let Some(e) = extent(part).filter(|_| part.kind.fill().is_none()) else { continue };
             let mut left: Option<Vec<PanelPart>> = None;
             for (area, ..) in here.iter().filter(|a| !apart(a.1, e)) {
                 left = match left {
@@ -381,6 +386,30 @@ pub(super) fn hatch_off(parts: &mut Vec<PanelPart>, edges: &BTreeMap<PanelObject
     }
 }
 
+/// Puts a blank patch on each fill of `parts` where a text stands over it, so that the text is read on the ground whatever the fill is.
+/// It comes right after the fill, so it hides nothing else. `devices` as in [`off_texts`].
+pub(super) fn patch_fills(parts: &mut Vec<PanelPart>, devices: &[Seen], draw: &DrawStyles) {
+    if !parts.iter().any(|p| p.kind.fill().is_some()) {
+        return;
+    }
+    let mut texts: Grid<(Area, Box2)> = Grid::default();
+    for area in lettered(parts, devices).filter_map(|p| Area::of_text(p, draw)) {
+        texts.insert(area.around(), (area, area.around()));
+    }
+    let mut out = Vec::with_capacity(parts.len());
+    for part in parts.drain(..) {
+        let filled = part.kind.fill().and_then(|_| extent(&part));
+        let patches: Vec<PanelPart> = filled.map_or_else(Vec::new, |b| {
+            let over = texts.near(&b).into_iter().filter(|(_, t)| !apart(*t, b));
+            let patch = |(area, _): &(Area, Box2)| Wipeout { line: false, ..Wipeout::new(area.corners().map(|p| Vec2::new(p.x, p.y)).to_vec()) };
+            over.map(|t| PanelPart { kind: EntityKind::Wipeout(patch(t)), ..part.clone() }).collect()
+        });
+        out.push(part);
+        out.extend(patches);
+    }
+    *parts = out;
+}
+
 /// `parts` with no line running through a text.
 pub(super) fn off_texts(parts: Vec<PanelPart>, devices: &[Seen], draw: &DrawStyles) -> Drawn {
     let texts: Vec<(Area, Option<PanelObject>)> = lettered(&parts, devices).filter_map(|p| Some((Area::of_text(p, draw)?, None))).collect();
@@ -434,6 +463,19 @@ pub(super) fn clipped(part: PanelPart, lo: Pt, hi: Pt) -> Vec<PanelPart> {
     let inside = |p: &Pt| p.x >= lo.x - TOL && p.x <= hi.x + TOL && p.y >= lo.y - TOL && p.y <= hi.y + TOL;
     let within = |b: (Pt, Pt)| inside(&b.0) && inside(&b.1);
     let like = |kind: EntityKind| PanelPart { kind, ..part.clone() };
+    if let Some(fill) = part.kind.fill() {
+        if extent(&part).is_some_and(within) {
+            return vec![part];
+        }
+        let left = polygon_inside(part.kind.fill_outline(CURVE), Vec2::new(lo.x, lo.y), Vec2::new(hi.x, hi.y));
+        if ecad_canvas::geom::shoelace(&left).abs() <= TOL {
+            return Vec::new();
+        }
+        let vertices = left.iter().map(|p| Pt::new(p.x, p.y)).collect();
+        let mut kind = kind_for_primitive(&Primitive::Polyline { vertices, closed: true, bulges: ecad_model::Bulges::STRAIGHT });
+        kind.set_fill(Some(fill));
+        return vec![like(kind)];
+    }
     if let Some(points) = path_of(&part) {
         if within(around(&points)) {
             return vec![part];

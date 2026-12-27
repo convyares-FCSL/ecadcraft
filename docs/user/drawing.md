@@ -215,7 +215,8 @@ Select a closed polyline, a rectangle or a circle, or several, and open the **De
 A fill lies under the whole drawing, so it hides nothing: a grey area behind part of a circuit stays readable. **Bring to front**
 puts the shape in front of the symbols, wires and texts, and its fill then covers them; **Send to back** puts it behind
 everything. These two also work on lines, arcs and texts selected with others. The page, the PDF, a print and a DXF show the
-same. In black and white a solid fill prints as a grey.
+same. In black and white a solid fill prints as a grey. Trunking and cut-outs on a panel layout page are filled the same way:
+see [Fills on a panel layout](panel-layout.md#fills-of-trunking-and-cut-outs).
 
 ## Measure
 

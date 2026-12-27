@@ -58,14 +58,14 @@ fn color_from(c: ecad_canvas::doc::color::Color) -> Color {
     }
 }
 
-/// A shape's fill on the canvas: a shape in front covers what is behind it, any other fill lies under the drawing.
-fn fill_to(f: ShapeFill, order: i32) -> Fill {
+/// A shape's fill on the canvas: one that is `in_place` covers what is behind it, any other lies under the drawing.
+pub(crate) fn fill_to(f: ShapeFill, in_place: bool) -> Fill {
     let pattern = match f.pattern {
         FillPattern::Solid => CPattern::Solid,
         FillPattern::Lines { spacing } => CPattern::Lines { spacing },
         FillPattern::Dots { spacing } => CPattern::Dots { spacing },
     };
-    Fill { pattern, color: color_to(f.color), in_place: order > 0 }
+    Fill { pattern, color: color_to(f.color), in_place }
 }
 
 fn fill_from(f: Fill) -> ShapeFill {
@@ -167,7 +167,7 @@ pub(crate) fn entity_for(doc: &Document, item: &Item, handle: Handle) -> Option<
         ItemKind::Primitive(p) => kind_for_primitive(p),
         ItemKind::Symbol(s) => kind_for_symbol(s),
     };
-    kind.set_fill(item.fill.map(|f| fill_to(f, item.order)));
+    kind.set_fill(item.fill.map(|f| fill_to(f, item.order > 0)));
     // A free text on a page is drawn in the `Free` text style's font and weight (its
     // height and colour are the user's own).
     if let Some(t) = kind.text_mut() {
@@ -295,8 +295,8 @@ pub fn item_from(doc: &Document, page: PageId, e: &Entity, order: i32) -> Result
     let item = Item { fill, order, ..Item::new(page, style, kind) };
     let mut as_kept = e.clone();
     match &mut as_kept.kind {
-        EntityKind::Circle(c) => c.fill = fill.map(|f| fill_to(f, order)),
-        EntityKind::LwPolyline(p) => p.fill = fill.map(|f| fill_to(f, order)),
+        EntityKind::Circle(c) => c.fill = fill.map(|f| fill_to(f, order > 0)),
+        EntityKind::LwPolyline(p) => p.fill = fill.map(|f| fill_to(f, order > 0)),
         _ => {}
     }
     match entity_for(doc, &item, e.handle) {
