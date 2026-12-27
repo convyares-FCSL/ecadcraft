@@ -474,7 +474,6 @@ fn mirror_y_mirrors_the_selection_in_one_click() {
     let _ = crate::pages::project_panel::take(&h, &deltas, "mirror-y-before.png");
     h.state_mut().submit_command("selectall");
     h.run_steps(2);
-    // The group is folded at this width.
     h.get_by_label("Modify group").click();
     h.run_steps(3);
     h.get_by_label("Mirror Y").click();
@@ -511,7 +510,7 @@ fn mirror_x_mirrors_at_once_and_its_button_lists_the_other_way() {
         } else {
             h.get_by_label("Modify group").click();
             h.run_steps(3);
-            h.get_by_label("Mirror X X").click();
+            h.get_by_label("Mirror X (X)").click();
             h.run_steps(4);
         }
         assert!(running(&h).is_none(), "{:?}", running(&h));

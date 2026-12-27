@@ -134,7 +134,7 @@ no slash, or in traditional view. Each is a library symbol (**Twisted pair** and
 the Symbol library), drawn on the cable and never a device: it has no connection points, so the cores, their nets and
 the wire list stay exactly as they were, and the cores still list under the cable.
 
-- **Draw one:** pick **Cable mark** under **Cable** on the Draw ribbon (or **Twisted pair** or **Cable screen** in the Symbol
+- **Draw one:** pick **Twist or screen mark** in the panel under the ribbon's **Cable** (or **Twisted pair** or **Cable screen** in the Symbol
   library, or Ctrl+Space ▸ **Cable mark**), then click
   between the two cores. **Twist**, **Screen** and **All cores** at the prompt switch between them; the tool stays on
   until Enter.

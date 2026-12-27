@@ -94,24 +94,10 @@ const CLICKED_ELSEWHERE: &[(&str, Place)] = &[
     ("structure.moveunder", Else("the buttons over the Structure list")),
     ("device.deleteany", Else("Delete, and each wheel's own")),
     ("object.setprop", Else("the Device panel's fields")),
-    ("wire.connecttool", Wheel(Kind::WireEnd, "Connect")),
-    ("wire.disconnecttool", Wheel(Kind::WireEnd, "Disconnect")),
-    ("terminal_block.accessorytool", Wheel(Kind::TerminalBlock, "Accessory")),
-    ("cable.viewtool", Wheel(Kind::Cable, "Cable view")),
-    ("cable.astext", Wheel(Kind::Cable, "Cable view")),
-    ("cable.asslash", Wheel(Kind::Cable, "Cable view")),
-    ("cable.corestool", Wheel(Kind::Cable, "Core labels")),
-    ("cable.jointool", Wheel(Kind::Cable, "Join")),
-    ("cable.referencetool", Wheel(Kind::Cable, "Add reference")),
-    ("cable.gototool", Wheel(Kind::Cable, "Go to reference")),
-    ("cable.add", Wheel(Kind::Wire, "Add to cable")),
-    ("wire.takeoffcable", Else("the wheel of a wire in a cable, where another has Add to cable")),
     ("wire.above", Else("a wire's wheel, where the number is inline and another has Inline")),
     ("text.show", Else("a hidden text's wheel, where another has Hide")),
-    ("text.showhidetool", Wheel(Kind::Text, "Hide")),
-    ("text.movetool", Wheel(Kind::Text, "Move text")),
     ("text.hidden", Ribbon("Display", "Show hidden text")),
-    ("wire.order", Ribbon("Wire order", "Wire order")),
+    ("wire.order", Ribbon("Wire", "Wire order")),
     ("device.propertiestool", Wheel(Kind::Device, "Properties")),
     ("device.deletetool", Wheel(Kind::Device, "Delete device")),
     ("numbering.renumber", Ribbon("Number", "Renumber devices")),
@@ -426,37 +412,35 @@ fn drawn_lines_are_made_a_symbol_from_the_library_ribbon() {
     assert_eq!(offered(&h, "Make symbol"), ["Scoot", "Add connection point"]);
 }
 
-/// The buttons used now and then give way first: none of them is on the ribbon at a width that has folded the group before
-/// theirs, and at no width do they fold a group that has room without them.
+/// The buttons used now and then are in the panels at any width, and never take the place of a daily one. Those at the right
+/// give way first; Wire and Move never do; and from a full screen up the whole row stands.
 #[test]
 fn a_button_used_now_and_then_never_folds_a_daily_one() {
+    use ecad_app::commands::ribbon::{PageType, Stand};
     let (_tmp, mut h, _) = demo("ribbon-widths");
     h.state_mut().set_workspace(Workspace::Draw);
     let shown = |h: &H, label: &str| {
         let named = |l: String| l.strip_prefix(label).is_some_and(|rest| rest.is_empty() || rest.starts_with(" ("));
         h.query_all_by_role(eframe::egui::accesskit::Role::Button).any(|n| n.accesskit_node().label().is_some_and(named) && n.rect().top() < 110.0)
     };
-    let mut seen = BTreeSet::new();
+    let groups = ribbon::groups(Workspace::Draw, Tab::Page, PageType::Schematic);
+    let buttons = || groups.iter().flat_map(|g| g.buttons.iter());
+    let row: Vec<&str> = buttons().filter(|b| b.stand != Stand::Panel).map(|b| b.label).collect();
     for w in (1100..=2700).step_by(100) {
         h.set_size(vec2(w as f32, 1080.0));
         h.run_steps(3);
-        if shown(&h, "Link symbols") || shown(&h, "Make busbar") {
-            assert!(shown(&h, "Connector") && shown(&h, "Wire"), "{w}: Place and Connect are open beside them");
+        for b in buttons().filter(|b| b.stand == Stand::Panel && !row.contains(&b.label)) {
+            assert!(!shown(&h, b.label), "{w}: {} is in its panel", b.label);
         }
-        if shown(&h, "Make busbar") {
-            assert!(shown(&h, "Text"), "{w}: Annotate is open beside it");
+        assert!(shown(&h, "Wire") && shown(&h, "Move"), "{w}");
+        if shown(&h, "Location") {
+            assert!(["Text", "Rotate", "Scoot", "Device"].iter().all(|b| shown(&h, b)), "{w}: Location goes before them");
         }
-        // What goes for want of room goes from the group's end: Make busbar, then Potential, and Multi-wire stays by Wire.
-        assert!(!shown(&h, "Make busbar") || shown(&h, "Potential"), "{w}: Make busbar goes before Potential");
-        assert!(!shown(&h, "Wire") || shown(&h, "Multi-wire"), "{w}: Multi-wire is beside Wire");
-        if w == 1900 {
-            assert!(shown(&h, "Multi-wire"), "seen on a full screen");
+        if w >= 1900 {
+            let gone: Vec<&&str> = row.iter().filter(|b| !shown(&h, b)).collect();
+            assert!(gone.is_empty(), "{w}: {gone:?}");
         }
-        seen.extend(["Link symbols", "Make busbar", "Copy number"].into_iter().filter(|b| shown(&h, b)));
     }
-    assert_eq!(seen.len(), 3, "all three are on a wide ribbon: {seen:?}");
-    assert!(shown(&h, "Renumber devices") && shown(&h, "Wire order"));
-    let _ = button(&h, "Copy number");
 }
 
 /// No two of a wheel's words lie over each other, on every object's wheel with each of its lists open: the chip, the names

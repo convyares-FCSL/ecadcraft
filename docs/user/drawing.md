@@ -28,6 +28,22 @@ starts its last-used tool. A greyed item is a tool that does not exist yet; its 
 | Cable | C | Cable slash, Continue cable |
 | Location | – | Location box, Function box |
 
+The ribbon's **Page** tab has the same tools, with those that number, change and move what is drawn. Each group has a row
+of buttons and, under its name, a panel with the rest of the group: click the name with the small arrow to open it.
+
+| Group | In the row | In its panel |
+| --- | --- | --- |
+| Place | Device, Terminal, PLC slot, Connector | Link symbols, Strip accessory, and the terminal and PLC tools |
+| Wire | Wire, Multi-wire, Bridge, Reference | Potential, Make busbar, Wire order, Turn, Dot / Angle, Join, Connect, Disconnect |
+| Cable | Cable, Cable view | Draw as text, Draw with a slash, Reference, Twist or screen mark, Core labels, Add to cable, Take off cable, Join, Add reference, Go to reference |
+| Number | Number wires, Align | The other ways to number wires, Copy number, Above / Inline, Renumber devices, Not used |
+| Modify | Move, Scoot, Rotate | Grab, Mirror X, Mirror Y, Edit, and the tools under [Trim, line up, copy in rows](#trim-line-up-copy-in-rows) |
+| Annotate | Text, Location | Line, Image, Show or hide text, Move text, and the other drawing and text tools |
+
+On a window narrower than 1920 the buttons at the right go into their groups' panels first. **Wire** and **Move** always stay.
+
+**PLC slot** starts placing a symbol with the list of symbols on the PLC cards: pick the card, then click on the page.
+
 A group key starts the group's last-used tool; pressed again while that tool runs, it steps to
 the group's next tool.
 
@@ -160,7 +176,7 @@ Keys act on the selection while the pointer is over the page and nothing prompts
 | --- | --- |
 | Del | Delete |
 | R | Rotate 90° |
-| X | Swap left and right of the selection where it stands, as the ribbon's **Mirror X** does; **Mirror Y**, first in the Modify group's list, swaps top and bottom. To mirror in a line you give by two points, use **Mirror in a line** there |
+| X | Swap left and right of the selection where it stands, as **Mirror X** in the ribbon's Modify panel does; **Mirror Y** beside it swaps top and bottom. To mirror in a line you give by two points, use **Mirror in a line** there |
 | G | Grab: move the selected symbols and have their wires follow |
 | Ctrl+C, Ctrl+V | Copy, paste |
 | Ctrl+D | Duplicate |
@@ -179,7 +195,7 @@ To move, select the objects and right-click for **Move** (the wheel of several o
 `move` in the command window and give a base point and a second point. The end of a wire attached to a moved
 connection point follows it and the rest of the wire stays as drawn, so a wire can end up slanted.
 
-To move symbols with their wires, select them and press **G**, or use **Grab** on the ribbon's Modify group, then give the same
+To move symbols with their wires, select them and press **G**, or use **Grab** in the ribbon's Modify panel, then give the same
 two points. The wires are drawn again as you go: straight where they can be, with square corners, and round other symbols where
 there is room. Every wire stays joined, also at a T, and keeps its type, its number and what you typed on it. After a move of up
 to 10 mm the wires normally still run between the same terminals in the same order; a longer one can change which terminal comes
@@ -189,7 +205,7 @@ To slide a symbol along its wires without bending them, use [Scoot](wires.md#sco
 
 ## Trim, line up, copy in rows
 
-The ribbon's **Modify** button lists the edit tools. Each works on wires and symbols as well as on plain lines, and each is one
+The panel under the ribbon's **Modify** has the edit tools. Each works on wires and symbols as well as on plain lines, and each is one
 step to undo.
 
 - **Trim** takes off the part you click, up to the lines that cross it. The dot of a T is no line to trim to: the wire that ends

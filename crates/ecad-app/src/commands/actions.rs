@@ -372,6 +372,8 @@ pub enum App {
     PlcNodes,
     /// Place Symbol with the continuation arrow (Wire ▸ Continuation).
     Continuation,
+    /// Place Symbol with its picker on the PLC slots.
+    PlcSlot,
     /// Open the Agent panel (`ui.agentpanel on`).
     AgentPanel,
     /// A flyout item whose tool does not exist yet. It never runs: it
@@ -745,8 +747,9 @@ pub const ACTIONS: &[Action] = &[
     // ran them before.
     // The Agent panel, found by Ctrl+Space.
     group_app("agent.panel", "", App::AgentPanel, "Agent panel", Icon::Agent, None, &["agent", "ai", "assistant"], ok),
-    group_app("plc.nodes", "", App::PlcNodes, "PLC nodes and slots", Icon::Plc, Some((ToolGroup::Plc, 0)), &["plc", "rack", "racks"], ok),
-    group_app("plc.page", "plcpage", App::Template, "Detail page…", Icon::NewPage, Some((ToolGroup::Plc, 1)), &["plc", "slot page", "detail"], write),
+    group_app("place.plc_slot", "place", App::PlcSlot, "PLC slot", Icon::Plc, Some((ToolGroup::Plc, 0)), &["plc", "card", "input", "output"], write),
+    group_app("plc.nodes", "", App::PlcNodes, "PLC nodes and slots", Icon::Devices, Some((ToolGroup::Plc, 1)), &["plc", "rack", "racks"], ok),
+    group_app("plc.page", "plcpage", App::Template, "Detail page…", Icon::NewPage, Some((ToolGroup::Plc, 2)), &["plc", "slot page", "detail"], write),
     // Place ▸ Connector; Device ▸ Connector.
     tool(
         "place.connector",
@@ -1480,7 +1483,7 @@ pub const ACTIONS: &[Action] = &[
         App::Template,
         "Slot…",
         Icon::Devices,
-        Some((ToolGroup::Plc, 2)),
+        Some((ToolGroup::Plc, 3)),
         &["plc", "rack", "card", "plc slot", "move slot"],
         write,
     ),
@@ -1490,7 +1493,7 @@ pub const ACTIONS: &[Action] = &[
         App::Template,
         "Channel…",
         Icon::Connect,
-        Some((ToolGroup::Plc, 3)),
+        Some((ToolGroup::Plc, 4)),
         &["plc", "channel", "place channels", "fence", "spare", "remaining"],
         write,
     ),

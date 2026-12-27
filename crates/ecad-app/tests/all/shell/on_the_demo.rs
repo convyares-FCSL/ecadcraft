@@ -75,6 +75,15 @@ pub(crate) fn ribbon(h: &mut H, label: &str) {
     h.run_steps(6);
 }
 
+/// A click on `label` in the panel of the ribbon's group `group`.
+pub(crate) fn from_panel(h: &mut H, group: &'static str, label: &str) {
+    h.state_mut().ribbon.open = Some(group);
+    h.run_steps(3);
+    let row = h.query_all_by_role(Role::Button).filter(|n| n.accesskit_node().label().is_some_and(|l| l.split(" (").next() == Some(label))).last();
+    row.unwrap_or_else(|| panic!("{group} ▸ {label}")).click();
+    h.run_steps(6);
+}
+
 pub(crate) fn ribbon_greyed(h: &H, label: &str) -> bool {
     button(h, label).accesskit_node().is_disabled()
 }

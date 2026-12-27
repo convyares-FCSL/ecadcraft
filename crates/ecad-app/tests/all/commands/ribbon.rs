@@ -2,7 +2,7 @@
 //! still one click away on the ribbon.
 
 use ecad_app::commands::actions::{self, ToolGroup};
-use ecad_app::commands::ribbon::{self, PageType, Run};
+use ecad_app::commands::ribbon::{self, PageType, Run, Stand};
 use ecad_app::shell::Workspace;
 
 /// Every action a button names is in the action table: a button with nothing behind it is greyed
@@ -50,7 +50,7 @@ fn every_tab_has_captioned_groups() {
 }
 
 /// When the ribbon is too narrow, what is used least goes first: a group whose buttons are all greyed folds before one
-/// that has a button to press, and on a schematic page Wire order and Number fold before the tools that draw.
+/// that has a button to press, and on a schematic page the groups fold from the right, and Wire and Modify stay.
 #[test]
 fn the_groups_used_least_fold_first() {
     for w in Workspace::ALL {
@@ -68,5 +68,33 @@ fn the_groups_used_least_fold_first() {
     let mut draw: Vec<_> = ribbon::groups(Workspace::Draw, ecad_app::shell::Tab::Page, PageType::Schematic).iter().collect();
     draw.sort_by_key(|g| g.fold);
     let order: Vec<&str> = draw.iter().map(|g| g.caption).collect();
-    assert_eq!(order, ["Wire order", "Number", "Modify", "Annotate", "Connect", "Place"]);
+    assert_eq!(order[..4], ["Annotate", "Number", "Cable", "Place"]);
+    assert!(draw.iter().filter(|g| ["Wire", "Modify"].contains(&g.caption)).all(|g| g.fold == ribbon::STAYS));
+}
+
+/// What stands in the row of each group of Draw ▸ Schematic, and that nothing of a group is in its row and its panel.
+#[test]
+fn the_fixed_row_of_a_schematic_page() {
+    let groups = ribbon::groups(Workspace::Draw, ecad_app::shell::Tab::Page, PageType::Schematic);
+    let row = |g: &ribbon::Group| g.buttons.iter().filter(|b| b.stand != Stand::Panel).map(|b| b.label).collect::<Vec<_>>();
+    let rows: Vec<(&str, Vec<&str>)> = groups.iter().map(|g| (g.caption, row(g))).collect();
+    let want: [(&str, &[&str]); 6] = [
+        ("Place", &["Device", "Terminal", "PLC slot", "Connector"]),
+        ("Wire", &["Wire", "Multi-wire", "Bridge", "Reference"]),
+        ("Cable", &["Cable", "Cable view"]),
+        ("Number", &["Number wires", "Align"]),
+        ("Modify", &["Move", "Scoot", "Rotate"]),
+        ("Annotate", &["Text", "Location"]),
+    ];
+    assert_eq!(rows, want.map(|(g, b)| (g, b.to_vec())));
+    for g in groups {
+        let mut runs: Vec<String> = g.buttons.iter().map(|b| format!("{:?}", b.run)).collect();
+        runs.sort();
+        let n = runs.len();
+        runs.dedup();
+        assert_eq!(runs.len(), n, "{}", g.caption);
+    }
+    // The first to go on a narrow window is never one of those a wire is drawn or moved with.
+    let stays: Vec<&str> = groups.iter().flat_map(|g| g.buttons).filter(|b| b.stand == Stand::Row).map(|b| b.label).collect();
+    assert!(["Wire", "Move"].iter().all(|b| stays.contains(b)), "{stays:?}");
 }

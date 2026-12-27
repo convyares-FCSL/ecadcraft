@@ -1,0 +1,17 @@
+{
+  "en": {
+    "commands.ribbon.draw_as_text": "Draw as text",
+    "commands.ribbon.draw_with_a_slash": "Draw with a slash",
+    "commands.ribbon.twist_or_screen_mark": "Twist or screen mark"
+  },
+  "fr": {
+    "commands.ribbon.draw_as_text": "Dessiner en texte",
+    "commands.ribbon.draw_with_a_slash": "Dessiner avec une barre",
+    "commands.ribbon.twist_or_screen_mark": "Marque de torsade ou de blindage"
+  },
+  "de": {
+    "commands.ribbon.draw_as_text": "Als Text zeichnen",
+    "commands.ribbon.draw_with_a_slash": "Mit Schrägstrich zeichnen",
+    "commands.ribbon.twist_or_screen_mark": "Verdrillungs- oder Schirmzeichen"
+  }
+}

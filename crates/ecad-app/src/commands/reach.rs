@@ -165,7 +165,7 @@ pub const fn of_app(app: App) -> Reach {
         App::Structure(r) => of_shell(ShellRun::Structure(r)),
         App::Panels(r) => of_shell(ShellRun::Panels(r)),
         App::DeleteEnclosure => Command("deleteenclosure"),
-        App::Continuation => Command("place"),
+        App::Continuation | App::PlcSlot => Command("place"),
         App::AgentPanel => Window("the person's view of agent sessions; an agent reads its own with agentsession"),
         App::Coming => Window(NOT_BUILT),
     }

@@ -31,6 +31,9 @@ use crate::shell::{LeftTab, ListsView, Workspace};
 /// What the wheel of a wire in a cable has where one in none has **Add to cable**.
 const TAKE_OFF: &str = "wire.takeoffcable";
 
+/// What the symbol picker is searched for to place a PLC slot.
+const PLC_WORD: &str = "plc";
+
 /// The open wheel: its widget state, the object and its eight slots.
 #[derive(Debug, Clone)]
 pub struct Open {
@@ -768,6 +771,10 @@ impl crate::shell::app::App {
                     .flatten()
                 });
                 self.start_pick(crate::library::search::Pick::Symbol(key.unwrap_or(ecad_electrical::symbols::StarterKey::Continuation)))?
+            }
+            App::PlcSlot => {
+                self.start_command(a.command)?;
+                self.shell.tools.placing.query = PLC_WORD.to_string();
             }
             App::SwapTerminal => {
                 let found = target
