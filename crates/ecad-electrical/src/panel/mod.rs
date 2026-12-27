@@ -32,6 +32,7 @@
 
 pub mod checks;
 pub mod commands;
+pub mod depth;
 pub mod drawing_file;
 pub mod exchange;
 pub mod exchange_names;

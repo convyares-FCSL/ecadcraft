@@ -76,6 +76,31 @@ keep the scale, make [a second page](../panel-layout.md#sides) with that side. O
 
 **Settings.** None of its own. A row can be ignored; the row of another side still comes.
 
+## Things meet with the door shut
+
+**What it means.** Two things on different sides of the enclosure need the same space once its door is shut: a device in the door and one on the
+mounting plate behind it, for example. The door does not shut, or something breaks.
+
+**The rule.** Every device, rail and trunking run is a box in the enclosure, by its size and its place. The plate stands **Plate to door** behind the shut
+door. A device starts at the front of its rail, else at its face, and reaches out by its depth; one that goes through a door or a wall reaches
+**Depth behind** the other way too. Two boxes on different sides that share more than 1 mm in width, height and depth are a row, with how far they would have to come
+apart. So is a box on the plate that reaches more than 1 mm through the shut door.
+
+**Exceptions.** Nothing is guessed from a blank. With no Plate to door nothing on the plate is judged, and a device with no depth, or
+one in a door or a wall with no Depth behind, is not judged. None of these is a row: the
+[depth view](../panel-layout.md#depth-does-the-door-shut) names them as not checked.
+
+**What it leaves out.** A gap that is small: the depth view prints the smallest one. A device in the door that reaches the bare mounting plate: the depth view says
+so. The swing of the door, room for wires to bend and clearance for heat. A device's true shape: its box can meet where the device itself clears.
+
+**Fine.** Plate to door is 180 mm. -G01 is 120 mm deep on the plate, and -P01 in the door before it reaches 48 mm behind: 180 − 120 − 48 leaves 12 mm.
+**Not fine.** -G01 is 140 mm deep: `-G01 on the plate and -P01 in the door meet by 8 mm with the door shut`.
+
+**To put it right.** Move one of them up, down or sideways, choose a shallower device, or a deeper enclosure. When the two clear in truth, ignore the row
+and say why.
+
+**Settings.** None of its own. A row can be ignored; the row of another pair still comes.
+
 ## Footprints overlap
 
 **What it means.** Two things are drawn in one place on the panel and cannot both be there.
@@ -86,7 +111,7 @@ mounted on. One row for each pair.
 **Exceptions.** Two devices on one rail have [a row of their own](#devices-overlap-on-a-rail). A device on its rail is right. Two devices from 3D that stand one
 before the other do not meet.
 
-**What it leaves out.** Cut-outs. The depth: a device on the door that meets one on the plate when it is shut is not seen.
+**What it leaves out.** Cut-outs. What is on different sides: that is [a check of its own](#things-meet-with-the-door-shut).
 
 **Fine.** -T01 beside trunking run 2, 10 mm away. **Not fine.** -T01 over its edge: `-T01 overlaps trunking 2`.
 

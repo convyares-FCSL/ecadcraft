@@ -224,7 +224,7 @@ pub fn classify(p: &Project, uid: u64, cursor: Vec2, aperture: f64, picked: Opti
                 t.handles = map.panel_handles(crate::panel::draw::PanelObject::Item(i));
             }
         }
-        Some(Mapped::Panel(face @ crate::panel::draw::PanelObject::Face(e, _))) => {
+        Some(Mapped::Panel(face @ (crate::panel::draw::PanelObject::Face(e, _) | crate::panel::draw::PanelObject::Depth(e, _)))) => {
             if let Some(enclosure) = doc.enclosures().get(&e) {
                 t.kind = ObjectKind::Enclosure;
                 t.name = ecad_electrical::panel::checks::code(doc, enclosure);

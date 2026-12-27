@@ -22,12 +22,14 @@
 //! - Lines wrap at spaces to the column's width, a character counted as [`CHAR_WIDTH`] of the text's height.
 
 use ecad_model::look::{Look, TextKind};
-use ecad_model::objects::panel::{Axis, PanelView};
+use ecad_model::objects::panel::{Axis, PanelView, View};
 use ecad_model::{Document, Enclosure, EnclosureId, Face, PageId, PageKind, PanelItemId, PanelItemKind, Pt};
 
 use crate::panel::geometry::{Rect, item_rect};
 use crate::panel::labels::{Box2, apart};
-use crate::panel::layout::{BELOW_FACES, FaceLayout, HeightAt, LEFT_OF_FACES, NOTE_ROOM, OVERALL_OFFSET, TICK, Window, layout};
+use crate::panel::layout::{
+    BELOW_FACES, FINDING_ROOM, FaceLayout, HeightAt, LEFT_OF_FACES, NOTE_ROOM, OVERALL_OFFSET, TICK, Window, layout, view_size,
+};
 use crate::wires::label_grid::{Grid, grown};
 
 /// Paper millimetres between a note's lines and between notes.
@@ -293,7 +295,7 @@ fn in_margins(enc: &Enclosure, l: &FaceLayout, items: Vec<(Target, Pt)>, ground:
 /// What the page has on it already, each thing found by where it is.
 struct Ground {
     /// Each view, and that with the room its height dimension, width dimension and caption take.
-    views: Vec<(Face, Box2, Box2)>,
+    views: Vec<(View, Box2, Box2)>,
     /// Devices and holes, with the cut-out a hole is.
     solid: Grid<(Option<PanelItemId>, Box2)>,
     /// Rails and trunking.
@@ -327,21 +329,25 @@ impl Ground {
             leaders: Grid::default(),
             heights: Vec::new(),
         };
-        for face in l.faces() {
-            let Some(b) = l.shown_box(enc, face) else { continue };
-            let at = |side: HeightAt| if l.height_at(face) == Some(side) { l.paper(LEFT_OF_FACES) } else { 0.0 };
-            let below = l.paper(BELOW_FACES);
-            g.views.push((face, b, (Pt::new(b.0.x - at(HeightAt::Left), b.0.y - below), Pt::new(b.1.x + at(HeightAt::Right), b.1.y))));
-            let (middle, half) = ((b.0.x + b.1.x) / 2.0, l.caption_width(enc, face).max(b.1.x - b.0.x) / 2.0);
+        for view in l.views() {
+            let shown = match view {
+                View::Face(face) => l.shown_box(enc, face),
+                View::Depth(from) => l.depth_box(enc, from),
+            };
+            let Some(b) = shown else { continue };
+            let at = |side: HeightAt| if l.height_at(view) == Some(side) { l.paper(LEFT_OF_FACES) } else { 0.0 };
+            let below = l.paper(if view.face().is_some() { BELOW_FACES } else { BELOW_FACES + FINDING_ROOM });
+            g.views.push((view, b, (Pt::new(b.0.x - at(HeightAt::Left), b.0.y - below), Pt::new(b.1.x + at(HeightAt::Right), b.1.y))));
+            let (middle, half) = ((b.0.x + b.1.x) / 2.0, l.caption_width(enc, view).max(b.1.x - b.0.x) / 2.0);
             let caption = (Pt::new(middle - half, b.0.y - below), Pt::new(middle + half, b.0.y));
             g.written.insert(caption, caption);
             let line = l.paper(OVERALL_OFFSET);
-            let line = match l.height_at(face).filter(|_| l.window.is_none()) {
+            let line = match l.height_at(view).filter(|_| l.window.is_none()) {
                 Some(HeightAt::Left) => b.0.x - line,
                 Some(HeightAt::Right) => b.1.x + line,
                 None => continue,
             };
-            let digits = enc.face(face).map_or(0, |s| crate::panel::dimension_text(s.height.0).chars().count());
+            let digits = view_size(enc, view).map_or(0, |s| crate::panel::dimension_text(s.height.0).chars().count());
             let (middle, half, gap) = ((b.0.y + b.1.y) / 2.0, digits as f64 * height * CHAR_WIDTH / 2.0, l.paper(NOTE_OFF));
             g.heights.push((Pt::new(line - gap - height, middle - half - gap), Pt::new(line - gap, middle + half + gap)));
         }
@@ -387,7 +393,7 @@ impl Ground {
 
     /// What box `b`, a note beside the view of `own`, may not stand on: a text, a dimension, or another view with its own.
     fn in_the_way(&self, b: &Box2, own: Face) -> Option<Box2> {
-        self.text_at(b).or_else(|| self.views.iter().find(|(f, _, v)| *f != own && !apart(*b, *v)).map(|(.., v)| *v))
+        self.text_at(b).or_else(|| self.views.iter().find(|(f, _, v)| *f != View::Face(own) && !apart(*b, *v)).map(|(.., v)| *v))
     }
 
     /// Whether box `b`, a text for cut-out `item`, has nothing under it.
@@ -416,14 +422,14 @@ impl Ground {
 
     /// Whether the line from `a` to `b` runs through a view other than `own`.
     fn crosses_view(&self, a: Pt, b: Pt, own: Face) -> bool {
-        self.views.iter().any(|(f, v, _)| *f != own && crosses(a, b, v.0, v.1))
+        self.views.iter().any(|(f, v, _)| *f != View::Face(own) && crosses(a, b, v.0, v.1))
     }
 
     /// The column at `side` of the view of `face`: past its height dimension, as far as the next view beside it or the drawing area's edge.
     fn column(&self, l: &FaceLayout, face: Face, side: Side) -> Option<Column> {
-        let (_, own, roomy) = self.views.iter().find(|(f, ..)| *f == face)?;
+        let (_, own, roomy) = self.views.iter().find(|(f, ..)| *f == View::Face(face))?;
         let gap = l.paper(2.0);
-        let level = self.views.iter().filter(|(f, _, v)| *f != face && v.0.y < own.1.y && v.1.y > roomy.0.y).map(|(.., v)| v);
+        let level = self.views.iter().filter(|(f, _, v)| *f != View::Face(face) && v.0.y < own.1.y && v.1.y > roomy.0.y).map(|(.., v)| v);
         let (edge, room) = match side {
             Side::Left => {
                 let next = level.map(|v| v.1.x).filter(|x| *x <= own.0.x).fold(l.paper(l.area.0), f64::max);

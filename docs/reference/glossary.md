@@ -138,6 +138,9 @@ identity, kept when its wire is rewritten (its `WireId` changes), and `NumberBy:
 | **panel layout page** | `PageKind::PanelLayout` | The page that draws one enclosure at a scale (`1:4`): whole faces, or a part of one. One of an enclosure's pages is its **overview**, which holds the footprints. |
 | **view** | `View`, `ViewSet` | One face as a page of whole faces shows it. The person ticks which a page has; their order is fixed. |
 | **footprint** | `Role::Footprint` | A device's outline on a panel layout page, at its real size: another representation of the same device, never a second device. |
+| **depth view** | `View::Depth`, `DepthFrom` | The cabinet cut open, seen from its left or right: the plate, the door and what stands on both, worked out from sizes. |
+| **plate to door** | `Enclosure::room` | The room inside an enclosure: from the front of the mounting plate to the shut door. |
+| **depth behind** | `Datasheet::behind` | How far a device in a door or a wall reaches behind it; datasheets call it the installation depth. |
 | **panel item** | `PanelItem` | Something drawn on a face that is not a device: a rail, a trunking run, a cut-out, a fitted plate or a dimension. |
 | **rail** | `PanelItemKind::Rail` | A DIN rail run (TS35 × 7.5, TS35 × 15, TS15). Devices that mount on a rail sit on it. |
 | **trunking** | `PanelItemKind::Trunking` | A wiring duct run with a width, a depth and a type (slotted, closed, tray). |

@@ -32,12 +32,14 @@ use crate::error::CmdError;
 pub const ENCLOSURE_SIZE_WORDS: &str = "An enclosure's size is width x height x depth in mm, e.g. 600x800x250.";
 /// The refusal of a plate or door size that does not read.
 pub const FACE_SIZE_WORDS: &str = "A plate or door size is width x height in mm, e.g. 530x730.";
+/// The refusal of a plate to door that does not read.
+pub const ROOM_WORDS: &str = "Plate to door is one length in mm, e.g. 180: from the front of the plate to the shut door.";
 
-/// Makes the enclosure of a location, or changes it (`{location, size?, plate?, door?, manufacturer_part_no?,
+/// Makes the enclosure of a location, or changes it (`{location, size?, plate?, door?, room?, manufacturer_part_no?,
 /// manufacturer?, supplier?, supplier_part_no?, description?, pack_size?, on_bom?}`). A new enclosure takes the standard's size, a plate the plate margin smaller
 /// each side and a door of its outer width and height. One transaction.
 ///
-/// Sizes are typed like `600x800x250` (outer) and `530x730` (plate, door); `door: "none"` takes the door away.
+/// Sizes are typed like `600x800x250` (outer) and `530x730` (plate, door); `door: "none"` takes the door away. `room` is the plate to the shut door in mm; null clears it.
 /// An empty part field clears it. Its heat conditions: `installation` (`wall`, `free_standing`), `left` and
 /// `right` (`free`, `against`), `ambient` and `inside_limit` in °C, `transfer` (a heat-transfer entry by name
 /// or ID, or `"11.9 W/K"` for the whole enclosure), `heater` (`{"min_ambient": -10, "min_inside": 5}`) and
@@ -57,6 +59,10 @@ pub struct EnclosureParams {
     /// The door, width x height in mm, or `none`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub door: Option<String>,
+    /// Plate to door: from the front of the plate to the shut door in mm, by the enclosure's datasheet; null clears it. With none
+    /// typed, nothing on the plate is judged against the door.
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+    pub room: Option<Option<TextOrNumber>>,
     /// The enclosure's part number.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub manufacturer_part_no: Option<String>,
@@ -354,6 +360,11 @@ pub fn plan_enclosure(doc: &Document, ids: &mut ecad_model::IdAllocator, p: &Enc
     }
     if let Some(s) = &p.door {
         e.door = if s.trim().eq_ignore_ascii_case("none") { None } else { Some(Size2::read(s).ok_or_else(|| CmdError::refused(FACE_SIZE_WORDS))?) };
+    }
+    if let Some(v) = &p.room {
+        let text = v.as_ref().map(TextOrNumber::text).filter(|t| !t.trim().is_empty());
+        let read = |t: String| ecad_model::objects::panel::read_mm(&t, 1).and_then(|v| v.first().copied()).ok_or(CmdError::refused(ROOM_WORDS));
+        e.room = text.map(read).transpose()?.map(ecad_model::geometry::units::Mm);
     }
     let typed = PartTyped {
         manufacturer_part_no: p.manufacturer_part_no.as_deref(),

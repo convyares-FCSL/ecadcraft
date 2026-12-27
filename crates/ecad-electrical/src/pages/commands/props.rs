@@ -51,7 +51,7 @@ pub struct PagepropsParams {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub scale: Option<Scale>,
     /// The views a panel layout page shows, whole faces of its enclosure: `plate`, and `door`, `left`, `right`, `top` and `bottom` each
-    /// with `-outside` or `-inside`, and `back-outside`. They stand in a fixed order whatever the order here. When they no longer fit at the
+    /// with `-outside` or `-inside`, and `back-outside`; and `depth-left` and `depth-right`, the cabinet cut open from that side. They stand in a fixed order whatever the order here. When they no longer fit at the
     /// page's scale it steps to the next one at which they do, and says so.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub views: Option<ViewSet>,
@@ -442,8 +442,8 @@ fn views_asked(
     if views.is_empty() {
         return Err(CmdError::refused(LAST_VIEW));
     }
-    for v in views.iter().filter(|v| !now.has(*v)) {
-        crate::panel::commands::has_face(doc, enclosure, v.face())?;
+    for face in views.iter().filter(|v| !now.has(*v)).filter_map(ecad_model::objects::panel::View::face) {
+        crate::panel::commands::has_face(doc, enclosure, face)?;
     }
     Ok(Some(views))
 }

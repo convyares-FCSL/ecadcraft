@@ -16,6 +16,8 @@
 //! - A thing is off its face when it reaches past it by more than [`SAME_MM`]: a maker's model is some thousandths of a millimetre
 //!   longer than its catalogue says.
 //! - A row points at the footprint, run or face on the enclosure's page.
+//! - What meets with the door shut ([`crate::panel::depth`]) is kept by enclosure ([`depth_rows`]), read again only where something
+//!   on that enclosure changed ([`in_depth`]).
 //! - Devices still to place are one row per enclosure; the release check counts it as a warning.
 //! - A loose part's part number is compared with drawn runs' and enclosures' without case, one row per
 //!   loose part, naming the first drawn thing that shares it.
@@ -29,6 +31,7 @@ use ecad_model::{DeviceId, Document, Enclosure, EnclosureId, PageId, PanelItemId
 
 use crate::checks::{About, Check, CheckSource, Fill, Fix, Key, Kind, Object, Scope, Sentence};
 use crate::devices::tags::tag_words;
+use crate::panel::depth::{self, Other, Thing};
 use crate::panel::geometry::{Rect, SAME_MM, item_rect};
 use crate::panel::layout::{FaceLayout, layout, scale_that_fits};
 use crate::panel::{Footprint, footprint_area, footprint_size, footprints, page_of, rail_use, to_place};
@@ -187,6 +190,116 @@ pub(crate) fn touches(doc: &Document, effect: &Effect<'_>) -> bool {
         | Effect::PlacedImage { .. }
         | Effect::DeviceLink { .. } => false,
     }
+}
+
+/// The enclosures whose depth rows `effect` may change: one changed, or something that stands on it was moved, sized or named
+/// otherwise. All of them for a setting that names devices or draws pages in another way.
+pub(crate) fn in_depth(doc: &Document, effect: &Effect<'_>, out: &mut std::collections::BTreeSet<EnclosureId>) {
+    use ecad_model::{ObjectRef, Subject};
+    if doc.enclosures().is_empty() && !matches!(effect, Effect::Enclosure { .. }) {
+        return;
+    }
+    match effect {
+        Effect::Enclosure { id, .. } => _ = out.insert(*id),
+        Effect::PanelItem { before, after, .. } => out.extend(before.iter().chain(after.iter()).map(|it| it.enclosure)),
+        Effect::Page { before, after, .. } => out.extend(before.iter().chain(after.iter()).filter_map(|p| p.kind.enclosure())),
+        Effect::Rep { before, after, .. } => {
+            for r in before.iter().chain(after.iter()) {
+                out.extend(doc.pages().get(&r.page).and_then(|p| p.kind.enclosure()));
+                if let Subject::Device(d) = r.subject {
+                    out.extend(stands_on(doc, d));
+                }
+            }
+        }
+        Effect::Device { id, .. } | Effect::Prop { object: ObjectRef::Device(id), .. } => out.extend(stands_on(doc, *id)),
+        Effect::Prop { object: ObjectRef::Project | ObjectRef::Standard, .. }
+        | Effect::Project { .. }
+        | Effect::Designation { .. }
+        | Effect::Settings { .. }
+        | Effect::Standard { .. } => out.extend(doc.enclosures().keys()),
+        Effect::Prop { .. }
+        | Effect::FieldRule { .. }
+        | Effect::CheckChoice
+        | Effect::BomOrder
+        | Effect::OutputSet
+        | Effect::Report
+        | Effect::Style { .. }
+        | Effect::LoosePart { .. }
+        | Effect::Layer { .. }
+        | Effect::Wire { .. }
+        | Effect::ConnectionPoint { .. }
+        | Effect::Underlay { .. }
+        | Effect::Item { .. }
+        | Effect::DeviceDefinition { .. }
+        | Effect::Route { .. }
+        | Effect::Cable { .. }
+        | Effect::Definition { .. }
+        | Effect::Version { .. }
+        | Effect::Folder { .. }
+        | Effect::Aid { .. }
+        | Effect::Image { .. }
+        | Effect::PlacedImage { .. }
+        | Effect::DeviceLink { .. } => {}
+    }
+}
+
+/// The enclosure device `d` has its footprint on.
+pub(crate) fn stands_on(doc: &Document, d: DeviceId) -> Option<EnclosureId> {
+    let page = doc.representations_of(ecad_model::Subject::Device(d)).find(|(_, r)| matches!(r.form, ecad_model::Form::Footprint(_)))?.1.page;
+    doc.pages().get(&page)?.kind.enclosure()
+}
+
+/// What of enclosure `e` meets with its door shut: one row for each two things, and for each that reaches through the door.
+pub fn depth_rows(doc: &Document, e: EnclosureId) -> Vec<Check> {
+    let Some(enc) = doc.enclosures().get(&e) else { return Vec::new() };
+    let solids = depth::solids(doc, e);
+    let clashes = depth::clashes(enc, &solids);
+    if clashes.is_empty() {
+        return Vec::new();
+    }
+    let page = page_of(doc, e);
+    let l = page.and_then(|p| layout(doc, p, enc));
+    let runs: BTreeMap<PanelItemId, RunName> = run_names(doc, e).into_iter().collect();
+    let run = |id: PanelItemId| runs.get(&id).copied();
+    let by = |mm: f64| number_text((mm * 10.0).round() / 10.0, "mm");
+    let row = |c: &depth::Clash| {
+        let a = solids.get(c.a)?;
+        let (object, first) = match a.of {
+            Thing::Device(d, _) => (Object::Device(d), Fill::own(tag_words(doc, d))),
+            Thing::Run(id) => (Object::PanelItem(id), Fill::own(run(id)?.sentence())),
+        };
+        let said = match c.b {
+            Other::Door => Sentence::new("{a} on {face} reaches through the shut door by {by}"),
+            Other::Solid(b) => {
+                let b = solids.get(b)?;
+                let second = match b.of {
+                    Thing::Device(d, _) => Fill::name(About::Device(d), tag_words(doc, d)),
+                    Thing::Run(id) => Fill::name(About::PanelItem(id), run(id)?.lower()),
+                };
+                // What goes through the door is in it, not on it.
+                let said = match b.face {
+                    Face::DoorOutside => Sentence::new("{a} on {face} and {b} in the door meet by {by} with the door shut"),
+                    Face::DoorInside => {
+                        Sentence::new("{a} on {face} and {b} on {other} meet by {by} with the door shut").with("other", face_word(b.face))
+                    }
+                    _ => Sentence::new("{a} on {face} and {b} on {other} meet by {by}").with("other", face_word(b.face)),
+                };
+                said.with("b", second)
+            }
+            // The plate is never what two boxes are compared with.
+            Other::Plate => return None,
+        };
+        let at = l.as_ref().and_then(|l| l.to_page(a.face, a.area.centre()));
+        Some(Check {
+            kind: Kind::DepthClash,
+            page,
+            at,
+            object,
+            said: said.with("a", first).with("face", face_word(a.face)).with("by", by(c.by)),
+            fix: None,
+        })
+    };
+    clashes.iter().filter_map(row).collect()
 }
 
 /// Every panel layout row of the project.

@@ -385,9 +385,12 @@ struct MoveForm {
 
 impl MoveForm {
     /// The face and move a second point gives: the face under a click (the object's own when off both, and for a typed
-    /// distance), and how far.
+    /// distance), and how far. `None` for a click in a depth view.
     fn target(&self, s: &Session, p: Vec2, clicked: bool) -> Option<(Face, [f64; 2])> {
         let (picked, base) = (self.picked?, self.base?);
+        if clicked && self.page.layout.is_over_depth(&self.page.enclosure, crate::pointer::pick::pt(p)) {
+            return None;
+        }
         let face = if clicked { self.page.layout.from_page(&self.page.enclosure, crate::pointer::pick::pt(p)).map(|(f, _)| f) } else { None };
         let face = face.unwrap_or(picked.face());
         let at = self.page.cursor_on(p, face)?;
