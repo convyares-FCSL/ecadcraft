@@ -609,6 +609,8 @@ const MODIFY: Group = g(
         in_panel(b("Grab", Icon::Connect, Some("edit.grab"), Run::Action("edit.grab"))),
         in_panel(b("Mirror X", Icon::Mirror, Some("action.mirror"), Run::Action("edit.mirror"))),
         more("Mirror Y", Icon::Mirror, Run::Action("edit.mirror_y")),
+        more("Lock in place", Icon::Snap, Run::Action("symbol.lock")),
+        more("Unlock", Icon::Move, Run::Action("symbol.unlock")),
         in_panel(b("Edit", Icon::Edit, Some("edit.properties"), Run::Shell(ShellRun::Properties))),
     ],
     &[ToolGroup::Modify],

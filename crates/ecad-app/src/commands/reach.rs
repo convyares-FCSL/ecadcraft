@@ -31,7 +31,7 @@
 //!
 //! This module is data and pure functions: no UI toolkit, no project reads.
 
-use crate::commands::actions::{Action, App, Params};
+use crate::commands::actions::{Action, App, BoxOf, Params};
 use crate::commands::ribbon::{
     CableRun, CalcRun, ImagesRun, LibraryRun, PanelsRun, PartsRun, PlcRun, PublishRun, ReportPageRun, RevisionRun, RowRun, Run, ShellRun,
     StructureRun, TerminalsRun,
@@ -128,7 +128,12 @@ pub const fn of_app(app: App) -> Reach {
         App::Select => Window("ends the person's running command; an agent runs JSON forms, which prompt for nothing"),
         App::Properties => Command("deviceprops"),
         App::GotoOther => Command("contacts"),
+        App::Lock(_) => Command("locksymbols"),
+        App::EditBox(of) => match of {
+            BoxOf::CableTag => Command("cableedit"),
+        },
         App::DeviceRow => Command("devices"),
+        App::WireRow => Command("wirelist"),
         App::TerminalStripRow => Command("stripplan"),
         App::SwapTerminal => Command("stripposition"),
         App::CableRow => Command("cablelist"),

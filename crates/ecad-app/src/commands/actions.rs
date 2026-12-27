@@ -283,6 +283,13 @@ pub enum IdOf {
     CopyNumber,
 }
 
+/// The one text a small box asks for ([`App::EditBox`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BoxOf {
+    /// The tag of the cable (`cableedit`).
+    CableTag,
+}
+
 /// What the window itself does for an [`Params::App`] action.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum App {
@@ -298,13 +305,19 @@ pub enum App {
     Properties,
     /// Go to the device's next symbol on another page (its contacts or coil).
     GotoOther,
-    /// Lists ▸ Device list.
+    /// Lock the symbols in place, or unlock them (`locksymbols {symbols, locked}`).
+    Lock(bool),
+    /// Ask for one text of the object in a small box, the text it has picked to type over.
+    EditBox(BoxOf),
+    /// Devices, with the device's row picked.
     DeviceRow,
+    /// Wiring ▸ Wires, with the wire's row picked.
+    WireRow,
     /// Lists ▸ Terminal plan.
     TerminalStripRow,
     /// Swap which clamps the wires of the terminal clicked land on.
     SwapTerminal,
-    /// Lists ▸ Reports (the cable report).
+    /// Wiring ▸ Cables, with the cable's row picked.
     CableRow,
     /// Select every drawn wire of the wire's net on this page.
     ShowNet,
@@ -403,8 +416,6 @@ pub enum Params {
     Selected,
     /// [`Params::Selected`], and tell the command this word at once, so it asks for nothing more.
     SelectedWith(&'static str),
-    /// [`Params::Selected`]; the slot's list beside it offers something else to do with the object ([`Choices::Lock`]).
-    SelectedOrChoose(Choices),
     /// Run the JSON form now with the object's id: one transaction.
     Id(IdOf),
     /// Run the JSON form now with the object's id, as [`Params::Id`] does; the slot's list beside it offers what the id
@@ -432,8 +443,6 @@ pub enum Choices {
     ArrowHeads,
     /// How a cable is drawn: traditional, fan, or as text (`cableview {cable, view}`).
     CableViews,
-    /// Lock the symbol in place, or unlock it (`locksymbols {symbols, locked}`).
-    Lock,
     /// The project's cables, each with its type and spare cores (`cableadd {wires, cable}`).
     Cables,
 }
@@ -822,6 +831,9 @@ pub const ACTIONS: &[Action] = &[
     Action { enabled: ok, ..search_only("measure.area", "area", Params::Start, "Area", Icon::Rectangle, &["measure", "size", "perimeter"]) },
     tool("text.cloud", "revcloud", "Revision cloud", Icon::Cloud, ToolGroup::Text, 2, &["revision"]),
     // ---- Device.
+    // Beside Rotate or Flip, whichever the symbol does not have already.
+    Action { search: &["fix in place"], ..slot("symbol.lock", "locksymbols", Params::App(App::Lock(true)), "Lock in place", Icon::Snap, &[], write) },
+    slot("symbol.unlock", "locksymbols", Params::App(App::Lock(false)), "Unlock", Icon::Move, &[], write),
     slot("device.edittag", "deviceprops", Params::StartAt, "Edit tag", Icon::Edit, &[(K::Device, S::Top)], write),
     slot(
         "object.properties",
@@ -873,7 +885,7 @@ pub const ACTIONS: &[Action] = &[
     Action {
         id: "edit.rotate",
         command: "rotate",
-        params: Params::SelectedOrChoose(Choices::Lock),
+        params: Params::Selected,
         label: "Rotate",
         icon: Icon::Rotate,
         group: None,
@@ -1144,6 +1156,7 @@ pub const ACTIONS: &[Action] = &[
         &[(K::Wire, S::TopRight)],
         write,
     ),
+    slot("wire.row", "", Params::App(App::WireRow), "Show row", Icon::ShowRow, &[(K::Wire, S::BottomRight), (K::WireEnd, S::BottomRight)], ok),
     slot("wire.net", "net", Params::App(App::ShowNet), "Show net", Icon::GoTo, &[(K::Wire, S::Right), (K::WireEnd, S::Right)], ok),
     slot(
         "wire.delete",
@@ -1194,8 +1207,9 @@ pub const ACTIONS: &[Action] = &[
     slot("cable.goto", "cablegoto", Params::App(App::CableReference), "Go to reference", Icon::GoTo, &[(K::Cable, S::Right)], has_reference),
     slot("cable.row", "", Params::App(App::CableRow), "Show row", Icon::ShowRow, &[(K::Cable, S::BottomRight)], ok),
     slot("cable.join", "cablefan", Params::StartAt, "Join", Icon::Junction, &[], write),
+    slot("cable.edittag", "cableedit", Params::App(App::EditBox(BoxOf::CableTag)), "Edit tag", Icon::Edit, &[(K::Cable, S::Top)], write),
     slot("cable.cores", "cablecore", Params::StartAt, "Core labels", Icon::Number, &[], write),
-    slot("cable.reference", "cablereference", Params::StartAt, "Add reference", Icon::GoTo, &[(K::Cable, S::TopLeft)], write),
+    slot("cable.reference", "cablereference", Params::StartAt, "Reference", Icon::GoTo, &[(K::Cable, S::TopLeft)], write),
     // ---- Text.
     slot("text.edit", "", Params::App(App::EditText), "Edit", Icon::Edit, &[(K::Text, S::Top)], write),
     slot("text.hide", "showtext", Params::StartAt, "Hide", Icon::Eye, &[(K::Text, S::BottomLeft)], write),
@@ -1203,15 +1217,7 @@ pub const ACTIONS: &[Action] = &[
     // On a hidden text, while hidden texts are shown.
     slot("text.show", "showtext", Params::StartAt, "Show", Icon::Eye, &[], write),
     slot("text.move", "textplace", Params::StartAt, "Move text", Icon::Move, &[], movable),
-    slot(
-        "text.position",
-        "textplace",
-        Params::Choose(Choices::Anchors),
-        "Position",
-        Icon::Move,
-        &[(K::Text, S::TopRight)],
-        movable,
-    ),
+    slot("text.position", "textplace", Params::Choose(Choices::Anchors), "Position", Icon::Move, &[(K::Text, S::TopRight)], movable),
     // ---- Continuation arrow.
     slot(
         "arrow.head",
@@ -1253,7 +1259,15 @@ pub const ACTIONS: &[Action] = &[
         ok,
     ),
     slot("page.row", "", Params::App(App::PageRow), "Show page in Pages", Icon::ShowRow, &[(K::EmptyPage, S::BottomRight)], ok),
-    slot("page.new", "newpage", Params::App(App::NewPage), "New page", Icon::NewPage, &[(K::EmptyPage, S::TopRight), (K::PageRow, S::TopRight)], write),
+    slot(
+        "page.new",
+        "newpage",
+        Params::App(App::NewPage),
+        "New page",
+        Icon::NewPage,
+        &[(K::EmptyPage, S::TopRight), (K::PageRow, S::TopRight)],
+        write,
+    ),
     slot("page.open", "openpage", Params::App(App::OpenPage), "Open", Icon::GoTo, &[(K::PageRow, S::Right)], ok),
     slot("page.rename", "renamepage", Params::App(App::RenamePage), "Rename", Icon::Edit, &[(K::EmptyPage, S::Top), (K::PageRow, S::Top)], write),
     slot("page.duplicate", "duplicatepage", Params::App(App::DuplicatePage), "Duplicate", Icon::Duplicate, &[(K::PageRow, S::TopLeft)], write),
@@ -1611,7 +1625,6 @@ pub const PROGRAMMATIC_ONLY: &[(&str, &str)] = &[
         "strippart",
         "the Device panel's strip part rows and a terminal's Properties run it on a strip, Settings \u{25b8} Terminals and connectors on the project",
     ),
-    ("locksymbols", "the Symbol panel's Lock, and the list beside Rotate on a symbol's wheel"),
     ("pointheading", "the Symbol panel's Connection points, Headings"),
     ("contactdescription", "the Symbol panel's Description field sets it"),
     ("linkdevices", "the Device panel's Linked devices, Link to"),
@@ -1791,13 +1804,16 @@ pub fn wheel(kind: ObjectKind) -> [Option<&'static Action>; 8] {
 /// What the list beside a slot offers, by the id of the slot's action: other things done to the same object. A click on the
 /// slot runs its own action; the list opens when the pointer rests on it. A row that does not apply to the object is left out.
 pub const ALSO: &[(&str, &[&str])] = &[
-    ("wire.editnumber", &["wire.fix", "wire.free", "wire.copynumberhere"]),
+    ("edit.rotate", &["edit.mirror", "edit.mirror_y", "edit.duplicate", "symbol.lock", "symbol.unlock"]),
+    ("plc.flip", &["edit.duplicate", "symbol.lock", "symbol.unlock"]),
+    ("wire.editnumber", &["wire.fix", "wire.free", "wire.copynumberhere", "text.align"]),
+    ("cable.edittag", &["cable.cores"]),
     ("wire.inline", &["wire.formassetting", "text.aligntool"]),
     ("wire.above", &["wire.formassetting", "text.aligntool"]),
     ("edit.scoot", &["edit.move", "edit.grab", "text.move"]),
     ("edit.move", &["edit.scoot", "edit.grab"]),
     ("terminal_block.jumper", &["terminal_block.accessory"]),
-    ("cable.reference", &["cable.join", "cable.cores"]),
+    ("cable.reference", &["cable.join"]),
     ("page.open", &["page.preview"]),
     ("symbol.edit", ON_SYMBOL),
     ("symbol.make", ON_DRAWN),

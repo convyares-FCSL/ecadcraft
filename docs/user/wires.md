@@ -193,8 +193,8 @@ cable's mark or a wire's number. The wires on both sides grow and shrink with it
 changes, and no wire bends.
 
 - Click **Scoot** on the ribbon, beside **Move**, or type `scoot` in the search, and click the thing. With it selected, or from its
-  right-click, it is held at once. On a device's wheel Scoot is in the list beside **Edit symbol**, on a cable's beside **Add
-  reference**, on that of several objects beside **Move**.
+  right-click, it is held at once. Scoot is the left slot of the wheel of a device, a cable, a terminal, a tag and a wire's number; on that of
+  several objects it is in the list beside **Move**.
 - It follows the pointer on the 5 mm grid, with how far it has gone. A click sets it, as one step to undo. A length typed slides it
   that far, the way the pointer is, in the project's length unit. Scoot stays on for the next pick until **Esc**, which also leaves
   what is held where it was.
@@ -509,7 +509,7 @@ Typed: `busbar {"wires": [id, …]}` makes the wires of those runs a new busbar 
 ## Wire settings
 
 **Settings ▸ Wires and cables** holds the project's wire settings (a wire's own, its number, potential, size and
-colour, are in Properties: the wire wheel's **Wire settings** opens them):
+colour, are in Properties: the bottom slot of the wire's wheel, **Properties**, opens them):
 
 | Setting | Choices |
 | --- | --- |

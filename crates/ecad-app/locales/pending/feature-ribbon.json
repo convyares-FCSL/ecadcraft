@@ -2,16 +2,25 @@
   "en": {
     "commands.ribbon.draw_as_text": "Draw as text",
     "commands.ribbon.draw_with_a_slash": "Draw with a slash",
-    "commands.ribbon.twist_or_screen_mark": "Twist or screen mark"
+    "commands.ribbon.twist_or_screen_mark": "Twist or screen mark",
+    "shell.name_box.pick_the_object_first": "Pick it on the page first.",
+    "shell.wheel.no_wire_there": "There is no wire there.",
+    "shell.wheel.pick_symbols_to_lock": "Pick the symbols first."
   },
   "fr": {
     "commands.ribbon.draw_as_text": "Dessiner en texte",
     "commands.ribbon.draw_with_a_slash": "Dessiner avec une barre",
-    "commands.ribbon.twist_or_screen_mark": "Marque de torsade ou de blindage"
+    "commands.ribbon.twist_or_screen_mark": "Marque de torsade ou de blindage",
+    "shell.name_box.pick_the_object_first": "Sélectionnez-le d'abord sur la page.",
+    "shell.wheel.no_wire_there": "Il n'y a pas de fil ici.",
+    "shell.wheel.pick_symbols_to_lock": "Sélectionnez d'abord les symboles."
   },
   "de": {
     "commands.ribbon.draw_as_text": "Als Text zeichnen",
     "commands.ribbon.draw_with_a_slash": "Mit Schrägstrich zeichnen",
-    "commands.ribbon.twist_or_screen_mark": "Verdrillungs- oder Schirmzeichen"
+    "commands.ribbon.twist_or_screen_mark": "Verdrillungs- oder Schirmzeichen",
+    "shell.name_box.pick_the_object_first": "Zuerst auf der Seite auswählen.",
+    "shell.wheel.no_wire_there": "Dort ist kein Draht.",
+    "shell.wheel.pick_symbols_to_lock": "Zuerst die Symbole auswählen."
   }
 }

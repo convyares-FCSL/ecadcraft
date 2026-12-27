@@ -1,9 +1,15 @@
-//! The name box (New Page, Rename Page and Rename pin).
+//! The name box: New Page, Rename Page, and the one text the wheel's Top edits on an object (a pin's name, a cable's
+//! tag).
 
+use crate::AppError;
+use crate::commands::actions::BoxOf;
 use crate::shell::app::*;
+use ecad_electrical::cables::commands::cables::{Cableedit, CableeditParams, CablenewParams};
+use ecad_electrical::commands::input::TextOrNumber;
 use ecad_electrical::pages::commands::page_edits::{Renamepage, RenamepageParams};
 use ecad_engine::connectors::commands::{Pinlabel, PinlabelParams};
 use ecad_engine::pages::commands::pages::{Newpage, NewpageParams};
+use ecad_engine::pointer::kind::Target;
 use ecad_model::PageId;
 use ecad_text_macros::tr;
 use eframe::egui::{self};
@@ -34,12 +40,35 @@ impl App {
         }
     }
 
+    /// Open the box for the text `of` the object `target`, with what it is now in it.
+    ///
+    /// # Errors
+    /// The object has no such text.
+    pub(crate) fn open_box_of(&mut self, of: BoxOf, target: Option<&Target>) -> Result<(), AppError> {
+        let none = || AppError::refused(tr!("shell.name_box.pick_the_object_first"));
+        let t = target.ok_or_else(none)?;
+        let p = self.project.clone().ok_or_else(none)?;
+        let found = p.read(&mut self.cad.session, |p, _| {
+            let doc = p.ledger.document();
+            match of {
+                BoxOf::CableTag => {
+                    let cable = t.cable?;
+                    let tag = doc.cables().get(&cable)?.tag().unwrap_or_default().to_string();
+                    Some((NameBoxKind::CableTag(cable), tag))
+                }
+            }
+        })?;
+        let (kind, text) = found.ok_or_else(none)?;
+        self.open_name_box(kind, text);
+        Ok(())
+    }
+
     fn project_page_count(&mut self) -> usize {
         let Some(p) = self.project.clone() else { return 0 };
         p.read(&mut self.cad.session, |p, _| p.ledger.document().page_order().len()).unwrap_or(0)
     }
 
-    /// OK in the name box: one `newpage` (the new page is shown at once), `renamepage` or `pinlabel`. A
+    /// OK in the name box: one command, one undo step (a new page is shown at once). A
     /// refusal keeps the box open with the message.
     pub fn confirm_name_box(&mut self) {
         let Some(b) = self.dialogs.name_box.clone() else { return };
@@ -55,12 +84,16 @@ impl App {
             NameBoxKind::Pin(point) => {
                 self.run_typed::<Pinlabel>(&PinlabelParams { connection_point: Some(point), to: b.text.clone(), ..Default::default() })
             }
+            NameBoxKind::CableTag(cable) => {
+                let set = CablenewParams { tag: Some(Some(TextOrNumber::Text(b.text.clone()))), ..Default::default() };
+                self.run_typed::<Cableedit>(&CableeditParams { cable: cable.hex(), set: Some(set), swap_ends: false })
+            }
         };
         match refused {
             None => {
                 self.dialogs.name_box = None;
                 self.refresh_panel();
-                if let Some(page) = self.panel.active.filter(|_| !matches!(b.kind, NameBoxKind::Pin(_))) {
+                if let Some(page) = self.panel.active.filter(|_| matches!(b.kind, NameBoxKind::New | NameBoxKind::Rename(_))) {
                     self.panel.reveal(page);
                 }
             }
@@ -84,6 +117,7 @@ impl App {
             NameBoxKind::New => (tr!("commands.actions.new_page"), crate::text::label(NAME_BOX_FIELD)),
             NameBoxKind::Rename(_) => (tr!("shell.name_box.rename_page"), crate::text::label(NAME_BOX_FIELD)),
             NameBoxKind::Pin(_) => (tr!("commands.actions.rename_pin"), tr!("shell.name_box.pin_name")),
+            NameBoxKind::CableTag(_) => (tr!("commands.actions.edit_tag"), tr!("cables.editor.tag")),
         };
         let mut enter = false;
         let shown = ecad_widgets::dialog::Dialog::new(egui::Id::unique("ecad.page_name_box"), heading, "ecad.page_name_box").small().show(

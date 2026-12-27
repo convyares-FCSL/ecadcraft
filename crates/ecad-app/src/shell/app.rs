@@ -70,10 +70,12 @@ pub enum NameBoxKind {
     Rename(PageId),
     /// `pinlabel` of this connector pin with the typed name.
     Pin(ecad_model::ConnectionPointId),
+    /// `cableedit` of this cable with the typed tag.
+    CableTag(ecad_model::CableId),
 }
 
 /// The small name box opened by the New Page tool, Rename Page, the Project
-/// panel's **+** and Rename pin: prefilled, OK or Enter runs one command (one transaction,
+/// panel's **+** and the wheel's edits of one text: prefilled, OK or Enter runs one command (one transaction,
 /// one `u`), Cancel or Esc does nothing.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct NameBox {

@@ -48,14 +48,14 @@ Right-click the slash for the cable's wheel:
 
 | Slot | Does |
 | --- | --- |
-| **Cable view** (top) | Switches between traditional and fan ([below](#traditional-and-fan-view)) |
-| **Continue** | Continues the cable on another page ([References](references.md)) |
-| **Go to reference** | Goes to the cable's other end on another page |
-| **Show row** | Opens its row in Project ▸ Cables |
-| **Delete** (bottom) | Deletes the cable; its wires stay |
-| **Join** | Moves where the fan's trunk joins an end |
-| **Core labels** | Gives each core a number or colour |
-| **Add reference** | Marks where the cable leaves the page |
+| **Edit tag** (top) | Asks for the cable's tag in a small box. **Core labels** beside it gives each core a number or colour |
+| **Cable view** | Switches between traditional, fan and text ([below](#traditional-and-fan-view)) |
+| **Go to reference** (right) | Goes to the cable's other end on another page |
+| **Show row** | Opens Wiring ▸ Cables with its row picked |
+| **Properties** (bottom) | Opens the right panel on the cable |
+| **Delete** (bottom left) | Deletes the cable; its wires stay |
+| **Scoot** (left) | Slides its mark along the wires |
+| **Reference** | Marks where the cable leaves the page. **Join** beside it moves where the fan's trunk joins an end |
 
 - **Add a wire:** the wire wheel's **Add to cable**. Rest on the slot for the list of cables, each with its tag,
   type and how many cores are spare (`-W05  H07RN-F 5G1.5 · 3 spare`), and click one: the wire takes that cable's

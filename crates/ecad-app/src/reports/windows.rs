@@ -239,6 +239,17 @@ impl App {
         }
     }
 
+    /// Wiring ▸ Wires with `wire`'s row picked.
+    pub(crate) fn show_wire_row(&mut self, wire: ecad_model::WireId) {
+        self.open_reports();
+        self.show_list(shell::ListsView::Wires);
+        if let Some(r) = &mut self.dialogs.reports {
+            r.by_type = false;
+            r.wires.pending_select = Some(wire);
+            r.invalidate();
+        }
+    }
+
     /// Go to a Reports row: a BOM row's first device's main symbol, a wire's first route, a
     /// cable's label box, a terminal. Nothing is recorded.
     pub fn goto_report_row(&mut self, tab: crate::reports::panel::Tab, i: usize) {

@@ -197,9 +197,9 @@ impl crate::shell::app::App {
                 spec.greyed = in_cable.clone().flatten();
             } else if a.id == "wire.inline" && form == Some(None) {
                 spec.greyed = Some(tr!("wires.numbers.no_number_here").to_string());
-            } else if let Params::Choose(c) | Params::IdOrChoose(_, c) | Params::SelectedOrChoose(c) = a.params {
+            } else if let Params::Choose(c) | Params::IdOrChoose(_, c) = a.params {
                 let list = self.choices(c, &target);
-                spec.quick = matches!(a.params, Params::IdOrChoose(..) | Params::SelectedOrChoose(_));
+                spec.quick = matches!(a.params, Params::IdOrChoose(..));
                 spec.list = (!list.rows.is_empty()).then(|| list.rows.clone());
                 if let Some(l) = lists.get_mut(i) {
                     *l = list;
@@ -239,6 +239,7 @@ impl crate::shell::app::App {
     fn apply_to(&mut self, ids: &[&str], target: &Target) -> Vec<&'static Action> {
         let writable = self.writable();
         let open = ids.iter().filter_map(|id| actions::find(id)).filter(|a| (a.enabled)(&Context { target: Some(target), writable }) == Enabled::Ok);
+        let locked: Vec<bool> = if ids.contains(&"symbol.lock") { self.symbols_of(target).into_values().collect() } else { Vec::new() };
         let own_form = ids.contains(&"wire.formassetting") && self.numbers_have_their_own_form(target);
         let Some(p) = self.project.clone() else { return Vec::new() };
         p.read(&mut self.cad.session, |p, _| {
@@ -255,6 +256,13 @@ impl crate::shell::app::App {
                     if a.id == "wire.fix" { n.fixed == 0 && ecad_model::connectivity::wiring::wire_number(doc, w).is_some() } else { n.fixed > 0 }
                 }),
                 "wire.formassetting" => own_form,
+                // Only what would change: a symbol locked already is unlocked.
+                "symbol.lock" => locked.contains(&false),
+                "symbol.unlock" => locked.contains(&true),
+                // Several objects have it on a slot of its own.
+                "edit.duplicate" => target.kind == ObjectKind::Device,
+                // A wire's number has it on a slot of its own.
+                "text.align" => target.kind == ObjectKind::Wire,
                 // One wire's number has it on its own wheel.
                 "text.aligntool" => target.wires,
                 "text.move" => target.kind == ObjectKind::Text,
@@ -358,20 +366,6 @@ impl crate::shell::app::App {
                 let anchors = <ecad_model::Compass8 as ecad_model::Word>::ALL;
                 let names = anchors.iter().map(|c| ecad_model::Word::word(*c).to_ascii_uppercase()).collect();
                 let vals = anchors.iter().map(|c| Value::String(ecad_model::Word::word(*c).to_string())).collect();
-                (names, vals)
-            }
-            Choices::Lock => {
-                // Only what would change: a symbol locked already is unlocked.
-                let symbols = self.symbols_of(target);
-                let (mut names, mut vals) = (Vec::new(), Vec::new());
-                if symbols.iter().any(|(_, locked)| !locked) {
-                    names.push(tr!("shell.wheel.lock_in_place").to_string());
-                    vals.push(Value::Bool(true));
-                }
-                if symbols.iter().any(|(_, locked)| *locked) {
-                    names.push(tr!("shell.wheel.unlock").to_string());
-                    vals.push(Value::Bool(false));
-                }
                 (names, vals)
             }
             Choices::ArrowHeads => {
@@ -585,15 +579,7 @@ impl crate::shell::app::App {
                 }
                 r
             }
-            Params::SelectedOrChoose(_) if choice.is_some() => {
-                let t = target.ok_or_else(need).map_err(AppError::refused)?;
-                self.lock_in_place(t, choice.and_then(|v| v.as_bool()).unwrap_or(true))
-            }
-            Params::Choose(Choices::Lock) => {
-                let t = target.ok_or_else(need).map_err(AppError::refused)?;
-                self.lock_in_place(t, choice.and_then(|v| v.as_bool()).unwrap_or(true))
-            }
-            Params::Selected | Params::SelectedWith(_) | Params::SelectedOrChoose(_) => {
+            Params::Selected | Params::SelectedWith(_) => {
                 // A label's target is what it names: the edit is of the label itself.
                 let label = target.is_some_and(is_on_panel) && self.labels_are_selected();
                 if let Some(t) = target.filter(|t| !t.handles.is_empty() && !label) {
@@ -738,6 +724,15 @@ impl crate::shell::app::App {
                 self.select_what_it_is_of(target);
                 self.open_properties();
             }
+            App::Lock(locked) => {
+                let t = target.ok_or_else(|| AppError::refused(tr!("shell.wheel.pick_symbols_to_lock")))?;
+                self.lock_in_place(t, locked)?;
+            }
+            App::EditBox(of) => self.open_box_of(of, target)?,
+            App::WireRow => {
+                let w = target.and_then(|t| t.conductor).ok_or_else(|| AppError::refused(tr!("shell.wheel.no_wire_there")))?;
+                self.show_wire_row(w);
+            }
             App::GotoOther => {
                 let t = target.ok_or(AppError::refused("no device"))?;
                 let c = t.component.ok_or(AppError::refused("no device"))?;
@@ -751,14 +746,16 @@ impl crate::shell::app::App {
                 })?;
                 self.goto_symbols(&there.ok_or_else(|| AppError::refused(format!("{} has no symbol on another page.", t.name)))?)?;
             }
-            App::DeviceRow | App::TerminalStripRow | App::CableRow | App::PlcNodes => {
-                self.show_list(match app {
-                    App::DeviceRow => ListsView::Devices,
-                    App::TerminalStripRow => ListsView::TerminalBlocks,
-                    App::PlcNodes => ListsView::Plc,
-                    _ => ListsView::Reports,
-                });
-            }
+            App::DeviceRow => match target.and_then(|t| t.component) {
+                Some(device) => self.show_device_row(device),
+                None => self.show_list(ListsView::Devices),
+            },
+            App::CableRow => match target.and_then(|t| t.cable) {
+                Some(cable) => self.show_cores(cable),
+                None => self.show_list(ListsView::Cables),
+            },
+            App::TerminalStripRow => self.show_list(ListsView::TerminalBlocks),
+            App::PlcNodes => self.show_list(ListsView::Plc),
             // Wire ▸ Continuation places the continuation arrow, as Find symbol does.
             App::Continuation => {
                 // The arrow the project chose (`continuation.symbol`); a project symbol made as an arrow is placed by `place`.

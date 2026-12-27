@@ -123,23 +123,31 @@ chip naming it. Click a slot, or press, move and release over one. Esc, or a cli
 outside, closes it. Every slot shows its name beside it, outside the ring (brighter under the cursor,
 dim when greyed); a greyed slot's tooltip says why and may offer the next step.
 
-Slots mean the same on every wheel: bottom deletes, right goes to what the object relates to,
-bottom right shows its row in the Project workspace, and the three on the left copy, turn, hide or
-change it. An empty slot stays empty. Rest on a slot with a list and it opens beside it: a wire's **Edit number** also
-has **Fix number** or **Free number**, and **Copy number**, and a symbol's **Edit symbol** has what else can be done to that
-symbol, such as **Link symbols**. Several wires picked together have **Make busbar**, and **Inline** or **Above** for their
-numbers, with **Align** beside it. A tag's wheel has **Align** at the top left and **Hide** at the bottom left; a hidden
-one, shown by **View ▸ Show hidden text**, has **Show** there. A wire's number has **Scoot** on the left, with **Move text** beside it.
+A slot means the same on every wheel:
+
+| Slot | Does |
+| --- | --- |
+| Top | Edits its tag, number, name or text |
+| Right | Goes to what it relates to |
+| Bottom right | Shows its row in the list it is in |
+| Bottom | **Properties**: opens the right panel if it is shut, folded or behind another tab, on what you clicked |
+| Bottom left | Deletes it. A tag or a wire's number is hidden there instead, as the project makes it |
+| Left | **Scoot** along its wires; **Move** on a panel layout |
+| Top left, top right | What is the object's own |
+
+An empty slot stays empty. A slot with a small mark has a list of more: rest on it and the list opens beside it. In the
+table the list is in brackets.
 
 | Object | Top | Top right | Right | Bottom right | Bottom | Bottom left | Left | Top left |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Device | Edit tag | Properties | Go to contacts | Show row | Delete device | Duplicate | Rotate | Edit symbol (Make symbol on a drawn device) |
-| Wire | Edit number | Add to cable (Take off cable on a wire in one) | Show net | – | Delete | Set potential | Inline (Above where the number is inline) | Wire settings |
-| Wire end | Connect | Disconnect | Show net | – | Delete | – | – | – |
-| Cable | Cable view | Continue | Go to reference | Show row | Delete | Join | Core labels | Add reference |
-| Several objects | Move | Copy | Make symbol | – | Delete | Duplicate | Rotate | Mirror |
-| Empty page | Paste | Page properties | – | Show page in Pages | – | – | New page | – |
-| Outline of a plate or door on a panel layout page | – | Page properties | – | – | Delete enclosure | – | – | – |
+| Device | Edit tag | Rotate (Mirror X, Mirror Y, Duplicate, Lock in place or Unlock). A PLC card has Flip here | Go to contacts | Show row | Properties | Delete device | Scoot (Move, Grab) | Edit symbol, or Make symbol on a drawn device (what else can be done to it, such as Link symbols) |
+| Wire | Edit number (Fix number or Free number, Copy number, Align) | Add to cable, or Take off cable on a wire in one | Show net | Show row | Properties | Delete | Inline, or Above where the number is inline | Set potential |
+| Cable | Edit tag (Core labels) | Cable view | Go to reference | Show row | Properties | Delete | Scoot | Reference (Join) |
+| Wire end | Connect | Disconnect | Show net | Show row | Properties | Delete | – | – |
+| Several objects | – | Rotate (Mirror X, Mirror Y, Lock in place or Unlock) | Make symbol | – | Properties | Delete | Move (Scoot, Grab) | Duplicate |
+| Several wires | – | – | – | – | Properties | Delete | Inline or Above (Align) | Make busbar |
+| Empty page | Rename | New page | – | Show page in Pages | Page properties | – | – | Paste |
+| Outline of a plate or door on a panel layout page | – | – | – | – | Page properties | Delete enclosure | – | – |
 
 Text, terminal blocks and references have wheels of their own (a wire's number has **Edit number** as its wire has); a page button in the bottom bar or
 a page row in Book opens the page's wheel. See the guide for each.

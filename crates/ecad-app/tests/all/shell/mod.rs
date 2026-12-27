@@ -29,5 +29,6 @@ pub(crate) mod toggles;
 pub(crate) mod ui;
 pub(crate) mod ui_primitives;
 pub(crate) mod wheel;
+mod wheel_objects;
 pub(crate) mod windows_app;
 pub(crate) mod zoom;
