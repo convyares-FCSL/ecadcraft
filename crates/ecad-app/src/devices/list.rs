@@ -1,7 +1,7 @@
 //! Devices as a column set: tag and description set here (inline edits run
 //! `setprop`, the same command, transaction and refusal as on the page); function, location
 //! ("from box" where a box gives it), symbol, pages placed (a go-to), part and state read. Filter
-//! chips: Provisional, Not on a page yet. The search also finds a whole location or function code (`+CP1`)
+//! chips: Provisional, Not on a page yet. The search also finds a whole location or function tag (`+CP1`)
 //! and a rating (`16 A`).
 //!
 //! **Update map.** The rows are the Devices list's entries ([`ecad_engine::reports::device_list`]) plus
@@ -204,9 +204,9 @@ pub struct DeviceRow {
 }
 
 impl DeviceRow {
-    /// Whether `code`, a whole location or function (`+CP1`, `=PUMP`), is the device's or one above it.
-    pub(crate) fn is_in(&self, code: &str) -> bool {
-        self.location_path.iter().chain(&self.function_path).any(|(_, c)| c.eq_ignore_ascii_case(code.trim()))
+    /// Whether `tag`, a whole location or function (`+CP1`, `=PUMP`), is the device's or one above it.
+    pub(crate) fn is_in(&self, tag: &str) -> bool {
+        self.location_path.iter().chain(&self.function_path).any(|(_, c)| c.eq_ignore_ascii_case(tag.trim()))
     }
 }
 

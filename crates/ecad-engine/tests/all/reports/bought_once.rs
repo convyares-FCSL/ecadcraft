@@ -167,7 +167,7 @@ fn ferrules(doc: &Document, out: &mut Count) {
 }
 
 fn code(doc: &Document, l: &ecad_model::LocationId) -> Option<String> {
-    doc.project().locations.iter().find(|x| x.id == *l).map(|x| x.code.to_string())
+    doc.project().locations.iter().find(|x| x.id == *l).map(|x| x.tag.to_string())
 }
 
 fn device(doc: &Document, plans: &Strips, c: DeviceId, out: &mut Count) {
@@ -733,7 +733,7 @@ impl Hand {
     fn start(&mut self, h: &mut H) {
         self.log.run(h, "projectprops", json!({"location": "+CP1"}));
         for l in LOCATIONS {
-            self.log.run(h, "designationadd", json!({"aspect": "location", "code": l}));
+            self.log.run(h, "designationadd", json!({"aspect": "location", "tag": l}));
         }
         for symbol in ["coil", "coil", "motor3", "fusebank4", "fuse_terminal_block", "psu"] {
             let at = self.at();
@@ -998,10 +998,10 @@ impl Hand {
                 self.log.run(h, "setlocation", json!({"device": d.hex(), "value": value}));
             }
             26 => {
-                let codes: Vec<String> = h.p(|p| p.ledger.document().project().locations.iter().map(|l| l.code.to_string()).collect());
+                let codes: Vec<String> = h.p(|p| p.ledger.document().project().locations.iter().map(|l| l.tag.to_string()).collect());
                 let from = self.r.one(&codes).clone();
                 let to = if from.ends_with('9') { from.trim_end_matches('9').to_string() } else { format!("{from}9") };
-                self.log.run(h, "designationedit", json!({"aspect": "location", "code": from, "to": to}));
+                self.log.run(h, "designationedit", json!({"aspect": "location", "tag": from, "to": to}));
             }
             27 => {
                 let (d, of) = (self.device(h), self.device(h));

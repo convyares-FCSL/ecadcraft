@@ -22,7 +22,7 @@ fn device(h: &mut H, x: i32) -> DeviceId {
 /// Lists `+CP1` where it is not listed yet.
 fn listed(h: &mut H) {
     if h.doc().project().locations.is_empty() {
-        raw(h, "designationadd", json!({"aspect": "location", "code": HERE})).unwrap();
+        raw(h, "designationadd", json!({"aspect": "location", "tag": HERE})).unwrap();
     }
 }
 

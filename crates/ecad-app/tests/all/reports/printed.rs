@@ -113,7 +113,7 @@ fn an_items_function_is_typed_and_shown_with_the_devices() {
     };
     assert_eq!(shown(&mut h), ("=PACK".into(), Some("=PACK".into())));
     // It is the list's entry, so it follows a rename; and it is cleared like any field.
-    run(&mut h, "designationedit", json!({"aspect": "function", "code": "=PACK", "to": "=PACKING"}));
+    run(&mut h, "designationedit", json!({"aspect": "function", "tag": "=PACK", "to": "=PACKING"}));
     assert_eq!(shown(&mut h), ("=PACKING".into(), Some("=PACKING".into())));
     run(&mut h, "bomitem", json!({"item": item, "set": {"function": null}}));
     assert_eq!(shown(&mut h), (String::new(), None));

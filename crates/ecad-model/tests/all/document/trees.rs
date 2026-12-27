@@ -2,12 +2,12 @@
 //! different entries.
 
 use ecad_model::document::project::MAX_LEVELS;
-use ecad_model::{Author, DesignationEntry, Document, Function, Ledger, ListCode, Location, LocationId, ModelError, Op, Project};
+use ecad_model::{Author, DesignationEntry, Document, Function, Ledger, ListTag, Location, LocationId, ModelError, Op, Project};
 
 use crate::objects::power::three_way;
 
-fn at(id: u128, parent: Option<u128>, code: &str) -> Location {
-    Location { parent: parent.map(LocationId), ..Location::new(LocationId(id), ListCode::new(code).unwrap()) }
+fn at(id: u128, parent: Option<u128>, tag: &str) -> Location {
+    Location { parent: parent.map(LocationId), ..Location::new(LocationId(id), ListTag::new(tag).unwrap()) }
 }
 
 fn add(e: &Location) -> Op {
@@ -22,14 +22,14 @@ fn modify(before: &Location, after: &Location) -> Op {
 fn a_tree_that_cannot_be_is_refused_and_records_nothing() {
     let chain = |n: usize| (0..n).map(|i| at(i as u128 + 1, (i > 0).then_some(i as u128), "+L")).collect::<Vec<_>>();
     let cases: Vec<(&str, Vec<Location>, bool)> = vec![
-        ("the same code under two parents", vec![at(1, None, "+R1"), at(2, None, "+R2"), at(3, Some(1), "+CP1"), at(4, Some(2), "+CP1")], true),
+        ("the same tag under two parents", vec![at(1, None, "+R1"), at(2, None, "+R2"), at(3, Some(1), "+CP1"), at(4, Some(2), "+CP1")], true),
         ("as many levels as there may be", chain(MAX_LEVELS), true),
         ("a level too many", chain(MAX_LEVELS + 1), false),
-        ("a code twice under one parent, whatever the case", vec![at(1, None, "+R1"), at(2, Some(1), "+CP1"), at(3, Some(1), "+cp1")], false),
+        ("a tag twice under one parent, whatever the case", vec![at(1, None, "+R1"), at(2, Some(1), "+CP1"), at(3, Some(1), "+cp1")], false),
         ("an id twice", vec![at(1, None, "+R1"), at(1, None, "+R2")], false),
         ("no sign", vec![at(1, None, "R1")], false),
         ("the other aspect's sign", vec![at(1, None, "=R1")], false),
-        ("two levels in one code", vec![at(1, None, "+R1+CP1")], false),
+        ("two levels in one tag", vec![at(1, None, "+R1+CP1")], false),
         ("a sign alone", vec![at(1, None, "+")], false),
         ("a parent that is not there", vec![at(1, Some(9), "+R1")], false),
         ("inside itself", vec![at(1, Some(2), "+R1"), at(2, Some(1), "+CP1")], false),
@@ -62,7 +62,7 @@ fn an_entry_s_ops_apply_undo_and_refuse_what_is_not_there() {
         ("has an entry under it", Op::RemoveDesignation(DesignationEntry::Location(r2.clone()))),
         (
             "the other aspect",
-            Op::RemoveDesignation(DesignationEntry::Function(Function::new(ecad_model::FunctionId(1), ListCode::new("+R1").unwrap()))),
+            Op::RemoveDesignation(DesignationEntry::Function(Function::new(ecad_model::FunctionId(1), ListTag::new("+R1").unwrap()))),
         ),
     ];
     for (what, op) in refused {
@@ -78,12 +78,12 @@ fn an_entry_s_ops_apply_undo_and_refuse_what_is_not_there() {
 }
 
 /// Two branches that rename different entries, one that also moves the entry the other renames: both are kept. The
-/// same entry renamed on both is one conflict, by its code.
+/// same entry renamed on both is one conflict, by its tag.
 #[test]
 fn branches_that_change_different_things_of_the_trees_merge() {
     let (r1, r2, cp1) = (at(1, None, "+R1"), at(2, None, "+R2"), at(3, Some(1), "+CP1"));
     let base = vec![add(&r1), add(&r2), add(&cp1)];
-    let named = |e: &Location, code: &str| Location { code: ListCode::new(code).unwrap(), ..e.clone() };
+    let named = |e: &Location, tag: &str| Location { tag: ListTag::new(tag).unwrap(), ..e.clone() };
     let moved = Location { parent: Some(r2.id), ..cp1.clone() };
     let (plan, mut t) = three_way(
         base.clone(),

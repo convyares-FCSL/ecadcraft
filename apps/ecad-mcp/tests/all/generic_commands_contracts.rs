@@ -398,24 +398,24 @@ const PAGES_AND_STYLES: &[(&str, Params)] = &[
     }),
     ("deletefolder", |_, f| json!({"folder": f.folder})),
     ("deletestyle", |c, _| json!({"catalogue": "text", "id": own_text_style(c), "replace_with": "tag"})),
-    ("designationadd", |_, _| json!({"aspect": "location", "code": "+CP2", "description": "Field"})),
+    ("designationadd", |_, _| json!({"aspect": "location", "tag": "+CP2", "description": "Field"})),
     ("designationedit", |c, _| {
-        c.exec("designationadd", json!({"aspect": "location", "code": "+CP1"}));
-        json!({"aspect": "location", "code": "+CP1", "to": "+CP10"})
+        c.exec("designationadd", json!({"aspect": "location", "tag": "+CP1"}));
+        json!({"aspect": "location", "tag": "+CP1", "to": "+CP10"})
     }),
     ("designationmerge", |c, _| {
-        c.exec("designationadd", json!({"aspect": "location", "code": "+CP1"}));
-        c.exec("designationadd", json!({"aspect": "location", "code": "+CP2"}));
+        c.exec("designationadd", json!({"aspect": "location", "tag": "+CP1"}));
+        c.exec("designationadd", json!({"aspect": "location", "tag": "+CP2"}));
         json!({"aspect": "location", "from": "+CP1", "into": "+CP2"})
     }),
     ("designationmove", |c, _| {
-        c.exec("designationadd", json!({"aspect": "location", "code": "+R1"}));
-        c.exec("designationadd", json!({"aspect": "location", "code": "+CP1"}));
+        c.exec("designationadd", json!({"aspect": "location", "tag": "+R1"}));
+        c.exec("designationadd", json!({"aspect": "location", "tag": "+CP1"}));
         json!({"aspect": "location", "from": "+CP1", "parent": "+R1"})
     }),
     ("designationremove", |c, _| {
-        c.exec("designationadd", json!({"aspect": "function", "code": "=SPARE"}));
-        json!({"aspect": "function", "code": "=SPARE"})
+        c.exec("designationadd", json!({"aspect": "function", "tag": "=SPARE"}));
+        json!({"aspect": "function", "tag": "=SPARE"})
     }),
     ("folderprops", |_, f| json!({"folder": f.folder, "start": "10"})),
     ("functionbox", |_, _| json!({"function": "=F1", "corners": [[10, 40], [100, 120]]})),

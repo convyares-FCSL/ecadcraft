@@ -98,7 +98,7 @@ fn box_keys(key: &str) -> CmdError {
 
 /// `setprop {aids, key, value}`, one `ModifyAid` per aid that changes: a
 /// continuation's `name` (checked, required) or `caption` (checked; `None` removes it); a location
-/// box's `function` or `location` (a code, as [`crate::locations::commands::locations::plan_box_set`], without its
+/// box's `function` or `location` (a tag, as [`crate::locations::commands::locations::plan_box_set`], without its
 /// proposals), `panel_temperature` (−40 to 90 °C; `None` clears it) or `style` (a location style by
 /// name or ID; `None` or empty clears it: the project's).
 ///

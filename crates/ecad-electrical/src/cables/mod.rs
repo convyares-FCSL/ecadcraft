@@ -352,8 +352,8 @@ fn valid(doc: &Document, field: CableField, v: &str) -> bool {
             text_ok(v, MAX_TEXT)
         }
         CableField::Cores => crate::cables::cores::parse_core_offer(v).is_ok(),
-        CableField::EndLocation(_) => designations::code_of(doc, Aspect::Location, v.trim()).is_some(),
-        CableField::EndFunction(_) => designations::code_of(doc, Aspect::Function, v.trim()).is_some(),
+        CableField::EndLocation(_) => designations::designation_of(doc, Aspect::Location, v.trim()).is_some(),
+        CableField::EndFunction(_) => designations::designation_of(doc, Aspect::Function, v.trim()).is_some(),
         CableField::CableType => {
             StyleRef::parse(v).is_some_and(|id| ecad_model::registry::styles::exists(doc, &crate::styles::cable::CATALOGUE, &id))
         }
@@ -400,7 +400,7 @@ pub fn not_drawn(doc: &Document) -> Vec<CableId> {
     v.into_iter().map(|(_, k)| k).collect()
 }
 
-/// The cables whose planned ends store entry `key` (a rename shows the new code there).
+/// The cables whose planned ends store entry `key` (a rename shows the new tag there).
 /// O(cables), on a rename of the project's list only.
 pub fn planning(doc: &Document, key: &str) -> Vec<CableId> {
     doc.cables().iter().filter(|(_, c)| planned_fields().iter().any(|(_, f)| c.value(f).is_some_and(|v| v == key))).map(|(k, _)| *k).collect()
@@ -416,14 +416,14 @@ pub(crate) fn planned_fields() -> [(Aspect, &'static str); 4] {
     ]
 }
 
-/// Cable `k`'s planned code of `aspect` at `side` (`+CAB1`), when it names an entry.
+/// Cable `k`'s planned tag of `aspect` at `side` (`+CAB1`), when it names an entry.
 pub fn planned(doc: &Document, k: CableId, side: Side, aspect: Aspect) -> Option<String> {
     let field = match aspect {
         Aspect::Location => CableField::EndLocation(side),
         Aspect::Function => CableField::EndFunction(side),
     };
     let key = doc.cables().get(&k)?.value(field.key())?;
-    designations::code_of(doc, aspect, &key)
+    designations::designation_of(doc, aspect, &key)
 }
 
 /// Cable `k`'s plan at `side` in words (`=PUMP +CAB1`), when it has one.
@@ -592,7 +592,7 @@ pub fn drawn_at(doc: &Document, k: CableId) -> Vec<(PageId, String)> {
     out
 }
 
-/// One end of a drawn cable as drawn: the functions and locations (codes) of the devices at that
+/// One end of a drawn cable as drawn: the functions and locations (tags) of the devices at that
 /// end of its cores, as [`ends`] places them. Wire-only items (`wires::kind_of`) do not count.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct DrawnEnd {
@@ -651,8 +651,8 @@ pub fn off_plan(doc: &Document, k: CableId) -> Vec<OffPlan> {
     let mut out = Vec::new();
     for (side, end) in Side::BOTH.into_iter().zip(ends) {
         let differs = |aspect: Aspect, have: &BTreeSet<String>| {
-            let Some(code) = planned(doc, k, side, aspect) else { return false };
-            !have.is_empty() && !have.iter().any(|d| d.eq_ignore_ascii_case(&code))
+            let Some(tag) = planned(doc, k, side, aspect) else { return false };
+            !have.is_empty() && !have.iter().any(|d| d.eq_ignore_ascii_case(&tag))
         };
         if differs(Aspect::Location, &end.locations) || differs(Aspect::Function, &end.functions) {
             out.push(OffPlan { side, drawn: end });

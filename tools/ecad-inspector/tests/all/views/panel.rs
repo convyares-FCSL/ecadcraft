@@ -14,8 +14,8 @@ use ecad_model::objects::panel::{
 use ecad_model::objects::panel_labels::{LabelKey, LabelLook, LabelPlace, LabelShows, Labelled, Offset, PanelLabels};
 use ecad_model::objects::underlay::{Asset, AssetHash};
 use ecad_model::{
-    Author, Device, DeviceId, EnclosureId, Form, IdAllocator, ListCode, Location, LocationId, Op, Page, PageId, PageKind, PanelItemId,
-    Representation, RepresentationId, Role, Subject,
+    Author, Device, DeviceId, EnclosureId, Form, IdAllocator, ListTag, Location, LocationId, Op, Page, PageId, PageKind, PanelItemId, Representation,
+    RepresentationId, Role, Subject,
 };
 
 use crate::common::*;
@@ -35,7 +35,7 @@ fn panel_records_are_shown_raw_and_readable() {
     let (rail2, band, walls): (PanelItemId, PageId, PageId) = (ids.fresh(), ids.fresh(), ids.fresh());
     let before = l.document().project().clone();
     let mut after = before.clone();
-    after.locations.push(Location::new(loc, ListCode::new("+CP1").unwrap()));
+    after.locations.push(Location::new(loc, ListTag::new("+CP1").unwrap()));
     let index = l.document().page_order().len();
     let mut labels = PanelLabels { bom_ref: Some(LabelLook::Balloon), ..PanelLabels::default() };
     let dragged = LabelPlace::ByHand(Offset { x: Mm(12.0), y: Mm(-8.0) });

@@ -1633,7 +1633,7 @@ pub const PROGRAMMATIC_ONLY: &[(&str, &str)] = &[
     ("setfunction", "Inspector ▸ Device: Function row"),
     ("designations", "Settings ▸ Project info: Functions and locations"),
     ("designationadd", "Devices ▸ Structure: Add, and an entry's menu"),
-    ("designationedit", "Devices ▸ Structure: a code or description cell"),
+    ("designationedit", "Devices ▸ Structure: a tag or description cell"),
     ("designationmerge", "Devices ▸ Structure: Merge into"),
     ("designationremove", "Devices ▸ Structure: Remove"),
     ("setdefault", "Settings ▸ Standards"),

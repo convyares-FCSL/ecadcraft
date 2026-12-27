@@ -66,11 +66,11 @@ pub struct LocBox {
     pub rep: RepresentationId,
     pub item: ItemId,
     pub page: PageId,
-    /// Its location's code (`None`: no location, or a key with no entry).
+    /// Its location's tag (`None`: no location, or a key with no entry).
     pub location: Option<String>,
     /// Its stored location key.
     pub location_key: Option<String>,
-    /// Its function's code.
+    /// Its function's tag.
     pub function: Option<String>,
     /// Its stored function key.
     pub function_key: Option<String>,
@@ -270,8 +270,8 @@ impl LocBox {
         }
     }
 
-    /// Its code for aspect `a`.
-    pub fn code(&self, a: Aspect) -> Option<&str> {
+    /// Its tag for aspect `a`.
+    pub fn tag(&self, a: Aspect) -> Option<&str> {
         match a {
             Aspect::Function => self.function.as_deref(),
             Aspect::Location => self.location.as_deref(),
@@ -318,7 +318,7 @@ impl Source {
 /// A location (or function) and where it comes from.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Located {
-    /// The code shown (`None`: unset, or a stored key with no entry).
+    /// The tag shown (`None`: unset, or a stored key with no entry).
     pub value: Option<String>,
     pub source: Source,
     /// The stored entry key.
@@ -331,7 +331,7 @@ impl Located {
     }
 
     fn of(doc: &Document, a: Aspect, key: &str, source: Source) -> Located {
-        Located { value: designations::code_of(doc, a, key), source, key: Some(key.to_string()) }
+        Located { value: designations::designation_of(doc, a, key), source, key: Some(key.to_string()) }
     }
 
     /// Whether a value is stored but names no entry of the list.
@@ -398,7 +398,7 @@ pub(crate) fn context_in(doc: &Document, a: Aspect, page: PageId, at: Option<Pt>
 /// The value of aspect `a` of the innermost of `boxes` that carries it and holds `at`.
 fn box_context(a: Aspect, at: Option<Pt>, boxes: &[LocBox]) -> Option<Located> {
     let b = innermost_in(boxes, a, at?)?;
-    Some(Located { value: b.code(a).map(str::to_string), source: Source::Box { aid: b.aid, page: b.page }, key: b.key(a).map(str::to_string) })
+    Some(Located { value: b.tag(a).map(str::to_string), source: Source::Box { aid: b.aid, page: b.page }, key: b.key(a).map(str::to_string) })
 }
 
 /// The function and location a symbol placed on a page leaves its device with, known before the click: the device's own
@@ -456,11 +456,11 @@ pub fn rep_context(doc: &Document, r: &Representation, cache: &mut BoxCache) -> 
     rep_context_in(doc, Aspect::Location, r, cache)
 }
 
-/// Where a stored function or location's code is also the context's: the hint beside its box.
+/// Where a stored function or location's tag is also the context's: the hint beside its box.
 /// A later variant wins over an earlier one when several symbols give different answers.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Hint {
-    /// No symbol's context gives the stored code: it is set on the device.
+    /// No symbol's context gives the stored tag: it is set on the device.
     SetHere,
     FromProject,
     FromPage,
@@ -505,7 +505,7 @@ pub(crate) fn rep_context_in(doc: &Document, a: Aspect, r: &Representation, cach
     context_in(doc, a, r.page, at, boxes)
 }
 
-/// The code of the one context of aspect `a` all of device `c`'s symbols share, if they share
+/// The tag of the one context of aspect `a` all of device `c`'s symbols share, if they share
 /// one that has a value (the Checks row's **Use it**).
 pub fn shared_context(doc: &Document, c: DeviceId, a: Aspect) -> Option<String> {
     let mut cache = BoxCache::default();
@@ -668,7 +668,7 @@ pub fn located_tag(loc: &str, tag: &str) -> String {
 /// (`=F1 +CP1`); a key with no entry shows its sign and `?`.
 pub fn label_of(b: &LocBox) -> (String, Pt) {
     let tl = b.vertices.iter().copied().max_by(|p, q| p.y.total_cmp(&q.y).then(q.x.total_cmp(&p.x))).unwrap_or(b.lo);
-    let part = |a: Aspect| b.key(a).map(|_| b.code(a).map_or_else(|| format!("{}?", a.sign()), str::to_string));
+    let part = |a: Aspect| b.key(a).map(|_| b.tag(a).map_or_else(|| format!("{}?", a.sign()), str::to_string));
     let text = [part(Aspect::Function), part(Aspect::Location)].into_iter().flatten().collect::<Vec<_>>().join(" ");
     (if text.is_empty() { "+?".into() } else { text }, Pt::new(tl.x + LABEL_INSET, tl.y - LABEL_INSET))
 }
@@ -732,7 +732,7 @@ pub struct Planned {
     pub rep: RepresentationId,
     pub item: ItemId,
     pub ops: Vec<Op>,
-    /// The echo for codes the box added to the project's list.
+    /// The echo for tags the box added to the project's list.
     pub added: Option<String>,
 }
 
@@ -759,11 +759,11 @@ fn new_box(
 pub(crate) const NO_VALUE: &str = "A box needs a function or a location, such as =F1 or +CP1.";
 
 /// The ops of a new box carrying `values` (a function, a location or both),
-/// drawn on `page` with outline `vertices`. A code not in the project's list adds its entry in
+/// drawn on `page` with outline `vertices`. A tag not in the project's list adds its entry in
 /// the same ops.
 ///
 /// # Errors
-/// As [`check_outline`]; a value that is not a valid code; neither value given.
+/// As [`check_outline`]; a value that is not a valid tag; neither value given.
 pub(crate) fn plan_box_with(
     doc: &Document, ids: &mut IdAllocator, page: PageId, values: &[(Aspect, &str)], vertices: Vec<Pt>,
 ) -> Result<Planned, CmdError> {
@@ -880,17 +880,17 @@ pub(crate) fn planned_box(doc: &Document, p: &Planned) -> Option<LocBox> {
     let (lo, hi) = bounds(&vertices);
     let location_key = designations::box_key(&props, Aspect::Location);
     let function_key = designations::box_key(&props, Aspect::Function);
-    // A code the box adds to the list is in the ops, not in `doc` yet.
-    let code = |a: Aspect, k: &Option<String>| {
+    // A tag the box adds to the list is in the ops, not in `doc` yet.
+    let tag = |a: Aspect, k: &Option<String>| {
         k.as_ref().and_then(|k| {
-            designations::code_of(doc, a, k).or_else(|| {
+            designations::designation_of(doc, a, k).or_else(|| {
                 let mut project = doc.project().clone();
                 for op in &p.ops {
                     if let Op::AddDesignation(e) = op {
                         project.change_entry(None, Some(e), true).ok()?;
                     }
                 }
-                designations::code_in(&project, a, k)
+                designations::designation_in(&project, a, k)
             })
         })
     };
@@ -899,8 +899,8 @@ pub(crate) fn planned_box(doc: &Document, p: &Planned) -> Option<LocBox> {
         rep: p.rep,
         item: p.item,
         page,
-        location: code(Aspect::Location, &location_key),
-        function: code(Aspect::Function, &function_key),
+        location: tag(Aspect::Location, &location_key),
+        function: tag(Aspect::Function, &function_key),
         location_description: None,
         function_description: None,
         label: None,
@@ -996,7 +996,7 @@ pub struct BoxLabelText {
     pub rotation: ecad_model::TextTurn,
 }
 
-/// The label of box `b` as drawn: each aspect's code with its entry's description after ` - ` (`+CP1 - Control
+/// The label of box `b` as drawn: each aspect's tag with its entry's description after ` - ` (`+CP1 - Control
 /// panel`), inside the box at its stored anchor ([`LABEL_INSET`] in from the edges; default the top-left corner),
 /// upright or reading upwards. The anchor's side or corner of the box is where the text's box sits, so a label on
 /// the right edge turned a quarter runs up along that edge.
@@ -1004,10 +1004,10 @@ pub fn drawn_label(b: &LocBox) -> BoxLabelText {
     use ecad_model::{Compass8, TextHAlign as H, TextTurn, TextVAlign as V};
     let part = |a: Aspect, description: &Option<String>| {
         b.key(a).map(|_| {
-            let code = b.code(a).map_or_else(|| format!("{}?", a.sign()), str::to_string);
+            let tag = b.tag(a).map_or_else(|| format!("{}?", a.sign()), str::to_string);
             match description.as_deref().map(str::trim).filter(|d| !d.is_empty()) {
-                Some(d) => format!("{code} - {d}"),
-                None => code,
+                Some(d) => format!("{tag} - {d}"),
+                None => tag,
             }
         })
     };

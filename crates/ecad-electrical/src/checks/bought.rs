@@ -576,7 +576,7 @@ impl Scope {
                     self.loose.extend(doc.loose_parts().keys().copied());
                 }
             }
-            // The boxes' rows read the branches of the locations; an entry's new code reaches what stores it.
+            // The boxes' rows read the branches of the locations; an entry's new tag reaches what stores it.
             Effect::Designation { .. } => {
                 self.designations = true;
                 self.boxes.extend(crate::reports::box_pages(doc));

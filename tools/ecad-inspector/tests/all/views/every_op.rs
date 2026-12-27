@@ -292,9 +292,9 @@ EOF
         |scale: f64| ecad_model::Underlay { page, source: Some("C:/Plans/room.dxf".parse().unwrap()), dxf: hash, at: Pt::new(0.0, 0.0), scale };
     let project_before = ledger.document().project().clone();
     let mut project_after = project_before.clone();
-    project_after.locations.push(ecad_model::Location::new(cp1, ecad_model::ListCode::new("+CP1").unwrap()));
-    project_after.locations.push(ecad_model::Location::new(cp2, ecad_model::ListCode::new("+CP2").unwrap()));
-    project_after.locations.push(ecad_model::Location::new(ids.fresh(), ecad_model::ListCode::new("+SPARE").unwrap()));
+    project_after.locations.push(ecad_model::Location::new(cp1, ecad_model::ListTag::new("+CP1").unwrap()));
+    project_after.locations.push(ecad_model::Location::new(cp2, ecad_model::ListTag::new("+CP2").unwrap()));
+    project_after.locations.push(ecad_model::Location::new(ids.fresh(), ecad_model::ListTag::new("+SPARE").unwrap()));
     ledger
         .commit(
             Author::User,
@@ -348,7 +348,7 @@ EOF
     };
     let lists = ledger.document().project().clone();
     let spare = lists.locations.iter().find(|l| l.id != cp1 && l.id != cp2).cloned().unwrap();
-    let cp9 = ecad_model::Location { parent: Some(cp1), ..ecad_model::Location::new(ids.fresh(), ecad_model::ListCode::new("+CP9").unwrap()) };
+    let cp9 = ecad_model::Location { parent: Some(cp1), ..ecad_model::Location::new(ids.fresh(), ecad_model::ListTag::new("+CP9").unwrap()) };
     let ops = vec![
         Op::AddPage { id: ids.fresh(), page: Page::titled("2").unwrap(), index: 1 },
         Op::RemovePage { id: page, page: page_v.clone(), index: 0 },

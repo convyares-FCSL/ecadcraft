@@ -136,7 +136,7 @@ fn ignored_rows(doc: &Document, out: &mut Vec<Check>) {
     for (e, x) in doc.enclosures() {
         let fields = x.heat.as_ref().map(|h| h.ignored()).unwrap_or_default();
         if !fields.is_empty() {
-            let code = crate::circuits::heat_command::enclosure_code(doc, *e);
+            let code = crate::circuits::heat_command::enclosure_tag(doc, *e);
             let page = crate::panel::page_of(doc, *e);
             let said = words(code, fields);
             out.push(Check { kind: Kind::PowerValueIgnored, page, at: None, object: Object::Enclosure(*e), said, fix: None });
@@ -465,7 +465,7 @@ fn potential_rows(doc: &Document, out: &mut Vec<Check>) {
 }
 
 fn heat_rows(doc: &Document, b: &EnclosureBudget, out: &mut Vec<Check>) {
-    let code = crate::circuits::heat_command::enclosure_code(doc, b.enclosure);
+    let code = crate::circuits::heat_command::enclosure_tag(doc, b.enclosure);
     let page = crate::panel::page_of(doc, b.enclosure);
     let e = b.enclosure;
     let no_entries = ecad_model::registry::styles::ids(doc, &crate::styles::heattransfer::CATALOGUE).is_empty();

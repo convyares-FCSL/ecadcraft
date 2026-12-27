@@ -13,7 +13,7 @@ use serde_json::{Value, json};
 
 /// `n` terminals of part TB-1 at `location`, sold singly and in packs of 5 and 10.
 fn terminals(h: &mut H, location: &str, n: u32) -> String {
-    h.run("designationadd", json!({"aspect": "location", "code": location})).ok();
+    h.run("designationadd", json!({"aspect": "location", "tag": location})).ok();
     let part = json!({"description": "Terminal", "manufacturer": "Generic", "manufacturer_part_no": "TB-1", "qty": n, "pack_size": "1, 5, 10", "location": location});
     h.run("bomitem", part).unwrap()["item"].as_str().unwrap().to_string()
 }
@@ -151,7 +151,7 @@ fn an_order_typed_is_kept_when_the_design_changes_and_says_so() {
     assert_eq!(rows(&mut h, Group::Location, "TB-1")[0].2, "14", "undo of the clearing");
 
     // A renamed location keeps its rows; a part gone from the BOM is said, not forgotten in silence.
-    h.run("designationedit", json!({"aspect": "location", "code": "+CP1", "to": "+CP7"})).unwrap();
+    h.run("designationedit", json!({"aspect": "location", "tag": "+CP1", "to": "+CP7"})).unwrap();
     assert_eq!(rows(&mut h, Group::Location, "TB-1"), [three("+CP7", "12", "14")]);
     h.run("bomitem", json!({"item": item, "delete": true})).unwrap();
     bom(&mut h, Group::Location);

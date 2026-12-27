@@ -23,7 +23,7 @@
 //!   one of its versions ("update available").
 //! - A layer: nothing.
 //! - A page added, removed or moved, any folder effect, the settings, the project's own data
-//!   (a renamed code shows on every object storing it) or a device link: any
+//!   (a renamed tag shows on every object storing it) or a device link: any
 //!   object (`None`).
 //!
 //! After the commit, the effects past those the Before phase saw (the transaction's extension: the
@@ -209,7 +209,7 @@ fn before(doc: &Document, effect: &Effect<'_>, objects: &mut Option<BTreeSet<Obj
         Effect::Page { .. }
         | Effect::Folder { .. }
         | Effect::Settings { .. }
-        // A code renamed in the project's list shows on every object storing it.
+        // A tag renamed in the project's list shows on every object storing it.
         | Effect::Designation { .. }
         | Effect::Project { .. }
         // An aid has no `ObjectRef`: the panel reads its selection again.

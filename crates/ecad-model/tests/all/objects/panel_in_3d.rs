@@ -11,7 +11,7 @@ use ecad_model::objects::panel::in_3d::*;
 use ecad_model::objects::panel::*;
 use ecad_model::objects::underlay::AssetHash;
 use ecad_model::{
-    Author, Device, DeviceId, Document, EnclosureId, Form, Ledger, ListCode, Location, LocationId, Op, Page, PageId, PageKind, PanelItemId,
+    Author, Device, DeviceId, Document, EnclosureId, Form, Ledger, ListTag, Location, LocationId, Op, Page, PageId, PageKind, PanelItemId,
     Representation, RepresentationId, Role, Subject,
 };
 
@@ -61,7 +61,7 @@ fn base() -> Ledger {
     let loc = LocationId(0x5f_10);
     let mut doc = Document::default();
     doc.edit_parts(|p| {
-        p.project.locations = vec![Location::new(loc, ListCode::new("+CP1").unwrap())];
+        p.project.locations = vec![Location::new(loc, ListTag::new("+CP1").unwrap())];
         p.enclosures.insert(ENC, Enclosure::new(loc, Size3::new(600.0, 800.0, 250.0), Size2::new(530.0, 730.0)));
         let kind = PageKind::PanelLayout { enclosure: ENC, scale: Scale::S4, view: Default::default() };
         p.pages.insert(PAGE, Page { kind, ..Page::titled("Panel").unwrap() });

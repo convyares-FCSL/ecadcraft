@@ -10,7 +10,7 @@ Words used here are in the [glossary](../reference/glossary.md).
 ## Set a device's location and function
 
 Select a device. In the inspector's Device tab, type in **Location** (`+CP1`) or **Function** (`=F1`).
-A new code is added to the project's list in the same step (`New location +CP1 added to the project's
+A new tag is added to the project's list in the same step (`New location +CP1 added to the project's
 list.`); one undo removes both. The chevron at the box's right opens the project's list (see
 [Pick from the list](#pick-from-the-list)). A device with none shows `?`. When the selected symbol sits inside a box,
 or on a page with a location, the empty row offers **Use +CP1**.
@@ -56,23 +56,23 @@ title blocks, lists, reports and the card you see over a symbol always give the 
 ## Levels
 
 A location can be inside another: a cabinet `+CP1` in a room `+ROOM` on a site `+SITE`. A function can too
-(`=PLANT=PUMPS`). Each is an entry with a code for its own level, and its **full designation** is the codes from the
+(`=PLANT=PUMPS`). Each is an entry with a tag for its own level, and its **full designation** is the tags from the
 top down, `+SITE+ROOM+CP1`. That is what is shown everywhere.
 
 - **Type** the full designation in any Location or Function box. Levels that are not there yet are added in the same
   step; one undo takes them away with the value.
-- Typing one level alone (`+CP1`) finds the entry with that code while there is only one. With two, ECAD asks for the
+- Typing one level alone (`+CP1`) finds the entry with that tag while there is only one. With two, ECAD asks for the
   full designation: `+CP1 is at +R1+CP1 and +R2+CP1. Type the full designation.`
-- Two entries can have the same code under different parents, never under the same one. There are at most 8 levels.
-- **Renaming** an entry changes its own level: everything at it and under it shows the new code.
+- Two entries can have the same tag under different parents, never under the same one. There are at most 8 levels.
+- **Renaming** an entry changes its own level: everything at it and under it shows the new tag.
 - **Moving** an entry takes everything under it along. Devices keep the location they have: a device in a cabinet
   stays in that cabinet, wherever the cabinet goes.
 - **Merging** `+R1` into `+R2` moves every user, and puts what is under `+R1` under `+R2`. Where both have a `+CP1`,
   those two are merged as well, and so on down; the answer lists every pair. An enclosure goes along with its location;
   the merge is refused when two locations merged both have one. The entry kept takes the descriptions in the languages it
   has none in.
-- **On two branches:** a code that both added is one entry after the merge of the branches
-  ([History](history.md#one-code-on-both-branches)).
+- **On two branches:** a tag that both added is one entry after the merge of the branches
+  ([History](history.md#one-tag-on-both-branches)).
 - **Removing** an entry with others under it needs you to say so, and is refused while any of them is used.
 
 All of it is done in Devices ▸ Structure (below), or typed (see [Command window](#command-window)).
@@ -93,14 +93,14 @@ All of it is done in Devices ▸ Structure (below), or typed (see [Command windo
 ## The project's list
 
 **Devices ▸ Structure** shows the two trees side by side, **Locations** and **Functions**, each entry followed by
-those under it: its code, description, how many devices have it, how many pages are in it, and what uses it. Hover a code
+those under it: its tag, description, how many devices have it, how many pages are in it, and what uses it. Hover a tag
 for its full designation. Once a location has an enclosure its size is shown too; click it to go to its layout page. A page is counted in the entry it names, else in the one it takes:
 a panel layout page its enclosure's location, any other page the project's default; a page that shows a device with the
 entry is counted in it too (once). `Default` marks the project's default, which is set in Settings ▸ Project info.
 The ribbon acts on the list you last clicked in.
 
-- **Location** and **Function** (ribbon ▸ Add) open a line over that list: type the code, or a whole path, and press Enter.
-- Click a code and type a new one (`+CP1` → `+CP10`): that level changes, and every tag, box label and BOM row follows at
+- **Location** and **Function** (ribbon ▸ Add) open a line over that list: type the tag, or a whole path, and press Enter.
+- Click a tag and type a new one (`+CP1` → `+CP10`): that level changes, and every tag, box label and BOM row follows at
   once. A description is typed the same way.
 - An entry with others under it has an arrow: click it to **fold** them away. A folded entry counts what is under it
   apart: `2 + 12` is two at the entry itself and twelve under it. Without a fold, every count is of the entry itself.
@@ -111,7 +111,7 @@ The ribbon acts on the list you last clicked in.
   how many go; while any of them is used it is greyed, with what uses them. **Remove unused** removes every entry of that
   list nothing uses, in one step. An entry above one in use stays.
 - A location with an enclosure (see [Panel layout](panel-layout.md)) is in use: it is not removed.
-- **Properties** shows the picked entry: its code and description, a location's enclosure, and the devices
+- **Properties** shows the picked entry: its tag and description, a location's enclosure, and the devices
   that have it.
 - Each list has its own search (**Find a location**, **Find a function**): it keeps the entries whose designation or
   description holds what you type, with those they are in, folded away or not.
@@ -135,7 +135,7 @@ drawings, the reports, the PDF, the box labels and the lists show the one in the
 ### Move an entry
 
 A move takes everything under the entry along and is one undo step. Entries of one level always stand in the order of
-their codes (`+CP2` before `+CP10`), so a move says what an entry is under, never its place in a row.
+their tags (`+CP2` before `+CP10`), so a move says what an entry is under, never its place in a row.
 
 - **Drag** a row onto another to put it under that one, or onto the column titles for the top level. The pointer says
   where it will go, or why it cannot; Esc lets go of it.
@@ -143,7 +143,7 @@ their codes (`+CP2` before `+CP10`), so a move says what an entry is under, neve
   Alt+Right.
 - **Move to…** in the row's menu opens the list to pick where it goes, **Top level** first.
 
-Where the new place already has that code, the move is refused: merge the two instead.
+Where the new place already has that tag, the move is refused: merge the two instead.
 
 ### Keys
 
@@ -156,7 +156,7 @@ They work on the picked entry while its list has the keyboard (click a row, or T
 | Insert | Add an entry under it |
 | Alt+Insert | Add an entry beside it |
 | Alt+Left, Alt+Right | Move it up a level, or under the one above it (elsewhere these go back and forward) |
-| F2, Enter | Type its code or description |
+| F2, Enter | Type its tag or description |
 | Del | Remove it |
 | Menu, Shift+F10 | Its menu: arrows and Enter pick from it |
 
@@ -169,15 +169,15 @@ fine 2 mm dash) or continuous (Settings ▸ Standards ▸ Location boxes, or `se
 "fields": {"line_type": "dashed"}}`); wire types draw the same patterns. Boxes are drawing aids, not devices. Where boxes
 nest, the innermost wins.
 
-A box's label gives each code with its list entry's description after it (`+CP1 - Control panel`), inside the
+A box's label gives each tag with its list entry's description after it (`+CP1 - Control panel`), inside the
 box's top-left corner. It can sit inside any side or corner of the box instead, and be turned to read upwards: an
 assembly box's label usually runs up its right edge. Typed:
 `textplace {"representation":"<box>","kind":"box_label","anchor":"e","rotation":90}`; `"reset":true` puts it back in
 the corner (with `"rotation":0`, upright).
 
 Draw one from the **Location** group in the tool strip: **Location box** or **Function box**. Type the
-code (Enter takes the one shown), then click one corner and click the other: the box is drawn by two clicks,
-not by dragging. A code not in the list yet joins it. At the first prompt, `P` switches to a polyline outline (click the points,
+tag (Enter takes the one shown), then click one corner and click the other: the box is drawn by two clicks,
+not by dragging. A tag not in the list yet joins it. At the first prompt, `P` switches to a polyline outline (click the points,
 then `C` to close) and `S` takes an existing closed polyline. A box smaller than 10 × 10 mm is refused
 and the prompt stays open.
 
@@ -195,7 +195,7 @@ A box, a page or the project proposes its location (or function) where you place
   (`-K05  +CP2 → +CP1`) with **Move all**, **Leave all** and a **Move** per row; its symbols are ringed.
   For a connector half the row also offers **Half**, which sets only that half. Leave is the default:
   Esc, or any other edit, leaves them.
-- Drawing a box round existing devices, or typing a new code in a box's Location row, proposes the same
+- Drawing a box round existing devices, or typing a new tag in a box's Location row, proposes the same
   way.
 - A page's own location or function (its page properties) proposes itself for the unset devices on that
   page outside every box.
@@ -231,14 +231,14 @@ conflicts {}
 conflicts {"answer": "move"}
 designations {}
 designations {"aspect": "location", "under": "+SITE", "search": "CP"}
-designationadd {"aspect": "location", "code": "+SITE+ROOM+CP1"}
-designationadd {"aspect": "location", "code": "+CP2", "parent": "+SITE+ROOM"}
-designationedit {"aspect": "location", "code": "+CP1", "to": "+CP10"}
-designationedit {"aspect": "location", "code": "+CP1", "description": "Pumpenrahmen", "language": "german"}
+designationadd {"aspect": "location", "tag": "+SITE+ROOM+CP1"}
+designationadd {"aspect": "location", "tag": "+CP2", "parent": "+SITE+ROOM"}
+designationedit {"aspect": "location", "tag": "+CP1", "to": "+CP10"}
+designationedit {"aspect": "location", "tag": "+CP1", "description": "Pumpenrahmen", "language": "german"}
 designationmove {"aspect": "location", "from": "+SITE+ROOM+CP2", "parent": "+HALL"}
 designationmove {"aspect": "location", "from": "+HALL+CP2", "parent": null}
 designationmerge {"aspect": "location", "from": "+R1", "into": "+R2"}
-designationremove {"aspect": "location", "code": "+R1", "children": true}
+designationremove {"aspect": "location", "tag": "+R1", "children": true}
 ```
 
 `locationbox` and `functionbox` also take `item` (a closed polyline to take the outline from), `page` and

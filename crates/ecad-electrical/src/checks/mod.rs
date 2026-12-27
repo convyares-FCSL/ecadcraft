@@ -697,7 +697,7 @@ pub struct Scope {
     stored: stored::Touched,
     /// What the project buys, its strips, its cores and its PLC nodes and slots.
     bought: bought::Scope,
-    /// The codes, with no sign, of the locations and functions that read otherwise: a row whose text holds one names it,
+    /// The tags, with no sign, of the locations and functions that read otherwise: a row whose text holds one names it,
     /// whatever the row is about.
     renamed: BTreeSet<String>,
 }
@@ -1126,7 +1126,7 @@ impl Scope {
                 use crate::locations::designations::{Aspect, changed_entries};
                 self.enclosures = true;
                 if let Some(b) = before.filter(|b| !after.is_some_and(|a| b.reads_as(a))) {
-                    self.renamed.insert(b.code().as_str().trim_start_matches(['+', '=']).to_string());
+                    self.renamed.insert(b.tag().as_str().trim_start_matches(['+', '=']).to_string());
                 }
                 for a in Aspect::ALL {
                     let changed = changed_entries(doc, effect, a);
@@ -1134,7 +1134,7 @@ impl Scope {
                         self.relocate = true;
                     }
                     for entry in &changed {
-                        // The cables planning an end there (their rows name its code).
+                        // The cables planning an end there (their rows name its tag).
                         self.cables.extend(crate::cables::planning(doc, entry));
                         for (c, x) in doc.devices() {
                             if crate::locations::designations::device_keys(x).iter().any(|(_, v)| v == entry) {

@@ -705,8 +705,8 @@ mod tests {
         let (mut s, h, _) = fresh();
         let placed = s.execute("place", &serde_json::json!({"symbol": "coil", "at": [40.0, 40.0]})).unwrap();
         let device = placed["device"].as_str().unwrap().to_string();
-        for code in ["+CP1", "+CP2"] {
-            s.execute("setlocation", &serde_json::json!({"device": device, "aspect": "location", "value": code})).unwrap();
+        for tag in ["+CP1", "+CP2"] {
+            s.execute("setlocation", &serde_json::json!({"device": device, "aspect": "location", "value": tag})).unwrap();
         }
         let state = session_state(&h, &mut s);
         let r = run::<Def<TakeThenEdit>>(&mut s, &serde_json::json!({"how": "stale"}));

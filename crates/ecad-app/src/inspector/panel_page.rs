@@ -63,7 +63,7 @@ pub struct PanelView {
     selection: Vec<Handle>,
     /// The enclosure.
     pub id: ecad_model::EnclosureId,
-    /// The enclosure's location code (`+CP1`).
+    /// The enclosure's location tag (`+CP1`).
     pub code: String,
     pub enclosure: Enclosure,
     pub scale: Scale,

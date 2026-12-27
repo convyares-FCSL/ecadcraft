@@ -129,7 +129,7 @@ fn every_object_type_counts_its_required_blanks_and_follows_each_edit() {
     // A slot in no node, and a channel with a PLC variable and nothing else: both are missing something.
     run(&mut h, "plcslot", json!({"slot": slot, "node": null}));
     run(&mut h, "plcchannel", json!({"slot": slot, "channel": 0, "plc_variable": "Door_Closed"}));
-    run(&mut h, "designationadd", json!({"aspect": "location", "code": "+QA9"}));
+    run(&mut h, "designationadd", json!({"aspect": "location", "tag": "+QA9"}));
     let types = [Object::CableType, Object::Strip, Object::Connector, Object::Plc, Object::Designation, Object::Project];
     for f in FieldId::ALL.into_iter().filter(|f| types.contains(&f.object())) {
         run(&mut h, "fieldrule", json!({"field": f.word(), "required": "yes"}));
@@ -155,7 +155,7 @@ fn every_object_type_counts_its_required_blanks_and_follows_each_edit() {
     };
     let edits = [
         ("plcchannel", json!({"slot": slot, "channel": 0, "text": "Door closed"}), ["PLC channel", "no Channel text"], -1),
-        ("designationedit", json!({"aspect": "location", "code": "+QA9", "description": "Field"}), ["location", "no Description"], -1),
+        ("designationedit", json!({"aspect": "location", "tag": "+QA9", "description": "Field"}), ["location", "no Description"], -1),
         ("setstyle", json!({"catalogue": "cable", "name": w01_type, "fields": {"outer_diameter": null}}), ["cable type", "no Outer diameter"], 1),
         ("setprop", json!({"device": connector, "key": "pins", "value": ""}), ["connector", "no Size"], 1),
     ];

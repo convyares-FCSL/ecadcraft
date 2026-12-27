@@ -1242,7 +1242,7 @@ fn a_refusal_in_the_middle_of_several_fields_writes_none_of_them() {
     let e = refused(&mut h, "cablenew", json!({"from": {"location": "+NEWPLACE"}, "length": "x"}));
     assert!(e.contains("Length"), "{e}");
     let doc = h.doc();
-    assert!(ecad_electrical::locations::designations::code_of(&doc, Aspect::Location, "+NEWPLACE").is_none(), "no stray list entry");
+    assert!(ecad_electrical::locations::designations::designation_of(&doc, Aspect::Location, "+NEWPLACE").is_none(), "no stray list entry");
 }
 
 fn scope_words(h: &mut H, before: &Document, ops: &[Op]) -> String {

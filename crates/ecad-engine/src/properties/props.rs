@@ -206,7 +206,7 @@ pub fn view(p: &Project, page: Option<PageId>, selection: &[Handle]) -> PropsVie
         for c in &k.devices {
             v.deps.extend(doc.representations_of(Subject::Device(*c)).map(|(_, r)| ObjectRef::Page(r.page)));
         }
-        // Codes come from the project's list, and an unset value's proposal from the
+        // Tags come from the project's list, and an unset value's proposal from the
         // selected symbol's page (its boxes and values) and the project's.
         v.deps.insert(ObjectRef::Project);
         // A slot's Node row shows its node's tag.
@@ -217,7 +217,7 @@ pub fn view(p: &Project, page: Option<PageId>, selection: &[Handle]) -> PropsVie
         v.sections.push(device_section(doc, &ecad_drawing_style::REGISTRY, Some(p.derived().plc(doc)), &k.devices, k.symbol));
     } else if !k.boxes.is_empty() {
         // An aid has no `ObjectRef`, so an aid op rebuilds the view
-        // (`ecad_electrical::properties::view`). Devices inside and codes: its page and the list.
+        // (`ecad_electrical::properties::view`). Devices inside and tags: its page and the list.
         v.deps.insert(ObjectRef::Project);
         for b in &k.boxes {
             v.deps.extend(doc.representations_of(Subject::Aid(*b)).map(|(_, r)| ObjectRef::Page(r.page)));

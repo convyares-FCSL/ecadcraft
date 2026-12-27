@@ -128,14 +128,14 @@ fn nothing_goes_on_a_door_the_enclosure_does_not_have() {
 #[test]
 fn a_location_with_an_enclosure_stays() {
     let mut h = H::new(SEED);
-    h.run("designationadd", json!({"aspect": "location", "code": "+CP1"})).unwrap();
-    h.run("designationadd", json!({"aspect": "location", "code": "+CP2"})).unwrap();
+    h.run("designationadd", json!({"aspect": "location", "tag": "+CP1"})).unwrap();
+    h.run("designationadd", json!({"aspect": "location", "tag": "+CP2"})).unwrap();
     h.run("enclosure", json!({"location": "+CP1"})).unwrap();
 
-    let err = h.run("designationremove", json!({"aspect": "location", "code": "+CP1"})).unwrap_err();
+    let err = h.run("designationremove", json!({"aspect": "location", "tag": "+CP1"})).unwrap_err();
     assert!(err.contains("has an enclosure"), "{err}");
     h.run("designationremove", json!({"aspect": "location", "unused": true})).unwrap();
-    let codes: Vec<String> = h.doc().project().locations.iter().map(|l| l.code.to_string()).collect();
+    let codes: Vec<String> = h.doc().project().locations.iter().map(|l| l.tag.to_string()).collect();
     assert_eq!(codes, vec!["+CP1".to_string()], "+CP2 was unused, +CP1 has the enclosure");
 }
 
@@ -215,7 +215,7 @@ fn a_dimensions_ends_are_on_its_own_face() {
 #[test]
 fn place_from_list_on_a_new_location_says_how_to_give_it_devices() {
     let mut h = H::new(SEED);
-    h.run("designationadd", json!({"aspect": "location", "code": "+CP1"})).unwrap();
+    h.run("designationadd", json!({"aspect": "location", "tag": "+CP1"})).unwrap();
     let v = h.run("newpage", json!({"location": "+CP1"})).unwrap();
     let page: PageId = id(&v, "page");
     h.activate(page);

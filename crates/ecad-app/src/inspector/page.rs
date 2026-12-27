@@ -342,7 +342,7 @@ fn summary_of(v: &PageView, b: Block) -> String {
         Block::WireColours => n(v.wire_rows.iter().filter(|r| r.shown).count(), "row", "rows"),
         Block::SymbolLegend => n(v.legend_rows.iter().filter(|r| r.shown).count(), "row", "rows"),
         Block::Revisions => n(v.revisions.len(), "issued", "issued"),
-        Block::StructureCodes | Block::CustomerSite => String::new(),
+        Block::StructureTags | Block::CustomerSite => String::new(),
     }
 }
 
@@ -382,7 +382,7 @@ fn editor_of(v: &PageView, b: Block, writable: bool) -> Option<crate::shell::tab
             e.link = Some(tr!("inspector.page.edit_in_revisions"));
             e
         }
-        Block::StructureCodes | Block::CustomerSite => return None,
+        Block::StructureTags | Block::CustomerSite => return None,
     })
 }
 

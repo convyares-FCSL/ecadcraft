@@ -1,5 +1,5 @@
 //! The cable list and cable-type list pages on the demo (docs/user/reports.md, "Cables" and "Cable types"): the
-//! columns and order the project chooses, a location named by its code and description, spare cores counted, long
+//! columns and order the project chooses, a location named by its tag and description, spare cores counted, long
 //! text wrapped in its column, and a used length that sums what is known and says what is not.
 
 use ecad_electrical::checks::{Kind, Object};
@@ -64,9 +64,9 @@ fn the_cable_lists_take_the_projects_columns_and_name_each_location() {
     let (cols, rows, _) = laid(&mut h, cables, GenKind::Report);
     assert_eq!(cols, ["Tag", "Description", "From location", "To location", "Manufacturer", "Manufacturer Part No", "Length (m)"]);
     assert!(rows.iter().all(|r| r.cells.len() <= cols.len()), "no cell beyond the columns");
-    // A location prints as its code and its description.
-    run(&mut h, "designationedit", json!({"aspect": "location", "code": "+CP1", "description": "Control panel"}));
-    run(&mut h, "designationedit", json!({"aspect": "location", "code": "+JB1", "description": "Junction box"}));
+    // A location prints as its tag and its description.
+    run(&mut h, "designationedit", json!({"aspect": "location", "tag": "+CP1", "description": "Control panel"}));
+    run(&mut h, "designationedit", json!({"aspect": "location", "tag": "+JB1", "description": "Junction box"}));
     let (cols, rows, _) = laid(&mut h, cables, GenKind::Report);
     let w01 = &rows[row_of(&rows, "-W01")];
     let mut ends = [w01.cells[col(&cols, "From location")].clone(), w01.cells[col(&cols, "To location")].clone()];
@@ -163,7 +163,7 @@ fn the_used_length_sums_the_known_lengths_and_says_how_many_have_none() {
 #[test]
 fn the_cable_types_of_a_place_are_of_the_cables_with_an_end_in_it() {
     let (_tmp, mut h, _) = demo("cable-types-place");
-    run(&mut h, "designationadd", json!({"aspect": "location", "code": "+CP8", "description": ""}));
+    run(&mut h, "designationadd", json!({"aspect": "location", "tag": "+CP8", "description": ""}));
     run(
         &mut h,
         "cablenew",
@@ -204,7 +204,7 @@ fn the_cable_types_of_a_place_are_of_the_cables_with_an_end_in_it() {
 fn a_cable_between_two_places_is_on_the_list_of_both() {
     use ecad_electrical::releases::release;
     let (_tmp, mut h, _) = demo("cable-list-place");
-    run(&mut h, "designationadd", json!({"aspect": "location", "code": "+CP8", "description": "Pump house"}));
+    run(&mut h, "designationadd", json!({"aspect": "location", "tag": "+CP8", "description": "Pump house"}));
     for (tag, length, from, to) in [("-W50", 9, "+CP1", "+CP8"), ("-W51", 70, "+CP8", "+CP8"), ("-W52", 8, "+CP1", "+CP1")] {
         run(&mut h, "cablenew", json!({"tag": tag, "length": length, "from": {"location": from}, "to": {"location": to}}));
     }

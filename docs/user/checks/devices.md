@@ -151,7 +151,7 @@ functions`.
 
 ## Function or location no longer in the list
 
-**What it means.** Something names a function or a location that the project's list no longer has. It prints no code, and is in no list by
+**What it means.** Something names a function or a location that the project's list no longer has. It prints no tag, and is in no list by
 location.
 
 **The rule.** The function and location stored on a device, a location box, a page, a cable's end, an enclosure, a loose part and the

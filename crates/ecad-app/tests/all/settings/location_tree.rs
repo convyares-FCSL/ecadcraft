@@ -40,17 +40,17 @@ fn ok(h: &mut H, line: &str) {
 }
 
 /// A project with these locations, Devices ▸ Structure shown.
-fn with(codes: &[&str]) -> H {
+fn with(tags: &[&str]) -> H {
     let mut h = window(Deltas::default());
-    add(&mut h, codes);
+    add(&mut h, tags);
     h.state_mut().open_structure(None);
     h.run_steps(4);
     h
 }
 
-fn add(h: &mut H, codes: &[&str]) {
-    for code in codes {
-        ok(h, &format!(r#"designationadd {{"aspect": "location", "code": "{code}"}}"#));
+fn add(h: &mut H, tags: &[&str]) {
+    for tag in tags {
+        ok(h, &format!(r#"designationadd {{"aspect": "location", "tag": "{tag}"}}"#));
     }
 }
 
@@ -123,12 +123,12 @@ fn menu(h: &mut H, name: &str, item: &str) {
     h.run_steps(4);
 }
 
-/// Put a coil at `code`, in this order down the page.
-fn device_at(h: &mut H, n: i32, code: &str) {
+/// Put a coil at `tag`, in this order down the page.
+fn device_at(h: &mut H, n: i32, tag: &str) {
     let before: Vec<_> = doc(h).devices().keys().copied().collect();
     ok(h, &format!(r#"place {{"symbol": "coil", "at": [{}, 150]}}"#, 40 + 30 * n));
     let c = *doc(h).devices().keys().find(|k| !before.contains(k)).expect("the device placed");
-    ok(h, &format!(r#"setlocation {{"device": "{}", "value": "{code}"}}"#, c.hex()));
+    ok(h, &format!(r#"setlocation {{"device": "{}", "value": "{tag}"}}"#, c.hex()));
 }
 
 /// An entry folds away what is under it, and its count then tells what is at it from what is under it.
@@ -264,7 +264,7 @@ fn removing_a_branch_asks_once_and_a_used_one_stays() {
     pick(&mut h, "+B");
     key(&mut h, Modifiers::NONE, Key::Delete);
     assert_eq!(listed(&mut h), ["+A", "+A+X", "+A+Y"]);
-    ok(&mut h, r#"designationadd {"aspect": "location", "code": "+B"}"#);
+    ok(&mut h, r#"designationadd {"aspect": "location", "tag": "+B"}"#);
     device_at(&mut h, 0, "+A+X");
     pick(&mut h, "+A");
     key(&mut h, Modifiers::NONE, Key::Delete);
@@ -273,7 +273,7 @@ fn removing_a_branch_asks_once_and_a_used_one_stays() {
     assert!(why.contains("Here and under it") && why.contains("1 device"), "{why}");
 }
 
-/// A code typed in the tree changes that level only.
+/// A tag typed in the tree changes that level only.
 #[test]
 fn a_code_typed_in_its_cell_changes_that_level() {
     let mut h = with(&["+A+X+Q", "+B"]);
@@ -293,10 +293,10 @@ fn a_code_typed_in_its_cell_changes_that_level() {
 fn a_thousand_entries_are_laid_out_once() {
     let mut h = window(Deltas::default());
     let path = |r: usize, c: usize| format!("+R{r}+CP{c}");
-    ok(&mut h, r#"designationadd {"aspect": "location", "code": "+R1"}"#);
+    ok(&mut h, r#"designationadd {"aspect": "location", "tag": "+R1"}"#);
     for r in 1..=40 {
         for c in 1..=24 {
-            let e = h.state_mut().submit_command(&format!(r#"designationadd {{"aspect": "location", "code": "{}"}}"#, path(r, c)));
+            let e = h.state_mut().submit_command(&format!(r#"designationadd {{"aspect": "location", "tag": "{}"}}"#, path(r, c)));
             assert!(e.is_none(), "{e:?}");
         }
     }
@@ -316,7 +316,7 @@ fn a_thousand_entries_are_laid_out_once() {
     assert_eq!(work(&h), before, "moving the pointer lays nothing out again");
 }
 
-/// The Location box's list on a device tells two cabinets of one code apart by their rooms, and a path that is not there yet
+/// The Location box's list on a device tells two cabinets of one tag apart by their rooms, and a path that is not there yet
 /// is offered and adds its levels.
 #[test]
 fn a_device_picks_its_location_from_the_same_tree() {
@@ -382,14 +382,14 @@ fn look_check_the_location_tree() {
     let deltas = Deltas::default();
     let mut h = window(deltas.clone());
     add(&mut h, &["+SITE+PLANT+CP1", "+SITE+PLANT+CP2", "+SITE+PLANT+CP10", "+SITE+YARD+CP1", "+SITE+YARD+JB1", "+SITE+OFFICE"]);
-    ok(&mut h, r#"designationedit {"aspect": "location", "code": "+SITE", "description": "Filling station"}"#);
-    ok(&mut h, r#"designationedit {"aspect": "location", "code": "+PLANT", "description": "Plant room"}"#);
-    ok(&mut h, r#"designationedit {"aspect": "location", "code": "+YARD", "description": "Outside"}"#);
-    ok(&mut h, r#"designationedit {"aspect": "location", "code": "+SITE+PLANT+CP1", "description": "Main cabinet"}"#);
-    ok(&mut h, r#"designationedit {"aspect": "location", "code": "+SITE+YARD+CP1", "description": "Pump cabinet"}"#);
-    ok(&mut h, r#"designationadd {"aspect": "function", "code": "=FILL=PUMP"}"#);
-    for (n, code) in ["+SITE+PLANT+CP1", "+SITE+PLANT+CP1", "+SITE+PLANT+CP2", "+SITE+YARD+CP1", "+SITE+YARD+JB1", "+SITE+YARD"].iter().enumerate() {
-        device_at(&mut h, n as i32, code);
+    ok(&mut h, r#"designationedit {"aspect": "location", "tag": "+SITE", "description": "Filling station"}"#);
+    ok(&mut h, r#"designationedit {"aspect": "location", "tag": "+PLANT", "description": "Plant room"}"#);
+    ok(&mut h, r#"designationedit {"aspect": "location", "tag": "+YARD", "description": "Outside"}"#);
+    ok(&mut h, r#"designationedit {"aspect": "location", "tag": "+SITE+PLANT+CP1", "description": "Main cabinet"}"#);
+    ok(&mut h, r#"designationedit {"aspect": "location", "tag": "+SITE+YARD+CP1", "description": "Pump cabinet"}"#);
+    ok(&mut h, r#"designationadd {"aspect": "function", "tag": "=FILL=PUMP"}"#);
+    for (n, tag) in ["+SITE+PLANT+CP1", "+SITE+PLANT+CP1", "+SITE+PLANT+CP2", "+SITE+YARD+CP1", "+SITE+YARD+JB1", "+SITE+YARD"].iter().enumerate() {
+        device_at(&mut h, n as i32, tag);
     }
     h.state_mut().open_structure(None);
     h.run_steps(5);

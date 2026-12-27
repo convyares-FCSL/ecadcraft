@@ -166,7 +166,7 @@ The kinds:
 
 | Kind | Shows |
 | --- | --- |
-| Cover | The project title, customer and site, Notes, Wire colours, Symbol legend, Revisions, Structure codes |
+| Cover | The project title, customer and site, Notes, Wire colours, Symbol legend, Revisions, Structure tags |
 | Contents | Every page in book order with its Rev and Date (the book's newest issued revision), title and folder; a report's every sheet on a line of its own (its own number) |
 | Revision history | The issued revisions, newest first, or oldest first with **Revisions page order** (`revisions.page.order`) |
 | Parts list | The BOM, one block per location (see [Reports](reports.md)) |
@@ -237,7 +237,7 @@ renamepage {"page": "<page id>", "title": "Supply"}
 pageprops {"number": "105", "title": "Supply", "sheet": "A2"}
 projectprops {"title": "Pump station", "drawing_number": "D-100", "sheet": "A3", "page_number_step": 1}
 projectprops {"props": {"cover.notes": "..."}}
-setdefault {"key": "front.cover.structure_codes", "level": "project", "value": "yes"}
+setdefault {"key": "front.cover.structure_tags", "level": "project", "value": "yes"}
 newfolder {"name": "Schematic"}
 folderprops {"folder": "<folder id>", "start": "100"}
 renumberpages {}

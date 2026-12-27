@@ -41,7 +41,7 @@ pub enum KindOf {
     Generated(GenKind),
     /// A page of this report.
     Report(ReportId),
-    /// A location's panel layout page, by its code (`+CP1`).
+    /// A location's panel layout page, by its tag (`+CP1`).
     Location(String),
     /// Panel layout's **New location…**: Settings ▸ Project info, its location row open.
     NewLocation,
@@ -67,7 +67,7 @@ impl KindRow {
             (KindOf::Generated(k), Some(s)) => format!("ecad.newpage.kind.{}-{s}", ecad_model::Word::word(*k)),
             (KindOf::Generated(k), None) => format!("ecad.newpage.kind.{}", ecad_model::Word::word(*k)),
             (KindOf::Report(id), _) => format!("ecad.newpage.report.{}", id.hex()),
-            (KindOf::Location(code), _) => format!("ecad.newpage.location.{code}"),
+            (KindOf::Location(tag), _) => format!("ecad.newpage.location.{tag}"),
             (KindOf::NewLocation, _) => "ecad.newpage.location.new".to_string(),
         }
     }
@@ -80,11 +80,11 @@ fn location_rows(doc: &ecad_model::Document, book: &Book) -> Vec<KindRow> {
     let mut out: Vec<KindRow> = entries(doc, Aspect::Location)
         .into_iter()
         .map(|l| {
-            let code = l.designation;
-            let label = l.description.map_or_else(|| code.clone(), |d| format!("{code} \u{b7} {d}"));
+            let tag = l.designation;
+            let label = l.description.map_or_else(|| tag.clone(), |d| format!("{tag} \u{b7} {d}"));
             let id = ecad_model::hex_id(&l.key).map(ecad_model::LocationId);
             let page = id.and_then(|id| ecad_electrical::panel::enclosure_at(doc, id)).and_then(|e| ecad_electrical::panel::page_of(doc, e));
-            KindRow { label, kind: KindOf::Location(code), style: None, in_book: page.map(|p| book.number(doc, p)).into_iter().collect() }
+            KindRow { label, kind: KindOf::Location(tag), style: None, in_book: page.map(|p| book.number(doc, p)).into_iter().collect() }
         })
         .collect();
     // With no locations, the one row says why the list is empty.
@@ -223,8 +223,8 @@ impl App {
                 }
             }
             Some((KindOf::Report(id), _)) => v["report"] = json!(id.hex()),
-            Some((KindOf::Location(code), _)) => {
-                v["location"] = json!(code);
+            Some((KindOf::Location(tag), _)) => {
+                v["location"] = json!(tag);
                 location = true;
             }
             Some((KindOf::NewLocation, _)) => {

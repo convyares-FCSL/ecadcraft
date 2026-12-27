@@ -81,7 +81,7 @@ pub struct DeviceEntry {
     pub group: String,
     pub description: String,
     /// The six device properties ([`PROPERTIES`]) as shown, in that order (`None`: not set): a
-    /// function or location as its code (`+CP1`, `?` for one that names no entry), never its key.
+    /// function or location as its tag (`+CP1`, `?` for one that names no entry), never its key.
     pub properties: Vec<Option<String>>,
     /// Its symbols, in page order, then column.
     pub symbols: Vec<SymbolEntry>,

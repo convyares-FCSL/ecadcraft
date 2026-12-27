@@ -35,7 +35,7 @@ fn start(s: &Session, aspect: Aspect) -> R<Box<dyn Interactive>> {
     can_start(s)?;
     let page_default = read(s, |p, page| {
         let doc = p.ledger.document();
-        // A stored entry key, shown by its code.
+        // A stored entry key, shown by its tag.
         let stored = ecad_electrical::locations::designations::inherited_key(doc, page, aspect);
         Ok(ecad_electrical::locations::designations::shown(doc, aspect, stored.as_deref()))
     })

@@ -30,20 +30,20 @@ fn location_and_list_commands_through_execute() {
     assert_eq!(v["location"], "+CP1");
     let (label, ops) = last_by_agent(&mut c);
     assert_eq!(label, "Set location +CP1");
-    assert!(ops.iter().any(|o| matches!(o, Op::AddDesignation(e) if e.code().as_str() == "+CP1")), "entry added");
+    assert!(ops.iter().any(|o| matches!(o, Op::AddDesignation(e) if e.tag().as_str() == "+CP1")), "entry added");
     assert!(
         ops.iter().any(|o| matches!(o, Op::ModifyDevice { after, .. } if matches!(after.location, ecad_model::document::book::Place::Manual(_))))
     );
     c.exec("setfunction", json!({"device": k, "value": "=F1"}));
     assert_eq!(last_by_agent(&mut c).0, "Set function =F1");
-    c.exec("designationadd", json!({"aspect": "location", "code": "+CP2", "description": "Field"}));
+    c.exec("designationadd", json!({"aspect": "location", "tag": "+CP2", "description": "Field"}));
     assert_eq!(last_by_agent(&mut c).0, "Add location +CP2");
-    c.exec("designationedit", json!({"aspect": "location", "code": "+CP1", "to": "+CP10"}));
+    c.exec("designationedit", json!({"aspect": "location", "tag": "+CP1", "to": "+CP10"}));
     assert_eq!(last_by_agent(&mut c).0, "Rename location +CP1 → +CP10");
     c.exec("designationmerge", json!({"aspect": "location", "from": "+CP10", "into": "+CP2"}));
     assert_eq!(last_by_agent(&mut c).0, "Merge location +CP10 into +CP2 (1 device)");
-    c.exec("designationadd", json!({"aspect": "function", "code": "=SPARE"}));
-    c.exec("designationremove", json!({"aspect": "function", "code": "=SPARE"}));
+    c.exec("designationadd", json!({"aspect": "function", "tag": "=SPARE"}));
+    c.exec("designationremove", json!({"aspect": "function", "tag": "=SPARE"}));
     assert_eq!(last_by_agent(&mut c).0, "Remove function =SPARE");
     let v = c.exec("designations", json!({}));
     assert_eq!(v["locations"]["entries"].as_array().map(Vec::len), Some(1), "{v}");
@@ -95,11 +95,11 @@ fn with_writes_off_the_location_writes_are_refused_and_the_list_reads() {
     for (cmd, params) in [
         ("setlocation", json!({"device": "1", "value": "+CP1"})),
         ("setfunction", json!({"device": "1", "value": "=F1"})),
-        ("designationadd", json!({"aspect": "location", "code": "+CP1"})),
-        ("designationedit", json!({"aspect": "location", "code": "+CP1", "to": "+CP2"})),
+        ("designationadd", json!({"aspect": "location", "tag": "+CP1"})),
+        ("designationedit", json!({"aspect": "location", "tag": "+CP1", "to": "+CP2"})),
         ("designationmerge", json!({"aspect": "location", "from": "+CP1", "into": "+CP2"})),
         ("designationmove", json!({"aspect": "location", "from": "+CP1", "parent": null})),
-        ("designationremove", json!({"aspect": "location", "code": "+CP1"})),
+        ("designationremove", json!({"aspect": "location", "tag": "+CP1"})),
         ("place", json!({"symbol": "coil", "at": [0, 0], "location": "move", "function": "keep"})),
         ("locationbox", json!({"location": "+CP1", "corners": [[0, 0], [20, 20]], "proposal": "propose"})),
         ("functionbox", json!({"function": "=F1", "corners": [[0, 0], [20, 20]], "proposal": "propose"})),
@@ -130,9 +130,9 @@ fn the_list_replies_read_as_their_types() {
     use crate::common::as_reply;
     use ecad_electrical::locations::commands::designations::{DesignationChanged, DesignationmergeReply, DesignationremoveReply, DesignationsReply};
     let mut c = writer(WRITER_SEED);
-    let a: DesignationChanged = as_reply(c.exec("designationadd", json!({"aspect": "location", "code": "+CP1", "description": "Panel 1"})));
-    assert!(a.changed && a.code == "+CP1");
-    let b: DesignationChanged = as_reply(c.exec("designationadd", json!({"aspect": "location", "code": "+CP2"})));
+    let a: DesignationChanged = as_reply(c.exec("designationadd", json!({"aspect": "location", "tag": "+CP1", "description": "Panel 1"})));
+    assert!(a.changed && a.tag == "+CP1");
+    let b: DesignationChanged = as_reply(c.exec("designationadd", json!({"aspect": "location", "tag": "+CP2"})));
     let e: DesignationChanged = as_reply(c.exec("designationedit", json!({"aspect": "location", "key": b.key, "description": null})));
     assert!(!e.changed);
     let list: DesignationsReply = as_reply(c.exec("designations", json!({"aspect": "location"})));
@@ -141,8 +141,8 @@ fn the_list_replies_read_as_their_types() {
     assert!(both.functions.is_some());
     let m: DesignationmergeReply = as_reply(c.exec("designationmerge", json!({"aspect": "location", "from": "+CP2", "into": "+CP1"})));
     assert_eq!(m.merged.iter().map(|p| (p.from.as_str(), p.into.as_str())).collect::<Vec<_>>(), [("+CP2", "+CP1")]);
-    c.exec("designationadd", json!({"aspect": "function", "code": "=F9"}));
-    let r: DesignationremoveReply = as_reply(c.exec("designationremove", json!({"aspect": "function", "code": "=F9"})));
+    c.exec("designationadd", json!({"aspect": "function", "tag": "=F9"}));
+    let r: DesignationremoveReply = as_reply(c.exec("designationremove", json!({"aspect": "function", "tag": "=F9"})));
     assert_eq!(r, DesignationremoveReply { changed: true, removed: vec!["=F9".into()] });
     let r: DesignationremoveReply = as_reply(c.exec("designationremove", json!({"unused": true})));
     assert_eq!(r, DesignationremoveReply { changed: true, removed: vec!["+CP1".into()] });
@@ -160,33 +160,33 @@ fn the_tree_commands_are_one_transaction_each_by_the_agent() {
         assert!(matches!(c.log().last().unwrap().author, ecad_model::Author::Agent(_)), "{cmd}: by the agent");
         v
     };
-    one("designationadd", json!({"aspect": "location", "code": "+R1"}));
-    let v = one("designationadd", json!({"aspect": "location", "code": "+CP1", "parent": "+R1"}));
-    assert_eq!((v["code"].as_str(), v["designation"].as_str()), (Some("+CP1"), Some("+R1+CP1")));
-    one("designationadd", json!({"aspect": "location", "code": "+R2+CP1"}));
+    one("designationadd", json!({"aspect": "location", "tag": "+R1"}));
+    let v = one("designationadd", json!({"aspect": "location", "tag": "+CP1", "parent": "+R1"}));
+    assert_eq!((v["tag"].as_str(), v["designation"].as_str()), (Some("+CP1"), Some("+R1+CP1")));
+    one("designationadd", json!({"aspect": "location", "tag": "+R2+CP1"}));
     let v = one("designationmove", json!({"aspect": "location", "from": "+R2", "parent": "+R1"}));
     assert_eq!(v["designation"], "+R1+R2");
     one("designationmove", json!({"aspect": "location", "from": "+R1+R2", "parent": null}));
     let v = one("designationmerge", json!({"aspect": "location", "from": "+R2", "into": "+R1"}));
     assert_eq!(v["merged"][1]["from"], "+R2+CP1", "{v}");
-    c.refused("execute", json!({"command": "designationremove", "params": {"aspect": "location", "code": "+R1"}}));
-    let v = c.exec("designationremove", json!({"aspect": "location", "code": "+R1", "children": true}));
+    c.refused("execute", json!({"command": "designationremove", "params": {"aspect": "location", "tag": "+R1"}}));
+    let v = c.exec("designationremove", json!({"aspect": "location", "tag": "+R1", "children": true}));
     assert_eq!(v["removed"], json!(["+R1", "+R1+CP1"]));
 }
 
 #[test]
 fn the_set_and_conflicts_replies_read_as_their_types() {
     use crate::common::as_reply;
-    use ecad_electrical::locations::commands::locations::{ConflictsReply, SetAspectReply, SetCode, SetCount};
+    use ecad_electrical::locations::commands::locations::{ConflictsReply, SetAspectReply, SetCount, SetTag};
     let mut c = writer(WRITER_SEED);
     let k = hex(&c.exec("place", json!({"symbol": "coil", "at": [50, 50]})), "device");
     let r: SetAspectReply = as_reply(c.exec("setlocation", json!({"device": k, "value": "+CP1"})));
     assert!(r.changed && r.count == SetCount::Devices { devices: 1 }, "{r:?}");
-    assert!(matches!(&r.code, SetCode::Location { location: Some(l), location_key: Some(_) } if l == "+CP1"), "{r:?}");
+    assert!(matches!(&r.tag, SetTag::Location { location: Some(l), location_key: Some(_) } if l == "+CP1"), "{r:?}");
     let r: SetAspectReply = as_reply(c.exec("setfunction", json!({"device": k, "value": "=F1"})));
-    assert!(matches!(&r.code, SetCode::Function { function: Some(f), .. } if f == "=F1"), "{r:?}");
+    assert!(matches!(&r.tag, SetTag::Function { function: Some(f), .. } if f == "=F1"), "{r:?}");
     let r: SetAspectReply = as_reply(c.exec("setfunction", json!({"device": k, "value": null})));
-    assert!(matches!(r.code, SetCode::Function { function: None, function_key: None }), "{r:?}");
+    assert!(matches!(r.tag, SetTag::Function { function: None, function_key: None }), "{r:?}");
     let l: ConflictsReply = as_reply(c.exec("conflicts", json!({})));
     assert!(matches!(&l, ConflictsReply::List { conflicts } if conflicts.location.conflicts.is_empty()), "{l:?}");
     let s: ConflictsReply = as_reply(c.exec("conflicts", json!({"answer": "move"})));

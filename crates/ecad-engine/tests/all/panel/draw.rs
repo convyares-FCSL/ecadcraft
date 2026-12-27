@@ -15,7 +15,7 @@ use ecad_model::objects::panel::{
     RailProfile, Scale, Size2, Size3, TrunkingStyle,
 };
 use ecad_model::{
-    Device, DeviceId, Document, EnclosureId, Form, ListCode, Location, LocationId, Op, Page, PageId, PageKind, PanelItemId, Representation,
+    Device, DeviceId, Document, EnclosureId, Form, ListTag, Location, LocationId, Op, Page, PageId, PageKind, PanelItemId, Representation,
     RepresentationId, Role, Subject,
 };
 
@@ -57,7 +57,7 @@ fn footprint(d: DeviceId, face: Face, at: FacePt, rail: Option<PanelItemId>) -> 
 fn project() -> Document {
     let mut doc = Document::default();
     doc.edit_parts(|p| {
-        p.project.locations = vec![Location::new(LOC, ListCode::new("+CP1").unwrap())];
+        p.project.locations = vec![Location::new(LOC, ListTag::new("+CP1").unwrap())];
         p.enclosures.insert(ENC, Enclosure::new(LOC, Size3::new(600.0, 800.0, 250.0), Size2::new(530.0, 730.0)));
         p.pages.insert(
             PAGE,

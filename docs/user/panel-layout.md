@@ -212,9 +212,9 @@ there, end brackets included, while its positions stay the same, and its numbers
 ## Add the page
 
 **+** ▸ **Panel layout** lists the locations; pick one. Its last row, **New location…** (**No locations yet: add
-one…** in a project with none), opens Settings ▸ Project info scrolled to a new location row, ready: type the code
+one…** in a project with none), opens Settings ▸ Project info scrolled to a new location row, ready: type the tag
 (`+CP1`) and press Enter, then come back to **+** ▸ **Panel layout**. A location box on a drawn page
-adds its code to the list too. `newpage {"location":"+CP1"}` opens the location's panel layout page, making it first when it has none: a
+adds its tag to the list too. `newpage {"location":"+CP1"}` opens the location's panel layout page, making it first when it has none: a
 location with no enclosure gets one of the standard's sizes, and the page is added at its page type's scale
 (`panel`, 1:4), in one transaction (`Added page 301 (Panel layout +CP1, 1:4).`). A second time opens the
 same page and records nothing. The page type alone does not make one: `newpage {"type":"panel"}` is refused
@@ -354,7 +354,7 @@ warning colour when the device has none. Click a row to start placing that devic
   on the panel, or mounted `elsewhere`, is refused.
 - Placing (or moving) a device proposes the enclosure's location: an unset location is set in the same
   transaction (`Placed -K01 on +CP1 plate; -K01 is now in +CP1.`); a location under the enclosure's stays, unasked; another is left and listed
-  (`location: "move"` sets it, `"keep"` proposes nothing, a code sets that code).
+  (`location: "move"` sets it, `"keep"` proposes nothing, a tag sets that tag).
 - `panelmove {"device":"-K01","by":[10,0]}` or `{"item":"<id>","by":[0,-100]}` moves a footprint or an item;
   `face` moves it to that face too. Only `panelmove` changes an item's face: `rail {"item":…,"face":…}`
   is refused, so a rail never leaves its devices behind. Moved along its rail, a footprint stays on it and as far off its

@@ -16,7 +16,7 @@ fn a_scale_at_which_the_plate_overflows_is_refused_naming_one_that_fits() {
     h.state_mut().open_project(&path).unwrap();
     h.run_steps(3);
     let run = |h: &mut egui_kittest::Harness<'static, ecad_app::shell::app::App>, c: &str, v: serde_json::Value| h.state_mut().cad.run(c, v);
-    run(&mut h, "designationadd", json!({"aspect": "location", "code": "+P1"})).unwrap();
+    run(&mut h, "designationadd", json!({"aspect": "location", "tag": "+P1"})).unwrap();
     run(&mut h, "enclosure", json!({"location": "+P1", "plate": "560x1110", "door": "none"})).unwrap();
     let page = run(&mut h, "newpage", json!({"location": "+P1"})).unwrap()["page"].as_str().unwrap().to_string();
     let page = ecad_model::PageId::parse(&page).unwrap();
@@ -44,7 +44,7 @@ fn rails_are_numbered_top_to_bottom() {
     let run = |h: &mut egui_kittest::Harness<'static, ecad_app::shell::app::App>, c: &str, v: serde_json::Value| h.state_mut().cad.run(c, v);
     // A location of its own (the demo's +CP1 has a rail already).
     let before: Vec<_> = doc(&mut h).enclosures().keys().copied().collect();
-    run(&mut h, "designationadd", json!({"aspect": "location", "code": "+P1"})).unwrap();
+    run(&mut h, "designationadd", json!({"aspect": "location", "tag": "+P1"})).unwrap();
     run(&mut h, "enclosure", json!({"location": "+P1", "plate": "560x1110", "door": "none"})).unwrap();
     run(&mut h, "newpage", json!({"location": "+P1"})).unwrap();
     // Six rails drawn bottom first, then the rest out of order.

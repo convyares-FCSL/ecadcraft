@@ -247,7 +247,7 @@ fn panel_page(params: NewpageParams, location: &str, s: &mut Session) -> Result<
 #[derive(Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct DeleteenclosureParams {
-    /// The location, by its code (`+CP1`).
+    /// The location, by its tag (`+CP1`).
     pub location: String,
 }
 

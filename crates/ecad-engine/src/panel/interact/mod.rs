@@ -45,7 +45,7 @@ pub(crate) struct PanelPage {
     pub(crate) id: EnclosureId,
     pub(crate) enclosure: Enclosure,
     pub(crate) layout: FaceLayout,
-    /// The enclosure's location code (`+CP1`), which the JSON forms name it by.
+    /// The enclosure's location tag (`+CP1`), which the JSON forms name it by.
     pub(crate) code: String,
     /// The standard's snap step, face millimetres.
     pub(crate) snap: f64,

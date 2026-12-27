@@ -78,7 +78,7 @@ pub(crate) struct BoxPlan {
 /// conflicts (`mode`: propose, move or keep).
 ///
 /// # Errors
-/// No such page or item, an outline that is not a box, a value that is not a valid code, or
+/// No such page or item, an outline that is not a box, a value that is not a valid tag, or
 /// neither value given.
 pub(crate) fn plan_box(
     doc: &ecad_model::Document, ids: &mut IdAllocator, page: PageId, function: Option<&str>, location: Option<&str>, shape: Shape, mode: &Mode,
@@ -131,9 +131,9 @@ pub struct BoxConflict {
     pub tag: String,
     /// Function or location.
     pub aspect: Aspect,
-    /// Its stored code.
+    /// Its stored tag.
     pub from: String,
-    /// The box's code.
+    /// The box's tag.
     pub proposed: String,
 }
 

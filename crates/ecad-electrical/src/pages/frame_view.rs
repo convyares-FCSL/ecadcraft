@@ -7,7 +7,7 @@
 //! After the commit, while a frame is shown on page `p`:
 //! - Every effect of `crate::pages::frames::touched_by` for `p` and what it showed: the sheet or unit
 //!   settings, the text and frame style choices, a frame, text or page style record, the standard,
-//!   the project's info, issue or a code it shows, a bound project key or a revision setting, a
+//!   the project's info, issue or a tag it shows, a bound project key or a revision setting, a
 //!   property of `p`, `p` changed or moved, a page or folder added, removed or moved, a version.
 //! - A revision cloud added, removed or changed in place: its triangle ([`crate::releases::clouds::touched_by`]).
 //! - Every other effect, and every effect while no frame is shown, changes nothing.

@@ -461,7 +461,7 @@ pub(super) fn box_checks(doc: &Document, a: ecad_model::AidId, b: &ecad_model::L
     let (page, at) = doc.representations_of(Subject::Aid(a)).next().map_or((None, None), |(_, r)| (Some(r.page), crate::locations::anchor(doc, r)));
     Aspect::ALL
         .into_iter()
-        .filter(|x| d::box_key(b, *x).is_some_and(|k| d::code_of(doc, *x, &k).is_none()))
+        .filter(|x| d::box_key(b, *x).is_some_and(|k| d::designation_of(doc, *x, &k).is_none()))
         .map(|x| Check {
             kind: Kind::DesignationMissing,
             page,

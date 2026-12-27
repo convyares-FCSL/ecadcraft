@@ -1,9 +1,9 @@
-//! Locations and functions of one code: two entries with one code under one parent are one place, whatever their ids, and
+//! Locations and functions of one tag: two entries with one tag under one parent are one place, whatever their ids, and
 //! a project never holds both.
 //!
-//! An entry one side added takes the id of the other side's entry of that code, wherever its side names it, before the
+//! An entry one side added takes the id of the other side's entry of that tag, wherever its side names it, before the
 //! sides are compared: what is left is an ordinary merge of one entry. Only its own side can name an added entry, so
-//! nothing else changes. Two entries that were there before the fork stay two, and [`ask_whose_code`] asks.
+//! nothing else changes. Two entries that were there before the fork stay two, and [`ask_whose_tag`] asks.
 
 use std::collections::BTreeMap;
 
@@ -16,7 +16,7 @@ use crate::{Document, ListEntry};
 
 use super::state::*;
 
-/// The sides with their entries of one code made one: a side is `None` when it stays as it is.
+/// The sides with their entries of one tag made one: a side is `None` when it stays as it is.
 #[derive(Default)]
 pub(super) struct OnePlace {
     pub(super) target: Option<Document>,
@@ -28,7 +28,7 @@ pub(super) struct OnePlace {
 /// The ids that go and the ids they become.
 type Ids<I> = BTreeMap<I, I>;
 
-/// What `inp`'s sides are with their entries of one code made one.
+/// What `inp`'s sides are with their entries of one tag made one.
 pub(super) fn of(inp: &Inputs<'_>) -> OnePlace {
     let mut out = OnePlace::default();
     if !inp.scope.project {
@@ -57,15 +57,15 @@ pub(super) fn of(inp: &Inputs<'_>) -> OnePlace {
     out
 }
 
-fn same_code<I>(x: &ListEntry<I>, y: &ListEntry<I>) -> bool {
-    x.code.as_str().to_uppercase() == y.code.as_str().to_uppercase()
+fn same_tag<I>(x: &ListEntry<I>, y: &ListEntry<I>) -> bool {
+    x.tag.as_str().to_uppercase() == y.tag.as_str().to_uppercase()
 }
 
-/// Note in `ids` each entry that `own` added since `a` and the entry of `other` it is: the same code under the same
+/// Note in `ids` each entry that `own` added since `a` and the entry of `other` it is: the same tag under the same
 /// parent. Not one of `gone`, which became another already, nor one `own` changed too.
 fn pair<I: Copy + Ord>(a: &[ListEntry<I>], own: &[ListEntry<I>], other: &[ListEntry<I>], gone: &Ids<I>, ids: &mut Ids<I>) {
     let find = |l: &[ListEntry<I>], id: I| l.iter().position(|e| e.id == id);
-    let at = |l: &[ListEntry<I>], id: I| find(l, id).and_then(|i| l.get(i)).map(|e| (e.parent, e.code.clone()));
+    let at = |l: &[ListEntry<I>], id: I| find(l, id).and_then(|i| l.get(i)).map(|e| (e.parent, e.tag.clone()));
     // From the top down: what is under an entry made one is looked for under the one it became.
     let mut above: Vec<Option<I>> = vec![None];
     while let Some(parent) = above.pop() {
@@ -75,7 +75,7 @@ fn pair<I: Copy + Ord>(a: &[ListEntry<I>], own: &[ListEntry<I>], other: &[ListEn
                 continue;
             }
             let under = e.parent.map(|p| ids.get(&p).copied().unwrap_or(p));
-            let Some(is) = other.iter().find(|x| x.parent == under && same_code(x, e) && !gone.contains_key(&x.id)) else { continue };
+            let Some(is) = other.iter().find(|x| x.parent == under && same_tag(x, e) && !gone.contains_key(&x.id)) else { continue };
             if at(own, is.id) != at(a, is.id) {
                 continue;
             }
@@ -187,14 +187,14 @@ fn rename(d: &mut Document, other: &Document, locations: &Ids<LocationId>, funct
         .collect();
 }
 
-/// Two entries of `out` that were in the ancestor, and that the sides gave one code under one parent: one conflict asks
-/// whose stays; the other entry goes back to the code and the place it had.
-pub(super) fn ask_whose_code<I: Copy + Ord>(ctx: &mut Ctx<'_, '_>, obj: Obj, what: &str, [a, t, s]: [&[ListEntry<I>]; 3], out: &mut [ListEntry<I>]) {
+/// Two entries of `out` that were in the ancestor, and that the sides gave one tag under one parent: one conflict asks
+/// whose stays; the other entry goes back to the tag and the place it had.
+pub(super) fn ask_whose_tag<I: Copy + Ord>(ctx: &mut Ctx<'_, '_>, obj: Obj, what: &str, [a, t, s]: [&[ListEntry<I>]; 3], out: &mut [ListEntry<I>]) {
     let find = |l: &[ListEntry<I>], id: I| l.iter().find(|e| e.id == id).cloned();
-    let moved = |l: &[ListEntry<I>], was: &ListEntry<I>| find(l, was.id).is_some_and(|e| e.parent != was.parent || !same_code(&e, was));
+    let moved = |l: &[ListEntry<I>], was: &ListEntry<I>| find(l, was.id).is_some_and(|e| e.parent != was.parent || !same_tag(&e, was));
     for i in 0..out.len() {
         let Some(x) = out.get(i).cloned() else { continue };
-        let Some(y) = out.iter().skip(i + 1).find(|y| y.parent == x.parent && same_code(y, &x)).cloned() else { continue };
+        let Some(y) = out.iter().skip(i + 1).find(|y| y.parent == x.parent && same_tag(y, &x)).cloned() else { continue };
         let (Some(x), Some(y)) = (find(a, x.id), find(a, y.id)) else { continue };
         // Which of the two each side brought here.
         let (ours, theirs) = match (moved(t, &x), moved(s, &x), moved(t, &y), moved(s, &y)) {
@@ -209,7 +209,7 @@ pub(super) fn ask_whose_code<I: Copy + Ord>(ctx: &mut Ctx<'_, '_>, obj: Obj, wha
             kind: ConflictKind::Value,
             drop_unconnects: false,
             object: obj,
-            what: format!("Two {what}s are now {on_t} \u{b7} the other gets its old code back"),
+            what: format!("Two {what}s are now {on_t} \u{b7} the other gets its old tag back"),
             target: format!("{} is now {on_t}", name(a, ours.id)),
             source: format!("{} is now {on_s}", name(a, theirs.id)),
             choices: vec![Choice::Target, Choice::Source],
@@ -217,7 +217,7 @@ pub(super) fn ask_whose_code<I: Copy + Ord>(ctx: &mut Ctx<'_, '_>, obj: Obj, wha
         };
         let back = if matches!(ctx.ask(c), Some(Choice::Source)) { ours } else { theirs };
         if let Some(e) = out.iter_mut().find(|e| e.id == back.id) {
-            (e.parent, e.code) = (back.parent, back.code);
+            (e.parent, e.tag) = (back.parent, back.tag);
         }
     }
 }

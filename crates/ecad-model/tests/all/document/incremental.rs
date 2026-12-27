@@ -284,8 +284,8 @@ pub(crate) fn base() -> Base {
     let loose_v = loose_part(2);
     let location: ecad_model::LocationId = ids.fresh();
     let project_v = ecad_model::Project {
-        locations: vec![ecad_model::Location::new(location, ecad_model::ListCode::new("+CP0").unwrap())],
-        functions: vec![ecad_model::Function::new(ids.fresh(), ecad_model::ListCode::new("=F0").unwrap())],
+        locations: vec![ecad_model::Location::new(location, ecad_model::ListTag::new("+CP0").unwrap())],
+        functions: vec![ecad_model::Function::new(ids.fresh(), ecad_model::ListTag::new("=F0").unwrap())],
         ..ecad_model::Project::default()
     };
     let enclosure_id: ecad_model::EnclosureId = ids.fresh();
@@ -548,7 +548,7 @@ pub(crate) fn applicable(b: &mut Base) -> Vec<Op> {
         Op::ModifyDesignation {
             before: DesignationEntry::Location(b.project_v.locations[0].clone()),
             after: DesignationEntry::Location(ecad_model::Location {
-                code: ecad_model::ListCode::new("+CP9").unwrap(),
+                tag: ecad_model::ListTag::new("+CP9").unwrap(),
                 ..b.project_v.locations[0].clone()
             }),
         },
@@ -611,7 +611,7 @@ fn with_default(b: &Base) -> ecad_model::Project {
 /// A new location under the base project's own.
 fn under(b: &mut Base) -> ecad_model::Location {
     let parent = Some(b.project_v.locations[0].id);
-    ecad_model::Location { parent, ..ecad_model::Location::new(b.ids.fresh(), ecad_model::ListCode::new("+CP1").unwrap()) }
+    ecad_model::Location { parent, ..ecad_model::Location::new(b.ids.fresh(), ecad_model::ListTag::new("+CP1").unwrap()) }
 }
 
 /// Ops of every type whose preconditions fail on the base document, several of them only after
@@ -745,7 +745,7 @@ fn failing(b: &mut Base) -> Vec<Op> {
         Op::RemoveDesignation(DesignationEntry::Location(under(b))),
         Op::ModifyDesignation {
             before: DesignationEntry::Location(ecad_model::Location {
-                code: ecad_model::ListCode::new("+CP9").unwrap(),
+                tag: ecad_model::ListTag::new("+CP9").unwrap(),
                 ..b.project_v.locations[0].clone()
             }),
             after: DesignationEntry::Location(b.project_v.locations[0].clone()),
