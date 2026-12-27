@@ -922,6 +922,23 @@ impl Project {
         self.last_reports().or_else(|| self.derived.page_reports(self.ledger.document()))
     }
 
+    /// The lines of the sheet shown of report page `page` that have a row in the list it is made from
+    /// ([`crate::pages::generated::lines`]).
+    pub fn page_lines(&self, page: PageId) -> Vec<crate::pages::generated::Line> {
+        crate::pages::generated::lines(self.ledger.document(), page, self.page_models(), self.sheet_index(page))
+    }
+
+    /// The report that report page `page` shows, worked out as the page is drawn.
+    pub fn page_report(&self, page: PageId) -> Option<Arc<ecad_electrical::reports::kept::Listed>> {
+        let doc = self.ledger.document();
+        self.page_models()?.listed(doc, doc.pages().get(&page)?.kind.report()?)
+    }
+
+    /// The build of the reports the pages are drawn from; `None` before there is one.
+    pub fn pages_drawn_from(&self) -> Option<u64> {
+        self.page_models().map(|o| o.build_id)
+    }
+
     /// What decides whether `page` shows something else than when it was drawn: the build of the report models and, for a
     /// cover or a list of revisions, which read the project itself, the change it was drawn at.
     fn drawn_as_of(&self, page: PageId, models: Option<&ReportModels>) -> (Option<u64>, u64) {

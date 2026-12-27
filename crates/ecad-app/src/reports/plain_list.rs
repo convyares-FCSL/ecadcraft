@@ -121,6 +121,8 @@ pub struct PlainList<C: PlainRows> {
     seen: Option<(u64, u64)>,
     /// It is shown: kept in step only then.
     pub shown: bool,
+    /// The row to pick and scroll to once the rows are read.
+    wanted: Option<RowAt>,
 }
 
 impl<C: PlainRows> Default for PlainList<C> {
@@ -138,6 +140,7 @@ impl<C: PlainRows> Default for PlainList<C> {
             opens: ready_made.into_iter().flat_map(|c| c.columns).map(|c| c.field).collect(),
             seen: None,
             shown: false,
+            wanted: None,
         }
     }
 }
@@ -147,8 +150,16 @@ impl<C: PlainRows> PlainList<C> {
         C::ALL.iter().position(|x| *x == c).and_then(|i| u16::try_from(i).ok()).map(ColumnId)
     }
 
-    /// Take the rows again when the models were worked out again. What is picked stays picked where its row went.
+    /// Take the rows again when the models were worked out again, then go to the row asked for.
     pub fn sync(&mut self, serial: u64, doc: &Document, o: &ReportModels) {
+        self.read(serial, doc, o);
+        if let Some(k) = self.wanted.take().and_then(|w| self.at.iter().position(|r| *r == w)) {
+            self.table.go_to(&self.source, &[k]);
+        }
+    }
+
+    /// Take the rows again when the models were worked out again. What is picked stays picked where its row went.
+    fn read(&mut self, serial: u64, doc: &Document, o: &ReportModels) {
         let key = (serial, o.build_id);
         if self.seen == Some(key) {
             return;
@@ -233,6 +244,8 @@ pub trait PlainView {
     fn sync_pages(&mut self, at: (u64, u64), doc: &Document);
     /// Bring the rows up to date.
     fn sync_rows(&mut self, serial: u64, doc: &Document, o: &ReportModels);
+    /// Go to the row that row `i` of `of` is, once the rows are read: `of` is another report of the same list.
+    fn want(&mut self, of: &RowsOf, i: usize);
     /// Forget the copy.
     fn invalidate(&mut self);
     /// Whether a page shows it.
@@ -278,6 +291,9 @@ impl<C: PlainRows> PlainView for PlainList<C> {
     }
     fn sync_rows(&mut self, serial: u64, doc: &Document, o: &ReportModels) {
         self.sync(serial, doc, o);
+    }
+    fn want(&mut self, of: &RowsOf, i: usize) {
+        self.wanted = C::at(of).into_iter().nth(i);
     }
     fn invalidate(&mut self) {
         self.seen = None;

@@ -232,33 +232,52 @@ impl App {
 
     /// Wiring ▸ Cables with `cable` selected: its cores in the Cores panel (Properties' **Show cores**).
     pub fn show_cores(&mut self, cable: ecad_model::CableId) {
+        self.show_cable_rows(vec![cable]);
+    }
+
+    /// Wiring ▸ Cables with the rows of `cables` picked.
+    pub(crate) fn show_cable_rows(&mut self, cables: Vec<ecad_model::CableId>) {
         self.open_reports();
         self.show_list(shell::ListsView::Cables);
         if let Some(r) = &mut self.dialogs.reports {
-            r.cables.pending_select = vec![cable];
+            r.cables.pending_select = cables;
             r.invalidate();
         }
     }
 
     /// Wiring ▸ Wires with `wire`'s row picked.
     pub(crate) fn show_wire_row(&mut self, wire: ecad_model::WireId) {
+        self.show_wire_rows(vec![wire]);
+    }
+
+    /// Wiring ▸ Wires with the rows of `wires` picked.
+    pub(crate) fn show_wire_rows(&mut self, wires: Vec<ecad_model::WireId>) {
         self.open_reports();
         self.show_list(shell::ListsView::Wires);
         if let Some(r) = &mut self.dialogs.reports {
             r.by_type = false;
-            r.wires.pending_select = Some(wire);
+            r.wires.pending_select = wires;
             r.invalidate();
         }
     }
 
     /// The Parts list with the row of `part` picked: its Manufacturer Part No and its manufacturer.
     pub(crate) fn show_part_row(&mut self, part: (String, String)) {
+        if let Some(p) = self.show_parts(false) {
+            p.wanted = Some(part);
+        }
+    }
+
+    /// The Parts list, or the Purchase list, read again.
+    pub(crate) fn show_parts(&mut self, purchase: bool) -> Option<&mut crate::reports::list::PartsTable> {
         self.open_reports();
         self.show_list(shell::ListsView::Reports);
-        if let Some(r) = &mut self.dialogs.reports {
-            r.list.parts.purchase = false;
-            r.list.parts.wanted = Some(part);
-        }
+        let r = self.dialogs.reports.as_mut()?;
+        r.tab = crate::reports::panel::Tab::Bom;
+        r.cores_of = None;
+        r.list.parts.purchase = purchase;
+        r.invalidate();
+        Some(&mut r.list.parts)
     }
 
     /// Go to a Reports row: a BOM row's first device's main symbol, a wire's first route, a

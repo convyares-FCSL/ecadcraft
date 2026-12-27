@@ -18,6 +18,7 @@ mod pdf_links;
 mod plain_lists;
 pub(crate) mod printed;
 mod purchase_list;
+mod row_of_line;
 mod to_page;
 mod to_printer;
 pub(crate) mod ui;

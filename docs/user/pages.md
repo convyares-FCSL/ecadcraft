@@ -256,7 +256,6 @@ One step: Undo brings the page and all of it back. A panel layout page goes with
 
 ## Limits
 
-- **Duplicate** in the Book footer is not available yet.
 - The thumbnails and the page well's preview are sketches of a page, not renders of it.
 - The preview shows no connection point or wire-end marks and cannot be edited.
 - Title-block texts are fitted by an estimate of their width, so a long value may be squeezed or cut a

@@ -115,7 +115,8 @@ impl Default for RevisionsView {
 }
 
 impl RevisionsView {
-    fn picked_key(&self) -> Option<usize> {
+    /// The row picked; row 0 is the pending revision.
+    pub fn picked_key(&self) -> Option<usize> {
         self.table.selection.cursor().or_else(|| self.table.selection.keys().iter().next().copied())
     }
 
@@ -176,6 +177,13 @@ impl App {
             v.table.selection.set([0]);
         }
         v.seen = Some(count);
+    }
+
+    /// Pick issued revision `n`, the newest first, and scroll to it.
+    pub(crate) fn show_issued(&mut self, n: usize) {
+        self.revisions_sync();
+        let v = &mut self.shell.revisions;
+        v.table.go_to(&v.rows, &[n + 1]);
     }
 
     /// Whether a Revisions ribbon button can run now, and why not.

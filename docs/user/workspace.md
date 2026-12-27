@@ -176,9 +176,8 @@ window can be is not used: it then opens in the middle of the screen, as at the 
 
 ## Limits
 
-- **Import** in the Project workspace is greyed: there is no importer yet.
 - Accounts are not built yet.
-- Book's **Duplicate** does nothing yet, and its **Delete** removes generated pages and pages holding only a background.
+- Book's **Delete** removes generated pages and pages holding only a background.
 - The page thumbnails and the well's preview are sketches of a page, not renders of it.
 - The saved time is the time the project became saved in this session; a project opened already
   saved shows **Saved** with no time until it is saved again.

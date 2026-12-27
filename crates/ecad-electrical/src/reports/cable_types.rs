@@ -69,14 +69,14 @@ pub struct CableTypeRow {
     pub length: f64,
     /// How many of its cables have no typed length.
     pub without_length: usize,
-    pub cables: usize,
+    pub cables: Vec<CableId>,
 }
 
 impl CableTypeRow {
     /// The Used length cell: the sum in metres (`12.5`), then `+ 2 without length` when cables have none; only
     /// `2 without length` when none has one.
     pub fn used_length(&self) -> Sentence {
-        length_text(self.length, self.cables, self.without_length)
+        length_text(self.length, self.cables.len(), self.without_length)
     }
 }
 
@@ -118,7 +118,7 @@ pub fn rows(doc: &Document, cables: impl IntoIterator<Item = CableId>) -> Vec<Ca
                 supplier_part: part(CableField::SupplierPartNo),
                 length,
                 without_length,
-                cables: cables.len(),
+                cables,
             }
         })
         .collect();
@@ -181,12 +181,12 @@ impl ListRows for CableTypeColumn {
             CableTypeColumn::Supplier => return r.supplier.cell(),
             CableTypeColumn::SupplierPartNo => return r.supplier_part.cell(),
             CableTypeColumn::UsedLength => return Cell::said(r.used_length()),
-            CableTypeColumn::Cables => r.cables.to_string(),
+            CableTypeColumn::Cables => r.cables.len().to_string(),
         })
     }
 
-    fn rows_of(_: Vec<Self>, _: Vec<CableTypeRow>) -> RowsOf {
-        RowsOf::CableTypes
+    fn rows_of(_: Vec<Self>, rows: Vec<CableTypeRow>) -> RowsOf {
+        RowsOf::CableTypes(rows.into_iter().map(|r| r.cables).collect())
     }
 
     fn width(self) -> Option<f64> {

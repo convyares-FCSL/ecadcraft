@@ -21,8 +21,10 @@ use ecad_model::{CableId, DeviceId, Document, PageId, Primitive, Pt, WireId};
 
 use crate::convert::kind_for_primitive;
 use crate::pages::frame::{FrameInput, Part};
+use crate::pages::generated::{Line, add_line};
 use ecad_electrical::language::{Language, Prints};
 use ecad_electrical::pages::frames::THIN_WEIGHT;
+use ecad_electrical::pages::generated::LineOf;
 use ecad_electrical::pages::generated::{Goes, LAYER, MISSING, continued};
 use ecad_electrical::reports::kept::ReportModels;
 use ecad_electrical::terminal_strips::accessories::Acc;
@@ -83,6 +85,8 @@ struct Pen {
     k: f64,
     x0: f64,
     out: Vec<Part>,
+    /// The terminals and accessories drawn, each a line of the plan.
+    lines: Vec<Line>,
 }
 
 impl Pen {
@@ -231,10 +235,10 @@ struct Draws {
 }
 
 /// The content of sheet `i` of graphic `connection_points` page `page` (paper millimetres, sheet origin at
-/// `x0`): its strip's columns that fall on this sheet. O(rows of that strip + what it draws).
-pub(crate) fn content(doc: &Document, page: PageId, input: &FrameInput, i: usize, x0: f64, o: &ReportModels) -> Vec<Part> {
+/// `x0`) and its lines: its strip's columns that fall on this sheet. O(rows of that strip + what it draws).
+pub(crate) fn content(doc: &Document, page: PageId, input: &FrameInput, i: usize, x0: f64, o: &ReportModels) -> (Vec<Part>, Vec<Line>) {
     let (l, b, r, t) = ecad_electrical::pages::generated::area(input);
-    let mut pen = Pen { k: unit_scale(input.unit), x0, out: Vec::new() };
+    let mut pen = Pen { k: unit_scale(input.unit), x0, out: Vec::new(), lines: Vec::new() };
     // Sizes and fonts only: the parts take their colours from the frame.
     let draws = DrawStyles::new(doc, &ecad_model::palette::sheet::PAPER);
     let draw = |kind| ecad_drawing_style::text::fonts::text_draw_of(&draws, kind, input.unit);
@@ -278,7 +282,7 @@ pub(crate) fn content(doc: &Document, page: PageId, input: &FrameInput, i: usize
             draw_strip(doc, &mut pen, s, j, avail, &g, &frame, &lk, o);
         }
     }
-    pen.out
+    (pen.out, pen.lines)
 }
 
 /// Where a strip sheet is drawn.
@@ -330,7 +334,18 @@ fn draw_strip(doc: &Document, pen: &mut Pen, s: &StripData, j: usize, avail: f64
     let c1 = if b1 > b0 { blocks.get(b1 - 1).map_or(c0, |b| b.end) } else { c0 };
     let mut placed: Vec<Placed<'_>> = Vec::with_capacity(c1.saturating_sub(c0));
     let mut x = fr.x_first;
+    let mut accessories = cols.iter().take(c0).filter(|(c, _)| matches!(c, Col::Gap(_))).count();
     for (col, w) in cols.get(c0..c1).unwrap_or_default() {
+        // A terminal with the leads of both its sides; an accessory as high as the band.
+        let (of, high) = match col {
+            Col::Block(row, _) => (LineOf::Terminal { strip: s.component, row: *row }, g.body / 2.0 + fr.lead),
+            Col::Gap(_) => {
+                accessories += 1;
+                (LineOf::Accessory { strip: s.component, nth: accessories - 1 }, g.body / 2.0)
+            }
+        };
+        let (a, b) = (pen.p(x, fr.yc - high), pen.p(x + w, fr.yc + high));
+        add_line(&mut pen.lines, of, a, b);
         placed.push(Placed { col: *col, x, w: *w });
         x += w;
     }

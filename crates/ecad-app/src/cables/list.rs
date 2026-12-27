@@ -633,7 +633,7 @@ impl CablesView {
             self.table.update(&self.source, Changed::All);
             if !found.is_empty() {
                 self.pending_select.clear();
-                self.table.reveal(&found);
+                self.table.go_to(&self.source, &found);
             }
             // The first cable is shown until one is picked.
             if self.table.selection.is_empty()

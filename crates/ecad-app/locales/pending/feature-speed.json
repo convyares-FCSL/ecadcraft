@@ -209,7 +209,9 @@
     "settings.standards.no_connector_types_in_this_standard": "No connector types in this standard yet.",
     "connectors.saved.plural": "Connector types",
     "connectors.saved.one": "Connector type",
-    "cmd.connectortype": "Save Connector Type"
+    "cmd.connectortype": "Save Connector Type",
+    "commands.ribbon.row_of_this_line": "Row of this line",
+    "reports.page.click_a_line_first": "Click a line of the report first"
   },
   "fr": {
     "checks.which.potentials_joined_by_an_arrow_short": "{potentials} sont reliés par un renvoi : court-circuit",
@@ -421,7 +423,9 @@
     "settings.standards.no_connector_types_in_this_standard": "Aucun type de connecteur dans cette norme pour l'instant.",
     "connectors.saved.plural": "Types de connecteur",
     "connectors.saved.one": "Type de connecteur",
-    "cmd.connectortype": "Enregistrer un type de connecteur"
+    "cmd.connectortype": "Enregistrer un type de connecteur",
+    "commands.ribbon.row_of_this_line": "Rangée de cette ligne",
+    "reports.page.click_a_line_first": "Cliquez d'abord sur une ligne du rapport"
   },
   "de": {
     "checks.which.potentials_joined_by_an_arrow_short": "{potentials} sind durch einen Pfeil verbunden: Kurzschluss",
@@ -633,6 +637,8 @@
     "settings.standards.no_connector_types_in_this_standard": "In dieser Norm gibt es noch keine Steckertypen.",
     "connectors.saved.plural": "Steckertypen",
     "connectors.saved.one": "Steckertyp",
-    "cmd.connectortype": "Steckertyp speichern"
+    "cmd.connectortype": "Steckertyp speichern",
+    "commands.ribbon.row_of_this_line": "Zeile in der Liste",
+    "reports.page.click_a_line_first": "Zuerst eine Zeile des Berichts anklicken"
   }
 }

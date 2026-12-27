@@ -86,10 +86,12 @@ impl Listed {
 #[derive(Debug, Clone, PartialEq)]
 pub enum RowsOf {
     Wires(Vec<WireColumn>, Vec<WireId>),
-    CableTypes,
+    /// The cables of each row's type.
+    CableTypes(Vec<Vec<ecad_model::CableId>>),
     /// The wires of each row's type.
     WireTypes(Vec<WireTypeColumn>, Vec<Vec<WireId>>),
-    Fuses,
+    /// The device each row's fuse is of.
+    Fuses(Vec<ecad_model::DeviceId>),
     Cables(Vec<CableColumn>, Vec<ecad_model::CableId>),
     Parts(Vec<PartColumn>, Vec<BomRow>),
     ConnectorPins(Vec<ConnectorColumn>, Vec<crate::reports::connector_plan::ConnectorPin>),

@@ -352,6 +352,15 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> ViewModel<K> {
         }
     }
 
+    /// Bring `keys` into view: no search, no chip but the one that shows rows kept apart, and no group folded.
+    pub fn uncover<S: TableSource<Key = K>>(&mut self, src: &S, keys: &[K]) {
+        let apart = keys.iter().filter_map(|k| self.entries.get(k)).any(|e| self.is_apart(e));
+        self.chips_on = self.apart.filter(|_| apart).map_or(0, |a| 1 << a);
+        self.query.clear();
+        self.collapsed.clear();
+        self.layout(src);
+    }
+
     /// Open or fold a group.
     pub fn toggle_group<S: TableSource<Key = K>>(&mut self, src: &S, label: &str) {
         if !self.collapsed.remove(label) {
