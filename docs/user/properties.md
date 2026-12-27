@@ -82,7 +82,7 @@ symbol. A cable shows the same editor as Wiring ▸ Cables.
 - **Wire**: its number and potential, **From** and **To**, the cables it is in, and its net.
 - **Cable**: Tag, Description, **Cores** (its own, else read from its cable type, shown faint) and
   **Used / Spare**, with a button to show the cores. See [cables.md](cables.md).
-- **Location box**, **device outline**, **continuation**, **reference**, **jumper bar**: their own fields; see the guide
+- **Location box**, **device outline**, **reference arrow**, **reference**, **jumper bar**: their own fields; see the guide
   for each.
 - Several objects of different kinds: a summary of the selection.
 
@@ -141,7 +141,7 @@ reversing pair) or `auxiliary_block`. `unlinkdevices {"link":"<id>"}` removes it
   once with `"devices":[…]` (each value is checked as it would be on one device).
 - A device's datasheet values are `setprop` keys too: `size` (`45x90x75`, width x height x depth in mm, or `45x90` when the depth is not known; it shows as `—`,
   never invented), `mounting` (`rail`, `plate`, `door`, `wall` or `elsewhere`), `cut_out` (`22.5` for a round hole, `92x92` for a
-  rectangle) and, on a terminal strip only, `pitch` (`5.2`). An empty value clears it. The
+  rectangle), `behind` (`48`, mm: how far a device in a door or a wall reaches behind it) and, on a terminal strip only, `pitch` (`5.2`). An empty value clears it. The
   [panel layout](panel-layout.md) draws a device's footprint from them. The Device tab's **Datasheet values**
   fold edits them.
 - Its [power](power.md) values are keys of the same kind: `heat_loss` (`12`, W), `current_drawn`,

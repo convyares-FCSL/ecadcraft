@@ -13,7 +13,7 @@ use ecad_widgets::tokens::ui_type;
 use eframe::egui;
 use serde_json::{Value, json};
 
-use super::{Do, Ed, num};
+use super::{Do, Ed, millimetres};
 use crate::inspector::widgets as w;
 
 /// The section's id.
@@ -91,14 +91,14 @@ fn cut_out_name(it: &PanelItem, at: ecad_model::objects::panel::FacePt, shape: &
     let what = it.note.as_ref().map_or_else(
         || {
             let size = match shape {
-                CutOutShape::Rect { width, height } => format!("{} \u{d7} {}", num(width.0), num(height.0)),
-                CutOutShape::Round { diameter } => format!("\u{d8}{}", num(diameter.0)),
+                CutOutShape::Rect { width, height } => format!("{} \u{d7} {}", millimetres(width.0), millimetres(height.0)),
+                CutOutShape::Round { diameter } => format!("\u{d8}{}", millimetres(diameter.0)),
             };
             format!("{} {size}", tr!("commands.actions.cut_out"))
         },
         |n| n.as_str().to_string(),
     );
-    tr!("inspector.dimension.thing_at", thing = what, x = num(at.x.0), y = num(at.y.0))
+    tr!("inspector.dimension.thing_at", thing = what, x = millimetres(at.x.0), y = millimetres(at.y.0))
 }
 
 fn point_word(p: ItemPoint) -> &'static str {
@@ -166,7 +166,7 @@ pub(super) fn rows(ui: &mut egui::Ui, ed: &mut Ed<'_>, it: &PanelItem, v: &Dimen
     }
     let label = tr!("inspector.layout_tab.offset");
     if let Some(t) = w::row(ui, label, |ui| {
-        ed.entry(ui, label, &format!("ecad.{DIMENSION}.offset"), &num(offset.0), Some(tr!("inspector.panel_page.mm")), ui.available_width())
+        ed.entry(ui, label, &format!("ecad.{DIMENSION}.offset"), &millimetres(offset.0), Some(tr!("inspector.panel_page.mm")), ui.available_width())
     }) && let Some(mm) = ed.mm(label, &t)
     {
         todo.push(("dimension", with("offset", json!(mm))));

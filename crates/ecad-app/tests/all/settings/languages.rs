@@ -466,6 +466,7 @@ const SAME_IN: [(&str, &[&str]); 2] = [
             "Sources",
             "Contacts",
             "Protection",
+            "Rectangle",
             "image",
             "Branches",
             "Section",

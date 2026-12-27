@@ -18,7 +18,7 @@ use crate::design;
 use crate::links::{self, Subject};
 use crate::record;
 use crate::role::Role;
-use crate::standing::Sheet;
+use crate::sheet::{Sheet, Sheets};
 use crate::{Error, Host, export, kept};
 
 /// The room between a box with no place and all there is.
@@ -39,6 +39,7 @@ pub(crate) fn make_box(host: &mut dyn Host) -> Result<Value, Error> {
     let (subject, _) = links::picked(host, &l)?;
     let w = match subject {
         Subject::Wanted(w) if w.role == Role::Device => w,
+        Subject::Rail(r) => return Err(Error::invalid("device", format!("{} is a rail and no device: a box is made for a device only", r.name))),
         other => return Err(Error::invalid("device", format!("{} is no device: a box is made for a device only", other.name()))),
     };
     if let Some(p) = l.parts_of(w).first() {
@@ -51,17 +52,17 @@ pub(crate) fn make_box(host: &mut dyn Host) -> Result<Value, Error> {
             "{} has no size in ECADCraft, so no box was made. Give it a size there and import again, or put a part of your own here and assign it.",
             w.name()
         );
-        return Ok(json!({"changed": false, "status": format!("{} has no size", w.name()), "message": words}));
+        return Ok(json!({"changed": false, "message": words}));
     };
     let place = &exported["placement"];
     let turn = place["turn"].as_u64().unwrap_or(0);
     let on_face = if turn % 180 == 90 { [height, width] } else { [width, height] };
     let size = [on_face[0], depth, on_face[1]].map(|v| v.max(MIN_SIDE_MM));
 
-    let design = design::read(host, &l.enclosure)?;
-    let (plate, door) = export::sheets(&design.built);
+    let design = design::read(host, &l.enclosure, &l.locations)?;
+    let sheets = Sheets::of(&design.built);
     let is_on_door = place["face"] == "door";
-    let sheet = if is_on_door { &door } else { &plate };
+    let sheet = if is_on_door { &sheets.door } else { &sheets.plate };
     let at = export::sizes::<2>(&place["at"]);
     let (corner, why) = match (at, sheet) {
         (Some(at), Sheet::At(face)) => {
@@ -109,9 +110,7 @@ pub(crate) fn make_box(host: &mut dyn Host) -> Result<Value, Error> {
         None => format!("Made a box of {shown} mm for {} at its place in ECADCraft.", w.name()),
         Some(why) => format!("Made a box of {shown} mm for {} beside the cabinet, as {why}.", w.name()),
     };
-    Ok(
-        json!({"device": w.id, "component": component, "changed": true, "at_ecad_place": why.is_none(), "status": format!("Box made for {}", w.name()), "message": words}),
-    )
+    Ok(json!({"device": w.id, "component": component, "changed": true, "at_ecad_place": why.is_none(), "message": words}))
 }
 
 /// The corner of a box of `size` to the right of `all`, on its floor and level with its back.

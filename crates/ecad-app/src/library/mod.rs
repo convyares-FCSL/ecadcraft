@@ -11,7 +11,6 @@ pub mod browser;
 pub mod builder;
 pub mod details;
 pub mod draft;
-pub(crate) mod edit_tools;
 pub mod images;
 pub mod parts;
 pub mod review;

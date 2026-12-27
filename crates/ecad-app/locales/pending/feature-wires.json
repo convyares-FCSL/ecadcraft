@@ -1,6 +1,6 @@
 {
   "en": {
-    "settings.potentials.merge_joins_arrows": "Continuation arrows of the two names become one net.",
+    "settings.potentials.merge_joins_arrows": "Reference arrows of the two names become one net.",
     "shell.wheel.cable_and_spare": "{cable} · {spare}",
     "shell.wheel.cores_not_set": "cores not set",
     "shell.wheel.n_spare": "{count} spare",
@@ -266,7 +266,7 @@
     "styles.wire.ferrule_description": "Aderendhülse: Beschreibung",
     "styles.wire.ferrule_pack_size": "Aderendhülse: Packungsgröße",
     "printed.ferrule": "Aderendhülse",
-    "settings.potentials.merge_joins_arrows": "Die Fortsetzungspfeile der beiden Namen werden ein Netz.",
+    "settings.potentials.merge_joins_arrows": "Die Verweispfeile der beiden Namen werden ein Netz.",
     "shell.wheel.cable_and_spare": "{cable} · {spare}",
     "shell.wheel.cores_not_set": "Adern nicht festgelegt",
     "shell.wheel.n_spare": "{count} Reserve",

@@ -8,10 +8,10 @@
 //! - **Buttons** show their icon, their label and their key cap. A button that cannot run now stays in
 //!   place, greyed, and its hover says why; one the design shows that is not built says "Not in
 //!   this release" and why.
-//! - **Captions** open the rest of the group: every button, and the tools of the tool groups it
-//!   lists, with their keys.
-//! - **Folding:** when the groups do not fit, they fold into their caption button in their data's
-//!   order (in Draw: Wire order first, then Number, then Modify), never cut; one that fits in the room the
+//! - **Captions** open the group's panel: what is not in its row, and the tools of the tool groups it
+//!   lists, with their keys. A group with nothing more than its row has no panel.
+//! - **Folding:** when the groups do not fit, buttons go into the panels and then groups fold into their caption
+//!   button in their data's order (in Draw from the right, and Wire and Move stay), never cut; what fits in the room the
 //!   others leave stays open.
 //! - **One row** (a window under [`crate::shell::layout::TWO_ROW_MIN_H`] tall, or Preferences ▸
 //!   Layout): the label beside the icon and no captions; a group's list opens from its divider.
@@ -21,7 +21,7 @@ use ecad_widgets::tokens::{Icon, line, radius, size, space, ui_type};
 use eframe::egui::{self, Rect, pos2, vec2};
 
 use crate::commands::actions::{self, Enabled};
-use crate::commands::ribbon::{self, Button, Group, PageType, Run, ShellRun};
+use crate::commands::ribbon::{self, Button, Group, PageType, Run, STAYS, ShellRun, Stand};
 use crate::shell::app::App;
 use crate::shell::{ListsView, Tab, Workspace, bar};
 
@@ -56,6 +56,7 @@ const TO_POSITION: Run = Run::Shell(ShellRun::Terminals(crate::commands::ribbon:
 const SIDE_PANELS: Run = Run::Shell(ShellRun::SidePanels);
 
 /// What a click in the ribbon asks for, done after the frame's drawing.
+#[derive(Clone, Copy)]
 enum Ask {
     Run(Run),
     Tool(&'static actions::Action),
@@ -387,9 +388,9 @@ fn button_width(ui: &egui::Ui, b: &Button, one_row: bool) -> f32 {
 /// How much of a group the ribbon shows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Shown {
-    /// Every button.
+    /// All of its row.
     Whole,
-    /// All but the early buttons up to this one's number ([`Button::early`]), which are in its caption's list.
+    /// Its row without the buttons up to this number ([`Stand::Until`]), which are in its panel.
     Short(u8),
     /// Its caption alone.
     Folded,
@@ -397,11 +398,16 @@ enum Shown {
 
 /// Whether `b` is on the ribbon with `shown` of its group.
 fn is_on_ribbon(b: &Button, shown: Shown) -> bool {
-    match shown {
-        Shown::Whole => true,
-        Shown::Short(gone) => b.early == 0 || b.early > gone,
-        Shown::Folded => false,
+    match (shown, b.stand) {
+        (Shown::Folded, _) | (_, Stand::Panel) => false,
+        (Shown::Short(gone), Stand::Until(n)) => n > gone,
+        (Shown::Short(_), Stand::Row) | (Shown::Whole, _) => true,
     }
+}
+
+/// When `b` leaves the row on a narrow window; 0 when it goes with its group.
+fn turn(b: &Button) -> u8 {
+    if let Stand::Until(n) = b.stand { n } else { 0 }
 }
 
 /// The buttons of `g` on the ribbon.
@@ -409,12 +415,17 @@ fn on_ribbon(g: &Group, shown: Shown) -> impl Iterator<Item = &'static Button> {
     g.buttons.iter().filter(move |b| is_on_ribbon(b, shown))
 }
 
-/// `g` with all its early buttons in its list: the least of it that is not folded.
+/// `g` without the buttons up to `n`, folded when that leaves none.
+fn without(g: &Group, n: u8) -> Shown {
+    let short = Shown::Short(n);
+    if on_ribbon(g, short).next().is_some() { short } else { Shown::Folded }
+}
+
+/// The least of `g`'s row that is not folded.
 fn shortest(g: &Group) -> Shown {
-    match g.buttons.iter().map(|b| b.early).max() {
-        Some(n) if n > 0 => Shown::Short(n),
-        _ => Shown::Whole,
-    }
+    let mut turns: Vec<u8> = g.buttons.iter().map(turn).filter(|n| *n > 0).collect();
+    turns.sort_unstable();
+    turns.into_iter().rev().map(|n| without(g, n)).find(|s| *s != Shown::Folded).unwrap_or(Shown::Whole)
 }
 
 /// A group's width with `shown` of it.
@@ -434,18 +445,19 @@ fn folded_width(ui: &egui::Ui, g: &Group) -> f32 {
     bar::text_width(ui, crate::text::label(g.caption), ui_type::BODY) + size::TOOL_ICON + size::CHEVRON + 2.0 * FOLDED_PAD
 }
 
-/// How much of each group is shown so that they fit in `room`: first the early buttons go into their groups' lists, then
-/// whole groups fold, each in the groups' `fold` order, lowest first. In the room left, the folded groups that fit in it open
-/// again, highest first, then the early buttons that fit come back.
+/// How much of each group is shown so that they fit in `room`: first the buttons with a turn go into their groups' panels,
+/// then whole groups fold, each in the groups' `fold` order, lowest first. In the room left, the folded groups that fit in it
+/// open again, highest first, then the buttons that fit come back.
 fn fitted(ui: &egui::Ui, groups: &[Group], room: f32, one_row: bool) -> Vec<Shown> {
     let mut shown = vec![Shown::Whole; groups.len()];
     let width = |f: &[Shown]| -> f32 { groups.iter().zip(f).map(|(g, f)| group_width(ui, g, *f, one_row)).sum() };
     let mut order: Vec<usize> = (0..groups.len()).collect();
     order.sort_by_key(|i| (groups.get(*i).map_or(0, |g| g.fold), std::cmp::Reverse(*i)));
-    let has = |i: usize, early: u8| groups.get(i).is_some_and(|g| g.buttons.iter().any(|b| b.early == early));
-    let last = groups.iter().flat_map(|g| g.buttons).map(|b| b.early).max().unwrap_or(0);
-    let short = (1..=last).flat_map(|n| order.iter().filter(move |i| has(**i, n)).map(move |i| (*i, Shown::Short(n))));
-    let steps = short.chain(order.iter().map(|i| (*i, Shown::Folded)));
+    let last = groups.iter().flat_map(|g| g.buttons).map(turn).max().unwrap_or(0);
+    let goes = |i: usize, n: u8| groups.get(i).filter(|g| g.buttons.iter().any(|b| turn(b) == n)).map(|g| (i, without(g, n)));
+    let short = (1..=last).flat_map(|n| order.iter().filter_map(move |i| goes(*i, n)));
+    let folds = order.iter().filter(|i| groups.get(**i).is_some_and(|g| g.fold != STAYS)).map(|i| (*i, Shown::Folded));
+    let steps = short.chain(folds);
     for (i, to) in steps {
         if width(&shown) <= room {
             break;
@@ -454,17 +466,21 @@ fn fitted(ui: &egui::Ui, groups: &[Group], room: f32, one_row: bool) -> Vec<Show
             *s = to;
         }
     }
-    // A wide group that folded can leave room for narrower ones that folded before it.
-    for i in order.iter().rev() {
-        let (Some(s), Some(g)) = (shown.get_mut(*i).filter(|s| **s == Shown::Folded), groups.get(*i)) else { continue };
-        *s = shortest(g);
-        if width(&shown) > room
-            && let Some(s) = shown.get_mut(*i)
-        {
-            *s = Shown::Folded;
+    // A wide group that folded can leave room for narrower ones that folded before it. A group of one button can be narrower
+    // open than folded, so each that opens may make room for another: until none does.
+    let mut opened = true;
+    while std::mem::take(&mut opened) {
+        for i in order.iter().rev() {
+            let (Some(s), Some(g)) = (shown.get_mut(*i).filter(|s| **s == Shown::Folded), groups.get(*i)) else { continue };
+            *s = shortest(g);
+            if width(&shown) <= room {
+                opened = true;
+            } else if let Some(s) = shown.get_mut(*i) {
+                *s = Shown::Folded;
+            }
         }
     }
-    // The room still left takes the early buttons that fit in it again, the last to go first, but the first to go never
+    // The room still left takes the buttons that fit in it again, the last to go first, but the first to go never
     // beside a group that folded just before theirs: a whole group is worth more than one of those.
     for (n, i) in order.iter().enumerate().rev() {
         let before = n.checked_sub(1).and_then(|n| shown.get(*order.get(n)?));
@@ -536,9 +552,9 @@ fn groups_row(t: &mut App, ui: &mut egui::Ui, tools: Rect, captions: Option<Rect
             }
             let list_at = caption.unwrap_or(Rect::from_min_size(pos2(area.right() - space::S - LIST_W, area.top()), vec2(LIST_W, area.height())));
             if let Some(c) = caption {
-                caption_button(t, ui, c, g, asks);
+                caption_button(t, ui, c, g, shown, asks);
             } else {
-                list_button(t, ui, list_at, g, asks);
+                list_button(t, ui, list_at, g, shown, asks);
             }
         }
         x += w;
@@ -660,7 +676,7 @@ fn tool_button(t: &mut App, ui: &mut egui::Ui, r: Rect, b: &Button, one_row: boo
         }
         let mut asks = Vec::new();
         if t.ribbon.open == Some(g.caption) {
-            group_list(t, ui, r, &g, &mut asks);
+            group_list(t, ui, r, &g, Shown::Folded, &mut asks);
         }
         return asks.into_iter().find_map(|a| if let Ask::Run(r) = a { Some(r) } else { None });
     }
@@ -670,7 +686,7 @@ fn tool_button(t: &mut App, ui: &mut egui::Ui, r: Rect, b: &Button, one_row: boo
         }
         if t.ribbon.open == Some(g.caption) {
             let mut asks = Vec::new();
-            group_list(t, ui, r, &g, &mut asks);
+            group_list(t, ui, r, &g, Shown::Folded, &mut asks);
             if let Some(run) = asks.into_iter().find_map(|a| if let Ask::Run(r) = a { Some(r) } else { None }) {
                 return Some(run);
             }
@@ -698,10 +714,10 @@ fn mode_popout(t: &mut App, ui: &mut egui::Ui, r: Rect, mode: &'static str) {
 }
 
 /// A group's caption under its buttons: it opens the group's list.
-fn caption_button(t: &mut App, ui: &mut egui::Ui, r: Rect, g: &Group, asks: &mut Vec<Ask>) {
+fn caption_button(t: &mut App, ui: &mut egui::Ui, r: Rect, g: &Group, shown: Shown, asks: &mut Vec<Ask>) {
     let s = ecad_widgets::SHELL;
     let caption = crate::text::label(g.caption);
-    let has_list = g.buttons.len() > 1 || !g.tools.is_empty();
+    let has_list = has_panel(g, shown);
     let text = if has_list { format!("{caption} ⌄") } else { caption.to_string() };
     let resp =
         ui.interact(r, egui::Id::unique(("ecad.ribbon.caption", g.caption)), if has_list { egui::Sense::click() } else { egui::Sense::hover() });
@@ -719,12 +735,15 @@ fn caption_button(t: &mut App, ui: &mut egui::Ui, r: Rect, g: &Group, asks: &mut
         t.ribbon.open = if t.ribbon.open == Some(g.caption) { None } else { Some(g.caption) };
     }
     if t.ribbon.open == Some(g.caption) {
-        group_list(t, ui, r, g, asks);
+        group_list(t, ui, r, g, shown, asks);
     }
 }
 
 /// In one row: the group's list opens from a narrow button at its right end.
-fn list_button(t: &mut App, ui: &mut egui::Ui, r: Rect, g: &Group, asks: &mut Vec<Ask>) {
+fn list_button(t: &mut App, ui: &mut egui::Ui, r: Rect, g: &Group, shown: Shown, asks: &mut Vec<Ask>) {
+    if !has_panel(g, shown) {
+        return;
+    }
     let s = ecad_widgets::SHELL;
     let caption = crate::text::label(g.caption);
     let resp = ui.interact(r, egui::Id::unique(("ecad.ribbon.caption", g.caption)), egui::Sense::click());
@@ -741,7 +760,7 @@ fn list_button(t: &mut App, ui: &mut egui::Ui, r: Rect, g: &Group, asks: &mut Ve
         t.ribbon.open = if t.ribbon.open == Some(g.caption) { None } else { Some(g.caption) };
     }
     if t.ribbon.open == Some(g.caption) {
-        group_list(t, ui, r, g, asks);
+        group_list(t, ui, r, g, shown, asks);
     }
 }
 
@@ -771,7 +790,7 @@ fn folded_group(t: &mut App, ui: &mut egui::Ui, r: Rect, g: &Group, asks: &mut V
         t.ribbon.open = if open { None } else { Some(g.caption) };
     }
     if t.ribbon.open == Some(g.caption) {
-        group_list(t, ui, r, g, asks);
+        group_list(t, ui, r, g, Shown::Folded, asks);
     }
 }
 
@@ -780,9 +799,43 @@ pub fn group_name(g: &Group) -> String {
     tr!("shell.ribbon.caption_group", caption = crate::text::label(g.caption).to_string())
 }
 
-/// The list a caption opens under `at`: the group's buttons, each with its own list's rows after it, then its tool groups'
-/// tools.
-fn group_list(t: &mut App, ui: &mut egui::Ui, at: Rect, g: &Group, asks: &mut Vec<Ask>) {
+/// Whether `g` has more than the row shows of it.
+fn has_panel(g: &Group, shown: Shown) -> bool {
+    !g.tools.is_empty() || g.buttons.iter().any(|b| !is_on_ribbon(b, shown) || b.run.more().is_some())
+}
+
+/// The height of a row of a group's panel, and what stands either side of its icon and its key.
+const PANEL_ROW: f32 = 28.0;
+
+/// One row of a group's panel: its icon, its label and its key, greyed with why when it can't run. True when clicked.
+fn panel_row(ui: &mut egui::Ui, icon: Icon, label: &str, key: Option<&str>, can: &Result<(), Greyed>, on: bool) -> bool {
+    let s = ecad_widgets::SHELL;
+    let sense = if can.is_ok() { egui::Sense::click() } else { egui::Sense::hover() };
+    let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), PANEL_ROW), sense);
+    let name = key.map_or_else(|| label.to_string(), |k| format!("{label} ({k})"));
+    resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, can.is_ok(), on, &name));
+    if on || (can.is_ok() && (resp.hovered() || resp.has_focus())) {
+        let fill = if on { s.accent_soft } else { s.hover };
+        ui.painter().rect_filled(r, ecad_widgets::style::corner(radius::BUTTON), ecad_widgets::color(fill));
+    }
+    let (ink, text) = if can.is_ok() { (s.text_2, s.text) } else { (s.text_3, s.text_3) };
+    let icon_rect = Rect::from_center_size(pos2(r.left() + space::S + size::TOOL_ICON / 2.0, r.center().y), vec2(size::TOOL_ICON, size::TOOL_ICON));
+    ecad_widgets::icons::paint(ui.painter(), icon_rect, icon, ecad_widgets::color(ink));
+    bar::text_at(ui, icon_rect.right() + space::M, r.center().y, label, ui_type::BODY, ecad_widgets::color(text));
+    if let Some(k) = key {
+        let at = pos2(r.right() - space::S, r.center().y);
+        ui.painter().text(at, egui::Align2::RIGHT_CENTER, k, bar::font(ui, ui_type::SMALL), ecad_widgets::color(s.text_3));
+    }
+    if let Err(why) = can {
+        resp.on_hover_text(why.0.as_str());
+        return false;
+    }
+    resp.clicked()
+}
+
+/// The panel a caption opens under `at`: the group's buttons that `shown` leaves off the row, each button's own list, then
+/// its tool groups' tools.
+fn group_list(t: &mut App, ui: &mut egui::Ui, at: Rect, g: &Group, shown: Shown, asks: &mut Vec<Ask>) {
     let s = ecad_widgets::SHELL;
     let last = t.shell.state.last_export;
     let listed = |b: &Button| {
@@ -790,7 +843,7 @@ fn group_list(t: &mut App, ui: &mut egui::Ui, at: Rect, g: &Group, asks: &mut Ve
         g.buttons.iter().any(|x| x.run == b.run) || g.tools.iter().any(|tg| tg.tools().into_iter().chain(tg.link()).any(tool))
     };
     let more = |b: &Button| b.run.more().map(|m| m.group(last).buttons).unwrap_or_default().iter().copied().filter(|x| !listed(x));
-    let buttons = g.buttons.iter().flat_map(|b| std::iter::once(*b).chain(more(b)));
+    let buttons = g.buttons.iter().flat_map(|b| (!is_on_ribbon(b, shown)).then_some(*b).into_iter().chain(more(b)));
     let rows: Vec<(Button, Result<(), Greyed>, bool)> = buttons.map(|b| (b, enabled(t, &b), lit(t, &b))).collect();
     let tools: Vec<(&'static actions::Action, Result<(), Greyed>)> = g
         .tools
@@ -806,33 +859,30 @@ fn group_list(t: &mut App, ui: &mut egui::Ui, at: Rect, g: &Group, asks: &mut Ve
         .fixed_pos(pos2(at.left(), at.bottom() + space::XS));
     let resp = area.show(ui.ctx(), |ui| {
         egui::Frame::popup(ui.style()).fill(ecad_widgets::color(s.panel)).show(ui, |ui| {
-            ui.set_min_width(size::DIALOG_S / 2.0);
+            let row = |ui: &egui::Ui, label: &str, key: Option<&str>| {
+                let key = key.map_or(0.0, |k| bar::text_width(ui, k, ui_type::SMALL) + space::XL);
+                bar::text_width(ui, label, ui_type::BODY) + key + size::TOOL_ICON + 2.0 * space::S + space::M
+            };
+            let of_action = |a: &actions::Action| a.key.and_then(|k| crate::shell::keymap::first_words(k.bind_id()));
+            let rows: Vec<(Ask, Icon, &str, Option<String>, &Result<(), Greyed>, bool)> = rows
+                .iter()
+                .map(|(b, can, on)| (Ask::Run(b.run), b.icon, crate::text::label(b.label), key_text(b), can, *on))
+                .chain(tools.iter().map(|(a, can)| (Ask::Tool(a), a.icon, crate::text::label(a.label), of_action(a), can, false)))
+                .collect();
+            let own = rows.iter().filter(|r| matches!(r.0, Ask::Run(_))).count();
+            let wide = rows.iter().map(|r| row(ui, r.2, r.3.as_deref())).fold(size::DIALOG_S / 2.0, f32::max);
+            ui.set_width(wide);
+            ui.spacing_mut().item_spacing.y = 0.0;
             ui.label(egui::RichText::new(crate::text::label(g.caption)).font(bar::font(ui, ui_type::CAPTION)).color(ecad_widgets::color(s.text_3)));
-            for (b, can, on) in &rows {
-                let text = crate::text::label(b.label);
-                let button = match key_text(b) {
-                    Some(k) => egui::Button::new(text).shortcut_text(k),
-                    None => egui::Button::new(text),
-                };
-                let resp = ui.add_enabled(can.is_ok(), button.selected(*on));
-                let resp = if let Err(why) = can { resp.on_disabled_hover_text(why.0.as_str()) } else { resp };
-                if resp.clicked() {
-                    asks.push(Ask::Run(b.run));
-                    close = true;
+            ui.add_space(space::XS);
+            for (i, (ask, icon, label, key, can, on)) in rows.into_iter().enumerate() {
+                if i == own && i > 0 {
+                    ui.add_space(space::XS);
+                    ui.separator();
+                    ui.add_space(space::XS);
                 }
-            }
-            if !tools.is_empty() && !rows.is_empty() {
-                ui.separator();
-            }
-            for (a, can) in &tools {
-                let button = match a.key.and_then(|k| crate::shell::keymap::first_words(k.bind_id())) {
-                    Some(k) => egui::Button::new(crate::text::label(a.label)).shortcut_text(k),
-                    None => egui::Button::new(crate::text::label(a.label)),
-                };
-                let resp = ui.add_enabled(can.is_ok(), button);
-                let resp = if let Err(why) = can { resp.on_disabled_hover_text(why.0.as_str()) } else { resp };
-                if resp.clicked() {
-                    asks.push(Ask::Tool(a));
+                if panel_row(ui, icon, label, key.as_deref(), can, on) {
+                    asks.push(ask);
                     close = true;
                 }
             }

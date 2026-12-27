@@ -191,6 +191,7 @@ fn panel_records_are_shown_raw_and_readable() {
                             size: Some(ecad_model::objects::panel::DeviceSize::new(45.0, 90.0, None)),
                             mounting: Some(Mounting::Door),
                             cut_out: Some(CutOutShape::Round { diameter: Mm(22.5) }),
+                            behind: Some(Mm(48.0)),
                             pitch: None,
                             power: Default::default(),
                         }),

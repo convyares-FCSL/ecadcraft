@@ -200,7 +200,7 @@ than the lists.
 
 **The rule.** The net has a wire, one connection point, and no arrow.
 
-**What it leaves out.** A net with an arrow: [Continuation without partner](#continuation-without-partner) speaks of
+**What it leaves out.** A net with an arrow: [Reference without partner](#reference-without-partner) speaks of
 that. A line with a free end is no wire yet, and has rows of its own.
 
 **Fine.** A wire from -K01:A2 to -X1:4. **Not fine.** A wire that leaves -K01:A2 and comes back to it: `-K01:A2`.
@@ -253,7 +253,7 @@ on the point. Where the point really takes more, select it and set how many it t
 
 **Settings.** **Takes**, for each point, in **Properties ▸ Symbol ▸ Connection points**.
 
-## Continuation without partner
+## Reference without partner
 
 **What it means.** An arrow says that the wire goes on somewhere else, and nowhere else has its name.
 
@@ -319,7 +319,7 @@ provisional](#wire-numbers-provisional) instead.
 
 **Settings.** How numbers are made, in **Settings** ([Wire numbers](../wires.md#wire-numbers)).
 
-## Continuation name not a potential
+## Reference name not a potential
 
 **What it means.** An arrow's name is not in the potentials table, so the net it joins has no potential by it: no
 prefix, no colour and no supply.

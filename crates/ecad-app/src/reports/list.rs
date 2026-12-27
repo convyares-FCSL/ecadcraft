@@ -320,6 +320,8 @@ pub struct PartsTable {
     seen: Option<(u64, bool)>,
     /// The loose item of the row picked: its row moves as it is edited (a tick puts it among the Consumables).
     pub(crate) picked: Option<ecad_model::LoosePartId>,
+    /// The part to pick once its row is there: its Manufacturer Part No and its manufacturer.
+    pub(crate) wanted: Option<(String, String)>,
 }
 
 impl Default for PartsTable {
@@ -335,6 +337,7 @@ impl Default for PartsTable {
             source: PartsSource::default(),
             table,
             seen: None,
+            wanted: None,
             picked: None,
         }
     }
@@ -548,6 +551,13 @@ pub(crate) fn show(t: &mut crate::shell::app::App, ui: &mut egui::Ui) {
             p.table.selection.set([at]);
         }
         p.seen = Some(key);
+    }
+    let p = &mut r.list.parts;
+    if let Some(part) = p.wanted.take()
+        && let Some(k) = p.source.parts.iter().position(|x| x.as_ref() == Some(&part))
+    {
+        p.table.selection.set([k]);
+        p.table.reveal(&[k]);
     }
     // Which list, how it is grouped, its columns and its page sit over the table; the ribbon has the rest.
     let mut click = None;

@@ -114,7 +114,7 @@ pub(crate) fn handle(t: &mut App, ctx: &egui::Context, slots: &Slots) {
     take_tab(Modifiers::CTRL);
     // Undo and redo in every workspace, also while a table has the keys (a Potentials or Cables cell just typed):
     // only a text box keeps Ctrl+Z for its own text.
-    if t.project.is_some() && !text_box_has_keyboard(ctx) && !library_builder_owns(t, ctx, slots) {
+    if t.project.is_some() && !text_box_has_keyboard(ctx) && !library_draft_owns(t, ctx, slots) {
         history_keys(t, ctx);
     }
     // Delete and Duplicate act on the row picked in a list, also while its table has the keys.
@@ -139,6 +139,10 @@ pub(crate) fn handle(t: &mut App, ctx: &egui::Context, slots: &Slots) {
         && ctx.pointer_hover_pos().is_some_and(|p| slots.main.contains(p))
     {
         b.keys(ctx);
+        return;
+    }
+    if t.shell.state.workspace == Workspace::Library && title_block_shown(t) && t.library.tb.has_pointer(ctx) {
+        t.library.tb.keys(ctx);
         return;
     }
     let draw = t.shell.state.workspace.shows_page(t.shell.state.tab());
@@ -243,9 +247,21 @@ fn list_has_keys(t: &App, ctx: &egui::Context, slots: &Slots) -> bool {
     !elsewhere && !text_box_has_keyboard(ctx) && !t.cad.session.prompting() && ctx.memory(|m| m.top_modal_layer().is_none())
 }
 
-/// Whether the symbol builder takes Ctrl+Z for its draft: the pointer is over it in the Library.
-fn library_builder_owns(t: &App, ctx: &egui::Context, slots: &Slots) -> bool {
-    t.shell.state.workspace == Workspace::Library && t.library.builder.is_some() && ctx.pointer_hover_pos().is_some_and(|p| slots.main.contains(p))
+/// Whether a draft of the Library takes Ctrl+Z: the pointer is over the symbol builder, or over a title block that can be
+/// changed.
+fn library_draft_owns(t: &App, ctx: &egui::Context, slots: &Slots) -> bool {
+    if t.shell.state.workspace != Workspace::Library {
+        return false;
+    }
+    match &t.library.builder {
+        Some(_) => ctx.pointer_hover_pos().is_some_and(|p| slots.main.contains(p)),
+        None => title_block_shown(t) && t.library.tb.has_pointer(ctx) && t.library.tb.draft.as_ref().is_some_and(|d| !d.builtin),
+    }
+}
+
+/// Whether the title block editor is what the Library shows.
+fn title_block_shown(t: &App) -> bool {
+    t.library.builder.is_none() && t.library.browser.tab == crate::library::browser::LibraryTab::TitleBlocks
 }
 
 /// Undo and redo (by default Ctrl+Z, and Ctrl+Y or Ctrl+Shift+Z), in every workspace. They work while a tool runs (as

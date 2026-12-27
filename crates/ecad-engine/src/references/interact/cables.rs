@@ -102,7 +102,7 @@ impl CableRef {
         .unwrap_or_else(|_| "Reference placed.".into());
         s.echo(line);
         if orphan {
-            s.echo("It has no other end yet: open the other page and click Continue Cable.");
+            s.echo("It has no other end yet: open the other page and click Cable from Reference.");
         }
         Ok(Step::Done)
     }
@@ -445,7 +445,7 @@ enum Found {
 
 const NOT_A_REFERENCE: &str = "That is not a reference: click a cable reference, a contact, a coil or a contact table row.";
 const NOTHING_TO_GO: &str = "Nothing there. Click a cable reference, a contact or a coil.";
-const ORPHAN: &str = "This reference has no other end (orphan); continue the cable on another page with Continue Cable.";
+const ORPHAN: &str = "This reference has no other end (orphan); continue the cable on another page with Cable from Reference.";
 
 impl Goto {
     /// The reference under a handle: a cable reference end and whether it has another end, else

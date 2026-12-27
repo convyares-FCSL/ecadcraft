@@ -24,7 +24,7 @@ use ecad_electrical::panel::layout::HOLE_ROOM;
 use ecad_electrical::panel::patch::Front;
 use ecad_electrical::wires::label_grid::Grid;
 use ecad_model::look::TextKind;
-use ecad_model::objects::panel::{Axis, Face, FaceCorner, FacePt, Size2};
+use ecad_model::objects::panel::{Axis, Face, FaceCorner, FacePt, Size2, View};
 use ecad_model::{Document, EnclosureId, PageId, PanelItemKind, Pt};
 
 use super::clear::{self, Drawn};
@@ -62,7 +62,7 @@ pub(super) fn drilling(doc: &Document, page: PageId, e: EnclosureId, sheet: &She
             (None, None) => continue,
         };
         let first = out.len();
-        let mut pen = Pen { l, draw, face, of, out: &mut out };
+        let mut pen = Pen { l, draw, on: View::Face(face), of, out: &mut out };
         pen.hole(h.at, &h.shape, CONTINUOUS);
         let parts = out.get(first..).unwrap_or(&[]);
         let Some((edge, cross)) = parts.split_first() else { continue };
@@ -72,17 +72,17 @@ pub(super) fn drilling(doc: &Document, page: PageId, e: EnclosureId, sheet: &She
         let front = Front { outline: clear::pieces(edge), lines: cross.iter().flat_map(clear::pieces).collect(), taken: Vec::new() };
         let words = words(doc, of, face, h, front.outline.clone());
         let middle = Pt::new((around.0.x + around.1.x) / 2.0, (around.0.y + around.1.y) / 2.0);
-        if !words.inside(&front, middle, &mut Pen { l, draw, face, of, out: &mut inside }) {
+        if !words.inside(&front, middle, &mut Pen { l, draw, on: View::Face(face), of, out: &mut inside }) {
             outside.push((words, around, with_cross));
         }
     }
     out.append(&mut inside);
     for (id, it) in doc.panel_items().iter().filter(|(_, it)| it.enclosure == e && it.face == face) {
         if matches!(it.kind, PanelItemKind::Dimension { .. }) {
-            item(doc, enc, it, Default::default(), None, &mut Pen { l, draw, face, of: PanelObject::Item(*id), out: &mut out });
+            item(doc, enc, it, Default::default(), None, &mut Pen { l, draw, on: View::Face(face), of: PanelObject::Item(*id), out: &mut out });
         }
     }
-    let mut pen = Pen { l, draw, face, of: PanelObject::Face(e, face), out: &mut out };
+    let mut pen = Pen { l, draw, on: View::Face(face), of: PanelObject::Face(e, face), out: &mut out };
     let mut at: Grid<Rect> = Grid::default();
     for h in &found.holes {
         let r = with_cross(h, &pen);
@@ -93,7 +93,7 @@ pub(super) fn drilling(doc: &Document, page: PageId, e: EnclosureId, sheet: &She
     for axis in [Axis::Horizontal, Axis::Vertical] {
         running(&found.holes, &at, size, corner, axis, &mut pen);
     }
-    caption(doc, lang, &found, e, size, corner, &mut pen);
+    caption(doc, lang, &found, e, face, size, corner, &mut pen);
     let drafted = ecad_electrical::panel::notes::drafted_texts(doc, page);
     let mut taken = ecad_electrical::panel::labels::boxes_at(&boxes);
     let written = out.iter().filter(|p| p.text.is_some()).filter_map(|p| clear::box_of(p, draw));
@@ -101,7 +101,7 @@ pub(super) fn drilling(doc: &Document, page: PageId, e: EnclosureId, sheet: &She
     let edge = l.shown_box(enc, face);
     outside.retain(|(words, around, with_cross)| {
         let Some(edge) = edge else { return true };
-        let mut pen = Pen { l, draw, face, of: words.of, out: &mut out };
+        let mut pen = Pen { l, draw, on: View::Face(face), of: words.of, out: &mut out };
         !close_by(words, *around, *with_cross, edge, &mut taken, &mut pen)
     });
     let outside = outside.into_iter().map(|(words, around, _)| (words, around)).collect();
@@ -205,7 +205,7 @@ fn running(holes: &[Hole], at: &Grid<Rect>, size: Size2, corner: FaceCorner, axi
             pen.line(FacePt::new(c.x.0 - mark, c.y.0 - mark), FacePt::new(c.x.0 + mark, c.y.0 + mark), THIN_WEIGHT, CONTINUOUS, Tone::Ink);
         }
         pen.line(point(v, -line - mark), point(stands, -figures + mark / 2.0), THIN_WEIGHT, CONTINUOUS, Tone::Ink2);
-        let Some(p) = pen.l.to_page(pen.face, point(stands, -figures)) else { continue };
+        let Some(p) = pen.l.view_to_page(pen.on, point(stands, -figures)) else { continue };
         // Away from the face: up or right of a line above or right of it, else down or left.
         let h = if other { HAlign::Left } else { HAlign::Right };
         pen.text_at(p, &figure(v), TextKind::Description, h, VAlign::Middle, if across { UPWARDS } else { 0.0 }, Tone::Ink);
@@ -219,7 +219,7 @@ fn clear_of_holes(
     let start = -pen.on_face(LINE_OFF);
     let (a, b) = (point(v, 0.0), point(v, inward));
     let along = Rect { x0: a.x.0.min(b.x.0), y0: a.y.0.min(b.y.0), x1: a.x.0.max(b.x.0), y1: a.y.0.max(b.y.0) };
-    let Some(reach) = pen.l.box_on_page(pen.face, &along) else { return Vec::new() };
+    let Some(reach) = pen.l.view_box(pen.on, &along) else { return Vec::new() };
     let mut taken: Vec<(f64, f64)> = at
         .near(&reach)
         .into_iter()
@@ -243,8 +243,8 @@ fn clear_of_holes(
 
 /// What is under the face: its name and size, where the figures are measured from, the fitted plates with their
 /// own holes, and the devices with no hole.
-fn caption(doc: &Document, lang: Language, found: &Drilling, e: EnclosureId, size: Size2, corner: FaceCorner, pen: &mut Pen<'_>) {
-    let title = format!("{} {} \u{d7} {}", lang.say(face_title(pen.face)), figure(size.width.0), figure(size.height.0));
+fn caption(doc: &Document, lang: Language, found: &Drilling, e: EnclosureId, face: Face, size: Size2, corner: FaceCorner, pen: &mut Pen<'_>) {
+    let title = format!("{} {} \u{d7} {}", lang.say(face_title(face)), figure(size.width.0), figure(size.height.0));
     let from = lang.say(match corner {
         FaceCorner::BottomLeft => "Hole centres in mm from the bottom left corner",
         FaceCorner::BottomRight => "Hole centres in mm from the bottom right corner",
@@ -267,7 +267,7 @@ fn caption(doc: &Document, lang: Language, found: &Drilling, e: EnclosureId, siz
     }
     let step = 1.6 * pen.draw.style(TextKind::Description).height;
     let below = pen.on_face(if corner.is_top() { LINE_OFF } else { HOLE_ROOM });
-    let Some(at) = pen.l.to_page(pen.face, FacePt::new(size.width.0 / 2.0, -below)) else { return };
+    let Some(at) = pen.l.view_to_page(pen.on, FacePt::new(size.width.0 / 2.0, -below)) else { return };
     for (i, (line, tone)) in lines.iter().enumerate() {
         pen.text_at(Pt::new(at.x, at.y - step * i as f64), line, TextKind::Description, HAlign::Center, VAlign::Top, 0.0, *tone);
     }

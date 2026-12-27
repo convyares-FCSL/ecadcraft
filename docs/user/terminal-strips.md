@@ -110,8 +110,10 @@ Select a terminal block or its strip:
   row: its two clamps have their own numbers anyway. Each change is one undo step, with the wire numbers it moves.
 - **Show plan** opens Project ▸ Terminals with the strip picked and its terminal plan under it.
 
-A terminal block's wheel (right-click) has **Edit label**, **Jumper bar**, **Go to strip plan**, **Show row**
-and **Accessory**. The Terminal group's list has **Swap top and bottom**, for the terminal selected on the page, and
+A terminal block's wheel (right-click) has **Edit label**, which asks in a small box, **Jumper bar** with **Accessory** beside it,
+**Go to strip plan**, and **Show row**, which picks its row there. At the top left stands **New number after** on a terminal that
+one wire number goes through, and **One number through** on one that gives the wires after it a new number: one click turns it
+over, for this terminal alone (the strip's own setting is in its Properties). The Terminal group's list has **Swap top and bottom**, for the terminal selected on the page, and
 **Reorder the strip…**, which opens the Terminals table to drag its rows.
 
 ## Project ▸ Terminals (the terminal manager)
@@ -249,7 +251,7 @@ any other part on the rail, under a name you type (**Custom**).
 ECAD adds none until you ask: place each by hand, or [by rule](#place-by-rule). They appear in the terminal plan where they are on the rail, and on the BOM. One keeps its
 place when a terminal beside it is erased: a partition after 4 is after 3 once 4 is gone. A marker goes with its terminal.
 
-- **Strip accessory** (search with Ctrl+Space, or **Accessory** on a terminal block's wheel): pick a
+- **Strip accessory** (search with Ctrl+Space, or **Accessory** beside **Jumper bar** on a terminal block's wheel): pick a
   position and choose what goes after it, for example a partition. **cUstom** asks for the name.
 - The Terminals tab's **Accessory ▾** menu places items at the strip's start or end (**At start: end
   stop**, **At start: strip label**, …) and **Marker on every position**. The ribbon's **Accessory** menu has a field at its foot for a part of
@@ -372,7 +374,7 @@ follows when the strip's tag changes. A page you rename keeps your name.
   to a further sheet is named again there (`-W01 (cont.)`). In **Jumper bars, bridges** an `o` is a jumper bar on the
   terminal and `:` one that passes it; a wire bridge is named, `bridge 1`, with a dot and a line to its other terminal.
 - **Terminal strips**: a picture of each strip as wired on the rail. One column per level, clamp 1's
-  conductors up to their targets (a line ending in a continuation with no other arrow of its name shows the continuation's own name, `NAME >`; a counterpart's reference wins), clamp 2's down, each with its wire number; the terminal block's own place
+  conductors up to their targets (a line ending in a reference with no other arrow of its name shows the reference's own name, `NAME >`; a counterpart's reference wins), clamp 2's down, each with its wire number; the terminal block's own place
   beside its label. PE levels are green and yellow, spare positions dashed, a fuse shows its break mark and
   rating. Each jumper bar is a line of its own, on whatever level it runs, with a dot on every terminal it joins and
   none where it only passes; bars that meet on one terminal read as one line. It is dashed where it skips a terminal

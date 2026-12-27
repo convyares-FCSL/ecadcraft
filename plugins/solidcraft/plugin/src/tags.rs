@@ -7,9 +7,8 @@
 //! - A note stands at the middle of the front of its part's box, as the part was when it was last put right: SolidCraft moves no note with a
 //!   part. [`put_right`] makes text, place and being hidden right again, whoever changed them. It writes only what differs, as SolidCraft makes
 //!   an undo step of an update that changes nothing.
-//! - A tag is hidden while its part is, and while the door is shown shut and its device is not on the door: SolidCraft draws a note over
-//!   everything, so it would show on the door. Which devices are on the door `standing` says, as for going to a part. A door that does
-//!   not lie flat across the front is open and hides nothing. [`follow`] does that alone, for a run that shows and hides parts.
+//! - A tag is hidden while its part is, and while the door is shown shut and its device is located inside (`location`): SolidCraft draws a
+//!   note over everything, so it would show on the door. A door that does not lie flat across the front is open and hides nothing.
 //! - A note is the plugin's own by its id alone, and SolidCraft gives no id twice in a design. No other note is ever changed.
 //! - `export` draws bodies, and a note is none.
 //!
@@ -19,12 +18,15 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::{Value, json};
 
+use crate::block::Block;
 use crate::design::{self, Built, Design};
+use crate::facing::Side;
+use crate::location::Locations;
 use crate::panel_drawing::rounded;
 use crate::record::{self, Held};
 use crate::role::Role;
-use crate::standing::{self, Sheet};
-use crate::{Error, Host, export};
+use crate::sheet::{Sheet, Sheets};
+use crate::{Error, Host, seen};
 
 /// Where the plugin's document keeps the note of each device, by the device's id, or `false` when the person turned them off.
 const KEY: &str = "tags";
@@ -69,16 +71,15 @@ fn notes(host: &mut dyn Host) -> Result<BTreeMap<i64, Note>, Error> {
 struct Sight {
     /// The bodies that are not shown.
     unseen: BTreeSet<String>,
-    plate: Sheet,
-    door: Sheet,
-    is_door_shown: bool,
+    /// Whether the door is shown, shut.
+    is_shut: bool,
 }
 
 impl Sight {
     fn of(host: &mut dyn Host, design: &Design) -> Result<Sight, Error> {
-        let (plate, door) = export::sheets(&design.built);
-        let mut sight = Sight { unseen: unseen(host)?, plate, door, is_door_shown: false };
-        sight.is_door_shown = design.built.iter().any(|b| b.role == Role::Door && !b.bodies.is_empty() && !sight.is_unseen(b));
+        let mut sight = Sight { unseen: seen::unseen(host)?, is_shut: false };
+        let is_door_shown = design.built.iter().any(|b| b.role == Role::Door && !b.bodies.is_empty() && !sight.is_unseen(b));
+        sight.is_shut = is_door_shown && matches!(Sheets::of(&design.built).door, Sheet::At(_));
         Ok(sight)
     }
 
@@ -88,16 +89,8 @@ impl Sight {
 
     /// Whether the tag at `part` is to be hidden.
     fn hides(&self, part: &Built) -> bool {
-        let is_shut = self.is_door_shown && matches!(self.door, Sheet::At(_));
-        self.is_unseen(part) || is_shut && !part.block().is_some_and(|b| standing::is_on_door(&b, &self.plate, &self.door))
+        self.is_unseen(part) || self.is_shut && part.location.side == Side::Plate
     }
-}
-
-/// The bodies that are not shown now.
-fn unseen(host: &mut dyn Host) -> Result<BTreeSet<String>, Error> {
-    let looked = host.run("document.inspect", &json!({"bodies": true, "history": false, "timeline": false, "measure": false}))?;
-    let bodies = looked["bodies"].as_array().into_iter().flatten();
-    Ok(bodies.filter(|b| b["visible"] == false).filter_map(|b| b["name"].as_str().map(str::to_string)).collect())
 }
 
 /// The one part of the device `id` in `design`, or `None` when there is no other number of them.
@@ -106,15 +99,32 @@ fn part_of<'a>(design: &'a Design, id: &str) -> Option<&'a Built> {
     of.next().filter(|_| of.next().is_none())
 }
 
+/// Where the tag of a part whose box is `block` stands.
+fn place(block: &Block) -> [f64; 3] {
+    let [x, _, z] = block.centre();
+    [x, block.min[1], z].map(rounded)
+}
+
+/// Put the tag of the device `id`, if it has one, at its part, whose box is `block` now. Its text and whether it is hidden stay.
+///
+/// # Errors
+/// Whatever a command refuses.
+pub(crate) fn follow(host: &mut dyn Host, id: &str, block: &Block) -> Result<(), Error> {
+    let document = record::document(host)?;
+    let Some(note) = kept(&document).get(id).copied() else { return Ok(()) };
+    let at = place(block);
+    if notes(host)?.get(&note).is_some_and(|n| n.at != at) {
+        host.run("note.update", &json!({"note": note, "anchor": at}))?;
+    }
+    Ok(())
+}
+
 /// The note each device of the record `panel` is to have.
 fn wanted(panel: &Value, design: &Design, sight: &Sight) -> BTreeMap<String, Note> {
     let note = |d: &Value| {
         let (id, tag) = (d["id"].as_str()?, d["tag"].as_str().filter(|t| !t.is_empty())?);
         let part = part_of(design, id)?;
-        let block = part.block()?;
-        let [x, _, z] = block.centre();
-        let at = [x, block.min[1], z].map(rounded);
-        Some((id.to_string(), Note { text: tag.into(), at, is_hidden: sight.hides(part) }))
+        Some((id.to_string(), Note { text: tag.into(), at: place(&part.block()?), is_hidden: sight.hides(part) }))
     };
     record::devices(panel).filter_map(note).collect()
 }
@@ -165,7 +175,7 @@ fn write(host: &mut dyn Host, document: Value) -> Result<Done, Error> {
     };
     let wanted = match panel["enclosure"].as_str() {
         Some(enclosure) => {
-            let design = design::read(host, enclosure)?;
+            let design = design::read(host, enclosure, &Locations::of(&document))?;
             let sight = Sight::of(host, &design)?;
             wanted(&panel, &design, &sight)
         }
@@ -212,24 +222,4 @@ fn write(host: &mut dyn Host, document: Value) -> Result<Done, Error> {
         done.is_changed = true;
     }
     Ok(done)
-}
-
-/// Hide the tags that are not to be seen as things stand now and show the others, if they are on; `design` is the design as it stands.
-///
-/// # Errors
-/// Whatever a command refuses.
-pub(crate) fn follow(host: &mut dyn Host, design: &Design) -> Result<(), Error> {
-    let kept = kept(&record::document(host)?);
-    if kept.is_empty() {
-        return Ok(());
-    }
-    let (there, sight) = (notes(host)?, Sight::of(host, design)?);
-    for (device, id) in &kept {
-        let (Some(note), Some(part)) = (there.get(id), part_of(design, device)) else { continue };
-        let is_hidden = sight.hides(part);
-        if note.is_hidden != is_hidden {
-            host.run("note.update", &json!({"note": id, "hidden": is_hidden}))?;
-        }
-    }
-    Ok(())
 }

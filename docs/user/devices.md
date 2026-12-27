@@ -515,8 +515,8 @@ which turns the drawing into a project symbol you can place again ([Library](lib
 
 ## Limits
 
-- Tag texts and connection point labels are placed automatically; move a text with the text
-  wheel's **Move text**. A tag text cannot be edited on its own: change the tag.
+- Tag texts and connection point labels are placed automatically; move a text with
+  **Scoot** or **Move text** on its wheel. A tag text cannot be edited on its own: change the tag.
 - Links between devices are set by command only (`linkdevices`, `unlinkdevices`); no panel shows them yet.
 - On a panel layout page, the Devices panel's
   **Not in panel yet** rows place footprints; see [Panel layout](panel-layout.md#place-devices).

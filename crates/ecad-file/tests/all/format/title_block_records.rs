@@ -7,7 +7,7 @@ use crate::common::{PROJECT, SEED, WRITER};
 use ecad_file::{Project, Store};
 use ecad_model::objects::styles::{FrameStyle, StyleBody};
 use ecad_model::objects::styles::{StyleLayer, StyleRecord, StyleRef};
-use ecad_model::objects::title_block::{Binding, BlockItem, IfEmpty, Ink, Newest, Rect, Source, TextDraw, TitleBlockLayout};
+use ecad_model::objects::title_block::{Binding, BlockItem, IfEmpty, Ink, LineWeight, Newest, Rect, Source, TextDraw, TitleBlockLayout};
 use ecad_model::{Author, Ledger, Op, Primitive, Pt};
 
 struct TempDir(PathBuf);
@@ -54,6 +54,7 @@ fn layout() -> TitleBlockLayout {
                 ],
                 image: Some(ecad_model::ImageId(0x1090)),
             },
+            BlockItem::Shape { shape: Primitive::Circle { center: Pt::new(90.0, 10.0), radius: 5.0 }, weight: LineWeight::Thick },
         ],
     }
 }

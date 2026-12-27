@@ -238,7 +238,7 @@ impl std::fmt::Display for Unmergeable {
             Unmergeable::Potentials(x, y) => write!(f, "they carry different potentials ({x} and {y}), so joining them would short them"),
             Unmergeable::BothFixed => f.write_str("both nets have fixed numbers of their own"),
             Unmergeable::NoOpenEnd(at) => {
-                write!(f, "the net at {at} has no free wire end to land a continuation arrow on (all its wires run between two connection points)")
+                write!(f, "the net at {at} has no free wire end to land a reference arrow on (all its wires run between two connection points)")
             }
         }
     }
@@ -373,7 +373,7 @@ pub(crate) fn wirenumber(
     match conflict {
         None => {
             let merge = match &sense {
-                Ok(()) => "\"merge\" (join the two nets with a continuation pair named for it)".to_string(),
+                Ok(()) => "\"merge\" (join the two nets with a reference pair named for it)".to_string(),
                 Err(why) => format!("not \"merge\": {why}"),
             };
             let swap = match wiring::net_number(doc, &net) {
@@ -401,14 +401,14 @@ pub(crate) fn wirenumber(
         Some(Conflict::Merge) => {
             sense.map_err(|why| CmdError::refused(format!("The nets can't be merged: {why}.")))?;
             let name = wires::valid_name(&v)
-                .map_err(|_| CmdError::refused(format!("The nets can't be merged: {v} is not a continuation name ({}).", wires::NAME_RULE)))?;
+                .map_err(|_| CmdError::refused(format!("The nets can't be merged: {v} is not a reference name ({}).", wires::NAME_RULE)))?;
             let symbol = crate::continuations::arrow_symbol(doc, crate::continuations::PROJECT_CHOICE)?;
             let mut ops = wiring::write_ops(doc, &net, &v, true);
             let mut continuations = Vec::new();
             for n in [&net, &other] {
                 let (_, _, page, at, d) = open_end(doc, n).ok_or_else(|| {
                     CmdError::refused(format!(
-                        "The nets can't be merged: the net at {} has no free wire end to land a continuation arrow on.",
+                        "The nets can't be merged: the net at {} has no free wire end to land a reference arrow on.",
                         where_words(doc, n)
                     ))
                 })?;
@@ -899,7 +899,7 @@ pub(crate) fn setprop_rule(_doc: &Document, object: ObjectRef, key: &str, _value
     match object {
         // A caption only on a continuation (`setprop {aid}`).
         ObjectRef::Device(_) if key == crate::continuations::CAPTION_KEY => {
-            Err(CmdError::refused("Only continuation arrows have a caption; that is a device."))
+            Err(CmdError::refused("Only reference arrows have a caption; that is a device."))
         }
         _ => Ok(None),
     }

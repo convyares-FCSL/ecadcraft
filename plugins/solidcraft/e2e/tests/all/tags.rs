@@ -79,7 +79,7 @@ fn the_tags_in_3d_follow_the_parts_and_stay_out_of_what_goes_to_ecad() {
         import_and_assign(&mut sc, &panel);
         ok(sc.command("note.add", json!({"text": OWN, "anchor": [1, 2, 3]})));
         assert_eq!(tags(&mut sc).len(), 3, "there without being asked for");
-        assert_eq!(made(&mut sc, |sc| drop(ok(sc.plugin("panels", json!({"tags": on}))))), i64::from(!on));
+        assert_eq!(made(&mut sc, |sc| drop(ok(sc.plugin("show-or-hide", json!({"tags": on}))))), i64::from(!on));
         assert_eq!(tags(&mut sc).len(), if on { 3 } else { 0 });
         let sent = ok(sc.plugin("export", json!({})));
         assert!(sent["views_drawn_now"].as_u64().unwrap() > 0, "{sent}");
@@ -119,8 +119,8 @@ fn the_tags_in_3d_follow_the_parts_and_stay_out_of_what_goes_to_ecad() {
     assert_eq!(made(&mut sc, |sc| drop(ok(sc.plugin("goto", json!({"device": s1}))))), 1);
     is_right(&mut sc, &[&s1]);
 
-    // An empty row of the list is no device.
-    assert_eq!(made(&mut sc, |sc| assert_eq!(ok(sc.plugin("goto", json!({"event": "select", "row": "empty:59"}))), json!({}))), 0);
+    // The row that says there are no rails is no device.
+    assert_eq!(made(&mut sc, |sc| assert_eq!(ok(sc.plugin("goto", json!({"event": "select", "row": "none:"}))), json!({}))), 0);
     is_right(&mut sc, &[&s1]);
 
     // The button hidden by hand; then it is unassigned and assigned again.
@@ -132,6 +132,12 @@ fn the_tags_in_3d_follow_the_parts_and_stay_out_of_what_goes_to_ecad() {
     ok(sc.plugin("goto", json!({"device": s1})));
     assert_eq!(made(&mut sc, |sc| drop(ok(sc.plugin("unassign", json!({}))))), 1);
     assert!(tags(&mut sc).iter().all(|(text, ..)| *text != s1));
+    // The one button with nothing selected succeeds, says so and is no step to undo.
+    ok(sc.plugin("goto", json!({"device": s1})));
+    ok(sc.command("select.set", json!({"items": []})));
+    let mut idle = Value::Null;
+    assert_eq!(made(&mut sc, |sc| idle = ok(sc.plugin("assign-unassign", json!({})))), 0, "{idle}");
+    assert!(idle["done"] == false && idle["reason"].as_str().unwrap().starts_with("nothing is selected in 3D"), "{idle}");
     assert_eq!(made(&mut sc, |sc| drop(ok(sc.plugin("auto-assign", json!({}))))), 1);
     is_right(&mut sc, &[&s1]);
     // The one button, pressed twice with no click between.
@@ -142,7 +148,7 @@ fn the_tags_in_3d_follow_the_parts_and_stay_out_of_what_goes_to_ecad() {
     }
     is_right(&mut sc, &[&s1]);
 
-    assert_eq!(made(&mut sc, |sc| drop(ok(sc.plugin("panels", json!({"tags": false}))))), 1);
+    assert_eq!(made(&mut sc, |sc| drop(ok(sc.plugin("show-or-hide", json!({"tags": false}))))), 1);
     assert!(tags(&mut sc).is_empty());
     assert_eq!(made(&mut sc, refresh), 0);
     assert!(tags(&mut sc).is_empty(), "off, they stay away");
@@ -152,7 +158,16 @@ fn the_tags_in_3d_follow_the_parts_and_stay_out_of_what_goes_to_ecad() {
 
     let (_, usage) = ok(sc.measured("refresh", json!({})));
     println!("refresh of 3 devices with tags: {usage}");
-    ok(sc.plugin("panels", json!({"tags": false})));
+    // The four buttons of the tab View: only the tags are in the design.
+    let off = ok(sc.plugin("tags", json!({})));
+    assert!(off["tags"] == false && off["said"].as_str().unwrap().starts_with("Tags off."), "{off}");
+    assert!(tags(&mut sc).is_empty());
+    for button in ["devices", "rails", "messages"] {
+        let press = |sc: &mut SolidCraft| ok(sc.plugin(button, json!({})))[button].as_bool().unwrap();
+        let mut both = Vec::new();
+        assert_eq!(made(&mut sc, |sc| both = vec![press(sc), press(sc)]), 0);
+        assert!(both[0] != both[1], "{button}: {both:?}");
+    }
     let (_, usage) = ok(sc.measured("refresh", json!({})));
     println!("refresh of 3 devices without: {usage}");
 }

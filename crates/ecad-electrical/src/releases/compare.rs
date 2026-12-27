@@ -241,7 +241,7 @@ impl<'a> Compare<'a> {
             Subject::Aid(x) => Some(match d.aids().get(&x)? {
                 // A cloud marks a change; it is none.
                 Aid::Cloud(_) => return None,
-                Aid::Continuation { .. } => Sentence::new("Continuation {name}").with("name", crate::continuations::display_name(d, x)),
+                Aid::Continuation { .. } => Sentence::new("Reference {name}").with("name", crate::continuations::display_name(d, x)),
                 Aid::Outline(o) => Sentence::new("Outline of {device}").with("device", crate::locations::outlines::device_words(d, o.device)),
                 Aid::Box(b) => {
                     let of = |a, k: Option<String>| designations::shown(d, a, k.as_deref());

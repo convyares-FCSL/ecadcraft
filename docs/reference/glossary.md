@@ -54,9 +54,9 @@ identity, kept when its wire is rewritten (its `WireId` changes), and `NumberBy:
 | --- | --- |
 | **conductor** | One electrical connection with two ends, A and B, each attached to a connection point or loose. The model object behind a wire. |
 | **wire** | A conductor as drawn: its route on a page. Continued on another page, the same conductor has a route there too. |
-| **net** | Everything electrically joined: connection points linked by conductors, continuations with the same name, and bridges inside a device. Derived from the attachments, never stored; crossings never join; a line that ends on another line (a T) joins it. |
+| **net** | Everything electrically joined: connection points linked by conductors, reference arrows with the same name, and bridges inside a device. Derived from the attachments, never stored; crossings never join; a line that ends on another line (a T) joins it. |
 | **junction** | The dot drawn where a line ends on another line (a T). Drawn from the lines, never stored, and not a connection point. |
-| **continuation** | An arrow with a name (`24V`) where a net leaves a page. All continuations with one name are one net. |
+| **reference arrow** | An arrow with a name (`24V`) where a net leaves a page. All reference arrows with one name are one net. Files and commands call it `continuation`. |
 | **potential** | What a wire carries for numbering and defaults: `L`, `L1`…`L3`, `N`, `PE`, `24V`, `0V`. It sets the number prefix, colour and cross-section. Several nets share one potential (`24V-01`, `24V-02`). |
 | **wire number** | The number a net carries and every one of its conductors shows (`24V-07`). Automatic, or **fixed** by hand. Stored on the conductors once issued, so adding a wire never renumbers others. |
 | **wire type** | A library entry a wire refers to: its potential, size, colours, insulation, part, rating and drawn line. Built-in types (L, L1–L3, N, PE, 230 V AC L/N, 24 V, 0 V, signal, analogue) can be edited; standards and projects add their own. How its line and its label look is part of it: there is no separate wire style. In code the record is a `WireType`; a wire's choice is `wire.type`. |
@@ -138,6 +138,9 @@ identity, kept when its wire is rewritten (its `WireId` changes), and `NumberBy:
 | **panel layout page** | `PageKind::PanelLayout` | The page that draws one enclosure at a scale (`1:4`): whole faces, or a part of one. One of an enclosure's pages is its **overview**, which holds the footprints. |
 | **view** | `View`, `ViewSet` | One face as a page of whole faces shows it. The person ticks which a page has; their order is fixed. |
 | **footprint** | `Role::Footprint` | A device's outline on a panel layout page, at its real size: another representation of the same device, never a second device. |
+| **depth view** | `View::Depth`, `DepthFrom` | The cabinet cut open, seen from its left or right: the plate, the door and what stands on both, worked out from sizes. |
+| **plate to door** | `Enclosure::room` | The room inside an enclosure: from the front of the mounting plate to the shut door. |
+| **depth behind** | `Datasheet::behind` | How far a device in a door or a wall reaches behind it; datasheets call it the installation depth. |
 | **panel item** | `PanelItem` | Something drawn on a face that is not a device: a rail, a trunking run, a cut-out, a fitted plate or a dimension. |
 | **rail** | `PanelItemKind::Rail` | A DIN rail run (TS35 × 7.5, TS35 × 15, TS15). Devices that mount on a rail sit on it. |
 | **trunking** | `PanelItemKind::Trunking` | A wiring duct run with a width, a depth and a type (slotted, closed, tray). |
@@ -259,11 +262,11 @@ The full definitions and their rules are in [PLC](../design/plc.md).
 | **update available** | A placed copy whose symbol has a newer version in the project. |
 | **clash** | A change an update cannot make to a placed copy without losing a connection. |
 
-## Continuation references
+## Reference arrows
 
 | Word | Means |
 | --- | --- |
-| **continuation arrow** | The tagless arrow (`kind = continuation`) that joins its net to every arrow with the same name, on any page. Not a *continuation sheet* (a generated report's next page). |
+| **reference arrow** | The tagless arrow (`kind = continuation`) that joins its net to every arrow with the same name, on any page. Not a *continuation sheet* (a generated report's next page). |
 | **other end** | Another arrow with the same name. An arrow shows its other ends' places past its tip (`102/C2, 103/B5`), derived, never typed. |
 | **caption** | A short text on an arrow (`TO CONTROL SUPPLY`) saying where it goes. Display only: it joins nothing. |
 | **caption run** | The arrows on one page with the same caption and direction, next to each other, drawn under one bracket with the caption. |
@@ -272,7 +275,7 @@ The full definitions and their rules are in [PLC](../design/plc.md).
 
 | Word | In code | Means |
 | --- | --- | --- |
-| **references** | `references` | Every cross-reference: a coil's contact list and a contact's coil place, a cable's other end, a continuation arrow's other ends, and any other text that points at a place on another page. Areas, modules and views use this one word (not "xref", "cross-refs" or "refs"). |
+| **references** | `references` | Every cross-reference: a coil's contact list and a contact's coil place, a cable's other end, a reference arrow's other ends, and any other text that points at a place on another page. Areas, modules and views use this one word (not "xref", "cross-refs" or "refs"). |
 | **draw** | `draw` | Making something visible on a page or screen. Never "look" for the same thing. |
 
 Area and folder names in code are the glossary's plural nouns: `references`, `cables`,

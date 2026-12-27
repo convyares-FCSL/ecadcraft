@@ -8,15 +8,18 @@
 //! ([`symbol_rules::problems`]), so the builder and the JSON form refuse in the same words.
 
 use crate::AppError;
+use crate::library::builder::slot_height;
+use crate::sketch::Drawn;
 use ecad_model::geometry::units::Degrees;
 use ecad_model::geometry::units::Radians;
 use ecad_model::objects::fields::FieldId;
 use ecad_text_macros::tr;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use ecad_electrical::symbols::commands::{self as symbol_rules, Content};
 use ecad_electrical::symbols::graphics::POINT_GRID_MM;
 use ecad_electrical::symbols::offers::{Offer, offers_for, on_point_grid, same};
+use ecad_engine::sketch::{From, Made, Piece};
 use ecad_model::{ConnectionPointDef, DefinitionId, Document, PointKey, Primitive, Pt, TextHAlign, TextSlot, TextVAlign};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -106,6 +109,9 @@ pub struct Draft {
     start_part: bool,
     #[serde(default)]
     start_has_polarity: bool,
+    /// What is selected, as [`Drawn`] counts them.
+    #[serde(skip)]
+    pub selected: BTreeSet<usize>,
     #[serde(skip)]
     undo: Vec<Shape>,
     #[serde(skip)]
@@ -149,6 +155,127 @@ pub(crate) fn slot_sample(text: &str, prefix: &str) -> String {
 /// `g` moved by `d`.
 pub fn moved(g: &Primitive, d: Pt) -> Primitive {
     symbol_rules::shifted(g, Pt::new(-d.x, -d.y))
+}
+
+/// The lowest number no point of `points` has as its key.
+fn free_key(points: &[ConnectionPointDef]) -> PointKey {
+    (1..).map(|n: u32| PointKey::Def(n.to_string())).find(|k| !points.iter().any(|p| p.key == *k)).unwrap_or_else(|| PointKey::def("1"))
+}
+
+/// Why a point can't be at `at` among `points`, of which it is number `except`.
+fn refusal_among(points: &[ConnectionPointDef], at: Pt, except: Option<usize>) -> Option<String> {
+    if !on_point_grid(at) {
+        return Some(tr!("library.draft.a_point_goes_on_the_grid", grid = fmt_mm(POINT_GRID_MM).to_string()));
+    }
+    let there = points.iter().enumerate().find(|(i, p)| Some(*i) != except && same(p.at, at));
+    there.map(|(_, p)| tr!("library.draft.point_key_is_already_here", key = p.key.to_string()))
+}
+
+/// The shapes, the points, then the slots.
+impl Drawn for Draft {
+    fn pieces(&self) -> Vec<Piece> {
+        let sh = &self.shape;
+        let points = sh.points.iter().map(|p| Primitive::Point { at: p.at });
+        let slots = sh.slots.iter().map(|s| {
+            let word = s.text.word();
+            Primitive::Text {
+                at: s.at,
+                height: slot_height(&word),
+                rotation: s.rotation,
+                value: slot_sample(&word, &self.prefix),
+                halign: s.h,
+                valign: s.v,
+                width: None,
+            }
+        });
+        sh.graphics.iter().cloned().chain(points).chain(slots).map(Piece::shape).collect()
+    }
+
+    fn put(&mut self, made: Vec<Made>) -> Result<Vec<usize>, AppError> {
+        let was = &self.shape;
+        let mut now = Shape::default();
+        let (g, p) = (was.graphics.len(), was.points.len());
+        let mut places = Vec::with_capacity(made.len());
+        // Where each shape is now: an offer names its text by its place.
+        let mut kept = BTreeMap::new();
+        for Made { from, shape } in made {
+            let (of, copy) = match from {
+                From::Kept(i) => (Some(i), false),
+                From::Copy(i) => (Some(i), true),
+                From::New => (None, true),
+            };
+            let point = of.and_then(|i| was.points.get(i.checked_sub(g)?));
+            let slot = of.and_then(|i| was.slots.get(i.checked_sub(g + p)?));
+            match (point, slot, shape) {
+                (Some(point), _, Primitive::Point { at }) => {
+                    let next = if copy { ConnectionPointDef { key: free_key(&now.points), label: None, ..point.clone() } } else { point.clone() };
+                    places.push(Picked::Point(now.points.len()));
+                    now.points.push(ConnectionPointDef { at, ..next });
+                }
+                (_, Some(_), _) if copy => return Err(AppError::refused(tr!("library.edit_tools.a_device_text_has_one_slot"))),
+                (_, Some(slot), Primitive::Text { at, rotation, halign, valign, .. }) => {
+                    places.push(Picked::Slot(now.slots.len()));
+                    now.slots.push(TextSlot { at, rotation, h: halign, v: valign, ..slot.clone() });
+                }
+                (_, _, shape) => {
+                    if let From::Kept(i) = from {
+                        kept.insert(i, now.graphics.len());
+                    }
+                    places.push(Picked::Graphic(now.graphics.len()));
+                    now.graphics.push(shape);
+                }
+            }
+        }
+        if self.fixed_drawing() && (now.graphics != was.graphics || now.points != was.points) {
+            return Err(AppError::refused(tr!("library.builder.a_promoted_drawing_keeps_its_shapes")));
+        }
+        if now.points.len() > symbol_rules::MAX_POINTS {
+            return Err(AppError::refused(tr!("library.edit_tools.too_many_points")));
+        }
+        for (i, point) in now.points.iter().enumerate() {
+            if !was.points.contains(point)
+                && let Some(why) = refusal_among(&now.points, point.at, Some(i))
+            {
+                return Err(AppError::refused(why));
+            }
+        }
+        now.offers = was.offers.clone();
+        now.offers.retain_mut(|o| match o {
+            Offer::Slot { graphic, .. } => kept.get(graphic).map(|at| *graphic = *at).is_some(),
+            Offer::Point { .. } => true,
+        });
+        self.step();
+        self.shape = now;
+        Ok(places.into_iter().filter_map(|w| self.place_of(w)).collect())
+    }
+
+    /// A symbol's shapes have no colour or thickness of their own: only a text's height is given.
+    fn give_look(&mut self, from: usize, to: usize) -> Result<(), AppError> {
+        let height = |i: usize| match self.shape.graphics.get(i) {
+            Some(Primitive::Text { height, .. }) => Ok(*height),
+            _ => Err(AppError::refused(tr!("library.edit_tools.only_a_text_has_properties"))),
+        };
+        let (given, had) = (height(from)?, height(to)?);
+        if given != had {
+            self.step();
+            if let Some(Primitive::Text { height, .. }) = self.shape.graphics.get_mut(to) {
+                *height = given;
+            }
+        }
+        Ok(())
+    }
+
+    fn selected(&mut self) -> &mut BTreeSet<usize> {
+        &mut self.selected
+    }
+
+    fn undo(&mut self) -> bool {
+        Draft::undo(self)
+    }
+
+    fn redo(&mut self) -> bool {
+        Draft::redo(self)
+    }
 }
 
 impl Draft {
@@ -236,6 +363,7 @@ impl Draft {
     pub fn undo(&mut self) -> bool {
         let Some(s) = self.undo.pop() else { return false };
         self.redo.push(std::mem::replace(&mut self.shape, s));
+        self.selected.clear();
         true
     }
 
@@ -243,6 +371,7 @@ impl Draft {
     pub fn redo(&mut self) -> bool {
         let Some(s) = self.redo.pop() else { return false };
         self.undo.push(std::mem::replace(&mut self.shape, s));
+        self.selected.clear();
         true
     }
 
@@ -256,24 +385,13 @@ impl Draft {
 
     /// The key the next point gets: the lowest number not used yet.
     pub fn next_point_key(&self) -> PointKey {
-        (1..)
-            .map(|n: u32| PointKey::Def(n.to_string()))
-            .find(|k| !self.shape.points.iter().any(|p| p.key == *k))
-            .unwrap_or_else(|| PointKey::def("1"))
+        free_key(&self.shape.points)
     }
 
     /// Why a point cannot go at `at`, if it cannot; `except` is a point
     /// being moved.
     pub fn point_refusal(&self, at: Pt, except: Option<usize>) -> Option<String> {
-        if !on_point_grid(at) {
-            return Some(tr!("library.draft.a_point_goes_on_the_grid", grid = fmt_mm(POINT_GRID_MM).to_string()));
-        }
-        self.shape
-            .points
-            .iter()
-            .enumerate()
-            .find(|(i, p)| Some(*i) != except && same(p.at, at))
-            .map(|(_, p)| tr!("library.draft.point_key_is_already_here", key = p.key.to_string()))
+        refusal_among(&self.shape.points, at, except)
     }
 
     /// Add a connection point at `at`: its index, or the refusal.
@@ -457,6 +575,7 @@ impl Draft {
     /// Delete shape, point or slot `what`.
     pub fn delete(&mut self, what: Picked) {
         self.step();
+        self.selected.clear();
         let sh = &mut self.shape;
         match what {
             Picked::Graphic(i) if i < sh.graphics.len() => {
@@ -484,39 +603,38 @@ impl Draft {
         }
     }
 
-    /// Move shape, point or slot `what` by `d` (a point is refused off the grid or onto another).
-    ///
-    /// # Errors
-    /// A point's refusal.
-    pub fn move_by(&mut self, what: Picked, d: Pt) -> Result<(), AppError> {
-        if let Picked::Point(i) = what {
-            let Some(p) = self.shape.points.get(i) else { return Ok(()) };
-            let to = Pt::new(p.at.x + d.x, p.at.y + d.y);
-            if let Some(r) = self.point_refusal(to, Some(i)) {
-                return Err(AppError::refused(r));
-            }
+    /// The one thing selected.
+    pub fn selected_one(&self) -> Option<Picked> {
+        self.selected.first().filter(|_| self.selected.len() == 1).and_then(|i| self.picked(*i))
+    }
+
+    pub fn is_selected(&self, what: Picked) -> bool {
+        self.place_of(what).is_some_and(|i| self.selected.contains(&i))
+    }
+
+    /// Select `what` alone.
+    pub fn select(&mut self, what: Picked) {
+        self.selected = self.place_of(what).into_iter().collect();
+    }
+
+    /// Piece `i`: the shapes come first, then the points, then the slots.
+    fn picked(&self, i: usize) -> Option<Picked> {
+        let (g, p) = (self.shape.graphics.len(), self.shape.points.len());
+        match i {
+            _ if i < g => Some(Picked::Graphic(i)),
+            _ if i < g + p => Some(Picked::Point(i - g)),
+            _ => (i < g + p + self.shape.slots.len()).then_some(Picked::Slot(i - g - p)),
         }
-        self.step();
-        let sh = &mut self.shape;
+    }
+
+    fn place_of(&self, what: Picked) -> Option<usize> {
+        let (g, p) = (self.shape.graphics.len(), self.shape.points.len());
         match what {
-            Picked::Graphic(i) => {
-                if let Some(g) = sh.graphics.get_mut(i) {
-                    *g = moved(g, d);
-                }
-            }
-            Picked::Point(i) => {
-                if let Some(p) = sh.points.get_mut(i) {
-                    p.at = Pt::new(p.at.x + d.x, p.at.y + d.y);
-                }
-            }
-            Picked::Slot(i) => {
-                if let Some(s) = sh.slots.get_mut(i) {
-                    s.at = Pt::new(s.at.x + d.x, s.at.y + d.y);
-                }
-            }
-            Picked::Offer(_) => {}
+            Picked::Graphic(i) => Some(i),
+            Picked::Point(i) => Some(g + i),
+            Picked::Slot(i) => Some(g + p + i),
+            Picked::Offer(_) => None,
         }
-        Ok(())
     }
 
     /// Accept offer `i`: a point is added, a slot replaces its text.
@@ -525,6 +643,7 @@ impl Draft {
     /// The point or slot is refused (on another point, a slot already there).
     pub fn accept(&mut self, i: usize) -> Result<(), AppError> {
         let Some(o) = self.shape.offers.get(i).cloned() else { return Ok(()) };
+        self.selected.clear();
         match o {
             Offer::Point { at } => {
                 self.add_point(at)?;

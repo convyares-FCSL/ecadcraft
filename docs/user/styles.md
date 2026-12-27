@@ -82,8 +82,8 @@ style of its kind. Change a style and every text of that kind follows.
 | Terminal text (a terminal block's `1`, `1.PE`) | 1.2 mm | regular |
 | Description, rating | 2 mm | regular |
 | Manufacturer Part No | 1.5 mm | regular |
-| Continuation name | 1.5 mm | regular |
-| Reference (cross-references, contact tables, continuations, cable reference ends) | 1.5 mm | regular |
+| Reference name | 1.5 mm | regular |
+| Reference (cross-references, contact tables, reference arrows, cable reference ends) | 1.5 mm | regular |
 | Wire label | 1.5 mm | regular |
 | Cable text (core labels, the cable's label box) | 1.5 mm | regular |
 | Location label | 1.5 mm | regular |
@@ -118,7 +118,7 @@ sheets), `textstyle {"kind":"wire_label","height":null}` (back to "not chosen").
 ## Show and hide text
 
 Tags, connection point labels, descriptions and manufacturer part numbers can be shown or hidden on one symbol,
-one device, one page or the whole project. Descriptions, manufacturer part numbers and continuation names are
+one device, one page or the whole project. Descriptions, manufacturer part numbers and reference names are
 hidden by default. A PLC cell's channel number is a kind of its own (`channel_number`): hiding it leaves the
 cell's pin numbers. A terminal strip's tag is drawn once per run, beside the first block of each row or column
 of its blocks on a page, however far apart they are (another device's symbol between them, or one wire running from
@@ -127,7 +127,7 @@ a PLC device's once per run of its channels (at most `text.run.gap` apart). A te
 position number once: a block with two clamps (fuse, disconnect, each level of a multi-level block) beside clamp
 2, at its lower right; a feed-through or PE block beside its first side.
 
-- **Show or hide text** (type it in the search, or use the **Hide** slot of a selected
+- **Show or hide text** (type it in the search, or use **Hide**, the bottom left slot of a
   text's wheel): click a tag or label to hide it; click a symbol to show its hidden texts. At the
   prompt choose **Device**, **Page** or **Project** first to act wider. Hiding keeps the data: only
   the drawing changes.
@@ -147,13 +147,15 @@ no wire, symbol or other text, references and contact tables among them. When th
 sides of its symbol to the nearest free one; with none free it goes where it covers least, and is never hidden. A terminal block's tag sits above it and its label to its right; its four sides
 show the label once.
 
-Three ways move a tag or label, and each takes one step to undo:
+Four ways move a tag or label, and each takes one step to undo:
 
 - **Drag it.** Select the text and drag its grip (or click the grip and click where it goes, or MOVE). Dropped near one of the eight anchors around its
   symbol (below), it snaps there and its position in the Texts section reads that anchor; dropped anywhere else, it
   stays where you dropped it and no anchor is ticked. The symbol stays selected after the drag, so its Texts and
   Show Tag stay in reach. History lists the step as **Move text**.
-- **Move text** (search, or the text wheel's **Move text**): pick the tag or label, then click where it goes.
+- **Scoot** (the left slot of its wheel) slides it straight up or down, or left or right, whichever way the pointer goes further, in
+  steps of 1 mm: it shows where it will go, and a click sets it. **Move text** and **Reset** are in the list beside it.
+- **Move text** (search, or beside **Scoot** on its wheel): pick the tag or label, then click where it goes.
   A click near an anchor snaps to it; **Shift**-click places it exactly where you click (**Justify** first to give
   its alignment, such as `LT`). Start Move text again and choose **Reset** to put it back to its default place.
 - **Properties ▸ Tag and labels** of a selected symbol: for its tag and each label, a compass of the eight anchors around

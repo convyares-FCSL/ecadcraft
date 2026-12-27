@@ -185,7 +185,7 @@ pub fn view(p: &Project, page: Option<PageId>, selection: &[Handle]) -> PropsVie
         let mut words = Vec::new();
         for (n, one, many) in [
             (k.devices.len(), "device", "devices"),
-            (k.aids.len(), "continuation", "continuations"),
+            (k.aids.len(), "reference arrow", "reference arrows"),
             (k.boxes.len(), "location box", "location boxes"),
             (k.outlines.len(), "device outline", "device outlines"),
             (k.wires.len(), "wire", "wires"),

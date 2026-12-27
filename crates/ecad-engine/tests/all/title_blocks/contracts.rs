@@ -227,6 +227,25 @@ fn a_bound_project_key_redraws_and_an_unread_one_does_not() {
     assert!(v["keys"].as_array().unwrap().contains(&json!("job_no")), "{v}");
 }
 
+/// A circle drawn in a title block is on every page that uses it, as thick as it was made; a shape past the sheet is refused.
+#[test]
+fn a_shape_drawn_in_a_title_block_prints() {
+    let mut h = H::new(0xF5);
+    let page = h.first_page();
+    let id = new_frame(&mut h, "A3");
+    h.run("setdefault", json!({"key": "print.frame.style", "level": "project", "value": id})).unwrap();
+    let mut body = body_of(&mut h, &id);
+    let circle = |x: f64| json!({"kind": "shape", "shape": Primitive::Circle { center: Pt::new(x, 10.0), radius: 3.25 }, "weight": "thick"});
+    body["items"].as_array_mut().unwrap().push(circle(20.0));
+    h.run("titleblock", json!({"id": id, "body": body})).unwrap();
+    let parts = frame_parts(&mut h, page);
+    let drawn: Vec<_> = parts.iter().filter(|p| matches!(&p.kind, EntityKind::Circle(c) if (c.radius - 3.25).abs() < 1e-9)).collect();
+    assert_eq!(drawn.len(), 1);
+    body["items"].as_array_mut().unwrap().push(circle(-1.0));
+    let why = h.run("titleblock", json!({"id": id, "body": body})).unwrap_err().to_string();
+    assert!(why.contains("shape"), "{why}");
+}
+
 /// A field filled from a page's user field shows that page's value while the field has a name.
 #[test]
 fn a_title_block_shows_a_page_s_user_field() {

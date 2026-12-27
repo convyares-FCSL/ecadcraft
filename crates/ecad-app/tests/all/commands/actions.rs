@@ -349,10 +349,15 @@ fn slots_mean_the_same_on_every_wheel() {
         for (s, a) in Slot::ALL.iter().zip(actions::wheel(k)) {
             let Some(a) = a else { continue };
             match s {
-                Slot::Bottom => assert_eq!(a.icon, Icon::Delete, "{k:?} bottom is {}", a.id),
+                Slot::Bottom => assert_eq!(a.icon, Icon::Properties, "{k:?} bottom is {}", a.id),
+                // A text the project makes is hidden, and a link between symbols taken off: nothing else is deleted there.
+                Slot::BottomLeft => {
+                    assert!(a.icon == Icon::Delete || ["text.hide", "device.unlinksymbols"].contains(&a.id), "{k:?} bottom left is {}", a.id)
+                }
+                Slot::Left => assert!(a.icon == Icon::Move || ["Scoot", "Inline"].contains(&a.label), "{k:?} left is {}", a.id),
                 Slot::Right => assert!(a.icon == Icon::GoTo && !a.writes(), "{k:?} right is {}, not a go-to", a.id),
                 Slot::BottomRight => assert!(a.icon == Icon::ShowRow && a.label.starts_with("Show"), "{k:?} bottom right is {}", a.id),
-                _ => assert_ne!(a.icon, Icon::Delete, "{k:?}: a delete off the bottom slot ({})", a.id),
+                _ => assert_ne!(a.icon, Icon::Delete, "{k:?}: a delete off the bottom left slot ({})", a.id),
             }
         }
     }
@@ -360,28 +365,15 @@ fn slots_mean_the_same_on_every_wheel() {
 
 #[test]
 fn a_kind_with_fewer_actions_leaves_its_slots_empty() {
-    let r = actions::wheel(ObjectKind::Reference);
-    let ids: Vec<Option<&str>> = r.iter().map(|a| a.map(|a| a.id)).collect();
+    let ids = |k: ObjectKind| actions::wheel(k).map(|a| a.map_or("-", |a| a.id));
     assert_eq!(
-        ids,
-        [
-            Some("reference.goto"),
-            Some("reference.preview"),
-            Some("reference.goto"),
-            None,
-            None,
-            Some("arrow.head"),
-            Some("text.move"),
-            Some("text.position")
-        ]
+        ids(ObjectKind::PageRow),
+        ["page.rename", "page.new", "page.open", "-", "page.properties", "-", "-", "page.duplicate"],
+        "nothing moves into an empty slot"
     );
-    // A wire's Show row waits for the Wires list: the slot stays empty, nothing moves into it.
-    assert!(actions::wheel(ObjectKind::Wire)[Slot::BottomRight.index()].is_none());
-    let d: Vec<&str> = actions::wheel(ObjectKind::Device).iter().map(|a| a.map_or("-", |a| a.id)).collect();
     assert_eq!(
-        d,
-        // Edit symbol took TopLeft; Mirror keeps X and the selection wheel.
-        ["device.edittag", "device.properties", "device.goto", "device.row", "device.delete", "edit.duplicate", "edit.rotate", "symbol.edit"]
+        ids(ObjectKind::Device),
+        ["device.edittag", "edit.rotate", "device.goto", "device.row", "object.properties", "device.delete", "edit.scoot", "symbol.edit"]
     );
     for k in ObjectKind::ALL {
         assert!(actions::wheel(k).iter().flatten().count() <= 8);
@@ -400,9 +392,9 @@ fn tool_groups_list_tools_and_window_actions_and_none_is_greyed() {
             vec!["Text", "Find and replace", "Revision cloud"],
             vec!["Symbol", "Connector"],
             vec!["Terminal", "Terminals across wires", "Draw a jumper bar", "Swap top and bottom", "Reorder the strip…", "Renumber…"],
-            vec!["PLC nodes and slots", "Detail page…", "Slot…", "Channel…"],
-            vec!["Wire", "Multi-wire", "Bridge", "Continuation", "Potential", "Turn"],
-            vec!["Cable slash", "Continue cable", "Cable mark (twist or screen)"],
+            vec!["PLC slot", "PLC nodes and slots", "Detail page…", "Slot…", "Channel…"],
+            vec!["Wire", "Multi-wire", "Bridge", "Reference", "Potential", "Turn"],
+            vec!["Cable slash", "Cable from reference", "Cable mark (twist or screen)"],
             vec!["Function and location box", "Device or PLC outline"],
             vec!["Place from list", "Place by tag…"],
             vec!["TS35 × 7.5", "TS35 × 15", "TS15"],

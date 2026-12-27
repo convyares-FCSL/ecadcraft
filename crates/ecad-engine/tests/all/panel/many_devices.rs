@@ -10,8 +10,8 @@ use ecad_engine::styles::draw::DrawStyles;
 use ecad_model::geometry::units::Mm;
 use ecad_model::objects::panel::in_3d::{DeviceIn3d, Picture, ShapeIn3d};
 use ecad_model::objects::panel::{
-    Axis, Datasheet, DeviceSize, Enclosure, Face, FacePt, Mounting, PanelItem, PanelItemKind, PanelPlacement, QuarterTurn, RailProfile, Scale, Size2,
-    Size3, TrunkingStyle,
+    Axis, Datasheet, DepthFrom, DeviceSize, Enclosure, Face, FacePt, Mounting, PanelItem, PanelItemKind, PanelPlacement, QuarterTurn, RailProfile,
+    Scale, Shows, Size2, Size3, TrunkingStyle, View,
 };
 use ecad_model::objects::panel_labels::{LabelKey, LabelLook, LabelPlace, LabelShows, Labelled, Offset};
 use ecad_model::{Device, Document, Form, ListTag, Location, Page, PageKind, PanelItemId, Representation, Role, Subject};
@@ -97,15 +97,24 @@ fn parts(doc: &Document, files: &PictureFiles) -> Vec<PanelPart> {
 
 #[test]
 fn twice_the_devices_is_about_twice_the_work() {
-    for scale in [Scale::S5, Scale::S10] {
+    let depth = [View::Depth(DepthFrom::Left), View::Depth(DepthFrom::Right)].into_iter().collect();
+    for (scale, views) in [(Scale::S5, None), (Scale::S10, None), (Scale::S10, Some(depth))] {
         let work = |rows: u32| {
-            let (doc, files) = panel(rows, scale);
+            let (mut doc, files) = panel(rows, scale);
+            if let Some(views) = views {
+                doc.edit_parts(|p| {
+                    let of = &mut p.pages.get_mut(&PAGE).unwrap().kind;
+                    let PageKind::PanelLayout { view, .. } = of else { unreachable!() };
+                    view.shows = Shows::Whole { views, overview: true };
+                    p.enclosures.get_mut(&ENC).unwrap().room = Some(Mm(200.0));
+                });
+            }
             let before = ecad_electrical::dev::boxes_compared();
             assert!(!parts(&doc, &files).is_empty());
             ecad_electrical::dev::boxes_compared() - before
         };
         // On a smaller panel most labels stand near an edge, with fewer places to try.
         let (one, two) = (work(32), work(64));
-        assert!(two < one * 5 / 2, "{scale:?}: {one} comparisons for 320 devices, {two} for 640");
+        assert!(two < one * 5 / 2, "{scale:?}, {views:?}: {one} comparisons for 320 devices, {two} for 640");
     }
 }

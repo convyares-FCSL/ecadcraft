@@ -135,7 +135,7 @@ fn a_fifth_arrow_shows_plus_one_and_hover_lists_all() {
         (v.uid.unwrap(), v.map.reference(a, 0).unwrap())
     });
     let lines = f.h.p(|p| ecad_engine::pointer::hover::hover_lines(p, uid, hd)).unwrap();
-    assert_eq!(lines[0], "Continuation 24V: 4 other ends", "{lines:?}");
+    assert_eq!(lines[0], "Reference 24V: 4 other ends", "{lines:?}");
     assert_eq!(lines.iter().filter(|l| l.contains("page 10")).count(), 4, "{lines:?}");
     index_matches(&mut f.h);
 }
@@ -330,7 +330,7 @@ fn go_to_cycles_and_references_lists() {
     assert_eq!(go(&mut f.h), c.hex());
     assert_eq!(go(&mut f.h), b.hex(), "wraps");
     let v = f.h.run("refgoto", json!({"source": a.hex(), "target": c.hex()})).unwrap();
-    assert!(v["message"].as_str().unwrap().contains("continuation 24V"), "{v}");
+    assert!(v["message"].as_str().unwrap().contains("reference 24V"), "{v}");
     let v = f.h.run("references", json!({"page": f.pages[0].hex()})).unwrap();
     let rows: Vec<&Value> =
         v["references"].as_array().unwrap().iter().filter(|r| r["kind"] == "continuation" && r["source"] == json!(a.hex())).collect();
@@ -340,7 +340,7 @@ fn go_to_cycles_and_references_lists() {
     // A lonely arrow says so.
     let (_, lone) = arrow(&mut f.h, (200.0, 200.0), "SPARE");
     let e = f.h.run("refgoto", json!({"source": lone.hex()})).unwrap_err();
-    assert_eq!(e, "This continuation has no other end.");
+    assert_eq!(e, "This reference has no other end.");
 }
 
 /// The drawn reference text cannot be erased; Properties shows Caption and Other ends.

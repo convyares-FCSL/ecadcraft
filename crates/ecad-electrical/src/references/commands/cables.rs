@@ -361,7 +361,7 @@ impl Request for Cablecontinue {
 }
 
 impl Generic for Cablecontinue {
-    const TITLE: &'static str = "Continue Cable";
+    const TITLE: &'static str = "Cable from Reference";
 
     fn check(p: &CablecontinueParams, _registry: &ecad_model::registry::data::Registry) -> Result<(), CmdError> {
         p.at.within(crate::commands::input::MAX_COORD, "at")?;
@@ -390,7 +390,7 @@ impl Generic for Cablecontinue {
         let skipped: Vec<SkippedCore> =
             done.plan.skipped.iter().map(|(w, why)| SkippedCore { wire: w.clone(), reason: why.reason().to_string() }).collect();
         let plan = done.plan;
-        Ok(Outcome::edit_then("Continue cable", done.ops, move |doc| {
+        Ok(Outcome::edit_then("Cable from reference", done.ops, move |doc| {
             let (text, _, partner) = reference_fields(doc, rep);
             CablecontinueReply {
                 reference: rep,

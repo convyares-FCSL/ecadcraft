@@ -184,7 +184,7 @@ the revisions are in **Release ▸ Revisions** and in History.
   - **Tags and numbering:** digits, upper case or as typed, the leading `-`, each symbol's prefix
     ([Devices](devices.md#tag-settings)), **Provisional tags until Finalise** ([Devices](devices.md#provisional-tags))
     and the page number step;
-  - **References and contacts:** the reference style, where contact tables go, and continuations;
+  - **References and contacts:** the reference style, where contact tables go, and reference arrows;
   - **Wires and cables:** colour spelling, label height, which wires get a label, and wire numbers per net or per wire
     ([Wires](wires.md#wire-settings));
   - **Terminals and connectors:** the project's strip defaults: what each accessory and terminal type is bought as

@@ -336,7 +336,7 @@ impl Cell {
         match self {
             Cell::Symbol(_, n) => lang.said(n),
             Cell::Cable => lang.say("Cable").to_string(),
-            Cell::Continuation => lang.say("Continuation").to_string(),
+            Cell::Continuation => lang.say("Reference arrow").to_string(),
         }
     }
 }

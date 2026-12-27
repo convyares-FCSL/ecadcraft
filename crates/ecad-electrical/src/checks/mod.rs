@@ -334,6 +334,7 @@ impl Check {
             | Kind::RailOverlap
             | Kind::OffFace
             | Kind::FaceNotShown
+            | Kind::DepthClash
             | Kind::FootprintOverlap
             | Kind::FootprintLocation
             | Kind::NoSize
@@ -563,6 +564,8 @@ pub enum Key {
     TitleBlocks,
     /// The panel layout rows (rails, trunking, footprints, devices still to place).
     Panel,
+    /// What meets inside an enclosure with its door shut.
+    InDepth(ecad_model::EnclosureId),
     /// The Power and Heat rows (supplies, potentials, enclosures' heat), from the kept load tree.
     Power,
     /// The images whose picture is lost ([`images`]).
@@ -687,6 +690,8 @@ pub struct Scope {
     pub(crate) title_blocks: bool,
     /// The panel layout rows (`crate::panel::checks::touches`).
     pub(crate) panel: bool,
+    /// The enclosures to look into again for what meets with the door shut (`crate::panel::checks::in_depth`).
+    in_depth: BTreeSet<ecad_model::EnclosureId>,
     /// The Power and Heat rows (`crate::circuits::power_checks::touches`).
     pub(crate) power: bool,
     /// The rows of lost pictures ([`images`]).
@@ -729,6 +734,7 @@ impl Scope {
         self.styles |= other.styles;
         self.title_blocks |= other.title_blocks;
         self.panel |= other.panel;
+        self.in_depth.extend(other.in_depth);
         self.power |= other.power;
         self.images |= other.images;
         self.enclosures |= other.enclosures;
@@ -752,6 +758,7 @@ impl Scope {
             Key::Styles => self.styles = true,
             Key::TitleBlocks => self.title_blocks = true,
             Key::Panel | Key::From3d | Key::PartViews => self.panel = true,
+            Key::InDepth(e) => _ = self.in_depth.insert(e),
             Key::Power => self.power = true,
             Key::Images => self.images = true,
             Key::Stored(h) => _ = self.stored.holders.insert(h),
@@ -786,6 +793,7 @@ impl Scope {
     fn renamed_with(&mut self, doc: &Document, devices: impl IntoIterator<Item = DeviceId>) {
         let conn = doc.connectivity();
         for c in devices {
+            self.in_depth.extend(crate::panel::checks::stands_on(doc, c));
             self.component(doc, c);
             self.stored.holders.insert(stored::Holder::Device(c));
             for (t, _) in doc.connection_points_of(c) {
@@ -811,6 +819,7 @@ impl Scope {
         self.labels |= changes_every_label(effect);
         self.title_blocks |= crate::title_blocks::checks::touches(effect);
         self.panel |= crate::panel::checks::touches(doc, effect);
+        crate::panel::checks::in_depth(doc, effect, &mut self.in_depth);
         self.power |= crate::circuits::power_checks::touches(doc, effect);
         stored::note(&mut self.stored, effect);
         self.bought.note(doc, effect);

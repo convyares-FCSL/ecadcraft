@@ -31,7 +31,7 @@
 //!
 //! This module is data and pure functions: no UI toolkit, no project reads.
 
-use crate::commands::actions::{Action, App, Params};
+use crate::commands::actions::{Action, App, BoxOf, Params};
 use crate::commands::ribbon::{
     CableRun, CalcRun, ImagesRun, LibraryRun, PanelsRun, PartsRun, PlcRun, PublishRun, ReportPageRun, RevisionRun, RowRun, Run, ShellRun,
     StructureRun, TerminalsRun,
@@ -93,12 +93,9 @@ pub const CONFIGURE: &[(&str, &str)] = &[
     ("settings/designations.rs", KEPT),
     ("settings/sheets_window.rs", "clears the window's undo-issue question"),
     ("shell/app.rs", KEPT),
+    ("shell/connector.rs", "what the Connector builder is given, each a parameter of its command: what the pins carry and the pieces to buy"),
     ("shell/dialogs.rs", "drops a cancelled merge's kept plan and clears the window's merge question"),
     ("shell/files.rs", "the view settings of a new project and whether the window stays open: the view; this machine's folder for the 3D link"),
-    (
-        "shell/connector.rs",
-        "the choices the connector builder places with, each a parameter of its command: pin descriptions, parts and what is left out",
-    ),
     ("shell/intent.rs", "takes the message about a core moved off its cable, to show it at the top of the drawing"),
     ("shell/wire_set.rs", "the choices Multi-wire draws with, each a parameter of its command: which wires, spacing and turn"),
 ];
@@ -135,8 +132,23 @@ pub const fn of_app(app: App) -> Reach {
         App::Select => Window("ends the person's running command; an agent runs JSON forms, which prompt for nothing"),
         App::Properties => Command("deviceprops"),
         App::GotoOther => Command("contacts"),
+        App::Lock(_) => Command("locksymbols"),
+        App::EditBox(of) => match of {
+            BoxOf::CableTag => Command("cableedit"),
+            BoxOf::IntoCable => Command("cableadd"),
+            BoxOf::TerminalLabel => Command("terminalblocklabel"),
+            BoxOf::ReferenceName | BoxOf::DeviceTag => Command("setprop"),
+            BoxOf::PanelLength => Command("rail"),
+            BoxOf::PanelSize => Command("cutout"),
+        },
         App::DeviceRow => Command("devices"),
-        App::TerminalStripRow => Command("stripplan"),
+        App::WireRow => Command("wirelist"),
+        App::TerminalStripPlan | App::TerminalStripRow => Command("stripplan"),
+        App::CloseUp => Command("closeup"),
+        App::PartRow => Command("bom"),
+        App::PanelLabel(l) => of_shell(ShellRun::PanelLabel(l)),
+        App::NewNumberAfter(_) => Command("setprop"),
+        App::ReferenceRow => Command("references"),
         App::SwapTerminal => Command("stripposition"),
         App::CableRow => Command("cablelist"),
         App::ShowNet => Command("net"),
@@ -173,7 +185,7 @@ pub const fn of_app(app: App) -> Reach {
         App::Structure(r) => of_shell(ShellRun::Structure(r)),
         App::Panels(r) => of_shell(ShellRun::Panels(r)),
         App::DeleteEnclosure => Command("deleteenclosure"),
-        App::Continuation => Command("place"),
+        App::Continuation | App::PlcSlot => Command("place"),
         App::AgentPanel => Window("the person's view of agent sessions; an agent reads its own with agentsession"),
         App::Coming => Window(NOT_BUILT),
     }

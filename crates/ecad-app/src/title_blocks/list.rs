@@ -35,6 +35,7 @@ pub(crate) const LIST_W: f32 = 300.0;
 pub const ROW_H: f32 = 56.0;
 /// Default sizes of dropped items (mm).
 pub(crate) const FIELD_SIZE: (f64, f64) = (40.0, 8.0);
+pub(crate) const NOTICE_SIZE: (f64, f64) = (80.0, 7.5);
 pub(crate) const TABLE_SIZE: (f64, f64) = (120.0, 25.0);
 
 fn c32(c: ecad_model::palette::Color) -> Color32 {
@@ -47,6 +48,8 @@ pub enum Drops {
     /// Fields side by side: (binding, label, red bold).
     Fields(&'static [(&'static str, &'static str)]),
     Table,
+    /// A text that says the same on every page, to be typed over.
+    Notice,
     /// Asks for a key.
     ProjectField,
     /// Starts the Logo tool.
@@ -62,7 +65,7 @@ pub struct PaletteRow {
 }
 
 /// The palette.
-pub const PALETTE: [PaletteRow; 19] = [
+pub const PALETTE: [PaletteRow; 20] = [
     PaletteRow { label: "Project title", drops: Drops::Fields(&[("project:title", "Project title")]), chip: "project" },
     PaletteRow { label: "Drawing number", drops: Drops::Fields(&[("project:drawing_number", "Drawing no.")]), chip: "project" },
     PaletteRow { label: "Project number", drops: Drops::Fields(&[("project:project_number", "Project number")]), chip: "project" },
@@ -93,6 +96,7 @@ pub const PALETTE: [PaletteRow; 19] = [
     PaletteRow { label: "Revision table, 4 rows", drops: Drops::Table, chip: "revision" },
     PaletteRow { label: "Sheet size", drops: Drops::Fields(&[("print:sheet", "Size")]), chip: "print" },
     PaletteRow { label: "Project field…", drops: Drops::ProjectField, chip: "project" },
+    PaletteRow { label: "Notice", drops: Drops::Notice, chip: "text" },
     PaletteRow { label: "Logo", drops: Drops::Logo, chip: "image" },
 ];
 
@@ -102,6 +106,7 @@ impl PaletteRow {
         let key = match self.drops {
             Drops::Fields(f) => f.first().map_or("", |x| x.0).replace(':', "_"),
             Drops::Table => "revision_table".into(),
+            Drops::Notice => "notice".into(),
             Drops::ProjectField => "project_field".into(),
             Drops::Logo => "logo".into(),
         };
@@ -134,6 +139,11 @@ impl PaletteRow {
                 header: true,
                 newest: Newest::Top,
             }],
+            Drops::Notice => vec![BlockItem::Text {
+                at: BRect::new(at.0, at.1 - NOTICE_SIZE.1, NOTICE_SIZE.0, NOTICE_SIZE.1),
+                text: tr!("title_blocks.list.do_not_scale").into(),
+                draw: TextDraw::default(),
+            }],
             Drops::ProjectField | Drops::Logo => Vec::new(),
         }
     }
@@ -143,6 +153,7 @@ impl PaletteRow {
         match self.drops {
             Drops::Fields(f) => ((FIELD_SIZE.0 + 2.0) * f.len() as f64 - 2.0, FIELD_SIZE.1),
             Drops::Table => TABLE_SIZE,
+            Drops::Notice => NOTICE_SIZE,
             _ => FIELD_SIZE,
         }
     }

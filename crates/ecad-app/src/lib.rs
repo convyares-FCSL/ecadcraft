@@ -46,6 +46,7 @@ pub(crate) mod references;
 pub mod reports;
 pub mod settings;
 pub mod shell;
+pub mod sketch;
 pub mod terminal_strips;
 pub mod text;
 pub mod title_blocks;

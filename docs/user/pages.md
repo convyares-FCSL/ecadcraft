@@ -44,7 +44,7 @@ which opens Settings ▸ Project info; see [Panel layout](panel-layout.md#add-th
 - **Duplicate** a page: the ribbon's **Pages ▸ Duplicate**, a page's wheel, or its tick and the Book footer. The copy goes
   right after the page, with the next free number and the same title, and opens. What is drawn on it is copied as
   [Paste](drawing.md#move-turn-copy-delete) does: each device takes the next free tag and keeps its parts, and the wires,
-  texts and images come along. Cables, continuation arrows, location boxes, device outlines and the background drawing are not
+  texts and images come along. Cables, reference arrows, location boxes, device outlines and the background drawing are not
   copied, and the message says so. A copy of a report page or a terminal plan is one more view of it. A panel layout page is not duplicated.
 - **Tick** pages (checkbox or Ctrl+click) for **Move to group**, **Duplicate** (one page) and **Delete**. Delete takes the pages with
   everything drawn on them; it is greyed while a panel layout page is ticked (that page goes with its enclosure).
@@ -120,15 +120,17 @@ block has the rest, **Rev** included, and a Revision history page lists the revi
   blank, for any sheet size. **Import DXF** imports a block from a DXF at 1:1. Both open their form in the
   **Title blocks** card at the left.
 - Drag fields from the **Fields** card onto the block (project, page and revision fields, **Project
-  field…** for a project property of your own, **Logo**). A field's **Filled from** (Properties) also offers
+  field…** for a project property of your own, **Notice** for a text that says the same on every page, **Logo**). A field's **Filled from** (Properties) also offers
   the page's **User field 1** to **5** ([user fields](properties.md#user-fields)): a field with no name prints
-  nothing. The tools are in the ribbon: Select, Line, Text,
-  Field, Logo, with **Sample values** and **Snap 1 mm** switches. **Frame** sets the sheet the frame is
+  nothing. The tools are in the ribbon: **Draw** (Select, Line, Polyline, Rectangle, Circle, Arc, Text, Field, Logo) and
+  **Modify**, with **Sample values** and **Snap 1 mm** switches. **Frame** sets the sheet the frame is
   drawn for. **Properties** at the right shows what is selected on the block.
 - Edits go to a draft; **Save** writes one step and says how many pages it changes.
 - A row's menu: **Use for this project**, **Duplicate for…**, **Promote to standard**.
-- **Line** takes two clicks, start then end, as in the symbol builder (a drag draws one too; Shift draws a
-  rectangle). **Field** and **Logo** place by a box: drag it where the item goes (a plain click says so). A logo is a
+- The Draw and Modify tools, the keys and the grips are those of a page and of the
+  [symbol builder](library.md#draw-a-new-symbol). **Line** and **Polyline** go straight across or up; Shift lets them slope. A line or a shape is
+  **Thin** or **Thick** in Properties, and **Match properties** gives that, or a text's size and colour, to another.
+- **Field** and **Logo** place by a box: drag it where the item goes (a plain click says so). A logo is a
   PNG or JPEG picture, kept with the project's [images](images.md#as-a-logo), or a drawing from a DXF; it is fitted to its box and keeps its shape.
   An empty logo box shows the project's logo.
 

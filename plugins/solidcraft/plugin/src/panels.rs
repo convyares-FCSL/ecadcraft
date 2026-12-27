@@ -1,30 +1,40 @@
-//! The plugin's panels as it declares them to SolidCraft, the same as the manifest's `runtime.ui`.
+//! The plugin's panels as it declares them to SolidCraft, the same as the manifest's `runtime.ui`, and the entries that show and hide them.
 //!
 //! # Semantics
 //! - SolidCraft asks for the declaration on every run and compares it with the manifest. It is written out here, so that no run has to
 //!   read the manifest for it. A test holds the two the same.
-//! - Both panels are closed until the person asks for them with the entry `panels` ([`Shown`]). SolidCraft does not tell a plugin that one was
-//!   closed with its ×, so what is kept is what was chosen last, for the ticks of the next form, and not what is open.
+//! - **Devices** has all that a part is assigned to in one table, with nothing under it, so that it always has the panel's whole height.
+//!   **Rails**, the rails found, and **Messages**, what the last run said, are panels of their own, and each has its button.
+//! - Messages has the message in one row of a list, whole, as SolidCraft alone knows how wide the panel is and breaks the lines itself.
+//! - Messages is open from the start, as nothing else in the panels says what a run did. SolidCraft remembers a panel that was closed under an
+//!   earlier version, so the first run that says something opens it too ([`show_messages_once`]). After that it is as the person left it.
+//! - SolidCraft puts a new panel directly under the first one on the side that its zones name first, and remembers from then on where the person
+//!   has it. It goes by the id and the zones, so changing either loses the place.
+//! - The entries `devices`, `rails`, `messages` and `tags` change one thing over, `show-or-hide` sets any of them. SolidCraft does not tell a
+//!   plugin what is open, so for a panel they go by what was chosen last ([`Shown`]): after one was closed with its ×, the first press hides
+//!   what is hidden already, and the second shows it. The tags are in the design, so theirs is always right.
+//! - SolidCraft draws no plugin's button as pressed, so what became of the tags is said.
 //!
-//! - The form has a third tick for the tags in the 3D view, which are in the design and not in a panel: it stands as the design has them.
-//!
-//! Excludes: what fills the panel (`links`, `waiting`).
+//! Excludes: what fills the panels (`links`, `waiting`).
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
+use crate::list::Pane;
 use crate::{Error, Host, links, pick, record, tags};
 
-/// The list of what a part can be.
-pub const PANEL: &str = "devices";
-/// What the last run said, closed until the person opens it.
+/// The cabinet and the devices, to assign parts to.
+pub const DEVICES: &str = "devices";
+/// The rails found.
+pub const RAILS: &str = "rails";
+/// What the last run said, in full.
 pub const MESSAGES: &str = "messages";
 
 #[derive(Debug, Serialize)]
 pub struct Ui {
     pub ui_version: u32,
     pub panels: &'static [Panel],
-    /// None: the buttons are in a group of SolidCraft's own tab Assemble, by the `slots` of the manifest.
+    /// None: the buttons are in groups of SolidCraft's own tabs, by the `slots` of the manifest.
     pub workspaces: &'static [()],
 }
 
@@ -64,11 +74,19 @@ pub struct Node {
 pub enum Widget {
     Group(&'static [u32]),
     Text(&'static str),
+    ItemList(ItemList),
     Table(Table),
 }
 
-/// A table. Its cells are the only text that can change and has the whole width: a form's field keeps room for a label, and a bar has no
-/// text but its per cent.
+/// A list of rows with one text each, their `label`. SolidCraft breaks a row's text into as many lines as the panel's width needs, which it does
+/// for no other text that can change: a table's cell and a form's field cut it off. It scrolls when the panel is lower than the text.
+#[derive(Debug, Serialize)]
+pub struct ItemList {
+    pub bind: &'static str,
+    pub on_select: Option<&'static str>,
+}
+
+/// A table.
 #[derive(Debug, Serialize)]
 pub struct Table {
     pub bind: &'static str,
@@ -83,7 +101,6 @@ pub struct Table {
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Pick {
-    None,
     Single,
 }
 
@@ -102,58 +119,54 @@ const fn column(key: &'static str, label: &'static str) -> Column {
     Column { key, label, unit: None }
 }
 
-/// What the plugin declares. Its panels are closed at first, as SolidCraft docks any other as soon as the plugin loads.
+/// A list whose rows go to their part.
+const fn rows(columns: &'static [Column]) -> Node {
+    let (on_select, on_edit) = (Some("goto"), Some("goto"));
+    node(Widget::Table(Table { bind: "/rows", row_id: "id", columns, select: Pick::Single, on_select, on_edit }))
+}
+
+const OF_RAILS: &[Column] = &[column("rail", "Rail"), column("size", "Size"), column("location", "Location")];
+const OF_DEVICES: &[Column] = &[column("device", "Device"), column("part", "Part"), column("location", "Location")];
+
+/// The columns of the list `pane`, in the order of [`crate::list::Row::cells`].
+pub fn columns(pane: Pane) -> &'static [Column] {
+    match pane {
+        Pane::Rails => OF_RAILS,
+        Pane::Devices => OF_DEVICES,
+    }
+}
+
+/// What the plugin declares. The lists are closed at first, as SolidCraft docks any other panel as soon as the plugin loads.
 pub const UI: Ui = Ui {
     ui_version: 1,
     panels: &[
         Panel {
-            id: PANEL,
+            id: DEVICES,
             title: "Devices",
             zones: &[Zone::Right, Zone::Left],
             default_height: 1200,
             initially_visible: false,
-            layout: Layout {
-                root: 0,
-                nodes: &[
-                    node(Widget::Group(&[1, 2])),
-                    node(Widget::Table(Table {
-                        bind: "/rows",
-                        row_id: "id",
-                        columns: &[column("device", "Device"), column("part", "Part")],
-                        select: Pick::Single,
-                        on_select: Some("goto"),
-                        on_edit: Some("goto"),
-                    })),
-                    // SolidCraft keeps its room free, so that a long list scrolls above it.
-                    node(Widget::Table(Table {
-                        bind: "/status",
-                        row_id: "id",
-                        columns: &[column("text", "Last message")],
-                        select: Pick::None,
-                        on_select: None,
-                        on_edit: None,
-                    })),
-                ],
-            },
+            layout: Layout { root: 0, nodes: &[rows(OF_DEVICES)] },
+        },
+        Panel {
+            id: RAILS,
+            title: "Rails",
+            zones: &[Zone::Left, Zone::Right],
+            default_height: 202,
+            initially_visible: false,
+            layout: Layout { root: 0, nodes: &[rows(OF_RAILS)] },
         },
         Panel {
             id: MESSAGES,
             title: "Messages",
             zones: &[Zone::Bottom, Zone::Right, Zone::Left],
             default_height: 160,
-            initially_visible: false,
+            initially_visible: true,
             layout: Layout {
                 root: 0,
                 nodes: &[
                     node(Widget::Group(&[1, 2])),
-                    node(Widget::Table(Table {
-                        bind: "/rows",
-                        row_id: "id",
-                        columns: &[column("text", "Last result")],
-                        select: Pick::None,
-                        on_select: None,
-                        on_edit: None,
-                    })),
+                    node(Widget::ItemList(ItemList { bind: "/rows", on_select: None })),
                     node(Widget::Text("After an undo, or a part added or deleted, press Import/Refresh.")),
                 ],
             },
@@ -163,50 +176,79 @@ pub const UI: Ui = Ui {
 };
 
 /// Which panels are shown, as chosen last.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Shown {
     pub devices: bool,
-    pub messages: bool,
+    pub rails: bool,
+    /// None is before it was shown or chosen: SolidCraft opens it by itself then.
+    pub messages: Option<bool>,
 }
 
-/// What the form is ticked with before anything was chosen.
-impl Default for Shown {
-    fn default() -> Shown {
-        Shown { devices: true, messages: false }
-    }
-}
-
-/// What SolidCraft asks before it opens the form of `panels`, or runs it with a tick left out: the ticks as they were chosen last, and
-/// whether the design has the tags.
+/// `devices`, `rails`, `messages` or `tags`, which `what` is: show it when it is hidden, else hide it.
 ///
 /// # Errors
-/// Whatever SolidCraft refuses.
-pub(crate) fn ticks(host: &mut dyn Host) -> Result<Value, Error> {
+/// As [`set`].
+pub(crate) fn change_over(host: &mut dyn Host, what: &str) -> Result<Value, Error> {
     let last = host.panels_shown()?;
-    let has_tags = tags::is_on(&record::document(host)?);
-    Ok(json!({"devices": {"default": last.devices}, "messages": {"default": last.messages}, "tags": {"default": has_tags}}))
+    let is_on = match what {
+        "devices" => last.devices,
+        "rails" => last.rails,
+        "messages" => last.messages.unwrap_or(true),
+        _ => tags::is_on(&record::document(host)?),
+    };
+    set(host, &json!({what: !is_on}))
 }
 
-/// `panels`: show or hide each panel, filled as things are now, and the tags in the 3D view.
+/// `show-or-hide`: show or hide the two lists, the messages and the tags in the 3D view, each as `params` says and one left out not at all.
+/// What is shown is filled as things are now. A design with no panel's devices is said to be one, with what to do.
 ///
 /// # Errors
 /// Whatever SolidCraft refuses, or as [`links::show`].
-pub(crate) fn show(host: &mut dyn Host, params: &Value) -> Result<Value, Error> {
-    let last = host.panels_shown()?;
-    let tick = |key: &str, last: bool| params[key].as_bool().unwrap_or(last);
-    let now = Shown { devices: tick("devices", last.devices), messages: tick("messages", last.messages) };
-    // Left out, they stay as they are.
-    let tagged = params["tags"].as_bool().map(|on| tags::turn(host, on)).transpose()?.unwrap_or_default();
-    if now.devices {
-        links::show(host, None)?;
+pub(crate) fn set(host: &mut dyn Host, params: &Value) -> Result<Value, Error> {
+    let mut now = host.panels_shown()?;
+    let mut said: Vec<String> = Vec::new();
+    if let Some(on) = params["tags"].as_bool() {
+        said.push(format!("Tags {}.", if on { "on" } else { "off" }));
+        said.extend(tags::turn(host, on)?.trouble);
     }
-    if now.messages {
-        let said = pick::kept(host)?.said;
-        host.fill_messages(&said);
+    let (devices, rails) = (params["devices"].as_bool(), params["rails"].as_bool());
+    if devices == Some(true) || rails == Some(true) {
+        let list = links::show(host)?;
+        if list["devices"].is_null() {
+            said.extend(list["said"].as_str().map(str::to_string));
+        }
     }
-    host.show_panel(PANEL, now.devices)?;
-    host.show_panel(MESSAGES, now.messages)?;
+    if let Some(on) = devices {
+        host.show_panel(DEVICES, on)?;
+        now.devices = on;
+    }
+    if let Some(on) = rails {
+        host.show_panel(RAILS, on)?;
+        now.rails = on;
+    }
+    if let Some(on) = params["messages"].as_bool() {
+        if on {
+            let last = pick::kept(host)?.said;
+            host.fill_messages(&last);
+        }
+        host.show_panel(MESSAGES, on)?;
+        now.messages = Some(on);
+    }
     host.keep_panels_shown(now)?;
     let has_tags = tags::is_on(&record::document(host)?);
-    Ok(json!({"devices": now.devices, "messages": now.messages, "tags": has_tags, "said": tagged.trouble}))
+    let said = if said.is_empty() { Value::Null } else { json!(said.join(" ")) };
+    Ok(json!({"devices": now.devices, "rails": now.rails, "messages": now.messages.unwrap_or(true), "tags": has_tags, "said": said}))
+}
+
+/// Open Messages unless it was opened or chosen before.
+///
+/// # Errors
+/// Whatever SolidCraft refuses.
+pub(crate) fn show_messages_once(host: &mut dyn Host) -> Result<(), Error> {
+    let shown = host.panels_shown()?;
+    if shown.messages.is_some() {
+        return Ok(());
+    }
+    host.show_panel(MESSAGES, true)?;
+    host.keep_panels_shown(Shown { messages: Some(true), ..shown })
 }

@@ -851,7 +851,7 @@ fn plain_outline(doc: &Document, item: ItemId) -> Result<&Item, CmdError> {
                 Some(ecad_model::AidKind::Box) => "another location box".to_string(),
                 Some(ecad_model::AidKind::Outline) => "a device's outline".to_string(),
                 Some(ecad_model::AidKind::Cloud) => "a revision cloud".into(),
-                Some(ecad_model::AidKind::Continuation) | None => "a continuation".into(),
+                Some(ecad_model::AidKind::Continuation) | None => "a reference arrow".into(),
             },
         };
         return Err(CmdError::refused(format!("That outline belongs to {who}; draw a box instead.")));

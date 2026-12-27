@@ -481,8 +481,8 @@ pub fn name_of(docs: &[&Document], obj: Obj) -> String {
             None => "Line".to_string(),
         },
         Obj::Aid(x) => match docs.iter().find_map(|d| d.aids.get(&x)) {
-            Some(crate::objects::aid::Aid::Continuation { name: Some(n), .. }) => format!("Continuation {n}"),
-            Some(crate::objects::aid::Aid::Continuation { name: None, .. }) => format!("Continuation {}", x.short()),
+            Some(crate::objects::aid::Aid::Continuation { name: Some(n), .. }) => format!("Reference {n}"),
+            Some(crate::objects::aid::Aid::Continuation { name: None, .. }) => format!("Reference {}", x.short()),
             Some(crate::objects::aid::Aid::Cloud(_)) => "Revision cloud".to_string(),
             Some(crate::objects::aid::Aid::Outline(o)) => {
                 format!("Outline of {}", tag_of(o.device))

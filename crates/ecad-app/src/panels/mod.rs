@@ -352,7 +352,7 @@ impl PanelsView {
         {
             self.picked_items = doc.panel_items().iter().filter(|(_, it)| it.enclosure == e).map(|(id, _)| *id).collect();
             let on = panel::checks::on_faces(doc, e);
-            let used = ecad_model::objects::panel::View::ALL.into_iter().map(|v| v.face());
+            let used = ecad_model::objects::panel::View::ALL.into_iter().filter_map(ecad_model::objects::panel::View::face);
             let used = used.filter(|f| !matches!(f, Face::Plate | Face::DoorOutside) && on.contains_key(f));
             let faces = [Face::Plate, Face::DoorOutside].into_iter().chain(used);
             picture.faces = faces.filter_map(|f| Some((f, enc.face(f).map(|s| (s.width.0, s.height.0))?))).collect();
@@ -860,6 +860,18 @@ pub(crate) fn door_fields(id: EnclosureId, code: &str, typed: &str, door: &str) 
     out
 }
 
+/// The plate to the shut door of an enclosure that has one, typed from its datasheet.
+fn room_field(id: EnclosureId, code: &str, enc: &ecad_model::Enclosure) -> Option<crate::workspace::detail::FieldEdit> {
+    (enc.door.is_some() || enc.room.is_some()).then(|| crate::workspace::detail::FieldEdit {
+        label: ecad_text_macros::tr!("panels.enclosure.plate_to_door").into(),
+        on: crate::workspace::detail::FieldOn::Enclosure(id, code.to_string()),
+        key: "room",
+        value: enc.room.map(|r| ecad_model::geometry::units::number_text(r.0, "")).unwrap_or_default(),
+        choices: &[],
+        placeholder: String::new(),
+    })
+}
+
 /// The layout page an enclosure's form is shown on.
 pub(crate) struct OnPage<'a> {
     pub(crate) page: PageId,
@@ -901,6 +913,7 @@ pub(crate) fn enclosure_detail(
         ]
         .into_iter()
         .chain(door_fields(id, code, &card.typed, &card.door))
+        .chain(room_field(id, code, enc))
         .collect(),
         asks: vec![(ecad_text_macros::tr!("commands.ribbon.delete_enclosure"), crate::pages::project_panel::Action::AskDeleteEnclosure(id))],
         ..Section::default()

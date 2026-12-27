@@ -140,7 +140,7 @@ fn right_click_on_the_coil_opens_its_wheel_and_both_gestures_delete_it_in_one_tr
     keys(&mut h, Modifiers::COMMAND, Key::Z);
     assert!(exists(&mut h, k1), "Ctrl+Z undid it");
     pointer(&mut h, at, PointerButton::Secondary, true);
-    let slot = ecad_widgets::wheel::slot_center(h.state().shell.tools.wheel.as_ref().unwrap().widget.center, 4);
+    let slot = ecad_widgets::wheel::slot_center(h.state().shell.tools.wheel.as_ref().unwrap().widget.center, 5);
     pointer(&mut h, slot, PointerButton::Secondary, false);
     assert!(!exists(&mut h, k1), "press-move-release ran the same slot");
     // Ctrl+Y: redo after an undo.
@@ -474,7 +474,6 @@ fn mirror_y_mirrors_the_selection_in_one_click() {
     let _ = crate::pages::project_panel::take(&h, &deltas, "mirror-y-before.png");
     h.state_mut().submit_command("selectall");
     h.run_steps(2);
-    // The group is folded at this width.
     h.get_by_label("Modify group").click();
     h.run_steps(3);
     h.get_by_label("Mirror Y").click();
@@ -511,7 +510,7 @@ fn mirror_x_mirrors_at_once_and_its_button_lists_the_other_way() {
         } else {
             h.get_by_label("Modify group").click();
             h.run_steps(3);
-            h.get_by_label("Mirror X X").click();
+            h.get_by_label("Mirror X (X)").click();
             h.run_steps(4);
         }
         assert!(running(&h).is_none(), "{:?}", running(&h));
@@ -719,10 +718,10 @@ fn the_wheel_shows_every_slots_name() {
     }
 }
 
-/// The wire wheel's Wire settings opens the wire's own settings: it selects the wire and Properties shows its
+/// The wire wheel's Properties opens the wire's own settings: it selects the wire and Properties shows its
 /// section (number, potential, size, colour), with the right panel open; project settings stay closed.
 #[test]
-fn the_wire_wheels_wire_settings_opens_the_wires_properties() {
+fn the_wire_wheels_properties_opens_the_wires_own() {
     let F { mut h, wire, .. } = fixture();
     let mid = {
         let d = doc(&mut h);
@@ -737,7 +736,7 @@ fn the_wire_wheels_wire_settings_opens_the_wires_properties() {
     pointer(&mut h, at, PointerButton::Secondary, true);
     pointer(&mut h, at, PointerButton::Secondary, false);
     assert_eq!(h.state().wheel_target().map(|t| t.kind), Some(ObjectKind::Wire), "the wire's wheel");
-    wheel_slot(&h, "Wire settings").click();
+    wheel_slot(&h, "Properties").click();
     h.run_steps(4);
     assert!(h.state().card_is_open(ecad_app::shell::cards::Card::Device), "the right panel opens");
     let view = h.state().props.lock().unwrap().view.clone();

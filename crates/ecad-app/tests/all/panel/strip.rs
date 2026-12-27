@@ -76,11 +76,13 @@ fn a_footprint_and_a_panel_item_have_their_wheels() {
     let ids = |k: ObjectKind| actions::wheel(k).map(|a| a.map(|a| a.id));
     let f = ids(ObjectKind::Footprint);
     assert_eq!(f[Slot::Left.index()], Some("panel.move"));
-    assert_eq!(f[Slot::TopLeft.index()], Some("panel.rotate"));
+    assert_eq!(f[Slot::TopRight.index()], Some("panel.rotate"));
+    assert_eq!(f[Slot::TopLeft.index()], Some("footprint.closeup"));
+    assert_eq!(f[Slot::Bottom.index()], Some("object.properties"));
     assert_eq!(f[Slot::Right.index()], Some("footprint.goto"));
-    assert_eq!(f[Slot::Bottom.index()], Some("footprint.remove"));
+    assert_eq!(f[Slot::BottomLeft.index()], Some("footprint.remove"));
     assert_eq!(f[Slot::BottomRight.index()], Some("device.row"));
     let i = ids(ObjectKind::PanelItem);
     assert_eq!(i[Slot::Left.index()], Some("panel.move"));
-    assert_eq!(i[Slot::Bottom.index()], Some("panelitem.delete"));
+    assert_eq!(i[Slot::BottomLeft.index()], Some("panelitem.delete"));
 }

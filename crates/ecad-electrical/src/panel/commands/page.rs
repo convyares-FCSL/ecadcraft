@@ -95,13 +95,13 @@ pub fn plan_panel_page(
     })
 }
 
-/// A page of the faces `views` of the enclosure at `loc`.
+/// A page of the views `views` of the enclosure at `loc`.
 fn plan_views_page(doc: &Document, loc: ecad_model::LocationId, location: &str, ty: Option<&str>, views: ViewSet) -> Result<PanelPage, CmdError> {
     let code = location.trim();
     let enclosure = enclosure_at(doc, loc).ok_or_else(|| CmdError::refused(format!("{code} has no enclosure.")))?;
     let enc = doc.enclosures().get(&enclosure).ok_or(CmdError::NotFound(Noun::Object))?;
-    for v in views.iter() {
-        super::has_face(doc, enclosure, v.face())?;
+    for face in views.iter().filter_map(ecad_model::objects::panel::View::face) {
+        super::has_face(doc, enclosure, face)?;
     }
     let overview = page_of(doc, enclosure).is_none();
     let view = PanelView { shows: Shows::Whole { views, overview }, ..Default::default() };
