@@ -868,7 +868,7 @@
     "status": "draft"
   },
   "cmd.contcaption": {
-    "en": "Caption Continuations",
+    "en": "Caption References",
     "status": "draft"
   },
   "cmd.deletefolder": {
@@ -1304,15 +1304,11 @@
     "status": "draft"
   },
   "commands.actions.continuation": {
-    "en": "Continuation",
-    "status": "draft"
-  },
-  "commands.actions.continue": {
-    "en": "Continue",
+    "en": "Reference",
     "status": "draft"
   },
   "commands.actions.continue_cable": {
-    "en": "Continue cable",
+    "en": "Cable from reference",
     "status": "draft"
   },
   "commands.actions.copy": {
@@ -2220,11 +2216,11 @@
     "status": "draft"
   },
   "commands.tools.continue_a_cable_from_its_reference": {
-    "en": "Continue a cable from its reference on another page: click where it arrives and which way its wires run",
+    "en": "Carry a cable on from its reference on another page: click where it arrives and which way its wires run",
     "status": "draft"
   },
   "commands.tools.continue_cable": {
-    "en": "Continue Cable",
+    "en": "Cable from Reference",
     "status": "draft"
   },
   "commands.tools.convert_to_device": {
@@ -5772,7 +5768,7 @@
     "status": "draft"
   },
   "prompt.continuations.interact.select_continuation_arrows": {
-    "en": "Select continuation arrows",
+    "en": "Select reference arrows",
     "status": "draft"
   },
   "prompt.devices.interact.select_a_device": {
@@ -5920,7 +5916,7 @@
     "status": "draft"
   },
   "properties.continuations": {
-    "en": "Continuations",
+    "en": "Reference arrows",
     "status": "draft"
   },
   "properties.devices_inside": {
@@ -7540,11 +7536,11 @@
     "status": "draft"
   },
   "settings.text_styles.continuation_caption": {
-    "en": "Continuation caption",
+    "en": "Reference caption",
     "status": "draft"
   },
   "settings.text_styles.continuation_name": {
-    "en": "Continuation name",
+    "en": "Reference name",
     "status": "draft"
   },
   "settings.text_styles.cover_title": {

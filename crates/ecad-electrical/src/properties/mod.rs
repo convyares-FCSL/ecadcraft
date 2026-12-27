@@ -1088,7 +1088,7 @@ fn wiring_rows(doc: &Document, w: WireId) -> (Vec<Row>, Vec<Row>) {
     let mut potential = Row::rw(wiring::POTENTIAL_KEY, "Potential", name.clone().unwrap_or_default());
     potential.choices = doc.settings().wiring.potentials.iter().map(|p| p.name.to_string()).collect();
     if from_continuation {
-        let said = Sentence::new("{name} (continuation)").with("name", name.unwrap_or_default());
+        let said = Sentence::new("{name} (reference)").with("name", name.unwrap_or_default());
         potential.value = said.english();
         potential.says.push((potential.value.clone(), said));
         potential.inherited = true;
@@ -1161,7 +1161,7 @@ fn wiring_rows(doc: &Document, w: WireId) -> (Vec<Row>, Vec<Row>) {
     ];
     if !names.is_empty() {
         let words: Vec<String> = names.iter().map(|(k, v)| format!("{k} \u{d7}{v}")).collect();
-        block.push(Row::ro("continuations", "Continuations", words.join(", ")));
+        block.push(Row::ro("continuations", "Reference arrows", words.join(", ")));
     }
     (top, block)
 }
@@ -1431,7 +1431,7 @@ pub fn edit_line(target: &Target, key: &str, value: Option<&str>) -> String {
         }
         Target::Wire(w) if key == ecad_model::connectivity::wiring::POTENTIAL_KEY => {
             let v = value
-                .map(|s| s.trim().trim_end_matches("(continuation)").trim().to_string())
+                .map(|s| s.trim().trim_end_matches("(reference)").trim().to_string())
                 .filter(|s| !s.is_empty())
                 .map_or(serde_json::Value::Null, serde_json::Value::String);
             ("potential", serde_json::json!({"wire": w.hex(), "value": v}))

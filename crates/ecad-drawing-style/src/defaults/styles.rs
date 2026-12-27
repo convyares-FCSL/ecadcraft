@@ -31,10 +31,10 @@ pub(crate) static TAG: Entry = text("text.tag.style", "Tag style");
 pub(crate) static POINT_LABEL: Entry = text("text.point_label.style", "Connection point label style");
 pub(crate) static DESCRIPTION: Entry = text("text.description.style", "Description style");
 pub(crate) static MANUFACTURER_PART_NO: Entry = text("text.manufacturer_part_no.style", "Manufacturer Part No style");
-pub(crate) static CONTINUATION_NAME: Entry = text("text.continuation_name.style", "Continuation name style");
+pub(crate) static CONTINUATION_NAME: Entry = text("text.continuation_name.style", "Reference name style");
 pub(crate) static REFERENCE: Entry = text("text.reference.style", "Reference style");
 /// Continuation caption, a built-in text style.
-pub(crate) static CONTINUATION_CAPTION: Entry = text("text.continuation_caption.style", "Continuation caption style");
+pub(crate) static CONTINUATION_CAPTION: Entry = text("text.continuation_caption.style", "Reference caption style");
 pub(crate) static WIRE_LABEL: Entry = text("text.wire_label.style", "Wire label style");
 pub(crate) static CABLE_TEXT: Entry = text("text.cable_text.style", "Cable text style");
 pub(crate) static LOCATION_LABEL: Entry = text("text.location.style", "Location label style");

@@ -329,7 +329,7 @@ pub fn classify(p: &Project, uid: u64, cursor: Vec2, aperture: f64, picked: Opti
                     t.arrow = ecad_electrical::continuations::continuation(doc, a).map(|_| a);
                     t.name = match ecad_electrical::locations::boxes_on(doc, page).into_iter().find(|b| b.aid == a) {
                         Some(b) => format!("location box {}", ecad_electrical::locations::label_of(&b).0),
-                        None => format!("continuation {}", ecad_electrical::continuations::display_name(doc, a)),
+                        None => format!("reference {}", ecad_electrical::continuations::display_name(doc, a)),
                     };
                     let map = p.pages.get(&page).map(|v| &v.map);
                     t.handles = r.items.iter().filter_map(|i| map.and_then(|m| m.item(*i))).collect();

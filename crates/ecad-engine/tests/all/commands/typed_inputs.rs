@@ -1732,7 +1732,7 @@ fn contcaption_refuses_input_uniformly_and_keeps_its_rule_words() {
         assert_eq!(h.run("contcaption", params.clone()).err().as_deref(), Some(*says), "{params}");
     }
     let rules: &[(Value, &str)] = &[
-        (json!({"continuations": [], "caption": "X"}), "Name at least one continuation arrow in `continuations`."),
+        (json!({"continuations": [], "caption": "X"}), "Name at least one reference arrow in `continuations`."),
         (json!({"continuations": ["00000000000000000000000000000001"], "caption": "A\u{7}B"}), ecad_electrical::continuations::CAPTION_RULE),
     ];
     for (params, says) in rules {
@@ -1963,7 +1963,7 @@ fn place_keeps_its_rule_words() {
         (json!({"symbol": "coil", "at": [0, 0], "device": coil, "tag": "-K9"}), "`tag` is for a new device; `device` joins an existing one"),
         (json!({"symbol": "coil", "at": [0, 0], "device": "000000000000000000000000000000ab"}), "No such device."),
         (json!({"symbol": "coil", "at": [0, 0], "location": " "}), "`location` is \"propose\", \"move\", \"keep\" or a code"),
-        (json!({"symbol": "continuation", "at": [0, 0], "name": "24V", "tag": "-K9"}), "A continuation has no tag and is not part of a device."),
+        (json!({"symbol": "continuation", "at": [0, 0], "name": "24V", "tag": "-K9"}), "A reference arrow has no tag and is not part of a device."),
         (json!({"symbol": "continuation", "at": [0, 0]}), "`name` is required for a continuation"),
         (json!({"symbol": "junction", "at": [0, 0]}), "No symbol \"junction\". Type List to see them."),
         (

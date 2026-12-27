@@ -70,9 +70,9 @@ pub(crate) static TAG_SHOW_PLC: Entry = entry("text.tag.show.plc", "PLC channel 
 pub(crate) static POINT_LABEL_SHOW: Entry = entry("text.point_label.show", "Connection point labels shown", SHOW, SPGO);
 pub(crate) static DESCRIPTION_SHOW: Entry = entry("text.description.show", "Description shown", SHOW, SPGO);
 pub(crate) static PART_NUMBER_SHOW: Entry = entry("text.manufacturer_part_no.show", "Manufacturer Part No shown", SHOW, SPGO);
-pub(crate) static CONTINUATION_NAME_SHOW: Entry = entry("text.continuation_name.show", "Continuation name shown", SHOW, SPGO);
+pub(crate) static CONTINUATION_NAME_SHOW: Entry = entry("text.continuation_name.show", "Reference name shown", SHOW, SPGO);
 pub(crate) static REFERENCE_SHOW: Entry = entry("text.reference.show", "References shown", SHOW, SPG);
-pub(crate) static CONTINUATION_CAPTION_SHOW: Entry = entry("text.continuation_caption.show", "Continuation captions shown", SHOW, SPG);
+pub(crate) static CONTINUATION_CAPTION_SHOW: Entry = entry("text.continuation_caption.show", "Reference captions shown", SHOW, SPG);
 pub(crate) static LOCATION_SHOW: Entry = entry("text.location.show", "Location labels shown", SHOW, SPG);
 /// Read for (conductor, page, project).
 pub(crate) static WIRE_LABEL_SHOW: Entry = entry("text.wire_label.show", "Wire labels shown", SHOW, SPGO);

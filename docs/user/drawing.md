@@ -24,8 +24,8 @@ starts its last-used tool. A greyed item is a tool that does not exist yet; its 
 | Device | – | Symbol, Connector |
 | Terminal | – | Terminal, Terminals across wires, Draw a jumper bar, Renumber…; the Terminal manager at the foot (terminal blocks and strips) |
 | PLC | – | PLC nodes and slots, Detail page…, Slot…, Channel… |
-| Wire | W | Wire, Bridge, Continuation |
-| Cable | C | Cable slash, Continue cable |
+| Wire | W | Wire, Bridge, Reference |
+| Cable | C | Cable slash, Cable from reference |
 | Location | – | Location box, Function box |
 
 The ribbon's **Page** tab has the same tools, with those that number, change and move what is drawn. Each group has a row

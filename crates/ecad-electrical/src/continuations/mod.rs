@@ -62,7 +62,7 @@ pub(crate) const CAPTION_TEXT_GAP_MM: f64 = 1.0;
 pub(crate) const HOVER_ENDS: usize = 6;
 /// Refusal of an edit of an arrow's reference text, bracket or caption (11).
 pub const TEXT_DERIVED: &str =
-    "The continuation reference says where the other arrow is and goes with its arrow: drag it, or hide it with Place Text (textplace).";
+    "The place written at a reference arrow says where the other arrow is and goes with its arrow: drag it, or hide it with Place Text (textplace).";
 /// The caption rule, in words.
 pub const CAPTION_RULE: &str = "A caption is 1 to 80 characters; \\n breaks it into lines.";
 
@@ -823,7 +823,7 @@ pub(crate) fn is_wide_style(doc: &Document, look: &dyn Look, id: &ecad_model::St
 // ---------------------------------------------------------------- captions
 
 /// Refusal of an aid ID that names no continuation arrow.
-pub const NO_SUCH_ARROW: &str = "There is no such continuation arrow.";
+pub const NO_SUCH_ARROW: &str = "There is no such reference arrow.";
 
 /// The caption to store on aid `a` for a typed `value`: `None` removes it.
 ///
@@ -832,7 +832,7 @@ pub const NO_SUCH_ARROW: &str = "There is no such continuation arrow.";
 pub(crate) fn caption_value(doc: &Document, a: AidId, value: Option<&str>) -> Result<Option<String>, CmdError> {
     match doc.aids().get(&a) {
         Some(Aid::Continuation { .. }) => caption_text(value),
-        Some(Aid::Box(_)) => Err(CmdError::refused("Only continuation arrows have a caption; that is a location box.")),
+        Some(Aid::Box(_)) => Err(CmdError::refused("Only reference arrows have a caption; that is a location box.")),
         Some(Aid::Cloud(_)) | None => Err(CmdError::refused(NO_SUCH_ARROW)),
     }
 }
@@ -891,9 +891,9 @@ pub fn hover_lines(doc: &Document, c: AidId, rep: RepresentationId) -> Vec<crate
     let name = display_name(doc, c);
     let ends = other_ends(doc, rep);
     lines.push(match ends.len() {
-        0 => format!("Continuation {name}: no other end"),
-        1 => format!("Continuation {name}: 1 other end"),
-        n => format!("Continuation {name}: {n} other ends"),
+        0 => format!("Reference {name}: no other end"),
+        1 => format!("Reference {name}: 1 other end"),
+        n => format!("Reference {name}: {n} other ends"),
     });
     lines.extend(ends.iter().take(HOVER_ENDS).map(|e| format!("  {}", end_words(doc, e))));
     if ends.len() > HOVER_ENDS {
@@ -979,7 +979,9 @@ pub fn check_arrow_definition(def: &ecad_model::Definition) -> Result<(), CmdErr
     if ok {
         Ok(())
     } else {
-        Err(CmdError::refused("A continuation symbol has two connection points: `1`, the tail, at the origin, and `2`, the tip, straight below it."))
+        Err(CmdError::refused(
+            "A reference arrow's symbol has two connection points: `1`, the tail, at the origin, and `2`, the tip, straight below it.",
+        ))
     }
 }
 
@@ -1009,7 +1011,7 @@ pub fn arrow_symbol(doc: &Document, key: &str) -> Result<ArrowSymbol, CmdError> 
     }
     let v = crate::symbols::project::project_by_key(doc, key).ok_or_else(|| {
         CmdError::refused(format!(
-            "`{key}` is no continuation symbol: use continuation, continuation_open, continuation_filled or a project symbol made as a continuation."
+            "`{key}` is no reference arrow's symbol: use continuation, continuation_open, continuation_filled or a project symbol made as a reference arrow."
         ))
     })?;
     check_arrow_definition(v.def)?;

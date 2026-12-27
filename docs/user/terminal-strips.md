@@ -347,7 +347,7 @@ follows when the strip's tag changes. A page you rename keeps your name.
   to a further sheet is named again there (`-W01 (cont.)`). In **Jumper bars, bridges** an `o` is a jumper bar on the
   terminal and `:` one that passes it; a wire bridge is named, `bridge 1`, with a dot and a line to its other terminal.
 - **Terminal strips**: a picture of each strip as wired on the rail. One column per level, clamp 1's
-  conductors up to their targets (a line ending in a continuation with no other arrow of its name shows the continuation's own name, `NAME >`; a counterpart's reference wins), clamp 2's down, each with its wire number; the terminal block's own place
+  conductors up to their targets (a line ending in a reference with no other arrow of its name shows the reference's own name, `NAME >`; a counterpart's reference wins), clamp 2's down, each with its wire number; the terminal block's own place
   beside its label. PE levels are green and yellow, spare positions dashed, a fuse shows its break mark and
   rating. Each jumper bar is a line of its own, on whatever level it runs, with a dot on every terminal it joins and
   none where it only passes; bars that meet on one terminal read as one line. It is dashed where it skips a terminal

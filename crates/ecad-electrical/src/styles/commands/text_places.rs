@@ -27,7 +27,7 @@ pub(crate) const JUSTIFY_WITH_AT: &str = "justify goes with at.";
 pub(crate) const RESET_ALONE: &str = "reset puts the text back at its default place: give no anchor or at with it.";
 pub(crate) const NO_RATING: &str = "That symbol shows no rating: a fuse terminal, a motor and an indicator do.";
 pub(crate) const RATING_UPRIGHT: &str = "A rating reads upright: give it an anchor, a point (at), shown or reset.";
-pub(crate) const NO_REFERENCE: &str = "That symbol shows no reference: a contact of a device whose coil is drawn does, and a continuation arrow.";
+pub(crate) const NO_REFERENCE: &str = "That symbol shows no reference: a contact of a device whose coil is drawn does, and a reference arrow.";
 pub(crate) const REFERENCE_UPRIGHT: &str = "A contact's reference reads upright: give it an anchor, a point (at), shown or reset.";
 pub(crate) const NOTHING_TO_DO: &str = "Give an anchor, a point (at), a rotation, shown or reset.";
 

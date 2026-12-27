@@ -26,7 +26,8 @@
     "shell.wheel.no_wire_there": "There is no wire there.",
     "shell.wheel.on_no_rail": "{name} stands on no rail.",
     "shell.wheel.pick_a_device_on_a_rail": "Pick a device on a rail first.",
-    "shell.wheel.pick_symbols_to_lock": "Pick the symbols first."
+    "shell.wheel.pick_symbols_to_lock": "Pick the symbols first.",
+    "symbols.name.reference_arrow": "Reference arrow"
   },
   "fr": {
     "commands.actions.close_up": "Resserrer",
@@ -55,7 +56,8 @@
     "shell.wheel.no_wire_there": "Il n'y a pas de fil ici.",
     "shell.wheel.on_no_rail": "{name} n'est sur aucun rail.",
     "shell.wheel.pick_a_device_on_a_rail": "Sélectionnez d'abord un appareil sur un rail.",
-    "shell.wheel.pick_symbols_to_lock": "Sélectionnez d'abord les symboles."
+    "shell.wheel.pick_symbols_to_lock": "Sélectionnez d'abord les symboles.",
+    "symbols.name.reference_arrow": "Flèche de renvoi"
   },
   "de": {
     "commands.actions.close_up": "Zusammenrücken",
@@ -84,6 +86,7 @@
     "shell.wheel.no_wire_there": "Dort ist kein Draht.",
     "shell.wheel.on_no_rail": "{name} sitzt auf keiner Schiene.",
     "shell.wheel.pick_a_device_on_a_rail": "Zuerst ein Betriebsmittel auf einer Schiene auswählen.",
-    "shell.wheel.pick_symbols_to_lock": "Zuerst die Symbole auswählen."
+    "shell.wheel.pick_symbols_to_lock": "Zuerst die Symbole auswählen.",
+    "symbols.name.reference_arrow": "Verweispfeil"
   }
 }

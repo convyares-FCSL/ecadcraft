@@ -113,7 +113,7 @@ pub const ORDER_DERIVED: &str =
 pub const TEE_DOT_RADIUS: f64 = 0.5;
 
 /// The continuation name rule, in words.
-pub(crate) const NAME_RULE: &str = "A continuation name is 1 to 16 letters, digits or + - / . _";
+pub(crate) const NAME_RULE: &str = "A reference name is 1 to 16 letters, digits or + - / . _";
 
 /// The starter of a continuation.
 pub fn continuation_starter() -> &'static Starter {

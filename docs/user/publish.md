@@ -79,7 +79,7 @@ Every PDF has these; there is nothing to switch on.
 
 - **Bookmarks** follow the page tree: the folders, then each page by its number and title. A report's further sheets are
   under its first. The page numbers a PDF reader shows are the project's own.
-- **Click a reference to go to the place it names**: a continuation arrow or a place written beside it, a contact's or a
+- **Click a reference to go to the place it names**: a reference arrow or a place written beside it, a contact's or a
   coil's reference (`2/B1`), a row of a contact table, a cable's or a connector's reference. The page opens at the symbol
   or arrow.
 - **In the reports**: a page number or title in Contents opens that sheet; a place on a terminal plan or strip, in the

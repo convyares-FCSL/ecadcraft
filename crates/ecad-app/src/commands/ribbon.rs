@@ -706,7 +706,7 @@ const SINGLE_LINE: &[Group] = &[
         4,
         &[
             b("Line", Icon::WireBend, Some("tool.wire"), Run::Action("wire.tool")),
-            b("Continue", Icon::GoTo, Some("tool.continue"), Run::Action("wire.continuation")),
+            b("Reference", Icon::GoTo, Some("tool.continue"), Run::Action("wire.continuation")),
         ],
         &[ToolGroup::Wire],
     ),

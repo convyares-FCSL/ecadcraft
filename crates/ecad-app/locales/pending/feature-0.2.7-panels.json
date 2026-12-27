@@ -61,7 +61,7 @@
     "settings.topic.sheet_about": "The sheet every page starts from, its grid, the cover and how pages print.",
     "settings.topic.text_styles_about": "Every kind of text: its height, its look and its spacing.",
     "settings.topic.tags_about": "How device tags are written and numbered, and how pages are numbered.",
-    "settings.topic.references_about": "How cross-references are written, where contact tables go and what continuations say.",
+    "settings.topic.references_about": "How cross-references are written, where contact tables go and what reference arrows say.",
     "settings.topic.wires_about": "How wire colours, labels and numbers are written, and what cables print.",
     "settings.topic.terminals_about": "What terminal strips, their pages and connectors take unless one sets its own.",
     "settings.topic.parts_list_about": "What the parts list holds and how it is laid out.",

@@ -260,7 +260,7 @@ impl WireNumber {
                 if let Some(other_n) = r.get("swapped").and_then(Value::as_str) {
                     s.echo(format!("Swapped: this net is now {n} (fixed), the other {other_n}."));
                 } else if r.get("merged").is_some() {
-                    s.echo(format!("The nets are joined by continuations {n}; the net is {n} (fixed)."));
+                    s.echo(format!("The nets are joined by references {n}; the net is {n} (fixed)."));
                 } else if fixed {
                     s.echo(format!("Wire number {n} fixed on the whole net."));
                 } else {

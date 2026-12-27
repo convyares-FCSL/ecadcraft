@@ -816,7 +816,7 @@ pub(crate) fn plan_from_item_with(doc: &Document, ids: &mut IdAllocator, item: I
             Subject::Aid(a) => match doc.aids().get(&a).map(ecad_model::Aid::kind) {
                 Some(ecad_model::AidKind::Box) => "another location box".to_string(),
                 Some(ecad_model::AidKind::Cloud) => "a revision cloud".into(),
-                Some(ecad_model::AidKind::Continuation) | None => "a continuation".into(),
+                Some(ecad_model::AidKind::Continuation) | None => "a reference arrow".into(),
             },
         };
         return Err(CmdError::refused(format!("That outline belongs to {who}; draw a box instead.")));

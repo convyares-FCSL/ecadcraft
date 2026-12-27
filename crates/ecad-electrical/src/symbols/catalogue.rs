@@ -161,8 +161,8 @@ pub const STARTERS: &[Starter] = &[
     st(K::TerminalBlockPe, "PE terminal", &["pe terminal", "earth terminal"], Kind::TerminalBlock, def_id(21)),
     st(K::Di, "PLC digital input", &["plc", "input", "di"], Kind::Channel(Wiring::Di), def_id(17)),
     st(K::Do, "PLC digital output", &["plc", "output", "do"], Kind::Channel(Wiring::Dq), def_id(18)),
-    st(K::Continuation, "Continuation", &["continuation", "arrow", "potential", "link"], Kind::Tagless, def_id(20)),
-    st(K::ContinuationFilled, "Continuation, filled head", &["continuation", "arrow", "filled", "link"], Kind::Tagless, def_id(22)),
+    st(K::Continuation, "Reference arrow", &["continuation", "arrow", "potential", "link"], Kind::Tagless, def_id(20)),
+    st(K::ContinuationFilled, "Reference arrow, filled head", &["continuation", "arrow", "filled", "link"], Kind::Tagless, def_id(22)),
     // ---- Contacts and protection.
     st(K::Co, "Change-over contact", &["change-over", "changeover", "c/o", "spdt", "contact", "relay"], Kind::ChangeOver, cp(1))
         .of(SymbolFamily::Contacts),

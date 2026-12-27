@@ -210,12 +210,12 @@ check_kinds! {
     SupplyShorted = "supply-shorted", Faults, Error, "Supply with its outputs joined";
     /// A DC device's + on a return, or its - on a line.
     Reversed = "reversed", Faults, Error, "DC device connected the wrong way round";
-    LonelyContinuation = "lonely-continuation", Wires, Note, "Continuation without partner";
+    LonelyContinuation = "lonely-continuation", Wires, Note, "Reference without partner";
     /// An arrow with a wire on its tail and another on its tip (a wire lands on one place of an arrow, never both).
     ArrowLandedTwice = "arrow-landed-twice", Wires, Warning, "Arrow with wires on both its tail and its tip";
     MixedPotentials = "mixed-potentials", Wires, Note, "Mixed potentials in one net";
     Unnumbered = "unnumbered", Wires, Note, "Unnumbered nets", count;
-    UnknownName = "unknown-name", Wires, Warning, "Continuation name not a potential";
+    UnknownName = "unknown-name", Wires, Warning, "Reference name not a potential";
     /// Two cables, or a cable and a device, share a tag (one namespace).
     DuplicateTag = "duplicate-tag", Devices, Error, "Two cables share a tag";
     /// A provisional tag.

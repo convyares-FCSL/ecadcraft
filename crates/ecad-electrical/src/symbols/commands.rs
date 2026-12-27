@@ -1124,7 +1124,7 @@ pub fn not_plain(doc: &Document, i: ItemId) -> String {
         Some(Subject::Aid(a)) => match doc.aids().get(&a).map(ecad_model::Aid::kind) {
             Some(ecad_model::AidKind::Box) => "A location box".to_string(),
             Some(ecad_model::AidKind::Cloud) => "A revision cloud".to_string(),
-            Some(ecad_model::AidKind::Continuation) | None => "A continuation".to_string(),
+            Some(ecad_model::AidKind::Continuation) | None => "A reference arrow".to_string(),
         },
         None => "Part of the selection".to_string(),
     };

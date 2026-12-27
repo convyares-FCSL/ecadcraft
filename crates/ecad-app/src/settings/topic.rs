@@ -38,7 +38,7 @@ pub const TOPICS: &[(Section, &[&str])] = &[
     (Section::Sheet, &["Cover", "Print"]),
     (Section::TextStyles, &["Text"]),
     (Section::Tags, &["Tags"]),
-    (Section::References, &["Continuations"]),
+    (Section::References, &["Reference arrows"]),
     (Section::Wires, &["Wires", "Wire labels", "Wire numbers"]),
     (Section::Terminals, &["Terminals", "Connectors", "Terminal strip pages"]),
     (Section::PartsList, &["BOM"]),

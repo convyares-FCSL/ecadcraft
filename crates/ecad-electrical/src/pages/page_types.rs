@@ -58,7 +58,7 @@ pub fn not_copied(doc: &Document, page: PageId) -> Vec<&'static str> {
     };
     [
         (drawn(&|s| matches!(s, ecad_model::Subject::Cable(_))), "cables"),
-        (aid(|a| matches!(a, ecad_model::objects::aid::Aid::Continuation { .. })), "continuation arrows"),
+        (aid(|a| matches!(a, ecad_model::objects::aid::Aid::Continuation { .. })), "reference arrows"),
         (aid(|a| matches!(a, ecad_model::objects::aid::Aid::Box(_))), "location boxes"),
         (doc.underlay_on(page).is_some(), "the background drawing"),
     ]

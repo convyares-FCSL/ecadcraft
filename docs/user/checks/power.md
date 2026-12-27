@@ -104,7 +104,7 @@ that device or potential has the row.
 **Fine.** -H91 on a wire that comes from -Q03. **Not fine.** Its wire ends at an open terminal: `-H91 is reached by no source: its
 current counts in no supply or breaker`.
 
-**To put it right.** Draw the feed, or the continuation arrow to it. When one of several supplies feeds the potential by name, set
+**To put it right.** Draw the feed, or the reference arrow to it. When one of several supplies feeds the potential by name, set
 its **Fed by**.
 
 **Settings.** **Fed by** in **Wiring ▸ Potentials**.
@@ -186,7 +186,7 @@ potential's **Fed by** device, or by the one source that gives this potential el
 **Fine.** `24V` on two pages with an arrow between them, or with one supply that gives it. **Not fine.** `24V` from -G01 and -G02, and
 a third page with no arrow: `24V: 1 net reaches no supply; set Fed by`.
 
-**To put it right.** Draw the continuation arrow, or set **Fed by**.
+**To put it right.** Draw the reference arrow, or set **Fed by**.
 
 **Settings.** **Fed by** in **Wiring ▸ Potentials**.
 

@@ -49,7 +49,7 @@ pub(crate) struct CaptionPlan {
 /// (named).
 pub(crate) fn plan_contcaption(doc: &Document, arrows: &[AidId], caption: Option<&str>) -> Result<CaptionPlan, CmdError> {
     if arrows.is_empty() {
-        return Err(CmdError::refused("Name at least one continuation arrow in `continuations`."));
+        return Err(CmdError::refused("Name at least one reference arrow in `continuations`."));
     }
     let caption = k::caption_text(caption)?;
     let mut ops = Vec::new();
@@ -109,7 +109,7 @@ pub(crate) fn plan_aid_prop(
     doc: &Document, registry: &ecad_model::registry::data::Registry, ids: &mut IdAllocator, aids: &[AidId], key: &str, value: Option<&str>,
 ) -> Result<Vec<Op>, CmdError> {
     if aids.is_empty() {
-        return Err(CmdError::refused("Name at least one continuation arrow or location box in `aids`."));
+        return Err(CmdError::refused("Name at least one reference arrow or location box in `aids`."));
     }
     if let Some(a) = crate::locations::designations::Aspect::of_property(key) {
         if aids.iter().any(|a| matches!(doc.aids().get(a), Some(Aid::Continuation { .. }))) {
@@ -121,7 +121,7 @@ pub(crate) fn plan_aid_prop(
     let mut seen = BTreeSet::new();
     for a in aids.iter().filter(|a| seen.insert(**a)) {
         match doc.aids().get(a) {
-            None | Some(Aid::Cloud(_)) => return Err(CmdError::refused("That is not a continuation arrow or a location box.")),
+            None | Some(Aid::Cloud(_)) => return Err(CmdError::refused("That is not a reference arrow or a location box.")),
             Some(Aid::Box(_)) if key == crate::locations::PANEL_TEMPERATURE_KEY => {
                 let temp = value.filter(|v| !v.trim().is_empty()).map(crate::circuits::commands::panel_temperature).transpose()?;
                 ops.extend(box_op(doc, *a, |b| b.panel_temperature = temp));
@@ -149,7 +149,7 @@ pub(crate) fn plan_aid_prop(
                 ops.extend(caption_op(doc, *a, caption.as_deref())?);
             }
             NAME_KEY => {
-                let v = value.ok_or(CmdError::refused("A continuation needs a name."))?;
+                let v = value.ok_or(CmdError::refused("A reference arrow needs a name."))?;
                 let Some(before @ Aid::Continuation { caption, .. }) = doc.aids().get(a) else { return Err(CmdError::refused(k::NO_SUCH_ARROW)) };
                 let Aid::Continuation { name, .. } = crate::wires::continuation_aid(v, None)? else { continue };
                 let after = Aid::Continuation { name, caption: caption.clone() };
@@ -158,7 +158,7 @@ pub(crate) fn plan_aid_prop(
                 }
             }
             SYMBOL_KEY => {
-                let v = value.ok_or(CmdError::refused("Name the continuation symbol."))?;
+                let v = value.ok_or(CmdError::refused("Name the arrow's symbol."))?;
                 ops.extend(k::switch_ops(doc, ids, *a, k::arrow_symbol(doc, v)?)?);
             }
             _ => return Err(continuation_keys(key)),
@@ -169,7 +169,7 @@ pub(crate) fn plan_aid_prop(
 
 /// The refusal of a key a continuation does not have.
 fn continuation_keys(key: &str) -> CmdError {
-    CmdError::refused(format!("A continuation has a `{NAME_KEY}`, a `{CAPTION_KEY}` and a `{SYMBOL_KEY}`, not `{key}`."))
+    CmdError::refused(format!("A reference arrow has a `{NAME_KEY}`, a `{CAPTION_KEY}` and a `{SYMBOL_KEY}`, not `{key}`."))
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -210,7 +210,7 @@ impl Request for Contcaption {
 }
 
 impl Generic for Contcaption {
-    const TITLE: &'static str = "Caption Continuations";
+    const TITLE: &'static str = "Caption References";
     const STATE: State = State::LastCaption;
 
     fn check(p: &ContcaptionParams, _registry: &ecad_model::registry::data::Registry) -> Result<(), CmdError> {

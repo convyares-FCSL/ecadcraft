@@ -79,7 +79,7 @@ terminal strip, a power supply, a transformer, a PLC node's backplane) is traced
 - Return and earth potentials (`0V`, `N`, `PE`) are never walked.
 - A load reached on more than one net (on `L` and on an `N` that is not a return, or on `L1`–`L3` of a
   three-pole breaker) loads each of them.
-- A potential drawn on another page with no continuation arrow to its supply is fed by the potential's
+- A potential drawn on another page with no reference arrow to its supply is fed by the potential's
   **Fed by** device; with none, by the one source that feeds that potential elsewhere.
 
 The current a load draws is, in order: its typed current; its power over the supply of its potential

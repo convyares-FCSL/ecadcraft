@@ -806,7 +806,7 @@ impl Document {
             crate::ConnectionPointOwner::Aid(a) => {
                 return match self.aids.get(&a) {
                     Some(crate::objects::aid::Aid::Continuation { .. }) => Ok(()),
-                    Some(_) => bad(format!("connection point {id} belongs to drawing aid {a}, which is not a continuation")),
+                    Some(_) => bad(format!("connection point {id} belongs to drawing aid {a}, which is not a reference arrow")),
                     None => bad(format!("connection point {id} belongs to a missing drawing aid")),
                 };
             }
@@ -978,7 +978,7 @@ impl Document {
                         }
                         Some(_) => {}
                     },
-                    _ => return bad(format!("symbol representation {id} must depict a device, a continuation or a cable mark")),
+                    _ => return bad(format!("symbol representation {id} must depict a device, a reference arrow or a cable mark")),
                 }
             }
             Form::Drawn | Form::Slash { .. } => {

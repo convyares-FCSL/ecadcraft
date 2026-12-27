@@ -67,7 +67,7 @@ their own id.
 | net / potential | réseau / potentiel | Netz / Potenzial | |
 | load (electrical) / a load (a consumer) | charge / récepteur | Last / Verbraucher | "last" (the latest) is letzte / zuletzt: German "Last" is always the load |
 | junction | jonction | Verbindungspunkt | |
-| continuation arrow | flèche de renvoi | Fortsetzungspfeil | |
+| reference arrow | flèche de renvoi | Verweispfeil | |
 | other end | autre extrémité | anderes Ende | not "andere Seite", which reads as a page |
 | caption | légende | Beschriftung | |
 | reference / cross-reference | référence / renvoi | Verweis / Querverweis | |
