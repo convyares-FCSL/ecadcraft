@@ -72,7 +72,9 @@ impl Writer<'_> {
     }
 
     fn id(&mut self, id: u128) {
-        let Some((session, count)) = split(id) else {
+        // The first ID of a session does not start it: a cable's cores have a session each, with one ID in it.
+        let known = |(session, count): &(u64, u64)| *count != 1 || self.names.number_of_session(*session).is_some();
+        let Some((session, count)) = split(id).filter(known) else {
             self.out.push(kind::WHOLE_ID);
             self.out.extend_from_slice(&id.to_be_bytes());
             return;

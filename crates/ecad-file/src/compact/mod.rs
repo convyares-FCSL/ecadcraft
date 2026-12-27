@@ -52,7 +52,7 @@ pub mod kind {
     pub const ID: u8 = 11;
     /// As [`ID`], of a session used for the first time: its number (8 bytes, little endian) comes first.
     pub const NEW_ID: u8 = 12;
-    /// An ID that no session made: 16 bytes, big endian.
+    /// An ID that no session made, or the first one of a session not known yet: 16 bytes, big endian.
     pub const WHOLE_ID: u8 = 13;
     /// A list of `n` values.
     pub const LIST: u8 = 14;

@@ -87,6 +87,11 @@ fn types_of_every_shape_read_back_and_say_the_same_as_their_json() {
 fn a_name_and_a_session_are_written_once_and_a_later_value_needs_them() {
     let mut ids = IdAllocator::seeded(11);
     let mut names = Names::default();
+    // The first ID of a session is written whole; the second starts the session.
+    let alone = json!([ids.fresh::<DeviceId>().hex()]);
+    let b = compact::write(&alone, &mut names, 1).unwrap();
+    assert_eq!((b.len(), names.is_empty()), (18, true));
+    assert_eq!(compact::read::<Value>(&b, &names).unwrap(), alone);
     let one = json!({"device": ids.fresh::<DeviceId>().hex()});
     let two = json!({"device": ids.fresh::<DeviceId>().hex(), "layer": 1});
     let first = compact::write(&one, &mut names, 1).unwrap();

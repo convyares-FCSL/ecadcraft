@@ -10,9 +10,10 @@ use ecad_file::{Project, Store};
 use ecad_model::*;
 use std::path::{Path, PathBuf};
 
-/// One line of a session of IDs of its own, on a page with a property named `key`.
+/// One line of a session of IDs of its own, with the second ID of it, on a page with a property named `key`.
 fn change(l: &mut Ledger, page: PageId, layer: LayerId, session: u64, key: &str) {
     let mut ids = IdAllocator::seeded(session);
+    let _first: ItemId = ids.fresh();
     let id: ItemId = ids.fresh();
     let item = Item::new(page, style(layer), ItemKind::Primitive(Primitive::Line { a: Pt::new(1.0, 0.0), b: Pt::new(2.0, 9.0) }));
     let property = Op::SetProperty { object: ObjectRef::Project, key: key.into(), before: None, after: Some("yes".into()) };
@@ -144,8 +145,10 @@ fn verify_finds_a_list_of_names_that_is_not_the_one_the_steps_give() {
 #[test]
 fn a_stored_list_reads_back_and_a_cut_or_changed_one_is_refused() {
     let mut n = Names::default();
-    let value = serde_json::json!({"a": 1, "bcd": {"a": "00c11000000000000000000000000001"}, "": []});
+    let id = format!("{:032x}", compact::ids::join(5, 7));
+    let value = serde_json::json!({"a": 1, "bcd": {"a": id}, "": []});
     compact::write(&value, &mut n, 3).unwrap();
+    assert_eq!(n.len(), (3, 1));
     let n = n.forked();
     let row = n.row();
     assert_eq!(Names::of_row(&row).unwrap(), n);

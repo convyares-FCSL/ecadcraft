@@ -265,7 +265,7 @@ seven bits to a byte, the lowest first, the top bit set on all but the last byte
 | 10 | name number `n`, used for the first time | its length (1 byte, at most 60) and its text |
 | 11 | an ID of session number `n` | its count less the count of the ID before it in the value (0 before the first), as `2d` for `d ≥ 0` and `−2d − 1` below, seven bits to a byte |
 | 12 | the same, of a session used for the first time | the session (8 bytes), then as 11 |
-| 13 | an ID that no session made | its 16 bytes, big endian |
+| 13 | any other ID | its 16 bytes, big endian |
 | 14 | a list of `n` values | the values |
 | 15 | an object of `n` fields | each key (text, a name or an ID) and its value |
 
@@ -301,6 +301,8 @@ lower half = m(upper half XOR rotate_left(count, 17) XOR 0x9E3779B97F4A7C15)
 
 Each step of `m` can be undone, so from the two halves: `count = rotate_right(m⁻¹(lower) XOR upper XOR 0x9E3779B97F4A7C15, 17)` and
 `session = m⁻¹(upper) XOR m(count)`. An ID whose count comes out at 2^40 or more was made some other way, and is written whole.
+So is the first ID of a session (count 1) that is not in the list yet: each core of a cable has a session of its own with that one ID, which
+would fill the list for nothing. The second ID of a session puts it in the list.
 
 ### Damaged bytes
 
