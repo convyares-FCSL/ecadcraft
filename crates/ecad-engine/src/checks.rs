@@ -55,9 +55,9 @@ pub fn handles_of(p: &crate::Project, page: PageId, object: Object) -> Vec<ecad_
         },
         // An enclosure and its runs are drawn computed on their page: their parts' handles.
         Object::Enclosure(e) => {
-            return [ecad_model::objects::panel::Face::Plate, ecad_model::objects::panel::Face::Door]
-                .into_iter()
-                .flat_map(|f| map.panel_handles(crate::panel::draw::PanelObject::Face(e, f)))
+            return <ecad_model::objects::panel::Face as ecad_model::Word>::ALL
+                .iter()
+                .flat_map(|f| map.panel_handles(crate::panel::draw::PanelObject::Face(e, *f)))
                 .collect();
         }
         Object::PanelItem(i) => return map.panel_handles(crate::panel::draw::PanelObject::Item(i)),

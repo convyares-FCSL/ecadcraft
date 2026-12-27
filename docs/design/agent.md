@@ -85,46 +85,62 @@ calls cannot freeze the window.
 ### The busy rule
 
 A call that may change the project waits while the person is in the middle of something: a running command,
-an open dialog, a drag on the drawing, or unsent text in the command field. It is re-checked each frame; after
+an open dialog, a drag on the drawing, a table cell open for typing, or unsent text in the command field. It is re-checked each frame; after
 5 seconds it is refused unrun, with the reason ("the designer is in the middle of WIRE"). Every `execute` is
-held, reads included, because starting any command would cancel the person's. The read tools answer at once.
+held, reads included, because starting any command would cancel the person's. The read tools answer at once, and so does a
+write that is refused for want of control. So an agent never takes control from under what the person is doing.
 
 Why: an agent must never take the drawing out from under the person's hands, and a clear refusal is better
 than a change the person did not see coming.
 
-## One writer
+## One at a time has control
 
-The first live session that asks to write, while access is Read and change, becomes the **writer**. Other
-sessions are served read-only and told which agent is writing. The role is released by `ecad.bye`, by ten
-minutes without a call, by turning access off, or by **Disconnect** (the Agent panel).
+While an agent works in the window it has **control** and the person looks on, until they take it back. Both editing at once
+made undo the only way out of a surprise; one at a time makes it plain whose drawing it is now.
 
-The role is also a **lease** that lapses after one quiet minute, but only when another session is waiting:
-when a session that may write asks to write while the writer has made no call for 60 s (`WRITER_LEASE`, on the
-agent clock), the role is released and the asking session's write goes ahead, so it becomes the writer. With
-nobody asking, a quiet writer keeps the role until the ten-minute idle limit; a writer that keeps calling never
-loses it, however long another waits. So a killed client no longer holds the role for ten minutes against a
-waiting agent, and two live agents that are both merely thinking do not hand the role back and forth. The
-session that lost it gets one refusal at its next write, "writer role lost", which tells it to read the project
-again (another agent has changed it since); after that, or after a new hello, it is refused as any other
-non-writer. The Agent panel shows the new writer, with a line under Now saying the role passed and why, and the
-command history says so too.
+- **It passes with the first write.** Connecting and reading take nothing, so an agent that only looks never stands in the
+  person's way. Dry runs take nothing either.
+- **It goes back by itself** when the agent has written nothing for a minute (`QUIET`), says it is done (the `hand_back`
+  tool), says goodbye, is disconnected, or access is turned off. Each call of an agent has a connection of its own, so a
+  killed client is seen only by its silence; the minute covers it. The person never waits for an agent that has gone away.
+- **The person looks on:** they pan, zoom, turn pages, open lists, pick and read. An edit of theirs is refused in one
+  sentence that names the button. Nothing is greyed: a hundred buttons greyed one by one would be a hundred places to
+  forget. The project itself refuses: before a command that may change it begins (`Project::refuse_start`, by the policy's
+  own list of what reads and what writes), and again where every transaction is recorded. The refusal is said in the title
+  bar too, beside the button, wherever the edit came from; a table cell says it under the cell and does not open.
+- **Take back control** works at once. A call of the agent runs whole between two frames, so nothing is ever half done; its
+  next write is refused with the kind `read_only`, without the busy rule's wait, and the words tell it to stop. This never
+  runs out: only **Let it go on** ends it, or the last agent leaving. Let go in the middle of a command, the person finishes it first and the
+  agent's next write waits. Why `read_only` and not `busy`: `busy` means "send it
+  again later", which is what the person has just said no to.
+- **Undo session** and **Undo to here** take control back first: they are the person's.
+- **Another agent** is refused while one has control (`busy`, naming it). When it then takes control, the first is told once
+  to read the project again before it changes anything. The Agent panel shows the one in control, and says when control
+  passed from one agent to another.
 
-Refusals for writes are checked in a fixed order: access off; Read only; the server started without
-`--write`; not the writer; paused; the project read-only. Each is reported as not run, and history is
-unchanged.
+One place holds who has control: `ecad-engine`'s `agent/control.rs`. The project carries it and its commits ask it; the
+window, or the headless server, keeps the same one. So agents without a window go by the same rule, though nobody is there
+to take control back from them.
+
+The gate checks a write in a fixed order: access off; Read only; the server started without `--write`; the project
+read-only; then control. Each refusal is reported as not run, and history is unchanged.
 
 ## The agent's status: icon and Agent panel
 
 What the person sees of a live session takes no room from the drawing. The top bar's agent icon always says
-the state (Off, Available, Connected, Changing, Waiting for you, Paused, Stopped) by its colour and a status
+the state (Off, Available, Connected, Changing, Waiting for you, You have control, Stopped) by its colour and a status
 mark, so the state reads without colour too (off strikes the whole icon through, since a small grey
 slash on a grey icon does not read); its words are its accessible name and tooltip. The colours:
 grey (`text_3`) off, blue (`accent_text`) available, green (`ok`) while an agent is connected, whether it
-waits, is paused or changes the project, and yellow (`warning`) only for a problem (stopped, a refusal).
+waits, was stopped by the person or changes the project, and yellow (`warning`) only for a problem (stopped, a refusal).
 Waiting for the person is not a warning, so it is not yellow. While the agent changes the project the mark
 pulses (only the dot's size moves, so its contrast holds); with the system's reduced motion on it stands
 still. The desktop app reads that setting from the system. Clicking the icon opens or
 closes the Agent panel; there is no popup.
+
+Left of the icon the title bar says who has control while an agent works: its name, its newest change and that change's
+page, and **Take back control** (F6); after that, that the person has it, and **Let it go on**. It stands in the bar and not in
+a banner, so nothing on the page moves when an agent starts or stops.
 
 The **Agent panel** is the shell's own right-rail tab (over the right column in Library and Publish). It
 opens from the icon in every state, Off included, and never by itself (it is closed at every start,
@@ -145,17 +161,17 @@ every state: off, available, connected, waiting, and under `--control`, where a 
 (the file's mode is never written) and a new port is saved for the next start. Off is one click; On turns
 access on with what an agent may do, Read only unless the person chose the other card.
 
-Every control is a command: `agentsession` (read the session; `{"do": "pause" | "resume" | "disconnect" |
+Every control is a command: `agentsession` (read the session; `{"do": "take_back" | "go_on" | "disconnect" |
 "dismiss" | "undo"}`, `from` with `undo` for Undo to here) and `ui.agentpanel` (on, off, `{"show": seq}`).
 `agentsession` is the person's only: it is on the policy's never-list beside `agentaccess`, so no agent
-can pause, disconnect or undo a session. It refuses in words what the window would refuse, judged on the
-session as the window last reported it (Pause with no agent connected, Dismiss while connected, Undo to a
+can take control back, disconnect or undo a session. It refuses in words what the window would refuse, judged on the
+session as the window last reported it (Take back control with no agent connected, Dismiss while connected, Undo to a
 change that is not the session's or is already undone); the window checks again when it applies it.
 
-The state never says less than what is happening. The panel shows the writer, else the newest connected
+The state never says less than what is happening. The panel shows the agent in control, else the newest connected
 session; when the session shown ends while another is still connected, it shows that one. A session that
 ended by idle (10 minutes without a call) is asked to say hello again before its next call runs, so it reads
-Connected again before it writes. Its Writes are worked out again whenever the preference, the writer or the
+Connected again before it writes. Its Writes are worked out again whenever the preference, control or the
 sessions change, and a session's changes are only shown and undone in the project they were made in.
 
 The objects of the selected change (the newest unless the person picked another) on the page shown get a
@@ -163,7 +179,7 @@ dashed outline with a name chip. It is painted over the page, never as a drawing
 printed.
 
 The panel draws from a copy the app keeps up to date (`ecad-app` `agent/status.rs`, `AgentView`). It
-changes only on agent events (hello, a call, the changing mark ending, hold start and end, Pause,
+changes only on agent events (hello, a call, the changing mark ending, hold start and end, Take back control,
 Disconnect, bye, the idle mark, access off, Undo session); its rows are read again on those and on any undo,
 redo or branch switch. A person's ordinary edit changes nothing in it, and drawing it reads no project
 state. Checking for that undo, redo or branch switch reads the ledger's length and branch once a frame

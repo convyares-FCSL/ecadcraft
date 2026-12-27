@@ -1,4 +1,4 @@
-//! An enclosure, its panel items (one with a note), its panel layout page, a rail's detail page with labels of its own and a page of a band of two rails, a device's datasheet values and its footprint are shown
+//! An enclosure, its panel items (one with a note), its panel layout page, a rail's detail page with labels of its own, a page of a band of two rails and one of two walls, a device's datasheet values and its footprint are shown
 //! in the Readable view of their transactions, the Raw view is the stored bytes, and the snapshot holding them
 //! (their own `model:enclosure:` and `model:panel_item:` chunks) reads back.
 
@@ -8,8 +8,8 @@ use ecad_inspector::source::{FileSource, Source, VerifyState};
 use ecad_model::geometry::units::Mm;
 use ecad_model::objects::panel::in_3d::*;
 use ecad_model::objects::panel::{
-    Axis, CutOutShape, Datasheet, Enclosure, Face, FacePt, Mounting, PanelItem, PanelItemKind, PanelPlacement, QuarterTurn, RailProfile, Scale,
-    Size2, Size3,
+    Axis, CutOutShape, Datasheet, Enclosure, Face, FacePt, Mounting, PanelItem, PanelItemKind, PanelPlacement, PanelView, QuarterTurn, RailProfile,
+    Scale, Shows, Size2, Size3, View,
 };
 use ecad_model::objects::panel_labels::{LabelKey, LabelLook, LabelPlace, LabelShows, Labelled, Offset, PanelLabels};
 use ecad_model::objects::underlay::{Asset, AssetHash};
@@ -32,7 +32,7 @@ fn panel_records_are_shown_raw_and_readable() {
     let (loc, e, page, rail, device, fp): (LocationId, EnclosureId, PageId, PanelItemId, DeviceId, RepresentationId) =
         (ids.fresh(), ids.fresh(), ids.fresh(), ids.fresh(), ids.fresh(), ids.fresh());
     let detail: PageId = ids.fresh();
-    let (rail2, band): (PanelItemId, PageId) = (ids.fresh(), ids.fresh());
+    let (rail2, band, walls): (PanelItemId, PageId, PageId) = (ids.fresh(), ids.fresh(), ids.fresh());
     let before = l.document().project().clone();
     let mut after = before.clone();
     after.locations.push(Location::new(loc, ListCode::new("+CP1").unwrap()));
@@ -91,10 +91,8 @@ fn panel_records_are_shown_raw_and_readable() {
                             enclosure: e,
                             scale: Scale::S2,
                             view: ecad_model::objects::panel::PanelView {
-                                faces: ecad_model::objects::panel::ViewFaces::Plate,
-                                crop: ecad_model::objects::panel::Crop::Rail(rail),
                                 device_detail: ecad_model::objects::panel::DeviceDetail::Off,
-                                ..Default::default()
+                                ..ecad_model::objects::panel::PanelView::part(Face::Plate, ecad_model::objects::panel::Crop::Rail(rail))
                             },
                         },
                         panel_labels: labels,
@@ -125,15 +123,32 @@ fn panel_records_are_shown_raw_and_readable() {
                         kind: PageKind::PanelLayout {
                             enclosure: e,
                             scale: Scale::S2,
-                            view: ecad_model::objects::panel::PanelView {
-                                faces: ecad_model::objects::panel::ViewFaces::Plate,
-                                crop: ecad_model::objects::panel::Crop::Rails { first: rail, last: rail2 },
-                                ..Default::default()
-                            },
+                            view: ecad_model::objects::panel::PanelView::part(
+                                Face::Plate,
+                                ecad_model::objects::panel::Crop::Rails { first: rail, last: rail2 },
+                            ),
                         },
                         ..Page::titled("Panel +CP1 rails 1, 2").unwrap()
                     },
                     index: index + 2,
+                },
+                Op::AddPage {
+                    id: walls,
+                    page: Page {
+                        kind: PageKind::PanelLayout {
+                            enclosure: e,
+                            scale: Scale::S4,
+                            view: PanelView {
+                                shows: Shows::Whole {
+                                    views: [Face::RightInside, Face::LeftOutside].into_iter().map(View::Face).collect(),
+                                    overview: false,
+                                },
+                                ..PanelView::default()
+                            },
+                        },
+                        ..Page::titled("Panel +CP1 walls").unwrap()
+                    },
+                    index: index + 3,
                 },
                 Op::CreateDevice {
                     id: device,
@@ -219,7 +234,9 @@ fn panel_records_are_shown_raw_and_readable() {
         "\"link\":\"detached\"",
         "\"left_out\":[{\"name\":\"Earth bar\",\"why\":\"no_device\"}]",
         "\"device_detail\":\"off\"",
-        "\"faces\":\"plate\"",
+        "\"shows\":{\"part\":{\"crop\":{\"rail\"",
+        // A page of two walls.
+        "\"shows\":{\"whole\":{\"views\":[\"right-inside\",\"left-outside\"]}}",
         // The page's labels: the rule for each, and the one dragged.
         "\"bom_ref\":\"balloon\"",
         "\"by_hand\":{\"x\":12,\"y\":-8}",

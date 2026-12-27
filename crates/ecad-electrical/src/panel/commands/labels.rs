@@ -9,7 +9,6 @@
 //! - A rail, trunking run or enclosure is named on the page already: only its BOM ref is a label.
 //! - Each command is one transaction.
 
-use ecad_model::objects::panel::Face;
 use ecad_model::objects::panel_labels::{LabelKey, LabelLook, LabelPlace, LabelShows, Labelled, PanelLabels};
 use ecad_model::{Document, Form, Noun, Op, PageId, PanelItemId, PanelItemKind, Pt};
 use schemars::JsonSchema;
@@ -185,7 +184,7 @@ pub fn labelled_box(doc: &Document, page: PageId, of: Labelled) -> Option<Box2> 
             l.box_on_page(it.face, &r)
         }
         Labelled::Enclosure => {
-            let face = if l.view.faces.shows(Face::Plate) { Face::Plate } else { Face::Door };
+            let face = l.main_face()?;
             let s = enc.face(face)?;
             l.box_on_page(face, &crate::panel::geometry::Rect { x0: 0.0, y0: 0.0, x1: s.width.0, y1: s.height.0 })
         }

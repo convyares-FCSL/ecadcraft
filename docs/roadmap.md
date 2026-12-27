@@ -507,7 +507,7 @@ A panel laid out, checked for power and heat, and cut from its drawing.
 | --- | --- | --- | --- |
 | PAN-2 | A door and plate drawing at true size, so its holes measure right | Page scale | Review |
 | PAN-3 | Size and Mounting columns in the Devices list ([brief](briefs/panel-layout-remaining.md)) | Not built | Design |
-| PAN-33 | A cabinet has all its sides ([design](design/panel-side-views.md)). In five parts, each useful by itself: (1) **walls by hand**: the door, both sides, the top and the bottom, outside and inside, and the outside of the back, each a view to tick for a page, with its rails, trunking, cut-outs and devices; (2) **fitted plates** on them, for glands, connectors or mounting, with a part on the BOM, that take along what stands on them; (3) **the depth view and its check**: the plate and the door from the side, worked out from sizes, with a row when the shut door does not clear; (4) **walls from 3D**, both ways; (5) **true outlines** from 3D in the depth view. Parts 1 to 3 need no 3D | Plate and door only. SolidCraft sends a device on the outside of the other sides with its place and view, and takes one on the inside for one on the outside; ECAD has no such face to put it on | Owner |
+| PAN-33 | A cabinet has all its sides ([design](design/panel-side-views.md)). In five parts, each useful by itself: (1) **walls by hand**: the door, both sides, the top and the bottom, outside and inside, and the outside of the back, each a view to tick for a page, with its rails, trunking, cut-outs and devices; (2) **fitted plates** on them, for glands, connectors or mounting, with a part on the BOM, that take along what stands on them; (3) **the depth view and its check**: the plate and the door from the side, worked out from sizes, with a row when the shut door does not clear; (4) **walls from 3D**, both ways; (5) **true outlines** from 3D in the depth view. Parts 1 to 3 need no 3D | Part 1 is built ([how](user/panel-layout.md#sides)): twelve sides, ticked per page, holes seen from both sides, and a check for a side on no page. Parts 2 to 5 are not. SolidCraft sends a device on the outside of the other sides with its place and view, and takes one on the inside for one on the outside; an update from 3D does not take either yet, and an export gives them no place and says so | Owner |
 | PAN-5 W | Delete an enclosure from the app, with a question first ([how](user/panel-layout.md#delete-an-enclosure)) | Built: the ribbon, the right panel, the wheel on its outline and Delete on its page in the Browser all ask, with counts; one undo brings it back | Design |
 | PAN-6 | Busbars and notes on a panel from a button. A busbar is the same one in the circuit, on the panel and in the 3D file, and is counted once | Commands only; two objects, each with a part | Use |
 | PAN-7 | Dimensions edited in the right panel | Not built | Design |
@@ -618,10 +618,10 @@ The app looks and feels finished to someone who opens it for the first time.
 
 | # | What you get | Today | From |
 | --- | --- | --- | --- |
-| AGT-1 | One editor at a time: while an agent works it has control and you look on, until you press **Take back control** | Both can edit; undo is the way back | Owner |
+| AGT-1 W | One editor at a time: while an agent works it has control and you look on, until you press **Take back control** | Built: control passes with its first change, and comes back when it is done, quiet for a minute or gone | Owner |
 | AGT-2 W | An agent gets typed replies, and a refusal as a kind as well as a sentence | Built: a failed call has a kind from a closed list of eight beside its sentence, and every command offered has the schema of its reply. A rule that has only a sentence is `not_allowed` | Design |
 | AGT-3 ✓ | An agent can recover unsaved work of more than one change | Built: it is put back by itself when the project opens | Use |
-| AGT-7 | A command line for scripts, under the same rule: one program writes at a time | Agents run headless; one at a time | Owner |
+| AGT-7 W | A command line for scripts, under the same rule: one program writes at a time | Built: `ecad-mcp --script` runs a list of commands from a file or stdin, answers in JSON lines, and its exit code says how it ended | Owner |
 
 **Files, history and format**
 

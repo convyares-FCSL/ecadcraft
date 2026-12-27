@@ -132,14 +132,16 @@ impl Views {
         self.fitting(&s.picture.view, s.picture.fits, footprint_size(doc, f.device).size)
     }
 
-    /// The outline of `face` of `enc` with its holes; `Ok(None)` when 3D gave none.
+    /// The outline of `face` of `enc` with its holes; `Ok(None)` when 3D gave none, as for a wall. The door's is as seen from in front,
+    /// so its inside is it mirrored ([`Seat::mirrored`]).
     ///
     /// # Errors
     /// Why a rectangle stands in for it.
     pub fn of_face(&self, enc: &Enclosure, face: Face) -> Result<Option<&PartView>, StandIn> {
         let sheet = enc.in_3d.as_ref().and_then(|d| match face {
             Face::Plate => Some(d.plate),
-            Face::Door => d.door,
+            Face::DoorOutside | Face::DoorInside => d.door,
+            _ => None,
         });
         let (Some(sheet), Some(now)) = (sheet, enc.face(face)) else { return Ok(None) };
         self.fitting(&sheet.view, sheet.size, now)
@@ -150,7 +152,7 @@ impl Views {
 pub fn stand_ins(doc: &Document, page: PageId, views: &Views) -> Vec<(PanelObject, StandIn)> {
     let Some(PageKind::PanelLayout { enclosure, .. }) = doc.pages().get(&page).map(|p| p.kind) else { return Vec::new() };
     let Some(enc) = doc.enclosures().get(&enclosure) else { return Vec::new() };
-    let faces = [Face::Plate, Face::Door].into_iter().filter_map(|f| Some((PanelObject::Face(enclosure, f), views.of_face(enc, f).err()?)));
+    let faces = [Face::Plate, Face::DoorOutside].into_iter().filter_map(|f| Some((PanelObject::Face(enclosure, f), views.of_face(enc, f).err()?)));
     let devices = footprints(doc, enclosure).into_iter().filter_map(|f| Some((PanelObject::Footprint(f.rep), views.of_device(doc, &f).err()?)));
     faces.chain(devices).collect()
 }
@@ -162,6 +164,8 @@ pub(super) struct Seat<'a> {
     /// The middle of the view's box on the page.
     pub(super) at: Pt,
     pub(super) turn: QuarterTurn,
+    /// Seen from behind: left and right change places.
+    pub(super) mirrored: bool,
     /// Page units for a hundredth of a millimetre of the view.
     pub(super) unit: f64,
 }
@@ -176,7 +180,7 @@ impl Seat<'_> {
             QuarterTurn::R180 => (-x, -y),
             QuarterTurn::R270 => (y, -x),
         };
-        Vec2::new(self.at.x + x, self.at.y + y)
+        Vec2::new(self.at.x + if self.mirrored { -x } else { x }, self.at.y + y)
     }
 
     /// The corners of the path `segments`, each with how the way to the next bends, and where the path ends.
@@ -186,7 +190,7 @@ impl Seat<'_> {
             .map(|s| {
                 let (Segment::Line { from, to } | Segment::Arc { from, to, .. }) = s;
                 end = Some(self.point(to));
-                Corner { p: self.point(from), bulge: s.bulge() }
+                Corner { p: self.point(from), bulge: if self.mirrored { -s.bulge() } else { s.bulge() } }
             })
             .collect();
         (corners, end)

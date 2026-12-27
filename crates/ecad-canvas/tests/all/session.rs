@@ -159,7 +159,7 @@ impl Owner {
 
 impl DocumentOwner for Owner {
     fn refuse_start(&self, _s: &Session, _uid: u64, start: Start<'_>) -> Option<String> {
-        matches!(start, Start::Command("undo")).then(|| "use U".into())
+        matches!(start, Start::Command { id: "undo", .. }).then(|| "use U".into())
     }
     fn commit(&mut self, s: &mut Session, c: &Commit<'_>) -> Verdict {
         self.heard.push(c.command.into());

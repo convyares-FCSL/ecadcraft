@@ -2,16 +2,18 @@
 
 use crate::ProjectError;
 use crate::project::*;
-use ecad_electrical::ErrorKind;
-use ecad_model::objects::panel::{Face, FacePt};
+use ecad_model::objects::panel::FacePt;
 
 impl DocumentOwner for Project {
     fn refuse_start(&self, _s: &Session, uid: u64, start: Start<'_>) -> Option<String> {
-        let page = self.page_of(uid)?;
-        match start {
-            Start::Command("oops") => self.oops.refuse_start(uid, page),
-            Start::Command(_) => None,
+        let Start::Command { id, params } = start;
+        if crate::agent::policy::edits(id, params)
+            && let Some(why) = self.person_refusal()
+        {
+            return Some(why);
         }
+        let page = self.page_of(uid)?;
+        if id == "oops" { self.oops.refuse_start(uid, page) } else { None }
     }
 
     fn commit(&mut self, s: &mut Session, c: &Commit<'_>) -> Verdict {
@@ -103,11 +105,11 @@ impl DocumentOwner for Project {
         }
         // The step's label: the edit's own, else the command's name (a grip edit by what it did: MOVE, STRETCH).
         let label = t.label.map_or_else(|| c.command.trim_start_matches("grip.").to_ascii_uppercase(), str::to_string);
-        // A past state shown read-only takes no drawing either: the drawing goes back as it was.
-        if let Some(m) = self.view_refusal() {
+        // No drawing while an agent has control or a past state is shown read-only: the drawing goes back as it was.
+        if let Some((kind, m)) = self.write_refusal() {
             self.restore(pg, c.uid, page);
             self.events.record(EventKind::Refused, Some(c.command), head, Some(page), m.clone());
-            self.last_refusal = Some(ecad_electrical::CmdError::Of { kind: ErrorKind::ReadOnly, said: m.clone().into() });
+            self.last_refusal = Some(ecad_electrical::CmdError::Of { kind, said: m.clone().into() });
             return Verdict::Refuse(m);
         }
         // Nothing is drawn on a generated page.
@@ -373,7 +375,7 @@ impl DocumentOwner for Project {
         ecad_canvas::ReadIn { unit: doc.settings().length_unit.sign(), scale }
     }
 
-    /// The panel tools take a typed point as millimetres on the plate, or on the door while the pointer is over it.
+    /// The panel tools take a typed point as millimetres on the view under the pointer, else on the plate or the first view shown.
     fn typed_from(&self, uid: u64, command: &str, prompt: &ecad_canvas::Prompt, cursor: ecad_canvas::geom::Vec2) -> Option<ecad_canvas::TypedFrom> {
         // A dimension's ends are picked on the drawing, and only its line is placed on the plate.
         let on_the_plate = match command {
@@ -386,8 +388,8 @@ impl DocumentOwner for Project {
         let ecad_model::PageKind::PanelLayout { enclosure, .. } = doc.pages().get(&page)?.kind else { return None };
         let enclosure = doc.enclosures().get(&enclosure)?;
         let layout = ecad_electrical::panel::layout::layout(doc, page, enclosure)?;
-        let face = layout.from_page(enclosure, crate::pointer::pick::pt(cursor)).map_or(Face::Plate, |(face, _)| face);
-        let zero = layout.to_page(face, FacePt::new(0.0, 0.0)).or_else(|| layout.to_page(Face::Door, FacePt::new(0.0, 0.0)))?;
+        let face = layout.from_page(enclosure, crate::pointer::pick::pt(cursor)).map(|(face, _)| face).or_else(|| layout.main_face())?;
+        let zero = layout.to_page(face, FacePt::new(0.0, 0.0))?;
         Some(ecad_canvas::TypedFrom { zero: ecad_canvas::geom::Vec2::new(zero.x, zero.y), scale: 1.0 / layout.face(1.0) })
     }
 
@@ -428,9 +430,9 @@ impl Project {
 
     fn history(&mut self, pg: &mut Pages<'_>, undo: bool) -> ecad_canvas::Result<Option<String>> {
         let command = if undo { "undo" } else { "redo" };
-        // An undo or redo is a write: none while a past state is shown read-only.
-        if let Some(m) = self.view_refusal() {
-            self.last_refusal = Some(ecad_electrical::CmdError::Of { kind: ErrorKind::ReadOnly, said: m.clone().into() });
+        // An undo or redo is a write.
+        if let Some((kind, m)) = self.write_refusal() {
+            self.last_refusal = Some(ecad_electrical::CmdError::Of { kind, said: m.clone().into() });
             return Err(EngineError::Other(m));
         }
         self.oops.stale();

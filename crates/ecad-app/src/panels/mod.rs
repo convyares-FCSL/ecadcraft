@@ -1,7 +1,7 @@
 //! Panels ▸ Panels: every location with what its enclosure holds, as three panels on the backdrop like the
 //! other data workspaces. **Enclosures** is one row a location (its size, what is placed and still to place,
 //! how full its rails and trunking are, its heat loss against its capacity, whether it has a drawing from 3D); **Detail** draws the
-//! picked enclosure's plate and door as they are laid out; **Contents** lists its rails, trunking, cut-outs
+//! picked enclosure's plate and door, and each other side with something on it, as they are laid out; **Contents** lists its rails, trunking, cut-outs
 //! and devices. Its commands are the ribbon's; Properties shows the picked enclosure.
 //!
 //! **Update map:** none. The copy is read from the document again when the project's change count moves or
@@ -12,6 +12,7 @@ pub mod labels;
 pub mod questions_from_3d;
 pub mod three_d;
 pub(crate) mod update_from_3d;
+pub mod views;
 
 use ecad_electrical::locations::designations;
 use ecad_electrical::panel;
@@ -24,6 +25,7 @@ use eframe::egui::{self, Rect, pos2, vec2};
 use crate::reports::report::{DASH, Names, user_columns, user_field};
 use crate::shell::app::App;
 use crate::workspace::panels::Stack;
+use views::face_word;
 
 const PANEL_ENCLOSURES: usize = 0;
 const PANEL_DETAIL: usize = 1;
@@ -208,8 +210,8 @@ enum ShapeKind {
 /// The picked enclosure's faces and what is on them.
 #[derive(Debug, Clone, Default, PartialEq)]
 struct Picture {
-    plate: (f64, f64),
-    door: Option<(f64, f64)>,
+    /// The plate, the door, then each other side with something on it, with their sizes.
+    faces: Vec<(Face, (f64, f64))>,
     shapes: Vec<Shape>,
 }
 
@@ -230,6 +232,8 @@ pub struct PanelsView {
     /// The enclosure of the layout page shown, when Properties shows it (nothing selected on the page).
     pub(crate) on_page: Option<EnclosureId>,
     pub(crate) three_d: three_d::ThreeD,
+    /// The ribbon's Views was clicked: the form of the page's enclosure opens on its list of views.
+    pub(crate) open_views: bool,
     pub(crate) from_3d: update_from_3d::From3d,
     /// The question whether to delete an enclosure, while it is asked.
     pub(crate) delete: Option<delete_enclosure::Question>,
@@ -269,6 +273,7 @@ impl Default for PanelsView {
             picked_items: Default::default(),
             on_page: None,
             three_d: three_d::ThreeD::default(),
+            open_views: false,
             delete: None,
         }
     }
@@ -276,13 +281,6 @@ impl Default for PanelsView {
 
 fn num(v: f64) -> String {
     ecad_model::geometry::units::number_text(v, "")
-}
-
-fn face_word(f: Face) -> &'static str {
-    match f {
-        Face::Plate => ecad_text_macros::tr!("power.detail.plate"),
-        Face::Door => ecad_text_macros::tr!("inspector.panel_page.door"),
-    }
 }
 
 impl PanelsView {
@@ -348,8 +346,11 @@ impl PanelsView {
             && let Some(enc) = doc.enclosures().get(&e)
         {
             self.picked_items = doc.panel_items().iter().filter(|(_, it)| it.enclosure == e).map(|(id, _)| *id).collect();
-            picture.plate = (enc.plate.width.0, enc.plate.height.0);
-            picture.door = enc.door.map(|d| (d.width.0, d.height.0));
+            let on = panel::checks::on_faces(doc, e);
+            let used = ecad_model::objects::panel::View::ALL.into_iter().map(|v| v.face());
+            let used = used.filter(|f| !matches!(f, Face::Plate | Face::DoorOutside) && on.contains_key(f));
+            let faces = [Face::Plate, Face::DoorOutside].into_iter().chain(used);
+            picture.faces = faces.filter_map(|f| Some((f, enc.face(f).map(|s| (s.width.0, s.height.0))?))).collect();
             let names: Vec<(_, String)> =
                 panel::checks::run_names(doc, e).into_iter().map(|(id, n)| (id, crate::text::said(&n.sentence()))).collect();
             let mut cut_outs = 0;
@@ -464,13 +465,12 @@ impl PanelsView {
         self.picture = picture;
     }
 
-    /// Draw the picked enclosure's plate and door, each fitted into its half.
+    /// Draw the picked enclosure's plate and door, and each other side that has something on it.
     fn draw_picture(&self, ui: &mut egui::Ui, width: f32) {
         let s = ecad_widgets::SHELL;
         let (rect, _) = ui.allocate_exact_size(vec2(width, PICTURE_H), egui::Sense::hover());
         let line = egui::Stroke::new(ecad_widgets::tokens::line::HAIRLINE_PX, ecad_widgets::color(s.line_strong));
-        let faces: Vec<(Face, (f64, f64))> =
-            std::iter::once((Face::Plate, self.picture.plate)).chain(self.picture.door.map(|d| (Face::Door, d))).collect();
+        let faces = &self.picture.faces;
         // The faces stand side by side at the left, at one scale; what is still to place is listed beside them.
         let title_h = space::XL;
         let tall = faces.iter().map(|(_, (_, h))| *h).fold(1.0, f64::max);
@@ -479,7 +479,7 @@ impl PanelsView {
         let k = ((rect.height() - title_h) / tall as f32).min(room_w / wide.max(1.0) as f32);
         let font = crate::shell::bar::font(ui, ecad_widgets::tokens::ui_type::SMALL);
         let mut x = rect.left();
-        for (face, (w, h)) in faces {
+        for (face, (w, h)) in faces.iter().copied() {
             if w <= 0.0 || h <= 0.0 {
                 continue;
             }
@@ -749,6 +749,30 @@ impl App {
         self.shell.panels.on_page.is_some()
     }
 
+    /// Whether the page shown has views to choose, and why not.
+    pub(crate) fn can_choose_views(&mut self) -> Result<(), crate::shell::ribbon::Greyed> {
+        use crate::shell::ribbon::Greyed;
+        let active = self.panel.active;
+        let view = active.and_then(|page| {
+            self.read_doc(|doc| match doc.pages().get(&page)?.kind {
+                ecad_model::PageKind::PanelLayout { view, .. } => Some(view.views().is_some()),
+                _ => None,
+            })
+        });
+        match view.flatten() {
+            Some(true) => Ok(()),
+            Some(false) => Err(Greyed::from(ecad_text_macros::tr!("panels.views.part_of_a_face"))),
+            None => Err(Greyed::from(ecad_text_macros::tr!("panels.views.open_a_layout_page"))),
+        }
+    }
+
+    /// Open the page's Properties on its list of views: with nothing selected, as that is when they show the page.
+    pub(crate) fn show_views(&mut self) {
+        self.cad.session.set_selection(Vec::new());
+        self.shell.panels.open_views = true;
+        self.open_card(crate::shell::cards::Card::Page);
+    }
+
     /// The layout page's enclosure, when Properties shows it.
     pub(crate) fn panel_page_enclosure(&self) -> Option<(EnclosureId, &crate::inspector::panel_page::PanelView)> {
         let id = self.shell.panels.on_page?;
@@ -820,6 +844,10 @@ pub(crate) struct OnPage<'a> {
     pub(crate) page: PageId,
     pub(crate) scale: ecad_model::objects::panel::Scale,
     pub(crate) device_detail: ecad_model::objects::panel::DeviceDetail,
+    /// The views it can show; `None` for a page of a part of one face.
+    pub(crate) views: Option<views::Views>,
+    /// Views was just asked for: its section opens.
+    pub(crate) open_views: bool,
     /// Its link to 3D, when it has one or a drawing waits.
     pub(crate) in_3d: Option<&'a three_d::OnForm>,
 }
@@ -855,6 +883,13 @@ pub(crate) fn enclosure_detail(
         asks: vec![(ecad_text_macros::tr!("commands.ribbon.delete_enclosure"), crate::pages::project_panel::Action::AskDeleteEnclosure(id))],
         ..Section::default()
     }];
+    let page = page.map(|mut on| {
+        if let Some(v) = on.views.take() {
+            let (hint, open_now) = (v.summary(), on.open_views);
+            sections.push(Section { title: ecad_text_macros::tr!("panels.views.title"), hint, views: Some(v), open_now, ..Section::default() });
+        }
+        on
+    });
     sections.push(parts_section(Parts { owner: PartsOwner::Enclosure(id, code.to_string()), lines: vec![card.part.clone()] }));
     if let Some(on) = page {
         sections.extend(on.in_3d.map(|s| s.section(id)));

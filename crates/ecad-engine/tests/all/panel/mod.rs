@@ -10,3 +10,4 @@ mod forms;
 mod many_devices;
 mod pictures;
 mod scene;
+mod sides;

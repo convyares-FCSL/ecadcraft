@@ -44,6 +44,8 @@ pub enum ShellRun {
     Mode(&'static str),
     /// Open or close the Device card (the Edit buttons).
     Properties,
+    /// The views of the panel layout page shown, in its Properties.
+    Views,
     /// The Checks list, every check in the project.
     Checks,
     /// The Checks list with the checks of the page shown.
@@ -716,6 +718,7 @@ const REPORT: &[Group] = &[
 
 /// Panels ▸ Layout (and a panel layout page's tools): mount, place, annotate, modify.
 const LAYOUT: &[Group] = &[
+    g("Views", 1, &[b("Views", Icon::Table, None, Run::Shell(ShellRun::Views))], &[]),
     g(
         "Mount",
         4,
@@ -749,7 +752,7 @@ const LAYOUT: &[Group] = &[
             b("Dimension", Icon::Polyline, Some("tool.dimension"), Run::Group(ToolGroup::Dimension)),
             b("Text", Icon::Text, Some("tool.text"), Run::Group(ToolGroup::Text)),
             b("Line", Icon::Pencil, None, Run::Group(ToolGroup::Draw)),
-            b("Image", Icon::Image, None, Run::Action("draw.image")),
+            next_early("Image", Icon::Image, Run::Action("draw.image")),
         ],
         &[ToolGroup::Dimension, ToolGroup::Text, ToolGroup::Draw],
     ),
@@ -769,9 +772,9 @@ const LAYOUT: &[Group] = &[
         "This panel",
         1,
         &[
-            b("In Panels", Icon::Table, None, Run::Shell(ShellRun::Panels(PanelsRun::Manager))),
+            next_early("In Panels", Icon::Table, Run::Shell(ShellRun::Panels(PanelsRun::Manager))),
             b("Drawing from 3D", Icon::Cube, None, Run::Shell(ShellRun::Panels(PanelsRun::Drawing))),
-            b("Other views", Icon::GoTo, None, Run::Action("footprint.goto")),
+            next_early("Other views", Icon::GoTo, Run::Action("footprint.goto")),
             early("Delete enclosure", Icon::Delete, Run::Shell(ShellRun::DeleteEnclosure)),
         ],
         &[],

@@ -1,0 +1,145 @@
+//! The Views section of a panel layout page's Properties: which sides of the enclosure the page shows, one tick each, with what stands
+//! there, and **New page with these views**. A tick is one `pageprops` step; it takes a view off the page, never what stands on it.
+//!
+//! Excluded: a page of a part of one face, which has no views to choose.
+
+use std::collections::BTreeSet;
+
+use ecad_electrical::panel::checks::OnFace;
+use ecad_model::objects::panel::{Enclosure, Face, View, ViewSet};
+use ecad_model::{Document, EnclosureId, PageId, Word};
+use ecad_text_macros::tr;
+use ecad_widgets::prim;
+use ecad_widgets::tokens::{space, ui_type};
+use eframe::egui;
+
+/// The stable id of a view's tick, followed by `.<view>` (`right-outside`).
+pub const VIEW: &str = "ecad.panel.view";
+/// The stable id of **New page with these views**.
+pub const NEW_PAGE: &str = "ecad.panel.view.new_page";
+
+/// The list's two groups, each view in the order it is listed.
+const INSIDE: [Face; 6] = [Face::Plate, Face::LeftInside, Face::RightInside, Face::TopInside, Face::BottomInside, Face::DoorInside];
+const OUTSIDE: [Face; 6] = [Face::DoorOutside, Face::LeftOutside, Face::RightOutside, Face::TopOutside, Face::BottomOutside, Face::BackOutside];
+
+/// One line of the list.
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct Line {
+    face: Face,
+    shown: bool,
+    on: OnFace,
+    /// Something is on it that no page shows.
+    unseen: bool,
+}
+
+/// The views page `page` can show, and what stands on each.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Views {
+    page: PageId,
+    /// The enclosure's location code (`+CP1`).
+    code: String,
+    shown: ViewSet,
+    lines: Vec<Line>,
+}
+
+impl Views {
+    /// Those of `page`, which shows the whole faces `shown` of enclosure `e`. An enclosure with no door has no line for one.
+    pub(crate) fn of(doc: &Document, page: PageId, e: EnclosureId, enc: &Enclosure, shown: ViewSet) -> Views {
+        let on = ecad_electrical::panel::checks::on_faces(doc, e);
+        let unseen: BTreeSet<Face> = ecad_electrical::panel::checks::faces_not_shown(doc, e, enc).into_iter().map(|(f, _)| f).collect();
+        let line = |face: Face| Line {
+            face,
+            shown: shown.has(View::Face(face)),
+            on: on.get(&face).copied().unwrap_or_default(),
+            unseen: unseen.contains(&face),
+        };
+        let lines = INSIDE.into_iter().chain(OUTSIDE).filter(|f| enc.face(*f).is_some()).map(line).collect();
+        Views { page, code: ecad_electrical::panel::checks::code(doc, enc), shown, lines }
+    }
+
+    /// How many are shown, in words.
+    pub(crate) fn summary(&self) -> String {
+        tr!("panels.views.n_shown", n = self.shown.len() as u64)
+    }
+
+    /// The list; the command line a click asks for.
+    pub(crate) fn show(&self, ui: &mut egui::Ui, writable: bool) -> Option<String> {
+        let s = ecad_widgets::SHELL;
+        let small = |words: &str, colour| egui::RichText::new(words).size(ui_type::SMALL.size).color(ecad_widgets::color(colour));
+        let mut out = None;
+        for (group, faces) in [(tr!("panels.views.inside"), INSIDE), (tr!("panels.views.outside"), OUTSIDE)] {
+            ui.label(small(group, s.text_2));
+            for line in self.lines.iter().filter(|l| faces.contains(&l.face)) {
+                ui.horizontal(|ui| {
+                    let mut on = line.shown;
+                    // The last one stays: a page shows at least one view.
+                    let last = line.shown && self.shown.len() == 1;
+                    let r = ui
+                        .add_enabled_ui(writable && !last, |ui| prim::Checkbox::new(&mut on, name(line.face)).name(face_word(line.face)).show(ui))
+                        .inner;
+                    prim::author_id(&r, &format!("{VIEW}.{}", line.face.word()));
+                    let r = if last { r.on_disabled_hover_text(tr!("panels.views.at_least_one")) } else { r };
+                    if r.changed() {
+                        let key = if on { "show" } else { "hide" };
+                        out = Some(format!("pageprops {}", serde_json::json!({"page": self.page.hex(), key: [line.face.word()]})));
+                    }
+                    let (words, colour) = stands(line);
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        ui.label(small(&words, if line.unseen { s.warning } else { colour }))
+                    });
+                });
+            }
+            ui.add_space(space::XS);
+        }
+        let r = ui.add_enabled(writable, prim::Button::new(tr!("panels.views.new_page")).small()).on_hover_text(tr!("panels.views.new_page_hint"));
+        prim::author_id(&r, NEW_PAGE);
+        if r.clicked() {
+            let views: Vec<&str> = self.shown.iter().map(|v| v.face().word()).collect();
+            out = Some(format!("newpage {}", serde_json::json!({"location": self.code, "views": views})));
+        }
+        out
+    }
+}
+
+/// What stands on the view of `line`, in words, and their colour.
+fn stands(line: &Line) -> (String, ecad_model::palette::Color) {
+    let s = ecad_widgets::SHELL;
+    let other = line.on.items + line.on.cut_outs;
+    let words = match (line.on.devices, other) {
+        (0, 0) => return ("\u{2013}".into(), s.text_3),
+        (0, n) => tr!("panels.n_item", n = n as u64),
+        (n, _) => tr!("panels.views.n_device", n = n as u64),
+    };
+    (if line.unseen { tr!("panels.views.on_no_page", what = words) } else { words }, s.text_2)
+}
+
+/// The view's name in its group of the list.
+fn name(face: Face) -> &'static str {
+    match face {
+        Face::Plate => tr!("panels.views.plate"),
+        Face::DoorOutside | Face::DoorInside => tr!("inspector.panel_page.door"),
+        Face::LeftOutside | Face::LeftInside => tr!("panels.views.left"),
+        Face::RightOutside | Face::RightInside => tr!("panels.views.right"),
+        Face::TopOutside | Face::TopInside => tr!("panels.views.top"),
+        Face::BottomOutside | Face::BottomInside => tr!("panels.views.bottom"),
+        Face::BackOutside => tr!("panels.views.back"),
+    }
+}
+
+/// `face` in words of its own: `Plate`, `Right side (outside)`.
+pub(crate) fn face_word(face: Face) -> &'static str {
+    match face {
+        Face::Plate => tr!("power.detail.plate"),
+        Face::DoorOutside => tr!("panels.face.door_outside"),
+        Face::DoorInside => tr!("panels.face.door_inside"),
+        Face::LeftOutside => tr!("panels.face.left_outside"),
+        Face::LeftInside => tr!("panels.face.left_inside"),
+        Face::RightOutside => tr!("panels.face.right_outside"),
+        Face::RightInside => tr!("panels.face.right_inside"),
+        Face::TopOutside => tr!("panels.face.top_outside"),
+        Face::TopInside => tr!("panels.face.top_inside"),
+        Face::BottomOutside => tr!("panels.face.bottom_outside"),
+        Face::BottomInside => tr!("panels.face.bottom_inside"),
+        Face::BackOutside => tr!("panels.face.back_outside"),
+    }
+}

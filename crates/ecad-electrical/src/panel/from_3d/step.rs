@@ -13,7 +13,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use ecad_model::document::book::Book;
 use ecad_model::geometry::units::Mm;
 use ecad_model::objects::panel::in_3d::{DeviceIn3d, EnclosureIn3d, ItemIn3d, LinkTo3d, Picture, ShapeIn3d, SheetIn3d, WhyLeftOut};
-use ecad_model::objects::panel::{Anchor, Crop, DeviceSize, Face, FacePt, PanelItemKind, PanelPlacement, Size2, TrunkingStyle};
+use ecad_model::objects::panel::{Anchor, Crop, DeviceSize, Face, FacePt, PanelItemKind, PanelPlacement, Shows, Size2, TrunkingStyle};
 use ecad_model::objects::parts::PartLine;
 use ecad_model::objects::underlay::AssetHash;
 use ecad_model::{
@@ -338,10 +338,11 @@ impl Draft<'_> {
         for id in crate::panel::pages_of(self.doc, self.plan.enclosure) {
             let Some(before) = self.doc.pages().get(&id) else { continue };
             let PageKind::PanelLayout { enclosure, scale, mut view } = before.kind else { continue };
-            view.crop = match view.crop {
+            let Shows::Part { crop, .. } = &mut view.shows else { continue };
+            *crop = match *crop {
                 Crop::Rail(r) => Crop::Rail(new(r)),
                 Crop::Rails { first, last } => Crop::Rails { first: new(first), last: new(last) },
-                c @ (Crop::Whole | Crop::Rect { .. }) => c,
+                Crop::Rect { .. } => continue,
             };
             let after = ecad_model::Page { kind: PageKind::PanelLayout { enclosure, scale, view }, ..before.clone() };
             if after != *before {
@@ -394,7 +395,7 @@ impl Draft<'_> {
             };
             let mut place = match here {
                 Some(f) if !taken => {
-                    let there = device_place(&f.place).same(&s.place);
+                    let there = device_place(&f.place).is_some_and(|p| p.same(&s.place));
                     let own = self.rail(f.place.rail, f.place.face);
                     PanelPlacement { rail: own.or_else(|| self.rail(s.rail, f.place.face).filter(|_| there)), ..f.place.clone() }
                 }

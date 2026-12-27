@@ -83,6 +83,7 @@ docs below and the brief moves to the archive.
 
 - [ecad-mcp](agents/mcp.md): the MCP tools, the agent gate and authorship.
 - [Control protocol](agents/control-protocol.md): ECAD's control port.
+- [Scripts](agents/scripts.md): a list of commands from a file or stdin, run without a client.
 - [Command reference](agents/commands.md): how to get each command's parameters.
 
 ## Reference

@@ -135,7 +135,6 @@ fn the_page_card_names_the_columns_to_untick_when_they_do_not_fit() {
     let page = last_page(&mut h);
     h.state_mut().choose_workspace(Workspace::Draw);
     h.state_mut().show_page(page).unwrap();
-    h.state_mut().open_inspector(ecad_app::shell::state::RightTab::Page);
     h.run_steps(8);
     assert!(h.query_by_id(TOO_MANY).is_none(), "it fits as it comes");
     let all: Vec<_> = report::DeviceColumn::WORDS.iter().map(|w| serde_json::json!({"field": w})).collect();

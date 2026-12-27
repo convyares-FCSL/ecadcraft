@@ -21,7 +21,8 @@ use crate::properties::forms::{R, Safe, commit, other, safely};
 pub(crate) fn rail(s: &Session) -> R<Box<dyn Interactive>> {
     can_start(s)?;
     let page = PanelPage::open(s, super::NOT_PANEL_PAGE)?;
-    Ok(Box::new(Safe(RunForm { page, run: Run::Rail(RailProfile::default()), typed: Face::Plate, first: None, asking: None })))
+    let typed = page.first_face();
+    Ok(Box::new(Safe(RunForm { page, run: Run::Rail(RailProfile::default()), typed, first: None, asking: None })))
 }
 
 /// `trunking`: the click-based form; the size is the last run's on this panel, else the standard list's first.
@@ -38,7 +39,8 @@ pub(crate) fn trunking(s: &Session) -> R<Box<dyn Interactive>> {
         Ok(last.next_back().unwrap_or((first, TrunkingStyle::default())))
     })
     .map_err(other)?;
-    Ok(Box::new(Safe(RunForm { page, run: Run::Trunking { size, style }, typed: Face::Plate, first: None, asking: None })))
+    let typed = page.first_face();
+    Ok(Box::new(Safe(RunForm { page, run: Run::Trunking { size, style }, typed, first: None, asking: None })))
 }
 
 /// What a run form draws.
@@ -234,16 +236,14 @@ impl Interactive for RunForm {
             (Some(Asking::Profile), ..) => Prompt::new("Profile [TS35x7.5/TS35x15/TS15]", Accept::TEXT),
             (Some(Asking::Size), ..) => Prompt::new("Size, width x depth in mm (60x80)", Accept::TEXT),
             (Some(Asking::Type), ..) => Prompt::new("Type [Slotted/Closed/Tray]", Accept::TEXT),
-            (None, None, Run::Rail(_)) => Prompt::new(
-                format!("{}: first end (on the plate or door) or [PRofile/Door/Plate] <{}>", self.run.words(), self.typed.word()),
-                Accept::POINT,
-            )
-            .kw(&["PRofile", "Door", "Plate"]),
-            (None, None, Run::Trunking { .. }) => Prompt::new(
-                format!("{}: first end (on the plate or door) or [Size/Type/Door/Plate] <{}>", self.run.words(), self.typed.word()),
-                Accept::POINT,
-            )
-            .kw(&["Size", "Type", "Door", "Plate"]),
+            (None, None, Run::Rail(_)) => {
+                Prompt::new(format!("{}: first end (on any view) or [PRofile/Door/Plate] <{}>", self.run.words(), self.typed.name()), Accept::POINT)
+                    .kw(&["PRofile", "Door", "Plate"])
+            }
+            (None, None, Run::Trunking { .. }) => {
+                Prompt::new(format!("{}: first end (on any view) or [Size/Type/Door/Plate] <{}>", self.run.words(), self.typed.name()), Accept::POINT)
+                    .kw(&["Size", "Type", "Door", "Plate"])
+            }
             (None, Some(_), _) => Prompt::new("Second end, or type a length", Accept::POINT_OR_NUMBER),
         }
     }
@@ -265,7 +265,8 @@ pub(crate) fn cutout(s: &Session) -> R<Box<dyn Interactive>> {
     can_start(s)?;
     let page = PanelPage::open(s, super::NOT_PANEL_PAGE)?;
     let shape = CutOutShape::Rect { width: Mm(120.0), height: Mm(120.0) };
-    Ok(Box::new(Safe(CutOutForm { page, shape, typed: Face::Plate, asking: false })))
+    let typed = page.first_face();
+    Ok(Box::new(Safe(CutOutForm { page, shape, typed, asking: false })))
 }
 
 struct CutOutForm {
@@ -351,7 +352,7 @@ impl Interactive for CutOutForm {
             return Prompt::new(format!("{what} <{size}>"), Accept::TEXT).default(size);
         }
         let shape = if self.round() { format!("{size} round") } else { size };
-        Prompt::new(format!("Cut-out {shape}: centre or [Rectangle/Round/Size/Door/Plate] <{}>", self.typed.word()), Accept::POINT).kw(&[
+        Prompt::new(format!("Cut-out {shape}: centre or [Rectangle/Round/Size/Door/Plate] <{}>", self.typed.name()), Accept::POINT).kw(&[
             "Rectangle",
             "ROund",
             "Size",

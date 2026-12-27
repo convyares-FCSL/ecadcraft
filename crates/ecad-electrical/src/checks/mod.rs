@@ -333,6 +333,7 @@ impl Check {
             | Kind::RailFull
             | Kind::RailOverlap
             | Kind::OffFace
+            | Kind::FaceNotShown
             | Kind::FootprintOverlap
             | Kind::FootprintLocation
             | Kind::NoSize

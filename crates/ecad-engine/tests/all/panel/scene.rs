@@ -89,8 +89,8 @@ pub(crate) fn stands() -> Vec<Stands> {
         Stands { size: None, ..on(8, "-X9", [0.0; 3], [460.0, 160.0], None, 0.0) },
         // Of another size than its picture was made for.
         on(9, "-K9", [45.0, 100.0, 75.0], [300.0, 600.0], Some(contactor()), 82.0),
-        Stands { face: Face::Door, ..on(10, "-S1", [70.0, 70.0, 60.0], [150.0, 560.0], Some(ring()), 25.0) },
-        Stands { face: Face::Door, ..on(11, "-S2", [30.0, 30.0, 50.0], [300.0, 560.0], None, 0.0) },
+        Stands { face: Face::DoorOutside, ..on(10, "-S1", [70.0, 70.0, 60.0], [150.0, 560.0], Some(ring()), 25.0) },
+        Stands { face: Face::DoorOutside, ..on(11, "-S2", [30.0, 30.0, 50.0], [300.0, 560.0], None, 0.0) },
     ]
 }
 
@@ -138,7 +138,7 @@ pub(crate) fn scene(scale: Scale) -> (Document, BTreeMap<AssetHash, Asset>) {
         item(FAN, PanelItemKind::CutOut { at: FacePt::new(160.0, 220.0), shape: CutOutShape::Rect { width: Mm(60.0), height: Mm(40.0) } });
         for (d, view) in devices.iter().zip(pictures) {
             let size = d.size.map(|[w, h, t]| DeviceSize::new(w, h, Some(t)));
-            let door = d.face == Face::Door;
+            let door = d.face == Face::DoorOutside;
             let sheet = Datasheet {
                 size,
                 mounting: Some(if door { Mounting::Door } else { Mounting::Rail }),

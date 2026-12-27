@@ -1,7 +1,7 @@
 //! Headless in the app: Settings ▸ Agent access (the switch, status, port, Remember, the two cards
 //! and their arrow keys), the settings file, `--control` holding changes for this run, the top-bar
 //! icon opening and closing the Agent panel, the panel's own controls in every state (the switch,
-//! what an agent may do, Pause writes, Resume, Stop) and Undo session with and without the
+//! what an agent may do, Take back control, Let it go on, Stop) and Undo session with and without the
 //! person's steps on top, by element name.
 
 use ecad_app::agent::controls as ac;
@@ -246,19 +246,19 @@ fn a_port_in_use_says_so_and_an_unreadable_file_reads_as_off() {
 }
 
 #[test]
-fn the_panel_pauses_resumes_and_disconnects() {
+fn the_panel_takes_control_back_lets_the_agent_go_on_and_disconnects() {
     let (mut h, port) = live_app();
     let mut a = server(port, true, "tester");
     a.exec(&mut h, "wire", wire(0.0));
     // The icon is a button named by the state; it opens the Agent panel.
     click_icon(&mut h);
     assert!(h.state().agent_panel_open(), "the panel is open");
-    click(&mut h, ac::PAUSE);
-    assert!(matches!(h.state().agent.state(), AgentState::Paused { .. }));
-    assert_eq!(a.exec_refused(&mut h, "wire", wire(5.0)), agent::PAUSED);
+    click(&mut h, ac::TAKE_BACK);
+    assert!(matches!(h.state().agent.state(), AgentState::TakenBack { .. }));
+    assert_eq!(a.exec_refused(&mut h, "wire", wire(5.0)), ecad_engine::agent::control::TAKEN_BACK);
     assert!(a.ok(&mut h, "ecad_project", json!({}))["head"].is_number(), "reads continue");
-    click(&mut h, ac::RESUME);
-    assert!(!h.state().agent.paused, "resumed");
+    click(&mut h, ac::GO_ON);
+    assert!(!h.state().agent.control.taken_back(), "the agent goes on");
     a.exec(&mut h, "wire", wire(5.0));
     click(&mut h, ac::STOP);
     assert!(h.state().agent_view().is_some_and(|v| !v.live()), "finished, kept");

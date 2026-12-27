@@ -4,14 +4,14 @@
 //! - No fields reads the session as the window last reported it ([`SessionStatus`], in
 //!   `agent_session_status` of [`Project::asks`]): its state, agent, since, writes, others, the
 //!   current refusal and its Changes rows.
-//! - `{"do": "pause"|"resume"|"disconnect"|"dismiss"}` acts on it; `{"do": "undo"}` is Undo
+//! - `{"do": "take_back"|"go_on"|"disconnect"|"dismiss"}` acts on it; `{"do": "undo"}` is Undo
 //!   session; `{"do": "undo", "from": 57}` undoes back to and including change 57. The command
 //!   asks the window (`agent_session_request`), which applies it at the top of the next frame;
 //!   the undo itself is the person's ordinary undos.
 //! - The person only: agents are refused it in every form, its read included (`policy`'s
 //!   never-list), as for `agentaccess`.
 //!
-//! - A request the window would refuse on the session as last reported (Pause, Resume or
+//! - A request the window would refuse on the session as last reported (Take back control, Let it go on or
 //!   Disconnect with no agent connected, Dismiss while connected or with nothing kept, Undo with
 //!   no session, `from` not one of its changes or already undone) is refused here in the same
 //!   words ([`refusal`]); the window checks again when it applies it.
@@ -32,9 +32,10 @@ use crate::project::Project;
 /// What the person does to the session shown.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SessionDo {
-    /// Refuse its writes until Resume.
-    Pause,
-    Resume,
+    /// Take back control: agents' writes are refused until [`SessionDo::GoOn`].
+    TakeBack,
+    /// Let the agent go on.
+    GoOn,
     /// End the session; its record is kept until Dismiss.
     Disconnect,
     /// Clear a finished session's record.
@@ -44,17 +45,17 @@ pub enum SessionDo {
 }
 
 impl SessionDo {
-    pub const ALL: [SessionDo; 5] = [SessionDo::Pause, SessionDo::Resume, SessionDo::Disconnect, SessionDo::Dismiss, SessionDo::Undo];
+    pub const ALL: [SessionDo; 5] = [SessionDo::TakeBack, SessionDo::GoOn, SessionDo::Disconnect, SessionDo::Dismiss, SessionDo::Undo];
 }
 
 impl ecad_model::Word for SessionDo {
     const ALL: &'static [SessionDo] = &SessionDo::ALL;
-    const WORDS: &'static [&'static str] = &["pause", "resume", "disconnect", "dismiss", "undo"];
+    const WORDS: &'static [&'static str] = &["take_back", "go_on", "disconnect", "dismiss", "undo"];
 
     fn word(self) -> &'static str {
         match self {
-            SessionDo::Pause => "pause",
-            SessionDo::Resume => "resume",
+            SessionDo::TakeBack => "take_back",
+            SessionDo::GoOn => "go_on",
             SessionDo::Disconnect => "disconnect",
             SessionDo::Dismiss => "dismiss",
             SessionDo::Undo => "undo",
@@ -68,7 +69,7 @@ impl ecad_model::Word for SessionDo {
 }
 
 impl ecad_electrical::commands::input::Words for SessionDo {
-    const WORDS: &'static [&'static str] = &["pause", "resume", "disconnect", "dismiss", "undo"];
+    const WORDS: &'static [&'static str] = &["take_back", "go_on", "disconnect", "dismiss", "undo"];
 
     fn read(text: &str) -> Option<SessionDo> {
         <SessionDo as ecad_model::Word>::parse(text)
@@ -109,8 +110,10 @@ pub struct SessionStatus {
     pub since: Option<String>,
     /// The session is still connected.
     pub live: bool,
-    /// Its writes are paused.
-    pub paused: bool,
+    /// The agent has control of the project: the person looks on.
+    pub in_control: bool,
+    /// The person took back control: agents' writes are refused until they let the agent go on.
+    pub taken_back: bool,
     /// `Read and change`, `Read only`, or why writes are off.
     pub writes: Option<String>,
     /// Other connected agents (reading only).
@@ -168,7 +171,7 @@ impl Request for Agentsession {
 
 /// Said when `from` comes without `do: undo`.
 pub const FROM_WITH_UNDO: &str = "`from` goes with `do: undo`";
-/// Said for Pause, Resume or Disconnect with no agent connected.
+/// Said for Take back control, Let it go on or Disconnect with no agent connected.
 pub const NO_AGENT: &str = "No agent is connected.";
 /// Said for Dismiss while the agent is connected.
 pub const STILL_CONNECTED: &str = "The agent is still connected; disconnect it first.";
@@ -182,7 +185,8 @@ pub const NO_SESSION: &str = "No agent session to undo.";
 pub fn refusal(status: &SessionStatus, what: SessionDo, from: Option<u64>) -> Option<String> {
     let shown = status.agent.is_some();
     match what {
-        SessionDo::Pause | SessionDo::Resume | SessionDo::Disconnect if !status.live => Some(NO_AGENT.into()),
+        SessionDo::GoOn if status.taken_back => None,
+        SessionDo::TakeBack | SessionDo::GoOn | SessionDo::Disconnect if !status.live => Some(NO_AGENT.into()),
         SessionDo::Dismiss if status.live => Some(STILL_CONNECTED.into()),
         SessionDo::Dismiss if !shown => Some(NOTHING_TO_DISMISS.into()),
         SessionDo::Undo if !shown => Some(NO_SESSION.into()),
@@ -226,20 +230,20 @@ mod tests {
         for d in SessionDo::ALL {
             assert_eq!(<SessionDo as ecad_model::Word>::parse(ecad_model::Word::word(d)), Some(d));
         }
-        assert_eq!(<SessionDo as ecad_model::Word>::parse(" Pause "), Some(SessionDo::Pause));
+        assert_eq!(<SessionDo as ecad_model::Word>::parse(" Take_back "), Some(SessionDo::TakeBack));
         assert_eq!(<SessionDo as ecad_model::Word>::parse("stop"), None);
     }
 
     #[test]
     fn a_request_the_window_would_refuse_is_refused_in_its_words() {
         let none = SessionStatus::default();
-        assert_eq!(refusal(&none, SessionDo::Pause, None).as_deref(), Some(NO_AGENT));
+        assert_eq!(refusal(&none, SessionDo::TakeBack, None).as_deref(), Some(NO_AGENT));
         assert_eq!(refusal(&none, SessionDo::Dismiss, None).as_deref(), Some(NOTHING_TO_DISMISS));
         assert_eq!(refusal(&none, SessionDo::Undo, None).as_deref(), Some(NO_SESSION));
         let change = |seq, undone| SessionChange { seq, label: "Wire".into(), page: None, undone };
         let live =
             SessionStatus { agent: Some("a".into()), live: true, changes: vec![change(5, false), change(4, true)], ..SessionStatus::default() };
-        assert_eq!(refusal(&live, SessionDo::Pause, None), None);
+        assert_eq!(refusal(&live, SessionDo::TakeBack, None), None);
         assert_eq!(refusal(&live, SessionDo::Dismiss, None).as_deref(), Some(STILL_CONNECTED));
         assert_eq!(refusal(&live, SessionDo::Undo, Some(5)), None);
         assert_eq!(refusal(&live, SessionDo::Undo, Some(4)).as_deref(), Some("#4 is already undone."));
@@ -247,5 +251,8 @@ mod tests {
         let finished = SessionStatus { live: false, ..live };
         assert_eq!(refusal(&finished, SessionDo::Disconnect, None).as_deref(), Some(NO_AGENT));
         assert_eq!(refusal(&finished, SessionDo::Dismiss, None), None);
+        // What was taken back can be given back, also when the agent it was taken from is no longer connected.
+        assert_eq!(refusal(&finished, SessionDo::GoOn, None).as_deref(), Some(NO_AGENT));
+        assert_eq!(refusal(&SessionStatus { taken_back: true, ..finished }, SessionDo::GoOn, None), None);
     }
 }

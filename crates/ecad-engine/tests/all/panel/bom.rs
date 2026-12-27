@@ -62,7 +62,7 @@ fn fixture(seed: u64) -> H {
     let enclosure = Enclosure { part: part("ENC-1"), ..Enclosure::new(loc, Size3::new(600.0, 800.0, 250.0), Size2::new(530.0, 730.0)) };
     let cut = PanelItem {
         enclosure: ENC,
-        face: Face::Door,
+        face: Face::DoorOutside,
         note: None,
         kind: PanelItemKind::CutOut { at: FacePt::new(100.0, 100.0), shape: CutOutShape::Round { diameter: Mm(22.5) } },
         in_3d: None,

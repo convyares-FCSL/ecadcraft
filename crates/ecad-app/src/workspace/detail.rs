@@ -229,6 +229,8 @@ pub(crate) struct Section {
     pub(crate) parts: Option<Parts>,
     /// The device's network connections (drawn by [`crate::devices::network`]).
     pub(crate) network: Option<crate::devices::network::Panel>,
+    /// The views a panel layout page can show (drawn by [`crate::panels::views`]).
+    pub(crate) views: Option<crate::panels::views::Views>,
     /// Opened now, whatever it was folded to.
     pub(crate) open_now: bool,
     pub(crate) note: Option<&'static str>,
@@ -649,7 +651,8 @@ fn detail(t: &App, key: Option<Selected>) -> Option<Detail> {
     }
     if let Some((id, v)) = t.panel_page_enclosure() {
         let in_3d = t.shell.panels.three_d.on_form.as_ref();
-        let on = crate::panels::OnPage { page: v.page, scale: v.scale, device_detail: v.device_detail, in_3d };
+        let open_views = t.shell.panels.open_views;
+        let on = crate::panels::OnPage { page: v.page, scale: v.scale, device_detail: v.device_detail, views: v.views.clone(), open_views, in_3d };
         let mut d = crate::panels::enclosure_detail(id, &v.code, &v.enclosure, Some(on), None);
         d.checks = crate::panels::checks_of(t, id, Some(v.page), &Default::default());
         return Some(d);
@@ -759,6 +762,10 @@ fn draw_section(ui: &mut egui::Ui, sec: &Section, writable: bool, store: &mut Fi
         }
         if let Some(line) = sec.network.as_ref().and_then(|p| crate::devices::network::show(ui, p, writable)) {
             out.push(line.map_or_else(|e| Out::Refused(ecad_electrical::CmdError::refused(e.to_string())), Out::Line));
+            store.wrote = Some(sec.title);
+        }
+        if let Some(line) = sec.views.as_ref().and_then(|v| v.show(ui, writable)) {
+            out.push(Out::Line(line));
             store.wrote = Some(sec.title);
         }
         for p in &sec.props {
@@ -1538,6 +1545,7 @@ pub fn show_with(t: &mut App, ui: &mut egui::Ui, rect: Rect, key: Option<Selecte
         });
         return;
     };
+    t.shell.panels.open_views = false;
     // Not while a revision is open: its edits would write to the live project behind it.
     let writable = t.project_writable();
     let mut out = Vec::new();
