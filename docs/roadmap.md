@@ -658,14 +658,6 @@ Work of its own beside the releases, one after the other, on the machine that ha
 | PAN-11 ✓ | Drawing back from 3D: hover and click a device, go to it from its symbol, tags on or off, dimensions, export again ([brief](briefs/solidcraft-link-design.md)) | Built, all of it on the ordinary layout page: a device drawn from 3D is hovered, clicked, labelled and dimensioned as any other, the wheel goes from its symbol to its place on the panel and back (a terminal's goes to its strip plan), and **Export for 3D** takes the layout out again. From a device drawn on several pages the wheel goes to the first other one; **On panel** in the lists always goes to the panel | Owner |
 | PAN-18 | A live link with SolidCraft: send, open and select in both; changes cross only when asked (PAN-31), never constantly ([brief](briefs/solidcraft-link-design.md)) | Files both ways | Design |
 
-## On its own: a second window
-
-Not part of a wave: the drawing on one screen, and Devices, Terminals or any other list on another.
-
-| # | What you get | Today | From |
-| --- | --- | --- | --- |
-| UI-4 | An editor in its own window, for a second screen | Not built | Owner |
-
 ## Release 0.3.0: the app mostly complete
 
 A real job from the first page to an issued book and a tested panel, with no half-built parts and no new features. It is ready when:
@@ -771,6 +763,7 @@ It also holds what is wanted later and has no release yet: such a row says so, a
 | UI-25 | A ribbon tab of one's own, with the buttons a person picks; looked into with the plugins (TOOL-20), after the first public release | Not built | Owner |
 | UI-36 | A learning path: short lessons in the app, one after the other, from a first circuit to a finished panel, on the sample projects (SYM-19) | Not built; Quick start and the guides | Owner |
 | UI-37 | More themes: high contrast, and a warm one with a cream page; the themes people commonly use elsewhere are looked at first, and the colours are our own | Light, dark and full dark (UI-1) | Owner |
+| UI-4 | An editor in its own window, for a second screen: the drawing on one, and Devices, Terminals or any other list on the other | Not built | Owner |
 | FIL-45 | A review of import and export with other CAD systems: which formats, what each brings over and what is lost. First to try: an agent given a PDF of the old drawings draws them again in ECADCraft, so that no format need be read | A title block is read from a DXF, and lists from CSV or Excel; pages go out as PDF and DXF | Owner |
 
 **Routing**
