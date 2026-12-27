@@ -261,8 +261,8 @@ the BOM counts both`.
 
 **What it means.** The panel layout and the 3D design say different things, so a panel built from one is not the other.
 
-**The rule.** Each device, rail, trunking run and cut-out that came from 3D is compared with what the last update said of it: its place, its
-size and its part, and a run's length and type. So are the sizes of the enclosure, its plate and its door. There is one row for each enclosure,
+**The rule.** Each device, rail, trunking run, cut-out and fitted plate that came from 3D is compared with what the last update said of it: its place, its
+size and its part, and a run's length and type. So are the sizes of the enclosure, its plate and its door, and the room from the plate to the shut door. There is one row for each enclosure,
 naming what differs: `+CP1 is not as in 3D: rail 1 (length), -K01 (place, size)`. It names ten and counts the rest.
 
 **What it leaves out.** Lengths within 0.5 mm; what was added in ECAD and never was in 3D; a part 3D does not name; and a panel that is
