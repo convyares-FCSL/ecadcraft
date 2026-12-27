@@ -37,11 +37,14 @@ use ecad_model::{
 };
 
 use crate::locations::designations::Aspect;
+use ecad_model::objects::aid::BoxShows;
 
 /// A location box's panel temperature key (`setprop {aids}`).
 pub(crate) const PANEL_TEMPERATURE_KEY: &str = "panel_temperature";
 /// A location box's own location style key (`setprop {aids}`).
 pub(crate) const BOX_STYLE_KEY: &str = "style";
+/// The key of what a location box's own label shows (`setprop {aids}`).
+pub(crate) const BOX_SHOWS_KEY: &str = "shows";
 /// The reserved layer of location boxes (`ecad.location-box`).
 pub const LAYER: &str = "ECAD-LOCATIONS";
 /// The CAD library's dashed linetype, drawn at a jumper bar's scale for its pieces.
@@ -86,6 +89,8 @@ pub struct LocBox {
     pub function_description: Option<String>,
     /// Where its label sits (`None`: inside its top-left corner, upright).
     pub label: Option<ecad_model::BoxLabel>,
+    /// What its label shows: as it says itself, else the project's default.
+    pub shows: BoxShows,
 }
 
 /// A device in the sense of locations and the BOM: a device with a tag, or a sub-part named by
@@ -127,6 +132,7 @@ pub fn box_of_rep(doc: &Document, rid: RepresentationId, r: &Representation) -> 
         location_description: location_key.as_deref().and_then(|k| crate::language::description(doc, Aspect::Location, k)),
         function_description: function_key.as_deref().and_then(|k| crate::language::description(doc, Aspect::Function, k)),
         label: values.label,
+        shows: values.shows.unwrap_or_else(|| crate::defaults::print::box_shows(doc)),
         location_key,
         function_key,
         area: area(&vertices),
@@ -900,6 +906,7 @@ pub(crate) fn planned_box(doc: &Document, p: &Planned) -> Option<LocBox> {
         location_description: None,
         function_description: None,
         label: None,
+        shows: BoxShows::default(),
         location_key,
         function_key,
         area: area(&vertices),
@@ -992,8 +999,8 @@ pub struct BoxLabelText {
     pub rotation: ecad_model::TextTurn,
 }
 
-/// The label of box `b` as drawn: each aspect's tag with its entry's description after ` - ` (`+CP1 - Control
-/// panel`), inside the box at its stored anchor ([`LABEL_INSET`] in from the edges; default the top-left corner),
+/// The label of box `b` as drawn: for each aspect its tag, its entry's description, or the description after the tag
+/// (`+CP1 - Control panel`), as [`LocBox::shows`] says; the tag where there is no description. It sits inside the box at its stored anchor ([`LABEL_INSET`] in from the edges; default the top-left corner),
 /// upright or reading upwards. The anchor's side or corner of the box is where the text's box sits, so a label on
 /// the right edge turned a quarter runs up along that edge.
 pub fn drawn_label(b: &LocBox) -> BoxLabelText {
@@ -1001,9 +1008,10 @@ pub fn drawn_label(b: &LocBox) -> BoxLabelText {
     let part = |a: Aspect, description: &Option<String>| {
         b.key(a).map(|_| {
             let tag = b.tag(a).map_or_else(|| format!("{}?", a.sign()), str::to_string);
-            match description.as_deref().map(str::trim).filter(|d| !d.is_empty()) {
-                Some(d) => format!("{tag} - {d}"),
-                None => tag,
+            match (b.shows, description.as_deref().map(str::trim).filter(|d| !d.is_empty())) {
+                (BoxShows::Tag, _) | (_, None) => tag,
+                (BoxShows::Description, Some(d)) => d.to_string(),
+                (BoxShows::Both, Some(d)) => format!("{tag} - {d}"),
             }
         })
     };

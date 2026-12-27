@@ -222,6 +222,23 @@ pub(crate) fn on_tag(doc: &ecad_model::Document, a: Aspect) -> OnTag {
     ecad_model::registry::resolve(doc, entry, ecad_model::registry::Scope::project()).choice().unwrap_or_default()
 }
 
+/// What the labels of the location boxes show ([`ecad_model::objects::aid::BoxShows`]), where a box does not say its own.
+pub static BOX_SHOWS: Entry = Entry {
+    key: "tags.box_shows",
+    label: "Location boxes show",
+    group: "Tags",
+
+    kind: Kind::Choice(<ecad_model::objects::aid::BoxShows as ecad_model::Word>::WORDS),
+    slot: Slot::new(&crate::defaults::data::DATA),
+    levels: SP,
+    project: ProjectSource::Property,
+};
+
+/// What the location boxes of `doc` that do not say their own show.
+pub(crate) fn box_shows(doc: &ecad_model::Document) -> ecad_model::objects::aid::BoxShows {
+    ecad_model::registry::resolve(doc, &BOX_SHOWS, ecad_model::registry::Scope::project()).choice().unwrap_or_default()
+}
+
 /// The key of [`SUB_SEPARATOR`].
 pub const SUB_SEPARATOR_KEY: &str = "tags.sub.separator";
 /// The stored word for a space separator.
@@ -427,6 +444,7 @@ pub static ENTRIES: &[&Entry] = &[
     &SUB_SEPARATOR,
     &TAG_LOCATION,
     &TAG_FUNCTION,
+    &BOX_SHOWS,
     &REVISION_COLUMNS,
     &REVISION_PAGE_COLUMNS,
     &REVISION_CUSTOM_WIDTH,

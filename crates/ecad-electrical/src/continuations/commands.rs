@@ -7,6 +7,7 @@
 use std::collections::BTreeSet;
 
 use ecad_model::{Aid, AidId, Document, IdAllocator, LocationBox, Op};
+use ecad_model::objects::aid::BoxShows;
 
 use crate::continuations::{self as k, CAPTION_KEY, NAME_KEY, SYMBOL_KEY};
 use schemars::JsonSchema;
@@ -90,7 +91,8 @@ pub(crate) fn box_op(doc: &Document, a: AidId, edit: impl FnOnce(&mut LocationBo
 /// The refusal of a key a location box does not have.
 fn box_keys(key: &str) -> CmdError {
     CmdError::refused(format!(
-        "A location box has a `function`, a `location`, a `{}` and a `{}`, not `{key}`.",
+        "A location box has a `function`, a `location`, a `{}`, a `{}` and a `{}`, not `{key}`.",
+        crate::locations::BOX_SHOWS_KEY,
         crate::locations::PANEL_TEMPERATURE_KEY,
         crate::locations::BOX_STYLE_KEY
     ))
@@ -99,7 +101,7 @@ fn box_keys(key: &str) -> CmdError {
 /// `setprop {aids, key, value}`, one `ModifyAid` per aid that changes: a
 /// continuation's `name` (checked, required) or `caption` (checked; `None` removes it); a location
 /// box's `function` or `location` (a tag, as [`crate::locations::commands::locations::plan_box_set`], without its
-/// proposals), `panel_temperature` (−40 to 90 °C; `None` clears it) or `style` (a location style by
+/// proposals), `shows` (`tag`, `description` or `both`; `None` clears it: the project's), `panel_temperature` (−40 to 90 °C; `None` clears it) or `style` (a location style by
 /// name or ID; `None` or empty clears it: the project's).
 ///
 /// # Errors
@@ -122,6 +124,14 @@ pub(crate) fn plan_aid_prop(
     for a in aids.iter().filter(|a| seen.insert(**a)) {
         match doc.aids().get(a) {
             None | Some(Aid::Cloud(_)) => return Err(CmdError::refused("That is not a continuation arrow or a location box.")),
+            Some(Aid::Box(_)) if key == crate::locations::BOX_SHOWS_KEY => {
+                let shows = value.map(str::trim).filter(|v| !v.is_empty());
+                let shows = shows
+                    .map(|v| <BoxShows as ecad_model::Word>::parse(v).ok_or(CmdError::refused("A box shows its `tag`, its `description` or `both`.")))
+                    .transpose()?;
+                ops.extend(box_op(doc, *a, |b| b.shows = shows));
+                continue;
+            }
             Some(Aid::Box(_)) if key == crate::locations::PANEL_TEMPERATURE_KEY => {
                 let temp = value.filter(|v| !v.trim().is_empty()).map(crate::circuits::commands::panel_temperature).transpose()?;
                 ops.extend(box_op(doc, *a, |b| b.panel_temperature = temp));

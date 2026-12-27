@@ -49,7 +49,7 @@ fn a_box_draws_in_its_own_style_and_is_its_user() {
     h.run("setprop", json!({"aids": [b.hex()], "key": "style", "value": null})).unwrap();
     assert_eq!(h.doc().aids()[&b].as_box().and_then(|x| x.style.clone()), None);
     let e = h.run("setprop", json!({"aids": [b.hex()], "key": "colour", "value": "red"})).unwrap_err().to_string();
-    assert!(e.contains("A location box has a `function`, a `location`, a `panel_temperature` and a `style`, not `colour`."), "{e}");
+    assert!(e.contains("A location box has a `function`, a `location`, a `shows`, a `panel_temperature` and a `style`, not `colour`."), "{e}");
     h.check();
 }
 
@@ -176,5 +176,33 @@ fn moving_a_box_leaves_what_is_inside() {
     let doc = h.doc();
     let b = ecad_electrical::locations::boxes_on(&doc, page).pop().expect("the box");
     assert_eq!((b.lo.x, b.hi.x), (70.0, 130.0));
+    h.check();
+}
+
+/// A box shows its tag, its description or both: as the project's default says, or as the box itself does. With no
+/// description it shows the tag.
+#[test]
+fn a_box_shows_its_tag_its_description_or_both() {
+    let mut h = H::new(0x72f_c222);
+    h.run("designationadd", json!({"aspect": "location", "tag": "+CP1", "description": "Main room"})).unwrap();
+    let b = boxed(&mut h);
+    h.run("locationbox", json!({"location": "+CP2", "corners": [[160, 60], [200, 140]]})).unwrap();
+    let page = h.first_page();
+    let labels = |h: &mut H| {
+        let mut all: Vec<String> = ecad_electrical::locations::labels_on_page(&h.doc(), page).into_iter().map(|l| l.text).collect();
+        all.sort();
+        all
+    };
+    assert_eq!(labels(&mut h), ["+CP1 - Main room", "+CP2"], "both, built in");
+    for (word, says) in [("description", ["+CP2", "Main room"]), ("tag", ["+CP1", "+CP2"])] {
+        h.run("setdefault", json!({"key": "tags.box_shows", "value": word})).unwrap();
+        assert_eq!(labels(&mut h), says, "{word}");
+    }
+    h.run("setprop", json!({"aids": [b.hex()], "key": "shows", "value": "description"})).unwrap();
+    assert_eq!(labels(&mut h), ["+CP2", "Main room"], "the box's own choice");
+    let e = h.run("setprop", json!({"aids": [b.hex()], "key": "shows", "value": "all"})).unwrap_err().to_string();
+    assert!(e.contains("A box shows its `tag`, its `description` or `both`."), "{e}");
+    h.run("setprop", json!({"aids": [b.hex()], "key": "shows", "value": null})).unwrap();
+    assert_eq!(h.doc().aids()[&b].as_box().and_then(|x| x.shows), None, "the project's again");
     h.check();
 }

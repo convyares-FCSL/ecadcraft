@@ -317,7 +317,7 @@ fn tags(doc: &Document, key: &str) -> (Vec<String>, Vec<crate::locations::design
 }
 
 /// A location box: Function and Location (editable, either may
-/// be empty), Panel temperature and Style (editable; unset shows the project's, faint), the
+/// be empty), Shows, Panel temperature and Style (editable; unset shows the project's, faint), the
 /// computed inside temperature of the enclosure at its location (read only, from Heat; a warning
 /// note when it is above the panel temperature the ratings use), Vertices and Devices inside.
 /// `tree` is the kept load tree, if there is one (else it is traced here).
@@ -335,6 +335,7 @@ pub fn box_section(
         (r.choices, r.entries) = tags(doc, key);
         rows.push(r);
     }
+    rows.push(box_shows_row(doc, values));
     rows.push(box_temperature_row(doc, values));
     let computed = values.and_then(|x| x.location).and_then(|l| computed_inside(doc, l, tree));
     if let Some((t, at_least)) = computed {
@@ -411,6 +412,18 @@ fn hotter_note(doc: &Document, values: Option<&ecad_model::LocationBox>, t: f64)
             fmt(used)
         )
     })
+}
+
+/// What a box's label shows: its own choice, else the project's (faint).
+fn box_shows_row(doc: &Document, values: Option<&ecad_model::LocationBox>) -> Row {
+    use ecad_model::Word as _;
+    use ecad_model::objects::aid::BoxShows;
+    let own = values.and_then(|x| x.shows);
+    let shown = own.unwrap_or_else(|| crate::defaults::print::box_shows(doc));
+    let mut r = Row::rw(crate::locations::BOX_SHOWS_KEY, "Shows", shown.word().to_string());
+    r.inherited = own.is_none();
+    r.choices = BoxShows::WORDS.iter().map(ToString::to_string).collect();
+    r
 }
 
 /// A box's Panel temperature row, in °C: its own, else the project's (faint).

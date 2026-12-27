@@ -83,6 +83,21 @@ pub struct LocationBox {
     /// Where its label sits; `None`: inside its top-left corner, upright.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub label: Option<BoxLabel>,
+    /// What its label shows of each; `None`: as the project's default says.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub shows: Option<BoxShows>,
+}
+
+crate::word_enum! {
+    /// What a location box's label shows of its location and its function: the tag (`+CP1`), the description (Main room)
+    /// or both.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+    pub enum BoxShows {
+        Tag,
+        Description,
+        #[default]
+        Both,
+    }
 }
 
 /// Where a location box's label sits: inside the box at a side or corner (`e`: along the right edge), and how it

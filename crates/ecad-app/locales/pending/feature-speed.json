@@ -74,7 +74,9 @@
     "defaults.plc.points_outputs": "Terminals of output slots",
     "commands.actions.flip": "Flip",
     "commands.actions.not_a_plc_slot": "Only a PLC slot is flipped. Select one first.",
-    "cmd.plcflip": "Flip PLC Slot"
+    "cmd.plcflip": "Flip PLC Slot",
+    "defaults.tags.box_shows": "Location boxes show",
+    "checks.word.both": "both"
   },
   "fr": {
     "checks.which.potentials_joined_by_an_arrow_short": "{potentials} sont reliés par un renvoi : court-circuit",
@@ -151,7 +153,9 @@
     "defaults.plc.points_outputs": "Bornes des emplacements de sorties",
     "commands.actions.flip": "Retourner",
     "commands.actions.not_a_plc_slot": "Seul un emplacement d'automate se retourne. Sélectionnez-en un d'abord.",
-    "cmd.plcflip": "Retourner l’emplacement API"
+    "cmd.plcflip": "Retourner l’emplacement API",
+    "defaults.tags.box_shows": "Les cadres d'emplacement montrent",
+    "checks.word.both": "les deux"
   },
   "de": {
     "checks.which.potentials_joined_by_an_arrow_short": "{potentials} sind durch einen Pfeil verbunden: Kurzschluss",
@@ -228,6 +232,8 @@
     "defaults.plc.points_outputs": "Klemmen der Ausgangssteckplätze",
     "commands.actions.flip": "Umklappen",
     "commands.actions.not_a_plc_slot": "Nur ein SPS-Steckplatz lässt sich umklappen. Wählen Sie zuerst einen aus.",
-    "cmd.plcflip": "SPS-Steckplatz spiegeln"
+    "cmd.plcflip": "SPS-Steckplatz spiegeln",
+    "defaults.tags.box_shows": "Ortsrahmen zeigen",
+    "checks.word.both": "beides"
   }
 }

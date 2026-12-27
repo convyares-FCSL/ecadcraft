@@ -656,6 +656,8 @@ impl<'a> Compare<'a> {
                         let of = |d: &Document, x| designations::shown(d, aspect, designations::box_key(x, aspect).as_deref());
                         self.differ(&thing, field, of(self.from, a), of(self.to, b), &marks);
                     }
+                    let shows = |d: &Document, x: &ecad_model::LocationBox| Some(x.shows.unwrap_or_else(|| crate::defaults::print::box_shows(d)).word().to_string());
+                    self.differ(&thing, "shows", shows(self.from, a), shows(self.to, b), &marks);
                     let heat = |x: &ecad_model::LocationBox| x.panel_temperature.map(|t| t.to_string());
                     self.differ(&thing, "panel temperature", heat(a), heat(b), &marks);
                 }

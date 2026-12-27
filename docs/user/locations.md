@@ -169,8 +169,9 @@ fine 2 mm dash) or continuous (Settings ▸ Standards ▸ Location boxes, or `se
 "fields": {"line_type": "dashed"}}`); wire types draw the same patterns. Boxes are drawing aids, not devices. Where boxes
 nest, the innermost wins.
 
-A box's label gives each tag with its list entry's description after it (`+CP1 - Control panel`), inside the
-box's top-left corner. It can sit inside any side or corner of the box instead, and be turned to read upwards: an
+A box's label shows the tag, the description from the project's list, or both (`+CP1 - Control panel`, as built in).
+**Location boxes show** in Settings ▸ Tags and numbering sets it for the project, and **Shows** in Properties for one
+box. An entry with no description shows its tag. The label sits inside the box's top-left corner. It can sit inside any side or corner of the box instead, and be turned to read upwards: an
 assembly box's label usually runs up its right edge. Typed:
 `textplace {"representation":"<box>","kind":"box_label","anchor":"e","rotation":90}`; `"reset":true` puts it back in
 the corner (with `"rotation":0`, upright).
@@ -189,8 +190,8 @@ its first connection point. A point on the outline counts as inside. So a symbol
 that holds that point, however much of it sticks out.
 
 Selecting a box's outline or label shows its section in the inspector: **Function**, **Location**,
-**Panel temperature (°C)** (used by the [rating checks](circuits.md)), **Style**, **Vertices** and
-**Devices inside**. An unset panel temperature or style shows the project's, faint. Box styles are in
+**Shows**, **Panel temperature (°C)** (used by the [rating checks](circuits.md)), **Style**, **Vertices** and
+**Devices inside**. An unset Shows, panel temperature or style shows the project's, faint. Box styles are in
 Settings ▸ Standards ▸ **Location boxes**.
 
 ## Proposals and the conflict list
@@ -232,6 +233,8 @@ setfunction {"device": "<device id>", "value": "=F1"}
 locationbox {"location": "+JB2", "corners": [[110, 60], [150, 90]]}
 locationbox {"function": "=F1", "points": [[x, y], ...]}
 setprop {"aids": ["<aid>"], "key": "location", "value": "+CP2"}
+setprop {"aids": ["<aid>"], "key": "shows", "value": "description"}
+setdefault {"key": "tags.box_shows", "value": "tag"}
 setprop {"aids": ["<aid>"], "key": "panel_temperature", "value": "45"}
 pageprops {"location": "+FIELD"}
 conflicts {}
