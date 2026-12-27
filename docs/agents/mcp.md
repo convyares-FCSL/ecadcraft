@@ -163,7 +163,7 @@ serves headless and live, so the same project state gives the same reply text in
   generic command says so in its declaration (`Access`); ECAD session commands that only read are listed
   (`READ_COMMANDS`: `openpage`, `cablegoto`, `refgoto`, `history`, `branches`, `printbook`, `exportdxf`,
   `prerelease`, `panelexport`, `underlayinfo`, `panelfrom3dinfo`, …), and
-  the canvas's are marked read. Some commands only read in one form: `projectprops {}`, `pageprops {page}`,
+  the canvas's are marked read. Some commands only read in one form: `print` without `send`, `projectprops {}`, `pageprops {page}`,
   `numbering {}`, `textstyle {}`, `merge`/`renumber`/`finalise` with `preview: true`, `release {rev}` for an
   issued revision.
 - **Writes on:** an offered command runs exactly as for a person, and ECAD refuses or records it.

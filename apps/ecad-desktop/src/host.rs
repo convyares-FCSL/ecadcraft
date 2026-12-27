@@ -20,6 +20,8 @@ pub fn host() -> Host {
         user: std::env::var("USERNAME").or_else(|_| std::env::var("USER")).unwrap_or_default(),
         system: system(),
         open_folder,
+        // The system's opener takes a file as it takes a folder.
+        open_file: open_folder,
         open_web,
         list_projects,
         now_ms,
@@ -38,7 +40,7 @@ fn system() -> String {
     format!("{name}, {}", std::env::consts::ARCH)
 }
 
-/// Open `folder` in the system's file manager (a separate process; nothing waits for it).
+/// Open `folder` in the system's file manager, or a file in its own program (a separate process; nothing waits for it).
 ///
 /// # Errors
 /// The file manager could not be started.

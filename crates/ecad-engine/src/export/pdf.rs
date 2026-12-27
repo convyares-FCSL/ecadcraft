@@ -1,12 +1,12 @@
 //! The Print Book's sheets as a PDF, through `craft-pdf`.
 //!
 //! # Semantics
-//! - One page per sheet, at its paper's size; the sheet's window is centred on it and fills it. A page holds only
+//! - One page per sheet, at its paper's size; the sheet's window is centred on it, at the sheet's scale. A page holds only
 //!   what lies on its own sheet.
 //! - Lines are strokes, not pictures. Text is text in its embedded font (it can be selected and searched); a font
 //!   whose licence forbids embedding, or that cannot be embedded, is drawn as outlines.
 //! - An image is in the file once, however many sheets show it: a JPEG as its own bytes, a PNG with what is seen
-//!   through. It keeps its colours in black too, and lies under everything else.
+//!   through. It keeps its colours in black too, unless the pictures are to be grey, and lies under everything else.
 //! - Each drawing layer is a PDF layer a reader can switch off.
 //! - `mono` prints everything else in black.
 //! - Bookmarks follow the page tree: folders, then pages by number and title, a report's further sheets under its first.
@@ -66,6 +66,8 @@ pub struct Look {
     pub mono: bool,
     /// Line widths as drawn; else every line as thin as the printer draws.
     pub lineweights: bool,
+    /// Every picture in greys.
+    pub grey_pictures: bool,
     /// Compress the pages (off only to read them in a test).
     pub compress: bool,
 }
@@ -163,7 +165,8 @@ fn file(sheets: &[Sheet], look: Look, text: bool, draw: &mut DrawPage<'_>) -> Re
             ..kr::SerializeSettings::default()
         };
         let mut w = Writer::new(settings, meta);
-        let mut shared = Shared { fonts: Fonts { on: text, by_data: HashMap::new() }, layers: HashMap::new(), images: HashMap::new() };
+        let fonts = Fonts { on: text, by_data: HashMap::new() };
+        let mut shared = Shared { fonts, layers: HashMap::new(), images: HashMap::new(), grey: look.grey_pictures };
         let numbers = by_page(sheets);
         let mut done = 0;
         for run in sheets.chunk_by(|a, b| a.page == b.page) {
@@ -273,8 +276,7 @@ impl View {
         let (long, short) = paper_mm(s.paper);
         let (w, h) = if s.landscape { (long, short) } else { (short, long) };
         let (width, height) = (s.hi.x - s.lo.x, s.hi.y - s.lo.y);
-        // A sheet of its paper's size prints at its own size: a US paper is a fraction of a millimetre off whole ones.
-        let scale = if s.exact { s.mm } else { (w / width).min(h / height) };
+        let scale = s.scale;
         if !(width > 0.0 && height > 0.0 && scale.is_finite() && scale > 0.0) {
             return Err(refused("A sheet has no size, so it cannot be printed."));
         }
@@ -312,6 +314,8 @@ struct Shared {
     layers: HashMap<String, OcgId>,
     /// The images shown, by the hash of their bytes; `None` for one that cannot be read.
     images: HashMap<[u8; 32], Option<Placeable>>,
+    /// The images are grey.
+    grey: bool,
 }
 
 /// An image as the file holds it, and which way up its bytes are.
@@ -324,8 +328,14 @@ struct Placeable {
 
 impl Placeable {
     /// The picture as its own bytes where the writer takes them, else as its pixels.
-    fn of(p: &Picture) -> Option<Placeable> {
+    fn of(p: &Picture, grey: bool) -> Option<Placeable> {
         let bytes = p.source.bytes.as_ref()?;
+        if grey {
+            let mut pixels = ecad_canvas::pictures::read(bytes, u32::MAX)?;
+            in_greys(&mut pixels.rgba);
+            let [w, h] = pixels.px;
+            return Some(Placeable { image: Image::from_rgba8(pixels.rgba, w, h), way_up: 1 });
+        }
         let data = || kr::Data::from(bytes.to_vec());
         let jpeg = bytes.starts_with(&[0xFF, 0xD8]);
         let own = match (jpeg, turned_in_data(bytes)) {
@@ -355,6 +365,14 @@ impl Placeable {
             8 => [bl, tl, br],
             _ => [tl, tr, bl],
         }
+    }
+}
+
+/// Each pixel of `rgba` in its grey, as see-through as it was.
+fn in_greys(rgba: &mut [u8]) {
+    for [r, g, b, _] in rgba.as_chunks_mut::<4>().0 {
+        let grey = (Rgb(*r, *g, *b).luma() * 255.0).round().clamp(0.0, 255.0) as u8;
+        [*r, *g, *b] = [grey; 3];
     }
 }
 
@@ -448,7 +466,8 @@ fn draw(pen: &mut Pen<'_, '_>, view: &View, list: &DisplayList, layers: &BTreeMa
             Kind::Polyline => pen.line(&pts, ink),
             Kind::Picture => {
                 let Some(p) = list.picture(i as usize) else { continue };
-                let held = shared.images.entry(p.source.key).or_insert_with(|| Placeable::of(p)).clone();
+                let grey = shared.grey;
+                let held = shared.images.entry(p.source.key).or_insert_with(|| Placeable::of(p, grey)).clone();
                 match (held, pts.first_chunk::<4>()) {
                     (Some(image), Some(corners)) => pen.image(&image, *corners),
                     // It cannot be read: the line round it says that it is there.
@@ -585,5 +604,15 @@ impl Pen<'_, '_> {
         self.s.set_fill(Some(fill_of(ink.rgb)));
         self.s.draw_glyphs(Point::from_xy(0.0, 0.0), &glyphs, font, text, 1.0, false);
         self.s.pop();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn a_picture_in_greys_keeps_its_light_and_what_shows_through() {
+        let mut two = [255, 0, 0, 255, 255, 255, 255, 40];
+        super::in_greys(&mut two);
+        assert_eq!(two, [54, 54, 54, 255, 255, 255, 255, 40]);
     }
 }

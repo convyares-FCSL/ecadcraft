@@ -7,7 +7,7 @@ use ecad_canvas::{CommandSpec, Session};
 use ecad_electrical::CmdError;
 use ecad_electrical::commands::request::{Reply, Request};
 use ecad_electrical::pages::frames::AsOf;
-use ecad_model::FolderId;
+use ecad_model::{FolderId, PageId};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -28,12 +28,12 @@ pub(crate) fn specs() -> Vec<CommandSpec> {
 }
 
 /// What `printbook` prints: "all", a folder or pages.
-#[derive(Serialize, Deserialize, JsonSchema)]
+#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq)]
 #[serde(untagged)]
 pub enum ScopeParam {
     /// "all".
     Word(String),
-    /// {folder: id} or {pages: "100, 105-110"}.
+    /// {folder: id}, {pages: "100, 105-110"} or {page: id, sheet: 0}.
     Pick {
         /// A folder's pages.
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -41,17 +41,38 @@ pub enum ScopeParam {
         /// Page numbers and ranges.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         pages: Option<String>,
+        /// One page, whatever its number.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        page: Option<PageId>,
+        /// With `page`: only this sheet of it, from 0.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        sheet: Option<usize>,
     },
+}
+
+impl ScopeParam {
+    /// The pages `text` lists.
+    #[must_use]
+    pub fn pages(text: impl Into<String>) -> ScopeParam {
+        ScopeParam::Pick { folder: None, pages: Some(text.into()), page: None, sheet: None }
+    }
+
+    /// `page`, or one sheet of it.
+    #[must_use]
+    pub fn page(page: PageId, sheet: Option<usize>) -> ScopeParam {
+        ScopeParam::Pick { folder: None, pages: None, page: Some(page), sheet }
+    }
 }
 
 /// The scope `printbook` prints.
 pub(crate) fn scope_of(v: Option<ScopeParam>) -> Result<Scope, CmdError> {
-    const WORDS: &str = "`scope` is \"all\", {folder: id} or {pages: \"100, 105-110\"}";
+    const WORDS: &str = "`scope` is \"all\", {folder: id}, {pages: \"100, 105-110\"} or {page: id, sheet: 0}";
     match v {
         None => Ok(Scope::All),
         Some(ScopeParam::Word(t)) if t.trim() == "all" => Ok(Scope::All),
-        Some(ScopeParam::Pick { folder: Some(f), .. }) => Ok(Scope::Folder(f)),
-        Some(ScopeParam::Pick { folder: None, pages: Some(t) }) => Ok(Scope::Pages(t)),
+        Some(ScopeParam::Pick { folder: Some(f), pages: None, page: None, sheet: None }) => Ok(Scope::Folder(f)),
+        Some(ScopeParam::Pick { folder: None, pages: Some(t), page: None, sheet: None }) => Ok(Scope::Pages(t)),
+        Some(ScopeParam::Pick { folder: None, pages: None, page: Some(p), sheet }) => Ok(Scope::Page(p, sheet)),
         Some(_) => Err(CmdError::refused(WORDS)),
     }
 }

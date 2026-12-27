@@ -120,6 +120,9 @@ const READ_WITH_REV: &[&str] = &["release"];
 /// Commands whose form with `dry_run: true` only reads (what an import would set).
 const READ_WITH_DRY_RUN: &[&str] = &["plcimport", "importlist"];
 
+/// Commands that only tell what they would do until this parameter is true: `print` puts nothing on paper without `send`.
+const READ_UNTIL: &[(&str, &str)] = &[("print", "send")];
+
 /// Whether command `id` only reads, whatever its parameters: a session command in
 /// [`READ_COMMANDS`], a generic command that declares it, or an offered canvas command marked so.
 pub fn is_read_command(id: &str) -> bool {
@@ -151,11 +154,12 @@ pub fn offered(id: &str) -> Option<Offered> {
 }
 
 /// Whether `id` with `params` only reads ([`READ_WITHOUT_FIELDS`], [`READ_WITH_PREVIEW`],
-/// [`READ_WITH_REV`], [`READ_WITH_DRY_RUN`]).
+/// [`READ_WITH_REV`], [`READ_WITH_DRY_RUN`], [`READ_UNTIL`]).
 pub fn reads_only(id: &str, params: &Value) -> bool {
     READ_WITHOUT_FIELDS.iter().any(|(c, keep)| *c == id && params.as_object().is_none_or(|o| o.keys().all(|k| keep.contains(&k.as_str()))))
         || (READ_WITH_PREVIEW.contains(&id) && params.get("preview").and_then(Value::as_bool) == Some(true))
         || (READ_WITH_DRY_RUN.contains(&id) && params.get("dry_run").and_then(Value::as_bool) == Some(true))
+        || READ_UNTIL.iter().any(|(c, key)| *c == id && params.get(key).and_then(Value::as_bool) != Some(true))
         || (READ_WITH_REV.contains(&id)
             && params.get("rev").is_some_and(Value::is_string)
             // Replace moves a folder on disk aside: a write, never with writes off.

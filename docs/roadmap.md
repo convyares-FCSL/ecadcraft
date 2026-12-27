@@ -555,7 +555,7 @@ What a small team does with a finished drawing.
 | REP-1 W | Compare two revisions, as a list and marked on the pages | Built | Owner |
 | REP-2 W | Clouds that name their revision, and clouds round everything changed since the last release | Built | Owner |
 | REP-3 W | Drawn, checked and approved, each with a name and a date, filled in when you release and printed in the title block. Nothing is blocked | Built | Owner |
-| REP-4 | Print from the app, with paper size, scale and grey, quick enough for the whole book | Greyed; print the PDF | Design |
+| REP-4 W | Print from the app, with paper size, scale and grey, quick enough for the whole book | Built: Ctrl+P, File, a page's wheel and Publish open one window. On Windows the computer's PDF program prints, with no choice of printer | Design |
 | REP-6 W | Output sets (workshop, customer, site), each keeping its pages and settings | Built | Design |
 | REP-8 W | PDF bookmarks, and references you can click | Built | Design |
 | REP-9 W | DRAFT watermark on pages not released, and a print date in the footer: set in Publish, on screen and in print | Built | Design |

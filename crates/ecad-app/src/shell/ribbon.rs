@@ -980,7 +980,7 @@ impl App {
             }),
             ShellRun::Publish(crate::commands::ribbon::PublishRun::ChangedOnly) => need(open)
                 .and_then(|()| if self.issued_revisions().is_empty() { Err(Greyed::from(tr!("shell.compare.nothing_issued"))) } else { Ok(()) }),
-            ShellRun::Publish(crate::commands::ribbon::PublishRun::Release) => need(open),
+            ShellRun::Publish(crate::commands::ribbon::PublishRun::Release | crate::commands::ribbon::PublishRun::Print) => need(open),
             ShellRun::Publish(crate::commands::ribbon::PublishRun::ExportPdf) => need(open).and_then(|()| self.publish_can_export(false)),
             ShellRun::Publish(crate::commands::ribbon::PublishRun::ExportDxf) => need(open).and_then(|()| self.publish_can_export(true)),
             ShellRun::Plc(p) => need(open).and_then(|()| match p {
@@ -1161,6 +1161,7 @@ impl App {
                 ShellRun::Publish(crate::commands::ribbon::PublishRun::Release) => self.open_release(None),
                 ShellRun::Publish(crate::commands::ribbon::PublishRun::ExportPdf) => self.publish_export(false),
                 ShellRun::Publish(crate::commands::ribbon::PublishRun::ExportDxf) => self.publish_export(true),
+                ShellRun::Publish(crate::commands::ribbon::PublishRun::Print) => self.open_print(crate::publish::to_printer::What::Ticked),
                 ShellRun::Row(r) => self.row_run(r),
                 ShellRun::Cable(c) => {
                     use crate::commands::ribbon::CableRun;
