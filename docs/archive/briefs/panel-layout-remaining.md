@@ -1,3 +1,5 @@
+Historical record (2026-12-27). Not current; see [user/panel-layout.md](../../user/panel-layout.md) and [user/devices.md](../../user/devices.md).
+
 # Panel layout: the parts still to build
 
 Status: Draft, not started; put off from the panel layout page of [0.2.5](release-0.2.5.md), release not placed
