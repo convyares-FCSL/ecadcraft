@@ -1,5 +1,6 @@
 pub(crate) mod cores;
 pub(crate) mod draw;
+pub(crate) mod joint_labels;
 pub(crate) mod manager;
 pub(crate) mod records;
 pub(crate) mod shared_shell;

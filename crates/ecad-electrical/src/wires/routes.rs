@@ -3,6 +3,7 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
+use ecad_model::connectivity::line_runs::{LineRun, Through, runs_of_net};
 use ecad_model::connectivity::wire_order::{Screens, is_drain};
 
 use super::*;
@@ -272,6 +273,31 @@ struct NetWires {
     cores: Vec<WireId>,
     /// The cable screens on it.
     screens: Screens,
+    /// The runs of its lines with the cable cores along each; none on a net with no core.
+    of_cores: BTreeMap<RouteId, Vec<LineRun>>,
+    /// The cores that have no run of any line to themselves.
+    shared: BTreeSet<WireId>,
+    /// The runs with every wire of the net, read when first asked for.
+    of_wires: std::cell::OnceCell<BTreeMap<RouteId, Vec<LineRun>>>,
+}
+
+impl NetWires {
+    fn runs(doc: &Document, wires: &[WireId]) -> BTreeMap<RouteId, Vec<LineRun>> {
+        let ends: Vec<_> = wires.iter().filter_map(|w| Some((*w, doc.wires().get(w)?.ends))).collect();
+        runs_of_net(doc, &ends)
+    }
+
+    fn of_wires(&self, doc: &Document) -> &BTreeMap<RouteId, Vec<LineRun>> {
+        self.of_wires.get_or_init(|| Self::runs(doc, &self.all))
+    }
+}
+
+/// A stretch of a line that one wire has to itself, with what joins it: from and to in millimetres along the line.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct Stretch {
+    pub from: f64,
+    pub to: f64,
+    pub wire: WireId,
 }
 
 /// The wires at one connection point.
@@ -304,6 +330,9 @@ impl<'a> LineWires<'a> {
         if let Some(w) = self.straight(r) {
             return Some(w);
         }
+        if let Some(x) = self.stretches(r).into_iter().max_by(|a, b| (a.to - a.from).total_cmp(&(b.to - b.from)).then(b.from.total_cmp(&a.from))) {
+            return Some(x.wire);
+        }
         let t = point_of_route(self.doc, r)?;
         if let Some(w) = self.net_at(t).and_then(|n| n.screens.of(r)) {
             return Some(w);
@@ -315,6 +344,62 @@ impl<'a> LineWires<'a> {
             return order(self.at(a).first).max(order(self.at(b).first)).map(|(_, w)| w);
         }
         self.at(t).first
+    }
+
+    /// The stretches of line `r` that belong to one wire each, in order along it, where a cable's core is on its net: a core
+    /// has the runs it alone goes along, any other wire those that no core does. The runs several share, as from a joint
+    /// down to a pin, belong to the stretch beside them, the one before first. None for a line drawn straight between a
+    /// wire's two points, which is that wire's all along, and on a net with no core.
+    pub(crate) fn stretches(&self, r: RouteId) -> Vec<Stretch> {
+        if self.straight(r).is_some() {
+            return Vec::new();
+        }
+        let Some(net) = self.net_of(r).filter(|n| !n.cores.is_empty()) else { return Vec::new() };
+        let mut out: Vec<Stretch> = Vec::new();
+        for (i, run) in net.of_cores.get(&r).into_iter().flatten().enumerate() {
+            let wire = match run.through {
+                Through::One(w) => Some(w),
+                Through::Nothing => match net.of_wires(self.doc).get(&r).and_then(|v| v.get(i)).map(|x| x.through) {
+                    Some(Through::One(w)) => Some(w),
+                    _ => None,
+                },
+                Through::Several | Through::Loop => None,
+            };
+            match (wire, out.last_mut()) {
+                (Some(w), Some(last)) if last.wire == w => last.to = run.to,
+                // What comes before the first belongs to it.
+                (Some(wire), last) => {
+                    let from = if last.is_some() { run.from } else { 0.0 };
+                    out.push(Stretch { from, to: run.to, wire });
+                }
+                (None, Some(last)) => last.to = run.to,
+                (None, None) => {}
+            }
+        }
+        out
+    }
+
+    /// The wire that has line `r` to itself `s` millimetres along it, whatever else is on its net; `None` where several
+    /// share it, or the lines go round in a loop.
+    pub(crate) fn alone_at(&self, r: RouteId, s: f64) -> Option<WireId> {
+        if let Some(w) = self.straight(r) {
+            return Some(w);
+        }
+        let net = self.net_of(r)?;
+        let one = |runs: Option<&Vec<LineRun>>| runs?.iter().find(|x| x.from <= s && s <= x.to).map(|x| x.through);
+        match one(net.of_cores.get(&r)) {
+            Some(Through::One(w)) => Some(w),
+            None | Some(Through::Nothing) => match one(net.of_wires(self.doc).get(&r)) {
+                Some(Through::One(w)) => Some(w),
+                _ => None,
+            },
+            Some(Through::Several | Through::Loop) => None,
+        }
+    }
+
+    /// The wires line `r` draws: the one it stands for, and that of each of its stretches.
+    pub(crate) fn drawn(&self, r: RouteId) -> BTreeSet<WireId> {
+        self.stretches(r).into_iter().map(|x| x.wire).chain(self.wire(r)).collect()
     }
 
     /// The number wire `c` shows ([`ecad_model::connectivity::wiring::wire_number`]).
@@ -334,7 +419,12 @@ impl<'a> LineWires<'a> {
     pub(crate) fn cores(&self, r: RouteId) -> Vec<WireId> {
         match self.straight(r) {
             Some(w) => Some(w).filter(|w| ecad_model::connectivity::wiring::is_core(self.doc, *w)).into_iter().collect(),
-            None => self.net_of(r).map(|n| n.cores.clone()).unwrap_or_default(),
+            None => {
+                let Some(net) = self.net_of(r) else { return Vec::new() };
+                let own: BTreeSet<WireId> = self.stretches(r).into_iter().map(|x| x.wire).collect();
+                let of = |w: &WireId| own.contains(w) || net.shared.contains(w);
+                if own.is_empty() { net.cores.clone() } else { net.cores.iter().copied().filter(of).collect() }
+            }
         }
     }
 
@@ -362,7 +452,14 @@ impl<'a> LineWires<'a> {
         let all: Vec<WireId> = all.into_iter().map(|(_, w)| w).collect();
         let cores: Vec<WireId> = all.iter().copied().filter(|w| ecad_model::connectivity::wiring::is_core(doc, *w)).collect();
         let drains: Vec<WireId> = cores.iter().copied().filter(|w| is_drain(doc, *w)).collect();
-        let read = Rc::new(NetWires { all, cores, screens: Screens::of_net(doc, &drains) });
+        let (screens, of_cores) = (Screens::of_net(doc, &drains), NetWires::runs(doc, &cores));
+        let mut shared: BTreeSet<WireId> = cores.iter().copied().collect();
+        for x in of_cores.values().flatten() {
+            if let Through::One(w) = x.through {
+                shared.remove(&w);
+            }
+        }
+        let read = Rc::new(NetWires { all, cores, screens, of_cores, shared, of_wires: std::cell::OnceCell::new() });
         self.nets.borrow_mut().insert(net, read.clone());
         Some(read)
     }
@@ -415,7 +512,8 @@ fn point_of_route(doc: &Document, r: RouteId) -> Option<ConnectionPointId> {
 }
 
 /// The wire route `r` stands for when a person clicks it: the wire between its two connection
-/// points when it runs from one to the other, else the cable screen it is part of
+/// points when it runs from one to the other, else, on a net with a cable's core, the one with the longest run of the
+/// line to itself, else the cable screen it is part of
 /// ([`ecad_model::connectivity::wire_order::Screens`]), else the first (in net order) of the wires at the
 /// nearest connection point it reaches, the later of the two for a line between two points that others land on. `None` for a route on no net with wires. A pass over many lines asks one
 /// [`LineWires`] instead, which reads each net once.
