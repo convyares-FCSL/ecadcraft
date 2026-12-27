@@ -17,14 +17,13 @@ use ecad_electrical::checks::Sentence;
 use ecad_electrical::language::{Language, Prints};
 use ecad_electrical::panel::face_title;
 use ecad_electrical::panel::geometry::Rect;
-use ecad_electrical::panel::holes::{Hole, drilling as to_drill, spread};
+use ecad_electrical::panel::holes::{Hole, drilling as to_drill, figure, spread};
 use ecad_electrical::panel::labels::{Box2, apart, round_all};
 use ecad_electrical::panel::layout::HOLE_ROOM;
 use ecad_electrical::panel::patch::Front;
 use ecad_electrical::wires::label_grid::Grid;
-use ecad_model::geometry::units::decimal_text;
 use ecad_model::look::TextKind;
-use ecad_model::objects::panel::{Axis, CutOutShape, Face, FaceCorner, FacePt, Size2};
+use ecad_model::objects::panel::{Axis, Face, FaceCorner, FacePt, Size2};
 use ecad_model::{Document, EnclosureId, PageId, PanelItemKind, Pt};
 
 use super::clear::{self, Drawn};
@@ -109,22 +108,9 @@ pub(super) fn drilling(doc: &Document, page: PageId, e: EnclosureId, sheet: &She
     clear::off_texts(out, &[], draw)
 }
 
-/// A place or size in millimetres as whoever drills sets it: to a hundredth.
-fn figure(v: f64) -> String {
-    decimal_text(v, 2)
-}
-
-/// `Ø22.5`, `92 × 92`.
-fn size_words(shape: &CutOutShape) -> String {
-    match shape {
-        CutOutShape::Round { diameter } => format!("\u{d8}{}", figure(diameter.0)),
-        CutOutShape::Rect { width, height } => format!("{} \u{d7} {}", figure(width.0), figure(height.0)),
-    }
-}
-
 /// What is written for hole `h`: its device's tag, else its note, over its size.
 fn words(doc: &Document, of: PanelObject, face: Face, h: &Hole, rim: Vec<(Pt, Pt)>) -> Words {
-    let size = (size_words(&h.shape), TextKind::Description, Tone::Ink);
+    let size = (h.size_words(), TextKind::Description, Tone::Ink);
     let note = || {
         let note = doc.panel_items().get(&h.item?)?.note.as_ref()?.as_str();
         let short: String = note.chars().take(MOST_LETTERS).collect();

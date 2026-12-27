@@ -958,6 +958,7 @@ pub(crate) fn fixture() -> Fixture {
             shows: Shows::Part { face: Face::Plate, crop: Crop::Rails { first: rail, last: second } },
             cable_entry: Default::default(),
             device_detail: Default::default(),
+            holes_from: None,
         };
         let page = Page { kind: PageKind::PanelLayout { enclosure, scale: Scale::S2, view }, ..Page::titled("Panel +CP1 rails 1, 2").unwrap() };
         f.commit("Rail band page", vec![Op::CreatePanelItem { id: second, item }, Op::AddPage { id: band, page, index }]);
@@ -1666,6 +1667,7 @@ fn panel(f: &mut Fixture) -> Vec<Op> {
                         shows: Shows::Part { face: Face::Plate, crop: Crop::Rail(rail) },
                         cable_entry: ecad_model::objects::panel::CableEntry::Hidden,
                         device_detail: DeviceDetail::Off,
+                        holes_from: None,
                     },
                 },
                 panel_labels: labels(rail),

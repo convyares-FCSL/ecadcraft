@@ -27,6 +27,21 @@ pub struct Hole {
     pub shape: CutOutShape,
 }
 
+impl Hole {
+    /// Its size as it is printed: `Ø22.5`, `92 × 92`.
+    pub fn size_words(&self) -> String {
+        match self.shape {
+            CutOutShape::Round { diameter } => format!("\u{d8}{}", figure(diameter.0)),
+            CutOutShape::Rect { width, height } => format!("{} \u{d7} {}", figure(width.0), figure(height.0)),
+        }
+    }
+}
+
+/// A place or size in millimetres as whoever drills sets it: to a hundredth.
+pub fn figure(mm: f64) -> String {
+    ecad_model::geometry::units::decimal_text(mm, 2)
+}
+
 /// Files a face's things by where they are, in hundreds of millimetres.
 fn filed(r: &Rect) -> (Pt, Pt) {
     (Pt::new(r.x0 / 100.0, r.y0 / 100.0), Pt::new(r.x1 / 100.0, r.y1 / 100.0))
