@@ -23,10 +23,51 @@ pub fn host() -> Host {
         // The system's opener takes a file as it takes a folder.
         open_file: open_folder,
         open_web,
+        keep_private,
+        samples: std::env::current_exe().ok().and_then(|p| samples_of(&p)),
         list_projects,
         now_ms,
         local_time,
     }
+}
+
+/// The folder of the sample projects of the program at `program`: beside it, or the checkout's when the program was built there.
+#[must_use]
+pub fn samples_of(program: &Path) -> Option<std::path::PathBuf> {
+    let beside = program.parent()?;
+    let checkout = beside.parent().and_then(Path::parent);
+    let there = |folder: &Path| Some(folder.join("samples")).filter(|f| f.join(ecad_engine::samples::LIST).is_file());
+    there(beside).or_else(|| checkout.and_then(there))
+}
+
+/// Write `bytes` as the file `path` through a temporary file beside it, both for this person only, as its folder is. On
+/// Windows the settings folder is the person's own already.
+///
+/// # Errors
+/// The folder or the file cannot be written, or the folder is not this person's.
+pub fn keep_private(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    use std::io::Write;
+    let folder = path.parent().ok_or(std::io::ErrorKind::InvalidInput)?;
+    let part = path.with_extension("part");
+    let (mut make, mut open) = (std::fs::DirBuilder::new(), std::fs::OpenOptions::new());
+    make.recursive(true);
+    open.write(true).create_new(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt, PermissionsExt};
+        make.mode(0o700).create(folder)?;
+        std::fs::set_permissions(folder, std::fs::Permissions::from_mode(0o700))?;
+        open.mode(0o600);
+    }
+    #[cfg(not(unix))]
+    make.create(folder)?;
+    // One that a session left half written.
+    let _ = std::fs::remove_file(&part);
+    let written = open.open(&part).and_then(|mut f| f.write_all(bytes)).and_then(|()| std::fs::rename(&part, path));
+    if written.is_err() {
+        let _ = std::fs::remove_file(&part);
+    }
+    written
 }
 
 /// The system's name and the processor: `Linux, aarch64`.

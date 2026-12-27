@@ -67,7 +67,15 @@ From `Cargo.toml`:
 
 **A build for someone else.** `cargo xtask release` builds `ecad-desktop` and `ecad-mcp` into the release folder. A
 plain `cargo build --release` writes the full path of every source file into the program, your user name included; this
-command gives those folders neutral names, and fails when a program still holds your user folder or the checkout's.
+command gives those folders neutral names, and fails when a program still holds your user folder or the checkout's. It
+puts the sample projects in `samples` beside the programs.
+
+**A sample project** is a file in the checkout's `samples` folder and its entry in `samples/samples.json`, in the order Home
+lists them; no code changes. `about` is one sentence on what it holds:
+
+```json
+{ "format": "ecad-samples/1", "samples": [{ "file": "motor.ecad", "name": "Motor starter", "about": "One motor with its protection." }] }
+```
 
 ECAD's crates build unoptimised so a change recompiles quickly. Dependencies are optimised once and cached, which
 keeps egui and wgpu usable in tests and in the dev app. A test that is too slow at this level goes in the slow set

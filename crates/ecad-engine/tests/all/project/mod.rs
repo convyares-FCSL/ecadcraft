@@ -8,6 +8,8 @@ mod network_drive;
 pub(crate) mod pack_rerun_fixes;
 pub(crate) mod pages;
 pub(crate) mod performance;
+mod recents;
 pub(crate) mod recovery;
+mod samples;
 mod save_as;
 pub(crate) mod saving;

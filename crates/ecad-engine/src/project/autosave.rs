@@ -406,6 +406,7 @@ impl Project {
         let why = match self.saving() {
             Saving::Saved | Saving::Writing | Saving::Copying(_) => return Ok(json!({"saved": true, "message": ALL_SAVED})),
             Saving::NotWritten(why) => format!("{why}. Your changes are kept, and ECAD tries again; Save As makes a new file."),
+            Saving::ReadOnly if self.display.sample => crate::samples::REFUSAL.into(),
             Saving::ReadOnly => {
                 let why = self.storage.file.status().read_only.unwrap_or_default();
                 format!("This project is read-only ({why}). Save As saves a copy.")

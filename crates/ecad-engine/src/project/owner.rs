@@ -105,7 +105,7 @@ impl DocumentOwner for Project {
         }
         // The step's label: the edit's own, else the command's name (a grip edit by what it did: MOVE, STRETCH).
         let label = t.label.map_or_else(|| c.command.trim_start_matches("grip.").to_ascii_uppercase(), str::to_string);
-        // No drawing while an agent has control or a past state is shown read-only: the drawing goes back as it was.
+        // No drawing while an agent has control, or a past state or a sample is shown read-only: the drawing goes back as it was.
         if let Some((kind, m)) = self.write_refusal() {
             self.restore(pg, c.uid, page);
             self.events.record(EventKind::Refused, Some(c.command), head, Some(page), m.clone());

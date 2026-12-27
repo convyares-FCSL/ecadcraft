@@ -121,7 +121,11 @@ pub(crate) struct ClipSnapshot {
 impl Project {
     /// Where the project's file stands (`Persistence::File`).
     pub fn file_status(&self) -> ecad_file::binding::FileStatus {
-        self.storage.file.status()
+        let mut status = self.storage.file.status();
+        if self.display.sample {
+            status.read_only = Some(crate::samples::WHY.to_string());
+        }
+        status
     }
 
     /// Write now (the release's save step), whatever the persistence: the file,
