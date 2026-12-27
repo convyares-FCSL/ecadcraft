@@ -662,16 +662,16 @@ pub fn too_many_columns(doc: &Document, page: PageId) -> Vec<usize> {
     let Some(report) = doc.pages().get(&page).and_then(|p| p.kind.report()).and_then(|id| ecad_model::objects::report::report(doc, id)) else {
         return Vec::new();
     };
-    let own = crate::reports::kept::own_widths(&report.lists);
+    let own = crate::reports::kept::own_widths(doc, &report.lists);
     let room = A3_AREA * narrow(doc, page);
-    let mut need: f64 = own.iter().map(|w| w.unwrap_or(REST_MM)).sum();
+    let mut need: f64 = own.iter().map(|(_, w)| w.unwrap_or(REST_MM)).sum();
     let mut off = Vec::new();
-    for (i, w) in own.iter().enumerate().skip(1).rev() {
+    for (i, w) in own.iter().skip(1).rev() {
         if need <= room {
             break;
         }
         need -= w.unwrap_or(REST_MM);
-        off.push(i);
+        off.push(*i);
     }
     off.reverse();
     off

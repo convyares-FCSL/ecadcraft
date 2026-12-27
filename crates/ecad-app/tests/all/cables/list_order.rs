@@ -6,7 +6,7 @@ use ecad_widgets::table::{Dir, TableSource as _};
 use egui_kittest::kittest::Queryable as _;
 
 use crate::canvas::mouse::Deltas;
-use crate::plc::counts_on_the_demo::{H, demo};
+use crate::plc::counts_on_the_demo::{H, demo, run};
 use crate::reports::orders::picture;
 
 /// The cables as the table has them now, over all its pages.
@@ -19,6 +19,9 @@ fn listed(h: &H) -> Vec<String> {
 fn a_sort_goes_over_the_cables_of_every_page_and_one_bar_turns_them() {
     let deltas = Deltas::default();
     let (_tmp, mut h) = demo(deltas.clone());
+    for n in 20..32 {
+        run(&mut h, "cablenew", serde_json::json!({"tag": format!("-W{n}")})).unwrap();
+    }
     h.state_mut().show_project_tab(ListsView::Cables);
     h.run_steps(8);
     let all = h.state().dialogs.reports.as_ref().unwrap().cables.ids.len();
@@ -37,6 +40,6 @@ fn a_sort_goes_over_the_cables_of_every_page_and_one_bar_turns_them() {
     let last = all.div_ceil(10);
     h.get_by_label(&format!("Page {last}")).click();
     h.run_steps(4);
-    h.get_by_label(&format!("Page {last} of {last}"));
+    assert!(h.query_all_by_label(&format!("Page {last} of {last}")).next().is_some(), "the last page is shown");
     picture(&h, &deltas, "cables-last-page.png");
 }

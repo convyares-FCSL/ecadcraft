@@ -18,7 +18,7 @@
 //!
 //! One pass over the list's rows, and one sort of those listed. Kept until the models are worked out again.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::sync::{Arc, Mutex, PoisonError};
 
 use ecad_model::naming::order::{self, Rank, RowRank};
@@ -231,22 +231,29 @@ pub(crate) trait ListRows: ListColumn + ReportColumn {
     }
 }
 
-/// The width each column of `lists` has on A3, in millimetres, in the report's order; `None` takes what the others leave.
-pub(crate) fn own_widths(lists: &Lists) -> Vec<Option<f64>> {
-    fn of<C: ListRows>(c: &Choices<C>) -> Vec<Option<f64>> {
-        c.columns.iter().map(|c| c.field.width()).collect()
+/// Whether a page has column `c`: a user field is shown by the name the project gives it, and not at all while it has none.
+fn is_shown<C: ListRows>(c: C, names: &BTreeMap<FieldId, String>) -> bool {
+    c.field().is_none_or(|f| f.user_no().is_none() || names.contains_key(&f))
+}
+
+/// The columns of `lists` a page has, by their place in the report, each with its width on A3 in millimetres; `None` takes
+/// what the others leave.
+pub(crate) fn own_widths(doc: &Document, lists: &Lists) -> Vec<(usize, Option<f64>)> {
+    fn of<C: ListRows>(c: &Choices<C>, names: &BTreeMap<FieldId, String>) -> Vec<(usize, Option<f64>)> {
+        c.columns.iter().enumerate().filter(|(_, c)| is_shown(c.field, names)).map(|(i, c)| (i, c.field.width())).collect()
     }
+    let names = &crate::required_fields::renamed(doc);
     match lists {
-        Lists::Wires(c) => of(c),
-        Lists::CableTypes(c) => of(c),
-        Lists::WireTypes(c) => of(c),
-        Lists::Fuses(c) => of(c),
-        Lists::Cables(c) => of(c),
-        Lists::Parts(c) => of(c),
-        Lists::ConnectorPins(c) => of(c),
-        Lists::Devices(c) => of(c),
-        Lists::Terminals(c) => of(c),
-        Lists::PlcChannels(c) => of(c),
+        Lists::Wires(c) => of(c, names),
+        Lists::CableTypes(c) => of(c, names),
+        Lists::WireTypes(c) => of(c, names),
+        Lists::Fuses(c) => of(c, names),
+        Lists::Cables(c) => of(c, names),
+        Lists::Parts(c) => of(c, names),
+        Lists::ConnectorPins(c) => of(c, names),
+        Lists::Devices(c) => of(c, names),
+        Lists::Terminals(c) => of(c, names),
+        Lists::PlcChannels(c) => of(c, names),
     }
 }
 
@@ -571,9 +578,7 @@ impl ReportModels {
             let rank = |headings, sorts| RowRank { headings, sorts, at: 0 };
             ha.0.cmp(&hb.0).then_with(|| order::rows(rank(&ha.1, sa), rank(&hb.1, sb), &descending))
         });
-        // A user field is shown by the name the project gives it, and not at all while it has none.
-        let named = |c: C| c.field().is_none_or(|f| f.user_no().is_none() || self.field_names.contains_key(&f));
-        let shown = || choices.columns.iter().filter(|c| named(c.field));
+        let shown = || choices.columns.iter().filter(|c| is_shown(c.field, &self.field_names));
         let columns: Vec<C> = shown().map(|c| c.field).collect();
         let mut headings: Vec<(usize, Cell)> = Vec::new();
         let mut last = None;

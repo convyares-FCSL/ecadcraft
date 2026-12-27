@@ -157,7 +157,8 @@ fn record_and_definition_hashes_are_pinned() {
         // An item ticked as a consumable, and a rail as an item in metres with its stock length.
         // A panel layout page's labels: both rules, one dragged and one deleted.
         // What 3D last said of a panel: the enclosure (detached, two things left out), a rail, a trunking run and a
-        // cut-out that differ from ECAD's, a footprint moved since, and a page with device detail off.
+        // cut-out that differ from ECAD's, a footprint moved since, a page with device detail off, and a page of two
+        // walls with a hole in one.
         ("head", "a7bdcd5a13a0c2e60c1be3dfafb5a6455b864e69904acd8d89acb16aad9ee2e0"),
     ];
     for ((name, h), (wname, w)) in got.iter().chain(std::iter::once(&head)).zip(want) {

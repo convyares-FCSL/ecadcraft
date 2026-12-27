@@ -137,6 +137,16 @@ fn the_page_card_names_the_columns_to_untick_when_they_do_not_fit() {
     h.state_mut().show_page(page).unwrap();
     h.run_steps(8);
     assert!(h.query_by_id(TOO_MANY).is_none(), "it fits as it comes");
+    // Each place of the circuits once: a footprint on the panel layout is no place to look a device up.
+    let d = doc(&mut h);
+    let o = ecad_electrical::reports::kept::ReportModels::build_with(&d, &ecad_engine::styles::draw::LOOK);
+    let table = o.listed(&d, DEVICE_LIST).unwrap().table.clone();
+    let at = table.headers.iter().position(|c| *c == "Page").unwrap();
+    for row in &table.rows {
+        let places: Vec<&str> = row[at].text.split(", ").collect();
+        let once: std::collections::BTreeSet<&str> = places.iter().copied().collect();
+        assert!(!places.contains(&"?") && once.len() == places.len(), "{places:?}");
+    }
     let all: Vec<_> = report::DeviceColumn::WORDS.iter().map(|w| serde_json::json!({"field": w})).collect();
     crate::plc::counts_on_the_demo::run(&mut h, "report", serde_json::json!({"page": page.hex(), "columns": all})).unwrap();
     crate::inspector::tabs::only(&mut h, ecad_app::shell::cards::Card::Page);

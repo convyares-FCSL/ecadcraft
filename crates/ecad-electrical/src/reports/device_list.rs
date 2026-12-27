@@ -19,7 +19,7 @@ use super::{Cell, ReportColumn};
 use crate::defaults::bom::place;
 use crate::devices::device_list::{DeviceEntry, device_entries, position};
 use crate::devices::ratings::rated_at;
-use crate::pages::generated::Goes;
+use crate::pages::generated::{Goes, MISSING};
 use crate::reports::bom::{part_set, web_addresses};
 
 /// One device.
@@ -143,8 +143,16 @@ impl ListRows for DeviceColumn {
                 }
                 Cell::ok(if names.is_empty() { e.given_symbol.clone().unwrap_or_default() } else { names.join(", ") })
             }
-            DeviceColumn::Page if e.is_unplaced() => Cell::word("not drawn"),
-            DeviceColumn::Page => Cell::ok(e.symbols.iter().map(|s| s.place.as_str()).collect::<Vec<_>>().join(", ")),
+            // Each place once. A footprint on a panel layout is at no place of the circuits.
+            DeviceColumn::Page => {
+                let mut places: Vec<&str> = Vec::new();
+                for s in e.symbols.iter().filter(|s| s.place != MISSING) {
+                    if !places.contains(&s.place.as_str()) {
+                        places.push(&s.place);
+                    }
+                }
+                if places.is_empty() { Cell::word("not drawn") } else { Cell::ok(places.join(", ")) }
+            }
             DeviceColumn::Datasheet => Cell::ok(r.web[0].as_ref().map(ToString::to_string).unwrap_or_default()),
             DeviceColumn::Link => Cell::ok(r.web[1].as_ref().map(ToString::to_string).unwrap_or_default()),
             DeviceColumn::User1 | DeviceColumn::User2 | DeviceColumn::User3 | DeviceColumn::User4 | DeviceColumn::User5 => {

@@ -141,7 +141,9 @@ fn a_page_with_more_columns_than_fit_says_which_to_untick_and_cuts_no_text() {
     let all: Vec<_> = words.iter().map(|w| json!({"field": w})).collect();
     h.run("report", json!({"page": page.hex(), "columns": all})).unwrap();
     let off = too_many_columns(&h.doc(), page);
-    assert!(!off.is_empty() && !off.contains(&0) && off.last() == Some(&(words.len() - 1)), "{off:?}");
+    assert!(!off.is_empty() && !off.contains(&0), "{off:?}");
+    let link = words.iter().position(|w| *w == "link");
+    assert_eq!(off.last().copied(), link, "a user field with no name is not on the page");
     // Nothing on it is cut, and its text is as high as on any other page.
     let doc = h.doc();
     let parts = h.cfg(|p| ecad_engine::pages::generated::parts_of(&doc, page, Some(p.reports())));

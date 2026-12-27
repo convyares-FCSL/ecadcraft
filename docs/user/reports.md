@@ -407,7 +407,7 @@ its pin is drawn; the connector picked is in Properties. Nothing is typed in the
 ### Device list, terminal list and I/O list
 
 **Device list** (`newpage {"report": "Device list"}`) has a row for every device: its tag, description, location, function,
-manufacturer, manufacturer part number, rating, and each place it is drawn, or `not drawn`. You can add the device type, supplier, how many parts it
+manufacturer, manufacturer part number, rating, and each place of the circuits it is drawn at, once, or `not drawn`. You can add the device type, supplier, how many parts it
 has, heat loss, whether the parts list has it, its symbol, web addresses and [user fields](properties.md#user-fields). It is the list in **Devices**.
 What a device draws, whether it is in its panel and what is still to draw are on the screen alone: they are work to do.
 
