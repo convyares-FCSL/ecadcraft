@@ -1,0 +1,38 @@
+{
+  "en": {
+    "sketch.align_first": "Align: click the first of the two.",
+    "sketch.align_row_second": "Align in a row: click the second. The one on the left stays where it is.",
+    "sketch.align_column_second": "Align in a column: click the second. The upper one stays where it is.",
+    "sketch.copy_click_what": "Copy: click what to copy.",
+    "sketch.mirror_line_click_what": "Mirror in a line: click what to mirror.",
+    "sketch.match_first": "Match properties: click what to copy the look from.",
+    "sketch.match_second": "Match properties: click what takes it.",
+    "sketch.match_two_alike": "Click two texts or fields, or two lines or shapes.",
+    "sketch.box_stays_a_rectangle": "A box with something in it stays a rectangle.",
+    "sketch.shape_not_kept": "The shape this makes can't be kept here."
+  },
+  "fr": {
+    "sketch.align_first": "Aligner : cliquez le premier des deux.",
+    "sketch.align_row_second": "Aligner en ligne : cliquez le second. Celui de gauche reste en place.",
+    "sketch.align_column_second": "Aligner en colonne : cliquez le second. Celui du haut reste en place.",
+    "sketch.copy_click_what": "Copier : cliquez ce qu'il faut copier.",
+    "sketch.mirror_line_click_what": "Miroir selon une ligne : cliquez ce qu'il faut refléter.",
+    "sketch.match_first": "Copier les propriétés : cliquez le modèle.",
+    "sketch.match_second": "Copier les propriétés : cliquez ce qui les reçoit.",
+    "sketch.match_two_alike": "Cliquez deux textes ou champs, ou deux lignes ou formes.",
+    "sketch.box_stays_a_rectangle": "Une case qui contient quelque chose reste un rectangle.",
+    "sketch.shape_not_kept": "La forme obtenue ne peut pas être gardée ici."
+  },
+  "de": {
+    "sketch.align_first": "Ausrichten: Klicken Sie auf das erste der beiden.",
+    "sketch.align_row_second": "In einer Zeile ausrichten: Klicken Sie auf das zweite. Das linke bleibt stehen.",
+    "sketch.align_column_second": "In einer Spalte ausrichten: Klicken Sie auf das zweite. Das obere bleibt stehen.",
+    "sketch.copy_click_what": "Kopieren: Klicken Sie auf das, was kopiert wird.",
+    "sketch.mirror_line_click_what": "An einer Linie spiegeln: Klicken Sie auf das, was gespiegelt wird.",
+    "sketch.match_first": "Eigenschaften übertragen: Klicken Sie auf die Vorlage.",
+    "sketch.match_second": "Eigenschaften übertragen: Klicken Sie auf das Ziel.",
+    "sketch.match_two_alike": "Klicken Sie auf zwei Texte oder Felder oder auf zwei Linien oder Formen.",
+    "sketch.box_stays_a_rectangle": "Ein Feld mit Inhalt bleibt ein Rechteck.",
+    "sketch.shape_not_kept": "Die entstehende Form kann hier nicht behalten werden."
+  }
+}

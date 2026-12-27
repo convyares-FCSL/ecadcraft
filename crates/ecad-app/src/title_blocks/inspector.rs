@@ -125,6 +125,10 @@ pub fn show(ui: &mut egui::Ui, ed: &mut Editor, writable: bool) -> Vec<Act> {
         BlockItem::Field { bind: b, .. } => (bind::name(b), tr!("title_blocks.inspector.field")),
         BlockItem::Text { .. } => (tr!("commands.actions.text").to_string(), tr!("commands.actions.text")),
         BlockItem::Line { .. } => (tr!("commands.actions.line").to_string(), tr!("commands.actions.line")),
+        BlockItem::Shape { shape, .. } => {
+            let word = crate::title_blocks::canvas::shape_word(shape);
+            (word.to_string(), word)
+        }
         BlockItem::RevTable { .. } => (tr!("title_blocks.inspector.revision_table").to_string(), tr!("title_blocks.inspector.table")),
         BlockItem::Logo { name, .. } => {
             (if name.is_empty() { tr!("title_blocks.canvas.logo").to_string() } else { name.clone() }, tr!("title_blocks.canvas.logo"))
@@ -368,14 +372,7 @@ pub fn show(ui: &mut egui::Ui, ed: &mut Editor, writable: bool) -> Vec<Act> {
                     num(ui, &mut v[2], tr!("title_blocks.inspector.to_x"), BOX[2]);
                     num(ui, &mut v[3], tr!("title_blocks.inspector.to_y"), BOX[3]);
                 });
-                let mut wi = usize::from(*weight == LineWeight::Thick);
-                ui.horizontal(|ui| {
-                    ui.label(RichText::new(tr!("title_blocks.inspector.weight")).small().color(c32(s.text_2)));
-                    let r = ecad_widgets::prim::segmented(ui, &mut wi, &[tr!("title_blocks.inspector.thin"), tr!("title_blocks.inspector.thick")]);
-                    r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::RadioGroup, true, tr!("title_blocks.inspector.weight")));
-                    ecad_widgets::prim::author_id(&r, WEIGHT);
-                });
-                let nw = if wi == 1 { LineWeight::Thick } else { LineWeight::Thin };
+                let nw = weight_row(ui, *weight);
                 let now = BlockItem::Line { a: (v[0], v[1]), b: (v[2], v[3]), weight: nw };
                 if now != item {
                     d.step();
@@ -392,13 +389,29 @@ pub fn show(ui: &mut egui::Ui, ed: &mut Editor, writable: bool) -> Vec<Act> {
                     num(ui, &mut v[0], tr!("title_blocks.inspector.x"), BOX[0]);
                     num(ui, &mut v[1], tr!("title_blocks.inspector.y"), BOX[1]);
                 });
-                ui.horizontal(|ui| {
-                    ui.label(RichText::new(tr!("cables.list.size")).small().color(c32(s.text_2)));
-                    num(ui, &mut v[2], tr!("settings.sheets.width"), BOX[2]);
-                    num(ui, &mut v[3], tr!("settings.text_styles.height"), BOX[3]);
-                });
+                if let BlockItem::Shape { shape, weight } = other {
+                    // Its size is what is drawn: the grips change it.
+                    let now = weight_row(ui, *weight);
+                    if now != *weight {
+                        d.step();
+                        if let Some(x) = d.now.layout.items.get_mut(first) {
+                            *x = BlockItem::Shape { shape: shape.clone(), weight: now };
+                        }
+                    }
+                } else {
+                    ui.horizontal(|ui| {
+                        ui.label(RichText::new(tr!("cables.list.size")).small().color(c32(s.text_2)));
+                        num(ui, &mut v[2], tr!("settings.sheets.width"), BOX[2]);
+                        num(ui, &mut v[3], tr!("settings.text_styles.height"), BOX[3]);
+                    });
+                }
                 let (bw, bh) = d.now.layout.size;
-                let nr = ecad_model::objects::title_block::Rect::new(v[0], v[1], v[2].max(0.5), v[3].max(0.5));
+                let nr = ecad_model::objects::title_block::Rect::new(
+                    v[0],
+                    v[1],
+                    if v[2] == r.w { r.w } else { v[2].max(0.5) },
+                    if v[3] == r.h { r.h } else { v[3].max(0.5) },
+                );
                 if nr != r {
                     if nr.x < 0.0 || nr.y < 0.0 || nr.right() > bw + 1e-9 || nr.top() > bh + 1e-9 {
                         ui.label(
@@ -415,7 +428,7 @@ pub fn show(ui: &mut egui::Ui, ed: &mut Editor, writable: bool) -> Vec<Act> {
                         let (dx, dy) = (nr.x - r.x, nr.y - r.y);
                         for i in &sel {
                             if let Some(x) = d.now.layout.items.get_mut(*i) {
-                                if *i == first {
+                                if *i == first && !matches!(x, BlockItem::Shape { .. }) {
                                     set_rect(x, nr);
                                 } else {
                                     crate::title_blocks::draft::move_item(x, dx, dy);
@@ -499,7 +512,7 @@ fn num(ui: &mut egui::Ui, v: &mut f64, name: &str, id: &str) {
 fn set_rect(item: &mut BlockItem, r: ecad_model::objects::title_block::Rect) {
     match item {
         BlockItem::Text { at, .. } | BlockItem::Field { at, .. } | BlockItem::RevTable { at, .. } | BlockItem::Logo { at, .. } => *at = r,
-        BlockItem::Line { .. } => {}
+        BlockItem::Line { .. } | BlockItem::Shape { .. } => {}
     }
 }
 
@@ -665,4 +678,16 @@ fn block_panel(
     if del.clicked() {
         acts.push(Act::Run(TbWrite::Delete(d.id.clone())));
     }
+}
+
+/// The row that sets a line thin or thick; what it is after.
+fn weight_row(ui: &mut egui::Ui, now: LineWeight) -> LineWeight {
+    let mut i = usize::from(now == LineWeight::Thick);
+    ui.horizontal(|ui| {
+        ui.label(RichText::new(tr!("title_blocks.inspector.weight")).small().color(c32(ecad_widgets::SHELL.text_2)));
+        let r = ecad_widgets::prim::segmented(ui, &mut i, &[tr!("title_blocks.inspector.thin"), tr!("title_blocks.inspector.thick")]);
+        r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::RadioGroup, true, tr!("title_blocks.inspector.weight")));
+        ecad_widgets::prim::author_id(&r, WEIGHT);
+    });
+    if i == 1 { LineWeight::Thick } else { LineWeight::Thin }
 }

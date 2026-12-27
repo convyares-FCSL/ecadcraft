@@ -16,6 +16,7 @@ use crate::library::draft::Source;
 use crate::library::review;
 use crate::shell::Workspace;
 use crate::shell::app::App;
+use crate::sketch::Tool;
 
 impl App {
     /// The Library's main view this frame.
@@ -323,7 +324,7 @@ impl App {
                 Err(Greyed::from(tr!("shell.ribbon.open_a_project").to_string()))
             }
             LibraryRun::Edit | LibraryRun::Place | LibraryRun::FromDrawing => Ok(()),
-            LibraryRun::Tool(0) | LibraryRun::Sample | LibraryRun::Snap => Ok(()),
+            LibraryRun::Tool(Tool::Select) | LibraryRun::Sample | LibraryRun::Snap => Ok(()),
             LibraryRun::Tool(_) | LibraryRun::Frame if ed.draft.is_none() => {
                 Err(Greyed::from(tr!("library.view.pick_a_title_block_first").to_string()))
             }
@@ -340,7 +341,7 @@ impl App {
         use crate::commands::ribbon::LibraryRun;
         let ed = &self.library.tb;
         match run {
-            LibraryRun::Tool(i) => crate::title_blocks::Tool::ALL.get(usize::from(i)) == Some(&ed.tool),
+            LibraryRun::Tool(t) => ed.tool == t,
             LibraryRun::Sample => ed.sample,
             LibraryRun::Snap => ed.snap,
             LibraryRun::Frame => ed.frame.is_some(),
@@ -372,11 +373,7 @@ impl App {
                     self.start_tool(a);
                 }
             }
-            LibraryRun::Tool(i) => {
-                if let Some(t) = crate::title_blocks::Tool::ALL.get(usize::from(i)) {
-                    ed.tool = *t;
-                }
-            }
+            LibraryRun::Tool(t) => ed.tool = t,
             LibraryRun::Sample => ed.sample = !ed.sample,
             LibraryRun::Snap => ed.snap = !ed.snap,
             LibraryRun::Frame => {

@@ -16,7 +16,7 @@ use ecad_electrical::symbols::{self, Starter};
 use ecad_model::SymbolFamily;
 use ecad_model::{Definition, DefinitionId, Document, Primitive, Pt};
 use ecad_widgets::tokens::{space, ui_type};
-use eframe::egui::{self, Align2, Color32, Pos2, Rect, Sense, Stroke, pos2, vec2};
+use eframe::egui::{self, Align2, Color32, Rect, Sense, Stroke, pos2, vec2};
 
 use crate::shell::bar;
 
@@ -340,27 +340,16 @@ pub(crate) fn paint_symbol(p: &egui::Painter, rect: Rect, d: &Definition, ink: C
     let c = Pt::new((lo.x + hi.x) / 2.0, (lo.y + hi.y) / 2.0);
     let at = |q: Pt| pos2(rect.center().x + ((q.x - c.x) * s) as f32, rect.center().y - ((q.y - c.y) * s) as f32);
     let st = Stroke::new(((0.35 * s) as f32).clamp(1.0, 2.0), ink);
+    let place = crate::sketch::Place { origin: at(Pt::new(0.0, 0.0)), scale: s as f32 };
     for g in &d.graphics {
         match g {
-            Primitive::Line { a, b } => {
-                p.line_segment([at(*a), at(*b)], st);
-            }
-            Primitive::Polyline { vertices, closed, .. } => {
-                let pts: Vec<Pos2> = vertices.iter().map(|v| at(*v)).collect();
-                p.add(if *closed { egui::Shape::closed_line(pts, st) } else { egui::Shape::line(pts, st) });
-            }
-            Primitive::Circle { center, radius } => {
-                p.circle_stroke(at(*center), (*radius * s) as f32, st);
-            }
-            Primitive::Arc { center, radius, start, end } => {
-                p.add(egui::Shape::line(crate::library::builder::arc_points(*center, *radius, *start, *end).into_iter().map(at).collect(), st));
-            }
             Primitive::Text { at: a, height, value, .. } => {
                 p.text(at(*a), Align2::LEFT_BOTTOM, value, ecad_widgets::style::ui_font(((*height * s) as f32 * 1.25).clamp(5.0, 14.0)), ink);
             }
             Primitive::Point { at: a } => {
                 p.circle_filled(at(*a), 1.5, ink);
             }
+            _ => crate::sketch::paint_shape(p, place, g, st, false),
         }
     }
     if let Some((ring, slot)) = marks {

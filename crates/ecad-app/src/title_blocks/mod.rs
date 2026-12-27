@@ -64,45 +64,11 @@ pub(crate) const DROP_ON_BLOCK: &str = "Drop it on the block.";
 pub(crate) const BUILTIN_NOTE: &str = "Built-in. Duplicate it to make your own.";
 pub const WRITES_OFF: &str = "Writes are off for this project.";
 
-/// The editor's tools.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub enum Tool {
-    #[default]
-    Select,
-    Line,
-    Text,
-    Field,
-    Logo,
-}
+pub use crate::sketch::Tool;
 
-impl Tool {
-    pub const ALL: [Tool; 5] = [Tool::Select, Tool::Line, Tool::Text, Tool::Field, Tool::Logo];
-
-    pub fn label(self) -> &'static str {
-        match self {
-            Tool::Select => tr!("commands.actions.select"),
-            Tool::Line => tr!("commands.actions.line"),
-            Tool::Text => tr!("commands.actions.text"),
-            Tool::Field => tr!("title_blocks.inspector.field"),
-            Tool::Logo => tr!("title_blocks.canvas.logo"),
-        }
-    }
-
-    pub fn key(self) -> egui::Key {
-        match self {
-            Tool::Select => egui::Key::V,
-            Tool::Line => egui::Key::L,
-            Tool::Text => egui::Key::T,
-            Tool::Field => egui::Key::F,
-            Tool::Logo => egui::Key::G,
-        }
-    }
-
-    /// Its element name (`library.tb.tool.select`).
-    pub fn name(self) -> String {
-        format!("library.tb.tool.{}", self.label().to_lowercase())
-    }
-}
+/// The keys of the tools the editor's ribbon shows keys for.
+pub const TOOL_KEYS: [(Tool, egui::Key); 5] =
+    [(Tool::Select, egui::Key::V), (Tool::Line, egui::Key::L), (Tool::Text, egui::Key::T), (Tool::Field, egui::Key::F), (Tool::Logo, egui::Key::G)];
 
 /// One row of the list.
 #[derive(Debug, Clone)]

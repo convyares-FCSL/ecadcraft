@@ -4,8 +4,14 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use ecad_model::objects::title_block::{BlockItem, Rect, TitleBlockLayout};
+use ecad_engine::sketch::{From, Made, Piece};
+use ecad_model::objects::title_block::{BlockItem, LayoutError, LineWeight, MAX_ITEMS, Rect, TitleBlockLayout};
+use ecad_model::{Primitive, Pt};
+use ecad_text_macros::tr;
 use serde::{Deserialize, Serialize};
+
+use crate::AppError;
+use crate::sketch::Drawn;
 
 /// The eframe storage key of the editor's drafts.
 pub const DRAFTS_KEY: &str = "title_block_drafts";
@@ -15,8 +21,10 @@ pub(crate) const MAX_DRAFTS: usize = 8;
 pub(crate) const MAX_UNDO: usize = 200;
 /// The snap step, mm.
 pub(crate) const SNAP_MM: f64 = 1.0;
-/// How near a point snaps to an item edge or a line end, mm.
-pub(crate) const SNAP_NEAR_MM: f64 = 1.5;
+/// The step with snap off, mm.
+pub(crate) const FREE_MM: f64 = 0.1;
+/// The smallest side of a box, mm.
+pub(crate) const MIN_SIDE_MM: f64 = 0.5;
 
 /// What Save writes: the frame's name, fields and block.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -94,45 +102,6 @@ impl Draft {
         i
     }
 
-    /// Remove the selected items.
-    pub fn delete_selected(&mut self) {
-        if self.selected.is_empty() {
-            return;
-        }
-        self.step();
-        let sel = std::mem::take(&mut self.selected);
-        let mut i = 0;
-        self.now.layout.items.retain(|_| {
-            let keep = !sel.contains(&i);
-            i += 1;
-            keep
-        });
-    }
-
-    /// Move the selected items by (dx, dy) mm (no undo step: the caller made one).
-    pub fn nudge(&mut self, dx: f64, dy: f64) {
-        for i in self.selected.clone() {
-            if let Some(item) = self.now.layout.items.get_mut(i) {
-                move_item(item, dx, dy);
-            }
-        }
-    }
-
-    /// Duplicate the selected items 5 mm down-right and select the copies.
-    pub fn duplicate_selected(&mut self) {
-        if self.selected.is_empty() {
-            return;
-        }
-        self.step();
-        let copies: Vec<BlockItem> = self.selected.iter().filter_map(|i| self.now.layout.items.get(*i).cloned()).collect();
-        let start = self.now.layout.items.len();
-        for mut c in copies {
-            move_item(&mut c, 5.0, -5.0);
-            self.now.layout.items.push(c);
-        }
-        self.selected = (start..self.now.layout.items.len()).collect();
-    }
-
     /// The items outside the block (drawn with a warning outline), by index.
     pub fn outside(&self) -> Vec<usize> {
         let (w, h) = self.now.layout.size;
@@ -147,24 +116,122 @@ impl Draft {
     }
 }
 
+/// The outline of `item`, as the tools take hold of it: a line or a shape is itself, the rest a box.
+pub(crate) fn piece(item: &BlockItem) -> Piece {
+    let pt = |p: (f64, f64)| Pt::new(p.0, p.1);
+    match item {
+        BlockItem::Line { a, b, .. } => Piece::shape(Primitive::Line { a: pt(*a), b: pt(*b) }),
+        BlockItem::Shape { shape, .. } => Piece::shape(shape.clone()),
+        BlockItem::Text { at, .. } | BlockItem::Field { at, .. } | BlockItem::RevTable { at, .. } | BlockItem::Logo { at, .. } => {
+            Piece::boxed(Pt::new(at.x, at.y), Pt::new(at.right(), at.top()))
+        }
+    }
+}
+
+/// `item` with the outline `shape`.
+fn shaped(item: &BlockItem, shape: Primitive, weight: LineWeight) -> BlockItem {
+    let mut now = item.clone();
+    match &mut now {
+        BlockItem::Line { .. } | BlockItem::Shape { .. } => return drawn(shape, weight),
+        BlockItem::Text { at, .. } | BlockItem::Field { at, .. } | BlockItem::RevTable { at, .. } | BlockItem::Logo { at, .. } => {
+            if let Some((lo, hi)) = ecad_model::geometry::geom::extents(std::slice::from_ref(&shape)) {
+                *at = Rect::new(lo.x, lo.y, (hi.x - lo.x).max(MIN_SIDE_MM), (hi.y - lo.y).max(MIN_SIDE_MM));
+            }
+        }
+    }
+    now
+}
+
+/// What is drawn: a line is an item of its own kind.
+fn drawn(shape: Primitive, weight: LineWeight) -> BlockItem {
+    match shape {
+        Primitive::Line { a, b } => BlockItem::Line { a: (a.x, a.y), b: (b.x, b.y), weight },
+        shape => BlockItem::Shape { shape, weight },
+    }
+}
+
+fn weight(item: &BlockItem) -> Option<LineWeight> {
+    match item {
+        BlockItem::Line { weight, .. } | BlockItem::Shape { weight, .. } => Some(*weight),
+        _ => None,
+    }
+}
+
 /// Move `item` by (dx, dy) mm.
 pub(crate) fn move_item(item: &mut BlockItem, dx: f64, dy: f64) {
-    let r = |at: &mut Rect| {
-        at.x += dx;
-        at.y += dy;
-    };
-    match item {
-        BlockItem::Line { a, b, .. } => {
-            *a = (a.0 + dx, a.1 + dy);
-            *b = (b.0 + dx, b.1 + dy);
+    *item = shaped(item, piece(item).moved(Pt::new(dx, dy)), weight(item).unwrap_or_default());
+}
+
+impl Drawn for Draft {
+    fn pieces(&self) -> Vec<Piece> {
+        self.now.layout.items.iter().map(piece).collect()
+    }
+
+    fn put(&mut self, made: Vec<Made>) -> Result<Vec<usize>, AppError> {
+        let was = &self.now.layout.items;
+        if made.len() > MAX_ITEMS {
+            return Err(AppError::refused(LayoutError::TooManyItems(made.len()).to_string()));
         }
-        BlockItem::Text { at, .. } | BlockItem::Field { at, .. } | BlockItem::RevTable { at, .. } | BlockItem::Logo { at, .. } => r(at),
+        let changed = |m: &Made| if let From::Kept(i) = m.from { was.get(i).filter(|item| piece(item).shape != m.shape) } else { None };
+        // A corner's arc is as thick as its sides.
+        let of_new = made.iter().filter_map(changed).find_map(weight).unwrap_or_default();
+        let items: Vec<BlockItem> = made
+            .into_iter()
+            .map(|m| match (m.from, m.shape) {
+                (From::Kept(i) | From::Copy(i), shape) => match was.get(i) {
+                    Some(item) if piece(item).shape == shape => item.clone(),
+                    Some(item) => shaped(item, shape, weight(item).unwrap_or_default()),
+                    None => drawn(shape, of_new),
+                },
+                (From::New, shape) => drawn(shape, of_new),
+            })
+            .collect();
+        self.step();
+        self.now.layout.items = items;
+        Ok((0..self.now.layout.items.len()).collect())
+    }
+
+    /// A line or a shape gives its thickness; a text or a field gives how its text is drawn.
+    fn give_look(&mut self, from: usize, to: usize) -> Result<(), AppError> {
+        let items = &self.now.layout.items;
+        let (Some(from), Some(mut now)) = (items.get(from), items.get(to).cloned()) else { return Ok(()) };
+        match (from, &mut now) {
+            (
+                BlockItem::Line { weight: given, .. } | BlockItem::Shape { weight: given, .. },
+                BlockItem::Line { weight, .. } | BlockItem::Shape { weight, .. },
+            ) => *weight = *given,
+            (
+                BlockItem::Text { draw: given, .. } | BlockItem::Field { draw: given, .. },
+                BlockItem::Text { draw, .. } | BlockItem::Field { draw, .. },
+            ) => *draw = given.clone(),
+            _ => return Err(AppError::refused(tr!("sketch.match_two_alike"))),
+        }
+        if items.get(to) != Some(&now) {
+            self.step();
+            if let Some(item) = self.now.layout.items.get_mut(to) {
+                *item = now;
+            }
+        }
+        Ok(())
+    }
+
+    fn selected(&mut self) -> &mut BTreeSet<usize> {
+        &mut self.selected
+    }
+
+    fn undo(&mut self) -> bool {
+        Draft::undo(self)
+    }
+
+    fn redo(&mut self) -> bool {
+        Draft::redo(self)
     }
 }
 
 /// `v` on the snap grid.
 pub fn snap(v: f64, on: bool) -> f64 {
-    if on { (v / SNAP_MM).round() * SNAP_MM } else { (v * 10.0).round() / 10.0 }
+    let step = if on { SNAP_MM } else { FREE_MM };
+    ((v / step).round() * step * 1e9).round() / 1e9
 }
 
 /// The drafts of every project, by project key.
@@ -216,7 +283,6 @@ impl Drafts {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use ecad_model::objects::title_block::LineWeight;
 
     fn state() -> State {
         State { name: "A3".into(), fields: BTreeMap::new(), layout: TitleBlockLayout::blank(180.0, 40.0) }
@@ -228,8 +294,9 @@ mod tests {
         assert!(!d.changed());
         d.add(BlockItem::Line { a: (0.0, 0.0), b: (10.0, 0.0), weight: LineWeight::Thin });
         assert!(d.changed());
-        d.step();
-        d.nudge(1.0, 0.0);
+        let moved = Made { from: From::Kept(0), shape: d.pieces()[0].moved(Pt::new(1.0, 0.0)) };
+        assert_eq!(d.put(vec![moved]).unwrap(), [0]);
+        assert!(matches!(d.now.layout.items[0], BlockItem::Line { a: (1.0, 0.0), .. }));
         assert!(d.undo());
         assert!(d.undo());
         assert!(!d.changed());

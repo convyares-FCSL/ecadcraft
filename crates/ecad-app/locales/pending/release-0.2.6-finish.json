@@ -515,7 +515,6 @@
       "other": "{n} lignes copiées dans le presse-papiers en CSV"
     },
     "reports.list.new_item": "Nouvel élément",
-    "library.builder.line_click_where_it_ends": "Ligne : cliquez où elle se termine (Échap l'annule).",
     "shell.title_bar.home": "Accueil",
     "devices.list.no_part": "Sans article",
     "devices.list.not_in_panel": "Pas dans l'armoire",
@@ -1043,7 +1042,6 @@
       "other": "{n} Zeilen als CSV in die Zwischenablage kopiert"
     },
     "reports.list.new_item": "Neues Element",
-    "library.builder.line_click_where_it_ends": "Linie: Klicken Sie, wo sie endet (Esc bricht sie ab).",
     "shell.title_bar.home": "Start",
     "devices.list.no_part": "Kein Artikel",
     "devices.list.not_in_panel": "Nicht im Schaltschrank",

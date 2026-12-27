@@ -217,9 +217,9 @@ pub fn show(ui: &mut egui::Ui, b: &mut Builder, info: &Info) -> Vec<Act> {
         let Some(p) = b.draft.shape.points.get(i).cloned() else { continue };
         let row_id = format!("library.details.points.row.{}", p.key);
         let r = ui.horizontal(|ui| {
-            let chosen = b.selected == Some(Picked::Point(i));
+            let chosen = b.draft.is_selected(Picked::Point(i));
             if ui.selectable_label(chosen, RichText::new(p.key.to_string()).monospace()).clicked() {
-                b.selected = Some(Picked::Point(i));
+                b.draft.select(Picked::Point(i));
             }
             let mut label = p.label.as_ref().map(ToString::to_string).unwrap_or_default();
             let label_id = format!("library.details.points.label.{}", p.key);
@@ -287,9 +287,9 @@ pub fn show(ui: &mut egui::Ui, b: &mut Builder, info: &Info) -> Vec<Act> {
         let Some(sl) = b.draft.shape.slots.get(i).cloned() else { continue };
         let row_id = format!("library.details.slots.row.{}", sl.text);
         let r = ui.horizontal(|ui| {
-            let chosen = b.selected == Some(Picked::Slot(i));
+            let chosen = b.draft.is_selected(Picked::Slot(i));
             if ui.selectable_label(chosen, draft::slot_label(&sl.text.word())).clicked() {
-                b.selected = Some(Picked::Slot(i));
+                b.draft.select(Picked::Slot(i));
             }
             let turn = if sl.rotation.0.abs() > 1e-9 { format!(", {}°", Degrees::from(sl.rotation).0.round()) } else { String::new() };
             ui.label(
@@ -311,7 +311,6 @@ pub fn show(ui: &mut egui::Ui, b: &mut Builder, info: &Info) -> Vec<Act> {
     }
     if let Some(d) = delete {
         b.draft.delete(d);
-        b.selected = None;
     }
 
     // Make symbol's offers: one decision per row, nothing applied until accepted.

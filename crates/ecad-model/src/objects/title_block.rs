@@ -388,6 +388,12 @@ pub enum BlockItem {
         #[serde(default, skip_serializing_if = "is_default")]
         weight: LineWeight,
     },
+    /// Anything else drawn: a polyline, a rectangle, a circle or an arc.
+    Shape {
+        shape: Primitive,
+        #[serde(default, skip_serializing_if = "is_default")]
+        weight: LineWeight,
+    },
     Text {
         at: Rect,
         text: String,
@@ -431,18 +437,23 @@ fn yes() -> bool {
 }
 
 impl BlockItem {
-    /// The item's box, or for a line the box spanning its ends.
+    /// The item's box, or for a line or a shape the box it fills.
     pub fn bounds(&self) -> Option<Rect> {
         match self {
             BlockItem::Line { a, b, .. } => Some(Rect::new(a.0.min(b.0), a.1.min(b.1), (a.0 - b.0).abs(), (a.1 - b.1).abs())),
+            BlockItem::Shape { shape, .. } => {
+                let (lo, hi) = crate::geometry::geom::extents(std::slice::from_ref(shape))?;
+                Some(Rect::new(lo.x, lo.y, hi.x - lo.x, hi.y - lo.y))
+            }
             BlockItem::Text { at, .. } | BlockItem::Field { at, .. } | BlockItem::RevTable { at, .. } | BlockItem::Logo { at, .. } => Some(*at),
         }
     }
 
-    /// The item's word, for messages: `line`, `text`, `field`, `revision table`, `logo`.
+    /// The item's word, for messages: `line`, `shape`, `text`, `field`, `revision table`, `logo`.
     pub fn word(&self) -> &'static str {
         match self {
             BlockItem::Line { .. } => "line",
+            BlockItem::Shape { .. } => "shape",
             BlockItem::Text { .. } => "text",
             BlockItem::Field { .. } => "field",
             BlockItem::RevTable { .. } => "revision table",
@@ -458,6 +469,12 @@ impl BlockItem {
         match self {
             BlockItem::Line { a, b, .. } => {
                 (![a.0, a.1, b.0, b.1].into_iter().all(coord)).then(|| format!("A line's ends must be 0 to {MAX_COORD_MM} mm."))
+            }
+            BlockItem::Shape { shape, .. } => {
+                let drawn = !matches!(shape, Primitive::Text { .. } | Primitive::Point { .. }) && prim_sane(shape);
+                let within = |r: Rect| [r.x, r.y, r.right(), r.top()].into_iter().all(coord);
+                (!(drawn && self.bounds().is_some_and(within)))
+                    .then(|| format!("A shape is a line, a polyline, a circle or an arc, all of it from 0 to {MAX_COORD_MM} mm."))
             }
             BlockItem::Text { at, text, draw } => {
                 if !at.sane() {

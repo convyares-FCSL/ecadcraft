@@ -128,7 +128,7 @@ fn shown_part(l: &TitleBlockLayout) -> (f64, f64, f64) {
         *x < l.size.0
             && l.items
                 .iter()
-                .filter(|i| !matches!(i, BlockItem::RevTable { .. } | BlockItem::Line { .. }))
+                .filter(|i| !matches!(i, BlockItem::RevTable { .. } | BlockItem::Line { .. } | BlockItem::Shape { .. }))
                 .filter_map(BlockItem::bounds)
                 .all(|b| b.x >= *x - 1.0)
     };

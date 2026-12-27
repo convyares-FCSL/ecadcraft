@@ -69,8 +69,9 @@ its current setting range (`2.5–4 A, 50 kA`), and takes a rated current, trip 
 
 1. **Library ▸ Symbol** (in the ribbon's New group). The builder opens on an empty sheet with a grid. The right panel's
    **Before it can be placed** list shows what is missing.
-2. **Draw** (D): Line, Polyline, Rectangle, Circle, Arc. **Line** takes two clicks for one line (as in
-   Title blocks); **Polyline** chains corners until Enter. **Text** (T) adds fixed text such as a
+2. **Draw** (D): Line, Polyline, Rectangle, Circle, Arc, the tools of a page: they ask the same at the foot of the
+   sheet, and a click on an option there, or its letter, answers. **Line** takes two clicks for one line;
+   **Polyline** goes on until Enter. **Text** (T) adds fixed text such as a
    heading.
 3. **Connection point** (C): click where a wire lands, usually a lead's end. A point goes on the
    5 mm grid; a click off it is refused at the cursor. Type a label (`L+`, `PE`) or press Enter
@@ -90,15 +91,21 @@ its current setting range (`2.5–4 A, 50 kA`), and takes a rated current, trip 
 The builder's strip has **Select** (V) and the tools above, with Snap, Grid and Ortho at its foot;
 the builder always snaps to its grid. Ctrl+Z and Ctrl+Y undo and redo inside the draft.
 
-**Modify** (M; again for the next tool, or point at the button for the list) changes what is drawn:
+**Select** picks, and with Shift adds or takes away; a drag over nothing selects by a window, to the left also what it
+only touches. What is selected is dragged, moved with the arrow keys, turned (**R**), mirrored (**X**), duplicated (Ctrl+D)
+or deleted, and a single shape is stretched by its grips.
 
-- **Move**: click what to move, then where it goes; a drag with Select does the same.
-- **Rotate**, **Mirror X** and **Mirror Y**: click what to turn a quarter, or whose sides change places.
-- **Trim** and **Extend**: click the part to take off, or near the end to bring on to the next line.
-- **Align in a row** and **Align in a column**: click what stays, then each thing that lines up with it. A connection point stays on
-  the 5 mm grid.
-- **Array**: click a shape or a point, click where the next one goes, then type how many in all. Copied points take the next numbers.
-- **Match properties**: click a text, then the texts that take its height.
+**Modify** (M; again for the next tool, or point at the button for the list) changes what is drawn, as on a page and in the
+[title block editor](pages.md#title-blocks). With something selected a tool works on that and ends; with nothing selected, click what it is for,
+and the tool stays on:
+
+- **Move** and **Copy**: click what to move, then where it goes. **Copy** goes on until Enter.
+- **Rotate**, **Mirror X** and **Mirror Y**: a quarter turn, or the sides change places. **Mirror in a line** asks for the line.
+- **Trim** and **Extend**: click the part to take off, or near the end to bring on to the next line. The part is shown first.
+- **Align in a row** and **Align in a column**: the one on the left, or the upper one, stays, and the others line up with it. A
+  connection point stays on the 5 mm grid.
+- **Array**: rows and columns, or round a point: it asks how many and how far apart. Copied points take the next numbers.
+- **Match properties**: click a text, then the text that takes its height.
 - **Fillet** and **Chamfer**: click the two sides of a corner, then type the radius, or how far back to cut.
 
 **Drafts.** The builder keeps the draft while you work, also when you leave the Library or the
