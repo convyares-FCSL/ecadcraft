@@ -571,6 +571,10 @@ const fn b(label: &'static str, icon: Icon, key: Option<&'static str>, run: Run)
 const fn early(label: &'static str, icon: Icon, run: Run) -> Button {
     until(1, b(label, icon, None, run))
 }
+/// A button that goes into its group's panel after every [`early`] one, before any group folds.
+const fn next_early(label: &'static str, icon: Icon, run: Run) -> Button {
+    until(2, b(label, icon, None, run))
+}
 /// `button`, in its group's row until `n`'s turn comes on a narrow window.
 const fn until(n: u8, button: Button) -> Button {
     Button { stand: Stand::Until(n), ..button }
