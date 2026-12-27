@@ -140,7 +140,7 @@ impl Tool {
             Tool::Rotate => tr!("commands.actions.rotate"),
             Tool::MirrorX => tr!("shell.ribbon.mirror_x"),
             Tool::MirrorY => tr!("shell.ribbon.mirror_y"),
-            Tool::MirrorLine => crate::text::label("Mirror in a line"),
+            Tool::MirrorLine => tr!("commands.actions.mirror_in_a_line"),
             Tool::Trim => tr!("commands.actions.trim"),
             Tool::Extend => tr!("commands.actions.extend"),
             Tool::AlignRow => tr!("commands.actions.align_in_a_row"),
@@ -450,7 +450,7 @@ impl Board {
         }
         if self.is_busy() {
             // A letter that answers the tool is not the key of another.
-            let letters = ctx.input(|i| i.events.iter().filter_map(|e| option_key(e)).collect::<Vec<_>>());
+            let letters = ctx.input(|i| i.events.iter().filter_map(option_key).collect::<Vec<_>>());
             for k in letters {
                 if self.sketch.takes(k.name()) && take(Modifiers::NONE, k) {
                     self.sketch.typed(k.name());

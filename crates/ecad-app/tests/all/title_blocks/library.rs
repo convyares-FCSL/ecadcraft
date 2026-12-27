@@ -272,3 +272,21 @@ fn the_pages_tools_draw_and_change_a_title_block() {
     let kept: TitleBlockLayout = serde_json::from_value(serde_json::to_value(&d.now.layout).unwrap()).unwrap();
     assert_eq!(kept, d.now.layout);
 }
+
+/// A notice comes from the same list as the fields: it is a text in a box, selected, and its words are typed next.
+#[test]
+fn a_notice_is_placed_from_the_list() {
+    let mut h = fixture(None);
+    h.state_mut().open_title_blocks(None);
+    h.run_steps(4);
+    click(&mut h, &format!("{}.a3", inspector::DUPLICATE));
+    h.run_steps(3);
+    let (i, row) = list::PALETTE.iter().enumerate().find(|(_, r)| r.drops == list::Drops::Notice).unwrap();
+    h.state_mut().library.tb.canvas.drop_free = Some(i);
+    h.run_steps(4);
+    let d = h.state().library.tb.draft.as_ref().unwrap();
+    let at = *d.selected.iter().next().expect("it is selected");
+    let Some(BlockItem::Text { at, text, .. }) = d.now.layout.items.get(at) else { panic!("a text") };
+    assert_eq!((at.w, at.h), row.size());
+    assert!(!text.is_empty());
+}

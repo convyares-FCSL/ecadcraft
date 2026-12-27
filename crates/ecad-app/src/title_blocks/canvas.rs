@@ -695,6 +695,8 @@ fn drop_row(ed_state: &mut Editor, row: &crate::title_blocks::list::PaletteRow, 
             let start = d.now.layout.items.len();
             d.now.layout.items.extend(items);
             d.selected = (start..d.now.layout.items.len()).collect();
+            // Its words are typed next.
+            ed_state.canvas.edit_text = (row.drops == Drops::Notice).then_some(start);
             acts.push(Act::Resample);
         }
     }

@@ -9,7 +9,10 @@
     "sketch.match_second": "Match properties: click what takes it.",
     "sketch.match_two_alike": "Click two texts or fields, or two lines or shapes.",
     "sketch.box_stays_a_rectangle": "A box with something in it stays a rectangle.",
-    "sketch.shape_not_kept": "The shape this makes can't be kept here."
+    "sketch.shape_not_kept": "The shape this makes can't be kept here.",
+    "title_blocks.list.do_not_scale": "DO NOT SCALE. IF IN DOUBT, ASK.",
+    "title_blocks.list.notice": "Notice",
+    "title_blocks.list.chip_text": "text"
   },
   "fr": {
     "sketch.align_first": "Aligner : cliquez le premier des deux.",
@@ -21,7 +24,10 @@
     "sketch.match_second": "Copier les propriétés : cliquez ce qui les reçoit.",
     "sketch.match_two_alike": "Cliquez deux textes ou champs, ou deux lignes ou formes.",
     "sketch.box_stays_a_rectangle": "Une case qui contient quelque chose reste un rectangle.",
-    "sketch.shape_not_kept": "La forme obtenue ne peut pas être gardée ici."
+    "sketch.shape_not_kept": "La forme obtenue ne peut pas être gardée ici.",
+    "title_blocks.list.do_not_scale": "NE PAS MESURER SUR LE PLAN. EN CAS DE DOUTE, DEMANDER.",
+    "title_blocks.list.notice": "Mention",
+    "title_blocks.list.chip_text": "texte"
   },
   "de": {
     "sketch.align_first": "Ausrichten: Klicken Sie auf das erste der beiden.",
@@ -33,6 +39,9 @@
     "sketch.match_second": "Eigenschaften übertragen: Klicken Sie auf das Ziel.",
     "sketch.match_two_alike": "Klicken Sie auf zwei Texte oder Felder oder auf zwei Linien oder Formen.",
     "sketch.box_stays_a_rectangle": "Ein Feld mit Inhalt bleibt ein Rechteck.",
-    "sketch.shape_not_kept": "Die entstehende Form kann hier nicht behalten werden."
+    "sketch.shape_not_kept": "Die entstehende Form kann hier nicht behalten werden.",
+    "title_blocks.list.do_not_scale": "NICHT AUS DER ZEICHNUNG MESSEN. IM ZWEIFEL NACHFRAGEN.",
+    "title_blocks.list.notice": "Hinweis",
+    "title_blocks.list.chip_text": "Text"
   }
 }

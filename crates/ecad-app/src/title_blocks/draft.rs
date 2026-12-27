@@ -203,7 +203,7 @@ impl Drawn for Draft {
             (
                 BlockItem::Text { draw: given, .. } | BlockItem::Field { draw: given, .. },
                 BlockItem::Text { draw, .. } | BlockItem::Field { draw, .. },
-            ) => *draw = given.clone(),
+            ) => *draw = *given,
             _ => return Err(AppError::refused(tr!("sketch.match_two_alike"))),
         }
         if items.get(to) != Some(&now) {
