@@ -20,6 +20,15 @@ its cross, Esc or the house button again goes back.
   finds guides by title, then by text, then the checks. The guides are in English and are those of this build. A link in one opens
   there, and **Back** over the text returns to where you were; a link to anything else opens in the browser.
 
+Opening or creating a project always leaves Home; the house button brings it back.
+
+**Keys:** **F12** shows Home over the project and goes back; **F10** opens and closes the Agent panel; **F6** takes back control from an agent, or lets it go on;
+**F1** is Help, opened at the guide of the workspace you are in (Cables in Wiring ▸ Cables, Panel layout
+in Panels, Quick start with no project open). **Ctrl+1** to **Ctrl+9** go to the workspaces in the
+selector's order; **Ctrl+N**, **Ctrl+O** and **Ctrl+,** are New project, Open project and
+**Settings**; **Ctrl+Space** searches commands. In ECAD the three function keys no longer do what the
+drawing engine uses them for (command list, polar tracking, dynamic input).
+
 ### Recent
 
 The projects you made, opened or saved on this computer, the one last worked on first. Each row has a small picture, the name,
@@ -54,15 +63,6 @@ Example projects that come with ECAD. When there are none on this computer, the 
   in the Project panel does the same.
 
 A sample you look at is not put on the Recent list. A project you make from one is.
-
-Opening or creating a project always leaves Home; the house button brings it back.
-
-**Keys:** **F12** shows Home over the project and goes back; **F10** opens and closes the Agent panel; **F6** takes back control from an agent, or lets it go on;
-**F1** is Help, opened at the guide of the workspace you are in (Cables in Wiring ▸ Cables, Panel layout
-in Panels, Quick start with no project open). **Ctrl+1** to **Ctrl+9** go to the workspaces in the
-selector's order; **Ctrl+N**, **Ctrl+O** and **Ctrl+,** are New project, Open project and
-**Settings**; **Ctrl+Space** searches commands. In ECAD the three function keys no longer do what the
-drawing engine uses them for (command list, polar tracking, dynamic input).
 
 ## New, open, close
 

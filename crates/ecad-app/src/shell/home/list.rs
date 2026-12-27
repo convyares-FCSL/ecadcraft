@@ -417,16 +417,12 @@ fn card_of(t: &mut App, ui: &mut egui::Ui, card: Rect, p: &Picked, todo: &mut Ve
         [Rect::from_min_size(r.min, vec2(w, r.height())), Rect::from_min_max(pos2(r.right() - w, r.top()), r.max)]
     };
     let path = || r.path.clone();
-    let left;
-    let first;
-    let second;
-    if p.found.gone {
+    let left = if p.found.gone {
         if next_step(ui, full(), &Step::new(FIND_FILE, Icon::Search, tr!("shell.home.find_file")).main()) {
             todo.push(Do::FindFile(path()));
         }
-        [first, second] = halves(full());
         // With no copy there is nothing to open: the button is not there.
-        left = p.found.copies.then(|| (Step::new(DAILY_COPY, Icon::History, tr!("shell.home.open_daily_copy")), Do::DailyCopy(path())));
+        p.found.copies.then(|| (Step::new(DAILY_COPY, Icon::History, tr!("shell.home.open_daily_copy")), Do::DailyCopy(path())))
     } else {
         if next_step(ui, full(), &Step::new(OPEN_PROJECT, Icon::Pencil, tr!("shell.home.carry_on")).fact(&r.page).main()) {
             todo.push(if p.open { Do::CarryOn } else { Do::OpenFile(path()) });
@@ -439,9 +435,9 @@ fn card_of(t: &mut App, ui: &mut egui::Ui, card: Rect, p: &Picked, todo: &mut Ve
         if r.path.is_empty() {
             return;
         }
-        [first, second] = halves(full());
-        left = Some((Step::new(SHOW_FOLDER, Icon::Folder, tr!("shell.home.show_in_folder")), Do::ShowFolder(path())));
-    }
+        Some((Step::new(SHOW_FOLDER, Icon::Folder, tr!("shell.home.show_in_folder")), Do::ShowFolder(path())))
+    };
+    let [first, second] = halves(full());
     let off = Step::new(TAKE_OFF, Icon::Close, tr!("shell.home.take_off")).why(p.open.then_some(tr!("shell.home.open_one_stays")));
     let mut off_at = second;
     match left {
