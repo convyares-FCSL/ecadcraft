@@ -325,8 +325,9 @@ returns the same declaration, as SolidCraft compares the two; it is written out 
   - **Rails**: each rail assigned, or one row that says none is. Columns **Rail**, **Size** and **Location**.
 - **One table in Devices**, with nothing over or under it. SolidCraft gives a table that has another under it the height that one leaves, and no less than 144 points, and does not give it back what it lost while the panel was lower. So a table
   of the cabinet's rows over the devices would be cut off when the window gets lower or another panel opens in the column.
-- **The columns** are equally wide, and SolidCraft cuts off what is too long: the declaration has no width, and no divider can be dragged. In a panel 360 points wide a third has room for a tag of seven characters with its
-  two signs and the indent; at SolidCraft's 250 points only for a short one. A part number may be cut: a click on the row says it whole. **Mounting plate** is the longest name of the cabinet's rows and needs a panel about 430 points wide; in a narrower one its end is cut off.
+- **The columns** are equally wide, and SolidCraft cuts off what is too long: the declaration has no width, and no divider can be dragged. In a panel 350 points wide a column has
+  95 points. The cabinet's rows are not set in under their heading and a group's signs stand closer to its name, so that every name fits there but **Mounting plate**: with its two signs it needs a panel of 402 points when it is assigned and
+  416 when it is not, and in a narrower one its end is cut off. A device is set in under its group, and a tag of seven characters fits. A part number may be cut: a click on the row says it whole.
 - **Where they open.** SolidCraft puts a panel that is new directly under the first one on the side that its `zones` name first, and at that edge of the window when there is none. **Devices** names the right, **Rails** the left and **Messages** the bottom. A
   plugin cannot name the panel to stand beside. From then on SolidCraft remembers where the person has it, by the panel's id and its zones, so changing either loses the place.
 - **Heights.** SolidCraft opens a panel as high as the manifest says (`default_height`), whatever is in it, and keeps the size it was dragged to. The rails' is that of three rows, and the devices ask for 1200 points, the most SolidCraft gives.

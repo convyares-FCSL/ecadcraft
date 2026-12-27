@@ -1,7 +1,7 @@
 //! The list and assigning by hand and by name, against the stand-in SolidCraft: what the list shows, what assigning and unassigning
 //! change and refuse, and that a part assigned by hand is exported.
 
-use ecad_solidcraft_plugin::list::{NO_HEXAGON, NO_LOCATION, Pane, Row, code};
+use ecad_solidcraft_plugin::list::{NO_HEXAGON, NO_LOCATION, Pane, Row, THIN, code};
 use ecad_solidcraft_plugin::{Error, execute};
 use serde_json::{Value, json};
 
@@ -73,7 +73,9 @@ fn click(h: &mut Stand, row: &str) -> String {
 /// `rows` as they are shown, with `_` for the space in place of a hexagon and `|` between the columns, and nothing for no location.
 fn as_shown(rows: &[Row]) -> Vec<String> {
     rows.iter()
-        .map(|r| r.cells().join(" | ").replace(NO_HEXAGON, "_").trim_end_matches(NO_LOCATION).trim_end_matches([' ', '|']).to_string())
+        .map(|r| {
+            r.cells().join(" | ").replace(NO_HEXAGON, "_").replace(THIN, " ").trim_end_matches(NO_LOCATION).trim_end_matches([' ', '|']).to_string()
+        })
         .collect()
 }
 
@@ -625,7 +627,7 @@ fn the_cabinet_stands_first_under_a_heading_and_never_folds() {
     let before = shown(&h);
     let heading = "● Cabinet | 3 of 3".to_string();
     assert_eq!((&before[0], before[6].0.as_str(), before[6].1), (&(heading, 0), "● All devices | 3 of 3", 0));
-    assert!(before[1..6].iter().all(|(_, indent)| *indent == 1), "{before:?}");
+    assert!(before[1..6].iter().all(|(_, indent)| *indent == 0), "{before:?}");
     // Neither heading is something to assign, and a click on one folds nothing.
     for row in [0, 6] {
         click(&mut h, &id(1));

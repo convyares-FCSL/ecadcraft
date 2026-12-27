@@ -6,8 +6,9 @@
 //! - The first is the cabinet under a heading of its own, the enclosure, the door, the plate, the rails and the trunking, and then the devices
 //!   under theirs. One table has both, as SolidCraft cuts off a table that has another under it when the panel gets lower. Neither heading
 //!   folds. Each says how many of its parts are assigned; the rails and the trunking do not count, as no number of them is the right one.
-//! - SolidCraft makes the columns as wide as each other and cuts off what is too long for one. In a panel 360 points wide, a third holds a
-//!   tag of seven characters with its two signs, under its group. The mounting plate is called by a shorter word.
+//! - SolidCraft makes the columns as wide as each other and cuts off what is too long for one. In a panel 350 points wide a column
+//!   has 95. So the cabinet's rows are not set in under their heading, and a group's signs stand closer: every name fits but **Mounting
+//!   plate**, which with its two signs needs 117.
 //! - A cell holds text alone, without icon or colour. So a row shows two signs: the circle says how it is assigned ([`Mark`]), and the
 //!   hexagon, a cube seen from its corner, how the next `export` draws its part ([`Drawn`]). SolidCraft's fonts have the circles. It takes
 //!   the hexagons from a font of the computer, as Windows has one (Segoe UI Symbol). A row of which nothing is exported has a space as
@@ -180,6 +181,9 @@ pub const NO_HEXAGON: &str = "\u{2002}\u{2005}";
 /// In the column Location of **Devices**, for a row that is located nowhere itself.
 pub const NO_LOCATION: &str = "- - -";
 
+/// Between the signs and the name of a group: narrower than a space, for the longest name to fit.
+pub const THIN: char = '\u{2009}';
+
 /// One row of a list.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Row {
@@ -221,9 +225,9 @@ impl Row {
         }
     }
 
-    /// How deep it stands under a heading.
+    /// How deep it stands under a group. The cabinet's rows are not set in, as that would cut their names off.
     pub fn indent(&self) -> i64 {
-        i64::from(matches!(self, Row::Item { .. } | Row::Stray { .. } | Row::Part { .. } | Row::Runs { .. }))
+        i64::from(matches!(self, Row::Item { .. } | Row::Stray { .. }))
     }
 
     /// What is shown in each column.
@@ -236,7 +240,7 @@ impl Row {
             Row::Cabinet { mark, done, all } => [format!("{} Cabinet", mark.sign()), of(done, all), nowhere()],
             Row::Total { mark, done, all } => [format!("{} All devices", mark.sign()), of(done, all), nowhere()],
             Row::Group { name, is_open, mark, done, all } => {
-                [format!("{} {} {name}", if *is_open { '\u{25be}' } else { '\u{25b8}' }, mark.sign()), of(done, all), nowhere()]
+                [format!("{}{THIN}{}{THIN}{name}", if *is_open { '\u{25be}' } else { '\u{25b8}' }, mark.sign()), of(done, all), nowhere()]
             }
             Row::Item { mark, drawn, name, part_number, side, .. } => {
                 [format!("{} {name}", signs(mark, drawn)), part_number.clone(), location::name(*side).into()]

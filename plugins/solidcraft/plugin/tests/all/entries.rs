@@ -4,7 +4,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use ecad_solidcraft_plugin::entries::MAX_REPLY_BYTES;
-use ecad_solidcraft_plugin::list::{Lists, Pane, Row};
+use ecad_solidcraft_plugin::list::{Lists, Pane, Row, THIN};
 use ecad_solidcraft_plugin::panels::{Shown, UI, columns};
 use ecad_solidcraft_plugin::{Error, Host, MANIFEST, execute};
 use serde_json::{Value, json};
@@ -107,13 +107,46 @@ pub(crate) struct Stand {
     pub(crate) no_bill: BTreeSet<i64>,
 }
 
-/// No cell wraps. In a panel 360 points wide the first cell of a list has room for 17 characters. A device with no tag is named by its id, which is
-/// cut off. **Mounting plate** is the name the person knows it by and is longer: its end is cut off in a panel that narrow.
+/// About how wide `cell` is in SolidCraft, in points: its font at 13 points, the circles and the hexagons from the fonts it takes them from.
+fn points(cell: &str) -> f64 {
+    let names = [
+        ("Cabinet", 44.9),
+        ("Enclosure", 57.9),
+        ("Door", 28.1),
+        ("Mounting plate", 87.5),
+        ("Rails", 28.4),
+        ("Trunking", 51.3),
+        ("All devices", 62.8),
+        ("Not in export", 75.7),
+        ("None assigned", 85.8),
+    ];
+    let (signs, name_width) = names.iter().find_map(|(n, w)| Some((cell.strip_suffix(n)?, *w))).unwrap_or((cell, 0.0));
+    let sign = |c: char| match c {
+        '○' => 13.0,
+        '◐' | '●' | '▸' | '▾' => 7.8,
+        '⬢' | '⬡' => 10.3,
+        ' ' => 3.1,
+        '\u{2002}' => 6.5,
+        '\u{2005}' => 3.3,
+        THIN => 1.5,
+        // No letter of a group's code or a rail's name is wider.
+        _ => 9.0,
+    };
+    name_width + signs.chars().map(sign).sum::<f64>()
+}
+
+/// The width of each of the three columns in a panel `panel` points wide: less the edges of the table and the gaps, they share it equally.
+fn column_of(panel: f64) -> f64 {
+    (panel - 26.0 - 40.0) / 3.0
+}
+
+/// No cell wraps, and what is too long for its column is cut off. In a panel 350 points wide every name fits, but **Mounting plate**, which is the name
+/// the person knows it by: with its two signs it needs 416. A tag and a part's own name may be of any length.
 fn fits_its_panel(lists: &Lists) {
     let rows = Pane::ALL.into_iter().flat_map(|p| lists.of(p));
     for r in rows.filter(|r| !matches!(r, Row::Item { .. } | Row::Stray { .. })) {
-        let most = if matches!(r, Row::Part { name: "Mounting plate", .. }) { 19 } else { 17 };
-        assert!(r.cells()[0].chars().count() <= most, "too long for its column: {r:?}");
+        let panel = if matches!(r, Row::Part { name: "Mounting plate", .. }) { 416.0 } else { 350.0 };
+        assert!(r.indent() == 0 && points(&r.cells()[0]) <= column_of(panel), "too long for its column: {r:?}");
     }
 }
 
