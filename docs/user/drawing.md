@@ -276,16 +276,32 @@ page or the title bar. **Settings ▸ Shortcuts** lists every key, and **Change*
   zoom step (… 50, 67, 75, 100, 125, 150, 200 … %); click the % to type a zoom and press Enter.
 - **Zones.** The frame numbers its columns across the top and letters its rows down the sides.
   References read page, then zone (`2/B5`); see [Pages](pages.md) for other styles.
-- **Sheet colour.** The bottom bar's sheet colour menu: **Paper** (always light), **Follow**
-  (dark in the dark interface, paper in the light one) or **Dark**. It changes the screen only:
-  PDFs and prints always use paper colours. The sun and moon in the top bar switch the interface
-  between light and dark. Both are kept with your window layout, not in the project.
+- **Theme.** The bottom bar's theme button lists **Auto**, **Light**, **Dark** and **Full dark**. The page goes with the
+  theme: white in Light and Dark, dark in Full dark. It changes the screen only: PDFs and prints are always on white.
+  See [Themes](#themes).
 - **Markers.** Drawn over the page at a fixed screen size and never printed: a connection point
   is a ring, an attached wire end a green dot, a loose end a grey square, a warning a triangle
   with "!", an error a disc with "!", and a provisional tag a dotted underline.
 - **Wire colours.** A wire with a colour is drawn in it; a two-colour code (`GNYE`) draws the
   first colour with dashes of the second. See [Wires](wires.md).
 - **Page text** uses Barlow Semi Condensed; heights are cap heights.
+
+## Themes
+
+| Theme | The window | The page on screen |
+| --- | --- | --- |
+| **Light** | Light | White |
+| **Dark** | Dark blue-grey | White |
+| **Full dark** | Near black | Dark |
+
+- **Pick one** from the theme button in the bottom bar, or in **Settings ▸ Appearance ▸ Theme**.
+- **Auto** follows the computer: when it turns dark, ECAD does too, while it runs. The button's tip and Settings say what the
+  computer is now. A computer that does not say whether it is light or dark is taken as light, and that is said too.
+- **The sun or moon at the top right** switches between your **Default light theme** and your **Default dark theme**, and Auto
+  uses the same two. Set them in Settings ▸ Appearance: with Full dark as the default dark theme, the button and Auto go
+  there. A click on the button while on Auto leaves Auto.
+- Picking a theme in the bottom bar does not change the two defaults. The theme and the defaults are kept for this
+  computer, not in the project.
 
 ## Limits
 
@@ -309,6 +325,7 @@ the **ECAD command** field, **Run**, and the reply under it, plus the read-only 
 - Some actions (Set property, Add to cable, Delete electrical object, Rename pin…) put an editable
   line here with the selected object's ID filled in. Replace each `<placeholder>`; a line that
   still holds one is refused, never run.
-- `ui.sheet paper|follow|dark` sets the sheet colour from here.
+- `ui.theme auto|light|dark|full-dark` picks the theme from here; `ui.theme default full-dark` makes one the default of its
+  kind, light or dark; `ui.theme` alone says which are set.
 - `drawtable {"at": [20, 200], "columns": [30, 60], "rows": [8, 8], "cells": [["Rev", "Change"], ["A", "First issue"]]}` draws a
   [table](#tables); `height` sets its texts' height.

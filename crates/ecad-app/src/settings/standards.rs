@@ -395,7 +395,7 @@ pub fn show(t: &mut App, ui: &mut egui::Ui) {
             clicked |= ar.clicked();
         }
         if on {
-            ui.painter().rect_filled(r, 0.0, ecad_widgets::color(s.accent_soft));
+            ecad_widgets::prim::picked(ui.painter(), r, 0.0);
         } else if resp.hovered() {
             ui.painter().rect_filled(r, 0.0, ecad_widgets::color(s.hover));
         }

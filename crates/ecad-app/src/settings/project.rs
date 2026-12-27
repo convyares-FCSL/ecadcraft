@@ -80,11 +80,6 @@ pub(crate) fn show(t: &mut App, ui: &mut egui::Ui) {
         return;
     }
     let mut to_structure = false;
-    let sheet = match t.shell.state.sheet {
-        crate::canvas::Sheet::Paper => tr!("publish.paper"),
-        crate::canvas::Sheet::Follow => tr!("settings.display.follow_the_theme"),
-        crate::canvas::Sheet::Dark => tr!("settings.display.dark"),
-    };
     // The project's images by name, none first, and which is its logo.
     let (images, was) = t
         .read_doc(|d| {
@@ -240,7 +235,6 @@ pub(crate) fn show(t: &mut App, ui: &mut egui::Ui) {
                     |_| {},
                     |ui| {
                         row(ui, tr!("inspector.page.sheet"), |ui| ui.label(grey(tr!("settings.project.set_in_sheet_and_frame"))));
-                        row(ui, tr!("settings.display.sheet_colour"), |ui| ui.label(grey(sheet)));
                     },
                 );
             });

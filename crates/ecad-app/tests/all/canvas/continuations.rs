@@ -85,11 +85,11 @@ fn continuation_arrows_draw_their_other_ends_and_captions() {
     let _ = crate::canvas::mouse::shot(&h, &deltas, &out.join("049-run.png"));
     view(&mut h, 95.0, 125.0, 105.0, 155.0);
     let _ = crate::canvas::mouse::shot(&h, &deltas, &out.join("049-reference.png"));
-    h.state_mut().sheet_command("ui.sheet dark");
+    h.state_mut().theme_command("ui.theme full-dark");
     h.run_steps(4);
     view(&mut h, 80.0, 105.0, 135.0, 160.0);
     let _ = crate::canvas::mouse::shot(&h, &deltas, &out.join("049-run-dark.png"));
-    h.state_mut().sheet_command("ui.sheet paper");
+    h.state_mut().theme_command("ui.theme dark");
     h.run_steps(2);
     // The L1 arrow deleted and placed again 45 mm to the right with the same caption: two
     // brackets, the caption under each.

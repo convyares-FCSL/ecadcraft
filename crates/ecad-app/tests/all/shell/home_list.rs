@@ -423,9 +423,9 @@ fn window(w: f32, tall: f32) -> (Box<H>, Deltas) {
 }
 
 fn take(h: &mut H, deltas: &Deltas, name: &str) {
-    use ecad_app::shell::state::Theme;
-    for (theme, of) in [(Theme::Light, "light"), (Theme::Dark, "dark")] {
-        h.state_mut().shell.state.theme = theme;
+    for theme in ecad_widgets::Theme::all() {
+        let of = theme.word();
+        h.state_mut().shell.state.theme = ecad_app::shell::theme::Choice::One(theme);
         settled(h);
         h.run_steps(6);
         crate::pages::project_panel::take(h, deltas, &format!("{name}-{of}.png"));

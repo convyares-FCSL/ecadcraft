@@ -455,7 +455,7 @@ fn drop_hint(ctx: &egui::Context, slots: &Slots) {
     painter.rect(
         gap,
         corner,
-        ecad_widgets::color(s.accent).gamma_multiply(0.18),
+        ecad_widgets::color(s.accent).gamma_multiply(ecad_widgets::tokens::fade::SOFT),
         egui::Stroke::new(ecad_widgets::tokens::line::EMPHASIS_PX, ecad_widgets::color(s.accent)),
         egui::StrokeKind::Inside,
     );

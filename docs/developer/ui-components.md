@@ -52,13 +52,15 @@ Every word the person reads is a message in ECAD's catalogs, so it can be transl
 
 `ecad_widgets::showcase::components` draws every component in every state. The app shows it on the hidden
 developer page `ui.primitives`, from the Text panel's Commands tab (Ctrl+/). The test
-`shell::ui_primitives::the_component_gallery_shows_every_component_in_both_themes` (in `ecad-app`) checks it in
-both themes and writes `components-dark.png` and `components-light.png` to `$ECAD_TESTER_SHOTS` when that names a
-folder. The copies here come from that test.
+`shell::ui_primitives::the_component_gallery_shows_every_component_in_every_theme` (in `ecad-app`) checks it in
+every theme and writes `components-<theme>.png` for each to `$ECAD_TESTER_SHOTS` when that names a folder. The copies
+here come from that test.
 
-![The components on the Slate Dark shell](components-dark.png)
+![The components in the theme Light](components-light.png)
 
-![The components on the light shell](components-light.png)
+![The components in the theme Dark](components-dark.png)
+
+![The components in the theme Full dark](components-full-dark.png)
 
 Columns: **Editable**, **Hover**, **Focus**, **Read-only** (the value as read from the drawing), **Disabled**
 (inside `ui.add_enabled_ui(false, …)`: kept in place, dimmed, no pointer), **Empty**.

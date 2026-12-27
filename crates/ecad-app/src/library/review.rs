@@ -245,7 +245,7 @@ pub fn show(ui: &mut egui::Ui, r: &mut Review, writable: bool) -> Vec<Act> {
     }
     if r.builtin_edit && !r.compare && r.builtin_rows() > 0 {
         let label = tr!("library.review.also_update_the_r_placed_built", r = r.builtin_rows().to_string());
-        let resp = ui.checkbox(&mut r.builtins, label);
+        let resp = ecad_widgets::prim::Checkbox::new(&mut r.builtins, &label).show(ui);
         ecad_widgets::prim::author_id(&resp, BUILTINS);
     }
     let weak = c32(shell.text_2);
@@ -273,12 +273,11 @@ pub fn show(ui: &mut egui::Ui, r: &mut Review, writable: bool) -> Vec<Act> {
                     let can = row.clash.is_none() && choice == Choice::Selected;
                     let mut checked = row.checked && row.clash.is_none();
                     let tip = row.clash.as_ref().map(|_| tr!("library.review.move_or_remove_the_wire_first").to_string());
-                    let cb = ui.add_enabled(can, egui::Checkbox::without_text(&mut checked));
+                    let cb = ui.add_enabled_ui(can, |ui| ecad_widgets::prim::Checkbox::new(&mut checked, "").name(&shown).show(ui)).inner;
                     let cb = match tip {
                         Some(t) => cb.on_disabled_hover_text(t),
                         None => cb,
                     };
-                    cb.widget_info(|| egui::WidgetInfo::selected(egui::Role::CheckBox, can, checked, &shown));
                     ecad_widgets::prim::author_id(&cb, &format!("{id}.check"));
                     if let Some(x) = r.rows.get_mut(i) {
                         x.checked = checked;

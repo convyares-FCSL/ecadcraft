@@ -4,7 +4,7 @@
 use egui::{Pos2, Rect, Sense};
 
 use super::press::{Opened, Press, Step, steps};
-use super::theme::Tokens;
+use super::theme::Colours;
 use super::{CadApp, animation, cursor, framework, grips, paint, typing, value_entry, words_box};
 use crate::own::geom::Vec2;
 use crate::own::pick::pick;
@@ -351,7 +351,7 @@ pub(super) fn focus_opened(app: &mut CadApp, ctx: &egui::Context) {
 
 /// The colour behind the page.
 pub(super) fn background() -> egui::Color32 {
-    Tokens::get().canvas
+    Colours::get().sheet
 }
 
 #[cfg(test)]

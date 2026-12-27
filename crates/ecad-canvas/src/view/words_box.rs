@@ -10,7 +10,7 @@
 
 use egui::{Align, Color32, FontId, Id, Key, Modifiers, Order, Pos2, Stroke, TextEdit, Vec2, pos2, vec2};
 
-use super::theme::Tokens;
+use super::theme::Colours;
 use super::{CadApp, framework};
 use crate::own::doc::{EntityKind, HAlign, LINE_STEP, Text, VAlign};
 use crate::own::session::Input;
@@ -50,14 +50,14 @@ pub(super) fn show(app: &mut CadApp, ctx: &egui::Context) {
         app.session.cancel();
         return;
     }
-    let t = Tokens::get();
+    let t = Colours::get();
     let cap = ((text.height * xf.scale) as f32).clamp(9.0, 60.0);
     let font = FontId::proportional(cap / CAP);
     let set = match &kind {
         EntityKind::Paragraph(p) => Some(((p.width * xf.scale) as f32).max(LEAST / 2.0)),
         _ => None,
     };
-    let size = ctx.fonts_mut(|f| f.layout(words.typed.clone(), font.clone(), Color32::BLACK, set.unwrap_or(f32::INFINITY)).size());
+    let size = ctx.fonts_mut(|f| f.layout(words.typed.clone(), font.clone(), Color32::PLACEHOLDER, set.unwrap_or(f32::INFINITY)).size());
     let width = set.unwrap_or_else(|| (size.x + 2.0 * font.size).max(LEAST));
     let align = match text.halign {
         HAlign::Center | HAlign::Middle => Align::Center,

@@ -338,7 +338,7 @@ impl App {
             }
         }
         self.publish.thumbs_at = Some((serial, count));
-        let sheet = crate::canvas::Sheet::Paper.tokens().sheet;
+        let sheet = ecad_model::palette::sheet::PAPER.sheet;
         let bg = [sheet.r, sheet.g, sheet.b];
         let (w, h) = (THUMB_W as u32 * 2, THUMB_H as u32 * 2);
         let mut drawn = 0;
@@ -440,12 +440,7 @@ impl App {
                 resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, on, name));
                 ecad_widgets::prim::author_id(&resp, author);
                 if on {
-                    ui.painter().rect_filled(r, ecad_widgets::style::corner(6.0), c32(s.accent_soft));
-                    ui.painter().vline(
-                        r.left() + ecad_widgets::tokens::line::CURRENT_BAR_PX / 2.0,
-                        r.y_range(),
-                        Stroke::new(ecad_widgets::tokens::line::CURRENT_BAR_PX, c32(s.accent)),
-                    );
+                    ecad_widgets::prim::picked(ui.painter(), r, ecad_widgets::tokens::radius::BUTTON);
                 }
                 let ink = c32(if on { s.text } else { s.text_2 });
                 bar::text_at(ui, r.left() + space::M + 2.0, r.top() + 16.0, name, ui_type::BODY_EMPHASIS, ink);
@@ -524,7 +519,7 @@ impl App {
         });
         let mut chosen = None;
         let mut visible = Vec::new();
-        let sheet = crate::canvas::Sheet::Paper.tokens();
+        let sheet = &ecad_model::palette::sheet::PAPER;
         let thumbs = &self.publish.thumbs;
         let preview = self.publish.preview;
         let excluded = &self.publish.excluded;
@@ -594,7 +589,7 @@ impl App {
                                 egui::StrokeKind::Inside,
                             );
                             if !on {
-                                p.rect_filled(pic, 0.0, egui::Color32::from_black_alpha(150));
+                                p.rect_filled(pic, 0.0, c32(ecad_widgets::dialog::SCRIM));
                             }
                             // Tick (include) at the top left.
                             let tick = Rect::from_min_size(
@@ -1080,7 +1075,7 @@ impl App {
                                 ui.painter().image(t, r, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), ecad_widgets::style::NO_TINT);
                             }
                             None => {
-                                ui.painter().rect_filled(r, 0.0, c32(crate::canvas::Sheet::Paper.tokens().sheet));
+                                ui.painter().rect_filled(r, 0.0, c32(ecad_model::palette::sheet::PAPER.sheet));
                             }
                         }
                         ui.label(egui::RichText::new(tr!("publish.click_any_page_in_the_grid")).small().color(c32(s.text_3)));

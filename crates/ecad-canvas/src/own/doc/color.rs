@@ -11,6 +11,11 @@ use serde::{Deserialize, Serialize};
 pub struct Rgb(pub u8, pub u8, pub u8);
 
 impl Rgb {
+    /// What everything is drawn in when a picture has one ink.
+    pub const BLACK: Rgb = Rgb(0, 0, 0);
+    /// The dark ground a picture of a drawing has when none is asked for.
+    pub const DARK_GROUND: Rgb = Rgb(33, 40, 48);
+
     pub fn to_u32(self) -> u32 {
         (u32::from(self.0) << 16) | (u32::from(self.1) << 8) | u32::from(self.2)
     }
@@ -48,6 +53,10 @@ pub enum Color {
 
 impl Color {
     pub const WHITE: Color = Color::Index(7);
+    /// What a solid fill is when nobody says: light enough to read text over.
+    pub const LIGHT_GREY: Color = Color::True(Rgb(217, 217, 217));
+    /// What a fill of lines or dots is when nobody says: a text between them stays readable.
+    pub const GREY: Color = Color::True(Rgb(140, 140, 140));
     /// DXF group 62 value: 0 = `ByBlock`, 256 = `ByLayer`.
     pub fn to_aci(self) -> i16 {
         match self {
@@ -217,16 +226,37 @@ pub fn nearest_aci(c: Rgb) -> u8 {
     best.1
 }
 
-/// Display colour of `c` on `background`. Colour 7 (`aci7`) flips to contrast with the
-/// background, white on dark and black on light (paper), as CAD programs draw it; every other
-/// colour, including a true-colour or index white or black, keeps its RGB.
-pub fn display_rgb(c: Rgb, aci7: bool, background: Rgb) -> Rgb {
-    if !aci7 {
-        c
-    } else if background.luma() < 0.5 {
-        Rgb(255, 255, 255)
-    } else {
-        Rgb(0, 0, 0)
+/// How a colour goes with the ground it is drawn on.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Ground {
+    /// It is the same on every ground: a true colour, and an index with a hue.
+    #[default]
+    Same,
+    /// Colour 7: black on a light ground, white on a dark one.
+    Ink,
+    /// Colour 8, a dark grey: on a dark ground the grey as far from black as it is from white on a light one.
+    Grey,
+}
+
+impl Ground {
+    /// How `c` goes with it.
+    pub fn of(c: Color) -> Ground {
+        match c {
+            Color::ByLayer | Color::ByBlock | Color::Index(7) => Ground::Ink,
+            Color::Index(8) => Ground::Grey,
+            Color::Index(_) | Color::True(_) => Ground::Same,
+        }
+    }
+}
+
+/// Display colour of `c` on `background`, as CAD programs draw it: [`Ground`] says which colours turn with it.
+pub fn display_rgb(c: Rgb, ground: Ground, background: Rgb) -> Rgb {
+    let dark = background.luma() < 0.5;
+    match ground {
+        Ground::Ink if dark => Rgb(255, 255, 255),
+        Ground::Ink => Rgb::BLACK,
+        Ground::Grey if dark => Rgb(255 - c.0, 255 - c.1, 255 - c.2),
+        Ground::Grey | Ground::Same => c,
     }
 }
 
@@ -313,10 +343,13 @@ mod tests {
 
     #[test]
     fn white_flips_on_light_background() {
-        assert_eq!(display_rgb(Rgb(255, 255, 255), true, Rgb(255, 255, 255)), Rgb(0, 0, 0));
-        assert_eq!(display_rgb(Rgb(255, 255, 255), true, Rgb(33, 40, 48)), Rgb(255, 255, 255));
+        assert_eq!(display_rgb(Rgb(255, 255, 255), Ground::Ink, Rgb(255, 255, 255)), Rgb(0, 0, 0));
+        assert_eq!(display_rgb(Rgb(255, 255, 255), Ground::Ink, Rgb(33, 40, 48)), Rgb(255, 255, 255));
         // Only colour 7 flips: ACI 255 / true-colour white and dark index colours keep their RGB.
-        assert_eq!(display_rgb(Rgb(255, 255, 255), false, Rgb(255, 255, 255)), Rgb(255, 255, 255));
-        assert_eq!(display_rgb(aci_rgb(250), false, Rgb(33, 40, 48)), aci_rgb(250));
+        assert_eq!(display_rgb(Rgb(255, 255, 255), Ground::Same, Rgb(255, 255, 255)), Rgb(255, 255, 255));
+        assert_eq!(display_rgb(aci_rgb(250), Ground::Same, Rgb(33, 40, 48)), aci_rgb(250));
+        // The dark grey keeps its colour on paper, and is a light grey on a dark sheet.
+        assert_eq!(display_rgb(aci_rgb(8), Ground::of(Color::Index(8)), Rgb(255, 255, 255)), aci_rgb(8));
+        assert_eq!(display_rgb(aci_rgb(8), Ground::of(Color::Index(8)), Rgb(20, 22, 25)), Rgb(190, 190, 190));
     }
 }

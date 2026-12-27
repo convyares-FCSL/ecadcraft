@@ -303,7 +303,7 @@ impl<'a> PickSelect<'a> {
         }
         let p = ui.painter();
         if at {
-            p.rect_filled(rect, corner(radius::FIELD), color(s.accent_soft));
+            crate::prim::picked(p, rect, radius::FIELD);
         } else if r.hovered() {
             p.rect_filled(rect, corner(radius::FIELD), color(s.hover));
         }

@@ -862,7 +862,7 @@ let f = FontId::new(12.0, FontFamily::Proportional);",
             ("let f = egui::FontId::proportional(12.0);", 1),
             ("let f = egui::FontId::monospace(12.0);", 1),
             ("let r = egui::Rounding::same(2.0);", 1),
-            ("let c = theme::Tokens::get().text;", 1),
+            ("let c = theme::Colours::get().text;", 1),
             (
                 "// Color32::from_rgb(1, 2, 3) in a comment
 let c = ecad_widgets::color(SHELL.text);",
@@ -872,6 +872,40 @@ let c = ecad_widgets::color(SHELL.text);",
         ];
         for (text, n) in rows {
             assert_eq!(local_style_places("crates/ecad-app/src/x.rs", text).len(), *n, "{text}");
+        }
+    }
+
+    /// The UI, its kit and the canvas write no colour in, and fade one by a named step; the tables, colours made of what
+    /// another holds, tests and comments are not counted.
+    #[test]
+    fn written_in_colours_and_fades_are_found() {
+        let rows: &[(&str, usize)] = &[
+            ("let c = Color32::from_rgb(1, 2, 3);", 1),
+            ("let c = Color32::from_rgba_unmultiplied(\n    0x10,\n    c.g,\n    c.b,\n    c.a);", 1),
+            ("let c = Color32::from_rgb(c.0, c.1, c.2);", 0),
+            ("let c = egui::Color32::BLACK;", 1),
+            ("let c = Color32::LIGHT_BLUE;", 1),
+            ("let c = Color32::TRANSPARENT; let d = Color32::PLACEHOLDER;", 0),
+            ("fn f(c: Color32) -> Color32 { c }", 0),
+            ("let c = Color32::from_black_alpha(shade);", 1),
+            ("let c = Color32::from_white_alpha(120);", 1),
+            ("let c = Color::hex(0x112233);", 1),
+            ("let c = Rgb(0, 0, 0);", 1),
+            ("let Rgb(r, g, b) = c; let d = Rgb(r, g, b);", 0),
+            ("let c = ink.gamma_multiply(0.6);", 1),
+            ("let c = ink.gamma_multiply(fade::QUIET);", 0),
+            ("let c = ink.at_percent(18);", 1),
+            ("let c = ink.at_percent(s.pill_percent);", 0),
+            ("// Color32::BLACK", 0),
+            ("fn f() {}\n#[cfg(test)]\nmod tests {\n    const C: Color32 = Color32::WHITE;\n}", 0),
+        ];
+        for (text, n) in rows {
+            for rel in ["crates/ecad-app/src/x.rs", "crates/ecad-widgets/src/x.rs", "crates/ecad-canvas/src/view/x.rs"] {
+                assert_eq!(written_colour_places(rel, text).len(), *n, "{rel}: {text}");
+            }
+            for table in ["crates/ecad-widgets/src/tokens/shell.rs", "crates/ecad-canvas/src/view/theme.rs"] {
+                assert_eq!(written_colour_places(table, text).len(), 0, "{table}: {text}");
+            }
         }
     }
 
@@ -1287,7 +1321,7 @@ ui.add_space(4.0);"
         assert_eq!(list.written(&text), text);
     }
 
-    /// Any UI file that uses `egui::TextEdit` or a `ComboBox` fails `layers`: no file is exempt.
+    /// Any UI file that uses `egui::TextEdit`, a `ComboBox` or egui's own tick box fails `layers`: no file is exempt.
     #[test]
     fn a_new_ui_file_with_a_raw_text_edit_fails_layers() {
         let tmp = tempfile::Builder::new().prefix("ecad-xtask-raw-").tempdir().unwrap();
@@ -1315,6 +1349,8 @@ ui.add_space(4.0);"
             raw_control_places("x.rs", "// egui::ComboBox::from_id_salt(1)\nlet c = ecad_widgets::control::Select::new(&mut i, &o, \"n\");").len(),
             0
         );
+        let ticks = "fn f(ui: &mut egui::Ui) {\nui.checkbox(&mut a, \"A\");\nui.add(egui::Checkbox::new(&mut a, \"A\"));\necad_widgets::prim::Checkbox::new(&mut a, \"A\").show(ui);\n}";
+        assert_eq!(raw_control_places("x.rs", ticks).len(), 2, "egui's own tick boxes, not ours");
     }
 
     /// Core and Engine crates may not depend on ECAD's UI kit or the egui family.

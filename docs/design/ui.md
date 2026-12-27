@@ -68,7 +68,10 @@ The layout is pure arithmetic from the window's size and the shell state to a re
 - **The right panel is details only, never navigation.** Its rail has one labelled button per tab (Device,
   Layout, Checks); Checks carries a dot when there are problems. While a symbol is being placed, the panel
   describes the device about to be placed and what the click changes.
-- **The sheet colour** (Paper, Follow, Dark) changes the screen only. PDFs and prints always use paper colours.
+- **Themes are one list of tables** (`ecad_widgets::tokens::THEMES`). Each says its name, whether it is light or dark, its colours and
+  the page it goes with; nothing asks for a theme by name, so the bottom bar, Settings and the defaults offer a new one as it
+  is added. The bottom bar lists them all, and Auto. The button at the top right switches between the person's default light and
+  default dark theme, and Auto uses the same two. The page's colour is on screen only: PDFs and prints are always on white.
 - **Settings is a place you visit, not a workspace.** It opens from the project menu over the window, keeps the
   same top and bottom bars, and Esc goes back.
 - **Workspaces change only the main view and the ribbon.** Everything else stays where it is, so nothing is

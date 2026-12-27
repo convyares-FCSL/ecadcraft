@@ -488,7 +488,7 @@ impl App {
             painter.rect(
                 to,
                 ecad_widgets::style::corner(radius::TILE),
-                ecad_widgets::color(s.accent).gamma_multiply(0.12),
+                ecad_widgets::color(s.accent).gamma_multiply(ecad_widgets::tokens::fade::TINT),
                 Stroke::new(line::EMPHASIS_PX, ecad_widgets::color(s.accent)),
                 StrokeKind::Inside,
             );

@@ -206,8 +206,8 @@ fn route_colour(h: &mut H, w: WireId) -> Option<Color> {
 fn each_project_keeps_its_own_sheet() {
     let (mut dark, w) = colour_page(0x40_0010, "GNYE");
     let (mut paper, w2) = colour_page(0x40_0011, "GNYE");
-    assert_eq!(dark.run("canvassheet", json!({"dark": true})).unwrap()["changed"], json!(true));
-    assert_eq!(dark.run("canvassheet", json!({"dark": true})).unwrap()["changed"], json!(false), "already dark");
+    assert_eq!(dark.run("canvassheet", json!({"sheet": "dark"})).unwrap()["changed"], json!(true));
+    assert_eq!(dark.run("canvassheet", json!({"sheet": "dark"})).unwrap()["changed"], json!(false), "already dark");
     let pe = ecad_model::palette::wire::PE;
     assert_eq!(route_colour(&mut dark, w), Some(Color::True(rgb(pe.dark.solid))));
     assert_eq!(route_colour(&mut paper, w2), Some(Color::True(rgb(pe.paper.solid))), "the other project stays on paper");
@@ -228,8 +228,10 @@ fn each_project_keeps_its_own_sheet() {
     assert!(printed.model.iter().any(|e| e.common.color == Color::True(rgb(pe.paper.solid))), "the print draws the paper green");
     assert!(printed.model.iter().all(|e| e.common.color != Color::True(rgb(pe.dark.solid))), "never the dark one");
     // And back.
-    assert_eq!(dark.run("canvassheet", json!({"dark": false})).unwrap()["changed"], json!(true));
+    assert_eq!(dark.run("canvassheet", json!({"sheet": "white"})).unwrap()["changed"], json!(true));
     assert_eq!(route_colour(&mut dark, w), Some(Color::True(rgb(pe.paper.solid))));
+    let refused = dark.run("canvassheet", json!({"sheet": "cream"})).unwrap_err().to_string();
+    assert!(refused.contains("white, dark"), "{refused}");
 }
 
 #[test]

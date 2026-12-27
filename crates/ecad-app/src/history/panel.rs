@@ -558,7 +558,7 @@ impl HistoryPanel {
             let y = rect.center().y;
             let live = b.status == BranchStatus::Open;
             if b.current {
-                p.rect_filled(rect, 0.0, c(s.accent_soft));
+                ecad_widgets::prim::picked(&p, rect, 0.0);
             } else if resp.hovered() {
                 p.rect_filled(rect, 0.0, c(s.hover));
             }
@@ -617,7 +617,7 @@ impl HistoryPanel {
         // Merged and archived branches are listed on request.
         ui.horizontal(|ui| {
             ui.add_space(INDENT);
-            if ui.checkbox(&mut self.show.archived, RichText::new(tr!("history.panel.show_merged_and_archived")).small()).changed() {
+            if ecad_widgets::prim::Checkbox::new(&mut self.show.archived, tr!("history.panel.show_merged_and_archived")).show(ui).changed() {
                 self.invalidate();
             }
         });
@@ -709,7 +709,10 @@ impl HistoryPanel {
             let x = ui.max_rect().left() + 10.0;
             ui.painter().line_segment(
                 [pos2(x, top), pos2(x, bottom)],
-                Stroke::new(ecad_widgets::tokens::line::EMPHASIS_PX, ecad_widgets::color(ecad_widgets::SHELL.accent).gamma_multiply(0.7)),
+                Stroke::new(
+                    ecad_widgets::tokens::line::EMPHASIS_PX,
+                    ecad_widgets::color(ecad_widgets::SHELL.accent).gamma_multiply(ecad_widgets::tokens::fade::QUIET),
+                ),
             );
         }
         // Show the rows already read first; past them, read the next page.
@@ -750,8 +753,7 @@ impl HistoryPanel {
         let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), ENTRY_ROW_H), Sense::click());
         let p = ui.painter_at(rect);
         if picked {
-            p.rect_filled(rect, 0.0, c(s.accent_soft));
-            p.rect_filled(egui::Rect::from_min_size(rect.min, vec2(ecad_widgets::tokens::line::CURRENT_BAR_PX, rect.height())), 0.0, c(s.accent));
+            ecad_widgets::prim::picked(&p, rect, 0.0);
         } else if resp.hovered() {
             p.rect_filled(rect, 0.0, c(s.hover));
         }
@@ -814,7 +816,7 @@ impl HistoryPanel {
             let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), ENTRY_ROW_H), Sense::click());
             let p = ui.painter_at(rect);
             if picked {
-                p.rect_filled(rect, 0.0, c(s.accent_soft));
+                ecad_widgets::prim::picked(&p, rect, 0.0);
             } else if resp.hovered() {
                 p.rect_filled(rect, 0.0, c(s.hover));
             }

@@ -332,7 +332,7 @@ pub(crate) fn show(t: &mut App, ctx: &egui::Context, under: Rect) {
         let _ = ui.interact(under, egui::Id::unique("ecad.home.ground"), Sense::click_and_drag());
         let round = ecad_widgets::style::corner(radius::CARD);
         ui.painter().add(ecad_widgets::style::shadow().as_shape(panel, round));
-        ui.painter().rect(panel, round, col(s.panel), Stroke::new(line::HAIRLINE_PX, col(s.line)), StrokeKind::Inside);
+        ui.painter().rect(panel, round, col(s.panel), Stroke::new(line::HAIRLINE_PX, col(s.line_strong)), StrokeKind::Inside);
         ui.interact(panel, egui::Id::unique("ecad.home.panel"), Sense::hover())
             .widget_info(|| egui::WidgetInfo::labeled(egui::Role::Dialog, true, crate::text::label(title_bar::HOME)));
         let head = Rect::from_min_size(panel.min, vec2(panel.width(), HEAD_H));

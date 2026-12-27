@@ -196,12 +196,18 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, rect: Rect) {
     {
         settings = true;
     }
-    // The light/dark switch: shows the theme it turns to (Settings ▸ Appearance chooses it too).
+    // The light/dark button: shows what it turns to, the default light theme or the default dark one.
     let theme_rect = square(gear.left() - space::XXS - BUTTON, BUTTON);
-    let dark = t.shell.state.theme == crate::shell::state::Theme::Dark;
-    let (theme_icon, theme_words) = if dark { (Icon::Sun, tr!("shell.title_bar.to_light")) } else { (Icon::Moon, tr!("shell.title_bar.to_dark")) };
-    if bar::icon_button(ui, theme_rect, theme_icon, theme_words, size::ICON, true).on_hover_text(theme_words).clicked() {
-        t.shell.state.theme = if dark { crate::shell::state::Theme::Light } else { crate::shell::state::Theme::Dark };
+    let dark = ecad_widgets::SHELL.dark;
+    let to = crate::shell::theme::name(t.shell.state.default_theme(!dark)).to_string();
+    // A click on Auto leaves it, so the tip says so.
+    let theme_words = match t.shell.state.theme {
+        crate::shell::theme::Choice::Auto => tr!("shell.title_bar.to_theme_from_auto", theme = to),
+        crate::shell::theme::Choice::One(_) => tr!("shell.title_bar.to_theme", theme = to),
+    };
+    let theme_icon = if dark { Icon::Sun } else { Icon::Moon };
+    if bar::icon_button(ui, theme_rect, theme_icon, &theme_words, size::ICON, true).on_hover_text(&theme_words).clicked() {
+        t.switch_light_dark();
     }
     let agent_rect = square(theme_rect.left() - space::XXS - BUTTON, BUTTON);
     // The agent icon: a button named by the state's words, in the state's colour with its status

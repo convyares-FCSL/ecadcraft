@@ -3,7 +3,7 @@
 //! the drawing style resolves text and frames on top of it. A test compares every row of the "Drawing
 //! style" section of the design tokens document with these constants.
 //!
-//! - [`sheet`]: the paper and dark sheet colour sets, and which meanings print.
+//! - [`sheet`]: the white and dark sheet colour sets, and which meanings print.
 //! - [`marker`]: the shape and screen size of each canvas marker.
 //! - [`wire`]: default wire type colours and the two-colour dash.
 //! - [`sheet_font`]: the embedded sheet font.
@@ -48,6 +48,21 @@ impl Color {
     pub const fn at_percent(self, percent: u8) -> Self {
         let p = if percent > 100 { 100 } else { percent } as u32;
         Self { a: ((255 * p + 50) / 100) as u8, ..self }
+    }
+
+    /// This colour as it is seen over the opaque `ground`.
+    ///
+    /// # Example
+    /// ```
+    /// use ecad_model::palette::Color;
+    /// assert_eq!(Color::hex(0x000000).at_percent(20).over(Color::hex(0xFFFFFF)), Color::hex(0xCCCCCC));
+    /// ```
+    pub fn over(self, ground: Color) -> Color {
+        let mix = |c: u8, g: u8| {
+            let (c, g, a) = (u32::from(c), u32::from(g), u32::from(self.a));
+            u8::try_from((c * a + g * (255 - a) + 127) / 255).unwrap_or(u8::MAX)
+        };
+        Color { r: mix(self.r, ground.r), g: mix(self.g, ground.g), b: mix(self.b, ground.b), a: 255 }
     }
 
     /// `#RRGGBB`, upper case; the alpha is not written (see [`Color::to_token`]).

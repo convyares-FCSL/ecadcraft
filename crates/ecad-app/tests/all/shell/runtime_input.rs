@@ -459,11 +459,11 @@ fn theme_and_language_switches_keep_ecads_fonts_and_the_script_fallbacks() {
         chain
     };
     let en = check(&mut h, "at start");
-    h.state_mut().shell.state.theme = ecad_app::shell::state::Theme::Light;
+    h.state_mut().shell.state.theme = ecad_app::shell::theme::Choice::One(ecad_widgets::Theme::LIGHT);
     check(&mut h, "light theme");
     h.state_mut().shell.state.language = ecad_app::languages::Language::German;
     assert_eq!(check(&mut h, "German"), en, "one set of faces for every language");
-    h.state_mut().shell.state.theme = ecad_app::shell::state::Theme::Dark;
+    h.state_mut().shell.state.theme = ecad_app::shell::theme::Choice::One(ecad_widgets::Theme::DARK);
     h.state_mut().shell.state.language = ecad_app::languages::Language::English;
     assert_eq!(check(&mut h, "back to English, dark"), en);
 }
@@ -595,7 +595,7 @@ fn menus() -> Vec<(ecad_app::shell::Tab, String, Option<&'static str>)> {
         (format!("{} {}", ecad_app::shell::ribbon::TILE, Workspace::Draw.label()), None),
         (ecad_app::shell::ribbon::SEARCH.to_string(), None),
         (ecad_app::shell::ribbon::SEARCH.to_string(), Some("coil")),
-        (status_bar::SHEET_COLOUR.to_string(), None),
+        (status_bar::theme_button(ecad_app::shell::theme::Choice::default()), None),
         ("Zoom".to_string(), None),
         (ecad_app::shell::filter::FILTERS.to_string(), None),
         (status_bar::ADD_PAGE.to_string(), None),

@@ -1155,8 +1155,7 @@ impl ProjectPanel {
         let full = Rect::from_min_max(pos2(ui.max_rect().left(), rect.top()), rect.max);
         let p = ui.painter_at(full);
         if shown {
-            p.rect_filled(full, 0.0, ecad_widgets::color(s.accent_soft));
-            p.rect_filled(Rect::from_min_size(full.min, vec2(ecad_widgets::tokens::line::CURRENT_BAR_PX, full.height())), 0.0, t.accent);
+            ecad_widgets::prim::picked(&p, full, 0.0);
         } else if resp.hovered() {
             p.rect_filled(full, 0.0, t.chrome);
         }
@@ -1169,7 +1168,7 @@ impl ProjectPanel {
             self.picked.contains(&row.id),
             t.accent,
             ecad_widgets::color(s.line_strong),
-            ecad_widgets::color(s.text_3).gamma_multiply(0.6),
+            ecad_widgets::color(s.text_3).gamma_multiply(ecad_widgets::tokens::fade::QUIET),
         );
         let mut x = check.right() + 8.0;
         if self.thumbnails {
@@ -1177,8 +1176,8 @@ impl ProjectPanel {
             crate::shell::glyphs::thumbnail(
                 &p,
                 thumb,
-                ecad_widgets::color(ecad_model::palette::sheet::THUMBNAIL_PAPER),
-                ecad_widgets::color(ecad_model::palette::sheet::THUMBNAIL_INK),
+                ecad_widgets::color(s.page.sheet),
+                ecad_widgets::color(s.page.ink_2),
                 shown.then_some(t.accent),
             );
             x = thumb.right() + 8.0;
@@ -1211,8 +1210,7 @@ impl ProjectPanel {
         let p = ui.painter_at(full);
         let dragging = self.drag.is_some_and(|d| d.page == row.id);
         if active {
-            p.rect_filled(full, 0.0, ecad_widgets::color(s.accent_soft));
-            p.rect_filled(Rect::from_min_size(full.min, vec2(ecad_widgets::tokens::line::CURRENT_BAR_PX, full.height())), 0.0, t.accent);
+            ecad_widgets::prim::picked(&p, full, 0.0);
         } else if picked {
             p.rect_filled(full, 0.0, ecad_widgets::color(if resp.hovered() { s.hover } else { s.raised }));
         } else if resp.hovered() {
@@ -1221,7 +1219,7 @@ impl ProjectPanel {
         if self.armed && self.cursor == Some(i) {
             p.rect_stroke(full.shrink(0.5), 0.0, Stroke::new(ecad_widgets::tokens::line::HAIRLINE_PX, t.accent), egui::StrokeKind::Inside);
         }
-        let fade = |c: Color32| if dragging { c.gamma_multiply(0.5) } else { c };
+        let fade = |c: Color32| if dragging { c.gamma_multiply(ecad_widgets::tokens::fade::HALF) } else { c };
         let y = rect.center().y;
         // The checkbox: ticks the page for the footer's actions.
         let check = Rect::from_center_size(pos2(rect.left() + 10.0, y), egui::Vec2::splat(MARK));
@@ -1231,19 +1229,13 @@ impl ProjectPanel {
             picked,
             t.accent,
             ecad_widgets::color(s.line_strong),
-            ecad_widgets::color(s.text_3).gamma_multiply(0.6),
+            ecad_widgets::color(s.text_3).gamma_multiply(ecad_widgets::tokens::fade::QUIET),
         );
         let mut x = check.right() + 8.0;
         if self.thumbnails {
             let thumb = Rect::from_min_size(pos2(x, y - THUMB.y / 2.0), THUMB);
             let outline = active.then_some(t.accent);
-            crate::shell::glyphs::thumbnail(
-                &p,
-                thumb,
-                ecad_widgets::color(ecad_model::palette::sheet::THUMBNAIL_PAPER),
-                ecad_widgets::color(ecad_model::palette::sheet::THUMBNAIL_INK),
-                outline,
-            );
+            crate::shell::glyphs::thumbnail(&p, thumb, ecad_widgets::color(s.page.sheet), ecad_widgets::color(s.page.ink_2), outline);
             x = thumb.right() + 8.0;
         }
         let font = crate::shell::bar::font(ui, ecad_widgets::tokens::ui_type::BODY);

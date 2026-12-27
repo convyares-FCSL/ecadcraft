@@ -47,10 +47,7 @@ impl CadApp {
 
     fn frame_input(&mut self, ctx: &egui::Context, output: FrameOutput) -> FrameInput {
         self.keep_fired_edits(ctx, &output.fired);
-        let mode = match self.ui.theme.resolve(ctx.system_theme()) {
-            egui::Theme::Light => craft_theme::Mode::Light,
-            egui::Theme::Dark => craft_theme::Mode::Dark,
-        };
+        let mode = if self.options.colours.dark { craft_theme::Mode::Dark } else { craft_theme::Mode::Light };
         let root = RootEnv::new().mode(mode).scale(Scale::new(self.options.interface_scale));
         FrameInput::new(root).commands(CommandInput::new().overrides(command_overrides())).host(Arc::clone(&self.framework_host))
     }

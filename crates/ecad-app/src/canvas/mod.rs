@@ -1,6 +1,6 @@
 //! The canvas: ECAD's painter layer over the page, which the page view draws through
 //! its drawing seam. It sets the page view's drawing-area preferences from the
-//! tokens (the paper or dark sheet, the selection colour, no grid), then
+//! tokens (the theme's page, the selection colour, no grid), then
 //! paints what the page view's marks cannot: the sheet's surround and shadow, the 5 mm dot grid, the
 //! error and warning markers, the provisional underline, the dashed outlines of a device's other
 //! placements on the page, and the companion leader line. Wire colours are drawing content (they
@@ -27,61 +27,14 @@ pub(crate) mod markers;
 pub(crate) mod selection;
 pub(crate) mod sheet;
 
-use ecad_text_macros::tr;
 use std::sync::{Arc, Mutex, PoisonError};
 
 use ecad_canvas::doc::Handle;
 use eframe::egui::{self, Rect};
-use serde::{Deserialize, Serialize};
 
 pub use selection::{Related, related};
 
 use crate::shell::app::App;
-
-/// The `ui.sheet` command (Text panel ▸ Commands): `ui.sheet paper|follow|dark`, or alone to
-/// switch between paper and dark.
-pub(crate) const SHEET_COMMAND: &str = "ui.sheet";
-
-/// Which sheet the page is drawn on: a viewing
-/// preference of the person, kept with the shell state (eframe storage), never in the project.
-/// It changes the screen only: PDFs and prints always use the paper colours.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub enum Sheet {
-    /// Always light.
-    #[default]
-    Paper,
-    /// The interface theme: dark in the dark interface, paper in the light one.
-    Follow,
-    /// Always dark.
-    Dark,
-}
-
-impl Sheet {
-    /// The three choices, in the menu's order.
-    pub const ALL: [Sheet; 3] = [Sheet::Paper, Sheet::Follow, Sheet::Dark];
-
-    /// Whether the page is drawn dark in the interface theme in use ([`ecad_widgets::theme`]).
-    pub fn is_dark(self) -> bool {
-        match self {
-            Sheet::Paper => false,
-            Sheet::Dark => true,
-            Sheet::Follow => ecad_widgets::theme() == ecad_widgets::Theme::Dark,
-        }
-    }
-
-    /// The sheet's tokens in the interface theme in use.
-    pub fn tokens(self) -> &'static ecad_model::palette::Sheet {
-        if self.is_dark() { &ecad_model::palette::sheet::DARK } else { &ecad_model::palette::sheet::PAPER }
-    }
-
-    pub fn word(self) -> &'static str {
-        match self {
-            Sheet::Paper => "paper",
-            Sheet::Follow => "follow",
-            Sheet::Dark => "dark",
-        }
-    }
-}
 
 /// The readable zoom a page first opens at: a tag is this tall, px.
 pub const TAG_PX: f64 = 13.0;
@@ -101,8 +54,8 @@ pub struct State {
     pub leader: Option<leader::Leader>,
 }
 
-/// The cache key: project serial, change count, page, selection, dark sheet, what Show picks out.
-type Key = (u64, u64, Option<ecad_model::PageId>, Vec<Handle>, bool, Option<ecad_engine::pointer::shown::Shown>);
+/// The cache key: project serial, change count, page, selection, the sheet, what Show picks out.
+type Key = (u64, u64, Option<ecad_model::PageId>, Vec<Handle>, &'static str, Option<ecad_engine::pointer::shown::Shown>);
 
 /// The page's painted content, in drawing units.
 #[derive(Debug, Clone, Default)]
@@ -151,7 +104,7 @@ pub fn paint(t: &mut App, ui: &mut egui::Ui, page_rect: Option<Rect>) {
     if picked && let Some(companion) = t.shell.slots.and_then(|s| s.companion) {
         st.leader = leader_to_selection(t, &xf, companion, now);
     }
-    let sheet = t.shell.state.sheet.tokens();
+    let sheet = ecad_widgets::SHELL.page;
     let painter = ui.painter_at(rect.intersect(page_rect));
     let grid = t.shell.state.grid.then(|| {
         let d = t.cad.session.drafting_settings();
@@ -166,13 +119,35 @@ pub fn paint(t: &mut App, ui: &mut egui::Ui, page_rect: Option<Rect>) {
     }
 }
 
-/// The sheet's colours, the selection colour and the connection points' rings, every frame (cheap assignments). ECAD
-/// draws the sheet's grid itself, so the canvas's own stays off.
+/// The page view's colours, from the theme: the marks on the sheet are the sheet's, the boxes by the pointer the shell's.
+fn colours() -> ecad_canvas::view::theme::Colours {
+    let (s, page) = (ecad_widgets::SHELL, ecad_widgets::SHELL.page);
+    let c = ecad_widgets::color;
+    ecad_canvas::view::theme::Colours {
+        dark: s.dark,
+        sheet: c(page.sheet),
+        ink: c(page.ink),
+        selection: c(page.selection),
+        held: c(page.error),
+        near: c(page.warning),
+        attached: c(page.wire_end_attached),
+        ground: c(s.panel),
+        edge: c(s.line_strong),
+        field: c(s.raised),
+        chosen: c(s.accent_soft.over(s.panel)),
+        text: c(s.text),
+        text_2: c(s.text_2),
+        text_3: c(s.text_3),
+        accent: c(s.accent_text),
+        refused: c(s.error),
+    }
+}
+
+/// The page view's colours, every frame (cheap assignments). ECAD draws the sheet's grid itself, so the canvas's own
+/// stays off.
 fn apply_preferences(t: &mut App) {
-    let sheet = t.shell.state.sheet;
-    let tokens = sheet.tokens();
-    t.cad.options.background = Some(ecad_widgets::color(tokens.sheet));
-    t.cad.options.selection_color = Some(ecad_widgets::color(tokens.selection));
+    let tokens = ecad_widgets::SHELL.page;
+    t.cad.options.colours = colours();
     // The project is projected in the colours of the sheet it is shown on: tell it, and redraw,
     // on a change. With no page window open there is nothing to redraw; the sheet is kept for the
     // next page shown.
@@ -180,7 +155,7 @@ fn apply_preferences(t: &mut App) {
         && p.read(&mut t.cad.session, |p, _| *p.display.sheet != *tokens).unwrap_or(false)
         && ecad_engine::commands::call::<ecad_engine::cables::draw::Canvassheet>(
             &mut t.cad.session,
-            ecad_engine::cables::draw::CanvassheetParams { dark: sheet.is_dark() },
+            ecad_engine::cables::draw::CanvassheetParams { sheet: tokens.word.into() },
         )
         .is_err()
     {
@@ -213,7 +188,7 @@ fn refresh(t: &mut App, st: &mut State) -> bool {
         st.page = PageData::default();
         return false;
     };
-    let key: Key = (serial, count, page, selection.clone(), t.shell.state.sheet.is_dark(), t.shown_now());
+    let key: Key = (serial, count, page, selection.clone(), ecad_widgets::SHELL.page.word, t.shown_now());
     if st.key.as_ref() == Some(&key) {
         return false;
     }
@@ -287,29 +262,4 @@ fn first_open_zoom(t: &mut App, st: &mut State, rect: Rect) {
 /// print). Whether it is registered.
 pub fn register_sheet_faces() -> bool {
     ecad_engine::styles::draw::register_sheet_font()
-}
-
-/// Whether `line` is the `ui.sheet` command.
-pub(crate) fn is_sheet_command(line: &str) -> bool {
-    line.split_whitespace().next().is_some_and(|w| w.eq_ignore_ascii_case(SHEET_COMMAND))
-}
-
-impl App {
-    /// `ui.sheet [paper|dark]`: the sheet the page is drawn on; the reply says which it is now.
-    pub fn sheet_command(&mut self, line: &str) {
-        let arg = line.split_whitespace().nth(1).map(str::to_ascii_lowercase);
-        let sheet = match arg.as_deref() {
-            Some("paper" | "light") => Sheet::Paper,
-            Some("follow") => Sheet::Follow,
-            Some("dark") => Sheet::Dark,
-            None if self.shell.state.sheet.is_dark() => Sheet::Paper,
-            None => Sheet::Dark,
-            Some(other) => {
-                self.developer.reply = vec![tr!("canvas.ui_sheet_takes_paper_follow_or", other = format!("{:?}", other))];
-                return;
-            }
-        };
-        self.shell.state.sheet = sheet;
-        self.developer.reply = vec![tr!("canvas.the_page_is_drawn_on_the", sheet = sheet.word().to_string())];
-    }
 }

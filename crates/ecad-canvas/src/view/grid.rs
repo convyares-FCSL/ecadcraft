@@ -4,13 +4,18 @@
 use egui::{Shape, Stroke};
 
 use super::CadApp;
-use super::theme::Tokens;
+use super::theme::Colours;
 use super::xf::Xf;
 use crate::own::geom::{Bounds2, Vec2};
 use crate::own::session::from_degrees;
 
 /// Grid lines nearer to each other than this many screen points are thinned out.
 const NEAREST: f64 = 8.0;
+
+/// How far a grid line, every so many of them, and an axis are from the sheet towards its ink.
+pub(super) const MINOR: f32 = 0.05;
+pub(super) const MAJOR: f32 = 0.11;
+const AXIS: f32 = 0.3;
 
 /// `unit` made larger, five times at a go, until its lines are far enough apart.
 fn thinned(unit: f64, scale: f64) -> f64 {
@@ -35,7 +40,7 @@ fn lines_in(area: &Bounds2, unit: f64) -> Option<((i64, i64), (i64, i64))> {
 }
 
 pub(super) fn draw_grid(app: &CadApp, p: &egui::Painter, xf: &Xf) {
-    let t = Tokens::get();
+    let t = Colours::get();
     let s = app.session.drafting_settings();
     if s.gridmode
         && let Ok(d) = app.session.doc()
@@ -44,7 +49,7 @@ pub(super) fn draw_grid(app: &CadApp, p: &egui::Painter, xf: &Xf) {
         let angle = from_degrees(d.header.f64("SNAPANG", 0.0));
         let unit = thinned(if s.gridunit.x == 0.0 { s.snapunit.x } else { s.gridunit.x }, xf.scale);
         let nth = i64::from(s.gridmajor.max(1));
-        let stroke = |i: i64| Stroke::new(1.0, if i % nth == 0 { t.grid_major } else { t.grid_minor });
+        let stroke = |i: i64| Stroke::new(1.0, t.tint(if i % nth == 0 { MAJOR } else { MINOR }));
         // Laid out in the grid's own directions, then turned with it.
         let area = Bounds2::from_points(xf.world_bounds().corners().map(|p| (p - origin).rotate(-angle)));
         let at = |x: f64, y: f64| xf.to_screen(origin + Vec2::new(x, y).rotate(angle));
@@ -55,8 +60,8 @@ pub(super) fn draw_grid(app: &CadApp, p: &egui::Painter, xf: &Xf) {
         }
     }
     let zero = xf.to_screen(Vec2::ZERO);
-    p.hline(xf.rect.x_range(), zero.y, Stroke::new(1.0, t.axis_x));
-    p.vline(zero.x, xf.rect.y_range(), Stroke::new(1.0, t.axis_y));
+    p.hline(xf.rect.x_range(), zero.y, Stroke::new(1.0, t.tint(AXIS)));
+    p.vline(zero.x, xf.rect.y_range(), Stroke::new(1.0, t.tint(AXIS)));
 }
 
 #[cfg(test)]

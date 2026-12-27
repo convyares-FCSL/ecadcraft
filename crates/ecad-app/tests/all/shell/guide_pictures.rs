@@ -12,10 +12,11 @@ use ecad_app::commands::actions;
 use ecad_app::library::search::Pick;
 use ecad_app::shell::app::App;
 use ecad_app::shell::cards::Card;
-use ecad_app::shell::state::Theme;
+use ecad_app::shell::theme::Choice;
 use ecad_canvas::Input;
 use ecad_canvas::geom::{Bounds2, Vec2};
 use ecad_electrical::symbols::StarterKey;
+use ecad_widgets::Theme;
 use eframe::egui::{self, Event, Modifiers, PointerButton, Pos2, Rect, vec2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
@@ -47,9 +48,9 @@ struct Picture {
 impl Picture {
     /// Its files, and the theme each is taken in.
     fn files(&self) -> Vec<(Theme, String)> {
-        let mut files = vec![(Theme::Light, format!("{}.png", self.name))];
+        let mut files = vec![(Theme::LIGHT, format!("{}.png", self.name))];
         if self.window {
-            files.push((Theme::Dark, format!("{}-dark.png", self.name)));
+            files.push((Theme::DARK, format!("{}-dark.png", self.name)));
         }
         files
     }
@@ -222,7 +223,7 @@ impl Stage {
         let deltas = Deltas::default();
         let folder = tempfile::tempdir().unwrap();
         let mut app = rev3_app();
-        app.shell.state.theme = theme;
+        app.shell.state.theme = Choice::One(theme);
         // Neither is printed.
         (app.shell.state.grid, app.shell.state.points) = (false, false);
         let mut h = Harness::builder()

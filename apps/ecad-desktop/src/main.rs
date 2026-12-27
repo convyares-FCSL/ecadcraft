@@ -17,7 +17,7 @@
 #![cfg_attr(all(target_os = "windows", not(debug_assertions)), windows_subsystem = "windows")]
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unimplemented, clippy::todo, clippy::unreachable)]
 
-use craft_platform::appearance::SystemReader;
+use craft_platform::appearance::{self, SystemReader};
 use ecad_app::shell::app::{App, TITLE};
 use ecad_desktop::startup::{Adapter, StartupTiming, Step, preferred_folder};
 use ecad_desktop::surface;
@@ -25,8 +25,9 @@ use ecad_desktop::window::{self, STENCIL_BITS};
 use ecad_desktop::{Invocation, USAGE, parse_args, switch};
 use eframe::egui;
 
-/// The app, start-up timing, the first launch's fit, the system's animation setting (read
-/// once a frame into `CadApp::system_animations`, so reduced motion stills what moves), and the
+/// The app, start-up timing, the first launch's fit, the system's animation and light or dark setting (read
+/// once a frame into `CadApp::system_animations`, so reduced motion stills what moves, and `App::computer_dark`, which the
+/// Auto theme follows), and the
 /// system's file pickers the app asks for (shown at the end of each frame, never blocking it), and the window's last state
 /// that can be restored.
 struct Desktop(App, Option<Timing>, window::FirstFit, SystemReader, craft_dialogs::service::FilePanels, window::LastWindow);
@@ -49,7 +50,13 @@ impl eframe::App for Desktop {
             }
         }
         self.5.look(ctx);
-        self.0.cad.system_animations = self.3.read().reduced_motion.map(|reduced| !reduced);
+        // What the desktop's own setting says wins; where none is watched, what the window is told.
+        if let Some(theme) = ctx.system_theme() {
+            self.3.report_theme(if theme == egui::Theme::Dark { appearance::Theme::Dark } else { appearance::Theme::Light });
+        }
+        let system = self.3.read();
+        self.0.cad.system_animations = system.reduced_motion.map(|reduced| !reduced);
+        self.0.computer_dark = system.theme.map(|theme| theme == appearance::Theme::Dark);
         self.0.logic(ctx);
     }
     fn raw_input_hook(&mut self, ctx: &egui::Context, _raw: &mut egui::RawInput) {

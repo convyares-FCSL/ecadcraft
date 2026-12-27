@@ -286,8 +286,7 @@ fn row(t: &mut App, ui: &mut egui::Ui, r: &Recent, on: bool, open: Option<&str>,
     }
     let hot = |r: &egui::Response| r.hovered() || r.has_focus();
     if on {
-        ui.painter().rect_filled(rect, 0.0, ecad_widgets::color(s.accent_soft));
-        ui.painter().rect_stroke(rect, 0.0, hair(s.accent), StrokeKind::Inside);
+        prim::picked(ui.painter(), rect, 0.0);
     } else if hot(&resp) || hot(&star_resp) {
         ui.painter().rect_filled(rect, 0.0, ecad_widgets::color(s.hover));
     }

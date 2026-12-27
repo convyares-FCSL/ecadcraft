@@ -7,7 +7,7 @@ use std::sync::Arc;
 
 use super::CadApp;
 use super::rebuild::{self, MeshRequest, Poll, Request};
-use super::theme::Tokens;
+use super::theme::Colours;
 use super::xf::Xf;
 use crate::own::doc::color::Rgb;
 use crate::own::doc::{Drawing, Entity, Handle};
@@ -122,7 +122,7 @@ pub(super) fn ensure_list(app: &mut CadApp, xf: &Xf, ctx: &egui::Context) {
         ..Default::default()
     };
     if view_only {
-        let bg = Tokens::get().canvas;
+        let bg = Colours::get().sheet;
         let mesh = c.gpu.is_some().then(|| MeshRequest {
             view_center: xf.center,
             view_height: f64::from(xf.rect.height()) / xf.scale.max(1e-300),
@@ -189,7 +189,7 @@ mod tests {
             let mark = |h: &u64| Mark {
                 handle: Handle(*h),
                 color: Rgb(0, 0, 0),
-                aci7: false,
+                ground: crate::own::doc::color::Ground::Same,
                 lw: 0.0,
                 transparency: 0,
                 kind: Kind::Point,

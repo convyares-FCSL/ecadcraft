@@ -439,7 +439,11 @@ pub fn show(ui: &mut egui::Ui, b: &mut Builder, info: &Info) -> Vec<Act> {
 
     if let Source::Make { page_number, replace, .. } = &mut b.draft.source {
         ui.add_space(space::M);
-        let r = ui.checkbox(replace, tr!("library.details.replace_the_drawing_on_page_page", page_number = page_number.to_string()));
+        let r = ecad_widgets::prim::Checkbox::new(
+            replace,
+            &tr!("library.details.replace_the_drawing_on_page_page", page_number = page_number.to_string()),
+        )
+        .show(ui);
         ecad_widgets::prim::author_id(&r, REPLACE);
     }
     if let Some(e) = &b.refusal {

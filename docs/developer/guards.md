@@ -52,12 +52,18 @@ with them. [`architecture.md`](architecture.md#the-layers) gives the rules in fu
 
 ## UI style
 
-`ui_style.rs`, run on App and Programs sources. It prevents:
+`ui_style.rs`, run on App and Programs sources, and on the UI kit and the canvas where a line says so. It prevents:
 
 - **Local styling** (`LOCAL_STYLE`): colours, fonts and corner radii written in place (`Color32::from_rgb`,
-  `FontId::new`, `CornerRadius`, egui's named colours, the page view's theme colours read directly). Colours, sizes and
+  `FontId::new`, `CornerRadius`, egui's named colours, the page view's colours read directly). Colours, sizes and
   fonts come from the `ecad-widgets` tokens. A plain ban.
-- **Raw value controls** (`RAW_CONTROL`): `egui::TextEdit` and `egui::ComboBox`, in any file. Panels and dialogs
+- **Written-in colours** (`written_colour_places`), in the UI kit and the canvas too: a colour made of plain numbers
+  (`Color32::from_rgb`, `Color::hex`, `Rgb`), black, white and egui's named colours at any strength (`Color32::BLACK`,
+  `from_black_alpha`), and a fade by a plain number (`gamma_multiply(0.6)`, `at_percent(18)`), so that every theme is a
+  table and nothing beside it. The tables are `COLOUR_TABLES`: the `ecad-widgets` tokens, the colours the canvas starts
+  with, and a drawing's own numbered colours. How strong a fade is, is a step of `ecad_widgets::tokens::fade` or a named
+  `const` of the one drawing. A colour made of values something else holds passes. A plain ban.
+- **Raw value controls** (`RAW_CONTROL`): `egui::TextEdit`, `egui::ComboBox` and egui's own tick boxes, in any file. Panels and dialogs
   use `ecad_widgets::control` and `ecad_widgets::prim`, so anything the person can change looks editable and a read
   value never looks like an input ([`ui-components.md`](ui-components.md)). A plain ban: a control that is missing
   is added to `ecad-widgets` and its gallery.

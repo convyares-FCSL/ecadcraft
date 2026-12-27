@@ -585,7 +585,7 @@ impl ChecksPanel {
             ui.menu_button(RichText::new(format!("{label} \u{25be}")).small(), |ui| {
                 for k in Kind::ALL {
                     let mut on = !self.hidden.contains(&k);
-                    if ui.checkbox(&mut on, crate::checks::kind_words(k)).changed() {
+                    if ecad_widgets::prim::Checkbox::new(&mut on, &crate::checks::kind_words(k)).show(ui).changed() {
                         if on {
                             self.hidden.remove(&k);
                         } else {

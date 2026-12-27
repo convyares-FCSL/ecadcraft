@@ -61,6 +61,7 @@ pub mod status_bar;
 pub mod symbol_library;
 pub mod table_editor;
 pub(crate) mod text_panel;
+pub mod theme;
 pub mod title_bar;
 pub mod toggles;
 pub mod tool_strip;

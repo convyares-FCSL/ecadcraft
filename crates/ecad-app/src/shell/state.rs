@@ -354,25 +354,6 @@ impl RightTab {
     }
 }
 
-/// The interface theme a person chose, kept with the shell state.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub enum Theme {
-    /// Slate Dark, the default.
-    #[default]
-    Dark,
-    Light,
-}
-
-impl Theme {
-    /// The interface kit's theme.
-    pub fn ui(self) -> ecad_widgets::Theme {
-        match self {
-            Theme::Dark => ecad_widgets::Theme::Dark,
-            Theme::Light => ecad_widgets::Theme::Light,
-        }
-    }
-}
-
 /// The stored tabs whose names are tabs of the ribbon.
 fn known_tabs<'de, D: serde::Deserializer<'de>>(d: D) -> Result<BTreeMap<Workspace, Tab>, D::Error> {
     let stored = BTreeMap::<Workspace, serde_json::Value>::deserialize(d)?;
@@ -449,17 +430,20 @@ pub struct ShellState {
     pub print_regular_text: bool,
     /// What the Print window was last printed with, on this computer.
     pub print: crate::publish::to_printer::Choice,
-    /// The sheet the page is drawn on (`ui.sheet`), per person: Paper, Follow
-    /// (the interface theme) or Dark; the screen only.
-    pub sheet: crate::canvas::Sheet,
     /// The sheet's grid is shown (View ▸ Grid, the bottom bar's Grid), per person; the screen only.
     pub grid: bool,
     /// The grid is drawn as lines, not dots.
     pub grid_lines: bool,
     /// The connection points' rings are shown (View ▸ Points, the bottom bar's Points), per person; the screen only.
     pub points: bool,
-    /// The interface theme, the top bar's light/dark switch.
-    pub theme: Theme,
+    /// The theme in use, or Auto (`ui.theme`, the bottom bar, Settings ▸ Appearance), per computer.
+    pub theme: crate::shell::theme::Choice,
+    /// The default light theme and the default dark one: what the top bar's light/dark button switches between, and Auto
+    /// uses.
+    #[serde(serialize_with = "crate::shell::theme::kept::word", deserialize_with = "crate::shell::theme::kept::light")]
+    pub light_theme: ecad_widgets::Theme,
+    #[serde(serialize_with = "crate::shell::theme::kept::word", deserialize_with = "crate::shell::theme::kept::dark")]
+    pub dark_theme: ecad_widgets::Theme,
     /// The interface scale (Ctrl+= and Ctrl+-): the size of every panel,
     /// menu and dialog, 1 being the system's own.
     pub interface_scale: f32,
@@ -527,11 +511,12 @@ impl Default for ShellState {
             text_panel: false,
             print_regular_text: false,
             print: Default::default(),
-            sheet: crate::canvas::Sheet::Paper,
             grid: true,
             grid_lines: false,
             points: true,
-            theme: Theme::Dark,
+            theme: crate::shell::theme::Choice::default(),
+            light_theme: ecad_widgets::Theme::LIGHT,
+            dark_theme: ecad_widgets::Theme::DARK,
             interface_scale: 1.0,
             language: crate::languages::Language::Auto,
             settings_open_at: SettingsOpens::default(),

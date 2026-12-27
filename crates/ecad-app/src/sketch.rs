@@ -620,7 +620,7 @@ impl Board {
             }
             Some(Drag::Window(from)) => {
                 if let Some(to) = ui.input(|i| i.pointer.latest_pos()) {
-                    let fill = ecad_widgets::color(ecad_widgets::SHELL.accent_soft).gamma_multiply(0.5);
+                    let fill = ecad_widgets::color(ecad_widgets::SHELL.accent_soft).gamma_multiply(ecad_widgets::tokens::fade::HALF);
                     let r = Rect::from_two_pos(place.to_screen(from), to);
                     p.rect(r, 0.0, fill, Stroke::new(line::HAIRLINE_PX, inks.selected), egui::StrokeKind::Inside);
                 }

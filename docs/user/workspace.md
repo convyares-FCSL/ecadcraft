@@ -14,7 +14,8 @@ From the left:
   action runs it on the selection or starts its tool.
 - At the right: while an agent changes the project, who has control and **Take back control** (F6,
   [Agent access](agent-access.md#who-has-control)); the agent icon, whose colour and mark say the state of agent access; click it (or F10) to open or
-  close the Agent panel ([Agent access](agent-access.md)). Then the light and dark switch, **Settings**, and **?**,
+  close the Agent panel ([Agent access](agent-access.md)). Then the sun or moon, which switches between
+  your default light and dark [themes](drawing.md#themes), **Settings**, and **?**,
   whose menu has **Help (F1)** (the guides), **Keyboard shortcuts** (Settings ▸ Shortcuts), **What's new** and
   **About ECAD** (both on Home), **Report a problem…** ([Quick start](quick-start.md#reporting-a-problem)) and the build (`v0.2.7 · build 1a2b3c4d5`).
 
@@ -104,8 +105,8 @@ The project's checks are on Release ▸ **Checks**; the bottom bar's checks coun
   preview; right-click it for the page's wheel.
 - **The toggles** left of the view: **Grid**, **Snap**, **Ortho** and **Points** (the connection points' rings),
   lit while on, as in View ▸ Display.
-- **The view** at the right: the standard (opens Settings ▸ Standards), the sheet size, the sheet
-  colour menu, **Fit**, zoom out, the zoom % (click it to type a zoom) and zoom in.
+- **The view** at the right: the standard (opens Settings ▸ Standards), the sheet size, the
+  [theme](drawing.md#themes) (Auto, Light, Dark or Full dark), **Fit**, zoom out, the zoom % (click it to type a zoom) and zoom in.
 - **Moving it:** drag the grip at its left up or down: it docks at the bottom or under the ribbon, or stays
   where you leave it; Esc during the drag puts it back, and a double-click sends it to the bottom. From the
   keyboard, Tab to the grip and press Up (under the ribbon) or Down (at the bottom).

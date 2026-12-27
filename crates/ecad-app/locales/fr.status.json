@@ -559,14 +559,6 @@
     "en": "{tag} · not drawn",
     "status": "draft"
   },
-  "canvas.the_page_is_drawn_on_the": {
-    "en": "The page is drawn on the {sheet} sheet.",
-    "status": "draft"
-  },
-  "canvas.ui_sheet_takes_paper_follow_or": {
-    "en": "ui.sheet takes paper, follow or dark, not {other}.",
-    "status": "draft"
-  },
   "checks.list.clear_protected_by": {
     "en": "Clear Protected by",
     "status": "draft"
@@ -6463,20 +6455,8 @@
     "en": "Dark",
     "status": "draft"
   },
-  "settings.display.follow_the_theme": {
-    "en": "Follow the theme",
-    "status": "draft"
-  },
   "settings.display.light": {
     "en": "Light",
-    "status": "draft"
-  },
-  "settings.display.sheet_colour": {
-    "en": "Sheet colour",
-    "status": "draft"
-  },
-  "settings.display.the_theme_is_switched_in_the": {
-    "en": "The theme is switched in the top bar; the sheet colour in the bottom bar's sheet colour menu (it changes the screen only: PDFs and prints use paper colours).",
     "status": "draft"
   },
   "settings.display.theme": {
@@ -7751,14 +7731,6 @@
     "en": "Add a page after this one",
     "status": "draft"
   },
-  "shell.status_bar.always_dark": {
-    "en": "always dark",
-    "status": "draft"
-  },
-  "shell.status_bar.always_light": {
-    "en": "always light",
-    "status": "draft"
-  },
   "shell.status_bar.click_to_go": {
     "en": "Click to go",
     "status": "draft"
@@ -7769,10 +7741,6 @@
   },
   "shell.status_bar.fit": {
     "en": "Fit",
-    "status": "draft"
-  },
-  "shell.status_bar.follow": {
-    "en": "Follow",
     "status": "draft"
   },
   "shell.status_bar.group_group_click_to_go": {
@@ -7797,10 +7765,6 @@
   },
   "shell.status_bar.no_project": {
     "en": "No project",
-    "status": "draft"
-  },
-  "shell.status_bar.only_the_screen_changes_pdfs_and": {
-    "en": "Only the screen changes. PDFs and prints always use paper colours. Set the default for new projects in Settings.",
     "status": "draft"
   },
   "shell.status_bar.open_the_checks_tab": {
@@ -7835,10 +7799,6 @@
     "en": "Saved {at}",
     "status": "draft"
   },
-  "shell.status_bar.sheet_colour_on_screen": {
-    "en": "Sheet colour on screen",
-    "status": "draft"
-  },
   "shell.status_bar.sheet_size": {
     "en": "Sheet size",
     "status": "draft"
@@ -7849,10 +7809,6 @@
   },
   "shell.status_bar.standard_n": {
     "en": "Standard: {n}",
-    "status": "draft"
-  },
-  "shell.status_bar.the_app_theme": {
-    "en": "the app theme",
     "status": "draft"
   },
   "shell.status_bar.the_page_s_sheet_page_properties": {
@@ -8023,10 +7979,6 @@
     "en": "Close project",
     "status": "draft"
   },
-  "shell.top_bar.dark_interface": {
-    "en": "Dark interface",
-    "status": "draft"
-  },
   "shell.top_bar.find_a_page_tag_symbol_or": {
     "en": "Find a page, tag, symbol or command",
     "status": "draft"
@@ -8037,10 +7989,6 @@
   },
   "shell.top_bar.hide_the_agent_banner": {
     "en": "Hide the agent banner",
-    "status": "draft"
-  },
-  "shell.top_bar.light_interface": {
-    "en": "Light interface",
     "status": "draft"
   },
   "shell.top_bar.new_project": {

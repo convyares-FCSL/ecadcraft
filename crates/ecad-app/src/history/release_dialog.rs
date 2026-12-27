@@ -501,7 +501,7 @@ fn report_ticks(ui: &mut egui::Ui, ticks: &[ReportTick], editable: bool) -> Opti
         ui.spacing_mut().item_spacing.x = space::M;
         for t in ticks {
             let mut on = t.on;
-            let r = ui.add_enabled(editable, egui::Checkbox::new(&mut on, crate::text::label(&t.name)));
+            let r = ui.add_enabled_ui(editable, |ui| prim::Checkbox::new(&mut on, crate::text::label(&t.name)).show(ui)).inner;
             prim::author_id(&r, &format!("ecad.release.report.{}", t.report.hex()));
             if r.changed() {
                 let p = ReportParams { report: Some(t.report.hex()), release: Some(on), ..ReportParams::default() };

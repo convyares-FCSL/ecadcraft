@@ -512,7 +512,7 @@ impl App {
             d.selected = [i].into();
         }
         let writable = self.project_open() && self.writable();
-        let sheet = self.shell.state.sheet.tokens();
+        let sheet = ecad_widgets::SHELL.page;
         let key = self.drafts_key().unwrap_or_default();
         let acts = crate::shell::in_rect(ui, main, CANVAS, |ui| {
             list::head(ui, main);
