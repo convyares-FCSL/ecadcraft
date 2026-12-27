@@ -494,7 +494,7 @@ fn a_report() {
     Record {
         unset: json!({"name": "New report", "lists": {"wires": {"columns": []}}}),
         set: json!({
-            "name": "Panel wires", "place": {"location": id(2)}, "roll_up": "2", "form": "ruled",
+            "name": "Panel wires", "place": {"location": id(2)}, "roll_up": "2", "form": "ruled", "release": true,
             "lists": {"wires": {
                 "columns": [{"field": "wire_number"}, {"field": "from", "heading": "Start"}],
                 "filter": [{"field": "cross_section", "test": {"is": "0.75"}}],

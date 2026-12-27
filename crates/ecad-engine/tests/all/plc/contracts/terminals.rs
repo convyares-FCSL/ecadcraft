@@ -128,7 +128,7 @@ fn a_channel_drawn_later_takes_its_terminals_text_and_a_page_lists_them() {
     h.wire_pp(&[(140.0, 255.0), (140.0, 150.0)]).unwrap();
     h.run("plcchannels", json!({"slot": di.hex(), "first": 2, "from": [135.0, 200.0], "to": [145.0, 200.0]})).unwrap();
     assert_eq!(labels(&mut h, di), ["1", "3", "5"]);
-    let page = id(&h.run("newpage", json!({"generated": "iolist"})).unwrap(), "page");
+    let page = id(&h.run("newpage", json!({"report": "I/O list"})).unwrap(), "page");
     let on_page = texts(&mut h, ecad_model::PageId(page));
     assert!(on_page.iter().any(|t| t == "10 common"), "{on_page:?}");
 }

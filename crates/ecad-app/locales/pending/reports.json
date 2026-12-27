@@ -99,7 +99,30 @@
       "other": "{n} pins"
     },
     "cmd.partfield": "Set part field",
-    "printed.consumables_at": "Consumables, {location}"
+    "printed.consumables_at": "Consumables, {location}",
+    "printed.device_list": "Device list",
+    "printed.terminal_list": "Terminal list",
+    "printed.n_of_total_devices": "{n} of {total} devices",
+    "printed.n_of_total_terminals": "{n} of {total} terminals",
+    "printed.n_channels": "{n} channels",
+    "printed.n_of_total_channels": "{n} of {total} channels",
+    "printed.no_devices_to_list": "No devices to list.",
+    "printed.no_terminals_to_list": "No terminals to list.",
+    "printed.no_channels_to_list": "No channels to list.",
+    "printed.no_devices_in_project": "No devices in this project.",
+    "reports.headers.in_the_parts_list": "In the parts list",
+    "terminal_strips.list.pick_a_terminal_first": "Pick a terminal first.",
+    "terminal_strips.list.changed_on_strips": "This list is read only. Terminals are changed on Strips.",
+    "plc.io_list.channel_not_drawn": "This channel is drawn on no page.",
+    "plc.io_list.changed_on_plc": "This list is read only. Channels are changed on the PLC tab.",
+    "plc.io_list.n_channel": {
+      "one": "{n} channel",
+      "other": "{n} channels"
+    },
+    "reports.to_page.grouped_by_screen_only": "The list is grouped by {column}. A page has no such column, so that grouping is left out.",
+    "reports.to_page.chip_screen_only": "The list shows only {chip} ({n}). A page has no such choice, so it is left out.",
+    "reports.to_page.found_by_more_than_words": "The search also finds devices a page would not: k1 finds -K01 here. A page has only the rows that contain the words as typed.",
+    "reports.report_choices.too_many_columns": "These columns need more width than the sheet has, so their texts are narrower and take more lines. To make room, untick {columns}."
   },
   "fr": {
     "cmd.report": "Rapport",
@@ -201,7 +224,30 @@
       "other": "{n} broches"
     },
     "cmd.partfield": "Définir un champ d'article",
-    "printed.consumables_at": "Consommables, {location}"
+    "printed.consumables_at": "Consommables, {location}",
+    "printed.device_list": "Liste des appareils",
+    "printed.terminal_list": "Liste des bornes",
+    "printed.n_of_total_devices": "{n} appareils sur {total}",
+    "printed.n_of_total_terminals": "{n} bornes sur {total}",
+    "printed.n_channels": "{n} voies",
+    "printed.n_of_total_channels": "{n} voies sur {total}",
+    "printed.no_devices_to_list": "Aucun appareil à lister.",
+    "printed.no_terminals_to_list": "Aucune borne à lister.",
+    "printed.no_channels_to_list": "Aucune voie à lister.",
+    "printed.no_devices_in_project": "Aucun appareil dans ce projet.",
+    "reports.headers.in_the_parts_list": "Dans la nomenclature",
+    "terminal_strips.list.pick_a_terminal_first": "Choisissez d'abord une borne.",
+    "terminal_strips.list.changed_on_strips": "Cette liste est en lecture seule. Les bornes se modifient dans Borniers.",
+    "plc.io_list.channel_not_drawn": "Cette voie n'est dessinée sur aucune page.",
+    "plc.io_list.changed_on_plc": "Cette liste est en lecture seule. Les voies se modifient dans l'onglet API.",
+    "plc.io_list.n_channel": {
+      "one": "{n} voie",
+      "other": "{n} voies"
+    },
+    "reports.to_page.grouped_by_screen_only": "La liste est groupée par {column}. Une page n'a pas cette colonne : ce groupement est laissé de côté.",
+    "reports.to_page.chip_screen_only": "La liste ne montre que {chip} ({n}). Une page n'a pas ce choix : il est laissé de côté.",
+    "reports.to_page.found_by_more_than_words": "La recherche trouve ici des appareils qu'une page ne trouverait pas : k1 trouve -K01. Une page n'a que les lignes qui contiennent les mots tels que saisis.",
+    "reports.report_choices.too_many_columns": "Ces colonnes demandent plus de largeur que la feuille n’en a : leurs textes sont resserrés et occupent plus de lignes. Pour faire de la place, décochez {columns}."
   },
   "de": {
     "cmd.report": "Bericht",
@@ -303,6 +349,29 @@
       "other": "{n} Pins"
     },
     "cmd.partfield": "Artikelfeld festlegen",
-    "printed.consumables_at": "Verbrauchsmaterial, {location}"
+    "printed.consumables_at": "Verbrauchsmaterial, {location}",
+    "printed.device_list": "Betriebsmittelliste",
+    "printed.terminal_list": "Klemmenliste",
+    "printed.n_of_total_devices": "{n} von {total} Betriebsmitteln",
+    "printed.n_of_total_terminals": "{n} von {total} Klemmen",
+    "printed.n_channels": "{n} Kanäle",
+    "printed.n_of_total_channels": "{n} von {total} Kanälen",
+    "printed.no_devices_to_list": "Keine Betriebsmittel aufzulisten.",
+    "printed.no_terminals_to_list": "Keine Klemmen aufzulisten.",
+    "printed.no_channels_to_list": "Keine Kanäle aufzulisten.",
+    "printed.no_devices_in_project": "Keine Betriebsmittel in diesem Projekt.",
+    "reports.headers.in_the_parts_list": "In der Stückliste",
+    "terminal_strips.list.pick_a_terminal_first": "Wählen Sie zuerst eine Klemme.",
+    "terminal_strips.list.changed_on_strips": "Diese Liste ist nur zum Lesen. Klemmen werden unter Klemmleisten geändert.",
+    "plc.io_list.channel_not_drawn": "Dieser Kanal ist auf keiner Seite gezeichnet.",
+    "plc.io_list.changed_on_plc": "Diese Liste ist nur zum Lesen. Kanäle werden im Register SPS geändert.",
+    "plc.io_list.n_channel": {
+      "one": "{n} Kanal",
+      "other": "{n} Kanäle"
+    },
+    "reports.to_page.grouped_by_screen_only": "Die Liste ist nach {column} gruppiert. Eine Seite hat diese Spalte nicht, daher entfällt die Gruppierung.",
+    "reports.to_page.chip_screen_only": "Die Liste zeigt nur {chip} ({n}). Eine Seite hat diese Auswahl nicht, daher entfällt sie.",
+    "reports.to_page.found_by_more_than_words": "Die Suche findet hier auch Betriebsmittel, die eine Seite nicht fände: k1 findet -K01. Eine Seite hat nur die Zeilen, die die Wörter wie eingegeben enthalten.",
+    "reports.report_choices.too_many_columns": "Diese Spalten brauchen mehr Breite, als das Blatt hat: Ihre Texte werden schmaler und laufen über mehr Zeilen. Um Platz zu schaffen, {columns} abwählen."
   }
 }

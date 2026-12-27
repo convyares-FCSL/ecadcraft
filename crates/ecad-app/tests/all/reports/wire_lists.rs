@@ -256,7 +256,7 @@ fn the_page_its_export_and_the_release_have_the_reports_columns_and_rows() {
     let o = reports(&d);
     let (name, exported) = release::page_table(&d, page, &o).unwrap();
     assert_eq!(name, "Wire list");
-    let released = release::LISTS.iter().find(|s| s.id == "wires").and_then(|s| (s.build)(&d, &o)).unwrap();
+    let released = release::LISTS.iter().find(|s| s.id == "wires").and_then(|s| s.table(&d, &o)).unwrap();
     assert_eq!(released, exported);
     let shown = Laid::of(&d, page, GenKind::Report, Some(&o));
     assert_eq!(shown.cols.iter().map(|c| c.0.as_str()).collect::<Vec<_>>(), ["Wire number", "Goes to", "Size"]);

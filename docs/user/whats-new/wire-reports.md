@@ -22,12 +22,22 @@
 - **The connector plan** is new: a row for each pin, what lands on the socket at its left and on the plug at its right, spare pins
   too. It is the list **Terminals ▸ Connectors**, a page, a file and part of a release (`… connector plan.csv`). See
   [Connector plan](../reports.md#connector-plan).
+- **Devices, terminals and PLC channels are reports too**: the **Device list**, the **Terminal list** and the **I/O list**, each with its page,
+  its CSV and Excel files, **Add to project** and **Update page**. **Terminals ▸ Terminal list** and **PLC ▸ I/O list** are new on screen.
+  Several wires on a clamp have a line each, so each reads across to its own target. A release writes `… devices.csv` and `… terminals.csv`. See
+  [Device list, terminal list and I/O list](../reports.md#device-list-terminal-list-and-io-list).
+- The I/O list page is that report: each slot's heading says its node, location and network too, and its columns are yours to choose.
+  `… IO list.csv` no longer repeats each slot's used, reserved, spare and not used counts on every row: each channel has its **State**.
 - **Cable types** gives a type's manufacturer, part number and supplier only where its cables agree, and says when they differ.
 - **Properties** beside the parts list says how the list is grouped and sorted now.
 - The settings **Cable list columns** (`bom.cables.columns`), **Cable type list columns** (`bom.cable_types.columns`),
   **Supplier columns on the fuse list** (`bom.lists.supplier`) and **User field columns of the cable report**
   (`bom.column.cable_user`) are gone: the reports have the columns.
 - The filter over **Wiring ▸ Cables** looks in every column the cable schedule can have, shown or not.
+- **Wiring ▸ Cables** sorts every cable by the column you click, not only those of the page shown, and has one page bar.
 - A report page says under its title what it covers, and keeps a group together on one sheet where it fits.
 - **Add to project** offers the **Fuses** page.
+- **Tick which reports a release writes** in the Release dialog, one tick for each report, your own too. What was written before is
+  ticked. See [Releases](../releases.md).
+- A report page with more columns than fit says so in its Properties, and which to untick.
 - An export of a list leaves out the columns you hid.

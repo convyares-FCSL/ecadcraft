@@ -1330,7 +1330,7 @@ impl Listed {
 pub fn listed(doc: &Document, tol: f64, m: &dyn Look, registry: &ecad_model::registry::data::Registry, lost: &images::LostImages) -> Listed {
     let rating = crate::circuits::kept::Kept::build(doc);
     let tree = crate::circuits::load_tree::tree(doc);
-    let plc = crate::plc::kept::Plc::read(doc, m);
+    let plc = crate::plc::kept::Plc::build_with(doc, m);
     let mut kept = kept::Checks::build_with(doc, tol, m, registry, &rating, &tree, &plc);
     kept.set_lost_images(doc, &std::sync::Arc::new(lost.clone()));
     let reports = follow_reports(doc).then(|| crate::reports::kept::ReportModels::build_with(doc, m));

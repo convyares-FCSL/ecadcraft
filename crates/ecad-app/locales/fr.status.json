@@ -6323,10 +6323,6 @@
     "en": "Cable list",
     "status": "draft"
   },
-  "reports.list.cable_tag": {
-    "en": "Cable tag",
-    "status": "draft"
-  },
   "reports.list.cables_cores": {
     "en": "Cables, cores",
     "status": "draft"
@@ -6335,16 +6331,8 @@
     "en": "Devices, part sets",
     "status": "draft"
   },
-  "reports.list.grouped_and_sorted_by": {
-    "en": "Grouped and sorted by",
-    "status": "draft"
-  },
   "reports.list.last_generated": {
     "en": "Last generated",
-    "status": "draft"
-  },
-  "reports.list.location_or_part": {
-    "en": "Location or part",
     "status": "draft"
   },
   "reports.list.on_demand": {
@@ -6379,16 +6367,8 @@
     "en": "· preview",
     "status": "draft"
   },
-  "reports.list.node_then_slot": {
-    "en": "Node, then slot",
-    "status": "draft"
-  },
   "reports.list.report": {
     "en": "Report",
-    "status": "draft"
-  },
-  "reports.list.strip_then_position": {
-    "en": "Strip, then position",
     "status": "draft"
   },
   "reports.list.terminal_plans": {
@@ -6449,10 +6429,6 @@
   },
   "reports.panel.black_on_white": {
     "en": "Black on white",
-    "status": "draft"
-  },
-  "reports.panel.by_location": {
-    "en": "By location",
     "status": "draft"
   },
   "reports.panel.by_part": {

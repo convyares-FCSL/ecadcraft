@@ -184,7 +184,7 @@ impl ListRows for ConnectorColumn {
             C::SocketSize | C::PlugSize => 22.0,
             C::SocketColour | C::PlugColour => 26.0,
             C::SocketCable | C::PlugCable => 26.0,
-            C::SocketCore | C::PlugCore => 22.0,
+            C::SocketCore | C::PlugCore => 20.0,
             C::SocketLocation | C::PlugLocation => 30.0,
             C::Potential => 24.0,
             C::Page => 26.0,

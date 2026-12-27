@@ -13,7 +13,7 @@
 //! opens and when the kind or the place changes; commits while it is open do not reach it.
 
 use ecad_electrical::reports::bom::Setup;
-use ecad_model::objects::report::{CABLE_LIST, CONNECTOR_PLAN, Lists, PARTS_LIST, WIRE_LIST};
+use ecad_model::objects::report::{CABLE_LIST, CONNECTOR_PLAN, DEVICE_LIST, IO_LIST, Lists, PARTS_LIST, TERMINAL_LIST, WIRE_LIST};
 use ecad_model::{DeviceId, FolderId, GenKind, ReportId};
 use ecad_text_macros::tr;
 use ecad_widgets::control::{Select, TextEntry};
@@ -58,7 +58,7 @@ impl Offer {
 /// Every page there is to add, in the order the list shows them, with a page for each of `reports` among the lists.
 pub fn offers(reports: &[(ReportId, String)]) -> Vec<Offer> {
     let page = |kind| Offer { kind, graphic: false, report: None };
-    let mut out: Vec<Offer> = [GenKind::PlcNodes, GenKind::IoList, GenKind::IoTest, GenKind::Network, GenKind::TerminalBlocks].map(page).into();
+    let mut out: Vec<Offer> = [GenKind::PlcNodes, GenKind::IoTest, GenKind::Network, GenKind::TerminalBlocks].map(page).into();
     out.push(Offer { graphic: true, ..page(GenKind::TerminalBlocks) });
     out.extend(reports.iter().map(|r| Offer { report: Some(r.clone()), ..page(GenKind::Report) }));
     out.extend([GenKind::Cover, GenKind::Contents, GenKind::Revisions].map(page));
@@ -286,10 +286,13 @@ pub fn kind_for(tab: crate::shell::ListsView) -> (GenKind, Option<ReportId>) {
     let kind = match tab {
         ListsView::Plc => GenKind::PlcNodes,
         ListsView::TerminalBlocks => GenKind::TerminalBlocks,
-        ListsView::Devices | ListsView::Reports => return (GenKind::Report, Some(PARTS_LIST)),
+        ListsView::Devices => return (GenKind::Report, Some(DEVICE_LIST)),
+        ListsView::Reports => return (GenKind::Report, Some(PARTS_LIST)),
         ListsView::Wires => return (GenKind::Report, Some(WIRE_LIST)),
         ListsView::Cables => return (GenKind::Report, Some(CABLE_LIST)),
         ListsView::Connectors => return (GenKind::Report, Some(CONNECTOR_PLAN)),
+        ListsView::TerminalList => return (GenKind::Report, Some(TERMINAL_LIST)),
+        ListsView::IoList => return (GenKind::Report, Some(IO_LIST)),
         ListsView::Power | ListsView::Checks => GenKind::Contents,
     };
     (kind, None)

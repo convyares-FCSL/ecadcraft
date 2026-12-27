@@ -61,7 +61,6 @@ fn a_report_page_opens_the_list_it_is_made_from() {
     let (_tmp, mut h, _) = demo("its-list");
     let homes = [
         (GenKind::TerminalBlocks, (Workspace::Terminals, Tab::Strips)),
-        (GenKind::IoList, (Workspace::Plc, Tab::Cards)),
         (GenKind::Network, (Workspace::Plc, Tab::Network)),
         (GenKind::Revisions, (Workspace::Release, Tab::Revisions)),
     ];
@@ -78,6 +77,9 @@ fn a_report_page_opens_the_list_it_is_made_from() {
         ("Cable schedule", (Workspace::Wiring, Tab::Cables)),
         ("Cable types", (Workspace::Wiring, Tab::Cables)),
         ("Connector plan", (Workspace::Terminals, Tab::Connectors)),
+        ("Device list", (Workspace::Devices, Tab::Devices)),
+        ("Terminal list", (Workspace::Terminals, Tab::TerminalList)),
+        ("I/O list", (Workspace::Plc, Tab::IoList)),
         ("Wire types", (Workspace::Wiring, Tab::Wires)),
         ("Fuses", (Workspace::Devices, Tab::Devices)),
     ] {

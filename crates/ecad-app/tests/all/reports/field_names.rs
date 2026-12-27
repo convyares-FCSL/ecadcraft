@@ -123,7 +123,7 @@ fn every_csv_and_printed_list_is_headed_by_shown_names() {
         let o = ReportModels::build_with(&d, &ecad_engine::styles::draw::LOOK);
         let of = |t: &Table| (0..t.headers.len()).map(|i| t.heading(i).to_string()).collect::<Vec<_>>();
         for slot in ecad_electrical::releases::release::LISTS.iter().filter(|s| !["plc-nodes", "io-list", "io-test"].contains(&s.id)) {
-            heads.push((slot.id.into(), of(&(slot.build)(&d, &o).unwrap_or_else(|| panic!("the demo has a {}", slot.id)))));
+            heads.push((slot.id.into(), of(&slot.table(&d, &o).unwrap_or_else(|| panic!("the demo has a {}", slot.id)))));
         }
         for group in [Group::Location, Group::Part] {
             for csv in [false, true] {
@@ -142,8 +142,13 @@ fn every_csv_and_printed_list_is_headed_by_shown_names() {
         heads.push(("a cable type list".into(), headed::<CableTypeColumn>()));
         heads.push(("a wire type list".into(), headed::<WireTypeColumn>()));
         heads.push(("a fuse list".into(), headed::<FuseColumn>()));
+        heads.push((
+            "a device list".into(),
+            headed::<ecad_model::objects::report::DeviceColumn>().into_iter().filter(|h| !h.contains(".user_")).collect(),
+        ));
+        heads.push(("a terminal list".into(), headed::<ecad_model::objects::report::TerminalColumn>()));
         let page = d.page_order()[0];
-        for kind in GenKind::ALL.iter().filter(|k| !matches!(k, GenKind::PlcNodes | GenKind::IoList | GenKind::IoTest | GenKind::Report)) {
+        for kind in GenKind::ALL.iter().filter(|k| !matches!(k, GenKind::PlcNodes | GenKind::IoTest | GenKind::Report)) {
             heads.push((format!("the {form} {} page", kind.title()), Laid::of(&d, page, *kind, Some(&o)).cols.into_iter().map(|(n, _)| n).collect()));
         }
     }
@@ -168,7 +173,7 @@ fn the_boms_csv_says_what_each_part_is_for_and_its_pack_size() {
     let release = |h: &mut H, what: &str| {
         let d = doc(h);
         let slot = ecad_electrical::releases::release::LISTS.iter().find(|s| s.id == "bom").unwrap();
-        let t = (slot.build)(&d, &ReportModels::build_with(&d, &ecad_engine::styles::draw::LOOK)).unwrap();
+        let t = slot.table(&d, &ReportModels::build_with(&d, &ecad_engine::styles::draw::LOOK)).unwrap();
         let at = |n: &str| t.headers.iter().position(|x| *x == n).unwrap_or_else(|| panic!("{n}: {:?}", t.headers));
         let r = t.rows.iter().find(|r| r[at("Description")].text == what).unwrap_or_else(|| panic!("{what}"));
         ["Function", "Qty", "Unit", "Pack size"].map(|n| r[at(n)].text.clone())

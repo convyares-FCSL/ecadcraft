@@ -18,6 +18,7 @@ use crate::CmdError;
 use crate::checks::Sentence;
 use crate::language::{Language, Prints};
 use ecad_model::document::book::MAX_FOLDER_DEPTH;
+use ecad_model::objects::report::{Report, ready_made};
 use ecad_model::{Document, FolderId, ObjectRef, Op, PointName, Project, Rev, RevField, RevValue, Word};
 
 /// The editable fields of a revision, in table order.
@@ -404,8 +405,19 @@ impl PendingStyle {
 /// Most undo-stack entries the pending walk reads; more count as pending.
 pub(crate) const MAX_PENDING_WALK: usize = 10_000;
 
+/// Whether `op` changes only whether a release writes a report: nothing that is drawn or listed.
+pub(crate) fn only_ticks_a_report(op: &Op) -> bool {
+    let alike = |a: &Report, b: &Report| *a == Report { release: a.release, ..b.clone() };
+    match op {
+        Op::ModifyReport { before, after, .. } => alike(before, after),
+        // A ready-made report has a record only while it is not as shipped.
+        Op::CreateReport { id, report } | Op::DeleteReport { id, report } => ready_made(*id).is_some_and(|r| alike(report, &r)),
+        _ => false,
+    }
+}
+
 /// Whether `ops` only fill in the pending row `pending`, set the revision table's own
-/// settings or change output sets: not a drawing change.
+/// settings, tick reports for a release or change output sets: not a drawing change.
 fn fills_pending_row(ops: &[Op], pending: u32) -> bool {
     let at = usize::try_from(pending).ok().and_then(|n| n.checked_sub(1));
     ops.iter().all(|op| match op {
@@ -417,7 +429,7 @@ fn fills_pending_row(ops: &[Op], pending: u32) -> bool {
             Project { revisions: Vec::new(), ..before.clone() } == Project { revisions: Vec::new(), ..after.clone() } && rows(before) == rows(after)
         }
         Op::CreateOutputSet { .. } | Op::DeleteOutputSet { .. } | Op::ModifyOutputSet { .. } | Op::SetOutputPage { .. } => true,
-        _ => false,
+        op => only_ticks_a_report(op),
     })
 }
 
