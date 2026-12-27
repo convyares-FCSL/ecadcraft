@@ -277,21 +277,27 @@ impl Project {
     }
 
     /// Transactions `from..=to` of `branch`, whole, one at a time to `visit`: each is read from the state it applies
-    /// to, so this starts from the state before `from` ([`Project::point_state`]) and applies them on a copy.
+    /// to. `before` is the state before `from`, for a caller that holds it; without it, it is read
+    /// ([`Project::point_state`]).
     ///
     /// # Errors
     /// As [`Project::point_state`]; the steps before the one that does not read were visited.
-    pub fn whole_steps(&self, branch: BranchId, from: u64, to: u64, visit: &mut dyn FnMut(&Transaction)) -> Result<(), FileError> {
-        let Some(before) = from.checked_sub(1).filter(|_| from <= to) else { return Ok(()) };
+    pub fn whole_steps(
+        &self, branch: BranchId, from: u64, to: u64, before: Option<Document>, visit: &mut dyn FnMut(&Transaction),
+    ) -> Result<(), FileError> {
+        let Some(start) = from.checked_sub(1).filter(|_| from <= to) else { return Ok(()) };
         let r = self.store.reader()?;
         let line = lineage(&r, self.project, branch)?;
         let own = line.first().ok_or(FileError::LineageIndex)?;
-        let mut prev = if before == 0 {
+        let mut prev = if start == 0 {
             own.seed
         } else {
-            r.tx(branch, before)?.ok_or(FileError::AtTx { seq: Some(before), detail: "the transaction is missing".into() })?.1
+            r.tx(branch, start)?.ok_or(FileError::AtTx { seq: Some(start), detail: "the transaction is missing".into() })?.1
         };
-        let (mut doc, _) = line_state(&r, &line, 0, before)?;
+        let mut doc = match before {
+            Some(doc) => doc,
+            None => line_state(&r, &line, 0, start)?.0,
+        };
         let mut from = from;
         while from <= to {
             let hi = to.min(from.saturating_add(4_095));

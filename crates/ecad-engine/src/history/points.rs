@@ -135,7 +135,7 @@ pub(crate) fn read_rev(p: &Project, text: &str) -> Result<Rev, ecad_model::RevEr
 pub(crate) fn issue_seq(p: &Project, branch: BranchId, at: u64, rev: Rev) -> Option<u64> {
     let seq = at.checked_add(1)?;
     let mut issued = None;
-    super::whole_steps(p, branch, seq, seq, &mut |t| issued = revisions::issue_in(&t.ops)).ok()?;
+    super::whole_steps(p, branch, seq, seq, None, &mut |t| issued = revisions::issue_in(&t.ops)).ok()?;
     (issued?.0 == rev).then_some(seq)
 }
 

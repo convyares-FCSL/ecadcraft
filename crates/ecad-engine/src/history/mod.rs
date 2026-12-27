@@ -212,16 +212,19 @@ fn txs(p: &Project, branch: BranchId, from: u64, to: u64) -> Result<Vec<Recorded
     p.storage.file.project().ok_or(ProjectError::refused("this branch is not in a file"))?.tx_display(branch, from, to).map_err(ProjectError::from)
 }
 
-/// Steps `from..=to` of `branch`, oldest first and whole, one at a time to `visit`.
+/// Steps `from..=to` of `branch`, oldest first and whole, one at a time to `visit`. `before` is the state before `from`, for a caller
+/// that holds it; without it, it is read when a step is the file's.
 ///
 /// # Errors
 /// The history could not be read.
-pub(crate) fn whole_steps(p: &Project, branch: BranchId, from: u64, to: u64, visit: &mut dyn FnMut(&Transaction)) -> Result<(), ProjectError> {
+pub(crate) fn whole_steps(
+    p: &Project, branch: BranchId, from: u64, to: u64, before: Option<&Document>, visit: &mut dyn FnMut(&Transaction),
+) -> Result<(), ProjectError> {
     // The ones after the branch shown's base are in memory; the ones before are the file's.
     let base = if branch == current(p) { p.ledger.base() } else { to };
     if from <= to.min(base) {
         let file = p.storage.file.project().ok_or(ProjectError::refused("this branch is not in a file"))?;
-        file.whole_steps(branch, from, to.min(base), visit)?;
+        file.whole_steps(branch, from, to.min(base), before.cloned(), visit)?;
     }
     for t in (from.max(base.saturating_add(1))..=to).filter_map(|s| p.ledger.transaction(s)) {
         visit(t);

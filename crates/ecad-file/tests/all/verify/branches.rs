@@ -101,7 +101,7 @@ fn log_of(p: &Path, b: BranchId) -> Vec<Transaction> {
     let o = Project::open(store(p), 1, WRITER).unwrap();
     let last = o.project.store().reader().unwrap().last_seq(b).unwrap().unwrap();
     let mut log = Vec::new();
-    o.project.whole_steps(b, 1, last, &mut |t| log.push(t.clone())).unwrap();
+    o.project.whole_steps(b, 1, last, None, &mut |t| log.push(t.clone())).unwrap();
     log
 }
 
