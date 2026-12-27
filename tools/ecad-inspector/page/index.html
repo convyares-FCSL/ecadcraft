@@ -45,6 +45,9 @@ select, input, button { font: inherit; color: var(--fg); background: var(--panel
 button { cursor: pointer; }
 button[aria-pressed="true"], nav button.on { border-color: var(--accent); color: var(--accent); }
 table { border-collapse: collapse; width: 100%; }
+table.sizes { width: auto; max-width: 100%; }
+table.sizes th:not(:first-child), table.sizes td:not(:first-child) { text-align: right; padding-left: 24px; font-variant-numeric: tabular-nums; }
+table.sizes tr.total td { font-weight: 600; border-top: 2px solid var(--line); }
 th, td { text-align: left; padding: 3px 6px; border-bottom: 1px solid var(--line); vertical-align: top; }
 th { color: var(--muted); font-weight: 600; }
 code, .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; }
@@ -211,6 +214,7 @@ const pending = new Map();
 let tab = "project";
 let info = null;
 let verifyTimer = null;
+let sizesTimer = null;
 const lists = {}; // per list: { from, q }
 const PAGE = 200;
 
@@ -246,6 +250,7 @@ function connect() {
     for (const r of pending.values()) r({ error: { what: "disconnected", why: "Disconnected.", way_out: "Reconnect." } });
     pending.clear();
     clearTimeout(verifyTimer);
+    clearTimeout(sizesTimer);
     const reason = e.reason || (e.code === 1006 ? "the server stopped" : `code ${e.code}`);
     $("status").innerHTML = `<span class="pill bad">disconnected</span>`;
     $("out").innerHTML = `<div class="msg bad"><b>Disconnected from the inspector server (${esc(reason)}).</b><br>
@@ -321,6 +326,33 @@ async function pollVerify() {
   else if (tab === "checks") show();
 }
 
+/// What the file is made of: the server works it out when it is first asked, so ask until it is there.
+async function pollSizes() {
+  clearTimeout(sizesTimer);
+  const r = await call("sizes");
+  const box = $("sizes");
+  if (!box) return;
+  if (r.error) { box.innerHTML = msg(r.error, "bad"); return; }
+  if (r.ok.state !== "done") {
+    box.innerHTML = `<p class="muted">Reading the whole file…</p>`;
+    sizesTimer = setTimeout(pollSizes, 300);
+    return;
+  }
+  box.innerHTML = sizesTable(r.ok);
+}
+
+function sizesTable(s) {
+  const n = (x) => (x == null ? "–" : x.toLocaleString("en-GB"));
+  const b = (x) => (x == null ? "–" : bytes(x));
+  const row = (cls, name, count, stored, json) => `<tr class="${cls}"><td>${esc(name)}</td><td>${esc(n(count))}</td><td title="${esc(n(stored))} bytes">${esc(b(stored))}</td><td title="${esc(n(json))} bytes">${esc(b(json))}</td></tr>`;
+  const j = s.journal;
+  return `<table class="sizes"><tr><th></th><th>How many</th><th>In the file</th><th>Written out as JSON</th></tr>` +
+    s.kinds.map((k) => row("", k.name, k.count, k.stored, k.json)).join("") + row("total", "The file", null, s.file, s.json) +
+    (j ? row("", "Beside it: the recovery journal", j.steps, j.stored, j.json) : "") + `</table>` +
+    (j || info.source.kind !== "file" ? "" : `<p class="muted">There is no recovery journal beside it.</p>`) +
+    (s.not_read.length ? `<div class="msg bad"><b>Some of the file does not read.</b> It is in the sizes of the file, not in those of JSON.<br>${s.not_read.map(esc).join("<br>")}</div>` : "");
+}
+
 function setTab(t) {
   tab = t;
   for (const b of document.querySelectorAll("#tabs button")) b.className = b.dataset.tab === t ? "on" : "";
@@ -342,6 +374,7 @@ async function show() {
   const view = $("view");
   try {
     view.innerHTML = await views[tab]();
+    if ($("sizes")) pollSizes();
   } catch (e) {
     view.innerHTML = msg({ why: String(e), way_out: "Reload the page." }, "bad");
   }
@@ -350,6 +383,16 @@ async function show() {
 function table(head, rows) {
   return `<div class="wrap"><table><tr>${head.map((x) => `<th>${esc(x)}</th>`).join("")}</tr>${rows.join("")}</table></div>`;
 }
+
+/// The recovery journal beside the file, in the list of tables; none when there is none.
+function journalRow(j, which) {
+  if (!j) return [];
+  const name = `<button type="button" data-table="journal" aria-pressed="${which === "journal"}">journal</button> (beside the file)`;
+  return [`<tr><td>${name}</td>` + (j.error ? `<td colspan="4" class="bad">${esc(j.error)}</td></tr>` : `<td>${esc(j.rows)}</td><td>${esc(j.stored)}</td><td></td><td></td></tr>`)];
+}
+
+/// The two sizes of a record.
+const twoSizes = (stored, json) => `${stored} bytes in the file` + (json == null ? "" : `, ${json} written out as JSON`);
 
 /// A paged list: its search box, the rows and Previous / Next.
 async function paged(key, op, body, head, row) {
@@ -433,8 +476,8 @@ const views = {
     const t = await call("tables");
     if (t.error) return msg(t.error, "bad");
     const which = (lists.rows && lists.rows.table) || "transactions";
-    let h = `<h2>Tables</h2>` + table(["Table", "Rows", "Stored bytes", "Metadata", "Fragmented"], t.ok.tables.map((r) =>
-      `<tr><td><button type="button" data-table="${esc(r.name)}" aria-pressed="${r.name === which}">${esc(r.name)}</button></td><td>${esc(r.rows)}</td><td>${esc(r.stored)}</td><td>${esc(r.metadata)}</td><td>${esc(r.fragmented)}</td></tr>`));
+    let h = `<h2>What the file is made of</h2><div id="sizes"></div><h2>Tables</h2>` + table(["Table", "Rows", "Stored bytes", "Metadata", "Fragmented"], t.ok.tables.map((r) =>
+      `<tr><td><button type="button" data-table="${esc(r.name)}" aria-pressed="${r.name === which}">${esc(r.name)}</button></td><td>${esc(r.rows)}</td><td>${esc(r.stored)}</td><td>${esc(r.metadata)}</td><td>${esc(r.fragmented)}</td></tr>`).concat(journalRow(t.ok.journal, which)));
     h += `<h2>meta</h2>` + table(["Name", "Value"], Object.entries(t.ok.meta).map(([k, v]) => `<tr><td>${esc(k)}</td><td class="mono">${esc(JSON.stringify(v))}</td></tr>`));
     h += `<h2>Rows of ${esc(which)}</h2>` + (await paged("rows", "rows", { table: which }, ["Key", "Size", "Compression", "Row"],
       (r) => `<tr><td class="mono">${esc(r.key_text)}</td><td>${esc(r.size)}</td><td>${esc(r.compression)}</td>
@@ -478,7 +521,8 @@ async function showRow(det, form) {
   for (const b of det.querySelectorAll("button[data-form]")) b.setAttribute("aria-pressed", String(b.dataset.form === form));
   const r = await call("row", { table: det.dataset.tbl, key: det.dataset.row, form });
   if (r.error) { body.textContent = r.error.why; return; }
-  body.textContent = form === "raw" ? `${r.ok.size} bytes${r.ok.truncated ? " (first 64 KiB)" : ""}\n${r.ok.hex}` : JSON.stringify(r.ok.decoded ?? r.ok.decode_error, null, 1);
+  const sizes = twoSizes(r.ok.size, r.ok.json_size);
+  body.textContent = form === "raw" ? `${sizes}${r.ok.truncated ? " (the first 64 KiB are shown)" : ""}\n${r.ok.hex}` : `${sizes}\n` + JSON.stringify(r.ok.decoded ?? r.ok.decode_error, null, 1);
 }
 
 /// Snapshots in server mode: the snapshot views replace the server's.
@@ -537,7 +581,9 @@ if (server) {
       // The record of exactly this row: ask the window that starts at it.
       const head = r.ok ? r.ok.total : 0;
       const one = await call("log", { branch, from: head - Number(d.dataset.rec), count: 1, detail: true });
-      d.querySelector(".rec").textContent = one.error ? one.error.why : JSON.stringify(one.ok.rows[0] && one.ok.rows[0].record, null, 1);
+      const step = one.ok && one.ok.rows[0];
+      d.querySelector(".rec").textContent = one.error ? one.error.why : !step ? "null"
+        : `${step.size == null ? "" : twoSizes(step.size, step.json_size) + (step.block ? " (its share of the block)" : "") + "\n"}${JSON.stringify(step.record, null, 1)}`;
     }
   }, true);
   $("out").addEventListener("change", (e) => {

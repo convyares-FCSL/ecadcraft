@@ -18,6 +18,7 @@ mod protection;
 mod rev_scheme;
 mod revision_cloud;
 mod shape_fill;
+mod sizes;
 mod slot_terminals;
 mod step_kinds;
 mod symbol_family;
