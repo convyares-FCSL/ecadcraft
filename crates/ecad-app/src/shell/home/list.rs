@@ -27,6 +27,8 @@ use crate::shell::recents::SMALL_W;
 use crate::shell::state::Recent;
 use crate::shell::title_bar;
 
+/// A group's heading: its words and the line under them.
+const HEAD_H: f32 = ui_type::CAPTION.line + space::S;
 /// A row, its picture and the room its star has at the right.
 const ROW_H: f32 = 60.0;
 const SMALL: egui::Vec2 = vec2(SMALL_W, 48.0);
@@ -224,29 +226,34 @@ fn rows(t: &mut App, ui: &mut egui::Ui, picked: &Picked, open: Option<&str>, tod
         words(ui, if find.is_empty() { tr!("shell.home.listed_here") } else { tr!("shell.home.no_match") }, ui_type::BODY, s.text_2);
         return;
     }
-    egui::ScrollArea::vertical().id_salt("ecad.home.rows").auto_shrink([false, false]).show(ui, |ui| {
+    // The first group's heading stands above the list; the second one's takes a row of it, as every row of a list has one height.
+    let recent = tr!("shell.home.recent");
+    heading(ui, if kept.is_empty() { recent } else { tr!("shell.home.kept_at_top") }, true);
+    let second = !kept.is_empty() && !others.is_empty();
+    let lines: Vec<Option<Recent>> = kept.into_iter().map(Some).chain(second.then_some(None)).chain(others.into_iter().map(Some)).collect();
+    ui.scope(|ui| {
         ui.spacing_mut().item_spacing.y = 0.0;
-        let mut first = true;
-        for (title, group) in [(tr!("shell.home.kept_at_top"), kept), (tr!("shell.home.recent"), others)] {
-            if group.is_empty() {
-                continue;
+        ecad_widgets::paging::list(ui, egui::Id::unique("ecad.home.rows"), lines.len(), ROW_H, None, |ui, i| match &lines[i] {
+            Some(r) => row(t, ui, r, picked.entry.is_at(&r.path), open, todo),
+            None => {
+                ui.add_space(ROW_H - HEAD_H);
+                heading(ui, recent, false);
             }
-            if !first {
-                ui.add_space(space::L);
-            }
-            let (head, _) = ui.allocate_exact_size(vec2(ui.available_width(), ui_type::CAPTION.line + space::S), Sense::hover());
-            let y = head.top() + ui_type::CAPTION.line / 2.0;
-            line_at(ui, head.left(), y, title, ui_type::CAPTION, s.text_2, head.width() / 2.0);
-            if first {
-                line_to(ui, head.right() - STAR_W, y, tr!("shell.home.last_worked_on"), ui_type::CAPTION, s.text_2);
-            }
-            ui.painter().hline(head.x_range(), head.bottom(), hair(s.line_strong));
-            first = false;
-            for r in &group {
-                row(t, ui, r, picked.entry.is_at(&r.path), open, todo);
-            }
-        }
+        });
     });
+}
+
+/// A group's heading over its line; `columns` names the column of times too.
+fn heading(ui: &mut egui::Ui, title: &str, columns: bool) {
+    let s = ecad_widgets::SHELL;
+    ui.spacing_mut().item_spacing.y = 0.0;
+    let (head, _) = ui.allocate_exact_size(vec2(ui.available_width(), HEAD_H), Sense::hover());
+    let y = head.top() + ui_type::CAPTION.line / 2.0;
+    line_at(ui, head.left(), y, title, ui_type::CAPTION, s.text_2, head.width() / 2.0);
+    if columns {
+        line_to(ui, head.right() - STAR_W, y, tr!("shell.home.last_worked_on"), ui_type::CAPTION, s.text_2);
+    }
+    ui.painter().hline(head.x_range(), head.bottom(), hair(s.line_strong));
 }
 
 fn row(t: &mut App, ui: &mut egui::Ui, r: &Recent, on: bool, open: Option<&str>, todo: &mut Vec<Do>) {
