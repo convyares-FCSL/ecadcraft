@@ -23,10 +23,13 @@ pub use page::*;
 
 /// Refuses `face` of enclosure `e` when the enclosure does not have it (an enclosure with no door):
 /// `+CP1 has no door.`
-fn has_face(doc: &ecad_model::Document, e: ecad_model::EnclosureId, face: ecad_model::objects::panel::Face) -> Result<(), crate::CmdError> {
+pub(crate) fn has_face(
+    doc: &ecad_model::Document, e: ecad_model::EnclosureId, face: ecad_model::objects::panel::Face,
+) -> Result<(), crate::CmdError> {
     let enc = doc.enclosures().get(&e).ok_or(crate::CmdError::NotFound(ecad_model::Noun::Object))?;
     match enc.face(face) {
         Some(_) => Ok(()),
-        None => Err(crate::CmdError::refused(format!("{} has no {}.", crate::panel::checks::code(doc, enc), ecad_model::Word::word(face)))),
+        // The walls follow from the size, so a door is all an enclosure can lack.
+        None => Err(crate::CmdError::refused(format!("{} has no door.", crate::panel::checks::code(doc, enc)))),
     }
 }

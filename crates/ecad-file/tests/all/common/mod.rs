@@ -936,7 +936,7 @@ pub(crate) fn fixture() -> Fixture {
     // A second rail and a page of the band holding both rails.
     {
         use ecad_model::geometry::units::Mm;
-        use ecad_model::objects::panel::{Axis, Crop, FacePt, PanelView, RailProfile, Scale, ViewFaces};
+        use ecad_model::objects::panel::{Axis, Crop, Face, FacePt, PanelView, RailProfile, Scale, Shows, View};
         let doc = f.ledger.document();
         let (rail, enclosure) = doc.panel_items().iter().find(|(_, it)| it.is_rail()).map(|(id, it)| (*id, it.enclosure)).unwrap();
         let index = doc.page_order().len();
@@ -955,13 +955,23 @@ pub(crate) fn fixture() -> Fixture {
             in_3d: None,
         };
         let view = PanelView {
-            faces: ViewFaces::Plate,
-            crop: Crop::Rails { first: rail, last: second },
+            shows: Shows::Part { face: Face::Plate, crop: Crop::Rails { first: rail, last: second } },
             cable_entry: Default::default(),
             device_detail: Default::default(),
         };
         let page = Page { kind: PageKind::PanelLayout { enclosure, scale: Scale::S2, view }, ..Page::titled("Panel +CP1 rails 1, 2").unwrap() };
         f.commit("Rail band page", vec![Op::CreatePanelItem { id: second, item }, Op::AddPage { id: band, page, index }]);
+        // The side walls on a page of their own, with a hole in one of them.
+        let (walls, hole): (PageId, PanelItemId) = (f.ids.fresh(), f.ids.fresh());
+        let views = [View::Face(Face::LeftOutside), View::Face(Face::RightInside)].into_iter().collect();
+        let view = PanelView { shows: Shows::Whole { views, overview: false }, ..Default::default() };
+        let page = Page { kind: PageKind::PanelLayout { enclosure, scale: Scale::S5, view }, ..Page::titled("Panel +CP1 views").unwrap() };
+        let kind = ecad_model::objects::panel::PanelItemKind::CutOut {
+            at: FacePt::new(80.0, 300.0),
+            shape: ecad_model::objects::panel::CutOutShape::Round { diameter: Mm(22.5) },
+        };
+        let item = PanelItem { enclosure, face: Face::RightOutside, kind, note: None, in_3d: None };
+        f.commit("Side walls page", vec![Op::CreatePanelItem { id: hole, item }, Op::AddPage { id: walls, page, index: index + 1 }]);
     }
     // Keys whose UTF-8 and UTF-16 orders differ (U+FF5E sorts before U+1F600 in UTF-8 only).
     for (key, value) in [("note", "-K1"), ("\u{FF5E}wave", "w"), ("\u{1F600}smile", "s"), ("Bezeichnung-ä", "ä")] {
@@ -1653,8 +1663,7 @@ fn panel(f: &mut Fixture) -> Vec<Op> {
                     enclosure: e,
                     scale: Scale::S2,
                     view: PanelView {
-                        faces: ViewFaces::Plate,
-                        crop: Crop::Rail(rail),
+                        shows: Shows::Part { face: Face::Plate, crop: Crop::Rail(rail) },
                         cable_entry: ecad_model::objects::panel::CableEntry::Hidden,
                         device_detail: DeviceDetail::Off,
                     },
@@ -1692,11 +1701,11 @@ fn panel(f: &mut Fixture) -> Vec<Op> {
             id: cut,
             item: PanelItem {
                 enclosure: e,
-                face: Face::Door,
+                face: Face::DoorOutside,
                 note: Some(ItemNote::new("Fan").unwrap()),
                 kind: PanelItemKind::CutOut { at: FacePt::new(300.0, 400.0), shape: CutOutShape::Round { diameter: Mm(22.5) } },
                 in_3d: Some(ItemIn3d::CutOut {
-                    face: Face::Door,
+                    face: Face::DoorOutside,
                     at: FacePt::new(301.0, 400.0),
                     shape: CutOutShape::Rect { width: Mm(22.5), height: Mm(30.0) },
                 }),

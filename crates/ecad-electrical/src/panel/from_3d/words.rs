@@ -22,8 +22,8 @@ fn mm(v: Mm) -> Fill {
 
 pub(super) fn face(f: EnclosureFace) -> Fill {
     match f.placed_on() {
-        Some(Face::Door) => Fill::Word("the door"),
-        Some(Face::Plate) | None => Fill::Word("the plate"),
+        Some(Face::DoorOutside) => Fill::Word("the door"),
+        _ => Fill::Word("the plate"),
     }
 }
 

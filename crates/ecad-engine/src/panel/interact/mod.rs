@@ -6,8 +6,8 @@
 //! # Semantics
 //! - A click is read on the face under it, in face millimetres from that face's bottom-left corner, snapped to
 //!   the standard's step (`panel.snap`) while Snap is on. A typed point (`120,300`) is face millimetres on the
-//!   face named last by the keyword **Door** or **Plate** (the plate at first). A point off both faces is
-//!   refused at the prompt.
+//!   face named last by the keyword **Door** or **Plate** or by any face's own word (`right-outside`); at first that is the
+//!   plate, or the first view of a page without it, and the prompt names it. A point off every view is refused at the prompt.
 //! - Every form refuses to start on a page that is not a panel layout page.
 
 mod footprints;
@@ -29,8 +29,8 @@ use crate::pointer::pick::{from_cursor, pick_radius, pt, read};
 use crate::pointer::preview::preview_entity;
 use crate::properties::forms::{R, other};
 
-/// Refusal of a point that is on neither face.
-pub(crate) const OFF_FACES: &str = "That point is off the plate and the door.";
+/// Refusal of a point that is on no view.
+pub(crate) const OFF_FACES: &str = "That point is on none of the page's views.";
 /// Refusal of a panel form on another kind of page.
 pub(crate) const NOT_PANEL_PAGE: &str = "Panel items go on a panel layout page.";
 /// `ecad.check-warning`.
@@ -67,12 +67,18 @@ impl PanelPage {
     pub(crate) fn has(&self, face: Face) -> R<Face> {
         match self.enclosure.face(face) {
             Some(_) => Ok(face),
-            None => Err(other(format!("{} has no {}.", self.code, ecad_model::Word::word(face)))),
+            // The walls follow from the size, so a door is all an enclosure can lack.
+            None => Err(other(format!("{} has no door.", self.code))),
         }
     }
 
+    /// The face typed points are on until one is named.
+    pub(crate) fn first_face(&self) -> Face {
+        self.layout.main_face().unwrap_or_default()
+    }
+
     /// The face and face point an input point means: a click on the face under it (snapped while Snap is on),
-    /// a typed point on `typed` face. `None` when it is on neither face.
+    /// a typed point on `typed` face. `None` when it is on none.
     pub(crate) fn point(&self, s: &Session, p: Vec2, typed: Face) -> Option<(Face, FacePt)> {
         if from_cursor(s, p) {
             let (face, at) = self.layout.from_page(&self.enclosure, pt(p))?;
@@ -128,12 +134,12 @@ impl PanelPage {
     }
 }
 
-/// The face a keyword names (`Door`, `Plate`).
+/// The face a keyword names: `Door` (its outside), `Plate`, or any face by its own word (`right-outside`).
 pub(crate) fn face_keyword(k: &str) -> Option<Face> {
     match k.trim().to_ascii_lowercase().as_str() {
-        "d" | "door" => Some(Face::Door),
+        "d" | "door" => Some(Face::DoorOutside),
         "p" | "plate" => Some(Face::Plate),
-        _ => None,
+        word => ecad_model::Word::parse(word),
     }
 }
 

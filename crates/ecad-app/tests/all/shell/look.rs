@@ -657,7 +657,7 @@ fn look_check_panels() {
     for y in [660.0, 440.0, 200.0] {
         run!("trunking", json!({"location": "+CP1", "face": "plate", "from": [40, y], "length": 450, "axis": "horizontal", "size": "40x60"}));
     }
-    run!("cutout", json!({"location": "+CP1", "face": "door", "at": [300, 500], "size": "186x138"}));
+    run!("cutout", json!({"location": "+CP1", "face": "door-outside", "at": [300, 500], "size": "186x138"}));
     let mut x = 80.0;
     for (i, id) in ids.iter().take(6).enumerate() {
         let (rail, y) = if i < 4 { (&rails[0], 577.5) } else { (&rails[1], 347.5) };

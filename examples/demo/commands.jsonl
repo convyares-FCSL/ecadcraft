@@ -196,9 +196,9 @@
 {"command":"placefootprint","params":{"device":"-K01","at":[355,650]}}
 {"command":"placefootprint","params":{"device":"-F11","at":[410,650]}}
 {"command":"placefootprint","params":{"device":"-X01","at":[470,650]}}
-{"command":"placefootprint","params":{"device":"-S01","at":[230,700],"face":"door"}}
-{"command":"placefootprint","params":{"device":"-S02","at":[300,700],"face":"door"}}
-{"command":"placefootprint","params":{"device":"-H01","at":[370,700],"face":"door"}}
+{"command":"placefootprint","params":{"device":"-S01","at":[230,700],"face":"door-outside"}}
+{"command":"placefootprint","params":{"device":"-S02","at":[300,700],"face":"door-outside"}}
+{"command":"placefootprint","params":{"device":"-H01","at":[370,700],"face":"door-outside"}}
 
 // Generated pages close the book (the quick start adds a cover and contents at the front by clicking).
 {"command":"newpage","params":{"generated":"terminal_blocks"}}

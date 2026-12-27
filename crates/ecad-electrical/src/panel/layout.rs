@@ -1,33 +1,34 @@
-//! Where an enclosure's faces sit on its panel layout page: the plate at the left and the door at the
-//! right, a fixed gap of paper apart, both at the page's scale, centred in the frame's drawing area
-//! (above the title block's keep-out) with the room their overall dimensions and captions take below and left of
-//! them, so those stay in the drawing area too. With no door the plate is centred alone.
+//! Where an enclosure's views stand on its panel layout page: side by side in the order of [`View::ALL`], as the cabinet opens out, all
+//! at the page's scale and on one level, a fixed gap of paper apart. The top and the bottom stand above and below: their insides at the
+//! plate, their outsides at the door. The block is centred in the frame's drawing area (above the title block's keep-out) with the room its
+//! overall dimensions and captions take, so those stay in the drawing area too. A view the enclosure lacks (its door) takes no room.
 //!
-//! A page shows one view of its enclosure ([`PanelView`]): the overview (both faces, whole), one face whole, or one
-//! face cropped to a window round a rail and the devices on it. A view with notes keeps room for them: the overview at
-//! the left of its faces, a view of one face at whichever side its notes go ([`crate::panel::notes::targets`]).
+//! A page shows whole faces, or one face cropped to a window round a rail and the devices on it ([`PanelView`]). One with notes keeps room
+//! for them: beside several views at the left, and at the right for what is on a view at the right of the door, else at whichever side of
+//! the one view its notes go ([`crate::panel::notes::targets`]).
 //!
 //! Face millimetres become page positions through [`FaceLayout::to_page`]; nothing stored moves when the
 //! scale changes.
 
 use ecad_model::Pt;
 use ecad_model::document::sheet::{keep_out, margins_of, sheet_of, unit_scale};
-use ecad_model::objects::panel::{Axis, CableEntry, Crop, Face, FacePt, PanelView, Scale, Size2, ViewFaces};
+use ecad_model::objects::panel::{Axis, CableEntry, Crop, Face, FacePt, PanelView, Scale, Shows, View, ViewSet};
 use ecad_model::{Document, Enclosure, PageId, PageKind, PanelItemKind, Word};
 
 use crate::panel::geometry::Rect;
 use crate::panel::notes::Side;
 
-/// Paper millimetres between the plate and the door.
+/// Paper millimetres between two views side by side.
 pub const FACE_GAP: f64 = 20.0;
-/// How far below a face its overall width dimension is, and beside it its height's (left of the plate, right of
-/// the door, so neither sits in the gap between them), paper millimetres.
+/// The least from the middle of one view to the middle of the next, paper millimetres: a narrow side's caption is wider than the side.
+const CAPTION_ROOM: f64 = 36.0;
+/// How far below a face its overall width dimension is, and beside it its height's ([`FaceLayout::height_at`]), paper millimetres.
 pub const OVERALL_OFFSET: f64 = 8.0;
 /// How far below a face its caption is, paper millimetres.
 pub const CAPTION_OFFSET: f64 = 16.0;
 /// The room kept under the faces, paper millimetres: the caption's offset and one line of caption text.
 pub const BELOW_FACES: f64 = CAPTION_OFFSET + 8.0;
-/// The room kept left of the plate, and right of the door, paper millimetres: the height dimension and its figures.
+/// The room kept left of the views, and right of them, paper millimetres: the height dimension and its figures.
 pub const LEFT_OF_FACES: f64 = OVERALL_OFFSET + 6.0;
 /// The side column left of the faces, paper millimetres: the notes, and beside the plate the cable-entry list.
 pub const NOTE_ROOM: f64 = 60.0;
@@ -42,48 +43,127 @@ pub struct Window {
     pub hi: FacePt,
 }
 
-/// The faces of one enclosure on its page.
+/// The views of one enclosure on its page.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct FaceLayout {
     pub scale: Scale,
-    /// The plate's bottom-left corner, paper millimetres.
-    pub plate: (f64, f64),
-    /// The door's bottom-left corner, paper millimetres; `None` with no door.
-    pub door: Option<(f64, f64)>,
-    /// Whether both faces fit the drawing area.
+    /// The bottom-left corner of each face shown, paper millimetres, in the order of [`View::ALL`].
+    corners: Corners,
+    /// Whether everything shown fits the drawing area.
     pub fits: bool,
     /// What the page shows.
     pub view: PanelView,
     /// A cropped view's window; `None` shows its faces whole.
     pub window: Option<Window>,
-    /// What a view of one face shows: its window, else the whole face; `None` for the overview of both faces.
+    /// What a page of one view shows: its window, else the whole face; `None` for a page of several.
     pub shown: Option<Window>,
     /// The page's drawing area, paper millimetres: (left, bottom, right, top) ([`drawing_area`]).
-    pub area: (f64, f64, f64, f64),
+    pub area: Area,
     /// Paper millimetres to drawing units (1, or 1/25.4 in an inch project).
     unit: f64,
 }
 
-/// The drawing area of `page`, paper millimetres: (left, bottom, right, top): inside the frame's margins, above the
+/// A drawing area, paper millimetres: (left, bottom, right, top).
+pub(crate) type Area = (f64, f64, f64, f64);
+
+type Corners = [Option<(f64, f64)>; View::ALL.len()];
+
+/// The side of a view its height is written at.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum HeightAt {
+    Left,
+    Right,
+}
+
+/// The drawing area of `page`: inside the frame's margins, above the
 /// title block's keep-out.
-pub fn drawing_area(doc: &Document, page: PageId) -> (f64, f64, f64, f64) {
+pub fn drawing_area(doc: &Document, page: PageId) -> Area {
     let spec = sheet_of(doc, page);
     let m = margins_of(doc, page);
     (m.left, m.bottom + keep_out(doc, page), f64::from(spec.width) - m.right, f64::from(spec.height) - m.top)
 }
 
-/// The paper size both faces take at `scale`, with the room for their dimensions and captions.
-fn extent(enc: &Enclosure, scale: Scale) -> (f64, f64) {
-    let n = scale.n();
-    let plate = enc.plate;
-    let (w, h) = match enc.door {
-        Some(door) => ((plate.width.0 + door.width.0) / n + FACE_GAP + LEFT_OF_FACES, plate.height.0.max(door.height.0) / n),
-        None => (plate.width.0 / n, plate.height.0 / n),
-    };
-    (w + LEFT_OF_FACES, h + BELOW_FACES)
+/// Where a view stands among its neighbours: its column, from the left, and in it above, in or below the row they share.
+fn place_of(face: Face) -> (usize, std::cmp::Ordering) {
+    use std::cmp::Ordering::{Equal, Greater, Less};
+    match face {
+        Face::LeftInside => (0, Equal),
+        Face::TopInside => (1, Greater),
+        Face::Plate => (1, Equal),
+        Face::BottomInside => (1, Less),
+        Face::RightInside => (2, Equal),
+        Face::DoorInside => (3, Equal),
+        Face::LeftOutside => (4, Equal),
+        Face::TopOutside => (5, Greater),
+        Face::DoorOutside => (5, Equal),
+        Face::BottomOutside => (5, Less),
+        Face::RightOutside => (6, Equal),
+        Face::BackOutside => (7, Equal),
+    }
 }
 
-fn fits_in(a: (f64, f64, f64, f64), e: (f64, f64)) -> bool {
+/// The views of a page side by side, before the block they make is placed on it: paper millimetres.
+struct Block {
+    /// Each face's bottom-left corner, from the left end of the block and the middle of the row the upright views share.
+    corners: Corners,
+    /// How wide the views are together, without the room round them.
+    width: f64,
+    /// How far they reach over and under the middle of the row.
+    up: f64,
+    down: f64,
+    /// The room their overall height at the right takes.
+    right: f64,
+}
+
+/// The whole faces `views` of `enc` side by side at `scale`.
+fn block(enc: &Enclosure, views: ViewSet, scale: Scale) -> Block {
+    use std::cmp::Ordering::{Equal, Greater, Less};
+    let n = scale.n();
+    let shown = || views.iter().filter_map(|v| enc.face(v.face()).map(|s| (v.face(), s.width.0 / n, s.height.0 / n)));
+    let mut wide = [0.0_f64; 8];
+    let mut row = 0.0_f64;
+    for (face, w, h) in shown() {
+        let (column, at) = place_of(face);
+        if let Some(c) = wide.get_mut(column) {
+            *c = c.max(w);
+        }
+        if at == Equal {
+            row = row.max(h);
+        }
+    }
+    let mut middles = [0.0_f64; 8];
+    let mut last: Option<(f64, f64)> = None;
+    for (middle, w) in middles.iter_mut().zip(wide).filter(|(_, w)| *w > 0.0) {
+        *middle = last.map_or(w / 2.0, |(m, before)| m + ((before + w) / 2.0 + FACE_GAP).max(CAPTION_ROOM));
+        last = Some((*middle, w));
+    }
+    let mut out = Block { corners: Corners::default(), width: last.map_or(0.0, |(m, w)| m + w / 2.0), up: row / 2.0, down: row / 2.0, right: 0.0 };
+    for (corner, view) in out.corners.iter_mut().zip(View::ALL) {
+        let Some((face, w, h)) = shown().find(|(f, ..)| *f == view.face()) else { continue };
+        let (column, at) = place_of(face);
+        let y = match at {
+            Equal => -h / 2.0,
+            Greater => row / 2.0 + BELOW_FACES,
+            Less => -row / 2.0 - BELOW_FACES - h,
+        };
+        out.up = out.up.max(y + h);
+        out.down = out.down.max(-y);
+        if face != Face::Plate && at == Equal {
+            out.right = LEFT_OF_FACES;
+        }
+        *corner = Some((middles.get(column).copied().unwrap_or_default() - w / 2.0, y));
+    }
+    out
+}
+
+impl Block {
+    /// The paper it takes with the room for its dimensions and captions, and for notes at the left and the right.
+    fn extent(&self, notes: (f64, f64)) -> (f64, f64) {
+        (LEFT_OF_FACES + notes.0 + self.width + self.right + notes.1, self.up + self.down + BELOW_FACES)
+    }
+}
+
+fn fits_in(a: Area, e: (f64, f64)) -> bool {
     e.0 <= a.2 - a.0 + 1e-9 && e.1 <= a.3 - a.1 + 1e-9
 }
 
@@ -150,40 +230,55 @@ pub fn rails_window(doc: &Document, enc: &Enclosure, first: ecad_model::PanelIte
     (hi.y.0 > lo.y.0).then_some(Window { face: a.face, lo, hi })
 }
 
-/// Whether a view of enclosure `enc` shows a note: any of its items has one.
-fn has_notes(doc: &Document, enc: &Enclosure) -> bool {
-    let id = crate::panel::enclosures(doc).find(|(_, x)| x.location == enc.location).map(|(id, _)| id);
-    doc.panel_items().values().any(|it| Some(it.enclosure) == id && it.note.is_some())
+fn id_of(doc: &Document, enc: &Enclosure) -> Option<ecad_model::EnclosureId> {
+    crate::panel::enclosures(doc).find(|(_, x)| x.location == enc.location).map(|(id, _)| id)
 }
 
-/// The faces of enclosure `enc` on panel layout page `page`; `None` when `page` is not one.
+/// The room the notes and the cable-entry list of a page of the whole faces of `view` take at the left and the right of them. Beside
+/// several faces the left column is kept for any note of the enclosure, so ticking a view does not move the others.
+fn note_room(doc: &Document, enc: &Enclosure, view: PanelView) -> (f64, f64) {
+    let id = id_of(doc, enc);
+    let noted = || doc.panel_items().values().filter(|it| Some(it.enclosure) == id && it.note.is_some());
+    let at_right = noted().any(|it| view.shows_face(it.face) && crate::panel::notes::is_at_right(it.face));
+    let at_left = noted().any(|it| !crate::panel::notes::is_at_right(it.face)) || lists(doc, view);
+    let room = |has: bool| if has { NOTE_ROOM } else { 0.0 };
+    (room(at_left), room(at_right))
+}
+
+/// The one face `view` shows, with the part of it that shows; `None` when it shows several.
+fn one_face(doc: &Document, enc: &Enclosure, view: PanelView) -> Option<(Face, Option<Window>)> {
+    match view.shows {
+        Shows::Whole { views, .. } => views.iter().next().filter(|_| views.len() == 1).map(|v| (v.face(), None)),
+        Shows::Part { face, crop } => {
+            let window = match crop {
+                Crop::Rail(r) => rail_window(doc, enc, r),
+                Crop::Rails { first, last } => rails_window(doc, enc, first, last),
+                Crop::Rect { lo, hi } => Some(Window { face, lo, hi }),
+            };
+            Some((face, window))
+        }
+    }
+}
+
+/// The views of enclosure `enc` on panel layout page `page`; `None` when `page` is not one, or its one view is of a door the enclosure
+/// lacks.
 pub fn layout(doc: &Document, page: PageId, enc: &Enclosure) -> Option<FaceLayout> {
     let PageKind::PanelLayout { scale, view, .. } = doc.pages().get(&page)?.kind else { return None };
-    let a = drawing_area(doc, page);
+    laid_out(doc, drawing_area(doc, page), enc, scale, view)
+}
+
+/// The views of `enc` that `view` shows, at `scale`, in the drawing area `a`.
+fn laid_out(doc: &Document, a: Area, enc: &Enclosure, scale: Scale, view: PanelView) -> Option<FaceLayout> {
     let unit = unit_scale(doc.settings().length_unit);
     let n = scale.n();
-    // One face: whole, or the window a crop shows.
-    let one = match view.faces {
-        ViewFaces::Both => None,
-        ViewFaces::Plate => Some(Face::Plate),
-        ViewFaces::Door => Some(Face::Door),
-    };
-    if let Some(face) = one {
+    let mut corners = Corners::default();
+    if let Some((face, window)) = one_face(doc, enc, view) {
         let size = enc.face(face)?;
         let whole = Window { face, lo: FacePt::new(0.0, 0.0), hi: FacePt::new(size.width.0, size.height.0) };
-        let window = match view.crop {
-            Crop::Whole => None,
-            Crop::Rail(r) => rail_window(doc, enc, r),
-            Crop::Rails { first, last } => rails_window(doc, enc, first, last),
-            Crop::Rect { lo, hi } => Some(Window { face, lo, hi }),
-        };
         let w = window.unwrap_or(whole);
         // A note goes in the margin nearer its item: the left column when one does or the view lists cables, the right
         // when one does, past the same gap.
-        let sides = crate::panel::enclosures(doc)
-            .find(|(_, x)| x.location == enc.location)
-            .map(|(e, _)| crate::panel::notes::targets(doc, e, view.faces, Some(w)))
-            .unwrap_or_default();
+        let sides = id_of(doc, enc).map(|e| crate::panel::notes::targets(doc, e, &view, Some(w))).unwrap_or_default();
         let has_left = lists(doc, view) || sides.iter().any(|t| t.side == Side::Left);
         let has_right = sides.iter().any(|t| t.side == Side::Right);
         let (ww, wh) = ((w.hi.x.0 - w.lo.x.0) / n, (w.hi.y.0 - w.lo.y.0) / n);
@@ -197,35 +292,38 @@ pub fn layout(doc: &Document, page: PageId, enc: &Enclosure) -> Option<FaceLayou
         let (bw, bh) = (ww + LEFT_OF_FACES + left + right, wh + BELOW_FACES);
         let x = (a.0 + a.2 - bw) / 2.0 + LEFT_OF_FACES + left;
         let y = (a.1 + a.3) / 2.0 + BELOW_FACES / 2.0 - wh / 2.0;
-        // The face's corner, so that the window's low corner lands at (x, y).
-        let origin = (x - w.lo.x.0 / n, y - w.lo.y.0 / n);
-        let (plate, door) = match face {
-            Face::Plate => (origin, None),
-            Face::Door => (origin, Some(origin)),
-        };
-        return Some(FaceLayout { scale, plate, door, fits: fits_in(a, (bw, bh)), unit, view, window, shown: Some(w), area: a });
+        for (corner, _) in corners.iter_mut().zip(View::ALL).filter(|(_, v)| v.face() == face) {
+            // The face's corner, so that the window's low corner lands at (x, y).
+            *corner = Some((x - w.lo.x.0 / n, y - w.lo.y.0 / n));
+        }
+        return Some(FaceLayout { scale, corners, fits: fits_in(a, (bw, bh)), unit, view, window, shown: Some(w), area: a });
     }
-    // The overview: every note in the left column.
-    let notes = if has_notes(doc, enc) || lists(doc, view) { NOTE_ROOM } else { 0.0 };
-    let (w, h) = extent(enc, scale);
-    let w = w + notes;
-    // The block of faces, dimensions and captions is centred; the faces sit at its top right.
-    let x0 = (a.0 + a.2 - w) / 2.0 + LEFT_OF_FACES + notes;
-    let mid_y = (a.1 + a.3) / 2.0 + BELOW_FACES / 2.0;
-    let plate = (x0, mid_y - enc.plate.height.0 / n / 2.0);
-    let door = enc.door.map(|d| (x0 + enc.plate.width.0 / n + FACE_GAP, mid_y - d.height.0 / n / 2.0));
-    Some(FaceLayout { scale, plate, door, fits: fits_in(a, (w, h)), unit, view, window: None, shown: None, area: a })
+    let block = block(enc, view.views()?, scale);
+    let notes = note_room(doc, enc, view);
+    let extent = block.extent(notes);
+    // The block of faces, dimensions and captions is centred.
+    let x0 = (a.0 + a.2 - extent.0) / 2.0 + LEFT_OF_FACES + notes.0;
+    let middle = (a.1 + a.3 - extent.1) / 2.0 + BELOW_FACES + block.down;
+    for (corner, at) in corners.iter_mut().zip(block.corners) {
+        *corner = at.map(|(x, y)| (x0 + x, middle + y));
+    }
+    Some(FaceLayout { scale, corners, fits: fits_in(a, extent), unit, view, window: None, shown: None, area: a })
 }
 
-/// Whether both faces of `enc` fit `page`'s drawing area at `scale`.
-pub fn fits_at(doc: &Document, page: PageId, enc: &Enclosure, scale: Scale) -> bool {
-    fits_in(drawing_area(doc, page), extent(enc, scale))
+/// Whether what `view` shows of `enc` fits `page`'s drawing area at `scale`.
+pub fn fits_at(doc: &Document, page: PageId, enc: &Enclosure, scale: Scale, view: PanelView) -> bool {
+    fits_area(doc, drawing_area(doc, page), enc, scale, view)
 }
 
-/// The first scale of the list, from 1:1, at which both faces fit `page`'s drawing area.
-pub fn scale_that_fits(doc: &Document, page: PageId, enc: &Enclosure) -> Option<Scale> {
-    let a = drawing_area(doc, page);
-    <Scale as Word>::ALL.iter().copied().find(|s| fits_in(a, extent(enc, *s)))
+/// Whether what `view` shows of `enc` fits the drawing area `area` at `scale`.
+pub(crate) fn fits_area(doc: &Document, area: Area, enc: &Enclosure, scale: Scale, view: PanelView) -> bool {
+    laid_out(doc, area, enc, scale, view).is_none_or(|l| l.fits)
+}
+
+/// The first scale of the list, from 1:1, at which what `view` shows of `enc` fits `page`'s drawing area.
+pub fn scale_that_fits(doc: &Document, page: PageId, enc: &Enclosure, view: PanelView) -> Option<Scale> {
+    let area = drawing_area(doc, page);
+    <Scale as Word>::ALL.iter().copied().find(|s| fits_area(doc, area, enc, *s, view))
 }
 
 impl FaceLayout {
@@ -253,8 +351,47 @@ impl FaceLayout {
         let (x, y) = ((on.0.x + on.1.x) / 2.0, (on.0.y + on.1.y) / 2.0);
         match self.window {
             Some(_) => self.shown_box(enc, face).is_some_and(|(lo, hi)| x > lo.x && x < hi.x && y > lo.y && y < hi.y),
-            None => self.view.faces.shows(face),
+            None => self.has(face),
         }
+    }
+
+    /// The faces shown that the enclosure has, in the order they stand.
+    pub fn faces(&self) -> impl Iterator<Item = Face> + '_ {
+        View::ALL.into_iter().zip(self.corners).filter(|(_, at)| at.is_some()).map(|(v, _)| v.face())
+    }
+
+    /// Whether the page shows `face`.
+    pub fn has(&self, face: Face) -> bool {
+        self.corner(face).is_some()
+    }
+
+    /// The face what belongs to the whole enclosure is written at: the plate, else the first one shown.
+    pub fn main_face(&self) -> Option<Face> {
+        if self.has(Face::Plate) { Some(Face::Plate) } else { self.faces().next() }
+    }
+
+    /// The side of `face` its overall height is written at: the plate's at its left, the outermost views' on the outside, the others',
+    /// which are as high as a neighbour, nowhere. The depth of a top or bottom is at its left.
+    pub fn height_at(&self, face: Face) -> Option<HeightAt> {
+        let upright = |f: &Face| place_of(*f).1.is_eq();
+        if face == Face::Plate || !upright(&face) {
+            return Some(HeightAt::Left);
+        }
+        if self.faces().filter(upright).last() == Some(face) {
+            return Some(HeightAt::Right);
+        }
+        (self.faces().find(upright) == Some(face)).then_some(HeightAt::Left)
+    }
+
+    /// How wide the caption of `face` of `enc` may be to stay clear of its neighbours', page units.
+    pub fn caption_width(&self, enc: &Enclosure, face: Face) -> f64 {
+        let own = enc.face(face).map_or(0.0, |s| s.width.0 / self.scale.n());
+        self.paper((own + FACE_GAP).max(CAPTION_ROOM) - 2.0)
+    }
+
+    /// The bottom-left corner of `face`, paper millimetres; `None` for a face the page does not show.
+    fn corner(&self, face: Face) -> Option<(f64, f64)> {
+        View::ALL.iter().zip(self.corners).find(|(v, _)| v.face() == face).and_then(|(_, at)| at)
     }
 
     /// The box on the page that `r` of `face` is drawn as; `None` for a face the page does not show.
@@ -262,88 +399,66 @@ impl FaceLayout {
         Some((self.to_page(face, FacePt::new(r.x0, r.y0))?, self.to_page(face, FacePt::new(r.x1, r.y1))?))
     }
 
-    /// The page position of point `p` on `face`; `None` for a door the enclosure lacks or a face the view does not
-    /// show.
+    /// The page position of point `p` on `face`; `None` for a face the page does not show.
     pub fn to_page(&self, face: Face, p: FacePt) -> Option<Pt> {
-        if !self.view.faces.shows(face) {
-            return None;
-        }
-        let (x0, y0) = match face {
-            Face::Plate => self.plate,
-            Face::Door => self.door?,
-        };
+        let (x0, y0) = self.corner(face)?;
         let n = self.scale.n();
         Some(Pt::new((x0 + p.x.0 / n) * self.unit, (y0 + p.y.0 / n) * self.unit))
     }
 
-    /// Page position `at` in `face`'s millimetres, wherever it is (past the face's edges too); `None` for a
-    /// door the enclosure lacks.
+    /// Page position `at` in `face`'s millimetres, wherever it is (past the face's edges too); `None` for a face the page does not show.
     pub fn on_face(&self, face: Face, at: Pt) -> Option<FacePt> {
-        let (x0, y0) = match face {
-            Face::Plate => self.plate,
-            Face::Door => self.door?,
-        };
+        let (x0, y0) = self.corner(face)?;
         let n = self.scale.n();
         Some(FacePt::new((at.x / self.unit - x0) * n, (at.y / self.unit - y0) * n))
     }
 
-    /// The point of a face under page position `at`, with its face: the plate's when `at` is over it, the
-    /// door's when over that, else `None`.
+    /// The point of the face under page position `at`, with its face; `None` when `at` is over none, or past the window.
     pub fn from_page(&self, enc: &Enclosure, at: Pt) -> Option<(Face, FacePt)> {
-        let n = self.scale.n();
-        let (px, py) = (at.x / self.unit, at.y / self.unit);
-        let on = |o: (f64, f64), s: Size2| {
-            let (x, y) = ((px - o.0) * n, (py - o.1) * n);
-            (x >= 0.0 && y >= 0.0 && x <= s.width.0 && y <= s.height.0).then(|| FacePt::new(x, y))
-        };
-        let inside = |face: Face, p: FacePt| {
-            self.view.faces.shows(face)
-                && self.window.is_none_or(|w| w.face == face && p.x.0 >= w.lo.x.0 && p.x.0 <= w.hi.x.0 && p.y.0 >= w.lo.y.0 && p.y.0 <= w.hi.y.0)
-        };
-        if let Some(p) = on(self.plate, enc.plate).filter(|p| inside(Face::Plate, *p)) {
-            return Some((Face::Plate, p));
-        }
-        match (self.door, enc.door) {
-            (Some(o), Some(s)) => on(o, s).filter(|p| inside(Face::Door, *p)).map(|p| (Face::Door, p)),
-            _ => None,
-        }
+        self.faces().find_map(|face| {
+            let (p, size) = (self.on_face(face, at)?, enc.face(face)?);
+            let within = |lo: FacePt, hi: FacePt| p.x.0 >= lo.x.0 && p.x.0 <= hi.x.0 && p.y.0 >= lo.y.0 && p.y.0 <= hi.y.0;
+            let on = within(FacePt::new(0.0, 0.0), FacePt { x: size.width, y: size.height });
+            (on && self.window.is_none_or(|w| w.face == face && within(w.lo, w.hi))).then_some((face, p))
+        })
     }
 
-    /// Where the view's side column ends at the right, page units: left of the leftmost face shown (or the window),
-    /// past its height dimension.
-    pub fn column_right(&self) -> Option<f64> {
-        let face = if self.view.faces.shows(Face::Plate) { Face::Plate } else { Face::Door };
-        let corner = match self.window {
-            Some(w) => self.to_page(w.face, w.lo)?,
-            None => self.to_page(face, FacePt::new(0.0, 0.0))?,
-        };
-        Some(corner.x - self.paper(LEFT_OF_FACES + 2.0))
+    /// The left (`right`: the right) edge of what is shown, page units.
+    fn edge(&self, enc: &Enclosure, right: bool) -> Option<f64> {
+        let (lo, hi) = self.shown_rect(enc)?;
+        Some(if right { hi.x } else { lo.x })
     }
 
-    /// Where a single-face view's right-hand note column starts at the left, page units: past the shown window's right
-    /// edge by the same gap the left column keeps; `None` for the overview.
-    pub fn column_left(&self) -> Option<f64> {
-        let w = self.shown?;
-        Some(self.to_page(w.face, w.hi)?.x + self.paper(LEFT_OF_FACES + 2.0))
+    /// Where the page's side column ends at the right, page units: left of what is shown, past its height dimension.
+    pub fn column_right(&self, enc: &Enclosure) -> Option<f64> {
+        Some(self.edge(enc, false)? - self.paper(LEFT_OF_FACES + 2.0))
+    }
+
+    /// Where the right-hand note column starts at the left, page units: past what is shown by the same gap the left column keeps.
+    pub fn column_left(&self, enc: &Enclosure) -> Option<f64> {
+        Some(self.edge(enc, true)? + self.paper(LEFT_OF_FACES + 2.0))
     }
 
     /// How wide a note column is, page units: [`NOTE_ROOM`] less its gaps, or less where the drawing area is narrower
     /// (`left`: the left column, else the right one).
-    pub fn column_width(&self, left: bool) -> f64 {
+    pub fn column_width(&self, enc: &Enclosure, left: bool) -> f64 {
         let full = self.paper(NOTE_ROOM - 6.0);
-        let room =
-            if left { self.column_right().map(|r| r - self.paper(self.area.0)) } else { self.column_left().map(|l| self.paper(self.area.2) - l) };
+        let room = if left {
+            self.column_right(enc).map(|r| r - self.paper(self.area.0))
+        } else {
+            self.column_left(enc).map(|l| self.paper(self.area.2) - l)
+        };
         room.map_or(full, |r| full.min(r - self.paper(2.0)).max(0.0))
     }
 
-    /// The shown part of the view, page units (low and high corners): its window, else its faces.
+    /// What is shown, page units (low and high corners): its window, else its faces.
     pub fn shown_rect(&self, enc: &Enclosure) -> Option<(Pt, Pt)> {
         if let Some(w) = self.window {
             return Some((self.to_page(w.face, w.lo)?, self.to_page(w.face, w.hi)?));
         }
         let mut lo = Pt::new(f64::INFINITY, f64::INFINITY);
         let mut hi = Pt::new(f64::NEG_INFINITY, f64::NEG_INFINITY);
-        for face in [Face::Plate, Face::Door] {
+        for face in self.faces() {
             let Some(s) = enc.face(face) else { continue };
             for p in [FacePt::new(0.0, 0.0), FacePt::new(s.width.0, s.height.0)].iter().filter_map(|p| self.to_page(face, *p)) {
                 lo = Pt::new(lo.x.min(p.x), lo.y.min(p.y));
@@ -363,5 +478,5 @@ pub fn lists_cables(doc: &Document, page: PageId) -> bool {
 /// Whether `view` lists the cables entering its enclosure: it shows the plate, its cable-entry list is shown and the
 /// project has cables.
 fn lists(doc: &Document, view: PanelView) -> bool {
-    view.faces.shows(Face::Plate) && view.cable_entry == CableEntry::Shown && !doc.cables().is_empty()
+    view.shows_face(Face::Plate) && view.cable_entry == CableEntry::Shown && !doc.cables().is_empty()
 }

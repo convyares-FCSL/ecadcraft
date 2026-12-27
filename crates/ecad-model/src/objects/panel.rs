@@ -1,17 +1,22 @@
-//! Panel layout: enclosures, what is drawn on their plate and door, and where a device's footprint sits.
+//! Panel layout: enclosures, what is drawn on their faces, and where a device's footprint sits.
 //!
 //! # Semantics
 //! - An [`Enclosure`] is the cabinet or box at one location entry (`+CP1`): its outer size, its mounting
 //!   plate and its door. At most one enclosure names a location entry. Enclosures are kept in
 //!   `Document.enclosures` by [`EnclosureId`], made, changed and removed by `CreateEnclosure`,
 //!   `ModifyEnclosure` and `DeleteEnclosure` (the whole record before and after).
-//! - A [`Face`] is the plate or the door. Every position on a panel layout page is a [`FacePt`]: millimetres
-//!   on one face from its bottom-left corner, never page coordinates, so changing the page's [`Scale`]
+//! - A [`Face`] is the plate, or one side of the door or of a wall: inside or outside is part of its word, never worked out from a
+//!   position or a name. A wall's size follows from the enclosure's ([`Enclosure::face`]). Every position on a panel layout page is a [`FacePt`]: millimetres
+//!   on one face from its bottom-left corner as one sees it (an outside from outside, an inside from within), never page coordinates, so changing the page's [`Scale`]
 //!   moves nothing stored.
 //! - A [`PanelItem`] is something drawn on a face that is not a device: a rail, a trunking run, a cut-out,
 //!   a dimension or a busbar. Panel items are kept in `Document.panel_items` by [`PanelItemId`], made, changed and
 //!   removed by `CreatePanelItem`, `ModifyPanelItem` and `DeletePanelItem`. Rails and trunking are straight
 //!   runs along an [`Axis`]; `from` is the run's left or bottom end, on its centre line.
+//! - A cut-out in the door or a wall goes through it: it is stored once, on the face it was drawn from, and is at
+//!   [`Face::mirrored`] on the other.
+//! - A page shows whole faces ([`Shows::Whole`]) or a part of one ([`Shows::Part`]). One page of whole faces for each enclosure is
+//!   its overview, which holds the footprints of every face, also of those it does not show.
 //! - A footprint is a device's representation on its enclosure's panel layout page
 //!   ([`crate::Role::Footprint`], [`crate::Form::Footprint`]): its [`PanelPlacement`] says the face, the
 //!   centre, the quarter turn and the rail it sits on. Its outline comes from the device's [`Datasheet`].
@@ -59,14 +64,101 @@ fn pos_ok(v: Mm) -> bool {
 }
 
 crate::word_enum! {
-    /// The plate or the door of an enclosure.
+    /// A face of an enclosure: the mounting plate, or one side of the door or of a wall. The back has an outside only, since the
+    /// plate stands in front of its inside. Left and right are as seen from the front.
     #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
     pub enum Face {
         /// The mounting plate, seen from the front.
         #[default]
+        #[strum(serialize = "plate")]
         Plate,
-        /// The door, seen from outside.
-        Door,
+        #[strum(serialize = "door-outside")]
+        DoorOutside,
+        #[strum(serialize = "door-inside")]
+        DoorInside,
+        #[strum(serialize = "left-outside")]
+        LeftOutside,
+        #[strum(serialize = "left-inside")]
+        LeftInside,
+        #[strum(serialize = "right-outside")]
+        RightOutside,
+        #[strum(serialize = "right-inside")]
+        RightInside,
+        #[strum(serialize = "top-outside")]
+        TopOutside,
+        #[strum(serialize = "top-inside")]
+        TopInside,
+        #[strum(serialize = "bottom-outside")]
+        BottomOutside,
+        #[strum(serialize = "bottom-inside")]
+        BottomInside,
+        #[strum(serialize = "back-outside")]
+        BackOutside,
+    }
+}
+
+impl Face {
+    /// Its name inside a sentence: `plate`, `door (outside)`, `right side (inside)`.
+    pub fn name(self) -> &'static str {
+        match self {
+            Face::Plate => "plate",
+            Face::DoorOutside => "door (outside)",
+            Face::DoorInside => "door (inside)",
+            Face::LeftOutside => "left side (outside)",
+            Face::LeftInside => "left side (inside)",
+            Face::RightOutside => "right side (outside)",
+            Face::RightInside => "right side (inside)",
+            Face::TopOutside => "top (outside)",
+            Face::TopInside => "top (inside)",
+            Face::BottomOutside => "bottom (outside)",
+            Face::BottomInside => "bottom (inside)",
+            Face::BackOutside => "back (outside)",
+        }
+    }
+
+    /// Whether it is a side of the door.
+    pub fn is_door(self) -> bool {
+        matches!(self, Face::DoorOutside | Face::DoorInside)
+    }
+
+    /// Whether it is a side of a wall: neither the plate nor the door.
+    pub fn is_wall(self) -> bool {
+        self != Face::Plate && !self.is_door()
+    }
+
+    /// The other side of the same door or wall; `None` for the plate and the back, which are seen from one side.
+    pub fn other_side(self) -> Option<Face> {
+        match self {
+            Face::Plate | Face::BackOutside => None,
+            Face::DoorOutside => Some(Face::DoorInside),
+            Face::DoorInside => Some(Face::DoorOutside),
+            Face::LeftOutside => Some(Face::LeftInside),
+            Face::LeftInside => Some(Face::LeftOutside),
+            Face::RightOutside => Some(Face::RightInside),
+            Face::RightInside => Some(Face::RightOutside),
+            Face::TopOutside => Some(Face::TopInside),
+            Face::TopInside => Some(Face::TopOutside),
+            Face::BottomOutside => Some(Face::BottomInside),
+            Face::BottomInside => Some(Face::BottomOutside),
+        }
+    }
+
+    /// Where point `at` of this face, `size` large, is on its other side. The door and the upright walls turn over left to right.
+    /// The top and the bottom turn over front to back: left stays left, as each is drawn above or below what is seen from the front.
+    ///
+    /// # Example
+    /// ```
+    /// use ecad_model::objects::panel::{Face, FacePt, Size2};
+    /// let side = Size2::new(210.0, 600.0);
+    /// assert_eq!(Face::RightOutside.mirrored(FacePt::new(35.0, 250.0), side), FacePt::new(175.0, 250.0));
+    /// assert_eq!(Face::TopOutside.mirrored(FacePt::new(35.0, 50.0), Size2::new(600.0, 210.0)), FacePt::new(35.0, 160.0));
+    /// ```
+    #[must_use]
+    pub fn mirrored(self, at: FacePt, size: Size2) -> FacePt {
+        match self {
+            Face::TopOutside | Face::TopInside | Face::BottomOutside | Face::BottomInside => FacePt { x: at.x, y: Mm(size.height.0 - at.y.0) },
+            _ => FacePt { x: Mm(size.width.0 - at.x.0), y: at.y },
+        }
     }
 }
 
@@ -195,7 +287,9 @@ crate::word_enum! {
         Plate,
         /// In the door.
         Door,
-        /// Somewhere else (a side wall, the roof, the field): never asked for on a face.
+        /// In or on a wall: a side, the top, the bottom or the back.
+        Wall,
+        /// Not on this enclosure at all (in the field): never asked for on a face.
         Elsewhere,
     }
 }
@@ -229,28 +323,111 @@ crate::word_enum! {
     }
 }
 
-crate::word_enum! {
-    /// Which faces a panel layout page shows.
-    #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
-    pub enum ViewFaces {
-        /// The plate at the left and the door at the right (the overview).
-        #[default]
-        Both,
-        /// The mounting plate alone.
-        Plate,
-        /// The door alone.
-        Door,
+/// One view of an enclosure that a panel layout page may show.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum View {
+    /// A whole face.
+    Face(Face),
+}
+
+impl View {
+    /// Every view, in the order a page has them from left to right, as the cabinet opens out. The top and the bottom stand above
+    /// and below: the insides at the plate, the outsides at the door.
+    pub const ALL: [View; 12] = [
+        View::Face(Face::LeftInside),
+        View::Face(Face::TopInside),
+        View::Face(Face::Plate),
+        View::Face(Face::BottomInside),
+        View::Face(Face::RightInside),
+        View::Face(Face::DoorInside),
+        View::Face(Face::LeftOutside),
+        View::Face(Face::TopOutside),
+        View::Face(Face::DoorOutside),
+        View::Face(Face::BottomOutside),
+        View::Face(Face::RightOutside),
+        View::Face(Face::BackOutside),
+    ];
+
+    /// The face it shows.
+    pub fn face(self) -> Face {
+        let View::Face(f) = self;
+        f
+    }
+
+    fn bit(self) -> u16 {
+        View::ALL.iter().position(|v| *v == self).map_or(0, |i| 1 << i)
     }
 }
 
-impl ViewFaces {
-    /// Whether it shows `face`.
-    pub fn shows(self, face: Face) -> bool {
-        match self {
-            ViewFaces::Both => true,
-            ViewFaces::Plate => face == Face::Plate,
-            ViewFaces::Door => face == Face::Door,
-        }
+/// A set of views, written as the list of their words in the order of [`View::ALL`].
+///
+/// # Example
+/// ```
+/// use ecad_model::objects::panel::{Face, View, ViewSet};
+/// let set: ViewSet = [Face::RightOutside, Face::Plate].into_iter().map(View::Face).collect();
+/// assert_eq!(serde_json::to_string(&set).unwrap(), r#"["plate","right-outside"]"#);
+/// assert!(set.has(View::Face(Face::Plate)) && !set.has(View::Face(Face::DoorOutside)));
+/// assert_eq!(serde_json::from_str::<ViewSet>(r#"["right-outside","plate"]"#).unwrap(), set);
+/// ```
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub struct ViewSet(u16);
+
+impl ViewSet {
+    /// Whether it has `v`.
+    pub fn has(self, v: View) -> bool {
+        self.0 & v.bit() != 0
+    }
+
+    /// It with `v`, or without it.
+    #[must_use]
+    pub fn with(self, v: View, on: bool) -> ViewSet {
+        ViewSet(if on { self.0 | v.bit() } else { self.0 & !v.bit() })
+    }
+
+    pub fn is_empty(self) -> bool {
+        self.0 == 0
+    }
+
+    /// How many views it has.
+    pub fn len(self) -> usize {
+        self.0.count_ones() as usize
+    }
+
+    /// Its views, in the order of [`View::ALL`].
+    pub fn iter(self) -> impl Iterator<Item = View> {
+        View::ALL.into_iter().filter(move |v| self.has(*v))
+    }
+}
+
+impl FromIterator<View> for ViewSet {
+    fn from_iter<I: IntoIterator<Item = View>>(views: I) -> ViewSet {
+        views.into_iter().fold(ViewSet::default(), |s, v| s.with(v, true))
+    }
+}
+
+impl Serialize for ViewSet {
+    fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        s.collect_seq(self.iter().map(View::face))
+    }
+}
+
+impl<'de> Deserialize<'de> for ViewSet {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        Ok(Vec::<Face>::deserialize(d)?.into_iter().map(View::Face).collect())
+    }
+}
+
+impl schemars::JsonSchema for ViewSet {
+    fn inline_schema() -> bool {
+        true
+    }
+
+    fn schema_name() -> std::borrow::Cow<'static, str> {
+        "ViewSet".into()
+    }
+
+    fn json_schema(g: &mut schemars::SchemaGenerator) -> schemars::Schema {
+        Vec::<Face>::json_schema(g)
     }
 }
 
@@ -303,13 +480,10 @@ impl DeviceDetail {
     }
 }
 
-/// How much of its face a view shows.
-#[derive(Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize)]
+/// The part of its face a cropped page shows.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case", deny_unknown_fields)]
 pub enum Crop {
-    /// The whole face, with its overall dimensions and caption.
-    #[default]
-    Whole,
     /// A rectangle round rail `PanelItemId` and the devices on it, drawn from the rail where it is now.
     Rail(PanelItemId),
     /// A band of the face across its whole width holding rails `first` to `last` (and anything between them): from
@@ -320,17 +494,36 @@ pub enum Crop {
     Rect { lo: FacePt, hi: FacePt },
 }
 
-/// What one panel layout page shows of its enclosure: the overview (both faces, whole) unless it says
-/// otherwise. Each page has one view; an enclosure may have several pages (the overview and a detail page
-/// per rail, say), each at its own scale. `cable_entry` says whether it prints the cable-entry list, and
-/// `device_detail` how devices with a picture from 3D are drawn.
+/// What of its enclosure a panel layout page shows.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case", deny_unknown_fields)]
+pub enum Shows {
+    /// Whole faces, each with its caption. `overview`: this page holds the footprints of every face of the enclosure, also of those
+    /// it does not show. Each enclosure has one such page.
+    Whole {
+        views: ViewSet,
+        #[serde(default, skip_serializing_if = "is_default")]
+        overview: bool,
+    },
+    /// A part of one face.
+    Part { face: Face, crop: Crop },
+}
+
+impl Default for Shows {
+    /// The overview with the plate and the outside of the door.
+    fn default() -> Shows {
+        Shows::Whole { views: [Face::Plate, Face::DoorOutside].into_iter().map(View::Face).collect(), overview: true }
+    }
+}
+
+/// What one panel layout page shows of its enclosure: the overview with the plate and the door unless it says otherwise. An
+/// enclosure may have several pages (the overview, one for its walls, and a detail page for each rail, say), each at its own scale.
+/// `cable_entry` says whether it prints the cable-entry list, and `device_detail` how devices with a picture from 3D are drawn.
 #[derive(Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct PanelView {
     #[serde(default, skip_serializing_if = "is_default")]
-    pub faces: ViewFaces,
-    #[serde(default, skip_serializing_if = "is_default")]
-    pub crop: Crop,
+    pub shows: Shows,
     #[serde(default, skip_serializing_if = "is_default")]
     pub cable_entry: CableEntry,
     #[serde(default, skip_serializing_if = "is_default")]
@@ -345,9 +538,38 @@ fn is_default<T: Default + PartialEq>(v: &T) -> bool {
 }
 
 impl PanelView {
-    /// Whether it is the overview: both faces, whole (listing cables or not).
+    /// The part `crop` of `face`, with no cable-entry list.
+    pub fn part(face: Face, crop: Crop) -> PanelView {
+        PanelView { shows: Shows::Part { face, crop }, cable_entry: CableEntry::Hidden, ..PanelView::default() }
+    }
+
+    /// Whether it is its enclosure's overview.
     pub fn is_overview(&self) -> bool {
-        self.faces == ViewFaces::Both && self.crop == Crop::Whole
+        matches!(self.shows, Shows::Whole { overview: true, .. })
+    }
+
+    /// The whole faces it shows; `None` for a part of one.
+    pub fn views(&self) -> Option<ViewSet> {
+        match self.shows {
+            Shows::Whole { views, .. } => Some(views),
+            Shows::Part { .. } => None,
+        }
+    }
+
+    /// The part of a face it shows; `None` for whole faces.
+    pub fn crop(&self) -> Option<Crop> {
+        match self.shows {
+            Shows::Whole { .. } => None,
+            Shows::Part { crop, .. } => Some(crop),
+        }
+    }
+
+    /// Whether it shows `face`, whole or in part.
+    pub fn shows_face(&self, face: Face) -> bool {
+        match self.shows {
+            Shows::Whole { views, .. } => views.has(View::Face(face)),
+            Shows::Part { face: f, .. } => f == face,
+        }
     }
 
     /// Whether every field is its default (left out of the page's record).
@@ -355,15 +577,15 @@ impl PanelView {
         *self == PanelView::default()
     }
 
-    /// Why it is not well formed, if it is not: a rectangle crop with an empty or unusable rectangle, a band of rails
-    /// naming one rail twice, or a crop
-    /// of both faces at once.
+    /// Why it is not well formed, if it is not: no view at all, a rectangle crop with an empty or unusable rectangle, or a band of
+    /// rails naming one rail twice.
     pub fn problem(&self) -> Option<&'static str> {
-        match self.crop {
-            Crop::Whole => None,
-            _ if self.faces == ViewFaces::Both => Some("a cropped view shows one face: plate or door"),
-            Crop::Rails { first, last } if first == last => Some("a band of rails names two rails; one rail is a rail crop"),
-            Crop::Rect { lo, hi } if !(lo.ok() && hi.ok() && hi.x.0 > lo.x.0 && hi.y.0 > lo.y.0) => {
+        match self.shows {
+            Shows::Whole { views, .. } if views.is_empty() => Some("a panel layout page shows at least one view"),
+            Shows::Part { crop: Crop::Rails { first, last }, .. } if first == last => {
+                Some("a band of rails names two rails; one rail is a rail crop")
+            }
+            Shows::Part { crop: Crop::Rect { lo, hi }, .. } if !(lo.ok() && hi.ok() && hi.x.0 > lo.x.0 && hi.y.0 > lo.y.0) => {
                 Some("a view's rectangle needs a low corner below and left of its high corner, within 100 m")
             }
             _ => None,
@@ -578,11 +800,15 @@ impl Enclosure {
         self.in_3d.iter().flat_map(|d| d.views())
     }
 
-    /// The size of `face`, if the enclosure has it.
+    /// The size of `face` as one sees it, if the enclosure has it: a wall's follows from the outer size.
     pub fn face(&self, face: Face) -> Option<Size2> {
+        let Size3 { width, height, depth } = self.size;
         match face {
             Face::Plate => Some(self.plate),
-            Face::Door => self.door,
+            Face::DoorOutside | Face::DoorInside => self.door,
+            Face::LeftOutside | Face::LeftInside | Face::RightOutside | Face::RightInside => Some(Size2 { width: depth, height }),
+            Face::TopOutside | Face::TopInside | Face::BottomOutside | Face::BottomInside => Some(Size2 { width, height: depth }),
+            Face::BackOutside => Some(self.size.front()),
         }
     }
 
@@ -781,7 +1007,7 @@ impl PanelPlacement {
     /// `on the plate at 100, 600`, and what 3D last said: `on the plate at 100, 600; in 3D on the plate at 110, 600, …`.
     pub fn words(&self) -> String {
         let n = |v: Mm| crate::geometry::units::number_text(v.0, "");
-        let own = format!("on the {} at {}, {}", crate::Word::word(self.face), n(self.at.x), n(self.at.y));
+        let own = format!("on the {} at {}, {}", self.face.name(), n(self.at.x), n(self.at.y));
         match &self.in_3d {
             Some(d) => format!("{own}; in 3D {}", d.words()),
             None => own,

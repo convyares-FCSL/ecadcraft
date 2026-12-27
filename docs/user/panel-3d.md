@@ -52,6 +52,12 @@ Ctrl+Space finds it as `export 3d`, which opens the command line with the comman
 Refusals of the command: `+CP1 has no enclosure; add its panel layout page first.`, `+CP9 is not in the project's location
 list.`, `Cannot write C:/…: <reason>.`
 
+### Other sides
+
+The file has the plate and the outside of the door. A device on another [side](panel-layout.md#sides) is in it with no place, and a rail, trunking run or
+cut-out there is left out; the export says how many (`4 devices with no place, on faces 3D does not have`). An update from 3D leaves what stands
+on those sides as it is.
+
 ## In SolidCraft
 
 ECAD ships a SolidCraft plugin, **ECAD**. It brings the tags and data of your devices into the design of the cabinet, keeps which part is which

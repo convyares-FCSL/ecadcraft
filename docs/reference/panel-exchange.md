@@ -13,7 +13,8 @@ guide [Panel layout in 3D](../user/panel-3d.md).
 - Ids are a prefix and all 32 hex digits: `prj-…` (the project), `enc-…` (the enclosure), `pni-…` (a rail, trunking run or cut-out),
   `cmp-…` (a device), `loc-…` (a location). They never change; a device's `tag` and a location's designation can.
 - A face is one word of a closed list: `plate`, `door`, `left`, `right`, `top`, `bottom`, left and right as seen from the
-  front. ECAD places on the plate and the door only, so it writes only those two.
+  front. ECAD writes `plate`, and `door` for the outside of the door. A device on another of ECAD's faces is in the file with `placement`
+  `null`, a rail, trunking run or cut-out there is left out, and the export says how many. The mounting `wall` is written as `null`.
 - Other words are ECAD's own: axes `horizontal` and `vertical`; rail profiles `ts35x7.5`,
   `ts35x15`, `ts15`; trunking styles `slotted`, `closed`, `tray`; mountings `rail`, `plate`, `door`.
 - Every key is always written; a value that is not set is `null`.

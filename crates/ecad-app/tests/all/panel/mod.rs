@@ -18,6 +18,7 @@ mod notes_beside_items_on_the_demo;
 mod rail_pairs_on_the_demo;
 pub(crate) mod right_panel;
 mod scale_fits;
+mod sides;
 mod strip;
 mod three_d_layout_card;
 mod views;

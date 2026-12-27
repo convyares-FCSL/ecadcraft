@@ -84,6 +84,10 @@ pub struct NewpageParams {
     /// with everything mounted in it, at 1:2; opened when it has one. Not with `rail` or `rails`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub area: Option<PlateArea>,
+    /// With `location`: a further page of these whole faces of its enclosure (`["left-outside","right-outside"]`), at the first scale at
+    /// which they fit. Always a new page; it is the enclosure's overview only when that has none. Not with `rail`, `rails` or `area`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub views: Option<ecad_model::objects::panel::ViewSet>,
     /// A new top-level folder for the page, made in the same transaction (one undo removes both); not with
     /// `folder` or `after`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -134,8 +138,8 @@ impl Request for Newpage {
 
 impl Command for Newpage {
     fn run(params: NewpageParams, s: &mut Session) -> Result<NewpageReply, CmdError> {
-        if (params.rail.is_some() || params.rails.is_some() || params.area.is_some()) && params.location.is_none() {
-            return Err(CmdError::input("`rail`, `rails` and `area` are for a panel layout detail page; give its `location` too"));
+        if (params.rail.is_some() || params.rails.is_some() || params.area.is_some() || params.views.is_some()) && params.location.is_none() {
+            return Err(CmdError::input("`rail`, `rails`, `area` and `views` are for a panel layout page; give its `location` too"));
         }
         if let Some(location) = params.location.clone() {
             return panel_page(params, &location, s);
@@ -208,12 +212,13 @@ fn panel_page(params: NewpageParams, location: &str, s: &mut Session) -> Result<
     if params.generated.is_some() || params.strip.is_some() || params.style.is_some() || params.report.is_some() || params.new_report.is_some() {
         return Err(CmdError::input("`location` is for a panel layout page; leave out `generated`, `report`, `strip` and `style`"));
     }
-    let detail = match (params.rail, params.rails.clone(), params.area) {
-        (None, None, None) => None,
-        (Some(r), None, None) => Some(panel_rules::DetailOf::Rail(r)),
-        (None, Some(rails), None) => Some(panel_rules::DetailOf::Rails(rails.0)),
-        (None, None, Some(a)) => Some(panel_rules::DetailOf::Area { lo: a.lo, hi: a.hi }),
-        _ => return Err(CmdError::input("give one of `rail`, `rails` and `area`")),
+    let detail = match (params.rail, params.rails.clone(), params.area, params.views) {
+        (None, None, None, None) => None,
+        (Some(r), None, None, None) => Some(panel_rules::DetailOf::Rail(r)),
+        (None, Some(rails), None, None) => Some(panel_rules::DetailOf::Rails(rails.0)),
+        (None, None, Some(a), None) => Some(panel_rules::DetailOf::Area { lo: a.lo, hi: a.hi }),
+        (None, None, None, Some(v)) => Some(panel_rules::DetailOf::Views(v)),
+        _ => return Err(CmdError::input("give one of `rail`, `rails`, `area` and `views`")),
     };
     let (page, number) = in_project(s, |p, pg, _| {
         let doc = p.ledger.document();

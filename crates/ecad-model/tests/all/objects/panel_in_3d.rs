@@ -223,7 +223,7 @@ fn two_drawings_taken_on_two_branches_ask_in_words() {
 fn what_3d_said_is_refused_where_it_makes_no_sense() {
     let mut l = base();
     let start = l.document().clone();
-    let cut = ItemIn3d::CutOut { face: Face::Door, at: FacePt::new(1.0, 1.0), shape: CutOutShape::Round { diameter: Mm(22.5) } };
+    let cut = ItemIn3d::CutOut { face: Face::DoorOutside, at: FacePt::new(1.0, 1.0), shape: CutOutShape::Round { diameter: Mm(22.5) } };
     let flat = |mut e: EnclosureIn3d| {
         e.plate.size = Size2::new(0.0, 730.0);
         e

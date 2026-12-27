@@ -438,7 +438,7 @@ const PAGES_AND_STYLES: &[(&str, Params)] = &[
     }),
     ("cutout", |c, _| {
         enclosure(c);
-        json!({"location": "+CP1", "face": "door", "at": [100, 700], "size": "22.5", "note": "Lamp"})
+        json!({"location": "+CP1", "face": "door-outside", "at": [100, 700], "size": "22.5", "note": "Lamp"})
     }),
     ("dimension", |c, _| {
         enclosure(c);
