@@ -79,8 +79,7 @@ pub(crate) fn ribbon(h: &mut H, label: &str) {
 pub(crate) fn from_panel(h: &mut H, group: &'static str, label: &str) {
     h.state_mut().ribbon.open = Some(group);
     h.run_steps(3);
-    let row =
-        h.query_all_by_role(Role::Button).filter(|n| n.accesskit_node().label().is_some_and(|l| l.split(" (").next() == Some(label))).next_back();
+    let row = h.query_all_by_role(Role::Button).rfind(|n| n.accesskit_node().label().is_some_and(|l| l.split(" (").next() == Some(label)));
     row.unwrap_or_else(|| panic!("{group} ▸ {label}")).click();
     h.run_steps(6);
 }

@@ -243,7 +243,15 @@ fn pictures_of_a_numbering_run() {
     h.run_steps(3);
     let Some(ecad_model::Subject::Route(r)) = d.representations().get(&l.rep).map(|r| r.subject) else { panic!("a line") };
     let leg = d.routes()[&r].points.clone();
-    let at = screen(&h, leg[0].x * 0.4 + leg[1].x * 0.6, leg[0].y * 0.4 + leg[1].y * 0.6);
+    // On the straight its number stands on, clear of the number.
+    let on = |p: ecad_model::Pt, q: ecad_model::Pt| {
+        let k = ((l.at.x - p.x) * (q.x - p.x) + (l.at.y - p.y) * (q.y - p.y)) / p.dist(q).powi(2);
+        let near = |k: f64| ecad_model::Pt::new(p.x + (q.x - p.x) * k, p.y + (q.y - p.y) * k);
+        let k = k.clamp(0.0, 1.0);
+        (near(k).dist(l.at), near((k + 25.0 / p.dist(q)).min(1.0)))
+    };
+    let (_, wire) = leg.windows(2).map(|s| on(s[0], s[1])).min_by(|a, b| a.0.total_cmp(&b.0)).unwrap();
+    let at = screen(&h, wire.x, wire.y);
     wheel(&mut h, at);
     shot(&h, "5-wheel-on-wire.png");
     h.key_press(eframe::egui::Key::Escape);
