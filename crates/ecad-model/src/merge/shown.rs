@@ -10,7 +10,7 @@ use crate::naming::id::{ConnectionPointId, DefinitionId, DeviceId, FolderId, Fun
 use crate::naming::text::Text;
 use crate::naming::words::Word;
 use crate::objects::panel::{CutOutShape, DeviceSize, Mounting};
-use crate::objects::power::{Climate, Derating, HeatTransfer, HeaterNeed, Installation, OtherLoad};
+use crate::objects::power::{Climate, ClimateFigure, Derating, HeatTransfer, HeaterNeed, Installation, OtherLoad};
 use crate::objects::route::RouteEnd;
 use crate::objects::styles::StyleRef;
 use crate::objects::wire::{CableInputs, Colours, FuseOf, ProtectedBy, WireInputs, WireNumber, WireSize};
@@ -272,10 +272,19 @@ impl Shown for Derating {
 
 impl Shown for Climate {
     fn shown(&self, _: &[&Document]) -> String {
-        match self {
-            Climate::Fan { airflow } => format!("fan {airflow} m³/h"),
-            Climate::Heater { power } => format!("heater {power}"),
-        }
+        let name = match self {
+            Climate::Custom { name: Some(name), .. } => name.to_string(),
+            c => c.kind().label().to_lowercase(),
+        };
+        let figures = self.figures().iter().filter_map(|f| {
+            let v = self.figure(*f)?;
+            Some(match f {
+                ClimateFigure::CoolingInside => format!("at {v} °C inside"),
+                ClimateFigure::CoolingAmbient => format!("at {v} °C ambient"),
+                f => format!("{v} {}", f.unit()),
+            })
+        });
+        std::iter::once(name).chain(figures).collect::<Vec<_>>().join(" ")
     }
 }
 

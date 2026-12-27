@@ -341,12 +341,16 @@ pub fn box_section(
     rows.push(box_shows_row(doc, values));
     rows.push(box_temperature_row(doc, values));
     let computed = values.and_then(|x| x.location).and_then(|l| computed_inside(doc, l, tree));
-    if let Some((t, at_least)) = computed {
+    if let Some((t, reads)) = computed {
         let t = crate::devices::ratings::dataset::fmt_num(round1(t));
         rows.push(Row::ro(
             COMPUTED_INSIDE_KEY,
             "Computed inside (\u{b0}C)",
-            if at_least { format!("at least {t} from Heat") } else { format!("{t} from Heat") },
+            match reads {
+                InsideReads::Exactly => format!("{t} from Heat"),
+                InsideReads::AtLeast => format!("at least {t} from Heat"),
+                InsideReads::OrBelow => format!("{t} or below from Heat"),
+            },
         ));
     }
     let note = computed.and_then(|(t, _)| hotter_note(doc, values, t));
@@ -390,14 +394,16 @@ pub fn outline_section(doc: &Document, a: ecad_model::AidId) -> Section {
 /// The key of a location box's read-only Computed inside row (not a setprop key).
 pub const COMPUTED_INSIDE_KEY: &str = "computed_inside";
 
+use crate::panel::heat::InsideReads;
+
 fn round1(t: f64) -> f64 {
     (t * 10.0).round() / 10.0
 }
 
 /// The computed inside temperature of the enclosure at location `l` (Heat, worked out from the loads
-/// before derating), if it has one, and whether it is at least that: a load's current is not known.
+/// before derating), if it has one, and how it reads.
 /// `tree` is the kept load tree, if there is one.
-fn computed_inside(doc: &Document, l: ecad_model::LocationId, tree: Option<&crate::circuits::load_tree::LoadTree>) -> Option<(f64, bool)> {
+fn computed_inside(doc: &Document, l: ecad_model::LocationId, tree: Option<&crate::circuits::load_tree::LoadTree>) -> Option<(f64, InsideReads)> {
     let e = doc.enclosures().iter().find(|(_, e)| e.location == l).map(|(id, _)| *id)?;
     let budgets = match tree {
         Some(t) => {
@@ -407,7 +413,7 @@ fn computed_inside(doc: &Document, l: ecad_model::LocationId, tree: Option<&crat
         None => crate::panel::heat::budgets(doc),
     };
     let b = budgets.into_iter().find(|x| x.enclosure == e)?;
-    Some((b.inside()?, b.at_least()))
+    Some((b.inside()?, b.inside_reads()))
 }
 
 /// Whether location box `b` shows a computed inside temperature: its location has an enclosure.
@@ -517,8 +523,9 @@ fn datasheet_rows(doc: &Document, id: DeviceId, d: &ecad_model::Device) -> Vec<R
 /// and Derating on sources; Diversity group (the project's groups offered) on loads.
 fn power_rows(doc: &Document, id: DeviceId, d: &ecad_model::Device) -> Vec<Row> {
     use ecad_model::DeviceType as T;
+    use ecad_model::Word as _;
     use ecad_model::objects::devices::Operator;
-    use ecad_model::objects::power::Climate;
+    use ecad_model::objects::power::{Climate, ClimateKind};
     let n = |v: f64| crate::devices::ratings::dataset::fmt_num((v * 1000.0).round() / 1000.0);
     let p = &d.datasheet.power;
     // A current drawn of its own: a device that draws from a supply and has no current in its rating.
@@ -543,13 +550,15 @@ fn power_rows(doc: &Document, id: DeviceId, d: &ecad_model::Device) -> Vec<Row> 
         let derating = p.derating.map(|x| format!("{}C {}%/K", n(x.from.0), n(x.slope.0))).unwrap_or_default();
         rows.push(Row::rw("derating", "Derating", derating));
     }
-    let climate = match p.climate {
-        Some(Climate::Fan { airflow }) => format!("fan {}", n(airflow)),
-        Some(Climate::Heater { power }) => format!("heater {}", n(power.0)),
-        None => String::new(),
-    };
-    let c = Row::rw("climate", "Cooling or heating", climate);
-    rows.push(c);
+    let mut kind = Row::rw("climate", "Cooling or heating", p.climate.as_ref().map(|c| c.kind().label().to_string()).unwrap_or_default());
+    kind.choices = ClimateKind::ALL.iter().map(|k| k.label().to_string()).collect();
+    rows.push(kind);
+    if let Some(c) = &p.climate {
+        if let Climate::Custom { name, .. } = c {
+            rows.push(Row::rw("climate_name", "Name", name.as_ref().map(ToString::to_string).unwrap_or_default()));
+        }
+        rows.extend(c.figures().iter().map(|f| Row::rw(f.word(), climate_label(*f), c.figure(*f).map(n).unwrap_or_default())));
+    }
     if load {
         let mut g = Row::rw("diversity_group", "Diversity group", p.diversity_group.as_ref().map(ToString::to_string).unwrap_or_default());
         g.choices = doc.settings().power.groups.iter().map(|x| x.name.to_string()).collect();
@@ -560,6 +569,19 @@ fn power_rows(doc: &Document, id: DeviceId, d: &ecad_model::Device) -> Vec<Row> 
         }
     }
     rows
+}
+
+/// What the field of figure `f` of a cooler or heater is called.
+fn climate_label(f: ecad_model::objects::power::ClimateFigure) -> &'static str {
+    use ecad_model::objects::power::ClimateFigure as F;
+    match f {
+        F::Airflow => "Airflow (m\u{b3}/h)",
+        F::HeaterPower => "Heater power (W)",
+        F::CoolingPower => "Cooling power (W)",
+        F::CoolingInside => "Stated at inside (\u{b0}C)",
+        F::CoolingAmbient => "Stated at ambient (\u{b0}C)",
+        F::CoolingPerKelvin => "Cooling per kelvin (W/K)",
+    }
 }
 
 /// The registry key of the project's location box style.

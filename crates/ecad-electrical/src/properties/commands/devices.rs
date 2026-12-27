@@ -225,8 +225,26 @@ pub(crate) fn text_value(doc: &Document, o: ObjectRef, key: &str, value: Option<
 
 /// The `setprop` keys of a device's datasheet values: its size, how it mounts, its door cut-out, (a
 /// terminal strip's) pitch, and its power values.
-pub(crate) const DATASHEET_KEYS: [&str; 11] =
-    ["size", "mounting", "cut_out", "pitch", "heat_loss", "current_drawn", "inrush", "boost", "derating", "climate", "diversity_group"];
+pub(crate) const DATASHEET_KEYS: [&str; 18] = [
+    "size",
+    "mounting",
+    "cut_out",
+    "pitch",
+    "heat_loss",
+    "current_drawn",
+    "inrush",
+    "boost",
+    "derating",
+    "climate",
+    "climate_name",
+    "airflow",
+    "heater_power",
+    "cooling_power",
+    "cooling_inside",
+    "cooling_ambient",
+    "cooling_per_kelvin",
+    "diversity_group",
+];
 
 /// The refusal of a size that does not read.
 pub(crate) const SIZE_WORDS: &str = "Size is width x height in mm, with the depth when it is known: 45x90x75, or 45x90.";
@@ -238,23 +256,33 @@ pub(crate) const PITCH_WORDS: &str = "Pitch is the width of one position in mm, 
 pub(crate) const PITCH_STRIPS_ONLY: &str = "Only a terminal strip has a pitch.";
 /// The refusal of a derating that does not read.
 pub(crate) const DERATING_WORDS: &str = "A derating is the temperature it starts at and the share lost per kelvin, e.g. 40C 2.5%/K.";
-/// The refusal of a fan or heater that does not read.
-pub(crate) const CLIMATE_WORDS: &str = "Cooling or heating is a fan's airflow or a heater's power, e.g. fan 100 (m³/h) or heater 150 (W).";
+/// The refusal of a cooler's or heater's figure on a device that has none such.
+fn climate_refusal(key: &str) -> CmdError {
+    use ecad_model::Word as _;
+    use ecad_model::objects::power::{Climate, ClimateFigure, ClimateKind};
+    let takes = |k: &ClimateKind| match ClimateFigure::parse(key) {
+        Some(f) => Climate::new(*k).figures().contains(&f),
+        None => *k == ClimateKind::Custom,
+    };
+    let kinds = ClimateKind::ALL.iter().filter(|k| takes(k)).map(|k| k.word()).collect::<Vec<_>>().join(" or ");
+    CmdError::refused(format!("{key}: only a device whose climate is {kinds} has one. Set climate first."))
+}
 
 /// A device's datasheet value (`size` `45x90x75`, `mounting` `rail`, `cut_out` `22.5` or `92x92`, `pitch`
 /// `5.2`, `heat_loss` `12` W, `current_drawn`, `inrush` and `boost` in A, `derating` `40C
-/// 2.5%/K`, `climate` `fan 100` or `heater 150`, `diversity_group` a name; null clears it), read through the
+/// 2.5%/K`, `climate` one of [`ClimateKind`]'s words, each of its figures under its own key
+/// (`airflow` `100`), `diversity_group` a name; null clears it), read through the
 /// model's one reader and stored typed: one `ModifyDevice`.
 ///
 /// # Errors
 /// A value that does not read, in words ([`SIZE_WORDS`], [`CUT_OUT_WORDS`], [`PITCH_WORDS`],
-/// [`DERATING_WORDS`], [`CLIMATE_WORDS`], the mounting words); a pitch on a device that is not a terminal
+/// [`DERATING_WORDS`], the mounting and climate words); a cooler's figure on a device that has none such; a pitch on a device that is not a terminal
 /// strip ([`PITCH_STRIPS_ONLY`]); a power value out of its range.
 pub(crate) fn datasheet_value(doc: &Document, o: ObjectRef, key: &str, value: Option<&str>) -> Result<Option<Op>, CmdError> {
     use ecad_model::Word;
     use ecad_model::geometry::units::{Amps, Watts};
     use ecad_model::objects::panel::{CutOutShape, DeviceSize, Mounting, read_mm};
-    use ecad_model::objects::power::{Climate, Derating};
+    use ecad_model::objects::power::{Climate, ClimateFigure, ClimateKind, Derating};
     let (c, d) = device_of(doc, o)?;
     let value = value.map(str::trim).filter(|v| !v.is_empty());
     let mut sheet = (*d.datasheet).clone();
@@ -294,7 +322,25 @@ pub(crate) fn datasheet_value(doc: &Document, o: ObjectRef, key: &str, value: Op
         "inrush" => sheet.power.inrush = number("A")?.map(Amps),
         "boost" => sheet.power.boost = number("A")?.map(Amps),
         "derating" => sheet.power.derating = value.map(|v| Derating::read(v).ok_or_else(|| CmdError::refused(DERATING_WORDS))).transpose()?,
-        "climate" => sheet.power.climate = value.map(|v| Climate::read(v).ok_or_else(|| CmdError::refused(CLIMATE_WORDS))).transpose()?,
+        "climate" => {
+            let kind = value
+                .map(|v| {
+                    ClimateKind::named(v)
+                        .ok_or_else(|| CmdError::refused(ecad_model::naming::words::unknown_word_message(v, "climate", <ClimateKind as Word>::WORDS)))
+                })
+                .transpose()?;
+            // What it was typed as before keeps the figures the new kind has too.
+            sheet.power.climate = kind.map(|k| sheet.power.climate.as_ref().map_or_else(|| Climate::new(k), |c| c.turned_into(k)));
+        }
+        "climate_name" => {
+            let Some(Climate::Custom { name, .. }) = &mut sheet.power.climate else { return Err(climate_refusal(key)) };
+            *name = value.map(|v| ecad_model::naming::text::Text::new(v).map_err(|e| CmdError::refused(format!("{key}: {e}")))).transpose()?;
+        }
+        "airflow" | "heater_power" | "cooling_power" | "cooling_inside" | "cooling_ambient" | "cooling_per_kelvin" => {
+            let figure = ClimateFigure::parse(key).ok_or(CmdError::NotFound(ecad_model::Noun::Object))?;
+            let climate = sheet.power.climate.take().filter(|c| c.figures().contains(&figure)).ok_or_else(|| climate_refusal(key))?;
+            sheet.power.climate = Some(climate.with(figure, number(figure.unit())?));
+        }
         "diversity_group" => {
             // A group the project has is stored in its own spelling.
             let groups = &doc.settings().power;

@@ -12,6 +12,7 @@ pub mod network;
 pub mod output_set;
 pub mod panel;
 pub mod panel_labels;
+pub mod panel_looks;
 pub mod parts;
 pub mod plc;
 pub mod power;

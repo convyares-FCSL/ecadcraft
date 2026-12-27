@@ -52,7 +52,7 @@ fn power_values_are_shown_raw_and_readable() {
         inrush: Some(Amps(1.2)),
         boost: Some(Amps(15.0)),
         derating: Some(Derating { from: Celsius(40.0), slope: Percent(2.5) }),
-        climate: Some(Climate::Fan { airflow: 100.0 }),
+        climate: Some(Climate::Fan { airflow: Some(100.0) }),
         diversity_group: Some(Text::new("Valves").unwrap()),
     };
     let point = ConnectionPoint {

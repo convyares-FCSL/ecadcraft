@@ -213,3 +213,35 @@ fn pictures_of_a_number_turned_inline() {
     run(&mut h, "zoom", json!({"mode": "extents"}));
     shot(&h, "5-all-inline.png");
 }
+
+/// Pictures of inline numbers on wires of two colours, on the screen, in a PDF and in a DXF. Nothing is written unless
+/// `ECAD_TESTER_SHOTS` names a folder.
+#[test]
+fn pictures_of_inline_numbers_on_wires_of_two_colours() {
+    let Some(to) = std::env::var_os("ECAD_TESTER_SHOTS").map(std::path::PathBuf::from) else { return };
+    let deltas = crate::pages::project_panel::Deltas::default();
+    let (_tmp, mut h) = crate::wires::volt_drop::demo(deltas.clone());
+    let mut run = |cmd: &str, params: serde_json::Value| {
+        let v = h.state_mut().cad.run(cmd, params).unwrap_or_else(|e| panic!("{cmd}: {e}"));
+        h.run_steps(2);
+        v
+    };
+    let page = run("newpage", json!({"title": "Two colours", "number": "300"}))["page"].as_str().and_then(ecad_model::PageId::parse).unwrap();
+    run("openpage", json!({"page": page.hex()}));
+    for (y, colours, number) in [(180.0, "GNYE", "PE-91"), (160.0, "BUWH", "24V-94"), (140.0, "BK", "907")] {
+        for x in [60.0, 160.0] {
+            run("place", json!({"symbol": "terminal_block", "at": [x, y]}));
+        }
+        let w = run("wire", json!({"points": [[60, y], [160, y]]}))["wire"].as_str().unwrap().to_string();
+        run("setprop", json!({"wire": w, "key": "colours", "value": colours}));
+        run("wirenumber", json!({"wire": w, "value": number}));
+        run("wirelabelform", json!({"wires": [w], "form": "inline"}));
+    }
+    run("zoom", json!({"mode": "window", "p1": [50, 125], "p2": [175, 195]}));
+    let _ = crate::pages::project_panel::take(&h, &deltas, "two-colours-screen.png");
+    for (name, colour) in [("colour", "colour"), ("black", "mono")] {
+        let pdf = json!({"path": to.join(format!("two-colours-{name}.pdf")), "scope": {"pages": "300"}, "colour": colour});
+        h.state_mut().cad.run("printbook", pdf).unwrap();
+    }
+    h.state_mut().cad.run("exportdxf", json!({"scope": {"pages": "300"}, "folder": to.join("dxf"), "colour": "colour"})).unwrap();
+}

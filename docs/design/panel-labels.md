@@ -33,6 +33,9 @@ different scales, with different room. Deleting the page deletes them; deleting 
 every page, in the same step. In a merge the two rules and each exception are values of their own, so two people's labels
 both stay; one label changed by both is a conflict that names its device.
 
+The fills of trunking runs and cut-outs are kept beside them (`Page::panel_looks`), for the same reasons and by the same rules: only
+what differs, gone with the thing, merged one by one.
+
 ## What the buttons do
 
 | | With something picked | With nothing picked |

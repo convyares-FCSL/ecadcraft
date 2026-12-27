@@ -289,7 +289,7 @@ pub struct PowerView {
     pub unreached: Vec<String>,
     /// Each source device's derating as it is typed (`40C 2%/K`).
     pub derating: BTreeMap<DeviceId, String>,
-    /// Each device's tag as shown, for the right panel's Feeds, fans and heaters.
+    /// Each device's tag as shown, for the right panel's Feeds, coolers and heaters.
     pub tags: BTreeMap<DeviceId, String>,
     /// Each enclosure's panel layout page, where it has one.
     pub pages: BTreeMap<EnclosureId, ecad_model::PageId>,
@@ -436,6 +436,7 @@ fn card_lines(c: &EnclosureRow) -> (String, String) {
     };
     let limit = c.limit.to_string();
     let inside_words = match c.inside {
+        Some(t) if c.inside_or_below => tr!("heat.card_inside_or_below", inside = format!("{t:.1}"), limit = limit),
         Some(t) => tr!("power.list.inside_inside_c_of_limit_c", inside = least(c, format!("{t:.1}")), limit = limit),
         None => tr!("power.list.inside_not_known_limit_limit_c", limit = limit),
     };
@@ -584,11 +585,12 @@ impl PowerView {
             .collect()
     }
 
-    /// How enclosure `id` is cooled, in words: `no fan`, or how many fans.
-    fn cooling_words(&self, id: EnclosureId) -> String {
-        match self.heat_budgets.iter().find(|b| b.enclosure == id).map_or(0, |b| b.fans.len()) {
-            0 => tr!("power.detail.no_fan").to_string(),
-            n => tr!("power.list.n_fan", n = n as u64).to_string(),
+    /// How enclosure `id` is cooled, in words: `no cooling`, or how many devices of it that cool are counted.
+    pub(crate) fn cooling_words(&self, id: EnclosureId) -> String {
+        let budget = self.heat_budgets.iter().find(|b| b.enclosure == id);
+        match budget.map_or(0, |b| b.climate.iter().filter(|c| c.cooling_counts()).count()) {
+            0 => tr!("heat.no_cooling").to_string(),
+            n => tr!("heat.n_cooling", n = n as u64).to_string(),
         }
     }
 

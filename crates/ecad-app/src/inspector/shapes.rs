@@ -1,12 +1,17 @@
-//! Shapes drawn on the page, in the Device card: their fill, and which lie on top ([`show`]).
+//! Shapes drawn on the page, in the Device card: their fill, and which lie on top ([`show`]). Trunking runs and cut-outs of a panel layout
+//! page have the same rows in their section of the Page card ([`rows`], [`super::panel_page`]).
 //!
-//! Each change is one `modifyshapes` for all the shapes picked.
+//! Each change is one `modifyshapes` for all that is picked.
 //!
 //! **Update map:** the picked shapes are read from the project every frame they are shown.
 
-use ecad_electrical::pages::commands::shapes::{FillColour, FillKind, Modifyshapes, ModifyshapesParams, Order, shape_of, takes_fill};
+use std::collections::BTreeSet;
+
+use ecad_electrical::pages::commands::shapes::{
+    FillColour, FillKind, Modifyshapes, ModifyshapesParams, Order, is_filled_on_panels, shape_of, takes_fill,
+};
 use ecad_engine::project::Mapped;
-use ecad_model::{Color, ItemId, ShapeFill, Word};
+use ecad_model::{Color, Document, ItemFill, ItemId, PageId, PanelItemId, PanelItemKind, ShapeFill, Word};
 use ecad_text_macros::tr;
 use ecad_widgets::control::{Select, TextEntry};
 use ecad_widgets::tokens::{space, ui_type};
@@ -24,18 +29,45 @@ pub const BACK: &str = "ecad.shape.back";
 /// A refusal, under the rows.
 pub const ERROR: &str = "ecad.shape.error";
 
-/// The shapes picked on the page shown.
+/// The shapes picked on the page shown, or its trunking runs and cut-outs.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Picked {
     pub shapes: Vec<ItemId>,
+    /// The trunking runs and cut-outs, and their page.
+    pub items: Vec<PanelItemId>,
+    page: Option<PageId>,
+    /// Whether a trunking run is among them, which is hatched by itself.
+    runs: bool,
     /// The fill of those that can have one, when it is the same; `None` when none can.
     fill: Option<Fill>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 enum Fill {
-    Same(Option<ShapeFill>),
+    Same(FillKind, Option<ShapeFill>),
     Differ,
+}
+
+/// The fill of all of `each`, when they have one alike; `None` with none.
+fn alike(each: impl Iterator<Item = (FillKind, Option<ShapeFill>)>) -> Option<Fill> {
+    each.map(|(k, f)| Fill::Same(k, f)).reduce(|a, b| if a == b { a } else { Fill::Differ })
+}
+
+impl Picked {
+    /// The trunking runs and cut-outs `items` of `page`; `None` when one of them is something else.
+    pub(crate) fn on_panel(doc: &Document, page: PageId, items: &BTreeSet<PanelItemId>) -> Option<Picked> {
+        let looks = &doc.pages().get(&page)?.panel_looks;
+        let kinds = items.iter().map(|i| doc.panel_items().get(i).map(|it| &it.kind).filter(|k| is_filled_on_panels(k)));
+        let kinds: Vec<&PanelItemKind> = kinds.collect::<Option<_>>()?;
+        let is_run = |k: &PanelItemKind| matches!(k, PanelItemKind::Trunking { .. });
+        let fills = items.iter().zip(&kinds).map(|(i, k)| match looks.get(i).map(|l| l.fill).unwrap_or_default() {
+            ItemFill::Own(f) => (FillKind::of(Some(f)), Some(f)),
+            ItemFill::Usual if is_run(k) => (FillKind::Usual, None),
+            ItemFill::Usual | ItemFill::None => (FillKind::None, None),
+        });
+        let fill = alike(fills);
+        Some(Picked { shapes: Vec::new(), items: items.iter().copied().collect(), page: Some(page), runs: kinds.iter().any(|k| is_run(k)), fill })
+    }
 }
 
 /// The spacing being typed, and the last refusal.
@@ -57,21 +89,17 @@ pub fn picked(t: &mut App) -> Option<Picked> {
     p.read(&mut t.cad.session, |p, _| {
         let map = &p.pages.get(&p.page_of(uid)?)?.map;
         let doc = p.ledger.document();
-        let (mut shapes, mut fill) = (Vec::new(), None);
+        let (mut shapes, mut fills) = (Vec::new(), Vec::new());
         for h in picked {
             let Some(Mapped::Item(id)) = map.get(h) else { return None };
             // A shape of a device is its device's: the card is about that.
             let item = shape_of(doc, id).filter(|_| doc.representation_of_item(id).is_none())?;
             shapes.push(id);
             if takes_fill(item) {
-                fill = Some(match fill {
-                    None => Fill::Same(item.fill),
-                    Some(Fill::Same(was)) if was == item.fill => Fill::Same(was),
-                    Some(_) => Fill::Differ,
-                });
+                fills.push((FillKind::of(item.fill), item.fill));
             }
         }
-        Some(Picked { shapes, fill })
+        Some(Picked { shapes, items: Vec::new(), page: None, runs: false, fill: alike(fills.into_iter()) })
     })
     .ok()
     .flatten()
@@ -92,27 +120,47 @@ fn colour_word(c: FillColour) -> &'static str {
     }
 }
 
-/// The picked shapes' rows.
+/// The card of what is picked.
 pub fn show(t: &mut App, ui: &mut egui::Ui, v: &Picked, writable: bool) {
+    let change = rows(&mut t.settings.shape_tab, ui, v, writable);
+    if let Some(p) = change {
+        let done = t.call::<Modifyshapes>(p);
+        t.settings.shape_tab = ShapeTab { of: None, error: done.err().map(|e| e.to_string()), ..ShapeTab::default() };
+    }
+}
+
+/// The rows of `v`; the change asked for, if one was.
+pub(crate) fn rows(tab: &mut ShapeTab, ui: &mut egui::Ui, v: &Picked, writable: bool) -> Option<ModifyshapesParams> {
     let same = match v.fill {
-        Some(Fill::Same(f)) => f,
+        Some(Fill::Same(_, f)) => f,
         _ => None,
     };
     let spacing = same.and_then(|f| f.pattern.spacing()).map(crate::inspector::images::mm).unwrap_or_default();
-    let tab = &mut t.settings.shape_tab;
     if tab.of.as_ref() != Some(v) {
-        let error = tab.error.take().filter(|_| tab.of.as_ref().is_some_and(|was| was.shapes == v.shapes));
+        let error = tab.error.take().filter(|_| tab.of.as_ref().is_some_and(|was| (&was.shapes, &was.items) == (&v.shapes, &v.items)));
         *tab = ShapeTab { of: Some(v.clone()), spacing: spacing.clone(), error };
     }
-    let same_shapes = || ModifyshapesParams { shapes: v.shapes.clone(), ..Default::default() };
+    let same_shapes = || ModifyshapesParams { shapes: v.shapes.clone(), panel_items: v.items.clone(), page: v.page, ..Default::default() };
     let mut change = None;
     ui.add_space(space::M);
     if let Some(fill) = v.fill {
-        const KINDS: [FillKind; 4] = [FillKind::None, FillKind::Solid, FillKind::Lines, FillKind::Dots];
-        let words = [tr!("cables.editor.none"), tr!("inspector.shapes.solid"), tr!("shell.toggles.lines"), tr!("shell.toggles.dots")];
-        let now = if fill == Fill::Differ { None } else { KINDS.iter().position(|k| *k == FillKind::of(same)) };
-        let to = w::row(ui, tr!("inspector.panel_page.fill"), |ui| w::segmented(ui, &words, now, writable, FILL, ""));
-        if let Some(kind) = to.and_then(|i| KINDS.get(i).copied()) {
+        const KINDS: [FillKind; 5] = [FillKind::Usual, FillKind::None, FillKind::Solid, FillKind::Lines, FillKind::Dots];
+        let words = [
+            tr!("inspector.shapes.hatched"),
+            tr!("cables.editor.none"),
+            tr!("inspector.shapes.solid"),
+            tr!("shell.toggles.lines"),
+            tr!("shell.toggles.dots"),
+        ];
+        // Only a trunking run has a look of its own to go back to.
+        let from = usize::from(!v.runs);
+        let (kinds, words) = (&KINDS[from..], &words[from..]);
+        let now = match fill {
+            Fill::Same(kind, _) => kinds.iter().position(|k| *k == kind),
+            Fill::Differ => None,
+        };
+        let to = w::row(ui, tr!("inspector.panel_page.fill"), |ui| w::segmented(ui, words, now, writable, FILL, ""));
+        if let Some(kind) = to.and_then(|i| kinds.get(i).copied()) {
             change = Some(ModifyshapesParams { fill: Some(kind), ..same_shapes() });
         }
     }
@@ -165,9 +213,10 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, v: &Picked, writable: bool) {
         let l = ui.add(egui::Label::new(w::rich(ui, e, ui_type::SMALL, ecad_widgets::color(ecad_widgets::SHELL.error))).wrap());
         ecad_widgets::prim::author_id(&l, ERROR);
     }
-    if let Some(p) = change {
-        let done = t.call::<Modifyshapes>(p);
-        let tab = &mut t.settings.shape_tab;
-        *tab = ShapeTab { of: None, error: done.err().map(|e| e.to_string()), ..ShapeTab::default() };
+    if change.is_some() {
+        // What was typed is read again from the project once this has run.
+        tab.of = None;
+        tab.error = None;
     }
+    change
 }

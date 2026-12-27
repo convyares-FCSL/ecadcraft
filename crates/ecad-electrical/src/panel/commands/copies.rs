@@ -54,17 +54,31 @@ fn copy_of(doc: &Document, it: &PanelItem, by: [f64; 2], face: Face) -> Result<P
     }
 }
 
-/// The copy `id` of item `of` with what is copied along: a fitted plate's cut-outs, on the copy. The ops, and the cut-outs' ids.
-fn whole_copy(cx: &mut Cx<'_>, of: PanelItemId, id: PanelItemId, item: PanelItem, by: [f64; 2]) -> Result<(Vec<Op>, Vec<PanelItemId>), CmdError> {
+/// An item and its copy.
+type Copied = (PanelItemId, PanelItemId);
+
+/// The ops that fill each copy as the first one is on every page, and put it in front or behind alike.
+fn alike_on_pages(doc: &Document, copies: &[Copied]) -> Vec<Op> {
+    let of_page = |(id, before): (&ecad_model::PageId, &ecad_model::Page)| {
+        let looks: Vec<_> = copies.iter().filter_map(|(of, copy)| Some((*copy, *before.panel_looks.get(of)?))).collect();
+        let mut after = before.clone();
+        after.panel_looks.extend(looks);
+        (after != *before).then(|| Op::ModifyPage { id: *id, before: before.clone(), after })
+    };
+    doc.pages().iter().filter(|(_, p)| !p.panel_looks.is_empty()).filter_map(of_page).collect()
+}
+
+/// The copy `id` of item `of` with what is copied along: a fitted plate's cut-outs, on the copy. The ops, and each cut-out with its copy.
+fn whole_copy(cx: &mut Cx<'_>, of: PanelItemId, id: PanelItemId, item: PanelItem, by: [f64; 2]) -> Result<(Vec<Op>, Vec<Copied>), CmdError> {
     let face = item.face;
     let mut cut = Vec::new();
     let mut ops = Vec::new();
     if item.is_fitted_plate() {
         let holes = OnThePlate::of(cx.doc, of).items.into_iter().filter(|(_, it)| matches!(it.kind, PanelItemKind::CutOut { .. }));
-        for (_, hole) in holes {
+        for (first, hole) in holes {
             let new: PanelItemId = cx.ids.fresh();
             ops.push(Op::CreatePanelItem { id: new, item: PanelItem { plate: Some(id), ..copy_of(cx.doc, &hole, by, face)? } });
-            cut.push(new);
+            cut.push((first, new));
         }
     }
     ops.insert(0, Op::CreatePanelItem { id, item });
@@ -150,9 +164,11 @@ fn copy_item(p: &PanelcopyParams, id: PanelItemId, cx: &mut Cx<'_>) -> Result<Ou
     let new: PanelItemId = cx.ids.fresh();
     let on = copy.plate.map_or_else(String::new, |p| format!(", onto {}", plate_name(cx.doc, p)));
     let off = if it.plate.is_some() && copy.plate.is_none() { ". The copy is on no fitted plate" } else { "" };
-    let (ops, cut) = whole_copy(cx, id, new, copy, p.by)?;
+    let (mut ops, cut) = whole_copy(cx, id, new, copy, p.by)?;
     let message = format!("Copied the {name} on {cp}{}{on}{off}.", with_cut_outs(cut.len()));
-    let items = std::iter::once(new).chain(cut).collect();
+    let copies: Vec<Copied> = std::iter::once((id, new)).chain(cut).collect();
+    ops.extend(alike_on_pages(cx.doc, &copies));
+    let items = copies.into_iter().map(|c| c.1).collect();
     let reply = PanelcopyReply { items, device: None, footprint: None, message };
     Ok(Outcome::edit(format!("Copy {name} on {cp}"), ops, reply).echo_message())
 }
@@ -254,7 +270,7 @@ impl Generic for Panelarray {
         }
         let it = cx.doc.panel_items().get(&p.item).ok_or(CmdError::NotFound(Noun::Object))?;
         let (cp, name) = words(cx.doc, p.item, it);
-        let (mut ops, mut items, mut off, mut cut) = (Vec::new(), Vec::new(), 0, 0);
+        let (mut ops, mut copies, mut off, mut cut) = (Vec::new(), Vec::<Copied>::new(), 0, 0);
         let mut n = 0;
         for (row, column) in (0..p.rows).flat_map(|r| (0..p.columns).map(move |c| (r, c))).skip(1) {
             let by = [f64::from(column) * p.spacing[0], f64::from(row) * p.spacing[1]];
@@ -264,10 +280,12 @@ impl Generic for Panelarray {
             let (more, holes) = whole_copy(cx, p.item, id, copy, by)?;
             ops.extend(more);
             cut = holes.len();
-            items.push(id);
-            items.extend(holes);
+            copies.push((p.item, id));
+            copies.extend(holes);
             n += 1;
         }
+        ops.extend(alike_on_pages(cx.doc, &copies));
+        let items = copies.into_iter().map(|c| c.1).collect();
         let shape = format!("{} \u{d7} {}", p.rows, p.columns);
         let each = with_cut_outs(cut);
         let off = if off > 0 { format!(" {off} of them on no fitted plate.") } else { String::new() };

@@ -31,9 +31,6 @@ pub(crate) fn prop(ui: &mut egui::Ui, sh: &mut PropsShared, target: &Option<Targ
         });
         return;
     }
-    if row.key == CLIMATE {
-        return climate(ui, sh, target, row, &name, error.map(|e| e.to_string()));
-    }
     let entry = typed(ui, row, label, hint, &name, &format!("{target:?}"), error.is_some());
     let mut commit = entry.commit;
     // An unset function or location offers the selected symbol's
@@ -69,32 +66,6 @@ pub(crate) fn prop(ui: &mut egui::Ui, sh: &mut PropsShared, target: &Option<Targ
             ui.add_space(w::LABEL_W);
             ui.label(w::rich(ui, n, ui_type::SMALL, w::text_2()));
         });
-    }
-}
-
-/// The key of a device's fan or heater, stored as one value: `fan 100` or `heater 150`.
-const CLIMATE: &str = "climate";
-
-/// A fan's airflow and a heater's power, each a number typed on a line of its own. A device is one or the other, so typing
-/// one takes the place of the other; blank is neither.
-fn climate(ui: &mut egui::Ui, sh: &mut PropsShared, target: &Option<Target>, row: &Row, name: &str, error: Option<String>) {
-    let Some(tg) = target else { return };
-    for (word, label) in [("fan", tr!("heat.fan_airflow")), ("heater", tr!("heat.heater_power"))] {
-        let own = row.value.strip_prefix(word).map(str::trim).unwrap_or_default();
-        let line = Row { choices: Vec::new(), value: own.to_string(), ..row.clone() };
-        let entry = typed(ui, &line, label, "", &format!("{name}.{word}"), &format!("{target:?}"), error.is_some());
-        let stored = |number: &str| Some(number.trim()).filter(|n| !n.is_empty()).map(|n| format!("{word} {n}"));
-        if entry.focused {
-            sh.typing = entry.typing.map(|text| (tg.clone(), row.key.clone(), stored(&text).unwrap_or_default()));
-        } else if entry.ended && sh.typing.as_ref().is_some_and(|(t, k, _)| t == tg && *k == row.key) {
-            sh.typing = None;
-        }
-        if let Some(number) = entry.commit {
-            sh.edits.push((tg.clone(), row.key.clone(), stored(&number)));
-        }
-    }
-    if let Some(e) = error {
-        refusal(ui, &e);
     }
 }
 

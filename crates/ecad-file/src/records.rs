@@ -49,6 +49,9 @@ pub struct Page {
     pub function: Option<m::FunctionId>,
     #[serde(default, skip_serializing_if = "m::PanelLabels::is_default")]
     pub panel_labels: m::PanelLabels,
+    /// How its trunking runs and cut-outs look where that differs; left out while none does.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub panel_looks: BTreeMap<m::PanelItemId, ItemLook>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub user: m::UserValues,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
@@ -223,6 +226,77 @@ pub enum FillPattern {
 
 fn usual_order(n: &i32) -> bool {
     *n == 0
+}
+
+/// How a trunking run or a cut-out looks on a panel layout page.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ItemLook {
+    /// Left out while it is filled as such a thing is by itself.
+    #[serde(default, skip_serializing_if = "ItemFill::is_usual")]
+    pub fill: ItemFill,
+    /// Its place from back to front; left out at 0.
+    #[serde(default, skip_serializing_if = "usual_order")]
+    pub order: i32,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case", deny_unknown_fields)]
+pub enum ItemFill {
+    #[default]
+    Usual,
+    None,
+    Own(ShapeFill),
+}
+
+impl ItemFill {
+    fn is_usual(&self) -> bool {
+        *self == ItemFill::Usual
+    }
+}
+
+impl From<m::ShapeFill> for ShapeFill {
+    fn from(f: m::ShapeFill) -> Self {
+        let pattern = match f.pattern {
+            m::FillPattern::Solid => FillPattern::Solid,
+            m::FillPattern::Lines { spacing } => FillPattern::Lines { spacing },
+            m::FillPattern::Dots { spacing } => FillPattern::Dots { spacing },
+        };
+        ShapeFill { pattern, color: (&f.color).into() }
+    }
+}
+
+impl From<ShapeFill> for m::ShapeFill {
+    fn from(f: ShapeFill) -> Self {
+        let pattern = match f.pattern {
+            FillPattern::Solid => m::FillPattern::Solid,
+            FillPattern::Lines { spacing } => m::FillPattern::Lines { spacing },
+            FillPattern::Dots { spacing } => m::FillPattern::Dots { spacing },
+        };
+        m::ShapeFill { pattern, color: f.color.into() }
+    }
+}
+
+impl From<m::ItemLook> for ItemLook {
+    fn from(l: m::ItemLook) -> Self {
+        let fill = match l.fill {
+            m::ItemFill::Usual => ItemFill::Usual,
+            m::ItemFill::None => ItemFill::None,
+            m::ItemFill::Own(f) => ItemFill::Own(f.into()),
+        };
+        ItemLook { fill, order: l.order }
+    }
+}
+
+impl From<ItemLook> for m::ItemLook {
+    fn from(l: ItemLook) -> Self {
+        let fill = match l.fill {
+            ItemFill::Usual => m::ItemFill::Usual,
+            ItemFill::None => m::ItemFill::None,
+            ItemFill::Own(f) => m::ItemFill::Own(f.into()),
+        };
+        m::ItemLook { fill, order: l.order }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -1446,15 +1520,7 @@ impl From<&m::Item> for Item {
                 },
             }),
         };
-        let fill = i.fill.map(|f| ShapeFill {
-            pattern: match f.pattern {
-                m::FillPattern::Solid => FillPattern::Solid,
-                m::FillPattern::Lines { spacing } => FillPattern::Lines { spacing },
-                m::FillPattern::Dots { spacing } => FillPattern::Dots { spacing },
-            },
-            color: (&f.color).into(),
-        });
-        Item { page: i.page, style: (&i.style).into(), kind, fill, order: i.order }
+        Item { page: i.page, style: (&i.style).into(), kind, fill: i.fill.map(Into::into), order: i.order }
     }
 }
 
@@ -1667,6 +1733,7 @@ impl From<&m::Page> for Page {
             location: p.location,
             function: p.function,
             panel_labels: p.panel_labels.clone(),
+            panel_looks: p.panel_looks.iter().map(|(id, l)| (*id, (*l).into())).collect(),
             user: p.user.clone(),
             display: p.display.clone(),
         }
@@ -1686,6 +1753,7 @@ impl From<Page> for m::Page {
             location: p.location,
             function: p.function,
             panel_labels: p.panel_labels,
+            panel_looks: p.panel_looks.into_iter().map(|(id, l)| (id, l.into())).collect(),
             user: p.user,
             display: p.display,
         }
@@ -1921,14 +1989,7 @@ impl From<Item> for m::Item {
             page: i.page,
             style: m::Style { layer: i.style.layer, color: i.style.color.into(), linetype: i.style.linetype, lineweight: i.style.lineweight },
             kind,
-            fill: i.fill.map(|f| m::ShapeFill {
-                pattern: match f.pattern {
-                    FillPattern::Solid => m::FillPattern::Solid,
-                    FillPattern::Lines { spacing } => m::FillPattern::Lines { spacing },
-                    FillPattern::Dots { spacing } => m::FillPattern::Dots { spacing },
-                },
-                color: f.color.into(),
-            }),
+            fill: i.fill.map(Into::into),
             order: i.order,
         }
     }

@@ -562,6 +562,7 @@ fn pages(d: &Document) -> Vec<Value> {
                 "location": p.location.map(|l| location_tag(d, l)),
                 "function": p.function.map(|f| function_code(d, f)),
                 "panel_labels": p.kind.enclosure().map(|_| &p.panel_labels),
+                "panel_looks": p.kind.enclosure().map(|_| &p.panel_looks),
                 "display": p.display,
                 "items": items.get(id).copied().unwrap_or(0),
                 "devices": devices.get(id).map_or(0, BTreeSet::len),
