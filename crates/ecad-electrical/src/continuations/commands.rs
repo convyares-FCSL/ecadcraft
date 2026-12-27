@@ -73,9 +73,11 @@ pub(crate) fn plan_contcaption(doc: &Document, arrows: &[AidId], caption: Option
 
 /// The `ModifyAid` giving continuation `a` the checked caption `caption`; `None` when it has it.
 fn caption_op(doc: &Document, a: AidId, caption: Option<&str>) -> Result<Option<Op>, CmdError> {
-    let Some(before @ Aid::Continuation { name, .. }) = doc.aids().get(&a) else { return Err(CmdError::refused(k::NO_SUCH_ARROW)) };
+    let Some(before @ Aid::Continuation { name, direction, .. }) = doc.aids().get(&a) else {
+        return Err(CmdError::refused(k::NO_SUCH_ARROW));
+    };
     let caption = caption.map(ecad_model::objects::aid::Caption::new).transpose().map_err(|_| CmdError::refused(k::CAPTION_RULE))?;
-    let after = Aid::Continuation { name: name.clone(), caption };
+    let after = Aid::Continuation { name: name.clone(), caption, direction: *direction };
     Ok((*before != after).then(|| Op::ModifyAid { id: a, before: before.clone(), after }))
 }
 
@@ -175,9 +177,11 @@ pub(crate) fn plan_aid_prop(
             }
             NAME_KEY => {
                 let v = value.ok_or(CmdError::refused("A reference arrow needs a name."))?;
-                let Some(before @ Aid::Continuation { caption, .. }) = doc.aids().get(a) else { return Err(CmdError::refused(k::NO_SUCH_ARROW)) };
+                let Some(before @ Aid::Continuation { caption, direction, .. }) = doc.aids().get(a) else {
+                    return Err(CmdError::refused(k::NO_SUCH_ARROW));
+                };
                 let Aid::Continuation { name, .. } = crate::wires::continuation_aid(v, None)? else { continue };
-                let after = Aid::Continuation { name, caption: caption.clone() };
+                let after = Aid::Continuation { name, caption: caption.clone(), direction: *direction };
                 if *before != after {
                     ops.push(Op::ModifyAid { id: *a, before: before.clone(), after });
                 }
@@ -185,6 +189,9 @@ pub(crate) fn plan_aid_prop(
             SYMBOL_KEY => {
                 let v = value.ok_or(CmdError::refused("Name the arrow's symbol."))?;
                 ops.extend(k::switch_ops(doc, ids, *a, k::arrow_symbol(doc, v)?)?);
+            }
+            k::DIRECTION_KEY => {
+                ops.extend(crate::references::commands::change::turn_arrow(doc, *a, crate::references::commands::change::direction_typed(value)?)?)
             }
             _ => return Err(continuation_keys(key)),
         }
@@ -194,7 +201,7 @@ pub(crate) fn plan_aid_prop(
 
 /// The refusal of a key a continuation does not have.
 fn continuation_keys(key: &str) -> CmdError {
-    CmdError::refused(format!("A reference arrow has a `{NAME_KEY}`, a `{CAPTION_KEY}` and a `{SYMBOL_KEY}`, not `{key}`."))
+    CmdError::refused(format!("A reference arrow has a `{NAME_KEY}`, a `{CAPTION_KEY}`, a `{}` and a `{SYMBOL_KEY}`, not `{key}`.", k::DIRECTION_KEY))
 }
 
 // ---------------------------------------------------------------------------------------------

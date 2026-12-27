@@ -1,5 +1,5 @@
 //! MCP contract of the cable and page commands:
-//! `cablecore`, `cablefan`, `cablereference`, `cablecontinue`, `cablegoto`, `cablereferences`, `renamepage` and
+//! `cablecore`, `cablefan`, `addreference`, `cablegoto`, `cablereferences`, `renamepage` and
 //! `movepage`. Every test drives the server through JSON-RPC lines, in-process.
 //!
 //! - Each is listed by `list_commands` with its parameter docs.
@@ -24,7 +24,7 @@ const AGENT: &str = "cable-agent";
 const SEED: u64 = 0x0E_CAD0_0910;
 
 /// The cable core, fan, reference and continuation commands, and the page commands they use.
-const COMMANDS: &[&str] = &["cablecore", "cablefan", "cablereference", "cablecontinue", "cablegoto", "cablereferences", "renamepage", "movepage"];
+const COMMANDS: &[&str] = &["cablecore", "cablefan", "addreference", "cablegoto", "cablereferences", "renamepage", "movepage"];
 
 struct Client {
     s: EcadMcp,
@@ -179,11 +179,11 @@ fn rows() -> Vec<(&'static str, Value, &'static str, usize)> {
         ("cablefan", json!({"cable": "<c1>", "end": "A", "at": null}), "", 1),
         // A reference on Supply (an orphan until continued), then the continuation.
         ("cablereferences", json!({}), r#"{"references":[]}"#, 0),
-        ("cablereference", json!({"cable": "<c1>", "at": [65, 5]}), r#""orphan":true"#, 1),
+        ("addreference", json!({"cable": "<c1>", "direction": "to", "at": [65, 5]}), r#""orphan":true"#, 1),
         ("cablereferences", json!({"cable": "<c1>"}), r#""text":"?""#, 0),
         ("newpage", json!({"title": "Field"}), "page", 1),
         ("openpage", json!({"page": "<field>"}), "document", 0),
-        ("cablecontinue", json!({"cable": "<c1>", "at": [20, 5], "toward": [40, 5]}), r#""text":"1/F2""#, 1),
+        ("addreference", json!({"cable": "<c1>", "direction": "from", "link": "auto", "at": [20, 5], "toward": [40, 5]}), r#""text":"1/F2""#, 1),
         ("cablereferences", json!({}), r#""text":"2/F1""#, 0),
         ("renamepage", json!({"page": "<supply>", "title": "  Supply  "}), r#""changed":false"#, 0),
         ("renamepage", json!({"page": "<supply>", "title": "Source"}), r#""changed":true"#, 1),
@@ -265,7 +265,7 @@ fn each_change_through_mcp_records_the_json_forms_transaction_as_the_agent_and_u
     // Every changing cable and page command took part in the comparison.
     let labels: Vec<&str> = agent.iter().map(|t| t.label.as_str()).collect();
     // (A single core by its wire, "Core label", needs a wire: the lines here stay loose.)
-    for label in ["Core labels", "Cable join", "Cable reference", "Cable from reference", "Rename page", "Move page"] {
+    for label in ["Core labels", "Cable join", "Add reference", "Rename page", "Move page"] {
         assert!(labels.contains(&label), "{label} missing from {labels:?}");
     }
 
@@ -306,12 +306,16 @@ fn refusals_through_mcp_say_why_and_change_nothing() {
         ("cablecore", json!({"wire": "zz", "core": "a"}), "No wire is numbered zz."),
         ("cablefan", json!({"cable": "<c1>", "end": "A", "at": 1.5}), "`at` as a fraction must be from 0 to 1"),
         ("cablefan", json!({"cable": "<c1>", "at": [1e300, 0]}), "Point out of range."),
-        ("cablecontinue", json!({"cable": "<c1>", "from": "<w0>", "at": [80, 5], "toward": [90, 5]}), "No such reference."),
-        ("cablereference", json!({"cable": "<c1>", "at": [f64::MAX, 0]}), "is not a finite [x,y] point"),
-        ("cablecontinue", json!({"cable": "<c1>", "at": [0, 0], "toward": [0, 0]}), "`toward` must differ from `at`"),
+        ("addreference", json!({"cable": "<c1>", "link": "<w0>", "direction": "from", "at": [80, 5], "toward": [90, 5]}), "No such reference."),
+        ("addreference", json!({"cable": "<c1>", "direction": "to", "at": [f64::MAX, 0]}), "is not a finite [x,y] point"),
         (
-            "cablecontinue",
-            json!({"cable": "<c1>", "at": [80, 5], "toward": [90, 5]}),
+            "addreference",
+            json!({"cable": "<c1>", "direction": "from", "link": "auto", "at": [0, 0], "toward": [0, 0]}),
+            "`toward` must differ from `at`",
+        ),
+        (
+            "addreference",
+            json!({"cable": "<c1>", "direction": "from", "link": "auto", "at": [80, 5], "toward": [90, 5]}),
             "Cable -C01 already goes on to another page from each of its references",
         ),
         ("cablegoto", json!({}), "`reference` (hex id) is required"),
@@ -353,8 +357,8 @@ fn with_writes_off_the_changes_are_refused_and_cablereferences_and_cablegoto_onl
     for (cmd, params) in [
         ("cablecore", json!({"cable": "<c1>", "cores": ["L1", "L2", "L3"]})),
         ("cablefan", json!({"cable": "<c1>", "end": "A", "at": 0.5})),
-        ("cablereference", json!({"cable": "<c1>", "at": [70, 0]})),
-        ("cablecontinue", json!({"cable": "<c1>", "at": [0, 30], "toward": [10, 30]})),
+        ("addreference", json!({"cable": "<c1>", "direction": "to", "at": [70, 0]})),
+        ("addreference", json!({"cable": "<c1>", "direction": "from", "link": "auto", "at": [0, 30], "toward": [10, 30]})),
         ("renamepage", json!({"page": "<supply>", "title": "Other"})),
         ("movepage", json!({"page": "<field>", "index": 1})),
     ] {

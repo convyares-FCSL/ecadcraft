@@ -321,7 +321,7 @@ fn cable_reference_points_are_shown_raw_and_readable() {
     let style = Style { layer, color: ecad_model::Color::ByLayer, linetype: "ByLayer".parse().unwrap(), lineweight: -1 };
     l.commit(
         Author::User,
-        "cablecontinue",
+        "addreference",
         vec![
             Op::CreateCable { id: k, cable: Cable { cores: vec![core], ..Cable::default() } },
             Op::AddItem { id: item, item: Item::new(page, style, ItemKind::Primitive(Primitive::Point { at: Pt::new(65.0, 5.0) })) },
@@ -332,7 +332,7 @@ fn cable_reference_points_are_shown_raw_and_readable() {
                     description: None,
                     subject: Subject::Cable(k),
                     page,
-                    form: Form::Drawn,
+                    form: Form::CableEnd { direction: ecad_model::objects::aid::ReferenceDirection::From, link: None },
                     role: ecad_model::Role::Reference,
                     items: vec![item],
                     connection_points: [(point, Pt::new(60.0, 5.0))].into(),
@@ -351,7 +351,7 @@ fn cable_reference_points_are_shown_raw_and_readable() {
     let key = rows.last().and_then(|r| r["key"].as_str().map(str::to_string)).unwrap();
     let readable = ask(s, serde_json::json!({"op": "row", "table": "transactions", "key": key, "form": "readable"}));
     let text = readable["ok"]["decoded"].to_string();
-    for want in ["through", "connection_points", &point.hex()] {
+    for want in ["through", "connection_points", &point.hex(), "cable_end", "direction", "from"] {
         assert!(text.contains(want), "{want} in the readable records: {text}");
     }
     let raw = ask(s, serde_json::json!({"op": "row", "table": "transactions", "key": key, "form": "raw"}));
@@ -397,7 +397,11 @@ fn a_cable_with_two_slashes_and_one_wire_per_core_is_shown_raw_and_readable() {
         role: None,
     };
     // A continuation is a drawing aid.
-    let arrow = || ecad_model::Aid::Continuation { name: Some(ecad_model::objects::aid::ContinuationName::new("A1").unwrap()), caption: None };
+    let arrow = || ecad_model::Aid::Continuation {
+        name: Some(ecad_model::objects::aid::ContinuationName::new("A1").unwrap()),
+        caption: None,
+        direction: None,
+    };
     let slash = |id: ItemId, page: PageId| Op::AddItem {
         id,
         item: Item::new(page, style.clone(), ItemKind::Primitive(Primitive::Line { a: Pt::new(50.0, -5.0), b: Pt::new(50.0, 5.0) })),

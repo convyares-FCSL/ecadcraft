@@ -21,8 +21,10 @@ use crate::circuits::paths::Paths;
 use ecad_model::objects::fields::{FieldId, Object};
 use std::collections::{BTreeMap, BTreeSet};
 
+use crate::references::commands::change;
 use ecad_model::Word;
 use ecad_model::document::book::{Book, FUNCTION_KEY, LOCATION_KEY, NUMBER_KEY};
+use ecad_model::objects::aid::ReferenceDirection;
 use ecad_model::{CableId, DeviceId, Document, End, ObjectRef, PageId, Subject, WireId};
 
 /// What a row edits, as the command that writes it.
@@ -37,6 +39,8 @@ pub enum Target {
     /// A drawn line with a free end, which carries no wire yet.
     Line(ecad_model::RouteId),
     Cable(CableId),
+    /// A cable's reference end.
+    Reference(ecad_model::RepresentationId),
 }
 
 /// What a section is about.
@@ -966,6 +970,11 @@ pub fn continuation_section(doc: &Document, arrows: &BTreeSet<ecad_model::AidId>
     let mut buttons = Vec::new();
     let mut r = Row::rw(k::NAME_KEY, "Name", one_name.clone().unwrap_or_default());
     r.varies = one_name.is_none();
+    r.choices = doc.continuation_names().map(|(_, a)| k::display_name(doc, a)).collect::<BTreeSet<_>>().into_iter().collect();
+    rows.push(r);
+    let directions: BTreeSet<_> = arrows.iter().filter_map(|a| doc.aids().get(a)).map(|a| a.continuation_direction()).collect();
+    let mut r = direction_row(directions.first().copied().flatten().filter(|_| directions.len() == 1));
+    r.varies = directions.len() > 1;
     rows.push(r);
     continuation_rows(doc, arrows, symbol, &mut rows, &mut buttons);
     Section {
@@ -1333,13 +1342,36 @@ pub fn reference_section(doc: &Document, r: ecad_model::RepresentationId) -> Sec
     };
     let references = ecad_model::connectivity::derive::cable_references_of(doc, &BTreeSet::from([k]));
     let this = references.iter().find(|x| x.reference == r);
-    let others = this.filter(|x| !x.orphan).map(|x| x.text.clone());
-    let rows = vec![
+    let mut rows = vec![
         Row::ro("cable", "Cable", crate::cables::cable_title(doc, k)),
         Row::ro("this", "This end", this.map_or_else(|| "?".into(), |x| x.locator())),
-        Row::ro("others", "Other ends", others.unwrap_or_else(|| "none".into())),
+        direction_row(this.map(|x| x.direction)),
     ];
-    Section { title: "ECAD · CABLE REFERENCE".into(), kind: SectionKind::Reference, target: None, rows, note: None, buttons: vec![Button::GoTo(r)] }
+    // The end it is linked to, by its place, and those waiting it may be linked to instead.
+    let ends = change::link_choices(doc, r);
+    let now = this.and_then(|x| x.partner()).and_then(|p| ends.iter().find(|(_, e)| *e == p)).map(|(w, _)| w.clone());
+    let mut link = Row::rw(change::LINK_KEY, "Linked to", now.unwrap_or_else(|| change::NO_LINK.into()));
+    link.choices = std::iter::once(change::NO_LINK.to_string()).chain(ends.into_iter().map(|(w, _)| w)).collect();
+    rows.push(link);
+    if let Some(x) = this.filter(|x| x.partner_count > 1) {
+        rows.push(Row::ro("others", "Other ends", x.text.clone()));
+    }
+    Section {
+        title: "ECAD · CABLE REFERENCE".into(),
+        kind: SectionKind::Reference,
+        target: Some(Target::Reference(r)),
+        rows,
+        note: None,
+        buttons: vec![Button::GoTo(r)],
+    }
+}
+
+/// A reference's To or From; blank for an arrow nobody said it of.
+fn direction_row(d: Option<ReferenceDirection>) -> Row {
+    let word = |d| crate::continuations::direction_word(d).to_string();
+    let mut r = Row::rw(crate::continuations::DIRECTION_KEY, "Direction", d.map(word).unwrap_or_default());
+    r.choices = [ReferenceDirection::To, ReferenceDirection::From].map(word).to_vec();
+    r
 }
 
 // ---------------------------------------------------------------- Texts
@@ -1511,6 +1543,7 @@ pub fn edit_line(target: &Target, key: &str, value: Option<&str>) -> String {
             ("potential", serde_json::json!({"line": r.hex(), "value": v}))
         }
         Target::Cable(k) => ("setprop", serde_json::json!({"cable": k.hex(), "key": key, "value": v})),
+        Target::Reference(r) => ("setprop", serde_json::json!({"reference": r.hex(), "key": key, "value": v})),
     };
     format!("{} {}", j.0, j.1)
 }

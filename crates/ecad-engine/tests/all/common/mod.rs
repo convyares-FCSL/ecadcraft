@@ -496,6 +496,7 @@ impl H {
             .filter(|(_, r)| r.role == ecad_model::Role::Reference)
             .find_map(|(_, r)| r.items.first().and_then(|i| doc.items().get(i)).map(|i| i.style.clone()))
             .expect("the cable has a reference to pair with");
+        let first = doc.representations_of(Subject::Cable(cable)).find(|(_, r)| r.role == ecad_model::Role::Reference).map(|(id, _)| id);
         let (item, rep): (ecad_model::ItemId, ecad_model::RepresentationId) = self.cfg(|p| (p.ids.fresh(), p.ids.fresh()));
         let ops = vec![
             Op::AddItem { id: item, item: Item::new(page, style, ItemKind::Primitive(Primitive::Point { at: Pt::new(at.0, at.1) })) },
@@ -506,7 +507,7 @@ impl H {
                     description: None,
                     subject: Subject::Cable(cable),
                     page,
-                    form: Form::Drawn,
+                    form: Form::CableEnd { direction: ecad_model::objects::aid::ReferenceDirection::From, link: first },
                     role: ecad_model::Role::Reference,
                     items: vec![item],
                     connection_points: Default::default(),

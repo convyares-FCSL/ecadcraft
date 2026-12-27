@@ -238,15 +238,15 @@ pub(crate) fn wire_pp(t: &mut App, points: &[(f64, f64)]) -> serde_json::Value {
     t.cad.run("wire", serde_json::json!({ "points": pts })).unwrap()
 }
 
-/// A reference end of `cable` on `page` at `at` (its Point and its `reference` representation,
+/// A reference end of `cable` on `page` at `at`, linked to its first one (its Point and its `reference` representation,
 /// styled like the cable's first reference), applied to the project as one edit: the end a cable
 /// gains when it is continued on another page. Tests about what two ends say of each other (texts,
 /// previews, page panels) pair them so, without drawing the wires leaving the page through the
-/// reference that `cablecontinue` needs.
+/// reference that `addreference` needs.
 pub(crate) fn reference_end(t: &mut App, cable: ecad_model::CableId, page: ecad_model::PageId, at: (f64, f64)) {
     use ecad_model::{Form, Item, ItemId, ItemKind, Op, Primitive, Pt, Representation, RepresentationId, Subject};
     let p = t.project().unwrap().clone();
-    let (style, item, rep) = p
+    let (style, item, rep, first) = p
         .configure(&mut t.cad.session, |p| {
             let doc = p.ledger.document();
             let style = doc
@@ -255,7 +255,8 @@ pub(crate) fn reference_end(t: &mut App, cable: ecad_model::CableId, page: ecad_
                 .find_map(|(_, r)| r.items.first().and_then(|i| doc.items().get(i)).map(|i| i.style.clone()))
                 .expect("the cable has a reference to pair with");
             let (item, rep): (ItemId, RepresentationId) = (p.ids.fresh(), p.ids.fresh());
-            (style, item, rep)
+            let first = doc.representations_of(Subject::Cable(cable)).find(|(_, r)| r.role == ecad_model::Role::Reference).map(|(id, _)| id);
+            (style, item, rep, first)
         })
         .unwrap();
     let ops = vec![
@@ -267,7 +268,7 @@ pub(crate) fn reference_end(t: &mut App, cable: ecad_model::CableId, page: ecad_
                 description: None,
                 subject: Subject::Cable(cable),
                 page,
-                form: Form::Drawn,
+                form: Form::CableEnd { direction: ecad_model::objects::aid::ReferenceDirection::From, link: first },
                 role: ecad_model::Role::Reference,
                 items: vec![item],
                 connection_points: Default::default(),

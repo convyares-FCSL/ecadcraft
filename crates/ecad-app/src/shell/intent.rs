@@ -138,6 +138,8 @@ impl App {
             }
         };
         let (parts, mut keywords, sentence) = self.intent_parts(ui.ctx());
+        let (choices, off, default) =
+            self.cad.session.current_prompt().map(|p| (p.choices.clone(), p.off.clone(), p.default.clone())).unwrap_or_default();
         let wire_set = self.wire_set_running();
         if wire_set {
             // The turn is a switch on the row below.
@@ -150,7 +152,7 @@ impl App {
         let refusal = self.shell.tools.intent.refusal.clone();
         let note = self.shell.tools.intent.note.clone();
         let (icon, title) = self.intent_title();
-        let mut keyword = None;
+        let (mut keyword, mut choice) = (None, None);
         let (mut show_it, mut dismiss) = (false, false);
         let mut text = String::new();
         // A floating line centred at the top of the canvas, as
@@ -209,8 +211,15 @@ impl App {
                             prim::read_value(ui, p);
                         }
                         // The chips before the sentence, which comes and goes with the cursor: they stay put.
+                        // What Enter takes is marked; an option that can't be taken is greyed and says why.
+                        for c in &choices {
+                            if prim::Chip::new(crate::text::label(c)).selected(default.as_ref() == Some(c)).show(ui).response.clicked() {
+                                choice = Some(c.clone());
+                            }
+                        }
                         for k in &keywords {
-                            if prim::Chip::new(crate::text::label(k)).show(ui).response.clicked() {
+                            let why = off.iter().find(|(o, _)| o == k).map(|(_, why)| why.as_str());
+                            if prim::Chip::new(crate::text::label(k)).off(why).show(ui).response.clicked() {
                                 keyword = Some(k.clone());
                             }
                         }
@@ -223,7 +232,7 @@ impl App {
                         }
                         prim::keycap(ui, tr!("commands.actions.esc"));
                         prim::read_value(ui, tr!("shell.intent.finish"));
-                        let shown: Vec<&str> = keywords.iter().map(|k| crate::text::label(k)).collect();
+                        let shown: Vec<&str> = choices.iter().chain(&keywords).map(|k| crate::text::label(k)).collect();
                         text = [parts.join(" "), shown.join(" "), sentence.clone().unwrap_or_default()].join(" ");
                     });
                     if wire_set {
@@ -233,6 +242,10 @@ impl App {
             },
         );
         self.shell.tools.intent_text = text;
+        if let Some(c) = choice {
+            let _ = self.cad.session.input(Input::Text(c));
+            self.after_logic();
+        }
         if let Some(k) = keyword {
             if let Some(p) = self.cad.session.current_prompt() {
                 self.shell.tools.builder.sent = Some((p.message.trim().to_string(), k.clone()));

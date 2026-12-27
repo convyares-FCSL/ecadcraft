@@ -40,12 +40,34 @@ pub type Caption = LongText<MAX_CAPTION>;
 #[serde(transparent)]
 pub struct RevisionRow(pub u32);
 
+crate::word_enum! {
+    /// Which end of a reference is drawn here, as the person chose it. A wire's reference arrow and a cable's reference end
+    /// have the same two.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+    pub enum ReferenceDirection {
+        /// It leaves here and goes on to the other end: the arrow points away from its wire.
+        To,
+        /// It arrives here from the other end: the arrow points into its wire.
+        From,
+    }
+}
+
+impl ReferenceDirection {
+    /// The direction of its other end.
+    pub fn other(self) -> ReferenceDirection {
+        match self {
+            ReferenceDirection::To => ReferenceDirection::From,
+            ReferenceDirection::From => ReferenceDirection::To,
+        }
+    }
+}
+
 /// Something drawn to help read a page, not a device (stored intent).
 ///
 /// # Example
 /// ```
 /// use ecad_model::objects::aid::{Aid, ContinuationName};
-/// let a = Aid::Continuation { name: Some(ContinuationName::new("24V").unwrap()), caption: None };
+/// let a = Aid::Continuation { name: Some(ContinuationName::new("24V").unwrap()), caption: None, direction: None };
 /// assert_eq!(serde_json::to_string(&a).unwrap(), r#"{"continuation":{"name":"24V"}}"#);
 /// assert_eq!(serde_json::from_str::<Aid>(r#"{"box":{}}"#).unwrap(), Aid::Box(Default::default()));
 /// ```
@@ -60,6 +82,9 @@ pub enum Aid {
         /// Its caption, when it has one.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         caption: Option<Caption>,
+        /// To or From, when a person chose it.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        direction: Option<ReferenceDirection>,
     },
     /// A location box.
     Box(LocationBox),
@@ -158,6 +183,14 @@ impl Aid {
     pub fn continuation_caption(&self) -> Option<&Caption> {
         match self {
             Aid::Continuation { caption, .. } => caption.as_ref(),
+            Aid::Box(_) | Aid::Outline(_) | Aid::Cloud(_) => None,
+        }
+    }
+
+    /// To or From, when it is a continuation given one.
+    pub fn continuation_direction(&self) -> Option<ReferenceDirection> {
+        match self {
+            Aid::Continuation { direction, .. } => *direction,
             Aid::Box(_) | Aid::Outline(_) | Aid::Cloud(_) => None,
         }
     }

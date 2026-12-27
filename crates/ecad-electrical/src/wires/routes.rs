@@ -244,6 +244,14 @@ pub(crate) fn loose_ends_at(doc: &Document, page: PageId, at: Pt, tol: f64) -> V
     out
 }
 
+/// The way the loose wire end at `at` on `page` runs off its wire (from the point before it), when one ends there.
+pub(crate) fn loose_end_direction(doc: &Document, page: PageId, at: Pt) -> Option<Pt> {
+    let (r, end) = *loose_ends_at(doc, page, at, crate::wires::ON_WIRE).first()?;
+    let v = &doc.routes().get(&r)?.points;
+    let (at, prev) = if end == End::A { (v.first()?, v.get(1)?) } else { (v.last()?, v.iter().rev().nth(1)?) };
+    Some(Pt::new(at.x - prev.x, at.y - prev.y))
+}
+
 // ---------------------------------------------------------------- the wires a route carries
 
 /// The wires the lines of `doc` stand for and the numbers they show, each net read once: made for one redraw of a page

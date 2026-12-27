@@ -41,12 +41,15 @@ use crate::references::devices::table::{HAlign, Part, Shape, VAlign};
 use ecad_model::look::Look;
 use ecad_model::look::TextKind;
 use ecad_model::look::TextTarget;
+use ecad_model::objects::aid::ReferenceDirection;
 use ecad_model::registry::Scope;
 
 /// The `setprop` key of a continuation's name.
 pub(crate) const NAME_KEY: &str = "name";
 /// The `setprop` key of a continuation's caption.
 pub const CAPTION_KEY: &str = "caption";
+/// The `setprop` key of a reference's direction, To or From.
+pub const DIRECTION_KEY: &str = "direction";
 /// The `setprop` key that switches an arrow's symbol.
 pub const SYMBOL_KEY: &str = "symbol";
 /// Most characters of a caption.
@@ -77,8 +80,16 @@ const CAPTION_INDEX: u32 = 4;
 /// Continuation `a`'s name and caption, when `a` is a continuation.
 pub fn continuation(doc: &Document, a: AidId) -> Option<(Option<&str>, Option<&str>)> {
     match doc.aids().get(&a)? {
-        Aid::Continuation { name, caption } => Some((name.as_ref().map(|n| n.as_str()), caption.as_ref().map(|c| c.as_str()))),
+        Aid::Continuation { name, caption, .. } => Some((name.as_ref().map(|n| n.as_str()), caption.as_ref().map(|c| c.as_str()))),
         Aid::Box(_) | Aid::Outline(_) | Aid::Cloud(_) => None,
+    }
+}
+
+/// `To` or `From`, as every reference says it.
+pub fn direction_word(d: ReferenceDirection) -> &'static str {
+    match d {
+        ReferenceDirection::To => "To",
+        ReferenceDirection::From => "From",
     }
 }
 
@@ -793,6 +804,23 @@ pub fn shown_measured(doc: &Document, places: &mut Places<'_>, names: &BTreeSet<
 
 // ---------------------------------------------------------------- per commit
 
+/// The names the references of the project share, with how many ends each has; those waiting for a second end first.
+pub fn names_shared(doc: &Document) -> Vec<(String, usize)> {
+    let mut out: Vec<(String, usize)> = Vec::new();
+    let mut last = String::new();
+    for (key, a) in doc.continuation_names() {
+        match out.last_mut().filter(|_| key == last) {
+            Some((_, n)) => *n += 1,
+            None => {
+                out.push((display_name(doc, a), 1));
+                last = key.to_string();
+            }
+        }
+    }
+    out.sort_by_key(|(_, n)| *n > 1);
+    out
+}
+
 /// The continuation names `ops` could change the texts or runs of, looked up in `doc` (called on
 /// the state before and after the ops).
 pub fn names_named(doc: &Document, ops: &[Op]) -> BTreeSet<String> {
@@ -956,6 +984,11 @@ pub(crate) fn end_words(doc: &Document, e: &End) -> String {
     format!("{}  {}", e.text, crate::references::cables::page_words(doc, e.page))
 }
 
+/// The other ends of arrow `rep`, each with its words: what Go to reference offers when there are several.
+pub fn end_choices(doc: &Document, rep: RepresentationId) -> Vec<(String, RepresentationId)> {
+    other_ends(doc, rep).into_iter().map(|e| (end_words(doc, &e), e.rep)).collect()
+}
+
 /// Hover lines for arrow `rep` of continuation `c`.
 pub fn hover_lines(doc: &Document, c: AidId, rep: RepresentationId) -> Vec<crate::hover::HoverLine> {
     let mut lines = Vec::new();
@@ -1110,6 +1143,17 @@ pub fn names_an_arrow_symbol(doc: &Document, key: &str) -> bool {
         || k.eq_ignore_ascii_case(OPEN_HEAD)
         || k.eq_ignore_ascii_case("continuation_filled")
         || crate::symbols::project::project_by_key(doc, k).is_some_and(|v| check_arrow_definition(v.def).is_ok())
+}
+
+/// What arrow symbol `symbol` draws.
+///
+/// # Errors
+/// It is in the project no more, or the starter cannot be built (never expected).
+pub fn arrow_definition(doc: &Document, symbol: ArrowSymbol) -> Result<&ecad_model::Definition, CmdError> {
+    match symbol {
+        ArrowSymbol::Project(id) => doc.definitions().get(&id).ok_or(CmdError::refused(NO_SUCH_ARROW)),
+        ArrowSymbol::Starter(s) => Ok(s.definition()?),
+    }
 }
 
 /// The ops that draw every symbol representation of arrow `aid` with `symbol`: the definition embedded when the

@@ -93,7 +93,6 @@ const ADAPTERS: &[(&str, &str, &str)] = &[
     ("crates/ecad-engine/src/devices/draw.rs", "all_texts_on_page", "measures derived texts with the canvas's fonts (LOOK)"),
     ("crates/ecad-engine/src/references/draw/cables.rs", "reference_at", "measures reference flags with the canvas's fonts (LOOK)"),
     ("crates/ecad-engine/src/references/draw/devices.rs", "contacts", "measures the contact table with the canvas's fonts (LOOK)"),
-    ("crates/ecad-engine/src/references/interact/cables.rs", "check_continue", "plans a reference end with the canvas's fonts (LOOK)"),
     ("crates/ecad-engine/src/wires/draw.rs", "labels_on_page_with", "measures wire labels with the canvas's fonts (LOOK)"),
     ("crates/ecad-engine/src/wires/draw.rs", "labels_on_page", "measures wire labels with the canvas's fonts (LOOK)"),
     ("crates/ecad-engine/src/wires/draw.rs", "quiet_ends_of", "reads reference markers and cable layouts with the canvas's fonts (LOOK)"),

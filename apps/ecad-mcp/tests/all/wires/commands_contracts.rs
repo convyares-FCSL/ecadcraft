@@ -114,11 +114,14 @@ fn wire_joinwires_cableslash_cablecontinue_wiresettings_by_the_agent_then_refuse
         assert_eq!(s["label_rule"], "each", "{s}");
         assert_eq!(s["label_min_length"], json!(10.0), "{s}");
 
-        // `cablecontinue` on cores that are each one wire through the continuation pairs:
+        // `addreference` on cores that are each one wire through the continuation pairs:
         // refused, naming the cable, no transaction.
         let (cable, p2) = w04(&mut c);
         let n = c.log().len();
-        let m = c.refused("execute", json!({"command": "cablecontinue", "params": {"cable": cable, "at": [300, 70], "toward": [350, 70]}}));
+        let m = c.refused(
+            "execute",
+            json!({"command": "addreference", "params": {"cable": cable, "direction": "from", "link": "auto", "at": [300, 70], "toward": [350, 70]}}),
+        );
         assert!(m.contains("-W04"), "{m}");
         assert_eq!(c.log().len(), n);
 
@@ -151,7 +154,7 @@ fn wire_joinwires_cableslash_cablecontinue_wiresettings_by_the_agent_then_refuse
         ("wire", json!({"points": [[500, 0], [550, 0]], "join": false})),
         ("joinwires", json!({"at": [0, 0]})),
         ("cableslash", json!({"from": [90, 60], "to": [150, 60], "cable": cable})),
-        ("cablecontinue", json!({"cable": cable, "at": [300, 70], "toward": [350, 70]})),
+        ("addreference", json!({"cable": cable, "direction": "from", "link": "auto", "at": [300, 70], "toward": [350, 70]})),
         ("wiresettings", json!({"label_rule": "net"})),
         ("wiresettings", json!({"label_min_length": 5})),
     ] {

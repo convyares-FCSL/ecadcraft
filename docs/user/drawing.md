@@ -24,8 +24,8 @@ starts its last-used tool.
 | Device | – | Symbol, Connector |
 | Terminal | – | Terminal, Terminals across wires, Draw a jumper bar, Renumber…; the Terminal manager at the foot (terminal blocks and strips) |
 | PLC | – | PLC nodes and slots, Detail page…, Slot…, Channel… |
-| Wire | W | Wire, Bridge, Reference |
-| Cable | C | Cable slash, Cable from reference |
+| Wire | W | Wire, Bridge, Add reference |
+| Cable | C | Cable slash |
 | Location | – | Function and location box, Device or PLC outline |
 
 The ribbon's **Page** tab has the same tools, with those that number, change and move what is drawn. Each group has a row
@@ -34,8 +34,8 @@ of buttons and, under its name, a panel with the rest of the group: click the na
 | Group | In the row | In its panel |
 | --- | --- | --- |
 | Place | Device, Terminal, PLC slot, Connector | Link symbols, Strip accessory, and the terminal and PLC tools |
-| Wire | Wire, Multi-wire, Bridge, Reference | Potential, Make busbar, Wire order, Turn, Dot / Angle, Join, Connect, Disconnect |
-| Cable | Cable, Cable view | Draw as text, Draw with a slash, Reference, Twist or screen mark, Core labels, Add to cable, Take off cable, Join, Add reference, Go to reference |
+| Wire | Wire, Multi-wire, Bridge, Add reference | Go to reference, Potential, Make busbar, Wire order, Turn, Dot / Angle, Join, Connect, Disconnect |
+| Cable | Cable, Cable view | Draw as text, Draw with a slash, Twist or screen mark, Core labels, Add to cable, Take off cable, Join, Add reference, Go to reference |
 | Number | Number wires, Align | The other ways to number wires, Copy number, Above / Inline, Renumber devices, Not used |
 | Modify | Move, Scoot, Rotate | Grab, Mirror X, Mirror Y, Edit, and the tools under [Trim, line up, copy in rows](#trim-line-up-copy-in-rows) |
 | Annotate | Text, Location | Line, Image, Show or hide text, Move text, and the other drawing and text tools |
@@ -142,7 +142,7 @@ table the list is in brackets.
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | Device | Edit tag | Rotate (Mirror X, Mirror Y, Duplicate, Lock in place or Unlock). A PLC card has Flip here | Go to contacts | Show row | Properties | Delete device | Scoot (Move, Grab) | Edit symbol, or Make symbol on a drawn device (what else can be done to it, such as Link symbols) |
 | Wire | Edit number (Fix number or Free number, Copy number, Align) | Add to cable, or Take off cable on a wire in one | Show net | Show row | Properties | Delete | Inline, or Above where the number is inline | Set potential |
-| Cable | Edit tag (Core labels) | Cable view | Go to reference | Show row | Properties | Delete | Scoot | Reference (Join) |
+| Cable | Edit tag (Core labels) | Cable view | Go to reference | Show row | Properties | Delete | Scoot | Add reference (Join) |
 | Tag of a device | Edit tag | Position (the eight places round its symbol) | Go to contacts | Show row | Properties, of its device | Hide | Scoot, straight up, down, left or right (Move text, Reset) | Align |
 | Number of a wire | Edit number (Fix number or Free number) | Inline, or Above where it is inline (Copy number) | Show net | Show row | Properties, of its wire | Hide | Scoot, along its wire (Reset) | Align |
 | Text you typed | Edit | – | – | – | Properties | Delete | Move | – |

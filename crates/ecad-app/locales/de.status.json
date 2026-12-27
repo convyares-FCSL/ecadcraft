@@ -1239,10 +1239,6 @@
     "en": "cable on another page",
     "status": "draft"
   },
-  "commands.actions.cable_reference": {
-    "en": "Cable reference",
-    "status": "draft"
-  },
   "commands.actions.cable_slash": {
     "en": "Cable slash",
     "status": "draft"
@@ -1289,10 +1285,6 @@
   },
   "commands.actions.continuation": {
     "en": "Reference",
-    "status": "draft"
-  },
-  "commands.actions.continue_cable": {
-    "en": "Cable from reference",
     "status": "draft"
   },
   "commands.actions.copy": {
@@ -2099,10 +2091,6 @@
     "en": "Cable Join",
     "status": "draft"
   },
-  "commands.tools.cable_reference": {
-    "en": "Cable Reference",
-    "status": "draft"
-  },
   "commands.tools.cable_slash": {
     "en": "Cable Slash",
     "status": "draft"
@@ -2111,16 +2099,8 @@
     "en": "Cable View",
     "status": "draft"
   },
-  "commands.tools.click_a_cable_reference_to_open": {
-    "en": "Click a cable reference to open the page of its other end",
-    "status": "draft"
-  },
   "commands.tools.click_a_cable_shown_as_a": {
     "en": "Click a cable shown as a fan near one end, then where its trunk should join the spine",
-    "status": "draft"
-  },
-  "commands.tools.click_a_cable_then_where_it": {
-    "en": "Click a cable, then where it leaves this page: places a reference to its other end",
     "status": "draft"
   },
   "commands.tools.click_a_cable_to_switch_it": {
@@ -2189,14 +2169,6 @@
   },
   "commands.tools.components": {
     "en": "Components",
-    "status": "draft"
-  },
-  "commands.tools.continue_a_cable_from_its_reference": {
-    "en": "Carry a cable on from its reference on another page: click where it arrives and which way its wires run",
-    "status": "draft"
-  },
-  "commands.tools.continue_cable": {
-    "en": "Cable from Reference",
     "status": "draft"
   },
   "commands.tools.convert_to_device": {
@@ -5741,18 +5713,6 @@
   },
   "prompt.properties.forms.wire.specify_first_point_of_wire": {
     "en": "Specify first point of wire",
-    "status": "draft"
-  },
-  "prompt.references.interact.cables.enter_cable_to_continue": {
-    "en": "Enter cable to continue",
-    "status": "draft"
-  },
-  "prompt.references.interact.cables.select_a_cable_reference": {
-    "en": "Select a cable reference",
-    "status": "draft"
-  },
-  "prompt.references.interact.cables.select_a_cable_to_reference": {
-    "en": "Select a cable to reference",
     "status": "draft"
   },
   "prompt.references.interact.cables.specify_direction_and_length_of_the": {

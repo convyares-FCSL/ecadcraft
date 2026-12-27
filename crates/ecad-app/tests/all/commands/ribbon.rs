@@ -73,7 +73,7 @@ fn the_fixed_row_of_a_schematic_page() {
     let rows: Vec<(&str, Vec<&str>)> = groups.iter().map(|g| (g.caption, row(g))).collect();
     let want: [(&str, &[&str]); 6] = [
         ("Place", &["Device", "Terminal", "PLC slot", "Connector"]),
-        ("Wire", &["Wire", "Multi-wire", "Bridge", "Reference"]),
+        ("Wire", &["Wire", "Multi-wire", "Bridge", "Add reference"]),
         ("Cable", &["Cable", "Cable view"]),
         ("Number", &["Number wires", "Align"]),
         ("Modify", &["Move", "Scoot", "Rotate"]),

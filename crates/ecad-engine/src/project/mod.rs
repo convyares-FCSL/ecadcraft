@@ -571,7 +571,7 @@ pub(crate) fn project_page_kept(
         }
     }
     let mut groups = Vec::new();
-    for (rid, r) in doc.representations_on(page).filter(|(_, r)| r.form == Form::Drawn) {
+    for (rid, r) in doc.representations_on(page).filter(|(_, r)| matches!(r.form, Form::Drawn | Form::CableEnd { .. })) {
         let mut members: Vec<Handle> = r.items.iter().filter_map(|i| map.item(*i)).collect();
         for (t, at) in &r.connection_points {
             let h = prev.marker(rid, *t).unwrap_or_else(|| d.new_handle());
