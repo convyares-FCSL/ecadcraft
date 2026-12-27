@@ -185,6 +185,10 @@ At the first prompt you can also type what the box is before drawing it (`+CP1`,
 to a polyline outline (click the points, then `C` to close) and `S` takes an existing closed polyline. A box smaller than
 10 × 10 mm is refused and the prompt stays open.
 
+**Size and place.** A selected box has a grip at each corner and in the middle of each side. Drag a corner and its two
+sides follow; drag a side and it moves alone; the box stays a rectangle. **Move** (**M**) moves the box alone: what
+is inside stays where it is unless you pick it too.
+
 **What is inside.** A symbol is inside a box when its own point is: the point it was placed by, or for a drawn component
 its first connection point. A point on the outline counts as inside. So a symbol lying across the edge belongs to the box
 that holds that point, however much of it sticks out.
@@ -202,7 +206,7 @@ contact table or the tag's count, and it gives no location to what stands inside
 
 Select a symbol of the device, then **Device or PLC outline** in the **Location** group, and drag the frame as for a box.
 With nothing selected it first asks for the device: click a symbol of it, or type its tag. You choose the device; ECAD
-does not work it out from what stands inside.
+does not work it out from what stands inside. Its grips and moving it work as a box's do.
 
 **Device** in Properties shows whose outline it is; type another tag there to give it to another device. The label shows
 the tag as a symbol at the frame's first corner would (`-A01` where the page or a box already says `+CP1`), and it moves

@@ -123,6 +123,53 @@ pub fn stretch_grip(kind: &EntityKind, index: usize, to: Vec2, free: bool) -> Op
     Some(k)
 }
 
+fn level(p: Vec2, q: Vec2) -> bool {
+    (p.y - q.y).abs() < EPS
+}
+
+fn plumb(p: Vec2, q: Vec2) -> bool {
+    (p.x - q.x).abs() < EPS
+}
+
+/// `kind`, when it is a closed polyline of four straight sides, each level or plumb.
+pub fn upright_rectangle(kind: &EntityKind) -> Option<&LwPolyline> {
+    let EntityKind::LwPolyline(p) = kind else { return None };
+    let [a, b, c, d] = p.vertices.as_slice() else { return None };
+    let straight = p.closed && p.vertices.iter().all(|v| v.bulge.abs() < 1e-12);
+    let (a, b, c, d) = (a.p, b.p, c.p, d.p);
+    let across_first = level(a, b) && plumb(b, c) && level(c, d) && plumb(d, a);
+    let up_first = plumb(a, b) && level(b, c) && plumb(c, d) && level(d, a);
+    (straight && (across_first || up_first)).then_some(p)
+}
+
+/// The upright rectangle `rectangle` with grip `index` dragged to `to`, still one: a corner takes the two sides that meet
+/// there with it, the middle of a side moves that side alone. `None` when a side would be left with no length.
+pub fn stretch_rectangle(rectangle: &LwPolyline, index: usize, to: Vec2) -> Option<EntityKind> {
+    if !to.is_finite() {
+        return None;
+    }
+    let corner = |i: usize| rectangle.vertices.get(i % 4).map(|v| v.p);
+    let (was, moves_x, moves_y) = match poly_grip(rectangle, index)? {
+        PolyGrip::Vertex(i) => (corner(i)?, true, true),
+        PolyGrip::Mid(i) => {
+            let upright = plumb(corner(i)?, corner(i + 1)?);
+            (corner(i)?, upright, !upright)
+        }
+    };
+    let mut out = rectangle.clone();
+    for v in &mut out.vertices {
+        let at = v.p;
+        if moves_x && plumb(at, was) {
+            v.p.x = to.x;
+        }
+        if moves_y && level(at, was) {
+            v.p.y = to.y;
+        }
+    }
+    let (a, c) = (out.vertices.first()?.p, out.vertices.get(2)?.p);
+    (!level(a, c) && !plumb(a, c)).then_some(EntityKind::LwPolyline(out))
+}
+
 fn stretch_polyline(polyline: &mut LwPolyline, index: usize, to: Vec2, delta: Vec2) -> Option<()> {
     let count = polyline.vertices.len();
     match poly_grip(polyline, index)? {
