@@ -133,8 +133,8 @@ name on both (`Gland plate 1`). The opening in the wall behind it is an ordinary
   moved by itself stays on its plate while its middle is over it; moved off, it is on the wall, and the message says so.
 - **Delete** a plate and what stood on it stays where it was, on the wall: `2 cut-outs and 1 device stay on the bottom (outside), where
   they were.` **Copy** and **Array on panel** take a plate with its cut-outs.
-- **Holes in a plate** are drilled on the bench, so the [drilling drawing](#drilling-drawing) of the side leaves them out and says so. To
-  dimension them, add dimensions **From** the plate's own corner.
+- **Holes in a plate** are drilled on the bench, so the [drilling drawing](#drilling-drawing) of the side leaves them out and says so. The plate
+  has [one of its own](#a-fitted-plate-by-itself).
 
 3D does not take fitted plates yet: an export leaves them out and says how many.
 
@@ -149,8 +149,8 @@ alone: the devices, rails, trunking, labels and notes are left out, and the dime
 - **Where:** the middle of each hole, across and up from the corner, on one line along each edge: 0 at the corner, then every hole's place,
   then the whole width or height. Holes in one row or column share a figure. Figures are in mm, to a hundredth.
 - **What:** each hole has its size (`Ø22.5` or `92 × 92`) with the device's tag over it, or the cut-out's note.
-- **What is left out:** the holes in a [fitted plate](#fitted-plates), which is drilled by itself. The drawing says so under it
-  (`The holes in gland plate 1 are not on this drawing`).
+- **What is left out:** the holes in a [fitted plate](#fitted-plates), which is drilled by itself. The drawing says so under it, with the
+  plate's own page when it has one (`The holes in gland plate 1 (page 7) are not on this drawing`).
 - **What is missing:** a device in the door or the wall with no cut-out, and none drawn under it, is named under the drawing
   (`No hole given for -H09`), so a hole is not forgotten.
 - **True size:** choose **1:1** in **Page ▸ Scale** and the PDF measures as the side does, printed at 100 %. The side has to fit the sheet at that
@@ -158,6 +158,23 @@ alone: the devices, rails, trunking, labels and notes are left out, and the dime
 
 `pageprops {"page":"<id>","views":["door-outside"],"holes_from":"bottom-left","scale":"1:2"}` does it in one step; `"holes_from":null` ends it.
 Holes that ECAD does not hold are not on it, such as the fixing screws of a rail or of a device screwed to the plate: draw each as a cut-out.
+
+### A fitted plate by itself
+
+A gland plate, a connector plate or a side mounting plate has a drilling drawing of its own: the plate with its holes alone, measured from its
+own corner, with the same figures, sizes and names as a side's. It is as seen on the side the plate is on, and says which that is.
+
+- **Make it** with **Drilling drawing** on the plate's wheel or in its Properties, or in **Page ▸ Views** of a layout page, where the fitted
+  plates of the enclosure are listed. Once there is one, the same places open it: the button shows its page number.
+- **Scale:** it starts at 1:1, or at the first scale at which the plate fits the sheet; change it in **Page ▸ Scale**.
+- **Corner:** choose it in **Page ▸ Views ▸ Measured from**.
+- **More holes:** draw a cut-out on the page and it is on the plate. A place typed there is measured from the plate's bottom left corner.
+- **What is missing:** a device on a gland plate or a connector plate with no hole is named under the drawing. One on a side mounting plate is
+  not, as it is screwed on.
+- **It follows the plate:** a new size or a hole moved shows at once. Delete the plate and its page is deleted with it, with anything drawn on
+  the page; the message says so, and one undo brings both back. The page can also be deleted by itself, like any drawn page.
+
+`newpage {"location":"+CP1","plate":"<id>"}` makes or opens it, and `pageprops {"page":"<id>","holes_from":"top-left"}` sets the corner.
 
 ## Dimensions
 

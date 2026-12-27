@@ -43,6 +43,11 @@ impl Rect {
         self.y1 - self.y0
     }
 
+    /// Whether `p` is on it, or no more than `near` outside its edge.
+    pub fn holds(&self, p: FacePt, near: f64) -> bool {
+        p.x.0 > self.x0 - near && p.x.0 < self.x1 + near && p.y.0 > self.y0 - near && p.y.0 < self.y1 + near
+    }
+
     pub fn centre(&self) -> FacePt {
         FacePt::new((self.x0 + self.x1) / 2.0, (self.y0 + self.y1) / 2.0)
     }

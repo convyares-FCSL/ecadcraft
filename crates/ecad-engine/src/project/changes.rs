@@ -321,6 +321,19 @@ impl Project {
         self.sync_saved(pg);
     }
 
+    /// The page to show when the last transaction deleted the page shown with its fitted plate: the overview of the plate's enclosure.
+    /// A command that deletes pages by name opens another itself.
+    fn instead_of_deleted(&self) -> Option<PageId> {
+        let doc = self.ledger.document();
+        let active = self.active_page().filter(|p| !doc.pages().contains_key(p))?;
+        let kind = self.ledger.log().last()?.ops.iter().find_map(|op| match op {
+            Op::RemovePage { id, page, .. } if *id == active => Some(page.kind),
+            _ => None,
+        })?;
+        kind.plate()?;
+        ecad_electrical::panel::page_of(doc, kind.enclosure()?).or_else(|| doc.page_order().first().copied())
+    }
+
     /// After a commit, undo or redo whose touched pages are `pages` (`None`: any page): redraw the
     /// active page only when the change could alter it. The touched set names the page's own objects, its
     /// references and its numbered wires; a page drawn from the report models follows them
@@ -558,7 +571,11 @@ impl Project {
         self.record_change(pages.clone(), devices, props, list);
         let start = std::time::Instant::now();
         match (path, front) {
-            (Path::Command, _) => self.redraw_touched(pg, Some(command), pages.as_ref()),
+            // The page shown went with its fitted plate.
+            (Path::Command, _) => match self.instead_of_deleted() {
+                Some(page) if self.open_page(pg, page).is_ok() => {}
+                _ => self.redraw_touched(pg, Some(command), pages.as_ref()),
+            },
             // The edit drew its page before its frame was known to change: the first change after an issue, a revision cloud.
             (Path::Interactive { .. }, _) if self.frame.stale => self.redraw_window(pg, Some(command)),
             (Path::Interactive { .. }, _) => {}

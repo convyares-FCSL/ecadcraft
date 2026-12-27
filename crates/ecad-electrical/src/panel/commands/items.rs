@@ -735,7 +735,7 @@ impl Generic for PanelbusbarCmd {
 }
 
 /// Deletes a rail, trunking run, cut-out, fitted plate, dimension or busbar (`{item}`). The footprints on a deleted rail stay
-/// where they are, no longer on a rail, and its busbars go with it. What stood on a deleted fitted plate stays where it is.
+/// where they are, no longer on a rail, and its busbars go with it. What stood on a deleted fitted plate stays where it is, and the plate's own page goes with it.
 /// One transaction.
 #[derive(Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
@@ -752,7 +752,8 @@ impl Request for DeletePanelItemCmd {
     type Reply = PanelItemReply;
 }
 
-/// The ops of deleting panel item `id`: what is on it taken off it, a rail's busbars deleted, then the item.
+/// The ops of deleting panel item `id`: what is on it taken off it, a rail's busbars deleted, then the item, and the page of a fitted
+/// plate.
 ///
 /// # Errors
 /// No such item.
@@ -772,7 +773,16 @@ pub fn plan_delete_panel_item(doc: &Document, id: PanelItemId) -> Result<Vec<Op>
         ops.push(Op::DeletePanelItem { id: *b, item: it.clone() });
     }
     ops.push(Op::DeletePanelItem { id, item });
+    ops.extend(page_with_it(doc, id).map(|(_, ops)| ops).unwrap_or_default());
     Ok(ops)
+}
+
+/// The page that is the drilling drawing of fitted plate `plate`, which goes with it, and the ops that delete it. The project's only
+/// page stays.
+fn page_with_it(doc: &Document, plate: PanelItemId) -> Option<(ecad_model::PageId, Vec<Op>)> {
+    let page = crate::panel::drilling_page_of(doc, plate)?;
+    let gone = crate::pages::commands::page_types::plan_deletepage(doc, &[page], page, &crate::pages::erase::erase_pages).ok()?;
+    Some((page, gone.ops))
 }
 
 impl Generic for DeletePanelItemCmd {
@@ -789,7 +799,10 @@ impl Generic for DeletePanelItemCmd {
             let (stay, they) = if on.count(doc) == 1 { ("stays", "it was") } else { ("stay", "they were") };
             format!(" {w} {stay} on the {}, where {they}.", it.face.name())
         });
-        let message = format!("Deleted the {name} on {cp}.{stays}");
+        let book = ecad_model::document::book::Book::of(doc);
+        let page = page_with_it(doc, p.item)
+            .map_or_else(String::new, |(page, _)| format!(" Its drilling drawing, page {}, is deleted with it.", book.number(doc, page)));
+        let message = format!("Deleted the {name} on {cp}.{stays}{page}");
         let reply = PanelItemReply { item: p.item, changed: true, message, not_shown: Vec::new() };
         Ok(Outcome::edit(format!("Delete {name} on {cp}"), ops, reply).echo_message())
     }

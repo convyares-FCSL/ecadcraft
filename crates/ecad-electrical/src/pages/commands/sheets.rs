@@ -1306,6 +1306,9 @@ pub struct PageReply {
     /// The corner a panel layout page's holes are dimensioned from; none for a page that does not dimension them.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub holes_from: Option<ecad_model::objects::panel::FaceCorner>,
+    /// The fitted plate it is the drilling drawing of.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub plate: Option<ecad_model::PanelItemId>,
     /// Its user fields that have a name or a value.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub user_fields: Vec<crate::user_fields::UserField>,
@@ -1367,6 +1370,7 @@ pub(crate) fn page_reply(doc: &Document, book: &Book, page: PageId, reports: Opt
             Some(ecad_model::PageKind::PanelLayout { view, .. }) => view.holes_from,
             _ => None,
         },
+        plate: pg.and_then(|x| x.kind.plate()),
         user_fields: pg.map(|x| crate::user_fields::rows(doc, ecad_model::objects::fields::Object::Page, &x.user)).unwrap_or_default(),
         notes_not_shown: Vec::new(),
         changed: None,

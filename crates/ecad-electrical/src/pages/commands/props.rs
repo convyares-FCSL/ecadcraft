@@ -71,7 +71,8 @@ pub struct PagepropsParams {
     pub device_detail: Option<ecad_model::objects::panel::DeviceDetail>,
     /// The corner the holes of a panel layout page are dimensioned from (`bottom-left`, `bottom-right`, `top-left` or `top-right`), or
     /// null for a page that does not dimension them. It works while the page shows one view: the face is then drawn with its holes
-    /// alone, each with its place across and up from that corner, its size and its device's tag.
+    /// alone, each with its place across and up from that corner, its size and its device's tag. The page of a fitted plate always has
+    /// one.
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
     pub holes_from: Option<Option<FaceCorner>>,
     /// What a new function or location does to the page's device symbols: propose (default),
@@ -384,8 +385,13 @@ impl Generic for Pageprops {
         if p.device_detail.is_some() && !on_panel {
             return Err(CmdError::refused(DEVICE_DETAIL_PANEL_ONLY));
         }
-        if p.holes_from.is_some() && !doc.pages().get(&page).is_some_and(|x| shows_whole(&x.kind)) {
-            return Err(CmdError::refused(VIEWS_WHOLE_ONLY));
+        if let Some(corner) = p.holes_from {
+            let kind = doc.pages().get(&page).map(|x| x.kind);
+            if kind.and_then(ecad_model::PageKind::plate).is_some() {
+                corner.ok_or(CmdError::refused(PLATE_CORNER))?;
+            } else if !kind.is_some_and(|k| shows_whole(&k)) {
+                return Err(CmdError::refused(VIEWS_WHOLE_ONLY));
+            }
         }
         let view = ViewChange { views, scale, cable_entry: p.cable_entry, device_detail: p.device_detail, holes_from: p.holes_from };
         let look = cx.look;
@@ -421,6 +427,9 @@ pub const SCALE_PANEL_ONLY: &str = "Only a panel layout page has a scale.";
 
 /// The refusal of `views`, `show` or `hide` on a page that does not show whole faces.
 pub const VIEWS_WHOLE_ONLY: &str = "Only a panel layout page of whole faces has views to choose; this page is not one.";
+
+/// The refusal to take the dimensions off the page of a fitted plate.
+pub const PLATE_CORNER: &str = "The page of a fitted plate is its drilling drawing: give the corner its holes are measured from.";
 
 /// The refusal to take the last view off a page.
 pub const LAST_VIEW: &str = "A panel layout page shows at least one view.";
@@ -487,7 +496,7 @@ fn step_for(doc: &Document, page: PageId, asked: Asked) -> (Option<Scale>, Optio
 fn with_views(view: PanelView, views: ViewSet) -> PanelView {
     match view.shows {
         Shows::Whole { overview, .. } => PanelView { shows: Shows::Whole { views, overview }, ..view },
-        Shows::Part { .. } => view,
+        Shows::Part { .. } | Shows::Plate(_) => view,
     }
 }
 

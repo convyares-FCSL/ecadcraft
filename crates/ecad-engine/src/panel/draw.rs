@@ -434,9 +434,9 @@ pub(crate) fn drawn_on_page(
 ) -> Drawn {
     let Some(PageKind::PanelLayout { enclosure, .. }) = doc.pages().get(&page).map(|p| p.kind) else { return Drawn::default() };
     let Some(enc) = doc.enclosures().get(&enclosure) else { return Drawn::default() };
-    let Some(l) = layout(doc, page, enc) else { return Drawn::default() };
-    if let Some((face, corner)) = l.view.drilling() {
-        return super::holes::drilling(doc, page, enclosure, &Sheet { l: &l, draw, views, detail: false }, face, corner);
+    let Some(l) = layout(doc, page, enc) else { return super::holes::plate_gone(doc, page, enclosure, draw) };
+    if let Some((of, corner)) = l.view.drilling() {
+        return super::holes::drilling(doc, page, enclosure, &Sheet { l: &l, draw, views, detail: false }, of, corner);
     }
     let mut out = Vec::new();
     let Some((shown, looks)) = doc.pages().get(&page).map(|p| (&p.panel_labels, &p.panel_looks)) else { return Drawn::default() };
@@ -1220,7 +1220,7 @@ const MAX_SCREWS: usize = 24;
 
 /// A text of `kind` at page position `at`, for `of`.
 #[allow(clippy::too_many_arguments)]
-fn page_text(out: &mut Vec<PanelPart>, draw: &DrawStyles, of: PanelObject, at: Pt, value: &str, kind: TextKind, h: HAlign, v: VAlign) {
+pub(super) fn page_text(out: &mut Vec<PanelPart>, draw: &DrawStyles, of: PanelObject, at: Pt, value: &str, kind: TextKind, h: HAlign, v: VAlign) {
     let p = Vec3::new(at.x, at.y, 0.0);
     let t = Text {
         insert: p,

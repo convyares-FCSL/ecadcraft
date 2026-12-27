@@ -261,6 +261,12 @@ pub fn pages_of(doc: &Document, e: EnclosureId) -> impl Iterator<Item = PageId> 
     doc.page_order().iter().copied().filter(move |p| doc.pages().get(p).is_some_and(|x| x.kind.enclosure() == Some(e)))
 }
 
+/// The page that is the drilling drawing of fitted plate `plate`, if it has one.
+pub fn drilling_page_of(doc: &Document, plate: PanelItemId) -> Option<PageId> {
+    let e = doc.panel_items().get(&plate)?.enclosure;
+    pages_of(doc, e).find(|p| doc.pages().get(p).is_some_and(|x| x.kind.plate() == Some(plate)))
+}
+
 /// The detail page of rail `rail`, if it has one: a view cropped round it, else the first view of a band of rails that
 /// names it or holds it, or of a rectangle of its face that holds the whole rail.
 pub fn detail_page_of(doc: &Document, rail: PanelItemId) -> Option<PageId> {

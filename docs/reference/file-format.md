@@ -684,10 +684,10 @@ Each field is left out while empty.
   `back-outside`. Left and right are the enclosure's as seen from its front. A position is from the bottom-left corner of the face as one sees it.
 - The page's `view` (left out for an overview of the plate and the outside of the door) has, each left out at its default, `shows`, `cable_entry` (`shown` or `hidden`: whether it prints the list of cables entering the enclosure),
   `device_detail` (`automatic`, `on` or `off`: how much of a device's picture is drawn; `automatic` draws its lines down to 1:5) and
-  `holes_from` (`bottom-left`, `bottom-right`, `top-left` or `top-right`: the corner the holes are dimensioned from while the page shows one whole face; left out when they are not).
+  `holes_from` (`bottom-left`, `bottom-right`, `top-left` or `top-right`: the corner the holes are dimensioned from while the page shows one whole face; left out when they are not. The page of a fitted plate always has it).
   `shows` is `{"whole": {"views": ["plate", "right-outside"], "overview": true}}`, views in their fixed order, each a face or `depth-left` or `depth-right` (the cabinet cut open from that side), of which one page of an enclosure is
   the `overview`, or `{"part": {"face": "plate", "crop": …}}`, with `crop` one of `{"rail": "<id>"}`, `{"rails": {"first": "<id>", "last": "<id>"}}` or
-  `{"rect": {"lo": {"x", "y"}, "hi": {"x", "y"}}}`. A crop shows one face; a rectangle's low corner is below and left of its
+  `{"rect": {"lo": {"x", "y"}, "hi": {"x", "y"}}}`, or `{"plate": "<id>"}`, the drilling drawing of that fitted plate by itself. A crop shows one face; a rectangle's low corner is below and left of its
   high one. A part is never the overview. A `rails` crop is the band of the face across its whole width holding two different rails and what lies between
   them, from halfway to the next rail above to halfway to the next rail below (or the face's edge), worked out from the
   rails where they are.

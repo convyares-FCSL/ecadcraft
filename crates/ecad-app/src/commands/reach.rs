@@ -146,6 +146,7 @@ pub const fn of_app(app: App) -> Reach {
         App::TerminalStripPlan | App::TerminalStripRow => Command("stripplan"),
         App::CloseUp => Command("closeup"),
         App::PartRow => Command("bom"),
+        App::DrillingDrawing => Command("newpage"),
         App::PanelLabel(l) => of_shell(ShellRun::PanelLabel(l)),
         App::NewNumberAfter(_) => Command("setprop"),
         App::ReferenceRow => Command("references"),

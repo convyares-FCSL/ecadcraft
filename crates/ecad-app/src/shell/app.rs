@@ -969,7 +969,9 @@ impl App {
             if panel.starts_at != Some(p.change_count()) {
                 let doc = p.ledger.document();
                 panel.starts = ecad_electrical::pages::page_types::starts(doc);
-                panel.layouts = doc.pages().iter().filter_map(|(pg, x)| Some((*pg, x.kind.enclosure()?))).collect();
+                // The page of a fitted plate is deleted by itself, like a drawn page.
+                let layouts = doc.pages().iter().filter(|(_, x)| x.kind.plate().is_none());
+                panel.layouts = layouts.filter_map(|(pg, x)| Some((*pg, x.kind.enclosure()?))).collect();
                 panel.starts_at = Some(p.change_count());
             }
             // Every report's sheets (each a row of the Book) and the one shown, when the project, the page list, the shown

@@ -390,7 +390,9 @@ impl DocumentOwner for Project {
         let enclosure = doc.enclosures().get(&enclosure)?;
         let layout = ecad_electrical::panel::layout::layout(doc, page, enclosure)?;
         let face = layout.from_page(enclosure, crate::pointer::pick::pt(cursor)).map(|(face, _)| face).or_else(|| layout.main_face())?;
-        let zero = layout.to_page(face, FacePt::new(0.0, 0.0))?;
+        // On the page of a fitted plate, from the plate's own corner.
+        let own = layout.window.filter(|_| layout.view.plate().is_some()).map_or(FacePt::new(0.0, 0.0), |w| w.lo);
+        let zero = layout.to_page(face, own)?;
         Some(ecad_canvas::TypedFrom { zero: ecad_canvas::geom::Vec2::new(zero.x, zero.y), scale: 1.0 / layout.face(1.0) })
     }
 
