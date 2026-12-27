@@ -645,10 +645,9 @@ PDF and printing are on the shared `craft-libs` crates, and CADCraft's code is o
 - **The repository is put in order,** once: the folders moved, a README in each, then a new repository with ECAD's history.
 - **Attribution and licences** of everything carried over are kept.
 
-## In parallel: the 3D link and the website
+## In parallel: the 3D link
 
-Work of its own beside the releases, one after the other, on the machine that has SolidCraft. It starts when the repository has been put
-in order. The website, the videos and the icon grow as the app does; the owner is asked first about the web page and the icon.
+Work of its own beside the releases, one after the other, on the machine that has SolidCraft.
 
 | # | What you get | Today | From |
 | --- | --- | --- | --- |
@@ -658,7 +657,6 @@ in order. The website, the videos and the icon grow as the app does; the owner i
 | PAN-31 | **Update from 3D**, one button: it reads the drawing and what changed in 3D, brings the moves across to the panel in ECAD, shows a changed size or part to accept (they change the BOM), asks which side to keep where both changed, does it all in one undo step and then runs the checks. Only when pressed, never by itself | Built, in the window and as commands, with the checks | Owner |
 | PAN-11 | Drawing back from 3D: hover and click a device, go to it from its symbol, tags on or off, dimensions, export again ([brief](briefs/solidcraft-link-design.md)) | Built, all of it on the ordinary layout page: a device drawn from 3D is hovered, clicked, labelled and dimensioned as any other, the wheel goes from its symbol to its place on the panel and back (a terminal's goes to its strip plan), and **Export for 3D** takes the layout out again. From a device drawn on several pages the wheel goes to the first other one; **On panel** in the lists always goes to the panel | Owner |
 | PAN-18 | A live link with SolidCraft: send, open and select in both; changes cross only when asked (PAN-31), never constantly ([brief](briefs/solidcraft-link-design.md)) | Files both ways | Design |
-| TOOL-8 | A one-page website (who it is for, what it does not do, how it differs from other free tools, how AI is used and checked), three short videos (a first circuit, a cable and a strip, issuing the PDF), and the app's icon | Not built | Owner |
 
 ## On its own: a second window
 
@@ -735,6 +733,12 @@ manufacturer's data comes from, and whether it may be shipped, is settled first.
 | PLC-44 | Every PLC card of the library drawn and looked at sheet by sheet against the manufacturer's own terminals, Siemens and Beckhoff first, on the grid of PLC-43 | No card is checked against a manufacturer's | Owner |
 | PLC-38 | A symbol you draw can say it is a PLC slot; its type is chosen on the slot | Only a symbol made with **Edit symbol** on a built-in; any other is a general device | Found by the PLC lane |
 | SYM-1 | The everyday symbols still missing: emergency stop, safety relay, drive, plain earth, earth rail, earth point with several screws, coaxial connector. Each is found by its everyday name, its text places use the part's names, and its default rating is typed | Not built | Review |
+
+**The website, the videos and the icon**, straight after 0.3.0; the owner is asked first about the web page and the icon
+
+| # | What you get | Today | From |
+| --- | --- | --- | --- |
+| TOOL-8 | A one-page website (who it is for, what it does not do, how it differs from other free tools, how AI is used and checked), three short videos (a first circuit, a cable and a strip, issuing the PDF), and the app's icon | Not built | Owner |
 
 ## Release 0.5.0: manufacturer data and the first public release
 
