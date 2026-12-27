@@ -349,7 +349,8 @@ returns the same declaration, as SolidCraft compares the two; it is written out 
   a panel that is open, SolidCraft leaves it as it is.
 - **No button is lit.** SolidCraft draws none of a plugin's as pressed, so **Tags** says what became of them: `Tags off.`
 - **A run that failed** shows its reason in SolidCraft's status bar and in a banner of SolidCraft's own in the plugin's panels.
-- **After an undo** SolidCraft runs nothing of a plugin, so the lists are as they were until **Import/Refresh**. In another design they are as they were until **Import/Refresh**, **Devices** or **Rails**.
+- **After an undo** the lists are as they were until **Import/Refresh**. SolidCraft can tell a plugin that the design changed, by an undo too (`listeners` in the manifest, `design.changed`), but gives that run 1,000,000 fuel whatever
+  the manifest asks for, and filling the lists for three devices takes about 2,000,000. Such a run would fail each time and show its error in the panels, so the plugin declares none. In another design they are as they were until **Import/Refresh**, **Devices** or **Rails**.
 - **Width.** A panel is as wide as SolidCraft makes the column, as a plugin cannot ask for a width.
 - **A click on a row** goes to the device's part, except while a component is selected that is nothing of the panel, or is one of several the device is on: then it stays
   selected, as the row is being picked for **Assign/Unassign**. A part [just unassigned](#the-one-button-for-both) does not count as selected for a device with its own. A double-click always goes.
