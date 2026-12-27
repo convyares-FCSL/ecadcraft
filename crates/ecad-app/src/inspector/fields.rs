@@ -29,6 +29,7 @@ pub(crate) fn prop(ui: &mut egui::Ui, sh: &mut PropsShared, target: &Option<Targ
         } else {
             tr!("inspector.checks_tab.the_project_is_read_only")
         });
+        below(ui, row);
         return;
     }
     let entry = typed(ui, row, label, hint, &name, &format!("{target:?}"), error.is_some());
@@ -62,11 +63,24 @@ pub(crate) fn prop(ui: &mut egui::Ui, sh: &mut PropsShared, target: &Option<Targ
         tag_clash(ui, sh, target, row, &e);
     } else if let Some(n) = sh.notes.get(&row.key) {
         // What an edit that went through did beyond what was typed.
-        ui.horizontal_wrapped(|ui| {
-            ui.add_space(w::LABEL_W);
-            ui.label(w::rich(ui, n, ui_type::SMALL, w::text_2()));
-        });
+        under(ui, n);
     }
+    below(ui, row);
+}
+
+/// What a row says of its value, under it.
+fn below(ui: &mut egui::Ui, row: &Row) {
+    if let Some(s) = &row.below {
+        under(ui, &crate::text::said(s));
+    }
+}
+
+/// Words under a field, in line with it however many lines they take.
+fn under(ui: &mut egui::Ui, words: &str) {
+    ui.horizontal_top(|ui| {
+        ui.add_space(w::LABEL_W);
+        ui.vertical(|ui| ui.label(w::rich(ui, words, ui_type::SMALL, w::text_2())));
+    });
 }
 
 /// A refusal, in words, under its field.

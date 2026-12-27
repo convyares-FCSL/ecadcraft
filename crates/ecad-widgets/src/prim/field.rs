@@ -157,9 +157,11 @@ impl<'a> Field<'a> {
             let stroke = if focused {
                 Stroke::new(line::FOCUS_RING_PX, color(s.accent_text))
             } else if hovered && !self.read_only {
-                Stroke::new(line::HAIRLINE_PX, color(s.line_strong))
-            } else {
+                Stroke::new(line::HAIRLINE_PX, color(s.text_3))
+            } else if self.read_only {
                 Stroke::new(line::HAIRLINE_PX, color(s.line))
+            } else {
+                Stroke::new(line::HAIRLINE_PX, color(s.line_strong))
             };
             let p = ui.painter();
             p.set(frame, egui::epaint::RectShape::new(rect, corner(radius::FIELD), color(fill), stroke, StrokeKind::Inside));

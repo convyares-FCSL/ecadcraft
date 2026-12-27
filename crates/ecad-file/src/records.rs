@@ -14,7 +14,10 @@ use ecad_model as m;
 use ecad_model::{
     CableId, ConnectionPointId, DefinitionId, DeviceId, FolderId, ItemId, LayerId, LibraryId, PageId, RepresentationId, RouteId, TxId, WireId,
 };
+use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
+
+use crate::change::{ChangeError, Changes};
 
 /// A point `[x, y]`.
 pub type Pt = [f64; 2];
@@ -374,6 +377,9 @@ pub struct ConnectionPoint {
     /// The heading over the group of points it belongs to; left out when none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub heading: Option<m::PinHeading>,
+    /// Where it is printed on its device's front; left out when nobody said.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub seat: Option<m::Seat>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
@@ -986,6 +992,31 @@ impl From<SheetSpec> for m::SheetSpec {
     }
 }
 
+/// An entry of the tree of locations or of functions, by its id.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case", deny_unknown_fields)]
+pub enum DesignationId {
+    Location(m::LocationId),
+    Function(m::FunctionId),
+}
+
+impl DesignationId {
+    fn of(entry: &m::DesignationEntry) -> Self {
+        match entry {
+            m::DesignationEntry::Location(e) => DesignationId::Location(e.id),
+            m::DesignationEntry::Function(e) => DesignationId::Function(e.id),
+        }
+    }
+
+    /// The entry in `project`.
+    fn entry(self, project: &m::Project) -> Option<m::DesignationEntry> {
+        match self {
+            DesignationId::Location(id) => project.location(id).cloned().map(m::DesignationEntry::Location),
+            DesignationId::Function(id) => project.function(id).cloned().map(m::DesignationEntry::Function),
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case", deny_unknown_fields)]
 pub enum ObjectRef {
@@ -1085,8 +1116,7 @@ pub enum Op {
     },
     ModifyPage {
         id: PageId,
-        before: Page,
-        after: Page,
+        changes: Changes,
     },
     AddLayer {
         id: LayerId,
@@ -1102,8 +1132,7 @@ pub enum Op {
     },
     ModifyItem {
         id: ItemId,
-        before: Item,
-        after: Item,
+        changes: Changes,
     },
     RemoveItem {
         id: ItemId,
@@ -1119,8 +1148,7 @@ pub enum Op {
     },
     ModifyDevice {
         id: DeviceId,
-        before: Device,
-        after: Device,
+        changes: Changes,
     },
     SetDeviceDefinition {
         id: DeviceId,
@@ -1137,8 +1165,7 @@ pub enum Op {
     },
     ModifyConnectionPoint {
         id: ConnectionPointId,
-        before: ConnectionPoint,
-        after: ConnectionPoint,
+        changes: Changes,
     },
     LinkRepresentation {
         id: RepresentationId,
@@ -1146,8 +1173,7 @@ pub enum Op {
     },
     ModifyRepresentation {
         id: RepresentationId,
-        before: Representation,
-        after: Representation,
+        changes: Changes,
     },
     UnlinkRepresentation {
         id: RepresentationId,
@@ -1163,8 +1189,7 @@ pub enum Op {
     },
     ModifyWire {
         id: WireId,
-        before: Wire,
-        after: Wire,
+        changes: Changes,
     },
     AddRoute {
         id: RouteId,
@@ -1176,8 +1201,7 @@ pub enum Op {
     },
     ModifyRoute {
         id: RouteId,
-        before: Route,
-        after: Route,
+        changes: Changes,
     },
     CreateCable {
         id: CableId,
@@ -1189,8 +1213,7 @@ pub enum Op {
     },
     ModifyCable {
         id: CableId,
-        before: Cable,
-        after: Cable,
+        changes: Changes,
     },
     SetProperty {
         object: ObjectRef,
@@ -1207,8 +1230,7 @@ pub enum Op {
         definition: Definition,
     },
     SetProjectSettings {
-        before: ProjectSettings,
-        after: ProjectSettings,
+        changes: Changes,
     },
     NameVersion {
         name: m::PointName,
@@ -1236,28 +1258,24 @@ pub enum Op {
     },
     ModifyFolder {
         id: FolderId,
-        before: Folder,
-        after: Folder,
+        changes: Changes,
     },
-    /// One whole style record; `null` is no record.
+    /// One style record; changed whole when there is none before or after.
     SetStyle {
         layer: StyleLayer,
         catalogue: m::StyleCatalogue,
         id: m::StyleRef,
-        before: Option<StyleRecord>,
-        after: Option<StyleRecord>,
+        changes: Changes,
     },
-    /// The standard's header; `null` is no standard (IEC built in).
+    /// The standard's header; changed whole when there is no standard (IEC built in) before or after.
     SetStandard {
-        before: Option<StandardHeader>,
-        after: Option<StandardHeader>,
+        changes: Changes,
     },
-    /// One level's rule for a field (`null`: no rule); the model's strict records.
+    /// One level's rule for a field, the model's strict record; changed whole when there is none before or after.
     SetFieldRule {
         at: m::objects::fields::RuleLevel,
         field: m::objects::fields::FieldId,
-        before: Option<m::objects::fields::FieldRule>,
-        after: Option<m::objects::fields::FieldRule>,
+        changes: Changes,
     },
     /// One level's switch of a check (`null`: the level below decides).
     SetCheckSwitch {
@@ -1279,15 +1297,13 @@ pub enum Op {
     /// An output set's name or settings changed: anything but its pages.
     ModifyOutputSet {
         id: m::OutputSetId,
-        before: m::objects::output_set::OutputSettings,
-        after: m::objects::output_set::OutputSettings,
+        changes: Changes,
     },
-    /// What an output set leaves out of one page (`null`: nothing).
+    /// What an output set leaves out of one page; changed whole when it is nothing before or after.
     SetOutputPage {
         id: m::OutputSetId,
         page: m::PageId,
-        before: Option<m::objects::output_set::LeftOut>,
-        after: Option<m::objects::output_set::LeftOut>,
+        changes: Changes,
     },
     /// A report made, or a ready-made one changed for the first time (then its whole record).
     CreateReport {
@@ -1302,8 +1318,7 @@ pub enum Op {
     /// The choices of a report changed.
     ModifyReport {
         id: m::ReportId,
-        before: m::objects::report::Report,
-        after: m::objects::report::Report,
+        changes: Changes,
     },
     /// The Order qty of a BOM row typed, changed or cleared (`null`: worked out); the model's strict records.
     SetBomOrder {
@@ -1322,13 +1337,12 @@ pub enum Op {
     AddDesignation(m::DesignationEntry),
     RemoveDesignation(m::DesignationEntry),
     ModifyDesignation {
-        before: m::DesignationEntry,
-        after: m::DesignationEntry,
+        of: DesignationId,
+        changes: Changes,
     },
     /// The project's own data, the model's strict record.
     ModifyProject {
-        before: m::Project,
-        after: m::Project,
+        changes: Changes,
     },
     /// A link between two devices made or removed, the model's strict record.
     AddDeviceLink {
@@ -1350,8 +1364,7 @@ pub enum Op {
     },
     ModifyAid {
         id: m::AidId,
-        before: m::Aid,
-        after: m::Aid,
+        changes: Changes,
     },
     /// A loose part made, removed or changed, the model's strict record.
     CreateLoosePart {
@@ -1364,8 +1377,7 @@ pub enum Op {
     },
     ModifyLoosePart {
         id: m::LoosePartId,
-        before: m::objects::loose_part::LoosePart,
-        after: m::objects::loose_part::LoosePart,
+        changes: Changes,
     },
     /// An enclosure made, removed or changed, the model's strict record.
     CreateEnclosure {
@@ -1378,8 +1390,7 @@ pub enum Op {
     },
     ModifyEnclosure {
         id: m::EnclosureId,
-        before: m::Enclosure,
-        after: m::Enclosure,
+        changes: Changes,
     },
     /// A panel item made, removed or changed, the model's strict record.
     CreatePanelItem {
@@ -1392,8 +1403,7 @@ pub enum Op {
     },
     ModifyPanelItem {
         id: m::PanelItemId,
-        before: m::PanelItem,
-        after: m::PanelItem,
+        changes: Changes,
     },
     /// An underlay made, removed or changed, the model's strict record.
     CreateUnderlay {
@@ -1406,8 +1416,7 @@ pub enum Op {
     },
     ModifyUnderlay {
         id: m::UnderlayId,
-        before: Box<m::Underlay>,
-        after: Box<m::Underlay>,
+        changes: Changes,
     },
     /// An image kept in the project, made, removed or changed: its bytes are named by their hash.
     CreateImage {
@@ -1420,8 +1429,7 @@ pub enum Op {
     },
     ModifyImage {
         id: m::ImageId,
-        before: Box<m::Image>,
-        after: Box<m::Image>,
+        changes: Changes,
     },
     /// An image placed on a page, put there, removed or changed.
     CreatePlacedImage {
@@ -1434,8 +1442,7 @@ pub enum Op {
     },
     ModifyPlacedImage {
         id: m::PlacedImageId,
-        before: Box<m::PlacedImage>,
-        after: Box<m::PlacedImage>,
+        changes: Changes,
     },
 }
 
@@ -1567,6 +1574,7 @@ impl From<&m::ConnectionPoint> for ConnectionPoint {
             protective_earth: t.protective_earth,
             not_used: t.not_used,
             heading: t.heading.clone(),
+            seat: t.seat,
             role: t.role,
         }
     }
@@ -1825,68 +1833,78 @@ fn object(o: m::ObjectRef) -> ObjectRef {
     }
 }
 
-impl From<&m::Op> for Op {
-    fn from(op: &m::Op) -> Self {
+impl Op {
+    /// The record of `op`: a change of an object holds only the fields that differ.
+    ///
+    /// # Errors
+    /// An object that cannot be written as a record.
+    pub fn of(op: &m::Op) -> Result<Op, serde_json::Error> {
         let ix = |i: usize| i as u64;
-        match op {
+        Ok(match op {
             m::Op::AddPage { id, page, index } => Op::AddPage { id: *id, page: page.into(), index: ix(*index) },
             m::Op::RemovePage { id, page, index } => Op::RemovePage { id: *id, page: page.into(), index: ix(*index) },
-            m::Op::ModifyPage { id, before, after } => Op::ModifyPage { id: *id, before: before.into(), after: after.into() },
+            m::Op::ModifyPage { id, before, after } => Op::ModifyPage { id: *id, changes: changed::<_, Page>(before, after)? },
             m::Op::AddLayer { id, layer } => Op::AddLayer { id: *id, layer: Layer { name: layer.name.clone() } },
             m::Op::RemoveLayer { id, layer } => Op::RemoveLayer { id: *id, layer: Layer { name: layer.name.clone() } },
             m::Op::AddItem { id, item } => Op::AddItem { id: *id, item: item.into() },
-            m::Op::ModifyItem { id, before, after } => Op::ModifyItem { id: *id, before: before.into(), after: after.into() },
+            m::Op::ModifyItem { id, before, after } => Op::ModifyItem { id: *id, changes: changed::<_, Item>(before, after)? },
             m::Op::RemoveItem { id, item } => Op::RemoveItem { id: *id, item: item.into() },
             m::Op::CreateDevice { id, device } => Op::CreateDevice { id: *id, device: device.into() },
             m::Op::DeleteDevice { id, device } => Op::DeleteDevice { id: *id, device: device.into() },
-            m::Op::ModifyDevice { id, before, after } => Op::ModifyDevice { id: *id, before: before.into(), after: after.into() },
+            m::Op::ModifyDevice { id, before, after } => Op::ModifyDevice { id: *id, changes: changed::<_, Device>(before, after)? },
             m::Op::SetDeviceDefinition { id, before, after } => Op::SetDeviceDefinition { id: *id, before: *before, after: *after },
             m::Op::AddConnectionPoint { id, connection_point } => Op::AddConnectionPoint { id: *id, connection_point: connection_point.into() },
             m::Op::RemoveConnectionPoint { id, connection_point } => Op::RemoveConnectionPoint { id: *id, connection_point: connection_point.into() },
-            m::Op::ModifyConnectionPoint { id, before, after } => Op::ModifyConnectionPoint { id: *id, before: before.into(), after: after.into() },
+            m::Op::ModifyConnectionPoint { id, before, after } => {
+                Op::ModifyConnectionPoint { id: *id, changes: changed::<_, ConnectionPoint>(before, after)? }
+            }
             m::Op::LinkRepresentation { id, rep } => Op::LinkRepresentation { id: *id, rep: rep.into() },
-            m::Op::ModifyRepresentation { id, before, after } => Op::ModifyRepresentation { id: *id, before: before.into(), after: after.into() },
+            m::Op::ModifyRepresentation { id, before, after } => {
+                Op::ModifyRepresentation { id: *id, changes: changed::<_, Representation>(before, after)? }
+            }
             m::Op::UnlinkRepresentation { id, rep } => Op::UnlinkRepresentation { id: *id, rep: rep.into() },
             m::Op::CreateWire { id, wire } => Op::CreateWire { id: *id, wire: wire.into() },
             m::Op::DeleteWire { id, wire } => Op::DeleteWire { id: *id, wire: wire.into() },
-            m::Op::ModifyWire { id, before, after } => Op::ModifyWire { id: *id, before: before.into(), after: after.into() },
+            m::Op::ModifyWire { id, before, after } => Op::ModifyWire { id: *id, changes: changed::<_, Wire>(before, after)? },
             m::Op::AddRoute { id, route } => Op::AddRoute { id: *id, route: route.into() },
             m::Op::RemoveRoute { id, route } => Op::RemoveRoute { id: *id, route: route.into() },
-            m::Op::ModifyRoute { id, before, after } => Op::ModifyRoute { id: *id, before: before.into(), after: after.into() },
+            m::Op::ModifyRoute { id, before, after } => Op::ModifyRoute { id: *id, changes: changed::<_, Route>(before, after)? },
             m::Op::CreateCable { id, cable } => Op::CreateCable { id: *id, cable: cable.into() },
             m::Op::DeleteCable { id, cable } => Op::DeleteCable { id: *id, cable: cable.into() },
-            m::Op::ModifyCable { id, before, after } => Op::ModifyCable { id: *id, before: before.into(), after: after.into() },
+            m::Op::ModifyCable { id, before, after } => Op::ModifyCable { id: *id, changes: changed::<_, Cable>(before, after)? },
             m::Op::SetProperty { object: o, key, before, after } => {
                 Op::SetProperty { object: object(*o), key: key.clone(), before: before.clone(), after: after.clone() }
             }
             m::Op::EmbedDefinition { id, definition } => Op::EmbedDefinition { id: *id, definition: definition.into() },
             m::Op::RemoveDefinition { id, definition } => Op::RemoveDefinition { id: *id, definition: definition.into() },
-            m::Op::SetProjectSettings { before, after } => Op::SetProjectSettings { before: before.into(), after: after.into() },
+            m::Op::SetProjectSettings { before, after } => Op::SetProjectSettings { changes: changed::<_, ProjectSettings>(before, after)? },
             m::Op::NameVersion { name, at, description } => Op::NameVersion { name: name.clone(), at: *at, description: description.clone() },
             m::Op::UnnameVersion { name, at, description } => Op::UnnameVersion { name: name.clone(), at: *at, description: description.clone() },
             m::Op::AddFolder { id, folder, index } => Op::AddFolder { id: *id, folder: folder.into(), index: ix(*index) },
             m::Op::RemoveFolder { id, folder, index } => Op::RemoveFolder { id: *id, folder: folder.into(), index: ix(*index) },
-            m::Op::ModifyFolder { id, before, after } => Op::ModifyFolder { id: *id, before: before.into(), after: after.into() },
+            m::Op::ModifyFolder { id, before, after } => Op::ModifyFolder { id: *id, changes: changed::<_, Folder>(before, after)? },
             m::Op::SetStyle { layer: l, catalogue, id, before, after } => {
-                Op::SetStyle { layer: layer(*l), catalogue: *catalogue, id: id.clone(), before: before.clone(), after: after.clone() }
+                Op::SetStyle { layer: layer(*l), catalogue: *catalogue, id: id.clone(), changes: Changes::between(before.as_ref(), after.as_ref())? }
             }
-            m::Op::SetStandard { before, after } => Op::SetStandard { before: before.clone(), after: after.clone() },
+            m::Op::SetStandard { before, after } => Op::SetStandard { changes: Changes::between(before.as_ref(), after.as_ref())? },
             m::Op::SetFieldRule { at, field, before, after } => {
-                Op::SetFieldRule { at: *at, field: *field, before: before.clone(), after: after.clone() }
+                Op::SetFieldRule { at: *at, field: *field, changes: Changes::between(before.as_ref(), after.as_ref())? }
             }
             m::Op::AddDesignation(e) => Op::AddDesignation(e.clone()),
             m::Op::RemoveDesignation(e) => Op::RemoveDesignation(e.clone()),
-            m::Op::ModifyDesignation { before, after } => Op::ModifyDesignation { before: before.clone(), after: after.clone() },
-            m::Op::ModifyProject { before, after } => Op::ModifyProject { before: before.clone(), after: after.clone() },
+            m::Op::ModifyDesignation { before, after } => {
+                Op::ModifyDesignation { of: DesignationId::of(before), changes: Changes::between(Some(before), Some(after))? }
+            }
+            m::Op::ModifyProject { before, after } => Op::ModifyProject { changes: Changes::between(Some(before), Some(after))? },
             m::Op::SetCheckSwitch { at, check, before, after } => Op::SetCheckSwitch { at: *at, check: *check, before: *before, after: *after },
             m::Op::CreateOutputSet { id, set } => Op::CreateOutputSet { id: *id, set: set.clone() },
             m::Op::DeleteOutputSet { id, set } => Op::DeleteOutputSet { id: *id, set: set.clone() },
             m::Op::CreateReport { id, report } => Op::CreateReport { id: *id, report: report.clone() },
             m::Op::DeleteReport { id, report } => Op::DeleteReport { id: *id, report: report.clone() },
-            m::Op::ModifyReport { id, before, after } => Op::ModifyReport { id: *id, before: before.clone(), after: after.clone() },
-            m::Op::ModifyOutputSet { id, before, after } => Op::ModifyOutputSet { id: *id, before: before.clone(), after: after.clone() },
+            m::Op::ModifyReport { id, before, after } => Op::ModifyReport { id: *id, changes: Changes::between(Some(before), Some(after))? },
+            m::Op::ModifyOutputSet { id, before, after } => Op::ModifyOutputSet { id: *id, changes: Changes::between(Some(before), Some(after))? },
             m::Op::SetOutputPage { id, page, before, after } => {
-                Op::SetOutputPage { id: *id, page: *page, before: before.clone(), after: after.clone() }
+                Op::SetOutputPage { id: *id, page: *page, changes: Changes::between(before.as_ref(), after.as_ref())? }
             }
             m::Op::SetBomOrder { row, before, after } => Op::SetBomOrder { row: row.clone(), before: before.clone(), after: after.clone() },
             m::Op::SetIgnore { finding, before, after } => Op::SetIgnore { finding: finding.clone(), before: before.clone(), after: after.clone() },
@@ -1894,26 +1912,28 @@ impl From<&m::Op> for Op {
             m::Op::RemoveDeviceLink { id, link } => Op::RemoveDeviceLink { id: *id, link: *link },
             m::Op::CreateAid { id, aid } => Op::CreateAid { id: *id, aid: aid.clone() },
             m::Op::DeleteAid { id, aid } => Op::DeleteAid { id: *id, aid: aid.clone() },
-            m::Op::ModifyAid { id, before, after } => Op::ModifyAid { id: *id, before: before.clone(), after: after.clone() },
+            m::Op::ModifyAid { id, before, after } => Op::ModifyAid { id: *id, changes: Changes::between(Some(before), Some(after))? },
             m::Op::CreateLoosePart { id, part } => Op::CreateLoosePart { id: *id, part: part.clone() },
             m::Op::DeleteLoosePart { id, part } => Op::DeleteLoosePart { id: *id, part: part.clone() },
-            m::Op::ModifyLoosePart { id, before, after } => Op::ModifyLoosePart { id: *id, before: before.clone(), after: after.clone() },
+            m::Op::ModifyLoosePart { id, before, after } => Op::ModifyLoosePart { id: *id, changes: Changes::between(Some(before), Some(after))? },
             m::Op::CreateEnclosure { id, enclosure } => Op::CreateEnclosure { id: *id, enclosure: enclosure.clone() },
             m::Op::DeleteEnclosure { id, enclosure } => Op::DeleteEnclosure { id: *id, enclosure: enclosure.clone() },
-            m::Op::ModifyEnclosure { id, before, after } => Op::ModifyEnclosure { id: *id, before: before.clone(), after: after.clone() },
+            m::Op::ModifyEnclosure { id, before, after } => Op::ModifyEnclosure { id: *id, changes: Changes::between(Some(before), Some(after))? },
             m::Op::CreatePanelItem { id, item } => Op::CreatePanelItem { id: *id, item: item.clone() },
             m::Op::DeletePanelItem { id, item } => Op::DeletePanelItem { id: *id, item: item.clone() },
-            m::Op::ModifyPanelItem { id, before, after } => Op::ModifyPanelItem { id: *id, before: before.clone(), after: after.clone() },
+            m::Op::ModifyPanelItem { id, before, after } => Op::ModifyPanelItem { id: *id, changes: Changes::between(Some(before), Some(after))? },
             m::Op::CreateUnderlay { id, underlay } => Op::CreateUnderlay { id: *id, underlay: underlay.clone() },
             m::Op::DeleteUnderlay { id, underlay } => Op::DeleteUnderlay { id: *id, underlay: underlay.clone() },
-            m::Op::ModifyUnderlay { id, before, after } => Op::ModifyUnderlay { id: *id, before: before.clone(), after: after.clone() },
+            m::Op::ModifyUnderlay { id, before, after } => Op::ModifyUnderlay { id: *id, changes: Changes::between(Some(before), Some(after))? },
             m::Op::CreateImage { id, image } => Op::CreateImage { id: *id, image: image.clone() },
             m::Op::DeleteImage { id, image } => Op::DeleteImage { id: *id, image: image.clone() },
-            m::Op::ModifyImage { id, before, after } => Op::ModifyImage { id: *id, before: before.clone(), after: after.clone() },
+            m::Op::ModifyImage { id, before, after } => Op::ModifyImage { id: *id, changes: Changes::between(Some(before), Some(after))? },
             m::Op::CreatePlacedImage { id, placed } => Op::CreatePlacedImage { id: *id, placed: placed.clone() },
             m::Op::DeletePlacedImage { id, placed } => Op::DeletePlacedImage { id: *id, placed: placed.clone() },
-            m::Op::ModifyPlacedImage { id, before, after } => Op::ModifyPlacedImage { id: *id, before: before.clone(), after: after.clone() },
-        }
+            m::Op::ModifyPlacedImage { id, before, after } => {
+                Op::ModifyPlacedImage { id: *id, changes: Changes::between(Some(before), Some(after))? }
+            }
+        })
     }
 }
 
@@ -1945,11 +1965,8 @@ impl From<&m::TxKind> for TxKind {
 // ---------------------------------------------------------------------------------------------
 // record → model
 
-/// A record value the model cannot hold.
-pub(crate) type ConvertError = String;
-
-fn index(i: u64) -> Result<usize, ConvertError> {
-    usize::try_from(i).map_err(|_| format!("index {i} is out of range"))
+fn index(i: u64) -> Result<usize, ChangeError> {
+    usize::try_from(i).map_err(|_| ChangeError::Index(i))
 }
 
 impl From<Color> for m::Color {
@@ -2040,6 +2057,7 @@ impl From<ConnectionPoint> for m::ConnectionPoint {
             protective_earth: t.protective_earth,
             not_used: t.not_used,
             heading: t.heading,
+            seat: t.seat,
             role: t.role,
         }
     }
@@ -2201,87 +2219,90 @@ fn mobject(o: ObjectRef) -> m::ObjectRef {
     }
 }
 
-impl TryFrom<Op> for m::Op {
-    type Error = ConvertError;
-    fn try_from(op: Op) -> Result<Self, ConvertError> {
-        Ok(match op {
+impl Op {
+    /// The op as the model reads it: whole, or, for a change of an object, by its changed fields.
+    ///
+    /// # Errors
+    /// A value the model cannot hold.
+    pub fn recorded(self) -> Result<m::RecordedOp, ChangeError> {
+        Ok(m::RecordedOp::Whole(Box::new(match self {
             Op::AddPage { id, page, index: i } => m::Op::AddPage { id, page: page.into(), index: index(i)? },
             Op::RemovePage { id, page, index: i } => m::Op::RemovePage { id, page: page.into(), index: index(i)? },
-            Op::ModifyPage { id, before, after } => m::Op::ModifyPage { id, before: before.into(), after: after.into() },
             Op::AddLayer { id, layer } => m::Op::AddLayer { id, layer: m::Layer { name: layer.name } },
             Op::RemoveLayer { id, layer } => m::Op::RemoveLayer { id, layer: m::Layer { name: layer.name } },
             Op::AddItem { id, item } => m::Op::AddItem { id, item: item.into() },
-            Op::ModifyItem { id, before, after } => m::Op::ModifyItem { id, before: before.into(), after: after.into() },
             Op::RemoveItem { id, item } => m::Op::RemoveItem { id, item: item.into() },
             Op::CreateDevice { id, device } => m::Op::CreateDevice { id, device: device.into() },
             Op::DeleteDevice { id, device } => m::Op::DeleteDevice { id, device: device.into() },
-            Op::ModifyDevice { id, before, after } => m::Op::ModifyDevice { id, before: before.into(), after: after.into() },
             Op::SetDeviceDefinition { id, before, after } => m::Op::SetDeviceDefinition { id, before, after },
             Op::AddConnectionPoint { id, connection_point } => m::Op::AddConnectionPoint { id, connection_point: connection_point.into() },
             Op::RemoveConnectionPoint { id, connection_point } => m::Op::RemoveConnectionPoint { id, connection_point: connection_point.into() },
-            Op::ModifyConnectionPoint { id, before, after } => m::Op::ModifyConnectionPoint { id, before: before.into(), after: after.into() },
             Op::LinkRepresentation { id, rep } => m::Op::LinkRepresentation { id, rep: rep.into() },
-            Op::ModifyRepresentation { id, before, after } => m::Op::ModifyRepresentation { id, before: before.into(), after: after.into() },
             Op::UnlinkRepresentation { id, rep } => m::Op::UnlinkRepresentation { id, rep: rep.into() },
             Op::CreateWire { id, wire } => m::Op::CreateWire { id, wire: wire.into() },
             Op::DeleteWire { id, wire } => m::Op::DeleteWire { id, wire: wire.into() },
-            Op::ModifyWire { id, before, after } => m::Op::ModifyWire { id, before: before.into(), after: after.into() },
             Op::AddRoute { id, route } => m::Op::AddRoute { id, route: route.into() },
             Op::RemoveRoute { id, route } => m::Op::RemoveRoute { id, route: route.into() },
-            Op::ModifyRoute { id, before, after } => m::Op::ModifyRoute { id, before: before.into(), after: after.into() },
             Op::CreateCable { id, cable } => m::Op::CreateCable { id, cable: cable.into() },
             Op::DeleteCable { id, cable } => m::Op::DeleteCable { id, cable: cable.into() },
-            Op::ModifyCable { id, before, after } => m::Op::ModifyCable { id, before: before.into(), after: after.into() },
             Op::SetProperty { object, key, before, after } => m::Op::SetProperty { object: mobject(object), key, before, after },
             Op::EmbedDefinition { id, definition } => m::Op::EmbedDefinition { id, definition: definition.into() },
             Op::RemoveDefinition { id, definition } => m::Op::RemoveDefinition { id, definition: definition.into() },
-            Op::SetProjectSettings { before, after } => m::Op::SetProjectSettings { before: before.into(), after: after.into() },
             Op::NameVersion { name, at, description } => m::Op::NameVersion { name, at, description },
             Op::UnnameVersion { name, at, description } => m::Op::UnnameVersion { name, at, description },
             Op::AddFolder { id, folder, index: i } => m::Op::AddFolder { id, folder: folder.into(), index: index(i)? },
             Op::RemoveFolder { id, folder, index: i } => m::Op::RemoveFolder { id, folder: folder.into(), index: index(i)? },
-            Op::ModifyFolder { id, before, after } => m::Op::ModifyFolder { id, before: before.into(), after: after.into() },
-            Op::SetStyle { layer: l, catalogue, id, before, after } => m::Op::SetStyle { layer: mlayer(l), catalogue, id, before, after },
-            Op::SetStandard { before, after } => m::Op::SetStandard { before, after },
-            Op::SetFieldRule { at, field, before, after } => m::Op::SetFieldRule { at, field, before, after },
             Op::AddDesignation(e) => m::Op::AddDesignation(e),
             Op::RemoveDesignation(e) => m::Op::RemoveDesignation(e),
-            Op::ModifyDesignation { before, after } => m::Op::ModifyDesignation { before, after },
-            Op::ModifyProject { before, after } => m::Op::ModifyProject { before, after },
             Op::SetCheckSwitch { at, check, before, after } => m::Op::SetCheckSwitch { at, check, before, after },
             Op::CreateOutputSet { id, set } => m::Op::CreateOutputSet { id, set },
             Op::DeleteOutputSet { id, set } => m::Op::DeleteOutputSet { id, set },
             Op::CreateReport { id, report } => m::Op::CreateReport { id, report },
             Op::DeleteReport { id, report } => m::Op::DeleteReport { id, report },
-            Op::ModifyReport { id, before, after } => m::Op::ModifyReport { id, before, after },
-            Op::ModifyOutputSet { id, before, after } => m::Op::ModifyOutputSet { id, before, after },
-            Op::SetOutputPage { id, page, before, after } => m::Op::SetOutputPage { id, page, before, after },
             Op::SetBomOrder { row, before, after } => m::Op::SetBomOrder { row, before, after },
             Op::SetIgnore { finding, before, after } => m::Op::SetIgnore { finding, before, after },
             Op::AddDeviceLink { id, link } => m::Op::AddDeviceLink { id, link },
             Op::RemoveDeviceLink { id, link } => m::Op::RemoveDeviceLink { id, link },
             Op::CreateAid { id, aid } => m::Op::CreateAid { id, aid },
             Op::DeleteAid { id, aid } => m::Op::DeleteAid { id, aid },
-            Op::ModifyAid { id, before, after } => m::Op::ModifyAid { id, before, after },
             Op::CreateLoosePart { id, part } => m::Op::CreateLoosePart { id, part },
             Op::DeleteLoosePart { id, part } => m::Op::DeleteLoosePart { id, part },
-            Op::ModifyLoosePart { id, before, after } => m::Op::ModifyLoosePart { id, before, after },
             Op::CreateEnclosure { id, enclosure } => m::Op::CreateEnclosure { id, enclosure },
             Op::DeleteEnclosure { id, enclosure } => m::Op::DeleteEnclosure { id, enclosure },
-            Op::ModifyEnclosure { id, before, after } => m::Op::ModifyEnclosure { id, before, after },
             Op::CreatePanelItem { id, item } => m::Op::CreatePanelItem { id, item },
             Op::DeletePanelItem { id, item } => m::Op::DeletePanelItem { id, item },
-            Op::ModifyPanelItem { id, before, after } => m::Op::ModifyPanelItem { id, before, after },
             Op::CreateUnderlay { id, underlay } => m::Op::CreateUnderlay { id, underlay },
             Op::DeleteUnderlay { id, underlay } => m::Op::DeleteUnderlay { id, underlay },
-            Op::ModifyUnderlay { id, before, after } => m::Op::ModifyUnderlay { id, before, after },
             Op::CreateImage { id, image } => m::Op::CreateImage { id, image },
             Op::DeleteImage { id, image } => m::Op::DeleteImage { id, image },
-            Op::ModifyImage { id, before, after } => m::Op::ModifyImage { id, before, after },
             Op::CreatePlacedImage { id, placed } => m::Op::CreatePlacedImage { id, placed },
             Op::DeletePlacedImage { id, placed } => m::Op::DeletePlacedImage { id, placed },
-            Op::ModifyPlacedImage { id, before, after } => m::Op::ModifyPlacedImage { id, before, after },
-        })
+            change @ (Op::ModifyPage { .. }
+            | Op::ModifyItem { .. }
+            | Op::ModifyDevice { .. }
+            | Op::ModifyConnectionPoint { .. }
+            | Op::ModifyRepresentation { .. }
+            | Op::ModifyWire { .. }
+            | Op::ModifyRoute { .. }
+            | Op::ModifyCable { .. }
+            | Op::SetProjectSettings { .. }
+            | Op::ModifyFolder { .. }
+            | Op::SetStyle { .. }
+            | Op::SetStandard { .. }
+            | Op::SetFieldRule { .. }
+            | Op::ModifyOutputSet { .. }
+            | Op::SetOutputPage { .. }
+            | Op::ModifyReport { .. }
+            | Op::ModifyDesignation { .. }
+            | Op::ModifyProject { .. }
+            | Op::ModifyAid { .. }
+            | Op::ModifyLoosePart { .. }
+            | Op::ModifyEnclosure { .. }
+            | Op::ModifyPanelItem { .. }
+            | Op::ModifyUnderlay { .. }
+            | Op::ModifyImage { .. }
+            | Op::ModifyPlacedImage { .. }) => return Ok(m::RecordedOp::Change(std::sync::Arc::new(ChangeOp(change)))),
+        })))
     }
 }
 
@@ -2307,5 +2328,194 @@ impl From<TxKind> for m::TxKind {
                 ancestor: m::BranchPoint { branch: k.ancestor.branch.0, seq: k.ancestor.seq, chain: k.ancestor.chain.0 },
             },
         }
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// a change of an object ↔ the whole object before and after
+
+/// What changed from the object `before` to the object `after`, by their records `R`.
+fn changed<'a, M, R: From<&'a M> + Serialize>(before: &'a M, after: &'a M) -> Result<Changes, serde_json::Error> {
+    Changes::between(Some(&R::from(before)), Some(&R::from(after)))
+}
+
+/// A recorded change of an object (an [`Op`] with `changes`).
+#[derive(Debug, Clone, PartialEq)]
+pub struct ChangeOp(Op);
+
+impl m::RecordedChange for ChangeOp {
+    fn op(&self, doc: &m::Document, side: m::OpSide) -> m::Result<m::Op> {
+        self.0.changing(doc, side).map_err(|e| m::ModelError::Precondition(e.to_string()))
+    }
+
+    fn same(&self, other: &dyn m::RecordedChange) -> bool {
+        (other as &dyn std::any::Any).downcast_ref::<ChangeOp>().is_some_and(|o| o == self)
+    }
+}
+
+/// One object's value on both sides of its change, from the one the document holds.
+struct Sides<'a> {
+    changes: &'a Changes,
+    side: m::OpSide,
+}
+
+impl Sides<'_> {
+    /// The values before and after, the one held being `now`; `None` is no value. `what` names it in an error.
+    fn values<T: Clone + Serialize + DeserializeOwned>(
+        &self, now: Option<&T>, what: impl Fn() -> String,
+    ) -> Result<(Option<T>, Option<T>), ChangeError> {
+        let named = |e| ChangeError::Object(what(), Box::new(e));
+        Ok(match self.side {
+            m::OpSide::Before => (now.cloned(), self.changes.after(now).map_err(named)?),
+            m::OpSide::After => (self.changes.before(now).map_err(named)?, now.cloned()),
+        })
+    }
+
+    /// The object before and after, the one held being `now`, which must be there.
+    fn object<T: Clone + Serialize + DeserializeOwned>(&self, now: Option<&T>, what: impl Fn() -> String) -> Result<(T, T), ChangeError> {
+        if now.is_none() {
+            return Err(ChangeError::Missing(what()));
+        }
+        match self.values(now, &what)? {
+            (Some(before), Some(after)) => Ok((before, after)),
+            _ => Err(ChangeError::Removed(what())),
+        }
+    }
+
+    /// [`Sides::object`] of an object whose record is a type of its own, `R`.
+    fn record<M, R>(&self, now: Option<&M>, what: impl Fn() -> String) -> Result<(M, M), ChangeError>
+    where
+        M: Clone + From<R>,
+        R: for<'a> From<&'a M> + Serialize + DeserializeOwned + Clone,
+    {
+        let held = now.map(R::from);
+        let (before, after) = self.object(held.as_ref(), &what)?;
+        // The one held is the document's own, never a copy that went through its record.
+        let now = now.ok_or_else(|| ChangeError::Missing(what()))?.clone();
+        Ok(match self.side {
+            m::OpSide::Before => (now, after.into()),
+            m::OpSide::After => (before.into(), now),
+        })
+    }
+}
+
+impl Op {
+    /// The op of a recorded change, whole: `doc` holds its object as `side` says.
+    fn changing(&self, doc: &m::Document, side: m::OpSide) -> Result<m::Op, ChangeError> {
+        let of = |changes| Sides { changes, side };
+        Ok(match self {
+            Op::ModifyPage { id, changes } => {
+                let (before, after) = of(changes).record::<_, Page>(doc.pages().get(id), || format!("page {id}"))?;
+                m::Op::ModifyPage { id: *id, before, after }
+            }
+            Op::ModifyItem { id, changes } => {
+                let (before, after) = of(changes).record::<_, Item>(doc.items().get(id), || format!("item {id}"))?;
+                m::Op::ModifyItem { id: *id, before, after }
+            }
+            Op::ModifyDevice { id, changes } => {
+                let (before, after) = of(changes).record::<_, Device>(doc.devices().get(id), || format!("device {id}"))?;
+                m::Op::ModifyDevice { id: *id, before, after }
+            }
+            Op::ModifyConnectionPoint { id, changes } => {
+                let (before, after) =
+                    of(changes).record::<_, ConnectionPoint>(doc.connection_points().get(id), || format!("connection point {id}"))?;
+                m::Op::ModifyConnectionPoint { id: *id, before, after }
+            }
+            Op::ModifyRepresentation { id, changes } => {
+                let (before, after) = of(changes).record::<_, Representation>(doc.representations().get(id), || format!("representation {id}"))?;
+                m::Op::ModifyRepresentation { id: *id, before, after }
+            }
+            Op::ModifyWire { id, changes } => {
+                let (before, after) = of(changes).record::<_, Wire>(doc.wires().get(id), || format!("wire {id}"))?;
+                m::Op::ModifyWire { id: *id, before, after }
+            }
+            Op::ModifyRoute { id, changes } => {
+                let (before, after) = of(changes).record::<_, Route>(doc.routes().get(id), || format!("route {id}"))?;
+                m::Op::ModifyRoute { id: *id, before, after }
+            }
+            Op::ModifyCable { id, changes } => {
+                let (before, after) = of(changes).record::<_, Cable>(doc.cables().get(id), || format!("cable {id}"))?;
+                m::Op::ModifyCable { id: *id, before, after }
+            }
+            Op::ModifyFolder { id, changes } => {
+                let (before, after) = of(changes).record::<_, Folder>(doc.folders().get(id), || format!("folder {id}"))?;
+                m::Op::ModifyFolder { id: *id, before, after }
+            }
+            Op::ModifyReport { id, changes } => {
+                let (before, after) = of(changes).object(doc.reports().get(id), || format!("report {id}"))?;
+                m::Op::ModifyReport { id: *id, before, after }
+            }
+            Op::ModifyAid { id, changes } => {
+                let (before, after) = of(changes).object(doc.aids().get(id), || format!("drawing aid {id}"))?;
+                m::Op::ModifyAid { id: *id, before, after }
+            }
+            Op::ModifyLoosePart { id, changes } => {
+                let (before, after) = of(changes).object(doc.loose_parts().get(id), || format!("loose part {id}"))?;
+                m::Op::ModifyLoosePart { id: *id, before, after }
+            }
+            Op::ModifyEnclosure { id, changes } => {
+                let (before, after) = of(changes).object(doc.enclosures().get(id), || format!("enclosure {id}"))?;
+                m::Op::ModifyEnclosure { id: *id, before, after }
+            }
+            Op::ModifyPanelItem { id, changes } => {
+                let (before, after) = of(changes).object(doc.panel_items().get(id), || format!("panel item {id}"))?;
+                m::Op::ModifyPanelItem { id: *id, before, after }
+            }
+            Op::ModifyUnderlay { id, changes } => {
+                let (before, after) = of(changes).object(doc.underlays().get(id), || format!("underlay {id}"))?;
+                m::Op::ModifyUnderlay { id: *id, before: Box::new(before), after: Box::new(after) }
+            }
+            Op::ModifyImage { id, changes } => {
+                let (before, after) = of(changes).object(doc.images().get(id), || format!("image {id}"))?;
+                m::Op::ModifyImage { id: *id, before: Box::new(before), after: Box::new(after) }
+            }
+            Op::ModifyPlacedImage { id, changes } => {
+                let (before, after) = of(changes).object(doc.placed_images().get(id), || format!("placed image {id}"))?;
+                m::Op::ModifyPlacedImage { id: *id, before: Box::new(before), after: Box::new(after) }
+            }
+            Op::ModifyOutputSet { id, changes } => {
+                let (before, after) = of(changes).object(doc.output_sets().get(id).map(|s| &s.settings), || format!("output set {id}"))?;
+                m::Op::ModifyOutputSet { id: *id, before, after }
+            }
+            Op::SetOutputPage { id, page, changes } => {
+                let now = doc.output_sets().get(id).and_then(|s| s.left_out.get(page));
+                let (before, after) = of(changes).values(now, || format!("what output set {id} leaves out of page {page}"))?;
+                m::Op::SetOutputPage { id: *id, page: *page, before, after }
+            }
+            Op::ModifyDesignation { of: entry, changes } => {
+                let (before, after) = of(changes).object(entry.entry(doc.project()).as_ref(), || format!("{entry:?}"))?;
+                m::Op::ModifyDesignation { before, after }
+            }
+            Op::ModifyProject { changes } => {
+                let (before, after) = of(changes).object(Some(doc.project()), || "the project's own data".into())?;
+                m::Op::ModifyProject { before, after }
+            }
+            Op::SetProjectSettings { changes } => {
+                let (before, after) = of(changes).record::<_, ProjectSettings>(Some(doc.settings()), || "the project settings".into())?;
+                m::Op::SetProjectSettings { before, after }
+            }
+            Op::SetStyle { layer, catalogue, id, changes } => {
+                let styles = match layer {
+                    StyleLayer::Project => Some(doc.styles()),
+                    StyleLayer::Standard => doc.standard().map(|s| &s.styles),
+                };
+                let now = styles.and_then(|s| s.get(catalogue)).and_then(|c| c.get(id));
+                let (before, after) = of(changes).values(now, || format!("style {catalogue}/{id}"))?;
+                m::Op::SetStyle { layer: mlayer(*layer), catalogue: *catalogue, id: id.clone(), before, after }
+            }
+            Op::SetStandard { changes } => {
+                let (before, after) = of(changes).values(doc.standard().map(|s| &s.header), || "the standard's header".into())?;
+                m::Op::SetStandard { before, after }
+            }
+            Op::SetFieldRule { at, field, changes } => {
+                let rules = match at {
+                    m::objects::fields::RuleLevel::Project => Some(&doc.settings().fields),
+                    m::objects::fields::RuleLevel::Standard => doc.standard().map(|s| &s.fields),
+                };
+                let (before, after) = of(changes).values(rules.and_then(|r| r.get(field)), || format!("the rule for {}", field.word()))?;
+                m::Op::SetFieldRule { at: *at, field: *field, before, after }
+            }
+            _ => return Err(ChangeError::NotAChange),
+        })
     }
 }

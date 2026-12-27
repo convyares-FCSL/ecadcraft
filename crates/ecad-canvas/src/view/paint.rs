@@ -7,7 +7,7 @@ use super::beside::{self, Note};
 use super::cursor::{draw_crosshair, draw_snap_mark, draw_tracking};
 use super::draw::{self, Dragged, Highlight, Look, draw_drag_gpu, draw_highlight, draw_highlight_gpu, draw_list, draw_list_gpu};
 use super::list::{ensure_list, preview};
-use super::theme::Tokens;
+use super::theme::Colours;
 use super::xf::Xf;
 use super::{CadApp, grid, grip_values, grips, i18n, pictures, state::CanvasState, typing, value_boxes};
 use crate::own::doc::color::Rgb;
@@ -26,10 +26,10 @@ pub(super) struct At {
 }
 
 pub(super) fn page(app: &mut CadApp, ui: &egui::Ui, xf: &Xf, at: &At) {
-    let t = Tokens::get();
+    let t = Colours::get();
     let p = &ui.painter_at(xf.rect);
-    let bg = Rgb(t.canvas.r(), t.canvas.g(), t.canvas.b());
-    p.rect_filled(xf.rect, 0.0, t.canvas);
+    let bg = Rgb(t.sheet.r(), t.sheet.g(), t.sheet.b());
+    p.rect_filled(xf.rect, 0.0, t.sheet);
     app.canvas.ground = Some(p.add(Shape::Noop));
     ensure_list(app, xf, ui.ctx());
     grid::draw_grid(app, p, xf);
@@ -67,7 +67,7 @@ pub(super) fn page(app: &mut CadApp, ui: &egui::Ui, xf: &Xf, at: &At) {
     // The computer's own pointer shows on the options list.
     if app.cmd.option_at(pointer).is_none() {
         ui.ctx().set_cursor_icon(egui::CursorIcon::None);
-        draw_crosshair(app, p, xf.rect, pointer, t.crosshair);
+        draw_crosshair(app, p, xf.rect, pointer, t.ink);
     }
     // A distance keeps its prompt and options beside its one field.
     let fields = grip_values::draw(app, p);
@@ -75,8 +75,13 @@ pub(super) fn page(app: &mut CadApp, ui: &egui::Ui, xf: &Xf, at: &At) {
     value_boxes::draw(app, &beside::painter(ui.ctx(), xf.rect), pointer, &notes, asks.then_some(fields));
 }
 
+/// How strongly the sheet covers an object the click takes out of the selection.
+const LEAVING: f32 = 0.7;
+/// How strong the wide band under the part of an object at the pointer is.
+const BAND: f32 = 0.45;
+
 /// The object under the pointer, or the part of it a click changes, and the selected ones.
-fn highlights(app: &mut CadApp, p: &egui::Painter, xf: &Xf, t: &Tokens) {
+fn highlights(app: &mut CadApp, p: &egui::Painter, xf: &Xf, t: &Colours) {
     let mut selected = app.session.selection();
     let leaves = app.session.leaves();
     selected.retain(|h| !leaves.contains(h));
@@ -85,15 +90,15 @@ fn highlights(app: &mut CadApp, p: &egui::Painter, xf: &Xf, t: &Tokens) {
     let CanvasState { list: Some(list), list_gen, index, hover_part, gpu, highlight, .. } = &mut app.canvas else { return };
     if !leaves.is_empty() {
         // The sheet's own colour over it.
-        draw_highlight(p, xf, list, &index.marks(*list_gen, list, &leaves), t.canvas.gamma_multiply(0.7), Look::SELECTED);
+        draw_highlight(p, xf, list, &index.marks(*list_gen, list, &leaves), t.sheet.gamma_multiply(LEAVING), Look::SELECTED);
     }
     if let Some(part) = &hover_part.list {
         // A wide band as well: the dashed line alone is hard to see on part of an object.
         let all: Vec<usize> = (0..part.marks.len()).collect();
-        draw_highlight(p, xf, part, &all, t.hover.gamma_multiply(0.45), Look { width: 6.0, dashed: false });
-        draw_highlight(p, xf, part, &all, t.hover, Look::HOVERED);
+        draw_highlight(p, xf, part, &all, t.selection.gamma_multiply(BAND), Look { width: 6.0, dashed: false });
+        draw_highlight(p, xf, part, &all, t.selection, Look::HOVERED);
     } else if let Some(h) = hover.filter(|h| !selected.contains(h)) {
-        draw_highlight(p, xf, list, &index.marks(*list_gen, list, &[h]), t.hover, Look::HOVERED);
+        draw_highlight(p, xf, list, &index.marks(*list_gen, list, &[h]), t.selection, Look::HOVERED);
     }
     if selected.is_empty() {
         return;
@@ -141,15 +146,15 @@ fn band(session: &Session, to: Vec2) -> Option<(Vec2, bool)> {
 
 /// Drawn to where the closing click selects: a window clicked in empty space to the pointer itself, a typed one to the
 /// cursor on its snap.
-fn selection_band(app: &CadApp, p: &egui::Painter, xf: &Xf, raw: Option<Vec2>, t: &Tokens) {
+fn selection_band(app: &CadApp, p: &egui::Painter, xf: &Xf, raw: Option<Vec2>, t: &Colours) {
     let to = if app.session.pending_window.is_some() { raw } else { app.canvas.cursor };
     let Some((to, (corner, crossing))) = to.and_then(|to| Some((to, band(&app.session, to)?))) else { return };
     let r = Rect::from_two_pos(xf.to_screen(corner), xf.to_screen(to));
-    p.rect_filled(r, 0.0, draw::selection_area_fill(crossing));
+    p.rect_filled(r, 0.0, (if crossing { t.attached } else { t.selection }).gamma_multiply(draw::AREA));
     if crossing {
-        p.extend(draw::dashed_rect(p.clip_rect(), r, Stroke::new(1.0, t.crossing_stroke), 5.0, 3.0));
+        p.extend(draw::dashed_rect(p.clip_rect(), r, Stroke::new(1.0, t.attached), 5.0, 3.0));
     } else {
-        p.rect_stroke(r, 0.0, Stroke::new(1.0, t.window_stroke), egui::StrokeKind::Middle);
+        p.rect_stroke(r, 0.0, Stroke::new(1.0, t.selection), egui::StrokeKind::Middle);
     }
 }
 

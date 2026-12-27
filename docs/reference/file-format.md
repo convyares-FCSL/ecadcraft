@@ -17,8 +17,8 @@ A file records four numbers. Each is independent of the others and of the produc
 | What | Where | Value this build writes | Reading another value |
 | --- | --- | --- | --- |
 | Container version | `meta.container_version` | `2` (`ecad_file::schema::CONTAINER_VERSION`) | refused: the file does not open |
-| Codec | `meta.codec` | `"json/1"` (`ecad_file::schema::CODEC`) | refused |
-| Record version | `meta.schema_version` | `13` (`ecad_file::SCHEMA_VERSION`, in `ecad-file/src/record.rs`) | refused, in one sentence: "it was saved by an older ECAD in file version 12, and this ECAD opens only file version 13" (or "a newer ECAD") |
+| Codec | `meta.codec` | `"bin/1"` (`ecad_file::schema::CODEC`) | refused |
+| Record version | `meta.schema_version` | `15` (`ecad_file::SCHEMA_VERSION`, in `ecad-file/src/record.rs`) | refused, in one sentence: "it was saved by an older ECAD in file version 14, and this ECAD opens only file version 15" (or "a newer ECAD") |
 | Op version | `v` in every op | `1` (`ecad_file::records::OP_VERSION`) | the record is refused (`OpVersion`) |
 
 The **record version** says what record contents mean. It moves once per release: the first change to the format after
@@ -43,7 +43,8 @@ tests, never a routine update.
 | --- | --- | --- |
 | `meta` | name (string) | JSON: container facts only |
 | `branches` | branch ID (16 bytes) | JSON: the branch's name, status, parent, fork point and head |
-| `transactions` | branch ID ‖ `seq` (24 bytes) | `flag` (1 byte) ‖ chain value (32 bytes) ‖ body |
+| `names` | branch ID (16 bytes) | the names and sessions its steps use, by number ([Names and sessions](#names-and-sessions)) |
+| `transactions` | branch ID ‖ `seq` (24 bytes) | a step, or a block of steps under its last step's `seq`: `flag` (1 byte) ‖ chain value (32 bytes) ‖ the rest ([Blocks of steps](#blocks-of-steps)) |
 | `versions` | branch ID ‖ kind byte ‖ name (UTF-8) | JSON: a point, the hashes of its chunks, its undo and redo stacks |
 | `chunks` | chunk hash (32 bytes) | `flag` ‖ body |
 | `assets` | SHA-256 of the uncompressed bytes (32 bytes) | compression flag (u8) ‖ media type length (u8) ‖ media type ‖ body |
@@ -53,11 +54,12 @@ tests, never a routine update.
 - One `transactions` table holds every branch, so the schema stays fixed as branches come and go.
 - **Append-only is enforced by ECAD's API**, not by redb. The only write paths (`ecad_file::store::Writer`)
   are: `append_tx` (a `transactions` row directly after the branch's last one; any other `seq` is refused, with
-  checked arithmetic, so nothing follows a row at 2^64 − 1), `put_chunk` and `put_asset` (insert only if absent;
-  a chunk's hash must match its body), `mend_asset` (the right bytes for a hash whose stored bytes are damaged) and
+  checked arithmetic, so nothing follows a row at 2^64 − 1), `pack_steps` (steps stored one by one become a block of the
+  same steps), `put_chunk` and `put_asset` (insert only if absent;
+  a chunk's hash must match its body), `put_names` (with the steps that bring new ones), `mend_asset` (the right bytes for a hash whose stored bytes are damaged) and
   removing an asset nothing names (**Clean up**), `put_branch`, `put_version` and removing a version row, `set_meta` (only
-  the names below) and `copy_all` (every row into an empty file, for Save As). No code path updates or deletes a
-  `transactions` row.
+  the names below) and `copy_all` (every row into an empty file, for Save As). No code path changes or
+  removes a step: packing changes only how it is stored.
 
 ### `meta`
 
@@ -66,7 +68,7 @@ tests, never a routine update.
 | `format` | `"ecad-project"` |
 | `container_version` | `2` |
 | `schema_version` | the record version (above) |
-| `codec` | `"json/1"`: each transaction row is its canonical JSON record (`bin/1` is reserved for a later codec) |
+| `codec` | `"bin/1"`: steps and chunks are in the [compact form](#the-compact-form) |
 | `file_id` | the project ID |
 | `writer` | the build that last committed |
 | `created_ms` | when the file was created, milliseconds since 1970 (informational) |
@@ -105,7 +107,7 @@ a project setting (`Project::set_snapshot_every`).
 ### `transactions` and the history model
 
 1. **Each branch owns its own append-only log.** Its `seq` starts at 1 and has no gaps.
-2. **Only `main` starts from the project root.** Transaction 1's `prev` is the project's chain seed.
+2. **Only `main` starts from the project root.** The chain value before its transaction 1 is the project's chain seed.
 3. **Every other branch starts from a fixed reference to a transaction of its parent** (`parent` and
    `fork_point`). Its chain starts at the branch seed.
 4. Branches may fork from other branches, to any depth.
@@ -115,10 +117,32 @@ a project setting (`Project::set_snapshot_every`).
    and M4 does not affect it.
 6. **Branches are never snapshot-only.** A snapshot speeds up opening; the branch is always defined by its
    ancestry and its own log.
-7. A row's body is the transaction's [record](#transaction-records), in [canonical JSON](#canonical-json),
-   with its `prev`, compressed when that is smaller. The row also stores its own chain value `C(seq)`; a
-   reader checks it against the decompressed record and the record's `prev` against the row before. A row
-   decodes alone, and its chain value is its content address.
+7. A step's body is the transaction's [record](#transaction-records), in the [compact form](#the-compact-form), compressed when
+   that is smaller. What an object was, where a change does not say it, is read from the state before the step.
+
+#### Blocks of steps
+
+- **A step** is saved as a row of its own: flag `0` or `1` ‖ its chain value (32 bytes) ‖ its record. Its chain value
+  hashes the chain value before it and the record ([Hashes](#hashes)), so the one before is not stored again.
+- **A block** holds 2 to 64 steps in a row, under the key of its last one: flag `2` (as it is) or `3` (a Zstandard frame, level
+  3) ‖ the chain value after its last step (32 bytes) ‖ the number of steps (1 byte) ‖ the chain value before its first
+  step (32 bytes) ‖ body. The body is each step's length (`u32`, little endian) and record; at most 4 MiB unpacked. A step that does not
+  fit stays a row of its own.
+- **When.** A save that makes a snapshot packs the steps up to it that are still rows of their own, from the first, 64 to a
+  block. What does not fill a block waits for the next snapshot, so at most 63 steps before a snapshot are rows of their
+  own (and any that is too large or damaged), and those after it. A new file (its first save) is written with its blocks.
+- **The same write.** The save's steps, its snapshot, the blocks, the removal of the rows they replace and the branch's
+  head are one write transaction. A block replaces rows only when each fits its chain value and the block reads back as the same bytes;
+  otherwise the rows stay as they are and the save goes on.
+- **Reading.** Everything that reads steps goes through one place (`ecad_file::steps`), which gives the same steps and chain values
+  whichever way they are stored. A step by itself is checked against the chain value before it. A block is unpacked whole and its chain
+  worked out from its first value, which must be the one before it, to its last. One that does not fit is refused whole,
+  named by its first and last step. The next step is then read from the chain value the block or the next one holds.
+- **The power goes** before the write is complete: the file is as it was before the save, every step a row of its own, and the
+  recovery journal has the steps of that save. After it: the save, its snapshot and its blocks are all there. No state in between can be
+  read, and a packing that did not happen is made with the next snapshot.
+- **Damage** in a block takes the steps of that block, at most 64. The project opens from its snapshot and the steps
+  after it, which no block holds.
 
 ### `versions`
 
@@ -177,9 +201,10 @@ content.
 - **`model:meta` is a cache.** Verify checks it against the history, and a snapshot without it is rebuilt by
   scanning the rows before it. On open, its value plus the tail gives the tag counter, so a tag deleted before
   the snapshot is never given again.
-- **Body.** A chunk's body is serde's JSON of the model types (struct fields in declaration order, maps in key
-  order): deterministic for a build, so equal content dedupes, but not RFC 8785. Its hash is
-  `SHA-256("ecad-chunk/1\0" ‖ uncompressed body)`.
+- **Body.** A chunk's body is what serde writes of the model types (struct fields in declaration order, maps in key
+  order) in the [compact form](#the-compact-form): deterministic for a build, so equal content dedupes. Its hash is
+  `SHA-256("ecad-chunk/1\0" ‖ uncompressed body)`. A chunk carries every name and session it uses itself and needs no list, so
+  the same content is the same chunk on every branch and at every time.
 - Snapshots are built incrementally: only the keys the transactions since the previous snapshot touched are
   rebuilt; the rest keep their hashes.
 - A chunk that no version or cache entry names is garbage; Save As leaves it out.
@@ -210,17 +235,84 @@ written again.
 ### Compression
 
 Transaction bodies, chunk bodies and assets are compressed with **Zstandard** (the `zstd` crate, libzstd, pinned
-`=0.13.4`, level 1, no dictionary) when the body is at least 64 bytes and the result is smaller. The flag byte
-says which: `0` raw, `1` a Zstandard frame. They are standard frames, so the file does not depend on which encoder
+`=0.13.4`, level 1, or 3 for a block of steps, no dictionary) when the body is at least 64 bytes and the result is smaller. The flag byte
+says which: `0` raw, `1` a Zstandard frame (`2` and `3` for a block of steps). They are standard frames, so the file does not depend on which encoder
 wrote them. Any other flag is damage. Hashes and chain values are always over the uncompressed bytes.
 
 A PNG or JPEG asset is compressed already, so it is stored raw without trying; so is an asset over 64 MiB. Decoding is
 capped at 64 MiB. For an asset the cap counts the bytes as they come out, whatever size the frame claims, and a frame
 that refers back more than 64 MiB is refused.
 
+## The compact form
+
+Steps (in the file and in the recovery journal) and chunks are written in a form of ECAD's own (`ecad-file/src/compact/`). It says
+what JSON says, value for value: nothing, true, false, numbers, text, lists and objects with named fields. So everything on this page
+that is described as JSON is that JSON, and the bytes of any step or chunk read back as it without knowing what the record means. The
+inspector's **Readable** view does that.
+
+Each value starts with one byte: the **kind** in its low four bits, a number `n` in its high four. `n` = 15 says that `n − 15` follows,
+seven bits to a byte, the lowest first, the top bit set on all but the last byte. Numbers in several bytes are little endian unless said.
+
+| Kind | Holds | After the first byte |
+| ---: | --- | --- |
+| 0, 1, 2 | `null`, `false`, `true` | |
+| 3 | the whole number `n` | |
+| 4 | the whole number `−1 − n` | |
+| 5, 6 | `n` thousandths, and `−n` thousandths | |
+| 7 | any other number | an IEEE 754 double (8 bytes); not NaN or ±∞ |
+| 8 | text | its `n` bytes, UTF-8 |
+| 9 | name number `n` | |
+| 10 | name number `n`, used for the first time | its length (1 byte, at most 60) and its text |
+| 11 | an ID of session number `n` | its count less the count of the ID before it in the value (0 before the first), as `2d` for `d ≥ 0` and `−2d − 1` below, seven bits to a byte |
+| 12 | the same, of a session used for the first time | the session (8 bytes), then as 11 |
+| 13 | any other ID | its 16 bytes, big endian |
+| 14 | a list of `n` values | the values |
+| 15 | an object of `n` fields | each key (text, a name or an ID) and its value |
+
+- A number is written as a whole number or as thousandths when that gives exactly the same double back.
+- A key is a name, and so is a type's word where the program writes the type itself (in chunks); one of over 60 bytes is text. In a step,
+  words are text, as they come from its JSON.
+- Text that is 32 lower-case hex digits is an ID.
+
+### Names and sessions
+
+Each name and each session is written out once, where it is first used, with the next number; after that only the number is written. A
+**step** goes on from the names of the steps before it on its line of history. A **chunk** starts with none.
+
+- **Each branch has a list of its own**: the names its parent had at the fork point, then those its own steps bring. Two branches
+  may give one number to two names.
+- **The `names` table** holds the list of each branch, so a step is read without reading all before it: CRC-32C of the rest (`u32`), how many
+  names there are and how many of them came from the parent (`u32` each), each name's step (`u64`, a parent's step for one from there), length (1
+  byte) and text, how many sessions came from the parent (`u32`), and each session's step and number (`u64` each).
+- **The list says nothing the steps do not.** Each new name is in the bytes of the step that uses it first, so the chain covers it. Verify
+  makes the list from the steps and compares; a list that is lost or damaged is made again from them.
+- The list is written with the steps that bring something new, in the same write. The program keeps it in memory for the open branch.
+
+### IDs
+
+An ID is 128 bits. ECAD makes one from the number of its **session** (64 random bits, a new one each time a project is opened) and a **count** that goes up by one.
+Both can be worked out from the ID, and that is how it is written. The mixing belongs to the format: it never changes with the program.
+With `m(z)` the SplitMix64 finaliser given at [`chunks`](#chunks), and all arithmetic wrapping on 64 bits:
+
+```
+upper half = m(session XOR m(count))
+lower half = m(upper half XOR rotate_left(count, 17) XOR 0x9E3779B97F4A7C15)
+```
+
+Each step of `m` can be undone, so from the two halves: `count = rotate_right(m⁻¹(lower) XOR upper XOR 0x9E3779B97F4A7C15, 17)` and
+`session = m⁻¹(upper) XOR m(count)`. An ID whose count comes out at 2^40 or more was made some other way, and is written whole.
+So is the first ID of a session (count 1) that is not in the list yet: each core of a cable has a session of its own with that one ID, which
+would fill the list for nothing. The second ID of a session puts it in the list.
+
+### Damaged bytes
+
+Every length is checked against the bytes that are there before anything is read or room is taken for it. Nesting is at most 128 deep, and the text
+that numbers of names and IDs stand for is at most 64 MiB in one value. Bytes after the value, text that is not UTF-8, and a number that no
+name or session has are errors.
+
 ## Transaction records
 
-Each transaction is one JSON object. Every field is required and unknown fields are refused.
+Each transaction is one JSON object, stored in the [compact form](#the-compact-form). Every field is required and unknown fields are refused.
 
 | Field | JSON | Meaning |
 | --- | --- | --- |
@@ -231,7 +323,6 @@ Each transaction is one JSON object. Every field is required and unknown fields 
 | `author` | see below | who made it |
 | `time_ms` | integer or `null` | wall-clock milliseconds since 1970 UTC; informational, never used by replay; at most 2^53 − 1 |
 | `label` | string | the short description the History tab shows (for undo and redo, the label of the step undone or redone) |
-| `prev` | string, 64 hex | the chain link: the previous row's chain value, or the seed for `seq` 1 |
 | `ops` | array | the ops, applied in order |
 
 **`kind`:**
@@ -296,15 +387,39 @@ The list in code is `OP_NAMES` in `ecad-file/src/record.rs`; the fields of each 
 
 ### Recorded values and inverses
 
-Every op carries the value it adds, removes or replaces, so it is its own record of intent and its inverse can be
-computed from the op alone:
+Every op records what it adds, removes or changes, and nothing that stayed. Its inverse follows from the record and
+the state the op applied to:
 
 - **Add and remove pairs** (`Add…` ⇄ `Remove…`, `Create…` ⇄ `Delete…`, `Link…` ⇄ `Unlink…`, `EmbedDefinition` ⇄
   `RemoveDefinition`, `NameVersion` ⇄ `UnnameVersion`) carry the whole value. Removing must name the value that
   is there.
-- **Modify and set ops** carry `before` and `after`; the inverse swaps them.
-- Replay checks every recorded `before` against the document. Replay never snaps, searches, infers or allocates
-  IDs.
+- **An op that sets one value** (`SetProperty`, `SetDeviceDefinition`, `SetCheckSwitch`, `SetIgnore`, `SetBomOrder`)
+  carries it as `before` and `after`; the inverse swaps them.
+- **An op that changes an object** (every `Modify…`, `SetProjectSettings`, `SetStyle`, `SetStandard`, `SetFieldRule`,
+  `SetOutputPage`) says which object and carries `changes`: [the fields that changed](#changed-fields).
+- Replay checks every recorded old value against the document, and an op that does not fit it is refused as damage.
+  Replay never snaps, searches, infers or allocates IDs.
+
+### Changed fields
+
+`changes` is a list, applied in order (and taken back from its end). It is worked out from the object's own record
+before and after, the same way for every kind of object, so a field has a place in it as soon as the object's record has
+the field. An element is one of two:
+
+```
+{"field": ["datasheet", "size", "width"], "from": 10, "to": 12}
+{"field": ["cores"], "runs": [{"index": 1, "out": [<entry>], "in": [<entry>, <entry>]}]}
+```
+
+- `field` is the way to the value from the object: a field's name or a map's key as text, a place in a list as a number
+  from 0. `[]` is the object itself, for one that can be missing (a style, the standard, a field's rule).
+- **`from` and `to`** are the value before and after. A side is left out when the field was not there; `null` is a value.
+  Only a value without parts is changed this way (text, a number, a word, a point `[x, y]`), or one that comes, goes or
+  becomes another sort of value. A record or a map inside the object is changed field by field and entry by entry.
+- **`runs`** are the entries of a list that go (`out`) and come (`in`), each left out when none, at `index`: the place in
+  the list as it was. Runs are in order and never overlap. An entry is known by its `id` when it has one, else by what it
+  is. An entry that stays and changes has elements of its own in front of the runs, its place that in the list as it was.
+- An op's record grows with what changed, never with the object or the project.
 
 ### Versions and revisions as data
 
@@ -408,8 +523,8 @@ breaks a rule here is a read error, naming the field.
   every parent is there, none is inside itself, no two entries under one parent have the same tag (ignoring case), it is
   at most 8 levels deep and it holds at most 10,000 entries.
 - `AddDesignation` and `RemoveDesignation` carry `{"location": <entry>}` or `{"function": <entry>}`, `ModifyDesignation`
-  one of those as `before` and as `after`, of the same id. `ModifyProject` carries the trees as they are and is refused
-  when it changes one.
+  the entry's id as `of` (`{"location": <id>}`) and its `changes`. `ModifyProject` is refused when it changes one of the
+  trees.
 - `tag_prefixes`: a list of `{library, definition, prefix}`, each symbol once. `busbar_prefix` is left out for the
   built-in `WB`. The project's own description or rating of a symbol is the project property
   `symbol.<library>/<definition>.description` (or `.rating`).
@@ -430,8 +545,8 @@ breaks a rule here is a read error, naming the field.
   `bar_length`, `marker_card`.
 - `fields` (left out while empty), on the settings and the standard: the required-field rules,
   `{"part.supplier_part_no": {"required": true, "name": "Article No"}}`: a field by its word, `required` and `name` (1 to 40
-  characters) each left out when not set. `SetFieldRule` has `at` (`standard` or `project`), `field`, `before` and
-  `after` (a rule or `null`); at `standard` the project must have a standard, and an empty rule is never stored. The user
+  characters) each left out when not set. `SetFieldRule` has `at` (`standard` or `project`), `field` and the
+  rule's `changes`; at `standard` the project must have a standard, and an empty rule is never stored. The user
   fields are fields here too, `device.user_1` to `device.user_5` and the same for `cable`, `enclosure`, `item` and
   `page`; the rule of one has a `name` and never `required`.
 - `checks` (left out while empty), on the settings and the standard: a map from a check's name to `true` or `false`.
@@ -474,11 +589,13 @@ breaks a rule here is a read error, naming the field.
 - `symbol_links` (left out while empty): `[{"symbols": ["<representation id>", …]}]`, each a mechanical link joining 2 to
   32 of the device's own symbols, the leading one first (it keeps the tag; the line and the hidden tags are drawn from
   the group, never stored). A symbol is in one group, once.
-- `datasheet` (left out while empty): `size` (`width`, `height`, and `depth` only when it is known), `mounting`, `cut_out`,
+- `datasheet` (left out while empty): `size` (`width`, `height`, and `depth` only when it is known), `shape`, `mounting`, `cut_out`,
   `behind` (how far it reaches behind the door or wall it goes through, in mm, 0 for nothing), `pitch` (a terminal strip's width per position) and `power`: `heat_loss`, `current_drawn`, `inrush`,
   `boost`, `derating`, `climate` and `diversity_group`. `climate` is one of `fan` and `filter_fan` (`airflow`, m³/h), `heater` (`power`, W),
   `air_conditioner` (`cooling`: `power`, and the `inside` and `ambient` in °C it is stated at), `heat_exchanger` (`per_kelvin`, W/K) and
   `custom` (`name`, up to 40 characters, `per_kelvin`, `cooling`), each figure left out while it is not typed: `{"fan": {}}`.
+- **Shape.** A datasheet's `shape`, left out for a box, is `"round"`, `{"stepped": {"nose": 45.0, "shoulder": 44.0}}` or `{"custom": {"blocks": […]}}` with 1 to 8
+  of `{"at": {"x", "y"}, "size": {"width", "height"}, "depth"}`, all in mm from the front's bottom-left corner. A length that is not known is left out.
 - **Protection.** A fuse or fuse terminal is `{"rating": {…}, "serves": "…"}`: what it supplies in one line of 1 to 64
   characters, its rating left out while nothing is rated. A fuse bank has `serves` and `marks` (each output's own
   designation, at most 16 characters) by output number. `electronic_protector` has a number of `channels`, `settings` (the
@@ -505,7 +622,9 @@ breaks a rule here is a read error, naming the field.
 - `role` is `supply` or `output`, left out when not known. A symbol definition's connection point may have one: each point
   made from it starts with it; left out, the point's marking says. A protective device's poles have one and its auxiliary contacts none: what is on an `output` is
   what it protects. `ModifyConnectionPoint` changes only the role, the
-  polarity, `not_used` and `heading`.
+  polarity, `not_used`, `heading` and `seat`.
+- `seat` is where a device's point is on its front, left out when nobody typed it: `{"edge": "top", "row": 1, "place": 3}`. `edge` is `top`,
+  `bottom`, `left` or `right`; `row` 1 to 8, inwards from the edge; `place` 1 to 200, from the left or from the top.
 - `not_used` is `true` on a device's point marked not used, else left out: it is not listed as unconnected while nothing is on it.
 - `heading` is the heading over the group of points a device's point belongs to (one line, 1 to 40 characters), left out when
   none. Points next to each other on one side of a symbol with the same heading are drawn under one line.
@@ -660,7 +779,9 @@ Each field is left out while empty.
 
 ### Panel layout
 
-- An **enclosure**'s `room` (left out until typed) is the length from the front of its plate to its shut door, in mm.
+- An **enclosure**'s `room` (left out until typed) is the length from the front of its plate to its shut door, in mm. Its `ip_rating` (left out until
+  typed) is its degree of protection, `IP65`.
+- A **trunking run**'s `type` is `slotted`, `closed`, `tray` or `{"custom": "<name>"}`, a name of at most 64 characters.
 - An **enclosure**'s `heat` (left out until typed) holds the `installation`, the `ambient` and `inside_limit`
   temperatures, the heat `transfer` (a `heattransfer` style or typed W/K), the `heater` minimums and the
   `other_loads`: a list of a `heat_loss` in W and, when said, `what` it is (up to 80 characters), left out when empty.
@@ -676,7 +797,7 @@ Each field is left out while empty.
     `{"view": "<hash>", "fits": {"width", "height"}}`, the part view and the size of the footprint it was made for. `from_left` (left out while there is
     none) is the same of its outline from the cabinet's left: there `fits` is its whole depth by its height as it stands.
   - A panel item's is of the item's own kind: `{"rail": {"face", "from", "axis", "length", "profile", "part_no"}}`,
-    `{"trunking": {"face", "from", "axis", "length", "width", "depth", "style", "part_no"}}`,
+    `{"trunking": {"face", "from", "axis", "length", "width", "depth", "type", "part_no"}}`,
     `{"cut_out": {"face", "at", "shape"}}` or `{"fitted_plate": {"face", "at", "size", "part_no"}}`, `part_no` left out while unknown. A dimension and a busbar have none.
 - A **`panel_layout` page** names its `enclosure` and `scale` (`1:4`; a page type's `scale` is what its new pages take). An
   enclosure has one overview page and any number of others. A footprint is a representation of the form `Footprint` (face,
@@ -699,9 +820,10 @@ Each field is left out while empty.
   `fill` is `none` or `{"own": {"pattern", "color"}}` with an item's fill inside, and is left out while the thing is drawn as it is by itself (a
   run hatched, a cut-out empty); `order` is its place from back to front, left out at 0.
 - A **panel item** has a `note` (one line, left out when none); a dimension's is printed in place of the length it measures. A `busbar` is
-  `{"rail": "<id>", "from": "<device id>", "to": "<device id>", "part": <part line>}`, `part` left out while blank: a bar
-  across the devices side by side on one rail between its two end devices. Its length is read from their footprints, never
-  stored, and an end device off the rail draws no bar.
+  `{"device": "<device id>", "rail": "<id>", "ends": {"between": {"from": "<device id>", "to": "<device id>"}}, "edge": "bottom"}`: where that busbar
+  device lies, across devices side by side on one rail. `ends` is left out while Auto (from the first to the last device on the rail that the
+  busbar's runs join), and `edge` at `top`. A device has one such place at most, and then no footprint. Its length is read from the
+  footprints, never stored, and it is not drawn while an end is off the rail.
 - A panel item of the kind `fitted_plate` is `{"use", "at", "size": {"width", "height"}, "part": <part line>}`: `use` is `gland`, `connector` or
   `mounting`, `at` its centre, and `part` left out while blank. A rail, a trunking run, a cut-out or a footprint that stands on one names it in `plate` (its id, left out when none), one of
   the same enclosure and face.
@@ -719,8 +841,8 @@ Each field is left out while empty.
 
 ## Canonical JSON
 
-The canonical form is RFC 8785, the JSON Canonicalization Scheme (`ecad-file/src/canonical.rs`). It is the bytes
-stored in a transaction row and the input to the chain and definition hashes.
+The canonical form is RFC 8785, the JSON Canonicalization Scheme (`ecad-file/src/canonical.rs`). It is the input to a
+definition's content hash, which libraries share, so that hash does not depend on how a project file is written.
 
 1. **Objects:** keys sorted by their UTF-16 code units; no whitespace anywhere.
 2. **Strings:** `"` → `\"`, `\` → `\\`, U+0008 → `\b`, U+0009 → `\t`, U+000A → `\n`, U+000C → `\f`, U+000D →
@@ -742,7 +864,7 @@ All hashes are SHA-256 with a domain-separation prefix (`ecad-file/src/chain.rs`
 | --- | --- |
 | Project chain seed | `SHA-256("ecad-chain/1\0" ‖ "project" ‖ "\0" ‖ project ID as 16 big-endian bytes)` |
 | Branch seed `C(0)` (a branch other than `main`) | `SHA-256("ecad-chain/2 branch " ‖ project ID ‖ branch ID ‖ C_parent(fork_point))`, the IDs as big-endian bytes |
-| Transaction `C(seq)` | `SHA-256("ecad-tx/1\0" ‖ canonical(transaction record))` |
+| Transaction `C(seq)` | `SHA-256("ecad-tx/2\0" ‖ C(seq − 1) ‖ transaction record)` |
 | Definition content hash | `SHA-256("ecad-definition/1\0" ‖ canonical(definition record with origin cleared))` |
 | Chunk | `SHA-256("ecad-chunk/1\0" ‖ uncompressed body)` |
 | Asset | `SHA-256(bytes)` |
@@ -751,12 +873,12 @@ All hashes are SHA-256 with a domain-separation prefix (`ecad-file/src/chain.rs`
 ### The chain
 
 ```
-prev(1)    = hex(seed)            (main: the project seed; another branch: its branch seed)
-prev(k+1)  = hex(C(k))
-C(k)       = SHA-256("ecad-tx/1\0" ‖ canonical(record k))
+C(0)  = seed                    (main: the project seed; another branch: its branch seed)
+C(k)  = SHA-256("ecad-tx/2\0" ‖ C(k−1) as 32 bytes ‖ record k)
 ```
 
-- `canonical(record)` is the canonical form of the **whole record as stored**, including its own `prev`.
+- `record k` is the bytes of the **whole record as stored**, in the compact form and not compressed. The value before it goes into the hash and is
+  not in the record.
 - The seed depends only on the project ID (and, for a branch, its ID and its fork point): not on the codec, the
   writer or the time.
 - **What the chain detects:** a changed, missing, duplicated or reordered transaction within the history; a record
@@ -784,6 +906,9 @@ A reader refuses these before allocating or looping for them.
 | Nesting of arrays and objects | 32 deep (`MAX_DEPTH`) |
 | `seq`, `time_ms` and integer op fields | at most 2^53 − 1 |
 | A decompressed body, an asset's too | 64 MiB |
+| Text that names and IDs stand for in one step or chunk | 64 MiB |
+| A name written once | 60 bytes; longer ones are text |
+| A block of steps | 64 steps, 4 MiB unpacked; its lengths are checked against its bytes |
 | `meta.cache.every` | 16 to 1,000,000 transactions (a writer refuses others too) |
 | A version name | 4,096 bytes |
 | An asset's media type | 255 bytes |
@@ -795,10 +920,10 @@ A reader refuses these before allocating or looping for them.
 
 Open reads only what it needs:
 
-1. `meta`, checked: `format` must be `ecad-project`, `container_version` 2, `codec` `json/1`, and a
+1. `meta`, checked: `format` must be `ecad-project`, `container_version` 2, `codec` `bin/1`, and a
    `schema_version` this build's. A failure here refuses the file.
-2. The active branch's `branches` row and its head transaction (it must be the last row, with the head's chain
-   value).
+2. The active branch's `branches` row, its list of names, and its head transaction (it must be the last row, with the head's
+   chain value).
 3. The branch's latest snapshot at or before its head: the whole chunk set, each chunk checked against its hash.
 4. The transactions after the snapshot, each checked against its chain value and replayed with every check.
 
@@ -830,11 +955,13 @@ in **one redb write transaction**, committed before it counts as saved:
 - the removal of any version an `UnnameVersion` names;
 - the merge index row of a merge (and its removal with the write of its undo);
 - an automatic snapshot when the head is at least `cache.every` transactions past the latest snapshot;
+- with a snapshot, the [packing](#blocks-of-steps) of the steps up to it that are rows of their own;
+- the branch's list of names, when a step brings a new one;
 - the branch head, `meta.writer`, and `meta.cache` when it changed.
 
-After a crash, all of it is in the file or none. A write adds only new rows, chunks and assets not already
-stored; it never rewrites stored rows or chunks, never reads the history back to check it, and never compacts.
-Its cost follows what is written, not the file's size.
+After a crash, all of it is in the file or none. A write adds only new steps, chunks and assets not already
+stored; it never changes a stored step or chunk, and never compacts. It reads stored steps only to pack them, and those are
+the ones since the snapshot before. Its cost follows what is written, not the file's size.
 
 Before writing, the disk binding checks that the file at the path is still the one opened (its identity: device
 and inode on Unix, volume serial number and file index on Windows). On Windows it reads the identity through a
@@ -873,11 +1000,13 @@ at the newest state that can be proved** (`ecad_file::Project::open_sound`). The
 
 1. Every row that reads is copied into a database in memory, table by table: from the front to the first place that does
    not read, from the back to the last one, then from the middle of what is missing, a bounded number of times. After each
-   failure the file is opened again, for reading only. A row is kept only if it is sound by itself: a transaction by its
-   chain value, a chunk and an asset by their hashes, the other rows by decoding.
-2. A lost row of `main` is made again from its last transaction; how far `main` went is then not known. The `cache` is not used.
+   failure the file is opened again, for reading only. A row is kept only if it is sound by itself: a block of steps by its
+   chain values, a step by itself by its record and by the chain value of the row before it when that is there, a chunk and an
+   asset by their hashes, the other rows by decoding.
+2. A lost row of `main` is made again from its last transaction; how far `main` went is then not known. A lost list of names is
+   made again from the steps, up to the first one missing. The `cache` is not used.
 3. The branch of `meta.active` is loaded from that copy: the newest snapshot whose chunks are whole and whose point is the
-   chain value of its row (or, that row being lost, of the recorded head or of the next row's `prev`), then the rows after it.
+   chain value of its step (or, that row being lost, of the recorded head or of the step after it, whose own chain value starts from it), then the rows after it.
    Older snapshots follow, then the branch's start. When only the rows under the snapshot are lost, the state is
    shown without undo. `main` and then the other open branches are tried only when that branch gives nothing.
 4. The report says the time of the last change shown, how many are missing (or that it is not known), the branch
@@ -886,7 +1015,7 @@ at the newest state that can be proved** (`ecad_file::Project::open_sound`). The
 
 **A page that would stop the next save** is looked for at every open of a file that opens as it is (`Store::unwritable`).
 A save is tried on the file with every write kept in memory (`ecad_store`'s `Database::open_dry`): `meta` and `branches` rows
-written over, a transaction and a version added on each branch, and the commit. Then the keys and lengths of `assets`,
+written over, a transaction and a version added on each branch, the steps that a next packing takes read, and the commit. Then the keys and lengths of `assets`,
 `versions` and `chunks` are read, of a row that has pages of its own only the first page, since a new row may go
 beside any of them.
 
@@ -917,7 +1046,8 @@ The project becomes read-only, and Save As goes as for damage found beside the o
 
 **Verify** checks a whole file, on request only (never as part of open):
 
-1. **Chain:** every row of every branch decoded and checked against the one before, each head against its last
+1. **Chain:** every step of every branch, packed or not, decoded and checked against the one before (a damaged block is named by its first
+   and last step), the list of names of each branch against what its steps give, each head against its last
    row, each version's and merge row's chain value, and every chunk a version names present and matching its
    hash.
 2. **Replay** of each branch, parents before children, from the root or from the parent's state at the fork,
@@ -939,10 +1069,16 @@ The project becomes read-only, and Save As goes as for damage found beside the o
   row or its whole page (a snapshot chunk, a transaction in the middle, the last one, a branch row, an asset, any page):
   no panic, the file unchanged, the state shown equal to the project's at that number of changes, and Save As giving a file
   that verifies.
+- **Blocks** (`ecad-file/tests/all/container/blocks.rs`): every step reads back the same packed and by itself, from any step to
+  any other; the power cut at every disk operation of a save that packs; a damaged block costs its own steps only; a damaged step is
+  not packed; blocks of hostile bytes are refused.
+- **The compact form** (`ecad-file/tests/all/format/compact.rs`, `container/names.rs`): every kind of value, every record of the fixture and
+  damaged and hostile bytes; the names of two branches, and a list of names lost, damaged or exchanged. The inspector's
+  `every_op` test writes every op there is and reads it from the file as JSON, Raw and Readable; an op it does not have fails it.
 - **Damaged pages** (`ecad-file/tests/all/container/damaged_pages.rs`): a corpus of damaged copies of the golden
   file, one per redb panic site seen (`ecad-file/tests/damaged/redb-panics.txt`, kept as byte patches to
-  `tests/damaged/base.ecad`, a copy of the golden file at this build's format version that a format change
-  replaces, finding the patches again), is refused
+  `tests/damaged/base.ecad`, a copy of the golden file kept as it was, since it is read below the
+  records; only a new table or a new redb file format replaces it), is refused
   in words; a panic in a read after open leaves the session going. In the slow set, seeded damage (flipped bits,
   random blocks, zeroed 4 KiB, truncation) to the golden file is opened, read back and verified without a panic
   escaping; `ECAD_DAMAGE_ROUNDS` sets the rounds.
@@ -951,6 +1087,5 @@ The project becomes read-only, and Save As goes as for damage found beside the o
 
 - Library files (`ecad-library` and library chain seeds exist in code; no library file is written).
 - Checkpoint records (the type is reserved and refused).
-- Another codec (`bin/1` is reserved in `meta.codec`).
 - History compaction (dropping history) does not exist; engine compaction on Save As drops none.
 - Reading a file from bytes in memory (`Store::from_bytes`) exists for tests; ECAD is desktop-only.

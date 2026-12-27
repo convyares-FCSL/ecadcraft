@@ -219,7 +219,7 @@ pub fn wip_watermark(ui: &mut Ui, rect: Rect, mark: &str, name: &str) {
     ui.interact(Rect::from_min_size(rect.min, egui::Vec2::ZERO), ui.scope_id().with("wip"), Sense::hover())
         .widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, name));
     let size = (rect.height() * 0.4).clamp(ui_type::TITLE.size, 120.0);
-    let ink = color(s.warning).gamma_multiply(0.12);
+    let ink = color(s.warning).gamma_multiply(crate::tokens::fade::TINT);
     let g = ui.painter().layout_no_wrap(mark.to_string(), fonts::font(ui.ctx(), ui_type::TypeStyle { size, ..ui_type::TITLE }), ink);
     // Turned about its middle, which stays on the rect's middle.
     let angle = -0.2_f32;

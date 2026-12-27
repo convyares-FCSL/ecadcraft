@@ -58,8 +58,8 @@ fn a_branch_forks_owns_its_log_and_leaves_main_unchanged() {
     // Switching with unsaved steps is refused; saving first works.
     assert!(matches!(proj.switch_to(&bl, main, 1), Err(BranchError::Refused(_))));
     proj.save(&mut bl).unwrap();
-    assert_eq!(proj.store().reader().unwrap().tx_count(b).unwrap(), 2);
-    assert_eq!(proj.store().reader().unwrap().tx_count(main).unwrap(), fork, "main's log is untouched");
+    assert_eq!(proj.store().reader().unwrap().step_count(b).unwrap(), 2);
+    assert_eq!(proj.store().reader().unwrap().step_count(main).unwrap(), fork, "main's log is untouched");
     // The project reopens on the branch last shown.
     drop(proj);
     let o = open(&p);

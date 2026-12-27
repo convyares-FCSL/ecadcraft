@@ -8,7 +8,7 @@ use ecad_canvas::{Accept, Input, Interactive, Prompt, Session, Step};
 use ecad_electrical::panel::geometry::Rect;
 use ecad_electrical::panel::pick::{anchor_near, run_towards};
 use ecad_model::geometry::units::Mm;
-use ecad_model::objects::panel::{Anchor, Axis, CutOutShape, Face, FacePt, PanelItemKind, RailProfile, Size2, TrunkingStyle};
+use ecad_model::objects::panel::{Anchor, Axis, CutOutShape, Face, FacePt, PanelItemKind, RailProfile, Size2, TrunkingType};
 use ecad_model::{PanelItemId, Word};
 use serde_json::{Value, json};
 
@@ -29,25 +29,24 @@ pub(crate) fn rail(s: &Session) -> R<Box<dyn Interactive>> {
 pub(crate) fn trunking(s: &Session) -> R<Box<dyn Interactive>> {
     can_start(s)?;
     let page = PanelPage::open(s, super::NOT_PANEL_PAGE)?;
-    let (size, style) = read(s, |p, _| {
+    let (size, trunking_type) = read(s, |p, _| {
         let doc = p.ledger.document();
-        let mut last = doc.panel_items().iter().filter(|(_, it)| it.enclosure == page.id).filter_map(|(_, it)| match it.kind {
-            PanelItemKind::Trunking { width, depth, style, .. } => Some(((width.0, depth.0), style)),
+        let mut last = doc.panel_items().iter().filter(|(_, it)| it.enclosure == page.id).filter_map(|(_, it)| match &it.kind {
+            PanelItemKind::Trunking { width, depth, trunking_type, .. } => Some(((width.0, depth.0), trunking_type.clone())),
             _ => None,
         });
         let first = ecad_electrical::defaults::panel::sizes(doc).first().copied().unwrap_or((60.0, 80.0));
-        Ok(last.next_back().unwrap_or((first, TrunkingStyle::default())))
+        Ok(last.next_back().unwrap_or((first, TrunkingType::default())))
     })
     .map_err(other)?;
     let typed = page.first_face();
-    Ok(Box::new(Safe(RunForm { page, run: Run::Trunking { size, style }, typed, first: None, plate: None, asking: None })))
+    Ok(Box::new(Safe(RunForm { page, run: Run::Trunking { size, trunking_type }, typed, first: None, plate: None, asking: None })))
 }
 
 /// What a run form draws.
-#[derive(Clone, Copy)]
 enum Run {
     Rail(RailProfile),
-    Trunking { size: (f64, f64), style: TrunkingStyle },
+    Trunking { size: (f64, f64), trunking_type: TrunkingType },
 }
 
 impl Run {
@@ -61,7 +60,9 @@ impl Run {
     fn words(&self) -> String {
         match self {
             Run::Rail(p) => format!("Rail {}", ecad_electrical::panel::profile_text(*p)),
-            Run::Trunking { size, style } => format!("Trunking {} \u{d7} {} {}", mm(size.0).trim_end_matches(" mm"), mm(size.1), style.word()),
+            Run::Trunking { size, trunking_type } => {
+                format!("Trunking {} \u{d7} {} {}", mm(size.0).trim_end_matches(" mm"), mm(size.1), trunking_type.name())
+            }
         }
     }
 }
@@ -72,6 +73,8 @@ enum Asking {
     Profile,
     Size,
     Type,
+    /// The name of a trunking type of one's own.
+    TypeName,
 }
 
 struct RunForm {
@@ -97,14 +100,14 @@ impl RunForm {
         if let Some(plate) = self.plate {
             params["plate"] = json!(plate.hex());
         }
-        let id = match self.run {
+        let id = match &self.run {
             Run::Rail(profile) => {
                 params["profile"] = json!(profile.word());
                 "rail"
             }
-            Run::Trunking { size, style } => {
+            Run::Trunking { size, trunking_type } => {
                 params["size"] = json!(format!("{}x{}", size.0, size.1));
-                params["style"] = json!(style.word());
+                params["type"] = json!(trunking_type.to_string());
                 "trunking"
             }
         };
@@ -121,7 +124,7 @@ impl RunForm {
             return Ok(Step::Continue);
         }
         let k = k.trim().to_ascii_lowercase();
-        match (self.run, k.as_str()) {
+        match (&self.run, k.as_str()) {
             (Run::Rail(_), "profile" | "pr") => self.asking = Some(Asking::Profile),
             (Run::Trunking { .. }, "size" | "s") => self.asking = Some(Asking::Size),
             (Run::Trunking { .. }, "type" | "t") => self.asking = Some(Asking::Type),
@@ -145,8 +148,23 @@ impl RunForm {
                 let v = Size2::read(t).ok_or_else(|| other("Size is width x depth in mm, e.g. 60x80."))?;
                 *size = (v.width.0, v.height.0);
             }
-            (Asking::Type, Run::Trunking { style, .. }) => {
-                *style = <TrunkingStyle as Word>::parse(&t.to_ascii_lowercase()).ok_or_else(|| other("Type is slotted, closed or tray."))?;
+            (Asking::Type, Run::Trunking { .. }) if ["custom", "cu"].contains(&t.to_ascii_lowercase().as_str()) => {
+                self.asking = Some(Asking::TypeName);
+                return Ok(Step::Continue);
+            }
+            (Asking::Type, Run::Trunking { trunking_type, .. }) => {
+                let own = || other("Type is slotted, closed, tray, or custom and a name.");
+                let typed = match t.to_ascii_lowercase().as_str() {
+                    "s" => Some(TrunkingType::Slotted),
+                    "c" => Some(TrunkingType::Closed),
+                    "t" => Some(TrunkingType::Tray),
+                    _ => TrunkingType::parse(t),
+                };
+                *trunking_type = typed.ok_or_else(own)?;
+            }
+            (Asking::TypeName, Run::Trunking { trunking_type, .. }) => {
+                let own = TrunkingType::parse(&format!("{}{t}", TrunkingType::CUSTOM));
+                *trunking_type = own.ok_or_else(|| other("A type's name is one line of at most 64 characters."))?;
             }
             _ => {}
         }
@@ -239,10 +257,11 @@ impl Interactive for RunForm {
         }
     }
     fn prompt(&self, s: &Session) -> Prompt {
-        match (self.asking, self.first, self.run) {
+        match (self.asking, self.first, &self.run) {
             (Some(Asking::Profile), ..) => Prompt::new("Profile [TS35x7.5/TS35x15/TS15]", Accept::TEXT),
             (Some(Asking::Size), ..) => Prompt::new("Size, width x depth in mm (60x80)", Accept::TEXT),
-            (Some(Asking::Type), ..) => Prompt::new("Type [Slotted/Closed/Tray]", Accept::TEXT),
+            (Some(Asking::Type), ..) => Prompt::new("Type [Slotted/Closed/Tray/CUstom]", Accept::TEXT).kw(&["Slotted", "Closed", "Tray", "CUstom"]),
+            (Some(Asking::TypeName), ..) => Prompt::new("Name of the trunking type", Accept::TEXT),
             (None, None, Run::Rail(_)) => {
                 let on = self.page.on_words_here(s);
                 let words = format!("{}{on}: first end (on any view) or [PRofile/Door/Plate] <{}>", self.run.words(), self.typed.name());

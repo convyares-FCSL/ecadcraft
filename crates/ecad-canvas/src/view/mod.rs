@@ -9,7 +9,6 @@ use std::sync::Arc;
 use std::sync::mpsc::Receiver;
 
 use craft_automation::screenshot::Captures;
-use egui::Color32;
 use serde_json::{Value, json};
 
 use crate::own::session::{Input, Result, Session, resolve_alias};
@@ -63,7 +62,6 @@ pub struct Services {
 /// What a person chose for the interface.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Interface {
-    pub theme: theme::ThemePref,
     pub language: i18n::Preference,
 }
 
@@ -71,15 +69,12 @@ pub struct Interface {
 #[derive(Clone, Copy, Debug)]
 pub struct Options {
     pub interface_scale: f32,
-    /// `None`: the theme's.
-    pub selection_color: Option<Color32>,
-    /// `None`: the theme's.
-    pub background: Option<Color32>,
+    pub colours: theme::Colours,
 }
 
 impl Default for Options {
     fn default() -> Self {
-        Options { interface_scale: 1.0, selection_color: None, background: None }
+        Options { interface_scale: 1.0, colours: theme::Colours::default() }
     }
 }
 
@@ -293,8 +288,7 @@ impl CadApp {
             ctx.set_language(Some(language.to_string()));
             self.shown_language = Some(language);
         }
-        let colors = theme::Canvas { background: self.options.background, selection: self.options.selection_color };
-        theme::set_active(self.ui.theme.resolve(ctx.system_theme()), colors);
+        theme::set_active(self.options.colours);
         let animate = self.shows_animations();
         if self.shown_animations != Some(animate) {
             animation::apply(ctx, animate);

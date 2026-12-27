@@ -596,6 +596,13 @@ pub(crate) fn source_violations(meta: &Value) -> Result<Vec<String>, String> {
             } else {
                 elsewhere.extend(crate::ui_text::english_consts(&text).into_iter().map(|(n, _)| n));
             }
+            if matches!(class, Some(Class::App | Class::Programs | Class::UiKit | Class::Canvas)) {
+                out.extend(
+                    written_colour_places(&rel, &text).into_iter().map(|p| {
+                        format!("{p} (no colour written in: take it from the theme's table; how faded, from tokens::fade or a named const)")
+                    }),
+                );
+            }
             if matches!(class, Some(Class::App | Class::Programs)) {
                 out.extend(
                     local_style_places(&rel, &text).into_iter().map(|p| format!("{p} (no local styling: take it from the ecad-widgets tokens)")),

@@ -68,6 +68,7 @@ fn a_points_owner_is_shown_raw_and_readable() {
         protective_earth: false,
         not_used: false,
         heading: None,
+        seat: None,
         role: None,
     };
     l.commit(
@@ -131,6 +132,7 @@ fn a_continuation_aid_and_its_rename_are_shown_raw_and_readable() {
                     protective_earth: false,
                     not_used: false,
                     heading: None,
+                    seat: None,
                     role: None,
                 },
             },
@@ -299,7 +301,14 @@ fn a_loose_part_and_its_edit_are_shown_raw_and_readable() {
     let text =
         |key: &str| ask(s, serde_json::json!({"op": "row", "table": "transactions", "key": key, "form": "readable"}))["ok"]["decoded"].to_string();
     let (edit, made) = (text(&keys[0]), text(&keys[1]));
-    for want in ["ModifyLoosePart", "DIN rail", "-WD1", "qty", "3.6", "unit", "location", &a.hex()] {
+    for want in [
+        "ModifyLoosePart",
+        r#"{"field":["part","qty"],"from":"2","to":"3.6"}"#,
+        r#"{"field":["part","unit"],"from":"each","to":"m"}"#,
+        r#"{"field":["tag"],"to":"-WD1"}"#,
+        "location",
+        &a.hex(),
+    ] {
         assert!(edit.contains(want), "{want} in the edit: {edit}");
     }
     for want in ["CreateLoosePart", "DIN rail", "qty", &a.hex()] {

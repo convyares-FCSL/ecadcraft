@@ -68,7 +68,7 @@ fn sound(dir: &TempDir) -> (Vec<u8>, Ledger) {
         project.save(&mut f.ledger).unwrap();
     }
     photo(&mut f);
-    lines(&mut f, 12);
+    lines(&mut f, 35);
     project.save(&mut f.ledger).unwrap();
     drop(project);
     Store::open(&p, true).unwrap().compact().unwrap();
@@ -109,6 +109,11 @@ fn row(bytes: &[u8], is: impl Fn(&str, &[u8]) -> bool) -> Vec<u8> {
     };
     store.reader().unwrap().raw_rows(each).unwrap();
     found.unwrap()
+}
+
+/// The stored value of the row that holds step `seq` of `branch`.
+fn step_row(bytes: &[u8], branch: BranchId, seq: u64) -> Vec<u8> {
+    Store::from_bytes(bytes.to_vec()).unwrap().reader().unwrap().step_rows(branch, seq..=seq).unwrap().remove(0).1
 }
 
 fn open(p: &Path) -> std::result::Result<OpenedDisk, DiskError> {
@@ -175,7 +180,7 @@ fn one_damaged_place_costs_no_more_than_it_must() {
     let older = r.versions(main, RowKind::Auto).unwrap().iter().rev().nth(1).unwrap().point.seq;
     assert!(older > 0 && newest.point.seq < head, "two snapshots and steps after them");
     let chunk = ecad_file::chain::parse_hex(newest.chunks.iter().find(|(k, _)| k.starts_with("page:")).unwrap().1).unwrap();
-    let tx = |seq: u64| row(&bytes, |t, k| t == "transactions" && k == ecad_file::schema::tx_key(main, seq));
+    let tx = |seq: u64| step_row(&bytes, main, seq);
     let drawing = truth.document().underlays().values().next().unwrap().dxf;
     let picture = ecad_file::schema::asset_hash(&photo_bytes());
     let judged = |what: &str, row: Vec<u8>, how: How| {
@@ -198,6 +203,9 @@ fn one_damaged_place_costs_no_more_than_it_must() {
         assert!(how == How::Page || shown.missing == Some(1), "{o:?}");
         // The row of the branch says only where it ends.
         let o = judged("branch", row(&bytes, |t, k| t == "branches" && k == main.0), how);
+        assert_eq!(o.verified_seq, head, "{o:?}");
+        // The names its steps are read with: each is in the step that used it first.
+        let o = judged("names", row(&bytes, |t, k| t == "names" && k == main.0), how);
         assert_eq!(o.verified_seq, head, "{o:?}");
         // An underlay's kept drawing: everything else is there, and it is named.
         let o = judged("asset", row(&bytes, |t, k| t == "assets" && k == drawing.0), how);
@@ -241,8 +249,7 @@ fn a_lost_part_view_is_counted_and_the_other_views_are_kept() {
     let o = judge(&dir, "view", &without_view, &truth).unwrap();
     assert!(o.damage.is_none(), "{o:?}");
     for (name, seq, steps_kept) in [("view-last", truth.head(), true), ("view-middle", truth.head() - 60, false)] {
-        let key = ecad_file::schema::tx_key(main, seq);
-        let step = row(&bytes, |t, k| t == "transactions" && k == key);
+        let step = step_row(&bytes, main, seq);
         let damaged = damage(&without_view, &step, How::Byte);
         let p = dir.path(&format!("{name}.ecad"));
         let copy = dir.path(&format!("{name}-copy.ecad"));
@@ -291,8 +298,7 @@ fn a_rescue_reads_packed_and_raw_assets() {
     let asset = |hash| row(&bytes, |t, k| t == "assets" && k == hash);
     assert_eq!([asset(packed)[0], asset(raw)[0]], [ecad_file::pack::ZSTD, ecad_file::pack::RAW]);
 
-    let last = ecad_file::schema::tx_key(BranchId::main_of(PROJECT.0), truth.head());
-    let damaged = damage(&bytes, &row(&bytes, |t, k| t == "transactions" && k == last), How::Byte);
+    let damaged = damage(&bytes, &step_row(&bytes, BranchId::main_of(PROJECT.0), truth.head()), How::Byte);
     for (name, lost) in [("none", None), ("packed", Some(packed)), ("raw", Some(raw))] {
         std::fs::write(&p, lost.map_or_else(|| damaged.clone(), |hash| damage(&damaged, &asset(hash), How::Byte))).unwrap();
         let o = open(&p).unwrap();
@@ -380,7 +386,7 @@ fn a_damaged_file_that_was_not_closed_cleanly_is_not_repaired_in_place() {
     let p = dir.path("open.ecad");
     let mut f = fixture();
     let (mut project, _) = Project::create(Store::create(&p).unwrap(), PROJECT, &f.ledger, Some(1), WRITER, 40).unwrap();
-    lines(&mut f, 12);
+    lines(&mut f, 35);
     project.save(&mut f.ledger).unwrap();
     // As the disk has it when the program is killed here.
     let bytes = std::fs::read(&p).unwrap();

@@ -55,7 +55,7 @@ fn main() -> ExitCode {
             }
         };
     }
-    // `--part <measure|container|compare|history|reports|strips|text|wires|plc|panel|underlay|release|print|calls|window> <file>`:
+    // `--part <measure|container|compare|history|reports|strips|text|wires|plc|panel|underlay|release|print|sizes|calls|window> <file>`:
     // one group of rows on a written project, printed as it is measured; the full table needs a tier run.
     if let [flag, part, file] = args.as_slice()
         && flag == "--part"
@@ -121,8 +121,8 @@ fn main() -> ExitCode {
             Ok(rows) => {
                 for r in rows {
                     println!(
-                        "{:>5} changes: file {:>8.2} ms, of it prepare {:>8.2} ms (worst {:>8.2} ms); journal {:>7.2} ms",
-                        r.changes, r.file_ms, r.prepare_ms, r.prepare_worst_ms, r.journal_ms
+                        "{:>5} changes: file {:>8.2} ms (worst {:>8.2} ms), of it prepare {:>8.2} ms (worst {:>8.2} ms); journal {:>7.2} ms",
+                        r.changes, r.file_ms, r.file_worst_ms, r.prepare_ms, r.prepare_worst_ms, r.journal_ms
                     );
                 }
                 ExitCode::SUCCESS

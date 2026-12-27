@@ -69,7 +69,7 @@ fn surround(p: &egui::Painter, rect: Rect, sheet: Rect) {
         offset: [ecad_widgets::tokens::shadow::OFFSET_X as i8, ecad_widgets::tokens::shadow::OFFSET_Y as i8],
         blur: ecad_widgets::tokens::shadow::BLUR as u8,
         spread: 0,
-        color: ecad_widgets::color(ecad_widgets::tokens::shadow::COLOR),
+        color: ecad_widgets::color(ecad_widgets::SHELL.shadow),
     };
     // Four bands around the sheet: above, below, left and right of it.
     let bands = [
@@ -83,6 +83,9 @@ fn surround(p: &egui::Painter, rect: Rect, sheet: Rect) {
         clipped.rect_filled(band, 0.0, colour);
         backdrop_dots(&clipped, rect, band);
         clipped.add(shadow.as_shape(sheet, 0.0));
+        // Its edge: a dark sheet is near the ground's own colour, where a shadow does not show.
+        let edge = egui::Stroke::new(ecad_widgets::tokens::line::HAIRLINE_PX, ecad_widgets::color(ecad_widgets::SHELL.line_strong));
+        clipped.rect_stroke(sheet, 0.0, edge, egui::StrokeKind::Outside);
     }
 }
 

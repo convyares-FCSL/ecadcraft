@@ -56,7 +56,7 @@ struct BoxState {
     invalid: bool,
 }
 
-/// The box: `raised`, rounded; a `line_strong` hairline under the pointer, the focus ring when
+/// The box: `raised`, rounded, with a `line_strong` hairline round it (`text_3` under the pointer), the focus ring when
 /// focused, an `error` line when invalid; `panel` when disabled. Returns the box.
 fn paint_box(ui: &Ui, rect: Rect, st: BoxState) -> Rect {
     paint_box_with(ui, rect, st, true)
@@ -77,9 +77,9 @@ fn paint_box_with(ui: &Ui, rect: Rect, st: BoxState, fill: bool) -> Rect {
     let stroke = if st.disabled {
         Stroke::new(line::HAIRLINE_PX, color(s.line))
     } else if st.hovered && !st.focused {
-        Stroke::new(line::HAIRLINE_PX, color(s.line_strong))
+        Stroke::new(line::HAIRLINE_PX, color(s.text_3))
     } else {
-        Stroke::NONE
+        Stroke::new(line::HAIRLINE_PX, color(s.line_strong))
     };
     p.rect(r, corner(radius::FIELD), ground, stroke, StrokeKind::Inside);
     if st.focused {
@@ -745,6 +745,18 @@ impl<'a> Select<'a> {
     }
 }
 
+/// A number dragged or typed in egui's own field, outlined as every other field is.
+pub fn number_drag(ui: &mut Ui, field: egui::DragValue<'_>) -> Response {
+    ui.scope(|ui| {
+        ui.visuals_mut().widgets.inactive.bg_stroke = Stroke::new(line::HAIRLINE_PX, color(crate::SHELL.line_strong));
+        ui.add(field)
+    })
+    .inner
+}
+
+/// Opacity of the ground of a switch that is on and cannot be changed, %.
+const READ_ONLY_PERCENT: u8 = 54;
+
 /// On or off: a pill track, `accent` when on, with a round knob. Read-only and disabled draw it
 /// dimmed and take no clicks. The response reports `changed`.
 #[derive(Debug)]
@@ -794,14 +806,21 @@ impl<'a> Toggle<'a> {
             let hovered = enabled && self.look.hovered(&r);
             let ground = match (on, enabled) {
                 (true, true) => s.accent,
-                (true, false) => s.accent.at_percent(crate::tokens::shell::SOFT_PERCENT * 3),
-                (false, _) if hovered => s.line_strong,
-                (false, _) => s.active,
+                (true, false) => s.accent.at_percent(READ_ONLY_PERCENT),
+                (false, true) if hovered => s.hover,
+                (false, true) => s.raised,
+                (false, false) => s.panel,
             };
-            p.rect_filled(t, corner(radius::pill(t.height())), color(ground));
+            // Off, it is an outline with a dark knob: seen on every ground, and told from on by more than its colour.
+            let edge = match (on, enabled) {
+                (true, _) => Stroke::NONE,
+                (false, true) => Stroke::new(line::HAIRLINE_PX, color(if hovered { s.text_2 } else { s.line_strong })),
+                (false, false) => Stroke::new(line::HAIRLINE_PX, color(s.line)),
+            };
+            p.rect(t, corner(radius::pill(t.height())), color(ground), edge, StrokeKind::Inside);
             let k = t.height() / 2.0 - space::XXS;
             let cx = if on { t.right() - t.height() / 2.0 } else { t.left() + t.height() / 2.0 };
-            let knob = if enabled { s.on_accent } else { s.text_3 };
+            let knob = if on && enabled { s.on_accent } else { s.text_3 };
             p.circle_filled(pos2(cx, t.center().y), k, color(knob));
             if enabled && self.look.focused(&r) {
                 p.rect_stroke(t, corner(radius::pill(t.height())), Stroke::new(line::FOCUS_RING_PX, color(s.accent_text)), StrokeKind::Outside);
@@ -1075,7 +1094,7 @@ impl<'a> TreePick<'a> {
         accessible(&r, || WidgetInfo::selected(egui::accesskit::Role::ListBoxOption, true, ticked, &words), None);
         let p = ui.painter().with_clip_rect(rect.intersect(ui.clip_rect()));
         if at {
-            p.rect_filled(rect, corner(radius::FIELD), color(s.accent_soft));
+            crate::prim::picked(&p, rect, radius::FIELD);
         } else if r.hovered() {
             p.rect_filled(rect, corner(radius::FIELD), color(s.hover));
         }

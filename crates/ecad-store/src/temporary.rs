@@ -21,9 +21,13 @@ impl TemporaryFolder {
         let temporary = std::env::temp_dir();
         tidy(&temporary, prefix, kept);
         let at = temporary.join(format!("{prefix}{}", crate::disk::unique()));
-        let mut make = std::fs::DirBuilder::new();
+        let make = std::fs::DirBuilder::new();
         #[cfg(unix)]
-        std::os::unix::fs::DirBuilderExt::mode(&mut make, 0o700);
+        let make = {
+            let mut own = make;
+            std::os::unix::fs::DirBuilderExt::mode(&mut own, 0o700);
+            own
+        };
         make.create(&at)?;
         Ok(TemporaryFolder { at, stays: false })
     }

@@ -17,6 +17,7 @@
 //! - [`mod@file`]: the project's `.ecad` file on disk, the home folder and path rules.
 //! - [`history`]: the History tab: versions, points, restore, branches and merging.
 //! - [`agent`]: what an agent may run, its caps, its author name and its read tools.
+//! - [`recents`], [`samples`]: what Home shows of the projects on its list, and the sample projects.
 //! - [`background`], [`warm`]: work off the UI thread, and the first builds of the kept views.
 //! - [`mod@sketch`]: the page's drawing and edit tools on a symbol or a title block being drawn.
 //! - [`export`]: export formats (Print Book PDF, DXF) and the `exportdxf` command.
@@ -58,9 +59,11 @@ pub mod plc;
 pub mod pointer;
 pub mod project;
 pub mod properties;
+pub mod recents;
 pub mod references;
 pub mod releases;
 pub mod reports;
+pub mod samples;
 pub mod sketch;
 pub mod styles;
 pub mod symbols;

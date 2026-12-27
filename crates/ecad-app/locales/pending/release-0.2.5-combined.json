@@ -215,7 +215,6 @@
     "prompt.panel.interact.items.profile_ts35x7_5_ts35x15_ts15": "Profile [TS35x7.5/TS35x15/TS15]",
     "prompt.panel.interact.items.second_end_or_type_a_length": "Second end, or type a length",
     "prompt.panel.interact.items.size_width_x_depth_in_mm": "Size, width x depth in mm (60x80)",
-    "prompt.panel.interact.items.type_slotted_closed_tray": "Type [Slotted/Closed/Tray]",
     "publish.export_dxf": "Export DXF…",
     "publish.n_file": {
       "one": "{n} file",
@@ -489,7 +488,6 @@
     "prompt.panel.interact.items.profile_ts35x7_5_ts35x15_ts15": "Profil [TS35x7.5/TS35x15/TS15]",
     "prompt.panel.interact.items.second_end_or_type_a_length": "Seconde extrémité, ou saisissez une longueur",
     "prompt.panel.interact.items.size_width_x_depth_in_mm": "Taille, largeur x profondeur en mm (60x80)",
-    "prompt.panel.interact.items.type_slotted_closed_tray": "Type [Slotted/Closed/Tray]",
     "publish.export_dxf": "Exporter en DXF…",
     "publish.n_file": {
       "one": "{n} fichier",
@@ -762,7 +760,6 @@
     "prompt.panel.interact.items.profile_ts35x7_5_ts35x15_ts15": "Profil [TS35x7.5/TS35x15/TS15]",
     "prompt.panel.interact.items.second_end_or_type_a_length": "Zweites Ende oder eine Länge eingeben",
     "prompt.panel.interact.items.size_width_x_depth_in_mm": "Größe, Breite x Tiefe in mm (60x80)",
-    "prompt.panel.interact.items.type_slotted_closed_tray": "Typ [Slotted/Closed/Tray]",
     "publish.export_dxf": "DXF exportieren…",
     "publish.n_file": {
       "one": "{n} Datei",

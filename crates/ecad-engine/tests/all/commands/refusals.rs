@@ -319,8 +319,7 @@ fn a_damaged_file_opens_its_verified_prefix_read_only() {
     let row = {
         let store = ecad_file::Store::from_bytes(bytes.clone()).unwrap();
         let r = store.reader().unwrap();
-        let (flag, chain, body) = r.tx(ecad_file::schema::BranchId::main_of(id.0), last).unwrap().unwrap();
-        ecad_file::schema::tx_value(flag, &chain, &body)
+        r.step_rows(ecad_file::schema::BranchId::main_of(id.0), last..=last).unwrap().remove(0).1
     };
     let at: Vec<usize> = bytes.windows(row.len()).enumerate().filter(|(_, w)| *w == row.as_slice()).map(|(i, _)| i).collect();
     let [start] = at.as_slice() else { panic!("the row is stored once: {at:?}") };

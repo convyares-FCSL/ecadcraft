@@ -107,6 +107,10 @@ impl Project {
         if self.storage.persistence != Persistence::File {
             return Err(ProjectFileError::Other(SAVE_UNAVAILABLE.into()));
         }
+        // The copy would keep the sample's ID, and be taken for it.
+        if self.display.sample {
+            return Err(ProjectFileError::ReadOnly(crate::samples::REFUSAL.into()));
+        }
         let path = crate::file::normalize(path)?;
         self.storage.save_as.let_go();
         self.storage.save_as.ended = None;

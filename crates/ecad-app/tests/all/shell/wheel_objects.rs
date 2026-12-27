@@ -5,7 +5,9 @@ use ecad_app::shell::cards::Card;
 use ecad_app::shell::{ListsView, RightTab};
 use ecad_electrical::devices::kinds::ObjectKind;
 use ecad_engine::pointer::kind::Target;
+use ecad_model::objects::panel::PanelItemKind;
 use ecad_model::{DeviceId, WireId};
+use ecad_widgets::table::{Cell, TableSource as _};
 use serde_json::{Value, json};
 
 use crate::pages::project_panel::doc;
@@ -342,7 +344,6 @@ fn an_arrow_to_another_page() {
 
 #[test]
 fn a_device_and_the_items_of_a_panel() {
-    use ecad_model::objects::panel::PanelItemKind;
     let (_tmp, mut h, _) = demo("wheel-panel");
     let d = doc(&mut h);
     let (rep, device, page) = d
@@ -415,7 +416,7 @@ fn a_device_and_the_items_of_a_panel() {
         let names: Vec<&str> = slots(&mut h, t).iter().map(|x| x.0).collect();
         let (top, row) = match kind(&mut h, t) {
             PanelItemKind::Rail { .. } | PanelItemKind::Trunking { .. } => ("Edit length", "Show row"),
-            PanelItemKind::Busbar { .. } => ("", "Show row"),
+            PanelItemKind::Busbar { .. } => ("Edit tag", "Show row"),
             PanelItemKind::CutOut { .. } => ("Edit size", ""),
             PanelItemKind::FittedPlate { .. } => ("Edit size", "Show row"),
             PanelItemKind::Dimension { .. } => ("", ""),
@@ -428,6 +429,53 @@ fn a_device_and_the_items_of_a_panel() {
     type_in_the_box(&mut h, "220x110");
     let PanelItemKind::FittedPlate { size, .. } = kind(&mut h, &plate) else { unreachable!() };
     assert_eq!((size.width.0, size.height.0), (220.0, 110.0));
+}
+
+/// Show row on the wheel of a panel item goes to its part in the Parts list, whatever kind of item it is, and is not offered on one
+/// that is not bought.
+#[test]
+fn show_row_of_a_panel_item_picks_its_part() {
+    let (_tmp, mut h, _) = demo("wheel-panel-row");
+    let d = doc(&mut h);
+    let rail = *d.panel_items().iter().find(|(_, i)| i.is_rail()).expect("the demo has a rail").0;
+    let mut on_it = d.representations().values().filter_map(|r| match (&r.form, r.subject) {
+        (ecad_model::Form::Footprint(place), ecad_model::Subject::Device(_)) if place.rail == Some(rail) => Some(r.page),
+        _ => None,
+    });
+    let page = on_it.next().expect("the demo has a device on its rail");
+    h.state_mut().show_page(page).unwrap();
+    h.run_steps(4);
+    run(&mut h, "fittedplate", json!({"location": "+CP1", "face": "door-outside", "at": [250, 250], "size": "200x100"}));
+    run(&mut h, "trunking", json!({"location": "+CP1", "from": [20, 60], "length": 300, "size": "40x60"}));
+    run(&mut h, "cutout", json!({"location": "+CP1", "at": [250, 450], "size": "60x40"}));
+    let ids: Vec<_> = doc(&mut h).panel_items().keys().copied().collect();
+    let on_the_page = at(&mut h, 0.0, 0.0);
+    let target = |item| Target { kind: ObjectKind::PanelItem, panel_item: Some(item), ..on_the_page.clone() };
+    let mut kinds = std::collections::BTreeSet::new();
+    for (n, id) in ids.into_iter().enumerate() {
+        let kind = doc(&mut h).panel_items()[&id].kind.clone();
+        let offered = slots(&mut h, &target(id))[3].0 == "Show row";
+        let command = match kind {
+            _ if ecad_electrical::panel::run_part(&kind).is_none() => {
+                assert!(!offered, "{kind:?} has no part");
+                continue;
+            }
+            PanelItemKind::Rail { .. } => "rail",
+            PanelItemKind::Trunking { .. } => "trunking",
+            PanelItemKind::FittedPlate { .. } => "fittedplate",
+            other => panic!("{other:?} has a part: name the command that types it"),
+        };
+        assert!(offered, "{kind:?} has a part");
+        let number = format!("ROW-{n}");
+        run(&mut h, command, json!({"item": id, "manufacturer_part_no": number, "manufacturer": "Generic"}));
+        act(&mut h, "panelitem.row", &target(id));
+        let parts = &h.state().dialogs.reports.as_ref().expect("the lists are open").list.parts;
+        let has = |k: usize| parts.source.columns().iter().any(|c| parts.source.cell(k, c.id) == Cell::read(&number));
+        let picked: Vec<bool> = parts.table.selection.keys().iter().map(|k| has(*k)).collect();
+        assert_eq!(picked, [true], "{command}: its row alone is picked");
+        kinds.insert(command);
+    }
+    assert_eq!(kinds.len(), 3, "one of each kind that is bought: {kinds:?}");
 }
 
 /// The ribbon's Add to cable with wires picked asks for the cable's tag: one there is, or a new one.

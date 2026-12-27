@@ -100,7 +100,9 @@ fn write(p: &Path, f: impl FnOnce(&redb::WriteTransaction)) {
 fn log_of(p: &Path, b: BranchId) -> Vec<Transaction> {
     let o = Project::open(store(p), 1, WRITER).unwrap();
     let last = o.project.store().reader().unwrap().last_seq(b).unwrap().unwrap();
-    o.project.tx_display(b, 1, last).unwrap()
+    let mut log = Vec::new();
+    o.project.whole_steps(b, 1, last, None, &mut |t| log.push(t.clone())).unwrap();
+    log
 }
 
 fn snapshots_of(p: &Path, b: BranchId) -> Vec<VersionRecord> {
@@ -117,16 +119,17 @@ fn snapshots_of(p: &Path, b: BranchId) -> Vec<VersionRecord> {
 /// at or after `from` re-pointed, so the chain check passes. (Branches forked from `b` keep their
 /// old fork chain value.)
 fn rewrite(p: &Path, b: BranchId, from: u64, txs: &[Transaction]) {
+    unpack_steps(p, b);
     let s = store(p);
     let r = s.reader().unwrap();
-    let mut prev = if from == 1 { ecad_file::project::lineage(&r, PROJECT, b).unwrap()[0].seed } else { r.tx(b, from - 1).unwrap().unwrap().1 };
+    let mut prev = if from == 1 { ecad_file::project::lineage(&r, PROJECT, b).unwrap()[0].seed } else { r.chain(b, from - 1).unwrap().unwrap() };
     let mut chains: BTreeMap<u64, Hash> = BTreeMap::new();
     let mut rows = Vec::new();
+    let mut names = r.names(b).unwrap().at(from - 1);
     for tx in txs {
-        let v = ecad_file::record::tx_value(tx, &prev).unwrap();
-        let canonical = ecad_file::canonical::canonical(&v).unwrap();
-        let h = chain::tx_hash(&canonical);
-        let (flag, body) = ecad_file::pack::pack(&canonical);
+        let record = ecad_file::record::bytes(tx, &mut names).unwrap();
+        let h = chain::tx_hash(&prev, &record);
+        let (flag, body) = ecad_file::pack::pack(&record);
         rows.push((tx.seq, schema::tx_value(flag, &h, &body)));
         chains.insert(tx.seq, h);
         prev = h;
@@ -149,6 +152,7 @@ fn rewrite(p: &Path, b: BranchId, from: u64, txs: &[Transaction]) {
         for (seq, row) in &rows {
             t.insert(schema::tx_key(b, *seq), row.as_slice()).unwrap();
         }
+        w.open_table(schema::NAMES).unwrap().insert(b.0, names.row().as_slice()).unwrap();
         w.open_table(schema::BRANCHES).unwrap().insert(b.0, serde_json::to_vec(&rec).unwrap().as_slice()).unwrap();
         let mut vt = w.open_table(schema::VERSIONS).unwrap();
         for (k, v) in &versions {
@@ -185,24 +189,27 @@ fn reference(p: &Path) -> Vec<String> {
             None => Document::default(),
         };
         let last = r.last_seq(id).unwrap().unwrap_or(0);
+        let names = r.names(id).unwrap();
         let mut prev = line[0].seed;
         let mut chains = vec![prev];
         let mut txs = Vec::new();
         let mut broken = false;
-        for (i, (seq, flag, stored, body)) in r.tx_range(id, 1..=last).unwrap().into_iter().enumerate() {
+        for (i, step) in r.stored_steps(id, 1..=last).unwrap().into_iter().enumerate() {
+            let (seq, step) = match step {
+                Ok(s) => (s.seq, Ok(s)),
+                Err(u) => (u.first, Err(u.error.to_string())),
+            };
             if seq != i as u64 + 1 {
                 out.push(format!("{name}: transaction {} is missing", i + 1));
                 broken = true;
                 break;
             }
-            let decoded = ecad_file::pack::unpack(flag, &body).map_err(|e| e.to_string()).and_then(|rec| {
-                if chain::tx_hash(&rec) != stored {
+            let decoded = step.and_then(|step| {
+                if chain::tx_hash(&prev, &step.record) != step.chain {
                     return Err("the record does not match its chain value".to_string());
                 }
-                let v: serde_json::Value = serde_json::from_slice(&rec).map_err(|e| e.to_string())?;
-                if v["prev"].as_str().and_then(chain::parse_hex) != Some(prev) {
-                    return Err("prev does not link".into());
-                }
+                prev = step.chain;
+                let v = ecad_file::record::value(&step.record, &names).map_err(|e| e.to_string())?;
                 ecad_file::record::decode_tx(&v).map_err(|e| format!("{e:?}"))
             });
             match decoded {
@@ -213,7 +220,6 @@ fn reference(p: &Path) -> Vec<String> {
                     break;
                 }
             }
-            prev = stored;
             chains.push(prev);
         }
         if !broken && (b.head.seq != last || b.head.hash().ok() != Some(prev)) {
@@ -282,6 +288,7 @@ fn export(f: &Fx, case: &str, want: &str) {
 // ------------------------------------------------------------------ damage
 
 fn flip_body_byte(p: &Path, b: BranchId, seq: u64) {
+    unpack_steps(p, b);
     write(p, |w| {
         let mut t = w.open_table(schema::TRANSACTIONS).unwrap();
         let k = schema::tx_key(b, seq);
@@ -294,20 +301,18 @@ fn flip_body_byte(p: &Path, b: BranchId, seq: u64) {
 
 /// The stored chain value of a row replaced; the body is untouched.
 fn replace_chain_column(p: &Path, b: BranchId, seq: u64) {
+    unpack_steps(p, b);
     let s = store(p);
-    let (flag, body) = {
-        let r = s.reader().unwrap();
-        let (_, flag, _h, body) = r.tx_range(b, seq..=seq).unwrap().into_iter().next().unwrap();
-        (flag, body)
-    };
+    let (_, mut row) = s.reader().unwrap().step_rows(b, seq..=seq).unwrap().remove(0);
     drop(s);
-    let row = schema::tx_value(flag, &[0x5A; 32], &body);
+    row[1..33].fill(0x5A);
     write(p, |w| {
         w.open_table(schema::TRANSACTIONS).unwrap().insert(schema::tx_key(b, seq), row.as_slice()).unwrap();
     });
 }
 
 fn remove_row(p: &Path, b: BranchId, seq: u64) {
+    unpack_steps(p, b);
     write(p, |w| {
         w.open_table(schema::TRANSACTIONS).unwrap().remove(schema::tx_key(b, seq)).unwrap();
     });
@@ -316,7 +321,7 @@ fn remove_row(p: &Path, b: BranchId, seq: u64) {
 fn head_one_back(p: &Path, b: BranchId) {
     let s = store(p);
     let mut rec = s.reader().unwrap().branch(b).unwrap().unwrap();
-    let c = s.reader().unwrap().tx(b, rec.head.seq - 1).unwrap().unwrap().1;
+    let c = s.reader().unwrap().chain(b, rec.head.seq - 1).unwrap().unwrap();
     drop(s);
     rec.head = schema::Point::new(rec.head.seq - 1, &c);
     write(p, |w| {

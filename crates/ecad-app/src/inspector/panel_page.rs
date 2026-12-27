@@ -1,4 +1,4 @@
-//! The right panel on a panel layout page with a rail, a trunking run, a cut-out, a fitted plate, a busbar or a dimension
+//! The right panel on a panel layout page with a rail, a trunking run, a cut-out, a fitted plate or a dimension
 //! selected: that item's section. (With nothing selected the enclosure is Properties' standard form, `panels::enclosure_detail`,
 //! whichever card is open; export for 3D is Panels ▸ 3D's.) A rail's
 //! profile, length, start, axis, what it holds and its part; a run's size, type, cut length and
@@ -13,7 +13,7 @@
 //! The tab's copy ([`PanelView`]) is read again only when the project's change count moves, another page is
 //! shown or the selection changes; the values being typed are dropped then.
 //!
-//! Excluded: footprints (a footprint shows its device).
+//! Excluded: footprints and laid busbars (each shows its device).
 
 pub mod dimension;
 
@@ -23,7 +23,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use ecad_canvas::doc::Handle;
 use ecad_model::Word;
-use ecad_model::objects::panel::{Axis, CutOutShape, Enclosure, Face, PanelItem, PanelItemKind, PlateUse, RailProfile, Scale, TrunkingStyle};
+use ecad_model::objects::panel::{Axis, CutOutShape, Enclosure, Face, PanelItem, PanelItemKind, PlateUse, RailProfile, Scale, TrunkingType};
 use ecad_model::objects::parts::PartLine;
 use ecad_model::{PageId, PanelItemId};
 use ecad_widgets::control::{Select, TextEntry};
@@ -40,7 +40,6 @@ pub const RAIL: &str = "panel.rail";
 pub const TRUNKING: &str = "panel.trunking";
 pub const CUTOUT: &str = "panel.cutout";
 pub const FITTED_PLATE: &str = "panel.fittedplate";
-pub const BUSBAR: &str = "panel.busbar";
 /// The section of several trunking runs and cut-outs: their fill.
 pub const SEVERAL: &str = "panel.several";
 /// The stable id of the choice of what a thing on a panel stands on.
@@ -80,8 +79,11 @@ pub struct PanelView {
     /// The enclosure's location tag (`+CP1`).
     pub code: String,
     pub enclosure: Enclosure,
+    /// What its location is described as.
+    pub described: crate::panels::LocationWords,
     pub scale: Scale,
-    pub device_detail: ecad_model::objects::panel::DeviceDetail,
+    /// Whether its devices are drawn with their lines; `None` while none has a picture from 3D or a shape.
+    pub device_detail: Option<ecad_model::objects::panel::DeviceDetail>,
     /// The views it can show; `None` for a page of a part of one face.
     pub views: Option<crate::panels::views::Views>,
     /// The rail, trunking run or cut-out selected; `None` with nothing selected.
@@ -147,13 +149,12 @@ fn read(p: &ecad_engine::Project, page: PageId, at: u64, selection: &[Handle]) -
         1 => {
             let fill = crate::inspector::shapes::Picked::on_panel(doc, page, &items);
             let id = *items.first()?;
-            let it = doc.panel_items().get(&id)?.clone();
+            let it = doc.panel_items().get(&id).filter(|it| it.busbar().is_none())?.clone();
             let names: Vec<(PanelItemId, String)> =
                 panel::checks::run_names(doc, eid).into_iter().map(|(i, n)| (i, crate::text::said(&n.sentence()))).collect();
             let name = names.iter().find(|(i, _)| *i == id).map(|(_, n)| n.clone());
             let name = name.unwrap_or_else(|| match it.kind {
                 PanelItemKind::Dimension { .. } => tr!("inspector.dimension.title").to_string(),
-                PanelItemKind::Busbar { .. } => tr!("shell.ribbon.busbar").to_string(),
                 _ => tr!("commands.actions.cut_out").to_string(),
             });
             let used = panel::rail_use(doc, id).map(|u| {
@@ -174,14 +175,19 @@ fn read(p: &ecad_engine::Project, page: PageId, at: u64, selection: &[Handle]) -
     };
     let several = if items.len() > 1 { Some(crate::inspector::shapes::Picked::on_panel(doc, page, &items)?) } else { None };
     let views = if items.is_empty() { crate::panels::views::Views::of(doc, page, eid, &enclosure, &view) } else { None };
+    let shaped = || {
+        let has = |f: &panel::Footprint| doc.devices().get(&f.device).is_some_and(|d| d.datasheet.size.is_some() && d.datasheet.shape.is_some());
+        panel::footprints(doc, eid).iter().any(has)
+    };
     Some(PanelView {
         page,
         views,
         at,
         selection: selection.to_vec(),
         id: eid,
-        device_detail: view.device_detail,
+        device_detail: (enclosure.in_3d.is_some() || shaped()).then_some(view.device_detail),
         code: panel::checks::code(doc, &enclosure),
+        described: crate::panels::LocationWords::of(doc, &enclosure),
         enclosure,
         scale,
         item,
@@ -241,6 +247,8 @@ struct Ed<'a> {
     writable: bool,
     /// A typed value that does not read, in words: shown, and nothing runs.
     bad: Option<String>,
+    /// The entry to put the cursor in when it is drawn, by its stable id.
+    focus: Option<String>,
 }
 
 impl Ed<'_> {
@@ -260,6 +268,9 @@ impl Ed<'_> {
             e = e.number(u);
         }
         let r = e.show(ui);
+        if self.focus.take_if(|f| f == id).is_some() {
+            r.request_focus();
+        }
         let done = r.lost_focus() && buf.trim() != current.trim();
         let typed = buf.trim().to_string();
         if r.lost_focus() && !done {
@@ -364,7 +375,7 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, v: &PanelView, writable: bool, full:
     let mut folded = std::mem::take(&mut t.settings.inspector.folded);
     let tab = &mut t.settings.panel_tab;
     let error = tab.error.clone();
-    let mut ed = Ed { edits: &mut tab.edits, names: &v.names, writable, bad: None };
+    let mut ed = Ed { edits: &mut tab.edits, names: &v.names, writable, bad: None, focus: None };
     // With nothing selected the enclosure is Properties' standard form (`panels::enclosure_detail`).
     if let Some(i) = &v.item {
         item(ui, &mut ed, &mut t.settings.shape_tab, &mut folded, full, i, &mut todo);
@@ -441,7 +452,7 @@ fn item(
                 }
             });
         }
-        PanelItemKind::Trunking { from, length, axis, width, depth, style, part } => {
+        PanelItemKind::Trunking { from, length, axis, width, depth, trunking_type, part } => {
             w::section(ui, folded, full, TRUNKING, &i.name, "", false, |ui| {
                 // The standard's sizes; a size of the run's own that is not among them comes first.
                 let mut sizes = i.sizes.clone();
@@ -461,14 +472,8 @@ fn item(
                 {
                     todo.push(("trunking", with("size", json!(format!("{sw}x{sd}")))));
                 }
-                let styles = [tr!("commands.actions.slotted"), tr!("commands.actions.closed"), tr!("commands.actions.tray")];
-                let at = TrunkingStyle::ALL.iter().position(|s| s == style);
-                if let Some(k) =
-                    w::row(ui, tr!("cables.editor.type"), |ui| w::segmented(ui, &styles, at, ed.writable, &format!("ecad.{TRUNKING}.type"), ""))
-                    && Some(k) != at
-                    && let Some(s) = TrunkingStyle::WORDS.get(k)
-                {
-                    todo.push(("trunking", with("style", json!(s))));
+                if let Some(t) = type_rows(ui, ed, trunking_type) {
+                    todo.push(("trunking", with("type", json!(t))));
                 }
                 fill(ui, ed, todo);
                 run_rows(ui, ed, &format!("ecad.{TRUNKING}"), "trunking", from, *length, *axis, &axis_words, axis_index, axis_of, &with, todo);
@@ -543,20 +548,50 @@ fn item(
                 }
             });
         }
-        // Its part; its ends are the devices it lies across (`panelbusbar`).
-        PanelItemKind::Busbar { part, .. } => {
-            w::section(ui, folded, full, BUSBAR, &i.name, "", false, |ui| {
-                if let Some((field, t)) = ed.part(ui, &format!("ecad.{BUSBAR}.part"), part, &described, false) {
-                    todo.push(("panelbusbar", with(field, t)));
-                }
-            });
-        }
+        // It is a device, and the Device card shows it ([`crate::panels::busbar`]).
+        PanelItemKind::Busbar { .. } => {}
         PanelItemKind::Dimension { .. } => {
             let Some(v) = &i.dimension else { return };
             let summary = v.length.map(|l| format!("{} mm", ecad_electrical::panel::dimension_text(l))).unwrap_or_default();
             w::section(ui, folded, full, dimension::DIMENSION, &i.name, &summary, false, |ui| dimension::rows(ui, ed, &i.item, v, &with, todo));
         }
     }
+}
+
+/// The **Type** of a trunking run: a built-in one, or **Custom** and its name, typed below. The type as `trunking` takes it, once
+/// one is picked or a name typed.
+fn type_rows(ui: &mut egui::Ui, ed: &mut Ed<'_>, now: &TrunkingType) -> Option<String> {
+    let name_id = format!("ecad.{TRUNKING}.type.name");
+    let own = match now {
+        TrunkingType::Custom(name) => name.as_str(),
+        _ => "",
+    };
+    let custom = TrunkingType::BUILT_IN.len();
+    let words = [
+        tr!("commands.actions.slotted"),
+        tr!("commands.actions.closed"),
+        tr!("commands.actions.tray"),
+        crate::text::label(ecad_model::registry::styles::CUSTOM),
+    ];
+    // Custom was picked and its name is not typed yet: the type is still the one it had.
+    let naming = ed.edits.contains_key(&name_id);
+    let before = TrunkingType::BUILT_IN.iter().position(|t| t == now && !naming).unwrap_or(custom);
+    let mut k = before;
+    let label = tr!("cables.editor.type");
+    w::row(ui, label, |ui| Select::new(&mut k, &words, label).author_id(&format!("ecad.{TRUNKING}.type")).read_only(!ed.writable).show(ui));
+    if k != before {
+        ed.edits.remove(&name_id);
+        if let Some(t) = TrunkingType::BUILT_IN.get(k) {
+            return (t != now).then(|| t.to_string());
+        }
+        ed.focus = Some(name_id.clone());
+    }
+    if k != custom {
+        return None;
+    }
+    let label = tr!("settings.custom_type.type_name");
+    let typed = w::row(ui, label, |ui| ed.entry(ui, label, &name_id, own, None, ui.available_width()));
+    typed.map(|name| format!("{}{name}", TrunkingType::CUSTOM))
 }
 
 /// The fill of trunking runs and cut-outs, and what lies on top.

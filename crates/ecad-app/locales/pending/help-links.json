@@ -1,0 +1,17 @@
+{
+  "en": {
+    "shell.help.back_to": "Back to {guide}",
+    "shell.help.glossary": "Glossary",
+    "shell.help.background_drawing": "A background drawing"
+  },
+  "fr": {
+    "shell.help.back_to": "Retour à {guide}",
+    "shell.help.glossary": "Glossaire",
+    "shell.help.background_drawing": "Un dessin de fond"
+  },
+  "de": {
+    "shell.help.back_to": "Zurück zu {guide}",
+    "shell.help.glossary": "Glossar",
+    "shell.help.background_drawing": "Eine Hintergrundzeichnung"
+  }
+}

@@ -118,6 +118,8 @@ pub enum Action {
     NewProject,
     OpenProject,
     SaveAs,
+    /// Make a project of one's own from the sample open to look at.
+    UseSample,
     CloseProject,
     /// Devices tab: show the first symbol's page and select every one of these symbols on it (a
     /// device's symbols, in the list's order).
@@ -354,6 +356,8 @@ pub struct Header {
     /// Read-only and unconfirmed-save warnings.
     pub warnings: Vec<String>,
     pub read_only: bool,
+    /// It is a sample, open to look at only: a project of one's own can be made from it.
+    pub sample: bool,
     /// The folder note ([`crate::shell::app::NOTE`]), as one small line.
     pub note: &'static str,
     /// Snapshots can be exported (`--snapshots`).
@@ -761,6 +765,9 @@ impl ProjectPanel {
         for w in &header.warnings {
             ui.add(egui::Label::new(RichText::new(w).small().color(t.warn)).wrap());
         }
+        if header.sample && ui.add(ecad_widgets::prim::Button::new(tr!("shell.app.use_this_sample")).small()).clicked() {
+            out.push(Action::UseSample);
+        }
         if let Some(n) = &self.note {
             ui.label(RichText::new(n).small().color(t.text_dim));
         }
@@ -1152,8 +1159,7 @@ impl ProjectPanel {
         let full = Rect::from_min_max(pos2(ui.max_rect().left(), rect.top()), rect.max);
         let p = ui.painter_at(full);
         if shown {
-            p.rect_filled(full, 0.0, ecad_widgets::color(s.accent_soft));
-            p.rect_filled(Rect::from_min_size(full.min, vec2(ecad_widgets::tokens::line::CURRENT_BAR_PX, full.height())), 0.0, t.accent);
+            ecad_widgets::prim::picked(&p, full, 0.0);
         } else if resp.hovered() {
             p.rect_filled(full, 0.0, t.chrome);
         }
@@ -1166,7 +1172,7 @@ impl ProjectPanel {
             self.picked.contains(&row.id),
             t.accent,
             ecad_widgets::color(s.line_strong),
-            ecad_widgets::color(s.text_3).gamma_multiply(0.6),
+            ecad_widgets::color(s.text_3).gamma_multiply(ecad_widgets::tokens::fade::QUIET),
         );
         let mut x = check.right() + 8.0;
         if self.thumbnails {
@@ -1174,8 +1180,8 @@ impl ProjectPanel {
             crate::shell::glyphs::thumbnail(
                 &p,
                 thumb,
-                ecad_widgets::color(ecad_model::palette::sheet::THUMBNAIL_PAPER),
-                ecad_widgets::color(ecad_model::palette::sheet::THUMBNAIL_INK),
+                ecad_widgets::color(s.page.sheet),
+                ecad_widgets::color(s.page.ink_2),
                 shown.then_some(t.accent),
             );
             x = thumb.right() + 8.0;
@@ -1208,8 +1214,7 @@ impl ProjectPanel {
         let p = ui.painter_at(full);
         let dragging = self.drag.is_some_and(|d| d.page == row.id);
         if active {
-            p.rect_filled(full, 0.0, ecad_widgets::color(s.accent_soft));
-            p.rect_filled(Rect::from_min_size(full.min, vec2(ecad_widgets::tokens::line::CURRENT_BAR_PX, full.height())), 0.0, t.accent);
+            ecad_widgets::prim::picked(&p, full, 0.0);
         } else if picked {
             p.rect_filled(full, 0.0, ecad_widgets::color(if resp.hovered() { s.hover } else { s.raised }));
         } else if resp.hovered() {
@@ -1218,7 +1223,7 @@ impl ProjectPanel {
         if self.armed && self.cursor == Some(i) {
             p.rect_stroke(full.shrink(0.5), 0.0, Stroke::new(ecad_widgets::tokens::line::HAIRLINE_PX, t.accent), egui::StrokeKind::Inside);
         }
-        let fade = |c: Color32| if dragging { c.gamma_multiply(0.5) } else { c };
+        let fade = |c: Color32| if dragging { c.gamma_multiply(ecad_widgets::tokens::fade::HALF) } else { c };
         let y = rect.center().y;
         // The checkbox: ticks the page for the footer's actions.
         let check = Rect::from_center_size(pos2(rect.left() + 10.0, y), egui::Vec2::splat(MARK));
@@ -1228,19 +1233,13 @@ impl ProjectPanel {
             picked,
             t.accent,
             ecad_widgets::color(s.line_strong),
-            ecad_widgets::color(s.text_3).gamma_multiply(0.6),
+            ecad_widgets::color(s.text_3).gamma_multiply(ecad_widgets::tokens::fade::QUIET),
         );
         let mut x = check.right() + 8.0;
         if self.thumbnails {
             let thumb = Rect::from_min_size(pos2(x, y - THUMB.y / 2.0), THUMB);
             let outline = active.then_some(t.accent);
-            crate::shell::glyphs::thumbnail(
-                &p,
-                thumb,
-                ecad_widgets::color(ecad_model::palette::sheet::THUMBNAIL_PAPER),
-                ecad_widgets::color(ecad_model::palette::sheet::THUMBNAIL_INK),
-                outline,
-            );
+            crate::shell::glyphs::thumbnail(&p, thumb, ecad_widgets::color(s.page.sheet), ecad_widgets::color(s.page.ink_2), outline);
             x = thumb.right() + 8.0;
         }
         let font = crate::shell::bar::font(ui, ecad_widgets::tokens::ui_type::BODY);

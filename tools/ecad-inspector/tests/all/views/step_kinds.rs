@@ -32,7 +32,8 @@ fn a_restore_and_a_merge_are_said_in_both_views() {
     l.commit_merge(Author::User, "From the other branch", merge, vec![add(ids.fresh(), "B")], None, Passes::default()).unwrap();
 
     let dir = TempDir::new("step-kinds");
-    let f = FileSource::from_path(&written(&dir, &l));
+    let path = written(&dir, &l);
+    let f = FileSource::from_path(&path);
     assert!(matches!(f.wait_verified(Duration::from_secs(60)), VerifyState::Done { .. }));
     let s = Some(&f as &dyn Source);
     let rows = ask(s, json!({"op": "rows", "table": "transactions", "count": 100}));
@@ -43,7 +44,7 @@ fn a_restore_and_a_merge_are_said_in_both_views() {
         let raw = row("raw");
         let hex = ok(&raw)["hex"].as_str().unwrap();
         let bytes: Vec<u8> = (0..hex.len()).step_by(2).map(|i| u8::from_str_radix(&hex[i..i + 2], 16).unwrap()).collect();
-        let (_, unpacked) = ecad_inspector::text::decode_raw("transactions", &bytes).unwrap();
+        let unpacked = unpack_step(&path, &unhex(r["key"].as_str().unwrap()), &bytes).unwrap();
         assert_eq!(unpacked["record"], readable);
         let kind = &readable["kind"];
         said.push(kind.as_str().map_or_else(|| json!(kind.as_object().unwrap().keys().next().unwrap()), |k| json!(k)));

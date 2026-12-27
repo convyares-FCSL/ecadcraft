@@ -26,7 +26,7 @@ the device:
   length), Supplier, Supplier Part No, Pack size, Stock length (for a length), [Datasheet and Link](devices.md#datasheet-and-link) and the ticks **Include in BOM** and **Consumable** (see
   [Consumables](reports.md#consumables)). **+ Accessory** adds a part line; with accessories, a click on a
   line's card shows its fields to type in, and **Remove** takes it off (see [reports.md](reports.md#part-lines));
-- **Rating and datasheet** (folded): size, mounting, cut-out, a strip's pitch and the power values;
+- **Rating and datasheet** (folded): size, [shape](panel-layout.md#shape), the [terminals along each edge](panel-layout.md#terminals-as-printed), mounting, cut-out, a strip's pitch and the power values;
 - **User fields**: the [fields of your own](#user-fields) that have a name (none has one: no section);
 - **Notes and attributes** (folded): the device's other values;
 - **Connections**: how many of its connection points are wired, and **On the symbol**, which goes to the
@@ -34,7 +34,7 @@ the device:
 - **Symbols**: every symbol of the device and its place (`2-A-5`); click a row to go there. Under it, the
   contacts it offers and, folded, which texts every symbol shows;
 - the checks about the device, each once, under **Checks on -K01** (or `No checks on -K01`),
-- and a **Row** button that opens the device's row in **Project ▸ Devices**.
+- and a **Row** button that opens the device's row in **Devices ▸ Devices**.
 
 **Symbol** shows this one drawing of it. Its header names the symbol and its points: `coil A1–A2`, `contact 13–14`,
 or for anything else the symbol's name (`Power supply L, N, PE, +, -`):
@@ -88,8 +88,7 @@ symbol. A cable shows the same editor as Wiring ▸ Cables.
 
 ## The project's own values
 
-Project values are not in the panel: they are in **Settings** (project menu, the project name at the
-top left):
+Project values are not in the panel: they are in **Settings** (**File ▸ Settings**, or the gear in the title bar):
 
 - **Project info** (Settings ▸ **Project info**): Name, Project title, Project number, Drawing number, Customer, Site, Company, Status, the
   functions and locations list, the defaults for new pages, and **Other properties** (free name and
@@ -141,7 +140,9 @@ reversing pair) or `auxiliary_block`. `unlinkdevices {"link":"<id>"}` removes it
   once with `"devices":[…]` (each value is checked as it would be on one device).
 - A device's datasheet values are `setprop` keys too: `size` (`45x90x75`, width x height x depth in mm, or `45x90` when the depth is not known; it shows as `—`,
   never invented), `mounting` (`rail`, `plate`, `door`, `wall` or `elsewhere`), `cut_out` (`22.5` for a round hole, `92x92` for a
-  rectangle), `behind` (`48`, mm: how far a device in a door or a wall reaches behind it) and, on a terminal strip only, `pitch` (`5.2`). An empty value clears it. The
+  rectangle), `behind` (`48`, mm: how far a device in a door or a wall reaches behind it) and, on a terminal strip only, `pitch` (`5.2`). An empty value clears it.
+  `shape` (`box`, `round`, `stepped` or `custom`), `nose`, `shoulder` and `blocks` are its [shape](panel-layout.md#shape), and
+  `terminals_top`, `terminals_bottom`, `terminals_left` and `terminals_right` are the [terminals as printed](panel-layout.md#terminals-as-printed). The
   [panel layout](panel-layout.md) draws a device's footprint from them. The Device tab's **Datasheet values**
   fold edits them.
 - Its [power](power.md) values are keys of the same kind: `heat_loss` (`12`, W), `current_drawn`,

@@ -11,7 +11,7 @@ use ecad_model::geometry::units::Mm;
 use ecad_model::objects::panel::in_3d::{DeviceIn3d, Picture, ShapeIn3d};
 use ecad_model::objects::panel::{
     Axis, Datasheet, DepthFrom, DeviceSize, Enclosure, Face, FacePt, Mounting, PanelItem, PanelItemKind, PanelPlacement, QuarterTurn, RailProfile,
-    Scale, Shows, Size2, Size3, TrunkingStyle, View,
+    Scale, Shows, Size2, Size3, TrunkingType, View,
 };
 use ecad_model::objects::panel_labels::{LabelKey, LabelLook, LabelPlace, LabelShows, Labelled, Offset};
 use ecad_model::{Device, Document, Form, ListTag, Location, Page, PageKind, PanelItemId, Representation, Role, Subject};
@@ -49,8 +49,8 @@ fn panel(rows: u32, scale: Scale) -> (Document, PictureFiles) {
             let from = FacePt::new(20.0, level);
             item(2 * row, PanelItemKind::Rail { from, length, axis, profile: RailProfile::Ts35x7_5, part: Default::default() });
             let (from, width, depth) = (FacePt::new(20.0, level - 85.0), Mm(40.0), Mm(80.0));
-            let style = TrunkingStyle::Slotted;
-            item(2 * row + 1, PanelItemKind::Trunking { from, length, axis, width, depth, style, part: Default::default() });
+            let trunking_type = TrunkingType::Slotted;
+            item(2 * row + 1, PanelItemKind::Trunking { from, length, axis, width, depth, trunking_type, part: Default::default() });
             for col in 0..ACROSS {
                 let n = u128::from(row * ACROSS + col);
                 let which = (col % 4) as usize;

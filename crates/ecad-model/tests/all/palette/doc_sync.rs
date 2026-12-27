@@ -83,9 +83,6 @@ fn constants() -> BTreeMap<String, Vec<String>> {
     }
     put("sheet.selection_fill".into(), vec![format!("{} %", sheet::SELECTION_FILL_PERCENT)]);
     put("sheet.preview_fill".into(), vec![format!("{} %", sheet::PREVIEW_FILL_PERCENT)]);
-    put("sheet.thumbnail_paper".into(), vec![sheet::THUMBNAIL_PAPER.to_token()]);
-    put("sheet.preview_paper".into(), vec![sheet::PREVIEW_PAPER.to_token()]);
-    put("sheet.thumbnail_ink".into(), vec![sheet::THUMBNAIL_INK.to_token()]);
     for (name, cat) in [("wire.power", wire::POWER), ("wire.dc_24v", wire::DC_24V), ("wire.pe", wire::PE)] {
         put(name.into(), vec![wire_colors(cat.paper), wire_colors(cat.dark)]);
     }
@@ -100,7 +97,7 @@ fn constants() -> BTreeMap<String, Vec<String>> {
 #[test]
 fn every_drawing_style_row_equals_its_constant() {
     let rows = doc_rows(checked_part(DOC));
-    assert!(rows.len() >= 40, "the Drawing style tables were found ({} rows)", rows.len());
+    assert!(rows.len() >= 37, "the Drawing style tables were found ({} rows)", rows.len());
     let expected = constants();
     let mut seen = BTreeMap::new();
     let mut problems = Vec::new();

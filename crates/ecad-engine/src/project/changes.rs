@@ -425,7 +425,7 @@ impl Project {
         if pg.command_running() {
             return Err(ProjectError::refused("finish or cancel the current command first"));
         }
-        // A past state shown read-only takes no edit, from the person or an agent.
+        // A past state or a sample shown read-only takes no edit, from the person or an agent.
         if let Some(m) = self.view_refusal() {
             return Err(ProjectError::of(ErrorKind::ReadOnly, m));
         }
@@ -437,9 +437,10 @@ impl Project {
     }
 
     /// The refusal of every write while a revision or a point of the history is open read-only
-    /// ([`crate::pages::commands::sheets::RevisionView::refusal`]); `None` otherwise.
-    pub(crate) fn view_refusal(&self) -> Option<String> {
-        self.display.revision_view.as_ref().map(crate::pages::commands::sheets::RevisionView::refusal)
+    /// ([`crate::pages::commands::sheets::RevisionView::refusal`]), or a sample is ([`crate::samples`]); `None` otherwise.
+    pub fn view_refusal(&self) -> Option<String> {
+        let past = self.display.revision_view.as_ref().map(crate::pages::commands::sheets::RevisionView::refusal);
+        past.or_else(|| self.display.sample.then(|| crate::samples::REFUSAL.to_string()))
     }
 
     /// Why the person's edit may not go ahead now: an agent has control of the project. `None` in an agent's own call.

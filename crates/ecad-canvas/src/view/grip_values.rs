@@ -13,7 +13,7 @@
 use egui::{Pos2, Rect, Shape, Stroke, vec2};
 
 use super::cursor::{degrees, distance};
-use super::theme::{self, Tokens};
+use super::theme::{self, Colours};
 use super::{CadApp, typing, value_boxes};
 use crate::own::doc::{EntityKind, Handle};
 use crate::own::geom::Vec2;
@@ -286,8 +286,8 @@ pub(super) fn submit(app: &mut CadApp) -> bool {
 pub(super) fn draw(app: &mut CadApp, p: &egui::Painter) -> bool {
     let dims = fields(app);
     let (Some(xf), Some(c)) = (app.canvas.xf, app.canvas.cursor) else { return false };
-    let t = Tokens::get();
-    let line = Stroke::new(1.0, t.text_dim);
+    let t = Colours::get();
+    let line = Stroke::new(1.0, t.text_2);
     let st = &app.canvas.grip_values;
     let end = xf.to_screen(c);
     let mut lengths = 0.0;
@@ -304,7 +304,7 @@ pub(super) fn draw(app: &mut CadApp, p: &egui::Painter) -> bool {
             m if m.is_angle() => degrees(live),
             _ => distance(live * d.scale),
         };
-        let text = p.layout_no_wrap(given.map_or(live, str::to_owned), theme::small(), if given.is_some() { t.text } else { t.text_faint });
+        let text = p.layout_no_wrap(given.map_or(live, str::to_owned), theme::small(), if given.is_some() { t.text } else { t.text_3 });
         let at = if d.measure.is_angle() {
             let turned = d.measure == Measure::Turned;
             let r = a.distance(end).clamp(24.0, 70.0) * if turned { 1.3 } else { 0.6 };
@@ -321,7 +321,7 @@ pub(super) fn draw(app: &mut CadApp, p: &egui::Painter) -> bool {
             let away = if along.length() > 1e-3 { vec2(-along.y, along.x) / along.length() } else { vec2(0.0, -1.0) } * (24.0 * lengths);
             p.line_segment([a + away, end + away], line);
             for from in [a, end] {
-                p.line_segment([from + away * 0.2, from + away * 1.1], Stroke::new(1.0, t.text_faint));
+                p.line_segment([from + away * 0.2, from + away * 1.1], Stroke::new(1.0, t.text_3));
             }
             a + away + along * (0.25 + 0.25 * f32::min(lengths, 2.0))
         };

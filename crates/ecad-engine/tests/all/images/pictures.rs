@@ -43,7 +43,7 @@ pub(super) fn line_art(w: u32, h: u32) -> Vec<u8> {
     file(drawing(w, h, false), Format::Png)
 }
 
-pub(super) fn logo(w: u32, h: u32) -> Vec<u8> {
+pub(crate) fn logo(w: u32, h: u32) -> Vec<u8> {
     file(drawing(w, h, true), Format::Png)
 }
 

@@ -199,8 +199,7 @@ fn the_cable_is_drawn_end_to_end_in_its_core_colours() {
     };
     let wires_before = wires(&h);
     assert!(wires_before.iter().any(|(c, f)| !c.is_empty() && !f.is_empty()), "both ends have a wire: {wires_before:?}");
-    h.get_by_label("Swap ends").click();
-    h.run_steps(6);
+    crate::shell::on_the_demo::from_panel(&mut h, "Cable", "Swap ends");
     let crossed: Vec<(String, String)> = wires_before.iter().map(|(c, f)| (f.clone(), c.clone())).collect();
     assert_eq!(wires(&h), crossed, "the two ends' wire columns swap");
     assert!(doc(&mut h).cables()[&w01].from_end.is_some(), "written to the project");

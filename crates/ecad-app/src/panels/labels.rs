@@ -10,12 +10,13 @@ use ecad_electrical::reports::Owner;
 use ecad_engine::panel::draw::PanelObject;
 use ecad_engine::project::Mapped;
 use ecad_model::objects::panel_labels::{LabelKey, LabelLook, LabelPlace, LabelShows, Labelled};
-use ecad_model::{DeviceId, PageId, PageKind, PanelItemId, Subject};
+use ecad_model::{DeviceId, PageId, PageKind, PanelItemId};
 use ecad_widgets::control::Select;
 use eframe::egui;
 
 use crate::commands::ribbon::LabelRun;
 use crate::inspector::widgets as w;
+use crate::panels::busbar::Lies;
 use crate::shell::app::App;
 use ecad_text_macros::tr;
 
@@ -33,6 +34,8 @@ pub struct LabelsView {
     number: Option<String>,
     /// The fitted plate it stands on, where its side has one to choose.
     pub(crate) stands: Option<StandsOn>,
+    /// Where it lies, for a busbar laid across devices.
+    pub(crate) lies: Option<Lies>,
     /// Its part was taken off the BOM: it has no number, and none is missing.
     left_out: bool,
 }
@@ -94,7 +97,7 @@ fn picked(t: &mut App) -> Picked {
         let (Some(shown), doc) = (p.pages.get(&page), p.ledger.document()) else { return };
         for h in selection {
             let Some(Mapped::Panel(of)) = shown.map.get(h) else { continue };
-            if let Some(Subject::Device(d)) = of.footprint().and_then(|r| doc.representations().get(&r)).map(|r| r.subject) {
+            if let Some(d) = of.device(doc) {
                 if !out.devices.contains(&d) {
                     out.devices.push(d);
                 }
@@ -120,7 +123,8 @@ pub(crate) fn view(t: &mut App) -> Option<LabelsView> {
     p.read(&mut t.cad.session, |p, _| {
         let doc = p.ledger.document();
         let shown = doc.pages().get(&page).filter(|p| matches!(p.kind, PageKind::PanelLayout { .. }))?;
-        let of = Labelled::Footprint(ecad_electrical::panel::footprint_of(doc, device)?.rep);
+        let footprint = ecad_electrical::panel::footprint_of(doc, device).map(|f| Labelled::Footprint(f.rep));
+        let of = footprint.or_else(|| ecad_electrical::panel::busbar_place(doc, device).map(|(i, _)| Labelled::Item(i)))?;
         // As last brought up to date, and brought up to date after this frame while it is shown.
         let refs = p.last_reports().unwrap_or_else(|| p.reports()).bom_refs(doc);
         let label = |shows| shown.panel_labels.shown(LabelKey { of, shows });
@@ -132,6 +136,7 @@ pub(crate) fn view(t: &mut App) -> Option<LabelsView> {
             bom_ref: label(LabelShows::BomRef),
             number,
             stands: StandsOn::of(doc, device),
+            lies: Lies::of(doc, device),
             left_out: ecad_electrical::reports::left_out(doc, Owner::Device(device)),
         })
     })

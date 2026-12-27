@@ -28,7 +28,7 @@ use std::f32::consts::TAU;
 
 use egui::epaint::{Mesh, Vertex, WHITE_UV};
 use egui::{Color32, Context, Id, Order, Pos2, Rect, Sense, Shape, Stroke, WidgetInfo, pos2, vec2};
-use {crate::tokens::Icon, crate::tokens::radius, crate::tokens::space, crate::tokens::ui_type, crate::tokens::wheel};
+use {crate::tokens::Icon, crate::tokens::fade, crate::tokens::radius, crate::tokens::space, crate::tokens::ui_type, crate::tokens::wheel};
 
 /// Most rows a slot's list shows at once.
 pub const MAX_LIST: usize = 8;
@@ -201,8 +201,8 @@ pub fn show(ctx: &Context, w: &mut Wheel, chip: &str, slots: &[Option<SlotSpec>;
             let on = hovered == Some(i) || w.list == Some(i);
             let (fill, ink) = match slot {
                 None => (crate::color(s.panel), crate::color(s.text_3)),
-                Some(sp) if sp.greyed.is_some() => (crate::color(s.panel), crate::color(s.text_3).gamma_multiply(0.6)),
-                Some(_) if on => (crate::color(s.accent), Color32::WHITE),
+                Some(sp) if sp.greyed.is_some() => (crate::color(s.panel), crate::color(s.text_3).gamma_multiply(fade::QUIET)),
+                Some(_) if on => (crate::color(s.accent), crate::color(s.on_accent)),
                 Some(_) => (crate::color(s.panel), crate::color(s.text)),
             };
             painter.add(sector(w.center, i, fill));
@@ -406,11 +406,11 @@ fn tip_rect(ctx: &Context, center: Pos2, i: usize, sp: &SlotSpec) -> Rect {
     let c = slot_center(center, i);
     let title = crate::fonts::font(ctx, ui_type::BODY_EMPHASIS);
     let small = crate::fonts::font(ctx, ui_type::SMALL);
-    let label_w = ctx.fonts_mut(|f| f.layout_no_wrap(sp.label.clone(), title, Color32::WHITE).size().x);
+    let label_w = ctx.fonts_mut(|f| f.layout_no_wrap(sp.label.clone(), title, Color32::PLACEHOLDER).size().x);
     let (w, h) = match &sp.greyed {
         None => ((label_w + 2.0 * space::M).min(TIP_W), 30.0),
         Some(why) => {
-            let text_h = ctx.fonts_mut(|f| f.layout(why.clone(), small, Color32::WHITE, TIP_W - 2.0 * space::M).size().y);
+            let text_h = ctx.fonts_mut(|f| f.layout(why.clone(), small, Color32::PLACEHOLDER, TIP_W - 2.0 * space::M).size().y);
             (TIP_W, 2.0 * space::S + 22.0 + text_h + if sp.next.is_some() { 32.0 } else { 0.0 })
         }
     };
@@ -440,11 +440,19 @@ fn step(ui: &egui::Ui, r: &egui::Response, key: egui::Key) -> bool {
     ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, key))
 }
 
-/// Where the chip that names the object goes: above the ring.
+/// Where the chip that names the object goes: above the ring and above the top slot's name, which keeps its place over its
+/// slot. The chip is there whether that slot has an action or not, so it stands in one place on every wheel.
 fn chip_rect(ctx: &Context, center: Pos2, chip: &str) -> Rect {
     let font = crate::fonts::font(ctx, ui_type::BODY_EMPHASIS);
-    let text = ctx.fonts_mut(|f| f.layout_no_wrap(chip.to_string(), font, Color32::WHITE).size());
-    Rect::from_center_size(pos2(center.x, center.y - wheel::OUTER_RADIUS - space::L - 6.0), text + vec2(2.0 * space::M, space::S))
+    let size = ctx.fonts_mut(|f| f.layout_no_wrap(chip.to_string(), font, Color32::PLACEHOLDER).size()) + vec2(2.0 * space::M, space::S);
+    let bottom = center.y - wheel::OUTER_RADIUS - space::XS - name_size(ctx, "X").y - space::XS;
+    Rect::from_min_size(pos2(center.x - size.x / 2.0, bottom - size.y), size)
+}
+
+/// How large a slot's name `label` is, with the ground it stands on.
+fn name_size(ctx: &Context, label: &str) -> egui::Vec2 {
+    let small = crate::fonts::font(ctx, ui_type::SMALL);
+    ctx.fonts_mut(|f| f.layout_no_wrap(label.to_string(), small, Color32::PLACEHOLDER).size()) + vec2(2.0 * space::S, space::XS)
 }
 
 /// Where the wheel's words are: the chip, each slot's name, then the open list.
@@ -486,7 +494,7 @@ fn list_beside(ctx: &Context, center: Pos2, i: usize, sp: &SlotSpec, names: &[(u
     let c = slot_center(center, i);
     let screen = ctx.content_rect().shrink(space::S);
     let font = crate::fonts::font(ctx, ui_type::BODY_EMPHASIS);
-    let text = |r: &Row| ctx.fonts_mut(|f| f.layout_no_wrap(r.label.clone(), font.clone(), Color32::WHITE).size().x);
+    let text = |r: &Row| ctx.fonts_mut(|f| f.layout_no_wrap(r.label.clone(), font.clone(), Color32::PLACEHOLDER).size().x);
     let mark = if rows.iter().any(opens) { space::L } else { 0.0 };
     let w = rows.iter().map(text).fold(0.0, f32::max) + 2.0 * (space::L + space::XS) + mark;
     let w = w.max(LIST_W).min(screen.width());
@@ -526,7 +534,7 @@ fn list_beside(ctx: &Context, center: Pos2, i: usize, sp: &SlotSpec, names: &[(u
 fn more_rect(ctx: &Context, rows: &[String], at: Rect) -> Rect {
     let screen = ctx.content_rect().shrink(space::S);
     let font = crate::fonts::font(ctx, ui_type::BODY_EMPHASIS);
-    let text = |r: &String| ctx.fonts_mut(|f| f.layout_no_wrap(r.clone(), font.clone(), Color32::WHITE).size().x);
+    let text = |r: &String| ctx.fonts_mut(|f| f.layout_no_wrap(r.clone(), font.clone(), Color32::PLACEHOLDER).size().x);
     let w = (rows.iter().map(text).fold(0.0, f32::max) + 2.0 * (space::L + space::XS)).max(MORE_W);
     let h = (rows.len().min(MAX_LIST) as f32) * ROW_H + space::S;
     let x = if at.right() + w <= screen.right() { at.right() } else { (at.left() - w).max(screen.left()) };
@@ -567,43 +575,32 @@ fn ring(center: Pos2, a0: f32, a1: f32, fill: Color32) -> Shape {
 }
 
 /// Where each slot's name goes: outside the ring beside its slot, away from the centre (to its right on the right
-/// half, to its left on the left half); the top slot's beside the chip, which sits above it. Kept on screen.
+/// half, to its left on the left half, over the top slot and under the bottom one). Kept on screen.
 fn name_rects(ctx: &Context, center: Pos2, chip: &str, slots: &[Option<SlotSpec>; 8]) -> Vec<(usize, Rect)> {
-    let small = crate::fonts::font(ctx, ui_type::SMALL);
     let chip = chip_rect(ctx, center, chip);
     let screen = ctx.content_rect();
     let mut out = Vec::new();
     for (i, slot) in slots.iter().enumerate() {
         let Some(sp) = slot else { continue };
-        let text = ctx.fonts_mut(|f| f.layout_no_wrap(sp.label.clone(), small.clone(), Color32::WHITE).size());
-        let size = text + vec2(2.0 * space::S, space::XS);
+        let size = name_size(ctx, &sp.label);
         let a = (i as f32 * 360.0 / wheel::SLOTS as f32).to_radians();
         let dir = vec2(a.sin(), -a.cos());
         let at = center + dir * (wheel::OUTER_RADIUS + space::XS);
-        let r = if i == 0 {
-            // Level with the chip, right of it; left of it where the window ends too soon.
-            let y = center.y - wheel::OUTER_RADIUS - space::L - 6.0;
-            let right = chip.right() + space::S;
-            let left = chip.left() - space::S - size.x;
-            let x = if right + size.x > screen.right() && left >= screen.left() { left } else { right };
-            Rect::from_min_size(pos2(x, y - size.y / 2.0), size)
+        let x = if dir.x > 0.3 {
+            at.x
+        } else if dir.x < -0.3 {
+            at.x - size.x
         } else {
-            let x = if dir.x > 0.3 {
-                at.x
-            } else if dir.x < -0.3 {
-                at.x - size.x
-            } else {
-                at.x - size.x / 2.0
-            };
-            let y = if dir.y < -0.3 {
-                at.y - size.y
-            } else if dir.y > 0.3 {
-                at.y
-            } else {
-                at.y - size.y / 2.0
-            };
-            Rect::from_min_size(pos2(x, y), size)
+            at.x - size.x / 2.0
         };
+        let y = if dir.y < -0.3 {
+            at.y - size.y
+        } else if dir.y > 0.3 {
+            at.y
+        } else {
+            at.y - size.y / 2.0
+        };
+        let r = Rect::from_min_size(pos2(x, y), size);
         // On screen: moved in from an edge rather than cut.
         let dx = (screen.left() - r.left()).max(0.0) + (screen.right() - r.right()).min(0.0);
         let dy = (screen.top() - r.top()).max(0.0) + (screen.bottom() - r.bottom()).min(0.0);
@@ -639,6 +636,24 @@ mod tests {
                     assert!(!tip.intersects(icon), "slot {i}'s tooltip covers slot {j}'s icon");
                 }
             }
+        }
+    }
+
+    /// The top slot's name stands over its slot as the bottom one's stands under it, and the object's name is above it: a long
+    /// name of the object moves no slot's name aside.
+    #[test]
+    fn the_top_name_is_over_its_slot_and_the_chip_above_it() {
+        let ctx = Context::default();
+        let mut out = ctx.run_ui(egui::RawInput::default(), |_| {});
+        out.textures_delta.clear();
+        let c = pos2(500.0, 400.0);
+        let slots: [Option<SlotSpec>; 8] = std::array::from_fn(|_| Some(SlotSpec::new("Edit size", Icon::Edit)));
+        for chip in ["X1", "Connector pin pair on the hopper supply"] {
+            let names = name_rects(&ctx, c, chip, &slots);
+            let (top, bottom, chip) = (names[0].1, names[4].1, chip_rect(&ctx, c, chip));
+            assert!((top.center().x - c.x).abs() < 0.5 && (bottom.center().x - c.x).abs() < 0.5, "{top:?} {bottom:?}");
+            assert!(((c.y - top.bottom()) - (bottom.top() - c.y)).abs() < 0.5, "as far above the ring as the other is below it");
+            assert!(chip.bottom() < top.top() && (chip.center().x - c.x).abs() < 0.5, "{chip:?} over {top:?}");
         }
     }
 

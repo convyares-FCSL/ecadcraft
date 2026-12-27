@@ -579,7 +579,13 @@ pub(crate) fn panel_item_label(it: &ecad_model::PanelItem) -> String {
         K::CutOut { .. } => "cut-out".to_string(),
         K::Dimension { axis, .. } => format!("dimension {}", axis.word()),
         K::FittedPlate { usage, size, .. } => format!("{} {}x{}", usage.name(), size.width.0, size.height.0),
-        K::Busbar { from, to, .. } => format!("busbar {} to {}", from.short(), to.short()),
+        K::Busbar { device, ends, edge, .. } => {
+            let across = match ends {
+                ecad_model::objects::panel::BusbarEnds::Auto => "auto".to_string(),
+                ecad_model::objects::panel::BusbarEnds::Between { from, to } => format!("{} to {}", from.short(), to.short()),
+            };
+            format!("busbar {} {across}, {}", device.short(), edge.word())
+        }
     };
     let own = format!("{what} on the {}", it.face.word());
     match &it.in_3d {

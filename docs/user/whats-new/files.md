@@ -1,5 +1,13 @@
 ## Files and Home
 
+- **Home shows your projects as pictures.** Each project on the list has a small picture, its folder and when you last worked on
+  it, and the one you pick shows the page it was left on, its pages and its checks. It opens at that page.
+- **A star keeps a project at the top** of Home, and fifty projects are listed.
+- **Home says when work was kept out of a file**, for example by a power cut, and opens the project to put it back.
+- **A project whose file has moved can be found again** from Home, or taken off the list. ECAD checks that it is the same project.
+- **Samples: Open and Use.** Open shows a sample to look round in, with nothing in it changed. Use makes a project of your own
+  from it.
+- What's new shows each change in full, and Help has its own place under it.
 - **Open** and **Save As** use your system's own file dialogs; Save As can make a new folder.
 - **Open** keeps the project you have open until you choose another file; **Cancel** keeps it.
 - Every path you give (exports, Background, CSV and DXF imports, a copied standard) is chosen with **Choose…** in the system's dialog, never typed.

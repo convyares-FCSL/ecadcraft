@@ -783,7 +783,7 @@ impl Op {
             }
             Op::ModifyConnectionPoint { id, before, after } => {
                 if !before.same_point(after) {
-                    return Err(pre(format!("connection point {id}: only its role, polarity and not used mark change")));
+                    return Err(pre(format!("connection point {id}: only its role, polarity, not used mark, heading and seat change")));
                 }
                 let x = doc.connection_points.get_mut(id).ok_or_else(|| pre(format!("connection point {id} does not exist")))?;
                 if checked && *before != *x {

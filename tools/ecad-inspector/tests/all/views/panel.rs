@@ -203,6 +203,7 @@ fn panel_records_are_shown_raw_and_readable() {
                         datasheet: Box::new(Datasheet {
                             // A size from a front view: no depth.
                             size: Some(ecad_model::objects::panel::DeviceSize::new(45.0, 90.0, None)),
+                            shape: None,
                             mounting: Some(Mounting::Door),
                             cut_out: Some(CutOutShape::Round { diameter: Mm(22.5) }),
                             behind: Some(Mm(48.0)),

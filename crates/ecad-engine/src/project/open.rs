@@ -5,12 +5,12 @@ use crate::project::*;
 
 /// What a project with no file starts from: its ledger, ID streams, ID, layer `0`, and the head it
 /// counts as unsaved from.
-pub(super) struct Fresh {
-    pub(super) ledger: Ledger,
-    pub(super) ids: IdAllocator,
-    pub(super) id: ProjectId,
-    pub(super) layer: LayerId,
-    pub(super) baseline: u64,
+pub(crate) struct Fresh {
+    pub(crate) ledger: Ledger,
+    pub(crate) ids: IdAllocator,
+    pub(crate) id: ProjectId,
+    pub(crate) layer: LayerId,
+    pub(crate) baseline: u64,
 }
 
 impl Project {
@@ -55,7 +55,7 @@ impl Project {
 
     /// A project with no file from `fresh`, its pages in `pages` (the first is opened in `s`),
     /// attached as their owner.
-    pub(super) fn assemble(
+    pub(crate) fn assemble(
         s: &mut Session, name: &str, fresh: Fresh, persistence: Persistence, pages: &[PageId],
     ) -> Result<ProjectHandle, ProjectError> {
         let Fresh { ledger, ids, id, layer, baseline } = fresh;
@@ -110,6 +110,7 @@ impl Project {
                 goto_ring: None,
                 shown: None,
                 revision_view: None,
+                sample: false,
                 comparison: None,
             },
             counts: super::parts::Counts {
@@ -230,6 +231,7 @@ impl Project {
                 goto_ring: None,
                 shown: None,
                 revision_view: None,
+                sample: false,
                 comparison: None,
             },
             counts: super::parts::Counts {
@@ -427,6 +429,7 @@ impl Project {
                 goto_ring: None,
                 shown: None,
                 revision_view: None,
+                sample: false,
                 comparison: None,
             },
             counts: super::parts::Counts {
@@ -497,6 +500,18 @@ pub struct Opening {
 }
 
 impl Opening {
+    /// What was read is a sample to look round in ([`crate::samples`]): nothing in it can be changed. Opening it asks
+    /// nothing of the person unless it is damaged.
+    pub(crate) fn as_sample(&mut self) -> Result<(), crate::file::ProjectFileError> {
+        let mut p = crate::access::try_lock(&self.project).map_err(|e| crate::file::ProjectFileError::Other(e.to_string()))?;
+        p.display.sample = true;
+        if p.storage.open_report.as_ref().is_none_or(|r| r.damage.is_none()) {
+            p.storage.open_plain = true;
+            self.summary = self.summary.lines().next().unwrap_or_default().to_string();
+        }
+        Ok(())
+    }
+
     /// Show the project's first page in `s`: the handle, and what opening found, in words.
     ///
     /// # Errors

@@ -6,7 +6,7 @@ goes is in "Where docs go" in [`../HOW-WE-WORK.md`](../HOW-WE-WORK.md).
 
 - [roadmap.md](roadmap.md): **the one list** of what is planned, open or put off, numbered, release by release.
 - Contributing: [`../CONTRIBUTING.md`](../CONTRIBUTING.md), how to build, test and get a pull request reviewed.
-- [images/](images/): the screenshots the repository README shows, made from the demo project.
+- [images/](images/): the pictures of the repository README and the user guides, made from the demo project.
 
 ## Open briefs
 
@@ -106,6 +106,7 @@ docs below and the brief moves to the archive.
   [importing lists](design/lists.md), [interaction](design/interaction.md), [nets](design/nets.md),
   [numbering](design/numbering.md),
   [object model](design/object-model.md), [panel labels](design/panel-labels.md),
-  [a panel from 3D](design/panel-from-3d.md), [side views of a cabinet](design/panel-side-views.md), [PLC](design/plc.md),
+  [a panel from 3D](design/panel-from-3d.md), [side views of a cabinet](design/panel-side-views.md),
+  [comb busbars, shapes and types on a panel](design/panel-items.md), [PLC](design/plc.md),
   [references](design/references.md), [saving](design/saving.md), [styles](design/styles.md),
   [terminal strips](design/terminal-strips.md), [UI](design/ui.md), [views](design/views.md).

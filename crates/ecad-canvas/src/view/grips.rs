@@ -5,7 +5,7 @@
 use egui::{Pos2, Rect, Stroke, vec2};
 
 use super::CadApp;
-use super::theme::Tokens;
+use super::theme::Colours;
 use super::xf::Xf;
 use crate::own::doc::{Entity, EntityKind, Handle};
 use crate::own::geom::Vec2;
@@ -60,17 +60,17 @@ pub(super) fn draw(app: &mut CadApp, p: &egui::Painter, xf: &Xf, rect: Rect, poi
     if !idle && !dragging {
         return;
     }
-    let t = Tokens::get();
+    let t = Colours::get();
     for g in shown(app, xf).into_iter().filter(|g| rect.contains(g.rect.center())) {
         let fill = if app.canvas.hot_grips.contains(&(g.of, g.index)) {
-            t.grip_hot
+            t.held
         } else if pointer.is_some_and(|at| g.rect.expand(2.0).contains(at)) {
-            t.grip_warm
+            t.near
         } else {
-            t.grip
+            t.selection
         };
         p.rect_filled(g.rect, 0.0, fill);
-        p.rect_stroke(g.rect, 0.0, Stroke::new(1.0, t.grip_outline), egui::StrokeKind::Middle);
+        p.rect_stroke(g.rect, 0.0, Stroke::new(1.0, t.ink), egui::StrokeKind::Middle);
     }
 }
 

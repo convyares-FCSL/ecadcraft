@@ -3,7 +3,8 @@
 //!
 //! # Semantics
 //! - A device is drawn with its outline from 3D, from the right the same one mirrored, all of it in one: what stands before the door and what
-//!   is behind. A box of its size stands in while there is none that fits ([`Views::from_side`]). The page's Device detail changes neither.
+//!   is behind. While there is none that fits ([`Views::from_side`]) a box of its size stands in, or the outline of the parts its shape gives it. The page's Device
+//!   detail changes none of them.
 //! - An outline stands where the sizes put the device: on its rail or its face, or as far through the door as 3D has it. What is measured and said
 //!   comes from the sizes alone, with an outline as without.
 //! - The nearest to whoever looks covers what is behind it. A device's parts are its footprint's, so a click on one selects the device
@@ -25,7 +26,7 @@ use ecad_electrical::panel::labels::{self, Around, Box2, Wanted};
 use ecad_electrical::panel::layout::{BELOW_FACES, FaceLayout, HeightAt};
 use ecad_electrical::panel::part_view::PartView;
 use ecad_electrical::panel::patch::{Block, Front, turned_back};
-use ecad_electrical::panel::{Footprint, footprints};
+use ecad_electrical::panel::{Footprint, footprint_area, footprints};
 use ecad_electrical::wires::label_grid::Grid;
 use ecad_model::look::TextKind;
 use ecad_model::objects::panel::{Axis, DepthFrom, Face, FacePt, View};
@@ -65,15 +66,22 @@ pub(super) fn views(doc: &Document, e: EnclosureId, enc: &Enclosure, sheet: &She
     let found = findings(doc, e, enc, &depth);
     let named = found.named.iter().map(|(i, n)| (*i, Language::of(doc).said(n))).collect::<Vec<_>>();
     let standing: BTreeMap<RepresentationId, Footprint> = footprints(doc, e).into_iter().map(|f| (f.rep, f)).collect();
-    let sides: Vec<Option<Side<'_>>> = depth.solids.iter().map(|s| Side::of(doc, sheet.views, &standing, s)).collect();
+    let sides: Vec<Option<Side<'_>>> = things(&depth).map(|parts| Side::of(doc, sheet.views, &standing, parts)).collect();
     for from in shown {
         view(doc, e, enc, from, &depth, &sides, &found, &named, sheet, out);
     }
 }
 
+/// The solids of each thing in turn: a device with a shape has one for each part of it.
+fn things(depth: &Depth) -> impl Iterator<Item = &[Solid]> {
+    depth.solids.chunk_by(|a, b| a.of == b.of)
+}
+
 /// The outline of a device from the cabinet's left, and where it stands.
 struct Side<'a> {
     view: &'a PartView,
+    /// What the whole device covers of its face, whatever parts its shape has.
+    area: Rect,
     /// It is drawn the other way round than 3D gave it.
     mirrored: bool,
     /// From where to where it reaches out of its face, less than 0 behind it.
@@ -81,8 +89,10 @@ struct Side<'a> {
 }
 
 impl<'a> Side<'a> {
-    /// That of `s`; `None` when its box stands in.
-    fn of(doc: &Document, views: &'a Views, standing: &BTreeMap<RepresentationId, Footprint>, s: &Solid) -> Option<Side<'a>> {
+    /// That of the device of `parts`; `None` when its box or its shape stands in.
+    fn of(doc: &Document, views: &'a Views, standing: &BTreeMap<RepresentationId, Footprint>, parts: &[Solid]) -> Option<Side<'a>> {
+        // The deepest part is as deep as the device.
+        let s = parts.iter().max_by(|a, b| a.depth.unwrap_or(0.0).total_cmp(&b.depth.unwrap_or(0.0)))?;
         let Thing::Device(_, rep) = s.of else { return None };
         let f = standing.get(&rep)?;
         let (view, mirrored) = views.from_side(doc, f, s.whole()?)?;
@@ -94,40 +104,56 @@ impl<'a> Side<'a> {
         } else {
             s.from + deep
         };
-        Some(Side { view, mirrored, reach: (to - deep, to) })
+        Some(Side { view, area: footprint_area(doc, f), mirrored, reach: (to - deep, to) })
     }
 }
 
-/// A box of the view: all of a solid, or the part of it whose depth is known or not.
+/// A piece of the view: all of a thing, or what of it is before or behind its face.
 struct Piece<'a> {
-    /// Its solid, by its place in the list.
+    /// Its thing's first solid, by its place in the list.
     of: usize,
-    at: Box3,
+    /// Its boxes, seen as one.
+    at: Vec<Box3>,
     /// Its place and its depth are known.
     known: bool,
     /// Nobody typed its own depth.
     blank: bool,
-    /// The outline drawn in place of the box.
+    /// The outline drawn in place of its one box.
     side: Option<&'a Side<'a>>,
+}
+
+impl Piece<'_> {
+    /// The ends of it from left to right in the cabinet.
+    fn x(&self) -> (f64, f64) {
+        self.at.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), b| (lo.min(b.x().0), hi.max(b.x().1)))
+    }
 }
 
 /// What is drawn of `depth` in `cabinet`, which has a place for its plate, with the depth a blank one is drawn with.
 fn pieces<'a>(cabinet: &Cabinet<'_>, depth: &Depth, sides: &'a [Option<Side<'a>>], room_known: bool, nominal: f64) -> Vec<Piece<'a>> {
     let mut out = Vec::new();
-    for (of, s) in depth.solids.iter().enumerate() {
-        let known = room_known || s.face != Face::Plate;
-        let side = sides.get(of).and_then(Option::as_ref).filter(|_| known);
-        let mut add = |from: f64, to: f64, blank: bool| {
-            if let Some(at) = cabinet.boxed(s.face, &s.area, (from, to)).filter(|_| to > from) {
-                out.push(Piece { of, at, known: known && !blank, blank, side });
+    let mut of = 0;
+    for (parts, side) in things(depth).zip(sides) {
+        let known = room_known || parts.iter().all(|s| s.face != Face::Plate);
+        let side = side.as_ref().filter(|_| known);
+        let mut add = |reach: &dyn Fn(&Solid) -> (f64, f64), blank: bool| {
+            let boxed = |s: &Solid| Some(reach(s)).filter(|(from, to)| to > from).and_then(|r| cabinet.boxed(s.face, &s.area, r));
+            let at: Vec<Box3> = parts.iter().filter_map(boxed).collect();
+            if !at.is_empty() {
+                out.push(Piece { of, at, known: known && !blank, blank, side: None });
             }
         };
-        if let Some(side) = side {
-            add(side.reach.0, side.reach.1, false);
-            continue;
+        match side {
+            Some(side) => {
+                let at = parts.first().and_then(|s| cabinet.boxed(s.face, &side.area, side.reach));
+                out.extend(at.map(|b| Piece { of, at: vec![b], known, blank: false, side: Some(side) }));
+            }
+            None => {
+                add(&|s| (s.from, s.from + s.depth.unwrap_or(nominal)), parts.iter().any(|s| s.depth.is_none()));
+                add(&|s| (-s.behind.unwrap_or(nominal), 0.0), parts.iter().any(|s| s.behind.is_none()));
+            }
         }
-        add(s.from, s.from + s.depth.unwrap_or(nominal), s.depth.is_none());
-        add(-s.behind.unwrap_or(nominal), 0.0, s.behind.is_none());
+        of += parts.len();
     }
     out
 }
@@ -163,12 +189,13 @@ fn view(
     let mut pieces = pieces(&cabinet, depth, sides, room_known, nominal);
     // The one furthest from whoever looks first.
     match from {
-        DepthFrom::Left => pieces.sort_by(|a, b| b.at.x().0.total_cmp(&a.at.x().0)),
-        DepthFrom::Right => pieces.sort_by(|a, b| a.at.x().1.total_cmp(&b.at.x().1)),
+        DepthFrom::Left => pieces.sort_by(|a, b| b.x().0.total_cmp(&a.x().0)),
+        DepthFrom::Right => pieces.sort_by(|a, b| a.x().1.total_cmp(&b.x().1)),
     }
     let part_of = |p: &Piece| {
         Some(match depth.solids.get(p.of)?.of {
             Thing::Device(_, rep) => (PanelObject::Footprint(rep), FOOTPRINT_WEIGHT, Tone::Ink),
+            Thing::Busbar(_, id) => (PanelObject::Item(id), FOOTPRINT_WEIGHT, Tone::Ink),
             Thing::Run(id) => (PanelObject::Item(id), THIN_WEIGHT, Tone::Ink2),
         })
     };
@@ -177,18 +204,20 @@ fn view(
         let first = out.len();
         let Some((of, weight, tone)) = part_of(p) else { return Vec::new() };
         let (linetype, tone) = if p.known { (CONTINUOUS, tone) } else { (DASHED, Tone::Missing) };
-        let r = place(&p.at);
+        let covers: Vec<Rect> = p.at.iter().map(&place).collect();
         let mut pen = Pen { l, draw, on, of, out: &mut *out };
-        if let Some(side) = p.side {
+        if let (Some(side), Some(r)) = (p.side, covers.first()) {
             pen.side(side.view, r.centre(), side.mirrored != (from == DepthFrom::Right), !over);
             return Seen::on(out.get(first..).unwrap_or(&[]), draw).front.outline;
         }
         if !over {
-            pen.blank(&r);
+            covers.iter().for_each(|r| pen.blank(r));
         }
-        pen.rect(&r, weight, linetype, tone);
+        for path in ecad_electrical::panel::shape::outline(&covers) {
+            pen.closed(path.into_iter().map(|(x, y)| FacePt::new(x, y)), weight, linetype, tone);
+        }
         if !over && is_trunking(of) {
-            pen.hatch(&r);
+            covers.iter().for_each(|r| pen.hatch(r));
         }
         Vec::new()
     };
@@ -212,7 +241,8 @@ fn view(
         let (a, b) = if from == DepthFrom::Left { (front, deep) } else { (0.0, deep - front) };
         pen.dimension(FacePt::new(a, y), FacePt::new(b, y), Axis::Horizontal, 0.0, None, Tone::Ink2);
     }
-    let boxes: Vec<(usize, Box2)> = pieces.iter().enumerate().filter_map(|(i, p)| Some((i, l.view_box(on, &place(&p.at))?))).collect();
+    let boxes: Vec<(usize, Box2)> =
+        pieces.iter().enumerate().flat_map(|(i, p)| p.at.iter().filter_map(move |b| Some((i, l.view_box(on, &place(b))?)))).collect();
     let mut names = Names { l, draw, on, boxes: Grid::default(), rims, written: Vec::new() };
     boxes.iter().for_each(|(i, b)| names.boxes.insert(*b, (*i, *b)));
     names.tags(&pieces, &boxes, named, enc, from, &part_of, out);
@@ -225,7 +255,7 @@ struct Names<'a> {
     l: &'a FaceLayout,
     draw: &'a DrawStyles,
     on: View,
-    /// The boxes by where they are, each with its place in the drawing order.
+    /// The boxes by where they are, each with the place of its piece in the drawing order.
     boxes: Grid<(usize, Box2)>,
     /// The outline drawn in place of each box, by the same place; empty for a box.
     rims: Vec<Vec<(Pt, Pt)>>,
@@ -321,7 +351,8 @@ impl Names<'_> {
         let says = Language::of(doc).say("depth?").to_string();
         for (i, at) in boxes.iter().rev() {
             let Some(p) = pieces.get(*i).filter(|p| p.blank) else { continue };
-            let Some((of @ PanelObject::Footprint(_), ..)) = part_of(p) else { continue };
+            // A rail and a trunking run have their depth; a device or a busbar may be waiting for it.
+            let Some((of, ..)) = part_of(p) else { continue };
             self.on_box(*i, *at, &says, TextKind::ManufacturerPartNo, Tone::Missing, of, out);
         }
     }

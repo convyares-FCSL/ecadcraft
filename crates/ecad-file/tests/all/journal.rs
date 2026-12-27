@@ -3,6 +3,7 @@
 //! journal is refused or cut to its valid prefix, never a panic.
 
 use ecad_file::chain::{self, ChainKind, Hash};
+use ecad_file::compact::Names;
 use ecad_file::journal::{self, FileHead, Header, JournalError, Writer};
 use ecad_file::schema::BranchId;
 use ecad_model::*;
@@ -34,24 +35,32 @@ fn branch() -> [u8; 16] {
     BranchId::main_of(PROJECT.0).0
 }
 
+/// The names known after transaction `seq` of `ledger`.
+fn names_at(ledger: &Ledger, seq: u64) -> Names {
+    let mut names = Names::default();
+    for tx in ledger.log().iter().take_while(|t| t.seq <= seq) {
+        ecad_file::record::bytes(tx, &mut names).unwrap();
+    }
+    names
+}
+
 /// The chain value after transaction `seq` of `ledger` (from the project's seed).
 fn chain_at(ledger: &Ledger, seq: u64) -> Hash {
     let mut prev = chain::seed(ChainKind::Project, PROJECT.0);
-    for tx in ledger.log().iter().take_while(|t| t.seq <= seq) {
-        let canonical = ecad_file::canonical::canonical(&ecad_file::record::tx_value(tx, &prev).unwrap()).unwrap();
-        prev = chain::tx_hash(&canonical);
+    for record in records_of(ledger.log()).iter().take(usize::try_from(seq).unwrap()) {
+        prev = chain::tx_hash(&prev, record);
     }
     prev
 }
 
 fn head_at(ledger: &Ledger, seq: u64) -> FileHead {
-    FileHead { project: PROJECT, branch: branch(), seq, chain: chain_at(ledger, seq) }
+    FileHead { project: PROJECT, branch: branch(), seq, chain: chain_at(ledger, seq), names: names_at(ledger, seq) }
 }
 
 /// A journal at `path` continuing `ledger` at `base`, holding every transaction after it.
 fn write(path: &std::path::Path, ledger: &Ledger, base: u64) -> Writer {
     let header = Header { project: PROJECT, branch: branch(), base_seq: base, base_chain: chain_at(ledger, base) };
-    let mut w = Writer::create(path, &header).unwrap();
+    let mut w = Writer::create(path, &header, names_at(ledger, base)).unwrap();
     w.append(ledger.log()).unwrap();
     w
 }
@@ -66,7 +75,7 @@ fn what_is_written_reads_back_after_the_files_head() {
     assert_eq!(w.head(), head);
     // Saved through 4 after the journal started: only 5.. are offered.
     let r = journal::read(&path, &head_at(&l, 4)).unwrap().unwrap();
-    assert_eq!(r.txs, l.log().iter().filter(|t| t.seq > 4).cloned().collect::<Vec<_>>());
+    assert_eq!(r.txs, recorded(&l.log()[4..]));
     assert_eq!(r.cut, None);
     // No journal: nothing.
     assert_eq!(journal::read(&dir.path("none.journal"), &head_at(&l, 4)).unwrap(), None);
@@ -97,7 +106,7 @@ fn a_torn_last_frame_ends_the_prefix_without_being_called_damage() {
         let mut minus: Vec<Transaction> = l.log().to_vec();
         minus.pop();
         let header = Header { project: PROJECT, branch: branch(), base_seq: 0, base_chain: chain_at(&l, 0) };
-        Writer::create(&shorter, &header).unwrap().append(&minus).unwrap();
+        Writer::create(&shorter, &header, Names::default()).unwrap().append(&minus).unwrap();
         std::fs::read(&shorter).unwrap().len()
     };
     let head = head_at(&l, 0);
@@ -125,7 +134,7 @@ fn a_damaged_frame_is_cut_with_its_reason() {
         b[at] ^= 0x5a;
         let r = journal::check(&b, &head).unwrap();
         assert!((r.txs.len() as u64) < l.head(), "flip at {at}");
-        assert_eq!(r.txs[..], l.log()[..r.txs.len()], "flip at {at}");
+        assert_eq!(r.txs, recorded(&l.log()[..r.txs.len()]), "flip at {at}");
     }
 }
 
@@ -152,16 +161,16 @@ fn a_journal_that_does_not_belong_is_refused() {
     let bytes = std::fs::read(&path).unwrap();
     let head = head_at(&l, 1);
     let cases: Vec<(&str, FileHead, JournalError)> = vec![
-        ("another project", FileHead { project: ProjectId(7), ..head }, JournalError::OtherProject),
-        ("another branch", FileHead { branch: [9; 16], ..head }, JournalError::OtherBranch),
-        ("a file older than the journal", FileHead { seq: 0, chain: chain_at(&l, 0), ..head }, JournalError::Ahead { base: 1, head: 0 }),
-        ("another history at the base", FileHead { chain: [3; 32], ..head }, JournalError::Diverged(1)),
-        ("another history later", FileHead { seq: 2, chain: [3; 32], ..head }, JournalError::Diverged(2)),
+        ("another project", FileHead { project: ProjectId(7), ..head.clone() }, JournalError::OtherProject),
+        ("another branch", FileHead { branch: [9; 16], ..head.clone() }, JournalError::OtherBranch),
+        ("a file older than the journal", FileHead { seq: 0, chain: chain_at(&l, 0), ..head.clone() }, JournalError::Ahead { base: 1, head: 0 }),
+        ("another history at the base", FileHead { chain: [3; 32], ..head.clone() }, JournalError::Diverged(1)),
+        ("another history later", FileHead { seq: 2, chain: [3; 32], ..head.clone() }, JournalError::Diverged(2)),
     ];
     for (what, file, expected) in cases {
         assert_eq!(journal::check(&bytes, &file).unwrap_err(), expected, "{what}");
     }
-    for bad in [&b""[..], b"no header at all", b"ecad-journal/2 x\n", &[0xff; 5000][..]] {
+    for bad in [&b""[..], b"no header at all", b"ecad-journal/2 x\n", b"ecad-journal/3 x\n", &[0xff; 5000][..]] {
         assert_eq!(journal::check(bad, &head).unwrap_err(), JournalError::Header);
     }
 }
@@ -194,7 +203,7 @@ fn writing_resumes_after_the_transactions_kept() {
     let l = ledger(5);
     let short: Vec<Transaction> = l.log().iter().filter(|t| t.seq <= 3).cloned().collect();
     let header = Header { project: PROJECT, branch: branch(), base_seq: 0, base_chain: chain_at(&l, 0) };
-    Writer::create(&path, &header).unwrap().append(&short).unwrap();
+    Writer::create(&path, &header, Names::default()).unwrap().append(&short).unwrap();
     let r = journal::read(&path, &head_at(&l, 1)).unwrap().unwrap();
     assert_eq!(r.txs.len(), 2);
     // Keep the first of the two, then go on: the second is cut off and written again with the rest.
@@ -202,7 +211,7 @@ fn writing_resumes_after_the_transactions_kept() {
     assert_eq!(w.head(), 2);
     w.append(l.log()).unwrap();
     let again = journal::read(&path, &head_at(&l, 1)).unwrap().unwrap();
-    assert_eq!(again.txs, l.log().iter().filter(|t| t.seq > 1).cloned().collect::<Vec<_>>());
+    assert_eq!(again.txs, recorded(&l.log()[1..]));
 }
 
 #[test]
@@ -211,7 +220,7 @@ fn a_full_journal_refuses_the_batch_and_keeps_what_it_holds() {
     let path = dir.path("a.ecad.journal");
     let l = ledger(4);
     let header = Header { project: PROJECT, branch: branch(), base_seq: 0, base_chain: chain_at(&l, 0) };
-    let mut w = Writer::create(&path, &header).unwrap();
+    let mut w = Writer::create(&path, &header, Names::default()).unwrap();
     w.limit(l.head() - 1);
     let first: Vec<Transaction> = l.log().iter().filter(|t| t.seq < l.head()).cloned().collect();
     w.append(&first).unwrap();
@@ -229,7 +238,7 @@ fn reopening_after_a_failed_write_goes_on_after_what_was_confirmed() {
     let path = dir.path("a.ecad.journal");
     let l = ledger(4);
     let header = Header { project: PROJECT, branch: branch(), base_seq: 0, base_chain: chain_at(&l, 0) };
-    let mut w = Writer::create(&path, &header).unwrap();
+    let mut w = Writer::create(&path, &header, Names::default()).unwrap();
     let first: Vec<Transaction> = l.log().iter().filter(|t| t.seq <= 2).cloned().collect();
     w.append(&first).unwrap();
     // Part of a write that failed reached the file.
@@ -239,7 +248,7 @@ fn reopening_after_a_failed_write_goes_on_after_what_was_confirmed() {
     w.reopen().unwrap();
     w.append(l.log()).unwrap();
     let r = journal::read(&path, &head_at(&l, 0)).unwrap().unwrap();
-    assert_eq!(r.txs, l.log().to_vec(), "every transaction once, nothing lost");
+    assert_eq!(r.txs, recorded(l.log()), "every transaction once, nothing lost");
     assert_eq!(r.cut, None);
 }
 
@@ -250,7 +259,7 @@ fn whatever_part_of_an_unflushed_tail_reached_the_disk_the_flushed_changes_read_
     let path = dir.path("a.ecad.journal");
     let l = ledger(6);
     let header = Header { project: PROJECT, branch: branch(), base_seq: 0, base_chain: chain_at(&l, 0) };
-    let mut w = Writer::create(&path, &header).unwrap();
+    let mut w = Writer::create(&path, &header, Names::default()).unwrap();
     let first: Vec<Transaction> = l.log().iter().filter(|t| t.seq <= 2).cloned().collect();
     w.append(&first).unwrap();
     let flushed = usize::try_from(w.written_bytes()).unwrap();
@@ -259,9 +268,10 @@ fn whatever_part_of_an_unflushed_tail_reached_the_disk_the_flushed_changes_read_
     }
     let whole = std::fs::read(&path).unwrap();
     let from = head_at(&l, 0);
+    let log = recorded(l.log());
     let read = |b: &[u8]| {
         let r = journal::check(b, &from).unwrap();
-        assert!(r.txs.len() >= 2 && l.log().starts_with(&r.txs), "a run from the first, with all that was flushed");
+        assert!(r.txs.len() >= 2 && log.starts_with(&r.txs), "a run from the first, with all that was flushed");
         r.cut
     };
     for at in (flushed..whole.len()).step_by(41) {
@@ -286,7 +296,7 @@ fn a_journal_opened_again_after_a_failed_flush_has_every_change_until_they_are_w
     let path = dir.path("a.ecad.journal");
     let l = ledger(4);
     let header = Header { project: PROJECT, branch: branch(), base_seq: 0, base_chain: chain_at(&l, 0) };
-    let mut w = Writer::create(&path, &header).unwrap();
+    let mut w = Writer::create(&path, &header, Names::default()).unwrap();
     w.write(l.log()).unwrap();
     assert!(w.flush().is_some());
     let whole = std::fs::read(&path).unwrap();

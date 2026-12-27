@@ -68,7 +68,7 @@ if need be; the first of any other length is the last. The fingerprint is of the
 | `enclosure` | `enc-…` | The file's enclosure. |
 | `kind` | word | `rail` or `trunking`. |
 | `profile` | word or `null` | Rails only, and not written for trunking: `ts35x7.5`, `ts35x15`, `ts15`; `null` for another. ECAD then names the rail and does not place it. |
-| `style` | word or `null` | Trunking only, and not written for a rail: `slotted`, `closed`, `tray`; `null` is taken as `slotted`, and said. |
+| `style` | word or `null` | Trunking only, and not written for a rail: `slotted`, `closed`, `tray`; `null` is taken as `slotted`, and said. A run with a type name of your own in ECAD keeps it while this is `slotted` or `null`. |
 | `face`, `from`, `axis` | word, [x, y], word | `from` is the left or bottom end, on the centre line. |
 | `length`, `width`, `depth` | mm | More than 0. The length is what the BOM cuts. |
 | `length_from` | word | `measured` or `worked_out`. |

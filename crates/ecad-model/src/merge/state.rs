@@ -501,7 +501,7 @@ pub fn name_of(docs: &[&Document], obj: Obj) -> String {
             Some(crate::objects::panel::PanelItemKind::Rail { .. }) => format!("Rail {}", x.short()),
             Some(crate::objects::panel::PanelItemKind::Trunking { .. }) => format!("Trunking {}", x.short()),
             Some(crate::objects::panel::PanelItemKind::CutOut { .. }) => format!("Cut-out {}", x.short()),
-            Some(crate::objects::panel::PanelItemKind::Busbar { .. }) => format!("Busbar {}", x.short()),
+            Some(crate::objects::panel::PanelItemKind::Busbar { device, .. }) => format!("{} on its panel", name_of(docs, Obj::Device(*device))),
             Some(crate::objects::panel::PanelItemKind::FittedPlate { .. }) => format!("Fitted plate {}", x.short()),
             Some(crate::objects::panel::PanelItemKind::Dimension { .. }) | None => format!("Dimension {}", x.short()),
         },

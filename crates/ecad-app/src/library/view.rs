@@ -22,7 +22,7 @@ impl App {
     /// The Library's main view this frame.
     pub(crate) fn library_view(&mut self, ui: &mut egui::Ui, main: Rect) {
         self.library_tab_sync();
-        let sheet = self.shell.state.sheet.tokens();
+        let sheet = ecad_widgets::SHELL.page;
         let writable = self.project_open() && self.writable();
         if let Some(b) = self.library.builder.as_mut() {
             let acts = crate::shell::in_rect(ui, main, builder::BUILDER, |ui| builder::show(ui, main, b, sheet, writable));

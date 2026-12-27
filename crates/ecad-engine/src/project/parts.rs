@@ -93,6 +93,8 @@ pub struct Display {
     pub shown: Option<crate::pointer::shown::Shown>,
     /// The revision opened read-only.
     pub revision_view: Option<crate::pages::commands::sheets::RevisionView>,
+    /// It is a sample, open to look at only ([`crate::samples`]).
+    pub sample: bool,
     /// The revisions Compare holds, while it is open.
     pub comparison: Option<crate::history::compare::Comparison>,
     /// Closing the page window leaves the project open with no active page instead of closing the

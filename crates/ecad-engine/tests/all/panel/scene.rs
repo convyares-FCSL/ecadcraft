@@ -8,7 +8,7 @@ use ecad_model::geometry::units::Mm;
 use ecad_model::objects::panel::in_3d::{DeviceIn3d, DrawingFingerprint, EnclosureIn3d, LinkTo3d, PART_VIEW_MEDIA, Picture, ShapeIn3d, SheetIn3d};
 use ecad_model::objects::panel::{
     Axis, CutOutShape, Datasheet, DeviceSize, Enclosure, Face, FacePt, Mounting, PanelItem, PanelItemKind, PanelPlacement, QuarterTurn, RailProfile,
-    Scale, Size2, Size3, TrunkingStyle,
+    Scale, Size2, Size3, TrunkingType,
 };
 use ecad_model::objects::underlay::{Asset, AssetHash};
 use ecad_model::{
@@ -133,10 +133,10 @@ pub(crate) fn scene(scale: Scale) -> (Document, BTreeMap<AssetHash, Asset>) {
             |id, kind| p.panel_items.insert(id, PanelItem { enclosure: ENC, face: Face::Plate, kind, note: None, plate: None, in_3d: None });
         let from = FacePt::new(20.0, 600.0);
         item(RAIL, PanelItemKind::Rail { from, length: Mm(490.0), axis: Axis::Horizontal, profile: RailProfile::Ts35x7_5, part: Default::default() });
-        let (width, depth, style) = (Mm(60.0), Mm(80.0), TrunkingStyle::Slotted);
+        let (width, depth, trunking_type) = (Mm(60.0), Mm(80.0), TrunkingType::Slotted);
         let from = FacePt::new(20.0, 440.0);
         let axis = Axis::Horizontal;
-        item(DUCT, PanelItemKind::Trunking { from, length: Mm(490.0), axis, width, depth, style, part: Default::default() });
+        item(DUCT, PanelItemKind::Trunking { from, length: Mm(490.0), axis, width, depth, trunking_type, part: Default::default() });
         item(FAN, PanelItemKind::CutOut { at: FacePt::new(160.0, 220.0), shape: CutOutShape::Rect { width: Mm(60.0), height: Mm(40.0) } });
         for (d, view) in devices.iter().zip(pictures) {
             let size = d.size.map(|[w, h, t]| DeviceSize::new(w, h, Some(t)));

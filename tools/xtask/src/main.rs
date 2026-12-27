@@ -14,9 +14,11 @@
 //!   the work is. Every workspace member has a README with the standard sections. Each family of
 //!   rules is a module: [`mod@layers`], [`ui_style`], [`drawn_text`], [`errors`], [`readme`] and the
 //!   `*_guards` modules; this file holds the shared source helpers and the commands.
+//! - `licences`: the licence of every package ECAD is built from, and the notices of what is copied into it
+//!   (see [`mod@licences`]).
 //! - `lint`: every check of `ci` except the tests. `doc`: the API docs with every rustdoc warning an error, run by
 //!   hand (before a docs change lands, and at the end gate), not part of `lint` or `ci`.
-//! - `ci`: fmt, clippy `-D warnings`, tests (the slow set included), layers. ECAD is
+//! - `ci`: fmt, clippy `-D warnings`, tests (the slow set included), layers, licences. ECAD is
 //!   desktop-only, so there is no wasm build.
 //! - `bench`: the project load benchmark, release build, run on demand only. It is
 //!   deliberately not part of `ci`; arguments after `bench` are passed to `ecad-bench`.
@@ -52,9 +54,11 @@ mod clean;
 mod drawn_text;
 mod engine_guards;
 mod errors;
+mod guide_pictures;
 mod history_guards;
 mod i18n;
 mod layers;
+mod licences;
 mod pin_guards;
 mod readme;
 mod readme_shots;
@@ -238,7 +242,7 @@ fn layers() -> Result<(), String> {
 }
 
 /// Every check of [`ci`] except the tests: formatting, clippy with all targets and features and
-/// with the default ones, and layers. The QA gate's CI runs this in one job
+/// with the default ones, layers and licences. The QA gate's CI runs this in one job
 /// and the tests in sharded nextest jobs (`.github/workflows/ci.yml`), so a check added here
 /// reaches CI without a workflow change.
 fn lint() -> Result<(), String> {
@@ -247,7 +251,10 @@ fn lint() -> Result<(), String> {
     run(Command::new(cargo).args(["fmt", "--all", "--check"]).current_dir(&root))?;
     run(Command::new(cargo).args(["clippy", "--workspace", "--all-targets", "--all-features", "--", "-D", "warnings"]).current_dir(&root))?;
     run(Command::new(cargo).args(["clippy", "--workspace", "--", "-D", "warnings"]).current_dir(&root))?;
-    layers()
+    layers()?;
+    // The licence check reads the packages of every platform; a build brings only those of its own.
+    run(Command::new(cargo).args(["fetch", "--locked"]).current_dir(&root))?;
+    licences::licences(&[])
 }
 
 /// The workspace's API docs with every rustdoc warning an error: private items included, as most
@@ -269,7 +276,7 @@ fn ci() -> Result<(), String> {
     run(Command::new(env!("CARGO")).args(["test", "--workspace", "--all-features", "--", "--include-ignored"]).current_dir(ecad_root()?))
 }
 
-const USAGE: &str = "usage: cargo xtask <layers|lint|doc|ci|bench|bench-gate|demo|release|test-changed|clean-builds|i18n>
+const USAGE: &str = "usage: cargo xtask <layers|licences|lint|doc|ci|bench|bench-gate|demo|release|test-changed|clean-builds|i18n>
   i18n report [--lang fr|de] [--all] | export --lang fr|de [--out PATH] [--csv] | import --lang fr|de PATH [--dry-run] | fold-pending [--dry-run] | rekey [--dry-run]
         the interface catalogs: what each lacks (never fails), the review sheet out, the checked
         sheet back in (docs/developer/languages.md)
@@ -280,7 +287,11 @@ const USAGE: &str = "usage: cargo xtask <layers|lint|doc|ci|bench|bench-gate|dem
         gate; --with-dependents also tests every crate that depends on them (CI runs that on
         pull requests into dev, so workers leave it off); --dry-run only names the crates
   lint
-        every check of ci except the tests: fmt, clippy (all features and default), layers
+        every check of ci except the tests: fmt, clippy (all features and default), layers,
+        licences (after cargo fetch, for the packages of the other platforms)
+  licences
+        the licence of every package in the programs, and of those that only build or test them, on
+        Linux and Windows, against licenses/allowed.json; and the notices ATTRIBUTION.md names
   doc
         the API docs (private items included) with every rustdoc warning an error; run by
         hand before a docs change lands and at the end gate, not part of lint
@@ -295,6 +306,9 @@ const USAGE: &str = "usage: cargo xtask <layers|lint|doc|ci|bench|bench-gate|dem
         retake the main README's pictures from the demo (release build; opens a window and drives it
         over the control channel): the control page as it prints, the window, the panel layout,
         the Reports window; default folder docs/images
+  guide-pictures [--out <folder>]
+        retake the pictures of the user guides, each cut to what its words are about, from the demo and from
+        a new project; opens no window; default folder docs/images/guides
   release
         build ecad-desktop and ecad-mcp as they are given to other people: the paths of this machine
         (the user's folder, cargo's, the checkout's) get neutral names, and the build fails when a
@@ -335,6 +349,9 @@ fn affects_everything(path: &str, workspace: &str) -> bool {
 const READ_BY: &[(&str, &str)] = &[
     // The demo's command list, embedded by `ecad-mcp`'s demo module (`cargo xtask demo`).
     ("examples/", "ecad-mcp"),
+    // The guides and their pictures, embedded by `ecad-app`'s Help, whose tests read them.
+    ("docs/user/", "ecad-app"),
+    ("docs/images/guides/", "ecad-app"),
 ];
 
 /// The workspace members whose tests to run after `changed` (paths relative to the repository
@@ -377,6 +394,11 @@ fn crates_to_test(meta: &Value, repo: &str, changed: &[String], with_dependents:
     }
     let mut hit: BTreeSet<&str> = BTreeSet::new();
     for path in changed.iter().map(|p| norm(p)) {
+        let read_by = path.strip_prefix(workspace.as_str()).and_then(|rest| READ_BY.iter().find(|(folder, _)| rest.starts_with(folder)));
+        if let Some((_, reader)) = read_by {
+            hit.extend(local.iter().find(|(_, name, _)| name == reader).map(|(id, _, _)| id));
+            continue;
+        }
         if path.ends_with(".md") {
             continue;
         }
@@ -387,15 +409,6 @@ fn crates_to_test(meta: &Value, repo: &str, changed: &[String], with_dependents:
         let owner = local.iter().filter(|(_, _, dir)| path.starts_with(dir.as_str())).max_by_key(|(_, _, dir)| dir.len());
         if let Some((id, _, _)) = owner {
             hit.insert(id);
-        } else if let Some(rest) = path.strip_prefix(workspace.as_str()) {
-            // A folder read into a package at build time.
-            for (folder, reader) in READ_BY {
-                if rest.starts_with(folder)
-                    && let Some((id, _, _)) = local.iter().find(|(_, name, _)| name == reader)
-                {
-                    hit.insert(id);
-                }
-            }
         }
     }
     // With dependents: everything that depends on a selected package, to a fixed point (the
@@ -517,12 +530,14 @@ fn work(args: &[String]) -> Result<(), String> {
     let rest = args.get(1..).unwrap_or_default();
     match args.first().map(String::as_str).unwrap_or_default() {
         "layers" => layers(),
+        "licences" => licences::licences(rest),
         "lint" => lint(),
         "doc" => doc(),
         "ci" => ci(),
         "bench" => bench(rest),
         "bench-gate" => bench_gate::bench_gate(rest),
         "demo" => demo(rest),
+        "guide-pictures" => guide_pictures::guide_pictures(rest),
         "readme-shots" => readme_shots::readme_shots(rest),
         "release" => release::release(rest),
         "test-changed" => test_changed(rest),
@@ -783,7 +798,11 @@ mod tests {
             ]
         );
         assert_eq!(pick("crates/ecad-canvas/src/lib.rs"), ["ecad-app", "ecad-bench", "ecad-canvas", "ecad-desktop", "ecad-engine", "ecad-mcp"]);
-        assert!(pick("docs/user/quick-start.md").is_empty());
+        assert!(pick("docs/developer/build.md").is_empty());
+        // The guides and their pictures are embedded by ecad-app.
+        for guide in ["docs/user/quick-start.md", "docs/images/guides/quick-start-circuit.png"] {
+            assert_eq!(pick(guide), pick("crates/ecad-app/src/lib.rs"), "{guide}");
+        }
         // The demo's command list is embedded by ecad-mcp.
         assert_eq!(pick("examples/demo/commands.jsonl"), ["ecad-bench", "ecad-mcp"]);
         assert_eq!(pick("Cargo.toml").len(), meta["workspace_members"].as_array().map_or(0, Vec::len));
@@ -843,7 +862,7 @@ let f = FontId::new(12.0, FontFamily::Proportional);",
             ("let f = egui::FontId::proportional(12.0);", 1),
             ("let f = egui::FontId::monospace(12.0);", 1),
             ("let r = egui::Rounding::same(2.0);", 1),
-            ("let c = theme::Tokens::get().text;", 1),
+            ("let c = theme::Colours::get().text;", 1),
             (
                 "// Color32::from_rgb(1, 2, 3) in a comment
 let c = ecad_widgets::color(SHELL.text);",
@@ -853,6 +872,40 @@ let c = ecad_widgets::color(SHELL.text);",
         ];
         for (text, n) in rows {
             assert_eq!(local_style_places("crates/ecad-app/src/x.rs", text).len(), *n, "{text}");
+        }
+    }
+
+    /// The UI, its kit and the canvas write no colour in, and fade one by a named step; the tables, colours made of what
+    /// another holds, tests and comments are not counted.
+    #[test]
+    fn written_in_colours_and_fades_are_found() {
+        let rows: &[(&str, usize)] = &[
+            ("let c = Color32::from_rgb(1, 2, 3);", 1),
+            ("let c = Color32::from_rgba_unmultiplied(\n    0x10,\n    c.g,\n    c.b,\n    c.a);", 1),
+            ("let c = Color32::from_rgb(c.0, c.1, c.2);", 0),
+            ("let c = egui::Color32::BLACK;", 1),
+            ("let c = Color32::LIGHT_BLUE;", 1),
+            ("let c = Color32::TRANSPARENT; let d = Color32::PLACEHOLDER;", 0),
+            ("fn f(c: Color32) -> Color32 { c }", 0),
+            ("let c = Color32::from_black_alpha(shade);", 1),
+            ("let c = Color32::from_white_alpha(120);", 1),
+            ("let c = Color::hex(0x112233);", 1),
+            ("let c = Rgb(0, 0, 0);", 1),
+            ("let Rgb(r, g, b) = c; let d = Rgb(r, g, b);", 0),
+            ("let c = ink.gamma_multiply(0.6);", 1),
+            ("let c = ink.gamma_multiply(fade::QUIET);", 0),
+            ("let c = ink.at_percent(18);", 1),
+            ("let c = ink.at_percent(s.pill_percent);", 0),
+            ("// Color32::BLACK", 0),
+            ("fn f() {}\n#[cfg(test)]\nmod tests {\n    const C: Color32 = Color32::WHITE;\n}", 0),
+        ];
+        for (text, n) in rows {
+            for rel in ["crates/ecad-app/src/x.rs", "crates/ecad-widgets/src/x.rs", "crates/ecad-canvas/src/view/x.rs"] {
+                assert_eq!(written_colour_places(rel, text).len(), *n, "{rel}: {text}");
+            }
+            for table in ["crates/ecad-widgets/src/tokens/shell.rs", "crates/ecad-canvas/src/view/theme.rs"] {
+                assert_eq!(written_colour_places(table, text).len(), 0, "{table}: {text}");
+            }
         }
     }
 
@@ -1268,7 +1321,7 @@ ui.add_space(4.0);"
         assert_eq!(list.written(&text), text);
     }
 
-    /// Any UI file that uses `egui::TextEdit` or a `ComboBox` fails `layers`: no file is exempt.
+    /// Any UI file that uses `egui::TextEdit`, a `ComboBox` or egui's own tick box fails `layers`: no file is exempt.
     #[test]
     fn a_new_ui_file_with_a_raw_text_edit_fails_layers() {
         let tmp = tempfile::Builder::new().prefix("ecad-xtask-raw-").tempdir().unwrap();
@@ -1296,6 +1349,8 @@ ui.add_space(4.0);"
             raw_control_places("x.rs", "// egui::ComboBox::from_id_salt(1)\nlet c = ecad_widgets::control::Select::new(&mut i, &o, \"n\");").len(),
             0
         );
+        let ticks = "fn f(ui: &mut egui::Ui) {\nui.checkbox(&mut a, \"A\");\nui.add(egui::Checkbox::new(&mut a, \"A\"));\necad_widgets::prim::Checkbox::new(&mut a, \"A\").show(ui);\n}";
+        assert_eq!(raw_control_places("x.rs", ticks).len(), 2, "egui's own tick boxes, not ours");
     }
 
     /// Core and Engine crates may not depend on ECAD's UI kit or the egui family.

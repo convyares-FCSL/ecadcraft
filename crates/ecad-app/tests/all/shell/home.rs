@@ -1,5 +1,5 @@
-//! Home: a greyed row says why when hovered, and the Recent row of the open project counts its pages as
-//! they are now, not as they were when it was last saved.
+//! Home: what it offers and in which order, the open project's card as the project is now, Help, What's new and the
+//! banner after an update. The list itself is in [`super::home_list`].
 
 use crate::common::ById;
 use crate::pages::project_panel::new_app;
@@ -31,66 +31,65 @@ fn home() -> H {
 #[test]
 fn home_offers_only_what_is_built() {
     let mut h = home();
-    assert!(h.query_by_label_contains("Import").is_none(), "Home offers no import");
-    assert!(h.query_by_label_contains("Templates").is_none(), "nor templates");
+    for word in ["Import", "Templates", "Lay out the panel", "Release a revision"] {
+        assert!(h.query_by_label_contains(word).is_none(), "Home offers no {word}");
+    }
     h.get_by_label("Report a problem…").click();
     h.run_steps(4);
     assert!(h.state().dialogs.report.is_some() && h.query_by_label("Open on GitHub").is_some());
 }
 
+/// The side list: what is started, what is read, and what is about ECAD itself, About last.
 #[test]
-fn the_recent_row_of_the_open_project_counts_its_pages_now() {
-    let mut h = home();
-    let dir = std::env::temp_dir().join(format!("ecad home recent {}", ecad_store::disk::unique()));
-    std::fs::create_dir_all(&dir).unwrap();
-    let path = dir.join("recent.ecad").display().to_string();
-    h.state_mut().save_as(&path).expect("saved");
-    h.run_steps(4);
-    let pages = |h: &mut H| h.state_mut().status().map(|s| s.pages).unwrap();
-    let before = pages(&mut h);
-    h.state_mut().cad.run("newpage", serde_json::json!({})).expect("a page");
-    h.run_steps(2);
-    assert_eq!(pages(&mut h), before + 1);
-    h.state_mut().shell.home.view = ecad_app::shell::home::View::Recent;
-    h.state_mut().set_home(true);
-    h.run_steps(6);
-    let now = format!("{} pages", before + 1);
-    let row = h.query_all_by_label_contains("recent, ").find(|n| n.accesskit_node().label().is_some_and(|l| l.starts_with("recent, ")));
-    let row = row.expect("the open project's recent row");
-    let label = row.accesskit_node().label().unwrap_or_default();
-    assert!(label.contains(&now), "{label} counts {now}");
-    let _ = std::fs::remove_dir_all(dir);
+fn the_side_list_has_help_under_whats_new_and_about_last() {
+    let h = home();
+    let wanted = ["New project", "Open project…", "Recent", "Samples", "What's new", "Help", "Settings", "Report a problem…", "About ECAD"];
+    // Those of the title bar are higher than Home.
+    let top = |h: &H, word: &str| {
+        let rows = h.query_all_by_label_contains(word).map(|n| n.rect()).filter(|r| r.left() < 360.0 && r.top() > 100.0);
+        rows.map(|r| r.top()).max_by(f32::total_cmp).unwrap_or_else(|| panic!("{word}: a row"))
+    };
+    let tops: Vec<f32> = wanted.iter().map(|w| top(&h, w)).collect();
+    assert!(tops.is_sorted(), "{wanted:?} at {tops:?}");
 }
 
-/// The open project's Recent row counts its checks now, as the card above it does, not as they were at the
-/// last save: a device placed since adds its checks to the row.
+/// The open project's card counts its pages and its checks now, not as they were when it was last in its file.
 #[test]
-fn the_recent_row_of_the_open_project_counts_its_checks_now() {
+fn the_card_of_the_open_project_counts_its_pages_and_checks_now() {
     let mut h = home();
-    let dir = std::env::temp_dir().join(format!("ecad home checks {}", ecad_store::disk::unique()));
-    std::fs::create_dir_all(&dir).unwrap();
-    let path = dir.join("checks.ecad").display().to_string();
+    let tmp = crate::common::Tmp::new("home-card");
+    let path = tmp.0.join("recent.ecad").display().to_string();
     h.state_mut().save_as(&path).expect("saved");
     h.run_steps(4);
-    let saved = h.state().checks_count();
-    h.state_mut().cad.run("place", serde_json::json!({"symbol": "coil", "at": [60, 150]})).expect("a coil");
-    h.state_mut().cad.run("place", serde_json::json!({"symbol": "coil", "at": [120, 150]})).expect("another");
+    let before = (h.state_mut().status().map(|s| s.pages).unwrap(), h.state().checks_count());
+    h.state_mut().cad.run("newpage", serde_json::json!({})).expect("a page");
+    for x in [60, 120] {
+        h.state_mut().cad.run("place", serde_json::json!({"symbol": "coil", "at": [x, 150]})).expect("a coil");
+    }
     h.run_steps(6);
     let (all, errors) = h.state().checks_count();
-    assert_ne!((all, errors), saved, "the new devices add checks");
-    h.state_mut().shell.home.view = ecad_app::shell::home::View::Recent;
+    assert_ne!((all, errors), before.1, "the new devices add checks");
     h.state_mut().set_home(true);
     h.run_steps(6);
-    let row = h.query_all_by_label_contains("checks, ").find(|n| n.accesskit_node().label().is_some_and(|l| l.starts_with("checks, ")));
-    let label = row.expect("the open project's recent row").accesskit_node().label().unwrap_or_default();
-    let warnings = all - errors;
-    if errors > 0 {
-        assert!(label.contains(&format!("{errors} error")), "{label}: {errors} errors now");
+    assert!(h.query_by_label(&format!("{} pages", before.0 + 1)).is_some());
+    let label = h.get_by_id(ecad_app::shell::home::AT_CHECKS).accesskit_node().label().unwrap_or_default();
+    for (n, word) in [(errors, "error"), (all - errors, "warning")] {
+        assert_eq!(label.contains(word), n > 0, "{label}");
+        assert!(n == 0 || label.contains(&format!("{n} {word}")), "{label}: {n} now");
     }
-    if warnings > 0 {
-        assert!(label.contains(&format!("{warnings} warning")), "{label}: {warnings} warnings now");
-    }
-    let _ = std::fs::remove_dir_all(dir);
+}
+
+/// Nothing worked on here yet: what to start with, in place of an empty list.
+#[test]
+fn the_first_start_offers_what_to_start_with() {
+    let mut h = home();
+    h.state_mut().close_project();
+    h.run_steps(4);
+    assert!(h.state().shell.views.recent.is_empty());
+    assert!(h.query_by_label("No project yet").is_some());
+    h.get_by_id("ecad.home.first.guide").click();
+    h.run_steps(3);
+    assert_eq!((h.state().shell.home.view, h.state().shell.home.guide), (ecad_app::shell::home::View::Learn, 0), "Help, at the quick start");
 }
 
 /// What is typed in Help's search stays Help's: back on the projects, their search is as it was (empty), so no
@@ -147,6 +146,11 @@ fn whats_new_reads_areas_and_changes() {
     let rows: &[(&str, &[(&str, &[&str])])] = &[
         ("## Files\n\n- **Open** uses the `system` dialog.\n- Save says so.\n", &[("Files", &["Open uses the system dialog.", "Save says so."])]),
         ("- Before any area.\n## A\n- one\n## Empty\nprose\n", &[("", &["Before any area."]), ("A", &["one"])]),
+        // A change goes on over its lines, and a link is its words, wherever a line ends.
+        (
+            "## A\n- The **length\n  at the slash** hides. See [Change\n  a list](../a.md#b).\n- two\n\nprose\n",
+            &[("A", &["The length at the slash hides. See Change a list.", "two"])],
+        ),
         ("", &[]),
     ];
     for (text, want) in rows {
@@ -154,7 +158,11 @@ fn whats_new_reads_areas_and_changes() {
             want.iter().map(|(n, c)| Area { name: (*n).to_string(), changes: c.iter().map(|s| (*s).to_string()).collect() }).collect();
         assert_eq!(parse(text), want, "{text:?}");
     }
-    assert!(!ecad_app::shell::whats_new::areas().is_empty(), "this build lists its changes");
+    let areas = ecad_app::shell::whats_new::areas();
+    assert!(!areas.is_empty(), "this build lists its changes");
+    for c in areas.iter().flat_map(|a| &a.changes) {
+        assert!(!c.contains("](") && c.ends_with(['.', '?', '!', ')', ':']), "cut short or a raw link: {c}");
+    }
 }
 
 /// The build is named by its commit: About ECAD and the ? menu show the version and the commit the app is built at.
@@ -186,43 +194,26 @@ fn about_and_the_help_menu_show_the_build_commit() {
 }
 
 #[test]
-fn each_next_step_row_goes_where_it_says() {
+fn the_open_projects_card_goes_back_to_its_page_or_to_its_checks() {
+    use ecad_app::shell::home::{AT_CHECKS, OPEN_PROJECT};
     use ecad_app::shell::{Tab, Workspace};
     let mut h = home();
-    let dir = std::env::temp_dir().join(format!("ecad home steps {}", ecad_store::disk::unique()));
-    std::fs::create_dir_all(&dir).unwrap();
-    let path = crate::checks::ui::demo_file(&dir);
+    let tmp = crate::common::Tmp::new("home-card-steps");
+    let path = crate::checks::ui::demo_file(&tmp.0);
     h.state_mut().close_project();
     h.run_steps(2);
     h.state_mut().open_project(&path).unwrap();
     h.run_steps(4);
-    for (row, workspace, tab) in [
-        ("Lay out the panel", Workspace::Panels, None),
-        ("Release a revision", Workspace::Release, Some(Tab::Revisions)),
-        ("Fix checks", Workspace::Release, Some(Tab::Checks)),
-    ] {
-        h.state_mut().set_workspace(Workspace::Draw);
+    for (button, workspace, tab) in [(OPEN_PROJECT, Workspace::Draw, None), (AT_CHECKS, Workspace::Release, Some(Tab::Checks))] {
+        h.state_mut().set_workspace(Workspace::Devices);
         h.state_mut().set_home(true);
         h.run_steps(6);
-        let at = h
-            .query_all_by_label_contains(row)
-            .map(|n| n.rect().center())
-            .max_by(|a, b| a.y.total_cmp(&b.y))
-            .unwrap_or_else(|| panic!("{row}: a row"));
-        h.event(eframe::egui::Event::PointerMoved(at));
-        for pressed in [true, false] {
-            h.event(eframe::egui::Event::PointerButton {
-                pos: at,
-                button: eframe::egui::PointerButton::Primary,
-                pressed,
-                modifiers: Default::default(),
-            });
-        }
+        h.get_by_id(button).click();
         h.run_steps(6);
-        assert!(!h.state().home_shown(), "{row}: Home closes");
-        assert_eq!(h.state().shell.state.workspace, workspace, "{row}: workspace");
+        assert!(!h.state().home_shown(), "{button}: Home closes");
+        assert_eq!(h.state().shell.state.workspace, workspace, "{button}: workspace");
         if let Some(tab) = tab {
-            assert_eq!(h.state().shell.state.tab(), tab, "{row}: tab");
+            assert_eq!(h.state().shell.state.tab(), tab, "{button}: tab");
         }
     }
 }

@@ -68,7 +68,10 @@ The layout is pure arithmetic from the window's size and the shell state to a re
 - **The right panel is details only, never navigation.** Its rail has one labelled button per tab (Device,
   Layout, Checks); Checks carries a dot when there are problems. While a symbol is being placed, the panel
   describes the device about to be placed and what the click changes.
-- **The sheet colour** (Paper, Follow, Dark) changes the screen only. PDFs and prints always use paper colours.
+- **Themes are one list of tables** (`ecad_widgets::tokens::THEMES`). Each says its name, whether it is light or dark, its colours and
+  the page it goes with; nothing asks for a theme by name, so the bottom bar, Settings and the defaults offer a new one as it
+  is added. The bottom bar lists them all, and Auto. The button at the top right switches between the person's default light and
+  default dark theme, and Auto uses the same two. The page's colour is on screen only: PDFs and prints are always on white.
 - **Settings is a place you visit, not a workspace.** It opens from the project menu over the window, keeps the
   same top and bottom bars, and Esc goes back.
 - **Workspaces change only the main view and the ribbon.** Everything else stays where it is, so nothing is
@@ -87,7 +90,8 @@ it. It has no menus of its own, and letters typed while no command runs start no
 The ribbon's tabs hold the tools in captioned groups (`ecad-app` `commands/ribbon.rs`). In Draw the first tab
 is named after the open page's type (Schematic, Single-line, Report) and holds its tools; Pages, Check and View
 follow. A button shows its icon, its label and its key; a button bound to a tool group starts that group's
-last-used tool, and the group's caption opens the rest of it, every tool the old flyouts listed. Snap, Grid
+last-used tool, and the group's caption opens the rest of it. On every list the groups stand in one order: Rows, Go to, the list's own, Show,
+Data, Report; a button that could never do anything on a list is not on its ribbon. Snap, Grid
 and Ortho are on View, with their popouts on hover. When the groups do not fit they fold into their caption
 button, in a set order, and nothing is cut. What is not built is
 not shown; its roadmap row brings it. A button that does not apply just now stays in place, greyed, with its hover saying why.

@@ -5,16 +5,12 @@ use serde_json::{Value, json};
 use super::params::{bad, hex, say, size_param, str_param, targets};
 use super::select::is_locked;
 use super::then::{SelectThen, Then, finished};
-use crate::own::doc::color::{Color, Rgb};
+use crate::own::doc::color::Color;
 use crate::own::doc::{Fill, FillPattern, Handle, MIN_SPACING};
 use crate::own::session::{Accept, CommandSpec, Input, Prompt, Result, Session, Step};
 
 /// How far apart lines and dots are when nobody says.
 const SPACING: f64 = 2.5;
-/// What a solid fill is when nobody says: light enough to read text over.
-const LIGHT_GREY: Color = Color::True(Rgb(217, 217, 217));
-/// What lines and dots are: a text between them stays readable.
-const GREY: Color = Color::True(Rgb(140, 140, 140));
 const KINDS: [&str; 4] = ["None", "Solid", "Lines", "Dots"];
 
 pub(super) fn specs() -> Vec<CommandSpec> {
@@ -38,7 +34,7 @@ fn named(kind: &str, color: Option<Color>, spacing: f64) -> Option<Option<Fill>>
         "dots" => FillPattern::Dots { spacing },
         _ => return None,
     };
-    let usual = if pattern == FillPattern::Solid { LIGHT_GREY } else { GREY };
+    let usual = if pattern == FillPattern::Solid { Color::LIGHT_GREY } else { Color::GREY };
     Some(Some(Fill { pattern, color: color.unwrap_or(usual), in_place: false }))
 }
 

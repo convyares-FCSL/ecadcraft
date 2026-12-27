@@ -1,4 +1,4 @@
-//! `rail`, `trunking`, `cutout`, `dimension` and `panelbusbar` draw a panel item on a face of an enclosure, or change
+//! `rail`, `trunking`, `cutout` and `dimension` draw a panel item on a face of an enclosure, or change
 //! one (`item`); `deletepanelitem` deletes one.
 //!
 //! # Semantics
@@ -7,13 +7,13 @@
 //! - A rail given a new start carries the footprints on it by as much (its busbars and dimensions follow them), in the
 //!   same transaction; turning one with devices on it is `panelrotate`'s.
 //! - Deleting a rail leaves the footprints on it where they are, no longer on a rail (on the fitted plate the rail stood on,
-//!   if it did), and deletes its busbars, in the same transaction. Deleting a fitted plate leaves what stood on it.
+//!   if it did), and takes the busbars on it off the panel, in the same transaction; each stays in the project. Deleting a fitted plate leaves what stood on it.
 //! - A command that sets a note (or adds an item with one) answers with every note of the enclosure that does not fit
 //!   its page (`not_shown`), so no note goes missing without a word.
 
 use ecad_model::geometry::units::{Mm, number_text};
 use ecad_model::look::Look;
-use ecad_model::objects::panel::{Anchor, Axis, CutOutShape, Face, FacePt, ItemNote, RailProfile, TrunkingStyle, read_mm};
+use ecad_model::objects::panel::{Anchor, Axis, CutOutShape, Face, FacePt, ItemNote, RailProfile, TrunkingType, read_mm};
 use ecad_model::{DeviceId, Document, EnclosureId, Form, IdAllocator, Noun, Op, PanelItem, PanelItemId, PanelItemKind};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -30,6 +30,8 @@ use ecad_model::objects::parts::PartLine;
 
 /// The refusal of a trunking size that does not read.
 pub const TRUNKING_SIZE_WORDS: &str = "A trunking size is width x depth in mm, e.g. 60x80.";
+/// The refusal of a trunking type that does not read.
+pub const TRUNKING_TYPE_WORDS: &str = "A trunking type is slotted, closed, tray, or custom: and a name of at most 64 characters on one line.";
 /// The refusal of a cut-out size that does not read.
 pub const CUT_OUT_SIZE_WORDS: &str = "A cut-out is a diameter (22.5) or width x height (92x92) in mm.";
 /// The refusal of a new item with neither `item` nor `location`.
@@ -87,7 +89,7 @@ pub(super) fn target(
     }
 }
 
-/// The name of item `id` in words (`rail 2`, `trunking 1`, `gland plate 1`, `cut-out`, `dimension`, `busbar -Q1 to -Q3`).
+/// The name of item `id` in words (`rail 2`, `trunking 1`, `gland plate 1`, `cut-out`, `dimension`, `comb busbar -WB1`).
 pub fn item_name(doc: &Document, id: PanelItemId, it: &PanelItem) -> String {
     run_numbers(doc, it.enclosure).into_iter().find(|(r, _)| *r == id).map_or_else(
         || match &it.kind {
@@ -96,16 +98,14 @@ pub fn item_name(doc: &Document, id: PanelItemId, it: &PanelItem) -> String {
             PanelItemKind::Rail { .. } => "rail".to_string(),
             PanelItemKind::Trunking { .. } => "trunking".to_string(),
             PanelItemKind::FittedPlate { usage, .. } => usage.name().to_string(),
-            PanelItemKind::Busbar { from, to, .. } => busbar_words(doc, *from, *to),
+            PanelItemKind::Busbar { device, .. } => busbar_words(doc, *device),
         },
         |(_, n)| n.to_lowercase(),
     )
 }
 
-/// `busbar -Q1 to -Q3`: a busbar by its end devices' tags.
-fn busbar_words(doc: &Document, from: DeviceId, to: DeviceId) -> String {
-    let tag = |d: DeviceId| crate::devices::tags::tag_words(doc, d);
-    format!("busbar {} to {}", tag(from), tag(to))
+fn busbar_words(doc: &Document, device: DeviceId) -> String {
+    format!("comb busbar {}", crate::devices::tags::tag_words(doc, device))
 }
 
 /// What a new item is, in words (`rail TS35 × 7.5, 500 mm`).
@@ -121,7 +121,7 @@ fn new_words(doc: &Document, kind: &PanelItemKind) -> String {
             format!("cut-out {} \u{d7} {}", number_text(width.0, ""), mm(height.0))
         }
         PanelItemKind::Dimension { .. } => "dimension".to_string(),
-        PanelItemKind::Busbar { from, to, .. } => busbar_words(doc, *from, *to),
+        PanelItemKind::Busbar { device, .. } => busbar_words(doc, *device),
         PanelItemKind::FittedPlate { usage, size, .. } => format!("{} {} \u{d7} {}", usage.name(), number_text(size.width.0, ""), mm(size.height.0)),
     }
 }
@@ -134,7 +134,7 @@ fn finish(doc: &Document, look: &'static dyn Look, t: Target, kind: PanelItemKin
 
 /// The reply `message` about item `id` of enclosure `e`, read once committed: with every note of `e` that a page has no
 /// room for, in its words and in `not_shown`.
-fn noted_reply(doc: &Document, look: &dyn Look, id: PanelItemId, e: EnclosureId, message: String) -> PanelItemReply {
+pub(super) fn noted_reply(doc: &Document, look: &dyn Look, id: PanelItemId, e: EnclosureId, message: String) -> PanelItemReply {
     let not_shown = crate::panel::notes::not_shown_words(doc, e, look);
     let message = std::iter::once(message).chain(not_shown.iter().cloned()).collect::<Vec<_>>().join(" ");
     PanelItemReply { item: id, changed: true, message, not_shown }
@@ -258,7 +258,7 @@ pub struct RailParams {
     /// The web address of the company's own place for it, http:// or https:// (empty clears it).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub link: Option<String>,
-    /// Where the BOM lists it: `listed`, `consumables` or `left_out` (null: consumables, as a rail, trunking or busbar is).
+    /// Where the BOM lists it: `listed`, `consumables` or `left_out` (null: consumables, as a rail or trunking is).
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
     pub on_bom: Option<Option<ecad_model::objects::parts::OnBom>>,
     /// The length one piece is sold in, in metres: the BOM then buys whole pieces (null or empty clears it).
@@ -322,9 +322,10 @@ impl Generic for RailCmd {
 }
 
 /// Draws a trunking run on a face of an enclosure, or changes one (`{location, face?, from, length, axis?,
-/// size?, style?}` or `{item, …}`). One transaction.
+/// size?, type?}` or `{item, …}`). One transaction.
 ///
-/// `size` is width x depth in mm (`60x80`); a new run takes the first of the standard's sizes. An empty part field clears it.
+/// `size` is width x depth in mm (`60x80`); a new run takes the first of the standard's sizes. `type` is `slotted` (a new run's),
+/// `closed`, `tray`, or `custom:` and a name of your own (`custom:Halogen-free`). An empty part field clears it.
 #[derive(Serialize, Deserialize, JsonSchema, Default)]
 #[serde(deny_unknown_fields)]
 pub struct TrunkingParams {
@@ -349,9 +350,9 @@ pub struct TrunkingParams {
     /// Width x depth in mm.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub size: Option<String>,
-    /// The type.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub style: Option<TrunkingStyle>,
+    /// The type: `slotted`, `closed`, `tray`, or `custom:` and a name.
+    #[serde(default, rename = "type", skip_serializing_if = "Option::is_none")]
+    pub trunking_type: Option<String>,
     /// The fitted plate it is on, one on the same face (null: none). With none given one that is moved stays on its own while its middle is over it.
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
     pub plate: Option<Option<PanelItemId>>,
@@ -376,7 +377,7 @@ pub struct TrunkingParams {
     /// The web address of the company's own place for it, http:// or https:// (empty clears it).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub link: Option<String>,
-    /// Where the BOM lists it: `listed`, `consumables` or `left_out` (null: consumables, as a rail, trunking or busbar is).
+    /// Where the BOM lists it: `listed`, `consumables` or `left_out` (null: consumables, as a rail or trunking is).
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
     pub on_bom: Option<Option<ecad_model::objects::parts::OnBom>>,
     /// The length one piece is sold in, in metres: the BOM then buys whole pieces (null or empty clears it).
@@ -399,18 +400,22 @@ impl Generic for TrunkingCmd {
         let doc = cx.doc;
         let t = Target { plate: p.plate, ..target(doc, cx.ids, p.item, p.location.as_deref(), p.face)? };
         let first = crate::defaults::panel::sizes(doc).first().copied().unwrap_or((60.0, 80.0));
-        let (from0, length0, axis0, size0, style0, part0) = match t.before.as_ref().map(|b| &b.kind) {
-            Some(PanelItemKind::Trunking { from, length, axis, width, depth, style, part }) => {
-                (Some(*from), Some(*length), *axis, (width.0, depth.0), *style, part.clone())
+        let (from0, length0, axis0, size0, type0, part0) = match t.before.as_ref().map(|b| &b.kind) {
+            Some(PanelItemKind::Trunking { from, length, axis, width, depth, trunking_type, part }) => {
+                (Some(*from), Some(*length), *axis, (width.0, depth.0), trunking_type.clone(), part.clone())
             }
             Some(_) => return Err(wrong_kind("trunking run")),
-            None => (None, None, Axis::default(), first, TrunkingStyle::default(), PartLine::default()),
+            None => (None, None, Axis::default(), first, TrunkingType::default(), PartLine::default()),
         };
         let from = p.from.map(point).or(from0).ok_or_else(|| needs("trunking run", "`from` and `length`"))?;
         let length = p.length.map(Mm).or(length0).ok_or_else(|| needs("trunking run", "`from` and `length`"))?;
         let (width, depth) = match &p.size {
             Some(s) => read_mm(s, 2).map(|v| (v[0], v[1])).ok_or_else(|| CmdError::refused(TRUNKING_SIZE_WORDS))?,
             None => size0,
+        };
+        let trunking_type = match &p.trunking_type {
+            Some(t) => TrunkingType::parse(t).ok_or_else(|| CmdError::refused(TRUNKING_TYPE_WORDS))?,
+            None => type0,
         };
         let typed = PartTyped {
             manufacturer_part_no: p.manufacturer_part_no.as_deref(),
@@ -424,15 +429,7 @@ impl Generic for TrunkingCmd {
             stock_length: p.stock_length.as_ref().map(Option::as_ref),
         };
         let part = part(part0, &typed)?;
-        let kind = PanelItemKind::Trunking {
-            from,
-            length,
-            axis: p.axis.unwrap_or(axis0),
-            width: Mm(width),
-            depth: Mm(depth),
-            style: p.style.unwrap_or(style0),
-            part,
-        };
+        let kind = PanelItemKind::Trunking { from, length, axis: p.axis.unwrap_or(axis0), width: Mm(width), depth: Mm(depth), trunking_type, part };
         finish(doc, cx.look, t, kind)
     }
 }
@@ -630,112 +627,8 @@ impl Generic for DimensionCmd {
     }
 }
 
-/// Lays a busbar across the devices side by side on one rail, or changes one (`{from, to, manufacturer_part_no?, manufacturer?,
-/// supplier_part_no?, description?}` or `{item, …}`). One transaction.
-///
-/// `from` and `to` are the devices at its two ends, by tag or ID: both must be on the panel, on one rail. The busbar
-/// is on that rail; its length is theirs and follows them. `description` is its part in words, as the BOM lists it.
-/// An empty part field clears it.
-#[derive(Serialize, Deserialize, JsonSchema, Default)]
-#[serde(deny_unknown_fields)]
-pub struct PanelbusbarParams {
-    /// The busbar to change.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub item: Option<PanelItemId>,
-    /// The device at one end: a tag or an ID.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub from: Option<String>,
-    /// The device at the other end: a tag or an ID.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub to: Option<String>,
-    /// The part number.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub manufacturer_part_no: Option<String>,
-    /// The manufacturer.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub manufacturer: Option<String>,
-    /// Who it is bought from.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub supplier: Option<String>,
-    /// The supplier part number.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub supplier_part_no: Option<String>,
-    /// Its part in words, as the BOM lists it; with none the BOM says `Busbar`.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub description: Option<String>,
-    /// The web address of the manufacturer's page or document about it, http:// or https:// (empty clears it).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub datasheet: Option<String>,
-    /// The web address of the company's own place for it, http:// or https:// (empty clears it).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub link: Option<String>,
-    /// Where the BOM lists it: `listed`, `consumables` or `left_out` (null: consumables, as a rail, trunking or busbar is).
-    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
-    pub on_bom: Option<Option<ecad_model::objects::parts::OnBom>>,
-    /// The length one piece is sold in, in metres: the BOM then buys whole pieces (null or empty clears it).
-    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
-    pub stock_length: Option<Option<TextOrNumber>>,
-}
-
-/// `panelbusbar`: a busbar across devices on a rail.
-pub enum PanelbusbarCmd {}
-impl Request for PanelbusbarCmd {
-    const ID: &'static str = "panelbusbar";
-    type Params = PanelbusbarParams;
-    type Reply = PanelItemReply;
-}
-
-/// The rail device `d`'s footprint sits on, refused when it is not on the panel or on no rail.
-fn rail_of(doc: &Document, d: DeviceId) -> Result<PanelItemId, CmdError> {
-    let tag = crate::devices::tags::tag_words(doc, d);
-    let f = crate::panel::footprint_of(doc, d).ok_or_else(|| CmdError::refused(format!("{tag} is not on the panel; place it first.")))?;
-    f.place.rail.ok_or_else(|| CmdError::refused(format!("{tag} is on no rail; a busbar lies across devices on one rail.")))
-}
-
-impl Generic for PanelbusbarCmd {
-    const TITLE: &'static str = "Panel Busbar";
-
-    fn run(p: PanelbusbarParams, cx: &mut Cx<'_>) -> Result<Outcome<PanelItemReply>, CmdError> {
-        let doc = cx.doc;
-        let before = match p.item {
-            Some(id) => Some(doc.panel_items().get(&id).cloned().ok_or(CmdError::NotFound(Noun::Object))?),
-            None => None,
-        };
-        let (from0, to0, part0) = match before.as_ref().map(|b| &b.kind) {
-            Some(PanelItemKind::Busbar { from, to, part, .. }) => (Some(*from), Some(*to), part.clone()),
-            Some(_) => return Err(wrong_kind("busbar")),
-            None => (None, None, PartLine::default()),
-        };
-        let device = |t: &Option<String>| -> Result<Option<DeviceId>, CmdError> {
-            t.as_deref().map(|t| crate::connectors::commands::device(doc, Some(t))?.ok_or(CmdError::NotFound(Noun::Object))).transpose()
-        };
-        let from = device(&p.from)?.or(from0).ok_or_else(|| needs("busbar", "`from` and `to`"))?;
-        let to = device(&p.to)?.or(to0).ok_or_else(|| needs("busbar", "`from` and `to`"))?;
-        let rail = rail_of(doc, from)?;
-        if rail_of(doc, to)? != rail {
-            let tag = |d: DeviceId| crate::devices::tags::tag_words(doc, d);
-            return Err(CmdError::refused(format!("{} and {} are on different rails; a busbar lies across one rail.", tag(from), tag(to))));
-        }
-        let on = doc.panel_items().get(&rail).ok_or(CmdError::NotFound(Noun::Object))?;
-        let t = Target { id: p.item.unwrap_or_else(|| cx.ids.fresh()), enclosure: on.enclosure, face: on.face, before, plate: None };
-        let typed = PartTyped {
-            manufacturer_part_no: p.manufacturer_part_no.as_deref(),
-            manufacturer: p.manufacturer.as_deref(),
-            supplier: p.supplier.as_deref(),
-            supplier_part_no: p.supplier_part_no.as_deref(),
-            description: p.description.as_deref(),
-            datasheet: p.datasheet.as_deref(),
-            link: p.link.as_deref(),
-            on_bom: p.on_bom,
-            stock_length: p.stock_length.as_ref().map(Option::as_ref),
-        };
-        let part = part(part0, &typed)?;
-        finish(doc, cx.look, t, PanelItemKind::Busbar { rail, from, to, part })
-    }
-}
-
-/// Deletes a rail, trunking run, cut-out, fitted plate, dimension or busbar (`{item}`). The footprints on a deleted rail stay
-/// where they are, no longer on a rail, and its busbars go with it. What stood on a deleted fitted plate stays where it is, and the plate's own page goes with it.
+/// Deletes a rail, trunking run, cut-out, fitted plate or dimension, or takes a busbar off the panel (`{item}`): the busbar stays in the
+/// project, and is to place again. The footprints on a deleted rail stay where they are, no longer on a rail, and its busbars go off the panel with it. What stood on a deleted fitted plate stays where it is, and the plate's own page goes with it.
 /// One transaction.
 #[derive(Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
@@ -752,7 +645,7 @@ impl Request for DeletePanelItemCmd {
     type Reply = PanelItemReply;
 }
 
-/// The ops of deleting panel item `id`: what is on it taken off it, a rail's busbars deleted, then the item, and the page of a fitted
+/// The ops of deleting panel item `id`: what is on it taken off it, a rail's busbars taken off the panel, then the item, and the page of a fitted
 /// plate.
 ///
 /// # Errors
@@ -802,8 +695,12 @@ impl Generic for DeletePanelItemCmd {
         let book = ecad_model::document::book::Book::of(doc);
         let page = page_with_it(doc, p.item)
             .map_or_else(String::new, |(page, _)| format!(" Its drilling drawing, page {}, is deleted with it.", book.number(doc, page)));
-        let message = format!("Deleted the {name} on {cp}.{stays}{page}");
+        // The place goes, the busbar stays.
+        let (message, label) = match it.busbar() {
+            Some(_) => (format!("Took {name} off {cp}'s panel; it stays in the project."), format!("Take {name} off {cp}'s panel")),
+            None => (format!("Deleted the {name} on {cp}.{stays}{page}"), format!("Delete {name} on {cp}")),
+        };
         let reply = PanelItemReply { item: p.item, changed: true, message, not_shown: Vec::new() };
-        Ok(Outcome::edit(format!("Delete {name} on {cp}"), ops, reply).echo_message())
+        Ok(Outcome::edit(label, ops, reply).echo_message())
     }
 }

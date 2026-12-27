@@ -413,13 +413,13 @@ const views = {
     if (b.error) return msg(b.error, "bad");
     const branch = (lists.log && lists.log.branch) || (info.open && info.open.branch) || "main";
     const names = b.ok.rows.map((r) => r.name);
-    let h = `<h2>Branches</h2>` + table(["Name", "Status", "Head", "Fork", "Rows", "ID"], b.ok.rows.map((r) =>
+    let h = `<h2>Branches</h2>` + table(["Name", "Status", "Head", "Fork", "Steps", "ID"], b.ok.rows.map((r) =>
       `<tr><td>${esc(r.name)}${r.release_line ? ' <span class="pill">release line</span>' : ""}</td><td>${esc(r.status)}</td><td>${esc(r.head)}</td>
        <td>${r.fork ? `${esc(r.fork.parent)} after ${esc(r.fork.seq)}` : "the project root"}</td><td>${esc(r.rows)}</td><td class="mono">${esc(r.id)}</td></tr>`));
     h += `<h2>Log</h2><div class="bar"><label>Branch <select id="logbranch">${names.map((n) => `<option ${n === branch ? "selected" : ""}>${esc(n)}</option>`).join("")}</select></label></div>`;
     h += await paged("log", "log", { branch }, ["#", "Time", "Author", "Kind", "Label", "Ops", "Stored", "Compression", "Record"],
       (r) => `<tr><td>${esc(r.seq)}</td><td>${esc(utc(r.time_ms))}</td><td>${esc(JSON.stringify(r.author))}</td><td>${esc(typeof r.kind === "string" ? r.kind : JSON.stringify(r.kind))}</td>
-        <td>${esc(r.label)}</td><td>${esc(r.ops)}</td><td>${esc(r.stored)}</td><td>${esc(r.compression)}</td>
+        <td>${esc(r.label)}</td><td>${esc(r.ops)}</td><td>${esc(r.stored)}${r.block ? ` (steps ${esc(r.block.first)} to ${esc(r.block.last)})` : ""}</td><td>${esc(r.compression)}</td>
         <td><details data-rec="${esc(r.seq)}"><summary>show</summary><pre class="rec">…</pre></details></td></tr>`);
     const v = await call("versions");
     if (!v.error) {

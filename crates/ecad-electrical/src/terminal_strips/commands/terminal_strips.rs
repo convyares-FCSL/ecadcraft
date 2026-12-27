@@ -210,6 +210,7 @@ pub fn level_symbol(
                 protective_earth: crate::symbols::seeds_pe(d, &td.key),
                 not_used: false,
                 heading: None,
+                seat: None,
                 role: None,
             },
         });

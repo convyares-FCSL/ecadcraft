@@ -137,7 +137,7 @@ pub fn targets(doc: &Document, e: EnclosureId, view: &PanelView, shown: Option<W
         .panel_items()
         .iter()
         .filter(|(_, it)| it.enclosure == e && view.shows_face(it.face))
-        .filter_map(|(id, it)| Some((*id, it, item_rect(&it.kind).or_else(|| crate::panel::busbar_span(doc, it).map(|s| s.over))?)))
+        .filter_map(|(id, it)| Some((*id, it, item_rect(&it.kind).or_else(|| crate::panel::busbar_span(doc, it).map(|s| s.bar))?)))
         .collect();
     let on_view = |face: Face, r: Rect| match &shown {
         Some(w) if w.face != face => None,
@@ -374,8 +374,8 @@ impl Ground {
                 PanelItemKind::CutOut { .. } | PanelItemKind::FittedPlate { .. } => {}
                 PanelItemKind::Dimension { .. } => dimension_box(doc, enc, l, &it.kind, height).into_iter().for_each(|b| g.written.insert(b, b)),
                 PanelItemKind::Busbar { .. } => {
-                    let over = crate::panel::busbar_span(doc, it).and_then(|s| l.box_on_page(it.face, &s.over));
-                    over.into_iter().for_each(|b| g.solid.insert(b, (None, b)));
+                    let bar = crate::panel::busbar_span(doc, it).and_then(|s| l.box_on_page(it.face, &s.bar));
+                    bar.into_iter().for_each(|b| g.solid.insert(b, (None, b)));
                 }
                 PanelItemKind::Rail { .. } | PanelItemKind::Trunking { .. } => {
                     let run = item_rect(&it.kind).and_then(|r| l.box_on_page(it.face, &r));

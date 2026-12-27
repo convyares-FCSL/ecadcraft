@@ -1,8 +1,7 @@
 //! An item's fill and its place from back to front come back the same from a record, an item without them has neither word
 //! in its record, and a fill an item cannot have is a read error. The same for a trunking run or a cut-out of a panel layout page.
 
-use crate::common::style;
-use ecad_file::records::Op as Rec;
+use crate::common::{op_record, read_op, style};
 use ecad_model::*;
 
 const PAGE: PageId = PageId(0x61);
@@ -10,7 +9,7 @@ const LAYER: LayerId = LayerId(0x62);
 
 fn record(item: Item) -> (Op, serde_json::Value) {
     let op = Op::AddItem { id: ItemId(0x63), item };
-    let v = serde_json::to_value(Rec::from(&op)).unwrap();
+    let v = op_record(&op);
     (op, v)
 }
 
@@ -20,7 +19,7 @@ fn circle() -> Item {
 
 /// Whether the record reads: it decodes, and the project it makes keeps the document's rules.
 fn reads(v: &serde_json::Value) -> bool {
-    let Some(op) = serde_json::from_value::<Rec>(v.clone()).ok().and_then(|r| Op::try_from(r).ok()) else { return false };
+    let Some(op) = read_op(v, &Document::default()).ok() else { return false };
     let mut doc = Document::default();
     let setup = [
         Op::AddPage { id: PAGE, page: Page::titled("Fills").unwrap(), index: 0 },
@@ -37,7 +36,7 @@ fn a_fill_and_an_order_come_back_from_a_record() {
     for pattern in [FillPattern::Solid, FillPattern::Lines { spacing: 2.5 }, FillPattern::Dots { spacing: 0.1 }] {
         let (op, v) = record(Item { fill: Some(ShapeFill { pattern, color: Color::Rgb(0xD9_D9D9) }), order: -2, ..circle() });
         assert!(reads(&v), "{v}");
-        assert_eq!(Op::try_from(serde_json::from_value::<Rec>(v).unwrap()).unwrap(), op);
+        assert_eq!(read_op(&v, &Document::default()).unwrap(), op);
     }
     let (_, plain) = record(circle());
     assert!(reads(&plain) && plain["AddItem"]["item"].get("fill").is_none() && plain["AddItem"]["item"].get("order").is_none(), "{plain}");
@@ -57,9 +56,9 @@ fn the_look_of_a_panel_item_comes_back_from_its_pages_record() {
     let looks = [(PanelItemId(1), ItemLook { fill: own, order: -1 }), (PanelItemId(2), ItemLook { fill: ItemFill::None, order: 0 })];
     let page = Page { panel_looks: looks.into_iter().collect(), ..Page::titled("Panel").unwrap() };
     let op = Op::AddPage { id: PAGE, page, index: 0 };
-    let v = serde_json::to_value(Rec::from(&op)).unwrap();
+    let v = op_record(&op);
     assert!(v.to_string().contains(r#"{"fill":"none"}"#), "an order of 0 is left out: {v}");
-    assert_eq!(Op::try_from(serde_json::from_value::<Rec>(v).unwrap()).unwrap(), op);
-    let plain = serde_json::to_value(Rec::from(&Op::AddPage { id: PAGE, page: Page::titled("Panel").unwrap(), index: 0 })).unwrap();
+    assert_eq!(read_op(&v, &Document::default()).unwrap(), op);
+    let plain = op_record(&Op::AddPage { id: PAGE, page: Page::titled("Panel").unwrap(), index: 0 });
     assert!(!plain.to_string().contains("panel_looks"), "{plain}");
 }

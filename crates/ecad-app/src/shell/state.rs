@@ -152,7 +152,7 @@ impl Workspace {
             Workspace::Draw => &[Tab::Page, Tab::Pages, Tab::Check, Tab::View],
             Workspace::Panels => &[Tab::PanelsManager, Tab::Layout, Tab::ThreeD, Tab::View],
             Workspace::Devices => &[Tab::Devices, Tab::PartsList, Tab::Structure, Tab::View],
-            Workspace::Terminals => &[Tab::Strips, Tab::Bridges, Tab::TerminalList, Tab::Connectors, Tab::View],
+            Workspace::Terminals => &[Tab::Strips, Tab::TerminalList, Tab::Connectors, Tab::View],
             Workspace::Plc => &[Tab::Cards, Tab::IoList, Tab::Network, Tab::View],
             Workspace::Wiring => &[Tab::Wires, Tab::Cables, Tab::Potentials, Tab::View],
             Workspace::Calculations => &[Tab::Power, Tab::Heat, Tab::View],
@@ -193,7 +193,6 @@ pub enum Tab {
     Devices,
     Structure,
     Strips,
-    Bridges,
     /// Terminals ▸ Terminal list: every terminal of every strip, with what lands on its clamps.
     TerminalList,
     /// Terminals ▸ Connectors: every pin, with what lands on its socket and its plug.
@@ -234,7 +233,6 @@ impl Tab {
             Tab::Devices => tr!("devices.panel.devices"),
             Tab::Structure => tr!("shell.workspace.structure"),
             Tab::Strips => tr!("shell.workspace.strips"),
-            Tab::Bridges => tr!("terminal_strips.strips.jumper_bars"),
             Tab::TerminalList => tr!("printed.terminal_list"),
             Tab::Connectors => tr!("library.browser.connectors"),
             Tab::IoList => tr!("generated.io_list"),
@@ -356,23 +354,10 @@ impl RightTab {
     }
 }
 
-/// The interface theme a person chose, kept with the shell state.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub enum Theme {
-    /// Slate Dark, the default.
-    #[default]
-    Dark,
-    Light,
-}
-
-impl Theme {
-    /// The interface kit's theme.
-    pub fn ui(self) -> ecad_widgets::Theme {
-        match self {
-            Theme::Dark => ecad_widgets::Theme::Dark,
-            Theme::Light => ecad_widgets::Theme::Light,
-        }
-    }
+/// The stored tabs whose names are tabs of the ribbon.
+fn known_tabs<'de, D: serde::Deserializer<'de>>(d: D) -> Result<BTreeMap<Workspace, Tab>, D::Error> {
+    let stored = BTreeMap::<Workspace, serde_json::Value>::deserialize(d)?;
+    Ok(stored.into_iter().filter_map(|(w, t)| Some((w, serde_json::from_value(t).ok()?))).collect())
 }
 
 /// The shell's remembered state.
@@ -380,7 +365,8 @@ impl Theme {
 #[serde(default)]
 pub struct ShellState {
     pub workspace: Workspace,
-    /// The tab each workspace last showed.
+    /// The tab each workspace last showed. One the ribbon no longer has is left out, so its workspace opens on its first.
+    #[serde(deserialize_with = "known_tabs")]
     pub tabs: BTreeMap<Workspace, Tab>,
     /// The ribbon in one row at any window height (Preferences ▸ Layout); otherwise one row only
     /// in a window under [`crate::shell::layout::TWO_ROW_MIN_H`] tall.
@@ -444,17 +430,20 @@ pub struct ShellState {
     pub print_regular_text: bool,
     /// What the Print window was last printed with, on this computer.
     pub print: crate::publish::to_printer::Choice,
-    /// The sheet the page is drawn on (`ui.sheet`), per person: Paper, Follow
-    /// (the interface theme) or Dark; the screen only.
-    pub sheet: crate::canvas::Sheet,
     /// The sheet's grid is shown (View ▸ Grid, the bottom bar's Grid), per person; the screen only.
     pub grid: bool,
     /// The grid is drawn as lines, not dots.
     pub grid_lines: bool,
     /// The connection points' rings are shown (View ▸ Points, the bottom bar's Points), per person; the screen only.
     pub points: bool,
-    /// The interface theme, the top bar's light/dark switch.
-    pub theme: Theme,
+    /// The theme in use, or Auto (`ui.theme`, the bottom bar, Settings ▸ Appearance), per computer.
+    pub theme: crate::shell::theme::Choice,
+    /// The default light theme and the default dark one: what the top bar's light/dark button switches between, and Auto
+    /// uses.
+    #[serde(serialize_with = "crate::shell::theme::kept::word", deserialize_with = "crate::shell::theme::kept::light")]
+    pub light_theme: ecad_widgets::Theme,
+    #[serde(serialize_with = "crate::shell::theme::kept::word", deserialize_with = "crate::shell::theme::kept::dark")]
+    pub dark_theme: ecad_widgets::Theme,
     /// The interface scale (Ctrl+= and Ctrl+-): the size of every panel,
     /// menu and dialog, 1 being the system's own.
     pub interface_scale: f32,
@@ -522,11 +511,12 @@ impl Default for ShellState {
             text_panel: false,
             print_regular_text: false,
             print: Default::default(),
-            sheet: crate::canvas::Sheet::Paper,
             grid: true,
             grid_lines: false,
             points: true,
-            theme: Theme::Dark,
+            theme: crate::shell::theme::Choice::default(),
+            light_theme: ecad_widgets::Theme::LIGHT,
+            dark_theme: ecad_widgets::Theme::DARK,
             interface_scale: 1.0,
             language: crate::languages::Language::Auto,
             settings_open_at: SettingsOpens::default(),
@@ -658,26 +648,39 @@ pub struct ProjectViews {
 #[serde(default)]
 pub struct Views {
     pub projects: BTreeMap<String, ProjectViews>,
-    /// The project files opened or saved on this computer, newest first, at most [`MAX_RECENT`]
-    /// (Home's recent projects).
+    /// The project files worked on here, newest first, at most [`MAX_RECENT`]: Home's list.
     pub recent: Vec<Recent>,
 }
 
-/// At most this many recent project files are kept.
-pub const MAX_RECENT: usize = 12;
+/// At most this many project files are on Home's list; one with a star is never the one that goes.
+pub const MAX_RECENT: usize = 50;
 
-/// One recent project file, as Home lists it.
+/// One project file on Home's list.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Recent {
     pub name: String,
     /// The file's full path.
     pub path: String,
-    /// When it was last opened or saved here, milliseconds since the epoch.
-    pub changed_ms: u64,
+    /// The project's ID (hex).
+    pub project: String,
+    /// When it was last changed on this computer, or first opened here, milliseconds since the epoch.
+    pub worked_ms: u64,
     pub pages: usize,
-    /// Errors and warnings at the last save here; `None` until it is saved here.
+    /// Errors and warnings when its file last had everything here; `None` until they were counted.
     pub checks: Option<(usize, usize)>,
+    /// The number and title of the page it was left on.
+    pub page: String,
+    /// It stays at the top of the list.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub star: bool,
+}
+
+impl Recent {
+    /// Whether it is the file at `path`.
+    pub fn is_at(&self, path: &str) -> bool {
+        self.path.eq_ignore_ascii_case(path)
+    }
 }
 
 impl Views {
@@ -702,20 +705,33 @@ impl Views {
         self.projects.entry(project.to_string()).or_default()
     }
 
-    /// Put `r` first in the recent list, replacing the entry of the same file (whose checks are
-    /// kept when `r` has none).
-    pub fn note_recent(&mut self, mut r: Recent) {
-        if let Some(i) = self.recent.iter().position(|x| x.path.eq_ignore_ascii_case(&r.path)) {
-            let old = self.recent.remove(i);
-            r.checks = r.checks.or(old.checks);
+    /// The entry of the file at `path` in Home's list.
+    pub fn recent_at(&mut self, path: &str) -> Option<&mut Recent> {
+        self.recent.iter_mut().find(|r| r.is_at(path))
+    }
+
+    /// Put `r` in Home's list in place of the entry of the same file. The paths of those that go for it.
+    pub fn note_recent(&mut self, r: Recent) -> Vec<String> {
+        self.recent.retain(|x| !x.is_at(&r.path));
+        self.recent.push(r);
+        self.cap_recent()
+    }
+
+    /// The newest first, at most [`MAX_RECENT`] of them.
+    fn cap_recent(&mut self) -> Vec<String> {
+        self.recent.sort_by_key(|r| std::cmp::Reverse(r.worked_ms));
+        let mut gone = Vec::new();
+        while self.recent.len() > MAX_RECENT
+            && let Some(i) = self.recent.iter().rposition(|r| !r.star)
+        {
+            gone.push(self.recent.remove(i).path);
         }
-        self.recent.insert(0, r);
-        self.recent.truncate(MAX_RECENT);
+        gone
     }
 
     /// Keep the [`MAX_PROJECTS`] most recently opened projects and [`MAX_PAGES`] pages each.
     fn cap(&mut self) {
-        self.recent.truncate(MAX_RECENT);
+        self.cap_recent();
         while self.projects.len() > MAX_PROJECTS {
             let Some(oldest) = self.projects.iter().min_by_key(|(_, p)| p.opened).map(|(k, _)| k.clone()) else { break };
             self.projects.remove(&oldest);

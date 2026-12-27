@@ -85,6 +85,9 @@ pub(crate) fn show(ui: &mut egui::Ui, cx: &mut Cx<'_>, out: &mut Vec<InspectorAc
                 if let Some(on) = &v.stands {
                     out.extend(on.row(ui, cx.writable).map(InspectorAction::RunLine));
                 }
+                if let Some(lies) = &v.lies {
+                    out.extend(lies.rows(ui, cx.writable).map(InspectorAction::RunLine));
+                }
                 let summary = crate::panels::labels::summary(v);
                 w::section(ui, &mut cx.insp.folded, cx.full, "panel-labels", tr!("panels.labels.on_this_page"), &summary, false, |ui| {
                     out.extend(crate::panels::labels::rows(ui, v, cx.writable).map(InspectorAction::PanelLabel));
@@ -121,6 +124,15 @@ pub(crate) fn kind_title(kind: SectionKind) -> &'static str {
         SectionKind::JumperBar => tr!("inspector.device.jumper_bar"),
         SectionKind::Device => tr!("devices.panel.devices"),
         SectionKind::Objects => tr!("developer.debugger.selection"),
+    }
+}
+
+/// Where a value nobody typed on the object comes from: a datasheet value is worked out, any other is the project's.
+fn origin(row: &Row) -> &'static str {
+    match row.place {
+        _ if !row.inherited => "",
+        DevicePlace::Datasheet => crate::text::label("auto"),
+        _ => tr!("inspector.device.from_project"),
     }
 }
 
@@ -165,7 +177,7 @@ fn generic(ui: &mut egui::Ui, cx: &mut Cx<'_>, s: &Section, out: &mut Vec<Inspec
     let (texts, rows): (Vec<&Row>, Vec<&Row>) = s.rows.iter().filter(|r| r.place != DevicePlace::User).partition(|r| is_text(r));
     w::section(ui, &mut folded, full, s.kind.word(), kind_title(s.kind), &summary, false, |ui| {
         for row in rows {
-            fields::prop(ui, sh, &s.target, s.kind.word(), row, &row.label, if row.inherited { tr!("inspector.device.from_project") } else { "" });
+            fields::prop(ui, sh, &s.target, s.kind.word(), row, &row.label, origin(row));
         }
         if s.kind == SectionKind::Wire {
             insp.show_rows(ui, writable, out, is_wire_type);
@@ -310,7 +322,7 @@ fn device(ui: &mut egui::Ui, cx: &mut Cx<'_>, s: &Section, out: &mut Vec<Inspect
         let summary = size.into_iter().chain(heat).collect::<Vec<_>>().join(" \u{b7} ");
         w::section(ui, &mut folded, full, "datasheet", tr!("inspector.levels.rating_and_datasheet"), &summary, true, |ui| {
             for row in &sheet {
-                fields::prop(ui, sh, target, "device", row, &row.label, "");
+                fields::prop(ui, sh, target, "device", row, &row.label, origin(row));
             }
         });
     }
@@ -543,7 +555,7 @@ fn drawn_row(ui: &mut egui::Ui, r: &crate::references::drawn::DrawnRow, i: usize
     ecad_widgets::prim::author_id(&resp, &format!("{DRAWN_ROW}.{i}"));
     let p = ui.painter();
     if r.this {
-        p.rect_filled(rect, ecad_widgets::style::corner(radius::ROW), ecad_widgets::color(s.accent_soft));
+        ecad_widgets::prim::picked(p, rect, radius::ROW);
     } else if resp.hovered() && live {
         p.rect_filled(rect, ecad_widgets::style::corner(radius::ROW), ecad_widgets::color(s.hover));
     }

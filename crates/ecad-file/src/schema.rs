@@ -4,8 +4,9 @@
 //! - Integers in keys are big-endian, so key order is numeric order.
 //! - `meta`, `branches` and `versions` values are JSON (small, read by eye in `ecadinspect`).
 //! - A `transactions` value is `flag ‖ chain value (32 bytes) ‖ body`, the body being the
-//!   transaction's canonical JSON record (codec `json/1`), compressed when smaller (flag, see
-//!   [`super::pack`]). The chain value is the hash of the record, so it is also the next record's `prev`.
+//!   transaction's record in the compact form ([`crate::compact`], codec `bin/1`), compressed when smaller (flag, see
+//!   [`super::pack`]); or a block of such steps under the `seq` of its last one ([`super::steps`]).
+//! - A `names` value is every name and session of IDs the steps of a branch use, by number ([`crate::compact::Names`]).
 //! - A `chunks` value is `flag ‖ body`, keyed by [`chunk_hash`] of the uncompressed body.
 //! - An `assets` value is `flag ‖ media type length (u8) ‖ media type ‖ body` ([`AssetRow`]), the body being the
 //!   file's bytes, compressed when smaller. Its key is the SHA-256 of the uncompressed bytes, so a file is one
@@ -27,8 +28,10 @@ use crate::{FileError, pack};
 pub const META: TableDefinition<&str, &[u8]> = TableDefinition::new("meta");
 /// `branches`: branch ID → [`BranchRecord`] as JSON.
 pub const BRANCHES: TableDefinition<[u8; 16], &[u8]> = TableDefinition::new("branches");
-/// `transactions`: branch ID ‖ `seq` (big-endian) → flag ‖ chain value ‖ body.
+/// `transactions`: branch ID ‖ `seq` (big-endian) → flag ‖ chain value ‖ the rest ([`crate::steps::StepRow`]).
 pub const TRANSACTIONS: TableDefinition<[u8; 24], &[u8]> = TableDefinition::new("transactions");
+/// `names`: branch ID → the names and sessions its steps use ([`crate::compact::Names`]).
+pub const NAMES: TableDefinition<[u8; 16], &[u8]> = TableDefinition::new("names");
 /// `versions`: branch ID ‖ kind byte ‖ name (UTF-8) → [`VersionRecord`] as JSON.
 pub const VERSIONS: TableDefinition<&[u8], &[u8]> = TableDefinition::new("versions");
 /// `chunks`: chunk hash → flag ‖ body.
@@ -40,8 +43,8 @@ pub(crate) const ASSETS: TableDefinition<[u8; 32], &[u8]> = TableDefinition::new
 pub(crate) const FORMAT_PROJECT: &str = "ecad-project";
 /// `meta.container_version`.
 pub const CONTAINER_VERSION: u64 = 2;
-/// `meta.codec`: rows and chunks are JSON, compressed (`bin/1` later).
-pub const CODEC: &str = "json/1";
+/// `meta.codec`: steps and chunks are in the compact form ([`crate::compact`]).
+pub const CODEC: &str = "bin/1";
 /// The `meta` names this build reads and writes. Any other name is an unknown word: the project
 /// opens read-only, names it and keeps the file as it is. A name this build needs and cannot read is refused.
 pub const META_NAMES: [&str; 9] = ["format", "container_version", "schema_version", "codec", "file_id", "writer", "created_ms", "cache", "active"];
@@ -112,7 +115,7 @@ pub fn tx_key(branch: BranchId, seq: u64) -> [u8; 24] {
 }
 
 /// The `seq` of a `transactions` key.
-pub(crate) fn key_seq(key: &[u8; 24]) -> u64 {
+pub fn key_seq(key: &[u8; 24]) -> u64 {
     let mut s = [0u8; 8];
     s.copy_from_slice(key.get(16..).unwrap_or(&[0u8; 8]));
     u64::from_be_bytes(s)
@@ -403,26 +406,13 @@ pub fn asset_hash(bytes: &[u8]) -> Hash {
     Sha256::digest(bytes).into()
 }
 
-/// `flag ‖ chain ‖ body`.
+/// The row of a step by itself: `flag ‖ chain ‖ body`.
 pub fn tx_value(flag: u8, chain: &Hash, body: &[u8]) -> Vec<u8> {
     let mut v = Vec::with_capacity(33 + body.len());
     v.push(flag);
     v.extend_from_slice(chain);
     v.extend_from_slice(body);
     v
-}
-
-/// The chunks of a `transactions` value.
-///
-/// # Errors
-/// Shorter than its fixed chunk.
-pub fn split_tx_value(v: &[u8]) -> Result<(u8, Hash, &[u8]), FileError> {
-    let (Some(flag), Some(chain), Some(body)) = (v.first(), v.get(1..33), v.get(33..)) else {
-        return Err(FileError::TxRowShort(v.len()));
-    };
-    let mut c = [0u8; 32];
-    c.copy_from_slice(chain);
-    Ok((*flag, c, body))
 }
 
 /// The `assets` value of a file: `flag ‖ media type length ‖ media type ‖ body`.
@@ -484,9 +474,6 @@ mod tests {
         assert!(keys.windows(2).all(|w| w[0] < w[1]));
         assert_eq!(key_seq(&tx_key(b, 70_000)), 70_000);
         assert!(version_key(b, RowKind::Auto, &auto_name(9)) < version_key(b, RowKind::Auto, &auto_name(10)));
-        let v = tx_value(1, &[7; 32], b"body");
-        assert_eq!(split_tx_value(&v).unwrap(), (1, [7; 32], &b"body"[..]));
-        assert!(split_tx_value(&v[..20]).is_err());
     }
 
     #[test]

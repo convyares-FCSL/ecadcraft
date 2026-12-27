@@ -110,7 +110,7 @@ fn an_edited_project_symbol_is_refused_on_read() {
         time_ms: None,
         ops: vec![Op::EmbedDefinition { id: DefinitionId(0x480), definition: sym }],
     };
-    let mut v = ecad_file::record::tx_value(&tx, &[0; 32]).unwrap();
+    let mut v = ecad_file::record::tx_value(&tx).unwrap();
     assert!(ecad_file::record::decode_tx(&v).is_ok());
     // A hand edit of a default inside the record: the recorded hash no longer matches.
     v["ops"][0]["definition"]["defaults"]["description"] = "Float switcH".into();
@@ -134,9 +134,9 @@ fn a_symbols_family_is_a_known_word_on_read() {
         time_ms: None,
         ops: vec![Op::EmbedDefinition { id: DefinitionId(0x480), definition: sym }],
     };
-    let mut v = ecad_file::record::tx_value(&tx, &[0; 32]).unwrap();
+    let mut v = ecad_file::record::tx_value(&tx).unwrap();
     assert_eq!(v["ops"][0]["definition"]["defaults"]["family"], "other");
-    assert_eq!(ecad_file::record::decode_tx(&v).unwrap(), tx);
+    assert_eq!(ecad_file::record::decode_tx(&v).unwrap(), tx.into());
     v["ops"][0]["definition"]["defaults"]["family"] = "gadgets".into();
     let e = ecad_file::record::decode_tx(&v).unwrap_err();
     assert!(format!("{e:?}").contains("gadgets"), "{e:?}");

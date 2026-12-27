@@ -507,7 +507,7 @@ test (the `.ecad` never-a-black-box rule).
 
 1. **Positions back.** SolidCraft's layout moves ECAD's footprints: the map (or a third file) carries each
    device's face position, and ECAD offers one transaction "Take positions from 3D" with a list of moves.
-2. **Live link.** Each app watches the other's control channel (SolidCraft's `document.revision`, ECAD's head):
+2. **Live link** (dropped on 27 December 2026: files both ways are enough). Each app watches the other's control channel (SolidCraft's `document.revision`, ECAD's head):
    ECAD offers Reload as soon as the drawing is exported, SolidCraft offers to re-import when ECAD's export
    changes. Needs a decision on discovery and trust between two local control channels.
 3. **Cross-probing.** Selecting a device in either app selects it in the other.

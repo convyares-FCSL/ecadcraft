@@ -19,6 +19,8 @@ pub struct SaveRow {
     pub changes: usize,
     /// The whole write to the file, as one step.
     pub file_ms: f64,
+    /// The slowest of the runs' whole writes (one with a snapshot, whose steps are packed with it).
+    pub file_worst_ms: f64,
     /// Of it, the part the owner's thread does (the records and any snapshot), the rest being the disk's.
     pub prepare_ms: f64,
     /// The slowest of the runs' prepare parts (a run that wrote a snapshot).
@@ -51,7 +53,7 @@ pub fn measure(path: &Path, runs: usize, scratch: &Path) -> Result<Vec<SaveRow>,
             let txs: Vec<Transaction> = (base_seq + 1..=o.ledger.head()).filter_map(|s| o.ledger.transaction(s).cloned()).collect();
             let header = Header { project: o.project.project().project_id(), branch: o.project.project().branch().0, base_seq, base_chain };
             remove(&journal);
-            let mut w = Writer::create(&journal, &header).map_err(|e| e.to_string())?;
+            let mut w = Writer::create(&journal, &header, o.project.project().names().clone()).map_err(|e| e.to_string())?;
             let t = Instant::now();
             w.append(&txs).map_err(|e| e.to_string())?;
             appended.push(ms(t));
@@ -63,8 +65,10 @@ pub fn measure(path: &Path, runs: usize, scratch: &Path) -> Result<Vec<SaveRow>,
             file.push(ms(t));
         }
         let prepare_worst_ms = prepare.iter().copied().fold(0.0, f64::max);
+        let file_worst_ms = file.iter().copied().fold(0.0, f64::max);
         out.push(SaveRow {
             changes,
+            file_worst_ms,
             file_ms: median(&mut file),
             prepare_ms: median(&mut prepare),
             prepare_worst_ms,

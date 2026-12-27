@@ -1,4 +1,4 @@
-//! Hues: the colours a person can give a kind of thing (a PLC type), each with its value on Slate Dark and on Light.
+//! Hues: the colours a person can give a kind of thing (a PLC type), each with its value on a dark theme and on a light one.
 //! A hue is only ever a mark beside the thing's words, never text and never the one sign of what it is.
 
 use crate::tokens::Color;

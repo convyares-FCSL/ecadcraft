@@ -1,11 +1,12 @@
 //! The canvas in the app. The paper sheet and the page view's view switches at
-//! 1920 × 1080, `ui.sheet` switching to the dark sheet and remembered, the painter reading the
+//! 1920 × 1080, a theme with a dark page picked and remembered, the painter reading the
 //! project only when its key moves, the related placements of a selected device, nothing painted
 //! while the page is hidden, and the first-open zoom.
 
-use ecad_app::canvas::{self, Sheet};
+use ecad_app::canvas;
 use ecad_app::shell::app::App;
 use ecad_app::shell::state::{ShellState, Workspace};
+use ecad_app::shell::theme::Choice;
 use ecad_canvas::doc::Handle;
 use ecad_model::{DeviceId, PageId, RepresentationId, Subject};
 use eframe::egui::{self, vec2};
@@ -37,27 +38,27 @@ fn reads(h: &Harness<'static, App>) -> u64 {
 }
 
 #[test]
-fn the_page_is_paper_without_the_canvas_grid_and_dark_is_one_command_away() {
+fn the_page_is_white_without_the_canvas_grid_and_dark_is_one_command_away() {
     let mut h = harness();
     let paper = ecad_widgets::color(ecad_model::palette::sheet::PAPER.sheet);
     {
         let t = h.state();
-        assert_eq!(t.cad.options.background, Some(paper), "#F6F4EF");
-        assert_eq!(t.cad.options.selection_color, Some(ecad_widgets::color(ecad_model::palette::sheet::PAPER.selection)));
+        assert_eq!(t.cad.options.colours.sheet, paper, "white");
+        assert_eq!(t.cad.options.colours.selection, ecad_widgets::color(ecad_model::palette::sheet::PAPER.selection));
         assert!(!t.cad.session.settings.gridmode, "the canvas's own grid is off: ECAD paints the dots");
     }
-    // `ui.sheet dark` in the Text panel's Commands tab: the dark set, no restart, remembered.
+    // `ui.theme full-dark` in the Text panel's Commands tab: its dark page, no restart, remembered.
     h.state_mut().shell.state.text_panel = true;
     h.run_steps(2);
-    h.state_mut().command.text = "ui.sheet dark".into();
+    h.state_mut().command.text = "ui.theme full-dark".into();
     h.run_steps(1);
     click(&mut h, "Run");
     h.run_steps(2);
-    assert_eq!(h.state().shell_state().sheet, Sheet::Dark);
-    assert_eq!(h.state().cad.options.background, Some(ecad_widgets::color(ecad_model::palette::sheet::DARK.sheet)));
+    let full_dark = Choice::parse("full-dark").expect("a theme");
+    assert_eq!(h.state().shell_state().theme, full_dark);
+    assert_eq!(h.state().cad.options.colours.sheet, ecad_widgets::color(ecad_model::palette::sheet::DARK.sheet));
     let stored = h.state().shell_state().to_stored();
-    assert_eq!(ShellState::from_stored(Some(&stored)).0.sheet, Sheet::Dark, "kept with the shell state");
-    assert_eq!(ShellState::from_stored(Some("{}")).0.sheet, Sheet::Paper, "paper by default");
+    assert_eq!(ShellState::from_stored(Some(&stored)).0.theme, full_dark, "kept with the shell state");
 }
 
 /// Every circle and line of the last frame in the order it is painted: a circle's middle, a line's ends, and the colour.
@@ -274,10 +275,10 @@ fn screenshots_of_the_canvas() {
     h.state_mut().zoom_to_drawing();
     h.run_steps(5);
     let _ = crate::canvas::mouse::shot(&h, &deltas, &out.join("040-paper.png"));
-    h.state_mut().sheet_command("ui.sheet dark");
+    h.state_mut().theme_command("ui.theme full-dark");
     h.run_steps(5);
     let _ = crate::canvas::mouse::shot(&h, &deltas, &out.join("040-dark.png"));
-    h.state_mut().sheet_command("ui.sheet paper");
+    h.state_mut().theme_command("ui.theme dark");
     h.run_steps(3);
     // A device's coil selected: its contacts on the page get dashed outlines.
     let handle = h.state().project().cloned().unwrap();

@@ -5,7 +5,7 @@
 //! - **Corpus** (`tests/damaged/redb-panics.txt`): one damaged copy of a project file per redb panic site seen,
 //!   kept as byte patches to `tests/damaged/base.ecad`: a copy of the golden project, kept fixed so
 //!   the patches' offsets do not move. It is read through [`Store`], below the records, so a change of what a
-//!   record holds does not touch it; only a new redb file format would (then: copy the golden file there and find the
+//!   record holds does not touch it; only a new table or a new redb file format would (then: copy the golden file there and find the
 //!   patches again by a seeded search, as the slow probe below damages files).
 //! - **A read after open**: a storage backend that panics on demand, armed after the project opened.
 //! - **Seeded probe**, in the slow set: random damage (flipped bits, random blocks, zeroed 4 KiB, truncation) to
@@ -72,7 +72,7 @@ fn look_up(s: &Store, sound: &Store) -> std::result::Result<(), StoreError> {
     for (b, _) in keys.branches()? {
         r.branch(b)?;
         for seq in 1..=keys.last_seq(b)?.unwrap_or(0) {
-            r.tx(b, seq)?;
+            r.step_rows(b, seq..=seq)?;
         }
         r.auto_at_or_before(b, u64::MAX)?;
     }

@@ -9,7 +9,7 @@ on the drawing, never a block on your work. Every check is worked out from the p
 
 - **The bottom bar's checks counter** shows the number of errors (red) and warnings (yellow), or
   `No problems`. Click it to open the Checks screen from anywhere. The count follows a moment after each edit.
-- **The Checks screen** (Release ▸ **Checks**, beside Output and Revisions): every check in the project as a
+- **The Checks screen** (Release ▸ **Checks**, beside Publish and Revisions): every check in the project as a
   table, with what was found, on what, where (a click goes there) and its fix buttons. Group the rows by
   severity, message, object or page; show only **Errors**, **Warnings** or **Notes** with the chips, or the **Ignored** rows; filter
   by words with the search field; and choose which kinds are listed with **Show** (**All kinds** or **Some
@@ -29,7 +29,7 @@ click on its row does, picks the row in the Checks screen and is said on the com
 follow the order, the search, the chips and the page of the Checks screen, pass over rows that are on no page and ignored rows,
 and go round at the ends. When the Checks screen shows no row with a place, they go through all the checks that have
 one. When you have put a check right, **Next** is the one that came after it. A check on a panel's page changes to
-Panels. The keys work in every workspace, so they go on from there.
+Panels. The keys work in every workspace, so they go on from there, and Release ▸ Checks has the same two buttons.
 
 A list longer than its room has pages, with a page bar under it (PgUp and PgDn turn a page); Settings ▸ Appearance ▸ **Long
 lists** makes it one scrolling column.
@@ -390,7 +390,7 @@ calculate is in [circuits.md](circuits.md).
 | [Panel does not fit the sheet at its scale](checks/panel.md#panel-does-not-fit-the-sheet-at-its-scale) | `panel-too-big` | Warning |
 | [Mounting plate too large for its enclosure](checks/panel.md#mounting-plate-too-large-for-its-enclosure) | `plate-too-big` | Warning |
 | [A dimension lost its end](checks/panel.md#a-dimension-lost-its-end) | `dimension-orphan` | Note |
-| [Busbar not drawn: a device left its rail](checks/panel.md#busbar-not-drawn-a-device-left-its-rail) | `busbar-off-rail` | Warning |
+| [Comb busbar not drawn: a device left its rail](checks/panel.md#comb-busbar-not-drawn-a-device-left-its-rail) | `busbar-off-rail` | Warning |
 | [Panel note does not fit its page](checks/panel.md#panel-note-does-not-fit-its-page) | `panel-note-not-shown` | Warning |
 | [Loose part also drawn on a panel](checks/panel.md#loose-part-also-drawn-on-a-panel) | `loose-and-drawn` | Note |
 | [Panel not as in 3D](checks/panel.md#panel-not-as-in-3d) | `differs-from-3d` | Warning |

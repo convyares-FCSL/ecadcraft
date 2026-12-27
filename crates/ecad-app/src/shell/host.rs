@@ -1,5 +1,6 @@
-//! What the host program supplies: the folder for new projects, the settings folder, the person's login name,
-//! the file manager, the program for a file, the browser, the project files in a folder, and the clock. The app has no disk, OS or time-zone access of its own
+//! What the host program supplies: the folder for new projects, the settings folder and the way to write a file there that
+//! only this person can read, the sample projects, the person's login name, the file manager, the program for a file, the
+//! browser, the project files in a folder, and the clock. The app has no disk, OS or time-zone access of its own
 //! (layer purpose; `cargo xtask layers` checks it); ecad-desktop installs a [`Host`] at start-up, and until then
 //! [`Host::default`] answers with neutral values (the engine's wall clock, UTC times, no file manager, no program for a file, no browser, no settings folder).
 
@@ -28,6 +29,11 @@ pub struct Host {
     pub open_file: fn(&Path) -> std::io::Result<()>,
     /// Open a web address in the person's browser.
     pub open_web: fn(&WebAddress) -> std::io::Result<()>,
+    /// Write a small file of ECAD's own, making its folder: both only for this person to read. A reader sees the old file or
+    /// the new one.
+    pub keep_private: ecad_engine::recents::pictures::Keep,
+    /// The folder of the sample projects that came with the program ([`ecad_engine::samples`]), when it has one.
+    pub samples: Option<std::path::PathBuf>,
     /// The `.ecad` file names in a folder, sorted (none when it cannot be read); the Open dialog
     /// lists them to pick from.
     pub list_projects: fn(&Path) -> Vec<String>,
@@ -48,6 +54,10 @@ fn no_program(_: &Path) -> std::io::Result<()> {
 
 fn no_browser(_: &WebAddress) -> std::io::Result<()> {
     Err(std::io::Error::new(std::io::ErrorKind::Unsupported, "no browser is available"))
+}
+
+fn nothing_kept(_: &Path, _: &[u8]) -> std::io::Result<()> {
+    Err(std::io::Error::new(std::io::ErrorKind::Unsupported, "no way to keep a file from others is available"))
 }
 
 fn no_listing(_: &Path) -> Vec<String> {
@@ -76,6 +86,8 @@ impl Default for Host {
             open_folder: no_file_manager,
             open_file: no_program,
             open_web: no_browser,
+            keep_private: nothing_kept,
+            samples: None,
             list_projects: no_listing,
             now_ms: engine_now_ms,
             local_time: utc_time,

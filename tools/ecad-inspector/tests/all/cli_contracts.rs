@@ -22,7 +22,7 @@ fn ecadinspect_shows_every_table() {
     let out = written(&dir, &l);
     let o = out.to_str().unwrap();
     let tables = run(&[o, "tables"]).unwrap();
-    for t in ["meta", "branches", "transactions", "versions", "chunks", "assets", "json/1"] {
+    for t in ["meta", "branches", "names", "transactions", "versions", "chunks", "assets", "bin/1"] {
         assert!(tables.contains(t), "{t}: {tables}");
     }
     let branches = run(&[o, "branches"]).unwrap();

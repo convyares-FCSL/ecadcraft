@@ -118,24 +118,27 @@ fn reference(p: &Path) -> Vec<String> {
             None => (Document::default(), line[0].seed),
         };
         let last = r.last_seq(id).unwrap().unwrap_or(0);
+        let names = r.names(id).unwrap();
         let mut prev = seed;
         let mut chains = vec![prev];
         let mut txs = Vec::new();
         let mut broken = false;
-        for (i, (seq, flag, stored, body)) in r.tx_range(id, 1..=last).unwrap().into_iter().enumerate() {
+        for (i, step) in r.stored_steps(id, 1..=last).unwrap().into_iter().enumerate() {
+            let (seq, step) = match step {
+                Ok(s) => (s.seq, Ok(s)),
+                Err(u) => (u.first, Err(u.error.to_string())),
+            };
             if seq != i as u64 + 1 {
                 out.push(format!("{name}: transaction {} is missing", i + 1));
                 broken = true;
                 break;
             }
-            let decoded = ecad_file::pack::unpack(flag, &body).map_err(|e| e.to_string()).and_then(|rec| {
-                if chain::tx_hash(&rec) != stored {
+            let decoded = step.and_then(|step| {
+                if chain::tx_hash(&prev, &step.record) != step.chain {
                     return Err("the record does not match its chain value".to_string());
                 }
-                let v: serde_json::Value = serde_json::from_slice(&rec).map_err(|e| e.to_string())?;
-                if v["prev"].as_str().and_then(chain::parse_hex) != Some(prev) {
-                    return Err("prev does not link".into());
-                }
+                prev = step.chain;
+                let v = ecad_file::record::value(&step.record, &names).map_err(|e| e.to_string())?;
                 ecad_file::record::decode_tx(&v).map_err(|e| format!("{e:?}"))
             });
             match decoded {
@@ -146,7 +149,6 @@ fn reference(p: &Path) -> Vec<String> {
                     break;
                 }
             }
-            prev = stored;
             chains.push(prev);
         }
         if !broken && (b.head.seq != last || b.head.hash().ok() != Some(prev)) {
@@ -244,20 +246,26 @@ pub(super) fn rewrite(p: &Path, branch: BranchId, from: u64, txs: &[Transaction]
 fn rewrite_rows(
     p: &Path, branch: BranchId, from: u64, txs: &[Transaction], seed: Option<Hash>, edit: impl FnOnce(&mut schema::BranchRecord),
 ) -> BTreeMap<u64, Hash> {
+    unpack_steps(p, branch);
     let s = store(p);
     let r = s.reader().unwrap();
     let mut prev = match seed {
         Some(seed) => seed,
         None if from == 1 => ecad_file::project::lineage(&r, PROJECT, branch).unwrap()[0].seed,
-        None => r.tx(branch, from - 1).unwrap().unwrap().1,
+        None => r.chain(branch, from - 1).unwrap().unwrap(),
     };
     let mut chains: BTreeMap<u64, Hash> = BTreeMap::new();
     let mut rows = Vec::new();
+    // A child numbers on from what its parent has now.
+    let parent = r.branch(branch).unwrap().unwrap();
+    let mut names = match parent.parent.zip(parent.fork_point) {
+        Some((parent, fork)) if from == 1 => r.names(parent).unwrap().at(fork.seq).forked(),
+        _ => r.names(branch).unwrap().at(from - 1),
+    };
     for tx in txs {
-        let v = ecad_file::record::tx_value(tx, &prev).unwrap();
-        let canonical = ecad_file::canonical::canonical(&v).unwrap();
-        let h = chain::tx_hash(&canonical);
-        let (flag, body) = ecad_file::pack::pack(&canonical);
+        let record = ecad_file::record::bytes(tx, &mut names).unwrap();
+        let h = chain::tx_hash(&prev, &record);
+        let (flag, body) = ecad_file::pack::pack(&record);
         rows.push((tx.seq, schema::tx_value(flag, &h, &body)));
         chains.insert(tx.seq, h);
         prev = h;
@@ -281,6 +289,7 @@ fn rewrite_rows(
         for (seq, row) in &rows {
             t.insert(schema::tx_key(branch, *seq), row.as_slice()).unwrap();
         }
+        w.open_table(schema::NAMES).unwrap().insert(branch.0, names.row().as_slice()).unwrap();
         let mut b = w.open_table(schema::BRANCHES).unwrap();
         b.insert(branch.0, serde_json::to_vec(&rec).unwrap().as_slice()).unwrap();
         let mut vt = w.open_table(schema::VERSIONS).unwrap();
@@ -295,7 +304,9 @@ fn rewrite_rows(
 pub(super) fn log_of(p: &Path, branch: BranchId) -> Vec<Transaction> {
     let o = Project::open(store(p), 1, WRITER).unwrap();
     let last = o.project.store().reader().unwrap().last_seq(branch).unwrap().unwrap();
-    o.project.tx_display(branch, 1, last).unwrap()
+    let mut log = Vec::new();
+    o.project.whole_steps(branch, 1, last, None, &mut |t| log.push(t.clone())).unwrap();
+    log
 }
 
 /// The snapshots of `branch` (named versions and automatic ones), in point order.
@@ -322,6 +333,7 @@ struct Case {
 }
 
 pub(super) fn flip_row_byte(f: &Fixture2) {
+    unpack_steps(&f.path, f.main);
     write(&f.path, |w| {
         let mut t = w.open_table(schema::TRANSACTIONS).unwrap();
         let k = schema::tx_key(f.main, 5);
@@ -333,6 +345,7 @@ pub(super) fn flip_row_byte(f: &Fixture2) {
 }
 
 fn remove_row(f: &Fixture2) {
+    unpack_steps(&f.path, f.main);
     write(&f.path, |w| {
         w.open_table(schema::TRANSACTIONS).unwrap().remove(schema::tx_key(f.main, 7)).unwrap();
     });
@@ -341,7 +354,7 @@ fn remove_row(f: &Fixture2) {
 fn wrong_head(f: &Fixture2) {
     let mut rec = branch_rec(&f.path, f.main);
     let r = store(&f.path);
-    let c = r.reader().unwrap().tx(f.main, rec.head.seq - 1).unwrap().unwrap().1;
+    let c = r.reader().unwrap().chain(f.main, rec.head.seq - 1).unwrap().unwrap();
     drop(r);
     rec.head = schema::Point::new(rec.head.seq - 1, &c);
     write(&f.path, |w| {

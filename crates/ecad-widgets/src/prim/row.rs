@@ -33,12 +33,25 @@ impl RowKind {
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct RowSpec {
     pub kind: RowKind,
-    /// Selected: the `accent_soft` ground.
+    /// Selected: the `accent_soft` ground and the bar at its left ([`picked`]).
     pub selected: bool,
     /// The change tint, 0 (none) to 1 (just changed); it fades as the caller lowers it.
     pub tint: f32,
     /// A forced look (the showcase's hovered row).
     pub look: Look,
+}
+
+/// The ground of a picked row, and the bar down its left edge that says so without colour alone. `corners`: how round the
+/// ground is, px.
+pub fn picked(p: &egui::Painter, rect: Rect, corners: f32) {
+    let s = crate::SHELL;
+    p.rect_filled(rect, crate::style::corner(corners), color(s.accent_soft));
+    picked_bar(p, rect);
+}
+
+/// The bar of a picked row alone, where something else draws its ground.
+pub fn picked_bar(p: &egui::Painter, rect: Rect) {
+    p.rect_filled(Rect::from_min_size(rect.min, vec2(line::CURRENT_BAR_PX, rect.height())), 0.0, color(crate::SHELL.accent_text));
 }
 
 /// A full-width row of `spec.kind`'s height, its contents laid out left to right and centred
@@ -54,7 +67,7 @@ pub fn row<R>(ui: &mut Ui, spec: RowSpec, label: &str, add_contents: impl FnOnce
     if ui.is_rect_visible(rect) {
         let p = ui.painter();
         let ground = if spec.selected {
-            Some(s.accent_soft)
+            None
         } else if spec.look.hovered(&response) {
             Some(s.hover)
         } else if spec.kind == RowKind::Group {
@@ -64,6 +77,9 @@ pub fn row<R>(ui: &mut Ui, spec: RowSpec, label: &str, add_contents: impl FnOnce
         };
         if let Some(g) = ground {
             p.rect_filled(rect, 0.0, color(g));
+        }
+        if spec.selected {
+            picked(p, rect, 0.0);
         }
         let tint = spec.tint.clamp(0.0, 1.0);
         if tint > 0.0 {

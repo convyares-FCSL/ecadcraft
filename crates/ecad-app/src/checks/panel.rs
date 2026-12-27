@@ -294,6 +294,11 @@ impl ChecksPanel {
         self.page = page;
     }
 
+    /// The project ([`crate::shell::app::Seen`]) the rows are of; `None` until its checks have been made.
+    pub(crate) fn made_for(&self) -> Option<u64> {
+        self.seen.as_ref().map(|s| s.0).filter(|_| !self.building)
+    }
+
     /// Errors and warnings among the rows shown (the shell's Checks pill).
     pub fn counts(&self) -> (usize, usize) {
         self.counts
@@ -581,7 +586,7 @@ impl ChecksPanel {
             ui.menu_button(RichText::new(format!("{label} \u{25be}")).small(), |ui| {
                 for k in Kind::ALL {
                     let mut on = !self.hidden.contains(&k);
-                    if ui.checkbox(&mut on, crate::checks::kind_words(k)).changed() {
+                    if ecad_widgets::prim::Checkbox::new(&mut on, &crate::checks::kind_words(k)).show(ui).changed() {
                         if on {
                             self.hidden.remove(&k);
                         } else {

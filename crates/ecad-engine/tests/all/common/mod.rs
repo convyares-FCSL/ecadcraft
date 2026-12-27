@@ -445,6 +445,7 @@ impl H {
                         protective_earth: false,
                         not_used: false,
                         heading: None,
+                        seat: None,
                         role: None,
                     },
                 });
@@ -597,6 +598,7 @@ pub(crate) fn wired_lines(
                     protective_earth: false,
                     not_used: false,
                     heading: None,
+                    seat: None,
                     role: None,
                 },
             });
@@ -653,6 +655,7 @@ pub(crate) fn loose_lines(
                 protective_earth: false,
                 not_used: false,
                 heading: None,
+                seat: None,
                 role: None,
             },
         });

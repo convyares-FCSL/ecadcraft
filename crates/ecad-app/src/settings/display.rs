@@ -1,9 +1,9 @@
-//! Settings ▸ Appearance: the interface language (through `ui.language`) and the interface theme,
-//! Slate Dark or Light, both chosen here; and the sheet colour, read from the shell's state and changed
-//! with the bottom bar's sheet colour menu. Under it, the developer switch
+//! Settings ▸ Appearance: the interface language (through `ui.language`); the theme in use, and the default light and dark
+//! themes ([`crate::shell::theme`]). Under it, the developer switch
 //! ([`crate::settings::developer`]).
 
 use ecad_text_macros::tr;
+use ecad_widgets::Theme;
 use ecad_widgets::control::Select;
 use ecad_widgets::tokens::space;
 use eframe::egui;
@@ -12,10 +12,7 @@ use crate::languages::Language;
 
 use crate::settings::{card, row};
 use crate::shell::app::App;
-
-/// Where the sheet colour is changed.
-pub(crate) const WHERE: &str =
-    "The sheet colour is changed in the bottom bar's sheet colour menu (it changes the screen only: PDFs and prints use paper colours).";
+use crate::shell::theme::Choice;
 
 /// The command that sets the interface language.
 pub(crate) const LANGUAGE_COMMAND: &str = "ui.language";
@@ -156,7 +153,7 @@ pub(crate) fn language(t: &mut App, ui: &mut egui::Ui) {
     let before = at;
     let label = tr!("settings.appearance.interface_language");
     row(ui, label, |ui| Select::new(&mut at, &names, label).show(ui));
-    ui.label(egui::RichText::new(tr!("settings.appearance.language_note")).small().color(ecad_widgets::color(ecad_widgets::SHELL.text_3)));
+    note(ui, tr!("settings.appearance.language_note"));
     if at != before
         && let Some(l) = Language::ALL.get(at)
     {
@@ -164,24 +161,46 @@ pub(crate) fn language(t: &mut App, ui: &mut egui::Ui) {
     }
 }
 
-/// The interface theme.
+/// The theme in use, or Auto and what it follows now.
 pub(crate) fn theme(t: &mut App, ui: &mut egui::Ui) {
-    let names = [tr!("settings.display.dark"), tr!("settings.display.light")];
-    let mut at = usize::from(t.shell.state.theme == crate::shell::state::Theme::Light);
-    row(ui, tr!("settings.display.theme"), |ui| ecad_widgets::prim::Segmented::new(&mut at, &names).show(ui));
-    t.shell.state.theme = if at == 1 { crate::shell::state::Theme::Light } else { crate::shell::state::Theme::Dark };
+    let choices = Choice::all();
+    let label = tr!("settings.display.theme");
+    if let Some(choice) = pick(ui, label, &choices, t.shell.state.theme, Choice::name) {
+        t.shell.state.theme = choice;
+    }
+    if t.shell.state.theme == Choice::Auto {
+        note(ui, &t.auto_words());
+    }
+}
+
+/// The two themes the light/dark button switches between and Auto uses, each from the themes of its kind.
+fn default_themes(t: &mut App, ui: &mut egui::Ui) {
+    for (dark, label) in [(false, tr!("settings.display.default_light")), (true, tr!("settings.display.default_dark"))] {
+        let of_kind: Vec<Theme> = Theme::all().filter(|theme| theme.shell().dark == dark).collect();
+        if let Some(theme) = pick(ui, label, &of_kind, t.shell.state.default_theme(dark), crate::shell::theme::name) {
+            t.shell.state.set_default_theme(theme);
+        }
+    }
+    note(ui, tr!("settings.display.default_note"));
+}
+
+/// A row that picks one of `of`, each called `name`: the one picked, when another than `now` is.
+fn pick<T: Copy + PartialEq>(ui: &mut egui::Ui, label: &str, of: &[T], now: T, name: fn(T) -> &'static str) -> Option<T> {
+    let names: Vec<&str> = of.iter().map(|one| name(*one)).collect();
+    let before = of.iter().position(|one| *one == now).unwrap_or(0);
+    let mut at = before;
+    row(ui, label, |ui| Select::new(&mut at, &names, label).show(ui));
+    of.get(at).copied().filter(|_| at != before)
+}
+
+/// Small words under a row.
+fn note(ui: &mut egui::Ui, words: &str) {
+    ui.label(egui::RichText::new(words).small().color(ecad_widgets::color(ecad_widgets::SHELL.text_3)));
 }
 
 /// Draw the section.
 pub(crate) fn show(t: &mut App, ui: &mut egui::Ui) {
     ui.set_max_width(ui.available_width().min(760.0));
-    // Every sheet colour the shell knows, by its own name (a new one must be named here).
-    let sheet = match t.shell.state.sheet {
-        crate::canvas::Sheet::Paper => tr!("publish.paper"),
-        crate::canvas::Sheet::Follow => tr!("settings.display.follow_the_theme"),
-        crate::canvas::Sheet::Dark => tr!("settings.display.dark"),
-    };
-    let grey = |s: &str| egui::RichText::new(s).color(ecad_widgets::color(ecad_widgets::SHELL.text_2));
     card(ui, tr!("settings.appearance.language"), |_| {}, |ui| language(t, ui));
     ui.add_space(space::L);
     card(
@@ -190,8 +209,7 @@ pub(crate) fn show(t: &mut App, ui: &mut egui::Ui) {
         |_| {},
         |ui| {
             theme(t, ui);
-            row(ui, tr!("settings.display.sheet_colour"), |ui| ui.label(grey(sheet)));
-            ui.label(egui::RichText::new(crate::text::label(WHERE)).small().color(ecad_widgets::color(ecad_widgets::SHELL.text_3)));
+            default_themes(t, ui);
         },
     );
     ui.add_space(space::L);

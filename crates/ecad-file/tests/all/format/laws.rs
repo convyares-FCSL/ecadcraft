@@ -1,6 +1,6 @@
 //! Laws of the stored form, checked on generated input (`proptest`):
 //! - reading never panics, whatever the bytes: a stored transaction row (split, unpack, parse,
-//!   decode), a record's JSON with bytes changed or a value put anywhere in it, and a model chunk's
+//!   decode), a record's bytes changed or a value put anywhere in it, and a model chunk's
 //!   body all come back as a value or an error;
 //! - the canonical form is idempotent: the canonical bytes of a value, parsed with numbers read as
 //!   doubles (as RFC 8785 reads them) and made canonical again, are the same bytes. Read as JSON
@@ -14,47 +14,51 @@
 
 use ecad_file::canonical::{CanonicalError, MAX_SAFE_INTEGER, canonical};
 use ecad_file::chunks::{ModelMeta, assemble, build_full};
+use ecad_file::compact::{self, Names};
 use ecad_file::{pack, record, schema};
 use std::sync::OnceLock;
 
 use ecad_file::chunks::ChunkSet;
+use ecad_file::steps::{BLOCK_STEPS, StepRow};
 use proptest::prelude::*;
 use serde_json::Value;
 
 use crate::common::fixture;
 
-/// The fixture's transactions as stored record values, chained as a file chains them; made once.
+/// The fixture's transactions as stored record values; made once.
 fn records() -> &'static [Value] {
     static RECORDS: OnceLock<Vec<Value>> = OnceLock::new();
     RECORDS.get_or_init(made_records)
 }
 
 fn made_records() -> Vec<Value> {
-    use ecad_file::chain::{self, ChainKind};
-    let f = fixture();
-    let mut prev = chain::seed(ChainKind::Project, crate::common::PROJECT.0);
-    let mut out = Vec::new();
-    for tx in f.ledger.log() {
-        let Ok(v) = record::tx_value(tx, &prev) else { continue };
-        let Ok(bytes) = canonical(&v) else { continue };
-        prev = chain::tx_hash(&bytes);
-        out.push(v);
-    }
-    out
+    fixture().ledger.log().iter().filter_map(|tx| record::tx_value(tx).ok()).collect()
 }
 
 /// One stored transaction row read as a file reads it. Any outcome but a panic is allowed.
 fn read_row(row: &[u8]) {
-    let Ok((flag, _, body)) = schema::split_tx_value(row) else { return };
-    let Ok(json) = pack::unpack(flag, body) else { return };
-    read_json(&json);
+    let Ok(steps) = StepRow::read(100, row).and_then(|r| r.steps()) else { return };
+    assert!(steps.len() <= BLOCK_STEPS);
+    for step in steps {
+        read_record(&step.record);
+    }
 }
 
-/// A record's JSON bytes parsed and decoded. Any outcome but a panic is allowed.
-fn read_json(json: &[u8]) {
-    if let Ok(v) = serde_json::from_slice::<Value>(json) {
+/// A record's bytes read, by the names of the fixture's, and decoded. Any outcome but a panic is allowed.
+fn read_record(bytes: &[u8]) {
+    let _ = compact::carried(bytes);
+    if let Ok(v) = record::value(bytes, &stored().1) {
         let _ = record::decode_tx(&v);
     }
+}
+
+/// The fixture's transactions as stored bytes, and the names they use; made once.
+fn stored() -> &'static (Vec<Vec<u8>>, Names) {
+    static STORED: OnceLock<(Vec<Vec<u8>>, Names)> = OnceLock::new();
+    STORED.get_or_init(|| {
+        let mut names = Names::default();
+        (fixture().ledger.log().iter().filter_map(|tx| record::bytes(tx, &mut names).ok()).collect(), names)
+    })
 }
 
 /// Every place in `v` a value can be put: each object member and array element, by JSON pointer.
@@ -111,18 +115,17 @@ fn changed(bytes: &[u8], edits: &[(usize, u8)]) -> Vec<u8> {
 
 fn arbitrary_rows(row: &[u8]) {
     read_row(row);
-    read_json(row);
+    read_record(row);
 }
 
 fn changed_records(which: usize, edits: &[(usize, u8)], cut: usize) {
-    let all = records();
-    let Some(v) = all.get(which % all.len().max(1)) else { return };
-    let Ok(json) = canonical(v) else { return };
-    let json = changed(&json, edits);
-    read_json(&json);
-    read_json(json.get(..cut % (json.len() + 1)).unwrap_or_default());
+    let all = &stored().0;
+    let Some(record) = all.get(which % all.len().max(1)) else { return };
+    let record = changed(record, edits);
+    read_record(&record);
+    read_record(record.get(..cut % (record.len() + 1)).unwrap_or_default());
     // The same record as a stored row, its packed bytes changed.
-    let (flag, body) = pack::pack(&json);
+    let (flag, body) = pack::pack(&record);
     let row = schema::tx_value(flag, &[0; 32], &body);
     read_row(&changed(&row, edits));
 }
@@ -188,7 +191,7 @@ fn canonical_law(v: &Value) -> Result<(), TestCaseError> {
 #[test]
 fn the_fixture_gives_records_that_decode() {
     let all = records();
-    assert!(all.len() > 3, "{} records", all.len());
+    assert!(all.len() > 3 && stored().0.len() == all.len(), "{} records", all.len());
     assert!(chunks().is_some_and(|(_, b)| b.len() > 3 && b.iter().all(|(_, body)| !body.is_empty())));
     for v in all {
         record::decode_tx(v).unwrap();

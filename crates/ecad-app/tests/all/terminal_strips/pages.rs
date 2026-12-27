@@ -109,10 +109,10 @@ fn new_page_terminal_strips_makes_and_opens_a_graphic_page() {
     let _ = std::fs::create_dir_all(&out);
     view(&mut h, 0.0, 0.0, 420.0, 297.0);
     let _ = crate::canvas::mouse::shot(&h, &deltas, &out.join("046-strip-page.png"));
-    h.state_mut().sheet_command("ui.sheet dark");
+    h.state_mut().theme_command("ui.theme full-dark");
     h.run_steps(4);
     let _ = crate::canvas::mouse::shot(&h, &deltas, &out.join("046-strip-page-dark.png"));
-    h.state_mut().sheet_command("ui.sheet paper");
+    h.state_mut().theme_command("ui.theme dark");
     h.run_steps(2);
     // A detail: the cable box and the far device.
     view(&mut h, 20.0, 60.0, 150.0, 200.0);

@@ -34,7 +34,7 @@ pub use kit::{
 };
 pub use label::{Chip, ChipResponse, KeycapSize, badge, chip, keycap, keycap_width, paint_keycap, pill};
 pub use mark::{Mark, mark};
-pub use row::{RowKind, RowSpec, provisional, read_value, row};
+pub use row::{RowKind, RowSpec, picked, picked_bar, provisional, read_value, row};
 pub use segmented::{Segmented, SegmentedResponse, segmented};
 
 use crate::tokens::ui_type::TypeStyle;
@@ -109,7 +109,7 @@ impl Tone {
     pub fn ground(self) -> Color {
         match self {
             Tone::Neutral => crate::SHELL.raised,
-            t => t.text().at_percent(crate::tokens::shell::SOFT_PERCENT),
+            t => t.text().at_percent(crate::SHELL.pill_percent),
         }
     }
 

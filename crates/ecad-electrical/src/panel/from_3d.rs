@@ -35,7 +35,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use ecad_model::geometry::units::Mm;
 use ecad_model::objects::devices::{DeviceType, PartText};
 use ecad_model::objects::panel::in_3d::{DeviceIn3d, DrawingFingerprint, ItemIn3d, LeftOut, LinkTo3d, NameIn3d, ShapeIn3d, WhyLeftOut};
-use ecad_model::objects::panel::{CutOutShape, DeviceSize, Face, FacePt, PanelItemKind, PanelPlacement, PlateUse, Size2, TrunkingStyle};
+use ecad_model::objects::panel::{CutOutShape, DeviceSize, Face, FacePt, PanelItemKind, PanelPlacement, PlateUse, Size2, TrunkingType};
 use ecad_model::objects::underlay::AssetHash;
 use ecad_model::{DeviceId, Document, Enclosure, EnclosureId, PanelItem, PanelItemId, ProjectId};
 use schemars::JsonSchema;
@@ -304,24 +304,24 @@ fn part_text(t: &Option<DrawingText>) -> Option<PartText> {
     t.as_ref().and_then(|t| t.as_str().parse().ok())
 }
 
-/// The run of the file as an item's record of what 3D last said. `style` stands in for one 3D does not know. `None` for a
+/// The run of the file as an item's record of what 3D last said. `trunking_type` is ECAD's own, kept while the file says no more than ECAD wrote. `None` for a
 /// profile ECAD does not have.
-fn run_said(r: &DrawnRun, style: TrunkingStyle) -> Option<ItemIn3d> {
+fn run_said(r: &DrawnRun, trunking_type: &TrunkingType) -> Option<ItemIn3d> {
     let RunPlace { face, from, axis } = r.place;
     let (length, part_no) = (r.length, part_text(&r.part.manufacturer_part_no));
     Some(match r.kind {
         DrawnRunKind::Rail(profile) => ItemIn3d::Rail { face, from, axis, length, profile: profile?, part_no },
         DrawnRunKind::Trunking(s) => {
-            ItemIn3d::Trunking { face, from, axis, length, width: r.width, depth: r.depth, style: s.unwrap_or(style), part_no }
+            ItemIn3d::Trunking { face, from, axis, length, width: r.width, depth: r.depth, trunking_type: trunking_type.said_in_file(s), part_no }
         }
     })
 }
 
-/// ECAD's own style of a trunking run, which stands for one 3D does not know; slotted for a new one.
-fn style_of(it: Option<&PanelItem>) -> TrunkingStyle {
+/// ECAD's own type of a trunking run, which stands for one 3D does not know; slotted for a new one.
+fn type_of(it: Option<&PanelItem>) -> TrunkingType {
     match it.map(|i| &i.kind) {
-        Some(PanelItemKind::Trunking { style, .. }) => *style,
-        _ => TrunkingStyle::Slotted,
+        Some(PanelItemKind::Trunking { trunking_type, .. }) => trunking_type.clone(),
+        _ => TrunkingType::Slotted,
     }
 }
 
@@ -578,7 +578,7 @@ impl Comparison<'_> {
     /// own, and covering at least half of the shorter of the two.
     fn twin(&self, r: &DrawnRun) -> Option<PanelItemId> {
         let known = |id: &PanelItemId| self.file.runs.contains_key(id) || self.plan.found.twins.values().any(|t| t == id);
-        let there = item_rect(&step::run_kind(r, TrunkingStyle::Slotted)?)?;
+        let there = item_rect(&step::run_kind(r, &TrunkingType::Slotted)?)?;
         let area = |r: &super::geometry::Rect| r.width() * r.height();
         self.doc.panel_items().iter().find_map(|(id, it)| {
             let alike = matches!(
@@ -602,7 +602,7 @@ impl Comparison<'_> {
                 self.item_off_face(*id, &name, &who);
                 continue;
             }
-            let Some(said) = run_said(r, style_of(self.item(*id))) else {
+            let Some(said) = run_said(r, &type_of(self.item(*id))) else {
                 self.leave_out(&name, WhyLeftOut::UnknownProfile);
                 continue;
             };
@@ -663,11 +663,11 @@ impl Comparison<'_> {
                 }
             }
             (
-                PanelItemKind::Trunking { width, depth, style, .. },
-                ItemIn3d::Trunking { width: their_width, depth: their_depth, style: their_style, .. },
+                PanelItemKind::Trunking { width, depth, trunking_type, .. },
+                ItemIn3d::Trunking { width: their_width, depth: their_depth, trunking_type: their_type, .. },
             ) => {
                 let was = last.and_then(|l| match l {
-                    ItemIn3d::Trunking { width, depth, style, .. } => Some((Size2 { width: *width, height: *depth }, *style)),
+                    ItemIn3d::Trunking { width, depth, trunking_type, .. } => Some((Size2 { width: *width, height: *depth }, trunking_type)),
                     _ => None,
                 });
                 let (ours, theirs) = (Size2 { width: *width, height: *depth }, Size2 { width: *their_width, height: *their_depth });
@@ -680,10 +680,14 @@ impl Comparison<'_> {
                         words::values(who.clone(), words::front(&ours), words::front(&theirs), Origin::Measured),
                     );
                 }
-                if style != their_style && was.map(|w| w.1) != Some(*their_style) {
-                    let text = |s: TrunkingStyle| Fill::Word(ecad_model::Word::word(s));
-                    let preset = Preset { from_3d: was.is_none_or(|w| w.1 == *style), none: false };
-                    self.ask_value(of, What::Style, &preset, words::values(who.clone(), text(*style), text(*their_style), Origin::Measured));
+                if trunking_type != their_type && was.map(|w| w.1.in_file()) != Some(their_type.in_file()) {
+                    let preset = Preset { from_3d: was.is_none_or(|w| w.1 == trunking_type), none: false };
+                    self.ask_value(
+                        of,
+                        What::Style,
+                        &preset,
+                        words::values(who.clone(), super::type_fill(trunking_type), super::type_fill(their_type), Origin::Measured),
+                    );
                 }
             }
             _ => {}

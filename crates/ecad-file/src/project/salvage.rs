@@ -1,7 +1,7 @@
 //! What a damaged file still gives: the newest state of the project that can be proved.
 //!
 //! 1. Every row that can still be read is copied into a database in memory, each checked on its own: a transaction
-//!    against its chain value, a chunk and an asset against their hashes, the other rows by decoding them. A page the
+//!    and a block of steps against their chain values, a chunk and an asset against their hashes, the other rows by decoding them. A page the
 //!    storage engine stops at takes the rows on it, not the rows around it ([`readable`]).
 //! 2. The project is opened from that copy by the same reader as any file ([`load_branch`]): the newest snapshot that
 //!    is whole and the steps after it as far as the chain holds, else an older one, else from the first step. The
@@ -13,7 +13,7 @@
 //! Excludes repairing the file, and pages the storage engine cannot find its way to: a file whose first pages are gone
 //! gives nothing.
 
-use std::collections::VecDeque;
+use std::collections::{BTreeMap, VecDeque};
 use std::sync::Arc;
 
 use ecad_model::Document;
@@ -25,10 +25,12 @@ use super::open::{load_branch, main_branch_pub, opened, read_facts};
 use super::report::{Damage, LostBranch, OpenError, Shown};
 use crate::chain::{self, ChainKind};
 use crate::chunks::{ModelMeta, build_full};
+use crate::compact::Names;
 use crate::schema::{
     AssetRow, BranchId, BranchRecord, BranchStatus, Cache, META_NAMES, Point, RowKind, SNAPSHOT_EVERY_RANGE, VersionRecord, asset_hash, chunk_hash,
-    split_tx_value, version_key,
+    key_seq, version_key,
 };
+use crate::steps::StepRow;
 use crate::store::{Reader, Store, StoreError, TABLES, Writer};
 use crate::{FileError, pack};
 
@@ -79,7 +81,7 @@ impl Source<'_> {
     /// the last one, then from the middle of what is missing, again and again.
     fn table(&mut self, table: &str, each: &mut dyn FnMut(&[u8], &[u8])) {
         let (lo, hi) = match table {
-            "branches" => (vec![0; 16], vec![0xFF; 16]),
+            "branches" | "names" => (vec![0; 16], vec![0xFF; 16]),
             "transactions" => (vec![0; 24], vec![0xFF; 24]),
             "chunks" | "assets" => (vec![0; 32], vec![0xFF; 32]),
             _ => (Vec::new(), vec![0xFF; 64]),
@@ -154,7 +156,9 @@ fn sound(table: &str, k: &[u8], v: &[u8]) -> bool {
             other => other.is_ok(),
         },
         "branches" => serde_json::from_slice::<BranchRecord>(v).is_ok_and(|b| b.head.hash().is_ok()),
-        "transactions" => split_tx_value(v).is_ok_and(|(flag, chain, body)| pack::unpack(flag, body).is_ok_and(|r| chain::tx_hash(&r) == chain)),
+        "names" => Names::of_row(v).is_ok(),
+        // A step in a row of its own is checked against its chain value once the row before it is there ([`unlinked`]).
+        "transactions" => k.try_into().is_ok_and(|k| StepRow::read(key_seq(k), v).and_then(|r| r.steps()).is_ok()),
         "versions" => serde_json::from_slice::<VersionRecord>(v).is_ok_and(|r| {
             let branch = k.first_chunk::<16>().copied().map(BranchId);
             branch.is_some_and(|b| version_key(b, r.kind, &r.name) == k)
@@ -185,7 +189,39 @@ fn readable(source: &mut Source<'_>) -> Result<(Store, bool), StoreError> {
         return Err(e);
     }
     w.commit()?;
+    let r = store.reader()?;
+    let mut apart = Vec::new();
+    for (branch, _) in r.branches()? {
+        apart.extend(unlinked(&r, branch)?.into_iter().map(|seq| (branch, seq)));
+    }
+    drop(r);
+    if !apart.is_empty() {
+        let mut w = store.writer()?;
+        for (branch, seq) in apart {
+            w.drop_row(branch, seq)?;
+        }
+        w.commit()?;
+    }
     Ok((store, lost_active))
+}
+
+/// The steps of `branch` in rows of their own that do not fit the chain value of the row before them. One whose row before is
+/// lost cannot be asked; whoever reads it has a chain value from elsewhere, or does not read it.
+fn unlinked(r: &Reader, branch: BranchId) -> Result<Vec<u64>, StoreError> {
+    let mut out = Vec::new();
+    let mut before: Option<(u64, chain::Hash)> = None;
+    r.each_step_row(branch, 0..=u64::MAX, &mut |key, value| {
+        let Ok(row) = StepRow::read(key, value) else { return Ok(true) };
+        if let StepRow::Step { seq, chain, .. } = row
+            && let Some((_, prev)) = before.filter(|(last, _)| last.checked_add(1) == Some(seq))
+            && row.unpacked().is_ok_and(|record| chain::tx_hash(&prev, &record) != chain)
+        {
+            out.push(seq);
+        }
+        before = Some((row.last(), row.chain()));
+        Ok(true)
+    })?;
+    Ok(out)
 }
 
 /// Put right in the copy what the other rows prove: a branch head that names its last row by a wrong number, and the row
@@ -194,7 +230,7 @@ fn mend(store: &Store, main: BranchId, seed: chain::Hash, main_reads: bool) -> R
     let r = store.reader()?;
     let last = |b: BranchId| -> Result<Option<(u64, chain::Hash)>, StoreError> {
         let Some(seq) = r.last_seq(b)? else { return Ok(None) };
-        Ok(r.tx(b, seq)?.map(|(_, c, _)| (seq, c)))
+        Ok(r.chain(b, seq)?.map(|c| (seq, c)))
     };
     let mut put: Vec<(BranchId, BranchRecord)> = Vec::new();
     for (id, mut rec) in r.branches()? {
@@ -218,14 +254,40 @@ fn mend(store: &Store, main: BranchId, seed: chain::Hash, main_reads: bool) -> R
     w.commit()
 }
 
+/// Make the list of names of each branch that lost it again from what its steps carry, as far as they are there without a gap.
+pub(crate) fn mend_names(store: &Store) -> Result<(), StoreError> {
+    let r = store.reader()?;
+    let mut left: Vec<(BranchId, BranchRecord)> = r.branches()?;
+    let mut names: BTreeMap<BranchId, Names> = BTreeMap::new();
+    let mut w = store.writer()?;
+    // Each branch after its parent; one whose parent is lost, or that is its own ancestor, starts with none.
+    while !left.is_empty() {
+        let waits = |b: &BranchRecord| b.parent.is_some_and(|p| left.iter().any(|(id, _)| *id == p));
+        let i = left.iter().position(|(_, b)| !waits(b)).unwrap_or(0);
+        let (id, rec) = left.swap_remove(i);
+        let found = match r.names(id) {
+            Ok(found) => found,
+            Err(StoreError::Damaged(_)) => {
+                let start = rec.parent.and_then(|p| names.get(&p)).zip(rec.fork_point);
+                let made = r.names_carried(id, start.map(|(n, fork)| n.clone().at(fork.seq).forked()).unwrap_or_default())?;
+                w.put_names(id, &made)?;
+                made
+            }
+            Err(e) => return Err(e),
+        };
+        names.insert(id, found);
+    }
+    drop(r);
+    w.commit()
+}
+
 /// When step `seq` of the first line of `lineage` was made; at its start, the step it forks after.
 fn time_of(r: &Reader, lineage: &[Line], seq: u64) -> Option<u64> {
     let (mut i, mut at) = (0, seq);
     loop {
         let line = lineage.get(i)?;
         if at > 0 {
-            let (flag, _, body) = r.tx(line.branch, at).ok()??;
-            let record: Value = serde_json::from_slice(&pack::unpack(flag, &body).ok()?).ok()?;
+            let record = crate::record::value(&r.step(line.branch, at).ok()??.record, &r.names(line.branch).ok()?).ok()?;
             return record.get("time_ms")?.as_u64();
         }
         (i, at) = line.fork?;
@@ -254,6 +316,7 @@ pub(super) fn open(view: Option<(Reader, Arc<Store>)>, again: Again<'_>, seed: u
     let main = BranchId::main_of(facts.project.0);
     let main_reads = main_branch_pub(&kept.reader()?, facts.project).is_ok();
     mend(&kept, main, chain::seed(ChainKind::Project, facts.project.0), main_reads)?;
+    mend_names(&kept)?;
 
     let r = kept.reader()?;
     let rows: Vec<(BranchId, BranchRecord)> = r.branches()?;

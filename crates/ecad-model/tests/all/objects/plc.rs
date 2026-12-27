@@ -195,6 +195,7 @@ fn an_old_channel_key_on_a_slot_is_a_read_error() {
         protective_earth: false,
         not_used: false,
         heading: None,
+        seat: None,
         role: None,
     };
     l.commit(

@@ -3,5 +3,5 @@
 pub(crate) mod commands;
 mod drawn;
 mod logos;
-mod pictures;
+pub(crate) mod pictures;
 mod ready;

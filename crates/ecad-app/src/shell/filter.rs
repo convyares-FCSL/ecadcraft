@@ -76,7 +76,7 @@ pub(crate) fn show(t: &mut App, ui: &mut egui::Ui, r: Rect) {
             for c in Class::ALL {
                 ui.horizontal(|ui| {
                     let mut takes = t.shell.filter.takes(c);
-                    if ui.checkbox(&mut takes, word(c)).changed() {
+                    if ecad_widgets::prim::Checkbox::new(&mut takes, word(c)).show(ui).changed() {
                         t.shell.filter.set(c, takes);
                     }
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {

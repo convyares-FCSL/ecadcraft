@@ -653,10 +653,15 @@ fn a_hidden_description_choice_reads_raw_and_readable() {
     let v = panel.tx(seq).ops.iter().map(op_view).find(|v| v.name == "ModifyDevice").unwrap();
     let after = v.after.expect("after").to_string();
     assert!(after.contains("\"contact_table_descriptions\":\"hidden\"") && after.contains("\"contact_table_rows\":\"used\""), "{after}");
-    let rec = read_row(&snap.store_arc().expect("a version 2 file"), seq, Some(panel.tx(seq))).unwrap();
-    assert_eq!(rec.check, Ok(()));
-    let shown = objects::printable(&rec.shown);
-    assert!(shown.contains("contact_table_descriptions") && shown.contains("contact_table_rows"), "the record holds both");
+    // Each edit's record holds the field it changed, and not the other's.
+    let store = snap.store_arc().expect("a version 2 file");
+    let [rows, descriptions] = [seq, seq - 1].map(|seq| {
+        let rec = read_row(&store, seq, Some(panel.tx(seq))).unwrap();
+        assert_eq!(rec.check, Ok(()));
+        objects::printable(&rec.shown)
+    });
+    assert!(rows.contains("contact_table_rows") && !rows.contains("contact_table_descriptions"), "{rows}");
+    assert!(descriptions.contains("contact_table_descriptions"), "{descriptions}");
 }
 
 /// A contact table row symbol of the project's own: the op's Readable view names its row texts, and the saved
@@ -836,7 +841,8 @@ fn typed_plc_cable_and_wire_values_read_raw_and_readable() {
         ("\"offer\"", "CreateCable"),
         ("\"length\":\"12.5\"", "ModifyWire"),
     ] {
-        let found = panel.log.iter().rev().find_map(|t| {
+        // The step that wrote it: the first after which the object has it.
+        let found = panel.log.iter().find_map(|t| {
             let raw = panel.tx(t.seq).ops.iter().map(op_view).filter(|v| v.name == op).find_map(|v| v.after.map(|a| a.to_string()));
             raw.filter(|a| a.contains(field)).map(|_| t.seq)
         });
@@ -925,7 +931,7 @@ fn a_panel_busbar_and_a_hidden_cable_entry_list_read_raw_and_readable() {
         h.run("placefootprint", json!({"device": dev, "page": page, "at": [100.0 + 45.0 * i as f64, 600], "rail": rail})).unwrap();
     }
     h.run("newpage", json!({"location": "+CP1", "rail": rail})).unwrap();
-    h.run("panelbusbar", json!({"from": k[0], "to": k[1], "manufacturer_part_no": "BB-9"})).unwrap();
+    h.run("panelbusbar", json!({"from": k[0], "to": k[1]})).unwrap();
     h.write().unwrap();
     let mut panel = Panel::default();
     assert!(panel.refresh(&mut h).unwrap());

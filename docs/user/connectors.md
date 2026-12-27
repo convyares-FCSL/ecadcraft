@@ -1,7 +1,7 @@
 # Connectors
 
-A connector is one device (`-X10`) with up to two halves that mate: a socket half and a plug half. Pin 3
-of the socket half (`-X10.S:3`) and pin 3 of the plug half (`-X10.P:3`) are one net, on any pages. Each
+Answer the connector builder's questions, then click where the pins go. A connector is one device (`-X10`) with up to two
+halves that mate: a socket half and a plug half. Pin 3 of the socket half (`-X10.S:3`) and pin 3 of the plug half (`-X10.P:3`) are one net, on any pages. Each
 pin is a connection point. A bulkhead is a one-piece connector through a panel wall: one connection point
 per pin, reached by wires from both sides, with no halves.
 
@@ -9,8 +9,7 @@ Words used here are in the [glossary](../reference/glossary.md).
 
 ## Place a connector
 
-1. In the tool strip, open the **Device** group and choose **Connector** (or type `connector` in the
-   command window). The connector builder opens beside the drawing.
+1. Press **Connector** on the ribbon (Draw ▸ Schematic ▸ Place). The connector builder opens beside the drawing.
 2. Answer its questions, or press Enter for the offered answer:
    - **Connector**: Enter for a new one, or type an existing connector's tag to add a half to it.
    - **Halves**: socket only, plug only, or plug and socket.
@@ -19,6 +18,9 @@ Words used here are in the [glossary](../reference/glossary.md).
    - **Pins**: the type's usual counts are offered; any from 1 to 64 can be typed. **Pin names**: the type's usual names where it has
      some (`L1, L2, L3, N, PE`), numbers, letters, or your own names (`L, N, PE`).
    - **Draw**: **Row** (all pins in a row, placed with one click) or **Pins** (pin by pin across wires).
+
+   ![The connector builder with an M12 connector: what each pin carries, and the pieces to buy](../images/guides/connectors-builder.png)
+
    Once the pins have their names, the builder has a box for each to say what it carries (`CAN H`), and under **Hood and housing** a
    tick for each piece to buy with each half: **Hood**, **Housing**, **Crimp contact** (one for each pin), **Coding pin** and
    **Dust cap**. A tick is a line under that half's parts, with no part number yet: fill it in under **Parts (BOM)**. Nothing is
@@ -32,12 +34,13 @@ Words used here are in the [glossary](../reference/glossary.md).
    With one half (socket only or plug only), each wire runs through its pin: both parts land on the pin, so
    the circuit and the wire list carry on past it. A half is drawing; it never breaks a circuit.
 
-A single pin placed from **Symbol** (or `place`) on a wire lies along that wire too, whatever its rotation: 180 or 270
+![One connector drawn across four wires: a pin pair on each, the socket above the plug](../images/guides/connectors-across-wires.png)
+
+A single pin placed from **Symbol** on a wire lies along that wire too, whatever its rotation: 180 or 270
 turns it end for end, 0 and 90 leave it.
 
-A later group of pins on the same connector (give its tag at **Connector**, or `device`) takes the next free pins,
-or the names you give in order: `pin` and `names` `["7", "5", "2", "12"]` put 7, 5, 2 and 12 on the wires the
-line cuts, left to right. Fewer names than wires is refused. A wire teed onto two of the wires (two leads sharing a
+A later group of pins on the same connector (give its tag at **Connector**) takes the next free pins,
+or the names you give in order, on the wires the line cuts, left to right. Fewer names than wires is refused. A wire teed onto two of the wires (two leads sharing a
 terminal) stays on both after they are split.
 
 To draw the second half on another page, run **Connector** again there and type the first half's tag at
@@ -45,7 +48,7 @@ To draw the second half on another page, run **Connector** again there and type 
 `-X10 already has a socket half. Place a plug half, or Enter for a new connector.`
 
 Two halves drawn as two connectors (the socket as `-X10`, the plug as `-X11`) are made one by giving the second the
-first's tag and choosing **Merge** (`setprop {"device": "-X11", "key": "tag", "value": "-X10", "conflict": "merge"}`): pin 3
+first's tag and choosing **Merge**: pin 3
 of one then mates with pin 3 of the other. The half keeps its wires, its own part and its own location; a second part typed
 on the whole connector becomes an accessory of the half ([devices](devices.md#tags)). When both draw
 the same pin of the same half, it is refused with that pin named.
@@ -110,24 +113,23 @@ then followed by its description, along its wire.
 - Each half shows where the other half is drawn, as a reference in the project's style (see
   [References](references.md)): under it, or right of it when its pins and wires leave it downwards. Two halves drawn
   together show none.
-- The inspector shows the pin count and, for each half, its
+- The Device panel shows the pin count and, for each half, its
   own location: **Location (socket)** and **Location (plug)**. An unset half shows the device's location
   faint.
 - From the datasheet, a connector takes **Rated current per contact**, **Rated voltage**, **IP rating
-  (mated)** and **Largest cross-section**, one field at a time. They show in the inspector's Device tab
+  (mated)** and **Largest cross-section**, one field at a time. They show in the Device panel
   and in a BOM rating column; a connector draws no rating line.
-- **Rename pin** (on the pin's wheel beside **Edit symbol**: it asks for the name in a box; or `pinlabel`) renames a pin on both halves, or moves one drawn
+- **Rename pin** (on the pin's wheel beside **Edit symbol**: it asks for the name in a box) renames a pin on both halves, or moves one drawn
   pin to its half's next free pin.
 - The BOM has one row per half, each at its own location, with its own description (`D-sub socket,
   9-way`, `D-sub plug, 9-way`). A connector bought as one part, both halves under one number, takes that part itself
-  (**Parts (BOM)** in the inspector, or `partset`): it is one row under the connector's own tag, and its halves then need
+  (**Parts (BOM)** in the Device panel): it is one row under the connector's own tag, and its halves then need
   no part of their own. Each half is a line of its own under **Parts (BOM)**, named by its tag (`-X10.S`, `-X10.P`), with the fields
   every part has: supplier, Qty, pack sizes and the two ticks included. A half left out of the BOM is not asked for a part. A half that has one keeps its row too:
   everything typed is listed, and Checks says so (**Part on a whole connector and on its halves**), since the connector may
   then be bought twice. A half that is
   not drawn is listed once it has a part; without one it is what the connector plugs into, and nobody is asked for it.
-- An accessory of a connector (a hood, a coding pin) is for one half: **Connector half** in its fields picks `-X10.S` or `-X10.P`
-  (`partline {"device": "-X10", "line": 1, "set": {"half": "p"}}`), and the BOM lists it under that half's tag, at its location. Until
+- An accessory of a connector (a hood, a coding pin) is for one half: **Connector half** in its fields picks `-X10.S` or `-X10.P`, and the BOM lists it under that half's tag, at its location. Until
   one is picked it goes with the first half drawn.
 
 Settings ▸ Standards ▸ **Connectors** holds the separator between the tag and the half (`.`), the names
@@ -135,8 +137,8 @@ of the socket and plug halves (`S`, `P`), the description of each family's
 halves, and the answers the builder offers first. Changing a half name changes every half tag, the hover,
 the wire report and the BOM at once.
 
-A connector that belongs to a device (a sensor's own plug) is that device's [sub-part](devices.md#sub-parts):
-`subpart {"device": "<connector id>", "of": "-B07", "name": "X01"}` prints it `-B07 X01`, and its half `-B07 X01.P`.
+A connector that belongs to a device (a sensor's own plug) is that device's [sub-part](devices.md#sub-parts). It
+prints as `-B07 X01`, and its half `-B07 X01.P`.
 
 ## Checks
 
@@ -160,7 +162,20 @@ A family or size row that is meant (an adapter between them) can be ignored like
 **Terminals ▸ Connectors** lists every pin with what lands on its socket and on its plug, spare pins too, and puts the list on a page
 of the book: see [Connector plan](reports.md#connector-plan).
 
+## Limits
+
+- A type you save is in this project; there is no library of them to share between projects yet. The listed types are the same in every
+  project.
+- A one-piece type (a bulkhead) cannot be saved as a type: it has no pin names, descriptions or halves to keep.
+- The builder sets descriptions and pieces to buy for a new connector's first pins; a group added later, or a connector that is there
+  already, takes them in Properties.
+- A half of a type other than Plain, M12 and D-sub is drawn with the plain pin symbols.
+- There are no cordsets.
+- A bulkhead is not on the [connector plan](reports.md#connector-plan), which has a socket side and a plug side.
+
 ## Command window
+
+For a script or an agent, or typed in the [command window](drawing.md#the-command-window).
 
 ```
 connector {"halves": "both", "family": "m12", "pins": 4, "names": "numbers", "layout": "pins",
@@ -178,6 +193,9 @@ connectortype {"name": "Level sensor", "device": "-X10", "replace": true}
 connector {"family": "Level sensor", "halves": "plug", "at": [x, y]}
 setstyle {"catalogue": "connector", "name": "Level sensor", "rename": "Tank sensor"}
 deletestyle {"catalogue": "connector", "name": "Tank sensor"}
+setprop {"device": "-X11", "key": "tag", "value": "-X10", "conflict": "merge"}
+subpart {"device": "<connector id>", "of": "-B07", "name": "X01"}
+partline {"device": "-X10", "line": 1, "set": {"half": "p"}}
 partset {"device": "-X10.S", "manufacturer": "Example Ltd", "manufacturer_part_no": "EX-9S"}
 setlocation {"device": "-X10.P", "value": "+FIELD"}
 setprop {"device": "<connector id>", "key": "rating.current", "value": "16 A"}
@@ -190,14 +208,3 @@ its own, and `leave_out` (`[1]`) leaves out its pieces by their number.
 them end for end), `swap` (the halves swapped, in a row or on each wire), `wire` (the one wire a pin lands on) and
 `page`. A half's tag (`-X10.P`) sets that half alone: its location, and its part, whole (`partset {"device":"-X10.P","supplier":"Example Supplies","qty":"2","pack_size":"1, 5"}`); a half is counted in
 pieces. Each call is one transaction.
-
-## Limits
-
-- A type you save is in this project; there is no library of them to share between projects yet. The listed types are the same in every
-  project.
-- A one-piece type (a bulkhead) cannot be saved as a type: it has no pin names, descriptions or halves to keep.
-- The builder sets descriptions and pieces to buy for a new connector's first pins; a group added later, or a connector that is there
-  already, takes them in Properties.
-- A half of a type other than Plain, M12 and D-sub is drawn with the plain pin symbols.
-- There are no cordsets.
-- A bulkhead is not on the [connector plan](reports.md#connector-plan), which has a socket side and a plug side.

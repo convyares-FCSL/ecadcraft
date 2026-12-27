@@ -51,7 +51,7 @@ fn open(path: &std::path::Path) -> ecad_file::Opened {
 }
 
 /// A page with `n` lines, one transaction each, and some undo and redo.
-fn edits(f: &mut Fixture, n: usize) {
+pub(crate) fn edits(f: &mut Fixture, n: usize) {
     for i in 0..n {
         let id: ItemId = f.ids.fresh();
         f.commit(
@@ -135,7 +135,7 @@ fn saves_append_and_snapshots_keep_the_tail_short() {
     assert!(o.report.tail < 16, "the tail is shorter than the snapshot interval: {}", o.report.tail);
     // The whole history is still there, row by row.
     let r = o.project.store().reader().unwrap();
-    assert_eq!(r.tx_count(o.project.branch()).unwrap(), head);
+    assert_eq!(r.step_count(o.project.branch()).unwrap(), head);
     let autos = r.versions(o.project.branch(), RowKind::Auto).unwrap();
     assert!(autos.len() >= 3, "{}", autos.len());
     let v = ecad_file::verify::verify(o.project.store());

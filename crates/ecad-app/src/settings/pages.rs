@@ -162,8 +162,7 @@ fn head(t: &mut App) -> Option<u64> {
 /// for network, a tree for single-line, plate and door for panel, a ruled table for report. An own
 /// type takes the glyph of what it holds.
 pub(crate) fn thumbnail(p: &egui::Painter, r: Rect, id: &StyleRef, holds: Holds) {
-    let (paper, ink) =
-        (ecad_widgets::color(ecad_model::palette::sheet::THUMBNAIL_PAPER), ecad_widgets::color(ecad_model::palette::sheet::THUMBNAIL_INK));
+    let (paper, ink) = (ecad_widgets::color(ecad_widgets::SHELL.page.sheet), ecad_widgets::color(ecad_widgets::SHELL.page.ink_2));
     p.rect_filled(r, 2.0, paper);
     let st = egui::Stroke::new(ecad_widgets::tokens::line::HAIRLINE_PX, ink);
     let i = r.shrink2(vec2(r.width() * 0.12, r.height() * 0.16));
@@ -425,7 +424,7 @@ fn table(t: &mut App, ui: &mut egui::Ui, snap: &Snapshot, writable: bool, todo: 
         resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Row, true, on, crate::text::label(&row.name)));
         ecad_widgets::prim::author_id(&resp, &format!("ecad.settings.pages.row.{}", row.id.text()));
         if on {
-            p.rect_filled(r, 0.0, ecad_widgets::color(s.accent_soft));
+            ecad_widgets::prim::picked(&p, r, 0.0);
         } else if resp.hovered() {
             p.rect_filled(r, 0.0, ecad_widgets::color(s.hover));
         }
@@ -757,7 +756,7 @@ fn panel(t: &mut App, ui: &mut egui::Ui, snap: &Snapshot, row: &TypeRow, writabl
 /// The selected type's sheet in miniature: paper, frame, zone ticks when on, the title block at
 /// the bottom right; a panel layout shows its plate and door.
 fn preview(p: &egui::Painter, r: Rect, row: &TypeRow) {
-    let sheet = crate::canvas::Sheet::Paper.tokens();
+    let sheet = &ecad_model::palette::sheet::PAPER;
     let (paper, ink, dim) = (ecad_widgets::color(sheet.sheet), ecad_widgets::color(sheet.ink), ecad_widgets::color(sheet.ink_2));
     p.rect_filled(r, 2.0, paper);
     let k = r.width() / row.shown.width.max(1) as f32;

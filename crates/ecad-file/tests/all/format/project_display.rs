@@ -1,6 +1,7 @@
 //! The document's project-level bag is stored under the key `display` in the project
 //! chunk, and read back from it.
 
+use crate::common::chunk_json;
 use ecad_file::chunks::{ModelMeta, PROJECT_KEY, assemble, build_full};
 
 #[test]
@@ -11,7 +12,7 @@ fn the_project_chunk_stores_the_display_bag_under_display() {
     });
     let (set, chunks) = build_full(&doc, &ModelMeta::default()).unwrap();
     let h = set.chunks[PROJECT_KEY];
-    let text = String::from_utf8(chunks.iter().find(|c| c.hash == h).unwrap().body.clone()).unwrap();
+    let text = chunk_json(&chunks.iter().find(|c| c.hash == h).unwrap().body);
     assert!(text.contains(r#""display":{"note":"Rev A"}"#), "{text}");
     assert!(!text.contains("properties"), "{text}");
     let bodies: Vec<(String, Vec<u8>)> =

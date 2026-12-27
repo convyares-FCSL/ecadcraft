@@ -7,7 +7,7 @@ use ecad_app::shell::{ListsView, Workspace};
 use ecad_model::{DeviceId, PageKind, Role, RouteEnd, Subject};
 
 use crate::pages::project_panel::{doc, head};
-use crate::shell::on_the_demo::{H, button, demo, ribbon, ribbon_greyed};
+use crate::shell::on_the_demo::{H, button, demo, from_panel, greyed_in_panel, ribbon, ribbon_greyed};
 
 fn key(h: &mut H, key: Key, modifiers: Modifiers) {
     for pressed in [true, false] {
@@ -172,9 +172,9 @@ fn a_wire_is_deleted_but_not_added_or_duplicated() {
     assert!(says(&h, &["joined to it", "free end"]), "the button says what the delete does to the line joined to it");
     let row = find(false);
     pick(&mut h, row);
-    assert!(ribbon_greyed(&h, "Add") && ribbon_greyed(&h, "Duplicate") && ribbon_greyed(&h, "On panel"));
-    hover(&mut h, "Duplicate");
-    assert!(says(&h, &["Duplicate", "drawn"]), "the button says why");
+    for never in ["Add", "Duplicate", "On panel"] {
+        assert!(!on_screen(&h, never), "{never} is never of use to a wire");
+    }
     ribbon(&mut h, "Delete");
     let left = doc(&mut h);
     let gone: Vec<_> = ids.iter().filter(|w| !left.wires().contains_key(w)).collect();
@@ -192,19 +192,24 @@ fn a_cable_is_duplicated_and_the_copy_deleted() {
     h.state_mut().dialogs.reports.as_mut().unwrap().cables.table.selection.set([row]);
     h.run_steps(6);
     let before = doc(&mut h);
-    ribbon(&mut h, "Duplicate");
+    from_panel(&mut h, "Cable", "Duplicate");
     let d = doc(&mut h);
     let copy = *d.cables().keys().find(|c| !before.cables().contains_key(c)).expect("a new cable");
     assert_eq!((&d.cables()[&copy].cable_type, &d.cables()[&copy].part), (&d.cables()[&k].cable_type, &d.cables()[&k].part));
     assert!(!ecad_electrical::cables::is_drawn(&d, copy));
     assert_eq!(d.cables()[&k], before.cables()[&k], "the first one is as it was");
-    assert!(ribbon_greyed(&h, "Its page") && ribbon_greyed(&h, "On panel"));
+    assert!(ribbon_greyed(&h, "Its page") && !on_screen(&h, "On panel"), "a cable is on no panel");
     ribbon(&mut h, "Remove");
     assert_eq!(doc(&mut h).cables(), before.cables(), "the copy was picked, and it alone went");
 }
 
-/// Every list's ribbon has room for its buttons. Only the Editors group (Split), which every
-/// screen has, folds away where there is no room for it. A button used now and then may be in its group's list instead.
+/// Whether a button named `label`, with or without its key, is on the screen.
+fn on_screen(h: &H, label: &str) -> bool {
+    let named = |l: String| l.strip_prefix(label).is_some_and(|rest| rest.is_empty() || rest.starts_with(" ("));
+    h.query_all_by_role(eframe::egui::accesskit::Role::Button).any(|n| n.accesskit_node().label().is_some_and(named))
+}
+
+/// Every list's ribbon has room for its buttons. A button used now and then may be in its group's list instead.
 #[test]
 fn every_list_s_ribbon_keeps_its_own_buttons_in_view() {
     use ecad_app::commands::ribbon;
@@ -214,17 +219,14 @@ fn every_list_s_ribbon_keeps_its_own_buttons_in_view() {
         h.state_mut().show_project_tab(list);
         h.run_steps(6);
         let (workspace, tab) = list.home();
-        let on_screen = |h: &H, label: &str| {
-            let named = |l: String| l.strip_prefix(label).is_some_and(|rest| rest.is_empty() || rest.starts_with(" ("));
-            h.query_all_by_role(eframe::egui::accesskit::Role::Button).any(|n| n.accesskit_node().label().is_some_and(named))
-        };
         // A list that a page of the book shows offers Update page where the others have Add to project.
         let groups = match list {
             ListsView::Wires if on_screen(&h, "Update page") => ribbon::WIRES_ON_PAGE,
             ListsView::Cables if on_screen(&h, "Update page") => ribbon::CABLES_ON_PAGE,
+            ListsView::Reports if on_screen(&h, "Update page") => ribbon::PARTS_LIST_ON_PAGE,
             _ => ribbon::groups(workspace, tab, Default::default()),
         };
-        for g in groups.iter().filter(|g| g.caption != "Editors") {
+        for g in groups {
             for b in g.buttons {
                 let mut found = on_screen(&h, b.label);
                 if !found && b.stand != ecad_app::commands::ribbon::Stand::Row {
@@ -326,7 +328,7 @@ fn a_plc_slot_and_a_node_are_duplicated_and_deleted_from_the_ribbon() {
     let was = data(&d, slot);
 
     let (before, at) = (devices(&mut h), head(&mut h));
-    ribbon(&mut h, "Duplicate");
+    from_panel(&mut h, "Slots", "Duplicate");
     assert_eq!(head(&mut h), at + 1, "one undo step");
     let copy = *devices(&mut h).iter().find(|c| !before.contains(c)).expect("a new slot");
     let is = data(&doc(&mut h), copy);
@@ -336,10 +338,10 @@ fn a_plc_slot_and_a_node_are_duplicated_and_deleted_from_the_ribbon() {
     assert_eq!(same, 1, "it has a slot of its own");
     assert!(is.channels().iter().all(|(_, c)| c.text.is_none() && c.plc_variable.is_none() && c.address.is_none()), "nothing is wired to it");
     assert_eq!(picked(&h), Some(copy), "the copy is picked");
-    assert!(ribbon_greyed(&h, "On panel"), "it is nowhere yet");
+    assert!(greyed_in_panel(&mut h, "Slots", "On panel"), "it is nowhere yet");
     key(&mut h, Key::Delete, Modifiers::NONE);
     assert!(devices(&mut h).contains(&copy), "Del is for what the channels' table has picked");
-    ribbon(&mut h, "Delete");
+    from_panel(&mut h, "Slots", "Delete");
     assert_eq!(devices(&mut h), before, "the copy alone went");
 
     // The node takes its slots with it.
@@ -353,7 +355,7 @@ fn a_plc_slot_and_a_node_are_duplicated_and_deleted_from_the_ribbon() {
     h.run_steps(6);
     assert_eq!(picked(&h), Some(node));
     let at = head(&mut h);
-    ribbon(&mut h, "Duplicate");
+    from_panel(&mut h, "Slots", "Duplicate");
     assert_eq!(head(&mut h), at + 1, "one undo step");
     let new = picked(&h).unwrap();
     assert!(new != node && !before.contains(&new), "the new node is picked");

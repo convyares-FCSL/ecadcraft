@@ -5,7 +5,8 @@
 //! # Semantics
 //! - What a shape shows comes from itself, its layer ("by layer") or the block it stands in ("by block"). On layer 0
 //!   in a block, it is on the block's layer.
-//! - Colour 7 is black on a light ground and white on a dark one ([`Mark::display_rgb`]).
+//! - Colour 7 is black on a light ground and white on a dark one, and the dark grey 8 is light on a dark one
+//!   ([`Mark::display_rgb`]).
 //! - Lines are cut into their dashes here, curves into straight pieces, texts and areas into triangles.
 //! - Pictures lie under everything else, whatever their place in the draw order. A lost one is a frame with its name.
 //! - A drawing too big for one picture is cut short, and [`DisplayList::truncated`] says so.
@@ -24,7 +25,7 @@ mod tests;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use super::doc::color::{Rgb, display_rgb};
+use super::doc::color::{Ground, Rgb, display_rgb};
 use super::doc::{Drawing, Entity, Handle, Picture};
 use super::geom::{Bounds2, Vec2};
 use super::text::PlacedGlyph;
@@ -101,8 +102,8 @@ pub struct Mark {
     /// The shape of the page it belongs to; for what a placed block draws, the placed block.
     pub handle: Handle,
     pub color: Rgb,
-    /// Its colour is the one that is black on white and white on black.
-    pub aci7: bool,
+    /// How its colour goes with the ground.
+    pub ground: Ground,
     /// How thick a line is, in millimetres; 0: as thin as can be.
     pub lw: f32,
     /// Percent, 0 to 90.
@@ -118,7 +119,7 @@ pub struct Mark {
 impl Mark {
     /// The colour it is drawn in on `background`.
     pub fn display_rgb(&self, background: Rgb) -> Rgb {
-        display_rgb(self.color, self.aci7, background)
+        display_rgb(self.color, self.ground, background)
     }
 
     /// How opaque it is drawn: 255 is solid.

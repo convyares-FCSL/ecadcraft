@@ -3,9 +3,9 @@
 //! module adds the project tables and the rules about what may be written.
 //!
 //! The only write paths are those of [`Writer`]: append a `transactions` row directly after a
-//! branch's last one, insert a chunk or asset that is not stored yet, and put or remove
-//! `branches`, `versions` and `meta` rows (only the names `meta` allows). No code path updates or
-//! deletes a `transactions` row in a file; the copy in memory of what a damaged file still gives is made row by row
+//! branch's last one, pack stored steps into blocks of the same steps ([`Writer::pack_steps`]), insert a chunk or asset that
+//! is not stored yet, and put or remove `branches`, `versions` and `meta` rows (only the names `meta` allows). No code path
+//! changes or loses a step in a file; the copy in memory of what a damaged file still gives is made row by row
 //! ([`Writer::put_row`]). An asset no row names may be removed
 //! ([`crate::project::Project::remove_unused_assets`]). Every write of one save happens in one redb write transaction
 //! with quick-repair on, committed durably before [`Writer::commit`] returns.
@@ -22,10 +22,12 @@ use redb::{ReadTransaction, ReadableTable, ReadableTableMetadata, StorageBackend
 
 use super::pack;
 use super::schema::{
-    ASSETS, AssetRow, BRANCHES, BranchId, BranchRecord, CHUNKS, META, META_NAMES, RowKind, TRANSACTIONS, VERSIONS, VersionRecord, asset_hash,
-    asset_value, key_seq, split_tx_value, tx_key, tx_value, version_key,
+    ASSETS, AssetRow, BRANCHES, BranchId, BranchRecord, CHUNKS, META, META_NAMES, NAMES, RowKind, TRANSACTIONS, VERSIONS, VersionRecord, asset_hash,
+    asset_value, key_seq, tx_key, tx_value, version_key,
 };
-use crate::chain::Hash;
+use crate::chain::{self, Hash};
+use crate::compact::Names;
+use crate::steps::{Run, StepRow};
 
 /// Why the database could not be read or written.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -63,7 +65,7 @@ fn engine(e: impl std::fmt::Display) -> StoreError {
 }
 
 /// Every table, in schema order, by name.
-pub const TABLES: [&str; 6] = ["meta", "branches", "transactions", "versions", "chunks", "assets"];
+pub const TABLES: [&str; 7] = ["meta", "branches", "names", "transactions", "versions", "chunks", "assets"];
 
 /// An open project database: ecad-store's generic redb handle ([`ecad_store::db::Database`]),
 /// with the project tables and ECAD's append-only API on top.
@@ -190,6 +192,7 @@ impl Store {
         let txn = self.db.write()?;
         txn.open_table(META).map_err(engine)?;
         txn.open_table(BRANCHES).map_err(engine)?;
+        txn.open_table(NAMES).map_err(engine)?;
         txn.open_table(TRANSACTIONS).map_err(engine)?;
         txn.open_table(VERSIONS).map_err(engine)?;
         txn.open_table(CHUNKS).map_err(engine)?;
@@ -219,6 +222,10 @@ impl Store {
         let r = self.reader()?;
         let (meta, branches) = (r.meta_all()?, r.branches()?);
         let last = branches.iter().map(|(id, _)| Ok((*id, r.last_seq(*id)?.unwrap_or(0)))).collect::<Result<Vec<_>, StoreError>>()?;
+        let mut names = std::collections::BTreeMap::new();
+        for (id, _) in &branches {
+            names.insert(*id, r.names_row(*id)?.unwrap_or_default());
+        }
         drop(r);
         let mut w = self.writer()?;
         for (name, value) in &meta {
@@ -228,6 +235,9 @@ impl Store {
             w.put_branch(*id, rec)?;
         }
         for (id, seq) in last {
+            w.put_row("names", &id.0, &names.remove(&id).unwrap_or_default())?;
+            // The rows that a snapshot's packing would take.
+            w.loose_steps(id, seq)?;
             let next = seq.saturating_add(1);
             w.put_row("transactions", &crate::schema::tx_key(id, next), b"tried")?;
             w.put_row("versions", &version_key(id, RowKind::Auto, &crate::schema::auto_name(next)), b"tried")?;
@@ -424,38 +434,62 @@ impl Reader {
         })
     }
 
-    /// The stored `transactions` value of `seq` on `branch`: flag, chain value and body.
+    /// The names and sessions that the steps of `branch` use, as its row says.
     ///
     /// # Errors
-    /// The engine failed, or the row is too short.
-    pub fn tx(&self, branch: BranchId, seq: u64) -> Result<Option<(u8, Hash, Vec<u8>)>, StoreError> {
+    /// The engine failed; the row is damaged, or not there for a branch that has steps ([`StoreError::Damaged`]).
+    pub fn names(&self, branch: BranchId) -> Result<Names, StoreError> {
+        match self.names_row(branch)? {
+            Some(row) => Names::of_row(&row).map_err(|e| StoreError::Damaged(e.to_string())),
+            None if self.last_seq(branch)?.is_none() => Ok(Names::default()),
+            None => Err(StoreError::Damaged("the list of names is missing".into())),
+        }
+    }
+
+    /// The `names` row of `branch`, as stored.
+    fn names_row(&self, branch: BranchId) -> Result<Option<Vec<u8>>, StoreError> {
         let halt = self.halt.clone();
         guard(&halt, || {
-            let t = live(&self.txn)?.open_table(TRANSACTIONS).map_err(engine)?;
-            let Some(v) = t.get(tx_key(branch, seq)).map_err(engine)? else { return Ok(None) };
-            let (flag, chain, body) = split_tx_value(v.value()).map_err(|e| StoreError::Damaged(e.to_string()))?;
-            Ok(Some((flag, chain, body.to_vec())))
+            let t = live(&self.txn)?.open_table(NAMES).map_err(engine)?;
+            Ok(t.get(branch.0).map_err(engine)?.map(|v| v.value().to_vec()))
         })
     }
 
-    /// The stored rows of `seqs` on `branch`, in order (a range read).
+    /// The rows that hold the steps `seqs` of `branch`, by key and in order: each under its last step, so the first may begin
+    /// before the range and the last end after it. [`Reader::steps`] reads what they hold.
     ///
     /// # Errors
-    /// As [`Reader::tx`].
-    pub fn tx_range(&self, branch: BranchId, seqs: RangeInclusive<u64>) -> Result<Vec<(u64, u8, Hash, Vec<u8>)>, StoreError> {
+    /// The engine failed.
+    pub fn step_rows(&self, branch: BranchId, seqs: RangeInclusive<u64>) -> Result<Vec<(u64, Vec<u8>)>, StoreError> {
+        let mut out = Vec::new();
+        self.each_step_row(branch, seqs, &mut |key, value| {
+            out.push((key, value.to_vec()));
+            Ok(true)
+        })?;
+        Ok(out)
+    }
+
+    /// [`Reader::step_rows`], one at a time, as long as `each` says to go on.
+    ///
+    /// # Errors
+    /// The engine failed, or `each` did.
+    pub(crate) fn each_step_row(
+        &self, branch: BranchId, seqs: RangeInclusive<u64>, each: &mut dyn FnMut(u64, &[u8]) -> Result<bool, StoreError>,
+    ) -> Result<(), StoreError> {
         let halt = self.halt.clone();
         guard(&halt, || {
-            let t = live(&self.txn)?.open_table(TRANSACTIONS).map_err(engine)?;
-            let mut out = Vec::new();
             if seqs.is_empty() {
-                return Ok(out);
+                return Ok(());
             }
-            for row in t.range(tx_key(branch, *seqs.start())..=tx_key(branch, *seqs.end())).map_err(engine)? {
+            let t = live(&self.txn)?.open_table(TRANSACTIONS).map_err(engine)?;
+            for row in t.range(tx_key(branch, *seqs.start())..=tx_key(branch, u64::MAX)).map_err(engine)? {
                 let (k, v) = row.map_err(engine)?;
-                let (flag, chain, body) = split_tx_value(v.value()).map_err(|e| StoreError::Damaged(e.to_string()))?;
-                out.push((key_seq(&k.value()), flag, chain, body.to_vec()));
+                let key = key_seq(&k.value());
+                if !each(key, v.value())? || key >= *seqs.end() {
+                    break;
+                }
             }
-            Ok(out)
+            Ok(())
         })
     }
 
@@ -472,19 +506,6 @@ impl Reader {
                 Some(row) => Ok(Some(key_seq(&row.map_err(engine)?.0.value()))),
                 None => Ok(None),
             }
-        })
-    }
-
-    /// The number of rows stored for `branch`.
-    ///
-    /// # Errors
-    /// The engine failed.
-    pub fn tx_count(&self, branch: BranchId) -> Result<u64, StoreError> {
-        let halt = self.halt.clone();
-        guard(&halt, || {
-            let t = live(&self.txn)?.open_table(TRANSACTIONS).map_err(engine)?;
-            let r = t.range(tx_key(branch, 0)..=tx_key(branch, u64::MAX)).map_err(engine)?;
-            Ok(r.count() as u64)
         })
     }
 
@@ -630,6 +651,7 @@ impl Reader {
             Ok(vec![
                 table_stat(txn, META)?,
                 table_stat(txn, BRANCHES)?,
+                table_stat(txn, NAMES)?,
                 table_stat(txn, TRANSACTIONS)?,
                 table_stat(txn, VERSIONS)?,
                 table_stat(txn, CHUNKS)?,
@@ -662,6 +684,7 @@ impl Reader {
                 }};
             }
             fixed!(BRANCHES, "branches");
+            fixed!(NAMES, "names");
             fixed!(TRANSACTIONS, "transactions");
             {
                 let t = live(&self.txn)?.open_table(VERSIONS).map_err(engine)?;
@@ -715,6 +738,7 @@ impl Reader {
                     }
                 }
                 "branches" => walk!(BRANCHES, key::<16>(lo)?, key::<16>(hi)?, <[u8; 16]>::as_slice),
+                "names" => walk!(NAMES, key::<16>(lo)?, key::<16>(hi)?, <[u8; 16]>::as_slice),
                 "transactions" => walk!(TRANSACTIONS, key::<24>(lo)?, key::<24>(hi)?, <[u8; 24]>::as_slice),
                 "versions" => {
                     let t = live(&self.txn)?.open_table(VERSIONS).map_err(engine)?;
@@ -737,6 +761,9 @@ impl Reader {
 fn key<const N: usize>(k: &[u8]) -> Result<[u8; N], StoreError> {
     k.try_into().map_err(|_| StoreError::Engine(format!("a key of {} bytes where {N} were expected", k.len())))
 }
+
+/// A branch's last block (its last step and the chain value after it), and the rows of the steps after it.
+type LooseSteps = (Option<(u64, Hash)>, Vec<(u64, Vec<u8>)>);
 
 /// One save: a redb write transaction behind the append-only API. Dropping it without
 /// [`Writer::commit`] writes nothing. Every write runs under the database's halt flag, as a [`Reader`]'s reads do.
@@ -797,29 +824,123 @@ impl Writer {
         })
     }
 
+    /// Put the names that the steps of `branch` use, those of this write included.
+    ///
+    /// # Errors
+    /// The engine failed.
+    pub fn put_names(&mut self, branch: BranchId, names: &Names) -> Result<u64, StoreError> {
+        let row = names.row();
+        self.put_row("names", &branch.0, &row)?;
+        Ok(row.len() as u64)
+    }
+
     /// Append transaction `seq` to `branch`: its chain value and its uncompressed record.
     ///
     /// # Errors
-    /// [`StoreError::Refused`] unless `seq` comes directly after the branch's last stored row
-    /// (append-only: a stored row is never replaced); the engine failed.
+    /// [`StoreError::Refused`] unless `seq` comes directly after the branch's last stored step
+    /// (append-only: a stored step is never replaced); the engine failed.
     pub fn append_tx(&mut self, branch: BranchId, seq: u64, chain: &Hash, record: &[u8]) -> Result<u64, StoreError> {
+        let (flag, body) = pack::pack(record);
+        self.append_row(branch, (seq, seq), &tx_value(flag, chain, &body))
+    }
+
+    /// Append the steps of `run` to `branch`, in a block when they make one.
+    ///
+    /// # Errors
+    /// As [`Writer::append_tx`].
+    pub(crate) fn append_run(&mut self, branch: BranchId, run: &Run) -> Result<u64, StoreError> {
+        if let Some((first, last, row)) = run.row() {
+            return self.append_row(branch, (first, last), &row);
+        }
+        run.steps().iter().try_fold(0, |n, (seq, chain, record)| Ok(n + self.append_tx(branch, *seq, chain, record)?))
+    }
+
+    /// Append a row that holds the steps `first` to `last`.
+    fn append_row(&mut self, branch: BranchId, (first, last): (u64, u64), value: &[u8]) -> Result<u64, StoreError> {
         let halt = self.halt.clone();
         guard(&halt, || {
             let mut t = live(&self.txn)?.open_table(TRANSACTIONS).map_err(engine)?;
-            let last = {
+            let stored = {
                 let mut r = t.range(tx_key(branch, 0)..=tx_key(branch, u64::MAX)).map_err(engine)?;
                 match r.next_back() {
                     Some(row) => key_seq(&row.map_err(engine)?.0.value()),
                     None => 0,
                 }
             };
-            if last.checked_add(1) != Some(seq) {
-                return Err(StoreError::Refused(format!("transaction {seq} does not follow the branch's last stored transaction {last}")));
+            if stored.checked_add(1) != Some(first) {
+                return Err(StoreError::Refused(format!("transaction {first} does not follow the branch's last stored transaction {stored}")));
             }
-            let (flag, body) = pack::pack(record);
-            let value = tx_value(flag, chain, &body);
-            t.insert(tx_key(branch, seq), value.as_slice()).map_err(engine)?;
+            t.insert(tx_key(branch, last), value).map_err(engine)?;
             Ok(value.len() as u64)
+        })
+    }
+
+    /// The steps up to `upto` of `branch` that are rows of their own, after its last block, by `seq` and row, and the chain
+    /// value that block ends with (`None`: there is no block, and they start with step 1).
+    fn loose_steps(&self, branch: BranchId, upto: u64) -> Result<LooseSteps, StoreError> {
+        let halt = self.halt.clone();
+        guard(&halt, || {
+            let t = live(&self.txn)?.open_table(TRANSACTIONS).map_err(engine)?;
+            let mut out = Vec::new();
+            let mut after = None;
+            for row in t.range(tx_key(branch, 0)..=tx_key(branch, upto)).map_err(engine)?.rev() {
+                let (k, v) = row.map_err(engine)?;
+                let (key, value) = (key_seq(&k.value()), v.value());
+                if let Ok(StepRow::Block { last, chain, .. }) = StepRow::read(key, value) {
+                    after = Some((last, chain));
+                    break;
+                }
+                out.push((key, value.to_vec()));
+            }
+            out.reverse();
+            Ok((after, out))
+        })
+    }
+
+    /// Pack the steps of `branch` up to `upto` that are rows of their own into blocks, in this write transaction; `seed` is
+    /// the chain value before the branch's first step. The steps stay the same, and so do their chain values. What does not
+    /// fill a block stays as it is, and so does a step that does not fit its chain value: the save goes on without packing
+    /// it. Returns the bytes written.
+    ///
+    /// # Errors
+    /// The engine failed.
+    pub fn pack_steps(&mut self, branch: BranchId, upto: u64, seed: &Hash) -> Result<u64, StoreError> {
+        let (after, rows) = self.loose_steps(branch, upto)?;
+        let (mut last, mut prev) = after.unwrap_or((0, *seed));
+        let mut run = Run::new(prev);
+        let mut bytes = 0;
+        for (seq, value) in rows {
+            let Ok(row) = StepRow::read(seq, &value) else { return Ok(bytes) };
+            let chain = row.chain();
+            let record = row.unpacked().ok().filter(|r| last.checked_add(1) == Some(seq) && chain::tx_hash(&prev, r) == chain);
+            // The run ends before a step that is not sound or does not fit.
+            if record.as_ref().is_none_or(|r| !run.takes(r.len())) {
+                bytes += self.replace_with_block(branch, &run)?;
+                run = Run::new(if record.is_some() { prev } else { chain });
+            }
+            if let Some(record) = record {
+                run.push(seq, chain, record);
+                if run.is_full() {
+                    bytes += self.replace_with_block(branch, &run)?;
+                    run = Run::new(chain);
+                }
+            }
+            (last, prev) = (seq, chain);
+        }
+        Ok(bytes)
+    }
+
+    /// Put the block of `run` in the place of the rows of its steps. A run that makes no block stays as it is stored.
+    fn replace_with_block(&mut self, branch: BranchId, run: &Run) -> Result<u64, StoreError> {
+        let Some((first, last, row)) = run.row() else { return Ok(0) };
+        let halt = self.halt.clone();
+        guard(&halt, || {
+            let mut t = live(&self.txn)?.open_table(TRANSACTIONS).map_err(engine)?;
+            for seq in first..last {
+                t.remove(tx_key(branch, seq)).map_err(engine)?;
+            }
+            t.insert(tx_key(branch, last), row.as_slice()).map_err(engine)?;
+            Ok(row.len() as u64)
         })
     }
 
@@ -990,6 +1111,7 @@ impl Writer {
             let mut last: Option<([u8; 16], u64)> = None;
             let mut meta = live(&self.txn)?.open_table(META).map_err(engine)?;
             let mut branches = live(&self.txn)?.open_table(BRANCHES).map_err(engine)?;
+            let mut names = live(&self.txn)?.open_table(NAMES).map_err(engine)?;
             let mut txs = live(&self.txn)?.open_table(TRANSACTIONS).map_err(engine)?;
             let mut versions = live(&self.txn)?.open_table(VERSIONS).map_err(engine)?;
             let mut chunks = live(&self.txn)?.open_table(CHUNKS).map_err(engine)?;
@@ -1014,24 +1136,43 @@ impl Writer {
                         key.copy_from_slice(&fixed(k, 16)?);
                         branches.insert(key, v).map_err(e)?;
                     }
+                    "names" => {
+                        let mut key = [0u8; 16];
+                        key.copy_from_slice(&fixed(k, 16)?);
+                        // A rescue keeps the names of the steps it keeps.
+                        let kept = match cut.filter(|(b, _)| b.0 == key) {
+                            Some((_, seq)) => Names::of_row(v).map_err(|e| StoreError::Engine(e.to_string()))?.at(seq).row(),
+                            None => v.to_vec(),
+                        };
+                        names.insert(key, kept.as_slice()).map_err(e)?;
+                    }
                     "transactions" => {
                         let mut key = [0u8; 24];
                         key.copy_from_slice(&fixed(k, 24)?);
                         let mut b = [0u8; 16];
                         b.copy_from_slice(key.get(..16).unwrap_or(&[0u8; 16]));
-                        let seq = key_seq(&key);
+                        let row = StepRow::read(key_seq(&key), v).map_err(|e| StoreError::Engine(e.to_string()))?;
                         let expected = match last {
                             Some((lb, ls)) if lb == b => ls.saturating_add(1),
                             _ => 1,
                         };
-                        if cut.is_some_and(|(cb, cs)| cb.0 == b && seq > cs) {
+                        let cut = cut.filter(|(cb, _)| cb.0 == b).map_or(u64::MAX, |(_, cs)| cs);
+                        if row.first() > cut {
                             // A rescue copies only what verified.
                             return Ok(());
                         }
-                        if seq != expected {
-                            return Err(StoreError::Engine(format!("transaction {seq} follows {} on its branch", expected - 1)));
+                        if row.first() != expected {
+                            return Err(StoreError::Engine(format!("transaction {} follows {} on its branch", row.first(), expected - 1)));
                         }
-                        last = Some((b, seq));
+                        last = Some((b, row.last()));
+                        if row.last() > cut {
+                            // The block goes on past what verified: the steps up to there, each a row of its own.
+                            for step in row.steps().map_err(|e| StoreError::Engine(e.to_string()))?.iter().filter(|s| s.seq <= cut) {
+                                let (flag, body) = pack::pack(&step.record);
+                                txs.insert(tx_key(BranchId(b), step.seq), tx_value(flag, &step.chain, &body).as_slice()).map_err(e)?;
+                            }
+                            return Ok(());
+                        }
                         txs.insert(key, v).map_err(e)?;
                     }
                     "versions" => {
@@ -1062,8 +1203,8 @@ impl Writer {
         })
     }
 
-    /// Put a row as it was stored: into the copy in memory a damaged file is read into, which may have gaps. The
-    /// caller has checked the row; nothing else writes this way.
+    /// Put a row as it is stored: into the copy in memory a damaged file is read into, which may have gaps, and where a
+    /// row is made whole before. The caller has checked it.
     ///
     /// # Errors
     /// No such table, or a key of another length; the engine failed.
@@ -1077,12 +1218,25 @@ impl Writer {
                     txn.open_table(META).map_err(engine)?.insert(name, v).map_err(engine)?;
                 }
                 "branches" => drop(txn.open_table(BRANCHES).map_err(engine)?.insert(key::<16>(k)?, v).map_err(engine)?),
+                "names" => drop(txn.open_table(NAMES).map_err(engine)?.insert(key::<16>(k)?, v).map_err(engine)?),
                 "transactions" => drop(txn.open_table(TRANSACTIONS).map_err(engine)?.insert(key::<24>(k)?, v).map_err(engine)?),
                 "versions" => drop(txn.open_table(VERSIONS).map_err(engine)?.insert(k, v).map_err(engine)?),
                 "chunks" => drop(txn.open_table(CHUNKS).map_err(engine)?.insert(key::<32>(k)?, v).map_err(engine)?),
                 "assets" => drop(txn.open_table(ASSETS).map_err(engine)?.insert(key::<32>(k)?, v).map_err(engine)?),
                 other => return Err(StoreError::Refused(format!("unknown table {other}"))),
             }
+            Ok(())
+        })
+    }
+
+    /// Take the step row `seq` of `branch` out of the copy in memory of a damaged file: it does not fit its neighbour.
+    ///
+    /// # Errors
+    /// The engine failed.
+    pub(crate) fn drop_row(&mut self, branch: BranchId, seq: u64) -> Result<(), StoreError> {
+        let halt = self.halt.clone();
+        guard(&halt, || {
+            live(&self.txn)?.open_table(TRANSACTIONS).map_err(engine)?.remove(tx_key(branch, seq)).map_err(engine)?;
             Ok(())
         })
     }
@@ -1099,11 +1253,12 @@ impl Writer {
 }
 
 /// The table names in schema order, with a short description each (for inspection).
-pub fn table_descriptions() -> [(&'static str, &'static str); 6] {
+pub fn table_descriptions() -> [(&'static str, &'static str); 7] {
     [
         ("meta", "container facts"),
         ("branches", "branch ID -> name, status, parent, fork point, head"),
-        ("transactions", "(branch, seq) -> flag, chain value, record"),
+        ("names", "branch ID -> the names and sessions its steps use, by number"),
+        ("transactions", "(branch, last seq) -> flag, chain value, a record or a block of them"),
         ("versions", "(branch, kind, name) -> point, chunks, release"),
         ("chunks", "chunk hash -> flag, body"),
         ("assets", "asset hash -> flag, media type, body"),

@@ -9,27 +9,16 @@ history. ECAD has one project open at a time.
 file starts here). With a project open, the house button in the title bar shows it over the workspace, and
 its cross, Esc or the house button again goes back.
 
-- **Search projects** (top right) narrows the recent projects by name or folder.
-- **Side list**: **New project** and **Open project…**; then the views
-  **Recent**, **Samples**, each with how many it holds, and **What's new** (this
-  release's changes, area by area). At the
-  foot, the standard a new project starts on.
+- **Search projects** (top right) narrows the list by name or folder.
+- **Side list**: **New project** and **Open project…**; then **Recent**, **Samples**, **What's new** (this release's changes,
+  area by area) and **Help**; at the foot **Settings**, **Report a problem…**
+  ([Quick start](quick-start.md#reporting-a-problem)) and **About ECAD** (the version, the language shown, the standard and the
+  projects folder).
 - **After an update**, the first start of another release than the one last started on this computer, a banner at the top of
   Home says which release ECADCraft is now, with a button **What's new** and a cross. Either takes it away for good.
-- **Recent**: **Pick up where you left** shows one project: the one picked in the table below, else the open
-  one, else the newest. It has the page last shown (for a project that is not open, a sheet in outline),
-  the page count, the file and the checks. **Carry on drawing** goes back to that page, or opens the file;
-  **Fix checks** opens Checks of the open project. **Lay out the panel** opens Panels, and **Release a revision** opens Release ▸ Revisions; both are
-  greyed while no project is open.
-- **Recent projects**: the project files opened or saved on this computer, newest first, at most 12, with
-  the date (`30-Nov-2026`), the pages and the checks when its file was last written here (`—` until then).
-  A click picks a row, a double click opens it. The list is kept with ECAD's own settings, never in a
-  project file.
-- **Samples**: the demo project, when `demo.ecad` is in the folder for new projects.
-- At the bottom of the side list: **Settings**; **Help** (the user guides, read here: the list of guides in
-  groups at the left, the picked guide at the right; Home's search box then finds guides by title, then by text, then the checks; the
-  guides are in English and are those of this build); **About ECAD** (the version, the language shown, the standard and the projects
-  folder); **Report a problem…** ([Quick start](quick-start.md#reporting-a-problem)).
+- **Help** has the user guides: the list of guides in groups at the left, the picked guide at the right. Home's search box then
+  finds guides by title, then by text, then the checks. The guides are in English and are those of this build. A link in one opens
+  there, and **Back** over the text returns to where you were; a link to anything else opens in the browser.
 
 Opening or creating a project always leaves Home; the house button brings it back.
 
@@ -39,6 +28,41 @@ in Panels, Quick start with no project open). **Ctrl+1** to **Ctrl+9** go to the
 selector's order; **Ctrl+N**, **Ctrl+O** and **Ctrl+,** are New project, Open project and
 **Settings**; **Ctrl+Space** searches commands. In ECAD the three function keys no longer do what the
 drawing engine uses them for (command list, polar tracking, dynamic input).
+
+### Recent
+
+The projects you made, opened or saved on this computer, the one last worked on first. Each row has a small picture, the name,
+the folder, and when you last worked on it, in your own time (`Today 08:10`, `30-Nov-2026 14:20`). Opening a project to look at
+it does not change that time; changing something in it does.
+
+- **A click** picks a project, and its card at the right shows a large picture of **the page it was left on**, how many pages it
+  has, and its checks as they were then. **A double click** opens it. It opens at that page.
+- **Carry on drawing** opens the project, or goes back to it when it is open. **Open at its checks** opens it at
+  Release ▸ Checks.
+- **The star** keeps a project at the top. Fifty projects are listed; when there are more, the oldest without a star goes.
+- **Show in its folder** opens the folder of the file. **Take off this list** takes the project and its picture off Home. The
+  project itself is not touched.
+- **File not found:** the file was moved or renamed, or its drive is away. **Find the file…** lets you show ECAD where it is now;
+  ECAD looks whether it holds the same project, and the star and the picture stay with it. A file that holds another project is
+  refused. When ECAD has [daily copies](recovery.md#daily-copies) of it, **Open a daily copy…** shows them.
+- **Work to put back:** ECAD stopped, for example in a power cut, before all your work on a project was in its file. A line above
+  the list names it, and **Open it** puts back what was kept ([Recovery](recovery.md)). When some of it cannot be read, the line
+  says so, and opening the project says what was put back.
+
+The list and the pictures are kept with ECAD's own settings on this computer, never in a project file: the pictures are in
+`pictures` in the settings folder, which only you can read. Home opens no project to draw them, so a picture is of the last time
+the project was open here.
+
+### Samples
+
+Example projects that come with ECAD. When there are none on this computer, the view says so.
+
+- **Open** shows the sample to look round in. It is read-only: nothing in it changes, and the window says it is a sample.
+- **Use** makes a project of your own from it. It asks a name and a folder, as New project does, and opens the new project. That
+  project's history starts there; the sample stays as it was. While a sample is open, **Use this sample** in the bottom bar and
+  in the Project panel does the same.
+
+A sample you look at is not put on the Recent list. A project you make from one is.
 
 ## New, open, close
 
@@ -111,10 +135,12 @@ A project opens read-only, with the reason, when:
   reported as another window;
 - the file itself cannot be written (a read-only file, or one you may not change);
 - the file is damaged: it is kept exactly as it is ([A damaged file](#a-damaged-file));
+- it is a sample opened to look at ([Samples](#samples)): here nothing can be changed, and **Use this sample** takes the place
+  of Save As;
 - it holds words this build does not know;
   the message names the word, the setting and where it is.
 
-On a read-only project edits still work in memory. Save asks for another file name, so Save As
+On any other read-only project edits still work in memory. Save asks for another file name, so Save As
 keeps your work in a new file and leaves the original untouched.
 
 A project does not open at all, and the file is kept as it is, when:
@@ -194,7 +220,7 @@ the revisions are in **Release ▸ Revisions** and in History.
   - **Parts list**, **PLC** and **Panel, power and ratings:** their defaults;
   - **Revisions:** the revision scheme, the pending-change marker, the revision columns and how printed dates read
     ([Releases](releases.md)).
-- **Project menu ▸ Settings** and **Standards** open Settings itself. Settings is a floating panel
+- **File ▸ Settings**, the gear in the title bar and the standard's name in the bottom bar open Settings itself. Settings is a floating panel
   over the workspace, the same size and frame as Home, with the workspace dimmed behind it; Esc (in a text box, the
   first Esc leaves the box) or **Back to Draw** leaves it, with the workspace, page and selection as they were. Its list has **Everyday**, and under
   **Advanced**, which folds, five folding groups,
@@ -237,7 +263,7 @@ the revisions are in **Release ▸ Revisions** and in History.
 ## What is kept outside the project
 
 Kept per person on this computer, never in the `.ecad` file: the window's size and place, the
-panels and each page's zoom, the interface theme, language, scale and sheet colour, symbol drafts, and which
+panels and each page's zoom, the theme with your default light and dark ones, language and scale, symbol drafts, and which
 cables are shown as fans ([Cables](cables.md#remembered-views)).
 
 ## Limits

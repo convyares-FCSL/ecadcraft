@@ -7,6 +7,7 @@
 //! **Update map:** none. The copy is read from the document again when the project's change count moves or
 //! another enclosure is picked.
 
+pub mod busbar;
 pub mod delete_enclosure;
 pub mod labels;
 pub mod questions_from_3d;
@@ -41,6 +42,7 @@ const TO_PLACE: ColumnId = ColumnId(4);
 const RAILS: ColumnId = ColumnId(5);
 const RAIL_USE: ColumnId = ColumnId(6);
 const TRUNKING: ColumnId = ColumnId(7);
+const IP_RATING: ColumnId = ColumnId(8);
 const HEAT: ColumnId = ColumnId(9);
 const PAGE: ColumnId = ColumnId(10);
 
@@ -60,6 +62,8 @@ pub(crate) struct Row {
     pub(crate) name: String,
     pub(crate) enclosure: Option<EnclosureId>,
     pub(crate) size: String,
+    /// Its IP rating; empty while none is typed.
+    pub(crate) ip_rating: String,
     pub(crate) placed: usize,
     pub(crate) to_place: usize,
     pub(crate) rails: usize,
@@ -86,6 +90,7 @@ fn columns(names: &Names) -> Vec<Column> {
         read(LOCATION, ecad_text_macros::en!("cables.editor.location"), 110.0),
         read(NAME, ecad_text_macros::en!("cables.editor.description"), 200.0),
         read(SIZE, ecad_text_macros::en!("inspector.panel_page.enclosure"), 170.0),
+        read(IP_RATING, ecad_text_macros::en!("inspector.rating.ip_rating"), 90.0),
         read(PLACED, ecad_text_macros::en!("power.list.placed"), 80.0),
         read(TO_PLACE, ecad_text_macros::en!("devices.list.to_place"), 90.0),
         read(RAILS, ecad_text_macros::en!("panels.rails"), 70.0),
@@ -122,6 +127,8 @@ impl TableSource for Enclosures {
             SIZE if none => Cell::Read { text: ecad_text_macros::tr!("panels.no_enclosure").into(), go: false },
             SIZE => Cell::Text(r.size.clone()),
             _ if none => dash(),
+            IP_RATING if r.ip_rating.is_empty() => dash(),
+            IP_RATING => Cell::Text(r.ip_rating.clone()),
             PLACED => Cell::Number(r.placed as f64, ""),
             TO_PLACE => Cell::Number(r.to_place as f64, ""),
             RAILS => Cell::Number(r.rails as f64, ""),
@@ -228,7 +235,7 @@ pub struct PanelsView {
     /// The project's change count, whether its loads were known, and the row picked, of the copy kept.
     seen: Option<((u64, bool), Option<usize>)>,
     /// The picked row's enclosure, as Properties shows it.
-    pub(crate) picked_enclosure: Option<ecad_model::Enclosure>,
+    pub(crate) picked_enclosure: Option<(ecad_model::Enclosure, LocationWords)>,
     /// The items on it, for what Checks says of them.
     pub(crate) picked_items: std::collections::BTreeSet<ecad_model::PanelItemId>,
     /// The enclosure of the layout page shown, when Properties shows it (nothing selected on the page).
@@ -316,6 +323,7 @@ impl PanelsView {
                 row.enclosure = Some(e);
                 row.user = enc.user.clone();
                 row.size = format!("{} \u{d7} {} \u{d7} {}", num(enc.size.width.0), num(enc.size.height.0), num(enc.size.depth.0));
+                row.ip_rating = enc.ip_rating.map(|ip| ip.to_string()).unwrap_or_default();
                 row.placed = panel::placed(doc, e).len();
                 row.to_place = panel::to_place(doc, e).len();
                 for (id, it) in doc.panel_items().iter().filter(|(_, it)| it.enclosure == e) {
@@ -345,7 +353,8 @@ impl PanelsView {
     fn read_contents(&mut self, doc: &ecad_model::Document) {
         let mut items = Vec::new();
         let mut picture = Picture::default();
-        self.picked_enclosure = self.picked().and_then(|r| r.enclosure).and_then(|e| doc.enclosures().get(&e).cloned());
+        self.picked_enclosure =
+            self.picked().and_then(|r| r.enclosure).and_then(|e| doc.enclosures().get(&e)).map(|e| (e.clone(), LocationWords::of(doc, e)));
         self.picked_items.clear();
         if let Some(e) = self.picked().and_then(|r| r.enclosure)
             && let Some(enc) = doc.enclosures().get(&e)
@@ -387,12 +396,12 @@ impl PanelsView {
                             picture.shapes.push(Shape { face: it.face, rect, kind: ShapeKind::Rail, text: String::new() });
                         }
                     }
-                    PanelItemKind::Trunking { length, width, depth, style, .. } => {
-                        use ecad_model::Word;
+                    PanelItemKind::Trunking { length, width, depth, trunking_type, .. } => {
+                        let of_type = trunking_type.word().map_or_else(|| trunking_type.name().to_string(), |w| crate::text::label(w).to_string());
                         items.push(Item {
                             kind: ecad_text_macros::tr!("commands.actions.trunking"),
                             name: name.clone(),
-                            what: format!("{} \u{d7} {} {}", num(width.0), num(depth.0), style.word()),
+                            what: format!("{} \u{d7} {} {}", num(width.0), num(depth.0), of_type),
                             face: face_word(it.face),
                             length: Some(length.0),
                             ..Item::default()
@@ -872,11 +881,45 @@ fn room_field(id: EnclosureId, code: &str, enc: &ecad_model::Enclosure) -> Optio
     })
 }
 
+/// The description of an enclosure's location, as its form shows and changes it: the location's own, in the language the project
+/// prints in.
+#[derive(Debug, Clone, PartialEq)]
+pub struct LocationWords {
+    location: u128,
+    language: ecad_electrical::language::Language,
+    /// As typed in that language; empty while there is none.
+    typed: String,
+    /// What is printed instead then: the description in another language.
+    printed: String,
+}
+
+impl LocationWords {
+    pub(crate) fn of(doc: &ecad_model::Document, enc: &ecad_model::Enclosure) -> LocationWords {
+        use ecad_electrical::language::Prints;
+        let language = ecad_electrical::language::Language::of(doc);
+        let typed = doc.project().location(enc.location).and_then(|l| l.description(language)).map(ToString::to_string).unwrap_or_default();
+        let printed = ecad_electrical::language::description(doc, designations::Aspect::Location, &enc.location.hex()).unwrap_or_default();
+        LocationWords { location: enc.location.0, language, typed, printed }
+    }
+
+    fn field(&self, id: EnclosureId) -> crate::workspace::detail::FieldEdit {
+        crate::workspace::detail::FieldEdit {
+            label: ecad_text_macros::tr!("cables.editor.description").into(),
+            on: crate::workspace::detail::FieldOn::LocationOf(id, self.location),
+            key: ecad_model::Word::word(self.language),
+            value: self.typed.clone(),
+            choices: &[],
+            placeholder: self.printed.clone(),
+        }
+    }
+}
+
 /// The layout page an enclosure's form is shown on.
 pub(crate) struct OnPage<'a> {
     pub(crate) page: PageId,
     pub(crate) scale: ecad_model::objects::panel::Scale,
-    pub(crate) device_detail: ecad_model::objects::panel::DeviceDetail,
+    /// `None` while no device has lines to draw or leave out.
+    pub(crate) device_detail: Option<ecad_model::objects::panel::DeviceDetail>,
     /// The views it can show; `None` for a page of a part of one face.
     pub(crate) views: Option<views::Views>,
     /// Views was just asked for: its section opens.
@@ -886,10 +929,10 @@ pub(crate) struct OnPage<'a> {
 }
 
 /// An enclosure as Properties shows it wherever Panels shows one: a bought part, so its Identity (its sizes,
-/// typed here and written with `enclosure`), its Heat and its Parts (BOM) line; on its layout page, the page's scale.
+/// typed here and written with `enclosure`, and its location's description), its Heat and its Parts (BOM) line; on its layout page, the page's scale.
 pub(crate) fn enclosure_detail(
-    id: EnclosureId, code: &str, enc: &ecad_model::Enclosure, heat: Option<crate::workspace::detail::Section>, page: Option<OnPage<'_>>,
-    go: Option<PageId>,
+    id: EnclosureId, code: &str, (enc, described): (&ecad_model::Enclosure, &LocationWords), heat: Option<crate::workspace::detail::Section>,
+    page: Option<OnPage<'_>>, go: Option<PageId>,
 ) -> crate::workspace::detail::Detail {
     use crate::workspace::detail::{Detail, FieldEdit, FieldOn, Go, Parts, PartsOwner, Section, kind_line, parts_section, read};
     use ecad_model::Word;
@@ -914,6 +957,8 @@ pub(crate) fn enclosure_detail(
         .into_iter()
         .chain(door_fields(id, code, &card.typed, &card.door))
         .chain(room_field(id, code, enc))
+        .chain([typed(ecad_text_macros::tr!("inspector.rating.ip_rating"), "ip_rating", enc.ip_rating.map(|ip| ip.to_string()).unwrap_or_default())])
+        .chain([described.field(id)])
         .collect(),
         asks: vec![(ecad_text_macros::tr!("commands.ribbon.delete_enclosure"), crate::pages::project_panel::Action::AskDeleteEnclosure(id))],
         ..Section::default()
@@ -938,10 +983,9 @@ pub(crate) fn enclosure_detail(
             placeholder: String::new(),
         };
         let mut fields = vec![field(ecad_text_macros::tr!("publish.scale"), "scale", on.scale.word().to_string(), SCALES)];
-        // Only a panel that came from 3D has pictures to draw in detail.
-        if enc.in_3d.is_some() {
+        if let Some(now) = on.device_detail {
             let detail = ecad_text_macros::tr!("panels.update_3d.device_detail");
-            fields.push(field(detail, "device_detail", on.device_detail.word().to_string(), DEVICE_DETAILS));
+            fields.push(field(detail, "device_detail", now.word().to_string(), DEVICE_DETAILS));
         }
         sections.push(Section { title: ecad_text_macros::tr!("cables.detail.page"), fields, ..Section::default() });
     }

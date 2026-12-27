@@ -1,7 +1,7 @@
 //! The canonical form of a record: RFC 8785, the JSON Canonicalization Scheme.
 //!
-//! Used for hashing, and as the exact bytes the JSON Lines codec writes, so a record written by
-//! this crate is already canonical. Independent of `serde_json`'s map ordering (which a feature
+//! Used for a definition's content hash, which libraries share, so it does not depend on how a project file is
+//! written ([`crate::compact`]). Independent of `serde_json`'s map ordering (which a feature
 //! elsewhere in a build could change): keys are sorted here, by UTF-16 code units.
 
 use serde_json::Value;

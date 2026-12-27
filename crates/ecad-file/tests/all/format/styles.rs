@@ -2,9 +2,10 @@
 //! `SetStandard` and `SetProperty` on the standard through the op records, a project file's log
 //! and its snapshot chunks; hostile records are refused in words, never by a panic.
 
+use crate::common::op_record;
 use std::path::PathBuf;
 
-use crate::common::{PROJECT, SEED, WRITER};
+use crate::common::{PROJECT, SEED, WRITER, chunk_json, chunk_of_json};
 use ecad_file::{Project, Store};
 use ecad_model::objects::styles::{StandardHeader, StyleLayer, StyleRecord, StyleRef};
 use ecad_model::{Author, Ledger, ObjectRef, Op, StandardId};
@@ -103,8 +104,7 @@ fn style_ops_round_trip_through_a_project_file_and_its_snapshots() {
 fn hostile_style_records_are_refused_in_words() {
     let l = styled();
     let tx = l.full_log().unwrap().into_iter().nth(1).unwrap();
-    let prev = [0u8; 32];
-    let good = ecad_file::record::tx_value(&tx, &prev).unwrap();
+    let good = ecad_file::record::tx_value(&tx).unwrap();
     assert!(ecad_file::record::decode_tx(&good).is_ok());
     for (path, bad) in [
         ("id", serde_json::json!("Not A Word")),
@@ -130,7 +130,7 @@ fn a_potential_row_with_a_colour_is_refused() {
     });
     let (set, chunks) = build_full(&doc, &ModelMeta::default()).unwrap();
     let h = set.chunks[PROJECT_KEY];
-    let text = String::from_utf8(chunks.iter().find(|c| c.hash == h).unwrap().body.clone()).unwrap();
+    let text = chunk_json(&chunks.iter().find(|c| c.hash == h).unwrap().body);
     assert!(!text.contains(r#""colour":"#), "the table stores no colour: {text}");
     let old = text.replacen(r#""numbered":true"#, r#""numbered":true,"colour":"BN","cross_section":"2.5""#, 1);
     assert_ne!(old, text);
@@ -138,7 +138,7 @@ fn a_potential_row_with_a_colour_is_refused() {
         .chunks
         .iter()
         .map(|(k, h)| {
-            let b = if k == PROJECT_KEY { old.clone().into_bytes() } else { chunks.iter().find(|c| c.hash == *h).unwrap().body.clone() };
+            let b = if k == PROJECT_KEY { chunk_of_json(&old) } else { chunks.iter().find(|c| c.hash == *h).unwrap().body.clone() };
             (k.clone(), b)
         })
         .collect();
@@ -156,14 +156,14 @@ fn a_potential_row_without_an_id_is_refused_naming_the_field() {
     doc.edit_parts(|parts| parts.settings.wiring.potentials = rows);
     let (set, chunks) = build_full(&doc, &ModelMeta::default()).unwrap();
     let h = set.chunks[PROJECT_KEY];
-    let text = String::from_utf8(chunks.iter().find(|c| c.hash == h).unwrap().body.clone()).unwrap();
+    let text = chunk_json(&chunks.iter().find(|c| c.hash == h).unwrap().body);
     let old = text.replacen(&first, "", 1);
     assert_ne!(old, text, "the row stores its id: {text}");
     let bodies: Vec<(String, Vec<u8>)> = set
         .chunks
         .iter()
         .map(|(k, h)| {
-            let b = if k == PROJECT_KEY { old.clone().into_bytes() } else { chunks.iter().find(|c| c.hash == *h).unwrap().body.clone() };
+            let b = if k == PROJECT_KEY { chunk_of_json(&old) } else { chunks.iter().find(|c| c.hash == *h).unwrap().body.clone() };
             (k.clone(), b)
         })
         .collect();
@@ -183,7 +183,7 @@ fn a_wire_potential_stored_as_a_name_is_refused() {
         potential: Some(ecad_model::connectivity::wiring::default_potential_id("24V")),
         ..Wire::new(NetId(1), ConductorId(2), ConnectionPointId(4), ConnectionPointId(5))
     };
-    let v = serde_json::to_value(Rec::from(&Op::CreateWire { id: WireId(7), wire })).unwrap();
+    let v = op_record(&Op::CreateWire { id: WireId(7), wire });
     assert!(serde_json::from_value::<Rec>(v.clone()).is_ok());
     let mut bad = v;
     bad["CreateWire"]["wire"]["potential"] = serde_json::json!("24V");

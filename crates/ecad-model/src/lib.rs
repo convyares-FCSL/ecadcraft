@@ -54,6 +54,7 @@ pub use crate::document::doc::drawing::{
 pub use crate::document::doc::settings::{ContactMirror, ContentHash, LengthUnit, Origin, ProjectSettings, ReferenceStyle};
 pub use crate::document::doc::text_places::{Compass8, Justify, Place, TextPlace, TextPlaces, TextTurn};
 pub use crate::document::invariant::Touched;
+pub use crate::document::ledger::recorded::{OpSide, RecordedChange, RecordedOp, RecordedTx};
 pub use crate::document::ledger::types::{Author, Base, BranchPoint, Check, History, MAX_TX_LABEL, StepPoint, Transaction, TxKind, TxLabel};
 pub use crate::document::ledger::{Ledger, Pass, Passes};
 pub use crate::document::op::{ObjectRef, Op};
@@ -76,6 +77,7 @@ pub use crate::naming::id::{
 };
 pub use crate::naming::words::{Side, Word};
 pub use crate::objects::aid::{Aid, AidKind, BoxLabel, LocationBox, RevisionRow};
+pub use crate::objects::device_front::{DeviceEdge, DeviceShape, Seat, ShapeBlock, ShapeKind};
 pub use crate::objects::devices::{DeviceGroup, DeviceType, TextField};
 pub use crate::objects::image::{Image, PlacedImage};
 pub use crate::objects::panel::{Datasheet, Enclosure, Face, FacePt, PanelItem, PanelItemKind, PanelPlacement, Scale};

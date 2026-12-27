@@ -214,25 +214,21 @@ pub(crate) fn prepare(p: &Project, sides: Sides) -> Result<Prepared, ProjectErro
     // The touched set: both branches' steps since the fork (states on both lines are the fork's
     // state plus those steps, so every difference lies there).
     let (child, parent) = (sides.child(), sides.parent());
+    // Both stretches start from the fork's state, which is the ancestor's unless the two were merged since.
+    let fork_doc = if (anc_branch, anc_seq) == (parent, sides.fork) { ancestor_doc.clone() } else { doc_of(parent, sides.fork)? };
     let mut scope = Scope::default();
     let mut high = p.storage.file.project().map(|v| v.base_tag_high().clone()).unwrap_or_default();
     let mut target_last: BTreeMap<Obj, u64> = BTreeMap::new();
     for (b, from, to) in [(child, 1, head_of(p, child)?), (parent, sides.fork + 1, head_of(p, parent)?)] {
-        let mut at = from;
-        while at <= to {
-            let hi = to.min(at.saturating_add(4_095));
-            for tx in history::txs(p, b, at, hi)? {
-                scope.add_ops(&tx.ops);
-                ecad_model::naming::tag::note_ops(&mut high, &tx.ops);
-                if b == sides.target {
-                    for o in state::objects_of(&tx.ops) {
-                        target_last.insert(o, tx.seq);
-                    }
+        history::whole_steps(p, b, from, to, Some(&fork_doc), &mut |tx| {
+            scope.add_ops(&tx.ops);
+            ecad_model::naming::tag::note_ops(&mut high, &tx.ops);
+            if b == sides.target {
+                for o in state::objects_of(&tx.ops) {
+                    target_last.insert(o, tx.seq);
                 }
             }
-            let Some(next) = hi.checked_add(1) else { break };
-            at = next;
-        }
+        })?;
     }
     // Revisions on the target's line after the ancestor (crossing revisions).
     let target_revisions: Vec<(String, u64)> = history::named_points(p, sides.target)?

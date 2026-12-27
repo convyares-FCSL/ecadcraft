@@ -10,6 +10,9 @@ use crate::prim::{
 };
 use {crate::color, crate::fonts};
 
+/// The colours a protective wire is shown in.
+const PE: ecad_model::palette::wire::WireColors = ecad_model::palette::wire::PE.paper;
+
 /// The page's accessible name and id.
 pub const PAGE: &str = "ui.primitives";
 
@@ -557,7 +560,7 @@ pub fn components(ui: &mut Ui, state: &mut Showcase) {
         crate::panel::label(ui, crate::i18n::t(ui.ctx(), "Table cells"));
         for cell in [
             crate::table::Cell::Colour(vec![ecad_model::palette::sheet::PAPER.ink], "BK".into()),
-            crate::table::Cell::Colour(vec![ecad_model::palette::Color::hex(0x2e7d32), ecad_model::palette::Color::hex(0xf9d825)], "GNYE".into()),
+            crate::table::Cell::Colour([Some(PE.solid), PE.dashes].into_iter().flatten().collect(), "GNYE".into()),
             crate::table::Cell::Toggle(false),
             crate::table::Cell::Toggle(true),
             // A tick in a table (a channel's Not used).
@@ -572,7 +575,7 @@ pub fn components(ui: &mut Ui, state: &mut Showcase) {
             crate::table::Cell::Terminal(crate::table::TerminalCell { label: "1".into(), first: true, editable: true, ..Default::default() }),
             crate::table::Cell::Terminal(crate::table::TerminalCell {
                 label: "PE".into(),
-                pe: Some((ecad_model::palette::Color::hex(0x2e7d32), ecad_model::palette::Color::hex(0xf9d825))),
+                pe: PE.dashes.map(|dashes| (PE.solid, dashes)),
                 ..Default::default()
             }),
             crate::table::Cell::Terminal(crate::table::TerminalCell {

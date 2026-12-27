@@ -29,6 +29,7 @@ use ecad_widgets::tokens::{Icon, size, space, ui_type};
 use eframe::egui::{self, Rect, pos2, vec2};
 
 use crate::shell::app::App;
+use crate::shell::theme::Choice;
 use crate::shell::{Workspace, bar};
 
 /// A pill's glyph, its fold chevron, and a glyph in the sheet menu.
@@ -37,7 +38,7 @@ const CHEVRON: f32 = 10.0;
 const MENU_GLYPH: f32 = 14.0;
 /// The colour swatch in the colour pill and the sheet swatch in the sheet menu.
 const COLOUR_SWATCH: egui::Vec2 = egui::vec2(12.0, 9.0);
-const SHEET_SWATCH: egui::Vec2 = egui::vec2(14.0, 11.0);
+const THEME_SWATCH: egui::Vec2 = vec2(18.0, 14.0);
 /// The sheet preview in the sheet card, and a row of the sheet menu.
 const SHEET_PREVIEW_H: f32 = 140.0;
 const MENU_ROW_H: f32 = 26.0;
@@ -70,7 +71,6 @@ pub(crate) const REVISION_OPEN: &str = "ecad.status.revision_open";
 /// The standard: opens Settings ▸ Standards.
 pub const STANDARD: &str = "Standard: IEC (built in)";
 pub(crate) const SHEET_SIZE: &str = "Sheet size";
-pub const SHEET_COLOUR: &str = "Sheet colour";
 pub(crate) const FIT: &str = "Fit the sheet";
 pub(crate) const ZOOM_IN: &str = "Zoom in";
 pub(crate) const ZOOM_OUT: &str = "Zoom out";
@@ -81,16 +81,10 @@ pub const NEXT_PAGE: &str = "Next page";
 pub const NEXT_GROUP: &str = "Next group";
 pub const ADD_PAGE: &str = "Add a page after this one";
 pub const PAGE_WELL: &str = "Page well";
-/// The sheet colour menu's entries.
-pub const PAPER: &str = "Paper";
-pub const FOLLOW: &str = "Follow";
-pub const DARK: &str = "Dark";
-/// The sheet colour menu's title and footnote.
-pub const SHEET_MENU_TITLE: &str = "Sheet colour on screen";
-pub(crate) const SHEET_MENU_NOTE: &str =
-    "Only the screen changes. PDFs and prints always use paper colours. Set the default for new projects in Settings.";
-/// The sheet colour menu's width, px.
-const SHEET_MENU_W: f32 = 260.0;
+/// The theme button's stable id.
+pub const THEME: &str = "ecad.status.theme";
+/// The theme list's width, px.
+const THEME_MENU_W: f32 = 260.0;
 /// Kept for the Commands button's old callers: the Text panel opens with Ctrl+/.
 pub const COMMANDS: &str = "Commands";
 
@@ -277,6 +271,8 @@ pub enum SaveState {
     NoProject,
     /// The file is open read-only (why).
     ReadOnly(String),
+    /// It is a sample, open to look at only.
+    Sample,
     /// The project has no file yet.
     NoFile,
     /// Changes are on their way to the file.
@@ -302,6 +298,7 @@ impl SaveState {
         match self {
             SaveState::NoProject => tr!("shell.status_bar.no_project"),
             SaveState::ReadOnly(_) => tr!("settings.sheets.read_only"),
+            SaveState::Sample => tr!("shell.app.sample"),
             SaveState::NoFile => tr!("shell.home.no_file_yet"),
             SaveState::Saving => tr!("shell.status_bar.saving"),
             SaveState::Copying(name) => return tr!("shell.status_bar.copying_to_name", name = name.clone()),
@@ -317,15 +314,16 @@ impl SaveState {
             SaveState::NoProject => tr!("shell.status_bar.no_project").into(),
             SaveState::Saved | SaveState::Saving => tr!("shell.status_bar.all_changes_are_saved").into(),
             SaveState::ReadOnly(why) => tr!("shell.status_bar.read_only_why", why = why.clone()),
+            SaveState::Sample => tr!("shell.app.sample_open_to_look").into(),
             SaveState::NoFile => tr!("shell.status_bar.no_file_yet_kept").into(),
             SaveState::Copying(name) => tr!("shell.status_bar.copying_to_name_go_on", name = name.clone()),
             SaveState::NotWritten(why) => tr!("shell.status_bar.not_in_the_file_yet_why", why = why.clone()),
         }
     }
 
-    /// Whether Save As is the way on: a click on the pill asks for a file.
+    /// Whether Save As is the way on (of a sample, a project made from it): a click on the pill asks for a file.
     pub fn offers_save_as(&self) -> bool {
-        matches!(self, SaveState::ReadOnly(_) | SaveState::NoFile | SaveState::NotWritten(_))
+        matches!(self, SaveState::ReadOnly(_) | SaveState::Sample | SaveState::NoFile | SaveState::NotWritten(_))
     }
 }
 
@@ -368,7 +366,7 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, rect: Rect) {
         painter.rect(
             snap,
             ecad_widgets::style::corner(ecad_widgets::tokens::radius::TILE),
-            ecad_widgets::color(s.accent).gamma_multiply(0.18),
+            ecad_widgets::color(s.accent).gamma_multiply(ecad_widgets::tokens::fade::SOFT),
             egui::Stroke::new(ecad_widgets::tokens::line::EMPHASIS_PX, ecad_widgets::color(s.accent)),
             egui::StrokeKind::Inside,
         );
@@ -464,7 +462,7 @@ fn show_in(t: &mut App, ui: &mut egui::Ui, rect: Rect) {
         SaveState::Saved | SaveState::Saving | SaveState::Copying(_) => Some(s.ok),
         SaveState::NoProject => None,
         SaveState::ReadOnly(_) => Some(s.error),
-        SaveState::NotWritten(_) | SaveState::NoFile => Some(s.warning),
+        SaveState::NotWritten(_) | SaveState::NoFile | SaveState::Sample => Some(s.warning),
     };
     let widest = match (&save, &t.shell.saved_at) {
         (SaveState::Saving | SaveState::Saved, Some((at, _))) => {
@@ -566,6 +564,17 @@ fn show_in(t: &mut App, ui: &mut egui::Ui, rect: Rect) {
     if back {
         t.panel_action(crate::pages::project_panel::Action::BackToCurrent);
     }
+    // A sample open to look at: the way to a project of one's own, in every workspace.
+    if save == SaveState::Sample {
+        let words = tr!("shell.app.use_this_sample");
+        let b = pill_at(status_right + space::M, bar::text_width(ui, words, ui_type::SMALL) + 2.0 * space::M);
+        bar::pill(ui, b);
+        if bar::hit(ui, b.shrink(1.0), words, false, false, true).clicked() {
+            t.use_open_sample();
+        }
+        bar::text_at(ui, b.left() + space::M, y, words, ui_type::SMALL, ecad_widgets::color(s.accent_text));
+        status_right = b.right();
+    }
     // A result said for a moment.
     let now = ui.input(|i| i.time);
     if let Some((words, at)) = ui.ctx().data(|d| d.get_temp::<(String, f64)>(egui::Id::unique(SAID))).filter(|(_, at)| now - at < SAID_FOR) {
@@ -647,15 +656,15 @@ fn show_in(t: &mut App, ui: &mut egui::Ui, rect: Rect) {
     let zin = bar::icon_button(ui, Rect::from_min_size(pos2(x, y - BTN / 2.0), vec2(BTN, BTN)), Icon::Plus, crate::text::label(ZOOM_IN), 12.0, true)
         .clicked();
 
-    let sheet = t.shell.state.sheet;
-    let sheet_word = sheet_label(sheet);
+    let in_use = t.shell.state.theme;
+    let theme_word = in_use.name();
     // The standard's name (IEC when built in); its label is `Standard: <name>`.
     let standard = t.standard_words();
     let std_text = standard.trim_start_matches(tr!("inspector.standard")).trim_end_matches(tr!("inspector.built_in")).to_string();
     let std_w = bar::text_width(ui, &std_text, ui_type::SMALL) + 2.0 * space::S;
     let size_text = if t.project_open() { t.shell.well.sheet.clone() } else { "–".to_string() };
     let size_w = bar::text_width(ui, &size_text, ui_type::SMALL) + 2.0 * space::S;
-    let col_w = 12.0 + space::XS + bar::text_width(ui, sheet_word, ui_type::SMALL) + space::XS + 10.0 + 2.0 * space::S;
+    let col_w = 12.0 + space::XS + bar::text_width(ui, theme_word, ui_type::SMALL) + space::XS + 10.0 + 2.0 * space::S;
     let vw = std_w + size_w + col_w + 2.0 * space::XS;
     let vp = pill_at(zp.left() - space::M - vw, vw);
     bar::pill(ui, vp);
@@ -671,10 +680,13 @@ fn show_in(t: &mut App, ui: &mut egui::Ui, rect: Rect) {
     ui.painter().text(size_r.center(), egui::Align2::CENTER_CENTER, &size_text, bar::font(ui, ui_type::SMALL), ecad_widgets::color(s.text_2));
     x = size_r.right();
     let col_r = Rect::from_min_size(pos2(x, y - BTN / 2.0), vec2(col_w, BTN));
-    let col = bar::hit(ui, col_r, crate::text::label(SHEET_COLOUR), false, false, true);
+    let auto = t.auto_words();
+    let col = bar::hit_with(ui, col_r, egui::Id::unique(THEME), &theme_button(in_use), false, false, true);
+    ecad_widgets::prim::author_id(&col, THEME);
+    let col = if in_use == Choice::Auto { col.on_hover_text(&auto) } else { col.on_hover_text(tr!("settings.display.theme")) };
     let sw = Rect::from_center_size(pos2(col_r.left() + space::S + COLOUR_SWATCH.x / 2.0, y), COLOUR_SWATCH);
-    sheet_swatch(ui.painter(), sw, sheet);
-    let e = bar::text_at(ui, sw.right() + space::XS, y, sheet_word, ui_type::SMALL, ecad_widgets::color(s.text_2));
+    theme_swatch(ui.painter(), sw, t.shell.state.theme_shown(t.computer_dark));
+    let e = bar::text_at(ui, sw.right() + space::XS, y, theme_word, ui_type::SMALL, ecad_widgets::color(s.text_2));
     ecad_widgets::icons::paint(
         ui.painter(),
         Rect::from_center_size(pos2(e + space::XS + CHEVRON / 2.0, y), egui::Vec2::splat(CHEVRON)),
@@ -683,15 +695,20 @@ fn show_in(t: &mut App, ui: &mut egui::Ui, rect: Rect) {
     );
     let mut pick = None;
     egui::Popup::menu(&col).show(|ui| {
-        ui.set_width(SHEET_MENU_W);
-        ui.label(egui::RichText::new(crate::text::label(SHEET_MENU_TITLE)).small().color(ecad_widgets::color(s.text_3)));
-        for choice in crate::canvas::Sheet::ALL {
-            if sheet_choice(ui, choice, choice == sheet).clicked() {
+        ui.set_width(THEME_MENU_W);
+        ui.label(egui::RichText::new(tr!("settings.display.theme")).small().color(ecad_widgets::color(s.text_3)));
+        for choice in Choice::all() {
+            let shown = match choice {
+                Choice::Auto => t.shell.state.default_theme(t.computer_dark.unwrap_or(false)),
+                Choice::One(theme) => theme,
+            };
+            if theme_choice(ui, choice, shown, choice == in_use).clicked() {
                 pick = Some(choice);
             }
+            if choice == Choice::Auto {
+                ui.add(egui::Label::new(egui::RichText::new(&auto).small().color(ecad_widgets::color(s.text_3))).wrap());
+            }
         }
-        ui.separator();
-        ui.add(egui::Label::new(egui::RichText::new(crate::text::label(SHEET_MENU_NOTE)).small().color(ecad_widgets::color(s.text_3))).wrap());
     });
 
     // ---- The quick toggles, left of the view: Grid, Snap, Ortho and Points.
@@ -708,7 +725,7 @@ fn show_in(t: &mut App, ui: &mut egui::Ui, rect: Rect) {
         if bar::hit_with(ui, r, egui::Id::unique(("ecad.status.toggle", command)), name, on, false, true).on_hover_text(name).clicked() {
             toggled = Some(command);
         }
-        let tone = if on { s.accent } else { s.text_2 };
+        let tone = if on { s.accent_text } else { s.text_2 };
         ecad_widgets::icons::paint(ui.painter(), Rect::from_center_size(r.center(), egui::Vec2::splat(GLYPH)), icon, ecad_widgets::color(tone));
     }
 
@@ -727,8 +744,8 @@ fn show_in(t: &mut App, ui: &mut egui::Ui, rect: Rect) {
     if standards {
         t.open_standards(None);
     }
-    if let Some(sh) = pick {
-        t.shell.state.sheet = sh;
+    if let Some(choice) = pick {
+        t.shell.state.theme = choice;
     }
     if fit {
         t.fit_sheet();
@@ -768,7 +785,7 @@ fn page_well(t: &mut App, ui: &mut egui::Ui, well: Rect) {
     ui.painter().rect(
         well,
         ecad_widgets::style::corner(ecad_widgets::tokens::radius::BUTTON),
-        ecad_widgets::color(s.bg).gamma_multiply(0.8),
+        ecad_widgets::color(s.bg),
         egui::Stroke::new(ecad_widgets::tokens::line::HAIRLINE_PX, ecad_widgets::color(s.line)),
         egui::StrokeKind::Inside,
     );
@@ -1013,8 +1030,7 @@ fn hover_preview(t: &App, ui: &egui::Ui, button: Rect, page: PageId, number: &st
     let at = pos2(button.center().x - size.x / 2.0, button.top() - space::S - size.y);
     egui::Area::new(egui::Id::unique("ecad.well.preview")).order(egui::Order::Tooltip).fixed_pos(at).interactable(false).show(ui.ctx(), |ui| {
         let card = Rect::from_min_size(at, size);
-        let shadow = egui::epaint::Shadow { offset: [0, 4], blur: 16, spread: 0, color: egui::Color32::from_black_alpha(120) };
-        ui.painter().add(shadow.as_shape(card, 6.0));
+        ui.painter().add(ecad_widgets::style::shadow().as_shape(card, 6.0));
         ui.painter().rect(
             card,
             6.0,
@@ -1023,12 +1039,7 @@ fn hover_preview(t: &App, ui: &egui::Ui, button: Rect, page: PageId, number: &st
             egui::StrokeKind::Inside,
         );
         let sheet = Rect::from_min_size(card.min + vec2(space::S, space::S), vec2(size.x - 2.0 * space::S, SHEET_PREVIEW_H));
-        crate::shell::glyphs::preview(
-            ui.painter(),
-            sheet,
-            ecad_widgets::color(ecad_model::palette::sheet::PREVIEW_PAPER),
-            ecad_widgets::color(ecad_model::palette::sheet::THUMBNAIL_INK),
-        );
+        crate::shell::glyphs::preview(ui.painter(), sheet, ecad_widgets::color(s.page.sheet), ecad_widgets::color(s.page.ink_2));
         let y = sheet.bottom() + 16.0;
         let x = card.left() + space::M;
         let e = bar::text_at(ui, x, y, &padded(number), ui_type::BODY_EMPHASIS, ecad_widgets::color(s.text));
@@ -1086,6 +1097,7 @@ impl App {
         use ecad_engine::Saving as S;
         let state = match self.status() {
             None => SaveState::NoProject,
+            Some(st) if st.sample => SaveState::Sample,
             Some(st) => match st.saving {
                 S::Saved => SaveState::Saved,
                 S::Writing => SaveState::Saving,
@@ -1136,65 +1148,43 @@ impl App {
     }
 }
 
-/// The sheet colour's name in the bottom bar and the menu.
-pub(crate) fn sheet_label(sheet: crate::canvas::Sheet) -> &'static str {
-    match sheet {
-        crate::canvas::Sheet::Paper => crate::text::label(PAPER),
-        crate::canvas::Sheet::Follow => crate::text::label(FOLLOW),
-        crate::canvas::Sheet::Dark => crate::text::label(DARK),
-    }
+/// The theme button's accessible name when `choice` is in use: `Theme: Dark`.
+pub fn theme_button(choice: Choice) -> String {
+    tr!("shell.theme.button", name = choice.name().to_string())
 }
 
-/// What a sheet colour does, after its name in the menu.
-fn sheet_hint(sheet: crate::canvas::Sheet) -> &'static str {
-    match sheet {
-        crate::canvas::Sheet::Paper => tr!("shell.status_bar.always_light"),
-        crate::canvas::Sheet::Follow => tr!("shell.status_bar.the_app_theme"),
-        crate::canvas::Sheet::Dark => tr!("shell.status_bar.always_dark"),
-    }
-}
-
-/// The small sheet swatch: paper, dark, or for Follow paper and dark split on the diagonal.
-fn sheet_swatch(painter: &egui::Painter, r: Rect, sheet: crate::canvas::Sheet) {
-    let s = ecad_widgets::SHELL;
-    let paper = ecad_widgets::color(ecad_model::palette::sheet::PAPER.sheet);
-    let dark = ecad_widgets::color(ecad_model::palette::sheet::DARK.sheet);
-    match sheet {
-        crate::canvas::Sheet::Paper => {
-            painter.rect_filled(r, 1.5, paper);
-        }
-        crate::canvas::Sheet::Dark => {
-            painter.rect_filled(r, 1.5, dark);
-        }
-        crate::canvas::Sheet::Follow => {
-            painter.rect_filled(r, 1.5, paper);
-            let tri = vec![r.left_top(), r.right_top(), r.left_bottom()];
-            painter.add(egui::Shape::convex_polygon(tri, dark, egui::Stroke::NONE));
-        }
-    }
-    painter.rect_stroke(
+/// A theme's small swatch: its window round its page.
+fn theme_swatch(painter: &egui::Painter, r: Rect, theme: ecad_widgets::Theme) {
+    let of = theme.shell();
+    painter.rect(
         r,
-        1.5,
-        egui::Stroke::new(ecad_widgets::tokens::line::HAIRLINE_PX, ecad_widgets::color(s.line_strong)),
+        SWATCH_CORNER,
+        ecad_widgets::color(of.panel),
+        egui::Stroke::new(ecad_widgets::tokens::line::HAIRLINE_PX, ecad_widgets::color(ecad_widgets::SHELL.line_strong)),
         egui::StrokeKind::Inside,
     );
+    painter.rect_filled(r.shrink(SWATCH_EDGE), 0.0, ecad_widgets::color(of.page.sheet));
 }
 
-/// One row of the sheet colour menu: swatch, name, what it does, and a tick when chosen. Its
-/// accessible label is the name alone ([`PAPER`], [`FOLLOW`], [`DARK`]).
-fn sheet_choice(ui: &mut egui::Ui, sheet: crate::canvas::Sheet, chosen: bool) -> egui::Response {
+/// The corners of a theme's swatch, and how much of its window shows round its page, px.
+const SWATCH_CORNER: f32 = 1.5;
+const SWATCH_EDGE: f32 = 3.0;
+
+/// One row of the theme list: `theme`'s swatch, the choice's name, and a tick when it is in use. Its accessible label is the
+/// name alone.
+fn theme_choice(ui: &mut egui::Ui, choice: Choice, theme: ecad_widgets::Theme, chosen: bool) -> egui::Response {
     let s = ecad_widgets::SHELL;
-    let (r, resp) = ui.allocate_exact_size(vec2(SHEET_MENU_W, MENU_ROW_H), egui::Sense::click());
-    let name = sheet_label(sheet);
-    resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, chosen, name));
+    let (r, resp) = ui.allocate_exact_size(vec2(THEME_MENU_W, MENU_ROW_H), egui::Sense::click());
+    resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, chosen, choice.name()));
+    ecad_widgets::prim::author_id(&resp, &format!("{THEME}.{}", choice.word()));
     if chosen || resp.hovered() {
         let fill = if chosen { s.accent_soft } else { s.hover };
         ui.painter().rect_filled(r, ecad_widgets::style::corner(ecad_widgets::tokens::radius::BUTTON), ecad_widgets::color(fill));
     }
     let y = r.center().y;
-    sheet_swatch(ui.painter(), Rect::from_center_size(pos2(r.left() + space::S + SHEET_SWATCH.x / 2.0, y), SHEET_SWATCH), sheet);
-    let e = bar::text_at(ui, r.left() + space::S + 14.0 + space::S, y, name, ui_type::BODY, ecad_widgets::color(s.text));
-    bar::text_at(ui, e, y, &format!(" · {}", sheet_hint(sheet)), ui_type::BODY, ecad_widgets::color(s.text_3));
+    let swatch = Rect::from_center_size(pos2(r.left() + space::S + THEME_SWATCH.x / 2.0, y), THEME_SWATCH);
+    theme_swatch(ui.painter(), swatch, theme);
+    bar::text_at(ui, swatch.right() + space::S, y, choice.name(), ui_type::BODY, ecad_widgets::color(s.text));
     if chosen {
         let c = pos2(r.right() - space::S - 6.0, y);
         let tick = TICK.iter().map(|d| c + *d).collect::<Vec<_>>();

@@ -13,6 +13,7 @@ use crate::FileError;
 use crate::batch::Row;
 use crate::chain::Hash;
 use crate::chunks::{self, Dirty, ModelMeta};
+use crate::compact::Names;
 use crate::schema::{
     BranchId, BranchRecord, BranchStatus, Cache, MergeRow, Merged, Point, Release, RowKind, STACK_CAP, SnapshotRef, VersionRecord, asset_hash,
     auto_name,
@@ -67,6 +68,7 @@ pub struct Prepared {
 struct Next {
     rec: BranchRecord,
     head: (u64, Hash),
+    names: Names,
     snap: Snap,
     cache: Cache,
     txs: Vec<TxId>,
@@ -157,11 +159,15 @@ impl Project {
         let mut chains: BTreeMap<u64, Hash> = BTreeMap::new();
         chains.insert(head, prev);
         let mut rows = Vec::with_capacity(pending.len() + 2);
+        let mut names = self.names.clone();
         for tx in &pending {
-            let (record, chain) = encode_tx(tx, &prev).map_err(SaveError::Encode)?;
+            let (record, chain) = encode_tx(tx, &prev, &mut names).map_err(SaveError::Encode)?;
             rows.push(Row::Tx { branch: self.branch, seq: tx.seq, chain, record });
             chains.insert(tx.seq, chain);
             prev = chain;
+        }
+        if names.len() != self.names.len() {
+            rows.push(Row::Names { branch: self.branch, names: names.clone() });
         }
         rows.extend(asset_rows(|h| r.has_asset(h), ledger, &pending)?);
         // Versions named or unnamed by these transactions, in order; then an automatic snapshot.
@@ -205,6 +211,14 @@ impl Project {
         if end.saturating_sub(snap.seq) >= cache.every || (snap.set.is_none() && end > snap.seq) {
             self.snapshot_rows(&mut rows, ledger, &mut snap, &mut cache, end, prev, RowKind::Auto, &auto_name(end), None, &mut saved)?;
         }
+        // The steps up to the last snapshot made here are packed, after the rows of this save are in.
+        let snapshots = rows.iter().filter_map(|r| match r {
+            Row::Version { record, .. } if record.kind != RowKind::Merge => Some(record.point.seq),
+            _ => None,
+        });
+        if let Some(upto) = snapshots.max() {
+            rows.push(Row::Pack { branch: self.branch, upto, seed: self.seed() });
+        }
         // The row as stored now (a rename or archive may have changed it since it was read), with
         // the new head.
         let mut rec = r.branch(self.branch)?.unwrap_or_else(|| self.rec.clone());
@@ -222,7 +236,7 @@ impl Project {
             after: self.head,
             rows,
             saved,
-            next: Next { rec, head: (end, prev), snap, cache, txs: pending.iter().map(|t| t.id).collect(), reopened: follow.reopened },
+            next: Next { rec, head: (end, prev), names, snap, cache, txs: pending.iter().map(|t| t.id).collect(), reopened: follow.reopened },
         }))
     }
 
@@ -235,6 +249,7 @@ impl Project {
         let Written { saved, next } = written;
         self.rec = next.rec;
         self.head = next.head;
+        self.names = next.names;
         self.snap = next.snap;
         self.snap_ref = next.cache.latest.get(&self.branch.hex()).cloned();
         self.cache = next.cache;
@@ -354,12 +369,12 @@ impl Project {
         for _ in 0..64 {
             // The step the undo at `at` undid: the undo stack's top just before it.
             let (x, _) = *self.stacks_at_ro(ledger, at.checked_sub(1)?).ok()?.undo.last()?;
-            let tx = match ledger.transaction(x) {
-                Some(t) => t.clone(),
-                None => self.history().transaction(x).ok()?,
+            let kind = match ledger.transaction(x) {
+                Some(t) => t.kind,
+                None => self.history().transaction(x).ok()?.kind,
             };
-            match tx.kind {
-                TxKind::Merge { .. } => return MergeRow::of(&tx.kind),
+            match kind {
+                TxKind::Merge { .. } => return MergeRow::of(&kind),
                 // A redo: the undo it redid is the redo stack's top just before it.
                 TxKind::Redo { .. } => at = self.stacks_at_ro(ledger, x.checked_sub(1)?).ok()?.redo.last()?.0,
                 TxKind::Edit | TxKind::Restore | TxKind::Undo { .. } => return None,
@@ -481,7 +496,7 @@ impl Project {
             let line = lineage(&r, self.project, branch)?;
             return line.first().map(|l| l.seed).ok_or(FileError::EmptyLineage);
         }
-        r.tx(branch, seq)?.map(|(_, c, _)| c).ok_or(FileError::StepNotStored(seq))
+        r.chain(branch, seq)?.ok_or(FileError::StepNotStored(seq))
     }
 
     /// Mark `source` merged into `into` at its step `seq`, written at once (a merge with nothing
@@ -514,7 +529,7 @@ impl Project {
             return Ok(self.seed());
         }
         let r = self.store.reader()?;
-        r.tx(self.branch, seq)?.map(|(_, c, _)| c).ok_or(SaveError::Encode(FileError::TxNotStored(seq)))
+        r.chain(self.branch, seq)?.ok_or(SaveError::Encode(FileError::TxNotStored(seq)))
     }
 
     /// The rows of the snapshot at `at` (a point at or before the ledger's head), relative to

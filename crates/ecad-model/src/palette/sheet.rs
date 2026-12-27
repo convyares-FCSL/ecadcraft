@@ -1,5 +1,5 @@
-//! Canvas colours: the paper sheet (default) and the dark sheet, a second token set of the same
-//! meanings. Whether a meaning prints is data ([`prints`]): ink
+//! Canvas colours: the white sheet and the dark sheet, two sets of values under the same names
+//! ([`SHEETS`]). Whether a meaning prints is data ([`prints`]): ink
 //! prints, overlay never does.
 
 use crate::palette::Color;
@@ -102,6 +102,8 @@ pub const fn prints(meaning: Meaning) -> bool {
 /// One sheet's colours.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Sheet {
+    /// Its word in a command (`white`).
+    pub word: &'static str,
     /// Whether this is the dark sheet: colour codes draw in their on-dark shade on it. Read this,
     /// never a comparison of colours, so a palette change cannot flip which shade is drawn.
     pub dark: bool,
@@ -125,13 +127,14 @@ pub struct Sheet {
     pub agent_write: Color,
 }
 
-/// The paper sheet, the default.
+/// The white sheet: what prints, and what a page is drawn on unless the theme has a page of its own.
 pub const PAPER: Sheet = Sheet {
+    word: "white",
     dark: false,
-    sheet: Color::hex(0xF6F4EF),
+    sheet: Color::hex(0xFFFFFF),
     ink: Color::hex(0x16191D),
     ink_2: Color::hex(0x5A616B),
-    grid: Color::hex(0xD6D2C6),
+    grid: Color::hex(0xC9CDD4),
     connection_point: Color::hex(0x0A8F94),
     wire_end_attached: Color::hex(0x17A05B),
     loose_end: Color::hex(0x7C8591),
@@ -147,11 +150,12 @@ pub const PAPER: Sheet = Sheet {
 
 /// The dark sheet.
 pub const DARK: Sheet = Sheet {
+    word: "dark",
     dark: true,
-    sheet: Color::hex(0x1B1D21),
+    sheet: Color::hex(0x141619),
     ink: Color::hex(0xE4E6E9),
     ink_2: Color::hex(0x9299A3),
-    grid: Color::hex(0x30333A),
+    grid: Color::hex(0x34383F),
     connection_point: Color::hex(0x45CFD3),
     wire_end_attached: Color::hex(0x55D68B),
     loose_end: Color::hex(0x8B94A1),
@@ -165,12 +169,8 @@ pub const DARK: Sheet = Sheet {
     agent_write: Color::hex(0xB9E34A),
 };
 
-/// A page thumbnail's paper in the Book panel.
-pub const THUMBNAIL_PAPER: Color = Color::hex(0xE8E8E8);
-/// A page's preview paper in the status bar's page menu.
-pub const PREVIEW_PAPER: Color = Color::hex(0xECECEC);
-/// The ink of page thumbnails and previews.
-pub const THUMBNAIL_INK: Color = Color::hex(0x464646);
+/// Every sheet. A theme names the one its pages are shown on.
+pub const SHEETS: [&Sheet; 2] = [&PAPER, &DARK];
 
 /// Selection fill opacity, %.
 pub const SELECTION_FILL_PERCENT: u8 = 12;
@@ -178,6 +178,11 @@ pub const SELECTION_FILL_PERCENT: u8 = 12;
 pub const PREVIEW_FILL_PERCENT: u8 = 8;
 
 impl Sheet {
+    /// The sheet called `word` (capitals do not matter).
+    pub fn named(word: &str) -> Option<&'static Sheet> {
+        SHEETS.into_iter().find(|s| s.word.eq_ignore_ascii_case(word))
+    }
+
     /// The colour of a meaning on this sheet.
     pub const fn color(&self, meaning: Meaning) -> Color {
         match meaning {

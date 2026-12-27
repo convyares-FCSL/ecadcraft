@@ -169,7 +169,7 @@ pub(crate) fn rows(tab: &mut ShapeTab, ui: &mut egui::Ui, v: &Picked, writable: 
         let mut k = FillColour::ALL.iter().position(|c| c.color() == f.color).unwrap_or(usize::MAX);
         let shown = match f.color {
             Color::Rgb(rgb) => ecad_model::palette::Color::hex(rgb),
-            _ => ecad_model::palette::Color::hex(0),
+            _ => ecad_widgets::tokens::BLACK,
         };
         let other = shown.to_hex();
         let r = w::row(ui, tr!("cables.list.colour"), |ui| {

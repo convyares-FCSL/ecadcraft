@@ -99,7 +99,8 @@ cargo xtask test-changed --with-dependents  # also every crate that depends on t
 - The default base is the branch's upstream, so it tests what was not pushed yet; a branch never pushed is
   compared with `origin/dev`. Committed, staged, unstaged and untracked files all count.
 - A changed file selects the innermost crate whose folder holds it. Markdown files and files in no crate (docs,
-  CI) select nothing; `examples/` selects `ecad-mcp`, which embeds the demo's commands. The workspace
+  CI) select nothing; `examples/` selects `ecad-mcp`, which embeds the demo's commands, and `docs/user/` and
+  `docs/images/guides/` select `ecad-app`, which embeds the guides. The workspace
   manifest and lock file, the repository root manifest, cargo configuration and the toolchain file select every
   crate.
 - It runs `cargo test --all-features` for those crates, never the slow set.
@@ -125,7 +126,7 @@ nothing.
 **The QA gate** (pull requests into `main`, pushes to `main`, and by hand): the workspace on Linux and natively on Windows. CI runs what `cargo xtask ci` runs, split into parallel
 jobs:
 
-- `cargo xtask lint`: fmt, clippy with all features and with the default ones, `layers`;
+- `cargo xtask lint`: fmt, clippy with all features and with the default ones, `layers`, `licences`;
 - every test with all features, the slow set included, through cargo-nextest in three shards: `ecad-bench`'s
   tests except its slow translation test, and the rest (with that test) split in two;
 - the fast tests with default features, and the doctests (nextest does not run doctests);

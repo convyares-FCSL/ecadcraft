@@ -1,34 +1,12 @@
 # Drawing
 
-How to draw on a page: the tool strip, the wheel, picking, the keys, the canvas and the command
-window. What each tool makes is in its own guide ([Devices](devices.md), [Wires](wires.md),
+Pick a tool on the ribbon, or press its key, and answer the line over the page. Right-click a thing on the page for all that
+can be done with it. What each tool makes is in its own guide ([Devices](devices.md), [Wires](wires.md),
 [Cables](cables.md), [Terminal strips](terminal-strips.md), [Locations](locations.md)).
 
-## The tool strip
+## The ribbon's tools
 
-The strip at the left edge of the **Draw** workspace holds, top to bottom:
-
-- the **Book**, **Devices** and **History** panel buttons (see [Workspace](workspace.md));
-- the tool groups: **Select**, **Draw**, **Text** | **Device**, **Terminal**, **PLC** | **Wire**,
-  **Cable** | **Location**;
-- the **Snap**, **Grid** and **Ortho** toggles.
-
-Hover a group to open its flyout: the group's tools, the last-used one lit. A click on the group
-starts its last-used tool.
-
-| Group | Key | Tools |
-| --- | --- | --- |
-| Select | V | Select |
-| Draw | D | Line, Polyline, Rectangle, Circle, Arc |
-| Text | T | Text, Revision cloud |
-| Device | – | Symbol, Connector |
-| Terminal | – | Terminal, Terminals across wires, Draw a jumper bar, Renumber…; the Terminal manager at the foot (terminal blocks and strips) |
-| PLC | – | PLC nodes and slots, Detail page…, Slot…, Channel… |
-| Wire | W | Wire, Bridge, Add reference |
-| Cable | C | Cable slash |
-| Location | – | Function and location box, Device or PLC outline |
-
-The ribbon's **Page** tab has the same tools, with those that number, change and move what is drawn. Each group has a row
+Draw's first tab is about the page shown: **Schematic**, **Single-line**, **Report** or **Layout**. On a schematic page it has the drawing tools. Each group has a row
 of buttons and, under its name, a panel with the rest of the group: click the name with the small arrow to open it.
 
 | Group | In the row | In its panel |
@@ -42,18 +20,21 @@ of buttons and, under its name, a panel with the rest of the group: click the na
 
 On a window narrower than 1920 the buttons at the right go into their groups' panels first. **Wire** and **Move** always stay.
 
-**PLC slot** starts placing a symbol with the list of symbols on the PLC cards: pick the card, then click on the page.
+**PLC slot** starts placing a symbol with the list of PLC symbols: pick one, then click on the page.
 
-A group key starts the group's last-used tool; pressed again while that tool runs, it steps to
-the group's next tool.
+A button with a key shows it: **A** Device, **N** Terminal, **W** Wire, **B** Bridge, **H** Add reference, **C** Cable,
+**M** Move, **R** Rotate, **T** Text, **L** Location. **V** selects. **D** (the drawing tools), **T** and **C** start the tool of their kind used last;
+pressed again while it runs, they step to the next one.
 
-**Snap, Grid and Ortho.** A click flips the mode. Hover a toggle on the tool strip, or in **View ▸ Display**,
+**Snap, Grid and Ortho.** A click flips the mode. Hover a toggle in **View ▸ Display**
 for its popout: Snap spacing (0.5, 1, 2.5 or 5 mm), Grid shown or hidden with its spacing, **Dots** or **Lines**
 and major lines, Ortho 90° only, 45° steps or free. ECAD's own tools always snap to connection points. The
 bottom bar has the same toggles with **Points**, which shows or hides the green rings on the connection points
 (they never print); there a click only switches, and hovering names the toggle. **View ▸ Points** does the same.
 
 ## Tools and prompts
+
+![Drawing a wire: the line over the page asks for the next point and says what a click will join](../images/guides/drawing-prompt.png)
 
 A running tool prompts in the **intent line** at the top of the canvas: the prompt, its options
 as chips you can click, what you are typing, and, for Wire and Connect, what the click will join
@@ -100,15 +81,14 @@ revision another rev changes its clouds with it. Every revision's clouds are sho
 clouds** (Publish, under **On every page**, or **Settings ▸ Sheet and frame**, `print.current_clouds`) hides the older ones:
 an issued book then shows the clouds of its own revision. Hidden clouds stay in the project.
 
-[Cloud what changed](releases.md#clouds-round-what-changed) draws them for you. Agents draw one with `revcloud` (see [MCP](../agents/mcp.md)).
+[Cloud what changed](releases.md#clouds-round-what-changed) draws them for you.
 
 ## Tables
 
-Type `drawtable` in the command window (agents run it too) to draw a table on the page: its top-left corner, each
-column's width, each row's height, and the cells' texts row by row, for example
-`drawtable {"at": [20, 200], "columns": [30, 60], "rows": [8, 8], "cells": [["Rev", "Change"], ["A", "First issue"]]}`.
+Type `drawtable` in the [command window](#the-command-window) to draw a table on the page: its top-left corner, each
+column's width, each row's height, and the cells' texts row by row.
 It draws, in one step you can undo, a line along every row and column edge and one single-line text per filled cell,
-left-aligned in its cell and centred on its row, in the free text style (or the `height` you give). A text that does
+left-aligned in its cell and centred on its row, in the free text style. A text that does
 not fit its cell is refused, so the printed table never runs one cell into the next.
 
 The result is plain lines and texts, **not an editable table**: nothing remembers they were a table. To change one,
@@ -118,10 +98,10 @@ edit its lines and texts, or erase it and draw it again. A table pasted or impor
 
 ## The wheel
 
-With no tool running, right-click an object on the page: its wheel opens round the cursor with a
-chip naming it. Click a slot, or press, move and release over one. Esc, or a click or release
-outside, closes it. Every slot shows its name beside it, outside the ring (brighter under the cursor,
-dim when greyed); a greyed slot's tooltip says why and may offer the next step.
+![The wheel of a coil](../images/guides/drawing-wheel.png)
+
+With no tool running, right-click an object on the page. Click a slot, or press, move and release over one. Esc, or a click or release
+outside, closes the wheel. A greyed slot's tooltip says why and may offer the next step.
 
 A slot means the same on every wheel:
 
@@ -160,7 +140,7 @@ table the list is in brackets.
 
 A hidden tag or number comes back with **View ▸ Show hidden text**, whose texts have **Show** where the others have **Hide**, and
 from the Properties of its device or wire. A page button in the bottom bar or
-a page row in Book opens the page's wheel. See the guide for each.
+a page row in the Browser opens the page's wheel. See the guide for each.
 
 ## Picking and selecting
 
@@ -193,7 +173,7 @@ Keys act on the selection while the pointer is over the page and nothing prompts
 | Key | Does |
 | --- | --- |
 | Del | Delete |
-| R | Rotate 90° |
+| R | Rotate: click the point to turn about, then type the angle (`90`) and Enter, or click it |
 | X | Swap left and right of the selection where it stands, as **Mirror X** in the ribbon's Modify panel does; **Mirror Y** beside it swaps top and bottom. To mirror in a line you give by two points, use **Mirror in a line** there |
 | G | Grab: move the selected symbols and have their wires follow |
 | Ctrl+C, Ctrl+V | Copy, paste |
@@ -209,8 +189,8 @@ A copy can be pasted onto another page of the project: open the page, then Ctrl+
 images all come. A device with no location or function of its own takes that page's, as one placed there does; one that has
 another keeps it, and the command line asks whether to move it.
 
-To move, select the objects and right-click for **Move** (the wheel of several objects), or type
-`move` in the command window and give a base point and a second point. The end of a wire attached to a moved
+To move, select the objects and press **M** or **Move** on the ribbon (or right-click for **Move**, on the wheel of several
+objects), then give a base point and a second point. The end of a wire attached to a moved
 connection point follows it and the rest of the wire stays as drawn, so a wire can end up slanted.
 
 To move symbols with their wires, select them and press **G**, or use **Grab** in the ribbon's Modify panel, then give the same
@@ -284,7 +264,7 @@ paper's. The height of a text and the thickness of a line are always the printed
 | Shift+F | Fit what is selected, as View ▸ Zoom to selection does |
 | ], [ | Fold the panels that stand on the right, or on the left; again: open the ones that were open |
 | Ctrl+=, Ctrl+- | Make the whole interface larger or smaller (Ctrl+0: the system's size); kept for next time |
-| Esc | Close the wheel or a flyout; clear the selection |
+| Esc | Close the wheel or an open list; clear the selection |
 
 Single-letter keys count only while no text field has the keyboard, and, but for F, only while the pointer is over the
 page or the title bar. **Settings ▸ Shortcuts** lists every key, and **Change**, **Add** and **Reset** rebind it: press the new key (Esc cancels); a key another row has is refused and says which. Ctrl+=, Ctrl+- and Esc are fixed. The changes are a program setting for this computer, kept in `keys.json` in the settings folder (`%APPDATA%\ECAD` on Windows), which can be edited by hand: `{"format": "ecad-keys/1", "keys": {"search": ["Ctrl+Space", "F9"]}}` lists only the keys that differ from the default; an empty list unbinds. A project never holds them.
@@ -296,10 +276,9 @@ page or the title bar. **Settings ▸ Shortcuts** lists every key, and **Change*
   zoom step (… 50, 67, 75, 100, 125, 150, 200 … %); click the % to type a zoom and press Enter.
 - **Zones.** The frame numbers its columns across the top and letters its rows down the sides.
   References read page, then zone (`2/B5`); see [Pages](pages.md) for other styles.
-- **Sheet colour.** The bottom bar's sheet colour menu: **Paper** (always light), **Follow**
-  (dark in the dark interface, paper in the light one) or **Dark**. It changes the screen only:
-  PDFs and prints always use paper colours. The sun and moon in the top bar switch the interface
-  between light and dark. Both are kept with your window layout, not in the project.
+- **Theme.** The bottom bar's theme button lists **Auto**, **Light**, **Dark** and **Full dark**. The page goes with the
+  theme: white in Light and Dark, dark in Full dark. It changes the screen only: PDFs and prints are always on white.
+  See [Themes](#themes).
 - **Markers.** Drawn over the page at a fixed screen size and never printed: a connection point
   is a ring, an attached wire end a green dot, a loose end a grey square, a warning a triangle
   with "!", an error a disc with "!", and a provisional tag a dotted underline.
@@ -307,9 +286,34 @@ page or the title bar. **Settings ▸ Shortcuts** lists every key, and **Change*
   first colour with dashes of the second. See [Wires](wires.md).
 - **Page text** uses Barlow Semi Condensed; heights are cap heights.
 
+## Themes
+
+| Theme | The window | The page on screen |
+| --- | --- | --- |
+| **Light** | Light | White |
+| **Dark** | Dark blue-grey | White |
+| **Full dark** | Near black | Dark |
+
+- **Pick one** from the theme button in the bottom bar, or in **Settings ▸ Appearance ▸ Theme**.
+- **Auto** follows the computer: when it turns dark, ECAD does too, while it runs. The button's tip and Settings say what the
+  computer is now. A computer that does not say whether it is light or dark is taken as light, and that is said too.
+- **The sun or moon at the top right** switches between your **Default light theme** and your **Default dark theme**, and Auto
+  uses the same two. Set them in Settings ▸ Appearance: with Full dark as the default dark theme, the button and Auto go
+  there. A click on the button while on Auto leaves Auto.
+- Picking a theme in the bottom bar does not change the two defaults. The theme and the defaults are kept for this
+  computer, not in the project.
+
+## Limits
+
+- Rotate by mouse and key turns in steps of 90°; other angles go through the JSON form
+  (`"rotation"` on `place`).
+- Tab does not cycle through connection points under the cursor. A typed point attaches only when
+  it is exactly a connection point's point.
+- Markers are drawn only in the main drawing area.
+
 ## The command window
 
-**Ctrl+/** opens the Text panel over the inspector. Its **Commands** tab holds the command window:
+**Ctrl+/** opens the Text panel over the panels on the right. Its **Commands** tab holds the command window:
 the **ECAD command** field, **Run**, and the reply under it, plus the read-only developer tools.
 
 - Type a command's name alone (`wire`, `addconnectionpoint`) to start its prompts, as its tool
@@ -321,13 +325,7 @@ the **ECAD command** field, **Run**, and the reply under it, plus the read-only 
 - Some actions (Set property, Add to cable, Delete electrical object, Rename pin…) put an editable
   line here with the selected object's ID filled in. Replace each `<placeholder>`; a line that
   still holds one is refused, never run.
-
-`ui.sheet paper|follow|dark` sets the sheet colour from here.
-
-## Limits
-
-- Rotate by mouse and key turns in steps of 90°; other angles go through the JSON form
-  (`"rotation"` on `place`).
-- Tab does not cycle through connection points under the cursor. A typed point attaches only when
-  it is exactly a connection point's point.
-- Markers are drawn only in the main drawing area.
+- `ui.theme auto|light|dark|full-dark` picks the theme from here; `ui.theme default full-dark` makes one the default of its
+  kind, light or dark; `ui.theme` alone says which are set.
+- `drawtable {"at": [20, 200], "columns": [30, 60], "rows": [8, 8], "cells": [["Rev", "Change"], ["A", "First issue"]]}` draws a
+  [table](#tables); `height` sets its texts' height.

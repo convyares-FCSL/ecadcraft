@@ -39,8 +39,7 @@ fn page_ops_round_trip_through_records() {
             time_ms: None,
             ops: vec![op.clone()],
         };
-        let prev = ecad_file::chain::seed(ecad_file::chain::ChainKind::Project, 1);
-        let v = ecad_file::record::tx_value(&tx, &prev).unwrap();
+        let v = ecad_file::record::tx_value(&tx).unwrap();
         let back = ecad_file::record::decode_tx(&v).unwrap_or_else(|e| {
             panic!(
                 "{}: {e:?}
@@ -48,6 +47,12 @@ fn page_ops_round_trip_through_records() {
                 op.name()
             )
         });
-        assert_eq!(back.ops, [op]);
+        // The page the op changes, as it was.
+        let mut doc = ecad_model::Document::default();
+        if let Op::ModifyPage { id, before, .. } = &op {
+            Op::AddPage { id: *id, page: before.clone(), index: 0 }.apply(&mut doc).unwrap();
+        }
+        let ops: Vec<Op> = back.ops.into_iter().map(|o| o.into_op(&doc, ecad_model::OpSide::Before).unwrap()).collect();
+        assert_eq!(ops, [op]);
     }
 }

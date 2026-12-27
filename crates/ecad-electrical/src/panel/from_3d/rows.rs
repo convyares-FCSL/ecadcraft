@@ -136,8 +136,8 @@ fn of_item(it: &ecad_model::PanelItem) -> Vec<&'static str> {
     if let (Some(ours), Some((place, length, part_no))) = (ecad_run(it), run_in_3d(said)) {
         let made_alike = match (&it.kind, said) {
             (PanelItemKind::Rail { profile, .. }, ItemIn3d::Rail { profile: theirs, .. }) => profile == theirs,
-            (PanelItemKind::Trunking { width, depth, style, .. }, ItemIn3d::Trunking { width: w, depth: d, style: s, .. }) => {
-                same(*width, *w) && same(*depth, *d) && style == s
+            (PanelItemKind::Trunking { width, depth, trunking_type, .. }, ItemIn3d::Trunking { width: w, depth: d, trunking_type: t, .. }) => {
+                same(*width, *w) && same(*depth, *d) && trunking_type == t
             }
             _ => true,
         };

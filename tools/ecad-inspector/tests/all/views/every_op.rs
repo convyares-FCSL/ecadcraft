@@ -104,6 +104,7 @@ fn every_op_ledger() -> Ledger {
         protective_earth: false,
         not_used: false,
         heading: None,
+        seat: None,
         role: None,
     };
     // More connection points of the device, for the wires' other ends.
@@ -118,6 +119,7 @@ fn every_op_ledger() -> Ledger {
         protective_earth: false,
         not_used: false,
         heading: None,
+        seat: None,
         role: None,
     };
     let sym: ecad_model::ItemId = ids.fresh();
@@ -382,6 +384,7 @@ EOF
                 protective_earth: false,
                 not_used: false,
                 heading: None,
+                seat: None,
                 role: None,
             },
         },
@@ -528,6 +531,35 @@ EOF
     ledger
 }
 
+/// The ops recorded with an old and a new value: each sets one value, not an object.
+const ONE_VALUE: [&str; 5] = ["SetBomOrder", "SetCheckSwitch", "SetDeviceDefinition", "SetIgnore", "SetProperty"];
+
+/// Whatever kind of object an op changes, its record holds the fields that changed and not the object, and reads back
+/// whole. A new op that records an object before and after fails here.
+#[test]
+fn every_change_of_an_object_is_recorded_by_its_fields() {
+    let ledger = every_op_ledger();
+    let mut doc = ecad_model::Document::default();
+    let mut changed = BTreeSet::new();
+    for tx in ledger.log() {
+        let record = ecad_file::record::tx_value(tx).unwrap();
+        for op in record["ops"].as_array().unwrap() {
+            let name = op["op"].as_str().unwrap();
+            assert_eq!(op.get("before").is_some() || op.get("after").is_some(), ONE_VALUE.contains(&name), "{op:#}");
+            if let Some(changes) = op["changes"].as_array() {
+                assert!(!changes.is_empty(), "{op:#}");
+                changed.insert(name.to_string());
+            }
+        }
+        let read = ecad_file::record::decode_tx(&record).unwrap_or_else(|e| panic!("{}: {e:?}", tx.label));
+        assert_eq!(&read.apply(&mut doc).unwrap(), tx, "{}", tx.label);
+    }
+    assert_eq!(&doc, ledger.document());
+    let modify = all_ops().into_iter().filter(|n| n.starts_with("Modify")).map(String::from);
+    let set = ["SetFieldRule", "SetOutputPage", "SetProjectSettings", "SetStandard", "SetStyle"].map(String::from);
+    assert_eq!(changed, modify.chain(set).collect());
+}
+
 fn ok(v: &Value) -> &Value {
     assert!(v.get("error").is_none(), "{v:#}");
     &v["ok"]
@@ -560,7 +592,9 @@ fn every_op_kind_renders_raw_and_readable() {
     // The Tables view: every transactions row, expanded Readable and Raw.
     let rows = ask(s, json!({"op": "rows", "table": "transactions", "count": 1000}));
     let rows = ok(&rows)["rows"].as_array().unwrap().clone();
-    assert_eq!(rows.len() as u64, ledger.head(), "one row per transaction");
+    // The oldest steps are packed in a block: a row that holds several.
+    assert!(rows.len() > 1 && (rows.len() as u64) < ledger.head(), "{} rows", rows.len());
+    let mut shown = Vec::new();
     let mut readable_ops = BTreeSet::new();
     let mut field_rule_seen = false;
     let mut choices_seen = BTreeSet::new();
@@ -569,21 +603,28 @@ fn every_op_kind_renders_raw_and_readable() {
         let readable = ask(s, json!({"op": "row", "table": "transactions", "key": key, "form": "readable"}));
         let readable = ok(&readable);
         assert!(readable.get("decode_error").is_none(), "{key}: {readable:#}");
-        let record = &readable["decoded"]["record"];
-        assert_eq!(record["type"], "tx", "{key}: {readable:#}");
-        // Readable is the record itself: it decodes back to exactly the transaction in the ledger.
-        let tx = ecad_file::record::decode_tx(record).unwrap_or_else(|e| panic!("{key}: {e:?}"));
-        assert_eq!(Some(&tx), ledger.log().get(tx.seq as usize - 1), "{key}");
-        readable_ops.extend(ops_of(record));
+        let decoded = &readable["decoded"];
         let raw = ask(s, json!({"op": "row", "table": "transactions", "key": key, "form": "raw"}));
         let raw = ok(&raw);
         let hex = raw["hex"].as_str().unwrap();
         assert_eq!(raw["form"], "raw");
         assert!(!hex.is_empty() && hex.len() == 2 * raw["size"].as_u64().unwrap() as usize && raw["truncated"] == false, "{key}: {raw:#}");
-        // Raw is the same record: its bytes unpack to what Readable shows.
-        let bytes: Vec<u8> = (0..hex.len()).step_by(2).map(|i| u8::from_str_radix(&hex[i..i + 2], 16).unwrap()).collect();
-        let (_, unpacked) = ecad_inspector::text::decode_raw("transactions", &bytes).unwrap_or_else(|e| panic!("{key}: {e}"));
-        assert_eq!(&unpacked["record"], record, "{key}");
+        // Raw is the same steps: its bytes unpack to what Readable shows.
+        let unpacked = unpack_step(&path, &unhex(key), &unhex(hex)).unwrap_or_else(|e| panic!("{key}: {e}"));
+        assert_eq!(&unpacked, decoded, "{key}");
+        match decoded["steps"].as_array() {
+            Some(steps) => shown.extend(steps.iter().map(|step| step["record"].clone())),
+            None => shown.push(decoded["record"].clone()),
+        }
+    }
+    assert_eq!(shown.len() as u64, ledger.head(), "every transaction");
+    for (record, made) in shown.iter().zip(ledger.log()) {
+        let key = made.seq;
+        assert_eq!(record["type"], "tx", "{key}: {record:#}");
+        // Readable is the record itself: it decodes back to exactly the transaction in the ledger.
+        let tx = ecad_file::record::decode_tx(record).unwrap_or_else(|e| panic!("{key}: {e:?}"));
+        assert_eq!(tx, ecad_file::record::recorded(made).unwrap(), "{key}");
+        readable_ops.extend(ops_of(record));
         for o in record["ops"].as_array().into_iter().flatten() {
             // Readable names the check, and says off, or ignored and why.
             let said = match o["op"].as_str() {
@@ -614,20 +655,31 @@ fn every_op_kind_renders_raw_and_readable() {
                             _ => false,
                         }
                 }
-                // Both sides of a change, so what changed can be read.
+                // Each field that changed, from what and to what; a side that was not there is left out.
                 Some("ModifyOutputSet") => {
-                    let workshop = |v: &Value| v["name"] == "Workshop" && v["format"] == "pdf" && v["black"] == true && v["without"].is_null();
-                    let customer =
-                        |v: &Value| v["name"] == "Customer" && v["format"] == "dxf" && v["black"] == false && v["without"] == json!(["wire_labels"]);
-                    (workshop(&o["before"]) && customer(&o["after"])) || (customer(&o["before"]) && workshop(&o["after"]))
+                    let to_customer = json!([
+                        {"field": ["black"], "from": true, "to": false},
+                        {"field": ["format"], "from": "pdf", "to": "dxf"},
+                        {"field": ["name"], "from": "Workshop", "to": "Customer"},
+                        {"field": ["without"], "to": ["wire_labels"]},
+                    ]);
+                    let to_workshop = json!([
+                        {"field": ["black"], "from": false, "to": true},
+                        {"field": ["format"], "from": "dxf", "to": "pdf"},
+                        {"field": ["name"], "from": "Customer", "to": "Workshop"},
+                        {"field": ["without"], "from": ["wire_labels"]},
+                    ]);
+                    o["changes"] == to_customer || o["changes"] == to_workshop
                 }
                 Some("SetOutputPage") => {
-                    o["page"].is_string() && ((o["before"].is_null() && o["after"] == "page") || (o["before"] == "page" && o["after"].is_null()))
+                    let (made, undone) = (json!([{"field": [], "to": "page"}]), json!([{"field": [], "from": "page"}]));
+                    o["page"].is_string() && (o["changes"] == made || o["changes"] == undone)
                 }
                 // A report by its name, with its columns and its order.
                 Some("CreateReport" | "DeleteReport") => wire_list_said(&o["report"], &["Loom 1", "Loom 2"]),
                 Some("ModifyReport") => {
-                    o["before"]["name"] != o["after"]["name"] && [&o["before"], &o["after"]].iter().all(|r| wire_list_said(r, &["Loom 1", "Loom 3"]))
+                    let c = &o["changes"][0];
+                    o["changes"].as_array().is_some_and(|c| c.len() == 1) && c["field"] == json!(["name"]) && c["from"] != c["to"]
                 }
                 _ => continue,
             };
@@ -640,8 +692,8 @@ fn every_op_kind_renders_raw_and_readable() {
             assert!(
                 rule["field"] == "part.supplier_part_no"
                     && rule["at"] == "project"
-                    && rule["after"]["required"] == true
-                    && rule["after"]["name"] == "Article No",
+                    && rule["changes"][0]["to"]["required"] == true
+                    && rule["changes"][0]["to"]["name"] == "Article No",
                 "{key}: {rule:#}"
             );
         }
@@ -679,7 +731,7 @@ fn every_op_kind_renders_raw_and_readable() {
     for r in &log {
         assert_eq!(r["decodes"], true, "{r:#}");
         let tx = ecad_file::record::decode_tx(&r["record"]).unwrap_or_else(|e| panic!("log {}: {e:?}", r["seq"]));
-        assert_eq!(Some(&tx), ledger.log().get(tx.seq as usize - 1));
+        assert_eq!(tx, ecad_file::record::recorded(&ledger.log()[tx.seq as usize - 1]).unwrap());
         logged.extend(ops_of(&r["record"]));
     }
     let logged: BTreeSet<&str> = logged.iter().map(String::as_str).collect();

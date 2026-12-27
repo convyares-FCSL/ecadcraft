@@ -80,7 +80,7 @@ pub struct RasterOptions {
 
 impl RasterOptions {
     /// The ground an image has when none is asked for.
-    pub const DARK_BACKGROUND: Rgb = Rgb(33, 40, 48);
+    pub const DARK_BACKGROUND: Rgb = Rgb::DARK_GROUND;
 }
 
 impl Default for RasterOptions {

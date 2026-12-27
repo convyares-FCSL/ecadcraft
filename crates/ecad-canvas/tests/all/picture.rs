@@ -181,7 +181,7 @@ fn ways(d: &Drawing) -> [(&'static str, Options); 5] {
 /// another computer, says whether the corner is there twice.
 fn mark(list: &DisplayList, m: &Mark) -> String {
     let points = list.points(m);
-    let look = format!("{:?} {:?} {:?} {} {} {:?}", m.kind, m.color, m.layer, m.aci7, m.lw, m.transparency);
+    let look = format!("{:?} {:?} {:?} {} {} {:?}", m.kind, m.color, m.layer, m.ground == ecad_canvas::doc::color::Ground::Ink, m.lw, m.transparency);
     if !matches!(m.kind, Kind::Tris | Kind::Mask) {
         let mut points = points.to_vec();
         points.dedup_by(|b, a| a.dist(*b) < 1e-9);
