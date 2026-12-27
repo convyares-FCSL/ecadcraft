@@ -11,5 +11,6 @@ mod forms;
 mod many_devices;
 mod notes;
 mod pictures;
+mod plates;
 mod scene;
 mod sides;

@@ -44,7 +44,7 @@ fn hole_on(doc: &mut Document, id: u128, face: Face) {
     let e = enclosure(doc);
     let kind = PanelItemKind::CutOut { at: FacePt::new(100.0, 100.0), shape: CutOutShape::Round { diameter: Mm(22.5) } };
     doc.edit_parts(|p| {
-        p.panel_items.insert(PanelItemId(id), PanelItem { enclosure: e, face, kind, note: None, in_3d: None });
+        p.panel_items.insert(PanelItemId(id), PanelItem { enclosure: e, face, kind, note: None, plate: None, in_3d: None });
     });
 }
 

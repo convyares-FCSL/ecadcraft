@@ -251,17 +251,17 @@ impl Seen {
     }
 }
 
-/// Where the devices are in `parts`, a page's in drawing order: they follow each other. Only the parts beside them are read.
-fn devices_in(parts: &[PanelPart]) -> std::ops::Range<usize> {
-    let device = |p: &PanelPart| matches!(p.of, PanelObject::Footprint(_));
-    let first = parts.iter().position(device).unwrap_or(parts.len());
-    first..parts.iter().rposition(device).map_or(first, |i| i + 1)
+/// Where `devices` are in `parts`, a page's in drawing order: they follow each other from the first part of a device on. A device's
+/// tag beside its hole, on the other side of a wall, is written after them and is not among them.
+fn devices_in(parts: &[PanelPart], devices: &[Seen]) -> std::ops::Range<usize> {
+    let first = parts.iter().position(|p| matches!(p.of, PanelObject::Footprint(_))).unwrap_or(parts.len());
+    first..(first + devices.iter().map(|d| d.parts).sum::<usize>()).min(parts.len())
 }
 
 /// The parts of `parts`, a page's in drawing order, among which its texts are. `devices` as in [`runs`]: a device has a text on it
 /// only on a cropped view.
 pub(super) fn lettered<'a>(parts: &'a [PanelPart], devices: &[Seen]) -> impl Iterator<Item = &'a PanelPart> + use<'a> {
-    let skip = if devices.is_empty() { 0..0 } else { devices_in(parts) };
+    let skip = if devices.is_empty() { 0..0 } else { devices_in(parts, devices) };
     parts.get(..skip.start).unwrap_or(&[]).iter().chain(parts.get(skip.end..).unwrap_or(&[]))
 }
 
@@ -292,7 +292,7 @@ fn runs<'a>(parts: &'a [PanelPart], devices: &'a [Seen], draw: &DrawStyles) -> V
     if devices.is_empty() {
         return others(0, parts.len());
     }
-    let within = devices_in(parts);
+    let within = devices_in(parts, devices);
     let mut out = others(0, within.start);
     let mut first = within.start;
     for d in devices {

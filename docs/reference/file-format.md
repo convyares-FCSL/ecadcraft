@@ -662,7 +662,7 @@ Each field is left out while empty.
     `{"cut_out": {"face", "at", "shape"}}`. A dimension and a busbar have none.
 - A **`panel_layout` page** names its `enclosure` and `scale` (`1:4`; a page type's `scale` is what its new pages take). An
   enclosure has one overview page and any number of others. A footprint is a representation of the form `Footprint` (face,
-  centre, quarter turn, rail) with the role `footprint`.
+  centre, quarter turn, rail, or the fitted `plate` it stands on when it is on no rail) with the role `footprint`.
 - A `face` is one of twelve words: `plate`, and `door`, `left`, `right`, `top` and `bottom` each with `-outside` or `-inside`, and
   `back-outside`. Left and right are the enclosure's as seen from its front. A position is from the bottom-left corner of the face as one sees it.
 - The page's `view` (left out for an overview of the plate and the outside of the door) has, each left out at its default, `shows`, `cable_entry` (`shown` or `hidden`: whether it prints the list of cables entering the enclosure),
@@ -681,6 +681,9 @@ Each field is left out while empty.
   `{"rail": "<id>", "from": "<device id>", "to": "<device id>", "part": <part line>}`, `part` left out while blank: a bar
   across the devices side by side on one rail between its two end devices. Its length is read from their footprints, never
   stored, and an end device off the rail draws no bar.
+- A panel item of the kind `fitted_plate` is `{"use", "at", "size": {"width", "height"}, "part": <part line>}`: `use` is `gland`, `connector` or
+  `mounting`, `at` its centre, and `part` left out while blank. A rail, a trunking run, a cut-out or a footprint that stands on one names it in `plate` (its id, left out when none), one of
+  the same enclosure and face.
 - An **underlay** is a DXF shown on a page as its background: `{"page", "source", "dxf", "at": [x, y], "scale"}`. `dxf` names its bytes in
   `assets`, `at` is where the bottom-left corner of what the DXF holds sits on the page in mm, and `scale` is paper mm per mm of the DXF, from 0.01 to 100. `source` is
   the path it was read from, as text: relative to the project's folder when under it, else as given; left out when it was placed from data. A page

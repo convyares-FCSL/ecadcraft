@@ -55,7 +55,8 @@ list.`, `Cannot write C:/…: <reason>.`
 ### Other sides
 
 The file has the plate and the outside of the door. A device on another [side](panel-layout.md#sides) is in it with no place, and a rail, trunking run or
-cut-out there is left out; the export says how many (`4 devices with no place, on faces 3D does not have`). An update from 3D leaves what stands
+cut-out there is left out; the export says how many (`4 devices with no place, on faces 3D does not have`). A [fitted plate](panel-layout.md#fitted-plates) is not taken yet on any side: the export
+leaves it out and says so (`1 fitted plate left out, 3D does not take one yet`), and an update from 3D leaves it as it is. An update from 3D leaves what stands
 on those sides as it is.
 
 ## In SolidCraft

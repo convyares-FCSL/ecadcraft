@@ -443,6 +443,7 @@ pub(crate) fn drawn_on_page(
             item(doc, enc, it, refs.inline(Labelled::Item(**id), Owner::PanelItem(**id)).as_deref(), &mut pen);
         }
     };
+    fitted_plates(doc, enclosure, enc, &l, draw, &mut out);
     items(&runs, &mut out);
     out.reserve(if detail { stood.iter().filter_map(|d| d.picture).map(|v| v.lines().count() + 4).sum() } else { 0 });
     // What is seen on each device, in drawing order, read as it is drawn: a device has hundreds of lines. And which of these is whose.
@@ -1107,6 +1108,23 @@ pub(super) fn beside(
     }
 }
 
+/// Where fitted plate `it` is on the views: on its own face, and mirrored on the other side of it.
+fn plate_views(enc: &Enclosure, it: &ecad_model::PanelItem) -> Vec<(Face, Rect)> {
+    let PanelItemKind::FittedPlate { at, size, .. } = &it.kind else { return Vec::new() };
+    let behind = it.face.other_side().zip(enc.face(it.face)).map(|(other, s)| (other, Rect::centred(it.face.mirrored(*at, s), *size)));
+    std::iter::once((it.face, Rect::centred(*at, *size))).chain(behind).collect()
+}
+
+/// The outline of each fitted plate, behind all that stands on it: solid on its own face, dashed on the other side.
+fn fitted_plates(doc: &Document, e: EnclosureId, enc: &Enclosure, l: &FaceLayout, draw: &DrawStyles, out: &mut Vec<PanelPart>) {
+    for (id, it) in doc.panel_items().iter().filter(|(_, it)| it.enclosure == e && it.is_fitted_plate()) {
+        for (face, r) in plate_views(enc, it).into_iter().filter(|(f, _)| l.has(*f)) {
+            let mut pen = Pen { l, draw, face, of: PanelObject::Item(*id), out: &mut *out };
+            pen.rect(&r, FACE_WEIGHT, if face == it.face { CONTINUOUS } else { DASHED }, Tone::Ink);
+        }
+    }
+}
+
 /// A rail, trunking run, cut-out, dimension or busbar; `inline`, the BOM ref a busbar's box holds.
 pub(super) fn item(doc: &Document, enc: &Enclosure, it: &ecad_model::PanelItem, inline: Option<&str>, pen: &mut Pen<'_>) {
     let kind = &it.kind;
@@ -1145,6 +1163,8 @@ pub(super) fn item(doc: &Document, enc: &Enclosure, it: &ecad_model::PanelItem, 
                 pen.busbar(Language::of(doc), &span, inline);
             }
         }
+        // Behind everything ([`fitted_plates`]).
+        PanelItemKind::FittedPlate { .. } => {}
     }
 }
 
@@ -1231,9 +1251,9 @@ impl<'a> BomRefs<'a> {
     }
 }
 
-/// Each rail's name above its left end, or, with something there, against the rail where it is clear; on a view showing
-/// the whole face, the page that shows it in detail. A rail's detail page names only its rail. Those with no room
-/// against their rail, to stand beside it.
+/// Each rail's name, and each fitted plate's on either side of the wall, above its left end, or, with something there, against
+/// it where it is clear; on a view showing the whole face, the page that shows it in detail. A rail's detail page names only its
+/// rail. Those with no room against what they name, to stand beside it.
 #[allow(clippy::too_many_arguments)]
 fn rail_names(
     doc: &Document, enc: &Enclosure, e: EnclosureId, l: &FaceLayout, draw: &DrawStyles, refs: &BomRefs<'_>, devices: &Grid<Box2>, drawn: &[Seen],
@@ -1242,22 +1262,24 @@ fn rail_names(
     let mut outside = Vec::new();
     let book = ecad_model::document::book::Book::of(doc);
     let lang = Language::of(doc);
-    let rail = |id: &PanelItemId| doc.panel_items().get(id).is_some_and(|it| it.is_rail());
-    let names: Vec<_> = ecad_electrical::panel::checks::run_names(doc, e).into_iter().filter(|(id, _)| rail(id)).collect();
+    let there = |(id, name): (PanelItemId, _)| {
+        let it = doc.panel_items().get(&id)?;
+        let on = if it.is_rail() { item_rect(&it.kind).map(|r| (it.face, r)).into_iter().collect() } else { plate_views(enc, it) };
+        Some(on.into_iter().map(move |(face, r)| (id, face, r, name)))
+    };
+    let names: Vec<_> = ecad_electrical::panel::checks::run_names(doc, e).into_iter().filter_map(there).flatten().collect();
     if names.is_empty() {
         return outside;
     }
     let mut on_page = clear::Shown::new(out, drawn, draw);
-    for (id, name) in names {
-        let Some(it) = doc.panel_items().get(&id).filter(|it| it.is_rail()) else { continue };
-        let Some(r) = item_rect(&it.kind) else { continue };
-        let Some((lo, hi)) = l.box_on_page(it.face, &r) else { continue };
+    for (id, face, r, name) in names {
+        let Some((lo, hi)) = l.box_on_page(face, &r).filter(|_| l.has(face)) else { continue };
         // A rail's detail page names only its rail; a view cropped to a rectangle, each rail whose name's corner
         // lies in it.
         let shown = match (l.window, l.view.crop()) {
             (None, _) => true,
             (Some(_), Some(ecad_model::objects::panel::Crop::Rail(rail))) => rail == id,
-            (Some(w), _) => w.face == it.face && r.x0 >= w.lo.x.0 && r.x0 <= w.hi.x.0 && r.y1 >= w.lo.y.0 && r.y1 <= w.hi.y.0,
+            (Some(w), _) => w.face == face && r.x0 >= w.lo.x.0 && r.x0 <= w.hi.x.0 && r.y1 >= w.lo.y.0 && r.y1 <= w.hi.y.0,
         };
         if !shown {
             continue;
@@ -1280,7 +1302,7 @@ fn rail_names(
             named(Pt::new(hi.x + gap, mid), HAlign::Left, VAlign::Middle),
             named(Pt::new(lo.x, lo.y - gap), HAlign::Left, VAlign::Top),
         ];
-        let shown = l.shown_box(enc, it.face);
+        let shown = l.shown_box(enc, face);
         let on_view = |p: &PanelPart| {
             let (Some((lo, hi)), Some((a, b))) = (shown, clear::Area::of_text(p, draw).map(|a| a.around())) else { return false };
             a.x > lo.x && a.y > lo.y && b.x < hi.x && b.y < hi.y
@@ -1296,7 +1318,7 @@ fn rail_names(
                 let part = shown.map_or((lo, hi), |s| (Pt::new(lo.x.max(s.0.x), lo.y.max(s.0.y)), Pt::new(hi.x.min(s.1.x), hi.y.min(s.1.y))));
                 let words = Words {
                     of: PanelObject::Item(id),
-                    face: it.face,
+                    face,
                     tag: (words, TextKind::Description, Tone::Ink),
                     under: None,
                     whole: false,

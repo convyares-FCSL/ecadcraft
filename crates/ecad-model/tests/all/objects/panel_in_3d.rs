@@ -73,7 +73,7 @@ fn base() -> Ledger {
             profile: RailProfile::Ts35x7_5,
             part: Default::default(),
         };
-        p.panel_items.insert(RAIL, PanelItem { enclosure: ENC, face: Face::Plate, kind, note: None, in_3d: None });
+        p.panel_items.insert(RAIL, PanelItem { enclosure: ENC, face: Face::Plate, kind, note: None, plate: None, in_3d: None });
         let device = DeviceId(0x5f_01);
         p.devices.insert(device, Device::default().with_tag(Some("-K1"), TagState::Fixed));
         let place = PanelPlacement { at: FacePt::new(100.0, 600.0), rail: Some(RAIL), ..Default::default() };

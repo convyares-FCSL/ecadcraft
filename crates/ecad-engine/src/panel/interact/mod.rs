@@ -8,15 +8,19 @@
 //!   the standard's step (`panel.snap`) while Snap is on. A typed point (`120,300`) is face millimetres on the
 //!   face named last by the keyword **Door** or **Plate** or by any face's own word (`right-outside`); at first that is the
 //!   plate, or the first view of a page without it, and the prompt names it. A point off every view is refused at the prompt.
+//! - A click over a fitted plate puts what is placed on that plate, and the prompt says so before the click. The cut-out form's
+//!   **Wall** cuts the wall itself. A device over a rail goes on the rail alone.
 //! - Every form refuses to start on a page that is not a panel layout page.
 
 mod array;
 mod footprints;
 mod items;
+mod plates;
 
 pub(crate) use array::panelarray;
 pub(crate) use footprints::{deletepanelitem, panelcopy, panelmove, panelrotate, placefootprint, removefootprint};
 pub(crate) use items::{cutout, dimension, rail, trunking};
+pub(crate) use plates::fittedplate;
 
 use ecad_canvas::Session;
 use ecad_canvas::doc::{Entity, EntityKind};
@@ -24,7 +28,7 @@ use ecad_canvas::geom::Vec2;
 use ecad_electrical::panel::geometry::Rect;
 use ecad_electrical::panel::layout::FaceLayout;
 use ecad_model::objects::panel::{Face, FacePt};
-use ecad_model::{Document, Enclosure, EnclosureId, PageId, PageKind, Primitive, Pt};
+use ecad_model::{Document, Enclosure, EnclosureId, PageId, PageKind, PanelItemId, Primitive, Pt};
 
 use crate::convert::kind_for_primitive;
 use crate::pointer::pick::{from_cursor, pick_radius, pt, read};
@@ -105,6 +109,23 @@ impl PanelPage {
 
     fn snapped(&self, s: &Session, at: FacePt) -> FacePt {
         if s.settings.snapmode { ecad_electrical::panel::pick::snapped(at, self.snap) } else { at }
+    }
+
+    /// The fitted plate under `at` on `face`.
+    pub(crate) fn plate_under(&self, s: &Session, face: Face, at: FacePt) -> Option<PanelItemId> {
+        read(s, |p, _| Ok(ecad_electrical::panel::commands::plate_under(p.ledger.document(), self.id, face, at))).ok().flatten()
+    }
+
+    /// ` on gland plate 1`: what a click at `at` on `face` puts a thing on, for the prompt.
+    pub(crate) fn on_words(&self, s: &Session, face: Face, at: FacePt) -> String {
+        let Some(plate) = self.plate_under(s, face, at) else { return String::new() };
+        let name = read(s, |p, _| Ok(ecad_electrical::panel::commands::plate_name(p.ledger.document(), plate)));
+        name.map_or_else(|_| String::new(), |n| format!(" on {n}"))
+    }
+
+    /// [`Self::on_words`] where the cursor is.
+    pub(crate) fn on_words_here(&self, s: &Session) -> String {
+        self.layout.from_page(&self.enclosure, pt(s.cursor)).map_or_else(String::new, |(face, at)| self.on_words(s, face, self.snapped(s, at)))
     }
 
     /// The pick box's radius in face millimetres.

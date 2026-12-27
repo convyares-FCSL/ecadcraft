@@ -251,6 +251,7 @@ pub struct GoesWithEnclosure {
     pub cut_outs: usize,
     pub dimensions: usize,
     pub busbars: usize,
+    pub fitted_plates: usize,
     pub backgrounds: usize,
     pub images: usize,
     /// It has a link to 3D, with the pictures that came from there.
@@ -271,6 +272,7 @@ impl EnclosureDeleted {
                     PanelItemKind::CutOut { .. } => g.cut_outs += 1,
                     PanelItemKind::Dimension { .. } => g.dimensions += 1,
                     PanelItemKind::Busbar { .. } => g.busbars += 1,
+                    PanelItemKind::FittedPlate { .. } => g.fitted_plates += 1,
                 },
                 Op::DeleteUnderlay { .. } => g.backgrounds += 1,
                 Op::DeletePlacedImage { .. } => g.images += 1,

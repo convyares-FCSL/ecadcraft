@@ -109,6 +109,7 @@ pub fn item_rect(kind: &PanelItemKind) -> Option<Rect> {
         PanelItemKind::Rail { from, length, axis, profile, .. } => Some(run(*from, length.0, *axis, profile.width().0)),
         PanelItemKind::Trunking { from, length, axis, width, .. } => Some(run(*from, length.0, *axis, width.0)),
         PanelItemKind::CutOut { at, shape, .. } => Some(Rect::centred(*at, shape.extent())),
+        PanelItemKind::FittedPlate { at, size, .. } => Some(Rect::centred(*at, *size)),
         // A busbar lies over its devices: [`crate::panel::busbar_span`] reads it from them.
         PanelItemKind::Dimension { .. } | PanelItemKind::Busbar { .. } => None,
     }
@@ -131,7 +132,7 @@ pub fn item_point(kind: &PanelItemKind, p: ItemPoint) -> Option<FacePt> {
     };
     let end = match kind {
         PanelItemKind::Rail { from, length, axis, .. } | PanelItemKind::Trunking { from, length, axis, .. } => ends(*from, length.0, *axis),
-        PanelItemKind::CutOut { .. } | PanelItemKind::Dimension { .. } | PanelItemKind::Busbar { .. } => None,
+        PanelItemKind::CutOut { .. } | PanelItemKind::FittedPlate { .. } | PanelItemKind::Dimension { .. } | PanelItemKind::Busbar { .. } => None,
     };
     end.or_else(|| item_rect(kind).map(|r| r.point(p)))
 }
