@@ -227,7 +227,7 @@ Each transaction is one JSON object. Every field is required and unknown fields 
 | `type` | string | `"tx"` |
 | `seq` | integer | position in the branch's history, from 1; at most 2^53 − 1 |
 | `id` | string, 32 hex | the transaction's ID |
-| `kind` | see below | edit, undo, redo or merge |
+| `kind` | see below | edit, Restore, undo, redo or merge |
 | `author` | see below | who made it |
 | `time_ms` | integer or `null` | wall-clock milliseconds since 1970 UTC; informational, never used by replay; at most 2^53 − 1 |
 | `label` | string | the short description the History tab shows (for undo and redo, the label of the step undone or redone) |
@@ -239,6 +239,7 @@ Each transaction is one JSON object. Every field is required and unknown fields 
 | Value | Meaning |
 | --- | --- |
 | `"edit"` | an ordinary change |
+| `"restore"` | the project put back as it was at an earlier point: the difference of the two states. On the undo stack it is an edit |
 | `{"undo": "<tx id>"}` | inverts that transaction, which must be on top of the undo stack |
 | `{"redo": "<tx id>"}` | inverts that undo, which must be on top of the redo stack |
 | `{"merge": {"source": <branch ID>, "source_head": {"seq", "chain"}, "ancestor": {"branch", "seq", "chain"}}}` | a merge into this branch |
@@ -398,13 +399,13 @@ breaks a rule here is a read error, naming the field.
 ### Project and settings
 
 - `locations` and `functions` (each left out while empty, kept in id order) are two trees. An entry is `{"id",
-  "parent", "code", "descriptions"}`: `parent` (left out at the top level) is the id of an entry of the same tree, `code`
-  the code of its own level alone (at most 16 characters: `+` or `=`, then at least one character that is not that sign),
+  "parent", "tag", "descriptions"}`: `parent` (left out at the top level) is the id of an entry of the same tree, `tag`
+  the tag of its own level alone (at most 16 characters: `+` or `=`, then at least one character that is not that sign),
   and `descriptions` (left out while empty) its texts by the language each was typed in, `{"english": "Pump frame",
   "german": "Pumpenrahmen"}`: the words of `print.language`, in the order `english`, `german`, `french`, each at most 128
   characters and never blank; any other language is refused. The full designation (`+SITE+ROOM+CP1`)
-  is the codes from the top down; it is never stored, so a rename or a move writes one entry. A tree is well formed when
-  every parent is there, none is inside itself, no two entries under one parent have the same code (ignoring case), it is
+  is the tags from the top down; it is never stored, so a rename or a move writes one entry. A tree is well formed when
+  every parent is there, none is inside itself, no two entries under one parent have the same tag (ignoring case), it is
   at most 8 levels deep and it holds at most 10,000 entries.
 - `AddDesignation` and `RemoveDesignation` carry `{"location": <entry>}` or `{"function": <entry>}`, `ModifyDesignation`
   one of those as `before` and as `after`, of the same id. `ModifyProject` carries the trees as they are and is refused
@@ -449,6 +450,12 @@ breaks a rule here is a read error, naming the field.
   refused, as is more than 32 contacts from a device's parts together. A device's own list, on its type, wins over them.
 - A loose item is its `part`, a part line whose `description` says what the item is, with its `location`, its `function` and, when it has one, its
   `tag`: plain text (`"-WD1"`), with no state, as nothing numbers it.
+- A connector's `family` is a listed type's word (`"m12a"`) or `{"custom": "Hopper plug"}`, a name of one's own; a word this version
+  does not list is kept and shown as it is. `pin_descriptions` is what its pins carry, by pin name (`{"4": "CAN H"}`), left out when none.
+- A saved connector type (the style catalogue `connector`) is `{"connector", "part", "accessories", "layout"}`: `connector` is the fields a connector
+  has, with every pin in `pin_names` and no `pins`; `part` is what the whole of it is bought as, a part line; `accessories` are a device's, each
+  with its `half`, a type of one's own by its name; `layout` is `row` or `pins`. All but `connector` are left out while blank. It names nothing
+  else in the project, and a connector made from it holds a copy and does not name it. The default `connector.builder.family` may hold its id.
 - A connector's `socket` and `plug` are each a part line, counted in pieces, as are a strip's parts and its device's `main`: `m`
   or a `stock_length` there is refused. The `qty` of a strip's part is what each terminal, accessory, card or bar takes.
 - A cable and a cable type have `supplied` (`reel` or `premade`). A wire type has `pack_size` and `on_bom` (`true` or
@@ -468,8 +475,10 @@ breaks a rule here is a read error, naming the field.
   32 of the device's own symbols, the leading one first (it keeps the tag; the line and the hidden tags are drawn from
   the group, never stored). A symbol is in one group, once.
 - `datasheet` (left out while empty): `size` (`width`, `height`, and `depth` only when it is known), `mounting`, `cut_out`,
-  `pitch` (a terminal strip's width per position) and `power`: `heat_loss`, `current_drawn`, `inrush`,
-  `boost`, `derating`, `climate` (a fan's airflow or a heater's power) and `diversity_group`.
+  `behind` (how far it reaches behind the door or wall it goes through, in mm, 0 for nothing), `pitch` (a terminal strip's width per position) and `power`: `heat_loss`, `current_drawn`, `inrush`,
+  `boost`, `derating`, `climate` and `diversity_group`. `climate` is one of `fan` and `filter_fan` (`airflow`, m³/h), `heater` (`power`, W),
+  `air_conditioner` (`cooling`: `power`, and the `inside` and `ambient` in °C it is stated at), `heat_exchanger` (`per_kelvin`, W/K) and
+  `custom` (`name`, up to 40 characters, `per_kelvin`, `cooling`), each figure left out while it is not typed: `{"fan": {}}`.
 - **Protection.** A fuse or fuse terminal is `{"rating": {…}, "serves": "…"}`: what it supplies in one line of 1 to 64
   characters, its rating left out while nothing is rated. A fuse bank has `serves` and `marks` (each output's own
   designation, at most 16 characters) by output number. `electronic_protector` has a number of `channels`, `settings` (the
@@ -598,6 +607,8 @@ Each field is left out while empty.
   which of its shields are earthed at that end (`none`, `overall`, `pairs`, `overall+pairs`), left out while nobody said.
 - A cable slash's representation has the `form` `{"slash": {"cores": ["<core id>"]}}`, the cores it shows; one that is not a
   core of its cable is a read error.
+- A cable reference's representation has the `form` `{"cable_end": {"direction": "to"}}` (`to` or `from`), with `link`, the ID of the
+  representation it is linked to, left out while there is none. A `continuation` aid has the same `direction`, left out where nobody chose one.
 - A cable's `form` (`slash` or `text`, left out when it follows the
   project's) is how it is drawn.
 - A style record has `kind`, `custom` for the values typed for one cable, wire or cable end (left out for a type on the
@@ -629,6 +640,10 @@ Each field is left out while empty.
   that revision is not in the table yet). Its representation has the role `cloud` and one closed outline.
 - A location box's `label` (left out for the default, inside the top-left corner and upright) is
   `{"anchor": "e", "rotation": 90}`: the side or corner of the box the label sits inside, and its turn.
+- A location box's `shows` is what its label shows of its location and its function: `tag`, `description` or `both`. Left
+  out, it is as the project's `tags.box_shows` says. A box with neither `location` nor `function` says neither yet.
+- A device's outline is the aid `{"outline": {"device": id}}`, with a `label` as a location box's. Its representation has the
+  role `outline`, the aid as its subject, and one closed outline. The device may be gone.
 - A definition's text slot `text` may be `contact_label.1`, `.2` or `.3` (a contact table row's labels: a change-over's
   common, NC side and NO side) or `contact_place` (where that contact is drawn). Its `defaults.family` (left out when none)
   is `basic`, `contacts`, `protection`, `sensors`, `actuators`, `connectors`, `plc` or `other`.
@@ -645,8 +660,10 @@ Each field is left out while empty.
 
 ### Panel layout
 
+- An **enclosure**'s `room` (left out until typed) is the length from the front of its plate to its shut door, in mm.
 - An **enclosure**'s `heat` (left out until typed) holds the `installation`, the `ambient` and `inside_limit`
-  temperatures, the heat `transfer` (a `heattransfer` style or typed W/K) and the `heater` minimums.
+  temperatures, the heat `transfer` (a `heattransfer` style or typed W/K), the `heater` minimums and the
+  `other_loads`: a list of a `heat_loss` in W and, when said, `what` it is (up to 80 characters), left out when empty.
 - An enclosure's, a footprint's and a panel item's **`in_3d`** (each left out while there is none) is what 3D last said of it,
   beside ECAD's own values ([why](../design/panel-from-3d.md)). `panelfrom3d` writes them; `paneldetach` and `panelfollow` change an enclosure's `link`. All lengths are in mm.
   - An enclosure's is `{"link", "taken", "size", "plate", "door", "left_out"}`: `link` is `follows` (left out) or `detached`,
@@ -661,22 +678,32 @@ Each field is left out while empty.
     `{"trunking": {"face", "from", "axis", "length", "width", "depth", "style", "part_no"}}` or
     `{"cut_out": {"face", "at", "shape"}}`. A dimension and a busbar have none.
 - A **`panel_layout` page** names its `enclosure` and `scale` (`1:4`; a page type's `scale` is what its new pages take). An
-  enclosure has one overview page and any number of views. A footprint is a representation of the form `Footprint` (face,
-  centre, quarter turn, rail) with the role `footprint`.
-- The page's `view` (left out for the overview, both faces whole) has, each left out at its default, `faces` (`plate`,
-  `door` or `both`), `cable_entry` (`shown` or `hidden`: whether it prints the list of cables entering the enclosure),
-  `device_detail` (`automatic`, `on` or `off`: how much of a device's picture is drawn; `automatic` draws its lines down to 1:5) and `crop`: `"whole"`, `{"rail": "<id>"}`, `{"rails": {"first": "<id>", "last": "<id>"}}` or
-  `{"rect": {"lo": {"x", "y"}, "hi": {"x", "y"}}}`. A crop shows one face; a rectangle's low corner is below and left of its
-  high one. A `rails` crop is the band of the face across its whole width holding two different rails and what lies between
+  enclosure has one overview page and any number of others. A footprint is a representation of the form `Footprint` (face,
+  centre, quarter turn, rail, or the fitted `plate` it stands on when it is on no rail) with the role `footprint`.
+- A `face` is one of twelve words: `plate`, and `door`, `left`, `right`, `top` and `bottom` each with `-outside` or `-inside`, and
+  `back-outside`. Left and right are the enclosure's as seen from its front. A position is from the bottom-left corner of the face as one sees it.
+- The page's `view` (left out for an overview of the plate and the outside of the door) has, each left out at its default, `shows`, `cable_entry` (`shown` or `hidden`: whether it prints the list of cables entering the enclosure),
+  `device_detail` (`automatic`, `on` or `off`: how much of a device's picture is drawn; `automatic` draws its lines down to 1:5) and
+  `holes_from` (`bottom-left`, `bottom-right`, `top-left` or `top-right`: the corner the holes are dimensioned from while the page shows one whole face; left out when they are not. The page of a fitted plate always has it).
+  `shows` is `{"whole": {"views": ["plate", "right-outside"], "overview": true}}`, views in their fixed order, each a face or `depth-left` or `depth-right` (the cabinet cut open from that side), of which one page of an enclosure is
+  the `overview`, or `{"part": {"face": "plate", "crop": …}}`, with `crop` one of `{"rail": "<id>"}`, `{"rails": {"first": "<id>", "last": "<id>"}}` or
+  `{"rect": {"lo": {"x", "y"}, "hi": {"x", "y"}}}`, or `{"plate": "<id>"}`, the drilling drawing of that fitted plate by itself. A crop shows one face; a rectangle's low corner is below and left of its
+  high one. A part is never the overview. A `rails` crop is the band of the face across its whole width holding two different rails and what lies between
   them, from halfway to the next rail above to halfway to the next rail below (or the face's edge), worked out from the
   rails where they are.
 - The page's `panel_labels` (left out while a new page's) is `{tag, bom_ref, own}`: for tags and for BOM items a look
   (`inline`, `leader`, `balloon`) or `null`, and `own`, a list of `{of, shows, label}`, each label once: one that was
   dragged, looks different or was removed.
-- A **panel item** has a `note` (one line, left out when none). A `busbar` is
+- The page's `panel_looks` (left out while empty) is how its trunking runs and cut-outs look where that differs, by item id: `{fill, order}`.
+  `fill` is `none` or `{"own": {"pattern", "color"}}` with an item's fill inside, and is left out while the thing is drawn as it is by itself (a
+  run hatched, a cut-out empty); `order` is its place from back to front, left out at 0.
+- A **panel item** has a `note` (one line, left out when none); a dimension's is printed in place of the length it measures. A `busbar` is
   `{"rail": "<id>", "from": "<device id>", "to": "<device id>", "part": <part line>}`, `part` left out while blank: a bar
   across the devices side by side on one rail between its two end devices. Its length is read from their footprints, never
   stored, and an end device off the rail draws no bar.
+- A panel item of the kind `fitted_plate` is `{"use", "at", "size": {"width", "height"}, "part": <part line>}`: `use` is `gland`, `connector` or
+  `mounting`, `at` its centre, and `part` left out while blank. A rail, a trunking run, a cut-out or a footprint that stands on one names it in `plate` (its id, left out when none), one of
+  the same enclosure and face.
 - An **underlay** is a DXF shown on a page as its background: `{"page", "source", "dxf", "at": [x, y], "scale"}`. `dxf` names its bytes in
   `assets`, `at` is where the bottom-left corner of what the DXF holds sits on the page in mm, and `scale` is paper mm per mm of the DXF, from 0.01 to 100. `source` is
   the path it was read from, as text: relative to the project's folder when under it, else as given; left out when it was placed from data. A page

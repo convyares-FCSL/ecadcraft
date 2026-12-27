@@ -16,7 +16,8 @@
 //!   would record and records nothing, so it runs with writes off too (the allowlist and the file
 //!   refusals still apply). A session command refuses it ([`dry_run_refused`]).
 //! - [`Call::refusal`] replaces [`crate::agent::policy::WRITES_OFF`] when the host refuses writes for a
-//!   reason of its own (the desktop app's Read only, Pause, another writer).
+//!   reason of its own (the desktop app's Read only).
+//! - A command that may change the project takes control of it first ([`crate::agent::control`]), or is refused unrun.
 //! - With [`Call::owned`] (the bridge), `u` and `redo` act only on the session's own steps, and
 //!   every transaction the call keeps is added to them.
 //! - [`as_agent`] records the agent as the author for one call and restores the person after it,
@@ -36,6 +37,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
+use crate::agent::control::Control;
 use crate::agent::{MAX_TRANSACTIONS_PER_CALL, Refused, UNREADABLE, policy, run};
 
 /// The transactions one bridge session recorded (its own steps, for the agent-undo rule and
@@ -85,6 +87,9 @@ impl OwnedSteps {
 
 /// One call through the gate.
 pub struct Call<'a> {
+    /// The agent's session and name: who has control of the project once this call writes.
+    pub session: &'a str,
+    pub name: &'a str,
     /// Whether writes are allowed for this call (`--write`, and on the bridge the window's own
     /// conditions).
     pub write: bool,
@@ -120,10 +125,18 @@ pub(crate) fn may_write(s: &mut Session, p: &ProjectHandle, call: &Call<'_>) -> 
     if !call.write {
         return Err(call.writes_off());
     }
-    match read_only(s, p)? {
-        Some(why) => Err(policy::Refusal::ReadOnly(why).into()),
-        None => Ok(()),
+    if let Some(why) = read_only(s, p)? {
+        return Err(policy::Refusal::ReadOnly(why).into());
     }
+    control(s, p)?.agent_refusal(call.session).map_or(Ok(()), |why| Err(why.into()))
+}
+
+/// Who has control of the project.
+///
+/// # Errors
+/// [`UNREADABLE`] when the project cannot be read (callers refuse: fail closed).
+pub(crate) fn control(s: &mut Session, p: &ProjectHandle) -> Result<Control, ProjectError> {
+    p.read(s, |p, _| p.caller.control.clone()).map_err(|_| ProjectError::of(ErrorKind::Busy, UNREADABLE))
 }
 
 /// The branch shown and the length of its log in memory: where a call's transactions start.
@@ -159,15 +172,14 @@ pub fn focus_project(s: &mut Session) -> Result<(), ProjectError> {
 
 /// The command that takes back `t`: an undo is redone, a merge or an issue is undone with its
 /// confirming form, anything else is undone.
-pub fn undo_step_for(t: &Transaction) -> &'static str {
+pub fn undo_step_for(ledger: &ecad_model::Ledger, t: &Transaction) -> &'static str {
     match t.kind {
         TxKind::Undo { .. } => "redo",
         // Undoing a merge asks first; `undomerge` is that confirmation.
-        TxKind::Merge { .. } => "undomerge",
-        TxKind::Redo { .. } if t.label.starts_with("Merge \"") || t.label.starts_with("Update from ") => "undomerge",
+        _ if matches!(ledger.first_kind(t), Ok(TxKind::Merge { .. })) => "undomerge",
         // Undoing an issue asks first too; `undoissue` confirms it.
-        TxKind::Edit | TxKind::Redo { .. } if ecad_electrical::releases::revisions::issue_in(&t.ops).is_some() => "undoissue",
-        TxKind::Edit | TxKind::Redo { .. } => "u",
+        _ if ecad_electrical::releases::revisions::issue_in(&t.ops).is_some() => "undoissue",
+        _ => "u",
     }
 }
 
@@ -176,9 +188,10 @@ pub fn undo_step_for(t: &Transaction) -> &'static str {
 ///
 /// # Errors
 /// The count taken back before the failure, and the failure in words.
-pub fn roll_back(s: &mut Session, txs: &[Transaction]) -> Result<usize, (usize, String)> {
-    for (done, t) in txs.iter().rev().enumerate() {
-        let step = undo_step_for(t);
+pub fn roll_back(s: &mut Session, p: &ProjectHandle, txs: &[Transaction]) -> Result<usize, (usize, String)> {
+    let steps: Vec<&'static str> =
+        p.read(s, |p, _| txs.iter().rev().map(|t| undo_step_for(&p.ledger, t)).collect()).map_err(|e| (0, e.to_string()))?;
+    for (done, step) in steps.into_iter().enumerate() {
         if let Err(e) = s.execute(step, &json!({})) {
             return Err((done, format!("{} failed: {e}", step.to_ascii_uppercase())));
         }
@@ -338,7 +351,10 @@ pub fn execute(s: &mut Session, p: &ProjectHandle, call: &mut Call<'_>, req: &Va
     }
     // A command that may change the project: the check rows are marked as they are before it, so its reply can name
     // the errors and warnings it leaves (an agent does not otherwise read Checks back).
-    let writes = policy::offered(&id) == Some(policy::Offered::Write) && !policy::reads_only(&id, &params);
+    let writes = policy::edits(&id, Some(&params));
+    if writes {
+        control(s, p)?.begin_write(call.session, call.name)?;
+    }
     // One that reads may read the drawing.
     if !writes {
         p.follow_reports(s, true);
@@ -372,7 +388,7 @@ pub fn execute(s: &mut Session, p: &ProjectHandle, call: &mut Call<'_>, req: &Va
         };
         let seqs: Vec<String> = new.iter().map(|t| format!("#{}", t.seq)).collect();
         let seqs = seqs.join(", ");
-        return Err(ProjectError::refused(match roll_back(s, &new) {
+        return Err(ProjectError::refused(match roll_back(s, p, &new) {
             Ok(n) => format!(
                 "Refused: one call (one request line, batches included) may record at most \
                  {allowed} transaction(s); {what} ({seqs}). They were taken back by {n} \
@@ -462,7 +478,7 @@ fn dry_run(s: &mut Session, p: &ProjectHandle, given: &str, params: &Value) -> R
     let new = log_since(s, p, &before)?;
     if !new.is_empty() {
         let back =
-            roll_back(s, &new).map_or_else(|(_, e)| format!("Taking it back failed: {e}; check ecad_history."), |_| "It was taken back.".into());
+            roll_back(s, p, &new).map_or_else(|(_, e)| format!("Taking it back failed: {e}; check ecad_history."), |_| "It was taken back.".into());
         return Err(ProjectError::refused(format!("Refused: the dry run of {} recorded a transaction. {back}", given.to_ascii_uppercase())));
     }
     r

@@ -3,8 +3,7 @@
 //! selected row of the tab shown, from the view's own copy (no project read), and lays it out as
 //! follows: the item's name and where it is, a go-to, its checks, then folding sections of
 //! label and value. Grey text is read from the drawing; a boxed value is set here. A Devices row
-//! keeps the shared property editor (the same `setprop` the page runs). What is not built yet (the part
-//! catalogue, the cable manager's ends, the report generator's settings) says so, greyed.
+//! keeps the shared property editor (the same `setprop` the page runs).
 //!
 //! **Update map.** Nothing of its own: it shows what the tab's view holds this frame.
 
@@ -48,8 +47,6 @@ pub enum Selected {
 pub const DETAIL_FIELD: &str = "ecad.project.detail.field";
 /// What the panel says with nothing selected.
 pub const NOTHING: &str = "Select a row to see it here.";
-/// The greyed parts buttons' reason.
-pub(crate) const CATALOGUE_COMES: &str = "The part catalogue comes later.";
 /// The Rating section of a cable with nothing to rate yet.
 pub(crate) const RATE_NOTE: &str = "Set a cable type to rate this cable.";
 /// A cross-section's unit.
@@ -69,6 +66,10 @@ pub(crate) fn selected_key(t: &App) -> Option<Selected> {
             let strip = r.strip_list.selected().map(Selected::Strip);
             if r.strips_focus { strip } else { first(&r.connection_points.table).map(Selected::ConnectionPoint).or(strip) }
         }),
+        // A pin's connector, a terminal's strip, a channel's slot.
+        v @ (ListsView::Connectors | ListsView::TerminalList | ListsView::IoList) => {
+            r.and_then(|r| r.plain(v)?.selected().map(|r| Selected::Device(r.device)))
+        }
         // The level last picked: the node, a slot, or a channel.
         ListsView::Plc => r.and_then(|r| {
             use crate::plc::list::Focus;
@@ -115,8 +116,6 @@ pub(crate) struct Prop {
     pub(crate) hint: String,
     /// Read from the drawing (grey, no box) or set here (boxed).
     pub(crate) set: bool,
-    /// Not built yet: greyed with this reason.
-    pub(crate) later: Option<&'static str>,
     /// Its unit (`mm²`), whether it is the key identity value (bold), its colour swatch, and
     /// whether it is one of a list (a chevron).
     pub(crate) unit: &'static str,
@@ -156,35 +155,11 @@ pub(crate) fn swatch(code: &str) -> Option<(ecad_model::palette::Color, Option<e
 }
 
 pub(crate) fn read(label: impl Into<std::borrow::Cow<'static, str>>, value: impl Into<String>) -> Prop {
-    Prop {
-        label: label.into(),
-        value: value.into(),
-        hint: String::new(),
-        set: false,
-        later: None,
-        unit: "",
-        bold: false,
-        swatch: None,
-        choice: false,
-    }
+    Prop { label: label.into(), value: value.into(), hint: String::new(), set: false, unit: "", bold: false, swatch: None, choice: false }
 }
 
 pub(crate) fn set(label: &'static str, value: impl Into<String>, hint: impl Into<String>) -> Prop {
-    Prop { label: label.into(), value: value.into(), hint: hint.into(), set: true, later: None, unit: "", bold: false, swatch: None, choice: false }
-}
-
-pub(crate) fn later(label: &'static str, why: &'static str) -> Prop {
-    Prop {
-        label: label.into(),
-        value: crate::reports::report::DASH.into(),
-        hint: String::new(),
-        set: false,
-        later: Some(why),
-        unit: "",
-        bold: false,
-        swatch: None,
-        choice: false,
-    }
+    Prop { label: label.into(), value: value.into(), hint: hint.into(), set: true, unit: "", bold: false, swatch: None, choice: false }
 }
 
 /// What a section's last button did, in words.
@@ -225,6 +200,10 @@ pub(crate) struct Section {
     pub(crate) parts: Option<Parts>,
     /// The device's network connections (drawn by [`crate::devices::network`]).
     pub(crate) network: Option<crate::devices::network::Panel>,
+    /// The views a panel layout page can show (drawn by [`crate::panels::views`]).
+    pub(crate) views: Option<crate::panels::views::Views>,
+    /// An enclosure's heat, typed and worked out (drawn by [`crate::power::heat_form`]).
+    pub(crate) heat: Option<crate::power::heat_form::HeatForm>,
     /// Opened now, whatever it was folded to.
     pub(crate) open_now: bool,
     pub(crate) note: Option<&'static str>,
@@ -272,7 +251,7 @@ pub(crate) struct PartLine {
     pub(crate) half: Option<ecad_electrical::reports::bom::HalfOf>,
     pub(crate) serves: String,
     pub(crate) can_serve: bool,
-    /// A loose item: its tag, where it goes and what it is for, as their codes, and where it goes with none typed.
+    /// A loose item: its tag, where it goes and what it is for, as their tags, and where it goes with none typed.
     pub(crate) tag: String,
     pub(crate) location: String,
     pub(crate) function: String,
@@ -346,11 +325,11 @@ fn on_bom_text(on: Option<OnBom>) -> &'static str {
 impl PartLine {
     /// Loose item `p`'s part, its quantity as it is typed (`3 m`).
     pub(crate) fn of_item(doc: &ecad_model::Document, p: &ecad_model::objects::loose_part::LoosePart) -> PartLine {
-        use ecad_electrical::locations::designations::{code_of, default_key};
+        use ecad_electrical::locations::designations::{default_key, designation_of};
         use ecad_model::objects::loose_part::ItemUnit;
         let own = |v: Option<&str>| v.unwrap_or_default().to_string();
         let metres = p.unit() == ItemUnit::Metres;
-        let code = |a, id: Option<String>| id.and_then(|k| code_of(doc, a, &k)).unwrap_or_default();
+        let tag = |a, id: Option<String>| id.and_then(|k| designation_of(doc, a, &k)).unwrap_or_default();
         PartLine {
             n: 0,
             qty: if metres { format!("{} m", p.qty()) } else { p.qty().to_string() },
@@ -367,9 +346,9 @@ impl PartLine {
             stock_length: p.part.stock_length.map(|l| l.to_string()).unwrap_or_default(),
             metres,
             tag: own(p.tag.as_ref().map(|t| t.as_str())),
-            location: code(Aspect::Location, p.location.map(|l| l.hex())),
-            function: code(Aspect::Function, p.function.map(|f| f.hex())),
-            default_location: code(Aspect::Location, default_key(doc.project(), Aspect::Location)),
+            location: tag(Aspect::Location, p.location.map(|l| l.hex())),
+            function: tag(Aspect::Function, p.function.map(|f| f.hex())),
+            default_location: tag(Aspect::Location, default_key(doc.project(), Aspect::Location)),
             ..PartLine::default()
         }
     }
@@ -385,7 +364,7 @@ pub(crate) enum PartsOwner {
     Device(DeviceId),
     /// A cable: its one line is the cable's own manufacturer, part number and description (`cableedit`).
     Cable(ecad_model::CableId),
-    /// An enclosure: its one line is its own part (`enclosure`, by its location's code).
+    /// An enclosure: its one line is its own part (`enclosure`, by its location's tag).
     Enclosure(ecad_model::EnclosureId, String),
     /// A loose item: its one line is its own part (`bomitem`).
     Item(ecad_model::LoosePartId),
@@ -419,11 +398,11 @@ pub(crate) struct Parts {
 pub(crate) enum FieldOn {
     /// A device: `setprop`.
     Device(DeviceId),
-    /// The enclosure of the location with this code: `enclosure`.
+    /// The enclosure of the location with this tag: `enclosure`.
     Enclosure(ecad_model::EnclosureId, String),
     /// An enclosure's panel layout page: `pageprops`. Its fields are kept with the enclosure's.
     PanelPage(ecad_model::EnclosureId, ecad_model::PageId),
-    /// Whether the enclosure of the location with this code has a door: `enclosure` with its door `none`,
+    /// Whether the enclosure of the location with this tag has a door: `enclosure` with its door `none`,
     /// or the size given here (the enclosure's outer width and height).
     Door(ecad_model::EnclosureId, String, String),
     /// A location's or function's description, `key` its language: `designationedit`.
@@ -475,17 +454,12 @@ impl FieldOn {
                 format!("setprop {}", serde_json::json!({"device": c.hex(), "key": key, "value": value}))
             }
             FieldOn::Enclosure(_, location) => {
-                // A temperature is a number, cleared by null; a part field is text (a part number may be all digits),
-                // cleared by an empty one.
+                // A size is cleared by null; a part field by an empty text.
                 let part = matches!(
                     key,
                     "manufacturer" | "manufacturer_part_no" | "description" | "supplier" | "supplier_part_no" | "pack_size" | "datasheet" | "link"
                 );
-                let value = match v.parse::<f64>() {
-                    Ok(n) if matches!(key, "ambient" | "inside_limit") => serde_json::json!(n),
-                    _ if v.is_empty() && !part => serde_json::Value::Null,
-                    _ => serde_json::json!(v),
-                };
+                let value = if v.is_empty() && !part { serde_json::Value::Null } else { serde_json::json!(v) };
                 let mut params = serde_json::Map::new();
                 params.insert("location".into(), serde_json::json!(location));
                 params.insert(key.into(), value);
@@ -548,6 +522,11 @@ impl FieldStore {
         self.error.as_deref()
     }
 
+    /// The refusal shown in section `title`: of a value typed there.
+    pub(crate) fn refused_in(&self, title: &str) -> Option<&str> {
+        self.error.as_deref().filter(|_| self.wrote == Some(title))
+    }
+
     /// What came of the last value written: a refusal is shown and the text typed is kept; else the fields read what
     /// is stored again (`3` typed on a length reads `3 m`).
     pub(crate) fn ran(&mut self, refusal: Option<String>) {
@@ -570,7 +549,7 @@ impl FieldStore {
     }
 
     /// The text of field (`n`, `key`) of `owner`, following the stored `value` while it is not being typed in.
-    fn text(&mut self, owner: FieldOwner, n: u8, key: &'static str, value: &str) -> &mut (String, String) {
+    pub(crate) fn text(&mut self, owner: FieldOwner, n: u8, key: &'static str, value: &str) -> &mut (String, String) {
         if self.owner != Some(owner) {
             self.owner = Some(owner);
             self.fields.clear();
@@ -636,17 +615,19 @@ fn detail(t: &App, key: Option<Selected>) -> Option<Detail> {
     }
     // Panels: the picked location's enclosure, or the enclosure of the layout page shown.
     if t.panels_shown() {
-        let (id, code) = t.panels_picked()?;
+        let (id, tag) = t.panels_picked()?;
         let enc = t.shell.panels.picked_enclosure.as_ref()?;
         let page = t.shell.panels.picked().and_then(|r| r.page.as_ref().map(|p| p.0));
-        let mut d = crate::panels::enclosure_detail(id, &code, enc, None, page);
+        let heat = crate::power::heat_form::section(t, id);
+        let mut d = crate::panels::enclosure_detail(id, &tag, enc, heat, None, page);
         d.checks = crate::panels::checks_of(t, id, page, &t.shell.panels.picked_items);
         return Some(d);
     }
     if let Some((id, v)) = t.panel_page_enclosure() {
         let in_3d = t.shell.panels.three_d.on_form.as_ref();
-        let on = crate::panels::OnPage { page: v.page, scale: v.scale, device_detail: v.device_detail, in_3d };
-        let mut d = crate::panels::enclosure_detail(id, &v.code, &v.enclosure, Some(on), None);
+        let open_views = t.shell.panels.open_views;
+        let on = crate::panels::OnPage { page: v.page, scale: v.scale, device_detail: v.device_detail, views: v.views.clone(), open_views, in_3d };
+        let mut d = crate::panels::enclosure_detail(id, &v.code, &v.enclosure, crate::power::heat_form::section(t, id), Some(on), None);
         d.checks = crate::panels::checks_of(t, id, Some(v.page), &Default::default());
         return Some(d);
     }
@@ -673,7 +654,7 @@ fn with_user_fields(t: &mut App, mut d: Detail, device: Option<DeviceId>) -> Det
     let on = match owner {
         Some(PartsOwner::Device(c)) => FieldOn::Device(c),
         Some(PartsOwner::Cable(c)) => FieldOn::Cable(c),
-        Some(PartsOwner::Enclosure(e, code)) => FieldOn::Enclosure(e, code),
+        Some(PartsOwner::Enclosure(e, tag)) => FieldOn::Enclosure(e, tag),
         Some(PartsOwner::Item(i)) => FieldOn::Item(i),
         Some(PartsOwner::Terminal(..)) => return d,
         Some(PartsOwner::Read) | None => match device {
@@ -707,16 +688,9 @@ fn with_user_fields(t: &mut App, mut d: Detail, device: Option<DeviceId>) -> Det
 
 /// One value row: the label, the value (boxed when set here), its hint at the right.
 pub(crate) fn prop_row(ui: &mut egui::Ui, p: &Prop) {
-    let kind = match (p.later.is_some(), p.set) {
-        (true, _) => panel::ValueKind::Later,
-        (false, true) => panel::ValueKind::Set,
-        (false, false) => panel::ValueKind::Read,
-    };
+    let kind = if p.set { panel::ValueKind::Set } else { panel::ValueKind::Read };
     let decor = ecad_widgets::control::Decor { hint: &p.hint, unit: p.unit, bold: p.bold, swatch: p.swatch };
-    let resp = panel::value_row(ui, &p.label, &p.value, decor, kind, p.choice);
-    if let Some(why) = p.later {
-        resp.on_hover_text(why);
-    }
+    panel::value_row(ui, &p.label, &p.value, decor, kind, p.choice);
 }
 
 /// A section's head: its title and fold mark, its hint at the right. Returns whether it is open.
@@ -757,6 +731,14 @@ fn draw_section(ui: &mut egui::Ui, sec: &Section, writable: bool, store: &mut Fi
             out.push(line.map_or_else(|e| Out::Refused(ecad_electrical::CmdError::refused(e.to_string())), Out::Line));
             store.wrote = Some(sec.title);
         }
+        if let Some(line) = sec.views.as_ref().and_then(|v| v.show(ui, writable)) {
+            out.push(Out::Line(line));
+            store.wrote = Some(sec.title);
+        }
+        if let Some(line) = sec.heat.as_ref().and_then(|h| h.show(ui, store, writable)) {
+            out.push(line.map_or_else(|e| Out::Refused(ecad_electrical::CmdError::refused(e.to_string())), Out::Line));
+            store.wrote = Some(sec.title);
+        }
         for p in &sec.props {
             prop_row(ui, p);
         }
@@ -790,7 +772,8 @@ fn draw_section(ui: &mut egui::Ui, sec: &Section, writable: bool, store: &mut Fi
                 store.wrote = Some(sec.title);
             }
         }
-        if let Some(e) = store.error.as_ref().filter(|_| store.wrote == Some(sec.title)) {
+        // Heat says its own, between its fields.
+        if let Some(e) = store.refused_in(sec.title).filter(|_| sec.heat.is_none()) {
             ui.add(egui::Label::new(egui::RichText::new(e).size(ui_type::SMALL.size).color(ecad_widgets::color(s.error))).wrap());
         }
         if sec.addresses
@@ -867,7 +850,7 @@ fn draw_section(ui: &mut egui::Ui, sec: &Section, writable: bool, store: &mut Fi
 }
 
 /// The line number [`FieldStore`] keeps a section's own typed values under (part lines use their own).
-const FIELD_LINE: u8 = u8::MAX;
+pub(crate) const FIELD_LINE: u8 = u8::MAX;
 /// The room kept beside the head's check line for how many more there are.
 const MORE_W: f32 = 64.0;
 
@@ -1072,18 +1055,12 @@ fn parts_rows(ui: &mut egui::Ui, parts: &Parts, store: &mut FieldStore, writable
         out.extend(part_fields(ui, parts, l, "ecad.project.detail.part", &[], store, can));
     }
     if let Some(c) = device {
-        let why = crate::text::label(CATALOGUE_COMES);
-        out.extend(part_buttons(ui, c, &parts.lines, (tr!("workspace.detail.add_blank"), tr!("workspace.detail.add_catalogue"), why), store, can));
+        out.extend(part_buttons(ui, c, &parts.lines, tr!("workspace.detail.add_blank"), store, can));
     }
-    // Not a device: the same two buttons in their place, greyed.
+    // Not a device: the same button in its place, greyed.
     if device.is_none() && !parts.lines.is_empty() {
         ui.add_space(space::S);
-        ui.horizontal_wrapped(|ui| {
-            ui.spacing_mut().item_spacing.x = space::XS;
-            let why = tr!("workspace.detail.one_part_line_here");
-            ui.add(prim::Button::new(tr!("workspace.detail.add_blank")).small().disabled(why));
-            ui.add(prim::Button::new(tr!("workspace.detail.add_catalogue")).small().disabled(crate::text::label(CATALOGUE_COMES)));
-        });
+        ui.add(prim::Button::new(tr!("workspace.detail.add_blank")).small().disabled(tr!("workspace.detail.one_part_line_here")));
     }
     if let Some(e) = store.error.as_ref().filter(|_| store.wrote.is_none()) {
         ui.add(egui::Label::new(egui::RichText::new(e).size(ui_type::SMALL.size).color(ecad_widgets::color(s.error))).wrap());
@@ -1366,12 +1343,11 @@ fn cable_bom(ui: &mut egui::Ui, name: &str, l: &PartLine, can: bool) -> Option<c
 /// The unit a stock length is typed in.
 const METRE: &str = "m";
 
-/// The buttons under device `c`'s part lines: add a line (picked, to be typed), add one from the catalogue (`words`:
-/// both names, and why the second does nothing yet), and take the picked accessory off.
-fn part_buttons(ui: &mut egui::Ui, c: DeviceId, lines: &[PartLine], words: (&str, &str, &str), store: &mut FieldStore, can: bool) -> Vec<Out> {
+/// The buttons under device `c`'s part lines: add a line (called `add`; picked, to be typed), make the picked
+/// accessory the main part, and take it off.
+fn part_buttons(ui: &mut egui::Ui, c: DeviceId, lines: &[PartLine], add: &str, store: &mut FieldStore, can: bool) -> Vec<Out> {
     use ecad_electrical::reports::commands::bom;
     let run = |p: &bom::PartlineParams| ecad_engine::commands::line::<bom::Partline>(p).map_or_else(Out::Refused, Out::Line);
-    let (add, catalogue, why) = words;
     let mut out = Vec::new();
     ui.add_space(space::S);
     ui.horizontal_wrapped(|ui| {
@@ -1385,7 +1361,6 @@ fn part_buttons(ui: &mut egui::Ui, c: DeviceId, lines: &[PartLine], words: (&str
             out.push(run(&bom::PartlineParams { device: Some(c.into()), add: Some(bom::AddParam::One(Box::new(line))), ..Default::default() }));
             store.pick(lines.len());
         }
-        ui.add(prim::Button::new(catalogue).small().disabled(why));
         if let Some(l) = lines.get(store.picked).filter(|l| l.can_be_main) {
             let r = ui.add_enabled(can, prim::Button::new(tr!("workspace.detail.make_main_part")).small());
             prim::author_id(&r, "ecad.project.detail.part.make_main");
@@ -1416,8 +1391,7 @@ pub(crate) fn device_part(
     if let Some(l) = parts.lines.get(store.picked_of(c, parts.lines.len())) {
         out.extend(part_fields(ui, &parts, l, crate::inspector::PART, skip, store, can));
     }
-    let words = (tr!("devices.detail.accessory"), tr!("devices.detail.from_catalogue"), crate::text::label(CATALOGUE_COMES));
-    out.extend(part_buttons(ui, c, &parts.lines, words, store, can));
+    out.extend(part_buttons(ui, c, &parts.lines, tr!("devices.detail.accessory"), store, can));
     if let Some(e) = &store.error {
         ui.add(egui::Label::new(egui::RichText::new(e).size(ui_type::SMALL.size).color(ecad_widgets::color(ecad_widgets::SHELL.error))).wrap());
     }
@@ -1528,12 +1502,14 @@ pub fn show_with(t: &mut App, ui: &mut egui::Ui, rect: Rect, key: Option<Selecte
         Some(Selected::Strip(c) | Selected::Node(c)) => Some(c),
         _ => owner,
     };
+    crate::power::heat_form::sync(t, key);
     let Some(d) = detail(t, key).map(|d| with_user_fields(t, d, group)) else {
         crate::shell::in_rect(ui, rect.shrink(space::L), "ecad.project.detail.none", |ui| {
             ui.label(egui::RichText::new(crate::text::label(NOTHING)).size(ui_type::BODY.size).color(ecad_widgets::color(s.text_3)));
         });
         return;
     };
+    t.shell.panels.open_views = false;
     // Not while a revision is open: its edits would write to the live project behind it.
     let writable = t.project_writable();
     let mut out = Vec::new();
@@ -1714,7 +1690,13 @@ pub(crate) fn rating_section(r: Option<&ecad_electrical::circuits::circuit::Rati
     Section {
         title: tr!("cables.detail.rating"),
         hint: if r.iz.is_none() && r.voltdrop.is_err() { tr!("inspector.panel_page.no_data").to_string() } else { r.summary() },
-        rating: Some(crate::wires::rating::Panel { rating: r.clone(), methods, from_supply: copy.drop_from_supply(r.subject), writable: false }),
+        rating: Some(crate::wires::rating::Panel {
+            rating: r.clone(),
+            methods,
+            from_supply: copy.drop_from_supply(r.subject),
+            heat: copy.heat_of(r.subject),
+            writable: false,
+        }),
         ..Section::default()
     }
 }

@@ -364,6 +364,10 @@ Only a click opens an address: no command does, so an agent cannot. It can read 
   over the table each say how many rows they hold: **All**, **Provisional**, **Not on a page yet**, **No
   part**, **Not in panel**. **Group** in the ribbon groups by the next groupable column in turn. Many
   devices can be edited at once ([Workspace](workspace.md#the-project-workspace)).
+- **Size W × H × D (mm)** and **Mounting** in that table are what the [panel layout](panel-layout.md#datasheet-values) draws the
+  device by, and both are edited in place: a size typed as `45x90x75` (or `45x90`), a mounting picked from its list. They
+  are off until you tick them: right-click a column title, or **Columns**. An empty cell clears the value. A part
+  carries no size of its own: each device has the one typed for it or accepted from 3D.
 - **Rating** in that table is what the device is rated or set at: a breaker's or fuse's rated current and an overload
   relay's setting range, with the curve or class (`curve B, 16 A`), a contactor's AC-3 current, a power supply's output
   current, a transformer's power. The filter finds it (`16 A`).
@@ -382,6 +386,9 @@ Only a click opens an address: no command does, so an agent cannot. It can read 
 - **Devices ▸ Structure** is the project's locations and functions (see [Locations](locations.md)).
 - The device wheel's **Go to contacts** goes to its symbol on another page; it is greyed when
   there is none.
+
+The list goes on a page of the book by **Add to project**, and **Update page** gives that page the list's search, order, headings and
+columns: see [Reports](reports.md#device-list-terminal-list-and-io-list).
 
 ## Import a device list
 
@@ -508,10 +515,9 @@ which turns the drawing into a project symbol you can place again ([Library](lib
 
 ## Limits
 
-- Tag texts and connection point labels are placed automatically; move a text with the text
-  wheel's **Move text**. A tag text cannot be edited on its own: change the tag.
+- Tag texts and connection point labels are placed automatically; move a text with
+  **Scoot** or **Move text** on its wheel. A tag text cannot be edited on its own: change the tag.
 - Links between devices are set by command only (`linkdevices`, `unlinkdevices`); no panel shows them yet.
 - On a panel layout page, the Devices panel's
   **Not in panel yet** rows place footprints; see [Panel layout](panel-layout.md#place-devices).
 - A strip's undrawn terminals and a PLC slot's undrawn channels are not offered by the Devices list.
-- The inspector's **From catalogue** under Parts does nothing yet.

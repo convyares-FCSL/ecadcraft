@@ -1,20 +1,29 @@
-//! Panel layout: enclosures, what is drawn on their plate and door, and where a device's footprint sits.
+//! Panel layout: enclosures, what is drawn on their faces, and where a device's footprint sits.
 //!
 //! # Semantics
 //! - An [`Enclosure`] is the cabinet or box at one location entry (`+CP1`): its outer size, its mounting
 //!   plate and its door. At most one enclosure names a location entry. Enclosures are kept in
 //!   `Document.enclosures` by [`EnclosureId`], made, changed and removed by `CreateEnclosure`,
 //!   `ModifyEnclosure` and `DeleteEnclosure` (the whole record before and after).
-//! - A [`Face`] is the plate or the door. Every position on a panel layout page is a [`FacePt`]: millimetres
-//!   on one face from its bottom-left corner, never page coordinates, so changing the page's [`Scale`]
+//! - A [`Face`] is the plate, or one side of the door or of a wall: inside or outside is part of its word, never worked out from a
+//!   position or a name. A wall's size follows from the enclosure's ([`Enclosure::face`]). Every position on a panel layout page is a [`FacePt`]: millimetres
+//!   on one face from its bottom-left corner as one sees it (an outside from outside, an inside from within), never page coordinates, so changing the page's [`Scale`]
 //!   moves nothing stored.
 //! - A [`PanelItem`] is something drawn on a face that is not a device: a rail, a trunking run, a cut-out,
-//!   a dimension or a busbar. Panel items are kept in `Document.panel_items` by [`PanelItemId`], made, changed and
+//!   a dimension, a busbar or a fitted plate. Panel items are kept in `Document.panel_items` by [`PanelItemId`], made, changed and
 //!   removed by `CreatePanelItem`, `ModifyPanelItem` and `DeletePanelItem`. Rails and trunking are straight
 //!   runs along an [`Axis`]; `from` is the run's left or bottom end, on its centre line.
+//! - A cut-out in the door or a wall goes through it: it is stored once, on the face it was drawn from, and is at
+//!   [`Face::mirrored`] on the other.
+//! - A fitted plate ([`PanelItemKind::FittedPlate`]: a gland plate, a connector plate, a side mounting plate) is a loose
+//!   part screwed to a face. What stands on it (a rail, a trunking run, a cut-out, a device) names it in its `plate`, set
+//!   by the person and never worked out from a position; a device on a rail names the rail alone. The opening in the wall
+//!   behind it is a cut-out that names no plate.
+//! - A page shows whole faces ([`Shows::Whole`]) or a part of one ([`Shows::Part`]). One page of whole faces for each enclosure is
+//!   its overview, which holds the footprints of every face, also of those it does not show.
 //! - A footprint is a device's representation on its enclosure's panel layout page
 //!   ([`crate::Role::Footprint`], [`crate::Form::Footprint`]): its [`PanelPlacement`] says the face, the
-//!   centre, the quarter turn and the rail it sits on. Its outline comes from the device's [`Datasheet`].
+//!   centre, the quarter turn and the rail or the fitted plate it sits on. Its outline comes from the device's [`Datasheet`].
 //! - A dimension measures between two [`Anchor`]s and follows them; an anchor whose object is gone leaves
 //!   the dimension in place (an orphan, which Checks lists).
 //! - A busbar is a bar laid across devices side by side on one rail (a comb busbar cut to length): it names its
@@ -24,7 +33,7 @@
 //! - What a 3D program last said of a footprint, a panel item or an enclosure is kept beside ECAD's own values, in its
 //!   `in_3d` ([`in_3d`]).
 //! - [`Datasheet`] holds the typed values from a device's datasheet that the drawing needs: its size, how it
-//!   mounts, its door cut-out and, for a terminal strip, its pitch.
+//!   mounts, its door cut-out, its depth behind a door or wall and, for a terminal strip, its pitch.
 //!
 //! This module excludes how a panel layout page is drawn, what Checks says about it
 //! (ecad-electrical's `panel`), and the commands that edit it.
@@ -59,14 +68,101 @@ fn pos_ok(v: Mm) -> bool {
 }
 
 crate::word_enum! {
-    /// The plate or the door of an enclosure.
+    /// A face of an enclosure: the mounting plate, or one side of the door or of a wall. The back has an outside only, since the
+    /// plate stands in front of its inside. Left and right are as seen from the front.
     #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
     pub enum Face {
         /// The mounting plate, seen from the front.
         #[default]
+        #[strum(serialize = "plate")]
         Plate,
-        /// The door, seen from outside.
-        Door,
+        #[strum(serialize = "door-outside")]
+        DoorOutside,
+        #[strum(serialize = "door-inside")]
+        DoorInside,
+        #[strum(serialize = "left-outside")]
+        LeftOutside,
+        #[strum(serialize = "left-inside")]
+        LeftInside,
+        #[strum(serialize = "right-outside")]
+        RightOutside,
+        #[strum(serialize = "right-inside")]
+        RightInside,
+        #[strum(serialize = "top-outside")]
+        TopOutside,
+        #[strum(serialize = "top-inside")]
+        TopInside,
+        #[strum(serialize = "bottom-outside")]
+        BottomOutside,
+        #[strum(serialize = "bottom-inside")]
+        BottomInside,
+        #[strum(serialize = "back-outside")]
+        BackOutside,
+    }
+}
+
+impl Face {
+    /// Its name inside a sentence: `plate`, `door (outside)`, `right side (inside)`.
+    pub fn name(self) -> &'static str {
+        match self {
+            Face::Plate => "plate",
+            Face::DoorOutside => "door (outside)",
+            Face::DoorInside => "door (inside)",
+            Face::LeftOutside => "left side (outside)",
+            Face::LeftInside => "left side (inside)",
+            Face::RightOutside => "right side (outside)",
+            Face::RightInside => "right side (inside)",
+            Face::TopOutside => "top (outside)",
+            Face::TopInside => "top (inside)",
+            Face::BottomOutside => "bottom (outside)",
+            Face::BottomInside => "bottom (inside)",
+            Face::BackOutside => "back (outside)",
+        }
+    }
+
+    /// Whether it is a side of the door.
+    pub fn is_door(self) -> bool {
+        matches!(self, Face::DoorOutside | Face::DoorInside)
+    }
+
+    /// Whether it is a side of a wall: neither the plate nor the door.
+    pub fn is_wall(self) -> bool {
+        self != Face::Plate && !self.is_door()
+    }
+
+    /// The other side of the same door or wall; `None` for the plate and the back, which are seen from one side.
+    pub fn other_side(self) -> Option<Face> {
+        match self {
+            Face::Plate | Face::BackOutside => None,
+            Face::DoorOutside => Some(Face::DoorInside),
+            Face::DoorInside => Some(Face::DoorOutside),
+            Face::LeftOutside => Some(Face::LeftInside),
+            Face::LeftInside => Some(Face::LeftOutside),
+            Face::RightOutside => Some(Face::RightInside),
+            Face::RightInside => Some(Face::RightOutside),
+            Face::TopOutside => Some(Face::TopInside),
+            Face::TopInside => Some(Face::TopOutside),
+            Face::BottomOutside => Some(Face::BottomInside),
+            Face::BottomInside => Some(Face::BottomOutside),
+        }
+    }
+
+    /// Where point `at` of this face, `size` large, is on its other side. The door and the upright walls turn over left to right.
+    /// The top and the bottom turn over front to back: left stays left, as each is drawn above or below what is seen from the front.
+    ///
+    /// # Example
+    /// ```
+    /// use ecad_model::objects::panel::{Face, FacePt, Size2};
+    /// let side = Size2::new(210.0, 600.0);
+    /// assert_eq!(Face::RightOutside.mirrored(FacePt::new(35.0, 250.0), side), FacePt::new(175.0, 250.0));
+    /// assert_eq!(Face::TopOutside.mirrored(FacePt::new(35.0, 50.0), Size2::new(600.0, 210.0)), FacePt::new(35.0, 160.0));
+    /// ```
+    #[must_use]
+    pub fn mirrored(self, at: FacePt, size: Size2) -> FacePt {
+        match self {
+            Face::TopOutside | Face::TopInside | Face::BottomOutside | Face::BottomInside => FacePt { x: at.x, y: Mm(size.height.0 - at.y.0) },
+            _ => FacePt { x: Mm(size.width.0 - at.x.0), y: at.y },
+        }
     }
 }
 
@@ -172,6 +268,40 @@ impl RailProfile {
             RailProfile::Ts15 => Mm(15.0),
         }
     }
+
+    /// How far its front stands from what it is screwed to: a device on it starts there.
+    pub fn height(self) -> Mm {
+        match self {
+            RailProfile::Ts35x7_5 => Mm(7.5),
+            RailProfile::Ts35x15 => Mm(15.0),
+            RailProfile::Ts15 => Mm(5.5),
+        }
+    }
+}
+
+crate::word_enum! {
+    /// What a fitted plate is for.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
+    pub enum PlateUse {
+        /// Cable glands go through it.
+        #[default]
+        Gland,
+        /// Connectors are mounted in it.
+        Connector,
+        /// Devices, rails and trunking are mounted on it.
+        Mounting,
+    }
+}
+
+impl PlateUse {
+    /// Its name inside a sentence: `gland plate`, `connector plate`, `side mounting plate`.
+    pub fn name(self) -> &'static str {
+        match self {
+            PlateUse::Gland => "gland plate",
+            PlateUse::Connector => "connector plate",
+            PlateUse::Mounting => "side mounting plate",
+        }
+    }
 }
 
 crate::word_enum! {
@@ -195,7 +325,9 @@ crate::word_enum! {
         Plate,
         /// In the door.
         Door,
-        /// Somewhere else (a side wall, the roof, the field): never asked for on a face.
+        /// In or on a wall: a side, the top, the bottom or the back.
+        Wall,
+        /// Not on this enclosure at all (in the field): never asked for on a face.
         Elsewhere,
     }
 }
@@ -230,27 +362,152 @@ crate::word_enum! {
 }
 
 crate::word_enum! {
-    /// Which faces a panel layout page shows.
-    #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
-    pub enum ViewFaces {
-        /// The plate at the left and the door at the right (the overview).
-        #[default]
-        Both,
-        /// The mounting plate alone.
-        Plate,
-        /// The door alone.
-        Door,
+    /// The side of the cabinet a depth view looks from, left and right as seen from the front.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+    pub enum DepthFrom {
+        /// The door is at the right of the view.
+        Left,
+        /// The door is at the left of the view.
+        Right,
     }
 }
 
-impl ViewFaces {
-    /// Whether it shows `face`.
-    pub fn shows(self, face: Face) -> bool {
+/// One view of an enclosure that a panel layout page may show.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum View {
+    /// A whole face.
+    Face(Face),
+    /// The cabinet cut open, seen from one side: the plate, the door and what stands on both. It is worked out from the other views;
+    /// nothing is placed in one.
+    Depth(DepthFrom),
+}
+
+impl View {
+    /// Every view, in the order a page has them from left to right, as the cabinet opens out. The top and the bottom stand above
+    /// and below: the insides at the plate, the outsides at the door.
+    pub const ALL: [View; 14] = [
+        View::Depth(DepthFrom::Left),
+        View::Face(Face::LeftInside),
+        View::Face(Face::TopInside),
+        View::Face(Face::Plate),
+        View::Face(Face::BottomInside),
+        View::Face(Face::RightInside),
+        View::Depth(DepthFrom::Right),
+        View::Face(Face::DoorInside),
+        View::Face(Face::LeftOutside),
+        View::Face(Face::TopOutside),
+        View::Face(Face::DoorOutside),
+        View::Face(Face::BottomOutside),
+        View::Face(Face::RightOutside),
+        View::Face(Face::BackOutside),
+    ];
+
+    /// The face it shows; `None` for a depth view.
+    pub fn face(self) -> Option<Face> {
         match self {
-            ViewFaces::Both => true,
-            ViewFaces::Plate => face == Face::Plate,
-            ViewFaces::Door => face == Face::Door,
+            View::Face(f) => Some(f),
+            View::Depth(_) => None,
         }
+    }
+
+    /// Its word in a file and a command: the face's, or `depth-left` and `depth-right`.
+    pub fn word(self) -> &'static str {
+        match self {
+            View::Face(f) => crate::Word::word(f),
+            View::Depth(DepthFrom::Left) => "depth-left",
+            View::Depth(DepthFrom::Right) => "depth-right",
+        }
+    }
+
+    fn bit(self) -> u16 {
+        View::ALL.iter().position(|v| *v == self).map_or(0, |i| 1 << i)
+    }
+}
+
+impl Serialize for View {
+    fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        s.serialize_str(self.word())
+    }
+}
+
+impl<'de> Deserialize<'de> for View {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        let text = String::deserialize(d)?;
+        let words = || View::ALL.map(View::word);
+        let found = View::ALL.into_iter().find(|v| v.word() == text);
+        found.ok_or_else(|| serde::de::Error::custom(crate::naming::words::unknown_word_message(&text, "View", &words())))
+    }
+}
+
+/// A set of views, written as the list of their words in the order of [`View::ALL`].
+///
+/// # Example
+/// ```
+/// use ecad_model::objects::panel::{Face, View, ViewSet};
+/// let set: ViewSet = [Face::RightOutside, Face::Plate].into_iter().map(View::Face).collect();
+/// assert_eq!(serde_json::to_string(&set).unwrap(), r#"["plate","right-outside"]"#);
+/// assert!(set.has(View::Face(Face::Plate)) && !set.has(View::Face(Face::DoorOutside)));
+/// assert_eq!(serde_json::from_str::<ViewSet>(r#"["right-outside","plate"]"#).unwrap(), set);
+/// ```
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub struct ViewSet(u16);
+
+impl ViewSet {
+    /// Whether it has `v`.
+    pub fn has(self, v: View) -> bool {
+        self.0 & v.bit() != 0
+    }
+
+    /// It with `v`, or without it.
+    #[must_use]
+    pub fn with(self, v: View, on: bool) -> ViewSet {
+        ViewSet(if on { self.0 | v.bit() } else { self.0 & !v.bit() })
+    }
+
+    pub fn is_empty(self) -> bool {
+        self.0 == 0
+    }
+
+    /// How many views it has.
+    pub fn len(self) -> usize {
+        self.0.count_ones() as usize
+    }
+
+    /// Its views, in the order of [`View::ALL`].
+    pub fn iter(self) -> impl Iterator<Item = View> {
+        View::ALL.into_iter().filter(move |v| self.has(*v))
+    }
+}
+
+impl FromIterator<View> for ViewSet {
+    fn from_iter<I: IntoIterator<Item = View>>(views: I) -> ViewSet {
+        views.into_iter().fold(ViewSet::default(), |s, v| s.with(v, true))
+    }
+}
+
+impl Serialize for ViewSet {
+    fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        s.collect_seq(self.iter())
+    }
+}
+
+impl<'de> Deserialize<'de> for ViewSet {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        Ok(Vec::<View>::deserialize(d)?.into_iter().collect())
+    }
+}
+
+impl schemars::JsonSchema for ViewSet {
+    fn inline_schema() -> bool {
+        true
+    }
+
+    fn schema_name() -> std::borrow::Cow<'static, str> {
+        "ViewSet".into()
+    }
+
+    fn json_schema(_: &mut schemars::SchemaGenerator) -> schemars::Schema {
+        schemars::json_schema!({"type": "array", "items": {"type": "string", "enum": View::ALL.map(View::word)}})
     }
 }
 
@@ -303,13 +560,35 @@ impl DeviceDetail {
     }
 }
 
-/// How much of its face a view shows.
-#[derive(Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize)]
+crate::word_enum! {
+    /// The corner of a face that its holes are dimensioned from, as one sees the face.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+    pub enum FaceCorner {
+        #[strum(serialize = "bottom-left")]
+        BottomLeft,
+        #[strum(serialize = "bottom-right")]
+        BottomRight,
+        #[strum(serialize = "top-left")]
+        TopLeft,
+        #[strum(serialize = "top-right")]
+        TopRight,
+    }
+}
+
+impl FaceCorner {
+    pub fn is_right(self) -> bool {
+        matches!(self, FaceCorner::BottomRight | FaceCorner::TopRight)
+    }
+
+    pub fn is_top(self) -> bool {
+        matches!(self, FaceCorner::TopLeft | FaceCorner::TopRight)
+    }
+}
+
+/// The part of its face a cropped page shows.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case", deny_unknown_fields)]
 pub enum Crop {
-    /// The whole face, with its overall dimensions and caption.
-    #[default]
-    Whole,
     /// A rectangle round rail `PanelItemId` and the devices on it, drawn from the rail where it is now.
     Rail(PanelItemId),
     /// A band of the face across its whole width holding rails `first` to `last` (and anything between them): from
@@ -320,21 +599,54 @@ pub enum Crop {
     Rect { lo: FacePt, hi: FacePt },
 }
 
-/// What one panel layout page shows of its enclosure: the overview (both faces, whole) unless it says
-/// otherwise. Each page has one view; an enclosure may have several pages (the overview and a detail page
-/// per rail, say), each at its own scale. `cable_entry` says whether it prints the cable-entry list, and
-/// `device_detail` how devices with a picture from 3D are drawn.
+/// What of its enclosure a panel layout page shows.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case", deny_unknown_fields)]
+pub enum Shows {
+    /// Whole faces, each with its caption. `overview`: this page holds the footprints of every face of the enclosure, also of those
+    /// it does not show. Each enclosure has one such page.
+    Whole {
+        views: ViewSet,
+        #[serde(default, skip_serializing_if = "is_default")]
+        overview: bool,
+    },
+    /// A part of one face.
+    Part { face: Face, crop: Crop },
+    /// The drilling drawing of one fitted plate by itself.
+    Plate(PanelItemId),
+}
+
+/// What a drilling drawing shows the holes of.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Drilled {
+    Face(Face),
+    /// A fitted plate, by itself.
+    Plate(PanelItemId),
+}
+
+impl Default for Shows {
+    /// The overview with the plate and the outside of the door.
+    fn default() -> Shows {
+        Shows::Whole { views: [Face::Plate, Face::DoorOutside].into_iter().map(View::Face).collect(), overview: true }
+    }
+}
+
+/// What one panel layout page shows of its enclosure: the overview with the plate and the door unless it says otherwise. An
+/// enclosure may have several pages (the overview, one for its walls, and a detail page for each rail, say), each at its own scale.
+/// `cable_entry` says whether it prints the cable-entry list, and `device_detail` how devices with a picture from 3D are drawn.
+/// `holes_from` makes a page of one whole face its drilling drawing: the face with its holes alone, dimensioned from that corner. The
+/// page of a fitted plate is always one, and always has a corner.
 #[derive(Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct PanelView {
     #[serde(default, skip_serializing_if = "is_default")]
-    pub faces: ViewFaces,
-    #[serde(default, skip_serializing_if = "is_default")]
-    pub crop: Crop,
+    pub shows: Shows,
     #[serde(default, skip_serializing_if = "is_default")]
     pub cable_entry: CableEntry,
     #[serde(default, skip_serializing_if = "is_default")]
     pub device_detail: DeviceDetail,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub holes_from: Option<FaceCorner>,
 }
 
 // A view's corners are numbers ([`PanelView::problem`] refuses any other), so equality is total.
@@ -345,9 +657,68 @@ fn is_default<T: Default + PartialEq>(v: &T) -> bool {
 }
 
 impl PanelView {
-    /// Whether it is the overview: both faces, whole (listing cables or not).
+    /// The part `crop` of `face`, with no cable-entry list.
+    pub fn part(face: Face, crop: Crop) -> PanelView {
+        PanelView { shows: Shows::Part { face, crop }, cable_entry: CableEntry::Hidden, ..PanelView::default() }
+    }
+
+    /// The drilling drawing of fitted plate `plate` from its corner `from`.
+    pub fn of_plate(plate: PanelItemId, from: FaceCorner) -> PanelView {
+        PanelView { shows: Shows::Plate(plate), cable_entry: CableEntry::Hidden, holes_from: Some(from), ..PanelView::default() }
+    }
+
+    /// Whether it is its enclosure's overview.
     pub fn is_overview(&self) -> bool {
-        self.faces == ViewFaces::Both && self.crop == Crop::Whole
+        matches!(self.shows, Shows::Whole { overview: true, .. })
+    }
+
+    /// The whole faces it shows; `None` for a part of one and for a fitted plate.
+    pub fn views(&self) -> Option<ViewSet> {
+        match self.shows {
+            Shows::Whole { views, .. } => Some(views),
+            Shows::Part { .. } | Shows::Plate(_) => None,
+        }
+    }
+
+    /// What it is the drilling drawing of, and the corner its holes are dimensioned from. `None` while it shows several faces, or a
+    /// part of one.
+    pub fn drilling(&self) -> Option<(Drilled, FaceCorner)> {
+        let of = match self.shows {
+            Shows::Whole { views, .. } => Drilled::Face(views.iter().next().filter(|_| views.len() == 1)?.face()?),
+            Shows::Part { .. } => return None,
+            Shows::Plate(plate) => Drilled::Plate(plate),
+        };
+        Some((of, self.holes_from?))
+    }
+
+    /// The fitted plate it is the drilling drawing of.
+    pub fn plate(&self) -> Option<PanelItemId> {
+        match self.shows {
+            Shows::Plate(plate) => Some(plate),
+            Shows::Whole { .. } | Shows::Part { .. } => None,
+        }
+    }
+
+    /// The part of a face it shows; `None` for whole faces and for a fitted plate.
+    pub fn crop(&self) -> Option<Crop> {
+        match self.shows {
+            Shows::Whole { .. } | Shows::Plate(_) => None,
+            Shows::Part { crop, .. } => Some(crop),
+        }
+    }
+
+    /// Whether it shows `face`, whole or in part. The page of a fitted plate shows no face: only the plate's holes.
+    pub fn shows_face(&self, face: Face) -> bool {
+        match self.shows {
+            Shows::Whole { views, .. } => views.has(View::Face(face)),
+            Shows::Part { face: f, .. } => f == face,
+            Shows::Plate(_) => false,
+        }
+    }
+
+    /// Whether it shows a depth view.
+    pub fn shows_depth(&self) -> bool {
+        self.views().is_some_and(|v| v.iter().any(|v| v.face().is_none()))
     }
 
     /// Whether every field is its default (left out of the page's record).
@@ -355,15 +726,16 @@ impl PanelView {
         *self == PanelView::default()
     }
 
-    /// Why it is not well formed, if it is not: a rectangle crop with an empty or unusable rectangle, a band of rails
-    /// naming one rail twice, or a crop
-    /// of both faces at once.
+    /// Why it is not well formed, if it is not: no view at all, a rectangle crop with an empty or unusable rectangle, a band of
+    /// rails naming one rail twice, or a fitted plate's page with no corner.
     pub fn problem(&self) -> Option<&'static str> {
-        match self.crop {
-            Crop::Whole => None,
-            _ if self.faces == ViewFaces::Both => Some("a cropped view shows one face: plate or door"),
-            Crop::Rails { first, last } if first == last => Some("a band of rails names two rails; one rail is a rail crop"),
-            Crop::Rect { lo, hi } if !(lo.ok() && hi.ok() && hi.x.0 > lo.x.0 && hi.y.0 > lo.y.0) => {
+        match self.shows {
+            Shows::Plate(_) if self.holes_from.is_none() => Some("the page of a fitted plate has its holes dimensioned from a corner"),
+            Shows::Whole { views, .. } if views.is_empty() => Some("a panel layout page shows at least one view"),
+            Shows::Part { crop: Crop::Rails { first, last }, .. } if first == last => {
+                Some("a band of rails names two rails; one rail is a rail crop")
+            }
+            Shows::Part { crop: Crop::Rect { lo, hi }, .. } if !(lo.ok() && hi.ok() && hi.x.0 > lo.x.0 && hi.y.0 > lo.y.0) => {
                 Some("a view's rectangle needs a low corner below and left of its high corner, within 100 m")
             }
             _ => None,
@@ -553,6 +925,10 @@ pub struct Enclosure {
     pub plate: Size2,
     /// Its door; `None` for an enclosure without one.
     pub door: Option<Size2>,
+    /// From the front of the plate to the shut door, by the enclosure's datasheet: the room inside. `None` while nobody typed it;
+    /// then nothing on the plate is judged against the door.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub room: Option<Mm>,
     /// Its own part, for the BOM ([`PartLine`]: every field may be blank).
     #[serde(default, skip_serializing_if = "PartLine::is_blank")]
     pub part: PartLine,
@@ -570,7 +946,17 @@ pub struct Enclosure {
 impl Enclosure {
     /// An enclosure at `location` of outer size `size` with plate `plate` and a door the size of its front.
     pub fn new(location: LocationId, size: Size3, plate: Size2) -> Enclosure {
-        Enclosure { location, size, plate, door: Some(size.front()), part: PartLine::default(), heat: None, user: Default::default(), in_3d: None }
+        Enclosure {
+            location,
+            size,
+            plate,
+            door: Some(size.front()),
+            room: None,
+            part: PartLine::default(),
+            heat: None,
+            user: Default::default(),
+            in_3d: None,
+        }
     }
 
     /// The part views its `in_3d` names.
@@ -578,11 +964,15 @@ impl Enclosure {
         self.in_3d.iter().flat_map(|d| d.views())
     }
 
-    /// The size of `face`, if the enclosure has it.
+    /// The size of `face` as one sees it, if the enclosure has it: a wall's follows from the outer size.
     pub fn face(&self, face: Face) -> Option<Size2> {
+        let Size3 { width, height, depth } = self.size;
         match face {
             Face::Plate => Some(self.plate),
-            Face::Door => self.door,
+            Face::DoorOutside | Face::DoorInside => self.door,
+            Face::LeftOutside | Face::LeftInside | Face::RightOutside | Face::RightInside => Some(Size2 { width: depth, height }),
+            Face::TopOutside | Face::TopInside | Face::BottomOutside | Face::BottomInside => Some(Size2 { width, height: depth }),
+            Face::BackOutside => Some(self.size.front()),
         }
     }
 
@@ -596,6 +986,9 @@ impl Enclosure {
         }
         if self.door.is_some_and(|d| !d.ok()) {
             return Some("its door must be more than 0 and at most 100000 mm each way".into());
+        }
+        if self.room.is_some_and(|r| !size_ok(r)) {
+            return Some("its plate to door must be more than 0 and at most 100000 mm".into());
         }
         self.heat.as_ref().and_then(|h| h.problem()).or_else(|| self.in_3d.as_ref().and_then(|d| d.problem()))
     }
@@ -684,6 +1077,15 @@ pub enum PanelItemKind {
         #[serde(default, skip_serializing_if = "PartLine::is_blank")]
         part: PartLine,
     },
+    /// A loose plate fitted to the face, by its centre, its size as seen on the face.
+    FittedPlate {
+        #[serde(rename = "use")]
+        usage: PlateUse,
+        at: FacePt,
+        size: Size2,
+        #[serde(default, skip_serializing_if = "PartLine::is_blank")]
+        part: PartLine,
+    },
 }
 
 /// Something drawn on a face that is not a device (stored intent).
@@ -696,6 +1098,7 @@ pub enum PanelItemKind {
 ///     enclosure: ecad_model::EnclosureId(1),
 ///     face: Face::Plate,
 ///     note: None,
+///     plate: None,
 ///     in_3d: None,
 ///     kind: PanelItemKind::Rail { from: FacePt::new(20.0, 600.0), length: Mm(500.0), axis: Axis::Horizontal, profile: RailProfile::Ts35x7_5, part: Default::default() },
 /// };
@@ -711,9 +1114,14 @@ pub struct PanelItem {
     /// The face it is on.
     pub face: Face,
     pub kind: PanelItemKind,
-    /// Its note (`Rail 1 - motor starters`), printed beside a view of it with a leader.
+    /// Its note (`Rail 1 - motor starters`), printed beside a view of it with a leader. A dimension's is printed on its line in
+    /// place of the length it measures.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub note: Option<ItemNote>,
+    /// The fitted plate it stands on: one on the same face of the same enclosure. Only a rail, a trunking run and a cut-out
+    /// stand on one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub plate: Option<PanelItemId>,
     /// What 3D last said of it; left out for one 3D never held.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub in_3d: Option<in_3d::ItemIn3d>,
@@ -723,6 +1131,21 @@ impl PanelItem {
     /// Whether it is a rail.
     pub fn is_rail(&self) -> bool {
         matches!(self.kind, PanelItemKind::Rail { .. })
+    }
+
+    /// Whether it is a fitted plate.
+    pub fn is_fitted_plate(&self) -> bool {
+        matches!(self.kind, PanelItemKind::FittedPlate { .. })
+    }
+
+    /// Whether it can stand on a fitted plate: a rail, a trunking run or a cut-out.
+    pub fn stands_on_plates(&self) -> bool {
+        matches!(self.kind, PanelItemKind::Rail { .. } | PanelItemKind::Trunking { .. } | PanelItemKind::CutOut { .. })
+    }
+
+    /// Whether it is a dimension.
+    pub fn is_dimension(&self) -> bool {
+        matches!(self.kind, PanelItemKind::Dimension { .. })
     }
 
     /// Why it is not well formed, if it is not: a position or size that is not a usable number.
@@ -749,6 +1172,14 @@ impl PanelItem {
                 }
             }
             PanelItemKind::Busbar { .. } => {}
+            PanelItemKind::FittedPlate { at, size, .. } => {
+                if !at.ok() || !size_ok(size.width) || !size_ok(size.height) {
+                    return Some("a fitted plate needs a centre within 100 m and a size more than 0".into());
+                }
+            }
+        }
+        if self.plate.is_some() && !self.stands_on_plates() {
+            return Some("only a rail, a trunking run and a cut-out stand on a fitted plate".into());
         }
         self.in_3d.as_ref().and_then(|d| d.problem(&self.kind))
     }
@@ -758,7 +1189,8 @@ impl PanelItem {
 ///
 /// # Semantics
 /// `at` is the footprint's centre on `face`; `turn` turns its outline; `rail`, when set, is a rail of the
-/// same enclosure and face that the footprint sits on.
+/// same enclosure and face that the footprint sits on; `plate`, when set, a fitted plate of the same enclosure and face it
+/// sits on. It never has both: a device on a rail is where its rail is.
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct PanelPlacement {
@@ -768,6 +1200,8 @@ pub struct PanelPlacement {
     pub turn: QuarterTurn,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rail: Option<PanelItemId>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub plate: Option<PanelItemId>,
     /// What 3D last said of the device; left out for one 3D never held.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub in_3d: Option<Box<in_3d::DeviceIn3d>>,
@@ -781,7 +1215,7 @@ impl PanelPlacement {
     /// `on the plate at 100, 600`, and what 3D last said: `on the plate at 100, 600; in 3D on the plate at 110, 600, …`.
     pub fn words(&self) -> String {
         let n = |v: Mm| crate::geometry::units::number_text(v.0, "");
-        let own = format!("on the {} at {}, {}", crate::Word::word(self.face), n(self.at.x), n(self.at.y));
+        let own = format!("on the {} at {}, {}", self.face.name(), n(self.at.x), n(self.at.y));
         match &self.in_3d {
             Some(d) => format!("{own}; in 3D {}", d.words()),
             None => own,
@@ -820,6 +1254,11 @@ pub struct Datasheet {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[merge(label = "cut-out")]
     pub cut_out: Option<CutOutShape>,
+    /// How far a device that goes through a door or a wall reaches behind it: the installation depth. 0 is a device with nothing
+    /// behind; its `size`'s depth is what stands in front.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[merge(label = "depth behind")]
+    pub behind: Option<Mm>,
     /// A terminal strip's width per position.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pitch: Option<Mm>,
@@ -842,6 +1281,9 @@ impl Datasheet {
         }
         if self.cut_out.is_some_and(|c| !c.ok()) {
             return Some("its cut-out must be more than 0 and at most 100000 mm".into());
+        }
+        if self.behind.is_some_and(|b| b.0 != 0.0 && !size_ok(b)) {
+            return Some("its depth behind must be 0 to 100000 mm".into());
         }
         if self.pitch.is_some_and(|p| !size_ok(p)) {
             return Some("its pitch must be more than 0 and at most 100000 mm".into());

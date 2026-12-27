@@ -93,13 +93,9 @@ pub struct CablesSource {
     pub user: Vec<ecad_model::UserValues>,
     /// The words the search looks in: each row's, every column a report can have, read while there is a search.
     pub words: Vec<String>,
-    /// What the rows are narrowed to (any of its words holds it), the rows that match, the page of
-    /// them shown and how many a page holds.
+    /// What the rows are narrowed to (any of its words holds it), and the rows that match.
     pub find: String,
     matches: Vec<usize>,
-    pub page: usize,
-    pub per_page: usize,
-    shown: Vec<usize>,
 }
 
 /// The cables a page of the table holds at first, and the choices in the panel's menu.
@@ -107,33 +103,17 @@ pub const CABLES_PER_PAGE: usize = 10;
 pub const PER_PAGE_CHOICES: [usize; 4] = [5, 10, 15, 20];
 
 impl CablesSource {
-    /// Work out the rows that match the filter and the page of them shown.
+    /// Work out the rows that match the filter.
     pub fn refresh(&mut self) {
         let find = self.find.trim().to_lowercase();
         let hit = |k: &usize| find.is_empty() || self.words.get(*k).is_some_and(|w| w.contains(&find));
         self.matches = self.rows.keys.iter().copied().filter(hit).collect();
-        let per = self.per_page.max(1);
-        self.page = self.page.min(self.matches.len().saturating_sub(1) / per);
-        self.shown = self.matches.iter().copied().skip(self.page * per).take(per).collect();
     }
 
     /// Read the words the search looks in, while there is a search and they are not read yet.
     fn read_words(&mut self, doc: &ecad_model::Document, o: &ReportModels) {
         if !self.find.trim().is_empty() && self.words.len() != self.ids.len() {
             self.words = o.cables().into_iter().map(|r| o.cable_words(doc, r)).collect();
-        }
-    }
-
-    /// How many rows match the filter, and how many pages they make.
-    pub fn matched(&self) -> (usize, usize) {
-        (self.matches.len(), self.matches.len().div_ceil(self.per_page.max(1)).max(1))
-    }
-
-    /// Show the page row `k` is on.
-    pub fn show_row(&mut self, k: usize) {
-        if let Some(at) = self.matches.iter().position(|m| *m == k) {
-            self.page = at / self.per_page.max(1);
-            self.refresh();
         }
     }
 }
@@ -166,9 +146,6 @@ impl Default for CablesSource {
             words: Vec::new(),
             find: String::new(),
             matches: Vec::new(),
-            page: 0,
-            per_page: CABLES_PER_PAGE,
-            shown: Vec::new(),
             type_names: Vec::new(),
             user: Vec::new(),
         }
@@ -275,7 +252,7 @@ impl TableSource for CablesSource {
         &self.cols
     }
     fn keys(&self) -> &[usize] {
-        &self.shown
+        &self.matches
     }
     fn contains(&self, key: usize) -> bool {
         key < self.rows.rows.len()
@@ -496,6 +473,8 @@ impl TableSource for CoresSource {
 pub struct CablesView {
     pub source: CablesSource,
     pub table: Table<usize>,
+    /// How many cables a page of the table holds.
+    pub per_page: usize,
     /// Each row's cable and where it is drawn.
     pub ids: Vec<CableId>,
     pub gos: Vec<Option<(ecad_model::PageId, ecad_model::Pt)>>,
@@ -546,6 +525,7 @@ impl Default for CablesView {
         Self {
             source: CablesSource::default(),
             table,
+            per_page: CABLES_PER_PAGE,
             ids: Vec::new(),
             gos: Vec::new(),
             cores: CoresSource::default(),
@@ -646,16 +626,14 @@ impl CablesView {
             let want: std::collections::BTreeSet<CableId> = self.pending_select.iter().copied().collect();
             let found: Vec<usize> = self.ids.iter().enumerate().filter(|(_, c)| want.contains(c)).map(|(k, _)| k).collect();
             if !found.is_empty() {
-                // A new cable is shown on its page.
+                // A new cable is not hidden by a search.
                 self.source.find.clear();
                 self.source.refresh();
-                found.iter().for_each(|k| self.source.show_row(*k));
             }
             self.table.update(&self.source, Changed::All);
             if !found.is_empty() {
                 self.pending_select.clear();
-                self.table.selection.set(found.iter().copied());
-                self.table.reveal(&found);
+                self.table.go_to(&self.source, &found);
             }
             // The first cable is shown until one is picked.
             if self.table.selection.is_empty()
@@ -963,7 +941,7 @@ pub(crate) fn show_panels(t: &mut crate::shell::app::App, ui: &mut eframe::egui:
                 // ---- Every cable: the table takes the room the other two leave.
                 PANEL_CABLES => {
                     // The filter sits in the head's row; the counts are in the table itself.
-                    let (was_find, was_per) = (v.source.find.clone(), v.source.per_page);
+                    let was_find = v.source.find.clone();
                     let open = v.stack.head_with(
                         ui,
                         PANEL_CABLES,
@@ -983,21 +961,18 @@ pub(crate) fn show_panels(t: &mut crate::shell::app::App, ui: &mut eframe::egui:
                         |ui| {
                             // How many cables a page holds: fewer leaves more room for the cores.
                             for n in PER_PAGE_CHOICES {
-                                if ui.selectable_label(v.source.per_page == n, tr!("cables.list.n_a_page", n = n.to_string())).clicked() {
-                                    v.source.per_page = n;
+                                if ui.selectable_label(v.per_page == n, tr!("cables.list.n_a_page", n = n.to_string())).clicked() {
+                                    v.per_page = n;
                                     ui.close();
                                 }
                             }
                             ui.separator();
                         },
                     );
-                    if was_find != v.source.find || was_per != v.source.per_page {
-                        if was_find != v.source.find {
-                            v.source.page = 0;
-                            if let Some(p) = &t.project {
-                                let mut words = |p: &ecad_engine::Project| p.last_reports().map(|o| v.source.read_words(p.ledger.document(), o));
-                                let _ = p.read(&mut t.cad.session, |p, _| words(p));
-                            }
+                    if was_find != v.source.find {
+                        if let Some(p) = &t.project {
+                            let mut words = |p: &ecad_engine::Project| p.last_reports().map(|o| v.source.read_words(p.ledger.document(), o));
+                            let _ = p.read(&mut t.cad.session, |p, _| words(p));
                         }
                         v.source.refresh();
                         v.table.update(&v.source, Changed::All);
@@ -1005,11 +980,10 @@ pub(crate) fn show_panels(t: &mut crate::shell::app::App, ui: &mut eframe::egui:
                     if !open {
                         return;
                     }
-                    // As tall as the page's rows: the cores take the room that is left.
-                    let rows = v.source.keys().len().max(1);
-                    let wanted = (rows + 1) as f32 * size::ROW_TABLE + space::XS;
-                    let h = wanted;
-                    ui.allocate_ui(egui::vec2(inside, h), |ui| {
+                    // As tall as the page's rows and the page bar under them: the cores take the room that is left.
+                    let rows = v.table.view.rows().len().clamp(1, v.per_page.max(1));
+                    let h = (rows + 1) as f32 * size::ROW_TABLE + space::XS;
+                    ui.allocate_ui(egui::vec2(inside, h + size::ROW_TABLE), |ui| {
                         ui.set_min_height(h);
                         let events = v.table.show(ui, &v.source);
                         if let Some((k, item)) = v.table.take_menu() {
@@ -1042,20 +1016,6 @@ pub(crate) fn show_panels(t: &mut crate::shell::app::App, ui: &mut eframe::egui:
                             }
                         }
                     });
-                    let (n, pages) = v.source.matched();
-                    if pages > 1 {
-                        let per = v.source.per_page.max(1);
-                        let mut page = v.source.page;
-                        let (a, b) = (page * per + 1, ((page + 1) * per).min(n));
-                        let range =
-                            tr!("cables.list.rows_a_b_of_n_per", a = a.to_string(), b = b.to_string(), n = n.to_string(), per = per.to_string());
-                        ui.add_space(space::S);
-                        if ecad_widgets::panel::pager(ui, &mut page, pages, tr!("plc.list.prev"), tr!("plc.list.next"), &range) {
-                            v.source.page = page;
-                            v.source.refresh();
-                            v.table.update(&v.source, Changed::All);
-                        }
-                    }
                 }
                 // ---- The picked cable, drawn end to end.
                 PANEL_DRAWN => {

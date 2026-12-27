@@ -131,7 +131,9 @@ fn finite_box(b: &TextBox) -> bool {
     b.0.is_finite() && b.1.is_finite()
 }
 
-fn overlap_area(a: &TextBox, b: &TextBox) -> f64 {
+pub(crate) fn overlap_area(a: &TextBox, b: &TextBox) -> f64 {
+    #[cfg(feature = "test-counts")]
+    crate::dev::count_box();
     let w = a.1.x.min(b.1.x) - a.0.x.max(b.0.x);
     let h = a.1.y.min(b.1.y) - a.0.y.max(b.0.y);
     if w > 0.0 && h > 0.0 { w * h } else { 0.0 }
@@ -347,61 +349,99 @@ pub struct Block {
     pub turn_kept: bool,
 }
 
-/// The obstacles of `page` that never move: symbol boxes, conductor routes inflated
-/// by `text.wire_clearance`, and the boxes of `fixed` texts (connection point labels, location
-/// labels). The frame's inside edge is checked separately ([`place_blocks`]).
-fn page_obstacles(doc: &Document, page: PageId, fixed: &[TextBox]) -> Obstacles {
-    let mut obs = Obstacles::default();
-    let clear = ecad_model::registry::resolve(doc, &d::WIRE_CLEARANCE, Scope::project()).length(doc);
-    for (_, r) in doc.representations_on(page) {
-        match r.subject {
-            ecad_model::Subject::Device(_) if r.form == ecad_model::Form::Symbol => {
-                if let Some((def, pl)) = crate::devices::tags::rep_definition(doc, r)
-                    && let Some(b) = crate::devices::texts::placed_box(def, &pl)
-                {
-                    obs.add(b);
-                }
+/// What lies on a page before its tag blocks are placed.
+pub(crate) struct Ground {
+    texts: Obstacles,
+    symbols: Obstacles,
+    /// Lines, each a little grown.
+    lines: Obstacles,
+}
+
+/// How much worse a square millimetre of a text or of a symbol is to cover than one of a line.
+const TEXT_WORSE: f64 = 4.0;
+const SYMBOL_WORSE: f64 = 4.0;
+
+impl Ground {
+    /// The symbols and wires of `page`, the wires grown by `text.wire_clearance`. The frame's inside edge is checked separately ([`place_blocks`]).
+    pub(crate) fn of(doc: &Document, page: PageId) -> Ground {
+        let mut g = Ground { texts: Obstacles::default(), symbols: Obstacles::default(), lines: Obstacles::default() };
+        let clear = ecad_model::registry::resolve(doc, &d::WIRE_CLEARANCE, Scope::project()).length(doc);
+        for (_, r) in doc.representations_on(page).filter(|(_, r)| r.form == ecad_model::Form::Symbol) {
+            if let Some(b) = crate::wires::placing::drawn_box(doc, r) {
+                g.symbols.add(b);
             }
-            ecad_model::Subject::Route(_) => {
-                for item in r.items.iter().filter_map(|i| doc.items().get(i)) {
-                    let pts: Vec<ecad_model::Pt> = match &item.kind {
-                        ecad_model::ItemKind::Primitive(ecad_model::Primitive::Line { a, b }) => vec![*a, *b],
-                        ecad_model::ItemKind::Primitive(ecad_model::Primitive::Polyline { vertices, .. }) => vertices.clone(),
-                        _ => Vec::new(),
-                    };
-                    for s in pts.windows(2) {
-                        if let [a, b] = s {
-                            obs.add((
-                                ecad_model::Pt::new(a.x.min(b.x) - clear, a.y.min(b.y) - clear),
-                                ecad_model::Pt::new(a.x.max(b.x) + clear, a.y.max(b.y) + clear),
-                            ));
-                        }
-                    }
-                }
-            }
-            _ => {}
+        }
+        for (a, b) in wire_segments(doc, page) {
+            g.lines.add(around_line(a, b, clear));
+        }
+        g
+    }
+
+    pub(crate) fn add_texts(&mut self, boxes: &[TextBox]) {
+        boxes.iter().for_each(|b| self.texts.add(*b));
+    }
+
+    pub(crate) fn add_lines(&mut self, boxes: &[TextBox]) {
+        boxes.iter().for_each(|b| self.lines.add(*b));
+    }
+
+    /// How bad it is to stand at `b`: 0 where it covers nothing.
+    pub(crate) fn covered(&self, b: &TextBox) -> f64 {
+        TEXT_WORSE * self.texts.overlap(b) + SYMBOL_WORSE * self.symbols.overlap(b) + self.lines.overlap(b)
+    }
+
+    fn is_full(&self) -> bool {
+        [&self.texts, &self.symbols, &self.lines].iter().any(|o| o.boxes.len() >= MAX_OBSTACLES)
+    }
+}
+
+/// The box round the line `a`-`b`, grown by `clear`.
+pub(crate) fn around_line(a: ecad_model::Pt, b: ecad_model::Pt, clear: f64) -> TextBox {
+    (ecad_model::Pt::new(a.x.min(b.x) - clear, a.y.min(b.y) - clear), ecad_model::Pt::new(a.x.max(b.x) + clear, a.y.max(b.y) + clear))
+}
+
+/// From one place tried along a side of a symbol to the next, mm, and the most tried along one side.
+const SLIDE_MM: f64 = 1.25;
+const MOST_SLIDES: u32 = 80;
+
+/// The places along all four sides of the symbol, for a block with none of its usual places clear: the least slid from the
+/// middle of a side first. `k`: a millimetre in drawing units.
+fn along_the_sides(b: &Block, gap: f64, k: f64, turns: &[(f64, f64, ecad_model::TextTurn)]) -> Vec<(TextBox, TextHAlign, ecad_model::TextTurn)> {
+    use ecad_model::Pt;
+    let mut out: Vec<(f64, u8, (TextBox, TextHAlign, ecad_model::TextTurn))> = Vec::new();
+    for (w, h, turn) in turns {
+        // The places from just past one end of a side to just past the other, by how far each is from the middle.
+        let slides = |lo: f64, hi: f64, size: f64| {
+            let most = (hi - lo + size) / 2.0;
+            let n = ((most / (SLIDE_MM * k)).floor() as u32).min(MOST_SLIDES);
+            let mid = (lo + hi - size) / 2.0;
+            (0..=n).flat_map(|i| [1.0, -1.0].map(|way| way * f64::from(i) * SLIDE_MM * k)).map(move |by| (by.abs(), mid + by))
+        };
+        let at = |x: f64, y: f64| (Pt::new(x, y), Pt::new(x + w, y + h));
+        // Level symbols are named above first, upright ones beside.
+        let (beside, over) = if b.vertical { (0, 2) } else { (2, 0) };
+        for (far, y) in slides(b.lo.y, b.hi.y, *h) {
+            out.push((far, beside, (at(b.lo.x - gap - w, y), TextHAlign::Right, *turn)));
+            out.push((far, beside + 1, (at(b.hi.x + gap, y), TextHAlign::Left, *turn)));
+        }
+        for (far, x) in slides(b.lo.x, b.hi.x, *w) {
+            out.push((far, over, (at(x, b.hi.y + gap), TextHAlign::Center, *turn)));
+            out.push((far, over + 1, (at(x, b.lo.y - gap - h), TextHAlign::Center, *turn)));
         }
     }
-    for b in fixed {
-        obs.add(*b);
-    }
-    obs
+    out.sort_by(|x, y| x.0.total_cmp(&y.0).then(x.1.cmp(&y.1)));
+    out.into_iter().map(|(_, _, place)| place).collect()
 }
 
 /// Place every tag block of `page`: blocks with a stored place there, then the strips' tags (a default anchor of their
-/// starter) left of the first terminal of their run, clear of `marks` too (the other lines and texts of the page), then
-/// the others, each in reading order at its first free candidate (else the one with the least
-/// overlap), never crossing the frame's inside edge when a candidate inside it exists. Each placed
-/// block becomes an obstacle. Deterministic: the result does not depend on op order.
+/// starter) left of the first terminal of their run, then the others, each in reading order at the first of its usual
+/// places that is clear of `ground`, else at the first clear one along the sides of its symbol, else where it covers the
+/// least, a text and a symbol counting for more than a line. It never crosses the frame's inside edge when a place inside it
+/// exists. Each placed block becomes an obstacle. Deterministic: the result does not depend on op order.
 pub(crate) fn place_blocks(
-    doc: &Document, page: PageId, blocks: &[Block], fixed: &[TextBox], marks: &[TextBox], look: &dyn Look,
+    doc: &Document, page: PageId, blocks: &[Block], mut ground: Ground, look: &dyn Look,
 ) -> std::collections::BTreeMap<RepresentationId, BlockPlace> {
     let mut out = std::collections::BTreeMap::new();
-    let mut obs = page_obstacles(doc, page, fixed);
-    let mut marked = Obstacles::default();
-    for b in marks {
-        marked.add(*b);
-    }
     let grid = ecad_model::document::sheet::Grid::of(doc, page);
     let frame =
         (ecad_model::Pt::new(grid.frame_left(), grid.frame_bottom()), ecad_model::Pt::new(grid.frame_left() + grid.area_width(), grid.frame_top()));
@@ -417,7 +457,7 @@ pub(crate) fn place_blocks(
             .filter(|(r, _)| finite_box(r));
         match (stored, b.place) {
             (Some((rect, halign)), _) => {
-                obs.add(rect);
+                ground.add_texts(&[rect]);
                 out.insert(b.rep, BlockPlace { rect, halign, turn: b.turn, moved: true, overlaps: false });
             }
             (None, Some(Place::Anchor(c))) if !b.stored => free.push((b, Some(c))),
@@ -430,38 +470,36 @@ pub(crate) fn place_blocks(
         j.is_some().cmp(&i.is_some()).then(b.hi.y.total_cmp(&a.hi.y)).then(a.lo.x.total_cmp(&b.lo.x)).then(a.rep.cmp(&b.rep))
     });
     for (i, (b, strip)) in free.into_iter().enumerate() {
-        let cands = match strip {
+        let usual = match strip {
             Some(first) => strip_candidates(b, first, gap),
             None => candidates(b.lo, b.hi, b.vertical, b.w, b.h, gap).into_iter().map(|(r, h)| (r, h, b.turn)).collect(),
         };
-        let search = i < MAX_PLACED_BLOCKS && obs.boxes.len() < MAX_OBSTACLES;
-        let mut best: Option<(f64, usize)> = None;
-        if search {
-            for (k, (rect, _, _)) in cands.iter().enumerate() {
-                if !finite_box(rect) {
-                    continue;
+        let mut best = usual.first().copied().filter(|x| finite_box(&x.0));
+        let mut covers = false;
+        if i < MAX_PLACED_BLOCKS && !ground.is_full() {
+            let mut least: Option<f64> = None;
+            // The first clear place of `places`, keeping the one that covers the least so far.
+            let mut look_at = |places: Vec<(TextBox, TextHAlign, ecad_model::TextTurn)>| {
+                for x in places.into_iter().filter(|x| finite_box(&x.0) && inside(&x.0)) {
+                    let c = ground.covered(&x.0);
+                    if least.is_none_or(|l| c < l) {
+                        (least, best) = (Some(c), Some(x));
+                    }
+                    if c == 0.0 {
+                        return true;
+                    }
                 }
-                // Outside the frame counts as fully covered: used only when nothing inside is.
-                let area = match (inside(rect), strip) {
-                    (false, _) => f64::MAX,
-                    (true, Some(_)) => obs.overlap(rect) + marked.overlap(rect),
-                    (true, None) => obs.overlap(rect),
-                };
-                if best.is_none_or(|(a, _)| area < a) {
-                    best = Some((area, k));
-                }
-                if area == 0.0 {
-                    break;
-                }
-            }
+                false
+            };
+            covers = !look_at(usual) && {
+                let turned = (strip.is_some() && !b.turn_kept).then_some((b.h, b.w, ecad_model::TextTurn::Quarter));
+                let turns: Vec<_> = std::iter::once((b.w, b.h, b.turn)).chain(turned).collect();
+                !look_at(along_the_sides(b, gap, grid.k, &turns))
+            };
         }
-        let (area, k) = best.unwrap_or((0.0, 0));
-        let Some((rect, halign, turn)) = cands.get(k).copied() else { continue };
-        if !finite_box(&rect) {
-            continue;
-        }
-        obs.add(rect);
-        out.insert(b.rep, BlockPlace { rect, halign, turn, moved: false, overlaps: search && area > 0.0 });
+        let Some((rect, halign, turn)) = best else { continue };
+        ground.add_texts(&[rect]);
+        out.insert(b.rep, BlockPlace { rect, halign, turn, moved: false, overlaps: covers });
     }
     out
 }
@@ -491,7 +529,7 @@ fn segment_crosses(a: ecad_model::Pt, b: ecad_model::Pt, lo: ecad_model::Pt, hi:
 }
 
 /// The wire segments drawn on `page`.
-fn wire_segments(doc: &Document, page: PageId) -> Vec<(ecad_model::Pt, ecad_model::Pt)> {
+pub(crate) fn wire_segments(doc: &Document, page: PageId) -> Vec<(ecad_model::Pt, ecad_model::Pt)> {
     let mut out = Vec::new();
     for (_, r) in doc.representations_on(page) {
         if !matches!(r.subject, ecad_model::Subject::Route(_)) {
@@ -569,7 +607,7 @@ fn moving_text(doc: &Document, rep: RepresentationId, kind: TextKind, key: Optio
             &crate::wires::routes::LineWires::new(doc),
             r.page,
             &std::collections::BTreeSet::new(),
-            Some(&all),
+            crate::wires::labels::Drawn { texts: Some(&all), ..Default::default() },
             m,
             &draws,
         )
@@ -623,7 +661,7 @@ pub fn shown_text_boxes(doc: &Document, page: ecad_model::PageId, m: &dyn Look) 
             &crate::wires::routes::LineWires::new(doc),
             page,
             &std::collections::BTreeSet::new(),
-            Some(&texts),
+            crate::wires::labels::Drawn { texts: Some(&texts), ..Default::default() },
             m,
             &draws,
         )

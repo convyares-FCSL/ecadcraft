@@ -27,12 +27,12 @@ pub(crate) const JUSTIFY_WITH_AT: &str = "justify goes with at.";
 pub(crate) const RESET_ALONE: &str = "reset puts the text back at its default place: give no anchor or at with it.";
 pub(crate) const NO_RATING: &str = "That symbol shows no rating: a fuse terminal, a motor and an indicator do.";
 pub(crate) const RATING_UPRIGHT: &str = "A rating reads upright: give it an anchor, a point (at), shown or reset.";
-pub(crate) const NO_REFERENCE: &str = "That symbol shows no reference: a contact of a device whose coil is drawn does, and a continuation arrow.";
+pub(crate) const NO_REFERENCE: &str = "That symbol shows no reference: a contact of a device whose coil is drawn does, and a reference arrow.";
 pub(crate) const REFERENCE_UPRIGHT: &str = "A contact's reference reads upright: give it an anchor, a point (at), shown or reset.";
 pub(crate) const NOTHING_TO_DO: &str = "Give an anchor, a point (at), a rotation, shown or reset.";
 
 pub(crate) const BOX_LABEL_PLACE: &str = "A location box's label takes an anchor inside the box, a rotation, or reset: not at, justify or shown.";
-pub(crate) const NOT_A_BOX: &str = "box_label needs a location box's representation.";
+pub(crate) const NOT_A_BOX: &str = "box_label needs the representation of a location box or a device's outline.";
 
 ecad_model::word_enum! {
     /// Which text a call places: a symbol's tag (with its description and part number lines), one of its connection
@@ -491,13 +491,14 @@ pub fn reference_dragged(doc: &Document, rep: RepresentationId, by: ecad_model::
 /// back in its top-left corner (`reset`), stored on the box by one `ModifyAid`.
 fn box_label(doc: &Document, rep: RepresentationId, asked: Asked) -> Result<Outcome<TextplaceReply>, CmdError> {
     let r = doc.representations().get(&rep).ok_or(CmdError::NotFound(ecad_model::Noun::Representation))?;
+    let page = r.page;
     let Subject::Aid(aid) = r.subject else { return Err(CmdError::refused(NOT_A_BOX)) };
-    let Some(before @ ecad_model::Aid::Box(x)) = doc.aids().get(&aid) else { return Err(CmdError::refused(NOT_A_BOX)) };
-    if r.role != ecad_model::Role::LocationBox {
-        return Err(CmdError::refused(NOT_A_BOX));
-    }
-    let before = before.clone();
-    let now = x.label;
+    let before = doc.aids().get(&aid).cloned().ok_or(CmdError::refused(NOT_A_BOX))?;
+    let now = match (&before, r.role) {
+        (ecad_model::Aid::Box(x), ecad_model::Role::LocationBox) => x.label,
+        (ecad_model::Aid::Outline(x), ecad_model::Role::DeviceOutline) => x.label,
+        _ => return Err(CmdError::refused(NOT_A_BOX)),
+    };
     let anchor = match asked.place {
         Some(Some(AskedPlace::Anchor(c))) => Some(c),
         Some(None) => None,
@@ -507,23 +508,30 @@ fn box_label(doc: &Document, rep: RepresentationId, asked: Asked) -> Result<Outc
     // The default (top left, upright) is stored as nothing.
     let label = Some(ecad_model::BoxLabel { anchor: anchor.unwrap_or(Compass8::Nw), rotation })
         .filter(|l| !(l.anchor == Compass8::Nw && l.rotation.is_upright()));
-    let mut after = x.clone();
-    after.label = label;
-    let changed = after != *x;
-    let op = changed.then_some(Op::ModifyAid { id: aid, before, after: ecad_model::Aid::Box(after) });
-    let words = crate::locations::box_of_rep(doc, rep, r).map(|b| crate::locations::label_of(&b).0).unwrap_or_default();
+    let mut after = before.clone();
+    match &mut after {
+        ecad_model::Aid::Box(x) => x.label = label,
+        ecad_model::Aid::Outline(x) => x.label = label,
+        ecad_model::Aid::Continuation { .. } | ecad_model::Aid::Cloud(_) => {}
+    }
+    let changed = after != before;
+    let op = changed.then_some(Op::ModifyAid { id: aid, before, after });
+    let drawn = move |doc: &Document| crate::locations::labels_on_page(doc, page).into_iter().find(|l| l.rep == rep);
+    let words = match crate::locations::box_of_rep(doc, rep, r) {
+        Some(b) => format!("location box {}", crate::locations::label_of(&b).0),
+        None => format!("the outline of {}", drawn(doc).map(|l| l.text).unwrap_or_default()),
+    };
     let verb = if asked.place == Some(None) { "Reset" } else { "Place" };
-    Ok(Outcome::edit_then(format!("{verb} label of location box {words}"), op.into_iter().collect(), move |doc| {
-        let b = doc.representations().get(&rep).and_then(|r| crate::locations::box_of_rep(doc, rep, r));
-        let drawn = b.as_ref().map(crate::locations::drawn_label);
+    Ok(Outcome::edit_then(format!("{verb} label of {words}"), op.into_iter().collect(), move |doc| {
+        let drawn = drawn(doc);
         TextplaceReply {
             representation: rep,
             kind: PlacedText::BoxLabel,
-            anchor: b.as_ref().and_then(|b| b.label).map(|l| l.anchor),
+            anchor: label.map(|l| l.anchor),
             at: drawn.as_ref().map(|l| Point(l.at)),
             justify: drawn.as_ref().map(|l| Justify::of(l.halign, l.valign).code()),
             shown: true,
-            stored: b.as_ref().is_some_and(|b| b.label.is_some()),
+            stored: label.is_some(),
             rotation: drawn.map(|l| l.rotation).unwrap_or_default(),
             changed,
         }

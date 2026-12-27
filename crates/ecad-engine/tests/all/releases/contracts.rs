@@ -47,7 +47,7 @@ fn fixture(name: &str) -> F {
     // The fixture's cores run over loose wires on purpose; ticked Not used, they are no open-core
     // errors, and the release gate reads only this fixture's own.
     not_used(&mut h, c1, &["1", "2", "3"]);
-    h.run("cablereference", json!({"cable": c1.hex(), "at": [120, 5]})).unwrap();
+    h.run("addreference", json!({"cable": c1.hex(), "direction": "to", "at": [120, 5]})).unwrap();
     // Revs by letter (A, B …), as these contracts name their folders.
     h.run("projectprops", json!({"title": "Pump panel", "drawing_number": "D-1001", "rev_scheme": {"stages": [{"kind": "letters"}]}})).unwrap();
     h.run("revision", json!({"description": "First issue", "drawn": "CVA"})).unwrap();
@@ -109,7 +109,7 @@ fn an_orphan_reference_is_a_check_kept_by_its_update_map() {
     let c1: CableId = id(&h.run("cableslash", json!({"from": [88, -3], "to": [92, 12], "tag": "C1"})).unwrap(), "cable");
     // Kept from here on.
     assert!(orphans(&mut h).is_empty());
-    h.run("cablereference", json!({"cable": c1.hex(), "at": [120, 5]})).unwrap();
+    h.run("addreference", json!({"cable": c1.hex(), "direction": "to", "at": [120, 5]})).unwrap();
     assert_eq!(orphans(&mut h), ["-C01 /?"]);
     kept_is_built(&mut h);
     let row = h.cfg(|p| p.checks().rows().find(|c| c.kind == Kind::OrphanReference).cloned()).unwrap();
@@ -119,7 +119,7 @@ fn an_orphan_reference_is_a_check_kept_by_its_update_map() {
     assert_eq!(v["total"], 1, "{v}");
     assert_eq!(v["checks"][0]["which"], "-C01 /?");
     assert!(v["checks"][0]["object"]["reference"].is_string(), "{v}");
-    // Its other end on another page: the end has a partner. Written as `cablecontinue` writes
+    // Its other end on another page: the end has a partner. Written as `addreference` writes
     // it (`H::reference_end`): a continuation needs wires leaving the page through the reference,
     // which this test does not draw.
     let field: ecad_model::PageId = id(&h.run("newpage", json!({"title": "Field"})).unwrap(), "page");
@@ -247,6 +247,44 @@ fn a_release_writes_the_output_sets_that_ask_for_it() {
     assert_eq!((sheets("D-1001 Rev B.pdf"), sheets("D-1001 Rev B Customer.pdf")), (json!(2), json!(1)), "the book is whole");
 }
 
+/// A release writes the reports that are ticked: those it always wrote until their tick is taken off, and any other once it is
+/// ticked. A report of the project's own that is called as another file is does not take its place.
+#[test]
+fn a_release_writes_the_reports_that_are_ticked() {
+    let mut f = fixture("ticks");
+    f.h.run("report", json!({"name": "Wires", "copy": "Wire list", "release": true})).unwrap();
+    f.h.run("report", json!({"name": "Workshop", "copy": "Wire list"})).unwrap();
+    f.h.run("report", json!({"report": "Purchase list", "release": true})).unwrap();
+    f.h.run("report", json!({"report": "Cable schedule", "release": false})).unwrap();
+    let before = f.h.run("prerelease", json!({})).unwrap();
+    let v = f.h.run("release", json!({"accept": "errors"})).unwrap();
+    let files = names(&folder(&f, "B"));
+    for (name, there) in [
+        ("BOM", true),
+        ("wires", true),
+        ("Wires 2", true),
+        ("Purchase list", true),
+        ("Workshop", false),
+        ("Fuses", false),
+        ("cables", false),
+        ("cable schedule", true),
+    ] {
+        let file = format!("D-1001 Rev B {name}.csv");
+        assert_eq!(files.contains(&file), there, "{file}: {files:?}");
+        assert_eq!(before["writes"].to_string().contains(&format!("{file:?}")), there, "said before: {file}: {before}");
+    }
+    assert!(v["not_included"].to_string().contains("Not ticked."), "{v}");
+    // Taking a tick off and putting it on again leaves no record of a ready-made report.
+    f.h.run("report", json!({"report": "Cable schedule", "release": true})).unwrap();
+    f.h.run("report", json!({"report": "Purchase list", "release": false})).unwrap();
+    assert_eq!(f.h.p(|p| p.ledger.document().reports().len()), 2, "only the project's own");
+    // A list named is written whatever its tick says, and only those named are.
+    f.h.run("report", json!({"report": "Wire list", "release": false})).unwrap();
+    f.h.run("release", json!({"rev": "A", "reports": ["wires"]})).unwrap();
+    let files = names(&folder(&f, "A"));
+    assert!(files.contains(&"D-1001 Rev A wires.csv".to_string()) && !files.iter().any(|n| n.contains("BOM")), "{files:?}");
+}
+
 /// Releasing writes the folder from the state as issued, issues with the revision's `released`
 /// folder, saves, and the manifest's hashes match the files.
 #[test]
@@ -297,8 +335,9 @@ fn release_issues_saves_and_writes_a_stamped_folder() {
     assert_eq!(m["issued"]["point"], head);
     assert_eq!(m["checks"]["accepted_errors"], false);
     assert!(m["written"].as_str().unwrap().ends_with('Z'));
-    // No strips: no terminal plan; only cable cores: no wire types; no PLC slots: no PLC nodes, I/O list or I/O test sheet.
-    assert_eq!(m["not_included"].as_array().unwrap().len(), 5, "no strips, no loose wire, no PLC slots: {m}");
+    // No devices: no device list; no strips: no terminal list or plan; only cable cores: no wire types; no connectors: no connector plan; no PLC slots: no PLC nodes, I/O list
+    // or I/O test sheet.
+    assert_eq!(m["not_included"].as_array().unwrap().len(), 8, "no devices, no strips, no loose wire, no connectors, no PLC slots: {m}");
     for file in m["files"].as_array().unwrap() {
         let bytes = std::fs::read(out.join(file["name"].as_str().unwrap())).unwrap();
         assert_eq!(file["sha256"], release::sha256_hex(&bytes), "{file}");
@@ -736,12 +775,12 @@ fn a_release_writes_the_terminal_block_plan_and_cable_schedule() {
     // The spare core is a spare by tick.
     not_used(&mut f.h, f.c1, &["GNYE"]);
     let pre = f.h.run("prerelease", json!({})).unwrap();
-    // Left out: the PLC lists (no PLC slots) and the wire types (every wire is a cable's core).
+    // Left out: the connector plan (no connectors), the PLC lists (no PLC slots) and the wire types (every wire is a cable's core).
     let left_out: Vec<&str> = pre["not_included"].as_array().unwrap().iter().map(|x| x["slot"].as_str().unwrap()).collect();
-    assert_eq!(left_out, ["wire-types", "plc-nodes", "io-list", "io-test"], "{pre}");
+    assert_eq!(left_out, ["wire-types", "connector-plan", "plc-nodes", "io-list", "io-test"], "{pre}");
     let v = f.h.run("release", json!({})).unwrap();
     let out = folder(&f, "B");
-    assert!(v["message"].as_str().unwrap().contains("5 lists"), "{v}");
+    assert!(v["message"].as_str().unwrap().contains("7 lists"), "{v}");
     let read = |name: &str| std::fs::read_to_string(out.join(format!("D-1001 Rev B {name}.csv"))).unwrap();
     let plan = read("terminal plan");
     let mut lines = plan.lines();
@@ -756,6 +795,22 @@ fn a_release_writes_the_terminal_block_plan_and_cable_schedule() {
     assert_eq!(rows.len(), 1 + 4, "{schedule}");
     let spare = rows.iter().find(|r| r.contains(",spare,")).unwrap();
     assert!(spare.ends_with("spare,,,"), "a spare core: no wire, from or to: {spare}");
+}
+
+/// With a connector, the folder holds the connector plan with a line for each pin, as its page lists them.
+#[test]
+fn a_release_writes_the_connector_plan() {
+    let mut f = fixture("connectors");
+    let v = f.h.run("connector", json!({"halves": "both", "family": "plain", "pins": 4, "names": "numbers", "layout": "row", "at": [250, 150]}));
+    let device = v.unwrap()["device"].clone();
+    f.h.run("setprop", json!({"device": device, "key": "tag", "value": "X10"})).unwrap();
+    f.h.run("release", json!({})).unwrap();
+    let plan = std::fs::read_to_string(folder(&f, "B").join("D-1001 Rev B connector plan.csv")).unwrap();
+    let rows: Vec<&str> = plan.lines().collect();
+    assert!(rows[0].contains("Socket: from") && rows[0].contains(",Pin,") && rows[0].contains("Plug: to"), "{plan}");
+    for pin in 1..=4 {
+        assert_eq!(rows.iter().filter(|r| r.contains(&format!("-X10:{pin}"))).count(), 1, "{plan}");
+    }
 }
 
 /// A landing that stops part way says what it already copied or moved, and where; "Nothing was
@@ -838,7 +893,7 @@ fn project_in(dir: &Path, drawing_number: &str) -> (H, String) {
     for l in ["1", "2", "3"] {
         h.run("setprop", json!({"cable": c1, "key": format!("unused.{l}"), "value": "yes"})).unwrap();
     }
-    h.run("cablereference", json!({"cable": c1, "at": [120, 5]})).unwrap();
+    h.run("addreference", json!({"cable": c1, "direction": "to", "at": [120, 5]})).unwrap();
     h.run("projectprops", json!({"title": "Pump panel", "drawing_number": drawing_number, "rev_scheme": {"stages": [{"kind": "letters"}]}})).unwrap();
     h.run("revision", json!({"description": "First issue", "drawn": "CVA"})).unwrap();
     h.run("issuerevision", json!({"date": "2026-11-01"})).unwrap();

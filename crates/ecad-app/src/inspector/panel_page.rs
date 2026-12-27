@@ -1,17 +1,21 @@
-//! The right panel on a panel layout page with a rail, a trunking run or a cut-out selected: that item's
-//! section. (With nothing selected the enclosure is Properties' standard form, `panels::enclosure_detail`,
+//! The right panel on a panel layout page with a rail, a trunking run, a cut-out, a fitted plate, a busbar or a dimension
+//! selected: that item's section. (With nothing selected the enclosure is Properties' standard form, `panels::enclosure_detail`,
 //! whichever card is open; export for 3D is Panels ▸ 3D's.) A rail's
 //! profile, length, start, axis, what it holds and its part; a run's size, type, cut length and
-//! its part; a cut-out's size, centre and note.
+//! its part; a cut-out's size, centre and note; a fitted plate's use, size, centre, note, drilling drawing and part; what a rail, a run and a cut-out
+//! stand on ([`on_row`], shown where the side has a fitted plate); a run's and a cut-out's fill on the page and what lies on top
+//! ([`crate::inspector::shapes::rows`]), also for several of them picked at once ([`SEVERAL`]); a dimension's ends, direction, offset and text ([`dimension`]).
 //!
-//! Each committed edit is one command, one transaction: `rail {item, …}`, `trunking {item, …}` or `cutout {item, …}`. A refusal shows under the section in the
+//! Each committed edit is one command, one transaction: `rail {item, …}`, `trunking {item, …}`, `cutout {item, …}` or `fittedplate {item, …}`. A refusal shows under the section in the
 //! command's words.
 //!
 //! # Update map
 //! The tab's copy ([`PanelView`]) is read again only when the project's change count moves, another page is
 //! shown or the selection changes; the values being typed are dropped then.
 //!
-//! Excluded: dimensions and footprints (a footprint shows its device, a dimension has no section).
+//! Excluded: footprints (a footprint shows its device).
+
+pub mod dimension;
 
 use ecad_model::objects::parts::OnBom;
 use ecad_text_macros::tr;
@@ -19,7 +23,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use ecad_canvas::doc::Handle;
 use ecad_model::Word;
-use ecad_model::objects::panel::{Axis, CutOutShape, Enclosure, PanelItem, PanelItemKind, RailProfile, Scale, TrunkingStyle};
+use ecad_model::objects::panel::{Axis, CutOutShape, Enclosure, Face, PanelItem, PanelItemKind, PlateUse, RailProfile, Scale, TrunkingStyle};
 use ecad_model::objects::parts::PartLine;
 use ecad_model::{PageId, PanelItemId};
 use ecad_widgets::control::{Select, TextEntry};
@@ -28,13 +32,19 @@ use eframe::egui;
 use serde_json::{Value, json};
 
 use crate::inspector::widgets as w;
+use crate::panels::views::PlateDrawing;
 use crate::shell::app::App;
 
 /// The sections' ids (their headers' stable ids are [`crate::inspector::widgets::section_name`] of them).
 pub const RAIL: &str = "panel.rail";
 pub const TRUNKING: &str = "panel.trunking";
 pub const CUTOUT: &str = "panel.cutout";
+pub const FITTED_PLATE: &str = "panel.fittedplate";
 pub const BUSBAR: &str = "panel.busbar";
+/// The section of several trunking runs and cut-outs: their fill.
+pub const SEVERAL: &str = "panel.several";
+/// The stable id of the choice of what a thing on a panel stands on.
+pub const ON: &str = "ecad.panel.on";
 /// The stable id of the refusal under a section.
 pub const ERROR: &str = "ecad.panel.error";
 
@@ -47,8 +57,16 @@ pub struct ItemView {
     pub name: String,
     /// A rail: `412 of 500 mm · 9 devices`.
     pub used: Option<String>,
+    /// The fitted plates it can stand on, each with its name; none for what stands on none.
+    pub plates: Vec<(PanelItemId, String)>,
     /// The standard's trunking sizes, width x depth in mm (a trunking run's Size choices).
     pub sizes: Vec<(f64, f64)>,
+    /// A dimension: what its ends can hold on to and what it measures.
+    pub dimension: Option<dimension::DimensionView>,
+    /// A fitted plate: its drilling drawing.
+    pub drilling: Option<PlateDrawing>,
+    /// A trunking run or a cut-out: its fill on the page.
+    pub fill: Option<crate::inspector::shapes::Picked>,
 }
 
 /// What the tab shows, and what it was read from.
@@ -59,13 +77,17 @@ pub struct PanelView {
     selection: Vec<Handle>,
     /// The enclosure.
     pub id: ecad_model::EnclosureId,
-    /// The enclosure's location code (`+CP1`).
+    /// The enclosure's location tag (`+CP1`).
     pub code: String,
     pub enclosure: Enclosure,
     pub scale: Scale,
     pub device_detail: ecad_model::objects::panel::DeviceDetail,
+    /// The views it can show; `None` for a page of a part of one face.
+    pub views: Option<crate::panels::views::Views>,
     /// The rail, trunking run or cut-out selected; `None` with nothing selected.
     pub item: Option<ItemView>,
+    /// Several trunking runs and cut-outs selected.
+    pub several: Option<crate::inspector::shapes::Picked>,
     /// The fields the project renamed (Settings ▸ Checks).
     pub names: crate::reports::report::Names,
 }
@@ -123,26 +145,38 @@ fn read(p: &ecad_engine::Project, page: PageId, at: u64, selection: &[Handle]) -
     let item = match items.len() {
         0 => None,
         1 => {
-            let id = items.into_iter().next()?;
+            let fill = crate::inspector::shapes::Picked::on_panel(doc, page, &items);
+            let id = *items.first()?;
             let it = doc.panel_items().get(&id)?.clone();
-            if matches!(it.kind, PanelItemKind::Dimension { .. }) {
-                return None;
-            }
-            let name = panel::checks::run_names(doc, eid).into_iter().find(|(i, _)| *i == id).map(|(_, n)| crate::text::said(&n.sentence()));
+            let names: Vec<(PanelItemId, String)> =
+                panel::checks::run_names(doc, eid).into_iter().map(|(i, n)| (i, crate::text::said(&n.sentence()))).collect();
+            let name = names.iter().find(|(i, _)| *i == id).map(|(_, n)| n.clone());
             let name = name.unwrap_or_else(|| match it.kind {
+                PanelItemKind::Dimension { .. } => tr!("inspector.dimension.title").to_string(),
                 PanelItemKind::Busbar { .. } => tr!("shell.ribbon.busbar").to_string(),
                 _ => tr!("commands.actions.cut_out").to_string(),
             });
             let used = panel::rail_use(doc, id).map(|u| {
-                tr!("inspector.panel_page.used_of_length_mm_n_devices", used = num(u.used), length = num(u.length), n = u.devices.to_string())
+                tr!(
+                    "inspector.panel_page.used_of_length_mm_n_devices",
+                    used = millimetres(u.used),
+                    length = millimetres(u.length),
+                    n = u.devices.to_string()
+                )
             });
             let sizes = if matches!(it.kind, PanelItemKind::Trunking { .. }) { ecad_electrical::defaults::panel::sizes(doc) } else { Vec::new() };
-            Some(ItemView { id, item: it, name, used, sizes })
+            let dimension = matches!(it.kind, PanelItemKind::Dimension { .. }).then(|| dimension::DimensionView::of(doc, eid, &it, &names));
+            let plates = if it.stands_on_plates() { plates_on(doc, eid, it.face) } else { Vec::new() };
+            let drilling = it.is_fitted_plate().then(|| PlateDrawing::of(doc, &panel::checks::code(doc, &enclosure), id));
+            Some(ItemView { id, item: it, name, used, plates, sizes, dimension, drilling, fill })
         }
-        _ => return None,
+        _ => None,
     };
+    let several = if items.len() > 1 { Some(crate::inspector::shapes::Picked::on_panel(doc, page, &items)?) } else { None };
+    let views = if items.is_empty() { crate::panels::views::Views::of(doc, page, eid, &enclosure, &view) } else { None };
     Some(PanelView {
         page,
+        views,
         at,
         selection: selection.to_vec(),
         id: eid,
@@ -151,8 +185,29 @@ fn read(p: &ecad_engine::Project, page: PageId, at: u64, selection: &[Handle]) -
         enclosure,
         scale,
         item,
+        several,
         names: ecad_electrical::required_fields::renamed(doc),
     })
+}
+
+/// The fitted plates on `face` of enclosure `e`, each with its name in the language shown.
+pub(crate) fn plates_on(doc: &ecad_model::Document, e: ecad_model::EnclosureId, face: Face) -> Vec<(PanelItemId, String)> {
+    ecad_electrical::panel::commands::plates_on(doc, e, face).into_iter().map(|(id, n)| (id, crate::text::said(&n))).collect()
+}
+
+/// The **On** row: the side `face` itself or one of its fitted `plates`; the plate picked (`None` inside: the side itself).
+/// There is no row on a side with no plate.
+pub(crate) fn on_row(
+    ui: &mut egui::Ui, face: Face, plates: &[(PanelItemId, String)], on: Option<PanelItemId>, writable: bool,
+) -> Option<Option<PanelItemId>> {
+    if plates.is_empty() {
+        return None;
+    }
+    let words: Vec<&str> = std::iter::once(crate::panels::views::face_word(face)).chain(plates.iter().map(|p| p.1.as_str())).collect();
+    let mut k = on.and_then(|on| plates.iter().position(|p| p.0 == on)).map_or(0, |i| i + 1);
+    let label = tr!("inspector.panel_page.on");
+    let picked = w::row(ui, label, |ui| Select::new(&mut k, &words, label).author_id(ON).read_only(!writable).show(ui).changed());
+    picked.then(|| k.checked_sub(1).and_then(|i| plates.get(i)).map(|p| p.0))
 }
 
 /// Whether two sizes are the same to within a hundredth of a millimetre.
@@ -161,10 +216,18 @@ fn close(a: (f64, f64), b: (f64, f64)) -> bool {
 }
 
 /// A length as the panel shows it: `500`, `22.5`; never `-0`.
-fn num(v: f64) -> String {
+pub(crate) fn millimetres(v: f64) -> String {
     // Adding zero turns a negative zero (an empty sum, a rounded -0.04) into zero.
     let r = (v * 10.0).round() / 10.0 + 0.0;
     if r.fract() == 0.0 { format!("{r:.0}") } else { format!("{r}") }
+}
+
+/// A cut-out's size as it is typed: a diameter, or width x height.
+pub(crate) fn cut_out_size(shape: &CutOutShape) -> String {
+    match shape {
+        CutOutShape::Rect { width, height } => format!("{}x{}", millimetres(width.0), millimetres(height.0)),
+        CutOutShape::Round { diameter } => millimetres(diameter.0),
+    }
 }
 
 /// What the tab asked for: a command and its JSON form.
@@ -208,7 +271,7 @@ impl Ed<'_> {
     /// Several entries in one row, committed together: `Some(texts)` when any of them was. An entry left as shown
     /// gives its exact value, not the rounded one it shows. Each is named `label`, with the stable id `<name>.<k>`.
     fn entries(&mut self, ui: &mut egui::Ui, label: &str, name: &str, current: &[f64], unit: &str) -> Option<Vec<String>> {
-        let shown: Vec<String> = current.iter().map(|v| num(*v)).collect();
+        let shown: Vec<String> = current.iter().map(|v| millimetres(*v)).collect();
         // The unit once, after the last box (`600  800  250 mm`), which is wider by it: in every box it would
         // leave too little room for the value.
         let font = ecad_widgets::fonts::font(ui.ctx(), ecad_widgets::tokens::ui_type::BODY);
@@ -250,10 +313,11 @@ impl Ed<'_> {
         texts.iter().map(|t| self.mm(what, t)).collect()
     }
 
-    /// The rows of a run's part, in the order every part's fields have; `Some((field, value))` for the one changed. The
-    /// BOM counts a run in metres, or in pieces of its stock length, so it has no quantity or pack here. `described` is what the BOM calls it with no
+    /// The rows of a run's part, in the order every part's fields have; `Some((field, value))` for the one changed. One bought
+    /// `whole` (a fitted plate) has no stock length, and is no consumable until it is ticked. The BOM counts a run in metres, or
+    /// in pieces of its stock length, so it has no quantity or pack here. `described` is what the BOM calls it with no
     /// description of its own.
-    fn part(&mut self, ui: &mut egui::Ui, name: &str, part: &PartLine, described: &str) -> Option<(&'static str, Value)> {
+    fn part(&mut self, ui: &mut egui::Ui, name: &str, part: &PartLine, described: &str, whole: bool) -> Option<(&'static str, Value)> {
         let mut out = None;
         use ecad_model::objects::fields::FieldId as F;
         let names = self.names;
@@ -277,14 +341,16 @@ impl Ed<'_> {
                 out = Some((field, json!(t)));
             }
         }
-        let label = tr!("workspace.detail.stock_length");
-        let stock = part.stock_length.map(|l| l.to_string()).unwrap_or_default();
-        let typed = w::row(ui, label, |ui| self.entry(ui, label, &format!("{name}.stock_length"), &stock, Some("m"), ui.available_width()));
-        if let Some(t) = typed {
-            out = Some(("stock_length", Value::String(t)));
+        if !whole {
+            let label = tr!("workspace.detail.stock_length");
+            let stock = part.stock_length.map(|l| l.to_string()).unwrap_or_default();
+            let typed = w::row(ui, label, |ui| self.entry(ui, label, &format!("{name}.stock_length"), &stock, Some("m"), ui.available_width()));
+            if let Some(t) = typed {
+                out = Some(("stock_length", Value::String(t)));
+            }
         }
         // A run is a consumable until it is ticked otherwise.
-        let ticks = crate::workspace::detail::Ticks::of(part.on_bom, OnBom::Consumables);
+        let ticks = crate::workspace::detail::Ticks::of(part.on_bom, if whole { OnBom::Listed } else { OnBom::Consumables });
         if let Some(to) = crate::workspace::detail::bom_row(ui, name, ticks, true, self.writable) {
             out = Some(("on_bom", to.map_or(Value::Null, |on| json!(ecad_model::Word::word(on)))));
         }
@@ -301,7 +367,13 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, v: &PanelView, writable: bool, full:
     let mut ed = Ed { edits: &mut tab.edits, names: &v.names, writable, bad: None };
     // With nothing selected the enclosure is Properties' standard form (`panels::enclosure_detail`).
     if let Some(i) = &v.item {
-        item(ui, &mut ed, &mut folded, full, i, &mut todo);
+        item(ui, &mut ed, &mut t.settings.shape_tab, &mut folded, full, i, &mut todo);
+    }
+    if let Some(v) = &v.several {
+        let count = v.items.len().to_string();
+        w::section(ui, &mut folded, full, SEVERAL, tr!("inspector.panel_page.fill"), &count, false, |ui| {
+            fill_rows(ui, &mut t.settings.shape_tab, v, writable, &mut todo);
+        });
     }
     if let Some(bad) = ed.bad.take() {
         let tab = &mut t.settings.panel_tab;
@@ -323,7 +395,10 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, v: &PanelView, writable: bool, full:
     }
 }
 
-fn item(ui: &mut egui::Ui, ed: &mut Ed<'_>, folded: &mut w::Folds, full: egui::Rangef, i: &ItemView, todo: &mut Vec<Do>) {
+fn item(
+    ui: &mut egui::Ui, ed: &mut Ed<'_>, shape_tab: &mut crate::inspector::shapes::ShapeTab, folded: &mut w::Folds, full: egui::Rangef, i: &ItemView,
+    todo: &mut Vec<Do>,
+) {
     let id = i.id.hex();
     let with = |key: &str, value: Value| {
         let mut j = json!({"item": id});
@@ -333,6 +408,16 @@ fn item(ui: &mut egui::Ui, ed: &mut Ed<'_>, folded: &mut w::Folds, full: egui::R
     let axis_words = [tr!("commands.actions.horizontal"), tr!("commands.actions.vertical")];
     let axis_index = |a: Axis| usize::from(a == Axis::Vertical);
     let axis_of = |k: usize| if k == 1 { "vertical" } else { "horizontal" };
+    let on = |ui: &mut egui::Ui, ed: &Ed<'_>, cmd: &'static str, todo: &mut Vec<Do>| {
+        if let Some(plate) = on_row(ui, i.item.face, &i.plates, i.item.plate, ed.writable) {
+            todo.push((cmd, with("plate", plate.map_or(Value::Null, |p| json!(p.hex())))));
+        }
+    };
+    let mut fill = |ui: &mut egui::Ui, ed: &Ed<'_>, todo: &mut Vec<Do>| {
+        if let Some(v) = &i.fill {
+            fill_rows(ui, shape_tab, v, ed.writable, todo);
+        }
+    };
     let described = ecad_electrical::panel::bom_description(&i.item.kind).map(|d| crate::text::said(&d)).unwrap_or_default();
     match &i.item.kind {
         PanelItemKind::Rail { from, length, axis, profile, part } => {
@@ -347,10 +432,11 @@ fn item(ui: &mut egui::Ui, ed: &mut Ed<'_>, folded: &mut w::Folds, full: egui::R
                     todo.push(("rail", with("profile", json!(p))));
                 }
                 run_rows(ui, ed, &format!("ecad.{RAIL}"), "rail", from, *length, *axis, &axis_words, axis_index, axis_of, &with, todo);
+                on(ui, ed, "rail", todo);
                 if let Some(u) = &i.used {
                     w::read(ui, tr!("reports.headers.used"), u, &format!("ecad.{RAIL}.used"));
                 }
-                if let Some((field, t)) = ed.part(ui, &format!("ecad.{RAIL}.part"), part, &described) {
+                if let Some((field, t)) = ed.part(ui, &format!("ecad.{RAIL}.part"), part, &described, false) {
                     todo.push(("rail", with(field, t)));
                 }
             });
@@ -363,7 +449,7 @@ fn item(ui: &mut egui::Ui, ed: &mut Ed<'_>, folded: &mut w::Folds, full: egui::R
                 if !sizes.iter().any(|s| close(*s, own)) {
                     sizes.insert(0, own);
                 }
-                let words: Vec<String> = sizes.iter().map(|(w, d)| format!("{} \u{d7} {}", num(*w), num(*d))).collect();
+                let words: Vec<String> = sizes.iter().map(|(w, d)| format!("{} \u{d7} {}", millimetres(*w), millimetres(*d))).collect();
                 let opts: Vec<&str> = words.iter().map(String::as_str).collect();
                 let mut k = sizes.iter().position(|s| close(*s, own)).unwrap_or(0);
                 let before = k;
@@ -384,18 +470,17 @@ fn item(ui: &mut egui::Ui, ed: &mut Ed<'_>, folded: &mut w::Folds, full: egui::R
                 {
                     todo.push(("trunking", with("style", json!(s))));
                 }
+                fill(ui, ed, todo);
                 run_rows(ui, ed, &format!("ecad.{TRUNKING}"), "trunking", from, *length, *axis, &axis_words, axis_index, axis_of, &with, todo);
-                w::read(ui, tr!("inspector.panel_page.cut_length"), &format!("{} mm", num(length.0)), &format!("ecad.{TRUNKING}.cut"));
-                if let Some((field, t)) = ed.part(ui, &format!("ecad.{TRUNKING}.part"), part, &described) {
+                on(ui, ed, "trunking", todo);
+                w::read(ui, tr!("inspector.panel_page.cut_length"), &format!("{} mm", millimetres(length.0)), &format!("ecad.{TRUNKING}.cut"));
+                if let Some((field, t)) = ed.part(ui, &format!("ecad.{TRUNKING}.part"), part, &described, false) {
                     todo.push(("trunking", with(field, t)));
                 }
             });
         }
         PanelItemKind::CutOut { at, shape } => {
-            let size = match shape {
-                CutOutShape::Rect { width, height } => format!("{}x{}", num(width.0), num(height.0)),
-                CutOutShape::Round { diameter } => num(diameter.0),
-            };
+            let size = cut_out_size(shape);
             w::section(ui, folded, full, CUTOUT, &i.name, &size, false, |ui| {
                 let label = tr!("cables.list.size");
                 if let Some(t) = w::row(ui, label, |ui| ed.entry(ui, label, &format!("ecad.{CUTOUT}.size"), &size, None, ui.available_width())) {
@@ -408,6 +493,8 @@ fn item(ui: &mut egui::Ui, ed: &mut Ed<'_>, folded: &mut w::Folds, full: egui::R
                 {
                     todo.push(("cutout", with("at", json!(xy))));
                 }
+                fill(ui, ed, todo);
+                on(ui, ed, "cutout", todo);
                 let n = i.item.note.as_ref().map(|x| x.as_str().to_string()).unwrap_or_default();
                 let label = tr!("commands.actions.note");
                 if let Some(t) = w::row(ui, label, |ui| ed.entry(ui, label, &format!("ecad.{CUTOUT}.note"), &n, None, ui.available_width())) {
@@ -415,15 +502,78 @@ fn item(ui: &mut egui::Ui, ed: &mut Ed<'_>, folded: &mut w::Folds, full: egui::R
                 }
             });
         }
+        PanelItemKind::FittedPlate { usage, at, size, part } => {
+            let shown = format!("{} \u{d7} {}", millimetres(size.width.0), millimetres(size.height.0));
+            w::section(ui, folded, full, FITTED_PLATE, &i.name, &shown, false, |ui| {
+                let mut k = PlateUse::ALL.iter().position(|u| u == usage).unwrap_or(0);
+                let words = PlateUse::ALL.iter().map(|u| use_word(*u)).collect::<Vec<_>>();
+                let label = tr!("inspector.panel_page.use");
+                let id = format!("ecad.{FITTED_PLATE}.use");
+                if w::row(ui, label, |ui| Select::new(&mut k, &words, label).author_id(&id).read_only(!ed.writable).show(ui).changed())
+                    && let Some(u) = PlateUse::WORDS.get(k)
+                {
+                    todo.push(("fittedplate", with("use", json!(u))));
+                }
+                let label = tr!("cables.list.size");
+                let text = format!("{}x{}", millimetres(size.width.0), millimetres(size.height.0));
+                if let Some(t) = w::row(ui, label, |ui| ed.entry(ui, label, &format!("ecad.{FITTED_PLATE}.size"), &text, None, ui.available_width()))
+                {
+                    todo.push(("fittedplate", with("size", json!(t))));
+                }
+                let centre = [at.x.0, at.y.0];
+                let label = tr!("inspector.panel_page.centre_x_y");
+                if let Some(t) = w::row(ui, label, |ui| ed.entries(ui, label, &format!("ecad.{FITTED_PLATE}.at"), &centre, "mm"))
+                    && let Some(xy) = ed.mms(label, &t)
+                {
+                    todo.push(("fittedplate", with("at", json!(xy))));
+                }
+                let n = i.item.note.as_ref().map(|x| x.as_str().to_string()).unwrap_or_default();
+                let label = tr!("commands.actions.note");
+                if let Some(t) = w::row(ui, label, |ui| ed.entry(ui, label, &format!("ecad.{FITTED_PLATE}.note"), &n, None, ui.available_width())) {
+                    todo.push(("fittedplate", with("note", json!(t))));
+                }
+                if let Some(d) = &i.drilling {
+                    let id = format!("ecad.{FITTED_PLATE}.drilling");
+                    if w::row(ui, tr!("commands.actions.drilling_drawing"), |ui| d.button(ui, &id, ed.writable)) {
+                        todo.push(d.ask());
+                    }
+                }
+                if let Some((field, t)) = ed.part(ui, &format!("ecad.{FITTED_PLATE}.part"), part, &described, true) {
+                    todo.push(("fittedplate", with(field, t)));
+                }
+            });
+        }
         // Its part; its ends are the devices it lies across (`panelbusbar`).
         PanelItemKind::Busbar { part, .. } => {
             w::section(ui, folded, full, BUSBAR, &i.name, "", false, |ui| {
-                if let Some((field, t)) = ed.part(ui, &format!("ecad.{BUSBAR}.part"), part, &described) {
+                if let Some((field, t)) = ed.part(ui, &format!("ecad.{BUSBAR}.part"), part, &described, false) {
                     todo.push(("panelbusbar", with(field, t)));
                 }
             });
         }
-        PanelItemKind::Dimension { .. } => {}
+        PanelItemKind::Dimension { .. } => {
+            let Some(v) = &i.dimension else { return };
+            let summary = v.length.map(|l| format!("{} mm", ecad_electrical::panel::dimension_text(l))).unwrap_or_default();
+            w::section(ui, folded, full, dimension::DIMENSION, &i.name, &summary, false, |ui| dimension::rows(ui, ed, &i.item, v, &with, todo));
+        }
+    }
+}
+
+/// The fill of trunking runs and cut-outs, and what lies on top.
+fn fill_rows(
+    ui: &mut egui::Ui, tab: &mut crate::inspector::shapes::ShapeTab, v: &crate::inspector::shapes::Picked, writable: bool, todo: &mut Vec<Do>,
+) {
+    if let Some(p) = crate::inspector::shapes::rows(tab, ui, v, writable).and_then(|p| serde_json::to_value(p).ok()) {
+        todo.push(("modifyshapes", p));
+    }
+}
+
+/// What a fitted plate is for, in the language shown.
+fn use_word(u: PlateUse) -> &'static str {
+    match u {
+        PlateUse::Gland => tr!("inspector.panel_page.gland_plate"),
+        PlateUse::Connector => tr!("inspector.panel_page.connector_plate"),
+        PlateUse::Mounting => tr!("inspector.panel_page.side_mounting_plate"),
     }
 }
 
@@ -435,7 +585,7 @@ fn run_rows(
     axis_of: impl Fn(usize) -> &'static str, with: &dyn Fn(&str, Value) -> Value, todo: &mut Vec<Do>,
 ) {
     let label = tr!("cables.editor.length");
-    if let Some(t) = w::row(ui, label, |ui| ed.entry(ui, label, &format!("{name}.length"), &num(length.0), Some("mm"), ui.available_width()))
+    if let Some(t) = w::row(ui, label, |ui| ed.entry(ui, label, &format!("{name}.length"), &millimetres(length.0), Some("mm"), ui.available_width()))
         && let Some(v) = ed.mm(label, &t)
     {
         todo.push((cmd, with("length", json!(v))));

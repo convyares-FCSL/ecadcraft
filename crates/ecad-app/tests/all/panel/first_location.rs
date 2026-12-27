@@ -17,7 +17,7 @@ fn has(h: &H, label: &str) -> bool {
     crate::common::has_key(h, label)
 }
 
-/// Devices ▸ Structure's entry line, where a new code is typed.
+/// Devices ▸ Structure's entry line, where a new tag is typed.
 const ENTRY: &str = "ecad.structure.entry";
 
 #[test]
@@ -53,8 +53,8 @@ fn a_project_with_no_locations_reaches_a_panel_layout_page_by_clicks() {
     h.run_steps(1);
     h.key_press(Key::Enter);
     h.run_steps(4);
-    let codes = |h: &mut H| entries(&doc(h), Aspect::Location).into_iter().map(|l| l.designation).collect::<Vec<_>>();
-    assert_eq!(codes(&mut h), vec!["+CP1".to_string()], "added: {:?}", h.state().cad.session.log.iter().rev().take(3).collect::<Vec<_>>());
+    let tags = |h: &mut H| entries(&doc(h), Aspect::Location).into_iter().map(|l| l.designation).collect::<Vec<_>>();
+    assert_eq!(tags(&mut h), vec!["+CP1".to_string()], "added: {:?}", h.state().cad.session.log.iter().rev().take(3).collect::<Vec<_>>());
     assert_eq!(head(&mut h), head0 + 1);
     // The ribbon's Add ▸ Location opens the same line.
     click(&mut h, "Location");
@@ -63,7 +63,7 @@ fn a_project_with_no_locations_reaches_a_panel_layout_page_by_clicks() {
     h.run_steps(1);
     h.key_press(Key::Enter);
     h.run_steps(4);
-    assert_eq!(codes(&mut h), vec!["+CP1".to_string(), "+CP2".to_string()]);
+    assert_eq!(tags(&mut h), vec!["+CP1".to_string(), "+CP2".to_string()]);
 
     h.state_mut().set_workspace(ecad_app::shell::Workspace::Draw);
     h.run_steps(4);
@@ -94,8 +94,9 @@ fn a_location_box_is_drawn_by_clicks_in_a_project_with_no_locations() {
     h.get_by_label("Location (L)").click();
     h.run_steps(3);
     let prompt = |h: &H| h.state().cad.session.current_prompt().map(|p| p.display()).unwrap_or_default();
-    assert_eq!(prompt(&h), "Location for the box <+CP1>:", "the default shown once");
-    h.key_press(Key::Enter);
+    assert!(prompt(&h).starts_with("Click the first corner"), "{}", prompt(&h));
+    // What the box marks can be typed before it is drawn.
+    h.state_mut().cad.session.cmdline("+CP1").expect("a designation is taken");
     h.run_steps(3);
     assert!(prompt(&h).starts_with("Click the first corner"), "{}", prompt(&h));
     let at = |h: &H, x: f64, y: f64| h.state().cad.canvas.xf.expect("canvas laid out").to_screen(ecad_canvas::geom::Vec2::new(x, y));
@@ -184,7 +185,7 @@ fn a_layout_page_shows_its_own_location_and_panels_names_it_at_once() {
         h.run_steps(3);
         r
     };
-    run(&mut h, "designationadd", serde_json::json!({"aspect": "location", "code": "+CP1"}));
+    run(&mut h, "designationadd", serde_json::json!({"aspect": "location", "tag": "+CP1"}));
     run(&mut h, "projectprops", serde_json::json!({"location": "+CP1"}));
     let k = run(&mut h, "place", serde_json::json!({"symbol": "coil", "at": [100, 100]}));
     run(&mut h, "setprop", serde_json::json!({"device": k["device"], "key": "location", "value": "+FIELD"}));

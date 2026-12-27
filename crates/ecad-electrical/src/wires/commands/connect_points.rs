@@ -233,7 +233,7 @@ fn page_of(doc: &Document, from: ConnectionPointId, to: ConnectionPointId, page:
         (Some(_), _) => Err(CmdError::refused(format!("{a} and {b} are not both shown on that page. Nothing was changed."))),
         (None, [p]) => Ok(*p),
         (None, []) => Err(CmdError::refused(format!(
-            "{a} and {b} are not shown on one page; a wire is drawn on one page. Join pages with a continuation. Nothing was changed."
+            "{a} and {b} are not shown on one page; a wire is drawn on one page. Join pages with a reference. Nothing was changed."
         ))),
         (None, _) => {
             Err(CmdError::refused(format!("{a} and {b} are both shown on {} pages; say which with `page`. Nothing was changed.", both.len())))

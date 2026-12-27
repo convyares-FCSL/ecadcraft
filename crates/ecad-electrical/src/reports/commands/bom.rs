@@ -589,7 +589,7 @@ pub(crate) fn plan_partfield(
 fn panel_part_mut(kind: &mut ecad_model::objects::panel::PanelItemKind) -> Option<&mut ecad_model::objects::parts::PartLine> {
     use ecad_model::objects::panel::PanelItemKind as K;
     match kind {
-        K::Rail { part, .. } | K::Trunking { part, .. } | K::Busbar { part, .. } => Some(part),
+        K::Rail { part, .. } | K::Trunking { part, .. } | K::Busbar { part, .. } | K::FittedPlate { part, .. } => Some(part),
         K::CutOut { .. } | K::Dimension { .. } => None,
     }
 }
@@ -780,10 +780,10 @@ pub struct ItemParams {
     /// How many (pieces, or metres with unit m).
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
     pub qty: FieldValue,
-    /// Where it goes: a location code such as +CP1.
+    /// Where it goes: a location tag such as +CP1.
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
     pub location: FieldValue,
-    /// What it is for: a function code such as =PUMP.
+    /// What it is for: a function tag such as =PUMP.
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
     pub function: FieldValue,
     /// The part number.
@@ -844,10 +844,10 @@ pub struct BomitemParams {
     /// A new item: how many (pieces, or metres with unit m).
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
     pub qty: FieldValue,
-    /// A new item: where it goes, a location code such as +CP1.
+    /// A new item: where it goes, a location tag such as +CP1.
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
     pub location: FieldValue,
-    /// A new item: what it is for: a function code such as =PUMP.
+    /// A new item: what it is for: a function tag such as =PUMP.
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
     pub function: FieldValue,
     /// A new item: the part number.

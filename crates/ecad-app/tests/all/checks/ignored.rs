@@ -95,7 +95,7 @@ fn a_new_tag_place_page_or_location_leaves_a_row_ignored() {
     ignore(&mut d, Kind::LoadShorted, "-K91", "");
     d.run("setprop", json!({"device": k["device"], "key": "tag", "value": "-K77"}));
     d.run("setprop", json!({"device": k["device"], "key": "location", "value": "+CP1"}));
-    d.run("designationedit", json!({"aspect": "location", "code": "+CP1", "to": "+CAB7"}));
+    d.run("designationedit", json!({"aspect": "location", "tag": "+CP1", "to": "+CAB7"}));
     let page = d.h.state().panel.active.unwrap().hex();
     d.run("pageprops", json!({"page": page, "number": "77"}));
     let handles = symbols(&mut d, &k["device"]);

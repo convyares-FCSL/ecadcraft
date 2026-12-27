@@ -280,11 +280,7 @@ pub(crate) fn measure(path: &Path, runs: usize, scratch: &Path) -> Result<Measur
         let mut renamebench = Vec::new();
         let mut mergebench = Vec::new();
         for i in 0..runs {
-            renamebench.push(timed(
-                &mut s,
-                "designationedit",
-                json!({"aspect": "location", "code": format!("+R{i}"), "to": format!("+R{}", i + 1)}),
-            )?);
+            renamebench.push(timed(&mut s, "designationedit", json!({"aspect": "location", "tag": format!("+R{i}"), "to": format!("+R{}", i + 1)}))?);
             run(&mut s, "setlocation", json!({"devices": users, "value": format!("+M{i}")}))?;
             mergebench.push(timed(
                 &mut s,

@@ -25,19 +25,19 @@ pub(crate) fn required_aspect(aspect: Option<Aspect>) -> Result<Aspect, CmdError
     aspect.ok_or(CmdError::input("`aspect` is required: \"function\" or \"location\""))
 }
 
-/// The entry `text` (a key or a code) names; `field` is the parameter it came from.
+/// The entry `text` (a key or a tag) names; `field` is the parameter it came from.
 fn named(doc: &Document, a: Aspect, text: Option<&str>, field: &str) -> Result<Entry, CmdError> {
-    let t = text.ok_or_else(|| CmdError::input(format!("`{field}` (a key or a code such as {}) is required", designations::example(a))))?;
+    let t = text.ok_or_else(|| CmdError::input(format!("`{field}` (a key or a tag such as {}) is required", designations::example(a))))?;
     designations::lookup(doc, a, t)?
         .ok_or_else(|| CmdError::not_found("designation", format!("{} is not in the project's list of {}.", t.trim(), a.plural())))
 }
 
-/// The entry `key`, else `code`, names.
+/// The entry `key`, else `tag`, names.
 ///
 /// # Errors
 /// Neither given, or no entry has it.
-pub(crate) fn named_key_or_code(doc: &Document, a: Aspect, key: Option<&str>, code: Option<&str>) -> Result<Entry, CmdError> {
-    if key.is_some() { named(doc, a, key, "key") } else { named(doc, a, code, "code") }
+pub(crate) fn named_key_or_tag(doc: &Document, a: Aspect, key: Option<&str>, tag: Option<&str>) -> Result<Entry, CmdError> {
+    if key.is_some() { named(doc, a, key, "key") } else { named(doc, a, tag, "tag") }
 }
 
 /// A description as typed: trimmed; empty clears it.
@@ -101,7 +101,7 @@ impl Draft {
 
     /// Put entry `id` under `parent`.
     fn put_under(&mut self, id: u128, parent: Option<u128>) -> Result<(), CmdError> {
-        self.modify(id, |e| e.with(parent, e.code().clone(), e.descriptions().clone()))
+        self.modify(id, |e| e.with(parent, e.tag().clone(), e.descriptions().clone()))
     }
 
     /// The ops, once the tree they leave holds.
@@ -136,8 +136,8 @@ impl ListPlan {
 
     fn outcome(self) -> Outcome<DesignationChanged> {
         let changed = !self.ops.is_empty();
-        let Entry { key, code, designation, .. } = self.entry;
-        let reply = DesignationChanged { changed, key, code, designation };
+        let Entry { key, tag, designation, .. } = self.entry;
+        let reply = DesignationChanged { changed, key, tag, designation };
         if changed { Outcome::edit(self.label, self.ops, reply) } else { Outcome::answer(reply) }
     }
 }
@@ -170,14 +170,14 @@ pub(crate) fn plan_add(
 /// A `designationedit` call, as given.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub(crate) struct EditInput {
-    /// The entry's key; with it, `code` is the new code.
+    /// The entry's key; with it, `tag` is the new tag.
     pub key: Option<String>,
-    /// The new code (with `key`), or the entry (without).
-    pub code: Option<String>,
-    /// The new code (without `key`).
+    /// The new tag (with `key`), or the entry (without).
+    pub tag: Option<String>,
+    /// The new tag (without `key`).
     pub to: Option<String>,
     /// The old name of `to`.
-    pub new_code: Option<String>,
+    pub new_tag: Option<String>,
     /// The new description: `Some(None)` clears it.
     pub description: Option<Option<String>>,
     /// The language of `description` (else the drawing language).
@@ -185,20 +185,20 @@ pub(crate) struct EditInput {
 }
 
 /// `designationedit`: rename an entry's own level (one op: everything storing its key, or that of an entry under it,
-/// shows the new code) and describe it.
+/// shows the new tag) and describe it.
 ///
 /// # Errors
-/// No entry named, a code that does not read or an entry beside it has (merge instead), a designation in another
+/// No entry named, a tag that does not read or an entry beside it has (merge instead), a designation in another
 /// place of the tree (move instead), or a description that does not read.
 pub(crate) fn plan_edit(doc: &Document, a: Aspect, edit: EditInput) -> Result<ListPlan, CmdError> {
-    // With `key`, `code` is the new code; without it, `code` names the entry and `to` (or
-    // `new_code`) is the new one.
-    let (named_code, new_code) = if edit.key.is_some() { (None, edit.code) } else { (edit.code, edit.to.or(edit.new_code)) };
-    let e = named_key_or_code(doc, a, edit.key.as_deref(), named_code.as_deref())?;
+    // With `key`, `tag` is the new tag; without it, `tag` names the entry and `to` (or
+    // `new_tag`) is the new one.
+    let (named_tag, new_tag) = if edit.key.is_some() { (None, edit.tag) } else { (edit.tag, edit.to.or(edit.new_tag)) };
+    let e = named_key_or_tag(doc, a, edit.key.as_deref(), named_tag.as_deref())?;
     let (id, mut draft) = (id_of(&e), Draft::new(doc, a));
     let tree = draft.tree();
-    let mut code = designations::list_code(&e.code)?;
-    if let Some(t) = new_code.as_deref() {
+    let mut tag = designations::list_tag(&e.tag)?;
+    if let Some(t) = new_tag.as_deref() {
         let typed = Typed::read(doc, a, t)?;
         let parent = e.parent.as_deref().and_then(designations::raw);
         // The full designation may be typed where it differs in its last level only.
@@ -210,9 +210,9 @@ pub(crate) fn plan_edit(doc: &Document, a: Aspect, edit: EditInput) -> Result<Li
                     e.designation
                 )));
             }
-            code = last.clone();
+            tag = last.clone();
         }
-        if let Some(other) = tree.child(parent, code.as_str()).filter(|x| *x != id) {
+        if let Some(other) = tree.child(parent, tag.as_str()).filter(|x| *x != id) {
             return Err(CmdError::refused(format!("{} is already in the list. Merge {} into it instead?", tree.designation(other), e.designation)));
         }
     }
@@ -223,10 +223,10 @@ pub(crate) fn plan_edit(doc: &Document, a: Aspect, edit: EditInput) -> Result<Li
     let language = edit.language.unwrap_or(draft.language);
     draft.modify(id, |x| {
         let descriptions = description.map_or_else(|| x.descriptions().clone(), |d| designations::described(x, language, d));
-        x.with(x.raw_parent(), code, descriptions)
+        x.with(x.raw_parent(), tag, descriptions)
     })?;
     ListPlan::of(draft, id, |now| {
-        if now.code == e.code {
+        if now.tag == e.tag {
             format!("Describe {} {}", a.word(), e.designation)
         } else {
             format!("Rename {} {} → {}", a.word(), e.designation, now.designation)
@@ -238,7 +238,7 @@ pub(crate) fn plan_edit(doc: &Document, a: Aspect, edit: EditInput) -> Result<Li
 /// stores an entry stores its key, so nothing else is written.
 ///
 /// # Errors
-/// No entry named, a parent inside the entry itself, or a parent that already has an entry with its code.
+/// No entry named, a parent inside the entry itself, or a parent that already has an entry with its tag.
 pub(crate) fn plan_move(doc: &Document, a: Aspect, from: &str, parent: Option<&str>) -> Result<ListPlan, CmdError> {
     let e = named(doc, a, Some(from), "from")?;
     let parent = parent.map(|p| named(doc, a, Some(p), "parent")).transpose()?;
@@ -252,9 +252,9 @@ pub(crate) fn plan_move(doc: &Document, a: Aspect, from: &str, parent: Option<&s
             format!("{} cannot go under {}, which is inside it.", e.designation, p.designation)
         }));
     }
-    if tree.child(to, &e.code).is_some_and(|x| x != id) {
+    if tree.child(to, &e.tag).is_some_and(|x| x != id) {
         let there = parent.as_ref().map_or("The top level", |p| p.designation.as_str());
-        return Err(CmdError::refused(format!("{there} already has {}. Merge them instead?", e.code)));
+        return Err(CmdError::refused(format!("{there} already has {}. Merge them instead?", e.tag)));
     }
     draft.put_under(id, to)?;
     ListPlan::of(draft, id, |now| format!("Move {} {} → {}", a.word(), e.designation, now.designation))
@@ -287,12 +287,12 @@ pub struct Merged {
     pub label: String,
     /// The key of the entry kept.
     pub key: String,
-    /// Every pair merged: the two named, then the entries under them that share a code.
+    /// Every pair merged: the two named, then the entries under them that share a tag.
     pub pairs: Vec<MergedPair>,
 }
 
 /// `designationmerge`: every user of `from` takes `into`'s key, what is under `from` goes under `into` (an entry
-/// whose code one there has is merged into that one, the same way), and `from` is removed, in one transaction.
+/// whose tag one there has is merged into that one, the same way), and `from` is removed, in one transaction.
 /// `uses` is caught up with `doc`.
 ///
 /// # Errors
@@ -316,7 +316,7 @@ pub fn plan_merge(doc: &Document, uses: &Uses, a: Aspect, from: &str, into: &str
         i += 1;
         for child in tree.children(Some(f)) {
             // Entries that go away take nothing in.
-            let twin = tree.child(Some(t), tree.code(child).unwrap_or_default()).filter(|x| *x != child && pairs.iter().all(|(gone, _)| gone != x));
+            let twin = tree.child(Some(t), tree.tag(child).unwrap_or_default()).filter(|x| *x != child && pairs.iter().all(|(gone, _)| gone != x));
             match twin {
                 Some(x) => pairs.push((child, x)),
                 None => moves.push((child, t)),
@@ -363,7 +363,7 @@ pub fn plan_merge(doc: &Document, uses: &Uses, a: Aspect, from: &str, into: &str
             draft.modify(*t, |x| {
                 let mut descriptions = gone.descriptions().clone();
                 descriptions.extend(x.descriptions().clone());
-                x.with(x.raw_parent(), x.code().clone(), descriptions)
+                x.with(x.raw_parent(), x.tag().clone(), descriptions)
             })?;
         }
         draft.remove(*f)?;
@@ -478,16 +478,16 @@ pub(crate) fn plan_remove_unused(doc: &Document, uses: &Uses, only: Option<Aspec
     Ok((ops, gone))
 }
 
-/// `designationremove {aspect, key | code, children?}`: the ops removing an entry nothing uses, with everything under
+/// `designationremove {aspect, key | tag, children?}`: the ops removing an entry nothing uses, with everything under
 /// it when `children`, and the full designations removed.
 ///
 /// # Errors
 /// No entry named; it, or an entry under it, is used or has an enclosure; or it has entries under it and `children`
 /// is not said.
 pub(crate) fn plan_remove(
-    doc: &Document, uses: &Uses, a: Aspect, key: Option<&str>, code: Option<&str>, children: bool,
+    doc: &Document, uses: &Uses, a: Aspect, key: Option<&str>, tag: Option<&str>, children: bool,
 ) -> Result<(Vec<Op>, Vec<String>), CmdError> {
-    let e = named_key_or_code(doc, a, key, code)?;
+    let e = named_key_or_tag(doc, a, key, tag)?;
     let mut draft = Draft::new(doc, a);
     let tree = draft.tree();
     let going: Vec<Entry> = tree.entries().into_iter().filter(|x| tree.is_under(id_of(x), id_of(&e))).collect();
@@ -557,8 +557,8 @@ pub struct DesignationRow {
     pub parent: Option<String>,
     /// How many levels stand above it.
     pub depth: usize,
-    /// The code of its own level: "=F1", "+CP1".
-    pub code: String,
+    /// The tag of its own level: "=F1", "+CP1".
+    pub tag: String,
     /// Its full designation, as everything shows it: "+SITE+ROOM+CP1".
     pub designation: String,
     /// What it is, as the drawing shows it: in the drawing language, else the first there is.
@@ -708,7 +708,7 @@ pub fn rows(doc: &Document, uses: &Uses, only: Option<Aspect>) -> DesignationsRe
                     key: e.key,
                     parent: e.parent,
                     depth: e.depth,
-                    code: e.code,
+                    tag: e.tag,
                     designation: e.designation,
                     description: e.description,
                     descriptions: e.descriptions.into_iter().map(|(l, d)| (l, d.to_string())).collect(),
@@ -724,7 +724,7 @@ pub fn rows(doc: &Document, uses: &Uses, only: Option<Aspect>) -> DesignationsRe
             })
             .collect();
         // Stored keys with no entry (only merges of branches make them).
-        let missing = uses.keys(a).filter(|k| designations::code_of(doc, a, k).is_none()).map(str::to_string).collect();
+        let missing = uses.keys(a).filter(|k| designations::designation_of(doc, a, k).is_none()).map(str::to_string).collect();
         let list = Some(DesignationList { entries, missing });
         match a {
             Aspect::Function => out.functions = list,
@@ -734,7 +734,7 @@ pub fn rows(doc: &Document, uses: &Uses, only: Option<Aspect>) -> DesignationsRe
     out
 }
 
-/// The project's functions and locations in tree order, each with its key, its parent's key, its own code, its full
+/// The project's functions and locations in tree order, each with its key, its parent's key, its own tag, its full
 /// designation, its description and what uses it. Read only.
 #[derive(Serialize, Deserialize, JsonSchema, Default)]
 #[serde(deny_unknown_fields)]
@@ -801,8 +801,8 @@ pub struct DesignationChanged {
     pub changed: bool,
     /// The entry's key.
     pub key: String,
-    /// The code of its own level after the call.
-    pub code: String,
+    /// The tag of its own level after the call.
+    pub tag: String,
     /// Its full designation after the call.
     pub designation: String,
 }
@@ -815,8 +815,8 @@ impl Reply for DesignationChanged {}
 pub struct AddParams {
     /// Function or location.
     pub aspect: Aspect,
-    /// The code, or a full designation: "=F1", "+CP1", "+SITE+ROOM+CP1".
-    pub code: String,
+    /// The tag, or a full designation: "=F1", "+CP1", "+SITE+ROOM+CP1".
+    pub tag: String,
     /// The entry to add it under: its key or designation (default: the top level).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub parent: Option<String>,
@@ -844,13 +844,13 @@ impl Generic for Designationadd {
     }
 
     fn run(p: AddParams, cx: &mut Cx<'_>) -> Result<Outcome<DesignationChanged>, CmdError> {
-        Ok(plan_add(cx.doc, cx.ids, p.aspect, &p.code, p.parent.as_deref(), p.description.as_deref(), p.language)?.outcome())
+        Ok(plan_add(cx.doc, cx.ids, p.aspect, &p.tag, p.parent.as_deref(), p.description.as_deref(), p.language)?.outcome())
     }
 }
 
 /// Moves an entry, with everything under it, under another (`parent`), or to the top level (`"parent": null`).
 /// Everything that stores one of them shows its new full designation. One transaction; refused inside itself, and
-/// where the parent already has an entry with its code: merge instead.
+/// where the parent already has an entry with its tag: merge instead.
 #[derive(Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct MoveParams {
@@ -886,27 +886,27 @@ impl Generic for Designationmove {
     }
 }
 
-/// Renames or describes an entry: `{aspect, key, code?, description?}` (`code` is the new code), or `{aspect,
-/// code, to, description?}` (`code` names the entry, `to` is the new code). The new code is that of its own level
+/// Renames or describes an entry: `{aspect, key, tag?, description?}` (`tag` is the new tag), or `{aspect,
+/// tag, to, description?}` (`tag` names the entry, `to` is the new tag). The new tag is that of its own level
 /// ("+CP10"); it stays under its parent. Everything that stores the key, or that of an entry under it, shows the new
-/// code. One transaction; a code an entry beside it has is refused: merge instead.
+/// tag. One transaction; a tag an entry beside it has is refused: merge instead.
 #[derive(Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct EditParams {
     /// Function or location.
     pub aspect: Aspect,
-    /// The entry's key; with it, `code` is the new code.
+    /// The entry's key; with it, `tag` is the new tag.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub key: Option<String>,
-    /// The new code (with `key`), or the entry's designation (without).
+    /// The new tag (with `key`), or the entry's designation (without).
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub code: Option<String>,
-    /// The new code (without `key`).
+    pub tag: Option<String>,
+    /// The new tag (without `key`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub to: Option<String>,
     /// The old name of `to`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub new_code: Option<String>,
+    pub new_tag: Option<String>,
     /// The description in `language`, or null to clear it; those in other languages stay.
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
     pub description: Option<Option<String>>,
@@ -931,13 +931,13 @@ impl Generic for Designationedit {
     }
 
     fn run(p: EditParams, cx: &mut Cx<'_>) -> Result<Outcome<DesignationChanged>, CmdError> {
-        let edit = EditInput { key: p.key, code: p.code, to: p.to, new_code: p.new_code, description: p.description, language: p.language };
+        let edit = EditInput { key: p.key, tag: p.tag, to: p.to, new_tag: p.new_tag, description: p.description, language: p.language };
         Ok(plan_edit(cx.doc, p.aspect, edit)?.outcome())
     }
 }
 
 /// Every user of `from` takes `into`, what is under `from` goes under `into`, and `from` is removed. An entry under
-/// `from` whose code one under `into` has is merged into that one the same way. One transaction; refused when two
+/// `from` whose tag one under `into` has is merged into that one the same way. One transaction; refused when two
 /// entries merged both have an enclosure.
 #[derive(Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
@@ -957,7 +957,7 @@ pub struct DesignationmergeReply {
     pub changed: bool,
     /// The kept entry's key.
     pub key: String,
-    /// Every pair merged: the two named, then the entries under them that share a code.
+    /// Every pair merged: the two named, then the entries under them that share a tag.
     pub merged: Vec<MergedPair>,
 }
 impl Reply for DesignationmergeReply {}
@@ -980,7 +980,7 @@ impl Generic for Designationmerge {
     }
 }
 
-/// Removes an entry nothing uses (`{aspect, key | code}`), with everything under it when `children` is true, or
+/// Removes an entry nothing uses (`{aspect, key | tag}`), with everything under it when `children` is true, or
 /// every entry nothing uses (`{aspect?, unused: true}`; one stays while an entry under it is used). One transaction.
 #[derive(Serialize, Deserialize, JsonSchema, Default)]
 #[serde(deny_unknown_fields)]
@@ -993,7 +993,7 @@ pub struct RemoveParams {
     pub key: Option<String>,
     /// The entry's designation.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub code: Option<String>,
+    pub tag: Option<String>,
     /// Remove everything under the entry too (default: an entry with others under it is refused).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub children: Option<bool>,
@@ -1042,7 +1042,7 @@ impl Generic for Designationremove {
             return Ok(Outcome::edit(label, ops, DesignationremoveReply { changed: true, removed }));
         }
         let a = required_aspect(p.aspect)?;
-        let (ops, removed) = plan_remove(doc, cx.uses(), a, p.key.as_deref(), p.code.as_deref(), p.children == Some(true))?;
+        let (ops, removed) = plan_remove(doc, cx.uses(), a, p.key.as_deref(), p.tag.as_deref(), p.children == Some(true))?;
         let label = format!("Remove {} {}", a.word(), removed.first().map_or("", String::as_str));
         Ok(Outcome::edit(label, ops, DesignationremoveReply { changed: true, removed }))
     }

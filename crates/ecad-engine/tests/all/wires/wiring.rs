@@ -478,7 +478,7 @@ fn a_wires_properties_show_and_edit_its_net() {
     assert_eq!(row(&v, "wire_number").value, number(&h.doc(), a).unwrap());
     assert_eq!(row(&v, "wire_number_fixed").value, "no");
     let pot = row(&v, "potential");
-    assert!(pot.value == "24V (continuation)" && pot.inherited, "{pot:?}");
+    assert!(pot.value == "24V (reference)" && pot.inherited, "{pot:?}");
     let cs = row(&v, "size");
     // The defaults are the 24 V DC wire type's.
     assert!(cs.value == "0.5 (24 V DC)" && cs.inherited, "{cs:?}");
@@ -1138,13 +1138,15 @@ fn same_reports_as_built(h: &mut H) {
     h.checks_as_built("wiring");
 }
 
-/// Each core is one wire connected at both ends, so `cablecontinue` has nothing to continue and is
+/// Each core is one wire connected at both ends, so `addreference` has nothing to continue and is
 /// refused, naming the cable; nothing is written.
 #[test]
 fn cablecontinue_on_cores_connected_at_both_ends_is_refused() {
     let mut f = w04(0x7032_0140);
     let head = f.h.head();
-    let m = f.h.run("cablecontinue", json!({"cable": f.cable.hex(), "at": [300, 70], "toward": [350, 70]})).unwrap_err();
+    let m =
+        f.h.run("addreference", json!({"cable": f.cable.hex(), "direction": "from", "link": "auto", "at": [300, 70], "toward": [350, 70]}))
+            .unwrap_err();
     assert!(m.contains("-W04"), "{m}");
     assert_eq!(f.h.head(), head);
 }

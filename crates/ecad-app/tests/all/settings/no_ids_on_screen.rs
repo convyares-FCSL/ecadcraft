@@ -102,7 +102,7 @@ fn no_accessible_name_on_the_demo_looks_like_an_id() {
     h.state_mut().open_new_page_picker(None, false, None, None);
     h.run_steps(3);
     seen.push(("+ page", ids_on_screen(&h)));
-    for section in Section::ALL.into_iter().chain([Section::Developer]) {
+    for section in Section::ALL.into_iter().chain([Section::Everyday, Section::Developer]) {
         h.state_mut().open_settings(section);
         h.run_steps(4);
         seen.push(("settings", ids_on_screen(&h)));

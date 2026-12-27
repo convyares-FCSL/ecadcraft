@@ -110,6 +110,22 @@ pub struct NetRow {
     pub on: Option<(DeviceId, Option<usize>)>,
 }
 
+/// Where a go-to in the PLC list lands.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct Wanted {
+    slot: DeviceId,
+    /// The channel, by its index; `None` for the slot itself.
+    index: Option<u32>,
+    /// Its PLC variable cell opens for typing.
+    edit: bool,
+}
+
+impl Wanted {
+    fn channel(self) -> Option<IoKey> {
+        self.index.map(|i| (self.slot, i))
+    }
+}
+
 /// What a pick in the Network view goes to.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub enum NetAt {
@@ -750,8 +766,10 @@ pub struct IoView {
     pending: Option<(IoKey, ColumnId)>,
     /// A row to select once the table shows its slot.
     pending_reveal: Option<IoKey>,
-    /// The channel whose PLC variable cell opens at the next sync, wherever its slot is.
-    wanted: Option<IoKey>,
+    /// The slot or channel to go to at the next sync, wherever its slot is.
+    wanted: Option<Wanted>,
+    /// The device whose row of the Network view to go to at the next sync.
+    wanted_net: Option<DeviceId>,
     /// `Slots 06 / 32 · Power 200 mA / 3 A`: the node's slots used of those it has, and the backplane current
     /// its slots draw of what others of them supply (only when a supply is stored).
     pub slots_line: String,
@@ -878,6 +896,7 @@ impl Default for IoView {
             pending: None,
             pending_reveal: None,
             wanted: None,
+            wanted_net: None,
             slots_line: String::new(),
             backplane_line: String::new(),
             slot_limit: String::new(),
@@ -1042,7 +1061,7 @@ impl IoView {
             self.focus = Focus::Node;
         }
         self.chip = new.clone().or(keep).and_then(|k| self.chips.iter().position(|c| same_chip(c, &k))).unwrap_or(0);
-        let wanted = self.wanted.and_then(|(c, _)| plc.slots.get(&c));
+        let wanted = self.wanted.and_then(|w| plc.slots.get(&w.slot));
         if let Some(slot) = wanted {
             let node = match slot.node {
                 ecad_electrical::plc::node::NodeRef::Node(r) => Some(r),
@@ -1081,7 +1100,7 @@ impl IoView {
     fn apply_scope(&mut self, slots: &[DeviceId]) {
         let only = if self.all_slots { None } else { self.selected_slot() };
         // The page of the rows that holds the channel wanted.
-        if let Some(k) = self.wanted
+        if let Some(k) = self.wanted.and_then(Wanted::channel)
             && self.source.per_page > 0
             && let Some(at) = self.source.by_slot.get(&k.0).and_then(|keys| keys.iter().position(|x| *x == k))
         {
@@ -1100,18 +1119,40 @@ impl IoView {
         if let Some(k) = self.pending_reveal.take() {
             self.table.reveal(&[k]);
         }
-        if let Some(k) = self.wanted.take() {
-            self.table.reveal(&[k]);
-            self.table.start_edit(&self.source, k, PLC_VARIABLE);
+        if let Some((w, k)) = self.wanted.take().and_then(|w| Some((w, w.channel()?))) {
+            self.table.go_to(&self.source, &[k]);
+            if w.edit {
+                self.table.start_edit(&self.source, k, PLC_VARIABLE);
+            }
         }
     }
 
     /// Open the PLC variable cell of channel `i` of slot `c` for typing, at its node and slot.
     pub fn edit_variable(&mut self, c: DeviceId, i: u32) {
-        self.wanted = Some((c, i));
+        self.go_to(Wanted { slot: c, index: Some(i), edit: true });
+    }
+
+    /// Show channel `i` of slot `c` picked, at its node and slot.
+    pub(crate) fn show_channel(&mut self, c: DeviceId, i: u32) {
+        self.go_to(Wanted { slot: c, index: Some(i), edit: false });
+    }
+
+    /// Show slot `c` picked, at its node.
+    pub(crate) fn show_slot_of_any(&mut self, c: DeviceId) {
+        self.go_to(Wanted { slot: c, index: None, edit: false });
+    }
+
+    /// Show the row of `device` picked in the Network view.
+    pub(crate) fn show_on_network(&mut self, device: DeviceId) {
+        self.wanted_net = Some(device);
+        self.built = None;
+    }
+
+    fn go_to(&mut self, to: Wanted) {
+        self.wanted = Some(to);
         self.all_slots = false;
         self.source.unfold = true;
-        self.focus = Focus::Channel;
+        self.focus = if to.index.is_some() { Focus::Channel } else { Focus::Slot };
         self.table.query.clear();
         if let Some(folded) = self.folded.get_mut(CHANNELS) {
             *folded = false;
@@ -1290,6 +1331,15 @@ impl IoView {
         self.net_cables = ecad_electrical::devices::network_page::listed(doc);
         if self.net.set(rows) {
             self.net_table.update(&self.net, Changed::All);
+        }
+        if let Some(d) = self.wanted_net.take()
+            && let Some(i) = self.net.rows.iter().position(|r| r.on.as_ref().is_some_and(|(on, _)| *on == d))
+        {
+            self.net_table.go_to(&self.net, &[i]);
+            if let Some(NetAt::Chip(chip)) = self.net.rows.get(i).map(|r| r.at.clone()) {
+                self.choose_chip(chip);
+                self.focus = Focus::Node;
+            }
         }
         let chip = self.chips.get(self.chip).cloned();
         self.node_net = self
@@ -1955,8 +2005,10 @@ impl IoView {
         let fit = |h: f32| (((h - ecad_widgets::tokens::space::M) / TABLE_ROW_PX).floor() as usize).saturating_sub(1).max(1);
         let per_page = if self.source.total > fit(room) { fit(room - PAGER_PX) } else { 0 };
         if per_page != self.source.per_page {
-            // A cell just opened stays on the page shown.
-            self.wanted = self.table.edit.as_ref().filter(|e| e.col == PLC_VARIABLE).map(|e| e.key);
+            // A cell just opened, or the channel picked, stays on the page shown.
+            let edited = self.table.edit.as_ref().filter(|e| e.col == PLC_VARIABLE).map(|e| e.key);
+            let stays = edited.or_else(|| self.picked_key());
+            self.wanted = stays.map(|(slot, i)| Wanted { slot, index: Some(i), edit: edited.is_some() });
             self.source.per_page = per_page;
             self.reorder = true;
             ui.ctx().request_repaint();

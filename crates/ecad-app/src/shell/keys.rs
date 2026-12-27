@@ -28,9 +28,9 @@ pub(crate) use crate::shell::runtime::{escape_pressed, take_escape};
 
 /// The function keys that work everywhere, Home included, taken before the drawing engine sees them
 /// (it has its own use for each): F12 shows Home or goes back to the project, F10 opens or closes
-/// the Agent panel, F1 opens Help (Home's Learn view, until guides open in ECAD), Ctrl+N, Ctrl+O and Ctrl+, are File's New
-/// project and Open project and the gear's Settings, and Ctrl+S says how the work is kept. While Settings or a dialog is
-/// shown, New, Open and Settings wait until it is closed.
+/// the Agent panel, F1 opens Help (Home's Learn view, until guides open in ECAD), Ctrl+N, Ctrl+O, Ctrl+P and Ctrl+, are File's New
+/// project, Open project and Print and the gear's Settings, and Ctrl+S says how the work is kept. While Settings or a dialog is
+/// shown, New, Open, Print and Settings wait until it is closed.
 pub(crate) fn function_keys(t: &mut App, ctx: &egui::Context) {
     let take = |id: &str| keymap::take(ctx, id);
     if take("home") && t.project_open() {
@@ -42,10 +42,13 @@ pub(crate) fn function_keys(t: &mut App, ctx: &egui::Context) {
         let open = t.agent_panel_open();
         t.set_agent_panel(!open);
     }
+    if take("agent_control") && crate::agent::control_bar::shown(&t.agent) {
+        t.agent_control_toggle();
+    }
     if take("help") {
         t.open_help();
     }
-    let (new, open, settings) = (take("new_project"), take("open_project"), take("settings"));
+    let (new, open, settings, print) = (take("new_project"), take("open_project"), take("settings"), take("print"));
     if !t.shell.settings_open && ctx.memory(|m| m.top_modal_layer().is_none()) {
         if new {
             t.ask_new_project();
@@ -53,6 +56,8 @@ pub(crate) fn function_keys(t: &mut App, ctx: &egui::Context) {
             t.panel_action(crate::pages::project_panel::Action::OpenProject);
         } else if settings {
             t.open_settings_where_chosen();
+        } else if print {
+            t.open_print_here();
         }
     }
     // A press out of habit is answered; nothing is written.
@@ -109,12 +114,15 @@ pub(crate) fn handle(t: &mut App, ctx: &egui::Context, slots: &Slots) {
     take_tab(Modifiers::CTRL);
     // Undo and redo in every workspace, also while a table has the keys (a Potentials or Cables cell just typed):
     // only a text box keeps Ctrl+Z for its own text.
-    if t.project.is_some() && !text_box_has_keyboard(ctx) && !library_builder_owns(t, ctx, slots) {
+    if t.project.is_some() && !text_box_has_keyboard(ctx) && !library_draft_owns(t, ctx, slots) {
         history_keys(t, ctx);
     }
     // Delete and Duplicate act on the row picked in a list, also while its table has the keys.
     if !t.shell.state.workspace.shows_page(t.shell.state.tab()) && t.project.is_some() && list_has_keys(t, ctx, slots) {
         crate::shell::ribbon::run_row_keys(t, ctx);
+        if t.strips_shown() && t.terminal_row_picked().is_some() && t.cad.take_copy() {
+            t.copy_terminals();
+        }
         if t.strips_shown()
             && let Some(text) = t.cad.take_pasted_text(ctx)
         {
@@ -131,6 +139,10 @@ pub(crate) fn handle(t: &mut App, ctx: &egui::Context, slots: &Slots) {
         && ctx.pointer_hover_pos().is_some_and(|p| slots.main.contains(p))
     {
         b.keys(ctx);
+        return;
+    }
+    if t.shell.state.workspace == Workspace::Library && title_block_shown(t) && t.library.tb.has_pointer(ctx) {
+        t.library.tb.keys(ctx);
         return;
     }
     let draw = t.shell.state.workspace.shows_page(t.shell.state.tab());
@@ -235,9 +247,21 @@ fn list_has_keys(t: &App, ctx: &egui::Context, slots: &Slots) -> bool {
     !elsewhere && !text_box_has_keyboard(ctx) && !t.cad.session.prompting() && ctx.memory(|m| m.top_modal_layer().is_none())
 }
 
-/// Whether the symbol builder takes Ctrl+Z for its draft: the pointer is over it in the Library.
-fn library_builder_owns(t: &App, ctx: &egui::Context, slots: &Slots) -> bool {
-    t.shell.state.workspace == Workspace::Library && t.library.builder.is_some() && ctx.pointer_hover_pos().is_some_and(|p| slots.main.contains(p))
+/// Whether a draft of the Library takes Ctrl+Z: the pointer is over the symbol builder, or over a title block that can be
+/// changed.
+fn library_draft_owns(t: &App, ctx: &egui::Context, slots: &Slots) -> bool {
+    if t.shell.state.workspace != Workspace::Library {
+        return false;
+    }
+    match &t.library.builder {
+        Some(_) => ctx.pointer_hover_pos().is_some_and(|p| slots.main.contains(p)),
+        None => title_block_shown(t) && t.library.tb.has_pointer(ctx) && t.library.tb.draft.as_ref().is_some_and(|d| !d.builtin),
+    }
+}
+
+/// Whether the title block editor is what the Library shows.
+fn title_block_shown(t: &App) -> bool {
+    t.library.builder.is_none() && t.library.browser.tab == crate::library::browser::LibraryTab::TitleBlocks
 }
 
 /// Undo and redo (by default Ctrl+Z, and Ctrl+Y or Ctrl+Shift+Z), in every workspace. They work while a tool runs (as

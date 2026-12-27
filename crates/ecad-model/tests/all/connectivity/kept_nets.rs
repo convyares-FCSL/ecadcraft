@@ -75,7 +75,7 @@ fn point(owner: impl Into<ecad_model::ConnectionPointOwner>, key: Option<&str>, 
 }
 
 fn continuation(name: Option<&str>) -> Aid {
-    Aid::Continuation { name: name.map(|n| n.parse().unwrap()), caption: None }
+    Aid::Continuation { name: name.map(|n| n.parse().unwrap()), caption: None, direction: None }
 }
 
 /// What a net holds: its points, wires and routes.

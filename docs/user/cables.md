@@ -48,14 +48,14 @@ Right-click the slash for the cable's wheel:
 
 | Slot | Does |
 | --- | --- |
-| **Cable view** (top) | Switches between traditional and fan ([below](#traditional-and-fan-view)) |
-| **Continue** | Continues the cable on another page ([References](references.md)) |
-| **Go to reference** | Goes to the cable's other end on another page |
-| **Show row** | Opens its row in Project ▸ Cables |
-| **Delete** (bottom) | Deletes the cable; its wires stay |
-| **Join** | Moves where the fan's trunk joins an end |
-| **Core labels** | Gives each core a number or colour |
-| **Add reference** | Marks where the cable leaves the page |
+| **Edit tag** (top) | Asks for the cable's tag in a small box. **Core labels** beside it gives each core a number or colour |
+| **Cable view** | Switches between traditional, fan and text ([below](#traditional-and-fan-view)) |
+| **Go to reference** (right) | Goes to the cable's other end on another page |
+| **Show row** | Opens Wiring ▸ Cables with its row picked |
+| **Properties** (bottom) | Opens the right panel on the cable |
+| **Delete** (bottom left) | Deletes the cable; its wires stay |
+| **Scoot** (left) | Slides its mark along the wires |
+| **Add reference** (top left) | Says that the cable goes on elsewhere, or arrives from there ([References](references.md#add-a-reference)). **Join** beside it moves where the fan's trunk joins an end |
 
 - **Add a wire:** the wire wheel's **Add to cable**. Rest on the slot for the list of cables, each with its tag,
   type and how many cores are spare (`-W05  H07RN-F 5G1.5 · 3 spare`), and click one: the wire takes that cable's
@@ -63,7 +63,8 @@ Right-click the slash for the cable's wheel:
   that core. By keyboard, Tab and the arrows walk the list: Right goes into a cable's cores, Left comes back and Enter
   picks. A core marked **Spare** is left open on purpose: it is never
   offered and no wire takes it. A cable with no core to take is listed but can't be picked. A
-  click on the slot itself makes a new cable with the wire. Typed: `cableadd {"wires":["<id>"]}`, with `"cable":"<id>"` for a cable that exists and
+  click on the slot itself makes a new cable with the wire. With several wires picked, **Add to cable** in the panel of the ribbon's **Cable** asks for the
+  tag: that of a cable there is, or a new one. Typed: `cableadd {"wires":["<id>"]}`, with `"cable":"<id>"` for a cable that exists and
   `"cores":["3"]` for the core each wire takes.
 - **Take a wire off:** **Take off cable** on its wheel, where **Add to cable** stands for a wire in no cable; also in Ctrl+Space. The wire,
   its number and its lines stay; its core is spare again and leaves the slash. Typed:
@@ -134,7 +135,7 @@ no slash, or in traditional view. Each is a library symbol (**Twisted pair** and
 the Symbol library), drawn on the cable and never a device: it has no connection points, so the cores, their nets and
 the wire list stay exactly as they were, and the cores still list under the cable.
 
-- **Draw one:** pick **Cable mark** under **Cable** on the Draw ribbon (or **Twisted pair** or **Cable screen** in the Symbol
+- **Draw one:** pick **Twist or screen mark** in the panel under the ribbon's **Cable** (or **Twisted pair** or **Cable screen** in the Symbol
   library, or Ctrl+Space ▸ **Cable mark**), then click
   between the two cores. **Twist**, **Screen** and **All cores** at the prompt switch between them; the tool stays on
   until Enter.
@@ -422,8 +423,9 @@ right (**Move up**, **Move down**, **Fold**). The order and the folds are rememb
   moves the rows. Cable, Cable type and Length are typed in
   their cells. **Cable type** is one of the project's cable types, by name (the demo has three, `H07RN-F 3G1.5`,
   `H07RN-F 4G1.5` and `H07RN-F 5G2.5`); a name that is no cable type is refused, and a new one is made in
-  **Settings ▸ Standards ▸ Cable types**. The table shows a page at a time,
-  ten cables at first, with **Prev**, the page numbers and **Next** under it; **…** ▸ **5**, **10**, **15**
+  **Settings ▸ Standards ▸ Cable types**. A click on a column's
+  heading sorts every cable by it, whatever page is shown. The table shows a page at a time,
+  ten cables at first, with the page numbers under it; **…** ▸ **5**, **10**, **15**
   or **20 a page** sets how many, and fewer leaves more room for the cores.
 - **Detail**: the picked cable drawn end to end, its name in the head: its two ends, each core in its colour
   through to its connection point, and an open end in red.

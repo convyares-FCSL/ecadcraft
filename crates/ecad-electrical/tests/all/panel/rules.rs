@@ -8,7 +8,7 @@ use ecad_model::objects::panel::{
     Axis, Datasheet, Face, FacePt, Mounting, PanelItemKind, PanelPlacement, QuarterTurn, RailProfile, Scale, Size2, Size3, TrunkingStyle,
 };
 use ecad_model::{
-    Device, DeviceId, Document, Enclosure, EnclosureId, Form, ListCode, Location, LocationId, Page, PageId, PageKind, PanelItem, PanelItemId,
+    Device, DeviceId, Document, Enclosure, EnclosureId, Form, ListTag, Location, LocationId, Page, PageId, PageKind, PanelItem, PanelItemId,
     Representation, RepresentationId, Role, Subject,
 };
 
@@ -24,14 +24,14 @@ const DUCT: PanelItemId = PanelItemId(0x41);
 fn project() -> Document {
     let mut doc = Document::default();
     doc.edit_parts(|p| {
-        p.project.locations = vec![Location::new(LOC, ListCode::new("+CP1").unwrap()), Location::new(OTHER, ListCode::new("+CP2").unwrap())];
+        p.project.locations = vec![Location::new(LOC, ListTag::new("+CP1").unwrap()), Location::new(OTHER, ListTag::new("+CP2").unwrap())];
         p.enclosures.insert(ENC, Enclosure::new(LOC, Size3::new(600.0, 800.0, 250.0), Size2::new(530.0, 730.0)));
         p.pages.insert(
             PAGE,
             Page { kind: PageKind::PanelLayout { enclosure: ENC, scale: Scale::S4, view: Default::default() }, ..Page::titled("Panel").unwrap() },
         );
         p.page_order.push(PAGE);
-        let item = |kind| PanelItem { enclosure: ENC, face: Face::Plate, kind, note: None, in_3d: None };
+        let item = |kind| PanelItem { enclosure: ENC, face: Face::Plate, kind, note: None, plate: None, in_3d: None };
         p.panel_items.insert(
             RAIL,
             item(PanelItemKind::Rail {
@@ -83,7 +83,7 @@ fn place(doc: &mut Document, d: DeviceId, rep: RepresentationId, at: FacePt, rai
                 description: None,
                 subject: Subject::Device(d),
                 page: PAGE,
-                form: Form::Footprint(PanelPlacement { face: Face::Plate, at, turn: QuarterTurn::R0, rail, in_3d: None }),
+                form: Form::Footprint(PanelPlacement { face: Face::Plate, at, turn: QuarterTurn::R0, rail, plate: None, in_3d: None }),
                 role: Role::Footprint,
                 items: Vec::new(),
                 connection_points: Default::default(),
@@ -202,13 +202,12 @@ fn the_faces_sit_side_by_side_on_the_sheet_at_the_page_scale() {
     let enc = doc.enclosures()[&ENC].clone();
     let l = layout::layout(&doc, PAGE, &enc).unwrap();
     assert!(l.fits, "530 + 600 at 1:4 with the gap fits an A3 frame");
-    let (px, _) = l.plate;
-    let (dx, _) = l.door.unwrap();
-    assert!((dx - px - (530.0 / 4.0 + layout::FACE_GAP)).abs() < 1e-9);
+    let corner = |f| l.to_page(f, FacePt::new(0.0, 0.0)).unwrap().x;
+    assert!((corner(Face::DoorOutside) - corner(Face::Plate) - (530.0 / 4.0 + layout::FACE_GAP)).abs() < 1e-9);
     // A face point and back.
-    let at = l.to_page(Face::Door, FacePt::new(100.0, 200.0)).unwrap();
+    let at = l.to_page(Face::DoorOutside, FacePt::new(100.0, 200.0)).unwrap();
     let (face, p) = l.from_page(&enc, at).unwrap();
-    assert_eq!(face, Face::Door);
+    assert_eq!(face, Face::DoorOutside);
     assert!((p.x.0 - 100.0).abs() < 1e-6 && (p.y.0 - 200.0).abs() < 1e-6);
     // A floor-standing box does not fit A3 at 1:4; 1:10 does.
     let mut big = doc.clone();
@@ -217,7 +216,7 @@ fn the_faces_sit_side_by_side_on_the_sheet_at_the_page_scale() {
     });
     let enc = big.enclosures()[&ENC].clone();
     assert!(!layout::layout(&big, PAGE, &enc).unwrap().fits);
-    assert_eq!(layout::scale_that_fits(&big, PAGE, &enc), Some(Scale::S10));
+    assert_eq!(layout::scale_that_fits(&big, PAGE, &enc, l.view), Some(Scale::S10));
     assert!(kinds(&big).iter().any(|(k, w)| *k == Kind::PanelTooBig && w.ends_with("use 1:10")), "{:?}", kinds(&big));
 }
 
@@ -238,6 +237,7 @@ fn a_dimension_that_lost_an_anchor_is_named() {
                     axis: Axis::Horizontal,
                     offset: Mm(-10.0),
                 },
+                plate: None,
                 in_3d: None,
             },
         );
@@ -286,11 +286,11 @@ fn runs_are_numbered_top_to_bottom_then_left_to_right() {
     };
     // RAIL (0x40) is at y 600. Drawn later, with higher ids: one lower, one higher, one beside it, one on the door.
     doc.edit_parts(|p| {
-        let on = |face, kind| PanelItem { enclosure: ENC, face, kind, note: None, in_3d: None };
+        let on = |face, kind| PanelItem { enclosure: ENC, face, kind, note: None, plate: None, in_3d: None };
         p.panel_items.insert(PanelItemId(0x50), on(Face::Plate, rail(20.0, 200.0)));
         p.panel_items.insert(PanelItemId(0x51), on(Face::Plate, rail(20.0, 700.0)));
         p.panel_items.insert(PanelItemId(0x52), on(Face::Plate, rail(400.0, 700.0)));
-        p.panel_items.insert(PanelItemId(0x53), on(Face::Door, rail(20.0, 750.0)));
+        p.panel_items.insert(PanelItemId(0x53), on(Face::DoorOutside, rail(20.0, 750.0)));
     });
     let names = panel::checks::run_numbers(&doc, ENC);
     let of = |id: u128| names.iter().find(|(i, _)| *i == PanelItemId(id)).map(|(_, n)| n.as_str()).unwrap_or_default();

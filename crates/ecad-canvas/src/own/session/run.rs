@@ -101,8 +101,9 @@ impl Session {
     }
 
     /// Whether the command may start now.
-    fn may_start(&mut self, spec: &CommandSpec) -> Result<()> {
-        let why = (spec.enabled)(self).err().map(|e| e.to_string()).or_else(|| owner::refused(self, Start::Command(spec.id)));
+    fn may_start(&mut self, spec: &CommandSpec, params: Option<&Value>) -> Result<()> {
+        let start = Start::Command { id: spec.id, params };
+        let why = (spec.enabled)(self).err().map(|e| e.to_string()).or_else(|| owner::refused(self, start));
         why.map_or(Ok(()), |why| Err(EngineError::Disabled(spec.id.into(), why)))
     }
 
@@ -146,7 +147,7 @@ impl Session {
     /// Runs a command from its parameters. One that is asking keeps waiting, unless this one ends it.
     pub fn execute(&mut self, id: &str, params: &Value) -> Result<Value> {
         let spec = find_command(id).ok_or_else(|| EngineError::UnknownCommand(id.to_string()))?;
-        self.may_start(spec)?;
+        self.may_start(spec, Some(params))?;
         let inner = self.running.is_some();
         if !inner {
             self.ext.begin_command();
@@ -182,7 +183,7 @@ impl Session {
         if matches!(spec.id, "u" | "undo") && self.current_prompt().is_some_and(own_undo) {
             return self.input(Input::Keyword("Undo".into()));
         }
-        self.may_start(spec)?;
+        self.may_start(spec, None)?;
         if !inside {
             self.cancel_running();
             self.commands_started = self.commands_started.wrapping_add(1);
@@ -211,6 +212,9 @@ impl Session {
 
     /// Starts a command that the window made instead of its name; `id` says what it is called.
     pub(in crate::own) fn start_machine(&mut self, id: &str, machine: Box<dyn Interactive>) -> Result<()> {
+        if let Some(why) = owner::refused(self, Start::Command { id, params: None }) {
+            return Err(EngineError::Disabled(id.into(), why));
+        }
         self.cancel_running();
         let before = self.before().ok_or(EngineError::NoDocument)?;
         self.commands_started = self.commands_started.wrapping_add(1);

@@ -1,7 +1,7 @@
 # Panel layout
 
-A **panel layout** shows what is inside an enclosure: its mounting plate and its door, side by side and to
-scale, with the DIN rails, trunking, cut-outs and dimensions drawn on them and each device's footprint
+A **panel layout** shows an enclosure: its mounting plate, its door and any other of its [sides](#sides), side by side and to
+scale, with the DIN rails, trunking, cut-outs, fitted plates and dimensions drawn on them and each device's footprint
 where it sits. One enclosure belongs to one location (`+CP1`), and holds the devices of that location and of the
 [locations under it](locations.md#levels) (`+CP1+DOOR`), down to one with an enclosure of its own.
 
@@ -13,9 +13,9 @@ The **Panels** workspace's first tab lists every location, in three panels:
 
 - **Enclosures:** one row a location: its enclosure's size (`no enclosure` without one), how many devices are
   placed and still to place, its rails and the fullest one, its trunking, its **Heat load (%)**
-  (its heat loss against its capacity, once Calculations has worked it out), its layout page and the state of its 3D link. Double-click a row, or click its
+  (its [heat loss](power.md#heat-of-an-enclosure) against its capacity, once its heat transfer is typed), its layout page and the state of its 3D link. Double-click a row, or click its
   page number, to open the page.
-- **Detail:** the picked enclosure's plate and door as they are laid out, with the devices still to place listed
+- **Detail:** the picked enclosure's plate and door, and each other side with something on it, as they are laid out, with the devices still to place listed
   beside them.
 - **Contents:** its rails, trunking, cut-outs and devices, each with its type or size, face, length, what a
   rail holds and how full it is, and its state (`Placed`, `To place`, `Placed, no size`).
@@ -23,21 +23,22 @@ The **Panels** workspace's first tab lists every location, in three panels:
 **Location** in the ribbon goes to Devices ▸ Structure to type a new location; it is a row here once it is added. The other
 buttons act on the picked row: **Enclosure** gives a location with none an enclosure at the standard's size,
 **Panel page** makes its layout page, **On its page** opens it, **Drawing from 3D** goes to the 3D tab.
-**Properties** shows the enclosure. Rails, trunking and devices are drawn on the layout page.
+**Properties** shows the enclosure: its sizes, its [Heat](power.md#heat-of-an-enclosure) and its part. Rails, trunking and devices are drawn on the layout page.
 
 ## What a panel layout page shows
 
-The page is drawn from the project's records on a locked layer: the plate at the left and the door at the
-right, each with its overall dimensions (the plate's height on its left, the door's on its right, so the gap
-between them stays clear) and a caption (`Mounting plate 530 × 730`), all inside the frame's drawing area, clear
+The page is drawn from the project's records on a locked layer. A new page has the plate at the left and the door at the
+right, and [Views](#sides) adds the other sides; each has its width, and the outermost ones their height (the plate always has its own, on
+its left), and a caption (`Mounting plate 530 × 730`), all inside the frame's drawing area, clear
 of the title block. The frame has its grid references round it, as on a drawn page. Rails show their centre
-line, trunking its hatch and size (`60×80`, moved along the run clear of any text drafted over it), cut-outs a dashed outline with a centre cross. A device's
+line, trunking its hatch and size (`60×80`, moved along the run clear of any text drafted over it), cut-outs a dashed outline with a centre cross; both can be
+[filled otherwise](#fills-of-trunking-and-cut-outs). A device's
 footprint is its datasheet size, and it covers what it stands on: a rail or trunking run is not seen behind it, though a
 cut-out's dashes are. A trunking run covers the plate behind it alike, with the plate's holes and edges, and has its hatch and size on top. Of two devices that overlap, the deeper one covers the other. What you draw on the page yourself is over the
 devices, except a hatch, a fill or an image, which is behind them. No line of the layout runs through a text; it stops either side. A device with no size is drawn dashed at the
-standard's placeholder size with `size?`, and while the page has one a line under the plate's caption says so
-("Dashed, size?: no size yet, drawn 45 × 90. Give the device its size to draw it to scale."). A door device with a
-cut-out has the cut-out's dashes on it.
+standard's placeholder size with `size?`, and while the page shows one a line under the plate's caption (or the first view's) says so
+("Dashed, size?: no size yet, drawn 45 × 90. Give the device its size to draw it to scale."). A device in a door or a wall, with a
+cut-out, has the cut-out's dashes on it.
 
 A device is named by its **tag**, or by its number on the BOM, or both ([Labels](#labels)); its part number is on the BOM,
 not on the panel. A tag stands on its device at the size set for it, never squeezed, on a blank patch: the one nearest
@@ -54,6 +55,154 @@ rail, a trunking run or a cut-out is one thing, box or picture from 3D alike: a 
 it, the one on top where several are. It has no grips and is not dragged: **M**, or
 Move in the ribbon or on its wheel, moves it, and Rotate turns it ([Draw by clicks](#draw-by-clicks)). Mirror, Delete and
 Duplicate are refused with the reason. Only a label is dragged.
+
+## Sides
+
+An enclosure has twelve sides to draw on: the **mounting plate**; the **door**, the **left side**, the **right side**, the **top** and the
+**bottom**, each from the outside and from the inside; and the **back** from the outside. All work alike: rails, trunking, cut-outs, devices,
+dimensions and notes go on any of them. The size of a wall follows from the enclosure's width, height and depth, so there is nothing to type.
+
+**Choose what a page shows** in **Properties ▸ Page ▸ Views**: a tick per side, in the groups **Inside** and **Outside**, with what stands on
+each (`4 devices`). **Views** on the **Layout** tab opens the list. A side with something on it that no page shows says so in the warning
+colour (`1 item · on no page`), and so does [Checks](checks/panel.md#side-on-no-page). Clearing a tick takes the view off the page; what is on
+it stays on the enclosure. The last tick cannot be cleared.
+
+- **Order.** The views stand in one order, whatever order they were ticked in, as the enclosure opens out: left inside, plate, right inside,
+  door inside, left outside, door outside, right outside, back outside. The insides of the top and the bottom are above and below the plate, their
+  outsides above and below the door. All have one scale, and their middles are on one level.
+- **Scale.** When the views no longer fit, the page steps to the first scale at which they do and says so (`The page is now at 1:10: the
+  views do not fit at 1:5.`). Clearing a tick keeps the scale; set it in **Page ▸ Scale**.
+- **Seen from in front.** An outside is drawn as seen from outside, an inside as seen from within the enclosure. A position is from the
+  bottom-left corner of what you see, so 50 mm from the left on the right side's outside is 50 mm from the right on its inside.
+- **Holes show on both sides.** A cut-out, and the hole of a device in a door or a wall, is drawn on the other side too, mirrored, with the tag of
+  the device in it: connectors are wired from inside. It is one hole; change it on the side it was drawn on. Nothing else shows through.
+- **A device in a wall** has the mounting `wall`, as one in a door has `door`; its cut-out is then the hole it needs.
+
+### Depth: does the door shut?
+
+Tick **From the left** or **From the right** under **Depth**, the last group of Views, to see the cabinet cut open from that side: the plate, the
+door and what stands on both, worked out from their sizes. It needs no 3D. The one from the left is the first view on the page, the one from the
+right stands after the right inside.
+
+Two lengths make it work, both from a datasheet:
+
+- **Plate to door (mm)** in the enclosure's **Identity**: from the front of the mounting plate to the shut door.
+- **Depth behind (mm)** in the **Datasheet values** of a device in a door or a wall: how far it reaches behind, which datasheets call the installation
+  depth. Type 0 for a device with nothing behind. The depth in its size is then what stands in front.
+
+Each device is a box of its size, on its rail or on its face, and the nearest one covers the rest. Under the view stands **the smallest gap** between the plate's
+side and the door's, for you to judge (`Smallest gap 10.5: -G01 to -P01`), or what meets (`-G01 and -P01 meet by 8`). Only those devices have their tag here.
+
+What is not known is dashed and marked `depth?`, and the caption names what is missing (`Not checked: no depth for -K04`). The gap is then the
+smallest of what is known.
+
+Things that meet are in [Checks](checks/panel.md#things-meet-with-the-door-shut) too, whether a page shows a depth view or not. The view also says when a device in
+the door reaches the mounting plate itself. Not worked out: the swing of the door, the room wires need to bend, and clearance for heat.
+
+A click on a device selects it, as on its own side. Nothing is placed or moved in a depth view: do that on the plate or the door and it follows.
+
+- `enclosure {"location":"+CP1","room":180}` sets the plate to door and `setprop {"device":"<id>","key":"behind","value":"48"}` a depth behind; `null`
+  and an empty value clear them.
+
+### More pages and the words
+
+**New page with these views** makes another layout page of the enclosure with the views ticked now, such as one for the side walls: clear
+and tick there what it is to show. The first page stays the overview.
+
+- `pageprops {"page":"<id>","show":["right-outside"]}` adds views to a page, `hide` takes them off, and `views` gives the whole set.
+- `newpage {"location":"+CP1","views":["left-outside","right-outside"]}` makes a page of those views at the first scale at which they fit.
+
+The words are `plate`, `door-outside`, `door-inside`, `left-outside`, `left-inside`, `right-outside`, `right-inside`, `top-outside`,
+`top-inside`, `bottom-outside`, `bottom-inside` and `back-outside`, and `depth-left` and `depth-right` for the two depth views. The door's are refused while the enclosure has none. In 3D the plate and the
+outside of the door are carried so far; what is on the other sides stays in ECAD ([Panel layout in 3D](panel-3d.md#other-sides)).
+
+## Fitted plates
+
+A gland plate, a connector plate or a side mounting plate is a loose part screwed to a side: drawn with its use and size, and one
+piece on the BOM once it has a part, as `Gland plate 200 × 100` until you describe it. It is an outline on its side and dashed on the other, with its
+name on both (`Gland plate 1`). The opening in the wall behind it is an ordinary cut-out.
+
+- **Draw one:** Layout ▸ Mount ▸ **Fitted plate**. The prompt says what a click draws (`Gland plate 200x100: centre or…`); **Gland**,
+  **Connector**, **Mounting** and **Size** change it, and it starts with the last one on this panel.
+- **What stands on it.** A rail, a trunking run, a cut-out or a device you draw or place by a click on a plate is on that plate, and the
+  prompt says so before the click (`on gland plate 1`). For a cut-out, **Wall** puts it on the wall instead. A device on a rail is where its
+  rail is. What only lies over a plate, because either was typed or moved there, is not on it.
+- **Change your mind** in **On**, in the right panel of the rail, run, cut-out or device: the side itself or one of its plates. It moves
+  nothing. The row is there when the side has a plate.
+- **It moves together.** Move a plate, to the other face of its side as well, and all that is on it goes along, in one undo step. A thing
+  moved by itself stays on its plate while its middle is over it; moved off, it is on the wall, and the message says so.
+- **Delete** a plate and what stood on it stays where it was, on the wall: `2 cut-outs and 1 device stay on the bottom (outside), where
+  they were.` **Copy** and **Array on panel** take a plate with its cut-outs.
+- **Holes in a plate** are drilled on the bench, so the [drilling drawing](#drilling-drawing) of the side leaves them out and says so. The plate
+  has [one of its own](#a-fitted-plate-by-itself).
+
+3D does not take fitted plates yet: an export leaves them out and says how many.
+
+## Drilling drawing
+
+A page of one side can be the drawing somebody drills from. Leave one tick in **Page ▸ Views**, then tick **Dimension the holes** under the
+list and choose the corner in **Measured from** (Bottom left, Bottom right, Top left or Top right). The page then shows that side with its holes
+alone: the devices, rails, trunking, labels and notes are left out, and the dimensions you drew stay. Clear the tick for the layout again.
+
+- **What is a hole:** each cut-out on the side, and the **Cut-out** of each device in the door or the wall. The holes drawn from the other
+  side are there too, mirrored, since a door or a wall is drilled through. A cut-out drawn where its device has the same one is one hole.
+- **Where:** the middle of each hole, across and up from the corner, on one line along each edge: 0 at the corner, then every hole's place,
+  then the whole width or height. Holes in one row or column share a figure. Figures are in mm, to a hundredth.
+- **What:** each hole has its size (`Ø22.5` or `92 × 92`) with the device's tag over it, or the cut-out's note.
+- **What is left out:** the holes in a [fitted plate](#fitted-plates), which is drilled by itself. The drawing says so under it, with the
+  plate's own page when it has one (`The holes in gland plate 1 (page 7) are not on this drawing`).
+- **What is missing:** a device in the door or the wall with no cut-out, and none drawn under it, is named under the drawing
+  (`No hole given for -H09`), so a hole is not forgotten.
+- **True size:** choose **1:1** in **Page ▸ Scale** and the PDF measures as the side does, printed at 100 %. The side has to fit the sheet at that
+  scale: a 600 × 800 door needs a larger sheet than A3 (the page's own **Sheet**).
+
+`pageprops {"page":"<id>","views":["door-outside"],"holes_from":"bottom-left","scale":"1:2"}` does it in one step; `"holes_from":null` ends it.
+Holes that ECAD does not hold are not on it, such as the fixing screws of a rail or of a device screwed to the plate: draw each as a cut-out.
+
+### A fitted plate by itself
+
+A gland plate, a connector plate or a side mounting plate has a drilling drawing of its own: the plate with its holes alone, measured from its
+own corner, with the same figures, sizes and names as a side's. It is as seen on the side the plate is on, and says which that is.
+
+- **Make it** with **Drilling drawing** on the plate's wheel or in its Properties, or in **Page ▸ Views** of a layout page, where the fitted
+  plates of the enclosure are listed. Once there is one, the same places open it: the button shows its page number.
+- **Scale:** it starts at 1:1, or at the first scale at which the plate fits the sheet; change it in **Page ▸ Scale**.
+- **Corner:** choose it in **Page ▸ Views ▸ Measured from**.
+- **More holes:** draw a cut-out on the page and it is on the plate. A place typed there is measured from the plate's bottom left corner.
+- **What is missing:** a device on a gland plate or a connector plate with no hole is named under the drawing. One on a side mounting plate is
+  not, as it is screwed on.
+- **It follows the plate:** a new size or a hole moved shows at once. Delete the plate and its page is deleted with it, with anything drawn on
+  the page; the message says so, and one undo brings both back. The page can also be deleted by itself, like any drawn page.
+
+`newpage {"location":"+CP1","plate":"<id>"}` makes or opens it, and `pageprops {"page":"<id>","holes_from":"top-left"}` sets the corner.
+
+## Dimensions
+
+A dimension selected has its section in the right panel, each row one undo step:
+
+- **From** and **To**: what each end holds on to (the side itself, a rail or a trunking run, a cut-out, a device), with the **Point** of it. The end
+  moves with that thing. An end whose thing is deleted says **Gone: pick another**.
+- **Direction**: Horizontal or Vertical, the way it measures.
+- **Offset**: how far its line stands from the first point, in mm; a minus sign puts it on the other side.
+- **Text**: grey while it is the measured length. Type over it (one line, up to 80 characters) and that is printed instead. The section then says it is
+  typed over and what it measures, since such a text does not follow the panel. **Use the measured length** brings the length back, as an empty
+  Text does.
+
+`dimension {"item":"<id>","offset":25}` changes one from a command, with `a`, `b`, `axis` or `text`.
+
+## Fills of trunking and cut-outs
+
+Select a trunking run or a cut-out, or several, and open the right panel's **Page** card. **Fill** has the same choices as for
+[a shape drawn on a page](drawing.md#fills-and-what-lies-on-top): **None**, **Solid**, **Lines** at 45 degrees or **Dots**, with a colour and,
+for lines and dots, their spacing in mm on the page. A trunking run also has **Hatched**, which is how it is drawn until you choose otherwise.
+
+A filled run lies on the rails and under the devices, and a cut-out's fill under all of them. **Bring to front** puts the run or cut-out in
+front of the devices, and its fill then covers them; **Send to back** puts it behind everything but the plate. A run's size, tags, labels
+and dimensions are never covered: over a fill each has a blank patch behind it. What you draw on the page yourself keeps its own place.
+
+A fill is the page's own, as its labels are: the same run on another page of the enclosure does not change. A copy or an array is filled as
+the first one is. The page, the PDF, a print and a DXF show the same; in black and white a solid fill prints as a grey. The other side of
+a wall and the [drilling drawing](#drilling-drawing) show no fills.
 
 ## Labels
 
@@ -82,7 +231,8 @@ keep their name and size.
 
 ## Views
 
-An enclosure's first panel layout page is its **overview**: both faces, whole. Each rail can also have a **detail
+An enclosure's first panel layout page is its **overview**: whole [sides](#sides), the plate and the door to begin with. It holds the
+footprints of every side, also of those it does not show. Each rail can also have a **detail
 page**: its face cropped to a window round the rail and the devices on it, 15 mm past them, drawn at 1:2 (change
 the page's scale as on any panel layout page). `newpage {"location":"+CP1","rail":"<id>"}` adds it, titled with
 the rail's name (`Panel layout +CP1 Rail 1`), or opens it when the rail has one. A device placed on a detail page
@@ -108,13 +258,15 @@ keeps its rectangle.
   each with its label. They are generated from the device's size and its connection points: a point above the
   middle of its symbol goes on top, one below at the bottom. A terminal strip's front numbers its positions in strip order
   (1, 2, 3 …) along both edges, however the schematics draw them, while its screws keep apart at the page's scale. Nothing is stored.
-- **Notes.** A rail, trunking run, cut-out, dimension or busbar can have a note (one line, up to 80 characters):
+- **Notes.** A rail, trunking run, cut-out or busbar can have a note (one line, up to 80 characters):
   `panelnote {"item":"<id>","note":"Motor starters and incoming"}`, or an empty note to clear it. A cut-out's
-  `note` sets the same note. Every view that shows any of the item prints its note beside it, level with the item and
-  wrapped to fit, with a leader line to the item's nearer end: on a page of one face, in the margin nearer the item
-  (left of the view or right of it), on the overview in the column at the left of the faces. Notes in one column
-  never overlap; a note pushed down so its leader would run through a device leads to the item's edge level with it
-  instead. A trunking run's note also prints on each page that shows another run of the same size with no note of
+  `note` sets the same note. Every view that shows any of the item prints its note. A cut-out's short note stands by the
+  cut-out where nothing is in its way (`M5` beside its hole). Any other stands beside the view, level with the item where it
+  can be and wrapped to fit, with a leader line to the item's nearer end: on a page of one side, in the margin nearer the
+  item; on a page of several, beside the item's own view, the plate's at its left where there is room. A leader never crosses
+  another view or runs through the figures of an overall height, and a note never stands on a text, a dimension, a device or a hole.
+  A leader that would run through a device leads to the item's edge level with the note instead.
+  A trunking run's note also prints on each page that shows another run of the same size with no note of
   its own, leading to that run, so `ALL TRUNKING 50x75 SLOTTED` prints on every page with trunking. On a page too
   narrow for both columns at full width, each column narrows and its notes wrap to it. Notes come first
   in the left column. A note that would run below the drawing area is not printed, and never without a word:
@@ -135,18 +287,18 @@ whole.
 
 ## Datasheet values
 
-A device's footprint comes from its datasheet values, set with `setprop` (see
-[Properties](properties.md#typed-forms)): `size` (`45x90x75`, or `45x90` from a front view: the layout needs only the front), `mounting` (`rail`, `plate`, `door` or
-`elsewhere`), `cut_out` (`22.5` or `92x92`) and, on a terminal strip, `pitch` (a strip whose symbol is changed to
+A device's footprint comes from its datasheet values, typed in its Properties, its size and mounting also in
+[the Devices list](devices.md#find-and-list-devices), or set with `setprop` (see [Properties](properties.md#typed-forms)): `size` (`45x90x75`, or `45x90` from a front view: the layout needs only the front), `mounting` (`rail`, `plate`, `door`, `wall` or
+`elsewhere`, which is not on this enclosure), `cut_out` (`22.5` or `92x92`), `behind` (`48`, on a device in a door or a wall: [how far it reaches behind](#depth-does-the-door-shut)) and, on a terminal strip, `pitch` (a strip whose symbol is changed to
 another type loses it). A strip with a pitch is as wide as its positions times the pitch; one that came from 3D takes the width of its model
 there, end brackets included, while its positions stay the same, and its numbers stand in the middle of it.
 
 ## Add the page
 
 **+** ▸ **Panel layout** lists the locations; pick one. Its last row, **New location…** (**No locations yet: add
-one…** in a project with none), opens Settings ▸ Project info scrolled to a new location row, ready: type the code
+one…** in a project with none), opens Settings ▸ Project info scrolled to a new location row, ready: type the tag
 (`+CP1`) and press Enter, then come back to **+** ▸ **Panel layout**. A location box on a drawn page
-adds its code to the list too. `newpage {"location":"+CP1"}` opens the location's panel layout page, making it first when it has none: a
+adds its tag to the list too. `newpage {"location":"+CP1"}` opens the location's panel layout page, making it first when it has none: a
 location with no enclosure gets one of the standard's sizes, and the page is added at its page type's scale
 (`panel`, 1:4), in one transaction (`Added page 301 (Panel layout +CP1, 1:4).`). A second time opens the
 same page and records nothing. The page type alone does not make one: `newpage {"type":"panel"}` is refused
@@ -173,7 +325,7 @@ It is in five places:
 - in **Panels ▸ Layout ▸ This panel**, for the page shown;
 - in **Panels ▸ Panels ▸ Locations**, for the location picked in the list;
 - at the foot of **Identity** in the right panel;
-- on the wheel, with a right-click on the outline of the plate or the door (the Delete key with the outline selected does the same);
+- on the wheel, with a right-click on the outline of any side (the Delete key with the outline selected does the same);
 - in the Browser: **Delete** on a panel layout page asks this too. Pages of one enclosure can be ticked together, not with other
   pages.
 
@@ -182,30 +334,42 @@ It is in five places:
 On a panel layout page the tool strip has **Select**, **Draw** and **Text**, then **Device** (Place from list,
 Place by tag…), **Rail** (TS35 × 7.5, TS35 × 15, TS15), **Trunking** (Slotted, Closed, Tray), **Cut-out**
 (Rectangle, Round) and **Dimension** (Horizontal, Vertical); each item starts its form with that choice. The
-wheel of a footprint has Move, Rotate, Other view, Show row and Remove from panel; the wheel of a rail,
-trunking run, cut-out or dimension has Move, Rotate and Delete.
+wheel has:
 
-Typing a command's name with no parameters (`rail`, `trunking`, `cutout`, `dimension`, `placefootprint`, `panelmove`,
-`panelrotate`, `removefootprint`, `deletepanelitem`) starts its click-based form. A click is read on the face under
+| On | Top | Top right | Right | Bottom right | Bottom | Bottom left | Left | Top left |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| A device | Edit tag (Show tag or Hide tag, Show BOM ref or Hide BOM ref) | Rotate | Go to drawing | Show row | Properties | Remove from panel | Move | Close up |
+| A rail, trunking or busbar | Edit length (not a busbar) | Rotate | – | Show row, in the Parts list | Properties | Delete | Move | Copy (not a busbar) |
+| A cut-out or dimension | Edit size (a cut-out) | Rotate | – | – | Properties | Delete | Move | Copy (a cut-out) |
+
+**Edit length** and **Edit size** ask in a small box, in millimetres. **Close up** slides the devices on that device's rail together
+from the rail's start, with no gaps; it is also in the panel of the Layout ribbon's **Modify**. Not on the wheel yet: showing the
+wires in a trunking.
+
+Typing a command's name with no parameters (`rail`, `trunking`, `cutout`, `fittedplate`, `dimension`, `placefootprint`, `panelmove`,
+`panelcopy`, `panelarray`, `panelrotate`, `removefootprint`, `deletepanelitem`) starts its click-based form. A click is read on the face under
 it, in face millimetres, snapped to the standard's step (5 mm) while Snap is on. The X and Y beside the pointer are
 face millimetres too. A typed point (`120,300`) is face millimetres on the plate, or on the door after the keyword
-**Door** (**Plate** switches back). A point off both faces is refused: `That point is off the plate and the door.`
+**Door** (**Plate** switches back), or on any side after its own word (`right-outside`); the prompt names it (`<right side (outside)>`).
+A point off every view is refused: `That point is on none of the page's views.`
 Each form writes one transaction per object, repeats until Enter or Esc, and Esc writes nothing.
 On another page the forms refuse to start: `Panel items go on a panel layout page.`
 
-- **Rail:** `Rail TS35 × 7.5: first end (on the plate or door)`, then `Second end, or type a length`: click the
+- **Rail:** `Rail TS35 × 7.5: first end (on any view)`, then `Second end, or type a length`: click the
   second end, or type `500` and Enter; the run follows the axis nearer the cursor and the length so far shows
   beside it. **PRofile** changes the profile (`ts35x15`, `ts15`).
 - **Trunking:** the same, with **Size** (`60x80`) and **Type** (`slotted`, `closed`, `tray`). It starts with
   the size and type of the last run on this panel.
 - **Cut-out:** its centre; **Rectangle** or **Round** asks for its size (`120x120`, or a diameter `22.5`).
+- **Fitted plate:** its centre, with its use and size in the prompt ([Fitted plates](#fitted-plates)).
 - **Dimension:** click the first point (a face's corner, edge midpoint or centre, an item's end or point, a
   footprint's point; the one the click would take is ringed), the second, then where the dimension line goes.
+  Select it to change it in the right panel ([Dimensions](#dimensions)).
   **Horizontal** or **Vertical** sets what it measures.
-- **Place a footprint:** `Place -K01 (45 × 90 mm): click on the plate or door.` The outline follows the cursor
+- **Place a footprint:** `Place -K01 (45 × 90 mm): click on a view.` The outline follows the cursor
   at real size; over a rail a rail device sits on its centre line and butts against the devices already on it
   (the rail is ringed): clicked anywhere along the rail, it closes up against its nearest neighbour, with no gap
-  and no overlap; a door device on the door shows its cut-out. When it would be off the face,
+  and no overlap; a device that goes through a door or a wall shows its cut-out there. When it would be off the face,
   overlapping or past the rail's end, the outline turns the warning colour and the prompt says why (`Past
   the end of the rail by 12 mm.`); it is still placed. The form goes on with the next device still to place,
   in tag order, until `All devices of +CP1 are on the panel.` (A location with no devices yet says so and how
@@ -213,18 +377,24 @@ On another page the forms refuse to start: `Panel items go on a panel layout pag
   next device, **Tag** places a device by its tag. A device of another enclosure, or at a location in none, asks
   `Location: -K01 is +CP2. Move it to +CP1? [Move/Leave] <Leave>`; Leave keeps its location.
 - **Move:** pick a footprint, run or cut-out (what is selected is taken without asking), a base point and a second point;
-  over the other face it moves there. The second point can be typed: `3`, Tab, `0`, Enter is 3 mm to the right, and `3,0` is
+  over another view it moves there. The second point can be typed: `3`, Tab, `0`, Enter is 3 mm to the right, and `3,0` is
   the same. Typed values count from the base point in millimetres of the panel, whatever the page's scale, and are not
   snapped. A device moved along its rail stays on it. A rail carries its devices. A move of nothing says `-K01 is already
   there.` and asks again.
+- **Copy** (Layout ▸ Modify): as Move, but the first one stays. A rail, trunking run or cut-out is copied with its sizes, its part, its
+  note and its fill, and is one more on the BOM; a rail's copy has no devices on it, a fitted plate's has its cut-outs. A **device** on the panel is the real one, so its copy is a new
+  device: the prompt asks first, by name (`Make -K05, a copy of -K04? [Yes/No] <Yes>`). It has the same type and part and the next free tag, and is on
+  no schematic page yet, like a device added in the Devices list. A dimension or a busbar is not copied: draw another.
+- **Array on panel** (Layout ▸ Modify; the **Array** lower in that list is for drawn lines and text): pick a rail, trunking run or cut-out, then type how many columns and how many rows, the first one among them,
+  and how far it is from one to the next, across and up (minus goes left or down). All of it is one undo step.
 - **Rotate**, **Remove from panel** and **Delete:** pick what they act on.
 
 ## Typed forms
 
 Positions are face millimetres from the face's bottom-left corner, `[x, y]`; the face is `plate` unless
-`face` says `door`. A new item names its enclosure by `location`; a change names the `item` and sets only
+`face` names another of the [sides](#sides), and the answer names it (`Placed -X11 on +CP1 right side (outside).`). A new item names its enclosure by `location`; a change names the `item` and sets only
 the fields it gives. Each command is one transaction. Nothing new goes on a face the enclosure does not have:
-with the door taken away, `face: "door"` is refused (`+CP1 has no door.`).
+with the door taken away, `face: "door-outside"` is refused (`+CP1 has no door.`).
 
 - `enclosure {"location":"+CP1","size":"600x800x250"}` makes or changes the enclosure of a location. A new
   one takes the standard's size, a plate the plate margin smaller each side and a door of its width and
@@ -241,13 +411,20 @@ with the door taken away, `face: "door"` is refused (`+CP1 has no door.`).
   (`slotted`, `closed`, `tray`) is optional. With no
   `size` a new run takes the first of the standard's sizes. A rail and a trunking run take `manufacturer_part_no`, `manufacturer`,
   `supplier`, `supplier_part_no` and `description` for their part.
-- `cutout {"location":"+CP1","face":"door","at":[100,700],"size":"22.5","note":"Lamp"}` draws a cut-out by
+- `cutout {"location":"+CP1","face":"door-outside","at":[100,700],"size":"22.5","note":"Lamp"}` draws a cut-out by
   its centre: a diameter, or width x height.
+- `modifyshapes {"panel_items":["<id>"],"fill":"lines","colour":"grey","spacing":2.5}` fills trunking runs and cut-outs on the page shown,
+  or on `page`; `fill` is `usual`, `none`, `solid`, `lines` or `dots`, and `order` is `front` or `back`.
+- `fittedplate {"location":"+CP1","face":"bottom-outside","at":[150,100],"size":"200x100","use":"gland"}` draws a fitted plate by its
+  centre; `use` is `gland`, `connector` or `mounting`. It takes a `note` and the fields of a part. With `item` it changes one, and a new
+  `at` carries what is on it.
+- `"plate":"<id>"` on `rail`, `trunking`, `cutout` and `placefootprint` puts the thing on that fitted plate; `null` on the first three takes it
+  off. `panelmove {"item":"<id>","by":[0,0],"plate":"<id>"}` does it for anything already there, a device as well.
 - `dimension {"location":"+CP1","a":…,"b":…,"offset":15}` measures between two anchors: a face's point
   (`{"face":{"face":"plate","point":"bottom-left"}}`), an item's (`{"item":{"item":"<id>","point":"end"}}`)
   or a footprint's (`{"footprint":{"rep":"<id>","point":"centre"}}`). Points are `start`, `end`, `centre`,
   `left`, `right`, `bottom`, `top` and the corners (`bottom-left`…). Both ends are on the dimension's own face
-  of its enclosure: an end on the other face, or naming an item that is not there, is refused.
+  of its enclosure: an end on another face, or naming an item that is not there, is refused.
 - `panelbusbar {"from":"-Q1","to":"-Q3","manufacturer_part_no":"BB-3P"}` lays a busbar across the devices side by side
   on one rail, from one end device to the other (by tag or ID; both on the panel, on the same rail). It has no
   position or length of its own: it is drawn over its devices as long as they span, as a box against their tops
@@ -278,56 +455,62 @@ warning colour when the device has none. Click a row to start placing that devic
   on the panel, or mounted `elsewhere`, is refused.
 - Placing (or moving) a device proposes the enclosure's location: an unset location is set in the same
   transaction (`Placed -K01 on +CP1 plate; -K01 is now in +CP1.`); a location under the enclosure's stays, unasked; another is left and listed
-  (`location: "move"` sets it, `"keep"` proposes nothing, a code sets that code).
+  (`location: "move"` sets it, `"keep"` proposes nothing, a tag sets that tag).
 - `panelmove {"device":"-K01","by":[10,0]}` or `{"item":"<id>","by":[0,-100]}` moves a footprint or an item;
-  `face` moves it to the other face too. Only `panelmove` changes an item's face: `rail {"item":…,"face":…}`
+  `face` moves it to that face too. Only `panelmove` changes an item's face: `rail {"item":…,"face":…}`
   is refused, so a rail never leaves its devices behind. Moved along its rail, a footprint stays on it and as far off its
   centre line as it was; moved off it, it lies on the rail then under its centre, if there is one. A rail
   carries the devices on it. A dimension follows what it measures and is not moved.
 - `panelrotate {"device":"-K01"}` turns a footprint 90° about its centre; `{"item":"<id>"}` turns a rail or
   trunking run a quarter anticlockwise about its start, a rail with its devices: a vertical rail then runs
   leftwards from its start, so its devices stay on it.
+- `panelcopy {"item":"<id>","by":[0,-150]}` copies a rail, trunking run or cut-out, `face` onto that face; `{"device":"-K04","by":[45,0]}` makes a
+  new device like it, there, and answers with its tag.
+- `panelarray {"item":"<id>","rows":2,"columns":4,"spacing":[60,-80]}` makes rows and columns of one, itself among them: 1 to 100 each way.
 - `removefootprint {"device":"-K01"}` takes a device off the panel; its location stays.
 - `closeup {"item":"<rail id>"}` butts the devices on a rail: the first against the rail's start, each next
   against the one before it.
 - `pageprops {"page":"<id>","scale":"1:5"}` changes a panel layout page's scale. Nothing stored moves: every
-  position is in face millimetres, so the page redraws at the new scale. A scale at which the faces would run past
-  the drawing area is refused, naming the first that fits (`At 1:5 the plate does not fit the page's drawing area;
+  position is in face millimetres, so the page redraws at the new scale. A scale at which the views would run past
+  the drawing area is refused, naming the first that fits (`At 1:5 the panel does not fit the page's drawing area;
   1:10 is the first scale at which it does.`).
-- Making the enclosure larger than its page holds at its scale steps the page down to the first scale at
-  which the faces, their dimensions and captions fit above the title block, in the same step, and says so
+- Making the enclosure larger than a page of whole sides holds at its scale steps that page down to the first scale at
+  which the views, their dimensions and captions fit above the title block, in the same step, and says so
   (`Changed +CP1's enclosure. Its layout page is now at 1:10 so it fits.`). Making it smaller keeps the scale.
 
 The panel rows in [Checks](checks.md) offer these as fixes: **Close up**, **Use 1:5**,
-**Move to this panel**, **Remove from panel** and **Delete**.
+**Move to this panel**, **Show it on the layout page**, **Remove from panel** and **Delete**.
 
-Rails and trunking runs are numbered in Checks as they lie on the enclosure (`Rail 2 on +CP1`): the plate's
-before the door's, then top to bottom, then left to right.
+Rails and trunking runs are numbered in Checks as they lie on the enclosure (`Rail 2 on +CP1`): the plate's,
+then the door's, then the walls', and on each top to bottom, then left to right.
 
 Nothing is refused for being off a face, over a run or past a rail's end: Checks lists it. What is still on a
-door after the door is taken away is listed too (`-S01 is on the door, which +CP1 no longer has`).
+door after the door is taken away is listed too (`-S01 is on the door (outside), which +CP1 no longer has`).
 
 ## The right panel
 
 With nothing selected on a panel layout page the right panel's **Page** shows the enclosure, as the details beside Panels ▸ Panels do
-and in Calculations ▸ Heat: **Identity** (its location, W × H × D, the plate's W × H, **Door** (Has a door or No door) and, with a door, its W × H), **Parts (BOM)** (its one part line, typed there: Manufacturer, Manufacturer Part No, Description, Supplier, Supplier Part No and Pack size) and **Page** (the
-page's **Scale**). Select a rail, trunking run, busbar or cut-out to see its section:
+and in Calculations ▸ Heat: **Identity** (its location, W × H × D, the plate's W × H, **Door** (Has a door or No door) and, with a door, its W × H and [Plate to door](#depth-does-the-door-shut)), **Views** ([the sides the page shows](#sides)), **Heat** ([what is typed of its heat and the temperature inside](power.md#heat-of-an-enclosure)), **Parts (BOM)** (its one part line, typed there: Manufacturer, Manufacturer Part No, Description, Supplier, Supplier Part No and Pack size) and **Page** (the
+page's **Scale**). Select a rail, trunking run, busbar, cut-out or fitted plate to see its section:
 
 - **Rail:** Profile, Length, Start X, Y, Axis, **Used** (`412 of 500 mm · 9 devices`) and its part.
-- **Trunking:** Size W × D (one of the standard's sizes; a run's own size not among them shows first), Type (Slotted, Closed, Tray), Length, Start, Axis, Cut length and its part.
+- **Trunking:** Size W × D (one of the standard's sizes; a run's own size not among them shows first), Type (Slotted, Closed, Tray), [Fill](#fills-of-trunking-and-cut-outs), Length, Start, Axis, Cut length and its part.
 - **Busbar:** its part. Its ends are the devices it lies across (`panelbusbar`).
 - **A run's part:** Manufacturer, Manufacturer Part No, Description, Supplier, Supplier Part No, [Datasheet and Link](devices.md#datasheet-and-link), **Stock length** (the length one piece is
   sold in: the BOM then buys whole pieces and lists the cuts) and the tick **Consumable**, on until it is cleared (see
   [Consumables](reports.md#consumables)). The BOM counts a run in metres or in pieces of its stock length, so it has no Pack size. **Include in BOM**, beside it, takes a run off the BOM.
-- **Cut-out:** Size (`120x120` or a diameter `22.5`), Centre X, Y and Note.
+- **Cut-out:** Size (`120x120` or a diameter `22.5`), Centre X, Y, [Fill](#fills-of-trunking-and-cut-outs) and Note.
+- **Fitted plate:** Use (Gland plate, Connector plate or Side mounting plate), Size (`200x100`), Centre X, Y, Note and its part, listed on the
+  BOM with the other parts until **Consumable** is ticked.
+- **On:** what a rail, a run, a cut-out or a device stands on, where its side has a [fitted plate](#fitted-plates).
 
-Each committed edit is one transaction (`enclosure`, `pageprops`, `rail`, `trunking`, `panelbusbar` or `cutout` with `item`); a
+Each committed edit is one transaction (`enclosure`, `pageprops`, `rail`, `trunking`, `panelbusbar`, `cutout` or `fittedplate` with `item`); a
 value that does not read is refused under the section in the command's words (`Start X, Y is a number in mm.`)
 and writes nothing. An emptied part field is cleared, on the BOM too; an empty Description shows what the BOM says instead
 (`Enclosure 600 × 800 × 250`).
 
-A device's **Datasheet values** fold on the Device tab holds its Size W × H × D (mm) (`45x90x75`, or `45x90` with no depth), Mounting, Cut-out (mm)
-and, on a terminal strip, Pitch (mm): each the `setprop` key of the same name. Its rating rows say their units too
+A device's **Datasheet values** fold on the Device tab holds its Size W × H × D (mm) (`45x90x75`, or `45x90` with no depth), Mounting, Cut-out (mm),
+on a device in a door or a wall Depth behind (mm), and, on a terminal strip, Pitch (mm): each the `setprop` key of the same name. Its rating rows say their units too
 (**Rated current (A)**, **Rated power (W)**).
 
 ## In 3D
@@ -336,7 +519,4 @@ To lay the panel out in a 3D program, export it: see [Panel layout in 3D](panel-
 
 ## Limits
 
-- Project ▸ Devices has no Size or Mounting column: set them on the Device tab's Datasheet values or with
-  `setprop`.
 - ECAD does not route wires, so it does not know which wires lie in a trunking run or how full it is.
-- A dimension has no right panel section.

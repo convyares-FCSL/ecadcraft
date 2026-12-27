@@ -37,6 +37,28 @@ fn a_polylines_grip_goes_where_it_is_dragged() {
     }
 }
 
+/// An upright rectangle stays one: a corner takes its two sides with it, the middle of a side that side alone.
+#[test]
+fn a_rectangle_stays_one() {
+    let square = square();
+    let rectangle = upright_rectangle(&square).expect("a square is one");
+    let size = |index: usize, to: Vec2| {
+        let k = stretch_rectangle(rectangle, index, to)?;
+        let p = upright_rectangle(&k).expect("still a rectangle");
+        let (x, y) = (p.vertices.iter().map(|v| v.p.x), p.vertices.iter().map(|v| v.p.y));
+        Some([x.clone().fold(f64::MAX, f64::min), y.clone().fold(f64::MAX, f64::min), x.fold(f64::MIN, f64::max), y.fold(f64::MIN, f64::max)])
+    };
+    // Corners and the middles between them, round from (0, 0).
+    assert_eq!(size(0, v(-5.0, -2.0)), Some([-5.0, -2.0, 10.0, 10.0]));
+    assert_eq!(size(4, v(14.0, 12.0)), Some([0.0, 0.0, 14.0, 12.0]));
+    assert_eq!(size(1, v(7.0, -3.0)), Some([0.0, -3.0, 10.0, 10.0]));
+    assert_eq!(size(3, v(15.0, 9.0)), Some([0.0, 0.0, 15.0, 10.0]));
+    assert_eq!(size(4, v(0.0, 12.0)), None, "no width would be left");
+    assert_eq!(size(8, v(1.0, 1.0)), None, "no such grip");
+    let skew = stretch_grip(&square, 0, v(-5.0, -2.0), false).unwrap();
+    assert!(upright_rectangle(&skew).is_none());
+}
+
 /// Nothing sensible left, no such grip, or a point that is not one: refused.
 #[test]
 fn what_would_leave_nothing_is_refused() {

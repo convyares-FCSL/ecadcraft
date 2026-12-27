@@ -35,13 +35,13 @@ pub(crate) fn prop(ui: &mut egui::Ui, sh: &mut PropsShared, target: &Option<Targ
     let mut commit = entry.commit;
     // An unset function or location offers the selected symbol's
     // context as **Use +CP1**.
-    if let Some((code, from)) = &row.proposal {
+    if let Some((tag, from)) = &row.proposal {
         ui.horizontal_wrapped(|ui| {
             ui.add_space(w::LABEL_W);
-            let r = ecad_widgets::control::link(ui, &tr!("inspector.fields.use_code", code = code.to_string())).on_hover_text(from.as_str());
+            let r = ecad_widgets::control::link(ui, &tr!("inspector.fields.use_tag", tag = tag.to_string())).on_hover_text(from.as_str());
             ecad_widgets::prim::author_id(&r, &format!("ecad.inspector.{}.use", row.key));
             if r.clicked() {
-                commit = Some(code.clone());
+                commit = Some(tag.clone());
             }
         });
     }
@@ -99,7 +99,9 @@ pub(crate) fn typed(ui: &mut egui::Ui, row: &Row, label: &str, hint: &str, name:
         // One of a list shows its words in the language shown, and writes the list's own word back.
         let word = |v: &str| if menu { read_value(row, v) } else { shown_value(v) };
         let shown = if row.varies || row.inherited { String::new() } else { word(&row.value) };
-        let mut buf = ui.data_mut(|d| d.get_temp::<String>(id)).unwrap_or_else(|| shown.clone());
+        // The text in it, with the value it was typed over: one nothing was typed in follows its value.
+        let kept = ui.data_mut(|d| d.get_temp::<(String, String)>(id)).filter(|(over, text)| text != over || *over == shown);
+        let mut buf = kept.map_or_else(|| shown.clone(), |(_, text)| text);
         let inherited = read_value(row, &row.value);
         let placeholder = if row.varies || row.inherited { inherited.as_str() } else { "" };
         // One of a list as well as typed: the chevron sits inside the box, at its right.
@@ -110,17 +112,17 @@ pub(crate) fn typed(ui: &mut egui::Ui, row: &Row, label: &str, hint: &str, name:
             (w::input(ui, &mut buf, (placeholder, hint, label, name), id.with("entry"), invalid), None)
         };
         if r.has_focus() {
-            ui.data_mut(|d| d.insert_temp(id, buf.clone()));
+            ui.data_mut(|d| d.insert_temp(id, (shown.clone(), buf.clone())));
             out.typing = (buf != shown).then(|| buf.clone());
             out.focused = true;
         } else {
-            ui.data_mut(|d| d.remove::<String>(id));
+            ui.data_mut(|d| d.remove::<(String, String)>(id));
         }
         if r.lost_focus() {
             out.ended = true;
             // The Esc that ended the edit is the field's: taken, so the command line does not cancel a running tool too.
             if crate::shell::keys::take_escape(ui.ctx()) {
-                ui.data_mut(|d| d.remove::<String>(id));
+                ui.data_mut(|d| d.remove::<(String, String)>(id));
             } else if buf != shown {
                 out.commit = Some(buf.clone());
             }
@@ -156,8 +158,8 @@ pub(crate) fn shown_value(v: &str) -> String {
     if let Some(sheet) = v.strip_prefix("Project (").and_then(|r| r.strip_suffix(')')) {
         return tr!("inspector.fields.project_sheet", sheet = sheet.to_string());
     }
-    if let Some(code) = v.strip_suffix(" (project)") {
-        return tr!("inspector.fields.from_project", value = code.to_string());
+    if let Some(tag) = v.strip_suffix(" (project)") {
+        return tr!("inspector.fields.from_project", value = tag.to_string());
     }
     if let Some(figure) = v.strip_suffix(ecad_electrical::properties::WORKED_OUT) {
         return tr!("inspector.fields.worked_out", value = figure.to_string());
@@ -240,8 +242,8 @@ pub(crate) fn tree_pick(ui: &mut egui::Ui, a: Aspect, entries: &[Entry], current
         .iter()
         .map(|e| ecad_widgets::control::TreeItem {
             depth: u16::try_from(e.depth).unwrap_or(u16::MAX),
-            above: e.designation.strip_suffix(e.code.as_str()).unwrap_or_default().to_string(),
-            code: e.code.clone(),
+            above: e.designation.strip_suffix(e.tag.as_str()).unwrap_or_default().to_string(),
+            tag: e.tag.clone(),
             note: e.description.clone().unwrap_or_default(),
         })
         .collect();

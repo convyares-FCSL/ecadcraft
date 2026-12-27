@@ -15,14 +15,14 @@ Choose **Release** in the workspace switcher (Ctrl+9); it opens on its **Publish
   pending revision (released revisions are in Draw ▸ History). **PDF** and **DXF** export the ticked pages, as
   **Export PDF…** and **Export DXF…** at the right do, and show that format and its result there; they are
   greyed with the reason while no page is ticked or nowhere to write is typed. **New set**, **Duplicate**,
-  **Rename** and **Delete** are for [output sets](#output-sets). **Print** is greyed for now.
+  **Rename** and **Delete** are for [output sets](#output-sets). **Print** opens the [Print window](#print-on-paper) on the ticked pages.
 - **Left: output sets.** **Full booklet** is the whole book as the project prints; under it are the project's own sets,
   each with how many pages it has. Click one to show it.
 - **Centre: every page** of the book, drawn from the project and grouped as in the book, with its number and name
   under it; each sheet of a report is a page of its own. **Untick a page to leave it out**; a report's first page has
   **All n pages** to tick or untick the whole report, and **Pages** in the header (`400-449`, **Tick only these**)
   ticks exactly the pages a range names. Click a page to preview it on the right. Pages print in book order.
-- **Right: PDF, DXF or Printer** as tabs (Printer is greyed for now). For PDF: **Paper** (**Colour**, colour
+- **Right: PDF or DXF** as tabs, and **Print…** beside the export button ([below](#print-on-paper)). For PDF: **Paper** (**Colour**, colour
   or black, **Line weights** and **Text weight**; the paper is each sheet's own size), **On every page** (the pending
   revision, the project's **Only this revision's clouds**, and the **Watermark** with its words and the **Print date**,
   [below](#watermark-and-print-date)) and **File** (the
@@ -79,7 +79,7 @@ Every PDF has these; there is nothing to switch on.
 
 - **Bookmarks** follow the page tree: the folders, then each page by its number and title. A report's further sheets are
   under its first. The page numbers a PDF reader shows are the project's own.
-- **Click a reference to go to the place it names**: a continuation arrow or a place written beside it, a contact's or a
+- **Click a reference to go to the place it names**: a reference arrow or a place written beside it, a contact's or a
   coil's reference (`2/B1`), a row of a contact table, a cable's or a connector's reference. The page opens at the symbol
   or arrow.
 - **In the reports**: a page number or title in Contents opens that sheet; a place on a terminal plan or strip, in the
@@ -147,6 +147,40 @@ date (its pages are released, so they have no watermark). With an output set sho
 are `setdefault` with `print.draft`, `print.draft_text` and `print.date`, and a set's are `watermark` and `print_date` of
 `outputset`.
 
+## Print on paper
+
+**Print…** in the **File** menu, **Ctrl+P**, the wheel of an empty place on a page (right-click) and **Print** in Publish open one
+window:
+
+- **Pages**: the page in front (a report's sheet by itself), the pages ticked in Publish, the whole book, or an output set.
+  From a page it starts with that page, from Publish with the ticked ones.
+- **Printer**: those this computer has, its default first.
+- **Paper**: **Each page's own size**, or one paper for all (A4 to A0, Letter, Legal, Tabloid, ANSI C to E).
+- **Scale**: **True size**, **Fit to the paper**, or a **Percentage** (1 to 400). Choosing one paper for all starts fitted. True
+  size is exact: 100 mm on the sheet is 100 mm on the paper.
+- **Colour** or **Greyscale**: in greyscale, lines and texts are black, and fills and pictures keep how light or dark they are.
+- **Copies** (1 to 99) and **Print on both sides**.
+
+Under the choices the window says what the print will be, such as `24 sheets A3 on A4: 71 %`. When pages are larger than the
+paper it names them: what lies outside the paper is not printed. **Print** says which sheet it is at, and **Cancel** stops it;
+sheets the printer already has are its own system's to stop. Then the bottom bar says what went where: `24 sheets sent to
+Office-A3`. An error of the printer's system is shown as that system says it.
+
+The printer, paper, scale, colour and both sides you printed with last are kept on this computer; copies start at 1 each time.
+The pages have their watermark and print date as in the PDF; line and text weights are Publish's, or the set's.
+
+A book with several paper sizes goes to the printer in parts, one each time the paper changes, so it comes out in its order.
+What a system does:
+
+| System | How it prints |
+| --- | --- |
+| Linux, macOS | With the system's own `lp`, on any printer it lists. With no printer, or without `lp`, the PDF is made and opened instead |
+| Windows | The program Windows opens PDFs with prints it, on the default printer: there is no list of printers here, and the paper, both sides and **Actual size** are set in that program. When no program prints PDFs, the PDF is opened instead |
+
+A PDF opened that way, or handed to a program, stays in the system's temporary folder and is removed by a later print, a day or
+more after. Every other print leaves nothing behind. A printer cannot print to the very edge of its paper: at true size what
+lies in that margin is missing.
+
 ## Paper and large books
 
 Each sheet is printed on the paper of its size, landscape or portrait, so one PDF may mix sizes. A custom size is
@@ -173,17 +207,22 @@ wins.
 
 An agent cannot give a `path`: without one, `printbook` returns the PDF as data.
 
+`print {}` says what printing would send and where (sheets, papers, scale, the printers, which pages are too large), and prints
+nothing; `"send":true` sends it. `scope` (also `{"page":"<id>","sheet":0}` for one page or sheet), `set`, `colour`, `lineweights` and
+`text_weight` are as for `printbook`; `printer`, `"paper":"A4"`, `"scale":"true"`, `"fit"` or a percentage, `copies` and `"both_sides":true`
+are the window's. It records nothing. An agent sends only while it may change the project.
+
 `exportdxf {"folder":"C:/tmp/dxf"}` exports every page as DXF; `scope`, `colour` and `text_weight` as for
 `printbook`, `"version":"2013"` (`2000`, `2004`, `2007`, `2010`, `2013` or `2018`), `"explode":true` for symbols without blocks. It records nothing.
 An agent cannot give a `folder`: without one, `exportdxf` returns each file as data.
 
 ## Limits
 
-- No printing to a printer: it is greyed in Publish.
+- The Print window has no preview: the pages are on the screen as they print.
+- On Windows the printer is not chosen in ECAD.
 - A DXF is a drawing, not a project: it holds no devices, connections or ids, and ECAD does not
   read it back as pages.
 - In a DXF only a symbol's tag is an attribute, its other texts are plain; everything is in model space (no
   layouts); there is no DWG or binary DXF.
-- Page numbering options are greyed: they come later.
 - The page a title block or a panel detail names is not a link.
-- Pages print in book order only: reordering comes with output sets.
+- Pages print in book order only.

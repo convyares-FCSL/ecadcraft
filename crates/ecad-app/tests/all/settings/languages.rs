@@ -140,7 +140,7 @@ fn the_screens_shown_in_french_and_german_leave_no_english_message_untranslated(
             "setdefault",
             serde_json::json!({"key": "print.language", "level": "project", "value": if language == "fr" { "french" } else { "german" }}),
         );
-        for section in Section::ALL.into_iter().chain([Section::Developer]) {
+        for section in Section::ALL.into_iter().chain([Section::Everyday, Section::Developer]) {
             h.state_mut().open_settings(section);
             h.run_steps(3);
             seen.push((section.name(), english_left(&mut h, language)));
@@ -466,6 +466,7 @@ const SAME_IN: [(&str, &[&str]); 2] = [
             "Sources",
             "Contacts",
             "Protection",
+            "Rectangle",
             "image",
             "Branches",
             "Section",
@@ -515,6 +516,8 @@ fn demo_data() -> Vec<String> {
         .map(|id| format!("({})", ecad_model::registry::styles::name(&d, &ecad_electrical::styles::wire::CATALOGUE, &id)))
         .collect();
     let descriptions = d.devices().values().filter_map(|x| x.description.as_ref().map(ToString::to_string));
+    // What a connector's pins carry, as the project says it.
+    let pins = d.devices().values().filter_map(|x| x.device_type.as_connector()).flat_map(|c| c.pin_descriptions.values().map(ToString::to_string));
     // A symbol's name is library data (the symbols are imported, not part of the interface), and a device takes it as its description.
     let symbols = ecad_electrical::symbols::catalogue::STARTERS.iter().map(|s| s.name.to_string());
     // Every wire type's name on its own, as the legend gives it.
@@ -535,6 +538,7 @@ fn demo_data() -> Vec<String> {
         .chain(reports)
         .chain(built_in)
         .chain(descriptions)
+        .chain(pins)
         .chain(in_brackets)
         .chain(symbols)
         .chain(wire_types)
@@ -1121,7 +1125,7 @@ fn the_settings_pages_fit_their_words_in_every_language() {
         let mut problems = Vec::new();
         for size in [egui::vec2(1920.0, 1080.0), egui::vec2(1600.0, 900.0), egui::vec2(1440.0, 810.0), egui::vec2(1366.0, 768.0)] {
             h.set_size(size);
-            for section in Section::ALL {
+            for section in Section::ALL.into_iter().chain([Section::Everyday]) {
                 h.state_mut().open_settings(section);
                 h.run_steps(6);
                 let window = h.ctx.content_rect();

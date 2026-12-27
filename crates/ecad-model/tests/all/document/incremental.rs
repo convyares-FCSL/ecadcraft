@@ -167,6 +167,7 @@ fn rail(e: ecad_model::EnclosureId, length: f64) -> ecad_model::PanelItem {
             profile: RailProfile::Ts35x7_5,
             part: Default::default(),
         },
+        plate: None,
         in_3d: None,
     }
 }
@@ -284,8 +285,8 @@ pub(crate) fn base() -> Base {
     let loose_v = loose_part(2);
     let location: ecad_model::LocationId = ids.fresh();
     let project_v = ecad_model::Project {
-        locations: vec![ecad_model::Location::new(location, ecad_model::ListCode::new("+CP0").unwrap())],
-        functions: vec![ecad_model::Function::new(ids.fresh(), ecad_model::ListCode::new("=F0").unwrap())],
+        locations: vec![ecad_model::Location::new(location, ecad_model::ListTag::new("+CP0").unwrap())],
+        functions: vec![ecad_model::Function::new(ids.fresh(), ecad_model::ListTag::new("=F0").unwrap())],
         ..ecad_model::Project::default()
     };
     let enclosure_id: ecad_model::EnclosureId = ids.fresh();
@@ -548,13 +549,13 @@ pub(crate) fn applicable(b: &mut Base) -> Vec<Op> {
         Op::ModifyDesignation {
             before: DesignationEntry::Location(b.project_v.locations[0].clone()),
             after: DesignationEntry::Location(ecad_model::Location {
-                code: ecad_model::ListCode::new("+CP9").unwrap(),
+                tag: ecad_model::ListTag::new("+CP9").unwrap(),
                 ..b.project_v.locations[0].clone()
             }),
         },
         Op::AddDeviceLink { id: b.ids.fresh(), link: ecad_model::DeviceLink { kind: ecad_model::LinkKind::AuxiliaryBlock, ..b.link_v } },
         Op::RemoveDeviceLink { id: b.link, link: b.link_v },
-        Op::CreateAid { id: b.ids.fresh(), aid: ecad_model::Aid::Continuation { name: None, caption: None } },
+        Op::CreateAid { id: b.ids.fresh(), aid: ecad_model::Aid::Continuation { name: None, caption: None, direction: None } },
         Op::ModifyAid {
             id: b.aid,
             before: b.aid_v.clone(),
@@ -611,7 +612,7 @@ fn with_default(b: &Base) -> ecad_model::Project {
 /// A new location under the base project's own.
 fn under(b: &mut Base) -> ecad_model::Location {
     let parent = Some(b.project_v.locations[0].id);
-    ecad_model::Location { parent, ..ecad_model::Location::new(b.ids.fresh(), ecad_model::ListCode::new("+CP1").unwrap()) }
+    ecad_model::Location { parent, ..ecad_model::Location::new(b.ids.fresh(), ecad_model::ListTag::new("+CP1").unwrap()) }
 }
 
 /// Ops of every type whose preconditions fail on the base document, several of them only after
@@ -745,7 +746,7 @@ fn failing(b: &mut Base) -> Vec<Op> {
         Op::RemoveDesignation(DesignationEntry::Location(under(b))),
         Op::ModifyDesignation {
             before: DesignationEntry::Location(ecad_model::Location {
-                code: ecad_model::ListCode::new("+CP9").unwrap(),
+                tag: ecad_model::ListTag::new("+CP9").unwrap(),
                 ..b.project_v.locations[0].clone()
             }),
             after: DesignationEntry::Location(b.project_v.locations[0].clone()),
@@ -762,7 +763,7 @@ fn failing(b: &mut Base) -> Vec<Op> {
                 ..Default::default()
             }),
         },
-        Op::ModifyAid { id: b.aid, before: ecad_model::Aid::Continuation { name: None, caption: None }, after: b.aid_v.clone() },
+        Op::ModifyAid { id: b.aid, before: ecad_model::Aid::Continuation { name: None, caption: None, direction: None }, after: b.aid_v.clone() },
         Op::DeleteAid { id: b.ids.fresh(), aid: b.aid_v.clone() },
         // A loose part twice; a quantity of 0; a `before` not as stored; one that is not there.
         Op::CreateLoosePart { id: b.loose, part: b.loose_v.clone() },

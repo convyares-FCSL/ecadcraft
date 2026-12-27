@@ -110,11 +110,16 @@ Select a terminal block or its strip:
   row: its two clamps have their own numbers anyway. Each change is one undo step, with the wire numbers it moves.
 - **Show plan** opens Project ▸ Terminals with the strip picked and its terminal plan under it.
 
-A terminal block's wheel (right-click) has **Edit label**, **Jumper bar**, **Go to strip plan**, **Show row**
-and **Accessory**. The Terminal group's list has **Swap top and bottom**, for the terminal selected on the page, and
+A terminal block's wheel (right-click) has **Edit label**, which asks in a small box, **Jumper bar** with **Accessory** beside it,
+**Go to strip plan**, and **Show row**, which picks its row there. At the top left stands **New number after** on a terminal that
+one wire number goes through, and **One number through** on one that gives the wires after it a new number: one click turns it
+over, for this terminal alone (the strip's own setting is in its Properties). The Terminal group's list has **Swap top and bottom**, for the terminal selected on the page, and
 **Reorder the strip…**, which opens the Terminals table to drag its rows.
 
 ## Project ▸ Terminals (the terminal manager)
+
+Every strip's terminals in one read-only list, for a page, CSV or Excel, are on **Terminals ▸ Terminal list**: see
+[Reports](reports.md#device-list-terminal-list-and-io-list).
 
 The Project workspace's **Terminals** tab lists every position, drawn and spare, laid out as a terminal
 plan: clamp 1's columns (**From**, **Cable**, **Core**, **Wire**) towards the strip, the strip in the middle
@@ -133,7 +138,8 @@ take every terminal picked (typed: `stripposition` with a list in `at`), or ever
   positions it offers in Properties; draw its terminals on their wires later.
 - **Insert** adds a spare after the picked terminal, of the same type. The numbers after it count up as far as the
   first gap.
-- **Paste**, or Ctrl+V over the table, takes terminals copied from a spreadsheet, a row each ([Paste terminals](#paste-terminals)).
+- **Paste**, or Ctrl+V over the table, takes terminals copied from another strip or from a spreadsheet, a row each
+  ([Copy terminals](#copy-terminals), [Paste terminals](#paste-terminals)).
 - **Duplicate** with a terminal picked does the same as Insert: a terminal's wires are its own. With the strip picked in
   the upper list it makes another strip with the next tag and the same terminals, all spare, with their fuse
   ratings, level labels, markers, accessories, jumper bars and parts. Each keeps
@@ -182,6 +188,26 @@ before it**, **Make it a terminal of its own** or **Make it a device**.
 The Reports window's **Terminals** tab shows the same plan per strip, with an **Accessories** switch and
 the **Accessory ▾** menu for a strip's ends and markers.
 
+### Copy terminals
+
+Pick the rows in the strip's table (Ctrl or Shift and click, or Ctrl+A) and press Ctrl+C. The bottom bar says how many were
+copied.
+
+- **Into a spreadsheet** they go as cells, with the columns the table shows and their headings. A terminal of several levels is a
+  row for each, with its number and its label (`4.1 4.L`), and a jumper bar is written on each terminal it joins (`1-3`).
+- **Into a strip:** show it in **Terminals** and press Ctrl+V. Each terminal picked comes as a new spare with its number or name,
+  type, part, fuse rating, numbering, marker, the labels given to its levels, and the accessories after it. A jumper bar comes with
+  the terminals that were picked with it, when there are two or more. The strip's end stops, end plates and strip label come when
+  their rows were picked, unless the strip has them.
+- Where the strip has one of the numbers already, the numbers go on together from its highest, and a name it has takes the next number.
+  The bottom bar says so: `-X2 has some of these numbers: 1 to 4 are now 13 to 16.` So Ctrl+C and Ctrl+V on one strip add the same
+  terminals again at its end.
+- Wires, wire bridges, pages and the place on the panel belong to the one terminal and are not copied. A jumper bar takes the
+  part of the strip it comes to.
+
+Rows picked from more than one strip, and cells changed in a spreadsheet, are pasted as a spreadsheet's (below). Ctrl+C takes the
+rows picked in every other table too, as cells.
+
 ### Paste terminals
 
 Copy the cells in the spreadsheet, show the strip in **Terminals** and press Ctrl+V or **Paste**
@@ -190,6 +216,9 @@ Copy the cells in the spreadsheet, show the strip in **Terminals** and press Ctr
 - The first row may be headings: **Terminal** (the number or name), **Type**, **Manufacturer**, **Manufacturer Part No**,
   **Supplier** and **Supplier Part No**, in any order, in English, German or French. With no headings the first column is the
   number and the second the type.
+- These headings are read too, in English: **Rating** (`4 A`), **Level labels** (`1=24V`, a line in the cell for each level),
+  **Numbering** (`pass_through` or `new_number`), **Jumper bars** (a number; the terminals with the same one are joined, `1.2` on
+  level 2 and `1.2/2` on its clamp 2) and **Accessories** (`marker, end_plate`).
 - A type is written as the strip's offer writes it (`PE`, `x2`, `x3`, `DIS`, `FUSE`, …) or by its name. A new terminal with no
   type is a feed-through terminal.
 - A number or name the strip does not have (`20`, `N`, `PE1`) makes a new spare terminal. One it has takes what the row gives: the type of a spare,
@@ -222,7 +251,7 @@ any other part on the rail, under a name you type (**Custom**).
 ECAD adds none until you ask: place each by hand, or [by rule](#place-by-rule). They appear in the terminal plan where they are on the rail, and on the BOM. One keeps its
 place when a terminal beside it is erased: a partition after 4 is after 3 once 4 is gone. A marker goes with its terminal.
 
-- **Strip accessory** (search with Ctrl+Space, or **Accessory** on a terminal block's wheel): pick a
+- **Strip accessory** (search with Ctrl+Space, or **Accessory** beside **Jumper bar** on a terminal block's wheel): pick a
   position and choose what goes after it, for example a partition. **cUstom** asks for the name.
 - The Terminals tab's **Accessory ▾** menu places items at the strip's start or end (**At start: end
   stop**, **At start: strip label**, …) and **Marker on every position**. The ribbon's **Accessory** menu has a field at its foot for a part of
@@ -345,7 +374,7 @@ follows when the strip's tag changes. A page you rename keeps your name.
   to a further sheet is named again there (`-W01 (cont.)`). In **Jumper bars, bridges** an `o` is a jumper bar on the
   terminal and `:` one that passes it; a wire bridge is named, `bridge 1`, with a dot and a line to its other terminal.
 - **Terminal strips**: a picture of each strip as wired on the rail. One column per level, clamp 1's
-  conductors up to their targets (a line ending in a continuation with no other arrow of its name shows the continuation's own name, `NAME >`; a counterpart's reference wins), clamp 2's down, each with its wire number; the terminal block's own place
+  conductors up to their targets (a line ending in a reference with no other arrow of its name shows the reference's own name, `NAME >`; a counterpart's reference wins), clamp 2's down, each with its wire number; the terminal block's own place
   beside its label. PE levels are green and yellow, spare positions dashed, a fuse shows its break mark and
   rating. Each jumper bar is a line of its own, on whatever level it runs, with a dot on every terminal it joins and
   none where it only passes; bars that meet on one terminal read as one line. It is dashed where it skips a terminal
@@ -370,7 +399,8 @@ say, or of the next machine. The row then says **New sheet**, the choice stays w
 **No new sheet of the plan here** takes it back.
 
 A terminal plan page's style is `table` or `graphic`: Settings ▸ Standards ▸ **Terminal strip pages ▸
-Terminal plan style**, for the project or one page. The same group holds the layout lengths. On A4 and
+Terminal plan style**, for the project or one page. The same group holds the layout lengths, the space between bars and a cable's box;
+a company's standard may set them all. On A4 and
 Letter landscape a graphic page has no room for the text of a cable's far end; the cable's box and each lead's target
 stay. Text sizes follow the text styles (a terminal's number is the connection point label's, 1.8 mm). Everything prints in ink but
 a PE level's green and yellow; printed black, a PE level's green stripes are an ink hatch and the yellow ones are

@@ -9,7 +9,7 @@
 //!   project. The project stores one only once it is changed; without its record it is as shipped ([`report`]).
 //! - The reports are kept in `Document.reports`: `CreateReport` and `DeleteReport` record a whole report, `ModifyReport` its
 //!   choices before and after. Deleting the record of a ready-made one brings back what is shipped.
-//! - A report names a location by its id, so it follows a new code. One that is no longer in the project lists nothing.
+//! - A report names a location by its id, so it follows a new tag. One that is no longer in the project lists nothing.
 //!
 //! This module excludes working the rows out (`ecad-electrical`'s `reports`).
 
@@ -187,6 +187,38 @@ impl ListColumn for PartColumn {
 
     fn choices(lists: &Lists) -> Option<&Choices<Self>> {
         if let Lists::Parts(c) = lists { Some(c) } else { None }
+    }
+}
+
+impl ListColumn for ConnectorColumn {
+    const READY_MADE: ReportId = CONNECTOR_PLAN;
+
+    fn choices(lists: &Lists) -> Option<&Choices<Self>> {
+        if let Lists::ConnectorPins(c) = lists { Some(c) } else { None }
+    }
+}
+
+impl ListColumn for DeviceColumn {
+    const READY_MADE: ReportId = DEVICE_LIST;
+
+    fn choices(lists: &Lists) -> Option<&Choices<Self>> {
+        if let Lists::Devices(c) = lists { Some(c) } else { None }
+    }
+}
+
+impl ListColumn for TerminalColumn {
+    const READY_MADE: ReportId = TERMINAL_LIST;
+
+    fn choices(lists: &Lists) -> Option<&Choices<Self>> {
+        if let Lists::Terminals(c) = lists { Some(c) } else { None }
+    }
+}
+
+impl ListColumn for ChannelColumn {
+    const READY_MADE: ReportId = IO_LIST;
+
+    fn choices(lists: &Lists) -> Option<&Choices<Self>> {
+        if let Lists::PlcChannels(c) = lists { Some(c) } else { None }
     }
 }
 
@@ -481,6 +513,207 @@ impl PartColumn {
 }
 
 crate::word_enum! {
+    /// A column of the list of connector pins, by what it shows: the socket's, the pin, then the plug's, mirrored about the pin.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum ConnectorColumn {
+        /// The connector's tag.
+        Connector,
+        /// The socket half's location.
+        SocketLocation,
+        /// What the socket's wires come from.
+        SocketFrom,
+        /// The cable its wire is a core of, and which core.
+        SocketCable,
+        SocketCore,
+        SocketSize,
+        SocketColour,
+        SocketWireNumber,
+        /// The pin, by the connector's tag and its name (`-X10:1`).
+        Pin,
+        /// What the pin carries.
+        PinDescription,
+        PlugWireNumber,
+        PlugColour,
+        PlugSize,
+        PlugCore,
+        PlugCable,
+        /// Where the plug's wires go.
+        PlugTo,
+        PlugLocation,
+        /// The potential on the pin.
+        Potential,
+        /// Where the pin is drawn.
+        Page,
+    }
+}
+
+impl ConnectorColumn {
+    /// The column's header.
+    pub fn header(self) -> &'static str {
+        match self {
+            ConnectorColumn::Connector => "Connector",
+            ConnectorColumn::Pin => "Pin",
+            ConnectorColumn::PinDescription => "Description",
+            ConnectorColumn::SocketFrom => "Socket: from",
+            ConnectorColumn::SocketWireNumber => "Socket wire",
+            ConnectorColumn::SocketSize => "Socket size",
+            ConnectorColumn::SocketColour => "Socket colour",
+            ConnectorColumn::SocketCable => "Socket cable",
+            ConnectorColumn::SocketCore => "Socket core",
+            ConnectorColumn::SocketLocation => "Socket location",
+            ConnectorColumn::PlugTo => "Plug: to",
+            ConnectorColumn::PlugWireNumber => "Plug wire",
+            ConnectorColumn::PlugSize => "Plug size",
+            ConnectorColumn::PlugColour => "Plug colour",
+            ConnectorColumn::PlugCable => "Plug cable",
+            ConnectorColumn::PlugCore => "Plug core",
+            ConnectorColumn::PlugLocation => "Plug location",
+            ConnectorColumn::Potential => "Potential",
+            ConnectorColumn::Page => "Page",
+        }
+    }
+}
+
+crate::word_enum! {
+    /// A column of the device list, by what it shows.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum DeviceColumn {
+        Tag,
+        Description,
+        DeviceType,
+        Function,
+        Location,
+        /// The main part's.
+        Manufacturer,
+        ManufacturerPartNo,
+        Supplier,
+        SupplierPartNo,
+        /// How many lines its part set has.
+        Parts,
+        /// What it is rated or set at.
+        Rating,
+        /// What it gives off at its rated load, in watts.
+        HeatLoss,
+        /// Its own size, width by height by depth.
+        Size,
+        /// What it is mounted on.
+        Mounting,
+        /// Whether the parts list has its main part.
+        InPartsList,
+        Symbol,
+        /// Where it is drawn, each symbol.
+        Page,
+        Datasheet,
+        Link,
+        #[strum(serialize = "device.user_1")]
+        User1,
+        #[strum(serialize = "device.user_2")]
+        User2,
+        #[strum(serialize = "device.user_3")]
+        User3,
+        #[strum(serialize = "device.user_4")]
+        User4,
+        #[strum(serialize = "device.user_5")]
+        User5,
+    }
+}
+
+impl DeviceColumn {
+    /// The user field the column shows, if it is one.
+    pub fn user_field(self) -> Option<FieldId> {
+        FieldId::parse(self.word()).filter(|f| f.user_no().is_some())
+    }
+}
+
+crate::word_enum! {
+    /// A column of the terminal list, by what it shows: clamp 1's, the terminal, then clamp 2's, mirrored about the terminal.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum TerminalColumn {
+        /// The strip's tag.
+        Strip,
+        /// The strip's location.
+        Location,
+        /// Where the wires on clamp 1 go.
+        Clamp1Target,
+        Clamp1Cable,
+        Clamp1Core,
+        Clamp1Wire,
+        /// The terminal's number, with its level where it has several.
+        Terminal,
+        /// The jumper bars that join it.
+        JumperBars,
+        /// The wire bridges it is on.
+        Bridges,
+        /// Those of clamp 2 and any clamp after it.
+        Clamp2Wire,
+        Clamp2Core,
+        Clamp2Cable,
+        Clamp2Target,
+        Potential,
+        TerminalType,
+        /// Drawn, free or spare.
+        State,
+        /// A fuse terminal's.
+        Rating,
+        Manufacturer,
+        ManufacturerPartNo,
+        Supplier,
+        SupplierPartNo,
+        /// Where it is drawn.
+        Page,
+    }
+}
+
+crate::word_enum! {
+    /// A column of the I/O list, by what it shows: its node's and slot's, then the channel's.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum ChannelColumn {
+        Node,
+        /// The node's location.
+        Location,
+        Network,
+        NetworkAddress,
+        /// The slot's number in its node.
+        Slot,
+        SlotTag,
+        PlcType,
+        /// The slot's.
+        Manufacturer,
+        ManufacturerPartNo,
+        Channel,
+        /// The input or the output address; a channel with both has its input address here.
+        Address,
+        OutputAddress,
+        PlcVariable,
+        Description,
+        Signal,
+        /// What the value of an analogue channel stands for: `0..10 bar`.
+        Range,
+        /// Outputs only.
+        SafeState,
+        Safety,
+        /// The printed terminals of the channel on its slot.
+        Terminal,
+        /// The number of the wire on the terminal.
+        Wire,
+        /// The devices and connection points it goes to.
+        GoesTo,
+        /// Where the channel is drawn.
+        Page,
+        /// Used, reserved, spare or not used.
+        State,
+        /// Whether its address was typed.
+        Typed,
+        Drawn,
+        /// The tag of its signal's kind: `DI`.
+        ChannelType,
+        NotUsed,
+        /// Where its terminals are read from.
+        TerminalsFrom,
+    }
+}
+
+crate::word_enum! {
     /// How a report's page draws its rows.
     #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
     pub enum Form {
@@ -631,6 +864,14 @@ pub enum Lists {
     Cables(Choices<CableColumn>),
     /// What there is to buy, one row per part in each group. What has nothing bought is on the page alone.
     Parts(Choices<PartColumn>),
+    /// Every pin of every connector with a socket and a plug, spare or not: what lands on each half.
+    ConnectorPins(Choices<ConnectorColumn>),
+    /// Every device, drawn or not, as the Devices list has them.
+    Devices(Choices<DeviceColumn>),
+    /// Every terminal of every strip, spare or not, a level of a terminal a row of its own.
+    Terminals(Choices<TerminalColumn>),
+    /// Every channel of every PLC slot, drawn or not.
+    PlcChannels(Choices<ChannelColumn>),
 }
 
 impl Lists {
@@ -643,6 +884,10 @@ impl Lists {
             Lists::Fuses(c) => c.words(),
             Lists::Cables(c) => c.words(),
             Lists::Parts(c) => c.words(),
+            Lists::ConnectorPins(c) => c.words(),
+            Lists::Devices(c) => c.words(),
+            Lists::Terminals(c) => c.words(),
+            Lists::PlcChannels(c) => c.words(),
         }
     }
 
@@ -658,7 +903,27 @@ impl Lists {
             Lists::Fuses(_) => Lists::Fuses(Choices::read(said)?),
             Lists::Cables(_) => Lists::Cables(Choices::read(said)?),
             Lists::Parts(_) => Lists::Parts(Choices::read(said)?),
+            Lists::ConnectorPins(_) => Lists::ConnectorPins(Choices::read(said)?),
+            Lists::Devices(_) => Lists::Devices(Choices::read(said)?),
+            Lists::Terminals(_) => Lists::Terminals(Choices::read(said)?),
+            Lists::PlcChannels(_) => Lists::PlcChannels(Choices::read(said)?),
         })
+    }
+
+    /// The same list with every column it has, every row and no order of its own.
+    pub fn whole(&self) -> Lists {
+        match self {
+            Lists::Wires(_) => Lists::Wires(plain(Word::ALL, &[])),
+            Lists::CableTypes(_) => Lists::CableTypes(plain(Word::ALL, &[])),
+            Lists::WireTypes(_) => Lists::WireTypes(plain(Word::ALL, &[])),
+            Lists::Fuses(_) => Lists::Fuses(plain(Word::ALL, &[])),
+            Lists::Cables(_) => Lists::Cables(plain(Word::ALL, &[])),
+            Lists::Parts(_) => Lists::Parts(plain(Word::ALL, &[])),
+            Lists::ConnectorPins(_) => Lists::ConnectorPins(plain(Word::ALL, &[])),
+            Lists::Devices(_) => Lists::Devices(plain(Word::ALL, &[])),
+            Lists::Terminals(_) => Lists::Terminals(plain(Word::ALL, &[])),
+            Lists::PlcChannels(_) => Lists::PlcChannels(plain(Word::ALL, &[])),
+        }
     }
 }
 
@@ -669,8 +934,8 @@ pub enum Place {
     /// The whole project.
     #[default]
     Project,
-    /// This location and all in it. A wire is in it when both its ends are, a cable when one is, a fuse by
-    /// its own location.
+    /// This location and all in it. A wire is in it when both its ends are, a cable when one is, a connector's
+    /// pin when either half is, a fuse and a device by their own location, a terminal by its strip's, a channel by its node's.
     Location(LocationId),
     /// What runs from one cabinet to another in no cable; of wires alone.
     BetweenCabinets,
@@ -701,6 +966,22 @@ pub struct Report {
     #[serde(default, skip_serializing_if = "Form::is_list")]
     #[merge(label = "form")]
     pub form: Form,
+    /// Whether a release writes it; left out while it is as a report of its kind has it ([`Report::released`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[merge(label = "in a release")]
+    pub release: Option<bool>,
+}
+
+impl Report {
+    /// Whether a release writes report `id`, which this is: as ticked, else those of [`IN_A_RELEASE`].
+    pub fn released(&self, id: ReportId) -> bool {
+        self.release.unwrap_or_else(|| IN_A_RELEASE.contains(&id))
+    }
+
+    /// Tick report `id`, which this is, for a release, or take its tick off.
+    pub fn set_released(&mut self, id: ReportId, on: bool) {
+        self.release = (on != IN_A_RELEASE.contains(&id)).then_some(on);
+    }
 }
 
 /// The project's reports: those a person made and the ready-made ones that were changed.
@@ -722,8 +1003,32 @@ pub const FUSES: ReportId = ReportId(6);
 pub const PARTS_LIST: ReportId = ReportId(7);
 /// The ready-made purchase list: one row per part, whatever uses it.
 pub const PURCHASE_LIST: ReportId = ReportId(8);
+/// The ready-made connector plan: every pin, with what lands on the socket and on the plug.
+pub const CONNECTOR_PLAN: ReportId = ReportId(9);
+/// The ready-made device list: every device, with its part and where it is drawn.
+pub const DEVICE_LIST: ReportId = ReportId(10);
+/// The ready-made terminal list: every terminal under its strip, with what lands on each clamp.
+pub const TERMINAL_LIST: ReportId = ReportId(11);
+/// The ready-made I/O list: every channel under its slot.
+pub const IO_LIST: ReportId = ReportId(12);
 /// Every ready-made report, in the order they are offered.
-pub const READY_MADE: [ReportId; 8] = [PARTS_LIST, PURCHASE_LIST, CABLE_LIST, CABLE_TYPES, WIRE_LIST, BETWEEN_CABINETS, WIRE_TYPES, FUSES];
+pub const READY_MADE: [ReportId; 12] = [
+    PARTS_LIST,
+    PURCHASE_LIST,
+    DEVICE_LIST,
+    CABLE_LIST,
+    CABLE_TYPES,
+    TERMINAL_LIST,
+    CONNECTOR_PLAN,
+    WIRE_LIST,
+    BETWEEN_CABINETS,
+    WIRE_TYPES,
+    FUSES,
+    IO_LIST,
+];
+
+/// The ready-made reports a release writes until their tick is taken off. Any other report is written once it is ticked.
+pub const IN_A_RELEASE: [ReportId; 8] = [PARTS_LIST, DEVICE_LIST, WIRE_LIST, WIRE_TYPES, CABLE_LIST, TERMINAL_LIST, CONNECTOR_PLAN, IO_LIST];
 
 /// The name the ready-made report `id` is shipped with.
 pub fn shipped_name(id: ReportId) -> Option<&'static str> {
@@ -736,6 +1041,10 @@ pub fn shipped_name(id: ReportId) -> Option<&'static str> {
         FUSES => Some("Fuses"),
         PARTS_LIST => Some("Parts list"),
         PURCHASE_LIST => Some("Purchase list"),
+        CONNECTOR_PLAN => Some("Connector plan"),
+        DEVICE_LIST => Some("Device list"),
+        TERMINAL_LIST => Some("Terminal list"),
+        IO_LIST => Some("I/O list"),
         _ => None,
     }
 }
@@ -810,11 +1119,40 @@ pub fn ready_made(id: ReportId) -> Option<Report> {
             let columns = [&part[..], &[P::Qty, P::OrderQty]].concat();
             (Place::Project, Lists::Parts(plain(&columns, &[])))
         }
+        CONNECTOR_PLAN => {
+            use ConnectorColumn as C;
+            // Mirrored about the pin, so a wire is traced straight across.
+            let socket = [C::SocketFrom, C::SocketCable, C::SocketCore, C::SocketSize, C::SocketColour, C::SocketWireNumber];
+            let plug = [C::PlugWireNumber, C::PlugColour, C::PlugSize, C::PlugCore, C::PlugCable, C::PlugTo];
+            let columns = [&socket[..], &[C::Pin, C::PinDescription], &plug].concat();
+            let group = Some(GroupLine { field: C::Connector, new_sheet: false });
+            (Place::Project, Lists::ConnectorPins(Choices { group, ..plain(&columns, &[]) }))
+        }
+        DEVICE_LIST => {
+            use DeviceColumn as D;
+            let columns = [D::Tag, D::Description, D::Location, D::Function, D::Manufacturer, D::ManufacturerPartNo, D::Rating, D::Page];
+            (Place::Project, Lists::Devices(plain(&columns, &[])))
+        }
+        TERMINAL_LIST => {
+            use TerminalColumn as T;
+            let above = [T::Clamp1Target, T::Clamp1Cable, T::Clamp1Core, T::Clamp1Wire];
+            let below = [T::Clamp2Wire, T::Clamp2Core, T::Clamp2Cable, T::Clamp2Target];
+            let columns = [&above[..], &[T::Terminal, T::JumperBars], &below, &[T::Potential, T::Page]].concat();
+            let group = Some(GroupLine { field: T::Strip, new_sheet: false });
+            (Place::Project, Lists::Terminals(Choices { group, ..plain(&columns, &[]) }))
+        }
+        IO_LIST => {
+            use ChannelColumn as C;
+            let channel = [C::Channel, C::Address, C::OutputAddress, C::PlcVariable, C::Description, C::Signal, C::Range, C::SafeState, C::Safety];
+            let columns = [&channel[..], &[C::Terminal, C::Wire, C::GoesTo, C::Page]].concat();
+            let group = Some(GroupLine { field: C::SlotTag, new_sheet: false });
+            (Place::Project, Lists::PlcChannels(Choices { group, ..plain(&columns, &[]) }))
+        }
         _ => return None,
     };
-    // The cable schedule is drawn as a drawing pack has it.
-    let form = if id == CABLE_LIST { Form::Ruled } else { Form::List };
-    Some(Report { name: ReportName::new(shipped_name(id)?).ok()?, lists, place, roll_up: RollUp::All, form })
+    // Drawn as a drawing pack has them, each cell boxed.
+    let form = if matches!(id, CABLE_LIST | IO_LIST) { Form::Ruled } else { Form::List };
+    Some(Report { name: ReportName::new(shipped_name(id)?).ok()?, lists, place, roll_up: RollUp::All, form, release: None })
 }
 
 /// Report `id` of `doc`: the project's own record, else the ready-made one.

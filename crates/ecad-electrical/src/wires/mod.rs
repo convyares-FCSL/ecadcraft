@@ -11,9 +11,9 @@
 //! - A continuation is a tagless component made from the starter definition `continuation`,
 //!   with one connection point keyed `1`.
 //! - Labels use the project's label height and colour style (wiring settings) and are placed so
-//!   none touches another label or another wire (`labels_on_page_with`). Each place tried looks
-//!   only at the lines and labels filed near it (`label_grid`), so laying out a page grows with
-//!   its labels, not with their square.
+//!   none touches a symbol, a continuation arrow, another text or another wire while its wire has a free place
+//!   (`label_places`). Each place tried looks only at what is filed near it (`label_grid`), so laying out a page
+//!   grows with its labels, not with their square.
 //! - A page's wires read the project's wire types once for the whole page
 //!   ([`crate::styles::wire::WireDraws`], passed to every per-wire loop), so the size of the
 //!   wire type table costs nothing per wire. In the same way each net on the page is read once for all its lines
@@ -45,6 +45,7 @@ pub mod incoming;
 pub mod joining;
 pub mod kept_number;
 pub mod label_grid;
+pub(crate) mod label_places;
 pub mod label_rule;
 pub mod labels;
 pub mod minimum;
@@ -56,6 +57,7 @@ pub mod router;
 pub mod routes;
 pub mod scoot;
 pub mod tee_marks;
+pub mod tidy;
 pub mod words;
 use self::{joining::*, label_rule::*, placing::*, routes::*};
 use crate::CmdError;
@@ -108,11 +110,8 @@ pub const END_NAME_DERIVED: &str = "The name at an open end is drawn from the po
 pub const ORDER_DERIVED: &str =
     "The number shows the order the net is wired in. Change the order in the wire's Properties, or hide it with Wire order.";
 
-/// The radius (mm) of a T's dot, and of a jumper bar's.
-pub const TEE_DOT_RADIUS: f64 = 0.5;
-
 /// The continuation name rule, in words.
-pub(crate) const NAME_RULE: &str = "A continuation name is 1 to 16 letters, digits or + - / . _";
+pub(crate) const NAME_RULE: &str = "A reference name is 1 to 16 letters, digits or + - / . _";
 
 /// The starter of a continuation.
 pub fn continuation_starter() -> &'static Starter {
@@ -129,7 +128,7 @@ pub fn continuation_aid(name: &str, caption: Option<&str>) -> Result<Aid, CmdErr
         Some(c) => Some(ecad_model::objects::aid::Caption::new(&c).map_err(|_| CmdError::refused(crate::continuations::CAPTION_RULE))?),
         None => None,
     };
-    Ok(Aid::Continuation { name: Some(name), caption })
+    Ok(Aid::Continuation { name: Some(name), caption, direction: None })
 }
 
 /// A continuation name as typed, checked: trimmed, 1-16 letters, digits or `+ - / . _`.

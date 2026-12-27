@@ -333,6 +333,8 @@ impl Check {
             | Kind::RailFull
             | Kind::RailOverlap
             | Kind::OffFace
+            | Kind::FaceNotShown
+            | Kind::DepthClash
             | Kind::FootprintOverlap
             | Kind::FootprintLocation
             | Kind::NoSize
@@ -562,6 +564,8 @@ pub enum Key {
     TitleBlocks,
     /// The panel layout rows (rails, trunking, footprints, devices still to place).
     Panel,
+    /// What meets inside an enclosure with its door shut.
+    InDepth(ecad_model::EnclosureId),
     /// The Power and Heat rows (supplies, potentials, enclosures' heat), from the kept load tree.
     Power,
     /// The images whose picture is lost ([`images`]).
@@ -686,6 +690,8 @@ pub struct Scope {
     pub(crate) title_blocks: bool,
     /// The panel layout rows (`crate::panel::checks::touches`).
     pub(crate) panel: bool,
+    /// The enclosures to look into again for what meets with the door shut (`crate::panel::checks::in_depth`).
+    in_depth: BTreeSet<ecad_model::EnclosureId>,
     /// The Power and Heat rows (`crate::circuits::power_checks::touches`).
     pub(crate) power: bool,
     /// The rows of lost pictures ([`images`]).
@@ -696,7 +702,7 @@ pub struct Scope {
     stored: stored::Touched,
     /// What the project buys, its strips, its cores and its PLC nodes and slots.
     bought: bought::Scope,
-    /// The codes, with no sign, of the locations and functions that read otherwise: a row whose text holds one names it,
+    /// The tags, with no sign, of the locations and functions that read otherwise: a row whose text holds one names it,
     /// whatever the row is about.
     renamed: BTreeSet<String>,
 }
@@ -728,6 +734,7 @@ impl Scope {
         self.styles |= other.styles;
         self.title_blocks |= other.title_blocks;
         self.panel |= other.panel;
+        self.in_depth.extend(other.in_depth);
         self.power |= other.power;
         self.images |= other.images;
         self.enclosures |= other.enclosures;
@@ -751,6 +758,7 @@ impl Scope {
             Key::Styles => self.styles = true,
             Key::TitleBlocks => self.title_blocks = true,
             Key::Panel | Key::From3d | Key::PartViews => self.panel = true,
+            Key::InDepth(e) => _ = self.in_depth.insert(e),
             Key::Power => self.power = true,
             Key::Images => self.images = true,
             Key::Stored(h) => _ = self.stored.holders.insert(h),
@@ -785,6 +793,7 @@ impl Scope {
     fn renamed_with(&mut self, doc: &Document, devices: impl IntoIterator<Item = DeviceId>) {
         let conn = doc.connectivity();
         for c in devices {
+            self.in_depth.extend(crate::panel::checks::stands_on(doc, c));
             self.component(doc, c);
             self.stored.holders.insert(stored::Holder::Device(c));
             for (t, _) in doc.connection_points_of(c) {
@@ -810,6 +819,7 @@ impl Scope {
         self.labels |= changes_every_label(effect);
         self.title_blocks |= crate::title_blocks::checks::touches(effect);
         self.panel |= crate::panel::checks::touches(doc, effect);
+        crate::panel::checks::in_depth(doc, effect, &mut self.in_depth);
         self.power |= crate::circuits::power_checks::touches(doc, effect);
         stored::note(&mut self.stored, effect);
         self.bought.note(doc, effect);
@@ -855,6 +865,8 @@ impl Scope {
                 }
             }
             Effect::Device { id, before, after } => {
+                // The outlines round it, which name one that is there or gone.
+                self.aids.extend(doc.outlines_of(*id));
                 for device in before.iter().chain(after.iter()) {
                     self.tag_holders(doc, device.tag_key());
                 }
@@ -1125,7 +1137,7 @@ impl Scope {
                 use crate::locations::designations::{Aspect, changed_entries};
                 self.enclosures = true;
                 if let Some(b) = before.filter(|b| !after.is_some_and(|a| b.reads_as(a))) {
-                    self.renamed.insert(b.code().as_str().trim_start_matches(['+', '=']).to_string());
+                    self.renamed.insert(b.tag().as_str().trim_start_matches(['+', '=']).to_string());
                 }
                 for a in Aspect::ALL {
                     let changed = changed_entries(doc, effect, a);
@@ -1133,7 +1145,7 @@ impl Scope {
                         self.relocate = true;
                     }
                     for entry in &changed {
-                        // The cables planning an end there (their rows name its code).
+                        // The cables planning an end there (their rows name its tag).
                         self.cables.extend(crate::cables::planning(doc, entry));
                         for (c, x) in doc.devices() {
                             if crate::locations::designations::device_keys(x).iter().any(|(_, v)| v == entry) {
@@ -1329,7 +1341,7 @@ impl Listed {
 pub fn listed(doc: &Document, tol: f64, m: &dyn Look, registry: &ecad_model::registry::data::Registry, lost: &images::LostImages) -> Listed {
     let rating = crate::circuits::kept::Kept::build(doc);
     let tree = crate::circuits::load_tree::tree(doc);
-    let plc = crate::plc::kept::Plc::read(doc, m);
+    let plc = crate::plc::kept::Plc::build_with(doc, m);
     let mut kept = kept::Checks::build_with(doc, tol, m, registry, &rating, &tree, &plc);
     kept.set_lost_images(doc, &std::sync::Arc::new(lost.clone()));
     let reports = follow_reports(doc).then(|| crate::reports::kept::ReportModels::build_with(doc, m));

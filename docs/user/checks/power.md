@@ -104,7 +104,7 @@ that device or potential has the row.
 **Fine.** -H91 on a wire that comes from -Q03. **Not fine.** Its wire ends at an open terminal: `-H91 is reached by no source: its
 current counts in no supply or breaker`.
 
-**To put it right.** Draw the feed, or the continuation arrow to it. When one of several supplies feeds the potential by name, set
+**To put it right.** Draw the feed, or the reference arrow to it. When one of several supplies feeds the potential by name, set
 its **Fed by**.
 
 **Settings.** **Fed by** in **Wiring ▸ Potentials**.
@@ -186,7 +186,7 @@ potential's **Fed by** device, or by the one source that gives this potential el
 **Fine.** `24V` on two pages with an arrow between them, or with one supply that gives it. **Not fine.** `24V` from -G01 and -G02, and
 a third page with no arrow: `24V: 1 net reaches no supply; set Fed by`.
 
-**To put it right.** Draw the continuation arrow, or set **Fed by**.
+**To put it right.** Draw the reference arrow, or set **Fed by**.
 
 **Settings.** **Fed by** in **Wiring ▸ Potentials**.
 
@@ -321,8 +321,8 @@ loads whose current is known; not checked against its capacity of 226.9 W at 40 
 
 **What it means.** On the coldest day the inside falls below what its devices may stand. Water can condense on them.
 
-**The rule.** The heaters located in the enclosure give less than its W/K × (minimum inside − minimum ambient). Its devices and fans are
-taken as off, as they may be.
+**The rule.** The heaters located in the enclosure give less than its W/K × (minimum inside − minimum ambient). Its devices and coolers are
+taken as off, as they may be. A heater with no **Heater power (W)** typed gives nothing here, and is named when no other gives any.
 
 **What it leaves out.** An enclosure with no minimum temperatures typed, or with no heat transfer chosen.
 
@@ -338,13 +338,15 @@ of heating; -E01 gives 150 W`.
 **What it means.** The enclosure is asked to be no warmer inside than the air around it. Without a cooler that cannot be, however little
 heat it makes.
 
-**The rule.** Its inside limit is the same as its ambient or lower.
+**The rule.** Its inside limit is the same as its ambient or lower, and no air conditioner in it takes out more than the heat that comes in
+through its surface and fans at that limit. A cooling power counts as in [Coolers and heaters](../power.md#coolers-and-heaters).
 
 **What it leaves out.** No other heat check but the heater's and the missing heat losses is made while this stands.
 
-**Fine.** Ambient 35 °C, limit 40 °C. **Not fine.** 35 °C and 35 °C: `+CAB1's limit 35 °C is not above its 35 °C ambient`.
+**Fine.** Ambient 35 °C, limit 40 °C. Or limit 30 °C with 300 W of cooling stated at 30 °C inside: 11.88 W/K lets 11.88 × 5 = 59.4 W in, and
+240.6 W are left for the devices. **Not fine.** 35 °C and 35 °C: `+CAB1's limit 35 °C is not above its 35 °C ambient`.
 
-**To put it right.** Correct the ambient or the limit.
+**To put it right.** Correct the ambient or the limit, or add an air conditioner with its figures typed.
 
 **Settings.** The enclosure's **Ambient** and **Inside limit**, else those in **Defaults ▸ Power**.
 

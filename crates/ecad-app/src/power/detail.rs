@@ -1,15 +1,12 @@
 //! Project ▸ Power: the workspace's right panel for the selected source (Capacity, Load, Feeds,
-//! Diversity) or enclosure (Enclosure, Conditions, Cooling, Heater, Result). Values set elsewhere (a
-//! rating in the Device tab, the warn level in Standards ▸ Power) show where they come from.
+//! Diversity) or enclosure (Enclosure, Heat, Cooling, Heater, Result). Values set elsewhere (a
+//! rating in the Device tab, the warn level in Settings) show where they come from.
 
 use crate::shell::app::App;
 use crate::workspace::detail::*;
 use ecad_text_macros::tr;
 
 const DASH: &str = "\u{2014}";
-
-/// How an enclosure stands: the value the `enclosure` command takes and its name.
-const MOUNTINGS: &[(&str, &str)] = &[("wall", "Wall"), ("free_standing", "Free-standing")];
 
 fn a(v: f64) -> String {
     format!("{} A", ecad_model::geometry::units::number_text((v * 100.0).round() / 100.0, ""))
@@ -167,6 +164,7 @@ pub(crate) fn source(t: &App, k: usize) -> Option<Detail> {
             title: tr!("power.detail.warn_level"),
             hint: format!("{} % \u{b7} {}", (v.current.warn * 100.0).round(), tr!("power.detail.from_the_project")),
             props: warn.into_iter().collect(),
+            asks: vec![(tr!("heat.open_groups"), crate::pages::project_panel::Action::OpenPowerSettings)],
             ..Section::default()
         },
     ];
@@ -175,7 +173,7 @@ pub(crate) fn source(t: &App, k: usize) -> Option<Detail> {
             title: tr!("power.detail.diversity"),
             hint: diversity_hint,
             lines: groups,
-            note: Some(tr!("power.detail.a_group_s_count_is_the")),
+            asks: vec![(tr!("heat.open_groups"), crate::pages::project_panel::Action::OpenPowerSettings)],
             ..Section::default()
         });
     }
@@ -213,7 +211,7 @@ pub(crate) fn enclosure(t: &App, c: usize) -> Option<Detail> {
     };
     let card = v.sizes.get(id);
     let enclosure = vec![read(tr!("power.detail.surface"), format!("{:.2} m\u{b2}", row.area))];
-    // Typed here and written with the enclosure command: its size, how it stands and its conditions.
+    // Typed here and written with the enclosure command.
     let mut enclosure_fields = vec![
         typed(tr!("power.detail.w_h_d_mm"), "size", card.map(|c| c.typed.clone()).unwrap_or_default()),
         typed(tr!("power.detail.plate_w_h_mm"), "plate", card.map(|c| c.plate.clone()).unwrap_or_default()),
@@ -222,69 +220,37 @@ pub(crate) fn enclosure(t: &App, c: usize) -> Option<Detail> {
     if let Some(c) = card {
         enclosure_fields.extend(crate::panels::door_fields(*id, &row.enclosure, &c.typed, &c.door));
     }
-    let stand = match card.map(|c| c.stand) {
-        Some(ecad_model::objects::power::Stand::FreeStanding) => "free_standing",
-        _ => "wall",
+    // What of each cooler or heater is counted, and why the rest is not.
+    let climate = |cools: bool| -> Vec<(String, String)> {
+        use crate::power::heat_form::{counted, not_counted};
+        let of = b.climate.iter().filter(|c| c.cools() == cools);
+        of.map(|c| (tag(t, c.device), counted(c).into_iter().chain(not_counted(c, b.ambient)).collect::<Vec<_>>().join("; "))).collect()
     };
-    let number = |n: f64| ecad_model::geometry::units::number_text(n, "");
-    let condition_fields = vec![
-        FieldEdit {
-            label: tr!("power.detail.mounting").into(),
-            on: on.clone(),
-            key: "installation",
-            value: stand.into(),
-            choices: MOUNTINGS,
-            placeholder: String::new(),
-        },
-        typed(tr!("power.detail.ambient_c"), "ambient", number(row.ambient)),
-        typed(tr!("power.detail.inside_limit_c"), "inside_limit", number(row.limit)),
-        typed(tr!("power.detail.heat_transfer"), "transfer", v.transfers.get(id).cloned().unwrap_or_default()),
-    ];
-    // The same rows whatever is typed, so the fields below them never move after an edit: whether the
-    // conditions are the defaults is said in the section's hint.
-    let conditions = vec![read(tr!("power.detail.surface_heat_transfer"), row.ua.map_or_else(|| DASH.into(), |u| format!("{u:.2} W/K")))];
-    let conditions_hint = tr!("power.detail.ambient_c_limit_limit_c", ambient = row.ambient.to_string(), limit = row.limit.to_string());
-    let conditions_hint =
-        if b.has_heat_data { conditions_hint } else { format!("{conditions_hint} \u{b7} {}", tr!("power.detail.default").to_lowercase()) };
-    let cooling: Vec<(String, String)> = b
-        .fans
-        .iter()
-        .map(|(d, flow, wk)| (tag(t, *d), format!("{} m\u{b3}/h \u{b7} {wk:.1} W/K", ecad_model::geometry::units::number_text(*flow, ""))))
-        .collect();
-    let mut sections = vec![
-        Section {
-            title: tr!("inspector.panel_page.enclosure"),
-            hint: size,
-            fields: enclosure_fields,
-            props: enclosure,
-            lines: faces,
-            note: Some(tr!("power.detail.the_faces_listed_lose_heat")),
-            ..Section::default()
-        },
-        Section {
-            title: tr!("power.detail.conditions"),
-            hint: conditions_hint,
-            fields: condition_fields,
-            props: conditions,
-            note: Some(tr!("power.detail.transfer_how")),
-            ..Section::default()
-        },
-    ];
-    let fan_hint = b.fans.first().map_or_else(|| tr!("power.detail.no_fan").to_string(), |(d, flow, _)| format!("{} {} m\u{b3}/h", tag(t, *d), flow));
+    let cooling = climate(true);
+    let mut sections = vec![Section {
+        title: tr!("inspector.panel_page.enclosure"),
+        hint: size,
+        fields: enclosure_fields,
+        props: enclosure,
+        lines: faces,
+        note: Some(tr!("power.detail.the_faces_listed_lose_heat")),
+        ..Section::default()
+    }];
+    // What is typed of its heat, by the form every place that shows it uses.
+    sections.extend(crate::power::heat_form::section(t, *id));
     sections.push(Section {
         title: tr!("power.detail.cooling"),
-        hint: fan_hint,
-        note: cooling.is_empty().then_some(tr!("power.detail.no_fan_a_device_with_a")),
+        hint: v.cooling_words(*id),
+        note: Some(if cooling.is_empty() { tr!("heat.no_cooling_how") } else { tr!("heat.running_all_the_time") }),
         lines: cooling,
         ..Section::default()
     });
     if let Some(need) = row.heater_needed {
-        let heaters = b.heaters.iter().map(|(d, p)| (tag(t, *d), w(*p))).collect();
         sections.push(Section {
             title: tr!("power.detail.heater"),
             hint: tr!("power.detail.needs_need", need = w(need)),
             props: vec![read(tr!("power.detail.needed"), w(need)), read(tr!("power.detail.heaters"), w(row.heating))],
-            lines: heaters,
+            lines: climate(false),
             ..Section::default()
         });
     }
@@ -296,7 +262,10 @@ pub(crate) fn enclosure(t: &App, c: usize) -> Option<Detail> {
         props: vec![
             read(tr!("power.heat_loss"), least(w(row.heat_loss))).hint_text(known_only),
             read(tr!("power.detail.capacity"), row.capacity.map_or_else(|| DASH.into(), w)),
-            read(tr!("terminal_strips.detail.inside"), row.inside.map_or_else(|| DASH.into(), |t| least(format!("{t:.1} \u{b0}C")))),
+            read(
+                tr!("terminal_strips.detail.inside"),
+                row.inside.map_or_else(|| DASH.into(), |t| crate::power::heat_form::as_read(format!("{t:.1} \u{b0}C"), b.inside_reads())),
+            ),
         ],
         ..Section::default()
     });

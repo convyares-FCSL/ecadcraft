@@ -40,7 +40,7 @@ pub(crate) const HEAT_CHECK: ColumnId = ColumnId(7);
 /// The tables' salts (their egui ids).
 pub const TABLE: &str = "ecad.project.power.table";
 pub const HEAT_SOURCES: &str = "ecad.project.power.heat.sources";
-/// A card's stable id (its author id): this, a dot, its location code.
+/// A card's stable id (its author id): this, a dot, its location tag.
 pub const CARD: &str = "ecad.project.power.heat.card";
 
 pub const EMPTY: &str = "No sources yet. A fuse, MCB or power supply with a rated current, drawn with loads, appears here.";
@@ -289,12 +289,10 @@ pub struct PowerView {
     pub unreached: Vec<String>,
     /// Each source device's derating as it is typed (`40C 2%/K`).
     pub derating: BTreeMap<DeviceId, String>,
-    /// Each device's tag as shown, for the right panel's Feeds, fans and heaters.
+    /// Each device's tag as shown, for the right panel's Feeds, coolers and heaters.
     pub tags: BTreeMap<DeviceId, String>,
     /// Each enclosure's panel layout page, where it has one.
     pub pages: BTreeMap<EnclosureId, ecad_model::PageId>,
-    /// Each enclosure's heat transfer as it is typed: an entry's name, or `11.9 W/K`.
-    pub transfers: BTreeMap<EnclosureId, String>,
     pub peak: bool,
     pub diversity: bool,
     pub current: CurrentSource,
@@ -332,7 +330,6 @@ impl Default for PowerView {
             derating: BTreeMap::new(),
             tags: BTreeMap::new(),
             pages: BTreeMap::new(),
-            transfers: BTreeMap::new(),
             peak: true,
             diversity: true,
             current: CurrentSource { cols: CurrentSource::columns(true), ..CurrentSource::default() },
@@ -356,7 +353,8 @@ fn placed_words(f: Option<ecad_model::objects::panel::Face>) -> &'static str {
     use ecad_model::objects::panel::Face;
     match f {
         Some(Face::Plate) => tr!("power.list.plate"),
-        Some(Face::Door) => tr!("power.list.door"),
+        Some(Face::DoorOutside) => tr!("power.list.door"),
+        Some(face) => crate::panels::views::face_word(face),
         None => tr!("power.list.not_placed"),
     }
 }
@@ -438,6 +436,7 @@ fn card_lines(c: &EnclosureRow) -> (String, String) {
     };
     let limit = c.limit.to_string();
     let inside_words = match c.inside {
+        Some(t) if c.inside_or_below => tr!("heat.card_inside_or_below", inside = format!("{t:.1}"), limit = limit),
         Some(t) => tr!("power.list.inside_inside_c_of_limit_c", inside = least(c, format!("{t:.1}")), limit = limit),
         None => tr!("power.list.inside_not_known_limit_limit_c", limit = limit),
     };
@@ -503,7 +502,7 @@ impl PowerView {
             let heat_rows: Vec<(String, EnclosureId, DeviceId, HeatSourceRow, HeatSource)> = heat
                 .iter()
                 .flat_map(|e| {
-                    let code = heat_command::enclosure_code(doc, e.enclosure);
+                    let code = heat_command::enclosure_tag(doc, e.enclosure);
                     e.sources
                         .iter()
                         .map(move |s| (code.clone(), e.enclosure, s.device, heat_command::source_row(doc, s), s.clone()))
@@ -522,20 +521,11 @@ impl PowerView {
                 .collect();
             let pages: BTreeMap<EnclosureId, ecad_model::PageId> =
                 heat.iter().filter_map(|b| ecad_electrical::panel::page_of(doc, b.enclosure).map(|p| (b.enclosure, p))).collect();
-            let transfers: BTreeMap<EnclosureId, String> = cards
-                .iter()
-                .filter_map(|(id, row)| {
-                    let t = row.transfer.as_ref()?;
-                    // A value typed for the whole enclosure reads back as that value.
-                    let typed = row.ua.filter(|_| t == "typed").map(|ua| format!("{} W/K", ecad_model::geometry::units::number_text(ua, "")));
-                    Some((*id, typed.unwrap_or_else(|| t.split(" \u{b7} ").next().unwrap_or(t).to_string())))
-                })
-                .collect();
             // Every tag, read from the project (not from a list another workspace keeps).
             let tags: BTreeMap<DeviceId, String> =
                 doc.devices().keys().filter_map(|c| ecad_electrical::devices::tags::tag_shown_of(doc, *c).map(|t| (*c, t))).collect();
             let unreached: Vec<String> = power_command::unreached_rows(doc, view.tree()).into_iter().map(|r| r.device).collect();
-            (lines, b, (heat, heat_rows), warn, (cards, sizes, derating, pages, transfers), (tags, unreached))
+            (lines, b, (heat, heat_rows), warn, (cards, sizes, derating, pages), (tags, unreached))
         });
         self.checks = p.checks().rows().filter(|c| is_power_row(c.kind)).cloned().collect();
         // The selection follows its source and its enclosure, not its place in the list.
@@ -549,12 +539,11 @@ impl PowerView {
         self.current.refold();
         self.budget = budget;
         let (heat, heat_rows) = heat;
-        let (cards, sizes, derating, pages, transfers) = cards;
+        let (cards, sizes, derating, pages) = cards;
         self.derating = derating;
         self.tags = tags;
         self.unreached = unreached;
         self.pages = pages;
-        self.transfers = transfers;
         self.sizes = sizes;
         self.heat_budgets = heat;
         self.card = was_card.and_then(|id| cards.iter().position(|(e, _)| *e == id));
@@ -596,11 +585,12 @@ impl PowerView {
             .collect()
     }
 
-    /// How enclosure `id` is cooled, in words: `no fan`, or how many fans.
-    fn cooling_words(&self, id: EnclosureId) -> String {
-        match self.heat_budgets.iter().find(|b| b.enclosure == id).map_or(0, |b| b.fans.len()) {
-            0 => tr!("power.detail.no_fan").to_string(),
-            n => tr!("power.list.n_fan", n = n as u64).to_string(),
+    /// How enclosure `id` is cooled, in words: `no cooling`, or how many devices of it that cool are counted.
+    pub(crate) fn cooling_words(&self, id: EnclosureId) -> String {
+        let budget = self.heat_budgets.iter().find(|b| b.enclosure == id);
+        match budget.map_or(0, |b| b.climate.iter().filter(|c| c.cooling_counts()).count()) {
+            0 => tr!("heat.no_cooling").to_string(),
+            n => tr!("heat.n_cooling", n = n as u64).to_string(),
         }
     }
 

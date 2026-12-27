@@ -21,8 +21,10 @@ use crate::circuits::paths::Paths;
 use ecad_model::objects::fields::{FieldId, Object};
 use std::collections::{BTreeMap, BTreeSet};
 
+use crate::references::commands::change;
 use ecad_model::Word;
 use ecad_model::document::book::{Book, FUNCTION_KEY, LOCATION_KEY, NUMBER_KEY};
+use ecad_model::objects::aid::ReferenceDirection;
 use ecad_model::{CableId, DeviceId, Document, End, ObjectRef, PageId, Subject, WireId};
 
 /// What a row edits, as the command that writes it.
@@ -37,6 +39,8 @@ pub enum Target {
     /// A drawn line with a free end, which carries no wire yet.
     Line(ecad_model::RouteId),
     Cable(CableId),
+    /// A cable's reference end.
+    Reference(ecad_model::RepresentationId),
 }
 
 /// What a section is about.
@@ -44,6 +48,8 @@ pub enum Target {
 pub enum SectionKind {
     Page,
     Box,
+    /// A device's outline.
+    Outline,
     Device,
     Continuation,
     Wire,
@@ -62,6 +68,7 @@ impl SectionKind {
         match self {
             SectionKind::Page => "page",
             SectionKind::Box => "box",
+            SectionKind::Outline => "outline",
             SectionKind::Device => "device",
             SectionKind::Continuation => "continuation",
             SectionKind::Wire => "wire",
@@ -139,12 +146,12 @@ pub struct Row {
     pub inherited: bool,
     /// Several selected objects differ: `*varies*`.
     pub varies: bool,
-    /// Suggestions (a combo): Status, Sheet; a function's or location's codes from the list.
+    /// Suggestions (a combo): Status, Sheet; a function's or location's tags from the list.
     pub choices: Vec<String>,
     /// A function's or location's entries, in tree order: what `choices` are the full designations of.
     pub entries: Vec<crate::locations::designations::Entry>,
     /// An unset function or location's proposal from the selected
-    /// symbol's context: the code, and where it comes from (`From the box on 105`). Shown as a
+    /// symbol's context: the tag, and where it comes from (`From the box on 105`). Shown as a
     /// **Use +CP1** link that sets it.
     pub proposal: Option<(String, String)>,
     /// A tag row's state: what its tag is, `None` without a tag or on other rows. Not a
@@ -253,7 +260,7 @@ pub fn page_section(doc: &Document, registry: &ecad_model::registry::data::Regis
     let page_type = crate::styles::page::type_of(doc, page);
     rows.push(Row::ro("page_type", "Page type", ecad_model::registry::styles::name(doc, &crate::styles::page::CATALOGUE, &page_type)));
     for (key, label) in [(FUNCTION_KEY, "Function"), (LOCATION_KEY, "Location")] {
-        // Stored as entry keys, shown as codes (page and project fields).
+        // Stored as entry keys, shown as tags (page and project fields).
         let shown = |v: Option<String>| v.map(|v| crate::locations::designations::display(doc, key, &v));
         let a = crate::locations::designations::Aspect::of_property(key);
         let own = a.and_then(|a| pg.and_then(|x| crate::locations::designations::page_key(x, a)));
@@ -272,7 +279,7 @@ pub fn page_section(doc: &Document, registry: &ecad_model::registry::data::Regis
                 r
             }
         };
-        (r.choices, r.entries) = codes(doc, key);
+        (r.choices, r.entries) = tags(doc, key);
         rows.push(r);
     }
     let mut sheet = Row::rw(
@@ -310,14 +317,14 @@ fn user_rows(doc: &Document, object: Object, of: &[&ecad_model::UserValues]) -> 
 }
 
 /// The full designations of `key`'s aspect in the project's list, offered as completions, and their entries.
-fn codes(doc: &Document, key: &str) -> (Vec<String>, Vec<crate::locations::designations::Entry>) {
+fn tags(doc: &Document, key: &str) -> (Vec<String>, Vec<crate::locations::designations::Entry>) {
     let entries = crate::locations::designations::Aspect::of_property(key).map(|a| crate::locations::designations::entries(doc, a));
     let entries = entries.unwrap_or_default();
     (entries.iter().map(|e| e.designation.clone()).collect(), entries)
 }
 
 /// A location box: Function and Location (editable, either may
-/// be empty), Panel temperature and Style (editable; unset shows the project's, faint), the
+/// be empty), Shows, Panel temperature and Style (editable; unset shows the project's, faint), the
 /// computed inside temperature of the enclosure at its location (read only, from Heat; a warning
 /// note when it is above the panel temperature the ratings use), Vertices and Devices inside.
 /// `tree` is the kept load tree, if there is one (else it is traced here).
@@ -332,17 +339,22 @@ pub fn box_section(
     let mut rows = Vec::new();
     for (key, label, a) in [(FUNCTION_KEY, "Function", Aspect::Function), (LOCATION_KEY, "Location", Aspect::Location)] {
         let mut r = Row::rw(key, label, shown(a));
-        (r.choices, r.entries) = codes(doc, key);
+        (r.choices, r.entries) = tags(doc, key);
         rows.push(r);
     }
+    rows.push(box_shows_row(doc, values));
     rows.push(box_temperature_row(doc, values));
     let computed = values.and_then(|x| x.location).and_then(|l| computed_inside(doc, l, tree));
-    if let Some((t, at_least)) = computed {
+    if let Some((t, reads)) = computed {
         let t = crate::devices::ratings::dataset::fmt_num(round1(t));
         rows.push(Row::ro(
             COMPUTED_INSIDE_KEY,
             "Computed inside (\u{b0}C)",
-            if at_least { format!("at least {t} from Heat") } else { format!("{t} from Heat") },
+            match reads {
+                InsideReads::Exactly => format!("{t} from Heat"),
+                InsideReads::AtLeast => format!("at least {t} from Heat"),
+                InsideReads::OrBelow => format!("{t} or below from Heat"),
+            },
         ));
     }
     let note = computed.and_then(|(t, _)| hotter_note(doc, values, t));
@@ -364,17 +376,38 @@ pub fn box_section(
     }
 }
 
+/// A device's outline: the device it goes round, by its tag (editable), and what it is of.
+pub fn outline_section(doc: &Document, a: ecad_model::AidId) -> Section {
+    use crate::locations::outlines;
+    let device = outlines::outline_values(doc, a).map(|o| o.device);
+    let words = device.map(|c| outlines::device_words(doc, c)).unwrap_or_default();
+    let mut rows = vec![Row::rw(outlines::DEVICE_KEY, "Device", words.clone())];
+    if let Some(d) = device.and_then(|c| doc.devices().get(&c)).and_then(|d| d.description.as_ref()) {
+        rows.push(Row::ro("description", "Description", d.to_string()));
+    }
+    Section {
+        title: format!("ECAD · DEVICE OUTLINE {words}"),
+        kind: SectionKind::Outline,
+        target: Some(Target::Aids(vec![a])),
+        rows,
+        note: None,
+        buttons: Vec::new(),
+    }
+}
+
 /// The key of a location box's read-only Computed inside row (not a setprop key).
 pub const COMPUTED_INSIDE_KEY: &str = "computed_inside";
+
+use crate::panel::heat::InsideReads;
 
 fn round1(t: f64) -> f64 {
     (t * 10.0).round() / 10.0
 }
 
 /// The computed inside temperature of the enclosure at location `l` (Heat, worked out from the loads
-/// before derating), if it has one, and whether it is at least that: a load's current is not known.
+/// before derating), if it has one, and how it reads.
 /// `tree` is the kept load tree, if there is one.
-fn computed_inside(doc: &Document, l: ecad_model::LocationId, tree: Option<&crate::circuits::load_tree::LoadTree>) -> Option<(f64, bool)> {
+fn computed_inside(doc: &Document, l: ecad_model::LocationId, tree: Option<&crate::circuits::load_tree::LoadTree>) -> Option<(f64, InsideReads)> {
     let e = doc.enclosures().iter().find(|(_, e)| e.location == l).map(|(id, _)| *id)?;
     let budgets = match tree {
         Some(t) => {
@@ -384,7 +417,7 @@ fn computed_inside(doc: &Document, l: ecad_model::LocationId, tree: Option<&crat
         None => crate::panel::heat::budgets(doc),
     };
     let b = budgets.into_iter().find(|x| x.enclosure == e)?;
-    Some((b.inside()?, b.at_least()))
+    Some((b.inside()?, b.inside_reads()))
 }
 
 /// Whether location box `b` shows a computed inside temperature: its location has an enclosure.
@@ -411,6 +444,18 @@ fn hotter_note(doc: &Document, values: Option<&ecad_model::LocationBox>, t: f64)
             fmt(used)
         )
     })
+}
+
+/// What a box's label shows: its own choice, else the project's (faint).
+fn box_shows_row(doc: &Document, values: Option<&ecad_model::LocationBox>) -> Row {
+    use ecad_model::Word as _;
+    use ecad_model::objects::aid::BoxShows;
+    let own = values.and_then(|x| x.shows);
+    let shown = own.unwrap_or_else(|| crate::defaults::print::box_shows(doc));
+    let mut r = Row::rw(crate::locations::BOX_SHOWS_KEY, "Shows", shown.word().to_string());
+    r.inherited = own.is_none();
+    r.choices = BoxShows::WORDS.iter().map(ToString::to_string).collect();
+    r
 }
 
 /// A box's Panel temperature row, in °C: its own, else the project's (faint).
@@ -448,7 +493,7 @@ fn box_style_row(doc: &Document, registry: &ecad_model::registry::data::Registry
 }
 
 /// A device's datasheet value rows, as `setprop` takes them: `size` (`45x90x75`), `mounting` (one of its words),
-/// `cut_out` (`22.5` round, `92x92`) and, on a terminal strip, `pitch`; then its power values, those that
+/// `cut_out` (`22.5` round, `92x92`), `behind` on a device that goes through a door or a wall and, on a terminal strip, `pitch`; then its power values, those that
 /// apply to its group ([`power_rows`]).
 fn datasheet_rows(doc: &Document, id: DeviceId, d: &ecad_model::Device) -> Vec<Row> {
     use ecad_model::Word;
@@ -469,6 +514,14 @@ fn datasheet_rows(doc: &Document, id: DeviceId, d: &ecad_model::Device) -> Vec<R
     let mut mounting = Row::rw("mounting", "Mounting", s.mounting.map(|m| m.word().to_string()).unwrap_or_default());
     mounting.choices = Mounting::WORDS.iter().map(ToString::to_string).collect();
     let mut rows = vec![Row::rw("size", "Size W \u{d7} H \u{d7} D (mm)", size), mounting, Row::rw("cut_out", "Cut-out (mm)", cut)];
+    let through = || {
+        let place = crate::panel::footprint_of(doc, id).map(|f| f.place);
+        let there = place.is_some_and(|p| crate::panel::depth::goes_through(s.mounting, p.face, p.rail.is_some()));
+        there || matches!(s.mounting, Some(Mounting::Door | Mounting::Wall))
+    };
+    if s.behind.is_some() || through() {
+        rows.push(Row::rw("behind", "Depth behind (mm)", s.behind.map(|b| n(b.0)).unwrap_or_default()));
+    }
     if matches!(d.device_type, ecad_model::DeviceType::TerminalStrip(_)) {
         rows.push(Row::rw("pitch", "Pitch (mm)", s.pitch.map(|p| n(p.0)).unwrap_or_default()));
     }
@@ -482,8 +535,9 @@ fn datasheet_rows(doc: &Document, id: DeviceId, d: &ecad_model::Device) -> Vec<R
 /// and Derating on sources; Diversity group (the project's groups offered) on loads.
 fn power_rows(doc: &Document, id: DeviceId, d: &ecad_model::Device) -> Vec<Row> {
     use ecad_model::DeviceType as T;
+    use ecad_model::Word as _;
     use ecad_model::objects::devices::Operator;
-    use ecad_model::objects::power::Climate;
+    use ecad_model::objects::power::{Climate, ClimateKind};
     let n = |v: f64| crate::devices::ratings::dataset::fmt_num((v * 1000.0).round() / 1000.0);
     let p = &d.datasheet.power;
     // A current drawn of its own: a device that draws from a supply and has no current in its rating.
@@ -508,20 +562,38 @@ fn power_rows(doc: &Document, id: DeviceId, d: &ecad_model::Device) -> Vec<Row> 
         let derating = p.derating.map(|x| format!("{}C {}%/K", n(x.from.0), n(x.slope.0))).unwrap_or_default();
         rows.push(Row::rw("derating", "Derating", derating));
     }
-    let climate = match p.climate {
-        Some(Climate::Fan { airflow }) => format!("fan {}", n(airflow)),
-        Some(Climate::Heater { power }) => format!("heater {}", n(power.0)),
-        None => String::new(),
-    };
-    let mut c = Row::rw("climate", "Cooling or heating", climate);
-    c.choices = vec!["fan 100".into(), "heater 100".into()];
-    rows.push(c);
+    let mut kind = Row::rw("climate", "Cooling or heating", p.climate.as_ref().map(|c| c.kind().label().to_string()).unwrap_or_default());
+    kind.choices = ClimateKind::ALL.iter().map(|k| k.label().to_string()).collect();
+    rows.push(kind);
+    if let Some(c) = &p.climate {
+        if let Climate::Custom { name, .. } = c {
+            rows.push(Row::rw("climate_name", "Name", name.as_ref().map(ToString::to_string).unwrap_or_default()));
+        }
+        rows.extend(c.figures().iter().map(|f| Row::rw(f.word(), climate_label(*f), c.figure(*f).map(n).unwrap_or_default())));
+    }
     if load {
         let mut g = Row::rw("diversity_group", "Diversity group", p.diversity_group.as_ref().map(ToString::to_string).unwrap_or_default());
         g.choices = doc.settings().power.groups.iter().map(|x| x.name.to_string()).collect();
         rows.push(g);
+        // How many of the group are on at once is the group's, the same for every load in it.
+        if let Some(on) = p.diversity_group.as_ref().and_then(|g| doc.settings().power.group(g.as_str())) {
+            rows.push(Row::ro("on_at_once", "On at once", on.on.shown()));
+        }
     }
     rows
+}
+
+/// What the field of figure `f` of a cooler or heater is called.
+fn climate_label(f: ecad_model::objects::power::ClimateFigure) -> &'static str {
+    use ecad_model::objects::power::ClimateFigure as F;
+    match f {
+        F::Airflow => "Airflow (m\u{b3}/h)",
+        F::HeaterPower => "Heater power (W)",
+        F::CoolingPower => "Cooling power (W)",
+        F::CoolingInside => "Stated at inside (\u{b0}C)",
+        F::CoolingAmbient => "Stated at ambient (\u{b0}C)",
+        F::CoolingPerKelvin => "Cooling per kelvin (W/K)",
+    }
 }
 
 /// The registry key of the project's location box style.
@@ -560,7 +632,7 @@ pub fn device_section(
         let value = if varies {
             "*varies*".into()
         } else {
-            // A function or location shows its code (`?` for a key with no entry).
+            // A function or location shows its tag (`?` for a key with no entry).
             values.into_iter().next().flatten().map(|v| crate::locations::designations::display(doc, key, &v)).unwrap_or_default()
         };
         // A sub-part's tag is its device's and its name: set them below.
@@ -583,7 +655,7 @@ pub fn device_section(
         // An unset function or location is `?`, with the selected
         // symbol's context offered as **Use +CP1**. Only a sub-part's is inherited (above).
         if let Some(a) = crate::locations::designations::Aspect::of_property(key) {
-            (r.choices, r.entries) = codes(doc, key);
+            (r.choices, r.entries) = tags(doc, key);
             if !varies && r.value.is_empty() {
                 r.proposal = proposal(doc, a, symbol);
             }
@@ -753,13 +825,13 @@ fn shown_choices(f: &ecad_model::objects::devices::RatingField, t: &ecad_model::
 fn proposal(doc: &Document, a: crate::locations::designations::Aspect, symbol: Option<ecad_model::RepresentationId>) -> Option<(String, String)> {
     let r = symbol.and_then(|s| doc.representations().get(&s))?;
     let ctx = crate::locations::rep_context_in(doc, a, r, &mut crate::locations::BoxCache::default());
-    let code = ctx.value?;
+    let tag = ctx.value?;
     let from = match ctx.source {
         crate::locations::Source::Box { page, .. } => format!("From the box on {}", ecad_model::document::book::page_number(doc, page)),
         crate::locations::Source::Page(p) => format!("From page {}", ecad_model::document::book::page_number(doc, p)),
         _ => "From the project".to_string(),
     };
-    Some((code, from))
+    Some((tag, from))
 }
 
 /// The override rows of device `c`: **Location (socket)** and **Location
@@ -774,7 +846,7 @@ fn override_rows(doc: &Document, c: DeviceId, rows: &mut Vec<Row>) {
             Some(id) => Row::rw(key, label, crate::locations::designations::display(doc, key, &id.hex())),
             None => Row { inherited: true, ..Row::rw(key, label, format!("{device} (device)")) },
         };
-        (r.choices, r.entries) = codes(doc, LOCATION_KEY);
+        (r.choices, r.entries) = tags(doc, LOCATION_KEY);
         r.place = DevicePlace::Identity;
         rows.push(r);
     };
@@ -898,6 +970,11 @@ pub fn continuation_section(doc: &Document, arrows: &BTreeSet<ecad_model::AidId>
     let mut buttons = Vec::new();
     let mut r = Row::rw(k::NAME_KEY, "Name", one_name.clone().unwrap_or_default());
     r.varies = one_name.is_none();
+    r.choices = doc.continuation_names().map(|(_, a)| k::display_name(doc, a)).collect::<BTreeSet<_>>().into_iter().collect();
+    rows.push(r);
+    let directions: BTreeSet<_> = arrows.iter().filter_map(|a| doc.aids().get(a)).map(|a| a.continuation_direction()).collect();
+    let mut r = direction_row(directions.first().copied().flatten().filter(|_| directions.len() == 1));
+    r.varies = directions.len() > 1;
     rows.push(r);
     continuation_rows(doc, arrows, symbol, &mut rows, &mut buttons);
     Section {
@@ -1088,7 +1165,7 @@ fn wiring_rows(doc: &Document, w: WireId) -> (Vec<Row>, Vec<Row>) {
     let mut potential = Row::rw(wiring::POTENTIAL_KEY, "Potential", name.clone().unwrap_or_default());
     potential.choices = doc.settings().wiring.potentials.iter().map(|p| p.name.to_string()).collect();
     if from_continuation {
-        let said = Sentence::new("{name} (continuation)").with("name", name.unwrap_or_default());
+        let said = Sentence::new("{name} (reference)").with("name", name.unwrap_or_default());
         potential.value = said.english();
         potential.says.push((potential.value.clone(), said));
         potential.inherited = true;
@@ -1161,7 +1238,7 @@ fn wiring_rows(doc: &Document, w: WireId) -> (Vec<Row>, Vec<Row>) {
     ];
     if !names.is_empty() {
         let words: Vec<String> = names.iter().map(|(k, v)| format!("{k} \u{d7}{v}")).collect();
-        block.push(Row::ro("continuations", "Continuations", words.join(", ")));
+        block.push(Row::ro("continuations", "Reference arrows", words.join(", ")));
     }
     (top, block)
 }
@@ -1265,13 +1342,36 @@ pub fn reference_section(doc: &Document, r: ecad_model::RepresentationId) -> Sec
     };
     let references = ecad_model::connectivity::derive::cable_references_of(doc, &BTreeSet::from([k]));
     let this = references.iter().find(|x| x.reference == r);
-    let others = this.filter(|x| !x.orphan).map(|x| x.text.clone());
-    let rows = vec![
+    let mut rows = vec![
         Row::ro("cable", "Cable", crate::cables::cable_title(doc, k)),
         Row::ro("this", "This end", this.map_or_else(|| "?".into(), |x| x.locator())),
-        Row::ro("others", "Other ends", others.unwrap_or_else(|| "none".into())),
+        direction_row(this.map(|x| x.direction)),
     ];
-    Section { title: "ECAD · CABLE REFERENCE".into(), kind: SectionKind::Reference, target: None, rows, note: None, buttons: vec![Button::GoTo(r)] }
+    // The end it is linked to, by its place, and those waiting it may be linked to instead.
+    let ends = change::link_choices(doc, r);
+    let now = this.and_then(|x| x.partner()).and_then(|p| ends.iter().find(|(_, e)| *e == p)).map(|(w, _)| w.clone());
+    let mut link = Row::rw(change::LINK_KEY, "Linked to", now.unwrap_or_else(|| change::NO_LINK.into()));
+    link.choices = std::iter::once(change::NO_LINK.to_string()).chain(ends.into_iter().map(|(w, _)| w)).collect();
+    rows.push(link);
+    if let Some(x) = this.filter(|x| x.partner_count > 1) {
+        rows.push(Row::ro("others", "Other ends", x.text.clone()));
+    }
+    Section {
+        title: "ECAD · CABLE REFERENCE".into(),
+        kind: SectionKind::Reference,
+        target: Some(Target::Reference(r)),
+        rows,
+        note: None,
+        buttons: vec![Button::GoTo(r)],
+    }
+}
+
+/// A reference's To or From; blank for an arrow nobody said it of.
+fn direction_row(d: Option<ReferenceDirection>) -> Row {
+    let word = |d| crate::continuations::direction_word(d).to_string();
+    let mut r = Row::rw(crate::continuations::DIRECTION_KEY, "Direction", d.map(word).unwrap_or_default());
+    r.choices = [ReferenceDirection::To, ReferenceDirection::From].map(word).to_vec();
+    r
 }
 
 // ---------------------------------------------------------------- Texts
@@ -1431,7 +1531,7 @@ pub fn edit_line(target: &Target, key: &str, value: Option<&str>) -> String {
         }
         Target::Wire(w) if key == ecad_model::connectivity::wiring::POTENTIAL_KEY => {
             let v = value
-                .map(|s| s.trim().trim_end_matches("(continuation)").trim().to_string())
+                .map(|s| s.trim().trim_end_matches("(reference)").trim().to_string())
                 .filter(|s| !s.is_empty())
                 .map_or(serde_json::Value::Null, serde_json::Value::String);
             ("potential", serde_json::json!({"wire": w.hex(), "value": v}))
@@ -1443,6 +1543,7 @@ pub fn edit_line(target: &Target, key: &str, value: Option<&str>) -> String {
             ("potential", serde_json::json!({"line": r.hex(), "value": v}))
         }
         Target::Cable(k) => ("setprop", serde_json::json!({"cable": k.hex(), "key": key, "value": v})),
+        Target::Reference(r) => ("setprop", serde_json::json!({"reference": r.hex(), "key": key, "value": v})),
     };
     format!("{} {}", j.0, j.1)
 }

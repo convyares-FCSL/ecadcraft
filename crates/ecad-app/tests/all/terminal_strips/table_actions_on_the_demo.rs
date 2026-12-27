@@ -1,8 +1,8 @@
 //! What a row of the Terminals table offers on the demo: joining a line that ends on nothing, where a sheet starts,
 //! hiding a jumper bar, and a part of its own.
 
-use super::strip_tags_on_the_demo::{demo_page, terminals, wires};
-use crate::canvas::mouse::doc;
+use super::strip_tags_on_the_demo::{demo_page, demo_page_with, terminals, wires};
+use crate::canvas::mouse::{Deltas, doc, shot};
 use crate::common::ById;
 use ecad_app::shell::ListsView;
 use ecad_app::shell::app::App;
@@ -279,4 +279,71 @@ fn pasted_cells_become_terminals_of_the_strip_shown() {
     assert_eq!(row(&h, strip, "3").ty.type_word(), "fuse");
     assert_eq!(row(&h, strip, "9").ty.type_word(), "feed-through", "a gap in the numbers is kept");
     assert!(h.query_all_by_label_contains("Left out: row 4").next().is_some(), "it says what was not taken");
+}
+
+/// What the last frame put on the clipboard.
+fn clipboard(h: &H) -> Option<String> {
+    let commands = &h.output().platform_output.commands;
+    commands.iter().find_map(|c| if let egui::OutputCommand::CopyText(t) = c { Some(t.clone()) } else { None })
+}
+
+/// A picture of the window, when `ECAD_TESTER_SHOTS` names a folder.
+fn picture(h: &H, deltas: &Deltas, name: &str) {
+    if let Some(dir) = std::env::var_os("ECAD_TESTER_SHOTS") {
+        shot(h, deltas, &std::path::Path::new(&dir).join(name));
+    }
+}
+
+/// Ctrl+C with rows picked puts them on the clipboard as cells, not what is selected on the page, and Ctrl+V on another
+/// strip makes the same terminals there, in one undo step.
+#[test]
+fn copied_rows_are_cells_and_paste_as_terminals_of_another_strip() {
+    let deltas = Deltas::default();
+    let (_tmp, mut h, _) = demo_page_with(Some(deltas.clone()));
+    h.set_size(egui::vec2(1920.0, 1080.0));
+    wires(&mut h, &[[100, 110, 100, 210], [140, 110, 140, 210]]);
+    let strip = terminals(&mut h, [90, 160], [150, 160], json!({}));
+    let far = h.state_mut().cad.run("stripnew", json!({})).unwrap()["strip"].as_str().unwrap().to_string();
+    let far = ecad_model::DeviceId::parse(&far).unwrap();
+    h.state_mut().cad.run("strippaste", json!({"strip": strip.hex(), "text": "3\tFUSE\n4\tx2"})).unwrap();
+    h.state_mut().cad.run("jumperbar", json!({"strip": strip.hex(), "positions": "1-3"})).unwrap();
+    h.state_mut().cad.run("accessory", json!({"strip": strip.hex(), "at": "3", "items": ["end_plate"]})).unwrap();
+    show(&mut h, strip);
+    h.query_all_by_label_contains(":2").next().expect("the terminal's row").click();
+    h.run_steps(4);
+    h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::A);
+    h.run_steps(4);
+    h.event(egui::Event::Copy);
+    h.step();
+    let cells = clipboard(&h).expect("the rows");
+    let rows: Vec<Vec<&str>> = cells.lines().map(|l| l.split('\t').collect()).collect();
+    let at = |name: &str| rows[0].iter().position(|c| *c == name).unwrap_or_else(|| panic!("{name} in {:?}", rows[0]));
+    let of = |name: &str| rows[1..].iter().map(|r| r[at(name)]).collect::<Vec<_>>();
+    assert_eq!(of("Terminal")[..3], ["1", "2", "3"]);
+    assert!(of("Terminal").contains(&"4.1"), "a level says its terminal: {rows:?}");
+    assert_eq!(of("Jumper bars, bridges")[..2], ["1-3", "1-3"]);
+    h.run_steps(4);
+    assert!(h.query_all_by_label_contains("Copied 6 rows").next().is_some(), "it says so");
+    picture(&h, &deltas, "copied.png");
+
+    show(&mut h, far);
+    let before = doc(&mut h);
+    h.query_all_by_label_contains(":1").next().expect("the terminal's row").click();
+    h.run_steps(4);
+    h.event(egui::Event::Paste(cells));
+    h.run_steps(8);
+    let after = doc(&mut h);
+    let made = after.devices()[&far].device_type.as_strip().unwrap().clone();
+    let types: Vec<String> = ecad_electrical::terminal_strips::accessories::positions(&after, far)
+        .iter()
+        .map(|l| format!("{l} {}", row(&h, far, l).ty.type_word()))
+        .collect();
+    assert_eq!(types, ["1 feed-through", "2 feed-through", "3 feed-through", "4 fuse", "5 x2"], "its own 1 stays");
+    let bars: Vec<String> = made.jumper_bars.values().map(|j| made.positions_of(j).text()).collect();
+    assert_eq!(bars, ["2-4"]);
+    assert!(made.items.iter().any(|i| i.as_accessory().is_some()), "the end plate came too");
+    assert!(h.query_all_by_label_contains("1 to 4 are now 2 to 5").next().is_some(), "it says what the numbers became");
+    picture(&h, &deltas, "pasted.png");
+    h.state_mut().cad.run("undo", json!({})).unwrap();
+    assert!(doc(&mut h) == before, "one undo");
 }

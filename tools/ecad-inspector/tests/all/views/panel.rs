@@ -1,4 +1,4 @@
-//! An enclosure, its panel items (one with a note), its panel layout page, a rail's detail page with labels of its own and a page of a band of two rails, a device's datasheet values and its footprint are shown
+//! An enclosure, its panel items (one with a note), its panel layout page, a rail's detail page with labels of its own, a page of a band of two rails and one of two walls, a device's datasheet values and its footprint are shown
 //! in the Readable view of their transactions, the Raw view is the stored bytes, and the snapshot holding them
 //! (their own `model:enclosure:` and `model:panel_item:` chunks) reads back.
 
@@ -8,14 +8,14 @@ use ecad_inspector::source::{FileSource, Source, VerifyState};
 use ecad_model::geometry::units::Mm;
 use ecad_model::objects::panel::in_3d::*;
 use ecad_model::objects::panel::{
-    Axis, CutOutShape, Datasheet, Enclosure, Face, FacePt, Mounting, PanelItem, PanelItemKind, PanelPlacement, QuarterTurn, RailProfile, Scale,
-    Size2, Size3,
+    Axis, CutOutShape, Datasheet, Enclosure, Face, FacePt, Mounting, PanelItem, PanelItemKind, PanelPlacement, PanelView, PlateUse, QuarterTurn,
+    RailProfile, Scale, Shows, Size2, Size3, View,
 };
 use ecad_model::objects::panel_labels::{LabelKey, LabelLook, LabelPlace, LabelShows, Labelled, Offset, PanelLabels};
 use ecad_model::objects::underlay::{Asset, AssetHash};
 use ecad_model::{
-    Author, Device, DeviceId, EnclosureId, Form, IdAllocator, ListCode, Location, LocationId, Op, Page, PageId, PageKind, PanelItemId,
-    Representation, RepresentationId, Role, Subject,
+    Author, Color, Device, DeviceId, EnclosureId, FillPattern, Form, IdAllocator, ItemFill, ItemLook, ListTag, Location, LocationId, Op, Page,
+    PageId, PageKind, PanelItemId, Representation, RepresentationId, Role, ShapeFill, Subject,
 };
 
 use crate::common::*;
@@ -32,12 +32,14 @@ fn panel_records_are_shown_raw_and_readable() {
     let (loc, e, page, rail, device, fp): (LocationId, EnclosureId, PageId, PanelItemId, DeviceId, RepresentationId) =
         (ids.fresh(), ids.fresh(), ids.fresh(), ids.fresh(), ids.fresh(), ids.fresh());
     let detail: PageId = ids.fresh();
-    let (rail2, band): (PanelItemId, PageId) = (ids.fresh(), ids.fresh());
+    let (rail2, band, walls): (PanelItemId, PageId, PageId) = (ids.fresh(), ids.fresh(), ids.fresh());
     let before = l.document().project().clone();
     let mut after = before.clone();
-    after.locations.push(Location::new(loc, ListCode::new("+CP1").unwrap()));
+    after.locations.push(Location::new(loc, ListTag::new("+CP1").unwrap()));
     let index = l.document().page_order().len();
+    let (gland, hole, plate_page): (PanelItemId, PanelItemId, PageId) = (ids.fresh(), ids.fresh(), ids.fresh());
     let mut labels = PanelLabels { bom_ref: Some(LabelLook::Balloon), ..PanelLabels::default() };
+    let fill = ShapeFill { pattern: FillPattern::Dots { spacing: 1.5 }, color: Color::Index(8) };
     let dragged = LabelPlace::ByHand(Offset { x: Mm(12.0), y: Mm(-8.0) });
     labels.set(LabelKey { of: Labelled::Footprint(fp), shows: LabelShows::Tag }, Some((LabelLook::Leader, dragged)));
     l.commit(
@@ -81,6 +83,7 @@ fn panel_records_are_shown_raw_and_readable() {
                             profile: RailProfile::Ts35x7_5,
                             part: Default::default(),
                         },
+                        plate: None,
                         in_3d: None,
                     },
                 },
@@ -91,13 +94,12 @@ fn panel_records_are_shown_raw_and_readable() {
                             enclosure: e,
                             scale: Scale::S2,
                             view: ecad_model::objects::panel::PanelView {
-                                faces: ecad_model::objects::panel::ViewFaces::Plate,
-                                crop: ecad_model::objects::panel::Crop::Rail(rail),
                                 device_detail: ecad_model::objects::panel::DeviceDetail::Off,
-                                ..Default::default()
+                                ..ecad_model::objects::panel::PanelView::part(Face::Plate, ecad_model::objects::panel::Crop::Rail(rail))
                             },
                         },
                         panel_labels: labels,
+                        panel_looks: [(hole, ItemLook { fill: ItemFill::Own(fill), order: 4 })].into_iter().collect(),
                         ..Page::titled("Panel +CP1 rail").unwrap()
                     },
                     index: index + 1,
@@ -115,8 +117,50 @@ fn panel_records_are_shown_raw_and_readable() {
                             profile: RailProfile::Ts35x7_5,
                             part: Default::default(),
                         },
+                        plate: None,
                         in_3d: None,
                     },
+                },
+                // A gland plate with a hole in it.
+                Op::CreatePanelItem {
+                    id: gland,
+                    item: PanelItem {
+                        enclosure: e,
+                        face: Face::BottomOutside,
+                        note: None,
+                        kind: PanelItemKind::FittedPlate {
+                            usage: PlateUse::Gland,
+                            at: FacePt::new(150.0, 100.0),
+                            size: Size2::new(200.0, 100.0),
+                            part: Default::default(),
+                        },
+                        plate: None,
+                        in_3d: None,
+                    },
+                },
+                Op::CreatePanelItem {
+                    id: hole,
+                    item: PanelItem {
+                        enclosure: e,
+                        face: Face::BottomOutside,
+                        note: None,
+                        kind: PanelItemKind::CutOut { at: FacePt::new(150.0, 100.0), shape: CutOutShape::Round { diameter: Mm(20.5) } },
+                        plate: Some(gland),
+                        in_3d: None,
+                    },
+                },
+                // The plate's drilling drawing.
+                Op::AddPage {
+                    id: plate_page,
+                    page: Page {
+                        kind: PageKind::PanelLayout {
+                            enclosure: e,
+                            scale: Scale::S1,
+                            view: PanelView::of_plate(gland, ecad_model::objects::panel::FaceCorner::TopLeft),
+                        },
+                        ..Page::titled("Panel +CP1 gland plate").unwrap()
+                    },
+                    index: index + 2,
                 },
                 // A page of the band holding both rails.
                 Op::AddPage {
@@ -125,15 +169,32 @@ fn panel_records_are_shown_raw_and_readable() {
                         kind: PageKind::PanelLayout {
                             enclosure: e,
                             scale: Scale::S2,
-                            view: ecad_model::objects::panel::PanelView {
-                                faces: ecad_model::objects::panel::ViewFaces::Plate,
-                                crop: ecad_model::objects::panel::Crop::Rails { first: rail, last: rail2 },
-                                ..Default::default()
-                            },
+                            view: ecad_model::objects::panel::PanelView::part(
+                                Face::Plate,
+                                ecad_model::objects::panel::Crop::Rails { first: rail, last: rail2 },
+                            ),
                         },
                         ..Page::titled("Panel +CP1 rails 1, 2").unwrap()
                     },
                     index: index + 2,
+                },
+                Op::AddPage {
+                    id: walls,
+                    page: Page {
+                        kind: PageKind::PanelLayout {
+                            enclosure: e,
+                            scale: Scale::S4,
+                            view: PanelView {
+                                shows: Shows::Whole {
+                                    views: [Face::RightInside, Face::LeftOutside].into_iter().map(View::Face).collect(),
+                                    overview: false,
+                                },
+                                ..PanelView::default()
+                            },
+                        },
+                        ..Page::titled("Panel +CP1 walls").unwrap()
+                    },
+                    index: index + 3,
                 },
                 Op::CreateDevice {
                     id: device,
@@ -143,6 +204,7 @@ fn panel_records_are_shown_raw_and_readable() {
                             size: Some(ecad_model::objects::panel::DeviceSize::new(45.0, 90.0, None)),
                             mounting: Some(Mounting::Door),
                             cut_out: Some(CutOutShape::Round { diameter: Mm(22.5) }),
+                            behind: Some(Mm(48.0)),
                             pitch: None,
                             power: Default::default(),
                         }),
@@ -161,6 +223,7 @@ fn panel_records_are_shown_raw_and_readable() {
                             at: FacePt::new(100.0, 600.0),
                             turn: QuarterTurn::R90,
                             rail: Some(rail),
+                            plate: None,
                             in_3d: Some(Box::new(DeviceIn3d {
                                 face: Face::Plate,
                                 at: FacePt::new(110.0, 596.5),
@@ -219,10 +282,22 @@ fn panel_records_are_shown_raw_and_readable() {
         "\"link\":\"detached\"",
         "\"left_out\":[{\"name\":\"Earth bar\",\"why\":\"no_device\"}]",
         "\"device_detail\":\"off\"",
-        "\"faces\":\"plate\"",
+        "\"shows\":{\"part\":{\"crop\":{\"rail\"",
+        // The gland plate, and the hole that names it.
+        "\"fitted_plate\":{\"at\":{\"x\":150,\"y\":100},\"size\":{\"height\":100,\"width\":200},\"use\":\"gland\"}",
+        &format!("\"plate\":\"{}\"", gland.hex()),
+        // The plate's own page and the corner it is measured from.
+        &format!("\"shows\":{{\"plate\":\"{}\"}}", gland.hex()),
+        "\"holes_from\":\"top-left\"",
+        // A page of two walls.
+        "\"shows\":{\"whole\":{\"views\":[\"right-inside\",\"left-outside\"]}}",
         // The page's labels: the rule for each, and the one dragged.
         "\"bom_ref\":\"balloon\"",
         "\"by_hand\":{\"x\":12,\"y\":-8}",
+        // How a cut-out looks on it.
+        &format!("\"panel_looks\":{{\"{}\":{{\"fill\":{{\"own\"", hole.hex()),
+        "\"dots\":{\"spacing\":1.5}",
+        "\"order\":4",
         "\"crop\":{\"rail\"",
         &rail.hex(),
         "\"crop\":{\"rails\":{\"first\"",

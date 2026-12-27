@@ -94,7 +94,7 @@ ecad-model/src/
 ## ecad-file and ecad-store
 
 ecad-file stays flat, with one folder: `project/` (branches, lineage, open, save, report). ecad-store stays
-flat (backend, db, disk, power).
+flat (backend, db, disk, power, temporary).
 
 ## ecad-electrical: feature folders
 

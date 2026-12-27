@@ -54,6 +54,41 @@ fn run(a: &Document, t: &Document, s: &Document, scope: &Scope, choices: &BTreeM
     plan(&inp, choices)
 }
 
+/// Main moves a gland plate to the inside while the branch puts a hole on it: the hole stays where it was made, on no plate, and
+/// the merged document holds.
+#[test]
+fn a_hole_put_on_a_plate_the_other_side_moved_is_on_no_plate() {
+    use crate::naming::id::{EnclosureId, LocationId, PanelItemId};
+    use crate::objects::panel::{CutOutShape, Enclosure, Face, FacePt, PanelItem, PanelItemKind, PlateUse, Size2, Size3};
+    let (plate, hole) = (PanelItemId(0x41), PanelItemId(0x42));
+    let item = |on, kind| PanelItem { enclosure: EnclosureId(0x20), face: Face::BottomOutside, note: None, kind, plate: on, in_3d: None };
+    let at = FacePt::new(150.0, 100.0);
+    let kind = PanelItemKind::FittedPlate { usage: PlateUse::Gland, at, size: Size2::new(200.0, 100.0), part: Default::default() };
+    let mut a = doc_with(&[]);
+    let on_list = crate::ListTag::new("+CP1").unwrap();
+    a.project.locations = vec![crate::Location::new(LocationId(0x10), on_list)];
+    a.enclosures.insert(EnclosureId(0x20), Enclosure::new(LocationId(0x10), Size3::new(600.0, 800.0, 250.0), Size2::new(530.0, 730.0)));
+    a.panel_items.insert(plate, item(None, kind));
+    a.rebuild_index();
+    let (mut t, mut s) = (a.clone(), a.clone());
+    t.panel_items.get_mut(&plate).unwrap().face = Face::BottomInside;
+    s.panel_items
+        .insert(hole, item(Some(plate), PanelItemKind::CutOut { at, shape: CutOutShape::Round { diameter: crate::geometry::units::Mm(20.0) } }));
+    let mut scope = Scope::default();
+    scope.touched.panel_items.extend([plate, hole]);
+    let p = run(&a, &t, &s, &scope, &BTreeMap::new());
+    assert!(p.conflicts.is_empty(), "{:?}", p.conflicts);
+    let m = applied(&t, &p);
+    m.check().unwrap();
+    let made = &m.panel_items[&hole];
+    assert_eq!((made.plate, made.face), (None, Face::BottomOutside));
+    assert_eq!(m.panel_items[&plate].face, Face::BottomInside);
+
+    // Main left the plate alone: the hole is on it.
+    let p = run(&a, &a, &s, &scope, &BTreeMap::new());
+    assert_eq!(applied(&a, &p).panel_items[&hole].plate, Some(plate));
+}
+
 fn scope_of(ids: &[u128]) -> Scope {
     let mut s = Scope::default();
     for i in ids {

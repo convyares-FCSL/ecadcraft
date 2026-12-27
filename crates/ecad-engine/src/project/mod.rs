@@ -43,7 +43,7 @@ pub use open::Opening;
 mod owner;
 mod page_tree;
 mod parts;
-pub use parts::{Extras, Spent};
+pub use parts::{ConnectorChoice, Extras, SAVE_TYPE, SavedPiece, SavedType, Spent};
 mod persistence;
 
 pub use changes::Change;
@@ -206,7 +206,7 @@ pub(crate) fn part_entity(draw: &crate::styles::draw::DrawStyles, part: &ecad_el
         }),
     };
     let lineweight = match part.weight {
-        Weight::Cable => Lineweight::Mm100(ecad_electrical::cables::layout::CABLE_WEIGHT),
+        Weight::Cable => Lineweight::Mm100(draw.cable_weight),
         Weight::Wire => Lineweight::Mm100(ecad_electrical::cables::words::WIRE_WEIGHT),
         Weight::Text => Lineweight::ByLayer,
     };
@@ -433,7 +433,9 @@ pub(crate) fn project_page_kept(
     let mut d = base.clone();
     for l in doc.layers().values() {
         if d.layer(&l.name).is_none() {
-            d.layers.push(CLayer::new(&l.name));
+            // A box or an outline drawn by two corners stays upright when a grip of it is dragged.
+            let keeps_rectangles = l.name.as_str() == ecad_electrical::locations::LAYER;
+            d.layers.push(CLayer { keeps_rectangles, ..CLayer::new(&l.name) });
         }
     }
     if d.layer(MARKER_LAYER).is_none() {
@@ -569,7 +571,7 @@ pub(crate) fn project_page_kept(
         }
     }
     let mut groups = Vec::new();
-    for (rid, r) in doc.representations_on(page).filter(|(_, r)| r.form == Form::Drawn) {
+    for (rid, r) in doc.representations_on(page).filter(|(_, r)| matches!(r.form, Form::Drawn | Form::CableEnd { .. })) {
         let mut members: Vec<Handle> = r.items.iter().filter_map(|i| map.item(*i)).collect();
         for (t, at) in &r.connection_points {
             let h = prev.marker(rid, *t).unwrap_or_else(|| d.new_handle());
@@ -613,7 +615,8 @@ pub(crate) fn project_page_kept(
     }
     // The symbols that show a connection point label: a level of a terminal block among them needs no level tick.
     let mut labelled: BTreeSet<RepresentationId> = BTreeSet::new();
-    let texts = ecad_electrical::devices::texts::all_texts_measured(doc, page, plc, &crate::styles::draw::LOOK);
+    let references = crate::references::draw::devices::parts_on_page(doc, page);
+    let texts = ecad_electrical::devices::texts::texts_beside(doc, page, plc, &references, &crate::styles::draw::LOOK);
     for t in &texts {
         if t.shown && matches!(t.text.of, ecad_electrical::devices::texts::TextOf::ConnectionPoint(_)) {
             labelled.insert(t.text.rep);
@@ -638,11 +641,11 @@ pub(crate) fn project_page_kept(
     // A head's contact table is one object: its parts are one selectable group, so a click picks the whole table and
     // a drag moves it (`translate`).
     let mut tables: BTreeMap<RepresentationId, Vec<Handle>> = BTreeMap::new();
-    for part in crate::references::draw::devices::parts_on_page(doc, page) {
+    for part in &references {
         let h = prev.reference(part.rep, part.index).unwrap_or_else(|| d.new_handle());
-        let mut e = device_reference_entity(&draw, &part, h);
+        let mut e = device_reference_entity(&draw, part, h);
         // A continuation's other-end text in the sheet's Ink 2.
-        crate::continuations::draw::colour(doc, &part, &mut e, colours);
+        crate::continuations::draw::colour(doc, part, &mut e, colours);
         ents.push(e);
         map.insert_device_reference(part.rep, part.index, h);
         if ecad_electrical::references::devices::classify::shows_contact_table(doc, part.rep) {
@@ -671,9 +674,10 @@ pub(crate) fn project_page_kept(
         map.insert_device_reference(part.rep, part.index, h);
     }
     // The headings over groups of connection points, derived the same way.
-    for part in ecad_electrical::devices::commands::point_heading::headings_on_page(doc, page, &texts, &crate::styles::draw::LOOK) {
+    let headings = ecad_electrical::devices::commands::point_heading::headings_on_page(doc, page, &texts, &crate::styles::draw::LOOK);
+    for part in &headings {
         let h = prev.reference(part.rep, part.index).unwrap_or_else(|| d.new_handle());
-        ents.push(device_reference_entity(&draw, &part, h));
+        ents.push(device_reference_entity(&draw, part, h));
         map.insert_device_reference(part.rep, part.index, h);
     }
     // Jumper bar lines: derived on every draw, never stored.
@@ -727,6 +731,7 @@ pub(crate) fn project_page_kept(
     // What is drawn just above one other entity, which it hides: an inline label's parts, the cover of a T.
     let mut above: Vec<(Handle, Vec<Handle>)> = Vec::new();
     let strokes = ecad_electrical::wires::tee_marks::strokes_on_page(doc, page);
+    let dot = ecad_electrical::defaults::wires::dot_radius(doc);
     for (r, end, at) in ecad_electrical::wires::routes::tees_on_page(doc, page) {
         let Some((_, item, _)) = ecad_electrical::wires::routes::route_item(doc, r) else { continue };
         if hidden.contains(&item) {
@@ -756,7 +761,7 @@ pub(crate) fn project_page_kept(
         }
         if turns.is_empty() {
             let h = prev.tee(r, end, TEE_DOT).unwrap_or_else(|| d.new_handle());
-            ents.push(Entity { handle: h, common: common.clone(), kind: dot_kind(at, ecad_electrical::wires::TEE_DOT_RADIUS) });
+            ents.push(Entity { handle: h, common: common.clone(), kind: dot_kind(at, dot) });
             map.insert_tee(r, end, TEE_DOT, h);
         }
         for s in turns {
@@ -782,7 +787,9 @@ pub(crate) fn project_page_kept(
     // Wire labels: derived on every draw of the page, never stored.
     // A cable in fan view hides its members' routes, and their labels with them:
     // display only, nothing is written.
-    for l in crate::wires::draw::labels_on_page_with(doc, &lines, page, &hidden, Some(&texts), &draws) {
+    let drawn =
+        ecad_electrical::wires::labels::Drawn { texts: Some(&texts), references: Some(&references), headings: Some(&headings), cables: Some(&fans) };
+    for l in crate::wires::draw::labels_on_page_with(doc, &lines, page, &hidden, drawn, &draws) {
         if let Some(f) = l.own.as_ref().and_then(|o| o.family.as_deref()) {
             crate::styles::draw::install_family(&mut d, doc, f);
         }
@@ -857,9 +864,17 @@ pub(crate) fn project_page_kept(
         }
         store.push(e);
     }
+    // The last of the dashes that lie over a two-colour wire: what hides the wire hides them too.
+    let mut dashed: std::collections::HashMap<Handle, Handle> = std::collections::HashMap::new();
+    for dash in map.dash_handles() {
+        if let Some(line) = map.route_of_dash(dash).filter(|line| order.get(line).copied().unwrap_or_default() <= 0) {
+            dashed.entry(line).and_modify(|last| *last = dash.max(*last)).or_insert(dash);
+        }
+    }
     // An inline label and a T's cover just above their own wire (the order of what is drawn, not of what was made): they
     // hide the wire under them, and the model's last entity stays the last one made.
-    for (mut under, parts) in above {
+    for (line, parts) in above {
+        let mut under = dashed.get(&line).copied().unwrap_or(line);
         for h in parts {
             if store.move_next_to(h, under, true) {
                 under = h;
@@ -905,6 +920,23 @@ impl Project {
     /// ([`Project::follow_reports`]).
     pub(crate) fn page_models(&self) -> Option<&ReportModels> {
         self.last_reports().or_else(|| self.derived.page_reports(self.ledger.document()))
+    }
+
+    /// The lines of the sheet shown of report page `page` that have a row in the list it is made from
+    /// ([`crate::pages::generated::lines`]).
+    pub fn page_lines(&self, page: PageId) -> Vec<crate::pages::generated::Line> {
+        crate::pages::generated::lines(self.ledger.document(), page, self.page_models(), self.sheet_index(page))
+    }
+
+    /// The report that report page `page` shows, worked out as the page is drawn.
+    pub fn page_report(&self, page: PageId) -> Option<Arc<ecad_electrical::reports::kept::Listed>> {
+        let doc = self.ledger.document();
+        self.page_models()?.listed(doc, doc.pages().get(&page)?.kind.report()?)
+    }
+
+    /// The build of the reports the pages are drawn from; `None` before there is one.
+    pub fn pages_drawn_from(&self) -> Option<u64> {
+        self.page_models().map(|o| o.build_id)
     }
 
     /// What decides whether `page` shows something else than when it was drawn: the build of the report models and, for a

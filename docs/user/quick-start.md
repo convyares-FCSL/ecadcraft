@@ -97,5 +97,15 @@ Locks, read-only files and project settings are in [Projects](projects.md).
 
 ## Reporting a problem
 
-Send what you did and what you saw (a screenshot of the whole window helps), the output of
-`git log --oneline -1`, and your operating system and Rust version (`rustc --version`).
+**?** in the title bar ▸ **Report a problem…** (also at the bottom of Home's side list) opens a window with a box for what
+happened: what you did, what you expected and what you saw. Under it is the whole text of the report, as it goes: what you typed,
+the version and build, the system, the screen and the last error the app showed.
+
+- **Open on GitHub** opens a new issue of ECAD's public repository in your browser, filled in with that text. Nothing is sent before
+  you submit it there, which needs a GitHub account. A text too long for a web address is copied instead, to paste in.
+- **Copy** puts the text on the clipboard.
+- The app itself sends nothing, and nothing of the project is in the text but what you type: names, tags and paths in the last
+  error are left out, with `…` in their place. A command's own name stays (`setprop: …`).
+- A security weakness goes to **Report a vulnerability**, which is private, as [SECURITY.md](../../SECURITY.md) says.
+
+A picture of the whole window helps. Add it on GitHub yourself, and look first that it shows nothing private.

@@ -93,7 +93,7 @@
     "settings.checks.identity_connector": "tag, halves and pins",
     "settings.checks.identity_plc": "channel number",
     "settings.checks.identity_page": "page number",
-    "settings.checks.identity_designation": "code",
+    "settings.checks.identity_designation": "tag",
     "settings.checks.standard_line": {
       "one": "Standard: {name} (the company's values). This project changes {n} field.",
       "other": "Standard: {name} (the company's values). This project changes {n} fields."
@@ -202,7 +202,7 @@
     "settings.checks.identity_connector": "repère, moitiés et broches",
     "settings.checks.identity_plc": "numéro de voie",
     "settings.checks.identity_page": "numéro de page",
-    "settings.checks.identity_designation": "code",
+    "settings.checks.identity_designation": "repère",
     "settings.checks.standard_line": {
       "one": "Norme : {name} (les valeurs de l'entreprise). Ce projet change {n} champ.",
       "other": "Norme : {name} (les valeurs de l'entreprise). Ce projet change {n} champs."
@@ -311,7 +311,7 @@
     "settings.checks.identity_connector": "Kennzeichen, Hälften und Pins",
     "settings.checks.identity_plc": "Kanalnummer",
     "settings.checks.identity_page": "Seitennummer",
-    "settings.checks.identity_designation": "Code",
+    "settings.checks.identity_designation": "Kennzeichen",
     "settings.checks.standard_line": {
       "one": "Standard: {name} (die Werte der Firma). Dieses Projekt ändert {n} Feld.",
       "other": "Standard: {name} (die Werte der Firma). Dieses Projekt ändert {n} Felder."

@@ -9,8 +9,11 @@
 //! patched and tinted. Any other commit: nothing. A full rebuild only on first show or a new
 //! project.
 
-use ecad_model::Document;
-use ecad_model::registry::{Entry, Source};
+use ecad_electrical::CmdError;
+use ecad_model::document::sheet::unit_scale;
+use ecad_model::geometry::units::decimal_text;
+use ecad_model::registry::{Entry, Kind, Source};
+use ecad_model::{Document, LengthUnit};
 use ecad_text_macros::{en, tr};
 use ecad_widgets::prim::Tone;
 use ecad_widgets::table::{Cell, Changed, Column, ColumnId, TableSource, Width};
@@ -44,10 +47,52 @@ pub(crate) fn source_tone(s: Source) -> Tone {
     }
 }
 
-/// A value as shown: a length with its unit.
-pub(crate) fn value_text(e: &Entry, r: &ecad_model::registry::Resolved<'_>) -> String {
+/// Whether `e` is a length kept in millimetres whatever the project's unit: a line's weight and the sizes on a panel are
+/// named and sold in millimetres.
+fn in_millimetres(e: &Entry) -> bool {
+    e.key.ends_with("_weight") || e.key.starts_with("panel.")
+}
+
+/// The length `mm` of `e` with the project's unit: `12.5 mm`, `0.4921 in`.
+fn length_text(e: &Entry, mm: f64, unit: LengthUnit) -> String {
+    let unit = if in_millimetres(e) { LengthUnit::Millimetre } else { unit };
+    let places = match unit {
+        LengthUnit::Millimetre => 3,
+        LengthUnit::Inch => 4,
+    };
+    format!("{} {}", decimal_text(mm * unit_scale(unit), places), unit.sign())
+}
+
+/// What is typed for `e` as `setdefault` takes it. A length may name its unit (`5 mm`, `1/2 in`); without one it is in the
+/// project's. Anything else goes on as it is typed, and so does what is not a length, to be refused there.
+///
+/// # Errors
+/// A length outside the range `e` may have, which is said in the project's unit.
+pub(crate) fn typed_value(e: &Entry, typed: &str, unit: LengthUnit) -> Result<String, CmdError> {
+    let Kind::Length { min, max } = e.kind else { return Ok(typed.to_string()) };
+    let t = typed.trim().replace(',', ".");
+    let lower = t.to_lowercase();
+    let (number, unit) = [LengthUnit::Millimetre, LengthUnit::Inch]
+        .into_iter()
+        .find_map(|u| lower.strip_suffix(u.sign()).map(|n| (n.trim(), u)))
+        .unwrap_or((lower.as_str(), if in_millimetres(e) { LengthUnit::Millimetre } else { unit }));
+    // A few digits of an inch are not a whole number of tenths of a millimetre: rounded to the micrometre.
+    let mm = ecad_canvas::session::parse_distance(number).map(|v| (v / unit_scale(unit) * 1000.0).round() / 1000.0);
+    // The ends of the range as they are said in inches count as in it.
+    const NEAR: f64 = 0.005;
+    match mm.filter(|x| (min - NEAR..=max + NEAR).contains(x)) {
+        Some(x) => Ok(x.clamp(min, max).to_string()),
+        None => Err(CmdError::refused(crate::text::format_id(
+            "settings.standards_list.length_range",
+            &[("setting", crate::text::label(e.label).to_string()), ("from", length_text(e, min, unit)), ("to", length_text(e, max, unit))],
+        ))),
+    }
+}
+
+/// A value as shown: a length with its unit, the project's (`unit`).
+pub(crate) fn value_text(e: &Entry, r: &ecad_model::registry::Resolved<'_>, unit: LengthUnit) -> String {
     match r.value {
-        ecad_model::registry::Value::Length(x) => ecad_model::geometry::units::number_text(x, "mm"),
+        ecad_model::registry::Value::Length(x) => length_text(e, x, unit),
         ecad_model::registry::Value::Number(x) => ecad_model::geometry::units::number_text(x, ""),
         _ if e.key.ends_with(".prefix") => ecad_electrical::fields::tag_prefix_shown(&r.text()),
         _ => r.text(),
@@ -59,6 +104,7 @@ pub(crate) fn value_text(e: &Entry, r: &ecad_model::registry::Resolved<'_>) -> S
 pub(crate) fn value_shown(e: &Entry, value: &str) -> String {
     match e.kind {
         ecad_model::registry::Kind::Choice(_) | ecad_model::registry::Kind::Flag => crate::text::label(value).to_string(),
+        _ if is_connector_type(e) => crate::text::label(value).to_string(),
         // An empty list's word.
         ecad_model::registry::Kind::Parsed { .. } if value == "none" => crate::text::label(value).to_string(),
         _ => value.to_string(),
@@ -70,12 +116,20 @@ pub(crate) fn value_shown(e: &Entry, value: &str) -> String {
 struct Row {
     entry: &'static Entry,
     value: String,
+    /// The name a stored type is read by.
+    named: Option<String>,
     from: Source,
+}
+
+impl Row {
+    fn shown(&self) -> String {
+        value_shown(self.entry, self.named.as_deref().unwrap_or(&self.value))
+    }
 }
 
 impl PartialEq for Row {
     fn eq(&self, o: &Row) -> bool {
-        self.entry.key == o.entry.key && self.value == o.value && self.from == o.from
+        self.entry.key == o.entry.key && self.value == o.value && self.named == o.named && self.from == o.from
     }
 }
 
@@ -87,7 +141,18 @@ pub(crate) fn entries() -> impl Iterator<Item = &'static Entry> {
 
 fn row(doc: &Document, entry: &'static Entry) -> Row {
     let r = ecad_model::registry::resolve(doc, entry, ecad_model::registry::Scope::project());
-    Row { entry, value: value_text(entry, &r), from: r.from }
+    let value = value_text(entry, &r, doc.settings().length_unit);
+    Row { entry, named: type_named(doc, entry, &value), value, from: r.from }
+}
+
+/// Whether `e` is a connector type, picked from the list of them.
+pub(crate) fn is_connector_type(e: &Entry) -> bool {
+    e.key == ecad_electrical::defaults::connectors::BUILDER_FAMILY.key
+}
+
+/// The name of the connector type `value` stands for, where `e` is one.
+pub(crate) fn type_named(doc: &Document, e: &Entry, value: &str) -> Option<String> {
+    is_connector_type(e).then(|| ecad_electrical::connectors::saved::shown(doc, value))
 }
 
 /// The table's widths under which the Key column, then the Group column too, are left out, so the others keep the room
@@ -107,6 +172,10 @@ pub struct DefaultsSource {
     pub(crate) narrow: usize,
     keys: Vec<u16>,
     rows: Vec<Row>,
+    /// The project's length unit, which the values are in.
+    pub(crate) unit: LengthUnit,
+    /// The project's saved connector types.
+    pub(crate) connector_types: Vec<crate::settings::connector_types::OwnType>,
 }
 
 impl Default for DefaultsSource {
@@ -132,6 +201,8 @@ impl Default for DefaultsSource {
             narrow: 0,
             keys: Vec::new(),
             rows: Vec::new(),
+            unit: LengthUnit::default(),
+            connector_types: Vec::new(),
         }
     }
 }
@@ -139,12 +210,16 @@ impl Default for DefaultsSource {
 impl DefaultsSource {
     /// Every row from `doc` (first show, new project).
     pub fn build(&mut self, doc: &Document) {
+        self.unit = doc.settings().length_unit;
+        self.connector_types = crate::settings::connector_types::read(doc);
         self.rows = entries().map(|e| row(doc, e)).collect();
         self.keys = (0..self.rows.len()).filter_map(|i| u16::try_from(i).ok()).collect();
     }
 
     /// Resolve every entry again and return the rows whose value or source changed.
     pub fn patch(&mut self, doc: &Document) -> Changed<u16> {
+        self.unit = doc.settings().length_unit;
+        self.connector_types = crate::settings::connector_types::read(doc);
         let mut touched = Vec::new();
         for (i, e) in entries().enumerate() {
             let fresh = row(doc, e);
@@ -206,7 +281,7 @@ impl TableSource for DefaultsSource {
         match col {
             SETTING => Cell::Text(crate::text::label(r.entry.label).to_string()),
             GROUP => Cell::read(crate::text::label(r.entry.group)),
-            VALUE => Cell::Text(value_shown(r.entry, &r.value)),
+            VALUE => Cell::Text(r.shown()),
             FROM => Cell::Badge(source_word(r.from).to_string(), source_tone(r.from)),
             KEY => Cell::read(r.entry.key),
             _ => Cell::Empty,
@@ -214,10 +289,7 @@ impl TableSource for DefaultsSource {
     }
 
     fn row_label(&self, key: u16, _: &ecad_widgets::table::Words) -> String {
-        self.rows
-            .get(usize::from(key))
-            .map(|r| format!("{}: {} ({})", r.entry.key, value_shown(r.entry, &r.value), source_word(r.from)))
-            .unwrap_or_default()
+        self.rows.get(usize::from(key)).map(|r| format!("{}: {} ({})", r.entry.key, r.shown(), source_word(r.from))).unwrap_or_default()
     }
 
     fn chips(&self) -> &[&'static str] {

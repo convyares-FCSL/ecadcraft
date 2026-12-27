@@ -181,6 +181,20 @@ impl Drop for Tmp {
     }
 }
 
+/// Frames until the project that closes is in its file and the other one is read: on a slow disk the window says `Saving`
+/// first, then what it opens. Whether a project is open.
+pub(crate) fn saved_and_opened(h: &mut Harness<'static, App>) -> bool {
+    let start = std::time::Instant::now();
+    h.run_steps(4);
+    while h.query_by_id("ecad.saving.cancel").is_some() || h.state().files.opening.is_some() {
+        assert!(start.elapsed() < std::time::Duration::from_secs(300), "it says {:?} for ever", h.state().files.opening);
+        let _ = h.state_mut().wait_opened(std::time::Duration::from_millis(5));
+        h.run_steps(1);
+    }
+    h.run_steps(4);
+    h.state_mut().status().is_some_and(|s| s.file.path.is_some())
+}
+
 /// Start the tool labelled `label` ([`ecad_app::commands::tools::TOOLS`]) on the selection.
 pub(crate) fn press(h: &mut Harness<'static, App>, label: &str) {
     let tool = ecad_app::commands::tools::TOOLS.iter().find(|t| t.label == label).unwrap_or_else(|| panic!("no tool {label}"));
@@ -298,13 +312,13 @@ pub(crate) fn wire_pp(t: &mut App, points: &[(f64, f64)]) -> serde_json::Value {
 
 /// A reference end of `cable` on `page` at `at` (its Point and its `reference` representation,
 /// styled like the cable's first reference), applied to the project as one edit: the end a cable
-/// gains when it is continued on another page. `cablecontinue` needs wires leaving the page through the
+/// gains when it is continued on another page. `addreference` needs wires leaving the page through the
 /// reference, so tests about what two ends say of each other (texts, previews, page panels) pair the ends
 /// with this instead.
 pub(crate) fn reference_end(t: &mut App, cable: ecad_model::CableId, page: ecad_model::PageId, at: (f64, f64)) {
     use ecad_model::{Form, Item, ItemId, ItemKind, Op, Primitive, Pt, Representation, RepresentationId, Subject};
     let p = t.project().unwrap().clone();
-    let (style, item, rep) = p
+    let (style, item, rep, first) = p
         .configure(&mut t.cad.session, |p| {
             let doc = p.ledger.document();
             let style = doc
@@ -313,7 +327,9 @@ pub(crate) fn reference_end(t: &mut App, cable: ecad_model::CableId, page: ecad_
                 .find_map(|(_, r)| r.items.first().and_then(|i| doc.items().get(i)).map(|i| i.style.clone()))
                 .expect("the cable has a reference to pair with");
             let (item, rep): (ItemId, RepresentationId) = (p.ids.fresh(), p.ids.fresh());
-            (style, item, rep)
+            let first =
+                p.ledger.document().representations_of(Subject::Cable(cable)).find(|(_, r)| r.role == ecad_model::Role::Reference).map(|(id, _)| id);
+            (style, item, rep, first)
         })
         .unwrap();
     let ops = vec![
@@ -325,7 +341,7 @@ pub(crate) fn reference_end(t: &mut App, cable: ecad_model::CableId, page: ecad_
                 description: None,
                 subject: Subject::Cable(cable),
                 page,
-                form: Form::Drawn,
+                form: Form::CableEnd { direction: ecad_model::objects::aid::ReferenceDirection::From, link: first },
                 role: ecad_model::Role::Reference,
                 items: vec![item],
                 connection_points: Default::default(),

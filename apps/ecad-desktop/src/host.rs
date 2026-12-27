@@ -18,7 +18,10 @@ pub fn host() -> Host {
         home: ecad_engine::home(),
         settings: ecad_engine::cables::views::Settings::for_user(|k| std::env::var_os(k)),
         user: std::env::var("USERNAME").or_else(|_| std::env::var("USER")).unwrap_or_default(),
+        system: system(),
         open_folder,
+        // The system's opener takes a file as it takes a folder.
+        open_file: open_folder,
         open_web,
         list_projects,
         now_ms,
@@ -26,7 +29,18 @@ pub fn host() -> Host {
     }
 }
 
-/// Open `folder` in the system's file manager (a separate process; nothing waits for it).
+/// The system's name and the processor: `Linux, aarch64`.
+fn system() -> String {
+    let name = match std::env::consts::OS {
+        "windows" => "Windows",
+        "linux" => "Linux",
+        "macos" => "macOS",
+        other => other,
+    };
+    format!("{name}, {}", std::env::consts::ARCH)
+}
+
+/// Open `folder` in the system's file manager, or a file in its own program (a separate process; nothing waits for it).
 ///
 /// # Errors
 /// The file manager could not be started.

@@ -175,11 +175,163 @@ fn the_line_tool_takes_two_clicks() {
     let c = h.get_by_id(title_blocks::CANVAS).rect().center();
     crate::common::click(&mut h, c);
     h.run_steps(2);
-    assert!(h.state().library.tb.canvas.line_from.is_some(), "the first click starts the line");
+    assert!(h.state().library.tb.canvas.board.is_busy(), "the first click starts the line");
     crate::common::click(&mut h, c + eframe::egui::vec2(120.0, 0.0));
     h.run_steps(3);
     let d = h.state().library.tb.draft.clone().unwrap();
     assert_eq!(d.now.layout.items.len(), items + 1, "the second click adds one line");
     assert!(matches!(d.now.layout.items.last(), Some(BlockItem::Line { .. })));
-    assert!(h.state().library.tb.canvas.line_from.is_none());
+    assert!(!h.state().library.tb.canvas.board.is_busy());
+}
+
+/// The title block editor has the page's tools: shapes are drawn, trimmed, turned and copied there as on a page, and
+/// what they make is saved with the block.
+#[test]
+fn the_pages_tools_draw_and_change_a_title_block() {
+    use ecad_model::objects::title_block::TitleBlockLayout;
+    use ecad_model::{Primitive, Pt};
+    use eframe::egui::{Event, Key, Modifiers};
+    use title_blocks::Tool;
+
+    let deltas: Deltas = std::sync::Arc::default();
+    let mut h = fixture(crate::pages::project_panel::shots().map(|_| deltas.clone()));
+    h.state_mut().open_title_blocks(None);
+    h.run_steps(4);
+    click(&mut h, &format!("{}.a3", inspector::DUPLICATE));
+    h.run_steps(3);
+    h.state_mut().library.tb.draft.as_mut().unwrap().now.layout = TitleBlockLayout::blank(180.0, 40.0);
+    h.run_steps(3);
+    let tool = |h: &mut H, t: Tool| {
+        h.state_mut().library.tb.tool = t;
+        h.run_steps(2);
+    };
+    let at = |h: &mut H, x: f64, y: f64| {
+        let p = h.state().library.tb.canvas.view.unwrap().at(x, y);
+        crate::common::click(h, p);
+        h.run_steps(2);
+    };
+    let key = |h: &mut H, m: Modifiers, k: Key| {
+        h.key_press_modifiers(m, k);
+        h.run_steps(3);
+    };
+    let items = |h: &H| h.state().library.tb.draft.as_ref().unwrap().now.layout.items.clone();
+    let line = |a, b| BlockItem::Line { a, b, weight: Default::default() };
+
+    tool(&mut h, Tool::Rectangle);
+    at(&mut h, 10.0, 10.0);
+    at(&mut h, 30.0, 20.0);
+    assert!(matches!(&items(&h)[..], [BlockItem::Shape { shape: Primitive::Polyline { closed: true, .. }, .. }]), "one rectangle, not four lines");
+    tool(&mut h, Tool::Line);
+    at(&mut h, 2.0, 15.0);
+    at(&mut h, 40.0, 15.0);
+    tool(&mut h, Tool::Trim);
+    at(&mut h, 35.0, 15.0);
+    assert_eq!(items(&h)[1], line((2.0, 15.0), (30.0, 15.0)), "up to the rectangle");
+    tool(&mut h, Tool::Circle);
+    at(&mut h, 60.0, 20.0);
+    at(&mut h, 65.0, 20.0);
+    assert!(matches!(items(&h)[2], BlockItem::Shape { shape: Primitive::Circle { radius, .. }, .. } if (radius - 5.0).abs() < 1e-9));
+
+    // R turns what is selected, as on a page, and Select stays on.
+    tool(&mut h, Tool::Select);
+    at(&mut h, 5.0, 15.0);
+    key(&mut h, Modifiers::NONE, Key::R);
+    assert_eq!(items(&h)[1], line((16.0, 1.0), (16.0, 29.0)));
+    assert_eq!(h.state().library.tb.tool, Tool::Select);
+    key(&mut h, Modifiers::COMMAND, Key::Z);
+    assert_eq!(items(&h)[1], line((2.0, 15.0), (30.0, 15.0)));
+
+    // A copy goes where it is clicked, until Enter. A click on a circle means its centre.
+    tool(&mut h, Tool::Copy);
+    at(&mut h, 60.0, 25.0);
+    at(&mut h, 80.0, 25.0);
+    at(&mut h, 100.0, 25.0);
+    key(&mut h, Modifiers::NONE, Key::Enter);
+    let now = items(&h);
+    assert_eq!(now.len(), 5);
+    assert!(matches!(now[4], BlockItem::Shape { shape: Primitive::Circle { center, .. }, .. } if center.dist(Pt::new(100.0, 25.0)) < 1e-9));
+
+    // A letter that is an option of the tool answers it: C closes the polyline.
+    tool(&mut h, Tool::Polyline);
+    for (x, y) in [(120.0, 10.0), (140.0, 10.0), (140.0, 30.0)] {
+        at(&mut h, x, y);
+    }
+    h.event(Event::PointerMoved(h.state().library.tb.canvas.view.unwrap().at(125.0, 28.0)));
+    h.run_steps(4);
+    save(&h, &deltas, "title-block-polyline.png");
+    key(&mut h, Modifiers::NONE, Key::C);
+    let shut = |i: &BlockItem| matches!(i, BlockItem::Shape { shape: Primitive::Polyline { closed: true, vertices, .. }, .. } if vertices.len() == 3);
+    assert!(items(&h).last().is_some_and(shut));
+    tool(&mut h, Tool::Select);
+    at(&mut h, 130.0, 10.0);
+    h.run_steps(4);
+    save(&h, &deltas, "title-block-shapes.png");
+
+    let d = h.state().library.tb.draft.as_ref().unwrap();
+    d.now.layout.check().unwrap();
+    let kept: TitleBlockLayout = serde_json::from_value(serde_json::to_value(&d.now.layout).unwrap()).unwrap();
+    assert_eq!(kept, d.now.layout);
+}
+
+/// A notice comes from the same list as the fields: it is a text in a box, selected, and its words are typed next.
+#[test]
+fn a_notice_is_placed_from_the_list() {
+    let mut h = fixture(None);
+    h.state_mut().open_title_blocks(None);
+    h.run_steps(4);
+    click(&mut h, &format!("{}.a3", inspector::DUPLICATE));
+    h.run_steps(3);
+    let (i, row) = list::PALETTE.iter().enumerate().find(|(_, r)| r.drops == list::Drops::Notice).unwrap();
+    h.state_mut().library.tb.canvas.drop_free = Some(i);
+    h.run_steps(4);
+    let d = h.state().library.tb.draft.as_ref().unwrap();
+    let at = *d.selected.iter().next().expect("it is selected");
+    let Some(BlockItem::Text { at, text, .. }) = d.now.layout.items.get(at) else { panic!("a text") };
+    assert_eq!((at.w, at.h), row.size());
+    assert!(!text.is_empty());
+}
+
+/// With Select, a drag moves what it starts on, a grip stretches it, and a drag over nothing selects by a window; each
+/// change is one step.
+#[test]
+fn a_drag_moves_stretches_and_selects_in_a_title_block() {
+    use ecad_model::objects::title_block::{Rect, TitleBlockLayout};
+    use eframe::egui::{Event, Modifiers, PointerButton};
+
+    let mut h = fixture(None);
+    h.state_mut().open_title_blocks(None);
+    h.run_steps(4);
+    click(&mut h, &format!("{}.a3", inspector::DUPLICATE));
+    h.run_steps(3);
+    let line = BlockItem::Line { a: (60.0, 10.0), b: (90.0, 10.0), weight: Default::default() };
+    let text = |x, y, w, h| BlockItem::Text { at: Rect::new(x, y, w, h), text: "Aa".into(), draw: Default::default() };
+    h.state_mut().library.tb.draft.as_mut().unwrap().now.layout =
+        TitleBlockLayout { items: vec![text(10.0, 10.0, 30.0, 8.0), line.clone()], ..TitleBlockLayout::blank(180.0, 40.0) };
+    h.run_steps(3);
+    let drag = |h: &mut H, from: (f64, f64), to: (f64, f64)| {
+        let v = h.state().library.tb.canvas.view.unwrap();
+        let (a, b) = (v.at(from.0, from.1), v.at(to.0, to.1));
+        let button = |pos, pressed| Event::PointerButton { pos, button: PointerButton::Primary, pressed, modifiers: Modifiers::NONE };
+        for e in [Event::PointerMoved(a), button(a, true), Event::PointerMoved(a + (b - a) * 0.5), Event::PointerMoved(b), button(b, false)] {
+            h.event(e);
+            h.run_steps(1);
+        }
+        h.run_steps(2);
+    };
+    let items = |h: &H| h.state().library.tb.draft.as_ref().unwrap().now.layout.items.clone();
+    drag(&mut h, (25.0, 14.0), (45.0, 24.0));
+    assert_eq!(items(&h)[0], text(30.0, 20.0, 30.0, 8.0), "picked anywhere inside");
+    drag(&mut h, (60.0, 20.0), (70.0, 15.0));
+    assert_eq!(items(&h)[0], text(30.0, 15.0, 40.0, 13.0), "by its corner");
+    assert_eq!(items(&h)[1], line);
+    drag(&mut h, (5.0, 5.0), (120.0, 35.0));
+    assert_eq!(h.state().library.tb.draft.as_ref().unwrap().selected, [0, 1].into());
+    let d = h.state_mut().library.tb.draft.as_mut().unwrap();
+    assert!(d.undo() && d.undo());
+    assert_eq!(d.now.layout.items[0], text(10.0, 10.0, 30.0, 8.0));
+    // The Field tool's box asks for its field where it was drawn.
+    h.state_mut().library.tb.tool = title_blocks::Tool::Field;
+    h.run_steps(2);
+    drag(&mut h, (100.0, 20.0), (140.0, 30.0));
+    assert_eq!(h.state().library.tb.canvas.field_menu.map(|(r, _)| r), Some(Rect::new(100.0, 20.0, 40.0, 10.0)));
 }

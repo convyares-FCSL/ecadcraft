@@ -321,6 +321,19 @@ impl Project {
         self.sync_saved(pg);
     }
 
+    /// The page to show when the last transaction deleted the page shown with its fitted plate: the overview of the plate's enclosure.
+    /// A command that deletes pages by name opens another itself.
+    fn instead_of_deleted(&self) -> Option<PageId> {
+        let doc = self.ledger.document();
+        let active = self.active_page().filter(|p| !doc.pages().contains_key(p))?;
+        let kind = self.ledger.log().last()?.ops.iter().find_map(|op| match op {
+            Op::RemovePage { id, page, .. } if *id == active => Some(page.kind),
+            _ => None,
+        })?;
+        kind.plate()?;
+        ecad_electrical::panel::page_of(doc, kind.enclosure()?).or_else(|| doc.page_order().first().copied())
+    }
+
     /// After a commit, undo or redo whose touched pages are `pages` (`None`: any page): redraw the
     /// active page only when the change could alter it. The touched set names the page's own objects, its
     /// references and its numbered wires; a page drawn from the report models follows them
@@ -346,15 +359,16 @@ impl Project {
     /// # Errors
     /// Validation failure; nothing changes.
     pub(crate) fn apply_edit(&mut self, pg: &mut Pages<'_>, command: &str, label: &str, ops: Vec<Op>) -> Result<ecad_model::TxId, CmdError> {
-        self.apply_edit_with(pg, command, label, ops, true)
+        self.apply_tx(pg, command, label, ops, ecad_model::TxKind::Edit).map_err(CmdError::from)
     }
 
-    /// [`Project::apply_edit`], with the numbering pass only when `numbering`: a
-    /// Restore records exactly the state it returns to, wire numbers included.
-    pub(crate) fn apply_edit_with(
-        &mut self, pg: &mut Pages<'_>, command: &str, label: &str, ops: Vec<Op>, numbering: bool,
-    ) -> Result<ecad_model::TxId, CmdError> {
-        self.apply_tx(pg, command, label, ops, numbering, None).map_err(CmdError::from)
+    /// Commit a Restore: `ops` as one transaction of its own kind. It records exactly the state it returns to, wire
+    /// numbers included.
+    ///
+    /// # Errors
+    /// As [`Project::apply_edit`].
+    pub(crate) fn apply_restore(&mut self, pg: &mut Pages<'_>, label: &str, ops: Vec<Op>) -> Result<ecad_model::TxId, CmdError> {
+        self.apply_tx(pg, "restore", label, ops, ecad_model::TxKind::Restore).map_err(CmdError::from)
     }
 
     /// Commit a merge: `ops` as one transaction of `kind` (a merge), updated in the
@@ -365,7 +379,7 @@ impl Project {
     pub(crate) fn apply_merge(
         &mut self, pg: &mut Pages<'_>, label: &str, kind: ecad_model::TxKind, ops: Vec<Op>,
     ) -> Result<ecad_model::TxId, ProjectError> {
-        self.apply_tx(pg, "merge", label, ops, false, Some(kind))
+        self.apply_tx(pg, "merge", label, ops, kind)
     }
 
     /// What extends a transaction on the project as it is: the wire numbers of the nets it touched, and the titles of strip
@@ -428,11 +442,27 @@ impl Project {
         self.display.revision_view.as_ref().map(crate::pages::commands::sheets::RevisionView::refusal)
     }
 
+    /// Why the person's edit may not go ahead now: an agent has control of the project. `None` in an agent's own call.
+    pub(crate) fn person_refusal(&self) -> Option<String> {
+        let why = self.caller.control.person_refusal().filter(|_| self.caller.author == ecad_model::Author::User)?;
+        self.caller.control.note_refused();
+        Some(why)
+    }
+
+    /// Why nothing may be written now: [`Self::person_refusal`], else [`Self::view_refusal`].
+    pub(crate) fn write_refusal(&self) -> Option<(ErrorKind, String)> {
+        let view = || self.view_refusal().map(|m| (ErrorKind::ReadOnly, m));
+        self.person_refusal().map(|m| (ErrorKind::Busy, m)).or_else(view)
+    }
+
     fn apply_tx(
-        &mut self, pg: &mut Pages<'_>, command: &str, label: &str, ops: Vec<Op>, numbering: bool, kind: Option<ecad_model::TxKind>,
+        &mut self, pg: &mut Pages<'_>, command: &str, label: &str, ops: Vec<Op>, kind: ecad_model::TxKind,
     ) -> Result<ecad_model::TxId, ProjectError> {
         if pg.command_running() {
             return Err(ProjectError::refused("finish or cancel the current command first"));
+        }
+        if let Some(m) = self.person_refusal() {
+            return Err(ProjectError::of(ErrorKind::Busy, m));
         }
         // Any other edit is a Leave of the conflicts waiting.
         self.conflicts.clear();
@@ -442,14 +472,16 @@ impl Project {
             crate::fault_panic();
         }
         // The passes extend the same transaction.
-        let last = self.extending(numbering);
+        let last = self.extending(kind == ecad_model::TxKind::Edit);
         let passes = ecad_electrical::commands::run::passes(&last);
         let pending = self.note_views(&ops);
         let numbers = ecad_electrical::wires::kept_number::NumbersBefore::of(self.ledger.document(), &ops);
         let renewed = self.ledger.nets_renewed();
+        let author = self.caller.author.clone();
         let committed = match kind {
-            Some(k) => self.ledger.commit_merge(self.caller.author.clone(), label, k, ops, now_ms(), passes),
-            None => self.ledger.commit_extended(self.caller.author.clone(), label, ops, now_ms(), passes),
+            ecad_model::TxKind::Edit => self.ledger.commit_extended(author, label, ops, now_ms(), passes),
+            ecad_model::TxKind::Restore => self.ledger.commit_restore(author, label, ops, now_ms(), passes),
+            merge => self.ledger.commit_merge(author, label, merge, ops, now_ms(), passes),
         };
         let tx = committed
             .map_err(|e| {
@@ -458,10 +490,6 @@ impl Project {
             })
             .map_err(ProjectError::refused)?;
         self.events.record(EventKind::Accepted, Some(command), self.ledger.head(), None, label);
-        // A Restore, as a merge does itself.
-        if writes_a_difference(label) && kind.is_none() {
-            self.ledger.renew_nets(label);
-        }
         let changes = self.finish_derived(pending, renewed);
         self.apply_changes(pg, command, changes, Path::Command);
         if let Some(kept) = numbers.kept(self.ledger.document()) {
@@ -543,7 +571,11 @@ impl Project {
         self.record_change(pages.clone(), devices, props, list);
         let start = std::time::Instant::now();
         match (path, front) {
-            (Path::Command, _) => self.redraw_touched(pg, Some(command), pages.as_ref()),
+            // The page shown went with its fitted plate.
+            (Path::Command, _) => match self.instead_of_deleted() {
+                Some(page) if self.open_page(pg, page).is_ok() => {}
+                _ => self.redraw_touched(pg, Some(command), pages.as_ref()),
+            },
             // The edit drew its page before its frame was known to change: the first change after an issue, a revision cloud.
             (Path::Interactive { .. }, _) if self.frame.stale => self.redraw_window(pg, Some(command)),
             (Path::Interactive { .. }, _) => {}
@@ -594,11 +626,4 @@ fn fidelity_mismatches(committed: &Drawing, projected: &Drawing, amended: impl F
     out.extend(b.keys().filter(|h| !a.contains_key(h)));
     out.sort();
     out
-}
-
-/// Whether the step labelled `label` writes the difference of two states (a merge, an update from a branch, a Restore),
-/// or undoes or redoes one (they carry its label): its ops come in no order a person's edit has, so the nets are compared
-/// with a fresh build after it.
-pub(super) fn writes_a_difference(label: &str) -> bool {
-    label.starts_with(crate::history::points::RESTORE_LABEL) || crate::history::merging::merge_label(label)
 }

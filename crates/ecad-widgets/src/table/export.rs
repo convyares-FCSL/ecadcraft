@@ -2,13 +2,15 @@
 
 use crate::table::source::{Cell, Column, TableSource, Words, number_text};
 
-/// What an export button asks for.
+/// What an export button, or Ctrl+C on the rows picked, asks for.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Export {
     /// Copy as CSV: the text for the clipboard.
     Copy(String),
     /// Save as Excel: the rows for a workbook.
     Excel(Grid),
+    /// The rows picked as a spreadsheet takes cells: their text for the clipboard, and how many.
+    Cells(String, usize),
 }
 
 /// A table's shown rows and columns, for a workbook.
@@ -46,6 +48,22 @@ pub fn grid<S: TableSource>(name: &str, src: &S, columns: &[Column], keys: &[S::
 /// One CSV field, quoted when it holds a comma, a quote or a line break.
 fn field(text: &str) -> String {
     if text.contains([',', '"', '\n', '\r']) { format!("\"{}\"", text.replace('"', "\"\"")) } else { text.to_string() }
+}
+
+/// One cell as a spreadsheet reads it from the clipboard, quoted when it holds a tab, a quote or a line break.
+fn pasted(text: &str) -> String {
+    if text.contains(['\t', '"', '\n', '\r']) { format!("\"{}\"", text.replace('"', "\"\"")) } else { text.to_string() }
+}
+
+/// The rows `keys` (in that order) over `columns` as cells for the clipboard, under a row of `headings`: apart by tabs, a row
+/// a line, each cell what [`TableSource::copied`] gives.
+pub fn cells<S: TableSource>(src: &S, columns: &[Column], headings: &[&str], keys: &[S::Key], words: &Words) -> String {
+    let line = |cells: Vec<String>| cells.join("\t") + "\r\n";
+    let row = |k: &S::Key| {
+        let text = |c: &Column| src.copied(*k, c.id).unwrap_or_else(|| src.cell(*k, c.id).text(words).into_owned());
+        line(columns.iter().map(|c| pasted(&text(c))).collect())
+    };
+    std::iter::once(line(headings.iter().map(|h| pasted(h)).collect())).chain(keys.iter().map(row)).collect()
 }
 
 /// The CSV of `keys` (in that order) over `columns`, with a header line; lines end with `\r\n`. Cells

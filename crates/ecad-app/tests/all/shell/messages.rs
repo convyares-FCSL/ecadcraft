@@ -31,7 +31,7 @@ fn new_project(h: &mut H, dir: &std::path::Path, name: &str) {
     d.name = name.into();
     d.folder = dir.display().to_string();
     h.state_mut().create_new_project();
-    h.run_steps(5);
+    assert!(crate::common::saved_and_opened(h), "the new project has its file");
 }
 
 fn wire(h: &mut H, y: f64) {

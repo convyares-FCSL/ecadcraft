@@ -49,6 +49,9 @@ impl App {
     pub(crate) fn run_line(&mut self, text: &str) -> Option<String> {
         self.cad.session.echo(tr!("commands.run.command_text", text = text.to_string()));
         let r = self.cad.cmdline(text);
+        if let Some(e) = &r {
+            self.note_error(text.split_whitespace().next(), e);
+        }
         self.after_logic();
         r
     }
@@ -243,6 +246,13 @@ impl App {
             self.command.focus_drawing = true;
             self.after_logic();
             return r.map_err(AppError::refused);
+        }
+        // A reference arrow needs its To or From and its link, which Add reference asks for.
+        if let crate::library::search::Pick::Symbol(k) = &pick
+            && k.is_continuation()
+        {
+            self.command.focus_drawing = true;
+            return self.start_command("addreference");
         }
         let text = match pick {
             crate::library::search::Pick::Symbol(k) => k.to_string(),
@@ -480,12 +490,12 @@ impl App {
             A::Renumber => self.open_renumber(false, false, None),
             A::RenumberFolder(f) => self.open_renumber(false, false, Some(f)),
             A::UseContext(c, a) => {
-                let code = self.project.clone().and_then(|p| {
+                let tag = self.project.clone().and_then(|p| {
                     p.read(&mut self.cad.session, |p, _| ecad_electrical::locations::shared_context(p.ledger.document(), c, a)).ok().flatten()
                 });
-                if let Some(code) = code {
+                if let Some(tag) = tag {
                     use ecad_electrical::locations::commands::locations::{Setlocation, SetlocationParams};
-                    let p = SetlocationParams { device: Some(c.into()), devices: None, value: Some(Some(code)), aspect: Some(a), r#type: None };
+                    let p = SetlocationParams { device: Some(c.into()), devices: None, value: Some(Some(tag)), aspect: Some(a), r#type: None };
                     let _ = self.run_typed::<Setlocation>(&p);
                 }
             }
@@ -607,15 +617,16 @@ impl App {
                 self.show_list(crate::shell::ListsView::Cables);
             }
             A::Reports => self.reports_view(),
+            A::OpenPowerSettings => self.open_settings(crate::settings::Section::Panel),
             A::ShowPower(c) => self.show_power(Some(c), None),
             A::ShowHeat(e) => self.show_power(None, Some(e)),
             A::UpdateFrom3d(e) => {
-                let code = self.enclosure_code(e);
-                self.update_from_3d(e, &code);
+                let tag = self.enclosure_code(e);
+                self.update_from_3d(e, &tag);
             }
             A::LinkTo3d(e, link) => {
-                let code = self.enclosure_code(e);
-                self.link_to_3d(e, &code, link);
+                let tag = self.enclosure_code(e);
+                self.link_to_3d(e, &tag, link);
             }
             A::OpenPotentials => self.open_potentials(),
             A::HelpOn(kind) => self.open_help_on(kind),
@@ -1086,6 +1097,7 @@ impl App {
     pub(crate) fn run_click(&mut self, cmd: &str, params: serde_json::Value) -> Result<serde_json::Value, AppError> {
         let r = self.cad.session.execute(cmd, &params).map_err(|e| e.to_string());
         if let Err(e) = &r {
+            self.note_error(Some(cmd), e);
             self.cad.session.echo(e.clone());
         }
         self.after_logic();

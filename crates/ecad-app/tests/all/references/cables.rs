@@ -1,12 +1,11 @@
-//! Headless UI by element name: the three Wiring buttons
-//! start their first prompts, the two Pages buttons fill the Command field with the current page,
-//! and the click-only path of the quick start (Cable Reference, Continue Cable, Go to Reference)
+//! Headless UI by element name: Add Reference and Go to Reference start their first prompts, the two Pages buttons fill the
+//! Command field with the current page, and the click-only path of the quick start (Add Reference, Go to Reference)
 //! works through the buttons.
 //!
 //! UI checks of cable references across pages, driving the app headless (egui_kittest, elements by label, real
 //! pointer events on the canvas) in a 1280×800 window.
 //!
-//! - fixture R built with the buttons **Cable Reference** and **Continue Cable** and
+//! - fixture R built with the buttons **Add Reference** and
 //!   canvas clicks; the derived texts `2/F1` and `1/F2`, the hover lens, **Go to
 //!   Reference** by label and back, the orphan after ERASE and `u`.
 //! - Reference screenshots written to `$ECAD_TESTER_SHOTS` when set and a wgpu
@@ -64,10 +63,9 @@ fn app_click(t: &mut App, x: f64, y: f64) {
 fn the_reference_tools_start_their_prompts() {
     let mut h = harness_for(new_app());
     let firsts = [
-        ("Cable Reference", "cablereference", "Select a cable to reference:"),
         // No reference waits for its other end: no default is offered.
-        ("Continue Cable", "cablecontinue", "Enter cable to continue or [List]:"),
-        ("Go to Reference", "cablegoto", "Select a cable reference:"),
+        ("Add Reference", "addreference", "Click a wire, a cable or a free place, or type a cable or a name or [List]:"),
+        ("Go to Reference", "cablegoto", "Select a reference:"),
     ];
     for (label, id, first) in firsts {
         let before = app_head(h.state_mut());
@@ -135,20 +133,30 @@ fn the_click_only_path_continues_a_cable_and_jumps_between_its_ends() {
     }
     assert!(t.submit_command(r#"cableslash {"from":[28,-3],"to":[32,18],"tag":"C1"}"#).is_none());
     let _ = t.cad.session.zoom_extents();
-    common::press(&mut h, "Cable Reference");
+    common::press(&mut h, "Add Reference");
     h.run_steps(3);
     let t = h.state_mut();
     app_click(t, 30.0, 7.5);
+    // To or From is asked for, and nothing is chosen for the person.
+    h.run_steps(2);
+    assert!(h.query_all_by_label("To").next().is_some() && h.query_all_by_label("From").next().is_some(), "both are buttons in the line");
+    let t = h.state_mut();
+    assert_eq!(app_prompt(t), "Does it leave here (To) or arrive here (From)? [To/From/Undo]:");
+    t.cad.session.cmdline("To").unwrap();
     assert_eq!(app_prompt(t), "Specify reference point or [Undo]:");
     app_click(t, 65.0, 5.0);
     assert!(t.cad.session.running.is_none());
-    assert!(t.cad.session.log.iter().any(|l| l == "Reference for cable -C01 placed on page 1."));
+    assert!(t.cad.session.log.iter().any(|l| l.starts_with("Reference of cable -C01 (To) placed on page 1.")));
     assert!(t.submit_command(r#"newpage {"title":"Field"}"#).is_none());
     let _ = t.cad.session.zoom_extents();
-    common::press(&mut h, "Continue Cable");
+    common::press(&mut h, "Add Reference");
     h.run_steps(3);
     let t = h.state_mut();
-    assert_eq!(app_prompt(t), "Enter cable to continue or [List] <-C01>:");
+    assert!(app_prompt(t).ends_with("<-C01>:"), "the cable that waits is offered: {}", app_prompt(t));
+    t.cad.session.input(Input::Enter).unwrap();
+    let off = t.cad.session.current_prompt().unwrap().off;
+    assert!(matches!(off.as_slice(), [(word, _)] if word == "To"), "the cable is not on this page, so it can't leave here: {off:?}");
+    t.cad.session.cmdline("From").unwrap();
     t.cad.session.input(Input::Enter).unwrap();
     app_click(t, 20.0, 5.0);
     app_click(t, 40.0, 5.0);
@@ -217,9 +225,12 @@ fn undo_typed_on_page_1_brings_page_2_back_after_an_erase_there() {
     }
     assert!(t.submit_command(r#"cableslash {"from":[28,-3],"to":[32,18],"tag":"C1"}"#).is_none());
     let cable = app_doc(t).cables().keys().next().copied().unwrap();
-    assert!(t.submit_command(&format!(r#"cablereference {{"cable":"{}","at":[65,5]}}"#, cable.hex())).is_none());
+    assert!(t.submit_command(&format!(r#"addreference {{"cable":"{}","direction":"to","at":[65,5]}}"#, cable.hex())).is_none());
     assert!(t.submit_command(r#"newpage {"title":"Field"}"#).is_none());
-    assert!(t.submit_command(&format!(r#"cablecontinue {{"cable":"{}","at":[20,5],"toward":[40,5]}}"#, cable.hex())).is_none());
+    assert!(
+        t.submit_command(&format!(r#"addreference {{"cable":"{}","direction":"from","link":"auto","at":[20,5],"toward":[40,5]}}"#, cable.hex()))
+            .is_none()
+    );
     let (page1, page2) = (app_doc(t).page_order()[0], app_doc(t).page_order()[1]);
     h.run_steps(3);
     // Erase page 2's end: every drawn object on page 2 except terminal markers.
@@ -551,21 +562,23 @@ fn fixture_r_by_label_and_canvas_clicks_with_reference_screenshots() {
     }
     tag_page(&mut h, supply, "K1");
     zoom_e(&mut h);
-    // Cable Reference: click the slash, then just right of the wire ends.
+    // Add Reference: click the slash, To, then just right of the wire ends.
     let before = head(&mut h);
-    common::press(&mut h, "Cable Reference");
+    common::press(&mut h, "Add Reference");
     h.run_steps(3);
-    assert_eq!(prompt(&h), "Select a cable to reference:");
+    assert!(prompt(&h).starts_with("Click a wire, a cable or a free place"), "{}", prompt(&h));
     let slash = screen(&h, 30.0, 7.5);
     click(&mut h, slash);
+    h.state_mut().cad.session.cmdline("To").unwrap();
+    h.run_steps(2);
     assert!(prompt(&h).starts_with("Specify reference point"), "{} at {slash:?}: {}", prompt(&h), said(&h));
     let at = screen(&h, 65.0, 5.0);
     click(&mut h, at);
     assert!(h.state().cad.session.running.is_none(), "the command ends: {}", said(&h));
     assert_eq!(head(&mut h), before + 1, "one transaction");
-    assert!(said(&h).contains("Reference for cable -C01 placed on page 1."), "{}", said(&h));
+    assert!(said(&h).contains("Reference of cable -C01 (To) placed on page 1."), "{}", said(&h));
     assert_eq!(shown_text(&mut h), "?", "an orphan until continued");
-    // Field: K2 with three terminals, then Continue Cable: Enter, two clicks.
+    // Field: K2 with three terminals, then Add Reference: Enter for the cable, From, Enter for the end, two clicks.
     ok(&mut h, r#"newpage {"title":"Field"}"#);
     let field = current_page(&mut h);
     assert_ne!(field, supply);
@@ -574,12 +587,16 @@ fn fixture_r_by_label_and_canvas_clicks_with_reference_screenshots() {
     // Zoom so that both the continuation (x 15..40) and K2 (x 100..110) are on screen.
     zoom_e(&mut h);
     let before = head(&mut h);
-    common::press(&mut h, "Continue Cable");
+    common::press(&mut h, "Add Reference");
     h.run_steps(3);
-    assert_eq!(prompt(&h), "Enter cable to continue or [List] <-C01>:");
+    assert!(prompt(&h).ends_with("<-C01>:"), "{}", prompt(&h));
     h.key_press(Key::Enter);
     h.run_steps(3);
-    assert_eq!(prompt(&h), "Specify reference point:", "{}", said(&h));
+    h.state_mut().cad.session.cmdline("From").unwrap();
+    h.run_steps(2);
+    h.key_press(Key::Enter);
+    h.run_steps(3);
+    assert_eq!(prompt(&h), "Specify reference point or [Undo]:", "{}", said(&h));
     let p = screen(&h, 20.0, 5.0);
     click(&mut h, p);
     assert!(prompt(&h).starts_with("Specify direction and length of the wires"), "{}", prompt(&h));
@@ -629,7 +646,7 @@ fn fixture_r_by_label_and_canvas_clicks_with_reference_screenshots() {
     // Go to Reference by label, click Field's reference point: Supply, its point selected.
     common::press(&mut h, "Go to Reference");
     h.run_steps(3);
-    assert_eq!(prompt(&h), "Select a cable reference:");
+    assert_eq!(prompt(&h), "Select a reference:");
     let p = screen(&h, 20.0, 5.0);
     click(&mut h, p);
     if current_page(&mut h) != supply {

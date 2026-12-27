@@ -18,7 +18,7 @@ pub struct Merged {
 /// for a symbol, on the page for a drawn representation; in definition order for a symbol.
 pub(crate) fn shown_connection_points(doc: &Document, c: DeviceId, r: &Representation) -> Vec<(ConnectionPointId, Pt)> {
     match &r.form {
-        Form::Drawn | Form::Slash { .. } => r.connection_points.iter().map(|(t, p)| (*t, *p)).collect(),
+        Form::Drawn | Form::Slash { .. } | Form::CableEnd { .. } => r.connection_points.iter().map(|(t, p)| (*t, *p)).collect(),
         Form::Symbol => {
             let Some((def, _)) = rep_definition(doc, r) else { return Vec::new() };
             if r.connection_points.is_empty() {
@@ -318,12 +318,14 @@ pub fn plan_merge(doc: &Document, ids: &mut IdAllocator, from: DeviceId, into: D
             ops.push(Op::ModifyDevice { id: s, before: d.clone(), after: ecad_model::Device { part_of, ..d.clone() } });
         }
     }
+    // Its outlines go round the device it becomes.
+    ops.extend(doc.outlines_of(from).into_iter().filter_map(|a| crate::locations::outlines::device_op(doc, a, into)));
     ops.push(Op::DeleteDevice { id: from, device: from_c });
     Ok(Merged { ops, parts: said.join(" ") })
 }
 
 /// Gives connector `after` (`into` as it was) what the halves `from` draws bring: each half's own part and, when it is
-/// elsewhere, its place, where `into` has none for that half; and the pins, their names and the ratings `into` leaves blank.
+/// elsewhere, its place, where `into` has none for that half; and the pins, their names, their descriptions and the ratings `into` leaves blank.
 fn connector_halves(doc: &Document, from: DeviceId, into: DeviceId, after: &mut Device) {
     use crate::symbols::Side;
     let Some(theirs) = doc.devices().get(&from) else { return };
@@ -332,6 +334,9 @@ fn connector_halves(doc: &Document, from: DeviceId, into: DeviceId, after: &mut 
     own.pins = own.pins.or(their_type.pins);
     if own.pin_names.is_empty() {
         own.pin_names.clone_from(&their_type.pin_names);
+    }
+    for (pin, text) in &their_type.pin_descriptions {
+        own.pin_descriptions.entry(pin.clone()).or_insert_with(|| text.clone());
     }
     own.rated_current = own.rated_current.or(their_type.rated_current);
     own.rated_voltage = own.rated_voltage.or(their_type.rated_voltage);
@@ -383,11 +388,11 @@ pub fn erase_followups(doc: &Document, erased: &[(RepresentationId, Representati
     }
     let gone: BTreeSet<RepresentationId> = erased.iter().map(|(id, _)| *id).collect();
     let (mut ops, mut notes) = (Vec::new(), Vec::new());
-    // A location box and a revision cloud go with their outline.
+    // A location box, a device's outline and a revision cloud go with their frame.
     let outlined: BTreeSet<ecad_model::AidId> = erased
         .iter()
         .filter_map(|(_, r)| if let Subject::Aid(a) = r.subject { Some(a) } else { None })
-        .filter(|a| doc.aids().get(a).is_some_and(|a| matches!(a, ecad_model::Aid::Box(_) | ecad_model::Aid::Cloud(_))))
+        .filter(|a| doc.aids().get(a).is_some_and(|a| matches!(a, ecad_model::Aid::Box(_) | ecad_model::Aid::Outline(_) | ecad_model::Aid::Cloud(_))))
         .collect();
     for a in outlined {
         if doc.representations_of(Subject::Aid(a)).all(|(id, _)| gone.contains(&id))

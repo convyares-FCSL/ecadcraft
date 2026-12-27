@@ -6,7 +6,7 @@
 //! - [`field_box`]: the input box a value set here sits in, with its hint at the right ("auto",
 //!   "from wire type").
 //! - [`value_row`]: a whole row: label, then the value boxed when it is set on the object, plain
-//!   grey when it is read from the drawing, a dim box when it is not built yet.
+//!   grey when it is read from the drawing.
 //! - [`state_pill`]: a state with its status mark (the Agent panel's header).
 //! - [`status_pill`]: a one-line status ("✓ No checks on L2-03"): a mark in its tone, neutral words.
 //! - [`rule`]: the hairline between sections, edge to edge of the panel.
@@ -102,20 +102,17 @@ pub enum ValueKind {
     /// Read from the drawing: grey, no box (change it on its page).
     #[default]
     Read,
-    /// Will be set here, not built yet: an input box with its value in the dimmest grey.
-    Later,
 }
 
 /// One label-and-value row, as wide as the panel ([`crate::control`]): a [`ValueKind::Set`] value
-/// is a [`crate::control::ValueBox`] (with a chevron when `chevron`), a [`ValueKind::Read`] one is
-/// [`crate::control::read_text`], a [`ValueKind::Later`] one a disabled box. Its accessible name
+/// is a [`crate::control::ValueBox`] (with a chevron when `chevron`), a [`ValueKind::Read`] one
+/// [`crate::control::read_text`]. Its accessible name
 /// is `"<label>: <value>"`.
 pub fn value_row(ui: &mut Ui, label_text: &str, value: &str, decor: crate::control::Decor<'_>, kind: ValueKind, chevron: bool) -> Response {
     let name = format!("{label_text}: {value}");
     crate::control::row(ui, label_text, |ui| match kind {
         ValueKind::Set => crate::control::ValueBox::new(value, &name).decor(decor).chevron(chevron).show(ui),
         ValueKind::Read => crate::control::read_text(ui, value, decor, &name),
-        ValueKind::Later => ui.add_enabled_ui(false, |ui| crate::control::ValueBox::new(value, &name).decor(decor).chevron(chevron).show(ui)).inner,
     })
 }
 

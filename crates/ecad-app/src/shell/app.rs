@@ -70,10 +70,24 @@ pub enum NameBoxKind {
     Rename(PageId),
     /// `pinlabel` of this connector pin with the typed name.
     Pin(ecad_model::ConnectionPointId),
+    /// `cableedit` of this cable with the typed tag.
+    CableTag(ecad_model::CableId),
+    /// `cableadd` of the picked wires, to the cable of the typed tag or to a new one.
+    IntoCable,
+    /// `terminalblocklabel` of this terminal with the typed label.
+    TerminalLabel(ecad_model::ConnectionPointId),
+    /// `setprop` of this device with the typed tag.
+    DeviceTag(ecad_model::DeviceId),
+    /// `rail` or `trunking` of this item with the typed length.
+    PanelLength(ecad_model::PanelItemId, &'static str),
+    /// `cutout` or `fittedplate` of this item with the typed size.
+    PanelSize(ecad_model::PanelItemId, &'static str),
+    /// `setprop` of this reference with the typed name.
+    ReferenceName(ecad_model::AidId),
 }
 
 /// The small name box opened by the New Page tool, Rename Page, the Project
-/// panel's **+** and Rename pin: prefilled, OK or Enter runs one command (one transaction,
+/// panel's **+** and the wheel's edits of one text: prefilled, OK or Enter runs one command (one transaction,
 /// one `u`), Cancel or Esc does nothing.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct NameBox {
@@ -212,6 +226,8 @@ pub struct App {
     pub command: CommandField,
     /// The hover description.
     pub hover: Hover,
+    /// The lines of the report page shown.
+    pub page_lines: crate::reports::page_lines::PageLines,
     /// The branch facts and the revision shown.
     pub(crate) branch: BranchView,
     /// What each copy the app keeps was built for.
@@ -241,6 +257,8 @@ pub struct Files {
     pub list_projects: fn(&std::path::Path) -> Vec<String>,
     /// Opens a web address in the person's browser ([`crate::shell::host::Host::open_web`] by default).
     pub open_web: fn(&ecad_model::naming::web::WebAddress) -> std::io::Result<()>,
+    /// Opens a file in the program the system has for it ([`crate::shell::host::Host::open_file`] by default).
+    pub open_file: fn(&std::path::Path) -> std::io::Result<()>,
     /// A close or quit that waits until the file has everything; the window says that it is saving.
     pub(crate) leaving: Option<Leaving>,
     /// The window's own Save As is under way beside the drawing ([`App::follow_copy`]).
@@ -391,6 +409,9 @@ pub struct Seen {
 pub struct Dialogs {
     /// A message waiting in a dialog.
     pub(crate) notice: Option<String>,
+    /// The last error shown, for a report of a problem, and the window that makes one, when open.
+    pub(crate) last_error: Option<crate::shell::report_problem::LastError>,
+    pub report: Option<crate::shell::report_problem::ReportProblem>,
     /// The page name box (New Page and Rename Page), when open.
     pub name_box: Option<NameBox>,
     /// The folder the page name box's new page goes in.
@@ -417,6 +438,8 @@ pub struct Dialogs {
     pub take_off: Option<crate::wires::numbers::TakeOff>,
     /// Find and replace, when open.
     pub find_text: Option<crate::pages::find_text::FindText>,
+    /// The Print window, when open.
+    pub print: Option<crate::publish::to_printer::PrintDialog>,
     /// The Labels dialog, when open.
     pub labels: Option<crate::reports::labels::LabelsDialog>,
     /// The Save as Excel dialog, when open.
@@ -487,7 +510,7 @@ impl App {
         match project {
             Some(path) => {
                 if let Err(e) = t.open_project(path) {
-                    t.dialogs.notice = Some(tr!("shell.app.the_project_file_could_not_be", e = e.to_string()));
+                    t.show_error(tr!("shell.app.the_project_file_could_not_be", e = e.to_string()));
                 }
             }
             None => {
@@ -542,6 +565,7 @@ impl App {
                 exchange: None,
                 list_projects: crate::shell::host::host().list_projects,
                 open_web: crate::shell::host::host().open_web,
+                open_file: crate::shell::host::host().open_file,
                 leaving: None,
                 copying: false,
                 after_copy: None,
@@ -562,6 +586,7 @@ impl App {
             },
             command: CommandField { text: String::new(), hint: None, focus: false, focus_drawing: false },
             hover: Hover { under: None, lines: None, delay: HOVER_DELAY, other: None },
+            page_lines: Default::default(),
             branch: BranchView { info: None, seen: None, rev: 0, panel_revision: None, revisions_seen: 0 },
             seen: Seen {
                 events: 0,
@@ -583,6 +608,8 @@ impl App {
             },
             dialogs: Box::new(Dialogs {
                 notice: None,
+                last_error: None,
+                report: None,
                 preview: None,
                 name_box: None,
                 reports: None,
@@ -594,6 +621,7 @@ impl App {
                 renumber: None,
                 take_off: None,
                 find_text: None,
+                print: None,
                 labels: None,
                 excel: None,
                 import_list: None,
@@ -819,6 +847,7 @@ impl App {
         self.delete_enclosure_window(ui.ctx());
         self.import_list_window(ui.ctx());
         self.labels_window(ui.ctx());
+        self.print_to_paper_window(ui.ctx());
         self.excel_window(ui.ctx());
         self.add_page_window(ui.ctx());
         self.show_to_page(ui.ctx());
@@ -898,9 +927,18 @@ impl App {
         };
         let serial = self.seen.project_serial;
         // Terminals' Properties edits a picked strip as a device, so the device list is kept there too.
-        // PLC's does the same for a picked node and its head device, and Calculations names loads by tag.
+        // So do Connectors, Terminal list and I/O list for the device of a row, and PLC for a picked node and its head device;
+        // Calculations names loads by tag.
         let terminals = self.table_shown().is_some()
-            && matches!(self.shell.lists, crate::shell::ListsView::TerminalBlocks | crate::shell::ListsView::Plc | crate::shell::ListsView::Power);
+            && matches!(
+                self.shell.lists,
+                crate::shell::ListsView::TerminalBlocks
+                    | crate::shell::ListsView::Connectors
+                    | crate::shell::ListsView::TerminalList
+                    | crate::shell::ListsView::IoList
+                    | crate::shell::ListsView::Plc
+                    | crate::shell::ListsView::Power
+            );
         let devices_shown = self.panel.tab == crate::pages::project_panel::Tab::Devices || self.lists_shows_devices() || terminals;
         let selection = if devices_shown { self.cad.session.selection() } else { Vec::new() };
         let panel = &mut self.panel;
@@ -934,7 +972,9 @@ impl App {
             if panel.starts_at != Some(p.change_count()) {
                 let doc = p.ledger.document();
                 panel.starts = ecad_electrical::pages::page_types::starts(doc);
-                panel.layouts = doc.pages().iter().filter_map(|(pg, x)| Some((*pg, x.kind.enclosure()?))).collect();
+                // The page of a fitted plate is deleted by itself, like a drawn page.
+                let layouts = doc.pages().iter().filter(|(_, x)| x.kind.plate().is_none());
+                panel.layouts = layouts.filter_map(|(pg, x)| Some((*pg, x.kind.enclosure()?))).collect();
                 panel.starts_at = Some(p.change_count());
             }
             // Every report's sheets (each a row of the Book) and the one shown, when the project, the page list, the shown

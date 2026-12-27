@@ -9,7 +9,7 @@
 //!   ([`crate::agent::Agent::state`]); each state has its words (the icon's accessible name and
 //!   tooltip), a short form (the panel's pill), a status [`Mark`] and a colour, so a state never
 //!   reads by colour alone. The colours: grey when off, blue when available, green while an agent
-//!   is connected (waiting, paused or changing; changing also pulses), yellow only for a problem
+//!   is connected (waiting, stopped by the person or changing; changing also pulses), yellow only for a problem
 //!   (stopped, a refusal). Waiting for the person is green: it is not a warning.
 //! - Changing lasts [`ACTIVE_FOR`] after the last accepted write, so a run of writes reads as one
 //!   spell.
@@ -17,7 +17,7 @@
 //!   as soon as they are no longer busy; any other stays until the agent's next accepted call, the
 //!   session ends, or the person dismisses it. Both stay as rows in the Changes list.
 //! - **Update map**: the copy changes only on `ecad.hello`, an accepted or refused agent call, hold
-//!   start and end, the busy state ending, Pause and Resume, Disconnect, `ecad.bye`, idle, access
+//!   start and end, the busy state ending, Take back control and Let it go on, Disconnect, `ecad.bye`, idle, access
 //!   turned off, Undo session, and an undo, redo or branch switch by anyone (which re-reads the
 //!   rows: at most [`MAX_LISTED`] of the session's own transactions). A person's ordinary edit
 //!   changes nothing in it.
@@ -46,7 +46,7 @@ pub(crate) const FINISH_FIRST: &str = "Finish the command first";
 pub enum RefusalKind {
     /// The person was busy (a command, a dialog, a drag, typing): it leaves when they are not.
     Busy(Busy),
-    /// Anything else (policy, the one-transaction cap, read only, paused, a command error).
+    /// Anything else (policy, the one-transaction cap, read only, control taken back, a command error).
     Other,
 }
 
@@ -136,7 +136,7 @@ pub struct AgentView {
     pub refusals: Vec<(String, u64)>,
     /// The change the person selected in the Changes list; `None` follows the newest.
     pub selected: Option<u64>,
-    /// Said under the Now line: the writer role passed to this session from a quiet one.
+    /// Said under the Now line: control passed to this session from another agent.
     pub role_note: Option<String>,
 }
 
@@ -227,15 +227,15 @@ pub enum AgentState {
     Changing { agent: String },
     /// A write of the agent waits because the person is busy.
     Waiting { agent: String, busy: Busy },
-    /// The person paused its writes.
-    Paused { agent: String },
+    /// The person took back control: its writes are refused.
+    TakenBack { agent: String },
     /// Access stopped (the port is in use).
     Stopped { port: u16 },
 }
 
 impl AgentState {
     /// The state of `view` (the session shown, if any) with access `on` and `stopped` on a port.
-    pub fn of(on: bool, stopped: Option<u16>, paused: bool, view: Option<&AgentView>, now: Instant) -> AgentState {
+    pub fn of(on: bool, stopped: Option<u16>, taken_back: bool, view: Option<&AgentView>, now: Instant) -> AgentState {
         if let Some(port) = stopped {
             return AgentState::Stopped { port };
         }
@@ -244,8 +244,8 @@ impl AgentState {
         }
         let Some(v) = view.filter(|v| v.live()) else { return AgentState::Available };
         let agent = v.agent.clone();
-        if paused {
-            AgentState::Paused { agent }
+        if taken_back {
+            AgentState::TakenBack { agent }
         } else if let Some(busy) = &v.held {
             AgentState::Waiting { agent, busy: busy.clone() }
         } else if v.active_until.is_some_and(|t| t > now) {
@@ -266,7 +266,7 @@ impl AgentState {
             AgentState::Waiting { agent, busy } => {
                 tr!("agent.status.agent_waiting_for_you_to_finish", agent = agent.clone(), what = busy.shown())
             }
-            AgentState::Paused { agent } => tr!("agent.status.agent_paused", agent = agent.clone()),
+            AgentState::TakenBack { agent } => tr!("agent.status.agent_waits_you_have_control", agent = agent.clone()),
             AgentState::Stopped { port } => tr!("agent.status.agent_access_stopped_port_port_is", port = port.to_string()),
         }
     }
@@ -280,7 +280,7 @@ impl AgentState {
             AgentState::Connected { reading_only: true, .. } => tr!("agent.status.reading_only").into(),
             AgentState::Changing { .. } => tr!("agent.panel.changing").into(),
             AgentState::Waiting { .. } => tr!("agent.status.waiting_for_you").into(),
-            AgentState::Paused { .. } => tr!("agent.status.paused").into(),
+            AgentState::TakenBack { .. } => tr!("agent.status.you_have_control").into(),
             AgentState::Stopped { .. } => tr!("agent.status.stopped").into(),
         }
     }
@@ -293,7 +293,7 @@ impl AgentState {
             AgentState::Connected { .. } => Mark::Dot,
             AgentState::Changing { .. } => Mark::DotInRing,
             AgentState::Waiting { .. } => Mark::Dots,
-            AgentState::Paused { .. } => Mark::Bars,
+            AgentState::TakenBack { .. } => Mark::Bars,
             AgentState::Stopped { .. } => Mark::Alert,
         }
     }
@@ -303,7 +303,7 @@ impl AgentState {
     pub fn tone(&self) -> Tone {
         match self {
             AgentState::Off | AgentState::Available => Tone::Neutral,
-            AgentState::Connected { .. } | AgentState::Changing { .. } | AgentState::Waiting { .. } | AgentState::Paused { .. } => Tone::Ok,
+            AgentState::Connected { .. } | AgentState::Changing { .. } | AgentState::Waiting { .. } | AgentState::TakenBack { .. } => Tone::Ok,
             AgentState::Stopped { .. } => Tone::Warning,
         }
     }
@@ -321,7 +321,7 @@ impl AgentState {
 
     /// Whether an agent is connected.
     pub fn connected(&self) -> bool {
-        matches!(self, AgentState::Connected { .. } | AgentState::Changing { .. } | AgentState::Waiting { .. } | AgentState::Paused { .. })
+        matches!(self, AgentState::Connected { .. } | AgentState::Changing { .. } | AgentState::Waiting { .. } | AgentState::TakenBack { .. })
     }
 }
 
@@ -397,7 +397,7 @@ mod tests {
             (AgentState::Connected { agent: agent(), reading_only: true }, s.ok, Mark::Dot),
             (AgentState::Changing { agent: agent() }, s.ok, Mark::DotInRing),
             (AgentState::Waiting { agent: agent(), busy: Busy::Running("WIRE".into()) }, s.ok, Mark::Dots),
-            (AgentState::Paused { agent: agent() }, s.ok, Mark::Bars),
+            (AgentState::TakenBack { agent: agent() }, s.ok, Mark::Bars),
             (AgentState::Stopped { port: 47823 }, s.warning, Mark::Alert),
         ];
         for (state, ink, mark) in table {

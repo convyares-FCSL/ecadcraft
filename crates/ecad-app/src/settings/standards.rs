@@ -22,15 +22,11 @@ use ecad_widgets::control::TextEntry;
 use ecad_widgets::table::{Changed, Table, TableEvent};
 use eframe::egui::{self, RichText};
 
-use crate::settings::standards_list::{DefaultsSource, source_tone, source_word, value_text};
+use crate::settings::standards_list::{DefaultsSource, source_tone, source_word, typed_value, value_text};
 use crate::settings::style_catalogues::{self as sc, CatalogueSource, DetailState};
 use crate::shell::app::App;
 use crate::shell::bar;
 use ecad_widgets::tokens::{space, ui_type};
-
-/// A standard's card, and the tag in its corner.
-const CARD_H: f32 = 84.0;
-const TAG: egui::Vec2 = egui::vec2(52.0, 20.0);
 
 /// Entry widths: a value, a standard's name, a project's path.
 const VALUE_WIDTH: f32 = 160.0;
@@ -56,8 +52,6 @@ pub(crate) const CATALOGUE_LIST_W: f32 = 232.0;
 pub(crate) const DETAIL_W: f32 = 420.0;
 /// The detail's width in a short window.
 const DETAIL_MIN_W: f32 = 300.0;
-/// The standards cards: IEC in use; US and another standard come later.
-pub(crate) const CARD_IEC: &str = "ecad.standards.card.iec";
 /// The standard header and its parts.
 pub const HEADER: &str = "ecad.standards.header";
 pub const MAKE: &str = "ecad.standards.header.make";
@@ -80,6 +74,7 @@ pub const CATALOGUES: &[(ecad_model::StyleCatalogue, &str, &str)] = &[
     (ecad_model::StyleCatalogue::Frame, "ecad.standards.catalogue.frame", "standards.frame"),
     (ecad_model::StyleCatalogue::Wire, "ecad.standards.catalogue.wire", "standards.wire"),
     (ecad_model::StyleCatalogue::Cable, "ecad.standards.catalogue.cable", "standards.cable"),
+    (ecad_model::StyleCatalogue::Connector, "ecad.standards.catalogue.connector", "standards.connector"),
     (ecad_model::StyleCatalogue::Gland, "ecad.standards.catalogue.gland", "standards.gland"),
     (ecad_model::StyleCatalogue::PartType, "ecad.standards.catalogue.parttype", "standards.parttype"),
     (ecad_model::StyleCatalogue::PlcPart, "ecad.standards.catalogue.plcpart", "standards.plcpart"),
@@ -92,6 +87,7 @@ pub const CATALOGUES: &[(ecad_model::StyleCatalogue, &str, &str)] = &[
 #[rustfmt::skip]
 pub const EMPTY_TEXTS: &[(ecad_model::StyleCatalogue, &str)] = &[
     (ecad_model::StyleCatalogue::Cable, "No cable types in this standard yet."),
+    (ecad_model::StyleCatalogue::Connector, "No connector types in this standard yet."),
     (ecad_model::StyleCatalogue::Frame, "No frames in this standard yet."),
     (ecad_model::StyleCatalogue::Gland, "No gland types in this standard yet."),
     (ecad_model::StyleCatalogue::Location, "No location boxes in this standard yet."),
@@ -157,6 +153,8 @@ pub struct StandardsView {
     want: Option<String>,
     /// The project value being typed, for the focused row.
     pub edit: String,
+    /// The name being typed for a connector type of one's own.
+    naming: Option<String>,
     edit_for: Option<u16>,
     pub error: Option<String>,
     /// `users` of the focused row at a change count: (row, count, users).
@@ -191,6 +189,7 @@ impl Default for StandardsView {
             focus: None,
             want: None,
             edit: String::new(),
+            naming: None,
             edit_for: None,
             error: None,
             users: None,
@@ -292,12 +291,14 @@ fn detail(t: &mut App, entry: &'static Entry) -> Option<Detail> {
     let p = t.project.clone()?;
     p.read(&mut t.cad.session, |p, _| {
         let doc = p.ledger.document();
+        let unit = doc.settings().length_unit;
         let r = ecad_model::registry::resolve(doc, entry, Scope::project());
-        let chain = ecad_model::registry::chain(doc, entry, Scope::project())
-            .into_iter()
-            .map(|(s, v)| (s, v.map(|v| value_text(entry, &ecad_model::registry::Resolved { value: v, from: s }))))
-            .collect();
-        Detail { chain, from: r.from, current: value_text(entry, &r) }
+        let shown = |v: ecad_model::registry::Value<'_>, from| {
+            let text = value_text(entry, &ecad_model::registry::Resolved { value: v, from }, unit);
+            crate::settings::standards_list::type_named(doc, entry, &text).unwrap_or(text)
+        };
+        let chain = ecad_model::registry::chain(doc, entry, Scope::project()).into_iter().map(|(s, v)| (s, v.map(|v| shown(v, s)))).collect();
+        Detail { chain, from: r.from, current: value_text(entry, &r, unit) }
     })
     .ok()
 }
@@ -349,15 +350,12 @@ fn level_words(s: Source) -> String {
 pub fn show(t: &mut App, ui: &mut egui::Ui) {
     sync(t);
     let writable = t.project_open() && !t.header().read_only;
-    // The standards as cards across the top, the standard header's actions
-    // under them, then the catalogues as a list at the left, the table, and the detail at the
+    // The standard in use and its actions across the top, then the catalogues as a list at the left, the table, and the detail at the
     // right.
     let full = ui.max_rect();
     let pad = space::XL + space::S;
     let top = egui::Rect::from_min_max(egui::pos2(full.left() + pad, full.top() + space::L), egui::pos2(full.right() - pad, full.bottom()));
     let used = crate::settings::in_rect(ui, top, "ecad.standards.top", |ui| {
-        standard_cards(ui);
-        ui.add_space(space::S);
         header_ui(t, ui, writable);
         ui.add_space(space::M);
         ui.min_rect().bottom()
@@ -461,79 +459,10 @@ pub fn show(t: &mut App, ui: &mut egui::Ui) {
     crate::settings::in_rect(ui, right, "ecad.standards.detail", |ui| detail_ui(t, ui, writable));
 }
 
-/// The standards as three cards: IEC, in use; US and another standard, which come
-/// with named standards.
-fn standard_cards(ui: &mut egui::Ui) {
-    let s = ecad_widgets::SHELL;
-    let gap = space::L;
-    let w = ((ui.available_width() - 2.0 * gap) / 3.0).max(120.0);
-    let cards = [
-        ("IEC", tr!("settings.standards.tags_k01_cab1_pump_connection_points")),
-        ("US", tr!("settings.standards.tags_cr1_m1_tb1_nfpa_79")),
-        (tr!("settings.standards.another_standard"), tr!("settings.standards.open_a_standard_from_an_ecadlib")),
-    ];
-    // A longer description (another language) makes every card taller, so the words stay inside the frame.
-    let tall = cards
-        .iter()
-        .map(|(_, body)| ui.painter().layout(body.to_string(), bar::font(ui, ui_type::SMALL), ecad_widgets::color(s.text_2), w - 32.0).size().y)
-        .fold(0.0_f32, f32::max);
-    let card_h = CARD_H.max(40.0 + tall + space::M);
-    ui.horizontal(|ui| {
-        ui.spacing_mut().item_spacing.x = gap;
-        for (i, (title, body)) in cards.iter().enumerate() {
-            let on = i == 0;
-            let (r, resp) = ui.allocate_exact_size(egui::vec2(w, card_h), egui::Sense::hover());
-            if on {
-                resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::RadioButton, true, true, *title));
-                ecad_widgets::prim::author_id(&resp, CARD_IEC);
-            } else {
-                resp.on_hover_text(tr!("settings.standards.named_standards_come_later"));
-            }
-            let p = ui.painter();
-            let corner = ecad_widgets::style::corner(8.0);
-            p.rect_filled(r, corner, ecad_widgets::color(if on { s.accent_soft } else { s.panel }));
-            let edge = egui::Stroke::new(if on { 1.5 } else { 1.0 }, ecad_widgets::color(if on { s.accent } else { s.line }));
-            p.rect_stroke(r, corner, edge, egui::StrokeKind::Inside);
-            let dot = egui::pos2(r.left() + 20.0, r.top() + 22.0);
-            p.circle_stroke(
-                dot,
-                7.0,
-                egui::Stroke::new(ecad_widgets::tokens::line::SELECTED_PX, ecad_widgets::color(if on { s.accent } else { s.text_3 })),
-            );
-            if on {
-                p.circle_filled(dot, 3.5, ecad_widgets::color(s.accent));
-            }
-            let ink = ecad_widgets::color(if on { s.text } else { s.text_2 });
-            p.text(
-                egui::pos2(dot.x + 14.0, dot.y),
-                egui::Align2::LEFT_CENTER,
-                *title,
-                ecad_widgets::style::ui_font(ecad_widgets::tokens::ui_type::TITLE.size),
-                ink,
-            );
-            if on {
-                let tag = egui::Rect::from_min_size(
-                    egui::pos2(r.right() - TAG.x - ecad_widgets::tokens::space::L, r.top() + ecad_widgets::tokens::space::L),
-                    TAG,
-                );
-                p.rect_stroke(
-                    tag,
-                    ecad_widgets::style::corner(4.0),
-                    egui::Stroke::new(ecad_widgets::tokens::line::HAIRLINE_PX, ecad_widgets::color(s.accent)),
-                    egui::StrokeKind::Inside,
-                );
-                p.text(
-                    tag.center(),
-                    egui::Align2::CENTER_CENTER,
-                    tr!("plc.list.in_use"),
-                    bar::font(ui, ui_type::SMALL),
-                    ecad_widgets::color(s.accent_text),
-                );
-            }
-            let g = p.layout(body.to_string(), bar::font(ui, ui_type::SMALL), ecad_widgets::color(s.text_2), r.width() - 32.0);
-            p.with_clip_rect(r.shrink(2.0)).galley(egui::pos2(r.left() + 16.0, r.top() + 40.0), g, ecad_widgets::color(s.text_2));
-        }
-    });
+/// The name of the standard the project uses.
+pub(crate) fn name_in_use(t: &mut App) -> String {
+    let own = t.read_doc(|d| d.standard().map(|s| s.header.name.to_string())).flatten();
+    own.unwrap_or_else(|| crate::text::label(crate::settings::STANDARD).to_string())
 }
 
 fn detail_ui(t: &mut App, ui: &mut egui::Ui, writable: bool) {
@@ -554,6 +483,7 @@ fn detail_ui(t: &mut App, ui: &mut egui::Ui, writable: bool) {
     if v.edit_for != Some(row) {
         v.edit = d.current.clone();
         v.edit_for = Some(row);
+        v.naming = None;
         v.error = None;
     }
     ui.label(RichText::new(crate::text::label(entry.label)).font(bar::font(ui, ui_type::TITLE)).color(ecad_widgets::color(ecad_widgets::SHELL.text)));
@@ -604,7 +534,18 @@ fn detail_ui(t: &mut App, ui: &mut egui::Ui, writable: bool) {
     let mut apply = false;
     let mut reset = false;
     let v = &mut t.settings.standards;
+    let mut picked = None;
     ui.horizontal(|ui| {
+        if crate::settings::standards_list::is_connector_type(entry) {
+            let own = v.defaults.connector_types.clone();
+            let label = tr!("settings.standards.project_value");
+            let pick = |ui: &mut egui::Ui| crate::settings::connector_types::pick(ui, VALUE, label, VALUE_WIDTH, &own, &d.current, &mut v.naming);
+            picked = ui.add_enabled_ui(writable, pick).inner.1;
+            if d.from == Source::Project {
+                reset = ui.add_enabled(writable, egui::Button::new(tr!("inspector.reset"))).with_author_id(RESET).clicked();
+            }
+            return;
+        }
         let r = ui
             .add_enabled_ui(writable, |ui| {
                 TextEntry::new(&mut v.edit, tr!("settings.standards.project_value")).author_id(VALUE).width(VALUE_WIDTH).show(ui)
@@ -619,12 +560,19 @@ fn detail_ui(t: &mut App, ui: &mut egui::Ui, writable: bool) {
     if !writable {
         ui.label(RichText::new(tr!("inspector.checks_tab.the_project_is_read_only")).small().weak());
     }
+    if let Some(p) = picked {
+        v.edit = p;
+        apply = true;
+    }
     let typed = v.edit.trim().to_string();
-    let parsed = ecad_electrical::styles::commands::defaults::json_stored_text(entry, &serde_json::Value::String(typed.clone()));
+    let unit = t.settings.standards.defaults.unit;
+    let parsed = typed_value(entry, &typed, unit)
+        .and_then(|v| ecad_electrical::styles::commands::defaults::json_stored_text(entry, &serde_json::Value::String(v)));
     let changes = match &parsed {
-        Ok(s) => {
-            entry.parse(s).map(|x| value_text(entry, &ecad_model::registry::Resolved { value: x, from: Source::Project })).filter(|n| *n != d.current)
-        }
+        Ok(s) => entry
+            .parse(s)
+            .map(|x| value_text(entry, &ecad_model::registry::Resolved { value: x, from: Source::Project }, unit))
+            .filter(|n| *n != d.current),
         Err(_) => None,
     };
     if let (Err(e), false) = (&parsed, typed.is_empty() || typed == d.current) {
@@ -670,6 +618,7 @@ fn header_ui(t: &mut App, ui: &mut egui::Ui, writable: bool) {
         .ok()
     });
     let Some((name, values, styles)) = read else { return };
+    let built_in = name.is_none();
     let mut line: Option<StandardParams> = None;
     let mode = t.settings.standards.header.clone();
     let esc = crate::shell::keys::escape_pressed(ui.ctx());
@@ -707,6 +656,14 @@ fn header_ui(t: &mut App, ui: &mut egui::Ui, writable: bool) {
             }
         });
     });
+    // What the built-in standard is; a standard of the project's own says what it holds in its line.
+    if built_in {
+        ui.label(
+            RichText::new(tr!("settings.standards.tags_k01_cab1_pump_connection_points"))
+                .font(bar::font(ui, ui_type::SMALL))
+                .color(ecad_widgets::color(ecad_widgets::SHELL.text_2)),
+        );
+    }
     if !writable {
         if mode != HeaderMode::Idle {
             t.settings.standards.header = HeaderMode::Idle;

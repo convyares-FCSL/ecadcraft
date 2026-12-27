@@ -21,10 +21,12 @@ use std::collections::BTreeSet;
 use ecad_electrical::devices::PROPERTIES;
 use ecad_electrical::devices::device_list::DeviceEntry;
 use ecad_model::DeviceId;
+use ecad_model::objects::report::{DeviceColumn, SortLine};
 use eframe::egui::{self, Rect, RichText, Stroke, pos2, vec2};
 
 use crate::devices::list::{self as dl, DevicesSource, NOT_PLACED};
 use crate::pages::project_panel::Action;
+use crate::reports::to_page::{Aspect, ListPage, OnScreen, Pages};
 
 /// A group's fold chevron.
 const CHEVRON: f32 = 10.0;
@@ -226,6 +228,8 @@ pub struct DevicesPanel {
     /// The rows as a table source, and the table.
     pub source: DevicesSource,
     pub table: ecad_widgets::table::Table<DeviceId>,
+    /// The pages that show the device list.
+    pub pages: Pages<DeviceColumn>,
     /// The (project serial, change count) the table was brought up to.
     seen: Option<(u64, u64)>,
     /// Power's currents the rows were read with (`None`: not kept yet).
@@ -282,6 +286,7 @@ impl Default for DevicesPanel {
             list: Default::default(),
             source: Default::default(),
             table,
+            pages: Pages::default(),
             seen: None,
             loads: None,
             followed: Vec::new(),
@@ -306,6 +311,64 @@ impl Default for DevicesPanel {
 }
 
 impl DevicesPanel {
+    /// What is chosen on the list now, as a report has it. The device list has columns the table has not, so its own columns
+    /// are kept but for those hidden here, with those ticked here after them.
+    pub fn chosen(&self) -> OnScreen<DeviceColumn> {
+        let sort = self.table.view.sort();
+        let sort = sort.and_then(|(col, dir)| Some(SortLine { field: dl::report_column(col)?, descending: dir == ecad_widgets::table::Dir::Desc }));
+        let shown = self.table.columns_shown(&self.source);
+        let of = |shows: bool, ticked: bool| {
+            let cols = ecad_widgets::table::TableSource::columns(&self.source).iter();
+            cols.filter(|c| shown.contains(&c.id) == shows && (!ticked || c.off)).filter_map(|c| dl::report_column(c.id)).collect::<Vec<_>>()
+        };
+        let usual: Vec<DeviceColumn> = self.pages.usual.iter().flat_map(|[usual, _]| &usual.columns).map(|c| c.field).collect();
+        let hidden = of(false, false);
+        let mut columns: Vec<DeviceColumn> = usual.iter().copied().filter(|c| !hidden.contains(c)).collect();
+        columns.extend(of(true, true).into_iter().filter(|c| !usual.contains(c)));
+        OnScreen {
+            search: self.filter.trim().to_string(),
+            filter: Vec::new(),
+            sort,
+            group: self.table.view.group_by().and_then(dl::report_column).map(Some),
+            columns: Some(columns).filter(|c| !c.is_empty() && *c != usual),
+        }
+    }
+
+    /// What of the choices no page can show, since only the screen has it: a sort or a group by such a column, a chip, or a
+    /// device the search finds by more than the words of a column (`k1` finds `-K01`). In words.
+    pub(crate) fn left_out(&self) -> Vec<String> {
+        use ecad_widgets::table::TableSource;
+        let view = &self.table.view;
+        let only_here = |col: Option<ecad_widgets::table::ColumnId>| {
+            let col = col.filter(|col| dl::report_column(*col).is_none())?;
+            let column = self.source.columns().iter().find(|c| c.id == col)?;
+            Some(crate::text::label(&column.title).to_string())
+        };
+        let mut out: Vec<String> = Vec::new();
+        out.extend(only_here(view.sort().map(|(col, _)| col)).map(|column| tr!("reports.to_page.sorted_by_screen_only", column = column)));
+        out.extend(only_here(view.group_by()).map(|column| tr!("reports.to_page.grouped_by_screen_only", column = column)));
+        for (i, chip) in self.source.chips().iter().enumerate().filter(|(i, _)| view.chip_on(*i)) {
+            out.push(tr!("reports.to_page.chip_screen_only", chip = crate::text::label(chip).to_string(), n = view.chip_count(i) as u64));
+        }
+        let low = self.filter.trim().to_lowercase();
+        let words = Default::default();
+        let has = |k: &DeviceId| {
+            let mut cols = self.source.columns().iter().filter(|c| dl::report_column(c.id).is_some());
+            cols.any(|c| self.source.cell(*k, c.id).text(&words).to_lowercase().contains(&low))
+        };
+        if !low.is_empty() && view.visible_keys().iter().any(|k| !has(k)) {
+            out.push(tr!("reports.to_page.found_by_more_than_words").to_string());
+        }
+        out
+    }
+
+    /// The page whose choices are nearest to the list's, and how they differ; `None` when a page shows the list as it is, or
+    /// no page does.
+    pub fn differs(&self) -> Option<(&ListPage<DeviceColumn>, Vec<Aspect>)> {
+        let (page, how) = self.pages.nearest(&self.chosen(), |_| true)?;
+        (!how.is_empty()).then_some((page, how))
+    }
+
     /// The devices listed now (those the filter matches).
     pub fn entries(&self) -> Vec<DeviceEntry> {
         self.list.entries.iter().filter(|e| self.finds(e)).cloned().collect()
@@ -321,6 +384,7 @@ impl DevicesPanel {
     /// change touched), the table by the update map of [`crate::devices::list`].
     pub fn sync(&mut self, serial: u64, p: &ecad_engine::Project) {
         let count = p.change_count();
+        self.pages.sync((serial, count), p.ledger.document());
         let loads = p.kept_loads();
         let same_loads = self.loads.as_ref().map(std::sync::Arc::as_ptr) == loads.map(std::sync::Arc::as_ptr);
         if self.seen == Some((serial, count)) && self.table.built() && same_loads {
@@ -361,6 +425,13 @@ impl DevicesPanel {
             self.selected = None;
         }
         self.seen = Some((serial, count));
+    }
+
+    /// Pick `device`'s row in the table and scroll to it.
+    pub(crate) fn go_to(&mut self, device: DeviceId) {
+        self.filter.clear();
+        self.table.go_to(&self.source, &[device]);
+        self.selected = Some(device);
     }
 
     /// Bring the panel layout page's groups up to date: made again after a change or when another page opens,

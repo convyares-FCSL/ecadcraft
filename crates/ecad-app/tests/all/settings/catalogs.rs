@@ -195,6 +195,19 @@ fn english_two_ids_share_is_still_translated_through_the_rekey_map() {
     assert!(untranslated.is_empty(), "{untranslated:?}");
 }
 
+/// What is not built is not shown, so no message says that a thing comes later (docs/design/ui.md).
+#[test]
+fn no_message_says_a_thing_comes_later() {
+    let later =
+        ["come later", "comes later", "them later", "come with", "comes with", "(coming)", "not available yet", "not built", "for now", "until then"];
+    let said: Vec<String> = text::messages("en")
+        .into_iter()
+        .filter(|(_, words)| later.iter().any(|w| words.to_lowercase().contains(w)))
+        .map(|(id, words)| format!("{id}: {words}"))
+        .collect();
+    assert!(said.is_empty(), "take the control off, with its words; its roadmap row brings it back: {said:#?}");
+}
+
 /// Every check kind's words (the Show list's, and a row's text when it says no sentence of its own) are the English
 /// of message `checks.kind.<its name>`, so the checks read in the language shown.
 #[test]
@@ -214,14 +227,6 @@ fn every_check_kind_has_its_words_as_an_english_message() {
 /// are docs/reference/fields.md's ("Shown names"), and a message says them the same way.
 #[test]
 fn no_message_has_a_second_word_for_a_parts_field() {
-    // Messages that hold such a word and mean something else, or may say it in a sentence, with why.
-    const TOOL: &str = "a maker is the tool that builds a device from a few answers, not a manufacturer";
-    const MAY: [(&str, &str); 4] = [
-        ("library.browser.makers", TOOL),
-        ("library.browser.makers_build_a_device_from_a", TOOL),
-        ("library.browser.makers_come_with_parts", TOOL),
-        ("shell.connector.connector_maker", TOOL),
-    ];
     // Per language: a second word in lower case, and what may stand right before it to make it the field's own name.
     const WORDS: [(&str, &[(&str, &[&str])]); 3] = [
         (
@@ -241,7 +246,6 @@ fn no_message_has_a_second_word_for_a_parts_field() {
         ("de", &[("artikelnummer", &[]), ("bestellnummer", &[]), ("bestellcode", &[]), ("teilenummer", &["hersteller", "lieferanten"])]),
     ];
     let mut wrong = Vec::new();
-    let mut used = BTreeSet::new();
     for (language, words) in WORDS {
         for (id, text) in text::messages(language) {
             // A placeholder's name (`{maker}`) is not shown.
@@ -256,16 +260,24 @@ fn no_message_has_a_second_word_for_a_parts_field() {
                 })
             };
             if words.iter().any(second) {
-                match MAY.iter().find(|(m, _)| *m == id) {
-                    Some((m, _)) => drop(used.insert(*m)),
-                    None => wrong.push(format!("{language} {id}: {text}")),
-                }
+                wrong.push(format!("{language} {id}: {text}"));
             }
         }
     }
     assert!(wrong.is_empty(), "a second word for a field (docs/reference/fields.md, Shown names):\n{}", wrong.join("\n"));
-    let stale: Vec<_> = MAY.iter().filter(|(m, _)| !used.contains(m)).collect();
-    assert!(stale.is_empty(), "excused, but no longer needed: {stale:?}");
+}
+
+/// Every connector type, its group, its button and its halves' descriptions, and every piece to buy with a half, has a message.
+#[test]
+fn every_connector_type_is_named_by_a_message() {
+    use ecad_electrical::defaults::connectors::ConnectorPiece;
+    let of = |f: &'static ecad_electrical::connectors::families::Family| {
+        [Some(f.name.as_str()), Some(f.group.as_str()), Some(f.button()), f.socket.as_deref(), f.plug.as_deref()].into_iter().flatten()
+    };
+    let words = ecad_electrical::connectors::families::families().iter().flat_map(of);
+    let pieces = <ConnectorPiece as ecad_model::Word>::ALL.iter().map(|p| p.name());
+    let missing: BTreeSet<_> = words.chain(pieces).filter(|w| text::id_of(w).is_none()).collect();
+    assert!(missing.is_empty(), "add a message for each: {missing:?}");
 }
 
 /// Every rating field has a message, by which Properties and the parts list's columns name it.

@@ -74,6 +74,7 @@ fn the_ribbon_takes_one_row_in_a_short_window_or_when_asked() {
     let short = at(&s, 1536.0, 864.0);
     let tall = at(&s, 1920.0, 1080.0);
     assert!(short.one_row && !tall.one_row);
+    assert!(!at(&s, 1920.0, 1032.0).one_row, "a window that fills a 1080 px screen beside the taskbar has two");
     assert!(short.ribbon.height() < tall.ribbon.height(), "one row is lower");
     let asked = at(&ShellState { ribbon_one_row: true, ..s }, 1920.0, 1080.0);
     assert!(asked.one_row && asked.clear().height() > tall.clear().height(), "the clear canvas gains what the ribbon gives up");

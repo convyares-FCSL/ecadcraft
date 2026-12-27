@@ -10,7 +10,7 @@
 //!
 //! Enter in the search takes the first match shown; with no match the tool offers no symbol until one is chosen.
 //! Choosing runs what Find symbol always ran ([`App::start_pick`], [`App::start_choice`]);
-//! Connector starts Device ▸ Connector, whose questions the connector maker shows
+//! Connector starts Device ▸ Connector, whose questions the connector builder shows
 //! ([`crate::shell::connector`]).
 //!
 //! Update map: the tiles come from the built-in table (no project read); the second step is read
@@ -536,7 +536,7 @@ pub(crate) fn popover_frame() -> egui::Frame {
 }
 
 /// The Symbol | Connector switch with P beside it and the panel's close × (Symbol is shown while placing a
-/// symbol, and Connector while the connector maker runs). What was clicked: the other side, the ×.
+/// symbol, and Connector while the connector builder runs). What was clicked: the other side, the ×.
 pub(crate) fn tabs(ui: &mut egui::Ui, symbol: bool) -> (bool, bool) {
     let mut other = false;
     let mut close = false;

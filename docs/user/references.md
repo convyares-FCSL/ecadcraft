@@ -1,7 +1,7 @@
 # References
 
 A reference is text on a page that points at a place on another page (or elsewhere on the same page):
-where a contact's coil is, which contacts a coil has, where a cable carries on, and where a continuation
+where a contact's coil is, which contacts a coil has, where a cable carries on, and where a reference
 arrow's other ends are. ECAD works every reference out from the drawing each time the page is drawn.
 Nothing is typed and nothing is stored for it, so moving a symbol, renumbering a page or reordering the
 book never leaves a reference wrong.
@@ -28,7 +28,7 @@ The same setting from the command window: `projectprops {"reference_style": "pag
 
 **Lettered columns and numbered rows.** A sheet's grid can letter its columns and number its rows instead: the
 sheet `A3 letters numbers` (columns `A`–`H` across, rows `1`–`6` down). With the dashed style a reference then reads
-`110-B-5` (page 110, column B, row 5) on every symbol, contact table, continuation, cable reference, report page and
+`110-B-5` (page 110, column B, row 5) on every symbol, contact table, reference arrow, cable reference, report page and
 command answer:
 
 ```
@@ -40,16 +40,16 @@ instead of the project's, so give it the same labels (`A3 letters numbers`).
 
 ## Move a reference
 
-The place under a contact and the reference at a continuation arrow move on their own: drag the text, or right-click it for **Move
-text** and **Position**. It keeps its place beside the symbol when the symbol moves, and **Reset** (in Move text) puts it back.
+The place under a contact and the one at a reference arrow move on their own: drag the text, or right-click it for **Scoot**
+and **Position**. It keeps its place beside the symbol when the symbol moves, and **Reset** (in Move text) puts it back.
 Typed: `textplace {"representation": "<contact>", "kind": "reference", "anchor": "e"}`, with `at`, `shown` or `reset` as for a tag;
 an arrow's takes `rotation` too.
 
 ## Follow a reference
 
 **Double-click** a reference to go where it points: a contact's place goes to its coil, a row of a contact table to that
-contact, a continuation arrow (or its text) to the arrow it goes on at, a cable reference to the cable's other end. Double-click
-where you land to come back. **Go to target** on the reference's wheel and `refgoto` do the same, and nothing is recorded.
+contact, a reference arrow (or its text) to the arrow it goes on at, a cable reference to the cable's other end. Double-click
+where you land to come back. **Go to the other end** on the reference's wheel and `refgoto` do the same, and nothing is recorded.
 
 **Rest the pointer** on a reference and its hover text has a picture under it of the other page, with a ring round the place. There is
 no picture when the place is on the page you are on.
@@ -100,7 +100,7 @@ offers them as one power pole, `L/T P`: the output then takes points `L` and `T`
   (`12/B2` under the 13/14 block of an emergency stop drawn on page 14, its first block on page 12). Blocks on the
   lead's own page print nothing: they are drawn beside it. The lead has no table.
   To go from a block to the lead, select the block and click the **first block** row of **Where it is drawn** (Device
-  card), or choose **Go to target** on the printed place's wheel; `refgoto {"source": "<block id>"}` does the same, from the
+  card), or choose **Go to the other end** on the printed place's wheel; `refgoto {"source": "<block id>"}` does the same, from the
   lead's own page too. Hovering a block gives its first block's place.
 - Hovering a contact adds the coil's place to the hover text; hovering a head adds its contacts.
 
@@ -166,28 +166,68 @@ a `references` row says what it is in `kind` (`cable`, `contact`, `mirror`, `hal
 `continuation`); `contacts` says whose placement the table follows in `placement_from` (`device` or
 `project`).
 
+## Add a reference
+
+A wire or a cable that goes on elsewhere, on another page or further along the same one, says so with a **reference** at each end.
+**Add reference** places one. It is the same tool for a wire and for a cable: in the ribbon's **Wire** group, in the panel of
+its **Cable** group, on the wheel of a cable and of a wire's free end, and in the search (also under
+cross-reference, continue and off-page). The line at the top of the page asks, in this order:
+
+1. **What.** Click a wire, a cable or a free place. Or type a cable's tag or a reference's name; `L` lists them. A wire or
+   cable you selected first is taken without asking, several wires one after the other. Enter takes the cable that waits.
+2. **To or From.** **To**: it leaves here. **From**: it arrives here. ECAD never chooses for you. One that is not
+   possible is greyed and says why.
+3. **The link.** For a cable: the ends still waiting, each with its page and place, or **None yet**. For a wire: the reference
+   it belongs with, those that wait for an end first, or a new name you type. The name of the wire's potential is offered.
+4. **The place.** Click where it goes. A reference on a wire goes on the wire's end and is not asked for. A cable that arrives and
+   is linked also asks which way its wires run.
+
+A cable that leaves where no end of it waits has nothing to be linked to, so step 3 is not asked. `U` goes back a step and Esc
+ends.
+
+**Go to reference** is the way across: click a reference, of a wire or of a cable, and its other end is shown. Where there are
+several, it lists them. It stands in the panels of **Wire** and **Cable** and on a reference's wheel.
+
+**In Properties** a reference shows its **Direction**, To or From, and what it is **Linked to**. Both can be changed there:
+
+- Turning a wire's reference turns its arrow, and the wire stays where it is. Turning a cable's end turns the end it is linked to
+  as well, as one of the two leaves and the other arrives.
+- **Linked to** takes another waiting end of the cable, or **none**. The wires that ran on through the old link then stop at each end,
+  and Undo joins them again. A wire's reference takes the name of another.
+
+Command window:
+
+```
+addreference {"cable": "<id>", "direction": "to", "at": [x, y]}
+addreference {"cable": "<id>", "direction": "from", "link": "<reference id>", "at": [x, y], "toward": [x, y]}
+addreference {"name": "24V", "direction": "to", "at": [x, y]}
+setprop {"reference": "<id>", "key": "direction", "value": "from"}
+setprop {"reference": "<id>", "key": "link", "value": "none"}
+setprop {"aids": ["<aid>"], "key": "direction", "value": "from"}
+```
+
+`link` can be `auto`, the end that waits. It is refused when none does.
+
 ## Cables across pages
 
-A cable reference carries the same wires over a page break: a **cable reference** marks where they
-leave one page, and the reference at the other end shows where they arrive. To show one cable on
+A **cable reference** marks where a cable's wires leave a page, and the one it is linked to shows where they arrive. To show one cable on
 other wires of another page (its signal cores on one page, its power cores on another), you need no
 reference: slash those wires with the cable's tag ([Cables](cables.md#make-a-cable-with-a-slash)).
 
-1. Select the cable's slash and choose **Add reference** on its wheel (or search **Cable reference**).
-   Click where the cable leaves the page. Until the other end exists the reference shows `?`.
-2. Go to the other page and choose **Continue cable** (Cable group in the tool strip). Press Enter to
-   take the cable offered (`L` lists the references still waiting), click where the cable arrives, then
-   point the way the wires should run. ECAD draws short wires that are the same wires as on the first
-   page, and a slash across them.
+1. On the first page choose **Add reference**, click the cable, then **To**, then where it leaves. Until it is linked it shows `?`.
+2. On the other page choose **Add reference** and press Enter to take the cable that waits. Choose **From**, pick the end it comes from, click
+   where the cable arrives, then point the way the wires should run. ECAD draws short wires that are the same wires as on the
+   first page, and a slash across them.
 3. Attach each short wire to its connection point with **Connect**. There is no automatic routing.
 
-A cable that runs on over a third page, or leaves one page for two others, takes one reference for each place it leaves:
-place another with **Add reference** where it goes on, and **Continue cable** on the next page. Each reference shows only
-the page its own wires go on to, so a wire is followed page by page. Where two references on a page both wait, a loose wire
-goes with the nearer one.
+With **None yet** at the link, a From reference stands by itself and draws no wires. Link the two in Properties later, or delete it and
+add it again with the link to have the wires drawn.
 
-Each end now shows the other end's place. To jump between them, select a reference and choose **Go to
-reference** on the cable's wheel. **Preview reference** on a reference's wheel shows the other page
+A cable that runs on over a third page, or leaves one page for two others, takes one reference for each place it leaves.
+Each reference shows only the page its own wires go on to, so a wire is followed page by page. Where two references on a page both wait, a
+loose wire goes with the nearer one.
+
+Each linked end shows the other end's place. **Preview** on a reference's wheel shows the other page
 read-only. Hovering a reference lists both ends and, for each wire, the connection point it reaches.
 Erasing one end turns the one it joined into an orphan (`?`) and Checks lists **Cable reference with no other
 end**; undo brings it back.
@@ -195,40 +235,39 @@ end**; undo brings it back.
 Command window:
 
 ```
-cablereference {"cable": "<id>", "at": [x, y]}
-cablecontinue {"cable": "<id>", "at": [x, y], "toward": [x, y]}
 cablegoto {"reference": "<id>"}
 cablereferences {}
 ```
 
-`cablecontinue` takes `"members": [...]` to continue only some wires. `"from": "<reference id>"` names the
-reference it goes on from, when the cable has several waiting. `cablereferences` lists every
-reference with its text, its partner and whether it is an orphan; it only reads.
+`addreference` takes `"members": [...]` to continue only some wires. `cablereferences` lists every
+reference with its text, its direction, its partner and whether it is an orphan; it only reads.
 
 More about cables themselves: [Cables](cables.md).
 
-## Continuation arrows
+## Reference arrows
 
-A continuation arrow joins its net to every arrow with the same name, on any page (see
+A reference arrow joins its net to every arrow with the same name, on any page (see
 [Wires](wires.md)). Each arrow shows where its other ends are, past its tip and reading along the wire:
 `102/C2, 103/B5` (in the project's reference style), in book order. At most three places are shown, then `+n`.
+An arrow too near the sheet's frame for that shows them beside itself and its wire.
 
-- Place an arrow from the Wire group: **Continuation**. Command window:
-  `place {"symbol": "continuation", "at": [x, y], "name": "24V"}`.
+- Place one with [**Add reference**](#add-a-reference). To points away from the wire, From points into it.
 - An arrow is a drawing aid, not a device: it has no tag and is not in the device list, the BOM or
   numbering.
-- Selecting an arrow shows the **Continuation** section in the inspector: **Name**, **Caption** and
+- Selecting an arrow shows the **Reference** section in Properties: **Name**, **Direction**, **Caption** and
   **Other ends**, each other end with a **Go to** button.
-- **Go to target** on the reference's wheel (or `refgoto`) opens the first other end; again, the next.
+- **Go to the other end** on the reference's wheel (or `refgoto`) opens the first other end; again, the next. **Edit name** at the
+  top of the wheel asks for its name in a small box, **Preview** shows the other end's page read-only, **Show row** opens Wiring ▸
+  Potentials with its potential picked, and **Arrow head** changes how the arrow is drawn.
 - A **caption** (`TO CONTROL SUPPLY`) says where the arrows go. Arrows on one page with the same caption
   and direction, close together, share one bracket with the caption under it. The caption joins
-  nothing. Set it in the inspector or with **Caption Continuations** (`contcaption`): select the arrows,
+  nothing. Set it in the inspector or with **Caption References** (`contcaption`): select the arrows,
   press Enter, type the caption (Enter keeps the last one, `R` removes it).
 - The reference text goes with its arrow, so deleting it is refused; hide it with `textplace {"representation": "<arrow>",
   "shown": false}` or move it ([below](#move-a-reference)).
 
-Settings ▸ Standards ▸ **Continuations** holds how many places show before `+n` (3), the gaps, and the
-most space between arrows under one caption (20 mm). The caption's text style is **continuation
+Settings ▸ Standards ▸ **Reference arrows** holds how many places show before `+n` (3), the gaps, and the
+most space between arrows under one caption (20 mm). The caption's text style is **reference
 caption**.
 
 Command window:

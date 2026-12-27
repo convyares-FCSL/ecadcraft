@@ -23,7 +23,7 @@
 //!   [`drawing_file`] reads the panel drawing file a 3D program writes back, with each part's picture a [`part_view`], and [`from_3d`] says what
 //!   taking one would change and makes the step that does it.
 //!
-//! - What covers what on the page, and where a label stands, are rules here too: [`run_front`], [`door_hole`], [`patch`] and
+//! - What covers what on the page, and where a label stands, are rules here too: [`run_front`], [`hole`], [`patch`] and
 //!   [`labels`].
 //! - What the panel layout forms find under the cursor (a footprint, an item, an anchor, a rail to butt on) is
 //!   [`pick`]'s.
@@ -32,12 +32,15 @@
 
 pub mod checks;
 pub mod commands;
+pub mod depth;
 pub mod drawing_file;
 pub mod exchange;
 pub mod exchange_names;
 pub mod from_3d;
 pub mod geometry;
 pub mod heat;
+pub mod heat_facts;
+pub mod holes;
 pub mod labels;
 pub mod layout;
 pub mod notes;
@@ -49,7 +52,7 @@ pub mod underlay;
 use ecad_model::Word;
 use ecad_model::geometry::units::number_text;
 use ecad_model::objects::devices::DeviceType;
-use ecad_model::objects::panel::{Axis, CutOutShape, Face, Mounting, PanelItemKind, PanelPlacement, RailProfile, Size2};
+use ecad_model::objects::panel::{Axis, CutOutShape, Face, Mounting, PanelItemKind, PanelPlacement, PlateUse, RailProfile, Size2};
 use ecad_model::{
     DeviceId, Document, Enclosure, EnclosureId, Form, LocationId, PageId, PageKind, PanelItem, PanelItemId, Pt, RepresentationId, Role, Subject,
 };
@@ -73,8 +76,8 @@ pub fn with_item(lang: Language, name: &str, inline: Option<&str>) -> String {
     inline.map_or_else(|| name.to_string(), |n| lang.said(&Sentence::new("{name} \u{b7} item {number}").with("name", name).with("number", n)))
 }
 
-/// What a rail, trunking run or busbar is, in words: `DIN rail TS35 × 7.5`, `Trunking 60 × 80 slotted`, `Busbar`;
-/// `None` for cut-outs and dimensions.
+/// What a rail, trunking run, busbar or fitted plate is, in words: `DIN rail TS35 × 7.5`, `Trunking 60 × 80 slotted`,
+/// `Busbar`, `Gland plate 200 × 100`; `None` for cut-outs and dimensions.
 pub fn bom_description(kind: &PanelItemKind) -> Option<Sentence> {
     match kind {
         PanelItemKind::Rail { profile, .. } => Some(Sentence::new("DIN rail {profile}").with("profile", profile_text(*profile))),
@@ -83,24 +86,36 @@ pub fn bom_description(kind: &PanelItemKind) -> Option<Sentence> {
             Some(Sentence::new("Trunking {size} {style}").with("size", size).with("style", Fill::Word(style.word())))
         }
         PanelItemKind::Busbar { .. } => Some(Sentence::new("Busbar")),
+        PanelItemKind::FittedPlate { usage, size, .. } => {
+            let size = format!("{} \u{d7} {}", number_text(size.width.0, ""), number_text(size.height.0, ""));
+            let said = match usage {
+                PlateUse::Gland => "Gland plate {size}",
+                PlateUse::Connector => "Connector plate {size}",
+                PlateUse::Mounting => "Side mounting plate {size}",
+            };
+            Some(Sentence::new(said).with("size", size))
+        }
         PanelItemKind::CutOut { .. } | PanelItemKind::Dimension { .. } => None,
     }
 }
 
-/// A run's cut length in mm, as drawn, or a busbar's span; `None` for cut-outs, dimensions and a busbar with an end
-/// device off its rail (it is not drawn, so it is not bought).
+/// A run's cut length in mm, as drawn, or a busbar's span; `None` for cut-outs, dimensions, fitted plates (bought whole) and a
+/// busbar with an end device off its rail (it is not drawn, so it is not bought).
 pub fn cut_length(doc: &Document, item: &PanelItem) -> Option<f64> {
     match &item.kind {
         PanelItemKind::Rail { length, .. } | PanelItemKind::Trunking { length, .. } => Some(length.0),
         PanelItemKind::Busbar { .. } => busbar_span(doc, item).map(|s| s.length),
-        PanelItemKind::CutOut { .. } | PanelItemKind::Dimension { .. } => None,
+        PanelItemKind::CutOut { .. } | PanelItemKind::FittedPlate { .. } | PanelItemKind::Dimension { .. } => None,
     }
 }
 
-/// A run's or busbar's part fields; `None` for cut-outs and dimensions.
+/// A run's, busbar's or fitted plate's part fields; `None` for cut-outs and dimensions.
 pub fn run_part(kind: &PanelItemKind) -> Option<&ecad_model::objects::parts::PartLine> {
     match kind {
-        PanelItemKind::Rail { part, .. } | PanelItemKind::Trunking { part, .. } | PanelItemKind::Busbar { part, .. } => Some(part),
+        PanelItemKind::Rail { part, .. }
+        | PanelItemKind::Trunking { part, .. }
+        | PanelItemKind::Busbar { part, .. }
+        | PanelItemKind::FittedPlate { part, .. } => Some(part),
         PanelItemKind::CutOut { .. } | PanelItemKind::Dimension { .. } => None,
     }
 }
@@ -236,7 +251,7 @@ pub fn devices_of(doc: &Document, e: EnclosureId) -> Vec<DeviceId> {
         .collect()
 }
 
-/// The panel layout overview page of enclosure `e` (both faces, whole: it holds the footprints), if it has one.
+/// The panel layout overview page of enclosure `e` (it holds the footprints of every face), if it has one.
 pub fn page_of(doc: &Document, e: EnclosureId) -> Option<PageId> {
     pages_of(doc, e).find(|p| matches!(doc.pages().get(p).map(|x| x.kind), Some(PageKind::PanelLayout { view, .. }) if view.is_overview()))
 }
@@ -244,6 +259,12 @@ pub fn page_of(doc: &Document, e: EnclosureId) -> Option<PageId> {
 /// Every panel layout page of enclosure `e`, in book order: its overview and its detail views.
 pub fn pages_of(doc: &Document, e: EnclosureId) -> impl Iterator<Item = PageId> + '_ {
     doc.page_order().iter().copied().filter(move |p| doc.pages().get(p).is_some_and(|x| x.kind.enclosure() == Some(e)))
+}
+
+/// The page that is the drilling drawing of fitted plate `plate`, if it has one.
+pub fn drilling_page_of(doc: &Document, plate: PanelItemId) -> Option<PageId> {
+    let e = doc.panel_items().get(&plate)?.enclosure;
+    pages_of(doc, e).find(|p| doc.pages().get(p).is_some_and(|x| x.kind.plate() == Some(plate)))
 }
 
 /// The detail page of rail `rail`, if it has one: a view cropped round it, else the first view of a band of rails that
@@ -255,18 +276,18 @@ pub fn detail_page_of(doc: &Document, rail: PanelItemId) -> Option<PageId> {
         Some(PageKind::PanelLayout { view, .. }) => Some(view),
         _ => None,
     };
-    let own = pages_of(doc, it.enclosure).find(|p| view_of(p).is_some_and(|v| v.crop == Crop::Rail(rail)));
+    let own = pages_of(doc, it.enclosure).find(|p| view_of(p).is_some_and(|v| v.crop() == Some(Crop::Rail(rail))));
     own.or_else(|| {
         let r = geometry::item_rect(&it.kind)?;
         pages_of(doc, it.enclosure).find(|p| {
-            view_of(p).is_some_and(|v| match v.crop {
-                Crop::Rails { first, last } if first == rail || last == rail => true,
-                Crop::Rails { first, last } => doc
+            view_of(p).is_some_and(|v| match v.crop() {
+                Some(Crop::Rails { first, last }) if first == rail || last == rail => true,
+                Some(Crop::Rails { first, last }) => doc
                     .enclosures()
                     .get(&it.enclosure)
                     .and_then(|enc| layout::rails_window(doc, enc, first, last))
                     .is_some_and(|w| w.face == it.face && w.lo.y.0 <= r.y0 && r.y1 <= w.hi.y.0),
-                Crop::Rect { lo, hi } => v.faces.shows(it.face) && lo.x.0 <= r.x0 && r.x1 <= hi.x.0 && lo.y.0 <= r.y0 && r.y1 <= hi.y.0,
+                Some(Crop::Rect { lo, hi }) => v.shows_face(it.face) && lo.x.0 <= r.x0 && r.x1 <= hi.x.0 && lo.y.0 <= r.y0 && r.y1 <= hi.y.0,
                 _ => false,
             })
         })
@@ -426,16 +447,43 @@ pub fn run_front(kind: &PanelItemKind) -> Option<f64> {
     }
 }
 
-/// The hole in the door that footprint `f`'s device stands in, by its datasheet.
-pub fn door_hole<'a>(doc: &'a Document, f: &Footprint) -> Option<&'a CutOutShape> {
-    let sheet = &doc.devices().get(&f.device).filter(|_| f.place.face == Face::Door)?.datasheet;
-    sheet.cut_out.as_ref().filter(|_| sheet.mounting == Some(Mounting::Door))
+/// The hole in the door or wall that footprint `f`'s device stands in, by its datasheet.
+pub fn hole(doc: &Document, f: &Footprint) -> Option<CutOutShape> {
+    hole_on(&doc.devices().get(&f.device)?.datasheet, f.place.face)
 }
 
-/// Where in `to`, the box of footprint `f`, a leader goes: to its middle, or beside the centre marks of a device in a door,
+/// The hole a device with `sheet` needs on `face`: one that goes through a door, on either side of it, or through a wall.
+pub fn hole_on(sheet: &ecad_model::Datasheet, face: Face) -> Option<CutOutShape> {
+    let through = match sheet.mounting? {
+        Mounting::Door => face.is_door(),
+        Mounting::Wall => face.is_wall(),
+        Mounting::Rail | Mounting::Plate | Mounting::Elsewhere => false,
+    };
+    sheet.cut_out.filter(|_| through)
+}
+
+/// The name of `face` as a page prints it under the view: `Mounting plate`, `Right side (outside)`.
+pub fn face_title(face: Face) -> &'static str {
+    match face {
+        Face::Plate => "Mounting plate",
+        Face::DoorOutside => "Door (outside)",
+        Face::DoorInside => "Door (inside)",
+        Face::LeftOutside => "Left side (outside)",
+        Face::LeftInside => "Left side (inside)",
+        Face::RightOutside => "Right side (outside)",
+        Face::RightInside => "Right side (inside)",
+        Face::TopOutside => "Top (outside)",
+        Face::TopInside => "Top (inside)",
+        Face::BottomOutside => "Bottom (outside)",
+        Face::BottomInside => "Bottom (inside)",
+        Face::BackOutside => "Back (outside)",
+    }
+}
+
+/// Where in `to`, the box of footprint `f`, a leader goes: to its middle, or beside the centre marks of a device in a hole,
 /// which a leader in line with them would lengthen.
 pub fn leader_box(doc: &Document, f: &Footprint, to: Box2) -> Box2 {
-    if door_hole(doc, f).is_none() {
+    if hole(doc, f).is_none() {
         return to;
     }
     let x = to.0.x + 0.85 * (to.1.x - to.0.x);
@@ -482,6 +530,23 @@ pub fn anchor_point(doc: &Document, enc: &Enclosure, a: &ecad_model::objects::pa
             Some((f.place.face, footprint_area(doc, &f).point(*point)))
         }
     }
+}
+
+/// What dimension `it` measures along its axis, in mm; `None` for another item, and while an end is lost.
+pub fn dimension_length(doc: &Document, it: &PanelItem) -> Option<f64> {
+    let PanelItemKind::Dimension { a, b, axis, .. } = &it.kind else { return None };
+    let enc = doc.enclosures().get(&it.enclosure)?;
+    let ((fa, pa), (fb, pb)) = (anchor_point(doc, enc, a)?, anchor_point(doc, enc, b)?);
+    let apart = match axis {
+        ecad_model::objects::panel::Axis::Horizontal => pb.x.0 - pa.x.0,
+        ecad_model::objects::panel::Axis::Vertical => pb.y.0 - pa.y.0,
+    };
+    (fa == fb).then_some(apart.abs())
+}
+
+/// A measured length as a dimension prints it: whole millimetres.
+pub fn dimension_text(mm: f64) -> String {
+    number_text(mm.round(), "")
 }
 
 /// The refusal when a canvas edit reaches a panel layout page's computed drawing.

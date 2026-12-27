@@ -44,7 +44,9 @@ pub mod bom;
 pub mod cable_list;
 pub mod cable_types;
 pub mod commands;
+pub mod connector_plan;
 pub mod cuts;
+pub mod device_list;
 pub mod fuses;
 pub mod kept;
 pub mod labels;
@@ -52,6 +54,7 @@ mod main_part;
 pub mod parts_list;
 pub mod repeats;
 pub mod supply;
+pub mod terminal_list;
 pub mod wire_types;
 
 /// Default and largest `limit` of `bom`, `wirelist`, `cablelist`.
@@ -736,6 +739,22 @@ impl BomRow {
             Some(Agreed::All(a)) => ecad_model::naming::web::WebAddress::new(a).ok(),
             Some(Agreed::Differ(_)) | None => None,
         })
+    }
+
+    /// Whether it counts something `other` counts, so the two are the same row of two parts lists: a part line of a device,
+    /// a cable, wire of one size and colour, or terminals and accessories of the same strip that buy one part.
+    pub fn counts_same(&self, other: &BomRow) -> bool {
+        if !self.entries.is_empty() || !other.entries.is_empty() {
+            return self.entries.iter().any(|e| other.entries.contains(e));
+        }
+        if !self.cables.is_empty() || !other.cables.is_empty() {
+            return self.cables.iter().any(|c| other.cables.contains(c));
+        }
+        if self.supply.is_some() || other.supply.is_some() {
+            return self.supply == other.supply && self.part_key() == other.part_key();
+        }
+        let strip = self.devices.is_empty() || self.devices.iter().any(|d| other.devices.contains(d));
+        strip && self.accessory == other.accessory && self.part_key() == other.part_key()
     }
 
     /// The part it buys ([`PartKey::of`]).

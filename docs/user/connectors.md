@@ -10,13 +10,19 @@ Words used here are in the [glossary](../reference/glossary.md).
 ## Place a connector
 
 1. In the tool strip, open the **Device** group and choose **Connector** (or type `connector` in the
-   command window). The connector maker opens beside the drawing.
+   command window). The connector builder opens beside the drawing.
 2. Answer its questions, or press Enter for the offered answer:
    - **Connector**: Enter for a new one, or type an existing connector's tag to add a half to it.
    - **Halves**: socket only, plug only, or plug and socket.
-   - **Type**: Plain, M12, D-sub, RJ45, USB-A or USB-B.
-   - **Pins**: how many (1 to 64). **Pin names**: numbers, letters, or your own names (`L, N, PE`).
+   - **Type**: one [saved in this project](#a-type-of-your-own), which stand first, one of the [listed types](#types), or **Custom** and a name
+     of your own. A saved type answers the questions after it, so only **Draw** is left.
+   - **Pins**: the type's usual counts are offered; any from 1 to 64 can be typed. **Pin names**: the type's usual names where it has
+     some (`L1, L2, L3, N, PE`), numbers, letters, or your own names (`L, N, PE`).
    - **Draw**: **Row** (all pins in a row, placed with one click) or **Pins** (pin by pin across wires).
+   Once the pins have their names, the builder has a box for each to say what it carries (`CAN H`), and under **Hood and housing** a
+   tick for each piece to buy with each half: **Hood**, **Housing**, **Crimp contact** (one for each pin), **Coding pin** and
+   **Dust cap**. A tick is a line under that half's parts, with no part number yet: fill it in under **Parts (BOM)**. Nothing is
+   added that is not ticked, and nothing has to be filled in.
 3. With **Pins**, draw a line across the wires: the intent line names the wires it cuts before you click.
    One pin pair lands on each wire. Each wire is split, and both parts keep one wire number, since they
    are one net through the mate. Enter ends the tool.
@@ -47,6 +53,57 @@ the same pin of the same half, it is refused with that pin named.
 Single pins and pin pairs can also be placed from the symbol picker (`socket4`, `plug4`, `pinpair`,
 `pins`, `pinp`, and others); give **Device** to join an existing connector.
 
+## Types
+
+| Group | Types, with the word a command takes |
+| --- | --- |
+| Plain | Plain `plain` |
+| M8 | M8 `m8`, M8 B-coded `m8b`, M8 D-coded `m8d` |
+| M12 | M12 `m12`, M12 A-coded `m12a`, M12 B-coded `m12b`, M12 D-coded `m12d`, M12 X-coded `m12x`, M12 S-coded `m12s`, M12 T-coded `m12t`, M12 K-coded `m12k`, M12 L-coded `m12l` |
+| Circular | 7/8" `seven_eighths`, M16 `m16`, M23 signal `m23`, M23 power `m23_power`, Circular push-pull `push_pull` |
+| Heavy-duty | Heavy-duty `heavy_duty`, Heavy-duty modular `heavy_duty_modular` |
+| Automotive | Sealed automotive `automotive` |
+| Panel | Plug-in terminal block `terminal_plug`, DIN rail bus `rail_bus` |
+| Power | IEC 60309 `iec_60309`, IEC 60320 C13/C14 `iec_c13`, IEC 60320 C19/C20 `iec_c19`, Domestic mains `domestic` |
+| D-sub | D-sub `dsub`, D-sub high-density `dsub_hd` |
+| Data | RJ45 `rj45`, RJ45 plug and socket `rj45_mated`, USB-A `usba`, USB-B `usbb`, USB-C `usbc` |
+| Coaxial | Coaxial `coaxial`, BNC `bnc`, SMA `sma` |
+| Fibre | Fibre LC `fibre_lc`, Fibre SC `fibre_sc`, Fibre ST `fibre_st`, Fibre MPO `fibre_mpo` |
+| Not listed | **Custom**: any name, typed (`custom:Hopper plug`) |
+
+The type gives the pin counts and the pin names offered first, and what each half is called on the BOM. None of them is a limit.
+A row of a count that has no ready-drawn half is drawn as single pins, 5 mm apart.
+
+## A type of your own
+
+A connector you use again can be saved as a type, under a name, in the project:
+
+- In the connector builder, once the pins have their names: **Save as type**, at the bottom. It keeps the type, the pin names, what each
+  pin carries, the pieces ticked and how it is drawn. The builder goes on, so the connector can still be placed.
+- In Properties, on any symbol of a connector, under **Notes and attributes**: **Save as type**. It keeps the part numbers filled in under **Parts (BOM)** as well.
+
+Next time it stands first among the types, under **This project**. Pick it and the builder shows its pins, descriptions and pieces, to
+change for this connector before it is placed. With one half, only that half's parts are taken.
+
+A type is a pattern: a connector takes a copy of it when it is placed. Renaming, replacing or deleting a type changes no connector already
+drawn. To change a type, save again under its name: the button then says **Replace**.
+
+Settings ▸ **Terminals and connectors** ▸ **Connector types saved in this project** lists them, with **Rename** and **Delete**. On the same page, **Connector:
+type first offered** is picked from the list of types, yours included, or **Custom…** and a name. When a type is deleted
+that is the one first offered, Plain is offered again.
+
+A name that is a listed type's already (`M12`, `Plain`, `Custom`) is refused. In Settings ▸ Standards they are the catalogue **Connector
+types**, where **Promote to standard** moves one into the project's standard ([styles](styles.md#style-catalogues)).
+
+## Pin descriptions
+
+What a pin carries (`CAN H`, `24 V supply`) is one text for the pin, on both halves. Type it in the builder, or later in Properties: on a
+pin's symbol, **Description**; on a whole half, **Pin descriptions**, a row for each pin. It shows when you hover the pin and in the
+[connector plan](reports.md#connector-plan). It stays with the pin when the pin is renamed. A blank one is left blank; no check asks for it.
+
+It is not on the drawing until you turn on Settings ▸ Standards ▸ **Connectors** ▸ **Pin descriptions on the drawing**: each pin's name is
+then followed by its description, along its wire.
+
 ## Read and change it
 
 - Hovering a pin shows its name with its half: `-X10.S:1`.
@@ -75,7 +132,7 @@ Single pins and pin pairs can also be placed from the symbol picker (`socket4`, 
 
 Settings ▸ Standards ▸ **Connectors** holds the separator between the tag and the half (`.`), the names
 of the socket and plug halves (`S`, `P`), the description of each family's
-halves, and the answers the maker offers first. Changing a half name changes every half tag, the hover,
+halves, and the answers the builder offers first. Changing a half name changes every half tag, the hover,
 the wire report and the BOM at once.
 
 A connector that belongs to a device (a sensor's own plug) is that device's [sub-part](devices.md#sub-parts):
@@ -98,6 +155,11 @@ time itself; two branches that each drew it give one when they are merged.
 A family or size row that is meant (an adapter between them) can be ignored like any other
 ([Checks](checks.md#ignoring-a-row)).
 
+## The connector plan
+
+**Terminals ▸ Connectors** lists every pin with what lands on its socket and on its plug, spare pins too, and puts the list on a page
+of the book: see [Connector plan](reports.md#connector-plan).
+
 ## Command window
 
 ```
@@ -108,10 +170,21 @@ connector {"device": "-X10", "layout": "pins", "line": [[x, y], [x, y]], "pin": 
 place {"symbol": "pinpair", "device": "<connector id>", "pin": "3", "at": [x, y]}
 pinlabel {"device": "<connector id>", "pin": "3", "to": "PE"}
 setprop {"device": "<connector id>", "key": "pins", "value": "9"}
+setprop {"device": "<connector id>", "key": "pin.3.description", "value": "CAN H"}
+connector {"family": "m12a", "pins": 5, "layout": "row", "at": [x, y], "descriptions": {"4": "CAN H", "5": "CAN L"},
+           "parts": {"socket": ["dust_cap"], "plug": ["hood", "crimp_contacts"]}}
+connectortype {"name": "Level sensor", "family": "m12a", "pins": 4, "descriptions": {"4": "Level signal"}, "parts": {"plug": ["hood"]}}
+connectortype {"name": "Level sensor", "device": "-X10", "replace": true}
+connector {"family": "Level sensor", "halves": "plug", "at": [x, y]}
+setstyle {"catalogue": "connector", "name": "Level sensor", "rename": "Tank sensor"}
+deletestyle {"catalogue": "connector", "name": "Tank sensor"}
 partset {"device": "-X10.S", "manufacturer": "Example Ltd", "manufacturer_part_no": "EX-9S"}
 setlocation {"device": "-X10.P", "value": "+FIELD"}
 setprop {"device": "<connector id>", "key": "rating.current", "value": "16 A"}
 ```
+
+`connector` with a saved type takes all of it; what the call gives itself wins: `descriptions` stand in place of the type's, `parts` are added to
+its own, and `leave_out` (`[1]`) leaves out its pieces by their number.
 
 `connector` also takes `rotation` (0, 90, 180 or 270; pins on wires lie along their wire, so 0 or 180, which turns
 them end for end), `swap` (the halves swapped, in a row or on each wire), `wire` (the one wire a pin lands on) and
@@ -120,7 +193,11 @@ pieces. Each call is one transaction.
 
 ## Limits
 
-- The maker offers more types (M8, heavy-duty, coded M12 variants, USB-C and others), hoods and
-  housings, and saving a type; these are greyed: not in the connector library yet.
-- Pin descriptions are not set in the maker; names are.
-- There is no connector plan report and no cordsets.
+- A type you save is in this project; there is no library of them to share between projects yet. The listed types are the same in every
+  project.
+- A one-piece type (a bulkhead) cannot be saved as a type: it has no pin names, descriptions or halves to keep.
+- The builder sets descriptions and pieces to buy for a new connector's first pins; a group added later, or a connector that is there
+  already, takes them in Properties.
+- A half of a type other than Plain, M12 and D-sub is drawn with the plain pin symbols.
+- There are no cordsets.
+- A bulkhead is not on the [connector plan](reports.md#connector-plan), which has a socket side and a plug side.

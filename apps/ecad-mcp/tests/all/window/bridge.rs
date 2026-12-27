@@ -22,6 +22,7 @@ use ecad_app::agent::controls as ac;
 use ecad_app::agent::panel as ap;
 use ecad_app::agent::{self, AgentState};
 use ecad_app::shell::app::App;
+use ecad_engine::agent::control::{QUIET, READ_AGAIN, TAKEN_BACK, another_has_control};
 use ecad_engine::cables::views::Settings;
 use ecad_mcp::bridge::Mode;
 use ecad_mcp::{EcadMcp, Options};
@@ -183,10 +184,23 @@ pub(crate) fn conductors(h: &mut H) -> usize {
     p.read(&mut t.cad.session, |p, _| p.ledger.document().routes().len()).unwrap()
 }
 
+/// Do `edit` as the person: with an agent in control, they take it back first and let the agent go on after.
+fn with_control<R>(h: &mut H, edit: impl FnOnce(&mut H) -> R) -> R {
+    let agent = h.state().agent.control.holder().is_some();
+    if agent {
+        h.state_mut().agent_control_toggle();
+    }
+    let r = edit(h);
+    if agent {
+        h.state_mut().agent_control_toggle();
+    }
+    r
+}
+
 /// A person's edit, through the ECAD command field.
 pub(crate) fn person_wire(h: &mut H, y: f64) {
     let line = format!("wire {}", wire(y));
-    let failed = h.state_mut().submit_command(&line);
+    let failed = with_control(h, |h| h.state_mut().submit_command(&line));
     assert!(failed.is_none(), "{failed:?}");
     h.run_steps(1);
 }
@@ -428,7 +442,7 @@ fn a_second_writer_reads_until_the_first_says_bye() {
     a.exec(&mut h, "wire", wire(0.0));
     let mut b = server(port, true, "second");
     let e = b.exec_refused(&mut h, "wire", wire(5.0));
-    assert_eq!(e, agent::not_writer("first"));
+    assert_eq!(e, another_has_control("first"));
     assert!(b.ok(&mut h, "ecad_project", json!({}))["head"].is_number());
     a.bye(&mut h);
     b.exec(&mut h, "wire", wire(5.0));
@@ -744,7 +758,8 @@ impl Live {
     /// A person's edit, through the app's command path (the ECAD command field's path).
     fn person_wire(&mut self, y: f64) -> Transaction {
         let n = self.log().len();
-        let e = self.h.state_mut().submit_command(&format!("wire {}", json!({"points": [[0.0, y], [60.0, y]]})));
+        let line = format!("wire {}", json!({"points": [[0.0, y], [60.0, y]]}));
+        let e = with_control(&mut self.h, |h| h.state_mut().submit_command(&line));
         assert!(e.is_none(), "{e:?}");
         self.h.run_steps(2);
         let log = self.log();
@@ -1105,7 +1120,7 @@ fn three_wires_by_the_agent_appear_in_the_agent_panel() {
     let conn = a.connection(Some(&mut live));
     assert_eq!(conn["mode"], json!("bridged"), "{conn}");
     assert_eq!(conn["port"], json!(live.port), "{conn}");
-    assert_eq!(conn["writer"], json!(true), "{conn}");
+    assert_eq!(conn["control"], json!("person"), "saying hello takes nothing: {conn}");
     assert_eq!(conn["app"]["writes"], json!(true), "{conn}");
     let start = live.log().len();
     let wires_before = live.wires();
@@ -1208,6 +1223,7 @@ fn a_person_between_two_agent_calls_is_the_user() {
     let tail = logged_authors(&log[log.len() - 3..]);
     assert_eq!(tail, vec![format!("agent {AGENT}"), "user".into(), format!("agent {AGENT}")]);
     // A person's mouse-driven wire (interactive, typed points) is the person's too.
+    live.h.state_mut().agent_control_toggle();
     for l in ["wire", "0,20", "60,20", ""] {
         let _ = live.h.state_mut().submit_command(l);
         live.h.run_steps(2);
@@ -1352,7 +1368,7 @@ fn an_agent_write_waits_five_seconds_then_is_refused_while_the_person_draws_a_wi
     // The hold runs on a simulated clock that moves only when the test says (the machine's load
     // decides nothing): it stands still until the write is in.
     let clock = ecad_app::agent::Clock::simulated();
-    live.h.state_mut().agent.clock = clock.clone();
+    live.h.state_mut().agent.use_clock(clock.clone());
     // The write is held, the icon says so, reads from another session are answered at once.
     a.send_line(&json!({"jsonrpc": "2.0", "id": 777, "method": "tools/call", "params": {"name": "execute", "arguments": {"command": "wire", "params": {"points": [[0, 5], [60, 5]]}}}}).to_string());
     let t0 = Instant::now();
@@ -1571,7 +1587,7 @@ fn an_agent_undoes_only_its_own_steps() {
     a.exec(&mut live, "redo", json!({}));
     assert_eq!(live.wires(), wires);
     // A redo of the person's undo is refused.
-    let _ = live.h.state_mut().submit_command("u");
+    with_control(&mut live.h, |h| h.state_mut().submit_command("u"));
     live.h.run_steps(2);
     let before = live.log();
     let m = a.exec_refused(&mut live, "redo", json!({}));
@@ -1657,20 +1673,22 @@ fn undo_session_asks_first_when_the_persons_steps_are_on_top() {
 // ============================================================================================
 
 #[test]
-fn pause_refuses_writes_until_resumed() {
+fn control_taken_back_refuses_writes_until_the_agent_may_go_on() {
     lock();
     let mut live = Live::new("write");
     let mut a = Agent::start(&mut live, AGENT, true);
     a.wire(&mut live, 0.0);
-    live.panel_click(ac::PAUSE);
+    live.h.key_press(eframe::egui::Key::F6);
+    live.h.run_steps(2);
     let before = live.log();
     let m = a.exec_refused(&mut live, "wire", json!({"points": [[0, 5], [60, 5]]}));
-    assert_eq!(m, "Refused: paused by the designer; nothing was changed.");
+    assert_eq!(m, TAKEN_BACK);
     assert_eq!(live.log(), before);
     assert!(a.ok(&mut live, "ecad_history", json!({})).is_object(), "reads continue");
     let state = live.state_text();
-    assert!(state.contains("paused"), "{state}");
-    live.click(ac::RESUME);
+    assert!(state.contains("you have control"), "{state}");
+    live.h.key_press(eframe::egui::Key::F6);
+    live.h.run_steps(2);
     a.wire(&mut live, 5.0);
     assert_eq!(live.log().last().unwrap().author, agent_author());
     a.close(Some(&mut live));
@@ -1690,7 +1708,7 @@ fn disconnect_ends_the_session_and_releases_the_writer() {
     assert_eq!(live.log(), before);
     let mut b = Agent::start(&mut live, "second", true);
     b.wire(&mut live, 10.0);
-    assert_eq!(live.log().last().unwrap().author, Author::Agent("second".into()), "the writer role was released");
+    assert_eq!(live.log().last().unwrap().author, Author::Agent("second".into()), "control was released");
     b.close(Some(&mut live));
     a.close(Some(&mut live));
 }
@@ -1707,7 +1725,7 @@ fn one_writer_at_a_time_the_second_reads_until_the_first_says_bye() {
     assert!(m.contains(&format!("another agent ({AGENT}) is changing this project; this session can read")), "{m}");
     assert_eq!(live.log(), before);
     assert!(b.ok(&mut live, "ecad_project", json!({})).is_object());
-    assert_eq!(b.connection(Some(&mut live))["writer"], json!(false));
+    assert_eq!(b.connection(Some(&mut live))["control"], json!("another_agent"));
     assert_eq!(record(&live.h).unwrap().others, 1);
     a.close(Some(&mut live));
     b.wire(&mut live, 5.0);
@@ -2043,83 +2061,85 @@ fn the_settings_page_shows_mode_port_and_status() {
     let _ = std::fs::remove_dir_all(&dir2);
 }
 
-// ============================================================================================
-// The writer lease
+// Control: it passes with the first write, and goes back after a quiet minute
 // ============================================================================================
 
-/// A live app on a simulated clock: the lease's minute passes when the test says.
-fn leased_app() -> (H, u16, ecad_app::agent::Clock) {
+/// A live app on a simulated clock: the quiet minute passes when the test says.
+fn timed_app() -> (H, u16, ecad_app::agent::Clock) {
     let (mut h, port) = live_app();
     let clock = ecad_app::agent::Clock::simulated();
-    h.state_mut().agent.clock = clock.clone();
+    h.state_mut().agent.use_clock(clock.clone());
+    h.run_steps(1);
     (h, port, clock)
 }
 
-/// The name of the session holding the writer role.
-fn writer_name(h: &H) -> Option<String> {
-    let a = &h.state().agent;
-    a.writer.as_ref().and_then(|w| a.sessions.get(w)).map(|s| s.name.clone())
+/// The name of the agent in control.
+fn in_control(h: &H) -> Option<String> {
+    h.state().agent.control.holder().map(|a| a.name)
 }
 
-/// A quiet writer with nobody waiting keeps the role, however long it is quiet (short of the
-/// session's own idle limit).
+/// An agent takes control with its first write, not by connecting or reading. Quiet for a minute it has it no more: the
+/// person can draw, and its next write takes control again.
 #[test]
-fn a_quiet_writer_with_nobody_waiting_keeps_the_role() {
-    let (mut h, port, clock) = leased_app();
+fn control_passes_with_the_first_write_and_goes_back_after_a_quiet_minute() {
+    let (mut h, port, clock) = timed_app();
     let mut a = server(port, true, "first");
+    a.ok(&mut h, "ecad_project", json!({}));
+    a.exec(&mut h, "project", json!({}));
+    assert_eq!(in_control(&h), None, "reading takes nothing");
     a.exec(&mut h, "wire", wire(0.0));
-    clock.advance(agent::WRITER_LEASE * 5);
+    assert_eq!(in_control(&h).as_deref(), Some("first"));
+    clock.advance(QUIET);
     h.run_steps(2);
-    assert_eq!(writer_name(&h).as_deref(), Some("first"));
-    a.exec(&mut h, "wire", wire(5.0));
-    assert_eq!(writer_name(&h).as_deref(), Some("first"), "still the writer");
+    assert_eq!(in_control(&h), None);
+    let mine = h.state_mut().submit_command(&format!("wire {}", wire(5.0)));
+    assert!(mine.is_none(), "the person draws: {mine:?}");
+    a.exec(&mut h, "wire", wire(10.0));
+    assert_eq!(in_control(&h).as_deref(), Some("first"));
 }
 
-/// A writer quiet for the lease loses the role when another agent asks to write: not a moment
-/// before. The waiting agent's write goes ahead and it is the writer; the panel shows it with the
-/// role's passing under Now; the one that lost it is told so at its next write, once.
+/// Another agent's write is refused while the first has control, not a moment less than the quiet minute; then it takes
+/// control, the panel shows it and says so, and the first is told once to read the project again.
 #[test]
-fn a_quiet_writer_loses_the_role_to_a_waiting_one_after_the_lease() {
-    let (mut h, port, clock) = leased_app();
+fn a_waiting_agent_takes_control_once_the_first_is_quiet() {
+    let (mut h, port, clock) = timed_app();
     let mut a = server(port, true, "first");
     a.exec(&mut h, "wire", wire(0.0));
     let mut b = server(port, true, "second");
     b.ok(&mut h, "ecad_project", json!({}));
-    clock.advance(agent::WRITER_LEASE - Duration::from_secs(1));
+    clock.advance(QUIET - Duration::from_secs(1));
     let early = b.exec_refused(&mut h, "wire", wire(5.0));
-    assert_eq!(early, agent::not_writer("first"), "a second before the lease: refused");
+    assert_eq!(early, another_has_control("first"), "a second before the minute: refused");
     clock.advance(Duration::from_secs(1));
     b.exec(&mut h, "wire", wire(5.0));
     h.run_steps(2);
-    assert_eq!(writer_name(&h).as_deref(), Some("second"), "the waiting agent has the role");
+    assert_eq!(in_control(&h).as_deref(), Some("second"));
     let v = h.state().agent_view().unwrap();
-    assert_eq!(v.agent, "second", "the panel shows the new writer");
+    assert_eq!(v.agent, "second", "the panel shows the agent in control");
     let note = v.role_note.clone().unwrap_or_default();
-    assert!(note.contains("first") && note.contains("second"), "Now says the role passed: {note}");
+    assert_eq!(note, "Control passed from first to second.");
     h.state_mut().set_agent_panel(true);
     h.run_steps(2);
     assert!(h.query_by_label(&note).is_some(), "shown in the Now section");
-    let lost = a.exec_refused(&mut h, "wire", wire(10.0));
-    assert_eq!(lost, agent::WRITER_LOST);
-    assert!(lost.contains("writer role lost") && lost.contains("Read the project again"));
-    let after = a.exec_refused(&mut h, "wire", wire(10.0));
-    assert_eq!(after, agent::not_writer("second"), "told once, then refused as any reader");
+    b.ok(&mut h, "hand_back", json!({}));
+    assert_eq!(a.exec_refused(&mut h, "wire", wire(10.0)), READ_AGAIN);
+    a.exec(&mut h, "wire", wire(10.0));
+    assert_eq!(b.exec_refused(&mut h, "wire", wire(15.0)), another_has_control("first"));
 }
 
-/// A writer that keeps calling never loses the role, however long another agent waits.
+/// An agent that keeps writing keeps control, however long another one waits.
 #[test]
-fn an_active_writer_never_loses_the_role() {
-    let (mut h, port, clock) = leased_app();
+fn an_agent_that_keeps_writing_keeps_control() {
+    let (mut h, port, clock) = timed_app();
     let mut a = server(port, true, "first");
     a.exec(&mut h, "wire", wire(0.0));
     let mut b = server(port, true, "second");
     for i in 1..=5 {
-        clock.advance(agent::WRITER_LEASE * 2 / 3);
-        a.ok(&mut h, "ecad_project", json!({}));
-        assert_eq!(b.exec_refused(&mut h, "wire", wire(f64::from(i) * 5.0)), agent::not_writer("first"), "round {i}");
+        clock.advance(QUIET * 2 / 3);
+        a.exec(&mut h, "wire", wire(f64::from(i) * 5.0));
+        assert_eq!(b.exec_refused(&mut h, "wire", wire(50.0)), another_has_control("first"), "round {i}");
     }
-    assert_eq!(writer_name(&h).as_deref(), Some("first"));
-    a.exec(&mut h, "wire", wire(40.0));
+    assert_eq!(in_control(&h).as_deref(), Some("first"));
 }
 
 /// An agent's change is answered once it is on the disk, and the window goes on meanwhile.

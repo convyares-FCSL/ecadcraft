@@ -40,10 +40,10 @@ pub(crate) const MAX_START_DIGITS: usize = 6;
 pub const BAD_START: &str = "A start number is 1 to 6 digits.";
 /// The refusal for deleting a panel layout page: it goes with its enclosure.
 pub const LAYOUT_PAGE: &str = "A panel layout page goes with its enclosure: delete the enclosure (deleteenclosure {\"location\": \"+CP1\"}).";
-/// Whether `deletepage` takes `page`: any page but a panel layout page (which goes with its enclosure). What is
-/// drawn on it goes with it, as erasing all of it would take it.
+/// Whether `deletepage` takes `page`: any page but a panel layout page (which goes with its enclosure), and the drilling drawing of a
+/// fitted plate. What is drawn on it goes with it, as erasing all of it would take it.
 pub fn deletable(doc: &Document, page: PageId) -> bool {
-    doc.pages().get(&page).is_some_and(|p| !matches!(p.kind, ecad_model::PageKind::PanelLayout { .. }))
+    doc.pages().get(&page).is_some_and(|p| !matches!(p.kind, ecad_model::PageKind::PanelLayout { .. }) || p.kind.plate().is_some())
 }
 
 /// Why a panel layout page is not duplicated.
@@ -58,8 +58,9 @@ pub fn not_copied(doc: &Document, page: PageId) -> Vec<&'static str> {
     };
     [
         (drawn(&|s| matches!(s, ecad_model::Subject::Cable(_))), "cables"),
-        (aid(|a| matches!(a, ecad_model::objects::aid::Aid::Continuation { .. })), "continuation arrows"),
+        (aid(|a| matches!(a, ecad_model::objects::aid::Aid::Continuation { .. })), "reference arrows"),
         (aid(|a| matches!(a, ecad_model::objects::aid::Aid::Box(_))), "location boxes"),
+        (aid(|a| a.as_outline().is_some()), "device outlines"),
         (doc.underlay_on(page).is_some(), "the background drawing"),
     ]
     .into_iter()

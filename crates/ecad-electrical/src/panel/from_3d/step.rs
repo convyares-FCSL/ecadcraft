@@ -13,7 +13,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use ecad_model::document::book::Book;
 use ecad_model::geometry::units::Mm;
 use ecad_model::objects::panel::in_3d::{DeviceIn3d, EnclosureIn3d, ItemIn3d, LinkTo3d, Picture, ShapeIn3d, SheetIn3d, WhyLeftOut};
-use ecad_model::objects::panel::{Anchor, Crop, DeviceSize, Face, FacePt, PanelItemKind, PanelPlacement, Size2, TrunkingStyle};
+use ecad_model::objects::panel::{Anchor, Crop, DeviceSize, Face, FacePt, PanelItemKind, PanelPlacement, Shows, Size2, TrunkingStyle};
 use ecad_model::objects::parts::PartLine;
 use ecad_model::objects::underlay::AssetHash;
 use ecad_model::{
@@ -250,7 +250,7 @@ impl Draft<'_> {
 
     fn new_item(&mut self, id: PanelItemId, face: Face, kind: Option<PanelItemKind>, said: ItemIn3d) {
         if let Some(kind) = kind {
-            self.items.insert(id, Some(PanelItem { enclosure: self.plan.enclosure, face, kind, note: None, in_3d: Some(said) }));
+            self.items.insert(id, Some(PanelItem { enclosure: self.plan.enclosure, face, kind, note: None, plate: None, in_3d: Some(said) }));
         }
     }
 
@@ -269,6 +269,7 @@ impl Draft<'_> {
             let mut after = PanelItem { in_3d: Some(said), ..before.clone() };
             if let PanelItemKind::CutOut { at, shape: own } = &mut after.kind {
                 if self.takes(of, What::Place) {
+                    after.plate = after.plate.filter(|_| after.face == *face);
                     (after.face, *at) = (*face, place.at);
                 }
                 if self.takes(of, What::Shape) {
@@ -322,7 +323,9 @@ impl Draft<'_> {
                         }
                     }
                 }
-                PanelItemKind::Rail { .. } | PanelItemKind::Trunking { .. } | PanelItemKind::CutOut { .. } => continue,
+                PanelItemKind::Rail { .. } | PanelItemKind::Trunking { .. } | PanelItemKind::CutOut { .. } | PanelItemKind::FittedPlate { .. } => {
+                    continue;
+                }
             }
             if after != *it {
                 changed.push((*id, Some(after)));
@@ -338,10 +341,11 @@ impl Draft<'_> {
         for id in crate::panel::pages_of(self.doc, self.plan.enclosure) {
             let Some(before) = self.doc.pages().get(&id) else { continue };
             let PageKind::PanelLayout { enclosure, scale, mut view } = before.kind else { continue };
-            view.crop = match view.crop {
+            let Shows::Part { crop, .. } = &mut view.shows else { continue };
+            *crop = match *crop {
                 Crop::Rail(r) => Crop::Rail(new(r)),
                 Crop::Rails { first, last } => Crop::Rails { first: new(first), last: new(last) },
-                c @ (Crop::Whole | Crop::Rect { .. }) => c,
+                Crop::Rect { .. } => continue,
             };
             let after = ecad_model::Page { kind: PageKind::PanelLayout { enclosure, scale, view }, ..before.clone() };
             if after != *before {
@@ -394,12 +398,15 @@ impl Draft<'_> {
             };
             let mut place = match here {
                 Some(f) if !taken => {
-                    let there = device_place(&f.place).same(&s.place);
+                    let there = device_place(&f.place).is_some_and(|p| p.same(&s.place));
                     let own = self.rail(f.place.rail, f.place.face);
                     PanelPlacement { rail: own.or_else(|| self.rail(s.rail, f.place.face).filter(|_| there)), ..f.place.clone() }
                 }
-                _ => PanelPlacement { face: *face, at: s.place.at, turn: s.place.turn, rail: self.rail(s.rail, *face), in_3d: None },
+                _ => PanelPlacement { face: *face, at: s.place.at, turn: s.place.turn, rail: self.rail(s.rail, *face), plate: None, in_3d: None },
             };
+            // The files have no word for a fitted plate: a device stays on its own while it stays on that face, on no rail.
+            let plate = here.filter(|f| f.place.face == place.face && place.rail.is_none()).and_then(|f| f.place.plate);
+            place.plate = plate;
             let view = in_3d.shape.map(|m| m.picture.view);
             place.in_3d = Some(Box::new(in_3d));
             self.views.extend(view);
@@ -548,6 +555,8 @@ impl Draft<'_> {
 /// What of panel item `it` becomes as run `r` on `face` is, where `takes` says so.
 fn run_becomes(it: &mut PanelItem, r: &DrawnRun, face: Face, takes: impl Fn(What) -> bool) {
     if takes(What::Place) {
+        // Its fitted plate is on the face it leaves.
+        it.plate = it.plate.filter(|_| it.face == face);
         it.face = face;
     }
     match &mut it.kind {
@@ -586,6 +595,6 @@ fn run_becomes(it: &mut PanelItem, r: &DrawnRun, face: Face, takes: impl Fn(What
                 take_part(part, &r.part);
             }
         }
-        PanelItemKind::CutOut { .. } | PanelItemKind::Dimension { .. } | PanelItemKind::Busbar { .. } => {}
+        PanelItemKind::CutOut { .. } | PanelItemKind::FittedPlate { .. } | PanelItemKind::Dimension { .. } | PanelItemKind::Busbar { .. } => {}
     }
 }

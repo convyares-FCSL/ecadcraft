@@ -413,6 +413,23 @@ impl TableSource for TerminalStripPlanSource {
         }
     }
 
+    /// A terminal's number is said beside a label of its own or its level's (`1.2 1.N`), and the jumper bars drawn beside it by
+    /// the terminals they join.
+    fn copied(&self, key: BlockKey, col: ColumnId) -> Option<String> {
+        let PlanRow::Block { row, term, bars, lanes, .. } = self.rows.get(&key)? else { return None };
+        match col {
+            POSITION => {
+                let number = term.level.as_ref().unwrap_or(&row.label);
+                Some(if *number == term.label { number.clone() } else { format!("{number} {}", term.label) })
+            }
+            JUMPER_BARS => {
+                let bars = bars.iter().map(|b| b.text.as_str());
+                Some(bars.chain(Some(lanes.text.as_str()).filter(|t| !t.is_empty())).collect::<Vec<_>>().join("; "))
+            }
+            _ => None,
+        }
+    }
+
     fn has_row_menu(&self) -> bool {
         self.writable
     }
@@ -565,8 +582,19 @@ pub struct TerminalStripPlanView {
     pending: Option<(BlockKey, ColumnId)>,
     /// The position to pick at the next sync: the one an edit made, moved or left in its place.
     pub(crate) pick: Option<(DeviceId, String)>,
+    /// The row a report page's line goes to, once the strip's rows are read.
+    pub(crate) wanted: Option<(DeviceId, PlanAt)>,
     /// Rebuilds and patched keys (tests).
     pub rebuilds: u64,
+}
+
+/// A row of a strip's plan, by what it is of.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum PlanAt {
+    /// Terminal row `n` of the strip.
+    Terminal(usize),
+    /// Accessory `n` between its terminals, counted from its start.
+    Accessory(usize),
 }
 
 impl Default for TerminalStripPlanView {
@@ -575,7 +603,7 @@ impl Default for TerminalStripPlanView {
         table.empty = tr!("reports.panel.no_terminal_strips_yet");
         // A group of rows per strip; no side captions: neither side is always the panel or the field.
         table.view.set_group(&TerminalStripPlanSource::default(), Some(STRIP));
-        Self { source: TerminalStripPlanSource::default(), table, built: None, read: 0, pending: None, pick: None, rebuilds: 0 }
+        Self { source: TerminalStripPlanSource::default(), table, built: None, read: 0, pending: None, pick: None, wanted: None, rebuilds: 0 }
     }
 }
 
@@ -593,6 +621,15 @@ impl TerminalStripPlanView {
             let at = self.source.by_strip.get(&c).into_iter().flatten().copied();
             let row = at.into_iter().find(|k| matches!(self.source.row(*k), Some(PlanRow::Block { row, .. }) if row.label == label));
             self.table.selection.set(row);
+        }
+        if let Some((c, at)) = self.wanted.take() {
+            let (block, n) = match at {
+                PlanAt::Terminal(n) => (true, n),
+                PlanAt::Accessory(n) => (false, n),
+            };
+            let of_kind = |k: &BlockKey| self.source.row(*k).is_some_and(|r| matches!(r, PlanRow::Block { .. }) == block);
+            let row = self.source.by_strip.get(&c).into_iter().flatten().copied().filter(of_kind).nth(n);
+            self.table.go_to(&self.source, row.as_slice());
         }
     }
 
@@ -701,7 +738,12 @@ impl TerminalStripPlanView {
                         out.push(ListAction::GoTo(pg, at));
                     }
                 }
-                TableEvent::Export(what) => crate::workspace::export(ui, what),
+                TableEvent::Export(what) => {
+                    if let ecad_widgets::table::export::Export::Cells(cells, _) = &what {
+                        out.push(ListAction::Copied(cells.clone()));
+                    }
+                    crate::workspace::export(ui, what);
+                }
                 TableEvent::Button { key, col, .. } => {
                     if let Some(PlanRow::Block { row, .. }) = self.source.row(key) {
                         out.extend(open_on(row, col).map(ListAction::JoinEnd));

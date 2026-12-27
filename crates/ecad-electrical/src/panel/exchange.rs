@@ -95,7 +95,7 @@ pub struct ExchangeProject {
 }
 
 /// A face of an enclosure as both files of the 3D link write it: one word of a closed list. Left and right are as seen from
-/// the front. ECAD places on the plate and the door only.
+/// the front. Of ECAD's faces the files have the plate and the outside of the door only.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum EnclosureFace {
@@ -112,17 +112,17 @@ impl EnclosureFace {
     pub fn placed_on(self) -> Option<Face> {
         match self {
             EnclosureFace::Plate => Some(Face::Plate),
-            EnclosureFace::Door => Some(Face::Door),
+            EnclosureFace::Door => Some(Face::DoorOutside),
             EnclosureFace::Left | EnclosureFace::Right | EnclosureFace::Top | EnclosureFace::Bottom => None,
         }
     }
-}
 
-impl From<Face> for EnclosureFace {
-    fn from(f: Face) -> EnclosureFace {
+    /// The word of the files for `f`; `None` for a face they do not have: the inside of the door, and the walls.
+    pub fn of(f: Face) -> Option<EnclosureFace> {
         match f {
-            Face::Plate => EnclosureFace::Plate,
-            Face::Door => EnclosureFace::Door,
+            Face::Plate => Some(EnclosureFace::Plate),
+            Face::DoorOutside => Some(EnclosureFace::Door),
+            _ => None,
         }
     }
 }
@@ -275,7 +275,7 @@ pub struct ExchangeDevice {
     pub cut_out: Option<ExchangeShape>,
     /// A terminal strip's width per position.
     pub pitch: Option<f64>,
-    /// Its footprint; `null` when it is not in panel yet.
+    /// Its footprint; `null` when it is not in panel yet, or is on a face the file has no word for ([`EnclosureFace::of`]).
     pub placement: Option<ExchangePlacement>,
 }
 
@@ -396,8 +396,9 @@ fn device_order(a: &(DeviceId, Option<String>), b: &(DeviceId, Option<String>)) 
 
 fn exchange_device(doc: &Document, enclosure: &str, location: LocationId, id: DeviceId, d: &Device) -> ExchangeDevice {
     let sheet = &*d.datasheet;
-    let placement = crate::panel::footprint_of(doc, id).map(|f| ExchangePlacement {
-        face: f.place.face.into(),
+    let placed = crate::panel::footprint_of(doc, id).and_then(|f| Some((EnclosureFace::of(f.place.face)?, f)));
+    let placement = placed.map(|(face, f)| ExchangePlacement {
+        face,
         at: [f.place.at.x.0, f.place.at.y.0],
         turn: match f.place.turn {
             ecad_model::objects::panel::QuarterTurn::R0 => 0,
@@ -423,7 +424,8 @@ fn exchange_device(doc: &Document, enclosure: &str, location: LocationId, id: De
             let front = crate::panel::footprint_size(doc, id).size;
             [front.width.0, front.height.0, s.depth.0]
         }),
-        mounting: sheet.mounting,
+        // The files have no word for a wall.
+        mounting: sheet.mounting.filter(|m| *m != Mounting::Wall),
         cut_out: sheet.cut_out.as_ref().map(ExchangeShape::of),
         pitch: sheet.pitch.map(|p| p.0),
         placement,
@@ -460,12 +462,12 @@ pub fn export(doc: &Document, project: ProjectId, e: EnclosureId) -> Result<Pane
     let numbered = run_names(doc, e).into_iter().map(|(id, _)| id);
     let others = doc.panel_items().iter().filter(|(_, i)| i.enclosure == e && matches!(i.kind, PanelItemKind::CutOut { .. })).map(|(id, _)| *id);
     for id in numbered.chain(others) {
-        let Some(item) = doc.panel_items().get(&id) else { continue };
+        let Some((item, face)) = doc.panel_items().get(&id).and_then(|it| Some((it, EnclosureFace::of(it.face)?))) else { continue };
         match &item.kind {
             PanelItemKind::Rail { from, length, axis, profile, part } => runs.push(ExchangeRun::Rail {
                 id: item_text(id),
                 enclosure: enclosure.clone(),
-                face: item.face.into(),
+                face,
                 from: [from.x.0, from.y.0],
                 length: length.0,
                 axis: *axis,
@@ -475,7 +477,7 @@ pub fn export(doc: &Document, project: ProjectId, e: EnclosureId) -> Result<Pane
             PanelItemKind::Trunking { from, length, axis, width, depth, style, part, .. } => runs.push(ExchangeRun::Trunking {
                 id: item_text(id),
                 enclosure: enclosure.clone(),
-                face: item.face.into(),
+                face,
                 from: [from.x.0, from.y.0],
                 length: length.0,
                 axis: *axis,
@@ -487,13 +489,13 @@ pub fn export(doc: &Document, project: ProjectId, e: EnclosureId) -> Result<Pane
             PanelItemKind::CutOut { at, shape } => cut_outs.push(ExchangeCutOut {
                 id: item_text(id),
                 enclosure: enclosure.clone(),
-                face: item.face.into(),
+                face,
                 at: [at.x.0, at.y.0],
                 shape: ExchangeShape::of(shape),
                 note: text_of(&item.note),
             }),
-            // A busbar is not in the exchange format yet.
-            PanelItemKind::Dimension { .. } | PanelItemKind::Busbar { .. } => {}
+            // A busbar and a fitted plate are not in the exchange format yet.
+            PanelItemKind::Dimension { .. } | PanelItemKind::Busbar { .. } | PanelItemKind::FittedPlate { .. } => {}
         }
     }
     if runs.len() > MAX_RUNS || cut_outs.len() > MAX_RUNS {
@@ -521,6 +523,16 @@ pub fn export(doc: &Document, project: ProjectId, e: EnclosureId) -> Result<Pane
     };
     x.fingerprint = fingerprint(&x)?;
     Ok(x)
+}
+
+/// What is on the faces of enclosure `e` that the files have no word for ([`EnclosureFace::of`]): its devices, which an export gives no
+/// place, and its rails, trunking runs and cut-outs, which it leaves out.
+pub fn on_other_faces(doc: &Document, e: EnclosureId) -> (usize, usize) {
+    let other = |f: Face| EnclosureFace::of(f).is_none();
+    let items = doc.panel_items().values().filter(|it| it.enclosure == e && other(it.face));
+    let taken = |k: &PanelItemKind| !matches!(k, PanelItemKind::Dimension { .. } | PanelItemKind::Busbar { .. } | PanelItemKind::FittedPlate { .. });
+    let drawn = items.filter(|it| taken(&it.kind)).count();
+    (crate::panel::placed(doc, e).iter().filter(|(_, f)| other(*f)).count(), drawn)
 }
 
 fn to_value(x: &PanelExchange) -> Result<Value, CmdError> {

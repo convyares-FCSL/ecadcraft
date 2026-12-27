@@ -78,11 +78,11 @@ const PERSISTED_KINDS: &[(&str, &str, Severity)] = &[
     ("drawn-away", "End drawn away from its connection point", Severity::Warning),
     ("single-point", "Net with a single connection point", Severity::Warning),
     ("unconnected", "Connection point not connected", Severity::Note),
-    ("lonely-continuation", "Continuation without partner", Severity::Note),
+    ("lonely-continuation", "Reference without partner", Severity::Note),
     ("arrow-landed-twice", "Arrow with wires on both its tail and its tip", Severity::Warning),
     ("mixed-potentials", "Mixed potentials in one net", Severity::Note),
     ("unnumbered", "Unnumbered nets", Severity::Note),
-    ("unknown-name", "Continuation name not a potential", Severity::Warning),
+    ("unknown-name", "Reference name not a potential", Severity::Warning),
     ("duplicate-tag", "Two cables share a tag", Severity::Error),
     ("provisional-tag", "Provisional tag", Severity::Warning),
     ("provisional-wires", "Wire numbers provisional", Severity::Warning),
@@ -90,6 +90,7 @@ const PERSISTED_KINDS: &[(&str, &str, Severity)] = &[
     ("function-unused", "Function used by none of its symbols", Severity::Warning),
     ("designation-missing", "Function or location no longer in the list", Severity::Warning),
     ("two-heads", "A device with two heads", Severity::Warning),
+    ("outline-alone", "Outline of a device that is gone", Severity::Warning),
     ("box-crosses", "Location box outline crosses itself", Severity::Warning),
     ("boxes-overlap", "Location boxes overlap without nesting", Severity::Note),
     ("box-other-branch", "Location box inside a box of another branch", Severity::Note),
@@ -196,7 +197,7 @@ fn every_check_kind_is_in_the_table_once_and_keeps_its_words() {
         assert_eq!((k.words(), k.severity()), (*words, *severity), "{name}");
     }
     // The table's length, so a row removed by mistake fails here.
-    assert_eq!(PERSISTED_KINDS.len(), 107);
+    assert_eq!(PERSISTED_KINDS.len(), 108);
 }
 
 /// Each whole-project check source keeps its rows under a key of its own.

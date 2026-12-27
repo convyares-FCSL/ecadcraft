@@ -109,8 +109,8 @@ mod tests {
     fn row(device: Device, at: usize) -> Option<String> {
         let mut doc = Document::default();
         doc.edit_parts(|p| {
-            for (i, (code, parent)) in (1u128..).zip(PLACES) {
-                p.project.locations.push(ListEntry { parent: parent.map(LocationId), ..ListEntry::new(LocationId(i), code.parse().unwrap()) });
+            for (i, (tag, parent)) in (1u128..).zip(PLACES) {
+                p.project.locations.push(ListEntry { parent: parent.map(LocationId), ..ListEntry::new(LocationId(i), tag.parse().unwrap()) });
             }
             for i in [1, 2] {
                 let size = Size3 { width: Mm(600.0), height: Mm(800.0), depth: Mm(250.0) };

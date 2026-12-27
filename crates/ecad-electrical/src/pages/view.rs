@@ -105,9 +105,11 @@ fn extend(set: &mut PageSet, pages: impl IntoIterator<Item = PageId>) {
     }
 }
 
-/// The pages of `s`'s representations in `doc`.
+/// The pages of `s`'s representations in `doc`, and of a device's outlines, which say its tag.
 fn subject_pages(doc: &Document, s: Subject) -> impl Iterator<Item = PageId> + '_ {
-    doc.representations_of(s).map(|(_, r)| r.page)
+    let outlines = if let Subject::Device(c) = s { doc.outlines_of(c) } else { Vec::new() };
+    let drawn = outlines.into_iter().flat_map(|a| doc.representations_of(Subject::Aid(a)));
+    doc.representations_of(s).chain(drawn).map(|(_, r)| r.page)
 }
 
 /// The pages where the routes landing on connection points `points` are drawn (a wire's labels),

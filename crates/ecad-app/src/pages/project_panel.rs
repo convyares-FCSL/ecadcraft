@@ -265,6 +265,8 @@ pub enum Action {
     UpdateFrom3d(ecad_model::EnclosureId),
     /// Detach this enclosure from 3D, or let it follow 3D again.
     LinkTo3d(ecad_model::EnclosureId, ecad_model::objects::panel::in_3d::LinkTo3d),
+    /// The warning level and the diversity groups: Settings ▸ Panel, power and ratings.
+    OpenPowerSettings,
     /// **Open potentials**: Wiring ▸ Potentials.
     OpenPotentials,
 }
@@ -645,6 +647,20 @@ impl ProjectPanel {
     /// Scroll `page`'s row into view on the next frame.
     pub fn reveal(&mut self, page: PageId) {
         self.reveal = self.index_of(page);
+    }
+
+    /// Pick `page`'s row and scroll it into view on the next frame.
+    pub(crate) fn pick(&mut self, page: PageId) {
+        // A search may hide it, or a folded folder.
+        if let Some(i) = self.index_of(page).filter(|i| !self.visible.contains(&Vis::Page(*i))) {
+            self.find.clear();
+            self.folded.clear();
+            self.relayout();
+            debug_assert!(self.visible.contains(&Vis::Page(i)));
+        }
+        self.reveal(page);
+        self.cursor = self.index_of(page);
+        self.armed = true;
     }
 
     /// The row the header's Move and Preview act on: the cursor row, else the active row.

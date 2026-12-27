@@ -468,6 +468,7 @@ pub fn status_word(s: &BranchStatus) -> &'static str {
 pub fn kind_word(k: TxKind) -> &'static str {
     match k {
         TxKind::Edit => "edit",
+        TxKind::Restore => "restore",
         TxKind::Undo { .. } => "undo",
         TxKind::Redo { .. } => "redo",
         TxKind::Merge { .. } => "merge",
@@ -528,6 +529,7 @@ pub fn tx_kind(tx: &Transaction, log: &[Transaction]) -> String {
     let seq_of = |id: ecad_model::TxId| log.iter().find(|t| t.id == id).map_or_else(|| id.short(), |t| format!("#{}", t.seq));
     match tx.kind {
         TxKind::Edit => "edit".into(),
+        TxKind::Restore => "restore".into(),
         TxKind::Undo { of } => format!("undo of {}", seq_of(of)),
         TxKind::Redo { of } => format!("redo of {}", seq_of(of)),
         TxKind::Merge { source, source_head, .. } => {

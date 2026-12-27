@@ -210,12 +210,12 @@ check_kinds! {
     SupplyShorted = "supply-shorted", Faults, Error, "Supply with its outputs joined";
     /// A DC device's + on a return, or its - on a line.
     Reversed = "reversed", Faults, Error, "DC device connected the wrong way round";
-    LonelyContinuation = "lonely-continuation", Wires, Note, "Continuation without partner";
+    LonelyContinuation = "lonely-continuation", Wires, Note, "Reference without partner";
     /// An arrow with a wire on its tail and another on its tip (a wire lands on one place of an arrow, never both).
     ArrowLandedTwice = "arrow-landed-twice", Wires, Warning, "Arrow with wires on both its tail and its tip";
     MixedPotentials = "mixed-potentials", Wires, Note, "Mixed potentials in one net";
     Unnumbered = "unnumbered", Wires, Note, "Unnumbered nets", count;
-    UnknownName = "unknown-name", Wires, Warning, "Continuation name not a potential";
+    UnknownName = "unknown-name", Wires, Warning, "Reference name not a potential";
     /// Two cables, or a cable and a device, share a tag (one namespace).
     DuplicateTag = "duplicate-tag", Devices, Error, "Two cables share a tag";
     /// A provisional tag.
@@ -242,6 +242,8 @@ check_kinds! {
     BusbarNotDrawn = "busbar-not-drawn", Devices, Note, "Busbar not drawn";
     /// A location box outline crosses itself.
     BoxCrosses = "box-crosses", Devices, Warning, "Location box outline crosses itself";
+    /// A device's outline whose device is no longer in the project.
+    OutlineAlone = "outline-alone", Devices, Warning, "Outline of a device that is gone";
     /// Two location boxes overlap without nesting.
     BoxesOverlap = "boxes-overlap", Devices, Note, "Location boxes overlap without nesting";
     /// A location box inside a box of another branch of the project's locations.
@@ -488,7 +490,11 @@ check_kinds! {
     /// Two footprints on one rail overlap.
     RailOverlap = "rail-overlap", Panel, Warning, "Devices overlap on a rail";
     /// A footprint, run or cut-out not wholly on its face.
-    OffFace = "off-face", Panel, Warning, "Off the plate or door";
+    OffFace = "off-face", Panel, Warning, "Off its side";
+    /// A face of an enclosure with something on it that no page shows (one row per face).
+    FaceNotShown = "face-not-shown", Panel, Warning, "Side on no page";
+    /// Two things on different faces of an enclosure that would be in one place with its door shut, or one that reaches through the door.
+    DepthClash = "depth-clash", Panel, Warning, "Things meet with the door shut";
     /// Two footprints overlap off a shared rail, or a footprint overlaps a run.
     FootprintOverlap = "footprint-overlap", Panel, Warning, "Footprints overlap";
     /// A footprint whose device has another location than its enclosure.

@@ -54,9 +54,9 @@ identity, kept when its wire is rewritten (its `WireId` changes), and `NumberBy:
 | --- | --- |
 | **conductor** | One electrical connection with two ends, A and B, each attached to a connection point or loose. The model object behind a wire. |
 | **wire** | A conductor as drawn: its route on a page. Continued on another page, the same conductor has a route there too. |
-| **net** | Everything electrically joined: connection points linked by conductors, continuations with the same name, and bridges inside a device. Derived from the attachments, never stored; crossings never join; a line that ends on another line (a T) joins it. |
+| **net** | Everything electrically joined: connection points linked by conductors, reference arrows with the same name, and bridges inside a device. Derived from the attachments, never stored; crossings never join; a line that ends on another line (a T) joins it. |
 | **junction** | The dot drawn where a line ends on another line (a T). Drawn from the lines, never stored, and not a connection point. |
-| **continuation** | An arrow with a name (`24V`) where a net leaves a page. All continuations with one name are one net. |
+| **reference arrow** | An arrow with a name (`24V`) where a net leaves a page. All reference arrows with one name are one net. Files and commands call it `continuation`. |
 | **potential** | What a wire carries for numbering and defaults: `L`, `L1`…`L3`, `N`, `PE`, `24V`, `0V`. It sets the number prefix, colour and cross-section. Several nets share one potential (`24V-01`, `24V-02`). |
 | **wire number** | The number a net carries and every one of its conductors shows (`24V-07`). Automatic, or **fixed** by hand. Stored on the conductors once issued, so adding a wire never renumbers others. |
 | **wire type** | A library entry a wire refers to: its potential, size, colours, insulation, part, rating and drawn line. Built-in types (L, L1–L3, N, PE, 230 V AC L/N, 24 V, 0 V, signal, analogue) can be edited; standards and projects add their own. How its line and its label look is part of it: there is no separate wire style. In code the record is a `WireType`; a wire's choice is `wire.type`. |
@@ -71,7 +71,7 @@ identity, kept when its wire is rewritten (its `WireId` changes), and `NumberBy:
 | **drawing order** | Page in book order, then column, then row of the sheet grid, then top to bottom and left to right inside a cell. Renumber and Finalise number in it. |
 | **fixed** | A tag or wire number chosen by hand that Renumber and Finalise never change (`F`). Typing a tag fixes it. |
 | **provisional tag** | A placeholder tag (`-K?3`, `-W?1`, wire `24V-?`) that **Finalise numbering** replaces. Not issued. |
-| **cable reference** | Where a cable leaves one page and continues on another, shown as the other end's page and zone on its sheet (`105/B3` in a new project). An end with no other end is an **orphan** (`?`). |
+| **cable reference** | Where a cable leaves one page (To) or arrives on another (From), linked to its other end and shown as the other end's page and zone on its sheet (`105/B3` in a new project). An end with no other end is an **orphan** (`?`). |
 
 ## Pages
 
@@ -104,10 +104,11 @@ identity, kept when its wire is rewritten (its `WireId` changes), and `NumberBy:
 | **function** | What a device is for (`=F1`, `=PUMPS`), the IEC 81346 `=` aspect. Stored on the device and set by you; a function box or page function proposes it when you place or move a symbol. Functions are a tree: one can be inside another. Renaming one in Devices ▸ Structure renames it everywhere. |
 | **location** | Where a device physically is (`+CP1`, `+FIELD`), the IEC 81346 `+` aspect. Stored on the device and set by you; a location box or page location proposes it when you place or move a symbol. A part of a device (a connector half, a field device's cabinet-side terminal blocks) may have its own. Locations are a tree: one can be inside another. Renaming one in Devices ▸ Structure renames it everywhere. |
 | **full designation** | A location or function with every level above it, from the top down: `+SITE+ROOM+CP1`, `=PLANT=PUMPS`. What is shown and typed; never stored. |
-| **level** (of a designation) | One location or function of the tree, named by its own code (`+CP1`). At most 8 levels deep. A terminal block's level is another thing (below). |
+| **level** (of a designation) | One location or function of the tree, named by its own tag (`+CP1`). At most 8 levels deep. A terminal block's level is another thing (below). |
 | **revision cloud** | A closed outline of arcs round a change, with a triangle that names the revision it marks. |
-| **location box** | A dashed rectangle or closed polyline labelled `+…` (a function box: dash-dot, `=…`) on a page. It proposes its location or function for the symbols placed or moved into it; it never changes a device by itself. Innermost wins. |
-| **report** | A table derived from the project (BOM, wire list, cable schedule). Its rows are never stored. What a list of wires, cables, cable types, wire types or fuses shows (`Report`: columns, filter, sort, group and place) is stored once it is changed from the ready-made one. What is chosen on the list on screen is the person's own and changes a report only by **Add to project** or **Update page**. |
+| **location box** | A dash-dot rectangle or closed polyline on a page, labelled with its location (`+…`), its function (`=…`; then also called a function box) or both. It proposes its location or function for the symbols placed or moved into it; it never changes a device by itself. Innermost wins. |
+| **device outline** | A frame on a page round what belongs to one device (a drive drawn in pieces, a PLC card's channels), carrying the device's tag. A drawing aid: not a symbol of the device and not a second device. |
+| **report** | A table derived from the project (BOM, wire list, cable schedule). Its rows are never stored. What a list of wires, cables, cable types, wire types, connector pins, parts or fuses shows (`Report`: columns, filter, sort, group and place) is stored once it is changed from the ready-made one. What is chosen on the list on screen is the person's own and changes a report only by **Add to project** or **Update page**. |
 | **Print Book** | One PDF of every page (or a folder, or a page list) in book order, generated pages included. |
 
 ## Terminal strips and cables
@@ -120,6 +121,9 @@ identity, kept when its wire is rewritten (its `WireId` changes), and `NumberBy:
 | **core offer** | The cores a cable has: its **Cores** (`7`, `7G`, `5X`, `BN,BK,GY,BU,GNYE`), else read from its type (`7G1.5` → `7G`: cores 1–6 and green-yellow). |
 | **used / spare / over core** | A core a wire of the cable takes / offered and not taken / a wire beyond the offer. A new wire added to a cable takes the next spare core. |
 | **terminal plan** | Per strip, one row per position (drawn and spare): each clamp's targets, wire numbers, cables and cores, jumper bars, bridges and place. Derived, shown in Reports ▸ Terminals and on a generated **Terminal plan** page. |
+| **terminal list** | A report: one row per terminal of every strip, with what lands on each clamp at its two sides, a line for each wire. |
+| **device list** | A report: one row per device, drawn or not, with its part and where it is drawn. |
+| **connector plan** | The report with a row for each pin of a connector: what lands on its socket at the left, on its plug at the right. |
 | **cable schedule** | The report that lists every cable with its type, part, cores, used and spare, its two ends and its length. Each cable's cores are a file of their own. |
 
 ## Panel layout
@@ -128,14 +132,20 @@ identity, kept when its wire is rewritten (its `WireId` changes), and `NumberBy:
 | --- | --- | --- |
 | **enclosure** | `Enclosure` | The cabinet or box at one location (`+CP1`): its outer size, its mounting plate and its door. At most one enclosure per location entry. |
 | **mounting plate** (plate) | `Face::Plate` | The plate inside the enclosure that rails, trunking and devices are fixed to, drawn seen from the front. |
-| **door** | `Face::Door` | The enclosure's door, drawn seen from outside (as the operator sees it): pilot lights, push buttons, meters, the handle. |
-| **face** | `Face` | The plate or the door. Every position on a panel layout page is in millimetres on one face, from its bottom-left corner. |
-| **panel layout page** | `PageKind::PanelLayout` | The page that draws one enclosure's plate and door at a scale (`1:4`). One per enclosure. |
+| **door** | `Face::DoorOutside`, `Face::DoorInside` | The enclosure's door, seen from outside (as the operator sees it): pilot lights, push buttons, meters, the handle; or from inside, where they are wired. |
+| **wall** | `Face::is_wall` | The left side, the right side, the top, the bottom or the back of the enclosure, seen from outside or (but for the back) from inside. |
+| **face** (side) | `Face` | One of the twelve sides things are placed on: the plate, and the door and the walls from outside and from inside. Every position on a panel layout page is in millimetres on one face, from its bottom-left corner. |
+| **panel layout page** | `PageKind::PanelLayout` | The page that draws one enclosure at a scale (`1:4`): whole faces, or a part of one. One of an enclosure's pages is its **overview**, which holds the footprints. |
+| **view** | `View`, `ViewSet` | One face as a page of whole faces shows it. The person ticks which a page has; their order is fixed. |
 | **footprint** | `Role::Footprint` | A device's outline on a panel layout page, at its real size: another representation of the same device, never a second device. |
-| **panel item** | `PanelItem` | Something drawn on a face that is not a device: a rail, a trunking run, a cut-out or a dimension. |
+| **depth view** | `View::Depth`, `DepthFrom` | The cabinet cut open, seen from its left or right: the plate, the door and what stands on both, worked out from sizes. |
+| **plate to door** | `Enclosure::room` | The room inside an enclosure: from the front of the mounting plate to the shut door. |
+| **depth behind** | `Datasheet::behind` | How far a device in a door or a wall reaches behind it; datasheets call it the installation depth. |
+| **panel item** | `PanelItem` | Something drawn on a face that is not a device: a rail, a trunking run, a cut-out, a fitted plate or a dimension. |
 | **rail** | `PanelItemKind::Rail` | A DIN rail run (TS35 × 7.5, TS35 × 15, TS15). Devices that mount on a rail sit on it. |
 | **trunking** | `PanelItemKind::Trunking` | A wiring duct run with a width, a depth and a type (slotted, closed, tray). |
-| **cut-out** | `PanelItemKind::CutOut`, `Datasheet::cut_out` | A hole in the plate or door: drawn by hand (fan, gland plate, handle) or from a door device's datasheet (a 22.5 mm push-button hole). |
+| **cut-out** | `PanelItemKind::CutOut`, `Datasheet::cut_out` | A hole in the plate or door: drawn by hand (fan, handle, the opening behind a gland plate) or from a door device's datasheet (a 22.5 mm push-button hole). |
+| **fitted plate** | `PanelItemKind::FittedPlate`, `PlateUse` | A loose plate screwed to a face: a **gland plate**, a **connector plate** or a **side mounting plate**. What is put on it names it and moves with it. |
 | **datasheet values** | `Datasheet` | The typed values from a device's datasheet that the drawing and Power need: its size, how it mounts, its door cut-out, a terminal strip's pitch, and its power values. Typed on the device until the parts catalogue. |
 | **consumable** | `OnBom::Consumables` | What is cut or used up and bought for the job, listed in the BOM's own group: a rail, trunking run, busbar and a wire type's ferrule by what they are, anything else by its tick (labels, cable ties). |
 | **stock length** | `PartLine::stock_length` | The length one piece of a part is sold in, when it is cut to length: a 2 m DIN rail. The lengths made from it are its **cuts**. |
@@ -160,7 +170,8 @@ identity, kept when its wire is rewritten (its `WireId` changes), and `NumberBy:
 | **capacity** (A, W; a backplane's in mA) | `SourceBudget::capacity`, `EnclosureBudget::capacity` | What a conductor can carry, or a source can give, for as long as it is asked: a wire's or a cable's, as its rating works it out; a source's rated current, derated where typed. Of an enclosure, the heat it can lose: its W/K together times (inside limit − ambient). |
 | **current drawn** (A; from a backplane in mA) | `current_drawn` | What a load takes when running. Of a source, a wire or a cable: what the loads on it take together, after diversity, in the most loaded line. |
 | **load** (%) | `load()` | The current drawn against the capacity; of an enclosure, its heat loss against its capacity: **heat load (%)** in the Panels list. |
-| **heat loss** (W) | `heat_loss` | The heat a device gives off: typed at its rated load, from its datasheet, and scaled to its load where that is known. Of an enclosure: its devices' together. |
+| **heat loss** (W) | `heat_loss` | The heat a device gives off: typed at its rated load, from its datasheet, and scaled to its load where that is known. Of an enclosure: its devices' and its other loads' together. |
+| **other load** (W) | `OtherLoad` | Heat in an enclosure that no device of the project gives off, typed on the enclosure with a few words of what it is. |
 | **inrush** (A) | `inrush` | The short current at switch-on, the whole of it. Of a source: the current drawn while its largest load switches on, or all of them when the project says so. |
 | **boost** (A) | `PowerValues::boost` | What a source gives for a short time above its rating. |
 | **spare** (A) | — | Capacity minus current drawn. |
@@ -168,7 +179,10 @@ identity, kept when its wire is rewritten (its `WireId` changes), and `NumberBy:
 | **warn level** | `power.warn_level` | The share of capacity above which a source is reported (80 % unless the project says otherwise). |
 | **potential kind** | `PotentialKind` | Whether a potential is a **line** (carries current out: `L1`, `24V`), a **return** (`N`, `0V`) or **earth** (`PE`). A DC line's voltage has its sign, and a return is at 0 V. The kind and the voltage are filled in from the name when a potential is made. Power walks only line potentials and those with no kind. |
 | **fed by** | `PotentialDef::fed_by` | The device typed as feeding a potential, for its nets that reach no source on their own wires. |
-| **power values** | `PowerValues` | The power part of a device's datasheet values: heat loss, current drawn, inrush, boost, derating, a fan's airflow or a heater's power, its diversity group. |
+| **power values** | `PowerValues` | The power part of a device's datasheet values: heat loss, current drawn, inrush, boost, derating, what it is of a cooler or heater with its figures, its diversity group. |
+| **cooling or heating** | `Climate` | What a device does to the air of its enclosure: a fan, a filter fan, a heater, an air conditioner, a heat exchanger or a custom one, with the figures of its datasheet. |
+| **cooling power** (W) | `CoolingPower` | The heat an air conditioner takes out, at the inside and ambient temperatures its datasheet states it at. |
+| **cooling per kelvin** (W/K) | `ClimateFigure::CoolingPerKelvin` | The heat an exchanger takes out for each kelvin the inside is above the ambient. |
 
 | **installation** | `Installation` | How an enclosure stands: on a wall or free-standing, each side free or against a neighbour or wall. Not a device's **mounting**. |
 | **heat transfer** | `HeatTransfer` | What an enclosure loses per kelvin: an entry of the project's heat-transfer table (W/m²K, from the enclosure's manufacturer) times its free surface, or typed for the whole enclosure (W/K). |
@@ -217,7 +231,7 @@ The full definitions and their rules are in [PLC](../design/plc.md).
 | **channel number** | The channel's index shown from the slot's first number (0 or 1): `channel 3`. |
 | **address** | What the PLC program calls the channel: automatic by slot and channel (`I2.3`, `%IX2.3`, `I:3/03`), or typed. |
 | **used**, **reserved**, **spare** | A channel with a wire on any of its terminals; one with no wire but a description or a PLC variable; one with none of them. |
-| **I/O list** | One row per channel of every slot, under its node and slot: address, PLC variable, description, signal, safe state, terminal, what it goes to, page. |
+| **I/O list** | A report: one row per channel of every slot, under its slot and node: address, PLC variable, description, signal, safe state, terminal, what it goes to, page. |
 | **network cable** | A cable of the project with an end at a network port of each of two devices. The network page is drawn from them. |
 | **I/O test sheet** | One row per channel in address order, with a box to tick, room for initials and a date, and signatures at the end. |
 
@@ -231,6 +245,7 @@ The full definitions and their rules are in [PLC](../design/plc.md).
 | **pin** | One contact position of a connector (`1`, `A`, `PE`); one connection point on each half that draws it. |
 | **mate** | The pin of the same name on the other half; mated pins are one net. |
 | **family** | Plain, D-sub, M12, RJ45 bulkhead, USB-A or USB-B bulkhead; both halves of a connector have one. |
+| **saved connector type** | A connector kept under a name in the project, as a pattern to make others from; `SavedConnector` in code. A connector takes a copy of it. |
 | **pin pair** | A symbol showing one pin on both halves at once (socket cup over plug pin), as drawn in wire runs. |
 | **bulkhead** | A one-piece through-panel connector: one point per pin that wires reach from both sides; it has no halves. |
 
@@ -247,11 +262,11 @@ The full definitions and their rules are in [PLC](../design/plc.md).
 | **update available** | A placed copy whose symbol has a newer version in the project. |
 | **clash** | A change an update cannot make to a placed copy without losing a connection. |
 
-## Continuation references
+## Reference arrows
 
 | Word | Means |
 | --- | --- |
-| **continuation arrow** | The tagless arrow (`kind = continuation`) that joins its net to every arrow with the same name, on any page. Not a *continuation sheet* (a generated report's next page). |
+| **reference arrow** | The tagless arrow (`kind = continuation`) that joins its net to every arrow with the same name, on any page. Not a *continuation sheet* (a generated report's next page). |
 | **other end** | Another arrow with the same name. An arrow shows its other ends' places past its tip (`102/C2, 103/B5`), derived, never typed. |
 | **caption** | A short text on an arrow (`TO CONTROL SUPPLY`) saying where it goes. Display only: it joins nothing. |
 | **caption run** | The arrows on one page with the same caption and direction, next to each other, drawn under one bracket with the caption. |
@@ -260,7 +275,7 @@ The full definitions and their rules are in [PLC](../design/plc.md).
 
 | Word | In code | Means |
 | --- | --- | --- |
-| **references** | `references` | Every cross-reference: a coil's contact list and a contact's coil place, a cable's other end, a continuation arrow's other ends, and any other text that points at a place on another page. Areas, modules and views use this one word (not "xref", "cross-refs" or "refs"). |
+| **references** | `references` | Every cross-reference: a coil's contact list and a contact's coil place, a cable's other end, a reference arrow's other ends, and any other text that points at a place on another page. Areas, modules and views use this one word (not "xref", "cross-refs" or "refs"). |
 | **draw** | `draw` | Making something visible on a page or screen. Never "look" for the same thing. |
 
 Area and folder names in code are the glossary's plural nouns: `references`, `cables`,

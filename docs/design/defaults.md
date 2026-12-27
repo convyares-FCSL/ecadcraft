@@ -12,10 +12,16 @@ is a **default** and lives in data. These stay constants in code, beside what th
 
 - bounds that guard against hostile input (every `MAX_*` and `MIN_*`, an entry's allowed range);
 - contracts other data depends on: the grids symbols are drawn on (5 mm, `SYMBOL_GRID_MM`,
-  `POINT_GRID_MM`: changing one breaks every library symbol) and the sheet frame's geometry;
+  `POINT_GRID_MM`: changing one breaks every library symbol), and the height of the built-in title block
+  (40 mm: what is drawn on a page keeps clear of it);
 - an algorithm's tuning and font metrics;
 - the app's own screen sizes (those are the UI kit's tokens);
 - words and keys.
+
+The sizes inside a computed page (the built-in title block's rows and columns, the cover, report tables, terminal strip
+pages, the weights of cables and busbars) are defaults. Each has a range within which the page still holds together, whatever
+the others are set to; what follows from another size (the title block's bottom row, the Function and Location boxes) is
+worked out, not set.
 
 ## One entry per default, values in TOML
 

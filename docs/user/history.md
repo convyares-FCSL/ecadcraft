@@ -124,18 +124,28 @@ A part merges field by field, and accessories one by one: a supplier set on main
 kept. Where one side chose another part and the other changed the supplier, the pack or the description of the old one, the
 dialog asks for the whole part, so an order number never ends up on the wrong part.
 
-### One code on both branches
+### One tag on both branches
 
-A project never has two locations, or two functions, with one code under the same parent.
+A project never has two locations, or two functions, with one tag under the same parent.
 
 - **Both branches added `+CP1`**, or one added it and the other renamed an entry to it: they are the same place, so the merge
   makes them one entry with the devices, pages and boxes of both. Under **After the merge** the dialog says
   `+CP1 is on both branches: the merge makes one of the two.` What is under them is made one the same way. A description typed on
   both sides in one language, and not alike, is a conflict; in two languages both are kept.
 - **Each branch renamed or moved another entry to `+CP1`:** these are two places, so it is a conflict. The side you keep has the
-  code; the other entry gets its old one back. To make them one after all, use **Merge into…** in Devices ▸ Structure.
-- **Both gave their new `+CP1` an enclosure:** a location has one, so the merge waits and says so. Delete one enclosure on its
-  branch, then merge.
+  tag; the other entry gets its old one back. To make them one after all, use **Merge into…** in Devices ▸ Structure.
+
+### One panel on both branches
+
+- **Each branch gave `+CP1` its own enclosure:** a location has one, so the conflict asks whose stays. Each side says its size,
+  its rails and how many devices are on it. The other goes with its layout, and its devices stay in the project, to be placed.
+  Where each branch added the panel layout page of an enclosure that was there, the conflict asks in the same way.
+- **Each branch placed or moved one device:** `-K05 placed differently on both`. The side you keep has the place.
+- **Each branch put a device of its own in the same place:** the conflict names both, the panel and the face, as in
+  `-K05 and -K07 are in the same place on +CP1, plate`. The one you keep stays. The other goes back to where it was before the
+  branches parted. If it was not on the panel then, or its old place is taken, it comes off the panel, to be placed.
+
+Two devices that one branch alone put in one place are not asked about: Checks lists them, as it does without a merge.
 
 ## Update a branch from main
 
@@ -166,6 +176,6 @@ keeps the branch open), `merge {"from":"main"}` on a branch (update from main), 
   count the new Checks rows: look at the Checks tab after the merge.
 - A redo of a merge whose undo was saved in an earlier session merges again but leaves the branch
   open; close it from History.
-- **Compare** takes issued revisions, not checkpoints, and the Changes filters other than **All** are not
-  available yet.
+- **Compare** takes issued revisions, not checkpoints.
+- **Changes** cannot be filtered.
 - Times are shown in local time; the file keeps UTC.

@@ -4,6 +4,9 @@
 //! - A row per cable type a cable takes (its `cable_type`), by the type's name, with its description, manufacturer and part
 //!   number, the used length (the sum of its cables' typed lengths, metres) and how many cables have it. Cables with
 //!   no type share one last row, `(no type)`.
+//! - A type's manufacturer, part number and supplier are its cables' own, else the type's. Where its cables name different ones
+//!   the cell says so and names them (`differ: Copperline, Fieldbus Co`): no single one is what to buy. A cable that names none
+//!   does not differ.
 //! - In a place, it counts the cables with an end in it.
 //! - The used length sums the lengths that are known and counts the cables that have none: the page prints
 //!   `90 + 2 without length`, never a sum that hides the cables it leaves out. Each cable with no length is a Checks
@@ -21,6 +24,35 @@ use super::{Cell, NO_TYPE, ReportColumn};
 use crate::cables::CableField;
 use crate::checks::Sentence;
 
+/// What the cables of a type say of one field: each value once, in the order of the cables. More than one: they differ.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct PerCable(pub Vec<String>);
+
+impl PerCable {
+    /// What `cables` say of `field`.
+    fn of(doc: &Document, cables: &[CableId], field: CableField) -> PerCable {
+        let mut seen = BTreeSet::new();
+        let values = cables.iter().filter_map(|k| crate::cables::part_value(doc, *k, field)).map(|(v, _)| v.trim().to_string());
+        PerCable(values.filter(|v| !v.is_empty() && seen.insert(v.to_lowercase())).collect())
+    }
+
+    /// The one value, or that they differ and what they are.
+    fn cell(&self) -> Cell {
+        const NAMED: usize = 3;
+        match self.0.as_slice() {
+            [] => Cell::default(),
+            [one] => Cell::ok(one),
+            all => {
+                let mut named = all.iter().take(NAMED).cloned().collect::<Vec<_>>().join(", ");
+                if all.len() > NAMED {
+                    named.push_str(", \u{2026}");
+                }
+                Cell::said(Sentence::new("differ: {values}").with("values", named))
+            }
+        }
+    }
+}
+
 /// One row of the cable-type list.
 #[derive(Debug, Clone, PartialEq)]
 pub struct CableTypeRow {
@@ -28,23 +60,23 @@ pub struct CableTypeRow {
     pub cable_type: Option<String>,
     /// The type's description.
     pub description: String,
-    pub manufacturer: String,
-    pub manufacturer_part_no: String,
+    pub manufacturer: PerCable,
+    pub manufacturer_part_no: PerCable,
     /// Who it is ordered from, and its number there.
-    pub supplier: String,
-    pub supplier_part: String,
+    pub supplier: PerCable,
+    pub supplier_part: PerCable,
     /// Metres: the sum of the typed lengths of its cables that have one.
     pub length: f64,
     /// How many of its cables have no typed length.
     pub without_length: usize,
-    pub cables: usize,
+    pub cables: Vec<CableId>,
 }
 
 impl CableTypeRow {
     /// The Used length cell: the sum in metres (`12.5`), then `+ 2 without length` when cables have none; only
     /// `2 without length` when none has one.
     pub fn used_length(&self) -> Sentence {
-        length_text(self.length, self.cables, self.without_length)
+        length_text(self.length, self.cables.len(), self.without_length)
     }
 }
 
@@ -73,21 +105,20 @@ pub fn rows(doc: &Document, cables: impl IntoIterator<Item = CableId>) -> Vec<Ca
     }
     let mut out: Vec<CableTypeRow> = by
         .into_iter()
-        .map(|(ty, (cables, length, without_length))| {
-            let first = cables.first().copied();
-            let part = |f: CableField| first.and_then(|k| crate::cables::part_value(doc, k, f)).map(|(v, _)| v).unwrap_or_default();
-            let (supplier, supplier_part) = first.map(|k| crate::cables::supplier_of(doc, k)).unwrap_or_default();
+        .map(|(ty, (mut cables, length, without_length))| {
+            cables.sort_by_cached_key(|k| (crate::locations::natural_key(&crate::cables::cable_title(doc, *k)), *k));
+            let part = |f: CableField| PerCable::of(doc, &cables, f);
             let description = ty.as_ref().and_then(|id| crate::styles::cable::type_text(doc, id, "description")).unwrap_or_default();
             CableTypeRow {
                 cable_type: ty.map(|id| ecad_model::registry::styles::name(doc, &crate::styles::cable::CATALOGUE, &id)),
                 description,
                 manufacturer: part(CableField::Manufacturer),
                 manufacturer_part_no: part(CableField::ManufacturerPartNo),
-                supplier,
-                supplier_part,
+                supplier: part(CableField::Supplier),
+                supplier_part: part(CableField::SupplierPartNo),
                 length,
                 without_length,
-                cables: cables.len(),
+                cables,
             }
         })
         .collect();
@@ -136,7 +167,6 @@ impl ListRows for CableTypeColumn {
     const NONE: [&'static str; 2] = ["No cables yet.", "No cables to list."];
 
     fn rows<'a>(x: &Read<'a>, judge: &mut Judge<'a>, _: Option<Self>) -> (Vec<CableTypeRow>, usize) {
-        // By their ids: a type's part is read from its first cable.
         let mine: BTreeSet<CableId> = x.m.cables_unordered().filter(|r| judge.cable(r)).map(|r| r.cable).collect();
         let all: BTreeSet<Option<StyleRef>> = x.doc.cables().keys().map(|k| crate::styles::cable::of(x.doc, *k)).collect();
         (rows(x.doc, mine), all.len())
@@ -146,17 +176,17 @@ impl ListRows for CableTypeColumn {
         Cell::ok(match self {
             CableTypeColumn::Type => return r.cable_type.clone().map_or_else(|| Cell::word(NO_TYPE), Cell::ok),
             CableTypeColumn::Description => r.description.clone(),
-            CableTypeColumn::Manufacturer => r.manufacturer.clone(),
-            CableTypeColumn::ManufacturerPartNo => r.manufacturer_part_no.clone(),
-            CableTypeColumn::Supplier => r.supplier.clone(),
-            CableTypeColumn::SupplierPartNo => r.supplier_part.clone(),
+            CableTypeColumn::Manufacturer => return r.manufacturer.cell(),
+            CableTypeColumn::ManufacturerPartNo => return r.manufacturer_part_no.cell(),
+            CableTypeColumn::Supplier => return r.supplier.cell(),
+            CableTypeColumn::SupplierPartNo => return r.supplier_part.cell(),
             CableTypeColumn::UsedLength => return Cell::said(r.used_length()),
-            CableTypeColumn::Cables => r.cables.to_string(),
+            CableTypeColumn::Cables => r.cables.len().to_string(),
         })
     }
 
-    fn rows_of(_: Vec<Self>, _: Vec<CableTypeRow>) -> RowsOf {
-        RowsOf::CableTypes
+    fn rows_of(_: Vec<Self>, rows: Vec<CableTypeRow>) -> RowsOf {
+        RowsOf::CableTypes(rows.into_iter().map(|r| r.cables).collect())
     }
 
     fn width(self) -> Option<f64> {

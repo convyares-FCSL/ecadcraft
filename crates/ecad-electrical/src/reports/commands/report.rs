@@ -62,7 +62,8 @@ fn free_name(doc: &Document, name: &str) -> Result<ReportName, CmdError> {
 pub enum PlaceParam {
     /// The whole project.
     Project,
-    /// This location and all in it: the wires with both ends in it, the cables with one. A code (`+CP1`) or a location's key.
+    /// This location and all in it: the wires with both ends in it, the cables with one, the connectors with either
+    /// half, the terminals of its strips, the channels of its PLC nodes. A tag (`+CP1`) or a location's key.
     Location(String),
     /// The wires that run from one cabinet to another in no cable: a wire list alone.
     BetweenCabinets,
@@ -75,7 +76,8 @@ pub enum PlaceParam {
 #[serde(deny_unknown_fields)]
 pub struct ReportParams {
     /// The report to change, by its id or name (default: a new report). `Parts list`, `Purchase list`, `Wire list`,
-    /// `Wires between cabinets`, `Cable schedule`, `Cable types`, `Wire types` and `Fuses` are there in every project.
+    /// `Wires between cabinets`, `Cable schedule`, `Cable types`, `Connector plan`, `Wire types`, `Fuses`, `Device list`,
+    /// `Terminal list` and `I/O list` are there in every project.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub report: Option<String>,
     /// The page whose report to change, in place of `report`. A page that shows a ready-made report, or one another page shows
@@ -118,6 +120,9 @@ pub struct ReportParams {
     /// How its page draws it: `list`, or `ruled` with its columns boxed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub form: Option<Form>,
+    /// Whether a release writes it (default for a new one: no).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub release: Option<bool>,
 }
 
 /// What `report` answers.
@@ -200,7 +205,15 @@ impl ReportParams {
         let lists = was.lists.with(&choices(self, was.lists.words())?).map_err(|NoColumn { word, columns }| {
             CmdError::input(format!("That list has no column `{}`; it has {}.", word.as_str(), columns.join(", ")))
         })?;
-        Ok(Report { name, lists, place, roll_up: self.roll_up.unwrap_or(was.roll_up), form: self.form.unwrap_or(was.form) })
+        // A copy is not written because the report it starts as is.
+        let release = if own.is_some() { was.release } else { None };
+        let mut after = Report { name, lists, place, roll_up: self.roll_up.unwrap_or(was.roll_up), form: self.form.unwrap_or(was.form), release };
+        match (self.release, own) {
+            (Some(on), Some(id)) => after.set_released(id, on),
+            (Some(on), None) => after.release = on.then_some(true),
+            (None, _) => {}
+        }
+        Ok(after)
     }
 }
 
@@ -237,10 +250,10 @@ pub fn plan_new(doc: &Document, ids: &mut IdAllocator, p: &ReportParams) -> Resu
     let mut wanted = made.name.to_string();
     if p.name.is_none() {
         let at = match made.place {
-            Place::Location(l) => designations::code_of(doc, Aspect::Location, &l.hex()),
+            Place::Location(l) => designations::designation_of(doc, Aspect::Location, &l.hex()),
             Place::Project | Place::BetweenCabinets => None,
         };
-        let named = at.map(|code| format!("{base} {code}")).filter(|n| ReportName::new(n).is_ok()).unwrap_or(base);
+        let named = at.map(|tag| format!("{base} {tag}")).filter(|n| ReportName::new(n).is_ok()).unwrap_or(base);
         made.name = free_name(doc, &named)?;
         wanted = named;
     }
@@ -266,7 +279,7 @@ fn change_of_page(doc: &Document, ids: &mut IdAllocator, page: PageId, p: &Repor
     }
     let start = kept.clone().or_else(|| report::ready_made(WIRE_LIST)).ok_or_else(|| CmdError::refused("There is no wire list to start from."))?;
     let mut after = p.apply(doc, None, start)?;
-    if Some(&after) == kept.as_ref() {
+    if kept.as_ref().is_some_and(|k| *k == Report { release: k.release, ..after.clone() }) && p.release.is_none() {
         return Ok((id, after.name.to_string(), Vec::new()));
     }
     if p.name.is_none() {

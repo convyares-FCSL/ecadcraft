@@ -263,12 +263,18 @@ fn marked(ui: &mut Ui, label: &str, enabled: bool) -> (Rect, Rect, Response, std
 pub struct Checkbox<'a> {
     on: &'a mut bool,
     label: &'a str,
+    name: Option<&'a str>,
     look: Look,
 }
 
 impl<'a> Checkbox<'a> {
     pub fn new(on: &'a mut bool, label: &'a str) -> Self {
-        Self { on, label, look: Look::Auto }
+        Self { on, label, name: None, look: Look::Auto }
+    }
+    /// Its accessible name, where its label alone does not say which it is.
+    pub fn name(mut self, name: &'a str) -> Self {
+        self.name = Some(name);
+        self
     }
     pub fn look(mut self, look: Look) -> Self {
         self.look = look;
@@ -282,7 +288,7 @@ impl<'a> Checkbox<'a> {
             *self.on = !*self.on;
             r.mark_changed();
         }
-        let (on, label) = (*self.on, self.label);
+        let (on, label) = (*self.on, self.name.unwrap_or(self.label));
         accessible(&r, || WidgetInfo::selected(Role::CheckBox, enabled, on, label), None);
         if ui.is_rect_visible(rect) {
             let p = ui.painter();

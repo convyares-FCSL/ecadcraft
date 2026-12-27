@@ -578,6 +578,7 @@ pub(crate) fn panel_item_label(it: &ecad_model::PanelItem) -> String {
         K::Trunking { length, width, depth, .. } => format!("trunking {}x{} {} mm", width.0, depth.0, length.0),
         K::CutOut { .. } => "cut-out".to_string(),
         K::Dimension { axis, .. } => format!("dimension {}", axis.word()),
+        K::FittedPlate { usage, size, .. } => format!("{} {}x{}", usage.name(), size.width.0, size.height.0),
         K::Busbar { from, to, .. } => format!("busbar {} to {}", from.short(), to.short()),
     };
     let own = format!("{what} on the {}", it.face.word());
@@ -597,6 +598,7 @@ fn subject_label(doc: &Document, s: Subject) -> String {
             ecad_model::Aid::Continuation { name: Some(n), .. } => format!("continuation {n}"),
             ecad_model::Aid::Continuation { name: None, .. } => "unnamed continuation".into(),
             ecad_model::Aid::Box(_) => "location box".into(),
+            ecad_model::Aid::Outline(_) => "device outline".into(),
             ecad_model::Aid::Cloud(_) => "revision cloud".into(),
         }),
     };

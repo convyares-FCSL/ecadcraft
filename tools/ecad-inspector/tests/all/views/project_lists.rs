@@ -4,7 +4,7 @@
 use std::time::Duration;
 
 use ecad_inspector::source::{FileSource, Source, VerifyState};
-use ecad_model::{Author, DesignationEntry, IdAllocator, Language, ListCode, ListDescription, Location, LocationId, Op, Page, PageId};
+use ecad_model::{Author, DesignationEntry, IdAllocator, Language, ListDescription, ListTag, Location, LocationId, Op, Page, PageId};
 
 use crate::common::*;
 
@@ -14,11 +14,11 @@ fn the_project_s_trees_and_a_moved_location_are_shown_raw_and_readable() {
     let mut l = history();
     let mut ids = IdAllocator::seeded(72);
     let loc: LocationId = ids.fresh();
-    let mut entry = Location::new(loc, ListCode::new("+CP1").unwrap());
+    let mut entry = Location::new(loc, ListTag::new("+CP1").unwrap());
     entry.descriptions.insert(Language::German, ListDescription::new("Hauptschrank").unwrap());
     let room: LocationId = ids.fresh();
     let add = |e: &Location| Op::AddDesignation(DesignationEntry::Location(e.clone()));
-    l.commit(Author::User, "list", vec![add(&entry), add(&Location::new(room, ListCode::new("+ROOM").unwrap()))]).unwrap();
+    l.commit(Author::User, "list", vec![add(&entry), add(&Location::new(room, ListTag::new("+ROOM").unwrap()))]).unwrap();
     let moved = Location { parent: Some(room), ..entry.clone() };
     let op = Op::ModifyDesignation { before: DesignationEntry::Location(entry), after: DesignationEntry::Location(moved) };
     l.commit(Author::User, "move", vec![op]).unwrap();

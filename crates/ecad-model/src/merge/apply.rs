@@ -8,7 +8,7 @@ use crate::naming::id::{ConnectionPointId, DeviceId, PageId};
 use crate::naming::tag::{self};
 use crate::{Document, End, Properties, Subject};
 
-use super::{conflicts::*, fields::Shown as _, one_place, rules::*, state::*};
+use super::{conflicts::*, fields::Shown as _, one_place, panels, rules::*, state::*};
 
 /// The source's changes since the ancestor, for the preview.
 pub(super) fn changes(inp: &Inputs<'_>, objects: &[Obj]) -> (Vec<Change>, Vec<PageId>) {
@@ -182,16 +182,31 @@ pub(super) fn change_detail(a: &Document, s: &Document, obj: Obj) -> String {
     }
 }
 
-/// Work out the merge of `inp` with `choices` (module docs).
+/// Work out the merge of `inp` with `choices` (module docs), where no two devices stand in one place on a panel.
 pub fn plan(inp: &Inputs<'_>, choices: &BTreeMap<String, Choice>) -> Plan {
+    plan_with_places(inp, &|_, _, _| Vec::new(), choices)
+}
+
+/// [`plan`], with `meets` to say which devices the two sides put in one place on a panel: each is a conflict.
+pub fn plan_with_places(inp: &Inputs<'_>, meets: &Meets<'_>, choices: &BTreeMap<String, Choice>) -> Plan {
     let objects = scope_objects(inp.scope);
     let (changes, pages) = changes(inp, &objects);
-    // The merge works on the sides with their locations and functions of one code made one; its ops start from the
+    // The merge works on the sides with their locations and functions of one tag made one; its ops start from the
     // target as it is.
     let one = one_place::of(inp);
     let real = inp.target;
     let inp = &Inputs { target: one.target.as_ref().unwrap_or(inp.target), source: one.source.as_ref().unwrap_or(inp.source), ..*inp };
-    let mut ctx = Ctx { problems: one.problems, ..Ctx::new(inp, choices) };
+    // Then each location has one enclosure and each device one footprint, so that the rest is an ordinary merge.
+    let mut first = Ctx::new(inp, choices);
+    let settled = panels::settle(&mut first);
+    let (conflicts, seen) = (first.conflicts, first.seen);
+    let inp = &Inputs {
+        ancestor: settled.ancestor.as_ref().unwrap_or(inp.ancestor),
+        target: settled.target.as_ref().unwrap_or(inp.target),
+        source: settled.source.as_ref().unwrap_or(inp.source),
+        ..*inp
+    };
+    let mut ctx = Ctx { conflicts, seen, ..Ctx::new(inp, choices) };
     let mut m = inp.target.clone();
     merge_objects(&mut ctx, &mut m, &objects);
     let kept_devices = keep_devices(&mut ctx, &mut m);
@@ -215,6 +230,8 @@ pub fn plan(inp: &Inputs<'_>, choices: &BTreeMap<String, Choice>) -> Plan {
     all.extend(kept_devices);
     let needed = resolve_needed(&mut ctx, &mut m, all.clone());
     all.extend(needed);
+    panels::resolve_places(&mut ctx, &mut m, meets);
+    panels::settle_plates(inp, &mut m);
     let renamed = resolve_tags(&mut ctx, &mut m, &all);
     all.extend(renamed);
     let renumbered = resolve_page_numbers(&mut ctx, &mut m, &all);

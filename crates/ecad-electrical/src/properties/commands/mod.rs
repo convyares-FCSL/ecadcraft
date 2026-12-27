@@ -6,13 +6,13 @@
 //! `setprop` itself is a generic command ([`crate::commands::run`]); a function or location goes
 //! through [`crate::locations::commands::locations`]'s set, as `setlocation` does.
 //!
-//! Excludes: the function and location codes themselves ([`crate::locations::commands::locations`]).
+//! Excludes: the function and location tags themselves ([`crate::locations::commands::locations`]).
 
 pub(crate) mod devices;
 pub(crate) mod plc;
 pub(crate) mod wires;
 use ecad_model::naming::tag::{self, TAG_KEY, TagSlot, TagState};
-use ecad_model::{AidId, CableId, DeviceId, Document, IdAllocator, ObjectRef, Op, Properties, Subject, WireId};
+use ecad_model::{AidId, CableId, DeviceId, Document, IdAllocator, ObjectRef, Op, Properties, RepresentationId, Subject, WireId};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -42,7 +42,7 @@ pub type Plan = fn(&Document, ObjectRef, &str, Option<&str>) -> Result<Option<Op
 /// How a row of [`PROP_RULES`] builds the change.
 #[derive(Clone, Copy)]
 pub enum Build {
-    /// A function or location code of the project's list: [`crate::locations::commands::locations::plan_set`],
+    /// A function or location tag of the project's list: [`crate::locations::commands::locations::plan_set`],
     /// for all the devices at once. It claims by key alone ([`crate::locations::commands::locations::aspect_property`]).
     Aspect,
     /// The tag: typing one fixes it, `-K?` takes the next provisional one, a
@@ -107,7 +107,7 @@ pub static PROP_RULES: &[PropRule] = &[
     },
     PropRule { what: "device property", claims: |_, o, k| is_device_property(o, k), build: Build::Device(device_value) },
     PropRule {
-        what: "wire, junction or continuation",
+        what: "wire, junction or reference arrow",
         claims: |doc, o, k| !matches!(crate::wires::commands::wires::setprop_rule(doc, o, k, None), Ok(None)),
         build: Build::Value(wire_value),
     },
@@ -766,7 +766,7 @@ pub struct SetpropParams {
     /// Several devices, in one transaction.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub devices: Option<Bounded<DeviceOrHalf, 0, MAX_HANDLES>>,
-    /// Drawing aids, in one transaction: continuations' `name` or `caption`,
+    /// Drawing aids, in one transaction: continuations' `name`, `caption` or `direction`,
     /// location boxes' `function`, `location` or `panel_temperature`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub aids: Option<Bounded<AidId, 0, MAX_HANDLES>>,
@@ -776,6 +776,9 @@ pub struct SetpropParams {
     /// A cable.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cable: Option<CableId>,
+    /// A cable's reference end: its `direction` (`To` or `From`), or its `link` (the end it is linked to; null for none).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reference: Option<RepresentationId>,
     /// The property's key. A user field of a device or cable is `user.` and its number, 1 to 5, or the name shown
     /// (`user.1`, `user.Panel row`).
     pub key: String,
@@ -1030,7 +1033,7 @@ impl Generic for Setprop {
         if p.sets_location() {
             return location_objects(p.device, p.devices.as_ref().map(|c| c.0.as_slice())).map(|_| ());
         }
-        if p.aids.is_some() || p.devices.is_some() {
+        if p.aids.is_some() || p.devices.is_some() || p.reference.is_some() {
             return Ok(());
         }
         one_object(p).map(|_| ())
@@ -1050,6 +1053,11 @@ impl Generic for Setprop {
             let a = locations::aspect_of(&prop)?;
             let plan = locations::plan_set(cx.doc, cx.ids, &objects, &prop, typed.as_deref())?;
             return Ok(locations::set_outcome(cx.doc, a, plan, locations::SetObjects::Devices, &mut cx.state).map(SetpropReply::Aspect));
+        }
+        if let Some(r) = p.reference {
+            let change = crate::references::commands::change::plan_end_prop(cx.doc, r, &key, typed.as_deref())?;
+            let reply = SetpropReply::Changed(PropChanged { changed: !change.ops.is_empty(), message: change.message.clone() });
+            return Ok(Outcome::edit_if_any("Set property", change.ops, reply).echo(change.message));
         }
         // Drawing aids, one transaction: a continuation's name or caption; a
         // location box's function or location (with its proposals, as `setlocation`) or panel

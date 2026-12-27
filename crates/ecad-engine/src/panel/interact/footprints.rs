@@ -8,7 +8,8 @@
 //!   refused for it.
 //! - A device in another enclosure, or at a location in none, asks before it moves (`[Move/Leave] <Leave>`); one with no location is
 //!   proposed the enclosure's.
-//! - Moving is a base point and a second point; over the other face it moves there.
+//! - Moving and copying are a base point and a second point; over another view it goes there. Copying a device makes a new one, so its
+//!   form first asks, naming the tag it is to have.
 
 use ecad_canvas::doc::{Entity, EntityKind};
 use ecad_canvas::geom::Vec2;
@@ -40,7 +41,8 @@ fn queue(doc: &Document, page: &PanelPage) -> Vec<DeviceId> {
 pub(crate) fn placefootprint(s: &Session) -> R<Box<dyn Interactive>> {
     can_start(s)?;
     let page = PanelPage::open(s, FOOTPRINTS_ON_PANEL)?;
-    Ok(Box::new(Safe(PlaceForm { page, current: None, skip: 0, turn: QuarterTurn::R0, typed: Face::Plate, asking: None })))
+    let typed = page.first_face();
+    Ok(Box::new(Safe(PlaceForm { page, current: None, skip: 0, turn: QuarterTurn::R0, typed, asking: None })))
 }
 
 /// A question the place form is asking.
@@ -87,7 +89,9 @@ impl PlaceForm {
     fn place_at(&self, doc: &Document, p: &Placing, face: Face, at: FacePt) -> PanelPlacement {
         let rail = p.rail_device.then(|| rail_under(doc, self.page.id, face, at)).flatten();
         let at = rail.map_or(at, |r| on_rail(doc, r, Some(p.device), p.size, at));
-        PanelPlacement { face, at, turn: self.turn, rail, in_3d: None }
+        // A device on a rail is where its rail is.
+        let plate = if rail.is_none() { ecad_electrical::panel::commands::plate_under(doc, self.page.id, face, at) } else { None };
+        PanelPlacement { face, at, turn: self.turn, rail, plate, in_3d: None }
     }
 
     fn read<T>(&self, s: &Session, f: impl FnOnce(&Document) -> T) -> R<T> {
@@ -103,7 +107,7 @@ impl PlaceForm {
                 let rail = f.place.rail.and_then(|r| {
                     ecad_electrical::panel::checks::run_numbers(doc, self.page.id).into_iter().find(|(id, _)| *id == r).map(|(_, n)| n.to_lowercase())
                 });
-                let at = rail.map_or_else(|| f.place.face.word().to_string(), |r| format!("{}, {r}", f.place.face.word()));
+                let at = rail.map_or_else(|| f.place.face.name().to_string(), |r| format!("{}, {r}", f.place.face.name()));
                 Some(format!("{} is already on the panel ({at}); use Move.", ecad_electrical::devices::tags::tag_words(doc, d)))
             } else if dev.datasheet.mounting == Some(Mounting::Elsewhere) {
                 Some(format!("{} mounts elsewhere; change its mounting to place it.", ecad_electrical::devices::tags::tag_words(doc, d)))
@@ -134,6 +138,9 @@ impl PlaceForm {
         });
         if let Some(r) = place.rail {
             params["rail"] = json!(r.hex());
+        }
+        if let Some(plate) = place.plate {
+            params["plate"] = json!(plate.hex());
         }
         self.asking = None;
         if let Err(e) = commit(s, "placefootprint", &params) {
@@ -266,8 +273,10 @@ impl Interactive for PlaceForm {
             let words = doc_read(&|doc| Some(ecad_electrical::panel::nothing_to_place(doc, self.page.id))).unwrap_or_default();
             return Prompt::new(words, Accept::POINT);
         };
-        let why = self.under(s, s.cursor).and_then(|(_, _, w)| w).map(|w| format!(" {w}")).unwrap_or_default();
-        Prompt::new(format!("{head}: click on the plate or door.{why} [Rotate/Next/List/Tag]"), Accept::POINT)
+        let under = self.under(s, s.cursor);
+        let on = under.as_ref().filter(|(_, p, _)| p.plate.is_some()).map_or_else(String::new, |(_, p, _)| self.page.on_words(s, p.face, p.at));
+        let why = under.and_then(|(_, _, w)| w).map(|w| format!(" {w}")).unwrap_or_default();
+        Prompt::new(format!("{head}{on}: click on a view.{why} [Rotate/Next/List/Tag] <{}>", self.typed.name()), Accept::POINT)
             .kw(&["Rotate", "Next", "List", "Tag", "Door", "Plate"])
     }
     fn input(&mut self, s: &mut Session, i: Input) -> R<Step> {
@@ -284,22 +293,17 @@ impl Interactive for PlaceForm {
         if let (Some(px), Some(c)) = (crate::pointer::pick::pixel(s), self.page.page_pt(place.face, place.at)) {
             out.push(crate::pointer::preview::preview_text(s, c, px, p.tag.clone(), aci));
         }
-        // The rail it sits on, ringed; a door device's cut-out under it.
+        // The rail it sits on, ringed; the hole of a device that goes through a door or wall under it.
         let extra = self.read(s, |doc| {
             let rail = place
                 .rail
                 .and_then(|r| doc.panel_items().get(&r))
                 .and_then(|it| item_rect(&it.kind))
                 .and_then(|rr| self.page.outline(place.face, &rr));
-            let cut = doc
-                .devices()
-                .get(&p.device)
-                .filter(|d| place.face == Face::Door && d.datasheet.mounting == Some(Mounting::Door))
-                .and_then(|d| d.datasheet.cut_out)
-                .and_then(|c| match c {
-                    ecad_model::objects::panel::CutOutShape::Round { diameter } => self.page.circle(place.face, place.at, diameter.0),
-                    rect => self.page.outline(place.face, &Rect::centred(place.at, rect.extent())),
-                });
+            let cut = doc.devices().get(&p.device).and_then(|d| ecad_electrical::panel::hole_on(&d.datasheet, place.face)).and_then(|c| match c {
+                ecad_model::objects::panel::CutOutShape::Round { diameter } => self.page.circle(place.face, place.at, diameter.0),
+                rect => self.page.outline(place.face, &Rect::centred(place.at, rect.extent())),
+            });
             (rail, cut)
         });
         if let Ok((rail, cut)) = extra {
@@ -317,7 +321,7 @@ fn footprint_size_unturned(p: &Placing, turn: QuarterTurn) -> Size2 {
 
 /// What a pick form acts on.
 #[derive(Clone, Copy, PartialEq)]
-enum Picked {
+pub(super) enum Picked {
     Footprint(DeviceId, Face),
     Item(PanelItemId, Face, Option<Rect>),
 }
@@ -339,8 +343,8 @@ impl Picked {
 }
 
 /// What is under input point `p`.
-fn pick_at(s: &Session, page: &PanelPage, p: Vec2) -> R<Picked> {
-    let (face, at) = page.point(s, p, Face::Plate).ok_or_else(|| other(super::OFF_FACES))?;
+pub(super) fn pick_at(s: &Session, page: &PanelPage, p: Vec2) -> R<Picked> {
+    let (face, at) = page.point(s, p, page.first_face()).ok_or_else(|| other(super::OFF_FACES))?;
     let tol = page.tolerance(s);
     let hit = read(s, |pr, _| {
         let doc = pr.ledger.document();
@@ -355,22 +359,38 @@ fn pick_at(s: &Session, page: &PanelPage, p: Vec2) -> R<Picked> {
 
 /// `panelmove`: the click-based form.
 pub(crate) fn panelmove(s: &Session) -> R<Box<dyn Interactive>> {
+    carry(s, false)
+}
+
+/// `panelcopy`: the click-based form.
+pub(crate) fn panelcopy(s: &Session) -> R<Box<dyn Interactive>> {
+    carry(s, true)
+}
+
+fn carry(s: &Session, copies: bool) -> R<Box<dyn Interactive>> {
     can_start(s)?;
     let page = PanelPage::open(s, super::NOT_PANEL_PAGE)?;
-    Ok(Box::new(Safe(MoveForm { page, picked: None, base: None })))
+    Ok(Box::new(Safe(MoveForm { page, copies, picked: None, asks: None, base: None })))
 }
 
 struct MoveForm {
     page: PanelPage,
+    /// It leaves the picked one where it is and puts a copy.
+    copies: bool,
+    /// What it asks before a device is copied: the copy is a new device.
+    asks: Option<String>,
     picked: Option<Picked>,
     base: Option<FacePt>,
 }
 
 impl MoveForm {
     /// The face and move a second point gives: the face under a click (the object's own when off both, and for a typed
-    /// distance), and how far.
+    /// distance), and how far. `None` for a click in a depth view.
     fn target(&self, s: &Session, p: Vec2, clicked: bool) -> Option<(Face, [f64; 2])> {
         let (picked, base) = (self.picked?, self.base?);
+        if clicked && self.page.layout.is_over_depth(&self.page.enclosure, crate::pointer::pick::pt(p)) {
+            return None;
+        }
         let face = if clicked { self.page.layout.from_page(&self.page.enclosure, crate::pointer::pick::pt(p)).map(|(f, _)| f) } else { None };
         let face = face.unwrap_or(picked.face());
         let at = self.page.cursor_on(p, face)?;
@@ -392,6 +412,56 @@ impl MoveForm {
         area.ok().flatten()
     }
 
+    /// The fitted plate the second point puts the picked thing on, `by` further on `face`: the one its middle comes to stand over.
+    /// None for one it is on already, and for one it stood over and was not on.
+    fn plate(&self, s: &Session, face: Face, by: [f64; 2]) -> Option<PanelItemId> {
+        let picked = self.picked?;
+        let found = read(s, |p, _| {
+            let doc = p.ledger.document();
+            let under = |face: Face, at: FacePt| ecad_electrical::panel::commands::plate_under(doc, self.page.id, face, at);
+            Ok(match picked {
+                Picked::Footprint(d, _) => ecad_electrical::panel::footprint_of(doc, d).and_then(|f| {
+                    let to = ecad_electrical::panel::commands::landing(doc, self.page.id, &f, by, Some(face));
+                    let over = under(to.face, to.at).filter(|_| to.rail.is_none())?;
+                    (to.plate != Some(over) && (f.place.rail.is_some() || under(f.place.face, f.place.at) != Some(over))).then_some(over)
+                }),
+                Picked::Item(i, from, _) => doc.panel_items().get(&i).filter(|it| it.stands_on_plates()).and_then(|it| {
+                    let was = item_rect(&it.kind)?.centre();
+                    let over = under(face, FacePt::new(was.x.0 + by[0], was.y.0 + by[1]))?;
+                    (it.plate != Some(over) && under(from, was) != Some(over)).then_some(over)
+                }),
+            })
+        });
+        found.ok().flatten()
+    }
+
+    fn command(&self) -> &'static str {
+        if self.copies { "panelcopy" } else { "panelmove" }
+    }
+
+    /// ` on gland plate 1`, for the picked thing `by` further on `face`.
+    fn on_words(&self, s: &Session, face: Face, by: [f64; 2]) -> String {
+        let name = |id| read(s, |p, _| Ok(ecad_electrical::panel::commands::plate_name(p.ledger.document(), id))).ok();
+        self.plate(s, face, by).and_then(name).map_or_else(String::new, |n| format!(" on {n}"))
+    }
+
+    /// What to ask before a copy of `picked`: nothing for a rail, trunking run or cut-out. Refused for what is not copied.
+    fn question(s: &Session, picked: Picked) -> R<Option<String>> {
+        let asked = read(s, |p, _| {
+            let doc = p.ledger.document();
+            Ok(match picked {
+                Picked::Footprint(d, _) => ecad_electrical::devices::commands::duplicate::next_tag(doc, &p.indexes.tag_high, d)
+                    .map(|new| Some(format!("Make {new}, a copy of {}?", ecad_electrical::devices::tags::tag_words(doc, d))))
+                    .map_err(|e| e.to_string()),
+                Picked::Item(i, ..) => match doc.panel_items().get(&i).and_then(|it| ecad_electrical::panel::commands::not_copied(&it.kind)) {
+                    Some(why) => Err(why.to_string()),
+                    None => Ok(None),
+                },
+            })
+        });
+        asked.map_err(other)?.map_err(other)
+    }
+
     /// The base point on the page.
     fn base_on_page(&self) -> Option<Vec2> {
         self.page.page_pt(self.picked?.face(), self.base?).map(crate::pointer::pick::v2)
@@ -400,10 +470,23 @@ impl MoveForm {
     fn step(&mut self, s: &mut Session, i: Input) -> R<Step> {
         match i {
             Input::Cancel => Ok(Step::Cancel),
+            Input::Enter | Input::Keyword(_) | Input::Text(_) if self.asks.is_some() => {
+                let no = matches!(&i, Input::Keyword(k) | Input::Text(k) if k.trim().to_ascii_lowercase().starts_with('n'));
+                self.asks = None;
+                if no {
+                    self.picked = None;
+                }
+                Ok(Step::Continue)
+            }
             Input::Enter => Ok(Step::Done),
+            Input::Point(_) if self.asks.is_some() => Ok(Step::Continue),
             Input::Point(p) => match (self.picked, self.base) {
                 (None, _) => {
-                    self.picked = Some(pick_at(s, &self.page, p)?);
+                    let picked = pick_at(s, &self.page, p)?;
+                    if self.copies {
+                        self.asks = Self::question(s, picked)?;
+                    }
+                    self.picked = Some(picked);
                     Ok(Step::Continue)
                 }
                 (Some(picked), None) => {
@@ -418,7 +501,10 @@ impl MoveForm {
                     if face != picked.face() {
                         params["face"] = json!(face.word());
                     }
-                    let why = match commit(s, "panelmove", &params) {
+                    if let Some(plate) = self.plate(s, face, by) {
+                        params["plate"] = json!(plate.hex());
+                    }
+                    let why = match commit(s, self.command(), &params) {
                         Ok(r) if r["changed"] == false => r["message"].as_str().unwrap_or_default().to_string(),
                         Ok(_) => return Ok(Step::Done),
                         Err(e) => e.to_string(),
@@ -435,14 +521,20 @@ impl MoveForm {
 
 impl Interactive for MoveForm {
     fn name(&self) -> &'static str {
-        "PANELMOVE"
+        if self.copies { "PANELCOPY" } else { "PANELMOVE" }
     }
-    fn prompt(&self, _s: &Session) -> Prompt {
+    fn prompt(&self, s: &Session) -> Prompt {
+        if let Some(asks) = &self.asks {
+            return Prompt::new(format!("{asks} [Yes/No] <Yes>"), Accept::TEXT).kw(&["Yes", "No"]);
+        }
         match (self.picked, self.base) {
-            (None, _) => Prompt::new("Pick a footprint, rail, trunking run or cut-out to move", Accept::POINT),
+            (None, _) if self.copies => Prompt::new("Pick a rail, trunking run, cut-out, fitted plate or device to copy", Accept::POINT),
+            (None, _) => Prompt::new("Pick a footprint, rail, trunking run, cut-out or fitted plate to move", Accept::POINT),
             (Some(_), None) => Prompt::new("Base point", Accept::POINT),
             (Some(_), Some(_)) => {
-                let p = Prompt::new("Second point, or type how far", Accept::POINT);
+                let to = self.target(s, s.cursor, true);
+                let on = to.map_or_else(String::new, |(face, by)| self.on_words(s, face, by));
+                let p = Prompt::new(format!("Second point{on}, or type how far"), Accept::POINT);
                 // Typed in millimetres of the panel, whatever the page's scale.
                 match self.base_on_page() {
                     Some(base) => p.measured(base, self.page.layout.face(1.0)),
@@ -452,7 +544,7 @@ impl Interactive for MoveForm {
         }
     }
     fn input(&mut self, s: &mut Session, i: Input) -> R<Step> {
-        safely(s, "panelmove", |s| self.step(s, i))
+        safely(s, self.command(), |s| self.step(s, i))
     }
     fn preview(&self, s: &Session, cursor: Vec2) -> Vec<EntityKind> {
         let (Some(picked), Some((face, by))) = (self.picked, self.target(s, cursor, true)) else { return Vec::new() };
@@ -535,7 +627,7 @@ impl Interactive for PickForm {
         let what = match self.act {
             Act::Rotate => "Pick a footprint, rail, trunking run or cut-out to turn 90\u{b0}",
             Act::Remove => "Pick a footprint to remove from the panel",
-            Act::Delete => "Pick a rail, trunking run, cut-out or dimension to delete",
+            Act::Delete => "Pick a rail, trunking run, cut-out, fitted plate or dimension to delete",
         };
         Prompt::new(what, Accept::POINT)
     }

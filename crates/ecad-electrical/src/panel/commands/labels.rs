@@ -1,5 +1,5 @@
 //! `panellabel` sets how a panel layout page's labels look, where one stands and which are shown; `panelautoplace` says
-//! which labels the whole page shows. [`labels_follow`] takes the labels of what is gone off their pages.
+//! which labels the whole page shows. [`labels_follow`] takes the labels and looks of what is gone off their pages.
 //!
 //! # Semantics
 //! - With devices or panel items named, a change is theirs alone; with none it is the page's rule, for everything on it.
@@ -9,7 +9,6 @@
 //! - A rail, trunking run or enclosure is named on the page already: only its BOM ref is a label.
 //! - Each command is one transaction.
 
-use ecad_model::objects::panel::Face;
 use ecad_model::objects::panel_labels::{LabelKey, LabelLook, LabelPlace, LabelShows, Labelled, PanelLabels};
 use ecad_model::{Document, Form, Noun, Op, PageId, PanelItemId, PanelItemKind, Pt};
 use schemars::JsonSchema;
@@ -185,7 +184,7 @@ pub fn labelled_box(doc: &Document, page: PageId, of: Labelled) -> Option<Box2> 
             l.box_on_page(it.face, &r)
         }
         Labelled::Enclosure => {
-            let face = if l.view.faces.shows(Face::Plate) { Face::Plate } else { Face::Door };
+            let face = l.main_face()?;
             let s = enc.face(face)?;
             l.box_on_page(face, &crate::panel::geometry::Rect { x0: 0.0, y0: 0.0, x1: s.width.0, y1: s.height.0 })
         }
@@ -361,7 +360,7 @@ impl Generic for Panelautoplace {
     }
 }
 
-/// The ops that take the labels of footprints and panel items `ops` left the project without off their pages, on the
+/// The ops that take the labels and looks of footprints and panel items `ops` left the project without off their pages, on the
 /// document after `ops`: a pass of every edit and every merge ([`ecad_model::Passes`]).
 pub fn labels_follow(doc: &Document, ops: &[Op]) -> Vec<Op> {
     let may_leave_one =
@@ -376,10 +375,11 @@ pub fn labels_follow(doc: &Document, ops: &[Op]) -> Vec<Op> {
     };
     doc.pages()
         .iter()
-        .filter(|(_, p)| p.panel_labels.own.keys().any(|k| !there(k.of)))
+        .filter(|(_, p)| p.panel_labels.own.keys().any(|k| !there(k.of)) || p.panel_looks.keys().any(|i| !there(Labelled::Item(*i))))
         .map(|(id, p)| {
             let mut after = p.clone();
             after.panel_labels.own.retain(|k, _| there(k.of));
+            after.panel_looks.retain(|i, _| there(Labelled::Item(*i)));
             Op::ModifyPage { id: *id, before: p.clone(), after }
         })
         .collect()

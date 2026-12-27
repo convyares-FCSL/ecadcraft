@@ -21,7 +21,7 @@ fn contcaption_and_place_with_a_caption_by_the_agent() {
     let n = c.log().len();
     let a = c.exec("place", json!({"symbol": "continuation", "at": [100, 150], "name": "24V", "caption": "TO CONTROL SUPPLY"}));
     assert_eq!(a["caption"], "TO CONTROL SUPPLY");
-    assert_one_labelled(&mut c, n, "Continuation");
+    assert_one_labelled(&mut c, n, "Reference arrow");
     let b = c.exec("place", json!({"symbol": "continuation", "at": [300, 150], "name": "24V"}));
 
     let n = c.log().len();

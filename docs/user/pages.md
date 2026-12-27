@@ -44,7 +44,7 @@ which opens Settings ▸ Project info; see [Panel layout](panel-layout.md#add-th
 - **Duplicate** a page: the ribbon's **Pages ▸ Duplicate**, a page's wheel, or its tick and the Book footer. The copy goes
   right after the page, with the next free number and the same title, and opens. What is drawn on it is copied as
   [Paste](drawing.md#move-turn-copy-delete) does: each device takes the next free tag and keeps its parts, and the wires,
-  texts and images come along. Cables, continuation arrows, location boxes and the background drawing are not
+  texts and images come along. Cables, reference arrows, location boxes, device outlines and the background drawing are not
   copied, and the message says so. A copy of a report page or a terminal plan is one more view of it. A panel layout page is not duplicated.
 - **Tick** pages (checkbox or Ctrl+click) for **Move to group**, **Duplicate** (one page) and **Delete**. Delete takes the pages with
   everything drawn on them; it is greyed while a panel layout page is ticked (that page goes with its enclosure).
@@ -106,7 +106,8 @@ The frame and title block are derived: a click on a frame line selects nothing a
 The built-in frame's title block shows the project's and the page's facts: a revision table (newest at
 the top), a logo box with the Company under it, Site, Project number, Project title, Customer, Status, Title, Drawing no.,
 Rev, Function, Location, Size, and the Page, Next and Of counters. The values come from **Settings ▸ Project info** and the
-page's properties; nothing is drawn by hand, and a value left blank prints blank.
+page's properties; nothing is drawn by hand, and a value left blank prints blank. Its rows, columns and number of revisions
+are set in **Settings ▸ Sheet and frame** ([styles](styles.md#what-a-printed-page-looks-like)).
 
 **Settings ▸ Project info** shows a picture of the title block of the page shown, with what it prints now, also while you
 type. Each of the project's own fields is lit where it prints: click one to go to its box. A field that no title block of
@@ -119,15 +120,17 @@ block has the rest, **Rev** included, and a Revision history page lists the revi
   blank, for any sheet size. **Import DXF** imports a block from a DXF at 1:1. Both open their form in the
   **Title blocks** card at the left.
 - Drag fields from the **Fields** card onto the block (project, page and revision fields, **Project
-  field…** for a project property of your own, **Logo**). A field's **Filled from** (Properties) also offers
+  field…** for a project property of your own, **Notice** for a text that says the same on every page, **Logo**). A field's **Filled from** (Properties) also offers
   the page's **User field 1** to **5** ([user fields](properties.md#user-fields)): a field with no name prints
-  nothing. The tools are in the ribbon: Select, Line, Text,
-  Field, Logo, with **Sample values** and **Snap 1 mm** switches. **Frame** sets the sheet the frame is
+  nothing. The tools are in the ribbon: **Draw** (Select, Line, Polyline, Rectangle, Circle, Arc, Text, Field, Logo) and
+  **Modify**, with **Sample values** and **Snap 1 mm** switches. **Frame** sets the sheet the frame is
   drawn for. **Properties** at the right shows what is selected on the block.
 - Edits go to a draft; **Save** writes one step and says how many pages it changes.
 - A row's menu: **Use for this project**, **Duplicate for…**, **Promote to standard**.
-- **Line** takes two clicks, start then end, as in the symbol builder (a drag draws one too; Shift draws a
-  rectangle). **Field** and **Logo** place by a box: drag it where the item goes (a plain click says so). A logo is a
+- The Draw and Modify tools, the keys and the grips are those of a page and of the
+  [symbol builder](library.md#draw-a-new-symbol). **Line** and **Polyline** go straight across or up; Shift lets them slope. A line or a shape is
+  **Thin** or **Thick** in Properties, and **Match properties** gives that, or a text's size and colour, to another.
+- **Field** and **Logo** place by a box: drag it where the item goes (a plain click says so). A logo is a
   PNG or JPEG picture, kept with the project's [images](images.md#as-a-logo), or a drawing from a DXF; it is fitted to its box and keeps its shape.
   An empty logo box shows the project's logo.
 
@@ -165,12 +168,14 @@ The kinds:
 
 | Kind | Shows |
 | --- | --- |
-| Cover | The project title, customer and site, Notes, Wire colours, Symbol legend, Revisions, Structure codes |
+| Cover | The project title, customer and site, Notes, Wire colours, Symbol legend, Revisions, Structure tags |
 | Contents | Every page in book order with its Rev and Date (the book's newest issued revision), title and folder; a report's every sheet on a line of its own (its own number) |
 | Revision history | The issued revisions, newest first, or oldest first with **Revisions page order** (`revisions.page.order`) |
 | Parts list | The BOM, one block per location (see [Reports](reports.md)) |
 | Terminal plan, Terminal strips | See [Terminal strips](terminal-strips.md#strip-pages) |
 | Cable schedule | See [Cables](cables.md) and [Reports](reports.md#cable-schedule) |
+| Device list, Terminal list | See [Reports](reports.md#device-list-terminal-list-and-io-list) |
+| Connector plan | See [Reports](reports.md#connector-plan) |
 | Cable types, Fuses | See [Reports](reports.md#cable-types-and-fuses) |
 | Wire list, Wires between cabinets, Wire types | See [Reports](reports.md#wire-list-and-wire-types) |
 | PLC nodes, I/O list, I/O test sheet, Network | See [PLC](plc.md#plc-pages-and-lists) |
@@ -234,7 +239,7 @@ renamepage {"page": "<page id>", "title": "Supply"}
 pageprops {"number": "105", "title": "Supply", "sheet": "A2"}
 projectprops {"title": "Pump station", "drawing_number": "D-100", "sheet": "A3", "page_number_step": 1}
 projectprops {"props": {"cover.notes": "..."}}
-setdefault {"key": "front.cover.structure_codes", "level": "project", "value": "yes"}
+setdefault {"key": "front.cover.structure_tags", "level": "project", "value": "yes"}
 newfolder {"name": "Schematic"}
 folderprops {"folder": "<folder id>", "start": "100"}
 renumberpages {}
@@ -251,7 +256,6 @@ One step: Undo brings the page and all of it back. A panel layout page goes with
 
 ## Limits
 
-- **Duplicate** in the Book footer is not available yet.
 - The thumbnails and the page well's preview are sketches of a page, not renders of it.
 - The preview shows no connection point or wire-end marks and cannot be edited.
 - Title-block texts are fitted by an estimate of their width, so a long value may be squeezed or cut a

@@ -10,11 +10,11 @@ use ecad_engine::styles::draw::DrawStyles;
 use ecad_model::geometry::units::Mm;
 use ecad_model::objects::panel::in_3d::{DeviceIn3d, Picture, ShapeIn3d};
 use ecad_model::objects::panel::{
-    Axis, Datasheet, DeviceSize, Enclosure, Face, FacePt, Mounting, PanelItem, PanelItemKind, PanelPlacement, QuarterTurn, RailProfile, Scale, Size2,
-    Size3, TrunkingStyle,
+    Axis, Datasheet, DepthFrom, DeviceSize, Enclosure, Face, FacePt, Mounting, PanelItem, PanelItemKind, PanelPlacement, QuarterTurn, RailProfile,
+    Scale, Shows, Size2, Size3, TrunkingStyle, View,
 };
 use ecad_model::objects::panel_labels::{LabelKey, LabelLook, LabelPlace, LabelShows, Labelled, Offset};
-use ecad_model::{Device, Document, Form, ListCode, Location, Page, PageKind, PanelItemId, Representation, Role, Subject};
+use ecad_model::{Device, Document, Form, ListTag, Location, Page, PageKind, PanelItemId, Representation, Role, Subject};
 use serde_json::{Value, json};
 
 /// Devices in a row.
@@ -34,14 +34,16 @@ fn panel(rows: u32, scale: Scale) -> (Document, PictureFiles) {
     let (wide, high) = (f64::from(ACROSS) * 50.0 + 60.0, f64::from(rows) * 170.0 + 80.0);
     let mut doc = Document::default();
     doc.edit_parts(|p| {
-        p.project.locations = vec![Location::new(LOC, ListCode::new("+CP1").unwrap())];
+        p.project.locations = vec![Location::new(LOC, ListTag::new("+CP1").unwrap())];
         p.enclosures.insert(ENC, Enclosure::new(LOC, Size3::new(wide + 70.0, high + 70.0, 250.0), Size2::new(wide, high)));
         let mut page = Page { kind: PageKind::PanelLayout { enclosure: ENC, scale, view: Default::default() }, ..Page::titled("Panel").unwrap() };
         for row in 0..rows {
             let level = 125.0 + f64::from(row) * 170.0;
             let mut item = |id: u32, kind| {
-                p.panel_items
-                    .insert(PanelItemId(0x3d_8000 + u128::from(id)), PanelItem { enclosure: ENC, face: Face::Plate, kind, note: None, in_3d: None })
+                p.panel_items.insert(
+                    PanelItemId(0x3d_8000 + u128::from(id)),
+                    PanelItem { enclosure: ENC, face: Face::Plate, kind, note: None, plate: None, in_3d: None },
+                )
             };
             let (length, axis) = (Mm(wide - 40.0), Axis::Horizontal);
             let from = FacePt::new(20.0, level);
@@ -69,7 +71,7 @@ fn panel(rows: u32, scale: Scale) -> (Document, PictureFiles) {
                     description: None,
                     subject: Subject::Device(device(n)),
                     page: PAGE,
-                    form: Form::Footprint(PanelPlacement { face: Face::Plate, at, turn: QuarterTurn::R0, rail: None, in_3d }),
+                    form: Form::Footprint(PanelPlacement { face: Face::Plate, at, turn: QuarterTurn::R0, rail: None, plate: None, in_3d }),
                     role: Role::Footprint,
                     items: Vec::new(),
                     connection_points: Default::default(),
@@ -95,15 +97,24 @@ fn parts(doc: &Document, files: &PictureFiles) -> Vec<PanelPart> {
 
 #[test]
 fn twice_the_devices_is_about_twice_the_work() {
-    for scale in [Scale::S5, Scale::S10] {
+    let depth = [View::Depth(DepthFrom::Left), View::Depth(DepthFrom::Right)].into_iter().collect();
+    for (scale, views) in [(Scale::S5, None), (Scale::S10, None), (Scale::S10, Some(depth))] {
         let work = |rows: u32| {
-            let (doc, files) = panel(rows, scale);
+            let (mut doc, files) = panel(rows, scale);
+            if let Some(views) = views {
+                doc.edit_parts(|p| {
+                    let of = &mut p.pages.get_mut(&PAGE).unwrap().kind;
+                    let PageKind::PanelLayout { view, .. } = of else { unreachable!() };
+                    view.shows = Shows::Whole { views, overview: true };
+                    p.enclosures.get_mut(&ENC).unwrap().room = Some(Mm(200.0));
+                });
+            }
             let before = ecad_electrical::dev::boxes_compared();
             assert!(!parts(&doc, &files).is_empty());
             ecad_electrical::dev::boxes_compared() - before
         };
         // On a smaller panel most labels stand near an edge, with fewer places to try.
         let (one, two) = (work(32), work(64));
-        assert!(two < one * 5 / 2, "{scale:?}: {one} comparisons for 320 devices, {two} for 640");
+        assert!(two < one * 5 / 2, "{scale:?}, {views:?}: {one} comparisons for 320 devices, {two} for 640");
     }
 }

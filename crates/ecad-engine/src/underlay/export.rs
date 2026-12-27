@@ -60,6 +60,12 @@ pub struct PanelexportReply {
     pub without_depth: Vec<String>,
     /// How many of them have no footprint yet.
     pub not_in_panel: usize,
+    /// How many of them stand on a face the file has no word for (the inside of the door, a wall): they are in it with no place.
+    pub on_other_faces: usize,
+    /// How many rails, trunking runs and cut-outs on such faces the file leaves out.
+    pub items_on_other_faces: usize,
+    /// How many fitted plates the file leaves out: it has no word for one yet. What is cut in one is in it as a hole of the face.
+    pub fitted_plates: usize,
     /// How many rails.
     pub rails: usize,
     /// How many trunking runs.
@@ -122,8 +128,21 @@ pub(crate) fn finish(p: &crate::project::Project, e: EnclosureId, x: &PanelExcha
     if !without_depth.is_empty() {
         notes.push(format!("no depth for {}", without_depth.join(", ")));
     }
-    if c.not_in_panel > 0 {
-        notes.push(format!("{} not in panel yet", c.not_in_panel));
+    let (on_other_faces, items_on_other_faces) = exchange::on_other_faces(doc, e);
+    let not_in_panel = c.not_in_panel.saturating_sub(on_other_faces);
+    if not_in_panel > 0 {
+        notes.push(format!("{not_in_panel} not in panel yet"));
+    }
+    // The file has the plate and the outside of the door: what is elsewhere is said, and not that it is still to place.
+    if on_other_faces > 0 {
+        notes.push(format!("{} with no place, on faces 3D does not have", plural(on_other_faces, "device", "devices")));
+    }
+    if items_on_other_faces > 0 {
+        notes.push(format!("{} left out, on faces 3D does not have", plural(items_on_other_faces, "item", "items")));
+    }
+    let fitted_plates = doc.panel_items().values().filter(|it| it.enclosure == e && it.is_fitted_plate()).count();
+    if fitted_plates > 0 {
+        notes.push(format!("{} left out, 3D does not take one yet", plural(fitted_plates, "fitted plate", "fitted plates")));
     }
     let notes = if notes.is_empty() { String::new() } else { format!(" ({})", notes.join(", ")) };
     let to = path.map_or_else(|| "as data".to_string(), str::to_string);
@@ -141,7 +160,10 @@ pub(crate) fn finish(p: &crate::project::Project, e: EnclosureId, x: &PanelExcha
         devices: c.devices,
         without_size: c.without_size,
         without_depth,
-        not_in_panel: c.not_in_panel,
+        not_in_panel,
+        on_other_faces,
+        items_on_other_faces,
+        fitted_plates,
         rails: c.rails,
         trunking: c.trunking,
         cut_outs: c.cut_outs,

@@ -39,13 +39,13 @@ pub fn goto(
     let arrow = matches!(idx.member(source), Some((devices::classify::Group::Continuation(_), _)));
     let none = match r.subject {
         // A lonely continuation arrow.
-        Subject::Device(_) if arrow || crate::continuations::arrow(doc, source).is_some() => "This continuation has no other end.",
+        Subject::Device(_) if arrow || crate::continuations::arrow(doc, source).is_some() => "This reference has no other end.",
         Subject::Device(_) => "This symbol shows no reference: its device has no coil or no contacts.",
         Subject::Cable(_) => "this reference has no other end",
         Subject::Wire(_) | Subject::Route(_) => "That is not a reference.",
         Subject::Aid(a) => match doc.aids().get(&a).map(ecad_model::Aid::kind) {
-            Some(ecad_model::AidKind::Continuation) => "This continuation has no other end.",
-            Some(ecad_model::AidKind::Box | ecad_model::AidKind::Cloud) | None => "That is not a reference.",
+            Some(ecad_model::AidKind::Continuation) => "This reference has no other end.",
+            Some(ecad_model::AidKind::Box | ecad_model::AidKind::Outline | ecad_model::AidKind::Cloud) | None => "That is not a reference.",
         },
     };
     // A hand switch's block goes to its first block, a main symbol to where else the device is drawn.
@@ -86,8 +86,8 @@ pub fn goto(
         Subject::Cable(k) => format!("the other end of cable {}", crate::cables::cable_title(doc, k)),
         Subject::Wire(_) | Subject::Route(_) => "the reference".into(),
         Subject::Aid(a) => match doc.aids().get(&a) {
-            Some(ecad_model::Aid::Continuation { name, .. }) => format!("continuation {}", name.as_ref().map_or("", |n| n.as_str())),
-            Some(ecad_model::Aid::Box(_) | ecad_model::Aid::Cloud(_)) | None => "the reference".into(),
+            Some(ecad_model::Aid::Continuation { name, .. }) => format!("reference {}", name.as_ref().map_or("", |n| n.as_str())),
+            Some(ecad_model::Aid::Box(_) | ecad_model::Aid::Outline(_) | ecad_model::Aid::Cloud(_)) | None => "the reference".into(),
         },
     };
     let message = format!("{}, {what} ({place}).", crate::references::cables::page_words(doc, tr.page).replacen("page", "Page", 1));

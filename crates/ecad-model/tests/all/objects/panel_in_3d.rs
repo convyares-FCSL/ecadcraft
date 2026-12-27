@@ -11,7 +11,7 @@ use ecad_model::objects::panel::in_3d::*;
 use ecad_model::objects::panel::*;
 use ecad_model::objects::underlay::AssetHash;
 use ecad_model::{
-    Author, Device, DeviceId, Document, EnclosureId, Form, Ledger, ListCode, Location, LocationId, Op, Page, PageId, PageKind, PanelItemId,
+    Author, Device, DeviceId, Document, EnclosureId, Form, Ledger, ListTag, Location, LocationId, Op, Page, PageId, PageKind, PanelItemId,
     Representation, RepresentationId, Role, Subject,
 };
 
@@ -61,7 +61,7 @@ fn base() -> Ledger {
     let loc = LocationId(0x5f_10);
     let mut doc = Document::default();
     doc.edit_parts(|p| {
-        p.project.locations = vec![Location::new(loc, ListCode::new("+CP1").unwrap())];
+        p.project.locations = vec![Location::new(loc, ListTag::new("+CP1").unwrap())];
         p.enclosures.insert(ENC, Enclosure::new(loc, Size3::new(600.0, 800.0, 250.0), Size2::new(530.0, 730.0)));
         let kind = PageKind::PanelLayout { enclosure: ENC, scale: Scale::S4, view: Default::default() };
         p.pages.insert(PAGE, Page { kind, ..Page::titled("Panel").unwrap() });
@@ -73,7 +73,7 @@ fn base() -> Ledger {
             profile: RailProfile::Ts35x7_5,
             part: Default::default(),
         };
-        p.panel_items.insert(RAIL, PanelItem { enclosure: ENC, face: Face::Plate, kind, note: None, in_3d: None });
+        p.panel_items.insert(RAIL, PanelItem { enclosure: ENC, face: Face::Plate, kind, note: None, plate: None, in_3d: None });
         let device = DeviceId(0x5f_01);
         p.devices.insert(device, Device::default().with_tag(Some("-K1"), TagState::Fixed));
         let place = PanelPlacement { at: FacePt::new(100.0, 600.0), rail: Some(RAIL), ..Default::default() };
@@ -223,7 +223,7 @@ fn two_drawings_taken_on_two_branches_ask_in_words() {
 fn what_3d_said_is_refused_where_it_makes_no_sense() {
     let mut l = base();
     let start = l.document().clone();
-    let cut = ItemIn3d::CutOut { face: Face::Door, at: FacePt::new(1.0, 1.0), shape: CutOutShape::Round { diameter: Mm(22.5) } };
+    let cut = ItemIn3d::CutOut { face: Face::DoorOutside, at: FacePt::new(1.0, 1.0), shape: CutOutShape::Round { diameter: Mm(22.5) } };
     let flat = |mut e: EnclosureIn3d| {
         e.plate.size = Size2::new(0.0, 730.0);
         e

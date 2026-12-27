@@ -15,7 +15,6 @@ use ecad_electrical::checks::Sentence;
 use ecad_electrical::language::{Language, Prints};
 use ecad_electrical::pages::frames::AsOf;
 use ecad_electrical::pages::frames::LABEL_ACI;
-use ecad_electrical::pages::frames::THIN_WEIGHT;
 use ecad_electrical::pages::generated::*;
 use ecad_electrical::reports::kept::ReportModels;
 use ecad_model::look::TextDraw;
@@ -26,20 +25,63 @@ const BRIDGE_LANE_MM: f64 = 2.0;
 /// The room `Sheet 12 of 340` takes over a table, in millimetres.
 const SHEET_MARK_MM: f64 = 45.0;
 
+/// A line of a report page as it is drawn: what it was made from, and the box it fills in drawing units.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Line {
+    pub of: LineOf,
+    pub lo: Pt,
+    pub hi: Pt,
+}
+
+impl Line {
+    /// Whether `at` is on it.
+    pub fn holds(&self, at: Pt) -> bool {
+        (self.lo.x..=self.hi.x).contains(&at.x) && (self.lo.y..=self.hi.y).contains(&at.y)
+    }
+}
+
+/// The line of what `of` is, filling the box between `a` and `b`, after the `lines` drawn before it. A line whose text goes on
+/// in the row under it is one line.
+pub(crate) fn add_line(lines: &mut Vec<Line>, of: LineOf, a: Pt, b: Pt) {
+    let (lo, hi) = (Pt::new(a.x.min(b.x), a.y.min(b.y)), Pt::new(a.x.max(b.x), a.y.max(b.y)));
+    match lines.last_mut().filter(|l| l.of == of) {
+        Some(l) => {
+            l.lo = Pt::new(l.lo.x.min(lo.x), l.lo.y.min(lo.y));
+            l.hi = Pt::new(l.hi.x.max(hi.x), l.hi.y.max(hi.y));
+        }
+        None => lines.push(Line { of, lo, hi }),
+    }
+}
+
 /// Draws in paper millimetres, sheet origin at `x0`.
 pub struct Draw {
     pub k: f64,
     pub x0: f64,
+    /// The weight of a table's rules.
+    pub rule_weight: u16,
     pub out: Vec<Part>,
+    /// The lines drawn that have a row in the list the page is made from.
+    pub lines: Vec<Line>,
 }
 
 impl Draw {
+    /// Nothing drawn yet, in `doc`'s table line weight.
+    pub fn new(doc: &Document, k: f64, x0: f64) -> Draw {
+        Draw {
+            k,
+            x0,
+            rule_weight: ecad_electrical::defaults::line_weight(doc, &ecad_electrical::defaults::pages::TABLE_LINE),
+            out: Vec::new(),
+            lines: Vec::new(),
+        }
+    }
+
     pub fn p(&self, x: f64, y: f64) -> Pt {
         Pt::new((x + self.x0) * self.k, y * self.k)
     }
     pub fn line(&mut self, a: (f64, f64), b: (f64, f64)) {
         let kind = kind_for_primitive(&Primitive::Line { a: self.p(a.0, a.1), b: self.p(b.0, b.1) });
-        self.out.push(Part::new(kind, Some(THIN_WEIGHT), None, LAYER));
+        self.out.push(Part::new(kind, Some(self.rule_weight), None, LAYER));
     }
     /// A line of weight `weight` (a heading's rule).
     pub fn rule(&mut self, a: (f64, f64), b: (f64, f64), weight: u16) {
@@ -49,7 +91,7 @@ impl Draw {
     /// A filled dot of `radius` millimetres, as at a T.
     pub fn dot(&mut self, at: (f64, f64), radius: f64) {
         let kind = crate::project::dot_kind(self.p(at.0, at.1), radius * self.k);
-        self.out.push(Part::new(kind, Some(THIN_WEIGHT), None, LAYER));
+        self.out.push(Part::new(kind, Some(self.rule_weight), None, LAYER));
     }
     /// A closed rectangle from `a` to `b` (paper millimetres), weight `weight`, colour `aci`.
     pub fn rect(&mut self, a: (f64, f64), b: (f64, f64), weight: u16, aci: Option<u8>) {
@@ -81,6 +123,13 @@ impl Draw {
         });
         self.out.push(Part::new(kind, draw.weight, aci, LAYER));
     }
+    /// What fills the box between `a` and `b` is the line of what `of` is.
+    pub fn line_of(&mut self, of: Option<LineOf>, a: (f64, f64), b: (f64, f64)) {
+        if let Some(of) = of {
+            let (a, b) = (self.p(a.0, a.1), self.p(b.0, b.1));
+            add_line(&mut self.lines, of, a, b);
+        }
+    }
     /// What was drawn from part `from` on goes to `to` when it is clicked in a PDF.
     pub fn go(&mut self, from: usize, to: Option<&Goes>) {
         crate::pages::frame::go(self.out.get_mut(from..), to);
@@ -97,7 +146,7 @@ pub fn missing_mark(doc: &Document, lo: Pt, hi: Pt, k: f64, draw: TextDraw) -> V
     }
     let inset_mm =
         ecad_model::registry::resolve(doc, &ecad_electrical::defaults::print::MISSING_BOX_INSET, ecad_model::registry::Scope::project()).number();
-    let mut d = Draw { k, x0: 0.0, out: Vec::new() };
+    let mut d = Draw::new(doc, k, 0.0);
     let (x0, y0, x1, y1) = (lo.x.min(hi.x) / k, lo.y.min(hi.y) / k, lo.x.max(hi.x) / k, lo.y.max(hi.y) / k);
     let inset = inset_mm.max(0.0).min((x1 - x0) / 4.0).min((y1 - y0) / 4.0);
     d.rect((x0 + inset, y0 + inset), (x1 - inset, y1 - inset), ecad_electrical::cables::words::WIRE_WEIGHT, Some(FLAGGED_ACI));
@@ -106,44 +155,43 @@ pub fn missing_mark(doc: &Document, lo: Pt, hi: Pt, k: f64, draw: TextDraw) -> V
 }
 
 /// The content of sheet `i` of a generated page of `kind`, with its frame `input` (paper
-/// millimetres, sheet origin at x = `x0`).
+/// millimetres, sheet origin at x = `x0`), and its lines.
 #[allow(clippy::too_many_arguments)]
 fn content(
     doc: &Document, page: PageId, kind: GenKind, input: &FrameInput, i: usize, x0: f64, reports: Option<&ReportModels>, _total: usize,
     laid: &mut Option<std::sync::Arc<Laid>>,
-) -> Vec<Part> {
+) -> (Vec<Part>, Vec<Line>) {
     let (l, b, r, t) = area(input);
-    let mut d = Draw { k: unit_scale(input.unit), x0, out: Vec::new() };
+    let mut d = Draw::new(doc, unit_scale(input.unit), x0);
     // Sizes and fonts only: the parts take their colours from the frame.
     let draws = DrawStyles::new(doc, &ecad_model::palette::sheet::PAPER);
     let draw = |kind| ecad_drawing_style::text::fonts::text_draw_of(&draws, kind, input.unit);
     let (header, cell_draw, heading) = (draw(TextKind::TableHeader), draw(TextKind::Table), draw(TextKind::TableHeading));
     // The cover's blocks.
     if kind == GenKind::Cover {
-        return crate::pages::front::cover(doc, input, x0).0;
+        return (crate::pages::front::cover(doc, input, x0).0, Vec::new());
     }
     // A graphic terminal plan draws its strip sheet.
     if kind == GenKind::TerminalBlocks
         && ecad_electrical::terminal_strips::pages::style_of(doc, page) == ecad_electrical::terminal_strips::pages::Style::Graphic
     {
-        return reports.map_or_else(Vec::new, |o| crate::terminal_strips::draw::content(doc, page, input, i, x0, o));
+        return reports.map_or_else(Default::default, |o| crate::terminal_strips::draw::content(doc, page, input, i, x0, o));
     }
-    // The I/O list as ruled tables per slot, the node overview as tiles.
-    if matches!(kind, GenKind::IoList | GenKind::IoTest | GenKind::PlcNodes) {
+    // The I/O test sheet as ruled tables per slot, the node overview as tiles.
+    if matches!(kind, GenKind::IoTest | GenKind::PlcNodes) {
         let a = ecad_electrical::plc::sheets::Area { l, b, r, t, scale: (r - l) / A3_AREA };
         let plc = reports.map(|o| &o.plc);
         match kind {
-            GenKind::IoList => crate::plc::draw::sheets::io_sheet(doc, page, plc, &mut d, &draws, input.unit, a, i),
             GenKind::IoTest => crate::plc::draw::sheets::test_sheet(doc, page, plc, &mut d, &draws, input.unit, a, i),
             _ => crate::plc::draw::sheets::node_sheet(doc, plc, &mut d, &draws, input.unit, a, i),
         }
-        return d.out;
+        return (d.out, d.lines);
     }
     // The network page as boxes and the cables between them.
     if kind == GenKind::Network {
         let a = ecad_electrical::plc::sheets::Area { l, b, r, t, scale: (r - l) / A3_AREA };
         crate::devices::network_page::sheet(doc, &mut d, &draws, input.unit, a, i);
-        return d.out;
+        return (d.out, d.lines);
     }
     let lang = Language::of(doc);
     // The table and its sheets are laid out once per page, not once per sheet.
@@ -165,6 +213,7 @@ fn content(
     let right = |c: usize| right.contains(&c);
     // The Order qty beside it starts with a number too: a gap keeps the two apart (`14`, `1 pack of 5`).
     let gap = 5.0;
+    let (row_h, header_h) = (row_mm(doc), header_mm(doc));
     // Header.
     let mut x = l;
     for (c, ((name, _), w)) in cols.iter().zip(&widths).enumerate() {
@@ -172,14 +221,14 @@ fn content(
             break;
         }
         if right(c) {
-            d.text((x + w - gap, y - header_mm() / 2.0), header, name, HAlign::Right, Some(LABEL_ACI), Some(w - gap - 1.0));
+            d.text((x + w - gap, y - header_h / 2.0), header, name, HAlign::Right, Some(LABEL_ACI), Some(w - gap - 1.0));
         } else {
-            d.text((x + 1.0, y - header_mm() / 2.0), header, name, HAlign::Left, Some(LABEL_ACI), Some(w - 2.0));
+            d.text((x + 1.0, y - header_h / 2.0), header, name, HAlign::Left, Some(LABEL_ACI), Some(w - 2.0));
         }
         x += w;
     }
     if !ruled {
-        y -= header_mm();
+        y -= header_h;
         d.line((l, y), (r, y));
     }
     // The sheets as the sheet count makes them; a sheet starting inside a location block repeats it
@@ -187,8 +236,8 @@ fn content(
     let (start, end, prev_heading) = sheets.get(i).cloned().unwrap_or((0, 0, None));
     let page_rows: Vec<&TRow> = rows.get(start..end).unwrap_or_default().iter().collect();
     if let Some(h) = prev_heading {
-        d.text((l + 1.0, y - row_mm() / 2.0), heading, &lang.said(&continued(h)), HAlign::Left, None, Some(r - l - 2.0));
-        y -= row_mm();
+        d.text((l + 1.0, y - row_h / 2.0), heading, &lang.said(&continued(h)), HAlign::Left, None, Some(r - l - 2.0));
+        y -= row_h;
         if !ruled {
             d.line((l, y), (r, y));
         }
@@ -197,37 +246,38 @@ fn content(
     if ruled && page_rows.first().is_some_and(|row| row.marks.ruled && !row.marks.header) {
         let head = TRow {
             cells: cols.iter().map(|(n, _)| n.to_string()).collect(),
-            heading: false,
             marks: Marks { ruled: true, header: true, ..Marks::default() },
+            ..TRow::default()
         };
         ruled_row(doc, &mut d, l, y, &widths, &head, cell_draw, header);
-        y -= row_mm();
+        y -= row_h;
     }
     let left_of = |c: usize| l + widths.iter().take(c).sum::<f64>();
     // Where each bridge's last dot is, by group.
     let mut last_dots: BTreeMap<usize, f64> = BTreeMap::new();
     for row in page_rows {
+        d.line_of(row.of, (l, y - row_h), (r, y));
         if row.heading {
             let text = row.cells.first().map_or("", String::as_str);
             if text == MISSING {
                 // Devices with no location head a `?` group,
                 // flagged like a missing cell: the mark in the first column's width.
                 let w = widths.first().copied().unwrap_or(r - l).min(r - l);
-                d.out.extend(missing_mark(doc, d.p(l, y - row_mm()), d.p(l + w, y), d.k, heading));
+                d.out.extend(missing_mark(doc, d.p(l, y - row_h), d.p(l + w, y), d.k, heading));
             } else {
-                d.text((l + 1.0, y - row_mm() / 2.0), heading, text, HAlign::Left, None, Some(r - l - 2.0));
+                d.text((l + 1.0, y - row_h / 2.0), heading, text, HAlign::Left, None, Some(r - l - 2.0));
             }
             last_dots.clear();
         } else if row.marks.ruled {
             ruled_row(doc, &mut d, l, y, &widths, row, cell_draw, header);
         } else {
             let mut x = l;
-            let mid = y - row_mm() / 2.0;
+            let mid = y - row_h / 2.0;
             for (c, (cell, w)) in row.cells.iter().zip(&widths).enumerate() {
                 let aci = (cell == MISSING).then_some(FLAGGED_ACI);
                 let from = d.out.len();
                 if cell == MISSING && row.marks.terminal_block_box != Some(c) {
-                    d.out.extend(missing_mark(doc, d.p(x, y - row_mm()), d.p(x + w, y), d.k, cell_draw));
+                    d.out.extend(missing_mark(doc, d.p(x, y - row_h), d.p(x + w, y), d.k, cell_draw));
                 } else if row.marks.terminal_block_box == Some(c) {
                     let cx = x + w / 2.0;
                     d.line((cx - 3.0, mid - 2.0), (cx + 3.0, mid - 2.0));
@@ -258,10 +308,10 @@ fn content(
             for (c, starts) in row.marks.cables.iter().copied() {
                 let x0 = left_of(c) + 0.5;
                 let top = if starts { mid } else { y };
-                d.line((x0, top), (x0, y - row_mm()));
+                d.line((x0, top), (x0, y - row_h));
             }
         }
-        y -= row_mm();
+        y -= row_h;
         if y < b {
             break;
         }
@@ -275,7 +325,7 @@ fn content(
             }
         }
     }
-    d.out
+    (d.out, d.lines)
 }
 
 /// One row of a ruled table at `y` (its top), `l` its left edge: its cells (the first two left aligned, the others
@@ -283,7 +333,8 @@ fn content(
 /// under it unless the next row carries it on.
 #[allow(clippy::too_many_arguments)]
 fn ruled_row(doc: &Document, d: &mut Draw, l: f64, y: f64, widths: &[f64], row: &TRow, draw: TextDraw, header: TextDraw) {
-    let (bottom, mid) = (y - row_mm(), y - row_mm() / 2.0);
+    let row_h = row_mm(doc);
+    let (bottom, mid) = (y - row_h, y - row_h / 2.0);
     let right = l + widths.iter().sum::<f64>();
     let style = if row.marks.header { header } else { draw };
     let mut x = l;
@@ -314,18 +365,27 @@ fn ruled_row(doc: &Document, d: &mut Draw, l: f64, y: f64, widths: &[f64], row: 
 /// generated one side by side (what Print Book and PDF cut into sheets). `input` is the page's
 /// frame input with Total already counting sheets.
 pub fn page_parts(doc: &Document, page: PageId, input: &FrameInput, reports: Option<&ReportModels>, total: usize) -> Vec<Part> {
-    sheets_parts(doc, page, input, reports, total, None)
+    sheets_parts(doc, page, input, reports, total, None).0
 }
 
 /// The frame and content parts of sheet `sheet` (0-based, clamped to the last) of `page`, drawn
 /// at the origin: what the page window shows. An ordinary page has one sheet.
 pub(crate) fn sheet_parts(doc: &Document, page: PageId, input: &FrameInput, reports: Option<&ReportModels>, total: usize, sheet: usize) -> Vec<Part> {
-    sheets_parts(doc, page, input, reports, total, Some(sheet))
+    sheets_parts(doc, page, input, reports, total, Some(sheet)).0
+}
+
+/// The lines of sheet `sheet` of report page `page` that have a row in the list it is made from, where the page window shows
+/// them. An ordinary page and a cover have none.
+pub fn lines(doc: &Document, page: PageId, reports: Option<&ReportModels>, sheet: usize) -> Vec<Line> {
+    let (input, total) = input_of(doc, page, reports);
+    sheets_parts(doc, page, &input, reports, total, Some(sheet)).1
 }
 
 /// [`page_parts`] for every sheet side by side (`only` `None`), or [`sheet_parts`] for one.
-fn sheets_parts(doc: &Document, page: PageId, input: &FrameInput, reports: Option<&ReportModels>, total: usize, only: Option<usize>) -> Vec<Part> {
-    let Some(kind) = kind_of(doc, page) else { return crate::pages::frame::parts(input) };
+fn sheets_parts(
+    doc: &Document, page: PageId, input: &FrameInput, reports: Option<&ReportModels>, total: usize, only: Option<usize>,
+) -> (Vec<Part>, Vec<Line>) {
+    let Some(kind) = kind_of(doc, page) else { return (crate::pages::frame::parts(input), Vec::new()) };
     let n = sheets_of(doc, page, reports);
     let width = f64::from(input.sheet.width) + SHEET_GAP;
     // A graphic page titles each sheet by its strip.
@@ -333,7 +393,7 @@ fn sheets_parts(doc: &Document, page: PageId, input: &FrameInput, reports: Optio
         && ecad_electrical::terminal_strips::pages::style_of(doc, page) == ecad_electrical::terminal_strips::pages::Style::Graphic)
         .then_some(reports)
         .flatten();
-    let mut out = Vec::new();
+    let (mut out, mut lines) = (Vec::new(), Vec::new());
     let mut laid = None;
     let which = match only {
         Some(i) => i.min(n.saturating_sub(1))..i.min(n.saturating_sub(1)).saturating_add(1),
@@ -364,9 +424,11 @@ fn sheets_parts(doc: &Document, page: PageId, input: &FrameInput, reports: Optio
             }
         }
         out.extend(frame);
-        out.extend(content(doc, page, kind, &inp, i, x0, reports, total, &mut laid));
+        let (parts, on) = content(doc, page, kind, &inp, i, x0, reports, total, &mut laid);
+        out.extend(parts);
+        lines.extend(on);
     }
-    out
+    (out, lines)
 }
 
 /// The frame input of `page` with Total counting sheets, and that total.

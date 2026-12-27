@@ -254,12 +254,13 @@ fn compared<P: Placed>(ecad: P, in_3d: P, agreed: Option<P>) -> Compared {
     }
 }
 
-fn device_place(p: &PanelPlacement) -> DevicePlace {
-    DevicePlace { face: p.face.into(), at: p.at, turn: p.turn }
+/// `None` on a face the files have no word for ([`EnclosureFace::of`]).
+fn device_place(p: &PanelPlacement) -> Option<DevicePlace> {
+    Some(DevicePlace { face: EnclosureFace::of(p.face)?, at: p.at, turn: p.turn })
 }
 
-fn place_in_3d(d: &DeviceIn3d) -> DevicePlace {
-    DevicePlace { face: d.face.into(), at: d.at, turn: d.turn }
+fn place_in_3d(d: &DeviceIn3d) -> Option<DevicePlace> {
+    Some(DevicePlace { face: EnclosureFace::of(d.face)?, at: d.at, turn: d.turn })
 }
 
 /// A run's place, its length and what it is made of, as ECAD has it.
@@ -272,11 +273,11 @@ struct EcadRun<'a> {
 fn ecad_run(it: &PanelItem) -> Option<EcadRun<'_>> {
     match &it.kind {
         PanelItemKind::Rail { from, length, axis, part, .. } | PanelItemKind::Trunking { from, length, axis, part, .. } => Some(EcadRun {
-            place: RunPlace { face: it.face.into(), from: *from, axis: *axis },
+            place: RunPlace { face: EnclosureFace::of(it.face)?, from: *from, axis: *axis },
             length: *length,
             part_no: part.manufacturer_part_no.as_ref(),
         }),
-        PanelItemKind::CutOut { .. } | PanelItemKind::Dimension { .. } | PanelItemKind::Busbar { .. } => None,
+        PanelItemKind::CutOut { .. } | PanelItemKind::FittedPlate { .. } | PanelItemKind::Dimension { .. } | PanelItemKind::Busbar { .. } => None,
     }
 }
 
@@ -284,7 +285,7 @@ fn ecad_run(it: &PanelItem) -> Option<EcadRun<'_>> {
 fn run_in_3d(i: &ItemIn3d) -> Option<(RunPlace, Mm, Option<&PartText>)> {
     match i {
         ItemIn3d::Rail { face, from, axis, length, part_no, .. } | ItemIn3d::Trunking { face, from, axis, length, part_no, .. } => {
-            Some((RunPlace { face: (*face).into(), from: *from, axis: *axis }, *length, part_no.as_ref()))
+            Some((RunPlace { face: EnclosureFace::of(*face)?, from: *from, axis: *axis }, *length, part_no.as_ref()))
         }
         ItemIn3d::CutOut { .. } => None,
     }
@@ -439,7 +440,7 @@ impl Comparison<'_> {
     /// The face of the panel that `face` is, or why nothing is placed there.
     fn on_panel(&self, face: EnclosureFace) -> Result<Face, WhyLeftOut> {
         match (face.placed_on(), other_face(face)) {
-            (Some(Face::Door), _) if !self.has_door => Err(WhyLeftOut::OffFace),
+            (Some(Face::DoorOutside), _) if !self.has_door => Err(WhyLeftOut::OffFace),
             (Some(f), _) => Ok(f),
             (None, Some(o)) => Err(WhyLeftOut::OnFace(o)),
             (None, None) => Err(WhyLeftOut::OffFace),
@@ -520,6 +521,11 @@ impl Comparison<'_> {
         }
     }
 
+    /// Whether ECAD has item `id` on a face the files have no word for: an update leaves it alone.
+    fn is_elsewhere(&self, id: PanelItemId) -> bool {
+        self.item(id).is_some_and(|it| EnclosureFace::of(it.face).is_none())
+    }
+
     fn item(&self, id: PanelItemId) -> Option<&PanelItem> {
         self.doc.panel_items().get(&id)
     }
@@ -555,6 +561,9 @@ impl Comparison<'_> {
 
     fn runs(&mut self) {
         for (id, r) in &self.file.runs {
+            if self.is_elsewhere(*id) {
+                continue;
+            }
             let (who, known) = (self.run_who(*id, r.kind), self.item(*id).is_some());
             let name = words::run_left_out(&who, known, r);
             let face = match self.on_panel(r.place.face) {
@@ -670,6 +679,9 @@ impl Comparison<'_> {
 
     fn cut_outs(&mut self) {
         for (id, c) in &self.file.cut_outs {
+            if self.is_elsewhere(*id) {
+                continue;
+            }
             let (of, who) = (Thing::Item(*id), Fill::Word("a cut-out"));
             let ecad = self.doc.panel_items().get(id);
             let face = match self.on_panel(c.place.face) {
@@ -688,11 +700,12 @@ impl Comparison<'_> {
                 continue;
             };
             let last = it.in_3d.as_ref().and_then(|l| match l {
-                ItemIn3d::CutOut { face, at, shape } => Some((CutOutPlace { face: (*face).into(), at: *at }, *shape)),
+                ItemIn3d::CutOut { face, at, shape } => Some((CutOutPlace { face: EnclosureFace::of(*face)?, at: *at }, *shape)),
                 _ => None,
             });
             let agreed = self.agreed(c.agreed, last.map(|l| l.0));
-            self.place(of, &who, Some(CutOutPlace { face: it.face.into(), at: *at }), c.place, agreed, Self::cut_out_place);
+            let ecad = EnclosureFace::of(it.face).map(|face| CutOutPlace { face, at: *at });
+            self.place(of, &who, ecad, c.place, agreed, Self::cut_out_place);
             if !same_shape(shape, &c.shape) && !last.is_some_and(|l| same_shape(&l.1, &c.shape)) {
                 let preset = Preset { from_3d: last.is_none_or(|l| same_shape(&l.1, shape)), none: false };
                 self.ask_value(of, What::Shape, &preset, words::values(who, words::shape(shape), words::shape(&c.shape), Origin::Measured));
@@ -724,6 +737,10 @@ impl Comparison<'_> {
                 continue;
             }
             let ecad = self.on_page(id);
+            // On a face the files have no word for: ECAD's alone, whatever 3D has.
+            if ecad.as_ref().is_some_and(|p| device_place(p).is_none()) {
+                continue;
+            }
             let face = d.stands.as_ref().map(|s| (s, self.on_panel(s.place.face)));
             match face {
                 Some((s, Ok(face))) => {
@@ -792,10 +809,10 @@ impl Comparison<'_> {
     fn device(&mut self, id: DeviceId, tag: &str, d: &DrawnDevice, s: &Stands, ecad: Option<&PanelPlacement>) {
         let (of, who) = (Thing::Device(id), Fill::from(tag));
         let last = ecad.and_then(|p| p.in_3d.as_deref());
-        let agreed = self.agreed(d.agreed, last.map(place_in_3d));
+        let agreed = self.agreed(d.agreed, last.and_then(place_in_3d));
         // The rail is said for the one place it belongs to.
-        let rails = [ecad.map(|p| (device_place(p), p.rail)), Some((s.place, s.rail))];
-        self.place(of, &who, ecad.map(device_place), s.place, agreed, |c, p| {
+        let rails = [ecad.and_then(|p| Some((device_place(p)?, p.rail))), Some((s.place, s.rail))];
+        self.place(of, &who, ecad.and_then(device_place), s.place, agreed, |c, p| {
             let rail = rails.iter().flatten().find(|(q, _)| q == p).and_then(|(_, r)| *r);
             c.device_place(p, rail)
         });
@@ -836,7 +853,7 @@ impl Comparison<'_> {
         let (doc, here) = (self.doc, self.plan.enclosure);
         for (id, _) in doc.panel_items().iter().filter(|(_, it)| it.enclosure == here && it.in_3d.is_some()) {
             let in_file = self.file.runs.contains_key(id) || self.file.cut_outs.contains_key(id);
-            if in_file || self.plan.found.twins.values().any(|t| t == id) {
+            if in_file || self.is_elsewhere(*id) || self.plan.found.twins.values().any(|t| t == id) {
                 continue;
             }
             let who = self.names.iter().find(|(r, _)| r == id).map_or(Fill::Word("a cut-out"), |(_, n)| n.lower().into());

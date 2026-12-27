@@ -1,13 +1,9 @@
-//! The Library browser (Library ▸ Symbols): the Library's
-//! tabs (Symbols, Snippets, Parts, Makers, Title blocks; only Symbols has data today, the others
-//! say what comes) with the search and New symbol, the filters across the top, the category tree
-//! at the left with the sources under it, the tiles in the centre grouped by category, and the
-//! selected symbol in the right panel. Project symbols and drafts are listed with the built-ins;
-//! every tile names its source; hovering a tile shows its connection points and text slots. A
-//! lineage shows its newest version only.
-//!
-//! Filters that need data the symbols do not carry yet (poles, contact kind, the US standard,
-//! the maker) are drawn greyed with their reason; Source (All, Built-in, Project) filters.
+//! The Library browser (Library ▸ Symbols): the search and the Source filter (All, Built-in, Project)
+//! across the top, the category tree at the left with the sources under it, the tiles in the centre
+//! grouped by category, and the selected symbol in the right panel. Project symbols and drafts are
+//! listed with the built-ins; every tile names its source; hovering a tile shows its connection points
+//! and text slots. A lineage shows its newest version only. The Library's other tabs draw themselves
+//! ([`crate::library::view`]).
 
 use ecad_text_macros::tr;
 use std::collections::BTreeSet;
@@ -16,17 +12,15 @@ use ecad_electrical::symbols::{self, Starter};
 use ecad_model::SymbolFamily;
 use ecad_model::{Definition, DefinitionId, Document, Primitive, Pt};
 use ecad_widgets::tokens::{space, ui_type};
-use eframe::egui::{self, Align2, Color32, Pos2, Rect, Sense, Stroke, pos2, vec2};
+use eframe::egui::{self, Align2, Color32, Rect, Sense, Stroke, pos2, vec2};
 
 use crate::shell::bar;
 
 /// A point mark's ring stroke, px, and where its label sits.
 const PIN_PX: f32 = 1.25;
 const PIN_LABEL: egui::Vec2 = egui::vec2(5.0, -5.0);
-/// A chip's height in the filter row and the scope pill.
+/// A chip's height in the filter row.
 const CHIP_H: f32 = 22.0;
-/// The gap between chip groups.
-const GAP_H: f32 = 18.0;
 /// A symbol tile: its picture's height, and its name's inset and height.
 const TILE_PICTURE_H: f32 = 84.0;
 const TILE_TEXT_INSET: f32 = 10.0;
@@ -42,8 +36,6 @@ pub const PLACE: &str = "library.browser.place";
 pub(crate) const RESUME: &str = "library.browser.resume";
 pub(crate) const FORGET: &str = "library.browser.forget";
 pub const PLACED_NEXT: &str = "library.browser.placed-next";
-/// The Library's tabs: `library.tab.<word>`.
-pub const TAB: &str = "library.tab";
 /// A tile is `library.browser.tile.<lineage hex>` (a project symbol) or `.<key>` (a built-in).
 pub const TILE: &str = "library.browser.tile";
 /// The tree's width inside the main view.
@@ -56,52 +48,14 @@ pub(crate) const FILTERS_H: f32 = 40.0;
 /// The search field's width in the filter row.
 const SEARCH_W: f32 = 280.0;
 
-/// The Library's tabs. Only Symbols has data today.
+/// The Library's tabs.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum LibraryTab {
     #[default]
     Symbols,
-    Snippets,
     Parts,
-    Makers,
     TitleBlocks,
     Images,
-}
-
-impl LibraryTab {
-    pub const ALL: [LibraryTab; 6] =
-        [LibraryTab::Symbols, LibraryTab::Snippets, LibraryTab::Parts, LibraryTab::Makers, LibraryTab::TitleBlocks, LibraryTab::Images];
-
-    pub fn label(self) -> &'static str {
-        match self {
-            LibraryTab::Symbols => tr!("library.browser.symbols"),
-            LibraryTab::Snippets => tr!("library.browser.snippets"),
-            LibraryTab::Parts => tr!("devices.detail.parts"),
-            LibraryTab::Makers => tr!("library.browser.makers"),
-            LibraryTab::TitleBlocks => tr!("library.browser.title_blocks"),
-            LibraryTab::Images => tr!("library.images.tab"),
-        }
-    }
-
-    /// The tab's stable id (author id).
-    pub fn name(self) -> String {
-        format!("{TAB}.{}", self.label().to_lowercase().replace(' ', "_"))
-    }
-
-    /// What a tab without data says (a placeholder).
-    pub fn later(self) -> &'static str {
-        match self {
-            LibraryTab::Symbols | LibraryTab::Images => "",
-            LibraryTab::Snippets => {
-                tr!("library.browser.snippets_are_small_circuits_you_reuse")
-            }
-            LibraryTab::Parts => {
-                tr!("library.browser.parts_hold_manufacturer_data_part_numbers")
-            }
-            LibraryTab::Makers => tr!("library.browser.makers_build_a_device_from_a"),
-            LibraryTab::TitleBlocks => tr!("library.browser.title_blocks_and_frames_you_can"),
-        }
-    }
 }
 
 /// What a tile shows.
@@ -340,27 +294,16 @@ pub(crate) fn paint_symbol(p: &egui::Painter, rect: Rect, d: &Definition, ink: C
     let c = Pt::new((lo.x + hi.x) / 2.0, (lo.y + hi.y) / 2.0);
     let at = |q: Pt| pos2(rect.center().x + ((q.x - c.x) * s) as f32, rect.center().y - ((q.y - c.y) * s) as f32);
     let st = Stroke::new(((0.35 * s) as f32).clamp(1.0, 2.0), ink);
+    let place = crate::sketch::Place { origin: at(Pt::new(0.0, 0.0)), scale: s as f32 };
     for g in &d.graphics {
         match g {
-            Primitive::Line { a, b } => {
-                p.line_segment([at(*a), at(*b)], st);
-            }
-            Primitive::Polyline { vertices, closed, .. } => {
-                let pts: Vec<Pos2> = vertices.iter().map(|v| at(*v)).collect();
-                p.add(if *closed { egui::Shape::closed_line(pts, st) } else { egui::Shape::line(pts, st) });
-            }
-            Primitive::Circle { center, radius } => {
-                p.circle_stroke(at(*center), (*radius * s) as f32, st);
-            }
-            Primitive::Arc { center, radius, start, end } => {
-                p.add(egui::Shape::line(crate::library::builder::arc_points(*center, *radius, *start, *end).into_iter().map(at).collect(), st));
-            }
             Primitive::Text { at: a, height, value, .. } => {
                 p.text(at(*a), Align2::LEFT_BOTTOM, value, ecad_widgets::style::ui_font(((*height * s) as f32 * 1.25).clamp(5.0, 14.0)), ink);
             }
             Primitive::Point { at: a } => {
                 p.circle_filled(at(*a), 1.5, ink);
             }
+            _ => crate::sketch::paint_shape(p, place, g, st, false),
         }
     }
     if let Some((ring, slot)) = marks {
@@ -381,72 +324,28 @@ pub(crate) fn paint_symbol(p: &egui::Painter, rect: Rect, d: &Definition, ink: C
     }
 }
 
-/// A chip in the filter row: on (accent), off, or greyed with its reason.
-fn chip(ui: &mut egui::Ui, text: &str, on: bool, enabled: bool, reason: &str) -> bool {
+/// A chip in the filter row, lit when `on`. Returns whether it was clicked.
+fn chip(ui: &mut egui::Ui, text: &str, on: bool) -> bool {
     let s = ecad_widgets::SHELL;
     let font = bar::font(ui, ui_type::SMALL);
     let w = bar::text_width(ui, text, ui_type::SMALL) + 2.0 * space::S;
-    let (r, resp) = ui.allocate_exact_size(vec2(w, CHIP_H), if enabled { Sense::click() } else { Sense::hover() });
+    let (r, resp) = ui.allocate_exact_size(vec2(w, CHIP_H), Sense::click());
     let fill = if on {
-        Some(s.accent_soft)
-    } else if resp.hovered() && enabled {
-        Some(s.hover)
+        s.accent_soft
+    } else if resp.hovered() {
+        s.hover
     } else {
-        Some(s.raised)
+        s.raised
     };
-    if let Some(f) = fill {
-        ui.painter().rect_filled(r, ecad_widgets::style::corner(4.0), c32(f));
-    }
-    let ink = if on {
-        s.accent_text
-    } else if enabled {
-        s.text_2
-    } else {
-        s.text_3
-    };
-    ui.painter().text(r.center(), Align2::CENTER_CENTER, text, font, c32(ink));
-    resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, enabled, on, text));
+    ui.painter().rect_filled(r, ecad_widgets::style::corner(4.0), c32(fill));
+    ui.painter().text(r.center(), Align2::CENTER_CENTER, text, font, c32(if on { s.accent_text } else { s.text_2 }));
+    resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, on, text));
     ecad_widgets::prim::author_id(&resp, &format!("library.filter.{}", text.to_lowercase().replace(' ', "_")));
-    let clicked = resp.clicked();
-    if !enabled {
-        resp.on_hover_text(reason);
-    }
-    clicked && enabled
+    resp.clicked()
 }
 
 fn filter_label(ui: &mut egui::Ui, text: &str) {
     ui.label(egui::RichText::new(text).font(bar::font(ui, ui_type::SMALL)).color(c32(ecad_widgets::SHELL.text_3)));
-}
-
-fn divider(ui: &mut egui::Ui) {
-    let (r, _) = ui.allocate_exact_size(vec2(space::M, GAP_H), Sense::hover());
-    ui.painter().vline(r.center().x, r.y_range(), Stroke::new(ecad_widgets::tokens::line::HAIRLINE_PX, c32(ecad_widgets::SHELL.line)));
-}
-
-/// The Library's tabs, one pill (also the title block editor's toolbar).
-pub fn tabs(ui: &mut egui::Ui, b: &mut Browser, list: &Listing) {
-    let labels: Vec<String> = LibraryTab::ALL
-        .iter()
-        .map(|t| match t {
-            LibraryTab::Symbols => format!("{} {}", t.label(), list.project_count() + list.builtin_count()),
-            _ => t.label().to_string(),
-        })
-        .collect();
-    let widths: Vec<f32> = labels.iter().map(|l| bar::text_width(ui, l, ui_type::BODY) + 2.0 * space::M).collect();
-    let (pill, _) = ui.allocate_exact_size(vec2(widths.iter().sum::<f32>() + 2.0 * space::XS, ecad_widgets::tokens::size::CONTROL), Sense::hover());
-    bar::pill(ui, pill);
-    let mut x = pill.left() + space::XS;
-    for ((tab, label), w) in LibraryTab::ALL.iter().zip(&labels).zip(&widths) {
-        let r = Rect::from_min_size(pos2(x, pill.top() + 3.0), vec2(*w, CHIP_H));
-        let on = b.tab == *tab;
-        let resp = bar::text_button(ui, r, label, &tab.name(), on, false);
-        resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Tab, true, on, label));
-        ecad_widgets::prim::author_id(&resp, &tab.name());
-        if resp.clicked() {
-            b.tab = *tab;
-        }
-        x += w;
-    }
 }
 
 /// The browser in the main view.
@@ -460,25 +359,11 @@ pub fn show(ui: &mut egui::Ui, main: Rect, b: &mut Browser, list: &Listing, shee
     let head = Rect::from_min_size(main.min, vec2(main.width(), 0.0));
     let total = list.entries.len();
 
-    if b.tab != LibraryTab::Symbols {
-        let body = Rect::from_min_max(pos2(main.left(), head.bottom()), main.max);
-        ui.scope_builder(egui::UiBuilder::new().max_rect(body.shrink(space::XL)), |ui| {
-            ui.add_space(space::XL);
-            ui.vertical_centered(|ui| {
-                ui.label(egui::RichText::new(b.tab.label()).font(bar::font(ui, ui_type::TITLE)).color(c32(s.text)));
-                ui.add_space(space::S);
-                ui.label(egui::RichText::new(b.tab.later()).color(c32(s.text_2)));
-            });
-        });
-        return acts;
-    }
-
     // The filter row.
     let shown = list.shown(b);
     let filters = Rect::from_min_size(pos2(main.left(), head.bottom()), vec2(main.width(), FILTERS_H));
     ui.painter().rect_filled(filters, 0.0, c32(s.panel));
     ui.painter().hline(filters.x_range(), filters.bottom() - 0.5, line);
-    let later = tr!("library.browser.needs_data_the_symbols_do_not");
     ui.scope_builder(egui::UiBuilder::new().max_rect(filters.shrink2(vec2(space::M, space::XS))), |ui| {
         ui.horizontal_centered(|ui| {
             ui.spacing_mut().item_spacing.x = space::XS;
@@ -488,21 +373,6 @@ pub fn show(ui: &mut egui::Ui, main: Rect, b: &mut Browser, list: &Listing, shee
                 .show(ui);
             ecad_widgets::prim::author_id(&search, SEARCH);
             ui.add_space(space::M);
-            filter_label(ui, tr!("library.browser.poles"));
-            chip(ui, tr!("library.browser.any"), true, false, later);
-            for n in ["1", "2", "3", "4"] {
-                chip(ui, n, false, false, later);
-            }
-            divider(ui);
-            filter_label(ui, tr!("library.browser.contact"));
-            for n in [crate::text::label("NO"), crate::text::label("NC"), tr!("library.browser.change_over")] {
-                chip(ui, n, false, false, later);
-            }
-            divider(ui);
-            filter_label(ui, tr!("library.browser.standard"));
-            chip(ui, "IEC", true, false, tr!("library.browser.every_symbol_is_iec_today"));
-            chip(ui, "US", false, false, tr!("library.browser.us_symbols_come_with_the_us"));
-            divider(ui);
             filter_label(ui, tr!("library.browser.source"));
             let project = list.project_count() + list.draft_count();
             for (f, text) in [
@@ -510,12 +380,10 @@ pub fn show(ui: &mut egui::Ui, main: Rect, b: &mut Browser, list: &Listing, shee
                 (SourceFilter::Builtin, tr!("library.browser.built_in_list", list = list.builtin_count().to_string())),
                 (SourceFilter::Project, tr!("library.browser.project_project", project = project.to_string())),
             ] {
-                if chip(ui, &text, b.source == f, true, "") {
+                if chip(ui, &text, b.source == f) {
                     b.source = f;
                 }
             }
-            divider(ui);
-            chip(ui, tr!("library.browser.maker_any"), false, false, tr!("library.browser.makers_come_with_parts"));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 ui.label(
                     egui::RichText::new(tr!("library.browser.count_of_total_shown", count = shown.len().to_string(), total = total.to_string()))

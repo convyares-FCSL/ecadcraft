@@ -657,7 +657,7 @@ fn look_check_panels() {
     for y in [660.0, 440.0, 200.0] {
         run!("trunking", json!({"location": "+CP1", "face": "plate", "from": [40, y], "length": 450, "axis": "horizontal", "size": "40x60"}));
     }
-    run!("cutout", json!({"location": "+CP1", "face": "door", "at": [300, 500], "size": "186x138"}));
+    run!("cutout", json!({"location": "+CP1", "face": "door-outside", "at": [300, 500], "size": "186x138"}));
     let mut x = 80.0;
     for (i, id) in ids.iter().take(6).enumerate() {
         let (rail, y) = if i < 4 { (&rails[0], 577.5) } else { (&rails[1], 347.5) };
@@ -857,7 +857,7 @@ fn look_check_turned_texts_and_strip_line() {
     t.show_page(page).unwrap();
     t.cad.run("place", serde_json::json!({"symbol": "terminal_block", "at": [95, 200], "device": x02})).unwrap();
     t.cad.run("jumperbar", serde_json::json!({"strip": x02, "positions": "1-4"})).unwrap();
-    let _ = t.cad.run("designationedit", serde_json::json!({"aspect": "location", "code": "JB1", "description": "Junction box"}));
+    let _ = t.cad.run("designationedit", serde_json::json!({"aspect": "location", "tag": "JB1", "description": "Junction box"}));
     let d = doc(&mut h);
     if let Some(b) = ecad_electrical::locations::boxes_on(&d, page).into_iter().next() {
         let _ = h.state_mut().cad.run("textplace", serde_json::json!({"representation": b.rep, "kind": "box_label", "anchor": "e", "rotation": 90}));

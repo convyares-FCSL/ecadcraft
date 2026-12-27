@@ -58,7 +58,7 @@ fn settings_sit_between_the_bars_and_a_workspace_leaves_them() {
     for g in ecad_app::settings::Group::ALL {
         assert!(h.query_by_id(g.name()).is_some(), "{}", g.name());
         for s in g.sections() {
-            let open = g == Section::Project.group();
+            let open = Some(g) == Section::Project.group();
             assert_eq!(h.query_by_id(s.name()).is_some(), open, "{}", s.name());
         }
     }

@@ -2,9 +2,9 @@
 //! one page, a reference end shows where it continues, live.
 //!
 //! # Semantics
-//! - A **reference end** is an ordinary drawn representation of the cable with role
-//!   [`ecad_model::Role::Reference`], one Point item and the named points of the cores that go on through it. Its text and
-//!   its other ends are worked out from those. A cable may have several references, also on one page.
+//! - A **reference end** is a representation of the cable with role [`ecad_model::Role::Reference`] and form
+//!   [`ecad_model::Form::CableEnd`]: one Point item, To or From, the end it is linked to and the named points of the cores
+//!   that go on through it. Its text is worked out from those. A cable may have several references, also on one page.
 //! - Everything a reference **says** (the other end's page number and column, its partner, whether
 //!   it is an orphan) is derived on every draw by [`ecad_model::connectivity::derive::cable_references`] and never
 //!   stored. Renaming, reordering or moving pages changes it with no transaction of its own.
@@ -13,7 +13,7 @@
 //!   colour state and where the text sits. The projection draws its minimal marker from it, the
 //!   overlay rings it, the hover and `cablereferences` read the same derivation; the styled
 //!   marker calls it too, so both always show the same text.
-//! - [`plan_continue`] decides what `cablecontinue` draws: its JSON form and its
+//! - [`plan_continue`] decides what `addreference` draws of the arriving wires: its JSON form and its
 //!   interactive preview both use it, so what is previewed is what is committed.
 //!
 //! This module has no UI and records nothing: the commands that use it commit through their JSON
@@ -31,6 +31,7 @@ use ecad_model::{
 use ecad_model::connectivity::derive::MAX_REFERENCES_PER_CABLE;
 
 use ecad_model::look::Look;
+use ecad_model::objects::aid::ReferenceDirection;
 
 /// Most lines a hover description shows (the cable reference hover here and the engine's).
 pub const MAX_HOVER_LINES: usize = 12;
@@ -271,9 +272,13 @@ pub(crate) fn too_many_references(doc: &Document, cable: CableId) -> String {
 /// R2.
 pub(crate) fn all_continued(doc: &Document, cable: CableId) -> String {
     format!(
-        "{} already goes on to another page from each of its references; place a Cable Reference where it leaves for this page first.",
+        "{} already goes on to another page from each of its references; add a To reference where it leaves for this page first.",
         cable_words(doc, cable)
     )
+}
+/// None of the cable's ends is waiting.
+fn none_waiting(doc: &Document, cable: CableId) -> String {
+    format!("No reference of cable {} on another page is waiting for its other end.", crate::cables::cable_title(doc, cable))
 }
 /// Of a reference named to continue from.
 pub(crate) fn continued_from(doc: &Document, r: &CableReference) -> String {
@@ -286,7 +291,7 @@ pub(crate) fn no_wires_here(doc: &Document, cable: CableId) -> String {
 /// R4.
 pub(crate) fn no_reference(doc: &Document, cable: CableId) -> String {
     format!(
-        "{} has no reference to continue from. To show it on other wires here, slash them with its tag; to carry its loose lines on, place a Cable Reference on its page first.",
+        "{} has no reference to continue from. To show it on other wires here, slash them with its tag; to carry its loose lines on, add a To reference on its page first.",
         cable_words(doc, cable)
     )
 }
@@ -308,19 +313,59 @@ pub(crate) fn too_many_members() -> String {
 /// `toward` too close to `at`.
 pub(crate) const TOWARD_EQUAL: &str = "`toward` must differ from `at`";
 
-/// The checks `cablereference` makes before placing a reference for `cable` on `page`.
+/// Whether a `direction` end of `cable` can go on `page`: it leaves only a page it has a wire on.
 ///
 /// # Errors
 /// `no such cable`, or the refusal's words.
-pub fn check_reference(doc: &Document, page: PageId, cable: CableId) -> Result<(), CmdError> {
+pub fn check_reference(doc: &Document, page: PageId, cable: CableId, direction: ReferenceDirection) -> Result<(), CmdError> {
     let c = doc.cables().get(&cable).ok_or(CmdError::NotFound(ecad_model::Noun::Cable))?;
     if references_of(doc, cable).len() >= MAX_REFERENCES_PER_CABLE {
         return Err(CmdError::refused(too_many_references(doc, cable)));
     }
-    if !c.cores.iter().any(|m| core_is_on(doc, m, page)) {
+    if direction == ReferenceDirection::To && !drawn_on(doc, c, page) {
         return Err(CmdError::refused(no_wires_here(doc, cable)));
     }
     Ok(())
+}
+
+/// Whether a core of cable `c` has a line on `page`.
+pub fn drawn_on(doc: &Document, c: &ecad_model::Cable, page: PageId) -> bool {
+    c.cores.iter().any(|m| core_is_on(doc, m, page))
+}
+
+/// The ends of `cable` a new `direction` end on `page` may be linked to: those going the other way with no other end yet,
+/// in page order, those on other pages; or `named` alone, on any page.
+///
+/// # Errors
+/// `named` is no end of the cable or has another end already, or none is waiting.
+pub fn waiting(
+    doc: &Document, page: PageId, cable: CableId, direction: ReferenceDirection, named: Option<RepresentationId>,
+) -> Result<Vec<CableReference>, CmdError> {
+    let mut references = cable_references_of(doc, &BTreeSet::from([cable]));
+    if let Some(named) = named {
+        let r = references.iter().find(|r| r.reference == named).ok_or(CmdError::NotFound(ecad_model::Noun::Reference))?;
+        if !r.orphan {
+            return Err(CmdError::refused(continued_from(doc, r)));
+        }
+        references.retain(|r| r.reference == named);
+        return Ok(references);
+    }
+    references.retain(|r| r.orphan && r.page != page && r.direction == direction.other());
+    if references.is_empty() { Err(CmdError::refused(none_waiting(doc, cable))) } else { Ok(references) }
+}
+
+/// The lines echoed after a cable's end was added with no wires drawn.
+pub(crate) fn added_lines(doc: &Document, cable: CableId, direction: ReferenceDirection, this: RepresentationId) -> Vec<String> {
+    let Some(r) = reference_of(doc, this) else { return Vec::new() };
+    let word = crate::continuations::direction_word(direction);
+    let tag = crate::cables::cable_title(doc, cable);
+    let on = page_number_words(doc, r.page);
+    vec![if r.orphan {
+        let other = crate::continuations::direction_word(direction.other());
+        format!("Reference of cable {tag} ({word}) placed on {on}. It has no other end yet: add its {other} end where the cable goes on.")
+    } else {
+        format!("Reference of cable {tag} ({word}) placed on {on}; its other end is at {}.", r.text)
+    }]
 }
 
 // ---------------------------------------------------------------- continuation
@@ -369,12 +414,12 @@ fn sources(doc: &Document, page: PageId, cable: CableId, from: Option<Representa
     }
     if let Some(from) = from {
         let r = references.iter().find(|r| r.reference == from).ok_or(CmdError::NotFound(ecad_model::Noun::Reference))?;
-        if r.linked {
+        if !r.orphan {
             return Err(CmdError::refused(continued_from(doc, r)));
         }
         references.retain(|r| r.reference == from);
     }
-    references.retain(|r| !r.linked);
+    references.retain(|r| r.orphan && r.direction == ReferenceDirection::To);
     if references.is_empty() {
         return Err(CmdError::refused(all_continued(doc, cable)));
     }
@@ -414,7 +459,7 @@ struct Going {
     named: Option<ConnectionPointId>,
 }
 
-/// What `cablecontinue` draws.
+/// The arriving wires `addreference` draws.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Plan {
     /// The cable's existing reference (on the source page), which this end will name.
@@ -554,7 +599,7 @@ pub fn plan_continue(
     Ok(Plan { source: source.reference, source_page: source.page, stubs, skipped, slash })
 }
 
-/// The lines echoed after `cablecontinue`.
+/// The lines echoed after the arriving wires were drawn.
 pub(crate) fn continued_lines(doc: &Document, page: PageId, plan: &Plan, this: RepresentationId) -> Vec<String> {
     // Both ends are of one cable, and a reference says only what its own cable's references give,
     // so that cable's are derived, not the document's.
@@ -939,7 +984,7 @@ pub fn hover_lines(doc: &Document, reference: RepresentationId) -> Option<Vec<cr
         format!("This end: {}", place(r)).into(),
     ];
     if r.orphan {
-        lines.push("Other end: none (orphan): continue the cable on another page with Continue Cable".into());
+        lines.push("Other end: none (orphan): add its other end on another page with Add reference".into());
     }
     for o in r.partners.iter().filter_map(|p| references.iter().find(|x| x.reference == *p)) {
         lines.push(format!("Other end: {}", place(o)).into());
@@ -949,7 +994,7 @@ pub fn hover_lines(doc: &Document, reference: RepresentationId) -> Option<Vec<cr
             ecad_model::connectivity::derive::connection_point_positions(doc, o.page).into_iter().map(|(t, _, _)| t).collect();
         let members = doc.cables().get(&r.cable).map(|c| c.cores.as_slice()).unwrap_or_default();
         // Of a reference cores go on through, its own cores.
-        let own = doc.representations().get(&reference).filter(|_| r.linked).map(|x| &x.connection_points);
+        let own = doc.representations().get(&reference).map(|x| &x.connection_points).filter(|p| !p.is_empty());
         let goes_on = |m: &ecad_model::Core| own.is_none_or(|own| m.through.iter().any(|t| own.contains_key(t)));
         for m in members.iter().filter(|m| goes_on(m) && crate::cables::member_pages(doc, m).contains(&o.page)) {
             if lines.len() > MAX_HOVER_LINES {
@@ -1008,7 +1053,7 @@ pub(crate) fn cable_tagged(doc: &Document, typed: &str) -> Option<CableId> {
 }
 
 /// Every cable whose tag is `typed`, in ID order, through the tag index.
-pub(crate) fn cables_tagged(doc: &Document, typed: &str) -> Vec<CableId> {
+pub fn cables_tagged(doc: &Document, typed: &str) -> Vec<CableId> {
     match ecad_model::naming::tag::enter(typed, crate::devices::padding(doc)) {
         Ok(ecad_model::naming::tag::Entry::Tag(given)) => doc.cables_with(&given.key()),
         _ => Vec::new(),
@@ -1151,7 +1196,7 @@ pub fn slash_erase_followups(doc: &Document, erased: &[(RepresentationId, Repres
 
 /// The follow-ups of erasing cable references: their named points go, so
 /// each core forgets them and a line landing on one is left with a free end there.
-fn reference_erase_followups(doc: &Document, erased: &[(RepresentationId, Representation)], ops: &mut Vec<Op>) {
+pub(crate) fn reference_erase_followups(doc: &Document, erased: &[(RepresentationId, Representation)], ops: &mut Vec<Op>) {
     let removed: BTreeSet<RouteId> = erased
         .iter()
         .filter_map(|(_, r)| match r.subject {
@@ -1201,6 +1246,8 @@ pub struct CableReferenceRow {
     pub reference: ecad_model::RepresentationId,
     /// Its cable.
     pub cable: ecad_model::CableId,
+    /// Whether the cable leaves here (`to`) or arrives here (`from`).
+    pub direction: ReferenceDirection,
     /// The cable's tag, when shown.
     pub cable_tag: Option<String>,
     /// Its page.
@@ -1250,16 +1297,17 @@ pub fn reference_rows(doc: &Document, references: &[CableReference]) -> Vec<Cabl
             row_label: r.row_label.clone(),
             place: r.locator(),
             text: r.text.clone(),
+            direction: r.direction,
             partner: r.partner(),
             orphan: r.orphan,
             wires_here: r.wires_here,
         })
         .collect()
 }
-/// The text a new reference of `cable` on `page` would show: the place of the first one waiting on another page, or `/?`
-/// (and `true`) when none is.
-pub fn next_text(doc: &Document, page: PageId, cable: CableId) -> (String, bool) {
-    match cable_references_of(doc, &BTreeSet::from([cable])).into_iter().find(|r| !r.linked && r.page != page) {
+
+/// The text a new end of a cable linked to `link` will show, and whether it is an orphan: what its preview shows.
+pub fn next_text(doc: &Document, link: Option<RepresentationId>) -> (String, bool) {
+    match link.and_then(|l| reference_of(doc, l)) {
         Some(r) => (r.locator(), false),
         None => ("/?".into(), true),
     }

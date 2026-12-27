@@ -87,6 +87,7 @@ pub fn parts_on_page(doc: &Document, page: PageId) -> Vec<JumperBarPart> {
     for r in &mut rows {
         r.cells.sort_by(|a, b| a.at.total_cmp(&b.at));
     }
+    let dot = crate::defaults::wires::dot_radius(doc);
     let mut out = Vec::new();
     for l in lines(&rows, &units) {
         let (Some(row), Some(unit)) = (rows.get(l.row), units.get(l.unit)) else { continue };
@@ -97,7 +98,7 @@ pub fn parts_on_page(doc: &Document, page: PageId) -> Vec<JumperBarPart> {
         for cell in row.cells.iter().filter(|c| l.raised && unit.has(c)) {
             let Some(n) = unit.bar_of(&cell.key) else { continue };
             let at = point(cell.at, l.off);
-            out.push(JumperBarPart { strip: unit.strip, n, a: at, b: at, dot: Some(crate::wires::TEE_DOT_RADIUS) });
+            out.push(JumperBarPart { strip: unit.strip, n, a: at, b: at, dot: Some(dot) });
             // The dot is on the terminal's wire; where no wire runs there, a lead takes it to the clamp.
             if !on_a_wire(doc, page, at) {
                 out.push(JumperBarPart { strip: unit.strip, n, a: point(cell.at, row.clear), b: at, dot: None });

@@ -1,5 +1,5 @@
 //! A panel layout page's labels: a merge keeps each person's changes, and a label changed on both sides is one conflict
-//! in words; labels are refused where they make no sense.
+//! in words; labels are refused where they make no sense. The fills of its trunking runs and cut-outs merge the same way.
 
 use std::collections::BTreeMap;
 
@@ -10,8 +10,8 @@ use ecad_model::naming::tag::{HighWater, TagState};
 use ecad_model::objects::panel::{Enclosure, Face, FacePt, PanelPlacement, QuarterTurn, Scale, Size2, Size3};
 use ecad_model::objects::panel_labels::{LabelKey, LabelLook, LabelPlace, LabelShows, Labelled, Offset, OwnLabel, PanelLabels};
 use ecad_model::{
-    Author, Device, DeviceId, Document, EnclosureId, Form, Ledger, ListCode, Location, LocationId, Op, Page, PageId, PageKind, Representation,
-    RepresentationId, Role, Subject,
+    Author, Color, Device, DeviceId, Document, EnclosureId, FillPattern, Form, ItemFill, ItemLook, Ledger, ListTag, Location, LocationId, Op, Page,
+    PageId, PageKind, PanelItemId, PanelLooks, Representation, RepresentationId, Role, ShapeFill, Subject,
 };
 
 const PAGE: PageId = PageId(0x5e_30);
@@ -25,7 +25,7 @@ fn base() -> Ledger {
     let (loc, enc) = (LocationId(0x5e_10), EnclosureId(0x5e_20));
     let mut doc = Document::default();
     doc.edit_parts(|p| {
-        p.project.locations = vec![Location::new(loc, ListCode::new("+CP1").unwrap())];
+        p.project.locations = vec![Location::new(loc, ListTag::new("+CP1").unwrap())];
         p.enclosures.insert(enc, Enclosure::new(loc, Size3::new(600.0, 800.0, 250.0), Size2::new(530.0, 730.0)));
         let kind = PageKind::PanelLayout { enclosure: enc, scale: Scale::S4, view: Default::default() };
         p.pages.insert(PAGE, Page { kind, ..Page::titled("Panel").unwrap() });
@@ -41,7 +41,7 @@ fn base() -> Ledger {
                     description: None,
                     subject: Subject::Device(id),
                     page: PAGE,
-                    form: Form::Footprint(PanelPlacement { face: Face::Plate, at, turn: QuarterTurn::R0, rail: None, in_3d: None }),
+                    form: Form::Footprint(PanelPlacement { face: Face::Plate, at, turn: QuarterTurn::R0, rail: None, plate: None, in_3d: None }),
                     role: Role::Footprint,
                     items: Vec::new(),
                     connection_points: Default::default(),
@@ -53,14 +53,18 @@ fn base() -> Ledger {
     Ledger::from_checkpoint(doc, 0, Vec::new(), 7).unwrap()
 }
 
-fn change(d: &Document, edit: impl Fn(&mut PanelLabels)) -> Op {
+fn change(d: &Document, edit: impl Fn(&mut Page)) -> Op {
     let before = d.pages()[&PAGE].clone();
     let mut after = before.clone();
-    edit(&mut after.panel_labels);
+    edit(&mut after);
     Op::ModifyPage { id: PAGE, before, after }
 }
 
 fn merge(t_edit: impl Fn(&mut PanelLabels), s_edit: impl Fn(&mut PanelLabels)) -> (Plan, Ledger) {
+    merge_pages(|p| t_edit(&mut p.panel_labels), |p| s_edit(&mut p.panel_labels))
+}
+
+fn merge_pages(t_edit: impl Fn(&mut Page), s_edit: impl Fn(&mut Page)) -> (Plan, Ledger) {
     let base = base();
     let a = base.document().clone();
     let (mut t, mut s) = (base.clone(), base.clone());
@@ -117,10 +121,51 @@ fn a_label_changed_by_both_is_one_conflict_that_names_its_device() {
 fn a_place_that_is_no_number_and_labels_on_another_page_are_refused() {
     let mut l = base();
     let far = Offset { x: Mm(f64::NAN), y: Mm(0.0) };
-    let op = change(l.document(), |l| {
-        l.own.insert(tag(1), OwnLabel::Shown { look: LabelLook::Leader, place: LabelPlace::ByHand(far) });
+    let op = change(l.document(), |p| {
+        p.panel_labels.own.insert(tag(1), OwnLabel::Shown { look: LabelLook::Leader, place: LabelPlace::ByHand(far) });
     });
     assert!(l.commit(Author::User, "far", vec![op]).is_err());
     let page = Page { panel_labels: PanelLabels { tag: None, ..PanelLabels::default() }, ..Page::titled("Schematic").unwrap() };
+    assert!(l.commit(Author::User, "page", vec![Op::AddPage { id: PageId(0x5e_31), page, index: 1 }]).is_err());
+}
+
+#[test]
+fn a_merge_keeps_each_persons_fill_and_one_changed_by_both_is_one_conflict() {
+    let own = |rgb| ItemFill::Own(ShapeFill { pattern: FillPattern::Solid, color: Color::Rgb(rgb) });
+    let (one, two) = (PanelItemId(0x5e_71), PanelItemId(0x5e_72));
+    let (plan, mut t) = merge_pages(
+        |p| {
+            p.panel_looks.insert(one, ItemLook { fill: own(0xD9_D9D9), order: 0 });
+        },
+        |p| {
+            p.panel_looks.insert(one, ItemLook { fill: ItemFill::Usual, order: 1 });
+            p.panel_looks.insert(two, ItemLook { fill: ItemFill::None, order: 0 });
+        },
+    );
+    assert!(plan.conflicts.is_empty(), "{:?}", plan.conflicts);
+    t.commit(Author::User, "merge", plan.ops).unwrap();
+    let looks = &t.document().pages()[&PAGE].panel_looks;
+    assert_eq!(looks[&one], ItemLook { fill: own(0xD9_D9D9), order: 1 });
+    assert_eq!(looks[&two].fill, ItemFill::None);
+
+    let fill = |rgb| {
+        move |p: &mut Page| {
+            p.panel_looks.insert(one, ItemLook { fill: own(rgb), order: 0 });
+        }
+    };
+    let (plan, _) = merge_pages(fill(0xFF_0000), fill(0x00_FF00));
+    assert_eq!(plan.conflicts.len(), 1, "{:?}", plan.conflicts);
+}
+
+#[test]
+fn a_fill_with_no_spacing_and_one_on_another_page_are_refused() {
+    let mut l = base();
+    let look = |spacing| {
+        let fill = ItemFill::Own(ShapeFill { pattern: FillPattern::Dots { spacing }, color: Color::ByLayer });
+        [(PanelItemId(0x5e_71), ItemLook { fill, order: 0 })].into_iter().collect::<PanelLooks>()
+    };
+    let op = change(l.document(), |p| p.panel_looks = look(0.0));
+    assert!(l.commit(Author::User, "too close", vec![op]).is_err());
+    let page = Page { panel_looks: look(2.5), ..Page::titled("Schematic").unwrap() };
     assert!(l.commit(Author::User, "page", vec![Op::AddPage { id: PageId(0x5e_31), page, index: 1 }]).is_err());
 }

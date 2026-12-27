@@ -199,11 +199,6 @@ pub(crate) fn show(ui: &mut egui::Ui, cx: &mut crate::inspector::Cx<'_>, p: &Pla
             contacts(ui, cx.writable, p, o, out);
         }
     });
-    if device && !p.joins {
-        w::section(ui, &mut folded, full, "placing-parts", tr!("devices.detail.parts"), tr!("inspector.device.none_yet"), false, |ui| {
-            w::button(ui, tr!("devices.detail.from_catalogue"), false, Some(crate::text::label(crate::inspector::device::NOT_YET)));
-        });
-    }
     w::section(ui, &mut folded, full, "placing-changes", tr!("inspector.placing_view.what_this_click_changes"), "", false, |ui| {
         let group = ui
             .scope(|ui| {

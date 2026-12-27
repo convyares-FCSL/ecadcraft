@@ -19,24 +19,29 @@ level) in **Show**, **On its page** (the page the picked source is drawn on) and
 - **A device's power values**, part of its datasheet values: heat loss (W, at rated load), current drawn (A, for
   a device that draws from a supply and has no current in its rating: a PLC slot, a general device; a
   breaker's, fuse's or power supply's current is its rating's Rated, Output or Input current),
-  inrush (A), boost (A), derating (from a temperature, % per kelvin), a fan's airflow (m³/h) or a
-  heater's power (W), and its diversity group. Each is left empty until typed. Allowed: heat loss
+  inrush (A), boost (A), derating (from a temperature, % per kelvin), what it is of a cooler or heater with its figures
+  ([Coolers and heaters](#coolers-and-heaters)), and its diversity group. Each is left empty until typed. Allowed: heat loss
   0–10 000 W; currents 0.001–6 300 A; derating from −40–90 °C at 0–20 %/K;
-  airflow 0.1–10 000 m³/h; heater 0.1–10 000 W. Select one device: the Device tab's **Datasheet values**
+  airflow 0.1–10 000 m³/h; heater and cooling power 0.1–10 000 W; cooling per kelvin 0.1–10 000 W/K; the temperatures a cooling
+  power is stated at −60–120 °C. Select one device: the Device tab's **Datasheet values**
   fold shows the rows that apply to its group (current drawn only where it has no current in its rating,
   inrush on loads, motors and power supplies, boost and derating on sources, the diversity
   group on loads) and its summary adds the heat loss (`45 × 90 × 75 · 12 W`). Each row is typed as
-  `setprop` takes it: `fan 100`, `heater 150`, `40C 2.5%/K`.
+  `setprop` takes it (`40C 2.5%/K`). **Cooling or heating** is picked from its list, and the figures of what was picked are the
+  rows under it; another pick keeps the figures it has too.
 - **Diversity groups**: the project's table of groups of loads that are not all on at once, each with
-  a count on at once (`4`, 1 to 10 000) or a factor (`70 %`, more than 0 to 100). It starts empty. Typed:
+  a count on at once (`4`, 1 to 10 000) or a factor (`70 %`, more than 0 to 100). It starts empty. Set them in
+  **Settings ▸ Panel, power and ratings ▸ Diversity groups**: a line per group with its name, **On at once** and how many
+  loads it has. A name and a number on the blank line add one; a name typed over renames it and its loads follow; the cross
+  removes it and its loads leave it. A load joins its group in its Properties, under **Diversity group**, and **On at once** under
+  it says how many of the group count. Typed:
   `powergroup {"name": "Valves", "on_at_once": 4}` (or `"factor": 70`) makes or changes one;
   `powergroup {"devices": ["-Y01", "-Y02"], "group": "Valves"}` puts devices in it (`"group": null` takes
   them out); `{"rename": "Valves", "to": "Solenoids"}` renames it and its members follow;
   `{"remove": "Valves"}` removes it and its members leave it. Each is one step to undo.
-- **An enclosure's heat conditions** (the panel layout makes the enclosure): how it is
-  installed (on a wall or free-standing, each side free or against a neighbour), its ambient and
-  inside limit (°C), its heat transfer (an entry of your heat-transfer table, or W/K for the whole
-  enclosure) and, when heated, its minimum ambient and minimum inside temperature.
+- **The warn level**, the ambient and the inside limit an enclosure without its own takes, and the project's starts, in **Settings ▸
+  Panel, power and ratings**. **Set in Settings** under a source's **Warn level** and **Diversity** goes there.
+- **An enclosure's heat conditions**, typed in one place, its Properties ([Heat of an enclosure](#heat-of-an-enclosure)).
 
 A PLC slot's heat loss is typed like every other device's.
 
@@ -79,7 +84,7 @@ terminal strip, a power supply, a transformer, a PLC node's backplane) is traced
 - Return and earth potentials (`0V`, `N`, `PE`) are never walked.
 - A load reached on more than one net (on `L` and on an `N` that is not a return, or on `L1`–`L3` of a
   three-pole breaker) loads each of them.
-- A potential drawn on another page with no continuation arrow to its supply is fed by the potential's
+- A potential drawn on another page with no reference arrow to its supply is fed by the potential's
   **Fed by** device; with none, by the one source that feeds that potential elsewhere.
 
 The current a load draws is, in order: its typed current; its power over the supply of its potential
@@ -188,7 +193,7 @@ layout is drawn.
   (`× load²`); everything else **fixed**. A power supply with no heat loss and an efficiency typed
   loses `P_out × (1/η − 1)` at its present load. A device with neither gives 0 W and is counted as
   having no heat loss typed.
-
+- The enclosure's **other loads** are added whole: heat of what is not a device of the project.
 - A supply's or breaker's load may rest on the loads whose current is known only ("A load with no current" above). Its
   load and heat loss, the enclosure's heat loss and its inside temperature then read `at least 38 W`, with `known loads only`,
   on the card, in the table and its CSV, in Properties, in Panels and on a location box. What is over already is found
@@ -202,16 +207,81 @@ layout is drawn.
   typed for the whole enclosure. The table starts empty: add entries from your enclosure manufacturer's data,
   `setstyle {"catalogue": "heattransfer", "id": "steel", "fields": {"name": "Test steel (made up)", "k":
   "5.5", "source": "made up"}}`. A 5.5 W/m²K entry on 2.16 m² gives 11.88 W/K.
-- Each **fan** (a device with an airflow typed) removes 0.335 W/K per m³/h, the heat capacity of air near
-  20 °C: 100 m³/h removes 33.5 W/K.
-- The enclosure's **capacity** is its W/K together times (inside limit − ambient): (11.88 + 33.5) × (40 − 35)
-  = 226.9 W. Its mean inside air is ambient + heat loss ÷ W/K; the top of a cabinet runs warmer.
+- Each **fan** and **filter fan** with an airflow typed removes 0.335 W/K per m³/h, the heat capacity of air near
+  20 °C: 100 m³/h removes 33.5 W/K. A **heat exchanger** removes the W/K typed, and an **air conditioner** its cooling power
+  ([Coolers and heaters](#coolers-and-heaters)).
+- The enclosure's **capacity** is its W/K together times (inside limit − ambient), and its cooling power: (11.88 + 33.5) × (40 − 35)
+  = 226.9 W. Its mean inside air is ambient + (heat loss − cooling power) ÷ W/K; the top of a cabinet runs warmer.
 - A **location box** at the enclosure's location shows that inside temperature read only, as **Computed
   inside** (`36.7 from Heat`), under its **Panel temperature**. Panel wires are rated
   at the panel temperature (the box's own, else the project's), or at the computed one where that is higher; the box's
   section then says so in a warning.
+- What is typed on the box wins over the project's. For the wires the higher of that and the computed one is used, so that none is
+  rated for cooler air than it has; a supply's derating takes the box's as it is typed.
 - When heated, the **heater needed** is its surface's W/K times (minimum inside − minimum ambient), with
-  devices and fans off: 11.88 × (5 − (−10)) = 178.2 W, against the power of the heaters located there.
+  devices and coolers off: 11.88 × (5 − (−10)) = 178.2 W, against the power of the heaters located there.
+
+### Coolers and heaters
+
+A fan, a filter fan, a heater, an air conditioner or a heat exchanger is a device like any other: place its symbol (a motor for a
+fan, the heater, or [one you make](devices.md) for the rest), give it its tag, its part and the enclosure's location, and put it on the
+panel. Then say what it is in its Properties, under **Rating and datasheet ▸ Cooling or heating**, and type its figures from the datasheet:
+
+| Cooling or heating | Figures | What counts |
+| --- | --- | --- |
+| **Fan (no filter)** | **Airflow (m³/h)** | 0.335 W/K for each m³/h |
+| **Filter fan** | **Airflow (m³/h)**, with the filters it is used with: less than the fan blows by itself | the same |
+| **Heater** | **Heater power (W)** | against the heating needed, for a heated enclosure |
+| **Air conditioner** | **Cooling power (W)**, and the temperatures it is **Stated at**: **inside** and **ambient** | the cooling power |
+| **Heat exchanger** | **Cooling per kelvin (W/K)** | those W/K |
+| **Custom** | a **Name** of your own, with **Cooling per kelvin**, or a **Cooling power** and its two temperatures, or both | what is typed |
+
+- **A blank figure is not counted**, and the enclosure's Heat says so: `-E10 not counted: no airflow typed`. Nothing usual is put in its
+  place, and nothing waits for it. A heater left out is named beside the heating needed.
+- **The cooling is taken as running all the time.** A thermostat is not worked out, so this is the warmest day with every cooler on.
+  Heaters are taken as off then, and coolers as off for the heating needed.
+- **A fan that only stirs the air inside** takes no heat out: leave its Cooling or heating blank.
+- **What a cooler or fan gives off inside** is its **Heat loss (W)**, as for any device; type `0` where there is none.
+- **An air conditioner's cooling power** holds at the two temperatures its datasheet states. It gives less in warmer surroundings and
+  for a cooler inside, so:
+  - with an ambient above the stated one it is not counted, and Heat says so. Type the power the datasheet gives for that ambient or a
+    warmer one, with its temperatures;
+  - with more cooling than heat, the inside reads the stated inside temperature `or below`: how far below is not known;
+  - stated for a warmer inside than the limit, it is not in the capacity, and Heat says so.
+
+For example, 920 W in an enclosure of 11.88 W/K at 35 °C, with 800 W of cooling stated at 35 °C inside and 35 °C ambient:
+35 + (920 − 800) ÷ 11.88 = 45.1 °C inside, and a capacity at 40 °C of 11.88 × 5 + 800 = 859.4 W. With 500 W it reads
+`35 °C or below`.
+
+The arithmetic is a balance of heat in and heat out at a steady temperature, on the mean air inside. The only constants in it are
+air's own: 1.2 kg/m³ and 1005 J/(kg·K), near 20 °C at sea level. Thinner air at a height above it takes less away.
+
+### Heat of an enclosure
+
+What is typed of an enclosure's heat is in its Properties, in the section **Heat**. It is the same section wherever Properties shows
+the enclosure: in **Panels**, on its layout page with nothing selected, and beside its card in **Calculations ▸ Heat**.
+
+- **Mounting** (on a wall or free-standing), **Left side** and **Right side** (in free air, or against a wall or a neighbour).
+- **Ambient (°C)** and **Inside limit (°C)**, the warmest its inside may be. Left blank they are the project's, shown faint.
+- **Heat transfer**: an entry of the heat-transfer table, picked or typed, or a value for the whole enclosure such as
+  `11.9 W/K`. **Surface heat transfer** under it is what its surface loses for each kelvin.
+- **Minimum ambient (°C)** and **Minimum inside (°C)**, for a heated enclosure only. It needs both; with one cleared it is not heated.
+- **Other loads**: heat in it that no device of the project gives off, each with a few words of what it is and its watts
+  (0–10 000 W, up to 100 of them). Watts on the blank line add one; the cross, or its watts cleared, removes it.
+
+Each is one step to undo. Once the heat transfer is given, the section says what comes of it:
+
+- the temperature inside and what it rests on: `36.7 °C, from 20 W and +CAB1's surface; 3 devices have no heat loss typed`. A device
+  with none typed counts as 0 W, so the enclosure may be warmer than that. With coolers it is the temperature with them running, and names
+  each with what it counts for: `45.1 °C with the cooling running all the time, from 920 W, +CAB1's surface and -E11 (800 W at 35 °C
+  inside and 35 °C ambient); -E10 not counted: no airflow typed`;
+- the **Panel temperature** typed, on the location box or for the project, and which of the two the panel wires are rated at: the higher.
+  A wire rated at the computed one says so in its **Rating**, with what it rests on;
+- when heated, the heating it needs and what its heaters give.
+
+With no heat transfer nothing is worked out and nothing is said.
+
+### The Heat tab
 
 **Power ▸ Heat** shows one card per enclosure: its location, size and installation; its heat loss against
 its capacity (`Heat loss 120 W, capacity 227 W`, or `Heat loss 120 W; no heat transfer chosen`),
@@ -227,30 +297,28 @@ Tab reaches the cards; Enter or Space selects one. The foot counts the selected 
 placed, its heat loss and the devices with no heat loss typed (only where the enclosure has heat data, as
 Checks counts them), or every card's with none selected. The right panel on a selected card lists its rows
 from the Checks list, then its **Enclosure** (size, free surface, and each face counted on a line of
-its own), **Conditions** (ambient, inside limit, heat transfer, and what its surface loses for each kelvin, **Surface heat transfer**, in W/K; `default`
-beside a value it has none of its own for),
-**Cooling** (each fan and what it removes), **Heater** (when heated: needed and what the heaters give) and
-**Result** (heat loss, capacity, inside). The size (**W x H x D**, typed as `600x800x250`), **Mounting**,
-**Ambient**, **Inside limit** and **Heat transfer** (an entry's name, or a value for the whole enclosure such
-as `11.9 W/K`) are typed in Properties; each is written with `enclosure` (below). **Plate**, **Door** and
-**Part** are shown greyed: they are set on the panel layout page for now.
+its own), **Heat** ([above](#heat-of-an-enclosure)),
+**Cooling** (each cooler and what of it is counted, or why it is not), **Heater** (when heated: needed and what the heaters give) and
+**Result** (heat loss, capacity, inside). The size (**W x H x D**, typed as `600x800x250`), the plate, the door and the part are typed there too.
 
 A card shows the enclosure's size and how it stands, a bar of its heat loss against its capacity with the
-watts after it (`20 W of 45 W`), and its inside temperature against the limit with its cooling (`no fan`).
+watts after it (`20 W of 45 W`), and its inside temperature against the limit with its cooling (`no cooling`, or `2 cooling devices` for those that count).
 While the heat transfer is not chosen the lines say so in words. In the table, **Check** says `rated` for a
 device counted at its heat loss at rated load because its load is not known. Heat's ribbon has **In Panels** (the picked
 enclosure's panel layout page), **Columns** and **Export**.
 
-Typed: a device's values are `setprop` keys (`heat_loss`, `climate` `fan 100` or `heater 150`, and the
+Typed: a device's values are `setprop` keys (`heat_loss`, `climate` with its figures, and the
 others in [properties](properties.md)). The enclosure's conditions are keys of `enclosure`:
 `enclosure {"location": "+CAB1", "installation": "wall", "left": "against", "ambient": 35, "inside_limit": 40,
 "transfer": "Test steel (made up)"}` (`installation` is `wall` or `free_standing`, each side `free` or
 `against`; `transfer` is an entry's name or ID, or `"11.9 W/K"` for the whole enclosure), and
-`"heater": {"min_ambient": -10, "min_inside": 5}` when it is heated. Null clears a value; an enclosure with
+`"heater": {"min_ambient": -10, "min_inside": 5}` when it is heated. `"other_loads": [{"what": "Modem", "heat_loss": 40}]` is all of
+its other loads: the list replaces the one it has. Null clears a value; an enclosure with
 none follows the project's defaults. `heat {}` lists every enclosure with its `heat_loss`, its `capacity`, its `load` (%), its inside
 temperature and its check (`ok`, `above 80 %`, `over`, `no heat transfer`, `limit not above ambient`,
 `heater short`, `no load data`), `at_least` when a load's current is not known; `heat {"enclosure": "+CAB1"}` adds its heat sources (placed, `rated_heat_loss`, `load`, scaling,
-`heat_loss`), the faces counted, its fans and its heaters.
+`heat_loss`), the faces counted, its other loads, and as `climate` each cooler and heater with what of it is counted (`per_kelvin`,
+`cooling`, `heating`) and, when it is not, why (`not_counted`). `inside_or_below` says that it may be cooler than `inside`.
 
 ## Checks
 
@@ -265,7 +333,7 @@ potential's **Open potentials** (Wiring ▸ Potentials).
 ## Limits
 
 - No trip curves, selectivity or short-circuit currents.
-- Fans and heaters only: no air conditioners or heat exchangers.
+- No thermostats, and no cooling curves: a cooling power counts as typed, at the temperatures it is stated at. No condensation.
 - A return conductor (`0V`, or `N` set as a return) is never walked, so it carries no current from Power.
 - Phases are modelled for breakers, fuses and three-phase transformers only: a three-phase power supply's input from its
   efficiency is worked out at the voltage of the net that feeds it, as for one phase.
@@ -273,4 +341,4 @@ potential's **Open potentials** (Wiring ▸ Potentials).
   used, and a Checks row names it.
 - No built-in heat-transfer coefficients, fan curves or diversity defaults: you supply them.
 - A terminal strip's heat loss is the one typed, scaled by the load² of its most-loaded fuse position, for the
-  whole strip: it overstates a strip whose positions carry different currents.
+  whole strip: it overstates a strip whose positions carry different currents, and does not find the one hot terminal in a row.

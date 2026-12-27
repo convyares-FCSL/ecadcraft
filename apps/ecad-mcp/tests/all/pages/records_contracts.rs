@@ -70,25 +70,25 @@ fn tree_commands_through_mcp_record_their_entry_s_op_by_the_agent() {
     let page = page_of(&c.exec("newpage", json!({"title": "Supply"})));
     let agent = Author::Agent(AGENT.into());
 
-    c.exec("designationadd", json!({"aspect": "location", "code": "+CP1", "description": "Main panel"}));
+    c.exec("designationadd", json!({"aspect": "location", "tag": "+CP1", "description": "Main panel"}));
     let last = c.log().last().cloned().unwrap();
     assert_eq!(last.author, agent);
     assert!(matches!(last.ops.as_slice(), [Op::AddDesignation(_)]), "{:?}", last.ops);
     let entry = c.doc().project().locations[0].clone();
-    assert_eq!(entry.code, "+CP1");
+    assert_eq!(entry.tag, "+CP1");
     assert_eq!(entry.description(ecad_model::Language::English).map(ToString::to_string).as_deref(), Some("Main panel"));
 
-    c.exec("designationedit", json!({"aspect": "location", "code": "+CP1", "to": "+CP2"}));
+    c.exec("designationedit", json!({"aspect": "location", "tag": "+CP1", "to": "+CP2"}));
     assert!(matches!(c.log().last().unwrap().ops.as_slice(), [Op::ModifyDesignation { .. }]));
-    assert_eq!(c.doc().project().locations[0].code, "+CP2");
+    assert_eq!(c.doc().project().locations[0].tag, "+CP2");
 
-    // A page's location: a new code adds its entry and the page names it by id.
+    // A page's location: a new tag adds its entry and the page names it by id.
     c.exec("pageprops", json!({"page": page.hex(), "location": "+CP7"}));
     let last = c.log().last().cloned().unwrap();
     assert_eq!(last.author, agent);
     assert!(matches!(last.ops.as_slice(), [Op::AddDesignation(_), Op::ModifyPage { .. }]), "{:?}", last.ops);
     let d = c.doc();
-    let cp7 = d.project().locations.iter().find(|e| e.code == "+CP7").map(|e| e.id);
+    let cp7 = d.project().locations.iter().find(|e| e.tag == "+CP7").map(|e| e.id);
     assert_eq!(d.pages()[&page].location, cp7);
     assert!(d.pages()[&page].display.is_empty());
 
@@ -97,7 +97,7 @@ fn tree_commands_through_mcp_record_their_entry_s_op_by_the_agent() {
     let last = c.log().last().cloned().unwrap();
     assert!(matches!(last.ops.as_slice(), [Op::AddDesignation(_), Op::ModifyProject { .. }]), "{:?}", last.ops);
     let d = c.doc();
-    assert_eq!(d.project().function.and_then(|f| d.project().function(f)).map(|e| e.code.to_string()).as_deref(), Some("=F1"));
+    assert_eq!(d.project().function.and_then(|f| d.project().function(f)).map(|e| e.tag.to_string()).as_deref(), Some("=F1"));
     assert!(!d.display().contains_key("function"));
 
     // The title and the site are the project's info.
@@ -113,7 +113,7 @@ fn tree_commands_through_mcp_record_their_entry_s_op_by_the_agent() {
     let mut r = reader();
     for (cmd, params) in [
         ("projectprops", json!({"title": "Other"})),
-        ("designationadd", json!({"aspect": "function", "code": "=F9"})),
+        ("designationadd", json!({"aspect": "function", "tag": "=F9"})),
         ("pageprops", json!({"page": page.hex(), "location": "+CP8"})),
         ("projectprops", json!({"location": "+CP9"})),
     ] {

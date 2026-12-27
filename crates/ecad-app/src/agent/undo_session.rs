@@ -113,7 +113,7 @@ pub fn plan(s: &mut ecad_canvas::Session, p: &ProjectHandle, owned: &OwnedSteps)
                 Step {
                     seq: *seq,
                     label: t.map(|t| t.label.to_string()).unwrap_or_default(),
-                    command: t.map_or("u", gate::undo_step_for),
+                    command: t.map_or("u", |t| gate::undo_step_for(&p.ledger, t)),
                     agent: owned.contains(id),
                 }
             })

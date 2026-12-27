@@ -2,8 +2,8 @@
 //!
 //! - Left: the ECAD mark, Home (it shows [`crate::shell::home`]), the File menu, Save, Undo and Redo.
 //! - Then the project and the page shown, `project › page`.
-//! - Right: the agent icon (it opens and closes the Agent panel), the light and dark switch, Settings,
-//!   Help (its menu: Help, Keyboard shortcuts, What's new, About ECAD, Report a bug greyed, the version), and the window's minimize, maximize and close when ECAD draws the window frame
+//! - Right: who has control while an agent works ([`crate::agent::control_bar`]), the agent icon (it opens and closes the Agent panel), the light and dark switch, Settings,
+//!   Help (its menu: Help, Keyboard shortcuts, What's new, About ECAD, Report a problem, the version), and the window's minimize, maximize and close when ECAD draws the window frame
 //!   ([`crate::shell::Shell::window_buttons`]).
 //!
 //! The free area of the bar moves the window, and a double click on it maximizes or restores it.
@@ -32,7 +32,6 @@ pub(crate) const REVISION_PILL: &str = "Revision pill";
 /// The agent icon's id in egui (its name is the state's words, which change).
 pub const AGENT_ICON: &str = "ecad.bar.agent";
 pub const HELP: &str = "Help";
-pub const REPORT_BUG: &str = "Report a bug";
 pub const MINIMIZE: &str = "Minimize";
 pub const MAXIMIZE: &str = "Maximize";
 pub const RESTORE: &str = "Restore";
@@ -43,9 +42,6 @@ pub const OPEN: &str = "Open project…";
 pub const SAVE_AS: &str = "Save As…";
 pub const CLOSE: &str = "Close project";
 pub const IMPORT_LIST: &str = "Import a list…";
-
-/// Why an item that is drawn in its place but not built is greyed.
-pub const NOT_IN_RELEASE: &str = "Not in this release";
 
 /// The ECAD mark's square and the icon buttons.
 const MARK: f32 = 20.0;
@@ -66,6 +62,8 @@ enum HelpPick {
     WhatsNew,
     /// Home ▸ About ECAD.
     About,
+    /// The Report a problem window.
+    Report,
 }
 
 /// Draw the title bar in `rect`.
@@ -115,6 +113,7 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, rect: Rect) {
     let mut ask_new = false;
     let mut release = false;
     let mut import = false;
+    let mut print = false;
     egui::Popup::menu(&menu).show(|ui| {
         if ui.button(crate::text::label(NEW)).clicked() {
             ask_new = true;
@@ -132,6 +131,11 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, rect: Rect) {
         ui.separator();
         if ui.add_enabled(open, egui::Button::new(crate::text::label(IMPORT_LIST))).clicked() {
             import = true;
+            ui.close();
+        }
+        let keys = crate::shell::keymap::first_words("print").unwrap_or_default();
+        if ui.add_enabled(open, egui::Button::new(tr!("publish.print")).shortcut_text(keys)).clicked() {
+            print = true;
             ui.close();
         }
         if ui.add_enabled(open, egui::Button::new(Workspace::Release.label())).clicked() {
@@ -159,7 +163,7 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, rect: Rect) {
     x += space::L;
 
     // Right, from the window's edge: the window buttons, Help (its menu: the guides, the keys, what's new,
-    // About, Report a bug, the version), Settings, the agent icon.
+    // About, Report a problem, the version), Settings, the agent icon.
     let mut right = rect.right();
     if t.shell.window_buttons {
         right = window_buttons(ui, rect);
@@ -180,8 +184,7 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, rect: Rect) {
         item(ui, tr!("shell.home.whats_new"), HelpPick::WhatsNew);
         ui.separator();
         item(ui, tr!("shell.home.about"), HelpPick::About);
-        ui.add_enabled(false, egui::Button::new(crate::text::label(REPORT_BUG)))
-            .on_disabled_hover_text(not_in_release(tr!("shell.title_bar.report_bug_why")));
+        item(ui, tr!("shell.report.menu"), HelpPick::Report);
         ui.separator();
         // The build this is, read only.
         ui.label(quiet_line(ui, &build_line()));
@@ -219,8 +222,11 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, rect: Rect) {
         ecad_widgets::live::region(ui, crate::agent::controls::LIVE);
     }
 
+    // Who has control of the project, left of the agent icon.
+    let control_left = crate::agent::control_bar::show(t, ui, x + SEARCH_ROOM + space::S, agent_rect.left() - space::S, rect);
+
     // Search commands (Ctrl+Space), centred on the window, kept between the left buttons and the agent icon.
-    let search_left = (rect.center().x - SEARCH_ROOM / 2.0).clamp(x, (agent_rect.left() - space::S - SEARCH_ROOM).max(x));
+    let search_left = (rect.center().x - SEARCH_ROOM / 2.0).clamp(x, (control_left - space::S - SEARCH_ROOM).max(x));
     let search_row = Rect::from_min_max(pos2(search_left, rect.top()), pos2(search_left + SEARCH_ROOM, rect.bottom()));
     crate::shell::ribbon::search(t, ui, search_row, search_left);
     // The project and the page shown, between the left buttons and the search.
@@ -251,7 +257,11 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, rect: Rect) {
         Some(HelpPick::Shortcuts) => t.open_settings(crate::settings::Section::Shortcuts),
         Some(HelpPick::WhatsNew) => t.open_home_at(crate::shell::home::View::WhatsNew),
         Some(HelpPick::About) => t.open_home_at(crate::shell::home::View::About),
+        Some(HelpPick::Report) => t.open_report_problem(),
         None => {}
+    }
+    if print {
+        t.open_print_here();
     }
     if import {
         t.set_home(false);
@@ -285,11 +295,6 @@ pub fn build_line() -> String {
 /// A quiet small line for a menu (the build's version under Help).
 fn quiet_line(ui: &egui::Ui, text: &str) -> egui::RichText {
     egui::RichText::new(text).font(bar::font(ui, ui_type::SMALL)).color(ecad_widgets::color(ecad_widgets::SHELL.text_3))
-}
-
-/// The hover of a control drawn in place but not built: "Not in this release" and why.
-pub(crate) fn not_in_release(why: &str) -> String {
-    format!("{}: {why}", crate::text::label(NOT_IN_RELEASE))
 }
 
 /// `project › page`, the project in bold, cut to `room` with an ellipsis (the page goes first).

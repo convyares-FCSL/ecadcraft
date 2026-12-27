@@ -338,11 +338,11 @@ fn every_built_in_lives_in_exactly_one_place() {
     // ecad-model's own test checks its file holds exactly `KEYS`.
     for key in model {
         for (name, f) in &files {
-            assert!(!f.names(key), "{key} is ecad-model's, yet {name} names it");
+            assert!(!f.has(key), "{key} is ecad-model's, yet {name} names it");
         }
     }
     for e in DATA.valued() {
-        let in_files = files.iter().filter(|(_, f)| f.names(e.key)).count();
+        let in_files = files.iter().filter(|(_, f)| f.has(e.key)).count();
         let in_model = usize::from(ecad_model::registry::data::in_model(e.key));
         assert_eq!(in_files + in_model, 1, "{}: built-in in {in_files} file(s) and {in_model} model key(s)", e.key);
     }
@@ -366,7 +366,8 @@ fn rows_per_sheet_are_computed_from_the_frame() {
     };
     let mut h = H::new(0x0D_A7A5);
     let page = h.first_page();
-    assert_eq!((row_mm(), header_mm(), rows_per_sheet(&h.doc(), page)), (5.0, 7.0, 44));
+    let doc = h.doc();
+    assert_eq!((row_mm(&doc), header_mm(&doc), rows_per_sheet(&doc, page)), (5.0, 7.0, 44));
 }
 
 /// A chosen setting is kept through a save and an open, even when it equals the built-in;

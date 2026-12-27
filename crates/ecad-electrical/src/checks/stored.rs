@@ -323,7 +323,7 @@ impl Row {
     /// The functions and locations of `entries` that the project's list does not have.
     fn missing(&self, doc: &Document, entries: impl IntoIterator<Item = (Aspect, Option<u128>)>, out: &mut Vec<Check>) {
         for (aspect, id) in entries {
-            let Some(id) = id.filter(|id| designations::code_of(doc, aspect, &format!("{id:032x}")).is_none()) else { continue };
+            let Some(id) = id.filter(|id| designations::designation_of(doc, aspect, &format!("{id:032x}")).is_none()) else { continue };
             out.push(Check {
                 kind: Kind::DesignationMissing,
                 said: Sentence::new("{whose}: its {aspect} is no longer in the list")

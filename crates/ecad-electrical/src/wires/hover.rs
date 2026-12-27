@@ -28,7 +28,7 @@ pub fn wire_lines(doc: &Document, w: Option<WireId>, route: Option<RouteId>, pag
                 Some(x) if x.owner.aid().is_some() => {
                     let words = super::words::point_words(doc, t);
                     match words.strip_prefix('\u{2192}') {
-                        Some(name) => format!("End {end:?}: continuation {name}").into(),
+                        Some(name) => format!("End {end:?}: reference {name}").into(),
                         None => format!("End {end:?}: {words}").into(),
                     }
                 }

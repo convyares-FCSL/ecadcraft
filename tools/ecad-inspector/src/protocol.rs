@@ -471,16 +471,16 @@ fn project(d: &Document) -> Value {
     let revisions: BTreeMap<String, Value> = d.project().revisions.iter().zip(1u32..).map(|(r, n)| (n.to_string(), json!(r))).collect();
     // The locations and functions, each with its full designation, and the project's defaults.
     let p = d.project();
-    let entry = |id: String, parent: Option<String>, code: &ecad_model::ListCode, full: Option<String>, ds: &ecad_model::Descriptions| json!({"id": id, "parent": parent, "code": code, "designation": full, "descriptions": ds});
+    let entry = |id: String, parent: Option<String>, tag: &ecad_model::ListTag, full: Option<String>, ds: &ecad_model::Descriptions| json!({"id": id, "parent": parent, "tag": tag, "designation": full, "descriptions": ds});
     let locations: Vec<Value> = p
         .locations
         .iter()
-        .map(|e| entry(e.id.to_string(), e.parent.map(|x| x.to_string()), &e.code, p.location_designation(e.id), &e.descriptions))
+        .map(|e| entry(e.id.to_string(), e.parent.map(|x| x.to_string()), &e.tag, p.location_designation(e.id), &e.descriptions))
         .collect();
     let functions: Vec<Value> = p
         .functions
         .iter()
-        .map(|e| entry(e.id.to_string(), e.parent.map(|x| x.to_string()), &e.code, p.function_designation(e.id), &e.descriptions))
+        .map(|e| entry(e.id.to_string(), e.parent.map(|x| x.to_string()), &e.tag, p.function_designation(e.id), &e.descriptions))
         .collect();
     json!({
         "display": props,
@@ -494,7 +494,7 @@ fn project(d: &Document) -> Value {
         }))).collect::<Vec<_>>(),
         "locations": locations,
         "functions": functions,
-        "location": d.project().location.map(|l| location_code(d, l)),
+        "location": d.project().location.map(|l| location_tag(d, l)),
         "function": d.project().function.map(|f| function_code(d, f)),
         "revisions": revisions,
         "reference_style": format!("{:?}", d.settings().reference_style()),
@@ -516,7 +516,7 @@ fn project(d: &Document) -> Value {
 }
 
 /// A location id as its full designation, or `? (id)` when the list has no such entry.
-fn location_code(d: &Document, id: ecad_model::LocationId) -> String {
+fn location_tag(d: &Document, id: ecad_model::LocationId) -> String {
     d.project().location_designation(id).unwrap_or_else(|| format!("? ({id})"))
 }
 
@@ -559,9 +559,10 @@ fn pages(d: &Document) -> Vec<Value> {
                 "page_type": p.page_type.as_ref().map(ToString::to_string),
                 "sheet": p.sheet.map(|s| s.text()),
                 "title_block": p.title_block.as_ref().map(ToString::to_string),
-                "location": p.location.map(|l| location_code(d, l)),
+                "location": p.location.map(|l| location_tag(d, l)),
                 "function": p.function.map(|f| function_code(d, f)),
                 "panel_labels": p.kind.enclosure().map(|_| &p.panel_labels),
+                "panel_looks": p.kind.enclosure().map(|_| &p.panel_looks),
                 "display": p.display,
                 "items": items.get(id).copied().unwrap_or(0),
                 "devices": devices.get(id).map_or(0, BTreeSet::len),
@@ -628,7 +629,7 @@ fn devices(d: &Document, detail: bool) -> Vec<Value> {
                 "duplicate": tag.as_ref().is_some_and(|t| tags.get(t).copied().unwrap_or(0) > 1),
                 "function": c.function.id().map(|f| function_code(d, f)),
                 "function_state": place_word(&c.function),
-                "location": c.location.id().map(|l| location_code(d, l)),
+                "location": c.location.id().map(|l| location_tag(d, l)),
                 "location_state": place_word(&c.location),
                 "definition": c.definition.and_then(|def| d.definitions().get(&def)).map(|def| def.name.clone()),
                 "pages": pages,

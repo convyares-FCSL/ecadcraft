@@ -79,7 +79,7 @@ fn the_pages_old_keys_are_reserved() {
 #[test]
 fn page_kinds_and_their_words_round_trip() {
     let words: Vec<&str> = GenKind::ALL.iter().map(|k| k.word()).collect();
-    assert_eq!(words, ["cover", "contents", "revisions", "terminal_blocks", "plcnodes", "iolist", "iotest", "network", "report"]);
+    assert_eq!(words, ["cover", "contents", "revisions", "terminal_blocks", "plcnodes", "iotest", "network", "report"]);
     for k in GenKind::ALL {
         assert_eq!(GenKind::parse(k.word()), Some(*k));
     }
@@ -114,14 +114,14 @@ fn a_page_record_is_strict() {
     for text in bad {
         assert!(serde_json::from_str::<Page>(text).is_err(), "{text}");
     }
-    let good: Page = serde_json::from_str(r#"{"title":"p","number":"7","kind":{"generated":"iolist"}}"#).unwrap();
-    assert_eq!(good.kind.generated_kind(), Some(GenKind::IoList));
+    let good: Page = serde_json::from_str(r#"{"title":"p","number":"7","kind":{"generated":"iotest"}}"#).unwrap();
+    assert_eq!(good.kind.generated_kind(), Some(GenKind::IoTest));
 }
 
 // ---------------------------------------------------------------- step 2: the project's lists
 
-fn location(ids: &mut IdAllocator, code: &str) -> ecad_model::Location {
-    ecad_model::Location::new(ids.fresh(), ecad_model::ListCode::new(code).unwrap())
+fn location(ids: &mut IdAllocator, tag: &str) -> ecad_model::Location {
+    ecad_model::Location::new(ids.fresh(), ecad_model::ListTag::new(tag).unwrap())
 }
 
 /// `ModifyProject` and the ops of the trees apply, undo and replay; a project that is not as recorded is refused and
@@ -130,7 +130,7 @@ fn location(ids: &mut IdAllocator, code: &str) -> ecad_model::Location {
 fn modify_project_applies_inverts_and_refuses() {
     let (mut ledger, page, mut ids) = one_page();
     let cp1 = location(&mut ids, "+CP1");
-    let f1 = ecad_model::Function::new(ids.fresh(), ecad_model::ListCode::new("=F1").unwrap());
+    let f1 = ecad_model::Function::new(ids.fresh(), ecad_model::ListTag::new("=F1").unwrap());
     let after = ecad_model::Project { locations: vec![cp1.clone()], functions: vec![f1], location: Some(cp1.id), ..Default::default() };
     ledger.commit(Author::User, "lists", Op::of_project(&ecad_model::Project::default(), &after)).unwrap();
     assert_eq!(*ledger.document().project(), after);
@@ -169,7 +169,7 @@ fn the_lists_old_keys_are_reserved() {
         (ObjectRef::Page(page), "function"),
         (ObjectRef::Project, "location"),
         (ObjectRef::Project, "function"),
-        (ObjectRef::Project, "designation.l.0123.code"),
+        (ObjectRef::Project, "designation.l.0123.tag"),
         (ObjectRef::Project, "designation.f.0123.description"),
     ];
     for (object, key) in refused {
@@ -181,27 +181,27 @@ fn the_lists_old_keys_are_reserved() {
     assert!(keys::is_reserved_on(keys::Holder::Device, "location"), "a device's location is a field");
 }
 
-/// A project record with an unknown field, a code over 16 characters, a hidden character or a
+/// A project record with an unknown field, a tag over 16 characters, a hidden character or a
 /// malformed id does not read; a full one round-trips.
 #[test]
 fn a_project_record_is_strict() {
     let id = "0000000000000000000000000000000a";
     let bad = [
-        format!(r#"{{"locations":[{{"id":"{id}","code":"+CP1","colour":"red"}}]}}"#),
-        format!(r#"{{"locations":[{{"id":"{id}","code":"+ABCDEFGHIJKLMNOPQ"}}]}}"#),
-        format!("{{\"functions\":[{{\"id\":\"{id}\",\"code\":\"=F\u{202E}1\"}}]}}"),
-        r#"{"locations":[{"id":"xyz","code":"+CP1"}]}"#.to_string(),
-        format!(r#"{{"locations":[{{"id":"{id}","code":"+CP1","tag":"P1"}}]}}"#),
+        format!(r#"{{"locations":[{{"id":"{id}","tag":"+CP1","colour":"red"}}]}}"#),
+        format!(r#"{{"locations":[{{"id":"{id}","tag":"+ABCDEFGHIJKLMNOPQ"}}]}}"#),
+        format!("{{\"functions\":[{{\"id\":\"{id}\",\"tag\":\"=F\u{202E}1\"}}]}}"),
+        r#"{"locations":[{"id":"xyz","tag":"+CP1"}]}"#.to_string(),
+        format!(r#"{{"locations":[{{"id":"{id}","tag":"+CP1","name":"P1"}}]}}"#),
         r#"{"sites":[]}"#.to_string(),
         // A description is under a language ECAD has, and is never blank.
-        format!(r#"{{"locations":[{{"id":"{id}","code":"+CP1","descriptions":{{"latin":"Machina"}}}}]}}"#),
-        format!(r#"{{"locations":[{{"id":"{id}","code":"+CP1","descriptions":{{"german":" "}}}}]}}"#),
+        format!(r#"{{"locations":[{{"id":"{id}","tag":"+CP1","descriptions":{{"latin":"Machina"}}}}]}}"#),
+        format!(r#"{{"locations":[{{"id":"{id}","tag":"+CP1","descriptions":{{"german":" "}}}}]}}"#),
     ];
     for text in &bad {
         assert!(serde_json::from_str::<ecad_model::Project>(text).is_err(), "{text}");
     }
     let text = format!(
-        r#"{{"locations":[{{"id":"{id}","code":"+CP1","descriptions":{{"english":"Pump frame","german":"Pumpenrahmen"}}}}],"location":"{id}"}}"#
+        r#"{{"locations":[{{"id":"{id}","tag":"+CP1","descriptions":{{"english":"Pump frame","german":"Pumpenrahmen"}}}}],"location":"{id}"}}"#
     );
     let p: ecad_model::Project = serde_json::from_str(&text).unwrap();
     assert_eq!(p.locations[0].description(ecad_model::Language::German).unwrap().as_str(), "Pumpenrahmen");

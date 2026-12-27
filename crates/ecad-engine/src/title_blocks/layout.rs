@@ -253,13 +253,15 @@ pub fn block(pen: &mut Pen, input: &FrameInput, layout: &TitleBlockLayout, origi
     let tl = (HAlign::Left, VAlign::Top);
     for i in usable {
         let Some(item) = layout.items.get(i) else { continue };
+        let wide = |weight: &LineWeight| match weight {
+            LineWeight::Thin => input.draw.inner,
+            LineWeight::Thick => input.draw.border,
+        };
         match item {
-            BlockItem::Line { a, b, weight } => {
-                let w = match weight {
-                    LineWeight::Thin => input.draw.inner,
-                    LineWeight::Thick => input.draw.border,
-                };
-                pen.line(at(a.0, a.1), at(b.0, b.1), w, None);
+            BlockItem::Line { a, b, weight } => pen.line(at(a.0, a.1), at(b.0, b.1), wide(weight), None),
+            BlockItem::Shape { shape, weight } => {
+                let to = Pt::new(ox + pen.dx, oy);
+                pen.prim(&ecad_model::geometry::geom::place(shape, Pt::new(0.0, 0.0), 1.0, to, pen.k), wide(weight));
             }
             BlockItem::Text { at: r, text, draw } => {
                 let cut = value_text(pen, input, *r, origin, text, draw, 0.0);

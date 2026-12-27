@@ -37,12 +37,9 @@ crate::word_enum! {
         Revisions,
         /// The terminal plan of every strip (one strip's is [`PageKind::TerminalStrip`]).
         TerminalBlocks,
-        /// The node overview, before the I/O list.
+        /// The node overview.
         #[strum(serialize = "plcnodes")]
         PlcNodes,
-        /// The I/O list.
-        #[strum(serialize = "iolist")]
-        IoList,
         /// The I/O test sheet: each channel with a box to tick and a place to sign.
         #[strum(serialize = "iotest")]
         IoTest,
@@ -57,7 +54,7 @@ impl GenKind {
     /// Whether its content comes from the report models (built for it on first show).
     pub fn needs_reports(self) -> bool {
         match self {
-            GenKind::TerminalBlocks | GenKind::PlcNodes | GenKind::IoList | GenKind::IoTest | GenKind::Network | GenKind::Report => true,
+            GenKind::TerminalBlocks | GenKind::PlcNodes | GenKind::IoTest | GenKind::Network | GenKind::Report => true,
             GenKind::Cover | GenKind::Contents | GenKind::Revisions => false,
         }
     }
@@ -67,7 +64,7 @@ impl GenKind {
     pub(crate) fn is_front(self) -> bool {
         match self {
             GenKind::Cover | GenKind::Contents | GenKind::Revisions => true,
-            GenKind::TerminalBlocks | GenKind::PlcNodes | GenKind::IoList | GenKind::IoTest | GenKind::Network | GenKind::Report => false,
+            GenKind::TerminalBlocks | GenKind::PlcNodes | GenKind::IoTest | GenKind::Network | GenKind::Report => false,
         }
     }
 
@@ -80,7 +77,6 @@ impl GenKind {
             GenKind::Revisions => "Revision history",
             GenKind::TerminalBlocks => "Terminal plan",
             GenKind::PlcNodes => "PLC nodes",
-            GenKind::IoList => "I/O list",
             GenKind::IoTest => "I/O test sheet",
             GenKind::Network => "Network",
             GenKind::Report => "Report",
@@ -165,6 +161,14 @@ impl PageKind {
     pub fn enclosure(self) -> Option<EnclosureId> {
         match self {
             PageKind::PanelLayout { enclosure, .. } => Some(enclosure),
+            PageKind::Drawn | PageKind::Generated(_) | PageKind::TerminalStrip { .. } | PageKind::Report { .. } => None,
+        }
+    }
+
+    /// The fitted plate it is the drilling drawing of, if it is one.
+    pub fn plate(self) -> Option<crate::PanelItemId> {
+        match self {
+            PageKind::PanelLayout { view, .. } => view.plate(),
             PageKind::Drawn | PageKind::Generated(_) | PageKind::TerminalStrip { .. } | PageKind::Report { .. } => None,
         }
     }

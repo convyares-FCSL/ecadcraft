@@ -136,7 +136,7 @@ fn ignored_rows(doc: &Document, out: &mut Vec<Check>) {
     for (e, x) in doc.enclosures() {
         let fields = x.heat.as_ref().map(|h| h.ignored()).unwrap_or_default();
         if !fields.is_empty() {
-            let code = crate::circuits::heat_command::enclosure_code(doc, *e);
+            let code = crate::circuits::heat_command::enclosure_tag(doc, *e);
             let page = crate::panel::page_of(doc, *e);
             let said = words(code, fields);
             out.push(Check { kind: Kind::PowerValueIgnored, page, at: None, object: Object::Enclosure(*e), said, fix: None });
@@ -465,7 +465,7 @@ fn potential_rows(doc: &Document, out: &mut Vec<Check>) {
 }
 
 fn heat_rows(doc: &Document, b: &EnclosureBudget, out: &mut Vec<Check>) {
-    let code = crate::circuits::heat_command::enclosure_code(doc, b.enclosure);
+    let code = crate::circuits::heat_command::enclosure_tag(doc, b.enclosure);
     let page = crate::panel::page_of(doc, b.enclosure);
     let e = b.enclosure;
     let no_entries = ecad_model::registry::styles::ids(doc, &crate::styles::heattransfer::CATALOGUE).is_empty();
@@ -478,7 +478,7 @@ fn heat_rows(doc: &Document, b: &EnclosureBudget, out: &mut Vec<Check>) {
         out.push(Check { kind, page, at: None, object: Object::Enclosure(e), said, fix: Some(fix) })
     };
     let warn = crate::defaults::power::warn_level(doc);
-    if b.limit <= b.ambient {
+    if b.limit_out_of_reach() {
         row(
             Kind::HeatLimitBelowAmbient,
             Sentence::new("{code}'s limit {limit} °C is not above its {ambient} °C ambient")
@@ -535,8 +535,14 @@ fn heat_rows(doc: &Document, b: &EnclosureBudget, out: &mut Vec<Check>) {
         }
     }
     if let Some(need) = b.heater_needed().filter(|need| b.heating() < *need) {
-        let heaters: Vec<String> = b.heaters.iter().map(|(c, _)| crate::devices::tags::tag_words(doc, *c)).collect();
-        let said = if heaters.is_empty() {
+        let tags = |counted: bool| -> Vec<String> {
+            let of = b.climate.iter().filter(|c| !c.cools() && c.heating.is_some() == counted);
+            of.map(|c| crate::devices::tags::tag_words(doc, c.device)).collect()
+        };
+        let (heaters, blank) = (tags(true), tags(false));
+        let said = if heaters.is_empty() && !blank.is_empty() {
+            Sentence::new("{code} needs {need} W of heating; {heaters} has no heater power typed").with("heaters", blank.join(", "))
+        } else if heaters.is_empty() {
             Sentence::new("{code} needs {need} W of heating; no heater is located there")
         } else {
             Sentence::new("{code} needs {need} W of heating; {heaters} gives {heat} W")

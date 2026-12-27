@@ -350,7 +350,7 @@ pub(crate) fn plan(p: &mut Project, prep: &Prepared, choices: &BTreeMap<String, 
             edit_rule: &rule,
             join: &join,
         };
-        let mut plan = apply::plan(&inp, choices);
+        let mut plan = apply::plan_with_places(&inp, &ecad_electrical::merge::in_one_place, choices);
         // A built-in style's conflict is worded by its name, which
         // only the app knows (`Text style "Tag"`, not the ID `tag`).
         for c in &mut plan.conflicts {
@@ -795,23 +795,11 @@ fn merge(
 /// The file went away under a merge.
 const NO_FILE: &str = "no file";
 
-/// The question `u` asks before undoing a merge, or `None` when the last step is
-/// not a merge.
-/// Whether `label` is a merge's or an update's (their undos and redos carry the same label).
-pub(crate) fn merge_label(label: &str) -> bool {
-    label.starts_with("Merge \"") || label.starts_with("Update from ")
-}
-
-/// Whether the step on top of the undo stack is a merge (or the redo of one), cheaply: a redo is
-/// looked up in the merge index only when its label is a merge's.
-fn top_is_merge(p: &Project) -> bool {
-    let Some(top) = p.ledger.undo_top() else { return false };
-    match top.kind {
-        TxKind::Merge { .. } => true,
-        TxKind::Redo { .. } if merge_label(&top.label) => {
-            p.storage.file.project().and_then(|v| v.merge_index(&p.ledger).ok()).is_some_and(|m| m.iter().any(|x| x.seq == top.seq))
-        }
-        _ => false,
+/// The source branch of the merge on top of the undo stack (a merge, or the redo of one); `None` when the last step is no merge.
+fn top_merge(p: &Project) -> Option<BranchId> {
+    match p.ledger.first_kind(p.ledger.undo_top()?) {
+        Ok(TxKind::Merge { source, .. }) => Some(BranchId(source)),
+        _ => None,
     }
 }
 
@@ -821,10 +809,7 @@ fn closed_by_top(p: &Project) -> Option<BranchId> {
     let top = p.ledger.undo_top()?;
     let v = p.storage.file.project()?;
     let cur = history::current(p).hex();
-    let source = match top.kind {
-        TxKind::Merge { source, .. } => BranchId(source),
-        _ => v.merge_index(&p.ledger).ok()?.into_iter().find(|x| x.seq == top.seq)?.source,
-    };
+    let source = top_merge(p)?;
     if v.closes_on_save(top.id) == Some(source) {
         return Some(source);
     }
@@ -835,9 +820,7 @@ fn closed_by_top(p: &Project) -> Option<BranchId> {
 /// The question `u` asks before undoing a merge, or `None` when the last step is
 /// not a merge.
 pub(crate) fn undo_question(p: &Project) -> Option<String> {
-    if !top_is_merge(p) {
-        return None;
-    }
+    top_merge(p)?;
     let top = p.ledger.undo_top()?;
     // Counted as the preview counts: devices, wires, cables, pages, folders and the project (a
     // symbol and its drawing are shown through what they depict).

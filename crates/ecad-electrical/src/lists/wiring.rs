@@ -239,7 +239,7 @@ impl<'a> WiringRows<'a> {
                     crate::cables::Side::From => &c.ends.from,
                     crate::cables::Side::To => &c.ends.to,
                 };
-                designations::code_of(&self.work, Aspect::Location, &end.location?.hex())
+                designations::designation_of(&self.work, Aspect::Location, &end.location?.hex())
             }
             _ => None,
         }

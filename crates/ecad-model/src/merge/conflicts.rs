@@ -90,23 +90,26 @@ pub(super) fn field<T: PartialEq + Clone>(
 ) -> T {
     match ctx.pick(Some(a), Some(t), Some(s)) {
         Some(Some(v)) => v,
-        _ => {
-            let c = Conflict {
-                id: format!("{}/{name}", obj.hex()),
-                kind: ConflictKind::Value,
-                drop_unconnects: false,
-                object: obj,
-                what,
-                target: show(t),
-                source: show(s),
-                choices: vec![Choice::Target, Choice::Source],
-                chosen: None,
-            };
-            match ctx.ask(c) {
-                Some(Choice::Source) => s.clone(),
-                _ => t.clone(),
-            }
-        }
+        _ => ask_value(ctx, obj, name, what, t, s, show),
+    }
+}
+
+/// Asks which of two values stays: the target's until it is answered.
+fn ask_value<T: Clone>(ctx: &mut Ctx<'_, '_>, obj: Obj, name: &str, what: String, t: &T, s: &T, show: &dyn Fn(&T) -> String) -> T {
+    let c = Conflict {
+        id: format!("{}/{name}", obj.hex()),
+        kind: ConflictKind::Value,
+        drop_unconnects: false,
+        object: obj,
+        what,
+        target: show(t),
+        source: show(s),
+        choices: vec![Choice::Target, Choice::Source],
+        chosen: None,
+    };
+    match ctx.ask(c) {
+        Some(Choice::Source) => s.clone(),
+        _ => t.clone(),
     }
 }
 
@@ -558,19 +561,25 @@ pub(super) fn merge_objects(ctx: &mut Ctx<'_, '_>, m: &mut Document, objects: &[
                 set(&mut m.folders, id, v);
             }
             Obj::Representation(id) => {
+                let added = !a.representations.contains_key(&id);
                 let v =
                     object(ctx, obj, &what, a.representations.get(&id), t.representations.get(&id), s.representations.get(&id), |ctx, a, t, s| {
                         let show = |r: &Representation| {
                             let on = format!("on {}", name_of(&docs, Obj::Page(r.page)).to_lowercase());
                             r.form.footprint().map_or(on.clone(), |p| format!("{on}, {}", p.words()))
                         };
+                        let what = format!("{what} · placed differently on both");
+                        // A device each side placed: neither place is the earlier one.
+                        if added {
+                            return ask_value(ctx, obj, "placement", what, t, s, &show);
+                        }
                         // The cores a slash shows are never a question: both sides' changes combine. Nor is a device moved
                         // on one side and updated from 3D on the other.
                         let with = |r: &Representation| match merge_shown(a, t, s).or_else(|| with_in_3d(r, a, t, s)) {
                             Some(form) => Representation { form, ..r.clone() },
                             None => r.clone(),
                         };
-                        field(ctx, obj, "placement", format!("{what} · placed differently on both"), &with(a), &with(t), &with(s), &show)
+                        field(ctx, obj, "placement", what, &with(a), &with(t), &with(s), &show)
                     });
                 set(&mut m.representations, id, v);
             }
@@ -671,7 +680,7 @@ pub(super) fn revision_clash(ctx: &mut Ctx<'_, '_>, obj: Obj) -> Option<bool> {
     Some(matches!(ctx.ask(c), Some(Choice::Source)))
 }
 
-/// The project's own data: each tree merges entry by entry and field by field (an entry's code, parent or
+/// The project's own data: each tree merges entry by entry and field by field (an entry's tag, parent or
 /// description in one language changed on both sides differently is a conflict), the defaults field by field, the revision rows whole.
 pub(super) fn merge_project(
     ctx: &mut Ctx<'_, '_>, obj: Obj, a: &crate::Project, t: &crate::Project, s: &crate::Project, clash: Option<bool>,
@@ -723,17 +732,17 @@ pub(super) fn merge_list<I: Copy + Ord + std::fmt::Display>(
     for id in ids {
         let (x, y, z) = (find(a, id), find(t, id), find(s, id));
         let (key, name) =
-            (format!("{what}.{id}"), format!("Project · {what} {}", y.as_ref().or(z.as_ref()).or(x.as_ref()).map_or("", |e| e.code.as_str())));
+            (format!("{what}.{id}"), format!("Project · {what} {}", y.as_ref().or(z.as_ref()).or(x.as_ref()).map_or("", |e| e.tag.as_str())));
         // Added on both sides ([`super::one_place`]): the same place, described on each.
         let x = x.or_else(|| {
             y.clone()
                 .zip(z.as_ref())
-                .filter(|(y, z)| y.code == z.code && y.parent == z.parent)
+                .filter(|(y, z)| y.tag == z.tag && y.parent == z.parent)
                 .map(|(y, _)| crate::ListEntry { descriptions: crate::Descriptions::new(), ..y })
         });
         let (Some(x), Some(y), Some(z)) = (&x, &y, &z) else {
             out.extend(field(ctx, obj, &key, name, &x, &y, &z, &|e| {
-                e.as_ref().map_or_else(|| "(removed)".to_string(), |e| format!("\"{}\"", e.code))
+                e.as_ref().map_or_else(|| "(removed)".to_string(), |e| format!("\"{}\"", e.tag))
             }));
             continue;
         };
@@ -744,7 +753,7 @@ pub(super) fn merge_list<I: Copy + Ord + std::fmt::Display>(
                 |p| [t, s, a].into_iter().find_map(|l| crate::document::project::designation(l, p)).unwrap_or_else(|| p.to_string()),
             )
         };
-        let code = field(ctx, obj, &format!("{key}.code"), format!("{name} · code"), &x.code, &y.code, &z.code, &|c| format!("\"{c}\""));
+        let tag = field(ctx, obj, &format!("{key}.tag"), format!("{name} · tag"), &x.tag, &y.tag, &z.tag, &|c| format!("\"{c}\""));
         let parent = field(ctx, obj, &format!("{key}.parent"), format!("{name} · parent"), &x.parent, &y.parent, &z.parent, &under);
         // Each language on its own: two branches that describe it in two languages keep both.
         let mut descriptions = crate::Descriptions::new();
@@ -755,9 +764,9 @@ pub(super) fn merge_list<I: Copy + Ord + std::fmt::Display>(
             let v = field(ctx, obj, &format!("{key}.descriptions.{word}"), what, &of(x), &of(y), &of(z), &|d| shown_value(d.as_ref()));
             descriptions.extend(v.map(|d| (*l, d)));
         }
-        out.push(crate::ListEntry { id, parent, code, descriptions });
+        out.push(crate::ListEntry { id, parent, tag, descriptions });
     }
-    super::one_place::ask_whose_code(ctx, obj, what, [a, t, s], &mut out);
+    super::one_place::ask_whose_tag(ctx, obj, what, [a, t, s], &mut out);
     out
 }
 
@@ -836,6 +845,7 @@ pub(crate) fn style_words(catalogue: crate::objects::styles::StyleCatalogue, id:
         C::Location => "Location box style",
         C::Frame => "Frame style",
         C::Wire => "Wire type",
+        C::Connector => "Connector type",
         C::PartType => "Part type",
         C::PlcPart => "PLC part",
         C::Page | C::Cable | C::Gland | C::RatingTable | C::HeatTransfer => "Style",

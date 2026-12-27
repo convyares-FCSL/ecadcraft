@@ -1,20 +1,26 @@
 //! The panel layout's click-based forms, on the canvas's prompt machine: drawing a rail or a trunking run, a
 //! cut-out and a dimension; placing a device's footprint from the list of what is still to place; moving,
-//! turning, removing and deleting what is on the page. Each commits through its command's JSON form, one
+//! copying, turning, removing and deleting what is on the page. Each commits through its command's JSON form, one
 //! transaction per object; Esc at any step writes nothing.
 //!
 //! # Semantics
 //! - A click is read on the face under it, in face millimetres from that face's bottom-left corner, snapped to
 //!   the standard's step (`panel.snap`) while Snap is on. A typed point (`120,300`) is face millimetres on the
-//!   face named last by the keyword **Door** or **Plate** (the plate at first). A point off both faces is
-//!   refused at the prompt.
+//!   face named last by the keyword **Door** or **Plate** or by any face's own word (`right-outside`); at first that is the
+//!   plate, or the first view of a page without it, and the prompt names it. A point off every view is refused at the prompt.
+//! - A click over a fitted plate puts what is placed on that plate, and the prompt says so before the click. The cut-out form's
+//!   **Wall** cuts the wall itself. A device over a rail goes on the rail alone.
 //! - Every form refuses to start on a page that is not a panel layout page.
 
+mod array;
 mod footprints;
 mod items;
+mod plates;
 
-pub(crate) use footprints::{deletepanelitem, panelmove, panelrotate, placefootprint, removefootprint};
+pub(crate) use array::panelarray;
+pub(crate) use footprints::{deletepanelitem, panelcopy, panelmove, panelrotate, placefootprint, removefootprint};
 pub(crate) use items::{cutout, dimension, rail, trunking};
+pub(crate) use plates::fittedplate;
 
 use ecad_canvas::Session;
 use ecad_canvas::doc::{Entity, EntityKind};
@@ -22,15 +28,15 @@ use ecad_canvas::geom::Vec2;
 use ecad_electrical::panel::geometry::Rect;
 use ecad_electrical::panel::layout::FaceLayout;
 use ecad_model::objects::panel::{Face, FacePt};
-use ecad_model::{Document, Enclosure, EnclosureId, PageId, PageKind, Primitive, Pt};
+use ecad_model::{Document, Enclosure, EnclosureId, PageId, PageKind, PanelItemId, Primitive, Pt};
 
 use crate::convert::kind_for_primitive;
 use crate::pointer::pick::{from_cursor, pick_radius, pt, read};
 use crate::pointer::preview::preview_entity;
 use crate::properties::forms::{R, other};
 
-/// Refusal of a point that is on neither face.
-pub(crate) const OFF_FACES: &str = "That point is off the plate and the door.";
+/// Refusal of a point that is on no view.
+pub(crate) const OFF_FACES: &str = "That point is on none of the page's views.";
 /// Refusal of a panel form on another kind of page.
 pub(crate) const NOT_PANEL_PAGE: &str = "Panel items go on a panel layout page.";
 /// `ecad.check-warning`.
@@ -43,7 +49,7 @@ pub(crate) struct PanelPage {
     pub(crate) id: EnclosureId,
     pub(crate) enclosure: Enclosure,
     pub(crate) layout: FaceLayout,
-    /// The enclosure's location code (`+CP1`), which the JSON forms name it by.
+    /// The enclosure's location tag (`+CP1`), which the JSON forms name it by.
     pub(crate) code: String,
     /// The standard's snap step, face millimetres.
     pub(crate) snap: f64,
@@ -67,12 +73,18 @@ impl PanelPage {
     pub(crate) fn has(&self, face: Face) -> R<Face> {
         match self.enclosure.face(face) {
             Some(_) => Ok(face),
-            None => Err(other(format!("{} has no {}.", self.code, ecad_model::Word::word(face)))),
+            // The walls follow from the size, so a door is all an enclosure can lack.
+            None => Err(other(format!("{} has no door.", self.code))),
         }
     }
 
+    /// The face typed points are on until one is named.
+    pub(crate) fn first_face(&self) -> Face {
+        self.layout.main_face().unwrap_or_default()
+    }
+
     /// The face and face point an input point means: a click on the face under it (snapped while Snap is on),
-    /// a typed point on `typed` face. `None` when it is on neither face.
+    /// a typed point on `typed` face. `None` when it is on none.
     pub(crate) fn point(&self, s: &Session, p: Vec2, typed: Face) -> Option<(Face, FacePt)> {
         if from_cursor(s, p) {
             let (face, at) = self.layout.from_page(&self.enclosure, pt(p))?;
@@ -85,9 +97,13 @@ impl PanelPage {
     }
 
     /// An input point on `face`, wherever it is: a click in that face's millimetres (past its edges too), a
-    /// typed point as it is.
+    /// typed point as it is. `None` for a click in a depth view, where nothing is placed.
     pub(crate) fn on(&self, s: &Session, p: Vec2, face: Face) -> Option<FacePt> {
-        if from_cursor(s, p) { self.layout.on_face(face, pt(p)).map(|at| self.snapped(s, at)) } else { Some(FacePt::new(p.x, p.y)) }
+        if !from_cursor(s, p) {
+            return Some(FacePt::new(p.x, p.y));
+        }
+        let at = if self.layout.is_over_depth(&self.enclosure, pt(p)) { None } else { self.layout.on_face(face, pt(p)) };
+        at.map(|at| self.snapped(s, at))
     }
 
     /// The cursor on `face`, unsnapped (previews follow the snapped point the session gives).
@@ -97,6 +113,23 @@ impl PanelPage {
 
     fn snapped(&self, s: &Session, at: FacePt) -> FacePt {
         if s.settings.snapmode { ecad_electrical::panel::pick::snapped(at, self.snap) } else { at }
+    }
+
+    /// The fitted plate under `at` on `face`.
+    pub(crate) fn plate_under(&self, s: &Session, face: Face, at: FacePt) -> Option<PanelItemId> {
+        read(s, |p, _| Ok(ecad_electrical::panel::commands::plate_under(p.ledger.document(), self.id, face, at))).ok().flatten()
+    }
+
+    /// ` on gland plate 1`: what a click at `at` on `face` puts a thing on, for the prompt.
+    pub(crate) fn on_words(&self, s: &Session, face: Face, at: FacePt) -> String {
+        let Some(plate) = self.plate_under(s, face, at) else { return String::new() };
+        let name = read(s, |p, _| Ok(ecad_electrical::panel::commands::plate_name(p.ledger.document(), plate)));
+        name.map_or_else(|_| String::new(), |n| format!(" on {n}"))
+    }
+
+    /// [`Self::on_words`] where the cursor is.
+    pub(crate) fn on_words_here(&self, s: &Session) -> String {
+        self.layout.from_page(&self.enclosure, pt(s.cursor)).map_or_else(String::new, |(face, at)| self.on_words(s, face, self.snapped(s, at)))
     }
 
     /// The pick box's radius in face millimetres.
@@ -128,12 +161,12 @@ impl PanelPage {
     }
 }
 
-/// The face a keyword names (`Door`, `Plate`).
+/// The face a keyword names: `Door` (its outside), `Plate`, or any face by its own word (`right-outside`).
 pub(crate) fn face_keyword(k: &str) -> Option<Face> {
     match k.trim().to_ascii_lowercase().as_str() {
-        "d" | "door" => Some(Face::Door),
+        "d" | "door" => Some(Face::DoorOutside),
         "p" | "plate" => Some(Face::Plate),
-        _ => None,
+        word => ecad_model::Word::parse(word),
     }
 }
 

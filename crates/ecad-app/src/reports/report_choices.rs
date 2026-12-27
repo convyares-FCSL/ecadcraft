@@ -5,13 +5,13 @@
 use ecad_electrical::reports::commands::report::{PlaceParam, ReportParams};
 use ecad_electrical::reports::kept::filter_words;
 use ecad_model::objects::report::{
-    self, CableColumn, CableTypeColumn, Choices, ColumnWord, FilterLine, FilterValue, Form, FuseColumn, GroupLine, Lists, MAX_SORT, PartColumn,
-    Place, ReportColumn, ReportHeading, RollUp, SortLine, Test, WireColumn, WireTypeColumn,
+    self, CableColumn, CableTypeColumn, ChannelColumn, Choices, ColumnWord, ConnectorColumn, DeviceColumn, FilterLine, FilterValue, Form, FuseColumn,
+    GroupLine, Lists, MAX_SORT, PartColumn, Place, ReportColumn, ReportHeading, RollUp, SortLine, TerminalColumn, Test, WireColumn, WireTypeColumn,
 };
 use ecad_model::{Document, PageId, Word};
 use ecad_text_macros::tr;
 use ecad_widgets::control::{Select, TextEntry};
-use ecad_widgets::prim::{self, Kind};
+use ecad_widgets::prim::{self, Kind, Tone};
 use ecad_widgets::tokens::space;
 use eframe::egui;
 
@@ -35,6 +35,7 @@ pub const REVERSED: &str = "ecad.page.report.reversed";
 pub const GROUP: &str = "ecad.page.report.group";
 pub const NEW_SHEET: &str = "ecad.page.report.new_sheet";
 pub const COLUMNS: &str = "ecad.page.report.columns";
+pub const TOO_MANY: &str = "ecad.page.report.too_many";
 pub const ROLL_UP: &str = "ecad.page.report.roll_up";
 pub const FORM: &str = "ecad.page.report.form";
 
@@ -54,6 +55,8 @@ pub struct ReportView {
     pub roll_up: RollUp,
     pub levels: Vec<(RollUp, String)>,
     pub form: Form,
+    /// The columns to untick for the others to have the width they need; empty while they all have it.
+    pub too_many: Vec<usize>,
 }
 
 /// The filter line being typed.
@@ -75,6 +78,10 @@ pub fn read(doc: &Document, page: PageId, names: &Names, between: bool) -> Optio
         Lists::WireTypes(_) => ColumnNames::of::<WireTypeColumn>(names),
         Lists::Fuses(_) => ColumnNames::of::<FuseColumn>(names),
         Lists::Parts(_) => ColumnNames::of::<PartColumn>(names),
+        Lists::ConnectorPins(_) => ColumnNames::of::<ConnectorColumn>(names),
+        Lists::Devices(_) => ColumnNames::of::<DeviceColumn>(names),
+        Lists::Terminals(_) => ColumnNames::of::<TerminalColumn>(names),
+        Lists::PlcChannels(_) => ColumnNames::of::<ChannelColumn>(names),
     };
     // Only a wire list can be of the wires between cabinets.
     let places = places(doc, r.place == Place::BetweenCabinets || between && matches!(r.lists, Lists::Wires(_)));
@@ -85,7 +92,8 @@ pub fn read(doc: &Document, page: PageId, names: &Names, between: bool) -> Optio
     };
     let place = places.iter().position(|(p, _)| *p == of);
     let levels = super::bom_setup::roll_up(&super::bom_setup::location_levels(doc), r.roll_up);
-    Some(ReportView { choices: r.lists.words(), places, place, names, roll_up: r.roll_up, levels, form: r.form })
+    let too_many = ecad_electrical::pages::generated::too_many_columns(doc, page);
+    Some(ReportView { too_many, choices: r.lists.words(), places, place, names, roll_up: r.roll_up, levels, form: r.form })
 }
 
 /// The tests a filter line offers, in order: those that compare with a value first.
@@ -260,7 +268,18 @@ pub(crate) fn show(ui: &mut egui::Ui, v: &ReportView, typed: &mut Typed, go_to: 
             });
         });
     });
+    if let Some(words) = too_many(v) {
+        let r = prim::note(ui, &words, Tone::Warning);
+        prim::author_id(&r, TOO_MANY);
+    }
     (out, edit)
+}
+
+/// What the page says when its columns need more width than it has, and which to untick.
+fn too_many(v: &ReportView) -> Option<String> {
+    let name = |i: &usize| v.choices.columns.get(*i).map(|c| v.names.name(Some(&c.field)));
+    let names: Vec<String> = v.too_many.iter().filter_map(name).collect();
+    (!names.is_empty()).then(|| tr!("reports.report_choices.too_many_columns", columns = names.join(", ")))
 }
 
 /// The room a sort line leaves for its Reversed tick.

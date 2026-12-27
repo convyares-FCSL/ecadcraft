@@ -130,3 +130,10 @@ pub fn shown(doc: &Document, id: &StyleRef) -> (String, String) {
     let source = ecad_model::registry::styles::field_of(doc, &CATALOGUE, id, SOURCE, None).map(|r| r.text()).unwrap_or_default();
     (ecad_model::registry::styles::name(doc, &CATALOGUE, id), source)
 }
+
+/// The name of every entry of the project's table, as an enclosure chooses one.
+pub fn names(doc: &Document) -> Vec<String> {
+    let mut out: Vec<String> = ecad_model::registry::styles::rows(doc, &CATALOGUE).into_iter().map(|r| r.name).collect();
+    out.sort_by_key(|n| n.to_lowercase());
+    out
+}

@@ -391,8 +391,13 @@ pub(crate) fn fixture() -> Fixture {
     // A location box whose label runs up its right edge.
     let boxed: ecad_model::AidId = f.ids.fresh();
     let label = ecad_model::BoxLabel { anchor: Compass8::E, rotation: ecad_model::TextTurn::Quarter };
-    let values = ecad_model::LocationBox { label: Some(label), ..ecad_model::LocationBox::default() };
+    let values =
+        ecad_model::LocationBox { label: Some(label), shows: Some(ecad_model::objects::aid::BoxShows::Tag), ..ecad_model::LocationBox::default() };
     f.commit("Location box label", vec![Op::CreateAid { id: boxed, aid: ecad_model::Aid::Box(values) }]);
+    // The outline of a device.
+    let outline = ecad_model::objects::aid::DeviceOutline { device: c1, label: Some(label) };
+    let outlined: ecad_model::AidId = f.ids.fresh();
+    f.commit("Device outline", vec![Op::CreateAid { id: outlined, aid: ecad_model::Aid::Outline(outline) }]);
     // A sub-part: a device named by its parent, with no tag of its own.
     let sub: DeviceId = f.ids.fresh();
     let part_of = ecad_model::objects::sub_part::PartOf { device: c1, name: ecad_model::objects::sub_part::sub_name("X01").unwrap() };
@@ -510,6 +515,41 @@ pub(crate) fn fixture() -> Fixture {
                         supplied: Some(ecad_model::objects::styles::cable::Supplied::Reel),
                         ..Default::default()
                     }),
+                )),
+            },
+            // A saved connector type with every field: a pattern, so its pins are named and nothing in it is an id.
+            Op::SetStyle {
+                layer: ecad_model::objects::styles::StyleLayer::Project,
+                catalogue: ecad_model::objects::styles::StyleCatalogue::Connector,
+                id: ecad_model::objects::styles::StyleRef::Own(0xc0a7),
+                before: None,
+                after: Some(ecad_model::objects::styles::StyleRecord::new(
+                    "CAN bus",
+                    ecad_model::objects::styles::StyleBody::Connector(Box::new(ecad_model::objects::styles::SavedConnector {
+                        connector: ecad_model::objects::devices::Connector {
+                            pin_names: ["1", "H", "L"].into_iter().map(|n| n.parse().unwrap()).collect(),
+                            pin_descriptions: [("H", "CAN H"), ("L", "CAN L")]
+                                .into_iter()
+                                .map(|(pin, text)| (pin.parse().unwrap(), text.parse().unwrap()))
+                                .collect(),
+                            mating: true,
+                            ..Default::default()
+                        },
+                        part: ecad_model::objects::parts::PartLine {
+                            manufacturer: Some("Example Works".parse().unwrap()),
+                            manufacturer_part_no: Some("EX-CAN".parse().unwrap()),
+                            ..Default::default()
+                        },
+                        accessories: vec![ecad_model::objects::parts::Accessory {
+                            part_type: Some(ecad_model::objects::parts::PartType::Cover),
+                            half: Some(ecad_model::objects::parts::Half::Plug),
+                            ..ecad_model::objects::parts::Accessory::of(ecad_model::objects::parts::PartLine {
+                                description: Some("Hood".parse().unwrap()),
+                                ..Default::default()
+                            })
+                        }],
+                        layout: Some(ecad_model::objects::styles::ConnectorLayout::Row),
+                    })),
                 )),
             },
             // With it, a gland type with every field.
@@ -812,6 +852,7 @@ pub(crate) fn fixture() -> Fixture {
             place: Place::Location(LocationId(77)),
             roll_up: RollUp::Two,
             form: ecad_model::objects::report::Form::Ruled,
+            release: Some(true),
         };
         let between = Report { place: Place::BetweenCabinets, ..every.clone() };
         let (id, gone): (ReportId, ReportId) = (f.ids.fresh(), f.ids.fresh());
@@ -928,6 +969,7 @@ pub(crate) fn fixture() -> Fixture {
             face: ecad_model::objects::panel::Face::Plate,
             kind: ecad_model::objects::panel::PanelItemKind::Busbar { rail, from: device, to: device, part },
             note: Some("Busbar".parse().unwrap()),
+            plate: None,
             in_3d: None,
         };
         let id = f.ids.fresh();
@@ -936,7 +978,7 @@ pub(crate) fn fixture() -> Fixture {
     // A second rail and a page of the band holding both rails.
     {
         use ecad_model::geometry::units::Mm;
-        use ecad_model::objects::panel::{Axis, Crop, FacePt, PanelView, RailProfile, Scale, ViewFaces};
+        use ecad_model::objects::panel::{Axis, Crop, Face, FacePt, PanelView, RailProfile, Scale, Shows, View};
         let doc = f.ledger.document();
         let (rail, enclosure) = doc.panel_items().iter().find(|(_, it)| it.is_rail()).map(|(id, it)| (*id, it.enclosure)).unwrap();
         let index = doc.page_order().len();
@@ -952,16 +994,50 @@ pub(crate) fn fixture() -> Fixture {
                 part: Default::default(),
             },
             note: None,
+            plate: None,
             in_3d: None,
         };
         let view = PanelView {
-            faces: ViewFaces::Plate,
-            crop: Crop::Rails { first: rail, last: second },
+            shows: Shows::Part { face: Face::Plate, crop: Crop::Rails { first: rail, last: second } },
             cable_entry: Default::default(),
             device_detail: Default::default(),
+            holes_from: None,
         };
         let page = Page { kind: PageKind::PanelLayout { enclosure, scale: Scale::S2, view }, ..Page::titled("Panel +CP1 rails 1, 2").unwrap() };
         f.commit("Rail band page", vec![Op::CreatePanelItem { id: second, item }, Op::AddPage { id: band, page, index }]);
+        // The side walls on a page of their own, with a hole in one of them.
+        let (walls, hole): (PageId, PanelItemId) = (f.ids.fresh(), f.ids.fresh());
+        let views = [View::Face(Face::LeftOutside), View::Face(Face::RightInside)].into_iter().collect();
+        let view = PanelView { shows: Shows::Whole { views, overview: false }, ..Default::default() };
+        let page = Page { kind: PageKind::PanelLayout { enclosure, scale: Scale::S5, view }, ..Page::titled("Panel +CP1 views").unwrap() };
+        let kind = ecad_model::objects::panel::PanelItemKind::CutOut {
+            at: FacePt::new(80.0, 300.0),
+            shape: ecad_model::objects::panel::CutOutShape::Round { diameter: Mm(22.5) },
+        };
+        let item = PanelItem { enclosure, face: Face::RightOutside, kind, note: None, plate: None, in_3d: None };
+        f.commit("Side walls page", vec![Op::CreatePanelItem { id: hole, item }, Op::AddPage { id: walls, page, index: index + 1 }]);
+        // A gland plate in the bottom with a hole in it, and the drilling pages of that side and of the plate by itself.
+        use ecad_model::objects::panel::{CutOutShape, FaceCorner, PanelItemKind, PlateUse, Size2};
+        let (plate, gland, drilling, own): (PanelItemId, PanelItemId, PageId, PageId) = (f.ids.fresh(), f.ids.fresh(), f.ids.fresh(), f.ids.fresh());
+        let on_bottom = |on, kind| PanelItem { enclosure, face: Face::BottomOutside, kind, note: None, plate: on, in_3d: None };
+        let at = FacePt::new(150.0, 100.0);
+        let part = ecad_model::objects::parts::PartLine { manufacturer_part_no: Some("GP-1".parse().unwrap()), ..Default::default() };
+        let fitted = PanelItemKind::FittedPlate { usage: PlateUse::Gland, at, size: Size2::new(200.0, 100.0), part };
+        let entry = PanelItemKind::CutOut { at, shape: CutOutShape::Round { diameter: Mm(20.5) } };
+        let shows = Shows::Whole { views: [View::Face(Face::BottomOutside)].into_iter().collect(), overview: false };
+        let view = PanelView { shows, holes_from: Some(FaceCorner::BottomLeft), ..Default::default() };
+        let page = Page { kind: PageKind::PanelLayout { enclosure, scale: Scale::S5, view }, ..Page::titled("Panel +CP1 drilling").unwrap() };
+        let view = PanelView::of_plate(plate, FaceCorner::TopLeft);
+        let by_itself = Page { kind: PageKind::PanelLayout { enclosure, scale: Scale::S1, view }, ..Page::titled("Panel +CP1 gland plate").unwrap() };
+        f.commit(
+            "Gland plate and its drilling page",
+            vec![
+                Op::CreatePanelItem { id: plate, item: on_bottom(None, fitted) },
+                Op::CreatePanelItem { id: gland, item: on_bottom(Some(plate), entry) },
+                Op::AddPage { id: drilling, page, index: index + 2 },
+                Op::AddPage { id: own, page: by_itself, index: index + 3 },
+            ],
+        );
     }
     // Keys whose UTF-8 and UTF-16 orders differ (U+FF5E sorts before U+1F600 in UTF-8 only).
     for (key, value) in [("note", "-K1"), ("\u{FF5E}wave", "w"), ("\u{1F600}smile", "s"), ("Bezeichnung-ä", "ä")] {
@@ -972,6 +1048,16 @@ pub(crate) fn fixture() -> Fixture {
     f.commit("Drawing language", vec![german]);
     let ops = ratings(f.ledger.document());
     f.commit("Rating", ops);
+    // A change, and a Restore of the state before it.
+    let note = |before: Option<&str>, after: Option<&str>| Op::SetProperty {
+        object: ObjectRef::Device(c1),
+        key: "note2".into(),
+        before: before.map(Into::into),
+        after: after.map(Into::into),
+    };
+    f.commit("Set property", vec![note(None, Some("later"))]);
+    f.time += 1000;
+    f.ledger.commit_restore(Author::User, "Restore \"Rating\"", vec![note(Some("later"), None)], Some(f.time), Passes::default()).unwrap();
     let at = f.ledger.head();
     f.commit("Name version", vec![Op::NameVersion { name: ecad_model::PointName::version("review-1").unwrap(), at, description: None }]);
     f.time += 1000;
@@ -1283,9 +1369,10 @@ fn device_types(f: &mut Fixture) -> Vec<Op> {
         (
             f.ids.fresh(),
             DeviceType::Connector(Box::new(Connector {
-                family: ConnectorFamily::Dsub,
+                family: ConnectorFamily::listed("dsub"),
                 pins: Some(std::num::NonZeroU8::new(9).unwrap()),
                 pin_names: vec![PinName::new("TX").unwrap(), PinName::new("RX").unwrap()],
+                pin_descriptions: [(PinName::new("TX").unwrap(), "Transmit".parse().unwrap())].into(),
                 socket: ecad_model::objects::parts::PartLine {
                     supplier: Some("Shop".parse().unwrap()),
                     supplier_part_no: Some("S-9-X".parse().unwrap()),
@@ -1458,11 +1545,11 @@ fn panel(f: &mut Fixture) -> Vec<Op> {
     let mut after = before.clone();
     // The panel is in a room: two levels.
     let room: LocationId = f.ids.fresh();
-    after.locations.push(Location::new(room, ListCode::new("+ROOM").unwrap()));
+    after.locations.push(Location::new(room, ListTag::new("+ROOM").unwrap()));
     // Described in two languages.
     let described = [(ecad_model::Language::English, "Pump frame"), (ecad_model::Language::German, "Pumpenrahmen")];
     let descriptions = described.into_iter().map(|(l, d)| (l, d.parse().unwrap())).collect();
-    after.locations.push(Location { parent: Some(room), descriptions, ..Location::new(loc, ListCode::new("+CP1").unwrap()) });
+    after.locations.push(Location { parent: Some(room), descriptions, ..Location::new(loc, ListTag::new("+CP1").unwrap()) });
     // A tag high-water mark, as a renumber writes it.
     after.numbering_high.insert("K".parse().unwrap(), ecad_model::HighMark { mark: 5, was: 3, generation: 1 });
     // A scheme of two stages, with an issued revision in the second: P01 …, then letters with a dash first and
@@ -1512,12 +1599,13 @@ fn panel(f: &mut Fixture) -> Vec<Op> {
             size: Some(ecad_model::objects::panel::DeviceSize::new(45.0, 90.0, None)),
             mounting: Some(Mounting::Rail),
             cut_out: Some(CutOutShape::Rect { width: Mm(92.0), height: Mm(92.0) }),
+            behind: Some(Mm(48.0)),
             pitch: None,
             power: ecad_model::objects::power::PowerValues {
                 heat_loss: Some(Watts(12.0)),
                 inrush: Some(Amps(1.2)),
                 derating: Some(ecad_model::objects::power::Derating { from: Celsius(40.0), slope: Percent(2.5) }),
-                climate: Some(ecad_model::objects::power::Climate::Fan { airflow: 100.0 }),
+                climate: Some(ecad_model::objects::power::Climate::Fan { airflow: Some(100.0) }),
                 diversity_group: Some("Valves".parse().unwrap()),
                 ..Default::default()
             },
@@ -1535,9 +1623,28 @@ fn panel(f: &mut Fixture) -> Vec<Op> {
     other_after.datasheet.power = ecad_model::objects::power::PowerValues {
         current_drawn: Some(Amps(0.2)),
         boost: Some(Amps(3.0)),
-        climate: Some(ecad_model::objects::power::Climate::Heater { power: Watts(150.0) }),
+        climate: Some(ecad_model::objects::power::Climate::Heater { power: Some(Watts(150.0)) }),
         ..Default::default()
     };
+    // The same device as each other kind of cooler, one after the other, with every figure it has.
+    let coolers = {
+        use ecad_model::objects::power::{Climate, CoolingPower};
+        let cooling = CoolingPower { power: Some(Watts(800.0)), inside: Some(Celsius(35.0)), ambient: Some(Celsius(50.0)) };
+        [
+            Climate::FilterFan { airflow: Some(55.0) },
+            Climate::AirConditioner { cooling },
+            Climate::HeatExchanger { per_kelvin: Some(12.5) },
+            Climate::Custom { name: Some("Water cooler".parse().unwrap()), per_kelvin: Some(4.0), cooling },
+        ]
+    };
+    let mut cooler_ops = Vec::new();
+    let mut last = other_after.clone();
+    for is in coolers {
+        let mut next = last.clone();
+        next.datasheet.power.climate = Some(is);
+        cooler_ops.push(Op::ModifyDevice { id: other, before: last, after: next.clone() });
+        last = next;
+    }
     let mut settings_factor = settings.clone();
     settings_factor.strips.bar_length = Some(8);
     settings_factor.strips.parts.insert(ecad_model::objects::devices::StripPart::Partition, strip_part("TP-1"));
@@ -1558,11 +1665,16 @@ fn panel(f: &mut Fixture) -> Vec<Op> {
         size: Size3::new(600.0, 800.0, 250.0),
         plate: Size2::new(530.0, 730.0),
         door: Some(Size2::new(600.0, 800.0)),
+        room: Some(Mm(180.0)),
         part: part(),
         heat: Some(ecad_model::objects::power::EnclosureHeat {
             ambient: Some(Celsius(35.0)),
             transfer: Some(ecad_model::objects::power::HeatTransfer::Typed(11.9)),
             heater: Some(ecad_model::objects::power::HeaterNeed { min_ambient: Celsius(-10.0), min_inside: Celsius(5.0) }),
+            other_loads: vec![
+                ecad_model::objects::power::OtherLoad { what: Some("Modem".parse().unwrap()), heat_loss: Watts(40.0) },
+                ecad_model::objects::power::OtherLoad { what: None, heat_loss: Watts(2.5) },
+            ],
             ..Default::default()
         }),
         user: Default::default(),
@@ -1589,7 +1701,7 @@ fn panel(f: &mut Fixture) -> Vec<Op> {
             right: ecad_model::objects::power::SideFit::Free,
         };
     }
-    let at = |kind| PanelItem { enclosure: e, face: Face::Plate, kind, note: None, in_3d: None };
+    let at = |kind| PanelItem { enclosure: e, face: Face::Plate, kind, note: None, plate: None, in_3d: None };
     let index = doc.page_order().len();
     let (cable_types, fuses): (PageId, PageId) = (f.ids.fresh(), f.ids.fresh());
     let mut ops = Op::of_project(&before, &after);
@@ -1597,6 +1709,9 @@ fn panel(f: &mut Fixture) -> Vec<Op> {
         Op::SetProjectSettings { before: settings_before, after: settings.clone() },
         Op::SetProjectSettings { before: settings, after: settings_factor },
         Op::ModifyDevice { id: other, before: other_before, after: other_after },
+    ]);
+    ops.extend(cooler_ops);
+    ops.extend([
         Op::SetStyle {
             layer: ecad_model::objects::styles::StyleLayer::Project,
             catalogue: ecad_model::objects::styles::StyleCatalogue::HeatTransfer,
@@ -1653,13 +1768,22 @@ fn panel(f: &mut Fixture) -> Vec<Op> {
                     enclosure: e,
                     scale: Scale::S2,
                     view: PanelView {
-                        faces: ViewFaces::Plate,
-                        crop: Crop::Rail(rail),
+                        shows: Shows::Part { face: Face::Plate, crop: Crop::Rail(rail) },
                         cable_entry: ecad_model::objects::panel::CableEntry::Hidden,
                         device_detail: DeviceDetail::Off,
+                        holes_from: None,
                     },
                 },
                 panel_labels: labels(rail),
+                panel_looks: [(
+                    duct,
+                    ItemLook {
+                        fill: ItemFill::Own(ShapeFill { pattern: FillPattern::Lines { spacing: 2.5 }, color: Color::Rgb(0x80_8080) }),
+                        order: 1,
+                    },
+                )]
+                .into_iter()
+                .collect(),
                 ..Page::titled("Panel +CP1 rail").unwrap()
             },
             index: index + 1,
@@ -1692,11 +1816,12 @@ fn panel(f: &mut Fixture) -> Vec<Op> {
             id: cut,
             item: PanelItem {
                 enclosure: e,
-                face: Face::Door,
+                face: Face::DoorOutside,
                 note: Some(ItemNote::new("Fan").unwrap()),
                 kind: PanelItemKind::CutOut { at: FacePt::new(300.0, 400.0), shape: CutOutShape::Round { diameter: Mm(22.5) } },
+                plate: None,
                 in_3d: Some(ItemIn3d::CutOut {
-                    face: Face::Door,
+                    face: Face::DoorOutside,
                     at: FacePt::new(301.0, 400.0),
                     shape: CutOutShape::Rect { width: Mm(22.5), height: Mm(30.0) },
                 }),
@@ -1724,6 +1849,7 @@ fn panel(f: &mut Fixture) -> Vec<Op> {
                     at: FacePt::new(100.0, 600.0),
                     turn: QuarterTurn::R90,
                     rail: Some(rail),
+                    plate: None,
                     in_3d: Some(Box::new(DeviceIn3d {
                         face: Face::Plate,
                         at: FacePt::new(110.0, 596.5),

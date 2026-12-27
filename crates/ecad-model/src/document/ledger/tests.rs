@@ -442,3 +442,30 @@ fn only_a_step_that_can_change_a_net_has_the_nets_compared() {
     assert!(opened.extend_prefix(steps[1..3].to_vec()).is_none());
     assert_eq!((opened.head(), opened.nets_compared()), (3, 1));
 }
+
+/// A Restore, and the undo and redo of one, have the nets compared; an edit has not, whatever its label says.
+#[test]
+fn a_restore_is_known_by_its_kind_and_not_by_its_label() {
+    let mut l = ledger();
+    let cut = |l: &Ledger| {
+        let d = l.document();
+        let (cable, wire) = (d.cables()[&CableId(7)].clone(), d.wires()[&WireId(6)].clone());
+        vec![Op::DeleteCable { id: CableId(7), cable }, Op::DeleteWire { id: WireId(6), wire }]
+    };
+    let ops = cut(&l);
+    l.commit(Author::User, "Restore \"Before\"", ops).unwrap();
+    l.undo(Author::User).unwrap();
+    l.redo(Author::User).unwrap();
+    l.undo(Author::User).unwrap();
+    assert_eq!(l.nets_compared(), 0, "an edit");
+    let of = |l: &Ledger| l.first_kind(l.log().last().unwrap()).unwrap();
+    assert_eq!(of(&l), TxKind::Edit);
+
+    let ops = cut(&l);
+    l.commit_restore(Author::User, "Back", ops, None, Passes::default()).unwrap();
+    assert_eq!((l.log().last().unwrap().kind, l.nets_compared()), (TxKind::Restore, 1));
+    for compared in 2..6 {
+        if compared % 2 == 0 { l.undo(Author::User) } else { l.redo(Author::User) }.unwrap();
+        assert_eq!((of(&l), l.nets_compared()), (TxKind::Restore, compared));
+    }
+}

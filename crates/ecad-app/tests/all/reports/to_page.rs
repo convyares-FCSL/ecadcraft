@@ -35,7 +35,7 @@ fn wires_list(dir: &std::path::Path, deltas: &Deltas) -> H {
 /// The demo with the Cables list shown, and three more cables: two of them with a length, and one from +CP1 to +CP8.
 fn cables_list(dir: &std::path::Path, deltas: &Deltas) -> H {
     let mut h = wires_list(dir, deltas);
-    run(&mut h, "designationadd", json!({"aspect": "location", "code": "+CP8", "description": "Pump house"}));
+    run(&mut h, "designationadd", json!({"aspect": "location", "tag": "+CP8", "description": "Pump house"}));
     for (tag, maker, length, to) in
         [("-W50", "Copperline", Some(9), "+CP8"), ("-W51", "Copperline", Some(70), "+CP1"), ("-W52", "Fieldbus Co", None, "+CP1")]
     {

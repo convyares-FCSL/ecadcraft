@@ -59,7 +59,7 @@ pub use crate::document::ledger::{Ledger, Pass, Passes};
 pub use crate::document::op::{ObjectRef, Op};
 pub use crate::document::page::{GenKind, PageKind, PageTitle};
 pub use crate::document::project::{
-    CustomField, Descriptions, DesignationEntry, Function, HighMark, InfoField, Language, ListCode, ListDescription, ListEntry, Location, Project,
+    CustomField, Descriptions, DesignationEntry, Function, HighMark, InfoField, Language, ListDescription, ListEntry, ListTag, Location, Project,
     ProjectInfo, RevField, RevValue, Revision,
 };
 pub use crate::document::rev::{
@@ -80,6 +80,7 @@ pub use crate::objects::devices::{DeviceGroup, DeviceType, TextField};
 pub use crate::objects::image::{Image, PlacedImage};
 pub use crate::objects::panel::{Datasheet, Enclosure, Face, FacePt, PanelItem, PanelItemKind, PanelPlacement, Scale};
 pub use crate::objects::panel_labels::PanelLabels;
+pub use crate::objects::panel_looks::{ItemFill, ItemLook, PanelLooks};
 pub use crate::objects::role::{PartPlace, PartRole, Role};
 pub use crate::objects::route::{Route, RouteEnd};
 pub use crate::objects::styles::{Standard, StandardHeader, StyleCatalogue, StyleCatalogues, StyleLayer, StyleRecord, StyleRef};

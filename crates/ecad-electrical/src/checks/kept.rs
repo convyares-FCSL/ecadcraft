@@ -155,6 +155,9 @@ impl Checks {
         for s in PROJECT_SOURCES {
             ch.set(s.key(), s.checks(doc, registry, m));
         }
+        for e in doc.enclosures().keys() {
+            ch.set(Key::InDepth(*e), crate::panel::checks::depth_rows(doc, *e));
+        }
         for r in rating.results.values() {
             ch.set(Key::Rating(r.subject), crate::circuits::rows::rows(doc, r));
         }
@@ -657,6 +660,10 @@ impl Checks {
             if s.touched(&scope) {
                 self.set(s.key(), s.checks(doc, registry, m));
             }
+        }
+        // An enclosure taken away has no rows left.
+        for e in std::mem::take(&mut scope.in_depth) {
+            self.set(Key::InDepth(e), crate::panel::checks::depth_rows(doc, e));
         }
         if scope.images {
             self.set(Key::Images, super::images::rows(doc, &self.lost));

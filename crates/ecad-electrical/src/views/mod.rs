@@ -16,6 +16,7 @@
 //!   what changed alone, in a later frame or before an agent's answer.
 //! - The report models are no part of a commit. [`Views::reports`] brings them up to date when they are read, whole, so
 //!   nobody can read old ones; [`Views::last_reports`] is what sheet counts and page numbers go by in between.
+//!   A commit does not free the ones they replace either: that is done on a thread of its own.
 //!
 //! Every derived view has one way in: this set. Another document state (an
 //! issued or finalised revision) is read through [`Views::detached`].
@@ -94,7 +95,7 @@ impl<T> Default for Whole<T> {
     }
 }
 
-impl<T> Whole<T> {
+impl<T: Send + 'static> Whole<T> {
     /// The model as the document is.
     fn read(&self, build: impl FnOnce() -> T) -> &T {
         self.now.get_or_init(build)
@@ -105,11 +106,19 @@ impl<T> Whole<T> {
         self.now.get().or(self.last.as_ref())
     }
 
-    /// The document changed.
+    /// The document changed. The model before the last is let go of here, but not at the edit's cost ([`free_apart`]).
     fn stale(&mut self) {
         if let Some(was) = self.now.take() {
-            self.last = Some(was);
+            free_apart(self.last.replace(was));
         }
+    }
+}
+
+/// Free `old` on a thread of its own: a model of a large project is very many small pieces, and giving them back takes
+/// far longer than the edit that made it old. Where no thread can be started it is freed here.
+fn free_apart<T: Send + 'static>(old: Option<T>) {
+    if let Some(old) = old {
+        let _ = std::thread::Builder::new().name("ecad-free".into()).spawn(move || drop(old));
     }
 }
 
@@ -209,7 +218,7 @@ impl ChecksBuild {
         let look = &*inputs.look;
         let power = PowerView::build(doc);
         let rating = RatingView::build(doc, &power);
-        let plc = Plc::read(doc, look);
+        let plc = Plc::build_with(doc, look);
         let checks = ChecksView::build(doc, tol, look, inputs.registry, rating.kept(), power.tree(), &plc);
         ChecksBuild { rating, power, checks }
     }
@@ -465,7 +474,7 @@ impl Views {
 
     /// The PLC model of `doc`, the current document.
     pub fn plc(&self, doc: &Document) -> &Plc {
-        self.plc.read(|| Plc::read(doc, &*self.inputs.look))
+        self.plc.read(|| Plc::build_with(doc, &*self.inputs.look))
     }
 
     /// Work out what changed since the load tree, the rating results and the Checks list were last caught up with: for the
@@ -487,7 +496,7 @@ impl Views {
         }
         let slots = &mut self.work.slots;
         let plc = self.plc.read(|| {
-            let plc = Plc::read(doc, &*self.inputs.look);
+            let plc = Plc::build_with(doc, &*self.inputs.look);
             *slots += plc.slots.len() as u64;
             plc
         });
@@ -525,7 +534,7 @@ impl Views {
     pub fn checks(&mut self, doc: &Document, tol: f64) -> &Checks {
         if self.checks.get().is_none() {
             self.follow_rating(doc);
-            let plc = self.plc.read(|| Plc::read(doc, &*self.inputs.look));
+            let plc = self.plc.read(|| Plc::build_with(doc, &*self.inputs.look));
             if let (Some(rating), Some(power)) = (self.rating.get(), self.power.get()) {
                 let mut view = ChecksView::build(doc, tol, &*self.inputs.look, self.inputs.registry, rating.kept(), power.tree(), plc);
                 view.set_lost_images(doc, &self.inputs.lost_images);
@@ -783,5 +792,43 @@ where
             continue;
         }
         view.note(cx, effect, scope);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::mpsc::{Sender, channel};
+    use std::thread::{ThreadId, current};
+
+    use super::Whole;
+
+    /// A model that says which it is and on which thread it is freed.
+    struct Model(u32, Sender<(u32, ThreadId)>);
+
+    impl Drop for Model {
+        fn drop(&mut self) {
+            let _ = self.1.send((self.0, current().id()));
+        }
+    }
+
+    /// An edit works no model out and frees none itself, however large; the last one stays for what goes by it.
+    #[test]
+    fn an_edit_neither_builds_nor_frees_a_model() {
+        let (tx, freed) = channel();
+        let mut kept = Whole::default();
+        for edit in 1..=3 {
+            kept.read(|| Model(edit, tx.clone()));
+            assert_eq!(kept.read(|| Model(0, tx.clone())).0, edit, "it is up to date, so none is built");
+            kept.stale();
+            // Another edit with nothing read between.
+            kept.stale();
+            assert_eq!(kept.last().map(|m| m.0), Some(edit), "the last one read is still there");
+            if edit > 1 {
+                let (which, on) = freed.recv().unwrap();
+                assert_eq!(which, edit - 1);
+                assert_ne!(on, current().id(), "the edit's own thread freed it");
+            }
+            assert!(freed.try_recv().is_err(), "nothing else is freed");
+        }
     }
 }

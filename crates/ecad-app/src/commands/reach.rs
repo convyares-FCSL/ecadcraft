@@ -31,7 +31,7 @@
 //!
 //! This module is data and pure functions: no UI toolkit, no project reads.
 
-use crate::commands::actions::{Action, App, Params};
+use crate::commands::actions::{Action, App, BoxOf, Params};
 use crate::commands::ribbon::{
     CableRun, CalcRun, ImagesRun, LibraryRun, PanelsRun, PartsRun, PlcRun, PublishRun, ReportPageRun, RevisionRun, RowRun, Run, ShellRun,
     StructureRun, TerminalsRun,
@@ -83,13 +83,17 @@ pub const CONFIGURE: &[(&str, &str)] = &[
     ("agent/mod.rs", "the agent bridge's questions and its status as the window shows them"),
     ("canvas/mod.rs", "the page's sheet colours and whether connection points show: the view"),
     ("commands/run.rs", "reads the accessory fixes and the sheet under a point; the go-to ring: the view"),
+    ("panels/mod.rs", KEPT),
     ("panels/update_from_3d.rs", "gives the update the drawing read on the background pool, and takes what it says it did"),
+    ("power/heat_form.rs", KEPT),
     ("publish/mod.rs", KEPT),
+    ("publish/to_printer.rs", "takes the pages to print, drawn as the window shows them, off the project"),
     ("reports/labels.rs", "builds the kept report copies the labels are counted from"),
     ("reports/windows.rs", "builds and reads the kept report copies; takes the open-reports question"),
     ("settings/designations.rs", KEPT),
     ("settings/sheets_window.rs", "clears the window's undo-issue question"),
     ("shell/app.rs", KEPT),
+    ("shell/connector.rs", "what the Connector builder is given, each a parameter of its command: what the pins carry and the pieces to buy"),
     ("shell/dialogs.rs", "drops a cancelled merge's kept plan and clears the window's merge question"),
     ("shell/files.rs", "the view settings of a new project and whether the window stays open: the view; this machine's folder for the 3D link"),
     ("shell/intent.rs", "takes the message about a core moved off its cable, to show it at the top of the drawing"),
@@ -100,8 +104,6 @@ pub const CONFIGURE: &[(&str, &str)] = &[
 const VIEW: &str = "a view of the window: an agent reads the same rows from the list's own command";
 /// Why a go-to needs no command: an agent names the page or object in the command it runs.
 const GO_TO: &str = "a go-to in the window: the reply of the list's command names the page";
-/// Why a greyed item needs no command: the window cannot do it either.
-const NOT_BUILT: &str = "not built: greyed in the window too";
 /// Why an editor's state needs no command: only what it saves is a change, and that is a command.
 const EDITOR: &str = "the editor's own state: what it saves runs its command";
 
@@ -128,8 +130,24 @@ pub const fn of_app(app: App) -> Reach {
         App::Select => Window("ends the person's running command; an agent runs JSON forms, which prompt for nothing"),
         App::Properties => Command("deviceprops"),
         App::GotoOther => Command("contacts"),
+        App::Lock(_) => Command("locksymbols"),
+        App::EditBox(of) => match of {
+            BoxOf::CableTag => Command("cableedit"),
+            BoxOf::IntoCable => Command("cableadd"),
+            BoxOf::TerminalLabel => Command("terminalblocklabel"),
+            BoxOf::ReferenceName | BoxOf::DeviceTag => Command("setprop"),
+            BoxOf::PanelLength => Command("rail"),
+            BoxOf::PanelSize => Command("cutout"),
+        },
         App::DeviceRow => Command("devices"),
-        App::TerminalStripRow => Command("stripplan"),
+        App::WireRow => Command("wirelist"),
+        App::TerminalStripPlan | App::TerminalStripRow => Command("stripplan"),
+        App::CloseUp => Command("closeup"),
+        App::PartRow => Command("bom"),
+        App::DrillingDrawing => Command("newpage"),
+        App::PanelLabel(l) => of_shell(ShellRun::PanelLabel(l)),
+        App::NewNumberAfter(_) => Command("setprop"),
+        App::ReferenceRow => Command("references"),
         App::SwapTerminal => Command("stripposition"),
         App::CableRow => Command("cablelist"),
         App::ShowNet => Command("net"),
@@ -138,7 +156,9 @@ pub const fn of_app(app: App) -> Reach {
         App::PreviewReference => Command("refgoto"),
         App::EditText => Command("textedit"),
         App::PageProperties => Command("pageprops"),
+        App::Print => Command("print"),
         App::PageRow => Window("selects the page's row in the Pages card; `project` lists the pages"),
+        App::LineRow => Window(GO_TO),
         App::OpenPage => Command("openpage"),
         App::NewPage => Command("newpage"),
         App::RenamePage => Command("renamepage"),
@@ -165,9 +185,8 @@ pub const fn of_app(app: App) -> Reach {
         App::Structure(r) => of_shell(ShellRun::Structure(r)),
         App::Panels(r) => of_shell(ShellRun::Panels(r)),
         App::DeleteEnclosure => Command("deleteenclosure"),
-        App::Continuation => Command("place"),
+        App::PlcSlot => Command("place"),
         App::AgentPanel => Window("the person's view of agent sessions; an agent reads its own with agentsession"),
-        App::Coming => Window(NOT_BUILT),
     }
 }
 
@@ -178,8 +197,6 @@ pub fn of_run(run: Run) -> Vec<Reach> {
         Run::Group(g) => g.tools().into_iter().map(of_action).collect(),
         Run::Shell(s) => vec![of_shell(s)],
         Run::Menu(m) => m.group(Default::default()).buttons.iter().flat_map(|b| of_run(b.run)).collect(),
-        // Greyed in place, as a flyout item not built yet is.
-        Run::Off(_) => vec![of_app(App::Coming)],
     }
 }
 
@@ -198,13 +215,14 @@ pub const fn of_shell(s: ShellRun) -> Reach {
             _ => Command(""),
         },
         ShellRun::Properties => Command("deviceprops"),
+        ShellRun::Views => Command("pageprops"),
         ShellRun::Checks | ShellRun::PageChecks => Command("checks"),
         ShellRun::StepCheck(_) => Window("shows the place of the next check; an agent reads them all with checks"),
         ShellRun::Fit => Window("the zoom; an agent renders a page with ui.render"),
         ShellRun::ZoomSelection => Window("the zoom; an agent renders a page with ui.render"),
         ShellRun::Filters => Window("what the person's clicks take; an agent names its objects"),
         ShellRun::ReportPage(r) => match r {
-            ReportPageRun::List => Window(GO_TO),
+            ReportPageRun::List | ReportPageRun::Row => Window(GO_TO),
             ReportPageRun::Properties(_) => Command("report"),
             ReportPageRun::Export(_) => {
                 Window("copies the page's rows to the clipboard, or saves them as Excel; the list's own command answers them")
@@ -258,6 +276,7 @@ pub const fn of_shell(s: ShellRun) -> Reach {
             PublishRun::Release => Command("release"),
             PublishRun::ExportPdf => Command("printbook"),
             PublishRun::ExportDxf => Command("exportdxf"),
+            PublishRun::Print => Command("print"),
         },
         ShellRun::Row(r) => match r {
             // A cable is `cablenew`, a strip `stripnew`.

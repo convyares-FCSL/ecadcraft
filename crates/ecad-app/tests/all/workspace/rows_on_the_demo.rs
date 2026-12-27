@@ -203,7 +203,7 @@ fn a_cable_is_duplicated_and_the_copy_deleted() {
     assert_eq!(doc(&mut h).cables(), before.cables(), "the copy was picked, and it alone went");
 }
 
-/// Every list's ribbon has room for its buttons that work. Only the Editors group (Split, Detach, New window), which every
+/// Every list's ribbon has room for its buttons. Only the Editors group (Split), which every
 /// screen has, folds away where there is no room for it. A button used now and then may be in its group's list instead.
 #[test]
 fn every_list_s_ribbon_keeps_its_own_buttons_in_view() {
@@ -225,9 +225,9 @@ fn every_list_s_ribbon_keeps_its_own_buttons_in_view() {
             _ => ribbon::groups(workspace, tab, Default::default()),
         };
         for g in groups.iter().filter(|g| g.caption != "Editors") {
-            for b in g.buttons.iter().filter(|b| !matches!(b.run, ecad_app::commands::ribbon::Run::Off(_))) {
+            for b in g.buttons {
                 let mut found = on_screen(&h, b.label);
-                if !found && b.early > 0 {
+                if !found && b.stand != ecad_app::commands::ribbon::Stand::Row {
                     h.state_mut().ribbon.open = Some(g.caption);
                     h.run_steps(3);
                     found = on_screen(&h, b.label);

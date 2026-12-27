@@ -5,8 +5,8 @@ use ecad_canvas::doc::HAlign;
 use ecad_electrical::checks::Sentence;
 use ecad_electrical::devices::network_page::{self, NO_NETWORKS};
 use ecad_electrical::language::{Language, Prints};
-use ecad_electrical::pages::frames::{LABEL_ACI, THIN_WEIGHT};
-use ecad_electrical::pages::generated::Goes;
+use ecad_electrical::pages::frames::LABEL_ACI;
+use ecad_electrical::pages::generated::{Goes, LineOf};
 use ecad_electrical::plc::sheets::Area;
 use ecad_model::look::TextKind;
 use ecad_model::{Document, LengthUnit};
@@ -32,7 +32,8 @@ pub(crate) fn sheet(doc: &Document, d: &mut Draw, draws: &DrawStyles, unit: Leng
     for b in &s.boxes {
         let from = d.out.len();
         let ((x, y), (w, h)) = (b.at, b.size);
-        d.rect(at((x, y + h)), at((x + w, y)), THIN_WEIGHT, None);
+        d.rect(at((x, y + h)), at((x + w, y)), d.rule_weight, None);
+        d.line_of(Some(LineOf::OnNetwork(b.node.device)), at((x, y + h)), at((x + w, y)));
         let room = Some(w - 3.0);
         let tag = if b.continued { lang.said(&Sentence::new("{what} (continued)").with("what", b.node.tag.clone())) } else { b.node.tag.clone() };
         d.text(at((x + 1.5, y + 3.5)), draw(TextKind::Tag), &tag, HAlign::Left, None, room);

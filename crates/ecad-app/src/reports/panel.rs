@@ -98,6 +98,8 @@ pub enum Out {
     GotoAt(ecad_model::PageId, ecad_model::Pt),
     /// Join the open end of a line drawn from a terminal (a Terminals row's).
     JoinEnd(ecad_electrical::terminal_strips::strip_model::OpenLine),
+    /// These cells of terminals went on the clipboard.
+    Copied(String),
     Close,
 }
 
@@ -169,6 +171,11 @@ pub struct Reports {
     pub cables: crate::cables::list::CablesView,
     pub wires_shown: bool,
     pub cables_shown: bool,
+    /// Terminals ▸ Connectors, kept in step while shown.
+    pub connectors: crate::reports::plain_list::PlainList<ecad_model::objects::report::ConnectorColumn>,
+    /// Terminals ▸ Terminal list and PLC ▸ I/O list, the same.
+    pub terminal_list: crate::reports::plain_list::PlainList<ecad_model::objects::report::TerminalColumn>,
+    pub io_list: crate::reports::plain_list::PlainList<ecad_model::objects::report::ChannelColumn>,
     /// Project ▸ Power, kept in step while shown.
     pub power: crate::power::list::PowerView,
     pub power_shown: bool,
@@ -260,6 +267,9 @@ impl Reports {
                 self.cables.source.rating.sync_from_supply(serial, p, s);
             }
         }
+        for list in self.plains_mut().into_iter().filter(|l| l.is_shown()) {
+            list.sync_pages((serial, p.change_count()), p.ledger.document());
+        }
         if self.power_shown {
             self.power.sync(serial, p);
         }
@@ -290,6 +300,9 @@ impl Reports {
         }
         if self.cables_shown {
             self.cables.sync(serial, doc, o);
+        }
+        for list in self.plains_mut().into_iter().filter(|l| l.is_shown()) {
+            list.sync_rows(serial, doc, o);
         }
         // The counts on the tabs, from kept counts (no rows made).
         if self.counted != Some((serial, o.build_id)) {
@@ -367,6 +380,7 @@ impl Reports {
         self.connection_points.invalidate();
         self.wires.invalidate();
         self.cables.invalidate();
+        self.plains_mut().into_iter().for_each(|l| l.invalidate());
     }
 
     /// The result of the last [`Out::Run`]: a terminal plan edit's refusal shows under its cell.
@@ -679,6 +693,7 @@ impl Reports {
                             crate::workspace::ListAction::Run(line) => Out::Run(line),
                             crate::workspace::ListAction::GoTo(pg, at) => Out::GotoAt(pg, at),
                             crate::workspace::ListAction::JoinEnd(open) => Out::JoinEnd(open),
+                            crate::workspace::ListAction::Copied(cells) => Out::Copied(cells),
                             _ => continue,
                         });
                     }
@@ -879,8 +894,8 @@ impl PrintBook {
     pub fn params(&self) -> PrintbookParams {
         let scope = match self.scope {
             ScopeKind::All => ScopeParam::Word("all".to_string()),
-            ScopeKind::Folder => ScopeParam::Pick { folder: self.folders.get(self.folder).map(|f| f.0), pages: None },
-            ScopeKind::Pages => ScopeParam::Pick { folder: None, pages: Some(self.pages.clone()) },
+            ScopeKind::Folder => ScopeParam::Pick { folder: self.folders.get(self.folder).map(|f| f.0), pages: None, page: None, sheet: None },
+            ScopeKind::Pages => ScopeParam::pages(self.pages.clone()),
         };
         let colour = if self.mono { PrintColour::Mono } else { PrintColour::Colour };
         PrintbookParams {

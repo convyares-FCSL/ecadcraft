@@ -170,7 +170,7 @@ fn a_datasheet_and_its_power_values() {
     Record {
         unset: unset::<Datasheet>(),
         set: json!({
-            "size": {"width": 45.0, "height": 90.0, "depth": 75.0}, "mounting": "rail", "cut_out": {"round": {"diameter": 22.0}}, "pitch": 5.0,
+            "size": {"width": 45.0, "height": 90.0, "depth": 75.0}, "mounting": "rail", "cut_out": {"round": {"diameter": 22.0}}, "behind": 48.0, "pitch": 5.0,
             "power": {"heat_loss": 5.0}
         }),
         same: &[],
@@ -302,7 +302,8 @@ fn a_page_and_a_folder() {
         unset: serde_json::to_value(Page::titled("Page").unwrap()).unwrap(),
         set: json!({
             "title": "Motors", "number": "100", "folder": id(2), "kind": {"generated": "cover"}, "page_type": "custom_a", "sheet": sheet(), "title_block": "custom_b",
-            "location": id(3), "function": id(4), "panel_labels": {"tag": null, "bom_ref": "balloon"}, "user": user(), "display": {"remark": "typed"}
+            "location": id(3), "function": id(4), "panel_labels": {"tag": null, "bom_ref": "balloon"},
+            "panel_looks": {(id(5).as_str().unwrap_or_default()): {"fill": "none", "order": 1}}, "user": user(), "display": {"remark": "typed"}
         }),
         same: &[],
         asks: &[],
@@ -335,13 +336,13 @@ fn an_enclosure_and_a_loose_part() {
         unset: layout,
         set: json!({
             "location": id(3), "size": {"width": 2.0, "height": 2.0, "depth": 3.0}, "plate": {"width": 2.0, "height": 2.0},
-            "door": {"width": 1.0, "height": 1.0}, "part": part_line(), "heat": {"installation": {"stand": "wall", "left": "free", "right": "free"},
+            "door": {"width": 1.0, "height": 1.0}, "room": 2.5, "part": part_line(), "heat": {"installation": {"stand": "wall", "left": "free", "right": "free"},
             "ambient": 40.0}, "user": user(),
             "in_3d": {"taken": "0a".repeat(32), "size": {"width": 2.0, "height": 2.0, "depth": 3.0},
                 "plate": {"size": {"width": 2.0, "height": 2.0}, "view": "0b".repeat(32)}}
         }),
         same: &[],
-        asks: &["location", "size", "plate", "door", "part"],
+        asks: &["location", "size", "plate", "door", "room", "part"],
         object: Obj::Enclosure(EnclosureId(ID)),
         put: |d, v: Enclosure| {
             d.enclosures.insert(EnclosureId(ID), v);
@@ -353,7 +354,8 @@ fn an_enclosure_and_a_loose_part() {
         unset: unset::<EnclosureHeat>(),
         set: json!({
             "installation": {"stand": "free_standing", "left": "against", "right": "against"}, "ambient": 40.0, "inside_limit": 55.0,
-            "transfer": {"typed": 5.0}, "heater": {"min_ambient": -10.0, "min_inside": 5.0}
+            "transfer": {"typed": 5.0}, "heater": {"min_ambient": -10.0, "min_inside": 5.0},
+            "other_loads": [{"what": "Modem", "heat_loss": 40.0}]
         }),
         same: &[],
         asks: &[],
@@ -493,7 +495,7 @@ fn a_report() {
     Record {
         unset: json!({"name": "New report", "lists": {"wires": {"columns": []}}}),
         set: json!({
-            "name": "Panel wires", "place": {"location": id(2)}, "roll_up": "2", "form": "ruled",
+            "name": "Panel wires", "place": {"location": id(2)}, "roll_up": "2", "form": "ruled", "release": true,
             "lists": {"wires": {
                 "columns": [{"field": "wire_number"}, {"field": "from", "heading": "Start"}],
                 "filter": [{"field": "cross_section", "test": {"is": "0.75"}}],
@@ -530,7 +532,7 @@ fn a_report() {
 fn the_project_its_settings_and_its_standard() {
     // The target's own marks, which no merge brings across.
     let marks = json!({"K": {"mark": 1, "was": 2, "generation": 3}});
-    let place = |n: u128, code: &str| json!({"id": id(n), "code": code});
+    let place = |n: u128, tag: &str| json!({"id": id(n), "tag": tag});
     Record {
         unset: serde_json::to_value(Project { numbering_high: serde_json::from_value(marks.clone()).unwrap(), ..Project::default() }).unwrap(),
         set: json!({
@@ -546,7 +548,7 @@ fn the_project_its_settings_and_its_standard() {
     .check();
     Record {
         unset: place(2, "+A"),
-        set: json!({"id": id(2), "parent": id(4), "code": "+B", "descriptions": {"english": "Pumps"}}),
+        set: json!({"id": id(2), "parent": id(4), "tag": "+B", "descriptions": {"english": "Pumps"}}),
         same: &["id"],
         asks: &[],
         object: Obj::Project,

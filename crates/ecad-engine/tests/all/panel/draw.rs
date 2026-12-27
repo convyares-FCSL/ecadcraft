@@ -15,7 +15,7 @@ use ecad_model::objects::panel::{
     RailProfile, Scale, Size2, Size3, TrunkingStyle,
 };
 use ecad_model::{
-    Device, DeviceId, Document, EnclosureId, Form, ListCode, Location, LocationId, Op, Page, PageId, PageKind, PanelItemId, Representation,
+    Device, DeviceId, Document, EnclosureId, Form, ListTag, Location, LocationId, Op, Page, PageId, PageKind, PanelItemId, Representation,
     RepresentationId, Role, Subject,
 };
 
@@ -34,7 +34,7 @@ const F2: RepresentationId = RepresentationId(0x5d_52);
 const F3: RepresentationId = RepresentationId(0x5d_53);
 
 fn item(face: Face, kind: PanelItemKind) -> PanelItem {
-    PanelItem { enclosure: ENC, face, kind, note: None, in_3d: None }
+    PanelItem { enclosure: ENC, face, kind, note: None, plate: None, in_3d: None }
 }
 
 fn footprint(d: DeviceId, face: Face, at: FacePt, rail: Option<PanelItemId>) -> Representation {
@@ -43,7 +43,7 @@ fn footprint(d: DeviceId, face: Face, at: FacePt, rail: Option<PanelItemId>) -> 
         description: None,
         subject: Subject::Device(d),
         page: PAGE,
-        form: Form::Footprint(PanelPlacement { face, at, turn: QuarterTurn::R0, rail, in_3d: None }),
+        form: Form::Footprint(PanelPlacement { face, at, turn: QuarterTurn::R0, rail, plate: None, in_3d: None }),
         role: Role::Footprint,
         items: Vec::new(),
         connection_points: Default::default(),
@@ -57,7 +57,7 @@ fn footprint(d: DeviceId, face: Face, at: FacePt, rail: Option<PanelItemId>) -> 
 fn project() -> Document {
     let mut doc = Document::default();
     doc.edit_parts(|p| {
-        p.project.locations = vec![Location::new(LOC, ListCode::new("+CP1").unwrap())];
+        p.project.locations = vec![Location::new(LOC, ListTag::new("+CP1").unwrap())];
         p.enclosures.insert(ENC, Enclosure::new(LOC, Size3::new(600.0, 800.0, 250.0), Size2::new(530.0, 730.0)));
         p.pages.insert(
             PAGE,
@@ -85,12 +85,12 @@ fn project() -> Document {
         let fan = PanelItemKind::CutOut { at: FacePt::new(265.0, 100.0), shape: CutOutShape::Rect { width: Mm(120.0), height: Mm(120.0) } };
         p.panel_items.insert(CUT, item(Face::Plate, fan));
         let dim = PanelItemKind::Dimension {
-            a: Anchor::Face { face: Face::Door, point: ItemPoint::Left },
+            a: Anchor::Face { face: Face::DoorOutside, point: ItemPoint::Left },
             b: Anchor::Footprint { rep: F3, point: ItemPoint::Centre },
             axis: Axis::Horizontal,
             offset: Mm(60.0),
         };
-        p.panel_items.insert(DIM, item(Face::Door, dim));
+        p.panel_items.insert(DIM, item(Face::DoorOutside, dim));
         let dev = |size: Option<Size3>, mounting, cut_out| Device {
             location: ecad_model::document::book::Place::manual(Some(LOC)),
             datasheet: Box::new(Datasheet {
@@ -108,7 +108,7 @@ fn project() -> Document {
         p.devices.insert(S1, dev(Some(Size3::new(30.0, 30.0, 50.0)), Mounting::Door, Some(CutOutShape::Round { diameter: Mm(22.5) })));
         p.representations.insert(F1, footprint(K1, Face::Plate, FacePt::new(62.5, 600.0), Some(RAIL)));
         p.representations.insert(F2, footprint(K2, Face::Plate, FacePt::new(300.0, 300.0), None));
-        p.representations.insert(F3, footprint(S1, Face::Door, FacePt::new(100.0, 400.0), None));
+        p.representations.insert(F3, footprint(S1, Face::DoorOutside, FacePt::new(100.0, 400.0), None));
     });
     doc
 }
@@ -153,7 +153,7 @@ fn the_page_draws_faces_runs_cut_outs_dimensions_and_footprints() {
     assert!(!t.iter().any(|x| x == "CT-9A"), "-K1's part number is on the BOM, not on the panel: {t:?}");
     for of in [
         PanelObject::Face(ENC, Face::Plate),
-        PanelObject::Face(ENC, Face::Door),
+        PanelObject::Face(ENC, Face::DoorOutside),
         PanelObject::Item(RAIL),
         PanelObject::Item(DUCT),
         PanelObject::Item(CUT),
@@ -181,6 +181,27 @@ fn the_page_draws_faces_runs_cut_outs_dimensions_and_footprints() {
     );
     // Nothing is in the orphan colour while every anchor is there.
     assert!(p.iter().all(|x| x.tone != Tone::Orphan));
+}
+
+/// Words typed over a dimension are printed on its line in place of the length, take no margin, and cleared give it back.
+#[test]
+fn a_dimension_prints_the_words_typed_over_it() {
+    let mut doc = project();
+    let box_of = |doc: &Document| width_of(&parts(doc), PanelObject::Face(ENC, Face::Plate));
+    let drawn = |doc: &Document| -> Vec<String> {
+        let p: Vec<_> = parts(doc).into_iter().filter(|x| x.of == PanelObject::Item(DIM)).collect();
+        texts(&p)
+    };
+    assert_eq!(drawn(&doc), ["100"]);
+    let (before, all) = (box_of(&doc), texts(&parts(&doc)).len());
+    doc.edit_parts(|p| {
+        if let Some(d) = p.panel_items.get_mut(&DIM) {
+            d.note = "100 to the hinge".parse().ok();
+        }
+    });
+    assert_eq!(drawn(&doc), ["100 to the hinge"]);
+    assert_eq!(box_of(&doc), before);
+    assert_eq!(texts(&parts(&doc)).len(), all, "printed once, on the line: no note beside the view");
 }
 
 #[test]

@@ -4,9 +4,16 @@
 mod bom;
 mod box_inside;
 mod busbar;
+mod depth;
 mod draw;
+mod drilling;
 mod edits;
+mod fills;
 mod forms;
 mod many_devices;
+mod notes;
 mod pictures;
+mod plate_page;
+mod plates;
 mod scene;
+mod sides;

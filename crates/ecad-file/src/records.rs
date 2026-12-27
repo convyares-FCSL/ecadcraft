@@ -49,6 +49,9 @@ pub struct Page {
     pub function: Option<m::FunctionId>,
     #[serde(default, skip_serializing_if = "m::PanelLabels::is_default")]
     pub panel_labels: m::PanelLabels,
+    /// How its trunking runs and cut-outs look where that differs; left out while none does.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub panel_looks: BTreeMap<m::PanelItemId, ItemLook>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub user: m::UserValues,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
@@ -225,6 +228,77 @@ fn usual_order(n: &i32) -> bool {
     *n == 0
 }
 
+/// How a trunking run or a cut-out looks on a panel layout page.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ItemLook {
+    /// Left out while it is filled as such a thing is by itself.
+    #[serde(default, skip_serializing_if = "ItemFill::is_usual")]
+    pub fill: ItemFill,
+    /// Its place from back to front; left out at 0.
+    #[serde(default, skip_serializing_if = "usual_order")]
+    pub order: i32,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case", deny_unknown_fields)]
+pub enum ItemFill {
+    #[default]
+    Usual,
+    None,
+    Own(ShapeFill),
+}
+
+impl ItemFill {
+    fn is_usual(&self) -> bool {
+        *self == ItemFill::Usual
+    }
+}
+
+impl From<m::ShapeFill> for ShapeFill {
+    fn from(f: m::ShapeFill) -> Self {
+        let pattern = match f.pattern {
+            m::FillPattern::Solid => FillPattern::Solid,
+            m::FillPattern::Lines { spacing } => FillPattern::Lines { spacing },
+            m::FillPattern::Dots { spacing } => FillPattern::Dots { spacing },
+        };
+        ShapeFill { pattern, color: (&f.color).into() }
+    }
+}
+
+impl From<ShapeFill> for m::ShapeFill {
+    fn from(f: ShapeFill) -> Self {
+        let pattern = match f.pattern {
+            FillPattern::Solid => m::FillPattern::Solid,
+            FillPattern::Lines { spacing } => m::FillPattern::Lines { spacing },
+            FillPattern::Dots { spacing } => m::FillPattern::Dots { spacing },
+        };
+        m::ShapeFill { pattern, color: f.color.into() }
+    }
+}
+
+impl From<m::ItemLook> for ItemLook {
+    fn from(l: m::ItemLook) -> Self {
+        let fill = match l.fill {
+            m::ItemFill::Usual => ItemFill::Usual,
+            m::ItemFill::None => ItemFill::None,
+            m::ItemFill::Own(f) => ItemFill::Own(f.into()),
+        };
+        ItemLook { fill, order: l.order }
+    }
+}
+
+impl From<ItemLook> for m::ItemLook {
+    fn from(l: ItemLook) -> Self {
+        let fill = match l.fill {
+            ItemFill::Usual => m::ItemFill::Usual,
+            ItemFill::None => m::ItemFill::None,
+            ItemFill::Own(f) => m::ItemFill::Own(f.into()),
+        };
+        m::ItemLook { fill, order: l.order }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Device {
@@ -353,6 +427,12 @@ pub enum Form {
     /// A cable's slash, and the cores it shows.
     Slash {
         cores: BTreeSet<m::CoreId>,
+    },
+    /// A cable's reference end: To or From, and the end it is linked to; the link left out when none.
+    CableEnd {
+        direction: m::objects::aid::ReferenceDirection,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        link: Option<RepresentationId>,
     },
 }
 
@@ -929,6 +1009,7 @@ pub enum Author {
 #[serde(rename_all = "snake_case", deny_unknown_fields)]
 pub enum TxKind {
     Edit,
+    Restore,
     Undo(TxId),
     Redo(TxId),
     /// A merge: `{"merge": {"source": hex, "source_head": {seq, chain},
@@ -1446,15 +1527,7 @@ impl From<&m::Item> for Item {
                 },
             }),
         };
-        let fill = i.fill.map(|f| ShapeFill {
-            pattern: match f.pattern {
-                m::FillPattern::Solid => FillPattern::Solid,
-                m::FillPattern::Lines { spacing } => FillPattern::Lines { spacing },
-                m::FillPattern::Dots { spacing } => FillPattern::Dots { spacing },
-            },
-            color: (&f.color).into(),
-        });
-        Item { page: i.page, style: (&i.style).into(), kind, fill, order: i.order }
+        Item { page: i.page, style: (&i.style).into(), kind, fill: i.fill.map(Into::into), order: i.order }
     }
 }
 
@@ -1515,6 +1588,7 @@ impl From<&m::Representation> for Representation {
                 m::Form::Symbol => Form::Symbol,
                 m::Form::Footprint(p) => Form::Footprint(p.clone()),
                 m::Form::Slash { cores } => Form::Slash { cores: cores.clone() },
+                m::Form::CableEnd { direction, link } => Form::CableEnd { direction: *direction, link: *link },
             },
             role: r.role,
             items: r.items.clone(),
@@ -1667,6 +1741,7 @@ impl From<&m::Page> for Page {
             location: p.location,
             function: p.function,
             panel_labels: p.panel_labels.clone(),
+            panel_looks: p.panel_looks.iter().map(|(id, l)| (*id, (*l).into())).collect(),
             user: p.user.clone(),
             display: p.display.clone(),
         }
@@ -1686,6 +1761,7 @@ impl From<Page> for m::Page {
             location: p.location,
             function: p.function,
             panel_labels: p.panel_labels,
+            panel_looks: p.panel_looks.into_iter().map(|(id, l)| (id, l.into())).collect(),
             user: p.user,
             display: p.display,
         }
@@ -1854,6 +1930,7 @@ impl From<&m::TxKind> for TxKind {
     fn from(k: &m::TxKind) -> Self {
         match *k {
             m::TxKind::Edit => TxKind::Edit,
+            m::TxKind::Restore => TxKind::Restore,
             m::TxKind::Undo { of } => TxKind::Undo(of),
             m::TxKind::Redo { of } => TxKind::Redo(of),
             m::TxKind::Merge { source, source_head, ancestor } => TxKind::Merge(MergeKind {
@@ -1921,14 +1998,7 @@ impl From<Item> for m::Item {
             page: i.page,
             style: m::Style { layer: i.style.layer, color: i.style.color.into(), linetype: i.style.linetype, lineweight: i.style.lineweight },
             kind,
-            fill: i.fill.map(|f| m::ShapeFill {
-                pattern: match f.pattern {
-                    FillPattern::Solid => m::FillPattern::Solid,
-                    FillPattern::Lines { spacing } => m::FillPattern::Lines { spacing },
-                    FillPattern::Dots { spacing } => m::FillPattern::Dots { spacing },
-                },
-                color: f.color.into(),
-            }),
+            fill: i.fill.map(Into::into),
             order: i.order,
         }
     }
@@ -1991,6 +2061,7 @@ impl From<Representation> for m::Representation {
                 Form::Symbol => m::Form::Symbol,
                 Form::Footprint(p) => m::Form::Footprint(p),
                 Form::Slash { cores } => m::Form::Slash { cores },
+                Form::CableEnd { direction, link } => m::Form::CableEnd { direction, link },
             },
             role: r.role,
             items: r.items,
@@ -2227,6 +2298,7 @@ impl From<TxKind> for m::TxKind {
     fn from(k: TxKind) -> Self {
         match k {
             TxKind::Edit => m::TxKind::Edit,
+            TxKind::Restore => m::TxKind::Restore,
             TxKind::Undo(of) => m::TxKind::Undo { of },
             TxKind::Redo(of) => m::TxKind::Redo { of },
             TxKind::Merge(k) => m::TxKind::Merge {

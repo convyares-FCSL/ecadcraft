@@ -7,9 +7,9 @@ use ecad_canvas::geom::Vec2;
 use ecad_canvas::{Accept, Input, Interactive, Prompt, Session, Step};
 use ecad_electrical::panel::geometry::Rect;
 use ecad_electrical::panel::pick::{anchor_near, run_towards};
-use ecad_model::Word;
 use ecad_model::geometry::units::Mm;
 use ecad_model::objects::panel::{Anchor, Axis, CutOutShape, Face, FacePt, PanelItemKind, RailProfile, Size2, TrunkingStyle};
+use ecad_model::{PanelItemId, Word};
 use serde_json::{Value, json};
 
 use super::{PanelPage, face_keyword, mm};
@@ -21,7 +21,8 @@ use crate::properties::forms::{R, Safe, commit, other, safely};
 pub(crate) fn rail(s: &Session) -> R<Box<dyn Interactive>> {
     can_start(s)?;
     let page = PanelPage::open(s, super::NOT_PANEL_PAGE)?;
-    Ok(Box::new(Safe(RunForm { page, run: Run::Rail(RailProfile::default()), typed: Face::Plate, first: None, asking: None })))
+    let typed = page.first_face();
+    Ok(Box::new(Safe(RunForm { page, run: Run::Rail(RailProfile::default()), typed, first: None, plate: None, asking: None })))
 }
 
 /// `trunking`: the click-based form; the size is the last run's on this panel, else the standard list's first.
@@ -38,7 +39,8 @@ pub(crate) fn trunking(s: &Session) -> R<Box<dyn Interactive>> {
         Ok(last.next_back().unwrap_or((first, TrunkingStyle::default())))
     })
     .map_err(other)?;
-    Ok(Box::new(Safe(RunForm { page, run: Run::Trunking { size, style }, typed: Face::Plate, first: None, asking: None })))
+    let typed = page.first_face();
+    Ok(Box::new(Safe(RunForm { page, run: Run::Trunking { size, style }, typed, first: None, plate: None, asking: None })))
 }
 
 /// What a run form draws.
@@ -78,6 +80,8 @@ struct RunForm {
     /// The face typed points are on.
     typed: Face,
     first: Option<(Face, FacePt)>,
+    /// The fitted plate its first end was put on.
+    plate: Option<PanelItemId>,
     asking: Option<Asking>,
 }
 
@@ -90,6 +94,9 @@ impl RunForm {
             "length": length,
             "axis": axis.word(),
         });
+        if let Some(plate) = self.plate {
+            params["plate"] = json!(plate.hex());
+        }
         let id = match self.run {
             Run::Rail(profile) => {
                 params["profile"] = json!(profile.word());
@@ -186,7 +193,9 @@ impl RunForm {
             }
             (Input::Text(t), None) => self.keyword(&t),
             (Input::Point(p), None) => {
-                self.first = Some(self.page.point(s, p, self.typed).ok_or_else(|| other(super::OFF_FACES))?);
+                let (face, at) = self.page.point(s, p, self.typed).ok_or_else(|| other(super::OFF_FACES))?;
+                self.plate = self.page.plate_under(s, face, at);
+                self.first = Some((face, at));
                 Ok(Step::Continue)
             }
             (Input::Point(p), Some((face, a))) => {
@@ -229,21 +238,21 @@ impl Interactive for RunForm {
             Run::Trunking { .. } => "TRUNKING",
         }
     }
-    fn prompt(&self, _s: &Session) -> Prompt {
+    fn prompt(&self, s: &Session) -> Prompt {
         match (self.asking, self.first, self.run) {
             (Some(Asking::Profile), ..) => Prompt::new("Profile [TS35x7.5/TS35x15/TS15]", Accept::TEXT),
             (Some(Asking::Size), ..) => Prompt::new("Size, width x depth in mm (60x80)", Accept::TEXT),
             (Some(Asking::Type), ..) => Prompt::new("Type [Slotted/Closed/Tray]", Accept::TEXT),
-            (None, None, Run::Rail(_)) => Prompt::new(
-                format!("{}: first end (on the plate or door) or [PRofile/Door/Plate] <{}>", self.run.words(), self.typed.word()),
-                Accept::POINT,
-            )
-            .kw(&["PRofile", "Door", "Plate"]),
-            (None, None, Run::Trunking { .. }) => Prompt::new(
-                format!("{}: first end (on the plate or door) or [Size/Type/Door/Plate] <{}>", self.run.words(), self.typed.word()),
-                Accept::POINT,
-            )
-            .kw(&["Size", "Type", "Door", "Plate"]),
+            (None, None, Run::Rail(_)) => {
+                let on = self.page.on_words_here(s);
+                let words = format!("{}{on}: first end (on any view) or [PRofile/Door/Plate] <{}>", self.run.words(), self.typed.name());
+                Prompt::new(words, Accept::POINT).kw(&["PRofile", "Door", "Plate"])
+            }
+            (None, None, Run::Trunking { .. }) => {
+                let on = self.page.on_words_here(s);
+                let words = format!("{}{on}: first end (on any view) or [Size/Type/Door/Plate] <{}>", self.run.words(), self.typed.name());
+                Prompt::new(words, Accept::POINT).kw(&["Size", "Type", "Door", "Plate"])
+            }
             (None, Some(_), _) => Prompt::new("Second end, or type a length", Accept::POINT_OR_NUMBER),
         }
     }
@@ -265,13 +274,16 @@ pub(crate) fn cutout(s: &Session) -> R<Box<dyn Interactive>> {
     can_start(s)?;
     let page = PanelPage::open(s, super::NOT_PANEL_PAGE)?;
     let shape = CutOutShape::Rect { width: Mm(120.0), height: Mm(120.0) };
-    Ok(Box::new(Safe(CutOutForm { page, shape, typed: Face::Plate, asking: false })))
+    let typed = page.first_face();
+    Ok(Box::new(Safe(CutOutForm { page, shape, typed, wall: false, asking: false })))
 }
 
 struct CutOutForm {
     page: PanelPage,
     shape: CutOutShape,
     typed: Face,
+    /// It cuts the wall itself, also behind a fitted plate.
+    wall: bool,
     /// The size prompt is showing.
     asking: bool,
 }
@@ -318,18 +330,22 @@ impl CutOutForm {
                         self.asking = true;
                     }
                     "size" | "s" => self.asking = true,
+                    "wall" | "w" => self.wall = !self.wall,
                     other_word => return Err(other(format!("\"{other_word}\" is not an option here."))),
                 }
                 Ok(Step::Continue)
             }
             Input::Point(p) => {
                 let (face, at) = self.page.point(s, p, self.typed).ok_or_else(|| other(super::OFF_FACES))?;
-                let params = json!({
+                let mut params = json!({
                     "location": self.page.code,
                     "face": face.word(),
                     "at": [at.x.0, at.y.0],
                     "size": ecad_electrical::panel::cut_out_text(&self.shape),
                 });
+                if let Some(plate) = self.page.plate_under(s, face, at).filter(|_| !self.wall) {
+                    params["plate"] = json!(plate.hex());
+                }
                 if let Err(e) = commit(s, "cutout", &params) {
                     s.echo(e.to_string());
                 }
@@ -344,20 +360,21 @@ impl Interactive for CutOutForm {
     fn name(&self) -> &'static str {
         "CUTOUT"
     }
-    fn prompt(&self, _s: &Session) -> Prompt {
+    fn prompt(&self, s: &Session) -> Prompt {
         let size = ecad_electrical::panel::cut_out_text(&self.shape);
         if self.asking {
             let what = if self.round() { "Diameter in mm" } else { "Size, width x height in mm" };
             return Prompt::new(format!("{what} <{size}>"), Accept::TEXT).default(size);
         }
         let shape = if self.round() { format!("{size} round") } else { size };
-        Prompt::new(format!("Cut-out {shape}: centre or [Rectangle/Round/Size/Door/Plate] <{}>", self.typed.word()), Accept::POINT).kw(&[
-            "Rectangle",
-            "ROund",
-            "Size",
-            "Door",
-            "Plate",
-        ])
+        // Over a fitted plate it says which of the two it cuts, and how to cut the other.
+        let (on, wall) = match self.page.on_words_here(s) {
+            on if on.is_empty() => (if self.wall { " in the wall".to_string() } else { on }, ""),
+            _ if self.wall => (" in the wall, not the fitted plate".to_string(), "/Wall"),
+            on => (on, "/Wall"),
+        };
+        let words = format!("Cut-out {shape}{on}: centre or [Rectangle/Round/Size{wall}/Door/Plate] <{}>", self.typed.name());
+        Prompt::new(words, Accept::POINT).kw(&["Rectangle", "ROund", "Size", "Wall", "Door", "Plate"])
     }
     fn input(&mut self, s: &mut Session, i: Input) -> R<Step> {
         safely(s, "cutout", |s| self.step(s, i))

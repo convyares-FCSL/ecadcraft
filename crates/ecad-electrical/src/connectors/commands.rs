@@ -16,13 +16,17 @@ use ecad_model::{
 use crate::commands::input::Words;
 use crate::commands::run::Reply;
 use crate::connectors::{self as cn, FamilyRules, Names, Shown};
-use crate::defaults::connectors::{ConnectorSide, MakerLayout};
+use crate::defaults::connectors::{ConnectorPiece, ConnectorSide};
 use crate::defaults::{self};
 use crate::devices::commands::place::{HalfPoint, Split};
 use crate::devices::tags::TagHigh;
 use crate::error::CmdError;
+use crate::language::{Language, Prints};
 use crate::symbols::{Side, Starter};
-use ecad_model::objects::devices::ConnectorFamily;
+use ecad_model::objects::devices::{ConnectorFamily, DeviceType, PinDescription, PinName};
+use ecad_model::objects::loose_part::Qty;
+use ecad_model::objects::parts::{Accessory, Half, PartLine, PartType};
+use ecad_model::objects::styles::{ConnectorLayout, SavedConnector, StyleRef};
 use ecad_model::registry::Scope;
 
 /// The refusal of a `connector` call with nowhere to place.
@@ -84,27 +88,29 @@ pub fn page(doc: &Document, page: Option<PageId>, active: PageId) -> Result<Page
     }
 }
 
-/// How `names` was given: a word (`numbers`, `letters`, or a list written as text) or a list.
+/// How `names` was given: a word (`usual`, `numbers`, `letters`, or a list written as text) or a list.
 #[derive(Debug, Clone, PartialEq)]
 pub enum NamesInput {
     /// A list of pin names.
     List(Vec<String>),
-    /// `numbers`, `letters`, or the names as text (`L,N,PE`).
+    /// `usual`, `numbers`, `letters`, or the names as text (`L,N,PE`).
     Word(String),
 }
 
-/// The pin names a call asks for (absent: the registry's `connector.manufacturer.names`).
+/// The pin names a call asks for (absent: the registry's `connector.builder.names`).
 ///
 /// # Errors
 /// The registry asks for a list, or the names do not read.
 pub fn names(doc: &Document, names: Option<&NamesInput>) -> Result<Names, CmdError> {
     match names {
-        None => match ecad_model::registry::resolve(doc, &defaults::connectors::MAKER_NAMES, Scope::project()).word() {
+        None => match ecad_model::registry::resolve(doc, &defaults::connectors::BUILDER_NAMES, Scope::project()).word() {
             "letters" => Ok(Names::Letters),
+            "usual" => Ok(Names::Usual),
             "list" => Err(CmdError::refused("Give the pin names as a list: names [\"L\",\"N\",\"PE\"].")),
             _ => Ok(Names::Numbers),
         },
         Some(NamesInput::Word(w)) => match w.trim().to_ascii_lowercase().as_str() {
+            "usual" => Ok(Names::Usual),
             "numbers" => Ok(Names::Numbers),
             "letters" => Ok(Names::Letters),
             _ => cn::parse_list(w).map(Names::List),
@@ -134,23 +140,14 @@ impl Words for ConnectorSide {
     }
 }
 
-/// A family as a call names it ([`ConnectorFamily::of_typed`]: `d-sub`, `sub-d` and `usb-a` too).
-impl Words for ConnectorFamily {
-    const WORDS: &'static [&'static str] = <ConnectorFamily as ecad_model::Word>::WORDS;
-
-    fn read(text: &str) -> Option<ConnectorFamily> {
-        ConnectorFamily::of_typed(text)
-    }
-}
-
-/// The halves a call asks for (absent: the registry's `connector.manufacturer.halves`).
+/// The halves a call asks for (absent: the registry's `connector.builder.halves`).
 ///
 /// # Errors
 /// A registry value that is not socket, plug or both.
 pub fn halves(doc: &Document, halves: Option<ConnectorSide>) -> Result<Side, CmdError> {
     let w = match halves {
         Some(w) => w,
-        None => ConnectorSide::read(ecad_model::registry::resolve(doc, &defaults::connectors::MAKER_HALVES, Scope::project()).word())
+        None => ConnectorSide::read(ecad_model::registry::resolve(doc, &defaults::connectors::BUILDER_HALVES, Scope::project()).word())
             .ok_or(CmdError::input("`halves` is socket, plug or both"))?,
     };
     Ok(match w {
@@ -160,12 +157,11 @@ pub fn halves(doc: &Document, halves: Option<ConnectorSide>) -> Result<Side, Cmd
     })
 }
 
-/// The family a call asks for (absent: the registry's `connector.manufacturer.family`).
-pub fn family(doc: &Document, family: Option<ConnectorFamily>) -> ConnectorFamily {
-    family.unwrap_or_else(|| {
-        ConnectorFamily::of_typed(ecad_model::registry::resolve(doc, &defaults::connectors::MAKER_FAMILY, Scope::project()).word())
-            .unwrap_or(ConnectorFamily::Plain)
-    })
+/// The pin count first offered for `family`: the registry's, else the smallest the family usually has.
+pub fn first_pins(doc: &Document, family: &ConnectorFamily) -> usize {
+    let n = builder_pins(doc);
+    let sizes = family.sizes();
+    if sizes.contains(&n) { n } else { sizes.first().copied().unwrap_or(n) }
 }
 
 /// The pin count a call asks for.
@@ -183,24 +179,24 @@ pub fn pins(pins: Option<u64>) -> Result<Option<usize>, CmdError> {
     }
 }
 
-/// Whether a call asks for the pins layout (absent: the registry's `connector.manufacturer.layout`).
+/// Whether a call asks for the pins layout (absent: the registry's `connector.builder.layout`).
 ///
 /// # Errors
 /// A registry value that is not row or pins.
-pub fn pins_layout(doc: &Document, layout: Option<MakerLayout>) -> Result<bool, CmdError> {
+pub fn pins_layout(doc: &Document, layout: Option<ConnectorLayout>) -> Result<bool, CmdError> {
     let w = match layout {
         Some(w) => w,
-        None => {
-            <MakerLayout as ecad_model::Word>::parse(ecad_model::registry::resolve(doc, &defaults::connectors::MAKER_LAYOUT, Scope::project()).word())
-                .ok_or(CmdError::input("`layout` is row or pins"))?
-        }
+        None => <ConnectorLayout as ecad_model::Word>::parse(
+            ecad_model::registry::resolve(doc, &defaults::connectors::BUILDER_LAYOUT, Scope::project()).word(),
+        )
+        .ok_or(CmdError::input("`layout` is row or pins"))?,
     };
-    Ok(w == MakerLayout::Pins)
+    Ok(w == ConnectorLayout::Pins)
 }
 
 /// The registry's first pin count.
-fn maker_pins(doc: &Document) -> usize {
-    let n = ecad_model::registry::resolve(doc, &defaults::connectors::MAKER_PINS, Scope::project()).number();
+fn builder_pins(doc: &Document) -> usize {
+    let n = ecad_model::registry::resolve(doc, &defaults::connectors::BUILDER_PINS, Scope::project()).number();
     if n.is_finite() && n >= 1.0 && n <= cn::MAX_PINS as f64 { n as usize } else { 4 }
 }
 
@@ -227,7 +223,7 @@ pub struct Made {
 }
 
 /// What `connector` is asked to place; absent words take the registry's
-/// `connector.manufacturer.*` answers.
+/// `connector.builder.*` answers.
 #[derive(Debug, Clone, Default)]
 pub struct ConnectorInput {
     /// The page (absent: the active one).
@@ -235,10 +231,17 @@ pub struct ConnectorInput {
     /// The connector to join (an id or a tag; absent: a new connector).
     pub device: Option<String>,
     pub halves: Option<ConnectorSide>,
-    pub family: Option<ConnectorFamily>,
+    /// Its type ([`cn::saved::read`]).
+    pub family: Option<String>,
     pub pins: Option<u64>,
     pub names: Option<NamesInput>,
-    pub layout: Option<MakerLayout>,
+    /// What its pins carry, by pin name; absent: what a saved type says.
+    pub descriptions: Option<Vec<(String, String)>>,
+    /// The pieces to buy with each half, added under its Parts.
+    pub parts: Vec<(Half, ConnectorPiece)>,
+    /// The pieces of a saved type to leave out, by their number from 1.
+    pub leave_out: BTreeSet<usize>,
+    pub layout: Option<ConnectorLayout>,
     /// Where a row (or a bulkhead) goes.
     pub at: Option<Pt>,
     /// The line pins are placed along.
@@ -251,6 +254,127 @@ pub struct ConnectorInput {
     pub swap: bool,
     /// The first pin's name.
     pub pin: Option<String>,
+}
+
+/// `piece` of half `half` of a connector of `pins` pins, as a line under its Parts: what it is called, how many, and no part
+/// number yet.
+fn accessory(half: Half, piece: ConnectorPiece, pins: usize, language: Language) -> Accessory {
+    let line = PartLine {
+        description: language.say(piece.name()).parse().ok(),
+        qty: Some(Qty(Qty::ONE.0 * u64::try_from(if piece == ConnectorPiece::CrimpContacts { pins } else { 1 }).unwrap_or(1))),
+        ..PartLine::default()
+    };
+    let cover = matches!(piece, ConnectorPiece::Hood | ConnectorPiece::DustCap);
+    Accessory { part_type: Some(if cover { PartType::Cover } else { PartType::Plug }), half: Some(half), ..Accessory::of(line) }
+}
+
+/// The piece the builder ticks that accessory `a` is: the one it is named after.
+pub fn piece_of(doc: &Document, a: &Accessory) -> Option<ConnectorPiece> {
+    let (said, language) = (a.line.description.as_ref()?.as_str(), Language::of(doc));
+    <ConnectorPiece as ecad_model::Word>::ALL.iter().copied().find(|p| said == p.name() || said == language.say(p.name()))
+}
+
+/// What a connector is built from, once the call, the saved type it names and the project's defaults have each had their say.
+struct Build<'a> {
+    family: ConnectorFamily,
+    /// The saved type a new connector takes its values and parts from.
+    from: Option<&'a SavedConnector>,
+    pins: Option<usize>,
+    names: Names,
+    descriptions: Vec<(PinName, PinDescription)>,
+    pins_layout: bool,
+}
+
+/// What `input` builds: what it says itself, else what the saved type it names says, else the project's defaults. `device` is
+/// the connector it adds to, which keeps what it has.
+fn build<'a>(doc: &'a Document, input: &ConnectorInput, device: Option<DeviceId>) -> Result<Build<'a>, CmdError> {
+    let chosen = match (device, input.family.as_deref()) {
+        (Some(c), None) => cn::saved::Chosen::Family(cn::half_family(doc, c, Side::Socket)),
+        (_, Some(text)) => cn::saved::read(doc, text)?,
+        (None, None) => cn::saved::first(doc)?,
+    };
+    let (family, from) = match chosen {
+        cn::saved::Chosen::Family(f) => (f, None),
+        cn::saved::Chosen::Saved(id) => {
+            let from = cn::saved::get(doc, &id).ok_or(CmdError::refused("That connector type is not in the project."))?;
+            (from.connector.family.clone(), device.is_none().then_some(from))
+        }
+    };
+    let given = pins(input.pins)?;
+    let own = from.map(SavedConnector::pins).filter(|v| input.names.is_none() && given.is_none_or(|n| n == v.len()));
+    let same_pins = own.is_some();
+    let (pins, names) = match own {
+        Some(list) => (Some(list.len()), cn::saved::names_of(list)),
+        None => (given, names(doc, input.names.as_ref())?),
+    };
+    let descriptions = match (&input.descriptions, from) {
+        (Some(said), _) => {
+            let read = said.iter().map(|(pin, text)| cn::described_pin(pin, Some(text))).collect::<Result<Vec<_>, _>>()?;
+            read.into_iter().filter_map(|(pin, text)| Some((pin, text?))).collect()
+        }
+        (None, Some(from)) => {
+            // Asked for with other pins, it says what those of the same name carry.
+            let list = if same_pins { Vec::new() } else { pin_list(doc, &family, pins, &names)? };
+            let kept = |pin: &PinName| same_pins || list.iter().any(|n| n == pin.as_str());
+            from.connector.pin_descriptions.iter().filter(|(pin, _)| kept(pin)).map(|(p, t)| (p.clone(), t.clone())).collect()
+        }
+        (None, None) => Vec::new(),
+    };
+    let pins_layout = pins_layout(doc, input.layout.or(from.and_then(|f| f.layout)))?;
+    Ok(Build { family, from, pins, names, descriptions, pins_layout })
+}
+
+/// The names of a new connector's pins.
+fn pin_list(doc: &Document, family: &ConnectorFamily, pins: Option<usize>, names: &Names) -> Result<Vec<String>, CmdError> {
+    let n = match (pins, names) {
+        (Some(n), _) => n,
+        (None, Names::List(v)) => v.len(),
+        (None, _) => first_pins(doc, family),
+    };
+    cn::names_for(&names.clone().of(family, n), n)
+}
+
+/// What `connectortype` is asked to save.
+#[derive(Debug, Clone, Default)]
+pub struct TypeInput {
+    pub name: String,
+    /// Put it in the place of the type of that name.
+    pub replace: bool,
+    /// The connector it is saved from; absent: `build`.
+    pub device: Option<String>,
+    /// What it is built from, as `connector` takes it.
+    pub build: ConnectorInput,
+}
+
+/// A connector type saved.
+#[derive(Debug, Clone)]
+pub struct Saved {
+    pub id: StyleRef,
+    /// Empty when the project has it so already.
+    pub ops: Vec<Op>,
+    pub label: String,
+}
+
+/// Plan `connectortype`: a drawn connector, or what the builder was told, saved as a type to pick again.
+///
+/// # Errors
+/// A device that is no connector with halves, a one-piece type, a word that does not read, or a name that is taken.
+pub fn plan_connectortype(doc: &Document, ids: &mut IdAllocator, input: &TypeInput) -> Result<Saved, CmdError> {
+    let pattern = if let Some(c) = device(doc, input.device.as_deref())? {
+        cn::saved::of_device(doc, c)?
+    } else {
+        let b = build(doc, &input.build, None)?;
+        if b.family.bulkhead().is_some() {
+            return Err(CmdError::refused(format!("{} is one piece with no pins to say anything of: pick it from the list.", b.family.name())));
+        }
+        let pins = pin_list(doc, &b.family, b.pins, &b.names)?;
+        let language = Language::of(doc);
+        let pieces = input.build.parts.iter().map(|(half, piece)| accessory(*half, *piece, pins.len(), language)).collect();
+        let layout = if b.pins_layout { ConnectorLayout::Pins } else { ConnectorLayout::Row };
+        cn::saved::built(doc, b.family, &pins, b.descriptions, b.from, &input.build.leave_out, pieces, layout)?
+    };
+    let (id, ops) = cn::saved::plan_save(doc, ids, &input.name, input.replace, pattern)?;
+    Ok(Saved { id, ops, label: format!("Save connector type {}", input.name.trim()) })
 }
 
 /// A planned `connector` call.
@@ -286,14 +410,8 @@ pub fn plan_connector(
     {
         return Err(CmdError::refused(cn::not_a_connector(doc, c)));
     }
-    let family = match device {
-        Some(c) if input.family.is_none() => cn::half_family(doc, c, Side::Socket),
-        _ => family(doc, input.family),
-    };
-    let pins_given = pins(input.pins)?;
-    let names = names(doc, input.names.as_ref())?;
-    let pins_layout = pins_layout(doc, input.layout)?;
-    let (made, label) = if let Some(key) = family.bulkhead() {
+    let Build { family, from, pins: pins_given, names, descriptions, pins_layout } = build(doc, &input, device)?;
+    let (mut made, label) = if let Some(key) = family.bulkhead() {
         let at = input.at.ok_or(CmdError::refused(NEEDS_AT))?;
         (place_bulkhead(ledger, ids, high, page, style, key, at, input.degrees)?, "Place connector".to_string())
     } else if pins_layout {
@@ -314,18 +432,29 @@ pub fn plan_connector(
             _ => return Err(CmdError::refused(PINS_TURN)),
         };
         let pin = input.pin.as_deref();
-        let pins = Pins { device, halves, pins: pins_given, names: &names, pin, from, to, route, turned, swap: input.swap };
+        let pins = Pins { device, halves, family: &family, pins: pins_given, names, pin, from, to, route, turned, swap: input.swap };
         let made = place_pins(ledger, ids, high, page, style, pins, tol)?;
         let names: Vec<String> = made.shown.iter().filter(|x| x.side != Side::Plug || halves == Side::Plug).map(|x| x.name.clone()).collect();
         let label = format!("Place pins {}:{}", made.tag, span(&names));
         (made, label)
     } else {
         let at = input.at.ok_or(CmdError::refused(NEEDS_AT))?;
-        let row = Row { device, halves, family, pins: pins_given, names: &names, at, degrees: input.degrees, swap: input.swap };
+        let row = Row { device, halves, family: &family, pins: pins_given, names, at, degrees: input.degrees, swap: input.swap };
         let made = place_row(ledger, ids, high, page, style, row)?;
         let label = format!("Place connector {}", made.tag);
         (made, label)
     };
+    let language = Language::of(doc);
+    crate::devices::edit_planned(doc, &mut made.ops, made.component, |d| {
+        if let Some(from) = from {
+            cn::saved::fill(doc, from, halves, &input.leave_out, d);
+        }
+        let pins = made.shown.iter().filter(|x| made.shown.first().is_some_and(|f| f.side == x.side)).count();
+        let DeviceType::Connector(x) = &mut d.device_type else { return };
+        x.pin_descriptions.extend(descriptions);
+        let pins = x.pins.map_or(pins, |n| usize::from(n.get()));
+        d.accessories.extend(input.parts.iter().map(|(half, piece)| accessory(*half, *piece, pins, language)));
+    });
     Ok(Connector { made, label, family, halves, pins_layout })
 }
 
@@ -402,34 +531,45 @@ pub fn join_names(doc: &Document, c: DeviceId, n: usize) -> Vec<String> {
     out
 }
 
+/// The step between the pins of a row, mm: that of the ready-drawn halves.
+const PIN_STEP: f64 = 5.0;
+
+/// The symbol of one pin of `halves`.
+fn pin_key(halves: Side) -> &'static str {
+    match halves {
+        Side::Both => "pinpair",
+        Side::Socket => "pins",
+        Side::Plug => "pinp",
+    }
+}
+
 /// What a row places.
 struct Row<'a> {
     device: Option<DeviceId>,
     halves: Side,
-    family: ConnectorFamily,
+    family: &'a ConnectorFamily,
     pins: Option<usize>,
-    names: &'a Names,
+    names: Names,
     at: Pt,
     degrees: Degrees,
     swap: bool,
 }
 
 /// Row: whole halves: Both places the plug at `at` and the socket 5 mm above it
-/// in the pair's frame (below with `swap`), so their bodies share an edge.
+/// in the pair's frame (below with `swap`), so their bodies share an edge. A half with no ready-drawn symbol for its pin
+/// count is drawn as its pins, side by side.
 fn place_row(ledger: &Ledger, ids: &mut IdAllocator, high: &mut TagHigh, page: PageId, style: Style, r: Row<'_>) -> Result<Made, CmdError> {
     let doc = ledger.document();
-    let (device, halves, family, names, at, swap) = (r.device, r.halves, r.family, r.names, r.at, r.swap);
+    let (device, halves, family, at, swap) = (r.device, r.halves, r.family, r.at, r.swap);
     let n = match (r.pins, device) {
         (Some(n), _) => n,
         (None, Some(c)) => cn::pin_count(doc, c, &cn::drawn(doc, c)),
-        (None, None) => match names {
+        (None, None) => match &r.names {
             Names::List(v) => v.len(),
-            _ => maker_pins(doc),
+            _ => first_pins(doc, family),
         },
     };
-    if !family.sizes().contains(&n) {
-        return Err(CmdError::refused(family.size_refusal()));
-    }
+    let names = r.names.of(family, n);
     let sides: Vec<Side> = match halves {
         Side::Both => vec![Side::Plug, Side::Socket],
         s => vec![s],
@@ -442,16 +582,36 @@ fn place_row(ledger: &Ledger, ids: &mut IdAllocator, high: &mut TagHigh, page: P
     }
     let pin_names = match device {
         Some(c) if !matches!(names, Names::List(_)) => join_names(doc, c, n),
-        _ => cn::names_for(names, n)?,
+        _ => cn::names_for(&names, n)?,
     };
+    let list = matches!(names, Names::List(_)).then_some(pin_names.as_slice());
+    let new = cn::NewConnector { pins: Some(n), names: list, family: Some(family) };
     let rot = Radians::from(r.degrees);
     let (sin, cos) = rot.sin_cos();
     let up = if swap { -5.0 } else { 5.0 };
     let mut ops = Vec::new();
     let mut shown = Vec::new();
     let mut made: Option<(DeviceId, String, bool)> = device.map(|c| (c, crate::devices::tags::tag_words(doc, c), false));
-    for side in sides {
-        let key = family.half_key(side, n).ok_or_else(|| CmdError::refused(family.size_refusal()))?;
+    let keys: Option<Vec<(Side, String)>> = sides.iter().map(|side| Some((*side, family.half_key(*side, n)?))).collect();
+    let Some(keys) = keys else {
+        let starter = crate::devices::json::starter(pin_key(halves))?;
+        let def = crate::terminal_strips::commands::terminal_strips::definition_for(doc, ids, starter, &mut ops)?;
+        let (component, tag, new) = match made {
+            Some(made) => made,
+            None => {
+                let (c, tag) = cn::create_ops(ledger, ids, high, starter, def, None, &new, &mut ops)?;
+                (c, tag, true)
+            }
+        };
+        for (i, name) in pin_names.iter().enumerate() {
+            let along = i as f64 * PIN_STEP;
+            let placement = placed(Pt::new(at.x + cos * along, at.y + sin * along), rot, swap);
+            let (_, _, sh) = cn::symbol_ops(ids, page, style.clone(), def, starter, component, std::slice::from_ref(name), placement, &mut ops)?;
+            shown.extend(sh);
+        }
+        return Ok(Made { component, tag, new, shown, splits: Vec::new(), ops });
+    };
+    for (side, key) in keys {
         let starter = crate::devices::json::starter(&key)?;
         let def = crate::terminal_strips::commands::terminal_strips::definition_for(doc, ids, starter, &mut ops)?;
         let origin = if side == Side::Socket && halves == Side::Both { Pt::new(at.x - sin * up, at.y + cos * up) } else { at };
@@ -459,8 +619,7 @@ fn place_row(ledger: &Ledger, ids: &mut IdAllocator, high: &mut TagHigh, page: P
         let c = match &made {
             Some((c, _, _)) => *c,
             None => {
-                let list = matches!(names, Names::List(_)).then_some(pin_names.as_slice());
-                let (c, tag) = cn::create_ops(ledger, ids, high, starter, def, None, Some(n), list, &mut ops)?;
+                let (c, tag) = cn::create_ops(ledger, ids, high, starter, def, None, &new, &mut ops)?;
                 made = Some((c, tag, true));
                 c
             }
@@ -498,8 +657,9 @@ pub fn turned_along_wire(doc: &Document, on: &crate::wires::placing::OnRoute, de
 struct Pins<'a> {
     device: Option<DeviceId>,
     halves: Side,
+    family: &'a ConnectorFamily,
     pins: Option<usize>,
-    names: &'a Names,
+    names: Names,
     pin: Option<&'a str>,
     from: Pt,
     to: Pt,
@@ -514,7 +674,8 @@ fn place_pins(
     ledger: &Ledger, ids: &mut IdAllocator, high: &mut TagHigh, page: PageId, style: Style, a: Pins<'_>, tol: f64,
 ) -> Result<Made, CmdError> {
     let doc = ledger.document();
-    let (device, halves, names, from, to) = (a.device, a.halves, a.names, a.from, a.to);
+    let (device, halves, from, to) = (a.device, a.halves, a.from, a.to);
+    let mut names = a.names;
     let crossings: Vec<crate::wires::placing::OnRoute> = if from.near(to, 1e-9) {
         let r = a
             .route
@@ -535,26 +696,23 @@ fn place_pins(
     if crossings.is_empty() {
         return Err(CmdError::refused("The line crosses no wire. Draw it across the wires."));
     }
-    let key = match halves {
-        Side::Both => "pinpair",
-        Side::Socket => "pins",
-        Side::Plug => "pinp",
-    };
-    let starter: &Starter = crate::devices::json::starter(key)?;
+    let starter: &Starter = crate::devices::json::starter(pin_key(halves))?;
     let mut ops = Vec::new();
     let def = crate::terminal_strips::commands::terminal_strips::definition_for(doc, ids, starter, &mut ops)?;
     // A new connector: its names first, then numbers past them (Numbers only).
     let (component, tag, new, mut fresh) = match device {
         Some(c) => (c, crate::devices::tags::tag_words(doc, c), false, Vec::new()),
         None => {
-            let n = match (a.pins, names) {
+            let n = match (a.pins, &names) {
                 (Some(n), _) => n,
                 (None, Names::List(v)) => v.len(),
-                (None, _) => maker_pins(doc).max(crossings.len().min(cn::MAX_PINS)),
+                (None, _) => first_pins(doc, a.family).max(crossings.len().min(cn::MAX_PINS)),
             };
-            let list = cn::names_for(names, n)?;
+            names = names.of(a.family, n);
+            let list = cn::names_for(&names, n)?;
             let typed = matches!(names, Names::List(_)).then_some(list.as_slice());
-            let (c, t) = cn::create_ops(ledger, ids, high, starter, def, None, Some(n), typed, &mut ops)?;
+            let new = cn::NewConnector { pins: Some(n), names: typed, family: Some(a.family) };
+            let (c, t) = cn::create_ops(ledger, ids, high, starter, def, None, &new, &mut ops)?;
             (c, t, true, list)
         }
     };
@@ -573,7 +731,7 @@ fn place_pins(
     };
     // A group of pins joining a connector with `names`: the crossings take them in order (`pin` first, when the list
     // does not start with it).
-    let given: Option<Vec<String>> = match (new, names) {
+    let given: Option<Vec<String>> = match (new, &names) {
         (false, Names::List(v)) => {
             let mut v = v.clone();
             if let Some(p) = named.take()
@@ -736,6 +894,16 @@ pub fn plan_pinlabel(doc: &Document, input: PinlabelInput) -> Result<Pinlabel, C
         crate::devices::edit_planned(doc, &mut ops, c, |d| {
             if let ecad_model::DeviceType::Connector(x) = &mut d.device_type {
                 x.pin_names = names;
+            }
+        });
+    }
+    // What the pin carries goes with it.
+    if let Some(text) = cn::connector_of(doc, c).and_then(|x| x.pin_description(&old)).map(str::to_string) {
+        let (pin, text) = cn::described_pin(&to, Some(&text))?;
+        crate::devices::edit_planned(doc, &mut ops, c, |d| {
+            if let DeviceType::Connector(x) = &mut d.device_type {
+                x.pin_descriptions.retain(|n, _| n.as_str() != old);
+                x.pin_descriptions.extend(text.map(|t| (pin, t)));
             }
         });
     }

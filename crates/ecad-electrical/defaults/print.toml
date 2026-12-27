@@ -25,6 +25,7 @@
 "tags.sub.separator" = "space"
 "tags.location" = "full"
 "tags.function" = "full"
+"tags.box_shows" = "both"
 "revisions.page.order" = "newest"
 "print.date_format" = "iso"
 "print.language" = "english"

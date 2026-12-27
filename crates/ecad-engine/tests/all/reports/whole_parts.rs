@@ -110,8 +110,8 @@ fn a_strips_accessory_an_enclosure_and_a_gland_type_are_ticked_as_consumables() 
     let strip = h.doc().devices().keys().next().unwrap().hex();
     h.run("accessory", json!({"strip": strip, "at": "start", "add": ["end_stop"]})).unwrap();
     h.run("strippart", json!({"strip": strip, "item": "end_stop", "manufacturer_part_no": "ES-1", "on_bom": "consumables"})).unwrap();
-    h.run("designationadd", json!({"aspect": "location", "code": "CP1"})).unwrap();
-    h.run("designationadd", json!({"aspect": "location", "code": "FIELD"})).unwrap();
+    h.run("designationadd", json!({"aspect": "location", "tag": "CP1"})).unwrap();
+    h.run("designationadd", json!({"aspect": "location", "tag": "FIELD"})).unwrap();
     h.run("enclosure", json!({"location": "+CP1", "manufacturer_part_no": "ENC-1", "on_bom": "consumables"})).unwrap();
     let ticks = |on: Value, used: Value| json!({"catalogue": "gland", "name": "M20", "fields": {"manufacturer_part_no": "GL-20", "on_bom": on, "consumable": used}});
     h.run("setstyle", ticks(Value::Null, json!("yes"))).unwrap();

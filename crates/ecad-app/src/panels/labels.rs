@@ -3,7 +3,9 @@
 //!
 //! With devices or panel items picked, Tag and BOM ref change their labels; with nothing picked, the whole page's.
 
-use ecad_electrical::panel::commands::{LookOrNone, Panelautoplace, PanelautoplaceParams, Panellabel, PanellabelParams};
+use ecad_electrical::panel::commands::{
+    LookOrNone, PanelMoveCmd, PanelMoveParams, Panelautoplace, PanelautoplaceParams, Panellabel, PanellabelParams,
+};
 use ecad_electrical::reports::Owner;
 use ecad_engine::panel::draw::PanelObject;
 use ecad_engine::project::Mapped;
@@ -29,8 +31,45 @@ pub struct LabelsView {
     bom_ref: Shown,
     /// Its BOM ref, when it has a row on the BOM.
     number: Option<String>,
+    /// The fitted plate it stands on, where its side has one to choose.
+    pub(crate) stands: Option<StandsOn>,
     /// Its part was taken off the BOM: it has no number, and none is missing.
     left_out: bool,
+}
+
+/// What a device on a panel stands on, and the fitted plates of its side.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct StandsOn {
+    device: DeviceId,
+    face: ecad_model::Face,
+    plates: Vec<(PanelItemId, String)>,
+    plate: Option<PanelItemId>,
+    /// The rail it is on: it is where that is.
+    rail: Option<String>,
+}
+
+impl StandsOn {
+    fn of(doc: &ecad_model::Document, device: DeviceId) -> Option<StandsOn> {
+        use ecad_electrical::panel;
+        let e = panel::enclosure_of(doc, device)?;
+        let place = panel::footprint_of(doc, device)?.place;
+        let plates = crate::inspector::panel_page::plates_on(doc, e, place.face);
+        let rail = place.rail.and_then(|r| panel::checks::run_names(doc, e).into_iter().find(|(id, _)| *id == r));
+        let rail = rail.map(|(_, n)| crate::text::said(&n.sentence()));
+        (!plates.is_empty()).then_some(StandsOn { device, face: place.face, plates, plate: place.plate, rail })
+    }
+
+    /// The **On** row; the command line of the plate picked. A device on a rail names the rail alone.
+    pub(crate) fn row(&self, ui: &mut egui::Ui, writable: bool) -> Option<Result<String, crate::AppError>> {
+        if let Some(rail) = &self.rail {
+            w::read(ui, tr!("inspector.panel_page.on"), rail, crate::inspector::panel_page::ON);
+            return None;
+        }
+        let plate = crate::inspector::panel_page::on_row(ui, self.face, &self.plates, self.plate, writable)?;
+        let params =
+            PanelMoveParams { device: Some(self.device.hex()), plate: Some(plate), location: Some("keep".into()), ..PanelMoveParams::default() };
+        Some(ecad_engine::commands::line::<PanelMoveCmd>(&params).map_err(crate::AppError::from))
+    }
 }
 
 /// What is picked on the panel layout page shown that has labels.
@@ -92,6 +131,7 @@ pub(crate) fn view(t: &mut App) -> Option<LabelsView> {
             tag: label(LabelShows::Tag),
             bom_ref: label(LabelShows::BomRef),
             number,
+            stands: StandsOn::of(doc, device),
             left_out: ecad_electrical::reports::left_out(doc, Owner::Device(device)),
         })
     })

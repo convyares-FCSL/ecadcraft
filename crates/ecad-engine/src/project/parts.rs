@@ -161,6 +161,47 @@ pub(crate) struct Indexes {
     pub(crate) designation_uses: ecad_electrical::locations::designations::Uses,
 }
 
+/// What a connector being built is given besides the answers to the prompts.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct ConnectorChoice {
+    /// What its pins carry, by pin name.
+    pub descriptions: std::collections::BTreeMap<String, String>,
+    /// The pieces to buy with each half.
+    pub parts: std::collections::BTreeSet<(ecad_model::objects::parts::Half, ecad_electrical::defaults::connectors::ConnectorPiece)>,
+    /// The saved type it starts from.
+    pub from: Option<SavedType>,
+    /// That type's pieces not wanted, by their number from 1.
+    pub leave_out: BTreeSet<usize>,
+    /// The name to save it under as a type, and whether it takes the place of the one of that name: what the form's
+    /// [`SAVE_TYPE`] asks for.
+    pub save: Option<(String, bool)>,
+}
+
+/// The answer that saves the connector being built as a type ([`ConnectorChoice::save`]) and leaves the form where it is. It is
+/// the builder's, not one of the words the prompt offers: a running form commits its own edits, and nothing beside it may.
+pub const SAVE_TYPE: &str = "SaveType";
+
+/// The saved connector type a connector is built from, as the builder shows it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SavedType {
+    pub id: ecad_model::StyleRef,
+    pub name: String,
+    pub pins: Vec<String>,
+    /// The pieces it brings, in order.
+    pub pieces: Vec<SavedPiece>,
+}
+
+/// One piece a saved connector type brings.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SavedPiece {
+    /// The half it is for; none: the connector as a whole.
+    pub half: Option<ecad_model::objects::parts::Half>,
+    /// Its description, manufacturer and number.
+    pub name: String,
+    /// The piece the builder ticks that it is, if it is one.
+    pub piece: Option<ecad_electrical::defaults::connectors::ConnectorPiece>,
+}
+
 /// What this session's prompts offer as their defaults, per project (a window and an agent
 /// session in one process keep their own).
 #[derive(Default)]
@@ -179,31 +220,11 @@ pub struct Defaults {
     pub multi_chosen: ecad_electrical::wires::multi::Chosen,
     /// The spacing the set begun takes from what it starts on.
     pub multi_taken: Option<f64>,
-    /// The Location Box and Function Box tools draw a closed polyline (`true`) or a rectangle
+    /// What the connector builder's table and ticks say of the connector being placed; taken by the first placement.
+    pub connector: ConnectorChoice,
+    /// The Location Box tool draws a closed polyline (`true`) or a rectangle
     /// (`false`, the default): the drawing mode last chosen.
     pub(crate) box_polyline: bool,
-    /// The last location the Location Box tool gave, its next prompt's default.
-    pub(crate) last_location: Option<String>,
-    /// The last function the Function Box tool gave, its next prompt's default.
-    pub(crate) last_function: Option<String>,
-}
-
-impl Defaults {
-    /// The value the box tool of `aspect` last gave (Location Box, Function Box).
-    pub(crate) fn last_box_value(&self, aspect: ecad_electrical::locations::designations::Aspect) -> &Option<String> {
-        match aspect {
-            ecad_electrical::locations::designations::Aspect::Function => &self.last_function,
-            ecad_electrical::locations::designations::Aspect::Location => &self.last_location,
-        }
-    }
-
-    /// [`Defaults::last_box_value`], to change.
-    pub(crate) fn last_box_value_mut(&mut self, aspect: ecad_electrical::locations::designations::Aspect) -> &mut Option<String> {
-        match aspect {
-            ecad_electrical::locations::designations::Aspect::Function => &mut self.last_function,
-            ecad_electrical::locations::designations::Aspect::Location => &mut self.last_location,
-        }
-    }
 }
 
 /// What a command asks of the desktop app, and the app's answers.
@@ -245,4 +266,6 @@ pub struct Caller {
     /// Whether the generic command now running is a dry run: it answers what it would record and
     /// records nothing (an agent's `execute` with `dry_run`). Off by default.
     pub dry_run: bool,
+    /// Who may change the project now, the person or an agent; whoever hosts the agents shares it.
+    pub control: crate::agent::control::Control,
 }

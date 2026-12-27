@@ -39,6 +39,10 @@ pub(crate) fn lists(f: &mut Fields<'_, '_, '_>, a: &Lists, t: &Lists, s: &Lists)
         (Lists::Fuses(a), Lists::Fuses(t), Lists::Fuses(s)) => Lists::Fuses(choices(f, a, t, s)),
         (Lists::Cables(a), Lists::Cables(t), Lists::Cables(s)) => Lists::Cables(choices(f, a, t, s)),
         (Lists::Parts(a), Lists::Parts(t), Lists::Parts(s)) => Lists::Parts(choices(f, a, t, s)),
+        (Lists::ConnectorPins(a), Lists::ConnectorPins(t), Lists::ConnectorPins(s)) => Lists::ConnectorPins(choices(f, a, t, s)),
+        (Lists::Devices(a), Lists::Devices(t), Lists::Devices(s)) => Lists::Devices(choices(f, a, t, s)),
+        (Lists::Terminals(a), Lists::Terminals(t), Lists::Terminals(s)) => Lists::Terminals(choices(f, a, t, s)),
+        (Lists::PlcChannels(a), Lists::PlcChannels(t), Lists::PlcChannels(s)) => Lists::PlcChannels(choices(f, a, t, s)),
         _ => f.value("lists", "list", a, t, s, Shown::shown),
     }
 }
@@ -105,6 +109,10 @@ impl Shown for Lists {
             Lists::Fuses(_) => "fuses",
             Lists::Cables(_) => "cables",
             Lists::Parts(_) => "parts",
+            Lists::ConnectorPins(_) => "connector pins",
+            Lists::Devices(_) => "devices",
+            Lists::Terminals(_) => "terminals",
+            Lists::PlcChannels(_) => "PLC channels",
         }
         .into()
     }
@@ -116,7 +124,7 @@ impl Shown for Place {
             Place::Project => "the whole project".into(),
             Place::BetweenCabinets => "between cabinets".into(),
             Place::Location(l) => {
-                docs.iter().find_map(|d| d.project().location(*l)).map_or_else(|| "a location that is no longer there".into(), |e| e.code.to_string())
+                docs.iter().find_map(|d| d.project().location(*l)).map_or_else(|| "a location that is no longer there".into(), |e| e.tag.to_string())
             }
         }
     }

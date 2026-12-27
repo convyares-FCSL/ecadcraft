@@ -280,7 +280,7 @@ Tool icons echo the schematic.
 | `icon.undo` | Undo | An arrow curving back to the left (the title bar) |
 | `icon.redo` | Redo | An arrow curving on to the right (the title bar) |
 | `icon.gear` | Settings | A gear (the title bar's Preferences) |
-| `icon.bug` | Report a bug | A beetle with six legs (the title bar) |
+| `icon.bug` | Report a problem | A beetle with six legs (Home) |
 | `icon.power` | Calculations | The power symbol (the Calculations workspace) |
 | `icon.minimize` | Minimize | A bar (the window buttons) |
 | `icon.maximize` | Maximize | A square (the window buttons) |
@@ -450,7 +450,7 @@ Entity lineweights, always carried to plots and exports. Thick is the cable sect
 
 | Token | Value | Used for |
 | --- | --- | --- |
-| `ecad.cable-weight` | 0.70 mm (lineweight code 70) | Trunk and spine |
+| `ecad.cable-weight` | 0.70 mm (lineweight code 70), built-in; Settings ▸ Wires and cables | Trunk and spine |
 | `ecad.wire-weight` | 0.25 mm (lineweight code 25) | Bends, tails, label box frame, reference flag, frame lines |
 
 ## Panels and text
@@ -476,7 +476,7 @@ themed: on a light interface ACI cyan and green keep their poor contrast, a know
 
 | Token | Value | Used for |
 | --- | --- | --- |
-| `ecad.location-box` | ACI 7, ByLayer on `ECAD-LOCATIONS`, linetype `DASHED`, lineweight `ecad.wire-weight` | Location boxes |
+| `ecad.location-box` | ACI 7, ByLayer on `ECAD-LOCATIONS`, linetype `DASHED`, lineweight `ecad.wire-weight` | Location boxes and devices' outlines |
 | `ecad.function-box.linetype` | `DASHDOT`, our own definition | Outline of a box that carries a function (a function box, or a box with both a function and a location) |
 
 ## Reports
@@ -484,7 +484,7 @@ themed: on a light interface ACI cyan and green keep their poor contrast, a know
 | Token | Value | Used for |
 | --- | --- | --- |
 | `ecad.generated` | ACI 7, layer `ECAD-GENERATED` (locked) | Tables and text of generated pages |
-| `ecad.table-row` / `ecad.table-header` | 5 mm / 7 mm | Generated table rows (the `[layout]` values in `pages.toml`) |
+| `ecad.table-row` / `ecad.table-header` | 5 mm / 7 mm | Generated table rows (built-in; Settings ▸ Sheet and frame) |
 | `ecad.flagged` | `ecad.check-warning` | `?` values on screen and in Reports |
 
 ## Print
@@ -541,7 +541,7 @@ All ink (ACI 7): a terminal strip page prints in mono like every generated page.
 | --- | --- | --- |
 | `ecad.strip.pe` | green and yellow (ACI 3 and 2), 45° stripes of four 0.35 mm strokes each, a clear channel for the number | PE levels |
 | `ecad.strip.accessory` | ink, solid fill | End stops, end plates, partitions |
-| `ecad.strip.lane-gap` | 2 mm jumper bars, 2.5 mm cable bars | Lane spacing |
+| `ecad.strip.lane-gap` | 2 mm jumper bars, 2.5 mm cable bars | Lane spacing (built-in; Settings ▸ Terminals and connectors) |
 
 Also used there: `ecad.dot-size`, `ecad.level-box`, `ecad.cable-weight`, `ecad.missing-box`, `ecad.flagged-print`.
 
@@ -559,9 +559,12 @@ ticks and the hatch pitch are paper millimetres, the same at every scale.
 | `ecad.panel.footprint` | `sheet.ink`, 0.35 mm, on a blank area that hides what is behind it | Footprints: the outline of its picture from 3D, else a rectangle | yes |
 | `ecad.panel.picture` | `sheet.ink`, 0.13 mm | The inner lines of a picture from 3D, down to 1:5 unless the page's Device detail says otherwise | yes |
 | `ecad.panel.label` | Tag style, 0.5 text heights clear of every line on its device, 0.2 where there is no more room; its line and circle `sheet.ink`, 0.13 mm, the circle 2.8 text heights across or wider for its number; `?` in `sheet.missing_data`; on the layer `ECAD-PANEL-LABELS`, which is not locked | Tags and BOM refs | yes |
-| `ecad.panel.cutout` | `sheet.ink`, 0.25 mm, `ECAD_DASHED`, centre cross 0.13 mm | Cut-outs, drawn or from a door device's datasheet | yes |
-| `ecad.panel.dimension` | `sheet.ink_2`, 0.13 mm, oblique ticks 1.5 mm; text in the Description style | Dimensions; the overall sizes 8 mm outside each face | yes |
-| `ecad.panel.caption` | `sheet.ink`, Description style, 16 mm under the face | `Mounting plate 530 × 730`, `Door (outside) 600 × 800` | yes |
+| `ecad.panel.cutout` | `sheet.ink`, 0.25 mm, `ECAD_DASHED`, centre cross 0.13 mm | Cut-outs, drawn or from the datasheet of a device in a door or wall, on the side they are on and mirrored on the other | yes |
+| `ecad.panel.fittedplate` | `sheet.ink`, 0.25 mm, solid on the side it is on, `ECAD_DASHED` and mirrored on the other; behind what stands on it; its name over its left end in the Description style | Fitted plates | yes |
+| `ecad.panel.dimension` | `sheet.ink_2`, 0.13 mm, oblique ticks 1.5 mm; text in the Description style | Dimensions; the overall sizes 8 mm outside a face | yes |
+| `ecad.panel.caption` | `sheet.ink`, Description style, 16 mm under the face | `Mounting plate 530 × 730`, `Door (outside) 600 × 800`; on two lines under a view narrower than that | yes |
+| `ecad.panel.depth` | The cabinet `sheet.ink`, 0.25 mm, its plate a bar 2.5 mm thick, its door 0.35 mm; the devices as footprints; the room 6 mm above its foot as a dimension; caption lines 1.6 text heights apart, what meets and what is not checked in `sheet.missing_data` | Depth views | yes |
+| `ecad.panel.depth-unknown` | `sheet.missing_data`, `ECAD_DASHED`, 40 mm deep (less in a shallow cabinet), with `depth?` | In a depth view, a length nobody typed | yes (missing data) |
 | `ecad.panel.placeholder` | `sheet.missing_data`, `ECAD_DASHED`, with `size?` | A footprint with no size | yes (missing data) |
 | `ecad.panel.orphan` | `ecad.orphan`, `?` at the end that is still there | A dimension that lost an end | yes |
 

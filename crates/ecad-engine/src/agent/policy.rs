@@ -120,6 +120,9 @@ const READ_WITH_REV: &[&str] = &["release"];
 /// Commands whose form with `dry_run: true` only reads (what an import would set).
 const READ_WITH_DRY_RUN: &[&str] = &["plcimport", "importlist"];
 
+/// Commands that only tell what they would do until this parameter is true: `print` puts nothing on paper without `send`.
+const READ_UNTIL: &[(&str, &str)] = &[("print", "send")];
+
 /// Whether command `id` only reads, whatever its parameters: a session command in
 /// [`READ_COMMANDS`], a generic command that declares it, or an offered canvas command marked so.
 pub fn is_read_command(id: &str) -> bool {
@@ -151,15 +154,28 @@ pub fn offered(id: &str) -> Option<Offered> {
 }
 
 /// Whether `id` with `params` only reads ([`READ_WITHOUT_FIELDS`], [`READ_WITH_PREVIEW`],
-/// [`READ_WITH_REV`], [`READ_WITH_DRY_RUN`]).
+/// [`READ_WITH_REV`], [`READ_WITH_DRY_RUN`], [`READ_UNTIL`]).
 pub fn reads_only(id: &str, params: &Value) -> bool {
     READ_WITHOUT_FIELDS.iter().any(|(c, keep)| *c == id && params.as_object().is_none_or(|o| o.keys().all(|k| keep.contains(&k.as_str()))))
         || (READ_WITH_PREVIEW.contains(&id) && params.get("preview").and_then(Value::as_bool) == Some(true))
         || (READ_WITH_DRY_RUN.contains(&id) && params.get("dry_run").and_then(Value::as_bool) == Some(true))
+        || READ_UNTIL.iter().any(|(c, key)| *c == id && params.get(key).and_then(Value::as_bool) != Some(true))
         || (READ_WITH_REV.contains(&id)
             && params.get("rev").is_some_and(Value::is_string)
             // Replace moves a folder on disk aside: a write, never with writes off.
             && params.get("existing").and_then(Value::as_str).is_none_or(|e| e.trim() != "replace"))
+}
+
+/// Whether command `id` (its canonical id) with `params` may change the project; `params` is `None` when the command asks
+/// for what it needs. The person's edits are refused by it while an agent has control, and an agent's writes take control.
+pub fn edits(id: &str, params: Option<&Value>) -> bool {
+    match offered(id) {
+        Some(Offered::Read) => false,
+        Some(Offered::Write) => !reads_only(id, params.unwrap_or(&Value::Null)),
+        None if NEVER_COMMANDS.contains(&id) => false,
+        // A tool that has no command of its own draws.
+        None => ecad_canvas::find_command(id).is_none_or(|c| c.undoable),
+    }
 }
 
 /// Commands an agent never runs. The project is opened by the person who starts the server; saving is the `save` tool (only
@@ -180,7 +196,7 @@ pub const AGENT_ACCESS: &str = "Refused: Agent access is set by the person in th
 
 /// Said when an agent asks for `agentsession`.
 pub const AGENT_SESSION: &str =
-    "Refused: the agent session's controls (pause, disconnect, undo) are the person's, in the ECAD window. Nothing was changed.";
+    "Refused: the agent session's controls (take back control, disconnect, undo) are the person's, in the ECAD window. Nothing was changed.";
 
 /// Parameter names that name a file on disk.
 pub(crate) const FILE_KEYS: &[&str] = &["path", "file", "patternFile", "template", "folder", "output"];
@@ -372,7 +388,7 @@ mod tests {
             assert!(check(id, &json!({"reference": "1"}), false, None).is_ok(), "{id} reads");
             assert!(check(id, &json!({}), false, Some("locked")).is_ok(), "{id} reads a read-only project");
         }
-        for id in ["cablereference", "cablecontinue", "cablecore", "cablefan", "renamepage", "movepage"] {
+        for id in ["addreference", "cablecore", "cablefan", "renamepage", "movepage"] {
             assert_eq!(check(id, &none, false, None), Err(Refusal::WritesOff), "{id} writes");
         }
         for (id, p) in [

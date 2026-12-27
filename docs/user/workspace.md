@@ -12,10 +12,11 @@ From the left:
   and **Redo**, and the project and the page shown (`demo › 2 Motor starter`).
 - **Search commands** (Ctrl+Space), centred: pages, tags, symbols and actions. Enter or a click on an
   action runs it on the selection or starts its tool.
-- At the right: the agent icon, whose colour and mark say the state of agent access; click it (or F10) to open or
+- At the right: while an agent changes the project, who has control and **Take back control** (F6,
+  [Agent access](agent-access.md#who-has-control)); the agent icon, whose colour and mark say the state of agent access; click it (or F10) to open or
   close the Agent panel ([Agent access](agent-access.md)). Then the light and dark switch, **Settings**, and **?**,
   whose menu has **Help (F1)** (the guides), **Keyboard shortcuts** (Settings ▸ Shortcuts), **What's new** and
-  **About ECAD** (both on Home), **Report a bug** (greyed, not built yet) and the build (`v0.2.7 · build 1a2b3c4d5`).
+  **About ECAD** (both on Home), **Report a problem…** ([Quick start](quick-start.md#reporting-a-problem)) and the build (`v0.2.7 · build 1a2b3c4d5`).
 
 ## The workspaces
 
@@ -52,7 +53,7 @@ remembered. Drag the inner edge of a side's cards to make them wider or narrower
 - **Devices** lists the devices with a search and a grouping (**None**, **Location**,
   **Function**, **Type**; Location by default). **Not on a page yet** comes first. A group shows
   eight devices, then "n more". A location or function group follows its entry: renamed, it keeps its
-  place and its fold under the new code. A click goes to the device's first symbol and selects its symbols
+  place and its fold under the new tag. A click goes to the device's first symbol and selects its symbols
   on that page; a device on no page, or drawn in part, is placed from here by click or drag
   ([Devices](devices.md#place-a-device-from-the-devices-list)). **Project →** opens Project ▸ Devices ([Devices](devices.md)).
 - **Symbol library** lists every symbol grouped by type (Basic, Contacts, Protection, Sensors, Actuators,
@@ -112,7 +113,7 @@ The project's checks are on Release ▸ **Checks**; the bottom bar's checks coun
 ## The Project workspace
 
 **Project** (Ctrl+2) shows the whole project as lists. Its tabs, each with a count: **Devices**,
-**Terminals**, **PLC** | **Wires**, **Cables**, **Power** | **Reports**.
+**Terminals**, **Terminal list**, **Connectors**, **PLC**, **I/O list** | **Wires**, **Cables**, **Power** | **Reports**.
 
 - The head has the filter, **Import**, **Copy as CSV** (copies the rows shown to the clipboard; the bottom bar says
   how many) and **Open beside the page** (the page opens beside the table; press again to close it). When they do not fit beside
@@ -125,7 +126,7 @@ The project's checks are on Release ▸ **Checks**; the bottom bar's checks coun
   checks and its sections. Devices keeps the property editor (Tag, Description, Manufacturer, Manufacturer Part
   number…), which runs the same commands as editing on the page.
 
-The ribbon's **Rows** and **Go to** act on what is picked, the same in Devices, Terminals, Wires, Cables and Checks.
+The ribbon's **Rows** and **Go to** act on what is picked, the same in Devices, Terminals, Connectors, Wires, Cables and Checks.
 **Duplicate** and **Delete** take every row picked, in one undo step; the others take one row:
 
 - **Add** makes a row: a device by placing its symbol, a cable or a terminal strip (**New strip**) before it is drawn.
@@ -175,9 +176,8 @@ window can be is not used: it then opens in the middle of the screen, as at the 
 
 ## Limits
 
-- **Import** in the Project workspace is greyed: there is no importer yet.
-- **Report a bug** and accounts are not built yet.
-- Book's **Duplicate** does nothing yet, and its **Delete** removes generated pages and pages holding only a background.
+- Accounts are not built yet.
+- Book's **Delete** removes generated pages and pages holding only a background.
 - The page thumbnails and the well's preview are sketches of a page, not renders of it.
 - The saved time is the time the project became saved in this session; a project opened already
   saved shows **Saved** with no time until it is saved again.

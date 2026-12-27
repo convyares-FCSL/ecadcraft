@@ -43,14 +43,14 @@ wires`.
 
 **What it means.** The cable goes on to another page, and no page shows where it comes out. Beside it stands `/?`.
 
-**The rule.** The references of one cable are paired: by the cores that run through both, else by being on another page. One
-that has no partner has the row.
+**The rule.** A reference is joined to the end it is linked to, and to those its cores run on to. One that has neither has the
+row, whether it leaves (To) or arrives (From).
 
 **What it leaves out.** Whether the partner is at the right place. A cable drawn with no reference at all.
 
 **Fine.** -W01 leaves page 4 and goes on at page 9. **Not fine.** Only the one on page 4 is drawn: `-W01 /?`.
 
-**To put it right.** Draw the other end on its page, or delete the reference.
+**To put it right.** Add the other end on its page and link it to this one, link the two in Properties, or delete the reference.
 
 **Settings.** None of its own.
 

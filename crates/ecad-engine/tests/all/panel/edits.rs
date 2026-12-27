@@ -96,11 +96,11 @@ fn a_run_changes_face_only_by_panelmove() {
     let v = h.run("rail", json!({"location": "+CP1", "from": [20, 600], "length": 300})).unwrap();
     let rail: PanelItemId = id(&v, "item");
     h.run("placefootprint", json!({"device": k[0].hex(), "page": page, "at": [100, 600], "rail": rail})).unwrap();
-    let err = h.run("rail", json!({"item": rail, "face": "door"})).unwrap_err();
+    let err = h.run("rail", json!({"item": rail, "face": "door-outside"})).unwrap_err();
     assert!(err.contains("panelmove"), "{err}");
     let err = h.run("trunking", json!({"location": "+CP1", "from": [20, 500], "length": 300})).and_then(|v| {
         let t: PanelItemId = id(&v, "item");
-        h.run("trunking", json!({"item": t, "face": "door"}))
+        h.run("trunking", json!({"item": t, "face": "door-outside"}))
     });
     assert!(err.is_err(), "{err:?}");
 }
@@ -109,15 +109,15 @@ fn a_run_changes_face_only_by_panelmove() {
 #[test]
 fn nothing_goes_on_a_door_the_enclosure_does_not_have() {
     let (mut h, page, k) = panel();
-    let v = h.run("cutout", json!({"location": "+CP1", "face": "door", "at": [100, 100], "size": "22.5"})).unwrap();
+    let v = h.run("cutout", json!({"location": "+CP1", "face": "door-outside", "at": [100, 100], "size": "22.5"})).unwrap();
     let cut: PanelItemId = id(&v, "item");
     h.run("enclosure", json!({"location": "+CP1", "door": "none"})).unwrap();
 
-    let err = h.run("placefootprint", json!({"device": k[0].hex(), "page": page, "face": "door", "at": [100, 300]})).unwrap_err();
+    let err = h.run("placefootprint", json!({"device": k[0].hex(), "page": page, "face": "door-outside", "at": [100, 300]})).unwrap_err();
     assert!(err.contains("has no door"), "{err}");
-    let err = h.run("cutout", json!({"location": "+CP1", "face": "door", "at": [200, 200], "size": "22.5"})).unwrap_err();
+    let err = h.run("cutout", json!({"location": "+CP1", "face": "door-outside", "at": [200, 200], "size": "22.5"})).unwrap_err();
     assert!(err.contains("has no door"), "{err}");
-    let err = h.run("rail", json!({"location": "+CP1", "face": "door", "from": [20, 600], "length": 300})).unwrap_err();
+    let err = h.run("rail", json!({"location": "+CP1", "face": "door-outside", "from": [20, 600], "length": 300})).unwrap_err();
     assert!(err.contains("has no door"), "{err}");
 
     let rows = checks_of(&mut h, "off-face");
@@ -128,14 +128,14 @@ fn nothing_goes_on_a_door_the_enclosure_does_not_have() {
 #[test]
 fn a_location_with_an_enclosure_stays() {
     let mut h = H::new(SEED);
-    h.run("designationadd", json!({"aspect": "location", "code": "+CP1"})).unwrap();
-    h.run("designationadd", json!({"aspect": "location", "code": "+CP2"})).unwrap();
+    h.run("designationadd", json!({"aspect": "location", "tag": "+CP1"})).unwrap();
+    h.run("designationadd", json!({"aspect": "location", "tag": "+CP2"})).unwrap();
     h.run("enclosure", json!({"location": "+CP1"})).unwrap();
 
-    let err = h.run("designationremove", json!({"aspect": "location", "code": "+CP1"})).unwrap_err();
+    let err = h.run("designationremove", json!({"aspect": "location", "tag": "+CP1"})).unwrap_err();
     assert!(err.contains("has an enclosure"), "{err}");
     h.run("designationremove", json!({"aspect": "location", "unused": true})).unwrap();
-    let codes: Vec<String> = h.doc().project().locations.iter().map(|l| l.code.to_string()).collect();
+    let codes: Vec<String> = h.doc().project().locations.iter().map(|l| l.tag.to_string()).collect();
     assert_eq!(codes, vec!["+CP1".to_string()], "+CP2 was unused, +CP1 has the enclosure");
 }
 
@@ -164,7 +164,7 @@ fn what_goes_with_an_enclosure_is_counted() {
     for y in [200, 400] {
         h.run("trunking", json!({"location": "+CP1", "from": [20, y], "length": 300, "size": "60x80"})).unwrap();
     }
-    h.run("cutout", json!({"location": "+CP1", "face": "door", "at": [100, 100], "size": "22.5"})).unwrap();
+    h.run("cutout", json!({"location": "+CP1", "face": "door-outside", "at": [100, 100], "size": "22.5"})).unwrap();
     let ends = ["start", "end"].map(|p| json!({"face": {"face": "plate", "point": p}}));
     h.run("dimension", json!({"location": "+CP1", "a": ends[0], "b": ends[1]})).unwrap();
     let goes = ecad_electrical::panel::commands::plan_delete_enclosure(&h.doc(), "+CP1", page).unwrap().goes();
@@ -195,7 +195,7 @@ fn a_panel_layout_page_is_made_by_location() {
 #[test]
 fn a_dimensions_ends_are_on_its_own_face() {
     let (mut h, _, _) = panel();
-    let v = h.run("cutout", json!({"location": "+CP1", "face": "door", "at": [100, 100], "size": "22.5"})).unwrap();
+    let v = h.run("cutout", json!({"location": "+CP1", "face": "door-outside", "at": [100, 100], "size": "22.5"})).unwrap();
     let cut = v["item"].as_str().unwrap().to_string();
     let v = h.run("rail", json!({"location": "+CP1", "from": [20, 600], "length": 300})).unwrap();
     let rail = v["item"].as_str().unwrap().to_string();
@@ -215,7 +215,7 @@ fn a_dimensions_ends_are_on_its_own_face() {
 #[test]
 fn place_from_list_on_a_new_location_says_how_to_give_it_devices() {
     let mut h = H::new(SEED);
-    h.run("designationadd", json!({"aspect": "location", "code": "+CP1"})).unwrap();
+    h.run("designationadd", json!({"aspect": "location", "tag": "+CP1"})).unwrap();
     let v = h.run("newpage", json!({"location": "+CP1"})).unwrap();
     let page: PageId = id(&v, "page");
     h.activate(page);

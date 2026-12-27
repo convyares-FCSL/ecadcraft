@@ -111,14 +111,153 @@ pub struct Derating {
     pub slope: Percent,
 }
 
-/// What a device does to an enclosure's air, from its datasheet.
-#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+crate::word_enum! {
+    /// What a device that cools or heats an enclosure is, without its figures: for lists and messages.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum ClimateKind {
+        Fan,
+        FilterFan,
+        Heater,
+        AirConditioner,
+        HeatExchanger,
+        /// Something else, called by a name of the person's own.
+        Custom,
+    }
+}
+
+impl ClimateKind {
+    /// Its name (an English key).
+    pub fn label(self) -> &'static str {
+        match self {
+            ClimateKind::Fan => "Fan (no filter)",
+            ClimateKind::FilterFan => "Filter fan",
+            ClimateKind::Heater => "Heater",
+            ClimateKind::AirConditioner => "Air conditioner",
+            ClimateKind::HeatExchanger => "Heat exchanger",
+            ClimateKind::Custom => "Custom",
+        }
+    }
+
+    /// The kind `text` is the word or the name of, in any case.
+    pub fn named(text: &str) -> Option<ClimateKind> {
+        use crate::Word as _;
+        ClimateKind::parse(text).or_else(|| ClimateKind::ALL.iter().copied().find(|k| k.label().eq_ignore_ascii_case(text.trim())))
+    }
+}
+
+crate::word_enum! {
+    /// One figure of a device that cools or heats an enclosure, as its datasheet states it.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum ClimateFigure {
+        /// Cubic metres of air an hour.
+        Airflow,
+        /// Watts it gives off.
+        HeaterPower,
+        /// Watts it takes out, at the two temperatures that follow.
+        CoolingPower,
+        /// The air inside at which its cooling power is stated, °C.
+        CoolingInside,
+        /// The air outside at which its cooling power is stated, °C.
+        CoolingAmbient,
+        /// Watts it takes out for each kelvin the inside is above the ambient.
+        CoolingPerKelvin,
+    }
+}
+
+impl ClimateFigure {
+    /// Its unit, as it may be typed after the number.
+    pub fn unit(self) -> &'static str {
+        match self {
+            ClimateFigure::Airflow => "m\u{b3}/h",
+            ClimateFigure::HeaterPower | ClimateFigure::CoolingPower => "W",
+            ClimateFigure::CoolingInside | ClimateFigure::CoolingAmbient => "\u{b0}C",
+            ClimateFigure::CoolingPerKelvin => "W/K",
+        }
+    }
+
+    /// What it is, in a sentence: `airflow`.
+    pub fn words(self) -> &'static str {
+        match self {
+            ClimateFigure::Airflow => "airflow",
+            ClimateFigure::HeaterPower => "heater power",
+            ClimateFigure::CoolingPower => "cooling power",
+            ClimateFigure::CoolingInside => "stated inside temperature",
+            ClimateFigure::CoolingAmbient => "stated ambient temperature",
+            ClimateFigure::CoolingPerKelvin => "cooling per kelvin",
+        }
+    }
+
+    /// The least and the most that may be typed.
+    pub fn range(self) -> (f64, f64) {
+        match self {
+            ClimateFigure::Airflow => (MIN_CLIMATE, MAX_AIRFLOW),
+            ClimateFigure::HeaterPower | ClimateFigure::CoolingPower => (MIN_CLIMATE, MAX_WATTS),
+            ClimateFigure::CoolingInside | ClimateFigure::CoolingAmbient => (*TEMPERATURES.start(), *TEMPERATURES.end()),
+            ClimateFigure::CoolingPerKelvin => (MIN_CLIMATE, MAX_WATTS_PER_KELVIN),
+        }
+    }
+}
+
+/// A cooling power and the two air temperatures its datasheet states it at: it is less in warmer surroundings, and less
+/// for a cooler inside.
+#[derive(Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct CoolingPower {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub power: Option<Watts>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub inside: Option<Celsius>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub ambient: Option<Celsius>,
+}
+
+impl CoolingPower {
+    /// Whether nothing is typed.
+    pub fn is_empty(&self) -> bool {
+        *self == CoolingPower::default()
+    }
+}
+
+/// Most characters of the name of a cooler of one's own.
+pub const MAX_CLIMATE_NAME: usize = 40;
+
+/// What a device does to an enclosure's air, from its datasheet. Each figure is left out while it is not typed.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case", deny_unknown_fields)]
 pub enum Climate {
-    /// A fan moving this much air, cubic metres per hour.
-    Fan { airflow: f64 },
+    /// A fan that moves this much air through the enclosure, cubic metres per hour.
+    Fan {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        airflow: Option<f64>,
+    },
+    /// A fan with its filters: the air it moves with them fitted, cubic metres per hour.
+    FilterFan {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        airflow: Option<f64>,
+    },
     /// A heater of this power.
-    Heater { power: Watts },
+    Heater {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        power: Option<Watts>,
+    },
+    AirConditioner {
+        #[serde(default, skip_serializing_if = "CoolingPower::is_empty")]
+        cooling: CoolingPower,
+    },
+    /// An exchanger that takes this much out for each kelvin the inside is above the ambient, W/K.
+    HeatExchanger {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        per_kelvin: Option<f64>,
+    },
+    /// Something else that cools, by whichever of the two figures its datasheet gives.
+    Custom {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        name: Option<crate::naming::text::Text<MAX_CLIMATE_NAME>>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        per_kelvin: Option<f64>,
+        #[serde(default, skip_serializing_if = "CoolingPower::is_empty")]
+        cooling: CoolingPower,
+    },
 }
 
 /// The power values typed from a device's datasheet. Part of
@@ -142,7 +281,7 @@ pub struct PowerValues {
     /// How a source's capacity falls with temperature.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub derating: Option<Derating>,
-    /// A fan or a heater.
+    /// What it does to the air of its enclosure: a fan, a heater, an air conditioner…
     #[serde(skip_serializing_if = "Option::is_none")]
     #[merge(label = "cooling or heating")]
     pub climate: Option<Climate>,
@@ -151,7 +290,7 @@ pub struct PowerValues {
     pub diversity_group: Option<GroupName>,
 }
 
-/// The highest heat loss or heater power typed.
+/// The highest heat loss, heater power or cooling power typed.
 pub const MAX_WATTS: f64 = 10_000.0;
 /// The highest fan airflow typed, cubic metres per hour.
 pub const MAX_AIRFLOW: f64 = 10_000.0;
@@ -163,7 +302,7 @@ pub const MAX_AMPS: f64 = 6_300.0;
 pub const DERATING_FROM: std::ops::RangeInclusive<f64> = -40.0..=90.0;
 /// The highest derating slope, percent per kelvin.
 pub const MAX_SLOPE: f64 = 20.0;
-/// The lowest airflow or heater power typed.
+/// The lowest airflow, heater power, cooling power or cooling per kelvin typed.
 pub const MIN_CLIMATE: f64 = 0.1;
 
 /// The number `s` gives, with or without `unit` after it (`12`, `12 W`, `12W`; without case).
@@ -188,15 +327,108 @@ impl Derating {
 }
 
 impl Climate {
-    /// A fan or heater as typed: `fan 100` (m³/h) or `heater 150` (W).
-    pub fn read(s: &str) -> Option<Climate> {
-        let (word, n) = s.trim().split_once(char::is_whitespace)?;
-        match word.to_lowercase().as_str() {
-            "fan" => read_quantity(n, "m³/h").map(|airflow| Climate::Fan { airflow }),
-            "heater" => read_quantity(n, "W").map(|w| Climate::Heater { power: Watts(w) }),
+    /// One of `kind` with nothing typed.
+    pub fn new(kind: ClimateKind) -> Climate {
+        let cooling = CoolingPower::default();
+        match kind {
+            ClimateKind::Fan => Climate::Fan { airflow: None },
+            ClimateKind::FilterFan => Climate::FilterFan { airflow: None },
+            ClimateKind::Heater => Climate::Heater { power: None },
+            ClimateKind::AirConditioner => Climate::AirConditioner { cooling },
+            ClimateKind::HeatExchanger => Climate::HeatExchanger { per_kelvin: None },
+            ClimateKind::Custom => Climate::Custom { name: None, per_kelvin: None, cooling },
+        }
+    }
+
+    pub fn kind(&self) -> ClimateKind {
+        match self {
+            Climate::Fan { .. } => ClimateKind::Fan,
+            Climate::FilterFan { .. } => ClimateKind::FilterFan,
+            Climate::Heater { .. } => ClimateKind::Heater,
+            Climate::AirConditioner { .. } => ClimateKind::AirConditioner,
+            Climate::HeatExchanger { .. } => ClimateKind::HeatExchanger,
+            Climate::Custom { .. } => ClimateKind::Custom,
+        }
+    }
+
+    /// The figures one of its kind has, in the order they are typed.
+    pub fn figures(&self) -> &'static [ClimateFigure] {
+        use ClimateFigure as F;
+        match self.kind() {
+            ClimateKind::Fan | ClimateKind::FilterFan => &[F::Airflow],
+            ClimateKind::Heater => &[F::HeaterPower],
+            ClimateKind::AirConditioner => &[F::CoolingPower, F::CoolingInside, F::CoolingAmbient],
+            ClimateKind::HeatExchanger => &[F::CoolingPerKelvin],
+            ClimateKind::Custom => &[F::CoolingPerKelvin, F::CoolingPower, F::CoolingInside, F::CoolingAmbient],
+        }
+    }
+
+    /// The figure `f`; `None` while it is not typed, or where its kind has none.
+    pub fn figure(&self, f: ClimateFigure) -> Option<f64> {
+        let mut copy = self.clone();
+        match copy.slot(f)? {
+            Slot::Number(n) => *n,
+            Slot::Watts(w) => w.map(|w| w.0),
+            Slot::Celsius(t) => t.map(|t| t.0),
+        }
+    }
+
+    /// It with figure `f` set to `v`; unchanged where its kind has no such figure.
+    #[must_use]
+    pub fn with(mut self, f: ClimateFigure, v: Option<f64>) -> Climate {
+        match self.slot(f) {
+            Some(Slot::Number(n)) => *n = v,
+            Some(Slot::Watts(w)) => *w = v.map(Watts),
+            Some(Slot::Celsius(t)) => *t = v.map(Celsius),
+            None => {}
+        }
+        self
+    }
+
+    /// One of `kind` with the figures of this one that it has too.
+    #[must_use]
+    pub fn turned_into(&self, kind: ClimateKind) -> Climate {
+        if kind == self.kind() {
+            return self.clone();
+        }
+        self.figures().iter().fold(Climate::new(kind), |c, f| c.with(*f, self.figure(*f)))
+    }
+
+    fn slot(&mut self, f: ClimateFigure) -> Option<Slot<'_>> {
+        match (self, f) {
+            (Climate::Fan { airflow } | Climate::FilterFan { airflow }, ClimateFigure::Airflow) => Some(Slot::Number(airflow)),
+            (Climate::Heater { power }, ClimateFigure::HeaterPower) => Some(Slot::Watts(power)),
+            (Climate::HeatExchanger { per_kelvin } | Climate::Custom { per_kelvin, .. }, ClimateFigure::CoolingPerKelvin) => {
+                Some(Slot::Number(per_kelvin))
+            }
+            (Climate::AirConditioner { cooling } | Climate::Custom { cooling, .. }, ClimateFigure::CoolingPower) => {
+                Some(Slot::Watts(&mut cooling.power))
+            }
+            (Climate::AirConditioner { cooling } | Climate::Custom { cooling, .. }, ClimateFigure::CoolingInside) => {
+                Some(Slot::Celsius(&mut cooling.inside))
+            }
+            (Climate::AirConditioner { cooling } | Climate::Custom { cooling, .. }, ClimateFigure::CoolingAmbient) => {
+                Some(Slot::Celsius(&mut cooling.ambient))
+            }
             _ => None,
         }
     }
+
+    /// Why a figure is out of range, if one is, in words.
+    pub fn problem(&self) -> Option<String> {
+        self.figures().iter().find_map(|f| {
+            let v = self.figure(*f)?;
+            let (lo, hi) = f.range();
+            (!(v.is_finite() && v >= lo && v <= hi)).then(|| format!("its {} must be {lo} to {hi} {}", f.words(), f.unit()))
+        })
+    }
+}
+
+/// Where a figure is kept.
+enum Slot<'a> {
+    Number(&'a mut Option<f64>),
+    Watts(&'a mut Option<Watts>),
+    Celsius(&'a mut Option<Celsius>),
 }
 
 impl PowerValues {
@@ -242,7 +474,7 @@ impl PowerValues {
         if one(PowerValues { derating: self.derating, ..only() }) {
             out.push("derating");
         }
-        if one(PowerValues { climate: self.climate, ..only() }) {
+        if one(PowerValues { climate: self.climate.clone(), ..only() }) {
             out.push("cooling or heating");
         }
         if one(PowerValues { diversity_group: self.diversity_group.clone(), ..only() }) {
@@ -267,14 +499,8 @@ impl PowerValues {
         {
             return Some(format!("its derating starts at -40 to 90 °C and falls 0 to {MAX_SLOPE} %/K"));
         }
-        match self.climate {
-            Some(Climate::Fan { airflow }) if !between(airflow, MIN_CLIMATE, MAX_AIRFLOW) => {
-                return Some(format!("a fan's airflow must be {MIN_CLIMATE} to {MAX_AIRFLOW} m³/h"));
-            }
-            Some(Climate::Heater { power }) if !between(power.0, MIN_CLIMATE, MAX_WATTS) => {
-                return Some(format!("a heater's power must be {MIN_CLIMATE} to {MAX_WATTS} W"));
-            }
-            Some(Climate::Fan { .. } | Climate::Heater { .. }) | None => {}
+        if let Some(why) = self.climate.as_ref().and_then(Climate::problem) {
+            return Some(why);
         }
         if self.diversity_group.as_ref().is_some_and(|g| g.as_str().trim().is_empty()) {
             return Some("its diversity group has no name".into());
@@ -326,7 +552,7 @@ pub enum HeatTransfer {
     Typed(f64),
 }
 
-/// The highest heat transfer typed for a whole enclosure, W/K.
+/// The highest heat transfer typed for a whole enclosure, or cooling per kelvin of a device, W/K.
 pub const MAX_WATTS_PER_KELVIN: f64 = 10_000.0;
 /// The range of an ambient or inside temperature, °C.
 pub const TEMPERATURES: std::ops::RangeInclusive<f64> = -60.0..=120.0;
@@ -338,6 +564,21 @@ pub const TEMPERATURES: std::ops::RangeInclusive<f64> = -60.0..=120.0;
 pub struct HeaterNeed {
     pub min_ambient: Celsius,
     pub min_inside: Celsius,
+}
+
+/// Most characters of what an other load is.
+pub const MAX_LOAD_WORDS: usize = 80;
+/// Most other loads an enclosure has.
+pub const MAX_OTHER_LOADS: usize = 100;
+
+/// Heat in an enclosure that no device of the project gives off, typed with a few words of what it is.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct OtherLoad {
+    /// `Customer's modem`; left out when not said.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub what: Option<crate::naming::text::Text<MAX_LOAD_WORDS>>,
+    pub heat_loss: Watts,
 }
 
 /// An enclosure's heat conditions. What is not typed follows the project's `power` defaults.
@@ -355,6 +596,10 @@ pub struct EnclosureHeat {
     /// Set when the enclosure is heated.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub heater: Option<HeaterNeed>,
+    /// Heat of what is not a device of the project, added to its devices'.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    #[merge(label = "other loads")]
+    pub other_loads: Vec<OtherLoad>,
 }
 
 impl EnclosureHeat {
@@ -366,6 +611,7 @@ impl EnclosureHeat {
                 "ambient" => v.ambient = None,
                 "inside limit" => v.inside_limit = None,
                 "heat transfer" => v.transfer = None,
+                "other loads" => v.other_loads = Vec::new(),
                 _ => v.heater = None,
             }
         }
@@ -389,6 +635,9 @@ impl EnclosureHeat {
         if one(EnclosureHeat { heater: self.heater, ..only() }) {
             out.push("heater");
         }
+        if one(EnclosureHeat { other_loads: self.other_loads.clone(), ..only() }) {
+            out.push("other loads");
+        }
         out
     }
 
@@ -403,6 +652,12 @@ impl EnclosureHeat {
             && !(k.is_finite() && k > 0.0 && k <= MAX_WATTS_PER_KELVIN)
         {
             return Some(format!("its heat transfer must be more than 0 and at most {MAX_WATTS_PER_KELVIN} W/K"));
+        }
+        if self.other_loads.len() > MAX_OTHER_LOADS {
+            return Some(format!("it has at most {MAX_OTHER_LOADS} other loads"));
+        }
+        if self.other_loads.iter().any(|l| !(l.heat_loss.0.is_finite() && (0.0..=MAX_WATTS).contains(&l.heat_loss.0))) {
+            return Some(format!("the heat loss of each other load must be 0 to {MAX_WATTS} W"));
         }
         None
     }

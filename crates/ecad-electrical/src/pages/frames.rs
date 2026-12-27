@@ -30,9 +30,6 @@ pub const THIN_WEIGHT: u16 = 25;
 /// Refusal of an edit of the frame.
 pub const DERIVED: &str = "The sheet frame is derived; change it in Project settings or the page's Sheet.";
 
-/// Most issued revisions the title block lists.
-pub const TABLE_ROWS: usize = 7;
-
 /// Project property keys the title block shows.
 pub const TITLE: &str = "title";
 
@@ -101,7 +98,7 @@ pub struct FrameInput {
     pub next_page: Option<PageId>,
     pub next: String,
     pub total: String,
-    /// Newest issued first, at most [`TABLE_ROWS`]: each row's values in [`Self::rev_columns`]
+    /// Newest issued first, as many as the block's table has rows: each row's values in [`Self::rev_columns`]
     /// order.
     pub revisions: Vec<Vec<String>>,
     /// The project's revision columns.
@@ -172,7 +169,7 @@ impl FrameInput {
             drawing_number: prop(DRAWING_NUMBER),
             status: prop(STATUS),
             page_title: doc.pages().get(&page).map(|p| p.title.to_string()).unwrap_or_default(),
-            // Stored as entry keys of the project's list; the title block shows codes.
+            // Stored as entry keys of the project's list; the title block shows tags.
             function: crate::locations::designations::shown_text(
                 doc,
                 crate::locations::designations::Aspect::Function,
@@ -287,6 +284,12 @@ pub fn touched_by(effect: &ecad_model::document::effect::Effect<'_>, page: PageI
         // The frame style choice, and any frame or text style record (the frame's
         // look and its texts' styles).
         Effect::Prop { object: ObjectRef::Project | ObjectRef::Standard, key, .. } if key.raw == ecad_model::document::sheet::FRAME_STYLE_KEY => true,
+        // The built-in title block's rows and columns.
+        Effect::Prop { object: ObjectRef::Project | ObjectRef::Standard, key, .. }
+            if crate::defaults::pages::TITLE_BLOCK_ENTRIES.iter().any(|e| e.key == key.raw) =>
+        {
+            true
+        }
         // The watermark, the print date, how dates read and which clouds are shown.
         Effect::Prop { object: ObjectRef::Project | ObjectRef::Standard, key, .. }
             if [&print::DRAFT, &print::DRAFT_TEXT, &print::PRINT_DATE, &print::DATE_FORMAT, &print::CURRENT_CLOUDS]
@@ -312,7 +315,7 @@ pub fn touched_by(effect: &ecad_model::document::effect::Effect<'_>, page: PageI
         // The location of a report's page is its report's.
         Effect::Report => true,
         // An issue (the Rev box and the table), the project's info, the project's
-        // default, or a code the block shows renamed
+        // default, or a tag the block shows renamed
         Effect::Project { before, after } if crate::releases::revisions::issue_changed(before, after) || before.info != after.info => true,
         Effect::Project { before, after } => crate::locations::designations::Aspect::ALL
             .into_iter()

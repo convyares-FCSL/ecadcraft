@@ -1,5 +1,5 @@
 //! The Symbol level of Properties: this one drawing of the selected device. Its symbol and library update,
-//! Placement (position, rotation and mirror read from the drawing; the lock that keeps it in place; its variant, others not available yet), Texts (per
+//! Placement (position, rotation and mirror read from the drawing; the lock that keeps it in place; its variant), Texts (per
 //! text: shown, its position as one box that reads the stored anchor with a list to change it, and its size from
 //! the standard, with Reset to standard), Connections (each connection point drawn here, its wire and what else is
 //! on it), Connection points ([`super::points`]), the contact table under a coil, Line and colour (folded), and the checks about this symbol. With no
@@ -186,8 +186,7 @@ pub(crate) fn show(ui: &mut egui::Ui, cx: &mut Cx<'_>, out: &mut Vec<InspectorAc
                     );
                 }
             }
-            w::read(ui, tr!("inspector.layout_tab.variant"), &d.symbol_name, "ecad.inspector.layout.variant")
-                .on_hover_text(tr!("inspector.layout_tab.other_variants_not_available_yet"));
+            w::read(ui, tr!("inspector.layout_tab.variant"), &d.symbol_name, "ecad.inspector.layout.variant");
             let mut locked = d.locked;
             let label = tr!("inspector.layout_tab.lock");
             let says = if d.locked { tr!("inspector.symbol.stays_where_it_is") } else { tr!("inspector.symbol.can_be_moved") };

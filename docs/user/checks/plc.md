@@ -80,7 +80,7 @@ input or output.
 **Fine.** Channel 3 of -N01S01 at 110/B4. **Not fine.** It is at 112/C2 too: `-N01S01 channel 3 is drawn twice (110/B4, 112/C2)`.
 
 **To put it right.** **Move to free channel** gives the second one the next free channel of the slot. Or delete it, and use a
-[continuation arrow](../wires.md) to carry the wire to the other page.
+[reference arrow](../wires.md) to carry the wire to the other page.
 
 **Settings.** None of its own.
 

@@ -152,8 +152,8 @@ impl Workspace {
             Workspace::Draw => &[Tab::Page, Tab::Pages, Tab::Check, Tab::View],
             Workspace::Panels => &[Tab::PanelsManager, Tab::Layout, Tab::ThreeD, Tab::View],
             Workspace::Devices => &[Tab::Devices, Tab::PartsList, Tab::Structure, Tab::View],
-            Workspace::Terminals => &[Tab::Strips, Tab::Bridges, Tab::View],
-            Workspace::Plc => &[Tab::Cards, Tab::Network, Tab::View],
+            Workspace::Terminals => &[Tab::Strips, Tab::Bridges, Tab::TerminalList, Tab::Connectors, Tab::View],
+            Workspace::Plc => &[Tab::Cards, Tab::IoList, Tab::Network, Tab::View],
             Workspace::Wiring => &[Tab::Wires, Tab::Cables, Tab::Potentials, Tab::View],
             Workspace::Calculations => &[Tab::Power, Tab::Heat, Tab::View],
             Workspace::Release => &[Tab::Publish, Tab::Revisions, Tab::Checks, Tab::View],
@@ -194,7 +194,13 @@ pub enum Tab {
     Structure,
     Strips,
     Bridges,
+    /// Terminals ▸ Terminal list: every terminal of every strip, with what lands on its clamps.
+    TerminalList,
+    /// Terminals ▸ Connectors: every pin, with what lands on its socket and its plug.
+    Connectors,
     Cards,
+    /// PLC ▸ I/O list: every channel of every slot.
+    IoList,
     Network,
     Wires,
     Cables,
@@ -229,6 +235,9 @@ impl Tab {
             Tab::Structure => tr!("shell.workspace.structure"),
             Tab::Strips => tr!("shell.workspace.strips"),
             Tab::Bridges => tr!("terminal_strips.strips.jumper_bars"),
+            Tab::TerminalList => tr!("printed.terminal_list"),
+            Tab::Connectors => tr!("library.browser.connectors"),
+            Tab::IoList => tr!("generated.io_list"),
             Tab::Cards => tr!("shell.workspace.plc_tab"),
             Tab::Network => tr!("page_types.network"),
             Tab::Wires => tr!("devices.renumber_dialog.wires"),
@@ -433,6 +442,8 @@ pub struct ShellState {
     pub text_panel: bool,
     /// Publish's Text weight: sheet text printed and exported in its font's regular face instead of semi-bold.
     pub print_regular_text: bool,
+    /// What the Print window was last printed with, on this computer.
+    pub print: crate::publish::to_printer::Choice,
     /// The sheet the page is drawn on (`ui.sheet`), per person: Paper, Follow
     /// (the interface theme) or Dark; the screen only.
     pub sheet: crate::canvas::Sheet,
@@ -449,9 +460,12 @@ pub struct ShellState {
     pub interface_scale: f32,
     /// The interface language (`ui.language`, Settings ▸ Appearance), per computer.
     pub language: crate::languages::Language,
-    /// Where Settings opens with a project open (`ui.settingsopens`, Settings ▸ Appearance), per computer. From Home,
-    /// with no project, it opens Appearance.
-    pub settings_opens: SettingsOpens,
+    /// Where Settings opens (`ui.settingsopens`, Settings ▸ Appearance), per computer.
+    pub settings_open_at: SettingsOpens,
+    /// The section of Settings used last, by its [`crate::settings::Section::name`]; empty before the first.
+    pub settings_section: String,
+    /// Settings' list shows what is under Advanced.
+    pub settings_advanced: bool,
     /// How a list longer than its room is shown (`ui.longlists`, Settings ▸ Appearance), per computer.
     pub long_lists: LongLists,
     /// The folder new projects go in (Settings ▸ Projects and copies), per computer; empty for ECAD's own.
@@ -507,6 +521,7 @@ impl Default for ShellState {
             companion: None,
             text_panel: false,
             print_regular_text: false,
+            print: Default::default(),
             sheet: crate::canvas::Sheet::Paper,
             grid: true,
             grid_lines: false,
@@ -514,7 +529,9 @@ impl Default for ShellState {
             theme: Theme::Dark,
             interface_scale: 1.0,
             language: crate::languages::Language::Auto,
-            settings_opens: SettingsOpens::ProjectInfo,
+            settings_open_at: SettingsOpens::default(),
+            settings_section: String::new(),
+            settings_advanced: false,
             long_lists: LongLists::Pages,
             projects_folder: String::new(),
             copies_kept: ecad_engine::copies::DAYS,
@@ -792,27 +809,27 @@ impl LongLists {
     }
 }
 
-/// Where Settings opens with a project open: Project info, or the section used last.
+/// Where Settings opens: at the everyday settings, or at the section used last (the everyday settings the first time).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum SettingsOpens {
+    Everyday,
     #[default]
-    ProjectInfo,
     LastUsed,
 }
 
 impl SettingsOpens {
-    pub const ALL: [SettingsOpens; 2] = [SettingsOpens::ProjectInfo, SettingsOpens::LastUsed];
+    pub const ALL: [SettingsOpens; 2] = [SettingsOpens::Everyday, SettingsOpens::LastUsed];
 
     /// The word `ui.settingsopens` takes.
     pub fn word(self) -> &'static str {
         match self {
-            SettingsOpens::ProjectInfo => "project",
+            SettingsOpens::Everyday => "everyday",
             SettingsOpens::LastUsed => "last",
         }
     }
 
-    /// `project` or `last` (any case).
+    /// `everyday` or `last` (any case).
     pub fn parse(w: &str) -> Option<SettingsOpens> {
         Self::ALL.into_iter().find(|s| s.word().eq_ignore_ascii_case(w.trim()))
     }
@@ -820,7 +837,7 @@ impl SettingsOpens {
     /// Its name in Settings ▸ Appearance.
     pub fn name(self) -> &'static str {
         match self {
-            SettingsOpens::ProjectInfo => tr!("settings.appearance.opens_project_info"),
+            SettingsOpens::Everyday => tr!("settings.appearance.opens_everyday"),
             SettingsOpens::LastUsed => tr!("settings.appearance.opens_last_used"),
         }
     }

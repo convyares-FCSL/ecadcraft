@@ -216,10 +216,10 @@ As in [`layout.md`](layout.md), and:
 - Reference texts are derived, never stored; editing one is refused. A reference reads from the frame of each
   end's own page, in the project's reference style (a new project uses `105/B3`). An orphan reads `?`.
 - References are by ID, never by tag or page name.
-- A panel layout page is `PageKind::PanelLayout { enclosure, scale }`: what it shows is data on the page, never
-  inferred from its type or contents. One page per enclosure, at most one enclosure per location entry. The
+- A panel layout page is `PageKind::PanelLayout { enclosure, scale, view }`: what it shows is data on the page, never
+  inferred from its type or contents. One overview page per enclosure and any number of others, at most one enclosure per location entry. The
   scale is `1:n` from a fixed list (1, 2, 2.5, 4, 5, 10, 20). Every position on the page is in millimetres on one
-  face (plate or door) from its bottom-left corner, so a new scale moves nothing stored. Nothing is refused for
+  face from its bottom-left corner, so a new scale moves nothing stored. Nothing is refused for
   being off a face, over a run or past a rail's end: Checks lists it.
 
 ## 14. History, branches and releases
@@ -243,7 +243,7 @@ As in [`layout.md`](layout.md), and:
   the default answer is Leave; JSON calls never prompt.
 - The project's locations and functions are two trees. An entry stores its own level and its parent; the full
   designation is derived, shown everywhere and never stored, so a rename or a move changes one entry. Each change is
-  an op on one entry. A code is unique under its parent; there are no kinds of entry and no stored order.
+  an op on one entry. A tag is unique under its parent; there are no kinds of entry and no stored order.
 - A symbol's tag shows its location or function only where the symbol's box, or else its page, says another; the project
   chooses the full designation, the last level or none for each. Every other text gives the full designation.
 - A connector is one device; its two halves are told apart by their keys, written `-X10.S` and `-X10.P`.

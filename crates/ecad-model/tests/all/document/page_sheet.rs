@@ -63,13 +63,13 @@ fn a_pages_type_comes_from_its_property_its_kind_or_schematic() {
     for k in ["cover", "revisions", "contents"] {
         assert_eq!(derived_page_type(PageKind::generated(GenKind::parse(k).unwrap())), "front", "{k}");
     }
-    for k in ["terminal_blocks", "plcnodes", "iolist", "report"] {
+    for k in ["terminal_blocks", "plcnodes", "iotest", "report"] {
         assert_eq!(derived_page_type(PageKind::generated(GenKind::parse(k).unwrap())), "report", "{k}");
     }
     let ledger = Ledger::new(1);
     let doc = ledger.document();
     let mut page = ecad_model::Page::titled("p").unwrap();
-    page.kind = PageKind::generated(GenKind::IoList);
+    page.kind = PageKind::generated(GenKind::IoTest);
     page.page_type = Some(StyleRef::Own(0xff));
     assert_eq!(page_type_of(doc, &page), StyleRef::Builtin("report".into()), "a type that does not exist reads as absent");
     page.page_type = StyleRef::builtin("panel");

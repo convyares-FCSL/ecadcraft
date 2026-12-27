@@ -13,13 +13,15 @@
 //! This module intentionally contains **no** file writing, project reading or clock: the engine
 //! builds and writes the release folder and records the issue.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use ecad_model::document::project::ChecksLeftOut;
 use ecad_model::naming::numbering::Places;
-use ecad_model::{Document, GenKind, Op, PageId, Transaction};
+use ecad_model::objects::report;
+use ecad_model::{Document, GenKind, Op, PageId, ReportId, Transaction};
 
 use crate::checks::{Check, Kind, Listed, Sentence, Severity};
+use crate::reports::kept::ReportModels;
 use crate::reports::{Cell, Table};
 
 ecad_model::word_enum! {
@@ -62,10 +64,12 @@ pub(crate) const MAX_STEM: usize = 80;
 pub const DEFAULT_ROWS: usize = 50;
 pub const MAX_ROWS: usize = 2000;
 
-/// Said by the slots for a project with no strips, loose wires or cables.
+/// Said by the slots for a project with no strips, devices, loose wires, cables or connectors.
 pub const NO_STRIPS: &str = "No terminal strips in this project.";
+pub(crate) const NO_DEVICES: &str = "No devices in this project.";
 pub(crate) const NO_WIRES: &str = "No loose wires in this project.";
 pub(crate) const NO_CABLES: &str = "No cables in this project.";
+pub(crate) const NO_CONNECTORS: &str = "No connectors in this project.";
 /// Said for a project that was never saved.
 pub const NEEDS_FILE: &str = "The project has no file yet: use Save As first, so the revision is kept with it and the folder has a place.";
 
@@ -259,7 +263,7 @@ pub fn unchanged_since<'a>(doc: &Document, head: u64, tx: impl Fn(u64) -> Option
                 ecad_model::Project { revisions: Vec::new(), ..before.clone() } == ecad_model::Project { revisions: Vec::new(), ..after.clone() }
             }
             Op::CreateOutputSet { .. } | Op::DeleteOutputSet { .. } | Op::ModifyOutputSet { .. } | Op::SetOutputPage { .. } => true,
-            _ => false,
+            op => crate::releases::revisions::only_ticks_a_report(op),
         })
     };
     let mut seq = at.saturating_add(2);
@@ -281,40 +285,33 @@ pub fn nothing_changed<'a>(doc: &Document, head: u64, tx: impl Fn(u64) -> Option
 
 // ---------------------------------------------------------------- slots
 
+/// Terminal plan, when the project has strips.
+fn terminal_block_plan(_: &Document, o: &ReportModels) -> Option<Table> {
+    (!o.strips.is_empty()).then(|| o.terminal_block_plan_csv(None))
+}
+
+/// Cable schedule, when the project has cables.
+fn cable_schedule(_: &Document, o: &ReportModels) -> Option<Table> {
+    (o.cable_count() > 0).then(|| o.cable_schedule_csv())
+}
+
+/// Where the rows of a list of the folder come from.
+#[derive(Clone, Copy)]
+pub enum Rows {
+    /// The ready-made report, as the project has it. Written while it is ticked for a release.
+    Report(ReportId),
+    /// A list that is drawn, not a report: always written.
+    Drawn(fn(&Document, &ReportModels) -> Option<Table>),
+}
+
 /// A generated list of the folder.
 pub struct Slot {
     pub id: &'static str,
     /// After `<stem> Rev B`.
     pub suffix: &'static str,
-    /// The table, or `None` with [`Slot::missing_why`] when the project gives none.
-    pub build: fn(&Document, &crate::reports::kept::ReportModels) -> Option<Table>,
+    pub rows: Rows,
+    /// Why there is no list, when the project has nothing to put in it.
     pub missing_why: &'static str,
-}
-
-/// The ready-made parts list, as the project has it.
-fn bom(doc: &Document, o: &crate::reports::kept::ReportModels) -> Option<Table> {
-    o.listed(doc, ecad_model::objects::report::PARTS_LIST).map(|l| l.file_table())
-}
-/// The ready-made wire list, as the project has it.
-fn wires(doc: &Document, o: &crate::reports::kept::ReportModels) -> Option<Table> {
-    o.listed(doc, ecad_model::objects::report::WIRE_LIST).map(|l| l.file_table())
-}
-/// The ready-made list of the wire types, when the project has a wire to cut.
-fn wire_types(doc: &Document, o: &crate::reports::kept::ReportModels) -> Option<Table> {
-    let has_wires = o.wires_unordered().any(|w| crate::reports::wire_types::is_cut(doc, w.conductor));
-    has_wires.then(|| o.listed(doc, ecad_model::objects::report::WIRE_TYPES).map(|l| l.file_table())).flatten()
-}
-/// The ready-made cable list, as the project has it.
-fn cables(doc: &Document, o: &crate::reports::kept::ReportModels) -> Option<Table> {
-    o.listed(doc, ecad_model::objects::report::CABLE_LIST).map(|l| l.file_table())
-}
-/// Terminal plan, when the project has strips.
-fn terminal_block_plan(_: &Document, o: &crate::reports::kept::ReportModels) -> Option<Table> {
-    (!o.strips.is_empty()).then(|| o.terminal_block_plan_csv(None))
-}
-/// Cable schedule, when the project has cables.
-fn cable_schedule(_: &Document, o: &crate::reports::kept::ReportModels) -> Option<Table> {
-    (o.cable_count() > 0).then(|| o.cable_schedule_csv())
 }
 
 impl Slot {
@@ -322,25 +319,112 @@ impl Slot {
     pub fn name(&self) -> &'static str {
         self.suffix.trim_start().trim_end_matches(".csv")
     }
+
+    /// The table, or `None` with [`Slot::missing_why`] when the project gives none.
+    pub fn table(&self, doc: &Document, o: &ReportModels) -> Option<Table> {
+        match self.rows {
+            Rows::Report(id) if slot_gives(self, doc) => o.listed(doc, id).map(|l| l.file_table()),
+            Rows::Report(_) => None,
+            Rows::Drawn(build) => build(doc, o),
+        }
+    }
 }
 
 /// The lists again as one Excel workbook, a sheet for each: its id, and what its name ends with ([`Slot::suffix`]).
 pub const WORKBOOK: (&str, &str) = ("lists-excel", " lists.xlsx");
 
 /// The generated lists, in folder order. The book, `checks` and the manifest are always written.
-pub const LISTS: [Slot; 9] = [
-    Slot { id: "bom", suffix: " BOM.csv", build: bom, missing_why: "" },
-    Slot { id: "wires", suffix: " wires.csv", build: wires, missing_why: "" },
-    Slot { id: "wire-types", suffix: " wire types.csv", build: wire_types, missing_why: NO_WIRES },
-    Slot { id: "cables", suffix: " cables.csv", build: cables, missing_why: "" },
-    Slot { id: "terminal-block-plan", suffix: " terminal plan.csv", build: terminal_block_plan, missing_why: NO_STRIPS },
-    Slot { id: "cable-schedule", suffix: " cable schedule.csv", build: cable_schedule, missing_why: NO_CABLES },
+pub const LISTS: [Slot; 12] = [
+    Slot { id: "bom", suffix: " BOM.csv", rows: Rows::Report(report::PARTS_LIST), missing_why: "" },
+    Slot { id: "devices", suffix: " devices.csv", rows: Rows::Report(report::DEVICE_LIST), missing_why: NO_DEVICES },
+    Slot { id: "wires", suffix: " wires.csv", rows: Rows::Report(report::WIRE_LIST), missing_why: "" },
+    Slot { id: "wire-types", suffix: " wire types.csv", rows: Rows::Report(report::WIRE_TYPES), missing_why: NO_WIRES },
+    Slot { id: "cables", suffix: " cables.csv", rows: Rows::Report(report::CABLE_LIST), missing_why: "" },
+    Slot { id: "terminals", suffix: " terminals.csv", rows: Rows::Report(report::TERMINAL_LIST), missing_why: NO_STRIPS },
+    Slot { id: "terminal-block-plan", suffix: " terminal plan.csv", rows: Rows::Drawn(terminal_block_plan), missing_why: NO_STRIPS },
+    Slot { id: "cable-schedule", suffix: " cable schedule.csv", rows: Rows::Drawn(cable_schedule), missing_why: NO_CABLES },
+    Slot { id: "connector-plan", suffix: " connector plan.csv", rows: Rows::Report(report::CONNECTOR_PLAN), missing_why: NO_CONNECTORS },
     // ` IO list.csv` (a `/` cannot be in a file name).
     // The node overview, before the I/O list in the book.
-    Slot { id: "plc-nodes", suffix: " PLC nodes.csv", build: plc_nodes, missing_why: crate::plc::sheets::NO_NODES },
-    Slot { id: "io-list", suffix: " IO list.csv", build: io_list, missing_why: crate::plc::iolist::NO_SLOTS },
-    Slot { id: "io-test", suffix: " IO test sheet.csv", build: io_test, missing_why: crate::plc::iolist::NO_SLOTS },
+    Slot { id: "plc-nodes", suffix: " PLC nodes.csv", rows: Rows::Drawn(plc_nodes), missing_why: crate::plc::sheets::NO_NODES },
+    Slot { id: "io-list", suffix: " IO list.csv", rows: Rows::Report(report::IO_LIST), missing_why: crate::plc::iolist::NO_SLOTS },
+    Slot { id: "io-test", suffix: " IO test sheet.csv", rows: Rows::Drawn(io_test), missing_why: crate::plc::iolist::NO_SLOTS },
 ];
+
+/// The slot of the reports a release writes that have none of their own in [`LISTS`].
+pub const OTHER_REPORT: &str = "report";
+
+/// Why a report's list is left out while its tick is off.
+pub const NOT_TICKED: &str = "Not ticked.";
+
+/// A list of the project a release can write: one of [`LISTS`], or another report.
+pub struct ReleaseList {
+    /// Its slot: that of [`LISTS`], else [`OTHER_REPORT`].
+    pub id: &'static str,
+    /// The report it is, with its name; `None` for a drawn list.
+    pub report: Option<(ReportId, String)>,
+    /// Whether a release writes it.
+    pub ticked: bool,
+    /// Its file's name after `<stem> Rev B`.
+    pub suffix: String,
+    slot: Option<&'static Slot>,
+}
+
+impl ReleaseList {
+    /// What its sheet of the workbook is called.
+    pub fn name(&self) -> &str {
+        self.suffix.trim_start().trim_end_matches(".csv")
+    }
+
+    /// Whether the project has something to put in it.
+    pub fn gives(&self, doc: &Document) -> bool {
+        self.slot.is_none_or(|s| slot_gives(s, doc))
+    }
+
+    pub fn missing_why(&self) -> &'static str {
+        self.slot.map_or("", |s| s.missing_why)
+    }
+
+    /// The table, or `None` with [`ReleaseList::missing_why`] when the project gives none.
+    pub fn table(&self, doc: &Document, o: &ReportModels) -> Option<Table> {
+        match (self.slot, &self.report) {
+            (Some(slot), _) => slot.table(doc, o),
+            (None, Some((id, _))) => o.listed(doc, *id).map(|l| l.file_table()),
+            (None, None) => None,
+        }
+    }
+}
+
+/// Every list a release of `doc` can write, ticked or not: [`LISTS`] in folder order, then the other reports.
+pub fn lists(doc: &Document) -> Vec<ReleaseList> {
+    let of = |slot: &'static Slot| {
+        let report = match slot.rows {
+            Rows::Report(id) => report::report(doc, id).map(|r| (id, r)),
+            Rows::Drawn(_) => None,
+        };
+        ReleaseList {
+            id: slot.id,
+            ticked: report.as_ref().is_none_or(|(id, r)| r.released(*id)),
+            report: report.map(|(id, r)| (id, r.name.to_string())),
+            suffix: slot.suffix.to_string(),
+            slot: Some(slot),
+        }
+    };
+    let mut out: Vec<ReleaseList> = LISTS.iter().map(of).collect();
+    // No two files of the folder have one name, whatever case they are typed in.
+    let mut taken: BTreeSet<String> = out.iter().map(|l| l.suffix.to_lowercase()).collect();
+    taken.extend([" checks.csv".to_string(), String::new()]);
+    for (id, r) in crate::reports::commands::report::in_order(doc) {
+        if out.iter().any(|l| l.report.as_ref().is_some_and(|(have, _)| *have == id)) {
+            continue;
+        }
+        let stem = clean_stem(r.name.as_str());
+        let numbered = (2u32..).map(|n| format!(" {stem} {n}.csv"));
+        let suffix = std::iter::once(format!(" {stem}.csv")).chain(numbered).find(|s| taken.insert(s.to_lowercase())).unwrap_or_default();
+        out.push(ReleaseList { id: OTHER_REPORT, report: Some((id, r.name.to_string())), ticked: r.released(id), suffix, slot: None });
+    }
+    out
+}
 
 /// Whether a report page of `kind` has rows a file can hold: the cover and the network page are drawings.
 pub fn page_has_rows(kind: GenKind) -> bool {
@@ -352,9 +436,7 @@ pub fn page_has_rows(kind: GenKind) -> bool {
 ///
 /// # Errors
 /// Why there is no table: the project has nothing to list, or the page has no rows.
-pub fn page_table(
-    doc: &Document, page: PageId, o: &crate::reports::kept::ReportModels,
-) -> Result<(std::borrow::Cow<'static, str>, Table), &'static str> {
+pub fn page_table(doc: &Document, page: PageId, o: &ReportModels) -> Result<(std::borrow::Cow<'static, str>, Table), &'static str> {
     use crate::pages::generated::{Laid, kind_of, strip_of};
     const NO_ROWS: &str = "This page has no rows to export.";
     let kind = kind_of(doc, page).ok_or(NO_ROWS)?;
@@ -362,12 +444,11 @@ pub fn page_table(
         GenKind::Cover | GenKind::Network => return Err(NO_ROWS),
         GenKind::TerminalBlocks => "terminal-block-plan",
         GenKind::PlcNodes => "plc-nodes",
-        GenKind::IoList => "io-list",
         GenKind::IoTest => "io-test",
         GenKind::Report => {
             const GONE: &str = "The report this page shows is no longer in the project.";
             let id = doc.pages().get(&page).and_then(|p| p.kind.report()).ok_or(GONE)?;
-            let name = ecad_model::objects::report::report(doc, id).ok_or(GONE)?.name.to_string();
+            let name = report::report(doc, id).ok_or(GONE)?.name.to_string();
             return o.listed(doc, id).map(|l| (name.into(), l.file_table())).ok_or(GONE);
         }
         GenKind::Contents => return Ok(("Contents".into(), laid_table(Laid::of(doc, page, kind, Some(o))))),
@@ -376,7 +457,7 @@ pub fn page_table(
     let slot = LISTS.iter().find(|s| s.id == slot).ok_or(NO_ROWS)?;
     let table = match strip_of(doc, page) {
         Some(strip) => Some(o.terminal_block_plan_csv(Some(strip))),
-        None => (slot.build)(doc, o),
+        None => slot.table(doc, o),
     };
     table.map(|t| (slot.name().into(), t)).ok_or(slot.missing_why)
 }
@@ -408,27 +489,24 @@ fn laid_table(l: crate::pages::generated::Laid) -> Table {
 }
 
 /// PLC nodes list, when the project has a node or a slot.
-fn plc_nodes(doc: &Document, o: &crate::reports::kept::ReportModels) -> Option<Table> {
+fn plc_nodes(doc: &Document, o: &ReportModels) -> Option<Table> {
     crate::plc::sheets::node_csv(doc, &o.plc)
 }
 
-/// I/O list, when the project has a slot with channels.
-fn io_list(doc: &Document, o: &crate::reports::kept::ReportModels) -> Option<Table> {
-    crate::plc::iolist::csv_table(doc, &o.plc)
-}
-
 /// I/O test sheet, when it has a channel to test.
-fn io_test(doc: &Document, o: &crate::reports::kept::ReportModels) -> Option<Table> {
+fn io_test(doc: &Document, o: &ReportModels) -> Option<Table> {
     crate::plc::testsheet::csv_table(doc, &o.plc)
 }
 
 /// Whether `slot` gives a list for `doc` (the check's Writes line, before anything is built):
-/// Lists only when the project has strips or cables.
+/// Lists only when the project has something to put in them.
 pub fn slot_gives(slot: &Slot, doc: &Document) -> bool {
     match slot.id {
-        "terminal-block-plan" => doc.devices().keys().any(|c| crate::terminal_strips::strip_of(doc, *c).is_some()),
+        "devices" => !doc.devices().is_empty(),
+        "terminals" | "terminal-block-plan" => doc.devices().keys().any(|c| crate::terminal_strips::strip_of(doc, *c).is_some()),
         "wire-types" => doc.wires().keys().any(|w| crate::reports::wire_types::is_cut(doc, *w)),
         "cable-schedule" => !doc.cables().is_empty(),
+        "connector-plan" => crate::reports::connector_plan::connectors(doc).next().is_some(),
         "io-list" | "io-test" => doc.devices().keys().any(|c| crate::plc::node::has_channels(doc, *c)),
         "plc-nodes" => doc.devices().values().any(crate::plc::is_plc),
         _ => slot.missing_why.is_empty(),
@@ -436,6 +514,6 @@ pub fn slot_gives(slot: &Slot, doc: &Document) -> bool {
 }
 
 /// The tags of the cables in `fan` that still exist (a release manifest's `cable_views`).
-pub fn fan_tags(doc: &Document, fan: &std::collections::BTreeSet<ecad_model::CableId>) -> Vec<String> {
+pub fn fan_tags(doc: &Document, fan: &BTreeSet<ecad_model::CableId>) -> Vec<String> {
     fan.iter().filter(|k| doc.cables().contains_key(k)).map(|k| crate::cables::cable_title(doc, *k)).collect()
 }

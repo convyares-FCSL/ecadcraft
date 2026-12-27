@@ -14,8 +14,7 @@ placed, so a project never depends on a library file.
   **Symbol from drawing** (drawn lines on a page become a device with that drawing), **Find symbol**.
 - **Search**, at the left of the filter row: "Find a symbol by name, tag letter or pin". A family word finds a family:
   `protection`, `sensors`, `connectors`, `plc`.
-- **Filters**: **Source** (All, Built-in, Project) works; Poles, Contact, Standard and Manufacturer are
-  greyed with their reason.
+- **Source**, beside the search, shows All, the Built-in symbols or the Project's own.
 - **The category tree** at the left, with the sources and their counts at its foot (**IEC
   built-in**, read-only, and **This project**). Tiles are grouped under their category; hover a
   tile for its connection points and text slots.
@@ -25,8 +24,8 @@ placed, so a project never depends on a library file.
   the Library on its symbols.
 
 **Parts** lists the parts this project uses, read from its devices and enclosures: manufacturer, part
-number, description, how many use it, its size and which tags use it. It is not a catalogue yet and says
-so: a part is typed on its device, in Properties under Parts (BOM), and nothing is made or changed here.
+number, description, how many use it, its size and which tags use it. It is not a
+catalogue: a part is typed on its device, in Properties under Parts (BOM), and nothing is made or changed here.
 A device with no manufacturer part number is not listed; the panel's head counts them.
 
 ## Built-in symbols
@@ -37,7 +36,7 @@ change-over, 1- to 4-pole power contacts), a main isolator (switch-disconnector,
 banks, power supplies, push buttons and switches (proximity, float, roller, interlock), lamps,
 motors (3-phase, single-phase and DC), a transformer, solenoid valves, a thermocouple and a heater, SSRs, terminal blocks,
 connector halves (plain, D-sub, M12) and RJ45 and USB bulkheads, PLC slot bodies and channels, and
-the continuation arrow. The **Built-in** filter shows how many there are.
+the reference arrow. The **Built-in** filter shows how many there are.
 
 Symbols are drawn at the size they print on A3, matched to printed reference schematics. A contact, coil, lamp or
 push button is 10 mm from connection point to connection point, with poles 5 mm apart. A breaker (MCB, motor
@@ -69,8 +68,9 @@ its current setting range (`2.5–4 A, 50 kA`), and takes a rated current, trip 
 
 1. **Library ▸ Symbol** (in the ribbon's New group). The builder opens on an empty sheet with a grid. The right panel's
    **Before it can be placed** list shows what is missing.
-2. **Draw** (D): Line, Polyline, Rectangle, Circle, Arc. **Line** takes two clicks for one line (as in
-   Title blocks); **Polyline** chains corners until Enter. **Text** (T) adds fixed text such as a
+2. **Draw** (D): Line, Polyline, Rectangle, Circle, Arc, the tools of a page: they ask the same at the foot of the
+   sheet, and a click on an option there, or its letter, answers. **Line** takes two clicks for one line;
+   **Polyline** goes on until Enter. **Text** (T) adds fixed text such as a
    heading.
 3. **Connection point** (C): click where a wire lands, usually a lead's end. A point goes on the
    5 mm grid; a click off it is refused at the cursor. Type a label (`L+`, `PE`) or press Enter
@@ -90,15 +90,21 @@ its current setting range (`2.5–4 A, 50 kA`), and takes a rated current, trip 
 The builder's strip has **Select** (V) and the tools above, with Snap, Grid and Ortho at its foot;
 the builder always snaps to its grid. Ctrl+Z and Ctrl+Y undo and redo inside the draft.
 
-**Modify** (M; again for the next tool, or point at the button for the list) changes what is drawn:
+**Select** picks, and with Shift adds or takes away; a drag over nothing selects by a window, to the left also what it
+only touches. What is selected is dragged, moved with the arrow keys, turned (**R**), mirrored (**X**), duplicated (Ctrl+D)
+or deleted, and a single shape is stretched by its grips.
 
-- **Move**: click what to move, then where it goes; a drag with Select does the same.
-- **Rotate**, **Mirror X** and **Mirror Y**: click what to turn a quarter, or whose sides change places.
-- **Trim** and **Extend**: click the part to take off, or near the end to bring on to the next line.
-- **Align in a row** and **Align in a column**: click what stays, then each thing that lines up with it. A connection point stays on
-  the 5 mm grid.
-- **Array**: click a shape or a point, click where the next one goes, then type how many in all. Copied points take the next numbers.
-- **Match properties**: click a text, then the texts that take its height.
+**Modify** (M; again for the next tool, or point at the button for the list) changes what is drawn, as on a page and in the
+[title block editor](pages.md#title-blocks). With something selected a tool works on that and ends; with nothing selected, click what it is for,
+and the tool stays on:
+
+- **Move** and **Copy**: click what to move, then where it goes. **Copy** goes on until Enter.
+- **Rotate**, **Mirror X** and **Mirror Y**: a quarter turn, or the sides change places. **Mirror in a line** asks for the line.
+- **Trim** and **Extend**: click the part to take off, or near the end to bring on to the next line. The part is shown first.
+- **Align in a row** and **Align in a column**: the one on the left, or the upper one, stays, and the others line up with it. A
+  connection point stays on the 5 mm grid.
+- **Array**: rows and columns, or round a point: it asks how many and how far apart. Copied points take the next numbers.
+- **Match properties**: click a text, then the text that takes its height.
 - **Fillet** and **Chamfer**: click the two sides of a corner, then type the radius, or how far back to cut.
 
 **Drafts.** The builder keeps the draft while you work, also when you leave the Library or the
@@ -169,7 +175,6 @@ given one; a symbol with no type is listed under Other in the Symbol library.
 
 ## Limits
 
-- No shared library files: **Open .ecadlib** is greyed, and a symbol lives in the project that
+- No shared library files: a symbol lives in the project that
   made it.
-- There is no part catalogue yet: Parts only lists what the project uses, and **Part** is greyed.
-- Snippets and Makers are not built and are not shown.
+- There is no parts catalogue: Parts only lists what the project uses.

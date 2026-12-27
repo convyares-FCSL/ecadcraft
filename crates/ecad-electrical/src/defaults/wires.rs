@@ -373,6 +373,24 @@ pub static CABLE_FORM: Entry = Entry {
     project: ProjectSource::Property,
 };
 
+/// `wiring.cable_weight`: the line of a whole cable, against its cores' (a cable's bar on a terminal strip page too).
+pub static CABLE_WEIGHT: Entry = look("wiring.cable_weight", "Cable line weight", super::LINE_WEIGHT);
+
+/// `wiring.busbar_weight`: a busbar's line.
+pub static BUSBAR_WEIGHT: Entry = look("wiring.busbar_weight", "Busbar line weight", super::LINE_WEIGHT);
+
+/// `wiring.junction_dot`: how wide the dot is where a wire ends on another, and a jumper bar's.
+pub static JUNCTION_DOT: Entry = look("wiring.junction_dot", "Junction dot diameter", Kind::Length { min: 0.5, max: 3.0 });
+
+const fn look(key: &'static str, label: &'static str, kind: Kind) -> Entry {
+    Entry { key, label, group: "Wires", kind, slot: Slot::new(&crate::defaults::data::DATA), levels: SP, project: ProjectSource::Property }
+}
+
+/// The radius of the dot of a T, and of a jumper bar's, in `doc`'s drawing units.
+pub fn dot_radius(doc: &ecad_model::Document) -> f64 {
+    ecad_model::registry::resolve(doc, &JUNCTION_DOT, ecad_model::registry::Scope::project()).length(doc) / 2.0
+}
+
 /// How cable `k` is drawn: its own form, else the project's ([`CABLE_FORM`]).
 pub fn cable_form(doc: &ecad_model::Document, k: ecad_model::CableId) -> ecad_model::CableForm {
     doc.cables()
@@ -519,4 +537,7 @@ pub static ENTRIES: &[&Entry] = &[
     &CABLE_SLASH_TYPE,
     &CABLE_CORE_SIZE,
     &CABLE_TEXT_LEG_MIN,
+    &CABLE_WEIGHT,
+    &BUSBAR_WEIGHT,
+    &JUNCTION_DOT,
 ];

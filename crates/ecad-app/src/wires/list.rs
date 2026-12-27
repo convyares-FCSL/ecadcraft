@@ -34,6 +34,8 @@ pub struct RatingCopy {
     pub methods: Vec<&'static str>,
     /// The volt drop from the supply to the selected one, with the project and change count it is of.
     from_supply: Option<((u64, u64), ecad_electrical::circuits::RatedSubject, Option<super::rating::FromSupply>)>,
+    /// What the temperature inside the selected wire's enclosure rests on, in words.
+    heat: Option<(ecad_electrical::circuits::RatedSubject, String)>,
 }
 
 impl RatingCopy {
@@ -47,6 +49,17 @@ impl RatingCopy {
             let d = p.from_supply(s);
             (key, s, d.map(|d| super::rating::FromSupply::of(p.ledger.document(), d)))
         });
+        // A cable is rated at the air of its run, never at an enclosure's.
+        self.heat = s.and_then(|s| {
+            let ecad_electrical::circuits::RatedSubject::Wire(w) = s else { return None };
+            let f = p.power(|doc, view| ecad_electrical::panel::heat_facts::of_wire(doc, view.tree(), w))?;
+            Some((s, crate::power::heat_form::rests_on(&f)?))
+        });
+    }
+
+    /// What the temperature inside the enclosure of `s` rests on, if it is the selected one.
+    pub(crate) fn heat_of(&self, s: ecad_electrical::circuits::RatedSubject) -> Option<String> {
+        self.heat.as_ref().filter(|(on, _)| *on == s).map(|(_, words)| words.clone())
     }
 
     /// The volt drop from the supply to `s`, if it is the selected one.
@@ -396,6 +409,8 @@ pub struct WiresView {
     /// right panel's hints: "set here" or "from wire type").
     pub own: Vec<(bool, bool)>,
     seen: Option<(u64, u64)>,
+    /// The wire to pick once its row is there (Show row).
+    pub(crate) pending_select: Vec<ecad_model::WireId>,
     /// How many times the copy was taken (tests: the update map).
     pub copies: u64,
     /// The pages that show a wire list, and what each shows.
@@ -414,6 +429,7 @@ impl Default for WiresView {
             group_picked: false,
             gos: Vec::new(),
             own: Vec::new(),
+            pending_select: Vec::new(),
             seen: None,
             copies: 0,
             pages: Default::default(),
@@ -424,6 +440,15 @@ impl Default for WiresView {
 impl WiresView {
     /// Bring the copy up to date (only when the models were worked out again).
     pub fn sync(&mut self, serial: u64, doc: &ecad_model::Document, o: &ReportModels, writable: bool) {
+        self.read(serial, doc, o, writable);
+        let want: std::collections::BTreeSet<_> = std::mem::take(&mut self.pending_select).into_iter().collect();
+        if !want.is_empty() {
+            let found: Vec<usize> = self.source.ids.iter().enumerate().filter(|(_, w)| want.contains(w)).map(|(k, _)| k).collect();
+            self.table.go_to(&self.source, &found);
+        }
+    }
+
+    fn read(&mut self, serial: u64, doc: &ecad_model::Document, o: &ReportModels, writable: bool) {
         if self.source.writable != writable {
             self.source.writable = writable;
             self.table.update(&self.source, Changed::All);

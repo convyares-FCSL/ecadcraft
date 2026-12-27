@@ -67,7 +67,7 @@ their own id.
 | net / potential | réseau / potentiel | Netz / Potenzial | |
 | load (electrical) / a load (a consumer) | charge / récepteur | Last / Verbraucher | "last" (the latest) is letzte / zuletzt: German "Last" is always the load |
 | junction | jonction | Verbindungspunkt | |
-| continuation arrow | flèche de renvoi | Fortsetzungspfeil | |
+| reference arrow | flèche de renvoi | Verweispfeil | |
 | other end | autre extrémité | anderes Ende | not "andere Seite", which reads as a page |
 | caption | légende | Beschriftung | |
 | reference / cross-reference | référence / renvoi | Verweis / Querverweis | |
@@ -130,10 +130,6 @@ in a tool prompt's square brackets, ids with dots, product names. A trailing `�
 
 Buttons and commands: French infinitive ("Enregistrer"), German infinitive or noun ("Speichern"). Formal
 address: "vous", "Sie". Sentence case and punctuation as in the English. Short where the English is short.
-
-Work that is not built yet: "comes later" is "viendra plus tard" / "folgt später"; "comes with X" (it arrives
-with feature X) is "prévu avec X" / "folgt mit X", never "arrive avec" or "kommt mit". The makers that build a
-device from a few answers are "assistants" / "Assistenten", not manufacturers.
 
 The `?` that marks a doubtful value in Reports is a mark, not a question: French and German quote it,
 "marquées « ? »", "mit „?“ markiert", so it is not read as asking something.

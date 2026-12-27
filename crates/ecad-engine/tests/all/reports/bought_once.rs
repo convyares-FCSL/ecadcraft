@@ -142,6 +142,8 @@ fn count(doc: &Document, plans: &Strips) -> Count {
                 let length = if part.stock_length.is_some() { mm.ceil() } else { mm.round() };
                 out.buy(format!("run {}", id.hex()), None, at, &metres, length as u64);
             }
+            // A fitted plate is one piece.
+            (true, None) if it.is_fitted_plate() => out.buy(format!("fitted plate {}", id.hex()), None, at, part, 1000),
             (false, _) if part.on_bom == Some(OnBom::LeftOut) => {}
             _ => out.left_out.push((format!("run {}", id.hex()), Some(Object::PanelItem(*id)))),
         }
@@ -167,7 +169,7 @@ fn ferrules(doc: &Document, out: &mut Count) {
 }
 
 fn code(doc: &Document, l: &ecad_model::LocationId) -> Option<String> {
-    doc.project().locations.iter().find(|x| x.id == *l).map(|x| x.code.to_string())
+    doc.project().locations.iter().find(|x| x.id == *l).map(|x| x.tag.to_string())
 }
 
 fn device(doc: &Document, plans: &Strips, c: DeviceId, out: &mut Count) {
@@ -733,7 +735,7 @@ impl Hand {
     fn start(&mut self, h: &mut H) {
         self.log.run(h, "projectprops", json!({"location": "+CP1"}));
         for l in LOCATIONS {
-            self.log.run(h, "designationadd", json!({"aspect": "location", "code": l}));
+            self.log.run(h, "designationadd", json!({"aspect": "location", "tag": l}));
         }
         for symbol in ["coil", "coil", "motor3", "fusebank4", "fuse_terminal_block", "psu"] {
             let at = self.at();
@@ -937,6 +939,7 @@ impl Hand {
                         Run::Rail { .. } => Some("rail"),
                         Run::Trunking { .. } => Some("trunking"),
                         Run::Busbar { .. } => Some("panelbusbar"),
+                        Run::FittedPlate { .. } => Some("fittedplate"),
                         Run::CutOut { .. } | Run::Dimension { .. } => None,
                     };
                     p.ledger.document().panel_items().iter().filter_map(|(i, it)| Some((*i, of(&it.kind)?))).collect()
@@ -959,10 +962,21 @@ impl Hand {
                         }
                         (cmd, Some(i))
                     }
-                    _ => (if self.r.chance(50) { "rail" } else { "trunking" }, None),
+                    _ => (*self.r.one(&["rail", "rail", "trunking", "trunking", "fittedplate"]), None),
                 };
+                // A fitted plate is one piece of its size.
+                if let (true, Some(o)) = (cmd == "fittedplate", p.as_object_mut()) {
+                    o.remove("length");
+                    o.remove("stock_length");
+                    o.insert("size".into(), json!(self.r.one(&["200x100", "120x80"])));
+                }
                 match item {
                     Some(i) => p["item"] = json!(i.hex()),
+                    None if cmd == "fittedplate" => {
+                        p["location"] = json!("+CP1");
+                        p["face"] = json!("plate");
+                        p["at"] = json!([200, y]);
+                    }
                     None => {
                         p["location"] = json!("+CP1");
                         p["from"] = json!([20, y]);
@@ -998,10 +1012,10 @@ impl Hand {
                 self.log.run(h, "setlocation", json!({"device": d.hex(), "value": value}));
             }
             26 => {
-                let codes: Vec<String> = h.p(|p| p.ledger.document().project().locations.iter().map(|l| l.code.to_string()).collect());
+                let codes: Vec<String> = h.p(|p| p.ledger.document().project().locations.iter().map(|l| l.tag.to_string()).collect());
                 let from = self.r.one(&codes).clone();
                 let to = if from.ends_with('9') { from.trim_end_matches('9').to_string() } else { format!("{from}9") };
-                self.log.run(h, "designationedit", json!({"aspect": "location", "code": from, "to": to}));
+                self.log.run(h, "designationedit", json!({"aspect": "location", "tag": from, "to": to}));
             }
             27 => {
                 let (d, of) = (self.device(h), self.device(h));

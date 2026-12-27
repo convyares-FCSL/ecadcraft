@@ -218,7 +218,8 @@ pub fn verify_page_pending(
     }
     // Wire labels, derived the same way, with the wire types read once.
     let draws = ecad_electrical::styles::wire::WireDraws::new(doc);
-    for l in crate::wires::draw::labels_on_page_with(doc, &lines, page, &hidden, None, &draws) {
+    let drawn = ecad_electrical::wires::labels::Drawn { cables: Some(&fans), ..Default::default() };
+    for l in crate::wires::draw::labels_on_page_with(doc, &lines, page, &hidden, drawn, &draws) {
         for part in 0..l.parts() {
             if let Some(e) = crate::wires::draw::label_part_entity(&draw, &l, part, Handle(0)) {
                 *fan_expected.entry(computed_key(&e)).or_default() += 1;
@@ -286,9 +287,10 @@ pub fn verify_page_pending(
         // A location box outline drawn in its location style reads back as its item;
         // A wire route drawn in its wire type's line type and weight likewise.
         if let Some(Mapped::Item(id)) = map.get(e.handle)
-            && doc
-                .representation_of_item(id)
-                .is_some_and(|(_, r)| r.role == ecad_model::Role::LocationBox || matches!(r.subject, ecad_model::Subject::Route(_)))
+            && doc.representation_of_item(id).is_some_and(|(_, r)| {
+                matches!(r.role, ecad_model::Role::LocationBox | ecad_model::Role::DeviceOutline)
+                    || matches!(r.subject, ecad_model::Subject::Route(_))
+            })
             && let Some(own) = doc.items().get(&id).and_then(|item| crate::convert::entity_for(doc, item, e.handle))
         {
             e.common.color = own.common.color;
@@ -401,7 +403,8 @@ pub fn verify_page_pending(
         .into_iter()
         .filter(|(r, _, _)| ecad_electrical::wires::routes::route_item(doc, *r).is_some_and(|(_, i, _)| !hidden.contains(&i)))
         .partition(|(r, end, _)| strokes.iter().any(|s| (s.route, s.end) == (*r, *end)));
-    let dots: Vec<_> = dots.iter().map(|(r, _, at)| (*r, crate::project::dot_kind(*at, ecad_electrical::wires::TEE_DOT_RADIUS))).collect();
+    let radius = ecad_electrical::defaults::wires::dot_radius(doc);
+    let dots: Vec<_> = dots.iter().map(|(r, _, at)| (*r, crate::project::dot_kind(*at, radius))).collect();
     if dots_shown.len() != dots.len() || !dots_shown.iter().all(|d| dots.contains(d)) {
         problems.push("the T dots drawn differ from the T's of the document".into());
     }
@@ -444,7 +447,7 @@ pub fn verify_page_pending(
         match &r.form {
             // A footprint draws no items and shows no connection points.
             Form::Footprint(_) => {}
-            Form::Drawn | Form::Slash { .. } => {
+            Form::Drawn | Form::Slash { .. } | Form::CableEnd { .. } => {
                 for (t, at) in &r.connection_points {
                     expected_markers.push(*at);
                     v.connection_points += 1;

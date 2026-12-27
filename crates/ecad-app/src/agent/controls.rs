@@ -49,8 +49,8 @@ pub(crate) const AGENT_RESTART: &str = "The new port is used the next time ECAD 
 /// Said under `--control`: what a change does.
 pub const AGENT_THIS_RUN: &str = "Set by --control: changes hold for this run.";
 /// Visible labels (and accessible names) of the session's buttons.
-pub const PAUSE: &str = "Pause writes";
-pub const RESUME: &str = "Resume";
+pub const TAKE_BACK: &str = ecad_engine::agent::control::TAKE_BACK;
+pub const GO_ON: &str = "Let it go on";
 /// The Agent panel's Stop (it disconnects the agent; its hover says so).
 pub const STOP: &str = "Stop";
 pub const DISCONNECT: &str = "Disconnect";
@@ -207,7 +207,7 @@ mod tests {
             AgentState::Available,
             AgentState::Connected { agent: agent(), reading_only: false },
             AgentState::Changing { agent: agent() },
-            AgentState::Paused { agent: agent() },
+            AgentState::TakenBack { agent: agent() },
             AgentState::Stopped { port: 47823 },
         ] {
             assert_eq!(off_strike(icon, &state), None, "{state:?}");

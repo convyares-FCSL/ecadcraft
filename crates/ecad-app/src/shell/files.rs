@@ -45,7 +45,7 @@ impl App {
         let (p, mut line) = match Project::open_untitled(&mut self.cad.session, name, found.remove(0), session_seed(), settings) {
             Ok(v) => v,
             Err(e) => {
-                self.dialogs.notice = Some(e.to_string());
+                self.show_error(e.to_string());
                 return false;
             }
         };
@@ -104,14 +104,14 @@ impl App {
         if let Some(from) = from {
             let params = ecad_electrical::styles::commands::styles::StandardParams { from: Some(from), ..Default::default() };
             if let Some(e) = self.run_typed::<ecad_electrical::styles::commands::styles::Standard>(&params) {
-                self.dialogs.notice = Some(e);
+                self.show_error(e);
             }
         }
         // Its file is made at once, so nothing is ever left to save.
         if let Some(folder) = folder
             && let Err(e) = self.make_file(&folder, &name)
         {
-            self.dialogs.notice = Some(e.to_string());
+            self.show_error(e.to_string());
         }
         Ok(())
     }
@@ -150,7 +150,7 @@ impl App {
         let path = match self.resolve_ecad(path) {
             Ok(p) => p,
             Err(e) => {
-                self.dialogs.notice = Some(OpenProjectError::from(ProjectFileError::from(e)).to_string());
+                self.show_error(OpenProjectError::from(ProjectFileError::from(e)).to_string());
                 return;
             }
         };
@@ -178,7 +178,7 @@ impl App {
             Ok(o) => {
                 self.opened(o);
             }
-            Err(e) => self.dialogs.notice = Some(e.to_string()),
+            Err(e) => self.show_error(e.to_string()),
         }
     }
 
@@ -239,6 +239,7 @@ impl App {
         self.dialogs.preview = None;
         // Output files and folders belong to the project: Publish starts again from its defaults.
         self.dialogs.print_book = None;
+        self.dialogs.print = None;
         self.dialogs.labels = None;
         self.dialogs.excel = None;
         self.publish.dxf_folder.clear();
@@ -452,14 +453,15 @@ impl App {
         let after = self.files.after_copy.take();
         let failed = ended.and_then(Result::err);
         if let Some(e) = &failed {
-            self.dialogs.notice = Some(match e {
+            let words = match e {
                 // The new file is there and the project in it: only the disk did not confirm it.
                 ProjectFileError::Unconfirmed(_) => e.to_string(),
                 _ => {
                     let name = self.status().map(|s| s.name).unwrap_or_default();
                     tr!("shell.files.name_was_not_saved_as", name = name, e = e.to_string())
                 }
-            });
+            };
+            self.show_error(words);
             let closing = self.files.leaving.take().is_some() || !matches!(after, None | Some(AfterCopy::SaveAs(None)));
             if closing {
                 self.files.after_close = None;
@@ -578,7 +580,7 @@ impl App {
         match then {
             AfterClose::New => {
                 if let Err(e) = self.new_project() {
-                    self.dialogs.notice = Some(e.to_string());
+                    self.show_error(e.to_string());
                 }
             }
             AfterClose::Open => match self.files.pending_open.take() {

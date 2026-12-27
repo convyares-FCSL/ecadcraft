@@ -50,6 +50,7 @@ pub static CATALOGUES: &[&Catalogue] = &[
     &cable::CATALOGUE,
     &gland::CATALOGUE,
     &parttype::CATALOGUE,
+    &crate::connectors::saved::CATALOGUE,
     &plcpart::CATALOGUE,
     &ratingtable::CATALOGUE,
     &heattransfer::CATALOGUE,
@@ -202,6 +203,9 @@ pub fn check_record(doc: &Document, cat: &Catalogue, id: &StyleRef, layer: Style
     // A rating's reference temperature is below the conductor's
     // maximum.
     if let Some(why) = crate::circuits::check_style(cat.catalogue, r) {
+        return Err(CmdError::refused(why));
+    }
+    if let Some(why) = crate::connectors::saved::refused(r).filter(|_| cat.catalogue == StyleCatalogue::Connector) {
         return Err(CmdError::refused(why));
     }
     // A gland type's diameters, each as set here or as inherited.

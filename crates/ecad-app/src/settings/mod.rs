@@ -4,7 +4,8 @@
 //! right. Esc or Back to Draw returns to where you were: the workspace, page and selection are
 //! never touched while it is open; choosing a workspace in the top bar closes it too.
 //!
-//! The list: Back to Draw (Esc), then five folding groups ([`Group`]), each heading with its item count, only the
+//! The list: Back to Draw (Esc), the search ([`search`]), **Everyday** ([`everyday`], where Settings opens the first time),
+//! and **Advanced**, which folds and holds five folding groups ([`Group`]), each heading with its item count, only the
 //! open page's group unfolded: Project (Project info, Standards, User fields, Agent access), Drawing (Sheet and frame, Page types,
 //! Text styles, Tags and numbering, References and contacts), Content (Wires and cables, Terminals and connectors,
 //! Parts list, PLC, Panel, power and ratings), Release (Revisions, Checks) and This computer (Appearance, Shortcuts).
@@ -17,16 +18,20 @@
 
 pub mod agent;
 pub mod checks;
+pub mod connector_types;
 pub mod custom_type;
 pub mod designations;
 pub(crate) mod developer;
 pub(crate) mod display;
+pub mod everyday;
 pub(crate) mod later;
 pub mod pages;
 pub mod potentials;
+pub mod power_groups;
 pub(crate) mod project;
 pub mod projects;
 pub mod rev_scheme;
+pub mod search;
 pub mod sheets;
 pub(crate) mod sheets_window;
 pub mod standards;
@@ -50,12 +55,22 @@ const BACK_ARROW: f32 = 14.0;
 const KEYCAP: egui::Vec2 = egui::vec2(28.0, 18.0);
 const SCOPE_PILL_W: f32 = 118.0;
 
+/// A row of the list: its height, its chevron, and how far in its words start and what is under Advanced stands.
+const ROW_H: f32 = 28.0;
+const CHEVRON: f32 = 12.0;
+const TEXT_IN: f32 = 20.0;
+const INDENT: f32 = 12.0;
+/// The room a row's count takes.
+const COUNT_ROOM: f32 = 28.0;
+
 /// Accessible labels.
 pub const TITLE: &str = "SETTINGS";
 /// Back to Draw (Esc): closes Settings.
 pub const CLOSE: &str = "Close Settings";
 /// The standard, as shown everywhere until named standards.
 pub const STANDARD: &str = "IEC (built in)";
+/// The heading in the list over everything but Everyday.
+pub const ADVANCED: &str = "settings.advanced";
 /// The list's width at 1920 × 1080.
 pub(crate) const LIST_W: f32 = 232.0;
 /// The title row's height.
@@ -64,7 +79,9 @@ pub(crate) const HEAD_H: f32 = 64.0;
 /// A section of Settings: a topic page.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
 pub enum Section {
+    /// The few settings changed in the first week.
     #[default]
+    Everyday,
     Standards,
     /// Project info.
     Project,
@@ -153,7 +170,7 @@ impl Group {
 }
 
 impl Section {
-    /// The list, in display order: every group's pages.
+    /// The list under Advanced, in display order: every group's pages.
     pub const ALL: [Section; 19] = [
         Section::Project,
         Section::Standards,
@@ -176,6 +193,11 @@ impl Section {
         Section::Shortcuts,
     ];
 
+    /// The section called `name` ([`Section::name`]).
+    pub fn by_name(name: &str) -> Option<Section> {
+        std::iter::once(Section::Everyday).chain(Section::ALL).find(|s| s.name() == name)
+    }
+
     /// The list item this section is shown under.
     pub fn item(self) -> Section {
         match self {
@@ -184,15 +206,16 @@ impl Section {
         }
     }
 
-    /// The group the section's list item is in.
-    pub fn group(self) -> Group {
+    /// The group the section's list item is in; none for Everyday, which stands over them.
+    pub fn group(self) -> Option<Group> {
         let item = self.item();
-        Group::ALL.into_iter().find(|g| g.sections().contains(&item)).unwrap_or(Group::Project)
+        Group::ALL.into_iter().find(|g| g.sections().contains(&item))
     }
 
     /// The words in the list and the title.
     pub fn label(self) -> &'static str {
         match self {
+            Section::Everyday => tr!("settings.everyday.title"),
             Section::Standards => tr!("settings.standards"),
             Section::Project => tr!("settings.project_info"),
             Section::AgentAccess => tr!("developer.agent_access"),
@@ -218,6 +241,7 @@ impl Section {
     /// The line beside the title: what the section is for.
     pub fn about(self) -> &'static str {
         match self {
+            Section::Everyday => tr!("settings.everyday.about"),
             Section::Standards => tr!("settings.every_default_has_one_entry_here"),
             Section::Project => tr!("settings.what_the_project_is_and_who"),
             Section::AgentAccess => tr!("settings.whether_an_agent_may_read_this"),
@@ -243,6 +267,7 @@ impl Section {
     /// The list item's stable id (its author id).
     pub fn name(self) -> &'static str {
         match self {
+            Section::Everyday => "settings.everyday",
             Section::Standards => "settings.standards",
             Section::Project => "settings.project",
             Section::AgentAccess => "settings.agent_access",
@@ -272,14 +297,18 @@ impl Section {
 #[derive(Debug, Default)]
 pub struct Settings {
     pub section: Section,
-    /// Settings has been open this run, so `section` is the section used last.
-    pub opened: bool,
+    /// What is typed in the list's search.
+    pub search: String,
     /// The list's unfolded group: the open page's when it opens; a heading clicked unfolds its own (or folds it).
     pub unfolded: Option<Group>,
     /// The topic pages' Defaults rows being typed.
     pub topic: topic::TopicView,
+    /// The saved connector types' card, under Terminals and connectors.
+    pub connector_types: connector_types::TypesView,
     /// Terminals and connectors' strip defaults being typed.
     pub strip_defaults: strip_defaults::StripDefaultsView,
+    /// The diversity groups being typed.
+    pub power_groups: power_groups::PowerGroupsView,
     pub standards: standards::StandardsView,
     /// Page types' table.
     pub pages: pages::PagesView,
@@ -319,21 +348,22 @@ impl App {
     /// Open Settings at `section`.
     pub fn open_settings(&mut self, section: Section) {
         self.settings.section = section;
-        self.settings.unfolded = Some(section.group());
-        self.settings.opened = true;
+        self.settings.unfolded = section.group();
+        self.shell.state.settings_advanced |= section.group().is_some();
         self.settings.over = Some(self.shell.state.workspace);
         self.shell.settings_open = true;
     }
 
-    /// Open Settings from the title bar or Home: with a project open, at Project info or at the section used last, as
-    /// the person chose in Appearance (`ui.settingsopens`); with none, at Appearance.
+    /// Open Settings from the title bar or Home: at the section used last, or always at Everyday, as the person chose in
+    /// Appearance (`ui.settingsopens`). With no project open, a section of the project gives way to Everyday.
     pub fn open_settings_where_chosen(&mut self) {
-        let section = match (self.project_open(), self.shell.state.settings_opens) {
-            (false, _) => Section::Display,
-            (true, crate::shell::state::SettingsOpens::LastUsed) if self.settings.opened => self.settings.section,
-            (true, _) => Section::Project,
-        };
-        self.open_settings(section);
+        let last = Section::by_name(&self.shell.state.settings_section)
+            .filter(|_| self.shell.state.settings_open_at == crate::shell::state::SettingsOpens::LastUsed)
+            .filter(|s| self.project_open() || s.group() == Some(Group::Computer));
+        // What is under Advanced stays folded or not, as it was left.
+        let advanced = self.shell.state.settings_advanced;
+        self.open_settings(last.unwrap_or(Section::Everyday));
+        self.shell.state.settings_advanced = advanced;
     }
 
     /// Open Settings ▸ Standards with the default `key` shown (an origin badge, the status bar).
@@ -367,6 +397,7 @@ impl App {
     pub fn close_settings(&mut self) {
         self.shell.settings_open = false;
         self.settings.over = None;
+        self.settings.search.clear();
         self.dialogs.project_props = None;
     }
 
@@ -447,7 +478,11 @@ pub fn show(t: &mut App, ui: &mut egui::Ui) {
                 t.dialogs.project_props = None;
             }
             t.settings.section = sec;
-            t.settings.unfolded = Some(sec.group());
+            t.settings.unfolded = sec.group().or(t.settings.unfolded);
+        }
+        let last = t.settings.section.item().name();
+        if t.shell.state.settings_section != last {
+            t.shell.state.settings_section = last.to_string();
         }
         // The title and what the section is for, over a hairline.
         let head = Rect::from_min_max(pos2(list.right(), rect.top()), pos2(rect.right(), rect.top() + HEAD_H));
@@ -489,6 +524,7 @@ pub fn show(t: &mut App, ui: &mut egui::Ui) {
         // Standards, Project and Pages lay out to the body's height and scroll their own parts;
         // every other section scrolls as a whole, so its foot is reachable in a short window.
         let section = |t: &mut App, ui: &mut egui::Ui| match sec {
+            Section::Everyday => everyday::show(t, ui),
             Section::Standards => standards::show(t, ui),
             Section::Project => project::show(t, ui),
             Section::PageTypes => pages::show(t, ui),
@@ -510,7 +546,8 @@ pub fn show(t: &mut App, ui: &mut egui::Ui) {
             Section::Shortcuts => later::shortcuts(ui),
         };
         in_rect(ui, body, "ecad.settings.body", |ui| {
-            if matches!(sec, Section::Standards | Section::Project | Section::PageTypes | Section::Checks) || topic::is_topic(sec) {
+            if matches!(sec, Section::Everyday | Section::Standards | Section::Project | Section::PageTypes | Section::Checks) || topic::is_topic(sec)
+            {
                 section(t, ui);
             } else {
                 egui::ScrollArea::vertical().id_salt(("ecad.settings.scroll", sec.name())).auto_shrink([false, false]).show(ui, |ui| section(t, ui));
@@ -533,6 +570,8 @@ pub fn show(t: &mut App, ui: &mut egui::Ui) {
 /// A row of the list under Back: a group's heading, or a page in an unfolded group.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum ListRow {
+    /// The heading over the groups.
+    Advanced,
     Head(Group),
     Item(Section),
 }
@@ -540,19 +579,19 @@ enum ListRow {
 impl ListRow {
     fn id(self) -> egui::Id {
         match self {
+            ListRow::Advanced => egui::Id::unique(ADVANCED),
             ListRow::Head(g) => egui::Id::unique(("ecad.settings.group", g.name())),
             ListRow::Item(s) => egui::Id::unique(("ecad.settings.item", s.name())),
         }
     }
 }
 
-/// The list: Back to Draw, then the groups, each a folding heading with its item count; only the unfolded group shows
+/// The list: Back to Draw, the search, Everyday, and under Advanced the groups, each a folding heading with its item count; only the unfolded group shows
 /// its pages. Keys, on a focused row: Up and Down move between the rows shown, Right or Enter unfolds a heading
 /// (Right again goes to its first page), Left folds it, and Left on a page goes back to its heading. Returns the
 /// section chosen and whether Back was clicked.
 fn list_ui(t: &mut App, ui: &mut egui::Ui, list: Rect, back: &str) -> (Option<Section>, bool) {
     let s = ecad_widgets::SHELL;
-    let row_h = 28.0;
     let line = egui::Stroke::new(ecad_widgets::tokens::line::HAIRLINE_PX, ecad_widgets::color(s.line));
     // Back to Draw (Esc). Its words wrap in the room left of the key cap, and the row grows for them.
     let text_x = list.left() + space::L + 20.0;
@@ -595,55 +634,47 @@ fn list_ui(t: &mut App, ui: &mut egui::Ui, list: Rect, back: &str) -> (Option<Se
     let unfolded = t.settings.unfolded;
     let mut fold: Option<Option<Group>> = None;
     let mut rows: Vec<(ListRow, egui::Response)> = Vec::new();
-    let chevron = 12.0;
-    for g in Group::ALL {
-        let r = Rect::from_min_size(pos2(list.left(), yy), vec2(list.width() - 1.0, row_h));
+    // The search, and in place of the list what it finds.
+    let find = Rect::from_min_size(pos2(list.left() + space::L, yy), vec2(list.width() - 2.0 * space::L, search::HEIGHT));
+    let mut found = search::entry(t, ui, find);
+    yy = find.bottom() + space::S;
+    if !t.settings.search.trim().is_empty() {
+        let rest = Rect::from_min_max(pos2(list.left(), yy), pos2(list.right() - 1.0, list.bottom()));
+        found = found.or(search::results(t, ui, rest));
+        if let Some(f) = found {
+            t.open_found(f);
+        }
+        return (None, br.clicked());
+    }
+    let advanced = t.shell.state.settings_advanced;
+    let place = |yy: f32| Rect::from_min_size(pos2(list.left(), yy), vec2(list.width() - 1.0, ROW_H));
+    let resp = item_row(ui, place(yy), 0.0, Section::Everyday, current == Section::Everyday, None);
+    if resp.clicked() {
+        chosen = Some(Section::Everyday);
+    }
+    rows.push((ListRow::Item(Section::Everyday), resp));
+    yy += ROW_H + space::XS;
+    let label = tr!("settings.advanced");
+    let resp = heading_row(ui, place(yy), 0.0, ListRow::Advanced, (label, label, ADVANCED), advanced, None);
+    if resp.clicked() {
+        t.shell.state.settings_advanced = !advanced;
+    }
+    rows.push((ListRow::Advanced, resp));
+    yy += ROW_H;
+    for g in Group::ALL.into_iter().filter(|_| advanced) {
         let open = unfolded == Some(g);
         let n = g.sections().len();
-        let resp = ui.interact(r, ListRow::Head(g).id(), egui::Sense::click());
         let name = tr!("settings.group.heading_name", group = g.label().to_string(), n = n.to_string());
-        resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, open, &name));
-        ecad_widgets::prim::author_id(&resp, g.name());
-        if resp.hovered() {
-            ui.painter().rect_filled(r, 0.0, ecad_widgets::color(s.hover));
-        }
-        ecad_widgets::icons::paint(
-            ui.painter(),
-            Rect::from_center_size(pos2(list.left() + space::L + chevron / 2.0, r.center().y), egui::Vec2::splat(chevron)),
-            if open { Icon::ChevronDown } else { Icon::ChevronRight },
-            ecad_widgets::color(s.text_2),
-        );
-        bar::text_at(ui, text_x, r.center().y, g.label(), ui_type::BODY_EMPHASIS, ecad_widgets::color(s.text));
-        ui.painter().text(
-            pos2(r.right() - space::L, r.center().y),
-            egui::Align2::RIGHT_CENTER,
-            n.to_string(),
-            bar::font(ui, ui_type::SMALL),
-            ecad_widgets::color(s.text_3),
-        );
-        if resp.has_focus() {
-            focus_ring(ui, r);
-        }
+        let resp = heading_row(ui, place(yy), INDENT, ListRow::Head(g), (g.label(), &name, g.name()), open, Some(n));
         if resp.clicked() {
             fold = Some(if open { None } else { Some(g) });
         }
         rows.push((ListRow::Head(g), resp));
-        yy += row_h;
+        yy += ROW_H;
         if !open {
             continue;
         }
         for sec in g.sections() {
-            let r = Rect::from_min_size(pos2(list.left(), yy), vec2(list.width() - 1.0, row_h - 2.0));
-            let on = current == *sec;
-            let resp = ui.interact(r, ListRow::Item(*sec).id(), egui::Sense::click());
-            resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Tab, true, on, sec.label()));
-            ecad_widgets::prim::author_id(&resp, sec.name());
-            if on {
-                ui.painter().rect_filled(r, 0.0, ecad_widgets::color(s.accent_soft));
-            } else if resp.hovered() {
-                ui.painter().rect_filled(r, 0.0, ecad_widgets::color(s.hover));
-            }
-            bar::text_at(ui, text_x, r.center().y, sec.label(), ui_type::BODY, ecad_widgets::color(if on { s.text } else { s.text_2 }));
             // Standards counts its defaults, Page types its types, Checks the checks that are on.
             let count = match *sec {
                 Section::Standards => Some(standards_list::entries().count()),
@@ -651,23 +682,12 @@ fn list_ui(t: &mut App, ui: &mut egui::Ui, list: Rect, back: &str) -> (Option<Se
                 Section::Checks => t.settings.checks.snapshot.as_ref().map(|s| CheckGroup::ALL.iter().map(|g| s.checks_on(*g).0).sum()),
                 _ => None,
             };
-            if let Some(n) = count {
-                ui.painter().text(
-                    pos2(r.right() - space::L, r.center().y),
-                    egui::Align2::RIGHT_CENTER,
-                    n.to_string(),
-                    bar::font(ui, ui_type::SMALL),
-                    ecad_widgets::color(s.text_3),
-                );
-            }
-            if resp.has_focus() {
-                focus_ring(ui, r);
-            }
+            let resp = item_row(ui, place(yy), INDENT, *sec, current == *sec, count);
             if resp.clicked() {
                 chosen = Some(*sec);
             }
             rows.push((ListRow::Item(*sec), resp));
-            yy += row_h - 2.0;
+            yy += ROW_H - 2.0;
         }
         yy += space::XS;
     }
@@ -696,7 +716,10 @@ fn list_ui(t: &mut App, ui: &mut egui::Ui, list: Rect, back: &str) -> (Option<Se
                 _ => fold = Some(Some(g)),
             },
             ListRow::Head(g) if left && unfolded == Some(g) => fold = Some(None),
-            ListRow::Item(sec) if left => to = Some(ListRow::Head(sec.group())),
+            ListRow::Advanced if right && advanced => to = rows.get(at + 1).map(|(r, _)| *r),
+            ListRow::Advanced if left || right => t.shell.state.settings_advanced = right,
+            ListRow::Head(_) if left => to = Some(ListRow::Advanced),
+            ListRow::Item(sec) if left => to = sec.group().map(ListRow::Head),
             _ => {}
         }
         if let Some(r) = to {
@@ -707,6 +730,69 @@ fn list_ui(t: &mut App, ui: &mut egui::Ui, list: Rect, back: &str) -> (Option<Se
         t.settings.unfolded = f;
     }
     (chosen, br.clicked())
+}
+
+/// A heading of the list in `r`, its words `indent` further in: `words` are what it shows, its accessible name and its
+/// stable id.
+fn heading_row(ui: &mut egui::Ui, r: Rect, indent: f32, row: ListRow, words: (&str, &str, &str), open: bool, count: Option<usize>) -> egui::Response {
+    let s = ecad_widgets::SHELL;
+    let (label, name, id) = words;
+    let resp = ui.interact(r, row.id(), egui::Sense::click());
+    resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, open, name));
+    ecad_widgets::prim::author_id(&resp, id);
+    if resp.hovered() {
+        ui.painter().rect_filled(r, 0.0, ecad_widgets::color(s.hover));
+    }
+    let x = r.left() + space::L + indent;
+    ecad_widgets::icons::paint(
+        ui.painter(),
+        Rect::from_center_size(pos2(x + CHEVRON / 2.0, r.center().y), egui::Vec2::splat(CHEVRON)),
+        if open { Icon::ChevronDown } else { Icon::ChevronRight },
+        ecad_widgets::color(s.text_2),
+    );
+    bar::text_at(ui, x + TEXT_IN, r.center().y, label, ui_type::BODY_EMPHASIS, ecad_widgets::color(s.text));
+    count_at(ui, r, count);
+    if resp.has_focus() {
+        focus_ring(ui, r);
+    }
+    resp
+}
+
+/// A page's row of the list in `r`, its words `indent` further in.
+fn item_row(ui: &mut egui::Ui, r: Rect, indent: f32, sec: Section, on: bool, count: Option<usize>) -> egui::Response {
+    let s = ecad_widgets::SHELL;
+    let r = r.with_max_y(r.bottom() - 2.0);
+    let resp = ui.interact(r, ListRow::Item(sec).id(), egui::Sense::click());
+    resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Tab, true, on, sec.label()));
+    ecad_widgets::prim::author_id(&resp, sec.name());
+    if on {
+        ui.painter().rect_filled(r, 0.0, ecad_widgets::color(s.accent_soft));
+    } else if resp.hovered() {
+        ui.painter().rect_filled(r, 0.0, ecad_widgets::color(s.hover));
+    }
+    // A page's name longer than the list is wide ends in an ellipsis, and the whole of it is its tooltip.
+    let x = r.left() + space::L + indent + TEXT_IN;
+    let ink = ecad_widgets::color(if on { s.text } else { s.text_2 });
+    let mut job = egui::text::LayoutJob::simple_singleline(sec.label().to_string(), bar::font(ui, ui_type::BODY), ink);
+    let counted = if count.is_some() { COUNT_ROOM } else { 0.0 };
+    job.wrap = egui::text::TextWrapping::truncate_at_width(r.right() - space::M - counted - x);
+    let words = ui.painter().layout_job(job);
+    let resp = if words.elided { resp.on_hover_text(sec.label()) } else { resp };
+    ui.painter().galley(pos2(x, r.center().y - words.size().y / 2.0), words, ink);
+    count_at(ui, r, count);
+    if resp.has_focus() {
+        focus_ring(ui, r);
+    }
+    resp
+}
+
+/// The count at the right end of a row of the list.
+fn count_at(ui: &egui::Ui, r: Rect, count: Option<usize>) {
+    if let Some(n) = count {
+        let at = pos2(r.right() - space::L, r.center().y);
+        let ink = ecad_widgets::color(ecad_widgets::SHELL.text_3);
+        ui.painter().text(at, egui::Align2::RIGHT_CENTER, n.to_string(), bar::font(ui, ui_type::SMALL), ink);
+    }
 }
 
 /// The keyboard's place in the list: an accent outline inside the row.

@@ -29,16 +29,13 @@ fn home() -> H {
 }
 
 #[test]
-fn a_greyed_row_on_home_says_why_on_hover() {
+fn home_offers_only_what_is_built() {
     let mut h = home();
     assert!(h.query_by_label_contains("Import").is_none(), "Home offers no import");
-    for (row, why) in [("Templates, 0", "Templates are not built yet"), ("Report a bug", "there is no place to send a report to yet.")] {
-        // Home's row, not the title bar's chip of the same name: the lowest on the screen.
-        let at = h.query_all_by_label(row).map(|n| n.rect().center()).max_by(|a, b| a.y.total_cmp(&b.y)).expect("the row");
-        h.event(eframe::egui::Event::PointerMoved(at));
-        h.run_steps(40);
-        assert!(h.query_all_by_label_contains(why).next().is_some(), "{row}: its reason on hover");
-    }
+    assert!(h.query_by_label_contains("Templates").is_none(), "nor templates");
+    h.get_by_label("Report a problem…").click();
+    h.run_steps(4);
+    assert!(h.state().dialogs.report.is_some() && h.query_by_label("Open on GitHub").is_some());
 }
 
 #[test]

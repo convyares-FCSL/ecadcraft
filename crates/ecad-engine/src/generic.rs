@@ -132,6 +132,7 @@ type Read = BTreeMap<&'static str, Result<Got, Unread>>;
 enum Held {
     None,
     LastCaption(Option<String>),
+    LastReference(Option<String>),
     Conflicts(Option<Vec<Conflict>>),
     LastPlaced(Option<LastPlaced>),
 }
@@ -251,6 +252,7 @@ fn commit<P: Declared>(
     match held {
         Held::None => {}
         Held::LastCaption(c) => proj.defaults.last_caption = c,
+        Held::LastReference(n) => proj.defaults.last_continuation = n,
         Held::Conflicts(None) => {}
         Held::Conflicts(Some(c)) => proj.conflicts = c,
         Held::LastPlaced(l) => proj.defaults.last_placed = l,
@@ -380,6 +382,7 @@ fn plan<P: Declared>(
     let mut held = match P::STATE {
         State::None => Held::None,
         State::LastCaption => Held::LastCaption(proj.defaults.last_caption.clone()),
+        State::LastReference => Held::LastReference(proj.defaults.last_continuation.clone()),
         State::Conflicts => Held::Conflicts(None),
         State::LastPlaced => Held::LastPlaced(proj.defaults.last_placed),
     };
@@ -390,6 +393,7 @@ fn plan<P: Declared>(
         let state = match &mut held {
             Held::None => Slot::None,
             Held::LastCaption(c) => Slot::LastCaption(c),
+            Held::LastReference(n) => Slot::LastReference(n),
             Held::Conflicts(set) => Slot::Conflicts { waiting: &proj.conflicts, set },
             Held::LastPlaced(l) => Slot::LastPlaced(l),
         };
@@ -705,8 +709,8 @@ mod tests {
         let (mut s, h, _) = fresh();
         let placed = s.execute("place", &serde_json::json!({"symbol": "coil", "at": [40.0, 40.0]})).unwrap();
         let device = placed["device"].as_str().unwrap().to_string();
-        for code in ["+CP1", "+CP2"] {
-            s.execute("setlocation", &serde_json::json!({"device": device, "aspect": "location", "value": code})).unwrap();
+        for tag in ["+CP1", "+CP2"] {
+            s.execute("setlocation", &serde_json::json!({"device": device, "aspect": "location", "value": tag})).unwrap();
         }
         let state = session_state(&h, &mut s);
         let r = run::<Def<TakeThenEdit>>(&mut s, &serde_json::json!({"how": "stale"}));

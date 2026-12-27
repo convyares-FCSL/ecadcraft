@@ -10,7 +10,8 @@ use ecad_electrical::reports::kept::ReportModels;
 use ecad_electrical::terminal_strips::accessories::Acc;
 use ecad_engine::HandleMap;
 use ecad_model::objects::devices::GapItem;
-use ecad_model::{Document, GenKind, PageId, Word};
+use ecad_model::objects::report::{IO_LIST, PARTS_LIST};
+use ecad_model::{Document, GenKind, PageId, ReportId, Word};
 use serde_json::{Value, json};
 
 use egui_kittest::kittest::Queryable;
@@ -44,12 +45,16 @@ fn page_of(d: &Document, kind: GenKind) -> PageId {
     *d.page_order().iter().find(|p| d.pages()[*p].kind.generated_kind() == Some(kind)).expect("a page of the kind")
 }
 
+fn report_page(d: &Document, report: ReportId) -> PageId {
+    *d.page_order().iter().find(|p| d.pages()[*p].kind.report() == Some(report)).expect("a page of the report")
+}
+
 fn bom_page(d: &Document) -> PageId {
-    *d.page_order().iter().find(|p| d.pages()[*p].kind.report() == Some(ecad_model::objects::report::PARTS_LIST)).expect("the parts list's page")
+    report_page(d, PARTS_LIST)
 }
 
 /// The demo with PLC nodes, fuses, a strip's accessories, consumables, a revision, and a page of every kind ECAD makes.
-fn every_kind(deltas: &Deltas) -> (tempfile::TempDir, H) {
+pub(crate) fn every_kind(deltas: &Deltas) -> (tempfile::TempDir, H) {
     let (tmp, mut h) = demo(deltas.clone());
     nodes(&mut h);
     run(&mut h, "place", json!({"symbol": "fusebank4", "at": [100, 200], "tag": "F20"}));
@@ -76,9 +81,12 @@ fn every_kind(deltas: &Deltas) -> (tempfile::TempDir, H) {
 /// The BOM and the I/O list as printed, and the app showing the BOM page (only when `ECAD_TESTER_SHOTS` names a folder).
 fn pictures(h: &mut H, deltas: &Deltas, d: &Document) {
     let Some(dir) = crate::pages::project_panel::shots() else { return };
-    for (kind, name) in [(None, "bom"), (Some(GenKind::IoList), "iolist"), (Some(GenKind::TerminalBlocks), "strips"), (Some(GenKind::Cover), "cover")]
-    {
-        let page = kind.map_or_else(|| bom_page(d), |k| page_of(d, k));
+    for (page, name) in [
+        (bom_page(d), "bom"),
+        (report_page(d, IO_LIST), "iolist"),
+        (page_of(d, GenKind::TerminalBlocks), "strips"),
+        (page_of(d, GenKind::Cover), "cover"),
+    ] {
         let number = ecad_electrical::references::cables::page_number(d, page);
         run(h, "printbook", json!({"scope": {"pages": number}, "path": dir.join(format!("language-{name}.pdf")).to_string_lossy()}));
     }
@@ -98,8 +106,11 @@ fn a_german_project_prints_in_german_under_an_app_in_english() {
     pictures(&mut h, &deltas, &d);
     // ECAD's English, with a German of its own.
     let own: HashMap<&str, &str> = text::messages("de").into_iter().collect();
-    let english: BTreeSet<&str> =
+    let mut english: BTreeSet<&str> =
         text::messages("en").into_iter().filter(|(id, en)| own.get(id).is_some_and(|g| g != en)).map(|(_, en)| en).collect();
+    // A connector's pin is "Pin" in German too; the word that differs is the button that pins a card open.
+    assert_eq!(own.get("inspector.pin"), Some(&"Pin"));
+    english.remove("Pin");
     // What the demo's engineer typed that ECAD has a word for too.
     let typed = ["Start", "Stop", "Control", "Field", "Generic"];
     let mut left = Vec::new();
@@ -115,7 +126,7 @@ fn a_german_project_prints_in_german_under_an_app_in_english() {
         assert!(bom.iter().any(|t| t == word), "{word}: {bom:?}");
     }
     assert!(bom.iter().any(|t| t == "Zip fixings"), "what a person typed stays: {bom:?}");
-    let listed = &german[&page_of(&d, GenKind::IoList)];
+    let listed = &german[&report_page(&d, IO_LIST)];
     for word in ["Kanal", "Sicherer Zustand", "Aus (fest)", "Reserve"] {
         assert!(listed.iter().any(|t| t == word), "{word}: {listed:?}");
     }
@@ -170,7 +181,7 @@ fn the_titles_ecad_gave_follow_the_language_and_a_typed_one_stays() {
     draw_in(&mut h, "german");
     assert_eq!(title(&mut h, bom), "Teileliste");
     assert_eq!(title(&mut h, wires), "Loom 1");
-    let io = PageId::parse(run(&mut h, "newpage", json!({"generated": "iolist"}))["page"].as_str().unwrap()).unwrap();
+    let io = PageId::parse(run(&mut h, "newpage", json!({"report": "I/O list"}))["page"].as_str().unwrap()).unwrap();
     assert_eq!(title(&mut h, io), "E/A-Liste", "a new page is named in it");
     draw_in(&mut h, "french");
     assert_eq!(title(&mut h, io), "Liste des E/S");
@@ -210,7 +221,7 @@ fn a_location_prints_its_description_in_the_drawing_language() {
     let mut d = doc(&mut h);
     let says = |language: Option<&str>, d: &mut Document, words: &[(ecad_model::Language, &str)]| {
         d.edit_parts(|parts| {
-            let field = parts.project.locations.iter_mut().find(|l| l.code.as_str() == "+FIELD").expect("+FIELD");
+            let field = parts.project.locations.iter_mut().find(|l| l.tag.as_str() == "+FIELD").expect("+FIELD");
             field.descriptions = words.iter().map(|(l, w)| (*l, w.parse().unwrap())).collect();
             parts.display.remove("print.language");
             if let Some(l) = language {

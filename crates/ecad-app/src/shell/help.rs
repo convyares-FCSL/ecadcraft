@@ -225,6 +225,7 @@ pub(crate) fn guide_for(w: Workspace, tab: Tab) -> usize {
         (Workspace::Draw, Tab::Check) => "checks",
         (Workspace::Draw, _) => "drawing",
         (Workspace::Devices, _) => "devices",
+        (Workspace::Terminals, Tab::Connectors) => "connectors",
         (Workspace::Terminals, _) => "terminal-strips",
         (Workspace::Plc, _) => "plc",
         (Workspace::Wiring, Tab::Cables) => "cables",
@@ -493,7 +494,7 @@ pub(crate) fn view(t: &mut App, ui: &mut egui::Ui) {
             ui.add_space(space::L);
             if crate::text::current() != "en" {
                 ui.label(
-                    egui::RichText::new(ecad_text_macros::tr!("shell.help.the_guides_are_in_english_for"))
+                    egui::RichText::new(ecad_text_macros::tr!("shell.help.the_guides_are_in_english"))
                         .font(bar::font(ui, ui_type::SMALL))
                         .color(col(s.text_3)),
                 );

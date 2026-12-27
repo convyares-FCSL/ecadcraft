@@ -162,7 +162,8 @@ pub struct ReleaseParams {
     /// The folder to write (default the project's release folder for the revision).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub folder: Option<String>,
-    /// The lists to write, by slot name (default all).
+    /// The lists to write, by slot name, ticked or not (default: the reports ticked with `report`, and the drawn lists).
+    /// `report` is the ticked reports that have no slot of their own.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reports: Option<Vec<String>>,
     /// Errors: release although the check found errors.

@@ -20,6 +20,9 @@ use ecad_electrical::wires::commands::nets::{Net, NetParams, Wiresettings, Wires
 use ecad_engine::cables::commands::{CableviewParams, ViewParam};
 use ecad_engine::pointer::kind::{self, Target};
 use ecad_model::connectivity::wiring::LabelForm;
+use ecad_model::objects::devices::TerminalNumbering;
+use ecad_model::objects::panel::PanelItemKind;
+use ecad_model::objects::panel_labels::{LabelKey, LabelShows, Labelled};
 use ecad_model::{PageId, Subject};
 use ecad_text_macros::tr;
 use ecad_widgets::wheel::{Event, Row, SlotSpec, Wheel};
@@ -30,6 +33,9 @@ use crate::shell::{LeftTab, ListsView, Workspace};
 
 /// What the wheel of a wire in a cable has where one in none has **Add to cable**.
 const TAKE_OFF: &str = "wire.takeoffcable";
+
+/// What the symbol picker is searched for to place a PLC slot.
+const PLC_WORD: &str = "plc";
 
 /// The open wheel: its widget state, the object and its eight slots.
 #[derive(Debug, Clone)]
@@ -121,6 +127,7 @@ impl crate::shell::app::App {
             && self.over_shown_page(&ctx, at)
         {
             let cursor = self.cad.canvas.xf.map_or(self.cad.session.cursor, |xf| xf.to_world(at));
+            self.pick_line(at);
             match kind::under_cursor(&self.cad.session, cursor) {
                 Ok(target) => self.open_wheel(at, target, true),
                 Err(why) => self.refuse("Wheel", why.to_string(), None),
@@ -128,7 +135,7 @@ impl crate::shell::app::App {
         }
         self.show_wheel(&ctx);
         self.placing_frame(ui);
-        self.maker_frame(ui);
+        self.builder_frame(ui);
         self.intent_frame(ui);
         self.conflicts_frame(ui);
         self.shell.tools.was_running = self.cad.session.running.is_some();
@@ -167,11 +174,39 @@ impl crate::shell::app::App {
         {
             *slot = actions::find(TAKE_OFF);
         }
+        // Only a line of a report page has a row to go to.
+        if self.page_lines.picked().is_none() {
+            slots.iter_mut().filter(|s| s.is_some_and(|a| a.id == "page.linerow")).for_each(|s| *s = None);
+        }
         // A number is offered what it is not, and a hidden text to be shown.
         let form = slots.iter().flatten().any(|a| a.id == "wire.inline").then(|| self.number_form(Some(&target)));
         if form.flatten() == Some(LabelForm::Inline) {
             for slot in slots.iter_mut().filter(|s| s.is_some_and(|a| a.id == "wire.inline")) {
                 *slot = actions::find("wire.above");
+            }
+        }
+        // A terminal is offered what it does not do now; a pin of a connector has no numbering of its own.
+        if let Some(slot) = slots.iter_mut().find(|s| s.is_some_and(|a| a.id == "terminal_block.newnumber")) {
+            *slot = match self.numbering_at(&target) {
+                Some((_, _, TerminalNumbering::PassThrough)) => *slot,
+                Some((_, _, TerminalNumbering::NewNumber)) => actions::find("terminal_block.onenumber"),
+                None => None,
+            };
+        }
+        // What a panel item has of a length, a size and a part.
+        if let Some(kind) = self.panel_item(&target) {
+            for slot in &mut slots {
+                *slot = match (slot.map(|a| a.id), &kind) {
+                    (Some("panelitem.editlength"), PanelItemKind::CutOut { .. } | PanelItemKind::FittedPlate { .. }) => {
+                        actions::find("panelitem.editsize")
+                    }
+                    (Some("panelitem.editlength"), PanelItemKind::Dimension { .. } | PanelItemKind::Busbar { .. }) => None,
+                    // These two are not copied: a busbar goes with its devices, a dimension with what it measures.
+                    (Some("panel.copy"), PanelItemKind::Dimension { .. } | PanelItemKind::Busbar { .. }) => None,
+                    (Some("panelitem.row"), PanelItemKind::CutOut { .. } | PanelItemKind::Dimension { .. }) => None,
+                    (Some("panelitem.drilling"), k) if !matches!(k, PanelItemKind::FittedPlate { .. }) => None,
+                    _ => *slot,
+                };
             }
         }
         if self.is_text_switched_off(&target) {
@@ -192,11 +227,13 @@ impl crate::shell::app::App {
                 spec.next = next.and_then(actions::find).map(|n| crate::text::label(n.label).to_string());
             } else if a.id == TAKE_OFF {
                 spec.greyed = in_cable.clone().flatten();
+            } else if a.id == "footprint.closeup" && self.rail_under(&target).is_none() {
+                spec.greyed = Some(tr!("shell.wheel.on_no_rail", name = target.name.to_string()));
             } else if a.id == "wire.inline" && form == Some(None) {
                 spec.greyed = Some(tr!("wires.numbers.no_number_here").to_string());
-            } else if let Params::Choose(c) | Params::IdOrChoose(_, c) | Params::SelectedOrChoose(c) = a.params {
+            } else if let Params::Choose(c) | Params::IdOrChoose(_, c) = a.params {
                 let list = self.choices(c, &target);
-                spec.quick = matches!(a.params, Params::IdOrChoose(..) | Params::SelectedOrChoose(_));
+                spec.quick = matches!(a.params, Params::IdOrChoose(..));
                 spec.list = (!list.rows.is_empty()).then(|| list.rows.clone());
                 if let Some(l) = lists.get_mut(i) {
                     *l = list;
@@ -236,11 +273,16 @@ impl crate::shell::app::App {
     fn apply_to(&mut self, ids: &[&str], target: &Target) -> Vec<&'static Action> {
         let writable = self.writable();
         let open = ids.iter().filter_map(|id| actions::find(id)).filter(|a| (a.enabled)(&Context { target: Some(target), writable }) == Enabled::Ok);
+        let locked: Vec<bool> = if ids.contains(&"symbol.lock") { self.symbols_of(target).into_values().collect() } else { Vec::new() };
         let own_form = ids.contains(&"wire.formassetting") && self.numbers_have_their_own_form(target);
         let Some(p) = self.project.clone() else { return Vec::new() };
         p.read(&mut self.cad.session, |p, _| {
             let doc = p.ledger.document();
             let rep = target.representation.and_then(|r| doc.representations().get(&r));
+            let labelled = |shows| {
+                let of = target.representation.map(Labelled::Footprint).zip(target.page.and_then(|page| doc.pages().get(&page)));
+                of.is_some_and(|(of, page)| page.panel_labels.shown(LabelKey { of, shows }).is_some())
+            };
             open.filter(|a| match a.id {
                 "device.mainsymbol" => rep.is_some_and(|r| r.role.part() == Some(ecad_model::PartRole::Additional)),
                 "component.addpoint" => target.drawn,
@@ -252,10 +294,25 @@ impl crate::shell::app::App {
                     if a.id == "wire.fix" { n.fixed == 0 && ecad_model::connectivity::wiring::wire_number(doc, w).is_some() } else { n.fixed > 0 }
                 }),
                 "wire.formassetting" => own_form,
+                // Only what would change: a symbol locked already is unlocked.
+                "symbol.lock" => locked.contains(&false),
+                "symbol.unlock" => locked.contains(&true),
+                // Whichever is not so now.
+                "footprint.showtag" => !labelled(LabelShows::Tag),
+                "footprint.hidetag" => labelled(LabelShows::Tag),
+                "footprint.showbomref" => !labelled(LabelShows::BomRef),
+                "footprint.hidebomref" => labelled(LabelShows::BomRef),
+                // Several objects have it on a slot of its own.
+                "edit.duplicate" => target.kind == ObjectKind::Device,
+                // A wire's number has it on a slot of its own.
+                "text.align" => target.kind == ObjectKind::Wire,
                 // One wire's number has it on its own wheel.
                 "text.aligntool" => target.wires,
+                "text.reset" => matches!(target.kind, ObjectKind::Text | ObjectKind::Reference) && !target.free_text,
+                "wire.numberagain" => target.kind == ObjectKind::Text,
+                "edit.move" | "edit.grab" => target.kind != ObjectKind::Text,
                 "wire.copynumberhere" => target.kind == ObjectKind::Wire,
-                "edit.scoot" => !target.free_text && rep.is_none_or(ecad_electrical::wires::scoot::stands_on_wires),
+                "edit.scoot" => !target.free_text && target.kind != ObjectKind::Aid && rep.is_none_or(ecad_electrical::wires::scoot::stands_on_wires),
                 "terminal_block.toposition" => {
                     target.component.is_some_and(|c| ecad_electrical::terminal_strips::fuse_terminal_block_of(doc, c).is_some())
                 }
@@ -264,6 +321,36 @@ impl crate::shell::app::App {
             .collect()
         })
         .unwrap_or_default()
+    }
+
+    /// The panel item of `target`.
+    fn panel_item(&mut self, target: &Target) -> Option<PanelItemKind> {
+        let (item, p) = target.panel_item.zip(self.project.clone())?;
+        p.read(&mut self.cad.session, |p, _| p.ledger.document().panel_items().get(&item).map(|i| i.kind.clone())).ok().flatten()
+    }
+
+    /// The rail the device of `target` stands on.
+    fn rail_under(&mut self, target: &Target) -> Option<ecad_model::PanelItemId> {
+        let (rep, p) = target.representation.zip(self.project.clone())?;
+        let rail = p.read(&mut self.cad.session, |p, _| match &p.ledger.document().representations().get(&rep)?.form {
+            ecad_model::Form::Footprint(place) => place.rail,
+            _ => None,
+        });
+        rail.ok().flatten()
+    }
+
+    /// The strip and the label of the terminal of `target`, and how it numbers the wires through it.
+    fn numbering_at(&mut self, target: &Target) -> Option<(ecad_model::DeviceId, String, TerminalNumbering)> {
+        let p = self.project.clone()?;
+        let read = p.read(&mut self.cad.session, |p, _| {
+            let doc = p.ledger.document();
+            let (strip, point) = terminal_clicked(doc, target)?;
+            let label = ecad_electrical::terminal_strips::terminal_blocks::position_label(doc, point);
+            let plan =
+                ecad_electrical::terminal_strips::strip_of(doc, strip).filter(|_| ecad_electrical::connectors::connector_of(doc, strip).is_none())?;
+            Some((strip, label.clone(), plan.numbering_of(&label)))
+        });
+        read.ok().flatten()
     }
 
     /// Whether `target` is a hidden text, drawn while hidden texts are shown.
@@ -355,20 +442,6 @@ impl crate::shell::app::App {
                 let vals = anchors.iter().map(|c| Value::String(ecad_model::Word::word(*c).to_string())).collect();
                 (names, vals)
             }
-            Choices::Lock => {
-                // Only what would change: a symbol locked already is unlocked.
-                let symbols = self.symbols_of(target);
-                let (mut names, mut vals) = (Vec::new(), Vec::new());
-                if symbols.iter().any(|(_, locked)| !locked) {
-                    names.push(tr!("shell.wheel.lock_in_place").to_string());
-                    vals.push(Value::Bool(true));
-                }
-                if symbols.iter().any(|(_, locked)| *locked) {
-                    names.push(tr!("shell.wheel.unlock").to_string());
-                    vals.push(Value::Bool(false));
-                }
-                (names, vals)
-            }
             Choices::ArrowHeads => {
                 let p = self.project.clone();
                 let own = p.and_then(|p| {
@@ -438,6 +511,7 @@ impl crate::shell::app::App {
     /// Note a refusal for the intent line (and the command history).
     pub fn refuse(&mut self, what: &str, why: String, target: Option<&Target>) {
         self.cad.session.echo(format!("{what}: {why}"));
+        self.note_error(None, &why);
         self.shell.tools.intent.refusal =
             Some(Refusal { what: what.to_string(), why, page: target.and_then(|t| t.page), at: target.map(|t| t.at), refused: true });
     }
@@ -558,7 +632,9 @@ impl crate::shell::app::App {
             Params::StartWith(answers) => {
                 self.start_command(a.command)?;
                 answers.iter().try_for_each(|x| self.cad.session.cmdline(x).map_err(|e| AppError::refused(e.to_string())))?;
-                match target.filter(|t| t.pointed) {
+                // A copy of a number goes at another place than the number clicked.
+                let elsewhere = |t: &&Target| a.id == "wire.numberagain" && t.kind == ObjectKind::Text;
+                match target.filter(|t| t.pointed && !elsewhere(t)) {
                     Some(t) => self.give_object(t).unwrap_or(Ok(())),
                     None => Ok(()),
                 }
@@ -580,21 +656,17 @@ impl crate::shell::app::App {
                 }
                 r
             }
-            Params::SelectedOrChoose(_) if choice.is_some() => {
-                let t = target.ok_or_else(need).map_err(AppError::refused)?;
-                self.lock_in_place(t, choice.and_then(|v| v.as_bool()).unwrap_or(true))
-            }
-            Params::Choose(Choices::Lock) => {
-                let t = target.ok_or_else(need).map_err(AppError::refused)?;
-                self.lock_in_place(t, choice.and_then(|v| v.as_bool()).unwrap_or(true))
-            }
-            Params::Selected | Params::SelectedWith(_) | Params::SelectedOrChoose(_) => {
+            Params::Selected | Params::SelectedWith(_) => {
                 // A label's target is what it names: the edit is of the label itself.
                 let label = target.is_some_and(is_on_panel) && self.labels_are_selected();
                 if let Some(t) = target.filter(|t| !t.handles.is_empty() && !label) {
                     self.cad.session.set_selection(t.handles.clone());
                 }
                 self.start_command(a.command)?;
+                // With wires selected it is done at once: no tool is left running whose line would say what it did.
+                if a.command == "tidywires" && self.cad.session.running.is_none() {
+                    self.say_in_passing(self.cad.session.log.last().cloned().unwrap_or_default());
+                }
                 match a.params {
                     Params::SelectedWith(word) => {
                         self.cad.session.input(ecad_canvas::Input::Keyword(word.into())).map(drop).map_err(|e| AppError::refused(e.to_string()))
@@ -730,8 +802,17 @@ impl crate::shell::app::App {
                 Err(why) => return Err(AppError::refused(why.0)),
             },
             App::Properties => {
-                select(self);
-                self.open_card(crate::shell::cards::Card::Device);
+                self.select_what_it_is_of(target);
+                self.open_properties();
+            }
+            App::Lock(locked) => {
+                let t = target.ok_or_else(|| AppError::refused(tr!("shell.wheel.pick_symbols_to_lock")))?;
+                self.lock_in_place(t, locked)?;
+            }
+            App::EditBox(of) => self.open_box_of(of, target)?,
+            App::WireRow => {
+                let w = target.and_then(|t| t.conductor).ok_or_else(|| AppError::refused(tr!("shell.wheel.no_wire_there")))?;
+                self.show_wire_row(w);
             }
             App::GotoOther => {
                 let t = target.ok_or(AppError::refused("no device"))?;
@@ -746,28 +827,77 @@ impl crate::shell::app::App {
                 })?;
                 self.goto_symbols(&there.ok_or_else(|| AppError::refused(format!("{} has no symbol on another page.", t.name)))?)?;
             }
-            App::DeviceRow | App::TerminalStripRow | App::CableRow | App::PlcNodes => {
-                self.show_list(match app {
-                    App::DeviceRow => ListsView::Devices,
-                    App::TerminalStripRow => ListsView::TerminalBlocks,
-                    App::PlcNodes => ListsView::Plc,
-                    _ => ListsView::Reports,
-                });
+            App::DeviceRow => match target.and_then(|t| t.component) {
+                Some(device) => self.show_device_row(device),
+                None => self.show_list(ListsView::Devices),
+            },
+            App::CableRow => match target.and_then(|t| t.cable) {
+                Some(cable) => self.show_cores(cable),
+                None => self.show_list(ListsView::Cables),
+            },
+            App::TerminalStripPlan | App::TerminalStripRow => {
+                let found = target.and_then(|t| self.numbering_at(t)).map(|(strip, label, _)| (strip, label));
+                self.show_plan(found.as_ref().map(|(strip, _)| *strip).or(target.and_then(|t| t.component)));
+                if let Some(r) = self.dialogs.reports.as_mut().filter(|_| app == App::TerminalStripRow) {
+                    r.connection_points.pick = found;
+                }
             }
-            // Wire ▸ Continuation places the continuation arrow, as Find symbol does.
-            App::Continuation => {
-                // The arrow the project chose (`continuation.symbol`); a project symbol made as an arrow is placed by `place`.
-                let key = self.project.clone().and_then(|p| {
-                    p.read(&mut self.cad.session, |p, _| {
-                        match ecad_electrical::continuations::arrow_symbol(p.ledger.document(), ecad_electrical::continuations::PROJECT_CHOICE) {
-                            Ok(ecad_electrical::continuations::ArrowSymbol::Starter(s)) => Some(s.key),
-                            _ => None,
-                        }
+            App::NewNumberAfter(new) => {
+                let at = target.and_then(|t| self.numbering_at(t));
+                let (strip, label, _) = at.ok_or_else(|| AppError::refused(tr!("commands.actions.select_a_terminal_first")))?;
+                let value =
+                    <TerminalNumbering as ecad_model::Word>::word(if new { TerminalNumbering::NewNumber } else { TerminalNumbering::PassThrough });
+                let key = format!("{}{label}", ecad_electrical::terminal_strips::numbering::NUMBERING_PREFIX);
+                self.cad.run("setprop", json!({"device": strip.hex(), "key": key, "value": value})).map_err(AppError::from)?;
+            }
+            App::CloseUp => {
+                let none = || AppError::refused(tr!("shell.wheel.pick_a_device_on_a_rail"));
+                let rail = target.and_then(|t| t.panel_item.filter(|_| t.kind == ObjectKind::PanelItem).or_else(|| self.rail_under(t)));
+                self.cad.run(a.command, json!({"item": rail.ok_or_else(none)?.hex()})).map_err(AppError::from)?;
+            }
+            App::DrillingDrawing => {
+                let ask = target.and_then(|t| t.panel_item).and_then(|plate| {
+                    self.read_doc(|doc| {
+                        let enc = doc.enclosures().get(&doc.panel_items().get(&plate)?.enclosure)?;
+                        Some(crate::panels::views::PlateDrawing::of(doc, &ecad_electrical::panel::checks::code(doc, enc), plate).ask())
                     })
-                    .ok()
-                    .flatten()
                 });
-                self.start_pick(crate::library::search::Pick::Symbol(key.unwrap_or(ecad_electrical::symbols::StarterKey::Continuation)))?
+                let (command, params) = ask.flatten().ok_or_else(|| AppError::refused(tr!("shell.name_box.pick_the_object_first")))?;
+                self.run_value(command, params)?;
+            }
+            App::PartRow => {
+                let part = match target.and_then(|t| self.panel_item(t)) {
+                    Some(PanelItemKind::Rail { part, .. } | PanelItemKind::Trunking { part, .. } | PanelItemKind::Busbar { part, .. }) => Some(part),
+                    _ => None,
+                };
+                let number = |p: ecad_model::objects::parts::PartLine| {
+                    Some((p.manufacturer_part_no?.to_string(), p.manufacturer.map(|m| m.to_string()).unwrap_or_default()))
+                };
+                let part = part.and_then(number).ok_or_else(|| AppError::refused(tr!("shell.wheel.no_part_on_it")))?;
+                self.show_part_row(part);
+            }
+            App::PanelLabel(run) => {
+                select(self);
+                self.panel_label(run);
+            }
+            App::ReferenceRow => {
+                let t = target.ok_or_else(|| AppError::refused(tr!("shell.name_box.pick_the_object_first")))?;
+                if let Some(cable) = t.cable {
+                    self.show_cores(cable);
+                } else if let Some(device) = t.component {
+                    self.show_device_row(device);
+                } else {
+                    let p = self.project.clone().ok_or(AppError::refused("no ECAD project is open"))?;
+                    let name = p.read(&mut self.cad.session, |p, _| potential_of(p.ledger.document(), t))?;
+                    let name = name.ok_or_else(|| AppError::refused(tr!("shell.wheel.no_potential_on_it", name = t.name.to_string())))?;
+                    self.open_potentials();
+                    self.settings.potentials.pending = Some(name);
+                }
+            }
+            App::PlcNodes => self.show_list(ListsView::Plc),
+            App::PlcSlot => {
+                self.start_command(a.command)?;
+                self.shell.tools.placing.query = PLC_WORD.to_string();
             }
             App::SwapTerminal => {
                 let found = target
@@ -776,7 +906,6 @@ impl crate::shell::app::App {
                 let (strip, point) = found.ok_or_else(|| AppError::refused(tr!("commands.actions.select_a_terminal_first")))?;
                 self.swap_terminal(strip, point)?;
             }
-            App::Coming => return Err(AppError::refused(actions::COMING)),
             App::AgentPanel => self.set_agent_panel(true),
             App::MakeBusbar => {
                 // Every selected line's wire, as the wheel classifies each.
@@ -857,7 +986,7 @@ impl crate::shell::app::App {
                     self.show_page(pg)?;
                 }
                 self.cad.session.set_selection(Vec::new());
-                self.open_card(crate::shell::cards::Card::Device);
+                self.open_properties();
             }
             App::PageRow => {
                 self.set_left_tab(LeftTab::Pages);
@@ -865,6 +994,9 @@ impl crate::shell::app::App {
                     self.panel.reveal(pg);
                 }
             }
+            App::LineRow if self.page_lines.picked().is_none() => return Err(AppError::refused(tr!("reports.page.click_a_line_first"))),
+            App::LineRow => self.show_picked_row(),
+            App::Print => self.open_print_here(),
             App::OpenPage => self.show_page(page.ok_or(AppError::refused("no page"))?)?,
             App::NewPage => {
                 // From a page row in a folder: a new page in that folder (as the row's menu did).
@@ -933,17 +1065,42 @@ impl crate::shell::app::App {
             }
             App::Background => {
                 if !self.choose_background()? {
-                    self.type_template(a, target);
+                    self.type_template(a);
                 }
             }
-            App::Template => self.type_template(a, target),
+            App::Template => self.type_template(a),
         }
         Ok(())
     }
 
+    /// Open the Device card on the section of what is picked: turned on when it is off, unfolded, and in front of its other
+    /// tabs.
+    fn open_properties(&mut self) {
+        self.open_card(crate::shell::cards::Card::Device);
+        self.open_inspector(crate::shell::RightTab::Device);
+    }
+
+    /// Pick what `target`'s Properties are of: a tag's symbol, a wire number's wire, else the object itself.
+    fn select_what_it_is_of(&mut self, target: Option<&Target>) {
+        let Some(t) = target else { return };
+        let text = t.kind == ObjectKind::Text;
+        if let Some(rep) = t.representation.filter(|_| (text && t.component.is_some()) || t.handles.is_empty()) {
+            return self.select_symbol(rep);
+        }
+        let of_wire = t.conductor.filter(|_| text).zip(t.page).zip(self.project.clone());
+        let line = of_wire.and_then(|((w, page), p)| {
+            let object = ecad_electrical::checks::Object::Wire(w);
+            p.read(&mut self.cad.session, |p, _| ecad_engine::checks::handles_of(p, page, object)).ok()
+        });
+        let handles = line.unwrap_or_else(|| t.handles.clone());
+        if !handles.is_empty() {
+            self.cad.session.set_selection(handles);
+        }
+    }
+
     /// The command field with `a`'s command typed, for the person to fill in.
-    fn type_template(&mut self, a: &Action, target: Option<&Target>) {
-        let line = template(a, target, &self.picked());
+    fn type_template(&mut self, a: &Action) {
+        let line = template(a, &self.picked());
         self.command.text = line;
         self.command.hint = Some(tr!("shell.wheel.fill_in_the_placeholders_then_press"));
         self.command.focus = true;
@@ -983,9 +1140,9 @@ fn id_params(of: IdOf, t: &Target) -> Option<Value> {
     })
 }
 
-/// The Text panel's line for a template action (no form exists yet): the object's IDs filled in,
+/// The Text panel's line for a template action (no form exists yet): the picked objects' IDs filled in,
 /// the rest as `<placeholders>`.
-fn template(a: &Action, target: Option<&Target>, picked: &crate::commands::tools::Picked) -> String {
+fn template(a: &Action, picked: &crate::commands::tools::Picked) -> String {
     let tool = match a.command {
         "setprop" => "ecad.setprop",
         "cableadd" => "ecad.cableadd",
@@ -1001,10 +1158,7 @@ fn template(a: &Action, target: Option<&Target>, picked: &crate::commands::tools
         ("underlay", _) => return r#"underlay {"path":"<drawing>.dxf"}"#.to_string(),
         _ => {}
     }
-    match target.and_then(|t| t.connection_point) {
-        Some(term) => format!(r#"{} {{"connection_point":"{}","position":"<new label>"}}"#, a.command, term.hex()),
-        None => format!(r#"{} {{"connection_point":"<terminal id>","position":"<new label>"}}"#, a.command),
-    }
+    format!("{} {{}}", a.command)
 }
 
 /// The connector pin whose symbol is `t` (of a half drawn as one symbol, the pin nearest the point clicked), and its name.
@@ -1025,9 +1179,24 @@ fn pin_of(doc: &ecad_model::Document, t: &Target) -> Option<(ecad_model::Connect
     Some((point, doc.connection_points().get(&point)?.label.as_ref()?.to_string()))
 }
 
+/// The potential the reference clicked carries: that of the wire on it, else the one of its name.
+fn potential_of(doc: &ecad_model::Document, t: &Target) -> Option<String> {
+    let on_wire = || {
+        let point = doc.representations().get(&t.representation?)?.connection_points.keys().next().copied()?;
+        let conn = doc.connectivity();
+        ecad_model::connectivity::wiring::net_potential(doc, conn.net(conn.net_of_connection_point(point)?)?).name
+    };
+    let named = || {
+        let name = ecad_electrical::continuations::name_of(doc, t.arrow?)?;
+        let rows = &doc.settings().wiring.potentials;
+        rows.iter().any(|p| p.name.as_str().eq_ignore_ascii_case(&name)).then_some(name)
+    };
+    on_wire().or_else(named)
+}
+
 /// The strip and connection point of the terminal clicked: the point itself, any point its symbol shows, or the one the
 /// clicked end of a wire is on.
-fn terminal_clicked(doc: &ecad_model::Document, t: &Target) -> Option<(ecad_model::DeviceId, ecad_model::ConnectionPointId)> {
+pub(crate) fn terminal_clicked(doc: &ecad_model::Document, t: &Target) -> Option<(ecad_model::DeviceId, ecad_model::ConnectionPointId)> {
     let on_symbol = || doc.representations().get(&t.representation?)?.connection_points.keys().next().copied();
     let on_end = || match doc.routes().get(&t.route?)?.ends[usize::from(t.end? == ecad_model::End::B)] {
         ecad_model::RouteEnd::Point(p) => Some(p),

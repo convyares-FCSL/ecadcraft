@@ -224,8 +224,6 @@ pub(crate) fn box_line_pitch(h: f64) -> f64 {
 pub(crate) fn box_pad(h: f64) -> f64 {
     0.5 * h
 }
-/// `ecad.cable-weight`: trunk and spine (cable section), hundredths of a millimetre.
-pub const CABLE_WEIGHT: u16 = 70;
 /// Wire numbers and label box lines longer than this are drawn shortened.
 pub(crate) const MAX_SHOWN_CHARS: usize = 24;
 /// The text a reference end shows when it cannot derive one (a hostile file): an orphan.
@@ -269,7 +267,7 @@ pub enum Shape {
 /// Line weight of a part.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Weight {
-    /// [`CABLE_WEIGHT`]: trunk and spine.
+    /// [`crate::defaults::wires::CABLE_WEIGHT`]: trunk and spine.
     Cable,
     /// [`crate::cables::words::WIRE_WEIGHT`]: bends, tails, box frame, flag.
     Wire,

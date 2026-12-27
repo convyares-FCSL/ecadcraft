@@ -15,6 +15,7 @@ pub(crate) mod placing_panel_on_the_demo;
 pub(crate) mod printed_tags_on_the_demo;
 pub(crate) mod rated_current;
 pub(crate) mod reads;
+pub(crate) mod size_and_mounting;
 pub(crate) mod ssr_on_the_demo;
 pub(crate) mod sub_parts;
 pub(crate) mod symbol_links;

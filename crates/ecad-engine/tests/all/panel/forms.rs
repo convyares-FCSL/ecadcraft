@@ -16,12 +16,12 @@ use serde_json::json;
 
 const SEED: u64 = 0x25_0406;
 
-struct Panel {
-    h: H,
-    page: PageId,
+pub(super) struct Panel {
+    pub(super) h: H,
+    pub(super) page: PageId,
     enclosure: EnclosureId,
     /// Rail devices of +CP1, 45 × 90, in tag order.
-    k: Vec<DeviceId>,
+    pub(super) k: Vec<DeviceId>,
     /// A device of +CP2.
     other: DeviceId,
 }
@@ -36,7 +36,7 @@ fn device(h: &mut H, at: (f64, f64), location: &str) -> DeviceId {
 }
 
 /// +CP1's panel layout page open, with three rail devices of +CP1 and one of +CP2; Snap off.
-fn panel() -> Panel {
+pub(super) fn panel() -> Panel {
     let mut h = H::new(SEED);
     h.s.viewport_px = (1280.0, 800.0);
     let k = vec![device(&mut h, (100.0, 100.0), "+CP1"), device(&mut h, (150.0, 100.0), "+CP1"), device(&mut h, (200.0, 100.0), "+CP1")];
@@ -53,25 +53,25 @@ fn panel() -> Panel {
 }
 
 impl Panel {
-    fn layout(&mut self) -> FaceLayout {
+    pub(super) fn layout(&mut self) -> FaceLayout {
         let doc = self.h.doc();
         layout(&doc, self.page, &doc.enclosures()[&self.enclosure]).unwrap()
     }
 
     /// The page point of face point `(x, y)`.
-    fn at(&mut self, face: Face, x: f64, y: f64) -> Vec2 {
+    pub(super) fn at(&mut self, face: Face, x: f64, y: f64) -> Vec2 {
         let p = self.layout().to_page(face, FacePt::new(x, y)).unwrap();
         Vec2::new(p.x, p.y)
     }
 
-    fn click(&mut self, face: Face, x: f64, y: f64) {
+    pub(super) fn click(&mut self, face: Face, x: f64, y: f64) {
         let at = self.at(face, x, y);
         self.h.s.cursor = at;
         self.h.s.input(Input::Point(at)).unwrap();
         self.h.check();
     }
 
-    fn typed(&mut self, text: &str) {
+    pub(super) fn typed(&mut self, text: &str) {
         if text.is_empty() {
             self.h.s.input(Input::Enter).unwrap();
         } else {
@@ -80,28 +80,28 @@ impl Panel {
         self.h.check();
     }
 
-    fn start(&mut self, cmd: &str) {
+    pub(super) fn start(&mut self, cmd: &str) {
         self.h.s.start(cmd).unwrap();
         self.h.check();
     }
 
-    fn last_echo(&self) -> String {
+    pub(super) fn last_echo(&self) -> String {
         self.h.s.log.last().cloned().unwrap_or_default()
     }
 
-    fn log_len(&mut self) -> usize {
+    pub(super) fn log_len(&mut self) -> usize {
         self.h.p(|p| p.ledger.log().len())
     }
 
-    fn prompt(&self) -> String {
+    pub(super) fn prompt(&self) -> String {
         self.h.s.current_prompt().map(|p| p.display()).unwrap_or_default()
     }
 
-    fn items(&mut self) -> Vec<(PanelItemId, PanelItemKind, Face)> {
+    pub(super) fn items(&mut self) -> Vec<(PanelItemId, PanelItemKind, Face)> {
         self.h.doc().panel_items().iter().map(|(id, it)| (*id, it.kind.clone(), it.face)).collect()
     }
 
-    fn rail_at_600(&mut self) -> PanelItemId {
+    pub(super) fn rail_at_600(&mut self) -> PanelItemId {
         let v = self.h.run("rail", json!({"location": "+CP1", "from": [20, 600], "length": 500})).unwrap();
         id(&v, "item")
     }
@@ -155,14 +155,14 @@ fn a_rail_drawn_by_two_clicks_or_a_typed_length_is_one_transaction_each() {
 }
 
 #[test]
-fn a_point_off_both_faces_is_refused_and_esc_writes_nothing() {
+fn a_point_off_every_view_is_refused_and_esc_writes_nothing() {
     let mut t = panel();
     let before = (t.log_len(), t.h.doc());
     t.start("trunking");
     let off = t.at(Face::Plate, -500.0, -500.0);
     t.h.s.cursor = off;
     t.h.s.input(Input::Point(off)).unwrap();
-    assert_eq!(t.last_echo(), "That point is off the plate and the door.");
+    assert_eq!(t.last_echo(), "That point is on none of the page's views.");
     t.click(Face::Plate, 10.0, 10.0);
     t.h.s.input(Input::Cancel).unwrap();
     assert_eq!((t.log_len(), t.h.doc()), before, "nothing written");
@@ -173,7 +173,9 @@ fn every_panel_form_refuses_to_start_on_a_schematic_page() {
     let mut t = panel();
     let first = t.h.first_page();
     t.h.activate(first);
-    for cmd in ["rail", "trunking", "cutout", "dimension", "panelmove", "panelrotate", "removefootprint", "deletepanelitem"] {
+    for cmd in
+        ["rail", "trunking", "cutout", "dimension", "panelmove", "panelrotate", "panelcopy", "panelarray", "removefootprint", "deletepanelitem"]
+    {
         let e = t.h.s.start(cmd).unwrap_err().to_string();
         assert!(e.contains("Panel items go on a panel layout page."), "{cmd}: {e}");
     }
@@ -188,7 +190,7 @@ fn placing_from_the_list_butts_rail_devices_and_asks_before_moving_another_locat
     t.start("placefootprint");
     let first = t.h.doc();
     let tag0 = ecad_electrical::devices::tags::tag_words(&first, t.k[0]);
-    assert!(t.prompt().starts_with(&format!("Place {tag0} (45 \u{d7} 90 mm): click on the plate or door.")), "{}", t.prompt());
+    assert!(t.prompt().starts_with(&format!("Place {tag0} (45 \u{d7} 90 mm): click on a view.")), "{}", t.prompt());
     let before = t.log_len();
     t.click(Face::Plate, 100.0, 610.0);
     assert_eq!(t.log_len(), before + 1, "one transaction");
@@ -221,7 +223,7 @@ fn placing_from_the_list_butts_rail_devices_and_asks_before_moving_another_locat
     let doc = t.h.doc();
     assert!(footprint_of(&doc, t.other).is_some());
     let loc = doc.devices()[&t.other].location.id().unwrap();
-    assert_eq!(doc.project().location(loc).unwrap().code.to_string(), "+CP2", "Leave keeps +CP2");
+    assert_eq!(doc.project().location(loc).unwrap().tag.to_string(), "+CP2", "Leave keeps +CP2");
 
     // A device already on the panel is refused by tag.
     t.typed("Tag");
@@ -276,7 +278,7 @@ fn a_dimension_measures_between_anchors_and_a_round_cut_out_is_typed_on_the_door
     t.typed("100,200");
     let it = t.items();
     let (_, kind, face) = it.iter().find(|(_, k, _)| matches!(k, PanelItemKind::CutOut { .. })).unwrap();
-    assert_eq!(*face, Face::Door);
+    assert_eq!(*face, Face::DoorOutside);
     let PanelItemKind::CutOut { at, shape, .. } = kind else { unreachable!() };
     assert_eq!((*at, *shape), (FacePt::new(100.0, 200.0), CutOutShape::Round { diameter: ecad_model::geometry::units::Mm(22.5) }));
 }
@@ -322,4 +324,86 @@ fn clicked_onto_a_rail_a_device_closes_up_against_its_neighbour() {
         assert_eq!(f1.place.rail, Some(rail));
         assert!(close(f1.place.at.x.0, want), "clicked at {x}: {:?}, want {want}", f1.place.at);
     }
+}
+
+/// Copying a rail leaves its devices with the first one; copying a device asks first, by the tag the new one is to have, and
+/// makes a real device of the same type and part. Each copy is one step.
+#[test]
+fn a_copy_of_a_rail_is_a_rail_and_of_a_device_a_new_device_named_first() {
+    let mut t = panel();
+    let rail = t.rail_at_600();
+    t.h.run("panelnote", json!({"item": rail.hex(), "note": "Motor starters"})).unwrap();
+    t.h.run("rail", json!({"item": rail.hex(), "manufacturer_part_no": "RL-35"})).unwrap();
+    let (k, page) = (t.k[0], t.page.hex());
+    t.h.run("setprop", json!({"device": k.hex(), "key": "manufacturer_part_no", "value": "CT-9A"})).unwrap();
+    t.h.run("placefootprint", json!({"device": k.hex(), "page": page, "at": [100, 600]})).unwrap();
+    let before = t.log_len();
+
+    t.start("panelcopy");
+    t.click(Face::Plate, 400.0, 600.0);
+    t.click(Face::Plate, 400.0, 600.0);
+    t.click(Face::Plate, 400.0, 400.0);
+    assert_eq!(t.log_len(), before + 1, "one step");
+    let doc = t.h.doc();
+    let copy = doc.panel_items().iter().find(|(id, _)| **id != rail).map(|(id, it)| (*id, it.clone())).unwrap();
+    let first = &doc.panel_items()[&rail];
+    assert!(close(run_of(&copy.1.kind).0.y.0, 400.0) && close(run_of(&copy.1.kind).1, 500.0));
+    assert_eq!(copy.1.note, first.note, "its note with it");
+    assert_eq!(ecad_electrical::panel::run_part(&copy.1.kind), ecad_electrical::panel::run_part(&first.kind), "and its part");
+    assert_eq!(footprint_of(&doc, k).unwrap().place.rail, Some(rail), "the device stays on the first");
+
+    // No: nothing is made, and another can be picked.
+    let devices = doc.devices().len();
+    let tag = ecad_electrical::devices::tags::tag_words(&doc, k);
+    t.start("panelcopy");
+    t.click(Face::Plate, 100.0, 600.0);
+    let asked = t.prompt();
+    assert!(asked.starts_with("Make -K") && asked.contains(&format!(", a copy of {tag}?")), "{asked}");
+    t.typed("No");
+    assert!(t.prompt().starts_with("Pick a rail"), "{}", t.prompt());
+    t.click(Face::Plate, 100.0, 600.0);
+    t.typed("");
+    t.click(Face::Plate, 100.0, 600.0);
+    t.click(Face::Plate, 200.0, 600.0);
+    let doc = t.h.doc();
+    assert_eq!(t.log_len(), before + 2, "the device and its place are one step");
+    assert_eq!(doc.devices().len(), devices + 1);
+    let new = *doc.devices().keys().find(|d| ecad_electrical::devices::tags::tag_words(&doc, **d) == asked[5..].split(',').next().unwrap()).unwrap();
+    let (a, b) = (&doc.devices()[&k], &doc.devices()[&new]);
+    assert_eq!((&a.device_type, &a.main, &a.accessories, &a.datasheet), (&b.device_type, &b.main, &b.accessories, &b.datasheet));
+    let f = footprint_of(&doc, new).unwrap();
+    assert_eq!((f.place.rail, f.place.at), (Some(rail), FacePt::new(200.0, 600.0)), "on the same rail");
+    assert_eq!(doc.representations().values().filter(|r| r.subject == ecad_model::Subject::Device(new)).count(), 1, "on no schematic page");
+}
+
+/// An array is typed: how many each way, the first among them, and how far apart; it is one step, and nothing at all when
+/// it cannot be.
+#[test]
+fn an_array_of_a_cut_out_is_typed_and_is_one_step() {
+    let mut t = panel();
+    let hole = json!({"location": "+CP1", "face": "door-outside", "at": [100, 200], "size": "22.5", "note": "Lamp"});
+    let hole: PanelItemId = id(&t.h.run("cutout", hole).unwrap(), "item");
+    let before = t.log_len();
+    t.start("panelarray");
+    t.click(Face::DoorOutside, 100.0, 200.0);
+    t.typed("4");
+    t.typed("2");
+    t.typed("60");
+    t.typed("-80");
+    assert_eq!(t.log_len(), before + 1, "one step");
+    let mut at: Vec<(f64, f64)> =
+        t.items().iter().map(|(_, k, _)| if let PanelItemKind::CutOut { at, .. } = k { (at.x.0, at.y.0) } else { panic!("{k:?}") }).collect();
+    at.sort_by(|a, b| b.1.total_cmp(&a.1).then(a.0.total_cmp(&b.0)));
+    let want: Vec<(f64, f64)> = [200.0, 120.0].iter().flat_map(|y| [100.0, 160.0, 220.0, 280.0].map(|x| (x, *y))).collect();
+    assert_eq!(at, want);
+    assert!(t.h.doc().panel_items().values().all(|it| it.note.as_ref().is_some_and(|n| n.as_str() == "Lamp")), "each with its note");
+
+    for (rows, columns, spacing) in [(1, 1, [60, 60]), (0, 3, [60, 0]), (1, 101, [60, 0]), (1, 2, [0, 60])] {
+        let p = json!({"item": hole.hex(), "rows": rows, "columns": columns, "spacing": spacing});
+        t.h.run("panelarray", p).unwrap_err();
+    }
+    let k = t.k[0];
+    let e = t.h.run("panelcopy", json!({"device": k.hex(), "by": [50, 0]})).unwrap_err().to_string();
+    assert!(e.contains("is not on the panel"), "{e}");
+    assert_eq!(t.log_len(), before + 1, "a refusal writes nothing");
 }

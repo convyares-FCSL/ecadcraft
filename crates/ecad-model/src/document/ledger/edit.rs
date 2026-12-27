@@ -85,9 +85,25 @@ impl Ledger {
     /// # Errors
     /// As [`Ledger::commit`]; the extra ops are checked like any other.
     pub fn commit_extended(&mut self, author: Author, label: &str, ops: Vec<Op>, time_ms: Option<u64>, passes: Passes<'_>) -> Result<TxId> {
+        self.commit_new(TxKind::Edit, author, label, ops, time_ms, passes)
+    }
+
+    /// Commit a Restore: `ops`, the difference between the project now and at an earlier point, as one transaction of kind
+    /// [`TxKind::Restore`], otherwise as [`Ledger::commit_extended`]. The nets are compared with a fresh build afterwards,
+    /// as after a merge.
+    ///
+    /// # Errors
+    /// As [`Ledger::commit`].
+    pub fn commit_restore(&mut self, author: Author, label: &str, ops: Vec<Op>, time_ms: Option<u64>, passes: Passes<'_>) -> Result<TxId> {
+        let id = self.commit_new(TxKind::Restore, author, label, ops, time_ms, passes)?;
+        self.renew_nets("a Restore");
+        Ok(id)
+    }
+
+    /// [`Ledger::commit_extended`], recorded as `kind`.
+    fn commit_new(&mut self, kind: TxKind, author: Author, label: &str, ops: Vec<Op>, time_ms: Option<u64>, passes: Passes<'_>) -> Result<TxId> {
         let (label, seq) = self.admit_edit(label, &ops)?;
         crate::dev::note_commit(seq);
-        let kind = TxKind::Edit;
         let stacks = &self.stacks;
         let committed = Committed { log: &self.log, base: self.base, history: self.history.as_ref() };
         let admit = |_: &Document, _: &[Op]| stacks.admit_kind(kind, "the new transaction");
@@ -190,10 +206,9 @@ impl Ledger {
     }
 
     /// Compare the kept nets with a fresh build after `what`, and keep the fresh ones when they differ
-    /// ([`Ledger::nets_renewed`]). For a step that writes the difference of two states, not one edit: a merge does it
-    /// itself, a Restore's caller and that of an undo or redo of either ask for it. Nothing is built when the last step
-    /// changed nothing the nets are built from.
-    pub fn renew_nets(&mut self, what: &str) {
+    /// ([`Ledger::nets_renewed`]). For a step that writes the difference of two states, not one edit: a merge, a Restore,
+    /// and an undo or redo of either. Nothing is built when the last step changed nothing the nets are built from.
+    pub(super) fn renew_nets(&mut self, what: &str) {
         self.renew_nets_after(what, self.log.len().saturating_sub(1));
     }
 
@@ -317,9 +332,7 @@ impl Ledger {
     /// As [`Ledger::undo`]; [`ModelError::CorruptLog`] when the step lies before the base and
     /// could not be read.
     pub fn undo_at(&mut self, author: Author, time_ms: Option<u64>) -> Result<TxId> {
-        let target = self.ensure_top(true, "nothing to undo")?;
-        let (of, label, ops) = (target.id, target.label.clone(), inverse_ops(&target.ops));
-        self.append(author, label, TxKind::Undo { of }, ops, time_ms, Passes::default())
+        self.invert(true, author, time_ms)
     }
 
     /// The ops [`Ledger::undo_at`] would apply now (the inverse of the transaction it undoes), or
@@ -346,9 +359,55 @@ impl Ledger {
     /// # Errors
     /// As [`Ledger::redo`].
     pub fn redo_at(&mut self, author: Author, time_ms: Option<u64>) -> Result<TxId> {
-        let target = self.ensure_top(false, "nothing to redo")?;
-        let (of, label, ops) = (target.id, target.label.clone(), inverse_ops(&target.ops));
-        self.append(author, label, TxKind::Redo { of }, ops, time_ms, Passes::default())
+        self.invert(false, author, time_ms)
+    }
+
+    /// Append the inverse of the top of the undo stack (or of the redo stack).
+    fn invert(&mut self, undo: bool, author: Author, time_ms: Option<u64>) -> Result<TxId> {
+        let target = self.ensure_top(undo, if undo { "nothing to undo" } else { "nothing to redo" })?;
+        let (of, seq, label, ops) = (target.id, target.seq, target.label.clone(), inverse_ops(&target.ops));
+        let kind = if undo { TxKind::Undo { of } } else { TxKind::Redo { of } };
+        // One that cannot be read counts as the difference of two states: the nets are only compared once more.
+        let one_edit = self.tx(seq).is_some_and(|t| matches!(self.first_kind(t), Ok(TxKind::Edit)));
+        let id = self.append(author, label, kind, ops, time_ms, Passes::default())?;
+        if !one_edit {
+            self.renew_nets(if undo { "an undo" } else { "a redo" });
+        }
+        Ok(id)
+    }
+
+    /// The kind of the change `t` is about: its own, or for an undo or a redo that of the edit, Restore or merge it takes
+    /// back or makes again, followed through the steps it inverts.
+    ///
+    /// # Errors
+    /// A step before the base could not be read, or the history does not hold the one inverted.
+    pub fn first_kind(&self, t: &Transaction) -> Result<TxKind> {
+        let (mut kind, mut seq) = (t.kind, t.seq);
+        while let TxKind::Undo { of } | TxKind::Redo { of } = kind {
+            (kind, seq) = self.before(seq, of)?;
+        }
+        Ok(kind)
+    }
+
+    /// The kind and place of transaction `id`, looked for backwards from the one before `seq`: in memory, then in the
+    /// history before the base.
+    fn before(&self, seq: u64, id: TxId) -> Result<(TxKind, u64)> {
+        /// How many transactions are read from the history at a time.
+        const READ: u64 = 64;
+        let of = |t: &Transaction| (t.kind, t.seq);
+        let held = self.log.iter().rev().skip_while(|t| t.seq >= seq).chain(self.older.values());
+        if let Some(t) = held.into_iter().find(|t| t.id == id && t.seq < seq) {
+            return Ok(of(t));
+        }
+        let mut to = self.base.min(seq.saturating_sub(1));
+        while let (Some(h), true) = (&self.history, to > 0) {
+            let from = to.saturating_sub(READ - 1).max(1);
+            if let Some(t) = h.transactions(from, to)?.iter().find(|t| t.id == id) {
+                return Ok(of(t));
+            }
+            to = from.saturating_sub(1);
+        }
+        Err(ModelError::CorruptLog(format!("the history holds no transaction {id} before {seq}")))
     }
 
     /// Reconstruct the document as it was after transaction `seq`, separately from the live

@@ -4,11 +4,11 @@
 
 use ecad_model::geometry::units::Mm;
 use ecad_model::objects::panel::{
-    Anchor, Axis, CutOutShape, Datasheet, Enclosure, Face, FacePt, ItemPoint, Mounting, PanelItem, PanelItemKind, PanelPlacement, QuarterTurn,
-    RailProfile, Scale, Size2, Size3, TrunkingStyle,
+    Anchor, Axis, CutOutShape, Datasheet, Enclosure, Face, FacePt, ItemPoint, Mounting, PanelItem, PanelItemKind, PanelPlacement, PanelView,
+    PlateUse, QuarterTurn, RailProfile, Scale, Shows, Size2, Size3, TrunkingStyle, View, ViewSet,
 };
 use ecad_model::{
-    Author, Device, DeviceId, DeviceType, Document, EnclosureId, Form, IdAllocator, Ledger, ListCode, Location, LocationId, Op, Page, PageId,
+    Author, Device, DeviceId, DeviceType, Document, EnclosureId, Form, IdAllocator, Ledger, ListTag, Location, LocationId, Op, Page, PageId,
     PageKind, PanelItemId, Representation, RepresentationId, Role, Subject,
 };
 
@@ -30,8 +30,8 @@ fn fx(seed: u64) -> Fx {
         (ids.fresh(), ids.fresh(), ids.fresh(), ids.fresh(), ids.fresh());
     let before = l.document().project().clone();
     let mut after = before.clone();
-    after.locations.push(Location::new(cp1, ListCode::new("+CP1").unwrap()));
-    after.locations.push(Location::new(cp2, ListCode::new("+CP2").unwrap()));
+    after.locations.push(Location::new(cp1, ListTag::new("+CP1").unwrap()));
+    after.locations.push(Location::new(cp2, ListTag::new("+CP2").unwrap()));
     l.commit(
         Author::User,
         "setup",
@@ -69,6 +69,7 @@ fn rail(e: EnclosureId, face: Face) -> PanelItem {
             profile: RailProfile::Ts35x7_5,
             part: ecad_model::objects::parts::PartLine::default(),
         },
+        plate: None,
         in_3d: None,
     }
 }
@@ -79,7 +80,7 @@ fn footprint(device: DeviceId, page: PageId, face: Face, rail: Option<PanelItemI
         description: None,
         subject: Subject::Device(device),
         page,
-        form: Form::Footprint(PanelPlacement { face, at: FacePt::new(100.0, 600.0), turn: QuarterTurn::R0, rail, in_3d: None }),
+        form: Form::Footprint(PanelPlacement { face, at: FacePt::new(100.0, 600.0), turn: QuarterTurn::R0, rail, plate: None, in_3d: None }),
         role: Role::Footprint,
         items: Vec::new(),
         connection_points: Default::default(),
@@ -130,25 +131,28 @@ fn every_panel_op_is_undone_by_its_inverse() {
             style: TrunkingStyle::Slotted,
             part: ecad_model::objects::parts::PartLine::default(),
         },
+        plate: None,
         in_3d: None,
     };
     let cut = PanelItem {
         enclosure: e,
-        face: Face::Door,
+        face: Face::DoorOutside,
         note: None,
         kind: PanelItemKind::CutOut { at: FacePt::new(300.0, 400.0), shape: CutOutShape::Round { diameter: Mm(22.5) } },
+        plate: None,
         in_3d: None,
     };
     let dim = PanelItem {
         enclosure: e,
-        face: Face::Door,
+        face: Face::DoorOutside,
         note: None,
         kind: PanelItemKind::Dimension {
-            a: Anchor::Face { face: Face::Door, point: ItemPoint::Left },
+            a: Anchor::Face { face: Face::DoorOutside, point: ItemPoint::Left },
             b: Anchor::Item { item: c, point: ItemPoint::Centre },
             axis: Axis::Horizontal,
             offset: Mm(-20.0),
         },
+        plate: None,
         in_3d: None,
     };
     let bigger = Enclosure { size: Size3::new(800.0, 1000.0, 300.0), ..enclosure(f.cp1) };
@@ -206,6 +210,40 @@ fn every_panel_op_is_undone_by_its_inverse() {
     assert_eq!(f.l.document(), &doc);
 }
 
+/// A thing stands on a fitted plate of its own enclosure and face, a device on a rail names the rail alone, and a file says
+/// nothing of plates where there are none.
+#[test]
+fn a_thing_stands_on_a_plate_of_its_own_face() {
+    let mut f = fx(0x9a07);
+    let (e, page, r) = with_panel(&mut f);
+    let (plate, hole, fp): (PanelItemId, PanelItemId, RepresentationId) = (f.ids.fresh(), f.ids.fresh(), f.ids.fresh());
+    let at = FacePt::new(100.0, 100.0);
+    let kind = PanelItemKind::FittedPlate { usage: PlateUse::Gland, at, size: Size2::new(200.0, 100.0), part: Default::default() };
+    let item = |face, plate, kind| PanelItem { enclosure: e, face, note: None, kind, plate, in_3d: None };
+    let cut = PanelItemKind::CutOut { at, shape: CutOutShape::Round { diameter: Mm(20.0) } };
+    f.l.commit(Author::User, "plate", vec![Op::CreatePanelItem { id: plate, item: item(Face::BottomOutside, None, kind.clone()) }]).unwrap();
+
+    let make = |face, on| vec![Op::CreatePanelItem { id: hole, item: item(face, Some(on), cut.clone()) }];
+    err(&mut f.l, make(Face::BottomInside, plate));
+    err(&mut f.l, make(Face::Plate, r));
+    let on_both = |plate| {
+        let mut rep = footprint(f.k1, page, Face::Plate, Some(r));
+        if let Form::Footprint(p) = &mut rep.form {
+            p.plate = plate;
+        }
+        vec![Op::LinkRepresentation { id: fp, rep }]
+    };
+    err(&mut f.l, on_both(Some(plate)));
+    f.l.commit(Author::User, "hole", make(Face::BottomOutside, plate)).unwrap();
+    err(&mut f.l, vec![Op::DeletePanelItem { id: plate, item: item(Face::BottomOutside, None, kind.clone()) }]);
+
+    let written = serde_json::to_value(item(Face::BottomOutside, None, kind)).unwrap();
+    assert_eq!(written["kind"]["fitted_plate"]["use"], "gland", "{written}");
+    assert!(written.get("plate").is_none() && serde_json::to_value(rail(e, Face::Plate)).unwrap().get("plate").is_none(), "{written}");
+    let held = serde_json::to_value(&f.l.document().panel_items()[&hole]).unwrap();
+    assert_eq!(serde_json::from_value::<PanelItem>(held).unwrap(), f.l.document().panel_items()[&hole]);
+}
+
 /// An enclosure names a listed location entry, one enclosure per entry, and is the size of something.
 #[test]
 fn an_enclosure_is_at_one_location_entry_of_its_own() {
@@ -238,14 +276,16 @@ fn an_enclosure_has_one_panel_layout_overview_and_any_views() {
     let q: PageId = f.ids.fresh();
     let msg = err(&mut f.l, vec![Op::AddPage { id: q, page: panel_page(e), index: 2 }]);
     assert!(msg.contains("more than one panel layout overview page"), "{msg}");
-    // A view of one face cropped round a rail is a page of its own; a crop of both faces is not well formed.
-    let view =
-        |faces| ecad_model::objects::panel::PanelView { faces, crop: ecad_model::objects::panel::Crop::Rail(PanelItemId(77)), ..Default::default() };
-    let detail = |faces| Page { kind: PageKind::PanelLayout { enclosure: e, scale: Scale::S2, view: view(faces) }, ..panel_page(e) };
-    let msg = err(&mut f.l, vec![Op::AddPage { id: q, page: detail(ecad_model::objects::panel::ViewFaces::Both), index: 2 }]);
-    assert!(msg.contains("one face"), "{msg}");
-    let d: PageId = f.ids.fresh();
-    f.l.commit(Author::User, "detail", vec![Op::AddPage { id: d, page: detail(ecad_model::objects::panel::ViewFaces::Plate), index: 2 }]).unwrap();
+    // A view of one face cropped round a rail is a page of its own, and so is one of further views; one of no view is not well formed.
+    let of = |view| Page { kind: PageKind::PanelLayout { enclosure: e, scale: Scale::S2, view }, ..panel_page(e) };
+    let whole = |views: ViewSet| PanelView { shows: Shows::Whole { views, overview: false }, ..Default::default() };
+    let msg = err(&mut f.l, vec![Op::AddPage { id: q, page: of(whole(ViewSet::default())), index: 2 }]);
+    assert!(msg.contains("at least one view"), "{msg}");
+    let (d, walls): (PageId, PageId) = (f.ids.fresh(), f.ids.fresh());
+    let detail = of(PanelView::part(Face::Plate, ecad_model::objects::panel::Crop::Rail(PanelItemId(77))));
+    let sides = of(whole([View::Face(Face::LeftOutside), View::Face(Face::RightOutside)].into_iter().collect()));
+    f.l.commit(Author::User, "detail", vec![Op::AddPage { id: d, page: detail, index: 2 }, Op::AddPage { id: walls, page: sides, index: 3 }])
+        .unwrap();
     let gone: EnclosureId = f.ids.fresh();
     let msg = err(&mut f.l, vec![Op::AddPage { id: q, page: panel_page(gone), index: 2 }]);
     assert!(msg.contains("missing enclosure"), "{msg}");
@@ -272,11 +312,11 @@ fn a_footprint_belongs_on_its_enclosures_page() {
     let (a, b, door_rail): (RepresentationId, RepresentationId, PanelItemId) = (f.ids.fresh(), f.ids.fresh(), f.ids.fresh());
     let msg = err(&mut f.l, vec![Op::LinkRepresentation { id: a, rep: footprint(f.k1, f.schematic, Face::Plate, None) }]);
     assert!(msg.contains("not on a panel layout page"), "{msg}");
-    f.l.commit(Author::User, "door rail", vec![Op::CreatePanelItem { id: door_rail, item: rail(e, Face::Door) }]).unwrap();
+    f.l.commit(Author::User, "door rail", vec![Op::CreatePanelItem { id: door_rail, item: rail(e, Face::DoorOutside) }]).unwrap();
     let msg = err(&mut f.l, vec![Op::LinkRepresentation { id: a, rep: footprint(f.k1, p, Face::Plate, Some(door_rail)) }]);
     assert!(msg.contains("not a rail of its enclosure on the same face"), "{msg}");
     f.l.commit(Author::User, "place", vec![Op::LinkRepresentation { id: a, rep: footprint(f.k1, p, Face::Plate, Some(r)) }]).unwrap();
-    let msg = err(&mut f.l, vec![Op::LinkRepresentation { id: b, rep: footprint(f.k1, p, Face::Door, None) }]);
+    let msg = err(&mut f.l, vec![Op::LinkRepresentation { id: b, rep: footprint(f.k1, p, Face::DoorOutside, None) }]);
     assert!(msg.contains("at most one"), "{msg}");
     // The role and the form go together, and a footprint holds nothing.
     let wrong_role = Representation { role: Role::Drawn, ..footprint(f.k2, p, Face::Plate, None) };
@@ -315,18 +355,19 @@ fn datasheet_values_are_numbers_and_a_pitch_is_a_strips() {
 fn panel_records_are_read_strictly() {
     let e = EnclosureId(1);
     let r = PanelItemId(2);
-    let item = |kind| PanelItem { enclosure: e, face: Face::Plate, kind, note: None, in_3d: None };
+    let item = |kind| PanelItem { enclosure: e, face: Face::Plate, kind, note: None, plate: None, in_3d: None };
     let cases: Vec<(String, PanelItem)> = vec![
         (
             format!(
-                r#"{{"enclosure":"{}","face":"door","kind":{{"cut_out":{{"at":{{"x":300.0,"y":400.0}},"shape":{{"round":{{"diameter":22.5}}}}}}}},"note":"Fan"}}"#,
+                r#"{{"enclosure":"{}","face":"door-outside","kind":{{"cut_out":{{"at":{{"x":300.0,"y":400.0}},"shape":{{"round":{{"diameter":22.5}}}}}}}},"note":"Fan"}}"#,
                 e.hex()
             ),
             PanelItem {
                 enclosure: e,
-                face: Face::Door,
+                face: Face::DoorOutside,
                 note: Some(ecad_model::objects::panel::ItemNote::new("Fan").unwrap()),
                 kind: PanelItemKind::CutOut { at: FacePt::new(300.0, 400.0), shape: CutOutShape::Round { diameter: Mm(22.5) } },
+                plate: None,
                 in_3d: None,
             },
         ),
@@ -373,15 +414,16 @@ fn panel_records_are_read_strictly() {
     ] {
         assert!(serde_json::from_str::<PanelItem>(&not_stored).is_err(), "{not_stored}");
     }
-    let placed = PanelPlacement { face: Face::Door, at: FacePt::new(10.0, 20.0), turn: QuarterTurn::R90, rail: None, in_3d: None };
+    let placed =
+        PanelPlacement { face: Face::DoorOutside, at: FacePt::new(10.0, 20.0), turn: QuarterTurn::R90, rail: None, plate: None, in_3d: None };
     let text = serde_json::to_string(&Form::Footprint(placed)).unwrap();
-    assert_eq!(text, r#"{"Footprint":{"face":"door","at":{"x":10.0,"y":20.0},"turn":"90"}}"#);
+    assert_eq!(text, r#"{"Footprint":{"face":"door-outside","at":{"x":10.0,"y":20.0},"turn":"90"}}"#);
     assert!(serde_json::from_str::<Form>(&text.replace("\"90\"", "\"45\"")).is_err());
     let page = PageKind::PanelLayout { enclosure: e, scale: Scale::S2_5, view: Default::default() };
     let text = serde_json::to_string(&page).unwrap();
     assert_eq!(text, format!(r#"{{"panel_layout":{{"enclosure":"{}","scale":"1:2.5"}}}}"#, e.hex()));
     assert!(serde_json::from_str::<PageKind>(&text.replace("1:2.5", "1:3")).is_err());
-    assert!(serde_json::from_str::<Datasheet>(r#"{"mounting":"wall"}"#).is_err());
+    assert!(serde_json::from_str::<Datasheet>(r#"{"mounting":"ceiling"}"#).is_err());
     assert!(serde_json::from_str::<Datasheet>(r#"{"heat_loss":3.0}"#).is_err());
     assert_eq!(serde_json::to_string(&Role::Footprint).unwrap(), r#""footprint""#);
 }

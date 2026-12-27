@@ -196,18 +196,13 @@ impl App {
                 if !v.stack.head(ui, 0, ecad_text_macros::tr!("library.parts.parts_used_in_this_project"), "", &summary) {
                     return;
                 }
-                // Not a catalogue yet: say so where it cannot be missed.
+                // Where a part is typed, as nothing is made or changed here.
                 egui::Frame::new().fill(ecad_widgets::color(s.raised)).inner_margin(space::M).corner_radius(ecad_widgets::tokens::radius::CARD).show(
                     ui,
                     |ui| {
                         ui.set_width(inside - 2.0 * space::M);
                         ui.label(
-                            egui::RichText::new(ecad_text_macros::tr!("library.parts.work_in_progress_the_part_catalogue"))
-                                .font(crate::shell::bar::font(ui, ui_type::BODY_EMPHASIS))
-                                .color(ecad_widgets::color(s.warning)),
-                        );
-                        ui.label(
-                            egui::RichText::new(ecad_text_macros::tr!("library.parts.until_then_this_lists_the_parts"))
+                            egui::RichText::new(ecad_text_macros::tr!("library.parts.lists_the_parts_the_project_names"))
                                 .font(crate::shell::bar::font(ui, ui_type::SMALL))
                                 .color(ecad_widgets::color(s.text_2)),
                         );

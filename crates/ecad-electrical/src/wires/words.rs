@@ -167,7 +167,7 @@ pub fn hover_lines(doc: &Document, w: WireId) -> Vec<crate::hover::HoverLine> {
     }
     let pot = ecad_model::connectivity::wiring::net_potential(doc, net);
     if let Some(p) = &pot.name {
-        let from = if pot.from_continuation { " (continuation)" } else { "" };
+        let from = if pot.from_continuation { " (reference)" } else { "" };
         lines.push(format!("Potential {p}{from}"));
     }
     // The wire's own values, else its wire type's (named).

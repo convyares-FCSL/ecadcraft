@@ -14,7 +14,7 @@ use crate::shell::{LeftTab, ListsView, Tab, Workspace};
 
 impl App {
     /// What the report page shown lists, and the strip of a page of one strip.
-    fn report_page(&mut self) -> Option<(GenKind, Option<DeviceId>)> {
+    pub(super) fn report_page(&mut self) -> Option<(GenKind, Option<DeviceId>)> {
         let page = self.panel.active?;
         self.read_doc(|doc| generated::kind_of(doc, page).map(|k| (k, generated::strip_of(doc, page)))).flatten()
     }
@@ -24,9 +24,11 @@ impl App {
         let Some((kind, _)) = self.report_page() else { return Err(Greyed::from(tr!("reports.page.open_a_report_page_first"))) };
         match run {
             ReportPageRun::List if kind == GenKind::Cover => Err(Greyed::from(tr!("reports.page.the_cover_has_no_list"))),
+            ReportPageRun::Row if kind == GenKind::Cover => Err(Greyed::from(tr!("reports.page.the_cover_has_no_list"))),
+            ReportPageRun::Row if self.page_lines.picked().is_none() => Err(Greyed::from(tr!("reports.page.click_a_line_first"))),
             ReportPageRun::Export(_) if !release::page_has_rows(kind) => Err(Greyed::from(tr!("reports.page.no_rows"))),
             ReportPageRun::Properties(_) if kind != GenKind::Report => Err(Greyed::from(tr!("reports.report_choices.why_greyed"))),
-            ReportPageRun::List | ReportPageRun::Export(_) | ReportPageRun::Properties(_) => Ok(()),
+            ReportPageRun::List | ReportPageRun::Row | ReportPageRun::Export(_) | ReportPageRun::Properties(_) => Ok(()),
         }
     }
 
@@ -35,6 +37,7 @@ impl App {
         let Some((kind, strip)) = self.report_page() else { return };
         match run {
             ReportPageRun::List => self.show_list_of(kind, strip),
+            ReportPageRun::Row => self.show_picked_row(),
             ReportPageRun::Export(to) => self.export_page(to),
             ReportPageRun::Properties(a) => {
                 self.open_card(crate::shell::cards::Card::Page);
@@ -45,7 +48,7 @@ impl App {
     }
 
     /// Open the list a page of `kind` is made from, on `strip` for a page of one strip.
-    fn show_list_of(&mut self, kind: GenKind, strip: Option<DeviceId>) {
+    pub(super) fn show_list_of(&mut self, kind: GenKind, strip: Option<DeviceId>) {
         match kind {
             GenKind::Cover => {}
             GenKind::Contents => {
@@ -58,7 +61,7 @@ impl App {
                 self.shell.state.set_tab(Tab::Revisions);
             }
             GenKind::TerminalBlocks => self.show_plan(strip),
-            GenKind::PlcNodes | GenKind::IoList | GenKind::IoTest => self.show_list(ListsView::Plc),
+            GenKind::PlcNodes | GenKind::IoTest => self.show_list(ListsView::Plc),
             GenKind::Network => {
                 self.show_list(ListsView::Plc);
                 self.shell.state.set_tab(Tab::Network);
@@ -78,8 +81,11 @@ impl App {
             report::report(doc, id).map(|r| match r.lists {
                 Lists::Wires(_) | Lists::WireTypes(_) => ListsView::Wires,
                 Lists::Cables(_) | Lists::CableTypes(_) => ListsView::Cables,
-                Lists::Fuses(_) => ListsView::Devices,
+                Lists::Fuses(_) | Lists::Devices(_) => ListsView::Devices,
                 Lists::Parts(_) => ListsView::Reports,
+                Lists::ConnectorPins(_) => ListsView::Connectors,
+                Lists::Terminals(_) => ListsView::TerminalList,
+                Lists::PlcChannels(_) => ListsView::IoList,
             })
         });
         lists.flatten().unwrap_or(ListsView::Wires)

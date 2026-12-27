@@ -11,11 +11,11 @@ use ecad_model::geometry::units::{Amps, Celsius, Percent, Watts};
 use ecad_model::naming::text::Text;
 use ecad_model::objects::panel::{Datasheet, Enclosure, Size2, Size3};
 use ecad_model::objects::power::{
-    Climate, Derating, DiversityGroup, EnclosureHeat, HeatTransfer, HeaterNeed, Installation, OnAtOnce, PowerValues, SideFit, Stand,
+    Climate, Derating, DiversityGroup, EnclosureHeat, HeatTransfer, HeaterNeed, Installation, OnAtOnce, OtherLoad, PowerValues, SideFit, Stand,
 };
 use ecad_model::objects::styles::{HeatTransferEntry, StyleBody};
 use ecad_model::{
-    Author, ConnectionPoint, ConnectionPointId, Device, DeviceId, EnclosureId, IdAllocator, ListCode, Location, LocationId, Op, PointRole, Polarity,
+    Author, ConnectionPoint, ConnectionPointId, Device, DeviceId, EnclosureId, IdAllocator, ListTag, Location, LocationId, Op, PointRole, Polarity,
     StyleCatalogue, StyleLayer, StyleRecord, StyleRef,
 };
 
@@ -29,7 +29,7 @@ fn power_values_are_shown_raw_and_readable() {
     let (loc, e, g, t): (LocationId, EnclosureId, DeviceId, ConnectionPointId) = (ids.fresh(), ids.fresh(), ids.fresh(), ids.fresh());
     let project_before = l.document().project().clone();
     let mut project_after = project_before.clone();
-    project_after.locations.push(Location::new(loc, ListCode::new("+CP1").unwrap()));
+    project_after.locations.push(Location::new(loc, ListTag::new("+CP1").unwrap()));
     let settings_before = l.document().settings().clone();
     let mut settings_after = settings_before.clone();
     settings_after.power.groups.push(DiversityGroup { name: Text::new("Valves").unwrap(), on: OnAtOnce::Count(4) });
@@ -44,6 +44,7 @@ fn power_values_are_shown_raw_and_readable() {
         inside_limit: Some(Celsius(40.0)),
         transfer: Some(HeatTransfer::Typed(11.88)),
         heater: Some(HeaterNeed { min_ambient: Celsius(-10.0), min_inside: Celsius(5.0) }),
+        other_loads: vec![OtherLoad { what: Some(Text::new("Modem").unwrap()), heat_loss: Watts(40.0) }],
     });
     let power = PowerValues {
         heat_loss: Some(Watts(12.0)),
@@ -51,7 +52,7 @@ fn power_values_are_shown_raw_and_readable() {
         inrush: Some(Amps(1.2)),
         boost: Some(Amps(15.0)),
         derating: Some(Derating { from: Celsius(40.0), slope: Percent(2.5) }),
-        climate: Some(Climate::Fan { airflow: 100.0 }),
+        climate: Some(Climate::Fan { airflow: Some(100.0) }),
         diversity_group: Some(Text::new("Valves").unwrap()),
     };
     let point = ConnectionPoint {
@@ -128,6 +129,7 @@ fn power_values_are_shown_raw_and_readable() {
         "\"inside_limit\":40",
         "\"transfer\":{\"typed\":11.88}",
         "\"min_ambient\":-10",
+        "\"other_loads\":[{\"heat_loss\":40,\"what\":\"Modem\"}]",
         "\"heattransfer\"",
         "\"k\":5.5",
         "\"source\":\"made up\"",

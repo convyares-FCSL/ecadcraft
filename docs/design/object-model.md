@@ -55,9 +55,9 @@ materials) is answered from stored data, so it is in ecad-model.
 | Project | `Project` | the location and function lists, revisions, the revision scheme |
 | Drawing aid | `Aid`: a continuation or a location box | drawn by a representation; a continuation has a connection point |
 | Loose part | `LoosePart` | its location and function; on the BOM, not drawn |
-| Enclosure | `Enclosure` | one location entry; its outer size, plate and door; its panel layout page (`PageKind::PanelLayout`); its heat conditions (`EnclosureHeat`) |
-| Panel item | `PanelItem`: a rail, trunking run, cut-out or dimension | its enclosure and face; a footprint may sit on a rail |
-| Datasheet values | `Datasheet` on the device | size, mounting, door cut-out, a strip's pitch; a footprint's outline comes from them; its power values (`PowerValues`): heat loss, currents, derating, fan or heater, diversity group |
+| Enclosure | `Enclosure` | one location entry; its outer size, plate and door, from which the walls follow; its panel layout pages (`PageKind::PanelLayout`); its heat conditions and other loads (`EnclosureHeat`) |
+| Panel item | `PanelItem`: a rail, trunking run, cut-out, fitted plate or dimension | its enclosure and face; a footprint may sit on a rail; a rail, run, cut-out or footprint may stand on a fitted plate |
+| Datasheet values | `Datasheet` on the device | size, mounting, door cut-out, a strip's pitch; a footprint's outline comes from them; its power values (`PowerValues`): heat loss, currents, derating, cooler or heater (`Climate`), diversity group |
 | Potential | `PotentialDef` in the project settings | its prefix, numbering, supply, kind and the device that feeds it |
 | Diversity group | `DiversityGroup` in the project settings | its name and how many members are on at once; members name it in their power values |
 | Connection point | `ConnectionPoint` | its owner (a device or an aid), its key in the symbol, its role (supply or output side) |
@@ -145,7 +145,7 @@ order is proposed and kept is in [nets.md](nets.md).
   together: both devices show it, a click goes to the other, and no rule reads it. A linked device cannot be deleted until
   its links are removed, so every delete removes them first.
 - The project holds the location and function lists; devices, pages, boxes and cable ends refer to
-  an entry by ID, so renaming a code is one edit. No box ID is stored on a device: a box proposes
+  an entry by ID, so renaming a tag is one edit. No box ID is stored on a device: a box proposes
   its location to the devices inside it.
 
 ## Units and angles

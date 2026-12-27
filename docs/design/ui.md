@@ -53,8 +53,8 @@ The layout is pure arithmetic from the window's size and the shell state to a re
 
 | Slot | Size | Holds |
 | --- | --- | --- |
-| Title bar | 34 px | ECAD, Home, File, undo, redo, `project › page`, the agent icon, Preferences, Help, Report a bug, the version, the window's buttons |
-| Ribbon | 100 px in two rows, 64 px in one row (a window under 1080 px tall, or Preferences ▸ Layout) | The workspace tile (its switcher, Ctrl+1 to Ctrl+9), the tabs with Search commands (Ctrl+Space) at the right, the tools in captioned groups; floats over the backdrop |
+| Title bar | 34 px | ECAD, Home, File, undo, redo, `project › page`, the agent icon, Preferences, Help, the version, the window's buttons |
+| Ribbon | 100 px in two rows, 64 px in one row (a window under 1020 px tall, or Preferences ▸ Layout) | The workspace tile (its switcher, Ctrl+1 to Ctrl+9), the tabs with Search commands (Ctrl+Space) at the right, the tools in captioned groups; floats over the backdrop |
 | Left cards | one card wide | Browser, Devices, Symbol library and History: one open at a time, at the left, on a page |
 | Canvas | the rest; on a page from the title bar down, under the ribbon | The sheet, fitted with frame and title block clear of the ribbon |
 | Right panel | 320 px on a page, wider in the table workspaces; a 56 px rail when closed | The selection; the Agent panel while agent access is on |
@@ -89,8 +89,8 @@ is named after the open page's type (Schematic, Single-line, Report) and holds i
 follow. A button shows its icon, its label and its key; a button bound to a tool group starts that group's
 last-used tool, and the group's caption opens the rest of it, every tool the old flyouts listed. Snap, Grid
 and Ortho are on View, with their popouts on hover. When the groups do not fit they fold into their caption
-button, in a set order, and nothing is cut. A tool that has no command yet stays in place, greyed, with its
-hover saying why; one the design shows that is not built says "Not in this release" and why.
+button, in a set order, and nothing is cut. What is not built is
+not shown; its roadmap row brings it. A button that does not apply just now stays in place, greyed, with its hover saying why.
 
 Everything done to an existing object is on its **wheel**: a right-click on the page while no tool runs opens
 the wheel for the kind of thing under the cursor. Slots mean the same on every wheel: bottom deletes, right goes

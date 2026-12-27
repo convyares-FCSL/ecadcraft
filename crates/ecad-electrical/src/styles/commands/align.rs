@@ -160,7 +160,7 @@ impl Tags {
             &crate::wires::routes::LineWires::new(doc),
             page,
             &std::collections::BTreeSet::new(),
-            Some(&texts),
+            crate::wires::labels::Drawn { texts: Some(&texts), ..Default::default() },
             look,
             &crate::styles::wire::WireDraws::new(doc),
         );

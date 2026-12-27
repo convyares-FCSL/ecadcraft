@@ -14,13 +14,13 @@ use {
 
 /// [`labels_on_page`] without the routes whose items are `hidden` (a cable drawn as a fan: its
 /// members' routes and their labels are not shown), measured with
-/// the canvas's fonts ([`ecad_electrical::wires::labels::labels_measured`]); `lines`, `texts` and `draws`: the wires
-/// of the page's lines, its device texts and the project's wire types, read once for the page.
+/// the canvas's fonts ([`ecad_electrical::wires::labels::labels_measured`]); `lines`, `drawn` and `draws`: the wires
+/// of the page's lines, its other texts and the project's wire types, read once for the page.
 pub fn labels_on_page_with(
     doc: &Document, lines: &LineWires<'_>, page: PageId, hidden: &std::collections::BTreeSet<ItemId>,
-    texts: Option<&[ecad_electrical::devices::texts::PageText]>, draws: &ecad_electrical::styles::wire::WireDraws,
+    drawn: ecad_electrical::wires::labels::Drawn<'_>, draws: &ecad_electrical::styles::wire::WireDraws,
 ) -> Vec<WireLabel> {
-    ecad_electrical::wires::labels::labels_clear_of(doc, lines, page, hidden, texts, &LOOK, draws)
+    ecad_electrical::wires::labels::labels_clear_of(doc, lines, page, hidden, drawn, &LOOK, draws)
 }
 
 /// Draw the page's wires and cores in their colour codes: the route entity
@@ -73,6 +73,7 @@ pub(crate) fn style_routes(
     item_handle: impl Fn(ItemId) -> Option<Handle>,
 ) {
     let index: std::collections::HashMap<Handle, usize> = ents.iter().enumerate().map(|(i, e)| (e.handle, i)).collect();
+    let busbar = ecad_electrical::defaults::line_weight(doc, &ecad_electrical::defaults::wires::BUSBAR_WEIGHT);
     for (_, r) in doc.representations_on(page) {
         let Subject::Route(x) = r.subject else { continue };
         if r.form != Form::Drawn {
@@ -84,7 +85,7 @@ pub(crate) fn style_routes(
         if doc.wires().get(&c).is_some_and(|w| w.busbar.is_some()) {
             let Some(e) = r.items.first().and_then(|i| item_handle(*i)).and_then(|h| index.get(&h)).and_then(|i| ents.get_mut(*i)) else { continue };
             e.common.linetype = ecad_model::palette::wire::BUSBAR_LINETYPE.into();
-            e.common.lineweight = ecad_canvas::doc::Lineweight::Mm100(ecad_model::palette::wire::BUSBAR_WEIGHT);
+            e.common.lineweight = ecad_canvas::doc::Lineweight::Mm100(busbar);
             continue;
         }
         let draw = draws.draw(doc, c);
@@ -125,7 +126,7 @@ pub fn labels_on_page(doc: &Document, page: PageId) -> Vec<WireLabel> {
         &LineWires::new(doc),
         page,
         &std::collections::BTreeSet::new(),
-        None,
+        ecad_electrical::wires::labels::Drawn::default(),
         &ecad_electrical::styles::wire::WireDraws::new(doc),
     )
 }

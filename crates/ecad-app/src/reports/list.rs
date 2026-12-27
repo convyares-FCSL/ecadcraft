@@ -3,8 +3,7 @@
 //!
 //! Each other report is its workspace's own table (Terminals, PLC, Wiring), put in the book with
 //! that workspace's Add to project. [`REPORTS`] still names them for Properties and for the page
-//! the parts list makes. The report generator is not built: its layout and place in the book show
-//! a dash or are greyed.
+//! the parts list makes.
 //!
 //! **Update map.** Nothing of its own; the hosted window keeps its own.
 
@@ -20,32 +19,29 @@ use ecad_widgets::table::{Cell, Changed, Column, ColumnId, Table, TableSource, W
 use eframe::egui;
 
 use crate::reports::panel::{GROUP, Tab, WHICH};
-use crate::reports::to_page::{Aspect, ListPage, OnScreen, Pages, Whose};
+use crate::reports::to_page::{Aspect, ColumnNames, ListPage, OnScreen, Pages, Whose};
 use crate::shell::ribbon::Greyed;
 
-/// One report: its name, what it reads, how it is grouped and sorted, what else it exports, and
-/// the Reports tab that previews it (`None`: the PLC tab is its preview).
+/// One report: its name, what it reads, what else it exports, and the Reports tab that previews it (`None`: the PLC tab is its preview).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Report {
     pub name: &'static str,
     pub reads: &'static str,
-    pub grouped: &'static str,
     pub exports: &'static str,
     pub tab: Option<Tab>,
 }
 
 /// The reports there are today.
 pub(crate) const REPORTS: [Report; 5] = [
-    Report { name: "Parts list", reads: "Devices, part sets", grouped: "Location or part", exports: "CSV", tab: Some(Tab::Bom) },
-    Report { name: "Terminal plans", reads: "Terminals, cables", grouped: "Strip, then position", exports: "CSV", tab: Some(Tab::TerminalBlocks) },
-    Report { name: "Cable list", reads: "Cables, cores", grouped: "Cable tag", exports: "CSV", tab: Some(Tab::Cables) },
-    Report { name: "PLC node overview", reads: "PLC slots, channels", grouped: "Node, then slot", exports: crate::reports::report::DASH, tab: None },
-    Report { name: "Wire list", reads: "Wires", grouped: "Wire number", exports: "CSV", tab: Some(Tab::Wires) },
+    Report { name: "Parts list", reads: "Devices, part sets", exports: "CSV", tab: Some(Tab::Bom) },
+    Report { name: "Terminal plans", reads: "Terminals, cables", exports: "CSV", tab: Some(Tab::TerminalBlocks) },
+    Report { name: "Cable list", reads: "Cables, cores", exports: "CSV", tab: Some(Tab::Cables) },
+    Report { name: "PLC node overview", reads: "PLC slots, channels", exports: crate::reports::report::DASH, tab: None },
+    Report { name: "Wire list", reads: "Wires", exports: "CSV", tab: Some(Tab::Wires) },
 ];
 
 pub(crate) const REPORT: ColumnId = ColumnId(0);
 pub(crate) const READS: ColumnId = ColumnId(1);
-pub(crate) const GROUPED: ColumnId = ColumnId(2);
 pub(crate) const LAYOUT: ColumnId = ColumnId(3);
 pub(crate) const IN_BOOK: ColumnId = ColumnId(4);
 pub(crate) const GENERATED: ColumnId = ColumnId(5);
@@ -64,7 +60,6 @@ impl Default for ListSource {
             cols: vec![
                 Column::read(REPORT.0, en!("reports.list.report"), Width::Initial(230.0)),
                 Column::read(READS.0, en!("reports.detail.reads"), Width::Initial(180.0)),
-                Column::read(GROUPED.0, en!("reports.list.grouped_and_sorted_by"), Width::Initial(220.0)),
                 Column::read(LAYOUT.0, en!("reports.detail.layout"), Width::Initial(160.0)),
                 Column::read(IN_BOOK.0, en!("reports.detail.in_the_book"), Width::Initial(180.0)),
                 Column::read(GENERATED.0, en!("reports.list.last_generated"), Width::Initial(500.0)),
@@ -88,7 +83,6 @@ impl TableSource for ListSource {
         match col {
             REPORT => Cell::Text(crate::text::label(r.name).into()),
             READS => Cell::read(crate::text::label(r.reads)),
-            GROUPED => Cell::read(crate::text::label(r.grouped)),
             EXPORTS => Cell::read(r.exports),
             GENERATED => Cell::Badge(tr!("reports.list.on_demand").into(), Tone::Neutral),
             _ => Cell::read(crate::reports::report::DASH),
@@ -325,6 +319,10 @@ pub struct PartsTable {
     seen: Option<(u64, bool)>,
     /// The loose item of the row picked: its row moves as it is edited (a tick puts it among the Consumables).
     pub(crate) picked: Option<ecad_model::LoosePartId>,
+    /// The part to pick once its row is there: its Manufacturer Part No and its manufacturer.
+    pub(crate) wanted: Option<(String, String)>,
+    /// The row a line of a report page goes to: a row of that page.
+    pub(crate) wanted_row: Option<BomRow>,
 }
 
 impl Default for PartsTable {
@@ -340,6 +338,8 @@ impl Default for PartsTable {
             source: PartsSource::default(),
             table,
             seen: None,
+            wanted: None,
+            wanted_row: None,
             picked: None,
         }
     }
@@ -364,6 +364,17 @@ impl PartsTable {
     /// What it is grouped by.
     pub fn grouped(&self) -> Option<PartColumn> {
         self.group().unwrap_or_else(|| self.pages().usual.as_ref().and_then(|[usual, _]| usual.group.as_ref()).map(|g| g.field))
+    }
+
+    /// What it is grouped by, and what its rows are sorted by under that, in words.
+    pub(crate) fn order_words(&self, names: &crate::reports::report::Names) -> [String; 2] {
+        let names = ColumnNames::of::<PartColumn>(names);
+        let name = |c: PartColumn| names.name(Some(&ColumnWord::of(c)));
+        let by = self.grouped().map_or_else(|| tr!("cables.editor.none").to_string(), name);
+        // Unsorted, a part's row is where the first of its tags is.
+        let sort = self.chosen().sort.unwrap_or(SortLine { field: PartColumn::Tags, descending: false });
+        let sorted = name(sort.field);
+        [by, if sort.descending { tr!("reports.to_page.reversed", column = sorted) } else { sorted }]
     }
 
     /// The pages that show the list.
@@ -398,7 +409,7 @@ impl PartsTable {
     fn shown(&self) -> Vec<PartColumn> {
         let Some(l) = &self.listed else { return Vec::new() };
         let RowsOf::Parts(columns, _) = &l.of else { return Vec::new() };
-        self.grouped().filter(|_| l.grouped.is_some()).into_iter().chain(columns.iter().copied()).collect()
+        self.grouped().filter(|_| !l.grouped.headers.is_empty()).into_iter().chain(columns.iter().copied()).collect()
     }
 
     /// The command that gives its report `columns`.
@@ -542,6 +553,19 @@ pub(crate) fn show(t: &mut crate::shell::app::App, ui: &mut egui::Ui) {
             p.table.selection.set([at]);
         }
         p.seen = Some(key);
+    }
+    // A row asked for waits for the rows it is one of.
+    let read = r.models_shown().is_some();
+    let p = &mut r.list.parts;
+    if let Some(part) = p.wanted.take_if(|_| read)
+        && let Some(k) = p.source.parts.iter().position(|x| x.as_ref() == Some(&part))
+    {
+        p.table.selection.set([k]);
+        p.table.reveal(&[k]);
+    }
+    if let Some(row) = p.wanted_row.take_if(|_| read) {
+        let found: Vec<usize> = p.rows().iter().enumerate().filter(|(_, r)| r.counts_same(&row)).map(|(k, _)| k).collect();
+        p.table.go_to(&p.source, &found);
     }
     // Which list, how it is grouped, its columns and its page sit over the table; the ribbon has the rest.
     let mut click = None;

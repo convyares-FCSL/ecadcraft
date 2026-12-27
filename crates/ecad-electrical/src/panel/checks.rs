@@ -3,11 +3,11 @@
 //! footprints overlapping each other or a run, a footprint whose device is in another enclosure or in none, a placed
 //! device with no size, devices still to place, faces too big for the sheet, a mounting plate bigger than its
 //! enclosure, dimensions that lost an end, busbars whose device left their rail, notes a page has no room for,
-//! and loose parts that carry the part number of something drawn (counted twice on the BOM).
+//! a face with something on it that no page shows, and loose parts that carry the part number of something drawn (counted twice on the BOM).
 //!
 //! # Semantics
 //! - Rails and trunking runs are named by their number on their enclosure (`Rail 2 on +CP1`): their
-//!   place among the enclosure's runs of their kind, from 1, as they lie: the plate's before the door's, then
+//!   place among the enclosure's runs of their kind, from 1, as they lie: the plate's, then the door's, then the walls', and on each
 //!   top to bottom (by their top edge), then left to right.
 //! - Two footprints on one rail that overlap are `rail-overlap`; any other overlap of two footprints,
 //!   or of a footprint and a run other than its own rail, is `footprint-overlap`. Reaching into each other by up to
@@ -16,39 +16,55 @@
 //! - A thing is off its face when it reaches past it by more than [`SAME_MM`]: a maker's model is some thousandths of a millimetre
 //!   longer than its catalogue says.
 //! - A row points at the footprint, run or face on the enclosure's page.
+//! - What meets with the door shut ([`crate::panel::depth`]) is kept by enclosure ([`depth_rows`]), read again only where something
+//!   on that enclosure changed ([`in_depth`]).
 //! - Devices still to place are one row per enclosure; the release check counts it as a warning.
 //! - A loose part's part number is compared with drawn runs' and enclosures' without case, one row per
 //!   loose part, naming the first drawn thing that shares it.
 
+use std::collections::BTreeMap;
+
 use ecad_model::Pt;
 use ecad_model::geometry::units::number_text;
-use ecad_model::objects::panel::{Anchor, Face, PanelItemKind, Scale};
+use ecad_model::objects::panel::{Anchor, Face, PanelItemKind, PanelView, PlateUse, Scale};
 use ecad_model::{DeviceId, Document, Enclosure, EnclosureId, PageId, PanelItemId, Word};
 
 use crate::checks::{About, Check, CheckSource, Fill, Fix, Key, Kind, Object, Scope, Sentence};
 use crate::devices::tags::tag_words;
+use crate::panel::depth::{self, Other, Thing};
 use crate::panel::geometry::{Rect, SAME_MM, item_rect};
 use crate::panel::layout::{FaceLayout, layout, scale_that_fits};
 use crate::panel::{Footprint, footprint_area, footprint_size, footprints, page_of, rail_use, to_place};
 use ecad_model::document::effect::Effect;
 
-/// The location code of enclosure `enc` (`+CP1`).
+/// The location tag of enclosure `enc` (`+CP1`).
 pub fn code(doc: &Document, enc: &Enclosure) -> String {
     doc.project().location_designation(enc.location).unwrap_or_else(|| enc.location.short())
 }
 
 pub(crate) fn face_word(face: Face) -> Fill {
-    match face {
-        Face::Plate => Fill::Word("the plate"),
-        Face::Door => Fill::Word("the door"),
-    }
+    Fill::Word(match face {
+        Face::Plate => "the plate",
+        Face::DoorOutside => "the door (outside)",
+        Face::DoorInside => "the door (inside)",
+        Face::LeftOutside => "the left side (outside)",
+        Face::LeftInside => "the left side (inside)",
+        Face::RightOutside => "the right side (outside)",
+        Face::RightInside => "the right side (inside)",
+        Face::TopOutside => "the top (outside)",
+        Face::TopInside => "the top (inside)",
+        Face::BottomOutside => "the bottom (outside)",
+        Face::BottomInside => "the bottom (inside)",
+        Face::BackOutside => "the back (outside)",
+    })
 }
 
-/// A rail or trunking run by its number on its enclosure (`Rail 2`).
+/// A rail, trunking run or fitted plate by its number on its enclosure (`Rail 2`, `Gland plate 1`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RunName {
     Rail(usize),
     Trunking(usize),
+    Plate(PlateUse, usize),
 }
 
 impl RunName {
@@ -57,6 +73,9 @@ impl RunName {
         match self {
             RunName::Rail(n) => Sentence::new("Rail {n}").with("n", Fill::own(n.to_string())),
             RunName::Trunking(n) => Sentence::new("Trunking {n}").with("n", Fill::own(n.to_string())),
+            RunName::Plate(PlateUse::Gland, n) => Sentence::new("Gland plate {n}").with("n", Fill::own(n.to_string())),
+            RunName::Plate(PlateUse::Connector, n) => Sentence::new("Connector plate {n}").with("n", Fill::own(n.to_string())),
+            RunName::Plate(PlateUse::Mounting, n) => Sentence::new("Side mounting plate {n}").with("n", Fill::own(n.to_string())),
         }
     }
 
@@ -65,26 +84,30 @@ impl RunName {
         match self {
             RunName::Rail(n) => Sentence::new("rail {n}").with("n", Fill::own(n.to_string())),
             RunName::Trunking(n) => Sentence::new("trunking {n}").with("n", Fill::own(n.to_string())),
+            RunName::Plate(PlateUse::Gland, n) => Sentence::new("gland plate {n}").with("n", Fill::own(n.to_string())),
+            RunName::Plate(PlateUse::Connector, n) => Sentence::new("connector plate {n}").with("n", Fill::own(n.to_string())),
+            RunName::Plate(PlateUse::Mounting, n) => Sentence::new("side mounting plate {n}").with("n", Fill::own(n.to_string())),
         }
     }
 }
 
-/// The number of each rail and each trunking run of enclosure `e` (`Rail 2`), in English.
+/// The number of each rail, trunking run and fitted plate of enclosure `e` (`Rail 2`), in English.
 pub fn run_numbers(doc: &Document, e: EnclosureId) -> Vec<(PanelItemId, String)> {
     run_names(doc, e).into_iter().map(|(id, n)| (id, n.sentence().english())).collect()
 }
 
-/// The number of each rail and each trunking run of enclosure `e`: the plate's before the door's,
-/// then top to bottom, then left to right; ID order only between runs at the same place.
+/// The number of each rail, each trunking run and each fitted plate of one use of enclosure `e`: the plate's, then the door's, then the walls',
+/// on each top to bottom, then left to right; ID order only between runs at the same place.
 pub fn run_names(doc: &Document, e: EnclosureId) -> Vec<(PanelItemId, RunName)> {
     let mut items: Vec<_> = doc.panel_items().iter().filter(|(_, it)| it.enclosure == e).collect();
     // Higher on the face first (face millimetres grow upwards), then further left.
     let place = |kind: &PanelItemKind| item_rect(kind).map_or((0.0, 0.0), |r| (-r.y1, r.x0));
     items.sort_by(|(_, a), (_, b)| {
         let (pa, pb) = (place(&a.kind), place(&b.kind));
-        (a.face == Face::Door).cmp(&(b.face == Face::Door)).then(pa.0.total_cmp(&pb.0)).then(pa.1.total_cmp(&pb.1))
+        a.face.cmp(&b.face).then(pa.0.total_cmp(&pb.0)).then(pa.1.total_cmp(&pb.1))
     });
     let (mut rails, mut runs) = (0, 0);
+    let mut plates: BTreeMap<PlateUse, usize> = BTreeMap::new();
     let mut out = Vec::new();
     for (id, it) in items {
         match it.kind {
@@ -95,6 +118,11 @@ pub fn run_names(doc: &Document, e: EnclosureId) -> Vec<(PanelItemId, RunName)> 
             PanelItemKind::Trunking { .. } => {
                 runs += 1;
                 out.push((*id, RunName::Trunking(runs)));
+            }
+            PanelItemKind::FittedPlate { usage, .. } => {
+                let n = plates.entry(usage).or_default();
+                *n += 1;
+                out.push((*id, RunName::Plate(usage, *n)));
             }
             PanelItemKind::CutOut { .. } | PanelItemKind::Dimension { .. } | PanelItemKind::Busbar { .. } => {}
         }
@@ -164,6 +192,116 @@ pub(crate) fn touches(doc: &Document, effect: &Effect<'_>) -> bool {
     }
 }
 
+/// The enclosures whose depth rows `effect` may change: one changed, or something that stands on it was moved, sized or named
+/// otherwise. All of them for a setting that names devices or draws pages in another way.
+pub(crate) fn in_depth(doc: &Document, effect: &Effect<'_>, out: &mut std::collections::BTreeSet<EnclosureId>) {
+    use ecad_model::{ObjectRef, Subject};
+    if doc.enclosures().is_empty() && !matches!(effect, Effect::Enclosure { .. }) {
+        return;
+    }
+    match effect {
+        Effect::Enclosure { id, .. } => _ = out.insert(*id),
+        Effect::PanelItem { before, after, .. } => out.extend(before.iter().chain(after.iter()).map(|it| it.enclosure)),
+        Effect::Page { before, after, .. } => out.extend(before.iter().chain(after.iter()).filter_map(|p| p.kind.enclosure())),
+        Effect::Rep { before, after, .. } => {
+            for r in before.iter().chain(after.iter()) {
+                out.extend(doc.pages().get(&r.page).and_then(|p| p.kind.enclosure()));
+                if let Subject::Device(d) = r.subject {
+                    out.extend(stands_on(doc, d));
+                }
+            }
+        }
+        Effect::Device { id, .. } | Effect::Prop { object: ObjectRef::Device(id), .. } => out.extend(stands_on(doc, *id)),
+        Effect::Prop { object: ObjectRef::Project | ObjectRef::Standard, .. }
+        | Effect::Project { .. }
+        | Effect::Designation { .. }
+        | Effect::Settings { .. }
+        | Effect::Standard { .. } => out.extend(doc.enclosures().keys()),
+        Effect::Prop { .. }
+        | Effect::FieldRule { .. }
+        | Effect::CheckChoice
+        | Effect::BomOrder
+        | Effect::OutputSet
+        | Effect::Report
+        | Effect::Style { .. }
+        | Effect::LoosePart { .. }
+        | Effect::Layer { .. }
+        | Effect::Wire { .. }
+        | Effect::ConnectionPoint { .. }
+        | Effect::Underlay { .. }
+        | Effect::Item { .. }
+        | Effect::DeviceDefinition { .. }
+        | Effect::Route { .. }
+        | Effect::Cable { .. }
+        | Effect::Definition { .. }
+        | Effect::Version { .. }
+        | Effect::Folder { .. }
+        | Effect::Aid { .. }
+        | Effect::Image { .. }
+        | Effect::PlacedImage { .. }
+        | Effect::DeviceLink { .. } => {}
+    }
+}
+
+/// The enclosure device `d` has its footprint on.
+pub(crate) fn stands_on(doc: &Document, d: DeviceId) -> Option<EnclosureId> {
+    let page = doc.representations_of(ecad_model::Subject::Device(d)).find(|(_, r)| matches!(r.form, ecad_model::Form::Footprint(_)))?.1.page;
+    doc.pages().get(&page)?.kind.enclosure()
+}
+
+/// What of enclosure `e` meets with its door shut: one row for each two things, and for each that reaches through the door.
+pub fn depth_rows(doc: &Document, e: EnclosureId) -> Vec<Check> {
+    let Some(enc) = doc.enclosures().get(&e) else { return Vec::new() };
+    let solids = depth::solids(doc, e);
+    let clashes = depth::clashes(enc, &solids);
+    if clashes.is_empty() {
+        return Vec::new();
+    }
+    let page = page_of(doc, e);
+    let l = page.and_then(|p| layout(doc, p, enc));
+    let runs: BTreeMap<PanelItemId, RunName> = run_names(doc, e).into_iter().collect();
+    let run = |id: PanelItemId| runs.get(&id).copied();
+    let by = |mm: f64| number_text((mm * 10.0).round() / 10.0, "mm");
+    let row = |c: &depth::Clash| {
+        let a = solids.get(c.a)?;
+        let (object, first) = match a.of {
+            Thing::Device(d, _) => (Object::Device(d), Fill::own(tag_words(doc, d))),
+            Thing::Run(id) => (Object::PanelItem(id), Fill::own(run(id)?.sentence())),
+        };
+        let said = match c.b {
+            Other::Door => Sentence::new("{a} on {face} reaches through the shut door by {by}"),
+            Other::Solid(b) => {
+                let b = solids.get(b)?;
+                let second = match b.of {
+                    Thing::Device(d, _) => Fill::name(About::Device(d), tag_words(doc, d)),
+                    Thing::Run(id) => Fill::name(About::PanelItem(id), run(id)?.lower()),
+                };
+                // What goes through the door is in it, not on it.
+                let said = match b.face {
+                    Face::DoorOutside => Sentence::new("{a} on {face} and {b} in the door meet by {by} with the door shut"),
+                    Face::DoorInside => {
+                        Sentence::new("{a} on {face} and {b} on {other} meet by {by} with the door shut").with("other", face_word(b.face))
+                    }
+                    _ => Sentence::new("{a} on {face} and {b} on {other} meet by {by}").with("other", face_word(b.face)),
+                };
+                said.with("b", second)
+            }
+            // The plate is never what two boxes are compared with.
+            Other::Plate => return None,
+        };
+        let at = l.as_ref().and_then(|l| l.to_page(a.face, a.area.centre()));
+        Some(Check {
+            kind: Kind::DepthClash,
+            page,
+            at,
+            object,
+            said: said.with("a", first).with("face", face_word(a.face)).with("by", by(c.by)),
+            fix: None,
+        })
+    };
+    clashes.iter().filter_map(row).collect()
+}
+
 /// Every panel layout row of the project.
 pub fn checks(doc: &Document) -> Vec<Check> {
     let mut out = Vec::new();
@@ -228,7 +366,7 @@ fn enclosure_checks(doc: &Document, e: EnclosureId, enc: &Enclosure, out: &mut V
         && !l.fits
     {
         let sheet = ecad_model::document::sheet::sheet_of(doc, p);
-        let said = match scale_that_fits(doc, p, enc) {
+        let said = match scale_that_fits(doc, p, enc, l.view) {
             Some(s) => Sentence::new("{code}'s panel does not fit {sheet} at {scale}; use {fit}").with("fit", s.word()),
             None => Sentence::new("{code}'s panel does not fit {sheet} at {scale}"),
         };
@@ -450,12 +588,81 @@ fn enclosure_checks(doc: &Document, e: EnclosureId, enc: &Enclosure, out: &mut V
     for c in out.iter_mut().skip(first) {
         c.fix = fix_of(doc, c, page, enc).map(Fix::Panel);
     }
+    not_shown(doc, e, enc, page, out);
+}
+
+/// What is on a face of an enclosure.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct OnFace {
+    pub devices: usize,
+    /// Rails, trunking runs, dimensions and busbars.
+    pub items: usize,
+    /// Cut-outs and fitted plates, which are seen from both sides.
+    pub cut_outs: usize,
+}
+
+/// What is on each face of enclosure `e` that has something.
+pub fn on_faces(doc: &Document, e: EnclosureId) -> BTreeMap<Face, OnFace> {
+    let mut on: BTreeMap<Face, OnFace> = BTreeMap::new();
+    for f in footprints(doc, e) {
+        on.entry(f.place.face).or_default().devices += 1;
+    }
+    for it in doc.panel_items().values().filter(|it| it.enclosure == e) {
+        let n = on.entry(it.face).or_default();
+        *(if matches!(it.kind, PanelItemKind::CutOut { .. } | PanelItemKind::FittedPlate { .. }) { &mut n.cut_outs } else { &mut n.items }) += 1;
+    }
+    on
+}
+
+/// The faces of enclosure `e` that have something no page of it shows, with what is on each. A cut-out and a fitted plate are
+/// seen from both sides, so one is shown where the other side is.
+pub fn faces_not_shown(doc: &Document, e: EnclosureId, enc: &Enclosure) -> Vec<(Face, OnFace)> {
+    let views: Vec<PanelView> = crate::panel::pages_of(doc, e)
+        .filter_map(|p| match doc.pages().get(&p)?.kind {
+            ecad_model::PageKind::PanelLayout { view, .. } => Some(view),
+            _ => None,
+        })
+        .collect();
+    let shown = |f: Face| views.iter().any(|v| v.shows_face(f));
+    let seen_through = |f: Face, on: &OnFace| on.devices + on.items == 0 && f.other_side().is_some_and(shown);
+    on_faces(doc, e).into_iter().filter(|(f, on)| enc.face(*f).is_some() && !shown(*f) && !seen_through(*f, on)).collect()
+}
+
+/// One row for each face with something on it that no page shows. An enclosure with no overview page has none: nothing of it is drawn.
+fn not_shown(doc: &Document, e: EnclosureId, enc: &Enclosure, page: Option<PageId>, out: &mut Vec<Check>) {
+    let Some(page) = page else { return };
+    for (face, on) in faces_not_shown(doc, e, enc) {
+        let said = match (on.devices, on.items + on.cut_outs) {
+            (1, 0) => Sentence::new("{code}: 1 device on {face} is on no page"),
+            (0, 1) => Sentence::new("{code}: 1 item on {face} is on no page"),
+            (0, _) => Sentence::new("{code}: {items} items on {face} are on no page"),
+            (_, 0) => Sentence::new("{code}: {n} devices on {face} are on no page"),
+            _ => Sentence::new("{code}: {n} devices and {items} items on {face} are on no page"),
+        };
+        // Known by the enclosure and the face: one more device there is no other finding.
+        let count = |n: usize| Fill::own(n.to_string());
+        out.push(Check {
+            kind: Kind::FaceNotShown,
+            page: Some(page),
+            at: None,
+            object: Object::Enclosure(e),
+            said: said
+                .with("code", Fill::own(code(doc, enc)))
+                .with("n", count(on.devices))
+                .with("items", count(on.items + on.cut_outs))
+                .with("face", face_word(face)),
+            fix: Some(Fix::Panel(PanelFix::ShowFace(page, face))),
+        });
+    }
 }
 
 /// The fix of panel row `c` on enclosure `enc`'s `page`, if it has one.
 fn fix_of(doc: &Document, c: &Check, page: Option<PageId>, enc: &Enclosure) -> Option<PanelFix> {
     match (c.kind, c.object) {
-        (Kind::PanelTooBig, _) => page.and_then(|p| scale_that_fits(doc, p, enc).map(|s| PanelFix::UseScale(p, s))),
+        (Kind::PanelTooBig, _) => page.and_then(|p| {
+            let l = layout(doc, p, enc)?;
+            scale_that_fits(doc, p, enc, l.view).map(|s| PanelFix::UseScale(p, s))
+        }),
         (Kind::DimensionOrphan, Object::PanelItem(id)) => Some(PanelFix::Delete(id)),
         (Kind::BusbarOffRail, Object::PanelItem(id)) => Some(PanelFix::Delete(id)),
         (Kind::FootprintLocation, Object::Device(d)) => Some(PanelFix::FootprintLocation(d)),
@@ -476,6 +683,8 @@ pub enum PanelFix {
     FootprintLocation(DeviceId),
     /// **Delete** the dimension (`deletepanelitem`).
     Delete(PanelItemId),
+    /// **Show it on page 5**: the face joins the views of the page (`pageprops show`).
+    ShowFace(PageId, Face),
 }
 
 impl PanelFix {
@@ -486,6 +695,7 @@ impl PanelFix {
             PanelFix::UseScale(_, s) => vec![format!("Use {}", s.word())],
             PanelFix::FootprintLocation(_) => vec!["Move to this panel".into(), "Remove from panel".into()],
             PanelFix::Delete(_) => vec!["Delete".into()],
+            PanelFix::ShowFace(..) => vec!["Show it on the layout page".into()],
         }
     }
 
@@ -498,6 +708,7 @@ impl PanelFix {
             (PanelFix::FootprintLocation(d), 0) => ("panelmove", json!({"device": d.hex(), "by": [0, 0], "location": "move"})),
             (PanelFix::FootprintLocation(d), 1) => ("removefootprint", json!({"device": d.hex()})),
             (PanelFix::Delete(r), 0) => ("deletepanelitem", json!({"item": r.hex()})),
+            (PanelFix::ShowFace(p, f), 0) => ("pageprops", json!({"page": p.hex(), "show": [f.word()]})),
             _ => return None,
         })
     }

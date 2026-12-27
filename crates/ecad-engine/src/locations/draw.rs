@@ -62,14 +62,16 @@ pub(crate) fn style_boxes(
     doc: &Document, page: PageId, ents: &mut [ecad_canvas::doc::Entity], item_handle: impl Fn(ItemId) -> Option<ecad_canvas::doc::Handle>,
     sheet: &ecad_model::palette::Sheet,
 ) {
-    let boxes = boxes_on(doc, page);
+    let boxes = boxes_on(doc, page).into_iter().map(|b| (b.aid, b.item));
+    let outlines = ecad_electrical::locations::outlines::outlines_on(doc, page).into_iter().map(|o| (o.aid, o.item));
+    let boxes: Vec<(ecad_model::AidId, ItemId)> = boxes.chain(outlines).collect();
     if boxes.is_empty() {
         return;
     }
     let index: std::collections::HashMap<ecad_canvas::doc::Handle, usize> = ents.iter().enumerate().map(|(i, e)| (e.handle, i)).collect();
-    for b in boxes {
-        let draw = ecad_drawing_style::catalogues::location::box_draw(doc, b.aid);
-        let Some(e) = item_handle(b.item).and_then(|h| index.get(&h)).and_then(|i| ents.get_mut(*i)) else { continue };
+    for (aid, item) in boxes {
+        let draw = ecad_drawing_style::catalogues::location::box_draw(doc, aid);
+        let Some(e) = item_handle(item).and_then(|h| index.get(&h)).and_then(|i| ents.get_mut(*i)) else { continue };
         e.common.linetype = draw.linetype.into();
         e.common.lineweight = ecad_canvas::doc::Lineweight::Mm100(u16::try_from(draw.lineweight).unwrap_or(25));
         if let Some(rgb) = crate::cables::draw::colour_rgb(&draw.colour, sheet) {

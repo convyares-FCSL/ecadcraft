@@ -17,6 +17,10 @@ use ecad_model::{Document, StyleRef};
 pub(crate) fn block_of(doc: &Document, id: &StyleRef, spec: &SheetSpec, margins: &Margins, text: &FrameText) -> FrameBlock {
     match sheet::frame_block(doc, id) {
         Some(l) => FrameBlock { frame: id.clone(), layout: Arc::new(l.clone()), builtin: false },
-        None => FrameBlock { frame: id.clone(), layout: Arc::new(house::house(sheet::frame_width(spec, margins), text)), builtin: true },
+        None => FrameBlock {
+            frame: id.clone(),
+            layout: Arc::new(house::house(sheet::frame_width(spec, margins), text, &house::Sizes::of(doc))),
+            builtin: true,
+        },
     }
 }

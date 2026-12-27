@@ -57,7 +57,7 @@ fn outlined(h: &H) -> Vec<ecad_canvas::geom::Bounds2> {
 }
 
 /// No banner: the hello takes no height from the main view; the icon names the state, its words
-/// follow the session through Changing, Connected and Paused, and the Agent tab is on the rail.
+/// follow the session through Changing, Connected and taken back, and the Agent tab is on the rail.
 #[test]
 fn the_icon_follows_the_session_and_no_banner_takes_height() {
     let (mut h, port) = live_app();
@@ -72,10 +72,10 @@ fn the_icon_follows_the_session_and_no_banner_takes_height() {
     assert!(h.query_by_role_and_label(Role::Button, "tester changing").is_some());
     assert!(!h.state().agent_panel_open(), "the panel never opens by itself");
     assert!(!h.state().developer.open, "the hello does not open the Developer section");
-    h.state_mut().agent_run_session(ecad_app::agent::SessionDo::Pause, None);
+    h.state_mut().agent_run_session(ecad_app::agent::SessionDo::TakeBack, None);
     h.run_steps(2);
-    assert!(h.query_by_role_and_label(Role::Button, "tester paused").is_some());
-    h.state_mut().agent_run_session(ecad_app::agent::SessionDo::Resume, None);
+    assert!(h.query_by_role_and_label(Role::Button, "tester waits: you have control").is_some());
+    h.state_mut().agent_run_session(ecad_app::agent::SessionDo::GoOn, None);
     a.bye(&mut h);
     h.run_steps(2);
     assert_eq!(h.state().agent.state(), AgentState::Available, "finished: the record is kept, the icon is available again");
@@ -194,8 +194,11 @@ fn a_refusal_stays_until_the_next_accepted_call_or_dismissed() {
     h.run_steps(2);
     assert!(h.state().agent_view().unwrap().refusal.is_none());
     assert!(h.state().agent_view().unwrap().rows().iter().any(|r| matches!(r, Row::Refused { text, .. } if text.contains("SAVEAS"))), "still a row");
-    // Busy: the person is in WIRE; the held write is refused, then the person finishes.
+    // Busy: the person takes control back, begins WIRE and lets the agent go on; its write is held and refused, then the
+    // person finishes.
+    h.state_mut().agent_control_toggle();
     h.state_mut().cad.session.cmdline("wire").unwrap();
+    h.state_mut().agent_control_toggle();
     h.run_steps(1);
     a.exec_refused(&mut h, "wire", wire(5.0));
     h.run_steps(2);
@@ -295,7 +298,7 @@ fn the_last_write_is_outlined_on_the_page_and_costs_nothing_idle() {
 
 /// Screenshots to look at (written only when `ECAD_TESTER_SHOTS` names a folder and a wgpu adapter
 /// exists; nothing is asserted about the pictures): the Agent panel opened from the icon with the
-/// change outlined, History's session group open, the paused panel, the finished record, and the
+/// change outlined, History's session group open, the panel after control was taken back, the finished record, and the
 /// panel with access off.
 #[test]
 fn screenshots_of_the_panel_history_and_outline() {
@@ -336,12 +339,12 @@ fn screenshots_of_the_panel_history_and_outline() {
     };
     h.state_mut().open_history_at(head);
     h.run_steps(4);
-    h.get_by_label_contains(hp::SESSION_GROUP).click();
+    h.get(egui_kittest::kittest::By::new().predicate(|n| n.author_id().is_some_and(|a| a.starts_with(hp::SESSION_GROUP)))).click();
     h.run_steps(4);
     let _ = crate::window::common::shot(&h, &deltas, &out.join("agent-history.png"));
-    h.state_mut().agent_run_session(ecad_app::agent::SessionDo::Pause, None);
+    h.state_mut().agent_run_session(ecad_app::agent::SessionDo::TakeBack, None);
     open_panel(&mut h);
-    let _ = crate::window::common::shot(&h, &deltas, &out.join("agent-paused.png"));
+    let _ = crate::window::common::shot(&h, &deltas, &out.join("agent-taken-back.png"));
     a.bye(&mut h);
     h.run_steps(3);
     let _ = crate::window::common::shot(&h, &deltas, &out.join("agent-finished.png"));
@@ -381,7 +384,7 @@ const IDLE: std::time::Duration = std::time::Duration::from_secs(601);
 fn live_app_on_sim_clock() -> (H, u16, ecad_app::agent::Clock) {
     let (mut h, port) = live_app();
     let clock = ecad_app::agent::Clock::simulated();
-    h.state_mut().agent.clock = clock.clone();
+    h.state_mut().agent.use_clock(clock.clone());
     (h, port, clock)
 }
 
@@ -473,14 +476,14 @@ fn also_reading_drops_a_reader_that_went_idle() {
 fn agentsession_refuses_what_the_window_would_refuse() {
     let (mut h, port) = live_app();
     let run = |h: &mut H, p: serde_json::Value| h.state_mut().cad.run("agentsession", p).err().map(|e| e.to_string()).unwrap_or_default();
-    assert!(run(&mut h, serde_json::json!({"do": "pause"})).contains(ecad_engine::agent::session::NO_AGENT));
+    assert!(run(&mut h, serde_json::json!({"do": "take_back"})).contains(ecad_engine::agent::session::NO_AGENT));
     assert!(run(&mut h, serde_json::json!({"do": "undo"})).contains(ecad_engine::agent::session::NO_SESSION));
     let mut a = server(port, true, "tester");
     a.exec(&mut h, "wire", wire(0.0));
     h.run_steps(1);
     assert!(run(&mut h, serde_json::json!({"do": "dismiss"})).contains(ecad_engine::agent::session::STILL_CONNECTED));
     assert!(run(&mut h, serde_json::json!({"do": "undo", "from": 999_999})).contains("is not a change of this agent session"));
-    assert!(!h.state().agent.paused);
+    assert!(!h.state().agent.control.taken_back());
 }
 
 /// While Changing, a run of writes is announced once, not once per write.

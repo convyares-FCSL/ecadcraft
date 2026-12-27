@@ -1,7 +1,7 @@
 //! The shell: ECAD's window around the page. One bar at each edge; the drawing comes first.
 //!
 //! - the title bar: ECAD, Home, File, save, undo, redo, `project › page`, the agent icon, Settings,
-//!   help, Report a bug, the version and the window's buttons ([`title_bar`]);
+//!   help, the version and the window's buttons ([`title_bar`]);
 //! - the ribbon under it: the workspace tile and its switcher (nine workspaces, Ctrl+1 to Ctrl+9),
 //!   the workspace's tabs with Search commands (Ctrl+Space) at the right, and the tools in captioned
 //!   groups ([`ribbon`]); the tool groups' state (last-used tools, the wheel, the intent line) is
@@ -52,6 +52,7 @@ pub(crate) mod name_box;
 pub mod new_page;
 pub mod pick;
 pub mod placing;
+pub mod report_problem;
 pub mod ribbon;
 pub mod runtime;
 pub mod state;
@@ -101,8 +102,14 @@ pub enum ListsView {
     #[default]
     Devices,
     TerminalBlocks,
-    /// Project ▸ PLC (the I/O list).
+    /// Terminals ▸ Connectors.
+    Connectors,
+    /// Terminals ▸ Terminal list.
+    TerminalList,
+    /// Project ▸ PLC (the nodes, their slots and a slot's channels).
     Plc,
+    /// PLC ▸ I/O list.
+    IoList,
     Wires,
     Cables,
     /// Project ▸ Power (Current and Heat).
@@ -113,7 +120,7 @@ pub enum ListsView {
 
 impl ListsView {
     /// The tabs of the Project workspace strip (the Checks screen is Release's).
-    pub const ALL: [ListsView; 7] = crate::workspace::frame::TABS;
+    pub const ALL: [ListsView; 10] = crate::workspace::frame::TABS;
 
     /// The workspace and tab that show it.
     pub fn home(self) -> (Workspace, Tab) {
@@ -121,6 +128,9 @@ impl ListsView {
             ListsView::Devices => (Workspace::Devices, Tab::Devices),
             ListsView::Checks => (Workspace::Release, Tab::Checks),
             ListsView::TerminalBlocks => (Workspace::Terminals, Tab::Strips),
+            ListsView::Connectors => (Workspace::Terminals, Tab::Connectors),
+            ListsView::TerminalList => (Workspace::Terminals, Tab::TerminalList),
+            ListsView::IoList => (Workspace::Plc, Tab::IoList),
             ListsView::Plc => (Workspace::Plc, Tab::Cards),
             ListsView::Wires => (Workspace::Wiring, Tab::Wires),
             ListsView::Cables => (Workspace::Wiring, Tab::Cables),
@@ -134,6 +144,9 @@ impl ListsView {
         Some(match (w, tab) {
             (Workspace::Devices, Tab::Devices) => ListsView::Devices,
             (Workspace::Terminals, Tab::Strips | Tab::Bridges) => ListsView::TerminalBlocks,
+            (Workspace::Terminals, Tab::Connectors) => ListsView::Connectors,
+            (Workspace::Terminals, Tab::TerminalList) => ListsView::TerminalList,
+            (Workspace::Plc, Tab::IoList) => ListsView::IoList,
             // Network is PLC's second view of the same nodes.
             (Workspace::Plc, Tab::Cards | Tab::Network) => ListsView::Plc,
             (Workspace::Wiring, Tab::Wires) => ListsView::Wires,
@@ -152,6 +165,9 @@ impl ListsView {
         match self {
             ListsView::Devices => crate::text::label(LISTS_DEVICES),
             ListsView::TerminalBlocks => crate::text::label(LISTS_TERMINAL_STRIPS),
+            ListsView::Connectors => tr!("library.browser.connectors"),
+            ListsView::TerminalList => tr!("printed.terminal_list"),
+            ListsView::IoList => tr!("generated.io_list"),
             ListsView::Plc => LISTS_PLC,
             ListsView::Wires => crate::text::label(LISTS_WIRES),
             ListsView::Cables => crate::text::label(LISTS_CABLES),
@@ -535,6 +551,8 @@ impl App {
             (Some(_), Some(p)) => p.read(&mut self.cad.session, |p, _| p.display.revision_view.as_ref().map(|v| v.refusal())).ok().flatten(),
             _ => None,
         };
+        // Nor may a cell be edited while an agent has control.
+        let why = self.agent.control.person_refusal().or(why);
         ecad_widgets::table::lock_all(ui.ctx(), why.as_deref());
         // The Developer section and the Text panel are one: either opened opens both.
         let open = self.developer.open || self.shell.state.text_panel;
@@ -671,7 +689,8 @@ impl App {
         let rect = page_rect.unwrap_or(slots.main);
         // Asked before the page takes the click: a double-click on a reference follows it, on any other text edits it.
         let followed = self.double_clicked_reference(&ctx);
-        self.cad.leave_double_click = followed.is_some();
+        let row = followed.is_none() && self.lines_pointed_at(&ctx);
+        self.cad.leave_double_click = followed.is_some() || row;
         in_rect(ui, rect, "ecad.shell.page", |ui| {
             if page_rect.is_none() {
                 ui.set_invisible();
@@ -681,6 +700,9 @@ impl App {
         });
         if let Some(shows) = followed {
             self.follow_reference(shows);
+        }
+        if row {
+            self.show_picked_row();
         }
         self.drop_dragged(&ctx, page_rect);
         crate::canvas::paint(self, ui, page_rect);

@@ -1,7 +1,8 @@
 //! The tool strip's flyouts (Location and Terminal block), placing
-//! a symbol with the picker folded and open, the connector maker and the
+//! a symbol with the picker folded and open, the connector builder and the
 //! radial wheel. These check the layout and write the screenshots.
 
+use crate::common::ById;
 use crate::pages::project_panel::{doc, rev3_app as new_app};
 use ecad_app::shell::app::App;
 use ecad_app::shell::state::RightTab;
@@ -100,7 +101,7 @@ fn lamp(h: &mut H) -> Pos2 {
 }
 
 #[test]
-fn every_group_has_a_flyout_with_its_items_and_placeholders_stay_greyed() {
+fn every_group_has_a_flyout_with_its_items_and_none_is_greyed() {
     use ecad_app::commands::actions::{Enabled, ToolGroup};
     let labels = |g: ToolGroup| g.tools().iter().map(|a| a.label).collect::<Vec<_>>();
     assert_eq!(
@@ -108,14 +109,13 @@ fn every_group_has_a_flyout_with_its_items_and_placeholders_stay_greyed() {
         ["Terminal", "Terminals across wires", "Draw a jumper bar", "Swap top and bottom", "Reorder the strip…", "Renumber…"]
     );
     assert_eq!(ToolGroup::TerminalBlock.link().map(|a| a.label), Some("Terminal manager"));
-    assert_eq!(labels(ToolGroup::Plc), ["PLC nodes and slots", "Detail page…", "Slot…", "Channel…"]);
-    assert_eq!(labels(ToolGroup::Location), ["Location box", "Function box", "Function and location box", "Device or PLC outline"]);
-    assert_eq!(labels(ToolGroup::Wire), ["Wire", "Multi-wire", "Bridge", "Continuation", "Potential", "Turn"]);
+    assert_eq!(labels(ToolGroup::Plc), ["PLC slot", "PLC nodes and slots", "Detail page…", "Slot…", "Channel…"]);
+    assert_eq!(labels(ToolGroup::Location), ["Function and location box", "Device or PLC outline"]);
+    assert_eq!(labels(ToolGroup::Wire), ["Wire", "Multi-wire", "Bridge", "Add reference", "Potential", "Turn"]);
     let cx = ecad_app::commands::actions::Context { target: None, writable: true };
     let greyed: Vec<&str> =
         ToolGroup::ALL.iter().flat_map(|g| g.tools()).filter(|a| matches!((a.enabled)(&cx), Enabled::Greyed { .. })).map(|a| a.id).collect();
-    // Function box is a tool now.
-    assert_eq!(greyed, ["box.both", "box.outline"]);
+    assert!(greyed.is_empty(), "{greyed:?}");
 
     let dir = temp("flyouts");
     let mut h = window(None);
@@ -133,16 +133,18 @@ fn every_group_has_a_flyout_with_its_items_and_placeholders_stay_greyed() {
         h.key_press(eframe::egui::Key::Escape);
         h.run_steps(2);
     }
-    // A placeholder does nothing when clicked; the Terminal manager link opens Terminals.
+    // The outline's tool starts from its group; the Terminal manager link opens Terminals.
     let group = |caption: &str| {
         let g = ribbon::groups(Workspace::Draw, Tab::Page, PageType::Schematic).iter().find(|g| g.caption == caption).unwrap();
         ecad_app::shell::ribbon::group_name(g)
     };
     h.get_by_label(&group("Annotate")).click();
     h.run_steps(3);
-    h.get_by_label("Function and location box").click();
+    h.get_by_label("Device or PLC outline").click();
     h.run_steps(2);
-    assert_eq!(running(&h), None, "a placeholder starts nothing");
+    assert_eq!(running(&h).as_deref(), Some("deviceoutline"));
+    h.key_press(eframe::egui::Key::Escape);
+    h.run_steps(2);
     h.get_by_label(&group("Place")).click();
     h.run_steps(3);
     h.get_by_label("Terminal manager").click();
@@ -297,14 +299,14 @@ fn a_pickers_long_symbol_name_keeps_clear_of_its_caption() {
 }
 
 #[test]
-fn the_connector_maker_lays_out_its_questions_and_its_chips_answer_them() {
+fn the_connector_builder_lays_out_its_questions_and_its_chips_answer_them() {
     use ecad_app::shell::connector;
-    let dir = temp("maker");
+    let dir = temp("builder");
     let mut h = window(None);
     demo(&mut h, dir.path());
     h.state_mut().start_tool(ecad_app::commands::actions::find("place.connector").unwrap());
     h.run_steps(3);
-    assert!(h.query_by_label(connector::MAKER).is_some());
+    assert!(h.query_by_label(connector::BUILDER).is_some());
     for (title, _) in connector::SECTIONS {
         assert!(h.query_by_label(title).is_some(), "section {title}");
     }
@@ -315,11 +317,111 @@ fn the_connector_maker_lays_out_its_questions_and_its_chips_answer_them() {
     h.run_steps(3);
     let p = h.state().cad.session.current_prompt().unwrap();
     assert_eq!(p.message.trim(), "Type");
-    assert_eq!(h.state().shell.tools.maker.answers.get("Halves").map(String::as_str), Some("Both"));
-    // A variant the library does not have yet is greyed and answers nothing.
-    h.get_by_label("Han 3A").click();
+    assert_eq!(h.state().shell.tools.builder.answers.get("Halves").map(String::as_str), Some("Both"));
+    // A type the prompt does not name is a chip too: its pin counts and its usual names follow.
+    h.get_by_label("IEC 60309").click();
+    h.run_steps(3);
+    type_answer(&mut h, "5");
+    h.get_by_label("L1, L2, L3, N, PE").click();
+    h.run_steps(3);
+    // Each pin has a box for what it carries, and each half its pieces to tick.
+    h.get_by_label("Description of pin L2").focus();
+    h.run_steps(1);
+    h.get_by_label("Description of pin L2").type_text("Phase 2");
+    h.run_steps(3);
+    h.get_all_by_label("Hood").last().unwrap().click();
+    h.run_steps(3);
+    // The first placement takes both.
+    h.state_mut().cad.session.input(ecad_canvas::Input::Keyword("Row".into())).unwrap();
+    h.state_mut().cad.session.input(ecad_canvas::Input::Point(ecad_canvas::geom::Vec2::new(60.0, 60.0))).unwrap();
+    h.run_steps(3);
+    let made = doc(&mut h)
+        .devices()
+        .values()
+        .find_map(|d| match &d.device_type {
+            ecad_model::DeviceType::Connector(x) if x.pin_description("L2") == Some("Phase 2") => Some(d.clone()),
+            _ => None,
+        })
+        .expect("the connector built, with its description");
+    assert_eq!(made.accessories.iter().map(|a| a.half).collect::<Vec<_>>(), [Some(ecad_model::objects::parts::Half::Plug)]);
+    h.state_mut().cad.session.cancel();
     h.run_steps(2);
-    assert_eq!(h.state().cad.session.current_prompt().unwrap().message.trim(), "Type");
+}
+
+/// Save as type in the builder keeps the connector as built; the next one starts from it with one chip, and takes a copy.
+#[test]
+fn a_connector_built_is_saved_as_a_type_and_picked_again() {
+    use ecad_electrical::connectors::saved;
+    let dir = temp("builder-save");
+    let mut h = window(None);
+    demo(&mut h, dir.path());
+    let start = |h: &mut H| {
+        h.state_mut().start_tool(ecad_app::commands::actions::find("place.connector").unwrap());
+        h.run_steps(3);
+        for k in ["New", "Both"] {
+            h.state_mut().cad.session.input(ecad_canvas::Input::Keyword(k.into())).unwrap();
+            h.run_steps(3);
+        }
+    };
+    let save_as = |h: &mut H, name: &str, button: &str| {
+        h.get_by_id("ecad.connector.save_as_type").click();
+        h.run_steps(3);
+        h.get_by_id("ecad.connector.type_name").type_text(name);
+        h.run_steps(3);
+        assert_eq!(h.get_by_id("ecad.connector.type_name").value().as_deref(), Some(name));
+        assert!(h.query_by_label(button).is_some(), "the button says {button}");
+        h.get_by_id("ecad.connector.save_type").click();
+        h.run_steps(4);
+        assert!(h.query_by_label(&format!("Saved as {name}.")).is_some(), "it says so: {:?}", h.state().shell.tools.builder);
+    };
+    start(&mut h);
+    assert!(h.query_by_label("This project").is_none(), "no saved types, no group");
+    for k in ["m12_a", "4", "Numbers"] {
+        type_answer(&mut h, k);
+    }
+    h.get_by_label("Description of pin 4").focus();
+    h.run_steps(1);
+    h.get_by_label("Description of pin 4").type_text("Level signal");
+    h.run_steps(2);
+    h.get_all_by_label("Hood").last().unwrap().click();
+    h.run_steps(2);
+    save_as(&mut h, "Level sensor", "Save");
+    let d = doc(&mut h);
+    let (own, name) = saved::list(&d).pop().expect("saved");
+    assert_eq!(name, "Level sensor");
+    assert_eq!(saved::get(&d, &own).unwrap().connector.pin_description("4"), Some("Level signal"));
+    assert_eq!(h.state().cad.session.current_prompt().unwrap().message.trim(), "Draw", "the builder goes on asking");
+    h.state_mut().cad.session.cancel();
+    h.run_steps(3);
+
+    // One chip answers type, pins, descriptions and pieces.
+    start(&mut h);
+    assert!(h.query_by_label("This project").is_some());
+    h.get_by_label("Level sensor").click();
+    h.run_steps(4);
+    assert_eq!(h.state().cad.session.current_prompt().unwrap().message.trim(), "Draw");
+    assert!(h.query_by_label("Description of pin 4").is_some());
+    h.state_mut().cad.session.input(ecad_canvas::Input::Keyword("Row".into())).unwrap();
+    h.state_mut().cad.session.input(ecad_canvas::Input::Point(ecad_canvas::geom::Vec2::new(60.0, 60.0))).unwrap();
+    h.run_steps(3);
+    let made = |d: &ecad_model::Document| {
+        let of = |d: &ecad_model::Device| d.device_type.as_connector().is_some_and(|x| x.pin_description("4") == Some("Level signal"));
+        d.devices().values().filter(|d| of(d) && d.accessories.len() == 1).cloned().collect::<Vec<_>>()
+    };
+    let before = made(&doc(&mut h));
+    assert_eq!(before.len(), 1, "drawn with its description and its hood");
+    h.state_mut().cad.session.cancel();
+    h.run_steps(3);
+
+    // The same name again says what Replace does, and does it.
+    start(&mut h);
+    for k in ["m8", "3", "Numbers"] {
+        type_answer(&mut h, k);
+    }
+    save_as(&mut h, "Level sensor", "Replace");
+    let d = doc(&mut h);
+    assert_eq!(saved::get(&d, &own).unwrap().pins().len(), 3);
+    assert_eq!(made(&d), before, "the one drawn stays as it was");
     h.state_mut().cad.session.cancel();
     h.run_steps(2);
 }
@@ -336,11 +438,12 @@ fn the_wheel_is_about_190_px_with_icon_slots_that_name_themselves() {
     pointer(&mut h, lamp, PointerButton::Secondary, false);
     let t = h.state().wheel_target().cloned().expect("the device wheel");
     assert_eq!(t.kind, ecad_electrical::devices::kinds::ObjectKind::Device);
-    // Fixed slots: go-to at the right, its row at the bottom right, delete at the bottom.
+    // Fixed slots: go-to at the right, its row at the bottom right, Properties at the bottom, delete at the bottom left.
     let slot = |h: &H, i: usize| h.state().shell.tools.wheel.as_ref().and_then(|w| w.slots[i]).map(|a| a.id);
     assert_eq!(slot(&h, 2), Some("device.goto"));
     assert_eq!(slot(&h, 3), Some("device.row"));
-    assert_eq!(slot(&h, 4), Some("device.delete"));
+    assert_eq!(slot(&h, 4), Some("object.properties"));
+    assert_eq!(slot(&h, 5), Some("device.delete"));
     // The slot under the cursor names itself in a tooltip; the slots carry no text of their own.
     let top = ecad_widgets::wheel::slot_center(lamp, 0);
     hover(&mut h, top);
@@ -379,7 +482,7 @@ fn the_ortho_popout_sets_90_degrees_45_degree_steps_or_free() {
 /// `ECAD_TESTER_SHOTS` names a folder and a wgpu adapter exists; nothing is asserted about the
 /// pictures).
 #[test]
-fn screenshots_of_the_flyouts_the_picker_the_connector_maker_and_the_wheel() {
+fn screenshots_of_the_flyouts_the_picker_the_connector_builder_and_the_wheel() {
     let Some(out) = crate::pages::project_panel::shots() else { return };
     ecad_app::canvas::register_sheet_faces();
     let dir = temp("shots");
@@ -415,7 +518,9 @@ fn screenshots_of_the_flyouts_the_picker_the_connector_maker_and_the_wheel() {
     h.state_mut().cad.session.cancel();
     h.run_steps(3);
 
-    // 1.13: the connector maker, at its Type question.
+    // 1.13: the connector builder, at its Type question.
+    let on = serde_json::json!({"key": "connector.pin.descriptions", "level": "project", "value": "yes"});
+    crate::plc::counts_on_the_demo::run(&mut h, "setdefault", on).unwrap();
     h.state_mut().start_tool(ecad_app::commands::actions::find("place.connector").unwrap());
     h.run_steps(3);
     for k in ["New", "Both"] {
@@ -424,6 +529,79 @@ fn screenshots_of_the_flyouts_the_picker_the_connector_maker_and_the_wheel() {
     }
     hover(&mut h, Pos2::new(700.0, 560.0));
     shot(&h, "uiv3-C-1.13-ours.png");
+    // Its pins with what they carry and its pieces to buy, then the connector drawn with its descriptions shown.
+    for k in ["iec_60309", "5", "Usual"] {
+        type_answer(&mut h, k);
+    }
+    for (pin, text) in [("L1", "Phase 1"), ("N", "Neutral"), ("PE", "Protective earth")] {
+        h.get_by_label(&format!("Description of pin {pin}")).focus();
+        h.run_steps(1);
+        h.get_by_label(&format!("Description of pin {pin}")).type_text(text);
+        h.run_steps(2);
+    }
+    for piece in ["Hood", "Crimp contact"] {
+        h.get_all_by_label(piece).last().unwrap().click();
+        h.run_steps(2);
+    }
+    shot(&h, "connector-builder-pins.png");
+    h.get_by_id("ecad.connector.save_as_type").click();
+    h.run_steps(3);
+    h.get_by_id("ecad.connector.type_name").type_text("Hopper supply");
+    h.run_steps(3);
+    shot(&h, "connector-save-as-type.png");
+    h.get_by_label("Save").click();
+    h.run_steps(3);
+    let _ = h.state_mut().cad.session.input(ecad_canvas::Input::Keyword("Row".into()));
+    let _ = h.state_mut().cad.session.input(ecad_canvas::Input::Point(ecad_canvas::geom::Vec2::new(200.0, 60.0)));
+    h.run_steps(3);
+    h.state_mut().cad.session.cancel();
+    h.state_mut().cad.run("zoom", serde_json::json!({"mode": "window", "p1": [185, 40], "p2": [245, 85]})).unwrap();
+    h.run_steps(6);
+    shot(&h, "connector-drawn.png");
+    // Its Properties: the descriptions to type, and Save as type under them.
+    let connector = {
+        let d = doc(&mut h);
+        let (c, _) = d.devices().iter().find(|(_, d)| d.device_type.as_connector().is_some_and(|x| x.pin_description("N").is_some())).unwrap();
+        d.representations_of(ecad_model::Subject::Device(*c)).next().unwrap().0
+    };
+    h.state_mut().goto_symbols(&[connector]).unwrap();
+    h.state_mut().open_inspector(ecad_app::shell::RightTab::Device);
+    h.run_steps(5);
+    crate::inspector::tabs::only(&mut h, ecad_app::shell::cards::Card::Device);
+    let notes = ecad_app::inspector::section_name("notes");
+    if h.query_by_id("ecad.props.connector.save_as_type").is_none() {
+        h.get_by_id(&notes).scroll_to_me();
+        h.run_steps(5);
+        h.get_by_id(&notes).click();
+        h.run_steps(5);
+    }
+    h.get_by_id("ecad.props.connector.save_as_type").scroll_to_me();
+    h.run_steps(5);
+    shot(&h, "connector-properties.png");
+    h.state_mut().start_tool(ecad_app::commands::actions::find("place.connector").unwrap());
+    h.run_steps(3);
+    for (k, name) in [("New", None), ("Both", Some("connector-types-own-first.png")), ("Hopper supply", Some("connector-from-own-type.png"))] {
+        let _ = h.state_mut().cad.session.input(ecad_canvas::Input::Keyword(k.into()));
+        h.run_steps(3);
+        name.into_iter().for_each(|name| shot(&h, name));
+    }
+    h.state_mut().cad.session.cancel();
+    // The saved types' card and the list the default is picked from.
+    h.state_mut().open_settings(ecad_app::settings::Section::Terminals);
+    h.run_steps(4);
+    let pick = format!("{}.connector.builder.family", ecad_app::settings::topic::VALUE);
+    h.get_by_id(&format!("{}.0", ecad_app::settings::connector_types::RENAME)).scroll_to_me();
+    h.run_steps(4);
+    shot(&h, "settings-connector-types.png");
+    h.get_by_id(&pick).scroll_to_me();
+    h.run_steps(4);
+    h.get_by_id(&pick).click();
+    h.run_steps(4);
+    shot(&h, "settings-default-type.png");
+    h.key_press(eframe::egui::Key::Escape);
+    h.run_steps(3);
+    h.state_mut().close_settings();
+    h.run_steps(3);
     h.state_mut().cad.session.cancel();
     h.run_steps(3);
 
@@ -488,11 +666,11 @@ fn the_chip_names_a_symbol_typed_at_the_command_line() {
     h.run_steps(2);
 }
 
-/// The maker's folded sections say what the form took, typed answers included, and never a default that was not
+/// The builder's folded sections say what the form took, typed answers included, and never a default that was not
 /// taken.
 #[test]
 fn the_maker_records_answers_typed_at_the_command_line() {
-    let dir = temp("makertyped");
+    let dir = temp("buildertyped");
     let mut h = window(None);
     demo(&mut h, dir.path());
     h.state_mut().start_tool(ecad_app::commands::actions::find("place.connector").unwrap());
@@ -501,7 +679,7 @@ fn the_maker_records_answers_typed_at_the_command_line() {
     h.run_steps(2);
     type_answer(&mut h, "Socket");
     type_answer(&mut h, "m12");
-    let answers = h.state().shell.tools.maker.answers.clone();
+    let answers = h.state().shell.tools.builder.answers.clone();
     assert_eq!(answers.get("Halves").map(String::as_str), Some("Socket"));
     assert_eq!(answers.get("Type").map(String::as_str), Some("M12"), "{answers:?}");
     h.state_mut().cad.session.cancel();

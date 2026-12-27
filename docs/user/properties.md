@@ -82,7 +82,7 @@ symbol. A cable shows the same editor as Wiring ▸ Cables.
 - **Wire**: its number and potential, **From** and **To**, the cables it is in, and its net.
 - **Cable**: Tag, Description, **Cores** (its own, else read from its cable type, shown faint) and
   **Used / Spare**, with a button to show the cores. See [cables.md](cables.md).
-- **Location box**, **continuation**, **reference**, **jumper bar**: their own fields; see the guide
+- **Location box**, **device outline**, **reference arrow**, **reference**, **jumper bar**: their own fields; see the guide
   for each.
 - Several objects of different kinds: a summary of the selection.
 
@@ -140,13 +140,15 @@ reversing pair) or `auxiliary_block`. `unlinkdevices {"link":"<id>"}` removes it
 - `setprop {"device":"<id>","key":"description","value":"Pump contactor"}`; several devices at
   once with `"devices":[…]` (each value is checked as it would be on one device).
 - A device's datasheet values are `setprop` keys too: `size` (`45x90x75`, width x height x depth in mm, or `45x90` when the depth is not known; it shows as `—`,
-  never invented), `mounting` (`rail`, `plate`, `door` or `elsewhere`), `cut_out` (`22.5` for a round hole, `92x92` for a
-  rectangle) and, on a terminal strip only, `pitch` (`5.2`). An empty value clears it. The
+  never invented), `mounting` (`rail`, `plate`, `door`, `wall` or `elsewhere`), `cut_out` (`22.5` for a round hole, `92x92` for a
+  rectangle), `behind` (`48`, mm: how far a device in a door or a wall reaches behind it) and, on a terminal strip only, `pitch` (`5.2`). An empty value clears it. The
   [panel layout](panel-layout.md) draws a device's footprint from them. The Device tab's **Datasheet values**
   fold edits them.
 - Its [power](power.md) values are keys of the same kind: `heat_loss` (`12`, W), `current_drawn`,
-  `inrush` and `boost` (`1.1`, A), `derating` (`40C 2.5%/K`), `climate` (`fan 100` in m³/h or
-  `heater 150` in W) and `diversity_group` (a group's name). A value out of its range is refused in words.
+  `inrush` and `boost` (`1.1`, A), `derating` (`40C 2.5%/K`), `climate` (what it is of a
+  cooler or heater: `fan`, `filter_fan`, `heater`, `air_conditioner`, `heat_exchanger` or `custom`), then the figures of that kind,
+  `airflow` (m³/h), `heater_power` and `cooling_power` (W), `cooling_inside` and `cooling_ambient` (°C, the temperatures the cooling power
+  is stated at), `cooling_per_kelvin` (W/K) and a custom one's `climate_name`; and `diversity_group` (a group's name). A value out of its range is refused in words.
 - `pageprops {"page":"<id>"}` reads a page's properties; add fields to set them.
 - `projectprops {}` reads the project's; add fields to set them.
 
@@ -157,5 +159,5 @@ at most 255.
 
 ## Limits
 
-- **From catalogue** under Parts and **Variant** under Placement are shown but do nothing yet.
+- **Variant** under Placement is read only.
 - A contact not drawn yet shows as "not used yet", with no button to place it.

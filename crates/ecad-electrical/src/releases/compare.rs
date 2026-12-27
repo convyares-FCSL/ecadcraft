@@ -241,7 +241,8 @@ impl<'a> Compare<'a> {
             Subject::Aid(x) => Some(match d.aids().get(&x)? {
                 // A cloud marks a change; it is none.
                 Aid::Cloud(_) => return None,
-                Aid::Continuation { .. } => Sentence::new("Continuation {name}").with("name", crate::continuations::display_name(d, x)),
+                Aid::Continuation { .. } => Sentence::new("Reference {name}").with("name", crate::continuations::display_name(d, x)),
+                Aid::Outline(o) => Sentence::new("Outline of {device}").with("device", crate::locations::outlines::device_words(d, o.device)),
                 Aid::Box(b) => {
                     let of = |a, k: Option<String>| designations::shown(d, a, k.as_deref());
                     let name = [
@@ -647,15 +648,27 @@ impl<'a> Compare<'a> {
             let Some(thing) = self.subject(self.to, Subject::Aid(id)) else { continue };
             let marks = self.subject_marks(Subject::Aid(id));
             match (a, b) {
-                (Aid::Continuation { name: a, caption: x }, Aid::Continuation { name: b, caption: y }) => {
+                (Aid::Continuation { name: a, caption: x, direction: from }, Aid::Continuation { name: b, caption: y, direction: to }) => {
+                    let said = |d: &Option<_>| d.map(|d| crate::continuations::direction_word(d).to_string());
+                    self.differ(&thing, "direction", said(from), said(to), &marks);
                     self.differ(&thing, "name", a.as_ref().map(ToString::to_string), b.as_ref().map(ToString::to_string), &marks);
                     self.differ(&thing, "caption", x.as_ref().map(ToString::to_string), y.as_ref().map(ToString::to_string), &marks);
+                }
+                (Aid::Outline(a), Aid::Outline(b)) => {
+                    let of = |d: &Document, o: &ecad_model::objects::aid::DeviceOutline| Some(crate::locations::outlines::device_words(d, o.device));
+                    if a.device != b.device {
+                        self.differ(&thing, "device", of(self.from, a), of(self.to, b), &marks);
+                    }
                 }
                 (Aid::Box(a), Aid::Box(b)) => {
                     for (field, aspect) in [("location", Aspect::Location), ("function", Aspect::Function)] {
                         let of = |d: &Document, x| designations::shown(d, aspect, designations::box_key(x, aspect).as_deref());
                         self.differ(&thing, field, of(self.from, a), of(self.to, b), &marks);
                     }
+                    let shows = |d: &Document, x: &ecad_model::LocationBox| {
+                        Some(x.shows.unwrap_or_else(|| crate::defaults::print::box_shows(d)).word().to_string())
+                    };
+                    self.differ(&thing, "shows", shows(self.from, a), shows(self.to, b), &marks);
                     let heat = |x: &ecad_model::LocationBox| x.panel_temperature.map(|t| t.to_string());
                     self.differ(&thing, "panel temperature", heat(a), heat(b), &marks);
                 }
@@ -848,6 +861,7 @@ fn panel_item_name(k: &PanelItemKind) -> &'static str {
         PanelItemKind::CutOut { .. } => "Cut-out",
         PanelItemKind::Dimension { .. } => "Dimension",
         PanelItemKind::Busbar { .. } => "Busbar",
+        PanelItemKind::FittedPlate { .. } => "Fitted plate",
     }
 }
 
@@ -869,7 +883,9 @@ fn place_of(d: &Document, r: &Representation) -> Vec<String> {
             .filter_map(|i| d.items().get(i))
             .filter_map(|i| if let ItemKind::Symbol(s) = &i.kind { Some(format!("{:?}", s.placement)) } else { None })
             .collect(),
-        Form::Drawn | Form::Slash { .. } => r.items.iter().filter_map(|i| d.items().get(i)).map(|i| format!("{:?}", i.kind)).collect(),
+        Form::Drawn | Form::Slash { .. } | Form::CableEnd { .. } => {
+            r.items.iter().filter_map(|i| d.items().get(i)).map(|i| format!("{:?}", i.kind)).collect()
+        }
     }
 }
 
@@ -894,7 +910,7 @@ fn symbol_mark(d: &Document, id: RepresentationId, r: &Representation) -> Option
             let (lo, hi) = crate::symbols::graphics::bounds(x);
             around([(lo.x, lo.y), (hi.x, lo.y), (hi.x, hi.y), (lo.x, hi.y)].into_iter().map(|(x, y)| place.apply(Pt::new(x, y))).collect())
         }),
-        Form::Drawn | Form::Slash { .. } => {
+        Form::Drawn | Form::Slash { .. } | Form::CableEnd { .. } => {
             let marks = r.items.iter().filter_map(|i| d.items().get(i)).filter_map(item_mark);
             around(marks.flat_map(|m| <[Pt; 2]>::from(m.outline.bounds())).collect())
         }

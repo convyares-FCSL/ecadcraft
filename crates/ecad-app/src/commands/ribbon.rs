@@ -1,13 +1,15 @@
 //! The ribbon's contents: for each workspace's tab, its captioned groups of buttons. Like the action
 //! table ([`crate::commands::actions`]) this is data and defines no command: a button names an
 //! action, a tool group (its last-used tool, as the tool strip's group button did), a shell command
-//! the window runs ([`ShellRun`]), or is drawn in its place greyed with its reason ([`Run::Off`]).
+//! the window runs ([`ShellRun`]). What is not built has no button.
 //! A test checks every action named is in the action table.
 //!
-//! A group's caption opens the rest of the group: every button, and every tool of the tool groups it
-//! lists, so the flyouts' tools stay one click away. Groups fold into their caption button from the
-//! right when the ribbon is too narrow, in the order of their `fold` (lowest first), and nothing is cut.
-//! The groups used all day fold last; one whose buttons are all greyed folds first.
+//! A group has a fixed row of buttons on the ribbon and a panel under its caption with the rest of it: the buttons that
+//! are never in the row ([`Stand::Panel`]), those a narrow window sent there, and the tools of the tool groups it lists.
+//! What stands in the row of Draw ▸ Schematic fits at 1920 x 1080. When the ribbon is too narrow, buttons go into
+//! their groups' panels in the order of their [`Stand::Until`], then groups fold into their caption button in the order of
+//! their `fold` (lowest first), and nothing is cut. A group that [`STAYS`] keeps the rest of its row at any width.
+//! The groups used all day fold last.
 
 use ecad_electrical::lists::columns::ListKind;
 use ecad_electrical::panel::commands::{LabelSet, LookOrNone};
@@ -17,6 +19,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::commands::actions::ToolGroup;
 use crate::shell::{LeftTab, Tab, Workspace};
+use crate::sketch::Tool;
 
 /// What a ribbon button does.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -29,8 +32,6 @@ pub enum Run {
     Menu(Menu),
     /// Something the window does.
     Shell(ShellRun),
-    /// Drawn in place, greyed: not in this release, and why.
-    Off(&'static str),
 }
 
 /// What the window does for a [`Run::Shell`] button.
@@ -44,6 +45,8 @@ pub enum ShellRun {
     Mode(&'static str),
     /// Open or close the Device card (the Edit buttons).
     Properties,
+    /// The views of the panel layout page shown, in its Properties.
+    Views,
     /// The Checks list, every check in the project.
     Checks,
     /// The Checks list with the checks of the page shown.
@@ -269,9 +272,6 @@ pub enum StructureRun {
     ShowDevices,
 }
 
-/// Why the parts list cannot be seen on its sheet from here.
-const WHY_ON_SHEET: &str = "The list on its sheet comes later; Add to project makes its page in the book.";
-
 /// What a Devices \u{25b8} Parts list ribbon button does.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PartsRun {
@@ -298,6 +298,8 @@ pub enum TableExport {
 pub enum ReportPageRun {
     /// Open the list the page is made from.
     List,
+    /// Open that list at the row of the line picked on the page.
+    Row,
     /// The page's rows, as CSV or Excel.
     Export(TableExport),
     /// Its columns, group or filter: the page's Properties, at that line.
@@ -330,8 +332,8 @@ pub enum LibraryRun {
     Place,
     /// Make a symbol of the lines picked on the page that was open, or picked there now.
     FromDrawing,
-    /// The title block editor's tool, by its place in its list.
-    Tool(u8),
+    /// A tool of the title block editor.
+    Tool(Tool),
     /// Show sample values in the title block.
     Sample,
     /// Snap to the title block's millimetre grid.
@@ -451,6 +453,8 @@ pub enum PublishRun {
     /// Export the ticked pages as PDF, or as DXF, as the right side's Export does.
     ExportPdf,
     ExportDxf,
+    /// Open the Print window on the ticked pages.
+    Print,
 }
 
 /// What a Calculations ribbon button does.
@@ -508,9 +512,18 @@ pub struct Button {
     /// is not a tool or editing key of its own runs this button ([`crate::shell::keymap::Entry::ribbon`]).
     pub key: Option<&'static str>,
     pub run: Run,
-    /// When it leaves the ribbon for its group's list on a window too narrow, before any group folds: 1 first, 2 after
-    /// those, 0 never without its group.
-    pub early: u8,
+    pub stand: Stand,
+}
+
+/// Where a button stands in its group.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Stand {
+    /// In the row, for as long as its group is open.
+    Row,
+    /// In the row until the window is too narrow, then in the panel, before any group folds: 1 goes first.
+    Until(u8),
+    /// In the panel only.
+    Panel,
 }
 
 /// One captioned group.
@@ -520,9 +533,12 @@ pub struct Group {
     pub buttons: &'static [Button],
     /// Tool groups whose tools the caption's list adds.
     pub tools: &'static [ToolGroup],
-    /// Folding order when the ribbon is too narrow: lowest folds first.
+    /// Folding order when the ribbon is too narrow: lowest folds first, and [`STAYS`] never.
     pub fold: u8,
 }
+
+/// The `fold` of a group that never becomes one button.
+pub const STAYS: u8 = u8::MAX;
 
 /// The type of the page shown, which names Draw's first tab and picks its groups.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -549,111 +565,131 @@ impl PageType {
 }
 
 const fn b(label: &'static str, icon: Icon, key: Option<&'static str>, run: Run) -> Button {
-    Button { label, icon, key, run, early: 0 }
+    Button { label, icon, key, run, stand: Stand::Row }
 }
-/// A button that is the first to go into its group's list on a narrow window.
+/// A button that is the first to go into its group's panel on a narrow window.
 const fn early(label: &'static str, icon: Icon, run: Run) -> Button {
-    Button { label, icon, key: None, run, early: 1 }
+    until(1, b(label, icon, None, run))
 }
-/// A button that goes into its group's list after every [`early`] one, before any group folds.
+/// A button that goes into its group's panel after every [`early`] one, before any group folds.
 const fn next_early(label: &'static str, icon: Icon, run: Run) -> Button {
-    Button { label, icon, key: None, run, early: 2 }
+    until(2, b(label, icon, None, run))
 }
-const fn off(label: &'static str, icon: Icon, why: &'static str) -> Button {
-    Button { label, icon, key: None, run: Run::Off(why), early: 0 }
+/// `button`, in its group's row until `n`'s turn comes on a narrow window.
+const fn until(n: u8, button: Button) -> Button {
+    Button { stand: Stand::Until(n), ..button }
+}
+/// `button`, in its group's panel only.
+const fn in_panel(button: Button) -> Button {
+    Button { stand: Stand::Panel, ..button }
+}
+/// A button in its group's panel only, with no key.
+const fn more(label: &'static str, icon: Icon, run: Run) -> Button {
+    in_panel(b(label, icon, None, run))
 }
 const fn g(caption: &'static str, fold: u8, buttons: &'static [Button], tools: &'static [ToolGroup]) -> Group {
     Group { caption, buttons, tools, fold }
 }
 
-/// Why the tools the design shows and ECAD cannot do yet are greyed.
-pub const WHY_WINDOWS: &str = "Editors in their own window come later.";
-pub const WHY_REPORT_LINE: &str = "Picking a line of a report page comes later; Its manager opens the list.";
-pub const WHY_SOLIDCRAFT: &str = "The SolidCraft link's update and compare come later.";
-pub const WHY_LIBRARY: &str = "Library tools on the ribbon come later; the Library's own panel has them.";
-
 const SPLIT: Button = b("Split", Icon::Table, None, Run::Shell(ShellRun::Split));
-const DETACH: Button = off("Detach", Icon::Share, WHY_WINDOWS);
-const NEW_WINDOW: Button = off("New window", Icon::NewPage, WHY_WINDOWS);
-const EDITORS: Group = g("Editors", 1, &[SPLIT, DETACH, NEW_WINDOW], &[]);
+const EDITORS: Group = g("Editors", 1, &[SPLIT], &[]);
 
 const MODIFY: Group = g(
     "Modify",
-    2,
+    STAYS,
     &[
         b("Move", Icon::Move, Some("edit.move"), Run::Action("edit.move")),
-        b("Scoot", Icon::ChevronsRight, None, Run::Action("edit.scoot")),
-        b("Grab", Icon::Connect, Some("edit.grab"), Run::Action("edit.grab")),
-        b("Rotate", Icon::Rotate, Some("action.rotate"), Run::Action("edit.rotate")),
-        b("Mirror X", Icon::Mirror, Some("action.mirror"), Run::Action("edit.mirror")),
-        b("Edit", Icon::Edit, Some("edit.properties"), Run::Shell(ShellRun::Properties)),
+        until(4, b("Scoot", Icon::ChevronsRight, None, Run::Action("edit.scoot"))),
+        until(3, b("Rotate", Icon::Rotate, Some("action.rotate"), Run::Action("edit.rotate"))),
+        in_panel(b("Grab", Icon::Connect, Some("edit.grab"), Run::Action("edit.grab"))),
+        in_panel(b("Mirror X", Icon::Mirror, Some("action.mirror"), Run::Action("edit.mirror"))),
+        more("Mirror Y", Icon::Mirror, Run::Action("edit.mirror_y")),
+        more("Lock in place", Icon::Snap, Run::Action("symbol.lock")),
+        more("Unlock", Icon::Move, Run::Action("symbol.unlock")),
+        in_panel(b("Edit", Icon::Edit, Some("edit.properties"), Run::Shell(ShellRun::Properties))),
     ],
     &[ToolGroup::Modify],
 );
 
-/// Draw ▸ Schematic.
+/// Draw ▸ Schematic. A narrow window takes the row's buttons into the panels from the right, and Wire and Move stay.
 const SCHEMATIC: &[Group] = &[
     g(
         "Place",
-        5,
+        3,
         &[
-            b("Device", Icon::Pin, Some("tool.device"), Run::Group(ToolGroup::Device)),
-            b("Terminal", Icon::TerminalBlockPin, Some("tool.terminal"), Run::Group(ToolGroup::TerminalBlock)),
-            b("PLC slot", Icon::Plc, None, Run::Group(ToolGroup::Plc)),
-            b("Connector", Icon::Connector, None, Run::Action("place.connector")),
-            early("Link symbols", Icon::Connect, Run::Action("device.linksymbols")),
+            b("Device", Icon::Pin, Some("tool.device"), Run::Action("place.symbol")),
+            b("Terminal", Icon::TerminalBlockPin, Some("tool.terminal"), Run::Action("place.terminal_block")),
+            b("PLC slot", Icon::Plc, None, Run::Action("place.plc_slot")),
+            until(6, b("Connector", Icon::Connector, None, Run::Action("place.connector"))),
+            more("Link symbols", Icon::Connect, Run::Action("device.linksymbols")),
+            more("Strip accessory", Icon::TerminalBlock, Run::Action("terminal_block.accessorytool")),
         ],
         &[ToolGroup::Device, ToolGroup::TerminalBlock, ToolGroup::Plc],
     ),
     g(
-        "Connect",
-        4,
+        "Wire",
+        STAYS,
         &[
             b("Wire", Icon::WireBend, Some("tool.wire"), Run::Action("wire.tool")),
-            b("Multi-wire", Icon::WireSet, None, Run::Action("wire.multi")),
-            b("Bridge", Icon::Wire, Some("tool.bridge"), Run::Action("wire.bridge")),
-            b("Cable", Icon::CableBundle, Some("tool.cable"), Run::Group(ToolGroup::Cable)),
-            next_early("Potential", Icon::Line, Run::Action("wire.potentialline")),
-            b("Continue", Icon::GoTo, Some("tool.continue"), Run::Action("wire.continuation")),
-            early("Make busbar", Icon::Connect, Run::Action("wire.busbar")),
-            early("Join", Icon::Junction, Run::Action("wire.jointool")),
+            until(7, b("Multi-wire", Icon::WireSet, None, Run::Action("wire.multi"))),
+            until(6, b("Bridge", Icon::Wire, Some("tool.bridge"), Run::Action("wire.bridge"))),
+            until(5, b("Add reference", Icon::GoTo, Some("tool.continue"), Run::Action("reference.add"))),
+            more("Potential", Icon::Line, Run::Action("wire.potentialline")),
+            more("Make busbar", Icon::Connect, Run::Action("wire.busbar")),
+            more("Wire order", Icon::Number, Run::Shell(ShellRun::Mode("wireorder"))),
+            more("Turn", Icon::Rotate, Run::Action("wire.turn")),
+            more("Dot / Angle", Icon::Junction, Run::Shell(ShellRun::Mode("teeform"))),
+            more("Join", Icon::Junction, Run::Action("wire.jointool")),
+            more("Connect", Icon::Connect, Run::Action("wire.connecttool")),
+            more("Disconnect", Icon::Disconnect, Run::Action("wire.disconnecttool")),
+            more("Go to reference", Icon::GoTo, Run::Action("reference.gototool")),
         ],
-        &[ToolGroup::Wire, ToolGroup::Cable],
+        &[ToolGroup::Wire],
     ),
     g(
-        "Wire order",
-        0,
+        "Cable",
+        2,
         &[
-            b("Wire order", Icon::Number, None, Run::Shell(ShellRun::Mode("wireorder"))),
-            b("Turn", Icon::Rotate, None, Run::Action("wire.turn")),
-            b("Dot / Angle", Icon::Junction, None, Run::Shell(ShellRun::Mode("teeform"))),
+            b("Cable", Icon::CableBundle, Some("tool.cable"), Run::Action("cable.slash")),
+            until(4, b("Cable view", Icon::Eye, None, Run::Action("cable.viewtool"))),
+            more("Draw as text", Icon::Cable, Run::Action("cable.astext")),
+            more("Draw with a slash", Icon::Cable, Run::Action("cable.asslash")),
+            more("Twist or screen mark", Icon::Cable, Run::Action("cable.mark")),
+            more("Core labels", Icon::Number, Run::Action("cable.corestool")),
+            more("Add to cable", Icon::Cable, Run::Action("cable.add")),
+            more("Take off cable", Icon::Disconnect, Run::Action("wire.takeoffcable")),
+            more("Join", Icon::Junction, Run::Action("cable.jointool")),
+            more("Add reference", Icon::GoTo, Run::Action("reference.add")),
+            more("Go to reference", Icon::GoTo, Run::Action("reference.gototool")),
         ],
-        &[],
+        &[ToolGroup::Cable],
     ),
-    g(
-        "Annotate",
-        3,
-        &[
-            b("Text", Icon::Text, Some("tool.text"), Run::Group(ToolGroup::Text)),
-            b("Location", Icon::LocationBox, Some("tool.location"), Run::Group(ToolGroup::Location)),
-            b("Line", Icon::Pencil, None, Run::Group(ToolGroup::Draw)),
-            b("Image", Icon::Image, None, Run::Action("draw.image")),
-        ],
-        &[ToolGroup::Text, ToolGroup::Location, ToolGroup::Draw],
-    ),
-    MODIFY,
     g(
         "Number",
         1,
         &[
             NUMBER_WIRES,
-            early("Copy number", Icon::Duplicate, Run::Action("wire.numberagain")),
-            early("Align", Icon::TerminalBlock, Run::Action("text.aligntool")),
-            early("Above / Inline", Icon::TextSlot, Run::Action("wire.turnnumber")),
-            early("Renumber devices", Icon::Number, Run::Shell(ShellRun::Renumber)),
-            next_early("Not used", Icon::Close, Run::Action("point.notused")),
+            until(3, b("Align", Icon::TerminalBlock, None, Run::Action("text.aligntool"))),
+            more("Copy number", Icon::Duplicate, Run::Action("wire.numberagain")),
+            more("Above / Inline", Icon::TextSlot, Run::Action("wire.turnnumber")),
+            more("Renumber devices", Icon::Number, Run::Shell(ShellRun::Renumber)),
+            more("Not used", Icon::Close, Run::Action("point.notused")),
         ],
         &[],
+    ),
+    MODIFY,
+    g(
+        "Annotate",
+        0,
+        &[
+            until(2, b("Text", Icon::Text, Some("tool.text"), Run::Action("text.text"))),
+            until(1, b("Location", Icon::LocationBox, Some("tool.location"), Run::Action("box.location"))),
+            more("Line", Icon::Pencil, Run::Action("draw.line")),
+            more("Image", Icon::Image, Run::Action("draw.image")),
+            more("Show or hide text", Icon::Eye, Run::Action("text.showhidetool")),
+            more("Move text", Icon::Move, Run::Action("text.movetool")),
+        ],
+        &[ToolGroup::Text, ToolGroup::Location, ToolGroup::Draw],
     ),
 ];
 
@@ -665,7 +701,7 @@ const SINGLE_LINE: &[Group] = &[
         4,
         &[
             b("Line", Icon::WireBend, Some("tool.wire"), Run::Action("wire.tool")),
-            b("Continue", Icon::GoTo, Some("tool.continue"), Run::Action("wire.continuation")),
+            b("Add reference", Icon::GoTo, Some("tool.continue"), Run::Action("reference.add")),
         ],
         &[ToolGroup::Wire],
     ),
@@ -688,7 +724,7 @@ const REPORT: &[Group] = &[
         2,
         &[
             b("Its manager", Icon::Table, None, Run::Shell(ShellRun::ReportPage(ReportPageRun::List))),
-            off("Row of this line", Icon::GoTo, WHY_REPORT_LINE),
+            b("Row of this line", Icon::GoTo, None, Run::Shell(ShellRun::ReportPage(ReportPageRun::Row))),
         ],
         &[],
     ),
@@ -716,6 +752,7 @@ const REPORT: &[Group] = &[
 
 /// Panels ▸ Layout (and a panel layout page's tools): mount, place, annotate, modify.
 const LAYOUT: &[Group] = &[
+    g("Views", 1, &[b("Views", Icon::Table, None, Run::Shell(ShellRun::Views))], &[]),
     g(
         "Mount",
         4,
@@ -723,6 +760,7 @@ const LAYOUT: &[Group] = &[
             b("Rail", Icon::Line, Some("tool.rail"), Run::Group(ToolGroup::Rail)),
             b("Trunking", Icon::Rectangle, Some("tool.trunking"), Run::Group(ToolGroup::Trunking)),
             b("Cut-out", Icon::Circle, Some("tool.cutout"), Run::Group(ToolGroup::CutOut)),
+            b("Fitted plate", Icon::Rectangle, None, Run::Action("panel.fitted_plate")),
         ],
         &[ToolGroup::Rail, ToolGroup::Trunking, ToolGroup::CutOut],
     ),
@@ -749,7 +787,7 @@ const LAYOUT: &[Group] = &[
             b("Dimension", Icon::Polyline, Some("tool.dimension"), Run::Group(ToolGroup::Dimension)),
             b("Text", Icon::Text, Some("tool.text"), Run::Group(ToolGroup::Text)),
             b("Line", Icon::Pencil, None, Run::Group(ToolGroup::Draw)),
-            b("Image", Icon::Image, None, Run::Action("draw.image")),
+            next_early("Image", Icon::Image, Run::Action("draw.image")),
         ],
         &[ToolGroup::Dimension, ToolGroup::Text, ToolGroup::Draw],
     ),
@@ -758,10 +796,13 @@ const LAYOUT: &[Group] = &[
         0,
         &[
             b("Move", Icon::Move, Some("edit.move"), Run::Action("panel.move")),
+            b("Copy", Icon::Duplicate, None, Run::Action("panel.copy")),
+            b("Array on panel", Icon::DeviceGrid, None, Run::Action("panel.array")),
             b("Rotate", Icon::Rotate, Some("action.rotate"), Run::Action("panel.rotate")),
             b("Mirror X", Icon::Mirror, Some("action.mirror"), Run::Action("edit.mirror")),
             b("Mirror Y", Icon::Mirror, None, Run::Action("edit.mirror_y")),
             b("Edit", Icon::Edit, Some("edit.properties"), Run::Shell(ShellRun::Properties)),
+            more("Close up", Icon::Collapse, Run::Action("footprint.closeup")),
         ],
         &[ToolGroup::Modify],
     ),
@@ -769,9 +810,9 @@ const LAYOUT: &[Group] = &[
         "This panel",
         1,
         &[
-            b("In Panels", Icon::Table, None, Run::Shell(ShellRun::Panels(PanelsRun::Manager))),
+            next_early("In Panels", Icon::Table, Run::Shell(ShellRun::Panels(PanelsRun::Manager))),
             b("Drawing from 3D", Icon::Cube, None, Run::Shell(ShellRun::Panels(PanelsRun::Drawing))),
-            b("Other views", Icon::GoTo, None, Run::Action("footprint.goto")),
+            next_early("Other views", Icon::GoTo, Run::Action("footprint.goto")),
             early("Delete enclosure", Icon::Delete, Run::Shell(ShellRun::DeleteEnclosure)),
         ],
         &[],
@@ -924,13 +965,11 @@ const TABLE_CSV: Button = b("CSV", Icon::Share, None, Run::Shell(ShellRun::Table
 const TABLE_EXCEL: Button = b("Excel", Icon::Table, None, Run::Shell(ShellRun::TableExport(TableExport::Excel)));
 const PARTS_CSV: Button = b("CSV", Icon::Share, None, Run::Shell(ShellRun::Parts(PartsRun::Export(TableExport::Copy))));
 const PARTS_EXCEL: Button = b("Excel", Icon::Table, None, Run::Shell(ShellRun::Parts(PartsRun::Export(TableExport::Excel))));
-const DATA: Group = g("Data", 2, &[off("Import", Icon::Folder, WHY_IMPORT), EXPORT], &[]);
+const DATA: Group = g("Data", 2, &[EXPORT], &[]);
 /// An I/O list comes in here as well as going out.
 const IO_DATA: Group = g("Data", 2, &[b("Import I/O list", Icon::Folder, None, Run::Shell(ShellRun::ImportList(ListKind::Io))), EXPORT], &[]);
 /// A device list comes in here as well as going out.
 const DEVICE_DATA: Group = g("Data", 2, &[b("Import", Icon::Folder, None, Run::Shell(ShellRun::ImportList(ListKind::Devices))), EXPORT], &[]);
-/// Why the tables' Import is greyed.
-const WHY_IMPORT: &str = "Importing a list comes later.";
 const GO_TO: Group = g(
     "Go to",
     3,
@@ -948,6 +987,8 @@ const REPORT_UPDATE: Group = g("Report", 1, &[b("Update page", Icon::NewPage, No
 /// The labels of the whole project, for the label printer.
 const LABELS: Button = b("Labels", Icon::Number, None, Run::Shell(ShellRun::Labels));
 const TABLE: &[Group] = &[DEVICE_ROWS, SHOW, DEVICE_DATA, REPORT_GROUP, GO_TO, EDITORS];
+/// [`TABLE`] of Devices once a page shows the device list.
+pub const DEVICES_ON_PAGE: &[Group] = &[DEVICE_ROWS, SHOW, DEVICE_DATA, REPORT_UPDATE, GO_TO, EDITORS];
 
 /// The groups of `tab` in `workspace`, on a page of `page` type (Draw's first tab).
 pub fn groups(workspace: Workspace, tab: Tab, page: PageType) -> &'static [Group] {
@@ -980,6 +1021,7 @@ pub fn groups(workspace: Workspace, tab: Tab, page: PageType) -> &'static [Group
         (Workspace::Library, Tab::Images) => IMAGES,
         (Workspace::Library, _) => LIBRARY,
         (Workspace::Terminals, Tab::Strips) => TERMINALS,
+        (Workspace::Terminals, Tab::Connectors | Tab::TerminalList) | (Workspace::Plc, Tab::IoList) => PLAIN,
         _ => TABLE,
     }
 }
@@ -1034,12 +1076,7 @@ const TERMINALS: &[Group] = &[
 /// Devices ▸ Parts list: put it in the book, then the tables' own.
 const PARTS_LIST: &[Group] = &[
     g("Rows", 4, &[b("Item", Icon::Plus, None, Run::Shell(ShellRun::Parts(PartsRun::Item)))], &[]),
-    g(
-        "Show",
-        3,
-        &[b("By part", Icon::Number, None, Run::Shell(ShellRun::Parts(PartsRun::Group))), off("On the sheet", Icon::NewPage, WHY_ON_SHEET)],
-        &[],
-    ),
+    g("Show", 3, &[b("By part", Icon::Number, None, Run::Shell(ShellRun::Parts(PartsRun::Group)))], &[]),
     g("Data", 2, &[b("Export", Icon::Share, None, Run::Menu(Menu::ExportParts))], &[]),
     REPORT_GROUP,
     EDITORS,
@@ -1064,6 +1101,14 @@ pub const WIRES_ON_PAGE: &[Group] = &[ROWS, WIRES_NUMBER, WIRES_SHOW, WIRES_DATA
 
 /// [`CABLES`] once a page shows the cable list.
 pub const CABLES_ON_PAGE: &[Group] = &[CABLE, CABLES_DETAIL, CABLES_SHOW, CABLES_DATA, REPORT_UPDATE, GO_TO, EDITORS];
+
+/// A list that is read only (Terminals ▸ Connectors and Terminal list, PLC ▸ I/O list): the list, its page and its row's
+/// drawing.
+const PLAIN: &[Group] = &[CABLES_SHOW, LIST_DATA, REPORT_GROUP, GO_TO, EDITORS];
+/// [`PLAIN`] once a page shows the list.
+pub const PLAIN_ON_PAGE: &[Group] = &[CABLES_SHOW, LIST_DATA, REPORT_UPDATE, GO_TO, EDITORS];
+/// A list that only goes out.
+const LIST_DATA: Group = g("Data", 1, &[EXPORT], &[]);
 
 /// Wiring ▸ Cables: add or assign a cable, turn and go to the one picked, then the table's own.
 const CABLES: &[Group] = &[CABLE, CABLES_DETAIL, CABLES_SHOW, CABLES_DATA, REPORT_GROUP, GO_TO, EDITORS];
@@ -1221,8 +1266,6 @@ const THREE_D: &[Group] = &[
         &[
             b("Export for 3D", Icon::Share, None, Run::Shell(ShellRun::Panels(PanelsRun::Export))),
             b("Update from 3D", Icon::History, None, Run::Shell(ShellRun::Panels(PanelsRun::UpdateFrom3d))),
-            off("Send", Icon::Share, WHY_SOLIDCRAFT),
-            off("Open 3D", Icon::Cube, WHY_SOLIDCRAFT),
         ],
         &[],
     ),
@@ -1288,9 +1331,6 @@ const NETWORK: &[Group] = &[
     EDITORS,
 ];
 
-/// Why Print is greyed.
-const WHY_PRINTER: &str = "Printing to a printer comes later.";
-
 const OUTPUT: &[Group] = &[
     g(
         "Sets",
@@ -1319,7 +1359,7 @@ const OUTPUT: &[Group] = &[
             b("PDF", Icon::Share, None, Run::Shell(ShellRun::Publish(PublishRun::ExportPdf))),
             b("DXF", Icon::Share, None, Run::Shell(ShellRun::Publish(PublishRun::ExportDxf))),
             LABELS,
-            off("Print", Icon::Share, WHY_PRINTER),
+            b("Print", Icon::Share, None, Run::Shell(ShellRun::Publish(PublishRun::Print))),
         ],
         &[],
     ),
@@ -1359,9 +1399,6 @@ const REVISIONS: &[Group] = &[
     ),
 ];
 
-/// Why a shared library cannot be opened.
-const WHY_ECADLIB: &str = "Shared libraries come later.";
-
 /// Library \u{25b8} Symbols.
 const LIBRARY: &[Group] = &[
     g(
@@ -1370,7 +1407,6 @@ const LIBRARY: &[Group] = &[
         &[
             b("Symbol", Icon::NewSymbol, None, Run::Action("symbol.new")),
             b("Symbol from drawing", Icon::Pencil, None, Run::Shell(ShellRun::Library(LibraryRun::FromDrawing))),
-            off("Open .ecadlib", Icon::Folder, WHY_ECADLIB),
         ],
         &[],
     ),
@@ -1386,8 +1422,8 @@ const LIBRARY: &[Group] = &[
     g("Find", 1, &[b("Find symbol", Icon::Search, None, Run::Action("find.symbol"))], &[]),
 ];
 
-/// Library \u{25b8} Parts: read from the project until the catalogue comes.
-const LIBRARY_PARTS: &[Group] = &[g("New", 1, &[off("Part", Icon::Plus, WHY_LIBRARY)], &[])];
+/// Library \u{25b8} Parts: the parts the project uses, to read; nothing to press.
+const LIBRARY_PARTS: &[Group] = &[];
 
 const fn images(run: ImagesRun) -> Run {
     Run::Shell(ShellRun::Library(LibraryRun::Images(run)))
@@ -1425,11 +1461,36 @@ const TITLE_BLOCKS: &[Group] = &[
         "Draw",
         3,
         &[
-            b("Select", Icon::Select, Some("titleblock.select"), Run::Shell(ShellRun::Library(LibraryRun::Tool(0)))),
-            b("Line", Icon::Pencil, Some("titleblock.line"), Run::Shell(ShellRun::Library(LibraryRun::Tool(1)))),
-            b("Text", Icon::Text, Some("titleblock.text"), Run::Shell(ShellRun::Library(LibraryRun::Tool(2)))),
-            b("Field", Icon::Table, Some("titleblock.field"), Run::Shell(ShellRun::Library(LibraryRun::Tool(3)))),
-            b("Logo", Icon::Folder, Some("titleblock.logo"), Run::Shell(ShellRun::Library(LibraryRun::Tool(4)))),
+            b("Select", Icon::Select, Some("titleblock.select"), Run::Shell(ShellRun::Library(LibraryRun::Tool(Tool::Select)))),
+            b("Line", Icon::Line, Some("titleblock.line"), Run::Shell(ShellRun::Library(LibraryRun::Tool(Tool::Line)))),
+            early("Polyline", Icon::Polyline, Run::Shell(ShellRun::Library(LibraryRun::Tool(Tool::Polyline)))),
+            b("Rectangle", Icon::Rectangle, None, Run::Shell(ShellRun::Library(LibraryRun::Tool(Tool::Rectangle)))),
+            early("Circle", Icon::Circle, Run::Shell(ShellRun::Library(LibraryRun::Tool(Tool::Circle)))),
+            early("Arc", Icon::Arc, Run::Shell(ShellRun::Library(LibraryRun::Tool(Tool::Arc)))),
+            b("Text", Icon::Text, Some("titleblock.text"), Run::Shell(ShellRun::Library(LibraryRun::Tool(Tool::Text)))),
+            b("Field", Icon::Table, Some("titleblock.field"), Run::Shell(ShellRun::Library(LibraryRun::Tool(Tool::Field)))),
+            b("Logo", Icon::Folder, Some("titleblock.logo"), Run::Shell(ShellRun::Library(LibraryRun::Tool(Tool::Logo)))),
+        ],
+        &[],
+    ),
+    g(
+        "Modify",
+        5,
+        &[
+            b("Move", Icon::Move, None, Run::Shell(ShellRun::Library(LibraryRun::Tool(Tool::Move)))),
+            b("Copy", Icon::Duplicate, None, Run::Shell(ShellRun::Library(LibraryRun::Tool(Tool::Copy)))),
+            b("Rotate", Icon::Rotate, Some("action.rotate"), Run::Shell(ShellRun::Library(LibraryRun::Tool(Tool::Rotate)))),
+            b("Mirror X", Icon::Mirror, Some("action.mirror"), Run::Shell(ShellRun::Library(LibraryRun::Tool(Tool::MirrorX)))),
+            early("Mirror Y", Icon::Mirror, Run::Shell(ShellRun::Library(LibraryRun::Tool(Tool::MirrorY)))),
+            early("Mirror in a line", Icon::Mirror, Run::Shell(ShellRun::Library(LibraryRun::Tool(Tool::MirrorLine)))),
+            next_early("Trim", Icon::Disconnect, Run::Shell(ShellRun::Library(LibraryRun::Tool(Tool::Trim)))),
+            next_early("Extend", Icon::Line, Run::Shell(ShellRun::Library(LibraryRun::Tool(Tool::Extend)))),
+            early("Align in a row", Icon::TerminalBlock, Run::Shell(ShellRun::Library(LibraryRun::Tool(Tool::AlignRow)))),
+            early("Align in a column", Icon::TerminalBlockPin, Run::Shell(ShellRun::Library(LibraryRun::Tool(Tool::AlignColumn)))),
+            early("Array", Icon::DeviceGrid, Run::Shell(ShellRun::Library(LibraryRun::Tool(Tool::Array)))),
+            early("Match properties", Icon::Properties, Run::Shell(ShellRun::Library(LibraryRun::Tool(Tool::Match)))),
+            early("Fillet", Icon::Arc, Run::Shell(ShellRun::Library(LibraryRun::Tool(Tool::Fillet)))),
+            early("Chamfer", Icon::Polyline, Run::Shell(ShellRun::Library(LibraryRun::Tool(Tool::Chamfer)))),
         ],
         &[],
     ),

@@ -6,20 +6,20 @@
 //! - Changing the outer size moves a plate or door that still has its size from the old outer size to the
 //!   new one's; a plate or door typed otherwise stays. Nothing placed moves: what ends up off a face is
 //!   listed by Checks.
-//! - A change after which the faces no longer fit their layout page's drawing area at its scale steps the
+//! - A change after which a page's views no longer fit its drawing area at its scale steps the
 //!   page down to the first scale at which they do, in the same transaction, and says so. A change that makes
 //!   them smaller keeps the page's scale.
-//! - Its heat conditions (installation, ambient, inside limit, heat transfer, heater minimums) are kept
+//! - Its heat conditions (installation, ambient, inside limit, heat transfer, heater minimums, other loads) are kept
 //!   while any is typed; clearing the last leaves the enclosure with none, following the project's `power`
 //!   defaults.
 
 use crate::reports::commands::parts::web_address;
-use ecad_model::geometry::units::Celsius;
-use ecad_model::objects::panel::{Scale, Size2, Size3};
+use ecad_model::geometry::units::{Celsius, Watts};
+use ecad_model::objects::panel::{Size2, Size3};
 use ecad_model::objects::parts::PartLine;
 use ecad_model::objects::parts::{DATASHEET, LINK};
-use ecad_model::objects::power::{EnclosureHeat, HeatTransfer, HeaterNeed, SideFit, Stand};
-use ecad_model::{Document, Enclosure, EnclosureId, LocationId, Op, PageKind, Word};
+use ecad_model::objects::power::{EnclosureHeat, HeatTransfer, HeaterNeed, MAX_LOAD_WORDS, OtherLoad, SideFit, Stand};
+use ecad_model::{Document, Enclosure, EnclosureId, LocationId, Op, PageId, PageKind, Word};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -32,20 +32,23 @@ use crate::error::CmdError;
 pub const ENCLOSURE_SIZE_WORDS: &str = "An enclosure's size is width x height x depth in mm, e.g. 600x800x250.";
 /// The refusal of a plate or door size that does not read.
 pub const FACE_SIZE_WORDS: &str = "A plate or door size is width x height in mm, e.g. 530x730.";
+/// The refusal of a plate to door that does not read.
+pub const ROOM_WORDS: &str = "Plate to door is one length in mm, e.g. 180: from the front of the plate to the shut door.";
 
-/// Makes the enclosure of a location, or changes it (`{location, size?, plate?, door?, manufacturer_part_no?,
+/// Makes the enclosure of a location, or changes it (`{location, size?, plate?, door?, room?, manufacturer_part_no?,
 /// manufacturer?, supplier?, supplier_part_no?, description?, pack_size?, on_bom?}`). A new enclosure takes the standard's size, a plate the plate margin smaller
 /// each side and a door of its outer width and height. One transaction.
 ///
-/// Sizes are typed like `600x800x250` (outer) and `530x730` (plate, door); `door: "none"` takes the door away.
+/// Sizes are typed like `600x800x250` (outer) and `530x730` (plate, door); `door: "none"` takes the door away. `room` is the plate to the shut door in mm; null clears it.
 /// An empty part field clears it. Its heat conditions: `installation` (`wall`, `free_standing`), `left` and
 /// `right` (`free`, `against`), `ambient` and `inside_limit` in °C, `transfer` (a heat-transfer entry by name
-/// or ID, or `"11.9 W/K"` for the whole enclosure) and `heater` (`{"min_ambient": -10, "min_inside": 5}`);
+/// or ID, or `"11.9 W/K"` for the whole enclosure), `heater` (`{"min_ambient": -10, "min_inside": 5}`) and
+/// `other_loads`, heat of what is no device (`[{"what": "Modem", "heat_loss": 40}]`, all of them each time);
 /// null clears a value. Temperatures are -60 to 120 °C.
 #[derive(Serialize, Deserialize, JsonSchema, Default)]
 #[serde(deny_unknown_fields)]
 pub struct EnclosureParams {
-    /// The location, by its code (`+CP1`).
+    /// The location, by its tag (`+CP1`).
     pub location: String,
     /// The outer size, width x height x depth in mm.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -56,6 +59,10 @@ pub struct EnclosureParams {
     /// The door, width x height in mm, or `none`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub door: Option<String>,
+    /// Plate to door: from the front of the plate to the shut door in mm, by the enclosure's datasheet; null clears it. With none
+    /// typed, nothing on the plate is judged against the door.
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+    pub room: Option<Option<TextOrNumber>>,
     /// The enclosure's part number.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub manufacturer_part_no: Option<String>,
@@ -108,6 +115,21 @@ pub struct EnclosureParams {
     /// The coldest around it and the least its inside may fall to, when heated; null: not heated.
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
     pub heater: Option<Option<HeaterParams>>,
+    /// Heat in it that no device of the project gives off, all of it: the list replaces the one it has; null or an empty one
+    /// clears it.
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+    pub other_loads: Option<Option<Vec<OtherLoadParams>>>,
+}
+
+/// One load of an enclosure that is no device.
+#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct OtherLoadParams {
+    /// What it is, in a few words.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub what: Option<String>,
+    /// What it gives off, in watts: 0 to 10 000.
+    pub heat_loss: f64,
 }
 
 /// How an enclosure stands.
@@ -196,6 +218,17 @@ fn with_heat(doc: &Document, e: &mut Enclosure, p: &EnclosureParams) -> Result<(
     if let Some(v) = p.heater {
         h.heater = v.map(|x| HeaterNeed { min_ambient: Celsius(x.min_ambient), min_inside: Celsius(x.min_inside) });
     }
+    if let Some(v) = &p.other_loads {
+        let words = |w: &str| {
+            let long = |_| CmdError::refused(format!("What an other load is, is one line of at most {MAX_LOAD_WORDS} characters."));
+            w.parse().map_err(long)
+        };
+        let one = |l: &OtherLoadParams| {
+            let what = l.what.as_deref().map(str::trim).filter(|w| !w.is_empty()).map(words).transpose()?;
+            Ok(OtherLoad { what, heat_loss: Watts(l.heat_loss) })
+        };
+        h.other_loads = v.iter().flatten().map(one).collect::<Result<_, CmdError>>()?;
+    }
     e.heat = (h != EnclosureHeat::default()).then_some(h);
     Ok(())
 }
@@ -224,7 +257,7 @@ impl Request for EnclosureCmd {
     type Reply = EnclosureReply;
 }
 
-/// The location `code` names: its full designation, or its own code where no other location has it.
+/// The location `code` names: its full designation, or its own tag where no other location has it.
 pub fn location_of_code(doc: &Document, code: &str) -> Result<LocationId, CmdError> {
     let code = code.trim();
     use crate::locations::designations::{Aspect, lookup, raw};
@@ -328,6 +361,11 @@ pub fn plan_enclosure(doc: &Document, ids: &mut ecad_model::IdAllocator, p: &Enc
     if let Some(s) = &p.door {
         e.door = if s.trim().eq_ignore_ascii_case("none") { None } else { Some(Size2::read(s).ok_or_else(|| CmdError::refused(FACE_SIZE_WORDS))?) };
     }
+    if let Some(v) = &p.room {
+        let text = v.as_ref().map(TextOrNumber::text).filter(|t| !t.trim().is_empty());
+        let read = |t: String| ecad_model::objects::panel::read_mm(&t, 1).and_then(|v| v.first().copied()).ok_or(CmdError::refused(ROOM_WORDS));
+        e.room = text.map(read).transpose()?.map(ecad_model::geometry::units::Mm);
+    }
     let typed = PartTyped {
         manufacturer_part_no: p.manufacturer_part_no.as_deref(),
         manufacturer: p.manufacturer.as_deref(),
@@ -379,13 +417,14 @@ impl Generic for EnclosureCmd {
         };
         let mut ops = vec![op];
         let message = match &ops[0] {
-            Op::ModifyEnclosure { id, after, .. } => match step_scale(cx.doc, *id, after) {
-                Some((page, scale)) => {
+            Op::ModifyEnclosure { id, after, .. } => {
+                let mut message = message;
+                for (page, said) in step_scales(cx.doc, *id, after) {
+                    message = format!("{message} {said}");
                     ops.push(page);
-                    format!("{} Its layout page is now at {} so it fits.", message, scale.word())
                 }
-                None => message,
-            },
+                message
+            }
             _ => message,
         };
         let answer = move |doc: &Document| EnclosureReply { enclosure, changed: true, user_fields: user_fields(doc, enclosure), message };
@@ -398,18 +437,25 @@ fn user_fields(doc: &Document, id: EnclosureId) -> Vec<crate::user_fields::UserF
     doc.enclosures().get(&id).map(|e| crate::user_fields::rows(doc, ecad_model::objects::fields::Object::PanelPart, &e.user)).unwrap_or_default()
 }
 
-/// The layout page of enclosure `id` stepped down to the first scale at which `after` fits it, when `after` no
-/// longer fits at the page's own: the page's op and the scale.
-fn step_scale(doc: &Document, id: EnclosureId, after: &Enclosure) -> Option<(Op, Scale)> {
-    let page = crate::panel::page_of(doc, id)?;
-    if crate::panel::layout::layout(doc, page, after)?.fits {
-        return None;
-    }
-    let scale = crate::panel::layout::scale_that_fits(doc, page, after)?;
-    let before = doc.pages().get(&page)?.clone();
-    let mut changed = before.clone();
-    if let PageKind::PanelLayout { scale: s, .. } = &mut changed.kind {
-        *s = scale;
-    }
-    (changed != before).then_some((Op::ModifyPage { id: page, before, after: changed }, scale))
+/// The layout pages of enclosure `id` that show whole faces and on which `after` no longer fits, each at the first scale at which it
+/// does, with what is said of it.
+fn step_scales(doc: &Document, id: EnclosureId, after: &Enclosure) -> Vec<(Op, String)> {
+    use crate::panel::layout::{layout, scale_that_fits};
+    let book = ecad_model::document::book::Book::of(doc);
+    let stepped = |page: PageId| {
+        let before = doc.pages().get(&page)?.clone();
+        let PageKind::PanelLayout { enclosure, view, .. } = before.kind else { return None };
+        if view.views().is_none() || layout(doc, page, after)?.fits {
+            return None;
+        }
+        let scale = scale_that_fits(doc, page, after, view)?;
+        let changed = ecad_model::Page { kind: PageKind::PanelLayout { enclosure, scale, view }, ..before.clone() };
+        let said = if view.is_overview() {
+            format!("Its layout page is now at {} so it fits.", scale.word())
+        } else {
+            format!("Page {} is now at {} so it fits.", book.number(doc, page), scale.word())
+        };
+        (changed != before).then_some((Op::ModifyPage { id: page, before, after: changed }, said))
+    };
+    crate::panel::pages_of(doc, id).filter_map(stepped).collect()
 }

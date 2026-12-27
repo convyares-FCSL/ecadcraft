@@ -87,10 +87,6 @@
     "en": "Pause",
     "status": "draft"
   },
-  "agent.banner.pause_writes": {
-    "en": "Pause writes",
-    "status": "draft"
-  },
   "agent.banner.paused_agent_changes_are_refused": {
     "en": "paused — agent changes are refused",
     "status": "draft"
@@ -121,10 +117,6 @@
   },
   "agent.banner.waiting_for_you_to_finish_held": {
     "en": "waiting for you to finish{held_what}",
-    "status": "draft"
-  },
-  "agent.busy.another_agent_writer_is_changing_this": {
-    "en": "another agent ({writer}) is changing this project; this session can read",
     "status": "draft"
   },
   "agent.busy.issue_revision": {
@@ -213,10 +205,6 @@
   },
   "agent.refused_ecad_is_still_making_the": {
     "en": "Refused: ECAD is still making the designer the author again after the last agent call; nothing was changed. Try again.",
-    "status": "draft"
-  },
-  "agent.refused_paused_by_the_designer_nothing": {
-    "en": "Refused: paused by the designer; nothing was changed.",
     "status": "draft"
   },
   "agent.the_designer_disconnected_this_agent": {
@@ -868,7 +856,7 @@
     "status": "draft"
   },
   "cmd.contcaption": {
-    "en": "Caption Continuations",
+    "en": "Caption References",
     "status": "draft"
   },
   "cmd.deletefolder": {
@@ -913,10 +901,6 @@
   },
   "cmd.folderprops": {
     "en": "Folder Properties",
-    "status": "draft"
-  },
-  "cmd.functionbox": {
-    "en": "Function Box",
     "status": "draft"
   },
   "cmd.iolist": {
@@ -1255,10 +1239,6 @@
     "en": "cable on another page",
     "status": "draft"
   },
-  "commands.actions.cable_reference": {
-    "en": "Cable reference",
-    "status": "draft"
-  },
   "commands.actions.cable_slash": {
     "en": "Cable slash",
     "status": "draft"
@@ -1304,15 +1284,7 @@
     "status": "draft"
   },
   "commands.actions.continuation": {
-    "en": "Continuation",
-    "status": "draft"
-  },
-  "commands.actions.continue": {
-    "en": "Continue",
-    "status": "draft"
-  },
-  "commands.actions.continue_cable": {
-    "en": "Continue cable",
+    "en": "Reference",
     "status": "draft"
   },
   "commands.actions.copy": {
@@ -1487,10 +1459,6 @@
     "en": "Function and location box",
     "status": "draft"
   },
-  "commands.actions.function_box": {
-    "en": "Function box",
-    "status": "draft"
-  },
   "commands.actions.fuse_terminal": {
     "en": "fuse terminal",
     "status": "draft"
@@ -1641,10 +1609,6 @@
   },
   "commands.actions.none_yet_commands_and_agents_set": {
     "en": "None yet: commands and agents set user fields",
-    "status": "draft"
-  },
-  "commands.actions.not_available_yet_this_tool_comes": {
-    "en": "Not available yet: this tool comes later.",
     "status": "draft"
   },
   "commands.actions.note": {
@@ -1819,8 +1783,8 @@
     "en": "Settings ▸ Project info",
     "status": "draft"
   },
-  "commands.actions.settings_project_info_a_code_or": {
-    "en": "Settings ▸ Project info: a code or description cell",
+  "commands.actions.structure_a_tag_or": {
+    "en": "Devices ▸ Structure: a tag or description cell",
     "status": "draft"
   },
   "commands.actions.settings_project_info_add": {
@@ -1955,16 +1919,8 @@
     "en": "the builder's Save (Make symbol)",
     "status": "draft"
   },
-  "commands.actions.the_command_line_and_checks_use": {
-    "en": "the command line and Checks' Use … for all until 2.3's catalogue",
-    "status": "draft"
-  },
   "commands.actions.the_command_line_and_the_inspector": {
     "en": "the command line and the inspector's Caption row",
-    "status": "draft"
-  },
-  "commands.actions.the_command_line_until_2_3": {
-    "en": "the command line until 2.3's part-set editor; the inspector's Parts section shows them",
     "status": "draft"
   },
   "commands.actions.the_history_tab": {
@@ -2127,10 +2083,6 @@
     "en": "Cable Join",
     "status": "draft"
   },
-  "commands.tools.cable_reference": {
-    "en": "Cable Reference",
-    "status": "draft"
-  },
   "commands.tools.cable_slash": {
     "en": "Cable Slash",
     "status": "draft"
@@ -2139,16 +2091,8 @@
     "en": "Cable View",
     "status": "draft"
   },
-  "commands.tools.click_a_cable_reference_to_open": {
-    "en": "Click a cable reference to open the page of its other end",
-    "status": "draft"
-  },
   "commands.tools.click_a_cable_shown_as_a": {
     "en": "Click a cable shown as a fan near one end, then where its trunk should join the spine",
-    "status": "draft"
-  },
-  "commands.tools.click_a_cable_then_where_it": {
-    "en": "Click a cable, then where it leaves this page: places a reference to its other end",
     "status": "draft"
   },
   "commands.tools.click_a_cable_to_switch_it": {
@@ -2217,14 +2161,6 @@
   },
   "commands.tools.components": {
     "en": "Components",
-    "status": "draft"
-  },
-  "commands.tools.continue_a_cable_from_its_reference": {
-    "en": "Continue a cable from its reference on another page: click where it arrives and which way its wires run",
-    "status": "draft"
-  },
-  "commands.tools.continue_cable": {
-    "en": "Continue Cable",
     "status": "draft"
   },
   "commands.tools.convert_to_device": {
@@ -2983,10 +2919,6 @@
     "en": "{description} · not on a page yet",
     "status": "draft"
   },
-  "devices.detail.from_catalogue": {
-    "en": "From catalogue",
-    "status": "draft"
-  },
   "devices.detail.listed_in_project_reports_parts_list": {
     "en": "listed in Project ▸ Reports ▸ Parts list",
     "status": "draft"
@@ -3133,10 +3065,6 @@
   },
   "devices.panel.no_tag": {
     "en": "(no tag)",
-    "status": "draft"
-  },
-  "devices.panel.placing_from_this_list_is_not": {
-    "en": "Placing from this list is not available yet.",
     "status": "draft"
   },
   "devices.panel.project": {
@@ -3487,10 +3415,6 @@
     "en": "Changes",
     "status": "draft"
   },
-  "history.panel.changes_name": {
-    "en": "Changes: {name}",
-    "status": "draft"
-  },
   "history.panel.checks_run_at_release": {
     "en": "Checks run at release",
     "status": "draft"
@@ -3513,10 +3437,6 @@
   },
   "history.panel.disconnect_the_agent": {
     "en": "Disconnect the agent",
-    "status": "draft"
-  },
-  "history.panel.filtering_the_changes_is_not_available": {
-    "en": "Filtering the changes is not available yet",
     "status": "draft"
   },
   "history.panel.is_paused": {
@@ -3963,8 +3883,8 @@
     "en": "Read from the drawing",
     "status": "draft"
   },
-  "inspector.fields.use_code": {
-    "en": "Use {code}",
+  "inspector.fields.use_tag": {
+    "en": "Use {tag}",
     "status": "draft"
   },
   "inspector.from_device": {
@@ -4057,10 +3977,6 @@
   },
   "inspector.layout_tab.on": {
     "en": "On",
-    "status": "draft"
-  },
-  "inspector.layout_tab.other_variants_not_available_yet": {
-    "en": "Other variants: not available yet",
     "status": "draft"
   },
   "inspector.layout_tab.pin_labels": {
@@ -4415,10 +4331,6 @@
     "en": "All symbols",
     "status": "draft"
   },
-  "library.browser.any": {
-    "en": "Any",
-    "status": "draft"
-  },
   "library.browser.basic": {
     "en": "Basic",
     "status": "draft"
@@ -4429,10 +4341,6 @@
   },
   "library.browser.category": {
     "en": "Category",
-    "status": "draft"
-  },
-  "library.browser.change_over": {
-    "en": "Change-over",
     "status": "draft"
   },
   "library.browser.connectors": {
@@ -4475,10 +4383,6 @@
     "en": "Edit a copy",
     "status": "draft"
   },
-  "library.browser.every_symbol_is_iec_today": {
-    "en": "Every symbol is IEC today",
-    "status": "draft"
-  },
   "library.browser.find_a_symbol_by_name_tag": {
     "en": "Find a symbol by name, tag letter or pin",
     "status": "draft"
@@ -4503,22 +4407,6 @@
     "en": "{list} · read-only",
     "status": "draft"
   },
-  "library.browser.maker_any": {
-    "en": "Manufacturer: any",
-    "status": "draft"
-  },
-  "library.browser.makers": {
-    "en": "Makers",
-    "status": "draft"
-  },
-  "library.browser.makers_build_a_device_from_a": {
-    "en": "Makers build a device from a few answers, like the connector maker. They come later.",
-    "status": "draft"
-  },
-  "library.browser.makers_come_with_parts": {
-    "en": "Makers come with parts",
-    "status": "draft"
-  },
   "library.browser.n_connection_point": {
     "en": "{n} connection point|{n} connection points",
     "status": "draft"
@@ -4529,10 +4417,6 @@
   },
   "library.browser.n_text_slot": {
     "en": "{n} text slot|{n} text slots",
-    "status": "draft"
-  },
-  "library.browser.needs_data_the_symbols_do_not": {
-    "en": "Needs data the symbols do not carry yet",
     "status": "draft"
   },
   "library.browser.new_symbol": {
@@ -4551,16 +4435,8 @@
     "en": "Nothing matches \"{query}\".",
     "status": "draft"
   },
-  "library.browser.open_an_ecadlib": {
-    "en": "Open an .ecadlib",
-    "status": "draft"
-  },
   "library.browser.other": {
     "en": "Other",
-    "status": "draft"
-  },
-  "library.browser.parts_hold_manufacturer_data_part_numbers": {
-    "en": "Parts hold manufacturer data: manufacturer part numbers, ratings and the symbols each part is drawn with. They come later.",
     "status": "draft"
   },
   "library.browser.place": {
@@ -4615,18 +4491,6 @@
     "en": "Sensors",
     "status": "draft"
   },
-  "library.browser.shared_libraries_come_later": {
-    "en": "Shared libraries come later",
-    "status": "draft"
-  },
-  "library.browser.snippets": {
-    "en": "Snippets",
-    "status": "draft"
-  },
-  "library.browser.snippets_are_small_circuits_you_reuse": {
-    "en": "Snippets are small circuits you reuse: a motor starter, a safety relay with its contacts. They come later.",
-    "status": "draft"
-  },
   "library.browser.source": {
     "en": "Source",
     "status": "draft"
@@ -4663,14 +4527,6 @@
     "en": "Title blocks",
     "status": "draft"
   },
-  "library.browser.title_blocks_and_frames_you_can": {
-    "en": "Title blocks and frames you can choose for a project's sheets. They come later.",
-    "status": "draft"
-  },
-  "library.browser.us_symbols_come_with_the_us": {
-    "en": "US symbols come with the US standard",
-    "status": "draft"
-  },
   "library.browser.used_n_time_in_this_project": {
     "en": "Used {n} time in this project|Used {n} times in this project",
     "status": "draft"
@@ -4699,28 +4555,8 @@
     "en": "Adds point {key}. Label? (Enter keeps none)",
     "status": "draft"
   },
-  "library.builder.arc_click_its_centre": {
-    "en": "Arc: click its centre.",
-    "status": "draft"
-  },
-  "library.builder.arc_click_where_it_ends_counter": {
-    "en": "Arc: click where it ends (counter-clockwise).",
-    "status": "draft"
-  },
-  "library.builder.arc_click_where_it_starts": {
-    "en": "Arc: click where it starts.",
-    "status": "draft"
-  },
   "library.builder.back_to_the_page": {
     "en": "Back to the page",
-    "status": "draft"
-  },
-  "library.builder.circle_click_a_point_on_it": {
-    "en": "Circle: click a point on it.",
-    "status": "draft"
-  },
-  "library.builder.circle_click_its_centre": {
-    "en": "Circle: click its centre.",
     "status": "draft"
   },
   "library.builder.click_a_shape_point_or_slot": {
@@ -4807,10 +4643,6 @@
     "en": "Line: click where it ends (Esc stops).",
     "status": "draft"
   },
-  "library.builder.line_click_where_it_starts": {
-    "en": "Line: click where it starts.",
-    "status": "draft"
-  },
   "library.builder.make_symbol_from_a_selection": {
     "en": "Make symbol from a selection",
     "status": "draft"
@@ -4833,22 +4665,6 @@
   },
   "library.builder.point": {
     "en": "Point",
-    "status": "draft"
-  },
-  "library.builder.polyline_click_the_next_corner_enter": {
-    "en": "Polyline: click the next corner; Enter or right-click finishes.",
-    "status": "draft"
-  },
-  "library.builder.polyline_click_where_it_starts": {
-    "en": "Polyline: click where it starts.",
-    "status": "draft"
-  },
-  "library.builder.rectangle_click_a_corner": {
-    "en": "Rectangle: click a corner.",
-    "status": "draft"
-  },
-  "library.builder.rectangle_click_the_opposite_corner": {
-    "en": "Rectangle: click the opposite corner.",
     "status": "draft"
   },
   "library.builder.select_v": {
@@ -5531,10 +5347,6 @@
     "en": "Rule",
     "status": "draft"
   },
-  "plc.slot_editor.the_part_catalogue_comes_later": {
-    "en": "The part catalogue comes later.",
-    "status": "draft"
-  },
   "plc.slot_editor.what_the_slot_is_for": {
     "en": "What the slot is for",
     "status": "draft"
@@ -5772,7 +5584,7 @@
     "status": "draft"
   },
   "prompt.continuations.interact.select_continuation_arrows": {
-    "en": "Select continuation arrows",
+    "en": "Select reference arrows",
     "status": "draft"
   },
   "prompt.devices.interact.select_a_device": {
@@ -5817,18 +5629,6 @@
   },
   "prompt.properties.forms.wire.specify_first_point_of_wire": {
     "en": "Specify first point of wire",
-    "status": "draft"
-  },
-  "prompt.references.interact.cables.enter_cable_to_continue": {
-    "en": "Enter cable to continue",
-    "status": "draft"
-  },
-  "prompt.references.interact.cables.select_a_cable_reference": {
-    "en": "Select a cable reference",
-    "status": "draft"
-  },
-  "prompt.references.interact.cables.select_a_cable_to_reference": {
-    "en": "Select a cable to reference",
     "status": "draft"
   },
   "prompt.references.interact.cables.specify_direction_and_length_of_the": {
@@ -5920,7 +5720,7 @@
     "status": "draft"
   },
   "properties.continuations": {
-    "en": "Continuations",
+    "en": "Reference arrows",
     "status": "draft"
   },
   "properties.devices_inside": {
@@ -6055,14 +5855,6 @@
     "en": "Click any page in the grid to preview it here.",
     "status": "draft"
   },
-  "publish.comes_with_output_sets": {
-    "en": "Comes with output sets",
-    "status": "draft"
-  },
-  "publish.dxf_export_comes_later": {
-    "en": "DXF export comes later",
-    "status": "draft"
-  },
   "publish.export_pdf": {
     "en": "Export PDF…",
     "status": "draft"
@@ -6137,10 +5929,6 @@
   },
   "publish.printer": {
     "en": "Printer",
-    "status": "draft"
-  },
-  "publish.printing_to_a_printer_comes_later": {
-    "en": "Printing to a printer comes later",
     "status": "draft"
   },
   "publish.r_pending": {
@@ -6221,10 +6009,6 @@
   },
   "reports.detail.contents": {
     "en": "Contents",
-    "status": "draft"
-  },
-  "reports.detail.export_csv_from_the_preview": {
-    "en": "Export CSV from the preview.",
     "status": "draft"
   },
   "reports.detail.flagged_marked": {
@@ -6335,10 +6119,6 @@
     "en": "Cable list",
     "status": "draft"
   },
-  "reports.list.cable_tag": {
-    "en": "Cable tag",
-    "status": "draft"
-  },
   "reports.list.cables_cores": {
     "en": "Cables, cores",
     "status": "draft"
@@ -6347,24 +6127,12 @@
     "en": "Devices, part sets",
     "status": "draft"
   },
-  "reports.list.grouped_and_sorted_by": {
-    "en": "Grouped and sorted by",
-    "status": "draft"
-  },
   "reports.list.last_generated": {
     "en": "Last generated",
     "status": "draft"
   },
-  "reports.list.location_or_part": {
-    "en": "Location or part",
-    "status": "draft"
-  },
   "reports.list.on_demand": {
     "en": "on demand",
-    "status": "draft"
-  },
-  "reports.list.on_the_sheet": {
-    "en": "On the sheet",
     "status": "draft"
   },
   "reports.list.open_its_page": {
@@ -6391,16 +6159,8 @@
     "en": "· preview",
     "status": "draft"
   },
-  "reports.list.node_then_slot": {
-    "en": "Node, then slot",
-    "status": "draft"
-  },
   "reports.list.report": {
     "en": "Report",
-    "status": "draft"
-  },
-  "reports.list.strip_then_position": {
-    "en": "Strip, then position",
     "status": "draft"
   },
   "reports.list.terminal_plans": {
@@ -6461,10 +6221,6 @@
   },
   "reports.panel.black_on_white": {
     "en": "Black on white",
-    "status": "draft"
-  },
-  "reports.panel.by_location": {
-    "en": "By location",
     "status": "draft"
   },
   "reports.panel.by_part": {
@@ -6627,12 +6383,12 @@
     "en": "Changes here apply at once; undo with u.",
     "status": "draft"
   },
-  "settings.designations.code": {
-    "en": "Code",
+  "settings.designations.tag": {
+    "en": "Tag",
     "status": "draft"
   },
-  "settings.designations.code_is_used_by_uses_give": {
-    "en": "{code} is used by {uses}. Give them another {a} first.",
+  "settings.designations.tag_is_used_by_uses_give": {
+    "en": "{tag} is used by {uses}. Give them another {a} first.",
     "status": "draft"
   },
   "settings.designations.functions": {
@@ -6655,8 +6411,8 @@
     "en": "Merge into {other}",
     "status": "draft"
   },
-  "settings.designations.moves_uses_from_code_then_removes": {
-    "en": "Moves {uses} from {code}, then removes {code}.",
+  "settings.designations.moves_uses_from_tag_then_removes": {
+    "en": "Moves {uses} from {tag}, then removes {tag}.",
     "status": "draft"
   },
   "settings.designations.no_functions_yet_add_one_or": {
@@ -6755,10 +6511,6 @@
     "en": "Cancel, or leave Settings",
     "status": "draft"
   },
-  "settings.later.changing_a_key_comes_later": {
-    "en": "Changing a key comes later",
-    "status": "draft"
-  },
   "settings.later.collapse_or_expand_the_inspector": {
     "en": "Collapse or expand the inspector",
     "status": "draft"
@@ -6813,18 +6565,6 @@
   },
   "settings.later.n_symbols": {
     "en": "{n} symbols",
-    "status": "draft"
-  },
-  "settings.later.named_versions_and_automatic_backups_come": {
-    "en": "Named versions and automatic backups come later",
-    "status": "draft"
-  },
-  "settings.later.named_versions_and_backups": {
-    "en": "Named versions and backups",
-    "status": "draft"
-  },
-  "settings.later.open_an_ecadlib_comes_with_shared": {
-    "en": "Open an .ecadlib: comes with shared libraries",
     "status": "draft"
   },
   "settings.later.previous_and_next_page": {
@@ -7307,10 +7047,6 @@
     "en": "All defaults",
     "status": "draft"
   },
-  "settings.standards.another_standard": {
-    "en": "Another standard",
-    "status": "draft"
-  },
   "settings.standards.apply": {
     "en": "Apply",
     "status": "draft"
@@ -7359,16 +7095,8 @@
     "en": "{n} · based on IEC · {values} values · {styles} styles",
     "status": "draft"
   },
-  "settings.standards.named_standards_come_later": {
-    "en": "Named standards come later",
-    "status": "draft"
-  },
   "settings.standards.no_value_of_its_own": {
     "en": "no value of its own",
-    "status": "draft"
-  },
-  "settings.standards.open_a_standard_from_an_ecadlib": {
-    "en": "Open a standard from an .ecadlib file, or save this project's values as your own house standard (Make a standard…).",
     "status": "draft"
   },
   "settings.standards.page_uses": {
@@ -7413,10 +7141,6 @@
   },
   "settings.standards.standard_name_2": {
     "en": "Standard: {name}",
-    "status": "draft"
-  },
-  "settings.standards.tags_cr1_m1_tb1_nfpa_79": {
-    "en": "Tags CR1, M1, TB1. NFPA 79 wire colours, NEMA and JIC symbols, AWG sizes, ANSI sheets. Comes later.",
     "status": "draft"
   },
   "settings.standards.tags_k01_cab1_pump_connection_points": {
@@ -7540,11 +7264,11 @@
     "status": "draft"
   },
   "settings.text_styles.continuation_caption": {
-    "en": "Continuation caption",
+    "en": "Reference caption",
     "status": "draft"
   },
   "settings.text_styles.continuation_name": {
-    "en": "Continuation name",
+    "en": "Reference name",
     "status": "draft"
   },
   "settings.text_styles.cover_title": {
@@ -7779,8 +7503,8 @@
     "en": "choose below",
     "status": "draft"
   },
-  "shell.connector.connector_maker": {
-    "en": "Connector maker",
+  "shell.connector.connector_builder": {
+    "en": "Connector builder",
     "status": "draft"
   },
   "shell.connector.custom": {
@@ -7791,64 +7515,16 @@
     "en": "Draw it",
     "status": "draft"
   },
-  "shell.connector.dsub": {
-    "en": "Dsub",
-    "status": "draft"
-  },
   "shell.connector.halves": {
     "en": "Halves",
-    "status": "draft"
-  },
-  "shell.connector.han_10b": {
-    "en": "Han 10B",
-    "status": "draft"
-  },
-  "shell.connector.han_16b": {
-    "en": "Han 16B",
-    "status": "draft"
-  },
-  "shell.connector.han_24b": {
-    "en": "Han 24B",
-    "status": "draft"
-  },
-  "shell.connector.han_3a": {
-    "en": "Han 3A",
-    "status": "draft"
-  },
-  "shell.connector.han_4a": {
-    "en": "Han 4A",
-    "status": "draft"
-  },
-  "shell.connector.han_6b": {
-    "en": "Han 6B",
-    "status": "draft"
-  },
-  "shell.connector.heavy_duty": {
-    "en": "Heavy-duty",
     "status": "draft"
   },
   "shell.connector.hood_and_housing": {
     "en": "Hood and housing",
     "status": "draft"
   },
-  "shell.connector.modular": {
-    "en": "Modular",
-    "status": "draft"
-  },
-  "shell.connector.not_in_the_connector_library_yet": {
-    "en": "Not in the connector library yet.",
-    "status": "draft"
-  },
-  "shell.connector.not_in_the_library_yet": {
-    "en": "not in the library yet",
-    "status": "draft"
-  },
   "shell.connector.one_device_with_two_halves_each": {
     "en": "One device with two halves; each half keeps its own location and parts.",
-    "status": "draft"
-  },
-  "shell.connector.or_search_the_library_for_another": {
-    "en": "or search the library for another type",
     "status": "draft"
   },
   "shell.connector.or_type_a_connector_s_tag": {
@@ -7861,10 +7537,6 @@
   },
   "shell.connector.pin_by_pin_across_wires": {
     "en": "Pin by pin across wires",
-    "status": "draft"
-  },
-  "shell.connector.pin_descriptions_come_later_names_are": {
-    "en": "Pin descriptions come later; names are set here.",
     "status": "draft"
   },
   "shell.connector.pin_names": {
@@ -7883,24 +7555,12 @@
     "en": "Plug only",
     "status": "draft"
   },
-  "shell.connector.save_as_a_type": {
-    "en": "Save as a type",
-    "status": "draft"
-  },
   "shell.connector.set_it_in_the_inspector_after": {
     "en": "Set it in the inspector after placing",
     "status": "draft"
   },
   "shell.connector.set_under_which_halves": {
     "en": "set under Which halves",
-    "status": "draft"
-  },
-  "shell.connector.shield_contact_on_the_housing": {
-    "en": "Shield contact on the housing",
-    "status": "draft"
-  },
-  "shell.connector.socket_in_a_panel": {
-    "en": "Socket in a panel",
     "status": "draft"
   },
   "shell.connector.socket_only": {
@@ -8009,10 +7669,6 @@
   },
   "shell.new_page.in_the_book_in_book": {
     "en": "in the Book · {in_book}",
-    "status": "draft"
-  },
-  "shell.new_page.panel_layout_pages_come_with_the": {
-    "en": "Panel layout pages come with the panel layout page.",
     "status": "draft"
   },
   "shell.placing.as_t_iec_built_in": {
@@ -8283,10 +7939,6 @@
     "en": "90° only",
     "status": "draft"
   },
-  "shell.toggles.one_grid_style_for_now_dots": {
-    "en": "One grid style for now: dots.",
-    "status": "draft"
-  },
   "shell.toggles.ortho_settings": {
     "en": "Ortho settings",
     "status": "draft"
@@ -8351,10 +8003,6 @@
     "en": "Account",
     "status": "draft"
   },
-  "shell.top_bar.accounts_come_later": {
-    "en": "Accounts come later",
-    "status": "draft"
-  },
   "shell.top_bar.agent_off": {
     "en": "Agent off",
     "status": "draft"
@@ -8387,10 +8035,6 @@
     "en": "Help",
     "status": "draft"
   },
-  "shell.top_bar.help_comes_later": {
-    "en": "Help comes later",
-    "status": "draft"
-  },
   "shell.top_bar.hide_the_agent_banner": {
     "en": "Hide the agent banner",
     "status": "draft"
@@ -8421,10 +8065,6 @@
   },
   "shell.top_bar.share": {
     "en": "Share",
-    "status": "draft"
-  },
-  "shell.top_bar.share_coming": {
-    "en": "Share (coming)",
     "status": "draft"
   },
   "shell.top_bar.show_the_agent_banner": {
@@ -9335,10 +8975,6 @@
     "en": "Import an I/O list",
     "status": "draft"
   },
-  "workspace.frame.importing_a_list_comes_later": {
-    "en": "Importing a list comes later.",
-    "status": "draft"
-  },
   "workspace.frame.input_badge": {
     "en": "input",
     "status": "draft"
@@ -9385,14 +9021,6 @@
   },
   "workspace.frame.regenerate_all": {
     "en": "Regenerate all",
-    "status": "draft"
-  },
-  "workspace.frame.renumbering_wires_comes_later_renumber_on": {
-    "en": "Renumbering wires comes later; renumber on the page.",
-    "status": "draft"
-  },
-  "workspace.frame.the_report_generator_comes_later": {
-    "en": "The report generator comes later.",
     "status": "draft"
   },
   "workspace.frame.undrawn_not_drawn": {

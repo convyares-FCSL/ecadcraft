@@ -14,7 +14,7 @@ The strip at the left edge of the **Draw** workspace holds, top to bottom:
 - the **Snap**, **Grid** and **Ortho** toggles.
 
 Hover a group to open its flyout: the group's tools, the last-used one lit. A click on the group
-starts its last-used tool. A greyed item is a tool that does not exist yet; its tooltip says so.
+starts its last-used tool.
 
 | Group | Key | Tools |
 | --- | --- | --- |
@@ -24,9 +24,25 @@ starts its last-used tool. A greyed item is a tool that does not exist yet; its 
 | Device | – | Symbol, Connector |
 | Terminal | – | Terminal, Terminals across wires, Draw a jumper bar, Renumber…; the Terminal manager at the foot (terminal blocks and strips) |
 | PLC | – | PLC nodes and slots, Detail page…, Slot…, Channel… |
-| Wire | W | Wire, Bridge, Continuation |
-| Cable | C | Cable slash, Continue cable |
-| Location | – | Location box, Function box |
+| Wire | W | Wire, Bridge, Add reference |
+| Cable | C | Cable slash |
+| Location | – | Function and location box, Device or PLC outline |
+
+The ribbon's **Page** tab has the same tools, with those that number, change and move what is drawn. Each group has a row
+of buttons and, under its name, a panel with the rest of the group: click the name with the small arrow to open it.
+
+| Group | In the row | In its panel |
+| --- | --- | --- |
+| Place | Device, Terminal, PLC slot, Connector | Link symbols, Strip accessory, and the terminal and PLC tools |
+| Wire | Wire, Multi-wire, Bridge, Add reference | Go to reference, Potential, Make busbar, Wire order, Turn, Dot / Angle, Join, Connect, Disconnect |
+| Cable | Cable, Cable view | Draw as text, Draw with a slash, Twist or screen mark, Core labels, Add to cable, Take off cable, Join, Add reference, Go to reference |
+| Number | Number wires, Align | The other ways to number wires, Copy number, Above / Inline, Renumber devices, Not used |
+| Modify | Move, Scoot, Rotate | Grab, Mirror X, Mirror Y, Edit, and the tools under [Trim, line up, copy in rows](#trim-line-up-copy-in-rows) |
+| Annotate | Text, Location | Line, Image, Show or hide text, Move text, and the other drawing and text tools |
+
+On a window narrower than 1920 the buttons at the right go into their groups' panels first. **Wire** and **Move** always stay.
+
+**PLC slot** starts placing a symbol with the list of symbols on the PLC cards: pick the card, then click on the page.
 
 A group key starts the group's last-used tool; pressed again while that tool runs, it steps to
 the group's next tool.
@@ -107,25 +123,43 @@ chip naming it. Click a slot, or press, move and release over one. Esc, or a cli
 outside, closes it. Every slot shows its name beside it, outside the ring (brighter under the cursor,
 dim when greyed); a greyed slot's tooltip says why and may offer the next step.
 
-Slots mean the same on every wheel: bottom deletes, right goes to what the object relates to,
-bottom right shows its row in the Project workspace, and the three on the left copy, turn, hide or
-change it. An empty slot stays empty. Rest on a slot with a list and it opens beside it: a wire's **Edit number** also
-has **Fix number** or **Free number**, and **Copy number**, and a symbol's **Edit symbol** has what else can be done to that
-symbol, such as **Link symbols**. Several wires picked together have **Make busbar**, and **Inline** or **Above** for their
-numbers, with **Align** beside it. A tag's wheel has **Align** at the top left and **Hide** at the bottom left; a hidden
-one, shown by **View ▸ Show hidden text**, has **Show** there. A wire's number has **Scoot** on the left, with **Move text** beside it.
+A slot means the same on every wheel:
+
+| Slot | Does |
+| --- | --- |
+| Top | Edits its tag, number, name or text |
+| Right | Goes to what it relates to |
+| Bottom right | Shows its row in the list it is in |
+| Bottom | **Properties**: opens the right panel if it is shut, folded or behind another tab, on what you clicked |
+| Bottom left | Deletes it. A tag or a wire's number is hidden there instead, as the project makes it |
+| Left | **Scoot** along its wires; **Move** on a panel layout |
+| Top left, top right | What is the object's own |
+
+An empty slot stays empty. A slot with a small mark has a list of more: rest on it and the list opens beside it. In the
+table the list is in brackets.
 
 | Object | Top | Top right | Right | Bottom right | Bottom | Bottom left | Left | Top left |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Device | Edit tag | Properties | Go to contacts | Show row | Delete device | Duplicate | Rotate | Edit symbol (Make symbol on a drawn device) |
-| Wire | Edit number | Add to cable (Take off cable on a wire in one) | Show net | – | Delete | Set potential | Inline (Above where the number is inline) | Wire settings |
-| Wire end | Connect | Disconnect | Show net | – | Delete | – | – | – |
-| Cable | Cable view | Continue | Go to reference | Show row | Delete | Join | Core labels | Add reference |
-| Several objects | Move | Copy | Make symbol | – | Delete | Duplicate | Rotate | Mirror |
-| Empty page | Paste | Page properties | – | Show page in Pages | – | – | New page | – |
-| Outline of a plate or door on a panel layout page | – | Page properties | – | – | Delete enclosure | – | – | – |
+| Device | Edit tag | Rotate (Mirror X, Mirror Y, Duplicate, Lock in place or Unlock). A PLC card has Flip here | Go to contacts | Show row | Properties | Delete device | Scoot (Move, Grab) | Edit symbol, or Make symbol on a drawn device (what else can be done to it, such as Link symbols) |
+| Wire | Edit number (Fix number or Free number, Copy number, Align) | Add to cable, or Take off cable on a wire in one | Show net | Show row | Properties | Delete | Inline, or Above where the number is inline | Set potential |
+| Cable | Edit tag (Core labels) | Cable view | Go to reference | Show row | Properties | Delete | Scoot | Add reference (Join) |
+| Tag of a device | Edit tag | Position (the eight places round its symbol) | Go to contacts | Show row | Properties, of its device | Hide | Scoot, straight up, down, left or right (Move text, Reset) | Align |
+| Number of a wire | Edit number (Fix number or Free number) | Inline, or Above where it is inline (Copy number) | Show net | Show row | Properties, of its wire | Hide | Scoot, along its wire (Reset) | Align |
+| Text you typed | Edit | – | – | – | Properties | Delete | Move | – |
+| Terminal | Edit label | Jumper bar (Accessory) | Go to strip plan | Show row | Properties | Delete | Scoot | New number after, or One number through |
+| Line of a jumper bar | – | – | Go to strip plan | – | Properties | Hide jumper bar | – | – |
+| Arrow to another page, or its text | Edit name | Preview | Go to the other end | Show row, of its potential | Properties | Delete | Scoot | Arrow head |
+| Mark of a cable that goes to another page | Edit tag | Preview | Go to the other end | Show row, of its cable | Properties | Delete | Scoot | – |
+| Place printed at a contact or a coil | – | Preview | Go to the other end | Show row, of its device | Properties | – | Scoot (Move text, Reset) | Position |
+| Location or function box | – | – | – | – | Properties | Delete | Move | – |
+| Wire end | Connect | Disconnect | Show net | Show row | Properties | Delete | – | – |
+| Several objects | – | Rotate (Mirror X, Mirror Y, Lock in place or Unlock) | Make symbol | – | Properties | Delete | Move (Scoot, Grab) | Duplicate |
+| Several wires | – | – | – | – | Properties | Delete | Inline or Above (Align) | Make busbar |
+| Empty page | Rename | New page | Row of this line, on a line of a report page | Show page in Pages | Page properties | – | – | Paste |
+| Outline of a plate or door on a panel layout page | – | – | – | – | Page properties | Delete enclosure | – | – |
 
-Text, terminal blocks and references have wheels of their own (a wire's number has **Edit number** as its wire has); a page button in the bottom bar or
+A hidden tag or number comes back with **View ▸ Show hidden text**, whose texts have **Show** where the others have **Hide**, and
+from the Properties of its device or wire. A page button in the bottom bar or
 a page row in Book opens the page's wheel. See the guide for each.
 
 ## Picking and selecting
@@ -160,7 +194,7 @@ Keys act on the selection while the pointer is over the page and nothing prompts
 | --- | --- |
 | Del | Delete |
 | R | Rotate 90° |
-| X | Swap left and right of the selection where it stands, as the ribbon's **Mirror X** does; **Mirror Y**, first in the Modify group's list, swaps top and bottom. To mirror in a line you give by two points, use **Mirror in a line** there |
+| X | Swap left and right of the selection where it stands, as **Mirror X** in the ribbon's Modify panel does; **Mirror Y** beside it swaps top and bottom. To mirror in a line you give by two points, use **Mirror in a line** there |
 | G | Grab: move the selected symbols and have their wires follow |
 | Ctrl+C, Ctrl+V | Copy, paste |
 | Ctrl+D | Duplicate |
@@ -179,7 +213,7 @@ To move, select the objects and right-click for **Move** (the wheel of several o
 `move` in the command window and give a base point and a second point. The end of a wire attached to a moved
 connection point follows it and the rest of the wire stays as drawn, so a wire can end up slanted.
 
-To move symbols with their wires, select them and press **G**, or use **Grab** on the ribbon's Modify group, then give the same
+To move symbols with their wires, select them and press **G**, or use **Grab** in the ribbon's Modify panel, then give the same
 two points. The wires are drawn again as you go: straight where they can be, with square corners, and round other symbols where
 there is room. Every wire stays joined, also at a T, and keeps its type, its number and what you typed on it. After a move of up
 to 10 mm the wires normally still run between the same terminals in the same order; a longer one can change which terminal comes
@@ -189,7 +223,7 @@ To slide a symbol along its wires without bending them, use [Scoot](wires.md#sco
 
 ## Trim, line up, copy in rows
 
-The ribbon's **Modify** button lists the edit tools. Each works on wires and symbols as well as on plain lines, and each is one
+The panel under the ribbon's **Modify** has the edit tools. Each works on wires and symbols as well as on plain lines, and each is one
 step to undo.
 
 - **Trim** takes off the part you click, up to the lines that cross it. The dot of a T is no line to trim to: the wire that ends
@@ -200,6 +234,7 @@ step to undo.
   Their wires follow as with Grab. It is refused when two would land on each other.
 - **Array** copies what is selected in rows and columns, or round a circle. A copied device is a new device with the next free tag,
   as Duplicate makes it.
+- **Tidy wires** draws the selected wires again, clear and with fewer corners: see [Wires](wires.md#tidy-wires).
 - **Match properties** gives other wires the type, size and colours of one, or other texts the style of one. A number, a tag or
   the words themselves are never copied.
 
@@ -214,7 +249,8 @@ Select a closed polyline, a rectangle or a circle, or several, and open the **De
 A fill lies under the whole drawing, so it hides nothing: a grey area behind part of a circuit stays readable. **Bring to front**
 puts the shape in front of the symbols, wires and texts, and its fill then covers them; **Send to back** puts it behind
 everything. These two also work on lines, arcs and texts selected with others. The page, the PDF, a print and a DXF show the
-same. In black and white a solid fill prints as a grey.
+same. In black and white a solid fill prints as a grey. Trunking and cut-outs on a panel layout page are filled the same way:
+see [Fills on a panel layout](panel-layout.md#fills-of-trunking-and-cut-outs).
 
 ## Measure
 
@@ -236,6 +272,7 @@ paper's. The height of a text and the thickness of a line are always the printed
 | --- | --- |
 | Ctrl+1 … Ctrl+9 | The workspaces, in switcher order (Draw, Devices, Terminals, PLC, Wiring, Panels, Calculations, Library, Release) |
 | Ctrl+N, Ctrl+O, Ctrl+, | New project, Open project and Settings, as in **File** and the gear |
+| Ctrl+P | [Print](publish.md#print-on-paper) the page shown, or in Release the ticked pages |
 | Ctrl+Space | Search pages, tags, symbols and actions; Enter or a click runs an action on the selection or starts its tool; Esc closes it |
 | Ctrl+F | Find and replace in the notes and texts on the pages |
 | Ctrl+/ | Open or close the command window (the Text panel) |

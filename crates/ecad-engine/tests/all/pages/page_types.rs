@@ -263,7 +263,7 @@ fn deletepage_removes_pages_but_a_layout_page_and_undo_restores_them() {
     assert_eq!((d.pages()[&rev].title.clone(), number(&mut h, rev)), (title, num), "same id, number and title");
     h.check();
     // A panel layout page goes with its enclosure, never on its own.
-    h.run("designationadd", json!({"aspect": "location", "code": "+CP1"})).unwrap();
+    h.run("designationadd", json!({"aspect": "location", "tag": "+CP1"})).unwrap();
     h.run("newpage", json!({"location": "+CP1"})).unwrap();
     let d = h.doc();
     let layout = d.pages().iter().find(|(_, p)| matches!(p.kind, ecad_model::PageKind::PanelLayout { .. })).map(|(id, _)| *id).unwrap();
@@ -348,14 +348,14 @@ fn the_cover_draws_its_blocks_and_notes() {
         assert!(t.iter().any(|x| x == want), "{want}: {t:?}");
     }
     assert!(t.iter().any(|x| x == "No symbols yet."), "{t:?}");
-    assert!(!t.iter().any(|x| x == "Structure codes"), "off by default");
+    assert!(!t.iter().any(|x| x == "Structure tags"), "off by default");
     // Toggles: one step each.
     let head = h.head();
     h.run("setdefault", json!({"key": "front.cover.notes", "level": "project", "value": "off"})).unwrap();
-    h.run("setdefault", json!({"key": "front.cover.structure_codes", "level": "project", "value": "on"})).unwrap();
+    h.run("setdefault", json!({"key": "front.cover.structure_tags", "level": "project", "value": "on"})).unwrap();
     assert_eq!(h.head(), head + 2);
     let t = cover_texts(&mut h, cover);
-    assert!(!t.iter().any(|x| x == "Notes") && t.iter().any(|x| x == "Structure codes"), "{t:?}");
+    assert!(!t.iter().any(|x| x == "Notes") && t.iter().any(|x| x == "Structure tags"), "{t:?}");
     h.run("setdefault", json!({"key": "front.cover.heading", "level": "project", "value": "Wiring"})).unwrap();
     assert!(cover_texts(&mut h, cover).iter().any(|x| x == "Pump station · Wiring"));
 }
@@ -474,10 +474,10 @@ fn cover_rows_hide_reorder_and_relabel_the_generated_legend() {
     assert!(!h.doc().display().contains_key("cover.symbol_legend"), "one u");
 }
 
-/// The cover's structure codes show each stored entry key as its code, never the key, and follow a
+/// The cover's structure tags show each stored entry key as its tag, never the key, and follow a
 /// rename of the entry.
 #[test]
-fn structure_codes_show_each_entrys_code_and_follow_a_rename() {
+fn structure_tags_show_each_entrys_tag_and_follow_a_rename() {
     let mut h = H::new(5466);
     let cover = page(&mut h, json!({"generated": "cover"}));
     let first = h.first_page();
@@ -485,14 +485,14 @@ fn structure_codes_show_each_entrys_code_and_follow_a_rename() {
     h.run("place", json!({"symbol": "coil", "at": [100, 100]})).unwrap();
     let c = h.doc().devices().keys().copied().next().unwrap();
     h.run("setlocation", json!({"device": c.hex(), "value": "+CP1"})).unwrap();
-    h.run("setdefault", json!({"key": "front.cover.structure_codes", "level": "project", "value": "on"})).unwrap();
+    h.run("setdefault", json!({"key": "front.cover.structure_tags", "level": "project", "value": "on"})).unwrap();
     let key = h.doc().devices().get(&c).and_then(|x| x.value("location")).unwrap();
     assert_ne!(key, "+CP1", "052 stores the entry key");
     let t = cover_texts(&mut h, cover);
     assert!(t.iter().any(|x| x == "+CP1"), "{t:?}");
     assert!(!t.iter().any(|x| x.contains(&key)), "never the key: {t:?}");
     // A rename is one SetProperty on the list; the cover follows.
-    h.run("designationedit", json!({"aspect": "location", "code": "+CP1", "to": "+CP2", "description": "Control panel"})).unwrap();
+    h.run("designationedit", json!({"aspect": "location", "tag": "+CP1", "to": "+CP2", "description": "Control panel"})).unwrap();
     let t = cover_texts(&mut h, cover);
     assert!(t.iter().any(|x| x == "+CP2 Control panel") && !t.iter().any(|x| x == "+CP1"), "{t:?}");
 }
@@ -1090,7 +1090,7 @@ fn the_cover_draws_every_block() {
     }
     assert!(t.iter().any(|x| x.contains("mm²") || x.contains("blue")), "a wire-colour line: {t:?}");
     assert!(!t.iter().any(|x| x.contains("sheets")), "the old sheet-count line is gone");
-    assert!(!t.iter().any(|x| x == "Structure codes"), "structure codes are off by default");
+    assert!(!t.iter().any(|x| x == "Structure tags"), "structure tags are off by default");
 }
 
 /// Wire colours list only wire types in use; equal colour and cross-section share a line;
@@ -1174,8 +1174,8 @@ fn block_toggles_change_the_cover_one_transaction_each() {
         undo(&mut h);
         assert!(gen_texts(&mut h, cover).iter().any(|x| x == title), "{key} back");
     }
-    one_tx(&mut h, "setdefault", json!({"key": "front.cover.structure_codes", "level": "project", "value": "on"}));
-    assert!(gen_texts(&mut h, cover).iter().any(|x| x == "Structure codes"));
+    one_tx(&mut h, "setdefault", json!({"key": "front.cover.structure_tags", "level": "project", "value": "on"}));
+    assert!(gen_texts(&mut h, cover).iter().any(|x| x == "Structure tags"));
     h.run("setdefault", json!({"key": "front.cover.heading", "level": "project", "value": "Wiring diagrams"})).unwrap();
     assert!(gen_texts(&mut h, cover).iter().any(|x| x == "Pump skid · Wiring diagrams"));
     h.run("setdefault", json!({"key": "front.cover.heading", "level": "project", "value": ""})).unwrap();

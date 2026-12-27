@@ -1242,7 +1242,7 @@ fn a_refusal_in_the_middle_of_several_fields_writes_none_of_them() {
     let e = refused(&mut h, "cablenew", json!({"from": {"location": "+NEWPLACE"}, "length": "x"}));
     assert!(e.contains("Length"), "{e}");
     let doc = h.doc();
-    assert!(ecad_electrical::locations::designations::code_of(&doc, Aspect::Location, "+NEWPLACE").is_none(), "no stray list entry");
+    assert!(ecad_electrical::locations::designations::designation_of(&doc, Aspect::Location, "+NEWPLACE").is_none(), "no stray list entry");
 }
 
 fn scope_words(h: &mut H, before: &Document, ops: &[Op]) -> String {
@@ -1321,7 +1321,7 @@ fn kept_rows_follow_new_remove_assign_and_undo() {
 
 /// A cable slashed on page 1 with a reference there, and its other reference end on page 2:
 /// drawn on two pages. Returns (cable, page 1, page 2). The end on page 2 is written as
-/// `cablecontinue` writes it ([`H::reference_end`]): a continuation needs wires leaving the page
+/// `addreference` writes it ([`H::reference_end`]): a continuation needs wires leaving the page
 /// through the reference, which this helper does not draw.
 fn on_two_pages(h: &mut H) -> (CableId, ecad_model::PageId, ecad_model::PageId) {
     let p1 = h.first_page();
@@ -1329,7 +1329,7 @@ fn on_two_pages(h: &mut H) -> (CableId, ecad_model::PageId, ecad_model::PageId) 
         h.run("wire", json!({"points": [[0.0, y], [60.0, y]]})).unwrap();
     }
     let w: CableId = id(&h.run("cableslash", json!({"from": [28, -3], "to": [32, 18]})).unwrap(), "cable");
-    h.run("cablereference", json!({"cable": w.hex(), "at": [65, 5]})).unwrap();
+    h.run("addreference", json!({"cable": w.hex(), "direction": "to", "at": [65, 5]})).unwrap();
     let p2: ecad_model::PageId = id(&h.run("newpage", json!({"title": "Field"})).unwrap(), "page");
     h.activate(p2);
     h.reference_end(w, p2, (20.0, 5.0));

@@ -29,8 +29,6 @@ pub const DRAWN_ROW: &str = "ecad.inspector.drawn.row";
 pub const LINK_ROW: &str = "ecad.inspector.link.row";
 pub const LINK_TO: &str = "ecad.inspector.link.to";
 pub(crate) const CONNECTION_ROW: &str = "ecad.inspector.connection.row";
-/// What a button that has nothing behind it yet says.
-pub(crate) const NOT_YET: &str = "Not available yet";
 
 /// A row a section other than Notes draws: the contact table's place and the texts' shown settings.
 pub(crate) fn on_layout_tab(row: &Row) -> bool {
@@ -84,6 +82,9 @@ pub(crate) fn show(ui: &mut egui::Ui, cx: &mut Cx<'_>, out: &mut Vec<InspectorAc
                 w::empty(ui, tr!("inspector.levels.no_device"));
             }
             if let Some(v) = &cx.insp.panel_labels {
+                if let Some(on) = &v.stands {
+                    out.extend(on.row(ui, cx.writable).map(InspectorAction::RunLine));
+                }
                 let summary = crate::panels::labels::summary(v);
                 w::section(ui, &mut cx.insp.folded, cx.full, "panel-labels", tr!("panels.labels.on_this_page"), &summary, false, |ui| {
                     out.extend(crate::panels::labels::rows(ui, v, cx.writable).map(InspectorAction::PanelLabel));
@@ -114,7 +115,8 @@ pub(crate) fn kind_title(kind: SectionKind) -> &'static str {
         SectionKind::Line => tr!("commands.actions.line"),
         SectionKind::Cable => tr!("cables.list.cable"),
         SectionKind::Reference => tr!("inspector.device.reference"),
-        SectionKind::Box => tr!("commands.actions.location_box"),
+        SectionKind::Box => tr!("commands.actions.function_and_location_box"),
+        SectionKind::Outline => tr!("commands.actions.device_or_plc_outline"),
         SectionKind::Continuation => tr!("commands.actions.continuation"),
         SectionKind::JumperBar => tr!("inspector.device.jumper_bar"),
         SectionKind::Device => tr!("devices.panel.devices"),
@@ -125,7 +127,7 @@ pub(crate) fn kind_title(kind: SectionKind) -> &'static str {
 /// What a section is about, by name: the words after its kind in the title (`-W01` of `CABLE -W01`), else a
 /// wire's number; empty when neither says one. The kind itself is the section's heading, so it is never repeated.
 pub(crate) fn section_name(s: &Section) -> String {
-    const KINDS: [&str; 8] = ["LOCATION BOX", "CABLE REFERENCE", "JUMPER BAR", "CONTINUATION", "PAGE", "WIRE", "LINE", "CABLE"];
+    const KINDS: [&str; 9] = ["LOCATION BOX", "DEVICE OUTLINE", "CABLE REFERENCE", "JUMPER BAR", "CONTINUATION", "PAGE", "WIRE", "LINE", "CABLE"];
     let t = s.shown_title();
     let rest = KINDS.iter().find_map(|k| t.strip_prefix(k)).unwrap_or(t).trim();
     if !rest.is_empty() || s.kind != SectionKind::Wire {

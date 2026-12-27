@@ -9,20 +9,23 @@
 //! # Semantics
 //! - **Tool groups** (Select, Draw, Text | Device, Terminal, PLC | Wire, Cable |
 //!   Location; on a panel layout page Select, Draw, Text | Device, Rail, Trunking | Cut-out,
-//!   Dimension) are the actions with a `group`, in flyout order: tools, window actions (a view or
-//!   a dialog) and, where an item has no command yet, a placeholder
-//!   ([`App::Coming`]) that stays greyed in place. A group with a key (V D T W C) picks its
+//!   Dimension) are the actions with a `group`, in flyout order: tools and window actions (a view or
+//!   a dialog). A group with a key (V D T W C) picks its
 //!   last-used tool and steps.
 //! - **The wheel** of a kind is the actions naming that kind in `wheel`, at their slot. Slots mean
-//!   the same on every wheel: [`Slot::Bottom`] deletes, [`Slot::Right`] goes to what the
-//!   object relates to, [`Slot::BottomRight`] shows its row; the three on the left copy, turn, hide or
-//!   change it. An empty slot stays empty.
+//!   the same on every wheel: [`Slot::Top`] edits the object's tag, number, name or text, [`Slot::Right`] goes to what
+//!   it relates to, [`Slot::BottomRight`] shows its row, [`Slot::Bottom`] opens its Properties,
+//!   [`Slot::BottomLeft`] deletes it (a text the project makes is hidden there) and [`Slot::Left`] moves it: Scoot, or Move
+//!   on a panel. [`Slot::TopRight`] and [`Slot::TopLeft`] are the object's own. What more there is goes in the list beside a
+//!   slot ([`ALSO`]). An empty slot stays empty.
 //! - **Keys** act on the selection while the pointer is over the page and nothing prompts; no
 //!   two actions share one.
 //! - **MCP** keeps exposing commands, not actions: this table adds nothing an agent needs.
 //!
 //! This module is data and pure functions: no UI toolkit, no project reads.
 
+use ecad_electrical::panel::commands::LookOrNone;
+use ecad_model::objects::panel_labels::LabelShows;
 use ecad_text_macros::tr;
 use ecad_widgets::Icon;
 
@@ -53,11 +56,6 @@ impl Slot {
     pub fn index(self) -> usize {
         Slot::ALL.iter().position(|s| *s == self).unwrap_or(0)
     }
-
-    /// Whether it is one of the three on the left (copy, turn or change it).
-    pub fn left_side(self) -> bool {
-        matches!(self, Slot::BottomLeft | Slot::Left | Slot::TopLeft)
-    }
 }
 
 /// The tool groups of the Draw workspace, in strip order. Dividers sit
@@ -74,7 +72,7 @@ pub enum ToolGroup {
     /// Wire, bridge and continuation.
     Wire,
     Cable,
-    /// Location box (function box and device or PLC outline later).
+    /// The function and location box, and a device's or a PLC's outline.
     Location,
     /// A panel layout page's Device group: place footprints.
     PanelDevice,
@@ -286,6 +284,25 @@ pub enum IdOf {
     CopyNumber,
 }
 
+/// The one text a small box asks for ([`App::EditBox`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BoxOf {
+    /// The tag of the cable (`cableedit`).
+    CableTag,
+    /// The cable the picked wires go in: the tag of one there is, or of a new one (`cableadd`).
+    IntoCable,
+    /// The label of the terminal (`terminalblocklabel`).
+    TerminalLabel,
+    /// The tag of the device (`setprop`).
+    DeviceTag,
+    /// The length of the rail, or of the run of trunking (`rail`, `trunking`).
+    PanelLength,
+    /// The size of the cut-out (`cutout`).
+    PanelSize,
+    /// The name of the reference, which it has in common with its other ends (`setprop`).
+    ReferenceName,
+}
+
 /// What the window itself does for an [`Params::App`] action.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum App {
@@ -301,13 +318,33 @@ pub enum App {
     Properties,
     /// Go to the device's next symbol on another page (its contacts or coil).
     GotoOther,
-    /// Lists ▸ Device list.
+    /// Lock the symbols in place, or unlock them (`locksymbols {symbols, locked}`).
+    Lock(bool),
+    /// Ask for one text of the object in a small box, the text it has picked to type over.
+    EditBox(BoxOf),
+    /// Devices, with the device's row picked.
     DeviceRow,
-    /// Lists ▸ Terminal plan.
+    /// Wiring ▸ Wires, with the wire's row picked.
+    WireRow,
+    /// Terminals, with the plan of the terminal's strip.
+    TerminalStripPlan,
+    /// The same, with the terminal's row picked.
     TerminalStripRow,
+    /// Whether this terminal gives the wires after it a new number, or one number goes through it.
+    NewNumberAfter(bool),
+    /// Close up the devices on the rail the device stands on (`closeup {item}`).
+    CloseUp,
+    /// The Parts list, with the row of the part of the rail, the trunking or the busbar.
+    PartRow,
+    /// The page that is the fitted plate's drilling drawing, made first when it has none.
+    DrillingDrawing,
+    /// Show the device's tag or BOM ref on the panel, or take it off (`panellabel`).
+    PanelLabel(crate::commands::ribbon::LabelRun),
+    /// The row of what a reference is of: its cable, its potential, or the device it is beside.
+    ReferenceRow,
     /// Swap which clamps the wires of the terminal clicked land on.
     SwapTerminal,
-    /// Lists ▸ Reports (the cable report).
+    /// Wiring ▸ Cables, with the cable's row picked.
     CableRow,
     /// Select every drawn wire of the wire's net on this page.
     ShowNet,
@@ -315,7 +352,7 @@ pub enum App {
     MakeBusbar,
     /// Go to the cable's reference on another page.
     CableReference,
-    /// Preview a cable reference's other end without leaving the page.
+    /// Preview a reference's other end without leaving the page.
     PreviewReference,
     /// Edit a text: a tag in Device Properties, a wire label in Fix number, free text in place.
     EditText,
@@ -323,6 +360,10 @@ pub enum App {
     PageProperties,
     /// The Pages tab with the page's row.
     PageRow,
+    /// The list a report page is made from, at the row of the line picked.
+    LineRow,
+    /// The Print window, on the page shown.
+    Print,
     /// Show the page.
     OpenPage,
     /// A new page after this one (the Pages tab's New page).
@@ -370,13 +411,10 @@ pub enum App {
     UpdateStarters,
     /// Project ▸ PLC (the node overview).
     PlcNodes,
-    /// Place Symbol with the continuation arrow (Wire ▸ Continuation).
-    Continuation,
+    /// Place Symbol with its picker on the PLC slots.
+    PlcSlot,
     /// Open the Agent panel (`ui.agentpanel on`).
     AgentPanel,
-    /// A flyout item whose tool does not exist yet. It never runs: it
-    /// is greyed, and its hover says so ([`COMING`]).
-    Coming,
 }
 
 /// Which wires [`App::NumberWires`] numbers.
@@ -404,8 +442,6 @@ pub enum Params {
     Selected,
     /// [`Params::Selected`], and tell the command this word at once, so it asks for nothing more.
     SelectedWith(&'static str),
-    /// [`Params::Selected`]; the slot's list beside it offers something else to do with the object ([`Choices::Lock`]).
-    SelectedOrChoose(Choices),
     /// Run the JSON form now with the object's id: one transaction.
     Id(IdOf),
     /// Run the JSON form now with the object's id, as [`Params::Id`] does; the slot's list beside it offers what the id
@@ -433,8 +469,6 @@ pub enum Choices {
     ArrowHeads,
     /// How a cable is drawn: traditional, fan, or as text (`cableview {cable, view}`).
     CableViews,
-    /// Lock the symbol in place, or unlock it (`locksymbols {symbols, locked}`).
-    Lock,
     /// The project's cables, each with its type and spare cores (`cableadd {wires, cable}`).
     Cables,
 }
@@ -577,27 +611,8 @@ fn has_other(c: &Context) -> Enabled {
 /// A cable has a reference to go to.
 fn has_reference(c: &Context) -> Enabled {
     match c.target {
-        Some(t) if t.others == 0 => Enabled::Greyed {
-            why: tr!("commands.actions.name_has_no_reference_to_another", name = t.name.to_string()),
-            next: Some("cable.reference"),
-        },
-        _ => Enabled::Ok,
-    }
-}
-
-/// Why a flyout item whose tool does not exist yet ([`App::Coming`]) is greyed.
-pub(crate) const COMING: &str = "Not available yet: this tool comes later.";
-
-/// Never runs: the tool does not exist yet.
-fn coming(_: &Context) -> Enabled {
-    Enabled::Greyed { why: crate::text::label(COMING).into(), next: None }
-}
-
-/// A cable reference end can be previewed.
-fn is_cable_reference(c: &Context) -> Enabled {
-    match c.target {
-        Some(t) if t.cable.is_none() => {
-            Enabled::Greyed { why: tr!("commands.actions.only_a_cable_reference_has_a").into(), next: Some("reference.goto") }
+        Some(t) if t.others == 0 => {
+            Enabled::Greyed { why: tr!("commands.actions.name_has_no_reference_to_another", name = t.name.to_string()), next: Some("reference.add") }
         }
         _ => Enabled::Ok,
     }
@@ -618,23 +633,6 @@ const fn tool(
         search,
         searchable: true,
         enabled: write,
-    }
-}
-
-/// A flyout item whose tool does not exist yet: greyed in place ([`App::Coming`]).
-const fn coming_tool(id: &'static str, label: &'static str, icon: Icon, group: ToolGroup, order: u8) -> Action {
-    Action {
-        id,
-        command: "",
-        params: Params::App(App::Coming),
-        label,
-        icon,
-        group: Some((group, order)),
-        wheel: &[],
-        key: None,
-        search: &[],
-        searchable: false,
-        enabled: coming,
     }
 }
 
@@ -663,14 +661,19 @@ const fn slot(
     Action { id, command, params, label, icon, group: None, wheel, key: None, search: &[], searchable: true, enabled }
 }
 
+/// Show a device's tag or BOM ref on a panel, or take it off.
+const fn panel_label(id: &'static str, label: &'static str, shows: LabelShows, look: LookOrNone) -> Action {
+    let run = App::PanelLabel(crate::commands::ribbon::LabelRun::Look(shows, look));
+    Action { searchable: false, ..slot(id, "panellabel", Params::App(run), label, Icon::TextSlot, &[], write) }
+}
+
 use ObjectKind as K;
 use Slot as S;
 use ecad_electrical::devices::kinds::ObjectKind;
 
 /// Every action, in table order.
 pub const ACTIONS: &[Action] = &[
-    // ---- Tool groups. An item with no command yet
-    // is a placeholder (`coming_tool`), greyed in place.
+    // ---- Tool groups.
     Action {
         id: "select",
         command: "",
@@ -745,8 +748,9 @@ pub const ACTIONS: &[Action] = &[
     // ran them before.
     // The Agent panel, found by Ctrl+Space.
     group_app("agent.panel", "", App::AgentPanel, "Agent panel", Icon::Agent, None, &["agent", "ai", "assistant"], ok),
-    group_app("plc.nodes", "", App::PlcNodes, "PLC nodes and slots", Icon::Plc, Some((ToolGroup::Plc, 0)), &["plc", "rack", "racks"], ok),
-    group_app("plc.page", "plcpage", App::Template, "Detail page…", Icon::NewPage, Some((ToolGroup::Plc, 1)), &["plc", "slot page", "detail"], write),
+    group_app("place.plc_slot", "place", App::PlcSlot, "PLC slot", Icon::Plc, Some((ToolGroup::Plc, 0)), &["plc", "card", "input", "output"], write),
+    group_app("plc.nodes", "", App::PlcNodes, "PLC nodes and slots", Icon::Devices, Some((ToolGroup::Plc, 1)), &["plc", "rack", "racks"], ok),
+    group_app("plc.page", "plcpage", App::Template, "Detail page…", Icon::NewPage, Some((ToolGroup::Plc, 2)), &["plc", "slot page", "detail"], write),
     // Place ▸ Connector; Device ▸ Connector.
     tool(
         "place.connector",
@@ -768,15 +772,15 @@ pub const ACTIONS: &[Action] = &[
         &["multiple wires", "several wires", "parallel", "bus", "three phase", "3 phase", "3P", "1P+N", "DC"],
     ),
     tool("wire.bridge", "bridge", "Bridge", Icon::Connect, ToolGroup::Wire, 2, &["wire between terminals"]),
-    group_app(
-        "wire.continuation",
-        "place",
-        App::Continuation,
-        "Continuation",
+    // One tool for a wire and a cable: it stands in both ribbon groups, and what is clicked says which.
+    tool(
+        "reference.add",
+        "addreference",
+        "Add reference",
         Icon::GoTo,
-        Some((ToolGroup::Wire, 3)),
-        &["continuation", "arrow"],
-        write,
+        ToolGroup::Wire,
+        3,
+        &["cross-reference", "continue", "continuation", "off-page", "cable from reference", "arrow", "other page", "to", "from"],
     ),
     tool(
         "wire.potentialline",
@@ -789,9 +793,8 @@ pub const ACTIONS: &[Action] = &[
     ),
     tool("wire.turn", "wireorder", "Turn", Icon::Rotate, ToolGroup::Wire, 5, &["wire order", "tee", "T", "which way a wire goes"]),
     tool("cable.slash", "cableslash", "Cable slash", Icon::Cable, ToolGroup::Cable, 0, &["new cable"]),
-    tool("cable.continue", "cablecontinue", "Continue cable", Icon::GoTo, ToolGroup::Cable, 1, &["cable on another page"]),
     // Drawn on a cable's cores: a twist or a screen (Twist / Screen at its prompt).
-    tool("cable.mark", "cablemark", "Cable mark (twist or screen)", Icon::Cable, ToolGroup::Cable, 2, &["twisted pair", "twist", "screen", "shield"]),
+    tool("cable.mark", "cablemark", "Cable mark (twist or screen)", Icon::Cable, ToolGroup::Cable, 1, &["twisted pair", "twist", "screen", "shield"]),
     tool("draw.line", "line", "Line", Icon::Line, ToolGroup::Draw, 0, &["geometry"]),
     tool("draw.polyline", "pline", "Polyline", Icon::Polyline, ToolGroup::Draw, 1, &["geometry"]),
     tool("draw.rectangle", "rectang", "Rectangle", Icon::Rectangle, ToolGroup::Draw, 2, &["geometry"]),
@@ -802,10 +805,24 @@ pub const ACTIONS: &[Action] = &[
         params: Params::App(App::Background),
         ..tool("draw.background", "underlay", "Background", Icon::NewPage, ToolGroup::Draw, 6, &["background drawing", "dxf", "import dxf"])
     },
-    tool("box.location", "locationbox", "Location box", Icon::LocationBox, ToolGroup::Location, 0, &["location", "+"]),
-    tool("box.function", "functionbox", "Function box", Icon::Box, ToolGroup::Location, 1, &["function", "="]),
-    coming_tool("box.both", "Function and location box", Icon::Box, ToolGroup::Location, 2),
-    coming_tool("box.outline", "Device or PLC outline", Icon::Rectangle, ToolGroup::Location, 3),
+    tool(
+        "box.location",
+        "locationbox",
+        "Function and location box",
+        Icon::LocationBox,
+        ToolGroup::Location,
+        0,
+        &["location box", "function box", "location", "function", "+", "="],
+    ),
+    tool(
+        "box.outline",
+        "deviceoutline",
+        "Device or PLC outline",
+        Icon::Box,
+        ToolGroup::Location,
+        1,
+        &["device outline", "plc outline", "frame", "boundary", "dash-dot"],
+    ),
     tool("text.text", "text", "Text", Icon::Text, ToolGroup::Text, 0, &["free text", "note", "several lines"]),
     Action {
         group: Some((ToolGroup::Text, 1)),
@@ -822,27 +839,51 @@ pub const ACTIONS: &[Action] = &[
     Action { enabled: ok, ..search_only("measure.area", "area", Params::Start, "Area", Icon::Rectangle, &["measure", "size", "perimeter"]) },
     tool("text.cloud", "revcloud", "Revision cloud", Icon::Cloud, ToolGroup::Text, 2, &["revision"]),
     // ---- Device.
+    // Beside Rotate or Flip, whichever the symbol does not have already.
+    Action { search: &["fix in place"], ..slot("symbol.lock", "locksymbols", Params::App(App::Lock(true)), "Lock in place", Icon::Snap, &[], write) },
+    slot("symbol.unlock", "locksymbols", Params::App(App::Lock(false)), "Unlock", Icon::Move, &[], write),
     slot("device.edittag", "deviceprops", Params::StartAt, "Edit tag", Icon::Edit, &[(K::Device, S::Top)], write),
     slot(
-        "device.properties",
+        "object.properties",
         "deviceprops",
         Params::App(App::Properties),
         "Properties",
         Icon::Properties,
-        &[(K::Device, S::TopRight), (K::Aid, S::TopRight), (K::SymbolLink, S::TopRight)],
+        &[
+            (K::Device, S::Bottom),
+            (K::Text, S::Bottom),
+            (K::Wire, S::Bottom),
+            (K::WireEnd, S::Bottom),
+            (K::Cable, S::Bottom),
+            (K::TerminalBlock, S::Bottom),
+            (K::Aid, S::Bottom),
+            (K::Reference, S::Bottom),
+            (K::SymbolLink, S::Bottom),
+            (K::Footprint, S::Bottom),
+            (K::PanelItem, S::Bottom),
+            (K::Mixed, S::Bottom),
+        ],
         ok,
     ),
-    slot("device.goto", "contacts", Params::App(App::GotoOther), "Go to contacts", Icon::GoTo, &[(K::Device, S::Right)], has_other),
+    slot(
+        "device.goto",
+        "contacts",
+        Params::App(App::GotoOther),
+        "Go to contacts",
+        Icon::GoTo,
+        &[(K::Device, S::Right), (K::Text, S::Right)],
+        has_other,
+    ),
     slot(
         "device.row",
         "",
         Params::App(App::DeviceRow),
         "Show row",
         Icon::ShowRow,
-        &[(K::Device, S::BottomRight), (K::Footprint, S::BottomRight)],
+        &[(K::Device, S::BottomRight), (K::Text, S::BottomRight), (K::Footprint, S::BottomRight)],
         ok,
     ),
-    slot("device.delete", "devicedelete", Params::Id(IdOf::Device), "Delete device", Icon::Delete, &[(K::Device, S::Bottom)], write),
+    slot("device.delete", "devicedelete", Params::Id(IdOf::Device), "Delete device", Icon::Delete, &[(K::Device, S::BottomLeft)], write),
     // ---- On the selection (and on the wheels of the kinds they turn or copy).
     Action {
         id: "edit.duplicate",
@@ -851,7 +892,7 @@ pub const ACTIONS: &[Action] = &[
         label: "Duplicate",
         icon: Icon::Duplicate,
         group: None,
-        wheel: &[(K::Device, S::BottomLeft), (K::Mixed, S::BottomLeft)],
+        wheel: &[(K::Mixed, S::TopLeft)],
         key: Some(Key::CtrlD),
         search: &["copy", "next free tag"],
         searchable: true,
@@ -860,11 +901,11 @@ pub const ACTIONS: &[Action] = &[
     Action {
         id: "edit.rotate",
         command: "rotate",
-        params: Params::SelectedOrChoose(Choices::Lock),
+        params: Params::Selected,
         label: "Rotate",
         icon: Icon::Rotate,
         group: None,
-        wheel: &[(K::Device, S::Left), (K::Mixed, S::Left)],
+        wheel: &[(K::Device, S::TopRight), (K::Mixed, S::TopRight)],
         key: Some(Key::R),
         search: &["turn"],
         searchable: true,
@@ -886,12 +927,10 @@ pub const ACTIONS: &[Action] = &[
         id: "edit.mirror",
         command: "mirror",
         params: Params::SelectedWith("left_right"),
-        label: "Mirror",
+        label: "Mirror X",
         icon: Icon::Mirror,
         group: None,
-        // Edit symbol takes the device wheel's TopLeft; Mirror keeps X, Ctrl+Space and
-        // the selection wheel.
-        wheel: &[(K::Mixed, S::TopLeft)],
+        wheel: &[],
         key: Some(Key::X),
         search: &["flip", "left to right", "mirror x"],
         searchable: true,
@@ -943,7 +982,7 @@ pub const ACTIONS: &[Action] = &[
         label: "Move",
         icon: Icon::Move,
         group: None,
-        wheel: &[(K::Mixed, S::Top)],
+        wheel: &[(K::Mixed, S::Left)],
         key: None,
         search: &[],
         searchable: true,
@@ -956,7 +995,7 @@ pub const ACTIONS: &[Action] = &[
         label: "Scoot",
         icon: Icon::ChevronsRight,
         group: None,
-        wheel: &[(K::TerminalBlock, S::Left), (K::Aid, S::Left)],
+        wheel: &[(K::Device, S::Left), (K::Cable, S::Left), (K::TerminalBlock, S::Left), (K::Aid, S::Left), (K::Reference, S::Left)],
         key: None,
         search: &["slide", "along the wire", "nudge", "shift"],
         searchable: true,
@@ -1042,13 +1081,26 @@ pub const ACTIONS: &[Action] = &[
         enabled: write,
     },
     Action {
+        id: "edit.tidywires",
+        command: "tidywires",
+        params: Params::Selected,
+        label: "Tidy wires",
+        icon: Icon::WireBend,
+        group: Some((ToolGroup::Modify, 8)),
+        wheel: &[],
+        key: None,
+        search: &["straighten", "clean", "reroute", "tidy the picked wires"],
+        searchable: true,
+        enabled: write,
+    },
+    Action {
         id: "edit.copy",
         command: "copyclip",
         params: Params::Selected,
         label: "Copy",
         icon: Icon::Duplicate,
         group: None,
-        wheel: &[(K::Mixed, S::TopRight)],
+        wheel: &[],
         key: Some(Key::CtrlC),
         search: &["clipboard"],
         searchable: true,
@@ -1061,7 +1113,7 @@ pub const ACTIONS: &[Action] = &[
         label: "Delete",
         icon: Icon::Delete,
         group: None,
-        wheel: &[(K::Mixed, S::Bottom), (K::Text, S::Bottom), (K::TerminalBlock, S::Bottom), (K::Aid, S::Bottom)],
+        wheel: &[(K::Mixed, S::BottomLeft), (K::TerminalBlock, S::BottomLeft), (K::Aid, S::BottomLeft), (K::Reference, S::BottomLeft)],
         key: Some(Key::Delete),
         search: &["erase", "remove"],
         searchable: true,
@@ -1074,7 +1126,7 @@ pub const ACTIONS: &[Action] = &[
         label: "Paste",
         icon: Icon::Paste,
         group: None,
-        wheel: &[(K::EmptyPage, S::Top)],
+        wheel: &[(K::EmptyPage, S::TopLeft)],
         key: Some(Key::CtrlV),
         search: &["clipboard"],
         searchable: true,
@@ -1133,6 +1185,7 @@ pub const ACTIONS: &[Action] = &[
         &[(K::Wire, S::TopRight)],
         write,
     ),
+    slot("wire.row", "", Params::App(App::WireRow), "Show row", Icon::ShowRow, &[(K::Wire, S::BottomRight), (K::WireEnd, S::BottomRight)], ok),
     slot("wire.net", "net", Params::App(App::ShowNet), "Show net", Icon::GoTo, &[(K::Wire, S::Right), (K::WireEnd, S::Right)], ok),
     slot(
         "wire.delete",
@@ -1140,10 +1193,10 @@ pub const ACTIONS: &[Action] = &[
         Params::Id(IdOf::Electrical),
         "Delete",
         Icon::Delete,
-        &[(K::Wire, S::Bottom), (K::WireEnd, S::Bottom), (K::Cable, S::Bottom)],
+        &[(K::Wire, S::BottomLeft), (K::WireEnd, S::BottomLeft), (K::Cable, S::BottomLeft)],
         write,
     ),
-    slot("wire.potential", "potential", Params::Choose(Choices::Potentials), "Set potential", Icon::Wire, &[(K::Wire, S::BottomLeft)], write),
+    slot("wire.potential", "potential", Params::Choose(Choices::Potentials), "Set potential", Icon::Wire, &[(K::Wire, S::TopLeft)], write),
     // The wheel has one of the two: what the number is not now.
     slot(
         "wire.inline",
@@ -1156,16 +1209,41 @@ pub const ACTIONS: &[Action] = &[
     ),
     slot("wire.above", "wirelabelform", Params::App(App::NumberForm(Some(FormWord::Above))), "Above", Icon::Text, &[], write),
     slot("wire.formassetting", "wirelabelform", Params::App(App::NumberForm(Some(FormWord::Setting))), "As the setting", Icon::Text, &[], write),
-    // The wire's own settings: its section in Properties.
-    slot("wire.settings", "", Params::App(App::Properties), "Wire settings", Icon::Properties, &[(K::Wire, S::TopLeft)], ok),
     slot("wireend.connect", "connect", Params::StartAt, "Connect", Icon::Connect, &[(K::WireEnd, S::Top)], write),
     slot("wireend.disconnect", "disconnect", Params::Id(IdOf::End), "Disconnect", Icon::Disconnect, &[(K::WireEnd, S::TopRight)], write),
     // ---- Terminal.
-    slot("terminal_block.label", "terminalblocklabel", Params::App(App::Template), "Edit label", Icon::Edit, &[(K::TerminalBlock, S::Top)], write),
+    slot(
+        "terminal_block.label",
+        "terminalblocklabel",
+        Params::App(App::EditBox(BoxOf::TerminalLabel)),
+        "Edit label",
+        Icon::Edit,
+        &[(K::TerminalBlock, S::Top)],
+        write,
+    ),
     slot("terminal_block.jumper", "jumperbar", Params::StartAt, "Jumper bar", Icon::Connect, &[(K::TerminalBlock, S::TopRight)], write),
-    slot("terminal_block.plan", "stripplan", Params::App(App::TerminalStripRow), "Go to strip plan", Icon::GoTo, &[(K::TerminalBlock, S::Right)], ok),
+    slot(
+        "terminal_block.plan",
+        "stripplan",
+        Params::App(App::TerminalStripPlan),
+        "Go to strip plan",
+        Icon::GoTo,
+        &[(K::TerminalBlock, S::Right)],
+        ok,
+    ),
     slot("terminal_block.row", "", Params::App(App::TerminalStripRow), "Show row", Icon::ShowRow, &[(K::TerminalBlock, S::BottomRight)], ok),
-    slot("terminal_block.accessory", "accessory", Params::StartAt, "Accessory", Icon::TerminalBlock, &[(K::TerminalBlock, S::BottomLeft)], write),
+    // The wheel has one of the two: what the terminal does not do now.
+    slot(
+        "terminal_block.newnumber",
+        "setprop",
+        Params::App(App::NewNumberAfter(true)),
+        "New number after",
+        Icon::Number,
+        &[(K::TerminalBlock, S::TopLeft)],
+        write,
+    ),
+    slot("terminal_block.onenumber", "setprop", Params::App(App::NewNumberAfter(false)), "One number through", Icon::Number, &[], write),
+    slot("terminal_block.accessory", "accessory", Params::StartAt, "Accessory", Icon::TerminalBlock, &[], write),
     // On a jumper bar's line only ([`wheel_for`]).
     Action {
         id: "jumper.hide",
@@ -1181,29 +1259,38 @@ pub const ACTIONS: &[Action] = &[
         enabled: write,
     },
     // ---- Cable.
-    slot("cable.view", "cableview", Params::Choose(Choices::CableViews), "Cable view", Icon::Eye, &[(K::Cable, S::Top)], ok),
-    slot("cable.continuehere", "cablecontinue", Params::Start, "Continue", Icon::GoTo, &[(K::Cable, S::TopRight)], write),
+    slot("cable.view", "cableview", Params::Choose(Choices::CableViews), "Cable view", Icon::Eye, &[(K::Cable, S::TopRight)], ok),
     slot("cable.goto", "cablegoto", Params::App(App::CableReference), "Go to reference", Icon::GoTo, &[(K::Cable, S::Right)], has_reference),
     slot("cable.row", "", Params::App(App::CableRow), "Show row", Icon::ShowRow, &[(K::Cable, S::BottomRight)], ok),
-    slot("cable.join", "cablefan", Params::StartAt, "Join", Icon::Junction, &[(K::Cable, S::BottomLeft)], write),
-    slot("cable.cores", "cablecore", Params::StartAt, "Core labels", Icon::Number, &[(K::Cable, S::Left)], write),
-    slot("cable.reference", "cablereference", Params::StartAt, "Add reference", Icon::GoTo, &[(K::Cable, S::TopLeft)], write),
+    slot("cable.join", "cablefan", Params::StartAt, "Join", Icon::Junction, &[], write),
+    slot("cable.edittag", "cableedit", Params::App(App::EditBox(BoxOf::CableTag)), "Edit tag", Icon::Edit, &[(K::Cable, S::Top)], write),
+    slot("cable.cores", "cablecore", Params::StartAt, "Core labels", Icon::Number, &[], write),
+    slot(
+        "reference.addhere",
+        "addreference",
+        Params::StartAt,
+        "Add reference",
+        Icon::GoTo,
+        &[(K::Cable, S::TopLeft), (K::WireEnd, S::TopLeft)],
+        write,
+    ),
     // ---- Text.
     slot("text.edit", "", Params::App(App::EditText), "Edit", Icon::Edit, &[(K::Text, S::Top)], write),
     slot("text.hide", "showtext", Params::StartAt, "Hide", Icon::Eye, &[(K::Text, S::BottomLeft)], write),
     slot("text.align", "aligntags", Params::StartAt, "Align", Icon::TerminalBlock, &[(K::Text, S::TopLeft)], write),
     // On a hidden text, while hidden texts are shown.
     slot("text.show", "showtext", Params::StartAt, "Show", Icon::Eye, &[], write),
-    slot("text.move", "textplace", Params::StartAt, "Move text", Icon::Move, &[(K::Text, S::Left), (K::Reference, S::Left)], movable),
-    slot(
-        "text.position",
-        "textplace",
-        Params::Choose(Choices::Anchors),
-        "Position",
-        Icon::Move,
-        &[(K::Text, S::TopRight), (K::Reference, S::TopLeft)],
-        movable,
-    ),
+    Action {
+        search: &["slide", "nudge", "shift", "tag position"],
+        searchable: false,
+        ..slot("text.scoot", "textplace", Params::StartWith(&["Straight"]), "Scoot", Icon::ChevronsRight, &[(K::Text, S::Left)], movable)
+    },
+    Action {
+        search: &["back to automatic", "tag position"],
+        ..slot("text.reset", "textplace", Params::StartWith(&["Reset"]), "Reset", Icon::Move, &[], movable)
+    },
+    slot("text.move", "textplace", Params::StartAt, "Move text", Icon::Move, &[], movable),
+    slot("text.position", "textplace", Params::Choose(Choices::Anchors), "Position", Icon::Move, &[(K::Text, S::TopRight)], movable),
     // ---- Continuation arrow.
     slot(
         "arrow.head",
@@ -1211,7 +1298,7 @@ pub const ACTIONS: &[Action] = &[
         Params::Choose(Choices::ArrowHeads),
         "Arrow head",
         Icon::GoTo,
-        &[(K::Aid, S::Top), (K::Reference, S::BottomLeft)],
+        &[(K::Aid, S::TopLeft), (K::Reference, S::TopLeft)],
         on_arrow,
     ),
     slot(
@@ -1220,19 +1307,45 @@ pub const ACTIONS: &[Action] = &[
         Params::Id(IdOf::Representation),
         "Unlink symbols",
         Icon::Disconnect,
-        &[(K::SymbolLink, S::Top)],
+        &[(K::SymbolLink, S::BottomLeft)],
         write,
     ),
     // ---- Reference.
-    slot("reference.goto", "refgoto", Params::Id(IdOf::Source), "Go to target", Icon::GoTo, &[(K::Reference, S::Top), (K::Reference, S::Right)], ok),
+    slot(
+        "reference.editname",
+        "setprop",
+        Params::App(App::EditBox(BoxOf::ReferenceName)),
+        "Edit name",
+        Icon::Edit,
+        &[(K::Aid, S::Top), (K::Reference, S::Top)],
+        on_arrow,
+    ),
+    slot(
+        "reference.row",
+        "",
+        Params::App(App::ReferenceRow),
+        "Show row",
+        Icon::ShowRow,
+        &[(K::Aid, S::BottomRight), (K::Reference, S::BottomRight)],
+        ok,
+    ),
+    slot(
+        "reference.goto",
+        "refgoto",
+        Params::Id(IdOf::Source),
+        "Go to the other end",
+        Icon::GoTo,
+        &[(K::Reference, S::Right), (K::Aid, S::Right)],
+        ok,
+    ),
     slot(
         "reference.preview",
         "",
         Params::App(App::PreviewReference),
-        "Preview reference",
+        "Preview",
         Icon::Eye,
-        &[(K::Reference, S::TopRight)],
-        is_cable_reference,
+        &[(K::Reference, S::TopRight), (K::Aid, S::TopRight)],
+        ok,
     ),
     // ---- Empty page and page row.
     slot(
@@ -1241,15 +1354,25 @@ pub const ACTIONS: &[Action] = &[
         Params::App(App::PageProperties),
         "Page properties",
         Icon::Properties,
-        &[(K::EmptyPage, S::TopRight), (K::PageRow, S::TopRight), (K::Enclosure, S::TopRight)],
+        &[(K::EmptyPage, S::Bottom), (K::PageRow, S::Bottom), (K::Enclosure, S::Bottom)],
         ok,
     ),
     slot("page.row", "", Params::App(App::PageRow), "Show page in Pages", Icon::ShowRow, &[(K::EmptyPage, S::BottomRight)], ok),
-    slot("page.new", "newpage", Params::App(App::NewPage), "New page", Icon::NewPage, &[(K::EmptyPage, S::Left), (K::PageRow, S::Left)], write),
+    slot("page.linerow", "", Params::App(App::LineRow), "Row of this line", Icon::GoTo, &[(K::EmptyPage, S::Right)], ok),
+    slot("page.print", "print", Params::App(App::Print), "Print…", Icon::WorkspaceRelease, &[(K::EmptyPage, S::TopLeft)], ok),
+    slot(
+        "page.new",
+        "newpage",
+        Params::App(App::NewPage),
+        "New page",
+        Icon::NewPage,
+        &[(K::EmptyPage, S::TopRight), (K::PageRow, S::TopRight)],
+        write,
+    ),
     slot("page.open", "openpage", Params::App(App::OpenPage), "Open", Icon::GoTo, &[(K::PageRow, S::Right)], ok),
-    slot("page.rename", "renamepage", Params::App(App::RenamePage), "Rename", Icon::Edit, &[(K::PageRow, S::Top)], write),
-    slot("page.duplicate", "duplicatepage", Params::App(App::DuplicatePage), "Duplicate", Icon::Duplicate, &[(K::PageRow, S::BottomLeft)], write),
-    slot("page.preview", "", Params::App(App::PreviewPage), "Preview", Icon::Eye, &[(K::PageRow, S::TopLeft)], ok),
+    slot("page.rename", "renamepage", Params::App(App::RenamePage), "Rename", Icon::Edit, &[(K::EmptyPage, S::Top), (K::PageRow, S::Top)], write),
+    slot("page.duplicate", "duplicatepage", Params::App(App::DuplicatePage), "Duplicate", Icon::Duplicate, &[(K::PageRow, S::TopLeft)], write),
+    slot("page.preview", "", Params::App(App::PreviewPage), "Preview", Icon::Eye, &[], ok),
     slot("page.folder", "newfolder", Params::App(App::NewFolder), "New folder", Icon::Pages, &[], write),
     // ---- The symbol builder.
     Action {
@@ -1404,9 +1527,8 @@ pub const ACTIONS: &[Action] = &[
     search_only("cable.asslash", "cableview", Params::CableView(ViewParam::Traditional), "Draw cable with a slash", Icon::Cable, &["traditional"]),
     search_only("cable.corestool", "cablecore", Params::Start, "Core label", Icon::Number, &["core", "colour"]),
     search_only("cable.jointool", "cablefan", Params::Start, "Cable join", Icon::Junction, &["fan", "trunk"]),
-    search_only("cable.referencetool", "cablereference", Params::Start, "Cable reference", Icon::GoTo, &["other page"]),
-    search_only("cable.gototool", "cablegoto", Params::Start, "Go to reference", Icon::GoTo, &["other end"]),
-    search_only("cable.add", "cableadd", Params::App(App::Template), "Add to cable", Icon::Cable, &["group wires"]),
+    search_only("reference.gototool", "cablegoto", Params::Start, "Go to reference", Icon::GoTo, &["other end", "cross-reference"]),
+    search_only("cable.add", "cableadd", Params::App(App::EditBox(BoxOf::IntoCable)), "Add to cable", Icon::Cable, &["group wires"]),
     search_only("wire.takeoffcable", "cabletakeoff", Params::Id(IdOf::Conductors), "Take off cable", Icon::Disconnect, &["remove from cable"]),
     search_only("text.showhidetool", "showtext", Params::Start, "Show or hide text", Icon::Eye, &["hide tag"]),
     search_only(
@@ -1480,7 +1602,7 @@ pub const ACTIONS: &[Action] = &[
         App::Template,
         "Slot…",
         Icon::Devices,
-        Some((ToolGroup::Plc, 2)),
+        Some((ToolGroup::Plc, 3)),
         &["plc", "rack", "card", "plc slot", "move slot"],
         write,
     ),
@@ -1490,7 +1612,7 @@ pub const ACTIONS: &[Action] = &[
         App::Template,
         "Channel…",
         Icon::Connect,
-        Some((ToolGroup::Plc, 3)),
+        Some((ToolGroup::Plc, 4)),
         &["plc", "channel", "place channels", "fence", "spare", "remaining"],
         write,
     ),
@@ -1515,13 +1637,45 @@ pub const ACTIONS: &[Action] = &[
     with("panel.trunking.tray", "trunking", &["Type", "tray"], "Tray", Icon::Rectangle, ToolGroup::Trunking, 2, &["trunking", "duct", "tray"]),
     with("panel.cutout.rect", "cutout", &["Rectangle"], "Rectangle", Icon::Rectangle, ToolGroup::CutOut, 0, &["cut-out", "hole", "fan"]),
     with("panel.cutout.round", "cutout", &["ROund"], "Round", Icon::Circle, ToolGroup::CutOut, 1, &["cut-out", "hole", "push button"]),
+    Action {
+        search: &["fitted plate", "gland plate", "connector plate", "mounting plate"],
+        ..slot("panel.fitted_plate", "fittedplate", Params::Start, "Fitted plate", Icon::Rectangle, &[], write)
+    },
     with("panel.dimension.h", "dimension", &["Horizontal"], "Horizontal", Icon::Polyline, ToolGroup::Dimension, 0, &["dimension", "measure"]),
     with("panel.dimension.v", "dimension", &["Vertical"], "Vertical", Icon::Polyline, ToolGroup::Dimension, 1, &["dimension", "measure"]),
+    Action {
+        searchable: false,
+        ..slot("footprint.edittag", "setprop", Params::App(App::EditBox(BoxOf::DeviceTag)), "Edit tag", Icon::Edit, &[(K::Footprint, S::Top)], write)
+    },
+    panel_label("footprint.showtag", "Show tag", LabelShows::Tag, LookOrNone::Inline),
+    panel_label("footprint.hidetag", "Hide tag", LabelShows::Tag, LookOrNone::None),
+    panel_label("footprint.showbomref", "Show BOM ref", LabelShows::BomRef, LookOrNone::Balloon),
+    panel_label("footprint.hidebomref", "Hide BOM ref", LabelShows::BomRef, LookOrNone::None),
+    Action {
+        search: &["butt", "gaps", "rail"],
+        ..slot("footprint.closeup", "closeup", Params::App(App::CloseUp), "Close up", Icon::Collapse, &[(K::Footprint, S::TopLeft)], write)
+    },
+    // The wheel has the one that fits the item.
+    Action {
+        searchable: false,
+        ..slot("panelitem.editlength", "", Params::App(App::EditBox(BoxOf::PanelLength)), "Edit length", Icon::Edit, &[(K::PanelItem, S::Top)], write)
+    },
+    Action { searchable: false, ..slot("panelitem.editsize", "", Params::App(App::EditBox(BoxOf::PanelSize)), "Edit size", Icon::Edit, &[], write) },
+    Action {
+        searchable: false,
+        ..slot("panelitem.row", "", Params::App(App::PartRow), "Show row", Icon::ShowRow, &[(K::PanelItem, S::BottomRight)], ok)
+    },
+    Action {
+        searchable: false,
+        ..slot("panelitem.drilling", "", Params::App(App::DrillingDrawing), "Drilling drawing", Icon::GoTo, &[(K::PanelItem, S::Right)], ok)
+    },
     slot("panel.move", "panelmove", Params::StartAt, "Move", Icon::Move, &[(K::Footprint, S::Left), (K::PanelItem, S::Left)], write),
-    slot("panel.rotate", "panelrotate", Params::StartAt, "Rotate", Icon::Rotate, &[(K::Footprint, S::TopLeft), (K::PanelItem, S::TopLeft)], write),
-    slot("footprint.goto", "contacts", Params::App(App::GotoOther), "Other view", Icon::GoTo, &[(K::Footprint, S::Right)], has_other),
-    slot("footprint.remove", "removefootprint", Params::StartAt, "Remove from panel", Icon::Delete, &[(K::Footprint, S::Bottom)], write),
-    slot("panelitem.delete", "deletepanelitem", Params::StartAt, "Delete", Icon::Delete, &[(K::PanelItem, S::Bottom)], write),
+    slot("panel.rotate", "panelrotate", Params::StartAt, "Rotate", Icon::Rotate, &[(K::Footprint, S::TopRight), (K::PanelItem, S::TopRight)], write),
+    slot("panel.copy", "panelcopy", Params::StartAt, "Copy", Icon::Duplicate, &[(K::PanelItem, S::TopLeft)], write),
+    slot("panel.array", "panelarray", Params::StartAt, "Array on panel", Icon::DeviceGrid, &[], write),
+    slot("footprint.goto", "contacts", Params::App(App::GotoOther), "Go to drawing", Icon::GoTo, &[(K::Footprint, S::Right)], has_other),
+    slot("footprint.remove", "removefootprint", Params::StartAt, "Remove from panel", Icon::Delete, &[(K::Footprint, S::BottomLeft)], write),
+    slot("panelitem.delete", "deletepanelitem", Params::StartAt, "Delete", Icon::Delete, &[(K::PanelItem, S::BottomLeft)], write),
     Action {
         id: "enclosure.delete",
         command: "deleteenclosure",
@@ -1529,7 +1683,7 @@ pub const ACTIONS: &[Action] = &[
         label: "Delete enclosure",
         icon: Icon::Delete,
         group: None,
-        wheel: &[(K::Enclosure, S::Bottom)],
+        wheel: &[(K::Enclosure, S::BottomLeft)],
         key: None,
         search: &["remove panel", "delete cabinet", "layout page"],
         searchable: true,
@@ -1587,7 +1741,7 @@ pub const PROGRAMMATIC_ONLY: &[(&str, &str)] = &[
     // Project ▸ Power shows the same rows; the Settings potentials table renames.
     ("power", "a read; Project \u{25b8} Power \u{25b8} Current shows the same rows"),
     ("heat", "a read; Project \u{25b8} Power \u{25b8} Heat shows the same cards and rows"),
-    ("powergroup", "None yet: commands and agents set diversity groups"),
+    ("powergroup", "Settings \u{25b8} Panel, power and ratings: Diversity groups; a load's Properties, Diversity group"),
     ("renamepotential", "Wiring \u{25b8} Potentials: editing a name runs it"),
     ("showonpage", "Draw \u{25b8} Check \u{25b8} Show: Potential, Open ends and Representations run it"),
     ("plcterminals", "a slot's Properties set its terminals"),
@@ -1603,17 +1757,17 @@ pub const PROGRAMMATIC_ONLY: &[(&str, &str)] = &[
         "strippart",
         "the Device panel's strip part rows and a terminal's Properties run it on a strip, Settings \u{25b8} Terminals and connectors on the project",
     ),
-    ("locksymbols", "the Symbol panel's Lock, and the list beside Rotate on a symbol's wheel"),
     ("pointheading", "the Symbol panel's Connection points, Headings"),
     ("contactdescription", "the Symbol panel's Description field sets it"),
     ("linkdevices", "the Device panel's Linked devices, Link to"),
     ("unlinkdevices", "the Device panel's Linked devices, the cross on a row"),
-    ("enclosure", "+ Page \u{25b8} Panel layout makes one; the right panel's Enclosure section changes it"),
-    ("panelnote", "None yet: commands and agents set a panel item's note; a cut-out's Note field sets a cut-out's"),
+    ("enclosure", "+ Page \u{25b8} Panel layout makes one; its Properties change it, its Heat section what is typed of its heat"),
+    (
+        "panelnote",
+        "None yet: commands and agents set a panel item's note; a cut-out's Note field sets a cut-out's, and a dimension's Text field a dimension's",
+    ),
     ("panelbusbar", "None yet: commands and agents lay a busbar across devices on a rail"),
-    ("panellabel", "Layout \u{25b8} Tag and BOM ref, and the Device card's Labels on this page"),
     ("panelautoplace", "Layout \u{25b8} Auto place"),
-    ("closeup", "The Checks row's Close up runs it; commands and agents too"),
     ("modifyunderlay", "the Page card's Background section sets the scale"),
     ("deleteunderlay", "the Page card's Background section, Delete"),
     ("underlayinfo", "a read; the Page card's Background section shows it"),
@@ -1628,13 +1782,14 @@ pub const PROGRAMMATIC_ONLY: &[(&str, &str)] = &[
     ("setfunction", "Inspector ▸ Device: Function row"),
     ("designations", "Settings ▸ Project info: Functions and locations"),
     ("designationadd", "Devices ▸ Structure: Add, and an entry's menu"),
-    ("designationedit", "Devices ▸ Structure: a code or description cell"),
+    ("designationedit", "Devices ▸ Structure: a tag or description cell"),
     ("designationmerge", "Devices ▸ Structure: Merge into"),
     ("designationremove", "Devices ▸ Structure: Remove"),
     ("setdefault", "Settings ▸ Standards"),
     // The standard header and the style detail on Settings ▸ Standards.
     ("standard", "Settings ▸ Standards: the standard header"),
     ("setstyle", "Settings ▸ Standards: a style's detail"),
+    ("connectortype", "Save as type in the connector builder and in a connector's Properties"),
     ("customtype", "Custom on a cable's type and glands and on a wire's type: the boxes under it"),
     ("deletestyle", "Settings ▸ Standards: a style's Delete…"),
     ("promote", "Settings ▸ Standards: Promote to standard"),
@@ -1651,7 +1806,7 @@ pub const PROGRAMMATIC_ONLY: &[(&str, &str)] = &[
     ("removeimage", "Library ▸ Images: Remove"),
     ("cleanupimages", "Library ▸ Images: Clean up"),
     ("modifytext", "The Device card on a picked text; by hand a double click, its grips and Move"),
-    ("modifyshapes", "The Device card on picked shapes: Fill, Bring to front, Send to back"),
+    ("modifyshapes", "The Device card on picked shapes and the Page card on picked trunking runs and cut-outs: Fill, Bring to front, Send to back"),
     ("findtext", "a read; Find and replace lists the texts"),
     ("modifyplacedimage", "The Device card on a picked image; by hand its grips, Move and Rotate"),
     ("deleteplacedimage", "Delete on a picked image"),
@@ -1753,7 +1908,6 @@ pub const PROGRAMMATIC_ONLY: &[(&str, &str)] = &[
     ("ratings", "a read; the Rating sections show the same results"),
     // The cable manager on Wiring ▸ Cables.
     ("cablenew", "Wiring ▸ Cables: the ribbon's Add cable"),
-    ("cableedit", "Wiring ▸ Cables: Properties' boxes and the ribbon's Add core"),
     ("ecadduplicate", "Devices and Wiring ▸ Cables: the ribbon's Duplicate"),
     ("cableremove", "Wiring ▸ Cables: the ribbon's Remove (refused for a drawn cable)"),
 ];
@@ -1783,26 +1937,33 @@ pub fn wheel(kind: ObjectKind) -> [Option<&'static Action>; 8] {
 /// What the list beside a slot offers, by the id of the slot's action: other things done to the same object. A click on the
 /// slot runs its own action; the list opens when the pointer rests on it. A row that does not apply to the object is left out.
 pub const ALSO: &[(&str, &[&str])] = &[
-    ("wire.editnumber", &["wire.fix", "wire.free", "wire.copynumberhere"]),
-    ("wire.inline", &["wire.formassetting", "text.aligntool"]),
-    ("wire.above", &["wire.formassetting", "text.aligntool"]),
-    ("cable.reference", &["edit.scoot"]),
-    ("edit.move", &["edit.scoot"]),
-    ("edit.scoot", &["text.move"]),
+    ("edit.rotate", &["edit.mirror", "edit.mirror_y", "edit.duplicate", "symbol.lock", "symbol.unlock"]),
+    ("plc.flip", &["edit.duplicate", "symbol.lock", "symbol.unlock"]),
+    ("wire.editnumber", &["wire.fix", "wire.free", "wire.copynumberhere", "text.align"]),
+    ("cable.edittag", &["cable.cores"]),
+    ("wire.inline", &["wire.formassetting", "wire.numberagain", "text.aligntool"]),
+    ("wire.above", &["wire.formassetting", "wire.numberagain", "text.aligntool"]),
+    ("edit.scoot", &["edit.move", "edit.grab", "text.reset"]),
+    ("text.scoot", &["text.move", "text.reset"]),
+    ("edit.move", &["edit.scoot", "edit.grab"]),
+    ("terminal_block.jumper", &["terminal_block.accessory"]),
+    ("reference.addhere", &["cable.join"]),
+    ("page.open", &["page.preview"]),
+    ("footprint.edittag", &["footprint.showtag", "footprint.hidetag", "footprint.showbomref", "footprint.hidebomref"]),
     ("symbol.edit", ON_SYMBOL),
     ("symbol.make", ON_DRAWN),
 ];
 
-const ON_SYMBOL: &[&str] = &["edit.scoot", "connector.renamepin", "device.mainsymbol", "device.linksymbols", "terminal_block.toposition"];
+const ON_SYMBOL: &[&str] = &["connector.renamepin", "device.mainsymbol", "device.linksymbols", "terminal_block.toposition"];
 /// A device whose drawing is plain lines has no points until they are added.
-const ON_DRAWN: &[&str] = &["edit.scoot", "component.addpoint", "device.mainsymbol"];
+const ON_DRAWN: &[&str] = &["component.addpoint", "device.mainsymbol"];
 
 /// The wheel of `target`: its kind's ([`wheel`]), except that a device whose clicked
 /// representation is a drawing offers Make symbol where a symbol offers Edit symbol, a PLC slot has Flip where
 /// another device has Rotate, a jumper bar's line has Hide
 /// jumper bar on its strip's wheel, and several wires have Make busbar and Inline where a
-/// selection has Mirror and Rotate (which keep their keys and their buttons). A wire's number has Inline where a
-/// device's text has the places round its symbol, and Scoot where that has Move text.
+/// selection has Duplicate and Move (which keep their keys and their buttons). A wire's number has Inline where a
+/// device's text has the places round its symbol. A location box has nothing of an arrow.
 pub fn wheel_for(target: &Target) -> [Option<&'static Action>; 8] {
     let mut out = wheel(target.kind);
     if target.kind == ObjectKind::Device
@@ -1813,27 +1974,63 @@ pub fn wheel_for(target: &Target) -> [Option<&'static Action>; 8] {
         *slot = find("symbol.make");
     }
     if target.plc_slot
-        && let Some(slot) = out.get_mut(Slot::Left.index())
+        && let Some(slot) = out.get_mut(Slot::TopRight.index())
         && slot.is_some_and(|a| a.id == "edit.rotate")
     {
         *slot = find("plc.flip");
     }
-    if target.jumper_bar.is_some()
-        && let Some(slot) = out.get_mut(Slot::Left.index())
-    {
-        *slot = find("jumper.hide");
-    }
     let text = target.kind == ObjectKind::Text;
-    let own: &[(Slot, Option<&str>)] = if target.wires {
-        &[(Slot::Left, Some("wire.inline")), (Slot::TopLeft, Some("wire.busbar"))]
+    let own: &[(Slot, Option<&str>)] = if target.jumper_bar.is_some() {
+        // The line of the bar, which stands on no one terminal.
+        &[
+            (Slot::BottomLeft, Some("jumper.hide")),
+            (Slot::Top, None),
+            (Slot::TopRight, None),
+            (Slot::BottomRight, None),
+            (Slot::Left, None),
+            (Slot::TopLeft, None),
+        ]
+    } else if target.wires {
+        &[(Slot::Left, Some("wire.inline")), (Slot::TopLeft, Some("wire.busbar")), (Slot::TopRight, None)]
+    } else if target.kind == ObjectKind::Aid && target.arrow.is_none() {
+        &[
+            (Slot::Left, Some("edit.move")),
+            (Slot::Top, None),
+            (Slot::TopRight, None),
+            (Slot::Right, None),
+            (Slot::BottomRight, None),
+            (Slot::TopLeft, None),
+        ]
     } else if text && target.free_text {
-        // What a person typed on the page moves as any drawing does, and is deleted, not hidden.
-        &[(Slot::Left, Some("edit.move")), (Slot::TopRight, None), (Slot::BottomLeft, None), (Slot::TopLeft, None)]
+        // What a person typed on the page is deleted, not hidden.
+        &[
+            (Slot::BottomLeft, Some("edit.delete")),
+            (Slot::Left, Some("edit.move")),
+            (Slot::TopRight, None),
+            (Slot::Right, None),
+            (Slot::BottomRight, None),
+            (Slot::TopLeft, None),
+        ]
     } else if text && target.conductor.is_some() {
         // A wire's number is changed as from its wire.
-        &[(Slot::Top, Some("wire.editnumber")), (Slot::TopRight, Some("wire.inline")), (Slot::Left, Some("edit.scoot"))]
-    } else if text && target.connection_point.is_some() || target.kind == ObjectKind::Reference && target.cable.is_some() {
-        &[(Slot::TopLeft, None)]
+        &[
+            (Slot::Top, Some("wire.editnumber")),
+            (Slot::TopRight, Some("wire.inline")),
+            (Slot::Right, Some("wire.net")),
+            (Slot::BottomRight, Some("wire.row")),
+            (Slot::Left, Some("edit.scoot")),
+        ]
+    } else if text && target.component.is_none() {
+        // The words of a location box: nothing of a device.
+        &[(Slot::Right, None), (Slot::BottomRight, None)]
+    } else if text {
+        // A device's tag is its device's.
+        &[(Slot::Top, Some("device.edittag"))]
+    } else if target.kind == ObjectKind::Reference && target.cable.is_some() {
+        &[(Slot::Top, Some("cable.edittag")), (Slot::TopLeft, None)]
+    } else if target.kind == ObjectKind::Reference && target.arrow.is_none() {
+        // A device's cross-reference stands beside its symbol.
+        &[(Slot::Top, None), (Slot::BottomLeft, None), (Slot::Left, Some("text.scoot")), (Slot::TopLeft, Some("text.position"))]
     } else {
         &[]
     };

@@ -99,6 +99,7 @@ before them are here too.
 | 072 | 2026-11-16 | [Typed object model](briefs/072-typed-object-model.md) | Lanes A-G: every stored object typed, no property bags | facts now in [design/object-model.md](../design/object-model.md) |
 | 073 | | Renames (ecad-engine, dev/xtask) | no brief file; done in commits; no brief file | |
 | 074 | 2026-11-17 | [Engine thinning](briefs/074-engine-thinning.md) | ecad-engine is only the CADCraft adapter; rules to ecad-electrical/model | facts now in [developer/architecture.md](../developer/architecture.md) |
+|  | 2026-12-03 | [Panel layout: the parts still to build](briefs/panel-layout-remaining.md) | What the panel layout page of 0.2.5 left out: trunking fill, deleting an enclosure, the Devices list's Size and Mounting columns | facts now in [user/panel-layout.md](../user/panel-layout.md), [user/devices.md](../user/devices.md) |
 
 ## Quick starts
 
@@ -238,6 +239,7 @@ the short topic notes in [design/](../design/).
 | 072 | 2026-11-16 | [object model](designs/072-typed-object-model.md) | Typed object model: principles, Device and DeviceType, PLC, wires/routes/cables, pages, format changes F1–F42 | facts now in [design/object-model.md](../design/object-model.md), [design/decisions.md](../design/decisions.md), [design/nets.md](../design/nets.md) |
 |  | 2026-11-21 | [commands (owner decision 5)](designs/commands-migration.md) | §1 classification of engine src/cmd/* files G/S; §2 the generic runner (Generic, Cx, Outcome, I/O, gate) | facts now in [developer/commands.md](../developer/commands.md) |
 |  | 2026-11-22 | [Source layout: walkthroughs and order of the moves](designs/layout-history.md) | The parts of the layout plan that described the 0.2.3 moves | facts now in [design/layout.md](../design/layout.md) |
+|  | 2026-12-27 | [Power and the potentials editor](designs/power-and-potentials.md) | Power and Heat as designed: the load tree, diversity, derating, the enclosure's heat, the potentials table, and the owner's answers | facts now in [user/power.md](../user/power.md), [user/wires.md](../user/wires.md) |
 
 ## Discussions
 

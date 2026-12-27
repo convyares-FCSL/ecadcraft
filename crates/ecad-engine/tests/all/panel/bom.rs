@@ -30,6 +30,7 @@ fn rail(length: f64, pn: Option<&str>) -> PanelItem {
             profile: RailProfile::Ts35x7_5,
             part: pn.map(part).unwrap_or_default(),
         },
+        plate: None,
         in_3d: None,
     }
 }
@@ -49,6 +50,7 @@ fn trunking(length: f64) -> PanelItem {
             // A maker and no part number: bought, added up by what it is.
             part: PartLine::one(Some("Generic".parse().unwrap()), None),
         },
+        plate: None,
         in_3d: None,
     }
 }
@@ -58,13 +60,14 @@ fn trunking(length: f64) -> PanelItem {
 fn fixture(seed: u64) -> H {
     let mut h = H::new(seed);
     h.run("projectprops", json!({"location": "+CP1"})).unwrap();
-    let loc: LocationId = h.doc().project().locations.iter().find(|l| l.code.as_str() == "+CP1").map(|l| l.id).unwrap();
+    let loc: LocationId = h.doc().project().locations.iter().find(|l| l.tag.as_str() == "+CP1").map(|l| l.id).unwrap();
     let enclosure = Enclosure { part: part("ENC-1"), ..Enclosure::new(loc, Size3::new(600.0, 800.0, 250.0), Size2::new(530.0, 730.0)) };
     let cut = PanelItem {
         enclosure: ENC,
-        face: Face::Door,
+        face: Face::DoorOutside,
         note: None,
         kind: PanelItemKind::CutOut { at: FacePt::new(100.0, 100.0), shape: CutOutShape::Round { diameter: Mm(22.5) } },
+        plate: None,
         in_3d: None,
     };
     let ops = vec![

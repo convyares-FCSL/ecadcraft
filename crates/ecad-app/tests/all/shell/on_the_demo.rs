@@ -75,6 +75,15 @@ pub(crate) fn ribbon(h: &mut H, label: &str) {
     h.run_steps(6);
 }
 
+/// A click on `label` in the panel of the ribbon's group `group`.
+pub(crate) fn from_panel(h: &mut H, group: &'static str, label: &str) {
+    h.state_mut().ribbon.open = Some(group);
+    h.run_steps(3);
+    let row = h.query_all_by_role(Role::Button).rfind(|n| n.accesskit_node().label().is_some_and(|l| l.split(" (").next() == Some(label)));
+    row.unwrap_or_else(|| panic!("{group} ▸ {label}")).click();
+    h.run_steps(6);
+}
+
 pub(crate) fn ribbon_greyed(h: &H, label: &str) -> bool {
     button(h, label).accesskit_node().is_disabled()
 }
@@ -549,7 +558,7 @@ fn open_keeps_the_demo_until_a_file_is_chosen() {
 
     picker(&mut h, vec![craft_host::Picked::Paths(vec![other.clone().into()])]);
     h.state_mut().panel_action(ecad_app::pages::project_panel::Action::OpenProject);
-    assert!(saved_and_opened(&mut h), "the chosen file opens");
+    assert!(crate::common::saved_and_opened(&mut h), "the chosen file opens");
     assert_eq!(file_of(&mut h), Some(other), "the chosen file is open");
 }
 
@@ -597,26 +606,12 @@ impl eframe::egui::DroppedFile for Dropped {
     }
 }
 
-/// Frames until the project that closes is in its file and the other one is read: on a slow disk the window says `Saving`
-/// first, then what it opens. Whether a project is open.
-fn saved_and_opened(h: &mut H) -> bool {
-    let start = std::time::Instant::now();
-    h.run_steps(4);
-    while h.query_by_id("ecad.saving.cancel").is_some() || h.state().files.opening.is_some() {
-        assert!(start.elapsed() < std::time::Duration::from_secs(300), "it says {:?} for ever", h.state().files.opening);
-        let _ = h.state_mut().wait_opened(std::time::Duration::from_millis(5));
-        h.run_steps(1);
-    }
-    h.run_steps(4);
-    file_of(h).is_some()
-}
-
 /// Drop `files` on the window in one go.
 fn drop_files(h: &mut H, files: &[&str]) {
     for f in files {
         h.input_mut().dropped_files.push(std::sync::Arc::new(Dropped(f.into())));
     }
-    saved_and_opened(h);
+    crate::common::saved_and_opened(h);
 }
 
 /// A project file dropped on the demo opens in its place. What was just drawn is put in the demo's own file, and nothing is

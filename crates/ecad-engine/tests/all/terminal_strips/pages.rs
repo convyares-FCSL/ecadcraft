@@ -116,6 +116,41 @@ fn strip_page(g: &mut G) -> PageId {
     id(&v, "page")
 }
 
+/// The space between jumper bars (by themselves, and beside a fuse) and between cables' bars, a cable's box and its line's
+/// weight are the project's, and Reset draws the strip as it was.
+#[test]
+fn the_strips_look_is_the_projects() {
+    let mut g = fixture(0x46_31);
+    let (page, s) = (strip_page(&mut g), g.x1.hex());
+    // One bar inside another, and one cable's cores between another's.
+    g.h.run("jumperbar", json!({"strip": s, "positions": "2-3"})).unwrap();
+    g.h.activate(g.schematic);
+    let cored: Vec<String> = g.h.doc().cables()[&g.cable].cores.iter().filter_map(|c| c.wire()).map(|w| w.hex()).collect();
+    g.h.run("cabletakeoff", json!({"wires": cored[1..3]})).unwrap();
+    g.h.run("cableslash", json!({"from": [103, 97], "to": [210, 97], "tag": "-W02"})).unwrap();
+    let changes = |g: &mut G, looks: &[(&str, f64)]| {
+        let plain = parts(&mut g.h, page);
+        for (key, value) in looks {
+            g.h.run("setdefault", json!({"key": key, "value": value})).unwrap();
+            assert!(parts(&mut g.h, page) != plain, "{key}");
+            g.h.run("setdefault", json!({"key": key, "reset": true})).unwrap();
+            assert!(parts(&mut g.h, page) == plain, "{key} reset");
+        }
+    };
+    changes(
+        &mut g,
+        &[
+            ("strippage.jumper_bar_gap", 1.0),
+            ("strippage.cable_gap", 5.0),
+            ("strippage.cable_box_width", 12.5),
+            ("strippage.cable_box_height", 30.0),
+            ("wiring.cable_weight", 0.5),
+        ],
+    );
+    g.h.run("jumperbar", json!({"strip": s, "positions": "4-6"})).unwrap();
+    changes(&mut g, &[("strippage.jumper_bar_gap", 1.0)]);
+}
+
 /// The page draws the tag box, the columns, leads, texts, the cable box and the far device; spares
 /// are dashed, the fuse shows its rating.
 #[test]
@@ -159,8 +194,7 @@ fn one_cable_bar_and_one_box_per_cable() {
     let mut g = fixture(0x46_02);
     let page = strip_page(&mut g);
     let p = parts(&mut g.h, page);
-    let heavy =
-        p.iter().filter(|x| matches!(x.kind, EntityKind::Line(_)) && x.weight == Some(ecad_electrical::cables::layout::CABLE_WEIGHT * 2)).count();
+    let heavy = p.iter().filter(|x| matches!(x.kind, EntityKind::Line(_)) && x.weight == Some(140)).count();
     assert_eq!(heavy, 1, "one cable bar");
     assert_eq!(texts(&p).iter().filter(|(t, _)| t == "-W01").count(), 1, "one cable box");
     let _ = (g.cable, g.m1, g.schematic);

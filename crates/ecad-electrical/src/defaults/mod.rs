@@ -34,6 +34,14 @@ pub fn find(key: &str) -> Option<&'static Entry> {
     data::DATA.entries().find(|e| e.key == key)
 }
 
+/// A line's weight, in millimetres.
+pub(crate) const LINE_WEIGHT: Kind = Kind::Length { min: 0.13, max: 1.0 };
+
+/// The line weight `entry` gives `doc`, in hundredths of a millimetre as the page draws it.
+pub fn line_weight(doc: &Document, entry: &Entry) -> u16 {
+    (resolve(doc, entry, Scope::project()).number() * 100.0).round() as u16
+}
+
 /// What [`users`] counts for `entry`: `"devices"`, `"wires"` or `"pages"`.
 pub fn users_noun(entry: &Entry) -> &'static str {
     let area = entry.key.split('.').next().unwrap_or_default();
@@ -142,10 +150,9 @@ mod kind_tests {
     #[test]
     fn choice_enums_keep_their_words() {
         let table: &[(&str, &[&str])] = &[
-            ("connector.maker.halves", &["socket", "plug", "both"]),
-            ("connector.maker.family", &["plain", "dsub", "m12", "rj45", "usba", "usbb"]),
-            ("connector.maker.names", &["numbers", "letters", "list"]),
-            ("connector.maker.layout", &["row", "pins"]),
+            ("connector.builder.halves", &["socket", "plug", "both"]),
+            ("connector.builder.names", &["usual", "numbers", "letters", "list"]),
+            ("connector.builder.layout", &["row", "pins"]),
             ("plc.slot.first", &["0", "1"]),
             ("plc.channel.first", &["0", "1"]),
             ("plc.pins", &["role", "channel"]),

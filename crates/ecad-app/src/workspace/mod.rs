@@ -49,6 +49,8 @@ pub enum ListAction {
     GoTo(ecad_model::PageId, ecad_model::Pt),
     /// Join the open end of a line drawn from a terminal ([`App::join_open_end`]).
     JoinEnd(ecad_electrical::terminal_strips::strip_model::OpenLine),
+    /// These cells of terminals went on the clipboard ([`App::terminals_copied`]).
+    Copied(String),
     /// Say this in the status line (the command line's echo).
     Say(String),
     /// Lists ▸ PLC's own steps, answered by the view ([`crate::plc::list::IoView::handle`]).
@@ -101,11 +103,15 @@ pub fn show(ui: &mut eframe::egui::Ui, tab: Tab, lists: Lists<'_>, writable: boo
     }
 }
 
-/// A table's own export: Copy as CSV puts the rows on the clipboard and says so in the bottom bar, Save as Excel opens
-/// its dialog.
+/// A table's own export: Copy as CSV, and Ctrl+C on the rows picked, put the rows on the clipboard and say so in the bottom
+/// bar; Save as Excel opens its dialog.
 pub(crate) fn export(ui: &eframe::egui::Ui, what: ecad_widgets::table::export::Export) {
     let csv = match what {
         ecad_widgets::table::export::Export::Copy(csv) => csv,
+        ecad_widgets::table::export::Export::Cells(cells, rows) => {
+            ui.ctx().copy_text(cells);
+            return crate::shell::status_bar::say(ui.ctx(), &ecad_text_macros::tr!("workspace.rows_copied", n = rows as u64));
+        }
         ecad_widgets::table::export::Export::Excel(grid) => return crate::lists::excel_dialog::ask(ui.ctx(), grid),
     };
     let rows = csv.lines().count().saturating_sub(1);

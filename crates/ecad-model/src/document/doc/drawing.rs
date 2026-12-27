@@ -16,6 +16,7 @@ use crate::naming::text::Text;
 use super::Properties;
 use super::text_places::TextPlaces;
 use crate::objects::panel_labels::PanelLabels;
+use crate::objects::panel_looks::PanelLooks;
 use crate::objects::role::Role;
 use crate::objects::styles::StyleRef;
 use crate::objects::wire::End;
@@ -68,6 +69,10 @@ pub struct Page {
     #[serde(default, skip_serializing_if = "PanelLabels::is_default")]
     #[merge(with = crate::merge::fields::panel_labels)]
     pub panel_labels: PanelLabels,
+    /// How the trunking runs and cut-outs of a panel layout page look where that differs; a page of any other kind has none.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    #[merge(with = crate::merge::fields::panel_looks)]
+    pub panel_looks: PanelLooks,
     /// Its values of a page's user fields; left out while it has none.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     #[merge(with = crate::merge::fields::user)]
@@ -92,6 +97,7 @@ impl Page {
             location: None,
             function: None,
             panel_labels: PanelLabels::default(),
+            panel_looks: PanelLooks::new(),
             user: Default::default(),
             display: Properties::new(),
         }
@@ -117,6 +123,7 @@ impl Page {
             location: self.location != after.location,
             function: self.function != after.function,
             panel_labels: self.panel_labels != after.panel_labels,
+            panel_looks: self.panel_looks != after.panel_looks,
             display,
         }
     }
@@ -142,6 +149,7 @@ pub struct PageChange<'a> {
     pub location: bool,
     pub function: bool,
     pub panel_labels: bool,
+    pub panel_looks: bool,
     /// The display keys whose value changed.
     pub display: Vec<&'a str>,
 }
@@ -471,6 +479,13 @@ pub enum FillPattern {
     },
 }
 
+impl ShapeFill {
+    /// Whether its lines or dots are far enough apart.
+    pub fn is_drawable(&self) -> bool {
+        self.pattern.spacing().is_none_or(|s| s.is_finite() && s >= FillPattern::MIN_SPACING)
+    }
+}
+
 impl FillPattern {
     /// The closest its lines or dots may be, in mm.
     pub const MIN_SPACING: f64 = 0.1;
@@ -508,8 +523,7 @@ impl Item {
     /// Whether its fill is one it can have.
     pub(crate) fn fill_fits(&self) -> bool {
         let Some(fill) = self.fill else { return true };
-        let spaced = fill.pattern.spacing().is_none_or(|s| s.is_finite() && s >= FillPattern::MIN_SPACING);
-        spaced && matches!(&self.kind, ItemKind::Primitive(p) if p.takes_fill())
+        fill.is_drawable() && matches!(&self.kind, ItemKind::Primitive(p) if p.takes_fill())
     }
 }
 
@@ -539,6 +553,9 @@ pub enum Form {
     /// from what the line crosses, and a core that goes, or leaves the page, leaves them
     /// ([`crate::connectivity::wire_order::slashes`]).
     Slash { cores: std::collections::BTreeSet<crate::naming::id::CoreId> },
+    /// A cable's reference end: a point in page coordinates, whether the cable leaves or arrives there, and the reference end
+    /// it is linked to. One end of a pair names the other; a link to an end that is gone is none.
+    CableEnd { direction: crate::objects::aid::ReferenceDirection, link: Option<crate::naming::id::RepresentationId> },
 }
 
 impl Form {
@@ -546,7 +563,7 @@ impl Form {
     pub fn footprint(&self) -> Option<&crate::objects::panel::PanelPlacement> {
         match self {
             Form::Footprint(p) => Some(p),
-            Form::Drawn | Form::Symbol | Form::Slash { .. } => None,
+            Form::Drawn | Form::Symbol | Form::Slash { .. } | Form::CableEnd { .. } => None,
         }
     }
 
@@ -559,7 +576,15 @@ impl Form {
     pub fn slash(&self) -> Option<&std::collections::BTreeSet<crate::naming::id::CoreId>> {
         match self {
             Form::Slash { cores } => Some(cores),
-            Form::Drawn | Form::Symbol | Form::Footprint(_) => None,
+            Form::Drawn | Form::Symbol | Form::Footprint(_) | Form::CableEnd { .. } => None,
+        }
+    }
+
+    /// Whether the cable leaves or arrives here, and the reference end it names, if it is a cable's reference end.
+    pub fn cable_end(&self) -> Option<(crate::objects::aid::ReferenceDirection, Option<crate::naming::id::RepresentationId>)> {
+        match self {
+            Form::CableEnd { direction, link } => Some((*direction, *link)),
+            Form::Drawn | Form::Symbol | Form::Footprint(_) | Form::Slash { .. } => None,
         }
     }
 }

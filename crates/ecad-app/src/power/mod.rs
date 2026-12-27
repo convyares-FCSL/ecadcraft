@@ -4,4 +4,5 @@
 //! project's kept load tree.
 
 pub mod detail;
+pub(crate) mod heat_form;
 pub mod list;

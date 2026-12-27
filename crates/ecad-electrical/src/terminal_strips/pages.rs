@@ -22,8 +22,6 @@ use crate::terminal_strips::strip_model::{BlockRow, PlanItem, StripData, Strips}
 
 /// Gap between the tag box and the first column.
 pub const TAG_GAP_MM: f64 = 2.0;
-/// Lane spacing (`ecad.strip.lane-gap`) of jumper bars and wire bridges.
-pub const JUMPER_BAR_LANE_MM: f64 = 2.0;
 
 /// The layer of a PE position's green stripes (`ecad.strip.pe`). Its colour is a conductor colour:
 /// a colour print keeps it, a black or mono print draws the green stripes in ink as a hatch.
@@ -113,6 +111,12 @@ pub struct Geometry {
     pub bar: f64,
     pub margin: f64,
     pub tag_scale: f64,
+    /// Between the lines of two jumper bars, or of two wire bridges.
+    pub jumper_bar_gap: f64,
+    /// Between two cables' bars.
+    pub cable_gap: f64,
+    /// A cable's box: its width and height.
+    pub cable_box: (f64, f64),
 }
 
 impl Default for Geometry {
@@ -131,6 +135,9 @@ impl Default for Geometry {
             bar: n(&entries::BAR),
             margin: n(&entries::MARGIN),
             tag_scale: n(&entries::TAG_SCALE),
+            jumper_bar_gap: n(&entries::JUMPER_BAR_GAP),
+            cable_gap: n(&entries::CABLE_GAP),
+            cable_box: (n(&entries::CABLE_BOX_WIDTH), n(&entries::CABLE_BOX_HEIGHT)),
         }
     }
 }
@@ -148,6 +155,9 @@ impl Geometry {
             bar: n(&entries::BAR),
             margin: n(&entries::MARGIN),
             tag_scale: n(&entries::TAG_SCALE),
+            jumper_bar_gap: n(&entries::JUMPER_BAR_GAP),
+            cable_gap: n(&entries::CABLE_GAP),
+            cable_box: (n(&entries::CABLE_BOX_WIDTH), n(&entries::CABLE_BOX_HEIGHT)),
         }
     }
 
@@ -158,7 +168,7 @@ impl Geometry {
 
     /// The lanes a strip's wire bridges share in the band's lower half.
     pub fn bridge_lanes(&self) -> usize {
-        ((self.body / 2.0 - 4.0) / JUMPER_BAR_LANE_MM).floor().max(1.0) as usize
+        ((self.body / 2.0 - 4.0) / self.jumper_bar_gap).floor().max(1.0) as usize
     }
 
     /// The width of a gap column.
@@ -395,7 +405,7 @@ pub fn far_place(doc: &Document, w: ecad_model::WireId, far: DeviceId, cx: &crat
     Some((place.text(doc.settings().reference_style()), (page, at)))
 }
 
-/// A far device's stored location as printed under a cable's arrow: its code and, when the location has one, its
+/// A far device's stored location as printed under a cable's arrow: its tag and, when the location has one, its
 /// description (`+JB1 Pump skid`). `None` when it stores none.
 pub fn far_location(doc: &Document, at: &crate::locations::Located) -> Option<String> {
     use crate::locations::designations::Aspect;

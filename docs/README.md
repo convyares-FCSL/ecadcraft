@@ -23,7 +23,6 @@ docs below and the brief moves to the archive.
   [potentials editor](briefs/potentials-editor.md), [small code follow-ups](briefs/code-follow-ups.md),
   [DXF export](briefs/dxf-export.md), [recovery journal design](briefs/recovery-journal-design.md), [agent tool set](briefs/agent-tools-design.md), [ratings from parts](briefs/ratings-from-parts.md),
   [company standard file](briefs/company-standard-file.md), [checkpoints](briefs/checkpoints.md),
-  [panel layout's remaining parts](briefs/panel-layout-remaining.md),
   [notes for plugins](briefs/plugins-notes.md). The
   [index](briefs/README.md) gives each one's release and status.
 
@@ -83,6 +82,7 @@ docs below and the brief moves to the archive.
 
 - [ecad-mcp](agents/mcp.md): the MCP tools, the agent gate and authorship.
 - [Control protocol](agents/control-protocol.md): ECAD's control port.
+- [Scripts](agents/scripts.md): a list of commands from a file or stdin, run without a client.
 - [Command reference](agents/commands.md): how to get each command's parameters.
 
 ## Reference

@@ -9,8 +9,8 @@
 //!   its place is said on hover.
 //! - **Right: the output settings.** **PDF** (the file, colour or black, line weights; the paper is
 //!   each sheet's own) or **DXF** (colour or black, the DXF version, the folder; one file per
-//!   sheet); Printer is a placeholder, as are revision clouds and
-//!   numbering; the watermark, its words and the print date are set here alone (Settings does not show
+//!   sheet), and **Print** ([`to_printer`]); the pages keep their
+//!   numbers in the book. The watermark, its words and the print date are set here alone (Settings does not show
 //!   them), for the project or for the set shown. The selected page as it will print. Export PDF runs `printbook` and Export DXF
 //!   runs `exportdxf` through the command path (one call each, no transaction).
 //!
@@ -20,6 +20,7 @@
 
 pub mod revisions;
 pub mod sets;
+pub mod to_printer;
 
 use ecad_text_macros::tr;
 use ecad_widgets::control::TextEntry;
@@ -56,11 +57,10 @@ pub const PAGE: &str = "publish.page";
 pub const EXPORT: &str = "publish.export";
 /// The height the result line adds to the footer (two lines of small text).
 const RESULT_H: f32 = 32.0;
-pub(crate) const PRINT: &str = "publish.print";
+pub const PRINT: &str = "publish.print";
 pub const PATH: &str = "ecad.printbook.path";
-/// The PDF file's name field, and the Printer tab.
+/// The PDF file's name field.
 pub const FILE_NAME: &str = "ecad.printbook.name";
-pub(crate) const PRINTER_TAB: &str = "publish.format.printer";
 pub const COLOUR: &str = "publish.colour";
 /// The output format choice, and its two segments: PDF or DXF.
 pub const FORMAT: &str = "publish.format";
@@ -810,7 +810,7 @@ impl App {
         }
     }
 
-    /// Publish's right column: PDF, Printer or DXF, the paper or the DXF settings, what goes on
+    /// Publish's right column: PDF or DXF, the paper or the DXF settings, what goes on
     /// every page, the selected page as it will print, and Export PDF or Export DXF.
     pub(crate) fn publish_right(&mut self, ui: &mut egui::Ui, rect: Rect) {
         let s = ecad_widgets::SHELL;
@@ -820,36 +820,23 @@ impl App {
         let head = Rect::from_min_size(rect.min, vec2(rect.width(), HEAD_H));
         ui.painter().hline(head.x_range(), head.bottom() - 0.5, line);
         let mut dxf = self.publish.dxf;
-        // PDF, DXF and Printer as tabs: the one shown is underlined in the accent.
+        // PDF and DXF as tabs: the one shown is underlined in the accent.
         let mut x = head.left() + space::L;
-        for (i, (words, why)) in
-            [("PDF", None), ("DXF", None), (tr!("publish.printer"), Some(tr!("publish.printing_to_a_printer_comes_later")))].into_iter().enumerate()
-        {
+        for (i, words) in ["PDF", "DXF"].into_iter().enumerate() {
             let w = bar::text_width(ui, words, ui_type::BODY_EMPHASIS) + 2.0 * space::M;
             let r = Rect::from_min_max(pos2(x, head.top()), pos2(x + w, head.bottom()));
             x = r.right() + space::XS;
-            let on = why.is_none() && (i == 1) == dxf;
-            let name = if why.is_some() { PRINTER_TAB.to_string() } else { format!("{FORMAT}.{}", words.to_lowercase()) };
-            let resp = ui.interact(r, egui::Id::unique(("publish.format", i)), if why.is_none() { Sense::click() } else { Sense::hover() });
-            resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Tab, why.is_none(), on, words));
-            ecad_widgets::prim::author_id(&resp, &name);
-            let ink = if why.is_some() {
-                s.text_3
-            } else if on {
-                s.text
-            } else {
-                s.text_2
-            };
+            let on = (i == 1) == dxf;
+            let resp = ui.interact(r, egui::Id::unique(("publish.format", i)), Sense::click());
+            resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Tab, true, on, words));
+            ecad_widgets::prim::author_id(&resp, &format!("{FORMAT}.{}", words.to_lowercase()));
+            let ink = if on { s.text } else { s.text_2 };
             bar::text_at(ui, r.left() + space::M, r.center().y, words, if on { ui_type::BODY_EMPHASIS } else { ui_type::BODY }, c32(ink));
             if on {
                 ui.painter().hline(r.x_range(), r.bottom() - 1.0, Stroke::new(ecad_widgets::tokens::line::EMPHASIS_PX, c32(s.accent)));
             }
-            match why {
-                Some(why) => {
-                    resp.on_hover_text(why);
-                }
-                None if resp.clicked() => dxf = i == 1,
-                None => {}
+            if resp.clicked() {
+                dxf = i == 1;
             }
         }
         let pending = self
@@ -971,7 +958,7 @@ impl App {
                                 ui.label(egui::RichText::new("1 : 1").color(c32(s.text_2)));
                             });
                             kv(ui, tr!("cables.list.colour"), &mut |ui| {
-                                // Print Book's two: as on screen, or black on white (grey comes later).
+                                // Print Book's two: as on screen, or black on white.
                                 let mut i = usize::from(d.mono);
                                 let r = ecad_widgets::prim::segmented(ui, &mut i, &[tr!("cables.list.colour"), tr!("publish.black")]);
                                 r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::RadioGroup, true, tr!("cables.list.colour")));
@@ -1112,7 +1099,7 @@ impl App {
                 }
             });
         });
-        let mut export = false;
+        let (mut export, mut print) = (false, false);
         let note = self.publish.note.clone();
         crate::shell::in_rect(ui, foot.shrink2(vec2(space::L, space::M)), "publish.right.foot", |ui| {
             let n = d.sheets;
@@ -1132,8 +1119,9 @@ impl App {
             ui.add_space(space::S);
             ui.horizontal(|ui| {
                 let can = d.sheets > 0 && !if dxf { folder.trim().is_empty() } else { d.path.trim().is_empty() };
-                let pr = ui.add(ecad_widgets::prim::Button::new(tr!("publish.print")).disabled(tr!("publish.printing_to_a_printer_comes_later")));
+                let pr = ui.add_enabled(d.sheets > 0, ecad_widgets::prim::Button::new(tr!("publish.print")));
                 ecad_widgets::prim::author_id(&pr, PRINT);
+                print = pr.clicked();
                 let w = ui.available_width();
                 let label = if dxf { tr!("publish.export_dxf") } else { tr!("publish.export_pdf") };
                 let b = ui.add_enabled(can, ecad_widgets::prim::Button::new(label).kind(ecad_widgets::prim::Kind::Primary));
@@ -1172,6 +1160,9 @@ impl App {
         }
         if export {
             self.publish_export(dxf);
+        }
+        if print {
+            self.open_print(to_printer::What::Ticked);
         }
     }
 }

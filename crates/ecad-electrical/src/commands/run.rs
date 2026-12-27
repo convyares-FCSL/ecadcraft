@@ -91,6 +91,8 @@ pub enum State {
     None,
     /// The last continuation caption typed (offered next time; `contcaption`).
     LastCaption,
+    /// The name of the last wire reference added (offered next time; `addreference`).
+    LastReference,
     /// The location and function conflicts waiting for an answer (`setlocation`,
     /// `setfunction`, `setprop`, `conflicts`). Any committed edit leaves them.
     Conflicts,
@@ -105,6 +107,8 @@ pub enum Slot<'a> {
     None,
     /// [`State::LastCaption`]: the caption, which the command may change.
     LastCaption(&'a mut Option<String>),
+    /// [`State::LastReference`]: the name, which the command may change.
+    LastReference(&'a mut Option<String>),
     /// [`State::Conflicts`]: those waiting, and the ones to wait once the edit is committed (none
     /// set: a committed edit leaves them, no edit keeps them).
     Conflicts { waiting: &'a [Conflict], set: &'a mut Option<Vec<Conflict>> },
@@ -351,11 +355,13 @@ pub trait Generic: Request {
 }
 
 /// What an edit's own ops mean besides: each strip's list of items follows its drawing, the custom types nothing uses go, the
-/// accessories follow the list of part types, a slot's points its terminals, and the labels of what left a panel go with it.
+/// accessories follow the list of part types, the default connector type goes with the
+/// saved type it names, a slot's points its terminals, and the labels of what left a panel go with it.
 fn follow(doc: &Document, ops: &[Op]) -> Vec<Op> {
     let mut out = crate::terminal_strips::items::follow(doc, ops);
     out.extend(crate::styles::custom::follow(doc));
     out.extend(crate::styles::parttype::follow(doc, ops));
+    out.extend(crate::connectors::saved::follow(doc, ops));
     out.extend(crate::plc::terminals::follow(doc, ops));
     out.extend(crate::panel::commands::labels_follow(doc, ops));
     out

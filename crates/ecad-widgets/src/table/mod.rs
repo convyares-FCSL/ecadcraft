@@ -117,7 +117,7 @@ pub enum TableEvent<K> {
     Commit { key: K, col: ColumnId, value: String },
     /// A row was double-clicked outside a set cell, or Enter pressed on a cell with no target.
     Open(K),
-    /// Copy as CSV or Save as Excel was pressed.
+    /// Copy as CSV or Save as Excel was pressed, or Ctrl+C on the rows picked.
     Export(export::Export),
     /// Button `index` of a [`Cell::Buttons`] cell was pressed.
     Button { key: K, col: ColumnId, index: usize },
@@ -178,6 +178,8 @@ pub struct Table<K: Ord> {
     dropped: Option<(K, Option<K>)>,
     /// The row whose menu the keyboard opened, and whether it is still to be opened.
     key_menu: Option<(K, bool)>,
+    /// The rows picked are to be copied at the next frame.
+    copying: bool,
 }
 
 /// A caption over the columns from `first` to `last`.
@@ -295,6 +297,7 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> Table<K> {
             dropping: None,
             dropped: None,
             key_menu: None,
+            copying: false,
         }
     }
 
@@ -370,6 +373,18 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> Table<K> {
         }
         self.selection.set(shown.iter().copied());
         self.scroll_to = shown.first().copied();
+    }
+
+    /// Go to the rows `keys`: they are picked and the first of them scrolled to, picked before or not. When the search, a
+    /// chip or a folded group hides one, all rows are shown.
+    pub fn go_to<S: TableSource<Key = K>>(&mut self, src: &S, keys: &[K]) {
+        let there: Vec<K> = keys.iter().copied().filter(|k| self.view.has(*k)).collect();
+        if there.iter().any(|k| self.view.row_of(*k).is_none()) {
+            self.query.clear();
+            self.view.uncover(src, &there);
+        }
+        self.scroll_to = there.iter().copied().min_by_key(|k| self.view.row_of(*k));
+        self.selection.set(there);
     }
 
     /// The owner refused a commit: show `message` under the cell; the cell shows the source's
@@ -618,6 +633,19 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> Table<K> {
         export::grid(self.name, src, &self.exported(src), &self.view.visible_keys(), self.view.words())
     }
 
+    /// Copy the rows picked at the next frame, as Ctrl+C does while the table has the keys.
+    pub fn copy_picked(&mut self) {
+        self.copying = true;
+    }
+
+    /// The rows picked and shown, as cells for the clipboard; `None` with none picked.
+    fn cells<S: TableSource<Key = K>>(&self, ctx: &egui::Context, src: &S) -> Option<export::Export> {
+        let keys = self.selection.in_order(&self.view.visible_keys());
+        let columns: Vec<Column> = self.exported(src).into_iter().filter(|c| !c.title.is_empty()).collect();
+        let headings: Vec<&str> = columns.iter().map(|c| crate::i18n::t(ctx, if c.long.is_empty() { &c.title } else { c.long })).collect();
+        (!keys.is_empty()).then(|| export::Export::Cells(export::cells(src, &columns, &headings, &keys, self.view.words()), keys.len()))
+    }
+
     /// The ids of the columns the table shows, as last drawn, in order.
     pub fn columns_shown<S: TableSource<Key = K>>(&self, src: &S) -> Vec<ColumnId> {
         src.columns().iter().filter(|c| self.shows(c)).map(|c| c.id).collect()
@@ -702,7 +730,11 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> Table<K> {
             });
             if self.edit.is_none() {
                 self.keys(ui, src, &mut out);
+                self.copying |= ui.input(|i| i.events.contains(&egui::Event::Copy));
             }
+        }
+        if std::mem::take(&mut self.copying) {
+            out.extend(self.cells(ui.ctx(), src).map(TableEvent::Export));
         }
 
         if self.view.rows().is_empty() {
@@ -1146,6 +1178,8 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> Table<K> {
                                 );
                                 let editing = self.edit.as_ref().is_some_and(|e| e.key == k && e.col == c.id);
                                 if editing {
+                                    let pass = ui.ctx().cumulative_pass_nr();
+                                    ui.ctx().data_mut(|d| d.insert_temp(editing_id(), pass));
                                     let rect = match src.cell(k, c.id) {
                                         Cell::Tree { depth, .. } => cells::tree_field(rect, depth),
                                         _ => rect,
@@ -1385,6 +1419,15 @@ pub fn lock_all(ctx: &egui::Context, why: Option<&str>) {
             d.remove::<String>(lock_id());
         }
     });
+}
+
+fn editing_id() -> Id {
+    Id::unique("ecad_widgets::table::editing")
+}
+
+/// Whether a cell of any table drawn in `ctx` is being edited, in this frame or the last.
+pub fn cell_being_edited(ctx: &egui::Context) -> bool {
+    ctx.data(|d| d.get_temp::<u64>(editing_id())).is_some_and(|at| at.saturating_add(1) >= ctx.cumulative_pass_nr())
 }
 
 /// Why every table is locked, if it is ([`lock_all`]).

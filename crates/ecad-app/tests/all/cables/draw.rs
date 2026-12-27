@@ -226,9 +226,9 @@ fn fixture(h: &mut Harness<'static, App>, right: bool) -> (String, Vec<String>) 
 /// A reference end of the cable at `at` (one Point item in a `reference` representation), one transaction.
 fn reference_end(h: &mut Harness<'static, App>, cable: &str, at: (f64, f64)) {
     use ecad_model::{CableId, Color, Form, Item, ItemId, ItemKind, Op, Primitive, Pt, Representation, RepresentationId, Style, Subject};
-    // The first reference end of a cable on a page is placed with `cablereference`; a second one there
-    // (`cablereference` refuses it; only a hand-edited file has one) is built with the ops.
-    if h.state_mut().cad.run("cablereference", json!({"cable": cable, "at": [at.0, at.1]})).is_ok() {
+    // The first reference end of a cable on a page is placed with `addreference`; a second one there
+    // (`addreference` refuses it; only a hand-edited file has one) is built with the ops.
+    if h.state_mut().cad.run("addreference", json!({"cable": cable, "direction": "to", "at": [at.0, at.1]})).is_ok() {
         h.run_steps(2);
         return;
     }
@@ -248,7 +248,7 @@ fn reference_end(h: &mut Harness<'static, App>, cable: &str, at: (f64, f64)) {
                 description: None,
                 subject: Subject::Cable(k),
                 page,
-                form: Form::Drawn,
+                form: Form::CableEnd { direction: ecad_model::objects::aid::ReferenceDirection::From, link: None },
                 role: ecad_model::Role::Reference,
                 items: vec![item],
                 connection_points: Default::default(),

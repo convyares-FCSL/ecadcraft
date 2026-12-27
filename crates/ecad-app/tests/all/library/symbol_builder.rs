@@ -245,9 +245,11 @@ fn the_edit_tools_trim_round_line_up_and_copy_what_is_drawn() {
     // Point 2 again to the right: a row of points numbers itself on.
     tool(&mut h, Tool::Array);
     click_mm(&mut h, 0.0, -15.0);
-    click_mm(&mut h, 5.0, -15.0);
-    h.event(Event::Text("3".into()));
-    key(&mut h, Key::Enter);
+    // It asks as on a page: the type, the rows, the columns and how far apart.
+    for answer in ["R", "1", "3", "5"] {
+        type_text(&mut h, answer);
+        key(&mut h, Key::Enter);
+    }
     let at = |h: &H| draft(h).shape.points.iter().map(|p| (p.key.to_string(), p.at.x, p.at.y)).collect::<Vec<_>>();
     assert_eq!(at(&h)[1..], [("2".to_string(), 0.0, -15.0), ("3".to_string(), 5.0, -15.0), ("4".to_string(), 10.0, -15.0)]);
     // Lined up in a column with point 1; a second point on the first is refused.
@@ -395,7 +397,8 @@ fn the_device_wheel_offers_edit_symbol_and_a_drawn_device_make_symbol() {
     let w = actions::wheel(ObjectKind::Device);
     assert_eq!(w[Slot::TopLeft.index()].map(|a| a.id), Some("symbol.edit"));
     assert_eq!(actions::wheel(ObjectKind::Mixed)[Slot::Right.index()].map(|a| a.id), Some("symbol.make"));
-    assert_eq!(actions::wheel(ObjectKind::Mixed)[Slot::TopLeft.index()].map(|a| a.id), Some("edit.mirror"), "Mirror keeps the selection wheel");
+    let beside = |id: &str| actions::ALSO.iter().find(|(of, _)| *of == id).map(|(_, ids)| *ids).unwrap_or_default();
+    assert!(beside("edit.rotate").contains(&"edit.mirror"), "Mirror is beside Rotate");
     let mut t = ecad_engine::pointer::kind::Target::new(ObjectKind::Device, [0.0, 0.0], "-A01");
     t.drawn = true;
     assert_eq!(actions::wheel_for(&t)[Slot::TopLeft.index()].map(|a| a.id), Some("symbol.make"));
@@ -520,7 +523,7 @@ fn the_builder_line_takes_two_clicks_per_line() {
     click_mm(&mut h, 10.0, 0.0);
     let b = h.state().library.builder.as_ref().unwrap();
     assert_eq!(b.draft.shape.graphics.len(), 1, "two clicks: one line");
-    assert!(b.pending.is_empty(), "the line is ended: nothing waits for a next end");
+    assert!(!b.board.is_busy(), "the line is ended: nothing waits for a next end");
     click_mm(&mut h, 0.0, 5.0);
     click_mm(&mut h, 10.0, 5.0);
     let b = h.state().library.builder.as_ref().unwrap();

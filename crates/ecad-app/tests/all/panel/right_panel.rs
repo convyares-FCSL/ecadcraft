@@ -3,7 +3,7 @@
 
 use crate::common::ById;
 use crate::pages::project_panel::{doc, head, new_app};
-use ecad_app::inspector::panel_page::{RAIL, TRUNKING};
+use ecad_app::inspector::panel_page::{ON, RAIL, TRUNKING};
 use ecad_app::inspector::section_name;
 use ecad_app::shell::app::App;
 use eframe::egui::{self, Key, vec2};
@@ -152,7 +152,7 @@ fn a_device_shows_its_datasheet_values_as_setprop_takes_them() {
 fn a_power_supply_shows_its_power_values_in_the_datasheet_fold() {
     let mut h = shell();
     let g = run(&mut h, "place", json!({"symbol": "psu", "at": [100, 100]}));
-    for (k, v) in [("boost", "15 A"), ("derating", "40C 2.5%/K"), ("climate", "fan 100")] {
+    for (k, v) in [("boost", "15 A"), ("derating", "40C 2.5%/K"), ("climate", "fan"), ("airflow", "100")] {
         run(&mut h, "setprop", json!({"device": g["device"], "key": k, "value": v}));
     }
     let id = ecad_model::DeviceId::parse(g["device"].as_str().unwrap()).unwrap();
@@ -166,7 +166,7 @@ fn a_power_supply_shows_its_power_values_in_the_datasheet_fold() {
             .map(|r| (r.key.clone(), r.value.clone()))
             .collect()
     };
-    let want = [("heat_loss", ""), ("inrush", ""), ("boost", "15"), ("derating", "40C 2.5%/K"), ("climate", "fan 100")];
+    let want = [("heat_loss", ""), ("inrush", ""), ("boost", "15"), ("derating", "40C 2.5%/K"), ("climate", "Fan (no filter)"), ("airflow", "100")];
     assert_eq!(rows(&mut h), want.map(|(k, v)| (k.to_string(), v.to_string())));
     run(&mut h, "setprop", json!({"device": g["device"], "key": "heat_loss", "value": "12 W"}));
     assert_eq!(rows(&mut h)[0], ("heat_loss".to_string(), "12".to_string()));
@@ -299,4 +299,136 @@ fn a_larger_enclosure_steps_its_page_down_to_a_scale_that_fits() {
     // A smaller enclosure keeps the page's scale.
     type_into(&mut h, SIZE, "600x800x250");
     assert_eq!(scale_of(&mut h), now, "a smaller size keeps the scale");
+}
+
+/// A dimension selected shows what its ends hold on to, its direction, its offset and its text, each changed there in one
+/// step; words typed over the measure are said to be, and one click brings the measure back.
+#[test]
+fn a_selected_dimension_is_edited_in_its_section() {
+    use ecad_app::inspector::panel_page::dimension::{DIMENSION, MEASURED};
+    use ecad_model::objects::panel::{Anchor, Axis, Face, ItemPoint, PanelItemKind};
+    let (mut h, _) = panel_page();
+    let rail = run(&mut h, "rail", json!({"location": "+CP1", "from": [20, 400], "length": 300}))["item"].as_str().unwrap().to_string();
+    let end = json!({"item": {"item": rail, "point": "start"}});
+    let start = json!({"face": {"face": "plate", "point": "bottom-left"}});
+    let dim = run(&mut h, "dimension", json!({"location": "+CP1", "a": start, "b": end, "axis": "vertical"}));
+    let dim = dim["item"].as_str().unwrap().to_string();
+    let id = ecad_model::PanelItemId::parse(&dim).unwrap();
+    let kind = |h: &mut H| match doc(h).panel_items()[&id].kind {
+        PanelItemKind::Dimension { a, b, axis, offset } => (a, b, axis, offset.0),
+        _ => panic!("not a dimension"),
+    };
+    let text = |h: &mut H| doc(h).panel_items()[&id].note.as_ref().map(|n| n.as_str().to_string());
+    select_item(&mut h, &dim);
+    assert!(h.query_by_id(&section_name(DIMENSION)).is_some(), "the Dimension section");
+    let before = head(&mut h);
+
+    h.get_by_id("ecad.panel.dimension.b.point").click();
+    h.run_steps(4);
+    h.get_by_label("End").click();
+    h.run_steps(4);
+    let rail = ecad_model::PanelItemId::parse(&rail).unwrap();
+    assert_eq!(kind(&mut h).1, Anchor::Item { item: rail, point: ItemPoint::End });
+    h.get_by_id("ecad.panel.dimension.a").click();
+    h.run_steps(4);
+    h.get_by_label("Rail 1").click();
+    h.run_steps(4);
+    assert_eq!(kind(&mut h).0, Anchor::Item { item: rail, point: ItemPoint::BottomLeft }, "the other thing, at the same point of it");
+    h.get_by_id("ecad.panel.dimension.a").click();
+    h.run_steps(4);
+    h.get_by_label("Plate").click();
+    h.run_steps(4);
+    assert_eq!(kind(&mut h).0, Anchor::Face { face: Face::Plate, point: ItemPoint::BottomLeft });
+    h.get_by_id("ecad.panel.dimension.axis.horizontal").click();
+    h.run_steps(4);
+    assert_eq!(kind(&mut h).2, Axis::Horizontal);
+    type_into(&mut h, "ecad.panel.dimension.offset", "25");
+    assert_eq!(kind(&mut h).3, 25.0);
+    assert_eq!(head(&mut h), before + 5, "one step each");
+
+    assert!(h.query_by_id(MEASURED).is_none(), "the measured length is printed");
+    type_into(&mut h, "ecad.panel.dimension.text", "320 to suit the duct");
+    assert_eq!(text(&mut h).as_deref(), Some("320 to suit the duct"));
+    assert!(h.query_by_label("Typed over: it measures 320 mm.").is_some(), "said to be typed over");
+    h.get_by_id(MEASURED).click();
+    h.run_steps(4);
+    assert_eq!(text(&mut h), None);
+    assert_eq!(head(&mut h), before + 7);
+
+    // The rail gone: the end that held on to it says so, and is put right there.
+    run(&mut h, "deletepanelitem", json!({"item": rail.hex()}));
+    select_item(&mut h, &dim);
+    assert!(h.query_by_id("ecad.panel.dimension.b").is_some(), "still editable");
+    h.get_by_id("ecad.panel.dimension.b").click();
+    h.run_steps(4);
+    h.get_by_label("Plate").click();
+    h.run_steps(4);
+    assert!(matches!(kind(&mut h).1, Anchor::Face { face: Face::Plate, point: ItemPoint::Centre }), "a face has no ends");
+}
+
+/// Layout ▸ Mount has the Fitted plate button, which starts the form.
+#[test]
+fn the_ribbon_draws_a_fitted_plate() {
+    use ecad_app::commands::{actions, ribbon};
+    let (mut h, _) = panel_page();
+    let mount: Vec<_> = ribbon::all().filter(|g| g.caption == "Mount").flat_map(|g| g.buttons).map(|b| b.label).collect();
+    assert_eq!(mount, ["Rail", "Trunking", "Cut-out", "Fitted plate"]);
+    h.state_mut().start_tool(actions::find("panel.fitted_plate").unwrap());
+    h.run_steps(3);
+    let prompt = h.state().cad.session.current_prompt().map(|p| p.display()).unwrap_or_default();
+    assert!(prompt.starts_with("Gland plate 200x100: centre"), "{prompt}");
+}
+
+/// A fitted plate's section edits it, carrying what is on it; **On** puts a hole or a device on it and takes it off, each one step.
+#[test]
+fn a_fitted_plate_has_its_section_and_what_is_on_it_says_so() {
+    use ecad_model::objects::panel::{PanelItemKind, PlateUse};
+    use ecad_model::objects::parts::OnBom;
+    let (mut h, page) = panel_page();
+    let at = |x: i32| json!({"location": "+CP1", "face": "plate", "at": [x, 300], "size": "20"});
+    let hole = run(&mut h, "cutout", at(150))["item"].as_str().unwrap().to_string();
+    select_item(&mut h, &hole);
+    assert!(h.query_by_id(ON).is_none(), "nothing to choose with no plate");
+    let new = json!({"location": "+CP1", "face": "plate", "at": [200, 300], "size": "200x100", "use": "gland"});
+    let plate = run(&mut h, "fittedplate", new)["item"].as_str().unwrap().to_string();
+    let id = |hex: &str| ecad_model::PanelItemId::parse(hex).unwrap();
+    let choose = |h: &mut H, field: &str, word: &str| {
+        let before = head(h);
+        h.get_by_id(field).click();
+        h.run_steps(3);
+        h.get_by_label(word).click();
+        h.run_steps(4);
+        assert_eq!(head(h), before + 1, "{word}: one transaction");
+    };
+
+    select_item(&mut h, &hole);
+    choose(&mut h, ON, "Gland plate 1");
+    assert_eq!(doc(&mut h).panel_items()[&id(&hole)].plate, Some(id(&plate)));
+
+    select_item(&mut h, &plate);
+    assert!(h.query_by_label("Stock length").is_none(), "it is one piece");
+    type_into(&mut h, "ecad.panel.fittedplate.at.0", "230");
+    choose(&mut h, "ecad.panel.fittedplate.use", "Connector plate");
+    let d = doc(&mut h);
+    let PanelItemKind::FittedPlate { usage, at, ref part, .. } = d.panel_items()[&id(&plate)].kind else { panic!("a plate") };
+    assert_eq!((usage, at.x.0, part.on_bom), (PlateUse::Connector, 230.0, None::<OnBom>));
+    assert!(matches!(d.panel_items()[&id(&hole)].kind, PanelItemKind::CutOut { at, .. } if at.x.0 == 180.0), "it went along");
+    select_item(&mut h, &hole);
+    choose(&mut h, ON, "Plate");
+    assert_eq!(doc(&mut h).panel_items()[&id(&hole)].plate, None);
+
+    let device = *doc(&mut h).devices().keys().next().unwrap();
+    run(&mut h, "placefootprint", json!({"device": device.hex(), "page": page, "face": "plate", "at": [260, 300]}));
+    let p = h.state().project().unwrap().clone();
+    let rep = ecad_electrical::panel::footprint_of(&doc(&mut h), device).unwrap().rep;
+    let t = h.state_mut();
+    let handles = p
+        .read(&mut t.cad.session, |p, _| p.pages[&p.active_page().unwrap()].map.panel_handles(ecad_engine::panel::draw::PanelObject::Footprint(rep)))
+        .unwrap();
+    t.cad.session.set_selection(handles);
+    t.shell.state.card_open.open[ecad_app::shell::cards::Card::Device.index()] = true;
+    h.run_steps(5);
+    choose(&mut h, ON, "Connector plate 1");
+    let place = ecad_electrical::panel::footprint_of(&doc(&mut h), device).unwrap().place;
+    assert_eq!((place.plate, place.at.x.0), (Some(id(&plate)), 260.0), "where it was");
 }

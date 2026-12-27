@@ -1,6 +1,6 @@
 //! The generated cover: a heading, the customer
 //! and site, typed notes, a wire-colour legend, a symbol legend of only the symbols used, the last
-//! revisions and the structure codes, above the page's own title block.
+//! revisions and the structure tags, above the page's own title block.
 //!
 //! # Semantics
 //! - Every block but the notes is derived. Notes are the project property [`NOTES_KEY`]: lines,
@@ -18,6 +18,7 @@ use ecad_model::{DefinitionId, Document, StyleRef};
 
 use crate::CmdError;
 use crate::checks::Sentence;
+use crate::defaults::pages as look;
 use crate::language::{Language, Prints};
 use crate::pages::frames::FrameInput;
 use ecad_model::look::TextKind;
@@ -30,16 +31,10 @@ pub const MAX_NOTE_CHARS: usize = 400;
 pub const NOTES_TOO_LONG: &str = "The cover takes up to 40 notes of 400 characters.";
 /// The A3 drawing area's width the layout is measured on.
 const A3_W: f64 = 390.0;
-/// The cover's sizes, millimetres on A3: a line of text; a block's title band; the gap between
-/// blocks; a legend cell and its row.
-const LINE_MM: f64 = 7.0;
+/// A block's title band, and the space under a legend cell, millimetres on A3.
 const HEAD_MM: f64 = 16.0;
-const BLOCK_GAP_MM: f64 = 8.0;
-const CELL_W_MM: f64 = 18.0;
-const CELL_H_MM: f64 = 13.0;
-const CELL_ROW_MM: f64 = 17.0;
-/// The width of the logo's box, and the space above and below it.
-const LOGO_W_MM: f64 = 65.0;
+const CELL_GAP_MM: f64 = 4.0;
+/// The space above and below the logo.
 const LOGO_GAP_MM: f64 = 5.0;
 /// Most legend columns; the cells spread evenly over the rows they need (8 cells: two rows of 4),
 /// so no row is left half empty.
@@ -201,12 +196,12 @@ pub enum Block {
     WireColours,
     SymbolLegend,
     Revisions,
-    StructureCodes,
+    StructureTags,
     CustomerSite,
 }
 
 impl Block {
-    pub const ALL: [Block; 6] = [Block::Notes, Block::WireColours, Block::SymbolLegend, Block::Revisions, Block::StructureCodes, Block::CustomerSite];
+    pub const ALL: [Block; 6] = [Block::Notes, Block::WireColours, Block::SymbolLegend, Block::Revisions, Block::StructureTags, Block::CustomerSite];
 
     /// Its registry entry.
     pub fn entry(self) -> &'static ecad_model::registry::Entry {
@@ -216,7 +211,7 @@ impl Block {
             Block::WireColours => &d::WIRE_COLOURS,
             Block::SymbolLegend => &d::SYMBOL_LEGEND,
             Block::Revisions => &d::REVISIONS,
-            Block::StructureCodes => &d::STRUCTURE_CODES,
+            Block::StructureTags => &d::STRUCTURE_TAGS,
             Block::CustomerSite => &d::CUSTOMER_SITE,
         }
     }
@@ -235,7 +230,7 @@ pub fn colour_words(lang: Language, c: &ecad_model::objects::wire::Colours) -> S
 }
 
 /// One line of the wire-colour legend: the wire types' names, the cross-section and the colour
-/// code (both may be empty).
+/// tag (both may be empty).
 #[derive(Debug, Clone, PartialEq)]
 pub struct WireLine {
     pub names: Vec<Sentence>,
@@ -341,7 +336,7 @@ impl Cell {
         match self {
             Cell::Symbol(_, n) => lang.said(n),
             Cell::Cable => lang.say("Cable").to_string(),
-            Cell::Continuation => lang.say("Continuation").to_string(),
+            Cell::Continuation => lang.say("Reference arrow").to_string(),
         }
     }
 }
@@ -393,18 +388,18 @@ fn generated_cells(doc: &Document) -> Vec<Cell> {
 }
 
 /// The `=` functions and `+` locations in use, as the project's list shows them
-/// each stored entry key as its code and description (`=F1 Pumps`), `?` for
+/// each stored entry key as its tag and description (`=F1 Pumps`), `?` for
 /// a key with no entry, naturally sorted, at most 200 of each.
-pub fn structure_codes(doc: &Document) -> (Vec<String>, Vec<String>) {
-    use crate::locations::designations::{Aspect, Uses, code_of};
+pub fn structure_tags(doc: &Document) -> (Vec<String>, Vec<String>) {
+    use crate::locations::designations::{Aspect, Uses, designation_of};
     let uses = Uses::of(doc);
     let list = |a: Aspect| {
         let shown: BTreeSet<String> = uses
             .keys(a)
             .take(200)
-            .map(|k| match (code_of(doc, a, k), crate::language::description(doc, a, k)) {
-                (Some(code), Some(d)) => format!("{code} {d}"),
-                (Some(code), None) => code,
+            .map(|k| match (designation_of(doc, a, k), crate::language::description(doc, a, k)) {
+                (Some(tag), Some(d)) => format!("{tag} {d}"),
+                (Some(tag), None) => tag,
                 (None, _) => "?".to_string(),
             })
             .collect();
@@ -446,9 +441,9 @@ pub struct Layout {
     pub notes: Vec<String>,
     pub wires: Vec<WireLine>,
     pub row1: f64,
-    /// Row 3 (revisions, structure codes) and its contents.
+    /// Row 3 (revisions, structure tags) and its contents.
     pub revs: Vec<crate::releases::revisions::Revision>,
-    pub codes: (Vec<String>, Vec<String>),
+    pub tags: (Vec<String>, Vec<String>),
     pub row3: f64,
     /// The symbol legend: its rows shown, their cells, columns, height, a cell's width and height
     /// and its row's height, and how many cells are drawn.
@@ -470,15 +465,16 @@ pub fn layout(doc: &Document, input: &FrameInput, cover_mm: f64) -> Layout {
     let customer_y = heading_y - (cover_mm / 2.0 + 6.0 * s);
     let y = customer_y - 10.0 * s;
 
-    let gap = BLOCK_GAP_MM * s;
+    let mm = |e: &ecad_model::registry::Entry| ecad_model::registry::resolve(doc, e, ecad_model::registry::Scope::project()).number() * s;
+    let gap = mm(&look::COVER_GAP);
     let (bl, br) = (l + 10.0 * s, r - 10.0 * s);
     let half = (br - bl - gap) / 2.0;
-    let line_h = LINE_MM * s;
+    let line_h = mm(&look::COVER_LINE);
     let head_h = HEAD_MM * s;
     let pad = 5.0 * s;
 
     // Each block is as tall as what it shows, top to bottom: row 1 (notes, wire
-    // colours), the symbol legend, row 3 (revisions, structure codes). The legend gives way when
+    // colours), the symbol legend, row 3 (revisions, structure tags). The legend gives way when
     // the three do not fit above the title block.
     let (notes_list, _) = notes(doc);
     let wires = if on(Block::WireColours) { wire_lines(doc) } else { Vec::new() };
@@ -486,14 +482,16 @@ pub fn layout(doc: &Document, input: &FrameInput, cover_mm: f64) -> Layout {
     let wires_h = if on(Block::WireColours) { head_h + line_h * wires.len().max(3) as f64 + pad } else { 0.0 };
     let row1 = notes_h.max(wires_h);
     let revs: Vec<crate::releases::revisions::Revision> = crate::releases::revisions::issued(doc).into_iter().take(8).collect();
-    let codes = if on(Block::StructureCodes) { structure_codes(doc) } else { (Vec::new(), Vec::new()) };
+    let tags = if on(Block::StructureTags) { structure_tags(doc) } else { (Vec::new(), Vec::new()) };
     let rev_h = if on(Block::Revisions) { head_h + 6.0 * s + line_h * revs.len().max(1) as f64 + pad } else { 0.0 };
-    let codes_h = if on(Block::StructureCodes) { head_h + line_h * codes.0.len().max(codes.1.len()).clamp(2, 8) as f64 + pad } else { 0.0 };
-    let row3 = rev_h.max(codes_h);
+    let tags_h = if on(Block::StructureTags) { head_h + line_h * tags.0.len().max(tags.1.len()).clamp(2, 8) as f64 + pad } else { 0.0 };
+    let row3 = rev_h.max(tags_h);
     let legend: Vec<(Cell, EditedRow)> =
         if on(Block::SymbolLegend) { legend_rows(doc).into_iter().filter(|(_, r)| r.shown).collect() } else { Vec::new() };
     let cells: Vec<Cell> = legend.iter().map(|(c, _)| c.clone()).collect();
-    let (big, small_cell) = ((CELL_W_MM * s, CELL_H_MM * s, CELL_ROW_MM * s), (10.0 * s, 7.0 * s, 10.0 * s));
+    let (width, height) = (mm(&look::COVER_SYMBOL_WIDTH), mm(&look::COVER_SYMBOL_HEIGHT));
+    let big = (width, height, height + CELL_GAP_MM * s);
+    let small_cell = (width.min(10.0 * s), height.min(7.0 * s), 10.0 * s);
     let legend_room = (y - b) - row1 - row3 - gap * [row1, row3].iter().filter(|h| **h > 0.0).count() as f64;
     let rows_needed = cells.len().div_ceil(LEGEND_COLUMNS).max(1);
     let columns = cells.len().div_ceil(rows_needed).clamp(3, LEGEND_COLUMNS);
@@ -512,7 +510,7 @@ pub fn layout(doc: &Document, input: &FrameInput, cover_mm: f64) -> Layout {
     let fit = LegendFit { shown: if on(Block::SymbolLegend) { take } else { 0 }, all: cells.len() };
     Layout {
         area: (l, b, r, t),
-        logo: (bl, y + LOGO_GAP_MM * s, bl + LOGO_W_MM * s, t - LOGO_GAP_MM * s),
+        logo: (bl, y + LOGO_GAP_MM * s, bl + mm(&look::COVER_LOGO_WIDTH), t - LOGO_GAP_MM * s),
         s,
         heading_y,
         customer_y,
@@ -526,7 +524,7 @@ pub fn layout(doc: &Document, input: &FrameInput, cover_mm: f64) -> Layout {
         wires,
         row1,
         revs,
-        codes,
+        tags,
         row3,
         legend,
         cells,

@@ -25,7 +25,7 @@ It is for the designer who draws control panels without a CAD administrator: one
 and how: [What ECAD is for](docs/design/product.md).
 
 > **Pre-alpha.** The file format and the model are still changing, and a file from one build may not open in the next until
-> the format freezes at 0.3.0. Don't use it for production drawings yet. ECADCraft runs natively on Windows and Linux; there
+> the format is fixed in 0.5.0. Don't use it for production drawings yet. ECADCraft runs natively on Windows and Linux; there
 > is no web build.
 
 ## What works today

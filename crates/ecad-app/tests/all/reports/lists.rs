@@ -51,7 +51,7 @@ fn the_cable_type_list_counts_the_demo_cable_by_its_type() {
     run(&mut h, "cableedit", json!({"cable": "-W01", "set": {"length": 12}})).unwrap();
     let rows = ecad_electrical::reports::cable_types::rows(&doc(&mut h), doc(&mut h).cables().keys().copied());
     let typed = rows.iter().find(|r| r.cable_type.is_some()).expect("-W01's type has a row");
-    assert_eq!(typed.cables, 1);
+    assert_eq!(typed.cables.len(), 1);
     assert!(typed.length > 11.0 && typed.without_length == 0, "its typed length is summed: {typed:?}");
 }
 
@@ -207,7 +207,7 @@ fn a_bank_output_takes_its_insert_s_type_and_part_and_the_location_shows_its_des
     .unwrap();
     run(&mut h, "partline", json!({"device": bank.hex(), "add": {"description": "2 A cartridge fuse", "manufacturer_part_no": "INS-2", "for": "3"}}))
         .unwrap();
-    run(&mut h, "designationadd", json!({"aspect": "location", "code": "+CP9", "description": "Control Panel"})).unwrap();
+    run(&mut h, "designationadd", json!({"aspect": "location", "tag": "+CP9", "description": "Control Panel"})).unwrap();
     run(&mut h, "setlocation", json!({"device": bank.hex(), "value": "+CP9"})).unwrap();
     run(&mut h, "setprop", json!({"device": bank.hex(), "key": "mark.2", "value": "F02"})).unwrap();
     assert!(run(&mut h, "setprop", json!({"device": bank.hex(), "key": "mark.9", "value": "F09"})).is_err(), "an output the bank lacks");
@@ -319,7 +319,7 @@ fn a_cable_type_names_its_supplier_for_the_lists() {
     let w01 = d.cables_tagged("-W01")[0];
     assert_eq!(ecad_electrical::cables::supplier_of(&d, w01), ("Cable Shop".into(), "CS-4G15".into()));
     let rows = ecad_electrical::reports::cable_types::rows(&d, d.cables().keys().copied());
-    assert!(rows.iter().any(|r| r.supplier == "Cable Shop" && r.supplier_part == "CS-4G15"), "{rows:?}");
+    assert!(rows.iter().any(|r| r.supplier.0 == ["Cable Shop"] && r.supplier_part.0 == ["CS-4G15"]), "{rows:?}");
     run(&mut h, "cableedit", json!({"cable": "-W01", "set": {"supplier": "Local Wholesale"}})).unwrap();
     assert_eq!(ecad_electrical::cables::supplier_of(&doc(&mut h), w01).0, "Local Wholesale");
 }

@@ -11,7 +11,7 @@ its cross, Esc or the house button again goes back.
 
 - **Search projects** (top right) narrows the recent projects by name or folder.
 - **Side list**: **New project** and **Open project…**; then the views
-  **Recent**, **Templates** (greyed, not built yet), **Samples**, each with how many it holds, and **What's new** (this
+  **Recent**, **Samples**, each with how many it holds, and **What's new** (this
   release's changes, area by area). At the
   foot, the standard a new project starts on.
 - **After an update**, the first start of another release than the one last started on this computer, a banner at the top of
@@ -29,11 +29,11 @@ its cross, Esc or the house button again goes back.
 - At the bottom of the side list: **Settings**; **Help** (the user guides, read here: the list of guides in
   groups at the left, the picked guide at the right; Home's search box then finds guides by title, then by text, then the checks; the
   guides are in English and are those of this build); **About ECAD** (the version, the language shown, the standard and the projects
-  folder); **Report a bug** (greyed, not built yet).
+  folder); **Report a problem…** ([Quick start](quick-start.md#reporting-a-problem)).
 
 Opening or creating a project always leaves Home; the house button brings it back.
 
-**Keys:** **F12** shows Home over the project and goes back; **F10** opens and closes the Agent panel;
+**Keys:** **F12** shows Home over the project and goes back; **F10** opens and closes the Agent panel; **F6** takes back control from an agent, or lets it go on;
 **F1** is Help, opened at the guide of the workspace you are in (Cables in Wiring ▸ Cables, Panel layout
 in Panels, Quick start with no project open). **Ctrl+1** to **Ctrl+9** go to the workspaces in the
 selector's order; **Ctrl+N**, **Ctrl+O** and **Ctrl+,** are New project, Open project and
@@ -165,6 +165,10 @@ written".
 The **File** menu has one entry for each place: **Settings** holds the project's facts and settings, and
 the revisions are in **Release ▸ Revisions** and in History.
 
+- **Settings ▸ Everyday**: the few settings changed in the first week. The project's title, number, customer, company, standard
+  and paper size; the digits, case and leading `-` of its tags; what a wire number counts, which wires get a label, and whether wires
+  are numbered as they are drawn; and for this computer the folder for new projects, the language and the theme. Each is the same
+  setting as on its own page below: **OK** writes the project's, a default and this computer's apply at once.
 - **Settings ▸ Project info**: project title, project number, drawing number, customer, site, company and status, the
   default function and location, and other properties. At the top is a picture of the title block of the page shown
   ([Title blocks](pages.md#title-blocks)). It also holds the project's list of functions and locations
@@ -180,7 +184,7 @@ the revisions are in **Release ▸ Revisions** and in History.
   - **Tags and numbering:** digits, upper case or as typed, the leading `-`, each symbol's prefix
     ([Devices](devices.md#tag-settings)), **Provisional tags until Finalise** ([Devices](devices.md#provisional-tags))
     and the page number step;
-  - **References and contacts:** the reference style, where contact tables go, and continuations;
+  - **References and contacts:** the reference style, where contact tables go, and reference arrows;
   - **Wires and cables:** colour spelling, label height, which wires get a label, and wire numbers per net or per wire
     ([Wires](wires.md#wire-settings));
   - **Terminals and connectors:** the project's strip defaults: what each accessory and terminal type is bought as
@@ -192,19 +196,23 @@ the revisions are in **Release ▸ Revisions** and in History.
     ([Releases](releases.md)).
 - **Project menu ▸ Settings** and **Standards** open Settings itself. Settings is a floating panel
   over the workspace, the same size and frame as Home, with the workspace dimmed behind it; Esc (in a text box, the
-  first Esc leaves the box) or **Back to Draw** leaves it, with the workspace, page and selection as they were. Its list has five folding groups,
+  first Esc leaves the box) or **Back to Draw** leaves it, with the workspace, page and selection as they were. Its list has **Everyday**, and under
+  **Advanced**, which folds, five folding groups,
   each heading with its count of pages: **Project** (Project info, Standards, [User fields](properties.md#user-fields), Agent access), **Drawing** (Sheet and
   frame, Page types, Text styles, Tags and numbering, References and contacts), **Content** (Wires and cables,
   Terminals and connectors, Parts list, PLC, Panel, power and ratings), **Release** (Revisions, Checks:
   [required fields](checks.md#required-fields)) and **This computer** (Appearance, Projects and copies, Shortcuts). Only the open page's
   group is unfolded; a heading clicked unfolds it, or folds it. By keyboard: Up and Down move between the rows shown,
   Right or Enter unfolds a heading and Right again goes to its first page, Enter opens a page, Left goes back to the
-  heading and folds it.
-  The symbol sources are in Library ▸ Symbols and the potentials in Wiring ▸ Potentials. In Project
+  heading and folds it, then goes on to Advanced.
+- **Search settings**, at the top of the list, finds every setting by its words, whichever part of the list is open: the pages, the
+  project's own rows, the tables of Standards and every default. A click, or Enter for the first, opens its page; a default is ready to type in.
+- The symbol sources are in Library ▸ Symbols and the potentials in Wiring ▸ Potentials. In Project
   info, **People and approval** is folded until it is clicked: nothing in it works yet.
-- Settings opens at **Project info** with a project open, or at the section used last if you choose that in
-  **Settings ▸ Appearance ▸ Settings opens** (`ui.settingsopens project|last` in the Text panel's Commands tab does
-  the same; kept for this computer). From Home, with no project, it opens at Appearance.
+- Settings opens at **Everyday** the first time and then where you left it, with Advanced folded or not as it was, also after ECAD
+  is started again. **Settings ▸ Appearance ▸ Settings opens** can make it open at Everyday every time (`ui.settingsopens
+  everyday|last` in the Text panel's Commands tab does the same; kept for this computer). With no project open, Everyday shows this
+  computer's settings, and Settings opens there if the page used last is one of the project.
 - **Settings ▸ Shortcuts** lists every key, grouped: name, its key caps, and **Change**, **Add** (a second key) and
   **Reset**; a key that cannot change says **Fixed**. The changes are kept for this computer in `keys.json` in the settings
   folder, which you can edit too.

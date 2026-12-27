@@ -482,7 +482,10 @@ pub fn shows_word(t: &mut App) -> &'static str {
         return match t.shell.lists {
             crate::shell::ListsView::Cables => tr!("cables.list.cable"),
             crate::shell::ListsView::Wires => tr!("cables.list.wire"),
-            crate::shell::ListsView::Devices => tr!("commands.actions.device"),
+            crate::shell::ListsView::Devices
+            | crate::shell::ListsView::Connectors
+            | crate::shell::ListsView::TerminalList
+            | crate::shell::ListsView::IoList => tr!("commands.actions.device"),
             _ => tr!("commands.actions.properties"),
         };
     }
@@ -501,7 +504,7 @@ pub fn shows_word(t: &mut App) -> &'static str {
         None | Some(SectionKind::Page) => tr!("cables.detail.page"),
         Some(SectionKind::Wire) => tr!("cables.list.wire"),
         Some(SectionKind::Cable | SectionKind::Reference) => tr!("cables.list.cable"),
-        Some(SectionKind::Box) => tr!("inspector.box"),
+        Some(SectionKind::Box | SectionKind::Outline) => tr!("inspector.box"),
         Some(SectionKind::JumperBar) => tr!("inspector.device.jumper_bar"),
         Some(SectionKind::Objects) => tr!("inspector.objects"),
         Some(_) => RightTab::Device.label(),
@@ -654,6 +657,7 @@ fn connector_rows(doc: &ecad_model::Document, c: ecad_model::DeviceId, rep: Repr
             set: Some(ConnectorSet::PinName { component: c, pin: name.clone() }),
             goto: Vec::new(),
         });
+        out.push(pin_description_row(doc, c, &name, tr!("cables.editor.description").into(), None));
         let side = t.and_then(|t| cn::side_of(doc, t));
         if let Some(side @ (Side::Socket | Side::Plug)) = side {
             let mate = doc.connection_points_of(c).find(|(_, x)| x.label.as_deref() == Some(name.as_str()) && x.key == side.other().key());
@@ -675,8 +679,31 @@ fn connector_rows(doc: &ecad_model::Document, c: ecad_model::DeviceId, rep: Repr
                 goto,
             });
         }
+    } else {
+        for (i, pin) in cn::pins_of(doc, c, &d).iter().enumerate() {
+            let heading = (i == 0).then(|| tr!("inspector.pin_descriptions").to_string());
+            let label = tr!("inspector.pin_named", pin = pin.clone()).into();
+            out.push(pin_description_row(doc, c, pin, label, heading));
+        }
     }
     out
+}
+
+/// The row of what pin `pin` of connector `c` carries.
+fn pin_description_row(
+    doc: &ecad_model::Document, c: ecad_model::DeviceId, pin: &str, label: std::borrow::Cow<'static, str>, heading: Option<String>,
+) -> ConnectorRow {
+    use ecad_electrical::connectors as cn;
+    let value = cn::connector_of(doc, c).and_then(|x| x.pin_description(pin)).unwrap_or_default().to_string();
+    ConnectorRow {
+        key: cn::pin_description_key(pin),
+        heading,
+        label,
+        origin: if value.is_empty() { "none" } else { tr!("cables.editor.set_here") },
+        value,
+        set: Some(ConnectorSet::Property { component: c, key: cn::pin_description_key(pin) }),
+        goto: Vec::new(),
+    }
 }
 
 /// What the inspector asks the app for.
@@ -699,6 +726,8 @@ pub enum InspectorAction {
     PlaceContact { contact: crate::references::drawn::PlaceContact, dragged: bool },
     /// Run this command line (a connector row's edit), or say why it could not be written.
     RunLine(Result<String, AppError>),
+    /// Save this connector as a type under `name`.
+    SaveConnector { device: ecad_model::DeviceId, name: String, replace: bool },
     /// Run this command line of a part line, or say why what was typed is refused (under the line's fields).
     Part(Result<String, AppError>),
     /// Bring this copy to its symbol's newest version (the review shows when it clashes).
@@ -720,6 +749,9 @@ pub struct Inspector {
     placements: Vec<RepresentationId>,
     /// A connector's Halves group and the selected pin's rows.
     pub connector: Vec<ConnectorRow>,
+    /// The connector shown and the project's saved types, for **Save as type**; none for anything else.
+    connector_type: Option<(ecad_model::DeviceId, Vec<String>)>,
+    save_type: crate::settings::connector_types::SaveAs,
     connector_edits: BTreeMap<String, String>,
     /// The values being typed, by key.
     edits: BTreeMap<&'static str, String>,
@@ -764,7 +796,7 @@ pub struct Inspector {
 const SYMBOL_KINDS: [TextKind; 4] = [TextKind::Tag, TextKind::PointLabel, TextKind::Description, TextKind::ManufacturerPartNo];
 
 /// A value as the inspector shows it: a show word in words, else as the Standards table.
-fn shown(e: &Entry, r: &ecad_model::registry::Resolved<'_>) -> String {
+fn shown(doc: &ecad_model::Document, e: &Entry, r: &ecad_model::registry::Resolved<'_>) -> String {
     if e.key.ends_with(".show") {
         use ecad_model::look::Shown;
         return match <Shown as ecad_model::Word>::parse(r.word()).unwrap_or_default() {
@@ -773,7 +805,7 @@ fn shown(e: &Entry, r: &ecad_model::registry::Resolved<'_>) -> String {
             Shown::On => tr!("inspector.shown_on_the_page").into(),
         };
     }
-    crate::settings::standards_list::value_shown(e, &crate::settings::standards_list::value_text(e, r))
+    crate::settings::standards_list::value_shown(e, &crate::settings::standards_list::value_text(e, r, doc.settings().length_unit))
 }
 
 /// A style choice's row: the chosen style's name, the catalogue's styles, and the
@@ -823,6 +855,7 @@ struct Built {
     deps: BTreeSet<ObjectRef>,
     placements: Vec<RepresentationId>,
     connector: Vec<ConnectorRow>,
+    connector_type: Option<(ecad_model::DeviceId, Vec<String>)>,
     parts: Vec<ecad_electrical::reports::bom::PartSetRow>,
     main_qty: Option<MainQty>,
     lines: (Option<ecad_model::DeviceId>, Vec<ecad_electrical::reports::bom::PartSetRow>),
@@ -952,7 +985,7 @@ fn rows_for(doc: &ecad_model::Document, what: What) -> Built {
             };
             let (value, styles, dangling) = match e.kind {
                 Kind::Style(cat) => style_row(doc, e, cat, scope, &r),
-                _ => (shown(e, &r), Vec::new(), None),
+                _ => (shown(doc, e, &r), Vec::new(), None),
             };
             Row {
                 key: e.key,
@@ -981,6 +1014,13 @@ fn rows_for(doc: &ecad_model::Document, what: What) -> Built {
     let connector = match what {
         What::Symbol(c, rep) => connector_rows(doc, c, rep),
         _ => Vec::new(),
+    };
+    // From any symbol of it, one pin included: many are drawn as pins alone, and what is saved is the connector.
+    let connector_type = match what {
+        What::Symbol(c, _) if !connector.is_empty() => {
+            Some((c, ecad_electrical::connectors::saved::list(doc).into_iter().map(|(_, name)| name).collect()))
+        }
+        _ => None,
     };
     // The part set reads the device's own properties (already a dependency).
     let lines = match what {
@@ -1022,6 +1062,7 @@ fn rows_for(doc: &ecad_model::Document, what: What) -> Built {
         deps,
         placements,
         connector,
+        connector_type,
         parts,
         main_qty,
         lines,
@@ -1082,6 +1123,7 @@ fn sync(t: &mut App) {
             if what != i.what {
                 i.edits.clear();
                 i.custom = Default::default();
+                i.save_type = Default::default();
                 i.errors.clear();
             }
             i.what = what;
@@ -1090,6 +1132,7 @@ fn sync(t: &mut App) {
             (i.texts, i.main_qty, i.part_store.part_lines) = (b.texts, b.main_qty, b.lines);
             (i.part_store.names, i.part_store.part_types.own) = (b.names, b.part_types);
             i.wire_order = b.wire_order;
+            i.connector_type = b.connector_type;
             (i.device, i.page_words) = (b.device, words.or(b.page_words));
             i.connector_edits.clear();
             i.rebuilds += 1;
@@ -1360,6 +1403,12 @@ impl Inspector {
                 }
             }
         }
+        if let Some((device, own)) = self.connector_type.as_ref().filter(|_| writable) {
+            ui.add_space(space::S);
+            if let Some((name, replace)) = crate::settings::connector_types::save_as(ui, "ecad.props.connector", &mut self.save_type, own) {
+                out.push(InspectorAction::SaveConnector { device: *device, name, replace });
+            }
+        }
     }
 
     /// `Symbol: v2 · update available` with Update, which brings this
@@ -1413,6 +1462,12 @@ impl App {
                 if let Some(e) = line.map_or_else(|e| Some(e.to_string()), |line| self.run_line(&line)) {
                     self.cad.session.echo(e.to_string());
                 }
+            }
+            InspectorAction::SaveConnector { device, name, replace } => {
+                use ecad_engine::connectors::commands::{Connectortype, ConnectortypeParams};
+                let params = ConnectortypeParams { name: name.clone(), replace, device: Some(device.hex()), ..Default::default() };
+                let refusal = self.run_typed::<Connectortype>(&params);
+                self.settings.inspector.save_type.settle(name, refusal);
             }
             InspectorAction::Part(line) => {
                 let refusal = line.map_or_else(|e| Some(e.to_string()), |line| self.run_line(&line));
