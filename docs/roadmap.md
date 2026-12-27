@@ -557,7 +557,7 @@ What a small team does with a finished drawing.
 | REP-6 W | Output sets (workshop, customer, site), each keeping its pages and settings | Built | Design |
 | REP-8 W | PDF bookmarks, and references you can click | Built | Design |
 | REP-9 W | DRAFT watermark on pages not released, and a print date in the footer: set in Publish, on screen and in print | Built | Design |
-| REP-10 | Report generator: choose data, columns, headings, filter, sort and group, for one location or rolled up a level, and make a page of it. A connector plan is one of its ready-made reports | Partly: the wire list, the wires between cabinets, the cable schedule, the cable types, the wire types, the fuses, the connector plan, the parts list, the purchase list, the devices, the terminals and the PLC channels, for their page, its export and a release: each from the list on screen by **Add to project** and **Update page**, all on the page's Properties or by command. A tick for each report says whether a release writes it. Left: keeping a report for other projects | Owner |
+| REP-10 W | Report generator: choose data, columns, headings, filter, sort and group, for one location or rolled up a level, and make a page of it. A connector plan is one of its ready-made reports | Built: the wire list, the wires between cabinets, the cable schedule, the cable types, the wire types, the fuses, the connector plan, the parts list, the purchase list, the devices, the terminals and the PLC channels, for their page, its export and a release: each from the list on screen by **Add to project** and **Update page**, all on the page's Properties or by command. A tick for each report says whether a release writes it. Keeping one for other projects is REP-31 | Owner |
 | REP-12 W | Export lists to Excel | Built | Design |
 | REP-13 W | Labels exported for wires, terminals and devices, for the ferrule and label printer | Built | Owner |
 | REP-18 W | DXF: symbols exploded on request, tags as attributes, no doubled card edges | Built | Design |
@@ -740,6 +740,7 @@ manufacturer's data comes from, and whether it may be shipped, is settled first.
 | SYM-9 | US style: symbols and tag letters, a grid right in both inch and millimetres, and ladder pages (two rails, numbered rungs, references by line number) | Not built | Owner |
 | SYM-10 | The parts catalogue: choose a part, cables included, and its data fills in (manufacturer, supplier, description, pack sizes, links); filtered by poles, contact, standard and manufacturer. What is typed on a device is its override, and blank is as the part says | Work-in-progress screen | Owner |
 | SYM-11 | A part sets its device's ratings and size, terminal types and PLC channels included, and a check shows a typed value that differs ([brief](briefs/ratings-from-parts.md)) | Not built | Owner |
+| REP-31 | A report of your own (its data, columns, headings, filter, sort and group) kept in a library and used in other projects | A report belongs to its project | Owner |
 | SYM-13 | Snippets: a saved piece of circuit, such as a motor starter, to place again | Hidden | Design |
 | SYM-14 | Builders and templates: build a device with its symbols and parts from a few answers | Hidden | Owner |
 | SYM-17 | Cordsets: a cable with its connectors as one part | Not built | Owner |
