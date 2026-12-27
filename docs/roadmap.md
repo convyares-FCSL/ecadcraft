@@ -700,6 +700,7 @@ A real job from the first page to an issued book and a tested panel, with no hal
 | # | What you get | Today | From |
 | --- | --- | --- | --- |
 | REP-32 W | Changing a field of a part, such as its supplier, leaves everything else on the strip that uses it: its end plates, brackets and other part lines stay on the BOM | Built: a field set on the part of a terminal, a terminal type or an accessory took the strip's own part lines off, and said nothing | Use |
+| WIR-92 W | Where several cables' screens or cores join at one shell or pin, the wire list and every other list give each the two ends its own cable has | Built: they were paired in an order of their own, so a screen could be listed to a connector its cable does not go to. Two cables' screens between the same two shells, and cables in a ring, are still one short, as a net has one wire fewer than its points | Use |
 
 ## Release 0.4.0: libraries, parts and standards
 
